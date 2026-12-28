@@ -20,8 +20,6 @@ const (
 	timeGridGutter  = 16
 	timeGridColMin  = 48
 	timeGridGap     = 2
-	timeGridEdge    = 6
-	timeGridSlop    = 4
 	// timeGridShare is the least width events beside each other share a
 	// day down to; narrower, the later stand timeGridInset in over the
 	// earlier.
@@ -34,11 +32,8 @@ const (
 const (
 	// timeGridZoom is how much a wheel step held with Ctrl zooms.
 	timeGridZoom = 1.15
-	// snapCoarse and snapFine are the minutes a drag snaps to, without
-	// and with Shift, and keyStep those an arrow key walks.
-	snapCoarse = 15
-	snapFine   = 5
-	keyStep    = 30
+	// keyStep is the minutes an arrow key walks.
+	keyStep = 30
 	// leastEvent is the least time an event takes on the grid, however
 	// short it is.
 	leastEvent = 20
@@ -66,7 +61,7 @@ const (
 // moves on.
 type TimeGrid struct {
 	node
-	eventDeck
+	dragDeck
 	parts eventParts
 
 	first Date
@@ -98,21 +93,6 @@ type TimeGrid struct {
 	laneH    int
 	revealed int
 
-	// cursor is the time the keyboard is at, anchor where the range it
-	// draws began, and draft the range drawn, nil for none.
-	cursor, anchor slotTime
-	draft          EventWhen
-
-	drag    gridDrag
-	ghosts  []gridGhost
-	glide   glide
-	pointer Point
-	hovered *eventView
-	edge    EdgeScroll
-
-	tick anim.Timer
-	// shown is the time the grid shows as now.
-	shown time.Time
 	last  arrangement
 	pinch float64
 
@@ -159,7 +139,7 @@ func (p *stylePart) background(def render.Color) render.Color {
 // NewTimeGrid returns a grid of the days from first on, set in tf.
 func NewTimeGrid(tf TextFace, src EventSource, first Date, days int) *TimeGrid {
 	g := &TimeGrid{first: first, days: max(1, days), hour: timeGridHour, views: map[eventPiece]*eventView{}, revealed: -1}
-	g.eventDeck = newEventDeck("widget.NewTimeGrid", tf, src, g)
+	g.init("widget.NewTimeGrid", tf, src, g)
 	g.parts.init(g)
 	g.body = &timeBody{grid: g}
 	g.scroll = NewScroll(g.body)
@@ -167,10 +147,8 @@ func NewTimeGrid(tf TextFace, src EventSource, first Date, days int) *TimeGrid {
 	g.fold = NewButton(NewSymbol(SymbolChevronDown, atScale(eventCheck)), 0, 0)
 	g.fold.AddClass("fold")
 	g.fold.OnClick = func() { g.SetLaneOpen(!g.unfolded) }
-	g.tick.Bind(g, g.ticked)
 	g.cursor = slotTime{first, morning}
-	g.shown = g.now()
-	if today := g.today(); g.span().meets(dateSpan{today, today}) {
+	if today := g.shownDay(); g.span().meets(dateSpan{today, today}) {
 		g.cursor = slotTime{today, snapDown(clockMinute(g.shown.In(g.zone)), hourMinutes)}
 	}
 	g.revealed = max(0, g.cursor.minute-hourMinutes)
@@ -283,9 +261,7 @@ func (g *TimeGrid) settleFold() {
 func (g *TimeGrid) reload() {
 	g.stopDrag()
 	g.events = g.load(g.first, g.span().last)
-	if _, ok := g.find(g.selected); !ok {
-		g.selected = ""
-	}
+	g.keepSelected()
 	stale := g.views
 	g.views = make(map[eventPiece]*eventView, len(stale))
 	view := func(e Event, day Date, form eventForm) *eventView {
@@ -326,7 +302,7 @@ func (g *TimeGrid) loadLane(view func(Event, Date, eventForm) *eventView) {
 		span := eventDays(e.When, g.zone)
 		v := view(e, span.first, eventBar)
 		v.before, v.after = span.first.Before(shown.first), shown.last.Before(span.last)
-		g.lane = append(g.lane, laneEvent{view: v, span: dateSpan{maxDate(span.first, shown.first), minDate(span.last, shown.last)}})
+		g.lane = append(g.lane, laneEvent{view: v, span: span.within(shown)})
 	}
 	slices.SortStableFunc(g.lane, func(a, b laneEvent) int { return compareDates(a.span, b.span) })
 	spans := make([]dateSpan, len(g.lane))
@@ -374,7 +350,7 @@ func (g *TimeGrid) zones() []*time.Location {
 // rulerDay is the day whose clock changes the second zone's hours follow:
 // today where it shows, else the first.
 func (g *TimeGrid) rulerDay() Date {
-	if today := DateOf(g.shown.In(g.zone)); g.span().meets(dateSpan{today, today}) {
+	if today := g.shownDay(); g.span().meets(dateSpan{today, today}) {
 		return today
 	}
 	return g.first
@@ -421,7 +397,7 @@ func (g *TimeGrid) revealSpan(span clockSpan) {
 	if g.scroll.viewH <= 0 {
 		return
 	}
-	pad := atScale(timeGridEdge)
+	pad := atScale(dragEdge)
 	top, bottom := g.offsetOf(span.from)-pad, g.offsetOf(span.to)+pad
 	_, y := g.scroll.Offset()
 	y = max(y, bottom-g.scroll.viewH)
@@ -663,7 +639,7 @@ func (g *TimeGrid) paintHead(cv *render.Canvas, day Date, r render.Rect) {
 	nameW := int(name.Advance() + 0.999)
 	x := r.X + max(0, (r.W-nameW-gap-side)/2)
 	disc := render.Rect{X: x + nameW + gap, Y: r.Y + (r.H-side)/2, W: side, H: side}
-	g.parts.paintDay(cv, day == DateOf(g.shown.In(g.zone)), disc, number, lengths().Text)
+	g.parts.paintDay(cv, day == g.shownDay(), disc, number, lengths().Text)
 	base := disc.Y + (side-number.LineHeight())/2 + int(number.Ascent()+0.5)
 	name.Draw(cv, x, base, g.parts.heading.foreground(Current().TextMuted))
 }
@@ -764,26 +740,6 @@ func (g *TimeGrid) pieceAt(p Point) *eventView {
 	return g.body.pieceAt(p)
 }
 
-// edgeAt is the edge of piece v a drag from p resizes it by.
-func (g *TimeGrid) edgeAt(v *eventView, p Point) (eventEdge, bool) {
-	if v.event.Fixed {
-		return 0, false
-	}
-	r := v.Bounds()
-	from, to, at := r.Y, r.Y+r.H, p.Y
-	if v.form == eventBar {
-		from, to, at = r.X, r.X+r.W, p.X
-	}
-	band := min(atScale(timeGridEdge), (to-from)/4)
-	switch {
-	case at >= to-band && !v.after:
-		return edgeEnd, true
-	case at < from+band && !v.before:
-		return edgeStart, true
-	}
-	return 0, false
-}
-
 // ScrollBy implements ScrollHandler.
 func (g *TimeGrid) ScrollBy(dx, dy int) { g.scroll.ScrollBy(dx, dy) }
 
@@ -830,70 +786,25 @@ func (g *TimeGrid) Gesture(e Gesture) bool {
 	return true
 }
 
-// syncTick keeps the time that is now on show while the grid is.
-func (g *TimeGrid) syncTick() {
-	if !g.tick.Pending() {
-		g.tick.Restart(untilNextMinute(g.now()))
-	}
-}
-
-func untilNextMinute(t time.Time) time.Duration {
-	return t.Truncate(time.Minute).Add(time.Minute).Sub(t)
-}
-
-// ticked moves the line of now on, and past it the events over by then.
-func (g *TimeGrid) ticked() {
-	if !onScreen(g) {
-		g.parkUnseen()
-		return
-	}
-	g.showNow()
-	g.syncTick()
-}
-
-func (g *TimeGrid) resumeSeen() {
-	g.showNow()
-	g.syncTick()
-}
-
+// showNow implements deckHost: the line of now moves on, and with it the
+// zones' hours on another day.
 func (g *TimeGrid) showNow() {
-	was := DateOf(g.shown.In(g.zone))
 	g.body.oweNow()
-	g.shown = g.now()
-	g.body.labelNow()
-	g.body.oweNow()
-	for _, v := range g.pieces() {
-		v.agePast()
-	}
-	if DateOf(g.shown.In(g.zone)) != was {
+	if g.passNow() {
 		g.body.label()
 		g.Invalidate()
+		return
 	}
+	g.body.labelNow()
+	g.body.oweNow()
 }
 
 // CursorName implements CursorNamer.
 func (g *TimeGrid) CursorName() string {
-	switch {
-	case g.drag.moved && g.drag.kind == dragMove:
-		return xcursor.ShapeGrabbing
-	case g.drag.moved && g.drag.kind == dragResize:
-		return g.resizeShape(g.drag.lane)
-	case g.hovered != nil:
-		if _, ok := g.edgeAt(g.hovered, g.pointer); ok {
-			return g.resizeShape(g.hovered.form == eventBar)
-		}
-		return xcursor.ShapePointer
-	case g.overHead(g.pointer) && g.OnOpenDay != nil:
-		return xcursor.ShapePointer
+	if shape := g.dragCursor(); shape != "" || g.OnOpenDay == nil || !g.overHead(g.pointer) {
+		return shape
 	}
-	return ""
-}
-
-func (*TimeGrid) resizeShape(lane bool) string {
-	if lane {
-		return xcursor.ShapeEwResize
-	}
-	return xcursor.ShapeNsResize
+	return xcursor.ShapePointer
 }
 
 // TooltipText is the title of the event under the pointer where it did
@@ -902,20 +813,6 @@ func (g *TimeGrid) TooltipText() string { return hoverTitle(g.hovered, g.tooltip
 
 // TooltipAnchor implements TooltipAnchorer.
 func (g *TimeGrid) TooltipAnchor() render.Rect { return hoverAnchor(g.hovered, g.bounds) }
-
-func hoverTitle(v *eventView, other string) string {
-	if v == nil || !v.cut {
-		return other
-	}
-	return v.title()
-}
-
-func hoverAnchor(v *eventView, other render.Rect) render.Rect {
-	if v == nil {
-		return other
-	}
-	return v.Bounds()
-}
 
 func (g *TimeGrid) detach() {
 	g.stopDrag()

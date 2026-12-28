@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -351,6 +352,58 @@ func (v *eventView) checkHit(p Point) bool {
 	return target.Contains(p.X, p.Y)
 }
 
+// edgeAt is the edge a drag from p resizes the event by.
+func (v *eventView) edgeAt(p Point) (eventEdge, bool) {
+	if v.event.Fixed || v.form != eventBlock && v.form != eventBar {
+		return 0, false
+	}
+	r := v.bounds
+	from, to, at := r.Y, r.Y+r.H, p.Y
+	if v.form == eventBar {
+		from, to, at = r.X, r.X+r.W, p.X
+	}
+	band := min(atScale(dragEdge), (to-from)/4)
+	switch {
+	case at >= to-band && !v.after:
+		return edgeEnd, true
+	case at < from+band && !v.before:
+		return edgeStart, true
+	}
+	return 0, false
+}
+
+// click selects the event, or checks a task off by its circle.
+func (v *eventView) click(p Point) {
+	if v.checkHit(p) {
+		v.deck.toggle(v.event)
+		return
+	}
+	v.deck.Select(v.event.ID)
+}
+
+// doubleClick opens the event, but by a task's circle.
+func (v *eventView) doubleClick(p Point) {
+	if v.checkHit(p) {
+		v.deck.toggle(v.event)
+		return
+	}
+	v.deck.open(v.event.ID)
+}
+
+func hoverTitle(v *eventView, other string) string {
+	if v == nil || !v.cut {
+		return other
+	}
+	return v.title()
+}
+
+func hoverAnchor(v *eventView, other render.Rect) render.Rect {
+	if v == nil {
+		return other
+	}
+	return v.Bounds()
+}
+
 // lifted marks the piece an event is being dragged away from, which its
 // ghost stands for meanwhile.
 const lifted = "lifted"
@@ -577,11 +630,16 @@ type eventDeck struct {
 
 	selected EventID
 	host     deckHost
+
+	tick anim.Timer
+	// shown is the time the view shows as now.
+	shown time.Time
 }
 
 // deckHost is the view a deck belongs to.
 type deckHost interface {
 	Widget
+	anim.Owner
 	// pieces are the pieces on show, in reading order.
 	pieces() []*eventView
 	// loaded are the events of the days on show, in reading order.
@@ -590,6 +648,9 @@ type deckHost interface {
 	revealEvent(e Event)
 	// reload asks the model again.
 	reload()
+	// showNow shows the time it is now.
+	showNow()
+	Invalidate()
 }
 
 // EventSource is what an event view reads by: the events, the zone whose
@@ -600,7 +661,7 @@ type EventSource struct {
 	Now   func() time.Time
 }
 
-func newEventDeck(caller string, tf TextFace, src EventSource, host deckHost) eventDeck {
+func (d *eventDeck) init(caller string, tf TextFace, src EventSource, host deckHost) {
 	switch {
 	case src.Model == nil:
 		panic(caller + ": no event model")
@@ -610,7 +671,9 @@ func newEventDeck(caller string, tf TextFace, src EventSource, host deckHost) ev
 		panic(caller + ": no clock")
 	}
 	tf.Font = requireFace(caller, tf.Font)
-	return eventDeck{model: src.Model, zone: src.Zone, now: src.Now, text: tf, names: EventCatalog{}, host: host}
+	d.model, d.zone, d.now, d.text, d.names, d.host = src.Model, src.Zone, src.Now, tf, EventCatalog{}, host
+	d.shown = d.now()
+	d.tick.Bind(host, d.ticked)
 }
 
 func (d *eventDeck) smallPx() float64 { return d.text.Px * eventSmall }
@@ -670,9 +733,52 @@ func (d *eventDeck) EventBounds(id EventID) (render.Rect, bool) {
 	return render.Rect{}, false
 }
 
+// keepSelected drops a selection the events loaded no longer have.
+func (d *eventDeck) keepSelected() {
+	if _, ok := d.find(d.selected); !ok {
+		d.selected = ""
+	}
+}
+
 func (d *eventDeck) isSelected(id EventID) bool { return id != "" && id == d.selected }
 
-func (d *eventDeck) today() Date { return DateOf(d.now().In(d.zone)) }
+// syncTick keeps the time that is now on show while the view is.
+func (d *eventDeck) syncTick() {
+	if !d.tick.Pending() {
+		d.tick.Restart(untilNextMinute(d.now()))
+	}
+}
+
+func untilNextMinute(t time.Time) time.Duration {
+	return t.Truncate(time.Minute).Add(time.Minute).Sub(t)
+}
+
+func (d *eventDeck) ticked() {
+	if !onScreen(d.host) {
+		nodeOf(d.host).parkUnseen()
+		return
+	}
+	d.resumeSeen()
+}
+
+func (d *eventDeck) resumeSeen() {
+	d.host.showNow()
+	d.syncTick()
+}
+
+// passNow takes the time it is for now, and the events over by then for
+// past, and reports whether another day began.
+func (d *eventDeck) passNow() bool {
+	was := d.shownDay()
+	d.shown = d.now()
+	for _, v := range d.host.pieces() {
+		v.agePast()
+	}
+	return d.shownDay() != was
+}
+
+// shownDay is the day shown as today.
+func (d *eventDeck) shownDay() Date { return DateOf(d.shown.In(d.zone)) }
 
 func (d *eventDeck) isPast(e Event) bool {
 	if e.Todo == TodoOpen {
@@ -680,9 +786,9 @@ func (d *eventDeck) isPast(e Event) bool {
 	}
 	switch w := e.When.(type) {
 	case EventTimes:
-		return !maxTime(w.Start, w.End).After(d.now())
+		return !maxTime(w.Start, w.End).After(d.shown)
 	case EventDays:
-		return w.Last.Before(d.today())
+		return w.Last.Before(d.shownDay())
 	}
 	return false
 }

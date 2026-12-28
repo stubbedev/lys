@@ -2,236 +2,10 @@ package widget
 
 import (
 	"slices"
-
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/anim"
 )
-
-// dragKind is what a drag over an event view does.
-type dragKind uint8
-
-const (
-	dragNone dragKind = iota
-	dragCreate
-	dragMove
-	dragResize
-)
-
-// gridDrag is a press on a TimeGrid and the drag it becomes once the
-// pointer leaves where it landed.
-type gridDrag struct {
-	kind  dragKind
-	event Event
-	edge  eventEdge
-	// lane is whether the press landed in the lane of whole days.
-	lane bool
-	from Point
-	at   Point
-	// slot is the time pressed.
-	slot slotTime
-	mods Mods
-	// moved is whether the pointer left where it pressed, and spent that
-	// the drag was called off with the button still held.
-	moved, spent bool
-	// when is when the event would be were it dropped now.
-	when EventWhen
-}
-
-func (d *gridDrag) step() int {
-	if d.mods&ModShift != 0 {
-		return snapFine
-	}
-	return snapCoarse
-}
-
-func (d *gridDrag) copies() bool { return d.kind == dragMove && d.mods&ModAlt != 0 }
-
-// gridGhost is a piece of the event a drag draws where it would drop.
-type gridGhost struct {
-	view *eventView
-	// day and span place it by the clock, days and row in the lane.
-	day  int
-	span clockSpan
-	days dateSpan
-	row  int
-}
-
-// glide is a ghost on its way back to where its event stands: from to,
-// both from the hours' corner, at t.
-type glide struct {
-	on       bool
-	from, to render.Rect
-	t        float64
-	cancel   anim.Cancel
-}
-
-// over is where a ghost at rest at r stands while it glides over body.
-func (g *glide) over(r, body render.Rect) render.Rect {
-	if !g.on {
-		return r
-	}
-	at := func(a, b int) int { return a + int(float64(float64(b-a)*g.t)+0.5) }
-	return render.Rect{X: at(g.from.X, g.to.X), Y: at(g.from.Y, g.to.Y), W: at(g.from.W, g.to.W), H: at(g.from.H, g.to.H)}.Shifted(body.X, body.Y)
-}
-
-// HoldMods implements ModsFollower: Shift and Alt change what a drag does
-// while it lasts.
-func (g *TimeGrid) HoldMods(mods Mods) {
-	g.drag.mods = mods
-	if g.drag.moved {
-		g.followDrag()
-	}
-}
-
-// PressAt implements PressAter: it takes hold of what is under p.
-func (g *TimeGrid) PressAt(p Point) {
-	g.landGlide()
-	g.SetDraft(nil)
-	mods := g.drag.mods
-	g.pointer = p
-	g.drag = gridDrag{kind: dragCreate, from: p, at: p, lane: g.overLane(p), slot: g.slotAt(p), mods: mods}
-	if g.overHead(p) {
-		g.drag.kind = dragNone
-		return
-	}
-	v := g.pieceAt(p)
-	if v == nil {
-		return
-	}
-	g.drag.event = v.event
-	switch edge, ok := g.edgeAt(v, p); {
-	case v.event.Fixed || v.checkHit(p):
-		g.drag.kind = dragNone
-	case ok:
-		g.drag.kind, g.drag.edge = dragResize, edge
-	default:
-		g.drag.kind = dragMove
-	}
-}
-
-// DragMove implements DragMover.
-func (g *TimeGrid) DragMove(p Point) {
-	d := &g.drag
-	g.pointer, d.at = p, p
-	if d.kind == dragNone || d.spent {
-		return
-	}
-	if !d.moved {
-		slop := atScale(timeGridSlop)
-		if max(p.X-d.from.X, d.from.X-p.X) < slop && max(p.Y-d.from.Y, d.from.Y-p.Y) < slop {
-			return
-		}
-		d.moved = true
-		g.hover(nil)
-		if d.kind == dragCreate {
-			g.Select("")
-		} else {
-			g.Select(d.event.ID)
-		}
-	}
-	g.followDrag()
-	if d.lane && d.kind != dragMove || g.overLane(p) && d.kind == dragMove {
-		g.edge.Stop()
-		return
-	}
-	g.edge.Drag(g.body, p)
-}
-
-// PressEnd implements PressEnder: the drag drops where it is.
-func (g *TimeGrid) PressEnd() {
-	d := g.drag
-	g.edge.Stop()
-	g.drag = gridDrag{mods: d.mods}
-	if !d.moved || d.spent {
-		return
-	}
-	g.dropGhosts()
-	switch d.kind {
-	case dragCreate:
-		g.SetDraft(d.when)
-		g.create(d.when)
-	case dragMove:
-		g.moveEvent(d.event, d.when, d.copies())
-	case dragResize:
-		g.resizeEvent(d.event, d.when)
-	}
-}
-
-// stopDrag forgets a drag whose event the model may no longer have.
-func (g *TimeGrid) stopDrag() {
-	g.edge.Stop()
-	g.landGlide()
-	g.drag.spent = g.drag.kind != dragNone
-	g.drag.moved = false
-	g.draft = nil
-	g.dropGhosts()
-}
-
-// cancelDrag puts a dragged event back, gliding where motion travels, and
-// reports whether there was one.
-func (g *TimeGrid) cancelDrag() bool {
-	if !g.drag.moved || g.drag.spent {
-		return false
-	}
-	event, kind := g.drag.event, g.drag.kind
-	g.edge.Stop()
-	g.drag.spent, g.drag.moved = true, false
-	if kind == dragCreate || !g.glideBack(event.ID) {
-		g.dropGhosts()
-	}
-	return true
-}
-
-func (g *TimeGrid) glideBack(id EventID) bool {
-	i := slices.IndexFunc(g.body.placed, func(p placedEvent) bool { return p.view.event.ID == id })
-	if i < 0 || len(g.ghosts) != 1 || g.ghosts[0].view.form != eventBlock || !ThemedMotion(g).Travels() {
-		return false
-	}
-	home := g.body.placed[i].view.Bounds()
-	body := g.body.Bounds()
-	g.glide = glide{on: true, from: g.ghosts[0].view.Bounds().Shifted(-body.X, -body.Y), to: home.Shifted(-body.X, -body.Y)}
-	_, medium, _ := Current().MotionDurations()
-	g.glide.cancel = anim.Play(g, anim.Animate(medium, func(t float64) {
-		if t >= 1 {
-			g.glide = glide{}
-			g.dropGhosts()
-			return
-		}
-		g.glide.t = t
-		g.body.rearrange()
-	}))
-	return true
-}
-
-func (g *TimeGrid) landGlide() {
-	if g.glide.on {
-		g.glide.cancel()
-		g.glide = glide{}
-		g.dropGhosts()
-	}
-}
-
-// followDrag puts the ghost where the drag would drop now.
-func (g *TimeGrid) followDrag() {
-	d := &g.drag
-	if g.days == 0 || d.spent {
-		return
-	}
-	event := d.event
-	switch d.kind {
-	case dragCreate:
-		event, d.when = g.draftEvent(), g.drawn(d)
-	case dragMove:
-		d.when = g.movedBy(d)
-	case dragResize:
-		d.when = g.resizedBy(d)
-	}
-	g.showGhosts(event, d.when)
-	g.lift(d.event.ID, d.kind != dragCreate && !d.copies())
-}
 
 // drawn is the range a drag over empty time draws.
-func (g *TimeGrid) drawn(d *gridDrag) EventWhen {
+func (g *TimeGrid) drawn(d *eventDrag) EventWhen {
 	to := g.slotAt(d.at)
 	if d.lane {
 		return EventDays{minDate(d.slot.day, to.day), maxDate(d.slot.day, to.day)}
@@ -244,7 +18,7 @@ func (g *TimeGrid) drawn(d *gridDrag) EventWhen {
 // movedBy is when the dragged event would be: as far from the pointer as
 // it was pressed, of whole days over the lane and by the clock over the
 // hours.
-func (g *TimeGrid) movedBy(d *gridDrag) EventWhen {
+func (g *TimeGrid) movedBy(d *eventDrag) EventWhen {
 	to := g.slotAt(d.at)
 	days := daysBetween(d.slot.day, to.day)
 	if g.overLane(d.at) {
@@ -262,7 +36,7 @@ func (g *TimeGrid) movedBy(d *gridDrag) EventWhen {
 	return movedTo(w, slotTime{start.day.AddDays(days), snapNear(start.minute+to.minute-d.slot.minute, d.step())}, g.zone)
 }
 
-func (g *TimeGrid) resizedBy(d *gridDrag) EventWhen {
+func (g *TimeGrid) resizedBy(d *eventDrag) EventWhen {
 	to := g.slotAt(d.at)
 	w, timed := d.event.When.(EventTimes)
 	if d.lane || !timed {
@@ -272,150 +46,73 @@ func (g *TimeGrid) resizedBy(d *gridDrag) EventWhen {
 	return resizedTo(w, d.edge, to, d.step(), g.zone)
 }
 
-func (g *TimeGrid) draftEvent() Event {
-	return Event{Title: Tr("New event"), Color: Current().Accent}
+// dropAt implements dragSite.
+func (g *TimeGrid) dropAt(d *eventDrag) EventWhen {
+	switch d.kind {
+	case dragMove:
+		return g.movedBy(d)
+	case dragResize:
+		return g.resizedBy(d)
+	}
+	return g.drawn(d)
 }
 
-// SetDraft shows a range drawn but not created yet, or none for nil: what
-// OnCreate asked for stays until Refresh, so that the owner can ask what
-// it is to be.
-func (g *TimeGrid) SetDraft(when EventWhen) {
-	g.draft = when
-	if when == nil {
-		g.dropGhosts()
+// grab implements dragSite.
+func (g *TimeGrid) grab(p Point) eventDrag {
+	d := eventDrag{kind: dragCreate, lane: g.overLane(p), slot: g.slotAt(p)}
+	if g.overHead(p) {
+		d.kind = dragNone
+	}
+	return d
+}
+
+// scrollEdge implements dragSite: the hours scroll, unless the drag is
+// over the lane, or keeps to it.
+func (g *TimeGrid) scrollEdge(p Point) {
+	d := &g.drag
+	if d.lane && d.kind != dragMove || g.overLane(p) && d.kind == dragMove {
+		g.edge.Stop()
 		return
 	}
-	g.showGhosts(g.draftEvent(), when)
+	g.edge.Drag(g.body, p)
 }
 
-// DraftBounds is where the range drawn is, in the tree's coordinates.
-func (g *TimeGrid) DraftBounds() (render.Rect, bool) {
-	if g.draft == nil || len(g.ghosts) == 0 {
-		return render.Rect{}, false
-	}
-	return g.ghosts[0].view.Bounds(), true
-}
-
-// showGhosts draws event at when over the days shown.
-func (g *TimeGrid) showGhosts(event Event, when EventWhen) {
-	ghosts := g.ghostsAt(event, when)
-	same := len(ghosts) == len(g.ghosts) && !slices.ContainsFunc(ghosts, func(gh gridGhost) bool { return gh.view == nil })
-	old := g.ghosts
-	g.ghosts = ghosts
-	for i := range ghosts {
-		if ghosts[i].view == nil {
-			ghosts[i].view = newEventView(&g.eventDeck, event, ghosts[i].form())
-			ghosts[i].view.AddClass("dragging")
-		}
-		ghosts[i].view.say(when)
-	}
-	if !same {
-		g.dropViews(old, ghosts)
-		g.Invalidate()
-	}
-	g.body.rearrange()
-	g.rearrange()
-}
-
-func (gh gridGhost) form() eventForm {
-	if gh.days != (dateSpan{}) {
-		return eventBar
-	}
-	return eventBlock
-}
-
-// ghostsAt is the pieces event shows as at when, with the views of those
-// on show already.
-func (g *TimeGrid) ghostsAt(event Event, when EventWhen) []gridGhost {
-	var out []gridGhost
-	add := func(gh gridGhost) {
-		if i := len(out); i < len(g.ghosts) && g.ghosts[i].form() == gh.form() && g.ghosts[i].view.event.ID == event.ID {
-			gh.view = g.ghosts[i].view
-		}
-		out = append(out, gh)
-	}
+// ghostsAt implements dragSite.
+func (g *TimeGrid) ghostsAt(e Event, when EventWhen) []eventGhost {
 	shown, days := g.span(), eventDays(when, g.zone)
 	if !shown.meets(days) {
 		return nil
 	}
 	if fillsDays(when) {
 		row := 0
-		if i := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.view.event.ID == event.ID && l.view.Visible() }); i >= 0 {
+		if i := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.view.event.ID == e.ID && l.view.Visible() }); i >= 0 {
 			row = g.lane[i].row
 		}
-		add(gridGhost{days: dateSpan{maxDate(days.first, shown.first), minDate(days.last, shown.last)}, row: row})
-		return out
+		return []eventGhost{{form: eventBar, days: days.within(shown), row: row}}
 	}
+	var out []eventGhost
 	w, _ := when.(EventTimes)
 	for day := range g.days {
 		if span, ok := clockSpanOn(w, g.first.AddDays(day), g.zone); ok {
-			add(gridGhost{day: day, span: seenSpan(span)})
+			out = append(out, eventGhost{form: eventBlock, day: day, span: seenSpan(span)})
 		}
 	}
 	return out
 }
 
-func (g *TimeGrid) dropViews(ghosts, kept []gridGhost) {
-	for _, gh := range ghosts {
-		if !slices.ContainsFunc(kept, func(k gridGhost) bool { return k.view == gh.view }) {
-			clearParents(gh.view)
-		}
-	}
-}
-
-func (g *TimeGrid) dropGhosts() {
-	g.lift("", false)
-	if len(g.ghosts) == 0 {
-		return
-	}
-	g.dropViews(g.ghosts, nil)
-	g.ghosts = nil
+func (g *TimeGrid) rearrangeGhosts() {
 	g.body.rearrange()
-	g.Invalidate()
+	g.rearrange()
 }
 
-// lift dims the pieces of the event being dragged away, and none else.
-func (g *TimeGrid) lift(id EventID, on bool) {
-	for _, v := range g.pieces() {
-		v.SetClass(lifted, on && v.event.ID == id)
-	}
-}
+func (g *TimeGrid) ghostOrigin() Point { return Point{X: g.body.bounds.X, Y: g.body.bounds.Y} }
 
 func (g *TimeGrid) arrangeGhosts() {
 	for _, gh := range g.ghosts {
 		if gh.view.form == eventBar {
 			setParents(g, gh.view)
-			ArrangeOwn(gh.view, g.laneRect(gh.days, gh.row))
+			ArrangeOwn(gh.view, g.glide.over(g.laneRect(gh.days, gh.row), g.ghostOrigin()))
 		}
-	}
-}
-
-// HoverMove implements HoverMover.
-func (g *TimeGrid) HoverMove(p Point) {
-	g.pointer = p
-	if g.drag.moved {
-		return
-	}
-	g.hover(g.pieceAt(p))
-}
-
-// SetHovered implements HoverSetter.
-func (g *TimeGrid) SetHovered(on bool) {
-	if !on {
-		g.hover(nil)
-	}
-}
-
-func (g *TimeGrid) hover(v *eventView) {
-	if v == g.hovered {
-		return
-	}
-	if g.hovered != nil {
-		g.hovered.setHovered(false)
-	}
-	g.hovered = v
-	if v != nil {
-		v.setHovered(true)
 	}
 }
 
@@ -440,16 +137,12 @@ func (g *TimeGrid) ClickAt(p Point) {
 		}
 		return
 	}
-	v := g.pieceAt(p)
-	switch {
-	case v == nil:
-		g.Select("")
-		g.moveCursor(slotTime{g.dayAt(p.X), snapDown(g.minuteAt(p.Y), keyStep)})
-	case v.checkHit(p):
-		g.toggle(v.event)
-	default:
-		g.Select(v.event.ID)
+	if v := g.pieceAt(p); v != nil {
+		v.click(p)
+		return
 	}
+	g.Select("")
+	g.moveCursor(slotTime{g.dayAt(p.X), snapDown(g.minuteAt(p.Y), keyStep)})
 }
 
 // DoubleClickAt implements DoubleClicker: it opens the event under p, or
@@ -458,24 +151,15 @@ func (g *TimeGrid) DoubleClickAt(p Point) {
 	if g.drag.moved || g.drag.spent || g.overHead(p) {
 		return
 	}
-	v := g.pieceAt(p)
-	switch {
-	case v != nil && v.checkHit(p):
-		g.toggle(v.event)
+	switch v := g.pieceAt(p); {
 	case v != nil:
-		g.open(v.event.ID)
+		v.doubleClick(p)
 	case g.overLane(p):
 		day := g.dayAt(p.X)
 		g.ask(EventDays{day, day})
 	default:
 		g.ask(g.hourFrom(slotTime{g.dayAt(p.X), snapDown(g.minuteAt(p.Y), keyStep)}))
 	}
-}
-
-// ask draws when and asks for an event there.
-func (g *TimeGrid) ask(when EventWhen) {
-	g.SetDraft(when)
-	g.create(when)
 }
 
 func (g *TimeGrid) hourFrom(at slotTime) EventTimes {
@@ -501,21 +185,6 @@ func (g *TimeGrid) KeyAction(a KeyAction, mods Mods) {
 	default:
 		g.timeKey(a)
 	}
-}
-
-// ConsumeEscape implements EscapeConsumer: it puts a dragged event back,
-// else lets go of the range drawn, else of the selection.
-func (g *TimeGrid) ConsumeEscape() bool {
-	switch {
-	case g.cancelDrag():
-	case g.draft != nil:
-		g.SetDraft(nil)
-	case g.selected != "":
-		g.Select("")
-	default:
-		return false
-	}
-	return true
 }
 
 // moveKey moves the selected event by a key, or its end.

@@ -131,7 +131,7 @@ func (b *timeBody) Arrange(r render.Rect) {
 		}
 		setParents(b, gh.view)
 		rect, _ := b.placeOf(gh.day, gh.span, columnPlace{span: 1, of: 1})
-		ArrangeOwn(gh.view, b.grid.glide.over(rect, b.bounds))
+		ArrangeOwn(gh.view, b.grid.glide.over(rect, b.grid.ghostOrigin()))
 	}
 }
 

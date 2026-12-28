@@ -1238,15 +1238,8 @@ func (l *List) updateAutoScroll() {
 		l.stopAutoScroll()
 		return
 	}
-	dir, edge := 0, atScale(listEdgeScroll)
-	switch {
-	case l.dragPoint.Y < l.view.Y+edge:
-		dir = -1
-	case l.dragPoint.Y >= l.view.Y+l.view.H-edge:
-		dir = 1
-	}
-	row := l.lines.step()
-	if dir == 0 || l.offY == min(max(0, l.offY+dir*row), l.scrollMax()) {
+	dir, row := edgeDir(l.view, l.dragPoint), l.lines.step()
+	if dir == 0 || l.pinnedAt(dir) {
 		l.stopAutoScroll()
 		return
 	}

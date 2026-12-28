@@ -73,6 +73,11 @@ type dateSpan struct{ first, last Date }
 
 func (s dateSpan) meets(o dateSpan) bool { return !o.last.Before(s.first) && !s.last.Before(o.first) }
 
+// within is the days of s that are of o too, which it meets.
+func (s dateSpan) within(o dateSpan) dateSpan {
+	return dateSpan{maxDate(s.first, o.first), minDate(s.last, o.last)}
+}
+
 func (s dateSpan) days() int { return daysBetween(s.first, s.last) + 1 }
 
 // eventDays is the days when covers in zone. A span ending at midnight
