@@ -15,7 +15,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -33,7 +32,7 @@ var fixture = map[string]string{
 	"floating.ics": vevent("UID:floating", "SUMMARY:Dentist", "DTSTART:20261103T083000", "DTEND:20261103T090000"),
 	"override.ics": "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:sync\r\nSUMMARY:Sync\r\nDTSTART;TZID=Europe/Copenhagen:20261027T090000\r\nDTEND;TZID=Europe/Copenhagen:20261027T093000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\n" +
 		"BEGIN:VEVENT\r\nUID:sync\r\nRECURRENCE-ID;TZID=Europe/Copenhagen:20261103T090000\r\nSUMMARY:Sync (moved)\r\nDTSTART;TZID=Europe/Copenhagen:20261104T130000\r\nDTEND;TZID=Europe/Copenhagen:20261104T133000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-	"unsupported.ics": vevent("UID:odd", "SUMMARY:Odd", "DTSTART:20261021T100000Z", "RRULE:FREQ=MONTHLY;BYSETPOS=1;BYDAY=MO"),
+	"unsupported.ics": vevent("UID:odd", "SUMMARY:Odd", "DTSTART:20261021T100000Z", "RRULE:FREQ=MONTHLY;BYSETPOS=1"),
 	"broken.ics":      "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Never\r\nDTSTART:20261021T100000Z\r\n",
 	"notes.txt":       "not a calendar",
 }
@@ -323,7 +322,7 @@ func TestAnAlarmFiresOneNotificationAtItsTrigger(t *testing.T) {
 	}
 }
 
-func TestParseRejectsWhatItCannotRead(t *testing.T) {
+func TestReadRejectsWhatItCannotRead(t *testing.T) {
 	for name, doc := range map[string]string{
 		"unclosed":    "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n",
 		"mismatched":  "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VCALENDAR\r\n",
@@ -332,70 +331,47 @@ func TestParseRejectsWhatItCannotRead(t *testing.T) {
 		"not ical":    "hello",
 		"bad quoting": "BEGIN:VCALENDAR\r\nX-A;P=\"open:1\r\nEND:VCALENDAR\r\n",
 	} {
-		if _, _, err := Parse(doc, time.UTC); err == nil {
-			t.Errorf("%s: parsed without an error", name)
+		if _, _, err := readEvents([]byte(doc), time.UTC); err == nil {
+			t.Errorf("%s: read without an error", name)
 		}
 	}
-	events, skips, err := Parse(vevent("UID:x", "SUMMARY:Folded and", "  continued", "DTSTART;TZID=Mars/Olympus:20260101T100000"), time.UTC)
-	if err != nil || len(events) != 0 || len(skips) != 1 || !strings.Contains(skips[0].Reason, "Mars/Olympus") {
-		t.Errorf("an unknown TZID: %v %v %v", events, skips, err)
-	}
-	events, _, err = Parse(vevent("UID:y", "SUMMARY:Folded and", "  continued", "DTSTART:20260101T100000Z"), time.UTC)
-	if err != nil || len(events) != 1 || events[0].Summary != "Folded and continued" {
-		t.Errorf("a folded line = %+v, %v", events, err)
-	}
-}
-
-func TestRecurrenceRules(t *testing.T) {
-	loc := copenhagen(t)
-	for _, tc := range []struct {
-		rule  string
-		start string
-		want  []string
-	}{
-		{"FREQ=DAILY;INTERVAL=2;COUNT=3", "20261230T080000", []string{"12-30", "01-01", "01-03"}},
-		{"FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4", "20261229T080000", []string{"12-29", "12-31", "01-05", "01-07"}},
-		{"FREQ=MONTHLY;COUNT=4", "20261031T080000", []string{"10-31", "12-31", "01-31", "03-31"}},
-		{"FREQ=MONTHLY;BYDAY=2MO;COUNT=2", "20261109T080000", []string{"11-09", "12-14"}},
-		{"FREQ=YEARLY;COUNT=2", "20280229T080000", []string{"02-29", "02-29"}},
-		{"FREQ=DAILY;UNTIL=20261102", "20261031T230000", []string{"10-31", "11-01", "11-02"}},
+	for line, want := range map[string]string{
+		"DTSTART;TZID=Mars/Olympus:20260101T100000":                           "Mars/Olympus",
+		"DTSTART:20260101T100000Z\r\nRRULE:INTERVAL=2":                        "INTERVAL=2",
+		"DTSTART:20260101T100000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=2MO":             "BYDAY=2MO",
+		"DTSTART:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=0":                "COUNT=0",
+		"DTSTART:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=2;UNTIL=20270101": "UNTIL=20270101",
 	} {
-		events, skips, err := Parse(vevent("UID:r", "SUMMARY:r", "DTSTART;TZID=Europe/Copenhagen:"+tc.start, "RRULE:"+tc.rule), loc)
-		if err != nil || len(skips) != 0 || len(events) != 1 {
-			t.Fatalf("%s: %v %v %v", tc.rule, events, skips, err)
+		f, skipped, err := readEvents([]byte(vevent("UID:x", line)), time.UTC)
+		if err != nil || len(skipped) != 1 || !strings.Contains(skipped[0].Err.Error(), want) {
+			t.Errorf("%s: %v %v", line, skipped, err)
 		}
-		var got []string
-		events[0].occurrences(time.Date(2026, 1, 1, 0, 0, 0, 0, loc), time.Date(2033, 1, 1, 0, 0, 0, 0, loc), func(s time.Time) bool {
-			got = append(got, fmt.Sprintf("%02d-%02d", s.Month(), s.Day()))
-			return true
-		})
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s from %s = %q, want %q", tc.rule, tc.start, got, tc.want)
-		}
-	}
-	for _, bad := range []string{"FREQ=HOURLY", "FREQ=DAILY;BYMONTH=1", "INTERVAL=2", "FREQ=WEEKLY;BYDAY=2MO", "FREQ=DAILY;COUNT=0", "FREQ=DAILY;COUNT=2;UNTIL=20270101", "FREQ=YEARLY;BYDAY=MO"} {
-		if _, skips, err := Parse(vevent("UID:b", "DTSTART:20260101T100000Z", "RRULE:"+bad), loc); err != nil || len(skips) != 1 {
-			t.Errorf("RRULE:%s was not skipped (%v, %v)", bad, skips, err)
+		for o := range f.occurrences(time.Time{}, time.Time{}) {
+			t.Errorf("%s: an event left out is at %v", line, o.Start)
 		}
 	}
 }
 
-func TestLongRunningSeriesExpandWithoutWalkingFromTheStart(t *testing.T) {
-	events, _, err := Parse(vevent("UID:old", "SUMMARY:Daily", "DTSTART:19900101T090000Z", "RRULE:FREQ=DAILY"), time.UTC)
-	if err != nil {
-		t.Fatal(err)
+// Every series of a UID leaves the time that another entry of it has to that
+// entry, and an entry of its own for a time alone is one event.
+func TestAnOverrideTakesItsDayFromEverySeriesOfItsUID(t *testing.T) {
+	entry := func(lines ...string) string {
+		return "BEGIN:VEVENT\r\n" + strings.Join(lines, "\r\n") + "\r\nEND:VEVENT\r\n"
 	}
-	calls := 0
-	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	events[0].occurrences(from, from.AddDate(0, 1, 0), func(time.Time) bool { calls++; return true })
-	if calls != 30 {
-		t.Errorf("%d occurrences in November, want 30", calls)
-	}
-	allocs := testbuild.AllocsPerRun(10, func() {
-		events[0].occurrences(from, from.AddDate(0, 1, 0), func(time.Time) bool { return true })
-	})
-	if allocs > 0 {
-		t.Errorf("expanding a month of a 36-year series allocated %v times", allocs)
+	const daily = "RRULE:FREQ=DAILY;COUNT=4"
+	s, _ := newFixtureStore(t, map[string]string{"a.ics": "BEGIN:VCALENDAR\r\n" +
+		entry("UID:a", "SUMMARY:moved", "RECURRENCE-ID:20260303T090000Z", "DTSTART:20260305T100000Z", daily) +
+		entry("UID:a", "SUMMARY:first", "DTSTART:20260301T090000Z", daily) +
+		entry("UID:b", "SUMMARY:other", "DTSTART:20260303T090000Z") +
+		entry("UID:a", "SUMMARY:second", "DTSTART:20260302T090000Z", daily) +
+		entry("UID:a", "SUMMARY:renamed", "RECURRENCE-ID:20260302T090000Z", "DTSTART:20260302T090000Z") +
+		entry("UID:lone", "SUMMARY:lone", "RECURRENCE-ID:20260306T090000Z", "DTSTART:20260306T090000Z", daily) +
+		"BEGIN:VTODO\r\nUID:c\r\nSUMMARY:no event\r\nDTSTART:20260306T090000Z\r\nEND:VTODO\r\n" +
+		"END:VCALENDAR\r\n"})
+	from := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+	want := []string{"03-01 10:00 first", "03-02 10:00 renamed", "03-03 10:00 other", "03-04 10:00 first", "03-04 10:00 second", "03-05 10:00 second", "03-05 11:00 moved", "03-06 10:00 lone"}
+	if got := betweenText(s.Between(from, from.AddDate(0, 1, 0))); !slices.Equal(got, want) {
+		t.Errorf("March is\n%q, want\n%q", got, want)
 	}
 }
 

@@ -2716,6 +2716,7 @@
       "lib/ical"
     ],
     "external": [
+      "slices",
       "strings",
       "time"
     ],
@@ -7677,8 +7678,12 @@
     ],
     "external": [
       "cmp",
+      "encoding/binary",
       "errors",
       "fmt",
+      "iter",
+      "math",
+      "math/bits",
       "slices",
       "strconv",
       "strings",
@@ -7689,6 +7694,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "reflect",
       "testing"
     ]
   },
@@ -10991,7 +10997,6 @@
       "image/png",
       "net/http",
       "net/http/httptest",
-      "reflect",
       "sync/atomic",
       "testing"
     ]
@@ -18683,7 +18688,7 @@
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
-      "lib/contentline",
+      "lib/ical",
       "lib/third_party/godbus",
       "lib/urischeme",
       "shell/internal/clock",
@@ -18695,13 +18700,13 @@
       "fmt",
       "github.com/stubbedev/fsd",
       "io",
+      "iter",
       "log",
       "maps",
       "net/url",
       "os",
       "path/filepath",
       "slices",
-      "strconv",
       "strings",
       "sync",
       "time"
@@ -18711,7 +18716,6 @@
       "lib/dbustest",
       "lib/logtest",
       "lib/shellbus/shellbustest",
-      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [

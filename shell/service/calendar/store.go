@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/shell/internal/clock"
 )
 
@@ -62,11 +63,6 @@ type Reminder struct {
 
 // Clock is the time source reminders are scheduled on.
 type Clock = clock.Clock
-
-type calFile struct {
-	source int
-	events []Event
-}
 
 // displayNameFile is the vdir metadata file naming a collection.
 const displayNameFile = "displayname"
@@ -239,35 +235,36 @@ func (s *Store) loadFileLocked(source int, path string) {
 		log.Printf("calendar: skipping %s: %v", path, err)
 		return
 	}
-	events, skips, err := Parse(data, s.loc)
+	f, skipped, err := readEvents(data, s.loc)
 	if err != nil {
 		log.Printf("calendar: skipping %s: %v", path, err)
 		return
 	}
-	if len(skips) > 0 {
-		reasons := make([]string, len(skips))
-		for i, sk := range skips {
-			reasons[i] = fmt.Sprintf("%q: %s", sk.UID, sk.Reason)
+	if len(skipped) > 0 {
+		reasons := make([]string, len(skipped))
+		for i, e := range skipped {
+			reasons[i] = fmt.Sprintf("%q: %s", e.UID, e.Err)
 		}
-		log.Printf("calendar: %s: skipping %d unsupported event(s): %s", path, len(skips), strings.Join(reasons, "; "))
+		log.Printf("calendar: %s: skipping %d unsupported event(s): %s", path, len(skipped), strings.Join(reasons, "; "))
 	}
-	s.files[path] = calFile{source: source, events: events}
+	f.source = source
+	s.files[path] = f
 }
 
-func readFile(path string) (string, error) {
+func readFile(path string) ([]byte, error) {
 	f, err := os.Open(path) //nolint:gosec // a file of a configured calendar directory
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(data) > maxFileBytes {
-		return "", fmt.Errorf("larger than %d bytes", maxFileBytes)
+		return nil, fmt.Errorf("larger than %d bytes", maxFileBytes)
 	}
-	return string(data), nil
+	return data, nil
 }
 
 func (s *Store) follow(w *fsd.Watcher, source int, events <-chan fsd.Event, errs <-chan error) {
@@ -356,11 +353,12 @@ func (s *Store) sortedPathsLocked() []string {
 	return slices.Sorted(maps.Keys(s.files))
 }
 
-func (s *Store) occurrence(ev *Event, f calFile, path string, start time.Time) Occurrence {
+func (s *Store) occurrence(o ical.Occurrence, f calFile, path string) Occurrence {
+	e := o.Entry
 	return Occurrence{
-		Summary: ev.Summary, Location: ev.Location, AllDay: ev.AllDay,
-		Start: start.In(s.loc), End: ev.endOf(start).In(s.loc), Color: s.sources[f.source].Color,
-		UID: ev.UID, Description: ev.Description, URL: ev.URL, Attendees: ev.Attendees,
+		Summary: e.Summary, Location: e.Location, AllDay: o.Start.Kind == ical.Day,
+		Start: o.Start.In(s.loc), End: o.End.In(s.loc), Color: s.sources[f.source].Color,
+		UID: e.UID, Description: e.Description, URL: e.URL, Attendees: attendeesOf(e),
 		Calendar: s.names[f.source], Path: path,
 	}
 }
@@ -374,12 +372,8 @@ func (s *Store) Between(from, until time.Time) []Occurrence {
 	var out []Occurrence
 	for _, path := range s.sortedPathsLocked() {
 		f := s.files[path]
-		for i := range f.events {
-			ev := &f.events[i]
-			ev.occurrences(from, until, func(start time.Time) bool {
-				out = append(out, s.occurrence(ev, f, path, start))
-				return true
-			})
+		for o := range f.occurrences(from, until) {
+			out = append(out, s.occurrence(o, f, path))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Occurrence) int {
@@ -413,17 +407,13 @@ func (s *Store) monthLocked(year int, month time.Month) *Month {
 	m := &Month{}
 	for _, path := range s.sortedPathsLocked() {
 		f := s.files[path]
-		for i := range f.events {
-			ev := &f.events[i]
-			ev.occurrences(first, next, func(start time.Time) bool {
-				o := s.occurrence(ev, f, path, start)
-				for day := first; day.Before(next); day = day.AddDate(0, 0, 1) {
-					if overlaps(o.Start, o.End, day, day.AddDate(0, 0, 1)) {
-						m.days[day.Day()-1] = append(m.days[day.Day()-1], o)
-					}
+		for found := range f.occurrences(first, next) {
+			o := s.occurrence(found, f, path)
+			for day := first; day.Before(next); day = day.AddDate(0, 0, 1) {
+				if ical.Overlaps(o.Start, o.End, day, day.AddDate(0, 0, 1)) {
+					m.days[day.Day()-1] = append(m.days[day.Day()-1], o)
 				}
-				return true
-			})
+			}
 		}
 	}
 	for d := range m.days {
@@ -494,20 +484,21 @@ func (s *Store) RunReminders(notify func(Reminder)) {
 func (s *Store) remindersLocked(after, upTo time.Time, yield func(Reminder)) {
 	for _, path := range s.sortedPathsLocked() {
 		f := s.files[path]
-		for i := range f.events {
-			ev := &f.events[i]
-			if len(ev.Alarms) == 0 {
+		if !f.alarmed {
+			continue
+		}
+		for found := range f.occurrences(after.Add(-alarmLookBack), upTo.Add(alarmLookBack)) {
+			if len(found.Entry.Alarms) == 0 {
 				continue
 			}
-			ev.occurrences(after.Add(-alarmLookBack), upTo.Add(alarmLookBack), func(start time.Time) bool {
-				o := s.occurrence(ev, f, path, start)
-				for _, a := range ev.Alarms {
-					if at := a.trigger(o.Start, o.End); at.After(after) && !at.After(upTo) {
+			o := s.occurrence(found, f, path)
+			for _, a := range found.Entry.Alarms {
+				for at := range a.Times(o.Start, o.End) {
+					if at.After(after) && !at.After(upTo) {
 						yield(Reminder{Occurrence: o, At: at})
 					}
 				}
-				return true
-			})
+			}
 		}
 	}
 }
