@@ -82,6 +82,13 @@ type Entry struct {
 	// Completed is when a todo was done, and Percent how much of it is.
 	Completed time.Time
 	Percent   int
+	// Parent is the UID of the entry it is a part of, "" for none, and Order
+	// where it is among the others of that, or of its calendar, 0 for where it
+	// does not tell.
+	Parent string
+	Order  int
+	// Travel is how long it takes to get there.
+	Travel time.Duration
 
 	// Sequence counts the times its organizer changed when it is, and Stamp is
 	// when what it says was sent, or last changed.
@@ -166,7 +173,7 @@ func (z *zones) entry(c *contentline.Component) Entry {
 	e := Entry{
 		UID: c.Text(propUID), Summary: c.Text(propSummary), Description: c.Text(propDescription), Location: c.Text(propLocation),
 		Color: c.Text(propColor), Comment: c.Text(propComment), Status: Status(strings.ToUpper(c.Text(propStatus))), Privacy: Privacy(strings.ToUpper(c.Text(propClass))),
-		Priority: number(propPriority), Percent: number(propPercent), Sequence: number(propSequence),
+		Priority: number(propPriority), Percent: number(propPercent), Sequence: number(propSequence), Order: number(propOrder),
 		Free:  strings.EqualFold(c.Text(propTransparent), valueTransparent),
 		Stamp: at(propStamp), Created: at(propCreated), Modified: at(propModified), Completed: at(propCompleted),
 		from: source{c, z},
@@ -179,6 +186,9 @@ func (z *zones) entry(c *contentline.Component) Entry {
 	for _, l := range c.All(contentline.PropCategories) {
 		e.Categories = append(e.Categories, contentline.Split(l.Value, ',')...)
 	}
+	if at := slices.IndexFunc(c.All(propRelated), ofParent); at >= 0 {
+		e.Parent = contentline.Text(c.All(propRelated)[at].Value)
+	}
 	if l, ok := c.Prop(propOrganizer); ok {
 		p := personOf(l)
 		e.Organizer = &p
@@ -187,6 +197,10 @@ func (z *zones) entry(c *contentline.Component) Entry {
 		e.Attendees = append(e.Attendees, attendeeOf(l))
 	}
 	e.Err = errors.Join(z.times(c, &e), z.repeats(c, &e))
+	if l, ok := c.Prop(propTravel); ok {
+		s, err := parseSpan(l.Value)
+		e.Travel, e.Err = s.length(), errors.Join(e.Err, err)
+	}
 	for _, k := range c.Named(compAlarm) {
 		a, err := readAlarm(k)
 		if err != nil {
@@ -196,6 +210,13 @@ func (z *zones) entry(c *contentline.Component) Entry {
 		e.Alarms = append(e.Alarms, a)
 	}
 	return e
+}
+
+// ofParent reports a RELATED-TO that names what an entry is a part of, which
+// one of no RELTYPE does.
+func ofParent(l contentline.Line) bool {
+	relation := l.Param(paramRelation)
+	return relation == "" || strings.EqualFold(relation, valueParent)
 }
 
 var errNoStart = errors.New("no " + propStart)
@@ -399,6 +420,20 @@ func (e *Entry) written() *contentline.Component {
 		c.SetValue(propTransparent, transparent)
 	}
 	writeNumbers(c, e, was)
+	if e.Parent != was.Parent {
+		related := slices.DeleteFunc(c.All(propRelated), ofParent)
+		if e.Parent != "" {
+			related = append(related, contentline.Line{Name: propRelated, Value: contentline.Escape(e.Parent)}.WithParam(paramRelation, valueParent))
+		}
+		c.Set(propRelated, related...)
+	}
+	switch {
+	case e.Travel == was.Travel:
+	case e.Travel == 0:
+		c.Set(propTravel)
+	default:
+		c.Set(propTravel, contentline.Line{Name: propTravel, Value: Span{Clock: e.Travel}.text()}.WithParam(contentline.ParamValue, valueSpan))
+	}
 	if !slices.EqualFunc(e.Alarms, was.Alarms, Alarm.equal) {
 		writeAlarms(c, e.Alarms, e.Summary)
 	}
@@ -409,7 +444,7 @@ func writeNumbers(c *contentline.Component, e *Entry, was Entry) {
 	for _, n := range [...]struct {
 		name     string
 		was, now int
-	}{{propPriority, was.Priority, e.Priority}, {propPercent, was.Percent, e.Percent}, {propSequence, was.Sequence, e.Sequence}} {
+	}{{propPriority, was.Priority, e.Priority}, {propPercent, was.Percent, e.Percent}, {propSequence, was.Sequence, e.Sequence}, {propOrder, was.Order, e.Order}} {
 		if n.now != n.was {
 			writeNumber(c, n.name, n.now)
 		}

@@ -43,13 +43,18 @@ const (
 	propCreated      = "CREATED"
 	propModified     = "LAST-MODIFIED"
 	propFreeBusy     = "FREEBUSY"
-	propAction       = "ACTION"
-	propTrigger      = "TRIGGER"
-	propRepeat       = "REPEAT"
-	propZoneID       = "TZID"
-	propZoneName     = "TZNAME"
-	propOffsetFrom   = "TZOFFSETFROM"
-	propOffsetTo     = "TZOFFSETTO"
+	propRelated      = "RELATED-TO"
+	// propOrder and propTravel are as Apple's reminders and calendar have them,
+	// and as the others that know of either took over.
+	propOrder      = "X-APPLE-SORT-ORDER"
+	propTravel     = "X-APPLE-TRAVEL-DURATION"
+	propAction     = "ACTION"
+	propTrigger    = "TRIGGER"
+	propRepeat     = "REPEAT"
+	propZoneID     = "TZID"
+	propZoneName   = "TZNAME"
+	propOffsetFrom = "TZOFFSETFROM"
+	propOffsetTo   = "TZOFFSETTO"
 
 	paramZoneID   = "TZID"
 	paramRange    = "RANGE"
@@ -60,6 +65,7 @@ const (
 	paramUserType = "CUTYPE"
 	paramReply    = "RSVP"
 	paramBusy     = "FBTYPE"
+	paramRelation = "RELTYPE"
 	// paramAnswered is when an attendee's answer was sent, as Apple's calendar
 	// server keeps it, so that an older one does not take its place.
 	paramAnswered = "X-CALENDARSERVER-DTSTAMP"
@@ -69,6 +75,8 @@ const (
 	valuePeriod        = "PERIOD"
 	valueThisAndFuture = "THISANDFUTURE"
 	valueRelatedEnd    = "END"
+	valueParent        = "PARENT"
+	valueSpan          = "DURATION"
 	valueTransparent   = "TRANSPARENT"
 	valueOpaque        = "OPAQUE"
 	valueTrue          = "TRUE"

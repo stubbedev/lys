@@ -94,8 +94,11 @@ func (s *Series) at(id Moment) (Occurrence, int64, bool) {
 			return Occurrence{Entry: e, ID: e.RecurrenceID, Start: at, End: e.over(at)}, wall, true
 		}
 	}
-	if s.base == nil || s.base.anchor().IsZero() {
+	if s.base == nil {
 		return Occurrence{}, 0, false
+	}
+	if s.base.anchor().IsZero() {
+		return Occurrence{Entry: s.base}, 0, id.IsZero()
 	}
 	wall := s.wallOf(id)
 	if s.excepted(wall) || !s.tells(wall) {
@@ -165,7 +168,7 @@ func (c *Calendar) Change(at Edit, to Entry) (Edited, error) {
 		return Edited{}, fmt.Errorf("ical: change: %w", err)
 	}
 	starts := to
-	if t.base != nil && t.base.anchor().Time.Before(to.anchor().Time) {
+	if t.base != nil && !t.base.anchor().IsZero() && t.base.anchor().Time.Before(to.anchor().Time) {
 		starts.Start = to.anchor().withWall(t.base.anchor().wall())
 	}
 	c = c.defining(undefined(c.zones.defined, []Entry{starts}))

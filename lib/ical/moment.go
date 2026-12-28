@@ -248,6 +248,9 @@ type Span struct {
 // After is when the span has passed from t.
 func (s Span) After(t time.Time) time.Time { return t.AddDate(0, 0, s.Days).Add(s.Clock) }
 
+// length is the span as time by the clock, its days 24 hours each.
+func (s Span) length() time.Duration { return time.Duration(s.Days)*24*time.Hour + s.Clock }
+
 // maxSpanPart bounds a number of a duration.
 const maxSpanPart = 1 << 20
 
@@ -301,7 +304,7 @@ func parseSpan(value string) (Span, error) {
 // is of time alone.
 func (s Span) text() string {
 	if s.Days < 0 && s.Clock > 0 || s.Days > 0 && s.Clock < 0 {
-		s = Span{Clock: s.Clock + time.Duration(s.Days)*24*time.Hour}
+		s = Span{Clock: s.length()}
 	}
 	var b strings.Builder
 	if s.Days < 0 || s.Clock < 0 {

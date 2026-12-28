@@ -221,6 +221,7 @@ func full(zone *time.Location) Entry {
 		},
 		Status: StatusConfirmed, Privacy: Private, Priority: 5, Free: true, Sequence: 3,
 		Stamp: at.UTC(), Created: at.UTC(), Modified: at.UTC(),
+		Parent: "whole;1", Order: 40, Travel: 90 * time.Minute,
 	}
 }
 
