@@ -39,6 +39,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/endpoint",
 		"lib/filemagic",
 		"lib/fileuri",
+		"lib/gitignore",
 		"lib/hexcolor",
 		"lib/isolation",
 		"lib/livedb",
