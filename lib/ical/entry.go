@@ -20,6 +20,14 @@ const (
 	Todo
 )
 
+// Component is what a calendar calls an entry of the type, and says it takes.
+func (t Type) Component() string {
+	if t == Todo {
+		return compTodo
+	}
+	return compEvent
+}
+
 // Status is how an entry stands, "" where it does not say.
 type Status string
 
@@ -137,13 +145,6 @@ func (e *Entry) endName() string {
 		return propDue
 	}
 	return propEnd
-}
-
-func (e *Entry) componentName() string {
-	if e.Type == Todo {
-		return compTodo
-	}
-	return compEvent
 }
 
 // moments are the entry's times that name a zone.
@@ -369,7 +370,7 @@ func writeMoment(c *contentline.Component, name string, m Moment) {
 // changed only where the entry differs from it.
 func (e *Entry) written() *contentline.Component {
 	was := Entry{Type: e.Type}
-	c := &contentline.Component{Name: e.componentName()}
+	c := &contentline.Component{Name: e.Type.Component()}
 	if e.from.comp != nil {
 		was, c = e.from.read(), e.from.comp.Clone()
 	}
