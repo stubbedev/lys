@@ -789,7 +789,7 @@ One model an AI provider offers.
 |---|---|
 | `id` | Model id sent in each request. |
 | `context-limit` | Context window in tokens; zero leaves it unknown. |
-| `capabilities` | What the model can do (for example `tools`, `vision`, `reasoning`). |
+| `capabilities` | What the model can do (for example `tools`, `vision`, `reasoning`). A list without `vision` has chats refuse pictures; an empty one leaves it unknown, and they are sent. |
 
 ## LauncherAIProvider {#launcher-a-i-provider}
 

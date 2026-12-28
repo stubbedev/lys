@@ -4277,7 +4277,7 @@
       "properties": {
         "capabilities": {
           "default": [],
-          "description": "What the model can do (for example `tools`, `vision`, `reasoning`).",
+          "description": "What the model can do (for example `tools`, `vision`, `reasoning`).\nA list without `vision` has chats refuse pictures; an empty one leaves\nit unknown, and they are sent.",
           "items": {
             "type": "string"
           },
