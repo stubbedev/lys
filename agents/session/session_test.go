@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 var (
@@ -700,7 +701,7 @@ func TestWhatIsRefused(t *testing.T) {
 				return err
 			}, agentsapi.ErrNotFound},
 			"a film": {func() error {
-				_, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: id, Files: []agentsapi.File{{MIME: "video/mp4"}}})
+				_, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: id, Files: []agentsapi.File{{MIME: mediatype.MP4}}})
 				return err
 			}, agentsapi.ErrInvalid},
 			"a relative root": {func() error { _, err := h.OpenWorkspace(t.Context(), agentsapi.OpenWorkspace{Root: "x"}); return err }, agentsapi.ErrInvalid},

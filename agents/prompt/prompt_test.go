@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/posixsh"
 )
 
 func write(t *testing.T, path, text string) {
@@ -20,7 +22,7 @@ func write(t *testing.T, path, text string) {
 
 func TestTheInstructionsAreThoseOfTheUserAndTheProject(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	facts := Facts{Root: root, Home: home, Now: time.Date(2026, 3, 4, 5, 0, 0, 0, time.UTC), OS: "Linux", Shell: "/bin/sh"}
+	facts := Facts{Root: root, Home: home, Now: time.Date(2026, 3, 4, 5, 0, 0, 0, time.UTC), OS: "Linux", Shell: posixsh.Path}
 	bare, err := System(facts)
 	if err != nil || len(bare) != 2 || !strings.Contains(bare[1], root) || !strings.Contains(bare[1], "Wednesday, 4 March 2026") {
 		t.Fatalf("without any files %q, %v", bare, err)
