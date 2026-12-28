@@ -31,7 +31,10 @@ import (
 const maxRedirects = 5
 
 // ContentTypeXML is what the bodies of requests and answers are.
-const ContentTypeXML = mediatype.XML + "; charset=utf-8"
+const ContentTypeXML = mediatype.XML + charsetUTF8
+
+// charsetUTF8 is the parameter that says that a text is UTF-8.
+const charsetUTF8 = "; charset=utf-8"
 
 // Limits bound the requests whose answer is read whole.
 type Limits struct {

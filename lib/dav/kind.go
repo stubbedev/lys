@@ -27,16 +27,17 @@ var kinds = [...]struct {
 	multiget    xml.Name
 	data        xml.Name
 	contentType string
+	extension   string
 }{
 	Calendars: {
 		name: "calendars", service: "caldavs", wellKnown: "/.well-known/caldav",
 		collection: ElemCalendar, home: PropCalendarHome, description: PropCalendarDescription, maxSize: PropCalendarMaxSize,
-		multiget: ElemCalendarMultiget, data: PropCalendarData, contentType: mediatype.Calendar,
+		multiget: ElemCalendarMultiget, data: PropCalendarData, contentType: mediatype.Calendar, extension: ".ics",
 	},
 	AddressBooks: {
 		name: "address books", service: "carddavs", wellKnown: "/.well-known/carddav",
 		collection: ElemAddressBook, home: PropAddressBookHome, description: PropAddressBookDescription, maxSize: PropAddressBookMaxSize,
-		multiget: ElemAddressBookMultiget, data: PropAddressData, contentType: mediatype.VCard,
+		multiget: ElemAddressBookMultiget, data: PropAddressData, contentType: mediatype.VCard, extension: ".vcf",
 	},
 }
 
@@ -45,6 +46,13 @@ func (k Kind) String() string { return kinds[k].name }
 
 // ContentType is the media type of the items of a collection of kind k.
 func (k Kind) ContentType() string { return kinds[k].contentType }
+
+// UploadType is ContentType with the encoding, as items are sent.
+func (k Kind) UploadType() string { return kinds[k].contentType + charsetUTF8 }
+
+// Extension is what the addresses of the items of a collection of kind k
+// end in.
+func (k Kind) Extension() string { return kinds[k].extension }
 
 // ResourceType is what marks a collection of kind k.
 func (k Kind) ResourceType() xml.Name { return kinds[k].collection }

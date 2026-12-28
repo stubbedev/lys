@@ -100,6 +100,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | Package | Purpose |
 | --- | --- |
 | [`dav`](/lib/dav#dav) | WebDAV, CalDAV and CardDAV client: discovery, collections, what changed since a sync token, conditional writes, scheduling |
+| [`itemsync`, `itemsync/sqlstore`, `dav/davsync`](/lib/dav#itemsync) | Offline sync of a collection with a server, its records in SQLite, and the DAV server it syncs with |
 
 ### Archives
 
@@ -111,7 +112,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 
 ### Test support
 
-[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `fdnotify/fdnotifytest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`, `dav/davtest`](/lib/development#test-support)
+[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `fdnotify/fdnotifytest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`, `dav/davtest`, `itemsync/itemsynctest`](/lib/development#test-support)
 can be imported from any test.
 
 ### Third party

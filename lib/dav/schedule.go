@@ -8,12 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"time"
-
-	"github.com/stubbedev/lys/lib/mediatype"
 )
-
-// scheduleType is a calendar as it is sent to an outbox.
-const scheduleType = mediatype.Calendar + "; charset=utf-8"
 
 // utcTime is a moment as CalDAV writes it.
 const utcTime = "20060102T150405Z"
@@ -59,7 +54,7 @@ type Delivery struct {
 func (c *Client) Schedule(ctx context.Context, outbox *url.URL, message []byte) ([]Delivery, error) {
 	var out []Delivery
 	err := c.exchange(ctx, Request{
-		Method: http.MethodPost, URL: outbox, Header: http.Header{"Content-Type": {scheduleType}},
+		Method: http.MethodPost, URL: outbox, Header: http.Header{"Content-Type": {Calendars.UploadType()}},
 		Body: bytes.NewReader(message), Accept: []int{http.StatusOK},
 	}, func(resp *http.Response) error {
 		root, err := Decode(resp.Body, ElemScheduleAnswer)

@@ -2,6 +2,8 @@
 
 These packages carry items: bytes with an address, a version and a media type.
 What an event or a card says is for the packages that read iCalendar and vCard.
+`dav` speaks to the server, `itemsync` keeps a collection here the same as the one
+there, and `dav/davsync` joins the two.
 
 ## dav
 
@@ -47,3 +49,47 @@ user to agree to. `New` refuses plain HTTP except to this machine;
 answers in pages, rewrites what it is sent, forgets its sync tokens, refuses
 writes, changes items under its client, and drops a connection before or after
 it has done what was asked.
+
+## itemsync
+
+`itemsync` syncs a collection of items without waiting for the server. A change
+is made in the local store at once, queued, and sent when the server can be
+reached.
+
+```go
+engine, err := itemsync.New(itemsync.Config{
+	Remote: davsync.New(client, dav.Calendars, calendar), Store: store, Rules: rules, Events: events,
+	NewID: rand.Text, Now: time.Now, After: time.After,
+	Retry: backoff.Exponential{Initial: 5 * time.Second, Max: 15 * time.Minute},
+})
+if err != nil {
+	return err
+}
+go func() { ended <- engine.Run(ctx, 15*time.Minute) }()
+id, err := engine.Create(ctx, content)
+```
+
+| The application gives | For |
+| --- | --- |
+| `Remote` | The collection on the server: what changed since a token, fetch, find, create, replace, delete. `davsync` is the one for CalDAV and CardDAV |
+| `Store` | The records, in transactions. `itemsync/sqlstore` keeps them in the application's own SQLite database: `Schema` is a step of its migrations, and its `Index` is written in the same transaction as the items |
+| `Rules` | What items mean: whether two say the same, how two changes merge, and how a copy gets an identity of its own |
+
+- `Edit` takes what the user saw besides what they made of it. What the server
+  changed meanwhile is merged with it. When both changed the same thing the
+  server's version keeps the item and the change here becomes a new one, reported
+  as `Copied`.
+- A change to an item the other side deleted brings it back: `Revived` when it was
+  changed here, `Restored` when it was changed there.
+- An item has one queued change at most, and later ones take its place. One that
+  fails waits longer each time, or as long as the server asks. One the server
+  refuses stays as `Refused`, with the reason, until the user edits it, calls
+  `Retry` or gives it up with `Discard`.
+- What is sent is noted first. After a crash or a lost answer the engine
+  recognises its own change on the server, so none is lost or made twice. If
+  another client overwrote or deleted that change before the engine heard of it,
+  the change is kept, since nobody here can tell that the other client saw it.
+
+`itemsync/itemsynctest` has the store and the server in memory, `ConformStore` for
+a new store, and `Orders`, which runs two changes and a crash at every point
+between the steps of a sync.

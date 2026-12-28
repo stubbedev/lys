@@ -6825,6 +6825,30 @@
       "testing"
     ]
   },
+  "lib/dav/davsync": {
+    "imports": [
+      "lib/dav",
+      "lib/itemsync"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "net/http",
+      "strings"
+    ],
+    "testImports": [
+      "lib/backoff",
+      "lib/dav/davtest",
+      "lib/itemsync/itemsynctest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "strconv",
+      "testing",
+      "time"
+    ]
+  },
   "lib/dav/davtest": {
     "imports": [
       "lib/dav"
@@ -8054,6 +8078,72 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/itemsync": {
+    "imports": [
+      "lib/backoff"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "lib/itemsync/itemsynctest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "reflect",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/itemsync/itemsynctest": {
+    "imports": [
+      "lib/backoff",
+      "lib/itemsync"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "maps",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
+  "lib/itemsync/sqlstore": {
+    "imports": [
+      "lib/itemsync"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/itemsync/itemsynctest",
+      "lib/testbuild",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "modernc.org/sqlite",
+      "path/filepath",
+      "strconv",
+      "strings",
       "testing"
     ]
   },
