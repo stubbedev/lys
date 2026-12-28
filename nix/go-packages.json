@@ -7015,6 +7015,23 @@
       "testing"
     ]
   },
+  "lib/diff": {
+    "external": [
+      "fmt",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "math/rand/v2",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/dirent": {
     "external": [
       "encoding/binary",
