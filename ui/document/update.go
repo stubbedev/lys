@@ -15,6 +15,7 @@ func (p *page) update(d *Document) {
 		p.setDocument(d)
 		return
 	}
+	p.finishFold()
 	atEnd := p.atEnd()
 	old := p.rows()
 	keep := 0
@@ -26,7 +27,7 @@ func (p *page) update(d *Document) {
 	p.probeInsets()
 	vals := slices.Grow(slices.Clone(p.heights.vals[:keep]), len(d.rows)-keep)
 	for _, r := range d.rows[keep:] {
-		vals = append(vals, p.estimate(r, p.width))
+		vals = append(vals, p.extent(r, p.estimate(r, p.width)))
 	}
 	layouts := make([]*layout, len(d.rows))
 	copy(layouts, p.layouts[:keep])
@@ -64,7 +65,7 @@ func (p *page) atEnd() bool {
 // same reports whether r lays out as o does.
 func (r row) same(o row) bool {
 	if r.section != o.section {
-		if r.section == nil || o.section == nil || r.section.hug || o.section.hug || r.section.name != o.section.name || r.section.kind != o.section.kind {
+		if r.section == nil || o.section == nil || r.section.hug || o.section.hug || r.section.name != o.section.name || r.section.kind != o.section.kind || r.section.folded != o.section.folded {
 			return false
 		}
 	}
@@ -127,7 +128,7 @@ type Span struct{ Top, Bottom, View int }
 
 // spanOf is where the rows from up to to stand, laid out.
 func (p *page) spanOf(from, to int) Span {
-	for i := from; i < to; i++ {
+	for i := from; i < to; i = p.next(i) {
 		if p.layouts[i] == nil {
 			p.layoutRow(i)
 		}
@@ -159,7 +160,7 @@ func (p *page) scrollTo(y int) bool {
 	if y == off {
 		return false
 	}
-	p.pending, p.toEnd = y, false
+	p.pending, p.toEnd, p.hold = y, false, false
 	p.InvalidateLayout()
 	return true
 }

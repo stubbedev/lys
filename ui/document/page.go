@@ -61,6 +61,8 @@ type layout struct {
 	// with its rune span in the row's text.
 	sel   []selPart
 	fresh bool
+	// fold is a section's line, nil for any other row.
+	fold *foldLine
 }
 
 // part is a widget a row shows and where, from the row's left and its
@@ -147,11 +149,16 @@ type page struct {
 	plates      map[string]*widget.Box
 	shownPlates []*widget.Box
 	hugs        map[*Section]int
-	mark        Mark
-	marked      markedPart
-	onSection   func(Mark)
-	codeBar     CodeBar
-	chips       bool
+	// folds are the sections the user folded or unfolded, by name, and
+	// folding is the one moving.
+	folds     map[string]bool
+	folding   folding
+	onFold    func(section string, folded bool)
+	mark      Mark
+	marked    markedPart
+	onSection func(Mark)
+	codeBar   CodeBar
+	chips     bool
 	// pictureMax is the tallest a picture shows, 0 for any height at the
 	// page's width.
 	pictureMax int
@@ -219,6 +226,8 @@ func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.B
 }
 
 func (p *page) setDocument(d *Document) {
+	p.stopFold()
+	p.folds = nil
 	p.doc = d
 	n := 0
 	if d != nil {
@@ -382,7 +391,7 @@ func (p *page) estimateTotal(w int) int {
 	p.m = p.metricsNow()
 	total := 0
 	for _, r := range p.rows() {
-		total += p.estimate(r, w)
+		total += p.extent(r, p.estimate(r, w))
 	}
 	p.m = held
 	p.estW, p.estTotal = w, total
@@ -411,7 +420,7 @@ func (p *page) reflow(w int, m metrics) {
 	p.width, p.m, p.hugs, p.insetsChanged = w, m, nil, false
 	vals := p.heights.vals[:0]
 	for i, r := range p.rows() {
-		vals = append(vals, p.estimate(r, w))
+		vals = append(vals, p.extent(r, p.estimate(r, w)))
 		p.layouts[i] = nil
 	}
 	p.held = p.held[:0]
@@ -495,16 +504,14 @@ func (p *page) settle(off, view, extent int) int {
 	arranged := off
 	if p.pending >= 0 {
 		if off != p.pending {
-			x, _ := p.host.Offset()
-			p.host.SetOffset(x, p.pending)
-			off = p.host.AxisRange(widget.Column).Offset
+			off = min(p.pending, max(0, p.heights.total()-view))
 		}
 		p.pending = -1
 	}
 	atEnd := p.toEnd || off > 0 && (off+view >= extent || p.stoodAtEnd && off == p.anchorOff)
 	p.toEnd = false
 	if !p.anchored || off != p.anchorOff && !p.hold {
-		p.anchor = p.heights.at(off)
+		p.anchor = p.rowAt(off)
 		p.within = off - p.heights.top(p.anchor)
 		p.anchored = true
 	}
@@ -514,7 +521,7 @@ func (p *page) settle(off, view, extent int) int {
 	if atEnd {
 		p.layOutEnd(view + overscan(view))
 		want = (max(0, p.heights.total()-view) + g - 1) / g * g
-		p.anchor = p.heights.at(want)
+		p.anchor = p.rowAt(want)
 		p.within = want - p.heights.top(p.anchor)
 	} else {
 		for {
@@ -534,7 +541,7 @@ func (p *page) settle(off, view, extent int) int {
 		want = (p.heights.top(p.anchor) + p.within + g/2) / g * g
 	}
 	p.anchorOff, p.stoodAtEnd = want, want+view >= p.heights.total()
-	if want != off {
+	if want != p.host.AxisRange(widget.Column).Offset {
 		x, _ := p.host.Offset()
 		p.host.SetOffset(x, want)
 		if p.host.AxisRange(widget.Column).Offset != want {
@@ -548,7 +555,7 @@ func (p *page) settle(off, view, extent int) int {
 // how many it laid out.
 func (p *page) layOut(lo, hi int) int {
 	n := 0
-	for i := p.heights.at(max(lo, 0)); i < p.heights.len() && p.heights.top(i) < hi; i++ {
+	for i := p.rowAt(max(lo, 0)); i < p.heights.len() && p.heights.top(i) < hi; i = p.next(i) {
 		if p.layouts[i] == nil {
 			p.layoutRow(i)
 			n++
@@ -561,6 +568,7 @@ func (p *page) layOut(lo, hi int) int {
 // at least span tall.
 func (p *page) layOutEnd(span int) {
 	for i, h := p.heights.len()-1, 0; i >= 0 && h < span; i-- {
+		i = p.shownRow(i)
 		if p.layouts[i] == nil {
 			p.layoutRow(i)
 		}
@@ -584,7 +592,7 @@ func (p *page) layoutRow(i int) {
 		l.height = max(l.height, mh)
 	}
 	p.layouts[i] = l
-	p.heights.set(i, p.before(r)+l.height+p.after(r))
+	p.heights.set(i, p.extent(r, p.natural(i)))
 	p.laidTo = max(p.laidTo, p.heights.top(i)+p.heights.height(i))
 	p.held = append(p.held, i)
 	p.laid++
@@ -771,14 +779,14 @@ func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKin
 // overscan to the one at its bottom plus it.
 func (p *page) shownRange(view int) (from, to int) {
 	off := p.anchorOff
-	return p.heights.at(max(off-overscan(view), 0)), p.heights.at(off+view+overscan(view)) + 1
+	return p.rowAt(max(off-overscan(view), 0)), p.rowAt(off+view+overscan(view)) + 1
 }
 
 // place arranges the widgets of the rows near the view, a row laid out
 // since it was last placed owing its paint.
 func (p *page) place(r render.Rect, view int) {
 	p.shownFrom, p.shownTo = p.shownRange(view)
-	for i := p.shownFrom; i < p.shownTo; i++ {
+	for i := p.shownFrom; i < p.shownTo; i = p.next(i) {
 		l := p.layouts[i]
 		if l == nil {
 			continue
@@ -851,7 +859,7 @@ func (p *page) setKids() {
 	for _, plate := range p.shownPlates {
 		p.kids = append(p.kids, plate)
 	}
-	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i++ {
+	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i = p.next(i) {
 		if l := p.layouts[i]; l != nil {
 			for _, pt := range l.parts {
 				p.kids = append(p.kids, pt.w)
@@ -893,7 +901,7 @@ func (p *page) Paint(cv *render.Canvas) {
 	for _, plate := range p.shownPlates {
 		widget.PaintChild(cv, plate)
 	}
-	for i := max(p.heights.at(shown.Y-p.origin-1), p.shownFrom); i < min(p.shownTo, p.heights.len()); i++ {
+	for i := max(p.rowAt(shown.Y-p.origin-1), p.shownFrom); i < min(p.shownTo, p.heights.len()); i = p.next(i) {
 		row := p.rowRect(r, i)
 		above := p.before(p.doc.rows[i])
 		slot := render.Rect{X: row.X, Y: row.Y - above, W: row.W, H: row.H + above}
@@ -904,6 +912,11 @@ func (p *page) Paint(cv *render.Canvas) {
 		if l == nil {
 			continue
 		}
+		clip := cv.Clip()
+		sliding := p.sliding(p.doc.rows[i])
+		if sliding {
+			clip = cv.PushClip(slot)
+		}
 		p.paintFrames(cv, i, slot, th.Border)
 		x0, cw := p.laidColumn(p.doc.rows[i])
 		p.doc.rows[i].content.paint(cv, render.Rect{X: r.X + x0, Y: row.Y, W: cw, H: row.H}, th, l)
@@ -913,6 +926,9 @@ func (p *page) Paint(cv *render.Canvas) {
 		}
 		for _, pt := range l.parts {
 			widget.PaintChild(cv, pt.w)
+		}
+		if sliding {
+			cv.PopClip(clip)
 		}
 	}
 }
@@ -984,7 +1000,7 @@ func (p *page) HitTest(pt widget.Point) widget.Widget {
 	if !p.Bounds().Contains(pt.X, pt.Y) {
 		return nil
 	}
-	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i++ {
+	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i = p.next(i) {
 		if l := p.layouts[i]; l != nil {
 			for _, part := range l.parts {
 				if hit := widget.HitChild(part.w, pt); hit != nil {
@@ -1047,7 +1063,7 @@ func (p *page) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
 	p.top = p.top[:0]
 	var open []*a11yGroup
 	var openKeys []groupKey
-	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i++ {
+	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i = p.next(i) {
 		l := p.layouts[i]
 		if l == nil {
 			continue

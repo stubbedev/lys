@@ -733,6 +733,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 			ui.ToggleButton(ui.Label("Underline"), 0, 0).Classes(css.Outline),
 		), widget.AlignStart)),
 		section("Tooltip", ui.Aligned(ui.Button(ui.Label("Hover"), 0, 0).Classes(css.Outline).Tooltip("Add to library").Ref(&tooltipButton), widget.AlignStart)).opens(hover, center(&tooltipButton)).room(240, 140),
+		section("Transcript", ui.Column(ui.Expand(transcript{})).SizeRequest(0, 180).Classes(css.Card)),
 		section("Typography",
 			ui.Label("The Joke Tax Chronicles").Classes(css.H1),
 			ui.Label("Once upon a time, in a far-off land, there was a very lazy king who spent all day lounging on his throne.").Classes(css.Lead).Wrap(true),

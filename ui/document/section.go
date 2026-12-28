@@ -2,6 +2,7 @@ package document
 
 import (
 	"slices"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -19,7 +20,13 @@ type SectionSpec struct {
 	// than as wide as the page.
 	Hug bool
 	// Tight sets it without space from the section before.
-	Tight  bool
+	Tight bool
+	// Summary, unless it is empty, is a line that stands for the section
+	// and heads it: a press on it folds the blocks away under it, or
+	// unfolds them.
+	Summary Inline
+	// Folded starts a section with a Summary folded.
+	Folded bool
 	Blocks []Block
 }
 
@@ -29,14 +36,22 @@ type SectionSpec struct {
 type Section struct {
 	name, kind string
 	hug        bool
+	folded     bool
 	rows       []row
 }
 
 // NewSection makes s ready to show.
 func NewSection(s SectionSpec) *Section {
-	sec := &Section{name: s.Name, kind: s.Kind, hug: s.Hug, rows: Build(s.Blocks).rows}
+	sec := &Section{name: s.Name, kind: s.Kind, hug: s.Hug, folded: s.Folded, rows: Build(s.Blocks).rows}
+	if len(s.Summary) > 0 {
+		line := foldRow{runs: markupRuns(s.Summary, widget.TextStyle{})}
+		if len(sec.rows) > 0 {
+			sec.rows[0].spaced = true
+		}
+		sec.rows = slices.Insert(sec.rows, 0, row{content: line, runes: utf8.RuneCountInString(line.selectionText())})
+	}
 	for i := range sec.rows {
-		sec.rows[i].section = sec
+		sec.rows[i].section, sec.rows[i].nth = sec, i
 	}
 	if n := len(sec.rows); n > 0 {
 		sec.rows[0].opens, sec.rows[0].spaced = true, !s.Tight
@@ -72,9 +87,9 @@ func (p *page) before(r row) int {
 }
 
 // after is the space under row r's content: the padding of the section
-// it closes.
+// it closes, folded away under it or not.
 func (p *page) after(r row) int {
-	if r.closes {
+	if r.closes || r.opens && p.closed(r) {
 		return p.insets[r.section.kind].Bottom
 	}
 	return 0
@@ -197,7 +212,7 @@ func (p *page) placePlates(r render.Rect) {
 	p.shownPlates = p.shownPlates[:0]
 	kept := map[string]*widget.Box{}
 	rows := p.rows()
-	for i := p.shownFrom; i < min(p.shownTo, len(rows)); i++ {
+	for i := p.shownFrom; i < min(p.shownTo, len(rows)); i = p.next(i) {
 		s := rows[i].section
 		if s == nil || kept[s.name] != nil {
 			continue
@@ -207,13 +222,8 @@ func (p *page) placePlates(r render.Rect) {
 			plate = p.sectionPlate(s.kind)
 			plate.SetState(widget.StateSelected, p.marked.whole(s.name))
 		}
-		from, to := i, i+1
-		for from > 0 && rows[from-1].section == s {
-			from--
-		}
-		for to < len(rows) && rows[to].section == s {
-			to++
-		}
+		from := i - rows[i].nth
+		to := from + len(s.rows)
 		in := p.insets[s.kind]
 		x, w := 0, r.W
 		if s.hug {
@@ -236,7 +246,7 @@ func (p *page) sectionAt(pt widget.Point) Mark {
 		if !plate.Bounds().Contains(pt.X, pt.Y) {
 			continue
 		}
-		at := min(p.heights.at(pt.Y-p.origin), len(p.rows())-1)
+		at := min(p.rowAt(pt.Y-p.origin), len(p.rows())-1)
 		mark := Mark{Section: name, Part: WholeSection}
 		for k, part := range p.doc.Parts(name) {
 			if part.row == at && part.Kind != LinkPart && p.partHolds(at, pt) {

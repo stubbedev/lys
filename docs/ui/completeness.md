@@ -42,6 +42,7 @@ Screenshots: [Widgets](widgets.md).
 | undo/redo | bounded coalescing stack shared by `Entry` and `TextArea` |
 | TextView, SourceView | `TextArea` (soft wrap, Tab trap), code view (line numbers, highlighters, auto-indent); `highlight`: TOML, Go, JSON, YAML, Markdown, Adwaita schemes |
 | a diff view (Meld, GitHub) | `DiffView` over `lib/diff`: stacked or side by side, folded context, changed words, actions per hunk |
+| a transcript whose steps open (`<details>`) | `ui/document` sections with a `Summary`: a line that folds the rest, by pointer or keyboard, kept over an `Update` |
 | VTE's Terminal | `TerminalView` over `lib/vt`: `Write` or `Attach` a stream, scrollback, selection, mouse modes, links; it starts no program itself |
 | DropDown, ComboBox | `Dropdown`, `DropdownOf[T]`, `NewDropdownRows` (icons, headers); type-ahead |
 | widget layout properties (`hexpand`, `vexpand`, `halign`, `valign`, `margin-*`, `set_size_request`, `max-width`/`max-height`) | `SetHExpand`/`SetVExpand` (propagated like GTK's computed expand), `SetHAlign`/`SetVAlign`, `SetMargin`, `SetSizeRequest` and `SetMaximumSize` (clipping what overflows) on every widget, honored by the containers |

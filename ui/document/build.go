@@ -87,6 +87,8 @@ type row struct {
 	// closes report its first and its last row.
 	section       *Section
 	opens, closes bool
+	// nth is the row's place among its section's.
+	nth int
 }
 
 // quoted reports whether the row stands in a quote.

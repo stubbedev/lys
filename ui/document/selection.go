@@ -157,7 +157,7 @@ func (p *page) SelectedText() (string, bool) {
 	}
 	rows := p.rows()
 	var b strings.Builder
-	for i := start.row; i <= end.row && i < len(rows); i++ {
+	for i := start.row; i <= end.row && i < len(rows); i = p.next(i) {
 		text := rows[i].content.selectionText()
 		rs := []rune(text)
 		lo, hi := 0, len(rs)
@@ -188,7 +188,7 @@ func (p *page) positionAt(pt widget.Point) position {
 	if len(rows) == 0 {
 		return position{}
 	}
-	i := min(max(p.heights.at(pt.Y-p.origin), 0), len(rows)-1)
+	i := min(max(p.rowAt(pt.Y-p.origin), 0), len(rows)-1)
 	text := rows[i].content.selectionText()
 	n := utf8.RuneCountInString(text)
 	l := p.layouts[i]

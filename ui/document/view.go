@@ -23,6 +23,7 @@ import (
 // Its parts style from the stylesheet under the class it is made with:
 // the view carries the class, and its parts the class with -paragraph,
 // -heading and -h1 to -h6 (a heading's font-size overrides its scale),
+// -fold (the line a section folds under) and -fold-text (its text),
 // -quote (text in a quote, dim), -marker (a list item's bullet or
 // number), -cell and -header (a table's), -code (a code block's plate:
 // its background, padding and radius), -list (its padding-left is the
@@ -71,16 +72,35 @@ func (v *View) Update(d *Document) { v.page.update(d) }
 func (v *View) Mark(m Mark) { v.page.setMark(m) }
 
 // Reveal scrolls the least that brings what m names into view, its start
-// when it is taller than the view, and reports whether the view moves.
+// when it is taller than the view, and reports whether the view moves. A
+// part folded away unfolds first.
 func (v *View) Reveal(m Mark) bool {
 	from, to := v.page.doc.sectionRows(m.Section)
 	if m.Part >= 0 && from < to {
 		if parts := v.page.doc.Parts(m.Section); m.Part < len(parts) {
 			from, to = parts[m.Part].row, parts[m.Part].row+1
+			v.SetFolded(m.Section, false)
+			v.page.finishFold()
 		}
 	}
 	return v.page.reveal(from, to)
 }
+
+// SetFolded folds the section named away under its summary, or unfolds it,
+// and reports whether that changed it: a section without a summary does
+// not fold. A view remembers it across an Update, for a section that comes
+// back too, until SetDocument.
+func (v *View) SetFolded(section string, on bool) bool { return v.page.fold(section, on) }
+
+// Folded reports whether the section named is folded, its blocks hidden.
+func (v *View) Folded(section string) bool {
+	from, to := v.page.doc.sectionRows(section)
+	return from < to && v.page.folded(v.page.doc.rows[from].section)
+}
+
+// OnFold runs with a section folded or unfolded, by the user or by
+// SetFolded.
+func (v *View) OnFold(fn func(section string, folded bool)) { v.page.onFold = fn }
 
 // Span is where the section named stands, from its top to its bottom in
 // pixels below the view's top, and how tall the view is; false for a
