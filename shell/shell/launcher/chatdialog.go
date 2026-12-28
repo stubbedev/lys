@@ -96,7 +96,7 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 		c.act(conversation.Target{Part: conversation.Link{Address: destination}}, 0)
 	})
 	c.page = &transcriptBox{Box: widget.NewBox(widget.Column, 0, 0), menu: c.menuAt}
-	c.page.SetPadding(render.Insets{Left: px(chatPad), Right: px(chatPad)})
+	c.page.SetPadding(render.Insets{Top: px(chatPad), Left: px(chatPad), Right: px(chatPad)})
 	c.page.Append(c.transcript.view.Widget(), true)
 
 	c.empty = widget.NewBox(widget.Column, px(6), 0)

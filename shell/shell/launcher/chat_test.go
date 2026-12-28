@@ -592,3 +592,14 @@ func TestTheMouseSelectsAndOpensActionsWithTheFieldFocused(t *testing.T) {
 		t.Errorf("the actions are for %q", h.marked())
 	}
 }
+
+// The first message of a chat stands clear of the line under the header.
+func TestTheFirstMessageStandsClearOfTheHeader(t *testing.T) {
+	h := openChat(t, fullChat(t)...)
+	h.press("Control+Home")
+	h.paint()
+	c := h.dialog()
+	if gap := c.transcript.view.Scroll().Bounds().Y - c.page.Bounds().Y; gap != c.px(chatPad) {
+		t.Errorf("the first message starts %dpx under the header, want %d", gap, c.px(chatPad))
+	}
+}
