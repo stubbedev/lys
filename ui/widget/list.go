@@ -134,6 +134,8 @@ type List struct {
 	gestureRow int
 	dragPoint  Point
 	dragMoved  bool
+	// band is the rubber band a multiple-mode drag draws.
+	band sweep
 	// modifierClicks makes multiple-mode clicks follow the modifiers
 	// (SetModifierClicks); pressMods are the modifiers held at the last
 	// press, which the click ending it selects by.
@@ -602,7 +604,7 @@ func (l *List) place(line, at int) bool {
 	l.layoutRows(line)
 	defer l.notifyRange()
 	moved := l.lines.top(held) - l.offY - stood
-	if t.endShift(st) || moved%grid != 0 {
+	if t.endShift(st) || moved%grid != 0 || l.band.shown {
 		l.Invalidate()
 		return true
 	}
@@ -910,6 +912,7 @@ func (l *List) Paint(cv *render.Canvas) {
 			r.ring(cv, th.Px(dropRingW))
 		}
 	}
+	l.paintSweep(cv)
 	l.noteEscapes(cv, l.view, prev, deferred)
 	cv.PopClip(prev)
 }
@@ -1040,11 +1043,17 @@ func (l *List) itemAt(p Point) (int, bool) {
 	if !ok {
 		return 0, false
 	}
+	return i, l.itemBox(i).Contains(p.X, p.Y)
+}
+
+// itemBox is item i's border box in root coordinates, its whole cell
+// while it has no proxy to ask for its margin.
+func (l *List) itemBox(i int) render.Rect {
 	box := l.cellRect(i)
 	if r, ok := l.rows[i]; ok {
 		box, _ = boxRects(boxOf(r.style(r), render.Insets{}), box)
 	}
-	return i, box.Contains(p.X, p.Y)
+	return box
 }
 
 // emptyAt reports that no item's cell holds p: past the last item, or
@@ -1101,6 +1110,7 @@ func (l *List) gestureEnd() {
 		return
 	}
 	l.dragging = false
+	l.endSweep()
 	l.stopAutoScroll()
 	l.release()
 }
@@ -1148,12 +1158,19 @@ func (l *List) rowDoubleClick(r *listRow, p Point) {
 	}
 }
 
-// dragApply applies the motion half of a pointer gesture at p:
-// rubber-band from the anchor row in multiple mode, motion-select in
-// single and browse. The band remembers leaving the anchor row, and
-// the edge bands engage auto-scroll.
+// dragApply applies the motion half of a pointer gesture at p: the
+// rubber band in multiple mode, motion-select in single and browse. The
+// gesture remembers leaving the anchor row, and the edge bands engage
+// auto-scroll.
 func (l *List) dragApply(p Point) {
 	l.dragPoint = p
+	if l.mode == SelectionMultiple {
+		l.sweepTo()
+		if l.band.shown {
+			l.updateAutoScroll()
+		}
+		return
+	}
 	if l.gestureRow < 0 {
 		if i, ok := l.itemAt(p); ok {
 			l.gestureRow = i
@@ -1169,11 +1186,14 @@ func (l *List) dragApply(p Point) {
 }
 
 // applyDragSelection applies the pointer gesture's selection at the
-// current drag point: rubber-band from the anchor in multiple mode,
-// motion-select in single and browse. Auto-scroll frames call it with
-// the scrolled offset already in place, so it never touches the
-// scroll state.
+// current drag point: the rubber band in multiple mode, motion-select in
+// single and browse. Auto-scroll frames call it with the scrolled offset
+// already in place, so it never touches the scroll state.
 func (l *List) applyDragSelection() {
+	if l.mode == SelectionMultiple {
+		l.sweepTo()
+		return
+	}
 	l.drag(l.gestureRow, l.rowAt(l.dragPoint))
 }
 
@@ -1261,6 +1281,9 @@ func (l *List) ScrollBy(dx, dy int) {
 	}
 	l.kin.stop()
 	l.setOffset(l.offY + dy*scrollStep())
+	if l.band.shown {
+		l.sweepTo()
+	}
 }
 
 // ClickAt applies a press-and-release on the list itself: a row hit
@@ -1296,6 +1319,10 @@ func (l *List) SetPressed(on bool) {
 		l.gestureStart(-1)
 	}
 }
+
+// PressAt implements PressAter: a rubber band starts where the press
+// landed.
+func (l *List) PressAt(p Point) { l.armSweep(p) }
 
 // PressEnd implements PressEnder: closes the gesture started by the
 // press, landing the held selection notification.
@@ -1495,6 +1522,9 @@ func (r *listRow) SetPressed(on bool) {
 		r.list.gestureStart(r.idx)
 	}
 }
+
+// PressAt starts the list's rubber band, where a press on the list does.
+func (r *listRow) PressAt(p Point) { r.list.PressAt(p) }
 
 // PressEnd closes the list's pointer gesture.
 func (r *listRow) PressEnd() { r.list.gestureEnd() }

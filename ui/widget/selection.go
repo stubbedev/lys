@@ -337,6 +337,20 @@ func (s *selection) band(a, b int) {
 	s.notify()
 }
 
+// sweepSelect selects exactly the items of set, swept from item anchor to
+// item at, where the keys go on from; -1 for both leaves them be.
+func (s *selection) sweepSelect(set map[int]struct{}, anchor, at int) {
+	if anchor >= 0 {
+		s.sel, s.cursor = anchor, at
+	}
+	s.keyed = false
+	if maps.Equal(set, s.multi) {
+		return
+	}
+	s.applyMulti(set)
+	s.notify()
+}
+
 // click applies a click on item i: select it, or toggle it in
 // multiple mode.
 func (s *selection) click(i int) {
