@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -709,4 +710,54 @@ func (c *Compositor) backgroundTabAt(at image.Point) (wm.WindowID, bool) {
 		}
 	}
 	return 0, false
+}
+
+func (c *Compositor) pressedTab(p point) (*window, bool) {
+	if c.shell.Locked() || c.overviewHolds() {
+		return nil, false
+	}
+	at := p.pixel()
+	id, ok := c.backgroundTabAt(at)
+	if !ok || c.tabCovered(p, id) {
+		return nil, false
+	}
+	w := c.windowByID(id)
+	return w, w != nil
+}
+
+func (c *Compositor) tabCovered(p point, tab wm.WindowID) bool {
+	o := c.outputAt(p)
+	if s, _, _ := c.surfaceAt(p); s != nil {
+		if below, _ := c.hitLayers(o, belowWindows, p); s != below {
+			return true
+		}
+	}
+	at := p.pixel()
+	for w := range c.windowsFromTop(o) {
+		if c.sharesTabs(w.id, tab) {
+			return false
+		}
+		if at.In(w.tile) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Compositor) sharesTabs(a, b wm.WindowID) bool {
+	return slices.ContainsFunc(c.tabBars, func(bar wm.TabBar) bool {
+		return slices.Contains(bar.Tabs, a) && slices.Contains(bar.Tabs, b)
+	})
+}
+
+func (c *Compositor) pressTab(button uint32) (bool, error) {
+	if button != evdev.BTNLeft {
+		return false, nil
+	}
+	w, ok := c.pressedTab(c.cursor)
+	if !ok {
+		return false, nil
+	}
+	c.consumed = append(c.consumed, button)
+	return true, c.activate(w, wm.FocusClick)
 }

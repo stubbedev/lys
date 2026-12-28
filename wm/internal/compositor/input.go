@@ -417,6 +417,9 @@ func (c *Compositor) inputButton(by any, e backend.PointerButton) error {
 		if taken, err := c.pressTitlebar(e.Button); taken || err != nil {
 			return err
 		}
+		if taken, err := c.pressTab(e.Button); taken || err != nil {
+			return err
+		}
 	}
 	if o := c.outputAt(c.cursor); e.Pressed && c.peeking(o) {
 		if w := c.sliverAt(o, c.cursor.pixel()); w != nil {
@@ -498,6 +501,9 @@ func (c *Compositor) touchDown(d backend.Device, e backend.TouchDown) error {
 		err = c.seat.TouchDown(e.Time, e.ID, seat.SurfacePoint{Surface: s, X: local.X, Y: local.Y})
 	}
 	c.touchGestureAdd(e.ID, area.rect, p, w)
+	if tab, ok := c.pressedTab(p); ok {
+		err = errors.Join(err, c.activate(tab, wm.FocusClick))
+	}
 	return err
 }
 

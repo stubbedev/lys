@@ -3,6 +3,7 @@ package compositor
 import (
 	"errors"
 	"image"
+	"iter"
 	"slices"
 	"time"
 
@@ -177,24 +178,34 @@ func (c *Compositor) barAt(p point, s *surface.Surface, under *window) (barHit, 
 		return barHit{}, false
 	}
 	at := p.pixel()
-	for _, layer := range stackLayers {
-		for _, w := range slices.Backward(c.stack) {
-			if w.layer != layer || !w.visible || w.minimized || w.output != o || !at.In(w.tile) {
-				continue
-			}
-			bar, ok := c.barOf(w)
-			if !ok || !at.In(bar) {
-				return barHit{}, false
-			}
-			for i, b := range c.decor.Titlebar.buttons() {
-				if at.In(c.barButton(bar, i)) {
-					return barHit{w: w, button: b}, true
-				}
-			}
-			return barHit{w: w}, true
+	for w := range c.windowsFromTop(o) {
+		if !at.In(w.tile) {
+			continue
 		}
+		bar, ok := c.barOf(w)
+		if !ok || !at.In(bar) {
+			return barHit{}, false
+		}
+		for i, b := range c.decor.Titlebar.buttons() {
+			if at.In(c.barButton(bar, i)) {
+				return barHit{w: w, button: b}, true
+			}
+		}
+		return barHit{w: w}, true
 	}
 	return barHit{}, false
+}
+
+func (c *Compositor) windowsFromTop(o *output.Output) iter.Seq[*window] {
+	return func(yield func(*window) bool) {
+		for _, layer := range stackLayers {
+			for _, w := range slices.Backward(c.stack) {
+				if w.layer == layer && w.visible && !w.minimized && w.output == o && !yield(w) {
+					return
+				}
+			}
+		}
+	}
 }
 
 func (c *Compositor) hoverTitlebar(hit barHit) error {

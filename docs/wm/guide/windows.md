@@ -57,8 +57,8 @@ autotile:
 ## Put windows in tabs
 
 Press `SUPER + T` and open another window: both share one place, with a tab
-each. `SUPER + Left` and `SUPER + Right` step through the tabs and on to the
-windows beside them. `SUPER + SHIFT` + arrow moves a window into the tabs beside
+each. Click a tab to show it; `SUPER + Left` and `SUPER + Right` step through the
+tabs and on to the windows beside them. `SUPER + SHIFT` + arrow moves a window into the tabs beside
 it, or out of them.
 
 <Shot name="wm-tabs" alt="A file manager beside a group of two tabs that shows a document" />
