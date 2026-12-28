@@ -15,11 +15,14 @@ type openMessage struct {
 	session agentsapi.SessionID
 }
 
+// Lost is the result of a call whose service ended before it had one; ran
+// says whether the call may have run.
+type Lost func(session agentsapi.SessionID, call agentsapi.Call, ran bool) agentsapi.Result
+
 // Recover closes what a service that ended during a turn left open: an
 // answer that was being written ends as interrupted, and each call that has
-// no result gets the one lost makes for it, where ran says whether the call
-// may have run. It returns the sessions it changed.
-func (s *Store) Recover(ctx context.Context, now time.Time, lost func(call agentsapi.Call, ran bool) agentsapi.Result) ([]agentsapi.SessionID, error) {
+// no result gets the one lost makes for it. It returns the sessions it changed.
+func (s *Store) Recover(ctx context.Context, now time.Time, lost Lost) ([]agentsapi.SessionID, error) {
 	open, err := collect(ctx, s.db.Read, "find what was interrupted", func(r *sql.Rows) (m openMessage, err error) {
 		return m, r.Scan(&m.id, &m.session)
 	}, openSQL)
@@ -36,7 +39,7 @@ func (s *Store) Recover(ctx context.Context, now time.Time, lost func(call agent
 	return sessions, nil
 }
 
-func (s *Store) recover(ctx context.Context, o openMessage, now time.Time, lost func(agentsapi.Call, bool) agentsapi.Result) error {
+func (s *Store) recover(ctx context.Context, o openMessage, now time.Time, lost Lost) error {
 	round, err := s.messages(ctx, "read what was interrupted", messagesFromSQL, o.session, o.id)
 	if err != nil {
 		return err
@@ -60,7 +63,7 @@ func (s *Store) recover(ctx context.Context, o openMessage, now time.Time, lost 
 	var missing agentsapi.Parts
 	for _, c := range answer.Calls() {
 		if !has[c.ID] {
-			missing = append(missing, lost(c, ran))
+			missing = append(missing, lost(o.session, c, ran))
 		}
 	}
 	return s.db.InTx(ctx, "close what was interrupted", func(tx *sql.Tx) error {

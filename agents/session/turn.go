@@ -1,0 +1,266 @@
+package session
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/prompt"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool"
+)
+
+// turn is one run of a session, from a prompt until its answer calls no more
+// tools.
+type turn struct {
+	*live
+	run     agentsapi.RunID
+	started time.Time
+	ctx     context.Context
+	stop    context.CancelCauseFunc
+	ended   chan struct{}
+	outcome agentsapi.Outcome
+
+	// The rest is the turn's own goroutine's.
+
+	setup store.Setup
+	kitOf tool.Set
+	// history is what the model is sent.
+	history []store.Message
+	// asked is where in history the latest prompt of the turn is, or
+	// foldedAway, and words what it says.
+	asked int
+	words string
+}
+
+// stopped reports a turn that was told to end.
+func (t *turn) stopped() bool { return t.ctx.Err() != nil }
+
+// perform runs do and tells how it went, whatever becomes of it.
+func (t *turn) perform(do func(context.Context, *turn) error) {
+	err := t.contained(func() error { return do(t.ctx, t) })
+	if err != nil && t.stopped() {
+		err = context.Cause(t.ctx)
+	}
+	switch {
+	case errors.Is(err, errCancelled):
+		t.outcome.Cancelled = true
+	case err != nil:
+		t.outcome.Error = turnError(err)
+	}
+	t.live.ended(t)
+}
+
+// contained keeps a fault of one session from the others.
+func (t *turn) contained(do func() error) (err error) {
+	defer func() {
+		if fault := recover(); fault != nil {
+			t.s.deps.Logf("agents: session %s: %v\n%s", t.id, fault, debug.Stack())
+			err = agentsapi.Errorf(agentsapi.CodeInternal, "a fault of the service: %v", fault)
+		}
+	}()
+	return do()
+}
+
+// turnError is err with the code that says what the user can do about it.
+func turnError(err error) *agentsapi.Error {
+	code := agentsapi.CodeInternal
+	if refused, ok := errors.AsType[*model.Error](err); ok {
+		if code = agentsapi.CodeModel; refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden {
+			code = agentsapi.CodeSignIn
+		}
+	}
+	switch _, again := model.Retryable(err); {
+	case errors.Is(err, model.ErrKeyMissing):
+		code = agentsapi.CodeSignIn
+	case model.TooLarge(err):
+		code = agentsapi.CodeTooLarge
+	case again:
+		code = agentsapi.CodeModel
+	}
+	if known, ok := errors.AsType[*agentsapi.Error](err); ok {
+		code = known.Code
+	}
+	return agentsapi.Errorf(code, "%v", err)
+}
+
+func (t *turn) phase(phase agentsapi.Phase, retry *agentsapi.Retry) {
+	t.tell(agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: t.run, Started: t.started, Phase: phase, Retry: retry}})
+}
+
+// add stores a message at the end of the session and of what the model is
+// sent, and tells of it. It is stored though the turn was cancelled.
+func (t *turn) add(m store.Message) (store.Message, error) {
+	m.Created = t.s.now()
+	m, err := t.s.deps.Store.AddMessage(context.WithoutCancel(t.ctx), t.id, m)
+	if err != nil {
+		return m, err
+	}
+	t.history = append(t.history, m)
+	t.tell(agentsapi.MessageAdded{Message: m.Message})
+	return m, nil
+}
+
+func message(kind agentsapi.Kind, parts ...agentsapi.Part) store.Message {
+	return store.Message{Kind: kind, Parts: parts}
+}
+
+func (t *turn) say(q queued) error {
+	var parts agentsapi.Parts
+	for _, f := range q.files {
+		parts = append(parts, f)
+	}
+	if q.Text != "" {
+		parts = append(parts, agentsapi.Text{Text: q.Text})
+	}
+	t.asked, t.words = len(t.history), q.Text
+	_, err := t.add(message(agentsapi.KindPrompt, parts...))
+	return err
+}
+
+func (t *turn) note(text string) error {
+	_, err := t.add(message(agentsapi.KindNote, agentsapi.Text{Text: text}))
+	return err
+}
+
+// takeNotes gives the model what the tools had to tell it.
+func (t *turn) takeNotes() error {
+	t.mu.Lock()
+	notes := t.notes
+	t.notes = nil
+	t.mu.Unlock()
+	if len(notes) == 0 {
+		return nil
+	}
+	return t.note(strings.Join(notes, "\n\n"))
+}
+
+// ready makes the tools of the session and reads its history.
+func (t *turn) ready(ctx context.Context) error {
+	var err error
+	if t.kitOf, t.setup, err = t.kit(ctx); err != nil {
+		return err
+	}
+	t.history, err = t.s.deps.Store.History(ctx, t.id)
+	return err
+}
+
+// maxLengths is how often an answer that reached its length is gone on with.
+const maxLengths = 3
+
+func (t *turn) converse(ctx context.Context, q queued) error {
+	if err := t.ready(ctx); err != nil {
+		return err
+	}
+	if err := errors.Join(t.takeNotes(), t.say(q)); err != nil {
+		return err
+	}
+	t.entitle(q.Text)
+	if err := t.fitBetween(ctx); err != nil {
+		return err
+	}
+	var repeats repeats
+	lengths, text := 0, ""
+	for {
+		answer, err := t.answer(ctx)
+		if answer.ID != 0 {
+			t.outcome.Message, t.outcome.Text = answer.ID, text+answer.Text()
+		}
+		if err != nil {
+			return err
+		}
+		text = ""
+		switch answer.Finish.Reason {
+		case agentsapi.StopTools:
+			lengths = 0
+			results, err := t.runCalls(ctx, answer)
+			if err != nil {
+				return err
+			}
+			if err := repeats.add(answer, results); err != nil {
+				return err
+			}
+		case agentsapi.StopLength:
+			if lengths++; lengths > maxLengths {
+				return agentsapi.Errorf(agentsapi.CodeLength, "the answer reached the greatest length it may have %d times in a row", lengths)
+			}
+			text = t.outcome.Text
+			if err := t.note(prompt.Continue); err != nil {
+				return err
+			}
+		case agentsapi.StopDeclined:
+			return agentsapi.Errorf(agentsapi.CodeDeclined, "the provider declined to answer")
+		case agentsapi.StopDone:
+			next := t.joining()
+			if next == nil {
+				return nil
+			}
+			if err := errors.Join(t.takeNotes(), t.say(*next)); err != nil {
+				return err
+			}
+			if err := t.fitWithin(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		if err := t.takeNotes(); err != nil {
+			return err
+		}
+		if next := t.joining(); next != nil {
+			if err := t.say(*next); err != nil {
+				return err
+			}
+		}
+		if err := t.fitWithin(ctx); err != nil {
+			return err
+		}
+	}
+}
+
+const (
+	// repeatSteps is how many steps are looked back on for calls that repeat
+	// themselves, and maxRepeats how often one may have.
+	repeatSteps = 10
+	maxRepeats  = 5
+)
+
+// repeats notices a model that makes the same call for the same result over
+// and over.
+type repeats struct{ steps []map[[sha256.Size]byte]int }
+
+func (r *repeats) add(answer, results store.Message) error {
+	calls := map[agentsapi.CallID]agentsapi.Call{}
+	for _, c := range answer.Calls() {
+		calls[c.ID] = c
+	}
+	step := map[[sha256.Size]byte]int{}
+	r.steps = append(r.steps, step)
+	r.steps = r.steps[max(0, len(r.steps)-repeatSteps):]
+	for _, p := range results.Parts {
+		result, ok := p.(agentsapi.Result)
+		if !ok {
+			continue
+		}
+		call := calls[result.Call]
+		key := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %q", call.Tool, call.Args, result.Status, result.Text))
+		step[key]++
+		seen := 0
+		for _, s := range r.steps {
+			seen += s[key]
+		}
+		if seen > maxRepeats {
+			return agentsapi.Errorf(agentsapi.CodeLoop, "the model called %s %d times with the same arguments and the same result", call.Tool, seen)
+		}
+	}
+	return nil
+}

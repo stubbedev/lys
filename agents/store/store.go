@@ -52,6 +52,8 @@ func (s *Store) Close() error { return s.db.Close() }
 type Setup struct {
 	System []string     `json:"system"`
 	Tools  []model.Tool `json:"tools"`
+	// Repeatable names the tools whose calls change nothing.
+	Repeatable []string `json:"repeatable"`
 }
 
 // Session is a session with what no client is told of it.

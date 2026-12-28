@@ -288,7 +288,10 @@ func spreadOf(m Message) spread {
 }
 
 // IsPicture reports a file that is sent as a picture.
-func IsPicture(f agentsapi.File) bool { return strings.HasPrefix(f.MIME, "image/") }
+func IsPicture(f agentsapi.File) bool { return slices.Contains(pictureTypes, f.MIME) }
+
+// pictureTypes are the types of picture that every provider reads.
+var pictureTypes = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.WebP}
 
 // callNames are the tools that the calls in messages named, by their calls.
 func callNames(messages []Message) map[agentsapi.CallID]string {

@@ -119,7 +119,7 @@ func TestASessionIsStoredWithItsSetup(t *testing.T) {
 	if got := must(s.Session(t.Context(), "one"))(t); !reflect.DeepEqual(got, Session{Session: one, Unattended: true}) {
 		t.Errorf("read %+v", got)
 	}
-	setup := Setup{System: []string{"be brief"}, Tools: []model.Tool{{Name: "read", Schema: map[string]any{"type": "object"}}}}
+	setup := Setup{System: []string{"be brief"}, Tools: []model.Tool{{Name: "read", Schema: map[string]any{"type": "object"}}}, Repeatable: []string{"read"}}
 	check(t, s.SetSetup(t.Context(), "one", setup))
 	one.Title, one.Named, one.Todos = "Renamed", true, []agentsapi.Todo{{Text: "x", Status: agentsapi.TodoPending}}
 	check(t, s.SetSession(t.Context(), one))
@@ -288,7 +288,7 @@ func TestMessagesComeInPages(t *testing.T) {
 	session(t, s, "two")
 	var all []agentsapi.MessageID
 	for i := range 5 {
-		all = append(all, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: fmt.Sprint(i)})).ID)
+		all = append(all, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: strconv.Itoa(i)})).ID)
 		add(t, s, "two", message(agentsapi.KindPrompt, agentsapi.Text{Text: "other"}))
 	}
 	var got []agentsapi.MessageID
@@ -402,8 +402,8 @@ func TestWhatACrashLeftOpenIsClosed(t *testing.T) {
 	check(t, s.Close())
 
 	s = opened(t, path)
-	lost := func(c agentsapi.Call, ran bool) agentsapi.Result {
-		return agentsapi.Result{Call: c.ID, Status: agentsapi.StatusUnknown, Text: fmt.Sprint(ran)}
+	lost := func(_ agentsapi.SessionID, c agentsapi.Call, ran bool) agentsapi.Result {
+		return agentsapi.Result{Call: c.ID, Status: agentsapi.StatusUnknown, Text: strconv.FormatBool(ran)}
 	}
 	got := must(s.Recover(t.Context(), start.Add(time.Minute), lost))(t)
 	if want := []agentsapi.SessionID{"writing", "ran", "some", "cancelled"}; !slices.Equal(got, want) {

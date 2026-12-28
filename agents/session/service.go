@@ -1,0 +1,498 @@
+// Package session runs the agents' sessions. The service owns every turn:
+// a turn goes on when the client that asked for it is gone, any number of
+// clients follow it through events, and what it does is stored before it is
+// told of.
+package session
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool"
+)
+
+// Models are the models that sessions use.
+type Models interface {
+	// List are the models a user may choose, one of them the default when
+	// there is any.
+	List() []agentsapi.Model
+	// Open is the client of a model; its error has the code CodeNoModel or
+	// CodeSignIn.
+	Open(ref agentsapi.ModelRef) (model.Client, error)
+}
+
+// Judge allows calls of tools, or not.
+type Judge interface {
+	Allow(ctx context.Context, call approval.Call, ask approval.Ask) error
+}
+
+// Deps is what the service works with.
+type Deps struct {
+	Store  *store.Store
+	Models Models
+	Kit    tool.Kit
+	Judge  Judge
+	// Instructions are what a new session in the workspace is told at its
+	// beginning.
+	Instructions func(root string) ([]string, error)
+	// Scratch is a directory for what the tools of the sessions write.
+	Scratch string
+	// Environ is the environment of the commands of a workspace that was
+	// opened without one.
+	Environ []string
+	Now     func() time.Time
+	// NewID makes an id nothing else has.
+	NewID func() string
+	Logf  func(format string, args ...any)
+}
+
+// Service implements agentsapi.Service.
+type Service struct {
+	deps Deps
+	// ctx ends with the service, and turns are those that run.
+	ctx   context.Context
+	end   context.CancelCauseFunc
+	turns sync.WaitGroup
+	all   *topic
+
+	// starting guards that no turn begins once Close waits for them.
+	starting sync.Mutex
+
+	mu       sync.Mutex
+	sessions map[agentsapi.SessionID]*live
+	environ  map[agentsapi.WorkspaceID][]string
+	info     map[agentsapi.ModelRef]model.Info
+	closing  bool
+}
+
+var _ agentsapi.Service = (*Service)(nil)
+
+// Open begins the service over what is stored, and closes what a former one
+// left open.
+func Open(ctx context.Context, deps Deps) (*Service, error) {
+	recovered, err := deps.Store.Recover(ctx, deps.Now(), func(id agentsapi.SessionID, c agentsapi.Call, ran bool) agentsapi.Result {
+		session, err := deps.Store.Session(ctx, id)
+		return lost(c, ran, err == nil && session.Setup != nil && slices.Contains(session.Setup.Repeatable, c.Tool))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("recover the sessions: %w", err)
+	}
+	for _, id := range recovered {
+		deps.Logf("agents: the session %s was interrupted", id)
+	}
+	s := &Service{
+		deps: deps, all: newTopic(deps.NewID()), sessions: map[agentsapi.SessionID]*live{},
+		environ: map[agentsapi.WorkspaceID][]string{}, info: map[agentsapi.ModelRef]model.Info{},
+	}
+	s.ctx, s.end = context.WithCancelCause(context.Background())
+	return s, nil
+}
+
+// Close ends the turns that run, as interrupted, and waits for them.
+func (s *Service) Close() error {
+	s.mu.Lock()
+	s.closing = true
+	open := make([]*live, 0, len(s.sessions))
+	for _, l := range s.sessions {
+		open = append(open, l)
+	}
+	s.mu.Unlock()
+	s.starting.Lock()
+	s.end(agentsapi.ErrClosing)
+	s.starting.Unlock()
+	s.turns.Wait()
+	errs := make([]error, 0, len(open))
+	for _, l := range open {
+		errs = append(errs, l.close(agentsapi.ErrClosing))
+	}
+	s.all.close(agentsapi.ErrClosing)
+	return errors.Join(errs...)
+}
+
+// starts counts a turn that is about to begin, false when none may.
+func (s *Service) starts() bool {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	if s.ctx.Err() != nil {
+		return false
+	}
+	s.turns.Add(1)
+	return true
+}
+
+// now is the time as it is stored and sent.
+func (s *Service) now() time.Time { return s.deps.Now().UTC().Truncate(time.Millisecond) }
+
+// OpenWorkspace implements agentsapi.Workspaces.
+func (s *Service) OpenWorkspace(ctx context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error) {
+	if !filepath.IsAbs(req.Root) {
+		return agentsapi.Workspace{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the workspace %q is no absolute path", req.Root)
+	}
+	root, err := filepath.EvalSymlinks(req.Root)
+	if err != nil {
+		return agentsapi.Workspace{}, agentsapi.Errorf(agentsapi.CodeNotFound, "open the workspace: %v", err)
+	}
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return agentsapi.Workspace{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the workspace %s is no directory", root)
+	}
+	w, err := s.deps.Store.OpenWorkspace(ctx, agentsapi.WorkspaceID(s.deps.NewID()), root, s.now())
+	if err != nil {
+		return agentsapi.Workspace{}, err
+	}
+	if len(req.Env) > 0 {
+		s.mu.Lock()
+		s.environ[w.ID] = req.Env
+		s.mu.Unlock()
+	}
+	return w, nil
+}
+
+func (s *Service) environOf(id agentsapi.WorkspaceID) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if env, ok := s.environ[id]; ok {
+		return env
+	}
+	return s.deps.Environ
+}
+
+// Workspaces implements agentsapi.Workspaces.
+func (s *Service) Workspaces(ctx context.Context, _ agentsapi.None) ([]agentsapi.Workspace, error) {
+	return s.deps.Store.Workspaces(ctx)
+}
+
+// TrustWorkspace implements agentsapi.Workspaces.
+func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error) {
+	w, err := s.deps.Store.TrustWorkspace(ctx, req.Workspace, req.Trusted)
+	if err != nil {
+		return agentsapi.Workspace{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range s.sessions {
+		if l.workspace.ID == w.ID {
+			l.trusted.Store(w.Trusted)
+		}
+	}
+	return w, nil
+}
+
+// known is ref when a user may choose it, with an effort it takes.
+func (s *Service) known(ref agentsapi.ModelRef, effort agentsapi.Effort) error {
+	models := s.deps.Models.List()
+	i := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Ref == ref })
+	if i < 0 {
+		return agentsapi.Errorf(agentsapi.CodeNoModel, "there is no model %q", ref)
+	}
+	takes := models[i].Efforts
+	if len(takes) == 0 {
+		takes = agentsapi.Efforts()
+	}
+	if effort != agentsapi.EffortDefault && !slices.Contains(takes, effort) {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s takes no effort %q, only %v", ref, effort, takes)
+	}
+	return nil
+}
+
+func (s *Service) defaultModel() (agentsapi.ModelRef, error) {
+	models := s.deps.Models.List()
+	i := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Default })
+	if i < 0 {
+		return agentsapi.ModelRef{}, agentsapi.Errorf(agentsapi.CodeNoModel, "no model is set up; add an AI provider in the settings")
+	}
+	return models[i].Ref, nil
+}
+
+// CreateSession implements agentsapi.Sessions.
+func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error) {
+	var none agentsapi.Session
+	if _, err := s.deps.Store.Workspace(ctx, req.Workspace); err != nil {
+		return none, err
+	}
+	if req.Model == (agentsapi.ModelRef{}) {
+		ref, err := s.defaultModel()
+		if err != nil {
+			return none, err
+		}
+		req.Model = ref
+	}
+	if err := s.known(req.Model, req.Effort); err != nil {
+		return none, err
+	}
+	if req.Small == (agentsapi.ModelRef{}) {
+		req.Small = req.Model
+	}
+	if err := s.known(req.Small, agentsapi.EffortDefault); err != nil {
+		return none, err
+	}
+	req.Approvals = cmp.Or(req.Approvals, agentsapi.ApproveByRules)
+	if !req.Approvals.Known() {
+		return none, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", req.Approvals)
+	}
+	now := s.now()
+	session := agentsapi.Session{
+		ID: agentsapi.SessionID(s.deps.NewID()), Workspace: req.Workspace, Title: strings.TrimSpace(req.Title), Model: req.Model, Small: req.Small,
+		Effort: req.Effort, Approvals: req.Approvals, Created: now, Updated: now,
+	}
+	session.Named = session.Title != ""
+	if err := s.deps.Store.AddSession(ctx, store.Session{Session: session, Unattended: req.Unattended}); err != nil {
+		return none, err
+	}
+	s.all.publish(session.ID, now, agentsapi.SessionChanged{Session: session})
+	return session, nil
+}
+
+// Sessions implements agentsapi.Sessions.
+func (s *Service) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
+	return s.deps.Store.Sessions(ctx, req)
+}
+
+// FindSession implements agentsapi.Sessions.
+func (s *Service) FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
+	return s.deps.Store.FindSession(ctx, req.Prefix)
+}
+
+// ChangeSession implements agentsapi.Sessions.
+func (s *Service) ChangeSession(ctx context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.Session{}, err
+	}
+	if req.Title != nil && strings.TrimSpace(*req.Title) == "" {
+		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "a title cannot be empty")
+	}
+	if req.Approvals != nil && !req.Approvals.Known() {
+		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", *req.Approvals)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := l.view.Session
+	set(&next.Model, req.Model)
+	set(&next.Small, req.Small)
+	set(&next.Approvals, req.Approvals)
+	switch {
+	case req.Effort != nil:
+		next.Effort = *req.Effort
+	case req.Model != nil:
+		next.Effort = agentsapi.EffortDefault
+	}
+	if err := errors.Join(s.known(next.Model, next.Effort), s.known(next.Small, agentsapi.EffortDefault)); err != nil {
+		return agentsapi.Session{}, err
+	}
+	if req.Title != nil {
+		next.Title, next.Named = strings.TrimSpace(*req.Title), true
+	}
+	return next, l.setSession(ctx, next)
+}
+
+func set[T any](to *T, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
+// DeleteSession implements agentsapi.Sessions.
+func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	if _, err := s.deps.Store.Session(ctx, id); err != nil {
+		return agentsapi.None{}, err
+	}
+	ids, err := s.deps.Store.WithDescendants(ctx, id)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	for _, id := range ids {
+		l, err := s.load(ctx, id)
+		if err != nil {
+			return agentsapi.None{}, err
+		}
+		if err := l.retire(ctx); err != nil {
+			return agentsapi.None{}, err
+		}
+	}
+	if err := s.deps.Store.DeleteSession(ctx, id); err != nil {
+		return agentsapi.None{}, err
+	}
+	errs := make([]error, 0, len(ids))
+	for _, id := range ids {
+		s.mu.Lock()
+		l := s.sessions[id]
+		delete(s.sessions, id)
+		s.mu.Unlock()
+		l.mu.Lock()
+		l.emit(agentsapi.SessionDeleted{})
+		l.mu.Unlock()
+		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)), os.RemoveAll(l.scratch()))
+	}
+	return agentsapi.None{}, errors.Join(errs...)
+}
+
+// Snapshot implements agentsapi.Sessions.
+func (s *Service) Snapshot(ctx context.Context, id agentsapi.SessionID) (agentsapi.View, error) {
+	l, err := s.load(ctx, id)
+	if err != nil {
+		return agentsapi.View{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.trim(store.PageMessages)
+	return l.view.Clone(), nil
+}
+
+// Messages implements agentsapi.Sessions.
+func (s *Service) Messages(ctx context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error) {
+	if _, err := s.deps.Store.Session(ctx, req.Session); err != nil {
+		return nil, err
+	}
+	page, _, err := s.deps.Store.Messages(ctx, req)
+	return told(page), err
+}
+
+func told(messages []store.Message) []agentsapi.Message {
+	out := make([]agentsapi.Message, len(messages))
+	for i, m := range messages {
+		out[i] = m.Message
+	}
+	return out
+}
+
+// Models implements agentsapi.Sessions.
+func (s *Service) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {
+	return s.deps.Models.List(), nil
+}
+
+const (
+	maxFiles = 10
+	maxFile  = 5 << 20
+)
+
+func checkPrompt(req agentsapi.Prompt) error {
+	if strings.TrimSpace(req.Text) == "" && len(req.Files) == 0 {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "the prompt is empty")
+	}
+	if len(req.Files) > maxFiles {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%d files are attached, more than %d", len(req.Files), maxFiles)
+	}
+	for _, f := range req.Files {
+		if len(f.Data) > maxFile {
+			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s holds %d bytes, more than %d", f.Name, len(f.Data), maxFile)
+		}
+		if !model.IsPicture(f) && !strings.HasPrefix(f.MIME, "text/") {
+			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is of type %s; only pictures and text can be attached", f.Name, f.MIME)
+		}
+	}
+	return nil
+}
+
+// Prompt implements agentsapi.Turns.
+func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error) {
+	if err := checkPrompt(req); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	return l.prompt(req)
+}
+
+// Cancel implements agentsapi.Turns.
+func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+	l, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.turn != nil {
+		l.turn.stop(errCancelled)
+	}
+	return l.clearQueue(), nil
+}
+
+// ClearQueue implements agentsapi.Turns.
+func (s *Service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+	l, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.clearQueue(), nil
+}
+
+// Compact implements agentsapi.Turns. The fold is a turn of its own, whose
+// end tells how it went.
+func (s *Service) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.turn != nil {
+		return agentsapi.None{}, agentsapi.Errorf(agentsapi.CodeBusy, "the session is at work; compact it when the turn has ended")
+	}
+	return agentsapi.None{}, l.begin(agentsapi.RunID(s.deps.NewID()), func(ctx context.Context, t *turn) error { return t.compact(ctx, req.Instructions) })
+}
+
+// StopJob implements agentsapi.Turns.
+func (s *Service) StopJob(ctx context.Context, req agentsapi.StopJob) (agentsapi.None, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	l.mu.Lock()
+	tools := l.tools
+	l.mu.Unlock()
+	if tools == nil {
+		return agentsapi.None{}, agentsapi.Errorf(agentsapi.CodeNotFound, "%s: %v", req.Job, tool.ErrNoJob)
+	}
+	if err := tools.StopJob(req.Job); errors.Is(err, tool.ErrNoJob) {
+		return agentsapi.None{}, agentsapi.Errorf(agentsapi.CodeNotFound, "%v", err)
+	} else if err != nil {
+		return agentsapi.None{}, err
+	}
+	return agentsapi.None{}, nil
+}
+
+// AnswerApproval implements agentsapi.Asks.
+func (s *Service) AnswerApproval(ctx context.Context, req agentsapi.AnswerApproval) (agentsapi.None, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	return agentsapi.None{}, l.answerApproval(req)
+}
+
+// AnswerForm implements agentsapi.Asks.
+func (s *Service) AnswerForm(ctx context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	return agentsapi.None{}, l.answerForm(req)
+}
+
+// Follow implements agentsapi.Events.
+func (s *Service) Follow(ctx context.Context, req agentsapi.Follow, deliver func(agentsapi.Event) error) error {
+	if req.Topic == agentsapi.AllSessions {
+		return s.all.follow(ctx, req.After, deliver)
+	}
+	l, err := s.load(ctx, agentsapi.SessionID(req.Topic))
+	if err != nil {
+		return err
+	}
+	return l.topic.follow(ctx, req.After, deliver)
+}

@@ -1,0 +1,532 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool"
+)
+
+// errCancelled ends a turn that the user cancelled.
+var errCancelled = errors.New("cancelled by the user")
+
+// maxIdle is how many sessions are held at once before those that nothing
+// goes on in are let go.
+const maxIdle = 32
+
+// idleFor is how long nothing must have asked for a session before it is let
+// go, so that none goes between two requests of a client, or during one.
+const idleFor = time.Minute
+
+// queued is a prompt that waits, with what a client is not shown of it.
+type queued struct {
+	agentsapi.Queued
+	files []agentsapi.File
+}
+
+// joins reports a prompt that is folded into the turn that runs.
+func (q queued) joins() bool { return q.Run == "" }
+
+// live is a session that something goes on in or that is followed.
+type live struct {
+	s         *Service
+	id        agentsapi.SessionID
+	workspace agentsapi.Workspace
+	trusted   atomic.Bool
+	// unattended is a session nobody answers in.
+	unattended bool
+	topic      *topic
+	// asked is when a request last loaded it, under the service's mu.
+	asked time.Time
+
+	mu      sync.Mutex
+	view    agentsapi.View
+	setup   *store.Setup
+	tools   *tool.Set
+	turn    *turn
+	queue   []queued
+	order   int64
+	notes   []string
+	waiting map[agentsapi.AskID]waiting
+	retired bool
+}
+
+var _ tool.Host = (*live)(nil)
+
+// load is the session id as it runs, read from the store when nothing went
+// on in it.
+func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return nil, agentsapi.ErrClosing
+	}
+	if l, ok := s.sessions[id]; ok {
+		l.asked = s.deps.Now()
+		return l, nil
+	}
+	stored, err := s.deps.Store.Session(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	workspace, err := s.deps.Store.Workspace(ctx, stored.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	page, more, err := s.deps.Store.Messages(ctx, agentsapi.ListMessages{Session: id, Limit: store.PageMessages})
+	if err != nil {
+		return nil, err
+	}
+	l := &live{
+		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
+		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{},
+	}
+	l.trusted.Store(workspace.Trusted)
+	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more}
+	s.letGo()
+	s.sessions[id] = l
+	return l, nil
+}
+
+// letGo closes sessions that nothing goes on in while there are many.
+func (s *Service) letGo() {
+	for id, l := range s.sessions {
+		if len(s.sessions) < maxIdle {
+			return
+		}
+		if s.deps.Now().Sub(l.asked) >= idleFor && l.idle() {
+			delete(s.sessions, id)
+			if err := l.close(agentsapi.ErrSnapshotNeeded); err != nil {
+				s.deps.Logf("agents: close the session %s: %v", id, err)
+			}
+		}
+	}
+}
+
+func (l *live) idle() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	working := slices.ContainsFunc(l.view.Jobs, func(j agentsapi.Job) bool { return j.Ended.IsZero() })
+	return l.turn == nil && len(l.queue)+len(l.notes) == 0 && !working && !l.topic.followed()
+}
+
+// close ends what the session's tools left running and its followers, with
+// why.
+func (l *live) close(why error) error {
+	l.topic.close(why)
+	l.mu.Lock()
+	tools := l.tools
+	l.tools = nil
+	l.mu.Unlock()
+	if tools == nil {
+		return nil
+	}
+	return tools.Close()
+}
+
+// retire ends the turn of a session that is to be deleted, and takes no
+// other.
+func (l *live) retire(ctx context.Context) error {
+	l.mu.Lock()
+	l.retired = true
+	l.clearQueue()
+	running := l.turn
+	if running != nil {
+		running.stop(errCancelled)
+	}
+	l.mu.Unlock()
+	if running == nil {
+		return nil
+	}
+	select {
+	case <-running.ended:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (l *live) scratch() string { return filepath.Join(l.s.deps.Scratch, string(l.id)) }
+
+// emit tells the followers what happened. The caller holds l.mu and has
+// stored what is to outlast the service.
+func (l *live) emit(what agentsapi.What) {
+	e := l.topic.publish(l.id, l.s.now(), what)
+	if err := l.view.Apply(e); err != nil {
+		l.s.deps.Logf("agents: session %s: %v", l.id, err)
+	}
+	if agentsapi.ForAllSessions(what) {
+		l.s.all.publish(l.id, e.Time, what)
+	}
+}
+
+func (l *live) tell(what agentsapi.What) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.emit(what)
+}
+
+// trim leaves the view the latest messages. The caller holds l.mu.
+func (l *live) trim(most int) {
+	if over := len(l.view.Messages) - most; over > 0 && l.turn == nil {
+		l.view.Messages, l.view.Earlier = slices.Clone(l.view.Messages[over:]), true
+	}
+}
+
+func (l *live) session() agentsapi.Session {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.view.Session
+}
+
+// setSession stores and tells of a session that changed. The caller holds
+// l.mu.
+func (l *live) setSession(ctx context.Context, next agentsapi.Session) error {
+	next.Updated = l.s.now()
+	if err := l.s.deps.Store.SetSession(ctx, next); err != nil {
+		return err
+	}
+	l.emit(agentsapi.SessionChanged{Session: next})
+	return nil
+}
+
+func (l *live) change(ctx context.Context, do func(*agentsapi.Session)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := l.view.Session
+	do(&next)
+	return l.setSession(ctx, next)
+}
+
+func (l *live) tellQueue() {
+	shown := make([]agentsapi.Queued, len(l.queue))
+	for i, q := range l.queue {
+		shown[i] = q.Queued
+	}
+	l.emit(agentsapi.QueueChanged{Queue: shown})
+}
+
+// clearQueue drops the prompts that wait. The caller holds l.mu.
+func (l *live) clearQueue() []agentsapi.Queued {
+	if len(l.queue) == 0 {
+		return nil
+	}
+	dropped := l.view.Queue
+	l.queue = nil
+	l.tellQueue()
+	return dropped
+}
+
+// knows reports a run the session has or had, for a prompt that is sent
+// again because its answer was lost. The caller holds l.mu.
+func (l *live) knows(run agentsapi.RunID) (a agentsapi.Accepted, ok bool) {
+	if l.turn != nil && l.turn.run == run {
+		return agentsapi.Accepted{Run: run}, true
+	}
+	if slices.ContainsFunc(l.queue, func(q queued) bool { return q.Run == run }) {
+		return agentsapi.Accepted{Run: run, Queued: true}, true
+	}
+	_, ok = l.view.Outcome(run)
+	return agentsapi.Accepted{Run: run}, ok
+}
+
+func (l *live) prompt(req agentsapi.Prompt) (agentsapi.Accepted, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if req.Run != "" {
+		if a, ok := l.knows(req.Run); ok {
+			return a, nil
+		}
+	}
+	l.order++
+	q := queued{Order: l.order, Text: req.Text, Run: req.Run, files: req.Files}
+	if l.turn == nil {
+		if q.Run == "" {
+			q.Run = agentsapi.RunID(l.s.deps.NewID())
+		}
+		return agentsapi.Accepted{Run: q.Run}, l.converse(q)
+	}
+	if q.joins() && l.turn.stopped() {
+		q.Run = agentsapi.RunID(l.s.deps.NewID())
+	}
+	l.queue = append(l.queue, q)
+	l.tellQueue()
+	if q.joins() {
+		return agentsapi.Accepted{Run: l.turn.run, Queued: true}, nil
+	}
+	return agentsapi.Accepted{Run: q.Run, Queued: true}, nil
+}
+
+// joining takes the prompts that are folded into the turn, as one; nil for
+// none.
+func (l *live) joining() *queued {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var one *queued
+	var rest []queued
+	for _, q := range l.queue {
+		switch {
+		case !q.joins():
+			rest = append(rest, q)
+		case one == nil:
+			one = &q
+		default:
+			one.Text = strings.TrimSpace(one.Text + "\n\n" + q.Text)
+			one.files = append(one.files, q.files...)
+		}
+	}
+	if one != nil {
+		l.queue = rest
+		l.tellQueue()
+	}
+	return one
+}
+
+// converse begins the turn that answers q. The caller holds l.mu.
+func (l *live) converse(q queued) error {
+	return l.begin(q.Run, func(ctx context.Context, t *turn) error { return t.converse(ctx, q) })
+}
+
+// begin runs do as a turn of the session. The caller holds l.mu, and no turn
+// runs.
+func (l *live) begin(run agentsapi.RunID, do func(ctx context.Context, t *turn) error) error {
+	if l.retired {
+		return agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", l.id)
+	}
+	if !l.s.starts() {
+		return agentsapi.ErrClosing
+	}
+	ctx, stop := context.WithCancelCause(l.s.ctx)
+	t := &turn{live: l, run: run, started: l.s.now(), ctx: ctx, stop: stop, ended: make(chan struct{}), outcome: agentsapi.Outcome{Run: run}}
+	l.turn = t
+	l.emit(agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: run, Started: t.started, Phase: agentsapi.PhaseAnswering}})
+	go func() {
+		defer l.s.turns.Done()
+		t.perform(do)
+	}()
+	return nil
+}
+
+// ended tells how t ended and begins the next turn that waits.
+func (l *live) ended(t *turn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.turn = nil
+	l.emit(agentsapi.TurnEnded{Outcome: t.outcome})
+	l.trim(2 * store.PageMessages)
+	t.stop(nil)
+	close(t.ended)
+	if len(l.queue) == 0 || l.s.ctx.Err() != nil || l.retired {
+		return
+	}
+	next := l.queue[0]
+	l.queue = l.queue[1:]
+	if next.joins() {
+		next.Run = agentsapi.RunID(l.s.deps.NewID())
+	}
+	l.tellQueue()
+	if err := l.converse(next); err != nil {
+		l.s.deps.Logf("agents: session %s: %v", l.id, err)
+	}
+}
+
+// waiting is a question that waits for the user: an approval or a form.
+type waiting struct {
+	approval *agentsapi.Approval
+	form     *agentsapi.Form
+	decided  chan agentsapi.Decision
+	replied  chan agentsapi.AnswerForm
+}
+
+func (l *live) wait(what agentsapi.What, id agentsapi.AskID, w waiting) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.waiting[id] = w
+	l.emit(what)
+}
+
+// answered takes the question id from those that wait, so that the first
+// answer is the one that counts. The caller holds l.mu.
+func (l *live) answered(id agentsapi.AskID) {
+	delete(l.waiting, id)
+	l.emit(agentsapi.AskClosed{Ask: id})
+}
+
+// withdraw closes a question nobody answered.
+func (l *live) withdraw(id agentsapi.AskID) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.waiting[id]; ok {
+		l.answered(id)
+	}
+}
+
+// approve asks the user about a call, as an approval.Ask does.
+func (l *live) approve(ctx context.Context, a agentsapi.Approval) (agentsapi.Decision, error) {
+	if l.session().Approvals == agentsapi.ApproveAll {
+		return agentsapi.AllowOnce, nil
+	}
+	if l.unattended {
+		return agentsapi.Deny, errors.New("nobody is there to approve it")
+	}
+	a.ID = agentsapi.AskID(l.s.deps.NewID())
+	decided := make(chan agentsapi.Decision, 1)
+	l.wait(agentsapi.ApprovalAsked{Approval: a}, a.ID, waiting{approval: &a, decided: decided})
+	select {
+	case <-ctx.Done():
+		l.withdraw(a.ID)
+		return agentsapi.Deny, context.Cause(ctx)
+	case d := <-decided:
+		return d, nil
+	}
+}
+
+func (l *live) answerApproval(req agentsapi.AnswerApproval) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.waiting[req.Ask]
+	switch {
+	case !ok:
+		return agentsapi.ErrAnswered
+	case w.approval == nil:
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is a form, not an approval", req.Ask)
+	case !w.approval.Takes(req.Decision):
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%q is no answer to this approval", req.Decision)
+	}
+	l.answered(req.Ask)
+	w.decided <- req.Decision
+	return nil
+}
+
+func (l *live) answerForm(req agentsapi.AnswerForm) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.waiting[req.Ask]
+	switch {
+	case !ok:
+		return agentsapi.ErrAnswered
+	case w.form == nil:
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is an approval, not a form", req.Ask)
+	case !req.Dismissed:
+		if err := w.form.CheckReplies(req.Replies); err != nil {
+			return err
+		}
+	}
+	l.answered(req.Ask)
+	w.replied <- req
+	return nil
+}
+
+// Ask implements tool.Host.
+func (l *live) Ask(ctx context.Context, questions []agentsapi.Question) (replies []agentsapi.Reply, answered bool, err error) {
+	if l.unattended {
+		return nil, false, errors.New("nobody is there to answer")
+	}
+	if err := agentsapi.CheckQuestions(questions); err != nil {
+		return nil, false, err
+	}
+	call, _ := ctx.Value(callKey{}).(agentsapi.CallID)
+	form := agentsapi.Form{ID: agentsapi.AskID(l.s.deps.NewID()), Call: call, Questions: questions}
+	replied := make(chan agentsapi.AnswerForm, 1)
+	l.wait(agentsapi.FormAsked{Form: form}, form.ID, waiting{form: &form, replied: replied})
+	select {
+	case <-ctx.Done():
+		l.withdraw(form.ID)
+		return nil, false, context.Cause(ctx)
+	case r := <-replied:
+		return r.Replies, !r.Dismissed, nil
+	}
+}
+
+// Seen implements tool.Host.
+func (l *live) Seen(ctx context.Context, path string) (string, error) {
+	return l.s.deps.Store.Seen(ctx, l.id, path)
+}
+
+// SetSeen implements tool.Host.
+func (l *live) SetSeen(ctx context.Context, path, version string) error {
+	return l.s.deps.Store.SetSeen(context.WithoutCancel(ctx), l.id, path, version)
+}
+
+// SetTodos implements tool.Host.
+func (l *live) SetTodos(ctx context.Context, todos []agentsapi.Todo) error {
+	return l.change(context.WithoutCancel(ctx), func(s *agentsapi.Session) { s.Todos = todos })
+}
+
+// JobChanged implements tool.Host.
+func (l *live) JobChanged(job agentsapi.Job) { l.tell(agentsapi.JobChanged{Job: job}) }
+
+// Note implements tool.Host.
+func (l *live) Note(text string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.notes = append(l.notes, text)
+}
+
+// Blind implements tool.Host.
+func (l *live) Blind() bool {
+	info, ok := l.s.told(l.session().Model)
+	return ok && info.Blind
+}
+
+// kit makes the tools and the setup of the session when it has none yet.
+func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
+	l.mu.Lock()
+	tools, setup := l.tools, l.setup
+	l.mu.Unlock()
+	if tools == nil {
+		made, err := l.s.deps.Kit(ctx, tool.Place{
+			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Host: l,
+		})
+		if err != nil {
+			return tool.Set{}, store.Setup{}, fmt.Errorf("make the tools of the session: %w", err)
+		}
+		if l.unattended {
+			made.Tools = slices.DeleteFunc(made.Tools, func(t tool.Tool) bool { return t.Spec().AsksUser })
+		}
+		tools = &made
+		l.mu.Lock()
+		l.tools = tools
+		l.mu.Unlock()
+	}
+	if setup != nil {
+		return *tools, *setup, nil
+	}
+	system, err := l.s.deps.Instructions(l.workspace.Root)
+	if err != nil {
+		return tool.Set{}, store.Setup{}, err
+	}
+	made := store.Setup{System: system}
+	for _, t := range tools.Tools {
+		spec := t.Spec()
+		if !spec.Deferred {
+			made.Tools = append(made.Tools, spec.Tool)
+		}
+		if spec.Repeatable {
+			made.Repeatable = append(made.Repeatable, spec.Name)
+		}
+	}
+	return *tools, made, l.setSetup(ctx, made)
+}
+
+func (l *live) setSetup(ctx context.Context, setup store.Setup) error {
+	if err := l.s.deps.Store.SetSetup(ctx, l.id, setup); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.setup = &setup
+	return nil
+}
+
+// since is how long ago at was.
+func (l *live) since(at time.Time) time.Duration { return l.s.now().Sub(at) }
