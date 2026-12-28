@@ -1,0 +1,12 @@
+accounts:
+  - id: home
+    name: Home
+    identity:
+      name: Sam Rivers
+      address: sam@example.org
+    imap:
+      host: 127.0.0.1
+      port: 1993
+    smtp:
+      host: 127.0.0.1
+      security: starttls

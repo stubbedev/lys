@@ -25,6 +25,12 @@ mod packaging
 default:
     @just --list --list-submodules
 
+# Take the manual's pictures again, all of them or the named scenes, in a
+# sandbox with a made-up home: `just docshots`, `just docshots launcher`.
+[positional-arguments]
+docshots *scenes:
+    ci/docshots/run.sh docs/public/shots "$@"
+
 # Run component recipes in the component's dev shell, as CI does:
 # `just in wm plain race`, `just in wm pace-gate vulkan`.
 in component +args:

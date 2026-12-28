@@ -37,6 +37,40 @@
       "testing/fstest"
     ]
   },
+  "ci/docshots": {
+    "imports": [
+      "lib/evdev",
+      "lib/vinput",
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/imapserver",
+      "mail/third_party/goimap/imapserver/imapmemserver"
+    ],
+    "external": [
+      "bytes",
+      "crypto/ecdsa",
+      "crypto/elliptic",
+      "crypto/rand",
+      "crypto/tls",
+      "crypto/x509",
+      "crypto/x509/pkix",
+      "encoding/pem",
+      "errors",
+      "fmt",
+      "io",
+      "log",
+      "math/big",
+      "net",
+      "net/mail",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "ci/execsites": {
     "imports": [
       "ci/internal/gograph",

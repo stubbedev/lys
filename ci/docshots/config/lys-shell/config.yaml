@@ -1,0 +1,21 @@
+bar:
+  layout:
+    - monitor: "*"
+      left: [dashboard, workspaces, window-title]
+      center: [clock]
+      right: [media, {name: status, modules: [battery, bluetooth, network, notifications]}, power]
+wallpaper:
+  wallpaper: /home/sam/Pictures/Wallpapers/ridge.png
+launcher:
+  search:
+    ai:
+      provider: local
+      default-model: local/llama3.2
+      providers:
+        local:
+          type: ollama
+          models:
+            - id: llama3.2
+login:
+  background-mode: wallpaper
+  blur: 24
