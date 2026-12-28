@@ -23,6 +23,13 @@ func NewGridView[W Widget](model ListModel[W], cellWidth, cellHeight int) *GridV
 	return g
 }
 
+// SetCellSize sets the least width of the cells and their height, at least a
+// pixel each.
+func (g *GridView) SetCellSize(width, height int) {
+	g.cellW, g.even.rowH = max(1, width), max(1, height)
+	g.InvalidateLayout()
+}
+
 // SetMinColumns sets the fewest columns the grid lays out, even when
 // cells end up narrower than their width.
 func (g *GridView) SetMinColumns(n int) {

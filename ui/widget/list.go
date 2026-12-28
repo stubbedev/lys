@@ -142,7 +142,7 @@ type List struct {
 	modifierClicks bool
 	pressMods      Mods
 	// dragOut reports a gesture that began on a selected row of a list
-	// with DragContent: it offers the selection to other apps instead
+	// with DragContent, or on the handle of any: it offers the selection to other apps instead
 	// of moving the selection.
 	dragOut bool
 
@@ -167,10 +167,16 @@ type List struct {
 	// row that moves past the drag threshold offers DragContent of the
 	// rows dragged - the whole selection in multiple mode, the pressed
 	// row otherwise - instead of moving the selection. A press on an
-	// unselected row still selects, rubber-bands and motion-selects;
-	// nil (or a nil return) drags nothing.
+	// unselected row drags it where the row's widget says it is held by
+	// (DragHandler), selecting it as a click would, and still selects,
+	// rubber-bands and motion-selects elsewhere; nil (or a nil return)
+	// drags nothing.
 	DragContent func(rows []int) *DragContent
 }
+
+// DragHandler is a row's widget that says where a press takes hold of the
+// row to drag it out of a List with DragContent, selected or not.
+type DragHandler interface{ DragsAt(p Point) bool }
 
 // Edge bands that engage auto-scroll during a drag at scale 1, the
 // time one rubber-band auto-scroll step takes per row, and a list's
@@ -1130,8 +1136,8 @@ func (l *List) rowClick(r *listRow, p Point) {
 	if l.dragMoved {
 		return
 	}
-	if l.modifierClicks && r.check == nil {
-		l.pointerClick(r.idx, l.pressMods)
+	if r.check == nil {
+		l.clickSelect(r.idx)
 	} else {
 		l.click(r.idx)
 	}
@@ -1143,6 +1149,16 @@ func (l *List) rowClick(r *listRow, p Point) {
 			c.ClickAt(p)
 		}
 	}
+}
+
+// clickSelect selects by a click on row i, by the modifiers held at its
+// press under SetModifierClicks.
+func (l *List) clickSelect(i int) {
+	if l.modifierClicks {
+		l.pointerClick(i, l.pressMods)
+		return
+	}
+	l.click(i)
 }
 
 // rowDoubleClick applies the second click of a pair: the first click
@@ -1495,6 +1511,9 @@ func (l *List) dragRows(idx int) []int {
 // the row's own content when it is a DragSource, else nothing.
 func (r *listRow) DragContent() *DragContent {
 	if r.list.dragOut {
+		if !r.list.isSelected(r.idx) {
+			r.list.clickSelect(r.idx)
+		}
 		return r.list.DragContent(r.list.dragRows(r.idx))
 	}
 	if s, ok := r.row.(DragSource); ok {
@@ -1523,8 +1542,14 @@ func (r *listRow) SetPressed(on bool) {
 	}
 }
 
-// PressAt starts the list's rubber band, where a press on the list does.
-func (r *listRow) PressAt(p Point) { r.list.PressAt(p) }
+// PressAt starts the list's rubber band, where a press on the list does,
+// or takes hold of the row.
+func (r *listRow) PressAt(p Point) {
+	r.list.PressAt(p)
+	if h, ok := r.row.(DragHandler); ok && r.list.DragContent != nil && r.list.mode != SelectionNone && h.DragsAt(p) {
+		r.list.dragOut = true
+	}
+}
 
 // PressEnd closes the list's pointer gesture.
 func (r *listRow) PressEnd() { r.list.gestureEnd() }
