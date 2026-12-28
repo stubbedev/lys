@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 // sentRequest is what a request to Anthropic held.
@@ -166,5 +167,52 @@ func TestAnotherModelIsGivenItsToolsOutright(t *testing.T) {
 	result := last.Messages[2].Content.([]any)[0].(map[string]any)["content"]
 	if len(last.Tools) != 3 || len(last.deferred()) != 0 || result != `{"added":["audio_volume"]}` {
 		t.Errorf("offered %+v with the result %v", last.Tools, result)
+	}
+}
+
+func TestAChatLearnsHowMuchClaudeTakes(t *testing.T) {
+	logtest.Capture(t)
+	for name, c := range map[string]struct {
+		status     int
+		body       string
+		configured uint32
+		want       int
+		asked      int
+	}{
+		"told":               {200, `{"max_input_tokens":1000000}`, 0, 1000000, 1},
+		"set in the config":  {200, `{"max_input_tokens":1000000}`, 50000, 50000, 0},
+		"not told":           {200, `{}`, 0, aiDefaultContextLimit, 1},
+		"an unknown address": {404, `nothing here`, 0, aiDefaultContextLimit, 1},
+		"a busy provider":    {529, `{}`, 0, aiDefaultContextLimit, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					_, _ = io.WriteString(w, anthropicDone)
+					return
+				}
+				asked++
+				if r.URL.EscapedPath() != "/v1/models/claude%2Ftest" || r.Header.Get("x-api-key") != "k" {
+					t.Errorf("asked %s with %v", r.URL.EscapedPath(), r.Header)
+				}
+				w.WriteHeader(c.status)
+				_, _ = io.WriteString(w, c.body)
+			}))
+			defer srv.Close()
+			ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{
+				Name: "it", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "claude/test", Models: []config.LauncherAIModel{{ID: "claude/test", ContextLimit: c.configured}},
+			}}}, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow})
+			chat := chatOf(ai.Ask("hello").(Push).Level)
+			chat.run(t.Context())
+			chat.ask(t.Context(), "again")
+			chat.run(t.Context())
+			if got, want := chat.Conversation().Context.Budget, aiInputBudget(c.want); got != want || asked != c.asked {
+				t.Errorf("the budget is %d after asking %d times, want %d after %d", got, asked, want, c.asked)
+			}
+			if last := chat.snapshot().Messages; len(last) != 4 || last[3].Content != "Done" {
+				t.Errorf("the chat went on as %+v", last)
+			}
+		})
 	}
 }

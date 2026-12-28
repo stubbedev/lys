@@ -4285,7 +4285,7 @@
         },
         "context-limit": {
           "default": 0,
-          "description": "Context window in tokens; zero leaves it unknown.",
+          "description": "Context window in tokens; zero has Anthropic asked for it, and leaves\nit unknown with other providers.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"

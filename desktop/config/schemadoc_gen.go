@@ -733,7 +733,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherAIConfig.TimeoutSeconds", "How many seconds a provider may send nothing before a request to it\nfails; zero uses 60. An answer still being written has no limit."},
 	{"LauncherAIModel", "One model an AI provider offers."},
 	{"LauncherAIModel.Capabilities", "What the model can do (for example `tools`, `vision`, `reasoning`).\nA list without `vision` has chats refuse pictures; an empty one leaves\nit unknown, and they are sent."},
-	{"LauncherAIModel.ContextLimit", "Context window in tokens; zero leaves it unknown."},
+	{"LauncherAIModel.ContextLimit", "Context window in tokens; zero has Anthropic asked for it, and leaves\nit unknown with other providers."},
 	{"LauncherAIModel.ID", "Model id sent in each request."},
 	{"LauncherAIProvider", "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No\nconfig text but the `$NAME` of a header is expanded."},
 	{"LauncherAIProvider.BaseURL", "Base URL of the endpoint; empty uses the type's default, except\n`openai-compat`, which needs one."},

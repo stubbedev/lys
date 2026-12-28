@@ -1,8 +1,12 @@
 package search
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"log"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -43,11 +47,40 @@ type aiContextUsage struct {
 	Exhausted  bool
 }
 
-func (p *aiProviderEntry) contextLimit() int {
-	if p != nil && p.contextTokens > 0 {
-		return p.contextTokens
+// aiContextTeller is a provider that knows how many tokens its model takes, 0
+// for one that does not say.
+type aiContextTeller interface {
+	contextWindow(ctx context.Context) (int, error)
+}
+
+// learnContext asks the provider how many tokens its model takes, unless the
+// config says or it was answered before.
+func (p *aiProviderEntry) learnContext(ctx context.Context) {
+	if p == nil || p.contextTokens > 0 || p.answeredContext.Load() {
+		return
 	}
-	return aiDefaultContextLimit
+	teller, ok := p.p.(aiContextTeller)
+	if !ok {
+		return
+	}
+	tokens, err := teller.contextWindow(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("launcher: AI provider %q does not tell the context limit of %s: %v", p.name, p.model, err)
+		}
+		if refused, ok := errors.AsType[*aiProviderError](err); !ok || refused.status != http.StatusNotFound {
+			return
+		}
+	}
+	p.learnedContext.Store(int64(tokens))
+	p.answeredContext.Store(true)
+}
+
+func (p *aiProviderEntry) contextLimit() int {
+	if p == nil {
+		return aiDefaultContextLimit
+	}
+	return cmp.Or(p.contextTokens, int(p.learnedContext.Load()), aiDefaultContextLimit)
 }
 
 func aiInputBudget(limit int) int {

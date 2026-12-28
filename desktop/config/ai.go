@@ -395,7 +395,8 @@ func (t LauncherProviderType) MaxTools() int {
 type LauncherAIModel struct {
 	// Model id sent in each request.
 	ID string `cfg:"id"`
-	// Context window in tokens; zero leaves it unknown.
+	// Context window in tokens; zero has Anthropic asked for it, and leaves
+	// it unknown with other providers.
 	ContextLimit uint32 `cfg:"context-limit"`
 	// What the model can do (for example `tools`, `vision`, `reasoning`).
 	// A list without `vision` has chats refuse pictures; an empty one leaves

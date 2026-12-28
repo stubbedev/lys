@@ -303,6 +303,7 @@ func (s *aiChatSession) send(ctx context.Context, snap AIChat, t *aiTurn) (ChatR
 	if err != nil {
 		return ChatResult{}, err
 	}
+	s.provider.learnContext(ctx)
 	fitted, _, err := fitChatMessages(messages, aiInputBudget(s.provider.contextLimit()))
 	if err != nil {
 		return ChatResult{}, err

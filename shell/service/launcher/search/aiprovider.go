@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -50,9 +51,11 @@ type aiProvider interface {
 }
 
 type httpAIProvider struct {
-	kind  config.LauncherProviderType
-	url   string
-	model string
+	kind config.LauncherProviderType
+	url  string
+	// modelURL tells about the model, "" for a protocol that does not.
+	modelURL string
+	model    string
 	// headers are those the config adds to a request, read for each one.
 	headers func() (map[string]string, error)
 	http    *http.Client
@@ -95,8 +98,10 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, silence time.Duration, key
 		return nil, err
 	}
 	target := strings.TrimRight(base.String(), "/")
+	var modelURL string
 	switch kind {
 	case config.ProviderAnthropic:
+		modelURL = target + "/v1/models/" + url.PathEscape(model)
 		target += "/v1/messages"
 	case config.ProviderOpenAI, config.ProviderOpenAICompat:
 		target += "/chat/completions"
@@ -106,7 +111,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, silence time.Duration, key
 	if silence <= 0 {
 		silence = aiDefaultTimeout
 	}
-	return &httpAIProvider{kind: kind, url: target, model: model, headers: cfg.RequestHeaders, http: &http.Client{}, silence: silence, key: key}, nil
+	return &httpAIProvider{kind: kind, url: target, modelURL: modelURL, model: model, headers: cfg.RequestHeaders, http: &http.Client{}, silence: silence, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {

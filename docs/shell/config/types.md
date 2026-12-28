@@ -788,7 +788,7 @@ One model an AI provider offers.
 | Field | Description |
 |---|---|
 | `id` | Model id sent in each request. |
-| `context-limit` | Context window in tokens; zero leaves it unknown. |
+| `context-limit` | Context window in tokens; zero has Anthropic asked for it, and leaves it unknown with other providers. |
 | `capabilities` | What the model can do (for example `tools`, `vision`, `reasoning`). A list without `vision` has chats refuse pictures; an empty one leaves it unknown, and they are sent. |
 
 ## LauncherAIProvider {#launcher-a-i-provider}

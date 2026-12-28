@@ -115,6 +115,10 @@ type aiProviderEntry struct {
 	backend       ChatBackend
 	workingDir    string
 	contextTokens int
+	// learnedContext is what the provider said contextTokens is, once
+	// answeredContext.
+	learnedContext  atomic.Int64
+	answeredContext atomic.Bool
 	// blind is a model known to read no pictures.
 	blind bool
 	// maxTools is how many tools a request may offer, 0 for no known limit.

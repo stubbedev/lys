@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 type aiAnthropicMessage struct {
@@ -27,12 +30,45 @@ type aiAnthropicCache struct {
 	Type string `json:"type"`
 }
 
+// aiContextWindowTimeout bounds how long a chat waits to learn how much its
+// model takes.
+const aiContextWindowTimeout = 10 * time.Second
+
 func (p *httpAIProvider) anthropicHeaders(ctx context.Context) (map[string]string, error) {
 	key, err := p.apiKey(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"}, nil
+}
+
+// contextWindow implements aiContextTeller.
+func (p *httpAIProvider) contextWindow(ctx context.Context) (int, error) {
+	if p.modelURL == "" {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, aiContextWindowTimeout)
+	defer cancel()
+	headers, err := p.anthropicHeaders(ctx)
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.modelURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := p.do(req, headers)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var model struct {
+		MaxInputTokens int `json:"max_input_tokens"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, aiMaxReplyBytes)).Decode(&model); err != nil {
+		return 0, fmt.Errorf("read what %s tells of %s: %w", p.kind, p.model, err)
+	}
+	return model.MaxInputTokens, nil
 }
 
 // refersToTools reports a model that is shown a tool by a reference in a

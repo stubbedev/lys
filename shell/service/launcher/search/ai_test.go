@@ -415,7 +415,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"there\"}}\n\n")
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "claude-test"}}, TimeoutSeconds: 5}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "claude-test", Models: []config.LauncherAIModel{{ID: "claude-test", ContextLimit: 200000}}}}, TimeoutSeconds: 5}
 		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		if ai == nil || keys.count() != 0 || requests != 0 {
 			t.Fatalf("creating AI read %d keys and sent %d requests", keys.count(), requests)
@@ -488,7 +488,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			http.Error(w, "nope", http.StatusInternalServerError)
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "m"}}}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "m", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 200000}}}}}
 		ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := turnShown(chatOf(push.Level))
