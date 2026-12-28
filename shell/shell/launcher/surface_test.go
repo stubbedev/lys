@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
@@ -171,7 +172,7 @@ func newHarness(t *testing.T) *harness {
 	// Surfaces close at once here; TestSurfacePlaysItsExit animates.
 	h.cfg.Animations.Enabled = false
 	h.s = New(Deps{
-		MIME:      mime.Load(xdg.OS.DataSearchPath()),
+		MIME:      mime.Load([]string{mimetest.Dir(t, nil)}),
 		Getenv:    os.Getenv,
 		Emoji:     modes.EmojiTable(os.Getenv),
 		Now:       time.Now,
