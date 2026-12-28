@@ -27,7 +27,7 @@ in {
         '';
         description = ''
           The accounts written to `$XDG_CONFIG_HOME/lys-mail/accounts.yaml`, as
-          docs/mail/index.md describes them. Passwords are not set here:
+          docs/mail/accounts.md describes them. Passwords are not set here:
           lys-mail reads each from the Secret Service. Empty leaves the file
           alone.
         '';
@@ -44,7 +44,7 @@ in {
         description = ''
           The OAuth clients the accounts with `oauth` sign in through, written
           as `oauth-clients` beside `accounts`. lys registers none: each is a
-          client you registered with the provider, as docs/mail/index.md
+          client you registered with the provider, as docs/mail/accounts.md
           describes.
         '';
       };

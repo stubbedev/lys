@@ -5,6 +5,8 @@ output, and exits on unlock. If the process dies the compositor keeps the sessio
 locked. lys-shell runs `lys-login` from the PATH; the unlock needs a
 [PAM service](/login/guide/pam#the-lock-screen-s-service).
 
+<Shot name="login-lock" alt="The lock screen with the clock, the song that plays and the password field" />
+
 ## Triggers
 
 lys-shell starts the lock for:

@@ -6,6 +6,8 @@ title: Themes
 
 A theme is a palette of ten colors. The shell's colors come from one of:
 
+<Shot name="settings-theme" alt="The Theme page of lys-settings" />
+
 - a built-in theme or a theme file, picked in lys-settings, which writes it to [`styling.palette`](/shell/config/styling);
 - `styling.palette` set by hand;
 - a wallpaper-driven provider set by [`styling.theme-provider`](/shell/config/styling): `wallpaper` (built in), `matugen`, `pywal` or `wallust` (each needs its tool installed).

@@ -6,6 +6,8 @@ title: Bars and layouts
 
 `bar.layout` is a list of entries, each describing the bar on one monitor. Spacing, colors and button styling are in [`bar`](/shell/config/bar); the full entry type is [`BarLayout`](/shell/config/types#bar-layout).
 
+<Shot name="settings-bar" alt="The Bar page of lys-settings, which edits the layout" />
+
 | Field | Meaning |
 | --- | --- |
 | `monitor` | Connector name (`"DP-1"`, `"HDMI-A-1"`) or `"*"` |

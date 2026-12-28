@@ -32,14 +32,25 @@ const sections = [
         text: 'Guide',
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'On NixOS', link: '/guide/getting-started-nixos' },
           { text: 'Editing config', link: '/guide/editing-config' },
           { text: 'Bars and layouts', link: '/guide/bars-and-layouts' },
           { text: 'Themes', link: '/guide/themes' },
           { text: 'Custom styles', link: '/guide/custom-styles' },
           { text: 'Custom icons', link: '/guide/custom-icons' },
           { text: 'Custom modules', link: '/guide/custom-modules' },
-          { text: 'Launcher', link: '/guide/launcher' },
           { text: 'D-Bus interfaces', link: '/guide/dbus' },
+        ],
+      },
+      {
+        text: 'Launcher',
+        items: [
+          { text: 'The search panel', link: '/guide/launcher' },
+          { text: 'Answers and text', link: '/guide/launcher-answers' },
+          { text: 'AI chat', link: '/guide/launcher-ai' },
+          { text: 'Windows, sound and system', link: '/guide/launcher-desktop' },
+          { text: 'Files, mail and calendar', link: '/guide/launcher-files' },
+          { text: 'Scripts and rofi mode', link: '/guide/launcher-scripts' },
         ],
       },
       {
@@ -175,7 +186,15 @@ const sections = [
     dir: 'power',
     name: 'lys-power',
     blurb: 'Battery charging and power profiles',
-    sidebar: [],
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'Energy and sleep', link: '/energy' },
+          { text: 'Automatic brightness', link: '/brightness' },
+        ],
+      },
+    ],
   },
   {
     dir: 'secrets',
@@ -233,7 +252,16 @@ const sections = [
     dir: 'mail',
     name: 'lys-mail',
     blurb: 'Mail service and client',
-    sidebar: [],
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'The mail client', link: '/client' },
+          { text: 'Accounts', link: '/accounts' },
+          { text: 'How it works', link: '/service' },
+        ],
+      },
+    ],
   },
   {
     dir: 'mcp',
@@ -360,6 +388,7 @@ export default defineConfig({
   themeConfig: {
     logo: '/lys.svg',
     nav: [
+      { text: 'Tour', link: '/tour' },
       { text: 'Install', link: '/install/', activeMatch: '^/install/' },
       menu('Apps', apps),
       menu('Libraries', libraries),

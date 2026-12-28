@@ -13,6 +13,10 @@
   <a href="https://stubbedev.github.io/lys/">Manual</a>
 </p>
 
+<p align="center">
+  <a href="https://stubbedev.github.io/lys/tour"><img src="docs/public/shots/wm-tiles.webp" alt="A lys desktop with a file manager and an editor side by side"></a>
+</p>
+
 ## Components
 
 | Directory | What it is | Binary or import path |

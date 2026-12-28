@@ -1,5 +1,7 @@
 # lys-wm settings
 
+<Shot name="settings-tiling" alt="The Tiling & Tabs page" />
+
 lys-wm's settings appear when `lys-wm` is on `PATH`, on their own pages or
 beside lys-shell's where both set the same thing. They write runtime
 overrides to `$XDG_CONFIG_HOME/lys-wm/runtime.yaml` (`~/.config/lys-wm/runtime.yaml`

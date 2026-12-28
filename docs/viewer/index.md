@@ -6,6 +6,8 @@ through the others of its folder by name. It moves the file
 shown to the trash with undo, copies a picture, opens the file in another app
 and goes full screen.
 
+<Shot name="viewer" alt="A picture in the viewer" />
+
 ```
 lys-viewer <FILE>...
 ```
@@ -23,6 +25,8 @@ show are passed over.
 | Videos | MP4 and M4V, QuickTime, 3GP, Matroska, WebM, Ogg (Theora), AVI, MPEG (MPG, VOB, TS, M2TS), Flash Video (Sorenson Spark, Screen Video, VP6, H.264), Windows Media (WMV 7 to 9, VC-1) and raw DV |
 | Music | MP3, MP2, AAC (also in MP4, as M4A and M4B, with Apple Lossless), FLAC, Ogg (Vorbis, Opus, FLAC, Speex), Matroska, WebM, WAV, AIFF, CAF and Windows Media Audio, each with its cover, title and artist |
 | Documents | PDF, EPUB, Kindle (MOBI, AZW3), FictionBook, CHM, RTF, Word, Excel and PowerPoint, OpenDocument text, spreadsheets, presentations and drawings, and Pages, Numbers and Keynote |
+
+<Shot name="viewer-document" alt="A Markdown document with a table and a task list" />
 
 Pictures, videos and music show in the desktop's shared preview, the one lys-shell's
 Quick Look shows them in. A

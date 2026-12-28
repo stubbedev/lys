@@ -6,6 +6,8 @@ its context menu, its keys, the clipboard and drag and drop. Other apps' "show
 in folder" opens it through `org.freedesktop.FileManager1`, which also takes
 `trash:///` and `mtp://` URIs.
 
+<Shot name="files" alt="A folder of pictures as icons, one of them selected and previewed" />
+
 ## Archives
 
 lys-files opens archives itself, with no archive manager installed. It tells

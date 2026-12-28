@@ -6,12 +6,15 @@ hero:
   text: A Wayland desktop in pure Go
   tagline: A compositor, a shell, a display manager, a settings app and the session services around them, built from one repository with CGO_ENABLED=0.
   image:
-    src: /lys.svg
-    alt: lys
+    src: /shots/wm-tiles.webp
+    alt: A lys desktop with a file manager and an editor side by side
   actions:
     - theme: brand
       text: Install
       link: /install/
+    - theme: alt
+      text: Take the tour
+      link: /tour
     - theme: alt
       text: GitHub
       link: https://github.com/stubbedev/lys
@@ -52,6 +55,11 @@ features:
     link: /files/
     icon:
       src: /lys-files.svg
+  - title: lys-mail
+    details: Your mail accounts in one window, synced in the background, with new mail in the bar and in the launcher.
+    link: /mail/
+    icon:
+      src: /lys.svg
   - title: lys-polkit
     details: The polkit authentication agent. Shows polkitd's requests in lys-shell's dialog.
     link: /polkit/
@@ -74,27 +82,14 @@ features:
       src: /lys-splash.svg
 ---
 
-## The components
+## Start here
 
-The apps are what you install and run. Each is one binary, built and released
-with the others under one version.
-
-| Component | What it is | Binary |
-| --- | --- | --- |
-| [lys-shell](/shell/) | Desktop shell: bar, notifications, launcher, portal | `lys-shell` |
-| [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm` |
-| [lysctl](/ctl/) | Command line of the whole desktop | `lysctl` |
-| [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
-| [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
-| [lys-viewer](/viewer/) | Viewer for pictures, videos, music and documents, the default app for them | `lys-viewer` |
-| [lys-files](/files/) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
-| [lys-mail](/mail/) | Mail service (accounts, IMAP sync, local store and search) and mail client | `lys-mail`, `lys-mail-client` |
-| [lys-polkit](/polkit/) | Polkit authentication agent | `lys-polkit` |
-| [lys-power](/power/) | Battery charging and power profile policy | `lys-power` |
-| [lys-secrets](/secrets/) | Secret Service and Bitwarden vault | `lys-secrets` |
-| [lys-splash](/splash/) | Boot splash | `lys-splash` |
-
-[Install](/install/) sets up the whole desktop or any part of it.
+1. Take the [tour](/tour) to see what is in it.
+2. [Install](/install/) the whole desktop, or only the apps you want beside
+   another one.
+3. Pick the `lys-wm` session at the login screen. `SUPER + Return` opens a terminal,
+   `SUPER + Space` the launcher; [these are the other keys](/wm/guide/getting-started#default-binds).
+4. Make it yours in [lys-settings](/settings/guide/getting-started).
 
 ## The libraries
 

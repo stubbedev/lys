@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="../docs/public/lys-shell-preview.png" alt="lys-shell on a desktop">
+  <img src="../docs/public/shots/shell-dashboard.webp" alt="lys-shell on a desktop">
 </p>
 
 lys-shell runs on any compositor with `wlr-layer-shell`, including but not limited to [lys-wm](../wm). It is built on [lys-ui](../ui).

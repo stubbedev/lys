@@ -33,7 +33,7 @@ const scriptFilterSettle = 250 * time.Millisecond
 
 // Scripts offers the executables of a directory as commands, and its
 // list scripts as levels of their own; inline scripts are InlineScripts'.
-// The format is in docs/shell/guide/launcher.md.
+// The format is in docs/shell/guide/launcher-scripts.md.
 type Scripts struct{ d ScriptsDeps }
 
 // NewScripts reads d's directory.

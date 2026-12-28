@@ -2,6 +2,8 @@
 
 Open the window from the launcher, the desktop menu or a terminal:
 
+<Shot name="settings-theme" alt="lys-settings on its Theme page" />
+
 ```sh
 lys-settings
 lys-settings --page wm-input

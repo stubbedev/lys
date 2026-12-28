@@ -3,6 +3,8 @@
 [Install](./install) lys-wm first. The built-in config binds `SUPER + Return`
 to `ghostty`; install it or [change the bind](#configure).
 
+<Shot name="wm-tiles" alt="Two windows tiled side by side under the bar" />
+
 ## Start it
 
 | From | Run |
@@ -69,6 +71,8 @@ From the built-in config (`lys-wm --default-config` prints it in full):
 | Three-finger horizontal / vertical swipe | Switch workspaces / open the overview |
 | `SUPER + SHIFT + R` | Reload the config |
 | `SUPER + SHIFT + E` | Exit the session, without confirmation |
+
+<Shot name="wm-overview" alt="The overview, which SUPER + Tab opens" />
 
 The keymap's `XF86Switch_VT_*` keys (usually `CTRL + ALT + F1`…) switch
 virtual terminals.

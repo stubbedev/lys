@@ -123,7 +123,7 @@ type ClockConfig struct {
 	// the dropdown's agenda opens its `.ics` file in the calendar app; its
 	// context menu (right click, Menu or Shift+F10) offers **Join** and
 	// **Copy Link** when it has a call link, as the launcher's
-	// [Calendar](/shell/guide/launcher#calendar) source finds one, and
+	// [Calendar](/shell/guide/launcher-files#calendar) source finds one, and
 	// **Open in Calendar App**. The bar label shows the next event through a
 	// `{{ next_event }}` placeholder in `format`, and event reminders (VALARM)
 	// become notifications.

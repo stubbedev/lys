@@ -33,4 +33,4 @@ The packages bring its completions for bash, fish and zsh, and its manual page,
 
 `programs.lys-ctl.rofi = true` also installs a `rofi` command that is lysctl's
 launcher, for scripts that call rofi. See
-[rofi mode](/shell/guide/launcher#rofi-mode).
+[rofi mode](/shell/guide/launcher-scripts#rofi-mode).

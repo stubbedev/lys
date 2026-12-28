@@ -6,9 +6,7 @@ title: Getting started
 
 lys-shell is a Wayland desktop shell written in Go on [lys-ui](/ui/). It runs on any compositor with `wlr-layer-shell` and draws a bar, dropdowns, notifications, an OSD, a launcher and the wallpaper. It is also an xdg-desktop-portal backend. Workspace modules exist for lys-wm, Hyprland, Niri, Mango and Sway.
 
-![lys-shell's bar and dropdowns on a desktop](/lys-shell-preview.png)
-
-![lys-settings editing lys-shell's config](/lys-settings-preview.png)
+<Shot name="shell-dashboard" alt="The dashboard open under lys-shell's bar" />
 
 ## Install
 
