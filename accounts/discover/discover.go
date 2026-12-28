@@ -13,8 +13,6 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
@@ -37,15 +36,12 @@ const (
 	// directory is where Mozilla keeps the servers of domains that do not say
 	// them themselves. It is told the domain and nothing more.
 	directory = "https://autoconfig.thunderbird.net/v1.1/"
-
-	propfind = "PROPFIND"
 )
 
 // Resolver is the DNS, as net.Resolver asks it.
 type Resolver interface {
 	LookupMX(ctx context.Context, name string) ([]*net.MX, error)
-	LookupSRV(ctx context.Context, service, proto, name string) (string, []*net.SRV, error)
-	LookupTXT(ctx context.Context, name string) ([]string, error)
+	dav.Resolver
 }
 
 // Finder looks for servers.
@@ -184,29 +180,23 @@ func (f Finder) places(a mailAddress) []place {
 	}
 	at := directory + a.domain
 	all = append(all, place{at, f.autoconfig(at, a)})
-	for _, d := range [...]struct {
-		proto accountsapi.Protocol
-		put   func(accountsapi.DAV) servers
-	}{
-		{accountsapi.CalDAV, func(d accountsapi.DAV) servers { return servers{caldav: d} }},
-		{accountsapi.CardDAV, func(d accountsapi.DAV) servers { return servers{carddav: d} }},
-	} {
-		known := urischeme.HTTPS + a.domain + wellKnown(d.proto)
-		all = append(all,
-			place{"SRV _" + string(d.proto) + "s._tcp." + a.domain, func(ctx context.Context) (servers, error) {
-				at, err := f.recordedDAV(ctx, d.proto, a)
-				if err != nil || at == "" {
+	here := &url.URL{Scheme: "https", Host: a.domain}
+	for _, k := range kinds {
+		known := dav.At(here, k.kind.WellKnown())
+		add := func(where string, look func(context.Context) (*url.URL, error)) {
+			all = append(all, place{where, func(ctx context.Context) (servers, error) {
+				at, err := look(ctx)
+				if at == nil || err != nil {
 					return servers{}, err
 				}
-				return f.dav(ctx, at, a, d.put)
-			}},
-			place{known, func(ctx context.Context) (servers, error) { return f.dav(ctx, known, a, d.put) }},
-		)
+				return k.put(accountsapi.DAV{URL: at.String(), Username: a.whole}), nil
+			}})
+		}
+		add("SRV _"+k.kind.Service()+"._tcp."+a.domain, func(ctx context.Context) (*url.URL, error) { return f.named(ctx, k.kind, here) })
+		add(known.String(), func(ctx context.Context) (*url.URL, error) { return f.answers(ctx, known) })
 	}
 	return all
 }
-
-func wellKnown(p accountsapi.Protocol) string { return "/.well-known/" + string(p) }
 
 func (f Finder) ask(ctx context.Context, a mailAddress) (servers, []accountsapi.Attempt) {
 	places := f.places(a)
@@ -231,7 +221,7 @@ func (f Finder) ask(ctx context.Context, a mailAddress) (servers, []accountsapi.
 
 func (f Finder) autoconfig(at string, a mailAddress) func(context.Context) (servers, error) {
 	return func(ctx context.Context) (servers, error) {
-		resp, err := f.follow(ctx, http.MethodGet, at)
+		resp, err := f.get(ctx, at)
 		if err != nil {
 			return servers{}, err
 		}
@@ -270,68 +260,60 @@ func srvServer(r net.SRV, s accountsapi.Security, a mailAddress) accountsapi.Ser
 	return accountsapi.Server{Host: r.Target, Port: r.Port, Security: s, Username: a.whole}
 }
 
-const pathKey = "path="
-
-func (f Finder) recordedDAV(ctx context.Context, p accountsapi.Protocol, a mailAddress) (string, error) {
-	service := string(p) + "s"
-	r, err := f.record(ctx, service, a)
-	if err != nil || r.Target == "" {
-		return "", err
-	}
-	path := wellKnown(p)
-	texts, err := f.DNS.LookupTXT(ctx, "_"+service+"._tcp."+a.domain)
-	if dns, ok := errors.AsType[*net.DNSError](err); err != nil && (!ok || !dns.IsNotFound) {
-		return "", err
-	}
-	if at := slices.IndexFunc(texts, func(t string) bool { return strings.HasPrefix(t, pathKey+"/") }); at >= 0 {
-		path = strings.TrimPrefix(texts[at], pathKey)
-	}
-	return (&url.URL{Scheme: "https", Host: net.JoinHostPort(r.Target, strconv.Itoa(int(r.Port))), Path: path}).String(), nil
+// kinds is what each protocol of DAV finds.
+var kinds = [...]struct {
+	kind dav.Kind
+	put  func(accountsapi.DAV) servers
+}{
+	{dav.Calendars, func(d accountsapi.DAV) servers { return servers{caldav: d} }},
+	{dav.AddressBooks, func(d accountsapi.DAV) servers { return servers{carddav: d} }},
 }
 
-// dav is what put makes of the DAV server at an address, if one answers
-// there: it knows PROPFIND, or wants to know who asks.
-func (f Finder) dav(ctx context.Context, at string, a mailAddress, put func(accountsapi.DAV) servers) (servers, error) {
-	resp, err := f.follow(ctx, propfind, at)
+func (f Finder) davDiscovery() dav.Discovery {
+	return dav.Discovery{HTTP: &http.Client{Transport: f.HTTP}, Limits: dav.Limits{Bytes: maxAnswer, Time: Timeout}, Resolver: f.DNS}
+}
+
+// named is the first DAV server DNS names for the domain of here that
+// answers. It may be of another domain: nobody signs in to it yet.
+func (f Finder) named(ctx context.Context, kind dav.Kind, here *url.URL) (*url.URL, error) {
+	all, err := f.davDiscovery().Named(ctx, kind, here)
+	if elsewhere, ok := errors.AsType[*dav.OriginError](err); ok {
+		all, err = []*url.URL{elsewhere.To}, nil
+	}
 	if err != nil {
-		return servers{}, err
+		return nil, err
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusMultiStatus && (resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") == "") {
-		return servers{}, nil
+	for _, u := range all {
+		if at, err := f.answers(ctx, u); at != nil || err != nil {
+			return at, err
+		}
 	}
-	return put(accountsapi.DAV{URL: resp.Request.URL.String(), Username: a.whole}), nil
+	return nil, nil
 }
 
-// follow asks for at, and as method for where it is redirected to, over https
-// alone. http.Client would turn a PROPFIND into a GET on the way.
-func (f Finder) follow(ctx context.Context, method, at string) (*http.Response, error) {
-	for range maxRedirects + 1 {
-		req, err := http.NewRequestWithContext(ctx, method, at, nil)
-		if err != nil {
-			return nil, fmt.Errorf("ask %s: %w", at, err)
-		}
-		if req.URL.Scheme != "https" {
-			return nil, fmt.Errorf("sent to %s, which is not encrypted", at)
-		}
-		req.Header.Set("Accept", mediatype.TextXML+", "+mediatype.XML)
-		if method == propfind {
-			req.Header.Set("Depth", "0")
-		}
-		resp, err := f.HTTP.RoundTrip(req)
-		if err != nil {
-			return nil, err
-		}
-		resp.Request = req
-		if resp.StatusCode < 300 || resp.StatusCode >= 400 {
-			return resp, nil
-		}
-		_ = resp.Body.Close()
-		next, err := resp.Location()
-		if err != nil {
-			return nil, fmt.Errorf("a redirect without an address: %w", err)
-		}
-		at = next.String()
+// answers is where the DAV server at u is, nil when what is there is none.
+func (f Finder) answers(ctx context.Context, u *url.URL) (*url.URL, error) {
+	at, err := f.davDiscovery().Answers(ctx, u)
+	if _, none := errors.AsType[*dav.StatusError](err); none {
+		return nil, nil
 	}
-	return nil, fmt.Errorf("redirected more than %d times", maxRedirects)
+	return at, err
+}
+
+// get asks for at, and for where it is redirected to over https alone.
+func (f Finder) get(ctx context.Context, at string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at, nil)
+	if err != nil {
+		return nil, fmt.Errorf("ask %s: %w", at, err)
+	}
+	req.Header.Set("Accept", mediatype.TextXML+", "+mediatype.XML)
+	return (&http.Client{Transport: f.HTTP, CheckRedirect: func(to *http.Request, via []*http.Request) error {
+		if to.URL.Scheme != "https" {
+			return fmt.Errorf("sent to %s, which is not encrypted", to.URL.Redacted())
+		}
+		if len(via) > maxRedirects {
+			return fmt.Errorf("redirected more than %d times", maxRedirects)
+		}
+		return nil
+	}}).Do(req)
 }

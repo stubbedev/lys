@@ -116,6 +116,27 @@ func decides(ctx context.Context, err error) bool {
 	return elsewhere || errors.Is(err, ErrUnauthorized) || ctx.Err() != nil
 }
 
+// Answers is where a server of WebDAV answers for u, to a client that does
+// not sign in: one that knows PROPFIND, or wants to know who asks.
+func (d Discovery) Answers(ctx context.Context, u *url.URL) (*url.URL, error) {
+	client, err := New(Config{URL: u, HTTP: d.HTTP, Limits: d.Limits})
+	if err != nil {
+		return nil, err
+	}
+	var at *url.URL
+	err = client.exchange(ctx, Request{
+		Method: MethodPropfind, URL: u, Header: http.Header{HeaderDepth: {"0"}},
+		Accept: []int{http.StatusMultiStatus, http.StatusUnauthorized},
+	}, func(resp *http.Response) error {
+		if resp.StatusCode == http.StatusUnauthorized && len(resp.Header.Values("WWW-Authenticate")) == 0 {
+			return statusError(resp)
+		}
+		at = resp.Request.URL
+		return nil
+	})
+	return at, err
+}
+
 // starts are the addresses to look for the collections at, the likeliest
 // first. An error beside them is what kept DNS from naming more.
 func (d Discovery) starts(ctx context.Context, kind Kind, typed string) ([]*url.URL, error) {
@@ -137,12 +158,13 @@ func (d Discovery) starts(ctx context.Context, kind Kind, typed string) ([]*url.
 	if err != nil {
 		return nil, err
 	}
-	named, err := d.named(ctx, kind, here)
+	named, err := d.Named(ctx, kind, here)
 	return append(named, At(here, kind.WellKnown()), At(here, "/")), err
 }
 
-// named are the addresses DNS names for the domain of here.
-func (d Discovery) named(ctx context.Context, kind Kind, here *url.URL) ([]*url.URL, error) {
+// Named are the addresses DNS names for the domain of here. One of another
+// domain is an *OriginError.
+func (d Discovery) Named(ctx context.Context, kind Kind, here *url.URL) ([]*url.URL, error) {
 	domain := here.Hostname()
 	_, records, err := d.Resolver.LookupSRV(ctx, kind.Service(), "tcp", domain)
 	if notInDNS(err) || err == nil && len(records) == 0 {

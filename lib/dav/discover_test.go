@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -141,5 +142,47 @@ func TestCollectionsAreFoundFromWhatTheUserTypes(t *testing.T) {
 				t.Fatalf("%+v", account)
 			}
 		})
+	}
+}
+
+func TestAServerAnswersWithoutASignIn(t *testing.T) {
+	server := davtest.New(davtest.Behaviour{Auth: davtest.Basic{}})
+	status := func(code int) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) })
+	}
+	world := &internet{hosts: map[string]http.Handler{
+		"dav.example.org":  server,
+		"open.example.org": status(http.StatusMultiStatus),
+		"old.example.org":  redirectTo("https://dav.example.net/home/"),
+		"dav.example.net":  server,
+		"web.example.org":  status(http.StatusOK),
+		"shut.example.org": status(http.StatusUnauthorized),
+	}}
+	for name, tc := range map[string]struct {
+		at     string
+		status int
+	}{
+		"https://dav.example.org/x":   {at: "https://dav.example.org/x"},
+		"https://open.example.org/":   {at: "https://open.example.org/"},
+		"https://old.example.org/":    {at: "https://dav.example.net/home/"},
+		"https://web.example.org/":    {status: http.StatusOK},
+		"https://shut.example.org/":   {status: http.StatusUnauthorized},
+		"https://nobody.example.org/": {},
+	} {
+		u, err := url.Parse(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, err := dav.Discovery{HTTP: &http.Client{Transport: world}, Limits: dav.DefaultLimits, Resolver: world}.Answers(t.Context(), u)
+		if tc.at != "" {
+			if err != nil || at.String() != tc.at {
+				t.Errorf("%s: %v, %v, want %s", name, at, err, tc.at)
+			}
+			continue
+		}
+		refused, ok := errors.AsType[*dav.StatusError](err)
+		if err == nil || at != nil || ok != (tc.status != 0) || ok && refused.Code != tc.status {
+			t.Errorf("%s: %v, %v, want status %d", name, at, err, tc.status)
+		}
 	}
 }

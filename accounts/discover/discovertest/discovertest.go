@@ -86,5 +86,5 @@ func (w World) RoundTrip(r *http.Request) (*http.Response, error) {
 	if a.Status == http.StatusUnauthorized {
 		h.Set("WWW-Authenticate", "Basic")
 	}
-	return &http.Response{StatusCode: a.Status, Header: h, Body: io.NopCloser(strings.NewReader(a.Body))}, nil
+	return &http.Response{StatusCode: a.Status, Header: h, Body: io.NopCloser(strings.NewReader(a.Body)), Request: r}, nil
 }

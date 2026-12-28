@@ -105,6 +105,19 @@ func TestCalendarsAndContactsAreFoundWhereDAVAnswers(t *testing.T) {
 	}
 }
 
+func TestADAVServerOfAnotherDomainIsFoundThroughTheDNS(t *testing.T) {
+	got := find(t, discovertest.World{
+		Web: map[string]discovertest.Answer{"PROPFIND https://cal.hoster.example/.well-known/caldav": {Status: http.StatusUnauthorized}},
+		SRV: map[string]net.SRV{
+			"_caldavs._tcp.example.org":  {Target: "cal.hoster.example.", Port: 443},
+			"_carddavs._tcp.example.org": {Target: "gone.hoster.example.", Port: 443},
+		},
+	}, "ada@example.org")
+	if got.CalDAV.URL != "https://cal.hoster.example/.well-known/caldav" || got.CardDAV != (accountsapi.DAV{}) {
+		t.Errorf("caldav %+v, carddav %+v", got.CalDAV, got.CardDAV)
+	}
+}
+
 func TestNothingFoundSaysWhatWasTried(t *testing.T) {
 	loop := "https://example.org/.well-known/caldav"
 	for name, c := range map[string]struct {
@@ -113,7 +126,7 @@ func TestNothingFoundSaysWhatWasTried(t *testing.T) {
 	}{
 		"nothing there":           {},
 		"no network":              {discovertest.World{Down: errors.New("no network")}, "no network"},
-		"a loop":                  {discovertest.World{Web: map[string]discovertest.Answer{"PROPFIND " + loop: {Status: http.StatusFound, Location: loop}}}, "redirected"},
+		"a loop":                  {discovertest.World{Web: map[string]discovertest.Answer{"PROPFIND " + loop: {Status: http.StatusFound, Location: loop}}}, "redirects"},
 		"a redirect in the clear": {discovertest.World{Web: map[string]discovertest.Answer{own: {Status: http.StatusFound, Location: "http://example.org/x"}}}, "not encrypted"},
 		"a server error":          {discovertest.World{Web: map[string]discovertest.Answer{own: {Status: http.StatusInternalServerError}}}, "HTTP 500"},
 		"not a clientConfig":      {discovertest.World{Web: map[string]discovertest.Answer{own: {Status: http.StatusOK, Body: "hello"}}}, "clientConfig"},
