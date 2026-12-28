@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -35,7 +36,6 @@ const (
 var (
 	errAIChatGone            = errors.New("the AI chat is no longer stored")
 	errAINoProvider          = errors.New("no AI provider is configured")
-	errAIKeyMissing          = errors.New("the AI provider's API key is unavailable")
 	errAIBackendUnavailable  = errors.New("the chat backend is unavailable")
 	errAIBackendDisconnected = errors.New("the chat backend disconnected")
 	errAIBackendFailed       = errors.New("the chat backend failed")
@@ -145,11 +145,11 @@ type AI struct {
 func aiKeyLookup(secrets client.Keyring, provider string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if secrets == nil {
-			return "", fmt.Errorf("%w: no session bus to read it from the Secret Service", errAIKeyMissing)
+			return "", fmt.Errorf("%w: no session bus to read it from the Secret Service", model.ErrKeyMissing)
 		}
 		value, err := client.Password(ctx, secrets, AIKeyAttributes(provider))
 		if err != nil {
-			return "", fmt.Errorf("%w: %w", errAIKeyMissing, err)
+			return "", fmt.Errorf("%w: %w", model.ErrKeyMissing, err)
 		}
 		defer clear(value)
 		return strings.TrimSpace(string(value)), nil
@@ -164,12 +164,12 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	}
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
 	if cfg.TimeoutSeconds == 0 {
-		timeout = aiDefaultTimeout
+		timeout = model.DefaultSilence
 	}
 	factory := d.providerFactory
 	if factory == nil {
 		factory = func(c config.LauncherAIProvider, key func(context.Context) (string, error), t time.Duration) (aiProvider, error) {
-			return newHTTPAIProvider(c, t, key)
+			return newModelProvider(c, t, key)
 		}
 	}
 	backendFactory := d.BackendFactory
@@ -514,8 +514,8 @@ func aiFailedBecause(why string) string {
 }
 
 func aiErrorText(err error) string {
-	if refused, ok := errors.AsType[*aiProviderError](err); ok {
-		return refused.shown()
+	if refused, ok := errors.AsType[*model.Error](err); ok {
+		return refusalShown(refused)
 	}
 	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); ok {
 		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", string(unset.Variable)))
@@ -539,7 +539,7 @@ func aiErrorText(err error) string {
 		return shelllocale.T("launcher-ai-model-no-pictures")
 	case errors.Is(err, errAIPictureUnreadable):
 		return aiRequestFailed("launcher-ai-picture-unreadable")
-	case errors.Is(err, errAIKeyMissing):
+	case errors.Is(err, model.ErrKeyMissing):
 		return aiRequestFailed("launcher-ai-key-missing")
 	case errors.Is(err, errAIBackendUnavailable):
 		return aiRequestFailed("launcher-ai-backend-unavailable")

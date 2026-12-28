@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/usersock"
 )
@@ -50,7 +51,7 @@ func serve(t *testing.T, s agentsapi.Service) (path string) {
 }
 
 func TestAnswersAndErrorsCrossTheSocket(t *testing.T) {
-	picture := agentsapi.File{Name: "a.png", MIME: "image/png", Data: []byte(strings.Repeat("\x00\xff", 1<<20))}
+	picture := agentsapi.File{Name: "a.png", MIME: mediatype.PNG, Data: []byte(strings.Repeat("\x00\xff", 1<<20))}
 	c := NewClient(serve(t, service{prompt: func(_ context.Context, p agentsapi.Prompt) (agentsapi.Accepted, error) {
 		switch p.Session {
 		case "known":

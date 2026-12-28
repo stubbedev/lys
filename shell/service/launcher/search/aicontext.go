@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/agents/model"
 )
 
 const (
@@ -68,7 +70,7 @@ func (p *aiProviderEntry) learnContext(ctx context.Context) {
 		if ctx.Err() == nil {
 			log.Printf("launcher: AI provider %q does not tell the context limit of %s: %v", p.name, p.model, err)
 		}
-		if refused, ok := errors.AsType[*aiProviderError](err); !ok || refused.status != http.StatusNotFound {
+		if refused, ok := errors.AsType[*model.Error](err); !ok || refused.Status != http.StatusNotFound {
 			return
 		}
 	}
@@ -87,7 +89,7 @@ func aiInputBudget(limit int) int {
 	if limit <= 0 {
 		limit = aiDefaultContextLimit
 	}
-	reserve := aiMaxTokens
+	reserve := model.DefaultMaxOutput
 	if limit <= reserve*2 {
 		reserve = limit / 4
 	}

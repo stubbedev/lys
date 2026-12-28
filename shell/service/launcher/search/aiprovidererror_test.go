@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
@@ -58,20 +60,17 @@ func TestAChatSaysWhyItsProviderRefused(t *testing.T) {
 			}
 		})
 	}
-	if long := (&aiProviderError{said: strings.Repeat("a", 4*aiProviderSaidMax)}).shown(); len(long) > 2*aiProviderSaidMax {
+	if long := refusalShown(&model.Error{Said: strings.Repeat("a", 4*aiProviderSaidMax)}); len(long) > 2*aiProviderSaidMax {
 		t.Errorf("%d bytes are shown of a long error", len(long))
 	}
 }
 
 func TestAnAnswerThatEndsEarlyIsKeptWithTheReason(t *testing.T) {
 	const (
-		anthropicText = "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Once\"}}\n\n"
-		openAIText    = "data: {\"choices\":[{\"delta\":{\"content\":\"Once\"}}]}\n\n"
-		ollamaText    = "{\"message\":{\"content\":\"Once\"}}\n"
+		openAIText = "data: {\"choices\":[{\"delta\":{\"content\":\"Once\"}}]}\n\n"
+		ollamaText = "{\"message\":{\"content\":\"Once\"}}\n"
 	)
-	anthropicEnd := func(reason string) string {
-		return "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"" + reason + "\"}}\n\n"
-	}
+	anthropicText := modeltest.AnthropicText("Once")
 	openAIEnd := func(reason string) string {
 		return "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + reason + "\"}]}\n\ndata: [DONE]\n\n"
 	}
@@ -85,10 +84,10 @@ func TestAnAnswerThatEndsEarlyIsKeptWithTheReason(t *testing.T) {
 		body string
 		want []conversation.Body
 	}{
-		"Anthropic, whole":             {config.ProviderAnthropic, anthropicText + anthropicEnd("end_turn"), whole},
-		"Anthropic, too long":          {config.ProviderAnthropic, anthropicText + anthropicEnd("max_tokens"), []conversation.Body{stopped, tooLong}},
-		"Anthropic, all of it thought": {config.ProviderAnthropic, anthropicEnd("max_tokens"), []conversation.Body{tooLong}},
-		"Anthropic, declined":          {config.ProviderAnthropic, anthropicEnd("refusal"), []conversation.Body{declined}},
+		"Anthropic, whole":             {config.ProviderAnthropic, anthropicText + modeltest.AnthropicEnd("end_turn"), whole},
+		"Anthropic, too long":          {config.ProviderAnthropic, anthropicText + modeltest.AnthropicEnd("max_tokens"), []conversation.Body{stopped, tooLong}},
+		"Anthropic, all of it thought": {config.ProviderAnthropic, modeltest.AnthropicEnd("max_tokens"), []conversation.Body{tooLong}},
+		"Anthropic, declined":          {config.ProviderAnthropic, modeltest.AnthropicEnd("refusal"), []conversation.Body{declined}},
 		"Anthropic, broken off":        {config.ProviderAnthropic, anthropicText + "data: {\"type\":\"error\",\"error\":{\"message\":\"Overloaded\"}}\n\n", []conversation.Body{stopped, conversation.Failed{Reason: aiFailedBecause("Overloaded")}}},
 		"OpenAI, whole":                {config.ProviderOpenAI, openAIText + openAIEnd("stop"), whole},
 		"OpenAI, too long":             {config.ProviderOpenAI, openAIText + openAIEnd("length"), []conversation.Body{stopped, tooLong}},

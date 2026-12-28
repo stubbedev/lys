@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -238,12 +239,12 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			p, err := newHTTPAIProvider(config.LauncherAIProvider{Kind: c.kind, URL: srv.URL, Model: "m"}, 0, key)
+			p, err := newModelProvider(config.LauncherAIProvider{Kind: c.kind, URL: srv.URL, Model: "m"}, 0, key)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := p.stream(t.Context(), []AIMessage{{Role: "user", Content: "look", Pictures: []string{picture}}}, nil, nil); err != nil {
-				t.Fatal(err)
+			if _, err := p.stream(t.Context(), []AIMessage{{Role: "user", Content: "look", Pictures: []string{picture}}}, nil, nil); !errors.Is(err, model.ErrTruncated) {
+				t.Fatalf("a server that says nothing: %v", err)
 			}
 			if !slices.Equal(got, []string{c.want}) {
 				t.Errorf("sent\n%s\nwant\n%s", got, c.want)

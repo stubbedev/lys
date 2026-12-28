@@ -862,7 +862,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherProviderType", "The protocol an AI provider speaks."},
 	{"LauncherProviderType=anthropic", "Anthropic's Messages API."},
 	{"LauncherProviderType=ollama", "A local Ollama server."},
-	{"LauncherProviderType=openai", "OpenAI's Chat Completions API."},
+	{"LauncherProviderType=openai", "OpenAI's Responses API; its Chat Completions API at a base-url of\nyour own."},
 	{"LauncherProviderType=openai-compat", "An OpenAI-compatible Chat Completions endpoint."},
 	{"LauncherQuicklink", "A link in the search panel."},
 	{"LauncherQuicklink.Icon", "Icon name or file (empty is a link icon)."},

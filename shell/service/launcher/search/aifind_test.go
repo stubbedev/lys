@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/desktop/config"
@@ -71,7 +72,7 @@ func TestTheFindersTakeTheNameOfNoTool(t *testing.T) {
 func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 	const most = 2 << 10
 	for kind, reply := range map[config.LauncherProviderType]string{
-		config.ProviderAnthropic:    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi\"}}\n\n",
+		config.ProviderAnthropic:    modeltest.AnthropicText("Hi") + modeltest.AnthropicEnd("end_turn"),
 		config.ProviderOpenAI:       "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n",
 		config.ProviderOpenAICompat: "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n",
 		config.ProviderOllama:       "{\"message\":{\"content\":\"Hi\"},\"done\":true}\n",

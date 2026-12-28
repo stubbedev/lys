@@ -103,8 +103,8 @@ Firefox, LibreWolf, Zen, Floorp and Waterfox are read from their profiles' `sess
 | Type | Speaks | Default `base-url` |
 | --- | --- | --- |
 | `anthropic` | The Messages streaming API | `https://api.anthropic.com` |
-| `openai` | Chat Completions, streaming, at `<base-url>/chat/completions` | `https://api.openai.com/v1` |
-| `openai-compat` | The same | none |
+| `openai` | Responses, streaming, at `<base-url>/responses`; Chat Completions at `<base-url>/chat/completions` when `base-url` is not the default | `https://api.openai.com/v1` |
+| `openai-compat` | Chat Completions, streaming, at `<base-url>/chat/completions` | none |
 | `ollama` | `<base-url>/api/chat` | `http://127.0.0.1:11434` |
 
 A key is read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No config text is expanded but a header value that is `$NAME` alone; when that variable is not set, the request fails and names both.

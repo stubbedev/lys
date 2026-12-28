@@ -2,7 +2,6 @@ package search
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"os"
@@ -10,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -60,15 +60,13 @@ func askedTitle(m AIChatMessage) string {
 	return chatTitle(m.Content)
 }
 
-// sentPicture is a picture as a request carries it, data in base64.
-type sentPicture struct{ mime, data string }
-
-func readSentPicture(path string) (sentPicture, error) {
+// readSentPicture is the picture at path as a request carries it.
+func readSentPicture(path string) (agentsapi.File, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // a picture the chat store kept
 	if err != nil {
-		return sentPicture{}, fmt.Errorf("%w: %w", errAIPictureUnreadable, err)
+		return agentsapi.File{}, fmt.Errorf("%w: %w", errAIPictureUnreadable, err)
 	}
-	return sentPicture{mime: http.DetectContentType(data), data: base64.StdEncoding.EncodeToString(data)}, nil
+	return agentsapi.File{Name: filepath.Base(path), MIME: http.DetectContentType(data), Data: data}, nil
 }
 
 func (s *aiChatSession) takesPictures() bool {

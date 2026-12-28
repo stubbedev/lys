@@ -24,10 +24,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
 )
+
+// maxHarnessLine bounds an event of a harness run.
+const maxHarnessLine = 1 << 20
 
 // harnessChatBackend talks to the peer sessions of stubbedev/harness and
 // Claude Code. A session is discovered from its published record, named by
@@ -807,7 +811,7 @@ func (s *harnessChatSession) dialTimeout() time.Duration {
 	if s.backend.timeout > 0 {
 		return s.backend.timeout
 	}
-	return aiDefaultTimeout
+	return model.DefaultSilence
 }
 
 func harnessSessionGone(session harnessPeerSession) bool {
@@ -873,7 +877,7 @@ func (s *harnessChatSession) runNew(ctx context.Context, prompt string, emit fun
 
 func (s *harnessChatSession) readRunEvents(r io.Reader, text func(string)) error {
 	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), aiMaxReplyBytes)
+	sc.Buffer(make([]byte, 0, 64<<10), maxHarnessLine)
 	for sc.Scan() {
 		var ev harnessRunEvent
 		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {

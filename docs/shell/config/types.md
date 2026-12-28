@@ -986,7 +986,7 @@ The protocol an AI provider speaks.
 | Value | Meaning |
 |---|---|
 | `"anthropic"` | Anthropic's Messages API. |
-| `"openai"` | OpenAI's Chat Completions API. |
+| `"openai"` | OpenAI's Responses API; its Chat Completions API at a base-url of your own. |
 | `"openai-compat"` | An OpenAI-compatible Chat Completions endpoint. |
 | `"ollama"` | A local Ollama server. |
 

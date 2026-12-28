@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logtest"
 )
@@ -41,20 +42,19 @@ func (r sentRequest) deferred() []string {
 
 // thoughtCall is a reply that thinks and then calls a tool.
 func thoughtCall(id, name, args string) string {
-	var b strings.Builder
-	for _, event := range []string{
+	return modeltest.Events(
 		`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"signed-` + id + `"}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"signed-`+id+`"}}`,
+		`{"type":"content_block_stop","index":0}`,
 		`{"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"sealed"}}`,
+		`{"type":"content_block_stop","index":1}`,
 		`{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}`,
 		`{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Looking. "}}`,
-		`{"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"` + id + `","name":"` + name + `","input":{}}}`,
-		`{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":` + fmt.Sprintf("%q", args) + `}}`,
-		`{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`,
-	} {
-		b.WriteString("data: " + event + "\n\n")
-	}
-	return b.String()
+		`{"type":"content_block_stop","index":2}`,
+		`{"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"`+id+`","name":"`+name+`","input":{}}}`,
+		`{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":`+fmt.Sprintf("%q", args)+`}}`,
+		`{"type":"content_block_stop","index":3}`,
+	) + modeltest.AnthropicEnd("tool_use")
 }
 
 func thoughtOf(id, name string, input map[string]any) []any {
@@ -91,10 +91,9 @@ func anthropicChat(t *testing.T, model string, tools *fakeAITools, replies ...st
 	return requests
 }
 
-const (
-	anthropicDone = "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done\"}}\n\n"
-	addVolume     = `{"tools":["audio_volume"]}`
-)
+const addVolume = `{"tools":["audio_volume"]}`
+
+var anthropicDone = modeltest.AnthropicText("Done") + modeltest.AnthropicEnd("end_turn")
 
 func soundTools() *fakeAITools {
 	return &fakeAITools{result: "35", tools: []AITool{{Name: "audio_volume"}, {Name: "audio_mute"}}}

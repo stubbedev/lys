@@ -333,7 +333,8 @@ type LauncherProviderType string
 const (
 	// Anthropic's Messages API.
 	ProviderAnthropic LauncherProviderType = "anthropic"
-	// OpenAI's Chat Completions API.
+	// OpenAI's Responses API; its Chat Completions API at a base-url of
+	// your own.
 	ProviderOpenAI LauncherProviderType = "openai"
 	// An OpenAI-compatible Chat Completions endpoint.
 	ProviderOpenAICompat LauncherProviderType = "openai-compat"
