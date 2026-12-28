@@ -17,6 +17,7 @@ load at run time, is on the app's page:
 | lys-files | [Running it](/files/#running-it) |
 | lys-power | [Other distributions](/power/#other-distributions) |
 | lys-secrets | [Other distributions](/secrets/guide/getting-started#other-distributions) |
+| lys-accounts | [Running it](/accounts/#running-it) |
 | lys-mail | [Running it](/mail/#running-it) |
 | lys-shell, lys-polkit | [lys-shell](/shell/guide/getting-started#install), [lys-polkit](/polkit/guide/install) |
 
@@ -67,6 +68,7 @@ GOEXPERIMENT=nogreenteagc go install github.com/stubbedev/lys/desktop/cmd/lys-do
 go install github.com/stubbedev/lys/polkit/cmd/lys-polkit@latest
 go install github.com/stubbedev/lys/power/cmd/lys-power@latest
 go install github.com/stubbedev/lys/secrets/cmd/lys-secrets@latest
+go install github.com/stubbedev/lys/accounts/cmd/lys-accounts@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail-body@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail-client@latest

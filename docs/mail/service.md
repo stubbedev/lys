@@ -5,8 +5,8 @@ D-Bus. To use it, start with [Read and write mail](/mail/client).
 
 ## Programs and units
 
-`lys-mail` is a service on the session bus that owns the accounts, their
-connections, the sync and the local store. The client `lys-mail-client`, the
+`lys-mail` is a service on the session bus that owns the connections to the mail
+servers, the sync and the local store. The client `lys-mail-client`, the
 shell and Settings all talk to it as `dev.stubbe.lys.Mail1`, through the
 `mail/mailapi` package. It is pure Go, links no mail library in C and runs no
 other program but its own body parser.
@@ -23,50 +23,22 @@ The package installs:
 | `lys-mail-body` | The body parser, beside `lys-mail` or in `libexec/lys-mail` |
 | `lys-docthumb` | Reads the documents attached to messages for the preview, beside `lys-mail-client` or in `libexec/lys-mail-client` |
 
-## The accounts file
+## The accounts
 
-`lys-mail` follows `accounts.yaml` while it runs and applies each change in
-place, account by account. A new account starts syncing; a removed one stops and
-its mail goes from the store; a changed one reconnects, and drops its stored mail
+The accounts are [lys-accounts'](/accounts/how-it-works). `lys-mail` serves those
+used for mail, follows them while it runs and applies each change in place,
+account by account. A new account starts syncing; a removed one stops and its
+mail goes from the store; a changed one reconnects, and drops its stored mail
 first when its IMAP host or username changed, since that is another mailbox.
-Every other account keeps its connections and its IDLE.
+Every other account keeps its connections and its IDLE. While lys-accounts
+cannot be asked, or its file has a mistake, the accounts that run go on.
 
-A file without an `accounts` list, an empty one included, is a mistake and not
-"no accounts", since that is what a reader sees while an editor rewrites the file
-in place.
-
-Settings writes only this file and the passwords, and calls `Sync` on an account
-whose password alone changed. An account whose password is missing or refused
-waits for `Sync` instead of retrying.
-
-## Signing in
-
-An account with `oauth` logs in over SASL `OAUTHBEARER` (Google) or `XOAUTH2`
-(Microsoft 365). The providers' endpoints, scopes, mechanisms and servers are a
-table in `mail/oauth`. An account whose provider has no client id stops the file
-from being read, with an error naming the missing
-`oauth-clients.<provider>.client-id`.
-
-Signing in is the authorization-code flow with PKCE (S256) and a loopback
-redirect. `SignIn` listens on a free port of `127.0.0.1` and answers with the
-provider's authorization page, which Settings opens in the default browser. When
-the browser comes back to the loopback address with the code and the sign-in's
-own `state`, `lys-mail` exchanges the code and its verifier for an access token
-and a refresh token. A redirect with any other `state` is refused and the sign-in
-keeps waiting, for at most ten minutes. The tokens are kept in the Secret Service
-as one item:
-
-| Attribute | Value |
-| --- | --- |
-| `xdg:schema` | `dev.stubbe.lys.Mail.OAuth` |
-| `account` | the account's `id` |
-| `provider` | `google` or `microsoft` |
-
-Each login uses the access token, refreshed first when it expires within five
-minutes; a token the server refuses is refreshed once more. When the provider
-refuses the refresh token (revoked, expired, or the password changed), the item
-is deleted and the account's state becomes `sign-in`: it stays offline, asks the
-provider nothing more, and waits for a new sign-in.
+For each login `lys-mail` asks lys-accounts for the password, or for an access
+token of an account that signs in, over SASL `OAUTHBEARER` (Google) or `XOAUTH2`
+(Microsoft 365). A token the server refuses is refreshed once by lys-accounts. An
+account whose password is missing or refused, or whose sign-in ended, waits for
+a new one instead of retrying, and connects once lys-accounts has it. `lys-mail`
+reports the state of each account to lys-accounts.
 
 ## Sync
 
@@ -339,7 +311,6 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Archive(ax ids)` | | moves to the archive folder |
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |
 | `Sync(s account)` | | syncs every folder now, and reconnects an account that gave up |
-| `SignIn(s account)` | `s` | starts signing in an `oauth` account and answers with the provider's page to open; the account reconnects once it is signed in |
 | `Identities()` | `a(ssss)` | every identity of every account: account, name, address, signature |
 | `Send(draft)` | `as` | sends a message, then saves it to Sent, marks the message replied to answered and deletes the draft it replaces; answers what of those after sending failed, and fails only when nothing was sent |
 | `SaveDraft(draft)` | `xa(xss)as` | saves a draft, deletes the one it replaces, and answers its id (0 when the server cannot name it), what it carries as parts `(id, part, content id)` in the order the draft named them, parts before files, and what failed after saving |
@@ -370,10 +341,9 @@ Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
 `.NotSynced` for a folder of an account that has not listed its folders yet,
 before its first sync, `.TooLarge` for a draft whose attachments and pictures
 come to more than a message carries, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
-cursor, part, `SignIn` on an account with a password, or a draft
+cursor, part, or a draft
 that cannot be sent as it is (an identity not the account's, an address, no
-recipient, a replaced message that is no draft, a picture the HTML cannot show). A sign-in that fails after
-`SignIn` answered is announced as `AccountChanged` with its error.
+recipient, a replaced message that is no draft, a picture the HTML cannot show).
 
 ### The client
 

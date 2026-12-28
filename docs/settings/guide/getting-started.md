@@ -28,7 +28,7 @@ Where the common ones are:
 | Change the keyboard layout | Keyboard |
 | Dim, lock or sleep sooner | Idle & Power |
 | Quiet an app's notifications | Notifications |
-| Add a mail account | [Mail](/mail/accounts) |
+| Add a mail account | [Accounts](/accounts/) |
 | Pick the browser, the terminal, the mail app | Default Apps |
 | Change your password or picture | Users |
 

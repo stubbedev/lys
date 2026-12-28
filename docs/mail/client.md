@@ -114,7 +114,7 @@ whether to discard it.
 ### Choose who it is from
 
 **From** lists every address of every account, and its
-[signature](/mail/accounts#signatures-and-other-addresses) goes under the text. A
+[signature](/accounts/file#signatures-and-other-addresses) goes under the text. A
 reply starts from the address the message was sent to, a new message from your
 first one.
 

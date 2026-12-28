@@ -236,15 +236,34 @@ const sections = [
     ],
   },
   {
+    dir: 'accounts',
+    name: 'Accounts',
+    blurb: 'mail, calendar and contacts accounts',
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'The accounts file', link: '/file' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
+  },
+  {
     dir: 'mail',
     name: 'Mail',
-    blurb: 'mail accounts and client',
+    blurb: 'mail service and client',
     sidebar: [
       {
         text: 'Guide',
         items: [
           { text: 'Read and write mail', link: '/client' },
-          { text: 'Accounts', link: '/accounts' },
         ],
       },
       {

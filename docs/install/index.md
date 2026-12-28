@@ -36,7 +36,8 @@ another desktop.
 | [Polkit](/polkit/) | `lys-polkit` | Polkit authentication agent | lys-shell's dialogs |
 | [Power](/power/) | `lys-power` | Adaptive battery charging and power profile switching | none; not beside power-profiles-daemon or tuned-ppd |
 | [Secrets](/secrets/) | `lys-secrets` | Secret Service, unlocked at login | lys-shell's dialogs for prompts |
-| [Mail](/mail/) | `lys-mail` | Mail service and mail client | a Secret Service, such as lys-secrets, for passwords |
+| [Accounts](/accounts/) | `lys-accounts` | The accounts of Mail, the calendars, the contacts and the todos | a Secret Service, such as lys-secrets, for passwords |
+| [Mail](/mail/) | `lys-mail` | Mail service and mail client | lys-accounts |
 | [Splash](/splash/) | `lys-splash` | Boot splash | a systemd initrd or initramfs-tools |
 
 ## Releases

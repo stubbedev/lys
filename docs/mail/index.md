@@ -6,7 +6,7 @@ the bar and as a notification, and the launcher finds messages.
 <Shot name="mail" alt="The inbox beside a message with a picture, a table and a button" />
 
 - [Read and write mail](/mail/client): read, search, file, write, attach, and every key
-- [Accounts](/mail/accounts): examples to copy, passwords, Google and Microsoft 365
+- [Accounts](/accounts/): adding one, passwords, Google and Microsoft 365
 - [How it works](/mail/service): the sync, the store and the D-Bus API
 
 ## Get started
@@ -14,7 +14,7 @@ the bar and as a notification, and the launcher finds messages.
 1. Install it: it comes with [the whole desktop](/install/), or alone as under
    [Running it](#running-it).
 2. Open the **Mail** page of [Settings](/settings/) and press **Add Account**:
-   your name, address, password and the two servers your provider names.
+   your address and password. The servers are found by themselves.
 
    ```sh
    lys-settings --page mail
@@ -22,7 +22,7 @@ the bar and as a notification, and the launcher finds messages.
 
 3. Open **Mail** from the launcher.
 
-An account can also be [written in a file](/mail/accounts).
+[Accounts](/accounts/) has the rest, Google and Microsoft 365 among it.
 
 ## Show unread mail in the bar
 
@@ -75,20 +75,7 @@ graphical session, or when something first asks for mail.
 ```nix [home-manager]
 {
   imports = [inputs.lys.homeModules.lys-mail];
-  services.lys-mail = {
-    enable = true;
-    accounts = [
-      {
-        id = "home";
-        identity = {
-          name = "Sam Rivers";
-          address = "sam@example.org";
-        };
-        imap.host = "imap.example.org";
-        smtp.host = "smtp.example.org";
-      }
-    ];
-  };
+  services.lys-mail.enable = true;
 }
 ```
 
@@ -98,18 +85,16 @@ systemctl --user enable --now lys-mail.service
 
 :::
 
-Both Nix modules make Mail the app for `mailto:` links unless another is set.
-`services.lys-mail.accounts` and `services.lys-mail.oauthClients` are
-home-manager's alone and write the [accounts file](/mail/accounts).
+Both Nix modules make Mail the app for `mailto:` links unless another is set, and
+enable [lys-accounts](/accounts/#running-it), which has the accounts.
 
 ```
-lys-mail [-config FILE] [-store FILE] [-cache DIR] [-body-parser PATH]
+lys-mail [-store FILE] [-cache DIR] [-body-parser PATH]
 lys-mail-client [--service] [MAILTO]
 ```
 
 | `lys-mail` option | Default |
 | --- | --- |
-| `-config` | `$XDG_CONFIG_HOME/lys-mail/accounts.yaml` |
 | `-store` | `$XDG_DATA_HOME/lys-mail/mail.db` |
 | `-cache` | `$XDG_CACHE_HOME/lys-mail/messages` |
 | `-body-parser` | the `lys-mail-body` installed beside `lys-mail` |

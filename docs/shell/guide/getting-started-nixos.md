@@ -54,7 +54,7 @@ You can still change things in Settings: it writes `runtime.yaml` beside the lin
 
 ## Show your mail in the bar
 
-Put `mail` in the layout and import `homeModules.lys-mail`, and this module turns `services.lys-mail.enable` on. Add the accounts in Settings, under Mail, or with `services.lys-mail.accounts`, not both: Settings does not write over the file home-manager links. Passwords go to the Secret Service, never into the config.
+Put `mail` in the layout and import `homeModules.lys-mail`, and this module turns `services.lys-mail.enable` on. Add the accounts in Settings, under Mail, or with `services.lys-accounts.accounts`, not both: Settings does not write over the file home-manager links. Passwords go to the Secret Service, never into the config.
 
 `homeModules.lys` imports the mail service and turns it on whatever the layout.
 
