@@ -652,6 +652,88 @@ func (b *AdaptiveBuilder) WatchMinimumWidth(get func() int) *AdaptiveBuilder {
 	return b
 }
 
+// AgendaListBuilder builds a widget.AgendaList.
+type AgendaListBuilder struct {
+	base[*widget.AgendaList, *AgendaListBuilder]
+	face render.Font
+	size float64
+}
+
+// AgendaList builds a widget.AgendaList with widget.NewAgendaList.
+func AgendaList(src widget.EventSource, first widget.Date, days int) *AgendaListBuilder {
+	b := &AgendaListBuilder{}
+	b.init(b, func(s *Scope) *widget.AgendaList {
+		return widget.NewAgendaList(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, src, first, days)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *AgendaListBuilder) Font(tf widget.TextFace) *AgendaListBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Days calls (*widget.AgendaList).SetDays.
+func (b *AgendaListBuilder) Days(first widget.Date, days int) *AgendaListBuilder {
+	b.do(func(s *Scope, w *widget.AgendaList) { w.SetDays(first, days) })
+	return b
+}
+
+// Names calls (*widget.AgendaList).SetNames.
+func (b *AgendaListBuilder) Names(names widget.EventNames) *AgendaListBuilder {
+	b.do(func(s *Scope, w *widget.AgendaList) { w.SetNames(names) })
+	return b
+}
+
+// WatchNames re-applies SetNames with get's value after every update.
+func (b *AgendaListBuilder) WatchNames(get func() widget.EventNames) *AgendaListBuilder {
+	b.watch(func(w *widget.AgendaList) { w.SetNames(get()) })
+	return b
+}
+
+// Zone calls (*widget.AgendaList).SetZone.
+func (b *AgendaListBuilder) Zone(zone *time.Location) *AgendaListBuilder {
+	b.do(func(s *Scope, w *widget.AgendaList) { w.SetZone(zone) })
+	return b
+}
+
+// WatchZone re-applies SetZone with get's value after every update.
+func (b *AgendaListBuilder) WatchZone(get func() *time.Location) *AgendaListBuilder {
+	b.watch(func(w *widget.AgendaList) { w.SetZone(get()) })
+	return b
+}
+
+// OnSelect sets the widget's OnSelect field.
+func (b *AgendaListBuilder) OnSelect(fn func(id widget.EventID)) *AgendaListBuilder {
+	b.do(func(_ *Scope, w *widget.AgendaList) { w.OnSelect = fn })
+	return b
+}
+
+// OnOpen sets the widget's OnOpen field.
+func (b *AgendaListBuilder) OnOpen(fn func(id widget.EventID)) *AgendaListBuilder {
+	b.do(func(_ *Scope, w *widget.AgendaList) { w.OnOpen = fn })
+	return b
+}
+
+// OnDelete sets the widget's OnDelete field.
+func (b *AgendaListBuilder) OnDelete(fn func(id widget.EventID)) *AgendaListBuilder {
+	b.do(func(_ *Scope, w *widget.AgendaList) { w.OnDelete = fn })
+	return b
+}
+
+// OnToggle sets the widget's OnToggle field.
+func (b *AgendaListBuilder) OnToggle(fn func(id widget.EventID)) *AgendaListBuilder {
+	b.do(func(_ *Scope, w *widget.AgendaList) { w.OnToggle = fn })
+	return b
+}
+
+// OnOpenDay sets the widget's OnOpenDay field.
+func (b *AgendaListBuilder) OnOpenDay(fn func(day widget.Date)) *AgendaListBuilder {
+	b.do(func(_ *Scope, w *widget.AgendaList) { w.OnOpenDay = fn })
+	return b
+}
+
 // AlertBuilder builds a widget.Alert.
 type AlertBuilder struct {
 	base[*widget.Alert, *AlertBuilder]
@@ -6576,6 +6658,124 @@ func (b *MenuStackBuilder) OnDismiss(fn func()) *MenuStackBuilder {
 	return b
 }
 
+// MonthGridBuilder builds a widget.MonthGrid.
+type MonthGridBuilder struct {
+	base[*widget.MonthGrid, *MonthGridBuilder]
+	face render.Font
+	size float64
+}
+
+// MonthGrid builds a widget.MonthGrid with widget.NewMonthGrid.
+func MonthGrid(src widget.EventSource, day widget.Date) *MonthGridBuilder {
+	b := &MonthGridBuilder{}
+	b.init(b, func(s *Scope) *widget.MonthGrid {
+		return widget.NewMonthGrid(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, src, day)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *MonthGridBuilder) Font(tf widget.TextFace) *MonthGridBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Draft calls (*widget.MonthGrid).SetDraft.
+func (b *MonthGridBuilder) Draft(when widget.EventWhen) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetDraft(when) })
+	return b
+}
+
+// WatchDraft re-applies SetDraft with get's value after every update.
+func (b *MonthGridBuilder) WatchDraft(get func() widget.EventWhen) *MonthGridBuilder {
+	b.watch(func(w *widget.MonthGrid) { w.SetDraft(get()) })
+	return b
+}
+
+// Names calls (*widget.MonthGrid).SetNames.
+func (b *MonthGridBuilder) Names(names widget.EventNames) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetNames(names) })
+	return b
+}
+
+// WatchNames re-applies SetNames with get's value after every update.
+func (b *MonthGridBuilder) WatchNames(get func() widget.EventNames) *MonthGridBuilder {
+	b.watch(func(w *widget.MonthGrid) { w.SetNames(get()) })
+	return b
+}
+
+// Zone calls (*widget.MonthGrid).SetZone.
+func (b *MonthGridBuilder) Zone(zone *time.Location) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetZone(zone) })
+	return b
+}
+
+// WatchZone re-applies SetZone with get's value after every update.
+func (b *MonthGridBuilder) WatchZone(get func() *time.Location) *MonthGridBuilder {
+	b.watch(func(w *widget.MonthGrid) { w.SetZone(get()) })
+	return b
+}
+
+// OnMonth sets the widget's OnMonth field.
+func (b *MonthGridBuilder) OnMonth(fn func(first widget.Date)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnMonth = fn })
+	return b
+}
+
+// OnSelect sets the widget's OnSelect field.
+func (b *MonthGridBuilder) OnSelect(fn func(id widget.EventID)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnSelect = fn })
+	return b
+}
+
+// OnOpen sets the widget's OnOpen field.
+func (b *MonthGridBuilder) OnOpen(fn func(id widget.EventID)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnOpen = fn })
+	return b
+}
+
+// OnDelete sets the widget's OnDelete field.
+func (b *MonthGridBuilder) OnDelete(fn func(id widget.EventID)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnDelete = fn })
+	return b
+}
+
+// OnToggle sets the widget's OnToggle field.
+func (b *MonthGridBuilder) OnToggle(fn func(id widget.EventID)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnToggle = fn })
+	return b
+}
+
+// OnOpenDay sets the widget's OnOpenDay field.
+func (b *MonthGridBuilder) OnOpenDay(fn func(day widget.Date)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnOpenDay = fn })
+	return b
+}
+
+// OnCreate sets the widget's OnCreate field.
+func (b *MonthGridBuilder) OnCreate(fn func(when widget.EventWhen)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnCreate = fn })
+	return b
+}
+
+// OnMove sets the widget's OnMove field.
+func (b *MonthGridBuilder) OnMove(fn func(id widget.EventID, when widget.EventWhen)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnMove = fn })
+	return b
+}
+
+// OnResize sets the widget's OnResize field.
+func (b *MonthGridBuilder) OnResize(fn func(id widget.EventID, when widget.EventWhen)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnResize = fn })
+	return b
+}
+
+// OnCopy sets the widget's OnCopy field.
+func (b *MonthGridBuilder) OnCopy(fn func(id widget.EventID, when widget.EventWhen)) *MonthGridBuilder {
+	b.do(func(_ *Scope, w *widget.MonthGrid) { w.OnCopy = fn })
+	return b
+}
+
 // MorphBuilder builds a widget.Morph.
 type MorphBuilder struct {
 	base[*widget.Morph, *MorphBuilder]
@@ -9871,6 +10071,172 @@ type TextSelectionBuilder struct {
 func TextSelection(owner Node) *TextSelectionBuilder {
 	b := &TextSelectionBuilder{}
 	b.init(b, func(s *Scope) *widget.TextSelection { return widget.NewTextSelection(build(s, owner)) })
+	return b
+}
+
+// TimeGridBuilder builds a widget.TimeGrid.
+type TimeGridBuilder struct {
+	base[*widget.TimeGrid, *TimeGridBuilder]
+	face render.Font
+	size float64
+}
+
+// TimeGrid builds a widget.TimeGrid with widget.NewTimeGrid.
+func TimeGrid(src widget.EventSource, first widget.Date, days int) *TimeGridBuilder {
+	b := &TimeGridBuilder{}
+	b.init(b, func(s *Scope) *widget.TimeGrid {
+		return widget.NewTimeGrid(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, src, first, days)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *TimeGridBuilder) Font(tf widget.TextFace) *TimeGridBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Days calls (*widget.TimeGrid).SetDays.
+func (b *TimeGridBuilder) Days(first widget.Date, days int) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetDays(first, days) })
+	return b
+}
+
+// HourHeight calls (*widget.TimeGrid).SetHourHeight.
+func (b *TimeGridBuilder) HourHeight(h float64) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetHourHeight(h) })
+	return b
+}
+
+// WatchHourHeight re-applies SetHourHeight with get's value after every update.
+func (b *TimeGridBuilder) WatchHourHeight(get func() float64) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetHourHeight(get()) })
+	return b
+}
+
+// LaneOpen calls (*widget.TimeGrid).SetLaneOpen.
+func (b *TimeGridBuilder) LaneOpen(open bool) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetLaneOpen(open) })
+	return b
+}
+
+// WatchLaneOpen re-applies SetLaneOpen with get's value after every update.
+func (b *TimeGridBuilder) WatchLaneOpen(get func() bool) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetLaneOpen(get()) })
+	return b
+}
+
+// SecondZone calls (*widget.TimeGrid).SetSecondZone.
+func (b *TimeGridBuilder) SecondZone(zone *time.Location) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetSecondZone(zone) })
+	return b
+}
+
+// WatchSecondZone re-applies SetSecondZone with get's value after every update.
+func (b *TimeGridBuilder) WatchSecondZone(get func() *time.Location) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetSecondZone(get()) })
+	return b
+}
+
+// Draft calls (*widget.TimeGrid).SetDraft.
+func (b *TimeGridBuilder) Draft(when widget.EventWhen) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetDraft(when) })
+	return b
+}
+
+// WatchDraft re-applies SetDraft with get's value after every update.
+func (b *TimeGridBuilder) WatchDraft(get func() widget.EventWhen) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetDraft(get()) })
+	return b
+}
+
+// Names calls (*widget.TimeGrid).SetNames.
+func (b *TimeGridBuilder) Names(names widget.EventNames) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetNames(names) })
+	return b
+}
+
+// WatchNames re-applies SetNames with get's value after every update.
+func (b *TimeGridBuilder) WatchNames(get func() widget.EventNames) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetNames(get()) })
+	return b
+}
+
+// Zone calls (*widget.TimeGrid).SetZone.
+func (b *TimeGridBuilder) Zone(zone *time.Location) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetZone(zone) })
+	return b
+}
+
+// WatchZone re-applies SetZone with get's value after every update.
+func (b *TimeGridBuilder) WatchZone(get func() *time.Location) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetZone(get()) })
+	return b
+}
+
+// OnDays sets the widget's OnDays field.
+func (b *TimeGridBuilder) OnDays(fn func(first widget.Date)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnDays = fn })
+	return b
+}
+
+// OnZoom sets the widget's OnZoom field.
+func (b *TimeGridBuilder) OnZoom(fn func(hour float64)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnZoom = fn })
+	return b
+}
+
+// OnSelect sets the widget's OnSelect field.
+func (b *TimeGridBuilder) OnSelect(fn func(id widget.EventID)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnSelect = fn })
+	return b
+}
+
+// OnOpen sets the widget's OnOpen field.
+func (b *TimeGridBuilder) OnOpen(fn func(id widget.EventID)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnOpen = fn })
+	return b
+}
+
+// OnDelete sets the widget's OnDelete field.
+func (b *TimeGridBuilder) OnDelete(fn func(id widget.EventID)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnDelete = fn })
+	return b
+}
+
+// OnToggle sets the widget's OnToggle field.
+func (b *TimeGridBuilder) OnToggle(fn func(id widget.EventID)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnToggle = fn })
+	return b
+}
+
+// OnOpenDay sets the widget's OnOpenDay field.
+func (b *TimeGridBuilder) OnOpenDay(fn func(day widget.Date)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnOpenDay = fn })
+	return b
+}
+
+// OnCreate sets the widget's OnCreate field.
+func (b *TimeGridBuilder) OnCreate(fn func(when widget.EventWhen)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnCreate = fn })
+	return b
+}
+
+// OnMove sets the widget's OnMove field.
+func (b *TimeGridBuilder) OnMove(fn func(id widget.EventID, when widget.EventWhen)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnMove = fn })
+	return b
+}
+
+// OnResize sets the widget's OnResize field.
+func (b *TimeGridBuilder) OnResize(fn func(id widget.EventID, when widget.EventWhen)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnResize = fn })
+	return b
+}
+
+// OnCopy sets the widget's OnCopy field.
+func (b *TimeGridBuilder) OnCopy(fn func(id widget.EventID, when widget.EventWhen)) *TimeGridBuilder {
+	b.do(func(_ *Scope, w *widget.TimeGrid) { w.OnCopy = fn })
 	return b
 }
 

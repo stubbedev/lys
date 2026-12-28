@@ -61,6 +61,7 @@ Screenshots: [Widgets](widgets.md).
 | FileDialog | `Application.OpenFileDialog`, `OpenFilesDialog`, `OpenFolderDialog`, `SaveFileDialog` (pure-Go picker, XDG recents); relm4-components' `OpenButton` is `Application.NewOpenButton` (label, filters, folder mode, recent-files dropdown over the shared store) |
 | ColorDialogButton, FontDialogButton, Inscription | `ColorButton` (opens a `SwatchPicker` popover of `ColorSwatch` presets, a custom row and the full `ColorChooser` in place) and `FontButton` (`Application.AttachFontButton` opens the chooser); `BindColor`/`BindFont`; `Inscription` (sized by character and line counts) |
 | ColorDialog, FontDialog, Calendar, EmojiChooser | `ColorChooserDialog`, `FontChooserDialog`, `CalendarDialog`, `EmojiChooser` |
+| GNOME Calendar's week, month and agenda views | `TimeGrid` (days by the clock, a lane of whole days, a second time zone, zoom), `MonthGrid` (weeks scrolling without end), `AgendaList` (sticky day names) over an `EventModel`; the views draw, move, copy and resize events and ask the owner through `EventIntents` and `EventEdits` |
 | adw AboutDialog | `Application.AboutDialog` |
 | ShortcutsWindow | `ShortcutsView` + `Application.ShortcutsDialog` from the accelerator registry |
 | ShortcutRecorder (GNOME Settings "Set Shortcut", KKeySequenceWidget) | `ShortcutRecorder`: keycaps at rest, records through `KeyRecorder` ahead of key capture and accelerators, live modifier preview, `Validate` |

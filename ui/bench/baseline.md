@@ -613,6 +613,10 @@ in `just check` through `go test`.
 | gallery frame: measure+arrange+damage+paint | 1 (the harness's rect append) | 2 | `widget.TestAllocBudgetGalleryFrame` |
 | whole-tree cascade rebuild | 0 | 0 | `widget.TestAllocBudgetStyleFullRestyle` |
 | sibling-selector restyle of a wide sibling set | 0 | 0 | `widget.TestAllocBudgetSiblingRestyle` |
+| a scroll step of a `TimeGrid`'s hours: arrange+damage+paint | 0 | 0 | `widget.TestAStepOfTheHoursAllocatesNothing` |
+| a scroll step of a `MonthGrid`'s weeks: arrange+damage+paint | 0 | 0 | `widget.TestAStepOfTheWeeksAllocatesNothing` |
+| a scroll step of an `AgendaList`: arrange+damage+paint | 0 | 0 | `widget.TestAStepOfAnAgendaAllocatesNothing` |
+| times a month of 2000 events is read from its model, scrolled through and walked | 1 | 1 | `widget.TestAMonthOfTwoThousandEventsReadsTheModelOnce` |
 | input-method composing display reads | 0 | 0 | `widget.TestAllocBudgetComposingDisplay` |
 | Shape of a stable line (warm cache) | 0 | 0 | `render.TestAllocBudgetShape` |
 | ShapeRunes of a stable rune slice | 0 | 0 | `render.TestAllocBudgetShapeRunes` |

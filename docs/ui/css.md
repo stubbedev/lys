@@ -141,9 +141,16 @@ box.AttachStylesheet(widget.NewStylesheet(css, widget.StylePriorityApplication))
   `listview`, `row`, `gridview`, `child`, `flowboxchild`, ...), else the
   lowercase Go type. Sub-nodes are named: `entry > text`,
   `checkbutton > check`, `notebook > header > tabs > tab`,
-  `progressbar > trough > progress`, `paned > separator`, menus as
+  `progressbar > trough > progress`, `paned > separator`,
+  `monthgrid event`, `agendalist header`, menus as
   `popover.menu` with `modelbutton` rows. App surfaces are `dialog`,
   `popover`, `tooltip` and `toast`.
+- **Events** in a `timegrid`, a `monthgrid` and an `agendalist` are
+  `event` nodes with the classes `tentative`, `declined`, `busy`, `done`
+  and `past`, `lifted` while they are dragged away and `dragging` for what
+  is dragged; a declared background or colour wins over the calendar's.
+  The views' `.title`, `.heading`, `.hours`, `.today`, `.weekend` and
+  `.now` colour what they draw around them.
 - **Popovers** are `popover.background` nodes styled as children of the
   widget they open from (`widget.SetStyleAnchor`): they inherit that
   window's fonts and colours, and descendant selectors see the anchor's

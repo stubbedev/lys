@@ -538,6 +538,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 			Append(ui.AccordionItem("Is it accessible?", text("Yes. The triggers take focus, and Up, Down, Home and End move between them."))).
 			Append(ui.AccordionItem("Is it styled?", text("Yes. It comes with default styles that match the other components' aesthetic.")).Open(true)).
 			Append(ui.AccordionItem("Is it animated?", text("Yes. The content height and the chevron animate unless reduced motion is on.")))),
+		section("Agenda List", agenda(today)),
 		section("Alert",
 			ui.Alert("Heads up!", "You can add components to your app using the ui builders.").
 				Icon(ui.Symbol(widget.SymbolCrosshair, 16)),
@@ -663,6 +664,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Kbd", ui.Row(ui.KbdGroup("Ctrl", "Shift", "P"), ui.Label("opens the command palette")).Spacing(12)),
 		section("Menubar", ui.Aligned(ui.MenuBar(menubarMenus()...).Ref(&g.menubar), widget.AlignStart)).
 			opens(click, func() image.Point { b := g.menubar.Root(0).Bounds(); return image.Pt(b.X+b.W/2, b.Y+b.H/2) }).room(480, 280),
+		section("Month Grid", monthGrid(today)),
 		section("Navigation Menu", ui.Aligned(ui.NavigationMenu(
 			widget.NavigationMenuItem{Label: "Getting started", Content: widget.NewNavigationLinks(g.env.Face, 2,
 				widget.NavigationLink{Title: "Introduction", Description: "Re-usable components built on lys-ui's widgets."},
@@ -722,6 +724,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 				ui.Field("Current password", ui.Entry()), ui.Field("New password", ui.Entry()))), widget.AlignStart)),
 		section("Terminal", ui.TerminalView(widget.TerminalConfig{}).With(showTerminal).SizeRequest(0, 170).Classes(css.Card)),
 		section("Textarea", ui.Aligned(ui.TextArea().Placeholder("Type your message here.").SizeRequest(400, 80), widget.AlignStart)),
+		section("Time Grid", timeGrid(today)),
 		section("Toggle", ui.Row(
 			ui.ToggleButton(ui.Label("Bold"), 0, 0).Classes(css.Outline),
 			ui.ToggleButton(ui.Label("Italic"), 0, 0).Classes(css.Outline).Active(true),
