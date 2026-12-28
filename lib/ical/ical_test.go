@@ -51,10 +51,10 @@ func TestATimeOfAnUnknownZoneIsTheReaders(t *testing.T) {
 	reader := time.FixedZone("UTC+3", 3*60*60)
 	c := times{zones: map[string]zone{}, reader: reader}
 	for _, l := range []contentline.Line{
-		{Params: map[string]string{"TZID": "Nowhere/Atlantis"}, Value: "20260302T093000"},
-		{Params: map[string]string{"TZID": "Local"}, Value: "20260302T093000"},
-		{Params: map[string]string{}, Value: "20260302T093000"},
-		{Params: map[string]string{"TZID": "Nowhere/Atlantis"}, Value: "20260302T063000Z"},
+		{Params: []contentline.Param{{Name: "TZID", Values: []string{"Nowhere/Atlantis"}}}, Value: "20260302T093000"},
+		{Params: []contentline.Param{{Name: "TZID", Values: []string{"Local"}}}, Value: "20260302T093000"},
+		{Value: "20260302T093000"},
+		{Params: []contentline.Param{{Name: "TZID", Values: []string{"Nowhere/Atlantis"}}}, Value: "20260302T063000Z"},
 	} {
 		m, ok := c.moment(l)
 		if !ok || m.Day || !m.Time.Equal(time.Date(2026, 3, 2, 6, 30, 0, 0, time.UTC)) {
@@ -123,9 +123,9 @@ func TestAPersonIsNamedAndReachedByMail(t *testing.T) {
 		l    contentline.Line
 		want Person
 	}{
-		{contentline.Line{Params: map[string]string{"CN": "Ann"}, Value: "MAILTO:ann@example.com"}, Person{"Ann", "ann@example.com"}},
+		{contentline.Line{Params: []contentline.Param{{Name: "CN", Values: []string{"Ann"}}}, Value: "MAILTO:ann@example.com"}, Person{"Ann", "ann@example.com"}},
 		{contentline.Line{Value: "mailto:bea@example.com"}, Person{"bea@example.com", "bea@example.com"}},
-		{contentline.Line{Params: map[string]string{"CN": "Carl"}, Value: "urn:uuid:1"}, Person{"Carl", ""}},
+		{contentline.Line{Params: []contentline.Param{{Name: "CN", Values: []string{"Carl"}}}, Value: "urn:uuid:1"}, Person{"Carl", ""}},
 		{contentline.Line{Value: "\xff"}, Person{"\xff", ""}},
 	} {
 		if got := personOf(c.l); got != c.want {

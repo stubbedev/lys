@@ -6770,13 +6770,14 @@
       "errors",
       "fmt",
       "slices",
-      "strings"
+      "strings",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/testbuild"
     ],
     "testExternal": [
-      "maps",
+      "reflect",
       "strconv",
       "testing"
     ]

@@ -49,7 +49,7 @@ func openContacts(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := contentline.Parse(b)
+	root, _, err := contentline.Parse(b)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
@@ -116,7 +116,7 @@ func readContact(c *contentline.Component, photos map[string]photo, o Options) c
 	}
 	for _, l := range c.All("TEL") {
 		label := LabelPhone
-		switch types := strings.ToUpper(l.Params["TYPE"]); {
+		switch types := strings.ToUpper(l.Param("TYPE")); {
 		case strings.Contains(types, "CELL"):
 			label = LabelMobile
 		case strings.Contains(types, "FAX"):
@@ -153,7 +153,7 @@ func (ct *contact) add(l contentline.Line, label Label, markup string) {
 		return
 	}
 	row := contactRow{label: label, markup: markup}
-	types := strings.ToUpper(l.Params["TYPE"])
+	types := strings.ToUpper(l.Param("TYPE"))
 	for p, name := range placeNames {
 		if strings.Contains(types, name) {
 			row.place, row.placed = Place(p), true
@@ -173,10 +173,10 @@ func cardValue(c *contentline.Component, name string) string {
 // QUOTED-PRINTABLE) and decoded from its CHARSET, its escapes kept.
 func contactRaw(l contentline.Line) string {
 	v := []byte(l.Value)
-	if strings.EqualFold(l.Params["ENCODING"], contentline.QuotedPrintable) {
+	if l.QuotedPrintable() {
 		v = transferDecoded("quoted-printable", v)
 	}
-	return string(decodeText(v, l.Params["CHARSET"]))
+	return string(decodeText(v, l.Param("CHARSET")))
 }
 
 // contactValue is a text line's value, decoded with its escapes undone.
@@ -184,24 +184,13 @@ func contactValue(l contentline.Line) string {
 	return strings.TrimSpace(contentline.Text(contactRaw(l)))
 }
 
-// structured is a structured value's components (N, ADR, ORG), split at
-// the semicolons not escaped, each with its escapes undone.
+// structured is a structured value's components (N, ADR, ORG).
 func structured(v string) []string {
-	var parts []string
-	var b strings.Builder
-	for i := 0; i < len(v); i++ {
-		switch {
-		case v[i] == '\\' && i+1 < len(v):
-			b.WriteString(v[i : i+2])
-			i++
-		case v[i] == ';':
-			parts = append(parts, strings.TrimSpace(contentline.Text(b.String())))
-			b.Reset()
-		default:
-			b.WriteByte(v[i])
-		}
+	parts := contentline.Split(v, ';')
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(p)
 	}
-	return append(parts, strings.TrimSpace(contentline.Text(b.String())))
+	return parts
 }
 
 // addressLines is an address (ADR: post office box, extended address,
@@ -228,8 +217,8 @@ func addressLines(parts []string) string {
 // fetched.
 func photoData(l contentline.Line) (photo, bool) {
 	v := strings.TrimSpace(l.Value)
-	switch enc := strings.ToUpper(l.Params["ENCODING"]); {
-	case enc == "B" || enc == "BASE64":
+	switch {
+	case l.Base64():
 	case strings.HasPrefix(strings.ToLower(v), "data:"):
 		head, data, ok := strings.Cut(v, ",")
 		if !ok || !strings.HasSuffix(strings.ToLower(head), ";base64") {

@@ -22,7 +22,7 @@ func ParseVCards(data string) []Contact {
 	var out []Contact
 	var card *Contact
 	var given, family string
-	for _, line := range contentline.UnfoldQuoted(data) {
+	for _, line := range contentline.Unfold(data) {
 		p, err := contentline.ParseLine(line)
 		if err != nil {
 			continue
@@ -71,24 +71,13 @@ func finish(c Contact, given, family string) (Contact, bool) {
 	return c, c.Name != ""
 }
 
-// components are a structured value's parts, split at its unescaped
-// semicolons, each with its escapes undone.
+// components are a structured value's parts.
 func components(v string) []string {
-	var out []string
-	var b strings.Builder
-	for i := 0; i < len(v); i++ {
-		switch {
-		case v[i] == '\\' && i+1 < len(v):
-			b.WriteString(v[i : i+2])
-			i++
-		case v[i] == ';':
-			out = append(out, strings.TrimSpace(contentline.Text(b.String())))
-			b.Reset()
-		default:
-			b.WriteByte(v[i])
-		}
+	parts := contentline.Split(v, ';')
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(p)
 	}
-	return append(out, strings.TrimSpace(contentline.Text(b.String())))
+	return parts
 }
 
 func part(parts []string, i int) string {
@@ -101,7 +90,7 @@ func part(parts []string, i int) string {
 // propertyValue is p's value, quoted-printable undone where vCard 2.1
 // says it is.
 func propertyValue(p contentline.Line) string {
-	if !strings.EqualFold(p.Params["ENCODING"], contentline.QuotedPrintable) {
+	if !p.QuotedPrintable() {
 		return p.Value
 	}
 	b, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(p.Value)))

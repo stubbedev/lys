@@ -239,7 +239,7 @@ func (c times) moment(l contentline.Line) (Moment, bool) {
 	case utc:
 		return Moment{Time: local}, true
 	}
-	if id := l.Params["TZID"]; id != "" {
+	if id := l.Param("TZID"); id != "" {
 		if z, ok := c.zones[id]; ok {
 			return Moment{Time: z.at(local)}, true
 		}

@@ -103,12 +103,12 @@ func TestAPhotoIsAPictureItHolds(t *testing.T) {
 		l    contentline.Line
 		mime string
 	}{
-		{contentline.Line{Params: map[string]string{"ENCODING": "b"}, Value: "iVBORw0K"}, "image/png"},
-		{contentline.Line{Params: map[string]string{"ENCODING": "BASE64"}, Value: "/9j/4A=="}, "image/jpeg"},
-		{contentline.Line{Params: map[string]string{}, Value: "data:image/gif;base64,R0lGODlh"}, "image/gif"},
-		{contentline.Line{Params: map[string]string{}, Value: "data:image/png,raw"}, ""},
-		{contentline.Line{Params: map[string]string{"ENCODING": "b"}, Value: "aGVsbG8="}, ""},
-		{contentline.Line{Params: map[string]string{"VALUE": "uri"}, Value: "https://example.com/a.png"}, ""},
+		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"b"}}}, Value: "iVBORw0K"}, "image/png"},
+		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"BASE64"}}}, Value: "/9j/4A=="}, "image/jpeg"},
+		{contentline.Line{Value: "data:image/gif;base64,R0lGODlh"}, "image/gif"},
+		{contentline.Line{Value: "data:image/png,raw"}, ""},
+		{contentline.Line{Params: []contentline.Param{{Name: "ENCODING", Values: []string{"b"}}}, Value: "aGVsbG8="}, ""},
+		{contentline.Line{Params: []contentline.Param{{Name: "VALUE", Values: []string{"uri"}}}, Value: "https://example.com/a.png"}, ""},
 	} {
 		ph, ok := photoData(c.l)
 		if ok != (c.mime != "") || ph.mime != c.mime {

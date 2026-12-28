@@ -29,7 +29,7 @@ func personOf(l contentline.Line) Person {
 	if mail {
 		address = address[len(scheme):]
 	}
-	p := Person{Name: cmp.Or(strings.TrimSpace(l.Params["CN"]), address)}
+	p := Person{Name: cmp.Or(strings.TrimSpace(l.Param("CN")), address)}
 	if mail {
 		p.Address = address
 	}
@@ -90,7 +90,7 @@ var ErrNoCalendar = errors.New("no calendar in an iCalendar file")
 // Read reads an iCalendar file. Its floating times are in reader, which is also
 // where a time of a zone neither it nor the tz database knows is taken to be.
 func Read(b []byte, reader *time.Location) (Calendar, error) {
-	root, err := contentline.Parse(b)
+	root, _, err := contentline.Parse(b)
 	if err != nil {
 		return Calendar{}, fmt.Errorf("ical: %w", err)
 	}
