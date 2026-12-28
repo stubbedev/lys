@@ -1,0 +1,103 @@
+package calendarapi
+
+import (
+	"context"
+	"time"
+)
+
+// MaxTodos is how many todos are listed at once.
+const MaxTodos = 5000
+
+// Todo is what the user can say of a todo.
+type Todo struct {
+	Summary, Description, Location, URL string
+	// Start is when it is planned, and Due when it is to be done by.
+	Start, Due Moment
+	Rule       string
+	Alarms     []Alarm
+	Categories []string
+	// Priority is 1 for the most urgent to 9, 0 for none.
+	Priority int32
+	// Percent is how much of it is done.
+	Percent int32
+}
+
+// Task is a todo as its list has it. One that repeats is its first time that
+// is not done.
+type Task struct {
+	Key  Key
+	List CalendarID
+	UID  string
+	Todo Todo
+	// Parent is the UID of the todo it is a part of, "" for none.
+	Parent string
+	// Done is when it was done, 0 for not yet.
+	Done     int64
+	ReadOnly bool
+}
+
+// Place is where a todo is: in a list, a part of the todo of a UID or of none,
+// and after the one with the entry After among its like, 0 for first.
+type Place struct {
+	List   CalendarID
+	Parent string
+	After  int64
+}
+
+// OpenTodos are the todos of a list that are not done, in its order; of every
+// list that is shown for "".
+func (c Client) OpenTodos(ctx context.Context, list CalendarID) ([]Task, error) {
+	return ask[[]Task](ctx, c, "list the todos", "OpenTodos", list)
+}
+
+// DoneTodos are those that are, the last done first: those done before a
+// Task, or the last for none.
+func (c Client) DoneTodos(ctx context.Context, list CalendarID, before Task, limit uint32) ([]Task, error) {
+	return ask[[]Task](ctx, c, "list the todos that are done", "DoneTodos", list, before.Done, before.Key.Entry, limit)
+}
+
+// TodosWithin are the todos planned or due in the range, done or not.
+func (c Client) TodosWithin(ctx context.Context, from, to time.Time) ([]Task, error) {
+	if err := CheckRange(from, to); err != nil {
+		return nil, err
+	}
+	return ask[[]Task](ctx, c, "list the todos of some days", "TodosWithin", from.Unix(), to.Unix())
+}
+
+// Todos are the todos of keys, without those that are gone.
+func (c Client) Todos(ctx context.Context, keys []Key) ([]Task, error) {
+	return ask[[]Task](ctx, c, "read todos", "Todos", keys)
+}
+
+// SearchTodos finds todos by the beginnings of the words in what they say,
+// those that are not done first.
+func (c Client) SearchTodos(ctx context.Context, words string, limit uint32) ([]Task, error) {
+	return ask[[]Task](ctx, c, "search the todos", "SearchTodos", words, limit)
+}
+
+// AddTodo adds a todo, to the usual list for a Place of none.
+func (c Client) AddTodo(ctx context.Context, at Place, t Todo) (Changed, error) {
+	return ask[Changed](ctx, c, "add the todo "+t.Summary, "AddTodo", at, t)
+}
+
+// ChangeTodo changes what to has other than from, which is what the todo was
+// when the user began.
+func (c Client) ChangeTodo(ctx context.Context, k Key, s Scope, from, to Todo) (Changed, error) {
+	return ask[Changed](ctx, c, "change the todo "+from.Summary, "ChangeTodo", k, s, from, to)
+}
+
+// SetDone checks todos off, or not any more. The parts of one are checked off
+// with it, and one that repeats goes on to its next time.
+func (c Client) SetDone(ctx context.Context, keys []Key, done bool) (Token, error) {
+	return ask[Token](ctx, c, "check todos off", "SetDone", keys, done)
+}
+
+// PlaceTodo moves a todo, with its parts.
+func (c Client) PlaceTodo(ctx context.Context, k Key, to Place) (Changed, error) {
+	return ask[Changed](ctx, c, "move a todo", "PlaceTodo", k, to)
+}
+
+// DeleteTodos deletes todos, with all their times and their parts.
+func (c Client) DeleteTodos(ctx context.Context, keys []Key) (Token, error) {
+	return ask[Token](ctx, c, "delete todos", "DeleteTodos", keys)
+}

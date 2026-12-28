@@ -10,13 +10,14 @@ import (
 	"log"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // Interface is the calendar service's interface.
-const Interface = "dev.stubbe.lys.Calendar1"
+const Interface = calendarapi.Interface
 
 // Address is where the shell serves Interface.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.CalendarPath, Interface: Interface}

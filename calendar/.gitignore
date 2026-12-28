@@ -1,0 +1,9 @@
+/lys-calendar
+/lys-calendar-client
+/dist
+/result
+*.test
+/.direnv
+/debbuild
+/rpmbuild
+/lys-calendar-*-linux.tar.gz

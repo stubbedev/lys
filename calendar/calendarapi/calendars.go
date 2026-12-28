@@ -1,0 +1,158 @@
+package calendarapi
+
+import (
+	"context"
+	"time"
+)
+
+// CalendarID names a calendar for as long as there is one.
+type CalendarID string
+
+// Kind is where a calendar is kept.
+type Kind string
+
+const (
+	// Local is kept by lys-calendar alone.
+	Local Kind = "local"
+	// Folder is a folder of .ics files.
+	Folder Kind = "ics-folder"
+	// Subscription is a file on the web, read now and then.
+	Subscription Kind = "subscription"
+	// Online is on the server of an account.
+	Online Kind = "server"
+)
+
+// State is how a calendar stands with where it is kept.
+type State string
+
+const (
+	// Ready is one that holds what it should.
+	Ready State = "up-to-date"
+	// Syncing is one that is being read or sent to.
+	Syncing State = "syncing"
+	// Offline is one that could not be reached and is asked again.
+	Offline State = "offline"
+	// SignIn is one whose account has to sign in first.
+	SignIn State = "sign-in"
+)
+
+// Look is what the user chose of a calendar: its name, its colour as CSS has
+// one, whether it is shown, and where it is among the others.
+type Look struct {
+	Name  string
+	Color string
+	Shown bool
+	Order int32
+}
+
+// Holds is what a calendar takes.
+type Holds struct{ Events, Todos bool }
+
+// Calendar is one calendar, or, of todos, a list.
+type Calendar struct {
+	ID   CalendarID
+	Kind Kind
+	Look Look
+	// Account is the id of the account it is of, "" for none.
+	Account string
+	// Place is the folder or the address it is read from, "" for others.
+	Place    string
+	Holds    Holds
+	ReadOnly bool
+	// ForEvents and ForTodos are the calendars that new ones go to.
+	ForEvents, ForTodos bool
+	State               State
+	// Error is why it is Offline, in words.
+	Error string
+	// Waiting is how many changes were not sent yet.
+	Waiting int32
+}
+
+// NewCalendar is a calendar to add. Place is the folder of a Folder and the
+// address of a Subscription; Account the account of an Online one.
+type NewCalendar struct {
+	Kind    Kind
+	Name    string
+	Color   string
+	Place   string
+	Account string
+	Holds   Holds
+}
+
+// AddedCalendar is a calendar that was added, and what takes it away again.
+type AddedCalendar struct {
+	ID   CalendarID
+	Undo Token
+}
+
+// Calendars are all calendars, by account and in the user's order.
+func (c Client) Calendars(ctx context.Context) ([]Calendar, error) {
+	return ask[[]Calendar](ctx, c, "list the calendars", "Calendars")
+}
+
+func (c Client) AddCalendar(ctx context.Context, n NewCalendar) (AddedCalendar, error) {
+	return ask[AddedCalendar](ctx, c, "add the calendar "+n.Name, "AddCalendar", n)
+}
+
+// SetLook makes the calendar look as to in what that has other than from.
+func (c Client) SetLook(ctx context.Context, id CalendarID, from, to Look) (Token, error) {
+	return ask[Token](ctx, c, "change the calendar "+from.Name, "SetLook", id, from, to)
+}
+
+// RemoveCalendar takes the calendar away: a Local one with all it has, an
+// Online one from its server too, and of the others only the showing.
+func (c Client) RemoveCalendar(ctx context.Context, id CalendarID) (Token, error) {
+	return ask[Token](ctx, c, "remove the calendar "+string(id), "RemoveCalendar", id)
+}
+
+// SetDefault has new events, todos or both go to the calendar.
+func (c Client) SetDefault(ctx context.Context, id CalendarID, of Holds) (Token, error) {
+	return ask[Token](ctx, c, "make the calendar "+string(id)+" the usual one", "SetDefault", id, of)
+}
+
+// Sync has every calendar looked at now, and what waits sent.
+func (c Client) Sync(ctx context.Context) error {
+	return c.tell(ctx, "sync the calendars", "Sync")
+}
+
+// ProblemKind is what became of a change that did not go as it was made.
+type ProblemKind string
+
+const (
+	// Refused is a change the server will not take: Send tries again, and
+	// Discard gives it up.
+	Refused ProblemKind = "rejected"
+	// Copied is an entry both sides changed in ways that exclude each other:
+	// Entry is as the server has it, and Copy as it was changed here.
+	Copied ProblemKind = "kept-both"
+	// Revived is one changed here and deleted elsewhere, which is back.
+	Revived ProblemKind = "revived"
+	// Restored is one deleted here and changed elsewhere, which is back.
+	Restored ProblemKind = "restored"
+)
+
+// Problem is a change that did not go as it was made. Text is what the server
+// said, in its words.
+type Problem struct {
+	ID       int64
+	Kind     ProblemKind
+	Calendar CalendarID
+	Entry    int64
+	Copy     int64
+	Summary  string
+	Text     string
+	At       int64
+}
+
+func (p Problem) When() time.Time { return time.Unix(p.At, 0) }
+
+// Problems are those nobody settled yet, the newest first.
+func (c Client) Problems(ctx context.Context) ([]Problem, error) {
+	return ask[[]Problem](ctx, c, "list the changes that did not go through", "Problems")
+}
+
+// Settle is done with a problem: a Refused change is given up, and any other
+// was only to be known.
+func (c Client) Settle(ctx context.Context, id int64) error {
+	return c.tell(ctx, "settle a change that did not go through", "Settle", id)
+}
