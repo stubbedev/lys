@@ -66,6 +66,8 @@ var chatKeys = func() map[app.Accel]func(*chatDialog) bool {
 		"Control+c":      (*chatDialog).copy,
 		"Control+k":      always(func(c *chatDialog) { c.menu() }),
 		"Control+period": always(func(c *chatDialog) { c.chat.Stop() }),
+		"Control+o":      always((*chatDialog).choosePicture),
+		"BackSpace":      (*chatDialog).detachLast,
 		"space":          (*chatDialog).look,
 		"Escape":         always((*chatDialog).escape),
 	} {
@@ -218,6 +220,9 @@ func (c *chatDialog) sendOrStop() {
 	c.submit()
 }
 
+// choosePicture enters the level a picture file to attach is picked in.
+func (c *chatDialog) choosePicture() { c.p().eng.ChoosePicture() }
+
 // menu enters the actions panel of what is selected, the conversation
 // itself with nothing selected.
 func (c *chatDialog) menu() { c.p().eng.ShowChatActions(c.target()) }
@@ -322,6 +327,7 @@ func (c *chatDialog) hints(hints []launcherview.FooterHint) []launcherview.Foote
 			add("Enter", shelllocale.T("launcher-action-send"))
 		}
 		add("Shift+Enter", shelllocale.T("launcher-footer-newline"))
+		add("Ctrl+O", shelllocale.T("launcher-ai-attach"))
 		if len(c.transcript.shown.Items) > 0 {
 			add("↑", shelllocale.T("launcher-footer-select-message"))
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -24,11 +25,14 @@ type aiChatSession struct {
 	// saving keeps saves in the order of what they save.
 	saving sync.Mutex
 
-	mu       sync.Mutex
-	chat     AIChat
-	turn     *aiTurn
-	session  ChatSession
-	editing  conversation.ID
+	mu      sync.Mutex
+	chat    AIChat
+	turn    *aiTurn
+	session ChatSession
+	editing conversation.ID
+	// attached go with the next message, numbered counts them.
+	attached []conversation.Attachment
+	numbered int
 	watchers map[int]func()
 	watched  int
 }
@@ -174,7 +178,7 @@ func (s *aiChatSession) conversationLocked() conversation.Conversation {
 		growing = s.turn.text
 	}
 	c := conversationOf(chat, s.provider)
-	c.Editing = s.editing
+	c.Editing, c.Attached = s.editing, slices.Clone(s.attached)
 	if c.Answering = s.turn != nil || s.pendingLocked(); !c.Answering {
 		settleCalls(c.Items)
 		return c
@@ -190,7 +194,7 @@ func (s *aiChatSession) conversationLocked() conversation.Conversation {
 // EndEdit implements Chat.
 func (s *aiChatSession) EndEdit() {
 	s.mu.Lock()
-	s.editing = conversation.ID{}
+	s.editing, s.attached = conversation.ID{}, nil
 	s.mu.Unlock()
 	s.changed()
 }
@@ -217,11 +221,11 @@ func (s *aiChatSession) idle(ctx context.Context) bool {
 	}
 }
 
-// ask adds text to the chat, in place of the message being edited and all
-// after it, and has it answered.
+// ask adds text and the pictures attached to the chat, in place of the
+// message being edited and all after it, and has it answered.
 func (s *aiChatSession) ask(ctx context.Context, text string) Outcome {
 	text = strings.TrimSpace(text)
-	if text == "" {
+	if text == "" && !s.hasAttached() {
 		return Stay{}
 	}
 	if s.provider == nil {
@@ -230,21 +234,31 @@ func (s *aiChatSession) ask(ctx context.Context, text string) Outcome {
 	if !s.idle(ctx) {
 		return Stay{Message: shelllocale.T("launcher-ai-busy")}
 	}
+	asked := AIChatMessage{Role: "user", Content: text}
+	for _, a := range s.attached {
+		path, err := s.ai.chats.KeepPicture(s.chat.ID, a.Data)
+		if err != nil {
+			s.mu.Unlock()
+			return Failed{Summary: shelllocale.T("launcher-ai-picture-unkept"), Err: err}
+		}
+		asked.Pictures = append(asked.Pictures, path)
+	}
+	s.attached = nil
 	now := s.ai.now().UTC()
 	if s.chat.Created.IsZero() {
 		s.chat.Created = now
 	}
 	if edited := s.editing.Message; edited > 0 {
-		if edited == 1 && s.chat.Title == chatTitle(s.chat.Messages[0].Content) {
+		if edited == 1 && s.chat.Title == askedTitle(s.chat.Messages[0]) {
 			s.chat.Title = ""
 		}
 		s.chat.Messages = slices.Clip(s.chat.Messages[:edited-1])
 		s.editing = conversation.ID{}
 	}
 	s.chat.Provider, s.chat.Model = s.provider.name, s.provider.model
-	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "user", Content: text})
+	s.chat.Messages = append(s.chat.Messages, asked)
 	if s.chat.Title == "" {
-		s.chat.Title = chatTitle(text)
+		s.chat.Title = askedTitle(asked)
 	}
 	s.chat.Updated = now
 	s.mu.Unlock()
@@ -285,7 +299,11 @@ func (s *aiChatSession) run(ctx context.Context) {
 
 // send asks the backend to answer snap, t growing as it does.
 func (s *aiChatSession) send(ctx context.Context, snap AIChat, t *aiTurn) (ChatResult, error) {
-	fitted, _, err := fitChatMessages(chatMessages(snap), aiInputBudget(s.provider.contextLimit()))
+	messages, err := s.readable(chatMessages(snap))
+	if err != nil {
+		return ChatResult{}, err
+	}
+	fitted, _, err := fitChatMessages(messages, aiInputBudget(s.provider.contextLimit()))
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -387,12 +405,23 @@ func (s *aiChatSession) again(ctx context.Context, message int) Outcome {
 	return LeaveActions{Then: Restart{}}
 }
 
-func (s *aiChatSession) edit(id conversation.ID, text string) Outcome {
+func (s *aiChatSession) edit(id conversation.ID, asked conversation.Asked) Outcome {
+	pictures := make([][]byte, len(asked.Pictures))
+	for i, path := range asked.Pictures {
+		data, err := os.ReadFile(path) //nolint:gosec // a picture the chat store kept
+		if err != nil {
+			return Failed{Summary: shelllocale.T("launcher-ai-picture-unreadable"), Err: err}
+		}
+		pictures[i] = data
+	}
 	s.mu.Lock()
-	s.editing = id
+	s.editing, s.attached = id, nil
+	for _, data := range pictures {
+		s.attachLocked(data)
+	}
 	s.mu.Unlock()
 	s.changed()
-	return SetQuery{Text: text}
+	return SetQuery{Text: asked.Text}
 }
 
 // rewinds reports whether the chat can go back to before the message
@@ -434,10 +463,16 @@ func (s *aiChatSession) actions(c conversation.Conversation, t conversation.Targ
 		return s.partActions(t.Part)
 	}
 	if t.Item == (conversation.ID{}) {
-		if c.LastAnswer() == "" {
-			return nil
+		var whole []Action
+		if c.LastAnswer() != "" {
+			whole = append(takeOut(c.LastAnswer()), copyAction(shelllocale.T("launcher-action-copy-transcript"), renderTranscript(s.chat)))
 		}
-		return append(takeOut(c.LastAnswer()), copyAction(shelllocale.T("launcher-action-copy-transcript"), renderTranscript(s.chat)))
+		if s.takesPictures() {
+			whole = append(whole, Action{Title: shelllocale.T("launcher-ai-attach"), Icon: symbolic.Paperclip, Run: func(context.Context) Outcome {
+				return LeaveActions{Then: s.ChoosePicture()}
+			}})
+		}
+		return whole
 	}
 	it, ok := c.Item(t.Item)
 	if !ok {
@@ -453,11 +488,15 @@ func (s *aiChatSession) actions(c conversation.Conversation, t conversation.Targ
 	}
 	switch b := it.Body.(type) {
 	case conversation.Asked:
-		if len(rewind) == 0 {
-			return []Action{copyText(b.Text)}
+		var copyAsked []Action
+		if b.Text != "" {
+			copyAsked = []Action{copyText(b.Text)}
 		}
-		edit := Action{Title: shelllocale.T("launcher-action-edit"), Icon: symbolic.Pencil, Run: func(context.Context) Outcome { return s.edit(it.ID, b.Text) }}
-		return append([]Action{edit}, append(rewind, copyText(b.Text))...)
+		if len(rewind) == 0 {
+			return copyAsked
+		}
+		edit := Action{Title: shelllocale.T("launcher-action-edit"), Icon: symbolic.Pencil, Run: func(context.Context) Outcome { return s.edit(it.ID, b) }}
+		return slices.Concat([]Action{edit}, rewind, copyAsked)
 	case conversation.Answered:
 		if b.Text == "" {
 			return rewind

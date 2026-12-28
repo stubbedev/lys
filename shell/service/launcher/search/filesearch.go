@@ -51,12 +51,15 @@ type fileJudge interface {
 // Search implements Searcher: the files whose name, or name and folder,
 // hold every word of the query, and for an empty one every file, those
 // used most first.
-func (f *Files) Search(ask Ask) []Found {
+func (f *Files) Search(ask Ask) []Found { return f.find(ask, f.judge(ask)) }
+
+// judge finds what ask asks for.
+func (f *Files) judge(ask Ask) fileJudge {
 	if ask.Query.Empty() {
-		return f.find(ask, everyFile{})
+		return everyFile{}
 	}
 	f.search.query.words, f.search.query.home = ask.Query, f.cfg.Home
-	return f.find(ask, &f.search.query)
+	return &f.search.query
 }
 
 // Used implements Recaller.

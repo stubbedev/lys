@@ -732,7 +732,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherAIConfig.RecentModels", "Recently used models, newest first, each as `provider/model`."},
 	{"LauncherAIConfig.TimeoutSeconds", "Timeout in seconds for each AI request; zero uses 60."},
 	{"LauncherAIModel", "One model an AI provider offers."},
-	{"LauncherAIModel.Capabilities", "What the model can do (for example `tools`, `vision`, `reasoning`)."},
+	{"LauncherAIModel.Capabilities", "What the model can do (for example `tools`, `vision`, `reasoning`).\nA list without `vision` has chats refuse pictures; an empty one leaves\nit unknown, and they are sent."},
 	{"LauncherAIModel.ContextLimit", "Context window in tokens; zero leaves it unknown."},
 	{"LauncherAIModel.ID", "Model id sent in each request."},
 	{"LauncherAIProvider", "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No\nconfig text but the `$NAME` of a header is expanded."},

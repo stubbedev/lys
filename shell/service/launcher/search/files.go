@@ -129,6 +129,11 @@ type fileData struct {
 // filtered by the name being typed. It is one directory read, on the
 // engine goroutine.
 func (f *Files) Answer(query string) []Entry {
+	return f.list(query, func(string, bool) bool { return true })
+}
+
+// list is what Answer answers, of the names listed takes.
+func (f *Files) list(query string, listed func(name string, dir bool) bool) []Entry {
 	q := strings.TrimSpace(query)
 	if !strings.HasPrefix(q, "/") && q != "~" && !strings.HasPrefix(q, "~/") {
 		return nil
@@ -154,6 +159,9 @@ func (f *Files) Answer(query string) []Entry {
 			continue
 		}
 		if !strings.HasPrefix(strings.ToLower(name), folded) {
+			continue
+		}
+		if !listed(name, d.IsDir()) {
 			continue
 		}
 		data := &fileData{path: filepath.Join(dir, name), dir: d.IsDir()}

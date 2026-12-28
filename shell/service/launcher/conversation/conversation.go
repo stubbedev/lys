@@ -25,9 +25,18 @@ type Conversation struct {
 	Items    []Item
 	// Answering is a turn under way.
 	Answering bool
+	// Attached are the pictures the next message is sent with.
+	Attached []Attachment
 	// Editing is the message the next one sent replaces, the zero ID for
 	// none.
 	Editing ID
+}
+
+// Attachment is a picture to be sent, an encoded one, by a number of its
+// own in the conversation.
+type Attachment struct {
+	ID   int
+	Data []byte
 }
 
 // Context is how much of what the model reads the conversation takes, in
@@ -37,8 +46,8 @@ type Context struct{ Used, Budget, Trimmed int }
 // Exceeded reports a conversation too long to send.
 func (c Context) Exceeded() bool { return c.Used > c.Budget }
 
-// Item is one thing in a conversation. Items compare equal when they show
-// alike.
+// Item is one thing in a conversation. Items are deeply equal when they
+// show alike.
 type Item struct {
 	ID   ID
 	Body Body
@@ -52,8 +61,12 @@ type Body interface {
 }
 
 type (
-	// Asked is a message of the user.
-	Asked struct{ Text string }
+	// Asked is a message of the user, with the paths of the pictures sent
+	// with it.
+	Asked struct {
+		Text     string
+		Pictures []string
+	}
 	// Answered is an answer, in Markdown.
 	Answered struct {
 		Text  string

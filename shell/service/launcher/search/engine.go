@@ -171,6 +171,8 @@ const (
 	cmdAskAI
 	cmdChat
 	cmdChatActions
+	cmdAttach
+	cmdChoosePicture
 )
 
 // engineCmd is one command, a plain value, so sending one per keystroke
@@ -188,6 +190,7 @@ type engineCmd struct {
 	entries  []Entry
 	marks    []Mark
 	target   conversation.Target
+	pictures []PictureSource
 }
 
 // levelState is one level on the stack, with the query it was left at.
@@ -355,6 +358,15 @@ func (e *Engine) ActOnChat(t conversation.Target, action int) {
 	e.send(engineCmd{kind: cmdChat, target: t, action: action})
 }
 
+// AttachToChat attaches the pictures from holds to the next message of the
+// level's chat; what is sent after it waits for them.
+func (e *Engine) AttachToChat(from []PictureSource) {
+	e.send(engineCmd{kind: cmdAttach, pictures: from})
+}
+
+// ChoosePicture enters the level a picture to attach is picked in.
+func (e *Engine) ChoosePicture() { e.send(engineCmd{kind: cmdChoosePicture}) }
+
 // ShowChatActions enters the actions panel of t in the level's chat.
 func (e *Engine) ShowChatActions(t conversation.Target) {
 	e.send(engineCmd{kind: cmdChatActions, target: t})
@@ -498,6 +510,16 @@ var cmdKinds = [...]cmdKindOf{
 		if chat := e.top().level.Chat; chat != nil {
 			offer := chat.Offer(c.target)
 			e.pushActionsPanel(ctx, offer.Title, offer.Actions, nil, loads)
+		}
+	}},
+	cmdAttach: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		if chat := e.top().level.Chat; chat != nil {
+			e.applyAction(ctx, chat.Attach(ctx, c.pictures), loads)
+		}
+	}},
+	cmdChoosePicture: {run: func(e *Engine, ctx context.Context, _ *engineCmd, loads *sync.WaitGroup) {
+		if chat := e.top().level.Chat; chat != nil {
+			e.applyAction(ctx, chat.ChoosePicture(), loads)
 		}
 	}},
 	cmdPublish: {

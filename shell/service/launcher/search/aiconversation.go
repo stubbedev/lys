@@ -57,7 +57,7 @@ func itemsOf(messages []AIChatMessage) []conversation.Item {
 		id := conversation.ID{Message: i + 1}
 		switch m.Role {
 		case "user":
-			add(id, conversation.Asked{Text: m.Content})
+			add(id, conversation.Asked{Text: m.Content, Pictures: m.Pictures})
 		case "error":
 			add(id, conversation.Failed{Reason: m.Content})
 		case "tool":

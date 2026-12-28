@@ -127,6 +127,7 @@ func (s *Surface) panelRoot(o launcheripc.SessionOptions, cfg *config.Config) *s
 func (s *Surface) searchRoot(cfg *config.Config) *search.Level {
 	deps := s.d.Search()
 	deps.Sources = s.sources
+	deps.AI.Pictures = chatPictures{src: s.previewSources()}
 	if slices.ContainsFunc(cfg.Launcher.Search.Providers, readsFileIndex) {
 		deps.Files = s.files.get(cfg.Launcher.Search)
 	}

@@ -550,7 +550,7 @@ type Level struct {
 }
 
 // Chat is a conversation a level shows and acts on. Its methods are safe
-// on any goroutine and wait for nothing.
+// on any goroutine, and only Attach waits.
 type Chat interface {
 	// Conversation is the conversation now.
 	Conversation() conversation.Conversation
@@ -559,6 +559,14 @@ type Chat interface {
 	Watch(changed func()) (stop func())
 	// Offer is what can be done with t.
 	Offer(t conversation.Target) Offer
+	// Attach reads the pictures from holds, waiting for them, to go with the
+	// next message. One that cannot be read, or that what answers does not
+	// take, is said.
+	Attach(ctx context.Context, from []PictureSource) Outcome
+	// Detach lets go of the picture attached numbered id.
+	Detach(id int)
+	// ChoosePicture leads to where a picture file is picked to attach.
+	ChoosePicture() Outcome
 	// EndEdit gives up editing a message: the next one sent is added.
 	EndEdit()
 	// Stop ends the answer under way, what there is of it kept.

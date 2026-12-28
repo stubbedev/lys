@@ -27,6 +27,9 @@ type AIMessage struct {
 	ToolCalls  []AIToolCall
 	ToolCallID string
 	Name       string
+	// Pictures are the paths of the pictures sent with a message of the
+	// user, each read as a request is made.
+	Pictures []string
 }
 
 // AIToolCall is a tool call the model asked for.
@@ -187,7 +190,7 @@ type aiAnthropicTool struct {
 	InputSchema map[string]any `json:"input_schema"`
 }
 
-func anthropicMessages(messages []AIMessage) []aiAnthropicMessage {
+func anthropicMessages(messages []AIMessage) ([]aiAnthropicMessage, error) {
 	out := make([]aiAnthropicMessage, 0, len(messages))
 	for _, m := range messages {
 		switch m.Role {
@@ -209,14 +212,42 @@ func anthropicMessages(messages []AIMessage) []aiAnthropicMessage {
 			}
 			out = append(out, aiAnthropicMessage{Role: "assistant", Content: blocks})
 		default:
-			out = append(out, aiAnthropicMessage{Role: "user", Content: m.Content})
+			content, err := anthropicContent(m)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, aiAnthropicMessage{Role: "user", Content: content})
 		}
 	}
-	return out
+	return out, nil
+}
+
+// anthropicContent is the content of m, a message of the user: its text,
+// or blocks for one with pictures.
+func anthropicContent(m AIMessage) (any, error) {
+	if len(m.Pictures) == 0 {
+		return m.Content, nil
+	}
+	blocks := make([]any, 0, len(m.Pictures)+1)
+	for _, path := range m.Pictures {
+		p, err := readSentPicture(path)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": p.mime, "data": p.data}})
+	}
+	if m.Content != "" {
+		blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
+	}
+	return blocks, nil
 }
 
 func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 	key, err := p.apiKey(ctx)
+	if err != nil {
+		return AIMessage{}, err
+	}
+	sent, err := anthropicMessages(messages)
 	if err != nil {
 		return AIMessage{}, err
 	}
@@ -226,7 +257,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 		Stream    bool                 `json:"stream"`
 		Messages  []aiAnthropicMessage `json:"messages"`
 		Tools     []aiAnthropicTool    `json:"tools,omitempty"`
-	}{Model: p.model, MaxTokens: aiMaxTokens, Stream: true, Messages: anthropicMessages(messages)}
+	}{Model: p.model, MaxTokens: aiMaxTokens, Stream: true, Messages: sent}
 	for _, t := range tools {
 		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
 	}
@@ -341,7 +372,7 @@ type aiOpenAIToolCall struct {
 
 type aiOpenAIMessage struct {
 	Role       string             `json:"role"`
-	Content    string             `json:"content,omitempty"`
+	Content    any                `json:"content,omitempty"`
 	ToolCalls  []aiOpenAIToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string             `json:"tool_call_id,omitempty"`
 	Name       string             `json:"name,omitempty"`
@@ -355,10 +386,37 @@ func openAITools(tools []AITool) []aiOpenAITool {
 	return out
 }
 
-func openAIMessages(messages []AIMessage) []aiOpenAIMessage {
+// openAIContent is m's content: none, its text, or parts for a message
+// with pictures.
+func openAIContent(m AIMessage) (any, error) {
+	if len(m.Pictures) == 0 {
+		if m.Content == "" {
+			return nil, nil
+		}
+		return m.Content, nil
+	}
+	parts := make([]any, 0, len(m.Pictures)+1)
+	if m.Content != "" {
+		parts = append(parts, map[string]any{"type": "text", "text": m.Content})
+	}
+	for _, path := range m.Pictures {
+		p, err := readSentPicture(path)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + p.mime + ";base64," + p.data}})
+	}
+	return parts, nil
+}
+
+func openAIMessages(messages []AIMessage) ([]aiOpenAIMessage, error) {
 	out := make([]aiOpenAIMessage, 0, len(messages))
 	for _, m := range messages {
-		msg := aiOpenAIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name}
+		content, err := openAIContent(m)
+		if err != nil {
+			return nil, err
+		}
+		msg := aiOpenAIMessage{Role: m.Role, Content: content, ToolCallID: m.ToolCallID, Name: m.Name}
 		for _, c := range m.ToolCalls {
 			args := string(c.Arguments)
 			if args == "" {
@@ -370,11 +428,15 @@ func openAIMessages(messages []AIMessage) []aiOpenAIMessage {
 		}
 		out = append(out, msg)
 	}
-	return out
+	return out, nil
 }
 
 func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 	key, err := p.apiKey(ctx)
+	if err != nil {
+		return AIMessage{}, err
+	}
+	sent, err := openAIMessages(messages)
 	if err != nil {
 		return AIMessage{}, err
 	}
@@ -383,7 +445,7 @@ func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools
 		Stream   bool              `json:"stream"`
 		Messages []aiOpenAIMessage `json:"messages"`
 		Tools    []aiOpenAITool    `json:"tools,omitempty"`
-	}{Model: p.model, Stream: true, Messages: openAIMessages(messages), Tools: openAITools(tools)}
+	}{Model: p.model, Stream: true, Messages: sent, Tools: openAITools(tools)}
 	resp, err := p.post(ctx, reqBody, map[string]string{"Authorization": "Bearer " + key})
 	if err != nil {
 		return AIMessage{}, err
@@ -491,12 +553,20 @@ type aiOllamaMessage struct {
 	Content   string             `json:"content"`
 	ToolCalls []aiOllamaToolCall `json:"tool_calls,omitempty"`
 	ToolName  string             `json:"tool_name,omitempty"`
+	Images    []string           `json:"images,omitempty"`
 }
 
-func ollamaMessages(messages []AIMessage) []aiOllamaMessage {
+func ollamaMessages(messages []AIMessage) ([]aiOllamaMessage, error) {
 	out := make([]aiOllamaMessage, 0, len(messages))
 	for _, m := range messages {
 		msg := aiOllamaMessage{Role: m.Role, Content: m.Content, ToolName: m.Name}
+		for _, path := range m.Pictures {
+			p, err := readSentPicture(path)
+			if err != nil {
+				return nil, err
+			}
+			msg.Images = append(msg.Images, p.data)
+		}
 		for _, c := range m.ToolCalls {
 			var tc aiOllamaToolCall
 			tc.Function.Name = c.Name
@@ -505,16 +575,20 @@ func ollamaMessages(messages []AIMessage) []aiOllamaMessage {
 		}
 		out = append(out, msg)
 	}
-	return out
+	return out, nil
 }
 
 func (p *httpAIProvider) ollama(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
+	sent, err := ollamaMessages(messages)
+	if err != nil {
+		return AIMessage{}, err
+	}
 	reqBody := struct {
 		Model    string            `json:"model"`
 		Stream   bool              `json:"stream"`
 		Messages []aiOllamaMessage `json:"messages"`
 		Tools    []aiOpenAITool    `json:"tools,omitempty"`
-	}{Model: p.model, Stream: true, Messages: ollamaMessages(messages), Tools: openAITools(tools)}
+	}{Model: p.model, Stream: true, Messages: sent, Tools: openAITools(tools)}
 	resp, err := p.post(ctx, reqBody, nil)
 	if err != nil {
 		return AIMessage{}, err

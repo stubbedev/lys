@@ -3,6 +3,7 @@ package launcher
 import (
 	"context"
 	"image"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
@@ -39,6 +41,10 @@ type transcript struct {
 
 	following *following
 	shown     conversation.Conversation
+	// attached are the pictures attached to the next message, made within
+	// thumb pixels.
+	attached []attachment
+	thumb    image.Point
 }
 
 // following is a transcript keeping up with one conversation.
@@ -55,6 +61,7 @@ func newTranscript(d Deps, px func(int) int, spawn func(func()), copyCode func(s
 	t := &transcript{view: preview.NewDocumentView(d.Font, "launcher-chat"), spawn: spawn, invoke: d.Invoke, home: d.Home}
 	h := px(transcriptPictureH)
 	t.fit = image.Pt(transcriptPictureHeld*3*h, transcriptPictureHeld*h)
+	t.thumb = image.Pt(transcriptPictureHeld*px(chatThumbPx), transcriptPictureHeld*px(chatThumbPx))
 	t.view.KeepFocus()
 	t.view.SetPictureLimit(h)
 	t.view.SetCodeSpanGround()
@@ -77,10 +84,10 @@ func (t *transcript) follow(ctx context.Context, src preview.Sources, now func()
 	})
 	t.spawn(func() {
 		defer watch(f.nudge)()
-		maker := transcriptMaker{pictures: preview.NewProsePictures(src, t.home, t.fit)}
+		maker := transcriptMaker{pictures: preview.NewProsePictures(src, t.home, t.fit), src: src, thumb: t.thumb}
 		for {
 			c := now()
-			newest.Give(transcriptMade{conversation: c, document: maker.document(ctx, c, f.isOpen)})
+			newest.Give(transcriptMade{conversation: c, document: maker.document(ctx, c, f.isOpen), attached: maker.attachments(ctx, c.Attached)})
 			select {
 			case <-ctx.Done():
 				return
@@ -97,14 +104,14 @@ func (t *transcript) leave() {
 	}
 	t.following.stop()
 	t.following = nil
-	t.shown = conversation.Conversation{}
+	t.shown, t.attached = conversation.Conversation{}, nil
 	t.view.Mark(uidoc.Mark{})
 	t.view.SetDocument(nil)
 }
 
 func (t *transcript) show(m transcriptMade) {
 	opens := t.view.Document() == nil
-	t.shown = m.conversation
+	t.shown, t.attached = m.conversation, m.attached
 	t.view.Update(m.document)
 	if opens {
 		t.view.End()
@@ -181,6 +188,7 @@ func (t *transcript) part(p uidoc.Part) conversation.Part {
 type transcriptMade struct {
 	conversation conversation.Conversation
 	document     *uidoc.Document
+	attached     []attachment
 }
 
 // transcriptMaker makes a conversation's documents one after the other,
@@ -188,6 +196,9 @@ type transcriptMade struct {
 type transcriptMaker struct {
 	pictures *preview.ProsePictures
 	made     map[conversation.ID]transcriptItem
+	src      preview.Sources
+	thumb    image.Point
+	attached []attachment
 }
 
 type transcriptItem struct {
@@ -201,7 +212,7 @@ func (m *transcriptMaker) document(ctx context.Context, c conversation.Conversat
 	sections := make([]*uidoc.Section, len(c.Items))
 	for i, it := range c.Items {
 		now := transcriptItem{item: it, open: open(it.ID)}
-		if was, ok := m.made[it.ID]; ok && was.item == now.item && was.open == now.open {
+		if was, ok := m.made[it.ID]; ok && was.open == now.open && reflect.DeepEqual(was.item, now.item) {
 			now = was
 		} else {
 			spec := itemSection(it, now.open)
@@ -226,7 +237,7 @@ func itemSection(it conversation.Item, open bool) uidoc.SectionSpec {
 	spec := uidoc.SectionSpec{Name: it.ID.String()}
 	switch b := it.Body.(type) {
 	case conversation.Asked:
-		spec.Kind, spec.Hug, spec.Blocks = "asked", true, askedBlocks(b.Text)
+		spec.Kind, spec.Hug, spec.Blocks = "asked", true, slices.Concat(pictureBlocks(b.Pictures), askedBlocks(b.Text))
 	case conversation.Answered:
 		spec.Kind, spec.Blocks = "answered", preview.ProseBlocks(b.Text)
 		switch {
@@ -276,6 +287,14 @@ func callBlocks(c conversation.ToolCall, open bool) []uidoc.Block {
 		if detail.text != "" {
 			blocks = append(blocks, plain(shelllocale.T(detail.title)), uidoc.Code{Text: detail.text, Language: detail.language})
 		}
+	}
+	return blocks
+}
+
+func pictureBlocks(paths []string) []uidoc.Block {
+	blocks := make([]uidoc.Block, len(paths))
+	for i, path := range paths {
+		blocks[i] = uidoc.Picture{Destination: fileuri.FromPath(path), Text: uidoc.Inline{{Text: shelllocale.T("launcher-ai-picture")}}}
 	}
 	return blocks
 }

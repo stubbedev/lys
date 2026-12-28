@@ -1,11 +1,14 @@
 package search
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -32,6 +36,10 @@ type AIChatStore interface {
 	Get(id string) (AIChat, bool, error)
 	Save(chat AIChat) error
 	Delete(id string) error
+	// KeepPicture stores a picture, a PNG or a JPEG, for the chat with id
+	// and returns its path. It stays while a message of the chat saved next
+	// names it.
+	KeepPicture(id string, data []byte) (path string, err error)
 }
 
 // aiChatBulkStore is an AIChatStore that can remove many chats at once.
@@ -102,6 +110,11 @@ func chatFileName(id string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(id)) + ".json"
 }
 
+// picturesDir is the folder of the pictures of the chat with id.
+func (s *FileAIChatStore) picturesDir(id string) string {
+	return filepath.Join(s.dir, strings.TrimSuffix(chatFileName(id), ".json")+".pictures")
+}
+
 func (s *FileAIChatStore) chatPath(id string) string {
 	return filepath.Join(s.dir, chatFileName(id))
 }
@@ -139,6 +152,7 @@ func (s *FileAIChatStore) loadLocked() error {
 		if chat.ID == "" {
 			continue
 		}
+		mapPictures(chat, func(name string) string { return filepath.Join(s.picturesDir(chat.ID), filepath.Base(name)) })
 		byID[chat.ID] = len(s.chats)
 		s.chats = append(s.chats, chat)
 		if changed {
@@ -200,7 +214,9 @@ func (s *FileAIChatStore) writeChatLocked(chat AIChat) error {
 	if s.dir == "" {
 		return nil
 	}
-	data, err := json.Marshal(aiChatRecord{Version: aiChatRecordVersion, Chat: chat})
+	stored := cloneChat(chat)
+	mapPictures(stored, filepath.Base)
+	data, err := json.Marshal(aiChatRecord{Version: aiChatRecordVersion, Chat: stored})
 	if err != nil {
 		return fmt.Errorf("AI chats: encode: %w", err)
 	}
@@ -210,6 +226,81 @@ func (s *FileAIChatStore) writeChatLocked(chat AIChat) error {
 	p := s.chatPath(chat.ID)
 	if err := atomicfile.WriteFile(p, data, 0o600); err != nil {
 		return fmt.Errorf("AI chats: write %s: %w", p, err)
+	}
+	return s.dropPicturesLocked(stored)
+}
+
+// mapPictures replaces each picture of chat's messages with what to makes
+// of it.
+func mapPictures(chat AIChat, to func(string) string) {
+	for _, m := range chat.Messages {
+		for i, p := range m.Pictures {
+			m.Pictures[i] = to(p)
+		}
+	}
+}
+
+// dropPicturesLocked removes the pictures kept for stored, a chat naming
+// its own by their file names, that no message of it has any more.
+func (s *FileAIChatStore) dropPicturesLocked(stored AIChat) error {
+	dir := s.picturesDir(stored.ID)
+	kept, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("AI chats: read %s: %w", dir, err)
+	}
+	for _, f := range kept {
+		if slices.ContainsFunc(stored.Messages, func(m AIChatMessage) bool { return slices.Contains(m.Pictures, f.Name()) }) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, f.Name())); err != nil {
+			return fmt.Errorf("AI chats: remove a picture: %w", err)
+		}
+	}
+	return nil
+}
+
+// KeepPicture implements AIChatStore. A picture is named by what it holds,
+// so keeping it again changes nothing.
+func (s *FileAIChatStore) KeepPicture(id string, data []byte) (string, error) {
+	if s.dir == "" {
+		return "", errors.New("no AI chat directory to keep a picture in")
+	}
+	var ext string
+	switch kind := http.DetectContentType(data); kind {
+	case mediatype.PNG:
+		ext = ".png"
+	case mediatype.JPEG:
+		ext = ".jpg"
+	default:
+		return "", fmt.Errorf("AI chats: a picture to keep is %s, not a PNG or a JPEG", kind)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dir := s.picturesDir(id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("AI chats: create the pictures' directory: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	path := filepath.Join(dir, hex.EncodeToString(sum[:])+ext)
+	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
+		return "", fmt.Errorf("AI chats: write %s: %w", path, err)
+	}
+	return path, nil
+}
+
+// removeChatLocked removes what is stored of the chat with id.
+func (s *FileAIChatStore) removeChatLocked(id string) error {
+	if s.dir == "" {
+		return nil
+	}
+	if err := os.Remove(s.chatPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("AI chats: remove %s: %w", s.chatPath(id), err)
+	}
+	if err := os.RemoveAll(s.picturesDir(id)); err != nil {
+		return fmt.Errorf("AI chats: remove the pictures of a chat: %w", err)
 	}
 	return nil
 }
@@ -256,7 +347,7 @@ func cloneChat(chat AIChat) AIChat {
 	messages := chat.Messages
 	chat.Messages = make([]AIChatMessage, len(messages))
 	for i, m := range messages {
-		m.ToolCalls = slices.Clone(m.ToolCalls)
+		m.ToolCalls, m.Pictures = slices.Clone(m.ToolCalls), slices.Clone(m.Pictures)
 		for j := range m.ToolCalls {
 			m.ToolCalls[j].Arguments = slices.Clone(m.ToolCalls[j].Arguments)
 		}
@@ -337,10 +428,8 @@ func (s *FileAIChatStore) Delete(id string) error {
 	if at < 0 {
 		return errAIChatGone
 	}
-	if s.dir != "" {
-		if err := os.Remove(s.chatPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("AI chats: remove %s: %w", s.chatPath(id), err)
-		}
+	if err := s.removeChatLocked(id); err != nil {
+		return err
 	}
 	s.chats = slices.Delete(s.chats, at, at+1)
 	return nil
@@ -353,21 +442,15 @@ func (s *FileAIChatStore) DeleteAll(keepPinned bool) error {
 	if err := s.loadLocked(); err != nil {
 		return err
 	}
-	kept := s.chats[:0]
-	for _, chat := range s.chats {
-		if keepPinned && chat.Pinned {
-			kept = append(kept, chat)
-			continue
+	var err error
+	s.chats = slices.DeleteFunc(s.chats, func(chat AIChat) bool {
+		if err != nil || keepPinned && chat.Pinned {
+			return false
 		}
-		if s.dir != "" {
-			if err := os.Remove(s.chatPath(chat.ID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				s.chats = kept
-				return fmt.Errorf("AI chats: remove %s: %w", s.chatPath(chat.ID), err)
-			}
-		}
-	}
-	s.chats = kept
-	return nil
+		err = s.removeChatLocked(chat.ID)
+		return err == nil
+	})
+	return err
 }
 
 // ExportMarkdown writes chat as Markdown into the store's exports folder

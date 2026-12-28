@@ -31,7 +31,7 @@ const (
 // transcript, and the field the next message is written in. The keyboard
 // focus stays in the field; the transcript shows what is selected.
 type chatDialog struct {
-	box        *widget.Box
+	box        *chatBox
 	icon       *widget.Icon
 	spinner    *widget.Spinner
 	title      *widget.Label
@@ -42,11 +42,16 @@ type chatDialog struct {
 	empty      *widget.Box
 	emptyText  *widget.Label
 	editing    *widget.Box
-	field      *widget.TextArea
+	thumbs     *widget.FlowBox
+	tray       *widget.Box
+	field      *chatField
+	attach     *widget.Button
 	send       *widget.Button
 	sendIcon   *widget.Icon
 	stopIcon   *widget.Icon
 	step       int
+	px         func(int) int
+	attached   []attachment
 
 	// chat is the conversation the dialog shows, nil for none, and depth
 	// the depth of its level.
@@ -58,7 +63,7 @@ type chatDialog struct {
 }
 
 func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel, changed func(string)) *chatDialog {
-	c := &chatDialog{p: p, step: px(chatStepPx)}
+	c := &chatDialog{p: p, px: px, step: px(chatStepPx)}
 	label := func(size float64, classes ...string) *widget.Label {
 		l := widget.NewLabel(widget.TextFace{Font: d.Font, Px: size}, "", 0)
 		l.AddClass(classes...)
@@ -116,11 +121,24 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 	editingText.SetText(shelllocale.T("launcher-ai-editing"))
 	c.editing.AppendAligned(editingText, true, widget.AlignCenter)
 
+	c.thumbs = widget.NewWrapBox(px(8), px(8), widget.JustifyStart)
+	c.tray = widget.NewBox(widget.Column, 0, 0)
+	c.tray.SetPadding(render.Insets{Left: px(chatPad), Right: px(chatPad), Top: px(8)})
+	c.tray.Append(c.thumbs, false)
+	c.tray.SetVisible(false)
+
 	composer := widget.NewBox(widget.Row, px(8), 0)
 	composer.AddClass("launcher-chat-composer")
 	composer.SetMargin(render.Insets{Left: px(chatPad), Right: px(chatPad), Top: px(8), Bottom: px(chatPad)})
-	composer.SetPadding(render.Insets{Left: px(14), Right: px(6), Top: px(6), Bottom: px(6)})
-	c.field = widget.NewTextArea(widget.TextFace{Font: d.Font, Px: body}, widget.Current().Text)
+	composer.SetPadding(render.Insets{Left: px(6), Right: px(6), Top: px(6), Bottom: px(6)})
+	c.attach = widget.NewButton(widget.NewThemeIcon(symbolic.Paperclip, px(chatIconPx)), px(chatButtonPad), px(chatButtonRound))
+	c.attach.AddClass("launcher-chat-attach", css.Flat)
+	c.attach.SetFocusOnClick(false)
+	c.attach.SetTooltip(shelllocale.T("launcher-ai-attach"))
+	c.attach.SetAccessibleName(shelllocale.T("launcher-ai-attach"))
+	c.attach.OnClick = c.choosePicture
+	composer.AppendAligned(c.attach, false, widget.AlignEnd)
+	c.field = &chatField{TextArea: widget.NewTextArea(widget.TextFace{Font: d.Font, Px: body}, widget.Current().Text), take: c.attachPictures}
 	c.field.AddClass("launcher-chat-field")
 	c.field.SetWrap(true)
 	c.field.OnChanged = func() {
@@ -146,13 +164,14 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 	separator.AddClass("launcher-search-separator")
 	separator.SetSizeRequest(0, 1)
 
-	c.box = widget.NewBox(widget.Column, 0, 0)
+	c.box = &chatBox{Box: widget.NewBox(widget.Column, 0, 0), take: c.attachPictures, over: func(on bool) { composer.SetClass("drop", on) }}
 	c.box.AddClass("launcher-chat-dialog")
 	c.box.Append(header, false)
 	c.box.Append(separator, false)
 	c.box.Append(c.page, true)
 	c.box.Append(c.empty, true)
 	c.box.Append(c.editing, false)
+	c.box.Append(c.tray, false)
 	c.box.Append(composer, false)
 	c.box.SetVisible(false)
 	c.refresh()
@@ -196,6 +215,7 @@ func (c *chatDialog) setText(text string) {
 func (c *chatDialog) refresh() {
 	shown := c.transcript.shown
 	c.title.SetText(shown.Title)
+	c.showAttached(c.transcript.attached)
 	c.provider.SetText(shown.Provider)
 	c.spinner.SetSpinning(shown.Answering)
 	c.spinner.SetVisible(shown.Answering)

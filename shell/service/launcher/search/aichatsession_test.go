@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func TestAToolCallShowsWithItsResult(t *testing.T) {
 		{ID: conversation.ID{Message: 7}, Body: conversation.Failed{Reason: "no"}},
 	}
 	ai := testAI(t, config.LauncherAIConfig{}, echoing(), AIDeps{})
-	if got := ai.stored(AIChat{Messages: messages}).Items; !slices.Equal(got, want) {
+	if got := ai.stored(AIChat{Messages: messages}).Items; !reflect.DeepEqual(got, want) {
 		t.Errorf("items\n%+v\nwant\n%+v", got, want)
 	}
 }

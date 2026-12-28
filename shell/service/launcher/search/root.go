@@ -289,6 +289,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	aiDeps.Clipboard = newestText
 	aiDeps.Now = d.Now
 	aiDeps.Open = d.Env.Open
+	aiDeps.Files = NewFiles(d.Env, FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews})
 	ai := NewAI(cfg.AI, aiDeps)
 	if ai != nil {
 		if has(config.SearchAI) {

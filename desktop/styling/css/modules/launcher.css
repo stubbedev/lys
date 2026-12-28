@@ -143,6 +143,31 @@ row:hover > .launcher-search-row,
   border: 1px solid color-mix(in srgb, var(--fg-default) 12%, transparent);
   border-radius: calc(14px * var(--global-scale));
 }
+.launcher-chat-composer.drop {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.launcher-chat-attached {
+  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg-default) 12%, transparent);
+  border-radius: calc(10px * var(--global-scale));
+  padding: calc(4px * var(--global-scale));
+}
+.launcher-chat-attached > image {
+  max-width: calc(56px * var(--global-scale));
+  max-height: calc(56px * var(--global-scale));
+  border-radius: calc(6px * var(--global-scale));
+}
+.launcher-chat-attach,
+.launcher-chat-detach {
+  background: transparent;
+  color: var(--fg-muted);
+}
+.launcher-chat-attach:hover,
+.launcher-chat-detach:hover {
+  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  color: var(--fg-default);
+}
 .launcher-chat-field,
 .launcher-chat-field:focus {
   background: transparent;

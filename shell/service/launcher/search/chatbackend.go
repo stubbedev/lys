@@ -16,6 +16,8 @@ type ChatCapabilities struct {
 	ToolEvents bool
 	// SessionResume reports whether Attach can resume a saved session.
 	SessionResume bool
+	// Pictures reports whether a turn may carry pictures.
+	Pictures bool
 }
 
 // ChatStart is what a chat backend is asked to open.
@@ -80,9 +82,10 @@ type providerChatBackend struct {
 }
 
 // Capabilities implements ChatBackend: HTTP providers stream text and tool
-// events but keep no resumable session.
-func (*providerChatBackend) Capabilities() ChatCapabilities {
-	return ChatCapabilities{StreamText: true, ToolEvents: true}
+// events but keep no resumable session, and take pictures unless the model
+// is known not to.
+func (b *providerChatBackend) Capabilities() ChatCapabilities {
+	return ChatCapabilities{StreamText: true, ToolEvents: true, Pictures: !b.entry.blind}
 }
 
 // Start implements ChatBackend.

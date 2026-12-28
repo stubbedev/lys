@@ -397,7 +397,17 @@ type LauncherAIModel struct {
 	// Context window in tokens; zero leaves it unknown.
 	ContextLimit uint32 `cfg:"context-limit"`
 	// What the model can do (for example `tools`, `vision`, `reasoning`).
+	// A list without `vision` has chats refuse pictures; an empty one leaves
+	// it unknown, and they are sent.
 	Capabilities []string `cfg:"capabilities"`
+}
+
+// CapabilityVision is a model reading pictures.
+const CapabilityVision = "vision"
+
+// Lacks reports a model known not to have capability.
+func (m LauncherAIModel) Lacks(capability string) bool {
+	return len(m.Capabilities) > 0 && !slices.Contains(m.Capabilities, capability)
 }
 
 // LauncherAICommand is a [launcher] schema type.

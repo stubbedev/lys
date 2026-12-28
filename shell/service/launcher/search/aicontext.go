@@ -11,6 +11,9 @@ import (
 const (
 	aiDefaultContextLimit  = 8192
 	aiKeepRecentToolGroups = 2
+	// aiPictureTokens is about what a provider counts for a picture of the
+	// size they are sent in.
+	aiPictureTokens = 1600
 )
 
 var errAIContextExhausted = errors.New("the context budget is exhausted")
@@ -60,7 +63,7 @@ func aiInputBudget(limit int) int {
 }
 
 func aiMessageTokens(m AIMessage) int {
-	tokens := 4 + (len(m.Content)+3)/4
+	tokens := 4 + (len(m.Content)+3)/4 + len(m.Pictures)*aiPictureTokens
 	for _, c := range m.ToolCalls {
 		tokens += 4 + (len(c.Name)+len(c.Arguments)+3)/4
 	}
@@ -125,7 +128,7 @@ func summariseAIMessages(messages []AIMessage, maxChars int) string {
 		line.WriteString("\n")
 		line.WriteString(role)
 		line.WriteString(": ")
-		line.WriteString(m.Content)
+		line.WriteString(withPictureNotes(m.Content, len(m.Pictures), aiPictureNote))
 		for _, c := range m.ToolCalls {
 			line.WriteString(" [tool ")
 			line.WriteString(c.Name)

@@ -34,6 +34,8 @@ type fakeChat struct {
 	watchers map[int]func()
 	watched  int
 	did      []string
+	pictures chatPictures
+	numbered int
 }
 
 func (f *fakeChat) Conversation() conversation.Conversation {
@@ -102,6 +104,31 @@ func (f *fakeChat) Offer(t conversation.Target) search.Offer {
 	return search.Offer{Title: "Chat", Actions: []search.Action{act("first"), act("second")}}
 }
 
+func (f *fakeChat) Attach(ctx context.Context, from []search.PictureSource) search.Outcome {
+	for _, source := range from {
+		data, err := f.pictures.Read(ctx, source)
+		if err != nil {
+			return search.Failed{Summary: "unreadable", Err: err}
+		}
+		f.change(func(c *conversation.Conversation) {
+			f.numbered++
+			c.Attached = append(slices.Clone(c.Attached), conversation.Attachment{ID: f.numbered, Data: data})
+		})
+	}
+	return search.Stay{}
+}
+
+func (f *fakeChat) Detach(id int) {
+	f.change(func(c *conversation.Conversation) {
+		c.Attached = slices.DeleteFunc(slices.Clone(c.Attached), func(a conversation.Attachment) bool { return a.ID == id })
+	})
+}
+
+func (f *fakeChat) ChoosePicture() search.Outcome {
+	f.record("choose picture")
+	return search.Stay{}
+}
+
 func (f *fakeChat) EndEdit() {
 	f.record("end edit")
 	f.change(func(c *conversation.Conversation) { c.Editing = conversation.ID{} })
@@ -133,6 +160,7 @@ func openChat(t *testing.T, items ...conversation.Item) *chatHarness {
 	h := &chatHarness{panelHarness: newPanelHarness(t), data: make([]byte, render.Stride(renderW)*renderH)}
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
 	h.chat = &fakeChat{shown: conversation.Conversation{Title: "Sorting", Provider: "Claude · opus", Context: conversation.Context{Used: 420, Budget: 8192}, Items: items}}
+	h.chat.pictures = chatPictures{src: h.s.previewSources()}
 	sess, _ := launcheripc.NewSession(1, searchOptions(), false, nil)
 	h.s.showPanel(sess, h.cfg, h.s.searchRoot(h.cfg), search.Push{Level: h.chat.level()})
 	h.p = h.s.panel

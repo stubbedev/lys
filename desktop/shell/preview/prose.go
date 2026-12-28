@@ -3,12 +3,16 @@ package preview
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"image"
 	"log"
 	"net/url"
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
@@ -63,29 +67,77 @@ func (p *ProsePictures) Resolve(ctx context.Context, blocks []uidoc.Block) {
 }
 
 func (p *ProsePictures) load(ctx context.Context, destination string) (prosePicture, bool) {
-	req := Request{Path: ProsePath(p.home, destination), Fit: p.fit}
-	if req.Path == "" {
+	path := ProsePath(p.home, destination)
+	if path == "" {
 		data, ok := DataPicture(destination)
 		if !ok {
 			return prosePicture{}, false
 		}
-		req.Memory = &Memory{Read: func() ([]byte, error) { return data, nil }}
-	} else if info, err := stat(p.src.MIME, req.Path); err != nil || RendererFor(p.src.MIME, info.Type) != Image {
+		return p.show(PictureOfData(ctx, p.src, data, p.fit))
+	}
+	return p.show(PictureOfFile(ctx, p.src, path, p.fit))
+}
+
+func (*ProsePictures) show(pic FittedPicture, err error) (prosePicture, bool) {
+	if err != nil {
+		if !errors.Is(err, ErrNoPicture) {
+			log.Printf("preview: a picture in a message: %v", err)
+		}
 		return prosePicture{}, false
 	}
-	c := Load(ctx, p.src, req)
+	return prosePicture{img: pic.Image, size: pic.Size}, true
+}
+
+// ErrNoPicture is a file, or bytes, that show as no picture.
+var ErrNoPicture = errors.New("preview: not a picture that shows")
+
+// FittedPicture is a picture upright and scaled down to a box, and the
+// size it has unscaled.
+type FittedPicture struct {
+	Image *image.RGBA
+	Size  image.Point
+}
+
+// PictureNamed reports whether a file named name is a picture or a drawing.
+func PictureNamed(db *mime.Database, name string) bool {
+	t := db.TypeByName(name)
+	return isPicture(db, t) || db.IsA(t, mediatype.SVG)
+}
+
+// PictureOfFile is the picture in the file at path within fit pixels.
+func PictureOfFile(ctx context.Context, src Sources, path string, fit image.Point) (FittedPicture, error) {
+	info, err := stat(src.MIME, path)
+	if err != nil {
+		return FittedPicture{}, fmt.Errorf("%w: %w", ErrNoPicture, err)
+	}
+	if RendererFor(src.MIME, info.Type) != Image {
+		return FittedPicture{}, fmt.Errorf("%w: %s is %s", ErrNoPicture, path, info.Type)
+	}
+	return fittedPicture(ctx, src, Request{Path: path, Fit: fit})
+}
+
+// PictureOfData is the picture a file holding data shows, within fit
+// pixels.
+func PictureOfData(ctx context.Context, src Sources, data []byte, fit image.Point) (FittedPicture, error) {
+	return fittedPicture(ctx, src, Request{Memory: &Memory{Read: func() ([]byte, error) { return data, nil }}, Fit: fit})
+}
+
+func fittedPicture(ctx context.Context, src Sources, req Request) (FittedPicture, error) {
+	c := Load(ctx, src, req)
 	if c.picture.free != nil {
 		defer c.picture.free()
 	}
 	if c.renderer != Image || c.picture.img == nil {
-		return prosePicture{}, false
+		if c.err != nil {
+			return FittedPicture{}, fmt.Errorf("%w: %w", ErrNoPicture, c.err)
+		}
+		return FittedPicture{}, ErrNoPicture
 	}
-	img, err := upright(c.picture.img, c.picture.orient, p.fit)
+	img, err := upright(c.picture.img, c.picture.orient, req.Fit)
 	if err != nil {
-		log.Printf("preview: a picture in a message: %v", err)
-		return prosePicture{}, false
+		return FittedPicture{}, fmt.Errorf("preview: turn a picture upright: %w", err)
 	}
-	return prosePicture{img: img, size: c.picture.size}, true
+	return FittedPicture{Image: img, Size: c.picture.size}, nil
 }
 
 // ProsePath is the local file destination names in a message, home the

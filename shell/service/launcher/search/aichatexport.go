@@ -54,6 +54,9 @@ func renderChatMarkdown(chat AIChat) string {
 			role = shelllocale.T("launcher-ai-role-error")
 		}
 		fmt.Fprintf(&b, "### %s\n\n", role)
+		for _, path := range m.Pictures {
+			fmt.Fprintf(&b, "![%s](<%s>)\n\n", shelllocale.T("launcher-ai-picture"), path)
+		}
 		if m.Content != "" {
 			b.WriteString(m.Content)
 			b.WriteString("\n\n")

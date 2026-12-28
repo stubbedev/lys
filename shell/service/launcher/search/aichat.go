@@ -38,6 +38,8 @@ var (
 	errAIBackendUnavailable  = errors.New("the chat backend is unavailable")
 	errAIBackendDisconnected = errors.New("the chat backend disconnected")
 	errAIBackendFailed       = errors.New("the chat backend failed")
+	errAINoPictures          = errors.New("the model takes no pictures")
+	errAIPictureUnreadable   = errors.New("a picture of the chat cannot be read")
 	errAIBackendUnsupported  = errors.New("the chat backend cannot resume sessions")
 )
 
@@ -66,6 +68,8 @@ type AIChatMessage struct {
 	// Added is the tools that the call added to the chat.
 	Added   []string `json:"added,omitempty"`
 	Stopped bool     `json:"stopped,omitempty"`
+	// Pictures are the paths of the pictures sent with the message.
+	Pictures []string `json:"pictures,omitempty"`
 }
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
@@ -91,7 +95,12 @@ type AIDeps struct {
 	ToolTimeout time.Duration
 	// Open hands a link or a picture's path to the user's default app, nil
 	// for none.
-	Open            func(target string) error
+	Open func(target string) error
+	// Pictures reads what is attached to a message, nil for a chat that
+	// takes no pictures.
+	Pictures PictureReader
+	// Files finds the pictures to attach.
+	Files           *Files
 	Judge           AIToolJudge
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
 	Harness         string
@@ -105,6 +114,8 @@ type aiProviderEntry struct {
 	backend       ChatBackend
 	workingDir    string
 	contextTokens int
+	// blind is a model known to read no pictures.
+	blind bool
 	// maxTools is how many tools a request may offer, 0 for no known limit.
 	maxTools int
 }
@@ -119,6 +130,8 @@ type AI struct {
 	clipboard   ClipboardText
 	toolTimeout time.Duration
 	judge       AIToolJudge
+	pictures    PictureReader
+	files       *Files
 	open        func(target string) error
 	now         func() time.Time
 	seq         atomic.Uint64
@@ -187,10 +200,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		if pc.TimeoutSeconds > 0 {
 			pt = time.Duration(pc.TimeoutSeconds) * time.Second
 		}
-		contextTokens := 0
-		if m, ok := pc.ModelByID(model); ok {
-			contextTokens = int(m.ContextLimit)
-		}
+		known, _ := pc.ModelByID(model)
 		effective := pc
 		effective.Name, effective.Kind, effective.Model = name, kind, model
 		p, err := factory(effective, key, pt)
@@ -198,7 +208,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Printf("launcher: AI provider %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: contextTokens, maxTools: kind.MaxTools()})
+		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: int(known.ContextLimit), blind: known.Lacks(config.CapabilityVision), maxTools: kind.MaxTools()})
 	}
 	for _, bc := range withHarness(cfg.Backends, d.Harness) {
 		name := strings.TrimSpace(bc.Name)
@@ -244,7 +254,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	if chats == nil {
 		chats = NewAIChatStore("", now)
 	}
-	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, judge: d.Judge, open: d.Open, now: now}
+	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, judge: d.Judge, pictures: d.Pictures, files: d.Files, open: d.Open, now: now}
 	for _, e := range entries {
 		if e.backend == nil && e.p != nil {
 			e.backend = &providerChatBackend{ai: ai, entry: e}
@@ -330,7 +340,7 @@ func renderTranscript(chat AIChat) string {
 		case "error":
 			role = shelllocale.T("launcher-ai-role-error")
 		}
-		fmt.Fprintf(&b, "%s: %s", role, m.Content)
+		fmt.Fprintf(&b, "%s: %s", role, withPictureNotes(m.Content, len(m.Pictures), shelllocale.T("launcher-ai-picture")))
 		for _, c := range m.ToolCalls {
 			status := statuses[c.ID]
 			if status == "" {
@@ -357,7 +367,7 @@ func chatMessages(chat AIChat) []AIMessage {
 		if m.Role == "assistant" && m.Content == "" && len(m.ToolCalls) == 0 {
 			continue
 		}
-		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name}
+		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name, Pictures: m.Pictures}
 		if len(m.ToolCalls) > 0 {
 			msg.ToolCalls = make([]AIToolCall, len(m.ToolCalls))
 			for i, c := range m.ToolCalls {
@@ -481,6 +491,10 @@ func aiChatErrorText(err error) string {
 		return shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
 	case errors.Is(err, context.DeadlineExceeded):
 		return aiRequestFailed("launcher-ai-timeout")
+	case errors.Is(err, errAINoPictures):
+		return shelllocale.T("launcher-ai-model-no-pictures")
+	case errors.Is(err, errAIPictureUnreadable):
+		return aiRequestFailed("launcher-ai-picture-unreadable")
 	case errors.Is(err, errAIKeyMissing):
 		return aiRequestFailed("launcher-ai-key-missing")
 	case errors.Is(err, errAIBackendUnavailable):
