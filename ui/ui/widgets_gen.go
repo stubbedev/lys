@@ -4987,6 +4987,12 @@ func GridView[W widget.Widget](model widget.ListModel[W], cellWidth int, cellHei
 	return b
 }
 
+// CellSize calls (*widget.GridView).SetCellSize.
+func (b *GridViewBuilder) CellSize(width int, height int) *GridViewBuilder {
+	b.do(func(s *Scope, w *widget.GridView) { w.SetCellSize(width, height) })
+	return b
+}
+
 // ColumnSpacing calls (*widget.GridView).SetColumnSpacing.
 func (b *GridViewBuilder) ColumnSpacing(n int) *GridViewBuilder {
 	b.do(func(s *Scope, w *widget.GridView) { w.SetColumnSpacing(n) })
@@ -6832,6 +6838,18 @@ func Paned(axis widget.Axis, start Node, end Node) *PanedBuilder {
 	return b
 }
 
+// EndSize calls (*widget.Paned).SetEndSize.
+func (b *PanedBuilder) EndSize(px int) *PanedBuilder {
+	b.do(func(s *Scope, w *widget.Paned) { w.SetEndSize(px) })
+	return b
+}
+
+// WatchEndSize re-applies SetEndSize with get's value after every update.
+func (b *PanedBuilder) WatchEndSize(get func() int) *PanedBuilder {
+	b.watch(func(w *widget.Paned) { w.SetEndSize(get()) })
+	return b
+}
+
 // MaxPosition calls (*widget.Paned).SetMaxPosition.
 func (b *PanedBuilder) MaxPosition(pos int) *PanedBuilder {
 	b.do(func(s *Scope, w *widget.Paned) { w.SetMaxPosition(pos) })
@@ -6859,6 +6877,12 @@ func (b *PanedBuilder) WatchPosition(get func() int) *PanedBuilder {
 // OnPositionChanged sets the widget's OnPositionChanged field.
 func (b *PanedBuilder) OnPositionChanged(fn func(position int)) *PanedBuilder {
 	b.do(func(_ *Scope, w *widget.Paned) { w.OnPositionChanged = fn })
+	return b
+}
+
+// OnMoved sets the widget's OnMoved field.
+func (b *PanedBuilder) OnMoved(fn func()) *PanedBuilder {
+	b.do(func(_ *Scope, w *widget.Paned) { w.OnMoved = fn })
 	return b
 }
 
