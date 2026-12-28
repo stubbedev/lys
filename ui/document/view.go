@@ -82,16 +82,28 @@ func (v *View) Reveal(m Mark) bool {
 	return v.page.reveal(from, to)
 }
 
-// Hidden is how much of the section named lies above the view and how
-// much below it, in pixels.
-func (v *View) Hidden(section string) (above, below int) {
+// Span is where the section named stands, from its top to its bottom in
+// pixels below the view's top, and how tall the view is; false for a
+// section the document has not.
+func (v *View) Span(section string) (span Span, ok bool) {
 	from, to := v.page.doc.sectionRows(section)
-	if from == to {
-		return 0, 0
+	if from == to || v.page.width < 0 {
+		return Span{}, false
 	}
-	p := v.page
-	off := p.offset()
-	return max(0, off-p.heights.top(from)), max(0, p.heights.top(to)-off-p.host.AxisRange(widget.Column).Page)
+	return v.page.spanOf(from, to), true
+}
+
+// SectionAt is what a click at at, in the root's coordinates, marks: the
+// section there, or the code or picture in it, and the zero Mark beside
+// every section.
+func (v *View) SectionAt(at widget.Point) Mark { return v.page.sectionAt(at) }
+
+// KeepFocus has a press in the view leave the keyboard focus where it is,
+// for a view beside the field that is typed in. Set it before a document
+// shows.
+func (v *View) KeepFocus() {
+	v.page.keepsFocus = true
+	v.page.leaveFocus(v.page, v.column, v.scroll)
 }
 
 // ScrollBy scrolls dy pixels down and reports whether the view moves.

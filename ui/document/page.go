@@ -155,6 +155,9 @@ type page struct {
 	// pictureMax is the tallest a picture shows, 0 for any height at the
 	// page's width.
 	pictureMax int
+	// keepsFocus leaves the keyboard focus where it is as a press lands in
+	// the page.
+	keepsFocus bool
 }
 
 func newPage(tf widget.TextFace, class string) *page {
@@ -201,8 +204,7 @@ func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.B
 		b.Append(bar, false)
 	}
 	b.Append(lines, true)
-	b.SetFocusOnClick(false)
-	lines.SetFocusOnClick(false)
+	p.leaveFocus(b, lines)
 	widget.SetParents(p, b)
 	return b, button
 }
@@ -651,6 +653,7 @@ func (c pictureRow) layout(p *page, l *layout, r row, x0, cw int) {
 	if c.description != "" {
 		im.SetAccessibleName(c.description)
 	}
+	p.leaveFocus(im)
 	widget.SetParents(p, im)
 	l.height = h
 	l.parts = append(l.parts, part{w: im, at: render.Rect{X: x0, W: w, H: h}})
@@ -737,7 +740,6 @@ func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKin
 	if r.section != nil {
 		l.AddClass(p.class + "-" + r.section.kind + "-text")
 	}
-	l.SetFocusOnClick(false)
 	if p.variants != nil {
 		l.SetVariants(p.variants)
 	}
@@ -748,6 +750,7 @@ func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKin
 		}
 	}
 	l.SetRuns(p.onChips(runs))
+	p.leaveFocus(l)
 	widget.SetParents(p, l)
 	return l
 }
@@ -807,6 +810,21 @@ func (p *page) release() {
 }
 
 func abs(v int) int { return max(v, -v) }
+
+// focusTaker is a widget a press gives the keyboard focus unless told not
+// to.
+type focusTaker interface{ SetFocusOnClick(on bool) }
+
+// leaveFocus has a press on ws leave the keyboard focus where it is when
+// the view keeps it.
+func (p *page) leaveFocus(ws ...focusTaker) {
+	if !p.keepsFocus {
+		return
+	}
+	for _, w := range ws {
+		w.SetFocusOnClick(false)
+	}
+}
 
 // setKids makes the probes and the widgets of the rows placed the page's
 // children.

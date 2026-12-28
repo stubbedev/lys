@@ -110,24 +110,30 @@ func (p *page) reveal(from, to int) bool {
 	if from >= to || p.width < 0 {
 		return false
 	}
+	at := p.spanOf(from, to)
+	top, bottom := at.Top-p.m.spacing, at.Bottom+p.m.spacing
+	switch {
+	case top < 0 || bottom-top > at.View:
+		return p.scrollTo(p.offset() + top)
+	case bottom > at.View:
+		return p.scrollTo(p.offset() + bottom - at.View)
+	}
+	return false
+}
+
+// Span is a stretch of a document as it stands in its view: from Top to
+// Bottom in pixels below the view's top, the view View tall.
+type Span struct{ Top, Bottom, View int }
+
+// spanOf is where the rows from up to to stand, laid out.
+func (p *page) spanOf(from, to int) Span {
 	for i := from; i < to; i++ {
 		if p.layouts[i] == nil {
 			p.layoutRow(i)
 		}
 	}
-	rng := p.host.AxisRange(widget.Column)
-	margin := p.m.spacing
-	top := p.heights.top(from) - margin
-	bottom := p.heights.top(to) + margin
 	off := p.offset()
-	want := off
-	switch {
-	case top < off || bottom-top > rng.Page:
-		want = top
-	case bottom > off+rng.Page:
-		want = bottom - rng.Page
-	}
-	return p.scrollTo(want)
+	return Span{Top: p.heights.top(from) - off, Bottom: p.heights.top(to) - off, View: p.host.AxisRange(widget.Column).Page}
 }
 
 // offset is where the view stands, or goes on the next frame.

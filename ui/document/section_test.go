@@ -38,6 +38,16 @@ func showSections(t *testing.T, sections []*Section) *shown {
 	return s
 }
 
+// hidden is how much of the section named lies above the view and below.
+func (s *shown) hidden(name string) (above, below int) {
+	s.t.Helper()
+	at, ok := s.v.Span(name)
+	if !ok {
+		s.t.Fatalf("no section %q", name)
+	}
+	return max(0, -at.Top), max(0, at.Bottom-at.View)
+}
+
 func TestAnUpdateLaysOutOnlyWhatChanged(t *testing.T) {
 	sections := conversation(3)
 	s := showSections(t, sections)
@@ -70,7 +80,7 @@ func TestAnUpdateFollowsTheEndOnlyFromTheEnd(t *testing.T) {
 	for i := 4; i < 9; i++ {
 		s.v.Update(grown(i))
 		s.settle()
-		if above, below := s.v.Hidden("answer"); below != 0 {
+		if above, below := s.hidden("answer"); below != 0 {
 			t.Errorf("with %d lines the answer's end lies %d below the view, %d above", i, below, above)
 		}
 	}
@@ -91,7 +101,7 @@ func TestRevealShowsASectionWholeOrItsStart(t *testing.T) {
 	for _, name := range []string{"9", "2", "11", "0"} {
 		s.v.Reveal(Mark{Section: name, Part: WholeSection})
 		s.settle()
-		if above, below := s.v.Hidden(name); above != 0 || below != 0 {
+		if above, below := s.hidden(name); above != 0 || below != 0 {
 			t.Errorf("section %s revealed has %d hidden above, %d below", name, above, below)
 		}
 		if s.v.Reveal(Mark{Section: name, Part: WholeSection}) {
@@ -100,7 +110,7 @@ func TestRevealShowsASectionWholeOrItsStart(t *testing.T) {
 	}
 	s.v.Reveal(Mark{Section: "6", Part: WholeSection})
 	s.settle()
-	if above, below := s.v.Hidden("6"); above != 0 || below == 0 {
+	if above, below := s.hidden("6"); above != 0 || below == 0 {
 		t.Errorf("a section taller than the view has %d hidden above, %d below; want its start", above, below)
 	}
 	if s.v.Reveal(Mark{Section: "gone", Part: WholeSection}) {

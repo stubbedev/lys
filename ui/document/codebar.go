@@ -52,14 +52,13 @@ func (p *page) strip(language, source string) (*widget.Box, *widget.Button) {
 	b.AddClass(p.class + "-code-bar")
 	name := widget.NewLabel(widget.TextFace{Font: p.font, Px: small}, language, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
-	name.SetFocusOnClick(false)
 	b.AppendAligned(name, true, widget.AlignCenter)
 	button := widget.NewButton(widget.NewThemeIcon(p.codeBar.Icon, int(small)), int(math.Round(p.px/4)), plateRadius)
 	button.AddClass(p.class + "-code-button")
 	button.SetAccessibleName(p.codeBar.Name)
 	button.SetTooltip(p.codeBar.Name)
-	button.SetFocusOnClick(false)
 	button.OnClick = func() { p.codeBar.Run(source) }
 	b.AppendAligned(button, false, widget.AlignCenter)
+	p.leaveFocus(b, name, button)
 	return b, button
 }
