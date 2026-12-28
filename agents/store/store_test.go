@@ -1,0 +1,518 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
+)
+
+var start = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+func opened(t *testing.T, path string) *Store {
+	t.Helper()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func fresh(t *testing.T) *Store { return opened(t, filepath.Join(t.TempDir(), "agents.db")) }
+
+func must[T any](v T, err error) func(*testing.T) T {
+	return func(t *testing.T) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func session(t *testing.T, s *Store, id agentsapi.SessionID, change ...func(*Session)) agentsapi.Session {
+	t.Helper()
+	w := must(s.OpenWorkspace(t.Context(), "w", "/work", start))(t)
+	out := Session{ID: id, Workspace: w.ID, Title: "New session", Approvals: agentsapi.ApproveByRules, Created: start, Updated: start}
+	for _, c := range change {
+		c(&out)
+	}
+	check(t, s.AddSession(t.Context(), out))
+	return out.Session
+}
+
+func message(kind agentsapi.Kind, parts ...agentsapi.Part) Message {
+	return Message{Kind: kind, Parts: parts, Created: start}
+}
+
+func add(t *testing.T, s *Store, id agentsapi.SessionID, m Message) Message {
+	t.Helper()
+	return must(s.AddMessage(t.Context(), id, m))(t)
+}
+
+func ids(sessions []agentsapi.Session) string {
+	out := make([]string, len(sessions))
+	for i, s := range sessions {
+		out[i] = string(s.ID)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestTheDataIsInTheUsersOwnDirectory(t *testing.T) {
+	env := func(vars map[string]string) xdg.Env { return func(k string) string { return vars[k] } }
+	if got, err := Dir(env(map[string]string{"HOME": "/home/u"})); err != nil || Path(got) != "/home/u/.local/share/lys-agents/agents.db" {
+		t.Errorf("%s, %v", got, err)
+	}
+	if got, err := Dir(env(nil)); err == nil {
+		t.Errorf("no home gave %s", got)
+	}
+}
+
+func TestAWorkspaceIsOnePerRoot(t *testing.T) {
+	s := fresh(t)
+	a := must(s.OpenWorkspace(t.Context(), "a", "/a", start))(t)
+	must(s.OpenWorkspace(t.Context(), "b", "/b", start.Add(time.Second)))(t)
+	if a.Trusted || !a.Opened.Equal(start) {
+		t.Errorf("a new workspace is %+v", a)
+	}
+	must(s.TrustWorkspace(t.Context(), "a", true))(t)
+	again := must(s.OpenWorkspace(t.Context(), "other", "/a", start.Add(time.Minute)))(t)
+	if again.ID != "a" || !again.Trusted || !again.Opened.Equal(start.Add(time.Minute)) {
+		t.Errorf("opened again it is %+v", again)
+	}
+	if list := must(s.Workspaces(t.Context()))(t); len(list) != 2 || list[0].ID != "a" || list[1].ID != "b" {
+		t.Errorf("listed %+v", list)
+	}
+	if got := must(s.Workspace(t.Context(), "b"))(t); got.Root != "/b" {
+		t.Errorf("b is %+v", got)
+	}
+	_, err := s.Workspace(t.Context(), "gone")
+	_, trust := s.TrustWorkspace(t.Context(), "gone", true)
+	if !errors.Is(err, agentsapi.ErrNotFound) || !errors.Is(trust, agentsapi.ErrNotFound) {
+		t.Errorf("no such workspace: %v, %v", err, trust)
+	}
+}
+
+func TestASessionIsStoredWithItsSetup(t *testing.T) {
+	s := fresh(t)
+	one := session(t, s, "one", func(x *Session) { x.Unattended = true })
+	if got := must(s.Session(t.Context(), "one"))(t); !reflect.DeepEqual(got, Session{Session: one, Unattended: true}) {
+		t.Errorf("read %+v", got)
+	}
+	setup := Setup{System: []string{"be brief"}, Tools: []model.Tool{{Name: "read", Schema: map[string]any{"type": "object"}}}}
+	check(t, s.SetSetup(t.Context(), "one", setup))
+	one.Title, one.Named, one.Todos = "Renamed", true, []agentsapi.Todo{{Text: "x", Status: agentsapi.TodoPending}}
+	check(t, s.SetSession(t.Context(), one))
+	if got := must(s.Session(t.Context(), "one"))(t); !reflect.DeepEqual(got, Session{Session: one, Unattended: true, Setup: &setup}) {
+		t.Errorf("read %+v", got)
+	}
+	if _, err := s.Session(t.Context(), "gone"); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("no such session: %v", err)
+	}
+}
+
+func TestSessionsAreListedAndFound(t *testing.T) {
+	s := fresh(t)
+	must(s.OpenWorkspace(t.Context(), "v", "/other", start))(t)
+	for i, title := range []string{"Fix the parser", "Parser tests", "Größe messen", "fix colours"} {
+		session(t, s, agentsapi.SessionID(fmt.Sprintf("s%d", i)), func(x *Session) {
+			x.Title, x.Updated = title, start.Add(time.Duration(i/2)*time.Hour)
+			if i == 3 {
+				x.Workspace = "v"
+			}
+		})
+	}
+	session(t, s, "child", func(x *Session) { x.Parent, x.Title, x.Updated = "s0", "parser child", start.Add(time.Hour*9) })
+	list := func(req agentsapi.ListSessions) string { return ids(must(s.Sessions(t.Context(), req))(t)) }
+	for _, tc := range []struct {
+		want string
+		req  agentsapi.ListSessions
+	}{
+		{"s3 s2 s1 s0", agentsapi.ListSessions{}},
+		{"s3 s2", agentsapi.ListSessions{Limit: 2}},
+		{"s1 s0", agentsapi.ListSessions{After: "s2"}},
+		{"s2 s1 s0", agentsapi.ListSessions{Workspace: "w"}},
+		{"s0", agentsapi.ListSessions{Workspace: "w", After: "s1"}},
+		{"s1 s0", agentsapi.ListSessions{Title: "PARSER"}},
+		{"s0", agentsapi.ListSessions{Title: "parser", After: "s1"}},
+		{"s2", agentsapi.ListSessions{Title: "große messen"}},
+		{"s3 s0", agentsapi.ListSessions{Title: "fix"}},
+		{"s3", agentsapi.ListSessions{Title: "fix", Workspace: "v"}},
+		{"s2", agentsapi.ListSessions{Title: "mess"}},
+		{"", agentsapi.ListSessions{Title: `"OR *`}},
+	} {
+		if got := list(tc.req); got != tc.want {
+			t.Errorf("%+v lists %q, want %q", tc.req, got, tc.want)
+		}
+	}
+	if _, err := s.Sessions(t.Context(), agentsapi.ListSessions{After: "gone"}); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("after no session: %v", err)
+	}
+	renamed := must(s.Session(t.Context(), "s1"))(t).Session
+	renamed.Title = "Lexer"
+	check(t, s.SetSession(t.Context(), renamed))
+	if got := list(agentsapi.ListSessions{Title: "parser"}); got != "s0" {
+		t.Errorf("after a rename %q is found", got)
+	}
+
+	session(t, s, "s", nil...)
+	for prefix, want := range map[string]error{"s1": nil, "chi": nil, "s": nil, "": agentsapi.ErrInvalid, "z": agentsapi.ErrNotFound} {
+		if got, err := s.FindSession(t.Context(), prefix); !errors.Is(err, want) || err == nil && !strings.HasPrefix(string(got.ID), prefix) {
+			t.Errorf("%q finds %q, %v", prefix, got.ID, err)
+		}
+	}
+	check(t, s.DeleteSession(t.Context(), "s"))
+	if _, err := s.FindSession(t.Context(), "s"); !errors.Is(err, agentsapi.ErrInvalid) {
+		t.Errorf("a prefix of several finds %v", err)
+	}
+}
+
+func TestDeletingASessionLeavesNothingOfIt(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "a")
+	session(t, s, "b", func(x *Session) { x.Parent = "a" })
+	session(t, s, "c", func(x *Session) { x.Parent = "b" })
+	session(t, s, "other")
+	for _, id := range []agentsapi.SessionID{"a", "c", "other"} {
+		m := add(t, s, id, message(agentsapi.KindAnswer))
+		check(t, s.Write(t.Context(), []agentsapi.What{
+			agentsapi.PartSet{Message: m.ID, Part: agentsapi.Text{}}, agentsapi.PartGrown{Message: m.ID, Text: "x"},
+		}))
+		check(t, s.SetSeen(t.Context(), id, "/f", "1"))
+	}
+	if got := must(s.WithDescendants(t.Context(), "a"))(t); !slices.Equal(got, []agentsapi.SessionID{"a", "b", "c"}) {
+		t.Errorf("a and what it started are %v", got)
+	}
+	check(t, s.DeleteSession(t.Context(), "a"))
+	for table, want := range map[string]int{"sessions": 1, "session_titles": 1, "messages": 1, "parts": 1, "deltas": 1, "seen": 1} {
+		var n int
+		if err := s.db.Read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
+			t.Errorf("%d rows left in %s (%v), want %d", n, table, err, want)
+		}
+	}
+}
+
+func TestAnAnswerIsReadAsItWasStreamed(t *testing.T) {
+	s := fresh(t)
+	one := session(t, s, "one")
+	add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.File{Name: "p.png", MIME: "image/x", Data: []byte{0, 1}}, agentsapi.Text{Text: "hi"}))
+	m := add(t, s, "one", message(agentsapi.KindAnswer))
+	view := agentsapi.View{Session: one, Messages: []agentsapi.Message{m.Message}}
+	apply := func(changes ...agentsapi.What) {
+		t.Helper()
+		check(t, s.Write(t.Context(), changes))
+		for _, c := range changes {
+			check(t, view.Apply(agentsapi.Event{Cursor: agentsapi.Cursor{Seq: view.Cursor.Seq + 1}, What: c}))
+		}
+		got, more, err := s.Messages(t.Context(), agentsapi.ListMessages{Session: "one"})
+		if err != nil || more || len(got) != 2 {
+			t.Fatalf("%d messages, more %v, %v", len(got), more, err)
+		}
+		if want := view.Messages[0].Parts; len(got[1].Parts) != len(want) || len(want) > 0 && !reflect.DeepEqual(got[1].Parts, want) {
+			t.Errorf("read %+v, want %+v", got[1].Parts, want)
+		}
+	}
+	grown := func(index, offset int, text string) agentsapi.What {
+		return agentsapi.PartGrown{Message: m.ID, Index: index, Offset: offset, Text: text}
+	}
+	set := func(index int, p agentsapi.Part) agentsapi.What {
+		return agentsapi.PartSet{Message: m.ID, Index: index, Part: p}
+	}
+	apply(set(0, agentsapi.Reasoning{}), grown(0, 0, "Hm"))
+	apply(agentsapi.MessageCleared{Message: m.ID})
+	apply(set(0, agentsapi.Text{}), grown(0, 0, "Grö"), grown(0, 4, "ße"))
+	apply(set(1, agentsapi.Call{ID: "c", Tool: "read"}), grown(1, 0, `{"a":`))
+	apply(grown(1, 5, `1}`), set(0, agentsapi.Text{Text: "Größer"}))
+
+	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Input: 5, Output: 2}, Cost: 9, Took: time.Second}
+	m.Model, m.Sent = agentsapi.ModelRef{Provider: "p", Model: "m"}, &model.Sent{Origin: "o", Content: json.RawMessage(`[1]`)}
+	one.Cost, one.Updated = 9, start.Add(time.Hour)
+	check(t, s.Finish(t.Context(), one, m))
+	got := must(s.History(t.Context(), "one"))(t)
+	if !reflect.DeepEqual(got[1].Finish, m.Finish) || !reflect.DeepEqual(got[1].Sent, m.Sent) {
+		t.Errorf("finished as %+v with %+v", got[1].Finish, got[1].Sent)
+	}
+	if stored := must(s.Session(t.Context(), "one"))(t); stored.Cost != 9 || !stored.Updated.Equal(one.Updated) {
+		t.Errorf("the session is %+v", stored)
+	}
+	spent := must(s.Spent(t.Context(), start, start.Add(time.Minute)))(t)
+	want := []Spent{{At: start.Add(time.Second), Session: "one", Model: m.Model, Usage: m.Finish.Usage, Cost: 9, Took: time.Second}}
+	if !reflect.DeepEqual(spent, want) {
+		t.Errorf("spent %+v, want %+v", spent, want)
+	}
+	if later := must(s.Spent(t.Context(), start.Add(time.Minute), start.Add(time.Hour)))(t); len(later) != 0 {
+		t.Errorf("spent %+v later", later)
+	}
+	if err := s.Write(t.Context(), []agentsapi.What{agentsapi.TurnEnded{}}); err == nil {
+		t.Error("an event no message streams was stored")
+	}
+}
+
+func TestAnOldTextIsNotLeftUnderANewPart(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "one")
+	m := add(t, s, "one", message(agentsapi.KindAnswer))
+	check(t, s.Write(t.Context(), []agentsapi.What{
+		agentsapi.PartSet{Message: m.ID, Part: agentsapi.Text{}},
+		agentsapi.PartGrown{Message: m.ID, Text: "long and old"},
+		agentsapi.PartSet{Message: m.ID, Part: agentsapi.Text{Text: "new"}},
+	}))
+	if got := must(s.History(t.Context(), "one"))(t); got[0].Text() != "new" {
+		t.Errorf("read %q", got[0].Text())
+	}
+}
+
+func TestMessagesComeInPages(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "one")
+	session(t, s, "two")
+	var all []agentsapi.MessageID
+	for i := range 5 {
+		all = append(all, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: strconv.Itoa(i)})).ID)
+		add(t, s, "two", message(agentsapi.KindPrompt, agentsapi.Text{Text: "other"}))
+	}
+	var got []agentsapi.MessageID
+	before, more := agentsapi.MessageID(0), true
+	for more {
+		var page []Message
+		var err error
+		if page, more, err = s.Messages(t.Context(), agentsapi.ListMessages{Session: "one", Before: before, Limit: 2}); err != nil || len(page) == 0 {
+			t.Fatalf("a page of %d, %v", len(page), err)
+		}
+		var ids []agentsapi.MessageID
+		for _, m := range page {
+			ids = append(ids, m.ID)
+		}
+		got, before = append(ids, got...), ids[0]
+	}
+	if !slices.Equal(got, all) {
+		t.Errorf("paged %v, want %v", got, all)
+	}
+}
+
+func TestTheHistoryBeginsWithTheLatestSummary(t *testing.T) {
+	s := fresh(t)
+	one := session(t, s, "one")
+	say := func(text string) agentsapi.MessageID {
+		return add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: text})).ID
+	}
+	sum := func(text string, keeps agentsapi.MessageID) {
+		m := message(agentsapi.KindSummary, agentsapi.Text{Text: text})
+		m.Keeps, m.Finish = keeps, &agentsapi.Finish{Reason: agentsapi.StopDone}
+		must(s.AddSummary(t.Context(), one, m))(t)
+	}
+	read := func() string {
+		var texts []string
+		for _, m := range must(s.History(t.Context(), "one"))(t) {
+			texts = append(texts, m.Text())
+		}
+		return strings.Join(texts, " ")
+	}
+	say("a")
+	b := say("b")
+	if got := read(); got != "a b" {
+		t.Errorf("history %q", got)
+	}
+	sum("[a]", b)
+	c := say("c")
+	if got := read(); got != "[a] b c" {
+		t.Errorf("folded once %q", got)
+	}
+	sum("[a b]", c)
+	say("d")
+	if got := read(); got != "[a b] c d" {
+		t.Errorf("folded twice %q", got)
+	}
+}
+
+func TestSeenFilesAreOfTheirSession(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "one")
+	session(t, s, "two")
+	check(t, s.SetSeen(t.Context(), "one", "/f", "1"))
+	check(t, s.SetSeen(t.Context(), "one", "/f", "2"))
+	for _, tc := range []struct {
+		id         agentsapi.SessionID
+		path, want string
+	}{{"one", "/f", "2"}, {"one", "/g", ""}, {"two", "/f", ""}} {
+		if got := must(s.Seen(t.Context(), tc.id, tc.path))(t); got != tc.want {
+			t.Errorf("%s saw %q of %s, want %q", tc.id, got, tc.path, tc.want)
+		}
+	}
+}
+
+func TestToolsThatResultsIntroduceAreKept(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "one")
+	m := add(t, s, "one", message(agentsapi.KindResults, agentsapi.Result{Call: "c", Status: agentsapi.StatusOK}))
+	want := map[agentsapi.CallID][]string{"c": {"find"}}
+	check(t, s.Introduce(t.Context(), m.ID, want))
+	if got := must(s.History(t.Context(), "one"))(t)[0].Introduced; !reflect.DeepEqual(got, want) {
+		t.Errorf("introduced %v", got)
+	}
+}
+
+func TestWhatACrashLeftOpenIsClosed(t *testing.T) {
+	call := func(id agentsapi.CallID) agentsapi.Call { return agentsapi.Call{ID: id, Tool: "shell", Args: `{}`} }
+	path := filepath.Join(t.TempDir(), "agents.db")
+	s := opened(t, path)
+	answer := func(id agentsapi.SessionID, reason agentsapi.StopReason, parts ...agentsapi.Part) Message {
+		one := session(t, s, id)
+		m := message(agentsapi.KindAnswer)
+		m = add(t, s, id, m)
+		for i, p := range parts {
+			check(t, s.Write(t.Context(), []agentsapi.What{agentsapi.PartSet{Message: m.ID, Index: i, Part: p}}))
+		}
+		m.Parts = parts
+		if reason != "" {
+			m.Finish = &agentsapi.Finish{Reason: reason}
+			check(t, s.Finish(t.Context(), one, m))
+		}
+		return m
+	}
+	answer("writing", "", agentsapi.Text{Text: "I wi"}, call("a"))
+	answer("ran", agentsapi.StopTools, call("a"), call("b"))
+	answer("some", agentsapi.StopTools, call("a"), call("b"))
+	add(t, s, "some", message(agentsapi.KindResults, agentsapi.Result{Call: "b", Status: agentsapi.StatusOK, Text: "kept"}))
+	answer("cancelled", agentsapi.StopCancelled, call("a"))
+	answer("done", agentsapi.StopDone, agentsapi.Text{Text: "bye"})
+	closed := answer("closed", agentsapi.StopTools, call("a"))
+	add(t, s, "closed", message(agentsapi.KindResults, agentsapi.Result{Call: "a", Status: agentsapi.StatusOK}))
+	check(t, s.CloseCalls(t.Context(), closed.ID))
+	check(t, s.Close())
+
+	s = opened(t, path)
+	lost := func(c agentsapi.Call, ran bool) agentsapi.Result {
+		return agentsapi.Result{Call: c.ID, Status: agentsapi.StatusUnknown, Text: strconv.FormatBool(ran)}
+	}
+	got := must(s.Recover(t.Context(), start.Add(time.Minute), lost))(t)
+	if want := []agentsapi.SessionID{"writing", "ran", "some", "cancelled"}; !slices.Equal(got, want) {
+		t.Errorf("recovered %v, want %v", got, want)
+	}
+	for id, want := range map[agentsapi.SessionID]struct {
+		reason  agentsapi.StopReason
+		results string
+	}{
+		"writing": {agentsapi.StopInterrupted, "a:false"}, "ran": {agentsapi.StopTools, "a:true b:true"}, "some": {agentsapi.StopTools, "b:kept a:true"},
+		"cancelled": {agentsapi.StopCancelled, "a:false"}, "done": {agentsapi.StopDone, ""}, "closed": {agentsapi.StopTools, "a:"},
+	} {
+		history := must(s.History(t.Context(), id))(t)
+		var results []string
+		for _, m := range history[1:] {
+			for _, p := range m.Parts {
+				r := p.(agentsapi.Result)
+				results = append(results, string(r.Call)+":"+r.Text)
+			}
+		}
+		if history[0].Finish.Reason != want.reason || strings.Join(results, " ") != want.results {
+			t.Errorf("%s ended for %q with %v, want %+v", id, history[0].Finish.Reason, results, want)
+		}
+	}
+	if again := must(s.Recover(t.Context(), start, lost))(t); len(again) != 0 {
+		t.Errorf("recovered %v again", again)
+	}
+}
+
+func TestEveryQueryUsesItsIndex(t *testing.T) {
+	if testbuild.Race {
+		t.Skip("the plans share no memory between goroutines; the test gate checks them")
+	}
+	s := fresh(t)
+	check(t, func() error {
+		_, err := s.db.Write.Exec(`
+		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+		INSERT INTO workspaces (id, root, opened) SELECT 'w' || i, '/w' || i, i FROM n WHERE i <= 200;
+		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+		INSERT INTO sessions (id, workspace, parent, title, updated, unattended, session)
+			SELECT 's' || i, 'w' || (i % 200 + 1), CASE WHEN i % 5 = 0 THEN 's' || (i - 1) END, 'title ' || i, i, 0, '{}' FROM n;
+		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000)
+		INSERT INTO messages (session, kind, provider, model, created, keeps, open)
+			SELECT 's' || (i % 300 + 1), 'answer', 'p', 'm', i, CASE WHEN i % 100 = 0 THEN i END, i % 9999 = 0 FROM n;
+		INSERT INTO parts SELECT id, 0, '{}' FROM messages;
+		INSERT INTO deltas SELECT id, 0, 0, 'x' FROM messages WHERE id % 50 = 0;
+		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
+		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
+			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
+		ANALYZE;`)
+		return err
+	}())
+	const list = `[1,2]`
+	for name, tc := range map[string]struct {
+		query string
+		args  []any
+		want  []string
+	}{
+		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
+		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"workspace":             {workspaceSQL, []any{"w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"workspaces":            {workspacesSQL, []any{10}, []string{"SCAN workspaces USING INDEX workspaces_by_opened"}},
+		"session add":           {sessionAddSQL, []any{"x", "w1", "", "t", 1, 0, "{}"}, nil},
+		"session set":           {sessionSetSQL, []any{"t", 1, "{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"setup set":             {setupSetSQL, []any{"{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"session":               {sessionSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"by prefix":             {sessionsByPrefixSQL, []any{"s1", "s2"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id>? AND id<?)"}},
+		"sessions":              {sessionsSQL, []any{9, 9, 10}, []string{"SEARCH sessions USING INDEX sessions_by_updated (updated<?)"}},
+		"sessions of workspace": {sessionsOfWorkspaceSQL, []any{"w1", 9, 9, 10}, []string{"SEARCH sessions USING INDEX sessions_by_workspace (workspace=? AND updated<?)"}},
+		"sessions by title":     {sessionsByTitleSQL, []any{`"title"*`, 9, "", "", 10}, []string{"SCAN t VIRTUAL TABLE INDEX", "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"session place":         {sessionPlaceSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"descendants":           {descendantsSQL, []any{"s1"}, []string{"SEARCH s USING INDEX sessions_by_parent (parent=?)"}},
+		"session delete":        {sessionDeleteSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"children of deleted":   {`DELETE FROM sessions WHERE parent = ?`, []any{"s1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_by_parent (parent=?)"}},
+		"of deleted workspace":  {`DELETE FROM sessions WHERE workspace = ?`, []any{"w1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_of_workspace (workspace=?)"}},
+		"messages of deleted":   {`DELETE FROM messages WHERE session = ?`, []any{"s1"}, []string{"(session=?)"}},
+		"title trigger":         {`DELETE FROM session_titles WHERE rowid = ?`, []any{1}, []string{"SCAN session_titles VIRTUAL TABLE INDEX"}},
+		"seen set":              {seenSetSQL, []any{"s1", "f", "1"}, nil},
+		"seen":                  {seenSQL, []any{"s1", "f"}, []string{"SEARCH seen USING PRIMARY KEY (session=? AND path=?)"}},
+		"usage add":             {usageAddSQL, []any{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, nil},
+		"usage":                 {usageSQL, []any{1, 2, 10}, []string{"SEARCH usage USING INDEX usage_by_time (at>? AND at<?)"}},
+		"message add":           {messageAddSQL, []any{"s1", "answer", "", "", 1, nil, nil, nil, 0, 1}, nil},
+		"message finish":        {messageFinishSQL, []any{"{}", nil, 0, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"message close":         {messageCloseSQL, []any{1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"introduced set":        {introducedSetSQL, []any{"{}", 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"part set":              {partSetSQL, []any{1, 0, "{}"}, nil},
+		"parts clear":           {partsClearSQL, []any{1}, []string{"SEARCH parts USING COVERING INDEX sqlite_autoindex_parts_1 (message=?)"}},
+		"delta add":             {deltaAddSQL, []any{1, 0, 5, "x"}, nil},
+		"deltas clear":          {deltasClearSQL, []any{1, 0}, []string{"SEARCH deltas USING PRIMARY KEY (message=? AND idx=?)"}},
+		"latest messages":       {latestMessagesSQL, []any{"s1", 9, 10}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND id<?)"}},
+		"messages from":         {messagesFromSQL, []any{"s1", 9}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND id>?)"}},
+		"summary":               {summarySQL, []any{"s1"}, []string{"SEARCH messages USING INDEX messages_summaries (session=?)"}},
+		"parts":                 {partsSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=?)"}},
+		"deltas":                {deltasSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH d USING PRIMARY KEY (message=?)"}},
+		"open":                  {openSQL, nil, []string{"SCAN messages USING COVERING INDEX messages_open"}},
+	} {
+		plan := sqlitedbtest.Plan(t, s.db.Write, tc.query, tc.args...)
+		for _, want := range tc.want {
+			if !strings.Contains(plan, want) {
+				t.Errorf("%s plan lacks %q:\n%s", name, want, plan)
+			}
+		}
+		if strings.Contains(plan, "B-TREE") && name != "parts" && name != "deltas" {
+			t.Errorf("%s plan sorts:\n%s", name, plan)
+		}
+		for line := range strings.SplitSeq(plan, "\n") {
+			if line = strings.TrimSpace(line); strings.HasPrefix(line, "SCAN ") && !strings.Contains(line, "INDEX") && line != "SCAN u" && line != "SCAN under" {
+				t.Errorf("%s plan scans a table:\n%s", name, plan)
+			}
+		}
+	}
+}

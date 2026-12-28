@@ -231,10 +231,22 @@ func (m Message) Text() string {
 	return string(out)
 }
 
+// Calls are the tool calls of the message, in order.
+func (m Message) Calls() []Call {
+	var out []Call
+	for _, p := range m.Parts {
+		if c, ok := p.(Call); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // StopReason is why an answer ended.
 type StopReason string
 
-// The reasons. StopLength and StopIncomplete left tool calls that never ran.
+// The reasons. The calls of an answer that ended for another reason than
+// StopTools never ran.
 const (
 	StopDone      StopReason = "done"
 	StopTools     StopReason = "tools"

@@ -1,0 +1,104 @@
+package store
+
+import "github.com/stubbedev/lys/lib/sqlitedb"
+
+var migrations = []sqlitedb.Migration{
+	{Schema: `
+	CREATE TABLE workspaces (
+		num INTEGER PRIMARY KEY,
+		id TEXT NOT NULL,
+		root TEXT NOT NULL,
+		trusted INTEGER NOT NULL DEFAULT 0,
+		opened INTEGER NOT NULL
+	) STRICT;
+	CREATE UNIQUE INDEX workspaces_by_id ON workspaces (id);
+	CREATE UNIQUE INDEX workspaces_by_root ON workspaces (root);
+	CREATE INDEX workspaces_by_opened ON workspaces (opened, num);
+
+	CREATE TABLE sessions (
+		num INTEGER PRIMARY KEY,
+		id TEXT NOT NULL,
+		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+		parent TEXT REFERENCES sessions (id) ON DELETE CASCADE,
+		title TEXT NOT NULL,
+		updated INTEGER NOT NULL,
+		unattended INTEGER NOT NULL,
+		session TEXT NOT NULL,
+		setup TEXT
+	) STRICT;
+	CREATE UNIQUE INDEX sessions_by_id ON sessions (id);
+	CREATE INDEX sessions_by_updated ON sessions (updated, num) WHERE parent IS NULL;
+	CREATE INDEX sessions_by_workspace ON sessions (workspace, updated, num) WHERE parent IS NULL;
+	CREATE INDEX sessions_of_workspace ON sessions (workspace);
+	CREATE INDEX sessions_by_parent ON sessions (parent) WHERE parent IS NOT NULL;
+
+	CREATE VIRTUAL TABLE session_titles USING fts5 (
+		title, content = '', contentless_delete = 1, tokenize = 'unicode61 remove_diacritics 2'
+	);
+	CREATE TRIGGER session_titles_insert AFTER INSERT ON sessions WHEN NEW.parent IS NULL BEGIN
+		INSERT INTO session_titles (rowid, title) VALUES (NEW.num, NEW.title);
+	END;
+	CREATE TRIGGER session_titles_update AFTER UPDATE OF title ON sessions
+	WHEN NEW.parent IS NULL AND NEW.title <> OLD.title BEGIN
+		INSERT OR REPLACE INTO session_titles (rowid, title) VALUES (NEW.num, NEW.title);
+	END;
+	CREATE TRIGGER session_titles_delete AFTER DELETE ON sessions WHEN OLD.parent IS NULL BEGIN
+		DELETE FROM session_titles WHERE rowid = OLD.num;
+	END;
+
+	CREATE TABLE messages (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		provider TEXT NOT NULL,
+		model TEXT NOT NULL,
+		created INTEGER NOT NULL,
+		finish TEXT,
+		sent TEXT,
+		introduced TEXT,
+		keeps INTEGER,
+		open INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX messages_by_session ON messages (session, id);
+	CREATE INDEX messages_summaries ON messages (session, id, keeps) WHERE keeps IS NOT NULL;
+	CREATE INDEX messages_open ON messages (id, session) WHERE open = 1;
+
+	CREATE TABLE parts (
+		message INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+		idx INTEGER NOT NULL,
+		part TEXT NOT NULL,
+		PRIMARY KEY (message, idx)
+	) STRICT;
+	CREATE TABLE deltas (
+		message INTEGER NOT NULL,
+		idx INTEGER NOT NULL,
+		start INTEGER NOT NULL,
+		text TEXT NOT NULL,
+		PRIMARY KEY (message, idx, start),
+		FOREIGN KEY (message, idx) REFERENCES parts (message, idx) ON DELETE CASCADE
+	) STRICT, WITHOUT ROWID;
+
+	CREATE TABLE seen (
+		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		path TEXT NOT NULL,
+		version TEXT NOT NULL,
+		PRIMARY KEY (session, path)
+	) STRICT, WITHOUT ROWID;
+
+	CREATE TABLE usage (
+		id INTEGER PRIMARY KEY,
+		at INTEGER NOT NULL,
+		session TEXT NOT NULL,
+		provider TEXT NOT NULL,
+		model TEXT NOT NULL,
+		input INTEGER NOT NULL,
+		cache_read INTEGER NOT NULL,
+		cache_write INTEGER NOT NULL,
+		output INTEGER NOT NULL,
+		reasoning INTEGER NOT NULL,
+		cost INTEGER NOT NULL,
+		took INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX usage_by_time ON usage (at);
+	`},
+}

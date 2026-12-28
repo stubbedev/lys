@@ -32,7 +32,8 @@ type NewSession struct {
 	Unattended bool `json:"unattended,omitempty"`
 }
 
-// ListSessions asks for sessions, the latest changed first.
+// ListSessions asks for sessions, the latest changed first, or with a Title
+// the latest created.
 type ListSessions struct {
 	// Workspace limits them to one, "" for every workspace.
 	Workspace WorkspaceID `json:"workspace,omitempty"`
