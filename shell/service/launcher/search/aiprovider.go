@@ -50,16 +50,19 @@ type httpAIProvider struct {
 	// headers are those the config adds to a request, read for each one.
 	headers func() (map[string]string, error)
 	http    *http.Client
+	// silence is how long the provider may send nothing.
+	silence time.Duration
 	key     func(context.Context) (string, error)
 }
 
 const (
 	aiDefaultTimeout = 60 * time.Second
 	aiMaxReplyBytes  = 1 << 20
-	aiMaxTokens      = 2048
+	// aiMaxTokens bounds an answer and the thinking before it.
+	aiMaxTokens = 32_000
 )
 
-func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key func(context.Context) (string, error)) (*httpAIProvider, error) {
+func newHTTPAIProvider(cfg config.LauncherAIProvider, silence time.Duration, key func(context.Context) (string, error)) (*httpAIProvider, error) {
 	kind := cfg.Kind.Normalized()
 	model := strings.TrimSpace(cfg.Model)
 	if model == "" {
@@ -94,10 +97,10 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	case config.ProviderOllama:
 		target += "/api/chat"
 	}
-	if timeout <= 0 {
-		timeout = aiDefaultTimeout
+	if silence <= 0 {
+		silence = aiDefaultTimeout
 	}
-	return &httpAIProvider{kind: kind, url: target, model: model, headers: cfg.RequestHeaders, http: &http.Client{Timeout: timeout}, key: key}, nil
+	return &httpAIProvider{kind: kind, url: target, model: model, headers: cfg.RequestHeaders, http: &http.Client{}, silence: silence, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
@@ -137,7 +140,7 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	for k, v := range configured {
 		req.Header.Set(k, v)
 	}
-	resp, err := p.http.Do(req)
+	resp, err := doHeard(p.http, req, p.silence)
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +294,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 				Type        string `json:"type"`
 				Text        string `json:"text"`
 				PartialJSON string `json:"partial_json"`
+				StopReason  string `json:"stop_reason"`
 			} `json:"delta"`
 			Error struct {
 				Message string `json:"message"`
@@ -315,6 +319,10 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 				if b := blocks[ev.Index]; b != nil {
 					b.args.WriteString(ev.Delta.PartialJSON)
 				}
+			}
+		case "message_delta":
+			if err := aiEndings[ev.Delta.StopReason]; err != nil {
+				return AIMessage{}, err
 			}
 		case "error":
 			return AIMessage{}, &aiProviderError{said: ev.Error.Message}
@@ -476,6 +484,7 @@ func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools
 						} `json:"function"`
 					} `json:"tool_calls"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
 			Error struct {
 				Message string `json:"message"`
@@ -511,6 +520,9 @@ func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools
 					}
 				}
 				c.args.WriteString(tc.Function.Arguments)
+			}
+			if err := aiEndings[ch.FinishReason]; err != nil {
+				return AIMessage{}, err
 			}
 		}
 	}
@@ -610,8 +622,8 @@ func (p *httpAIProvider) ollama(ctx context.Context, messages []AIMessage, tools
 					} `json:"function"`
 				} `json:"tool_calls"`
 			} `json:"message"`
-			Done  bool   `json:"done"`
-			Error string `json:"error"`
+			DoneReason string `json:"done_reason"`
+			Error      string `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			return AIMessage{}, err
@@ -631,6 +643,9 @@ func (p *httpAIProvider) ollama(ctx context.Context, messages []AIMessage, tools
 			}
 			args := ollamaArguments(tc.Function.Arguments)
 			calls = append(calls, AIToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: args})
+		}
+		if err := aiEndings[ev.DoneReason]; err != nil {
+			return AIMessage{}, err
 		}
 	}
 	if err := scanner.Err(); err != nil {

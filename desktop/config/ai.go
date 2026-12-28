@@ -37,7 +37,8 @@ type LauncherAIConfig struct {
 	Backends AIBackendList `cfg:"backends"`
 	// Saved AI commands, each a prompt with placeholders.
 	Commands []LauncherAICommand `cfg:"commands"`
-	// Timeout in seconds for each AI request; zero uses 60.
+	// How many seconds a provider may send nothing before a request to it
+	// fails; zero uses 60. An answer still being written has no limit.
 	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
 }
 
@@ -67,8 +68,8 @@ type LauncherAIProvider struct {
 	DefaultModel string `cfg:"default-model"`
 	// Recently used model ids for this provider, newest first.
 	RecentModels []string `cfg:"recent-models"`
-	// Timeout in seconds for requests to this provider; zero uses the
-	// shared timeout.
+	// How many seconds this provider may send nothing before a request to
+	// it fails; zero uses the shared timeout.
 	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
 
 	// Name is the provider id, kept for the launcher's former list shape

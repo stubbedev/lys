@@ -779,7 +779,7 @@ provider is configured and the user asks.
 | `providers` | Providers the launcher can ask, keyed by id. |
 | `backends` | External chat backends the launcher can chat through, keyed by id. |
 | `commands` | Saved AI commands, each a prompt with placeholders. |
-| `timeout-seconds` | Timeout in seconds for each AI request; zero uses 60. |
+| `timeout-seconds` | How many seconds a provider may send nothing before a request to it fails; zero uses 60. An answer still being written has no limit. |
 
 ## LauncherAIModel {#launcher-a-i-model}
 
@@ -807,7 +807,7 @@ config text but the `$NAME` of a header is expanded.
 | `models` | Models known for this provider. |
 | `default-model` | Default model id for this provider; empty uses the first. |
 | `recent-models` | Recently used model ids for this provider, newest first. |
-| `timeout-seconds` | Timeout in seconds for requests to this provider; zero uses the shared timeout. |
+| `timeout-seconds` | How many seconds this provider may send nothing before a request to it fails; zero uses the shared timeout. |
 
 ## LauncherAlias {#launcher-alias}
 

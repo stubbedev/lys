@@ -498,6 +498,10 @@ func aiErrorText(err error) string {
 		return shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
 	case errors.Is(err, context.DeadlineExceeded):
 		return aiRequestFailed("launcher-ai-timeout")
+	case errors.Is(err, errAIAnswerTooLong):
+		return shelllocale.T("launcher-ai-answer-too-long")
+	case errors.Is(err, errAIDeclined):
+		return shelllocale.T("launcher-ai-declined")
 	case errors.Is(err, errAINoPictures):
 		return shelllocale.T("launcher-ai-model-no-pictures")
 	case errors.Is(err, errAIPictureUnreadable):

@@ -4267,7 +4267,7 @@
         "timeout-seconds": {
           "$ref": "#/$defs/uint32",
           "default": 60,
-          "description": "Timeout in seconds for each AI request; zero uses 60."
+          "description": "How many seconds a provider may send nothing before a request to it\nfails; zero uses 60. An answer still being written has no limit."
         }
       },
       "type": "object"
@@ -4342,7 +4342,7 @@
         },
         "timeout-seconds": {
           "default": 0,
-          "description": "Timeout in seconds for requests to this provider; zero uses the\nshared timeout.",
+          "description": "How many seconds this provider may send nothing before a request to\nit fails; zero uses the shared timeout.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"

@@ -19478,7 +19478,8 @@
       "math/rand/v2",
       "net/http/httptest",
       "runtime",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "shell/service/launcher/typetext": {

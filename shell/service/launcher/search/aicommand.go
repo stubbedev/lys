@@ -316,7 +316,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 			s.mu.Unlock()
 			if show != nil {
 				if err != nil {
-					show(s.errorText(err))
+					show(s.failedText(answer, err))
 				} else if answer != "" {
 					show(answer)
 				}
@@ -338,6 +338,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 		s.mu.Unlock()
 
 		var result ChatResult
+		var came string
 		var err error
 		if s.provider != nil && s.provider.backend != nil {
 			chatID := "ai-command:" + s.command
@@ -346,7 +347,11 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 			sess, err = s.provider.backend.Start(ctx, req)
 			if err == nil {
 				result, err = sess.Send(ctx, ChatTurn{Messages: []AIMessage{{Role: "user", Content: s.prompt}}}, func(ev ChatEvent) {
-					if show != nil && ev.Kind == ChatEventText {
+					if ev.Kind != ChatEventText {
+						return
+					}
+					came = ev.Text
+					if show != nil {
 						show(ev.Text)
 					}
 				})
@@ -365,11 +370,14 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 			s.mu.Unlock()
 			return ctx.Err()
 		}
+		if err != nil {
+			result.Answer = came
+		}
 		s.done, s.answer, s.err = true, result.Answer, err
 		s.mu.Unlock()
 		if err != nil {
 			if show != nil {
-				show(s.errorText(err))
+				show(s.failedText(result.Answer, err))
 			}
 			return err
 		}
@@ -380,9 +388,10 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 	}
 }
 
-func (s *aiCommandSession) errorText(err error) string {
+// failedText is what came of the answer before err, and why it ended.
+func (s *aiCommandSession) failedText(came string, err error) string {
 	log.Printf("launcher: AI command %q: %v", s.command, err)
-	return aiErrorText(err)
+	return strings.TrimSpace(came + "\n\n" + aiErrorText(err))
 }
 
 func (s *aiCommandSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {

@@ -324,8 +324,8 @@ func (s *aiChatSession) send(ctx context.Context, snap AIChat, t *aiTurn) (ChatR
 	})
 }
 
-// finish keeps what came of t: the answer, why it failed, or what there
-// was of it when it was stopped. A turn the level's end cut short before
+// finish keeps what came of t: the answer, or what there was of it when it
+// was stopped or failed, and why it failed. A turn the level's end cut short before
 // any of its answer came keeps nothing, and is asked again when the chat
 // opens next.
 func (s *aiChatSession) finish(ctx context.Context, t *aiTurn, result ChatResult, err error) {
@@ -343,7 +343,11 @@ func (s *aiChatSession) finish(ctx context.Context, t *aiTurn, result ChatResult
 		}
 	default:
 		log.Printf("launcher: AI request: %v", err)
-		kept = append(cloneMessages(answeredSteps(t.steps)), AIChatMessage{Role: "error", Content: aiErrorText(err)})
+		kept = cloneMessages(answeredSteps(t.steps))
+		if t.text != "" {
+			kept = append(kept, AIChatMessage{Role: "assistant", Content: t.text, Stopped: true})
+		}
+		kept = append(kept, AIChatMessage{Role: "error", Content: aiErrorText(err)})
 	}
 	if len(kept) > 0 {
 		s.chat.Messages = append(s.chat.Messages, kept...)

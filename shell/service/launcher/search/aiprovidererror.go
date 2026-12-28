@@ -2,6 +2,7 @@ package search
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,21 @@ import (
 
 // aiProviderSaidMax bounds what is shown of a provider's error.
 const aiProviderSaidMax = 512
+
+var (
+	errAIAnswerTooLong = errors.New("the answer reached the length the provider allows")
+	errAIDeclined      = errors.New("the provider declined to answer")
+)
+
+// aiEndings are the reasons a provider gives for ending an answer that is not
+// whole.
+var aiEndings = map[string]error{
+	"max_tokens":                    errAIAnswerTooLong,
+	"model_context_window_exceeded": errAIAnswerTooLong,
+	"length":                        errAIAnswerTooLong,
+	"refusal":                       errAIDeclined,
+	"content_filter":                errAIDeclined,
+}
 
 // aiProviderError is an error a provider answered with.
 type aiProviderError struct {
