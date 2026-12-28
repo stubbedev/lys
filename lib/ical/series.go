@@ -182,6 +182,27 @@ func (e *Entry) over(start Moment) Moment {
 	return Moment{Time: start.Time.Add(e.End.Time.Sub(from.Time)), Kind: start.Kind}
 }
 
+// Entries are what the series is made of: its entry, where it has one, and
+// those of the times that are otherwise.
+func (s *Series) Entries() iter.Seq[*Entry] {
+	return func(yield func(*Entry) bool) {
+		if s.base != nil && !yield(s.base) {
+			return
+		}
+		for _, e := range s.instances() {
+			if !yield(e) {
+				return
+			}
+		}
+	}
+}
+
+// At is the time that id, an Occurrence's ID, names, false for none.
+func (s *Series) At(id Moment) (Occurrence, bool) {
+	o, _, ok := s.at(id)
+	return o, ok
+}
+
 func holds(sorted []int64, v int64) bool {
 	_, ok := slices.BinarySearch(sorted, v)
 	return ok
