@@ -42,6 +42,28 @@ func (d *Document) Parts(section string) []Part {
 	return out
 }
 
+// PartMarks are marks on every part of every section, in reading order.
+func (d *Document) PartMarks() []Mark {
+	if d == nil {
+		return nil
+	}
+	var out []Mark
+	part := 0
+	for _, r := range d.rows {
+		if r.opens {
+			part = 0
+		}
+		if r.section == nil {
+			continue
+		}
+		for range r.content.parts() {
+			out = append(out, Mark{Section: r.section.name, Part: part})
+			part++
+		}
+	}
+	return out
+}
+
 // sectionRows are the rows of the section named, from the first to one
 // past the last; the same twice for a section the document has not.
 func (d *Document) sectionRows(name string) (from, to int) {
@@ -133,9 +155,12 @@ func (p *page) setMark(m Mark) {
 	p.resolveMark()
 	p.selectionChanged()
 	for name, plate := range p.plates {
-		plate.SetState(widget.StateSelected, name == p.marked.section)
+		plate.SetState(widget.StateSelected, p.marked.whole(name))
 	}
 }
+
+// whole reports the section named marked itself, not one of its parts.
+func (m markedPart) whole(name string) bool { return !m.on && name == m.section }
 
 func (p *page) resolveMark() {
 	p.marked = markedPart{}

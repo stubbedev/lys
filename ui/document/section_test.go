@@ -94,6 +94,45 @@ func TestAnUpdateFollowsTheEndOnlyFromTheEnd(t *testing.T) {
 	}
 }
 
+func TestTheEndAskedForBeforeTheFirstLayoutShows(t *testing.T) {
+	s := showSections(t, nil)
+	s.v.SetDocument(nil)
+	sections := conversation(12)
+	s.v.Update(Compose(sections))
+	s.v.End()
+	s.settle()
+	if _, below := s.hidden(sections[len(sections)-1].name); below != 0 {
+		t.Errorf("%d of the last section lies below the view", below)
+	}
+	s.v.End()
+	s.v.Home()
+	s.settle()
+	if above, _ := s.hidden(sections[0].name); above != 0 {
+		t.Errorf("the top asked for last has %d of the first section above it", above)
+	}
+}
+
+func TestAViewAtTheEndStaysThereAsItGrowsShorter(t *testing.T) {
+	s := showSections(t, conversation(12))
+	last := s.v.Document().rows[len(s.v.Document().rows)-1].section.name
+	s.v.End()
+	s.settle()
+	r := s.v.Scroll().Bounds()
+	r.H -= 40
+	s.v.Scroll().Arrange(r)
+	s.v.Scroll().Arrange(r)
+	if _, below := s.hidden(last); below != 0 {
+		t.Errorf("%d of the last section lies below a view that stood at the end", below)
+	}
+	s.v.Home()
+	s.v.Scroll().Arrange(r)
+	r.H -= 40
+	s.v.Scroll().Arrange(r)
+	if above, _ := s.hidden(s.v.Document().rows[0].section.name); above != 0 {
+		t.Errorf("a view at the top moved %d down as it grew shorter", above)
+	}
+}
+
 func TestRevealShowsASectionWholeOrItsStart(t *testing.T) {
 	sections := conversation(12)
 	sections[6] = said("6", slices.Repeat([]string{"a line of a long section"}, 60)...)
@@ -141,6 +180,9 @@ func TestPartsAreTheCodeThePicturesAndTheLinks(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("parts\n%+v\nwant\n%+v", got, want)
 	}
+	if got, want := d.PartMarks(), []Mark{{"second", 0}, {"second", 1}, {"second", 2}}; !slices.Equal(got, want) {
+		t.Errorf("marks on the parts %+v, want %+v", got, want)
+	}
 }
 
 func TestAMarkIsOnTheSectionAndThePartItNames(t *testing.T) {
@@ -149,9 +191,14 @@ func TestAMarkIsOnTheSectionAndThePartItNames(t *testing.T) {
 	}})
 	s := showSections(t, []*Section{said("text", "hello"), code})
 	selected := func(row int) bool { return s.p.layouts[row].plate.HasState(widget.StateSelected) }
-	s.v.Mark(Mark{Section: "code", Part: 1})
-	if !s.p.plates["code"].HasState(widget.StateSelected) || s.p.plates["text"].HasState(widget.StateSelected) {
+	section := func(name string) bool { return s.p.plates[name].HasState(widget.StateSelected) }
+	s.v.Mark(Mark{Section: "code", Part: WholeSection})
+	if !section("code") || section("text") || selected(1) || selected(2) {
 		t.Error("the marked section's plate alone is not the selected one")
+	}
+	s.v.Mark(Mark{Section: "code", Part: 1})
+	if section("code") {
+		t.Error("the section is selected with one of its parts marked")
 	}
 	if selected(1) || !selected(2) {
 		t.Errorf("the first block selected %t, the second %t; want the second alone", selected(1), selected(2))

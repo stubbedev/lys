@@ -144,19 +144,18 @@ type insetProbe struct {
 const probeSize = 1 << 12
 
 // probeInsets reads the padding of every kind of section the document
-// has, and reports whether any changed.
-func (p *page) probeInsets() bool {
-	changed := false
+// has. One that changed leaves the rows laid out by the old to be laid out
+// again.
+func (p *page) probeInsets() {
 	for kind, probe := range p.insetProbes {
 		probe.plate.Arrange(render.Rect{W: probeSize, H: probeSize})
 		in := probe.inner.Bounds()
 		now := render.Insets{Top: in.Y, Left: in.X, Right: probeSize - in.X - in.W, Bottom: probeSize - in.Y - in.H}
 		if p.insets[kind] != now {
 			p.insets[kind] = now
-			changed = true
+			p.insetsChanged = true
 		}
 	}
-	return changed
 }
 
 // probeKinds makes a probe for each kind of section in the document.
@@ -199,7 +198,7 @@ func (p *page) placePlates(r render.Rect) {
 		plate := p.plates[s.name]
 		if plate == nil {
 			plate = p.sectionPlate(s.kind)
-			plate.SetState(widget.StateSelected, s.name == p.marked.section)
+			plate.SetState(widget.StateSelected, p.marked.whole(s.name))
 		}
 		from, to := i, i+1
 		for from > 0 && rows[from-1].section == s {

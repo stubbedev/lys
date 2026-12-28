@@ -159,7 +159,7 @@ func (p *page) scrollTo(y int) bool {
 	if y == off {
 		return false
 	}
-	p.pending = y
+	p.pending, p.toEnd = y, false
 	p.InvalidateLayout()
 	return true
 }

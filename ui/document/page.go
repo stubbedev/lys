@@ -158,6 +158,15 @@ type page struct {
 	// keepsFocus leaves the keyboard focus where it is as a press lands in
 	// the page.
 	keepsFocus bool
+	// insetsChanged is a section's padding changed since the rows were
+	// laid out.
+	insetsChanged bool
+	// stoodAtEnd is the view having stood at the document's end when it was
+	// last arranged, which it keeps to as it grows shorter.
+	stoodAtEnd bool
+	// toEnd is the end asked for, which the next arrange finds: the view may
+	// have no size yet, or another by then.
+	toEnd bool
 }
 
 func newPage(tf widget.TextFace, class string) *page {
@@ -221,6 +230,7 @@ func (p *page) setDocument(d *Document) {
 	p.width, p.estW = -1, -1
 	p.measured, p.lastOff = 0, 0
 	p.anchor, p.within, p.anchorOff, p.anchored, p.hold, p.pending = 0, 0, 0, false, false, -1
+	p.stoodAtEnd, p.toEnd = false, false
 	p.shownFrom, p.shownTo = 0, 0
 	p.sel = selection{}
 	p.groups, p.plates, p.shownPlates, p.hugs = nil, nil, nil, nil
@@ -398,7 +408,7 @@ func (p *page) Measure(axis widget.Axis, forSize int) widget.Sizes {
 // reflow makes every row an estimate again at width w under m, the
 // anchor held. It reuses the height table's arrays.
 func (p *page) reflow(w int, m metrics) {
-	p.width, p.m, p.hugs = w, m, nil
+	p.width, p.m, p.hugs, p.insetsChanged = w, m, nil, false
 	vals := p.heights.vals[:0]
 	for i, r := range p.rows() {
 		vals = append(vals, p.estimate(r, w))
@@ -423,7 +433,8 @@ func (p *page) Arrange(r render.Rect) {
 		p.setKids()
 		return
 	}
-	if m, inset := p.metricsNow(), p.probeInsets(); inset || m != p.m || r.W != p.width {
+	p.probeInsets()
+	if m := p.metricsNow(); p.insetsChanged || m != p.m || r.W != p.width {
 		p.reflow(r.W, m)
 	}
 	rng := p.host.AxisRange(widget.Column)
@@ -468,7 +479,7 @@ func (p *page) end() int {
 	}
 	p.measured = p.heights.total()
 	p.InvalidateLayout()
-	p.pending = max(0, p.measured-view)
+	p.pending, p.toEnd = max(0, p.measured-view), true
 	return p.pending
 }
 
@@ -490,7 +501,8 @@ func (p *page) settle(off, view, extent int) int {
 		}
 		p.pending = -1
 	}
-	atEnd := off > 0 && off+view >= extent
+	atEnd := p.toEnd || off > 0 && (off+view >= extent || p.stoodAtEnd && off == p.anchorOff)
+	p.toEnd = false
 	if !p.anchored || off != p.anchorOff && !p.hold {
 		p.anchor = p.heights.at(off)
 		p.within = off - p.heights.top(p.anchor)
@@ -521,7 +533,7 @@ func (p *page) settle(off, view, extent int) int {
 		}
 		want = (p.heights.top(p.anchor) + p.within + g/2) / g * g
 	}
-	p.anchorOff = want
+	p.anchorOff, p.stoodAtEnd = want, want+view >= p.heights.total()
 	if want != off {
 		x, _ := p.host.Offset()
 		p.host.SetOffset(x, want)

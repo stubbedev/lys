@@ -66,8 +66,8 @@ func (v *View) SetDocument(d *Document) {
 func (v *View) Update(d *Document) { v.page.update(d) }
 
 // Mark shows a section or one of its parts marked, as a list shows its
-// selected row; the zero Mark marks nothing. A marked section's plate, or
-// a marked block of code's, takes the :selected state.
+// selected row; the zero Mark marks nothing. The plate of what is marked,
+// a section or a block of code, takes the :selected state.
 func (v *View) Mark(m Mark) { v.page.setMark(m) }
 
 // Reveal scrolls the least that brings what m names into view, its start
@@ -193,18 +193,24 @@ func (v *View) CodeWork() (shaped, lexed int) {
 
 // PageDown scrolls a view's height but a line down, PageUp up, each
 // reporting whether the view moved.
-func (v *View) PageDown() bool { return v.scrollTo(v.offset() + v.page.pageStep()) }
+func (v *View) PageDown() bool { return v.leaveFor(v.page.offset() + v.page.pageStep()) }
 
 // PageUp scrolls a view's height but a line up.
-func (v *View) PageUp() bool { return v.scrollTo(v.offset() - v.page.pageStep()) }
+func (v *View) PageUp() bool { return v.leaveFor(v.page.offset() - v.page.pageStep()) }
 
 // Home scrolls to the document's top.
-func (v *View) Home() bool { return v.scrollTo(0) }
+func (v *View) Home() bool { return v.leaveFor(0) }
 
 // End scrolls to the document's end.
 func (v *View) End() bool { return v.scrollTo(v.page.end()) }
 
 func (v *View) offset() int { return v.scroll.AxisRange(widget.Column).Offset }
+
+// leaveFor scrolls to y in place of wherever the view was still to go.
+func (v *View) leaveFor(y int) bool {
+	v.page.pending, v.page.toEnd = -1, false
+	return v.scrollTo(y)
+}
 
 func (v *View) scrollTo(y int) bool {
 	before := v.offset()
