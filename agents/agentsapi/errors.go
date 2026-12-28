@@ -1,6 +1,9 @@
 package agentsapi
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // Code tells an error apart for a program.
 type Code string
@@ -17,7 +20,9 @@ const (
 	// CodeSnapshotNeeded is a cursor whose events are gone.
 	CodeSnapshotNeeded Code = "snapshot-needed"
 	// CodeVersion is a client and a service of different protocols.
-	CodeVersion  Code = "version"
+	CodeVersion Code = "version"
+	// CodeClosing is a service that is ending.
+	CodeClosing  Code = "closing"
 	CodeInternal Code = "internal"
 )
 
@@ -58,5 +63,19 @@ var (
 	ErrBusy           = &Error{Code: CodeBusy, Message: "a turn runs"}
 	ErrAnswered       = &Error{Code: CodeAnswered, Message: "already answered"}
 	ErrSnapshotNeeded = &Error{Code: CodeSnapshotNeeded, Message: "the events after this cursor are gone; take a snapshot"}
+	ErrClosing        = &Error{Code: CodeClosing, Message: "the service is ending"}
 	ErrVersion        = &Error{Code: CodeVersion, Message: "the client and the service speak different protocols"}
 )
+
+// AsError is err as it travels: with the code of the *Error in it, else
+// CodeInternal, and all of its words. Nil stays nil.
+func AsError(err error) *Error {
+	if err == nil {
+		return nil
+	}
+	code := CodeInternal
+	if e, ok := errors.AsType[*Error](err); ok {
+		code = e.Code
+	}
+	return &Error{Code: code, Message: err.Error()}
+}
