@@ -16,7 +16,7 @@ const (
 	// refusedSQL and refusedLeftSQL name the kind as problems_refused does,
 	// which a parameter could not.
 	refusedSQL = problemAddSQL + ` ON CONFLICT (calendar, item) WHERE kind = '` + string(calendarapi.Refused) + `'
-		DO UPDATE SET said = excluded.said, summary = excluded.summary`
+		DO UPDATE SET said = excluded.said, summary = excluded.summary WHERE said != excluded.said`
 	refusedLeftSQL = `DELETE FROM problems WHERE calendar = (SELECT id FROM calendars WHERE key = ?) AND kind = '` + string(calendarapi.Refused) + `'
 		AND item NOT IN (SELECT value FROM json_each(?))`
 	problemSQL = `SELECT p.kind, c.key, p.item FROM problems p JOIN calendars c ON c.id = p.calendar WHERE p.id = ?`
@@ -59,7 +59,7 @@ func (s *Store) AddProblem(ctx context.Context, p Problem) error {
 }
 
 // SetRefused has the changes of a calendar that its server refused be those of
-// problems, by their Item, and reports whether there are or were any.
+// problems, by their Item, and reports whether they were others.
 func (s *Store) SetRefused(ctx context.Context, in calendarapi.CalendarID, problems []Problem) (changed bool, err error) {
 	items := make([]itemsync.ID, len(problems))
 	for i, p := range problems {
@@ -69,20 +69,22 @@ func (s *Store) SetRefused(ctx context.Context, in calendarapi.CalendarID, probl
 	if err != nil {
 		return false, err
 	}
-	err = s.db.InTx(ctx, "note what a server refused", func(tx *sql.Tx) error {
-		for _, p := range problems {
-			p.Kind, p.Calendar = calendarapi.Refused, in
-			if _, err := tx.ExecContext(ctx, refusedSQL, p.row()...); err != nil {
-				return err
-			}
-		}
-		done, err := tx.ExecContext(ctx, refusedLeftSQL, in, names)
+	count := func(done sql.Result, err error) error {
 		if err != nil {
 			return err
 		}
 		n, err := done.RowsAffected()
-		changed = n > 0 || len(problems) > 0
+		changed = changed || n > 0
 		return err
+	}
+	err = s.db.InTx(ctx, "note what a server refused", func(tx *sql.Tx) error {
+		for _, p := range problems {
+			p.Kind, p.Calendar = calendarapi.Refused, in
+			if err := count(tx.ExecContext(ctx, refusedSQL, p.row()...)); err != nil {
+				return err
+			}
+		}
+		return count(tx.ExecContext(ctx, refusedLeftSQL, in, names))
 	})
 	return changed, err
 }

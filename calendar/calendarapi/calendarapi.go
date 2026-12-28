@@ -39,6 +39,8 @@ var (
 	ErrNoUndo = dbusx.NewNamedError(errorPrefix+"NoUndo", "nothing to undo")
 	// ErrNotInvited is an answer to what the user is not asked to.
 	ErrNotInvited = dbusx.NewNamedError(errorPrefix+"NotInvited", "not invited")
+	// ErrNoAddress is an invitation of a user who has no address to invite from.
+	ErrNoAddress = dbusx.NewNamedError(errorPrefix+"NoAddress", "no account to invite from")
 	// ErrOutdated is a message older than what the calendar has.
 	ErrOutdated = dbusx.NewNamedError(errorPrefix+"Outdated", "older than what is known")
 	// ErrNoCalendar is a file or a message that holds no calendar.

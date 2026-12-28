@@ -58,7 +58,7 @@ type Occurrence struct {
 	Status     ical.Status
 	// Answer is what the user said to the invitation, "" for none.
 	Answer  ical.Answer
-	Guests  int32
+	Guests  int64
 	Free    bool
 	Private bool
 	Repeats bool
@@ -87,7 +87,7 @@ type Guest struct {
 // 0.
 type Alarm struct {
 	At      Moment
-	Days    int32
+	Days    int64
 	Seconds int64
 	FromEnd bool
 }
@@ -259,7 +259,7 @@ func (c Client) Busy(ctx context.Context, people []string, from, to time.Time) (
 // Imported is what a file brought: how many entries, and what takes them out
 // again.
 type Imported struct {
-	Entries int32
+	Entries int64
 	Undo    Token
 }
 

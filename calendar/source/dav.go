@@ -96,7 +96,7 @@ func (d *DAV) Collections(ctx context.Context) ([]Collection, error) {
 }
 
 // at is the collection at a place.
-func (d *DAV) at(ctx context.Context, place string) (*davsync.Remote, error) {
+func (d *DAV) at(ctx context.Context, place string) (itemsync.Remote, error) {
 	look := func() (dav.Collection, *dav.Account) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -115,51 +115,8 @@ func (d *DAV) at(ctx context.Context, place string) (*davsync.Remote, error) {
 }
 
 // Remote is the calendar at a place, which it finds once it is asked.
-func (d *DAV) Remote(place string) itemsync.Remote { return onDAV{d, place} }
-
-type onDAV struct {
-	server *DAV
-	place  string
-}
-
-func with[T any](ctx context.Context, o onDAV, do func(*davsync.Remote) (T, error)) (T, error) {
-	r, err := o.server.at(ctx, o.place)
-	if err != nil {
-		var none T
-		return none, err
-	}
-	return do(r)
-}
-
-// Changes implements itemsync.Remote.
-func (o onDAV) Changes(ctx context.Context, since itemsync.Token) (itemsync.Changes, error) {
-	return with(ctx, o, func(r *davsync.Remote) (itemsync.Changes, error) { return r.Changes(ctx, since) })
-}
-
-// Fetch implements itemsync.Remote.
-func (o onDAV) Fetch(ctx context.Context, refs []itemsync.Ref) ([]itemsync.Item, error) {
-	return with(ctx, o, func(r *davsync.Remote) ([]itemsync.Item, error) { return r.Fetch(ctx, refs) })
-}
-
-// Find implements itemsync.Remote.
-func (o onDAV) Find(ctx context.Context, name itemsync.Name) (*itemsync.Item, error) {
-	return with(ctx, o, func(r *davsync.Remote) (*itemsync.Item, error) { return r.Find(ctx, name) })
-}
-
-// Create implements itemsync.Remote.
-func (o onDAV) Create(ctx context.Context, name itemsync.Name, c itemsync.Content) (itemsync.Item, error) {
-	return with(ctx, o, func(r *davsync.Remote) (itemsync.Item, error) { return r.Create(ctx, name, c) })
-}
-
-// Replace implements itemsync.Remote.
-func (o onDAV) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
-	return with(ctx, o, func(r *davsync.Remote) (itemsync.Item, error) { return r.Replace(ctx, at, c) })
-}
-
-// Delete implements itemsync.Remote.
-func (o onDAV) Delete(ctx context.Context, at itemsync.Stamp) error {
-	_, err := with(ctx, o, func(r *davsync.Remote) (struct{}, error) { return struct{}{}, r.Delete(ctx, at) })
-	return err
+func (d *DAV) Remote(place string) itemsync.Remote {
+	return Late(func(ctx context.Context) (itemsync.Remote, error) { return d.at(ctx, place) })
 }
 
 // look is how a collection looks. A colour that is none is not told.

@@ -214,6 +214,7 @@ func TestAFolderTellsOfItsChanges(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	changed, done := make(chan struct{}, 100), make(chan error, 1)
 	go func() { done <- source.NewFolder(dir).Watch(ctx, func() { changed <- struct{}{} }) }()
+	<-changed
 	for i := 0; ; i++ {
 		put(t, filepath.Join(dir, "a.ics"), strings.Repeat("x", i))
 		select {

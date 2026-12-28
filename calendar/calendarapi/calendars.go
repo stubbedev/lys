@@ -129,10 +129,12 @@ const (
 	Revived ProblemKind = "revived"
 	// Restored is one deleted here and changed elsewhere, which is back.
 	Restored ProblemKind = "restored"
+	// Unsent is a message to guests or an organizer that could not be sent yet.
+	Unsent ProblemKind = "unsent"
 )
 
 // Problem is a change that did not go as it was made. Text is what the server
-// said, in its words.
+// said, in its words, and At when it was, or when an Unsent one is sent again.
 type Problem struct {
 	ID       int64
 	Kind     ProblemKind
@@ -151,8 +153,8 @@ func (c Client) Problems(ctx context.Context) ([]Problem, error) {
 	return ask[[]Problem](ctx, c, "list the changes that did not go through", "Problems")
 }
 
-// Settle is done with a problem: a Refused change is given up, and any other
-// was only to be known.
+// Settle is done with a problem: a Refused change or an Unsent message is given
+// up, and any other was only to be known.
 func (c Client) Settle(ctx context.Context, id int64) error {
 	return c.tell(ctx, "settle a change that did not go through", "Settle", id)
 }

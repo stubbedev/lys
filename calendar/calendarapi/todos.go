@@ -17,9 +17,9 @@ type Todo struct {
 	Alarms     []Alarm
 	Categories []string
 	// Priority is 1 for the most urgent to 9, 0 for none.
-	Priority int32
+	Priority int64
 	// Percent is how much of it is done.
-	Percent int32
+	Percent int64
 }
 
 // Task is a todo as its list has it. One that repeats is its first time that

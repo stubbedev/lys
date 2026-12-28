@@ -437,6 +437,7 @@ func TestWhatAServerRefusesIsAProblemUntilItTakesIt(t *testing.T) {
 	}
 	set(false)
 	set(true, Problem{Item: "a", Said: "no"}, Problem{Item: "b", Said: "never"})
+	set(false, Problem{Item: "a", Said: "no"}, Problem{Item: "b", Said: "never"})
 	first, err := s.Problems(t.Context(), 1)
 	if err != nil || len(first) != 1 {
 		t.Fatal(first, err)

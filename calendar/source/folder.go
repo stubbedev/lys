@@ -235,14 +235,15 @@ func (f Folder) Delete(_ context.Context, at itemsync.Stamp) error {
 	return denied(os.Remove(path))
 }
 
-// Watch calls changed after files of the folder changed, once for those that
-// did together, until ctx ends.
+// Watch calls changed once it watches the folder, and after files of it
+// changed, once for those that did together, until ctx ends.
 func (f Folder) Watch(ctx context.Context, changed func()) error {
 	w, err := fsd.New(fsd.WithBaseDir(f.dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return fmt.Errorf("watch the calendar folder %s: %w", f.dir, err)
 	}
 	defer func() { _ = w.Close() }()
+	changed()
 	events, errs := w.Events(), w.Errors()
 	for {
 		select {
@@ -250,7 +251,7 @@ func (f Folder) Watch(ctx context.Context, changed func()) error {
 			return nil
 		case e, ok := <-events:
 			if !ok {
-				return nil
+				return fmt.Errorf("watch the calendar folder %s: it ended", f.dir)
 			}
 			if anyFile(e, events) {
 				changed()
