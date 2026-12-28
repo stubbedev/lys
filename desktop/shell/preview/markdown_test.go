@@ -13,6 +13,7 @@ import (
 	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
 
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	uidoc "github.com/stubbedev/lys/ui/document"
@@ -455,5 +456,18 @@ func TestAMarkdownFileOfPicturesOpensAtTheViewsCost(t *testing.T) {
 	v.Close()
 	if held := h.src.Pictures.Held(); held != 0 {
 		t.Errorf("the pictures hold %d bytes once the view lets them go", held)
+	}
+}
+
+func TestATurnedPhotoInMarkdownShowsUpright(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	showMarkdownDir(t, h, v, "![a phone](phone.jpg)\n", map[string][]byte{"phone.jpg": imagedecodetest.OrientedJPEG(t, gradient(60, 20), 6)})
+	pic, ok := v.markdown.Document().Blocks()[0].(uidoc.Picture)
+	if !ok || pic.Image == nil {
+		t.Fatalf("the photo lays out as %#v", v.markdown.Document().Blocks())
+	}
+	if b := pic.Image.Bounds(); b.Dx() != 20 || b.Dy() != 60 || pic.Size != image.Pt(20, 60) {
+		t.Errorf("a 60x20 photo turned once shows as %v of %v, want 20x60", b, pic.Size)
 	}
 }

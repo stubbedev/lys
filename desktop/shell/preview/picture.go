@@ -14,8 +14,11 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/image/draw"
+
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -43,17 +46,22 @@ type markdownPictures struct {
 // resolve fills in the pixels of the pictures in blocks, in place,
 // those of the blocks the quotes and lists in them hold too, leaving a
 // picture it cannot have its description alone.
-func (m *markdownPictures) resolve(blocks []uidoc.Block) {
+func (m *markdownPictures) resolve(blocks []uidoc.Block) { resolvePictures(blocks, m.load) }
+
+// resolvePictures fills in the pictures in blocks, and in the blocks the
+// quotes and lists among them hold, with what load gives for each one's
+// destination.
+func resolvePictures(blocks []uidoc.Block, load func(destination string) (image.Image, image.Point)) {
 	for i, b := range blocks {
 		switch b := b.(type) {
 		case uidoc.Picture:
-			b.Image, b.Size = m.load(b.Destination)
+			b.Image, b.Size = load(b.Destination)
 			blocks[i] = b
 		case uidoc.Quote:
-			m.resolve(b.Blocks)
+			resolvePictures(b.Blocks, load)
 		case uidoc.List:
 			for _, item := range b.Items {
-				m.resolve(item.Blocks)
+				resolvePictures(item.Blocks, load)
 			}
 		}
 	}
@@ -81,7 +89,15 @@ func (m *markdownPictures) load(destination string) (image.Image, image.Point) {
 	if c.picture.free != nil {
 		m.free = append(m.free, c.picture.free)
 	}
-	return c.picture.img, c.picture.size
+	if c.picture.orient == exif.TopLeft {
+		return c.picture.img, c.picture.size
+	}
+	turned, err := upright(c.picture.img, c.picture.orient, c.picture.size)
+	if err != nil {
+		log.Printf("preview: turning %s upright: %v", path, err)
+		return nil, image.Point{}
+	}
+	return turned, c.picture.size
 }
 
 // release lets go of the pictures decoded, once nothing draws them.
@@ -400,4 +416,19 @@ func (p *Pictures) hold(ctx context.Context, d decoding) Content {
 		release()
 	}
 	return Content{info: info, renderer: Image, picture: picture{img: dec.Image, orient: o, size: image.Pt(w, h), free: free}}
+}
+
+// upright is a copy of img, stored turned as orient says, the way up it
+// shows, scaled down to stay within fit.
+func upright(img image.Image, orient exif.Orientation, fit image.Point) (*image.RGBA, error) {
+	b := img.Bounds()
+	w, h := orient.Size(fit.X, fit.Y)
+	stored := image.NewRGBA(image.Rectangle{Max: thumbnail.FitSize(b, w, h)})
+	draw.ApproxBiLinear.Scale(stored, stored.Rect, img, b, draw.Src, nil)
+	if orient == exif.TopLeft {
+		return stored, nil
+	}
+	w, h = orient.Size(stored.Rect.Dx(), stored.Rect.Dy())
+	shown := image.NewRGBA(image.Rect(0, 0, w, h))
+	return shown, orient.Draw(shown, stored)
 }
