@@ -143,11 +143,12 @@ func gateTouchAxis(w Widget, dx, dy *float64) {
 }
 
 // caretWidth is the underscore caret's fallback width when the caret
-// sits past the text's end, and caretBarW the bar's width, the block's
-// least and the underscore's thickness, at scale 1.
+// sits past the text's end, caretBarW the bar's width and caretLineW the
+// block's least width and the underscore's thickness, at scale 1.
 const (
 	caretWidth = 8
-	caretBarW  = 2
+	caretBarW  = 1
+	caretLineW = 2
 )
 
 // caretCluster is the width of the cluster past caret on sh, 0 past
@@ -163,20 +164,20 @@ func caretCluster(sh *render.ShapedText, buf [][2]float64, caret int) (adv int, 
 }
 
 // caretShapeRect is the caret's rect in its CSS shape at x, on the side
-// of x the cluster past the caret lies: the 2px bar, the block as wide
+// of x the cluster past the caret lies: the thin bar, the block as wide
 // as that cluster, the underscore along the text area's bottom. adv is
 // that cluster's width, 0 past the end.
 func caretShapeRect(x, y, h, adv int, leftward bool, shape style.CaretShape) render.Rect {
 	var r render.Rect
 	th := lengths()
-	bar := th.Px(caretBarW)
+	line := th.Px(caretLineW)
 	switch shape {
 	case style.CaretBlock:
-		r = render.Rect{X: x, Y: y, W: max(adv, bar), H: h}
+		r = render.Rect{X: x, Y: y, W: max(adv, line), H: h}
 	case style.CaretUnderscore:
-		r = render.Rect{X: x, Y: y + h - bar, W: max(adv, th.Px(caretWidth)), H: bar}
+		r = render.Rect{X: x, Y: y + h - line, W: max(adv, th.Px(caretWidth)), H: line}
 	default:
-		r = render.Rect{X: x, Y: y, W: bar, H: h}
+		r = render.Rect{X: x, Y: y, W: th.Px(caretBarW), H: h}
 	}
 	if leftward {
 		r.X -= r.W

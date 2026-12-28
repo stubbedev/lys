@@ -95,7 +95,7 @@ func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 		}
 	}
 
-	if !c.step() || !f.caretHidden() {
+	if !c.stepUntil(f.caretHidden) {
 		t.Fatal("the caret did not blink off")
 	}
 	if got := coverageIn(shot(), w, area, green); string(got) != string(placeholderInk) {
@@ -105,7 +105,7 @@ func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 	for _, ch := range f.placeholder {
 		r.Type(ch)
 	}
-	if !c.step() || !f.caretHidden() {
+	if !c.stepUntil(f.caretHidden) {
 		t.Fatal("the caret did not blink off after typing")
 	}
 	if got := coverageIn(shot(), w, area, blue); string(got) != string(placeholderInk) {

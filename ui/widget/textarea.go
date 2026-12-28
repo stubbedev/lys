@@ -1247,10 +1247,7 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 	if st, ok := t.scheme["text"]; ok && st.Color != 0 {
 		textCol = st.Color
 	}
-	caretCol := textCol
-	if v.Has(style.PropCaretColor) {
-		caretCol = v.CaretColor
-	}
+	caretCol := caretColor(v, textCol)
 	if st, ok := t.scheme["cursor"]; ok && st.Color != 0 {
 		caretCol = st.Color
 	}
@@ -1362,8 +1359,8 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 	// has keyboard focus; hidden while the input method hides its
 	// composing caret. Every frame reads the same pan, so a repaint
 	// (blink or otherwise) never jumps it.
-	if r, ok := t.caretRect(); ok && !t.blink.hidden {
-		cv.FillRect(r, caretCol)
+	if r, ok := t.caretRect(); ok {
+		cv.FillRect(r, t.blink.Ink(caretCol))
 	}
 	cv.PopClip(prev)
 }

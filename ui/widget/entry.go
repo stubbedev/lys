@@ -1244,10 +1244,7 @@ func (e *Entry) Paint(cv *render.Canvas) {
 	radii := radiusOr(v, t.Radius)
 	// The text node's color, its own or the field's it inherits.
 	textCol := textInk(e.color, e.text.style(&e.text), v)
-	caretCol := textCol
-	if v.Has(style.PropCaretColor) {
-		caretCol = v.CaretColor
-	}
+	caretCol := caretColor(v, textCol)
 	if !enabled {
 		textCol = scaleAlpha(textCol, disabledFade)
 		caretCol = textCol
@@ -1325,8 +1322,8 @@ func (e *Entry) Paint(cv *render.Canvas) {
 	// entry has keyboard focus (GTK's rule); hidden while the input
 	// method hides its composing caret. Every frame reads the same
 	// offset, so a repaint (blink or otherwise) never jumps it.
-	if r, ok := e.caretRect(sh); ok && !e.blink.hidden {
-		cv.FillRect(r, caretCol)
+	if r, ok := e.caretRect(sh); ok {
+		cv.FillRect(r, e.blink.Ink(caretCol))
 	}
 	cv.PopClip(prev)
 	e.paintIcons(cv)

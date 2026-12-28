@@ -40,7 +40,7 @@ func TestCaretBlinks(t *testing.T) {
 
 	CollectDamage(root)
 	start := clock.now()
-	if !clock.step() || !e.blink.hidden {
+	if !clock.stepUntil(e.blink.Hidden) {
 		t.Fatal("the caret did not blink off after half a cycle")
 	}
 	if got := clock.now().Sub(start); got != caretBlinkTime/2 {
@@ -50,7 +50,7 @@ func TestCaretBlinks(t *testing.T) {
 		t.Errorf("the blink damaged %v, want only the caret %v", rects, caret)
 	}
 	r.Type('!')
-	if e.blink.hidden {
+	if e.blink.Hidden() {
 		t.Error("typing left the caret hidden")
 	}
 
@@ -58,7 +58,7 @@ func TestCaretBlinks(t *testing.T) {
 	for clock.step() {
 		toggles++
 	}
-	if e.blink.hidden {
+	if e.blink.Hidden() {
 		t.Error("the caret stayed hidden after the blink timeout")
 	}
 	if want := int(caretBlinkTimeout/(caretBlinkTime/2)) - 1; toggles < want {
@@ -72,7 +72,7 @@ func TestCaretBlinks(t *testing.T) {
 	if err := r.SetFocus(other); err != nil {
 		t.Fatal(err)
 	}
-	if e.blink.flip.Pending() || e.blink.hidden {
+	if e.blink.flip.Pending() || e.blink.Hidden() {
 		t.Error("the blink outlived the focus")
 	}
 }
@@ -110,7 +110,7 @@ func TestCaretFocusedBeforeHostingDoesNotBlinkUnderReducedMotion(t *testing.T) {
 	clock.host(t, root)
 	AttachAnimations(clock.clock)
 	clock.drive()
-	if e.blink.flips != 0 || e.blink.hidden {
+	if e.blink.flips != 0 || e.blink.Hidden() {
 		t.Errorf("the caret flipped %d times once hosted under reduced motion, want it solid", e.blink.flips)
 	}
 	if clock.scheduled() {
@@ -215,6 +215,56 @@ func TestTypingMovesTheNextFlipAndLaunchesNothing(t *testing.T) {
 	}
 }
 
+// The caret fades out at the end of its on half and back in at the end of
+// its off half, a step at a time, each half as long as a hard blink's.
+func TestCaretFadesBetweenItsPhases(t *testing.T) {
+	clock := pinAnimClock(t)
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
+	root := NewBox(Column, 0, 0).Append(e, false)
+	clock.arrangeTree(t, root, 160, 80)
+	r := &Router{Root: root}
+	if err := r.SetFocus(e); err != nil {
+		t.Fatal(err)
+	}
+	white := render.RGB(255, 255, 255)
+	for half, want := range [][]uint8{{204, 153, 102, 51, 0}, {51, 102, 153, 204, 255}} {
+		start := clock.now()
+		for i, alpha := range want {
+			if !clock.step() {
+				t.Fatal("the blink stopped in its first cycle")
+			}
+			if got := e.blink.Ink(white).A(); got != alpha {
+				t.Errorf("half %d step %d paints alpha %d, want %d", half, i, got, alpha)
+			}
+		}
+		if got := clock.now().Sub(start); got != caretBlinkHalf {
+			t.Errorf("half %d took %v, want %v", half, got, caretBlinkHalf)
+		}
+	}
+	clock.step()
+	r.Type('x')
+	if got := e.blink.Ink(white); got != white {
+		t.Errorf("typing during the fade left the caret at %v, want it solid", got)
+	}
+}
+
+// A caret no caret-color colors is the text's color, softened; one a sheet
+// colors is exactly that.
+func TestCaretColorOfTextAndSheet(t *testing.T) {
+	text := render.RGB(255, 255, 255)
+	for css, want := range map[string]render.Color{
+		"":                                scaleAlpha(text, caretStrength),
+		"entry { caret-color: auto; }":    scaleAlpha(text, caretStrength),
+		"entry { caret-color: #112233; }": render.RGB(0x11, 0x22, 0x33),
+	} {
+		loadCSS(t, css)
+		e := NewEntry(TextFace{Font: testFace(t), Px: 14}, text)
+		if got := caretColor(e.style(e), text); got != want {
+			t.Errorf("%q colors the caret %v, want %v", css, got, want)
+		}
+	}
+}
+
 func TestInputOTPCaretBlinks(t *testing.T) {
 	clock := pinAnimClock(t)
 	o := NewInputOTP(testFace(t), OTPDigits, 6)
@@ -228,7 +278,7 @@ func TestInputOTPCaretBlinks(t *testing.T) {
 	if _, ok := o.caretRect(); !ok {
 		t.Fatal("a focused empty code shows no caret")
 	}
-	if !clock.step() || !o.blink.Hidden() {
+	if !clock.stepUntil(o.blink.Hidden) {
 		t.Fatal("the caret did not blink off after half a cycle")
 	}
 	r.Type('1')

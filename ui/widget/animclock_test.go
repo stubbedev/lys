@@ -86,6 +86,16 @@ func (c *animClock) step() bool {
 	return true
 }
 
+// stepUntil steps until done holds, false when the schedule drains first.
+func (c *animClock) stepUntil(done func() bool) bool {
+	for !done() {
+		if !c.step() {
+			return false
+		}
+	}
+	return true
+}
+
 // drive drains the schedule: every tween runs to its end. Bound so a
 // misbehaving test fails instead of hanging; a spinner's long-horizon
 // rotation never drains and must be stepped by hand.

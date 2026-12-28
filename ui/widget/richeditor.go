@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/urischeme"
-	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
@@ -586,12 +585,9 @@ func (e *RichEditor) Paint(cv *render.Canvas) {
 		ring := max(th.Px(richRuleMin), int(math.Round(e.face.Px/8)))
 		cv.RoundedBorder(r.picture.drawn(), render.Corners{}, render.Insets{Left: ring, Top: ring, Right: ring, Bottom: ring}, th.Accent)
 	}
-	if rect, ok := e.caretRect(); ok && !e.blink.Hidden() {
-		col := textInk(e.color, e.style(e))
-		if v := e.style(e); v.Has(style.PropCaretColor) {
-			col = v.CaretColor
-		}
-		cv.FillRect(rect, col)
+	if rect, ok := e.caretRect(); ok {
+		v := e.style(e)
+		cv.FillRect(rect, e.blink.Ink(caretColor(v, textInk(e.color, v))))
 	}
 }
 

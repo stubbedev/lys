@@ -55,10 +55,8 @@ type InputOTP struct {
 }
 
 // otpSlotSize is a slot's side, otpTextPx its text size, otpGap the
-// gap between groups, otpSeparatorPx the separator's side and otpCaretW
-// the caret's width, at scale 1.
+// gap between groups and otpSeparatorPx the separator's side, at scale 1.
 const (
-	otpCaretW      = 1
 	otpSlotSize    = 36
 	otpTextPx      = 14
 	otpGap         = 8
@@ -247,8 +245,8 @@ func (o *InputOTP) HitTest(p Point) Widget { return o.HitLeaf(o, p) }
 // the input has the focus.
 func (o *InputOTP) Paint(cv *render.Canvas) {
 	o.composite.Paint(cv)
-	if r, ok := o.caretRect(); ok && !o.blink.Hidden() {
-		cv.FillRect(r, Current().Text)
+	if r, ok := o.caretRect(); ok {
+		cv.FillRect(r, o.blink.Ink(caretColor(o.style(o), Current().Text)))
 	}
 }
 
@@ -258,7 +256,7 @@ func (o *InputOTP) caretRect() (render.Rect, bool) {
 	}
 	b := o.slots[o.active()].Bounds()
 	h := b.H * 4 / 9
-	return render.Rect{X: b.X + b.W/2, Y: b.Y + (b.H-h)/2, W: atScale(otpCaretW), H: h}, true
+	return render.Rect{X: b.X + b.W/2, Y: b.Y + (b.H-h)/2, W: atScale(caretBarW), H: h}, true
 }
 
 func (o *InputOTP) repaintCaret() {
