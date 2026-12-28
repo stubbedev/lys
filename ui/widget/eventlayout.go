@@ -68,11 +68,6 @@ func clockMinute(t time.Time) int { return t.Hour()*hourMinutes + t.Minute() }
 // daysBetween is how many days b is after a.
 func daysBetween(a, b Date) int { return int(b.Time().Sub(a.Time()) / (24 * time.Hour)) }
 
-// weekStart is the first day of d's week, weeks starting on first.
-func weekStart(d Date, first time.Weekday) Date {
-	return d.AddDays(-(int(d.Weekday()-first) + weekDays) % weekDays)
-}
-
 // dateSpan is a run of days, both ends part of it.
 type dateSpan struct{ first, last Date }
 

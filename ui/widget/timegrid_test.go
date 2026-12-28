@@ -1,0 +1,581 @@
+package widget
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/ui/anim"
+)
+
+// intent is one thing a view asked its owner for.
+type intent struct {
+	what string
+	id   EventID
+	when EventWhen
+}
+
+// hearIntents records what the view asks for.
+func hearIntents(in *EventIntents) *[]intent {
+	var heard []intent
+	placed := func(what string) func(EventID, EventWhen) {
+		return func(id EventID, when EventWhen) { heard = append(heard, intent{what, id, when}) }
+	}
+	named := func(what string) func(EventID) {
+		return func(id EventID) { heard = append(heard, intent{what: what, id: id}) }
+	}
+	in.OnCreate = func(when EventWhen) { heard = append(heard, intent{what: "create", when: when}) }
+	in.OnMove, in.OnResize, in.OnCopy = placed("move"), placed("resize"), placed("copy")
+	in.OnOpen, in.OnDelete, in.OnToggle = named("open"), named("delete"), named("toggle")
+	in.OnOpenDay = func(day Date) { heard = append(heard, intent{what: "day", when: EventDays{day, day}}) }
+	return &heard
+}
+
+func requireIntents(t *testing.T, got *[]intent, want ...intent) {
+	t.Helper()
+	same := func(a, b intent) bool {
+		return a.what == b.what && a.id == b.id && (a.when == nil && b.when == nil || a.when != nil && b.when != nil && sameTime(a.when, b.when))
+	}
+	if !slices.EqualFunc(*got, want, same) {
+		t.Errorf("asked for %v, want %v", *got, want)
+	}
+	*got = nil
+}
+
+// stage is a view in a frame, with the pointer and the keyboard on it.
+type stage struct {
+	t      *testing.T
+	root   Widget
+	router *Router
+	size   render.Rect
+	at     InputTime
+}
+
+func newStage(t *testing.T, clock *anim.Clock, root Widget, w, h int) *stage {
+	t.Helper()
+	arrangeTreeOn(t, clock, root, w, h)
+	s := &stage{t: t, root: root, router: &Router{Root: root}, size: render.Rect{W: w, H: h}}
+	if err := s.router.SetFocus(root); err != nil {
+		t.Fatal(err)
+	}
+	CollectDamage(root)
+	return s
+}
+
+func (s *stage) frame() {
+	SizeWithin(s.root, Size{W: s.size.W, H: s.size.H})
+	s.root.Arrange(s.size)
+	CollectDamage(s.root)
+}
+
+func (s *stage) press(p Point, mods Mods) {
+	s.at += InputTime(10 * time.Second)
+	s.router.Move(p)
+	s.router.Press(evdev.BTNLeft, p, mods, s.at)
+}
+
+func (s *stage) drag(p Point) {
+	s.router.Move(p)
+	s.frame()
+}
+
+func (s *stage) release(p Point) {
+	s.router.Release(evdev.BTNLeft, p, s.at)
+	s.frame()
+}
+
+func (s *stage) click(p Point) {
+	s.press(p, 0)
+	s.release(p)
+}
+
+func (s *stage) doubleClick(p Point) {
+	s.click(p)
+	s.router.Press(evdev.BTNLeft, p, 0, s.at)
+	s.release(p)
+}
+
+func (s *stage) key(a KeyAction, mods Mods) {
+	s.router.KeyAction(a, mods)
+	s.frame()
+}
+
+func newGridStage(t *testing.T, d *diary, days int) (*stage, *TimeGrid, *[]intent) {
+	t.Helper()
+	g := newDiaryGrid(t, d, days)
+	heard := hearIntents(&g.EventIntents)
+	return newStage(t, stillClock(), g, 1000, 640), g, heard
+}
+
+func middle(r render.Rect) Point { return Point{X: r.X + r.W/2, Y: r.Y + r.H/2} }
+
+func eventCenter(t *testing.T, d interface {
+	EventBounds(EventID) (render.Rect, bool)
+}, id EventID) Point {
+	t.Helper()
+	r, ok := d.EventBounds(id)
+	if !ok {
+		t.Fatalf("%q shows nowhere", id)
+	}
+	return middle(r)
+}
+
+// pointAt is a point at a time of an October day on the grid.
+func pointAt(g *TimeGrid, day, hour, minute int) Point {
+	c := g.column(daysBetween(g.first, october(day)))
+	return Point{X: c.x + c.w/2, Y: g.body.Bounds().Y + g.offsetOf(hour*hourMinutes+minute)}
+}
+
+func TestDraggingEmptyTimeAsksForARange(t *testing.T) {
+	s, g, heard := newGridStage(t, &diary{}, 7)
+	from := pointAt(g, 20, 13, 7)
+	for _, tc := range []struct {
+		name string
+		to   Point
+		mods Mods
+		want EventWhen
+	}{
+		{"down", pointAt(g, 20, 14, 28), 0, octoberAt(t, 20, "13:00", "14:30")},
+		{"up", pointAt(g, 20, 11, 0), 0, octoberAt(t, 20, "11:00", "13:00")},
+		{"with Shift", pointAt(g, 20, 14, 28), ModShift, octoberAt(t, 20, "13:05", "14:30")},
+		{"over midnight", pointAt(g, 21, 11, 0), 0, EventTimes{octoberAt(t, 20, "13:00", "13:00").Start, octoberAt(t, 21, "11:00", "11:00").Start}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s.press(from, tc.mods)
+			s.router.HoldMods(tc.mods)
+			s.drag(tc.to)
+			s.release(tc.to)
+			requireIntents(t, heard, intent{what: "create", when: tc.want})
+			if _, ok := g.DraftBounds(); !ok {
+				t.Error("the range asked for is gone")
+			}
+			g.Refresh()
+			if _, ok := g.DraftBounds(); ok {
+				t.Error("the range asked for stays once the model answered")
+			}
+		})
+	}
+	lane := func(day int) Point { return Point{X: pointAt(g, day, 0, 0).X, Y: g.laneTop() + 4} }
+	s.press(lane(22), 0)
+	s.drag(lane(20))
+	s.release(lane(20))
+	requireIntents(t, heard, intent{what: "create", when: EventDays{october(20), october(22)}})
+}
+
+func TestDraggingAnEventPlacesIt(t *testing.T) {
+	lane := func(g *TimeGrid, day int) Point { return Point{X: pointAt(g, day, 0, 0).X, Y: g.laneTop() + 4} }
+	by := func(g *TimeGrid, id EventID, minutes int) Point {
+		p := eventCenter(t, g, id)
+		return Point{X: p.X, Y: p.Y + g.offsetOf(minutes)}
+	}
+	for _, tc := range []struct {
+		name string
+		id   EventID
+		mods Mods
+		to   func(g *TimeGrid) Point
+		want []intent
+	}{
+		{"later", "gym", 0, func(g *TimeGrid) Point { return by(g, "gym", 62) }, []intent{{"move", "gym", octoberAt(t, 22, "13:30", "14:30")}}},
+		{"later, finely", "gym", ModShift, func(g *TimeGrid) Point { return by(g, "gym", 65) }, []intent{{"move", "gym", octoberAt(t, 22, "13:35", "14:35")}}},
+		{"another day", "gym", 0, func(g *TimeGrid) Point { return Point{X: pointAt(g, 20, 0, 0).X, Y: by(g, "gym", 0).Y} }, []intent{{"move", "gym", octoberAt(t, 20, "12:30", "13:30")}}},
+		{"a copy", "gym", ModAlt, func(g *TimeGrid) Point { return by(g, "gym", 60) }, []intent{{"copy", "gym", octoberAt(t, 22, "13:30", "14:30")}}},
+		{"to the lane", "gym", 0, func(g *TimeGrid) Point { return lane(g, 20) }, []intent{{"move", "gym", EventDays{october(20), october(20)}}}},
+		{"back where it was", "gym", 0, func(g *TimeGrid) Point { return by(g, "gym", 5) }, nil},
+		{"whole days along the lane", "sprint", 0, func(g *TimeGrid) Point {
+			p := eventCenter(t, g, "sprint")
+			return Point{X: p.X + g.column(1).w, Y: p.Y}
+		}, []intent{{"move", "sprint", EventDays{october(20), october(22)}}}},
+		{"out of the lane", "birthday", 0, func(g *TimeGrid) Point { return pointAt(g, 23, 12, 4) }, []intent{{"move", "birthday", octoberAt(t, 23, "12:00", "13:00")}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, g, heard := newGridStage(t, weekDiary(t), 7)
+			g.SetLaneOpen(true)
+			s.frame()
+			from := eventCenter(t, g, tc.id)
+			s.press(from, tc.mods)
+			to := tc.to(g)
+			s.drag(to)
+			s.release(to)
+			requireIntents(t, heard, tc.want...)
+			if len(g.ghosts) != 0 {
+				t.Error("the drag's ghost outlived it")
+			}
+		})
+	}
+}
+
+func TestAltAndShiftCountWhileTheDragLasts(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	from := eventCenter(t, g, "gym")
+	to := Point{X: from.X, Y: from.Y + g.offsetOf(60)}
+	s.press(from, ModAlt)
+	s.drag(to)
+	s.router.HoldMods(0)
+	s.release(to)
+	requireIntents(t, heard, intent{"move", "gym", octoberAt(t, 22, "13:30", "14:30")})
+}
+
+func TestDraggingAnEdgeResizes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		id   EventID
+		from func(r render.Rect) Point
+		by   func(g *TimeGrid) Point
+		want intent
+	}{
+		{"the end", "gym", func(r render.Rect) Point { return Point{X: r.X + 20, Y: r.Y + r.H - 1} }, func(g *TimeGrid) Point { return Point{Y: g.offsetOf(60)} }, intent{"resize", "gym", octoberAt(t, 22, "12:30", "14:30")}},
+		{"the start", "gym", func(r render.Rect) Point { return Point{X: r.X + 20, Y: r.Y + 1} }, func(g *TimeGrid) Point { return Point{Y: -g.offsetOf(60)} }, intent{"resize", "gym", octoberAt(t, 22, "11:30", "13:30")}},
+		{"past the start", "gym", func(r render.Rect) Point { return Point{X: r.X + 20, Y: r.Y + r.H - 1} }, func(g *TimeGrid) Point { return Point{Y: -g.offsetOf(180)} }, intent{"resize", "gym", octoberAt(t, 22, "12:30", "12:45")}},
+		{"the last day", "sprint", func(r render.Rect) Point { return Point{X: r.X + r.W - 1, Y: r.Y + 5} }, func(g *TimeGrid) Point { return Point{X: g.column(1).w} }, intent{"resize", "sprint", EventDays{october(19), october(22)}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, g, heard := newGridStage(t, weekDiary(t), 7)
+			r, _ := g.EventBounds(tc.id)
+			from, by := tc.from(r), tc.by(g)
+			to := Point{X: from.X + by.X, Y: from.Y + by.Y}
+			s.press(from, 0)
+			s.drag(to)
+			s.release(to)
+			requireIntents(t, heard, tc.want)
+		})
+	}
+}
+
+func TestEscapePutsADraggedEventBack(t *testing.T) {
+	for name, motion := range map[string]anim.Motion{"gliding": anim.MotionFull, "at once with reduced motion": anim.MotionReduced} {
+		t.Run(name, func(t *testing.T) {
+			c := pinAnimClock(t)
+			c.clock.SetMotion(motion)
+			g := newDiaryGrid(t, weekDiary(t), 7)
+			heard := hearIntents(&g.EventIntents)
+			s := newStage(t, c.clock, g, 1000, 640)
+			from := eventCenter(t, g, "gym")
+			to := Point{X: from.X - 200, Y: from.Y + 90}
+			s.press(from, 0)
+			s.drag(to)
+			if len(g.ghosts) != 1 {
+				t.Fatalf("the drag draws %d ghosts, want 1", len(g.ghosts))
+			}
+			s.key(KeyDismiss, 0)
+			if gliding := len(g.ghosts) == 1; gliding != motion.Travels() {
+				t.Errorf("the ghost glides back: %v", gliding)
+			}
+			c.tick(c.now().Add(time.Second))
+			s.frame()
+			s.drag(Point{X: to.X + 40, Y: to.Y})
+			s.release(to)
+			requireIntents(t, heard)
+			if len(g.ghosts) != 0 {
+				t.Error("the ghost stayed")
+			}
+			if !g.ConsumeEscape() || g.Selected() != "" {
+				t.Error("the next Escape does not let the selection go")
+			}
+			if g.ConsumeEscape() {
+				t.Error("Escape is taken with nothing to let go of")
+			}
+		})
+	}
+}
+
+func TestAFixedEventStaysPut(t *testing.T) {
+	d := &diary{events: []Event{{ID: "holiday", Title: "Closed", When: octoberAt(t, 21, "11:00", "13:00"), Fixed: true}}}
+	s, g, heard := newGridStage(t, d, 7)
+	from := eventCenter(t, g, "holiday")
+	to := Point{X: from.X, Y: from.Y + 100}
+	s.press(from, 0)
+	s.drag(to)
+	s.release(to)
+	g.Select("holiday")
+	s.key(KeyDown, ModAlt)
+	s.key(KeyDelete, 0)
+	requireIntents(t, heard)
+	s.key(KeyEnter, 0)
+	requireIntents(t, heard, intent{what: "open", id: "holiday"})
+}
+
+func TestADragAtTheEdgeScrollsTheHours(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	from := eventCenter(t, g, "gym")
+	_, before := g.scroll.Offset()
+	bottom := Point{X: from.X, Y: g.scroll.view.Y + g.scroll.view.H - 2}
+	s.press(from, 0)
+	for range 3 {
+		s.drag(bottom)
+	}
+	if _, after := g.scroll.Offset(); after <= before {
+		t.Fatalf("scrolled from %d to %d, want further down", before, after)
+	}
+	s.release(bottom)
+	if len(*heard) != 1 || !(*heard)[0].when.(EventTimes).Start.After(octoberAt(t, 22, "18:00", "18:00").Start) {
+		t.Errorf("asked for %v, want the gym moved to the evening scrolled to", *heard)
+	}
+}
+
+func TestClicksSelectOpenAndCheckOff(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	s.click(eventCenter(t, g, "gym"))
+	if g.Selected() != "gym" {
+		t.Errorf("a click selects %q, want the gym", g.Selected())
+	}
+	requireIntents(t, heard)
+	s.doubleClick(eventCenter(t, g, "gym"))
+	requireIntents(t, heard, intent{what: "open", id: "gym"})
+	parcel := g.views[eventPiece{"parcel", october(22), eventBlock}]
+	s.click(middle(parcel.check.Shifted(parcel.Bounds().X, parcel.Bounds().Y)))
+	requireIntents(t, heard, intent{what: "toggle", id: "parcel"})
+	empty := pointAt(g, 24, 16, 10)
+	s.click(empty)
+	if g.Selected() != "" {
+		t.Error("a click on empty time keeps the selection")
+	}
+	s.doubleClick(empty)
+	requireIntents(t, heard, intent{what: "create", when: octoberAt(t, 24, "16:00", "17:00")})
+	s.click(Point{X: empty.X, Y: g.Bounds().Y + 10})
+	requireIntents(t, heard, intent{what: "day", when: EventDays{october(24), october(24)}})
+}
+
+func TestTheLaneFoldsAndGrows(t *testing.T) {
+	s, g, _ := newGridStage(t, weekDiary(t), 7)
+	folded := g.laneH
+	if g.views[eventPiece{"birthday", october(21), eventBar}].Visible() {
+		t.Fatal("a row past the fold shows")
+	}
+	more := g.laneRect(dateSpan{october(21), october(21)}, timeGridLane-1)
+	s.click(middle(more))
+	if !g.LaneOpen() || g.laneH <= folded {
+		t.Errorf("the lane is open %v, %d high, want it open past %d", g.LaneOpen(), g.laneH, folded)
+	}
+	if !g.views[eventPiece{"birthday", october(21), eventBar}].Visible() {
+		t.Error("the open lane leaves the birthday out")
+	}
+	s.click(middle(g.fold.Bounds()))
+	if g.LaneOpen() || g.laneH != folded {
+		t.Errorf("the lane is open %v, %d high, want it folded at %d", g.LaneOpen(), g.laneH, folded)
+	}
+	_, few, _ := newGridStage(t, &diary{}, 7)
+	if few.fold.Visible() || few.laneH >= folded {
+		t.Error("an empty lane folds, or is as high as a full one")
+	}
+}
+
+func TestZoomKeepsTheTimeUnderThePointer(t *testing.T) {
+	s, g, _ := newGridStage(t, weekDiary(t), 7)
+	at := pointAt(g, 22, 14, 0)
+	zoomed := 0.0
+	g.OnZoom = func(h float64) { zoomed = h }
+	s.router.Move(at)
+	s.router.Axis(0, -2, ModCtrl)
+	s.frame()
+	if g.HourHeight() <= timeGridHour || zoomed != g.HourHeight() {
+		t.Errorf("an hour is %v high, heard %v, want it higher", g.HourHeight(), zoomed)
+	}
+	if got := g.minuteAt(at.Y); max(got-14*60, 14*60-got) > 2 {
+		t.Errorf("the pointer is over %d:%02d, want 14:00", got/60, got%60)
+	}
+	for range 40 {
+		s.router.Axis(0, -1, ModCtrl)
+	}
+	if g.HourHeight() != timeGridHourMax {
+		t.Errorf("zoomed in to %v, want it to stop at %v", g.HourHeight(), timeGridHourMax)
+	}
+	before := g.HourHeight()
+	s.router.Axis(0, 1, 0)
+	if g.HourHeight() != before {
+		t.Error("the wheel alone zooms")
+	}
+}
+
+func TestTheKeyboardWalksTimeAndEvents(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	slot := func(day, hour, minute int) slotTime { return slotTime{october(day), hour*60 + minute} }
+	if g.cursor != slot(21, 10, 0) {
+		t.Fatalf("the keyboard starts at %v, want this hour", g.cursor)
+	}
+	s.key(KeyDown, 0)
+	s.key(KeyRight, 0)
+	if g.cursor != slot(22, 10, 30) {
+		t.Errorf("at %v, want Thursday 10:30", g.cursor)
+	}
+	s.key(KeyEnter, 0)
+	requireIntents(t, heard, intent{what: "create", when: octoberAt(t, 22, "10:30", "11:30")})
+	s.key(KeyDismiss, 0)
+	s.key(KeyDown, ModShift)
+	s.key(KeyDown, ModShift)
+	s.key(KeyEnter, 0)
+	requireIntents(t, heard, intent{what: "create", when: octoberAt(t, 22, "10:30", "11:00")})
+	s.key(KeyDismiss, 0)
+
+	s.key(KeyDown, ModCtrl)
+	if g.Selected() != "gym" {
+		t.Errorf("the next event is %q, want the gym", g.Selected())
+	}
+	s.key(KeyDown, ModCtrl)
+	s.key(KeySpace, 0)
+	requireIntents(t, heard, intent{what: "toggle", id: "parcel"})
+	s.key(KeyUp, ModCtrl)
+	s.key(KeyDown, ModAlt)
+	s.key(KeyDown, ModAlt|ModShift)
+	s.key(KeyLeft, ModAlt)
+	s.key(KeyPriorPage, ModAlt)
+	s.key(KeyDelete, 0)
+	requireIntents(t, heard,
+		intent{"move", "gym", octoberAt(t, 22, "12:45", "13:45")},
+		intent{"resize", "gym", octoberAt(t, 22, "12:30", "13:45")},
+		intent{"move", "gym", octoberAt(t, 21, "12:30", "13:30")},
+		intent{"move", "gym", EventDays{october(22), october(22)}},
+		intent{what: "delete", id: "gym"},
+	)
+	s.key(KeyDown, 0)
+	if g.Selected() != "" || g.cursor.day != october(22) {
+		t.Errorf("an arrow leaves %q selected at %v", g.Selected(), g.cursor)
+	}
+}
+
+func TestWalkingPastTheLastDayMovesOn(t *testing.T) {
+	s, g, _ := newGridStage(t, weekDiary(t), 7)
+	var moved Date
+	g.OnDays = func(first Date) { moved = first }
+	for range 5 {
+		s.key(KeyRight, 0)
+	}
+	if first, _ := g.Days(); first != october(26) || moved != first || g.cursor.day != october(26) {
+		t.Errorf("shows from %v, heard %v, keyboard on %v, want the next week", first, moved, g.cursor.day)
+	}
+	s.key(KeyLeft, 0)
+	if first, _ := g.Days(); first != october(19) {
+		t.Errorf("shows from %v, want the week back", first)
+	}
+}
+
+func TestOtherDaysKeepTheHourInSight(t *testing.T) {
+	s, g, _ := newGridStage(t, weekDiary(t), 7)
+	g.ShowTime(6 * 60)
+	s.frame()
+	_, before := g.scroll.Offset()
+	g.SetDays(october(26), 7)
+	s.frame()
+	if _, after := g.scroll.Offset(); after != before {
+		t.Errorf("scrolled to %d, want %d as before", after, before)
+	}
+}
+
+func TestTheModelIsAskedOnlyForAChange(t *testing.T) {
+	d := weekDiary(t)
+	s, g, _ := newGridStage(t, d, 7)
+	asked := d.asked
+	s.key(KeyDown, 0)
+	g.SetHourHeight(80)
+	g.SetLaneOpen(true)
+	s.frame()
+	s.click(eventCenter(t, g, "gym"))
+	if d.asked != asked {
+		t.Errorf("asked %d times more", d.asked-asked)
+	}
+	d.events = slices.DeleteFunc(d.events, func(e Event) bool { return e.ID == "gym" })
+	g.Refresh()
+	if _, ok := g.EventBounds("gym"); ok || g.Selected() != "" || d.asked != asked+1 {
+		t.Errorf("after the gym went it shows %v, %q is selected, asked %d times", ok, g.Selected(), d.asked-asked)
+	}
+}
+
+func TestTheLineOfNowFollowsTheClock(t *testing.T) {
+	c := pinAnimClock(t)
+	now := diaryNow(t)
+	src := diarySource(t, weekDiary(t))
+	src.Now = func() time.Time { return now }
+	g := NewTimeGrid(diaryText(t), src, october(19), 7)
+	s := newStage(t, c.clock, g, 1000, 640)
+	_, before, _ := g.body.nowAt()
+	past := func() bool { return g.views[eventPiece{"call", october(21), eventBlock}].past }
+	if past() {
+		t.Fatal("a call still to come is past")
+	}
+	now = now.Add(45 * time.Minute)
+	c.tick(c.now().Add(time.Minute))
+	s.root.Arrange(s.size)
+	if _, after, _ := g.body.nowAt(); after-before != g.offsetOf(45) {
+		t.Errorf("the line moved by %d, want %d", after-before, g.offsetOf(45))
+	}
+	if !past() {
+		t.Error("the call is over and not past")
+	}
+	rects, _ := CollectDamage(g)
+	if area := DamageArea(rects); area == 0 || area > 1000*640/4 {
+		t.Errorf("a minute owes %d px, want the line and what it passed", area)
+	}
+}
+
+func TestAGridsEventsReachAssistiveTechnology(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	kids := AppendAccessibleChildren(g, nil)
+	find := func(name string) Widget {
+		for _, k := range kids {
+			if Describe(k).Name == name {
+				return k
+			}
+		}
+		t.Fatalf("nothing is named %q", name)
+		return nil
+	}
+	course := Describe(find("Accessibility course"))
+	if want := "Wednesday, October 21, 2026, 13:00 – 15:30, Online, tentative"; course.Role != RoleListItem || course.Description != want {
+		t.Errorf("the course reads %v %q, want %q", course.Role, course.Description, want)
+	}
+	parcel := find("Collect the parcel")
+	if st := Describe(parcel); st.Role != RoleCheckBox || st.Checked {
+		t.Errorf("the parcel reads %+v, want an open check box", st)
+	}
+	parcel.(AccessibleActivator).AccessibleActivate()
+	requireIntents(t, heard, intent{what: "toggle", id: "parcel"})
+	s.key(KeyDown, ModCtrl)
+	if got := AccessibleFocusOf(g); Describe(got).Name != "Interview" && !Describe(got).Selected {
+		t.Errorf("the focus reads %+v, want the selected event", Describe(got))
+	}
+}
+
+func TestScrollingTheHoursMovesPixels(t *testing.T) {
+	g := newDiaryGrid(t, weekDiary(t), 7)
+	root := NewBox(Column, 0, 0).Append(g, true)
+	g.scroll.ShowBars = false
+	const step = 24
+	moves, painted := movedFrame(t, root, 1000, 640, 120, func() {
+		_, y := g.scroll.Offset()
+		g.scroll.SetOffset(0, y+step)
+	})
+	if len(moves) != 1 || moves[0].DY != -step {
+		t.Fatalf("moves %+v, want the hours moved up by %d", moves, step)
+	}
+	if limit := 1000 * step; painted > limit {
+		t.Errorf("repainted %d px, want the strip of at most %d", painted, limit)
+	}
+}
+
+func TestAStepOfTheHoursAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	g := newDiaryGrid(t, weekDiary(t), 7)
+	r := render.Rect{W: 1000, H: 640}
+	SizeWithin(g, Size{W: r.W, H: r.H})
+	g.Arrange(r)
+	buf := make([]byte, render.Stride(r.W)*r.H)
+	cv := render.New(buf, render.Stride(r.W), r.W, r.H)
+	var damage DamageCollector
+	y := 100
+	step := func() {
+		y = 300 - y
+		g.scroll.SetOffset(0, y)
+		g.Arrange(r)
+		damage.CollectFrame(g)
+		PaintRoot(cv, g)
+	}
+	for range 20 {
+		step()
+	}
+	const budget = 0
+	if allocs := testbuild.AllocsPerRun(50, step); allocs > budget {
+		t.Errorf("a step of the hours allocates %v, budget %d", allocs, budget)
+	}
+}

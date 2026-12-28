@@ -466,8 +466,14 @@ func approxCharPx(tf TextFace) float64 {
 // tnum twin (styledFace), and the size (font-size, else the
 // constructor size).
 func (l *Label) effStyleIn(v *style.Values) (render.Font, float64) {
-	px := fontPx(v, l.sizePx)
-	face, weight := l.face, 0
+	return styledText(l.face, l.sizePx, v)
+}
+
+// styledText is the face and the size the cascade v sets text of base at
+// sizePx in.
+func styledText(base render.Font, sizePx float64, v *style.Values) (render.Font, float64) {
+	px := fontPx(v, sizePx)
+	face, weight := base, 0
 	if v.Has(style.PropFontWeight) {
 		weight = v.FontWeight
 	}
@@ -476,7 +482,7 @@ func (l *Label) effStyleIn(v *style.Values) (render.Font, float64) {
 		if v.Has(style.PropFontFamily) {
 			family = v.FontFamily
 		}
-		if f, ok := resolveFace(family, weight, l.face); ok {
+		if f, ok := resolveFace(family, weight, base); ok {
 			face, weight = f, 0 // the resolver served the weight
 		}
 	}

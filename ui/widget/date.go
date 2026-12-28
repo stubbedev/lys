@@ -40,6 +40,11 @@ func (d Date) AddMonths(n int) Date {
 // FirstOfMonth is the first day of d's month.
 func (d Date) FirstOfMonth() Date { return Date{d.Year, d.Month, 1} }
 
+// WeekStart is the first day of d's week, weeks starting on first.
+func (d Date) WeekStart(first time.Weekday) Date {
+	return d.AddDays(-(int(d.Weekday()-first) + weekDays) % weekDays)
+}
+
 // Weekday is the day of the week.
 func (d Date) Weekday() time.Weekday { return d.Time().Weekday() }
 

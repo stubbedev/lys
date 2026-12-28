@@ -257,7 +257,7 @@ func TestWeeksStartOnTheirFirstDay(t *testing.T) {
 		{time.Sunday, Date{2026, 10, 25}},
 		{time.Saturday, Date{2026, 10, 24}},
 	} {
-		if got := weekStart(Date{2026, 10, 25}, tc.first); got != tc.want {
+		if got := (Date{2026, 10, 25}).WeekStart(tc.first); got != tc.want {
 			t.Errorf("a week from %s starts %s, want %s", tc.first, got, tc.want)
 		}
 	}
@@ -298,20 +298,11 @@ func TestMovesAndResizesKeepWhatTheyShould(t *testing.T) {
 		{"a range of nothing takes a step", spanning(at(24, 600), at(24, 600), 15, zone), timesOf(t, "2026-10-24T10:00:00+02:00", "2026-10-24T10:15:00+02:00")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if !sameWhen(tc.got, tc.want) {
+			if !sameTime(tc.got, tc.want) {
 				t.Errorf("is %v, want %v", tc.got, tc.want)
 			}
 		})
 	}
-}
-
-func sameWhen(a, b EventWhen) bool {
-	ta, timedA := a.(EventTimes)
-	tb, timedB := b.(EventTimes)
-	if timedA && timedB {
-		return ta.Start.Equal(tb.Start) && ta.End.Equal(tb.End)
-	}
-	return a == b
 }
 
 func TestEventsReadInOrder(t *testing.T) {

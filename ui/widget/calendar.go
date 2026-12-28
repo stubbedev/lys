@@ -13,7 +13,7 @@ import (
 // weekday columns and six week rows (a month whose first day lands
 // late spans six weeks), so the calendar never changes height.
 const (
-	calendarCols = 7
+	calendarCols = weekDays
 	calendarRows = 6
 	// calendarRowGap is the space between the week rows, at scale 1.
 	calendarRowGap = 8
