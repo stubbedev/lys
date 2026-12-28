@@ -138,9 +138,10 @@ func (s *Service) Apply(ctx context.Context, accounts []accountsapi.Account) err
 		}
 		return accounts[at], true
 	}
+	before := s.entries()
 	var kept, stopping []entry
 	var moved []accountsapi.ID
-	for _, e := range s.entries() {
+	for _, e := range before {
 		next, ok := configured(e.account.ID)
 		switch {
 		case ok && next.Equal(e.account):
@@ -175,6 +176,9 @@ func (s *Service) Apply(ctx context.Context, accounts []accountsapi.Account) err
 	}
 	s.publish(next)
 	errs = append(errs, s.dropUnconfigured(ctx, accounts))
+	if slices.EqualFunc(before, next, func(a, b entry) bool { return a.engine == b.engine }) {
+		return errors.Join(errs...)
+	}
 	s.emit(mailapi.AccountsChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.AccountsEvent{Accounts: s.list()}))
 	return errors.Join(errs...)
 }

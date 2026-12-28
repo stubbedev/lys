@@ -348,10 +348,12 @@ func TestAnAccountsFileWithAMistakeKeepsTheRunningAccounts(t *testing.T) {
 			t.Fatalf("%s: the store holds %v", name, got)
 		}
 	}
-	f.quiet(t, "a file with a mistake")
+	served := func() int { return strings.Count(f.logs.String(), "serving 1 accounts") }
+	before := served()
 	f.write(t, acct)
-	f.waitAccounts(t, "a")
+	waittest.UntilShowing(t, func() bool { return served() > before }, "the mended file served", f.logs.String)
 	untouched(t, "mending the file", a, seen)
+	f.quiet(t, "a file with a mistake, or the same accounts again,")
 	if f.logs.has("serving 0 accounts") && strings.LastIndex(f.logs.String(), "serving 0 accounts") > strings.Index(f.logs.String(), "serving 1 accounts") {
 		t.Fatalf("a mistake stopped the accounts:\n%s", f.logs.String())
 	}
