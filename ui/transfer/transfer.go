@@ -42,10 +42,12 @@ func ImageMimes() []string { return slices.Clone(imageMimes[:]) }
 // Content is one transfer's payload: the mimes it is offered as, best
 // first, and Write, which writes the bytes for one of them. Write runs
 // off the event loop, possibly several at once, so it must not touch
-// widgets.
+// widgets. Replaced, when set, hears on the event loop that a clipboard the
+// content was written to no longer offers it.
 type Content struct {
-	Mimes []string
-	Write func(mime string, w io.Writer) error
+	Mimes    []string
+	Write    func(mime string, w io.Writer) error
+	Replaced func()
 }
 
 // Empty reports whether c offers nothing.

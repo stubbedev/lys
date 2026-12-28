@@ -121,7 +121,7 @@ func stampOf(info vfs.Info) vfsStamp {
 
 // Undo reverses the last move, rename, trash or copy: run as an [Op],
 // it moves each thing back, restores it from the trash, or removes
-// what the copy made.
+// what the copy made, and gives the Undo that does the operation again.
 //
 // A copy's undo removes exactly what the copy created: every copy it
 // put at a free name (a plain copy, Keep Both, or a copy into its own
@@ -144,6 +144,9 @@ type Undo struct {
 	copies       []copied[stamp]
 	remoteCopies []copied[vfsStamp]
 	mounts       *vfs.Mounts
+	// again is the operation done over: that of a copy or a trash, for the
+	// Undo of its undo, which is nothing but it.
+	again Op
 }
 
 func undoMoves(moves []move, mounts *vfs.Mounts) *Undo {
@@ -164,11 +167,11 @@ func copiesOf[S comparable](done []placed[S]) []copied[S] {
 	return copies
 }
 
-func undoCopies(local []copied[stamp], remote []copied[vfsStamp], mounts *vfs.Mounts) *Undo {
+func (c Copy) undo(local []copied[stamp], remote []copied[vfsStamp]) *Undo {
 	if len(local) == 0 && len(remote) == 0 {
 		return nil
 	}
-	return &Undo{copies: local, remoteCopies: remote, mounts: mounts}
+	return &Undo{copies: local, remoteCopies: remote, mounts: c.Mounts, again: c}
 }
 
 func (c Copy) run(r *runner) (*Undo, error) {
@@ -178,10 +181,10 @@ func (c Copy) run(r *runner) (*Undo, error) {
 	}
 	if anyRemote(append(slices.Clone(c.Sources), c.Dest)...) {
 		done, err := r.transferRemote(c.Mounts, copying, reqs)
-		return undoCopies(nil, copiesOf(done), c.Mounts), err
+		return c.undo(nil, copiesOf(done)), err
 	}
 	done, err := r.transferAll(copying, reqs, c.Links)
-	return undoCopies(copiesOf(done), nil, nil), err
+	return c.undo(copiesOf(done), nil), err
 }
 
 func (m Move) run(r *runner) (*Undo, error) {
@@ -222,18 +225,20 @@ func (u *Undo) run(r *runner) (*Undo, error) {
 		for _, m := range slices.Backward(u.moves) {
 			reqs = append(reqs, request{src: m.to, target: m.from})
 		}
-		_, err := r.transferMoves(u.mounts, reqs)
-		return nil, err
+		moves, err := r.transferMoves(u.mounts, reqs)
+		return undoMoves(moves, u.mounts), err
 	case len(u.copies) > 0:
-		return nil, removeCopies(r, u.copies, r.removeBuilt)
+		return u.redo(removeCopies(r, u.copies, r.removeBuilt))
 	case len(u.remoteCopies) > 0:
-		return nil, removeCopies(r, u.remoteCopies, func(loc string, m made[vfsStamp]) error {
+		return u.redo(removeCopies(r, u.remoteCopies, func(loc string, m made[vfsStamp]) error {
 			fsys, p, err := reach(u.mounts, loc)
 			if err != nil {
 				return err
 			}
 			return r.removeBuiltRemote(fsys, loc, p, m)
-		})
+		}))
+	case len(u.trashed) == 0:
+		return u.again.run(r)
 	}
 	r.begin(int64(len(u.trashed)), 0)
 	for _, it := range slices.Backward(u.trashed) {
@@ -245,7 +250,16 @@ func (u *Undo) run(r *runner) (*Undo, error) {
 		}
 		r.advance(it.Original, 1, 0)
 	}
-	return nil, nil
+	return u.redo(nil)
+}
+
+// redo is what an undo that ended with err leaves to undo in turn: the
+// operation done again, unless part of it still stands.
+func (u *Undo) redo(err error) (*Undo, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &Undo{again: u.again}, nil
 }
 
 // removeCopies removes what each copy made through remove, going on

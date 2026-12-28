@@ -289,23 +289,23 @@ func (t Trash) run(r *runner) (*Undo, error) {
 	var trashed []Item
 	for _, path := range t.Paths {
 		if err := r.ctx.Err(); err != nil {
-			return undoTrash(trashed), fmt.Errorf("trash %s: %w", path, err)
+			return t.undo(trashed), fmt.Errorf("trash %s: %w", path, err)
 		}
 		it, err := t.Bin.trash(path)
 		if err != nil {
-			return undoTrash(trashed), err
+			return t.undo(trashed), err
 		}
 		trashed = append(trashed, it)
 		r.advance(path, 1, 0)
 	}
-	return undoTrash(trashed), nil
+	return t.undo(trashed), nil
 }
 
-func undoTrash(items []Item) *Undo {
+func (t Trash) undo(items []Item) *Undo {
 	if len(items) == 0 {
 		return nil
 	}
-	return &Undo{trashed: items}
+	return &Undo{trashed: items, again: t}
 }
 
 func (b Bin) trash(path string) (Item, error) {

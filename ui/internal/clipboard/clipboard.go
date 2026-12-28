@@ -472,7 +472,11 @@ func (c *Clipboard) dropClaim() {
 	if c.source != nil {
 		c.source.Destroy()
 	}
+	replaced := c.content.Replaced
 	c.source, c.content, c.serial = nil, transfer.Content{}, 0
+	if replaced != nil {
+		replaced()
+	}
 }
 
 // serve writes content's payload for mime to a consumer's fd off the
