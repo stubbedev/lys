@@ -260,7 +260,7 @@ func New(cfg Config) (*View, error) {
 	}
 	th := widget.Current()
 	small := smallPx()
-	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), boxes: boxes{cfg.Image, cfg.Text}}
+	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font, "preview-markdown"), boxes: boxes{cfg.Image, cfg.Text}}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.fade = widget.NewCrossfade(v.visual)
@@ -313,9 +313,10 @@ func (v *View) content() widget.Widget {
 
 // newMarkdown is the view Markdown shows in: its text in font at the
 // body size, bold and italics in the family's own faces, and its code
-// colored as the code view colors code. Its links are inert.
-func newMarkdown(font render.Font) *uidoc.View {
-	md := uidoc.New(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, "preview-markdown")
+// colored as the code view colors code, its widgets of class. Its links
+// are inert.
+func newMarkdown(font render.Font, class string) *uidoc.View {
+	md := uidoc.New(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, class)
 	md.SetVariants(app.FontVariantsOf(font))
 	scheme := widgets.NewCodeScheme()
 	md.SetCodeScheme(scheme.Widget(), scheme.Read)

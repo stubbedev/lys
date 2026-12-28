@@ -67,6 +67,13 @@ func markdownBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []strin
 		blocks = append(blocks, uidoc.Code{Text: yaml, Language: "yaml"})
 		src = rest
 	}
+	body, unknown := bodyBlocks(src, cut)
+	return append(blocks, body...), unknown
+}
+
+// bodyBlocks is markdownBlocks for a text without front matter, its last
+// line whole.
+func bodyBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []string) {
 	m := mdMapper{src: []byte(src)}
 	root := markdownParser.Parse(text.NewReader(m.src))
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
