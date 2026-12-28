@@ -48,32 +48,6 @@ func (p *eventParts) paintDay(cv *render.Canvas, today bool, disc render.Rect, n
 	number.Draw(cv, x, disc.Y+(disc.H-number.LineHeight())/2+int(number.Ascent()+0.5), ink)
 }
 
-// leftOut is how many events a day has no room for, and how it says so.
-type leftOut struct {
-	n    int
-	text string
-}
-
-func leftOuts(counts []int) []leftOut {
-	outs := make([]leftOut, len(counts))
-	for i, n := range counts {
-		if n > 0 {
-			outs[i] = leftOut{n, fmt.Sprintf(TrN("%d more", "%d more", n), n)}
-		}
-	}
-	return outs
-}
-
-func (o leftOut) paint(cv *render.Canvas, face TextFace, box render.Rect) {
-	if o.n == 0 {
-		return
-	}
-	box.X += atScale(eventPadX)
-	box.W -= atScale(eventPadX)
-	text := render.EllipsizeText(face.Font, o.text, EllipsizeEnd, float64(box.W), face.Px)
-	face.Font.DrawAligned(cv, text, box, face.Px, Current().TextMuted, render.AlignStart)
-}
-
 // paintWeekend tints day's column at r where it is a day of the weekend.
 func (p *eventParts) paintWeekend(cv *render.Canvas, day Date, r render.Rect) {
 	if w := day.Weekday(); w != time.Saturday && w != time.Sunday {

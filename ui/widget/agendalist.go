@@ -397,9 +397,7 @@ func (a *AgendaList) dayAt(p Point) (Date, bool) {
 // ClickAt implements Clicker.
 func (a *AgendaList) ClickAt(p Point) {
 	if day, ok := a.dayAt(p); ok {
-		if a.OnOpenDay != nil {
-			a.OnOpenDay(day)
-		}
+		a.openDay(day)
 		return
 	}
 	if v := a.pieceAt(p); v != nil {

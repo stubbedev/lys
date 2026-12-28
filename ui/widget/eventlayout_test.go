@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -228,16 +229,17 @@ func TestDaySpansPackInRows(t *testing.T) {
 	if want := []int{0, 1, 1, 1, 2}; !slices.Equal(rows, want) {
 		t.Fatalf("rows %v, want %v", rows, want)
 	}
+	whole := func(i int) shownRun { return shownRun{i, spans[i], rows[i]} }
 	for _, tc := range []struct {
 		name  string
 		room  int
-		shown []bool
+		shown []shownRun
 		more  []int
 	}{
-		{"room for all", 3, []bool{true, true, true, true, true}, []int{0, 0, 0, 0}},
-		{"one too many on a day", 2, []bool{true, true, true, false, false}, []int{0, 0, 2, 1}},
-		{"a row each", 1, []bool{false, false, false, false, false}, []int{2, 2, 3, 1}},
-		{"none", 0, []bool{false, false, false, false, false}, []int{2, 2, 3, 1}},
+		{"room for all", 3, []shownRun{whole(0), whole(1), whole(2), whole(3), whole(4)}, []int{0, 0, 0, 0}},
+		{"one too many on a day", 2, []shownRun{whole(0), whole(1), whole(2), {3, dateSpan{day(4), day(4)}, 1}}, []int{0, 0, 2, 0}},
+		{"a row each", 1, []shownRun{{3, dateSpan{day(4), day(4)}, 0}}, []int{2, 2, 3, 0}},
+		{"none", 0, nil, []int{2, 2, 3, 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shown, more := foldRows(spans, rows, day(1), 4, tc.room)
@@ -245,6 +247,44 @@ func TestDaySpansPackInRows(t *testing.T) {
 				t.Errorf("shows %v leaving %v, want %v leaving %v", shown, more, tc.shown, tc.more)
 			}
 		})
+	}
+}
+
+func TestADayNeverLeavesOutTheOnlyOneItHasNoRowFor(t *testing.T) {
+	r := rand.New(rand.NewPCG(12, 78))
+	first := Date{2026, 10, 19}
+	for range 2000 {
+		spans := make([]dateSpan, r.IntN(12))
+		for i := range spans {
+			from := r.IntN(weekDays)
+			spans[i] = dateSpan{first.AddDays(from), first.AddDays(from + r.IntN(weekDays-from))}
+		}
+		slices.SortFunc(spans, compareDates)
+		room := 1 + r.IntN(5)
+		shown, more := foldRows(spans, packRows(spans), first, weekDays, room)
+		for i, n := range more {
+			day := first.AddDays(i)
+			taken, held := make([]bool, room), 0
+			for _, run := range shown {
+				if !run.days.meets(dateSpan{day, day}) {
+					continue
+				}
+				if taken[run.row] {
+					t.Fatalf("%v in %d rows: row %d of %v holds two", spans, room, run.row, day)
+				}
+				taken[run.row] = true
+				held++
+			}
+			all := 0
+			for _, s := range spans {
+				if s.meets(dateSpan{day, day}) {
+					all++
+				}
+			}
+			if n == 1 || held+n != all || n > 0 && taken[room-1] {
+				t.Fatalf("%v in %d rows: %v shows %d of %d and leaves out %d", spans, room, day, held, all, n)
+			}
+		}
 	}
 }
 

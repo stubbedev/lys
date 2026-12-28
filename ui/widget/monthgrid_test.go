@@ -2,6 +2,8 @@ package widget
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,23 +76,70 @@ func TestAWeekFoldsWhatItHasNoRoomFor(t *testing.T) {
 			week = w
 		}
 	})
-	const wednesday = 3
+	wednesday := dateSpan{october(21), october(21)}
 	shown := 0
 	for _, p := range week.pieces {
-		if p.view.Visible() && p.days.meets(dateSpan{october(21), october(21)}) {
+		if p.days.meets(wednesday) {
 			shown++
 		}
 	}
 	const all = 8
-	if left := week.more[wednesday].n; left == 0 || shown+left != all {
-		t.Fatalf("Wednesday shows %d and leaves out %d, want %d in all", shown, left, all)
+	i := slices.IndexFunc(week.more, func(m *eventMore) bool { return m.day == wednesday.first })
+	if i < 0 || week.more[i].text != fmt.Sprintf("%d more", all-shown) {
+		t.Fatalf("Wednesday shows %d of %d and leaves out %v", shown, all, week.more)
 	}
-	s.click(middle(week.moreRect(wednesday)))
-	s.click(middle(week.numberRect(wednesday)))
+	s.click(middle(week.more[i].Bounds()))
+	s.click(middle(week.numberRect(daysBetween(week.first, wednesday.first))))
 	day := intent{what: "day", when: EventDays{october(21), october(21)}}
 	requireIntents(t, heard, day, day)
-	if week.more[0].n != 0 {
-		t.Errorf("Sunday leaves out %d", week.more[0].n)
+	if first := week.more[0].day; first == week.first {
+		t.Errorf("Sunday, without events, leaves some out")
+	}
+}
+
+// moreOn is what assistive technology reads of what day leaves out.
+func moreOn(t *testing.T, view Widget, day string) Widget {
+	t.Helper()
+	for _, k := range AppendAccessibleChildren(view, nil) {
+		if d := Describe(k); d.Role == RoleButton && d.Description == day && strings.HasSuffix(d.Name, " more") {
+			return k
+		}
+	}
+	return nil
+}
+
+func TestWhatAMonthLeavesOutIsPressedByAssistiveTechnology(t *testing.T) {
+	_, g, heard := newMonthStage(t, monthDiary(t))
+	more := moreOn(t, g, "Wednesday, October 21, 2026")
+	if more == nil {
+		t.Fatal("what Wednesday leaves out does not read")
+	}
+	more.(AccessibleActivator).AccessibleActivate()
+	requireIntents(t, heard, intent{what: "day", when: EventDays{october(21), october(21)}})
+	if moreOn(t, g, "Thursday, October 8, 2026") != nil {
+		t.Error("a day with room for all leaves some out")
+	}
+	g.OnOpenDay = nil
+	more.(AccessibleActivator).AccessibleActivate()
+	requireIntents(t, heard)
+}
+
+func TestAWeekFillsTheRowsItHasRoomFor(t *testing.T) {
+	s, g, _ := newMonthStage(t, monthDiary(t))
+	for h := 400; h <= 1200; h += 7 {
+		s.size.H = h
+		s.frame()
+		g.eachWeek(func(w *monthWeek) {
+			used := w.Bounds().Y + atScale(monthDayH) + w.room*g.lineH()
+			if left := w.Bounds().Y + w.Bounds().H - used; w.room > 1 && left < 0 || left >= g.lineH() {
+				t.Fatalf("at %d high a week of %d lines leaves %d", h, w.room, left)
+			}
+			for _, k := range w.Children() {
+				if b := boundsOf(k); w.room > 1 && b.Y+b.H > w.Bounds().Y+w.Bounds().H {
+					t.Fatalf("at %d high %v reaches out of its week", h, b)
+				}
+			}
+		})
 	}
 }
 

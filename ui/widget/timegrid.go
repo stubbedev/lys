@@ -73,7 +73,7 @@ type TimeGrid struct {
 	events []Event
 	lane   []laneEvent
 	rows   int
-	more   []leftOut
+	more   []*eventMore
 	views  map[eventPiece]*eventView
 
 	scroll   *Scroll
@@ -107,9 +107,18 @@ type laneEvent struct {
 	view *eventView
 	span dateSpan
 	row  int
-	// folds is whether it shows while the lane is folded.
-	folds bool
+	// shows is when it does.
+	shows laneShows
 }
+
+// laneShows is when an event of the lane shows as it folds.
+type laneShows uint8
+
+const (
+	laneAlways laneShows = iota
+	laneOpen
+	laneFolded
+)
 
 // NewTimeGrid returns a grid of the days from first on, set in tf.
 func NewTimeGrid(tf TextFace, src EventSource, first Date, days int) *TimeGrid {
@@ -239,14 +248,13 @@ func (g *TimeGrid) reload() {
 	g.keepSelected()
 	stale := g.views
 	g.views = make(map[eventPiece]*eventView, len(stale))
-	view := func(e Event, day Date, form eventForm) *eventView {
-		key := eventPiece{e.ID, day, form}
+	view := func(e Event, key eventPiece) *eventView {
 		v, held := stale[key]
 		if held {
 			delete(stale, key)
-			v.show(e, form)
+			v.show(e, key.form)
 		} else {
-			v = newEventView(&g.eventDeck, e, form)
+			v = newEventView(&g.eventDeck, e, key.form)
 		}
 		g.views[key] = v
 		return v
@@ -267,17 +275,18 @@ func (g *TimeGrid) reload() {
 	g.Invalidate()
 }
 
-func (g *TimeGrid) loadLane(view func(Event, Date, eventForm) *eventView) {
+func (g *TimeGrid) loadLane(view func(Event, eventPiece) *eventView) {
 	g.lane = g.lane[:0]
 	shown := g.span()
+	piece := func(e Event, days dateSpan, row int, shows laneShows) laneEvent {
+		v := view(e, eventPiece{e.ID, days.first, eventBar, shows == laneFolded})
+		v.goesOn(days, g.zone)
+		return laneEvent{view: v, span: days, row: row, shows: shows}
+	}
 	for _, e := range g.events {
-		if !g.inLaneOf(e) {
-			continue
+		if g.inLaneOf(e) {
+			g.lane = append(g.lane, piece(e, eventDays(e.When, g.zone).within(shown), 0, laneOpen))
 		}
-		span := eventDays(e.When, g.zone)
-		v := view(e, span.first, eventBar)
-		v.before, v.after = span.first.Before(shown.first), shown.last.Before(span.last)
-		g.lane = append(g.lane, laneEvent{view: v, span: span.within(shown)})
 	}
 	slices.SortStableFunc(g.lane, func(a, b laneEvent) int { return compareDates(a.span, b.span) })
 	spans := make([]dateSpan, len(g.lane))
@@ -285,12 +294,23 @@ func (g *TimeGrid) loadLane(view func(Event, Date, eventForm) *eventView) {
 		spans[i] = l.span
 	}
 	rows := packRows(spans)
-	folds, more := foldRows(spans, rows, g.first, g.days, timeGridLane)
-	g.rows, g.more = 0, leftOuts(more)
+	g.rows = 0
 	for i, row := range rows {
-		g.lane[i].row, g.lane[i].folds = row, folds[i]
+		g.lane[i].row = row
 		g.rows = max(g.rows, row+1)
 	}
+	folded, more := foldRows(spans, rows, g.first, g.days, timeGridLane)
+	for _, run := range folded {
+		if whole := &g.lane[run.at]; run.days == whole.span && run.row == whole.row {
+			whole.shows = laneAlways
+			continue
+		}
+		g.lane = append(g.lane, piece(g.lane[run.at].view.event, run.days, run.row, laneFolded))
+	}
+	for _, m := range g.more {
+		clearParents(m)
+	}
+	g.more = newEventMores(&g.eventDeck, g.first, more, g.showMore)
 }
 
 // inLaneOf reports whether e stands in the lane of whole days.
@@ -355,7 +375,7 @@ func (g *TimeGrid) revealEvent(e Event) {
 	w, timed := e.When.(EventTimes)
 	if !timed || g.inLaneOf(e) {
 		g.cursor.day = day
-		if i := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.view.event.ID == e.ID }); i >= 0 && !g.lane[i].folds {
+		if i := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.view.event.ID == e.ID }); i >= 0 && g.lane[i].shows == laneOpen {
 			g.SetLaneOpen(true)
 		}
 		return
@@ -468,12 +488,17 @@ func (g *TimeGrid) Arrange(r render.Rect) {
 }
 
 func (g *TimeGrid) arrangeLane(open int) {
+	folded := g.opened <= 0
+	for _, m := range g.more {
+		setParents(g, m)
+		m.SetVisible(folded)
+		if folded {
+			ArrangeOwn(m, g.laneRect(dateSpan{m.day, m.day}, timeGridLane-1))
+		}
+	}
 	for _, l := range g.lane {
 		setParents(g, l.view)
-		shows := l.row < open
-		if g.opened <= 0 {
-			shows = l.folds
-		}
+		shows := folded && l.shows != laneOpen || !folded && l.shows != laneFolded && l.row < open
 		l.view.SetVisible(shows)
 		if shows {
 			ArrangeOwn(l.view, g.laneRect(l.span, l.row))
@@ -498,6 +523,9 @@ func (g *TimeGrid) AppendChildren(buf []Widget) []Widget {
 	for _, l := range g.lane {
 		buf = append(buf, l.view)
 	}
+	for _, m := range g.more {
+		buf = append(buf, m)
+	}
 	buf = append(buf, g.fold, g.scroll)
 	for _, gh := range g.ghosts {
 		if gh.view.form == eventBar {
@@ -520,6 +548,11 @@ func (g *TimeGrid) AppendAccessibleChildren(buf []Widget) []Widget {
 	for _, v := range g.pieces() {
 		if v.Visible() {
 			buf = append(buf, v)
+		}
+	}
+	for _, m := range g.more {
+		if m.Visible() {
+			buf = append(buf, m)
 		}
 	}
 	return buf
@@ -586,7 +619,9 @@ func (g *TimeGrid) Paint(cv *render.Canvas) {
 	for _, l := range g.lane {
 		PaintChild(cv, l.view)
 	}
-	g.paintMore(cv)
+	for _, m := range g.more {
+		PaintChild(cv, m)
+	}
 	for _, gh := range g.ghosts {
 		if gh.view.form == eventBar {
 			PaintChild(cv, gh.view)
@@ -628,28 +663,14 @@ func (g *TimeGrid) paintGutter(cv *render.Canvas) {
 	face.Font.DrawAligned(cv, text, box, face.Px, col, render.AlignEnd)
 }
 
-// paintMore says how many events each day of the folded lane leaves out.
-func (g *TimeGrid) paintMore(cv *render.Canvas) {
-	if g.opened > 0 {
+// showMore shows the events the folded lane leaves out of day: the lane
+// opens, or the day does where it has not room for them all.
+func (g *TimeGrid) showMore(day Date) {
+	if g.laneRoom(g.bounds.H) < g.rows && g.OnOpenDay != nil {
+		g.OnOpenDay(day)
 		return
 	}
-	face := g.detailText()
-	for i, out := range g.more {
-		day := g.first.AddDays(i)
-		out.paint(cv, face, g.laneRect(dateSpan{day, day}, timeGridLane-1))
-	}
-}
-
-// moreAt is the day whose events left out are said at p.
-func (g *TimeGrid) moreAt(p Point) (Date, bool) {
-	if g.opened > 0 || !g.overLane(p) {
-		return Date{}, false
-	}
-	day := g.dayAt(p.X)
-	if g.more[daysBetween(g.first, day)].n == 0 {
-		return Date{}, false
-	}
-	return day, g.laneRect(dateSpan{day, day}, timeGridLane-1).Contains(p.X, p.Y)
+	g.SetLaneOpen(true)
 }
 
 // overLane reports whether p is over the day names or the lane, which a

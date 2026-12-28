@@ -2,6 +2,7 @@ package widget
 
 import (
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -57,6 +58,9 @@ type eventPiece struct {
 	id   EventID
 	day  Date
 	form eventForm
+	// folded is whether it stands in for part of its event in the folded
+	// lane alone.
+	folded bool
 }
 
 // eventView is one piece of an event as a view shows it. It is the view's
@@ -112,6 +116,13 @@ func (v *eventView) show(e Event, form eventForm) {
 	v.SetClass("past", v.past)
 	v.SetState(StateSelected, v.deck.isSelected(e.ID))
 	v.Invalidate()
+}
+
+// goesOn tells the view it is the event's piece of days, whether the event
+// goes on around them.
+func (v *eventView) goesOn(days dateSpan, zone *time.Location) {
+	all := eventDays(v.event.When, zone)
+	v.before, v.after = all.first.Before(days.first), days.last.Before(all.last)
 }
 
 // say makes the view say when for its time: a drag shows where it would

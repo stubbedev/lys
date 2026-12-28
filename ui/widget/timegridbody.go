@@ -28,14 +28,14 @@ type placedEvent struct {
 	place columnPlace
 }
 
-func (b *timeBody) load(view func(Event, Date, eventForm) *eventView) {
+func (b *timeBody) load(view func(Event, eventPiece) *eventView) {
 	b.placed = b.placed[:0]
 	for day := range b.grid.days {
 		b.loadDay(day, view)
 	}
 }
 
-func (b *timeBody) loadDay(day int, view func(Event, Date, eventForm) *eventView) {
+func (b *timeBody) loadDay(day int, view func(Event, eventPiece) *eventView) {
 	date, first := b.grid.first.AddDays(day), len(b.placed)
 	for _, e := range b.grid.events {
 		w, timed := e.When.(EventTimes)
@@ -46,10 +46,9 @@ func (b *timeBody) loadDay(day int, view func(Event, Date, eventForm) *eventView
 		if !ok {
 			continue
 		}
-		v := view(e, date, eventBlock)
+		v := view(e, eventPiece{id: e.ID, day: date, form: eventBlock})
 		v.under = b.paintNowIn
-		days := eventDays(w, b.grid.zone)
-		v.before, v.after = days.first.Before(date), date.Before(days.last)
+		v.goesOn(dateSpan{date, date}, b.grid.zone)
 		b.placed = append(b.placed, placedEvent{view: v, day: day, span: seenSpan(span)})
 	}
 	today := b.placed[first:]

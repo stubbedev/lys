@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -332,7 +333,7 @@ func TestClicksSelectOpenAndCheckOff(t *testing.T) {
 	requireIntents(t, heard)
 	s.doubleClick(eventCenter(t, g, "gym"))
 	requireIntents(t, heard, intent{what: "open", id: "gym"})
-	parcel := g.views[eventPiece{"parcel", october(22), eventBlock}]
+	parcel := g.views[eventPiece{"parcel", october(22), eventBlock, false}]
 	s.click(middle(parcel.check.Shifted(parcel.Bounds().X, parcel.Bounds().Y)))
 	requireIntents(t, heard, intent{what: "toggle", id: "parcel"})
 	empty := pointAt(g, 24, 16, 10)
@@ -349,15 +350,14 @@ func TestClicksSelectOpenAndCheckOff(t *testing.T) {
 func TestTheLaneFoldsAndGrows(t *testing.T) {
 	s, g, _ := newGridStage(t, weekDiary(t), 7)
 	folded := g.laneH
-	if g.views[eventPiece{"birthday", october(21), eventBar}].Visible() {
+	if g.views[eventPiece{"birthday", october(21), eventBar, false}].Visible() {
 		t.Fatal("a row past the fold shows")
 	}
-	more := g.laneRect(dateSpan{october(21), october(21)}, timeGridLane-1)
-	s.click(middle(more))
+	s.click(middle(moreAt(g.more, middle(g.laneRect(dateSpan{october(21), october(21)}, timeGridLane-1))).Bounds()))
 	if !g.LaneOpen() || g.laneH <= folded {
 		t.Errorf("the lane is open %v, %d high, want it open past %d", g.LaneOpen(), g.laneH, folded)
 	}
-	if !g.views[eventPiece{"birthday", october(21), eventBar}].Visible() {
+	if !g.views[eventPiece{"birthday", october(21), eventBar, false}].Visible() {
 		t.Error("the open lane leaves the birthday out")
 	}
 	s.click(middle(g.fold.Bounds()))
@@ -367,6 +367,41 @@ func TestTheLaneFoldsAndGrows(t *testing.T) {
 	_, few, _ := newGridStage(t, &diary{}, 7)
 	if few.fold.Visible() || few.laneH >= folded {
 		t.Error("an empty lane folds, or is as high as a full one")
+	}
+}
+
+func TestWhatTheLaneLeavesOutIsPressedByAssistiveTechnology(t *testing.T) {
+	s, g, heard := newGridStage(t, weekDiary(t), 7)
+	const day = "Wednesday, October 21, 2026"
+	more := moreOn(t, g, day)
+	if more == nil {
+		t.Fatal("what Wednesday leaves out does not read")
+	}
+	more.(AccessibleActivator).AccessibleActivate()
+	s.frame()
+	if !g.LaneOpen() || moreOn(t, g, day) != nil {
+		t.Errorf("the lane is open %v, and what it left out still reads", g.LaneOpen())
+	}
+	requireIntents(t, heard)
+}
+
+func TestTheFoldedLaneShowsPartOfAnEventWhereItIsTheOnlyOneLeftOut(t *testing.T) {
+	d := &diary{}
+	for i, days := range []EventDays{{october(19), october(20)}, {october(19), october(20)}, {october(19), october(21)}, {october(19), october(19)}} {
+		d.events = append(d.events, Event{ID: EventID(fmt.Sprint(i)), Title: fmt.Sprint(i), When: days})
+	}
+	s, g, _ := newGridStage(t, d, 7)
+	if len(g.more) != 1 || g.more[0].day != october(19) || g.more[0].text != "2 more" {
+		t.Fatalf("the lane leaves out %+v, want two on Monday", g.more)
+	}
+	last := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.shows == laneFolded })
+	if last < 0 || g.lane[last].span != (dateSpan{october(20), october(20)}) || !g.lane[last].view.before {
+		t.Fatalf("the lane shows %+v folded, want Tuesday of one", g.lane)
+	}
+	g.SetLaneOpen(true)
+	s.frame()
+	if g.lane[last].view.Visible() {
+		t.Error("the open lane shows an event in parts")
 	}
 }
 
@@ -498,7 +533,7 @@ func TestTheLineOfNowFollowsTheClock(t *testing.T) {
 	g := NewTimeGrid(diaryText(t), src, october(19), 7)
 	s := newStage(t, c.clock, g, 1000, 640)
 	_, before, _ := g.body.nowAt()
-	past := func() bool { return g.views[eventPiece{"call", october(21), eventBlock}].past }
+	past := func() bool { return g.views[eventPiece{"call", october(21), eventBlock, false}].past }
 	if past() {
 		t.Fatal("a call still to come is past")
 	}
@@ -604,7 +639,7 @@ func TestTheLineOfNowGoesAroundTheTextOfEvents(t *testing.T) {
 	data := make([]byte, stride*size.H)
 	PaintRoot(render.New(data, stride, size.W, size.H), g)
 	line, ok := g.body.nowLine()
-	review := g.views[eventPiece{"review", october(21), eventBlock}]
+	review := g.views[eventPiece{"review", october(21), eventBlock, false}]
 	if !ok || line.Intersect(review.Bounds()).Empty() {
 		t.Fatalf("the line of now at %v does not cross the review at %v", line, review.Bounds())
 	}

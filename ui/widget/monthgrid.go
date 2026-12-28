@@ -14,7 +14,7 @@ import (
 const (
 	monthTitleH = 44
 	monthNamesH = 24
-	monthDayH   = 28
+	monthDayH   = 26
 	monthColMin = 40
 	monthGap    = 2
 )
@@ -192,9 +192,7 @@ func (g *MonthGrid) pieces() []*eventView {
 	var out []*eventView
 	g.eachWeek(func(w *monthWeek) {
 		for _, p := range w.pieces {
-			if p.view.Visible() {
-				out = append(out, p.view)
-			}
+			out = append(out, p.view)
 		}
 	})
 	return out
@@ -366,11 +364,9 @@ func (g *MonthGrid) appendStyleKids(buf []Widget) []Widget {
 }
 
 // AppendAccessibleChildren implements AccessibleParent: the events in
-// view, rather than the rows they lie in.
+// view and what the days leave out, rather than the rows they lie in.
 func (g *MonthGrid) AppendAccessibleChildren(buf []Widget) []Widget {
-	for _, v := range g.pieces() {
-		buf = append(buf, v)
-	}
+	g.eachWeek(func(w *monthWeek) { buf = w.AppendChildren(buf) })
 	return buf
 }
 
@@ -497,7 +493,7 @@ func (g *MonthGrid) pieceAt(p Point) *eventView {
 		return nil
 	}
 	for _, piece := range w.pieces {
-		if piece.view.Visible() && piece.view.Bounds().Contains(p.X, p.Y) {
+		if piece.view.Bounds().Contains(p.X, p.Y) {
 			return piece.view
 		}
 	}
@@ -512,7 +508,7 @@ func (g *MonthGrid) opensDayAt(p Point) (Date, bool) {
 	}
 	day := g.dayAt(p)
 	i := daysBetween(w.first, day)
-	return day, w.numberRect(i).Contains(p.X, p.Y) || w.more[i].n > 0 && w.moreRect(i).Contains(p.X, p.Y)
+	return day, w.numberRect(i).Contains(p.X, p.Y) || moreAt(w.more, p) != nil
 }
 
 // grab implements dragSite.
@@ -547,7 +543,7 @@ func (g *MonthGrid) ghostsAt(e Event, when EventWhen) []eventGhost {
 			return
 		}
 		gh := eventGhost{form: eventBar, days: days.within(week)}
-		if i := slices.IndexFunc(w.pieces, func(p weekPiece) bool { return p.view.event.ID == e.ID && p.view.Visible() }); i >= 0 {
+		if i := slices.IndexFunc(w.pieces, func(p weekPiece) bool { return p.view.event.ID == e.ID }); i >= 0 {
 			gh.row = w.pieces[i].row
 		}
 		out = append(out, gh)
@@ -570,7 +566,7 @@ func (g *MonthGrid) ClickAt(p Point) {
 		return
 	}
 	if day, ok := g.opensDayAt(p); ok {
-		g.OnOpenDay(day)
+		g.openDay(day)
 		return
 	}
 	if v := g.pieceAt(p); v != nil {
@@ -640,9 +636,7 @@ func (g *MonthGrid) KeyAction(a KeyAction, mods Mods) {
 	case a == KeyEnter:
 		g.ask(EventDays{g.cursor.day, g.cursor.day})
 	case a == KeySpace:
-		if g.OnOpenDay != nil {
-			g.OnOpenDay(g.cursor.day)
-		}
+		g.openDay(g.cursor.day)
 	default:
 		g.dayKey(a, mods&ModShift != 0)
 	}
@@ -728,19 +722,24 @@ func (g *MonthGrid) setCursor(day Date) {
 // monthWeek is a row of a MonthGrid: seven days and their events.
 type monthWeek struct {
 	node
-	grid   *MonthGrid
-	index  int
-	first  Date
+	grid  *MonthGrid
+	index int
+	first Date
+	// events are the week's in the order they pack, days those of it they
+	// cover and rows their lines were there room for all.
+	events []Event
+	days   []dateSpan
+	rows   []int
 	pieces []weekPiece
 	// numbers are the days' numbers, the first of a month with its name.
 	numbers [weekDays]string
-	// room is how many lines more was reckoned for.
+	// room is how many lines pieces and more were laid out for.
 	room int
-	more []leftOut
+	more []*eventMore
 	last arrangement
 }
 
-// weekPiece is an event of a week: the days of it it covers and its line.
+// weekPiece is a piece of an event on show in a week: its days and line.
 type weekPiece struct {
 	view *eventView
 	days dateSpan
@@ -748,7 +747,7 @@ type weekPiece struct {
 }
 
 func newMonthWeek(g *MonthGrid, index int) *monthWeek {
-	w := &monthWeek{grid: g, index: index, first: g.weekAt(index), room: -1, more: make([]leftOut, weekDays)}
+	w := &monthWeek{grid: g, index: index, first: g.weekAt(index), room: -1, events: slices.Clone(g.weeks[index])}
 	week := g.weekSpan(index)
 	for i := range w.numbers {
 		day := w.first.AddDays(i)
@@ -757,22 +756,13 @@ func newMonthWeek(g *MonthGrid, index int) *monthWeek {
 			w.numbers[i] = g.names.ShortMonthName(day.Month) + " " + w.numbers[i]
 		}
 	}
-	events := slices.Clone(g.weeks[index])
 	spanOf := func(e Event) dateSpan { return eventDays(e.When, g.zone).within(week) }
-	slices.SortStableFunc(events, func(a, b Event) int { return compareDates(spanOf(a), spanOf(b)) })
-	spans := make([]dateSpan, len(events))
-	for i, e := range events {
-		spans[i] = spanOf(e)
+	slices.SortStableFunc(w.events, func(a, b Event) int { return compareDates(spanOf(a), spanOf(b)) })
+	w.days = make([]dateSpan, len(w.events))
+	for i, e := range w.events {
+		w.days[i] = spanOf(e)
 	}
-	for i, row := range packRows(spans) {
-		days, form := eventDays(events[i].When, g.zone), eventBar
-		if !fillsDays(events[i].When) && days.first == days.last {
-			form = eventDot
-		}
-		v := newEventView(&g.eventDeck, events[i], form)
-		v.before, v.after = days.first.Before(week.first), week.last.Before(days.last)
-		w.pieces = append(w.pieces, weekPiece{v, spans[i], row})
-	}
+	w.rows = packRows(w.days)
 	return w
 }
 
@@ -795,9 +785,11 @@ func (w *monthWeek) Arrange(r render.Rect) {
 	w.fold(max(1, (r.H-atScale(monthDayH))/lineH))
 	for _, p := range w.pieces {
 		setParents(w, p.view)
-		if p.view.Visible() {
-			ArrangeOwn(p.view, lineRectIn(r, p.days, w.first, p.row, lineH))
-		}
+		ArrangeOwn(p.view, lineRectIn(r, p.days, w.first, p.row, lineH))
+	}
+	for _, m := range w.more {
+		setParents(w, m)
+		ArrangeOwn(m, lineRectIn(r, dateSpan{m.day, m.day}, w.first, w.room-1, lineH))
 	}
 }
 
@@ -807,15 +799,30 @@ func (w *monthWeek) fold(room int) {
 		return
 	}
 	w.room = room
-	spans, rows := make([]dateSpan, len(w.pieces)), make([]int, len(w.pieces))
-	for i, p := range w.pieces {
-		spans[i], rows[i] = p.days, p.row
+	g := w.grid
+	for _, p := range w.pieces {
+		if p.view == g.hovered {
+			g.hovered = nil
+		}
+		clearParents(p.view)
 	}
-	shown, more := foldRows(spans, rows, w.first, weekDays, room)
-	w.more = leftOuts(more)
-	for i, p := range w.pieces {
-		p.view.SetVisible(shown[i])
+	for _, m := range w.more {
+		clearParents(m)
 	}
+	shown, more := foldRows(w.days, w.rows, w.first, weekDays, room)
+	w.pieces = w.pieces[:0]
+	for _, run := range shown {
+		e, form := w.events[run.at], eventBar
+		if days := eventDays(e.When, g.zone); !fillsDays(e.When) && days.first == days.last {
+			form = eventDot
+		}
+		v := newEventView(&g.eventDeck, e, form)
+		v.goesOn(run.days, g.zone)
+		w.pieces = append(w.pieces, weekPiece{v, run.days, run.row})
+	}
+	w.more = newEventMores(&g.eventDeck, w.first, more, g.openDay)
+	restyleChildren(w)
+	MarkA11yChanged()
 	w.Invalidate()
 }
 
@@ -826,6 +833,9 @@ func (w *monthWeek) Children() []Widget { return w.AppendChildren(nil) }
 func (w *monthWeek) AppendChildren(buf []Widget) []Widget {
 	for _, p := range w.pieces {
 		buf = append(buf, p.view)
+	}
+	for _, m := range w.more {
+		buf = append(buf, m)
 	}
 	return buf
 }
@@ -841,13 +851,6 @@ func (*monthWeek) HitTest(Point) Widget { return nil }
 func (w *monthWeek) numberRect(day int) render.Rect {
 	c, side := columnOf(w.bounds, day), atScale(monthDayH)
 	return render.Rect{X: c.x + c.w - side, Y: w.bounds.Y, W: side, H: side}
-}
-
-// moreRect is where a day says how many events it leaves out: the last
-// line it has room for.
-func (w *monthWeek) moreRect(day int) render.Rect {
-	at := w.first.AddDays(day)
-	return lineRectIn(w.bounds, dateSpan{at, at}, w.first, w.room-1, w.grid.lineH())
 }
 
 // Paint implements Widget.
@@ -868,9 +871,8 @@ func (w *monthWeek) Paint(cv *render.Canvas) {
 	for _, p := range w.pieces {
 		PaintChild(cv, p.view)
 	}
-	face := g.detailText()
-	for i, out := range w.more {
-		out.paint(cv, face, w.moreRect(i))
+	for _, m := range w.more {
+		PaintChild(cv, m)
 	}
 	if i := daysBetween(w.first, g.cursor.day); g.keyed() && g.selected == "" && len(g.ghosts) == 0 && i >= 0 && i < weekDays {
 		c := columnOf(w.bounds, i)

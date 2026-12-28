@@ -123,18 +123,12 @@ func (g *TimeGrid) ClickAt(p Point) {
 	if g.drag.moved || g.drag.spent {
 		return
 	}
-	if day, ok := g.moreAt(p); ok {
-		if g.laneRoom(g.bounds.H) < g.rows && g.OnOpenDay != nil {
-			g.OnOpenDay(day)
-			return
-		}
-		g.SetLaneOpen(true)
+	if m := moreAt(g.more, p); m != nil {
+		m.AccessibleActivate()
 		return
 	}
 	if g.overHead(p) {
-		if g.OnOpenDay != nil {
-			g.OnOpenDay(g.dayAt(p.X))
-		}
+		g.openDay(g.dayAt(p.X))
 		return
 	}
 	if v := g.pieceAt(p); v != nil {

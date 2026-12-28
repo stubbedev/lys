@@ -235,30 +235,58 @@ func compareDates(a, b dateSpan) int {
 	return cmp.Or(a.first.Compare(b.first), b.last.Compare(a.last))
 }
 
+// shownRun is a run of the days of span at in a list of them, shown in row.
+type shownRun struct {
+	at   int
+	days dateSpan
+	row  int
+}
+
 // foldRows says what of spans, in the rows packRows gave them, shows in
-// room rows over the days from first on: whether each does, and how many
-// each day leaves out. A day leaving any out gives its last row to saying
-// so.
-func foldRows(spans []dateSpan, rows []int, first Date, days, room int) (shown []bool, more []int) {
-	shown, more = make([]bool, len(spans)), make([]int, days)
+// room rows over days days from first on, in order, and how many each day
+// leaves out. A day leaving out more than one gives its last row to saying
+// so; the only one a day has no row for takes that row there itself.
+func foldRows(spans []dateSpan, rows []int, first Date, days, room int) (shown []shownRun, more []int) {
+	more = make([]int, days)
+	daysOf := func(s dateSpan) (from, to int) {
+		return max(0, daysBetween(first, s.first)), min(days-1, daysBetween(first, s.last))
+	}
 	crowded := make([]bool, days)
-	each := func(s dateSpan, visit func(day int)) {
-		for day := max(0, daysBetween(first, s.first)); day <= min(days-1, daysBetween(first, s.last)); day++ {
-			visit(day)
+	for i, s := range spans {
+		for from, to := daysOf(s); rows[i] >= room && from <= to; from++ {
+			crowded[from] = true
+		}
+	}
+	whole := make([]bool, len(spans))
+	for i, s := range spans {
+		from, to := daysOf(s)
+		whole[i] = rows[i] < room && (rows[i] < room-1 || !slices.Contains(crowded[from:to+1], true))
+		for ; !whole[i] && from <= to; from++ {
+			more[from]++
 		}
 	}
 	for i, s := range spans {
-		if rows[i] >= room {
-			each(s, func(day int) { crowded[day] = true })
+		if whole[i] {
+			shown = append(shown, shownRun{i, s, rows[i]})
+			continue
+		}
+		open := false
+		for from, to := daysOf(s); room > 0 && from <= to; from++ {
+			day := first.AddDays(from)
+			switch {
+			case more[from] > 1:
+				open = false
+			case open:
+				shown[len(shown)-1].days.last = day
+			default:
+				open = true
+				shown = append(shown, shownRun{i, dateSpan{day, day}, room - 1})
+			}
 		}
 	}
-	for i, s := range spans {
-		shown[i] = rows[i] < room
-		if rows[i] == room-1 {
-			each(s, func(day int) { shown[i] = shown[i] && !crowded[day] })
-		}
-		if !shown[i] {
-			each(s, func(day int) { more[day]++ })
+	for day, n := range more {
+		if n == 1 && room > 0 {
+			more[day] = 0
 		}
 	}
 	return shown, more

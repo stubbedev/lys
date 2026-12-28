@@ -149,6 +149,7 @@ box.AttachStylesheet(widget.NewStylesheet(css, widget.StylePriorityApplication))
   `event` nodes with the classes `tentative`, `declined`, `busy`, `done`
   and `past`, `lifted` while they are dragged away and `dragging` for what
   is dragged; a declared background or colour wins over the calendar's.
+  What a day has no room for is a `more` node.
   The views' `.title`, `.heading`, `.hours`, `.today`, `.weekend` and
   `.now` colour what they draw around them.
 - **Popovers** are `popover.background` nodes styled as children of the

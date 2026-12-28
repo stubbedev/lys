@@ -261,6 +261,12 @@ func (d *eventDeck) open(id EventID) {
 	}
 }
 
+func (d *eventDeck) openDay(day Date) {
+	if d.OnOpenDay != nil {
+		d.OnOpenDay(day)
+	}
+}
+
 func (d *eventDeck) toggle(e Event) {
 	if e.Todo != TodoNone && d.OnToggle != nil {
 		d.OnToggle(e.ID)
