@@ -79,6 +79,91 @@ row:hover > .launcher-search-row,
 .launcher-search-notice {
   color: var(--status-error);
 }
+.launcher-search-notice.confirmed {
+  color: var(--accent);
+}
+.launcher-chat-title {
+  font-weight: 600;
+}
+.launcher-chat-icon {
+  color: var(--fg-muted);
+}
+.launcher-chat-context.exceeded,
+.launcher-chat-failed-text,
+.launcher-chat-call-failed-text {
+  color: var(--status-error);
+}
+.launcher-chat {
+  background: transparent;
+}
+.launcher-chat-section {
+  padding: calc(8px * var(--global-scale)) calc(12px * var(--global-scale));
+  border: 1px solid transparent;
+  border-radius: calc(12px * var(--global-scale));
+}
+.launcher-chat-section:selected {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.launcher-chat-asked {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.launcher-chat-asked:selected {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.launcher-chat-call,
+.launcher-chat-call-failed {
+  padding: calc(3px * var(--global-scale)) calc(12px * var(--global-scale));
+}
+.launcher-chat-call-text {
+  color: var(--fg-muted);
+}
+.launcher-chat-failed {
+  background-color: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.launcher-chat-code:selected {
+  outline: 2px solid var(--accent);
+}
+.launcher-chat-code-bar {
+  color: var(--fg-muted);
+}
+.launcher-chat-code-button {
+  background: transparent;
+  color: var(--fg-muted);
+}
+.launcher-chat-code-button:hover {
+  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  color: var(--fg-default);
+}
+.launcher-chat-editing {
+  color: var(--accent);
+}
+.launcher-chat-composer {
+  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg-default) 12%, transparent);
+  border-radius: calc(14px * var(--global-scale));
+}
+.launcher-chat-field,
+.launcher-chat-field:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: 0;
+  min-height: 0;
+  color: var(--fg-default);
+  caret-color: var(--fg-default);
+}
+.launcher-chat-field > text > placeholder {
+  color: var(--fg-muted);
+}
+.launcher-chat-send {
+  background-color: var(--accent);
+  color: var(--fg-on-accent);
+}
+.launcher-chat-send:hover {
+  background-color: color-mix(in srgb, var(--accent) 85%, var(--fg-default));
+}
 .launcher-wallpaper-grid {
   padding: calc(8px * var(--global-scale));
 }

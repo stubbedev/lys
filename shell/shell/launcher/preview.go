@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -54,6 +55,7 @@ type previewPane struct {
 	facts   *widget.Box
 	rows    []factRow
 	summary *rowSummary
+	chat    *transcript
 	font    render.Font
 	// level is the slider a row's level shows in, built the first time a
 	// row has one; setLevel applies what it is dragged to.
@@ -124,6 +126,8 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.box.Append(p.file.Root(), false)
 	p.box.Append(p.image, true)
 	p.box.Append(p.code, true)
+	p.chat = newTranscript(d, px, spawn, copyTo(d.Copy))
+	p.box.Append(p.chat.view.Widget(), true)
 	p.box.Append(p.lines.box, false)
 	p.box.Append(p.facts, false)
 	p.box.Append(p.summary.box, false)
@@ -136,6 +140,7 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 // sources.
 func (p *previewPane) showFile(path string, sources preview.Sources) {
 	p.sources.Store(&sources)
+	p.closeChat()
 	p.showLevel(nil)
 	p.image.SetVisible(false)
 	p.code.SetVisible(false)
@@ -146,6 +151,20 @@ func (p *previewPane) showFile(path string, sources preview.Sources) {
 	p.file.Show(path)
 }
 
+// showChat shows the conversation chat makes, with facts under it, its
+// pictures loaded through sources.
+func (p *previewPane) showChat(ctx context.Context, facts []engine.PreviewFact, chat func() conversation.Conversation, sources preview.Sources) {
+	p.show(facts, engine.PreviewContent{}, nil)
+	p.chat.view.Scroll().SetVisible(true)
+	p.chat.follow(ctx, sources, chat, func(func()) func() { return func() {} })
+}
+
+// closeChat lets go of the conversation shown.
+func (p *previewPane) closeChat() {
+	p.chat.leave()
+	p.chat.view.Scroll().SetVisible(false)
+}
+
 // show binds a row's facts and loaded content: an image, text, or the
 // lines of a document that matched; err shows the facts alone. It reports whether the pane shows anything, so the caller can
 // fall back to the row's summary.
@@ -154,6 +173,7 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 		p.file.Close()
 		p.file.Root().SetVisible(false)
 	}
+	p.closeChat()
 	var img image.Image
 	text := ""
 	var lines []engine.PreviewLine
@@ -413,6 +433,10 @@ func (l *previewLoader) fetch(ctx context.Context, pane *previewPane, p engine.P
 		l.letGo()
 		l.shown = pane
 		pane.showFile(p.Path, l.sources)
+		return
+	}
+	if p.Chat != nil {
+		pane.showChat(ctx, p.Facts, p.Chat, l.sources)
 		return
 	}
 	if p.File != nil {

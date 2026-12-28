@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
 // Section is the heading a row sits under.
@@ -267,6 +268,12 @@ type (
 	}
 	// Reload loads the current level's providers again.
 	Reload struct{}
+	// LeaveActions leaves the actions panel the action ran in, if it ran in
+	// one, for the level under it as it was, and does Then there, nil for
+	// nothing.
+	LeaveActions struct{ Then Outcome }
+	// Restart enters the current level anew, its field empty.
+	Restart struct{}
 	// Return leaves the current level, when one is under it, and loads
 	// the level it is then at again, as a field of a form comes back to
 	// the form with its value.
@@ -387,10 +394,6 @@ type rowsKeeper interface {
 // it published is its whole list even when the session ended before Load
 // returned, so a Sources keeps it.
 type Whole interface{ Whole() }
-
-// Unfiltered marks a provider whose rows are listed whatever the query,
-// never narrowed by it (a chat's answer row stays beside the input).
-type Unfiltered interface{ Unfiltered() }
 
 // Concealed marks a provider whose rows show what only the user is to
 // see: a password just made, what the clipboard holds. The panel lists
@@ -527,11 +530,6 @@ type Level struct {
 	Submit func(ctx context.Context, text string) Outcome
 	// SubmitTitle names Submit in the footer.
 	SubmitTitle string
-	// SubmitTyped makes Enter with typed text call Submit even while a
-	// row is selected.
-	SubmitTyped bool
-	// Multiline lets Shift+Enter insert a newline in the field, for a chat.
-	Multiline bool
 	// QuickAI answers the typed query in a chat level; nil offers none.
 	QuickAI func(ctx context.Context, query string) Outcome
 	// Query is what the field starts with.
@@ -543,9 +541,35 @@ type Level struct {
 	// Shortcuts are the rows the user named, by the sources of Scopes:
 	// their aliases and the favourites; nil names none.
 	Shortcuts *Shortcuts
+	// Chat is the conversation the level shows instead of rows, its field
+	// what goes on with it; nil shows rows.
+	Chat Chat
 	// Leave ends what the level holds when it is left, replaced or the
 	// session ends; nil holds nothing.
 	Leave func()
+}
+
+// Chat is a conversation a level shows and acts on. Its methods are safe
+// on any goroutine and wait for nothing.
+type Chat interface {
+	// Conversation is the conversation now.
+	Conversation() conversation.Conversation
+	// Watch runs changed, on any goroutine, each time the conversation
+	// changed, until stop.
+	Watch(changed func()) (stop func())
+	// Offer is what can be done with t.
+	Offer(t conversation.Target) Offer
+	// EndEdit gives up editing a message: the next one sent is added.
+	EndEdit()
+	// Stop ends the answer under way, what there is of it kept.
+	Stop()
+}
+
+// Offer is what can be done with something in a chat, by its name: the
+// default first.
+type Offer struct {
+	Title   string
+	Actions []Action
 }
 
 // Scope is one source the search can be narrowed to: its name in

@@ -425,8 +425,8 @@ func TestHarnessBackendSessionsAppearInChatModeAndOpenAttached(t *testing.T) {
 	if !ok || next.Level == nil {
 		t.Fatalf("Submit = %#v, want a chat level", next)
 	}
-	session := next.Level.Providers[0].(*aiChatLevel).s
-	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	session := chatOf(next.Level)
+	updates := turnShown(session)
 	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], "attached reply") {
 		t.Errorf("preview updates %q lack the reply", updates)
 	}

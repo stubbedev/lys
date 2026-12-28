@@ -13,6 +13,7 @@
   row:focus,
   child:focus,
   .launcher-search-row:selected,
+  .launcher-chat-section:selected,
   .launcher-wallpaper-grid > child:selected {
     outline: 2px solid var(--accent);
     outline-offset: 1px;

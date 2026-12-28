@@ -12,12 +12,8 @@ import (
 // renderChatMarkdown formats a chat as Markdown with its metadata and
 // transcript, as exported from the launcher.
 func renderChatMarkdown(chat AIChat) string {
-	title := chat.Title
-	if title == "" {
-		title = shelllocale.T("launcher-ai-untitled")
-	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", title)
+	fmt.Fprintf(&b, "# %s\n\n", chatShownTitle(chat))
 	if chat.Provider != "" {
 		fmt.Fprintf(&b, "- Provider: %s\n", chat.Provider)
 	}

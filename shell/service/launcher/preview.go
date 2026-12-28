@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
 // ErrNoPreview is a row with nothing to load: facts alone, text that is
@@ -51,6 +52,9 @@ type Preview struct {
 	// Stream produces text in growing pieces off the UI loop and only
 	// when the row is selected; each call replaces what the pane shows.
 	Stream func(ctx context.Context, show func(PreviewContent)) error
+	// Chat makes a conversation off the UI loop, only when the row is
+	// selected.
+	Chat func() conversation.Conversation
 }
 
 // PreviewLine is one line of a document that matched: its number from
@@ -87,7 +91,7 @@ type PreviewFact struct{ Label, Value string }
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil || p.Stream != nil
+	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil || p.Stream != nil || p.Chat != nil
 }
 
 // PreviewContent is a loaded preview: an image, text, or the lines of

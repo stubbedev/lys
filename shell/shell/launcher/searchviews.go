@@ -33,6 +33,7 @@ type panelViews struct {
 	body    *widget.Box
 	list    *searchList
 	pane    *previewPane
+	chat    *chatDialog
 	ql      *quickLook
 	font    render.Font
 	types   *mime.Database
@@ -51,16 +52,18 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 		cfg: cfg, font: d.Font, types: d.MIME, scale: scale, lines: max(int(cfg.Launcher.Lines), 1),
 		baseW: launcherview.WidthPx(cfg),
 	}
-	v.Chrome = launcherview.NewChrome(d.Font, d.Variants, cfg, func(text string) {
+	typed := func(text string) {
 		if p := v.p; p != nil && p.eng != nil && !p.closing {
 			p.querySeq++
 			p.eng.SetQuery(text, p.querySeq)
 		}
-	})
+	}
+	v.Chrome = launcherview.NewChrome(d.Font, d.Variants, cfg, typed)
 
 	v.list = newSearchList(v, d.Variants)
 	v.list.bindAsync(v.SearchIcon, launcherview.SearchIconName)
 	v.pane = newPreviewPane(d, px, spawn)
+	v.chat = newChatDialog(d, px, spawn, func() *panel { return v.p }, typed)
 	v.body = widget.NewBox(widget.Row, 0, 0)
 	v.body.Append(v.list, true)
 	v.body.Append(v.pane.box, false)
@@ -71,6 +74,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	content.Append(v.Message, false)
 	content.Append(v.Sep, false)
 	content.Append(v.body, true)
+	content.Append(v.chat.box, true)
 	content.Append(v.Footer, false)
 
 	v.panelFrame = newPanelFrame(d.Sheet, content, widget.Size{W: v.baseW, H: v.fieldH()}, func() Window {
@@ -100,6 +104,8 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 // left is cleared, and the size lands on an empty field.
 func (v *panelViews) bind(p *panel, spawn, invoke func(func())) {
 	v.p = p
+	v.chat.close()
+	v.showChat(search.Frame{})
 	v.list.loader = newIconLoader(p.ctx, spawn, invoke, v.list.iconReady)
 	v.list.waiting = v.list.waiting[:0]
 	v.list.setRows(nil, -1)
@@ -149,6 +155,13 @@ func (v *panelViews) messageH() int {
 
 // targetH is the height the panel springs to for what it now shows.
 func (v *panelViews) targetH() int {
+	if v.chat.box.Visible() {
+		h := int(math.Round(chatHeight * v.scale))
+		if out := v.root.bounds(); out.H > 0 {
+			h = min(h, launcherview.RoomBelow(out))
+		}
+		return h
+	}
 	h := v.fieldH() + v.bufferH() + v.messageH()
 	listH := v.list.contentH()
 	if listH == 0 {
@@ -173,7 +186,7 @@ func (v *panelViews) targetH() int {
 // targetW is the width it springs to.
 func (v *panelViews) targetW() int {
 	w := v.baseW
-	if v.withPreview {
+	if v.withPreview || v.chat.box.Visible() {
 		w += v.pane.width
 	}
 	return launcherview.WidthIn(v.root.bounds(), w)
@@ -187,7 +200,42 @@ func (v *panelViews) retarget(*panel) {
 	v.panelFrame.retarget()
 }
 
+// typedIn is the field that is typed in: the chat's own, or the search's.
+func (v *panelViews) typedIn() widget.Widget {
+	if v.chat.box.Visible() {
+		return v.chat.field
+	}
+	return v.Entry
+}
+
+func (v *panelViews) fieldText() string {
+	if v.chat.box.Visible() {
+		return v.chat.field.Text()
+	}
+	return v.Entry.Text()
+}
+
+// showChat shows the chat of f's level in place of the field and the
+// list, or them again for a level of rows. The chat under an actions
+// panel goes on; one whose level was left is let go of.
+func (v *panelViews) showChat(f search.Frame) {
+	on := f.Chat != nil
+	if on {
+		v.chat.open(f.Chat, f.Depth)
+		v.chat.field.SetPlaceholder(f.Placeholder)
+	} else if v.chat.chat != nil && f.Depth <= v.chat.depth {
+		v.chat.close()
+	}
+	v.chat.box.SetVisible(on)
+	v.Input.SetVisible(!on)
+	v.body.SetVisible(!on)
+}
+
 func (v *panelViews) setField(text string) {
+	if v.chat.box.Visible() {
+		v.chat.setText(text)
+		return
+	}
 	stop := v.Entry.OnChanged
 	v.Entry.OnChanged = nil
 	v.Entry.SetText(text)
@@ -196,6 +244,7 @@ func (v *panelViews) setField(text string) {
 
 // setLevel shows what the level says about itself.
 func (v *panelViews) setLevel(f search.Frame) {
+	v.showChat(f)
 	chip := f.Title
 	if f.Scope != "" {
 		chip = f.Scope
@@ -227,8 +276,13 @@ func (v *panelViews) setBuffer(p *panel) {
 
 // setFooter shows the hints, or a failure said out loud.
 func (v *panelViews) setFooter(p *panel) {
-	v.Notice.SetText(p.notice)
-	shown := len(p.frame.Rows) > 0 || p.notice != "" || p.depth > 0
+	said := p.notice
+	if said == "" {
+		said = p.confirmed
+	}
+	v.Notice.SetText(said)
+	v.Notice.SetClass("confirmed", p.notice == "")
+	shown := len(p.frame.Rows) > 0 || said != "" || p.depth > 0
 	v.Footer.SetVisible(shown)
 	if !shown {
 		return

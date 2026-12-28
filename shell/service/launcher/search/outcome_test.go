@@ -76,12 +76,14 @@ func outcomeCases() map[string]outcomeCase {
 			f := s.last()
 			return f.Query == "fire" && f.SetField && f.Depth == 0 && f.Scope == ""
 		}},
-		"Push":    {Push{Level: &Level{Title: "pushed"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "pushed" && f.Depth == 1 }},
-		"Replace": {Replace{Level: &Level{Title: "replaced"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "replaced" && f.Depth == 0 }},
-		"Reload":  {Reload{}, func(_ *sink, loads int32) bool { return loads >= 2 }},
-		"Return":  {Return{}, func(s *sink, loads int32) bool { return loads >= 2 && s.last().Depth == 0 }},
-		"Stay":    {Stay{Message: "stayed"}, noticed("stayed")},
-		"Failed":  {Failed{Summary: "it failed", Err: errors.New("cause")}, noticed("it failed")},
+		"Push":         {Push{Level: &Level{Title: "pushed"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "pushed" && f.Depth == 1 }},
+		"Replace":      {Replace{Level: &Level{Title: "replaced"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "replaced" && f.Depth == 0 }},
+		"Reload":       {Reload{}, func(_ *sink, loads int32) bool { return loads >= 2 }},
+		"Return":       {Return{}, func(s *sink, loads int32) bool { return loads >= 2 && s.last().Depth == 0 }},
+		"LeaveActions": {LeaveActions{Then: SetQuery{Text: "other"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Query == "other" && f.Depth == 0 }},
+		"Restart":      {Restart{}, func(s *sink, loads int32) bool { f := s.last(); return loads >= 2 && f.Query == "" && f.Depth == 0 }},
+		"Stay":         {Stay{Message: "stayed"}, noticed("stayed")},
+		"Failed":       {Failed{Summary: "it failed", Err: errors.New("cause")}, noticed("it failed")},
 	}
 }
 

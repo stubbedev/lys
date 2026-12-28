@@ -64,8 +64,24 @@ launcher-ai-export-failed = Could not export the chat
 launcher-ai-exported-to = Exported to { $path }
 launcher-ai-save-failed = Could not save the chat
 launcher-ai-clear-failed = Could not clear the chats
-launcher-ai-context-line = Context: { $used } / { $budget } tokens
-launcher-ai-context-line-exceeded = Context: { $used } / { $budget } tokens — budget exceeded
-launcher-ai-context-line-summarised = Context: { $used } / { $budget } tokens — older messages summarised ({ $trimmed })
 launcher-ai-context-exhausted = The context budget is exhausted: { $tokens } tokens exceed the { $budget }-token input budget
 launcher-ai-context-exhausted-empty = The context budget is exhausted: no input tokens remain
+launcher-ai-ask-again = Ask Again
+launcher-ai-retry = Try Again
+launcher-ai-thinking = Thinking…
+launcher-ai-editing = Editing a message
+launcher-ai-copied = Copied
+launcher-ai-copy-code = Copy Code
+launcher-ai-context = { $used } of { $budget } tokens
+launcher-ai-context-exceeded = Too long to send: { $used } of { $budget } tokens
+launcher-ai-context-summarized = { $count ->
+    [one] { $count } older message summarized
+   *[other] { $count } older messages summarized
+}
+launcher-ai-tool-arguments = Arguments
+launcher-ai-tool-result = Result
+launcher-ai-empty-title = Ask anything
+launcher-ai-empty-text = The chat is empty. What you ask is sent to { $provider }.
+launcher-footer-select-message = Select
+launcher-footer-details = Details
+launcher-footer-parts = Code and Links

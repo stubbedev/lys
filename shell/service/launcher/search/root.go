@@ -288,6 +288,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	aiDeps.Selection = d.Selection
 	aiDeps.Clipboard = newestText
 	aiDeps.Now = d.Now
+	aiDeps.Open = d.Env.Open
 	ai := NewAI(cfg.AI, aiDeps)
 	if ai != nil {
 		if has(config.SearchAI) {

@@ -5250,6 +5250,7 @@
     "external": [
       "bytes",
       "context",
+      "encoding/base64",
       "encoding/csv",
       "encoding/json",
       "encoding/xml",
@@ -5262,6 +5263,7 @@
       "github.com/yuin/goldmark/extension/ast",
       "github.com/yuin/goldmark/text",
       "github.com/yuin/goldmark/util",
+      "golang.org/x/image/draw",
       "image",
       "io",
       "io/fs",
@@ -5332,7 +5334,6 @@
       "archive/zip",
       "compress/gzip",
       "compress/zlib",
-      "encoding/base64",
       "encoding/binary",
       "github.com/kettek/apng",
       "github.com/klauspost/compress/zstd",
@@ -19046,7 +19047,8 @@
       "desktop/thumbnail",
       "lib/dbusx",
       "lib/livedb",
-      "lib/xdg"
+      "lib/xdg",
+      "shell/service/launcher/conversation"
     ],
     "external": [
       "bytes",
@@ -19161,6 +19163,14 @@
       "os/exec",
       "runtime",
       "strconv",
+      "testing"
+    ]
+  },
+  "shell/service/launcher/conversation": {
+    "external": [
+      "strconv"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -19376,6 +19386,7 @@
       "shell/service/launcher",
       "shell/service/launcher/answer",
       "shell/service/launcher/charnames",
+      "shell/service/launcher/conversation",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
       "shell/service/layouts",
@@ -21466,6 +21477,7 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/pango",
+      "desktop/resources/symbolic",
       "desktop/shell/launcherview",
       "desktop/shell/layers",
       "desktop/shell/preview",
@@ -21484,6 +21496,7 @@
       "shell/service/launcher",
       "shell/service/launcher/bindings",
       "shell/service/launcher/charnames",
+      "shell/service/launcher/conversation",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
       "shell/service/launcher/search",
@@ -21492,6 +21505,7 @@
       "shell/shell/quicklook",
       "ui/anim",
       "ui/app",
+      "ui/document",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -21516,7 +21530,6 @@
       "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/resources",
-      "desktop/resources/symbolic",
       "desktop/service/clipboard",
       "desktop/service/clipboard/historybudget",
       "desktop/shell/apptheme",
@@ -23394,6 +23407,7 @@
     ],
     "external": [
       "image",
+      "maps",
       "math",
       "slices",
       "strconv",

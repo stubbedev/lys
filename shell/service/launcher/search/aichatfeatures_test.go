@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
 func TestAIChatStoreMigratesLegacyFileToPerChatFilesAndSurvivesRestart(t *testing.T) {
@@ -161,8 +162,8 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 	if !ok || firstReplace.Level == nil {
 		t.Fatal("first prompt did not replace the chat level")
 	}
-	firstSession := firstReplace.Level.Providers[0].(*aiChatLevel).s
-	previewUpdates(t, loaded(t, &aiChatLevel{s: firstSession})[0])
+	firstSession := chatOf(firstReplace.Level)
+	turnShown(firstSession)
 
 	secondPush, ok := ai.NewChat().(Push)
 	if !ok || secondPush.Level == nil {
@@ -172,8 +173,8 @@ func TestAIChatRenamePinDeleteClearAndSummaryDisplay(t *testing.T) {
 	if !ok || secondReplace.Level == nil {
 		t.Fatal("second prompt did not replace the chat level")
 	}
-	secondSession := secondReplace.Level.Providers[0].(*aiChatLevel).s
-	previewUpdates(t, loaded(t, &aiChatLevel{s: secondSession})[0])
+	secondSession := chatOf(secondReplace.Level)
+	turnShown(secondSession)
 
 	rows := loaded(t, ai)
 	if len(rows) != 3 || rows[0].ID != aiNewChatEntryID {
@@ -301,8 +302,8 @@ func TestAIChatSearchCoversTitlesAndLongMessageBodies(t *testing.T) {
 		!strings.Contains(row.Keywords, "needleword") || !strings.Contains(row.Keywords, "mail_archive") {
 		t.Errorf("searchable row title %q keywords %.100q", row.Title, row.Keywords)
 	}
-	if !strings.Contains(row.Preview.Text, "Context:") {
-		t.Errorf("preview %q lacks the context budget", row.Preview.Text)
+	if got := row.Preview.Chat(); got.Title != "Project Alpha" || got.Context.Used == 0 || got.Context.Budget == 0 || len(got.Items) != 3 {
+		t.Errorf("the preview shows %+v", got)
 	}
 }
 
@@ -439,13 +440,13 @@ func TestAIContextExhaustionIsReportedAndSendsNothing(t *testing.T) {
 	if !ok || push.Level == nil {
 		t.Fatalf("Ask = %#v", push)
 	}
-	session := push.Level.Providers[0].(*aiChatLevel).s
-	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	session := chatOf(push.Level)
+	updates := turnShown(session)
 	if provider.callCount() != 0 {
 		t.Errorf("provider called %d times, want none when over budget", provider.callCount())
 	}
 	last := updates[len(updates)-1]
-	if !strings.Contains(last, shelllocale.T("launcher-ai-context-line-exceeded", i18n.Int("used", 1028), i18n.Int("budget", 150))) || !strings.Contains(last, shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", 1028), i18n.Int("budget", 150))) {
+	if got := session.Conversation().Context; got != (conversation.Context{Used: 1028, Budget: 150}) || !got.Exceeded() || !strings.Contains(last, shelllocale.T("launcher-ai-context-exhausted", i18n.Int("tokens", 1028), i18n.Int("budget", 150))) {
 		t.Errorf("budget exhaustion preview %q", last)
 	}
 	chat, found, err := store.Get(session.snapshot().ID)
@@ -501,8 +502,8 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 	if !ok || next.Level == nil {
 		t.Fatalf("Submit = %#v", next)
 	}
-	session := next.Level.Providers[0].(*aiChatLevel).s
-	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	session := chatOf(next.Level)
+	updates := turnShown(session)
 	if provider.callCount() != 1 {
 		t.Fatalf("provider called %d times, want once", provider.callCount())
 	}
@@ -522,7 +523,7 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 		t.Errorf("old history was sent whole: %+v", sent)
 	}
 	last := updates[len(updates)-1]
-	if !strings.Contains(last, shelllocale.T("launcher-ai-context-line-summarised", i18n.Int("used", 299), i18n.Int("budget", 300), i18n.Int("trimmed", 1))) {
+	if got := session.Conversation().Context; got != (conversation.Context{Used: 299, Budget: 300, Trimmed: 1}) {
 		t.Errorf("final preview %q lacks visible context usage", last)
 	}
 }
@@ -602,8 +603,8 @@ func TestATranscriptRepeatsOnlyWhatAToolCallsPublic(t *testing.T) {
 			store := NewAIChatStore(filepath.Join(root, aiChatLegacyName), aiNow)
 			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
 			push := ai.Ask("choose").(Push)
-			chat := push.Level.Providers[0].(*aiChatLevel).s
-			previewUpdates(t, loaded(t, &aiChatLevel{s: chat})[0])
+			chat := chatOf(push.Level)
+			turnShown(chat)
 			chats, err := store.List()
 			if err != nil || len(chats) != 1 {
 				t.Fatalf("saved %+v, %v", chats, err)

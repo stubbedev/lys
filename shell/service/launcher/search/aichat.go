@@ -8,7 +8,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -20,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
 var iconAI launcher.Icon = launcher.IconName(symbolic.MessageCircle)
@@ -83,12 +83,15 @@ type AIChat struct {
 
 // AIDeps is what the AI sources read and act through.
 type AIDeps struct {
-	Secrets         client.Keyring
-	Chats           AIChatStore
-	Tools           AITools
-	Selection       PrimarySelection
-	Clipboard       ClipboardText
-	ToolTimeout     time.Duration
+	Secrets     client.Keyring
+	Chats       AIChatStore
+	Tools       AITools
+	Selection   PrimarySelection
+	Clipboard   ClipboardText
+	ToolTimeout time.Duration
+	// Open hands a link or a picture's path to the user's default app, nil
+	// for none.
+	Open            func(target string) error
 	Judge           AIToolJudge
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
 	Harness         string
@@ -116,6 +119,7 @@ type AI struct {
 	clipboard   ClipboardText
 	toolTimeout time.Duration
 	judge       AIToolJudge
+	open        func(target string) error
 	now         func() time.Time
 	seq         atomic.Uint64
 }
@@ -240,7 +244,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	if chats == nil {
 		chats = NewAIChatStore("", now)
 	}
-	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, judge: d.Judge, now: now}
+	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, judge: d.Judge, open: d.Open, now: now}
 	for _, e := range entries {
 		if e.backend == nil && e.p != nil {
 			e.backend = &providerChatBackend{ai: ai, entry: e}
@@ -297,10 +301,7 @@ func chatTitle(text string) string {
 }
 
 func renderTranscript(chat AIChat) string {
-	return renderTranscriptMessages(chat.Messages, "")
-}
-
-func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
+	messages := chat.Messages
 	statuses := map[string]string{}
 	for _, m := range messages {
 		if m.Role == "tool" && m.ToolCallID != "" && m.Status != "" {
@@ -341,9 +342,6 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 			fmt.Fprintf(&b, "\n%s", shelllocale.T("launcher-ai-stopped"))
 		}
 		b.WriteString("\n\n")
-	}
-	if pending != "" {
-		fmt.Fprintf(&b, "%s: %s", shelllocale.T("launcher-ai-role-ai"), pending)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -464,286 +462,6 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 	return aiConverseResult{}, errors.New("too many AI tool calls")
 }
 
-type aiChatSession struct {
-	ai       *AI
-	provider *aiProviderEntry
-	mu       sync.Mutex
-	chat     AIChat
-	running  bool
-	wait     chan struct{}
-	cancel   context.CancelFunc
-	stopped  bool
-	session  ChatSession
-	lvl      *Level
-}
-
-func lastUserPrompt(chat AIChat) string {
-	for _, m := range slices.Backward(chat.Messages) {
-		if m.Role == "user" {
-			return m.Content
-		}
-	}
-	return ""
-}
-
-func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error) {
-	if s.provider == nil || s.provider.backend == nil {
-		return nil, errAINoProvider
-	}
-	s.mu.Lock()
-	if s.session != nil {
-		sess := s.session
-		s.mu.Unlock()
-		return sess, nil
-	}
-	chatID, sessionID := s.chat.ID, s.chat.SessionID
-	s.mu.Unlock()
-	req := ChatStart{ChatID: chatID, Model: s.provider.model, Judge: s.ai.judge, WorkingDir: s.provider.workingDir}
-	var sess ChatSession
-	var err error
-	if sessionID != "" && s.provider.backend.Capabilities().SessionResume {
-		sess, err = s.provider.backend.Attach(ctx, sessionID, req)
-	} else {
-		sess, err = s.provider.backend.Start(ctx, req)
-	}
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	if s.session == nil {
-		s.session = sess
-		s.mu.Unlock()
-		return sess, nil
-	}
-	existing := s.session
-	s.mu.Unlock()
-	sess.Close()
-	return existing, nil
-}
-
-func (s *aiChatSession) providerLabel() string {
-	name, model := "", ""
-	if s.provider != nil {
-		name, model = s.provider.name, s.provider.model
-	}
-	if name == "" {
-		name, model = s.chat.Provider, s.chat.Model
-	}
-	if name == "" {
-		return shelllocale.T("launcher-ai-unknown-provider")
-	}
-	return i18n.Detail(name, model)
-}
-
-func (s *aiChatSession) pendingLocked() bool {
-	if len(s.chat.Messages) == 0 {
-		return false
-	}
-	return s.chat.Messages[len(s.chat.Messages)-1].Role == "user"
-}
-
-func (s *aiChatSession) active() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.running || s.pendingLocked()
-}
-
-func (s *aiChatSession) snapshot() AIChat {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return cloneChat(s.chat)
-}
-
-func (s *aiChatSession) save(chat AIChat) { s.ai.saveChat(chat) }
-
-func (s *aiChatSession) finishPartialLocked(content string, stopped bool) {
-	if !s.pendingLocked() {
-		return
-	}
-	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "assistant", Content: content, Stopped: stopped})
-	s.chat.Updated = s.ai.now().UTC()
-}
-
-func (s *aiChatSession) ask(text string) Outcome {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return Stay{}
-	}
-	if s.provider == nil {
-		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
-	}
-	s.mu.Lock()
-	if s.running {
-		s.mu.Unlock()
-		return Stay{Message: shelllocale.T("launcher-ai-busy")}
-	}
-	now := s.ai.now().UTC()
-	if s.chat.ID == "" {
-		s.chat.ID = s.ai.newChatID(now)
-	}
-	if s.chat.Created.IsZero() {
-		s.chat.Created = now
-	}
-	s.chat.Provider, s.chat.Model = s.provider.name, s.provider.model
-	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "user", Content: text})
-	if s.chat.Title == "" {
-		s.chat.Title = chatTitle(text)
-	}
-	s.chat.Updated = now
-	chat := cloneChat(s.chat)
-	s.mu.Unlock()
-	s.save(chat)
-	return Replace{Level: s.level()}
-}
-
-func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
-	for {
-		s.mu.Lock()
-		if !s.pendingLocked() {
-			text := renderChatTranscript(s.chat, s.provider)
-			s.mu.Unlock()
-			if show != nil {
-				show(text)
-			}
-			return nil
-		}
-		if s.running {
-			wait := s.wait
-			s.mu.Unlock()
-			select {
-			case <-wait:
-				continue
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-		snap := cloneChat(s.chat)
-		turnCtx, cancel := context.WithCancel(ctx)
-		wait := make(chan struct{})
-		s.running, s.wait, s.cancel, s.stopped = true, wait, cancel, false
-		s.mu.Unlock()
-
-		var streamed string
-		var steps []AIChatMessage
-		showTurn := func() {
-			if show == nil {
-				return
-			}
-			messages := append(slices.Clone(snap.Messages), steps...)
-			headerChat := snap
-			headerChat.Messages = messages
-			show(renderChatTranscriptMessages(headerChat, messages, streamed, s.provider))
-		}
-		var result ChatResult
-		budget := aiInputBudget(s.provider.contextLimit())
-		fitted, _, fitErr := fitChatMessages(chatMessages(snap), budget)
-		var err error
-		if fitErr == nil {
-			var sess ChatSession
-			sess, err = s.backendSession(turnCtx)
-			if err == nil {
-				result, err = sess.Send(turnCtx, ChatTurn{Messages: fitted, Tools: toolsAdded(snap.Messages), Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
-					switch ev.Kind {
-					case ChatEventText:
-						streamed = ev.Text
-						showTurn()
-					case ChatEventSteps:
-						steps = ev.Steps
-						showTurn()
-					}
-				})
-			}
-		} else {
-			err = fitErr
-		}
-		if fitErr != nil {
-			cancel()
-			s.mu.Lock()
-			if s.running && s.wait == wait {
-				s.running, s.wait, s.cancel = false, nil, nil
-				close(wait)
-			}
-			if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
-				s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "error", Content: aiChatErrorText(err)})
-				s.chat.Updated = s.ai.now().UTC()
-			}
-			chat := cloneChat(s.chat)
-			final := renderChatTranscript(s.chat, s.provider)
-			s.mu.Unlock()
-			s.save(chat)
-			if show != nil {
-				show(final)
-			}
-			return nil
-		}
-		cancel()
-
-		s.mu.Lock()
-		if s.running && s.wait == wait {
-			s.running, s.wait, s.cancel = false, nil, nil
-			close(wait)
-		}
-		stopped := s.stopped
-		s.stopped = false
-		if err != nil && ctx.Err() != nil {
-			if stopped || streamed != "" {
-				s.finishPartialLocked(streamed, true)
-			}
-			chat := cloneChat(s.chat)
-			s.mu.Unlock()
-			s.save(chat)
-			return ctx.Err()
-		}
-		if err != nil && stopped {
-			s.finishPartialLocked(streamed, true)
-			chat := cloneChat(s.chat)
-			final := renderChatTranscript(s.chat, s.provider)
-			s.mu.Unlock()
-			s.save(chat)
-			if show != nil {
-				show(final)
-			}
-			return nil
-		}
-		if err != nil {
-			log.Printf("launcher: AI request: %v", err)
-			if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
-				if len(steps) > 0 {
-					s.chat.Messages = append(s.chat.Messages, cloneMessages(steps)...)
-				}
-				s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "error", Content: aiChatErrorText(err)})
-				s.chat.Updated = s.ai.now().UTC()
-			}
-			chat := cloneChat(s.chat)
-			final := renderChatTranscript(s.chat, s.provider)
-			s.mu.Unlock()
-			s.save(chat)
-			if show != nil {
-				show(final)
-			}
-			return nil
-		}
-		if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
-			if result.SessionID != "" {
-				s.chat.SessionID = result.SessionID
-			}
-			if len(result.Steps) > 0 {
-				s.chat.Messages = append(s.chat.Messages, cloneMessages(result.Steps)...)
-			}
-			s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "assistant", Content: result.Answer})
-			s.chat.Updated = s.ai.now().UTC()
-		}
-		chat := cloneChat(s.chat)
-		final := renderChatTranscript(s.chat, s.provider)
-		s.mu.Unlock()
-		s.save(chat)
-		if show != nil {
-			show(final)
-		}
-		return nil
-	}
-}
-
 func aiRequestFailed(why string, args ...i18n.Arg) string {
 	return shelllocale.T("launcher-ai-request-failed") + " — " + shelllocale.T(why, args...)
 }
@@ -776,148 +494,6 @@ func aiChatErrorText(err error) string {
 	}
 }
 
-func (s *aiChatSession) stop() Outcome {
-	s.mu.Lock()
-	if s.running && s.cancel != nil {
-		s.stopped = true
-		cancel := s.cancel
-		sess := s.session
-		s.mu.Unlock()
-		cancel()
-		if sess != nil {
-			sess.Cancel()
-		}
-		return Return{}
-	}
-	if s.pendingLocked() {
-		s.finishPartialLocked("", true)
-		chat := cloneChat(s.chat)
-		s.mu.Unlock()
-		s.save(chat)
-		return Return{}
-	}
-	s.mu.Unlock()
-	return Stay{}
-}
-
-func (s *aiChatSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {
-	err := s.generate(ctx, func(text string) { show(launcher.PreviewContent{Text: text}) })
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	return nil
-}
-
-func (s *aiChatSession) answer(ctx context.Context) (string, error) {
-	if err := s.generate(ctx, nil); err != nil {
-		return "", err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return lastAssistant(s.chat), nil
-}
-
-func (s *aiChatSession) level() *Level {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.lvl == nil {
-		s.lvl = &Level{
-			Title:       shelllocale.T("launcher-ai-chat-title"),
-			Placeholder: shelllocale.T("launcher-ai-chat-placeholder"),
-			SubmitTitle: shelllocale.T("launcher-action-send"),
-			SubmitTyped: true,
-			Multiline:   true,
-			Leave:       s.closeTools,
-			Submit: func(_ context.Context, text string) Outcome {
-				return s.ask(text)
-			},
-			Providers: []Provider{&aiChatLevel{s: s}},
-		}
-	}
-	return s.lvl
-}
-
-func (s *aiChatSession) closeTools() {
-	s.mu.Lock()
-	sess := s.session
-	s.session = nil
-	s.mu.Unlock()
-	if sess != nil {
-		sess.Close()
-	}
-}
-
-type aiChatLevel struct{ s *aiChatSession }
-
-type aiAnswerRow struct{ s *aiChatSession }
-
-func (*aiChatLevel) Spec() Spec { return Spec{Section: SectionNone} }
-
-func (*aiChatLevel) Immediate() {}
-
-// Unfiltered implements Unfiltered: the transcript row stays while a message is typed.
-func (*aiChatLevel) Unfiltered() {}
-
-func (p *aiChatLevel) Load(_ context.Context, publish func([]Entry)) {
-	chat := p.s.snapshot()
-	title := chat.Title
-	if title == "" {
-		title = shelllocale.T("launcher-ai-untitled")
-	}
-	id := "ai-answer:" + chat.ID
-	if chat.ID == "" {
-		id = "ai-answer"
-	}
-	publish([]Entry{{
-		ID: id, Title: title, Subtitle: p.s.providerLabel(), Icon: iconAI,
-		Preview: launcher.Preview{Stream: func(ctx context.Context, show func(launcher.PreviewContent)) error {
-			return p.s.previewStream(ctx, show)
-		}},
-		Data: aiAnswerRow{s: p.s},
-	}})
-}
-
-func (*aiChatLevel) Actions(e Entry) []Action {
-	d, ok := e.Data.(aiAnswerRow)
-	if !ok {
-		return nil
-	}
-	s := d.s
-	var actions []Action
-	if s.active() {
-		actions = append(actions, Action{Title: shelllocale.T("launcher-action-stop"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
-			return s.stop()
-		}})
-	}
-	answer := func(ctx context.Context) (string, error) { return s.answer(ctx) }
-	failure := func(err error) Outcome {
-		return Failed{Summary: shelllocale.T("launcher-ai-request-failed"), Err: err}
-	}
-	return append(actions,
-		Action{Title: shelllocale.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
-			text, err := answer(ctx)
-			if err != nil {
-				return failure(err)
-			}
-			return Type{Text: text}
-		}},
-		Action{Title: shelllocale.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
-			text, err := answer(ctx)
-			if err != nil {
-				return failure(err)
-			}
-			return Type{Text: text}
-		}},
-		Action{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
-			text, err := answer(ctx)
-			if err != nil {
-				return failure(err)
-			}
-			return Copy{Text: text}
-		}},
-	)
-}
-
 // openExternalSession opens a chat level attached to a live external session.
 func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
 	p := a.providerEntry(row.provider)
@@ -929,8 +505,7 @@ func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
 		ID: a.newChatID(now), Title: row.session.Name, Provider: p.name, Model: p.model,
 		SessionID: row.session.ID, Created: now, Updated: now,
 	}
-	s := &aiChatSession{ai: a, provider: p, chat: chat}
-	return Push{Level: s.level()}
+	return Push{Level: newAIChatSession(a, p, chat).lvl}
 }
 
 // NewChat starts a chat level with a new stable chat ID.
@@ -941,8 +516,7 @@ func (a *AI) NewChat() Outcome {
 	}
 	now := a.now().UTC()
 	chat := AIChat{ID: a.newChatID(now), Provider: p.name, Model: p.model, Created: now, Updated: now}
-	s := &aiChatSession{ai: a, provider: p, chat: chat}
-	return Push{Level: s.level()}
+	return Push{Level: newAIChatSession(a, p, chat).lvl}
 }
 
 func (a *AI) newChatID(now time.Time) string {
@@ -971,8 +545,7 @@ func (a *AI) Ask(query string) Outcome {
 		Created: now, Updated: now, Messages: []AIChatMessage{{Role: "user", Content: query}},
 	}
 	a.saveChat(chat)
-	s := &aiChatSession{ai: a, provider: p, chat: chat}
-	return Push{Level: s.level()}
+	return Push{Level: newAIChatSession(a, p, chat).lvl}
 }
 
 // Spec implements Provider.
@@ -994,6 +567,13 @@ func aiNewChatEntry(a *AI) Entry {
 
 type aiNewChatRow struct{}
 
+// stored is a chat nothing answers now as it shows.
+func (a *AI) stored(chat AIChat) conversation.Conversation {
+	c := conversationOf(chat, a.provider(chat.Provider))
+	settleCalls(c.Items)
+	return c
+}
+
 // Load implements Loader: New Chat, live external sessions and stored chats
 // matching the query.
 func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
@@ -1004,14 +584,10 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	} else {
 		entries = slices.Grow(entries, len(chats))
 		for _, chat := range chats {
-			title := chat.Title
-			if title == "" {
-				title = shelllocale.T("launcher-ai-untitled")
-			}
 			id := "ai-chat:" + chat.ID
 			entries = append(entries, Entry{
-				ID: id, Learn: id, Title: title, Subtitle: chatRowSubtitle(chat), Keywords: chatSearchKeywords(chat), Icon: iconAI,
-				Preview: launcher.Preview{Text: renderChatTranscript(chat, a.provider(chat.Provider))}, Data: chat,
+				ID: id, Learn: id, Title: chatShownTitle(chat), Subtitle: chatRowSubtitle(chat), Keywords: chatSearchKeywords(chat), Icon: iconAI,
+				Preview: launcher.Preview{Chat: func() conversation.Conversation { return a.stored(chat) }}, Data: chat,
 			})
 		}
 	}
@@ -1111,10 +687,7 @@ func (a *AI) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title := chat.Title
-	if title == "" {
-		title = shelllocale.T("launcher-ai-untitled")
-	}
+	title := chatShownTitle(chat)
 	missing := func() Outcome {
 		return Failed{Summary: shelllocale.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
 	}
@@ -1127,8 +700,7 @@ func (a *AI) Actions(e Entry) []Action {
 			return missing()
 		}
 		p := a.provider(current.Provider)
-		s := &aiChatSession{ai: a, provider: p, chat: current}
-		return Push{Level: s.level()}
+		return Push{Level: newAIChatSession(a, p, current).lvl}
 	}}}
 	if answer := lastAssistant(chat); answer != "" {
 		actions = append(actions, Action{Title: shelllocale.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {

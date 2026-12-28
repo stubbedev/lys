@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -116,10 +117,6 @@ type Frame struct {
 	Scope string
 	// CanSubmit is Enter accepting the typed text with no row selected.
 	CanSubmit bool
-	// SubmitTyped makes Enter call Submit with the typed text.
-	SubmitTyped bool
-	// Multiline lets Shift+Enter insert a newline in the field.
-	Multiline bool
 	// Query is the text these rows answer.
 	Query string
 	// QuerySeq is the last edit of the field the engine had seen. A panel
@@ -138,6 +135,8 @@ type Frame struct {
 	Rows []Row
 	// QuickAI reports whether Tab asks AI the typed query.
 	QuickAI bool
+	// Chat is the conversation the level shows, nil for one of rows.
+	Chat Chat
 }
 
 // Sink receives the engine's results; both run through deliver, on the
@@ -170,6 +169,8 @@ const (
 	cmdScope
 	cmdPassQuery
 	cmdAskAI
+	cmdChat
+	cmdChatActions
 )
 
 // engineCmd is one command, a plain value, so sending one per keystroke
@@ -186,6 +187,7 @@ type engineCmd struct {
 	corpus   *corpus
 	entries  []Entry
 	marks    []Mark
+	target   conversation.Target
 }
 
 // levelState is one level on the stack, with the query it was left at.
@@ -347,6 +349,17 @@ func (e *Engine) PassQuery(id string) { e.send(engineCmd{kind: cmdPassQuery, id:
 // AskAI asks the level's Quick AI the query typed.
 func (e *Engine) AskAI() { e.send(engineCmd{kind: cmdAskAI}) }
 
+// ActOnChat runs action number action of what the level's chat offers for
+// t.
+func (e *Engine) ActOnChat(t conversation.Target, action int) {
+	e.send(engineCmd{kind: cmdChat, target: t, action: action})
+}
+
+// ShowChatActions enters the actions panel of t in the level's chat.
+func (e *Engine) ShowChatActions(t conversation.Target) {
+	e.send(engineCmd{kind: cmdChatActions, target: t})
+}
+
 // Back leaves the current level; at the root it finishes with Cancel.
 func (e *Engine) Back() { e.send(engineCmd{kind: cmdBack}) }
 
@@ -471,6 +484,21 @@ var cmdKinds = [...]cmdKindOf{
 			return
 		}
 		e.applyAction(ctx, st.level.QuickAI(ctx, query), loads)
+	}},
+	cmdChat: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		chat := e.top().level.Chat
+		if chat == nil {
+			return
+		}
+		if actions := chat.Offer(c.target).Actions; c.action < len(actions) {
+			e.applyAction(ctx, actions[c.action].Run(ctx), loads)
+		}
+	}},
+	cmdChatActions: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		if chat := e.top().level.Chat; chat != nil {
+			offer := chat.Offer(c.target)
+			e.pushActionsPanel(ctx, offer.Title, offer.Actions, nil, loads)
+		}
 	}},
 	cmdPublish: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
@@ -803,12 +831,32 @@ func (o Paste) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)     { e.fi
 // apply searches again from the level that was searching: a query typed
 // in an actions panel belongs to that panel.
 func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	e.leaveActions()
+	e.top().query = o.Text
+	e.frame(frameOpts{setField: true})
+}
+
+// leaveActions leaves the actions panels on top, and reports whether
+// there were any.
+func (e *Engine) leaveActions() bool {
+	left := false
 	for len(e.stack) > 1 && e.top().actions {
 		e.top().leave()
 		e.stack = e.stack[:len(e.stack)-1]
+		left = true
 	}
-	e.top().query = o.Text
-	e.frame(frameOpts{setField: true})
+	return left
+}
+
+func (o LeaveActions) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	if e.leaveActions() {
+		e.frame(frameOpts{setField: true})
+	}
+	e.apply(ctx, o.Then, loads)
+}
+
+func (Restart) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	Replace{Level: e.top().level}.apply(e, ctx, loads)
 }
 
 func (o RootQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
@@ -935,8 +983,8 @@ func (e *Engine) frame(o frameOpts) {
 	box.frame = Frame{
 		Depth: len(e.stack) - 1, Title: st.level.Title, Scope: st.scopeTitle(), Placeholder: st.level.Placeholder, Message: st.level.Message,
 		Mask: st.level.Mask, SubmitTitle: st.level.SubmitTitle, CanSubmit: st.level.Submit != nil,
-		SubmitTyped: st.level.SubmitTyped, Multiline: st.level.Multiline, QuickAI: st.level.QuickAI != nil,
-		Query: st.query, QuerySeq: e.seq, SetField: o.setField, Field: st.query, Late: o.late, Rows: rows,
+		QuickAI: st.level.QuickAI != nil,
+		Query:   st.query, QuerySeq: e.seq, SetField: o.setField, Field: st.query, Late: o.late, Rows: rows, Chat: st.level.Chat,
 	}
 	e.deliver(box.run)
 }
@@ -992,10 +1040,6 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			continue
 		}
 		if _, ok := providerAs[Fallback](c.prov); ok {
-			continue
-		}
-		if _, ok := providerAs[Unfiltered](c.prov); ok {
-			e.queried(c)
 			continue
 		}
 		spec := c.spec

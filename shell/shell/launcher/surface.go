@@ -1082,12 +1082,17 @@ func (s *Surface) endWith(answer func(*launcheripc.Session)) {
 
 // copyPick puts what was picked on the clipboard. The session it was
 // picked in ends whatever comes of it, so a failure is logged.
-func (s *Surface) copyPick(text string) {
-	if s.d.Copy == nil {
-		return
-	}
-	if err := s.d.Copy(text); err != nil {
-		log.Printf("launcher: copy: %v", err)
+func (s *Surface) copyPick(text string) { copyTo(s.d.Copy)(text) }
+
+// copyTo is clipboard with a failure logged; nil copies nothing.
+func copyTo(clipboard func(string) error) func(text string) {
+	return func(text string) {
+		if clipboard == nil {
+			return
+		}
+		if err := clipboard(text); err != nil {
+			log.Printf("launcher: copy: %v", err)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rivo/uniseg"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // SearchMode is the mode name that opens the search panel rather than a
@@ -48,6 +50,8 @@ type panel struct {
 	eng  *search.Engine
 	v    *panelViews
 	win  Window
+	// focused is the field with the keyboard.
+	focused widget.Widget
 	// stopScale ends following the window's scale.
 	stopScale func()
 	ctx       context.Context
@@ -73,9 +77,12 @@ type panel struct {
 	// arrived: it runs when they do, so typing fast and pressing Enter
 	// takes the row the text finds, not the row showing when the key
 	// came.
-	accept       int
-	acceptArmed  bool
-	notice       string
+	accept      int
+	acceptArmed bool
+	notice      string
+	// confirmed is what was just done, shown until stopConfirm's timer.
+	confirmed    string
+	stopConfirm  func()
 	closing      bool
 	preview      *previewLoader
 	previewFor   string
@@ -170,6 +177,7 @@ func (s *Surface) showPanel(sess *launcheripc.Session, cfg *config.Config, root 
 		p.dismiss()
 		return
 	}
+	p.focused = p.v.Entry
 	p.v.Entry.SetPlaceholder(root.Placeholder)
 	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, Then: then, OpenFrecency: s.learns(cfg), Sink: panelSink{p}, Deliver: s.d.Invoke})
 	p.v.motion.open(cfg.Animations)
@@ -262,10 +270,11 @@ func (p *panel) results(f search.Frame) {
 	p.frame = f
 	p.v.hl.Set(f.Query)
 	p.notice = ""
+	p.v.setLevel(f)
 	if f.SetField && f.QuerySeq >= p.querySeq {
 		p.v.setField(f.Field)
 	}
-	p.v.setLevel(f)
+	p.focusField()
 	sel := firstItem(f.Rows)
 	if selectedID != "" {
 		if at := rowIndexOf(f.Rows, selectedID); at >= 0 {
@@ -285,6 +294,37 @@ func (p *panel) results(f search.Frame) {
 		p.acceptArmed = false
 		p.activate(p.accept)
 	}
+}
+
+// focusField gives the keyboard to the field that is typed in now.
+func (p *panel) focusField() {
+	field := p.v.typedIn()
+	if field == p.focused || p.win == nil {
+		return
+	}
+	if err := p.win.SetFocus(field); err != nil {
+		log.Printf("launcher: cannot focus the field: %v", err)
+		return
+	}
+	p.focused = field
+}
+
+// confirmFor is how long the footer says what was just done.
+const confirmFor = 1500 * time.Millisecond
+
+// confirm says in the footer what was just done, for a moment.
+func (p *panel) confirm(done string) {
+	if p.stopConfirm != nil {
+		p.stopConfirm()
+	}
+	p.confirmed = done
+	p.v.setFooter(p)
+	p.stopConfirm = p.s.d.After(confirmFor, func() {
+		p.confirmed = ""
+		if !p.closing {
+			p.v.setFooter(p)
+		}
+	})
 }
 
 func firstItem(rows []search.Row) int {
@@ -442,10 +482,6 @@ func (p *panel) activate(action int) {
 		return
 	}
 	row, ok := p.selected()
-	if p.frame.SubmitTyped && action == 0 && strings.TrimSpace(p.v.Entry.Text()) != "" {
-		p.eng.Submit(p.v.Entry.Text())
-		return
-	}
 	if !ok {
 		if action == 0 && p.frame.CanSubmit {
 			p.eng.Submit(p.v.Entry.Text())
@@ -495,6 +531,9 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 	if p.v.ql.shown() && quickLookCaptured(press, p.quickLook, p.v.ql.close, p.move) {
 		return true
 	}
+	if p.frame.Chat != nil {
+		return p.v.chat.key(press)
+	}
 	if slices.Contains(p.quickLook, press) || (press == spaceAccel && p.v.Entry.Text() == "") {
 		if p.showQuickLook() {
 			return true
@@ -524,11 +563,7 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 			p.showActions(row)
 		}
 	case panelMark:
-		if p.frame.Multiline {
-			p.v.Entry.Insert("\n")
-		} else {
-			p.toggleMark()
-		}
+		p.toggleMark()
 	case panelBufferAdd:
 		p.addToBuffer()
 	case panelBufferAct:
@@ -731,7 +766,7 @@ func (p *panel) finish(o search.Ending) {
 		return
 	}
 	p.closing = true
-	e := &panelEnding{s: p.s, frame: launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: p.v.Entry.Text()}}
+	e := &panelEnding{s: p.s, frame: launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: p.v.fieldText()}}
 	o.End(e)
 	p.afterClose = e.afterClose
 	p.teardown()
@@ -803,6 +838,9 @@ func (p *panel) teardown() {
 	p.preview.close()
 	p.v.ql.close()
 	p.cancel()
+	if p.stopConfirm != nil {
+		p.stopConfirm()
+	}
 	if p.eng != nil {
 		p.eng.Stop()
 	}
@@ -916,6 +954,9 @@ func lookupPanelKey(press app.Accel) (panelKey, bool) {
 // open the actions, the key for Quick Look on a row it shows, marking
 // or unmarking a row that can be marked, and how to leave.
 func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHint {
+	if p.frame.Chat != nil {
+		return p.v.chat.hints(hints)
+	}
 	row, ok := p.selected()
 	switch {
 	case ok && len(p.actions) > 0:
@@ -936,8 +977,6 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		}
 		if _, ok := row.Mark(); ok {
 			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: shelllocale.T(markHintKey(p.marked(row)))})
-		} else if p.frame.Multiline {
-			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: shelllocale.T("launcher-footer-newline")})
 		}
 		if row.Entry.LargeType != "" {
 			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+L", Does: shelllocale.T("launcher-footer-large-type")})

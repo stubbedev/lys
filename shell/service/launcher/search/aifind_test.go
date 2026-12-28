@@ -84,7 +84,7 @@ func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 		ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Kind: kind, URL: srv.URL, Model: "m"}}}, AIDeps{
 			Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: desktopTools(mcp.DefaultSettings()),
 		})
-		previewUpdates(t, loaded(t, ai.Ask("hello").(Push).Level.Providers[0].(*aiChatLevel))[0])
+		turnShown(chatOf(ai.Ask("hello").(Push).Level))
 		srv.Close()
 		var request struct{ Tools []json.RawMessage }
 		if err := json.Unmarshal(body, &request); err != nil || len(request.Tools) != 2 || len(body) > most {
@@ -245,7 +245,7 @@ func TestARequestOffersNoMoreToolsThanTheProviderTakes(t *testing.T) {
 	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Kind: config.ProviderOpenAICompat, URL: srv.URL, Model: "m"}}}, AIDeps{
 		Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: tools,
 	})
-	previewUpdates(t, loaded(t, ai.Ask("everything").(Push).Level.Providers[0].(*aiChatLevel))[0])
+	turnShown(chatOf(ai.Ask("everything").(Push).Level))
 	if want := []int{2, config.ProviderOpenAICompat.MaxTools()}; !slices.Equal(offered, want) {
 		t.Errorf("the requests offer %d tools, want %d", offered, want)
 	}
@@ -278,7 +278,7 @@ func TestAToolAddedToAChatStaysInIt(t *testing.T) {
 	}}
 	cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "fake", Kind: config.ProviderOllama, Model: "m", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 60}}}}}
 	level := testAI(t, cfg, provider, AIDeps{Chats: NewAIChatStore(path, aiNow), Tools: tools}).Ask("quieter").(Push).Level
-	previewUpdates(t, loaded(t, level.Providers[0].(*aiChatLevel))[0])
+	turnShown(chatOf(level))
 	if got := tools.callNames(); !slices.Equal(got, []string{"audio_volume"}) {
 		t.Errorf("called %q", got)
 	}
@@ -286,7 +286,7 @@ func TestAToolAddedToAChatStaysInIt(t *testing.T) {
 	reopened := testAI(t, cfg, provider, AIDeps{Chats: NewAIChatStore(path, aiNow), Tools: tools})
 	open := actionTitled(t, reopened.Actions(loaded(t, reopened)[1]), "Open").Run(context.Background()).(Push).Level
 	open.Submit(context.Background(), "and now")
-	previewUpdates(t, loaded(t, open.Providers[0].(*aiChatLevel))[0])
+	turnShown(chatOf(open))
 
 	finders, both := []string{findToolName, addToolName}, []string{findToolName, addToolName, "audio_mute", "audio_volume"}
 	if want := [][]string{finders, finders, both, both, both}; fmt.Sprint(offered) != fmt.Sprint(want) {
@@ -302,7 +302,7 @@ func TestAToolAddedToAChatStaysInIt(t *testing.T) {
 		}
 		return AIMessage{Role: "assistant", Content: "hi"}, nil
 	}}
-	previewUpdates(t, loaded(t, testAI(t, cfg, another, AIDeps{Chats: NewAIChatStore(path, aiNow), Tools: tools}).Ask("hello").(Push).Level.Providers[0].(*aiChatLevel))[0])
+	turnShown(chatOf(testAI(t, cfg, another, AIDeps{Chats: NewAIChatStore(path, aiNow), Tools: tools}).Ask("hello").(Push).Level))
 	if another.callCount() != 1 {
 		t.Errorf("%d requests of another chat", another.callCount())
 	}

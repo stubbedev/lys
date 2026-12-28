@@ -6,9 +6,6 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
 const (
@@ -278,34 +275,4 @@ func fitChatMessages(messages []AIMessage, budget int) ([]AIMessage, aiContextUs
 	}
 	usage.Used = raw
 	return out, usage, nil
-}
-
-func chatContextLine(chat AIChat, p *aiProviderEntry) string {
-	budget := aiInputBudget(p.contextLimit())
-	_, usage, err := fitChatMessages(chatMessages(chat), budget)
-	if errors.Is(err, errAIContextExhausted) {
-		return shelllocale.T("launcher-ai-context-line-exceeded", i18n.Int("used", int64(usage.Total)), i18n.Int("budget", int64(budget)))
-	}
-	if usage.Trimmed > 0 {
-		return shelllocale.T("launcher-ai-context-line-summarised", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)), i18n.Int("trimmed", int64(usage.Trimmed)))
-	}
-	return shelllocale.T("launcher-ai-context-line", i18n.Int("used", int64(usage.Used)), i18n.Int("budget", int64(budget)))
-}
-
-func renderChatTranscript(chat AIChat, p *aiProviderEntry) string {
-	header := chatContextLine(chat, p)
-	body := renderTranscript(chat)
-	if body == "" {
-		return header
-	}
-	return header + "\n\n" + body
-}
-
-func renderChatTranscriptMessages(chat AIChat, messages []AIChatMessage, pending string, p *aiProviderEntry) string {
-	header := chatContextLine(chat, p)
-	body := renderTranscriptMessages(messages, pending)
-	if body == "" {
-		return header
-	}
-	return header + "\n\n" + body
 }

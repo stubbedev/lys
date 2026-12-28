@@ -19,7 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
-	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
 type fakeChatBackend struct {
@@ -146,8 +146,8 @@ func TestAIChatThroughAnExternalBackendKeepsItsSessionAndResumes(t *testing.T) {
 	if !ok || push.Level == nil {
 		t.Fatalf("Ask = %#v, want a chat level", push)
 	}
-	session := push.Level.Providers[0].(*aiChatLevel).s
-	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	session := chatOf(push.Level)
+	updates := turnShown(session)
 	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], "AI: hello") {
 		t.Errorf("streamed preview updates %q", updates)
 	}
@@ -181,7 +181,7 @@ func TestAIChatThroughAnExternalBackendKeepsItsSessionAndResumes(t *testing.T) {
 	if !ok || next.Level == nil {
 		t.Fatalf("Submit = %#v, want a replaced chat level", next)
 	}
-	previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
+	turnShown(chatOf(next.Level))
 	if got := backend.resumedIDs(); !slices.Equal(got, []string{"sess-1"}) {
 		t.Errorf("resumed session ids = %v, want sess-1", got)
 	}
@@ -218,19 +218,14 @@ func TestAIChatStopCancelsAnExternalBackendSession(t *testing.T) {
 	if !ok || push.Level == nil {
 		t.Fatalf("Ask = %#v", push)
 	}
-	cs := push.Level.Providers[0].(*aiChatLevel).s
-	row := loaded(t, &aiChatLevel{s: cs})[0]
-	done := make(chan error, 1)
-	go func() {
-		done <- row.Preview.Stream(context.Background(), func(launcher.PreviewContent) {})
-	}()
+	cs := chatOf(push.Level)
+	done := make(chan []string, 1)
+	go func() { done <- turnShown(cs) }()
 	<-started
-	if _, ok := actionTitled(t, (&aiChatLevel{s: cs}).Actions(row), shelllocale.T("launcher-action-stop")).Run(context.Background()).(Return); !ok {
-		t.Fatal("Stop did not leave the actions panel")
+	if got := actionTitled(t, cs.Offer(conversation.Target{}).Actions, shelllocale.T("launcher-action-stop")).Run(context.Background()); got != (LeaveActions{}) {
+		t.Fatalf("Stop = %#v, want it to leave the actions panel", got)
 	}
-	if err := <-done; err != nil {
-		t.Fatalf("stream after Stop: %v", err)
-	}
+	<-done
 	if session.cancelCount() != 1 {
 		t.Errorf("session cancels = %d, want 1", session.cancelCount())
 	}
