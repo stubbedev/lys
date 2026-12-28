@@ -81,6 +81,9 @@ id, err := engine.Create(ctx, content)
   as `Copied`.
 - A change to an item the other side deleted brings it back: `Revived` when it was
   changed here, `Restored` when it was changed there.
+- A server may have no place for all that an item says. Its `Remote` is then also
+  `Partial`: the engine asks it to fill in, from the item as it was kept, what the
+  server left out, so a change made there never takes the rest away.
 - An item has one queued change at most, and later ones take its place. One that
   fails waits longer each time, or as long as the server asks. One the server
   refuses stays as `Refused`, with the reason, until the user edits it, calls

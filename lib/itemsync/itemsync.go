@@ -116,7 +116,8 @@ type Remote interface {
 	// none. It finds it whatever became of the content since.
 	Find(ctx context.Context, name Name) (*Item, error)
 	// Create makes an item under name. It is ErrConflict when Create made
-	// one under that name before. What it returns is what the server
+	// one under that name before, for a server that can tell: the engine
+	// asks Find before it makes one again. What it returns is what the server
 	// holds, which may be written another way than what it was sent.
 	Create(ctx context.Context, name Name, c Content) (Item, error)
 	// Replace writes c over the item at the version at names, and returns
@@ -126,6 +127,16 @@ type Remote interface {
 	// Delete removes the item at the version at names, with the errors of
 	// Replace.
 	Delete(ctx context.Context, at Stamp) error
+}
+
+// Partial is a Remote whose server has no place for all that an item
+// says: what it does not hold is kept here alone. A Remote made around one
+// has to be Partial as well.
+type Partial interface {
+	Remote
+	// Whole is what an item that was kept is once the server holds got of
+	// it: what got says, and what the server has no place for from kept.
+	Whole(kept, got Content) Content
 }
 
 // Store keeps the records of one collection.

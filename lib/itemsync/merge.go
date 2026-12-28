@@ -38,6 +38,35 @@ func keep(r *Record) result {
 	return result{keep: []Record{*r}}
 }
 
+// sense is what items mean where they are kept and where they are synced
+// with.
+type sense struct {
+	Rules
+	// whole is Partial.Whole, nil for a server that holds all of an item.
+	whole func(kept, got Content) Content
+}
+
+// senseOf is the sense of items under rules that are synced with remote.
+func senseOf(rules Rules, remote Remote) sense {
+	if p, ok := remote.(Partial); ok {
+		return sense{Rules: rules, whole: p.Whole}
+	}
+	return sense{Rules: rules}
+}
+
+// received is what r is made from once the server holds got of it.
+func (s sense) received(r Record, got Content) Content {
+	switch {
+	case s.whole == nil:
+		return got
+	case r.Base != nil:
+		return s.whole(r.Base.Content, got)
+	case r.Edit.Sent != nil && r.Edit.Sent.Content != nil:
+		return s.whole(*r.Edit.Sent.Content, got)
+	}
+	return got
+}
+
 // fresh makes the identity of a new record. The merging functions draw
 // from it only for the records they add.
 type fresh func() (ID, Name)
@@ -55,7 +84,7 @@ func gone(r Record, mint fresh) result {
 
 // stored is what becomes of r when the server holds item, which it made
 // of what was last sent and of nothing else but later changes.
-func stored(r Record, item Item, rules Rules, mint fresh) result {
+func stored(r Record, item Item, rules sense, mint fresh) result {
 	sent := r.Edit.Sent.Content
 	if sent == nil {
 		return meet(r, item, rules, mint)
@@ -66,8 +95,9 @@ func stored(r Record, item Item, rules Rules, mint fresh) result {
 }
 
 // meet is what becomes of r when the server holds item.
-func meet(r Record, item Item, rules Rules, mint fresh) result {
+func meet(r Record, item Item, rules sense, mint fresh) result {
 	before := r
+	item.Content = rules.received(r, item.Content)
 	r.Ref, r.Base, r.Edit = item.Ref, &item.Revision, nil
 	if before.Edit == nil {
 		return keep(&r)
@@ -113,7 +143,7 @@ func meet(r Record, item Item, rules Rules, mint fresh) result {
 // made from. It is not certain when something was sent and the server
 // holds neither that nor what it held before: whether it was made from
 // what was sent cannot be told.
-func origin(r Record, item Item, rules Rules) (ancestor Content, certain bool) {
+func origin(r Record, item Item, rules sense) (ancestor Content, certain bool) {
 	sent := r.Edit.Sent
 	if sent == nil || sent.Content == nil {
 		return r.Base.Content, true
@@ -128,7 +158,7 @@ func origin(r Record, item Item, rules Rules) (ancestor Content, certain bool) {
 // Ref of twin. The server listed it as a stranger's before it was known
 // that its making had succeeded after all. It replaces the twin, unless
 // that one was changed here.
-func adopted(r, twin Record, rules Rules, mint fresh) (after result, replaces bool) {
+func adopted(r, twin Record, rules sense, mint fresh) (after result, replaces bool) {
 	switch {
 	case twin.Edit == nil:
 		return keep(&r), true

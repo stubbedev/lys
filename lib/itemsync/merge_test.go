@@ -64,7 +64,7 @@ func TestWhatBecomesOfAnItemTheServerChanged(t *testing.T) {
 		{"made here, and changed there since", was(nil, &Edit{Content: word("b"), Sent: &Sent{word("b")}}), "c", none, "", nil},
 		{"made here, changed here and there since", was(nil, &Edit{Content: word("c"), Sent: &Sent{word("b")}}), "d", none, "c@new", &Conflict{Copied, "x", "new"}},
 	} {
-		got := meet(tc.record, Item{Ref: "/x", ETag: "2", Content: *word(tc.remote)}, words{}, mint)
+		got := meet(tc.record, Item{Ref: "/x", ETag: "2", Content: *word(tc.remote)}, sense{Rules: words{}}, mint)
 		want := result{conflict: tc.conflict}
 		kept := Record{ID: "x", Name: "n", Ref: "/x", Base: &Revision{ETag: "2", Content: *word(tc.remote)}}
 		switch tc.edit {
@@ -102,7 +102,7 @@ func TestAnItemTwiceFoundIsOne(t *testing.T) {
 		{"the first deleted, the twin changed", edited(own, nil), edited(twin, word("b")), nil, false},
 		{"both changed", edited(own, word("b")), edited(twin, word("c")), []Record{{ID: "own", Name: "newname", Edit: &Edit{Content: word("b@own")}}}, false},
 	} {
-		got, replaces := adopted(tc.own, tc.twin, words{}, mint)
+		got, replaces := adopted(tc.own, tc.twin, sense{Rules: words{}}, mint)
 		if !reflect.DeepEqual(got.keep, tc.keep) || replaces != tc.replaces {
 			t.Errorf("%s: %+v, %v", tc.name, got.keep, replaces)
 		}

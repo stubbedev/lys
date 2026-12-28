@@ -29,6 +29,7 @@ type Remote struct {
 	epoch    int
 	items    map[itemsync.Ref]*entry
 	refuses  func(itemsync.Content) error
+	nameless bool
 }
 
 // entry is an item or the trace of a deleted one.
@@ -42,6 +43,33 @@ type entry struct {
 // into each item it is sent.
 func NewRemote(stamps bool) *Remote {
 	return &Remote{stamps: stamps, items: map[itemsync.Ref]*entry{}}
+}
+
+// Unname has the collection drop the UID of each item it is sent, for
+// which it has no place.
+func (r *Remote) Unname() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nameless = true
+}
+
+// Whole implements itemsync.Partial.
+func (r *Remote) Whole(kept, got itemsync.Content) itemsync.Content {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.nameless {
+		return got
+	}
+	return withUIDOf(kept, got)
+}
+
+// withUIDOf is got with the UID kept has, if any.
+func withUIDOf(kept, got itemsync.Content) itemsync.Content {
+	uid, ok := ParseFields(kept)[UID]
+	if !ok {
+		return got
+	}
+	return ParseFields(got).With(UID, uid).Content()
 }
 
 // Refuse has the collection answer what refuses says to each item it is
@@ -73,6 +101,9 @@ func (r *Remote) there(ref itemsync.Ref) bool {
 
 func (r *Remote) write(ref itemsync.Ref, c itemsync.Content) itemsync.Item {
 	r.revision++
+	if r.nameless {
+		c = ParseFields(c).without(UID).Content()
+	}
 	if r.stamps {
 		c = ParseFields(c).With(Stamped, strconv.Itoa(r.revision)).Content()
 	}

@@ -23,6 +23,9 @@ type World struct {
 	// Restarted is called when the engine starts again after a crash; nil
 	// for nothing to do.
 	Restarted func()
+	// Nameless is a Remote whose server has no place for the UID of an
+	// item, an itemsync.Partial.
+	Nameless bool
 }
 
 // Quiet are Events that nobody hears.
@@ -379,17 +382,24 @@ func (r *run) judge(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if held, ok := records[r.id]; ok && r.ops[0].creates && ParseFields(*held.Shown())[UID] != r.begun[UID] {
+		return fmt.Errorf("the item made here has become %v", held.Shown())
+	}
 	var here, there []string
+	var items []Fields
 	for _, held := range records {
 		if held.Edit != nil {
 			return fmt.Errorf("a change was not sent: %+v", held)
 		}
-		here = append(here, held.Shown().Data)
+		item := ParseFields(*held.Shown())
+		items = append(items, item)
+		if r.Nameless {
+			item = item.without(UID)
+		}
+		here = append(here, item.Content().Data)
 	}
-	var items []Fields
 	for _, c := range r.Server.Contents() {
-		there = append(there, c.Data)
-		items = append(items, ParseFields(c))
+		there = append(there, ParseFields(c).Content().Data)
 	}
 	slices.Sort(here)
 	slices.Sort(there)
@@ -429,7 +439,7 @@ func (r *run) judge(ctx context.Context) error {
 	}
 	for i, a := range items {
 		for _, b := range items[i+1:] {
-			if a[UID] == b[UID] || a[title] == b[title] && a[note] == b[note] {
+			if a[UID] != "" && a[UID] == b[UID] || a[title] == b[title] && a[note] == b[note] {
 				return fmt.Errorf("the item %v is there twice", a)
 			}
 		}
@@ -485,6 +495,13 @@ func (w watchedTx) Drop(ctx context.Context, ids []itemsync.ID) error {
 
 // gatedRemote is the server of a run.
 type gatedRemote struct{ r *run }
+
+func (g gatedRemote) Whole(kept, got itemsync.Content) itemsync.Content {
+	if p, ok := g.r.Remote.(itemsync.Partial); ok {
+		return p.Whole(kept, got)
+	}
+	return got
+}
 
 func (g gatedRemote) Changes(ctx context.Context, since itemsync.Token) (itemsync.Changes, error) {
 	return gate(ctx, g.r, "looking for changes", func() (itemsync.Changes, error) { return g.r.Remote.Changes(ctx, since) })

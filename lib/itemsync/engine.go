@@ -51,6 +51,7 @@ type Config struct {
 // methods may be called from any goroutine.
 type Engine struct {
 	cfg     Config
+	sense   sense
 	syncing chan struct{}
 	kicked  chan struct{}
 }
@@ -60,7 +61,7 @@ func New(cfg Config) (*Engine, error) {
 	if err := cfg.Retry.Check(); err != nil {
 		return nil, fmt.Errorf("sync: %w", err)
 	}
-	return &Engine{cfg: cfg, syncing: make(chan struct{}, 1), kicked: make(chan struct{}, 1)}, nil
+	return &Engine{cfg: cfg, sense: senseOf(cfg.Rules, cfg.Remote), syncing: make(chan struct{}, 1), kicked: make(chan struct{}, 1)}, nil
 }
 
 // fresh implements the type fresh.
@@ -249,7 +250,7 @@ func (e *Engine) adopt(ctx context.Context, tx Tx, out *outcome, after result) (
 	r := after.keep[0]
 	twins, err := tx.ByRef(ctx, []Ref{r.Ref})
 	for _, twin := range twins {
-		own, replaces := adopted(r, twin, e.cfg.Rules, e.fresh)
+		own, replaces := adopted(r, twin, e.sense, e.fresh)
 		if replaces {
 			out.add(&twin, result{})
 		}
@@ -277,7 +278,7 @@ func (e *Engine) settle(ctx context.Context) error {
 			if item == nil {
 				return keep(r.unsent())
 			}
-			return stored(r, *item, e.cfg.Rules, e.fresh)
+			return stored(r, *item, e.sense, e.fresh)
 		}); err != nil {
 			return err
 		}
@@ -457,7 +458,7 @@ func (e *Engine) store(ctx context.Context, items []Item) error {
 		}
 		for _, item := range items {
 			if r, ok := held[item.Ref]; ok {
-				out.add(&r, meet(r, item, e.cfg.Rules, e.fresh))
+				out.add(&r, meet(r, item, e.sense, e.fresh))
 				continue
 			}
 			id, name := e.fresh()
@@ -523,7 +524,7 @@ func (e *Engine) send(ctx context.Context, id ID) (copies []ID, err error) {
 		case err == nil && item == nil:
 			after = func(r Record) result { return gone(r, e.fresh) }
 		case err == nil:
-			after = func(r Record) result { return stored(r, *item, e.cfg.Rules, e.fresh) }
+			after = func(r Record) result { return stored(r, *item, e.sense, e.fresh) }
 		case errors.Is(err, ErrRefused):
 			after = func(r Record) result { return keep(r.refused(err)) }
 		case errors.Is(err, ErrConflict), errors.Is(err, ErrGone):
@@ -535,7 +536,7 @@ func (e *Engine) send(ctx context.Context, id ID) (copies []ID, err error) {
 				if item == nil {
 					return gone(r, e.fresh)
 				}
-				return meet(r, *item, e.cfg.Rules, e.fresh)
+				return meet(r, *item, e.sense, e.fresh)
 			}
 			out, err := e.one(ctx, id, after)
 			if err != nil {
