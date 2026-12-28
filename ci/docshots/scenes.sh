@@ -115,4 +115,118 @@ scene_lock() {
     shot login-lock 4
 }
 
+# page ID NAME takes a page of the settings window.
+page() {
+    launch dev.stubbe.lys.settings lys-settings --page "$1"
+    shot "$2" 4
+    close_all
+}
+
+scene_pages() {
+    page wm-outputs settings-displays
+    page wallpaper settings-wallpaper
+    page wm-binds settings-keys
+    page notifications settings-notifications
+    page idle settings-idle
+}
+
+scene_apppages() {
+    page mail settings-mail
+    page launcher-ai settings-ai
+    page passwords settings-passwords
+    page lock settings-lock
+    page default-apps settings-default-apps
+}
+
+# panel MODE NAME [QUERY] takes the launcher in a mode.
+panel() {
+    lysctl launcher -show "$1" &
+    sleep 1.5
+    if [ $# -eq 3 ]; then wtype "$3"; fi
+    shot "$2" 2
+    wtype -k Escape
+    sleep 0.5
+}
+
+scene_panels() {
+    local text
+    for text in "Birch Hut, platform 4, 13:12" "https://stubbedev.github.io/lys/" "lysctl audio volume +5"; do
+        lysctl clipboard copy "$text" >/dev/null
+        sleep 0.3
+    done
+    panel clipboard launcher-clipboard
+    panel emoji launcher-emoji sun
+    panel wallpaper launcher-wallpaper
+    launch dev.stubbe.lys.files lys-files "$HOME/Pictures/Hiking"
+    launch dev.stubbe.lys.viewer lys-viewer "$HOME/Documents/Trip plan.md"
+    panel window launcher-windows
+}
+
+scene_notices() {
+    lysctl notification ask "Restart to finish the update?" "Your windows open again afterwards." \
+        --app Updates --action yes=Restart --action no=Later >/dev/null &
+    sleep 1
+    docshots move 1300 120 1440 900
+    shot notification-buttons 1 '960,0 480x260'
+    lysctl notification clear --yes
+    lysctl notification create "Backup finished" "12 files, 4.1 MB" --app Backup >/dev/null
+    lysctl notification create "Noor Haddad" "The 13:12 leaves from platform 4." --app Messages >/dev/null
+    sleep 7
+    click 1366 32
+    park
+    shot dropdown-notifications 1.5 '960,0 480x560'
+}
+
+# terminal NAME COMMAND... takes a terminal that ran the commands.
+terminal() {
+    local name=$1 command
+    shift
+    {
+        echo 'sleep 0.5'
+        for command in "$@"; do
+            printf 'printf "\\033[1;33m$\\033[0m %%s\\n" %q\n%s\necho\n' "$command" "$command"
+        done
+        echo 'exec sleep 60'
+    } >"/tmp/$name.sh"
+    launch foot foot bash "/tmp/$name.sh"
+    shot "$name" 2.5 '0,60 860x480'
+    close_all
+}
+
+scene_terminal() {
+    terminal ctl-first-steps "lysctl network status" "lysctl window list" "lysctl media status" "lysctl wifi list"
+    terminal ctl-mail "lysctl mail list" "lysctl mail search beds"
+}
+
+scene_layouts() {
+    lysctl workspace arrange scroll >/dev/null
+    launch dev.stubbe.lys.files lys-files "$HOME/Pictures/Hiking"
+    launch foot foot nvim -c 'set number laststatus=0 tabstop=4' "$HOME/Projects/weather/main.go"
+    launch dev.stubbe.lys.viewer lys-viewer "$HOME/Documents/Trip plan.md"
+    shot wm-scrolling 2
+    lysctl workspace arrange tree >/dev/null
+    lysctl window float on >/dev/null
+    shot wm-floating 2
+}
+
+scene_write() {
+    launch dev.stubbe.lys.mail lys-mail-client \
+        'mailto:noor@example.org?subject=Train%20on%20Friday&body=Yes%20please%2C%20two%20tickets.%20See%20you%20on%20platform%204%20at%20one.'
+    shot mail-compose 4
+    close_all
+    launch dev.stubbe.lys.files lys-files "$HOME/Pictures/Hiking"
+    wtype -M ctrl a -m ctrl
+    sleep 0.5
+    wtype -k Menu
+    shot files-menu 2
+}
+
+scene_greeter() {
+    mkdir -p /tmp/sessions
+    printf '[Desktop Entry]\nName=lys\nExec=true\nType=Application\n' >/tmp/sessions/lys.desktop
+    GREETD_SOCK=/tmp/greetd.sock lys-login greet --no-xsessions --sessions /tmp/sessions --state /tmp/greeter \
+        --config "$HOME/.config/lys-shell/config.yaml" >/out/logs/greeter.log 2>&1 &
+    shot login-greeter 4
+}
+
 "scene_$SCENE"

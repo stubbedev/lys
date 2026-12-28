@@ -64,6 +64,7 @@ until_ok test -s /tmp/mail.pem
 lys-wm --backend headless --renderer soft >/out/logs/wm.log 2>&1 &
 until_ok test -S "$XDG_RUNTIME_DIR/wayland-0"
 export WAYLAND_DISPLAY=wayland-0
+until_ok eval "find $XDG_RUNTIME_DIR/lys-wm -type s | grep -q ."
 LYS_WM_SOCKET=$(find "$XDG_RUNTIME_DIR/lys-wm" -type s | head -n 1)
 export LYS_WM_SOCKET
 lysctl output create "$((width * scale))x$((height * scale))" --scale "$scale" --name DOCS >/dev/null

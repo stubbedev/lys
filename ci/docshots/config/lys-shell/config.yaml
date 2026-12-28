@@ -6,6 +6,7 @@ bar:
       right: [media, {name: status, modules: [battery, bluetooth, network, notifications]}, power]
 wallpaper:
   wallpaper: /home/sam/Pictures/Wallpapers/ridge.png
+  picker-directories: [/home/sam/Pictures/Hiking]
 launcher:
   search:
     ai:

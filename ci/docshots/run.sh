@@ -17,7 +17,8 @@ work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
 cd "$root"
 lys=${XDG_CACHE_HOME:-$HOME/.cache}/lys-docshots
-mkdir -p "$lys/bin" "$lys/share/applications"
+icons=$lys/share/icons/hicolor/scalable/apps
+mkdir -p "$lys/bin" "$lys/share/applications" "$icons"
 nix build --out-link "$work/tools" --impure --expr \
     "import $src/tools.nix { pkgs = (builtins.getFlake \"$root\").inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}; }" &
 tools=$!
@@ -26,6 +27,7 @@ CGO_ENABLED=0 go build -o "$lys/bin/" ./ci/docshots ./ctl/cmd/lysctl ./desktop/c
     ./settings/cmd/lys-settings ./shell/cmd/lys-shell ./viewer/cmd/lys-viewer ./wm/cmd/lys-wm
 wait "$tools"
 cp {files,mail,settings,viewer}/resources/dev.stubbe.lys.*.desktop "$lys/share/applications/"
+cp {files,mail,settings,viewer}/resources/lys-*.svg "$icons/"
 tools=$(realpath "$work/tools")
 
 take() {
