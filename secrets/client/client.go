@@ -118,6 +118,9 @@ func (c *Client) read(ctx context.Context, item dbus.ObjectPath) (value []byte, 
 	return value, true, nil
 }
 
+// SchemaAttribute names the kind of an item, as libsecret does.
+const SchemaAttribute = "xdg:schema"
+
 const labelAttribute = "label"
 
 func findable(it NewItem) NewItem {

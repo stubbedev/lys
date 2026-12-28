@@ -3,8 +3,8 @@ package imaptest
 import (
 	"github.com/emersion/go-sasl"
 
+	"github.com/stubbedev/lys/mail/bearer/bearertest"
 	"github.com/stubbedev/lys/mail/mailtest"
-	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver"
 )
@@ -27,7 +27,7 @@ type tokenSession struct {
 	s *Server
 }
 
-func (t *tokenSession) AuthenticateMechanisms() []string { return oauthtest.Mechanisms }
+func (t *tokenSession) AuthenticateMechanisms() []string { return bearertest.Mechanisms }
 
 var refused = &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeAuthenticationFailed, Text: "the token is not valid"}
 
@@ -36,7 +36,7 @@ func (t *tokenSession) login(user, token string) bool {
 }
 
 func (t *tokenSession) Authenticate(mech string) (sasl.Server, error) {
-	srv, ok := oauthtest.SASLServer(mech, t.login, refused)
+	srv, ok := bearertest.SASLServer(mech, t.login, refused)
 	if !ok {
 		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "SASL mechanism not supported"}
 	}

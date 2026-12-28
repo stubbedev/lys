@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
@@ -19,7 +18,7 @@ func composing(t *testing.T) *fixture {
 	t.Helper()
 	srv := imaptest.Start(t, "Archive", "Trash", "Drafts", "Sent Items")
 	a := testAccount()
-	a.Drafts, a.Sent = "Drafts", "Sent Items"
+	a.Mail.Drafts, a.Mail.Sent = "Drafts", "Sent Items"
 	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
@@ -28,7 +27,7 @@ func composing(t *testing.T) *fixture {
 
 func TestTheConfiguredSentAndDraftsFoldersTakeTheirRoles(t *testing.T) {
 	f := composing(t)
-	for name, want := range map[string]mailapi.Role{"Drafts": mailapi.RoleDrafts, "Sent Items": mailapi.RoleSent, "Archive": mailapi.RoleArchive, account.Inbox: mailapi.RoleInbox} {
+	for name, want := range map[string]mailapi.Role{"Drafts": mailapi.RoleDrafts, "Sent Items": mailapi.RoleSent, "Archive": mailapi.RoleArchive, mailapi.Inbox: mailapi.RoleInbox} {
 		if got := f.folder(t, name).Role; got != want {
 			t.Errorf("folder %q has the role %q, want %q", name, got, want)
 		}
@@ -37,7 +36,7 @@ func TestTheConfiguredSentAndDraftsFoldersTakeTheirRoles(t *testing.T) {
 
 func TestRolesComeFromTheServerUnlessTheAccountNamesTheFolder(t *testing.T) {
 	a := testAccount()
-	a.Sent = "Outbox"
+	a.Mail.Sent = "Outbox"
 	for _, c := range []struct {
 		name  string
 		attrs []imap.MailboxAttr
@@ -101,25 +100,25 @@ func TestSavingNeedsTheFolderOfItsRole(t *testing.T) {
 func TestAReplyMarksTheMessageAnsweredOnTheServer(t *testing.T) {
 	f := composing(t)
 	admin := f.srv.Admin()
-	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("question", "q@x", "", "?"))
+	imaptest.Append(t, admin, mailapi.Inbox, imaptest.RFC822("question", "q@x", "", "?"))
 	f.engine.Kick()
-	f.events.waitFor(t, "the question to arrive", func(ev event) bool { return ev.kind == "new" && ev.folder == account.Inbox })
-	locs := byUID(t, f, account.Inbox)
+	f.events.waitFor(t, "the question to arrive", func(ev event) bool { return ev.kind == "new" && ev.folder == mailapi.Inbox })
+	locs := byUID(t, f, mailapi.Inbox)
 	if err := f.engine.SetAnswered(context.Background(), locs); err != nil {
 		t.Fatal(err)
 	}
-	serverHas(t, admin, account.Inbox, imap.UID(locs[0].UID), imap.FlagAnswered, true)
-	if got := byUID(t, f, account.Inbox)[0].Flags; got&store.FlagAnswered == 0 {
+	serverHas(t, admin, mailapi.Inbox, imap.UID(locs[0].UID), imap.FlagAnswered, true)
+	if got := byUID(t, f, mailapi.Inbox)[0].Flags; got&store.FlagAnswered == 0 {
 		t.Fatalf("the stored flags %v", got)
 	}
 }
 
 func TestAHeaderIsReadWithoutItsBody(t *testing.T) {
 	f := composing(t)
-	imaptest.Append(t, f.srv.Admin(), account.Inbox, imaptest.RFC822("reply", "r@x", "<root@x>", "the body text"))
+	imaptest.Append(t, f.srv.Admin(), mailapi.Inbox, imaptest.RFC822("reply", "r@x", "<root@x>", "the body text"))
 	f.engine.Kick()
-	f.events.waitFor(t, "the message to arrive", func(ev event) bool { return ev.kind == "new" && ev.folder == account.Inbox })
-	header, err := f.engine.Header(context.Background(), byUID(t, f, account.Inbox)[0])
+	f.events.waitFor(t, "the message to arrive", func(ev event) bool { return ev.kind == "new" && ev.folder == mailapi.Inbox })
+	header, err := f.engine.Header(context.Background(), byUID(t, f, mailapi.Inbox)[0])
 	if err != nil {
 		t.Fatal(err)
 	}

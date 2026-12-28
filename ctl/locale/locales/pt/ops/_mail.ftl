@@ -3,8 +3,7 @@
 mail-summary = O correio das contas: lê-lo, arquivá-lo e enviá-lo
 mail-service = o serviço de correio
 mail-client-service = o cliente de correio
-mail-param-account = O nome, o endereço ou o id de uma conta
-mail-param-any-account = { mail-param-account }; todas as contas se não for indicada
+mail-param-any-account = { ctl-param-account }; todas as contas se não for indicada
 mail-param-message = O número de uma mensagem, tal como list e search o mostram
 mail-param-messages = Os números das mensagens, tal como list e search os mostram
 mail-param-unread = Só mensagens não lidas
@@ -26,8 +25,6 @@ mail-param-from-original = O endereço de onde enviar; aquele a que a mensagem c
 mail-param-reply = A mensagem a que esta responde, juntando-se à sua conversa
 mail-param-replaces = O rascunho que esta substitui, que é eliminado com os seus anexos
 mail-param-all = Responder a todos os destinatários da mensagem
-mail-label-id = Id
-mail-label-error = Erro
 mail-label-unread = Não lidas
 mail-label-role = Função
 mail-label-message = Mensagem
@@ -46,10 +43,6 @@ mail-attachments = anexos
 mail-saved = guardado
 mail-sent = enviada
 mail-opened = aberto no cliente de correio
-mail-error-no-account = nenhuma conta se chama { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } contas chamam-se { $name }; indique uma pelo seu id
-}
 mail-error-no-account-set-up = nenhuma conta de correio está configurada
 mail-error-which-account = { $count ->
    *[other] há { $count } contas; indique a que pretende
@@ -80,10 +73,6 @@ mail-identities-empty = Nenhuma conta envia correio.
 ## sync
 mail-sync = Procurar correio novo agora
 mail-sync-help = Regressa assim que as contas começam a procurar, não quando o correio já chegou.
-
-## sign-in
-mail-sign-in = Começar a iniciar sessão numa conta num navegador
-mail-sign-in-help = Mostra o endereço da página onde iniciar sessão. A conta liga-se quando isso estiver feito lá; accounts mostra o seu estado.
 
 ## watch
 mail-watch = Mostrar cada mensagem que chega

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mcp/toollist"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -147,8 +147,7 @@ func TestMCPPathAndAppPickersAddEntries(t *testing.T) {
 }
 
 func TestMCPMailPickersOfferAccountsAndFolders(t *testing.T) {
-	cfg, _, _ := addMailAccount(account.Config{}, work())
-	ctl := &fakeMailControl{cfg: cfg}
+	ctl := &fakeKeeper{all: []accountsapi.Account{added(t, nil, work())}}
 	k := mailKit(t, ctl)
 	f := &fakePickers{}
 	k.pickers = f

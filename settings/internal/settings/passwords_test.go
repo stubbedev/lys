@@ -240,11 +240,11 @@ func TestAnItemIsSummarisedByItsAccountAndPlaceElseByWhatStoredIt(t *testing.T) 
 		attrs map[string]string
 		want  string
 	}{
-		{map[string]string{"username": "stubbedev", "service": "gh:github.com", schemaAttribute: "org.freedesktop.Secret.Generic"}, "stubbedev · gh:github.com"},
+		{map[string]string{"username": "stubbedev", "service": "gh:github.com", client.SchemaAttribute: "org.freedesktop.Secret.Generic"}, "stubbedev · gh:github.com"},
 		{map[string]string{"user": "alice", "username": "alice"}, "alice"},
 		{map[string]string{"application": "chrome"}, "chrome"},
-		{map[string]string{schemaAttribute: "org.git.Password"}, "git"},
-		{map[string]string{schemaAttribute: "org.freedesktop.Secret.Generic"}, ""},
+		{map[string]string{client.SchemaAttribute: "org.git.Password"}, "git"},
+		{map[string]string{client.SchemaAttribute: "org.freedesktop.Secret.Generic"}, ""},
 		{nil, ""},
 	} {
 		if got := itemSummary(tc.attrs); got != tc.want {
@@ -268,7 +268,7 @@ func TestAnItemsTimesReadInTheLocalZone(t *testing.T) {
 }
 
 func TestTheSchemaShowsOnceAsStoredByNotAsAnAttribute(t *testing.T) {
-	attrs := map[string]string{schemaAttribute: "org.git.Password", "user": "me", "service": "github.com"}
+	attrs := map[string]string{client.SchemaAttribute: "org.git.Password", "user": "me", "service": "github.com"}
 	if got := shownAttributes(attrs); !slices.Equal(got, []string{"service", "user"}) {
 		t.Errorf("shown attributes %q", got)
 	}
@@ -298,8 +298,8 @@ func TestAnAccountNameIsCopiedAsPlainText(t *testing.T) {
 }
 
 func TestTheItemsAreGroupedByWhatStoredThemWithItsIcon(t *testing.T) {
-	git := client.Item{Attributes: map[string]string{schemaAttribute: "org.git.Password"}}
-	wifi := client.Item{Attributes: map[string]string{schemaAttribute: "org.freedesktop.NetworkManager.Connection"}}
+	git := client.Item{Attributes: map[string]string{client.SchemaAttribute: "org.git.Password"}}
+	wifi := client.Item{Attributes: map[string]string{client.SchemaAttribute: "org.freedesktop.NetworkManager.Connection"}}
 	plain := client.Item{Attributes: map[string]string{"service": "example"}}
 	locked := client.Item{Locked: true, Attributes: git.Attributes}
 	for _, c := range []struct {
@@ -473,7 +473,7 @@ func TestANewItemNeedsANameAndAPasswordAndKeepsWhatWasGiven(t *testing.T) {
 	if problem != "" {
 		t.Fatal(problem.text())
 	}
-	want := map[string]string{schemaAttribute: genericSchema, usernameAttr: "me@example.org"}
+	want := map[string]string{client.SchemaAttribute: genericSchema, usernameAttr: "me@example.org"}
 	if item.label != "Mail" || !maps.Equal(item.attrs, want) || string(item.secret) != "pw" {
 		t.Fatalf("parsed %+v", item)
 	}
@@ -507,7 +507,7 @@ func TestAddItemStoresANewItemInTheShownCollectionAndStaysOpenOverAMissingName(t
 	}
 	r.l.until("the new item listed", func() bool { return len(r.itemRows()) == 2 })
 	i := slices.IndexFunc(r.p.items, func(it client.Item) bool { return it.Label == "Mail" })
-	if i < 0 || r.p.items[i].Attributes["service"] != "imap.example.org" || r.p.items[i].Attributes[schemaAttribute] != genericSchema {
+	if i < 0 || r.p.items[i].Attributes["service"] != "imap.example.org" || r.p.items[i].Attributes[client.SchemaAttribute] != genericSchema {
 		t.Fatalf("items %+v", r.p.items)
 	}
 	if f.secret.Text() != "" {

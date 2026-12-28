@@ -4,21 +4,22 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/mail/account"
-	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (
 	mailServersKey  = "settings-mail-servers"
-	mailServersPath = "modules.mail.accounts"
+	mailServersPath = settingspage.AccountsPath
 	mailIcon        = symbolic.Mail
 )
 
@@ -36,12 +37,12 @@ type mailServers struct {
 	state   *cardState
 	add     *widget.Button
 	outcome *inlineState
-	cfg     account.Config
+	all     []accountsapi.Account
 	busy    bool
 }
 
 type mailRead struct {
-	cfg account.Config
+	all []accountsapi.Account
 	err error
 }
 
@@ -59,14 +60,16 @@ func newMailServers(k *kit) *mailServers {
 
 func (s *mailServers) refresh() {}
 
-func withMail[T any](k *kit, use func(mailControl) (T, error)) (T, error) {
+func withMail[T any](k *kit, use func(context.Context, mailControl) (T, error)) (T, error) {
 	var zero T
 	ctl, closeControl, err := k.mailAccounts()
 	if err != nil {
 		return zero, err
 	}
 	defer closeControl()
-	return use(ctl)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
+	defer cancel()
+	return use(ctx, ctl)
 }
 
 func (s *mailServers) load() {
@@ -75,8 +78,8 @@ func (s *mailServers) load() {
 	s.state.Loading(locale.T().Get("settings-mail-servers-reading"))
 	s.add.SetEnabled(false)
 	async(s.k, func() mailRead {
-		cfg, err := withMail(s.k, func(c mailControl) (account.Config, error) { return c.read() })
-		return mailRead{cfg, err}
+		all, err := withMail(s.k, func(ctx context.Context, c mailControl) ([]accountsapi.Account, error) { return c.Accounts(ctx) })
+		return mailRead{all, err}
 	}, s.show)
 }
 
@@ -88,23 +91,24 @@ func (s *mailServers) show(r mailRead) {
 		s.state.Error(t.Get("settings-mail-servers-unread"), r.err, s.load)
 		return
 	}
-	s.cfg = r.cfg
+	s.all = r.all
 	s.add.SetEnabled(true)
-	if len(r.cfg.Accounts) == 0 {
+	used := accountsapi.Using(r.all, accountsapi.ServiceMail)
+	if len(used) == 0 {
 		s.rows.Append(s.state.widget())
 		s.state.Empty(mailIcon, t.Get("settings-mail-servers-empty"))
 		return
 	}
-	for _, a := range r.cfg.Accounts {
+	for _, a := range used {
 		s.rows.Append(s.accountRow(a))
 	}
 }
 
-func (s *mailServers) accountRow(a account.Account) *settingRow {
+func (s *mailServers) accountRow(a accountsapi.Account) *settingRow {
 	row := s.k.row(a.Name, a.Identity.Address)
 	row.AddClass("mail-server")
 	row.SetMedia(s.k.icon(mailIcon), widget.MediaTile)
-	if a.OAuth != nil {
+	if provider.Known.SignsIn(a.Provider) != nil {
 		row.withActions(s.k.secondaryButton(locale.T().Get("settings-mail-server-sign-in"), func() { s.signIn(a.ID) }))
 	}
 	row.withActions(s.k.iconButton(symbolic.Pencil, "settings-mail-servers-edit", func() { s.openForm(&a) }))
@@ -112,24 +116,21 @@ func (s *mailServers) accountRow(a account.Account) *settingRow {
 	return row
 }
 
-func (s *mailServers) askRemove(a account.Account) {
-	err := s.k.confirm("remove a mail account", "settings-mail-server-remove", func() { s.remove(a.ID) }, i18n.Str("name", a.Name))
+func (s *mailServers) askRemove(a accountsapi.Account) {
+	err := s.k.confirm("remove a mail account", "settings-mail-server-remove", func() { s.remove(a) }, i18n.Str("name", a.Name))
 	if err != nil {
 		s.outcome.Error(locale.T().Get("settings-mail-server-remove-failed"), err, nil)
 	}
 }
 
-func (s *mailServers) remove(id account.ID) {
+func (s *mailServers) remove(a accountsapi.Account) {
 	if s.busy {
 		return
 	}
 	s.busy = true
-	cfg := s.cfg
 	async(s.k, func() error {
-		_, err := withMail(s.k, func(c mailControl) (struct{}, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-			defer cancel()
-			return struct{}{}, c.remove(ctx, cfg, id)
+		_, err := withMail(s.k, func(ctx context.Context, c mailControl) (struct{}, error) {
+			return struct{}{}, c.drop(ctx, a)
 		})
 		return err
 	}, func(err error) {
@@ -143,16 +144,14 @@ func (s *mailServers) remove(id account.ID) {
 	})
 }
 
-func (s *mailServers) signIn(id account.ID) {
+func (s *mailServers) signIn(id accountsapi.ID) {
 	if s.busy {
 		return
 	}
 	s.busy = true
 	async(s.k, func() error {
-		link, err := withMail(s.k, func(c mailControl) (string, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-			defer cancel()
-			return c.signIn(ctx, id)
+		link, err := withMail(s.k, func(ctx context.Context, c mailControl) (string, error) {
+			return c.SignIn(ctx, id)
 		})
 		if err != nil {
 			return err
@@ -170,7 +169,7 @@ func (s *mailServers) signIn(id account.ID) {
 
 type mailServerFields struct {
 	host, port *widget.Entry
-	security   *widget.DropdownOf[security.Security]
+	security   *widget.DropdownOf[accountsapi.Security]
 }
 
 type mailServerForm struct {
@@ -179,11 +178,11 @@ type mailServerForm struct {
 	auth                                            *widget.DropdownOf[string]
 	imap, smtp                                      mailServerFields
 	messages                                        *inlineState
-	editing                                         *account.Account
+	editing                                         *accountsapi.Account
 	busy                                            bool
 }
 
-func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
+func (s *mailServers) newForm(editing *accountsapi.Account) *mailServerForm {
 	t := locale.T()
 	k := s.k
 	f := &mailServerForm{editing: editing}
@@ -201,10 +200,10 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 		sf.host = text(prefix + "-host")
 		sf.port = text(prefix + "-port")
 		sf.port.SetPlaceholder(t.Get("settings-mail-server-port-default"))
-		securities := security.Securities()
-		items := make([]widget.DropdownItem[security.Security], len(securities))
+		securities := accountsapi.Securities()
+		items := make([]widget.DropdownItem[accountsapi.Security], len(securities))
 		for i, sec := range securities {
-			items[i] = widget.DropdownItem[security.Security]{Label: t.Get("settings-mail-server-security-" + string(sec)), Value: sec}
+			items[i] = widget.DropdownItem[accountsapi.Security]{Label: t.Get("settings-mail-server-security-" + string(sec)), Value: sec}
 		}
 		sf.security = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, items, 0)
 		sf.security.SetAccessibleName(t.Get(prefix + "-security"))
@@ -215,7 +214,7 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	f.identityName = text("settings-mail-server-identity-name")
 	f.address = text("settings-mail-server-address")
 	auths := []widget.DropdownItem[string]{{Label: t.Get("settings-mail-server-password"), Value: ""}}
-	for _, p := range oauth.All() {
+	for _, p := range provider.Known.SigningIn() {
 		auths = append(auths, widget.DropdownItem[string]{Label: p.Title, Value: p.Name})
 	}
 	f.auth = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, auths, 0)
@@ -236,29 +235,29 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	return f
 }
 
-func (sf mailServerFields) fill(s account.Server) {
-	sf.host.SetText(s.Host)
+func (sf mailServerFields) fill(s accountsapi.Server) {
+	in := mailServerInput{host: s.Host, security: s.Security}
 	if s.Port != 0 {
-		sf.port.SetText(strconv.Itoa(int(s.Port)))
+		in.port = strconv.Itoa(int(s.Port))
 	}
-	for i, sec := range security.Securities() {
-		if sec == s.Security {
-			sf.security.SetSelected(i)
-		}
-	}
+	sf.show(in)
 }
 
-func (f *mailServerForm) fill(a account.Account) {
-	if a.OAuth != nil {
-		f.auth.SetSelected(1 + slices.IndexFunc(oauth.All(), func(p oauth.Provider) bool { return p.Name == a.OAuth.Provider.Name }))
-	}
+func (sf mailServerFields) show(in mailServerInput) {
+	sf.host.SetText(in.host)
+	sf.port.SetText(in.port)
+	sf.security.SetSelected(slices.Index(accountsapi.Securities(), in.security))
+}
+
+func (f *mailServerForm) fill(a accountsapi.Account) {
+	f.selectProvider(a.Provider)
 	f.name.SetText(a.Name)
 	f.identityName.SetText(a.Identity.Name)
 	f.address.SetText(a.Identity.Address)
-	f.imap.fill(a.IMAP)
-	f.smtp.fill(a.SMTP)
-	if a.IMAP.Username != a.Identity.Address {
-		f.username.SetText(a.IMAP.Username)
+	f.imap.fill(a.Mail.IMAP)
+	f.smtp.fill(a.Mail.SMTP)
+	if a.Mail.IMAP.Username != a.Identity.Address {
+		f.username.SetText(a.Mail.IMAP.Username)
 	}
 	f.password.SetPlaceholder(locale.T().Get("settings-mail-server-password-kept"))
 }
@@ -278,9 +277,21 @@ func (f *mailServerForm) input() mailAccountInput {
 	return in
 }
 
+// show puts what was found in the fields.
+func (f *mailServerForm) show(in mailAccountInput) {
+	f.selectProvider(in.provider)
+	f.username.SetText(in.username)
+	f.imap.show(in.imap)
+	f.smtp.show(in.smtp)
+}
+
+func (f *mailServerForm) selectProvider(name string) {
+	f.auth.SetSelected(1 + slices.IndexFunc(provider.Known.SigningIn(), func(p provider.Provider) bool { return p.Name == name }))
+}
+
 func (f *mailServerForm) forgetPassword() { f.password.SetText("") }
 
-func (s *mailServers) openForm(editing *account.Account) {
+func (s *mailServers) openForm(editing *accountsapi.Account) {
 	t := locale.T()
 	f := s.newForm(editing)
 	title := t.Get("settings-mail-server-add-title")
@@ -301,21 +312,60 @@ func (s *mailServers) openForm(editing *account.Account) {
 	}
 }
 
+// submit looks for the servers that were left out, then saves.
 func (s *mailServers) submit(f *mailServerForm, done func()) {
 	if f.busy {
 		return
 	}
 	in := f.input()
+	if !in.unknown() {
+		s.save(f, in, done)
+		return
+	}
+	f.busy = true
+	address := strings.TrimSpace(in.address)
+	f.messages.Loading(locale.T().Get("settings-mail-server-looking", i18n.Str("address", address)))
+	async(s.k, func() mailFound {
+		found, err := withMail(s.k, func(ctx context.Context, c mailControl) (accountsapi.Found, error) { return c.Discover(ctx, address) })
+		return mailFound{found, err}
+	}, func(r mailFound) {
+		f.busy = false
+		if r.err != nil {
+			clear(in.password)
+			f.messages.Error(locale.T().Get("settings-mail-server-not-looked"), r.err, nil)
+			return
+		}
+		in = in.with(r.found)
+		f.show(in)
+		for _, asked := range []struct {
+			in    mailServerInput
+			label string
+		}{{in.imap, "settings-mail-server-imap-host"}, {in.smtp, "settings-mail-server-smtp-host"}} {
+			if !asked.in.blank() {
+				continue
+			}
+			clear(in.password)
+			f.messages.Error(locale.T().Get("settings-mail-server-not-found", i18n.Str("server", locale.T().Get(asked.label)), i18n.Str("address", address)), accountsapi.NotFound(r.found.Tried), nil)
+			return
+		}
+		s.save(f, in, done)
+	})
+}
+
+type mailFound struct {
+	found accountsapi.Found
+	err   error
+}
+
+func (s *mailServers) save(f *mailServerForm, in mailAccountInput, done func()) {
 	var (
-		cfg     account.Config
-		id      account.ID
+		a       accountsapi.Account
 		problem formProblem
 	)
 	if f.editing == nil {
-		cfg, id, problem = addMailAccount(s.cfg, in)
+		a, problem = in.added(s.all)
 	} else {
-		id = f.editing.ID
-		cfg, problem = editMailAccount(s.cfg, id, in)
+		a, problem = in.on(*f.editing)
 	}
 	if problem != "" {
 		clear(in.password)
@@ -325,10 +375,8 @@ func (s *mailServers) submit(f *mailServerForm, done func()) {
 	f.busy = true
 	async(s.k, func() error {
 		defer clear(in.password)
-		_, err := withMail(s.k, func(c mailControl) (struct{}, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-			defer cancel()
-			return struct{}{}, c.save(ctx, cfg, id, in.password)
+		_, err := withMail(s.k, func(ctx context.Context, c mailControl) (struct{}, error) {
+			return struct{}{}, c.Save(ctx, a, in.password)
 		})
 		return err
 	}, func(err error) {
@@ -347,9 +395,7 @@ func (s *mailServers) submit(f *mailServerForm, done func()) {
 var mailFolderChips = nameChipsSpec{
 	offered: func(k *kit) func() offeredNames {
 		return func() offeredNames {
-			names, err := withMail(k, func(c mailControl) ([]string, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-				defer cancel()
+			names, err := withMail(k, func(ctx context.Context, c mailControl) ([]string, error) {
 				return c.folders(ctx)
 			})
 			return offeredNames{names: names, err: err}

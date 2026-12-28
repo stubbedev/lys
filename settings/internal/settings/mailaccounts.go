@@ -1,22 +1,16 @@
 package settings
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/security"
-	"github.com/stubbedev/lys/secrets/client"
 )
 
 const (
@@ -27,20 +21,16 @@ const (
 	mailNoServer   = formProblem("settings-mail-server-no-host")
 )
 
-var mailProtocols = [...]account.Protocol{account.IMAP, account.SMTP}
-
 type mailControl interface {
-	read() (account.Config, error)
-	save(ctx context.Context, cfg account.Config, id account.ID, password []byte) error
-	remove(ctx context.Context, cfg account.Config, id account.ID) error
+	accountKeeper
 	folders(ctx context.Context) ([]string, error)
-	signIn(ctx context.Context, id account.ID) (string, error)
+	drop(ctx context.Context, a accountsapi.Account) error
 }
 
 type mailServerInput struct {
 	host     string
 	port     string
-	security security.Security
+	security accountsapi.Security
 }
 
 type mailAccountInput struct {
@@ -50,203 +40,136 @@ type mailAccountInput struct {
 	password                              []byte
 }
 
-func mailAccountID(name string) (account.ID, formProblem) {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		switch {
-		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
-			if dash && b.Len() > 0 {
-				b.WriteByte('-')
-			}
-			b.WriteRune(r)
-			dash = false
-		default:
-			dash = true
-		}
-	}
-	id, err := account.ParseID(b.String()[:min(b.Len(), 63)])
-	if err != nil {
-		return "", mailNoName
-	}
-	return id, ""
-}
+func (in mailServerInput) blank() bool { return strings.TrimSpace(in.host) == "" }
 
-func (in mailServerInput) server(username string, oauth *account.OAuth, proto account.Protocol) (account.Server, formProblem) {
-	host := strings.TrimSpace(in.host)
-	if host == "" && oauth != nil {
-		s, err := account.DefaultServer(oauth.Provider, proto)
-		if err != nil {
-			return account.Server{}, mailNoServer
+func (in mailServerInput) server(username string, known accountsapi.Server) (accountsapi.Server, formProblem) {
+	if in.blank() {
+		if known.Host == "" {
+			return accountsapi.Server{}, mailNoServer
 		}
-		s.Username = username
-		return s, ""
+		known.Username = username
+		return known, ""
 	}
-	if host == "" {
-		return account.Server{}, mailNoServer
-	}
-	s := account.Server{Host: host, Security: in.security, Username: username}
+	s := accountsapi.Server{Host: strings.TrimSpace(in.host), Security: in.security, Username: username}
 	if port := strings.TrimSpace(in.port); port != "" {
 		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || n == 0 {
-			return account.Server{}, mailBadPort
+			return accountsapi.Server{}, mailBadPort
 		}
 		s.Port = uint16(n)
 	}
 	return s, ""
 }
 
-func (in mailAccountInput) oauth(cfg account.Config) *account.OAuth {
-	p, ok := oauth.Lookup(in.provider)
-	if !ok {
-		return nil
-	}
-	return &account.OAuth{Provider: p, Client: cfg.OAuthClients[p.Name]}
+// unknown reports whether the servers have to be looked for.
+func (in mailAccountInput) unknown() bool {
+	return (in.imap.blank() || in.smtp.blank()) && provider.Known.SignsIn(in.provider) == nil
 }
 
-func (in mailAccountInput) account(cfg account.Config, id account.ID) (account.Account, formProblem) {
+// with is in with what was found, but for a provider that is signed in to
+// when a password was typed for it.
+func (in mailAccountInput) with(found accountsapi.Found) mailAccountInput {
+	if len(in.password) == 0 || provider.Known.SignsIn(found.Provider) == nil {
+		in.provider = found.Provider
+	}
+	if in.imap.blank() && strings.TrimSpace(in.username) == "" && found.IMAP.Username != strings.TrimSpace(in.address) {
+		in.username = found.IMAP.Username
+	}
+	in.imap, in.smtp = in.imap.or(found.IMAP), in.smtp.or(found.SMTP)
+	return in
+}
+
+func (in mailServerInput) or(found accountsapi.Server) mailServerInput {
+	if !in.blank() || found.Host == "" {
+		return in
+	}
+	return mailServerInput{host: found.Host, port: strconv.Itoa(int(found.Port)), security: found.Security}
+}
+
+// on is a with what the form holds: everything it has no field for stays.
+func (in mailAccountInput) on(a accountsapi.Account) (accountsapi.Account, formProblem) {
 	name := strings.TrimSpace(in.name)
 	if name == "" {
-		return account.Account{}, mailNoName
+		return a, mailNoName
 	}
-	signIn := in.oauth(cfg)
+	signedIn := provider.Known.SignsIn(a.Provider) != nil
+	signsIn := provider.Known.SignsIn(in.provider) != nil
+	if signedIn && !signsIn && len(in.password) == 0 {
+		return a, mailNoPassword
+	}
+	if signedIn || signsIn || a.Provider == "" {
+		a.Provider = in.provider
+	}
+	p, _ := provider.Known.Lookup(in.provider)
 	username := strings.TrimSpace(in.username)
-	imap, problem := in.imap.server(username, signIn, account.IMAP)
+	outgoing := username
+	if a.Mail.SMTP.Username != a.Mail.IMAP.Username {
+		outgoing = a.Mail.SMTP.Username
+	}
+	imap, problem := in.imap.server(username, p.IMAP)
 	if problem != "" {
-		return account.Account{}, problem
+		return a, problem
 	}
-	smtp, problem := in.smtp.server(username, signIn, account.SMTP)
+	smtp, problem := in.smtp.server(outgoing, p.SMTP)
 	if problem != "" {
-		return account.Account{}, problem
+		return a, problem
 	}
-	return account.Account{
-		ID: id, Name: name, OAuth: signIn, IMAP: imap, SMTP: smtp,
-		Identity: account.Identity{Name: strings.TrimSpace(in.identityName), Address: strings.TrimSpace(in.address)},
-	}, ""
+	a.Name, a.Mail.IMAP, a.Mail.SMTP = name, imap, smtp
+	a.Identity.Name, a.Identity.Address = strings.TrimSpace(in.identityName), strings.TrimSpace(in.address)
+	return a, ""
 }
 
-func mailAccountIndex(cfg account.Config, id account.ID) int {
-	return slices.IndexFunc(cfg.Accounts, func(a account.Account) bool { return a.ID == id })
+func (in mailAccountInput) added(all []accountsapi.Account) (accountsapi.Account, formProblem) {
+	id, err := accountsapi.IDFor(in.name)
+	if err != nil {
+		return accountsapi.Account{}, mailNoName
+	}
+	if slices.ContainsFunc(all, func(a accountsapi.Account) bool { return a.ID == id }) {
+		return accountsapi.Account{}, mailTaken
+	}
+	if len(in.password) == 0 && provider.Known.SignsIn(in.provider) == nil {
+		return accountsapi.Account{}, mailNoPassword
+	}
+	return in.on(accountsapi.Account{ID: id, Services: []accountsapi.Service{accountsapi.ServiceMail}})
 }
 
-func addMailAccount(cfg account.Config, in mailAccountInput) (account.Config, account.ID, formProblem) {
-	id, problem := mailAccountID(in.name)
-	if problem != "" {
-		return cfg, "", problem
-	}
-	if mailAccountIndex(cfg, id) >= 0 {
-		return cfg, "", mailTaken
-	}
-	if len(in.password) == 0 && in.provider == "" {
-		return cfg, "", mailNoPassword
-	}
-	a, problem := in.account(cfg, id)
-	if problem != "" {
-		return cfg, "", problem
-	}
-	return account.Config{OAuthClients: cfg.OAuthClients, Accounts: append(slices.Clone(cfg.Accounts), a)}, id, ""
+type accountKeeper interface {
+	Accounts(ctx context.Context) ([]accountsapi.Account, error)
+	Discover(ctx context.Context, address string) (accountsapi.Found, error)
+	Save(ctx context.Context, a accountsapi.Account, password []byte) error
+	Remove(ctx context.Context, id accountsapi.ID) error
+	SignIn(ctx context.Context, id accountsapi.ID) (string, error)
 }
 
-func editMailAccount(cfg account.Config, id account.ID, in mailAccountInput) (account.Config, formProblem) {
-	at := mailAccountIndex(cfg, id)
-	if at < 0 {
-		return cfg, mailTaken
-	}
-	a, problem := in.account(cfg, id)
-	if problem != "" {
-		return cfg, problem
-	}
-	old := cfg.Accounts[at]
-	a.Watch, a.Hide, a.Archive, a.Trash, a.InitialFetch, a.Poll = old.Watch, old.Hide, old.Archive, old.Trash, old.InitialFetch, old.Poll
-	out := account.Config{OAuthClients: cfg.OAuthClients, Accounts: slices.Clone(cfg.Accounts)}
-	out.Accounts[at] = a
-	return out, ""
-}
-
-func dropMailAccount(cfg account.Config, id account.ID) account.Config {
-	return account.Config{OAuthClients: cfg.OAuthClients, Accounts: slices.DeleteFunc(slices.Clone(cfg.Accounts), func(a account.Account) bool { return a.ID == id })}
-}
-
-type mailKeyring interface {
-	Store(ctx context.Context, label string, attrs map[string]string, value []byte) error
-	Delete(ctx context.Context, attrs map[string]string) error
-}
-
-type mailService interface {
+type mailFolders interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
-	Sync(ctx context.Context, account string) error
-	SignIn(ctx context.Context, account string) (string, error)
 }
 
-type mailFiles struct {
-	path    string
-	keyring mailKeyring
-	service mailService
+type mailServices struct {
+	accountKeeper
+	mail mailFolders
 }
 
-func (m mailFiles) read() (account.Config, error) { return account.Load(m.path) }
-
-func (m mailFiles) changes(cfg account.Config) (bool, error) {
-	next, err := account.Encode(cfg)
-	if err != nil {
-		return false, err
+// drop takes mail from an account that is used for something else too, and
+// forgets any other.
+func (m mailServices) drop(ctx context.Context, a accountsapi.Account) error {
+	left := slices.DeleteFunc(slices.Clone(a.Services), func(s accountsapi.Service) bool { return s == accountsapi.ServiceMail })
+	if len(left) == 0 {
+		return m.Remove(ctx, a.ID)
 	}
-	current, err := os.ReadFile(m.path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, fmt.Errorf("read %s: %w", m.path, err)
-	}
-	return !bytes.Equal(current, next), nil
+	a.Services = left
+	return m.Save(ctx, a, nil)
 }
 
-func (m mailFiles) save(ctx context.Context, cfg account.Config, id account.ID, password []byte) error {
-	changed, err := m.changes(cfg)
-	if err != nil {
-		return err
-	}
-	if len(password) > 0 {
-		for _, p := range mailProtocols {
-			if err := m.keyring.Store(ctx, fmt.Sprintf("lys-mail %s %s", id, p), account.Attributes(id, p), password); err != nil {
-				return fmt.Errorf("account %s: store the %s password: %w", id, p, err)
-			}
-		}
-	}
-	if !changed {
-		return m.service.Sync(ctx, string(id))
-	}
-	return account.Save(m.path, cfg)
-}
-
-func (m mailFiles) remove(ctx context.Context, cfg account.Config, id account.ID) error {
-	if err := account.Save(m.path, dropMailAccount(cfg, id)); err != nil {
-		return err
-	}
-	for _, p := range mailProtocols {
-		if err := m.keyring.Delete(ctx, account.Attributes(id, p)); err != nil {
-			return fmt.Errorf("account %s: forget the %s password: %w", id, p, err)
-		}
-	}
-	if at := mailAccountIndex(cfg, id); at >= 0 && cfg.Accounts[at].OAuth != nil {
-		p := cfg.Accounts[at].OAuth.Provider
-		if err := m.keyring.Delete(ctx, oauth.Attributes(string(id), p)); err != nil {
-			return fmt.Errorf("account %s: forget the %s sign-in: %w", id, p.Name, err)
-		}
-	}
-	return nil
-}
-
-func (m mailFiles) signIn(ctx context.Context, id account.ID) (string, error) {
-	return m.service.SignIn(ctx, string(id))
-}
-
-func (m mailFiles) folders(ctx context.Context) ([]string, error) {
-	listed, err := m.service.Accounts(ctx)
+func (m mailServices) folders(ctx context.Context) ([]string, error) {
+	listed, err := m.mail.Accounts(ctx)
 	if err != nil {
 		return nil, err
 	}
 	names := []string{mailapi.Inbox}
 	for _, a := range listed {
-		folders, err := m.service.Folders(ctx, a.ID)
+		folders, err := m.mail.Folders(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -261,13 +184,9 @@ func (m mailFiles) folders(ctx context.Context) ([]string, error) {
 }
 
 func openMailAccounts() (mailControl, func(), error) {
-	path, err := account.Path(xdg.OS)
-	if err != nil {
-		return nil, nil, err
-	}
 	conn, err := dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
 	}
-	return mailFiles{path: path, keyring: client.NewKeychain(conn), service: mailapi.NewClient(conn)}, func() { _ = conn.Close() }, nil
+	return mailServices{accountKeeper: accountsapi.NewClient(conn), mail: mailapi.NewClient(conn)}, func() { _ = conn.Close() }, nil
 }

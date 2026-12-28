@@ -12,7 +12,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -49,14 +48,14 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
-	first, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 3)
+	first, err := c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"subject 4", "subject 3", "subject 2"}; !slices.Equal(subjects(first), want) {
 		t.Fatalf("first page %v, want %v", subjects(first), want)
 	}
-	rest, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.After(first[2]), 3)
+	rest, err := c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{}, mailapi.After(first[2]), 3)
 	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
 		t.Fatalf("second page %v %v", subjects(rest), err)
 	}
@@ -72,7 +71,7 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 	if err != nil || !slices.Equal(subjects(unread), []string{"subject 3", "subject 1"}) {
 		t.Fatalf("every inbox unread %v %v", subjects(unread), err)
 	}
-	attached, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{Attachments: true, Since: first[1].Date}, mailapi.Cursor{}, 10)
+	attached, err := c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{Attachments: true, Since: first[1].Date}, mailapi.Cursor{}, 10)
 	if err != nil || !slices.Equal(subjects(attached), []string{"subject 3"}) {
 		t.Fatalf("the inbox with attachments since the third %v %v", subjects(attached), err)
 	}
@@ -86,7 +85,7 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 	}
 	for name, call := range map[string]func() error{
 		"no limit": func() error {
-			_, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 0)
+			_, err := c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 0)
 			return err
 		},
 		"too many": func() error {
@@ -103,7 +102,7 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 	if _, err := c.Page(ctx, "work", "Nope", mailapi.Filter{}, mailapi.Cursor{}, 5); !errors.Is(err, mailapi.ErrNoFolder) || errors.Is(err, mailapi.ErrNotSynced) || !strings.Contains(err.Error(), `"Nope"`) {
 		t.Fatalf("a page of a folder the account does not have: %v", err)
 	}
-	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5); !errors.Is(err, mailapi.ErrNoSuchAccount) || !strings.Contains(err.Error(), "account home") {
+	if _, err := c.Page(ctx, "home", mailapi.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5); !errors.Is(err, mailapi.ErrNoSuchAccount) || !strings.Contains(err.Error(), "account home") {
 		t.Fatalf("a page of an unknown account: %v", err)
 	}
 	if _, err := c.Envelope(ctx, 9999); !errors.Is(err, mailapi.ErrNoSuchMessage) {
@@ -124,12 +123,12 @@ func TestAPageBeforeTheFirstSyncListedTheFoldersIsNotSyncedYet(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5)
+	_, err = c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5)
 	if !errors.Is(err, mailapi.ErrNotSynced) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("a page of an account that has listed no folder yet: %v", err)
 	}
 	var unread []mailapi.Summary
-	if err := f.call(&unread, "NewestUnread", "work", account.Inbox, uint32(5)); !errors.Is(err, mailapi.ErrNotSynced) {
+	if err := f.call(&unread, "NewestUnread", "work", mailapi.Inbox, uint32(5)); !errors.Is(err, mailapi.ErrNotSynced) {
 		t.Fatalf("the newest unread of an account that has listed no folder yet: %v", err)
 	}
 }
@@ -278,7 +277,7 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		t.Fatal(err)
 	}
 	moved, err := c.MoveTo(ctx, []int64{int64(f.ids[1]), int64(f.ids[2])}, "archive")
-	if want := []mailapi.Moved{{ID: int64(f.ids[1]) + 100, From: account.Inbox}, {ID: int64(f.ids[2]) + 100, From: account.Inbox}}; err != nil || !slices.Equal(moved, want) {
+	if want := []mailapi.Moved{{ID: int64(f.ids[1]) + 100, From: mailapi.Inbox}, {ID: int64(f.ids[2]) + 100, From: mailapi.Inbox}}; err != nil || !slices.Equal(moved, want) {
 		t.Fatalf("moved %+v %v, want %+v", moved, err, want)
 	}
 	if _, err := c.Move(ctx, []int64{int64(f.ids[3])}, "Lists"); err != nil {
@@ -310,7 +309,7 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 			return err
 		},
 		"negative since": func() error {
-			_, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{Since: -1}, mailapi.Cursor{}, 5)
+			_, err := c.Page(ctx, "work", mailapi.Inbox, mailapi.Filter{Since: -1}, mailapi.Cursor{}, 5)
 			return err
 		},
 		"backwards dates": func() error { _, err := c.Search(ctx, "x", mailapi.Filter{Since: 20, Before: 10}, 0, 5); return err },

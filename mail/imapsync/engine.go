@@ -11,18 +11,16 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/lib/backoff"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
-	"github.com/stubbedev/lys/secrets/client"
 )
 
 type Status struct {
@@ -31,24 +29,24 @@ type Status struct {
 }
 
 type Events interface {
-	Status(id account.ID, s Status)
-	Counts(id account.ID, folder string, unread uint32)
-	NewMail(id account.ID, folder string, msgs []store.Summary)
+	Status(id accountsapi.ID, s Status)
+	Counts(id accountsapi.ID, folder string, unread uint32)
+	NewMail(id accountsapi.ID, folder string, msgs []store.Summary)
 }
 
 type shown struct {
 	Events
-	account account.Account
+	account accountsapi.Account
 }
 
-func (s shown) Counts(id account.ID, folder string, unread uint32) {
-	if !s.account.Hides(folder) {
+func (s shown) Counts(id accountsapi.ID, folder string, unread uint32) {
+	if !s.account.Mail.Hides(folder) {
 		s.Events.Counts(id, folder, unread)
 	}
 }
 
-func (s shown) NewMail(id account.ID, folder string, msgs []store.Summary) {
-	if !s.account.Hides(folder) {
+func (s shown) NewMail(id accountsapi.ID, folder string, msgs []store.Summary) {
+	if !s.account.Mail.Hides(folder) {
 		s.Events.NewMail(id, folder, msgs)
 	}
 }
@@ -87,7 +85,7 @@ func (p Password) Login(ctx context.Context, c *imapclient.Client, username stri
 }
 
 type Config struct {
-	Account     account.Account
+	Account     accountsapi.Account
 	Dial        Dialer
 	Credentials Credentials
 	Store       *store.Store
@@ -108,7 +106,7 @@ var (
 )
 
 type Error struct {
-	Account account.ID
+	Account accountsapi.ID
 	Folder  string
 	Op      string
 	Err     error
@@ -153,8 +151,8 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 	if cfg.Backoff.Attempts < 1 {
 		return nil, fmt.Errorf("account %s: backoff: %d attempts: want at least one", cfg.Account.ID, cfg.Backoff.Attempts)
 	}
-	if cfg.Account.Poll <= 0 || cfg.Account.InitialFetch <= 0 {
-		return nil, fmt.Errorf("account %s: a poll of %v and an initial fetch of %d: want both positive", cfg.Account.ID, cfg.Account.Poll, cfg.Account.InitialFetch)
+	if cfg.Account.Mail.Poll <= 0 || cfg.Account.Mail.InitialFetch == 0 {
+		return nil, fmt.Errorf("account %s: a poll of %v and an initial fetch of %d: want both positive", cfg.Account.ID, cfg.Account.Mail.Poll, cfg.Account.Mail.InitialFetch)
 	}
 	if cfg.IdleRefresh <= 0 {
 		return nil, fmt.Errorf("account %s: an idle refresh of %v is not positive", cfg.Account.ID, cfg.IdleRefresh)
@@ -207,8 +205,8 @@ func (e *Engine) Run(ctx context.Context) {
 			attempt = 0
 		}
 		attempt++
-		signIn := errors.Is(err, oauth.ErrSignIn)
-		terminal := signIn || errors.Is(err, ErrAuth) || errors.Is(err, client.ErrNoPassword)
+		signIn := errors.Is(err, accountsapi.ErrSignIn) || errors.Is(err, accountsapi.ErrNotAllowed) || errors.Is(err, accountsapi.ErrNoClient)
+		terminal := signIn || errors.Is(err, ErrAuth) || errors.Is(err, accountsapi.ErrNoPassword)
 		if terminal || attempt > e.cfg.Backoff.Attempts {
 			if !terminal {
 				err = fmt.Errorf("%w after %d attempts: %w", ErrGaveUp, e.cfg.Backoff.Attempts, err)
@@ -275,12 +273,12 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 	}
 	cn := &conn{e: e, c: c, greeting: greeted, changed: changed}
 	cn.stop = context.AfterFunc(ctx, func() { _ = c.Close() })
-	if err := e.cfg.Credentials.Login(ctx, c, e.cfg.Account.IMAP.Username); err != nil {
+	if err := e.cfg.Credentials.Login(ctx, c, e.cfg.Account.Mail.IMAP.Username); err != nil {
 		cn.close()
 		if _, ok := errors.AsType[*imap.Error](err); ok {
-			return nil, e.fail("", "log in as "+e.cfg.Account.IMAP.Username, fmt.Errorf("%w: %w", ErrAuth, err))
+			return nil, e.fail("", "log in as "+e.cfg.Account.Mail.IMAP.Username, fmt.Errorf("%w: %w", ErrAuth, err))
 		}
-		return nil, e.fail("", "log in as "+e.cfg.Account.IMAP.Username, err)
+		return nil, e.fail("", "log in as "+e.cfg.Account.Mail.IMAP.Username, err)
 	}
 	if c.Caps().Has(imap.CapQResync) {
 		if _, err := c.Enable(imap.CapQResync).Wait(); err != nil {
@@ -299,8 +297,8 @@ func (c *conn) close() {
 
 func (c *conn) caps() imap.CapSet { return c.c.Caps() }
 
-func roleOf(a account.Account, l *imap.ListData) mailapi.Role {
-	if strings.EqualFold(l.Mailbox, account.Inbox) {
+func roleOf(a accountsapi.Account, l *imap.ListData) mailapi.Role {
+	if strings.EqualFold(l.Mailbox, mailapi.Inbox) {
 		return mailapi.RoleInbox
 	}
 	named := [...]struct {
@@ -308,10 +306,10 @@ func roleOf(a account.Account, l *imap.ListData) mailapi.Role {
 		attr imap.MailboxAttr
 		role mailapi.Role
 	}{
-		{a.Archive, imap.MailboxAttrArchive, mailapi.RoleArchive},
-		{a.Trash, imap.MailboxAttrTrash, mailapi.RoleTrash},
-		{a.Sent, imap.MailboxAttrSent, mailapi.RoleSent},
-		{a.Drafts, imap.MailboxAttrDrafts, mailapi.RoleDrafts},
+		{a.Mail.Archive, imap.MailboxAttrArchive, mailapi.RoleArchive},
+		{a.Mail.Trash, imap.MailboxAttrTrash, mailapi.RoleTrash},
+		{a.Mail.Sent, imap.MailboxAttrSent, mailapi.RoleSent},
+		{a.Mail.Drafts, imap.MailboxAttrDrafts, mailapi.RoleDrafts},
 		{"", imap.MailboxAttrJunk, mailapi.RoleJunk},
 	}
 	for _, n := range named {
@@ -375,14 +373,14 @@ func delim(l *imap.ListData) string {
 	return string(l.Delim)
 }
 
-func syncedFolders(a account.Account, s server, lists []*imap.ListData) []store.Mailbox {
+func syncedFolders(a accountsapi.Account, s server, lists []*imap.ListData) []store.Mailbox {
 	out := make([]store.Mailbox, 0, len(lists))
 	for _, l := range lists {
 		name := l.Mailbox
-		if strings.EqualFold(name, account.Inbox) {
-			name = account.Inbox
+		if strings.EqualFold(name, mailapi.Inbox) {
+			name = mailapi.Inbox
 		}
-		if !selectable(l) || !a.Watches(name) && (a.Hides(name) || !s.holdsMail(l)) {
+		if !selectable(l) || !a.Mail.Watches(name) && (a.Mail.Hides(name) || !s.holdsMail(l)) {
 			continue
 		}
 		out = append(out, store.Mailbox{Name: name, Role: roleOf(a, l), Delim: delim(l)})
@@ -445,19 +443,19 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 	var watched, polled []store.Folder
 	for _, f := range folders {
 		switch {
-		case f.Name == account.Inbox:
+		case f.Name == mailapi.Inbox:
 			inbox = f
-		case e.cfg.Account.Watches(f.Name):
+		case e.cfg.Account.Mail.Watches(f.Name):
 			watched = append(watched, f)
 		default:
 			polled = append(polled, f)
 		}
 	}
 	if inbox.ID == 0 {
-		return false, e.fail(account.Inbox, "find the inbox", ErrNoFolder)
+		return false, e.fail(mailapi.Inbox, "find the inbox", ErrNoFolder)
 	}
-	for _, w := range e.cfg.Account.Watch {
-		if w != account.Inbox && !slices.ContainsFunc(watched, func(f store.Folder) bool { return f.Name == w }) {
+	for _, w := range e.cfg.Account.Mail.Watch {
+		if w != mailapi.Inbox && !slices.ContainsFunc(watched, func(f store.Folder) bool { return f.Name == w }) {
 			e.cfg.Log.Printf("lys-mail: account %s: the watched folder %q is not on the server", e.cfg.Account.ID, w)
 		}
 	}
@@ -485,7 +483,7 @@ func (c *conn) poll(ctx context.Context, before, watched []store.Folder) ([]stor
 		return nil, err
 	}
 	for _, f := range folders {
-		if f.Name == account.Inbox || slices.ContainsFunc(watched, func(w store.Folder) bool { return w.ID == f.ID }) {
+		if f.Name == mailapi.Inbox || slices.ContainsFunc(watched, func(w store.Folder) bool { return w.ID == f.ID }) {
 			continue
 		}
 		if err := c.sync(ctx, f.ID); err != nil {
@@ -518,7 +516,7 @@ func (e *Engine) watch(ctx context.Context, folder store.FolderID) error {
 
 func (c *conn) serve(ctx context.Context, inbox store.FolderID, folders, watched []store.Folder, watchers <-chan error) error {
 	e := c.e
-	ticks := time.NewTicker(e.cfg.Account.Poll)
+	ticks := time.NewTicker(e.cfg.Account.Mail.Poll)
 	defer ticks.Stop()
 	for {
 		if err := c.sync(ctx, inbox); err != nil {

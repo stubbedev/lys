@@ -11,13 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -52,7 +51,7 @@ type Fetcher interface {
 }
 
 type entry struct {
-	account account.Account
+	account accountsapi.Account
 	engine  Engine
 	stop    context.CancelFunc
 	done    <-chan struct{}
@@ -65,7 +64,7 @@ type Config struct {
 	Remote    Fetcher
 	Log       *log.Logger
 	EngineFor EngineFor
-	SignIn    SignIn
+	Report    Report
 	SenderFor SenderFor
 	Now       func() time.Time
 	Random    io.Reader
@@ -79,25 +78,21 @@ type Service struct {
 	remote    Fetcher
 	log       *log.Logger
 	engineFor EngineFor
-	signIn    SignIn
+	report    Report
 	senderFor SenderFor
 	now       func() time.Time
 	random    io.Reader
 	applying  sync.Mutex
 	accounts  atomic.Pointer[[]entry]
-	life      context.Context
-	end       context.CancelFunc
-	ending    sync.Mutex
-	signIns   sync.WaitGroup
 }
 
-type EngineFor func(ctx context.Context, a account.Account, events imapsync.Events) (Engine, error)
+type EngineFor func(ctx context.Context, a accountsapi.Account, events imapsync.Events) (Engine, error)
 
-type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
+// Report tells the accounts how Mail does with one of them.
+type Report func(st accountsapi.Status) error
 
 func NewService(conn *dbus.Conn, cfg Config) *Service {
-	s := &Service{conn: conn, store: cfg.Store, cache: cfg.Cache, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
-	s.life, s.end = context.WithCancel(context.Background())
+	s := &Service{conn: conn, store: cfg.Store, cache: cfg.Cache, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, report: cfg.Report, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
 	s.accounts.Store(&[]entry{})
 	return s
 }
@@ -106,8 +101,8 @@ func (s *Service) entries() []entry { return *s.accounts.Load() }
 
 func (s *Service) publish(list []entry) { s.accounts.Store(&list) }
 
-func sameMailbox(a, b account.Account) bool {
-	return a.IMAP.Host == b.IMAP.Host && a.IMAP.Username == b.IMAP.Username
+func sameMailbox(a, b accountsapi.Account) bool {
+	return a.Mail.IMAP.Host == b.Mail.IMAP.Host && a.Mail.IMAP.Username == b.Mail.IMAP.Username
 }
 
 func stopAll(list []entry) {
@@ -119,7 +114,7 @@ func stopAll(list []entry) {
 	}
 }
 
-func (s *Service) start(ctx context.Context, a account.Account) (entry, error) {
+func (s *Service) start(ctx context.Context, a accountsapi.Account) (entry, error) {
 	eng, err := s.engineFor(ctx, a, s)
 	if err != nil {
 		return entry{}, err
@@ -133,18 +128,18 @@ func (s *Service) start(ctx context.Context, a account.Account) (entry, error) {
 	return entry{account: a, engine: eng, stop: stop, done: done}, nil
 }
 
-func (s *Service) Apply(ctx context.Context, accounts []account.Account) error {
+func (s *Service) Apply(ctx context.Context, accounts []accountsapi.Account) error {
 	s.applying.Lock()
 	defer s.applying.Unlock()
-	configured := func(id account.ID) (account.Account, bool) {
-		at := slices.IndexFunc(accounts, func(a account.Account) bool { return a.ID == id })
+	configured := func(id accountsapi.ID) (accountsapi.Account, bool) {
+		at := slices.IndexFunc(accounts, func(a accountsapi.Account) bool { return a.ID == id })
 		if at < 0 {
-			return account.Account{}, false
+			return accountsapi.Account{}, false
 		}
 		return accounts[at], true
 	}
 	var kept, stopping []entry
-	var moved []account.ID
+	var moved []accountsapi.ID
 	for _, e := range s.entries() {
 		next, ok := configured(e.account.ID)
 		switch {
@@ -184,30 +179,26 @@ func (s *Service) Apply(ctx context.Context, accounts []account.Account) error {
 	return errors.Join(errs...)
 }
 
-func (s *Service) dropUnconfigured(ctx context.Context, accounts []account.Account) error {
+func (s *Service) dropUnconfigured(ctx context.Context, accounts []accountsapi.Account) error {
 	stored, err := s.store.Accounts(ctx)
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, a := range stored {
-		if slices.ContainsFunc(accounts, func(c account.Account) bool { return string(c.ID) == a.Name }) {
+		if slices.ContainsFunc(accounts, func(c accountsapi.Account) bool { return string(c.ID) == a.Name }) {
 			continue
 		}
-		errs = append(errs, s.drop(ctx, account.ID(a.Name)))
+		errs = append(errs, s.drop(ctx, accountsapi.ID(a.Name)))
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) drop(ctx context.Context, id account.ID) error {
+func (s *Service) drop(ctx context.Context, id accountsapi.ID) error {
 	return errors.Join(s.store.DropAccount(ctx, string(id)), s.cache.DropAccount(id))
 }
 
 func (s *Service) Close() {
-	s.ending.Lock()
-	s.end()
-	s.ending.Unlock()
-	s.signIns.Wait()
 	s.applying.Lock()
 	defer s.applying.Unlock()
 	running := s.entries()
@@ -215,31 +206,56 @@ func (s *Service) Close() {
 	stopAll(running)
 }
 
-func (s *Service) Follow(ctx context.Context, w *account.Watcher) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case _, ok := <-w.Changed():
-			if !ok {
-				return
-			}
-			s.reload(ctx, w.Path())
+func (s *Service) Follow(ctx context.Context, accounts accountsapi.Client) error {
+	return accounts.Follow(ctx, accountsapi.Follower{
+		Accounts:    func(all []accountsapi.Account) { s.reload(ctx, accountsapi.Using(all, accountsapi.ServiceMail)) },
+		Credentials: s.retry,
+		Failed: func(err error) {
+			s.log.Printf("lys-mail: %v; keeping the %d running accounts", err, len(s.entries()))
+		},
+	})
+}
+
+func (s *Service) reload(ctx context.Context, accounts []accountsapi.Account) {
+	if err := s.Apply(ctx, accounts); err != nil {
+		s.log.Printf("lys-mail: apply the accounts: %v", err)
+	}
+	for _, e := range s.entries() {
+		s.tell(e.account.ID, e.engine.Status())
+	}
+	s.log.Printf("lys-mail: serving %d accounts", len(accounts))
+}
+
+func (s *Service) retry(id accountsapi.ID) {
+	for _, e := range s.entries() {
+		if e.account.ID == id {
+			e.engine.Kick()
 		}
 	}
 }
 
-func (s *Service) reload(ctx context.Context, path string) {
-	cfg, err := account.Load(path)
-	if err != nil {
-		s.log.Printf("lys-mail: %v; keeping the %d running accounts", err, len(s.entries()))
-		return
+func stateOf(st imapsync.Status) accountsapi.State {
+	switch st.State {
+	case mailapi.StateOnline:
+		return accountsapi.StateConnected
+	case mailapi.StateSyncing:
+		return accountsapi.StateSyncing
+	case mailapi.StateSignIn:
+		return accountsapi.StateSignIn
+	default:
+		if errors.Is(st.Err, imapsync.ErrAuth) || errors.Is(st.Err, accountsapi.ErrNoPassword) {
+			return accountsapi.StateSignIn
+		}
+		return accountsapi.StateOffline
 	}
-	if err := s.Apply(ctx, cfg.Accounts); err != nil {
-		s.log.Printf("lys-mail: apply %s: %v", path, err)
-		return
+}
+
+func (s *Service) tell(id accountsapi.ID, st imapsync.Status) {
+	told := accountsapi.Status{Account: id, Service: accountsapi.ServiceMail, State: stateOf(st)}
+	if st.Err != nil {
+		told.Error = st.Err.Error()
 	}
-	s.log.Printf("lys-mail: %s changed; serving %d accounts", path, len(cfg.Accounts))
+	s.emit(s.report(told))
 }
 
 func Serve(conn *dbus.Conn, s *Service) (func(), error) {
@@ -262,19 +278,20 @@ func (s *Service) emit(err error) {
 	}
 }
 
-func (s *Service) Status(id account.ID, st imapsync.Status) {
+func (s *Service) Status(id accountsapi.ID, st imapsync.Status) {
 	ev := mailapi.AccountEvent{Account: string(id), State: st.State}
 	if st.Err != nil {
 		ev.Error = st.Err.Error()
 	}
 	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.ServiceAddress.Path, ev))
+	s.tell(id, st)
 }
 
-func (s *Service) Counts(id account.ID, folder string, unread uint32) {
+func (s *Service) Counts(id accountsapi.ID, folder string, unread uint32) {
 	s.emit(mailapi.CountsChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
 }
 
-func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
+func (s *Service) NewMail(id accountsapi.ID, folder string, msgs []store.Summary) {
 	list := summaries(msgs)
 	for i := range list {
 		list[i].Account, list[i].Folder = string(id), folder
@@ -357,7 +374,7 @@ func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	}
 	out := make([]mailapi.Folder, 0, len(folders))
 	for _, f := range folders {
-		if !e.account.Hides(f.Name) {
+		if !e.account.Mail.Hides(f.Name) {
 			out = append(out, mailapi.Folder{Name: f.Name, Role: f.Role, Delim: f.Delim, Unread: f.Unread})
 		}
 	}
@@ -528,46 +545,6 @@ func (m methods) Archive(ids []int64) *dbus.Error {
 
 func (m methods) Delete(ids []int64) *dbus.Error {
 	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error { return e.Delete(ctx, locs) })
-}
-
-func (m methods) SignIn(id string) (string, *dbus.Error) {
-	e, derr := m.s.find(id)
-	if derr != nil {
-		return "", derr
-	}
-	if e.account.OAuth == nil {
-		return "", dbusx.InvalidArgs(fmt.Sprintf("account %s signs in with a password, not with OAuth", id))
-	}
-	m.s.ending.Lock()
-	defer m.s.ending.Unlock()
-	if m.s.life.Err() != nil {
-		return "", failed(fmt.Errorf("account %s: sign in: lys-mail is stopping", id))
-	}
-	ctx, cancel := context.WithTimeout(m.s.life, oauth.SignInTimeout)
-	url, done, err := m.s.signIn(ctx, e.account)
-	if err != nil {
-		cancel()
-		return "", failed(err)
-	}
-	m.s.signIns.Go(func() {
-		defer cancel()
-		m.s.finishSignIn(e.account.ID, <-done)
-	})
-	return url, nil
-}
-
-func (s *Service) finishSignIn(id account.ID, err error) {
-	e, derr := s.find(string(id))
-	if derr != nil {
-		s.log.Printf("lys-mail: account %s signed in, but it is gone from the accounts", id)
-		return
-	}
-	if err == nil {
-		e.engine.Kick()
-		return
-	}
-	s.log.Printf("lys-mail: %v", err)
-	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State, Error: err.Error()}))
 }
 
 func (m methods) Sync(id string) *dbus.Error {

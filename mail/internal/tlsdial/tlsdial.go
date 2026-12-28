@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/stubbedev/lys/mail/account"
-	"github.com/stubbedev/lys/mail/security"
+	"github.com/stubbedev/lys/accounts/accountsapi"
 )
 
 type Client[C any] struct {
@@ -15,14 +14,14 @@ type Client[C any] struct {
 	TLS      func(conn net.Conn) C
 }
 
-func Dial[C any](ctx context.Context, s account.Server, d net.Dialer, client Client[C]) (C, error) {
+func Dial[C any](ctx context.Context, s accountsapi.Server, d net.Dialer, client Client[C]) (C, error) {
 	var zero C
 	conn, err := d.DialContext(ctx, "tcp", s.Address())
 	if err != nil {
 		return zero, fmt.Errorf("connect to %s: %w", s.Address(), err)
 	}
 	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
-	if s.Security == security.StartTLS {
+	if s.Security == accountsapi.StartTLS {
 		c, err := client.StartTLS(ctx, conn, cfg)
 		if err != nil {
 			_ = conn.Close()

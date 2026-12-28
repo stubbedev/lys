@@ -11,9 +11,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
@@ -42,7 +42,7 @@ type puller struct {
 
 func appendInbox(t *testing.T, admin *imapclient.Client, id string) {
 	t.Helper()
-	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(id, id+"@x", "", "text"))
+	imaptest.Append(t, admin, mailapi.Inbox, imaptest.RFC822(id, id+"@x", "", "text"))
 }
 
 func dialled(t *testing.T, f *fixture) *conn {
@@ -62,16 +62,16 @@ func newPuller(t *testing.T, srv *imaptest.Server) *puller {
 		appendInbox(t, admin, fmt.Sprintf("m%d", i))
 	}
 	a := testAccount()
-	a.InitialFetch = 2 * held
+	a.Mail.InitialFetch = 2 * held
 	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	c := dialled(t, f)
 	if _, err := c.syncFolders(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admin.Select(account.Inbox, nil).Wait(); err != nil {
+	if _, err := admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
-	return &puller{fixture: f, t: t, admin: admin, conn: c, folder: f.folder(t, account.Inbox).ID}
+	return &puller{fixture: f, t: t, admin: admin, conn: c, folder: f.folder(t, mailapi.Inbox).ID}
 }
 
 func (p *puller) pull() []string {
@@ -105,10 +105,10 @@ func (p *puller) expunge(uids ...imap.UID) {
 func (p *puller) mirrors() {
 	p.t.Helper()
 	want := map[store.UID]store.Flags{}
-	for uid, flags := range uidFlags(p.t, p.admin, account.Inbox) {
+	for uid, flags := range uidFlags(p.t, p.admin, mailapi.Inbox) {
 		want[store.UID(uid)] = flagsOf(flags)
 	}
-	got := byUID(p.t, p.fixture, account.Inbox)
+	got := byUID(p.t, p.fixture, mailapi.Inbox)
 	for _, l := range got {
 		if flags, ok := want[l.UID]; !ok || flags != l.Flags {
 			p.t.Errorf("uid %d is stored with the flags %b, the server has it %v with %b", l.UID, l.Flags, ok, flags)
@@ -203,10 +203,10 @@ func TestAFolderMadeAgainWithAsManyMessagesIsFetchedAgain(t *testing.T) {
 			p := newPuller(t, s.start(t))
 			p.pull()
 			p.pull()
-			if err := p.srv.User().Delete(account.Inbox); err != nil {
+			if err := p.srv.User().Delete(mailapi.Inbox); err != nil {
 				t.Fatal(err)
 			}
-			if err := p.srv.User().Create(account.Inbox, nil); err != nil {
+			if err := p.srv.User().Create(mailapi.Inbox, nil); err != nil {
 				t.Fatal(err)
 			}
 			want := make([]string, held)
@@ -216,7 +216,7 @@ func TestAFolderMadeAgainWithAsManyMessagesIsFetchedAgain(t *testing.T) {
 			}
 			slices.Sort(want)
 			p.pull()
-			if got := p.subjects(t, account.Inbox); !slices.Equal(got, want) {
+			if got := p.subjects(t, mailapi.Inbox); !slices.Equal(got, want) {
 				t.Fatalf("the folder made again holds %q", got)
 			}
 		})
@@ -293,18 +293,18 @@ func TestAFirstFetchMakesGoodTheOneCutShortBeforeIt(t *testing.T) {
 			{"a stored message read, and out of the window", func(p *puller) { p.mark(imap.FlagSeen, held-1); arrive(p, window) }},
 			{"more unread arriving than the window holds", func(p *puller) { arrive(p, 2*window) }},
 			{"the folder made again", func(p *puller) {
-				if err := errors.Join(p.srv.User().Delete(account.Inbox), p.srv.User().Create(account.Inbox, nil)); err != nil {
+				if err := errors.Join(p.srv.User().Delete(mailapi.Inbox), p.srv.User().Create(mailapi.Inbox, nil)); err != nil {
 					p.t.Fatal(err)
 				}
 				arrive(p, 1)
-				if _, err := p.admin.Select(account.Inbox, nil).Wait(); err != nil {
+				if _, err := p.admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 					p.t.Fatal(err)
 				}
 			}},
 		} {
 			t.Run(s.name+" "+tc.name, func(t *testing.T) {
 				p := newPuller(t, s.start(t))
-				p.engine.cfg.Account.InitialFetch = window
+				p.engine.cfg.Account.Mail.InitialFetch = window
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				batches := 0
@@ -316,7 +316,7 @@ func TestAFirstFetchMakesGoodTheOneCutShortBeforeIt(t *testing.T) {
 				if err := p.conn.sync(ctx, p.folder); !errors.Is(err, context.Canceled) {
 					t.Fatalf("a first fetch cancelled in its second batch: %v", err)
 				}
-				if stored := byUID(t, p.fixture, account.Inbox); len(stored) != window {
+				if stored := byUID(t, p.fixture, mailapi.Inbox); len(stored) != window {
 					t.Fatalf("the fetch cut short left %d messages, want its first batch of %d", len(stored), window)
 				}
 				p.engine.cfg.Excerpts = excerpter{}

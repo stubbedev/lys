@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
@@ -13,13 +13,13 @@ import (
 
 func BenchmarkDisplayOfACachedMessageWithoutTheServer(b *testing.B) {
 	srv := imaptest.Start(b)
-	imaptest.Append(b, srv.Admin(), account.Inbox, imaptest.Newsletter())
+	imaptest.Append(b, srv.Admin(), mailapi.Inbox, imaptest.Newsletter())
 	f := startService(b, nil, srv)
 	a := testAccount("work", srv)
-	a.IMAP.Username = mailtest.User
+	a.Mail.IMAP.Username = mailtest.User
 	f.passwords(b, a)
 	ctx := context.Background()
-	if err := f.svc.Apply(ctx, []account.Account{a}); err != nil {
+	if err := f.svc.Apply(ctx, []accountsapi.Account{a}); err != nil {
 		b.Fatal(err)
 	}
 	waittest.Until(b, func() bool { return len(messageIDs(b, f, "work")) == 1 }, "the first sync")

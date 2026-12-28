@@ -25,7 +25,7 @@ func noun(on op.Service[mailbox], shown op.Service[window]) op.Noun {
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				accounts(on), folders(on), identities(on), sync(on),
-				signIn(on), watch(on), watchUnread(on),
+				watch(on), watchUnread(on),
 				list(on), search(on), thread(on), show(on), envelope(on), display(on), raw(on), attachment(on), save(on),
 				mark(on), archive(on), trash(on), junk(on), move(on), remove(on),
 				send(on), sendReply(on), sendForward(on),
@@ -54,8 +54,8 @@ var accountFields = op.Fields[mailapi.Account]{
 	{Label: "ctl-label-account", Value: func(a mailapi.Account) op.Value { return op.Text(a.Name) }},
 	{Label: "ctl-label-address", Value: func(a mailapi.Account) op.Value { return op.Text(a.Address) }},
 	{Label: "ctl-label-state", Value: stateOf},
-	{Label: "mail-label-id", Value: func(a mailapi.Account) op.Value { return op.Text(a.ID).In(op.Muted) }},
-	{Label: "mail-label-error", Value: func(a mailapi.Account) op.Value { return op.Text(a.Error).In(op.Bad) }},
+	{Label: "ctl-label-id", Value: func(a mailapi.Account) op.Value { return op.Text(a.ID).In(op.Muted) }},
+	{Label: "ctl-label-error", Value: func(a mailapi.Account) op.Value { return op.Text(a.Error).In(op.Bad) }},
 }
 
 func accounts(on op.Service[mailbox]) op.Operation {
@@ -68,7 +68,7 @@ func accounts(on op.Service[mailbox]) op.Operation {
 }
 
 const (
-	accountHelp    locale.Key = "mail-param-account"
+	accountHelp    locale.Key = "ctl-param-account"
 	anyAccountHelp locale.Key = "mail-param-any-account"
 )
 
@@ -86,7 +86,7 @@ func accountsCalled(ctx context.Context, m mailbox, name string) ([]mailapi.Acco
 	if i := slices.IndexFunc(all, func(a mailapi.Account) bool { return a.ID == name }); i >= 0 {
 		return all[i : i+1], nil
 	}
-	one, err := named.One(named.Kind{NoneCalled: "mail-error-no-account", SeveralCalled: "mail-error-several-accounts"}, all, name, func(a mailapi.Account, name string) bool {
+	one, err := named.One(named.Kind{NoneCalled: "ctl-error-no-account-called", SeveralCalled: "ctl-error-several-accounts-called"}, all, name, func(a mailapi.Account, name string) bool {
 		return strings.EqualFold(a.Name, name) || strings.EqualFold(a.Address, name)
 	})
 	if err != nil {
@@ -220,30 +220,5 @@ func sync(on op.Service[mailbox]) op.Operation {
 			}
 			return op.Answer(op.Text(strings.Join(s.Accounts, ", ")), op.Message(locale.Key("mail-looking")))
 		},
-	})
-}
-
-type SigningIn struct {
-	Account string `json:"account"`
-	Address string `json:"address"`
-}
-
-func signIn(on op.Service[mailbox]) op.Operation {
-	return op.New(on, op.Spec[mailbox, string, SigningIn]{
-		Verb: "sign-in", Effect: op.Write,
-		Summary: locale.Key("mail-sign-in"),
-		Help:    locale.Key("mail-sign-in-help"),
-		Params: func(account *string) []op.Param {
-			return []op.Param{accountParam(on, op.Arg("account", account, accountHelp))}
-		},
-		Run: func(ctx context.Context, m mailbox, name string) (SigningIn, error) {
-			account, err := accountCalled(ctx, m, name)
-			if err != nil {
-				return SigningIn{}, err
-			}
-			address, err := m.SignIn(ctx, account.ID)
-			return SigningIn{Account: account.ID, Address: address}, err
-		},
-		View: func(s SigningIn) op.Document { return op.Answer(op.Text(s.Address)) },
 	})
 }

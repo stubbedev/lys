@@ -69,6 +69,7 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 
 | Name | Meaning |
 | --- | --- |
+| [`account`](/ctl/reference/account) | The accounts of the mail, the calendars and the contacts |
 | [`app`](/ctl/reference/app) | The installed apps, and which of them opens what |
 | [`calendar`](/ctl/reference/calendar) | The events of the calendars, and their calls |
 | [`file`](/ctl/reference/file) | The trash, drives, network locations, and finding files |

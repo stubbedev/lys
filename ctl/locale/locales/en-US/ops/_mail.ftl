@@ -3,8 +3,7 @@
 mail-summary = The mail of the accounts: reading, filing and sending it
 mail-service = the mail service
 mail-client-service = the mail client
-mail-param-account = The name, the address or the id of an account
-mail-param-any-account = { mail-param-account }, every account unless given
+mail-param-any-account = { ctl-param-account }, every account unless given
 mail-param-message = The number of a message, as list and search show it
 mail-param-messages = The numbers of the messages, as list and search show them
 mail-param-unread = Only unread messages
@@ -26,8 +25,6 @@ mail-param-from-original = The address to send from, the one the message came to
 mail-param-reply = The message this one answers, whose conversation it joins
 mail-param-replaces = The draft this one takes the place of, which is deleted with its attachments
 mail-param-all = Reply to everybody the message went to
-mail-label-id = Id
-mail-label-error = Error
 mail-label-unread = Unread
 mail-label-role = Role
 mail-label-message = Message
@@ -46,10 +43,6 @@ mail-attachments = attachments
 mail-saved = saved
 mail-sent = sent
 mail-opened = opened in the mail client
-mail-error-no-account = no account is called { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } accounts are called { $name }; name one of them by its id
-}
 mail-error-no-account-set-up = no mail account is set up
 mail-error-which-account = { $count ->
    *[other] there are { $count } accounts; name the one that is meant
@@ -80,10 +73,6 @@ mail-identities-empty = No account sends mail.
 ## sync
 mail-sync = Look for new mail now
 mail-sync-help = It returns once the accounts have begun to look, not once the mail is there.
-
-## sign-in
-mail-sign-in = Begin to sign in to an account in a browser
-mail-sign-in-help = It prints the address of the page to sign in on. The account connects once that is done there; accounts shows its state.
 
 ## watch
 mail-watch = Print each message that arrives

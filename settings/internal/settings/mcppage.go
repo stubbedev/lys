@@ -7,11 +7,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mcp/toollist"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -135,13 +135,14 @@ var mcpAccountsRow = mcpListRow(mcpListSpec{
 	addKey:         "settings-mcp-add-account",
 	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
 		async(k, func() []choice {
-			cs, err := withMail(k, func(c mailControl) ([]choice, error) {
-				cfg, err := c.read()
+			cs, err := withMail(k, func(ctx context.Context, c mailControl) ([]choice, error) {
+				all, err := c.Accounts(ctx)
 				if err != nil {
 					return nil, err
 				}
-				out := make([]choice, 0, len(cfg.Accounts))
-				for _, a := range cfg.Accounts {
+				used := accountsapi.Using(all, accountsapi.ServiceMail)
+				out := make([]choice, 0, len(used))
+				for _, a := range used {
 					out = append(out, choice{value: string(a.ID), label: a.Name})
 				}
 				return out, nil
@@ -160,9 +161,7 @@ var mcpFoldersRow = mcpListRow(mcpListSpec{
 	addKey:         "settings-mcp-add-folder",
 	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
 		async(k, func() []choice {
-			names, err := withMail(k, func(c mailControl) ([]string, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-				defer cancel()
+			names, err := withMail(k, func(ctx context.Context, c mailControl) ([]string, error) {
 				return c.folders(ctx)
 			})
 			if err != nil {

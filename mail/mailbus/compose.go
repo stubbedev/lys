@@ -8,9 +8,10 @@ import (
 	"net/mail"
 	"slices"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -24,7 +25,7 @@ type MessageSender interface {
 	Send(ctx context.Context, env submit.Envelope, msg []byte) error
 }
 
-type SenderFor func(a account.Account) MessageSender
+type SenderFor func(a accountsapi.Account) MessageSender
 
 func (m methods) Identities() ([]mailapi.Identity, *dbus.Error) {
 	running := m.s.entries()
@@ -355,7 +356,7 @@ func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
 		return nil, failed(fmt.Errorf("account %s: %w", d.Account, err))
 	}
 	problems := []string{}
-	if !b.entry.account.ServerSavesSent() {
+	if !provider.Known.SavesSent(b.entry.account.Mail.SMTP.Host) {
 		if _, err := b.entry.engine.Append(ctx, mailapi.RoleSent, b.raw, store.FlagSeen); err != nil {
 			problems = m.s.problem(problems, fmt.Errorf("sent, but not saved: %w", err))
 		}

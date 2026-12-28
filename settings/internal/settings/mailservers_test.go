@@ -3,20 +3,17 @@ package settings
 import (
 	"context"
 	"errors"
-	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -37,209 +34,125 @@ func showsState(s *mailServers) bool {
 func work() mailAccountInput {
 	return mailAccountInput{
 		name: "Work Mail", identityName: "Ada", address: "ada@work.example",
-		imap:     mailServerInput{host: "imap.work.example", security: security.TLS},
-		smtp:     mailServerInput{host: "smtp.work.example", port: "2525", security: security.StartTLS},
+		imap:     mailServerInput{host: "imap.work.example", security: accountsapi.TLS},
+		smtp:     mailServerInput{host: "smtp.work.example", port: "2525", security: accountsapi.StartTLS},
 		password: []byte("hunter2"),
 	}
 }
 
-func TestAMailAccountIDIsItsNameInLowerCaseWords(t *testing.T) {
-	for name, want := range map[string]account.ID{"Work Mail": "work-mail", "  Ünï 2 ": "n-2", "a--b": "a-b", strings.Repeat("x", 80): account.ID(strings.Repeat("x", 63))} {
-		if got, problem := mailAccountID(name); got != want || problem != "" {
-			t.Errorf("%q: id %q (%s), want %q", name, got, problem, want)
-		}
-	}
-	for _, name := range []string{"", "  ", "—"} {
-		if id, problem := mailAccountID(name); problem != mailNoName {
-			t.Errorf("%q: id %q, want the no-name problem", name, id)
-		}
-	}
-}
-
-func TestAddingAMailAccountChecksItsFields(t *testing.T) {
-	cfg, id, problem := addMailAccount(account.Config{}, work())
-	if problem != "" || id != "work-mail" || len(cfg.Accounts) != 1 {
-		t.Fatalf("add: %+v %q %s", cfg, id, problem)
-	}
-	a := cfg.Accounts[0]
-	if a.Name != "Work Mail" || a.Identity != (account.Identity{Name: "Ada", Address: "ada@work.example"}) || a.IMAP != (account.Server{Host: "imap.work.example", Security: security.TLS}) || a.SMTP.Port != 2525 {
-		t.Errorf("account %+v", a)
-	}
-	if _, _, problem := addMailAccount(cfg, work()); problem != mailTaken {
-		t.Errorf("a second account of one name: %q, want taken", problem)
-	}
-	for want, change := range map[formProblem]func(*mailAccountInput){
-		mailNoName:     func(in *mailAccountInput) { in.name = " " },
-		mailNoPassword: func(in *mailAccountInput) { in.password = nil },
-		mailNoServer:   func(in *mailAccountInput) { in.imap.host = "" },
-		mailBadPort:    func(in *mailAccountInput) { in.smtp.port = "70000" },
-	} {
-		in := work()
-		change(&in)
-		if got, _, problem := addMailAccount(account.Config{}, in); problem != want || len(got.Accounts) != 0 {
-			t.Errorf("want %s, got %q and %+v", want, problem, got)
-		}
-	}
-	in := work()
-	in.imap.port = "0"
-	if _, _, problem := addMailAccount(account.Config{}, in); problem != mailBadPort {
-		t.Errorf("port 0: %q", problem)
-	}
-}
-
-func TestEditingAMailAccountKeepsItsIDAndWhatTheFormDoesNotShow(t *testing.T) {
-	cfg, id, _ := addMailAccount(account.Config{}, work())
-	cfg.Accounts[0].Watch, cfg.Accounts[0].Hide, cfg.Accounts[0].Archive, cfg.Accounts[0].Poll = []string{account.Inbox, "Lists"}, []string{"Calendar"}, "Old", 5*time.Minute
-	in := work()
-	in.name, in.password, in.username = "Office", nil, "ada"
-	next, problem := editMailAccount(cfg, id, in)
+func added(t *testing.T, all []accountsapi.Account, in mailAccountInput) accountsapi.Account {
+	t.Helper()
+	a, problem := in.added(all)
 	if problem != "" {
 		t.Fatal(problem)
 	}
-	a := next.Accounts[0]
-	if a.ID != id || a.Name != "Office" || a.IMAP.Username != "ada" || !slices.Equal(a.Watch, []string{account.Inbox, "Lists"}) || !slices.Equal(a.Hide, []string{"Calendar"}) || a.Archive != "Old" || a.Poll != 5*time.Minute {
-		t.Errorf("edited %+v", a)
+	return a
+}
+
+func TestAddingAMailAccountChecksItsFields(t *testing.T) {
+	a := added(t, nil, work())
+	if a.ID != "work-mail" || a.Name != "Work Mail" || a.Identity != (accountsapi.Identity{Name: "Ada", Address: "ada@work.example"}) || a.Mail.IMAP != (accountsapi.Server{Host: "imap.work.example", Security: accountsapi.TLS}) || a.Mail.SMTP.Port != 2525 || !a.Uses(accountsapi.ServiceMail) {
+		t.Errorf("account %+v", a)
 	}
-	if cfg.Accounts[0].Name != "Work Mail" {
-		t.Error("the edit changed the config it was given")
+	if _, problem := work().added([]accountsapi.Account{a}); problem != mailTaken {
+		t.Errorf("a second account of one name: %q, want taken", problem)
 	}
-	if _, problem := editMailAccount(cfg, "gone", in); problem == "" {
-		t.Error("edited an account that is not there")
+	for _, c := range []struct {
+		want   formProblem
+		change func(*mailAccountInput)
+	}{
+		{mailNoName, func(in *mailAccountInput) { in.name = " " }},
+		{mailNoName, func(in *mailAccountInput) { in.name = "—" }},
+		{mailNoPassword, func(in *mailAccountInput) { in.password = nil }},
+		{mailNoServer, func(in *mailAccountInput) { in.imap.host = "" }},
+		{mailBadPort, func(in *mailAccountInput) { in.smtp.port = "70000" }},
+		{mailBadPort, func(in *mailAccountInput) { in.imap.port = "0" }},
+	} {
+		in := work()
+		c.change(&in)
+		if _, problem := in.added(nil); problem != c.want {
+			t.Errorf("want %s, got %q", c.want, problem)
+		}
 	}
 }
 
-type keyringCall struct {
-	op    string
-	attrs map[string]string
-	value string
+func TestEditingAMailAccountKeepsEverythingTheFormDoesNotShow(t *testing.T) {
+	whole := accountsapi.Account{
+		ID: "work-mail", Name: "Work Mail", Provider: "fastmail",
+		Identity: accountsapi.Identity{Name: "Ada", Address: "ada@work.example", Signature: "The Countess"},
+		Aliases:  []accountsapi.Identity{{Name: "Lists", Address: "lists@work.example", Signature: "A."}},
+		Services: []accountsapi.Service{accountsapi.ServiceMail, accountsapi.ServiceCalendar},
+		CalDAV:   accountsapi.DAV{URL: "https://dav.work.example/", Username: "ada"},
+		CardDAV:  accountsapi.DAV{URL: "https://dav.work.example/", Username: "ada"},
+		Mail: accountsapi.MailSettings{
+			IMAP:  accountsapi.Server{Host: "imap.work.example", Port: 993, Security: accountsapi.TLS, Username: "ada@work.example"},
+			SMTP:  accountsapi.Server{Host: "smtp.work.example", Port: 465, Security: accountsapi.TLS, Username: "relay"},
+			Watch: []string{mailapi.Inbox, "Lists"}, Hide: []string{"Calendar"}, Archive: "Old", Trash: "Bin", Sent: "Sent Items", Drafts: "Concepts", InitialFetch: 7, Poll: 5 * time.Minute,
+		},
+	}
+	ctl := &fakeKeeper{all: []accountsapi.Account{whole}}
+	s := newMailServers(mailKit(t, ctl))
+	f := s.newForm(&whole)
+	f.name.SetText("Office")
+	f.username.SetText("ada")
+	closed := 0
+	s.submit(f, func() { closed++ })
+	want := whole
+	want.Name, want.Mail.IMAP.Username = "Office", "ada"
+	if closed != 1 || !ctl.all[0].Equal(want) {
+		t.Fatalf("message %q, saved\n%+v, want\n%+v", f.messages.Text(), ctl.all[0], want)
+	}
+	if len(ctl.passwords[0]) != 0 {
+		t.Error("an untouched password was sent")
+	}
 }
 
-type fakeMailKeyring struct {
-	calls []keyringCall
-	err   error
+func TestAnAccountThatStopsSigningInNeedsAPassword(t *testing.T) {
+	a := added(t, nil, gmail())
+	in := work()
+	in.password = nil
+	if _, problem := in.on(a); problem != mailNoPassword {
+		t.Errorf("without a password: %q", problem)
+	}
+	if got, problem := work().on(a); problem != "" || got.Provider != "" {
+		t.Errorf("with one: %+v %q", got, problem)
+	}
 }
 
-func (k *fakeMailKeyring) Store(_ context.Context, _ string, attrs map[string]string, value []byte) error {
-	k.calls = append(k.calls, keyringCall{"store", attrs, string(value)})
-	return k.err
-}
-
-func (k *fakeMailKeyring) Delete(_ context.Context, attrs map[string]string) error {
-	k.calls = append(k.calls, keyringCall{"delete", attrs, ""})
-	return k.err
-}
-
-type fakeMailService struct {
+type fakeMailFolders struct {
 	accounts []mailapi.Account
 	folders  map[string][]mailapi.Folder
 	err      error
-	synced   []string
-	signedIn []string
 }
 
-func (s *fakeMailService) Accounts(context.Context) ([]mailapi.Account, error) {
+func (s *fakeMailFolders) Accounts(context.Context) ([]mailapi.Account, error) {
 	return s.accounts, s.err
 }
 
-func (s *fakeMailService) Folders(_ context.Context, id string) ([]mailapi.Folder, error) {
+func (s *fakeMailFolders) Folders(_ context.Context, id string) ([]mailapi.Folder, error) {
 	return s.folders[id], s.err
 }
 
-func (s *fakeMailService) Sync(_ context.Context, id string) error {
-	s.synced = append(s.synced, id)
-	return s.err
-}
-
-func (s *fakeMailService) SignIn(_ context.Context, id string) (string, error) {
-	s.signedIn = append(s.signedIn, id)
-	return "https://accounts.example/authorize?account=" + id, s.err
-}
-
-func newMailFiles(t *testing.T) (mailFiles, *fakeMailKeyring, *fakeMailService) {
-	t.Helper()
-	keyring, service := &fakeMailKeyring{}, &fakeMailService{}
-	return mailFiles{path: filepath.Join(t.TempDir(), mailapi.Program, account.FileName), keyring: keyring, service: service}, keyring, service
-}
-
-func TestSavingAMailAccountStoresItsPasswordsAndWritesTheFileLysMailFollows(t *testing.T) {
-	m, keyring, service := newMailFiles(t)
-	cfg, id, _ := addMailAccount(account.Config{}, work())
-	if err := m.save(context.Background(), cfg, id, []byte("hunter2")); err != nil {
-		t.Fatal(err)
-	}
-	want := []keyringCall{{"store", account.Attributes(id, account.IMAP), "hunter2"}, {"store", account.Attributes(id, account.SMTP), "hunter2"}}
-	if !slices.EqualFunc(keyring.calls, want, func(a, b keyringCall) bool { return a.op == b.op && a.value == b.value && maps.Equal(a.attrs, b.attrs) }) {
-		t.Errorf("keyring %+v, want %+v", keyring.calls, want)
-	}
-	read, err := m.read()
-	if err != nil || len(read.Accounts) != 1 || read.Accounts[0].ID != id || read.Accounts[0].SMTP.Port != 2525 {
-		t.Fatalf("read back %+v, %v", read, err)
-	}
-	if len(service.synced) != 0 {
-		t.Errorf("synced %v: a changed file is followed by lys-mail itself", service.synced)
-	}
-
-	keyring.calls = nil
-	if err := m.save(context.Background(), read, id, []byte("new secret")); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(service.synced, []string{string(id)}) || len(keyring.calls) != 2 {
-		t.Errorf("synced %v, keyring %v: a new password alone syncs the account", service.synced, keyring.calls)
-	}
-	keyring.calls = nil
-	if err := m.save(context.Background(), read, id, nil); err != nil || len(keyring.calls) != 0 {
-		t.Errorf("no password typed: %v, keyring %v, want the stored one kept", err, keyring.calls)
-	}
-}
-
-func TestASaveThatCannotCompleteChangesNothingAfterTheFailure(t *testing.T) {
-	m, keyring, service := newMailFiles(t)
-	in := work()
-	in.address = "not an address"
-	cfg, id, _ := addMailAccount(account.Config{}, in)
-	if err := m.save(context.Background(), cfg, id, []byte("pw")); err == nil || !strings.Contains(err.Error(), "identity address") {
-		t.Fatalf("an invalid address saved: %v", err)
-	}
-	if len(keyring.calls) != 0 || len(service.synced) != 0 {
-		t.Errorf("keyring %v, synced %v: an invalid account touched nothing", keyring.calls, service.synced)
-	}
-	if _, err := os.Stat(m.path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the file was written: %v", err)
-	}
-
-	keyring.err = errors.New("the collection is locked")
-	cfg, id, _ = addMailAccount(account.Config{}, work())
-	if err := m.save(context.Background(), cfg, id, []byte("pw")); !errors.Is(err, keyring.err) || !strings.Contains(err.Error(), "account work-mail") {
-		t.Fatalf("a refused password: %v, want the keyring's error naming the account", err)
-	}
-	if _, err := os.Stat(m.path); !errors.Is(err, os.ErrNotExist) || len(service.synced) != 0 {
-		t.Errorf("a refused password still wrote the file (%v) or synced (%v)", err, service.synced)
-	}
-}
-
-func TestRemovingAMailAccountForgetsItsPasswords(t *testing.T) {
-	m, keyring, service := newMailFiles(t)
-	cfg, id, _ := addMailAccount(account.Config{}, work())
+func TestDroppingAMailAccountLeavesWhatElseItIsUsedFor(t *testing.T) {
+	both := added(t, nil, work())
+	both.Services = append(both.Services, accountsapi.ServiceCalendar)
 	home := work()
 	home.name = "Home"
-	cfg, _, _ = addMailAccount(cfg, home)
-	if err := account.Save(m.path, cfg); err != nil {
-		t.Fatal(err)
+	keeper := &fakeKeeper{all: []accountsapi.Account{both, added(t, nil, home)}}
+	m := mailServices{accountKeeper: keeper}
+	for _, a := range keeper.all {
+		if err := m.drop(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := m.remove(context.Background(), cfg, id); err != nil {
-		t.Fatal(err)
-	}
-	read, _ := m.read()
-	if len(read.Accounts) != 1 || read.Accounts[0].ID != "home" {
-		t.Errorf("left %+v, want home alone", read.Accounts)
-	}
-	if len(keyring.calls) != 2 || keyring.calls[0].op != "delete" || keyring.calls[0].attrs["account"] != string(id) || len(service.synced) != 0 {
-		t.Errorf("keyring %v synced %v", keyring.calls, service.synced)
+	if len(keeper.all) != 1 || keeper.all[0].ID != both.ID || !slices.Equal(keeper.all[0].Services, []accountsapi.Service{accountsapi.ServiceCalendar}) || !slices.Equal(keeper.removed, []accountsapi.ID{"home"}) {
+		t.Errorf("left %+v, removed %v", keeper.all, keeper.removed)
 	}
 }
 
 func TestMailFoldersListEveryAccountsFoldersInboxFirst(t *testing.T) {
-	m, _, service := newMailFiles(t)
+	service := &fakeMailFolders{}
+	m := mailServices{mail: service}
 	service.accounts = []mailapi.Account{{ID: "a"}, {ID: "b"}}
 	service.folders = map[string][]mailapi.Folder{"a": {{Name: "Lists"}, {Name: mailapi.Inbox}}, "b": {{Name: "Archive"}, {Name: "Lists"}}}
 	if got, err := m.folders(context.Background()); err != nil || !slices.Equal(got, []string{mailapi.Inbox, "Archive", "Lists"}) {
@@ -251,46 +164,61 @@ func TestMailFoldersListEveryAccountsFoldersInboxFirst(t *testing.T) {
 	}
 }
 
-type fakeMailControl struct {
-	cfg       account.Config
+type fakeKeeper struct {
+	all       []accountsapi.Account
+	found     accountsapi.Found
 	readErr   error
+	findErr   error
 	saveErr   error
 	signInErr error
-	saved     []account.Config
 	passwords [][]byte
-	ids       []account.ID
-	removed   []account.ID
-	signedIn  []account.ID
+	asked     []string
+	removed   []accountsapi.ID
 }
 
-func (c *fakeMailControl) signIn(_ context.Context, id account.ID) (string, error) {
-	if c.signInErr != nil {
-		return "", c.signInErr
-	}
-	c.signedIn = append(c.signedIn, id)
-	return "https://accounts.example/authorize?account=" + string(id), nil
+func (c *fakeKeeper) Accounts(context.Context) ([]accountsapi.Account, error) {
+	return c.all, c.readErr
 }
 
-func (c *fakeMailControl) read() (account.Config, error) { return c.cfg, c.readErr }
+func (c *fakeKeeper) Discover(_ context.Context, address string) (accountsapi.Found, error) {
+	c.asked = append(c.asked, address)
+	return c.found, c.findErr
+}
 
-func (c *fakeMailControl) save(_ context.Context, cfg account.Config, id account.ID, password []byte) error {
+func (c *fakeKeeper) Save(_ context.Context, a accountsapi.Account, password []byte) error {
 	if c.saveErr != nil {
 		return c.saveErr
 	}
-	c.saved, c.ids, c.cfg, c.passwords = append(c.saved, cfg), append(c.ids, id), cfg, append(c.passwords, slices.Clone(password))
+	c.passwords = append(c.passwords, slices.Clone(password))
+	all := slices.Clone(c.all)
+	if at := slices.IndexFunc(all, func(o accountsapi.Account) bool { return o.ID == a.ID }); at >= 0 {
+		all[at] = a
+	} else {
+		all = append(all, a)
+	}
+	c.all = all
 	return nil
 }
 
-func (c *fakeMailControl) remove(_ context.Context, cfg account.Config, id account.ID) error {
-	c.removed, c.cfg = append(c.removed, id), dropMailAccount(cfg, id)
+func (c *fakeKeeper) Remove(_ context.Context, id accountsapi.ID) error {
+	c.removed = append(c.removed, id)
+	c.all = slices.DeleteFunc(slices.Clone(c.all), func(a accountsapi.Account) bool { return a.ID == id })
 	return nil
 }
 
-func (c *fakeMailControl) folders(context.Context) ([]string, error) {
+func (c *fakeKeeper) SignIn(_ context.Context, id accountsapi.ID) (string, error) {
+	return "https://accounts.example/authorize?account=" + string(id), c.signInErr
+}
+
+func (c *fakeKeeper) folders(context.Context) ([]string, error) {
 	return []string{mailapi.Inbox, "Lists"}, nil
 }
 
-func mailKit(t *testing.T, ctl *fakeMailControl) *kit {
+func (c *fakeKeeper) drop(ctx context.Context, a accountsapi.Account) error {
+	return c.Remove(ctx, a.ID)
+}
+
+func mailKit(t *testing.T, ctl *fakeKeeper) *kit {
 	t.Helper()
 	k := testKit(t, "")
 	k.mailAccounts = func() (mailControl, func(), error) { return ctl, func() {}, nil }
@@ -298,19 +226,20 @@ func mailKit(t *testing.T, ctl *fakeMailControl) *kit {
 }
 
 func TestTheMailServersRowListsLysMailsAccounts(t *testing.T) {
-	cfg, _, _ := addMailAccount(account.Config{}, work())
-	ctl := &fakeMailControl{cfg: cfg}
+	elsewhere := added(t, nil, gmail())
+	elsewhere.Services = []accountsapi.Service{accountsapi.ServiceCalendar}
+	ctl := &fakeKeeper{all: []accountsapi.Account{added(t, nil, work()), elsewhere}}
 	s := newMailServers(mailKit(t, ctl))
 	if got := listedTitles(s); !slices.Equal(got, []string{"Work Mail"}) || showsState(s) || !s.add.Enabled() {
 		t.Fatalf("rows %v, state %v, add enabled %v", got, showsState(s), s.add.Enabled())
 	}
 
-	empty := newMailServers(mailKit(t, &fakeMailControl{}))
+	empty := newMailServers(mailKit(t, &fakeKeeper{}))
 	if len(listedTitles(empty)) != 0 || !showsState(empty) || !empty.add.Enabled() {
 		t.Error("no accounts shows no empty state, or no way to add one")
 	}
 
-	broken := &fakeMailControl{readErr: errors.New("accounts.yaml: line 3: unknown key")}
+	broken := &fakeKeeper{readErr: errors.New("accounts.yaml: line 3: unknown key")}
 	failed := newMailServers(mailKit(t, broken))
 	if failed.add.Enabled() || !showsState(failed) {
 		t.Error("an unreadable accounts file offers to add an account, which would overwrite it")
@@ -322,7 +251,7 @@ func TestTheMailServersRowListsLysMailsAccounts(t *testing.T) {
 }
 
 func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
-	ctl := &fakeMailControl{}
+	ctl := &fakeKeeper{}
 	s := newMailServers(mailKit(t, ctl))
 	f := s.newForm(nil)
 	f.name.SetText("Work Mail")
@@ -332,8 +261,8 @@ func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
 	f.smtp.security.SetSelected(1)
 	closed := 0
 	s.submit(f, func() { closed++ })
-	if f.messages.Text() != mailNoPassword.text() || len(ctl.saved) != 0 || closed != 0 {
-		t.Fatalf("no password: message %q, saved %d, closed %d", f.messages.Text(), len(ctl.saved), closed)
+	if f.messages.Text() != mailNoPassword.text() || len(ctl.all) != 0 || closed != 0 {
+		t.Fatalf("no password: message %q, saved %d, closed %d", f.messages.Text(), len(ctl.all), closed)
 	}
 	f.password.SetText("hunter2")
 	ctl.saveErr = errors.New("write accounts.yaml: permission denied")
@@ -343,25 +272,25 @@ func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
 	}
 	ctl.saveErr = nil
 	s.submit(f, func() { closed++ })
-	if closed != 1 || len(ctl.saved) != 1 || ctl.ids[0] != "work-mail" || ctl.saved[0].Accounts[0].SMTP.Security != security.StartTLS {
-		t.Fatalf("saved %+v as %v, closed %d", ctl.saved, ctl.ids, closed)
+	if closed != 1 || len(ctl.all) != 1 || ctl.all[0].ID != "work-mail" || ctl.all[0].Mail.SMTP.Security != accountsapi.StartTLS || string(ctl.passwords[0]) != "hunter2" || len(ctl.asked) != 0 {
+		t.Fatalf("saved %+v, asked %v, closed %d", ctl.all, ctl.asked, closed)
 	}
 	if f.password.Text() != "" || !slices.Equal(listedTitles(s), []string{"Work Mail"}) {
 		t.Errorf("after the save: password kept %v, rows %v", f.password.Text() != "", listedTitles(s))
 	}
 
-	edit := s.newForm(&ctl.cfg.Accounts[0])
-	if edit.name.Text() != "Work Mail" || edit.smtp.security.Value() != security.StartTLS || edit.password.Text() != "" {
+	edit := s.newForm(&ctl.all[0])
+	if edit.name.Text() != "Work Mail" || edit.smtp.security.Value() != accountsapi.StartTLS || edit.password.Text() != "" {
 		t.Errorf("the edit form holds %q, %v", edit.name.Text(), edit.smtp.security.Value())
 	}
 	edit.name.SetText("Office")
 	s.submit(edit, func() { closed++ })
-	if len(ctl.saved) != 2 || ctl.ids[1] != "work-mail" || ctl.cfg.Accounts[0].Name != "Office" {
-		t.Errorf("edit saved %+v as %v", ctl.saved, ctl.ids)
+	if len(ctl.all) != 1 || ctl.all[0].ID != "work-mail" || ctl.all[0].Name != "Office" {
+		t.Errorf("edit saved %+v", ctl.all)
 	}
 
-	s.remove("work-mail")
-	if !slices.Equal(ctl.removed, []account.ID{"work-mail"}) || !showsState(s) {
+	s.remove(ctl.all[0])
+	if !slices.Equal(ctl.removed, []accountsapi.ID{"work-mail"}) || !showsState(s) {
 		t.Errorf("removed %v, rows %v", ctl.removed, listedTitles(s))
 	}
 }
@@ -411,125 +340,108 @@ func TestMailAccountCards(t *testing.T) {
 	}
 }
 
-var googleClients = map[string]oauth.Client{"google": {ID: "123.apps.googleusercontent.com"}}
-
 func gmail() mailAccountInput {
 	return mailAccountInput{name: "Gmail", address: "ada@gmail.example", provider: "google"}
 }
 
 func TestASignInAccountNeedsNoPasswordAndTakesItsProvidersServers(t *testing.T) {
-	cfg, id, problem := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
-	if problem != "" {
-		t.Fatalf("a sign-in account without a password or servers: %s", problem.text())
-	}
-	a := cfg.Accounts[0]
-	if a.OAuth == nil || a.OAuth.Provider.Name != "google" || a.OAuth.Client != googleClients["google"] || a.IMAP.Host != "imap.gmail.com" || a.SMTP.Host != "smtp.gmail.com" || !maps.Equal(cfg.OAuthClients, googleClients) {
-		t.Fatalf("the sign-in account %+v %+v", a, a.OAuth)
-	}
-	if _, _, problem := addMailAccount(account.Config{}, mailAccountInput{name: "Plain", address: "a@b.example"}); problem != mailNoPassword {
-		t.Fatalf("a password account without a password: %q", problem)
-	}
-
-	m, keyring, _ := newMailFiles(t)
-	if err := m.save(context.Background(), cfg, id, nil); err != nil {
-		t.Fatal(err)
-	}
-	read, err := m.read()
-	if err != nil || len(read.Accounts) != 1 || read.Accounts[0].OAuth == nil || !maps.Equal(read.OAuthClients, googleClients) || len(keyring.calls) != 0 {
-		t.Fatalf("read back %+v (%v), keyring %v", read, err, keyring.calls)
-	}
-
-	noClient, otherID, _ := addMailAccount(account.Config{}, gmail())
-	other, _, _ := newMailFiles(t)
-	if err := other.save(context.Background(), noClient, otherID, nil); !errors.Is(err, account.ErrNoClient) {
-		t.Fatalf("a sign-in account without its client: %v", err)
-	}
-	if _, err := os.Stat(other.path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a sign-in account without its client was written: %v", err)
+	a := added(t, nil, gmail())
+	google, _ := provider.Known.Lookup("google")
+	if a.Provider != google.Name || a.Mail.IMAP != google.IMAP || a.Mail.SMTP != google.SMTP {
+		t.Fatalf("the sign-in account %+v", a)
 	}
 }
 
-func TestRemovingASignInAccountForgetsItsToken(t *testing.T) {
-	m, keyring, _ := newMailFiles(t)
-	cfg, id, _ := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
-	if err := account.Save(m.path, cfg); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.remove(context.Background(), cfg, id); err != nil {
-		t.Fatal(err)
-	}
-	p, _ := oauth.Lookup("google")
-	if len(keyring.calls) != 3 || !maps.Equal(keyring.calls[2].attrs, oauth.Attributes(string(id), p)) {
-		t.Fatalf("keyring %v, want both passwords and the sign-in forgotten", keyring.calls)
-	}
-	if read, _ := m.read(); len(read.Accounts) != 0 || !maps.Equal(read.OAuthClients, googleClients) {
-		t.Fatalf("after removing the account %+v, want no accounts and the clients kept", read)
-	}
-}
-
-func TestSigningInAMailAccountAsksLysMailAndOpensTheProvidersPage(t *testing.T) {
-	m, _, service := newMailFiles(t)
-	if link, err := m.signIn(context.Background(), "gmail"); err != nil || link != "https://accounts.example/authorize?account=gmail" || !slices.Equal(service.signedIn, []string{"gmail"}) {
-		t.Fatalf("sign in: %q %v, asked %v", link, err, service.signedIn)
-	}
-
-	cfg, id, _ := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
-	ctl := &fakeMailControl{cfg: cfg}
+func TestSigningInAMailAccountOpensTheProvidersPage(t *testing.T) {
+	ctl := &fakeKeeper{all: []accountsapi.Account{added(t, nil, gmail())}}
 	k := mailKit(t, ctl)
 	var opened []string
 	k.openURI = func(uri string) error { opened = append(opened, uri); return nil }
 	s := newMailServers(k)
-	s.signIn(id)
+	s.signIn("gmail")
 	if !slices.Equal(opened, []string{"https://accounts.example/authorize?account=gmail"}) || s.outcome.Text() != "" {
 		t.Fatalf("opened %v, outcome %q", opened, s.outcome.Text())
 	}
 
-	ctl.signInErr = errors.New("dev.stubbe.lys.Mail1: no account gmail")
-	s.signIn(id)
+	ctl.signInErr = accountsapi.ErrNoClient
+	s.signIn("gmail")
 	if len(opened) != 1 || s.outcome.Text() != locale.T().Get("settings-mail-server-sign-in-failed") {
 		t.Fatalf("a refused sign-in opened %v, outcome %q", opened, s.outcome.Text())
 	}
 	ctl.signInErr = nil
 	k.openURI = func(string) error { return errors.New("no browser") }
-	s.signIn(id)
+	s.signIn("gmail")
 	if s.outcome.Text() != locale.T().Get("settings-mail-server-sign-in-failed") {
 		t.Fatalf("no browser: outcome %q", s.outcome.Text())
 	}
 }
 
 func TestTheMailFormSignsInWithAProviderInsteadOfAPassword(t *testing.T) {
-	ctl := &fakeMailControl{cfg: account.Config{OAuthClients: googleClients}}
+	ctl := &fakeKeeper{}
 	s := newMailServers(mailKit(t, ctl))
 	f := s.newForm(nil)
 	f.name.SetText("Gmail")
 	f.address.SetText("ada@gmail.example")
 	f.password.SetText("typed before choosing")
-	f.auth.SetSelected(1 + slices.IndexFunc(oauth.All(), func(p oauth.Provider) bool { return p.Name == "google" }))
+	f.selectProvider("google")
 	closed := 0
 	s.submit(f, func() { closed++ })
-	if closed != 1 || len(ctl.saved) != 1 || len(ctl.passwords[0]) != 0 {
-		t.Fatalf("message %q, saved %+v with password %q, closed %d", f.messages.Text(), ctl.saved, ctl.passwords, closed)
+	if closed != 1 || len(ctl.all) != 1 || len(ctl.passwords[0]) != 0 || ctl.all[0].Provider != "google" {
+		t.Fatalf("message %q, saved %+v with password %q, closed %d", f.messages.Text(), ctl.all, ctl.passwords, closed)
 	}
-	a := ctl.saved[0].Accounts[0]
-	if a.OAuth == nil || a.OAuth.Provider.Name != "google" || a.IMAP.Host != "imap.gmail.com" {
-		t.Fatalf("saved %+v", a)
-	}
-	edit := s.newForm(&ctl.cfg.Accounts[0])
-	if edit.auth.Value() != "google" {
+	if edit := s.newForm(&ctl.all[0]); edit.auth.Value() != "google" {
 		t.Fatalf("the edit form signs in with %q", edit.auth.Value())
 	}
 }
 
-func TestABlankHostTakesTheProvidersServerOrNone(t *testing.T) {
-	google, ok := oauth.Lookup("google")
-	if !ok {
-		t.Fatal("no google provider")
+func TestTheServersOfAnAddressAreFoundOrAskedFor(t *testing.T) {
+	imap := accountsapi.Server{Host: "imap.work.example", Port: 993, Security: accountsapi.TLS}
+	smtp := accountsapi.Server{Host: "smtp.work.example", Port: 587, Security: accountsapi.StartTLS}
+	named := imap
+	named.Username = "ada"
+	google, _ := provider.Known.Lookup("google")
+	notFound := func(label string) string {
+		return locale.T().Get("settings-mail-server-not-found", i18n.Str("server", locale.T().Get(label)), i18n.Str("address", "ada@work.example"))
 	}
-	s, problem := mailServerInput{}.server("ada", &account.OAuth{Provider: google}, account.IMAP)
-	if problem != "" || s != (account.Server{Host: "imap.gmail.com", Port: 993, Security: security.TLS, Username: "ada"}) {
-		t.Errorf("google's IMAP server: %+v %q", s, problem)
-	}
-	if s, problem := (mailServerInput{}).server("ada", &account.OAuth{Provider: oauth.Provider{Name: "nobody"}}, account.IMAP); problem != mailNoServer {
-		t.Errorf("a provider with no server: %+v %q, want %q", s, problem, mailNoServer)
+	for name, c := range map[string]struct {
+		found    accountsapi.Found
+		err      error
+		password string
+		says     string
+		provider string
+		imap     accountsapi.Server
+	}{
+		"found":                       {found: accountsapi.Found{IMAP: imap, SMTP: smtp}, password: "pw", imap: imap},
+		"of a known provider":         {found: accountsapi.Found{Provider: "fastmail", IMAP: imap, SMTP: smtp}, password: "pw", provider: "fastmail", imap: imap},
+		"with a name of its own":      {found: accountsapi.Found{IMAP: named, SMTP: smtp}, password: "pw", imap: named},
+		"signed in to":                {found: accountsapi.Found{Provider: google.Name, IMAP: google.IMAP, SMTP: google.SMTP}, provider: google.Name, imap: google.IMAP},
+		"an app password":             {found: accountsapi.Found{Provider: google.Name, IMAP: google.IMAP, SMTP: google.SMTP}, password: "pw", imap: google.IMAP},
+		"found, and no password":      {found: accountsapi.Found{IMAP: imap, SMTP: smtp}, says: mailNoPassword.text()},
+		"nothing found":               {password: "pw", says: notFound("settings-mail-server-imap-host")},
+		"only the incoming one":       {found: accountsapi.Found{IMAP: imap}, password: "pw", says: notFound("settings-mail-server-smtp-host")},
+		"the service refuses to look": {err: accountsapi.ErrBadAddress, password: "pw", says: locale.T().Get("settings-mail-server-not-looked")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctl := &fakeKeeper{found: c.found, findErr: c.err}
+			s := newMailServers(mailKit(t, ctl))
+			f := s.newForm(nil)
+			f.name.SetText("Work")
+			f.address.SetText("ada@work.example")
+			f.password.SetText(c.password)
+			closed := 0
+			s.submit(f, func() { closed++ })
+			if !slices.Equal(ctl.asked, []string{"ada@work.example"}) || f.messages.Text() != c.says {
+				t.Fatalf("asked %v, says %q, want %q", ctl.asked, f.messages.Text(), c.says)
+			}
+			if c.says != "" {
+				if closed != 0 || len(ctl.all) != 0 || f.imap.host.Text() != c.found.IMAP.Host {
+					t.Errorf("closed %d, saved %+v, the form holds %q", closed, ctl.all, f.imap.host.Text())
+				}
+				return
+			}
+			if closed != 1 || len(ctl.all) != 1 || ctl.all[0].Provider != c.provider || ctl.all[0].Mail.IMAP != c.imap || string(ctl.passwords[0]) != c.password {
+				t.Errorf("closed %d, saved %+v with %q", closed, ctl.all, ctl.passwords)
+			}
+		})
 	}
 }

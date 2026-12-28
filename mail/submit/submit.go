@@ -11,9 +11,9 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
-	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/mail/bearer"
 	"github.com/stubbedev/lys/mail/internal/tlsdial"
-	"github.com/stubbedev/lys/mail/oauth"
 )
 
 const (
@@ -30,7 +30,7 @@ var (
 
 type Dialer func(ctx context.Context) (*smtp.Client, error)
 
-func ServerDialer(s account.Server) Dialer {
+func ServerDialer(s accountsapi.Server) Dialer {
 	return func(ctx context.Context) (*smtp.Client, error) {
 		return tlsdial.Dial(ctx, s, net.Dialer{Timeout: dialTimeout}, tlsdial.Client[*smtp.Client]{
 			StartTLS: func(ctx context.Context, conn net.Conn, cfg *tls.Config) (*smtp.Client, error) {
@@ -61,10 +61,10 @@ func (p Password) Auth(ctx context.Context, c *smtp.Client, username string) err
 	return c.Auth(sasl.NewPlainClient("", username, string(password)))
 }
 
-type OAuth oauth.SASL
+type OAuth bearer.SASL
 
 func (o OAuth) Auth(ctx context.Context, c *smtp.Client, username string) error {
-	return oauth.SASL(o).Authenticate(ctx, username, c.Auth, refused)
+	return bearer.SASL(o).Authenticate(ctx, username, c.Auth, refused)
 }
 
 func refused(err error) bool {

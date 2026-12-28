@@ -3,8 +3,7 @@
 mail-summary = Die E-Mails der Konten: lesen, ablegen und senden
 mail-service = der E-Mail-Dienst
 mail-client-service = das E-Mail-Programm
-mail-param-account = Der Name, die Adresse oder die ID eines Kontos
-mail-param-any-account = { mail-param-account }; ohne Angabe jedes Konto
+mail-param-any-account = { ctl-param-account }; ohne Angabe jedes Konto
 mail-param-message = Die Nummer einer Nachricht, wie list und search sie zeigen
 mail-param-messages = Die Nummern der Nachrichten, wie list und search sie zeigen
 mail-param-unread = Nur ungelesene Nachrichten
@@ -26,8 +25,6 @@ mail-param-from-original = Die Absenderadresse; ohne Angabe die, an die die Nach
 mail-param-reply = Die Nachricht, auf die diese antwortet und deren Unterhaltung sie sich anschließt
 mail-param-replaces = Der Entwurf, den diese Nachricht ersetzt; er wird samt Anhängen gelöscht
 mail-param-all = Allen antworten, an die die Nachricht ging
-mail-label-id = ID
-mail-label-error = Fehler
 mail-label-unread = Ungelesen
 mail-label-role = Rolle
 mail-label-message = Nachricht
@@ -46,10 +43,6 @@ mail-attachments = Anhänge
 mail-saved = gespeichert
 mail-sent = gesendet
 mail-opened = im E-Mail-Programm geöffnet
-mail-error-no-account = kein Konto heißt { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } Konten heißen { $name }; nennen Sie eines davon über seine ID
-}
 mail-error-no-account-set-up = es ist kein E-Mail-Konto eingerichtet
 mail-error-which-account = { $count ->
    *[other] es gibt { $count } Konten; nennen Sie das gemeinte
@@ -80,10 +73,6 @@ mail-identities-empty = Kein Konto sendet E-Mails.
 ## sync
 mail-sync = Jetzt nach neuen E-Mails suchen
 mail-sync-help = Es kehrt zurück, sobald die Konten mit der Suche begonnen haben, nicht erst, wenn die E-Mails da sind.
-
-## sign-in
-mail-sign-in = Die Anmeldung bei einem Konto im Browser beginnen
-mail-sign-in-help = Es gibt die Adresse der Seite aus, auf der Sie sich anmelden. Das Konto verbindet sich, sobald das dort erledigt ist; accounts zeigt seinen Zustand.
 
 ## watch
 mail-watch = Jede eintreffende Nachricht ausgeben

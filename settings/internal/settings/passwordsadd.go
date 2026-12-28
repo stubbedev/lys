@@ -40,7 +40,7 @@ func parseNewItem(label, username, service string, secret []byte) (newKeyringIte
 	if len(secret) == 0 {
 		return newKeyringItem{}, itemNoSecret
 	}
-	attrs := map[string]string{schemaAttribute: genericSchema}
+	attrs := map[string]string{client.SchemaAttribute: genericSchema}
 	for key, value := range map[string]string{usernameAttr: username, serviceAttr: service} {
 		if value = strings.TrimSpace(value); value != "" {
 			attrs[key] = value

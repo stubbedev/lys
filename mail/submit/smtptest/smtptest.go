@@ -13,8 +13,8 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
+	"github.com/stubbedev/lys/mail/bearer/bearertest"
 	"github.com/stubbedev/lys/mail/mailtest"
-	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 )
 
 type Delivery struct {
@@ -111,7 +111,7 @@ type session struct {
 }
 
 func (ss *session) AuthMechanisms() []string {
-	return append([]string{sasl.Plain}, oauthtest.Mechanisms...)
+	return append([]string{sasl.Plain}, bearertest.Mechanisms...)
 }
 
 func (ss *session) Auth(mech string) (sasl.Server, error) {
@@ -125,7 +125,7 @@ func (ss *session) Auth(mech string) (sasl.Server, error) {
 			return nil
 		}), nil
 	}
-	srv, ok := oauthtest.SASLServer(mech, func(user, token string) bool {
+	srv, ok := bearertest.SASLServer(mech, func(user, token string) bool {
 		ss.authed = ss.s.acceptsToken(user, token)
 		return ss.authed
 	}, smtp.ErrAuthFailed)

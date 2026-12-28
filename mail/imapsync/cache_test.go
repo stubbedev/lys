@@ -14,7 +14,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
@@ -32,12 +31,12 @@ func onlineWith(t *testing.T, srv *imaptest.Server, messages int) (*fixture, []s
 	t.Helper()
 	admin := srv.Admin()
 	for i := 1; i <= messages; i++ {
-		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)), imap.FlagSeen)
+		imaptest.Append(t, admin, mailapi.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)), imap.FlagSeen)
 	}
 	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	return f, byUID(t, f, account.Inbox)
+	return f, byUID(t, f, mailapi.Inbox)
 }
 
 func TestACachedMessageIsServedAfterTheServerGoesAway(t *testing.T) {
@@ -60,7 +59,7 @@ func TestACachedMessageIsServedAfterTheServerGoesAway(t *testing.T) {
 	if err != nil || !bytes.Equal(again, first) {
 		t.Fatalf("offline the cached message reads %q %v, want %q", again, err, first)
 	}
-	if err := f.cache.Remove(f.engine.cached(account.Inbox), []store.UID{locs[0].UID}); err != nil {
+	if err := f.cache.Remove(f.engine.cached(mailapi.Inbox), []store.UID{locs[0].UID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.engine.Raw(ctx, locs[0]); err == nil {
@@ -84,7 +83,7 @@ func TestAnExpungedMessageLeavesTheCache(t *testing.T) {
 		t.Fatal("a message deleted here is still cached")
 	}
 	admin := srv.Admin()
-	if _, err := admin.Select(account.Inbox, nil).Wait(); err != nil {
+	if _, err := admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	if err := admin.Store(imap.UIDSetNum(imap.UID(locs[1].UID)), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
@@ -105,11 +104,11 @@ func TestAUIDValidityChangeEmptiesTheFoldersCache(t *testing.T) {
 	if _, err := f.engine.Raw(context.Background(), locs[0]); err != nil {
 		t.Fatal(err)
 	}
-	old := f.engine.cacheKey(f.folder(t, account.Inbox), locs[0].UID)
-	if err := srv.User().Delete(account.Inbox); err != nil {
+	old := f.engine.cacheKey(f.folder(t, mailapi.Inbox), locs[0].UID)
+	if err := srv.User().Delete(mailapi.Inbox); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.User().Create(account.Inbox, nil); err != nil {
+	if err := srv.User().Create(mailapi.Inbox, nil); err != nil {
 		t.Fatal(err)
 	}
 	srv.Drop()
@@ -122,15 +121,15 @@ func TestAUIDValidityChangeEmptiesTheFoldersCache(t *testing.T) {
 func TestTheNewestUnreadInboxMessagesArePrefetchedWithinTheBudget(t *testing.T) {
 	srv := imaptest.Start(t)
 	admin := srv.Admin()
-	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("read", "r@x", "", "read"), imap.FlagSeen)
+	imaptest.Append(t, admin, mailapi.Inbox, imaptest.RFC822("read", "r@x", "", "read"), imap.FlagSeen)
 	for i := 1; i <= 3; i++ {
-		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("unread %d", i), fmt.Sprintf("u%d@x", i), "", "new"))
+		imaptest.Append(t, admin, mailapi.Inbox, imaptest.RFC822(fmt.Sprintf("unread %d", i), fmt.Sprintf("u%d@x", i), "", "new"))
 	}
 	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.engine.cfg.Prefetch = Prefetch{Messages: 2, Bytes: DefaultPrefetch.Bytes}
 	f.start(t)
 	f.events.online(t)
-	locs := byUID(t, f, account.Inbox)
+	locs := byUID(t, f, mailapi.Inbox)
 	waittest.Until(t, func() bool { return f.cachedKey(t, locs[2]) && f.cachedKey(t, locs[3]) }, "the two newest unread messages to be prefetched")
 	if f.cachedKey(t, locs[0]) || f.cachedKey(t, locs[1]) {
 		t.Fatal("a read message or one past the budget was prefetched")
@@ -139,13 +138,13 @@ func TestTheNewestUnreadInboxMessagesArePrefetchedWithinTheBudget(t *testing.T) 
 
 func TestNothingIsPrefetchedPastTheByteBudget(t *testing.T) {
 	srv := imaptest.Start(t)
-	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("unread", "u@x", "", "new"))
+	imaptest.Append(t, srv.Admin(), mailapi.Inbox, imaptest.RFC822("unread", "u@x", "", "new"))
 	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.engine.cfg.Prefetch = Prefetch{Messages: 10, Bytes: 10}
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 1)
-	if f.cachedKey(t, byUID(t, f, account.Inbox)[0]) {
+	if f.cachedKey(t, byUID(t, f, mailapi.Inbox)[0]) {
 		t.Fatal("a message larger than the byte budget was prefetched")
 	}
 }
@@ -183,7 +182,7 @@ func liveHeap() uint64 {
 func TestPrefetchedMessagesReachTheCacheOneAtATime(t *testing.T) {
 	const messages, size = 20, 786_598
 	f := newFixture(t, imaptest.Start(t), testAccount(), password(mailtest.Password), fastBackoff)
-	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
+	inbox := store.Folder{Name: mailapi.Inbox, State: store.FolderState{UIDValidity: 7}}
 	raw := bytes.Repeat([]byte("x"), size)
 	base := liveHeap()
 	var uids imap.UIDSet
@@ -220,7 +219,7 @@ func TestPrefetchedMessagesReachTheCacheOneAtATime(t *testing.T) {
 
 func TestAPrefetchCutInsideAMessageKeepsTheWholeOnesAlone(t *testing.T) {
 	f := newFixture(t, imaptest.Start(t), testAccount(), password(mailtest.Password), fastBackoff)
-	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
+	inbox := store.Folder{Name: mailapi.Inbox, State: store.FolderState{UIDValidity: 7}}
 	c, _ := scriptedConn(t, f, func(server io.Writer, _ string) error {
 		_, err := io.WriteString(server, "* 1 FETCH (UID 1 BODY[]<0> {5}\r\nwhole)\r\n* 2 FETCH (UID 2 BODY[]<0> NIL)\r\n* 3 FETCH (UID 3 BODY[]<0> {5}\r\ncut")
 		return err

@@ -6,7 +6,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/internal/tlsdial"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
@@ -24,7 +24,7 @@ const (
 	keepAlive   = 30 * time.Second
 )
 
-func ServerDialer(s account.Server) Dialer {
+func ServerDialer(s accountsapi.Server) Dialer {
 	return func(ctx context.Context, opts *imapclient.Options) (*imapclient.Client, *greeting.Conn, error) {
 		d, err := tlsdial.Dial(ctx, s, net.Dialer{Timeout: dialTimeout, KeepAlive: keepAlive}, tlsdial.Client[dialed]{
 			StartTLS: func(_ context.Context, conn net.Conn, cfg *tls.Config) (dialed, error) {

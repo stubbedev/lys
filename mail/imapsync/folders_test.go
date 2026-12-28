@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
@@ -67,7 +67,7 @@ func replay(t *testing.T, r recorded) (*imapclient.Client, *greeting.Conn) {
 	return c, g
 }
 
-func syncedOf(t *testing.T, a account.Account, r recorded) []store.Mailbox {
+func syncedOf(t *testing.T, a accountsapi.Account, r recorded) []store.Mailbox {
 	t.Helper()
 	c, g := replay(t, r)
 	lists, err := c.List("", "*", nil).Collect()
@@ -87,7 +87,7 @@ func listedNames(list []store.Mailbox) []string {
 
 func TestExchangeSyncsItsMailFoldersAloneAndNoneThatCannotHoldMail(t *testing.T) {
 	got := syncedOf(t, testAccount(), exchange)
-	want := []string{"Archive", "Deleted Items", "Deleted Items/Mailspring", "Deleted Items/Mailspring/Snoozed", "Drafts", account.Inbox, "Junk Email", "Scheduled", "Sent Items"}
+	want := []string{"Archive", "Deleted Items", "Deleted Items/Mailspring", "Deleted Items/Mailspring/Snoozed", "Drafts", mailapi.Inbox, "Junk Email", "Scheduled", "Sent Items"}
 	if names := listedNames(got); !slices.Equal(names, want) {
 		t.Fatalf("Exchange synced %q, want %q", names, want)
 	}
@@ -98,14 +98,14 @@ func TestExchangeSyncsItsMailFoldersAloneAndNoneThatCannotHoldMail(t *testing.T)
 			t.Errorf("%q has the delimiter %q", l.Name, l.Delim)
 		}
 	}
-	if roles["Sent Items"] != mailapi.RoleSent || roles["Junk Email"] != mailapi.RoleJunk || roles[account.Inbox] != mailapi.RoleInbox {
+	if roles["Sent Items"] != mailapi.RoleSent || roles["Junk Email"] != mailapi.RoleJunk || roles[mailapi.Inbox] != mailapi.RoleInbox {
 		t.Errorf("roles %v", roles)
 	}
 }
 
 func TestAWatchedFolderIsSyncedEvenWhenExchangeHoldsNoMailInIt(t *testing.T) {
 	a := testAccount()
-	a.Watch = append(a.Watch, "Notes", "Shared")
+	a.Mail.Watch = append(a.Mail.Watch, "Notes", "Shared")
 	got := listedNames(syncedOf(t, a, exchange))
 	if !slices.Contains(got, "Notes") || slices.Contains(got, "Calendar") {
 		t.Fatalf("with Notes watched, Exchange synced %q", got)
@@ -117,7 +117,7 @@ func TestAWatchedFolderIsSyncedEvenWhenExchangeHoldsNoMailInIt(t *testing.T) {
 
 func TestAnotherServersNotesAndCalendarAreMailFolders(t *testing.T) {
 	got := listedNames(syncedOf(t, testAccount(), dovecot))
-	want := []string{"Archive", "Drafts", account.Inbox, "Notes", "Calendar", "Sent", "Trash"}
+	want := []string{"Archive", "Drafts", mailapi.Inbox, "Notes", "Calendar", "Sent", "Trash"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Dovecot synced %q, want %q", got, want)
 	}
@@ -125,8 +125,8 @@ func TestAnotherServersNotesAndCalendarAreMailFolders(t *testing.T) {
 
 func TestAHiddenFolderIsSyncedOnlyWhenWatched(t *testing.T) {
 	a := testAccount()
-	a.Hide = []string{"Archive", "Trash"}
-	a.Watch = append(a.Watch, "Trash")
+	a.Mail.Hide = []string{"Archive", "Trash"}
+	a.Mail.Watch = append(a.Mail.Watch, "Trash")
 	got := listedNames(syncedOf(t, a, dovecot))
 	if slices.Contains(got, "Archive") || !slices.Contains(got, "Trash") || !slices.Contains(got, "Notes") {
 		t.Fatalf("with Archive hidden and Trash hidden but watched, synced %q", got)

@@ -86,27 +86,6 @@ With `--json` it prints an object:
 | --- | --- |
 | `accounts` | array of strings |
 
-## sign-in
-
-Begin to sign in to an account in a browser. It changes what can be changed back.
-
-```sh
-lysctl mail sign-in ACCOUNT [OPTION]...
-```
-
-It prints the address of the page to sign in on. The account connects once that is done there; accounts shows its state.
-
-| Argument | Meaning |
-| --- | --- |
-| `ACCOUNT` | The name, the address or the id of an account |
-
-With `--json` it prints an object:
-
-| JSON | Holds |
-| --- | --- |
-| `account` | string |
-| `address` | string |
-
 ## watch
 
 Print each message that arrives. It changes nothing.

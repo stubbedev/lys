@@ -5,6 +5,7 @@ package ops
 import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/account"
 	"github.com/stubbedev/lys/ctl/ops/app"
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/auth"
@@ -47,6 +48,7 @@ import (
 // Nouns is every noun, on the services c reaches.
 func Nouns(c *dial.Connections) []op.Noun {
 	return []op.Noun{
+		account.Noun(c),
 		app.Noun(c),
 		audio.Noun(c),
 		auth.Noun(c),

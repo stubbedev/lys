@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -29,16 +30,16 @@ var (
 	ErrTooLarge      = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large")
 )
 
-const Inbox = "INBOX"
+const Inbox = accountsapi.Inbox
 
 type State string
 
 const (
-	StateOffline State = "offline"
-	StateSyncing State = "syncing"
+	StateOffline State = State(accountsapi.StateOffline)
+	StateSyncing State = State(accountsapi.StateSyncing)
 	StateOnline  State = "online"
 	StateFailed  State = "failed"
-	StateSignIn  State = "sign-in"
+	StateSignIn  State = State(accountsapi.StateSignIn)
 )
 
 type Role string
@@ -194,10 +195,6 @@ func (c Client) Accounts(ctx context.Context) ([]Account, error) {
 
 func (c Client) Folders(ctx context.Context, account string) ([]Folder, error) {
 	return ask[[]Folder](ctx, c, "list the folders of account "+account, "Folders", account)
-}
-
-func (c Client) SignIn(ctx context.Context, account string) (string, error) {
-	return ask[string](ctx, c, "sign in account "+account, "SignIn", account)
 }
 
 func (c Client) Sync(ctx context.Context, account string) error {

@@ -3,8 +3,7 @@
 mail-summary = El correo de las cuentas: leerlo, archivarlo y enviarlo
 mail-service = el servicio de correo
 mail-client-service = el cliente de correo
-mail-param-account = El nombre, la dirección o el id de una cuenta
-mail-param-any-account = { mail-param-account }; todas las cuentas si no se indica
+mail-param-any-account = { ctl-param-account }; todas las cuentas si no se indica
 mail-param-message = El número de un mensaje, tal como lo muestran list y search
 mail-param-messages = Los números de los mensajes, tal como los muestran list y search
 mail-param-unread = Solo mensajes no leídos
@@ -26,8 +25,6 @@ mail-param-from-original = La dirección desde la que enviar; aquella a la que l
 mail-param-reply = El mensaje al que responde este, cuya conversación se une
 mail-param-replaces = El borrador al que sustituye este, que se elimina junto con sus adjuntos
 mail-param-all = Responder a todos los destinatarios del mensaje
-mail-label-id = Id
-mail-label-error = Error
 mail-label-unread = No leídos
 mail-label-role = Función
 mail-label-message = Mensaje
@@ -46,10 +43,6 @@ mail-attachments = adjuntos
 mail-saved = guardado
 mail-sent = enviado
 mail-opened = abierto en el cliente de correo
-mail-error-no-account = ninguna cuenta se llama { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } cuentas se llaman { $name }; indique una por su id
-}
 mail-error-no-account-set-up = no hay ninguna cuenta de correo configurada
 mail-error-which-account = { $count ->
    *[other] hay { $count } cuentas; indique a cuál se refiere
@@ -80,10 +73,6 @@ mail-identities-empty = Ninguna cuenta envía correo.
 ## sync
 mail-sync = Buscar correo nuevo ahora
 mail-sync-help = Vuelve en cuanto las cuentas han empezado a buscar, no cuando el correo ya ha llegado.
-
-## sign-in
-mail-sign-in = Empezar a iniciar sesión en una cuenta en un navegador
-mail-sign-in-help = Muestra la dirección de la página en la que iniciar sesión. La cuenta se conecta cuando se ha hecho allí; accounts muestra su estado.
 
 ## watch
 mail-watch = Mostrar cada mensaje que llega

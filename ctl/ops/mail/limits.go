@@ -62,13 +62,6 @@ func (l limited) Sync(ctx context.Context, account string) error {
 	return l.mail.Sync(ctx, account)
 }
 
-func (l limited) SignIn(ctx context.Context, account string) (string, error) {
-	if err := l.limits.Require(op.Account, account); err != nil {
-		return "", err
-	}
-	return l.mail.SignIn(ctx, account)
-}
-
 // Inboxes puts the inboxes together itself, so that a page is as long as it
 // is asked for and the next one goes on where it ends.
 func (l limited) Inboxes(ctx context.Context, only mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {

@@ -8,6 +8,7 @@ import (
 
 func TestLinksOnlyItsClient(t *testing.T) {
 	opstest.RequireLinks(t,
+		"accounts/accountsapi",
 		"lib/mediatype",
 		"mail/answer",
 		"mail/mailapi",

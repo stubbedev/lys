@@ -3,8 +3,7 @@
 mail-summary = De e-mail van de accounts: lezen, opbergen en versturen
 mail-service = de e-maildienst
 mail-client-service = het e-mailprogramma
-mail-param-account = De naam, het adres of de id van een account
-mail-param-any-account = { mail-param-account }; zonder opgave elk account
+mail-param-any-account = { ctl-param-account }; zonder opgave elk account
 mail-param-message = Het nummer van een bericht, zoals list en search het tonen
 mail-param-messages = De nummers van de berichten, zoals list en search ze tonen
 mail-param-unread = Alleen ongelezen berichten
@@ -26,8 +25,6 @@ mail-param-from-original = Het adres om vanaf te versturen; zonder opgave het ad
 mail-param-reply = Het bericht waarop dit antwoordt, bij welk gesprek het zich aansluit
 mail-param-replaces = Het concept dat dit vervangt; het wordt met zijn bijlagen verwijderd
 mail-param-all = Iedereen beantwoorden naar wie het bericht ging
-mail-label-id = Id
-mail-label-error = Fout
 mail-label-unread = Ongelezen
 mail-label-role = Rol
 mail-label-message = Bericht
@@ -46,10 +43,6 @@ mail-attachments = bijlagen
 mail-saved = bewaard
 mail-sent = verstuurd
 mail-opened = geopend in het e-mailprogramma
-mail-error-no-account = geen account heet { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } accounts heten { $name }; noem er een bij zijn id
-}
 mail-error-no-account-set-up = er is geen e-mailaccount ingesteld
 mail-error-which-account = { $count ->
    *[other] er zijn { $count } accounts; noem het account dat je bedoelt
@@ -80,10 +73,6 @@ mail-identities-empty = Geen account verstuurt e-mail.
 ## sync
 mail-sync = Nu naar nieuwe e-mail zoeken
 mail-sync-help = Het keert terug zodra de accounts zijn gaan zoeken, niet pas als de e-mail er is.
-
-## sign-in
-mail-sign-in = Beginnen met aanmelden bij een account in een browser
-mail-sign-in-help = Het toont het adres van de pagina waarop je je aanmeldt. Het account maakt verbinding zodra dat daar gedaan is; accounts toont de status.
 
 ## watch
 mail-watch = Elk binnenkomend bericht tonen

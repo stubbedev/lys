@@ -180,10 +180,6 @@ func (f *fakeMail) SaveDraft(_ context.Context, d mailapi.Draft) (mailapi.Saved,
 	return mailapi.Saved{ID: 23, Problems: []string{"the old one is still there"}}, f.failure
 }
 
-func (f *fakeMail) SignIn(_ context.Context, account string) (string, error) {
-	return "https://login.example/" + account, f.do("sign in %s", account)
-}
-
 func each[T any](events []T, failure error) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		for _, event := range events {
@@ -312,10 +308,6 @@ func TestCommands(t *testing.T) {
 		{[]string{"identities"}, clitest.Outcome{Out: "ann@work.example\tAnn\twork\nann@home.example\t\thome\n"}, nil},
 		{[]string{"sync"}, clitest.Outcome{Out: "work, home\tlooking for new mail\n"}, []string{"sync work", "sync home"}},
 		{[]string{"sync", "HOME", "--json"}, clitest.Outcome{Out: `{"accounts":["home"]}` + "\n"}, []string{"sync home"}},
-
-		{[]string{"sign-in", "home"}, clitest.Outcome{Out: "https://login.example/home\n"}, []string{"sign in home"}},
-		{[]string{"sign-in", "Home", "--json"}, clitest.Outcome{Out: `{"account":"home","address":"https://login.example/home"}` + "\n"}, []string{"sign in home"}},
-		{[]string{"sign-in", "play"}, clitest.Outcome{Status: 1, Err: "lysctl mail sign-in: the fake service: no account is called \"play\"\n"}, nil},
 
 		{[]string{"drafts"}, clitest.Outcome{Out: garden + plans}, []string{"page work/Drafts " + anything + " " + newest + " 20", "page home/Unsent " + anything + " " + newest + " 20"}},
 		{[]string{"drafts", "-n", "1"}, clitest.Outcome{Out: garden}, []string{"page work/Drafts " + anything + " " + newest + " 1", "page home/Unsent " + anything + " " + newest + " 1"}},
@@ -507,7 +499,6 @@ func TestEveryCommandReportsAFailure(t *testing.T) {
 		{"display", "12", "--remote"},
 		{"attachment", "12", "2"},
 		{"save", "12"},
-		{"sign-in", "work"},
 		{"drafts"},
 		{"draft", "21"},
 		{"save-draft", "bo@example.org"},

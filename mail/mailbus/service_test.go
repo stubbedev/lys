@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -22,7 +23,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -197,10 +197,10 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpsertFolders(ctx, a, []store.Mailbox{{Name: account.Inbox, Role: mailapi.RoleInbox}, {Name: "Archive", Role: mailapi.RoleArchive, Delim: "/"}}); err != nil {
+	if err := st.UpsertFolders(ctx, a, []store.Mailbox{{Name: mailapi.Inbox, Role: mailapi.RoleInbox}, {Name: "Archive", Role: mailapi.RoleArchive, Delim: "/"}}); err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := st.FolderByName(ctx, a, account.Inbox)
+	inbox, err := st.FolderByName(ctx, a, mailapi.Inbox)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,13 +237,13 @@ func newFixture(t *testing.T) *fixture {
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: mailapi.StateOnline}}
-	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
+	work := accountsapi.Account{ID: "work", Name: "Work", Identity: accountsapi.Identity{Address: "ada@example.org"}}
 	logs := &logBuffer{}
 	svc := mailbus.NewService(server, mailbus.Config{
 		Store: st, Cache: newCache(t), Parser: parser, Remote: remoteFake{}, Log: log.New(logs, "", 0),
-		EngineFor: func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil },
+		Report: func(accountsapi.Status) error { return nil }, EngineFor: func(context.Context, accountsapi.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil },
 	})
-	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
+	if err := svc.Apply(ctx, []accountsapi.Account{work}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(svc.Close)
@@ -304,19 +304,19 @@ func TestAccountsAndFoldersCarryTheirUnreadCounts(t *testing.T) {
 func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 	f := newFixture(t)
 	var got []mailapi.Summary
-	if err := f.call(&got, "NewestUnread", "work", account.Inbox, uint32(10)); err != nil {
+	if err := f.call(&got, "NewestUnread", "work", mailapi.Inbox, uint32(10)); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 {
 		t.Fatalf("newest unread %+v", got)
 	}
-	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", Folder: account.Inbox, FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}, Attachments: true}
+	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", Folder: mailapi.Inbox, FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}, Attachments: true}
 	if fmt.Sprint(got[0]) != fmt.Sprint(want) || got[1].Subject != "subject 1" || got[1].Attachments {
 		t.Fatalf("newest unread %+v, want first %+v", got, want)
 	}
 	for name, args := range map[string][]any{
-		"no limit": {"work", account.Inbox, uint32(0)},
-		"too many": {"work", account.Inbox, uint32(store.MaxPage + 1)},
+		"no limit": {"work", mailapi.Inbox, uint32(0)},
+		"too many": {"work", mailapi.Inbox, uint32(store.MaxPage + 1)},
 	} {
 		if err := f.call(&got, "NewestUnread", args...); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v", name, err)
@@ -337,7 +337,7 @@ func TestEnvelopeAndBodyByID(t *testing.T) {
 	if err := f.call(&env, "Envelope", int64(f.ids[0])); err != nil {
 		t.Fatal(err)
 	}
-	if env.Account != "work" || env.Folder != account.Inbox || env.MessageID != "1@x" || env.Subject != "subject 1" ||
+	if env.Account != "work" || env.Folder != mailapi.Inbox || env.MessageID != "1@x" || env.Subject != "subject 1" ||
 		env.From != (mailapi.Address{Name: "Grace", Addr: "grace@navy.example"}) || len(env.To) != 1 || env.To[0].Addr != "ada@example.org" || env.Size != 100 {
 		t.Fatalf("envelope %+v", env)
 	}
@@ -409,14 +409,14 @@ func TestSignalsAnnounceCountsNewMailAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = w.Stop() })
-	f.svc.Counts("work", account.Inbox, 7)
-	f.svc.NewMail("work", account.Inbox, []store.Summary{{ID: 42, Date: when, From: envelope.Address{Name: "Grace", Addr: "g@x"}, Subject: "hi", Snippet: "there"}})
+	f.svc.Counts("work", mailapi.Inbox, 7)
+	f.svc.NewMail("work", mailapi.Inbox, []store.Summary{{ID: 42, Date: when, From: envelope.Address{Name: "Grace", Addr: "g@x"}, Subject: "hi", Snippet: "there"}})
 	f.svc.Status("work", imapsync.Status{State: mailapi.StateOffline, Err: errors.New("account work: connect: refused")})
-	if got := waittest.For(t, counts, "CountsChanged"); got != (mailapi.CountsEvent{Account: "work", Folder: account.Inbox, Unread: 7}) {
+	if got := waittest.For(t, counts, "CountsChanged"); got != (mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 7}) {
 		t.Errorf("counts %+v", got)
 	}
 	got := waittest.For(t, mail, "NewMail")
-	if got.Account != "work" || len(got.Messages) != 1 || got.Messages[0].ID != 42 || got.Messages[0].Account != "work" || got.Messages[0].Folder != account.Inbox || got.Messages[0].Subject != "hi" || got.Messages[0].Snippet != "there" || got.Messages[0].Date != when.Unix() {
+	if got.Account != "work" || len(got.Messages) != 1 || got.Messages[0].ID != 42 || got.Messages[0].Account != "work" || got.Messages[0].Folder != mailapi.Inbox || got.Messages[0].Subject != "hi" || got.Messages[0].Snippet != "there" || got.Messages[0].Date != when.Unix() {
 		t.Errorf("new mail %+v", got)
 	}
 	if got := waittest.For(t, states, "AccountChanged"); got != (mailapi.AccountEvent{Account: "work", State: "offline", Error: "account work: connect: refused"}) {
@@ -503,7 +503,6 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Archive":           "ax->",
 		"Delete":            "ax->",
 		"Sync":              "s->",
-		"SignIn":            "s->s",
 		"Identities":        "->a(ssss)",
 		"Send":              "(ssa(ss)a(ss)a(ss)sssxxa(xss)a((ssh)s))->as",
 		"SaveDraft":         "(ssa(ss)a(ss)a(ss)sssxxa(xss)a((ssh)s))->xa(xss)as",
@@ -527,7 +526,7 @@ func TestTheClientReadsAccountsAndFoldersAndSyncs(t *testing.T) {
 		t.Fatalf("accounts %+v, %v", accounts, err)
 	}
 	folders, err := c.Folders(ctx, "work")
-	if want := []mailapi.Folder{{Name: "Archive", Role: "archive", Delim: "/"}, {Name: account.Inbox, Role: "inbox", Unread: 2}}; err != nil || !slices.Equal(folders, want) {
+	if want := []mailapi.Folder{{Name: "Archive", Role: "archive", Delim: "/"}, {Name: mailapi.Inbox, Role: "inbox", Unread: 2}}; err != nil || !slices.Equal(folders, want) {
 		t.Fatalf("folders %+v, %v", folders, err)
 	}
 	if err := c.Sync(ctx, "work"); err != nil {
@@ -557,8 +556,8 @@ func TestTheClientFailsWithoutTheService(t *testing.T) {
 
 func TestAHiddenFolderIsLeftOutOfTheFolders(t *testing.T) {
 	f := newFixture(t)
-	hiding := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}, Hide: []string{"Archive"}}
-	if err := f.svc.Apply(context.Background(), []account.Account{hiding}); err != nil {
+	hiding := accountsapi.Account{ID: "work", Name: "Work", Identity: accountsapi.Identity{Address: "ada@example.org"}, Mail: accountsapi.MailSettings{Hide: []string{"Archive"}}}
+	if err := f.svc.Apply(context.Background(), []accountsapi.Account{hiding}); err != nil {
 		t.Fatal(err)
 	}
 	var folders []mailapi.Folder

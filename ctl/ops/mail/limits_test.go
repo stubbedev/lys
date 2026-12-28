@@ -56,7 +56,6 @@ func TestOnlyWhatIsWithinTheLimitsIsListed(t *testing.T) {
 		{Denied: opstest.Denied{op.Folder: {mailapi.Inbox}}, Verb: "folders", Args: `{"account":"home"}`, Want: `[{"account":"home","name":"Unsent","role":"drafts","delim":"","unread":0}]`},
 		{Denied: noWork, Verb: "identities", Want: `[{"account":"home","name":"","address":"ann@home.example","signature":""}]`},
 		{Denied: noWork, Verb: "sync", Want: `{"accounts":["home"]}`, did: []string{"sync home"}},
-		{Denied: noWork, Verb: "sign-in", Args: `{"account":"work"}`, Fails: `the fake service: no account is called "work"`},
 		{Denied: noWork, Verb: "list", Want: "[]", did: []string{"page home/INBOX" + page + "20"}},
 		{Denied: opstest.Denied{op.Folder: {mailapi.Inbox}}, Verb: "list", Want: "[]"},
 		{Denied: opstest.Denied{op.Folder: {mailapi.Inbox}}, Verb: "list", Args: `{"account":"home"}`, Fails: "the fake service: unknown folder: INBOX"},

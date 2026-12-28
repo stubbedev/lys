@@ -26,7 +26,6 @@ const (
 	itemsPerPage     = 50
 	copiedSecretLife = 30 * time.Second
 	repromptPath     = "passwords.reveal-reprompt-minutes"
-	schemaAttribute  = "xdg:schema"
 	hiddenText       = "••••••••"
 )
 
@@ -60,7 +59,7 @@ func passwordsPage(*config.Config) pageSpec {
 }
 
 func storedBy(attrs map[string]string) string {
-	schema := attrs[schemaAttribute]
+	schema := attrs[client.SchemaAttribute]
 	if known, ok := knownSchemas[schema]; ok {
 		return known.name
 	}
@@ -71,7 +70,7 @@ func itemIcon(it client.Item) string {
 	if it.Locked {
 		return itemLockIcon
 	}
-	if known, ok := knownSchemas[it.Attributes[schemaAttribute]]; ok {
+	if known, ok := knownSchemas[it.Attributes[client.SchemaAttribute]]; ok {
 		return known.icon
 	}
 	return itemKeyIcon
@@ -85,7 +84,7 @@ func itemGroup(it client.Item) string {
 }
 
 func shownAttributes(attrs map[string]string) []string {
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(attrs)), func(k string) bool { return k == schemaAttribute })
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(attrs)), func(k string) bool { return k == client.SchemaAttribute })
 }
 
 func itemTime(unix uint64, zone *time.Location) string {

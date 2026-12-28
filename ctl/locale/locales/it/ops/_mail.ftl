@@ -3,8 +3,7 @@
 mail-summary = La posta degli account: leggerla, archiviarla e inviarla
 mail-service = il servizio di posta
 mail-client-service = il client di posta
-mail-param-account = Il nome, l’indirizzo o l’id di un account
-mail-param-any-account = { mail-param-account }; tutti gli account se non indicato
+mail-param-any-account = { ctl-param-account }; tutti gli account se non indicato
 mail-param-message = Il numero di un messaggio, come lo mostrano list e search
 mail-param-messages = I numeri dei messaggi, come li mostrano list e search
 mail-param-unread = Solo i messaggi non letti
@@ -26,8 +25,6 @@ mail-param-from-original = L’indirizzo da cui inviare; quello a cui è arrivat
 mail-param-reply = Il messaggio a cui questo risponde, alla cui conversazione si unisce
 mail-param-replaces = La bozza che questo sostituisce, che viene eliminata con i suoi allegati
 mail-param-all = Rispondi a tutti i destinatari del messaggio
-mail-label-id = Id
-mail-label-error = Errore
 mail-label-unread = Non letti
 mail-label-role = Ruolo
 mail-label-message = Messaggio
@@ -46,10 +43,6 @@ mail-attachments = allegati
 mail-saved = salvato
 mail-sent = inviato
 mail-opened = aperto nel client di posta
-mail-error-no-account = nessun account si chiama { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } account si chiamano { $name }; indicane uno con il suo id
-}
 mail-error-no-account-set-up = nessun account di posta è configurato
 mail-error-which-account = { $count ->
    *[other] ci sono { $count } account; indica quello che intendi
@@ -80,10 +73,6 @@ mail-identities-empty = Nessun account invia posta.
 ## sync
 mail-sync = Cerca nuova posta adesso
 mail-sync-help = Ritorna appena gli account hanno iniziato a cercare, non quando la posta è arrivata.
-
-## sign-in
-mail-sign-in = Inizia l’accesso a un account in un browser
-mail-sign-in-help = Mostra l’indirizzo della pagina su cui accedere. L’account si connette una volta fatto lì; accounts ne mostra lo stato.
 
 ## watch
 mail-watch = Mostra ogni messaggio che arriva

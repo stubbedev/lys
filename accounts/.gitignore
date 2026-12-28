@@ -1,0 +1,8 @@
+/lys-accounts
+/result
+*.test
+/.direnv
+/dist
+/debbuild
+/rpmbuild
+/lys-accounts-*-linux.tar.gz

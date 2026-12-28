@@ -40,8 +40,6 @@ type mailbox interface {
 	Send(context.Context, mailapi.Draft) ([]string, error)
 	SaveDraft(context.Context, mailapi.Draft) (mailapi.Saved, error)
 
-	SignIn(ctx context.Context, account string) (address string, err error)
-
 	NewMail(context.Context) iter.Seq2[mailapi.NewMailEvent, error]
 	Counts(context.Context) iter.Seq2[mailapi.CountsEvent, error]
 }

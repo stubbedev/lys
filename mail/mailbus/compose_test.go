@@ -11,13 +11,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/credential"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
@@ -29,24 +30,21 @@ import (
 type composing struct {
 	*followed
 	imap *imaptest.Server
-	acct account.Account
+	acct accountsapi.Account
 }
 
-func startComposing(t *testing.T, change func(*account.Account)) *composing {
+func startComposing(t *testing.T, change func(*accountsapi.Account)) *composing {
 	t.Helper()
 	srv := imaptest.Start(t, "Sent", "Drafts", "Trash")
-	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("Engines", "parent@navy.example", "<root@navy.example>", "Will it run?"))
-	f := startService(t, nil, srv)
+	imaptest.Append(t, srv.Admin(), mailapi.Inbox, imaptest.RFC822("Engines", "parent@navy.example", "<root@navy.example>", "Will it run?"))
+	f := startFollowing(t, srv)
 	a := testAccount("work", srv)
-	a.Identity = account.Identity{Name: "Ada", Address: mailtest.User, Signature: "Ada"}
-	a.Aliases = []account.Identity{{Name: "Countess", Address: "countess@example.org", Signature: "The Countess"}}
-	a.IMAP.Username = mailtest.User
-	a.Sent, a.Drafts, a.Trash = "Sent", "Drafts", "Trash"
+	a.Identity = accountsapi.Identity{Name: "Ada", Address: mailtest.User, Signature: "Ada"}
+	a.Aliases = []accountsapi.Identity{{Name: "Countess", Address: "countess@example.org", Signature: "The Countess"}}
+	a.Mail.IMAP.Username = mailtest.User
+	a.Mail.Sent, a.Mail.Drafts, a.Mail.Trash = "Sent", "Drafts", "Trash"
 	change(&a)
-	f.passwords(t, a)
-	if err := f.svc.Apply(context.Background(), []account.Account{a}); err != nil {
-		t.Fatal(err)
-	}
+	f.write(t, a)
 	c := &composing{followed: f, imap: srv, acct: a}
 	c.inbox(t)
 	return c
@@ -65,7 +63,7 @@ func (c *composing) inbox(t *testing.T) mailapi.Summary {
 	t.Helper()
 	var got []mailapi.Summary
 	waittest.Until(t, func() bool {
-		page, err := c.client.Page(context.Background(), "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 50)
+		page, err := c.client.Page(context.Background(), "work", mailapi.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 50)
 		got = page
 		accounts, aerr := c.client.Accounts(context.Background())
 		return err == nil && aerr == nil && len(page) == 1 && len(accounts) == 1 && accounts[0].State == mailapi.StateOnline
@@ -107,7 +105,7 @@ func attach(t *testing.T, name, data string) mailapi.DraftFile {
 var grace = []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}}
 
 func TestIdentitiesAreEveryAccountsAddressesWithTheirSignatures(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	got, err := c.client.Identities(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +117,7 @@ func TestIdentitiesAreEveryAccountsAddressesWithTheirSignatures(t *testing.T) {
 }
 
 func TestAReplyIsSentSavedToSentAndMarksItsMessageAnswered(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
 	parent := c.inbox(t)
 	problems, err := c.client.Send(ctx, mailapi.Draft{
@@ -147,16 +145,16 @@ func TestAReplyIsSentSavedToSentAndMarksItsMessageAnswered(t *testing.T) {
 		t.Fatalf("the server's sent folder %v", got)
 	}
 	waittest.UntilShowing(t, func() bool {
-		got := c.server(t, account.Inbox)
+		got := c.server(t, mailapi.Inbox)
 		return len(got) == 1 && slices.Contains(got[0], imap.FlagAnswered)
-	}, "the replied-to message to be answered on the server", func() string { return fmt.Sprint(c.server(t, account.Inbox)) })
+	}, "the replied-to message to be answered on the server", func() string { return fmt.Sprint(c.server(t, mailapi.Inbox)) })
 	if got := c.page(t, "Sent"); len(got) != 1 || got[0].Subject != "Re: Engines" {
 		t.Fatalf("the stored sent folder %+v", got)
 	}
 }
 
 func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
 	draft := mailapi.Draft{
 		Account: "work", From: mailtest.User, To: grace, Bcc: []mailapi.Address{{Name: "Alan", Addr: "alan@example.net"}},
@@ -208,7 +206,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 }
 
 func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
 	parent := c.inbox(t)
 	untyped := attach(t, "plan.txt", "the plan")
@@ -241,9 +239,9 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 }
 
 func TestAPartOfATypeThatCannotBeWrittenIsForwardedWithoutIt(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
-	imaptest.Append(t, c.imap.Admin(), account.Inbox, []byte(strings.ReplaceAll(`From: Grace <grace@navy.example>
+	imaptest.Append(t, c.imap.Admin(), mailapi.Inbox, []byte(strings.ReplaceAll(`From: Grace <grace@navy.example>
 To: Ada <ada@example.org>
 Subject: Two plans
 Message-ID: <plans@navy.example>
@@ -267,7 +265,7 @@ good plan
 `, "\n", "\r\n")))
 	var plans mailapi.Summary
 	waittest.Until(t, func() bool {
-		page := c.page(t, account.Inbox)
+		page := c.page(t, mailapi.Inbox)
 		at := slices.IndexFunc(page, func(s mailapi.Summary) bool { return s.Subject == "Two plans" })
 		if at >= 0 {
 			plans = page[at]
@@ -302,8 +300,8 @@ good plan
 }
 
 func TestARefusedLoginSendsNothingAndSavesNothing(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
-	if err := c.keyring.Store(context.Background(), "", account.Attributes("work", account.SMTP), []byte("wrong")); err != nil {
+	c := startComposing(t, func(*accountsapi.Account) {})
+	if err := c.accounts.Keyring.Store(context.Background(), "", credential.OfMail("work", accountsapi.SMTP), []byte("wrong")); err != nil {
 		t.Fatal(err)
 	}
 	_, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"})
@@ -316,7 +314,7 @@ func TestARefusedLoginSendsNothingAndSavesNothing(t *testing.T) {
 }
 
 func TestGmailKeepsItsOwnCopyOfWhatItSends(t *testing.T) {
-	c := startComposing(t, func(a *account.Account) { a.SMTP.Host = "smtp.gmail.com" })
+	c := startComposing(t, func(a *accountsapi.Account) { a.Mail.SMTP.Host = "smtp.gmail.com" })
 	if _, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +324,7 @@ func TestGmailKeepsItsOwnCopyOfWhatItSends(t *testing.T) {
 }
 
 func TestADraftNeedsADraftsFolder(t *testing.T) {
-	c := startComposing(t, func(a *account.Account) { a.Drafts = "" })
+	c := startComposing(t, func(a *accountsapi.Account) { a.Mail.Drafts = "" })
 	_, err := c.client.SaveDraft(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, Subject: "x"})
 	if !errors.Is(err, mailapi.ErrNoFolder) || !strings.Contains(err.Error(), "drafts") {
 		t.Fatalf("saving without a drafts folder: %v", err)
@@ -334,7 +332,7 @@ func TestADraftNeedsADraftsFolder(t *testing.T) {
 }
 
 func TestSendingWithoutASentFolderSaysSoAfterSending(t *testing.T) {
-	c := startComposing(t, func(a *account.Account) { a.Sent = "" })
+	c := startComposing(t, func(a *accountsapi.Account) { a.Mail.Sent = "" })
 	problems, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"})
 	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "not saved") || len(c.smtp.Delivered()) != 1 {
 		t.Fatalf("send without a sent folder: %v, problems %q, delivered %d", err, problems, len(c.smtp.Delivered()))
@@ -362,7 +360,7 @@ const (
 const catHTML = `<html><body><div>Look:</div><div><img src="cid:` + catID + `" alt="cat.png"></div></body></html>`
 
 func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
 	draft := mailapi.Draft{
 		Account: "work", From: mailtest.User, To: grace, Subject: "A cat", Text: "Look:\n[picture: cat.png]\n", HTML: catHTML,
@@ -411,7 +409,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 }
 
 func TestAPictureThatCannotBeShownIsRefused(t *testing.T) {
-	c := startComposing(t, func(*account.Account) {})
+	c := startComposing(t, func(*accountsapi.Account) {})
 	ctx := context.Background()
 	for name, d := range map[string]mailapi.Draft{
 		"without HTML":       {Account: "work", From: mailtest.User, To: grace, Text: "x", Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", catID)}},

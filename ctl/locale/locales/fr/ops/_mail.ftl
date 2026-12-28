@@ -3,8 +3,7 @@
 mail-summary = Le courrier des comptes : le lire, le classer et l’envoyer
 mail-service = le service de courrier
 mail-client-service = le client de courrier
-mail-param-account = Le nom, l’adresse ou l’identifiant d’un compte
-mail-param-any-account = { mail-param-account } ; tous les comptes s’il n’est pas indiqué
+mail-param-any-account = { ctl-param-account } ; tous les comptes s’il n’est pas indiqué
 mail-param-message = Le numéro d’un message, tel que list et search l’affichent
 mail-param-messages = Les numéros des messages, tels que list et search les affichent
 mail-param-unread = Seulement les messages non lus
@@ -26,8 +25,6 @@ mail-param-from-original = L’adresse d’envoi ; celle à laquelle le message
 mail-param-reply = Le message auquel celui-ci répond, et dont il rejoint la conversation
 mail-param-replaces = Le brouillon que celui-ci remplace, supprimé avec ses pièces jointes
 mail-param-all = Répondre à tous les destinataires du message
-mail-label-id = Identifiant
-mail-label-error = Erreur
 mail-label-unread = Non lus
 mail-label-role = Rôle
 mail-label-message = Message
@@ -46,10 +43,6 @@ mail-attachments = pièces jointes
 mail-saved = enregistré
 mail-sent = envoyé
 mail-opened = ouvert dans le client de courrier
-mail-error-no-account = aucun compte ne s’appelle { $name }
-mail-error-several-accounts = { $count ->
-   *[other] { $count } comptes s’appellent { $name } ; désignez-en un par son identifiant
-}
 mail-error-no-account-set-up = aucun compte de courrier n’est configuré
 mail-error-which-account = { $count ->
    *[other] il y a { $count } comptes ; désignez celui qui est visé
@@ -80,10 +73,6 @@ mail-identities-empty = Aucun compte n’envoie de courrier.
 ## sync
 mail-sync = Chercher du nouveau courrier maintenant
 mail-sync-help = La commande rend la main dès que les comptes ont commencé à chercher, pas une fois le courrier arrivé.
-
-## sign-in
-mail-sign-in = Commencer à se connecter à un compte dans un navigateur
-mail-sign-in-help = La commande affiche l’adresse de la page où se connecter. Le compte se connecte une fois cela fait là-bas ; accounts affiche son état.
 
 ## watch
 mail-watch = Afficher chaque message qui arrive

@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -26,7 +26,7 @@ const (
 )
 
 type Folder struct {
-	Account account.ID
+	Account accountsapi.ID
 	Name    string
 }
 
@@ -149,7 +149,7 @@ func parsePath(rel string) (key Key, size int64, ok bool) {
 	if len(parts) != 4 {
 		return Key{}, 0, false
 	}
-	id, err := account.ParseID(parts[0])
+	id, err := accountsapi.ParseID(parts[0])
 	if err != nil {
 		return Key{}, 0, false
 	}
@@ -176,7 +176,7 @@ func parsePath(rel string) (key Key, size int64, ok bool) {
 	return Key{Folder: Folder{Account: id, Name: string(name)}, Validity: uint32(validity), UID: store.UID(uid)}, size, true
 }
 
-func (c *Cache) accountDir(a account.ID) string { return filepath.Join(c.dir, string(a)) }
+func (c *Cache) accountDir(a accountsapi.ID) string { return filepath.Join(c.dir, string(a)) }
 
 func (c *Cache) folderDir(f Folder) string {
 	return filepath.Join(c.accountDir(f.Account), base64.RawURLEncoding.EncodeToString([]byte(f.Name)))
@@ -375,7 +375,7 @@ func (c *Cache) dropFolder(f Folder) error {
 	return nil
 }
 
-func (c *Cache) DropAccount(a account.ID) error {
+func (c *Cache) DropAccount(a accountsapi.ID) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for f, cached := range c.folders {

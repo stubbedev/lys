@@ -9,6 +9,22 @@ outline: 2
 
 Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing, what a `write` tool changes can be changed back, and a `destructive` one asks before it runs, whatever the rules say. Each is the operation of `lysctl` that its heading links to.
 
+## account
+
+[`lysctl account`](/ctl/reference/account)
+
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `account_list` | read | List the accounts and how their services do. |
+| `account_show` | read | Show an account with its servers. |
+| `account_add` | write | Add an account by its address. Its servers are looked for, and only those that are not found have to be given. An account of Google or Microsoft 365 needs no password: sign in to it with sign-in afterwards. |
+| `account_remove` | destructive | Forget an account with its passwords and its sign-in. |
+| `account_use` | write | Turn a service of an account on or off. A server that is missing for it is looked for. If the sign-in does not allow the service yet, the next sign-in asks for it. |
+| `account_password` | write | Change the password of an account. |
+| `account_sign_in` | write | Begin to sign in to an account in a browser. It prints the address of the page to sign in on. The services of the account connect once that is done there; list shows how they do. |
+| `account_clients` | read | List the OAuth clients that accounts sign in through. |
+| `account_set_client` | write | Set the OAuth client of a provider. lys has no client of its own. clients shows the guide on getting one. |
+
 ## app
 
 [`lysctl app`](/ctl/reference/app)
@@ -260,7 +276,6 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `mail_folders` | read | List the folders and how many unread messages each holds. |
 | `mail_identities` | read | List the addresses that mail is sent from. |
 | `mail_sync` | write | Look for new mail now. It returns once the accounts have begun to look, not once the mail is there. |
-| `mail_sign_in` | write | Begin to sign in to an account in a browser. It prints the address of the page to sign in on. The account connects once that is done there; accounts shows its state. |
 | `mail_list` | read | List the newest messages of the inboxes, or of a folder. |
 | `mail_search` | read | List the messages that hold some words, newest first. Every word must be in the message, in whole. |
 | `mail_thread` | read | List the messages of the conversation a message is in. The first 100 are listed. |

@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/memfd"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/imapsync"
@@ -98,7 +97,7 @@ func (m methods) Inboxes(which mailapi.Filter, after mailapi.Cursor, limit uint3
 	running := m.s.entries()
 	folders := make([]store.FolderID, 0, len(running))
 	for _, e := range running {
-		f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), account.Inbox)
+		f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), mailapi.Inbox)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			continue

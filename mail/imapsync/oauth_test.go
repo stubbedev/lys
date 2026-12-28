@@ -1,41 +1,31 @@
 package imapsync
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/oauth"
+	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/mail/bearer/bearertest"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
-	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 )
 
 type signedIn struct {
 	*fixture
-	auth    *oauthtest.Server
-	keyring *oauthtest.Keyring
-	p       oauth.Provider
-	token   oauth.Token
+	bearertest.Account
 }
 
-func newSignedIn(t *testing.T, mech oauth.Mechanism, lifetime time.Duration) *signedIn {
+func newSignedIn(t *testing.T, mech provider.Mechanism, lifetime time.Duration) *signedIn {
 	t.Helper()
-	auth := oauthtest.Start(t)
+	s := &signedIn{Account: bearertest.SignedIn(t, "work", mech, lifetime)}
 	srv := imaptest.Start(t)
-	srv.AcceptTokens(func(user, token string) bool { return user == mailtest.User && auth.Valid(token) })
-	s := &signedIn{auth: auth, keyring: oauthtest.NewKeyring(), p: auth.Provider(mech)}
-	auth.SetLifetime(lifetime)
-	s.token = auth.Issue(time.Now())
-	auth.SetLifetime(time.Hour)
-	if err := oauth.Save(context.Background(), s.keyring, oauth.Grant{Provider: s.p, Account: "work"}, s.token); err != nil {
-		t.Fatal(err)
-	}
-	creds := OAuth{Mechanism: mech, Tokens: oauth.NewTokens(oauth.Grant{Provider: s.p, Client: auth.Client(), Account: "work"}, oauth.Effects{Keyring: s.keyring, HTTP: auth.HTTP(), Now: time.Now})}
-	s.fixture = newFixture(t, srv, testAccount(), creds, fastBackoff)
+	srv.AcceptTokens(func(user, token string) bool { return user == mailtest.User && s.Auth.Valid(token) })
+	s.fixture = newFixture(t, srv, testAccount(), OAuth(s.SASL), fastBackoff)
 	return s
 }
 
@@ -46,12 +36,12 @@ func (s *signedIn) waitSignIn(t *testing.T) error {
 }
 
 func TestASignInAccountLogsInWithItsToken(t *testing.T) {
-	for _, mech := range []oauth.Mechanism{oauth.XOAuth2, oauth.OAuthBearer} {
+	for _, mech := range []provider.Mechanism{provider.XOAuth2, provider.OAuthBearer} {
 		t.Run(string(mech), func(t *testing.T) {
 			s := newSignedIn(t, mech, time.Hour)
 			s.start(t)
 			s.events.online(t)
-			if _, refreshes := s.auth.Counts(); refreshes != 0 {
+			if _, refreshes := s.Auth.Counts(); refreshes != 0 {
 				t.Fatalf("%d refreshes of a fresh token", refreshes)
 			}
 		})
@@ -59,55 +49,53 @@ func TestASignInAccountLogsInWithItsToken(t *testing.T) {
 }
 
 func TestATokenAboutToExpireIsRefreshedBeforeTheLogin(t *testing.T) {
-	s := newSignedIn(t, oauth.XOAuth2, oauth.Margin/2)
+	s := newSignedIn(t, provider.XOAuth2, oauth.Margin/2)
 	s.start(t)
 	s.events.online(t)
-	if _, refreshes := s.auth.Counts(); refreshes != 1 {
+	if _, refreshes := s.Auth.Counts(); refreshes != 1 {
 		t.Fatalf("%d refreshes of a token about to expire, want 1", refreshes)
 	}
-	if tok, _ := s.keyring.Token(t, "work", s.p); tok.Access == s.token.Access || tok.Refresh != s.token.Refresh {
-		t.Fatalf("the stored token %+v after the refresh, had %+v", tok, s.token)
+	if tok, err := oauth.Load(t.Context(), s.Keyring, s.Grant); err != nil || tok.Access == s.Issued.Access || tok.Refresh != s.Issued.Refresh {
+		t.Fatalf("the stored token %+v after the refresh, had %+v", tok, s.Issued)
 	}
 }
 
 func TestATokenTheServerRefusesIsRefreshedOnce(t *testing.T) {
-	s := newSignedIn(t, oauth.OAuthBearer, time.Hour)
-	s.auth.Expire(s.token.Access)
+	s := newSignedIn(t, provider.OAuthBearer, time.Hour)
+	s.Auth.Expire(s.Issued.Access)
 	s.start(t)
 	s.events.online(t)
-	if _, refreshes := s.auth.Counts(); refreshes != 1 || s.srv.DialCount() != 1 {
+	if _, refreshes := s.Auth.Counts(); refreshes != 1 || s.srv.DialCount() != 1 {
 		t.Fatalf("%d refreshes over %d dials, want one refresh on the one connection", refreshes, s.srv.DialCount())
 	}
 }
 
 func TestARevokedTokenNeedsASignInAndNeverLoops(t *testing.T) {
-	s := newSignedIn(t, oauth.XOAuth2, time.Hour)
-	s.auth.Expire(s.token.Access)
-	s.auth.Revoke(s.token.Refresh)
+	s := newSignedIn(t, provider.XOAuth2, time.Hour)
+	s.Auth.Expire(s.Issued.Access)
+	s.Auth.Revoke(s.Issued.Refresh)
 	s.start(t)
 	err := s.waitSignIn(t)
-	if !errors.Is(err, oauth.ErrSignIn) || !strings.Contains(err.Error(), "account work") {
+	if !errors.Is(err, accountsapi.ErrSignIn) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("a revoked token: %v", err)
 	}
 	if got := s.engine.Status(); got.State != mailapi.StateSignIn {
 		t.Fatalf("status %+v", got)
 	}
-	if _, refreshes := s.auth.Counts(); refreshes != 1 || s.srv.DialCount() != 1 {
+	if _, refreshes := s.Auth.Counts(); refreshes != 1 || s.srv.DialCount() != 1 {
 		t.Fatalf("%d refreshes over %d dials, want one of each", refreshes, s.srv.DialCount())
 	}
-	if _, ok := s.keyring.Token(t, "work", s.p); ok {
+	if _, err := oauth.Load(t.Context(), s.Keyring, s.Grant); !errors.Is(err, accountsapi.ErrSignIn) {
 		t.Fatal("the revoked token is still stored")
 	}
 
 	s.engine.Kick()
 	s.waitSignIn(t)
-	if _, refreshes := s.auth.Counts(); refreshes != 1 || s.srv.DialCount() != 2 {
+	if _, refreshes := s.Auth.Counts(); refreshes != 1 || s.srv.DialCount() != 2 {
 		t.Fatalf("a sync without a token: %d refreshes over %d dials, want no refresh on the one new connection", refreshes, s.srv.DialCount())
 	}
 
-	if err := oauth.Save(context.Background(), s.keyring, oauth.Grant{Provider: s.p, Account: "work"}, s.auth.Issue(time.Now())); err != nil {
-		t.Fatal(err)
-	}
+	s.SignIn(t)
 	s.engine.Kick()
 	s.events.online(t)
 }

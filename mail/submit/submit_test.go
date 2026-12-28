@@ -12,12 +12,11 @@ import (
 
 	"github.com/emersion/go-smtp"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/bearer/bearertest"
 	"github.com/stubbedev/lys/mail/mailtest"
-	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/oauth/oauthtest"
-	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/mail/submit/smtptest"
 	"github.com/stubbedev/lys/secrets/client"
 )
@@ -91,28 +90,22 @@ func TestAMessageToNobodyIsRefusedBeforeConnecting(t *testing.T) {
 	}
 }
 
-func signedIn(t *testing.T, mech oauth.Mechanism) (*smtptest.Server, *oauthtest.Server, OAuth, oauth.Token) {
+func signedIn(t *testing.T, mech provider.Mechanism) (*smtptest.Server, bearertest.Account) {
 	t.Helper()
-	auth := oauthtest.Start(t)
+	a := bearertest.SignedIn(t, "work", mech, time.Hour)
 	srv := smtptest.Start(t, 0)
-	srv.AcceptTokens(func(_, token string) bool { return auth.Valid(token) })
-	keyring := oauthtest.NewKeyring()
-	g := oauth.Grant{Provider: auth.Provider(mech), Client: auth.Client(), Account: "work"}
-	tok := auth.Issue(time.Now())
-	if err := oauth.Save(context.Background(), keyring, g, tok); err != nil {
-		t.Fatal(err)
-	}
-	return srv, auth, OAuth{Mechanism: mech, Tokens: oauth.NewTokens(g, oauth.Effects{Keyring: keyring, HTTP: auth.HTTP(), Now: time.Now})}, tok
+	srv.AcceptTokens(func(_, token string) bool { return a.Auth.Valid(token) })
+	return srv, a
 }
 
 func TestASignInAccountSendsWithItsToken(t *testing.T) {
-	for _, mech := range []oauth.Mechanism{oauth.XOAuth2, oauth.OAuthBearer} {
+	for _, mech := range []provider.Mechanism{provider.XOAuth2, provider.OAuthBearer} {
 		t.Run(string(mech), func(t *testing.T) {
-			srv, auth, creds, _ := signedIn(t, mech)
-			if err := sender(srv, creds).Send(context.Background(), to, msg); err != nil {
+			srv, a := signedIn(t, mech)
+			if err := sender(srv, OAuth(a.SASL)).Send(context.Background(), to, msg); err != nil {
 				t.Fatal(err)
 			}
-			if _, refreshes := auth.Counts(); refreshes != 0 || len(srv.Delivered()) != 1 {
+			if _, refreshes := a.Auth.Counts(); refreshes != 0 || len(srv.Delivered()) != 1 {
 				t.Fatalf("%d refreshes, %d delivered", refreshes, len(srv.Delivered()))
 			}
 		})
@@ -120,21 +113,21 @@ func TestASignInAccountSendsWithItsToken(t *testing.T) {
 }
 
 func TestATokenTheServerRefusesIsRefreshedOnceAndARevokedOneNeedsASignIn(t *testing.T) {
-	for _, mech := range []oauth.Mechanism{oauth.XOAuth2, oauth.OAuthBearer} {
+	for _, mech := range []provider.Mechanism{provider.XOAuth2, provider.OAuthBearer} {
 		t.Run(string(mech), func(t *testing.T) {
-			srv, auth, creds, tok := signedIn(t, mech)
-			auth.Expire(tok.Access)
-			if err := sender(srv, creds).Send(context.Background(), to, msg); err != nil {
+			srv, a := signedIn(t, mech)
+			a.Auth.Expire(a.Issued.Access)
+			if err := sender(srv, OAuth(a.SASL)).Send(context.Background(), to, msg); err != nil {
 				t.Fatal(err)
 			}
-			if _, refreshes := auth.Counts(); refreshes != 1 || len(srv.Delivered()) != 1 {
+			if _, refreshes := a.Auth.Counts(); refreshes != 1 || len(srv.Delivered()) != 1 {
 				t.Fatalf("%d refreshes, %d delivered", refreshes, len(srv.Delivered()))
 			}
 
-			srv, auth, creds, tok = signedIn(t, mech)
-			auth.Expire(tok.Access)
-			auth.Revoke(tok.Refresh)
-			if err := sender(srv, creds).Send(context.Background(), to, msg); !errors.Is(err, oauth.ErrSignIn) || len(srv.Delivered()) != 0 {
+			srv, a = signedIn(t, mech)
+			a.Auth.Expire(a.Issued.Access)
+			a.Auth.Revoke(a.Issued.Refresh)
+			if err := sender(srv, OAuth(a.SASL)).Send(context.Background(), to, msg); !errors.Is(err, accountsapi.ErrSignIn) || len(srv.Delivered()) != 0 {
 				t.Fatalf("a revoked token: %v, %d delivered", err, len(srv.Delivered()))
 			}
 		})
@@ -151,8 +144,8 @@ func TestNoConnectionFallsBackToPlainText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sec := range []security.Security{security.TLS, security.StartTLS} {
-		s := account.Server{Host: addr.IP.String(), Port: port, Security: sec}
+	for _, sec := range []accountsapi.Security{accountsapi.TLS, accountsapi.StartTLS} {
+		s := accountsapi.Server{Host: addr.IP.String(), Port: port, Security: sec}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		c, err := ServerDialer(s)(ctx)
 		cancel()

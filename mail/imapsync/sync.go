@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -255,7 +254,7 @@ func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.Selec
 		}
 	}
 	n := sel.NumMessages
-	window := min(n, intconv.Clamp[uint32](e.cfg.Account.InitialFetch))
+	window := min(n, e.cfg.Account.Mail.InitialFetch)
 	for top := n; top > n-window; {
 		bottom := max(n-window+1, top-min(top, fetchChunk)+1)
 		var set imap.SeqSet
@@ -298,7 +297,7 @@ func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.Select
 			return nil, err
 		}
 		fresh = slices.DeleteFunc(fresh, func(u imap.UID) bool { return store.UID(u) < next })
-		pick := newestFirst(slices.Clone(fresh), e.cfg.Account.InitialFetch)
+		pick := newestFirst(slices.Clone(fresh), int(e.cfg.Account.Mail.InitialFetch))
 		if len(fresh) > len(pick) {
 			unseen, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{since}, NotFlag: []imap.Flag{imap.FlagSeen}})
 			if err != nil {

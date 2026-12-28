@@ -121,6 +121,12 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } apps are called { $name }; name one of them by its id
     }
+ctl-param-account = The name, the address or the id of an account
+ctl-error-no-account-called = no account is called { $name }
+ctl-error-several-accounts-called =
+    { $count ->
+       *[other] { $count } accounts are called { $name }; name one of them by its id
+    }
 ctl-error-connection-gone = the connection { $uuid } is gone
 
 ## Labels that many results have
@@ -155,3 +161,4 @@ ctl-label-modified = Modified
 ctl-label-date = Date
 ctl-label-automatic = Automatic
 ctl-label-port = Port
+ctl-label-error = Error
