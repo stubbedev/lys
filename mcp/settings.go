@@ -222,12 +222,16 @@ func (s Settings) GroupAllowed(group string) bool {
 	return !matchAny(group, s.Deny.Groups) && (!part || !matchAny(whole, s.Deny.Groups))
 }
 
-func (s Settings) ToolAllowed(tool string) bool {
-	group := tool
+// groupOf is the group of a tool, or of the tools that a pattern takes.
+func groupOf(tool string) string {
 	if i := strings.IndexAny(tool, "."+config.MCPNounSeparator); i >= 0 {
-		group = tool[:i]
+		return tool[:i]
 	}
-	return s.GroupAllowed(group) && !matchAnyTool(tool, s.Deny.Tools)
+	return tool
+}
+
+func (s Settings) ToolAllowed(tool string) bool {
+	return s.GroupAllowed(groupOf(tool)) && !matchAnyTool(tool, s.Deny.Tools)
 }
 
 func (s Settings) NeedsConfirm(tool string) bool {
@@ -251,7 +255,7 @@ func (s Settings) unheeded(groups, tools []string) locale.Text {
 		{s.ConfirmPatterns(), tools, matchTool},
 	} {
 		for _, pattern := range rules.patterns {
-			heeded := slices.ContainsFunc(rules.names, func(name string) bool { return rules.match(name, pattern) })
+			heeded := groupOf(pattern) == AgentGroup || slices.ContainsFunc(rules.names, func(name string) bool { return rules.match(name, pattern) })
 			if !heeded && !slices.Contains(byDefault, pattern) {
 				none = append(none, strconv.Quote(pattern))
 			}

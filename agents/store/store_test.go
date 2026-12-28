@@ -288,7 +288,7 @@ func TestMessagesComeInPages(t *testing.T) {
 	session(t, s, "two")
 	var all []agentsapi.MessageID
 	for i := range 5 {
-		all = append(all, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: strconv.Itoa(i)})).ID)
+		all = append(all, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: fmt.Sprint(i)})).ID)
 		add(t, s, "two", message(agentsapi.KindPrompt, agentsapi.Text{Text: "other"}))
 	}
 	var got []agentsapi.MessageID
@@ -403,7 +403,7 @@ func TestWhatACrashLeftOpenIsClosed(t *testing.T) {
 
 	s = opened(t, path)
 	lost := func(c agentsapi.Call, ran bool) agentsapi.Result {
-		return agentsapi.Result{Call: c.ID, Status: agentsapi.StatusUnknown, Text: strconv.FormatBool(ran)}
+		return agentsapi.Result{Call: c.ID, Status: agentsapi.StatusUnknown, Text: fmt.Sprint(ran)}
 	}
 	got := must(s.Recover(t.Context(), start.Add(time.Minute), lost))(t)
 	if want := []agentsapi.SessionID{"writing", "ran", "some", "cancelled"}; !slices.Equal(got, want) {

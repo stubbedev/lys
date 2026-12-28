@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
@@ -16,6 +19,10 @@ import (
 )
 
 func operations() []Group { return NounGroups(ops.Nouns(dial.New()), os.Getenv) }
+
+func foreign(tool, args string) Foreign {
+	return Foreign{Tool: tool, Args: json.RawMessage(args), Effect: op.Write}
+}
 
 func TestACallThatAnotherProgramMakesIsJudgedByTheRules(t *testing.T) {
 	unread := confirming()
@@ -52,7 +59,7 @@ func TestACallThatAnotherProgramMakesIsJudgedByTheRules(t *testing.T) {
 			confirmer := &fakeConfirmer{decision: decision}
 			audit := NewAuditLog()
 			ctx := WithPolicy(t.Context(), Policy{Settings: tc.settings, Audit: audit})
-			got, failure := NewRegistry(operations(), tc.settings, confirmer, nil).Judge(ctx, tc.tool, json.RawMessage(tc.args), Public{})
+			got, failure := NewRegistry(operations(), tc.settings, confirmer, nil).Judge(ctx, foreign(tc.tool, tc.args))
 			if (confirmer.calls > 0) != tc.asked || !strings.Contains(confirmer.act, tc.says) || strings.ContainsRune(confirmer.act, '\u202e') {
 				t.Errorf("%s asked %d times: %q", name, confirmer.calls, confirmer.act)
 			}
@@ -73,7 +80,7 @@ func TestEveryDestructiveOperationThatAnotherProgramMakesAsks(t *testing.T) {
 	groups := operations()
 	for _, tool := range toolsOf(groups) {
 		confirmer := &fakeConfirmer{decision: dialogqueueipc.Deny}
-		if _, failure := NewRegistry(groups, confirming(), confirmer, nil).Judge(t.Context(), tool.Name, json.RawMessage("{}"), Public{}); tool.Effect == op.Destructive && (failure == nil || confirmer.calls != 1) {
+		if _, failure := NewRegistry(groups, confirming(), confirmer, nil).Judge(t.Context(), foreign(tool.Name, "{}")); tool.Effect == op.Destructive && (failure == nil || confirmer.calls != 1) {
 			t.Errorf("%s asked %d times: %v", tool.Name, confirmer.calls, failure)
 		}
 	}
@@ -92,7 +99,7 @@ func TestAJudgedCallIsRememberedForItsChatAlone(t *testing.T) {
 		reg, chats := NewRegistry(operations(), settings, confirmer, nil), NewChatScopes()
 		var asked []int
 		for _, chat := range []string{"one", "one", "another"} {
-			if _, failure := reg.Judge(WithPolicy(t.Context(), Policy{Settings: settings, Chat: chats.For(chat)}), tc.tool, json.RawMessage(tc.args), Public{}); failure != nil {
+			if _, failure := reg.Judge(WithPolicy(t.Context(), Policy{Settings: settings, Chat: chats.For(chat)}), foreign(tc.tool, tc.args)); failure != nil {
 				t.Errorf("%s: %v", name, failure)
 			}
 			asked = append(asked, confirmer.calls)
@@ -116,7 +123,7 @@ func TestWhyAJudgedCallCouldNotBeAsked(t *testing.T) {
 		"a broken dialog": {t.Context(), &fakeConfirmer{err: errors.New("gone")}, OutcomeDenied, ErrUnconfirmed},
 		"no answer":       {expired, &fakeConfirmer{err: context.DeadlineExceeded}, OutcomeTimeout, context.DeadlineExceeded},
 	} {
-		decision, failure := NewRegistry(operations(), confirming("bash"), tc.confirmer, nil).Judge(tc.ctx, "bash", json.RawMessage("{}"), Public{})
+		decision, failure := NewRegistry(operations(), confirming("bash"), tc.confirmer, nil).Judge(tc.ctx, foreign("bash", "{}"))
 		if decision != dialogqueueipc.Deny || failure == nil || failure.Outcome != tc.outcome || !errors.Is(failure, tc.is) {
 			t.Errorf("%s: %s, %v", name, decision, failure)
 		}
@@ -132,7 +139,9 @@ func TestTheAuditOfAJudgedCallRepeatsWhatItsProgramAllows(t *testing.T) {
 		{Public{Arguments: []string{"command"}}, `{"command":"ls","text":"[redacted]"}`},
 	} {
 		audit, log := NewAuditLog(), &logged{}
-		NewRegistry(operations(), confirming(), nil, log).Judge(WithPolicy(t.Context(), Policy{Settings: confirming(), Audit: audit}), "bash", json.RawMessage(`{"command":"ls","text":"`+canary+`"}`), tc.public)
+		call := foreign("bash", `{"command":"ls","text":"`+canary+`"}`)
+		call.Public = tc.public
+		NewRegistry(operations(), confirming(), nil, log).Judge(WithPolicy(t.Context(), Policy{Settings: confirming(), Audit: audit}), call)
 		if entries := audit.Entries(); len(entries) != 1 || entries[0].Args != tc.want {
 			t.Errorf("the audit log has %+v, want %s", entries, tc.want)
 		}
@@ -171,5 +180,89 @@ func TestAResultAsTextAlone(t *testing.T) {
 	}
 	if _, err := (Result{Data: json.RawMessage("{")}).Plain(); err == nil {
 		t.Error("broken data has no error")
+	}
+}
+
+func TestWhatAProgramTellsOfItsCallIsHeeded(t *testing.T) {
+	home := t.TempDir()
+	getenv := func(name string) string { return map[string]string{"HOME": home}[name] }
+	project := filepath.Join(home, "src", "a.go")
+	denied := confirming()
+	denied.Files.Paths.Deny = []string{"~/src"}
+	for name, tc := range map[string]struct {
+		call     Foreign
+		settings Settings
+		answer   dialogqueueipc.Decision
+		// asked is after one call, and after a second in the same chat.
+		asked   [2]int
+		refused bool
+		says    string
+	}{
+		"reading":                     {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: confirming()},
+		"writing in a project":        {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: confirming()},
+		"a declared risk":             {call: Foreign{Effect: op.Destructive}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "agent_edit {}"},
+		"nothing declared":            {call: Foreign{Action: "do a thing"}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "do a thing"},
+		"a rule for the agents":       {call: Foreign{Effect: op.Read}, settings: confirming("agent_edit"), answer: dialogqueueipc.AllowOnce, asked: [2]int{1, 2}, says: "agent_edit"},
+		"a rule for another of them":  {call: Foreign{Effect: op.Read}, settings: confirming("agent_shell_git")},
+		"a start-up file":             {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{filepath.Join(home, ".profile")}}}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 2}, says: "agent_edit"},
+		"a file kept off":             {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: denied, refused: true},
+		"a change of a file kept off": {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: denied, refused: true},
+	} {
+		confirmer := &fakeConfirmer{decision: tc.answer}
+		registry := NewRegistry(operations(), tc.settings, confirmer, nil)
+		ctx := WithPolicy(t.Context(), Policy{Settings: tc.settings, Home: home, Chat: NewChatScopes().For("one")})
+		tc.call.Tool, tc.call.Args, tc.call.Getenv = "agent_edit", json.RawMessage("{}"), getenv
+		for i, asked := range tc.asked {
+			_, failure := registry.Judge(ctx, tc.call)
+			if (failure != nil) != tc.refused || confirmer.calls != asked || !strings.Contains(confirmer.act, tc.says) {
+				t.Errorf("%s, call %d: asked %d times %q, %v", name, i+1, confirmer.calls, confirmer.act, failure)
+			}
+		}
+	}
+}
+
+func TestAnAllowanceToChangeFilesIsForTheirFolder(t *testing.T) {
+	home := t.TempDir()
+	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
+	registry := NewRegistry(operations(), confirming("agent_edit"), confirmer, nil)
+	ctx := WithPolicy(t.Context(), Policy{Settings: confirming("agent_edit"), Home: home, Chat: NewChatScopes().For("one")})
+	for i, tc := range []struct {
+		path  string
+		asked int
+	}{{"src/a", 1}, {"src/b", 1}, {"src/deep/c", 1}, {"other/d", 2}} {
+		if _, failure := registry.Judge(ctx, Foreign{
+			Tool: "agent_edit", Args: json.RawMessage("{}"), Effect: op.Write, Files: op.Files{Changes: []string{filepath.Join(home, tc.path)}},
+			Getenv: func(name string) string { return map[string]string{"HOME": home}[name] },
+		}); failure != nil || confirmer.calls != tc.asked {
+			t.Errorf("call %d for %s: asked %d times, %v", i, tc.path, confirmer.calls, failure)
+		}
+	}
+}
+
+// slow answers once it is let.
+type slow struct{ answered chan struct{} }
+
+func (s slow) Confirm(ctx context.Context, _, _ string) (dialogqueueipc.Decision, error) {
+	select {
+	case <-ctx.Done():
+		return dialogqueueipc.Deny, ctx.Err()
+	case <-s.answered:
+		return dialogqueueipc.AllowOnce, nil
+	}
+}
+
+func TestAQuestionWaitsAsLongAsItsProgramSays(t *testing.T) {
+	for _, waits := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			confirmer := slow{make(chan struct{})}
+			registry := NewRegistry(nil, confirming("agent_edit"), confirmer, nil)
+			if waits {
+				registry.WaitForAnswers()
+			}
+			time.AfterFunc(time.Hour, func() { close(confirmer.answered) })
+			if _, failure := registry.Judge(t.Context(), foreign("agent_edit", "{}")); (failure == nil) != waits {
+				t.Errorf("a question that waits %v ended with %v", waits, failure)
+			}
+		})
 	}
 }

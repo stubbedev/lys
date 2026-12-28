@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,8 @@ type Logger interface {
 }
 
 type registryOptions struct {
+	// ConfirmTimeout is how long a question waits for its answer, 0 for as
+	// long as the call does.
 	ConfirmTimeout time.Duration
 	Now            func() time.Time
 }
@@ -50,6 +53,11 @@ func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger 
 	r.SetSettings(settings)
 	return r
 }
+
+// WaitForAnswers leaves each question open for as long as its call waits. It
+// is for a program that asks in its own windows, and is called before the
+// registry is shared.
+func (r *Registry) WaitForAnswers() { r.opts.ConfirmTimeout = 0 }
 
 func (r *Registry) SetSettings(settings Settings) {
 	r.mu.Lock()
@@ -154,26 +162,73 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 	return res, OutcomeOK, nil
 }
 
-// Judge is what the rules and the user say to a call that another program
-// makes, of which public may be repeated. One that a tool here could make is
-// judged as that tool's. Of any other the rules know but the name; it is asked
-// about each time when a tool here goes by that.
-func (r *Registry) Judge(ctx context.Context, tool string, args json.RawMessage, public Public) (dialogqueueipc.Decision, *ToolFailure) {
-	ctx = WithPolicy(ctx, PolicyOf(ctx))
-	rules, own, known := r.rulesFor(tool)
-	foreign := Tool{Name: tool, Effect: op.Write, Public: public}
-	if !rules.settings.ToolAllowed(tool) {
-		PolicyOf(ctx).AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, foreign.Public.Mask(args))
-		return dialogqueueipc.Deny, &ToolFailure{Outcome: OutcomeDenied, Err: ErrPolicyDenied}
+// AgentGroup is the group of the tools of lys' own coding agents. A rule for
+// one of them is heeded wherever the rules are read, though no tool here goes
+// by it.
+const AgentGroup = "agent"
+
+// Foreign is a call that another program makes.
+type Foreign struct {
+	Tool string
+	Args json.RawMessage
+	// Public is what may be repeated of it.
+	Public Public
+	// Effect is what the call does, as far as its program tells. The user is
+	// always asked about one that is not declared.
+	Effect op.Effect
+	// Files are the files it is known to touch, by absolute paths, and Getenv
+	// the environment that says which of them are the user's settings.
+	Files  op.Files
+	Getenv func(string) string
+	// Action tells the user what the call does, empty for its name and
+	// arguments.
+	Action string
+}
+
+func (f Foreign) extent(known bool) extent {
+	if len(f.Files.Reads)+len(f.Files.Changes) == 0 {
+		return extent{eachTime: known}
 	}
-	text := op.Clean(tool + " " + string(args))
-	judged := admitted{tool: foreign, args: args, call: call{
+	e := extentOf(f.Files, f.Getenv)
+	e.eachTime = e.eachTime || known
+	return e
+}
+
+// refusedFile is the refusal of the first file of the call that the rules
+// keep off, nil for none.
+func (f Foreign) refusedFile(limits op.Limits) error {
+	for _, path := range slices.Concat(f.Files.Reads, f.Files.Changes) {
+		if err := limits.Require(op.Path, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Judge is what the rules and the user say to a call that another program
+// makes. One that a tool here could make is judged as that tool's. Of any
+// other the rules know what Foreign tells; it is asked about each time when a
+// tool here goes by its name.
+func (r *Registry) Judge(ctx context.Context, f Foreign) (dialogqueueipc.Decision, *ToolFailure) {
+	ctx = WithPolicy(ctx, PolicyOf(ctx))
+	policy := PolicyOf(ctx)
+	rules, own, known := r.rulesFor(f.Tool)
+	refused := ErrPolicyDenied
+	if rules.settings.ToolAllowed(f.Tool) {
+		refused = f.refusedFile(policy.Limits())
+	}
+	if refused != nil {
+		policy.AuditDecision(f.Tool, dialogqueueipc.Deny, OutcomeDenied, f.Public.Mask(f.Args))
+		return dialogqueueipc.Deny, &ToolFailure{Outcome: OutcomeDenied, Err: refused}
+	}
+	text := op.Clean(cmp.Or(f.Action, f.Tool+" "+string(f.Args)))
+	judged := admitted{tool: Tool{Name: f.Tool, Effect: f.Effect, Public: f.Public}, args: f.Args, call: call{
 		action: text, details: text,
-		extent: func(context.Context) (extent, error) { return extent{eachTime: known}, nil },
+		extent: func(context.Context) (extent, error) { return f.extent(known), nil },
 		say:    sayIn(locale.Desktop),
 	}}
 	if known {
-		if c, err := own.begin(args); err == nil {
+		if c, err := own.begin(f.Args); err == nil {
 			judged.tool, judged.call = own, c
 		}
 	}
@@ -299,7 +354,10 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 	if rules.unheeded != nil {
 		c.action += "\n\n" + c.say(rules.unheeded)
 	}
-	confirmCtx, cancel := context.WithTimeout(asked, r.opts.ConfirmTimeout)
+	confirmCtx, cancel := asked, context.CancelFunc(func() {})
+	if r.opts.ConfirmTimeout > 0 {
+		confirmCtx, cancel = context.WithTimeout(asked, r.opts.ConfirmTimeout)
+	}
 	defer cancel()
 	decision, err := rules.confirmer.Confirm(confirmCtx, t.Name, c.action)
 	if err != nil {

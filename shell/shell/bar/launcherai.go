@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -107,7 +108,7 @@ func (t launcherAITools) Call(ctx context.Context, name string, args json.RawMes
 // Judge implements search.AIToolJudge.
 func (t launcherAITools) Judge(ctx context.Context, call search.AIChatToolCall) (dialogqueueipc.Decision, error) {
 	ctx, registry := t.ruled(ctx)
-	decision, failure := registry.Judge(ctx, call.Name, call.Arguments, call.Public)
+	decision, failure := registry.Judge(ctx, mcp.Foreign{Tool: call.Name, Args: call.Arguments, Public: call.Public, Effect: op.Write})
 	if failure != nil {
 		return decision, failure
 	}
