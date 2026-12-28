@@ -35,6 +35,7 @@ launcher-ai-role-tool-named = Hulpmiddel { $name }
 launcher-ai-role-error = Fout
 launcher-ai-stopped = Gestopt
 launcher-ai-key-missing = Er is geen API-sleutel opgeslagen voor de aanbieder
+launcher-ai-key-refused = De aanbieder heeft de API-sleutel geweigerd
 launcher-ai-header-unset = De omgevingsvariabele { $variable } voor de header { $header } is niet ingesteld
 launcher-ai-timeout = Het verzoek duurde te lang
 launcher-action-new-chat = Nieuwe chat

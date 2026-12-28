@@ -35,6 +35,7 @@ launcher-ai-role-tool-named = Outil { $name }
 launcher-ai-role-error = Erreur
 launcher-ai-stopped = Arrêté
 launcher-ai-key-missing = Aucune clé d’API n’est enregistrée pour le fournisseur
+launcher-ai-key-refused = Le fournisseur a refusé la clé d’API
 launcher-ai-header-unset = La variable d’environnement { $variable } de l’en-tête { $header } n’est pas définie
 launcher-ai-timeout = La requête a expiré
 launcher-action-new-chat = Nouvelle discussion

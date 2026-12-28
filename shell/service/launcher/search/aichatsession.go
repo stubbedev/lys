@@ -343,7 +343,7 @@ func (s *aiChatSession) finish(ctx context.Context, t *aiTurn, result ChatResult
 		}
 	default:
 		log.Printf("launcher: AI request: %v", err)
-		kept = append(cloneMessages(answeredSteps(t.steps)), AIChatMessage{Role: "error", Content: aiChatErrorText(err)})
+		kept = append(cloneMessages(answeredSteps(t.steps)), AIChatMessage{Role: "error", Content: aiErrorText(err)})
 	}
 	if len(kept) > 0 {
 		s.chat.Messages = append(s.chat.Messages, kept...)

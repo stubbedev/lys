@@ -35,6 +35,7 @@ launcher-ai-role-tool-named = Werkzeug { $name }
 launcher-ai-role-error = Fehler
 launcher-ai-stopped = Angehalten
 launcher-ai-key-missing = Für den Anbieter ist kein API-Schlüssel gespeichert
+launcher-ai-key-refused = Der Anbieter hat den API-Schlüssel abgelehnt
 launcher-ai-header-unset = Die Umgebungsvariable { $variable } für den Header { $header } ist nicht gesetzt
 launcher-ai-timeout = Die Anfrage hat zu lange gedauert
 launcher-action-new-chat = Neuer Chat

@@ -382,7 +382,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 
 func (s *aiCommandSession) errorText(err error) string {
 	log.Printf("launcher: AI command %q: %v", s.command, err)
-	return shelllocale.T("launcher-ai-request-failed")
+	return aiErrorText(err)
 }
 
 func (s *aiCommandSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {

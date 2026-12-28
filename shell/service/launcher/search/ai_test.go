@@ -340,7 +340,7 @@ func TestAIProviderReadsAHeaderThatNamesAVariableForEachRequest(t *testing.T) {
 		t.Fatalf("an unset variable: got %v and %d requests, want none sent", unset, len(got))
 	}
 	want := shelllocale.T("launcher-ai-header-unset", i18n.Str("header", "Authorization"), i18n.Str("variable", variable))
-	if text := aiChatErrorText(fmt.Errorf("ask: %w", unset)); !strings.HasSuffix(text, want) || !strings.Contains(text, variable) {
+	if text := aiErrorText(fmt.Errorf("ask: %w", unset)); !strings.HasSuffix(text, want) || !strings.Contains(text, variable) {
 		t.Errorf("the chat says %q, want %q", text, want)
 	}
 	for _, value := range []string{"Bearer one", "Bearer two"} {

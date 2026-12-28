@@ -473,10 +473,17 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 }
 
 func aiRequestFailed(why string, args ...i18n.Arg) string {
-	return shelllocale.T("launcher-ai-request-failed") + " — " + shelllocale.T(why, args...)
+	return aiFailedBecause(shelllocale.T(why, args...))
 }
 
-func aiChatErrorText(err error) string {
+func aiFailedBecause(why string) string {
+	return shelllocale.T("launcher-ai-request-failed") + " — " + why
+}
+
+func aiErrorText(err error) string {
+	if refused, ok := errors.AsType[*aiProviderError](err); ok {
+		return refused.shown()
+	}
 	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); ok {
 		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", string(unset.Variable)))
 	}

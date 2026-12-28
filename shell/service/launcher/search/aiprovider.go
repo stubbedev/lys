@@ -144,11 +144,7 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 		_ = resp.Body.Close()
-		msg := strings.TrimSpace(string(data))
-		if msg == "" {
-			msg = http.StatusText(resp.StatusCode)
-		}
-		return nil, fmt.Errorf("%s: %d: %s", p.kind, resp.StatusCode, msg)
+		return nil, fmt.Errorf("%s: %w", p.kind, refusedWith(resp.StatusCode, data))
 	}
 	return resp, nil
 }
@@ -321,7 +317,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 				}
 			}
 		case "error":
-			return AIMessage{}, errors.New(ev.Error.Message)
+			return AIMessage{}, &aiProviderError{said: ev.Error.Message}
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -489,7 +485,7 @@ func (p *httpAIProvider) openai(ctx context.Context, messages []AIMessage, tools
 			return AIMessage{}, err
 		}
 		if ev.Error.Message != "" {
-			return AIMessage{}, errors.New(ev.Error.Message)
+			return AIMessage{}, &aiProviderError{said: ev.Error.Message}
 		}
 		for _, ch := range ev.Choices {
 			if ch.Delta.Content != "" {
@@ -621,7 +617,7 @@ func (p *httpAIProvider) ollama(ctx context.Context, messages []AIMessage, tools
 			return AIMessage{}, err
 		}
 		if ev.Error != "" {
-			return AIMessage{}, errors.New(ev.Error)
+			return AIMessage{}, &aiProviderError{said: ev.Error}
 		}
 		if ev.Message.Content != "" {
 			text.WriteString(ev.Message.Content)
