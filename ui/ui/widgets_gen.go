@@ -3357,6 +3357,64 @@ func (b *DeferredBuilder) WatchSpacing(get func() int) *DeferredBuilder {
 	return b
 }
 
+// DiffViewBuilder builds a widget.DiffView.
+type DiffViewBuilder struct {
+	base[*widget.DiffView, *DiffViewBuilder]
+	face render.Font
+	size float64
+}
+
+// DiffView builds a widget.DiffView with widget.NewDiffView.
+func DiffView(t *widget.DiffText, c widget.DiffConfig) *DiffViewBuilder {
+	b := &DiffViewBuilder{}
+	b.init(b, func(s *Scope) *widget.DiffView {
+		return widget.NewDiffView(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, t, c)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *DiffViewBuilder) Font(tf widget.TextFace) *DiffViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Scheme calls (*widget.DiffView).SetScheme.
+func (b *DiffViewBuilder) Scheme(scheme widget.TextScheme) *DiffViewBuilder {
+	b.do(func(s *Scope, w *widget.DiffView) { w.SetScheme(scheme) })
+	return b
+}
+
+// WatchScheme re-applies SetScheme with get's value after every update.
+func (b *DiffViewBuilder) WatchScheme(get func() widget.TextScheme) *DiffViewBuilder {
+	b.watch(func(w *widget.DiffView) { w.SetScheme(get()) })
+	return b
+}
+
+// SideBySide calls (*widget.DiffView).SetSideBySide.
+func (b *DiffViewBuilder) SideBySide(on bool) *DiffViewBuilder {
+	b.do(func(s *Scope, w *widget.DiffView) { w.SetSideBySide(on) })
+	return b
+}
+
+// WatchSideBySide re-applies SetSideBySide with get's value after every update.
+func (b *DiffViewBuilder) WatchSideBySide(get func() bool) *DiffViewBuilder {
+	b.watch(func(w *widget.DiffView) { w.SetSideBySide(get()) })
+	return b
+}
+
+// Text calls (*widget.DiffView).SetText.
+func (b *DiffViewBuilder) Text(t *widget.DiffText) *DiffViewBuilder {
+	b.do(func(s *Scope, w *widget.DiffView) { w.SetText(t) })
+	return b
+}
+
+// WatchText re-applies SetText with get's value after every update.
+func (b *DiffViewBuilder) WatchText(get func() *widget.DiffText) *DiffViewBuilder {
+	b.watch(func(w *widget.DiffView) { w.SetText(get()) })
+	return b
+}
+
 // DrawSurfaceBuilder builds a widget.DrawSurface.
 type DrawSurfaceBuilder struct {
 	base[*widget.DrawSurface, *DrawSurfaceBuilder]

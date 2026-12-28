@@ -343,6 +343,9 @@ type spanRow struct {
 	dir         Direction
 }
 
+// ownColor is the fade of text drawn in the colors of its scheme.
+func ownColor(c render.Color) render.Color { return c }
+
 func (r spanRow) draw(cv *render.Canvas) {
 	at := r.from
 	segment := func(to int, st SchemeStyle) {
@@ -354,7 +357,7 @@ func (r spanRow) draw(cv *render.Canvas) {
 			col = r.fade(st.Color)
 		}
 		x := r.x + int(r.shaped.CaretX(at-r.from)+0.5)
-		r.face(st).ShapeDir(string(r.line[at:to]), r.px, r.dir).Draw(cv, x, r.baseline, col)
+		r.face(st).ShapeDirRunes(r.line[at:to], r.px, r.dir).Draw(cv, x, r.baseline, col)
 		at = to
 	}
 	for _, sp := range r.spans {
@@ -463,6 +466,27 @@ func (c *CodeText) appendLine(dst []rune, i int) []rune {
 	return ExpandTabs(dst, strings.TrimSuffix(c.text[c.starts[i]:c.starts[i+1]-1], "\r"), CodeTabWidth)
 }
 
+// cut is the part of line i that shows in the columns [from, to), to the
+// line's end for a negative to, its tabs as they are.
+func (c *CodeText) cut(i, from, to int) string {
+	line := strings.TrimSuffix(c.text[c.starts[i]:c.starts[i+1]-1], "\r")
+	lo, hi, column := len(line), len(line), 0
+	for at, r := range line {
+		if column >= from && at < lo {
+			lo = at
+		}
+		if to >= 0 && column >= to {
+			hi = at
+			break
+		}
+		column++
+		if r == '\t' {
+			column += (CodeTabWidth - column%CodeTabWidth) % CodeTabWidth
+		}
+	}
+	return line[min(lo, hi):hi]
+}
+
 // codeHeld caps the shaped lines a CodeLines keeps between paints.
 const codeHeld = 256
 
@@ -481,6 +505,85 @@ type heldLine struct {
 	px     float64
 }
 
+// baseline is how far below the top of a row lineH high the line's text
+// stands.
+func (h *heldLine) baseline(lineH int) int {
+	return int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
+}
+
+// band is where the runes [from, to) of the line stand in a row lineH
+// high whose text begins at at; empty for none.
+func (h *heldLine) band(from, to int, at Point, lineH int) render.Rect {
+	if from >= to {
+		return render.Rect{}
+	}
+	cs := h.shaped.CaretPositions()
+	x0, x1 := at.X+int(math.Round(cs[from])), at.X+int(math.Round(cs[to]))
+	if x1 < x0 {
+		x0, x1 = x1, x0
+	}
+	return render.Rect{X: x0, Y: at.Y, W: x1 - x0, H: lineH}
+}
+
+// codeCursor shapes and highlights the lines of a CodeText as they are
+// asked for, and keeps the last ones.
+type codeCursor struct {
+	text     *CodeText
+	held     []heldLine
+	lexLine  int
+	lexState int
+	runes    []rune
+	// shapes and lexes count the lines shaped and the lines handed to
+	// the highlighter: the work a paint does, which tests gate.
+	shapes, lexes int
+}
+
+func (c *codeCursor) show(text *CodeText) {
+	c.text, c.held = text, c.held[:0]
+	c.lexLine, c.lexState = 0, 0
+}
+
+// line is line i shaped and highlighted, from what the last paints kept
+// when it still holds.
+func (c *codeCursor) line(i int, tf TextFace) *heldLine {
+	face, px := tf.Font, tf.Px
+	for k := range c.held {
+		if h := &c.held[k]; h.line == i && h.face == face && h.px == px {
+			return h
+		}
+	}
+	if len(c.held) >= codeHeld {
+		c.held = append(c.held[:0], c.held[codeHeld/2:]...)
+	}
+	rs := c.text.appendLine(nil, i)
+	c.shapes++
+	c.held = append(c.held, heldLine{line: i, runes: rs, spans: c.spansOf(i, rs), shaped: face.ShapeDirRunes(rs, px, DirectionLTR), face: face, px: px})
+	return &c.held[len(c.held)-1]
+}
+
+// spansOf is line i's spans: the highlighter runs on from where it
+// stands, or from the nearest state kept at or before i when that is
+// nearer.
+func (c *codeCursor) spansOf(i int, rs []rune) []TextSpan {
+	t := c.text
+	if t.hl == nil {
+		return nil
+	}
+	if k := i / codeStateEvery; c.lexLine > i || k*codeStateEvery > c.lexLine {
+		c.lexLine, c.lexState = k*codeStateEvery, t.states[k]
+	}
+	for c.lexLine < i {
+		c.runes = t.appendLine(c.runes[:0], c.lexLine)
+		c.lexes++
+		_, c.lexState = t.hl.Highlight(c.runes, c.lexState)
+		c.lexLine++
+	}
+	c.lexes++
+	spans, end := t.hl.Highlight(rs, c.lexState)
+	c.lexLine, c.lexState = i+1, end
+	return spans
+}
+
 // CodeLines shows a CodeText read-only, as a block of code in a page
 // shows: a line a row in the monospace family (the stylesheet's
 // font-family, else monospace), never wrapping, styled through a
@@ -493,20 +596,12 @@ type heldLine struct {
 // block.
 type CodeLines struct {
 	node
-	face     render.Font
-	sizePx   float64
-	text     *CodeText
-	scheme   TextScheme
-	panX     int
-	panFrac  float64
-	hovered  bool
-	held     []heldLine
-	lexLine  int
-	lexState int
-	runes    []rune
-	// shapes and lexes count the lines shaped and the lines handed to
-	// the highlighter: the work a paint does, which tests gate.
-	shapes, lexes int
+	face    render.Font
+	sizePx  float64
+	scheme  TextScheme
+	pan     sidePan
+	hovered bool
+	lines   codeCursor
 	// selStart/selEnd bound the highlighted rune range of the text as
 	// shown (DisplayText) while selOn; selCtl hands the block's presses
 	// to a view selecting across its parts.
@@ -530,13 +625,13 @@ func (c *CodeLines) SetText(text *CodeText) {
 	if text == nil {
 		text = NewCodeText("", nil)
 	}
-	c.text, c.held, c.panX, c.panFrac = text, c.held[:0], 0, 0
-	c.lexLine, c.lexState = 0, 0
+	c.lines.show(text)
+	c.pan = sidePan{}
 	c.InvalidateLayout()
 }
 
 // Text is the text shown.
-func (c *CodeLines) Text() *CodeText { return c.text }
+func (c *CodeLines) Text() *CodeText { return c.lines.text }
 
 // SetScheme colors the highlighter's spans through scheme.
 func (c *CodeLines) SetScheme(scheme TextScheme) {
@@ -546,13 +641,13 @@ func (c *CodeLines) SetScheme(scheme TextScheme) {
 
 // Shaped is how many lines the view has shaped, and Lexed how many it
 // has handed its highlighter, since it was made.
-func (c *CodeLines) Shaped() int { return c.shapes }
+func (c *CodeLines) Shaped() int { return c.lines.shapes }
 
 // Lexed is how many lines the view has handed its highlighter.
-func (c *CodeLines) Lexed() int { return c.lexes }
+func (c *CodeLines) Lexed() int { return c.lines.lexes }
 
 // Pan is how far the lines are panned sideways.
-func (c *CodeLines) Pan() int { return c.panX }
+func (c *CodeLines) Pan() int { return c.pan.x }
 
 func (c *CodeLines) px() float64 { return fontPx(c.style(c), c.sizePx) }
 
@@ -600,7 +695,7 @@ func (c *CodeLines) Measure(axis Axis, forSize int) Sizes {
 		if axis == Row {
 			return Sizes{}
 		}
-		return FixedSizes(c.text.Lines() * c.lineHeight())
+		return FixedSizes(c.lines.text.Lines() * c.lineHeight())
 	}))
 }
 
@@ -609,7 +704,7 @@ func (c *CodeLines) Measure(axis Axis, forSize int) Sizes {
 func (c *CodeLines) Arrange(r render.Rect) {
 	border, _ := boxRects(boxOf(c.style(c), render.Insets{}), r)
 	c.node.Arrange(border)
-	c.panX = min(c.panX, c.panMax())
+	c.pan.x = min(c.pan.x, c.panMax())
 }
 
 // content is the box the lines set in.
@@ -622,48 +717,7 @@ func (c *CodeLines) content() render.Rect {
 // a digit, less the block's width.
 func (c *CodeLines) panMax() int {
 	col := c.faceAt(0).Shape("0", c.px()).Advance()
-	return max(0, int(math.Ceil(float64(c.text.Columns())*col))-c.content().W)
-}
-
-// line is line i shaped and highlighted, from what the last paints kept
-// when it still holds.
-func (c *CodeLines) line(i int, tf TextFace) *heldLine {
-	face, px := tf.Font, tf.Px
-	for k := range c.held {
-		if h := &c.held[k]; h.line == i && h.face == face && h.px == px {
-			return h
-		}
-	}
-	if len(c.held) >= codeHeld {
-		c.held = append(c.held[:0], c.held[codeHeld/2:]...)
-	}
-	rs := c.text.appendLine(nil, i)
-	c.shapes++
-	c.held = append(c.held, heldLine{line: i, runes: rs, spans: c.spansOf(i, rs), shaped: face.ShapeDirRunes(rs, px, DirectionLTR), face: face, px: px})
-	return &c.held[len(c.held)-1]
-}
-
-// spansOf is line i's spans: the highlighter runs on from where it
-// stands, or from the nearest state kept at or before i when that is
-// nearer.
-func (c *CodeLines) spansOf(i int, rs []rune) []TextSpan {
-	t := c.text
-	if t.hl == nil {
-		return nil
-	}
-	if k := i / codeStateEvery; c.lexLine > i || k*codeStateEvery > c.lexLine {
-		c.lexLine, c.lexState = k*codeStateEvery, t.states[k]
-	}
-	for c.lexLine < i {
-		c.runes = t.appendLine(c.runes[:0], c.lexLine)
-		c.lexes++
-		_, c.lexState = t.hl.Highlight(c.runes, c.lexState)
-		c.lexLine++
-	}
-	c.lexes++
-	spans, end := t.hl.Highlight(rs, c.lexState)
-	c.lexLine, c.lexState = i+1, end
-	return spans
+	return max(0, int(math.Ceil(float64(c.lines.text.Columns())*col))-c.content().W)
 }
 
 // Paint draws the lines the canvas's clip reaches, panned, and the pan
@@ -687,35 +741,26 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 	}
 	face, px := c.faceAt(0), c.px()
 	first := max(0, (shown.Y-1-box.Y)/lineH)
-	last := min(c.text.Lines()-1, (shown.Y+shown.H+1-box.Y)/lineH)
+	last := min(c.lines.text.Lines()-1, (shown.Y+shown.H+1-box.Y)/lineH)
 	selStart, selEnd, selOn := c.selection()
 	var fill, ink render.Color
 	if selOn {
 		fill, ink = c.sel.Colors()
 	}
 	for i := first; i <= last; i++ {
-		h := c.line(i, TextFace{Font: face, Px: px})
+		h := c.lines.line(i, TextFace{Font: face, Px: px})
 		y := box.Y + i*lineH
-		baseline := y + int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
+		baseline := y + h.baseline(lineH)
 		var band render.Rect
 		if selOn {
 			from := c.lineStart(i)
-			lo, hi := max(selStart-from, 0), min(selEnd-from, len(h.runes))
-			if lo < hi {
-				cs := h.shaped.CaretPositions()
-				x0 := box.X - c.panX + int(math.Round(cs[lo]))
-				x1 := box.X - c.panX + int(math.Round(cs[hi]))
-				if x1 < x0 {
-					x0, x1 = x1, x0
-				}
-				band = render.Rect{X: x0, Y: y, W: x1 - x0, H: lineH}
-				cv.FillRect(band, fill)
-			}
+			band = h.band(max(selStart-from, 0), min(selEnd-from, len(h.runes)), Point{X: box.X - c.pan.x, Y: y}, lineH)
+			cv.FillRect(band, fill)
 		}
 		row := spanRow{
 			line: h.runes, from: 0, to: len(h.runes), spans: h.spans, scheme: c.scheme,
-			shaped: h.shaped, x: box.X - c.panX, baseline: baseline, color: color,
-			fade: func(col render.Color) render.Color { return col }, face: c.schemeFace, px: px,
+			shaped: h.shaped, x: box.X - c.pan.x, baseline: baseline, color: color,
+			fade: ownColor, face: c.schemeFace, px: px,
 		}
 		row.draw(cv)
 		if ink != 0 && !band.Empty() {
@@ -725,12 +770,8 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 			cv.PopClip(clip)
 		}
 	}
-	if most := c.panMax(); c.hovered && most > 0 {
-		bar := lengths().Px(codeBarPx)
-		track := render.Rect{X: box.X, Y: box.Y + box.H - bar, W: box.W, H: bar}
-		thumbW := max(box.W*box.W/(box.W+most), bar*4)
-		thumbX := track.X + (track.W-thumbW)*c.panX/most
-		cv.RoundedRect(render.Rect{X: thumbX, Y: track.Y, W: thumbW, H: track.H}, bar/2, scaleAlpha(color, codeBarAlpha))
+	if c.hovered {
+		c.pan.paintBar(cv, box, c.panMax(), color)
 	}
 }
 
@@ -741,20 +782,45 @@ const (
 	codeBarAlpha = 0.5
 )
 
-// panBy pans the lines dx pixels on, within the widest line.
-func (c *CodeLines) panBy(dx int) {
-	to := min(max(c.panX+dx, 0), c.panMax())
-	if to == c.panX {
-		return
-	}
-	c.panX = to
-	c.Invalidate()
+// sidePan is how far lines wider than their view are panned, which their
+// widget does itself while what scrolls it takes up-and-down scrolling.
+type sidePan struct {
+	x    int
+	frac float64
 }
 
-// outer is the nearest widget above the block that scrolls, which takes
-// the up-and-down scrolling.
-func (c *CodeLines) outer() Widget {
-	for p := parentOf(c); p != nil; p = parentOf(p) {
+// by pans dx pixels on, within most, and reports whether it moved.
+func (p *sidePan) by(dx, most int) bool {
+	to := min(max(p.x+dx, 0), most)
+	moved := to != p.x
+	p.x = to
+	return moved
+}
+
+// pixels pans by a touchpad's pixels.
+func (p *sidePan) pixels(dx float64, most int) bool {
+	p.frac += dx
+	step := int(p.frac)
+	p.frac -= float64(step)
+	return p.by(step, most)
+}
+
+// paintBar draws where the pan stands along the foot of box, nothing
+// where all of it shows.
+func (p *sidePan) paintBar(cv *render.Canvas, box render.Rect, most int, color render.Color) {
+	if most <= 0 {
+		return
+	}
+	bar := lengths().Px(codeBarPx)
+	track := render.Rect{X: box.X, Y: box.Y + box.H - bar, W: box.W, H: bar}
+	thumbW := max(box.W*box.W/(box.W+most), bar*4)
+	thumbX := track.X + (track.W-thumbW)*p.x/most
+	cv.RoundedRect(render.Rect{X: thumbX, Y: track.Y, W: thumbW, H: track.H}, bar/2, scaleAlpha(color, codeBarAlpha))
+}
+
+// outerScroller is the nearest widget above w that scrolls.
+func outerScroller(w Widget) Widget {
+	for p := parentOf(w); p != nil; p = parentOf(p) {
 		if _, ok := p.(ScrollHandler); ok {
 			return p
 		}
@@ -762,26 +828,20 @@ func (c *CodeLines) outer() Widget {
 	return nil
 }
 
-// ScrollBy pans the lines by horizontal wheel steps and hands vertical
-// ones to what scrolls the block.
-func (c *CodeLines) ScrollBy(dx, dy int) {
-	c.panBy(dx * atScale(codePanStep))
-	if o, ok := c.outer().(ScrollHandler); ok && dy != 0 {
+// scrollOuter hands wheel steps up or down to what scrolls w.
+func scrollOuter(w Widget, dy int) {
+	if o, ok := outerScroller(w).(ScrollHandler); ok && dy != 0 {
 		o.ScrollBy(0, dy)
 	}
 }
 
-// ScrollPixels pans the lines by a touchpad's horizontal pixels and
-// hands the vertical ones to what scrolls the block.
-func (c *CodeLines) ScrollPixels(dx, dy float64) {
-	c.panFrac += dx
-	step := int(c.panFrac)
-	c.panFrac -= float64(step)
-	c.panBy(step)
+// scrollOuterPixels hands a touchpad's pixels up or down to what scrolls
+// w.
+func scrollOuterPixels(w Widget, dy float64) {
 	if dy == 0 {
 		return
 	}
-	switch o := c.outer().(type) {
+	switch o := outerScroller(w).(type) {
 	case PixelScroller:
 		o.ScrollPixels(0, dy)
 	case ScrollHandler:
@@ -789,13 +849,34 @@ func (c *CodeLines) ScrollPixels(dx, dy float64) {
 	}
 }
 
-// ScrollEnd hands the end of a finger scroll to what scrolls the block,
+// endScrollOuter hands the end of a finger scroll to what scrolls w,
 // which glides on.
-func (c *CodeLines) ScrollEnd() {
-	if o, ok := c.outer().(ScrollEnder); ok {
+func endScrollOuter(w Widget) {
+	if o, ok := outerScroller(w).(ScrollEnder); ok {
 		o.ScrollEnd()
 	}
 }
+
+// ScrollBy pans the lines by horizontal wheel steps and hands vertical
+// ones to what scrolls the block.
+func (c *CodeLines) ScrollBy(dx, dy int) {
+	if c.pan.by(dx*atScale(codePanStep), c.panMax()) {
+		c.Invalidate()
+	}
+	scrollOuter(c, dy)
+}
+
+// ScrollPixels pans the lines by a touchpad's horizontal pixels and
+// hands the vertical ones to what scrolls the block.
+func (c *CodeLines) ScrollPixels(dx, dy float64) {
+	if c.pan.pixels(dx, c.panMax()) {
+		c.Invalidate()
+	}
+	scrollOuterPixels(c, dy)
+}
+
+// ScrollEnd hands the end of a finger scroll to what scrolls the block.
+func (c *CodeLines) ScrollEnd() { endScrollOuter(c) }
 
 // SetHovered shows the pan bar while the pointer is over the block.
 func (c *CodeLines) SetHovered(on bool) {
@@ -881,35 +962,35 @@ func (c *CodeLines) SelectedText() (string, bool) {
 	if !on {
 		return "", false
 	}
-	return string([]rune(c.text.DisplayText())[start:end]), true
+	return string([]rune(c.lines.text.DisplayText())[start:end]), true
 }
 
 // RuneAt maps a point to its rune offset in the shown text: the line
 // under it, then the caret nearest its x after the pan.
 func (c *CodeLines) RuneAt(p Point) int {
 	box, lineH := c.content(), c.lineHeight()
-	if lineH <= 0 || c.text.Lines() == 0 {
+	if lineH <= 0 || c.lines.text.Lines() == 0 {
 		return 0
 	}
-	i := min(max((p.Y-box.Y)/lineH, 0), c.text.Lines()-1)
-	h := c.line(i, TextFace{Font: c.faceAt(0), Px: c.px()})
-	return c.lineStart(i) + caretIn(h.shaped, float64(box.X-c.panX), p.X)
+	i := min(max((p.Y-box.Y)/lineH, 0), c.lines.text.Lines()-1)
+	h := c.lines.line(i, TextFace{Font: c.faceAt(0), Px: c.px()})
+	return c.lineStart(i) + caretIn(h.shaped, float64(box.X-c.pan.x), p.X)
 }
 
 // lineStart is line i's first rune offset in the shown text.
 func (c *CodeLines) lineStart(i int) int {
 	n := 0
 	for k := range i {
-		n += len(c.text.appendLine(nil, k)) + 1
+		n += len(c.lines.text.appendLine(nil, k)) + 1
 	}
 	return n
 }
 
 // runeLen is how many runes the shown text holds.
 func (c *CodeLines) runeLen() int {
-	n := max(c.text.Lines()-1, 0)
-	for i := range c.text.Lines() {
-		n += len(c.text.appendLine(nil, i))
+	n := max(c.lines.text.Lines()-1, 0)
+	for i := range c.lines.text.Lines() {
+		n += len(c.lines.text.appendLine(nil, i))
 	}
 	return n
 }

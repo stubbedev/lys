@@ -21,3 +21,15 @@ var terminalOutput = strings.Join([]string{
 func showTerminal(t *widget.TerminalView) {
 	_, _ = t.Write([]byte(terminalOutput))
 }
+
+var diffSample = widget.NewDiffText(`package greet
+
+func Hello(name string) {
+	fmt.Println("hello", name)
+}
+`, `package greet
+
+func Hello(name string, loud bool) {
+	fmt.Println("hello there", name)
+}
+`, nil)

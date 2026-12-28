@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -619,6 +620,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Data Table", g.dataTable()),
 		section("Date Picker", g.datePickers(&datePicker)).opens(click, center(&datePicker)).room(360, 420),
 		section("Dialog", ui.Aligned(ui.Button(ui.Label("Edit Profile"), 0, 0).Classes(css.Outline).Ref(&dialogButton).OnClick(g.dialog), widget.AlignStart)).opens(click, center(&dialogButton)).room(560, 400),
+		section("Diff", ui.DiffView(diffSample, widget.DiffConfig{Context: 1, Actions: []widget.DiffAction{{Label: "Take Back", Do: func(diff.Hunk) {}}}}).Classes(css.Card)),
 		section("Drawer", ui.Aligned(ui.Button(ui.Label("Open Drawer"), 0, 0).Classes(css.Outline).Ref(&drawerButton).OnClick(func() { drawer.SetOpen(true) }), widget.AlignStart)).
 			opens(click, center(&drawerButton)).room(640, 420).
 			hosts(func(page ui.Node) ui.Node {

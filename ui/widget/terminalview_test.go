@@ -25,7 +25,7 @@ func monoTestFace(tb testing.TB) render.Font {
 	}
 	bold := mono.WithVariations(render.Variation{Tag: "wght", Value: weightBold})
 	SetFaceResolver(func(family string, weight int) (render.Font, bool) {
-		if family != "monospace" {
+		if family != "monospace" && !strings.Contains(family, uifont.MonoFamily) {
 			return nil, false
 		}
 		if weight >= weightBoldFrom {
