@@ -285,7 +285,9 @@ func (e *Engine) settle(ctx context.Context) error {
 	return nil
 }
 
-// pull brings what changed on the server here.
+// pull brings what changed on the server here. The token of a listing of
+// the whole collection is kept once what it did not list is removed, so
+// that one that is cut short is made again.
 func (e *Engine) pull(ctx context.Context) error {
 	var since Token
 	if err := e.cfg.Store.Update(ctx, func(tx Tx) error {
@@ -295,7 +297,7 @@ func (e *Engine) pull(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	all := since == ""
+	kept, all := since, since == ""
 	listed := map[Ref]bool{}
 	for {
 		ch, err := e.cfg.Remote.Changes(ctx, since)
@@ -326,8 +328,16 @@ func (e *Engine) pull(ctx context.Context) error {
 		if ch.More && all {
 			continue
 		}
-		if err := e.finish(ctx, since, all, listed); err != nil {
-			return err
+		if all {
+			if err := e.removeUnlisted(ctx, listed); err != nil {
+				return err
+			}
+		}
+		if since != kept {
+			if err := e.cfg.Store.Update(ctx, func(tx Tx) error { return tx.SetToken(ctx, since) }); err != nil {
+				return err
+			}
+			kept = since
 		}
 		if !ch.More {
 			return nil
@@ -335,29 +345,23 @@ func (e *Engine) pull(ctx context.Context) error {
 	}
 }
 
-// finish notes how far the server's changes were read. When it listed all
-// it holds, what it did not list is gone; until that is known the token
-// is not kept, so that a sync that is cut short lists everything again.
-func (e *Engine) finish(ctx context.Context, next Token, all bool, listed map[Ref]bool) error {
-	if all {
-		var missing []Ref
-		if err := e.cfg.Store.Update(ctx, func(tx Tx) error {
-			stamps, err := tx.Stamps(ctx)
-			for ref := range stamps {
-				if !listed[ref] {
-					missing = append(missing, ref)
-				}
+// removeUnlisted removes the items that a listing of the whole collection
+// did not have.
+func (e *Engine) removeUnlisted(ctx context.Context, listed map[Ref]bool) error {
+	var missing []Ref
+	if err := e.cfg.Store.Update(ctx, func(tx Tx) error {
+		stamps, err := tx.Stamps(ctx)
+		for ref := range stamps {
+			if !listed[ref] {
+				missing = append(missing, ref)
 			}
-			return err
-		}); err != nil {
-			return err
 		}
-		slices.Sort(missing)
-		if err := e.remove(ctx, missing); err != nil {
-			return err
-		}
+		return err
+	}); err != nil {
+		return err
 	}
-	return e.cfg.Store.Update(ctx, func(tx Tx) error { return tx.SetToken(ctx, next) })
+	slices.Sort(missing)
+	return e.remove(ctx, missing)
 }
 
 // receive stores the items ch tells of that are at another version here.

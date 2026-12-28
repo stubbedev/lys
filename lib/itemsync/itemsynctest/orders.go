@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"testing"
@@ -80,12 +81,21 @@ var creation = change{name: "creation", field: title, creates: true}
 
 // Orders runs a sync with two changes, in every order: each two changes
 // there are, each at every point between two steps of the sync, and with
-// crashes also a crash at every point from the first change on. It fails the test when a change is
-// lost that no other was made in knowledge of, when an item is there
-// twice, or when both sides do not end up the same.
+// crashes also a crash at every point from the first change on. It fails
+// the test when a change is lost that no other was made in knowledge of,
+// when an item is there twice, or when both sides do not end up the same.
+//
+// Orders that cannot differ are run once. An engine touches the world only
+// through its Store and its Remote and keeps nothing between syncs, so the
+// end of one step and the beginning of the next are one point, and a crash
+// after steps that only read is the crash before them. A user who makes
+// the first change saw what everybody sees, whenever they began.
 func Orders(t *testing.T, crashes bool, build func() World) {
 	t.Helper()
 	for _, first := range append(changes[:], creation) {
+		if first.stale {
+			continue
+		}
 		for _, second := range changes {
 			t.Run(first.name+", "+second.name, func(t *testing.T) {
 				t.Parallel()
@@ -99,18 +109,21 @@ func Orders(t *testing.T, crashes bool, build func() World) {
 const never = -1
 
 func orders(t *testing.T, crashes bool, both [2]change, build func() World) {
-	for i := 0; ; i++ {
-		var fired [2]bool
-		for j := i; ; j++ {
-			fired = playOne(t, both, [2]int{i, j}, never, build).onTime
-			for crash := i; crashes && playOne(t, both, [2]int{i, j}, crash, build).crashed; crash++ {
+	for i, onTime := 0, true; onTime; i++ {
+		onTime = false
+		for j, second := i, true; second; j++ {
+			whole := playOne(t, both, [2]int{i, j}, never, build)
+			onTime = onTime || whole.onTime[0]
+			second = whole.onTime[1]
+			if !crashes {
+				continue
 			}
-			if !fired[1] {
-				break
+			for _, crash := range whole.crashes {
+				if crash >= whole.late && j > whole.late {
+					break
+				}
+				second = playOne(t, both, [2]int{i, j}, crash, build).onTime[1] || second
 			}
-		}
-		if !fired[0] {
-			break
 		}
 	}
 }
@@ -130,8 +143,7 @@ func OneOrderOfEach(t *testing.T, build func() World) {
 	}
 	for _, second := range changes {
 		t.Run(creation.name+", "+second.name, func(t *testing.T) {
-			for crash := range 25 {
-				playOne(t, [2]change{creation, second}, [2]int{0, crash}, crash, build)
+			for crash := 0; playOne(t, [2]change{creation, second}, [2]int{0, crash}, crash, build).crashed; crash++ {
 			}
 		})
 	}
@@ -162,6 +174,16 @@ type run struct {
 	step    int
 	dead    bool
 	crashed bool
+	// moved is that something was written since the last point, and
+	// crashes are the points from the first change on where that was so.
+	moved   bool
+	crashes []int
+	// late is the step before which a change was made because the sync had
+	// ended, past every step when both were made on time. Orders whose
+	// second point is later still are the same from there on.
+	late int
+	// writes counts what the engine wrote.
+	writes int
 	// inside is set while a change is made, whose own steps are not
 	// points of the run.
 	inside bool
@@ -178,7 +200,7 @@ type run struct {
 }
 
 func newRun(w World, ops [2]change, at [2]int, crash int) *run {
-	r := &run{World: w, ops: ops, at: at, crash: crash, ids: Counter("id"), begun: Fields{UID: "item", title: "t0", note: "n0"}}
+	r := &run{World: w, ops: ops, at: at, crash: crash, late: math.MaxInt, ids: Counter("id"), begun: Fields{UID: "item", title: "t0", note: "n0"}}
 	r.start()
 	return r
 }
@@ -218,6 +240,10 @@ func (r *run) pause(ctx context.Context, before string) error {
 			}
 		}
 	}
+	if r.moved && r.done[0] {
+		r.crashes = append(r.crashes, step)
+	}
+	r.moved = false
 	if step == r.crash {
 		r.tell("crash\n")
 		r.dead, r.crashed = true, true
@@ -240,7 +266,7 @@ func token(i int) string { return "change" + strconv.Itoa(i) }
 func (r *run) change(ctx context.Context, i int) error {
 	r.inside = true
 	defer func() { r.inside = false }()
-	r.done[i] = true
+	r.done[i], r.moved = true, true
 	seen, made, err := r.make(ctx, i)
 	if err != nil {
 		return fmt.Errorf("%s: %w", r.ops[i].name, err)
@@ -298,15 +324,11 @@ func (r *run) make(ctx context.Context, i int) (seen Fields, made bool, err erro
 	return seen, true, err
 }
 
-// settledAfter is how many syncs end a run once both changes are made,
-// since the last may have been made in the middle of one, and maxSyncs
-// how many a run may take.
-const (
-	settledAfter = 2
-	maxSyncs     = 20
-)
+// maxSyncs is how many syncs a run may take.
+const maxSyncs = 20
 
-// play runs the order to its end and checks how it ended.
+// play runs the order to its end, which is a sync that finds nothing to
+// do, and checks how it ended.
 func (r *run) play(ctx context.Context) error {
 	if !r.ops[0].creates {
 		r.inside = true
@@ -323,28 +345,28 @@ func (r *run) play(ctx context.Context) error {
 		}
 		r.inside = false
 	}
-	quiet := 0
 	for range maxSyncs {
+		idle := !slices.Contains(r.done[:], false)
+		written := r.writes
 		err := r.engine.Sync(ctx)
 		if r.dead {
 			r.start()
 			if r.Restarted != nil {
 				r.Restarted()
 			}
-			quiet = 0
 			continue
 		}
 		if err != nil {
 			return err
 		}
 		if next := slices.Index(r.done[:], false); next >= 0 {
+			r.late = r.step
 			if err := r.change(ctx, next); err != nil {
 				return err
 			}
-			quiet = 0
 			continue
 		}
-		if quiet++; quiet == settledAfter {
+		if idle && r.writes == written {
 			return r.judge(ctx)
 		}
 	}
@@ -415,25 +437,50 @@ func (r *run) judge(ctx context.Context) error {
 	return nil
 }
 
-// gate has the run pause before and after do.
+// gate has the run pause before do.
 func gate[T any](ctx context.Context, r *run, name string, do func() (T, error)) (T, error) {
-	var none T
-	if err := r.pause(ctx, "before "+name); err != nil {
+	if err := r.pause(ctx, name); err != nil {
+		var none T
 		return none, err
 	}
-	out, err := do()
-	if crash := r.pause(ctx, "after "+name); crash != nil {
-		return none, crash
-	}
-	return out, err
+	return do()
+}
+
+// wrote notes that the engine changed the world, or tried to.
+func (r *run) wrote() {
+	r.moved = true
+	r.writes++
 }
 
 // gatedStore is the store of a run.
 type gatedStore struct{ r *run }
 
 func (g gatedStore) Update(ctx context.Context, do func(itemsync.Tx) error) error {
-	_, err := gate(ctx, g.r, "a transaction", func() (struct{}, error) { return struct{}{}, g.r.Store.Update(ctx, do) })
+	_, err := gate(ctx, g.r, "a transaction", func() (struct{}, error) {
+		return struct{}{}, g.r.Store.Update(ctx, func(tx itemsync.Tx) error { return do(watchedTx{tx, g.r}) })
+	})
 	return err
+}
+
+// watchedTx notes what is written.
+type watchedTx struct {
+	itemsync.Tx
+	r *run
+}
+
+func (w watchedTx) SetToken(ctx context.Context, token itemsync.Token) error {
+	w.r.wrote()
+	return w.Tx.SetToken(ctx, token)
+}
+
+func (w watchedTx) Write(ctx context.Context, records []itemsync.Record) error {
+	w.r.wrote()
+	return w.Tx.Write(ctx, records)
+}
+
+func (w watchedTx) Drop(ctx context.Context, ids []itemsync.ID) error {
+	w.r.wrote()
+	return w.Tx.Drop(ctx, ids)
 }
 
 // gatedRemote is the server of a run.
@@ -452,14 +499,23 @@ func (g gatedRemote) Find(ctx context.Context, name itemsync.Name) (*itemsync.It
 }
 
 func (g gatedRemote) Create(ctx context.Context, name itemsync.Name, c itemsync.Content) (itemsync.Item, error) {
-	return gate(ctx, g.r, "creating", func() (itemsync.Item, error) { return g.r.Remote.Create(ctx, name, c) })
+	return gate(ctx, g.r, "creating", func() (itemsync.Item, error) {
+		g.r.wrote()
+		return g.r.Remote.Create(ctx, name, c)
+	})
 }
 
 func (g gatedRemote) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
-	return gate(ctx, g.r, "replacing", func() (itemsync.Item, error) { return g.r.Remote.Replace(ctx, at, c) })
+	return gate(ctx, g.r, "replacing", func() (itemsync.Item, error) {
+		g.r.wrote()
+		return g.r.Remote.Replace(ctx, at, c)
+	})
 }
 
 func (g gatedRemote) Delete(ctx context.Context, at itemsync.Stamp) error {
-	_, err := gate(ctx, g.r, "deleting", func() (struct{}, error) { return struct{}{}, g.r.Remote.Delete(ctx, at) })
+	_, err := gate(ctx, g.r, "deleting", func() (struct{}, error) {
+		g.r.wrote()
+		return struct{}{}, g.r.Remote.Delete(ctx, at)
+	})
 	return err
 }
