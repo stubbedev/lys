@@ -49,7 +49,7 @@ const (
 	byIDSQL       = entryFrom + ` WHERE s.id IN (SELECT value FROM json_each(?))` + there
 	byUIDSQL      = entryFrom + ` WHERE s.uid = ?` + there + ` ORDER BY s.id LIMIT ?`
 	inCalendarSQL = entryColumns + ` FROM series s INDEXED BY series_by_calendar` + entryJoins + ` WHERE s.calendar = (SELECT id FROM calendars WHERE key = ?) AND s.id > ? ORDER BY s.id LIMIT ?`
-	uidInSQL      = entryFrom + ` WHERE s.uid = ? AND c.key = ? ORDER BY s.id LIMIT 1`
+	uidsInSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?)) AND c.key = ? ORDER BY s.id`
 	partsSQL      = entryFrom + ` WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?))` + there + ` ORDER BY s.id LIMIT ?`
 	askedSQL      = entryFrom + ` WHERE s.asked = 1` + there + ` ORDER BY s.id LIMIT ?`
 	searchSQL     = entryColumns + ` FROM words JOIN series s ON s.id = words.rowid` + entryJoins + `
@@ -60,8 +60,6 @@ const (
 	doneSQL   = entryFrom + ` WHERE s.todo = 1 AND s.done > 0 AND (s.done, s.id) < (?, ?)` + shown + ` ORDER BY s.done DESC, s.id DESC LIMIT ?`
 	doneInSQL = entryFrom + ` WHERE s.todo = 1 AND s.done > 0 AND s.calendar = (SELECT id FROM calendars WHERE key = ?) AND (s.done, s.id) < (?, ?)` + there + `
 		ORDER BY s.done DESC, s.id DESC LIMIT ?`
-	positionsSQL = `SELECT s.position FROM series s WHERE s.todo = 1 AND s.done = 0 AND s.calendar = (SELECT id FROM calendars WHERE key = ?)
-		ORDER BY s.position DESC LIMIT 1`
 )
 
 // entries reads the rows of a query of entryColumns, an item that holds
@@ -124,13 +122,13 @@ func (s *Store) ByUID(ctx context.Context, uid string, limit int) ([]Entry, erro
 	return s.entries(ctx, "read the entries of a UID", byUIDSQL, uid, limit)
 }
 
-// UIDIn is the entry of a UID in a calendar, false for none.
-func (s *Store) UIDIn(ctx context.Context, uid string, id calendarapi.CalendarID) (Entry, bool, error) {
-	found, err := s.entries(ctx, "read the entry of a UID", uidInSQL, uid, id)
-	if err != nil || len(found) == 0 {
-		return Entry{}, false, err
+// UIDsIn are the entries of some UIDs in a calendar.
+func (s *Store) UIDsIn(ctx context.Context, uids []string, id calendarapi.CalendarID) ([]Entry, error) {
+	names, err := list(uids)
+	if err != nil {
+		return nil, err
 	}
-	return found[0], true, nil
+	return s.entries(ctx, "read the entries of UIDs", uidsInSQL, names, id)
 }
 
 // InCalendar are the entries of a calendar, limit of them after the one of an
@@ -191,13 +189,4 @@ func (s *Store) Done(ctx context.Context, in calendarapi.CalendarID, before time
 		return s.entries(ctx, what, doneSQL, before.Unix(), id, limit)
 	}
 	return s.entries(ctx, what, doneInSQL, in, before.Unix(), id, limit)
-}
-
-// LastPosition is the place of the last todo in a list, 0 for none.
-func (s *Store) LastPosition(ctx context.Context, in calendarapi.CalendarID) (int, error) {
-	var last int
-	if err := each(ctx, s.db.Read, func(rows *sql.Rows) error { return rows.Scan(&last) }, positionsSQL, in); err != nil {
-		return 0, fmt.Errorf("find the end of a list: %w", err)
-	}
-	return last, nil
 }

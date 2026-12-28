@@ -138,17 +138,17 @@ func TestAnEntryKeepsItsIDWhenItChanges(t *testing.T) {
 	now := day(1, 0)
 	s := opened(t, &now)
 	write(t, s, "work", record("a", content(entry("1", "VEVENT DTSTART:20260615T100000Z SUMMARY:x"))))
-	was, ok, err := s.UIDIn(t.Context(), "1", "work")
-	if err != nil || !ok {
-		t.Fatal(ok, err)
+	was, err := s.UIDsIn(t.Context(), []string{"1", "2"}, "work")
+	if err != nil || len(was) != 1 {
+		t.Fatal(was, err)
 	}
 	write(t, s, "work", record("a", content(entry("1", "VEVENT DTSTART:20260616T100000Z SUMMARY:y"))))
-	is, err := s.ByID(t.Context(), was.ID)
+	is, err := s.ByID(t.Context(), was[0].ID)
 	if err != nil || len(is) != 1 || is[0].Series.Entry.Summary != "y" || is[0].Item != "a" || is[0].Calendar != "work" {
 		t.Errorf("it is %+v, %v", is, err)
 	}
-	if _, ok, err := s.UIDIn(t.Context(), "1", "home"); ok || err != nil {
-		t.Errorf("in another calendar: %t, %v", ok, err)
+	if other, err := s.UIDsIn(t.Context(), []string{"1"}, "home"); len(other) != 0 || err != nil {
+		t.Errorf("in another calendar: %v, %v", other, err)
 	}
 }
 
@@ -209,12 +209,6 @@ func TestTodosAreListed(t *testing.T) {
 	parts, err := s.Parts(t.Context(), []string{"first", "milk"}, 10)
 	if got := uids(t, parts, err); got != "part" {
 		t.Errorf("parts: %s", got)
-	}
-	if last, err := s.LastPosition(t.Context(), "work"); last != 30 || err != nil {
-		t.Errorf("the last is at %d, %v", last, err)
-	}
-	if last, err := s.LastPosition(t.Context(), "none"); last != 0 || err != nil {
-		t.Errorf("of no list the last is at %d, %v", last, err)
 	}
 }
 
@@ -571,14 +565,13 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"by id", byIDSQL, []any{"[1]"}, []string{"s USING INTEGER PRIMARY KEY"}},
 		{"by UID", byUIDSQL, []any{"u1", 5}, []string{"s USING INDEX series_by_uid"}},
 		{"in a calendar", inCalendarSQL, []any{"work", 0, 5}, []string{"s USING INDEX series_by_calendar"}},
-		{"a UID in one", uidInSQL, []any{"u1", "work"}, []string{"s USING INDEX series_by_uid"}},
+		{"UIDs in one", uidsInSQL, []any{`["u1"]`, "work"}, []string{"s USING INDEX series_by_uid"}},
 		{"parts", partsSQL, []any{`["u1"]`, 5}, []string{"s USING INDEX series_parts"}},
 		{"asked", askedSQL, []any{5}, []string{"s USING INDEX series_asked"}},
 		{"search", searchSQL, []any{`"event1"*`, false, 5}, []string{"words VIRTUAL TABLE", "s USING INTEGER PRIMARY KEY"}},
 		{"to do", toDoSQL, []any{"work", 5}, []string{"s USING INDEX series_to_do"}},
 		{"done", doneSQL, []any{1 << 40, 0, 5}, []string{"s USING INDEX series_done"}},
 		{"done in one", doneInSQL, []any{"work", 1 << 40, 0, 5}, []string{"s USING INDEX series_done_in"}},
-		{"the last place", positionsSQL, []any{"work"}, []string{"s USING COVERING INDEX series_to_do"}},
 		{"next alarm", nextAlarmSQL, nil, []string{"series USING COVERING INDEX series_by_alarm", "reminders USING COVERING INDEX reminders_again"}},
 		{"due", dueSQL, []any{now.Unix(), 5}, []string{"series USING COVERING INDEX series_by_alarm"}},
 		{"due again", againSQL, []any{now.Unix()}, []string{"reminders USING COVERING INDEX reminders_again"}},
@@ -613,7 +606,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 				t.Errorf("%s goes through a table:\n%s", tt.name, plan)
 			}
 		}
-		if strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") && !slices.Contains([]string{"within", "entries of items", "parts", "to do"}, tt.name) {
+		if strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") && !slices.Contains([]string{"within", "UIDs in one", "entries of items", "parts", "to do"}, tt.name) {
 			t.Errorf("%s sorts:\n%s", tt.name, plan)
 		}
 	}

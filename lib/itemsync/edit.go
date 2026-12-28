@@ -12,16 +12,29 @@ var ErrChanged = errors.New("the item has changed")
 
 // Create adds an item.
 func (e *Engine) Create(ctx context.Context, c Content) (ID, error) {
-	id, name := e.fresh()
+	ids, err := e.CreateAll(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	return ids[0], nil
+}
+
+// CreateAll adds an item of each content, all or none.
+func (e *Engine) CreateAll(ctx context.Context, contents ...Content) ([]ID, error) {
+	ids := make([]ID, len(contents))
 	_, err := e.apply(ctx, func(_ Tx, out *outcome) error {
-		out.add(nil, keep(Record{ID: id, Name: name}.changed(&c, e.cfg.Now())))
+		for i, c := range contents {
+			id, name := e.fresh()
+			ids[i] = id
+			out.add(nil, keep(Record{ID: id, Name: name}.changed(&c, e.cfg.Now())))
+		}
 		return nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("add an item: %w", err)
+		return nil, fmt.Errorf("add %d items: %w", len(contents), err)
 	}
 	e.Kick()
-	return id, nil
+	return ids, nil
 }
 
 // Edit changes the item id, which held from when the user began, to hold
