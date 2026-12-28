@@ -1028,6 +1028,13 @@ func (a *Application) stepFn() func() error {
 	return a.sess.Step
 }
 
+// repaintWindows owes every window a draw.
+func (a *Application) repaintWindows() {
+	for _, w := range a.windows {
+		w.dirty = true
+	}
+}
+
 // markDirtyIfDamaged owes every window a draw when a widget was
 // invalidated since the damage generation gen: work that changed no
 // widget leaves windows parked, without a layout pass.
@@ -1035,9 +1042,7 @@ func (a *Application) markDirtyIfDamaged(gen uint64) {
 	if widget.DamageGeneration() == gen {
 		return
 	}
-	for _, w := range a.windows {
-		w.dirty = true
-	}
+	a.repaintWindows()
 }
 
 // tick runs one loop pass: queued work, repeats, IME sync, animation
@@ -1385,9 +1390,6 @@ func (a *Application) updateTip(tip *tooltipCtl, router *widget.Router, now time
 func (a *Application) routeKey(keycode uint32, mods wlsession.Mods) {
 	a.rep.press(keycode, mods)
 	a.deliverKey(a.sess, keycode, mods)
-	for _, w := range a.windows {
-		w.dirty = true
-	}
 }
 
 // deliverKey routes one key press through the focused window's
@@ -1399,8 +1401,10 @@ func (a *Application) routeKey(keycode uint32, mods wlsession.Mods) {
 // A dialog shown as a sheet has its window's keys in the hook's stead.
 // A press that moved the focus on its own - an activation handing the
 // keyboard to the field it opened - ends the held key's repeat
-// (settlePress).
+// (settlePress). Every press, a held key's repeats too, owes the windows
+// a draw.
 func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsession.Mods) {
+	defer a.repaintWindows()
 	for _, w := range a.windows {
 		w.input.flushMotion()
 	}
@@ -1500,9 +1504,7 @@ func (a *Application) keyUp(tr keyTranslator, keycode uint32) {
 	if op := a.keyPopover(); op != nil {
 		op.pop.MarkFrame()
 	}
-	for _, w := range a.windows {
-		w.dirty = true
-	}
+	a.repaintWindows()
 }
 
 // captureKey offers one press to a window's KeyCapture hook and
@@ -1530,9 +1532,7 @@ func (a *Application) imeEvent(ev wlsession.IMEEvent) {
 		op.pop.MarkFrame()
 		return
 	}
-	for _, w := range a.windows {
-		w.dirty = true
-	}
+	a.repaintWindows()
 }
 
 // keyboardRouter is the router keyboard input lands in: the topmost open popover's while one holds the seat
