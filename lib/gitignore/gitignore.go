@@ -158,7 +158,7 @@ func bracket(glob string) (set string, length int, err error) {
 // directory of the patterns.
 func (ps Patterns) says(name string, dir bool) (ignored, known bool) {
 	for _, p := range slices.Backward(ps) {
-		if p := p; (dir || !p.dirs) && p.match.MatchString(name) {
+		if (dir || !p.dirs) && p.match.MatchString(name) {
 			return !p.keep, true
 		}
 	}

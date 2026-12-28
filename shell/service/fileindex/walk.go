@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dirent"
+	"github.com/stubbedev/lys/lib/gitignore"
 )
 
 // MaxDepth is how far below a root a walk descends.
@@ -51,11 +52,6 @@ type Rules struct {
 func (r Rules) skipsDir(name []byte) bool {
 	return skippedDirs[string(name)] || slices.ContainsFunc(r.Exclude, func(e string) bool { return e == string(name) })
 }
-
-// repositoryMarker is what a directory holding a git repository has in
-// it: git's own directory, or the file a worktree or submodule has in its
-// place.
-const repositoryMarker = ".git"
 
 // Listing is one directory's kept children, its modification time when
 // it was read and the filesystem it is on.
@@ -117,7 +113,7 @@ func (r Rules) List(dir string) (Listing, error) {
 	s.inos = s.inos[:0]
 	hides, repository := false, false
 	_, err = dirent.Each(fd, s.buf, func(e dirent.Entry) bool {
-		repository = repository || string(e.Name) == repositoryMarker
+		repository = repository || string(e.Name) == gitignore.Dir
 		if !r.ShowHidden && e.Name[0] == '.' {
 			hides = hides || e.Type == unix.DT_REG && string(e.Name) == hiddenList
 			return true

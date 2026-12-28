@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/gitignore"
 )
 
 // DefaultMax is how many entries an index holds unless told otherwise:
@@ -190,7 +191,7 @@ func diskOf(r Rules) disk { return disk{list: r.List, mtime: dirMtime, repositor
 
 func dirRepository(p string) bool {
 	var st unix.Stat_t
-	return unix.Lstat(join(p, repositoryMarker), &st) == nil
+	return unix.Lstat(join(p, gitignore.Dir), &st) == nil
 }
 
 func dirMtime(p string) (int64, error) {
