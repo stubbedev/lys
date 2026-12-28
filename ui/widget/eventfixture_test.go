@@ -99,3 +99,21 @@ func eventScales(name string) []paletteShot {
 	both := bothPalettes(name)
 	return append(both[:], paletteShot{name + "-150", DarkTheme().WithScale(1.5)})
 }
+
+// monthDiary is weekDiary with the weeks around it.
+func monthDiary(tb testing.TB) *diary {
+	d := weekDiary(tb)
+	at := func(day int, from, to string) EventTimes { return octoberAt(tb, day, from, to) }
+	d.events = append(d.events,
+		Event{ID: "conference", When: EventDays{october(1), october(5)}, Title: "Conference in Malmö", Color: diaryCourse},
+		Event{ID: "invoice", When: EventDays{october(1), october(1)}, Title: "Send the invoices", Color: diaryTravel, Todo: TodoDone},
+		Event{ID: "dinner", When: at(3, "18:30", "22:00"), Title: "Dinner at Jonas's", Color: diaryFamily},
+		Event{ID: "sprint-40", When: EventDays{october(5), october(16)}, Title: "Sprint 40", Color: diaryWork},
+		Event{ID: "physio", When: at(8, "08:00", "08:45"), Title: "Physio", Color: diaryHome},
+		Event{ID: "retro", When: at(16, "13:00", "14:00"), Title: "Retrospective", Color: diaryWork},
+		Event{ID: "concert", When: at(17, "20:00", "23:00"), Title: "Concert", Color: diaryFamily, State: EventTentative},
+		Event{ID: "sprint-42", When: EventDays{october(28), Date{2026, 11, 10}}, Title: "Sprint 42", Color: diaryWork},
+		Event{ID: "halloween", When: EventDays{october(31), october(31)}, Title: "Halloween", Color: diaryTravel},
+	)
+	return d
+}

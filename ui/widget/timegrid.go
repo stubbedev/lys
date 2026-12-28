@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
@@ -110,30 +109,6 @@ type laneEvent struct {
 	row  int
 	// folds is whether it shows while the lane is folded.
 	folds bool
-}
-
-// eventParts are the style nodes the calendar views share.
-type eventParts struct {
-	heading, today, weekend, now, hours stylePart
-}
-
-func (p *eventParts) init(owner Widget) {
-	for class, part := range map[string]*stylePart{"heading": &p.heading, "today": &p.today, "weekend": &p.weekend, "now": &p.now, "hours": &p.hours} {
-		part.AddClass(class)
-	}
-	setParents(owner, p.kids(nil)...)
-}
-
-func (p *eventParts) kids(buf []Widget) []Widget {
-	return append(buf, &p.heading, &p.today, &p.weekend, &p.now, &p.hours)
-}
-
-func (p *stylePart) foreground(def render.Color) render.Color {
-	return pickc(0, p.style(p), style.PropColor, def)
-}
-
-func (p *stylePart) background(def render.Color) render.Color {
-	return pickc(0, p.style(p), style.PropBackgroundColor, def)
 }
 
 // NewTimeGrid returns a grid of the days from first on, set in tf.
@@ -335,8 +310,6 @@ func (g *TimeGrid) settleGutter() {
 	g.gutter = g.zoneW * len(g.zones())
 	g.body.label()
 }
-
-func (g *TimeGrid) detailText() TextFace { return TextFace{Font: g.text.Font, Px: g.smallPx()} }
 
 // zones are those with a column of hours, the grid's own last, beside the
 // days.
@@ -644,16 +617,6 @@ func (g *TimeGrid) paintHead(cv *render.Canvas, day Date, r render.Rect) {
 	name.Draw(cv, x, base, g.parts.heading.foreground(Current().TextMuted))
 }
 
-// paintDay paints a day's number in disc, which it fills for today.
-func (p *eventParts) paintDay(cv *render.Canvas, today bool, disc render.Rect, number *render.ShapedText, ink render.Color) {
-	if today {
-		cv.RoundedRect(disc, disc.W/2, p.today.background(Current().Accent))
-		ink = p.today.foreground(Current().OnAccent)
-	}
-	x := disc.X + int(float64(float64(disc.W)-number.Advance())/2+0.5)
-	number.Draw(cv, x, disc.Y+(disc.H-number.LineHeight())/2+int(number.Ascent()+0.5), ink)
-}
-
 // paintGutter says what the lane is and which zones the hours are of.
 func (g *TimeGrid) paintGutter(cv *render.Canvas) {
 	face, col := g.detailText(), g.parts.hours.foreground(Current().TextMuted)
@@ -679,32 +642,6 @@ func (g *TimeGrid) paintMore(cv *render.Canvas) {
 		day := g.first.AddDays(i)
 		out.paint(cv, face, g.laneRect(dateSpan{day, day}, timeGridLane-1))
 	}
-}
-
-// leftOut is how many events a day has no room for, and how it says so.
-type leftOut struct {
-	n    int
-	text string
-}
-
-func leftOuts(counts []int) []leftOut {
-	outs := make([]leftOut, len(counts))
-	for i, n := range counts {
-		if n > 0 {
-			outs[i] = leftOut{n, fmt.Sprintf(TrN("%d more", "%d more", n), n)}
-		}
-	}
-	return outs
-}
-
-func (o leftOut) paint(cv *render.Canvas, face TextFace, box render.Rect) {
-	if o.n == 0 {
-		return
-	}
-	box.X += atScale(eventPadX)
-	box.W -= atScale(eventPadX)
-	text := render.EllipsizeText(face.Font, o.text, EllipsizeEnd, float64(box.W), face.Px)
-	face.Font.DrawAligned(cv, text, box, face.Px, Current().TextMuted, render.AlignStart)
 }
 
 // moreAt is the day whose events left out are said at p.

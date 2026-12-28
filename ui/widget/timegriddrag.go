@@ -178,13 +178,19 @@ func (g *TimeGrid) KeyAction(a KeyAction, mods Mods) {
 	case mods&ModAlt != 0:
 		g.moveKey(a, mods&ModShift != 0)
 	case mods&ModCtrl != 0:
-		g.walkKey(a)
+		g.walkKey(a, g.fromCursor())
 	case g.selectedKey(a):
 	case mods&ModShift != 0:
 		g.rangeKey(a)
 	default:
 		g.timeKey(a)
 	}
+}
+
+// fromCursor sorts before every event from the time the keyboard is at on.
+func (g *TimeGrid) fromCursor() EventWhen {
+	at := g.cursor.in(g.zone)
+	return EventTimes{at, at.AddDate(1, 0, 0)}
 }
 
 // moveKey moves the selected event by a key, or its end.
@@ -230,32 +236,6 @@ func (g *TimeGrid) moveKey(a KeyAction, resizes bool) {
 		start := slotOf(w.Start, g.zone)
 		g.moveEvent(e, movedTo(w, slotTime{start.day.AddDays(days), start.minute + minutes}, g.zone), false)
 	}
-}
-
-// walkKey walks the events in reading order, from the time the keyboard
-// is at while none is selected.
-func (g *TimeGrid) walkKey(a KeyAction) {
-	step := 0
-	switch a {
-	case KeyLeft, KeyUp:
-		step = -1
-	case KeyRight, KeyDown:
-		step = 1
-	default:
-		return
-	}
-	g.SetDraft(nil)
-	g.walkEvent(step, func(events []Event) int {
-		at := Event{When: EventTimes{g.cursor.in(g.zone), g.cursor.in(g.zone)}}
-		next := slices.IndexFunc(events, func(e Event) bool { return compareEvents(at, e, g.zone) <= 0 })
-		if next < 0 {
-			next = len(events)
-		}
-		if step < 0 {
-			return next - 1
-		}
-		return next
-	})
 }
 
 // rangeKey draws a range from the time the keyboard is at.

@@ -157,7 +157,7 @@ func (v *eventView) smallPx() float64 {
 	if v.form == eventRow {
 		return v.deck.text.Px
 	}
-	return v.deck.text.Px * eventSmall
+	return v.deck.detailText().Px
 }
 
 // Measure implements Widget: a row's height follows its lines, the other
@@ -171,8 +171,8 @@ func (v *eventView) Measure(axis Axis, forSize int) Sizes {
 	size := Size{W: 0, H: line + 2*atScale(eventPadY)}
 	if v.form == eventRow {
 		size.H = line + 2*atScale(rowPadY)
-		if v.event.Detail != "" {
-			size.H += v.deck.text.Font.Shape("lg", v.deck.smallPx()).LineHeight()
+		if small := v.deck.detailText(); v.event.Detail != "" {
+			size.H += small.Font.Shape("lg", small.Px).LineHeight()
 		}
 	}
 	return v.measureStore(axis, forSize, FixedSizes(size.Along(axis)))
@@ -215,10 +215,6 @@ func (v *eventView) add(tf TextFace, text string, x, y, w int, detail bool) (h, 
 
 func (v *eventView) titleFace() TextFace { return TextFace{Font: v.fit.face, Px: v.fit.px} }
 
-func (v *eventView) detailFace() TextFace {
-	return TextFace{Font: v.deck.text.Font, Px: v.deck.smallPx()}
-}
-
 // title is the event's title, or what stands for one it keeps private or
 // never had.
 func (v *eventView) title() string {
@@ -255,7 +251,7 @@ func (v *eventView) saidIn(tf TextFace, w int) string {
 // fitBlock lays out a timed event: the title over its time and detail
 // where they fit, on one line where only one does.
 func (v *eventView) fitBlock() {
-	title, small := v.titleFace(), v.detailFace()
+	title, small := v.titleFace(), v.deck.detailText()
 	w, h := v.bounds.W, v.bounds.H
 	lineH := title.Font.Shape("lg", title.Px).LineHeight()
 	smallH := small.Font.Shape("lg", small.Px).LineHeight()
@@ -301,7 +297,7 @@ func (v *eventView) fitBlock() {
 // fitLine lays out a piece of one line: the title, and for a timed event
 // its start where there is room.
 func (v *eventView) fitLine() {
-	title, small := v.titleFace(), v.detailFace()
+	title, small := v.titleFace(), v.deck.detailText()
 	w, h := v.bounds.W, v.bounds.H
 	lineH := title.Font.Shape("lg", title.Px).LineHeight()
 	padX := atScale(eventPadX)
@@ -329,7 +325,7 @@ func (v *eventView) fitLine() {
 // fitRow lays out a row: the time in a column of its own, the bar, and
 // the title over the detail.
 func (v *eventView) fitRow() {
-	title, small := v.titleFace(), v.detailFace()
+	title, small := v.titleFace(), v.deck.detailText()
 	padX, padY := atScale(rowPadX), atScale(rowPadY)
 	lineH := title.Font.Shape("lg", title.Px).LineHeight()
 	smallH := small.Font.Shape("lg", small.Px).LineHeight()
@@ -676,7 +672,9 @@ func (d *eventDeck) init(caller string, tf TextFace, src EventSource, host deckH
 	d.tick.Bind(host, d.ticked)
 }
 
-func (d *eventDeck) smallPx() float64 { return d.text.Px * eventSmall }
+func (d *eventDeck) detailText() TextFace {
+	return TextFace{Font: d.text.Font, Px: d.text.Px * eventSmall}
+}
 
 // SetNames swaps how weekdays, dates and times are written; nil restores
 // EventCatalog.
@@ -924,15 +922,23 @@ func (d *eventDeck) selectedKey(a KeyAction) bool {
 }
 
 // walkEvent selects the event step after the selected one in reading
-// order, or from none the one from gives, and reports whether there was
+// order, or from none the nearest to at, and reports whether there was
 // one.
-func (d *eventDeck) walkEvent(step int, from func(events []Event) int) bool {
+func (d *eventDeck) walkEvent(step int, at EventWhen) bool {
 	events := d.host.loaded()
-	i := slices.IndexFunc(events, func(e Event) bool { return e.ID == d.selected })
-	if i < 0 {
-		i = from(events)
-	} else {
+	i := slices.IndexFunc(events, func(e Event) bool { return d.isSelected(e.ID) })
+	switch {
+	case i >= 0:
 		i += step
+	default:
+		from := Event{When: at}
+		i = slices.IndexFunc(events, func(e Event) bool { return compareEvents(from, e, d.zone) <= 0 })
+		if i < 0 {
+			i = len(events)
+		}
+		if step < 0 {
+			i--
+		}
 	}
 	if i < 0 || i >= len(events) {
 		return false

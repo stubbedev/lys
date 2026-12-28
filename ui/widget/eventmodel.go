@@ -104,6 +104,9 @@ type EventNames interface {
 	CalendarNames
 	// LongWeekdayName is the full weekday: "Monday".
 	LongWeekdayName(time.Weekday) string
+	// ShortMonthName is the month shortened, beside a day's number:
+	// "Nov".
+	ShortMonthName(time.Month) string
 	// FormatTime writes a time of day.
 	FormatTime(hour, minute int) string
 }
@@ -118,6 +121,9 @@ type EventCatalog struct {
 
 // LongWeekdayName implements EventNames.
 func (EventCatalog) LongWeekdayName(w time.Weekday) string { return TrCtx("weekday", w.String()) }
+
+// ShortMonthName implements EventNames.
+func (EventCatalog) ShortMonthName(m time.Month) string { return TrCtx("short month", m.String()[:3]) }
 
 // FormatTime implements EventNames.
 func (n EventCatalog) FormatTime(hour, minute int) string {

@@ -398,6 +398,22 @@ func (d *dragDeck) ConsumeEscape() bool {
 	return true
 }
 
+// walkKey walks the events in reading order, from at while none is
+// selected.
+func (d *dragDeck) walkKey(a KeyAction, at EventWhen) {
+	step := 0
+	switch a {
+	case KeyLeft, KeyUp:
+		step = -1
+	case KeyRight, KeyDown:
+		step = 1
+	default:
+		return
+	}
+	d.SetDraft(nil)
+	d.walkEvent(step, at)
+}
+
 // dragCursor is the pointer's shape while it drags or could.
 func (d *dragDeck) dragCursor() string {
 	resizing := func(across bool) string {

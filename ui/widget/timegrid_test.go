@@ -557,25 +557,31 @@ func TestScrollingTheHoursMovesPixels(t *testing.T) {
 func TestAStepOfTheHoursAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	g := newDiaryGrid(t, weekDiary(t), 7)
-	r := render.Rect{W: 1000, H: 640}
-	SizeWithin(g, Size{W: r.W, H: r.H})
-	g.Arrange(r)
-	buf := make([]byte, render.Stride(r.W)*r.H)
-	cv := render.New(buf, render.Stride(r.W), r.W, r.H)
-	var damage DamageCollector
 	y := 100
-	step := func() {
+	requireNoAllocs(t, g, render.Rect{W: 1000, H: 640}, func() {
 		y = 300 - y
 		g.scroll.SetOffset(0, y)
-		g.Arrange(r)
-		damage.CollectFrame(g)
-		PaintRoot(cv, g)
+	})
+}
+
+// requireNoAllocs fails where a frame of root at r after change, painted
+// often enough to have settled, allocates.
+func requireNoAllocs(t *testing.T, root Widget, r render.Rect, change func()) {
+	t.Helper()
+	SizeWithin(root, Size{W: r.W, H: r.H})
+	root.Arrange(r)
+	cv := render.New(make([]byte, render.Stride(r.W)*r.H), render.Stride(r.W), r.W, r.H)
+	var damage DamageCollector
+	step := func() {
+		change()
+		root.Arrange(r)
+		damage.CollectFrame(root)
+		PaintRoot(cv, root)
 	}
 	for range 20 {
 		step()
 	}
-	const budget = 0
-	if allocs := testbuild.AllocsPerRun(50, step); allocs > budget {
-		t.Errorf("a step of the hours allocates %v, budget %d", allocs, budget)
+	if allocs := testbuild.AllocsPerRun(50, step); allocs > 0 {
+		t.Errorf("a step allocates %v, want none", allocs)
 	}
 }

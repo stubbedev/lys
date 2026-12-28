@@ -2,7 +2,6 @@ package widget
 
 import (
 	"slices"
-	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -210,12 +209,7 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 	hair := max(1, atScale(1))
 	for i := range g.days {
 		c := g.column(i)
-		day := g.first.AddDays(i).Weekday()
-		if day == time.Saturday || day == time.Sunday {
-			if tint := g.parts.weekend.background(0); tint != 0 {
-				cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H}, tint)
-			}
-		}
+		g.parts.paintWeekend(cv, g.first.AddDays(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
 		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, th.Border)
 	}
 	b.paintHours(cv)
