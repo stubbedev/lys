@@ -8,10 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"time"
-)
 
-// utcTime is a moment as CalDAV writes it.
-const utcTime = "20060102T150405Z"
+	"github.com/stubbedev/lys/lib/contentline"
+)
 
 // FreeBusy asks the calendar at u when its owner is busy between from
 // and to (RFC 4791 section 7.10). The answer is a calendar that holds a
@@ -19,8 +18,8 @@ const utcTime = "20060102T150405Z"
 func (c *Client) FreeBusy(ctx context.Context, u *url.URL, from, to time.Time) ([]byte, error) {
 	span := Node(ElemTimeRange)
 	span.Attrs = []xml.Attr{
-		{Name: xml.Name{Local: "start"}, Value: from.UTC().Format(utcTime)},
-		{Name: xml.Name{Local: "end"}, Value: to.UTC().Format(utcTime)},
+		{Name: xml.Name{Local: "start"}, Value: from.UTC().Format(contentline.StampLayout)},
+		{Name: xml.Name{Local: "end"}, Value: to.UTC().Format(contentline.StampLayout)},
 	}
 	r, err := xmlRequest(MethodReport, u, Node(ElemFreeBusy, span))
 	if err != nil {
