@@ -1,0 +1,24 @@
+// named is the link to target, none for "" and for more than are
+// remembered.
+func (l *links) named(target string) Link {
+        if target == "" || len(target) > mostLinkText || !utf8.ValidString(targe
+t) {
+                return 0
+        }
+        if id, ok := l.ids[target]; ok {
+                return id
+        }
+        if len(l.targets) == mostLinks {
+                return 0
+        }
+        if l.ids == nil {
+                l.ids = map[string]Link{}
+        }
+        l.targets = append(l.targets, strings.Clone(target))
+        id := Link(len(l.targets)) //nolint:gosec // mostLinks bounds it
+        l.ids[target] = id
+        return id
+}
+~
+~
+(END)

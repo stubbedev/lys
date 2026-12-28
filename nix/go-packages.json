@@ -12653,6 +12653,23 @@
       "testing"
     ]
   },
+  "lib/vt": {
+    "external": [
+      "encoding/base64",
+      "fmt",
+      "github.com/rivo/uniseg",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "math/rand/v2",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/vtconsole": {
     "imports": [
       "lib/kernfs"

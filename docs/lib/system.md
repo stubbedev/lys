@@ -560,6 +560,8 @@ real `localedef` output for tests.
 | `atomicfile` | `Write`, `WriteFile`, `WriteSeekable` replace a file whole: synced temporary, then rename. `WriteFileDurable` also syncs the directory. `WriteFileOwned` is a durable write that gives the replacement the owner, group, mode and SELinux label `OwnershipOf` read from an open file, as root replaces `/etc/shadow` |
 | `fileuri` | `Path` decodes a local file URI (`file:/p`, `file:///p`, `file://localhost/p`; a remote host is no local path), `PathOf` takes a file URI or a plain path, `FromPath` writes a path's URI as glib does, and `Encode`, `Decode` and `DecodeString` percent-encode, keeping a stray `%` |
 | `hexcolor` | `Parse` reads a CSS hex color of 3, 4, 6 or 8 digits into its straight-alpha channels, `RGBA.String` writes them back; `RGB` is an opaque color |
+| `diff` | `Lines` compares two texts by line, `Words` two lines by word. A `Diff` gives its `Changes`, the `Hunks` around them with some context, their lines paired side by side, a unified `Patch`, and the new text `Without` one hunk |
+| `vt` | A terminal without a window: an `io.Writer` for what a program writes to its terminal, holding the screen, the alternate screen, the history and the modes that leaves. It acts on the part of xterm's sequences shells, editors and pagers use, and encodes keys, pastes and the pointer as the program asked for them. It opens no pseudo-terminal |
 | `filemagic` | The bytes that PNG, JPEG and font collection files begin with |
 | `posixsh` | `Path` is `/bin/sh` |
 | `assetfile` | `Open` opens an asset without blocking and rejects anything but a regular file within a size limit; `Read` reads one whole and `Map` maps one read-only, as fonts are |

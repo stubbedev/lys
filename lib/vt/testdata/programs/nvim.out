@@ -1,0 +1,134 @@
+[?1049h[22;0;0t[?1h=[H[2J[?2004h[?69$p[?2026$p[?2027$p[?2031$p[?2048$p[?u[c]11;?[5n[?25h[?25l(B[m[H                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                ]11;?[5n[1 q[?1002h[?1006h[H[?25h[?25l[?1004h[?25h[?25l(B[m[23B[J[93mE1568: Terminal did not respond to DSR request for 'background' color. Startup m[> q[H(B[m[38;2;224;226;234m[48;2;20;22;27mpackage vt                                                                      
+                                                                                
+import (                                                                        
+        "strings"                                                               
+                                                                                
+        "github.com/rivo/uniseg"                                                
+)                                                                               
+                                                                                
+// Color is what a cell is drawn in: the terminal's own foreground or           
+// background, one of its 256 colors, or a color of its own.                    
+type Color uint32                                                               
+                                                                                
+// Default is the terminal's own color; it is the zero Color.                   
+const Default Color = 0                                                         
+                                                                                
+const (                                                                         
+        colorIndexed Color = 1 << 24                                            
+        colorTrue    Color = 2 << 24                                            
+)                                                                               
+                                                                                
+// Indexed is color i of the 256: the 8 colors, their bright kin, the 6         
+// by 6 by 6 cube and the greys.                                                
+(B[m[38;2;238;241;248m[48;2;0;85;35m @staggio (B[m[38;2;224;226;234m[48;2;79;82;88m lib/vt/cell.go                                     1,1            Top[2 q[2 q[H(B[m[38;2;224;226;234m[48;2;20;22;27mpackage vt                                                                      
+                                                                                
+import (                                                                        
+        "strings"                                                               
+                                                                                
+        "github.com/rivo/uniseg"                                                
+)                                                                               
+                                                                                
+// Color is what a cell is drawn in: the terminal's own foreground or           
+// background, one of its 256 colors, or a color of its own.                    
+type Color uint32                                                               
+                                                                                
+// Default is the terminal's own color; it is the zero Color.                   
+const Default Color = 0                                                         
+                                                                                
+const (                                                                         
+        colorIndexed Color = 1 << 24                                            
+        colorTrue    Color = 2 << 24                                            
+)                                                                               
+                                                                                
+// Indexed is color i of the 256: the 8 colors, their bright kin, the 6         
+// by 6 by 6 cube and the greys.                                                
+(B[m[38;2;238;241;248m[48;2;0;85;35m @staggio (B[m[38;2;224;226;234m[48;2;79;82;88m lib/vt/cell.go                                     1,1            Top
+(B[m[38;2;252;224;148m[48;2;20;22;27mE1568: Terminal did not respond to DSR request for 'background' color. Startup m[H[?25h[?25l[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27m^F        [H[?25h[?25l[24;70H  [1;22r[H[20M[r[3;1Hfunc Indexed(i uint8) Color { return colorIndexed | Color(i) }                  
+                                                                                
+// RGB is a color of its own.                                                   
+func RGB(r, g, b uint8) Color {                                                 
+        return colorTrue | Color(r)<<16 | Color(g)<<8 | Color(b)                
+}                                                                               
+                                                                                
+// Index is the color's number among the 256, false for any other color.        
+func (c Color) Index() (uint8, bool) { return uint8(c & 0xff), c&^0xff == colorIndexed }                                                                        
+                                                                                
+// basicColors is how many of the 256 colors a palette names; the rest          
+// are the cube and the greys, which are the same everywhere.                   
+const basicColors = 16                                                          
+                                                                                
+// Palette is the 16 colors a terminal's user chooses.                          
+type Palette [basicColors][3]uint8                                              
+                                                                                
+// RGB is the color's red, green and blue, the first 16 as p has them;          
+// false for Default.                                                           [23;63H(B[m[38;2;224;226;234m[48;2;79;82;88m21,1           10%[H[?25h[?25l[23;64H23[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27mj[21A[?25h[?25l[24;70H [23;64H(B[m[38;2;224;226;234m[48;2;79;82;88m4,0-1[19A[?25h[?25l(B[m[38;2;224;226;234m[48;2;20;22;27m[20B                                                                                [24;1H/Color[2 q[?1002l[?1006l[24;1H[?25h[?25l[2 q[?1002h[?1006h[61C[9/21][3;23H(B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m { return colorIndexed | (B[m[38;2;238;241;248m[48;2;107;83;0mColor[6;25H(B[m[38;2;7;8;13m[48;2;252;224;148mColor[7;28H(B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m(r)<<16 | (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m(g)<<8 | (B[m[38;2;238;241;248m[48;2;107;83;0mColor[11;9HColor[66C(B[m[38;2;224;226;234m[48;2;20;22;27mIn[14;9H(B[m[38;2;238;241;248m[48;2;107;83;0mColor[16;12HColor[19;20HColor[23;64H(B[m[38;2;224;226;234m[48;2;79;82;88m6,25 [6;25H[?25h[?25l[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27m5dd[4 q[6;25H[?25h[?25l[18B5 fewer lines[48C           [1;22r[H[5M[r[H// Indexed is color i of the 256: the 8 colors, their bright kin, the 6
+// by 6 by 6 cube and the greys.                                
+func Indexed(i uint8) (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m { return colorIndexed | (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m(i) }[5;4HRGB is a color of its own.                                           [13Bfunc (c (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m) RGB(p *Palette) (r, g, b uint8, ok bool) {                       
+        if c == Default {                                                       
+                return 0, 0, 0, false                                           
+        }                                                                       
+        i, indexed := c.Index()                                                 [23;27H(B[m[38;2;224;226;234m[48;2;79;82;88m[+]                                 26,25          11[2 q[6;25H[?25h[?25l[18B(B[m[38;2;179;246;192m[48;2;20;22;27m-- INSERT --(B[m[38;2;224;226;234m[48;2;20;22;27m [6;25Hhellouint8, bool) { return uint8(c & 0xff), c&^0xff == colorIndexed }[23;66H(B[m[38;2;224;226;234m[48;2;79;82;88m30[6 q[6;30H[?25h[?25l(B[m[38;2;224;226;234m[48;2;20;22;27m[18B            [23;66H(B[m[38;2;224;226;234m[48;2;79;82;88m29[2 q[6;29H[?25h[?25l[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27m^D[6;29H[?25h[?25l[24;70H  [1;22r[H[11M[r[12;1H        switch {                                                                
+        case !indexed:                                                          
+                return uint8(c >> 16 & 0xff), uint8(c >> 8 & 0xff), uint8(c & 0xff), true                                                                       
+        case i < basic(B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27ms:                                                   
+                return p[i][0], p[i][1], p[i][2], true                          
+        case i < 232:                                                           
+                i -= basic(B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27ms                                                
+                return cubeLevel(i / 36), cubeLevel(i / 6 % 6), cubeLevel(i % 6), true                                                                          
+        }                                                                       [23;63H(B[m[38;2;224;226;234m[48;2;79;82;88m36,21          16[6;21H[?25h[?25l[1;22r[H(B[m[38;2;224;226;234m[48;2;20;22;27m[M[r[22;1H        grey := 8 + 10*(i-232)                                                  [23;79H(B[m[38;2;224;226;234m[48;2;79;82;88m7[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27m^E[5;21H[?25h[?25l[24;70H  [1;22r[H[M[r[22;1H        return grey, grey, grey, true                                           [4;21H[?25h[?25l[24;70HG[4;21H[?25h[?25l[24;70H [H        return c.texts[char-clusterBase]
+}
+                                                                      [4;4Hwith is char with the mark r after it.[5;9H*clusters) with(char int32, r rune) int32 {      [6;9Htext := c.text(char) + string(r)[7;9Hif id, ok := c.ids[text]; ok {[8;9H        return id[9;9H}                      [10;9Hif len(c.texts) >= mostClusters || uniseg.GraphemeClusterCount(text) == 0 || len([]rune(text)) > clusterRunes {[12;24Hchar                                                     
+        }[14;9Hif c.ids == nil {    [15;17Hc.ids = map[string]int32{}            [16;9H}            [17;9Hid := int32(clusterBase + len(c.texts)) //nolint:gosec // mostClusters bounds it                                                                        
+        c.texts = append(c.texts, strings.Clone(text))[20;9Hc.ids[text] = id[21;9Hreturn id             
+}                                    [23;63H(B[m[38;2;224;226;234m[48;2;79;82;88m198,1          Bot[A[?25h[?25l
+
+(B[m[38;2;224;226;234m[48;2;20;22;27m:vsplit[2 q[?1002l[?1006l[24;1H[?25h[?25l[1;9Htext := c.text(char) + string(r)
+        if id, ok := c.ids[text]; ok {[3;17Hreturn id
+        }                               
+        if len(c.texts) >= mostClusters 
+|| uniseg.GraphemeClusterCount(text) == 
+0 || len([]rune(text)) > clusterRunes {[8;24Hchar[10;12Hc.ids == nil {              
+                c.ids = map[string]int32
+{}                         [14;10Hd := int32(clusterBase + len(c.
+texts)) //nolint:gosec // mostClusters b
+ounds it [17;9Hc.texts = append(c.texts, string
+s.Clone(text))[19;11Hids[text] = id                [20;9Hreturn id       
+}                
+(B[m[38;2;79;82;88m[48;2;20;22;27m~                                       [21A(B[m[38;2;224;226;234m[48;2;20;22;27m│[2;41H│[3;41H│[4;41H│[5;41H│[6;41H│[7;41H│[8;41H│[9;41H│[10;41H│[11;41H│[12;41H│[13;41H│[14;41H│[15;41H│[16;41H│[17;41H│[18;41H│[19;41H│[20;41H│[21;41H│[22;41H│[23;12H(B[m[38;2;224;226;234m[48;2;79;82;88m<ll.go [+] 198,1          Bot[1;50H(B[m[38;2;224;226;234m[48;2;20;22;27mif id, ok := c.ids[text]; ok {[2;58Hreturn id[3;50H}[4;50Hif len(c.texts) >= mostClusters[5;42H || uniseg.GraphemeClusterCount(text) =[6;42H= 0 || len([]rune(text)) > clusterRunes[7;43H{[8;58Hreturn char[9;50H}[10;42H        if c.ids == nil {             [11;58Hc.ids = map[string]int3[12;42H2{}[13;50H}[14;50Hid := int32(clusterBase + len(c[15;42H.texts)) //nolint:gosec // mostClusters[16;43Hbounds it[17;42H        c.texts = append(c.texts, strin[18;42Hgs.Clone(text))[19;42H        c.ids[text] = id[20;50Hreturn id[21;42H}[22;42H(B[m[38;2;79;82;88m[48;2;20;22;27m~                                      [23;42H(B[m[38;2;196;198;205m[48;2;44;46;51mlib/vt/cell.go [+]   198,1          Bot[2 q[?1002h[?1006h[A[A[?25h[?25l[24;70H(B[m[38;2;224;226;234m[48;2;20;22;27mgg[3A[?25h[?25l[24;70H  [Hpackage vt                              [2;9H                              
+import (                 [4;9H"strings"[5;9H                               
+        "github.com/rivo/uniseg"       
+)                                      [8;17H           
+// (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m is what a cell is drawn in: the[10;2Hterminal's own foreground or
+// background, one of its 256 colors, or
+ a color of its own.
+type (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m uint32[14;9H                                
+// Default is the terminal's own color; 
+it is the zero (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m.
+const Default (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m = 0                 
+              
+const (                 [20;9HcolorIndexed (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m = 1 << 24
+        colorTrue    (B[m[38;2;238;241;248m[48;2;107;83;0mColor(B[m[38;2;224;226;234m[48;2;20;22;27m = 2 << 24
+)                                       [23;24H(B[m[38;2;224;226;234m[48;2;79;82;88m,10           Top[1;10H[?25h

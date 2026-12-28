@@ -1,0 +1,24 @@
+package vt                              │        if id, ok := c.ids[text]; ok {
+                                        │                return id
+import (                                │        }
+        "strings"                       │        if len(c.texts) >= mostClusters
+                                        │ || uniseg.GraphemeClusterCount(text) =
+        "github.com/rivo/uniseg"        │= 0 || len([]rune(text)) > clusterRunes
+)                                       │ {
+                                        │                return char
+// Color is what a cell is drawn in: the│        }
+ terminal's own foreground or           │        if c.ids == nil {
+// background, one of its 256 colors, or│                c.ids = map[string]int3
+ a color of its own.                    │2{}
+type Color uint32                       │        }
+                                        │        id := int32(clusterBase + len(c
+// Default is the terminal's own color; │.texts)) //nolint:gosec // mostClusters
+it is the zero Color.                   │ bounds it
+const Default Color = 0                 │        c.texts = append(c.texts, strin
+                                        │gs.Clone(text))
+const (                                 │        c.ids[text] = id
+        colorIndexed Color = 1 << 24    │        return id
+        colorTrue    Color = 2 << 24    │}
+)                                       │~
+ @staggio  <ll.go [+] 1,10           Top lib/vt/cell.go [+]   198,1          Bot
+:vsplit

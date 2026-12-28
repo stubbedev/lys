@@ -1,0 +1,24 @@
+  1 package vt
+  2
+  3 import (
+  4         "strings"
+  5
+  6         "github.com/rivo/uniseg"
+  7 )
+  8
+  9 // Color is what a cell is drawn in: the terminal's own foreground or
+ 10 // background, one of its 256 colors, or a color of its own.
+ 11 type Color uint32
+lib/vt/cell.go [+]                                            1,10           Top
+  6         "github.com/rivo/uniseg"
+  7 )
+  8
+  9 // Color is what a cell is drawn in: the terminal's own foreground or
+ 10 // background, one of its 256 colors, or a color of its own.
+ 11 type Color uint32
+ 12
+ 13 // Default is the terminal's own color; it is the zero Color.
+ 14 const Default Color = 0
+ 15
+ @staggio  lib/vt/cell.go [+]                                 6,21-28         2%
+:split
