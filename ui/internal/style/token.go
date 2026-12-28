@@ -51,10 +51,11 @@ func (t token) ident(name string) bool { return t.kind == tkIdent && strings.Equ
 
 // tokenize lexes src into tokens. Comments fold into whitespace, so a
 // comment between two compound selectors still separates them; runs of
-// whitespace collapse into one tkWS token.
+// whitespace collapse into one tkWS token. The stylesheets hold a token
+// per 3.4 to 3.8 bytes, so one per three is room for all of them.
 func tokenize(src string) []token {
 	lx := lexer{src: src}
-	out := make([]token, 0, len(src)/4)
+	out := make([]token, 0, len(src)/3)
 	for {
 		t, ok := lx.next()
 		if !ok {
