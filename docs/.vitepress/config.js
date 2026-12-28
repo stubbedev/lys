@@ -127,7 +127,7 @@ const sections = [
   },
   {
     dir: 'ctl',
-    name: 'Ctl',
+    name: 'CLI',
     blurb: 'the desktop from a terminal',
     sidebar: [
       {

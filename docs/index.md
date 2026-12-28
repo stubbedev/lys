@@ -30,7 +30,7 @@ features:
     link: /wm/
     icon:
       src: /lys-wm.svg
-  - title: Ctl
+  - title: CLI
     details: lysctl does from a terminal, a script or a key what the desktop does with a click.
     link: /ctl/
     icon:
@@ -100,7 +100,7 @@ lysctl notification create "Tea is ready" --timeout 1m
 lysctl config set bar.location bottom
 ```
 
-Each of them has a button, a key or a page in Settings too. [Ctl](/ctl/) lists more.
+Each of them has a button, a key or a page in Settings too. The [CLI](/ctl/) lists more.
 
 ## The libraries
 

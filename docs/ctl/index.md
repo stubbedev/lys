@@ -1,4 +1,4 @@
-# Ctl
+# CLI
 
 `lysctl` does from a terminal, a script or a key what you do on the desktop with
 the mouse. Every command is a noun and a verb: `lysctl audio mute`.
