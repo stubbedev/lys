@@ -2,11 +2,11 @@ package contentindex
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -149,28 +149,6 @@ func TestASweepPagesThroughEveryDocumentOnce(t *testing.T) {
 // home directory's worth of text files.
 const planDocuments = 50_000
 
-func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
-	t.Helper()
-	rows, err := db.Query(`EXPLAIN QUERY PLAN `+query, args...)
-	if err != nil {
-		t.Fatalf("explain %s: %v", query, err)
-	}
-	defer func() { _ = rows.Close() }()
-	var lines []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		lines = append(lines, detail)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return strings.Join(lines, "\n")
-}
-
 func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 	if testbuild.Race {
 		t.Skip("seeding the index runs SQLite under the race detector for minutes, and the plans share no memory between goroutines; the test gate checks them")
@@ -206,7 +184,7 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 		{"search", searchSQL, []any{ParseQuery("invoice 12").match(), Files, 20}, []string{"SCAN document_text VIRTUAL TABLE INDEX", "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"total trigger", `UPDATE totals SET bytes = bytes + 1 WHERE id = 1`, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
 	} {
-		plan := queryPlan(t, s.db.Write, tc.query, tc.args...)
+		plan := sqlitedbtest.Plan(t, s.db.Write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
 			if !strings.Contains(plan, want) {

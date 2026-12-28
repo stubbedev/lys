@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -128,28 +129,6 @@ func TestNoOrderOfTwoChangesLosesOneInADatabase(t *testing.T) {
 	})
 }
 
-func plan(t *testing.T, db *sqlitedb.DB, query string, args ...any) string {
-	t.Helper()
-	rows, err := db.Read.QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+query, args...)
-	if err != nil {
-		t.Fatalf("explain %s: %v", query, err)
-	}
-	defer func() { _ = rows.Close() }()
-	var lines []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		lines = append(lines, detail)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return strings.Join(lines, "\n")
-}
-
 func TestEveryQueryUsesItsIndex(t *testing.T) {
 	db := database(t)
 	s := open(t, db, "work", shown{})
@@ -184,7 +163,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{editDropSQL, []any{1}, []string{"INTEGER PRIMARY KEY (rowid=?)"}},
 		{itemsDropSQL, []any{1, `["1"]`}, []string{"sync_items_by_id (collection=? AND id=?)"}},
 	} {
-		got := plan(t, db, tc.query, tc.args...)
+		got := sqlitedbtest.Plan(t, db.Read, tc.query, tc.args...)
 		for _, want := range tc.want {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s\nplan:\n%s\nwant %s", tc.query, got, want)

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/livedb"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -415,7 +416,7 @@ func TestHotQueriesUseTheirIndexes(t *testing.T) {
 		{"find", findSQL, []any{1}, []string{"SEARCH notifications USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"remove", removeSQL, []any{"[1, 2]"}, []string{"SEARCH notifications USING INTEGER PRIMARY KEY (rowid=?)"}},
 	} {
-		plan := queryPlan(t, st.db.Write, tc.query, tc.args...)
+		plan := sqlitedbtest.Plan(t, st.db.Write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
 			if !strings.Contains(plan, want) {
@@ -431,29 +432,6 @@ func TestHotQueriesUseTheirIndexes(t *testing.T) {
 			}
 		}
 	}
-}
-
-// queryPlan is EXPLAIN QUERY PLAN's detail column, one step a line.
-func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
-	t.Helper()
-	rows, err := db.Query(`EXPLAIN QUERY PLAN `+query, args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
-	var lines []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		lines = append(lines, detail)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return strings.Join(lines, "\n")
 }
 
 // oldSchema is the table as every lys-shell before the history was
@@ -508,7 +486,7 @@ func TestOpenMigratesTheOldSchema(t *testing.T) {
 		if !slices.Equal(names, []string{"notifications_expiry", "notifications_newest"}) {
 			t.Errorf("indexes = %v", names)
 		}
-		if plan := queryPlan(t, st.db.Write, olderSQL, int64(1), uint32(1), 50); !strings.Contains(plan, "notifications_newest") {
+		if plan := sqlitedbtest.Plan(t, st.db.Write, olderSQL, int64(1), uint32(1), 50); !strings.Contains(plan, "notifications_newest") {
 			t.Errorf("the migrated file does not page by the index:\n%s", plan)
 		}
 		got := stored(t, st)

@@ -653,23 +653,11 @@ func (s *Store) Thread(ctx context.Context, thread ThreadID, limit int) ([]Summa
 	return s.summaries(ctx, fmt.Sprintf("thread %d", thread), threadSQL, thread, limit)
 }
 
-func ftsQuery(terms string) (string, error) {
-	fields := strings.Fields(terms)
-	if len(fields) == 0 {
-		return "", errors.New("an empty search")
-	}
-	quoted := make([]string, len(fields))
-	for i, f := range fields {
-		quoted[i] = `"` + strings.ReplaceAll(f, `"`, `""`) + `"`
-	}
-	return strings.Join(quoted, " "), nil
-}
-
 func (s *Store) Search(ctx context.Context, terms string, f Filter, before MessageID, limit int) ([]Summary, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
-	q, err := ftsQuery(terms)
+	q, err := sqlitedb.MatchWords(terms)
 	if err != nil {
 		return nil, fmt.Errorf("search %q: %w", terms, err)
 	}
