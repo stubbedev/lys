@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -358,6 +359,7 @@ func renderTranscript(chat AIChat) string {
 
 func chatMessages(chat AIChat) []AIMessage {
 	out := make([]AIMessage, 0, len(chat.Messages))
+	var offered []string
 	for _, m := range chat.Messages {
 		switch m.Role {
 		case "user", "assistant", "tool":
@@ -367,7 +369,8 @@ func chatMessages(chat AIChat) []AIMessage {
 		if m.Role == "assistant" && m.Content == "" && len(m.ToolCalls) == 0 {
 			continue
 		}
-		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name, Pictures: m.Pictures}
+		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name, Pictures: m.Pictures, Added: newIn(m.Added, offered)}
+		offered = append(offered, msg.Added...)
 		if len(m.ToolCalls) > 0 {
 			msg.ToolCalls = make([]AIToolCall, len(m.ToolCalls))
 			for i, c := range m.ToolCalls {
@@ -388,6 +391,23 @@ func lastAssistant(chat AIChat) string {
 	return ""
 }
 
+// startsWith reports whether tools begins with all of before. A provider
+// refuses the reasoning in a reply once the tools it was made with changed.
+func startsWith(tools, before []AITool) bool {
+	return len(before) <= len(tools) && reflect.DeepEqual(tools[:len(before)], before)
+}
+
+// newIn is names, each once, but those in others.
+func newIn(names, others []string) []string {
+	var out []string
+	for _, name := range names {
+		if !slices.Contains(others, name) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
 	if p == nil || p.p == nil {
 		return aiConverseResult{}, errAINoProvider
@@ -395,6 +415,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 	msgs := slices.Clone(turn.Messages)
 	tools := aiToolbox{added: slices.Clone(turn.Tools), limit: p.maxTools}
 	var steps []AIChatMessage
+	var offered []AITool
 	publish := func() {
 		if onSteps != nil {
 			onSteps(cloneMessages(steps))
@@ -409,7 +430,13 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 				emit(delta.String())
 			}
 		}
-		resp, err := p.p.stream(ctx, msgs, tools.offered(), roundEmit)
+		before := offered
+		if offered = tools.offered(); !startsWith(offered, before) {
+			for i := range msgs {
+				msgs[i].Sent = nil
+			}
+		}
+		resp, err := p.p.stream(ctx, msgs, offered, roundEmit)
 		if err != nil {
 			return aiConverseResult{}, err
 		}
@@ -438,16 +465,18 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 		assistantText := strings.TrimSpace(content)
 		steps = append(steps, AIChatMessage{Role: "assistant", Content: assistantText, ToolCalls: chatCalls})
 		publish()
-		msgs = append(msgs, AIMessage{Role: "assistant", Content: assistantText, ToolCalls: calls})
+		msgs = append(msgs, AIMessage{Role: "assistant", Content: assistantText, ToolCalls: calls, Sent: resp.Sent})
 		for _, c := range chatCalls {
 			idx := len(steps)
 			steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: c.ID, Name: c.Name, Status: aiToolStatusRun})
 			publish()
 			status := aiToolStatusFail
 			var output, modelResult, text string
+			var firstOffered []string
 			var err error
 			if finds(c.Name) {
 				text, steps[idx].Added, err = tools.answer(c.Name, c.Arguments)
+				firstOffered = newIn(steps[idx].Added, tools.fitting(tools.added))
 				tools.added = append(tools.added, steps[idx].Added...)
 			} else {
 				text, err = a.callTool(ctx, c.Name, c.Arguments)
@@ -466,7 +495,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 			steps[idx].Status = status
 			steps[idx].Content = output
 			publish()
-			msgs = append(msgs, AIMessage{Role: "tool", Content: modelResult, ToolCallID: c.ID, Name: c.Name})
+			msgs = append(msgs, AIMessage{Role: "tool", Content: modelResult, ToolCallID: c.ID, Name: c.Name, Added: firstOffered})
 		}
 	}
 	return aiConverseResult{}, errors.New("too many AI tool calls")

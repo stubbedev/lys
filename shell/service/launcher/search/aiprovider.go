@@ -30,6 +30,12 @@ type AIMessage struct {
 	// Pictures are the paths of the pictures sent with a message of the
 	// user, each read as a request is made.
 	Pictures []string
+	// Added is the tools that the result of a call is the first to offer.
+	Added []string
+	// Sent is a reply as its provider wrote it, with the reasoning that only
+	// the provider can read. Without it the reply is sent back as its text and
+	// its calls.
+	Sent json.RawMessage
 }
 
 // AIToolCall is a tool call the model asked for.
@@ -116,10 +122,6 @@ func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools
 }
 
 func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]string) (*http.Response, error) {
-	configured, err := p.headers()
-	if err != nil {
-		return nil, err
-	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -129,10 +131,19 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 		return nil, err
 	}
 	req.Header.Set("Content-Type", mediatype.JSON)
+	return p.do(req, headers)
+}
+
+// do sends req with headers and those of the config.
+func (p *httpAIProvider) do(req *http.Request, headers map[string]string) (*http.Response, error) {
+	configured, err := p.headers()
+	if err != nil {
+		return nil, err
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	if chatID := AIChatIDFromContext(ctx); chatID != "" {
+	if chatID := AIChatIDFromContext(req.Context()); chatID != "" {
 		for _, name := range aiSessionHeaders {
 			req.Header.Set(name, aiSessionKey(chatID))
 		}
@@ -176,182 +187,6 @@ func (p *httpAIProvider) apiKey(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: no key in the Secret Service", errAIKeyMissing)
 	}
 	return key, nil
-}
-
-type aiAnthropicMessage struct {
-	Role    string `json:"role"`
-	Content any    `json:"content"`
-}
-
-type aiAnthropicTool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"input_schema"`
-}
-
-func anthropicMessages(messages []AIMessage) ([]aiAnthropicMessage, error) {
-	out := make([]aiAnthropicMessage, 0, len(messages))
-	for _, m := range messages {
-		switch m.Role {
-		case "tool":
-			out = append(out, aiAnthropicMessage{Role: "user", Content: []any{map[string]any{
-				"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content,
-			}}})
-		case "assistant":
-			if len(m.ToolCalls) == 0 {
-				out = append(out, aiAnthropicMessage{Role: "assistant", Content: m.Content})
-				continue
-			}
-			blocks := make([]any, 0, len(m.ToolCalls)+1)
-			if m.Content != "" {
-				blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
-			}
-			for _, c := range m.ToolCalls {
-				blocks = append(blocks, map[string]any{"type": "tool_use", "id": c.ID, "name": c.Name, "input": rawObject(c.Arguments)})
-			}
-			out = append(out, aiAnthropicMessage{Role: "assistant", Content: blocks})
-		default:
-			content, err := anthropicContent(m)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, aiAnthropicMessage{Role: "user", Content: content})
-		}
-	}
-	return out, nil
-}
-
-// anthropicContent is the content of m, a message of the user: its text,
-// or blocks for one with pictures.
-func anthropicContent(m AIMessage) (any, error) {
-	if len(m.Pictures) == 0 {
-		return m.Content, nil
-	}
-	blocks := make([]any, 0, len(m.Pictures)+1)
-	for _, path := range m.Pictures {
-		p, err := readSentPicture(path)
-		if err != nil {
-			return nil, err
-		}
-		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": p.mime, "data": p.data}})
-	}
-	if m.Content != "" {
-		blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
-	}
-	return blocks, nil
-}
-
-func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
-	key, err := p.apiKey(ctx)
-	if err != nil {
-		return AIMessage{}, err
-	}
-	sent, err := anthropicMessages(messages)
-	if err != nil {
-		return AIMessage{}, err
-	}
-	reqBody := struct {
-		Model     string               `json:"model"`
-		MaxTokens int                  `json:"max_tokens"`
-		Stream    bool                 `json:"stream"`
-		Messages  []aiAnthropicMessage `json:"messages"`
-		Tools     []aiAnthropicTool    `json:"tools,omitempty"`
-	}{Model: p.model, MaxTokens: aiMaxTokens, Stream: true, Messages: sent}
-	for _, t := range tools {
-		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
-	}
-	resp, err := p.post(ctx, reqBody, map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"})
-	if err != nil {
-		return AIMessage{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	type block struct {
-		kind  string
-		id    string
-		name  string
-		input json.RawMessage
-		args  strings.Builder
-	}
-	blocks := map[int]*block{}
-	text := strings.Builder{}
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 64<<10), aiMaxReplyBytes)
-	for scanner.Scan() {
-		data := eventData(scanner.Text())
-		if data == "" {
-			continue
-		}
-		var ev struct {
-			Type    string `json:"type"`
-			Index   int    `json:"index"`
-			Content struct {
-				Type  string          `json:"type"`
-				ID    string          `json:"id"`
-				Name  string          `json:"name"`
-				Input json.RawMessage `json:"input"`
-			} `json:"content_block"`
-			Delta struct {
-				Type        string `json:"type"`
-				Text        string `json:"text"`
-				PartialJSON string `json:"partial_json"`
-				StopReason  string `json:"stop_reason"`
-			} `json:"delta"`
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			return AIMessage{}, err
-		}
-		switch ev.Type {
-		case "content_block_start":
-			blocks[ev.Index] = &block{kind: ev.Content.Type, id: ev.Content.ID, name: ev.Content.Name, input: ev.Content.Input}
-		case "content_block_delta":
-			switch ev.Delta.Type {
-			case "text_delta":
-				if ev.Delta.Text != "" {
-					text.WriteString(ev.Delta.Text)
-					if emit != nil {
-						emit(ev.Delta.Text)
-					}
-				}
-			case "input_json_delta":
-				if b := blocks[ev.Index]; b != nil {
-					b.args.WriteString(ev.Delta.PartialJSON)
-				}
-			}
-		case "message_delta":
-			if err := aiEndings[ev.Delta.StopReason]; err != nil {
-				return AIMessage{}, err
-			}
-		case "error":
-			return AIMessage{}, &aiProviderError{said: ev.Error.Message}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return AIMessage{}, err
-	}
-	out := AIMessage{Role: "assistant", Content: text.String()}
-	indexes := make([]int, 0, len(blocks))
-	for i := range blocks {
-		indexes = append(indexes, i)
-	}
-	slicesSortInts(indexes)
-	for _, i := range indexes {
-		b := blocks[i]
-		if b.kind != "tool_use" {
-			continue
-		}
-		args := json.RawMessage(b.args.String())
-		if len(args) == 0 {
-			args = b.input
-		}
-		if len(args) == 0 {
-			args = json.RawMessage("{}")
-		}
-		out.ToolCalls = append(out.ToolCalls, AIToolCall{ID: b.id, Name: b.name, Arguments: args})
-	}
-	return out, nil
 }
 
 type aiOpenAIFunction struct {
