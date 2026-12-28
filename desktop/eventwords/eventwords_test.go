@@ -24,25 +24,38 @@ func TestARecurrenceIsSaidInTheReadersLanguage(t *testing.T) {
 		return In(l)
 	}
 	tokyo := time.FixedZone("UTC+9", 9*60*60)
-	for _, c := range []struct {
-		lang string
-		r    ical.Recurrence
-		want string
-	}{
-		{"de", ical.Recurrence{Every: ical.RepeatsWeekly, Interval: 2, Weekdays: []time.Weekday{time.Monday, time.Wednesday}, Until: time.Date(2026, 6, 30, 20, 0, 0, 0, time.UTC)}, "Alle 2 Wochen am Montag, Mittwoch bis 01.07.2026"},
-		{"de", ical.Recurrence{Every: ical.RepeatsMonthly, Interval: 1, Weekdays: []time.Weekday{time.Friday}, Nth: -1}, "Jeden Monat am letzten Freitag"},
-		{"de", ical.Recurrence{Every: ical.RepeatsDaily, Interval: 1, Count: 5}, "Jeden Tag 5-mal"},
-		{"de", ical.Recurrence{Every: ical.RepeatsCustom}, "Nach eigenem Zeitplan"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsWeekly, Interval: 1, Weekdays: []time.Weekday{time.Friday}}, "Every week on Friday"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsMonthly, Interval: 3, MonthDay: 15}, "Every 3 months on day 15"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsMonthly, Interval: 1, Weekdays: []time.Weekday{time.Tuesday}, Nth: 2}, "Every month on the second Tuesday"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsYearly, Interval: 1, Until: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), UntilDay: true}, "Every year until Jan 1, 2030"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsYearly, Interval: 1, Count: 1}, "Every year once"},
-		{"en-US", ical.Recurrence{Every: ical.RepeatsMonthly, Interval: 1, Weekdays: []time.Weekday{time.Tuesday}, Nth: 7}, "On a custom schedule"},
+	for _, c := range []struct{ lang, rule, want string }{
+		{"de", "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;UNTIL=20260630T200000Z", "Alle 2 Wochen am Montag, Mittwoch bis 01.07.2026"},
+		{"de", "FREQ=MONTHLY;BYDAY=-1FR", "Jeden Monat am letzten Freitag"},
+		{"de", "FREQ=DAILY;COUNT=5", "Jeden Tag 5-mal"},
+		{"de", "FREQ=HOURLY", "Nach eigenem Zeitplan"},
+		{"en-US", "FREQ=WEEKLY;BYDAY=FR;WKST=SU", "Every week on Friday"},
+		{"en-US", "FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=15", "Every 3 months on day 15"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=2TU", "Every month on the second Tuesday"},
+		{"en-US", "FREQ=YEARLY;UNTIL=20300101", "Every year until Jan 1, 2030"},
+		{"en-US", "FREQ=YEARLY;COUNT=1", "Every year once"},
+		{"en-US", "FREQ=YEARLY;BYMONTH=3;INTERVAL=4", "Every 4 years"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=7TU", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=MO,TU", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=1MO,3MO", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=1MO;BYSETPOS=1", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYDAY=1MO;BYMONTHDAY=3", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYMONTHDAY=-1", "On a custom schedule"},
+		{"en-US", "FREQ=MONTHLY;BYMONTHDAY=1,15", "On a custom schedule"},
+		{"en-US", "FREQ=YEARLY;BYMONTH=3,4", "On a custom schedule"},
+		{"en-US", "FREQ=YEARLY;BYDAY=20MO", "On a custom schedule"},
+		{"en-US", "FREQ=DAILY;BYDAY=MO", "On a custom schedule"},
+		{"en-US", "FREQ=DAILY;BYHOUR=9", "On a custom schedule"},
+		{"en-US", "", "On a custom schedule"},
 	} {
-		got := say(c.lang).Repeats(c.r, tokyo)
+		// A rule that does not read is the zero Rule.
+		r, err := ical.ParseRule(c.rule, tokyo)
+		if (err != nil) != (c.rule == "") {
+			t.Fatal(err)
+		}
+		got := say(c.lang).Repeats(r, tokyo)
 		if got != c.want || strings.ContainsAny(got, "\u2068\u2069") {
-			t.Errorf("%s says %+v as %q, want %q", c.lang, c.r, got, c.want)
+			t.Errorf("%s says %s as %q, want %q", c.lang, c.rule, got, c.want)
 		}
 	}
 }

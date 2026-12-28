@@ -46,6 +46,6 @@ func (shoutingWords) Localized(key string, entries map[string]string) string {
 	return cmp.Or(entries[key+"[en]"], entries[key])
 }
 
-func (shoutingWords) Repeats(r ical.Recurrence, _ *time.Location) string {
+func (shoutingWords) Repeats(r ical.Rule, _ *time.Location) string {
 	return "REPEATS " + strconv.Itoa(int(r.Every))
 }

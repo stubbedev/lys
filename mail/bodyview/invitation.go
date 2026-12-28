@@ -16,7 +16,7 @@ const maxCards = 10
 
 // invitationCards are the cards of an invitation's events, none for a message
 // without one, their times in zone.
-func invitationCards(calendar []byte, zone *time.Location, card func(ical.Event, *time.Location) body.Card) ([]body.Card, error) {
+func invitationCards(calendar []byte, zone *time.Location, card func(ical.Entry, *time.Location) body.Card) ([]body.Card, error) {
 	if calendar == nil {
 		return nil, nil
 	}
@@ -24,16 +24,17 @@ func invitationCards(calendar []byte, zone *time.Location, card func(ical.Event,
 	if err != nil {
 		return nil, fmt.Errorf("bodyview: the invitation of a message: %w", err)
 	}
-	cards := make([]body.Card, min(len(cal.Events), maxCards))
+	events := cal.Events()
+	cards := make([]body.Card, min(len(events), maxCards))
 	for i := range cards {
-		cards[i] = card(cal.Events[i], zone)
+		cards[i] = card(events[i], zone)
 	}
 	return cards, nil
 }
 
 // describedCard is summaryCard with what the event says, for a message that
 // says nothing itself.
-func describedCard(ev ical.Event, zone *time.Location) body.Card {
+func describedCard(ev ical.Entry, zone *time.Location) body.Card {
 	c := summaryCard(ev, zone)
 	if ev.Description != "" {
 		c.Lines = append(c.Lines, body.CardLine{Text: ev.Description})
@@ -41,7 +42,7 @@ func describedCard(ev ical.Event, zone *time.Location) body.Card {
 	return c
 }
 
-func summaryCard(ev ical.Event, zone *time.Location) body.Card {
+func summaryCard(ev ical.Entry, zone *time.Location) body.Card {
 	words := eventwords.In(shelllocale.Desktop())
 	c := body.Card{Title: ev.Summary}
 	add := func(label, text, href string) {
@@ -49,13 +50,13 @@ func summaryCard(ev ical.Event, zone *time.Location) body.Card {
 			c.Lines = append(c.Lines, body.CardLine{Label: words.Say(label), Text: text, Href: href})
 		}
 	}
-	if ev.Cancelled {
+	if ev.Cancelled() {
 		c.Lines = append(c.Lines, body.CardLine{Label: words.Say(eventwords.Cancelled)})
 	}
 	add(eventwords.When, ev.When(words, zone), "")
 	add(eventwords.Location, ev.Location, "")
-	if ev.Repeat != nil {
-		add(eventwords.Repeats, words.Repeats(*ev.Repeat, zone), "")
+	if ev.Rule != nil {
+		add(eventwords.Repeats, words.Repeats(*ev.Rule, zone), "")
 	}
 	if p := ev.Organizer; p != nil {
 		href := ""

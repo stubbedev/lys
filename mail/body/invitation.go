@@ -37,7 +37,7 @@ func (w *walker) invite(declared structured, data []byte, part string) {
 		return
 	}
 	text := utf8Text(declared, data)
-	if cal, err := ical.Read(text, time.UTC); err == nil && len(cal.Events) > 0 {
+	if cal, err := ical.Read(text, time.UTC); err == nil && len(cal.Events()) > 0 {
 		w.invited = invitation{text, part}
 	}
 }

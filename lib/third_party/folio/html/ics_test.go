@@ -2,7 +2,6 @@ package html
 
 import (
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,10 +15,10 @@ import (
 // to say.
 type recordingWords struct {
 	plainWords
-	seen *[]ical.Recurrence
+	seen *[]ical.Rule
 }
 
-func (w recordingWords) Repeats(r ical.Recurrence, zone *time.Location) string {
+func (w recordingWords) Repeats(r ical.Rule, zone *time.Location) string {
 	*w.seen = append(*w.seen, r)
 	return w.plainWords.Repeats(r, zone)
 }
@@ -31,7 +30,7 @@ func (w recordingWords) Repeats(r ical.Recurrence, zone *time.Location) string {
 // repeats, its organizer and attendees as links, its description with
 // its escapes undone and its link a link.
 func TestACalendarReadsAsItsEvents(t *testing.T) {
-	var seen []ical.Recurrence
+	var seen []ical.Rule
 	b := icaltest.Sample()
 	d, err := NewReaderWith(newByteReader(b), int64(len(b)), Options{Zone: time.UTC, Words: recordingWords{seen: &seen}})
 	if err != nil {
@@ -67,12 +66,8 @@ func TestACalendarReadsAsItsEvents(t *testing.T) {
 	if strings.Contains(links, "https://example.com/agenda.") {
 		t.Errorf("the description's link %s takes the full stop after it", links)
 	}
-	want := ical.Recurrence{
-		Rule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;UNTIL=20260630T000000Z", Every: ical.RepeatsWeekly, Interval: 2,
-		Weekdays: []time.Weekday{time.Monday, time.Wednesday}, Until: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
-	}
-	if len(seen) != 1 || !reflect.DeepEqual(seen[0], want) {
-		t.Errorf("the recurrences said are %+v, want %+v", seen, want)
+	if len(seen) != 1 || seen[0].String() != "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;UNTIL=20260630T000000Z" {
+		t.Errorf("the rules said are %+v, want the meeting's", seen)
 	}
 }
 

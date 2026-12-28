@@ -26,7 +26,7 @@ type Words interface {
 	// Day is a day, without its weekday, such as a birthday.
 	Day(t time.Time) string
 	// Repeats is how an event repeats, in the zone its times show in.
-	Repeats(r ical.Recurrence, zone *time.Location) string
+	Repeats(r ical.Rule, zone *time.Location) string
 	// Place is whose a contact's phone, address or other line is.
 	Place(p Place) string
 	// Localized is key's value among a group of a desktop entry's
@@ -138,4 +138,4 @@ func (plainWords) Place(p Place) string { return placeNames[p] }
 
 func (plainWords) Localized(key string, entries map[string]string) string { return entries[key] }
 
-func (plainWords) Repeats(r ical.Recurrence, _ *time.Location) string { return r.Rule }
+func (plainWords) Repeats(r ical.Rule, _ *time.Location) string { return r.String() }

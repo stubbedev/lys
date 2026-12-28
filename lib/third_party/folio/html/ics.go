@@ -32,11 +32,11 @@ func openCalendar(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	case err != nil:
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	title := cal.Name
-	if title == "" && len(cal.Events) > 0 {
-		title = cal.Events[0].Summary
+	title, events := cal.Name(), cal.Events()
+	if title == "" && len(events) > 0 {
+		title = events[0].Summary
 	}
-	page := calendarPage(title, cal.Events, o)
+	page := calendarPage(title, events, o)
 	item := Item{Path: htmlPath, Type: "text/html", Linear: true}
 	d := &Document{kind: KindCalendar, spine: []Item{item}, manifest: []Item{item}}
 	d.meta.Title = title
@@ -50,7 +50,7 @@ func openCalendar(r io.ReaderAt, size int64, o Options) (*Document, error) {
 }
 
 // calendarPage is the markup of a calendar's events.
-func calendarPage(title string, events []ical.Event, o Options) []byte {
+func calendarPage(title string, events []ical.Entry, o Options) []byte {
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>` + xhtml.EscapeString(title) + `</title></head><body>`)
 	for i, ev := range events {
@@ -64,20 +64,20 @@ func calendarPage(title string, events []ical.Event, o Options) []byte {
 				b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Label(l)) + `</b> ` + markup + "</div>")
 			}
 		}
-		if ev.Cancelled {
+		if ev.Cancelled() {
 			b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Label(LabelCancelled)) + "</b></div>")
 		}
 		row(LabelWhen, xhtml.EscapeString(ev.When(o.Words, o.Zone)))
 		row(LabelLocation, linkedText(ev.Location))
-		if ev.Repeat != nil {
-			row(LabelRepeats, xhtml.EscapeString(o.Words.Repeats(*ev.Repeat, o.Zone)))
+		if ev.Rule != nil {
+			row(LabelRepeats, xhtml.EscapeString(o.Words.Repeats(*ev.Rule, o.Zone)))
 		}
 		if ev.Organizer != nil {
 			row(LabelOrganizer, personMarkup(*ev.Organizer))
 		}
 		people := make([]string, len(ev.Attendees))
 		for i, a := range ev.Attendees {
-			people[i] = personMarkup(a)
+			people[i] = personMarkup(a.Person)
 		}
 		row(LabelAttendees, strings.Join(people, ", "))
 		if ev.Description != "" {
