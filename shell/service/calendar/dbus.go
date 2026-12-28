@@ -3,6 +3,7 @@ package calendar
 import (
 	"time"
 
+	"github.com/stubbedev/lys/calendar/meeting"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
 )
@@ -29,7 +30,7 @@ func (s served) Between(from, until time.Time) []calendaripc.Event {
 	occurrences := s.Store.Between(from, until)
 	events := make([]calendaripc.Event, len(occurrences))
 	for i, o := range occurrences {
-		link, _ := MeetingLinkOf(o)
+		link := meeting.Of(o.Location, o.URL, o.Description)
 		attendees := make([]calendaripc.Attendee, len(o.Attendees))
 		for j, a := range o.Attendees {
 			attendees[j] = calendaripc.Attendee{Name: a.Name, Address: a.Addr}

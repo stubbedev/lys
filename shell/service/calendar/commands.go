@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"github.com/stubbedev/lys/calendar/meeting"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -34,8 +35,8 @@ type Command struct {
 // then Open in Calendar App.
 func Commands(o Occurrence) []Command {
 	open := OpenInApp(o)
-	link, ok := MeetingLinkOf(o)
-	if !ok {
+	link := meeting.Of(o.Location, o.URL, o.Description)
+	if link.URL == "" {
 		return []Command{open}
 	}
 	return []Command{

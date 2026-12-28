@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/meeting"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -67,7 +69,7 @@ func (*CalendarSource) Immediate() {}
 // when it has one, and whether it is a call about to start.
 type calendarEvent struct {
 	calendar.Occurrence
-	link      calendar.MeetingLink
+	link      calendarapi.Call
 	hasLink   bool
 	suggested bool
 }
@@ -113,7 +115,8 @@ func agendaEntry(events []Entry) Entry {
 // eventEntry is o's row as of now.
 func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry {
 	ev := calendarEvent{Occurrence: o}
-	ev.link, ev.hasLink = calendar.MeetingLinkOf(o)
+	ev.link = meeting.Of(o.Location, o.URL, o.Description)
+	ev.hasLink = ev.link.URL != ""
 	ev.suggested = ev.hasLink && !o.AllDay && !now.Before(o.Start.Add(-meetingLead)) && now.Before(o.Start.Add(meetingGrace))
 	when := eventWhen(o, now)
 	var keywords strings.Builder

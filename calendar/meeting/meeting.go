@@ -1,22 +1,24 @@
-package calendar
+// Package meeting finds the video call that an event is in.
+package meeting
 
 import (
 	"net/url"
 	"strings"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
-// meetingService is a video call service whose join links an event's
+// service is a video call service whose join links an event's
 // text carries: its name and whether a link's host and path are one.
-type meetingService struct {
+type service struct {
 	name  string
 	joins func(host, path string) bool
 }
 
-// meetingServices are the services Join opens, in the order a text's
+// services are the services Join opens, in the order a text's
 // links are tried against them.
-var meetingServices = []meetingService{
+var services = []service{
 	{"Google Meet", func(host, path string) bool { return host == "meet.google.com" && len(path) > 1 }},
 	{"Microsoft Teams", func(host, path string) bool {
 		switch host {
@@ -41,24 +43,14 @@ func hostUnder(host, domain string) bool {
 	return host == domain || strings.HasSuffix(host, "."+domain)
 }
 
-// MeetingLink is a join link and the service it joins.
-type MeetingLink struct {
-	URL, Service string
-}
-
-// MeetingLinkOf is o's join link: the first of a known service in its
-// location, its URL, then its description.
-func MeetingLinkOf(o Occurrence) (MeetingLink, bool) {
-	return findMeetingLink(o.Location, o.URL, o.Description)
-}
-
 // linkEnds are what ends a link written in prose: space, and the marks
 // that wrap one (<https://…>, "https://…", (https://…)).
 const linkEnds = " \t\r\n<>\"'()[]"
 
-// findMeetingLink is the first join link of a known service in texts,
-// read in order: an event's location, its URL, its description.
-func findMeetingLink(texts ...string) (MeetingLink, bool) {
+// Of is the first link that joins a call of a known service in texts, read in
+// order: an event's location, its URL, its description. It is the zero Call
+// for none.
+func Of(texts ...string) calendarapi.Call {
 	for _, text := range texts {
 		for rest := text; ; {
 			at := strings.Index(rest, urischeme.HTTPS)
@@ -72,25 +64,25 @@ func findMeetingLink(texts ...string) (MeetingLink, bool) {
 			}
 			raw := strings.TrimRight(rest[:end], ".,;:!?")
 			rest = rest[end:]
-			if link, ok := meetingLinkOf(raw); ok {
-				return link, true
+			if call, ok := callOf(raw); ok {
+				return call
 			}
 		}
 	}
-	return MeetingLink{}, false
+	return calendarapi.Call{}
 }
 
-// meetingLinkOf is raw as a join link, when a known service's.
-func meetingLinkOf(raw string) (MeetingLink, bool) {
+// callOf is what raw joins, when it is a known service's.
+func callOf(raw string) (calendarapi.Call, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" {
-		return MeetingLink{}, false
+		return calendarapi.Call{}, false
 	}
 	host := strings.ToLower(u.Hostname())
-	for _, s := range meetingServices {
+	for _, s := range services {
 		if s.joins(host, u.Path) {
-			return MeetingLink{URL: raw, Service: s.name}, true
+			return calendarapi.Call{URL: raw, Service: s.name}, true
 		}
 	}
-	return MeetingLink{}, false
+	return calendarapi.Call{}, false
 }
