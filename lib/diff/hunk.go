@@ -69,8 +69,13 @@ func (d *Diff) Patch(before, after string, context int) string {
 	if len(d.Changes) == 0 {
 		return ""
 	}
+	return fmt.Sprintf("--- %s\n+++ %s\n", before, after) + d.Unified(context)
+}
+
+// Unified is the hunks of a patch without the names of its files, for a
+// reader who knows which file changed; "" for equal texts.
+func (d *Diff) Unified(context int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "--- %s\n+++ %s\n", before, after)
 	put := func(mark byte, lines []string) {
 		for _, l := range lines {
 			b.WriteByte(mark)

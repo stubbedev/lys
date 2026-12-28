@@ -179,8 +179,12 @@ func TestPatch(t *testing.T) {
 	if got := d.Patch("old", "new", 3); got != want {
 		t.Errorf("patch = %q, want %q", got, want)
 	}
-	if got := Lines("a", "a").Patch("old", "new", 3); got != "" {
-		t.Errorf("patch of equal texts = %q", got)
+	if got, hunks := d.Unified(3), strings.TrimPrefix(want, "--- old\n+++ new\n"); got != hunks {
+		t.Errorf("unified = %q, want %q", got, hunks)
+	}
+	equal := Lines("a", "a")
+	if patch, unified := equal.Patch("old", "new", 3), equal.Unified(3); patch != "" || unified != "" {
+		t.Errorf("equal texts make the patch %q and the hunks %q", patch, unified)
 	}
 	if got := Lines("", "a\n").Hunks(3)[0].Header(); got != "@@ -0,0 +1 @@" {
 		t.Errorf("header of a new file = %q", got)
