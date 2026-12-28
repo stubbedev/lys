@@ -1,0 +1,149 @@
+// Package daemon puts the agents' service together: the sessions, the models
+// the user has set up, the tools and the socket.
+package daemon
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsock"
+	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/models"
+	"github.com/stubbedev/lys/agents/prompt"
+	"github.com/stubbedev/lys/agents/session"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/dialog"
+	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/tool/shell"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/posixsh"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/usersock"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/secrets/client"
+)
+
+const busTimeout = 5 * time.Second
+
+// Logf writes a line of the log.
+type Logf func(format string, args ...any)
+
+// logger is a Logf as mcp takes one.
+type logger struct{ logf Logf }
+
+func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
+
+// Kits are the tools of every session. Those of language servers, MCP
+// servers, skills and subagents join them here.
+func Kits() tool.Kit { return tool.Join(files.Kit(), shell.Kit(time.Now), dialog.Kit()) }
+
+// Run serves the sessions of the user of env until ctx ends. The commands of
+// a workspace that was opened without an environment have environ.
+func Run(ctx context.Context, env xdg.Env, environ []string, logf Logf) (err error) {
+	path, err := agentsock.SocketPath(env)
+	if err != nil {
+		return err
+	}
+	// The socket comes first: whoever holds it owns what is stored, and only
+	// they may recover what another service left.
+	ln, err := usersock.Listen(path, logf)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ln.Close() }()
+	dir, err := store.Dir(env)
+	if err != nil {
+		return err
+	}
+	stored, err := store.Open(store.Path(dir))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, stored.Close()) }()
+	settings, err := config.Open(env)
+	if err != nil {
+		return fmt.Errorf("read the configuration of lys: %w", err)
+	}
+	defer settings.Close()
+	keys := &keys{ctx: ctx}
+	defer func() { err = errors.Join(err, keys.close()) }()
+	service, err := session.Open(ctx, session.Deps{
+		Store:        stored,
+		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
+		Kit:          Kits(),
+		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
+		Instructions: instructions(env),
+		Scratch:      filepath.Join(dir, "scratch"),
+		Environ:      environ,
+		Now:          time.Now,
+		NewID:        newID,
+		Logf:         logf,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, service.Close()) }()
+	agentsock.NewServer(service, logf).Serve(ctx, ln)
+	return nil
+}
+
+const idLength = 16
+
+func newID() string { return strings.ToLower(rand.Text()[:idLength]) }
+
+func instructions(env xdg.Env) func(root string) ([]string, error) {
+	return func(root string) ([]string, error) {
+		home, _ := env.Home()
+		return prompt.System(prompt.Facts{Root: root, Home: home, Now: time.Now(), OS: runtime.GOOS, Shell: posixsh.Path})
+	}
+}
+
+// keys reads the API keys from the Secret Service. It connects when the first
+// one is asked for, as a local model needs none.
+type keys struct {
+	ctx context.Context
+
+	mu   sync.Mutex
+	conn *dbus.Conn
+}
+
+func (k *keys) lookup(ctx context.Context, provider string) (string, error) {
+	conn, err := k.connect()
+	if err != nil {
+		return "", err
+	}
+	return config.LookupAIProviderKey(ctx, client.NewKeychain(conn), provider)
+}
+
+func (k *keys) connect() (*dbus.Conn, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.conn != nil && k.conn.Connected() {
+		return k.conn, nil
+	}
+	conn, err := dbusx.DialSession(k.ctx, busTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("reach the Secret Service: %w", err)
+	}
+	k.conn = conn
+	return conn, nil
+}
+
+func (k *keys) close() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.conn == nil {
+		return nil
+	}
+	return k.conn.Close()
+}

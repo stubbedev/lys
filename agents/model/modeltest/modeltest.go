@@ -132,13 +132,41 @@ func (m *Model) Stream(ctx context.Context, req model.Request, sink model.Sink) 
 	return model.Reply{Parts: a.Parts, Stop: a.stop(), Usage: a.Usage, Sent: &model.Sent{Origin: "script", Content: content}}, nil
 }
 
-// Ollama serves the script of m as an Ollama server would.
-func Ollama(m *Model) http.Handler {
+// Ollama serves the scripts of models, by their names, as an Ollama server
+// would. What their requests hold is the text of the messages and the tools.
+func Ollama(models map[string]*Model) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		var asked struct {
+			Model    string `json:"model"`
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+			Tools []struct {
+				Function model.Tool `json:"function"`
+			} `json:"tools"`
+		}
+		body, err := io.ReadAll(r.Body)
+		if err == nil {
+			err = json.Unmarshal(body, &asked)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		a := m.take(model.Request{})
+		m, ok := models[asked.Model]
+		if !ok {
+			http.Error(w, "no model "+asked.Model, http.StatusNotFound)
+			return
+		}
+		var req model.Request
+		for _, t := range asked.Tools {
+			req.Tools = append(req.Tools, t.Function)
+		}
+		for _, said := range asked.Messages {
+			req.Messages = append(req.Messages, model.Message{Role: model.Role(said.Role), Parts: agentsapi.Parts{agentsapi.Text{Text: said.Content}}})
+		}
+		a := m.take(req)
 		if a.Err != nil {
 			http.Error(w, a.Err.Error(), http.StatusBadRequest)
 			return
@@ -160,6 +188,9 @@ func Ollama(m *Model) http.Handler {
 			_ = lines.Encode(map[string]any{"message": message})
 		}
 		_ = http.NewResponseController(w).Flush()
+		if a.Told != nil {
+			close(a.Told)
+		}
 		if a.Hold != nil {
 			select {
 			case <-r.Context().Done():
