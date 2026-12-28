@@ -2,12 +2,12 @@
 layout: home
 
 hero:
-  name: lys-splash
-  text: A boot splash in place of Plymouth
-  tagline: One static Go binary that starts in the initrd, draws on every output, asks for disk passwords, survives the switch to the real root and hands its last frame to the display manager.
+  name: Splash
+  text: A quiet screen from power-on to login
+  tagline: Shows a logo and progress while the computer starts, asks for disk passwords, and fades into the login screen. Takes the place of Plymouth.
   image:
     src: /lys-splash.svg
-    alt: lys-splash
+    alt: Splash
   actions:
     - theme: brand
       text: Get started
@@ -20,14 +20,17 @@ hero:
       link: https://github.com/stubbedev/lys/tree/main/splash
 
 features:
-  - title: plymouthd's protocol
-    details: Listens on plymouthd's socket and answers to plymouth's command line, so systemd, its password agents and cryptsetup's scripts work unchanged.
-  - title: Self-contained
-    details: Static, pure Go, with theme, font and logo embedded. The initrd needs no libraries for it.
+  - title: Your colours
+    details: Colours, logo and throbber in one short file, or your computer maker's own logo.
+    link: /splash/guide/configuration
   - title: Disk passwords
-    details: A password typed once is tried on the next disk. Without a display the prompts are text on the console.
-  - title: Every output
-    details: Firmware framebuffer to native driver, with the firmware's logo, panel rotation and HiDPI scale.
-  - title: Flicker-free hand-over
-    details: A display manager takes the cards while the frame is on screen; the splash exits behind it.
+    details: A password typed once is tried on the next disk. Without a display it asks on the console.
+    link: /splash/guide/getting-started#unlock-a-disk
+  - title: Every display
+    details: All of them at once, with rotated panels and high resolutions handled.
+  - title: No flicker at login
+    details: The login screen fades in over the splash's last picture.
+  - title: Works where Plymouth did
+    details: Answers Plymouth's own commands, so systemd and cryptsetup's scripts work unchanged.
+    link: /splash/guide/command-line
 ---

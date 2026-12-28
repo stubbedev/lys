@@ -1,8 +1,14 @@
 # How it works
 
-lys-secrets is a separate process with no UI code. It serves
-`org.freedesktop.secrets` and `dev.stubbe.lys.Vault1`, the unlock socket, and
-optionally an SSH agent. `lys-secrets pinentry` is a GnuPG pinentry.
+Secrets is a separate process with no UI code. It serves two D-Bus names, the
+unlock socket, and optionally an SSH agent:
+
+- `org.freedesktop.secrets`, the Secret Service API, for libsecret
+  (`secret-tool`), Chromium and Electron apps, `git-credential-libsecret`,
+  python-secretstorage and Shell's Secret portal.
+- `dev.stubbe.lys.Vault1`, your Bitwarden vault, for Shell.
+
+The systemd user unit is `Type=dbus`, wanted by `graphical-session.target`. `lys-secrets pinentry` is a GnuPG pinentry.
 
 ## Bus names
 
@@ -11,7 +17,7 @@ queues for or replaces an owner.
 
 | Already owned | Result |
 | --- | --- |
-| `dev.stubbe.lys.Vault1` (another lys-secrets) | Logs the owner and exits |
+| `dev.stubbe.lys.Vault1` (another `lys-secrets`) | Logs the owner and exits |
 | `org.freedesktop.secrets` (another provider) | Logs the owner and serves only the vault: no unlock socket, no SSH agent |
 
 The unit stops with the graphical session. Exiting locks every collection and the
@@ -35,7 +41,7 @@ if taken).
 
 | Source | Behaviour |
 | --- | --- |
-| lys-login (greeter and lock screen) | Sends the verified password over the [unlock socket](/secrets/guide/security#unlock-socket). The first time, creates `login` with it and points `default` at it if unset |
+| Login (greeter and lock screen) | Sends the verified password over the [unlock socket](/secrets/guide/security#unlock-socket). The first time, creates `login` with it and points `default` at it if unset |
 | `--unlock-fd N` | Same, from an inherited descriptor, for a launcher that has the password |
 | Anything else | Asks through the desktop's password dialog. Wrong password asks again; cancel leaves it locked |
 
@@ -47,7 +53,7 @@ while a change is being written stays locked and holds the change.
 
 ### Login password changes
 
-When lys-login sends a password that does not open `login`, lys-secrets keeps it in
+When Login sends a password that does not open `login`, Secrets keeps it in
 locked memory and asks once for the previous password:
 
 - **Update** opens `login` with the previous password and re-encrypts it under the
@@ -89,7 +95,7 @@ triggers.
 
 ## SSH agent
 
-With `--ssh-agent`, lys-secrets serves the SSH agent protocol on
+With `--ssh-agent`, Secrets serves the SSH agent protocol on
 `$XDG_RUNTIME_DIR/lys-secrets/ssh`. It sets `SSH_AUTH_SOCK` in the systemd user
 manager and D-Bus activation environments and unsets it in systemd on exit. The Nix
 modules also export it for login shells.
@@ -108,13 +114,8 @@ modules also export it for login shells.
 ## GnuPG pinentry
 
 `pinentry-lys` (or `lys-secrets pinentry`) speaks the Assuan pinentry protocol on
-stdin/stdout and asks through the desktop's dialog. In `~/.gnupg/gpg-agent.conf`:
-
-```
-pinentry-program /usr/bin/pinentry-lys
-```
-
-then `gpgconf --kill gpg-agent`. The Nix option `pinentry.enable` does this.
+stdin/stdout and asks through the desktop's dialog
+([setting it up](/secrets/guide/ssh-and-gnupg#use-it-for-gnupg)).
 
 - When gpg-agent allows external caching, the dialog offers **Remember in the
   login keyring** (ticked). Remembered passphrases are `login` items with
@@ -129,13 +130,13 @@ then `gpgconf --kill gpg-agent`. The Nix option `pinentry.enable` does this.
 
 The test suite runs the real service against `secret-tool`, python-secretstorage
 (DH session), Chromium's password store and git's libsecret credential helper.
-Flatpak apps go through the Secret portal; lys-shell's portal stores their per-app
+Flatpak apps go through the Secret portal; Shell's portal stores their per-app
 master secrets in the default collection.
 
 ## Bitwarden vault
 
-lys-secrets logs in to bitwarden.com, bitwarden.eu, a self-hosted server or
-Vaultwarden. lys-shell's vault dropdown, launcher mode and NetworkManager secret
+Secrets logs in to bitwarden.com, bitwarden.eu, a self-hosted server or
+Vaultwarden. Shell's vault dropdown, launcher mode and NetworkManager secret
 agent use it over `dev.stubbe.lys.Vault1`.
 
 It keeps only the session: the account on disk and the renewing credential (refresh
@@ -143,6 +144,23 @@ token, or the API key for API-key logins) in the default collection; see
 [Bitwarden vault security](/secrets/guide/security#bitwarden-vault). After a restart the
 vault is locked and opens with the master password alone. Every unlock syncs from
 the server, so the vault cannot open offline.
+
+### The `bitwarden` collection
+
+With a folder set, libsecret clients see its logins while the vault is open:
+
+```sh
+secret-tool lookup username sam
+```
+
+- Secret: the password.
+- Attributes: `xdg:schema` (`dev.stubbe.lys.Bitwarden.Login`), `bitwarden:id`,
+  `name`, and where present `username`, `uri` (the first) and `folder`.
+- Only logins that have a password, decrypted fully, and are not behind
+  Bitwarden's master password reprompt are shown.
+- While the vault is locked the collection is locked and empty; searches find
+  nothing and do not prompt. Unlocking it asks for the master password.
+- Creating, changing or deleting items is refused.
 
 ### `dev.stubbe.lys.Vault1`
 

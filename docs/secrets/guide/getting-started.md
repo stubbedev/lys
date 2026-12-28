@@ -1,64 +1,57 @@
 # Getting started
 
-lys-secrets serves two D-Bus names:
+Secrets keeps the passwords your apps save, encrypted, and opens them when you log
+in. Browsers, git, mail and other apps find it by themselves, through the
+[Secret Service](https://specifications.freedesktop.org/secret-service-spec/latest/).
 
-- `org.freedesktop.secrets`, the
-  [Secret Service API](https://specifications.freedesktop.org/secret-service-spec/latest/),
-  for libsecret (`secret-tool`), Chromium and Electron apps,
-  `git-credential-libsecret`, python-secretstorage and lys-shell's Secret portal.
-- `dev.stubbe.lys.Vault1`, your Bitwarden vault, for lys-shell.
-
-## Requirements
-
-- A D-Bus session bus and a systemd user session.
-- No other owner of `org.freedesktop.secrets`. If another provider holds it,
-  lys-secrets serves only the vault; see
-  [Bus names](/secrets/guide/how-it-works#bus-names). Existing gnome-keyring keyrings are
-  not imported.
-- lys-shell, or another owner of `dev.stubbe.lys.Shell1` that serves
-  `dev.stubbe.lys.PortalDialogs1`, for password prompts. Without one, a prompt fails, is logged, and the client sees it as
-  dismissed. Unlocking through lys-login or `--unlock-fd` needs no dialog.
+<Shot name="settings-passwords" alt="The Passwords page of Settings with the login keyring and its items" />
 
 ## Install
 
-[Install](/install/) covers the flake and the packages for the whole desktop.
-Every route installs the `lys-secrets` binary, the user unit
-`lys-secrets.service` (`Type=dbus`, wanted by `graphical-session.target`) and
-D-Bus activation files for both names.
+[The whole desktop](/install/) has it already. On its own:
 
 ### NixOS
 
-Import `lys.nixosModules.lys-secrets` and set
-`services.lys-secrets.enable = true;`. Evaluation fails if `services.gnome.gnome-keyring.enable` is also set, or if
+```nix
+imports = [inputs.lys.nixosModules.lys-secrets];
+services.lys-secrets.enable = true;
+```
+
+Evaluation fails if `services.gnome.gnome-keyring.enable` is also set, or if
 `sshAgent.enable` and `programs.ssh.startAgent` are both set.
 
 ### home-manager
 
-Import `lys.homeModules.lys-secrets` and set
-`services.lys-secrets.enable = true;`. It installs the unit, activation files and
-a drop-in with the configured flags. It does not check for gnome-keyring.
+```nix
+imports = [inputs.lys.homeModules.lys-secrets];
+services.lys-secrets.enable = true;
+```
 
-Options for both modules: [Nix options](/secrets/guide/configuration#nix-options).
+It does not check for gnome-keyring; turn that off yourself. Both modules have the
+same [options](/secrets/guide/configuration#nix-options).
 
 ### Debian, Ubuntu, Fedora
 
 Install the `.deb` or `.rpm` from the
-[latest release](https://github.com/stubbedev/lys/releases/latest), then
-`systemctl --user enable --now lys-secrets`. A package installs `/usr/bin/lys-secrets`, the `/usr/bin/pinentry-lys` link, the
-user unit, and the activation files under `/usr/share/lys-secrets/`. It enables
-nothing. For on-demand activation, copy the activation files:
+[latest release](https://github.com/stubbedev/lys/releases/latest), then:
+
+```sh
+systemctl --user enable --now lys-secrets
+```
+
+::: details Start it when an app first asks
+Copy the D-Bus activation files:
 
 ```sh
 install -D -m 0644 -t ~/.local/share/dbus-1/services/ \
   /usr/share/lys-secrets/org.freedesktop.secrets.service \
   /usr/share/lys-secrets/dev.stubbe.lys.Vault1.service
 ```
+:::
 
 ### Other distributions
 
-`lys-secrets-<version>-<arch>-linux.tar.gz` (`x86_64` or `aarch64`) holds the
-static binary, licence, unit and activation files. The unit and activation files
-expect `/usr/bin/lys-secrets`:
+From the archive of the release (`x86_64` or `aarch64`):
 
 ```sh
 tar xzf lys-secrets-<version>-<arch>-linux.tar.gz
@@ -69,26 +62,56 @@ systemctl --user daemon-reload
 systemctl --user enable --now lys-secrets
 ```
 
-The unit may go in `~/.config/systemd/user/` instead. Copy the activation files
-as above. The archive has no `pinentry-lys` link; use `lys-secrets pinentry` or
-create the link.
+::: details More about the archive
+It holds the static binary, licence, unit and D-Bus activation files. The unit and
+activation files expect `/usr/bin/lys-secrets`. The unit may go in
+`~/.config/systemd/user/` instead, and the activation files where the packages'
+go, above. There is no `pinentry-lys` link; use `lys-secrets pinentry` or create
+the link.
+:::
 
 ## Check it
 
 ```sh
-busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.DBus.Peer Ping
 journalctl --user -u lys-secrets -b
 ```
 
-The log says `serving org.freedesktop.secrets and dev.stubbe.lys.Vault1`, or
-`org.freedesktop.secrets is already served by <owner>` when another provider
-holds the name.
+The log says `serving org.freedesktop.secrets and dev.stubbe.lys.Vault1`. If it
+says `org.freedesktop.secrets is already served by <owner>`, turn that other
+keyring off; until then only the Bitwarden vault works.
 
-## First secret
+::: warning Passwords in gnome-keyring are not imported
+Your apps ask for theirs again once Secrets has taken over.
+:::
 
-Log in through lys-login or unlock at its lock screen. This creates the `login`
-collection with your session password and points `default` at it if `default` is
-unset.
+## Open the keyring
+
+Log in through [Login](/login/), or unlock its lock screen, with your password.
+The first time, that creates the `login` keyring with the same password, and your
+apps save to it. From then on, logging in opens it.
+
+With another login manager, the keyring asks for its password when an app first
+needs it.
+
+::: details An app saved something before the first login through Login
+Secrets then asks for a new password and creates a separate default keyring. Your
+session password does not open that one, and a later `login` keyring does not
+take over as the default.
+:::
+
+## See, add and delete passwords
+
+Settings' **Passwords** page lists every keyring and its items: show, copy, add or
+delete one, lock a keyring, or change its password. In a terminal:
+
+```sh
+lysctl secret list
+lysctl secret set "Router" -     # asks for the password
+lysctl secret get "Router"
+lysctl secret remove "Router"
+```
+
+Programs written for the Secret Service work too:
 
 ```sh
 secret-tool store --label='An example' app example
@@ -96,13 +119,61 @@ secret-tool lookup app example
 secret-tool clear app example
 ```
 
-If a client creates the default collection before `login` exists, lys-secrets
-asks for a new password for it. The session password does not open that
-collection, and a later `login` collection does not take over `default`.
+## Change your password
 
-## Bitwarden
+Change your login password on Settings' **Users** page and the keyring follows.
 
-Log in from lys-shell's
-[bitwarden module](/shell/config/modules/bitwarden).
-lys-secrets has no login command. To expose one vault folder to libsecret clients,
-set [`--vault-collection-folder`](/secrets/guide/configuration#flags).
+After `passwd` it cannot: at the next login or unlock, Secrets asks once for the
+previous password. Press **Update** to carry the keyring over. **Keep the old
+password** leaves it as it is.
+
+To change only a keyring's password, use **Change Password…** on the
+**Passwords** page.
+
+## Lock it when you step away
+
+An open keyring stays open until you log out. To close it with the screen, or
+after a while without use:
+
+::: code-group
+
+```nix [NixOS, home-manager]
+services.lys-secrets.collections = {
+  lockOnScreenLock = true;
+  lockAfter = 30; # minutes
+};
+```
+
+```ini [Packages]
+# systemctl --user edit lys-secrets; keep every flag you use on the last line
+[Service]
+ExecStart=
+ExecStart=/usr/bin/lys-secrets --collection-lock-on-screen-lock --collection-lock-after=30m
+```
+
+:::
+
+With Login, unlocking the screen opens it again.
+
+## Ask before a program reads another's password
+
+By default any program you run can read every password in an open keyring. With
+`collections.confirmForeignReads = true;` (`--confirm-foreign-reads`), Secrets
+asks before a program reads what another one stored. See
+[Confirming reads](/secrets/guide/security#confirming-reads) for what that does
+and does not stop.
+
+## Next
+
+- [SSH and GnuPG](/secrets/guide/ssh-and-gnupg): type each key's passphrase once.
+- [Bitwarden](/secrets/guide/bitwarden): your vault in the bar and the launcher.
+- [Options](/secrets/guide/configuration): every flag and Nix option.
+
+## What it needs
+
+- A D-Bus session bus and a systemd user session.
+- No other owner of `org.freedesktop.secrets`; see
+  [Bus names](/secrets/guide/how-it-works#bus-names).
+- [Shell](/shell/) for the password dialogs. Without it a prompt fails, is
+  logged, and the app sees it as dismissed. Unlocking through Login needs no
+  dialog.

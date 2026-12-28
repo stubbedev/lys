@@ -2,12 +2,12 @@
 layout: home
 
 hero:
-  name: lys-secrets
-  text: The Secret Service for a lys desktop
-  tagline: Serves org.freedesktop.secrets and your Bitwarden vault from one small process.
+  name: Secrets
+  text: Your passwords, behind one login
+  tagline: Keeps the passwords and keys your apps save, opens them when you log in, and holds your Bitwarden vault.
   image:
     src: /lys-secrets.svg
-    alt: lys-secrets
+    alt: Secrets
   actions:
     - theme: brand
       text: Get started
@@ -20,12 +20,18 @@ hero:
       link: https://github.com/stubbedev/lys/tree/main/secrets
 
 features:
-  - title: Drop-in provider
-    details: Tested against secret-tool, python-secretstorage, Chromium and git's libsecret credential helper.
-  - title: Encrypted at rest
-    details: One file per collection, Argon2id key, XChaCha20-Poly1305 body.
-  - title: Unlocks with your session
-    details: lys-login hands over the verified password through a user-only socket.
-  - title: Bitwarden vault
-    details: Holds the vault's keys for lys-shell; one folder can appear as a read-only collection.
+  - title: Works with your apps
+    details: Browsers, git, mail and everything else that uses the Secret Service. No setup in the apps.
+    link: /secrets/guide/getting-started
+  - title: Opens when you log in
+    details: The password you type at the login or lock screen opens your keyring too.
+    link: /secrets/guide/getting-started#open-the-keyring
+  - title: SSH and GnuPG
+    details: Asks for a key's passphrase once, in the desktop's own dialog, and remembers it.
+    link: /secrets/guide/ssh-and-gnupg
+  - title: Bitwarden
+    details: Your vault in the bar, the launcher and the terminal, on bitwarden.com or your own server.
+    link: /secrets/guide/bitwarden
 ---
+
+<Shot name="settings-passwords" alt="The Passwords page of Settings with the login keyring and its items" />

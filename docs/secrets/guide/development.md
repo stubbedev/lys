@@ -4,9 +4,9 @@
 
 | Package | Contents | Used by |
 | --- | --- | --- |
-| `vault` | `dev.stubbe.lys.Vault1` contract, daemon and client | lys-shell's vault widget, launcher mode and network agent |
-| `client` | Secret Service client: lookup, store, delete, browse collections and items, `ChangeLock`; plain (`Open`) or DH (`OpenEncrypted`) session | lys-shell's Secret portal, lys-settings' passwords page, the vault's session store |
-| `control` | Unlock socket client (`Unlock`, `Rekey`) and server | lys-login |
+| `vault` | `dev.stubbe.lys.Vault1` contract, daemon and client | Shell's vault widget, launcher mode and network agent |
+| `client` | Secret Service client: lookup, store, delete, browse collections and items, `ChangeLock`; plain (`Open`) or DH (`OpenEncrypted`) session | Shell's Secret portal, Settings' passwords page, the vault's session store |
+| `control` | Unlock socket client (`Unlock`, `Rekey`) and server | Login |
 | `transport` | The `plain` and DH secret transports | `client`, the service |
 | `secretbus` | The Secret Service's D-Bus interfaces, events and signals | `client`, the service |
 | `secretstest` | The real Secret Service on a test bus, with scripted password prompts | Consumers' tests |
@@ -37,5 +37,5 @@ VM `just checks desktop-vms-system`. Repository-wide recipes, the Nix layout, CI
 
 ## Releases
 
-lys-secrets is released with every other lys app, under one version
+Secrets is released with every other lys app, under one version
 ([Releases](/install/#releases)).

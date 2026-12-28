@@ -10,10 +10,15 @@ it in full size.
 
 ## Windows
 
-[lys-wm](/wm/) tiles windows beside each other as they open. `SUPER` and the
+The [window manager](/wm/) tiles windows beside each other as they open. `SUPER` and the
 arrow keys move between them.
 
 <Shot name="wm-tiles" alt="The file manager and an editor side by side under the bar" />
+
+A window can float over the others too, or a workspace can be a strip of columns
+that scrolls. [Arranging windows](/wm/) has the keys.
+
+<Shot name="wm-floating" alt="A document floating over the tiled windows" />
 
 `SUPER + T` puts windows into tabs.
 
@@ -25,13 +30,15 @@ arrow keys move between them.
 
 ## The bar
 
-[lys-shell](/shell/) draws the bar, the dropdowns under it and the
+The [shell](/shell/) draws the bar, the dropdowns under it and the
 notifications. The dashboard gathers the switches used most, the sound, what
 plays and the battery.
 
 <Shot name="shell-dashboard" alt="The dashboard open under its button in the bar" />
 
-<Shot name="shell-notifications" alt="A notification in the corner of the desktop" />
+<Shot name="shell-notifications" alt="Two notifications in the corner of the desktop" />
+
+<Shot name="dropdown-notifications" alt="The notifications that arrived, by app, with a switch for do-not-disturb" />
 
 Each part of the bar is a [module](/shell/config/#bar-modules). A click on one opens
 its dropdown.
@@ -55,6 +62,12 @@ It also [calculates and converts](/shell/guide/launcher-answers) while you type.
 
 <Shot name="launcher-convert" alt="The launcher converting 48 kilometres to miles" />
 
+It keeps what you copied, and has every emoji.
+
+<Shot name="launcher-clipboard" alt="The clipboard history with a preview of the entry" />
+
+<Shot name="launcher-emoji" alt="The emoji picker" />
+
 `Tab` sends the question to an [AI chat](/shell/guide/launcher-ai), once you have added
 a provider or a model on your own machine.
 
@@ -62,33 +75,43 @@ a provider or a model on your own machine.
 
 ## Apps
 
-[lys-files](/files/) is the file manager, here with icons and the preview pane.
+[Files](/files/) is the file manager, here with icons and the preview pane.
 
 <Shot name="files" alt="A folder of pictures as icons, one of them selected and previewed" />
 
-[lys-viewer](/viewer/) shows pictures, videos, music and documents.
+[Viewer](/viewer/) shows pictures, videos, music and documents.
 
 <Shot name="viewer" alt="A picture filling the viewer's window" />
 
-[lys-mail](/mail/) reads and writes mail.
+[Mail](/mail/) reads and writes mail.
 
 <Shot name="mail" alt="The inbox beside a message with a picture, a table and a button" />
 
+<Shot name="mail-compose" alt="Writing a mail under the message that is read" />
+
 ## Settings
 
-[lys-settings](/settings/) changes all of it in one window. The bar is laid out by
+[Settings](/settings/) changes all of it in one window. The bar is laid out by
 moving its modules.
 
 <Shot name="settings-bar" alt="The Bar page: a preview of the bar and its modules in three columns" />
+
+Shortcuts, displays, sound, idle times and the default apps have their pages too.
+
+<Shot name="settings-keys" alt="The Keyboard Shortcuts page" />
+
+<Shot name="settings-default-apps" alt="The Default Apps page" />
 
 Pick one of more than 40 [themes](/shell/guide/themes), or let the wallpaper choose
 the colors. This is `catppuccin-latte`.
 
 <Shot name="shell-light" alt="The same desktop in a light theme" />
 
-## Locking
+## Login and lock
 
-[lys-login](/login/) is the login screen and the lock screen. Here it shows the
+[Login](/login/) is the login screen and the lock screen. Here they show the
 wallpaper, blurred.
+
+<Shot name="login-greeter" alt="The login screen with the clock, the user and the power buttons" />
 
 <Shot name="login-lock" alt="The lock screen with the clock, the song that plays and the password field" />

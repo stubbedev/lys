@@ -173,7 +173,7 @@ A display manager implements this contract:
 - After its first frame is presented (`wp_presentation` feedback), it runs
   `lys-splash quit --retain-splash`.
 
-lys-login's greeter on lys-wm implements it. On a kernel without `CLOSEFB` the
+Login's greeter on `lys-wm` implements it. On a kernel without `CLOSEFB` the
 splash logs a warning and its frame disappears when it exits.
 
 ### The last frame
@@ -192,7 +192,7 @@ is drawn in, and each output is a connector with the size of its
 frame in device pixels and the scale the splash drew it at. The geometry is not
 in the record: where the logo goes for a frame of that size and scale comes from
 `desktop/splashframe`, the one definition of the splash's grid, which the
-splash draws with and lys-login's greeter computes its first frame from. The
+splash draws with and Login's greeter computes its first frame from. The
 greeter draws that frame again as its first and fades its own screen in over
 it ([Taking over from the splash](/login/reference/architecture#taking-over-from-the-splash)),
 so the logo does not move across the hand-over. The splash writes nothing when

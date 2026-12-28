@@ -1,36 +1,42 @@
-# Other systems
+# Install on other systems
 
-Run the display manager from the release archive, or only the greeter, in the same lys-wm kiosk, under greetd.
+Install the display manager from the release archive, or run only the login screen
+under greetd.
 
 ## Display manager from the archive
 
-`lys-login-<version>-<arch>-linux.tar.gz` (`x86_64`, `aarch64`) holds the binaries,
-unit, sysusers and tmpfiles files, the polkit action, and both distributions' PAM
-files under `pam/`.
-The binaries use the standard program interpreter; the unit expects
-`/usr/bin/lys-login-daemon`, `/usr/bin/lys-login` beside it and `/usr/bin/lys-wm` (lys-wm's archive is in the same
-[release](https://github.com/stubbedev/lys/releases/latest)). From the unpacked
-directory:
+1. Download `lys-login-<version>-<arch>-linux.tar.gz` (`x86_64`, `aarch64`) and
+   the window manager's archive from the
+   [latest release](https://github.com/stubbedev/lys/releases/latest). The unit
+   expects `/usr/bin/lys-login-daemon`, `/usr/bin/lys-login` beside it and
+   `/usr/bin/lys-wm`.
+2. From the unpacked directory, install the files and make the user and
+   directories:
 
-```sh
-sudo install -m 0755 lys-login lys-login-daemon /usr/bin/
-sudo install -m 0644 lys-login.service /usr/lib/systemd/system/
-sudo install -D -m 0644 lys-login.sysusers /usr/lib/sysusers.d/lys-login.conf
-sudo install -D -m 0644 lys-login.tmpfiles /usr/lib/tmpfiles.d/lys-login.conf
-sudo install -D -m 0644 dev.stubbe.lys.login.policy /usr/share/polkit-1/actions/dev.stubbe.lys.login.policy
-sudo systemd-sysusers lys-login.conf
-sudo systemd-tmpfiles --create lys-login.conf
-sudo systemctl daemon-reload
-```
+   ```sh
+   sudo install -m 0755 lys-login lys-login-daemon /usr/bin/
+   sudo install -m 0644 lys-login.service /usr/lib/systemd/system/
+   sudo install -D -m 0644 lys-login.sysusers /usr/lib/sysusers.d/lys-login.conf
+   sudo install -D -m 0644 lys-login.tmpfiles /usr/lib/tmpfiles.d/lys-login.conf
+   sudo install -D -m 0644 dev.stubbe.lys.login.policy /usr/share/polkit-1/actions/dev.stubbe.lys.login.policy
+   sudo systemd-sysusers lys-login.conf
+   sudo systemd-tmpfiles --create lys-login.conf
+   sudo systemctl daemon-reload
+   ```
 
-Write `/etc/pam.d/lys-login`, `lys-login-fingerprint` (and `lys-login-autologin`
-for autologin) from the closest files under `pam/`
-([PAM services](/login/guide/pam)), then:
+3. Write `/etc/pam.d/lys-login`, `lys-login-fingerprint` and `lys-shell` (and
+   `lys-login-autologin` for autologin) from the closest files under `pam/`:
+   [PAM services](/login/guide/pam).
+4. Make it the display manager and reboot:
 
-```sh
-sudo systemctl disable gdm
-sudo systemctl enable lys-login
-```
+   ```sh
+   sudo systemctl disable gdm   # or your current display manager
+   sudo systemctl enable lys-login
+   ```
+
+The archive holds the binaries, the unit, the sysusers and tmpfiles files, the
+polkit action and both distributions' PAM files. The binaries use the standard
+program interpreter.
 
 ## Greeter under greetd
 
@@ -41,24 +47,14 @@ command = "lys-login kiosk -- --config /etc/lys-shell/config.yaml --state /var/l
 user = "greeter"
 ```
 
-```text
-greetd → lys-login kiosk → lys-wm → lys-login greet → (login) → your session
+Create the state directory:
+
+```sh
+sudo install -d -o greeter -g greeter -m 0700 /var/lib/lys-greeter
 ```
 
-`lys-login kiosk` writes the display manager's lys-wm kiosk config (no binds,
-no borders or animations, the system keyboard layout, the greeter's cursor) to
-`$XDG_RUNTIME_DIR/kiosk.yaml` and becomes lys-wm with it, the greeter as its
-one program. It first waits, up to 10 s, until the greeter account may open
-every device udev tags `uaccess` on its seat (`XDG_SEAT`, else `seat0`):
-logind grants those through ACLs only after it marks the session active, and
-a lys-wm started before the grant misses a device it opens once, such as
-lavapipe's `/dev/udmabuf`. A device still closed after 10 s ends
-`lys-login kiosk` with an error naming it, and greetd starts the greeter again.
-The arguments after `--` are `lys-login greet`'s.
-`--compositor PATH` names lys-wm when it is not `lys-wm` on the `PATH`.
-
-- Create the state directory:
-  `install -d -o greeter -g greeter -m 0700 /var/lib/lys-greeter`.
+- The arguments after `--` are [`lys-login greet`'s](/login/reference/cli#lys-login-greet).
+  `--compositor PATH`, before it, names `lys-wm` when it is not on the `PATH`.
 - Sessions come from `wayland-sessions` and `xsessions` in each
   `$XDG_DATA_DIRS` directory (`/usr/local/share` and `/usr/share` when it names
   none); `--sessions DIR` and `--xsessions DIR` replace them, and
@@ -66,6 +62,8 @@ The arguments after `--` are `lys-login greet`'s.
 - `-- sway` appends a fallback session offered as "Custom".
 - There is no daemon, so `record-cursor` and the `lys-settings` apply button are
   unavailable, and `apply-config` needs root.
+- [How it works](/login/reference/architecture#the-kiosk-under-greetd) has what
+  `lys-login kiosk` does.
 
 ### home-manager
 
@@ -74,14 +72,14 @@ The arguments after `--` are `lys-login greet`'s.
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `enable` | bool | `false` | Install `lys-login`. |
-| `package` | package | the flake's lys-login | The lys-login package. |
+| `package` | package | the flake's `lys-login` | The `lys-login` package. |
 | `lock.enable` | bool | `false` | Warn with the steps to create the lock screen's PAM service. |
 | `greeter.enable` | bool | `false` | Install the `lys-greeter-session` wrapper, and warn with the greetd setup left to do. |
-| `greeter.compositorPackage` | package | the flake's lys-wm | lys-wm for the greeter kiosk. |
-| `greeter.renderer` | `"auto"` or `"software"` | `"auto"` | `software` bakes the CPU and lavapipe variables into the wrapper's lys-wm. |
+| `greeter.compositorPackage` | package | the flake's `lys-wm` | `lys-wm` for the greeter kiosk. |
+| `greeter.renderer` | `"auto"` or `"software"` | `"auto"` | `software` bakes the CPU and lavapipe variables into the wrapper's `lys-wm`. |
 | `greeter.settings` | YAML | `{}` | Written to `$XDG_CONFIG_HOME/lys-shell/greeter.yaml`; copy it where the greetd user can read it. |
 
-`lys-greeter-session` runs `lys-login kiosk` with that lys-wm, passing its
+`lys-greeter-session` runs `lys-login kiosk` with that `lys-wm`, passing its
 arguments to `lys-login greet`:
 
 ```text
@@ -90,22 +88,38 @@ lys-greeter-session --config /etc/lys-shell/config.yaml --state /var/lib/lys-gre
 
 ### Rendering without a GPU
 
-The greeter draws on the CPU when Vulkan is unavailable; `LYS_UI_RENDERER=cpu`
-forces it. The greeter's lys-wm renders with Vulkan and stops on a card
-without a Vulkan driver, such as a VM's virtio-gpu; `LYS_WM_RENDERER=lavapipe`
-makes it render with Vulkan on lavapipe, Mesa's CPU driver, which needs
-`/dev/udmabuf` (systemd grants it to the seat's sessions). Mesa 25.0, Debian
-13's, has a lavapipe that cannot draw into virtio-gpu's buffers; the Mesa in
-`trixie-backports` can. The greeter's
-lys-wm gets its environment from PAM, not from the unit, so put the line in
-`/etc/environment` (read by `pam_env`), where lys-wm sessions find it too.
-Under greetd it can go in the greetd command instead
-(`env LYS_WM_RENDERER=lavapipe lys-login kiosk -- …`).
-The home-manager `greeter.renderer = "software"` sets both variables for the
-wrapper's lys-wm and greeter. On a non-NixOS host, run the
-nix-built package under [nixGL](https://github.com/nix-community/nixGL) for GPU
-rendering:
+The login screen draws on the CPU when Vulkan is unavailable;
+`LYS_UI_RENDERER=cpu` forces it. Its `lys-wm` stops on a card without a Vulkan
+driver, such as a VM's virtio-gpu, unless it renders with lavapipe, Mesa's CPU
+driver:
 
-```text
+::: code-group
+
+```sh [/etc/environment]
+LYS_WM_RENDERER=lavapipe
+```
+
+```toml [greetd]
+command = "env LYS_WM_RENDERER=lavapipe lys-login kiosk -- --config /etc/lys-shell/config.yaml --state /var/lib/lys-greeter/last-session"
+```
+
+```nix [home-manager]
+programs.lys-login.greeter.renderer = "software";
+```
+
+:::
+
+- `lys-wm` gets its environment from PAM (`pam_env`), not from the unit, so
+  `/etc/environment` reaches the login screen and the sessions.
+- The home-manager option sets both variables, for the wrapper's `lys-wm` and
+  login screen.
+- lavapipe needs `/dev/udmabuf`, which systemd grants to the seat's sessions.
+- Mesa 25.0, Debian 13's, has a lavapipe that cannot draw into virtio-gpu's
+  buffers; the Mesa in `trixie-backports` can.
+
+On a non-NixOS host, run the nix-built package under
+[nixGL](https://github.com/nix-community/nixGL) for GPU rendering:
+
+```sh
 nixGLIntel lys-greeter-session --config /etc/lys-shell/config.yaml --state /var/lib/lys-greeter/last-session
 ```

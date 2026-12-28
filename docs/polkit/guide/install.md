@@ -1,7 +1,6 @@
 # Install
 
-Disable any other polkit agent the session starts; polkitd accepts one per
-session. [Install](/install/) covers the packages and the flake for the whole
+Polkit runs as a systemd user service. [Install](/install/) covers the whole
 desktop.
 
 ## Home-manager
@@ -19,12 +18,11 @@ For NixOS or any distribution with nix:
 }
 ```
 
-This installs the package and the `lys-polkit.service` user unit, wanted by
-`graphical-session.target`. On NixOS, polkitd comes from
-`security.polkit.enable = true`.
+On NixOS, also set `security.polkit.enable = true;` in the system configuration.
 
 ## From source
 
+There is no `.deb` or `.rpm`. On Debian, Ubuntu, Fedora and others, build it.
 Requires the Go version declared in `go.mod`.
 
 ```sh
@@ -38,7 +36,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now lys-polkit.service
 ```
 
-`systemd-userdbd.socket` must be running for login names to resolve (see
-[identities](./how-it-works#identities)).
+`systemd-userdbd.socket` must be running for
+[login names to resolve](/polkit/guide/how-it-works#identities).
 
-Then [check that it works](./getting-started#check).
+## Next
+
+Turn off any other agent the session starts, and
+[check that it works](/polkit/guide/getting-started#check-that-it-works).

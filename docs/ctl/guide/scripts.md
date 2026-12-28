@@ -1,19 +1,21 @@
 # Scripts
 
-On a terminal lysctl prints columns, in colour. In a pipe or a file it prints a
+Use `lysctl` in a script: read what it prints, wait for changes, and tell a
+refusal from a failure.
+
+## Read the output
+
+On a terminal `lysctl` prints columns, in colour. In a pipe or a file it prints a
 line for each thing with a tab between the fields, without headings or colour:
 
 ```sh
 lysctl window list | cut -f 3
 ```
 
-That is enough to look at. A program does better with JSON, whose fields have
-names that the [reference](/ctl/reference/) lists for each command.
-
-## JSON
+## Read it as JSON
 
 `--json` goes with every command. It prints what the command found, or what is
-so after a change:
+so after a change. The [reference](/ctl/reference/) lists the fields of each:
 
 ```sh
 lysctl audio status --json | jq .volume
@@ -25,7 +27,7 @@ lysctl output list --json | jq -r '.[].name'
 A number is in the unit its name says, such as `length_seconds`. Messages and
 errors go to standard error, never between the JSON.
 
-## Following changes
+## Follow changes
 
 A `watch` prints how things are, and again whenever they change, until it is
 stopped. With `--json` each is one line, so a loop can read them:
@@ -50,7 +52,7 @@ passes each on at once with `--unbuffered`.
 
 [A bar module](./keys-and-clicks#in-the-bar) can show what a `watch` prints.
 
-## Exit statuses
+## Check how it ended {#exit-statuses}
 
 | Status | Meaning |
 | --- | --- |
@@ -76,7 +78,7 @@ esac
 [`launcher`](/ctl/reference/launcher) with the options of rofi is the exception: it exits as rofi
 does, since scripts for rofi count on that.
 
-## Questions
+## Run without questions
 
 A command that asks before it does something has nobody to ask in a script. It
 does nothing then and exits with status 2, unless `--yes` answers:
@@ -92,7 +94,7 @@ A password comes from standard input, with `-` in its place:
 lysctl wifi connect Attic --hidden --passphrase - < key
 ```
 
-## Colour
+## Turn off colour
 
 Colour is for terminals only. `NO_COLOR`, set to anything, or `TERM=dumb` turns
 it off there too:

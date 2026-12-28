@@ -1,20 +1,49 @@
 # Screen shaders
 
-A screen shader is a fragment shader that post-processes an output's final
-image (colour grading, a night light, scanlines). Set it in an
-[output rule](./config#outputs):
+A shader recolours everything a display shows: grayscale, a warm tint, sharper
+text. It is a small program that runs over the finished image.
 
-```yaml
-outputs:
-  - match: "*"
-    shader: ~/.config/lys-wm/grayscale.frag
-```
+For a warm screen in the evening you need none: `lysctl output night-light on`.
+
+## Turn the screen grayscale
+
+1. Save one of the [examples](#examples):
+
+   ```sh
+   curl -Lo ~/.config/lys-wm/grayscale.frag \
+     https://raw.githubusercontent.com/stubbedev/lys/main/docs/wm/shaders/grayscale.frag
+   ```
+
+2. Name it in an [output rule](/wm/config#outputs) of
+   `~/.config/lys-wm/config.yaml`:
+
+   ```yaml
+   outputs:
+     - match: "*"
+       shader: ~/.config/lys-wm/grayscale.frag
+   ```
+
+3. Load it:
+
+   ```sh
+   lysctl compositor reload
+   ```
+
+Reload again after each edit of the shader. If nothing changes on screen,
+`lysctl output show` prints the [error](#errors).
 
 The path is absolute, starts with `~/`, or is relative to the config file.
-`lysctl compositor reload` rereads it with the rest of the config. An output without a
-shader has no extra pass and scans out fullscreen windows directly.
 
-## The language
+## Examples
+
+Tested on every renderer:
+
+- [`grayscale.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/grayscale.frag): luminance only
+- [`nightlight.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/nightlight.frag): a warm tint
+- [`sharpen.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/sharpen.frag): an unsharp mask over the eight neighbours
+- [`scanlines.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/scanlines.frag): moving scanlines and a vignette, reading `time`
+
+## Write your own
 
 One source runs on both renderers. It is a subset of **GLSL ES 1.00**
 (`#version 100`), parsed and checked by lys-wm itself:
@@ -83,7 +112,8 @@ locked, outputs draw without their shader.
 
 ## Cost
 
-On a shaded output:
+An output without a shader has no extra pass and scans out fullscreen windows
+directly. On a shaded output:
 
 - The scene renders into an intermediate image; the shader then redraws the
   whole output on any damage. With no damage it does not run, unless it reads
@@ -95,12 +125,3 @@ On a shaded output:
 A shader too heavy for the GPU slows the output, and one that stalls the GPU
 for seconds can trigger a driver reset that ends the session. On the software
 renderer the shader runs on the compositor thread and is slow at full HD.
-
-## Examples
-
-Tested on all three renderers:
-
-- [`grayscale.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/grayscale.frag): luminance only
-- [`nightlight.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/nightlight.frag): a warm tint
-- [`sharpen.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/sharpen.frag): an unsharp mask over the eight neighbours
-- [`scanlines.frag`](https://github.com/stubbedev/lys/blob/main/docs/wm/shaders/scanlines.frag): moving scanlines and a vignette, reading `time`

@@ -2,9 +2,9 @@
 layout: home
 
 hero:
-  name: lys-shell
-  text: A Wayland desktop shell in pure Go
-  tagline: Bar, notifications, OSD, launcher, wallpaper and a desktop portal, on any compositor with wlr-layer-shell.
+  name: Shell
+  text: The bar, the launcher and everything around your windows
+  tagline: Bar, notifications, launcher, wallpaper and the dialogs of your apps, in one program for any compositor with wlr-layer-shell.
   image:
     src: /lys.svg
     alt: lys-shell
@@ -13,23 +13,43 @@ hero:
       text: Get started
       link: /shell/guide/getting-started
     - theme: alt
+      text: Everyday use
+      link: /shell/guide/everyday
+    - theme: alt
       text: Config reference
       link: /shell/config/
-    - theme: alt
-      text: GitHub
-      link: https://github.com/stubbedev/lys/tree/main/shell
 
 features:
   - title: Bar
-    details: Per-monitor layouts with groups and CSS classes. Clock and world clock, battery, power profiles, brightness, audio (the speaker), microphone (and what captures you), network and VPN, bluetooth, media, cava visualizer, CPU, RAM, storage, network traffic, weather, mail, notifications, system tray, screen recorder, screenshot, idle inhibit, night light, keyboard layout and keybind mode, window title, a dashboard, a control center, and workspaces for lys-wm, Hyprland, Niri, Mango and Sway.
-  - title: Surfaces
-    details: Notifications with popups and history, an OSD and custom toasts, a power menu, a rofi-compatible launcher, locking through lys-login, region and window screenshots, a colour picker, and a wallpaper engine with transitions and cycling.
-  - title: Desktop portal
-    details: An xdg-desktop-portal backend covering FileChooser, ScreenCast and Screenshot with its own share picker, Print, AppChooser, Settings, Notification, Wallpaper, GlobalShortcuts, Clipboard, Inhibit and more, so GTK, Qt, Electron and Flatpak apps get native dialogs.
-  - title: Networking
-    details: NetworkManager Wi-Fi and wired control, and VPNs signed in from the network dropdown, including GlobalProtect SAML through openconnect.
-  - title: Configuration
-    details: YAML with imports and live reload, a JSON schema for editor completion, the lys-settings GUI, and `lysctl config`. Every size takes a scale or exact pixels. Themes come from built-in palettes or from Matugen, Pywal and Wallust.
-  - title: Scriptable
-    details: Custom bar modules backed by any command, with icon and colour maps keyed on their output; lysctl widget update, or a D-Bus call, to push updates to a widget; lysctl widget toast for one-off messages.
+    details: Workspaces, media, clock, battery, network, sound, notifications, the system tray and some thirty more modules, laid out per monitor. A click on one opens its dropdown.
+    link: /shell/guide/bars-and-layouts
+    linkText: Lay out the bar
+  - title: Launcher
+    details: One field that finds apps, windows, files, settings, mail and events, does sums and conversions, runs the desktop and asks an AI.
+    link: /shell/guide/launcher
+    linkText: Use the launcher
+  - title: Everyday tools
+    details: Notifications with history and do not disturb, screenshots and recordings, a color picker, night light, a power menu and the lock screen.
+    link: /shell/guide/everyday
+    linkText: Everyday use
+  - title: Looks
+    details: More than 40 themes, colors taken from the wallpaper, and CSS for the rest.
+    link: /shell/guide/themes
+    linkText: Pick a theme
+  - title: Your own modules and commands
+    details: Show the output of any command in the bar, add scripts to the launcher, and drive all of it with lysctl.
+    link: /shell/guide/custom-modules
+    linkText: Make a module
+  - title: Settings that apply at once
+    details: Change things in the Settings window or in one YAML file with completion in your editor. Both take effect as you save.
+    link: /shell/guide/editing-config
+    linkText: Edit the config
+  - title: Dialogs for every app
+    details: The desktop portal for GTK, Qt, Electron and Flatpak apps, with file dialogs, the screen share picker, screenshots, printing and global shortcuts.
+    link: /shell/config/portal
+    linkText: Portal settings
+  - title: Network and VPN
+    details: Wi-Fi, wired and VPN from the bar, including GlobalProtect sign-in through the browser.
+    link: /shell/guide/getting-started-nixos#vpn-profiles
+    linkText: Declare a VPN on NixOS
 ---

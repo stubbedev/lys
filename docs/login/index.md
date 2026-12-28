@@ -2,12 +2,12 @@
 layout: home
 
 hero:
-  name: lys-login
+  name: Login
   text: Log in and lock, one screen
-  tagline: The lys desktop's display manager, greeter and lock screen in pure Go. Needs PAM and lys-wm; no greetd or polkit.
+  tagline: The login screen and the lock screen of the desktop, with your background, your clock and your fingerprint.
   image:
     src: /lys-login.svg
-    alt: lys-login
+    alt: Login
   actions:
     - theme: brand
       text: Get started
@@ -20,12 +20,18 @@ hero:
       link: https://github.com/stubbedev/lys/tree/main/login
 
 features:
-  - title: Its own display manager
-    details: A root daemon on a VT shows the greeter in a lys-wm kiosk and starts your session through PAM.
-  - title: One screen, two modes
-    details: The greeter and the lock screen share the login config section, theme, background and clock.
+  - title: Change how it looks
+    details: Background, clock, user list and power buttons, from Settings or one config file.
+    link: /login/guide/configuration
+  - title: Lock the screen
+    details: By hand, when idle or before sleep, with the song that plays and the battery in view.
+    link: /login/guide/lock-screen
+  - title: Fingerprint and autologin
+    details: Log in with a finger, or skip the login screen after the disk's passphrase.
+    link: /login/guide/sign-in
   - title: Opens your keyring
-    details: The login password unlocks the login collection of lys-secrets, or gnome-keyring.
-  - title: Isolated workers
-    details: Each login runs in its own worker holding the PAM transaction; the greeter runs unprivileged.
+    details: The password you log in with also unlocks Secrets, or gnome-keyring.
+    link: /login/guide/sign-in#the-keyring
 ---
+
+<Shot name="login-greeter" alt="The login screen: the clock, a user's picture, the username and password fields and the power buttons" />

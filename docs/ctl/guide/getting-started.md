@@ -1,6 +1,13 @@
 # First steps
 
-Every command is a noun and a verb, then its arguments and options:
+Learn the form once and you can guess most commands. For ready-made ones, see
+[the first page](/ctl/).
+
+<Shot name="ctl-first-steps" alt="A terminal with the network, the windows, the song that plays and the Wi-Fi networks, each printed by a command" />
+
+## Write a command
+
+A noun and a verb, then arguments and options:
 
 ```sh
 lysctl audio status
@@ -20,7 +27,7 @@ A noun is what the command is about, in the singular: `audio`, `window`,
 | `start`, `stop`, `toggle` | Begins it, ends it, or does whichever of the two is due |
 | `watch` | Prints how it is now, and again whenever that changes, until you stop it |
 
-## Finding a command
+## Find a command
 
 `--help` works at every level:
 
@@ -31,11 +38,13 @@ lysctl audio volume --help
 ```
 
 The first lists the nouns, the second the verbs of one, and the third the
-arguments, options and examples of a command. `man lysctl` has all of it on
-one page, and so has the [reference](/ctl/reference/). A word that is
-misspelled is answered with the one you may have meant.
+arguments, options and examples of a command. A misspelled word is answered with
+the one you may have meant.
 
-## Reading and setting
+`man lysctl` has all of it on one page, and the [reference](/ctl/reference/) a
+page for each noun.
+
+## Read and set
 
 What can be read and set is one command. Without a value it prints, with one it
 sets:
@@ -57,9 +66,10 @@ lysctl notification dnd on
 lysctl output night-light off
 ```
 
-The settings of the desktop work the same way, each under its path. They follow
-at once, and `config.yaml` is left as it is; see
-[Editing config](/shell/guide/editing-config):
+## Change a setting
+
+Each setting of the Shell has a path. A change shows at once, and `config.yaml` is
+left as it is; see [Editing config](/shell/guide/editing-config):
 
 ```sh
 lysctl config get bar.location
@@ -67,7 +77,7 @@ lysctl config set bar.location bottom
 lysctl config reset bar.location
 ```
 
-## Naming things
+## Name a thing
 
 Things go by the names you know them by: a sound device by its description, a
 network by its name, an app by its name. Quote a name that has spaces:
@@ -80,7 +90,7 @@ lysctl app start firefox
 
 With the completions installed, Tab lists the names there are right now.
 
-## Completions
+## Complete with Tab
 
 The packages install the completions for bash, fish and zsh. Without a package,
 as after `go install`, the command `completion` prints them:
@@ -107,7 +117,7 @@ lysctl completion zsh > ~/.zfunc/_lysctl
 zsh also needs the directory in its `fpath`, in `~/.zshrc` before `compinit`:
 `fpath+=~/.zfunc`.
 
-## Questions and passwords
+## Answer questions and give passwords
 
 What cannot be undone asks first, on a terminal:
 

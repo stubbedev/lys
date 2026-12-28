@@ -1,8 +1,11 @@
 # How it works
 
+polkitd asks Polkit to authenticate an action; it runs the PAM conversation
+through polkit's agent helper and shows it in the shell's dialog.
+
 ## Registration
 
-lys-polkit connects to the system and session buses and registers with
+Polkit connects to the system and session buses and registers with
 polkitd for its logind session or, when running as a user service outside a
 session, the user's display session. It re-registers when polkitd restarts and
 unregisters on SIGTERM or SIGINT. If polkitd refuses the registration it exits
@@ -18,7 +21,7 @@ Requests run one at a time, first in first out. For each:
    vendor, vendor website, and the program, command line and caller
    (executable name and pid) when polkitd sends them.
 3. Answers go to the helper and are not stored.
-4. On success the helper informs polkitd; lys-polkit closes the dialog and
+4. On success the helper informs polkitd; Polkit closes the dialog and
    returns.
 
 | Event | Result |
@@ -53,7 +56,7 @@ Requests run one at a time, first in first out. For each:
 ## Retained admin authorizations
 
 After an `auth_admin_keep` action polkitd grants the same action again without
-asking for a while (five minutes by default). lys-polkit exposes these on the
+asking for a while (five minutes by default). Polkit exposes these on the
 session bus as `dev.stubbe.lys.Polkit1` at `/dev/stubbe/lys/Polkit`:
 
 | Member | Description |
@@ -74,9 +77,9 @@ Built and tested against polkit 127. The helper is reached by:
 1. The socket `/run/polkit/agent-helper.socket`, if it exists. A socket that
    exists but refuses the connection fails the attempt.
 2. Otherwise the first existing setuid `polkit-agent-helper-1` from
-   [`main.helperPrograms`](./configuration#build-time-values): polkit's
+   [`main.helperPrograms`](/polkit/guide/configuration#build-time-values): polkit's
    `/usr/lib/polkit-1/polkit-agent-helper-1` or the NixOS wrapper
    `/run/wrappers/bin/polkit-agent-helper-1`. One that exists but cannot run
    fails the attempt.
 
-The helper's stderr goes to lys-polkit's log, not the dialog.
+The helper's stderr goes to Polkit's log, not the dialog.

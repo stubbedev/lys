@@ -1,4 +1,7 @@
-# Architecture
+# How it works
+
+The processes behind the login screen, and what passes between them. The lock
+screen has [a page of its own](/login/reference/lock-screen).
 
 ```text
 lys-login-daemon run → worker (greeter session) → lys-wm kiosk → lys-login greet
@@ -35,7 +38,7 @@ daemon the socket is reachable only by the greeter account.
    keyboard and accessibility settings, and starts the greeter's worker. The
    greeter tells the daemon on `splash.sock` when its first frame is on screen;
    one that is not on screen 30 s after it starts is logged as a warning
-   (`journalctl -u lys-login -p warning`). When lys-splash handed the screen
+   (`journalctl -u lys-login -p warning`). When Splash handed the screen
    over, that first frame is the splash's last one drawn again, and the login
    screen fades in over it ([Taking over from the splash](#taking-over-from-the-splash)).
 2. Each login attempt is a new connection. The daemon starts a session worker
@@ -44,7 +47,7 @@ daemon the socket is reachable only by the greeter account.
    reader does; the daemon passes that to the greeter as a `fingerprint`
    response beside the greetd ones. A match withdraws the password prompt: the
    daemon answers it with the success at once, and drops the answer the greeter
-   may still send ([Fingerprint](/login/guide/pam#fingerprint)).
+   may still send ([Fingerprint](#a-fingerprint-login)).
 3. A wrong password ends that worker; the greeter shows PAM's reason and starts
    the next attempt.
 4. On success the greeter saves the session and username, hides the prompt,
@@ -58,12 +61,58 @@ daemon the socket is reachable only by the greeter account.
    `/etc/profile` and `~/.profile`. logind sees type `wayland` or `x11`, class
    `user`.
 7. When the session ends the worker closes the PAM session. The daemon switches
-   to another running session, or shows the greeter.
+   to another running session, or shows the greeter. It removes the X display locks
+   (`/tmp/.X<n>-lock`) and sockets (`/tmp/.X11-unix/X<n>`) the session left
+   behind: only those owned by the session's user whose lock names a process that
+   no longer runs, so the next greeter or session can take the display.
 
+### A greeter that fails
+
+A greeter that fails is started again after 2 seconds. A greeter that fails
+within 30 seconds of its start waits twice as long each time (2, 4, 8, 16
+seconds); after 5 such failures in a row it is started every 5 minutes, and the
+VT shows why, with the last lines the greeter and its compositor wrote. A
+greeter that runs cleanly resets the count. The unit restarts if the daemon
+exits.
+
+### A fingerprint login
+
+As soon as a user is known (remembered, picked, or typed and confirmed with
+Enter) the greeter starts the login, and the session worker asks fprintd over the
+system bus to verify that user's finger while the greeter waits for the password.
+
+- **Password first**: the worker stops the scan and answers the first prompt of
+  `lys-login` with the typed password. A wrong
+  password is refused at once; the greeter starts listening again.
+- **Fingerprint first**: the worker withdraws the password prompt, so no
+  `lys-login` transaction starts, and logs the user in through
+  `lys-login-fingerprint`:
+  `pam_nologin`, `pam_systemd_loadkey`, then `pam_permit`, with the account,
+  session and password stacks of `lys-login`. Only the worker, as root and after
+  fprintd reported a match, opens that service.
+- **No match**: the greeter says so and keeps listening, and the password still
+  logs in.
+
+`pam_fprintd` must not be in `lys-login`: it blocks the password until it times
+out. With `login.greeter.fingerprint: false` the worker never asks fprintd. While
+logind reports the lid closed, the password alone logs in. Under greetd, greetd's
+own service decides.
+
+### Autologin
+
+`--autologin USER` logs USER in through `lys-login-autologin`. If it fails the
+greeter shows. The worker then reads the `cryptsetup` key that
+systemd-cryptsetup left in the kernel keyring at boot and hands it to the
+[keyring](#the-keyring) like a typed password. The unit runs with
+`KeyringMode=inherit` to see that key. A fingerprint login does the same.
+
+With no key there (no LUKS, TPM unlock, initramfs-tools' cryptroot) or a
+passphrase the keyring rejects, the worker logs it and the keyring stays locked
+until the lock screen opens it.
 
 ## Taking over from the splash
 
-[lys-splash](/splash/guide/how-it-works#hand-over-to-a-display-manager) fades
+[Splash](/splash/guide/how-it-works#hand-over-to-a-display-manager) fades
 its status group out before it lets go of the screen and records what its last
 frame shows in `/run/lys-splash/last-frame.json`: the background colour, the logo's colour, which
 logo (lys's or the firmware's BGRT logo), whether its theme asks for
@@ -90,7 +139,7 @@ later, or one whose size the splash never drew, shows the splash's nearest
 picture scaled and joins the dissolve already under way at the progress the
 others are at, so no output cuts while another dissolves.
 
-Without a record (no lys-splash, or a greeter started again after a session)
+Without a record (no Splash, or a greeter started again after a session)
 the greeter starts as before. A record it cannot read, a firmware logo no
 longer in the BGRT table, or a record with nothing drawable in it is logged
 (`greeter: starting without the splash's last frame` or `greeter: the first
@@ -107,8 +156,8 @@ console on screen with a modeset, even over a DRM master: the screen would go
 black between the greeter's last frame and the session's first. So before the
 daemon stops the greeter's compositor for a login, it unbinds the framebuffer
 console from the VTs (`/sys/class/vtconsole`); the switch to text mode then
-draws nothing, and the frame the greeter's lys-wm leaves on screen stays until
-the session's compositor replaces it. lys-wm takes that frame over without a
+draws nothing, and the frame the greeter's `lys-wm` leaves on screen stays until
+the session's compositor replaces it. `lys-wm` takes that frame over without a
 modeset and fades from it to the desktop
 ([Inheriting a splash](/wm/architecture#gpu)).
 
@@ -136,7 +185,7 @@ more than 30 s before the session started: the greeter writes before it gives
 up the seat, so every real frame precedes the compositor it is for. A missing,
 stale, wrong-sized or unreadable record gives the desktop on the first frame,
 and with animations off no record is read - the hand-over never delays a
-login. Either way lys-wm logs one line per output: that it "fades its desktop
+login. Either way `lys-wm` logs one line per output: that it "fades its desktop
 in over the frame handed to it", naming the frame, or that it "shows its
 desktop at once" and why.
 
@@ -146,7 +195,7 @@ cannot remove it and does not try; the next login replaces it, and the 30 s
 rule is what keeps a later session from taking it for its own.
 
 The greeter shows the night light its config schedules
-(`modules.nightlight` with `auto-schedule`, the keys lys-shell reads): it
+(`modules.nightlight` with `auto-schedule`, the keys Shell reads): it
 follows the same schedule with the same strength, through the same compositor
 protocol, and has no toggle, so a config without a schedule tints nothing. The
 tint comes in over the greeter's own fade, since the splash under it is not
@@ -180,7 +229,7 @@ session.
 ## The keyring
 
 Once the session starts, its worker hands the login password to the keyring from
-a thread running with the user's uid and groups: the lys-secrets control socket,
+a thread running with the user's uid and groups: the Secrets control socket,
 else gnome-keyring's (`$GNOME_KEYRING_CONTROL/control`, else
 `$XDG_RUNTIME_DIR/keyring/control`).
 
@@ -197,7 +246,7 @@ with journald priority warning (`journalctl -u lys-login -p warning`; a plain
 
 | Found | Outcome |
 | --- | --- |
-| lys-secrets, gnome-keyring | Unlocked, or the refusal logged. |
+| Secrets, gnome-keyring | Unlocked, or the refusal logged. |
 | Another Secret Service provider (KeePassXC, KWallet) | Warning naming it, unless its default collection is already unlocked. |
 | KWallet without the Secret Service API | Warning, unless its wallet is open. |
 | No provider | Warning with the activation error. |
@@ -210,6 +259,136 @@ still gets the password within the minute.
 KWallet accepts no password from outside. Put `pam_kwallet` in the service's PAM
 stack; the worker runs that stack and finds the wallet open.
 
+## What the greeter reads
+
+### Config files
+
+The greeter reads `/etc/lys-shell/config.yaml` (`--config` overrides), then the
+[changes made from a session](#changes-from-a-session),
+`/var/lib/lys-login/greeter/runtime.yaml` (`--runtime` of `apply-config`). It runs
+as an account that cannot read your home. A config it cannot load is logged and
+the defaults are used.
+
+### Changes from a session
+
+`lysctl login apply-config` writes
+[login keys](/login/guide/configuration#change-the-login-screen-from-your-session)
+to `/var/lib/lys-login/greeter/runtime.yaml`, leaving `config.yaml` and other
+tables in the overlay untouched. It is state, not configuration, so it lives
+under `/var/lib/lys-login`, which `programs.lys.persistence` lists for the
+Login display manager. A background image is copied beside the overlay as
+`greeter-background<ext>`.
+
+- **Under `lys-login-daemon`**: root and the user whose session the daemon runs
+  may, through `/run/lys-login/apply.sock`. Anyone else is asked by polkit for the
+  action `dev.stubbe.lys.login.apply-config` (administrator authentication by
+  default, kept for a while in an active session). The daemon checks the change
+  before it asks, so an invalid one is refused without a prompt. The
+  **Apply to login screen** button in Settings sends the change to this
+  socket itself and says whether it was invalid, not authorized, or the
+  authentication was dismissed.
+- **Under greetd or without a session**: there is no daemon to ask. Root writes
+  directly (`sudo lys-login apply-config`, `--config PATH` for another system
+  config, `--runtime PATH` for another overlay).
+
+An overlay an earlier version wrote to `/etc/lys-shell/runtime.yaml` is moved
+there, with the background Login copied beside it, by the display manager
+when it starts or an upgrade resumes it, and by root's `apply-config` before it
+writes. A move that cannot be done leaves the old file in place and fails: the
+daemon does not start, an upgrade rolls back, and `apply-config` exits 1. Until
+it is moved, the greeter reports the old file and does not apply it.
+
+Under greetd, `lys-login migrate-greeter`, run as root before greetd starts, makes
+that move; the NixOS module's `lys-login-migrate-greeter.service` runs it.
+
+### The cursor
+
+With `login.greeter.match-cursor: false` the greeter shows
+`login.greeter.cursor-theme` and `cursor-size`, an empty theme leaving
+`XCURSOR_THEME`'s. With `match-cursor: true`, the default, it shows the cursor of
+the last user to log in, or the only user, and the two keys apply only where
+nothing below names one. Theme and size are resolved separately, first match
+wins:
+
+1. **The session's record.** `lysctl login record-cursor` sends `XCURSOR_THEME` and
+   `XCURSOR_SIZE` (or `HYPRCURSOR_SIZE`) over `/run/lys-login/cursor.sock`. The
+   daemon accepts it only from the user whose session it runs and stores it in
+   `/var/lib/lys-login/cursor/<uid>`. Shell runs it at startup; under other
+   sessions run it from the compositor's autostart. Not available under greetd.
+2. **That user's dotfiles**, if the greeter account can enter the home
+   (`chmod o+x "$HOME"`): the remembered session's compositor (niri's `cursor`
+   block, sway's `seat … xcursor_theme`), then `XCURSOR_THEME` and
+   `XCURSOR_SIZE` in `~/.config/environment.d/*.conf`, the files every systemd
+   user session starts with, which is where a Hyprland user sets the cursor,
+   then the other compositor's configuration, then GTK `settings.ini` and
+   `~/.icons/default/index.theme`. An `environment.d` file the greeter cannot
+   parse (a line that is no `KEY=VALUE`, a size that is no positive number, a
+   cursor value referencing another variable) is logged with its path, and
+   `environment.d` then yields nothing.
+3. **`XCURSOR_THEME` and `XCURSOR_SIZE`** in the environment, then `cursor-theme` and `cursor-size`.
+
+The cursor goes into the greeter's `lys-wm` kiosk config, under the daemon and
+under greetd's `lys-login kiosk` alike. The theme
+must be installed system-wide, where the greeter account can read it; otherwise
+`lys-wm` draws its built-in arrow.
+
+Under `displayManager = "greetd"` the NixOS module passes the system's
+`XCURSOR_THEME` and `XCURSOR_SIZE` (`environment.sessionVariables`, then
+`environment.variables`) with `XCURSOR_PATH=/run/current-system/sw/share/icons`
+to `lys-login kiosk`. On other greetd setups set these in the greetd command.
+
+### The keyboard layout
+
+On each greeter start the daemon, or
+`lys-login kiosk` under greetd, reads `X11Layout`, `X11Model`, `X11Variant` and `X11Options` from
+systemd-localed (2 s timeout), else `/etc/X11/xorg.conf.d/00-keyboard.conf`, else
+`XKBLAYOUT`, `XKBMODEL`, `XKBVARIANT`, `XKBOPTIONS` in `/etc/vconsole.conf`, and
+writes it to the kiosk config as `input.keyboard`. A layout `lys-wm` cannot compile is logged
+and `lys-wm`'s US default is used.
+
+### State
+
+Kept beside the `--state` file (`/var/lib/lys-greeter/`, mode `0700`, owned by
+`lys-greeter`, or `greeter` under greetd):
+
+| File | Holds |
+| --- | --- |
+| `last-session` (the `--state` file) | Last session id |
+| `last-user` | Last username |
+| `last-layout/<user>` | Each user's keyboard layout |
+| `accessibility` | Accessibility choices |
+| `cache/` | The greeter's `XDG_CACHE_HOME` |
+
+## The kiosk under greetd
+
+```text
+greetd → lys-login kiosk → lys-wm → lys-login greet → (login) → your session
+```
+
+`lys-login kiosk` writes the display manager's `lys-wm` kiosk config (no binds,
+no borders or animations, the system keyboard layout, the greeter's cursor) to
+`$XDG_RUNTIME_DIR/kiosk.yaml` and becomes `lys-wm` with it, the greeter as its
+one program. It first waits, up to 10 s, until the greeter account may open
+every device udev tags `uaccess` on its seat (`XDG_SEAT`, else `seat0`):
+logind grants those through ACLs only after it marks the session active, and
+a `lys-wm` started before the grant misses a device it opens once, such as
+lavapipe's `/dev/udmabuf`. A device still closed after 10 s ends
+`lys-login kiosk` with an error naming it, and greetd starts the greeter again.
+
+## Logging in before the network
+
+systemd lets nobody log in, the greeter included, before
+`systemd-user-sessions.service`, and starts that after `network.target`. With
+`greeter.enable` the NixOS module installs the unit without that ordering, so the
+login screen does not wait for the network. This holds for every login on the
+machine: a console login no longer waits for the network either.
+
+At shutdown the order stays as it was: `lys-login-network-hold.service` keeps the
+network until all sessions have ended. What else the unit waits for, such as
+remote file systems and Home Manager's activation, the login screen waits for too.
+The .deb and .rpm packages cannot replace systemd's unit, so there the login
+screen still waits.
+
 ## Upgrading in place
 
 `lys-login-daemon upgrade`, run from a new build, asks the daemon on `upgrade.sock` to
@@ -220,7 +399,7 @@ children stay.
 | --- | --- |
 | Running sessions | Keep running. |
 | Each session's worker | Stays on its build until the session ends (a PAM handle cannot cross an exec); the new daemon follows it. |
-| A lock screen that is up | Keeps running its build until it unlocks, and still opens lys-secrets. |
+| A lock screen that is up | Keeps running its build until it unlocks, and still opens Secrets. |
 | The next lock screen | The new build, once it is `lys-login` on the PATH. |
 | The next greeter and login | The new build and arguments. |
 | A greeter that is up | Replaced by the new build's. A login in progress gets 10 s to finish, then is cancelled. |
@@ -251,13 +430,13 @@ is restarted by systemd like any crash.
 | --- | --- | --- |
 | `/run/lys-login/greeter.sock` | Greeter account (`0600`) | greetd protocol. |
 | `/run/lys-login/apply.sock` | Root, users with a running session, others through polkit | [`apply-config`](/login/guide/configuration#change-the-login-screen-from-your-session). |
-| `/run/lys-login/cursor.sock` | Users with a running session | [`record-cursor`](/login/guide/configuration#cursor). |
-| `/run/lys-login/splash.sock` | Root, greeter account | Greeter's first frame: quits lys-splash, and tells the daemon the greeter is on screen. |
+| `/run/lys-login/cursor.sock` | Users with a running session | [`record-cursor`](#the-cursor). |
+| `/run/lys-login/splash.sock` | Root, greeter account | Greeter's first frame: quits Splash, and tells the daemon the greeter is on screen. |
 | `/run/lys-login/upgrade.sock` | Root | [`upgrade`](/login/reference/cli#lys-login-daemon-upgrade). |
 | `/run/lys-login/switch.sock` | Root, users with a running session | [`switch-user`](/login/reference/cli#lys-login-switch-user). |
-| `/run/lys-login/kiosk.yaml` | Read by the greeter account | Generated lys-wm config. |
+| `/run/lys-login/kiosk.yaml` | Read by the greeter account | Generated `lys-wm` config. |
 | `/run/lys-login/autologin.done` | Root | Marks the boot's autologin as done. |
-| `/var/lib/lys-greeter/` | Greeter account (`0700`) | [Greeter state](/login/guide/configuration#state). |
+| `/var/lib/lys-greeter/` | Greeter account (`0700`) | [Greeter state](#state). |
 | `/var/lib/lys-login/cursor/<uid>` | World-readable, written by the daemon | Cursor records. |
 | `/etc/lys-shell/config.yaml` | Read by the greeter | System config. |
 | `/var/lib/lys-login/greeter/runtime.yaml` | Written by `apply-config` and the daemon's apply socket, read by the greeter | Overlay on the system config, with its background beside it. |

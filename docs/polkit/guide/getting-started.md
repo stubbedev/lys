@@ -1,34 +1,47 @@
 # Getting started
 
-lys-polkit is the polkit authentication agent of the lys desktop. polkitd asks
-it to authenticate actions such as `pkexec`; it runs the PAM conversation
-through polkit's agent helper and shows it in lys-shell's dialog.
+Polkit shows the password dialog when a program needs an administrator, for
+`pkexec` or a change to a system service. There is nothing to open: it runs in the
+background and appears when asked.
 
-## Requirements
+## Set it up
 
-| Service | Bus name |
-| --- | --- |
-| polkitd, see [supported polkit](./how-it-works#supported-polkit) | `org.freedesktop.PolicyKit1` (system) |
-| systemd-logind | `org.freedesktop.login1` (system) |
-| [lys-shell](/shell/) dialogs, `Authenticate` contract | `dev.stubbe.lys.Shell1` (session) |
+1. [Install](/polkit/guide/install) it. With
+   [the whole desktop](/install/nixos#the-whole-desktop) on NixOS it is there
+   already.
+2. Turn off any other polkit agent. Only one can serve a session.
 
-Without lys-shell's dialogs every request fails with polkit's `Failed`.
-
-## Set up
-
-1. [Install](./install) lys-polkit and its user unit.
-2. Disable any other polkit agent. polkitd accepts one agent per session.
-
-## Check
+## Check that it works
 
 ```sh
-systemctl --user status lys-polkit
 pkexec --disable-internal-agent true
 ```
 
-The dialog opens. The right password exits 0; cancel exits 126.
-`No authentication agent found` means lys-polkit is not registered for this
-session.
+The dialog opens. With the right password the command exits 0; if you cancel, it
+exits 126. `No authentication agent found` means the service is not running for
+this session:
+
+```sh
+systemctl --user status lys-polkit
+```
+
+## Answer the dialog
+
+It shows what is asked for, and the details name the program, its command line and
+who started it. Type your password, or touch the fingerprint reader when PAM is set
+up for one. A wrong password asks again.
+
+If more than one administrator may answer, pick who.
+
+## End what is still allowed
+
+After some actions, the same one is allowed again without a password for a while,
+five minutes by default. To see and end that:
+
+```sh
+lysctl auth list
+lysctl auth revoke        # all of them
+```
 
 ## Troubleshooting
 
@@ -36,8 +49,20 @@ session.
 journalctl --user -u lys-polkit
 ```
 
-| Message starts with | Meaning |
+| Message starts with | What to do |
 | --- | --- |
-| `polkit: register the agent at /dev/stubbe/lys/PolicyKit1/AuthenticationAgent for unix-session` | polkitd refused the registration, usually because another agent serves the session. polkitd's reason follows. |
-| `uid N has no display session in logind` | Running outside a session, and the user has no display session. |
+| `polkit: register the agent at /dev/stubbe/lys/PolicyKit1/AuthenticationAgent for unix-session` | polkitd refused, usually because another agent serves the session. Turn that one off; polkitd's reason follows. |
+| `uid N has no display session in logind` | Start it from your desktop session, not from a console or over SSH. |
 | `polkit: connect to the system bus` / `connect to the session bus` | That bus is unreachable. |
+
+If every request fails at once, Shell is not running: the dialog is Shell's.
+
+::: details What it needs
+| Service | Bus name |
+| --- | --- |
+| polkitd, see [supported polkit](/polkit/guide/how-it-works#supported-polkit) | `org.freedesktop.PolicyKit1` (system) |
+| systemd-logind | `org.freedesktop.login1` (system) |
+| [Shell](/shell/)'s dialogs, `Authenticate` contract | `dev.stubbe.lys.Shell1` (session) |
+
+Without the dialogs every request fails with polkit's `Failed`.
+:::

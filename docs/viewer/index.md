@@ -1,58 +1,80 @@
-# lys-viewer
+# Viewer
 
-lys-viewer is the lys desktop's default app for pictures, videos,
-music and documents. It shows one file at a time, filling the window, and steps
-through the others of its folder by name. It moves the file
-shown to the trash with undo, copies a picture, opens the file in another app
-and goes full screen.
+Viewer shows pictures, videos, music and documents, one at a time and filling the
+window. The arrows step through the other files of the folder.
 
 <Shot name="viewer" alt="A picture in the viewer" />
 
+Double-click a file in [Files](/files/), or open one from a terminal:
+
+```sh
+lys-viewer ~/Pictures/ridge.jpg          # with the others of its folder beside it
+lys-viewer ~/Pictures                    # what a folder holds
+lys-viewer one.jpg two.jpg report.pdf    # these files alone
 ```
-lys-viewer <FILE>...
-```
 
-One file opens with the others of its folder beside it; one folder opens on
-what it holds; several files open as those files alone. A file is a path or a
-`file://` URI. Hidden files, folders and files of a type the viewer does not
-show are passed over.
+## Look through pictures
 
-## What it shows
+**Right** and **Left** step to the next and previous file. **+** and **−** zoom, **0**
+fits the picture to the window, **1** shows it in its own size, and **F11** goes full
+screen.
 
-| Kind | Types |
-| --- | --- |
-| Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO and ICNS, TGA, QOI, PCX, SGI, the Netpbm formats, farbfeld, Radiance HDR, OpenEXR, DDS, KTX, ASTC, Photoshop, EPS, WMF and EMF, X bitmaps and pixmaps, and the raw files of Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic, Pentax, Samsung, Sigma, Hasselblad, Phase One and DNG |
-| Videos | MP4 and M4V, QuickTime, 3GP, Matroska, WebM, Ogg (Theora), AVI, MPEG (MPG, VOB, TS, M2TS), Flash Video (Sorenson Spark, Screen Video, VP6, H.264), Windows Media (WMV 7 to 9, VC-1) and raw DV |
-| Music | MP3, MP2, AAC (also in MP4, as M4A and M4B, with Apple Lossless), FLAC, Ogg (Vorbis, Opus, FLAC, Speex), Matroska, WebM, WAV, AIFF, CAF and Windows Media Audio, each with its cover, title and artist |
-| Documents | PDF, EPUB, Kindle (MOBI, AZW3), FictionBook, CHM, RTF, Word, Excel and PowerPoint, OpenDocument text, spreadsheets, presentations and drawings, and Pages, Numbers and Keynote |
+**Ctrl+C** copies the picture, to paste it into a message or a document.
+
+## Sort out the bad ones
+
+**Delete** moves the file shown to the trash and shows the next. **Undo** in the
+message that appears, or **Ctrl+Z**, brings it back to its place.
+
+## Play a video
+
+**Space** plays and pauses, **Up** and **Down** change the volume, **Shift+Left** and
+**Shift+Right** jump five seconds. **M** mutes and **L** plays it in a loop.
+
+## Read a document
 
 <Shot name="viewer-document" alt="A Markdown document with a table and a task list" />
 
-Pictures, videos and music show in the desktop's shared preview, the one lys-shell's
-Quick Look shows them in. A
-document is read page by page by `lys-docthumb`, a helper process the viewer
-starts; the viewer itself links no document renderer. A document that cannot
-be shown says why over the page: it is damaged, protected with a password, has
-a page too large to show, took too long, or is a kind the helper does not
-read.
+**Page Up** and **Page Down** turn the pages; type a number in the page field to jump
+to one.
 
-The types it shows are exactly the `MimeType=` of its desktop entry,
-`dev.stubbe.lys.viewer.desktop`, which is what makes it the default app for
-them ([Default applications](/install/nixos#default-applications) on Nix).
+- **Find text:** **Ctrl+F**, then **F3** for the next match and **Shift+F3** for the
+  one before.
+- **See the outline:** **F9**.
+- **Copy text:** drag over it and press **Ctrl+C**.
 
-## The window
+A link goes to its page in the document, or opens in the default app. A document that
+cannot be shown says why.
 
-The toolbar steps to the previous and next file, loops a video, opens the file
-in another app (**Open With…**, listing the apps that open its type), copies
-the picture shown, and moves the file to the trash. A file moved to the trash
-says so in a toast with **Undo**, and Ctrl+Z undoes the last; the file comes
-back to its place in the row.
+## Open it in another app
 
-A document adds its page, as a field that takes a page number and its count,
-buttons for the previous and next page, its outline (F9) and a find bar
-(Ctrl+F) that steps through the matches on every page. Text dragged over is
-selected and Ctrl+C copies it. A link goes to its page in the document, or
-opens its address in the default app.
+**Open With…** in the toolbar lists the apps that open the file's type.
+
+## Make it the default
+
+::: code-group
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-viewer];
+  programs.lys-viewer = {
+    enable = true;
+    defaultApplication = true;
+  };
+}
+```
+
+```sh [Command]
+xdg-mime default dev.stubbe.lys.viewer.desktop image/jpeg image/png application/pdf
+```
+
+:::
+
+The home-manager option covers every type Viewer shows
+([Default applications](/install/nixos#default-applications)). The Default Apps page of
+[Settings](/settings/) sets it per kind of file.
+
+## Keys
 
 | Key | Picture | Video | Document |
 | --- | --- | --- | --- |
@@ -70,21 +92,35 @@ opens its address in the default app.
 | Ctrl+F, F3, Shift+F3 | | | find, next match, previous match |
 | F9 | | | show or hide the outline |
 
-In every view, F11 goes full screen and back, Escape closes the find bar or
-leaves full screen, Delete moves the file to the trash and Ctrl+Z brings it
-back.
+In every view:
+
+| Key | What it does |
+| --- | --- |
+| F11 | full screen, and back |
+| Escape | close the find bar, or leave full screen |
+| Delete, Ctrl+Z | move the file to the trash, bring it back |
+| Menu, Shift+F10 | the menu |
+
+## What it shows
+
+| Kind | Types |
+| --- | --- |
+| Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, TIFF, BMP, Photoshop, camera raw files and more |
+| Videos | MP4, QuickTime, Matroska, WebM, AVI, MPEG, Windows Media and more |
+| Music | MP3, AAC, FLAC, Ogg, Opus, WAV and more, with cover, title and artist |
+| Documents | PDF, EPUB, Kindle, Word, Excel, PowerPoint, OpenDocument, Pages, Numbers, Keynote and more |
+
+[Every type](/viewer/how-it-works#every-type) is on its own page.
 
 ## Running it
 
-lys-viewer is a desktop app with no service of its own: other apps start it
-through its desktop entry for the types it is the default for.
+Viewer has no service: other apps start it for the types it is the default for. It
+comes with [the whole desktop](/install/). Alone:
 
-- **NixOS and home-manager:** `programs.lys-viewer.enable = true;` installs
-  it, and `programs.lys-viewer.defaultApplication = true;` makes it the default
-  for every type it shows ([Default applications](/install/nixos#default-applications)).
-- **Debian, Ubuntu and Fedora:** the `lys-viewer` `.deb` or `.rpm` installs
-  the binary, `lys-docthumb` in `/usr/libexec/lys-viewer/`, the desktop entry
-  and the icons.
+- **home-manager:** `programs.lys-viewer.enable = true;`, as above.
+- **NixOS without home-manager:** add the
+  [package](/install/nixos#packages-only) `lys-viewer`.
+- **Debian, Ubuntu and Fedora:** the `lys-viewer` `.deb` or `.rpm`.
 - **Archive:**
 
 ```sh
@@ -98,8 +134,4 @@ sudo mkdir -p /usr/local/share/lys-viewer
 sudo cp -r icons /usr/local/share/lys-viewer/
 ```
 
-The viewer starts `lys-docthumb` from beside its binary, else from
-`../libexec/lys-viewer/` relative to it, and loads its icons from
-`../share/lys-viewer/icons`.
-
-Run `lys-viewer --version` for the release it was built from.
+`lys-viewer --version` prints the release it was built from.

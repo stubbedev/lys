@@ -1,25 +1,19 @@
 # Install
 
-[Install](/install/) sets up the whole desktop. This page is what lys-wm's
-packages, tarball and Nix modules hold and need.
+[Install](/install/) sets up the whole desktop. This page is for the window
+manager alone, and for what its packages, tarball and Nix modules hold and need.
 
-Every install provides:
-
-- `lys-wm`
-- the `lys-wm` display manager session (`lys-wm --systemd --holder`; the Debian and
-  Fedora packages start it through `lys-session`, see [xdg-open](#xdg-open))
-- the `lys-wm-session.target` systemd user unit
-- `lys-wm-portals.conf`, the [portal routing](../config#session)
-- login limits (`rtprio 1`, `nice -10`) so the compositor thread can run
-  with real-time priority
-
-`lysctl`, which queries and drives a running lys-wm, is in the lys-ctl package:
-the Nix modules install it, and the Debian and Fedora packages recommend it.
+After installing, pick the `lys-wm` session at the login screen and take the
+[first steps](./getting-started).
 
 ## NixOS
 
 Import `lys.nixosModules.lys-wm` ([NixOS](/install/nixos) adds the flake) and
-set `programs.lys-wm.enable = true`.
+turn it on:
+
+```nix
+programs.lys-wm.enable = true;
+```
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -28,6 +22,15 @@ set `programs.lys-wm.enable = true`.
 | `programs.lys-wm.terminalPackage` | `pkgs.ghostty` | The terminal installed with the session, which `SUPER + Return` runs; `null` for none |
 | `programs.lys-wm.clients` | `{}` | User units of the session's clients and the packages they run, restarted onto a new build only once the session runs the new lys-wm; lys-shell's modules fill it in |
 
+Set `programs.lys-wm.terminalPackage = null` to leave out `ghostty`. lys-shell, which the
+portal config prefers, is not included. GPU drivers come from
+`/run/opengl-driver`.
+
+A switch to a generation with another `lys-wm` moves the running session to it,
+and your windows stay; see
+[Upgrading in place](./upgrade#following-the-system).
+
+::: details What else the module sets up
 The user unit `lys-wm-upgrade.service` runs with the session. A switch to a
 generation with another lys-wm restarts it, and it
 [upgrades the session in place](./upgrade#following-the-system) to that
@@ -43,44 +46,35 @@ display at login, which starts Xwayland in every session and keeps it running
 for good, even where no X11 program ever runs. Set
 `services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell" = { };` to keep
 the bell; Xwayland then moves with the session on every upgrade.
-
-Set `programs.lys-wm.terminalPackage = null` to leave out `ghostty`. lys-shell, which the
-portal config prefers, is not included. GPU drivers come from
-`/run/opengl-driver`.
+:::
 
 ## home-manager on another distribution
 
-Import `lys.homeModules.lys-wm` and set
-`programs.lys-wm.enable = true` (same `package` option). It installs lys-wm
-and `ghostty` (`programs.ghostty.enable = false` leaves it out), links `lys-wm-session.target` into `~/.config/systemd/user`, and
-adds `lys-wm-upgrade.service`, which moves a running session to the lys-wm
-of each new generation as on NixOS. It turns off PipeWire's X11 bell for the
-same reason as on NixOS, with
-`~/.config/pipewire/pipewire.conf.d/90-lys-no-x11-bell.conf`.
-It makes `lys-wm-session.target` home-manager's `wayland.systemd.target` (a
-default), so the session's services bind to the lys-wm session, and writes
-`~/.profile` to read `home.sessionVariables`, which the display manager's
-login shell runs before the session; with `programs.bash.enable` bash's own
-`~/.profile` does that instead.
-The display manager, portals, login limits and GPU drivers stay the host's:
-point the display manager at `lys-wm --systemd --holder` yourself.
+```nix
+programs.lys-wm.enable = true;   # with lys.homeModules.lys-wm imported
+```
 
-The home-manager module also writes the [config](../config), on NixOS too
-when home-manager runs there:
+It installs `lys-wm` and `ghostty`, and takes the same `package` option. The
+display manager, portals, login limits and GPU drivers stay the host's: point the
+display manager at `lys-wm --systemd --holder` yourself.
+`programs.ghostty.enable = false` leaves the terminal out.
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `programs.lys-wm.settings` | `{}` | Written to `$XDG_CONFIG_HOME/lys-wm/config.yaml`. Empty leaves the file unmanaged. |
+::: details What else the module sets up
+- It links `lys-wm-session.target` into `~/.config/systemd/user`, and makes it
+  home-manager's `wayland.systemd.target` (a default), so the session's services
+  bind to the `lys-wm` session.
+- It adds `lys-wm-upgrade.service`, which moves a running session to the `lys-wm`
+  of each new generation, as on NixOS.
+- It turns off PipeWire's X11 bell for the same reason as on NixOS, with
+  `~/.config/pipewire/pipewire.conf.d/90-lys-no-x11-bell.conf`.
+- It writes `~/.profile` to read `home.sessionVariables`, which the display
+  manager's login shell runs before the session. With `programs.bash.enable`,
+  bash's own `~/.profile` does that instead.
+:::
 
-The file is built with `lys-wm --check-config`, so an unknown key or a bad
-action fails the build with lys-wm's own error, not the next reload. A switch
-that changes it runs `lysctl compositor reload` for every socket in
-`$XDG_RUNTIME_DIR/lys-wm`, after `lys-wm-upgrade.service` has moved the session
-to the new lys-wm, and prints what each reload did not apply. A reload that is
-refused fails the switch. Only a session whose `lysctl compositor binary` is the file of
-the package the config was checked against is reloaded. One that still runs
-another lys-wm, because its upgrade was refused, is skipped with a line naming
-its socket: it takes the config when it upgrades or at the next login.
+### Write the config with home-manager
+
+This works on NixOS too, when home-manager runs there:
 
 ```nix
 programs.lys-wm.settings = {
@@ -90,6 +84,26 @@ programs.lys-wm.settings = {
   ];
 };
 ```
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `programs.lys-wm.settings` | `{}` | Written to `$XDG_CONFIG_HOME/lys-wm/config.yaml`. Empty leaves the file unmanaged. |
+
+It is the whole [config](/wm/config), so without `binds` there are no keys. An
+unknown key or a bad action fails the build, with the error of `lys-wm` itself. A
+switch reloads the running session.
+
+::: details How the switch reloads
+The file is built with `lys-wm --check-config`. A switch that changes it runs
+`lysctl compositor reload` for every socket in `$XDG_RUNTIME_DIR/lys-wm`, after
+`lys-wm-upgrade.service` has moved the session to the new `lys-wm`, and prints what
+each reload did not apply. A reload that is refused fails the switch.
+
+Only a session whose `lysctl compositor binary` is the file of the package the
+config was checked against is reloaded. One that still runs another `lys-wm`,
+because its upgrade was refused, is skipped with a line naming its socket: it
+takes the config when it upgrades or at the next login.
+:::
 
 [NixOS](/install/nixos#packages-only) shows how to try lys-wm nested with
 `nix run`, without installing it.
@@ -120,30 +134,7 @@ sudo dnf install ./lys-wm-<version>-1.fc<release>.x86_64.rpm    # .aarch64.rpm o
 - Recommends: `xorg-x11-server-Xwayland`, `xdg-desktop-portal`, `lys-shell`,
   `ghostty` or `foot`, `mesa-vulkan-drivers`.
 
-The lys-shell and portal notes above apply.
-
-## xdg-open
-
-xdg-utils' `xdg-open` knows no lys desktop, so it opens with its own generic
-rules: a Markdown file typed by libmagic as plain text, only the first
-`[Default Applications]` entry, never lys-shell's app chooser. The Debian and
-Fedora packages ship lys's own `xdg-open` at `/usr/libexec/lys/bin/xdg-open`
-and leave the distribution's in place: the session file starts the compositor
-as `/usr/libexec/lys/lys-session lys-wm --systemd --holder`, and `lys-session` puts
-`/usr/libexec/lys/bin` first on `PATH`. lys-wm hands that `PATH` to the
-systemd user manager and D-Bus activation, so every app the session starts
-finds lys's `xdg-open` first. A login shell whose profile sets `PATH` anew,
-as Debian's `/etc/profile` does, drops it.
-
-It takes xdg-utils' command line (one file or URL; `--help`, `--manual`,
-`--version`) and exit statuses (0 success, 1 syntax, 2 a missing file, 3 no
-OpenURI portal, 4 the action failed). It opens with the app the mime-apps lists
-name the default, as every lys app does, and asks the OpenURI portal, whose
-lys-shell backend shows the app chooser, for a type no app is the default for.
-
-On NixOS the lys-shell module sets `xdg.portal.xdgOpenUsePortal`, so nixpkgs'
-`xdg-open` asks the portal for everything; the tarball and home-manager
-installs keep the distribution's `xdg-open`.
+As on Debian, take `lys-shell` from the same release: it is the only portal backend.
 
 ## Tarball
 
@@ -182,3 +173,39 @@ lys-wm -backend none     # unknown backend "none" (available: drm, nested, headl
 
 It exits 1, which shows the binary loads. Then
 [start a session](./getting-started).
+
+## What an install holds
+
+- `lys-wm`
+- the `lys-wm` display manager session (`lys-wm --systemd --holder`; the Debian and
+  Fedora packages start it through `lys-session`, see [xdg-open](#xdg-open))
+- the `lys-wm-session.target` systemd user unit
+- `lys-wm-portals.conf`, the [portal routing](/wm/config#session)
+- login limits (`rtprio 1`, `nice -10`) so the compositor thread can run
+  with real-time priority
+
+`lysctl`, which queries and drives a running lys-wm, is in the lys-ctl package:
+the Nix modules install it, and the Debian and Fedora packages recommend it.
+
+## xdg-open
+
+xdg-utils' `xdg-open` knows no lys desktop, so it opens with its own generic
+rules: a Markdown file typed by libmagic as plain text, only the first
+`[Default Applications]` entry, never lys-shell's app chooser. The Debian and
+Fedora packages ship lys's own `xdg-open` at `/usr/libexec/lys/bin/xdg-open`
+and leave the distribution's in place: the session file starts the compositor
+as `/usr/libexec/lys/lys-session lys-wm --systemd --holder`, and `lys-session` puts
+`/usr/libexec/lys/bin` first on `PATH`. lys-wm hands that `PATH` to the
+systemd user manager and D-Bus activation, so every app the session starts
+finds lys's `xdg-open` first. A login shell whose profile sets `PATH` anew,
+as Debian's `/etc/profile` does, drops it.
+
+It takes xdg-utils' command line (one file or URL; `--help`, `--manual`,
+`--version`) and exit statuses (0 success, 1 syntax, 2 a missing file, 3 no
+OpenURI portal, 4 the action failed). It opens with the app the mime-apps lists
+name the default, as every lys app does, and asks the OpenURI portal, whose
+lys-shell backend shows the app chooser, for a type no app is the default for.
+
+On NixOS the lys-shell module sets `xdg.portal.xdgOpenUsePortal`, so nixpkgs'
+`xdg-open` asks the portal for everything; the tarball and home-manager
+installs keep the distribution's `xdg-open`.

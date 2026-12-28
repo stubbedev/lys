@@ -1,6 +1,16 @@
 # How secrets are protected
 
-lys-secrets protects locked collections, files read by someone else, and secrets
+| Against | Protected |
+| --- | --- |
+| Someone with your disk or a backup | Yes, as well as your password is strong |
+| Another user of the computer | Yes |
+| A program you run, keyring locked | Yes |
+| A program you run, keyring open | No |
+
+To get more: a strong login password, [lock when idle](/secrets/guide/getting-started#lock-it-when-you-step-away),
+and [ask before foreign reads](#confirming-reads).
+
+Secrets protects locked collections, files read by someone else, and secrets
 from other users. It does not protect an unlocked collection from programs running
 as you. [Confirming reads](#confirming-reads) slows careless exfiltration; it does
 not stop a determined program.
@@ -137,14 +147,14 @@ logs but authenticates nobody.
 ### Passwords on the bus
 
 - Dialog passwords travel in the clear from the owner of
-  `dev.stubbe.lys.Shell1`, the shell, to lys-secrets; nothing else about that owner is
+  `dev.stubbe.lys.Shell1`, the shell, to Secrets; nothing else about that owner is
   checked. The client that triggered the prompt never sees the password.
 - The Bitwarden master password travels on `Login`, `LoginAPIKey`, `Unlock` and a
   reprompted `Field`.
 
 ## Unlock socket
 
-lys-login sends the login password over `$XDG_RUNTIME_DIR/lys-secrets/control`, not
+Login sends the login password over `$XDG_RUNTIME_DIR/lys-secrets/control`, not
 D-Bus. The socket is in a 0700 directory and refuses peers whose `SO_PEERCRED` uid
 differs. Any program running as you can connect and try passwords at one Argon2id
 derivation each, with no other limit.
@@ -161,7 +171,7 @@ The agent socket, `$XDG_RUNTIME_DIR/lys-secrets/ssh`, shares the 0700 directory 
 with every agent; use `ssh-add -c` for per-signature confirmation.
 
 Decrypted keys live in locked memory like collection keys. Ed25519 keys sign
-directly from there with lys-secrets' own signing code, keeping derived secrets in
+directly from there with Secrets' own signing code, keeping derived secrets in
 locked memory or on the stack. Limits:
 
 - RSA and ECDSA keys are stored as PKCS #8 in locked memory and parsed onto the Go
@@ -204,7 +214,7 @@ refresh token (RFC 7009), regardless of the answer:
 **Bitwarden's and Vaultwarden's servers have no revocation endpoint**, so logout
 returns `RevocationUnsupported` (logged once) and the refresh token stays valid
 until it expires or you use Bitwarden's "Deauthorize sessions", which logs out every
-device and which lys-secrets never does for you. Do that if the token may have
+device and which Secrets never does for you. Do that if the token may have
 leaked. API-key sessions have no refresh token; the API key works until rotated.
 
 **In memory:** vault keys and decrypted items are on the Go heap, not `mlock`ed,
@@ -221,7 +231,7 @@ That excludes other users, not your own programs.
 - `NetworkLogin` returns username, password and all custom fields without a prompt,
   but refuses reprompt items, items not fully decrypted, and names matching more
   than one login.
-- The [`bitwarden` collection](/secrets/guide/configuration#the-bitwarden-collection) has no
+- The [`bitwarden` collection](/secrets/guide/how-it-works#the-bitwarden-collection) has no
   uid check (see [On the bus](#on-the-bus)) and omits reprompt items.
 
 **Server:** the master password is never sent, only a hash derived from the master

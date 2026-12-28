@@ -1,23 +1,28 @@
 # Debian and Ubuntu
 
-Download the `.deb` of each app you want from the
-[latest release](https://github.com/stubbedev/lys/releases/latest). On
-x86_64 they end in `_amd64.deb`, on aarch64 in `_arm64.deb`. Install them in
-one command, so apt resolves their dependencies together. lys-shell needs
-lys-ctl, the package of `lysctl`:
+## Install the packages
+
+With the [GitHub command line](https://cli.github.com), in an empty folder:
 
 ```sh
-sudo apt install ./lys-wm_<version>_amd64.deb ./lys-shell_<version>_amd64.deb \
-  ./lys-login_<version>_amd64.deb ./lys-settings_<version>_amd64.deb \
-  ./lys-viewer_<version>_amd64.deb ./lys-files_<version>_amd64.deb \
-  ./lys-power_<version>_amd64.deb ./lys-secrets_<version>_amd64.deb \
-  ./lys-mail_<version>_amd64.deb ./lys-ctl_<version>_amd64.deb
+gh release download --repo stubbedev/lys --pattern '*_amd64.deb'
+sudo apt install ./lys-*.deb
 ```
 
-lys-polkit has no `.deb` or `.rpm`: install it with
+The pattern is `'*_arm64.deb'` on aarch64. Without `gh`, download the
+`.deb` of each app from the
+[latest release](https://github.com/stubbedev/lys/releases/latest). Install them
+in one command, so their dependencies resolve together.
+
+For only some of the apps, keep only their packages. `lys-shell` needs
+`lys-ctl`.
+
+::: details The polkit agent
+`lys-polkit` has no `.deb` or `.rpm`: install it with
 `go install github.com/stubbedev/lys/polkit/cmd/lys-polkit@latest`, or through
 the flake ([Other systems](/install/other)), and copy its user unit from
 `polkit/dist/lys-polkit.service.in` with `@bindir@` replaced.
+:::
 
 The packages install binaries, units, PAM services and data files, and enable
 nothing.

@@ -2,34 +2,45 @@
 layout: home
 
 hero:
-  name: lys-wm
-  text: A tiling Wayland compositor in pure Go
-  tagline: hy3-style tiling on DRM/KMS through logind and libinput, the protocols a full desktop session needs, and Xwayland for X11 programs. No cgo.
+  name: Window manager
+  text: Windows that arrange themselves
+  tagline: It places your windows beside each other, in tabs, on a scrolling strip or floating, on as many workspaces and displays as you have. Everything is a key away.
   image:
     src: /lys-wm.svg
-    alt: lys-wm
+    alt: Window manager
   actions:
     - theme: brand
-      text: Get started
+      text: Learn the keys
       link: /wm/guide/getting-started
     - theme: alt
-      text: Config
-      link: /wm/config
+      text: Arrange windows
+      link: /wm/guide/windows
     - theme: alt
-      text: GitHub
-      link: https://github.com/stubbedev/lys/tree/main/wm
+      text: All settings
+      link: /wm/config
 
 features:
-  - title: Tiling like hy3
-    details: A tree of horizontal and vertical splits and tab groups, autotile by available width, directional focus and move, floating windows, window rules and submaps.
-  - title: A full desktop session
-    details: Layer-shell, session lock, idle, data control, screen capture, foreign toplevels, workspaces, output management, input methods, sandboxed clients and Xwayland.
-  - title: Games and hardware
-    details: Vulkan FIFO pacing, opt-in tearing, pointer warps and constraints, NVIDIA explicit sync and Mesa, fractional scaling, and outputs on several GPUs.
-  - title: A finished look by default
-    details: Rounded corners, gaps, soft shadows, borders and spring animations out of the box, with blur behind bars and dropdowns on a GPU. Each is a config key.
-  - title: One config file, one socket
-    details: One validated YAML file whose errors name file, line and key, and lysctl over a JSON protocol and event stream.
-  - title: Packaged
-    details: A NixOS module, a home-manager module, and Debian, Ubuntu, Fedora and tarball release builds.
+  - title: Arrange windows
+    details: Side by side, stacked, in tabs, on a scrolling strip or floating.
+    link: /wm/guide/windows
+  - title: Workspaces and scratchpads
+    details: Ten workspaces on the number keys, an overview of all of them, and a drop-down terminal.
+    link: /wm/guide/workspaces
+  - title: Keys, mouse and gestures
+    details: Bind any key, button, swipe or screen corner to any action or command.
+    link: /wm/guide/keys
+  - title: Displays
+    details: Place, scale, turn and mirror monitors, with adaptive sync and HDR.
+    link: /wm/guide/displays
+  - title: Window rules
+    details: Decide where an app opens, how large, and what a screen share may see of it.
+    link: /wm/guide/rules
+  - title: Look and motion
+    details: Gaps, borders, blur and animations, each one setting.
+    link: /wm/guide/look
 ---
+
+`lys-wm` is the compositor of the desktop: it draws the windows and takes the
+keyboard, the mouse and the displays. The [Shell](/shell/) adds the bar, the
+launcher and the notifications, and [`lysctl`](/ctl/) drives both from a
+terminal.

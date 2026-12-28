@@ -25,32 +25,38 @@ const install = {
 const sections = [
   {
     dir: 'shell',
-    name: 'lys-shell',
-    blurb: 'Desktop shell',
+    name: 'Shell',
+    blurb: 'bar, launcher, notifications',
     sidebar: [
       {
-        text: 'Guide',
+        text: 'Everyday',
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'On NixOS', link: '/guide/getting-started-nixos' },
-          { text: 'Editing config', link: '/guide/editing-config' },
+          { text: 'Everyday use', link: '/guide/everyday' },
+          { text: 'NixOS', link: '/guide/getting-started-nixos' },
+        ],
+      },
+      {
+        text: 'Make it yours',
+        items: [
           { text: 'Bars and layouts', link: '/guide/bars-and-layouts' },
           { text: 'Themes', link: '/guide/themes' },
-          { text: 'Custom styles', link: '/guide/custom-styles' },
-          { text: 'Custom icons', link: '/guide/custom-icons' },
           { text: 'Custom modules', link: '/guide/custom-modules' },
-          { text: 'D-Bus interfaces', link: '/guide/dbus' },
+          { text: 'Custom icons', link: '/guide/custom-icons' },
+          { text: 'Custom styles', link: '/guide/custom-styles' },
+          { text: 'Editing the config', link: '/guide/editing-config' },
         ],
       },
       {
         text: 'Launcher',
         items: [
           { text: 'The search panel', link: '/guide/launcher' },
+          { text: 'Files and mail', link: '/guide/launcher-files' },
           { text: 'Answers and text', link: '/guide/launcher-answers' },
+          { text: 'Windows and sound', link: '/guide/launcher-desktop' },
           { text: 'AI chat', link: '/guide/launcher-ai' },
-          { text: 'Windows, sound and system', link: '/guide/launcher-desktop' },
-          { text: 'Files, mail and calendar', link: '/guide/launcher-files' },
           { text: 'Scripts and rofi mode', link: '/guide/launcher-scripts' },
+          { text: 'What it searches', link: '/guide/launcher-sources' },
         ],
       },
       {
@@ -63,19 +69,39 @@ const sections = [
       },
       { text: 'Top-level sections', collapsed: true, items: generatedPages('shell', 'config/', ['index', 'types']) },
       { text: 'Bar modules', collapsed: true, items: generatedPages('shell', 'config/modules/') },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How the launcher works', link: '/guide/launcher-internals' },
+          { text: 'D-Bus interfaces', link: '/guide/dbus' },
+        ],
+      },
     ],
   },
   {
     dir: 'wm',
-    name: 'lys-wm',
-    blurb: 'Compositor',
+    name: 'Window manager',
+    blurb: 'tiling and workspaces',
     sidebar: [
       {
         text: 'Guide',
         items: [
-          { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'First steps', link: '/guide/getting-started' },
+          { text: 'Arrange windows', link: '/guide/windows' },
+          { text: 'Workspaces', link: '/guide/workspaces' },
+          { text: 'Keys and gestures', link: '/guide/keys' },
+          { text: 'Displays', link: '/guide/displays' },
+          { text: 'Window rules', link: '/guide/rules' },
+          { text: 'Look and motion', link: '/guide/look' },
+          { text: 'Screen shaders', link: '/shaders' },
+        ],
+      },
+      {
+        text: 'Install and run',
+        items: [
           { text: 'Install', link: '/guide/install' },
-          { text: 'Scope', link: '/guide/scope' },
+          { text: 'Starting it', link: '/guide/command-line' },
           { text: 'Upgrading in place', link: '/guide/upgrade' },
         ],
       },
@@ -85,30 +111,31 @@ const sections = [
           { text: 'Config', link: '/config' },
           { text: 'Actions', link: '/actions' },
           { text: 'IPC', link: '/ipc' },
-          { text: 'Screen shaders', link: '/shaders' },
         ],
       },
       {
-        text: 'Contributors',
+        text: 'Internals',
+        collapsed: true,
         items: [
-          { text: 'Contributing', link: '/guide/contributing' },
+          { text: 'Scope', link: '/guide/scope' },
           { text: 'Architecture', link: '/architecture' },
           { text: 'Frame pacing', link: '/frame-pacing' },
+          { text: 'Development', link: '/guide/contributing' },
         ],
       },
     ],
   },
   {
     dir: 'ctl',
-    name: 'lysctl',
-    blurb: 'Command line',
+    name: 'Ctl',
+    blurb: 'the desktop from a terminal',
     sidebar: [
       {
         text: 'Guide',
         items: [
           { text: 'First steps', link: '/guide/getting-started' },
-          { text: 'Scripts', link: '/guide/scripts' },
           { text: 'Keys, clicks and the bar', link: '/guide/keys-and-clicks' },
+          { text: 'Scripts', link: '/guide/scripts' },
           { text: 'Moving from the old commands', link: '/reference/former-commands' },
         ],
       },
@@ -118,16 +145,16 @@ const sections = [
   },
   {
     dir: 'login',
-    name: 'lys-login',
-    blurb: 'Display manager and lock screen',
+    name: 'Login',
+    blurb: 'login and lock screen',
     sidebar: [
       {
         text: 'Guide',
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'Configuration', link: '/guide/configuration' },
-          { text: 'PAM services', link: '/guide/pam' },
+          { text: 'Change the login screen', link: '/guide/configuration' },
           { text: 'The lock screen', link: '/guide/lock-screen' },
+          { text: 'Fingerprint, autologin', link: '/guide/sign-in' },
         ],
       },
       {
@@ -141,8 +168,16 @@ const sections = [
       {
         text: 'Reference',
         items: [
-          { text: 'Architecture', link: '/reference/architecture' },
+          { text: 'PAM services', link: '/guide/pam' },
           { text: 'Command line', link: '/reference/cli' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/reference/architecture' },
+          { text: 'The lock screen inside', link: '/reference/lock-screen' },
           { text: 'Development', link: '/reference/development' },
         ],
       },
@@ -150,85 +185,21 @@ const sections = [
   },
   {
     dir: 'settings',
-    name: 'lys-settings',
-    blurb: 'Settings app',
+    name: 'Settings',
+    blurb: 'everything in one window',
     sidebar: [
       {
         text: 'Guide',
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'Window manager settings', link: '/guide/window-manager' },
+          { text: 'All pages', link: '/guide/pages' },
           { text: 'Install', link: '/guide/install' },
-          { text: 'lys-wm settings', link: '/guide/lys-wm' },
-          { text: 'How it works', link: '/guide/how-it-works' },
-          { text: 'Development', link: '/guide/development' },
-        ],
-      },
-    ],
-  },
-  {
-    dir: 'polkit',
-    name: 'lys-polkit',
-    blurb: 'Polkit agent',
-    sidebar: [
-      {
-        text: 'Guide',
-        items: [
-          { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'Install', link: '/guide/install' },
-          { text: 'Configuration', link: '/guide/configuration' },
-          { text: 'How it works', link: '/guide/how-it-works' },
-          { text: 'Development', link: '/guide/development' },
-        ],
-      },
-    ],
-  },
-  {
-    dir: 'power',
-    name: 'lys-power',
-    blurb: 'Battery charging and power profiles',
-    sidebar: [
-      {
-        text: 'Guide',
-        items: [
-          { text: 'Energy and sleep', link: '/energy' },
-          { text: 'Automatic brightness', link: '/brightness' },
-        ],
-      },
-    ],
-  },
-  {
-    dir: 'secrets',
-    name: 'lys-secrets',
-    blurb: 'Secret Service',
-    sidebar: [
-      {
-        text: 'Guide',
-        items: [
-          { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'Configuration', link: '/guide/configuration' },
-          { text: 'How it works', link: '/guide/how-it-works' },
-          { text: 'How secrets are protected', link: '/guide/security' },
-          { text: 'Development', link: '/guide/development' },
-        ],
-      },
-    ],
-  },
-  {
-    dir: 'splash',
-    name: 'lys-splash',
-    blurb: 'Boot splash',
-    sidebar: [
-      {
-        text: 'Guide',
-        items: [
-          { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'Install', link: '/guide/install' },
-          { text: 'Configuration and themes', link: '/guide/configuration' },
-          { text: 'Command line', link: '/guide/command-line' },
         ],
       },
       {
         text: 'Internals',
+        collapsed: true,
         items: [
           { text: 'How it works', link: '/guide/how-it-works' },
           { text: 'Development', link: '/guide/development' },
@@ -238,41 +209,170 @@ const sections = [
   },
   {
     dir: 'viewer',
-    name: 'lys-viewer',
-    blurb: 'Picture, video and document viewer',
-    sidebar: [],
+    name: 'Viewer',
+    blurb: 'pictures, videos, documents',
+    sidebar: [
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
   },
   {
     dir: 'files',
-    name: 'lys-files',
-    blurb: 'File manager',
-    sidebar: [],
+    name: 'Files',
+    blurb: 'file manager',
+    sidebar: [
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
   },
   {
     dir: 'mail',
-    name: 'lys-mail',
-    blurb: 'Mail service and client',
+    name: 'Mail',
+    blurb: 'mail accounts and client',
     sidebar: [
       {
         text: 'Guide',
         items: [
-          { text: 'The mail client', link: '/client' },
+          { text: 'Read and write mail', link: '/client' },
           { text: 'Accounts', link: '/accounts' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
           { text: 'How it works', link: '/service' },
         ],
       },
     ],
   },
   {
+    dir: 'polkit',
+    name: 'Polkit',
+    blurb: 'admin password dialogs',
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'Install', link: '/guide/install' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'Configuration', link: '/guide/configuration' },
+          { text: 'How it works', link: '/guide/how-it-works' },
+          { text: 'Development', link: '/guide/development' },
+        ],
+      },
+    ],
+  },
+  {
+    dir: 'power',
+    name: 'Power',
+    blurb: 'battery and power profiles',
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'Battery use and sleep', link: '/energy' },
+          { text: 'Automatic brightness', link: '/brightness' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
+  },
+  {
+    dir: 'secrets',
+    name: 'Secrets',
+    blurb: 'keyring and Bitwarden',
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'SSH and GnuPG', link: '/guide/ssh-and-gnupg' },
+          { text: 'Bitwarden', link: '/guide/bitwarden' },
+          { text: 'Options', link: '/guide/configuration' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How secrets are protected', link: '/guide/security' },
+          { text: 'How it works', link: '/guide/how-it-works' },
+          { text: 'Development', link: '/guide/development' },
+        ],
+      },
+    ],
+  },
+  {
+    dir: 'splash',
+    name: 'Splash',
+    blurb: 'the picture while it boots',
+    sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'Getting started', link: '/guide/getting-started' },
+          { text: 'Install', link: '/guide/install' },
+          { text: 'Change how it looks', link: '/guide/configuration' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'Command line', link: '/guide/command-line' },
+          { text: 'How it works', link: '/guide/how-it-works' },
+          { text: 'Development', link: '/guide/development' },
+        ],
+      },
+    ],
+  },
+  {
     dir: 'mcp',
-    name: 'lys-mcp',
-    blurb: 'MCP server',
-    sidebar: [{ text: 'Reference', items: [{ text: 'Tools', link: '/tools' }] }],
+    name: 'MCP',
+    blurb: 'the desktop for AI assistants',
+    sidebar: [
+      {
+        text: 'Reference',
+        items: [
+          { text: 'Tools', link: '/tools' },
+        ],
+      },
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
   },
   {
     dir: 'lib',
-    name: 'lys-lib',
-    blurb: 'Building blocks',
+    name: 'Lib',
+    blurb: 'rendering, Wayland, media',
     library: true,
     sidebar: [
       {
@@ -318,8 +418,8 @@ const sections = [
   },
   {
     dir: 'ui',
-    name: 'lys-ui',
-    blurb: 'Widget toolkit',
+    name: 'UI',
+    blurb: 'widget toolkit',
     library: true,
     sidebar: [
       {
@@ -351,8 +451,8 @@ const sections = [
   },
   {
     dir: 'desktop',
-    name: 'lys-desktop',
-    blurb: 'Shared desktop packages',
+    name: 'Desktop',
+    blurb: 'what the apps share',
     library: true,
     sidebar: [],
   },

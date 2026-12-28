@@ -1,16 +1,7 @@
 # NixOS
 
-The repository is one flake, `github:stubbedev/lys`. It provides:
-
-| Output | What it is |
-| --- | --- |
-| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-mail`, `lys-splash` |
-| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-mail and lys-splash |
-| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files and lys-mail |
-| `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
-| `overlays.default` | Adds every lys package to `pkgs` |
-
-Every module can be imported any number of times, from any number of files.
+The repository is one flake, `github:stubbedev/lys`. Its modules set up the whole
+desktop with one option, or each app by itself.
 
 ## The whole desktop
 
@@ -87,6 +78,18 @@ Each app's page has its options:
 | lys-viewer | home-manager | [Default applications](#default-applications) |
 | lys-files | NixOS, home-manager | [Default applications](#default-applications) |
 
+## What the flake provides
+
+| Output | What it is |
+| --- | --- |
+| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-mail`, `lys-splash` |
+| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-mail and lys-splash |
+| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files and lys-mail |
+| `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
+| `overlays.default` | Adds every lys package to `pkgs` |
+
+Every module can be imported any number of times, from any number of files.
+
 ## Default applications
 
 `homeModules.lys-viewer` and `homeModules.lys-files` install the app and can
@@ -119,6 +122,18 @@ home-manager.users.alice = {
 and `xdg-mime query default inode/directory` answers
 `dev.stubbe.lys.files.desktop`. Types set in `xdg.mimeApps.defaultApplications`
 keep their place ahead of the app.
+
+## Only some of the apps
+
+Import the module of the app instead, and turn it on:
+
+```nix
+{
+  imports = [lys.homeModules.lys-shell lys.homeModules.lys-files];
+  programs.lys-shell.enable = true;
+  programs.lys-files.enable = true;
+}
+```
 
 ## Packages only
 

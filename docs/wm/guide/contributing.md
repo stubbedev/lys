@@ -1,7 +1,10 @@
-# Contributing
+# Development
+
+How to build and test the window manager. [How the repository is
+built](/development/) covers what every part shares.
 
 [`AGENTS.md`](https://github.com/stubbedev/lys/blob/main/wm/AGENTS.md)
-describes how work is picked and landed; [Architecture](../architecture) the
+describes how work is picked and landed; [Architecture](/wm/architecture) the
 design every change builds on. Work is tracked in the
 [issues](https://github.com/stubbedev/lys/issues), grouped by
 [milestone](https://github.com/stubbedev/lys/milestones).
@@ -18,36 +21,35 @@ golangci-lint, govulncheck and just, with `CGO_ENABLED=0` and
 
 ## Gates
 
+From the repository root:
+
 ```sh
-just docker gates    # format, tidy, vet, lint, tests, build, govulncheck, race detector, pacing gate
-nix build -L         # the package, with its tests
+just wm::docker gates    # format, vet, lint, tests, build, govulncheck, race detector, pacing gate
+just packages lys-wm     # the package, with its tests
 ```
 
-Tests run in a container (`just docker <recipe>`) or a NixOS VM, never
-against the host's desktop session. `just --list` shows every recipe.
+Tests run in a container (`just wm::docker <recipe>`) or a NixOS VM, never
+against the host's desktop session. `just --list wm` shows every recipe.
 
 ## Flake checks
 
 ```sh
-nix build -L .#checks.x86_64-linux.module    # evaluate the NixOS module
-nix build -L .#checks.x86_64-linux.headless  # headless suite in the build sandbox
-nix build -L .#checks.x86_64-linux.vm        # the module in a VM on the drm backend (needs KVM)
+just checks wm-module        # evaluate the NixOS module
+just checks wm-vms-desktop   # the module in a VM on the drm backend (needs KVM)
 ```
 
-The other `vm-*` checks cover several GPUs, the cursor plane, the lid, rtkit,
-upgrades, Xwayland, everyday clients and screen sharing. The XEmbed tray is
-driven beside lys-shell in `desktop-vms-session`: a GtkStatusIcon shown,
-clicked and removed through lys-shell's tray.
-[`ci.yml`](https://github.com/stubbedev/lys/blob/main/wm/.github/workflows/ci.yml)
-runs each as its own job. [Frame pacing](../frame-pacing) covers
-`lys-wm-pace` and its gate.
+The other `wm-vms-*` checks cover several GPUs, vkms, everyday clients, screen
+sharing and the tests that need a seat. The XEmbed tray is driven beside `lys-shell`
+in `desktop-vms-session`: a GtkStatusIcon shown, clicked and removed through its
+tray. [`ci.yml`](https://github.com/stubbedev/lys/blob/main/.github/workflows/ci.yml)
+runs them. [Frame pacing](/wm/frame-pacing) covers `lys-wm-pace` and its gate.
 
 ## This site
 
-lys-wm's pages are the `docs/wm/` section of the
+The window manager's pages are the `docs/wm/` section of the
 [lys manual](/), built from the repository's `docs/` directory.
-[Actions](../actions) is generated from `wm.Actions`: edit the action
-summaries in `wm/internal/wm/action.go` and run
+[Actions](/wm/actions) is generated from `wm.Actions`: edit the action
+summaries in `wm/internal/wm/actionparse.go` and run
 `go test ./wm/internal/wm -update` from the repository root.
 
 ```sh

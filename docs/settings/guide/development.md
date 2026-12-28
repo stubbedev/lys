@@ -1,7 +1,10 @@
 # Development
 
 The flake provides every dev tool and the `lys-wm` the tests run against:
-or `nix develop .#settings`.
+
+```sh
+nix develop .#settings
+```
 
 ## Recipes
 

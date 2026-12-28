@@ -1,4 +1,6 @@
-# Scope
+# What it does and does not
+
+What `lys-wm` covers, and what it leaves out on purpose.
 
 ## Features
 
@@ -10,8 +12,8 @@
 - **Drawing**: client surfaces, borders, tab bars and title bars. Rounded
   corners, gaps, soft shadows, spring animations and blur for clients that ask
   are on by default where the renderer supports them
-  ([the default look](../config#the-default-look)). Gradient borders,
-  opacity, dimming and [screen shaders](../shaders) are opt-in.
+  ([the default look](/wm/config#the-default-look)). Gradient borders,
+  opacity, dimming and [screen shaders](/wm/shaders) are opt-in.
 - **Desktop protocols**: layer-shell, session lock, idle notify and inhibit,
   data control, screen capture, foreign toplevels, workspaces, output
   management, gamma and colour-matrix control, touchpad gestures, virtual
@@ -22,7 +24,7 @@
   Mesa, fractional scaling, several GPUs.
 - **HDR**, per output and off by default: PQ and BT.2020 output,
   `wp_color_manager_v1` for clients, tone mapping both ways. See
-  [Config](../config#hdr) and [Architecture](../architecture#hdr).
+  [Config](/wm/config#hdr) and [Architecture](/wm/architecture#hdr).
 
 ## Non-goals
 
@@ -31,4 +33,4 @@ Plugins, a scripting language in the config, VR.
 ## Pure Go
 
 lys-wm builds with `CGO_ENABLED=0`. The few C libraries it needs are loaded at
-runtime; see [Architecture](../architecture#pure-go).
+runtime; see [Architecture](/wm/architecture#pure-go).

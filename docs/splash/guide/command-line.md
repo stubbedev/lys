@@ -1,5 +1,16 @@
 # Command line
 
+For scripts and packagers: the units and initramfs scripts run these for you. To
+show a message or an update's progress from a script of your own, as root:
+
+```sh
+lys-splash display-message --text="Checking the backup disk"
+lys-splash change-mode --updates
+lys-splash system-update --progress=40
+```
+
+## Which program runs
+
 One binary has every role, picked by the name it runs under and its first
 argument:
 
@@ -9,8 +20,6 @@ argument:
 | `lys-splash --mode=...` (`--mode` first) | Daemon, in the foreground |
 | `lys-splash-shutdown-hook`, with any arguments | [Shutdown hook](/splash/guide/how-it-works#shutdown): `quit --retain-splash`, returning once the group has faded out |
 | `plymouth`, or `lys-splash` with anything else | Client |
-
-The units and initramfs scripts start the daemon; you normally do not.
 
 ## Daemon
 

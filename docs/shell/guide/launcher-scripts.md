@@ -4,11 +4,11 @@ title: Scripts and rofi mode
 
 # Scripts and rofi mode
 
-Your own commands in the search panel, and `lysctl launcher` in place of rofi and dmenu. [Launcher](/shell/guide/launcher) has the panel itself.
+Add your own commands to the [launcher](/shell/guide/launcher), and use `lysctl launcher` where a script calls rofi or dmenu.
 
 ## Script commands
 
-Each executable in `~/.config/lys-shell/launcher/commands` (or `launcher.search.commands-dir`) with a `@lys.title` line is a command. Directives are comment lines at the top of the file:
+Put an executable in `~/.config/lys-shell/launcher/commands` with a title in a comment at the top:
 
 ```sh
 #!/bin/sh
@@ -22,25 +22,59 @@ Each executable in `~/.config/lys-shell/launcher/commands` (or `launcher.search.
 exec shorten "$1" "$2"
 ```
 
-| Directive | Meaning |
-| --- | --- |
-| `@lys.title` | Required. Name shown and searched |
-| `@lys.subtitle`, `@lys.keywords`, `@lys.icon` | Optional. The icon is a name or an absolute path |
-| `@lys.mode` | `command` (default) runs it when chosen, `list` lists the rows it prints, `inline` shows the first line it prints as its row's subtitle |
-| `@lys.output` | A command's: `silent` (default) runs detached, `terminal` in a terminal, `copy` copies stdout, `detail` shows stdout in the preview pane as Markdown |
-| `@lys.refresh LENGTH` | An inline script's: how often it runs again (`10m`, `1h30m`; at least `10s`) |
-| `@lys.argument NAME [KIND] [optional]` | A command's argument, passed as the next argv element. `KIND` is `text` (default), `password`, `dropdown`, `file`, `date`, `checkbox` or `selection` ([the selection](/shell/guide/launcher-ai#the-selection)) |
-| `@lys.option NAME VALUE` | One option of the dropdown argument `NAME`, declared above it; the rest of the line is the value |
+```sh
+chmod +x ~/.config/lys-shell/launcher/commands/shorten
+```
 
-Scripts are always run as an argv, never through a shell, with `LYS_SCRIPT_CALL` in their environment saying why: `command`, `list`, `inline` or `action`. A run whose output is read (`copy`, `detail`, a list, an inline script, a row's `run`) is ended after 30 s, and with everything it started when the panel closes or the query changes; stdout over 1 MiB is refused. A file with an invalid directive, or directives that do not go together (`@lys.output` or `@lys.argument` on a list or inline script, an inline script without `@lys.refresh`, a dropdown without options), is left out and logged with its line.
+Type its title to run it. Another folder goes in `launcher.search.commands-dir`.
+
+| Line | Meaning |
+| --- | --- |
+| `@lys.title` | The name shown and searched. Required |
+| `@lys.subtitle`, `@lys.keywords` | What else is shown and searched |
+| `@lys.icon` | An [icon](/shell/guide/custom-icons) name or the path of a picture |
+| `@lys.output` | [What to do with what it prints](#use-what-it-prints) |
+| `@lys.argument` | [Something to ask for](#arguments) |
+| `@lys.option` | A choice of a dropdown argument |
+| `@lys.mode` | `command` (default), [`list`](#list-scripts) or [`inline`](#inline-scripts) |
+| `@lys.refresh` | How often an inline script runs |
+
+### Use what it prints
+
+| `@lys.output` | Does |
+| --- | --- |
+| `silent` (default) | Runs in the background and shows nothing |
+| `copy` | Copies it |
+| `detail` | Shows it in the pane, as Markdown |
+| `terminal` | Runs in a terminal |
 
 ### Arguments
 
-A command with arguments opens a form: a row per argument with its value, **Run** at the top once every argument that is not `optional` has one. Enter on a row edits it: `text` and `password` (shown as dots) are typed, `dropdown` picks one of its options, `date` picks one of the next seven days or takes a `YYYY-MM-DD` typed, `file` takes a path (`~` for home) that is on the disk, and `checkbox` switches between `true` and `false`, which is what it passes. `Tab` on the command's row hands it the query as its first argument.
+`@lys.argument NAME [KIND] [optional]` asks for a value and passes it as the next argument of the script:
+
+| `KIND` | Asks for |
+| --- | --- |
+| `text` (default) | A text |
+| `password` | A text shown as dots |
+| `dropdown` | One of its options |
+| `file` | A path, `~` for home, that exists |
+| `date` | One of the next seven days, or `YYYY-MM-DD` |
+| `checkbox` | `true` or `false` |
+| `selection` | Nothing: it is [the selected text](/shell/guide/launcher-ai#the-selection) |
+
+A dropdown has an `@lys.option NAME VALUE` line for each option, below its argument:
+
+```sh
+# @lys.argument host dropdown
+# @lys.option host web.example.org
+# @lys.option host db.example.org
+```
+
+The launcher shows a form with a row for each argument, and **Run** once every one that is not `optional` has a value. `Tab` on the script's row gives it the query as its first argument.
 
 ### List scripts
 
-`@lys.mode list` opens a level of its own. The script runs with the query as its one argument, at once for an empty field and once the query has rested for a quarter of a second otherwise, and prints its rows as JSON:
+With `@lys.mode list` a script shows rows of its own. It gets the query as its one argument and prints JSON:
 
 ```json
 {"items": [{
@@ -57,16 +91,111 @@ A command with arguments opens a form: a row per argument with its value, **Run*
 }]}
 ```
 
-`title` is required; `icon` is a name or an absolute path; `preview` names one of `text` (shown as it is), `markdown` (laid out) or `image` (an absolute path). Each action's `type` is `copy`, `paste`, `open` (a link or an absolute path), `query` (searches for its argument in the level) or `run` (runs the script again with its argument, `LYS_SCRIPT_CALL=action`); its `arg` is the row's unless it names its own, and its `title` the type's own name unless it names one. The first action is Enter's, the rest are in the actions panel; a row without actions copies its `arg`, else its title. At most 200 rows, lines of at most 1 KiB, previews of at most 64 KiB; unknown fields are refused. Output that is not such JSON, or a run that fails, shows one row saying so with the error and the script's stderr in the pane, and **Copy Error**.
+| Field | Meaning |
+| --- | --- |
+| `title` | Required |
+| `icon` | An icon name or an absolute path |
+| `arg` | What the actions work on |
+| `preview` | One of `text`, `markdown` or `image` (an absolute path) |
+| `actions` | The first is `Enter`'s, the rest are under `Ctrl+K`. Without any, the row copies its `arg`, else its title |
+
+| Action `type` | Does |
+| --- | --- |
+| `copy`, `paste` | Copies or pastes the `arg` |
+| `open` | Opens a link or an absolute path |
+| `query` | Searches this list for the `arg` |
+| `run` | Runs the script again with the `arg` |
+
+An action has the row's `arg` unless it names its own, and a `title` of its own if you want.
 
 ### Inline scripts
 
-`@lys.mode inline` with `@lys.refresh 10m` shows the first line the script prints as its row's subtitle in the list, for a status, a price or a counter. It runs as the panel opens once its line is older than its refresh, and again on that schedule while the panel is open; typing runs nothing. The lines are kept while the shell runs. **Refresh** runs it at once, **Copy Output** copies the line; a script that fails says so in its subtitle and in the log.
+With `@lys.mode inline` the first line the script prints is the subtitle of its row, for a status, a price or a counter:
+
+```sh
+#!/bin/sh
+# @lys.title Load
+# @lys.mode inline
+# @lys.refresh 10m
+cut -d' ' -f1-3 /proc/loadavg
+```
+
+It runs as the launcher opens, when its line is older than `@lys.refresh` (`10m`, `1h30m`, at least `10s`), and on that schedule while the launcher is open. **Refresh** runs it at once, and **Copy Output** copies the line.
+
+### When a script does not show or fails
+
+A script with a wrong line is left out, and the log names the line: `journalctl --user -u lys-shell`. These do not go together: `@lys.output` or `@lys.argument` on a list or inline script, an inline script without `@lys.refresh`, a dropdown without options.
+
+A list script that fails, or prints something else than such JSON, shows one row that says so, with its error output in the pane and **Copy Error**.
+
+::: details Limits and environment
+- Scripts are run with their arguments as they are, never through a shell. `LYS_SCRIPT_CALL` says why it runs: `command`, `list`, `inline` or `action`.
+- A run whose output is read is ended after 30 seconds, and when the launcher closes or the query changes, with everything it started. More than 1 MiB of output is refused.
+- A list script runs at once for an empty field, else when you have stopped typing for a quarter of a second. It may print 200 rows, lines of 1 KiB and previews of 64 KiB. Unknown fields are refused.
+:::
 
 ## rofi mode
 
-With rofi flags, `lysctl launcher` is a rofi-compatible launcher and dmenu: `-show drun`, `-dmenu`, `-e`, custom keybindings and exit codes, script modes and the options in [`launcher`](/shell/config/launcher). It takes the same flags through a symlink named `rofi`, for scripts that call rofi: `ln -s "$(command -v lysctl)" ~/.local/bin/rofi`, or `programs.lys-ctl.rofi = true` in the NixOS or home-manager configuration, which takes the place of an installed rofi's command. `-show search` is the search panel; `-show emoji`, `-show unicode`, `-show wallpaper`, `-show clipboard`, `-show window` and `-show vault` are the modes above. `lysctl launcher -help` lists them.
+With rofi's flags, `lysctl launcher` does what rofi does: `-show drun`, `-dmenu`, `-e`, `-kb-*` bindings, exit codes and script modes.
 
-`lysctl launcher history` lists what was launched in a mode, and `lysctl launcher clear` forgets it for every mode together with what the search panel learned from it, after it asked. With `--yes` it does not ask.
+```sh
+printf 'one\ntwo\n' | lysctl launcher -dmenu -p Pick
+```
 
-Right-click a row, or press `Menu` or `Shift+F10` on the selected one, for a menu of what its mode does to it, each entry what its key does: **Open** and **Forget** in `drun`, **Run**, **Run in Terminal** and **Forget** in `run`, **Connect** and **Forget** in `ssh`, **Switch to Window**, **Run Window Command** (with `-window-command`) and **Close Window** (with `close-on-delete`) in `window`, **Paste**, **Copy**, **Pin** or **Unpin**, **Forget** and **Clear Unpinned** in `clipboard`, **Copy Result** and **Continue with Result** in `calc`, **Open** and **Reveal in Files** in `files`, **Open** in the file browsers, **Insert** in `emoji`, and **Choose** in `-dmenu` and script modes. **Forget** needs the launcher history. A right click bound in `launcher.mouse-bindings` (`MouseSecondary`) runs its binding instead.
+For scripts that call `rofi`, make a link of that name:
+
+::: code-group
+
+```sh [Any system]
+ln -s "$(command -v lysctl)" ~/.local/bin/rofi
+```
+
+```nix [NixOS or home-manager]
+{
+  programs.lys-ctl.rofi = true;
+}
+```
+
+:::
+
+The Nix option takes the place of an installed rofi's command. `lysctl launcher -help` lists the flags, and [`launcher`](/shell/config/launcher) the settings. rofi's themes are not read; give a look of your own a name under `launcher.styles` and use it with `-style NAME`.
+
+### Files in combi
+
+`-show combi` merges modes into one list and finds files by name beside them. Type `!files` before the query to see files alone. `Shift+Enter` shows a file in its folder.
+
+To leave files out:
+
+```yaml
+launcher:
+  combi:
+    files: false
+```
+
+### What a right click offers
+
+`Menu` and `Shift+F10` open the same menu on the selected row.
+
+| Mode | Actions |
+| --- | --- |
+| `drun` | **Open**, **Forget** |
+| `run` | **Run**, **Run in Terminal**, **Forget** |
+| `ssh` | **Connect**, **Forget** |
+| `window` | **Switch to Window**, **Run Window Command** (with `-window-command`), **Close Window** (with `close-on-delete`) |
+| `clipboard` | **Paste**, **Copy**, **Pin** or **Unpin**, **Forget**, **Clear Unpinned** |
+| `calc` | **Copy Result**, **Continue with Result** |
+| `files` | **Open**, **Reveal in Files** |
+| File browsers | **Open** |
+| `emoji` | **Insert** |
+| `-dmenu` and script modes | **Choose** |
+
+**Forget** needs `launcher.history.enable`. A right click bound in `launcher.mouse-bindings` (`MouseSecondary`) runs its binding instead.
+
+### Forget what was launched
+
+```sh
+lysctl launcher history run    # what was launched in a mode
+lysctl launcher clear          # forget it in every mode, and what searches learned
+```
+
+`clear` asks first; `--yes` skips that.

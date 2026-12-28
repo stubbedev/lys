@@ -1,4 +1,4 @@
-# lys-desktop
+# Desktop
 
 The packages lys-shell, lys-login and lys-settings share, under
 `github.com/stubbedev/lys/desktop`. It builds on [lys-ui](/ui/) and

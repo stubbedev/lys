@@ -1,18 +1,11 @@
 # Install
 
-[Install](/install/) covers the packages and the flake for the whole desktop.
-This page is what is particular to lys-settings.
+Settings comes with [the whole desktop](/install/). This page is for installing it alone,
+or leaving it out.
 
 ## Nix
 
-lys-shell's NixOS and Home Manager modules install lys-settings by default:
-
-```nix
-programs.lys-shell.settingsApp.enable = false;              # leave it out
-programs.lys-shell.settingsApp.package = pkgs.lys-settings; # or use another package
-```
-
-To install it alone, as on lys-wm without the shell:
+Alone, as with the window manager and no shell:
 
 ```nix
 {
@@ -30,9 +23,16 @@ To install it alone, as on lys-wm without the shell:
 
 The flake's `overlays.default` adds `pkgs.lys-settings`.
 
+The shell's NixOS and Home Manager modules install Settings by default. To change that:
+
+```nix
+programs.lys-shell.settingsApp.enable = false;              # leave it out
+programs.lys-shell.settingsApp.package = pkgs.lys-settings; # or use another package
+```
+
 ## Debian, Ubuntu and Fedora
 
-The `.deb` and `.rpm` recommend lys-shell or lys-wm.
+Install the `lys-settings` `.deb` or `.rpm`. It recommends `lys-shell` or `lys-wm`.
 
 ## Archive
 
@@ -53,4 +53,4 @@ The app loads its icons from `../share/lys-settings/icons` relative to its binar
 lys-settings knows the lys-shell keys of the release it comes with. lys-wm's
 rules are read at run time from the `lys-wm` on `PATH`: a key that lys-wm does
 not know is refused with its message, and a lys-wm that cannot report its schema
-or built-in config leaves the **Compositor** pages showing the error.
+or built-in config leaves its pages showing the error.

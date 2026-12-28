@@ -7,7 +7,11 @@ outline: [2, 3]
 
 <div v-pre>
 
-A custom module shows a command's output in the bar. Define it in `modules.custom` with a unique `id` and place it as `custom-<id>`. Every field is listed in [`modules.custom`](/shell/config/modules/custom).
+A custom module shows the output of a command in the bar.
+
+## Show a command's output
+
+Give the module an `id`, a command and how often to run it, and place it as `custom-<id>`:
 
 ```yaml
 bar:
@@ -22,16 +26,48 @@ modules:
       icon-name: ld-thermometer-symbolic
 ```
 
-The command runs through `sh -c`. Stderr is discarded; a run is killed after 30 seconds. Without a `command`, the module shows a static icon and label and only reacts to clicks.
+The **Custom** page of Settings, under the bar items, makes one without a file. Every field is in [`modules.custom`](/shell/config/modules/custom).
 
-## Modes
+::: details How the command runs
+It runs through `sh -c`. What it writes to stderr is dropped, and it is killed after 30 seconds.
+:::
+
+## Make a button
+
+Without a `command` the module is an icon and a label that react to clicks:
+
+```yaml
+modules:
+  custom:
+    - id: files
+      icon-name: ld-folder-symbolic
+      left-click: lys-files
+```
+
+`left-click`, `right-click`, `middle-click`, `scroll-up` and `scroll-down` each take a [click action](/shell/guide/bars-and-layouts#click-actions).
+
+To have the bar follow a click at once instead of at the next run, set `on-action` to a command that prints the new output. After scrolling it runs 50 ms after the last step.
+
+## Update as soon as something changes
+
+With `mode: watch` the command keeps running, and each line it prints replaces the output:
+
+```yaml
+modules:
+  custom:
+    - id: unread
+      mode: watch
+      command: lysctl notification watch --json
+      format: "{{ count }}"
+      restart-policy: on-failure
+```
 
 | `mode` | Behaviour |
 | --- | --- |
 | `poll` (default) | Runs every `interval-ms` (default 5000). `0` runs it once at startup only. |
 | `watch` | Runs once; each stdout line replaces the output. |
 
-When a `watch` command exits, `restart-policy` decides what follows, after `restart-interval-ms` (default 1000):
+When a `watch` command ends, `restart-policy` says what follows, after `restart-interval-ms` (default 1000):
 
 | `restart-policy` | Behaviour |
 | --- | --- |
@@ -39,9 +75,17 @@ When a `watch` command exits, `restart-policy` decides what follows, after `rest
 | `on-exit` | Restart after any exit |
 | `on-failure` | Restart after a non-zero exit or a signal |
 
-## Output
+## Print more than one value
 
-Plain text is available as `{{ output }}`. Output starting with `{` or `[` is parsed as JSON: each top-level field becomes a template variable, and `{{ output }}` stays the raw text. These fields have a meaning of their own:
+Print JSON, and use its fields in the label and the tooltip:
+
+```yaml
+command: echo '{"used":"41G","total":"120G","percentage":34}'
+format: "{{ used }} / {{ total }}"
+tooltip-format: "{{ percentage }}% used"
+```
+
+Output that starts with `{` or `[` is read as JSON, and each top-level field becomes a variable. `{{ output }}` is always the text as printed. These fields do something by themselves:
 
 | Field | Effect |
 | --- | --- |
@@ -51,7 +95,7 @@ Plain text is available as `{{ output }}`. Output starting with `{` or `[` is pa
 | `alt` | Key into `icon-map` and `color-map` |
 | `class` | Whitespace-separated CSS classes |
 
-## Templates
+### Templates
 
 `format`, `tooltip-format` and `class-format` use a Jinja2-compatible engine:
 
@@ -65,48 +109,46 @@ Plain text is available as `{{ output }}`. Output starting with `{` or `[` is pa
 
 `class-format` is split on whitespace into CSS classes, added to those from `class`.
 
-## Icons and colors
+## Change the icon and color with the value
 
-The icon is the first that matches:
-
-1. `icon-map[alt]`, with `"default"` as a fallback key;
-2. `icon-names[percentage]`, the list split evenly over 0-100 (four icons: 0-24, 25-49, 50-74, 75-100);
-3. `icon-name`.
-
-`icon-show: false` hides it.
-
-`color-map` is keyed by `alt` like `icon-map`. The matched entry's colors (`icon-color`, `icon-bg-color`, `label-color`, `button-bg-color`, `border-color`) replace the module's; colors it leaves unset keep the module's.
+Print an `alt`, and map it:
 
 ```yaml
-icon-map: {muted: ld-volume-x-symbolic}
+icon-map: {muted: ld-volume-x-symbolic, default: ld-volume-2-symbolic}
 color-map:
   muted: {icon-color: red}
   default: {icon-color: green}
 ```
 
-## Clicks
+Or print a `percentage` and list the icons from low to high. Four icons stand for 0-24, 25-49, 50-74 and 75-100:
 
-`left-click`, `right-click`, `middle-click`, `scroll-up` and `scroll-down` each take a [click action](/shell/guide/bars-and-layouts#click-actions): a shell command, `dropdown:<name>`, or a brightness step.
+```yaml
+icon-names: [ld-battery-warning-symbolic, ld-battery-low-symbolic, ld-battery-medium-symbolic, ld-battery-full-symbolic]
+```
 
-`on-action` is a command run after each click or scroll binding; its output replaces the module's at once, so the bar does not wait for the next poll. Scrolls are coalesced: it runs 50 ms after the last one.
+`icon-map` goes before `icon-names`, and `icon-names` before `icon-name`; `icon-show: false` hides the icon. A `color-map` entry sets any of `icon-color`, `icon-bg-color`, `label-color`, `button-bg-color` and `border-color`, and the rest stay the module's.
 
-`hide-if-empty: true` hides the module, and its gap, when the output is empty, `0` or `false` (any case).
+## Hide it when there is nothing to show
 
-## Pushing updates
+```yaml
+hide-if-empty: true
+```
 
-Another program can push output to a module by `id`, parsed exactly like command output:
+The module and its gap are gone while the output is empty, `0` or `false`, in any case of letters.
+
+## Update it from another program
 
 ```sh
 lysctl widget update gpu '{"text":"72°C","alt":"hot","percentage":90}'
 ```
 
-This works alongside `poll` and `watch`.
+The text is read as the output of a command would be. It works beside `poll` and `watch`.
 
 ## Examples
 
 ### Disk usage
 
-JSON output drives `icon-names` from `percentage` and fills the label from other fields.
+`percentage` picks the icon, and the other fields fill the label.
 
 ```yaml
 modules:
@@ -127,9 +169,9 @@ modules:
         - ld-alert-triangle-symbolic
 ```
 
-### Event-driven volume
+### Volume that follows changes
 
-A `watch` command that prints a line whenever PulseAudio reports a change. (The built-in `audio` module does this natively.)
+A `watch` command that prints a line whenever PulseAudio reports a change. The built-in `audio` module does this by itself.
 
 ```yaml
 modules:

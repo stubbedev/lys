@@ -23,17 +23,17 @@ names its scenario.
 
 | Check | Scenarios |
 | --- | --- |
-| `vms-greeter` | `login`: daemon, greeter in lys-wm, wrong and right password, logind session, lys-secrets unlock, greeter returns. `handover`: the frame the greeter leaves, dissolved into by the session. `accessibility`: accessibility menu, Super+Alt+S with Orca, persistence. |
+| `vms-greeter` | `login`: daemon, greeter in `lys-wm`, wrong and right password, logind session, Secrets unlock, greeter returns. `handover`: the frame the greeter leaves, dissolved into by the session. `accessibility`: accessibility menu, Super+Alt+S with Orca, persistence. |
 | `vms-keyboard` | `x11_session`: X11 session registered as `x11`, greeter as `wayland`. `keyboard_german`, `keyboard_switching`: system layout, layout switching, per-user layout. `keyring`, `no_keyring`: gnome-keyring started and unlocked without its PAM module; warnings for a rejected password and no keyring. |
 | `vms-sessions` | `lock`: lock screen status row, layout switch, fprintd match and mismatch. `rekey`: a changed password re-keys the login collection. `switch`: fast user switching, upgrade with two sessions, logout, stop. `upgrade`: in-place upgrade with a session and lock screen; refused and failed upgrades. |
-| `vms-greetd` | `lavapipe`: greeter under greetd in the lys-wm kiosk of `lys-login kiosk`, on lavapipe. `hidden`: a system account left out of the list but typed in. `deadkey`: a dead key in the password. `wallclock`: setting the wall clock updates the login clock. `persist`: login screen changes kept over a reboot, a remote session that ends before the network does. |
+| `vms-greetd` | `lavapipe`: greeter under greetd in the `lys-wm` kiosk of `lys-login kiosk`, on lavapipe. `hidden`: a system account left out of the list but typed in. `deadkey`: a dead key in the password. `wallclock`: setting the wall clock updates the login clock. `persist`: login screen changes kept over a reboot, a remote session that ends before the network does. |
 | `vms-autologin` | `autologin`: autologin and greeter after logout while the network is still coming up, LUKS passphrase opening the keyring. |
 
 Each check is also `just checks login-<name>` from the repository root. Repository-wide recipes, the Nix layout, CI and releases are in [Developing lys](/development/).
 
 The VM checks show the greeter on virtio-gpu, which has no Vulkan driver, so
 `nix/tests/vm.nix` sets `LYS_WM_RENDERER=lavapipe` in the session variables
-for the greeter's lys-wm and the lys-wm sessions.
+for the greeter's `lys-wm` and the `lys-wm` sessions.
 
 The greeter logs `greeter: ready: ...` once its first frame is on screen and it
 holds keyboard focus on a form field. VM checks wait for that line before typing.

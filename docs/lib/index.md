@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: lys-lib
+  name: Lib
   text: Building blocks in pure Go
   tagline: Rendering, Vulkan, Wayland capture, media, PipeWire, EIS and D-Bus with CGO_ENABLED=0.
   image:

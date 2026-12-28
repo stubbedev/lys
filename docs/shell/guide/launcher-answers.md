@@ -4,81 +4,176 @@ title: Answers and text
 
 # Answers and text
 
-What the search panel works out, looks up and types for you. [Launcher](/shell/guide/launcher) has the panel itself.
+Type a sum, a date, a color or a word into the [launcher](/shell/guide/launcher) and read the answer. `Enter` copies it.
 
-<Shot name="launcher-convert" alt="The search panel converting 48 kilometres to miles" />
+<Shot name="launcher-convert" alt="The launcher converting 48 kilometres to miles" />
 
-## Currencies, times and dates
+## Calculate and convert
 
-| Query | Answer |
+| Type | Answer |
 | --- | --- |
-| `100 usd in eur`, `$100 to €`, `12.5 dollars in euros` | Converted at the European Central Bank reference rate, with its date |
-| `15:00 PST in Copenhagen`, `3pm london to tokyo`, `9:30 am in Europe/Paris` | The time in the other zone, and the day if it differs |
-| `time in Tokyo`, `now in new york` | The current time there |
+| `6*7`, `sqrt(16)` | The result |
+| `5 km to mi`, `100 f in c`, `1 GiB to MB` | The other unit |
+
+`Ctrl+K` has other ways to copy it, and **Insert**, which types it into the window you came from.
+
+### Currencies, times and dates
+
+| Type | Answer |
+| --- | --- |
+| `100 usd in eur`, `$100 to €`, `12.5 dollars in euros` | The other currency, at the European Central Bank's rate |
+| `15:00 PST in Copenhagen`, `3pm london to tokyo`, `9:30 am in Europe/Paris` | The time there, and the day if it is another |
+| `time in Tokyo`, `now in new york` | The time there now |
 | `today + 90 days`, `2026-12-24 + 2 weeks`, `3 weeks from tomorrow`, `10 days ago` | A date |
 | `days until 2027-01-01`, `days since 2026-01-01`, `2026-12-24 - today` | A number of days |
 
-- Currencies are those the ECB publishes, by code, symbol (`$`, `€`, `£`, `¥`) or name. `kr` means the krone or krona of your language.
-- Rates are fetched at most once a day, never while typing, into `$XDG_CACHE_HOME/lys-shell/fx.xml`. Offline, the cached rates are used and their age shown. `launcher.search.currency-rates: false` stops fetching.
-- Zone abbreviations are fixed offsets (`PST` is always UTC−8); `PT`, `MT`, `CT` and `ET` follow daylight saving. Cities and IANA names work too. A time without a zone is local.
-- Adding months keeps to the month's end: January 31 plus one month is the last day of February.
+::: details How these are read
+- Currencies go by code, symbol (`$`, `€`, `£`, `¥`) or name. `kr` is the krone or krona of your language.
+- Rates are fetched at most once a day, never while you type. Offline, the last rates are used and their age is shown. `launcher.search.currency-rates: false` stops the fetching.
+- Zone abbreviations are fixed: `PST` is always UTC−8. `PT`, `MT`, `CT` and `ET` follow daylight saving. Cities and names such as `Europe/Paris` work too. A time without a zone is yours.
+- January 31 plus one month is the last day of February.
+:::
 
-## Copying answers and Calculator History
+### Copying answers and Calculator History
 
-`Enter` on an answer copies it as shown. The actions panel (`Ctrl+K`) offers each way of copying it that reads differently: **Copy Result** with its unit and the locale's thousands separators, **Copy Without Unit**, **Copy Without Separators**, **Copy Number** (the plain digits a query reads back), **Copy with Precision…** (a level of the answer rounded to 0 through 6 decimals), **Copy Equation** (the whole expression and its answer), **Insert** into the window the panel leaves, and **Continue with Result**.
+`Ctrl+K` on an answer offers what differs from it:
 
-An answer copied or inserted is kept in `$XDG_STATE_HOME/lys-shell/launcher-calculator-history.json`, the newest hundred, once each. **Calculator History** lists them, searchable by expression and answer; **Copy** copies one again and **Use in New Calculation** goes back to the search with the answer typed. The file is read once, the first time the history is used.
-
-## Developer and text tools
-
-Each tool answers only when the query starts with its word, computed in the shell; nothing leaves the machine, and a query that is no tool's costs nothing. `Enter` copies a tool's answer; the actions panel can also **Insert** it, and `Ctrl+L` shows it in Large Type.
-
-- `jwt` decodes the header and the claims of a compact JSON Web Token (RFC 7515 §7.1). The signature is **not verified**: the rows and the pane say so, and anyone can write such claims.
-- A decoded `base64`, `url` or `hex` row appears only when the text decodes to readable text. `base64` reads the standard and the URL-safe alphabets, padded or not.
-- `password` draws every character class, 20 characters unless a length from 5 to 128 follows. The value stays the same while the query does.
-- A color's pane shows its swatch, whether sRGB holds an `oklch()` color (one outside is shown clipped), and its WCAG 2.x contrast against the theme's background with the level it meets: AAA from 7:1, AA from 4.5:1, AA for large text from 3:1.
-- A transform word alone works on the clipboard's newest entry when it is text, up to 64 KiB.
-
-## Snippets
-
-A snippet's text may hold placeholders, filled each time it is used:
-
-| Placeholder | Becomes |
+| Action | Copies |
 | --- | --- |
-| `{clipboard}` | The clipboard's newest text; with none the snippet says so rather than pasting a hole |
-| `{date}`, `{time}` | Today's date and the time, as the session's language writes them |
-| `{date:%Y-%m-%d}` | The date in a strftime format, in the local zone; `{time:%H:%M}` likewise |
-| `{date +3d}` | Moved by an offset: `m`inutes, `h`ours, `d`ays, `w`eeks, `M`onths or `y`ears, `+` or `-`, after the format if there is one (`{date:%d %b -1w}`) |
-| `{uuid}` | A fresh random version 4 UUID |
-| `{cursor}` | Nothing: the caret is left there once the snippet is pasted. At most one |
-| `{argument:name}` | What is typed for `name`: each argument is asked for in turn before the snippet is used, and one named twice is asked once |
+| **Copy Result** | The answer with its unit and thousands separators |
+| **Copy Without Unit**, **Copy Without Separators** | The answer without them |
+| **Copy Number** | The plain digits |
+| **Copy with Precision…** | The answer with 0 to 6 decimals |
+| **Copy Equation** | The sum and its answer |
 
-A brace that opens no placeholder's name stays as it is, so code keeps its braces; a placeholder written wrongly (`{date:%Q}`, `{date 3d}`) is logged, and the snippet says it cannot be filled when used. `Enter` pastes the snippet: it is entered in the window the panel leaves focused through a virtual keyboard, lines and tabs included, with the caret stepped back to `{cursor}`. The actions panel's **Copy** puts it on the clipboard instead. Snippets are filed under a `folder`, shown beside them and searched, and edited on the Launcher Modes page of lys-settings.
-
-Snippets do not expand as their keyword is typed in other windows: that needs the shell to be the seat's input method, which lys-wm grants one client at a time.
-
-## Spelling, definitions and translation
-
-- `spell speling` checks each word after the word against the Hunspell dictionaries of `launcher.search.spelling-languages`, or those of the session's languages when it is empty, read from `hunspell` under each XDG data directory, `/usr/share/hunspell` and `/usr/share/myspell`. A word spelled right says so and by which dictionary; one that is not lists the corrections, `Enter` copying one. The dictionaries are read on the first spelling query and kept; affixes, REP, KEY and TRY suggestions are read, compound words are not.
-- `define serendipity` looks the word up, case aside, in every dictd (`.index` with `.dict` or `.dict.dz`) and StarDict (`.ifo`, `.idx`, `.dict` or `.dict.dz`) dictionary under `dictd` and `stardict/dic` of each XDG data directory and `~/.stardict/dic`, and lays each definition out in the preview. `Enter` copies it. Nothing is fetched: what is not installed is not found.
-- `tr de hello` makes a row that sends `hello` to the [LibreTranslate](https://libretranslate.com) server of `launcher.search.translate.url` on `Enter`, the source language detected by the server, and shows the translation to copy or insert. Only an `https://` server is taken, or `http://` on this machine; `launcher.search.translate.api-key` is sent when set. While no server is configured there is no row, and nothing is ever sent while typing.
+**Continue with Result** goes on calculating with it. **Calculator History** lists the last hundred answers you copied or inserted, and **Use in New Calculation** starts from one of them.
 
 ## Emoji and characters
 
-Person and hand emoji use `launcher.emoji.skin-tone`. The actions panel on such an emoji lists every tone; picking one makes it the default and saves it to the config.
+Type a word for an emoji, or open the grid with **Emoji Picker** or `lysctl launcher -show emoji`. In the grid `Enter` types it into the window you came from and `Ctrl+Enter` copies it.
 
-`-show emoji` opens a grid of every emoji, filtered by name or keyword. `Enter` types the selected one into the previous window; `Ctrl+Enter` copies it.
+<Shot name="launcher-emoji" alt="The emoji grid" />
 
-`-show unicode` searches every named character, including combining and invisible ones (`zero width joiner`, `nbsp`). A query matches the start of words in a name or alias; `U+2192` finds a code point; a typed character finds its name. `Enter` types it; the actions copy the character, its code point or its HTML entity.
+`Ctrl+K` on a person or a hand lists the skin tones. The one you pick becomes the default, which is `launcher.emoji.skin-tone`.
+
+For arrows, currency signs and any other character Unicode names, type three letters or open `lysctl launcher -show unicode`. `right arrow` finds →, `U+2192` finds it by its code point, and a character you paste finds its name. Invisible ones such as `nbsp` are there too. `Ctrl+K` copies the character, its code point or its HTML entity.
+
+## Snippets
+
+Keep text you type often, and paste it by name or keyword:
+
+```yaml
+launcher:
+  search:
+    snippets:
+      - {name: Signature, text: "Regards,\nSam{cursor}", keyword: sig, folder: Mail}
+      - {name: Due date, text: "Due {date:%Y-%m-%d +14d}", folder: Work}
+```
+
+`Enter` pastes it into the window you came from; **Copy** under `Ctrl+K` puts it on the clipboard. The **Launcher Modes** page of Settings edits them. `folder` is shown beside the snippet and searched.
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{clipboard}` | The text you copied last. With none the snippet says so and pastes nothing |
+| `{date}`, `{time}` | Today's date and the time, as your language writes them |
+| `{date:%Y-%m-%d}`, `{time:%H:%M}` | The same in a format of yours |
+| `{date +3d}` | A date moved by `m`inutes, `h`ours, `d`ays, `w`eeks, `M`onths or `y`ears, with `+` or `-`. It goes after the format: `{date:%d %b -1w}` |
+| `{uuid}` | A new random UUID |
+| `{cursor}` | Where the caret ends up, once at most |
+| `{argument:name}` | What you type when the launcher asks for `name`. One named twice is asked once |
+
+::: details Details
+- A brace that opens no placeholder stays, so code keeps its braces. A placeholder written wrongly (`{date:%Q}`) is logged, and the snippet says it cannot be filled.
+- The text is typed through a virtual keyboard, lines and tabs included.
+- Snippets do not expand as you type their keyword in other windows. That needs the shell to be the seat's input method, which lys-wm grants one client at a time.
+:::
+
+## Developer and text tools
+
+Start with the tool's word:
+
+| Type | Get |
+| --- | --- |
+| `base64 …`, `url …`, `hex …` | The text encoded, and decoded when it decodes to readable text |
+| `jwt …` | The header and claims of a token |
+| `sha256 …`, `sha512 …`, `sha1 …`, `md5 …` | The hash |
+| `uuid` | A new UUID |
+| `password`, `password 32` | A password, 20 characters long or 5 to 128 |
+| `1767225600`, `unix 1767225600`, `unix`, or an ISO date with a time | The time in the other forms, in UTC and yours. `unix` alone is now |
+| `#ff8800`, `rgb(255, 136, 0)`, `oklch(73% 0.18 56)` | The color in Hex, RGB, HSL and OKLCH, with a swatch |
+| `upper`, `lower`, `title`, `snake`, `kebab`, `camel` | The text after the word in that case |
+| `json`, `minify`, `trim`, `sort` | JSON laid out or packed, and lines trimmed or sorted |
+
+The text tools take what you copied last when nothing follows the word. Nothing leaves the machine.
+
+::: warning
+`jwt` does **not** check the signature. Anyone can write such claims.
+:::
+
+::: details Details
+- `base64` reads the standard and the URL-safe alphabet, padded or not.
+- `password` uses every class of characters.
+- A Unix time has ten digits, or thirteen in milliseconds.
+- A color shows its WCAG 2.x contrast against the theme's background and the level it meets: AAA from 7:1, AA from 4.5:1, AA for large text from 3:1. An `oklch()` color outside sRGB is shown clipped, and says so.
+- The clipboard is read up to 64 KiB.
+:::
+
+## Spelling, definitions and translation
+
+| Type | Get |
+| --- | --- |
+| `spell speling` | Corrections, or that the word is right |
+| `define serendipity` | Definitions |
+| `tr de hello` | The text in German, on `Enter` |
+
+The first two use dictionaries installed on your machine: Hunspell for spelling, dictd or StarDict for definitions. Name the spelling languages when they are not those of your session:
+
+```yaml
+launcher:
+  search:
+    spelling-languages: [en_US, de_DE]
+```
+
+Translation needs a [LibreTranslate](https://libretranslate.com) server, and is off without one:
+
+```yaml
+launcher:
+  search:
+    translate:
+      url: https://translate.example.org
+      api-key: $LIBRETRANSLATE_KEY   # if the server asks for one
+```
+
+The text is sent when you press `Enter`, never while you type. The [key](/shell/guide/editing-config#keep-secrets-out-of-the-config) is read from an environment variable.
+
+::: details Where dictionaries are found
+- Hunspell: `hunspell` under each XDG data directory, `/usr/share/hunspell` and `/usr/share/myspell`. Compound words are not checked.
+- dictd (`.index` with `.dict` or `.dict.dz`) and StarDict (`.ifo`, `.idx`, `.dict` or `.dict.dz`): `dictd` and `stardict/dic` under each XDG data directory, and `~/.stardict/dic`.
+- The translation server must be `https://`, or `http://` on this machine. It detects the language you wrote in.
+:::
 
 ## Passwords and the vault
 
-The Passwords source lists the logins of the Secret Service's login collection, lys-secrets' or gnome-keyring's, by label, account and service. **Copy Password** reads the secret only then, unlocking the collection through the provider's prompt when it is locked; **Copy Username** copies the account. The Verification Codes source lists the [Bitwarden](/shell/config/modules/bitwarden) vault's items that hold a verification code while the vault is open; an item behind the master password reprompt asks for it first. A code is copied with the seconds it has left said in the footer, and cleared from the clipboard when it expires. The Password Generator lists the generator's presets, and Bitwarden Send creates a text or file Send deleted after a week, copying its link; on a file row, **Send File with Bitwarden** sends the file.
+| Type | Get |
+| --- | --- |
+| The name of a login | **Copy Password** and **Copy Username**, from the keyring that the [Passwords](/settings/) page of Settings shows |
+| The name of a site with two-step sign-in | Its code from the Bitwarden vault, and how many seconds it lasts |
+| `Bitwarden Vault` | The whole vault |
+| `password`, `passphrase` | A fresh one from the Bitwarden generator's presets |
+| `send` | **Send Text with Bitwarden**: a link to the text, which is deleted after a week. A file has **Send File with Bitwarden** under `Ctrl+K` |
 
-A password, a code, a generated value and a Send's link are copied marked secret, so the clipboard history keeps none, and cleared after the vault's `clipboard-clear`. No secret is shown in a row, the preview pane or Large Type, logged, or remembered beyond the item's id. Neither the Secret Service nor lys-secrets is started to list them: one that is not running lists nothing. An item gone since it was listed says so.
+Verification codes show while the vault is open. The [`bitwarden`](/shell/config/modules/bitwarden) module sets the vault up.
+
+What you copy here is marked secret: the clipboard history does not keep it, and it is cleared after the vault's `clipboard-clear`, a code when it expires.
+
+::: details Details
+- The logins are those of the Secret Service's login collection, of lys-secrets or gnome-keyring. A password is read only as you copy it, after its owner's own prompt when the collection is locked. A service that is not running is not started, and lists nothing.
+- A vault item with the master password reprompt asks for it first.
+- No secret is shown in a row, the pane or Large Type, or logged, or remembered beyond the item's id.
+:::
 
 ## Browser tabs
 
-The Browser Tabs source lists the open tabs of the browsers that have a window open, each by title and URL: Firefox, LibreWolf, Zen, Floorp and Waterfox from their profiles' `sessionstore-backups/recovery.jsonlz4`, which Firefox writes at most every fifteen seconds (`browser.sessionstore.interval`), and Chrome, Chromium, Brave, Edge and Vivaldi from their profiles' newest `Sessions/Session_*` file. A session file is read again only once it changed.
+Type the title or address of an open tab. `Enter` brings up the browser's window and copies the tab's address, because no browser lets another program switch its tabs: press `Ctrl+L`, `Ctrl+V` and `Enter` to go there.
 
-`Enter` focuses the browser's window holding the tab, the one whose title shows it when there is one, and copies the tab's URL: no browser lets another program switch its tabs, so pasting the URL into the address bar (`Ctrl+L`, `Ctrl+V`) takes you there. The actions panel offers **Copy URL**, **Copy as Markdown Link** and **Open in Another Browser…**, the other apps that open links. A tab closed, or a browser quit, since it was listed says so.
+`Ctrl+K` has **Copy URL**, **Copy as Markdown Link** and **Open in Another Browser…**. Firefox, LibreWolf, Zen, Floorp, Waterfox, Chrome, Chromium, Brave, Edge and Vivaldi are read, while they have a window open. A tab of a Firefox browser can take fifteen seconds to appear.

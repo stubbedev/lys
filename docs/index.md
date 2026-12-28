@@ -4,7 +4,7 @@ layout: home
 hero:
   name: lys
   text: A Wayland desktop in pure Go
-  tagline: A compositor, a shell, a display manager, a settings app and the session services around them, built from one repository with CGO_ENABLED=0.
+  tagline: Windows, bar, launcher, files, mail and settings that belong together. Take all of it, or only the parts you want.
   image:
     src: /shots/wm-tiles.webp
     alt: A lys desktop with a file manager and an editor side by side
@@ -20,63 +20,63 @@ hero:
       link: https://github.com/stubbedev/lys
 
 features:
-  - title: lys-shell
-    details: The desktop shell. Bar, notifications, OSD, launcher, wallpaper, dialogs and an xdg-desktop-portal backend, on any compositor with wlr-layer-shell.
+  - title: Shell
+    details: The bar, the launcher, notifications, dropdowns, wallpaper and dialogs. Works on other compositors too.
     link: /shell/
     icon:
-      src: /lys.svg
-  - title: lys-wm
-    details: The compositor. hy3-style tiling on DRM/KMS, the protocols a desktop session needs, and Xwayland.
+      src: /lys-shell.svg
+  - title: Window manager
+    details: Tiles windows as they open, with tabs, workspaces, an overview, animations and X11 programs.
     link: /wm/
     icon:
       src: /lys-wm.svg
-  - title: lysctl
-    details: The desktop from a terminal, a script or a key. One command for the sound, the windows, the network, the mail and the rest, with JSON for programs.
+  - title: Ctl
+    details: lysctl does from a terminal, a script or a key what the desktop does with a click.
     link: /ctl/
     icon:
-      src: /lys.svg
-  - title: lys-login
-    details: The display manager, greeter and lock screen. Starts sessions through PAM and shows the greeter in a lys-wm kiosk.
+      src: /lys-ctl.svg
+  - title: Login
+    details: The login screen and the lock screen, with your wallpaper, your clock and your fingerprint.
     link: /login/
     icon:
       src: /lys-login.svg
-  - title: lys-settings
-    details: One window for the settings of lys-shell, lys-wm and the system services they use.
+  - title: Settings
+    details: Every setting of the desktop in one window, from displays to keyboard shortcuts.
     link: /settings/
     icon:
       src: /lys-settings.svg
-  - title: lys-viewer
-    details: The viewer for pictures, videos, music and documents, and the default app for them. Steps through the files of a folder and reads documents page by page.
+  - title: Viewer
+    details: Opens pictures, videos, music and documents, and steps through a folder.
     link: /viewer/
     icon:
       src: /lys-viewer.svg
-  - title: lys-files
-    details: The file manager and the default app for folders. Tabs, undo, archives opened without an archive manager, and phones and cameras.
+  - title: Files
+    details: Browses folders in tabs, with previews, undo, archives, network locations and phones.
     link: /files/
     icon:
       src: /lys-files.svg
-  - title: lys-mail
-    details: Your mail accounts in one window, synced in the background, with new mail in the bar and in the launcher.
+  - title: Mail
+    details: All your mail accounts in one inbox, with new mail in the bar and in the launcher.
     link: /mail/
     icon:
-      src: /lys.svg
-  - title: lys-polkit
-    details: The polkit authentication agent. Shows polkitd's requests in lys-shell's dialog.
+      src: /lys-mail.svg
+  - title: Polkit
+    details: Asks for your password or fingerprint when an app needs admin rights.
     link: /polkit/
     icon:
       src: /lys-polkit.svg
-  - title: lys-power
-    details: Battery charge limits that learn when you unplug, and power profiles that follow the power source.
+  - title: Power
+    details: Keeps the battery healthy, switches the power profile and dims the screen to the light in the room.
     link: /power/
     icon:
       src: /lys-power.svg
-  - title: lys-secrets
-    details: The freedesktop Secret Service, with collections encrypted at rest, and your Bitwarden vault for lys-shell.
+  - title: Secrets
+    details: Keeps your apps' passwords encrypted, unlocks them at login and brings in your Bitwarden vault.
     link: /secrets/
     icon:
       src: /lys-secrets.svg
-  - title: lys-splash
-    details: The boot splash, in place of Plymouth. Starts in the initrd, asks for disk passwords and hands its last frame to the display manager.
+  - title: Splash
+    details: The picture while the computer starts, and where you type the disk password.
     link: /splash/
     icon:
       src: /lys-splash.svg
@@ -89,7 +89,18 @@ features:
    another one.
 3. Pick the `lys-wm` session at the login screen. `SUPER + Return` opens a terminal,
    `SUPER + Space` the launcher; [these are the other keys](/wm/guide/getting-started#default-binds).
-4. Make it yours in [lys-settings](/settings/guide/getting-started).
+4. Make it yours in [Settings](/settings/guide/getting-started).
+
+## Try a few things
+
+```sh
+lysctl audio volume +5
+lysctl wallpaper set ~/Pictures/ridge.jpg
+lysctl notification create "Tea is ready" --timeout 1m
+lysctl config set bar.location bottom
+```
+
+Each of them has a button, a key or a page in Settings too. [Ctl](/ctl/) lists more.
 
 ## The libraries
 
@@ -98,9 +109,9 @@ The apps are built on three Go libraries. They are part of the
 
 | Library | What it is | Import path |
 | --- | --- | --- |
-| [lys-lib](/lib/) | Rendering, Vulkan, Wayland, media, PipeWire, D-Bus and PAM | `github.com/stubbedev/lys/lib/...` |
-| [lys-ui](/ui/) | Widget toolkit: components, widgets, CSS, accessibility | `github.com/stubbedev/lys/ui/...` |
-| [lys-desktop](/desktop/) | The config, theming, translations and service clients the apps share | `github.com/stubbedev/lys/desktop/...` |
+| [Lib](/lib/) | Rendering, Vulkan, Wayland, media, PipeWire, D-Bus and PAM | `github.com/stubbedev/lys/lib/...` |
+| [UI](/ui/) | Widget toolkit: components, widgets, CSS, accessibility | `github.com/stubbedev/lys/ui/...` |
+| [Desktop](/desktop/) | The config, theming, translations and service clients the apps share | `github.com/stubbedev/lys/desktop/...` |
 
 ```sh
 go get github.com/stubbedev/lys

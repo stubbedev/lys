@@ -1,10 +1,11 @@
 # Keys, clicks and the bar
 
-Whatever runs a command can run lysctl.
+Put a command on a key, on a click in the bar, or show what it prints there.
 
-## Keybindings
+## Put a command on a key {#keybindings}
 
-In the config of [lys-wm](/wm/config#binds-and-submaps), `exec` runs one:
+In Settings, open **Keyboard Shortcuts** and add one that runs a command. In
+`~/.config/lys-wm/config.yaml`, add lines to your `binds`:
 
 ```yaml
 binds:
@@ -23,25 +24,33 @@ binds:
   - chord: XF86MonBrightnessUp
     action: exec lysctl output brightness +10
     flags: [locked, repeating]
+  - chord: XF86MonBrightnessDown
+    action: exec lysctl output brightness -10
+    flags: [locked, repeating]
   - chord: Print
     action: exec lysctl capture region
 ```
 
 `locked` lets a key work while the session is locked, and `repeating` while it
-is held down. What lys-wm does itself, such as focusing a window, needs no
-lysctl: its [actions](/wm/actions) do it without starting a program.
+is held down. `lysctl compositor reload` puts them in force;
+[Keys, mouse and gestures](/wm/guide/keys) has more.
 
-Any other compositor runs the same commands. In Hyprland's config:
+::: tip
+What the window manager does itself, such as focusing a window, needs no `lysctl`:
+its [actions](/wm/actions) do it without starting a program.
+:::
+
+Another compositor runs the same commands. In Hyprland's config:
 
 ```ini
 bindel = , XF86AudioRaiseVolume, exec, lysctl audio volume +5
 bindl = , XF86AudioMute, exec, lysctl audio mute toggle
 ```
 
-## Click actions
+## Run one with a click in the bar {#click-actions}
 
 The [click actions](/shell/guide/bars-and-layouts#click-actions) of the bar
-take a command as well:
+take a command. In `~/.config/lys-shell/config.yaml`:
 
 ```yaml
 modules:
@@ -53,7 +62,7 @@ modules:
     scroll-down: lysctl audio volume -5
 ```
 
-## In the bar
+## Show what a command prints in the bar {#in-the-bar}
 
 A [custom module](/shell/guide/custom-modules) in the mode `watch` shows each
 line that a command prints. The fields of a JSON object are the variables of

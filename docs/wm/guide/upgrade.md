@@ -1,61 +1,75 @@
 # Upgrading in place
 
-A session started with `--holder` can move to a new lys-wm binary without
-logging out:
+A new version of `lys-wm` can take over the running session, without logging out.
+Windows, workspaces, layout and programs stay.
+
+## Upgrade now
 
 ```sh
 lysctl compositor upgrade "$(command -v lys-wm)"
 ```
 
-If the session already runs that file, under any path, nothing happens and the
-command says so.
+On NixOS and with home-manager you need not: the session
+[follows the system](#following-the-system) after each switch.
 
-## Enabling it
+It prints the new process ID, the binary, and how many clients and windows were
+kept. If the session already runs that file, under any path, nothing happens and
+the command says so. The new version reads the config, so settings the old one
+did not know apply now.
 
-The `lys-wm` display manager session starts `lys-wm --systemd --holder`. A
-session started another way needs `--holder` added to its command, then a new
-login:
+::: warning
+This is tested on virtio-gpu in a virtual machine. On other graphics cards, NVIDIA
+especially, try it when losing the session is acceptable.
+:::
+
+## Make it possible
+
+The session has to run with `--holder`. The `lys-wm` session of the login screen
+does. If you start it another way, add the option and log in again:
 
 ```sh
 lys-wm --systemd --holder
 ```
 
-Without it lys-wm is one process that talks to logind itself, and
-`lysctl compositor upgrade` is refused. The feature is tested on virtio-gpu in a VM;
-on other GPUs, NVIDIA especially, try it when losing the session is
-acceptable.
+Without it, the upgrade is refused.
 
-Under `--holder` each session has two processes: the holder, which keeps the
-logind session and is never replaced, and the compositor. `lysctl compositor upgrade`
-reports the new compositor's pid.
+## When it is refused
 
-## What happens
+The command prints why, nothing changes, and it exits with status 4. The most
+common reasons:
 
-Windows, workspaces, layout and clients stay. The new binary reads the config,
-so this also applies config changes the old binary could not read. On
-success `lysctl compositor upgrade` prints the new pid, binary, and the clients and
-windows kept, and exits 0.
+| Reason | Do |
+| --- | --- |
+| The session is locked, or another console is showing | Unlock it, or switch back |
+| A drag is under way | Drop it |
+| A virtual display exists | `lysctl output remove <name>` |
+| A file chooser of a sandboxed app is open | Close it |
 
-When the upgrade is refused before anything moves (a client that cannot be
-kept, a locked session, another handover format or holder protocol, a session
-started without `--holder`), the command prints why and exits 4. On any other
-failure the session stays on the old binary, unchanged, and the command prints
-why and exits 1. The new binary must use the same handover format and holder
-protocol, accept the config, rebuild every client and present a frame before
-the old one lets go.
-
-Outputs keep their mode unless the config changes it; changes made with
-`wlr-randr` since the last reload are lost, as on a reload.
+On any other failure the session stays on the old binary, unchanged, and the
+command prints why and exits with status 1. [All the reasons](#what-refuses-an-upgrade)
+are below.
 
 ## Following the system
 
-The NixOS and home-manager modules add the user unit `lys-wm-upgrade.service`.
-It is wanted by `lys-wm-session.target` and runs
+The NixOS and home-manager modules add the user unit `lys-wm-upgrade.service`,
+wanted by `lys-wm-session.target`. It runs this at login and whenever a switch
+brings another `lys-wm`:
 
 ```sh
 lysctl compositor upgrade --notice <the package>/bin/lys-wm
 ```
 
+If it is refused, a red notice on every display says why. Fix the reason and try
+again, or log out and in:
+
+```sh
+journalctl --user -u lys-wm-upgrade
+systemctl --user restart lys-wm-upgrade
+```
+
+`lysctl compositor dismiss-notice` hides the notice.
+
+::: details How the switch and the Shell take part
 At login this changes nothing. The unit names the package's store path, so a
 switch to a generation with another lys-wm changes the unit and restarts it,
 and the session moves to that lys-wm.
@@ -78,13 +92,27 @@ fails the unit and the switch. A red notice on every output says which lys-wm
 did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
+:::
+
+## How it works
+
+Under `--holder` each session has two processes: the holder, which keeps the
+logind session and is never replaced, and the compositor. `lysctl compositor upgrade`
+reports the new compositor's pid. Without `--holder`, `lys-wm` is one process that
+talks to logind itself.
+
+The new binary must use the same handover format and holder protocol, accept the
+config, rebuild every client and present a frame before the old one lets go.
+
+Outputs keep their mode unless the config changes it; changes made with
+`wlr-randr` since the last reload are lost, as on a reload.
 
 X11 clients and their windows move with the session like Wayland clients:
 Xwayland and every X11 client stay, whether or not it holds a window, and
 each X11 window keeps its workspace, position, size, fullscreen, focus and
 urgency. A docked XEmbed tray icon keeps its container and stays clickable.
 
-## What clients see
+## What apps notice
 
 Only things a compositor may do at any time:
 

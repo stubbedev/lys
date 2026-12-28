@@ -1,44 +1,125 @@
-# lys-mail
+# Mail
 
-lys-mail reads, sorts and sends the mail of all your accounts. New mail shows in
+Mail reads, sorts and sends the mail of all your accounts. New mail shows in
 the bar and as a notification, and the launcher finds messages.
 
 <Shot name="mail" alt="The inbox beside a message with a picture, a table and a button" />
 
-- [The mail client](/mail/client): reading, filing and writing
-- [Accounts](/mail/accounts): adding them, passwords, and Google and Microsoft 365
+- [Read and write mail](/mail/client): read, search, file, write, attach, and every key
+- [Accounts](/mail/accounts): examples to copy, passwords, Google and Microsoft 365
 - [How it works](/mail/service): the sync, the store and the D-Bus API
 
-It is two programs in one package. `lys-mail` is a service on the session bus
-that owns the accounts, their connections, the sync and the local store. The
-client `lys-mail-client`, the shell and Settings all talk to it as
-`dev.stubbe.lys.Mail1`, through the `mail/mailapi` package. It is pure Go, links
-no mail library in C and runs no other program but its own body parser.
+## Get started
+
+1. Install it: it comes with [the whole desktop](/install/), or alone as under
+   [Running it](#running-it).
+2. Open the **Mail** page of [Settings](/settings/) and press **Add Account**:
+   your name, address, password and the two servers your provider names.
+
+   ```sh
+   lys-settings --page mail
+   ```
+
+3. Open **Mail** from the launcher.
+
+An account can also be [written in a file](/mail/accounts).
+
+## Show unread mail in the bar
+
+Press **Add to Bar** on the Mail page of Settings, or add `mail` to the bar's
+layout. `notify` shows a notification for each new message; it is off until you
+turn it on.
+
+```yaml
+# ~/.config/lys-shell/config.yaml
+bar:
+  layout:
+    - monitor: "*"
+      right: [mail]
+modules:
+  mail:
+    notify: true
+```
+
+A `layout` replaces the one you have, so add `mail` to your own list. Every
+option is in the [mail module's reference](/shell/config/modules/mail).
+
+## Use it from a terminal
+
+<Shot name="ctl-mail" alt="lysctl listing the newest messages and searching them" />
+
+```sh
+lysctl mail list --unread                    # what is new
+lysctl mail show 4711                        # read one
+lysctl mail send-reply 4711 --text "Thanks." # answer it
+lysctl mail watch                            # print each message that arrives
+```
+
+[`lysctl mail`](/ctl/reference/mail) has every command.
 
 ## Running it
 
-The package installs `lys-mail.service`, a systemd user unit started with the
-graphical session, and the D-Bus activation file that starts it on first use;
-and lys-mail-client, its desktop entry, its own activation file and
-`lys-mail-client.service`, the user unit that activation starts it in, so its
-log is in the journal under its own name (`journalctl --user -t
-lys-mail-client`), with lys-docthumb beside it (or in `libexec/lys-mail-client`). On NixOS,
-`services.lys-mail.enable = true;`, which also makes the client the default
-`mailto:` handler; with home-manager the same option, plus
-`services.lys-mail.accounts` and `services.lys-mail.oauthClients` to write the
-accounts file.
+The package holds two programs: the service `lys-mail`, which syncs and sends,
+and the client `lys-mail-client`, the window. The service starts with the
+graphical session, or when something first asks for mail.
+
+::: code-group
+
+```nix [NixOS]
+{
+  imports = [inputs.lys.nixosModules.lys-mail];
+  services.lys-mail.enable = true;
+}
+```
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-mail];
+  services.lys-mail = {
+    enable = true;
+    accounts = [
+      {
+        id = "home";
+        identity = {
+          name = "Sam Rivers";
+          address = "sam@example.org";
+        };
+        imap.host = "imap.example.org";
+        smtp.host = "smtp.example.org";
+      }
+    ];
+  };
+}
+```
+
+```sh [Other systems]
+systemctl --user enable --now lys-mail.service
+```
+
+:::
+
+Both Nix modules make Mail the app for `mailto:` links unless another is set.
+`services.lys-mail.accounts` and `services.lys-mail.oauthClients` are
+home-manager's alone and write the [accounts file](/mail/accounts).
 
 ```
 lys-mail [-config FILE] [-store FILE] [-cache DIR] [-body-parser PATH]
 lys-mail-client [--service] [MAILTO]
 ```
 
-`lys-mail-client --service` is how D-Bus activation starts the client: it
-serves `dev.stubbe.lys.MailClient1` and opens its window once asked to show a
-message. A second `lys-mail-client` raises the one running.
+| `lys-mail` option | Default |
+| --- | --- |
+| `-config` | `$XDG_CONFIG_HOME/lys-mail/accounts.yaml` |
+| `-store` | `$XDG_DATA_HOME/lys-mail/mail.db` |
+| `-cache` | `$XDG_CACHE_HOME/lys-mail/messages` |
+| `-body-parser` | the `lys-mail-body` installed beside `lys-mail` |
 
-`lysctl mail` reads, files and sends mail from a terminal or a script, over the
-same two services: `lysctl mail list --unread`, `lysctl mail show 4711`,
-`lysctl mail send-reply 4711 --text "Thanks."`, `lysctl mail watch`. A draft
-that `lysctl mail save-draft` keeps opens in the client, to go on with, on
-`lysctl mail open`. `lysctl mail --help` lists every command.
+A second `lys-mail-client` raises the one running. The client's log is in the
+journal under its own name:
+
+```sh
+journalctl --user -t lys-mail-client
+```
+
+[What the package installs](/mail/service#programs-and-units) lists the units
+and activation files.

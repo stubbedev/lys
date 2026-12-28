@@ -41,7 +41,7 @@ Paths are under `splash/` in the repository.
 | `just fmt` | Rounds every float product before it is added (`ci/fusefix`), then `golangci-lint fmt` (gofumpt and gci, `.golangci.yml`) |
 | `just plymouth-client` | Runs the `plymouth-client` check |
 | `just initramfs-tools [compat]` | Builds an initramfs-tools image from the compat output in a pinned Ubuntu container with no network (`ubuntu:noble-20261120.1` by digest, its packages pinned .debs from snapshot.ubuntu.com, both fetched by Nix through `checks.splash-initramfs-tools-ubuntu`) and checks it holds the binary, links and scripts in order; needs Docker. Each step prints a line as it starts and fails by name when it outlasts its bound (`splash/scripts/initramfs-tools-image.sh`). It does not boot the image |
-| `just initramfs-tools-no-hook` | Runs `initramfs-tools` on a compat output without lys-splash's initramfs-tools hook and passes only if it fails naming `usr/bin/lys-splash`; needs Docker |
+| `just initramfs-tools-no-hook` | Runs `initramfs-tools` on a compat output without Splash's initramfs-tools hook and passes only if it fails naming `usr/bin/lys-splash`; needs Docker |
 | `just initramfs-tools-checks` | Runs both of the above at once, as CI does |
 | `just initramfs-tools-pin <tag> <snapshot>` | Regenerates `splash/nix/initramfs-tools-ubuntu.json`: the image of that tag by digest and the .debs its packages need from that snapshot |
 
@@ -57,18 +57,18 @@ Paths are under `splash/` in the repository.
 | `plymouth-client` | nixpkgs' `plymouth` client against the server |
 | `units` | Every unit conflicts with its Plymouth unit; units and initramfs-tools script agree on a table of kernel command lines |
 | `module` | Evaluates the NixOS module and finds the splash in the initrd |
-| `vms-greeter` | VMs on virtio-gpu, without a display and on vkms, booted at once, their scenarios in turn, each failure naming its scenario: `boot`, a boot through the module on virtio-gpu and with no display; `greeter`, hand-over to lys-login's greeter on lys-wm, checking every screen dump: the splash fades its group out, and the greeter's first frame holds the logo exactly where the splash left it while its screen fades in, then a login into a lys-wm session, checking every flip `scanout-watch` reads off the primary plane across both hand-overs: never dark, never black, never the kernel's console, and from the greeter's last frame to the desktop's a monotonic blend of the two with frames between, and the journal's steps from the splash's `deactivate` to the session's compositor, in order and each PAM open and teardown within its bound; `autologin`, a boot into a session without a greeter, the greeter after its logout, and a reboot in which the framebuffer console had not taken over yet; on one vkms VM with two outputs, one turned, `kms`, the kms package's real-card test as root, then `greeter-outputs`, hand-over to the greeter with both outputs lit by the splash and both taken by the greeter, then `journal`, reading the guest's whole journal through a slowly drained VM shell |
+| `vms-greeter` | VMs on virtio-gpu, without a display and on vkms, booted at once, their scenarios in turn, each failure naming its scenario: `boot`, a boot through the module on virtio-gpu and with no display; `greeter`, hand-over to Login's greeter on `lys-wm`, checking every screen dump: the splash fades its group out, and the greeter's first frame holds the logo exactly where the splash left it while its screen fades in, then a login into a `lys-wm` session, checking every flip `scanout-watch` reads off the primary plane across both hand-overs: never dark, never black, never the kernel's console, and from the greeter's last frame to the desktop's a monotonic blend of the two with frames between, and the journal's steps from the splash's `deactivate` to the session's compositor, in order and each PAM open and teardown within its bound; `autologin`, a boot into a session without a greeter, the greeter after its logout, and a reboot in which the framebuffer console had not taken over yet; on one vkms VM with two outputs, one turned, `kms`, the kms package's real-card test as root, then `greeter-outputs`, hand-over to the greeter with both outputs lit by the splash and both taken by the greeter, then `journal`, reading the guest's whole journal through a slowly drained VM shell |
 | `vms-luks` | An OVMF VM, `e2e`, the full path, each stage failing by name: OVMF and simpledrm, virtio-gpu, a LUKS root and a second LUKS disk unlocked by one passphrase at the splash, switch root, the plymouth client, hand-over to the greeter, the reboot splash |
 | `vms-luks-headless` | A display-less OVMF VM, `e2e-headless`, typing its LUKS passphrase at the text fallback |
 | `vms-firmware` | An OVMF VM: `kms-switch`, the splash on simpledrm, then on the native driver as it takes over, then `daemon`, the daemon on virtio-gpu with the plymouth client and systemd's password agent, then detached as `plymouthd` logging to the journal |
 
 The grid, the lys logo, the BGRT logo's placement and the record of the last
-frame are `desktop/splashframe`, outside the splash, because lys-login's greeter
+frame are `desktop/splashframe`, outside the splash, because Login's greeter
 computes its first frame from them too.
 
 virtio-gpu and vkms have no Vulkan driver, so `nix/greeter.nix` sets
 `LYS_WM_RENDERER=lavapipe` in the session variables, which reach the greeter's
-lys-wm through PAM: it renders with Vulkan on lavapipe instead of stopping.
+`lys-wm` through PAM: it renders with Vulkan on lavapipe instead of stopping.
 
 Expected frames live in `internal/theme/testdata/golden`; this manual's
 pictures of the splash are those files.

@@ -2,30 +2,36 @@
 layout: home
 
 hero:
-  name: lys-settings
-  text: Settings for the lys desktop
-  tagline: One window for lys-shell, lys-wm and the system services they use.
+  name: Settings
+  text: Change the desktop in one window
+  tagline: The shell, the window manager and the system behind them. Most changes show at once.
   image:
     src: /lys-settings.svg
-    alt: lys-settings
+    alt: Settings
   actions:
     - theme: brand
       text: Get started
       link: /settings/guide/getting-started
     - theme: alt
+      text: All pages
+      link: /settings/guide/pages
+    - theme: alt
       text: Install
       link: /settings/guide/install
-    - theme: alt
-      text: GitHub
-      link: https://github.com/stubbedev/lys/tree/main/settings
 
 features:
-  - title: Your config stays yours
-    details: Changes are runtime overrides over the config.yaml you declare, which is only read. A lys-wm edit changes only the bytes of its value.
+  - title: Find it by typing
+    details: Ctrl+F searches every setting by name, description and keyword.
+    link: /settings/guide/getting-started#find-a-setting
+  - title: Displays, keys and windows
+    details: Drag your displays into place, record a shortcut, tune one mouse.
+    link: /settings/guide/window-manager
+  - title: Easy to take back
+    details: A button on each row puts it back to its default. Your own config.yaml is only read.
+    link: /settings/guide/getting-started#undo-a-change
   - title: Checked before it is written
-    details: lys-wm's own parser checks every change before the override file is replaced, and a running lys-wm reloads it. A refused change leaves the file untouched and shows why.
-  - title: Works with Home Manager
-    details: A config linked read-only into the Nix store stays editable through overrides.
-  - title: No copied rules
-    details: Fields, defaults and validation come from lys-shell's Go packages and the installed lys-wm.
+    details: A change the window manager refuses leaves the session as it was and says why.
+    link: /settings/guide/how-it-works#what-a-change-to-the-window-manager-does
 ---
+
+<Shot name="settings-theme" alt="Settings on its Theme page" />

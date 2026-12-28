@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: lys-ui
+  name: UI
   text: Wayland apps in pure Go
   tagline: A component framework with typed messages, GTK4- and libadwaita-class widgets, a modern component set, a GTK-flavoured CSS engine, and an event loop that idles at 0% CPU. No cgo.
   image:

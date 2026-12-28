@@ -1,13 +1,34 @@
-# Configuration
+# Options
 
-There is no configuration file. Settings are command-line flags; the Nix modules
-write them.
+Every flag of `lys-secrets` and the Nix option that sets it. There is no
+configuration file.
+
+## Nix options
+
+Under `services.lys-secrets`, for both the NixOS and home-manager module:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `enable` | `false` | Install and start the service |
+| `package` | the flake's `lys-secrets` | Package to run |
+| `collections.lockAfter` | `0` (minutes) | `--collection-lock-after` |
+| `collections.lockOnScreenLock` | `false` | `--collection-lock-on-screen-lock` |
+| `collections.confirmForeignReads` | `false` | `--confirm-foreign-reads` |
+| `sshAgent.enable` | `false` | `--ssh-agent`, and `SSH_AUTH_SOCK` for login shells |
+| `pinentry.enable` | `false` | Makes `pinentry-lys` gpg-agent's pinentry (home-manager `services.gpg-agent.pinentry.package`, NixOS `programs.gnupg.agent.pinentryPackage`) |
+| `vault.lockAfter` | `15` (minutes) | `--vault-lock-after` |
+| `vault.syncInterval` | `30` (minutes) | `--vault-sync-interval` |
+| `vault.collectionFolder` | `""` | `--vault-collection-folder` |
+
+A NixOS or home-manager switch leaves a running Secrets alone, so unlocked
+collections stay unlocked; a changed build or setting starts with the next
+graphical session. `systemctl --user restart lys-secrets` still restarts it.
 
 ## Flags
 
-```
+```text
 lys-secrets [flags]
-lys-secrets pinentry        # or pinentry-lys; see GnuPG pinentry
+lys-secrets pinentry        # or pinentry-lys; see SSH and GnuPG
 ```
 
 | Flag | Default | Effect |
@@ -28,13 +49,18 @@ lys-secrets pinentry        # or pinentry-lys; see GnuPG pinentry
   not open `login` is logged and leaves it locked.
 - `--collection-lock-on-screen-lock` watches the logind session's `Lock` signal
   and `LockedHint` on the system bus. If logind is unreachable, this is logged
-  and the service keeps running. The vault is not affected.
+  and the service keeps running. The vault is not affected; the shell locks that
+  one, with `modules.bitwarden.lock-with-session`.
 - `--vault-collection-folder` refuses to start if a keyring collection with id
   `bitwarden` exists, naming the file to rename.
 
 ### Flags for the packaged unit
 
-Override `ExecStart` in `~/.config/systemd/user/lys-secrets.service.d/override.conf`:
+```sh
+systemctl --user edit lys-secrets
+```
+
+Put every flag you want on the second `ExecStart` line:
 
 ```ini
 [Service]
@@ -42,51 +68,16 @@ ExecStart=
 ExecStart=/usr/bin/lys-secrets --vault-lock-after=30m --vault-collection-folder=Desktop
 ```
 
-Then `systemctl --user daemon-reload && systemctl --user restart lys-secrets`. A
-restart locks every collection and the vault.
-
-## Nix options
-
-Under `services.lys-secrets`, for both the NixOS and home-manager module:
-
-| Option | Default | Effect |
-| --- | --- | --- |
-| `enable` | `false` | Install and start the service |
-| `package` | the flake's lys-secrets | Package to run |
-| `collections.lockAfter` | `0` (minutes) | `--collection-lock-after` |
-| `collections.lockOnScreenLock` | `false` | `--collection-lock-on-screen-lock` |
-| `collections.confirmForeignReads` | `false` | `--confirm-foreign-reads` |
-| `sshAgent.enable` | `false` | `--ssh-agent`, and `SSH_AUTH_SOCK` for login shells |
-| `pinentry.enable` | `false` | Makes `pinentry-lys` gpg-agent's pinentry (home-manager `services.gpg-agent.pinentry.package`, NixOS `programs.gnupg.agent.pinentryPackage`) |
-| `vault.lockAfter` | `15` (minutes) | `--vault-lock-after` |
-| `vault.syncInterval` | `30` (minutes) | `--vault-sync-interval` |
-| `vault.collectionFolder` | `""` | `--vault-collection-folder` |
-
-A NixOS or home-manager switch leaves a running lys-secrets alone, so unlocked
-collections stay unlocked; a changed build or setting starts with the next
-graphical session. `systemctl --user restart lys-secrets` still restarts it.
-
-## The `bitwarden` collection
-
-With a folder set, libsecret clients see its logins while the vault is open:
+Then restart it, which locks every keyring and the vault:
 
 ```sh
-secret-tool lookup username ada
+systemctl --user restart lys-secrets
 ```
-
-- Secret: the password.
-- Attributes: `xdg:schema` (`dev.stubbe.lys.Bitwarden.Login`), `bitwarden:id`,
-  `name`, and where present `username`, `uri` (the first) and `folder`.
-- Only logins that have a password, decrypted fully, and are not behind
-  Bitwarden's master password reprompt are shown.
-- While the vault is locked the collection is locked and empty; searches find
-  nothing and do not prompt. Unlocking it asks for the master password.
-- Creating, changing or deleting items is refused.
 
 ## Files
 
 `$XDG_DATA_HOME` and `$XDG_STATE_HOME` default to their usual places under
-`$HOME`. `$XDG_RUNTIME_DIR` must be an absolute path, or lys-secrets exits.
+`$HOME`. `$XDG_RUNTIME_DIR` must be an absolute path, or Secrets exits.
 
 | Path | Contents |
 | --- | --- |

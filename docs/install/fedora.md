@@ -1,24 +1,29 @@
 # Fedora
 
-Download the `.rpm` of each app you want from the
-[latest release](https://github.com/stubbedev/lys/releases/latest). On
-x86_64 they end in `.x86_64.rpm`, on aarch64 in `.aarch64.rpm`. The RPMs are
-built for the current `fedora:latest`. Install them in one command, so dnf
-resolves their dependencies together. lys-shell needs lys-ctl, the package of
-`lysctl`:
+## Install the packages
+
+With the [GitHub command line](https://cli.github.com), in an empty folder:
 
 ```sh
-sudo dnf install ./lys-wm-<version>-*.x86_64.rpm ./lys-shell-<version>-*.x86_64.rpm \
-  ./lys-login-<version>-*.x86_64.rpm ./lys-settings-<version>-*.x86_64.rpm \
-  ./lys-viewer-<version>-*.x86_64.rpm ./lys-files-<version>-*.x86_64.rpm \
-  ./lys-power-<version>-*.x86_64.rpm ./lys-secrets-<version>-*.x86_64.rpm \
-  ./lys-mail-<version>-*.x86_64.rpm ./lys-ctl-<version>-*.x86_64.rpm
+gh release download --repo stubbedev/lys --pattern '*.x86_64.rpm'
+sudo dnf install ./lys-*.rpm
 ```
 
-lys-polkit has no `.deb` or `.rpm`: install it with
+The pattern is `'*.aarch64.rpm'` on aarch64. The RPMs are
+built for the current `fedora:latest`. Without `gh`, download the
+`.rpm` of each app from the
+[latest release](https://github.com/stubbedev/lys/releases/latest). Install them
+in one command, so their dependencies resolve together.
+
+For only some of the apps, keep only their packages. `lys-shell` needs
+`lys-ctl`.
+
+::: details The polkit agent
+`lys-polkit` has no `.deb` or `.rpm`: install it with
 `go install github.com/stubbedev/lys/polkit/cmd/lys-polkit@latest`, or through
 the flake ([Other systems](/install/other)), and copy its user unit from
 `polkit/dist/lys-polkit.service.in` with `@bindir@` replaced.
+:::
 
 The packages install binaries, units, PAM services and data files, and enable
 nothing.

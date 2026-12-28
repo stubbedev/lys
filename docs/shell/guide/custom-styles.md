@@ -1,12 +1,10 @@
 # Custom styles
 
-`~/.config/lys-shell/styles/index.css` is layered over the built-in stylesheet and applies on save. It is created with a starter comment on first run; emptying it restores the defaults. Use it for what the config does not cover: per-instance styling, spacing, hover and focus states, animations.
+Write CSS for what the config does not cover: the look of one module, spacing, hover and focus states, animations. The file is `~/.config/lys-shell/styles/index.css`; it is layered over the built-in styles and applies as you save.
 
-The file is plain CSS in lys-ui's dialect, which follows [GTK4 CSS](https://docs.gtk.org/gtk4/css-overview.html). Nesting (`&`) works; `@import` does not. `styles/index.scss` is not read; while one exists, the log reports it.
+## Style one module
 
-## Styling one module instance
-
-Give the instance a class in the layout:
+Give it a class in the layout, and style the class:
 
 ```yaml
 bar:
@@ -16,8 +14,6 @@ bar:
         - {module: clock, class: primary-clock}
         - clock
 ```
-
-The class goes on the module's box; its button is `button.bar-button` inside it. Built-in rules read CSS variables such as `--bar-btn-label-color`, `--bar-btn-icon-color`, `--bar-btn-icon-size` and `--bar-btn-label-weight`. The config sets the color variables on the button, so override them on the button's content box:
 
 ```css
 .primary-clock button.bar-button {
@@ -29,28 +25,43 @@ The class goes on the module's box; its button is `button.bar-button` inside it.
 }
 ```
 
-Classes work on any slot, including modules inside groups. A group is addressed by its name as an ID (`#status`).
+The class is on the module's box, and the button is `button.bar-button` inside it. Set the color variables on the button's content box as here, because the config sets them on the button itself. The variables are `--bar-btn-label-color`, `--bar-btn-icon-color`, `--bar-btn-icon-size`, `--bar-btn-label-weight` and others.
 
-The basic bar buttons, the tray items, the task entries and the dock entries all tint under the pointer with `--bar-item-bg-hover` and while pressed with `--bar-item-bg-pressed`, translucent shades of the foreground. Override them on `:root` to change every one of those at once:
+Classes work on modules inside groups too. A group is selected by its name, as `#status`.
+
+## Change the hover color
+
+One pair of variables tints the basic bar buttons, the tray, the task entries and the dock:
 
 ```css
 :root {
   --bar-item-bg-hover: color-mix(in srgb, var(--accent) 15%, transparent);
+  --bar-item-bg-pressed: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 ```
 
-## Finding selectors
+## Find what to select
 
-The built-in rules are in lys-desktop's [`styling/css`](https://github.com/stubbedev/lys/tree/main/desktop/styling/css), grouped into tokens, base, primitives, components and modules. They read colors, sizes and spacing from variables; overriding a variable under a narrower selector is the most robust change.
+```sh
+lysctl shell inspect
+```
 
-`lysctl shell inspect` draws the widget tree over every bar and dropdown. While it is armed:
+This draws the widget tree over every bar and dropdown.
 
 | Key | Does |
 | --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Toggle the inspector |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Pick a widget by click: its CSS node, classes and computed style show in the panel. <kbd>Escape</kbd> ends the pick |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Print the focused surface's tree (bounds, role, hover, focus and press state) to the shell's stdout |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Pick a widget with a click and see its CSS node, classes and computed style. <kbd>Escape</kbd> ends the pick |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Turn the inspector on and off |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Print the focused surface's tree (bounds, role, hover, focus and press state) to the shell's output |
 
-Under systemd, stdout is in `journalctl --user -u lys-shell`. `LYS_UI_INSPECT=1` arms the inspector at startup.
+A dropdown closes on a click outside it, except while you pick. To keep it open, set `bar.dropdown-autohide: false` for the time being. As a service, the shell's output is in `journalctl --user -u lys-shell`. `LYS_UI_INSPECT=1` arms the inspector at startup.
 
-A dropdown closes on a click outside it, except while picking. Set `bar.dropdown-autohide: false` to keep one open while inspecting it.
+The built-in rules are in [`desktop/styling/css`](https://github.com/stubbedev/lys/tree/main/desktop/styling/css), grouped into tokens, base, primitives, components and modules. They read colors, sizes and spacing from variables: set a variable under a narrower selector rather than copy a rule, and your change lasts longest.
+
+## Start over
+
+Empty the file, and the built-in look is back.
+
+::: details What the CSS can do
+The dialect is lys-ui's, which follows [GTK4 CSS](https://docs.gtk.org/gtk4/css-overview.html). Nesting (`&`) works; `@import` does not. The file is made with a starter comment on the first run. `styles/index.scss` is not read, and the log says so while one exists.
+:::

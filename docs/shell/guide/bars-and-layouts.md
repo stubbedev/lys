@@ -4,9 +4,66 @@ title: Bars and layouts
 
 # Bars and layouts
 
-`bar.layout` is a list of entries, each describing the bar on one monitor. Spacing, colors and button styling are in [`bar`](/shell/config/bar); the full entry type is [`BarLayout`](/shell/config/types#bar-layout).
+The bar has a left, a center and a right section, and you choose the modules in each. The **Bar** page of [Settings](/settings/) lets you drag them; everything there is also in the config.
 
-<Shot name="settings-bar" alt="The Bar page of lys-settings, which edits the layout" />
+<Shot name="settings-bar" alt="The Bar page of Settings, which edits the layout" />
+
+## Choose what is in the bar
+
+```yaml
+bar:
+  layout:
+    - monitor: "*"
+      left: [dashboard, workspaces]
+      center: [clock]
+      right: [battery, network, audio, systray, power]
+```
+
+`"*"` stands for every monitor. The [config reference](/shell/config/#bar-modules) lists the modules, and `custom-<id>` places one of [your own](/shell/guide/custom-modules).
+
+::: details The layout you start with
+Workspaces and media left, the clock in the center, and right the system tray, the background apps, the group `status` (`battery`, `bluetooth`, `network`, `audio`, `microphone`, `notifications`) and `power`.
+:::
+
+## Move the bar or hide it
+
+```yaml
+bar:
+  location: bottom          # top, bottom, left or right
+  auto-hide: fullscreen     # never, always, windows-overlap or fullscreen
+```
+
+A hidden bar comes back when the pointer reaches its edge. To hide or show it with a key, bind `lysctl bar toggle`.
+
+## Make it bigger or tighter
+
+```yaml
+bar:
+  scale: 1.25               # the whole bar
+  button-icon-size: "20px"  # one part, in pixels
+  group-spacing: 1          # between the items of a section
+  module-spacing: 0.25      # between the modules of a group
+```
+
+[`bar`](/shell/config/bar) has the colors, corners, borders and button styles too, and [Sizes](/shell/guide/editing-config#sizes) says what the numbers mean.
+
+## Give a monitor its own bar
+
+Name the monitor by its connector, as `lysctl output list` shows it. `extends` takes over what the entry leaves out:
+
+```yaml
+bar:
+  layout:
+    - monitor: "*"
+      left: [dashboard]
+      center: [clock]
+      right: [battery, network, audio, systray]
+    - monitor: HDMI-A-1
+      extends: "*"
+      right: [audio, systray]
+    - monitor: DP-2
+      show: false
+```
 
 | Field | Meaning |
 | --- | --- |
@@ -16,38 +73,23 @@ title: Bars and layouts
 | `show` | `false` hides the bar on this monitor |
 | `auto-hide` | Overrides `bar.auto-hide` on this monitor |
 
-An output uses the entry whose `monitor` equals its connector name, else the `"*"` entry. With neither, it gets no bar.
+::: details Which entry a monitor gets
+A monitor uses the entry with its connector name, else the `"*"` entry; with neither it has no bar. An entry with `extends` takes every section it leaves empty, and `auto-hide` if unset, from its parent. Parents may extend others; a cycle or a missing parent ends the search. The full type is [`BarLayout`](/shell/config/types#bar-layout).
+:::
+
+## Group modules
+
+Modules in a group share one box and sit closer together:
 
 ```yaml
-bar:
-  layout:
-    - monitor: "*"
-      left: [dashboard]
-      center: [clock]
-      right: [battery, network, audio, systray]
+right:
+  - {name: status, modules: [battery, network, audio]}
+  - systray
 ```
 
-## Inheritance
+Modules listed on their own each keep a box of their own. In Settings, one button gathers a section's status modules into a group, and another dissolves it.
 
-An entry with `extends` takes every section it leaves empty (and `auto-hide`, if unset) from its parent. Chains are followed; a cycle or a missing parent stops the walk.
-
-```yaml
-bar:
-  layout:
-    - monitor: "*"
-      left: [dashboard]
-      center: [clock]
-      right: [battery, network, audio, systray]
-    - monitor: HDMI-1
-      extends: "*"
-      right: [audio, systray]
-    - monitor: HDMI-2
-      show: false
-```
-
-## Module slots
-
-A slot in `left`, `center` or `right` is one of:
+An item of a section is one of:
 
 | Form | Example |
 | --- | --- |
@@ -55,22 +97,34 @@ A slot in `left`, `center` or `right` is one of:
 | Module with a CSS class | `{module: clock, class: primary}` |
 | Group | `{name: status, modules: [battery, network]}` |
 
-A group draws its modules in one container whose CSS ID is its `name` (`#status`). Its modules may carry classes. A class goes on that one module instance, so two instances of a module can be [styled](/shell/guide/custom-styles) apart.
+The class and the group's name (`#status`) are what [custom styles](/shell/guide/custom-styles) select by. A class belongs to that one item, so two clocks can look different, and modules in a group can have classes too.
 
-Only a group shares one container, one background and the module spacing between its modules. Every module a section lists on its own keeps its own container, whatever its kind, so `right: [battery, network]` draws the two apart. The default layout holds the status modules — `battery`, `bluetooth`, `network`, `audio`, `microphone` and `notifications` — in a group named `status` (`#status`); a layout of your own groups them only where it says so. The layout editor in lys-settings gathers a section's status modules into that group with one button, and dissolves any group back into its modules. `bar.group-spacing` sets the gap between a section's items, `bar.module-spacing` the gap between a group's modules.
+## Change what a click does
 
-Custom modules are referenced as `custom-<id>`; see [Custom modules](/shell/guide/custom-modules).
+```yaml
+modules:
+  clock:
+    right-click: lysctl notification dnd toggle
+  audio:
+    right-click: lys-settings --page sound
+    scroll-up: lysctl audio volume +2
+    scroll-down: lysctl audio volume -2
+```
 
-## Click actions
+Every module takes `left-click`, `right-click`, `middle-click`, `scroll-up` and `scroll-down`.
 
-Module fields such as `left-click`, `right-click`, `middle-click`, `scroll-up` and `scroll-down` take a click action string:
+### Click actions
 
 | Value | Does |
 | --- | --- |
 | `""` | Nothing |
-| `dropdown:<name>` | Toggle a dropdown under this module: `audio`, `background-apps`, `battery`, `bitwarden`, `bluetooth`, `brightness`, `calendar`, `control-center`, `dashboard`, `mail`, `media`, `network`, `notification`, `recorder`, `treeman`, `weather` |
-| `brightness:<N>` | Change every backlight by `N` percent (`+5`, `-5`), never below `modules.brightness.min-brightness` |
-| `brightness:toggle` | Turn all backlights off, or back to 100% when all are off |
-| `lysctl audio mute toggle`, with `--input` | Toggle the speaker's or, with `--input`, the microphone's mute, in the shell itself |
-| `lysctl audio volume <L>`, with `--input` | Set the speaker's or, with `--input`, the microphone's volume: `50` absolute, `+5` / `-10` relative, in the shell itself |
-| anything else | Run as a shell command |
+| `dropdown:<name>` | Opens or closes a dropdown under this module |
+| `brightness:<N>` | Changes every backlight by `N` percent (`+5`, `-5`), never below `modules.brightness.min-brightness` |
+| `brightness:toggle` | Turns all backlights off, or back to 100% when all are off |
+| anything else | Runs as a shell command |
+
+The dropdowns are `audio`, `background-apps`, `battery`, `bitwarden`, `bluetooth`, `brightness`, `calendar`, `control-center`, `dashboard`, `mail`, `media`, `network`, `notification`, `recorder`, `treeman` and `weather`.
+
+::: tip
+The shell runs `lysctl audio mute toggle` and `lysctl audio volume` (`50`, `+5` or `-10`), with or without `--input`, by itself without starting a program, so they are quick enough to scroll with.
+:::

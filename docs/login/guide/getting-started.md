@@ -1,82 +1,102 @@
 # Getting started
 
-lys-login is two programs, the screens and the display manager that starts them:
+Login shows the screen you log in on, starts your session, and locks it when you
+step away.
 
-| Command | What it is |
-| --- | --- |
-| `lys-login-daemon run` | The display manager, a root service on a VT. |
-| `lys-login greet` | The greeter, under `lys-login-daemon` or under greetd. |
-| `lys-login lock` | The session lock, started by lys-shell. |
-| `lys-login-daemon upgrade` | Moves the running daemon to a new build in place. |
-| `lysctl login apply-config` | Changes the login screen from your session. |
-| `lysctl login record-cursor` | Hands your session's cursor to the daemon for the next greeter. |
-| `lysctl login check-pam` | Tells whether the lock can unlock you through a PAM service. |
-| `lysctl login switch-user` | Locks the running sessions and shows a greeter for another user. |
+<Shot name="login-greeter" alt="The login screen: the clock, a user's picture, the username and password fields and the power buttons" />
 
-`lys-login` has the last four commands too, for root under greetd and for a
-system without `lysctl`.
+## Install it
 
-[Command line](/login/reference/cli) lists every flag.
+1. Install the package or turn on the module:
+   [NixOS](/login/install/nixos),
+   [Debian, Ubuntu and Fedora](/login/install/packages) or
+   [other systems](/login/install/other). [Install](/install/) sets up the whole
+   desktop at once.
+2. Make it the display manager. The NixOS module does this; elsewhere:
 
-## Install
+   ```sh
+   sudo systemctl disable gdm   # or your current display manager
+   sudo systemctl enable lys-login
+   ```
 
-[Install](/install/) sets up the whole desktop. lys-login's own setup is on
-[NixOS](/login/install/nixos),
-[Debian, Ubuntu and Fedora](/login/install/packages) and
-[Other systems](/login/install/other), which also covers the greeter under
-greetd.
+3. Reboot.
 
-## Requirements
-
+::: details What it needs
 - **libpam**, loaded at runtime.
-- **lys-wm** for the display manager.
+- **`lys-wm`** for the display manager, which shows the login screen in it.
 - **A session file**: a `*.desktop` file in `wayland-sessions` or `xsessions`.
-  Without one, `daemon` and `greet` refuse to start and name the directories
-  searched. X11 sessions start through `startx`, which must be on the session's
-  PATH.
+  Without one the display manager and the login screen refuse to start and name
+  the directories searched. X11 sessions start through `startx`, which must be on
+  the session's `PATH`.
 - **A compositor with `ext-session-lock-v1`** for the lock screen.
-- Optional: **lys-secrets** or **gnome-keyring** to open with the login;
+- Optional: **Secrets** or **gnome-keyring** to open with the login;
   **libvulkan** for GPU drawing (the CPU is used otherwise).
+:::
 
-## The greeter
+## Log in
 
-- **Session picker**: Wayland and X11 sessions sorted by name, X11 ones labelled
-  `(X11)`. The last one used is preselected. Hidden when there is only one.
-- **User list**: accounts with a login shell and a UID in `UID_MIN`–`UID_MAX`
-  of `/etc/login.defs` (1000–60000 where it sets none). Under `lys-login-daemon`
-  it leaves out an account whose `/var/lib/AccountsService/users/<user>`, left
-  by AccountsService, says `SystemAccount=true`; the daemon reads it as root,
-  and AccountsService itself is never asked. Avatars come from
-  `/var/lib/lys/avatars/<user>`, then `/var/lib/AccountsService/icons/<user>`,
-  then `~/.face`. Hidden above 8 users; typing a name always works.
-- **Remembered username**, prefilled with focus on the password.
-- **PAM conversation**: extra prompts (one-time codes, expired password changes)
-  and refusal reasons appear on screen. A wrong password keeps the greeter up.
-- **Caps Lock warning.**
-- **Keyboard layout chip** when the system has more than one layout; see
-  [Configuration](/login/guide/configuration#keyboard-layout).
-- **Accessibility menu**; see [Configuration](/login/guide/configuration#accessibility).
-- **Power buttons**: `systemctl suspend`, `reboot` and `poweroff`.
-- **Translations**: English (US), German, Spanish, French, Italian, Dutch and
-  European Portuguese, shared with the rest of the desktop.
+1. Pick your picture, or type your username. The last user is filled in already.
+2. Pick a session if there is more than one. The last one you used is selected,
+   and X11 sessions are marked `(X11)`.
+3. Type your password and press <kbd>Enter</kbd>, or touch the
+   [fingerprint reader](/login/guide/sign-in#log-in-with-a-fingerprint).
+
+One-time codes and expired passwords are asked for on the same screen. A wrong
+password says so and lets you try again.
+
+| On the screen | What it does |
+| --- | --- |
+| Keyboard layout, top right | Switches layout, when the system has [more than one](/login/guide/configuration#keyboard-layout) |
+| **Accessibility** | Screen reader, large text, high contrast, sticky and slow keys: [the options](/login/guide/configuration#accessibility) |
+| **Sleep**, **Restart**, **Shut down** | `systemctl suspend`, `reboot` and `poweroff` |
+
+::: details Who is in the user list
+Accounts with a login shell and a UID in `UID_MIN`–`UID_MAX` of
+`/etc/login.defs` (1000–60000 where it sets none). The list is hidden above 8
+users; typing a name always works.
+
+An account whose `/var/lib/AccountsService/users/<user>` says
+`SystemAccount=true` is left out. The daemon reads that file as root, and
+AccountsService itself is never asked.
+
+Pictures come from `/var/lib/lys/avatars/<user>`, then
+`/var/lib/AccountsService/icons/<user>`, then `~/.face`.
+:::
+
+## Log in as another user
+
+**Switch User** on the lock screen, or:
+
+```sh
+lysctl login switch-user
+```
+
+Your session stays locked on its own virtual terminal, and the login screen
+opens for the other user. Choosing a user who is already logged in goes to that
+session's lock screen.
+
+## Next
+
+- [Change the login screen](/login/guide/configuration): background, clock,
+  layout, cursor.
+- [The lock screen](/login/guide/lock-screen): when it locks and what it shows.
+- [Fingerprint, autologin and keyring](/login/guide/sign-in).
 
 ## Troubleshooting
 
-The daemon, its greeters and its workers log to one unit:
+The display manager, its login screens and its sessions log to one unit:
 
 ```sh
 journalctl -b -u lys-login
 ```
 
-A greeter that fails is started again after 2 seconds. A greeter that fails
-within 30 seconds of its start waits twice as long each time (2, 4, 8, 16
-seconds); after 5 such failures in a row it is started every 5 minutes, and the
-VT shows why, with the last lines the greeter and its compositor wrote. A
-greeter that runs cleanly resets the count. The unit restarts if the daemon
-exits.
+- **A black screen or text instead of the login screen**: the login screen
+  failed and is started again after 2 seconds, then less often. After five
+  quick failures the screen shows why.
+- **It never shows on a virtual machine**: the card may have no Vulkan driver. See
+  [Rendering without a GPU](/login/install/other#rendering-without-a-gpu).
+- **The password is refused**: test the PAM service without logging out, see
+  [PAM services](/login/guide/pam#test-a-service).
 
-When a session ends, the daemon removes the X display locks (`/tmp/.X<n>-lock`)
-and sockets (`/tmp/.X11-unix/X<n>`) it left behind: only those owned by the
-session's user whose lock names a process that no longer runs, so the next
-greeter or session can take the display. To test a PAM service without logging out, see
-[PAM services](/login/guide/pam#test-a-service).
+The screen is in English (US), German, Spanish, French, Italian, Dutch and
+European Portuguese, as the rest of the desktop.

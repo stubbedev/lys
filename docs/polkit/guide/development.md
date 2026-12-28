@@ -36,11 +36,11 @@ setuid transports.
 
 Repository-wide recipes, the Nix layout, CI and releases are in [Developing lys](/development/).
 
-The VM test runs `pkexec` through lys-polkit against a real polkitd, with
+The VM test runs `pkexec` through Polkit against a real polkitd, with
 `internal/vmtest/fakedialogs` scripting the dialog: right password, details,
 a name-service-only user, wrong then right password, cancel, the setuid helper
 without the socket, `auth_admin_keep` listing/reuse/revoke/expiry, and no
-agent after lys-polkit stops.
+agent after Polkit stops.
 
 ## Linting
 
