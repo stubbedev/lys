@@ -648,6 +648,8 @@ type Router struct {
 	// pxRemainder holds pixel scrolling not yet a whole step for a
 	// step-only scroller (AxisPixels).
 	pxRemainder [2]float64
+	// mods are the modifiers held at the last press or HoldMods.
+	mods Mods
 	// pixelTarget is the PixelScroller the current finger scroll feeds,
 	// told when it ends (AxisEnd).
 	pixelTarget Widget
@@ -697,6 +699,24 @@ func (r *Router) Move(p Point) {
 		if d, ok := r.pressed.(DragMover); ok {
 			d.DragMove(p)
 		}
+	}
+}
+
+// ModsFollower is a widget whose drags follow the modifiers held while
+// they last: a calendar's copies an event with Alt.
+type ModsFollower interface {
+	HoldMods(mods Mods)
+}
+
+// HoldMods records the modifiers held now, a press in progress hearing
+// them when they changed. A host calls it before Move.
+func (r *Router) HoldMods(mods Mods) {
+	if mods == r.mods {
+		return
+	}
+	r.mods = mods
+	if f, ok := r.pressed.(ModsFollower); ok {
+		f.HoldMods(mods)
 	}
 }
 
@@ -799,6 +819,10 @@ func (r *Router) Press(button uint32, p Point, mods Mods, at InputTime) {
 	}
 	r.pressed, r.pressAt, r.intercepted = hit, p, false
 	r.dragging = hit != nil
+	r.mods = mods
+	if f, ok := hit.(ModsFollower); ok {
+		f.HoldMods(mods)
+	}
 	if pr, ok := hit.(PressSetter); ok {
 		pr.SetPressed(true)
 	}

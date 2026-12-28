@@ -263,6 +263,7 @@ func (in *surfaceInput) rehover() {
 // space, so it routes 1:1 at every device scale.
 func (in *surfaceInput) move(x, y float64) {
 	in.x, in.y = x, y
+	in.router.HoldMods(in.mods())
 	in.router.Move(widget.Point{X: int(x), Y: int(y)})
 	in.startDrag()
 	debug.Log("input", "route move (%.1f,%.1f) hit %T", x, y, in.router.Hovered())
