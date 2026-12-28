@@ -93,6 +93,21 @@ func (c *Calendar) Invitation(m Matter) (*Calendar, error) {
 	return c.message(Request, entries...)
 }
 
+// Newer is the calendar as it is, the entries of m newer than what known has of
+// them: it is what brings back what others were told is otherwise.
+func (c *Calendar) Newer(m Matter, known *Calendar) *Calendar {
+	last := 0
+	for _, e := range slices.Concat(known.entries, c.entries) {
+		if e.UID == m.UID {
+			last = max(last, e.Sequence)
+		}
+	}
+	return c.taking(Matter{UID: m.UID, Now: m.Now}, func(e Entry) Entry {
+		e.Sequence, e.Stamp, e.Modified = last+1, m.Now, m.Now
+		return e
+	})
+}
+
 // Cancellation is the message that calls m off for people, everybody who
 // attends where there are none.
 func (c *Calendar) Cancellation(m Matter, people ...Person) (*Calendar, error) {

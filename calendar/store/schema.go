@@ -1,6 +1,7 @@
 package store
 
 import (
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/sqlitedb"
 )
@@ -103,7 +104,20 @@ func migrations() []sqlitedb.Migration {
 		kind TEXT NOT NULL,
 		item TEXT NOT NULL,
 		copy TEXT NOT NULL,
+		summary TEXT NOT NULL,
+		said TEXT NOT NULL,
 		at INTEGER NOT NULL
 	) STRICT;
-	CREATE INDEX problems_by_calendar ON problems (calendar);`}}
+	CREATE INDEX problems_by_calendar ON problems (calendar);
+	CREATE UNIQUE INDEX problems_refused ON problems (calendar, item) WHERE kind = '` + string(calendarapi.Refused) + `';
+
+	CREATE TABLE letters (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		letter BLOB NOT NULL,
+		due INTEGER NOT NULL,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		failure TEXT NOT NULL DEFAULT ''
+	) STRICT;
+	CREATE INDEX letters_by_due ON letters (due, id);
+	CREATE INDEX letters_failed ON letters (id) WHERE failure != '';`}}
 }

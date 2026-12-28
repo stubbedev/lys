@@ -284,3 +284,38 @@ func TestFreeAndBusyTimesAreAskedForAndTold(t *testing.T) {
 		t.Errorf("a time that is none reads as %+v", got)
 	}
 }
+
+func TestWhatIsBroughtBackIsNewerThanItsCallingOff(t *testing.T) {
+	was := read(t, time.UTC, append(invitation(), standup()...)...)
+	invite, err := was.Invitation(Matter{UID: "m", Now: editedAt()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := Apply(nil, sent(t, invite, Request), editedAt())
+	if err != nil {
+		t.Fatal(err)
+	}
+	called, err := was.Cancellation(Matter{UID: "m", Now: editedAt()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if theirs, err = Apply(theirs, sent(t, called, Cancel), editedAt()); err != nil || !theirs.Entries()[0].Cancelled() {
+		t.Fatalf("called off: %v", err)
+	}
+	later := editedAt().Add(time.Minute)
+	back := was.Newer(Matter{UID: "m", Now: later}, called)
+	if got, want := brief(back), brief(was); got != want {
+		t.Errorf("back as %s, want %s", got, want)
+	}
+	for i, e := range back.Entries() {
+		if known := was.Entries()[i]; e.UID == "m" && e.Sequence != 4 || e.UID != "m" && (e.Sequence != known.Sequence || !e.Stamp.Equal(known.Stamp)) {
+			t.Errorf("%s has the sequence %d", e.UID, e.Sequence)
+		}
+	}
+	if invite, err = back.Invitation(Matter{UID: "m", Now: later}); err != nil {
+		t.Fatal(err)
+	}
+	if theirs, err = Apply(theirs, sent(t, invite, Request), later); err != nil || theirs.Entries()[0].Cancelled() {
+		t.Errorf("their calendar did not take it back: %v", err)
+	}
+}

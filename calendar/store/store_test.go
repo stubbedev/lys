@@ -419,6 +419,106 @@ func TestAProblemIsNotedUntilItIsSettled(t *testing.T) {
 	}
 }
 
+func TestWhatAServerRefusesIsAProblemUntilItTakesIt(t *testing.T) {
+	now := day(1, 0)
+	s := opened(t, &now)
+	set := func(want bool, problems ...Problem) {
+		t.Helper()
+		if changed, err := s.SetRefused(t.Context(), "work", problems); err != nil || changed != want {
+			t.Errorf("changed: %v, %v", changed, err)
+		}
+	}
+	list := func() string {
+		t.Helper()
+		all, err := s.Problems(t.Context(), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range all {
+			out = append(out, string(p.Item)+":"+p.Said)
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	set(false)
+	set(true, Problem{Item: "a", Said: "no"}, Problem{Item: "b", Said: "never"})
+	first, err := s.Problems(t.Context(), 1)
+	if err != nil || len(first) != 1 {
+		t.Fatal(first, err)
+	}
+	if p, ok, err := s.Problem(t.Context(), first[0].ID); err != nil || !ok || p.Item != first[0].Item || p.Calendar != "work" || p.Kind != calendarapi.Refused {
+		t.Errorf("one of them: %+v, %v, %v", p, ok, err)
+	}
+	if err := s.AddProblem(t.Context(), Problem{Kind: calendarapi.Copied, Calendar: "work", Item: "a", Said: "copied"}); err != nil {
+		t.Fatal(err)
+	}
+	set(true, Problem{Item: "a", Said: "still no"})
+	if got := list(); got != "a:copied a:still no" {
+		t.Errorf("problems: %s", got)
+	}
+	set(true)
+	if got := list(); got != "a:copied" {
+		t.Errorf("once it was taken: %s", got)
+	}
+	if _, ok, err := s.Problem(t.Context(), 99); ok || err != nil {
+		t.Errorf("one there is none of: %v, %v", ok, err)
+	}
+}
+
+func TestLettersWaitUntilTheyAreSent(t *testing.T) {
+	now := day(1, 0)
+	s := opened(t, &now)
+	ctx := t.Context()
+	next := func(want string) Letter {
+		t.Helper()
+		l, ok, err := s.NextLetter(ctx)
+		if err != nil || ok != (want != "") || string(l.Data) != want {
+			t.Fatalf("next is %q, %v, %v, want %q", l.Data, ok, err, want)
+		}
+		return l
+	}
+	next("")
+	later, err := s.AddLetters(ctx, day(2, 0), []byte("c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.AddLetters(ctx, day(1, 0), []byte("a"), []byte("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := next("a")
+	if ok, err := s.TryLetter(ctx, a.ID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := s.Unsend(ctx, ids); ok || err != nil {
+		t.Errorf("letters of which one was tried were taken back: %v", err)
+	}
+	if err := s.LetterFailed(ctx, a.ID, day(3, 0), "no mail"); err != nil {
+		t.Fatal(err)
+	}
+	b := next("b")
+	if err := s.DropLetter(ctx, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	next("c")
+	if ok, err := s.Unsend(ctx, later); !ok || err != nil {
+		t.Errorf("a letter was not taken back: %v", err)
+	}
+	if ok, err := s.TryLetter(ctx, later[0]); ok || err != nil {
+		t.Errorf("a letter taken back is sent: %v", err)
+	}
+	if failed, err := s.FailedLetters(ctx, 5); err != nil || len(failed) != 1 || failed[0].Failure != "no mail" || failed[0].Attempts != 1 {
+		t.Errorf("failed: %+v, %v", failed, err)
+	}
+	if err := s.RetryLetters(ctx, day(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if l := next("a"); !l.Due.Equal(day(1, 0)) {
+		t.Errorf("again at %v", l.Due)
+	}
+}
+
 func explain(t *testing.T, db *sql.DB, query string, args ...any) string {
 	t.Helper()
 	var lines []string
@@ -494,6 +594,12 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"entries of items", namedSQL, []any{"work", `["1"]`}, []string{"i USING INDEX items_by_name", "s USING INDEX series_by_item"}},
 		{"first of items", inItemsSQL, []any{"[1]"}, []string{"series USING COVERING INDEX series_by_item"}},
 		{"problems", problemsSQL, []any{5}, []string{"i USING COVERING INDEX items_by_name"}},
+		{"a problem", problemSQL, []any{1}, []string{"p USING INTEGER PRIMARY KEY"}},
+		{"refused no more", refusedLeftSQL, []any{"work", `["1"]`}, []string{"problems USING COVERING INDEX problems_refused"}},
+		{"the next letter", letterNextSQL, nil, []string{"letters USING INDEX letters_by_due"}},
+		{"letters that failed", lettersFailedSQL, []any{5}, []string{"letters USING INDEX letters_failed"}},
+		{"letters again", lettersNowSQL, []any{1}, []string{"letters USING INDEX letters_failed"}},
+		{"letters untold", lettersUntoldSQL, []any{"[1]"}, []string{"letters USING INTEGER PRIMARY KEY"}},
 		{"a calendar", calendarRowSQL, []any{"work"}, []string{"calendars USING COVERING INDEX calendars_by_key"}},
 	} {
 		plan := explain(t, s.db.Write, tt.query, tt.args...)
