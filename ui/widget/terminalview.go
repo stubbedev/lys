@@ -126,6 +126,7 @@ type terminalGrid struct {
 	face    TextFace
 	term    *vt.Terminal
 	palette *vt.Palette
+	inks    legibleInks
 	// colors are the default foreground and background on show, as the
 	// terminal was told them.
 	colors [2]render.Color
@@ -189,7 +190,7 @@ type gridPress struct {
 }
 
 func newTerminalGrid(tf TextFace, c TerminalConfig) *terminalGrid {
-	g := &terminalGrid{config: c, face: TextFace{Font: requireFace("widget.NewTerminalView", tf.Font), Px: tf.Px}}
+	g := &terminalGrid{config: c, face: TextFace{Font: requireFace("widget.NewTerminalView", tf.Font), Px: tf.Px}, inks: legibleInks{}}
 	g.self = g
 	g.term = vt.New(vt.Config{
 		History: c.History, Reply: g.send, Bell: func() { ErrorBell(g) },

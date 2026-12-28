@@ -36,40 +36,20 @@ type foldText struct{ bodySize }
 func (foldText) style(l *widget.RichLabel, class string) { l.AddClass(class + "-fold-text") }
 
 func (c foldRow) layout(p *page, l *layout, r row, x0, cw int) {
-	chevron := widget.NewSymbol(widget.SymbolChevronRight, int(math.Round(p.px)))
 	line := p.label(c.runs, foldText{}, row{section: r.section})
 	line.SetWrap(false)
 	line.SetSelectionController(nil)
-	inner := widget.NewBox(widget.Row, p.m.markerGap, 0)
-	inner.AppendAligned(chevron, false, widget.AlignCenter)
-	inner.AppendAligned(line, true, widget.AlignCenter)
-	b := widget.NewButton(inner, 0, 0)
+	s := r.section
+	l.fold = widget.NewFoldButton(line, p.m.markerGap, p.px, p.folded(s))
+	b := l.fold.Button
 	b.AddClass(css.Flat, p.class+"-fold")
 	b.SetAccessibleName(runsText(c.runs))
-	s := r.section
 	b.OnClick = func() { p.fold(s.name, !p.folded(s)) }
 	p.leaveFocus(b)
 	widget.SetParents(p, b)
-	l.fold = &foldLine{button: b, chevron: chevron}
-	l.fold.show(p.folded(s))
 	l.height = b.Measure(widget.Column, cw).Nat
 	l.parts = append(l.parts, part{w: b, at: render.Rect{X: x0, W: cw, H: l.height}})
 	l.a11y = append(l.a11y, b)
-}
-
-// foldLine is a section's line laid out.
-type foldLine struct {
-	button  *widget.Button
-	chevron *widget.Symbol
-}
-
-func (f *foldLine) show(folded bool) {
-	kind, x := widget.SymbolChevronDown, widget.ExpansionExpanded
-	if folded {
-		kind, x = widget.SymbolChevronRight, widget.ExpansionCollapsed
-	}
-	f.chevron.SetKind(kind)
-	f.button.SetAccessibleExpansion(x)
 }
 
 // folding is a section on its way to folded or unfolded: of the rows
@@ -187,7 +167,7 @@ func (p *page) fold(name string, on bool) bool {
 		p.slide(name, from, to, on)
 	}
 	if l := p.layouts[from]; l != nil {
-		l.fold.show(on)
+		l.fold.SetFolded(on)
 	}
 	if p.onFold != nil {
 		p.onFold(name, on)

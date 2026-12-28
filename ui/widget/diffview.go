@@ -79,9 +79,37 @@ type DiffConfig struct {
 	SideBySide bool
 	// Actions are the buttons heading each hunk.
 	Actions []DiffAction
+	// Words say what the view names; the toolkit's own (Tr) where it has
+	// none.
+	Words DiffWords
 	// OnLine runs with the line whose number is pressed, or that Return
 	// is pressed on.
 	OnLine func(DiffLine)
+}
+
+// DiffWords are the words of a DiffView in the reader's language.
+type DiffWords struct {
+	// Unchanged tells of n unchanged lines, folded or not.
+	Unchanged func(n int) string
+	// Lines names the lines from first to last, counted from one.
+	Lines func(first, last int) string
+}
+
+func (w DiffWords) filled() DiffWords {
+	if w.Unchanged == nil {
+		w.Unchanged = func(n int) string {
+			return fmt.Sprintf(TrN("%d unchanged line", "%d unchanged lines", n), n)
+		}
+	}
+	if w.Lines == nil {
+		w.Lines = func(first, last int) string {
+			if first == last {
+				return fmt.Sprintf(Tr("Line %d"), first)
+			}
+			return fmt.Sprintf(Tr("Lines %d–%d"), first, last)
+		}
+	}
+	return w
 }
 
 // diffSplitColumns is the width in columns from which the versions fit
@@ -112,6 +140,7 @@ type DiffView struct {
 	words  map[diff.Pair][2][]diff.Span
 	// digits is the number being painted.
 	digits []rune
+	inks   legibleInks
 
 	selection diffSelection
 	edge      EdgeScroll
@@ -123,7 +152,8 @@ type DiffView struct {
 // says otherwise.
 func NewDiffView(tf TextFace, t *DiffText, c DiffConfig) *DiffView {
 	requireFace("widget.NewDiffView", tf.Font)
-	v := &DiffView{column: NewBox(Column, 0, 0), face: tf, config: c}
+	c.Words = c.Words.filled()
+	v := &DiffView{column: NewBox(Column, 0, 0), face: tf, config: c, inks: legibleInks{}}
 	v.initComposite(v, v.column)
 	v.boxed = true
 	v.SetText(t)
@@ -187,7 +217,7 @@ func (v *DiffView) block(h diff.Hunk, change int) *diffLines {
 }
 
 // fold adds the unchanged lines old, by further on in the new text,
-// behind a button that shows them.
+// under a button that shows and hides them.
 func (v *DiffView) fold(old diff.Span, by int) {
 	if old.Empty() {
 		return
@@ -196,18 +226,15 @@ func (v *DiffView) fold(old diff.Span, by int) {
 	lines := NewRevealer(same)
 	lines.SetTransition(RevealSlideDown)
 	lines.SetCollapse(true)
-	label := NewLabel(v.face, fmt.Sprintf(TrN("%d unchanged line", "%d unchanged lines", old.Len()), old.Len()), 0)
-	inner := NewBox(Row, lengths().Px(diffGap), 0)
-	inner.AppendAligned(NewSymbol(SymbolChevronDown, int(v.face.Px)), false, AlignCenter)
-	inner.AppendAligned(label, false, AlignCenter)
 	same.folded = lines
-	button := NewButton(inner, 0, 0)
-	button.AddClass(css.Flat, diffFoldClass)
-	button.OnClick = func() {
-		button.SetVisible(false)
-		lines.SetRevealed(true)
+	button := NewFoldButton(NewLabel(v.face, v.config.Words.Unchanged(old.Len()), 0), lengths().Px(diffGap), v.face.Px, true)
+	button.Button.AddClass(css.Flat, diffFoldClass)
+	button.Button.OnClick = func() {
+		show := !lines.Revealed()
+		button.SetFolded(!show)
+		lines.SetRevealed(show)
 	}
-	v.column.Append(button, false)
+	v.column.Append(button.Button, false)
 	v.column.Append(lines, false)
 }
 
@@ -217,16 +244,26 @@ const (
 	diffGap       = 6
 )
 
+// header heads h with the lines it holds, as they stand in the text after,
+// and the function or heading they stand in.
 func (v *DiffView) header(h diff.Hunk) *Box {
+	lines := h.New
+	if lines.Empty() {
+		lines = h.Old
+	}
+	name := v.config.Words.Lines(lines.From+1, lines.To)
 	head := NewBox(Row, lengths().Px(diffGap), 0)
 	head.AddClass(diffHunkClass)
-	where := NewLabel(v.face, h.Header(), 0)
-	where.SetEllipsize(EllipsizeEnd)
-	where.AddClass(css.Muted, css.Monospace)
-	head.AppendAligned(where, true, AlignCenter)
+	where := NewLabel(v.face, name, 0)
+	where.AddClass(css.Muted)
+	head.AppendAligned(where, false, AlignCenter)
+	within := NewLabel(v.face, v.text.diff.Enclosing(h), 0)
+	within.SetEllipsize(EllipsizeEnd)
+	within.AddClass(css.Monospace)
+	head.AppendAligned(within, true, AlignCenter)
 	for _, a := range v.config.Actions {
 		b := NewButton(NewLabel(v.face, a.Label, 0), 0, 0)
-		b.SetAccessibleName(a.Label + " " + h.Header())
+		b.SetAccessibleName(a.Label + ", " + name)
 		b.AddClass(css.Flat)
 		b.OnClick = func() { a.Do(h) }
 		head.AppendAligned(b, false, AlignCenter)

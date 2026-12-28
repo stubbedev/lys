@@ -52,8 +52,12 @@ type diffLines struct {
 
 	// spanFace is schemeFace, held so that a paint makes no closure.
 	spanFace func(SchemeStyle) render.Font
-	parts    [2]diffPart
-	sel      *TextSelection
+	// inkFor is legibleInk, held for the same.
+	inkFor func(render.Color) render.Color
+	// ground is what the row being painted has behind its text.
+	ground render.Color
+	parts  [2]diffPart
+	sel    *TextSelection
 }
 
 // diffPart is the node a changed line of a side takes its colors from,
@@ -62,7 +66,7 @@ type diffPart struct{ line, word *stylePart }
 
 func newDiffLines(v *DiffView, h diff.Hunk, change int) *diffLines {
 	b := &diffLines{view: v, hunk: h, change: change}
-	b.self, b.spanFace = b, b.schemeFace
+	b.self, b.spanFace, b.inkFor = b, b.schemeFace, b.legibleInk
 	for side, name := range [2]string{DiffOld: "removed", DiffNew: "added"} {
 		part := diffPart{line: &stylePart{}, word: &stylePart{}}
 		part.line.SetElement(name)
@@ -186,6 +190,10 @@ func (b *diffLines) schemeFace(st SchemeStyle) render.Font {
 	return b.faceAt(0)
 }
 
+// legibleInk is ink as it can be read in the row being painted, over the
+// strongest tint of its text.
+func (b *diffLines) legibleInk(ink render.Color) render.Color { return b.view.inks.on(ink, b.ground) }
+
 func (b *diffLines) lineHeight() int { return b.faceAt(0).ShapeRune('0', b.px()).LineHeight() }
 
 func (b *diffLines) columnWidth() float64 { return b.faceAt(0).ShapeRune('0', b.px()).Advance() }
@@ -237,6 +245,7 @@ type diffPane struct {
 	side    DiffSide
 	at      render.Rect
 	numbers int
+	gutter  int
 	text    render.Rect
 }
 
@@ -249,6 +258,9 @@ func (b *diffLines) numberWidth() int {
 	return int(math.Ceil(float64(digits)*b.columnWidth())) + 2*atScale(gutterPad)
 }
 
+// diffTextPad is the space between the gutter and the text, at scale 1.
+const diffTextPad = 2 * gutterPad
+
 // markColumns is the room for the mark of a changed line.
 const markColumns = 2
 
@@ -257,7 +269,8 @@ func (b *diffLines) panes() (panes [2]diffPane, n int) {
 	number, mark := b.numberWidth(), int(math.Ceil(markColumns*b.columnWidth()))
 	pane := func(side DiffSide, at render.Rect, numbers int) diffPane {
 		gutter := numbers*number + mark
-		return diffPane{side: side, at: at, numbers: numbers, text: render.Rect{X: at.X + gutter, Y: at.Y, W: max(at.W-gutter, 0), H: at.H}}
+		text := gutter + atScale(diffTextPad)
+		return diffPane{side: side, at: at, numbers: numbers, gutter: gutter, text: render.Rect{X: at.X + text, Y: at.Y, W: max(at.W-text, 0), H: at.H}}
 	}
 	if !b.split {
 		return [2]diffPane{pane(DiffNew, box, 2)}, 1
@@ -365,6 +378,10 @@ func (b *diffLines) Paint(cv *render.Canvas) {
 	if st, ok := b.view.scheme["text"]; ok && st.Color != 0 {
 		p.ink = st.Color
 	}
+	p.ground = pickc(0, v, style.PropBackgroundColor, 0)
+	if p.ground == 0 {
+		p.ground = Current().Bg
+	}
 	p.number = scaleAlpha(p.ink, diffNumberInk)
 	p.from, p.to, p.selects = b.view.selected()
 	p.fill, p.over = b.sel.Colors()
@@ -395,6 +412,7 @@ type diffPainter struct {
 	lineH       int
 	colors      [2]sideColors
 	ink, number render.Color
+	ground      render.Color
 	from, to    diffPlace
 	selects     bool
 	fill, over  render.Color
@@ -408,19 +426,18 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 		cv.FillRect(at, scaleAlpha(p.ink, diffEmptyAlpha))
 		return
 	}
-	gutter := pane.text.X - pane.at.X
 	h := b.shaped(line)
 	baseline := at.Y + h.baseline(p.lineH)
 	number, mark := p.number, p.colors[line.Side]
 	if row.changed {
-		cv.FillRect(render.Rect{X: at.X, Y: at.Y, W: gutter, H: at.H}, mark.number)
-		cv.FillRect(render.Rect{X: pane.text.X, Y: at.Y, W: pane.text.W, H: at.H}, mark.line)
+		cv.FillRect(render.Rect{X: at.X, Y: at.Y, W: pane.gutter, H: at.H}, mark.number)
+		cv.FillRect(render.Rect{X: at.X + pane.gutter, Y: at.Y, W: at.W - pane.gutter, H: at.H}, mark.line)
 		number = p.ink
 	}
 	p.numbers(cv, pane, row, line, baseline, number)
 	if row.changed {
 		sh := b.faceAt(weightBold).Shape(diffMarks[line.Side], b.px())
-		sh.Draw(cv, pane.text.X-int(math.Round(float64(markColumns*b.columnWidth()/2)+float64(sh.Advance()/2))), baseline, mark.mark)
+		sh.Draw(cv, pane.at.X+pane.gutter-int(math.Round(float64(markColumns*b.columnWidth()/2)+float64(sh.Advance()/2))), baseline, b.view.inks.on(mark.mark, over(mark.number, p.ground)))
 	}
 
 	prev := cv.PushClip(render.Rect{X: pane.text.X, Y: at.Y, W: pane.text.W, H: at.H})
@@ -435,6 +452,10 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 			cv.FillRect(h.band(w.From, w.To, start, p.lineH), mark.word)
 		}
 	}
+	b.ground = p.ground
+	if row.changed {
+		b.ground = over(mark.word, over(mark.line, p.ground))
+	}
 	band := h.band(0, 0, start, p.lineH)
 	if lo, hi := p.selected(line, i, len(h.runes)); lo < hi {
 		band = h.band(lo, hi, start, p.lineH)
@@ -443,13 +464,13 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 	text := spanRow{
 		line: h.runes, to: len(h.runes), spans: h.spans, scheme: v.scheme,
 		shaped: h.shaped, x: start.X, baseline: baseline, color: p.ink,
-		fade: ownColor, face: b.spanFace, px: b.px(),
+		fade: b.inkFor, face: b.spanFace, px: b.px(),
 	}
 	text.draw(cv)
 	if p.over != 0 && !band.Empty() {
 		clip := cv.PushClip(band)
-		over := p.over
-		text.color, text.fade = over, func(render.Color) render.Color { return over }
+		selected := p.over
+		text.color, text.fade = selected, func(render.Color) render.Color { return selected }
 		text.draw(cv)
 		cv.PopClip(clip)
 	}

@@ -72,7 +72,9 @@ type cellPen struct {
 	deco   render.Decoration
 }
 
-// penFor is the pen for st, its ground 0 where the terminal's shows.
+// penFor is the pen for st, its ground 0 where the terminal's shows. A
+// color of the palette on the terminal's own ground is legible there:
+// programs that write white or yellow do not know which ground that is.
 func (g *terminalGrid) penFor(st vt.Style, p *vt.Palette) cellPen {
 	color := func(c vt.Color, def render.Color) render.Color {
 		if r, gr, b, ok := c.RGB(p); ok {
@@ -91,6 +93,9 @@ func (g *terminalGrid) penFor(st vt.Style, p *vt.Palette) cellPen {
 			under = g.ground()
 		}
 		pen.ink, pen.ground = under, pen.ink
+	}
+	if i, indexed := st.Foreground.Index(); indexed && int(i) < len(p) && (pen.ground == 0 || pen.ground == g.ground()) && !st.Attrs.Has(vt.Inverse) {
+		pen.ink = g.inks.on(pen.ink, g.ground())
 	}
 	if st.Attrs.Has(vt.Faint) {
 		pen.ink = scaleAlpha(pen.ink, faintShare)

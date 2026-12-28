@@ -165,8 +165,8 @@ func TestDiffViewUnfolds(t *testing.T) {
 		labels = append(labels, Describe(b).Name)
 	}
 	want := []string{
-		"3 unchanged lines", "Take Back @@ -4,10 +4,11 @@",
-		"4 unchanged lines", "Take Back @@ -18,4 +19,4 @@",
+		"3 unchanged lines", "Take Back, Lines 4–14",
+		"4 unchanged lines", "Take Back, Lines 19–22",
 	}
 	if !slices.Equal(labels, want) {
 		t.Fatalf("the buttons are %q, want %q", labels, want)
@@ -177,10 +177,16 @@ func TestDiffViewUnfolds(t *testing.T) {
 	}
 	r.buttons()[0].OnClick()
 	r.settle()
-	if !r.shown(0) || len(r.buttons()) != 3 || r.bounds.H <= before {
-		t.Errorf("a press on the fold shows %v, leaves %d buttons and %dpx of height (%d before)", r.shown(0), len(r.buttons()), r.bounds.H, before)
+	fold := r.buttons()[0]
+	if !r.shown(0) || r.bounds.H <= before || Describe(fold).Expansion != ExpansionExpanded {
+		t.Errorf("a press on the fold shows %v, reads %v and is %dpx of height (%d before)", r.shown(0), Describe(fold).Expansion, r.bounds.H, before)
 	}
-	r.buttons()[0].OnClick()
+	fold.OnClick()
+	r.settle()
+	if r.shown(0) || r.bounds.H != before || Describe(fold).Expansion != ExpansionCollapsed {
+		t.Errorf("a second press shows %v, reads %v and is %dpx of height, want %d", r.shown(0), Describe(fold).Expansion, r.bounds.H, before)
+	}
+	r.buttons()[1].OnClick()
 	if len(r.undone) != 1 || r.undone[0].Header() != "@@ -4,10 +4,11 @@" {
 		t.Errorf("the action ran with %v", r.undone)
 	}

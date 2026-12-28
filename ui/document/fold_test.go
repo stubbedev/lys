@@ -11,7 +11,9 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/uifont"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 func called(name string, folded bool, lines int) *Section {
@@ -75,7 +77,7 @@ func TestAPressFoldsAndAnUpdateKeepsIt(t *testing.T) {
 	s := showSections(t, sections)
 	still(t, s)
 	s.settle()
-	b := s.p.layouts[0].fold.button
+	b := s.p.layouts[0].fold.Button
 	if st := widget.Describe(b); st.Name != "ran tool" || st.Expansion != widget.ExpansionCollapsed {
 		t.Errorf("the line reads as %q, %v", st.Name, st.Expansion)
 	}
@@ -202,7 +204,13 @@ func TestAllocBudgetFoldedPaint(t *testing.T) {
 }
 
 func TestGoldenFold(t *testing.T) {
-	const css = `
+	mono, err := render.LoadFont(uifont.Mono)
+	if err != nil {
+		t.Fatal(err)
+	}
+	widget.SetFaceResolver(func(family string, _ int) (render.Font, bool) { return mono, family == css.Monospace })
+	t.Cleanup(func() { widget.SetFaceResolver(nil) })
+	const sheet = `
 .doc-said { background-color: @card_bg_color; padding: 10px 12px; border-radius: 8px; }
 .doc-call { padding: 6px 8px; border-radius: 8px; background-color: alpha(@muted_bg_color, 0.6); }
 .doc-code { background-color: @window_bg_color; border-radius: 6px; }
@@ -222,18 +230,18 @@ func TestGoldenFold(t *testing.T) {
 			s := showSections(t, []*Section{
 				said("a", "Rename the flag and run the tests."),
 				NewSection(SectionSpec{Name: "read", Kind: "call", Folded: true, Summary: Inline{{Text: "Read "}, {Text: "cmd/main.go", Style: CodeSpan}}, Blocks: []Block{Code{Text: "package main"}}}),
-				NewSection(SectionSpec{Name: "run", Kind: "call", Summary: Inline{{Text: "Ran "}, {Text: "go test ./...", Style: CodeSpan}}, Blocks: []Block{Code{Text: "ok  \tlib/diff\t0.41s\nok  \tlib/vt\t0.77s"}}}),
+				NewSection(SectionSpec{Name: "run", Kind: "call", Summary: Inline{{Text: "Ran "}, {Text: "go test ./...", Style: CodeSpan}}, Blocks: []Block{Code{Text: "ok   lib/diff   0.41s\nok   lib/vt     0.77s"}}}),
 				said("b", "Done: the tests pass."),
 			})
 			still(t, s)
-			checkGolden(t, s, css, shot.name+scale.suffix, scale.of)
+			checkGolden(t, s, sheet, shot.name+scale.suffix, scale.of)
 		}
 	}
 }
 
-func checkGolden(t *testing.T, s *shown, css, name string, scale render.DeviceScale) {
+func checkGolden(t *testing.T, s *shown, sheet, name string, scale render.DeviceScale) {
 	t.Helper()
-	widget.LoadStylesheet(css)
+	widget.LoadStylesheet(sheet)
 	t.Cleanup(func() { widget.LoadStylesheet("") })
 	const h = 300
 	root := s.v.Widget()

@@ -62,7 +62,7 @@ type layout struct {
 	sel   []selPart
 	fresh bool
 	// fold is a section's line, nil for any other row.
-	fold *foldLine
+	fold *widget.FoldButton
 }
 
 // part is a widget a row shows and where, from the row's left and its
