@@ -1,9 +1,11 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,16 +99,23 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	return l, nil
 }
 
-// letGo closes sessions that nothing goes on in while there are many.
+// letGo closes sessions that nothing goes on in while there are many, those
+// first that nothing asked for the longest.
 func (s *Service) letGo() {
-	for id, l := range s.sessions {
-		if len(s.sessions) < maxIdle {
+	if len(s.sessions) < maxIdle {
+		return
+	}
+	held := slices.SortedFunc(maps.Values(s.sessions), func(a, b *live) int {
+		return cmp.Or(a.asked.Compare(b.asked), cmp.Compare(a.id, b.id))
+	})
+	for _, l := range held {
+		if len(s.sessions) < maxIdle || s.deps.Now().Sub(l.asked) < idleFor {
 			return
 		}
-		if s.deps.Now().Sub(l.asked) >= idleFor && l.idle() {
-			delete(s.sessions, id)
+		if l.idle() {
+			delete(s.sessions, l.id)
 			if err := l.close(agentsapi.ErrSnapshotNeeded); err != nil {
-				s.deps.Logf("agents: close the session %s: %v", id, err)
+				s.deps.Logf("agents: close the session %s: %v", l.id, err)
 			}
 		}
 	}
