@@ -1,0 +1,185 @@
+package agentsapi
+
+import (
+	"fmt"
+	"slices"
+	"unicode/utf8"
+
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
+)
+
+// Decision is what the user answered an approval: allow it once, allow the
+// tool for the rest of the session, or deny it. They are the answers the
+// shell's own dialog gives.
+type Decision = dialogqueueipc.Decision
+
+// The decisions.
+const (
+	AllowOnce    = dialogqueueipc.AllowOnce
+	AllowSession = dialogqueueipc.AllowChat
+	Deny         = dialogqueueipc.Deny
+)
+
+// Approval asks whether a tool may run.
+type Approval struct {
+	ID   AskID  `json:"id"`
+	Call CallID `json:"call"`
+	Tool string `json:"tool"`
+	// Action is what it would do, as the user is to judge it.
+	Action string `json:"action"`
+}
+
+// QuestionKind is how a question is answered.
+type QuestionKind string
+
+// The kinds of question. A yes or no question is answered ChoiceYes or
+// ChoiceNo.
+const (
+	QuestionYesNo    QuestionKind = "yes-no"
+	QuestionSingle   QuestionKind = "single"
+	QuestionMultiple QuestionKind = "multiple"
+	QuestionText     QuestionKind = "text"
+
+	ChoiceYes = "yes"
+	ChoiceNo  = "no"
+)
+
+// QuestionKinds are every kind of question.
+func QuestionKinds() []QuestionKind {
+	return []QuestionKind{QuestionYesNo, QuestionSingle, QuestionMultiple, QuestionText}
+}
+
+// Choice is an answer a question offers.
+type Choice struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+// Question is one question of a form.
+type Question struct {
+	// Label is a word or two to know the question by.
+	Label       string       `json:"label"`
+	Question    string       `json:"question"`
+	Description string       `json:"description,omitempty"`
+	Kind        QuestionKind `json:"kind"`
+	// Choices are what a single or multiple question offers.
+	Choices []Choice `json:"choices,omitempty"`
+}
+
+// Form asks the user one or more questions.
+type Form struct {
+	ID        AskID      `json:"id"`
+	Call      CallID     `json:"call"`
+	Questions []Question `json:"questions"`
+}
+
+// The bounds of a form.
+const (
+	MaxQuestions   = 5
+	MinChoices     = 2
+	MaxChoices     = 10
+	maxLabel       = 60
+	maxQuestion    = 240
+	maxDescription = 600
+	maxChoice      = 200
+)
+
+func within(what, text string, limit int) error {
+	switch n := utf8.RuneCountInString(text); {
+	case n == 0:
+		return fmt.Errorf("%s is empty", what)
+	case n > limit:
+		return fmt.Errorf("%s is %d characters long, more than %d", what, n, limit)
+	}
+	return nil
+}
+
+// CheckQuestions reports what is wrong with the questions of a form.
+func CheckQuestions(questions []Question) error {
+	if n := len(questions); n < 1 || n > MaxQuestions {
+		return fmt.Errorf("%d questions; ask from 1 to %d", n, MaxQuestions)
+	}
+	for i, q := range questions {
+		if err := q.check(); err != nil {
+			return fmt.Errorf("question %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func (q Question) check() error {
+	if err := within("its label", q.Label, maxLabel); err != nil {
+		return err
+	}
+	if err := within("its text", q.Question, maxQuestion); err != nil {
+		return err
+	}
+	if n := utf8.RuneCountInString(q.Description); n > maxDescription {
+		return fmt.Errorf("its description is %d characters long, more than %d", n, maxDescription)
+	}
+	switch q.Kind {
+	case QuestionYesNo, QuestionText:
+		if len(q.Choices) > 0 {
+			return fmt.Errorf("a %s question offers no choices", q.Kind)
+		}
+	case QuestionSingle, QuestionMultiple:
+		if n := len(q.Choices); n < MinChoices || n > MaxChoices {
+			return fmt.Errorf("%d choices; offer from %d to %d", n, MinChoices, MaxChoices)
+		}
+		for i, c := range q.Choices {
+			if err := within(fmt.Sprintf("choice %d", i+1), c.Label, maxChoice); err != nil {
+				return err
+			}
+			if slices.ContainsFunc(q.Choices[:i], func(o Choice) bool { return o.Label == c.Label }) {
+				return fmt.Errorf("choice %q is offered twice", c.Label)
+			}
+		}
+	default:
+		return fmt.Errorf("unknown kind %q; use one of %v", q.Kind, QuestionKinds())
+	}
+	return nil
+}
+
+// Reply answers one question: the labels of what was chosen, or text.
+type Reply struct {
+	Chosen []string `json:"chosen,omitempty"`
+	Text   string   `json:"text,omitempty"`
+}
+
+func (q Question) offers() []string {
+	if q.Kind == QuestionYesNo {
+		return []string{ChoiceYes, ChoiceNo}
+	}
+	labels := make([]string, len(q.Choices))
+	for i, c := range q.Choices {
+		labels[i] = c.Label
+	}
+	return labels
+}
+
+// CheckReplies reports what is wrong with replies as answers to f, one to
+// each question in order.
+func (f Form) CheckReplies(replies []Reply) error {
+	if len(replies) != len(f.Questions) {
+		return Errorf(CodeInvalid, "%d answers to %d questions", len(replies), len(f.Questions))
+	}
+	for i, q := range f.Questions {
+		r := replies[i]
+		if q.Kind == QuestionText {
+			if len(r.Chosen) > 0 {
+				return Errorf(CodeInvalid, "%q is answered with text, not a choice", q.Label)
+			}
+			continue
+		}
+		if q.Kind != QuestionMultiple && len(r.Chosen) != 1 {
+			return Errorf(CodeInvalid, "%q takes one choice, not %d", q.Label, len(r.Chosen))
+		}
+		offers := q.offers()
+		for _, c := range r.Chosen {
+			if !slices.Contains(offers, c) {
+				return Errorf(CodeInvalid, "%q does not offer %q", q.Label, c)
+			}
+		}
+	}
+	return nil
+}

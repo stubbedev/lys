@@ -1,0 +1,316 @@
+// Package agentsapi is the contract of lys' coding agents: what a session, a
+// message and an event are, what may be asked of the service that owns them,
+// and the errors it answers with. The service, its socket, the terminal and
+// the window all speak it; it depends on none of them.
+package agentsapi
+
+import (
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+)
+
+// The programs of the component.
+const (
+	Program       = "lys-agents"
+	DaemonProgram = "lys-agentd"
+	CLIProgram    = "lys-agent"
+)
+
+type (
+	// WorkspaceID names a workspace.
+	WorkspaceID string
+	// SessionID names a session.
+	SessionID string
+	// MessageID names a message; a later message of a session has a higher
+	// one.
+	MessageID int64
+	// CallID names a tool call within its session, as the model made it up.
+	CallID string
+	// RunID names a turn. The caller may choose it, to know its own turn by.
+	RunID string
+	// AskID names an approval or a form that waits for the user.
+	AskID string
+	// JobID names a command running in the background of a session.
+	JobID string
+)
+
+// ModelRef names a model of a provider.
+type ModelRef struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+// String is the reference as the config spells it, "" for none.
+func (r ModelRef) String() string { return config.AIModelRef(r.Provider, r.Model) }
+
+// Effort is how much a model thinks before it answers.
+type Effort string
+
+// The efforts, from the least. EffortDefault leaves it to the provider.
+const (
+	EffortDefault Effort = ""
+	EffortNone    Effort = "none"
+	EffortMinimal Effort = "minimal"
+	EffortLow     Effort = "low"
+	EffortMedium  Effort = "medium"
+	EffortHigh    Effort = "high"
+	EffortXHigh   Effort = "xhigh"
+	EffortMax     Effort = "max"
+)
+
+// Efforts are every effort a user may ask for, from the least.
+func Efforts() []Effort {
+	return []Effort{EffortNone, EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
+}
+
+// Model is a model the user may choose.
+type Model struct {
+	Ref ModelRef `json:"ref"`
+	// Efforts are the efforts it takes, from the least; none when it takes
+	// none or that is unknown.
+	Efforts []Effort `json:"efforts,omitempty"`
+	// Default reports the model a new session uses.
+	Default bool `json:"default,omitempty"`
+}
+
+// Money is an amount in billionths of a US dollar.
+type Money int64
+
+// Dollar is one US dollar.
+const Dollar Money = 1_000_000_000
+
+// Price is what a million tokens of each kind cost.
+type Price struct {
+	Input      Money `json:"input"`
+	Output     Money `json:"output"`
+	CacheRead  Money `json:"cacheRead"`
+	CacheWrite Money `json:"cacheWrite"`
+}
+
+const priceTokens = 1_000_000
+
+// Of is what usage costs.
+func (p Price) Of(u Usage) Money {
+	return (p.Input*Money(u.Input) + p.Output*Money(u.Output) + p.CacheRead*Money(u.CacheRead) + p.CacheWrite*Money(u.CacheWrite)) / priceTokens
+}
+
+// Usage counts the tokens of one or more requests to a model. No token is
+// counted twice, but Reasoning, which is the part of Output that was
+// thought.
+type Usage struct {
+	Input      int64 `json:"input"`
+	CacheRead  int64 `json:"cacheRead"`
+	CacheWrite int64 `json:"cacheWrite"`
+	Output     int64 `json:"output"`
+	Reasoning  int64 `json:"reasoning"`
+}
+
+// Plus is u and v together.
+func (u Usage) Plus(v Usage) Usage {
+	return Usage{
+		Input: u.Input + v.Input, CacheRead: u.CacheRead + v.CacheRead, CacheWrite: u.CacheWrite + v.CacheWrite,
+		Output: u.Output + v.Output, Reasoning: u.Reasoning + v.Reasoning,
+	}
+}
+
+// Context is how many tokens the request held, its answer included: what
+// the next request of the session starts from.
+func (u Usage) Context() int64 { return u.Input + u.CacheRead + u.CacheWrite + u.Output }
+
+// Workspace is a directory sessions work in.
+type Workspace struct {
+	ID   WorkspaceID `json:"id"`
+	Root string      `json:"root"`
+	// Trusted lets what the project itself configures run: its hooks, its
+	// commands and its MCP servers.
+	Trusted bool      `json:"trusted"`
+	Opened  time.Time `json:"opened"`
+}
+
+// Approvals is when a session asks before a tool acts.
+type Approvals string
+
+// The approvals. ApproveAll asks nothing, and is still refused what the
+// user's rules deny.
+const (
+	ApproveByRules Approvals = "rules"
+	ApproveAll     Approvals = "all"
+)
+
+// Known reports whether a is one of them.
+func (a Approvals) Known() bool { return a == ApproveByRules || a == ApproveAll }
+
+// Session is a conversation with a model about a workspace.
+type Session struct {
+	ID        SessionID   `json:"id"`
+	Workspace WorkspaceID `json:"workspace"`
+	// Parent is the session that started this one, "" for one of the
+	// user's.
+	Parent SessionID `json:"parent,omitempty"`
+	Title  string    `json:"title"`
+	// Named reports a title the user chose, which nothing else replaces.
+	Named     bool      `json:"named,omitempty"`
+	Model     ModelRef  `json:"model"`
+	Effort    Effort    `json:"effort,omitempty"`
+	Approvals Approvals `json:"approvals"`
+	Todos     []Todo    `json:"todos,omitempty"`
+	// Usage and Cost are of every request made for the session.
+	Usage Usage `json:"usage"`
+	Cost  Money `json:"cost"`
+	// Context is how many tokens the last request held, Window how many the
+	// session lets one hold, 0 until each is known.
+	Context int64     `json:"context,omitempty"`
+	Window  int64     `json:"window,omitempty"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
+}
+
+// TodoStatus is how far a todo is.
+type TodoStatus string
+
+// The statuses of a todo.
+const (
+	TodoPending    TodoStatus = "pending"
+	TodoInProgress TodoStatus = "in-progress"
+	TodoCompleted  TodoStatus = "completed"
+)
+
+// TodoStatuses are every status, in order.
+func TodoStatuses() []TodoStatus {
+	return []TodoStatus{TodoPending, TodoInProgress, TodoCompleted}
+}
+
+// Todo is a step of what the model set out to do.
+type Todo struct {
+	Text   string     `json:"text"`
+	Status TodoStatus `json:"status"`
+}
+
+// Kind is what a message is.
+type Kind string
+
+// The kinds of message. A note is what the service told the model, and a
+// summary stands for the messages before it: neither is shown.
+const (
+	KindPrompt  Kind = "prompt"
+	KindAnswer  Kind = "answer"
+	KindResults Kind = "results"
+	KindSummary Kind = "summary"
+	KindNote    Kind = "note"
+)
+
+// Kinds are every kind of message.
+func Kinds() []Kind {
+	return []Kind{KindPrompt, KindAnswer, KindResults, KindSummary, KindNote}
+}
+
+// Hidden reports a message a transcript leaves out.
+func (k Kind) Hidden() bool { return k == KindSummary || k == KindNote }
+
+// Message is one message of a session.
+type Message struct {
+	ID   MessageID `json:"id"`
+	Kind Kind      `json:"kind"`
+	// Model is who wrote an answer or a summary.
+	Model ModelRef `json:"model,omitzero"`
+	Parts Parts    `json:"parts"`
+	// Finish is how an answer ended, nil while it is written.
+	Finish  *Finish   `json:"finish,omitempty"`
+	Created time.Time `json:"created"`
+}
+
+// Text is the text of the message, without what was thought.
+func (m Message) Text() string {
+	var out []byte
+	for _, p := range m.Parts {
+		if t, ok := p.(Text); ok {
+			out = append(out, t.Text...)
+		}
+	}
+	return string(out)
+}
+
+// StopReason is why an answer ended.
+type StopReason string
+
+// The reasons. StopLength and StopIncomplete left tool calls that never ran.
+const (
+	StopDone      StopReason = "done"
+	StopTools     StopReason = "tools"
+	StopLength    StopReason = "length"
+	StopDeclined  StopReason = "declined"
+	StopError     StopReason = "error"
+	StopCancelled StopReason = "cancelled"
+	// StopInterrupted is a service that ended before the answer did.
+	StopInterrupted StopReason = "interrupted"
+)
+
+// Finish is how an answer ended and what it took.
+type Finish struct {
+	Reason StopReason    `json:"reason"`
+	Usage  Usage         `json:"usage"`
+	Cost   Money         `json:"cost"`
+	Took   time.Duration `json:"took"`
+}
+
+// Job is a command that runs in the background of a session.
+type Job struct {
+	ID      JobID     `json:"id"`
+	Command string    `json:"command"`
+	Started time.Time `json:"started"`
+	// Ended is the zero time while it runs.
+	Ended time.Time `json:"ended,omitzero"`
+	// Exit is its exit status once it has ended, -1 for one a signal ended.
+	Exit int `json:"exit"`
+}
+
+// Queued is a prompt that waits for the turn before it.
+type Queued struct {
+	// Order is higher for a later prompt.
+	Order int64  `json:"order"`
+	Text  string `json:"text"`
+	Run   RunID  `json:"run,omitempty"`
+}
+
+// Turn is a turn that runs.
+type Turn struct {
+	Run     RunID     `json:"run"`
+	Started time.Time `json:"started"`
+	Phase   Phase     `json:"phase"`
+	// Retry is set in PhaseRetrying.
+	Retry *Retry `json:"retry,omitempty"`
+}
+
+// Phase is what a turn is doing.
+type Phase string
+
+// The phases of a turn.
+const (
+	PhaseAnswering Phase = "answering"
+	PhaseTools     Phase = "tools"
+	PhaseFolding   Phase = "folding"
+	PhaseRetrying  Phase = "retrying"
+)
+
+// Retry is a request to the model that is made again.
+type Retry struct {
+	Attempt int       `json:"attempt"`
+	Most    int       `json:"most"`
+	Reason  string    `json:"reason"`
+	At      time.Time `json:"at"`
+}
+
+// Outcome is how a turn ended.
+type Outcome struct {
+	Run RunID `json:"run"`
+	// Message is its last answer, 0 when it got none.
+	Message MessageID `json:"message,omitempty"`
+	// Text is the text of that answer.
+	Text      string `json:"text"`
+	Usage     Usage  `json:"usage"`
+	Cost      Money  `json:"cost"`
+	Cancelled bool   `json:"cancelled,omitempty"`
+	// Error is why it failed, nil for one that did not.
+	Error *Error `json:"error,omitempty"`
+}
