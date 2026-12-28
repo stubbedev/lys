@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
 // AIMessage is one message of a provider conversation.

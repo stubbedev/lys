@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/secrets/client"
-	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
 // addressBookQuery asks a CardDAV address book for every card's data

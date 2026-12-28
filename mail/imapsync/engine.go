@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -57,16 +58,8 @@ type Excerpter interface {
 }
 
 type Backoff struct {
-	Initial, Max time.Duration
-	Attempts     int
-}
-
-func (b Backoff) Delay(attempt int) time.Duration {
-	d := b.Initial
-	for i := 1; i < attempt && d < b.Max; i++ {
-		d *= 2
-	}
-	return min(d, b.Max)
+	backoff.Exponential
+	Attempts int
 }
 
 const DefaultIdleRefresh = 10 * time.Minute
@@ -154,8 +147,11 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 	if cfg.Prefetch.Messages < 0 || cfg.Prefetch.Messages > store.MaxPage || cfg.Prefetch.Bytes < 0 {
 		return nil, fmt.Errorf("account %s: a prefetch of %d messages in %d bytes: want 0 to %d messages and bytes not negative", cfg.Account.ID, cfg.Prefetch.Messages, cfg.Prefetch.Bytes, store.MaxPage)
 	}
-	if cfg.Backoff.Initial <= 0 || cfg.Backoff.Max < cfg.Backoff.Initial || cfg.Backoff.Attempts < 1 {
-		return nil, fmt.Errorf("account %s: backoff %+v: want a positive start within the cap and at least one attempt", cfg.Account.ID, cfg.Backoff)
+	if err := cfg.Backoff.Check(); err != nil {
+		return nil, fmt.Errorf("account %s: backoff: %w", cfg.Account.ID, err)
+	}
+	if cfg.Backoff.Attempts < 1 {
+		return nil, fmt.Errorf("account %s: backoff: %d attempts: want at least one", cfg.Account.ID, cfg.Backoff.Attempts)
 	}
 	if cfg.Account.Poll <= 0 || cfg.Account.InitialFetch <= 0 {
 		return nil, fmt.Errorf("account %s: a poll of %v and an initial fetch of %d: want both positive", cfg.Account.ID, cfg.Account.Poll, cfg.Account.InitialFetch)

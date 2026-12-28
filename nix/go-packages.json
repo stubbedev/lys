@@ -6575,6 +6575,17 @@
       "testing"
     ]
   },
+  "lib/backoff": {
+    "external": [
+      "fmt",
+      "time"
+    ],
+    "testExternal": [
+      "math",
+      "slices",
+      "testing"
+    ]
+  },
   "lib/bmff": {
     "imports": [
       "lib/intconv"
@@ -7131,6 +7142,19 @@
       "testing",
       "time",
       "unsafe"
+    ]
+  },
+  "lib/endpoint": {
+    "external": [
+      "fmt",
+      "net",
+      "net/url"
+    ],
+    "testImports": [
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/evdev": {
@@ -13800,6 +13824,7 @@
   },
   "mail/cmd/lys-mail": {
     "imports": [
+      "lib/backoff",
       "lib/dbusx",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -13948,6 +13973,7 @@
   },
   "mail/imapsync": {
     "imports": [
+      "lib/backoff",
       "lib/intconv",
       "lib/mediatype",
       "mail/account",
@@ -14260,6 +14286,7 @@
     ],
     "testImports": [
       "lib/atomicfile",
+      "lib/backoff",
       "lib/buildtest",
       "lib/dbustest",
       "lib/filemagic",
@@ -18621,9 +18648,9 @@
   "shell/service/contacts": {
     "imports": [
       "lib/contentline",
+      "lib/endpoint",
       "lib/urischeme",
-      "secrets/client",
-      "shell/service/endpoint"
+      "secrets/client"
     ],
     "external": [
       "cmp",
@@ -18801,19 +18828,6 @@
       "slices",
       "strconv",
       "sync",
-      "testing"
-    ]
-  },
-  "shell/service/endpoint": {
-    "external": [
-      "fmt",
-      "net",
-      "net/url"
-    ],
-    "testImports": [
-      "lib/urischeme"
-    ],
-    "testExternal": [
       "testing"
     ]
   },
@@ -19403,6 +19417,7 @@
       "desktop/strftime",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/endpoint",
       "lib/fileuri",
       "lib/i18n",
       "lib/intconv",
@@ -19430,7 +19445,6 @@
       "shell/service/contentindex",
       "shell/service/dialogqueueipc",
       "shell/service/dictionary",
-      "shell/service/endpoint",
       "shell/service/fileindex",
       "shell/service/focus",
       "shell/service/focusipc",
@@ -20547,8 +20561,8 @@
   },
   "shell/service/translate": {
     "imports": [
-      "lib/mediatype",
-      "shell/service/endpoint"
+      "lib/endpoint",
+      "lib/mediatype"
     ],
     "external": [
       "bytes",
@@ -21380,6 +21394,7 @@
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "time",
@@ -21427,7 +21442,6 @@
       "runtime",
       "runtime/debug",
       "runtime/metrics",
-      "strconv",
       "sync/atomic",
       "testing"
     ]

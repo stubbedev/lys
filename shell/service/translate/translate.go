@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
 // Limits on what is sent and read back.

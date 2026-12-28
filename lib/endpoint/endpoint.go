@@ -1,5 +1,5 @@
-// Package endpoint reads the address of a server the shell sends
-// something private to: an address book's password, text to translate.
+// Package endpoint reads the address of a server that is sent something
+// private: a password, a calendar, text to translate.
 package endpoint
 
 import (
@@ -8,8 +8,8 @@ import (
 	"net/url"
 )
 
-// Parse reads raw as a server's address the shell may send private
-// data to: https, or http only to this machine, where nothing crosses
+// Parse reads raw as a server's address that private data may be
+// sent to: https, or http only to this machine, where nothing crosses
 // the network in the clear.
 func Parse(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)

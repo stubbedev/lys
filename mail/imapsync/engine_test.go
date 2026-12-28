@@ -598,17 +598,6 @@ func TestReconnectingGivesUpAfterItsAttemptsUntilKicked(t *testing.T) {
 	f.events.online(t)
 }
 
-func TestBackoffDoublesUpToItsCap(t *testing.T) {
-	b := Backoff{Initial: time.Second, Max: 5 * time.Second, Attempts: 10}
-	var got []time.Duration
-	for a := 1; a <= 5; a++ {
-		got = append(got, b.Delay(a))
-	}
-	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}; !slices.Equal(got, want) {
-		t.Fatalf("delays %v, want %v", got, want)
-	}
-}
-
 func TestArchiveDeleteAndRawActOnTheServer(t *testing.T) {
 	srv := imaptest.Start(t, "Archive", "Trash")
 	admin := srv.Admin()
