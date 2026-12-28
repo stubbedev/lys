@@ -183,14 +183,17 @@ type Foreign struct {
 	// Action tells the user what the call does, empty for its name and
 	// arguments.
 	Action string
+	// EachTime has the user asked whatever they allowed before, for a call
+	// whose name does not tell what it does.
+	EachTime bool
 }
 
 func (f Foreign) extent(known bool) extent {
-	if len(f.Files.Reads)+len(f.Files.Changes) == 0 {
-		return extent{eachTime: known}
+	var e extent
+	if len(f.Files.Reads)+len(f.Files.Changes) > 0 {
+		e = extentOf(f.Files, f.Getenv)
 	}
-	e := extentOf(f.Files, f.Getenv)
-	e.eachTime = e.eachTime || known
+	e.eachTime = e.eachTime || known || f.EachTime
 	return e
 }
 
@@ -198,7 +201,7 @@ func (f Foreign) extent(known bool) extent {
 // keep off, nil for none.
 func (f Foreign) refusedFile(limits op.Limits) error {
 	for _, path := range slices.Concat(f.Files.Reads, f.Files.Changes) {
-		if err := limits.Require(op.Path, path); err != nil {
+		if err := limits.Require(op.Tree, path); err != nil {
 			return err
 		}
 	}

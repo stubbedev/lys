@@ -23,6 +23,11 @@ linters:
     - usestdlibvars
     - whitespace
   settings:
+    gosec:
+      excludes:
+        # The agents read the files their user and a model name; what they may is
+        # decided by package approval.
+        - G304
     forbidigo:
       analyze-types: true
       forbid:

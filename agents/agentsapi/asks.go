@@ -27,7 +27,15 @@ type Approval struct {
 	Tool string `json:"tool"`
 	// Action is what it would do, as the user is to judge it.
 	Action string `json:"action"`
+	// Rules are the names that the rules of the tools know what it does by:
+	// what AllowSession allows for the rest of the session.
+	Rules []string `json:"rules"`
+	// Once is an approval that AllowSession does not answer.
+	Once bool `json:"once,omitempty"`
 }
+
+// Takes reports whether d answers the approval.
+func (a Approval) Takes(d Decision) bool { return d.Known() && (!a.Once || d != AllowSession) }
 
 // QuestionKind is how a question is answered.
 type QuestionKind string

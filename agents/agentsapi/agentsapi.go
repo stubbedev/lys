@@ -150,8 +150,10 @@ type Session struct {
 	Parent SessionID `json:"parent,omitempty"`
 	Title  string    `json:"title"`
 	// Named reports a title the user chose, which nothing else replaces.
-	Named     bool      `json:"named,omitempty"`
-	Model     ModelRef  `json:"model"`
+	Named bool     `json:"named,omitempty"`
+	Model ModelRef `json:"model"`
+	// Small is the model that writes titles and summaries.
+	Small     ModelRef  `json:"small"`
 	Effort    Effort    `json:"effort,omitempty"`
 	Approvals Approvals `json:"approvals"`
 	Todos     []Todo    `json:"todos,omitempty"`

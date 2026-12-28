@@ -198,15 +198,17 @@ func TestWhatAProgramTellsOfItsCallIsHeeded(t *testing.T) {
 		refused bool
 		says    string
 	}{
-		"reading":                     {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: confirming()},
-		"writing in a project":        {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: confirming()},
-		"a declared risk":             {call: Foreign{Effect: op.Destructive}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "agent_edit {}"},
-		"nothing declared":            {call: Foreign{Action: "do a thing"}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "do a thing"},
-		"a rule for the agents":       {call: Foreign{Effect: op.Read}, settings: confirming("agent_edit"), answer: dialogqueueipc.AllowOnce, asked: [2]int{1, 2}, says: "agent_edit"},
-		"a rule for another of them":  {call: Foreign{Effect: op.Read}, settings: confirming("agent_shell_git")},
-		"a start-up file":             {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{filepath.Join(home, ".profile")}}}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 2}, says: "agent_edit"},
-		"a file kept off":             {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: denied, refused: true},
-		"a change of a file kept off": {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: denied, refused: true},
+		"reading":                       {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: confirming()},
+		"writing in a project":          {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: confirming()},
+		"a declared risk":               {call: Foreign{Effect: op.Destructive}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "agent_edit {}"},
+		"nothing declared":              {call: Foreign{Action: "do a thing"}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 1}, says: "do a thing"},
+		"a call no name tells":          {call: Foreign{Effect: op.Read, EachTime: true}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 2}, says: "agent_edit {}"},
+		"a folder with a file kept off": {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{home}}}, settings: denied, refused: true},
+		"a rule for the agents":         {call: Foreign{Effect: op.Read}, settings: confirming("agent_edit"), answer: dialogqueueipc.AllowOnce, asked: [2]int{1, 2}, says: "agent_edit"},
+		"a rule for another of them":    {call: Foreign{Effect: op.Read}, settings: confirming("agent_shell_git")},
+		"a start-up file":               {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{filepath.Join(home, ".profile")}}}, settings: confirming(), answer: dialogqueueipc.AllowChat, asked: [2]int{1, 2}, says: "agent_edit"},
+		"a file kept off":               {call: Foreign{Effect: op.Read, Files: op.Files{Reads: []string{project}}}, settings: denied, refused: true},
+		"a change of a file kept off":   {call: Foreign{Effect: op.Write, Files: op.Files{Changes: []string{project}}}, settings: denied, refused: true},
 	} {
 		confirmer := &fakeConfirmer{decision: tc.answer}
 		registry := NewRegistry(operations(), tc.settings, confirmer, nil)

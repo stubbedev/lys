@@ -25,8 +25,11 @@ type NewSession struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Title     string      `json:"title,omitempty"`
 	Model     ModelRef    `json:"model,omitzero"`
-	Effort    Effort      `json:"effort,omitempty"`
-	Approvals Approvals   `json:"approvals,omitempty"`
+	// Small is the model that writes titles and summaries, Model when none
+	// is named.
+	Small     ModelRef  `json:"small,omitzero"`
+	Effort    Effort    `json:"effort,omitempty"`
+	Approvals Approvals `json:"approvals,omitempty"`
 	// Unattended is a session nobody answers in: it is offered no tool that
 	// asks the user, and what needs an approval is denied.
 	Unattended bool `json:"unattended,omitempty"`
@@ -56,6 +59,7 @@ type ChangeSession struct {
 	// Title names the session, and keeps the name.
 	Title     *string    `json:"title,omitempty"`
 	Model     *ModelRef  `json:"model,omitempty"`
+	Small     *ModelRef  `json:"small,omitempty"`
 	Effort    *Effort    `json:"effort,omitempty"`
 	Approvals *Approvals `json:"approvals,omitempty"`
 }
