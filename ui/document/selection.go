@@ -143,6 +143,7 @@ func (p *page) SelectClick(pt widget.Point) {
 	at := p.positionAt(pt)
 	p.sel = selection{anchor: at, cursor: at, on: true}
 	p.selectionChanged()
+	p.clicked(pt)
 }
 
 // SelectedText is the selected runes in reading order and whether any
@@ -234,7 +235,14 @@ func (p *page) selectionChanged() {
 // applySelection gives row i's parts the stretches of the selection the
 // row holds, and clears the rest.
 func (p *page) applySelection(i int, l *layout) {
+	if l.plate != nil {
+		l.plate.SetState(widget.StateSelected, p.marks(i, CodePart))
+	}
 	if len(l.sel) == 0 {
+		return
+	}
+	if start, end := p.sel.ordered(); start == end && p.marks(i, LinkPart) {
+		p.markLink(l)
 		return
 	}
 	start, end := p.sel.ordered()
@@ -247,6 +255,18 @@ func (p *page) applySelection(i int, l *layout) {
 			hi = min(hi, end.rune)
 		}
 		if p.sel.on && i >= start.row && i <= end.row && lo < hi {
+			sp.w.SetSelection(lo-sp.start, hi-sp.start)
+			continue
+		}
+		sp.w.ClearSelection()
+	}
+}
+
+// markLink highlights the link marked in the row laid out as l.
+func (p *page) markLink(l *layout) {
+	link := p.marked.part.span
+	for _, sp := range l.sel {
+		if lo, hi := max(sp.start, link.start), min(sp.end, link.end); lo < hi {
 			sp.w.SetSelection(lo-sp.start, hi-sp.start)
 			continue
 		}

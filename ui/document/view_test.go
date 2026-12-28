@@ -439,7 +439,7 @@ func TestAPictureLaysOutAtThePagesWidth(t *testing.T) {
 	if st := widget.Describe(im); st.Role != widget.RoleImage || st.Name != "a wide picture" {
 		t.Errorf("the picture reads as %#v, want an image named by its description", st)
 	}
-	if height, want := s.p.heights.height(last)-s.p.m.gap(s.p.doc.rows[last]), at.H; height != want {
+	if height, want := s.p.heights.height(last)-s.p.before(s.p.doc.rows[last]), at.H; height != want {
 		t.Errorf("the picture's row is %d tall, want its layout's %d", height, want)
 	}
 

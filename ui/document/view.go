@@ -59,6 +59,71 @@ func (v *View) SetDocument(d *Document) {
 	v.scroll.SetOffset(0, 0)
 }
 
+// Update shows d in place of the document shown without going back to
+// its top: the rows the two start with alike keep their layout, what is
+// read stays where it is, and a view at the end of its document follows
+// the end, as a document that is still being written wants.
+func (v *View) Update(d *Document) { v.page.update(d) }
+
+// Mark shows a section or one of its parts marked, as a list shows its
+// selected row; the zero Mark marks nothing. A marked section's plate, or
+// a marked block of code's, takes the :selected state.
+func (v *View) Mark(m Mark) { v.page.setMark(m) }
+
+// Reveal scrolls the least that brings what m names into view, its start
+// when it is taller than the view, and reports whether the view moves.
+func (v *View) Reveal(m Mark) bool {
+	from, to := v.page.doc.sectionRows(m.Section)
+	if m.Part >= 0 && from < to {
+		if parts := v.page.doc.Parts(m.Section); m.Part < len(parts) {
+			from, to = parts[m.Part].row, parts[m.Part].row+1
+		}
+	}
+	return v.page.reveal(from, to)
+}
+
+// Hidden is how much of the section named lies above the view and how
+// much below it, in pixels.
+func (v *View) Hidden(section string) (above, below int) {
+	from, to := v.page.doc.sectionRows(section)
+	if from == to {
+		return 0, 0
+	}
+	p := v.page
+	off := p.offset()
+	return max(0, off-p.heights.top(from)), max(0, p.heights.top(to)-off-p.host.AxisRange(widget.Column).Page)
+}
+
+// ScrollBy scrolls dy pixels down and reports whether the view moves.
+func (v *View) ScrollBy(dy int) bool { return v.page.scrollTo(v.page.offset() + dy) }
+
+// OnSectionClick runs with the section, or the block of code or picture
+// in it, that a click landed on without selecting text.
+func (v *View) OnSectionClick(fn func(Mark)) { v.page.onSection = fn }
+
+// SetCodeBar puts bar over each block of code. Set it once, before a
+// document shows.
+func (v *View) SetCodeBar(bar CodeBar) {
+	p := v.page
+	p.codeBar = bar
+	for i := range p.codeProbes {
+		p.codeSamples[i] = widget.NewCodeLines(widget.TextFace{Font: p.font, Px: p.px}, widget.NewCodeText(sampleLines[:2*i+1], nil))
+		p.codeProbes[i], _ = p.plate(p.codeSamples[i], codeRow{})
+		p.codeProbes[i].SetVisible(false)
+	}
+	p.setKids()
+}
+
+// SetCodeSpanGround sets inline code on a faint ground of its own.
+func (v *View) SetCodeSpanGround() { v.page.chips = true }
+
+// SetPictureLimit shows a picture no larger than its own size and no
+// taller than h, rather than as wide as the page.
+func (v *View) SetPictureLimit(h int) { v.page.pictureMax = h }
+
+// SelectedText is the text selected with the pointer, and whether any is.
+func (v *View) SelectedText() (string, bool) { return v.page.SelectedText() }
+
 // Document is the document shown, nil for none.
 func (v *View) Document() *Document { return v.page.doc }
 

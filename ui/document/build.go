@@ -82,6 +82,10 @@ type row struct {
 	// it started, a paragraph cut into rows, which a copy joins without a
 	// newline.
 	continues bool
+	// section is the section the row stands in, nil for none; opens and
+	// closes report its first and its last row.
+	section       *Section
+	opens, closes bool
 }
 
 // quoted reports whether the row stands in a quote.
@@ -101,9 +105,13 @@ func (r row) quoted() bool {
 // gives the text it contributes to a copy.
 type rowContent interface {
 	estimate(m metrics, runes int, cw float64) int
-	layout(p *page, l *layout, quoted bool, x0, cw int)
+	layout(p *page, l *layout, r row, x0, cw int)
 	paint(cv *render.Canvas, area render.Rect, th *widget.Theme, l *layout)
 	selectionText() string
+	// parts are what the row holds to act on by itself.
+	parts() []Part
+	// same reports whether o lays out as the content does.
+	same(o rowContent) bool
 }
 
 // textRow is a row of running text: a paragraph's (or a piece of one),
@@ -127,9 +135,11 @@ type headingText struct{ level int }
 
 type noteText struct{ bodySize }
 
-// codeRow is a code block.
+// codeRow is a code block: its lines, and its text as written and the
+// language it was said to be in.
 type codeRow struct {
-	text *widget.CodeText
+	text             *widget.CodeText
+	source, language string
 }
 
 // ruleRow is a rule.
@@ -159,6 +169,7 @@ type pictureRow struct {
 	size        image.Point
 	text        []widget.MarkupRun
 	description string
+	destination string
 }
 
 // sampleRow is a line set in a face and size of its own.
@@ -224,7 +235,7 @@ func (f *flattener) block(b Block, frames []frame, spaced bool) {
 	case List:
 		f.list(b, frames, spaced)
 	case Code:
-		f.add(codeRow{text: widget.NewCodeText(b.Text, highlighterFor(b))}, frames, spaced, 0)
+		f.add(codeRow{text: widget.NewCodeText(b.Text, highlighterFor(b)), source: b.Text, language: b.Language}, frames, spaced, 0)
 	case Rule:
 		f.add(ruleRow{}, frames, spaced, 0)
 	case Table:
@@ -324,7 +335,7 @@ func markupRuns(in Inline, base widget.TextStyle) []widget.MarkupRun {
 			st.Strikethrough = true
 		}
 		if r.Style.Has(CodeSpan) {
-			st.Family = "monospace"
+			st.Family = codeFamily
 		}
 		switch t := r.Target.(type) {
 		case Link:
@@ -362,6 +373,9 @@ func joined[R any](runs []R, alike func(a, b R) bool, text func(*R) *string) []R
 	}
 	return out
 }
+
+// codeFamily is the family a code span sets in.
+const codeFamily = "monospace"
 
 // boldWeight is the weight a strong run sets at.
 const boldWeight = 700
@@ -480,7 +494,7 @@ func (f *flattener) picture(p Picture, frames []frame, spaced bool) {
 		size = p.Image.Bounds().Size()
 	}
 	description := runesOf(text)
-	f.add(pictureRow{image: p.Image, size: size, text: text, description: description}, frames, spaced, utf8.RuneCountInString(description))
+	f.add(pictureRow{image: p.Image, size: size, text: text, description: description, destination: p.Destination}, frames, spaced, utf8.RuneCountInString(description))
 }
 
 // sample lays a line of a face's specimen out as one row, in the face

@@ -1,0 +1,264 @@
+package document
+
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// SectionSpec is what a Section is made of.
+type SectionSpec struct {
+	// Name tells the section from the others of its document, the same
+	// across an Update.
+	Name string
+	// Kind names its look: its plate takes the view's class with -Kind,
+	// and its text the view's class with -Kind-text.
+	Kind string
+	// Hug makes the section as wide as its text, at the page's end, rather
+	// than as wide as the page.
+	Hug bool
+	// Tight sets it without space from the section before.
+	Tight  bool
+	Blocks []Block
+}
+
+// Section is blocks that stand together on a plate of their own and are
+// marked as one, as a message of a conversation is. It is made ready to
+// show once, off the loop, and composed into any number of documents.
+type Section struct {
+	name, kind string
+	hug        bool
+	rows       []row
+}
+
+// NewSection makes s ready to show.
+func NewSection(s SectionSpec) *Section {
+	sec := &Section{name: s.Name, kind: s.Kind, hug: s.Hug, rows: Build(s.Blocks).rows}
+	for i := range sec.rows {
+		sec.rows[i].section = sec
+	}
+	if n := len(sec.rows); n > 0 {
+		sec.rows[0].opens, sec.rows[0].spaced = true, !s.Tight
+		sec.rows[n-1].closes = true
+	}
+	return sec
+}
+
+// Compose is the document of sections, one after the other.
+func Compose(sections []*Section) *Document {
+	n := 0
+	for _, s := range sections {
+		n += len(s.rows)
+	}
+	d := &Document{rows: make([]row, 0, n)}
+	for _, s := range sections {
+		d.rows = append(d.rows, s.rows...)
+	}
+	if n > 0 {
+		d.rows[0].spaced = false
+	}
+	return d
+}
+
+// before is the space above row r's content: a block's, and the padding
+// of the section it opens.
+func (p *page) before(r row) int {
+	gap := p.m.gap(r)
+	if r.opens {
+		gap += p.insets[r.section.kind].Top
+	}
+	return gap
+}
+
+// after is the space under row r's content: the padding of the section
+// it closes.
+func (p *page) after(r row) int {
+	if r.closes {
+		return p.insets[r.section.kind].Bottom
+	}
+	return 0
+}
+
+// hugShare is the most of the page's width a hugging section takes.
+const hugShare = 0.8
+
+// column is where row r's content stands across a page w wide, its
+// section at its widest: how far from the page's left, and how wide.
+func (p *page) column(r row, w int) (x, width int) {
+	x, width = p.m.left(r), w
+	if s := r.section; s != nil {
+		in := p.insets[s.kind]
+		width -= in.Left + in.Right
+		if s.hug {
+			width = min(width, int(hugShare*float64(w)))
+			x += w - in.Right - width
+		} else {
+			x += in.Left
+		}
+	}
+	return x, max(1, width-p.m.left(r))
+}
+
+// laidColumn is column with a hugging section at the width its text
+// takes.
+func (p *page) laidColumn(r row) (x, width int) {
+	x, width = p.column(r, p.width)
+	if r.section == nil || !r.section.hug {
+		return x, width
+	}
+	spare := width + p.m.left(r) - p.hugWidth(r.section)
+	return x + spare, max(1, width-spare)
+}
+
+// hugWidth is how wide s's content is: its longest line, held to what
+// column gives it, which code and pictures take whole.
+func (p *page) hugWidth(s *Section) int {
+	if w, ok := p.hugs[s]; ok {
+		return w
+	}
+	widest := 0
+	for _, r := range s.rows {
+		_, most := p.column(r, p.width)
+		w := most
+		if t, ok := r.content.(textRow); ok {
+			w = min(most, p.label(t.runs, t.kind, r).Measure(widget.Row, widget.Unknown).Nat)
+		}
+		widest = max(widest, w+p.m.left(r))
+	}
+	if p.hugs == nil {
+		p.hugs = map[*Section]int{}
+	}
+	p.hugs[s] = widest
+	return widest
+}
+
+// insetProbe is a plate of a kind of section, whose padding is read from
+// where it lays its one child.
+type insetProbe struct {
+	plate *widget.Box
+	inner *widget.Box
+}
+
+// probeSize is the square an insetProbe is laid out in.
+const probeSize = 1 << 12
+
+// probeInsets reads the padding of every kind of section the document
+// has, and reports whether any changed.
+func (p *page) probeInsets() bool {
+	changed := false
+	for kind, probe := range p.insetProbes {
+		probe.plate.Arrange(render.Rect{W: probeSize, H: probeSize})
+		in := probe.inner.Bounds()
+		now := render.Insets{Top: in.Y, Left: in.X, Right: probeSize - in.X - in.W, Bottom: probeSize - in.Y - in.H}
+		if p.insets[kind] != now {
+			p.insets[kind] = now
+			changed = true
+		}
+	}
+	return changed
+}
+
+// probeKinds makes a probe for each kind of section in the document.
+func (p *page) probeKinds() {
+	for _, r := range p.rows() {
+		if !r.opens {
+			continue
+		}
+		kind := r.section.kind
+		if _, ok := p.insetProbes[kind]; ok {
+			continue
+		}
+		if p.insetProbes == nil {
+			p.insetProbes, p.insets = map[string]insetProbe{}, map[string]render.Insets{}
+		}
+		probe := insetProbe{plate: p.sectionPlate(kind), inner: widget.NewBox(widget.Column, 0, 0)}
+		probe.plate.Append(probe.inner, true)
+		p.insetProbes[kind] = probe
+	}
+}
+
+func (p *page) sectionPlate(kind string) *widget.Box {
+	b := widget.NewBox(widget.Column, 0, 0)
+	b.AddClass(p.class+"-section", p.class+"-"+kind)
+	widget.SetParents(p, b)
+	return b
+}
+
+// placePlates lays a plate behind each section with a row placed, and
+// lets go of the others.
+func (p *page) placePlates(r render.Rect) {
+	p.shownPlates = p.shownPlates[:0]
+	kept := map[string]*widget.Box{}
+	rows := p.rows()
+	for i := p.shownFrom; i < min(p.shownTo, len(rows)); i++ {
+		s := rows[i].section
+		if s == nil || kept[s.name] != nil {
+			continue
+		}
+		plate := p.plates[s.name]
+		if plate == nil {
+			plate = p.sectionPlate(s.kind)
+			plate.SetState(widget.StateSelected, s.name == p.marked.section)
+		}
+		from, to := i, i+1
+		for from > 0 && rows[from-1].section == s {
+			from--
+		}
+		for to < len(rows) && rows[to].section == s {
+			to++
+		}
+		in := p.insets[s.kind]
+		x, w := 0, r.W
+		if s.hug {
+			w = p.hugWidth(s) + in.Left + in.Right
+			x = r.W - w
+		}
+		top := p.heights.top(from) + p.m.gap(rows[from])
+		widget.ArrangeOwn(plate, render.Rect{X: r.X + x, Y: p.origin + top, W: w, H: p.heights.top(to) - top})
+		kept[s.name] = plate
+		p.shownPlates = append(p.shownPlates, plate)
+	}
+	p.plates = kept
+}
+
+// sectionAt is the section standing at pt, and the index among its parts
+// of the code or picture there, WholeSection for neither; "" beside
+// every section.
+func (p *page) sectionAt(pt widget.Point) Mark {
+	for name, plate := range p.plates {
+		if !plate.Bounds().Contains(pt.X, pt.Y) {
+			continue
+		}
+		at := min(p.heights.at(pt.Y-p.origin), len(p.rows())-1)
+		mark := Mark{Section: name, Part: WholeSection}
+		for k, part := range p.doc.Parts(name) {
+			if part.row == at && part.Kind != LinkPart && p.partHolds(at, pt) {
+				mark.Part = k
+			}
+		}
+		return mark
+	}
+	return Mark{}
+}
+
+// partHolds reports whether a widget of row i stands at pt.
+func (p *page) partHolds(i int, pt widget.Point) bool {
+	l := p.layouts[i]
+	return l != nil && slices.ContainsFunc(l.parts, func(part part) bool {
+		b, ok := part.w.(interface{ Bounds() render.Rect })
+		return ok && b.Bounds().Contains(pt.X, pt.Y)
+	})
+}
+
+// ClickAt tells of a click on a section clear of what it shows.
+func (p *page) ClickAt(pt widget.Point) { p.clicked(pt) }
+
+func (p *page) clicked(pt widget.Point) {
+	if p.onSection == nil {
+		return
+	}
+	if m := p.sectionAt(pt); m.Section != "" {
+		p.onSection(m)
+	}
+}

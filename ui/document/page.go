@@ -2,7 +2,9 @@ package document
 
 import (
 	"image"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -41,6 +43,8 @@ type metrics struct {
 	bodyPx              float64
 	codeFirst, codeLine int
 	cellPad, markerGap  int
+	// chip is the ground inline code sets on, 0 for none.
+	chip render.Color
 }
 
 // layout is a row laid out: its content's height, the widgets it shows,
@@ -133,6 +137,24 @@ type page struct {
 	// container and item, kept across reads so each keeps its identity.
 	groups map[groupKey]*a11yGroup
 	top    []widget.Widget
+
+	// insetProbes and insets are the plate and the padding of each kind of
+	// section, by kind; plates are those behind the sections placed, by
+	// name, and shownPlates the same in reading order; hugs are the widths
+	// of the hugging sections measured.
+	insetProbes map[string]insetProbe
+	insets      map[string]render.Insets
+	plates      map[string]*widget.Box
+	shownPlates []*widget.Box
+	hugs        map[*Section]int
+	mark        Mark
+	marked      markedPart
+	onSection   func(Mark)
+	codeBar     CodeBar
+	chips       bool
+	// pictureMax is the tallest a picture shows, 0 for any height at the
+	// page's width.
+	pictureMax int
 }
 
 func newPage(tf widget.TextFace, class string) *page {
@@ -150,7 +172,7 @@ func newPage(tf widget.TextFace, class string) *page {
 	p.text.SetRuns([]widget.MarkupRun{{Text: "Ag"}})
 	for i := range p.codeProbes {
 		p.codeSamples[i] = widget.NewCodeLines(tf, widget.NewCodeText(sampleLines[:2*i+1], nil))
-		p.codeProbes[i] = p.plate(p.codeSamples[i])
+		p.codeProbes[i], _ = p.plate(p.codeSamples[i], codeRow{})
 	}
 	for _, w := range []interface{ SetVisible(bool) }{p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1]} {
 		w.SetVisible(false)
@@ -162,9 +184,9 @@ func newPage(tf widget.TextFace, class string) *page {
 // sampleLines are the lines a code block's height is measured over.
 const sampleLines = "0\n0"
 
-// plate is a code block's plate holding lines, which take the code
-// class.
-func (p *page) plate(lines *widget.CodeLines) *widget.Box {
+// plate is c's plate holding lines, which take the code class, under the
+// code bar when there is one, whose button it returns.
+func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.Button) {
 	if p.codeClass != "" {
 		lines.AddClass(p.codeClass)
 	}
@@ -172,9 +194,17 @@ func (p *page) plate(lines *widget.CodeLines) *widget.Box {
 	b.AddClass(p.class + "-code")
 	pad := int(math.Round(p.px / 2))
 	b.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad})
+	var button *widget.Button
+	if p.codeBar.Run != nil {
+		var bar *widget.Box
+		bar, button = p.strip(c.language, c.source)
+		b.Append(bar, false)
+	}
 	b.Append(lines, true)
+	b.SetFocusOnClick(false)
+	lines.SetFocusOnClick(false)
 	widget.SetParents(p, b)
-	return b
+	return b, button
 }
 
 func (p *page) setDocument(d *Document) {
@@ -191,7 +221,9 @@ func (p *page) setDocument(d *Document) {
 	p.anchor, p.within, p.anchorOff, p.anchored, p.hold, p.pending = 0, 0, 0, false, false, -1
 	p.shownFrom, p.shownTo = 0, 0
 	p.sel = selection{}
-	p.groups = nil
+	p.groups, p.plates, p.shownPlates, p.hugs = nil, nil, nil, nil
+	p.resolveMark()
+	p.probeKinds()
 	p.setKids()
 	p.InvalidateLayout()
 }
@@ -235,6 +267,7 @@ func (p *page) metricsNow() metrics {
 		codeLine:  p.codeProbes[1].Measure(widget.Column, sampleWidth).Nat - first,
 		cellPad:   int(math.Round(p.px / 4)),
 		markerGap: int(math.Round(p.px / 2)),
+		chip:      p.chip(),
 	}
 }
 
@@ -261,8 +294,13 @@ func (m metrics) textHeight(runes int, width, scale float64) int {
 // a code block's and a rule's exactly, a picture's from its pixels'
 // size, text's from its runes at the mean character width, a table
 // row's from its fullest cell in its narrowest column.
-func (m metrics) estimate(r row, w int) int {
-	return m.gap(r) + r.content.estimate(m, r.runes, float64(max(1, w-m.left(r))))
+func (p *page) estimate(r row, w int) int {
+	_, cw := p.column(r, w)
+	if c, ok := r.content.(pictureRow); ok && c.image != nil {
+		_, h := p.pictureSize(c.size, cw)
+		return p.before(r) + h + p.after(r)
+	}
+	return p.before(r) + r.content.estimate(p.m, r.runes, float64(cw)) + p.after(r)
 }
 
 func (c textRow) estimate(m metrics, runes int, cw float64) int {
@@ -304,6 +342,16 @@ func pictureHeight(size image.Point, width float64) int {
 	return max(1, int(math.Round(width*float64(size.Y)/float64(size.X))))
 }
 
+// pictureSize is how large a picture of size shows in a column width
+// wide: across it, or no taller than pictureMax and no larger than its
+// own size when the view limits pictures.
+func (p *page) pictureSize(size image.Point, width int) (w, h int) {
+	if p.pictureMax > 0 && size.X > 0 && size.Y > 0 {
+		width = max(1, min(width, size.X, p.pictureMax*size.X/size.Y))
+	}
+	return width, pictureHeight(size, float64(width))
+}
+
 // sampleScale is how much larger than the body's a line set at px is.
 func sampleScale(body, px float64) float64 {
 	if body <= 0 || px <= 0 {
@@ -317,10 +365,14 @@ func (p *page) estimateTotal(w int) int {
 	if w == p.estW {
 		return p.estTotal
 	}
-	m, total := p.metricsNow(), 0
+	p.probeInsets()
+	held := p.m
+	p.m = p.metricsNow()
+	total := 0
 	for _, r := range p.rows() {
-		total += m.estimate(r, w)
+		total += p.estimate(r, w)
 	}
+	p.m = held
 	p.estW, p.estTotal = w, total
 	return total
 }
@@ -344,10 +396,10 @@ func (p *page) Measure(axis widget.Axis, forSize int) widget.Sizes {
 // reflow makes every row an estimate again at width w under m, the
 // anchor held. It reuses the height table's arrays.
 func (p *page) reflow(w int, m metrics) {
-	p.width, p.m = w, m
+	p.width, p.m, p.hugs = w, m, nil
 	vals := p.heights.vals[:0]
 	for i, r := range p.rows() {
-		vals = append(vals, m.estimate(r, w))
+		vals = append(vals, p.estimate(r, w))
 		p.layouts[i] = nil
 	}
 	p.held = p.held[:0]
@@ -369,7 +421,7 @@ func (p *page) Arrange(r render.Rect) {
 		p.setKids()
 		return
 	}
-	if m := p.metricsNow(); m != p.m || r.W != p.width {
+	if m, inset := p.metricsNow(), p.probeInsets(); inset || m != p.m || r.W != p.width {
 		p.reflow(r.W, m)
 	}
 	rng := p.host.AxisRange(widget.Column)
@@ -507,19 +559,18 @@ func (p *page) layOutEnd(span int) {
 func (p *page) layoutRow(i int) {
 	r := p.doc.rows[i]
 	m := p.m
-	x0 := m.left(r)
-	cw := max(1, p.width-x0)
+	x0, cw := p.laidColumn(r)
 	l := &layout{fresh: true}
-	r.content.layout(p, l, r.quoted(), x0, cw)
+	r.content.layout(p, l, r, x0, cw)
 	if r.marker != "" {
-		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, false)
+		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, row{section: r.section})
 		mw := mk.Measure(widget.Row, widget.Unknown).Nat
 		mh := mk.Measure(widget.Column, mw).Nat
 		l.parts = append(l.parts, part{w: mk, at: render.Rect{X: x0 - mw - m.markerGap, W: mw, H: mh}})
 		l.height = max(l.height, mh)
 	}
 	p.layouts[i] = l
-	p.heights.set(i, m.gap(r)+l.height)
+	p.heights.set(i, p.before(r)+l.height+p.after(r))
 	p.laidTo = max(p.laidTo, p.heights.top(i)+p.heights.height(i))
 	p.held = append(p.held, i)
 	p.laid++
@@ -535,31 +586,35 @@ func (l *layout) addLabel(lab *widget.RichLabel, x0, cw int, sp span) {
 	l.sel = append(l.sel, selPart{w: lab, span: sp})
 }
 
-func (c textRow) layout(p *page, l *layout, quoted bool, x0, cw int) {
-	l.addLabel(p.label(c.runs, c.kind, quoted), x0, cw, wholeSpan(runsText(c.runs)))
+func (c textRow) layout(p *page, l *layout, r row, x0, cw int) {
+	l.addLabel(p.label(c.runs, c.kind, r), x0, cw, wholeSpan(runsText(c.runs)))
 }
 
-func (c sampleRow) layout(p *page, l *layout, _ bool, x0, cw int) {
-	l.addLabel(p.labelIn(widget.TextFace{Font: c.face, Px: c.px}, c.runs, sampleText{dim: c.dim}, false), x0, cw, wholeSpan(runsText(c.runs)))
+func (c sampleRow) layout(p *page, l *layout, r row, x0, cw int) {
+	l.addLabel(p.labelIn(widget.TextFace{Font: c.face, Px: c.px}, c.runs, sampleText{dim: c.dim}, row{section: r.section}), x0, cw, wholeSpan(runsText(c.runs)))
 }
 
-func (c codeRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+func (c codeRow) layout(p *page, l *layout, _ row, x0, cw int) {
 	l.code = widget.NewCodeLines(widget.TextFace{Font: p.font, Px: p.px}, c.text)
 	l.code.SetScheme(p.scheme)
 	l.code.SetSelectionController(p)
-	l.plate = p.plate(l.code)
+	var button *widget.Button
+	l.plate, button = p.plate(l.code, c)
 	l.height = l.plate.Measure(widget.Column, cw).Nat
 	l.parts = append(l.parts, part{w: l.plate, at: render.Rect{X: x0, W: cw, H: l.height}})
 	l.a11y = append(l.a11y, l.code)
+	if button != nil {
+		l.a11y = append(l.a11y, button)
+	}
 	l.sel = append(l.sel, selPart{w: l.code, span: wholeSpan(c.text.DisplayText())})
 }
 
-func (ruleRow) layout(p *page, l *layout, _ bool, _, _ int) { l.height = p.m.lineH }
+func (ruleRow) layout(p *page, l *layout, _ row, _, _ int) { l.height = p.m.lineH }
 
 // layout lays a table row's cells out across cw from x0, each column
 // its share of the width, the last the rest, each cell a part a
 // selection addresses.
-func (c tableRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+func (c tableRow) layout(p *page, l *layout, r row, x0, cw int) {
 	spans := c.cellSpans()
 	pad := p.m.cellPad
 	x := x0
@@ -568,7 +623,7 @@ func (c tableRow) layout(p *page, l *layout, _ bool, x0, cw int) {
 		if k == len(c.cells)-1 {
 			colW = x0 + cw - x
 		}
-		lab := p.label(cell, cellText{header: c.header}, false)
+		lab := p.label(cell, cellText{header: c.header}, row{section: r.section})
 		lab.SetAlignment([...]render.Alignment{AlignStart: render.AlignStart, AlignCenter: render.AlignCenter, AlignEnd: render.AlignEnd}[c.columns.align[k]])
 		w := max(1, colW-2*pad)
 		h := lab.Measure(widget.Column, w).Nat
@@ -585,12 +640,12 @@ func (c tableRow) layout(p *page, l *layout, _ bool, x0, cw int) {
 // with their aspect ratio, named to assistive technology by its
 // description, or its description alone when it could not be loaded,
 // which a selection addresses.
-func (c pictureRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+func (c pictureRow) layout(p *page, l *layout, r row, x0, cw int) {
 	if c.image == nil {
-		l.addLabel(p.label(c.text, pictureText{}, false), x0, cw, wholeSpan(runsText(c.text)))
+		l.addLabel(p.label(c.text, pictureText{}, row{section: r.section}), x0, cw, wholeSpan(runsText(c.text)))
 		return
 	}
-	h := pictureHeight(c.size, float64(cw))
+	w, h := p.pictureSize(c.size, cw)
 	im := widget.NewImage(c.image)
 	im.SetScale(widget.ImageFit)
 	if c.description != "" {
@@ -598,7 +653,7 @@ func (c pictureRow) layout(p *page, l *layout, _ bool, x0, cw int) {
 	}
 	widget.SetParents(p, im)
 	l.height = h
-	l.parts = append(l.parts, part{w: im, at: render.Rect{X: x0, W: cw, H: h}})
+	l.parts = append(l.parts, part{w: im, at: render.Rect{X: x0, W: w, H: h}})
 	l.a11y = append(l.a11y, im)
 }
 
@@ -667,18 +722,22 @@ func (s sampleText) style(l *widget.RichLabel, class string) {
 // heading reads to assistive technology as a heading of its level, a
 // paragraph and the note as paragraphs. It sets in the page's font at
 // the size kind takes.
-func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
-	return p.labelIn(widget.TextFace{Font: p.font, Px: p.px * kind.scale()}, runs, kind, quoted)
+func (p *page) label(runs []widget.MarkupRun, kind textKind, r row) *widget.RichLabel {
+	return p.labelIn(widget.TextFace{Font: p.font, Px: p.px * kind.scale()}, runs, kind, r)
 }
 
 // labelIn is label set in tf.
-func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
+func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKind, r row) *widget.RichLabel {
 	l := widget.NewRichLabel(tf, "", 0)
 	l.SetSelectionController(p)
 	kind.style(l, p.class)
-	if quoted {
+	if r.quoted() {
 		l.AddClass(p.class+"-quote", css.DimLabel)
 	}
+	if r.section != nil {
+		l.AddClass(p.class + "-" + r.section.kind + "-text")
+	}
+	l.SetFocusOnClick(false)
 	if p.variants != nil {
 		l.SetVariants(p.variants)
 	}
@@ -688,7 +747,7 @@ func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKin
 			p.onLink(dest)
 		}
 	}
-	l.SetRuns(runs)
+	l.SetRuns(p.onChips(runs))
 	widget.SetParents(p, l)
 	return l
 }
@@ -715,17 +774,18 @@ func (p *page) place(r render.Rect, view int) {
 		}
 		if l.fresh {
 			l.fresh = false
-			p.InvalidateRect(render.Rect{X: r.X, Y: row.Y - p.m.gap(p.doc.rows[i]), W: r.W, H: row.H + p.m.gap(p.doc.rows[i])})
+			p.InvalidateRect(render.Rect{X: r.X, Y: p.origin + p.heights.top(i), W: r.W, H: p.heights.height(i)})
 		}
 	}
+	p.placePlates(r)
 	p.setKids()
 }
 
 // rowRect is row i's content box on the page at r, from the page's
 // origin: below the space before it, as tall as its layout.
 func (p *page) rowRect(r render.Rect, i int) render.Rect {
-	gap := p.m.gap(p.doc.rows[i])
-	return render.Rect{X: r.X, Y: p.origin + p.heights.top(i) + gap, W: r.W, H: p.heights.height(i) - gap}
+	above, below := p.before(p.doc.rows[i]), p.after(p.doc.rows[i])
+	return render.Rect{X: r.X, Y: p.origin + p.heights.top(i) + above, W: r.W, H: p.heights.height(i) - above - below}
 }
 
 // release lets the layouts farthest from the view go while more rows
@@ -754,6 +814,12 @@ func (p *page) setKids() {
 	p.kids = append(p.kids[:0], p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1])
 	if p.schemeProbe != nil {
 		p.kids = append(p.kids, p.schemeProbe)
+	}
+	for _, kind := range slices.Sorted(maps.Keys(p.insetProbes)) {
+		p.kids = append(p.kids, p.insetProbes[kind].plate)
+	}
+	for _, plate := range p.shownPlates {
+		p.kids = append(p.kids, plate)
 	}
 	for i := p.shownFrom; i < p.shownTo && i < len(p.layouts); i++ {
 		if l := p.layouts[i]; l != nil {
@@ -794,9 +860,13 @@ func (p *page) Paint(cv *render.Canvas) {
 		return
 	}
 	th := widget.Current()
+	for _, plate := range p.shownPlates {
+		widget.PaintChild(cv, plate)
+	}
 	for i := max(p.heights.at(shown.Y-p.origin-1), p.shownFrom); i < min(p.shownTo, p.heights.len()); i++ {
 		row := p.rowRect(r, i)
-		slot := render.Rect{X: row.X, Y: row.Y - p.m.gap(p.doc.rows[i]), W: row.W, H: p.heights.height(i)}
+		above := p.before(p.doc.rows[i])
+		slot := render.Rect{X: row.X, Y: row.Y - above, W: row.W, H: row.H + above}
 		if slot.Y >= shown.Y+shown.H {
 			break
 		}
@@ -805,8 +875,12 @@ func (p *page) Paint(cv *render.Canvas) {
 			continue
 		}
 		p.paintFrames(cv, i, slot, th.Border)
-		x0 := r.X + p.m.left(p.doc.rows[i])
-		p.doc.rows[i].content.paint(cv, render.Rect{X: x0, Y: row.Y, W: r.X + r.W - x0, H: row.H}, th, l)
+		x0, cw := p.laidColumn(p.doc.rows[i])
+		p.doc.rows[i].content.paint(cv, render.Rect{X: r.X + x0, Y: row.Y, W: cw, H: row.H}, th, l)
+		if p.marks(i, PicturePart) {
+			ring := l.parts[0].at
+			cv.RoundedRect(render.Rect{X: r.X + ring.X - quoteBarPx, Y: row.Y + ring.Y - quoteBarPx, W: ring.W + 2*quoteBarPx, H: ring.H + 2*quoteBarPx}, plateRadius, th.Accent)
+		}
 		for _, pt := range l.parts {
 			widget.PaintChild(cv, pt.w)
 		}
@@ -837,22 +911,24 @@ func (codeRow) paint(cv *render.Canvas, area render.Rect, th *widget.Theme, l *l
 func (p *page) paintFrames(cv *render.Canvas, i int, slot render.Rect, col render.Color) {
 	rows := p.doc.rows
 	cur := rows[i]
+	x0, _ := p.laidColumn(cur)
+	x0 -= p.m.left(cur)
 	for k, f := range cur.frames {
 		if f.kind != quoteFrame {
 			continue
 		}
 		bar := slot
-		if gap := p.m.gap(cur); gap > 0 && (i == 0 || !sameFrame(rows[i-1], cur, k)) {
+		if gap := p.before(cur); gap > 0 && (i == 0 || !sameFrame(rows[i-1], cur, k)) {
 			bar.Y, bar.H = bar.Y+gap, bar.H-gap
 		}
-		cv.FillRect(render.Rect{X: slot.X + k*p.m.indent + p.m.indent/4, Y: bar.Y, W: quoteBarPx, H: bar.H}, col)
+		cv.FillRect(render.Rect{X: slot.X + x0 + k*p.m.indent + p.m.indent/4, Y: bar.Y, W: quoteBarPx, H: bar.H}, col)
 	}
 }
 
 // sameFrame reports whether rows a and b stand in the same container at
 // depth k.
 func sameFrame(a, b row, k int) bool {
-	return len(a.frames) > k && len(b.frames) > k && a.frames[k].id == b.frames[k].id
+	return a.section == b.section && len(a.frames) > k && len(b.frames) > k && a.frames[k].id == b.frames[k].id
 }
 
 // restyleCode reads the code scheme and gives the code blocks laid out a
@@ -894,7 +970,10 @@ func (p *page) HitTest(pt widget.Point) widget.Widget {
 func (p *page) Role() widget.Role { return widget.RoleDocument }
 
 // groupKey names a list (item 0) or an item of it (its index plus one).
-type groupKey struct{ list, item int }
+type groupKey struct {
+	section    *Section
+	list, item int
+}
 
 // a11yGroup is a list or a list item as assistive technology reads it:
 // no widget of the tree, its children those of the rows in it, its
@@ -946,7 +1025,8 @@ func (p *page) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
 		var want []groupKey
 		for _, f := range p.doc.rows[i].frames {
 			if f.kind == listFrame {
-				want = append(want, groupKey{list: f.id}, groupKey{list: f.id, item: f.item + 1})
+				s := p.doc.rows[i].section
+				want = append(want, groupKey{section: s, list: f.id}, groupKey{section: s, list: f.id, item: f.item + 1})
 			}
 		}
 		same := 0
