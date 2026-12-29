@@ -112,11 +112,12 @@ type news struct {
 func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, woken: make(chan struct{}, 1), accounts: map[string]Account{}, news: news{people: map[contactsapi.BookID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Log: cfg.Log},
+		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After},
 	}
+	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))
 	s.keeper = keeper.New(s.life, keeper.Config[contactsapi.BookID]{
-		Rules: vcard.Rules{}, Events: follower{s}, NewID: cfg.NewID, Now: cfg.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: cfg.Log,
+		Rules: vcard.Rules{}, Events: follower{s}, NewID: cfg.NewID, Now: cfg.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: s.log,
 	})
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())

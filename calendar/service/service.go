@@ -143,8 +143,9 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, loop: make(chan func()), woken: make(chan struct{}, 1), posts: make(chan struct{}, 1),
 		accounts: map[string]Account{}, news: news{entries: map[calendarapi.CalendarID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Log: cfg.Log}, removing: map[calendarapi.CalendarID]bool{},
+		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After}, removing: map[calendarapi.CalendarID]bool{},
 	}
+	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))
 	clock, err := cfg.Clock(func(fn func()) {
 		select {
@@ -158,7 +159,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	s.clock = clock
 	s.keeper = keeper.New(s.life, keeper.Config[calendarapi.CalendarID]{
-		Rules: cfg.Rules, Events: follower{s}, NewID: cfg.NewID, Now: clock.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: cfg.Log,
+		Rules: cfg.Rules, Events: follower{s}, NewID: cfg.NewID, Now: clock.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: s.log,
 	})
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
