@@ -274,3 +274,32 @@ func (e *BlockEditor) alertItems(i int) []MenuItem {
 	}
 	return []MenuItem{{Label: e.words(BlockWordCallout), Icon: e.icon(BlockWordCallout), Items: items}}
 }
+
+// cardBody is a link as a card: its text as a title, and the site it leads to.
+type cardBody struct {
+	*textBody
+	card *Box
+	site *Label
+}
+
+func newCardBody(r *blockRow) *cardBody {
+	c := &cardBody{textBody: newTextBody(r), card: NewBox(Column, atScale(blockContentsGap), 0), site: NewLabel(r.e.face, "", r.e.color)}
+	c.site.AddClass(css.DimLabel, css.Caption)
+	c.site.SetEllipsize(EllipsizeEnd)
+	c.card.AddClass(blockCardClass)
+	c.card.Append(c.label, false).Append(c.site, false)
+	return c
+}
+
+func (c *cardBody) widget() Widget { return c.card }
+
+func (c *cardBody) show(b richtext.Block, comp composing) {
+	l, _ := b.Card()
+	c.site.SetText(l.Site())
+	title := make([]richtext.Span, len(b.Spans))
+	for i, sp := range b.Spans {
+		sp.Style.Link = richtext.Link{}
+		title[i] = sp
+	}
+	c.label.SetRuns(c.e.runs(title, withWeight(c.base(b), weightBold), comp))
+}

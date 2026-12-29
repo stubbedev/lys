@@ -66,6 +66,7 @@ const (
 	blockFirstClass    = "first"
 	blockFoldClass     = "fold"
 	blockContentsClass = "contents"
+	blockCardClass     = "link-card"
 )
 
 // composing is what of the caret shows in a block: the text an input method is
@@ -121,6 +122,7 @@ const (
 	formPicture
 	formThing
 	formHint
+	formCard
 )
 
 func formOf(b richtext.Block) blockForm {
@@ -134,6 +136,9 @@ func formOf(b richtext.Block) blockForm {
 	}
 	if _, ok := b.Picture(); ok {
 		return formPicture
+	}
+	if _, ok := b.Card(); ok {
+		return formCard
 	}
 	return formText
 }
@@ -333,6 +338,8 @@ func (r *blockRow) newBody(f blockForm) blockBody {
 		return &objectBody{row: r}
 	case formHint:
 		return &hintBody{newTextBody(r)}
+	case formCard:
+		return newCardBody(r)
 	}
 	return newTextBody(r)
 }

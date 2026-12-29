@@ -581,6 +581,10 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 	if l, _, _, ok := e.doc.LinkAt(p); ok && e.OnOpenLink != nil {
 		groups = append(groups, []MenuItem{{Label: e.words(BlockWordOpenLink), OnClick: func() { e.OnOpenLink(l) }}})
 	}
+	if _, ok := b.LinkAlone(); ok && e.editable() && e.markdown {
+		_, card := b.Card()
+		groups = append(groups, []MenuItem{{Label: e.words(BlockWordCard), Icon: e.icon(BlockWordCard), Kind: ItemCheck, Checked: card, OnClick: func() { e.restyle(e.doc.Carded(p.Block)) }}})
+	}
 	if b.Kind == richtext.Contents {
 		groups = append(groups, e.contentsItems())
 	}
@@ -590,7 +594,7 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 	if e.editable() && e.markdown {
 		switch b.Kind {
 		case richtext.Table:
-			groups = append(groups, e.tableItems(b, p))
+			groups = append(groups, e.rowItems(b, p), e.columnItems(b, p))
 		case richtext.Code:
 			groups = append(groups, e.languageItems(b, p.Block))
 		}
@@ -638,34 +642,4 @@ func (e *BlockEditor) languageItems(b richtext.Block, i int) []MenuItem {
 		items = append(items, pick(name, name))
 	}
 	return []MenuItem{{Label: e.words(BlockWordLanguage), Items: items}}
-}
-
-// tableItems offer the rows and columns of table b around p.
-func (e *BlockEditor) tableItems(b richtext.Block, p richtext.Pos) []MenuItem {
-	change := func(word BlockWord, do func(richtext.Pos) (richtext.Doc, richtext.Pos, bool)) MenuItem {
-		return MenuItem{Label: e.words(word), OnClick: func() {
-			if d, at, ok := do(p); ok {
-				e.edit(d, at)
-			}
-		}}
-	}
-	items := []MenuItem{
-		change(BlockWordRowBelow, e.doc.InsertRow),
-		change(BlockWordColumnAfter, e.doc.InsertColumn),
-		change(BlockWordDeleteRow, e.doc.DeleteRow),
-		change(BlockWordDeleteColumn, e.doc.DeleteColumn),
-		MenuSeparator(),
-	}
-	now := b.Columns[b.CellAt(p.Offset).Column]
-	for _, a := range [...]struct {
-		word  BlockWord
-		align richtext.Align
-	}{{BlockWordAlignLeft, richtext.AlignLeft}, {BlockWordAlignCenter, richtext.AlignCenter}, {BlockWordAlignRight, richtext.AlignRight}} {
-		items = append(items, MenuItem{Label: e.words(a.word), Kind: ItemRadio, Checked: now == a.align, OnClick: func() {
-			if d, ok := e.doc.AlignColumn(p, a.align); ok {
-				e.restyle(d)
-			}
-		}})
-	}
-	return items
 }

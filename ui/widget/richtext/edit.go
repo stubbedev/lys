@@ -60,13 +60,17 @@ func styleOf(b Block, at int) (Style, bool) {
 
 // TypingStyle is the style text typed at p takes: the style of the rune
 // before it, else of the rune after it, its link only where p is inside
-// the link, so typing after a link does not lengthen it.
+// the link, so typing after a link does not lengthen it, but for one that is a
+// card, whose title it is.
 func (d Doc) TypingStyle(p Pos) Style {
 	p = d.Clamp(p)
 	b := d.Block(p.Block)
 	before, okBefore := styleOf(b, p.Offset-1)
 	after, okAfter := styleOf(b, p.Offset)
+	_, card := b.Card()
 	switch {
+	case okBefore && card:
+		return before
 	case okBefore:
 		if !okAfter || after.Link != before.Link {
 			before.Link = Link{}

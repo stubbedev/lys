@@ -707,6 +707,7 @@ func (e *BlockEditor) Paint(cv *render.Canvas) {
 	if e.handles.at >= 0 {
 		PaintChild(cv, e.handles.row)
 	}
+	e.paintCells(cv)
 	e.paintLanding(cv)
 }
 

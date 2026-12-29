@@ -55,6 +55,11 @@ var blockWords = map[widget.BlockWord]string{
 	widget.BlockWordImportant:     "blocks-alert-important",
 	widget.BlockWordWarning:       "blocks-alert-warning",
 	widget.BlockWordCaution:       "blocks-alert-caution",
+	widget.BlockWordRowUp:         "blocks-row-up",
+	widget.BlockWordRowDown:       "blocks-row-down",
+	widget.BlockWordColumnLeft:    "blocks-column-left",
+	widget.BlockWordColumnRight:   "blocks-column-right",
+	widget.BlockWordCard:          "blocks-card",
 }
 
 // BlockWord is a word of a widget.BlockEditor in the desktop's language: what
@@ -111,6 +116,20 @@ var blockIcons = map[widget.BlockWord]string{
 	widget.BlockWordMoveUp:        symbolic.ArrowUp,
 	widget.BlockWordMoveDown:      symbolic.ArrowDown,
 	widget.BlockWordDelete:        symbolic.Delete,
+	widget.BlockWordCard:          symbolic.PanelTop,
+	widget.BlockWordOpenLink:      symbolic.ExternalLink,
+	widget.BlockWordCopyMarkdown:  symbolic.Copy,
+	widget.BlockWordRowBelow:      symbolic.Plus,
+	widget.BlockWordRowUp:         symbolic.ArrowUp,
+	widget.BlockWordRowDown:       symbolic.ArrowDown,
+	widget.BlockWordDeleteRow:     symbolic.Delete,
+	widget.BlockWordColumnAfter:   symbolic.Plus,
+	widget.BlockWordColumnLeft:    symbolic.ArrowLeft,
+	widget.BlockWordColumnRight:   symbolic.ArrowRight,
+	widget.BlockWordDeleteColumn:  symbolic.Delete,
+	widget.BlockWordAlignLeft:     symbolic.AlignLeft,
+	widget.BlockWordAlignCenter:   symbolic.AlignCenter,
+	widget.BlockWordAlignRight:    symbolic.AlignRight,
 }
 
 // BlockIcon is what leads a row of the menus of a widget.BlockEditor and what

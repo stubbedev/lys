@@ -54,6 +54,11 @@ blocks-alert-tip = Tip
 blocks-alert-important = Important
 blocks-alert-warning = Warning
 blocks-alert-caution = Caution
+blocks-row-up = Move Row Up
+blocks-row-down = Move Row Down
+blocks-column-left = Move Column Left
+blocks-column-right = Move Column Right
+blocks-card = Show as Card
 
 blocks-text-about = Just start writing
 blocks-heading1-about = A large heading

@@ -54,6 +54,11 @@ blocks-alert-tip = Consejo
 blocks-alert-important = Importante
 blocks-alert-warning = Aviso
 blocks-alert-caution = Precaución
+blocks-row-up = Subir fila
+blocks-row-down = Bajar fila
+blocks-column-left = Mover columna a la izquierda
+blocks-column-right = Mover columna a la derecha
+blocks-card = Mostrar como tarjeta
 
 blocks-text-about = Empieza a escribir
 blocks-heading1-about = Un título grande

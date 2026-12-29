@@ -38,6 +38,8 @@ const (
 	noHandle blockHandle = iota
 	addHandle
 	gripHandle
+	rowHandle
+	columnHandle
 )
 
 // blockHandles stand in the margin beside the block the pointer is on: one adds
@@ -54,6 +56,7 @@ type blockHandles struct {
 	over, pressed blockHandle
 	from          Point
 	drag          *blockDrag
+	cells         tableHandles
 	scroll        EdgeScroll
 }
 
@@ -70,6 +73,7 @@ type blockDrag struct {
 func (e *BlockEditor) SetHandles(on bool) {
 	e.handles.on = on
 	e.leaveBlock()
+	e.besideCell(Point{X: -1, Y: -1})
 	if e.handles.row != nil || !on {
 		return
 	}
@@ -157,15 +161,17 @@ func (e *BlockEditor) overHandle(which blockHandle) {
 	h.over = which
 	h.add.SetHovered(which == addHandle)
 	h.grip.SetHovered(which == gripHandle)
+	e.repaintCells()
 	e.repaintHandles()
 }
 
 // handleAt is the handle p is on.
 func (e *BlockEditor) handleAt(p Point) blockHandle {
 	h := &e.handles
+	if which := h.cells.at(p); which != noHandle || h.at < 0 {
+		return which
+	}
 	switch {
-	case h.at < 0:
-		return noHandle
 	case h.add.Bounds().Contains(p.X, p.Y):
 		return addHandle
 	case h.grip.Bounds().Contains(p.X, p.Y):
@@ -180,6 +186,7 @@ func (e *BlockEditor) HoverMove(p Point) {
 		return
 	}
 	e.besideBlock(e.blockAt(p))
+	e.besideCell(p)
 	e.overHandle(e.handleAt(p))
 }
 
@@ -187,6 +194,9 @@ func (e *BlockEditor) HoverMove(p Point) {
 func (e *BlockEditor) SetHovered(on bool) {
 	if !on && e.handles.pressed == noHandle {
 		e.leaveBlock()
+		e.repaintCells()
+		e.handles.cells = tableHandles{}
+		e.overHandle(noHandle)
 	}
 }
 
@@ -195,7 +205,7 @@ func (e *BlockEditor) TooltipText() string {
 	switch e.handles.over {
 	case addHandle:
 		return e.words(BlockWordAddBelow)
-	case gripHandle:
+	case gripHandle, rowHandle, columnHandle:
 		return e.words(BlockWordGrip)
 	}
 	return e.node.TooltipText()
@@ -204,9 +214,9 @@ func (e *BlockEditor) TooltipText() string {
 // CursorName is the cursor over the text and over the handles.
 func (e *BlockEditor) CursorName() string {
 	switch {
-	case e.handles.drag != nil:
+	case e.handles.drag != nil, e.handles.cells.dragging:
 		return xcursor.ShapeGrabbing
-	case e.handles.over == gripHandle:
+	case e.handles.over != noHandle && e.handles.over != addHandle:
 		return xcursor.ShapeGrab
 	case e.handles.over == addHandle:
 		return xcursor.ShapePointer
@@ -225,14 +235,20 @@ func (e *BlockEditor) pressHandle(p Point) bool {
 // its block along, or all that are picked with it.
 func (e *BlockEditor) dragHandle(p Point) {
 	h := &e.handles
-	if h.pressed != gripHandle {
+	if h.pressed == addHandle {
 		return
 	}
-	if h.drag == nil {
+	if h.drag == nil && !h.cells.dragging {
 		slop := atScale(blockDragSlop)
 		if d := (Point{X: p.X - h.from.X, Y: p.Y - h.from.Y}); d.X*d.X+d.Y*d.Y < slop*slop {
 			return
 		}
+	}
+	if h.pressed != gripHandle {
+		e.aimCell(h.pressed, p)
+		return
+	}
+	if h.drag == nil {
 		r := e.takenAt(h.at)
 		h.drag = &blockDrag{blocks: r, to: richtext.Landing{Before: r.From, Depth: e.doc.Block(r.From).Depth}}
 		e.Invalidate()
@@ -294,6 +310,9 @@ func (e *BlockEditor) landingRect(to richtext.Landing) render.Rect {
 func (e *BlockEditor) releaseHandle() {
 	h := &e.handles
 	pressed, drag := h.pressed, h.drag
+	if pressed == rowHandle || pressed == columnHandle {
+		e.releaseCell(pressed)
+	}
 	h.pressed, h.drag = noHandle, nil
 	h.scroll.Stop()
 	switch {

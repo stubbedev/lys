@@ -80,10 +80,10 @@ func (c *ContextMenu) Gesture(g Gesture) bool {
 
 // AtPoint is the pixel at as what a popup opens beside: where a context
 // menu opened, for what one of its entries opens.
-func AtPoint(at Point) Boundser { return pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1} }
+func AtPoint(at Point) Boundser { return rectAnchor{X: at.X, Y: at.Y, W: 1, H: 1} }
 
-// pointAnchor is a rect a popup opens beside: the pointer's pixel.
-type pointAnchor render.Rect
+// rectAnchor is a place a popup opens beside.
+type rectAnchor render.Rect
 
 // Bounds implements Boundser.
-func (a pointAnchor) Bounds() render.Rect { return render.Rect(a) }
+func (a rectAnchor) Bounds() render.Rect { return render.Rect(a) }

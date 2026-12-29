@@ -125,3 +125,11 @@ func TestGoldenSlashCommands(t *testing.T) {
 		return NewCommandList(e.face, e.SlashCommands("")...), nil
 	})
 }
+
+const thingsSample = "<details open>\n<summary>A section that folds</summary>\n\nInside it\n\n</details>\n\n<details>\n<summary>A closed one</summary>\n\nHidden\n\n</details>\n\n> [!NOTE]\n> Something to know.\n>\n> - and more of it\n\n> [!WARNING]\n> Mind the gap.\n\n[TOC]\n\n## First\n\n### Under it\n\n[A page of the web](https://www.example.org/page \"card\")\n"
+
+func TestGoldenBlockThings(t *testing.T) {
+	goldenEverywhere(t, "blocks-things", 520, 640, func() (Widget, []goldenOption) {
+		return sampleEditor(t, thingsSample), nil
+	})
+}

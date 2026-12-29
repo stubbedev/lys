@@ -196,6 +196,33 @@ func (d Doc) InsertColumn(p Pos) (Doc, Pos, bool) {
 	})
 }
 
+// MoveRow makes the row p is in row to: the first one is the header, whichever
+// it was before.
+func (d Doc) MoveRow(p Pos, to int) (Doc, Pos, bool) {
+	return d.editTable(p, func(_ *Block, rows [][][]Span, at Cell) ([][][]Span, int, int) {
+		to := min(max(to, 0), len(rows)-1)
+		return moved(rows, at.Row, to), to, at.Column
+	})
+}
+
+// MoveColumn makes the column p is in column to.
+func (d Doc) MoveColumn(p Pos, to int) (Doc, Pos, bool) {
+	return d.editTable(p, func(b *Block, rows [][][]Span, at Cell) ([][][]Span, int, int) {
+		to := min(max(to, 0), len(b.Columns)-1)
+		b.Columns = moved(b.Columns, at.Column, to)
+		for i := range rows {
+			rows[i] = moved(rows[i], at.Column, to)
+		}
+		return rows, at.Row, to
+	})
+}
+
+// moved is s with the one at from at to.
+func moved[T any](s []T, from, to int) []T {
+	one := s[from]
+	return slices.Insert(slices.Delete(s, from, from+1), to, one)
+}
+
 // DeleteRow takes out the row p is in, the row after a header becoming the
 // header; the last row left takes the table with it.
 func (d Doc) DeleteRow(p Pos) (Doc, Pos, bool) {

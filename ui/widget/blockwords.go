@@ -58,6 +58,11 @@ const (
 	BlockWordImportant
 	BlockWordWarning
 	BlockWordCaution
+	BlockWordRowUp
+	BlockWordRowDown
+	BlockWordColumnLeft
+	BlockWordColumnRight
+	BlockWordCard
 	blockWords
 )
 
@@ -110,6 +115,11 @@ var blockWordKeys = [blockWords]string{
 	BlockWordImportant:     "Important",
 	BlockWordWarning:       "Warning",
 	BlockWordCaution:       "Caution",
+	BlockWordRowUp:         "Move Row Up",
+	BlockWordRowDown:       "Move Row Down",
+	BlockWordColumnLeft:    "Move Column Left",
+	BlockWordColumnRight:   "Move Column Right",
+	BlockWordCard:          "Show as Card",
 }
 
 // String is the word in the toolkit's own language (Tr).

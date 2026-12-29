@@ -54,6 +54,11 @@ blocks-alert-tip = Tip
 blocks-alert-important = Belangrijk
 blocks-alert-warning = Waarschuwing
 blocks-alert-caution = Let op
+blocks-row-up = Rij omhoog
+blocks-row-down = Rij omlaag
+blocks-column-left = Kolom naar links
+blocks-column-right = Kolom naar rechts
+blocks-card = Als kaart tonen
 
 blocks-text-about = Begin met schrijven
 blocks-heading1-about = Een grote kop

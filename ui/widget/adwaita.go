@@ -302,6 +302,7 @@ func controlRules() [][2]string {
 		{blockElement + " ." + blockCellClass + "." + blockHeaderClass, "border-bottom: 1px solid @input_border_color;"},
 		{blockElement + " ." + blockCellClass + "." + blockLastClass, "border-bottom: none;"},
 		{"." + blockBarClass, "padding: 4px;"},
+		{blockElement + " ." + blockCardClass, "padding: 8px 12px; border: 1px solid @borders; border-radius: {r};"},
 		{"button." + blockFoldClass, "min-width: 20px; min-height: 20px; padding: 0px;"},
 		{"button." + blockFoldClass + ":checked", "background-color: transparent;"},
 		{"." + blockPlateClass, "border: 1px solid @borders; border-radius: {r-4};"},
