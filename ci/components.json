@@ -13,9 +13,14 @@
           "shells": ["lib"]
         },
         {
-          "name": "flake outputs",
+          "name": "flake outputs, x86_64",
           "runners": ["x86_64"],
-          "run": "just outputs-check"
+          "run": "just outputs-check x86_64-linux"
+        },
+        {
+          "name": "flake outputs, aarch64",
+          "runners": ["x86_64"],
+          "run": "just outputs-check aarch64-linux"
         }
       ]
     },

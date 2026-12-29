@@ -509,13 +509,12 @@ repository-check:
     printf 'repository-check: %ss wall clock\n' "$((SECONDS - start))"
     (( failed == 0 ))
 
-# Fail unless every package, dev shell and check of the flake evaluates on both
-# systems, in nix-eval-jobs' workers within one memory budget.
+# Fail unless every package, dev shell and check of the flake evaluates on
+# system, in nix-eval-jobs' workers within one memory budget.
 [script("bash")]
-outputs-check:
+outputs-check system:
     set -euo pipefail
-    # shellcheck disable=SC2016
-    just eval-jobs 'flake: flake.inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: { packages = flake.outputs.packages.${system}; devShells = flake.outputs.devShells.${system}; checks = flake.outputs.checks.${system}; })' > /dev/null
+    just eval-jobs 'flake: { packages = flake.outputs.packages.{{ system }}; devShells = flake.outputs.devShells.{{ system }}; checks = flake.outputs.checks.{{ system }}; }' > /dev/null
 
 # Fail unless the VM jobs of ci/components.json run every NixOS VM check of the
 # flake on x86_64-linux, each once, and name no check the flake lacks.
