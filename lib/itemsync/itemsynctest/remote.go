@@ -54,13 +54,13 @@ func (r *Remote) Unname() {
 }
 
 // Whole implements itemsync.Partial.
-func (r *Remote) Whole(kept, got itemsync.Content) itemsync.Content {
+func (r *Remote) Whole(kept, got itemsync.Content) (whole itemsync.Content, owed bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.nameless {
-		return got
+		return got, false
 	}
-	return withUIDOf(kept, got)
+	return withUIDOf(kept, got), false
 }
 
 // withUIDOf is got with the UID kept has, if any.

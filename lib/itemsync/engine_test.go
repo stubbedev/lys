@@ -26,6 +26,15 @@ type server struct {
 	delays bool
 	// answers takes the place of Changes.
 	answers func(itemsync.Token) (itemsync.Changes, error)
+	// whole takes the place of Whole.
+	whole func(kept, got itemsync.Content) (itemsync.Content, bool)
+}
+
+func (s *server) Whole(kept, got itemsync.Content) (itemsync.Content, bool) {
+	if s.whole != nil {
+		return s.whole(kept, got)
+	}
+	return s.Remote.Whole(kept, got)
 }
 
 func (s *server) Changes(ctx context.Context, since itemsync.Token) (itemsync.Changes, error) {
@@ -227,6 +236,44 @@ func TestARefusedChangeStaysUntilTheUserDecides(t *testing.T) {
 	k.edit(id, titled("bad"), titled("better"))
 	k.sync()
 	k.wantSent("replace title=bad\n", "replace title=better\n")
+}
+
+// What something on the server made of an item is sent there, until it was.
+func TestTheServerGetsWhatItIsOwed(t *testing.T) {
+	k := newKit(t)
+	id := k.create("monday")
+	k.sync()
+	k.server.sent = nil
+	k.server.whole = func(_, got itemsync.Content) (itemsync.Content, bool) {
+		if got == titled("done") {
+			return titled("tuesday"), true
+		}
+		return got, false
+	}
+	for ref := range k.server.Contents() {
+		k.server.Put(ref, titled("done"))
+	}
+	k.server.fails = errors.New("down")
+	for range 2 {
+		if err := k.Sync(t.Context()); !errors.Is(err, k.server.fails) {
+			t.Fatalf("a sync that failed: %v", err)
+		}
+		k.wantSent("replace title=tuesday\n")
+		if r, _ := k.record(id); r.Edit == nil || *r.Shown() != titled("tuesday") {
+			t.Fatalf("%+v", r)
+		}
+		if err := k.Retry(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k.server.fails = nil
+	k.sync()
+	k.wantSent("replace title=tuesday\n")
+	k.sync()
+	k.wantSent()
+	if r, _ := k.record(id); r.Edit != nil || *r.Shown() != titled("tuesday") {
+		t.Fatalf("%+v", r)
+	}
 }
 
 // busy is a server that asks to be left alone.

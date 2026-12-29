@@ -94,6 +94,12 @@ func (r Record) changed(content *Content, now time.Time) *Record {
 	return &r
 }
 
+// again is r with its change to be sent as if it never was.
+func (r Record) again(now time.Time) Record {
+	r.Edit = &Edit{Content: r.Edit.Content, Sent: r.Edit.Sent, Due: now}
+	return r
+}
+
 // sending is r once what it is to hold is on its way.
 func (r Record) sending() Record {
 	e := *r.Edit

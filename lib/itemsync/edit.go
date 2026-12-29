@@ -134,7 +134,8 @@ func (e *Engine) Retry(ctx context.Context) error {
 	_, err := e.apply(ctx, func(tx Tx, out *outcome) error {
 		edits, err := tx.Edits(ctx)
 		for _, r := range edits {
-			out.add(&r, keep(r.changed(r.Edit.Content, e.cfg.Now())))
+			next := r.again(e.cfg.Now())
+			out.add(&r, keep(&next))
 		}
 		return err
 	})

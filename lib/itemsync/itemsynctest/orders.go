@@ -496,11 +496,11 @@ func (w watchedTx) Drop(ctx context.Context, ids []itemsync.ID) error {
 // gatedRemote is the server of a run.
 type gatedRemote struct{ r *run }
 
-func (g gatedRemote) Whole(kept, got itemsync.Content) itemsync.Content {
+func (g gatedRemote) Whole(kept, got itemsync.Content) (whole itemsync.Content, owed bool) {
 	if p, ok := g.r.Remote.(itemsync.Partial); ok {
 		return p.Whole(kept, got)
 	}
-	return got
+	return got, false
 }
 
 func (g gatedRemote) Changes(ctx context.Context, since itemsync.Token) (itemsync.Changes, error) {

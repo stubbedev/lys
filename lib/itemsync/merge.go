@@ -43,7 +43,7 @@ func keep(r *Record) result {
 type sense struct {
 	Rules
 	// whole is Partial.Whole, nil for a server that holds all of an item.
-	whole func(kept, got Content) Content
+	whole func(kept, got Content) (whole Content, owed bool)
 }
 
 // senseOf is the sense of items under rules that are synced with remote.
@@ -54,17 +54,18 @@ func senseOf(rules Rules, remote Remote) sense {
 	return sense{Rules: rules}
 }
 
-// received is what r is made from once the server holds got of it.
-func (s sense) received(r Record, got Content) Content {
+// received is what r is made from once the server holds got of it, and
+// whether the server is owed that.
+func (s sense) received(r Record, got Content) (whole Content, owed bool) {
 	switch {
 	case s.whole == nil:
-		return got
+		return got, false
 	case r.Base != nil:
 		return s.whole(r.Base.Content, got)
 	case r.Edit.Sent != nil && r.Edit.Sent.Content != nil:
 		return s.whole(*r.Edit.Sent.Content, got)
 	}
-	return got
+	return got, false
 }
 
 // fresh makes the identity of a new record. The merging functions draw
@@ -96,8 +97,19 @@ func stored(r Record, item Item, rules sense, mint fresh) result {
 
 // meet is what becomes of r when the server holds item.
 func meet(r Record, item Item, rules sense, mint fresh) result {
+	whole, owed := rules.received(r, item.Content)
+	item.Content = whole
+	after := brought(r, item, rules, mint)
+	if met := &after.keep[0]; owed && met.Edit == nil {
+		met.Edit = &Edit{Content: &whole}
+	}
+	return after
+}
+
+// brought is what becomes of r when the server holds item, which has been
+// made whole.
+func brought(r Record, item Item, rules sense, mint fresh) result {
 	before := r
-	item.Content = rules.received(r, item.Content)
 	r.Ref, r.Base, r.Edit = item.Ref, &item.Revision, nil
 	if before.Edit == nil {
 		return keep(&r)

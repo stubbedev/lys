@@ -136,7 +136,9 @@ type Partial interface {
 	Remote
 	// Whole is what an item that was kept is once the server holds got of
 	// it: what got says, and what the server has no place for from kept.
-	Whole(kept, got Content) Content
+	// The server is owed the item where got had it become something else
+	// that the server does not know of, such as the next time of a todo.
+	Whole(kept, got Content) (whole Content, owed bool)
 }
 
 // Store keeps the records of one collection.
