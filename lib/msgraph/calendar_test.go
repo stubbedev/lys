@@ -271,6 +271,67 @@ func TestAnUnfinishedSeriesIsMadeAgain(t *testing.T) {
 	}
 }
 
+// Microsoft writes to the guests of an event at every request that changes it.
+func TestGuestsHearOfASeriesOnceItIsWhole(t *testing.T) {
+	const (
+		people = "\nORGANIZER:mailto:" + graphtest.Owner + "\nATTENDEE:mailto:bo@example.org"
+		cy     = "\nATTENDEE:mailto:cy@example.org"
+	)
+	same := file(vevent(standup+without+people), vevent(later+people))
+	more := file(vevent(standup+without+people), vevent(later+people+cy))
+	patch := func(n int) func(*http.Request) bool {
+		return func(r *http.Request) bool {
+			if r.Method == http.MethodPatch {
+				n--
+			}
+			return n == 0
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		c    itemsync.Content
+		// broken is the request the connection breaks at, nil for none.
+		broken func(*http.Request) bool
+		// first is what guests are told until then, and all once it is
+		// made again too.
+		first, all []string
+	}{
+		{"made at once", same, nil, nil, []string{"invited bo@example.org"}},
+		{"stopped before a time is taken out", same, func(r *http.Request) bool { return r.Method == http.MethodDelete }, nil, []string{"invited bo@example.org"}},
+		{"stopped before the last request", same, patch(2), nil, []string{"invited bo@example.org"}},
+		{"with a guest at one time", more, nil, nil, []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"}},
+		{"stopped before the guest of one time", more, patch(3), []string{"invited bo@example.org"}, []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"}},
+		{
+			"stopped before it says that it is done", more, patch(4), []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"},
+			[]string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, r, held := calendar(t, always)
+			var told []string
+			if tc.broken != nil {
+				s.Decide(davtest.Once(tc.broken, davtest.Fate{Drop: true}))
+				if _, err := r.Create(t.Context(), "one", tc.c); err == nil {
+					t.Fatal("made with a connection that broke")
+				}
+				if told = s.Told(); !slices.Equal(told, tc.first) {
+					t.Errorf("guests were told %q before it was whole, want %q", told, tc.first)
+				}
+				if found, err := r.Find(t.Context(), "one"); found != nil || err != nil {
+					t.Fatalf("found %+v, %v", found, err)
+				}
+			}
+			made := create(t, r, tc.c)
+			if told = append(told, s.Told()...); !slices.Equal(told, tc.all) {
+				t.Errorf("guests were told %q, want %q", told, tc.all)
+			}
+			if found, err := r.Find(t.Context(), "one"); err != nil || found == nil || found.Ref != made.Ref || len(held.Items()) != 1 {
+				t.Errorf("found %+v, %v; the server has %d", found, err, len(held.Items()))
+			}
+		})
+	}
+}
+
 func TestAnInvitationIsAnswered(t *testing.T) {
 	invitation := graphtest.Props{
 		"subject": "Lunch", "organizer": graphtest.Props{"emailAddress": graphtest.Props{"name": "Bo", "address": "bo@example.org"}},

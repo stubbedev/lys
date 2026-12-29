@@ -250,37 +250,43 @@ func (r *Calendar) get(ctx context.Context, ref itemsync.Ref) (heldEvent, error)
 	return r.held(found.JSON)
 }
 
-// unfinished ends the name of a series whose exceptions are not all made
-// yet.
-const unfinished = " unfinished"
+// A series is made in several requests, and the end of its name says how far
+// it is: unfinished while it lacks exceptions, and has no guests, for
+// Microsoft writes to them at every change; inviting once its own are told,
+// and those of single times are not.
+const (
+	unfinished = " unfinished"
+	inviting   = " inviting"
+)
 
-// Find implements itemsync.Remote. A series that is unfinished is taken away,
-// for it to be made again: the answer to what it lacks would otherwise be
-// that it was taken out there.
-func (r *Calendar) Find(ctx context.Context, name itemsync.Name) (*itemsync.Item, error) {
-	var found, begun []itemsync.Ref
+// under are the events that were made for name, by the name they have by now.
+func (r *Calendar) under(ctx context.Context, name itemsync.Name) (map[string][]itemsync.Ref, error) {
+	out := map[string][]itemsync.Ref{}
 	err := r.client.search(ctx, r.items.URL, name, func(value json.RawMessage) error {
 		var m marked
 		if err := json.Unmarshal(value, &m); err != nil {
 			return fmt.Errorf("read an event: %w", err)
 		}
-		switch m.name() {
-		case string(name):
-			found = append(found, itemsync.Ref(m.ID))
-		case string(name) + unfinished:
-			begun = append(begun, itemsync.Ref(m.ID))
-		}
+		out[m.name()] = append(out[m.name()], itemsync.Ref(m.ID))
 		return nil
 	})
+	return out, err
+}
+
+// Find implements itemsync.Remote. A series that is unfinished is taken away,
+// for it to be made again: the answer to what it lacks would otherwise be
+// that it was taken out there.
+func (r *Calendar) Find(ctx context.Context, name itemsync.Name) (*itemsync.Item, error) {
+	found, err := r.under(ctx, name)
 	if err != nil {
 		return nil, err
 	}
-	for _, ref := range begun {
+	for _, ref := range found[string(name)+unfinished] {
 		if err := r.items.Drop(ctx, itemsync.Stamp{Ref: ref}); err != nil && !errors.Is(err, itemsync.ErrGone) {
 			return nil, fmt.Errorf("take away an unfinished series: %w", err)
 		}
 	}
-	items, err := r.Fetch(ctx, found)
+	items, err := r.Fetch(ctx, found[string(name)])
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
@@ -293,37 +299,86 @@ func (r *Calendar) Create(ctx context.Context, name itemsync.Name, c itemsync.Co
 	if err != nil {
 		return itemsync.Item{}, restsync.Refused(err)
 	}
-	props, err := r.shape.fields.All(want.master)
+	if len(want.instead)+len(want.master.Except) > 0 {
+		return r.createSeries(ctx, name, want, c)
+	}
+	made, err := r.begin(ctx, want.master, name, "")
 	if err != nil {
 		return itemsync.Item{}, err
 	}
-	whole := len(want.instead)+len(want.master.Except) == 0
-	props["transactionId"] = string(name)
-	if whole {
-		named(props, string(name))
-	} else {
-		named(props, string(name)+unfinished)
+	return r.items.Kept(made.Resource, c)
+}
+
+// begin makes an event for name, whose name ends in state.
+func (r *Calendar) begin(ctx context.Context, e ical.Entry, name itemsync.Name, state string) (heldEvent, error) {
+	props, err := r.shape.fields.All(e)
+	if err != nil {
+		return heldEvent{}, err
 	}
+	props["transactionId"] = string(name)
+	named(props, string(name)+state)
 	made, err := r.items.Make(ctx, props)
 	if err != nil {
-		return itemsync.Item{}, err
+		return heldEvent{}, err
 	}
-	h, err := r.held(made.JSON)
-	if err != nil {
-		return itemsync.Item{}, err
+	return r.held(made.JSON)
+}
+
+// createSeries makes a series with exceptions. Its guests hear of it once it
+// is whole, and then those of single times that have others.
+func (r *Calendar) createSeries(ctx context.Context, name itemsync.Name, want series, c itemsync.Content) (itemsync.Item, error) {
+	all := invited(want.master, r.shape.owner)
+	others := slices.DeleteFunc(slices.Clone(want.instead), func(e ical.Entry) bool { return slices.Equal(invited(e, r.shape.owner), all) })
+	var ref itemsync.Ref
+	if len(others) > 0 {
+		begun, err := r.under(ctx, name)
+		if err != nil {
+			return itemsync.Item{}, err
+		}
+		if at := begun[string(name)+inviting]; len(at) > 0 {
+			ref = at[0]
+		}
 	}
-	if whole {
-		return r.items.Kept(h.Resource, c)
+	if ref == "" {
+		alone := want.unattended()
+		h, err := r.begin(ctx, alone.master, name, unfinished)
+		if err != nil {
+			return itemsync.Item{}, err
+		}
+		if err := r.except(ctx, h, alone); err != nil {
+			return itemsync.Item{}, err
+		}
+		state := ""
+		if len(others) > 0 {
+			state = inviting
+		}
+		whole := restsync.Props{}
+		if len(all) > 0 {
+			whole[fieldAttendees] = all
+		}
+		named(whole, string(name)+state)
+		if _, err := r.items.Patch(ctx, restsync.Resource{Ref: h.Ref}, whole); err != nil {
+			return itemsync.Item{}, err
+		}
+		ref = h.Ref
 	}
-	if err := r.except(ctx, h, want); err != nil {
-		return itemsync.Item{}, err
+	if len(others) > 0 {
+		h, err := r.get(ctx, ref)
+		if err != nil {
+			return itemsync.Item{}, err
+		}
+		for _, e := range others {
+			if err := r.instead(ctx, h, e); err != nil {
+				return itemsync.Item{}, err
+			}
+		}
+		done := restsync.Props{}
+		named(done, string(name))
+		if _, err := r.items.Patch(ctx, restsync.Resource{Ref: ref}, done); err != nil {
+			return itemsync.Item{}, err
+		}
 	}
-	done := restsync.Props{}
-	named(done, string(name))
-	if _, err := r.items.Patch(ctx, restsync.Resource{Ref: h.Ref}, done); err != nil {
-		return itemsync.Item{}, err
-	}
-	return r.now(ctx, h.Ref, c)
+	return r.now(ctx, ref, c)
 }
 
 // now is the event at ref, which c was made to be, as the server has it by
@@ -571,6 +626,16 @@ func (s series) usual(m ical.Moment) ical.Entry {
 	e.Start = m
 	e.End = ical.Moment{Time: m.Time.Add(long), Kind: m.Kind}
 	return e
+}
+
+// unattended is the series with nobody invited to it.
+func (s series) unattended() series {
+	s.master.Attendees = nil
+	s.instead = slices.Clone(s.instead)
+	for i := range s.instead {
+		s.instead[i].Attendees = nil
+	}
+	return s
 }
 
 // eventShape is events as iCalendar and as Microsoft has them. It implements

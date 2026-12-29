@@ -58,6 +58,7 @@ type Server struct {
 	folders   map[string]*Folder
 	revision  int
 	epoch     int
+	told      []string
 }
 
 // Start runs a server on this machine until the test ends.
@@ -77,6 +78,62 @@ func (s *Server) ForgetTokens() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.epoch++
+}
+
+// Told are what guests were written to since the last call, in the order they
+// were: "invited", "updated" or "called off", the address, and the day of a
+// single time of a series.
+func (s *Server) Told() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.told
+	s.told = nil
+	return out
+}
+
+// addresses are the guests of an event the user organises.
+func addresses(event Props) []string {
+	at := func(p any) string {
+		email, _ := p.(map[string]any)["emailAddress"].(map[string]any)
+		address, _ := email["address"].(string)
+		return address
+	}
+	list, _ := event["attendees"].([]any)
+	if organizer := normal(Props{"is": event["organizer"]})["is"]; organizer == nil || at(organizer) != Owner {
+		return nil
+	}
+	out := make([]string, len(list))
+	for i, a := range list {
+		out[i] = at(a)
+	}
+	return out
+}
+
+// tell writes to the guests of an event of a change of the properties
+// changed, or of its end for none: to those that come or go, and to all when
+// anything but who they are changed.
+func (s *Server) tell(was, is, changed Props, day string) {
+	before, after := addresses(was), addresses(is)
+	if day != "" {
+		day = " on " + day
+	}
+	say := func(what, whom string) { s.told = append(s.told, what+" "+whom+day) }
+	for _, a := range before {
+		if !slices.Contains(after, a) {
+			say("called off", a)
+		}
+	}
+	all := slices.ContainsFunc(slices.Collect(maps.Keys(changed)), func(name string) bool {
+		return name != "attendees" && name != msgraph.FieldProperties
+	})
+	for _, a := range after {
+		switch {
+		case !slices.Contains(before, a):
+			say("invited", a)
+		case all:
+			say("updated", a)
+		}
+	}
 }
 
 // Folder is a calendar, a task list or a folder of contacts of a Server.
@@ -618,7 +675,9 @@ func (f *Folder) answer(r *http.Request, body []byte) davtest.Answer {
 			return denied
 		}
 		id := "AAMk-" + strconv.Itoa(f.s.revision+1) + "="
-		return answer(http.StatusCreated, unnamed(f.shown(f.put(id, props), false)))
+		made := f.shown(f.put(id, props), false)
+		f.s.tell(nil, made, props, "")
+		return answer(http.StatusCreated, unnamed(made))
 	case http.MethodGet:
 	default:
 		return refusal(http.StatusMethodNotAllowed, "invalidRequest")
@@ -781,8 +840,16 @@ func (f *Folder) itemAnswer(r *http.Request, path string, body []byte) davtest.A
 	if wanted := r.Header.Get("If-Match"); f.s.behaviour.HeedsIfMatch && wanted != "" && wanted != i.etag() {
 		return refusal(http.StatusPreconditionFailed, "ErrorIrresolvableConflict")
 	}
+	is := func() Props {
+		if day != "" {
+			return f.occurrence(i, day)
+		}
+		return f.shown(i, false)
+	}
+	was := is()
 	switch r.Method {
 	case http.MethodDelete:
+		f.s.tell(was, nil, nil, day)
 		if day != "" {
 			f.patchOccurrence(i, day, nil)
 		} else {
@@ -796,9 +863,11 @@ func (f *Folder) itemAnswer(r *http.Request, path string, body []byte) davtest.A
 		}
 		if day != "" {
 			f.patchOccurrence(i, day, props)
-			return answer(http.StatusOK, f.occurrence(i, day))
+		} else {
+			f.put(id, props)
 		}
-		return answer(http.StatusOK, unnamed(f.shown(f.put(id, props), false)))
+		f.s.tell(was, is(), props, day)
+		return answer(http.StatusOK, unnamed(is()))
 	}
 	return refusal(http.StatusMethodNotAllowed, "invalidRequest")
 }

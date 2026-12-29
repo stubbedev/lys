@@ -112,6 +112,9 @@ var (
 	}
 )
 
+// fieldAttendees is the property that has the guests of an event.
+const fieldAttendees = "attendees"
+
 // organizing is the response of who organises an event.
 const organizing = "organizer"
 
@@ -217,7 +220,7 @@ func (z *zones) eventFields(owner string) eventFields {
 		{Write: writeReminder, Read: readReminder},
 		{
 			Write: func(e ical.Entry) (restsync.Props, error) {
-				return restsync.Props{"attendees": invited(e, owner)}, nil
+				return restsync.Props{fieldAttendees: invited(e, owner)}, nil
 			},
 			Read: func(*ical.Entry, event) error { return nil },
 		},
@@ -436,7 +439,7 @@ func answered(e ical.Entry) restsync.Props {
 		at := slices.IndexFunc(e.Attendees, func(a ical.Attendee) bool { return a.Address == out[i].Email.Address })
 		out[i].Status = &responseStatus{answers.say(e.Attendees[at].Answer)}
 	}
-	props := restsync.Props{"attendees": out, "organizer": nil}
+	props := restsync.Props{fieldAttendees: out, "organizer": nil}
 	if len(out) > 0 && e.Organizer != nil {
 		props["organizer"] = recipientOf(*e.Organizer)
 	}
