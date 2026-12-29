@@ -43,11 +43,31 @@ var blockWords = map[widget.BlockWord]string{
 	widget.BlockWordMoveUp:        "blocks-move-up",
 	widget.BlockWordMoveDown:      "blocks-move-down",
 	widget.BlockWordDelete:        "blocks-delete",
+	widget.BlockWordLists:         "blocks-lists",
+	widget.BlockWordMedia:         "blocks-media",
+	widget.BlockWordMore:          "blocks-more",
 }
 
 // BlockWord is a word of a widget.BlockEditor in the desktop's language: what
 // its SetWords takes.
 func BlockWord(w widget.BlockWord) string { return shelllocale.T(blockWords[w]) }
+
+// BlockAbout is what the slash list of a widget.BlockEditor tells of a kind of
+// block, in the desktop's language: what its SetAbout takes.
+func BlockAbout(w widget.BlockWord) widget.BlockAbout {
+	id, t := blockWords[w]+"-about", shelllocale.Desktop()
+	if !t.Has(id) {
+		return widget.BlockAbout{}
+	}
+	names := ""
+	if t.HasAttr(id, blockNames) {
+		names = t.Attr(id, blockNames)
+	}
+	return widget.ReadBlockAbout(t.Get(id), names)
+}
+
+// blockNames is the attribute with what else a kind of block is looked for by.
+const blockNames = "names"
 
 var blockIcons = map[widget.BlockWord]string{
 	widget.BlockWordText:          symbolic.Pilcrow,
@@ -61,6 +81,11 @@ var blockIcons = map[widget.BlockWord]string{
 	widget.BlockWordCode:          symbolic.Code,
 	widget.BlockWordTable:         symbolic.Table,
 	widget.BlockWordRule:          symbolic.Minus,
+	widget.BlockWordBold:          symbolic.Bold,
+	widget.BlockWordItalic:        symbolic.Italic,
+	widget.BlockWordStrike:        symbolic.Strikethrough,
+	widget.BlockWordMonospace:     symbolic.Code,
+	widget.BlockWordLink:          symbolic.Link,
 	widget.BlockWordTurnInto:      symbolic.Repeat,
 	widget.BlockWordAddBelow:      symbolic.Plus,
 	widget.BlockWordGrip:          symbolic.GripVertical,

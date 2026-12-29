@@ -35,6 +35,7 @@ type BlockEditor struct {
 	spelling SpellChecker
 	sought   string
 	words    func(BlockWord) string
+	about    func(BlockWord) BlockAbout
 	icon     func(BlockWord) *Icon
 	page     *BlockPage
 
@@ -127,7 +128,7 @@ func (s blockState) same(o blockState) bool {
 // NewBlockEditor returns an empty editor setting its text in tf and
 // color.
 func NewBlockEditor(tf TextFace, color render.Color) *BlockEditor {
-	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, icon: func(BlockWord) *Icon { return nil }, handles: blockHandles{at: -1}, images: map[string]image.Image{}}
+	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, about: BlockWord.About, icon: func(BlockWord) *Icon { return nil }, handles: blockHandles{at: -1}, images: map[string]image.Image{}}
 	e.body = NewBox(Column, 0, 0)
 	e.body.SetLazy(true)
 	e.initComposite(e, e.body)
@@ -215,6 +216,10 @@ func (e *BlockEditor) SetCode(look CodeLook) {
 // SetWords sets the words of the editor's menus and bar, in the reader's
 // language.
 func (e *BlockEditor) SetWords(words func(BlockWord) string) { e.words = words }
+
+// SetAbout sets what the slash list tells of the kinds of blocks, in the
+// reader's language.
+func (e *BlockEditor) SetAbout(about func(BlockWord) BlockAbout) { e.about = about }
 
 // SetIcons sets what leads the rows of the slash list and of the menus, and
 // what the handles show, by the words they say; nil leads one with nothing.

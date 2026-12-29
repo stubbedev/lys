@@ -455,7 +455,13 @@ func TestTheBarAndTheListGoWithTheTextAsItScrolls(t *testing.T) {
 
 func TestTheSlashListShowsTheIconsItIsGiven(t *testing.T) {
 	e, _, _ := markdownEditor(t, "")
-	for _, it := range e.SlashCommands("")[0].Items {
+	items := func() (all []CommandItem) {
+		for _, g := range e.SlashCommands("") {
+			all = append(all, g.Items...)
+		}
+		return all
+	}
+	for _, it := range items() {
 		if it.Icon != nil {
 			t.Errorf("%q has an icon nobody gave", it.Label)
 		}
@@ -466,14 +472,43 @@ func TestTheSlashListShowsTheIconsItIsGiven(t *testing.T) {
 		icons[icon] = w
 		return icon
 	})
-	items := e.SlashCommands("")[0].Items
-	for _, it := range items {
-		if word, there := icons[it.Icon]; !there || word.String() != it.Label {
+	all := items()
+	for _, it := range all {
+		if word, there := icons[it.Icon.(*Box).Children()[0]]; !there || word.String() != it.Label {
 			t.Errorf("%q is led by the icon of %q", it.Label, word)
 		}
 	}
-	if len(icons) != len(items) {
-		t.Errorf("%d icons for %d rows", len(icons), len(items))
+	if len(icons) != len(all) {
+		t.Errorf("%d icons for %d rows", len(icons), len(all))
+	}
+}
+
+func TestTheSlashFindsABlockByAnyOfItsNames(t *testing.T) {
+	e, _, _ := markdownEditor(t, "")
+	for query, want := range map[string]string{
+		"": "Text", "todo": "Checklist", "checkbox": "Checklist", "h3": "Heading 3", ">": "Quote", "hr": "Divider", "table": "Table",
+		"numb": "Numbered List", "list": "Bulleted List", "zebra": "",
+	} {
+		got := ""
+		if groups := e.SlashCommands(query); len(groups) > 0 {
+			got = groups[0].Items[0].Label
+		}
+		if got != want {
+			t.Errorf("/%s offers %q first, want %q", query, got, want)
+		}
+	}
+}
+
+func TestTheBarSaysWhatIsSelected(t *testing.T) {
+	for text, want := range map[string]string{
+		"one\n\ntwo\n": "Text", "## one\n\n## two\n": "Heading 2", "# one\n\ntwo\n": "Turn Into", "> one\n": "Quote",
+	} {
+		e, _, _ := markdownEditor(t, text)
+		e.Select(0, len([]rune(e.Text())))
+		e.newBar()
+		if got := e.bar.kind.Text(); got != want {
+			t.Errorf("of %q it says %q, want %q", text, got, want)
+		}
 	}
 }
 

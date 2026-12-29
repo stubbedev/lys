@@ -269,6 +269,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n := &Note{desk: d, id: id, place: place, saved: text, front: front, title: Called(of.Title), offered: map[string]struct{}{}}
 	n.Text = NewText(d.cfg.Metrics, d.cfg.Variants)
 	n.Text.SetWords(widgets.BlockWord)
+	n.Text.SetAbout(widgets.BlockAbout)
 	n.Text.SetIcons(d.cfg.BlockIcon)
 	n.Text.SetHandles(true)
 	n.Text.SetPage(widget.BlockPage{Title: locale.T().Get("notes-untitled"), Empty: locale.T().Get("notes-write-here")})

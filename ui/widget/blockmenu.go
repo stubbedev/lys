@@ -31,6 +31,9 @@ func (e *BlockEditor) SetCompletions(cs ...BlockCompletion) {
 // maxOfferQuery is how many runes after a trigger still ask for something.
 const maxOfferQuery = 64
 
+// offerHeight is how tall a list of offers gets before it scrolls, at scale 1.
+const offerHeight = 380
+
 // blockOffer is the list of what a trigger typed offers, under the text.
 type blockOffer struct {
 	list *Command
@@ -180,6 +183,7 @@ func (e *BlockEditor) openOffer(from richtext.Pos, groups []CommandGroup) {
 		return
 	}
 	list := NewCommandList(e.face, groups...)
+	list.SetMaxListHeight(atScale(offerHeight))
 	e.offer.list, e.offer.from = list, from
 	e.offer.end = OpenPopover(e, anchor, list, PopoverOptions{
 		NoGrab: true, Align: PopoverStart, Gap: PopoverGap(),
@@ -244,23 +248,29 @@ func (e *BlockEditor) offerKey(sym xkb.Keysym) bool {
 	return false
 }
 
-// blockTurn is what a block can be made, by the menus, the slash and the bar.
+// blockTurn is what a block can be made, by the menus and the slash: under which
+// heading the slash has it, how Markdown writes it, and what else finds it.
 type blockTurn struct {
-	word BlockWord
-	kind richtext.Kind
-	keys []string
+	word  BlockWord
+	kind  richtext.Kind
+	group BlockWord
+	mark  string
+	keys  []string
 }
 
 var blockTurns = [...]blockTurn{
-	{BlockWordText, richtext.Paragraph, nil},
-	{BlockWordHeading1, richtext.Heading1, []string{"h1", "#"}},
-	{BlockWordHeading2, richtext.Heading2, []string{"h2", "##"}},
-	{BlockWordHeading3, richtext.Heading3, []string{"h3", "###"}},
-	{BlockWordBullets, richtext.Bullet, []string{"ul", "-"}},
-	{BlockWordNumbers, richtext.Numbered, []string{"ol", "1."}},
-	{BlockWordTasks, richtext.Task, []string{"todo", "[]"}},
-	{BlockWordCode, richtext.Code, []string{"```"}},
+	{BlockWordText, richtext.Paragraph, BlockWordText, "", nil},
+	{BlockWordHeading1, richtext.Heading1, BlockWordText, "#", []string{"h1"}},
+	{BlockWordHeading2, richtext.Heading2, BlockWordText, "##", []string{"h2"}},
+	{BlockWordHeading3, richtext.Heading3, BlockWordText, "###", []string{"h3"}},
+	{BlockWordBullets, richtext.Bullet, BlockWordLists, "-", []string{"ul"}},
+	{BlockWordNumbers, richtext.Numbered, BlockWordLists, "1.", []string{"ol"}},
+	{BlockWordTasks, richtext.Task, BlockWordLists, "[]", nil},
+	{BlockWordCode, richtext.Code, BlockWordMore, "```", nil},
 }
+
+// slashGroups are the headings of the slash list in their order.
+var slashGroups = [...]BlockWord{BlockWordText, BlockWordLists, BlockWordMedia, BlockWordMore}
 
 // slashTable is the table the slash inserts: its rows, its header among them,
 // and its columns.
@@ -272,48 +282,84 @@ func (e *BlockEditor) SlashCompletion() BlockCompletion {
 }
 
 // SlashCommands are the kinds a block can be made and what can be put under it,
-// those query matches.
+// those query matches, the best of a group and the best group first.
 func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
-	var items []CommandItem
-	add := func(word BlockWord, keys []string, do func()) {
-		label := e.words(word)
-		match := query == "" || slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, query) })
-		if !match {
-			_, match = FuzzyScore(query, label)
+	type ranked struct {
+		CommandGroup
+		scores []int
+	}
+	groups := map[BlockWord]*ranked{}
+	for _, word := range slashGroups {
+		groups[word] = &ranked{CommandGroup: CommandGroup{Heading: e.words(word)}}
+	}
+	add := func(t blockTurn, do func()) {
+		about := e.about(t.word)
+		it := CommandItem{Label: e.words(t.word), Detail: about.Line, Keywords: slices.Concat(about.Names, t.keys), Shortcut: t.mark, OnSelect: do}
+		if t.mark != "" {
+			it.Keywords = append(it.Keywords, t.mark)
 		}
-		if match {
-			it := CommandItem{Label: label, OnSelect: do}
-			if icon := e.icon(word); icon != nil {
-				it.Icon = icon
-			}
-			items = append(items, it)
+		s, ok := score(query, it)
+		if !ok {
+			return
 		}
+		if icon := e.icon(t.word); icon != nil {
+			it.Icon = newIconPlate(icon)
+		}
+		g := groups[t.group]
+		at := 0
+		for at < len(g.scores) && g.scores[at] >= s {
+			at++
+		}
+		g.Items, g.scores = slices.Insert(g.Items, at, it), slices.Insert(g.scores, at, s)
 	}
 	for _, t := range blockTurns {
-		add(t.word, t.keys, func() { e.setKind(t.kind) })
+		add(t, func() { e.setKind(t.kind) })
 	}
-	add(BlockWordQuote, []string{">"}, e.ToggleQuote)
-	add(BlockWordTable, []string{"|"}, func() {
+	add(blockTurn{word: BlockWordQuote, group: BlockWordText, mark: ">"}, e.ToggleQuote)
+	add(blockTurn{word: BlockWordTable, group: BlockWordMedia, mark: "|"}, func() {
 		e.InsertDocument(richtext.New(richtext.NewTable(slashTableRows, slashTableColumns)))
 		start := richtext.Pos{Block: e.caret.Block}
 		if e.doc.Block(start.Block).Kind == richtext.Table {
 			e.moveTo(start, start)
 		}
 	})
-	add(BlockWordRule, []string{"---", "hr"}, func() { e.InsertDocument(richtext.New(richtext.RuleBlock())) })
-	if len(items) == 0 {
-		return nil
+	add(blockTurn{word: BlockWordRule, group: BlockWordMore, mark: "---", keys: []string{"hr"}}, func() { e.InsertDocument(richtext.New(richtext.RuleBlock())) })
+	var found []*ranked
+	for _, word := range slashGroups {
+		if g := groups[word]; len(g.Items) > 0 {
+			found = append(found, g)
+		}
 	}
-	return []CommandGroup{{Items: items}}
+	slices.SortStableFunc(found, func(a, b *ranked) int { return b.scores[0] - a.scores[0] })
+	var out []CommandGroup
+	for _, g := range found {
+		out = append(out, g.CommandGroup)
+	}
+	return out
+}
+
+// The class of the plate an icon of the slash list stands on, and its side at
+// scale 1.
+const (
+	blockPlateClass = "plate"
+	blockPlateSize  = 32
+)
+
+func newIconPlate(icon *Icon) *Box {
+	side := atScale(blockPlateSize)
+	plate := NewBox(Row, 0, 0).AppendAligned(icon, true, AlignCenter)
+	plate.SetSizeRequest(side, side)
+	plate.AddClass(blockPlateClass)
+	return plate
 }
 
 // blockBar is the bar over the selection.
 type blockBar struct {
 	start, end richtext.Pos
 	marks      []barMark
-	kinds      []barKind
-	quote      *ToggleButton
-	close      func()
+	// kind tells what the selected blocks are.
+	kind  *Label
+	close func()
 }
 
 type barMark struct {
@@ -321,36 +367,20 @@ type barMark struct {
 	button *ToggleButton
 }
 
-type barKind struct {
-	kind   richtext.Kind
-	button *ToggleButton
+// barMarks are the marks the bar offers, by the glyphs their buttons show where
+// they have no icon.
+var barMarks = [...]struct {
+	mark   richtext.Marks
+	markup string
+	word   BlockWord
+}{
+	{richtext.Bold, "<b>B</b>", BlockWordBold},
+	{richtext.Italic, "<i>I</i>", BlockWordItalic},
+	{richtext.Strike, "<s>S</s>", BlockWordStrike},
+	{richtext.Monospace, "<tt>&lt;&gt;</tt>", BlockWordMonospace},
 }
 
-// The marks and kinds the bar offers, by the glyphs their buttons show.
-var (
-	barMarks = [...]struct {
-		mark   richtext.Marks
-		markup string
-		word   BlockWord
-	}{
-		{richtext.Bold, "<b>B</b>", BlockWordBold},
-		{richtext.Italic, "<i>I</i>", BlockWordItalic},
-		{richtext.Strike, "<s>S</s>", BlockWordStrike},
-		{richtext.Monospace, "<tt>&lt;&gt;</tt>", BlockWordMonospace},
-	}
-	barKinds = [...]struct {
-		kind   richtext.Kind
-		markup string
-		word   BlockWord
-	}{
-		{richtext.Heading1, "H1", BlockWordHeading1},
-		{richtext.Heading2, "H2", BlockWordHeading2},
-		{richtext.Bullet, ListBullets[0], BlockWordBullets},
-		{richtext.Numbered, "1.", BlockWordNumbers},
-	}
-)
-
-// The classes of the bar and of the rule between its marks and its kinds.
+// The classes of the bar and of the rules between its parts.
 const (
 	blockBarClass     = "block-bar"
 	blockBarRuleClass = "rule"
@@ -376,46 +406,81 @@ func (e *BlockEditor) openBar() {
 	})
 }
 
-// newBar builds the bar's buttons, showing the style of the selection.
+// newBar builds the bar: what the selected blocks can be turned into, a link, and
+// the marks of the text, showing those of the selection.
 func (e *BlockEditor) newBar() *Box {
 	row := NewBox(Row, atScale(blockBarGap), 0)
 	row.AddClass(blockBarClass)
 	row.SetAccessibleName(e.words(BlockWordFormat))
-	button := func(markup string, word BlockWord, do func()) *ToggleButton {
-		glyph := NewRichLabel(e.face, markup, 0)
-		if e.variants != nil {
-			glyph.SetVariants(e.variants)
-		}
-		glyph.SetAlignment(render.AlignCenter)
-		b := NewToggleButton(glyph, 0, 0)
+	add := func(b Widget) { row.AppendAligned(b, false, AlignCenter) }
+	rule := func() {
+		r := NewBox(Column, 0, 0).Append(NewSeparator(Vertical), true)
+		r.AddClass(blockBarRuleClass)
+		row.Append(r, false)
+	}
+	add(e.newBarTurn())
+	rule()
+	if e.OnAskLink != nil {
+		b := NewButton(e.barGlyph(BlockWordLink, "<u>"+e.words(BlockWordLink)+"</u>"), 0, 0)
 		b.AddClass(css.Flat)
 		b.SetFocusOnClick(false)
-		b.SetTooltip(e.words(word))
-		b.SetAccessibleName(e.words(word))
+		b.SetTooltip(e.words(BlockWordLink))
+		b.SetAccessibleName(e.words(BlockWordLink))
+		b.OnClick = func() { e.OnAskLink() }
+		add(b)
+		rule()
+	}
+	e.bar.marks = nil
+	for _, m := range barMarks {
+		b := NewToggleButton(e.barGlyph(m.word, m.markup), 0, 0)
+		b.AddClass(css.Flat)
+		b.SetFocusOnClick(false)
+		b.SetTooltip(e.words(m.word))
+		b.SetAccessibleName(e.words(m.word))
 		b.OnClick = func() {
-			do()
+			e.ToggleMarks(m.mark)
 			e.syncBar()
 		}
-		row.AppendAligned(b, false, AlignCenter)
-		return b
+		add(b)
+		e.bar.marks = append(e.bar.marks, barMark{m.mark, b})
 	}
-	e.bar.marks, e.bar.kinds = nil, nil
-	for _, m := range barMarks {
-		e.bar.marks = append(e.bar.marks, barMark{m.mark, button(m.markup, m.word, func() { e.ToggleMarks(m.mark) })})
-	}
-	if e.OnAskLink != nil {
-		button("<u>"+e.words(BlockWordLink)+"</u>", BlockWordLink, func() { e.OnAskLink() })
-	}
-	rule := NewBox(Column, 0, 0).Append(NewSeparator(Vertical), true)
-	rule.AddClass(blockBarRuleClass)
-	row.Append(rule, false)
-	for _, k := range barKinds {
-		e.bar.kinds = append(e.bar.kinds, barKind{k.kind, button(k.markup, k.word, func() { e.ToggleKind(k.kind) })})
-	}
-	e.bar.quote = button("<b>”</b>", BlockWordQuote, e.ToggleQuote)
 	e.syncBar()
 	return row
 }
+
+// barGlyph is what a button of the bar shows: the icon of word, or markup where
+// that has none.
+func (e *BlockEditor) barGlyph(word BlockWord, markup string) Widget {
+	if icon := e.icon(word); icon != nil {
+		return icon
+	}
+	glyph := NewRichLabel(e.face, markup, 0)
+	if e.variants != nil {
+		glyph.SetVariants(e.variants)
+	}
+	glyph.SetAlignment(render.AlignCenter)
+	return glyph
+}
+
+// newBarTurn is the button that says what the selected blocks are, and opens
+// what they can be turned into.
+func (e *BlockEditor) newBarTurn() *Button {
+	e.bar.kind = NewLabel(e.face, "", 0)
+	content := NewBox(Row, atScale(blockBarGap), 0)
+	content.AppendAligned(e.bar.kind, false, AlignCenter)
+	content.AppendAligned(NewSymbol(SymbolChevronDown, atScale(blockChevronSize)), false, AlignCenter)
+	b := NewButton(content, 0, 0)
+	b.AddClass(css.Flat)
+	b.SetFocusOnClick(false)
+	b.SetTooltip(e.words(BlockWordTurnInto))
+	b.SetAccessibleName(e.words(BlockWordTurnInto))
+	b.OnClick = func() { OpenMenu(e, b, e.face, e.turnItems(), MenuOptions{Gap: PopoverGap()}) }
+	return b
+}
+
+// blockChevronSize is how large the mark of a button that opens a menu is, at
+// scale 1.
+const blockChevronSize = 14
 
 // blockBarGap is the gap between the bar's buttons at scale 1.
 const blockBarGap = 2
@@ -426,11 +491,22 @@ func (e *BlockEditor) syncBar() {
 	for _, m := range e.bar.marks {
 		m.button.SetActive(marks.Has(m.mark))
 	}
+	e.bar.kind.SetText(e.kindWord())
+}
+
+// kindWord is what the selected blocks are, or that they can be turned into
+// something where they are not all the same.
+func (e *BlockEditor) kindWord() string {
 	kind, uniform := e.Kind()
-	for _, k := range e.bar.kinds {
-		k.button.SetActive(uniform && kind == k.kind)
+	if e.Quoted() && kind == richtext.Paragraph {
+		return e.words(BlockWordQuote)
 	}
-	e.bar.quote.SetActive(e.Quoted())
+	for _, t := range blockTurns {
+		if uniform && t.kind == kind {
+			return e.words(t.word)
+		}
+	}
+	return e.words(BlockWordTurnInto)
 }
 
 // followBar closes the bar once the selection it stands over changed.
@@ -538,9 +614,9 @@ func (e *BlockEditor) turnItems() []MenuItem {
 	kind, uniform := e.Kind()
 	items := make([]MenuItem, 0, len(blockTurns)+1)
 	for _, t := range blockTurns {
-		items = append(items, MenuItem{Label: e.words(t.word), Kind: ItemRadio, Checked: uniform && kind == t.kind, OnClick: func() { e.setKind(t.kind) }})
+		items = append(items, MenuItem{Label: e.words(t.word), Icon: e.icon(t.word), Kind: ItemRadio, Checked: uniform && kind == t.kind, OnClick: func() { e.setKind(t.kind) }})
 	}
-	return append(items, MenuSeparator(), MenuItem{Label: e.words(BlockWordQuote), Kind: ItemCheck, Checked: e.Quoted(), OnClick: e.ToggleQuote})
+	return append(items, MenuSeparator(), MenuItem{Label: e.words(BlockWordQuote), Icon: e.icon(BlockWordQuote), Kind: ItemCheck, Checked: e.Quoted(), OnClick: e.ToggleQuote})
 }
 
 // languageItems offer what the code of block i is written in.

@@ -10,6 +10,8 @@ import (
 type CommandItem struct {
 	// Label is the text shown and matched.
 	Label string
+	// Detail is a quiet line under the label, "" for none.
+	Detail string
 	// Keywords are extra terms the search matches the item by.
 	Keywords []string
 	// Shortcut is the keys shown at the row's end, display only.
@@ -102,6 +104,8 @@ func (r *commandRow) ClickAt(Point) {
 func (r *commandRow) Role() Role { return RoleOption }
 
 func (r *commandRow) a11yName() string { return r.item.Label }
+
+func (r *commandRow) a11yDescription() string { return r.item.Detail }
 
 func (r *commandRow) a11yContent(st A11yState) A11yState {
 	st.Selected = r.HasState(StateSelected)
@@ -233,7 +237,14 @@ func (c *Command) newRow(g int, it CommandItem) *commandRow {
 	if it.Icon != nil {
 		r.AppendAligned(it.Icon, false, AlignCenter)
 	}
-	r.AppendAligned(NewLabel(TextFace{Font: c.face, Px: c.sizePx}, it.Label, 0), true, AlignCenter)
+	said := NewLabel(TextFace{Font: c.face, Px: c.sizePx}, it.Label, 0)
+	if it.Detail == "" {
+		r.AppendAligned(said, true, AlignCenter)
+	} else {
+		detail := NewLabel(TextFace{Font: c.face, Px: th.PxF(commandSmallPx)}, it.Detail, 0)
+		detail.AddClass("detail")
+		r.AppendAligned(NewBox(Column, 0, 0).Append(said, false).Append(detail, false), true, AlignCenter)
+	}
 	if it.Shortcut != "" {
 		sc := NewLabel(TextFace{Font: c.face, Px: th.PxF(commandSmallPx)}, it.Shortcut, 0)
 		sc.AddClass("shortcut")
@@ -251,6 +262,10 @@ func (c *Command) newRow(g int, it CommandItem) *commandRow {
 	r.SetEnabled(!it.Disabled)
 	return r
 }
+
+// SetMaxListHeight has the list scroll where its rows are taller than h, 0 for
+// never on its own.
+func (c *Command) SetMaxListHeight(h int) { c.scroll.SetMaxContentHeight(h) }
 
 // SetEmptyText replaces the text shown when nothing matches.
 func (c *Command) SetEmptyText(s string) { c.empty.SetText(s) }

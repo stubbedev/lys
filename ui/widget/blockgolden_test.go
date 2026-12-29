@@ -120,7 +120,7 @@ func TestGoldenBlockBar(t *testing.T) {
 }
 
 func TestGoldenSlashCommands(t *testing.T) {
-	goldenEverywhere(t, "blocks-slash", 260, 400, func() (Widget, []goldenOption) {
+	goldenEverywhere(t, "blocks-slash", 320, 640, func() (Widget, []goldenOption) {
 		e := sampleEditor(t, "")
 		return NewCommandList(e.face, e.SlashCommands("")...), nil
 	})

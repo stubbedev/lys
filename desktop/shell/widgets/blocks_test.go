@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -12,6 +13,9 @@ func TestEveryWordOfTheBlockEditorIsTranslated(t *testing.T) {
 	for _, w := range widget.BlockWords() {
 		if got := BlockWord(w); got != w.String() {
 			t.Errorf("%d reads %q, want %q", w, got, w)
+		}
+		if got := BlockAbout(w); !reflect.DeepEqual(got, w.About()) {
+			t.Errorf("%s is told of as %+v, want %+v", w, got, w.About())
 		}
 	}
 }
