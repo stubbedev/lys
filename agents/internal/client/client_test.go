@@ -189,6 +189,7 @@ func TestTheSidebarGivesWay(t *testing.T) {
 		hs.Run(func() { out = hs.c.panes.SidebarShows() })
 		return out
 	}
+	hs.shows("s1")
 	hs.lay(windowWidth, windowHeight)
 	if !shows() {
 		t.Error("a wide window hides the sidebar")
