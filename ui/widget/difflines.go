@@ -437,7 +437,7 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 	p.numbers(cv, pane, row, line, baseline, number)
 	if row.changed {
 		sh := b.faceAt(weightBold).Shape(diffMarks[line.Side], b.px())
-		sh.Draw(cv, pane.at.X+pane.gutter-int(math.Round(float64(markColumns*b.columnWidth()/2)+float64(sh.Advance()/2))), baseline, b.view.inks.on(mark.mark, over(mark.number, p.ground)))
+		sh.Draw(cv, pane.at.X+pane.gutter-int(math.Round(float64(markColumns*b.columnWidth()/2)+float64(sh.Advance()/2))), baseline, b.view.inks.on(mark.mark, flattened(mark.number, p.ground)))
 	}
 
 	prev := cv.PushClip(render.Rect{X: pane.text.X, Y: at.Y, W: pane.text.W, H: at.H})
@@ -454,7 +454,7 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 	}
 	b.ground = p.ground
 	if row.changed {
-		b.ground = over(mark.word, over(mark.line, p.ground))
+		b.ground = flattened(mark.word, flattened(mark.line, p.ground))
 	}
 	band := h.band(0, 0, start, p.lineH)
 	if lo, hi := p.selected(line, i, len(h.runes)); lo < hi {

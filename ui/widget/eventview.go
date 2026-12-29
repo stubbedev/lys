@@ -609,7 +609,7 @@ func (v *eventView) paintCheck(cv *render.Canvas, ink eventInk) {
 		return
 	}
 	cv.RoundedRectCorners(r, round, ink.bar)
-	strokeCheck(cv, r.X+r.W/2, r.Y+r.H/2, r.W/4, bestOn([2]render.Color{ink.bar, ink.bar}))
+	strokeCheck(cv, r.X+r.W/2, r.Y+r.H/2, r.W/4, bestOn(ink.bar))
 }
 
 // ownInk reaches past the box by the gap an inset event keeps from the

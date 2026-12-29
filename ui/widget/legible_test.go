@@ -11,7 +11,7 @@ func TestLegible(t *testing.T) {
 	white, black := render.RGB(0xff, 0xff, 0xff), render.RGB(0, 0, 0)
 	for _, ground := range []render.Color{white, black, render.RGB(0x80, 0x80, 0x80), render.RGB(0xdf, 0xf5, 0xe9)} {
 		for _, ink := range []render.Color{white, black, render.RGB(0xf9, 0xf0, 0x6b), render.RGB(0x26, 0xa2, 0x69), ground} {
-			got := legible(ink, ground)
+			got := legible(ink, bestOn(ground), ground)
 			if contrastRatio(got, ground) < wcagAA {
 				t.Errorf("%08x on %08x stays at %.1f:1", ink, ground, contrastRatio(got, ground))
 			}
@@ -30,9 +30,9 @@ func TestADiffsColorsAreLegibleOnItsTints(t *testing.T) {
 		r := newDiffRig(t, false, 600)
 		b := r.blocks[1]
 		for side := range b.parts {
-			c := b.colorsOf(DiffSide(side)) //nolint:gosec // one of two
-			line := over(c.line, th.Bg)
-			b.ground = over(c.word, line)
+			c := b.colorsOf(DiffSide(side))
+			line := flattened(c.line, th.Bg)
+			b.ground = flattened(c.word, line)
 			for _, rgb := range append(terminalDark[:], terminalLight[:]...) {
 				ink := b.legibleInk(render.RGB(rgb[0], rgb[1], rgb[2]))
 				if on, onWord := contrastRatio(ink, line), contrastRatio(ink, b.ground); min(on, onWord) < wcagAA {

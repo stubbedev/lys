@@ -67,17 +67,17 @@ func eventInkOf(th *Theme, color render.Color, look eventLook) eventInk {
 		ink.fill, grounds = base, [2]render.Color{base, base}
 	}
 	text := flattened(th.Text, base)
-	if readsAt(text, grounds) < wcagAA {
-		text = bestOn(grounds)
+	if readsAt(text, grounds[:]...) < wcagAA {
+		text = bestOn(grounds[:]...)
 	}
-	if readsAt(text, grounds) < wcagAA {
+	if readsAt(text, grounds[:]...) < wcagAA {
 		ink.stripe, grounds[0] = ink.fill, ink.fill
-		text = bestOn(grounds)
+		text = bestOn(grounds[:]...)
 	}
 	quiet := look.past || look.state == EventBusy || look.state == EventDeclined
-	ink.detail = legible(mix(text, tint, quietText), text, grounds)
-	if ink.title = legible(mix(text, tint, float64(quietText/2)), text, grounds); quiet {
-		ink.title = legible(mix(ink.fill, text, 0.5), text, grounds)
+	ink.detail = legible(mix(text, tint, quietText), text, grounds[:]...)
+	if ink.title = legible(mix(text, tint, float64(quietText/2)), text, grounds[:]...); quiet {
+		ink.title = legible(mix(ink.fill, text, 0.5), text, grounds[:]...)
 		ink.detail = ink.title
 	}
 	return ink
@@ -101,40 +101,4 @@ func selectedInk(tint render.Color) eventInk {
 		fill = mix(tint, black, float64(i)/steps)
 	}
 	return eventInk{fill: fill, bar: white, title: white, detail: white}
-}
-
-// flattened is c as it shows over the opaque base.
-func flattened(c, base render.Color) render.Color {
-	if c.A() == 0xFF {
-		return c
-	}
-	rest := uint32(0xFF - c.A())
-	over := func(top, below uint8) uint8 { return uint8(min(0xFF, uint32(top)+uint32(below)*rest/0xFF)) }
-	return render.RGB(over(c.R(), base.R()), over(c.G(), base.G()), over(c.B(), base.B()))
-}
-
-// readsAt is the contrast of c over whichever of grounds it reads worst on.
-func readsAt(c render.Color, grounds [2]render.Color) float64 {
-	return min(contrastRatio(c, grounds[0]), contrastRatio(c, grounds[1]))
-}
-
-// bestOn is black or white, whichever reads better over grounds.
-func bestOn(grounds [2]render.Color) render.Color {
-	black, white := render.RGB(0, 0, 0), render.RGB(0xFF, 0xFF, 0xFF)
-	if readsAt(black, grounds) > readsAt(white, grounds) {
-		return black
-	}
-	return white
-}
-
-// legible is the colour nearest from on the way to sure that reads over
-// grounds: sure itself where nothing before it does.
-func legible(from, sure render.Color, grounds [2]render.Color) render.Color {
-	const steps = 10
-	for i := range steps {
-		if c := mix(from, sure, float64(i)/steps); readsAt(c, grounds) >= wcagAA {
-			return c
-		}
-	}
-	return sure
 }

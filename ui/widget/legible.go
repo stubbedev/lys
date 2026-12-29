@@ -1,37 +1,49 @@
 package widget
 
-import "github.com/stubbedev/lys/lib/render"
+import (
+	"math"
 
-// legibleSteps is how many steps a color that cannot be read goes toward
-// black or white in.
-const legibleSteps = 16
+	"github.com/stubbedev/lys/lib/render"
+)
 
-// legible is ink as it can be read on ground, both opaque: itself where it
-// contrasts enough (wcagAA), else darkened or lightened no further than it
-// takes.
-func legible(ink, ground render.Color) render.Color {
-	end := render.RGB(0, 0, 0)
-	if white := render.RGB(0xff, 0xff, 0xff); contrastRatio(white, ground) > contrastRatio(end, ground) {
-		end = white
+// flattened is c as it shows over the opaque base.
+func flattened(c, base render.Color) render.Color {
+	if c.A() == 0xFF {
+		return c
 	}
-	for i := range legibleSteps {
-		if c := mixOpaque(ink, end, float64(i)/legibleSteps); contrastRatio(c, ground) >= wcagAA {
+	rest := uint32(0xFF - c.A())
+	over := func(top, below uint8) uint8 { return uint8(min(0xFF, uint32(top)+uint32(below)*rest/0xFF)) }
+	return render.RGB(over(c.R(), base.R()), over(c.G(), base.G()), over(c.B(), base.B()))
+}
+
+// readsAt is the contrast of c over whichever of grounds it reads worst on.
+func readsAt(c render.Color, grounds ...render.Color) float64 {
+	worst := math.Inf(1)
+	for _, ground := range grounds {
+		worst = min(worst, contrastRatio(c, ground))
+	}
+	return worst
+}
+
+// bestOn is black or white, whichever reads better over grounds.
+func bestOn(grounds ...render.Color) render.Color {
+	black, white := render.RGB(0, 0, 0), render.RGB(0xFF, 0xFF, 0xFF)
+	if readsAt(black, grounds...) > readsAt(white, grounds...) {
+		return black
+	}
+	return white
+}
+
+// legible is the colour nearest from on the way to sure that reads over
+// grounds: sure itself where nothing before it does.
+func legible(from, sure render.Color, grounds ...render.Color) render.Color {
+	const steps = 10
+	for i := range steps {
+		if c := mix(from, sure, float64(i)/steps); readsAt(c, grounds...) >= wcagAA {
 			return c
 		}
 	}
-	return end
-}
-
-// mixOpaque is the opaque color share of the way from a to b.
-func mixOpaque(a, b render.Color, share float64) render.Color {
-	mix := func(a, b uint8) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*share + 0.5) }
-	return render.RGB(mix(a.R(), b.R()), mix(a.G(), b.G()), mix(a.B(), b.B()))
-}
-
-// over is the opaque color tint makes of ground.
-func over(tint, ground render.Color) render.Color {
-	s := tint.Straight()
-	return mixOpaque(ground, render.RGB(s[0], s[1], s[2]), float64(s[3])/0xff)
+	return sure
 }
 
 // inkOn is an ink on the ground it is read on.
@@ -50,7 +62,7 @@ func (l legibleInks) on(ink, ground render.Color) render.Color {
 		if len(l) >= inksHeld {
 			clear(l)
 		}
-		c = legible(ink, ground)
+		c = legible(ink, bestOn(ground), ground)
 		l[k] = c
 	}
 	return c
