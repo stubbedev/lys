@@ -449,6 +449,36 @@ func TestAScrollInARevealerMovesOnlyWhileTheRevealerRestsShown(t *testing.T) {
 	}
 }
 
+func TestAScrollInTheLayoutShowingMoves(t *testing.T) {
+	sc, _ := longScroll(t, 2000)
+	wide, narrow := NewBox(Row, 0, 0).Append(sc, true), NewOverlay()
+	narrow.Append(sc)
+	const breakpoint = 500
+	root := NewBox(Column, 0, 0).Append(NewAdaptive(func(_, w int) int {
+		if w < breakpoint {
+			return 1
+		}
+		return 0
+	}, []Widget{wide, narrow}, sc), true)
+	var damage DamageCollector
+	for _, w := range []int{800, 400} {
+		r := render.Rect{W: w, H: 600}
+		buf := make([]byte, render.Stride(r.W)*r.H)
+		frame := func(y int) []ScrollMove {
+			sc.SetOffset(0, y)
+			SizeWithin(root, Size{W: r.W, H: r.H})
+			root.Arrange(r)
+			_, moves, _ := damage.CollectFrame(root)
+			PaintRoot(render.New(buf, render.Stride(r.W), r.W, r.H), root)
+			return moves
+		}
+		frame(0)
+		if moves := frame(30); len(moves) != 1 || moves[0].DY != -30 {
+			t.Errorf("a step in a window %d wide moved %+v, want the view moved up by 30", w, moves)
+		}
+	}
+}
+
 // A row's box the view scrolled past stands where it was arranged once
 // the view is back: it is shown there again, not left out.
 func TestARowBoxScrolledPastAndBackOwesItsRepaints(t *testing.T) {

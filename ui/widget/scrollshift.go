@@ -568,6 +568,10 @@ func (*Scroll) clearOver(*DamageCollector, Widget, render.Rect) bool { return tr
 // page, while a switch paints both through layers.
 func (s *Stack) clearOver(*DamageCollector, Widget, render.Rect) bool { return s.prev == "" }
 
+// clearOver lets a switch of layouts pass a move: it paints only the one
+// showing.
+func (*layoutSwitch) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
+
 func (*Clamp) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
 // clearOver lets a crossfade at rest pass a move from its child: it
