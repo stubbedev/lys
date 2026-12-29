@@ -2,9 +2,15 @@ package contentline
 
 import (
 	"bytes"
+	"cmp"
 	"strings"
 	"unicode/utf8"
 )
+
+// Sent is a file as servers take one, each of its lines ended by CRLF.
+func Sent(file string) []byte {
+	return []byte(strings.ReplaceAll(strings.ReplaceAll(file, crlf, "\n"), "\n", crlf))
+}
 
 // foldedOctets is how long a line is written before it is folded, without its
 // line break.
@@ -16,17 +22,41 @@ func (c *Component) Encode() []byte { return c.Append(nil) }
 
 // Append adds the component to b, as Encode has it.
 func (c *Component) Append(b []byte) []byte {
-	if c.Name != "" {
-		b = append(b, beginName+":"+c.Name+"\r\n"...)
-	}
+	brk := cmp.Or(c.brk, crlf)
+	b = c.appendEdge(b, c.begin, beginName, brk)
 	for _, l := range c.Lines {
-		b = l.append(b)
+		if text, ok := l.Original(); ok {
+			b = appendEnded(b, text, brk)
+			continue
+		}
+		from := len(b)
+		if b = l.append(b); brk != crlf {
+			b = append(b[:from], bytes.ReplaceAll(b[from:], []byte(crlf), []byte(brk))...)
+		}
 	}
 	for _, k := range c.Kids {
 		b = k.Append(b)
 	}
-	if c.Name != "" {
-		b = append(b, endName+":"+c.Name+"\r\n"...)
+	return c.appendEdge(b, c.end, endName, brk)
+}
+
+// appendEdge adds the line that begins or ends c, as its file had it where it
+// is of one.
+func (c *Component) appendEdge(b []byte, kept, name, brk string) []byte {
+	switch {
+	case c.Name == "":
+		return b
+	case kept == "":
+		kept = name + ":" + c.Name
+	}
+	return appendEnded(b, kept, brk)
+}
+
+// appendEnded adds text, ended by brk where it has no end of its own.
+func appendEnded(b []byte, text, brk string) []byte {
+	b = append(b, text...)
+	if !strings.HasSuffix(text, "\n") {
+		b = append(b, brk...)
 	}
 	return b
 }
@@ -91,37 +121,49 @@ func appendParam(b []byte, v string) []byte {
 }
 
 // appendFolded adds line, folded and ended, to b, whose memory line may lie
-// after. A line is not broken within a character, nor after what its reader
-// takes from its end: a carriage return, and a quoted-printable line's "=".
+// after. A line is not broken within a character, nor after a carriage return,
+// which its reader takes from its end. The value of a quoted-printable one is
+// broken softly, by a "=", and not within an octet.
 func appendFolded(b, line []byte) []byte {
 	if len(line) <= foldedOctets {
-		return append(append(b, line...), "\r\n"...)
+		return append(append(b, line...), crlf...)
 	}
 	line = bytes.Clone(line)
 	head, _, _ := bytes.Cut(line, []byte{':'})
-	quoted := quotedHead(string(head))
+	quoted, valued := quotedHead(string(head)), len(head)+1
 	breaks := func(i int) bool {
-		return line[i-1] != '\r' && (!quoted || line[i-1] != '=') && !splitsRune(line, i)
+		if quoted && (line[i-1] == '=' || i > 1 && line[i-2] == '=') {
+			return false
+		}
+		return line[i-1] != '\r' && !splitsRune(line, i)
 	}
 	room := foldedOctets
 	for len(line) > room {
-		at := room
+		soft := quoted && room > valued
+		most := room
+		if soft {
+			most--
+		}
+		at := most
 		for at > 1 && !breaks(at) {
 			at--
 		}
 		if at == 1 {
-			for at = room; at < len(line) && !breaks(at); {
+			for at = most; at < len(line) && !breaks(at); {
 				at++
 			}
 		}
-		b = append(append(b, line[:at]...), "\r\n"...)
-		if line = line[at:]; len(line) == 0 {
-			return b
+		if at == len(line) {
+			break
 		}
-		b = append(b, ' ')
-		room = foldedOctets - 1
+		b, line, valued = append(b, line[:at]...), line[at:], valued-at
+		if soft {
+			b, room = append(b, "="+crlf...), foldedOctets
+		} else {
+			b, room = append(b, crlf+" "...), foldedOctets-1
+		}
 	}
-	return append(append(b, line...), "\r\n"...)
+	return append(append(b, line...), crlf...)
 }
 
 // splitsRune reports a character of line that begins before i and ends after.

@@ -154,7 +154,7 @@ func TestACardReadsAsItWasWritten(t *testing.T) {
 
 func TestAnEditChangesWhatItIsOfAlone(t *testing.T) {
 	text := func(from string, replace ...string) string { return strings.NewReplacer(replace...).Replace(from) }
-	read := string(encodeRead(t, apple()))
+	read := apple()
 	for _, c := range []struct {
 		name   string
 		change func(*Card)
@@ -164,26 +164,26 @@ func TestAnEditChangesWhatItIsOfAlone(t *testing.T) {
 		{"a note", func(c *Card) { c.Note = "x, y" }, text(read, `First\nprogrammer`, `x\, y`)},
 		{"no title", func(c *Card) { c.Title = "" }, text(read, "TITLE:Analyst\r\n", "")},
 		{"a name", func(c *Card) { c.Name.Given = "A;" }, text(read, "N:Lovelace;Ada;", `N:Lovelace;A\;;`)},
-		{"an address of mail", func(c *Card) { c.Emails[1].Value = "a@b" }, text(read, "ada@home.example", "a@b")},
-		{"what one is for", func(c *Card) { c.Emails[1].Types = []string{Work} }, text(read, "TYPE=INTERNET;TYPE=HOME;X-FOO=bar", "TYPE=work;X-FOO=bar")},
-		{"a label", func(c *Card) { c.Emails[0].Label = "Post" }, text(read, ":Letters", ":Post")},
-		{"no label", func(c *Card) { c.Emails[0].Label = "" }, text(read, "item1.X-ABLABEL:Letters\r\n", "")},
-		{"one with a label gone", func(c *Card) { c.Emails = c.Emails[1:] }, text(read, "item1.EMAIL;TYPE=INTERNET;TYPE=pref:ada@example.org\r\n", "", "item1.X-ABLABEL:Letters\r\n", "")},
+		{"an address of mail", func(c *Card) { c.Emails[1].Value = "a@b" }, text(read, "EMAIL;type=INTERNET;type=HOME;X-FOO=bar:ada@home.example", "EMAIL;TYPE=INTERNET;TYPE=HOME;X-FOO=bar:a@b")},
+		{"what one is for", func(c *Card) { c.Emails[1].Types = []string{Work} }, text(read, "EMAIL;type=INTERNET;type=HOME;X-FOO=bar", "EMAIL;TYPE=work;X-FOO=bar")},
+		{"a label", func(c *Card) { c.Emails[0].Label = "Post" }, text(read, "X-ABLabel:Letters", "X-ABLABEL:Post")},
+		{"no label", func(c *Card) { c.Emails[0].Label = "" }, text(read, "item1.X-ABLabel:Letters\r\n", "")},
+		{"one with a label gone", func(c *Card) { c.Emails = c.Emails[1:] }, text(read, "item1.EMAIL;type=INTERNET;type=pref:ada@example.org\r\n", "", "item1.X-ABLabel:Letters\r\n", "")},
 		{
 			"the other way around", func(c *Card) { slices.Reverse(c.Handles) },
-			text(read, "IMPP;X-SERVICE-TYPE=Jabber;TYPE=HOME:xmpp:ada@chat.example\r\nX-SKYPE:ada.l\r\n", "X-SKYPE:ada.l\r\nIMPP;X-SERVICE-TYPE=Jabber;TYPE=HOME:xmpp:ada@chat.example\r\n"),
+			text(read, "IMPP;X-SERVICE-TYPE=Jabber;type=HOME:xmpp:ada@chat.example\r\nX-SKYPE:ada.l\r\n", "X-SKYPE:ada.l\r\nIMPP;X-SERVICE-TYPE=Jabber;type=HOME:xmpp:ada@chat.example\r\n"),
 		},
 		{"another service", func(c *Card) { c.Handles[1] = Handle{Service: "Signal", Name: "+1"} }, text(read, "X-SKYPE:ada.l", "IMPP;X-SERVICE-TYPE=Signal:signal:+1")},
-		{"no postal address", func(c *Card) { c.Addresses = nil }, text(read, "item3.ADR;TYPE=WORK:;;1 Main St\\nFloor 2;London;;W1;UK\r\n", "", "item3.X-ABADR:gb\r\n", "")},
+		{"no postal address", func(c *Card) { c.Addresses = nil }, text(read, "item3.ADR;type=WORK:;;1 Main St\\nFloor 2;London;;W1;UK\r\n", "", "item3.X-ABADR:gb\r\n", "")},
 		{
 			"a link more", func(c *Card) { c.Links = append(c.Links, Field{"https://b", Tag{Label: "Blog"}}) },
 			text(read, "https\\://example.org/a\r\n", "https\\://example.org/a\r\nitem5.URL:https://b\r\n", "END:VCARD", "item5.X-ABLABEL:Blog\r\nEND:VCARD"),
 		},
 		{"a birthday with its year", func(c *Card) { c.Birthday.Year = 1815 }, text(read, "BDAY;X-APPLE-OMIT-YEAR=1604;VALUE=date:1604", "BDAY:1815")},
-		{"no anniversary", func(c *Card) { c.Anniversary = Date{} }, text(read, "item4.X-ABDATE;TYPE=pref:1835-07-08\r\n", "", "item4.X-ABLABEL:_$!<Anniversary>!$_\r\n", "")},
+		{"no anniversary", func(c *Card) { c.Anniversary = Date{} }, text(read, "item4.X-ABDATE;type=pref:1835-07-08\r\n", "", "item4.X-ABLabel:_$!<Anniversary>!$_\r\n", "")},
 		{"no photo", func(c *Card) { c.Photo = Photo{} }, text(read, "PHOTO;ENCODING=b;TYPE=JPEG:/9j/4A==\r\n", "")},
 		{"a category less", func(c *Card) { c.Categories = c.Categories[:1] }, text(read, "friends,work", "friends")},
-		{"when it changed", func(c *Card) { c.Modified = c.Modified.Add(time.Second) }, text(read, "2026-01-02T03:04:05Z", "20260102T030406Z")},
+		{"when it changed", func(c *Card) { c.Modified = c.Modified.Add(time.Second) }, text(read, "REV:2026-01-02T03:04:05Z", "REV:20260102T030406Z")},
 	} {
 		edited := readOne(t, apple())
 		c.change(&edited)
@@ -193,26 +193,86 @@ func TestAnEditChangesWhatItIsOfAlone(t *testing.T) {
 	}
 }
 
-// encodeRead is text as a tree of lines writes it.
-func encodeRead(t *testing.T, text string) []byte {
-	t.Helper()
-	root, faults, err := contentline.Parse([]byte(text))
-	if err != nil || len(faults) > 0 {
-		t.Fatal(faults, err)
-	}
-	return root.Encode()
-}
-
-func TestACardOfVersion21IsWrittenIn3OnceChanged(t *testing.T) {
-	old := card("VERSION:2.1", "FN;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:J=FCrgen", "NOTE;ENCODING=QUOTED-PRINTABLE:a=0Ab", "PHOTO;ENCODING=BASE64;TYPE=PNG:iVBORw0K")
+func TestACardOfVersion21StaysOne(t *testing.T) {
+	old := card("VERSION:2.1", "FN;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:J=FCrgen", "NOTE;ENCODING=QUOTED-PRINTABLE:a=0Ab", "TEL;WORK;VOICE:1", "PHOTO;ENCODING=BASE64;TYPE=PNG:iVBORw0K", "N:;J;;;")
 	c := readOne(t, old)
 	if got := encode(t, c); got != old {
 		t.Errorf("unchanged it is\n%s", got)
 	}
 	c.Title = "Chef"
-	want := card("VERSION:3.0", "FN:Jürgen", `NOTE:a\nb`, "PHOTO;ENCODING=b;TYPE=PNG:iVBORw0K", "TITLE:Chef", "N:;;;;")
-	if got := encode(t, c); got != want {
+	if got, want := encode(t, c), strings.Replace(old, "END:", "TITLE:Chef\r\nEND:", 1); got != want {
 		t.Errorf("changed it is\n%s\nwant\n%s", got, want)
+	}
+	c.Note, c.Phones[0].Types = "Ü=\n\\n"+strings.Repeat("é", 40), []string{Home, "voice"}
+	c.Photo = NewPhoto(mediatype.PNG, []byte("x"))
+	text := encode(t, c)
+	for _, want := range []string{"NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:=C3=9C=3D=0D=0A", "TEL;TYPE=home;TYPE=voice:1", "PHOTO;ENCODING=BASE64;TYPE=PNG:eA=="} {
+		if !strings.Contains(strings.ReplaceAll(text, "CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE", "ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8"), want) {
+			t.Errorf("there is no %s in\n%s", want, text)
+		}
+	}
+	if again := readOne(t, text); again.Note != c.Note || again.Photo != c.Photo {
+		t.Errorf("it reads as %+v", again)
+	}
+	modern := readOne(t, encode(t, c.Modern()))
+	if modern.Version != V3 || modern.FullName != "Jürgen" || modern.Note != c.Note || modern.Photo != c.Photo || !slices.Equal(modern.Phones[0].Types, c.Phones[0].Types) {
+		t.Errorf("as version 3 it is %+v", modern)
+	}
+}
+
+// odd are cards as address books in the wild write them.
+func odd() map[string]string {
+	folded := "NOTE:folded where no\n  other wou\n\tld\n"
+	return map[string]string{
+		"lines ended by LF":            "BEGIN:VCARD\nVERSION:3.0\nFN:Ada\nN:;Ada;;;\n" + folded + "X-Odd;x=\"a,b\";Y=c:keep  \nEND:VCARD\n",
+		"small letters":                "begin:vcard\r\nversion:3.0\r\nfn:Ada\r\nn:;Ada;;;\r\nx-evolution-file-as:Ada\\, L\r\nend:vcard\r\n",
+		"empty lines and a stray one":  "\r\nBEGIN:VCARD\r\nVERSION:3.0\r\n\r\nFN:Ada\r\nN:;Ada;;;\r\nno property\r\n\r\nEND:VCARD\r\n\r\n",
+		"no line break at the end":     "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ada\r\nX-A;P=\"^n\":b\r\nEND:VCARD",
+		"another outside":              "X-OUT:1\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nN:Ada\r\nEND:VCARD\r\nX-OUT:2\r\n",
+		"2.1 with bare types":          "BEGIN:VCARD\r\nVERSION:2.1\r\nN:Lovelace;Ada\r\nFN:Ada\r\nTEL;CELL;PREF:1\r\nADR;HOME;ENCODING=QUOTED-PRINTABLE:;;1 Main=20=\r\nSt;London\r\nX-IRMC-LUID:7\r\nEND:VCARD\r\n",
+		"a photo folded by its writer": "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nN:;Ada;;;\r\nPHOTO;TYPE=JPEG;ENCODING=b:/9j/\r\n  4AAQ\r\n  SkZJ\r\nitem1.X-ABRELATEDNAMES:Bo\r\nitem1.X-ABLabel:_$!<Friend>!$_\r\nEND:VCARD\r\n",
+		"4.0 with groups":              "BEGIN:VCARD\r\nVERSION:4.0\r\nFN;ALTID=1;LANGUAGE=en:Ada\r\nFN;ALTID=1;LANGUAGE=da:Ada L\r\nG1.TEL;VALUE=uri;TYPE=\"voice,home\":tel:+1;ext=2\r\nG1.X-NOTE:x\r\nCLIENTPIDMAP:1;urn:uuid:5\r\nRELATED;TYPE=friend:urn:uuid:6\r\nEND:VCARD\r\n",
+	}
+}
+
+func TestWhatACardHasAndNobodyEditedStaysByteForByte(t *testing.T) {
+	for name, text := range odd() {
+		file, err := ReadFile([]byte(text))
+		if err != nil || len(file.Cards) != 1 {
+			t.Fatalf("%s: %d cards, %v", name, len(file.Cards), err)
+		}
+		c := file.Cards[0]
+		if got, err := file.With(0, c); err != nil || string(got) != text {
+			t.Errorf("%s: untouched it is\n%q, %v; want\n%q", name, got, err, text)
+		}
+		c.Title = "Analyst"
+		got, err := file.With(0, c)
+		brk := "\r\n"
+		if !strings.Contains(text, brk) {
+			brk = "\n"
+		}
+		if left := strings.Replace(string(got), "TITLE:Analyst"+brk, "", 1); err != nil || left != text {
+			t.Errorf("%s: with a title it is\n%q, %v; want one line more than\n%q", name, got, err, text)
+		}
+	}
+}
+
+func TestAFileOfSeveralCardsKeepsTheOthers(t *testing.T) {
+	a, b := "BEGIN:VCARD\nVERSION:3.0\nFN:A\nN:A\nEND:VCARD\n\n", "BEGIN:VCARD\r\nversion:2.1\r\nN:B\r\nEND:VCARD"
+	file, err := ReadFile([]byte(a + b))
+	if err != nil || len(file.Cards) != 2 {
+		t.Fatal(file, err)
+	}
+	c := file.Cards[1]
+	c.Title = "x"
+	if got, err := file.With(1, c); err != nil || string(got) != a+strings.Replace(b, "END:", "FN:B\r\nTITLE:x\r\nEND:", 1) {
+		t.Errorf("the second changed: %q, %v", got, err)
+	}
+	if got := string(file.Without(0)); got != b {
+		t.Errorf("without the first it is %q", got)
+	}
+	if _, err := file.With(0, Card{}); !errors.Is(err, ErrCard) {
+		t.Errorf("a card of no name in it: %v", err)
 	}
 }
 

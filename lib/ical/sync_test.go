@@ -128,7 +128,7 @@ func TestChangesToAnEventAreMergedByProperty(t *testing.T) {
 
 func TestTheNewestCounterIsKept(t *testing.T) {
 	got, ok := Rules{}.Merge(synced(), synced("SEQUENCE:9", "SUMMARY:x"), synced("SEQUENCE:10", "DTSTAMP:20260202T000000Z"))
-	if !ok || !strings.Contains(got.Data, "SEQUENCE:10\r\n") || !strings.Contains(got.Data, "DTSTAMP:20260202T000000Z\r\n") {
+	if !ok || !strings.Contains(got.Data, "SEQUENCE:10\n") || !strings.Contains(got.Data, "DTSTAMP:20260202T000000Z\n") {
 		t.Fatalf("%v\n%s", ok, got.Data)
 	}
 }

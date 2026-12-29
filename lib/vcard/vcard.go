@@ -4,6 +4,7 @@
 package vcard
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/encoding/htmlindex"
 
@@ -25,8 +27,9 @@ func Is(b []byte) bool { return contentline.Begins(b, compCard) }
 type Version string
 
 // The versions. A new card that names none is of V3, which every server and
-// address book takes.
+// address book takes; one of V2 is only ever read, and changed as such.
 const (
+	V2 Version = "2.1"
 	V3 Version = "3.0"
 	V4 Version = "4.0"
 )
@@ -121,11 +124,18 @@ func (c Card) Includes(d Card) bool {
 	return uid != "" && slices.ContainsFunc(c.Members, func(m string) bool { return strings.EqualFold(withoutScheme(m, uidScheme), uid) })
 }
 
-// Read reads the cards of a file, in order.
-func Read(b []byte) ([]Card, error) {
-	root, faults, err := contentline.Parse(b)
+// File is a file of cards, in order.
+type File struct {
+	Cards []Card
+
+	data []byte
+}
+
+// ReadFile reads a file.
+func ReadFile(b []byte) (File, error) {
+	root, faults, err := contentline.ParseKept(b)
 	if err != nil {
-		return nil, fmt.Errorf("vcard: %w", err)
+		return File{}, fmt.Errorf("vcard: %w", err)
 	}
 	unclosed := map[*contentline.Component]error{}
 	for _, f := range faults {
@@ -134,12 +144,41 @@ func Read(b []byte) ([]Card, error) {
 		}
 	}
 	comps := root.Named(compCard)
-	cards := make([]Card, len(comps))
+	f := File{Cards: make([]Card, len(comps)), data: b}
 	for i, c := range comps {
-		cards[i] = cardOf(c)
-		cards[i].Err = unclosed[c]
+		f.Cards[i] = cardOf(c)
+		f.Cards[i].Err = unclosed[c]
 	}
-	return cards, nil
+	return f, nil
+}
+
+// Read reads the cards of a file, in order.
+func Read(b []byte) ([]Card, error) {
+	f, err := ReadFile(b)
+	return f.Cards, err
+}
+
+// With is the file with c for its card at i, and all else as it was.
+func (f File) With(i int, c Card) ([]byte, error) {
+	if f.Cards[i].from == c.from && c.unchanged() {
+		return f.data, nil
+	}
+	b, err := Encode(c)
+	if err != nil {
+		return nil, err
+	}
+	if _, to := f.Cards[i].from.Span(); !bytes.HasSuffix(f.data[:to], []byte("\n")) {
+		b = bytes.TrimRight(b, "\r\n")
+	}
+	return f.instead(i, b), nil
+}
+
+// Without is the file without its card at i.
+func (f File) Without(i int) []byte { return f.instead(i, nil) }
+
+func (f File) instead(i int, b []byte) []byte {
+	at, to := f.Cards[i].from.Span()
+	return slices.Concat(f.data[:at], b, f.data[to:])
 }
 
 // cardOf reads a VCARD, which it keeps.
@@ -154,8 +193,8 @@ func cardOf(from *contentline.Component) Card {
 		Title: text(propTitle), Note: text(propNote), Nicknames: listed(c, propNickname), Categories: listed(c, contentline.PropCategories),
 		Emails: fields(c, emails()), Phones: fields(c, phones()), Links: fields(c, links()), from: from,
 	}
-	if text(contentline.PropVersion) == string(V4) {
-		card.Version = V4
+	if v := Version(text(contentline.PropVersion)); v == V2 || v == V4 {
+		card.Version = v
 	}
 	if l, ok := c.Prop(propName); ok {
 		card.Name = nameOf(l.Value)
@@ -295,7 +334,7 @@ func decoded(c *contentline.Component) *contentline.Component {
 func encoded(l contentline.Line) bool { return l.QuotedPrintable() || l.Param(paramCharset) != "" }
 
 // decodedLine is l decoded, or as it is where what it says of its encoding is
-// not so.
+// not so. Unless it is changed it is still written as it was.
 func decodedLine(l contentline.Line) contentline.Line {
 	value, plain := []byte(l.Value), l.WithParam(paramCharset)
 	if l.QuotedPrintable() {
@@ -315,7 +354,39 @@ func decodedLine(l contentline.Line) contentline.Line {
 		}
 	}
 	plain.Value = strings.NewReplacer("\r\n", `\n`, "\n", `\n`).Replace(string(value))
-	return plain
+	return l.Reads(plain)
+}
+
+// encodedLine is l as version 2.1 has it: what is no plain ASCII or has a line
+// break in it quoted-printable, and each type for itself.
+func encodedLine(l contentline.Line) contentline.Line {
+	if l.Base64() {
+		l = l.WithParam(contentline.ParamEncoding, valueBase64)
+	}
+	if strings.EqualFold(l.Param(contentline.ParamValue), valueURI) {
+		l = l.WithParam(contentline.ParamValue, valueURL)
+	}
+	var params []contentline.Param
+	for _, p := range l.Params {
+		for _, v := range p.Values {
+			params = append(params, contentline.Param{Name: p.Name, Values: []string{v}})
+		}
+	}
+	l.Params = params
+	if !strings.Contains(l.Value, `\n`) && !strings.ContainsFunc(l.Value, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return l
+	}
+	var value strings.Builder
+	text := strings.NewReplacer(`\\`, `\\`, `\n`, "\r\n").Replace(l.Value)
+	for i := range len(text) {
+		if b := text[i]; b < ' ' || b == '=' || b >= 0x7f {
+			fmt.Fprintf(&value, "=%02X", b)
+		} else {
+			value.WriteByte(b)
+		}
+	}
+	l.Value = value.String()
+	return l.WithParam(paramCharset, charsetUTF8).WithParam(contentline.ParamEncoding, contentline.QuotedPrintable)
 }
 
 // ErrCard is a card that cannot be written.
@@ -328,10 +399,10 @@ func (c *Card) check() error {
 		return fmt.Errorf("%w: %q: %w", ErrCard, c.UID, c.Err)
 	case c.DisplayName() == "":
 		return refused("it has no name")
-	case c.Version != "" && c.Version != V3 && c.Version != V4:
-		return refused("version " + string(c.Version))
 	case c.from != nil && c.Version != cardOf(c.from).Version:
 		return refused("it was read in another version than " + string(c.Version))
+	case c.from == nil && c.Version != "" && c.Version != V3 && c.Version != V4:
+		return refused("version " + string(c.Version))
 	case len(c.Members) > 0 && c.Kind != Group:
 		return refused("it has members and is no group")
 	case !c.Birthday.valid() || !c.Anniversary.valid():
@@ -344,6 +415,9 @@ func (c *Card) check() error {
 func Encode(cards ...Card) ([]byte, error) {
 	var out []byte
 	for _, c := range cards {
+		if len(out) > 0 && out[len(out)-1] != '\n' {
+			out = append(out, "\r\n"...)
+		}
 		if c.Err != nil || !c.unchanged() {
 			if err := c.check(); err != nil {
 				return nil, fmt.Errorf("vcard: %w", err)
@@ -377,7 +451,7 @@ func (c *Card) written() *contentline.Component {
 	was := Card{}
 	out := &contentline.Component{Name: compCard, Lines: []contentline.Line{{Name: contentline.PropVersion, Value: string(version)}}}
 	if c.from != nil {
-		was, out = cardOf(c.from), current(c.from)
+		was, out = cardOf(c.from), decoded(c.from).Clone()
 	}
 	for _, p := range [...]struct{ name, was, now string }{
 		{propUID, was.UID, c.UID},
@@ -421,22 +495,36 @@ func (c *Card) written() *contentline.Component {
 		}
 		out.SetValue(propModified, modified)
 	}
+	if version == V2 {
+		for i, l := range out.Lines {
+			if _, kept := l.Original(); !kept {
+				out.Lines[i] = encodedLine(l)
+			}
+		}
+	}
 	return out
 }
 
-// current is a copy of c decoded, and in version 3 where it is of 2.1.
-func current(c *contentline.Component) *contentline.Component {
-	c = decoded(c).Clone()
-	if version := c.Text(contentline.PropVersion); version == string(V3) || version == string(V4) {
+// Modern is the card as version 3 has it where it is of 2.1, which no server
+// takes, or else as it is.
+func (c Card) Modern() Card {
+	if c.Version != V2 || c.from == nil {
 		return c
 	}
-	c.SetValue(contentline.PropVersion, string(V3))
-	for i, l := range c.Lines {
+	from := decoded(c.from).Clone()
+	from.SetValue(contentline.PropVersion, string(V3))
+	for i, l := range from.Lines {
 		if l.Base64() {
-			c.Lines[i] = l.WithParam(contentline.ParamEncoding, valueBinary)
+			l = l.WithParam(contentline.ParamEncoding, valueBinary)
 		}
+		from.Lines[i] = contentline.Line{Group: l.Group, Name: l.Name, Params: l.Params, Value: l.Value}
 	}
-	return c
+	if _, ok := from.Prop(propName); !ok {
+		from.SetValue(propName, contentline.Join(c.Name.parts(), ';'))
+	}
+	modern := c
+	modern.Version, modern.from = V3, from
+	return modern
 }
 
 // writeNames writes the card's names in their parts, and what it lists.
@@ -447,7 +535,7 @@ func (c *Card) writeNames(out *contentline.Component, was Card, version Version)
 		out.Set(name, l.WithParam(paramSortAs))
 	}
 	_, hasName := out.Prop(propName)
-	if c.Name != was.Name || !hasName && version == V3 {
+	if c.Name != was.Name || !hasName && version != V4 {
 		parts(propName, c.Name.parts())
 	}
 	if c.Organization != was.Organization || !slices.Equal(c.Units, was.Units) {

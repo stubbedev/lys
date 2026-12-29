@@ -48,7 +48,7 @@ func (Rules) Merge(base, local, remote itemsync.Content) (itemsync.Content, bool
 
 // Copy implements itemsync.Rules.
 func (Rules) Copy(c itemsync.Content, id itemsync.ID) itemsync.Content {
-	root, _, err := contentline.Parse([]byte(c.Data))
+	root, _, err := contentline.ParseKept([]byte(c.Data))
 	if err != nil {
 		return c
 	}

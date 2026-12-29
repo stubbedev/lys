@@ -69,7 +69,7 @@ func MergeFile(base, local, remote string, g Grammar) (string, bool) {
 func parseAll(files ...string) ([]*Component, bool) {
 	out := make([]*Component, len(files))
 	for i, f := range files {
-		root, _, err := Parse([]byte(f))
+		root, _, err := ParseKept([]byte(f))
 		if err != nil {
 			return nil, false
 		}
@@ -319,7 +319,7 @@ func (m merge) component(base, local, remote *Component) (*Component, bool) {
 		chosen[c.part] = clauses
 		order = append(order, c.part)
 	}
-	return &Component{Name: remote.Name, Lines: lines(r, order, chosen), Kids: kids}, true
+	return &Component{Name: remote.Name, Lines: lines(r, order, chosen), Kids: kids, begin: remote.begin, end: remote.end, brk: remote.brk}, true
 }
 
 // lines are the clauses chosen for each part: where remote has the part's

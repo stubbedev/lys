@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/itemsync"
 )
@@ -126,7 +127,7 @@ func (r *Remote) one(ctx context.Context, href dav.Href) (*itemsync.Item, error)
 
 // Create implements itemsync.Remote.
 func (r *Remote) Create(ctx context.Context, name itemsync.Name, c itemsync.Content) (itemsync.Item, error) {
-	item := dav.Item{Href: r.href(name), ContentType: r.kind.UploadType(), Data: []byte(c.Data)}
+	item := dav.Item{Href: r.href(name), ContentType: r.kind.UploadType(), Data: contentline.Sent(c.Data)}
 	etag, err := r.client.Create(ctx, r.col.URL, item)
 	if errors.Is(err, dav.ErrNotFound) {
 		return itemsync.Item{}, fmt.Errorf("%w: the collection is gone: %w", itemsync.ErrRefused, err)
@@ -136,7 +137,7 @@ func (r *Remote) Create(ctx context.Context, name itemsync.Name, c itemsync.Cont
 
 // Replace implements itemsync.Remote.
 func (r *Remote) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
-	item := dav.Item{Href: dav.Href(at.Ref), ETag: dav.ETag(at.ETag), ContentType: r.kind.UploadType(), Data: []byte(c.Data)}
+	item := dav.Item{Href: dav.Href(at.Ref), ETag: dav.ETag(at.ETag), ContentType: r.kind.UploadType(), Data: contentline.Sent(c.Data)}
 	etag, err := r.client.Replace(ctx, r.col.URL, item)
 	return r.written(ctx, item, etag, err)
 }

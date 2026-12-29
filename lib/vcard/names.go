@@ -42,7 +42,10 @@ const (
 
 	valueText          = "text"
 	valueURI           = "uri"
+	valueURL           = "url"
 	valueBinary        = "b"
+	valueBase64        = "BASE64"
+	charsetUTF8        = "UTF-8"
 	valueMostPreferred = "1"
 	typePreferred      = "pref"
 

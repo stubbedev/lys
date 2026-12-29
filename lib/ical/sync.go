@@ -128,7 +128,7 @@ const (
 // Copy implements itemsync.Rules. A server that writes to the people an
 // entry has does not write to them about a copy.
 func (Rules) Copy(c itemsync.Content, id itemsync.ID) itemsync.Content {
-	root, _, err := contentline.Parse([]byte(c.Data))
+	root, _, err := contentline.ParseKept([]byte(c.Data))
 	if err != nil {
 		return c
 	}

@@ -80,3 +80,12 @@ func TestACopyIsACardOfItsOwn(t *testing.T) {
 		t.Fatalf("%+v, %v\n%s", cards, err, got.Data)
 	}
 }
+
+func TestAMergedCardIsWrittenAsTheServerHadIt(t *testing.T) {
+	const base = "begin:vcard\nversion:3.0\nfn:Ada\nx-odd;x=\"a,b\":kept \nend:vcard\n"
+	local, remote := strings.Replace(base, "fn:Ada\n", "fn:Ada\nTITLE:Analyst\n", 1), strings.Replace(base, "version", "note:folded\n  here\nversion", 1)
+	got, ok := Rules{}.Merge(itemsync.Content{Data: base}, itemsync.Content{Data: local}, itemsync.Content{Data: remote})
+	if want := strings.Replace(remote, "end:", "TITLE:Analyst\nend:", 1); !ok || got.Data != want {
+		t.Errorf("merged %v it is\n%q, want\n%q", ok, got.Data, want)
+	}
+}

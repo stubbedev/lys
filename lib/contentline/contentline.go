@@ -58,6 +58,33 @@ type Line struct {
 	Group, Name string
 	Params      []Param
 	Value       string
+
+	kept *kept
+}
+
+// kept is how a file had a line, and what the line was then.
+type kept struct {
+	line Line
+	text string
+}
+
+// Original is l as its file had it, false for one that is of none or that was
+// changed since.
+func (l Line) Original() (string, bool) {
+	if l.kept == nil || !l.Equal(l.kept.line) {
+		return "", false
+	}
+	return l.kept.text, true
+}
+
+// Reads is m, what l says in another way: it is written as the file had l until
+// it is changed.
+func (l Line) Reads(m Line) Line {
+	m.kept = nil
+	if text, ok := l.Original(); ok {
+		m.kept = &kept{line: m, text: text}
+	}
+	return m
 }
 
 // Param is the values of the line's parameters named name, joined by commas,
@@ -104,7 +131,15 @@ type Component struct {
 	Name  string
 	Lines []Line
 	Kids  []*Component
+
+	// begin and end are its first and last line as its file had them, and
+	// brk what ended them; at and to are where in the file it was.
+	begin, end, brk string
+	at, to          int
 }
+
+// Span is where in the file ParseKept read the component begins and ends.
+func (c *Component) Span() (at, to int) { return c.at, c.to }
 
 // Prop is the component's first line named name, false for none.
 func (c *Component) Prop(name string) (Line, bool) {
@@ -182,7 +217,7 @@ func (c *Component) SetValue(name, value string) {
 
 // Clone is a copy that shares nothing Set or a change of Kids writes to.
 func (c *Component) Clone() *Component {
-	out := &Component{Name: c.Name, Lines: slices.Clone(c.Lines)}
+	out := &Component{Name: c.Name, Lines: slices.Clone(c.Lines), begin: c.begin, end: c.end, brk: c.brk, at: c.at, to: c.to}
 	if c.Kids != nil {
 		out.Kids = make([]*Component, len(c.Kids))
 		for i, k := range c.Kids {
@@ -203,7 +238,14 @@ type Fault struct {
 // its lines unfolded, each component closed by its END, by the END of
 // one around it, or by the end of the file. What is wrong with it is told of
 // in the faults; a line that is no content line is kept, without a name.
-func Parse(b []byte) (*Component, []Fault, error) {
+func Parse(b []byte) (*Component, []Fault, error) { return parse(string(b), false) }
+
+// ParseKept is Parse that has the components written again as the file had
+// them: a line nobody changed is written byte for byte as it was, and a new one
+// ends as those of the file do.
+func ParseKept(b []byte) (*Component, []Fault, error) { return parse(string(b), true) }
+
+func parse(data string, keep bool) (*Component, []Fault, error) {
 	root := &Component{}
 	stack := []*Component{root}
 	var faults []Fault
@@ -213,8 +255,8 @@ func Parse(b []byte) (*Component, []Fault, error) {
 		}
 	}
 	count := 0
-	for _, raw := range unfold(string(b)) {
-		raw = strings.TrimLeft(raw, " \t\r"+byteOrderMark)
+	for _, whole := range unfold(data) {
+		raw := strings.TrimLeft(whole.text, " \t\r"+byteOrderMark)
 		if quotedHead(raw) {
 			raw = strings.TrimRight(raw, "=\r")
 		}
@@ -234,13 +276,16 @@ func Parse(b []byte) (*Component, []Fault, error) {
 		switch {
 		case err != nil:
 			faults = append(faults, Fault{top, err})
-			top.Lines = append(top.Lines, Line{Value: raw})
+			top.Lines = append(top.Lines, whole.keeps(Line{Value: raw}, keep))
 		case structural && l.Name == beginName:
 			count++
 			if count > maxComponents || len(stack) > MaxDepth {
 				return nil, nil, fmt.Errorf("%w: a file of more than %d components, or nested deeper than %d", ErrTooLarge, maxComponents, MaxDepth)
 			}
 			c := &Component{Name: name}
+			if keep {
+				c.begin, c.brk, c.at, c.to = whole.source, lineBreak(whole.source), whole.at, len(data)
+			}
 			top.Kids = append(top.Kids, c)
 			stack = append(stack, c)
 		case structural:
@@ -253,21 +298,27 @@ func Parse(b []byte) (*Component, []Fault, error) {
 				continue
 			}
 			unclosed(stack[i+1:])
+			if keep {
+				stack[i].end = whole.source
+				for _, c := range stack[i:] {
+					c.to = whole.at + len(whole.source)
+				}
+			}
 			stack = stack[:i]
 		default:
 			if top == root {
 				faults = append(faults, Fault{top, fmt.Errorf("%w: %s", ErrStray, raw)})
 			}
-			top.Lines = append(top.Lines, l)
+			top.Lines = append(top.Lines, whole.keeps(l, keep))
 		}
 	}
 	unclosed(stack[1:])
 	return root, faults, nil
 }
 
-// quotedPrintable is the encoding vCard 2.1 gives a value whose lines it
+// QuotedPrintable is the encoding vCard 2.1 gives a value whose lines it
 // breaks softly.
-const quotedPrintable = "QUOTED-PRINTABLE"
+const QuotedPrintable = "QUOTED-PRINTABLE"
 
 // The properties and parameters that calendars and contacts both have:
 // ParamEncoding names a value's encoding, ParamType is what a parameter without
@@ -290,7 +341,7 @@ const (
 
 // QuotedPrintable reports a value encoded as quoted-printable.
 func (l Line) QuotedPrintable() bool {
-	return strings.EqualFold(l.Param(ParamEncoding), quotedPrintable)
+	return strings.EqualFold(l.Param(ParamEncoding), QuotedPrintable)
 }
 
 // Base64 reports a value encoded in base64, as vCard 2.1 or 3.0 name it.
@@ -303,7 +354,7 @@ func (l Line) Base64() bool {
 // its first colon.
 func quotedHead(text string) bool {
 	head, _, _ := strings.Cut(text, ":")
-	return strings.Contains(strings.ToUpper(head), quotedPrintable)
+	return strings.Contains(strings.ToUpper(head), QuotedPrintable)
 }
 
 // logicalLine is a line gathered from its folds: whether the colon that
@@ -315,14 +366,14 @@ type logicalLine struct {
 }
 
 func (l *logicalLine) add(fold string) {
-	unread := max(0, len(l.text)-2*len(quotedPrintable))
+	unread := max(0, len(l.text)-2*len(QuotedPrintable))
 	l.text = append(l.text, fold...)
 	if l.headed {
 		return
 	}
 	var head []byte
 	head, _, l.headed = bytes.Cut(l.text[unread:], []byte{':'})
-	l.quoted = l.quoted || bytes.Contains(bytes.ToUpper(head), []byte(quotedPrintable))
+	l.quoted = l.quoted || bytes.Contains(bytes.ToUpper(head), []byte(QuotedPrintable))
 }
 
 // takes adds raw to the line if it continues it, and reports whether it did:
@@ -343,24 +394,56 @@ func (l *logicalLine) takes(raw string) bool {
 	return true
 }
 
+// unfolded is a logical line: its text, and what the file has for it, from at.
+type unfolded struct {
+	text, source string
+	at           int
+}
+
+// keeps is l, read from u, with what the file has for it if keep.
+func (u unfolded) keeps(l Line, keep bool) Line {
+	if keep {
+		l.kept = &kept{line: l, text: u.source}
+	}
+	return l
+}
+
+const crlf = "\r\n"
+
+// lineBreak is what ends the first line of source.
+func lineBreak(source string) string {
+	line, _, ok := strings.Cut(source, "\n")
+	if ok && !strings.HasSuffix(line, "\r") {
+		return "\n"
+	}
+	return crlf
+}
+
 // unfold is data's logical lines, its empty ones left out.
-func unfold(data string) []string {
-	var lines []string
+func unfold(data string) []unfolded {
+	var lines []unfolded
 	var cur logicalLine
-	open := false
-	for raw := range strings.Lines(strings.TrimLeft(data, "\r\n")) {
-		raw = strings.TrimRight(raw, "\r\n")
+	pos := len(data) - len(strings.TrimLeft(data, crlf))
+	from, open := pos, false
+	take := func() {
+		lines = append(lines, unfolded{text: string(cur.text), source: data[from:pos], at: from})
+	}
+	for whole := range strings.Lines(data[pos:]) {
+		raw := strings.TrimRight(whole, crlf)
 		if open {
 			if cur.takes(raw) {
+				pos += len(whole)
 				continue
 			}
-			lines = append(lines, string(cur.text))
+			take()
 		}
+		from = pos
 		cur, open = logicalLine{text: cur.text[:0]}, true
 		cur.add(raw)
+		pos += len(whole)
 	}
 	if open {
-		lines = append(lines, string(cur.text))
+		take()
 	}
 	return lines
 }
@@ -442,7 +525,7 @@ func ParseLine(line string) (Line, error) {
 
 // encodes reports the name of an encoding, which vCard 2.1 gives bare.
 func encodes(name string) bool {
-	return slices.ContainsFunc([]string{quotedPrintable, "BASE64", "7BIT", "8BIT"}, func(e string) bool { return strings.EqualFold(e, name) })
+	return slices.ContainsFunc([]string{QuotedPrintable, "BASE64", "7BIT", "8BIT"}, func(e string) bool { return strings.EqualFold(e, name) })
 }
 
 // paramText is a parameter's value with its escapes (RFC 6868) undone.

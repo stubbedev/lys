@@ -31,7 +31,11 @@ func TestUnfoldingJoinsFoldsAndSoftBreaks(t *testing.T) {
 		{"an encoding folded in two", "N;QUOTED-PRIN\n TABLE:a=\nb", []string{"N;QUOTED-PRINTABLE:ab"}},
 		{"an encoding named past the head", "N:QUOTED-PRINTABLE=\nB:2", []string{"N:QUOTED-PRINTABLE=", "B:2"}},
 	} {
-		if got := unfold(c.data); !slices.Equal(got, c.want) {
+		var got []string
+		for _, l := range unfold(c.data) {
+			got = append(got, l.text)
+		}
+		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -45,7 +49,7 @@ func TestUnfoldingCopiesALongLineAFixedNumberOfTimes(t *testing.T) {
 	} {
 		for _, pieces := range []int{500, 2000} {
 			data := c.head + strings.Repeat(strings.Repeat("A", 74)+c.sep, pieces)
-			var lines []string
+			var lines []unfolded
 			got := testbuild.Allocated(func() { lines = unfold(data) }).Bytes
 			if len(lines) != 1 || got > uint64(copies*len(data)) {
 				t.Errorf("%s: %d pieces of %d bytes are %d lines and took %d bytes", c.name, pieces, len(data), len(lines), got)
@@ -232,4 +236,30 @@ func FuzzReadWriteRead(f *testing.F) {
 			t.Fatalf("%q is written %q, which reads as another tree: %v", data, text, err)
 		}
 	})
+}
+
+func TestWhatNobodyChangedIsWrittenAsItsFileHadIt(t *testing.T) {
+	const file = "begin:A\nx;p=\"1\":folded\n  here \nbegin:B\nY:1\nend:B\nEND:a\n"
+	root, _, err := ParseKept([]byte(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(root.Encode()); got != file {
+		t.Errorf("untouched it is %q, want %q", got, file)
+	}
+	a := root.Kids[0]
+	a.Set("Z", Line{Name: "Z", Value: "new"})
+	a.Kids[0].SetValue("Y", "2")
+	if got, want := string(root.Encode()), "begin:A\nx;p=\"1\":folded\n  here \nZ:new\nbegin:B\nY:2\nend:B\nEND:a\n"; got != want {
+		t.Errorf("changed it is %q, want %q", got, want)
+	}
+	if root, _, err = Parse([]byte(file)); err != nil || strings.Contains(string(root.Encode()), "begin") {
+		t.Errorf("Parse keeps how a file had it: %q, %v", root.Encode(), err)
+	}
+}
+
+func TestSentEndsEachLineByCRLF(t *testing.T) {
+	if got := string(Sent("A:1\nB:2\r\nC:3")); got != "A:1\r\nB:2\r\nC:3" {
+		t.Errorf("%q", got)
+	}
 }

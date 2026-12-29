@@ -26,7 +26,7 @@ type Fields map[string]string
 func ParseFields(c itemsync.Content) Fields {
 	f := Fields{}
 	for line := range strings.Lines(c.Data) {
-		k, v, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "=")
+		k, v, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "=")
 		f[k] = v
 	}
 	return f
