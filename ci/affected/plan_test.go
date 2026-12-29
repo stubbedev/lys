@@ -1265,16 +1265,17 @@ func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *t
 func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
 	root := writeTree(map[string]string{
 		"a/packaging/debian/control.in": "Package: lys-a\nDepends:\n ${misc:Depends},\n lys-b (= @VERSION@)\nRecommends:\n lys-c\n",
-		"b/packaging/debian/control.in": "Package: lys-b\nDescription: no\n lys-c\n",
+		"b/packaging/debian/control.in": "Package: lys-b\nDepends:\n lys-f\nDescription: no\n lys-c\n",
+		"f/packaging/debian/control.in": "Package: lys-f\n",
 		"c/packaging/debian/control.in": "Package: lys-c\nDepends: ${misc:Depends}\n",
 	})
 	cfg := Config{
-		Components:    map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "d": {}},
+		Components:    map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "d": {}, "f": {Package: true}},
 		PackageInputs: []string{"{component}/packaging/"},
 		dist:          map[string][]string{"b": {"b/cmd/b/"}},
 	}
 	var err error
-	if cfg.packageDependencies, err = packageDependencies(root, cfg); err != nil || !reflect.DeepEqual(cfg.packageDependencies, map[string][]string{"a": {"b"}}) {
+	if cfg.packageDependencies, err = packageDependencies(root, cfg); err != nil || !reflect.DeepEqual(cfg.packageDependencies, map[string][]string{"a": {"b", "f"}, "b": {"f"}}) {
 		t.Fatalf("packageDependencies = %v, %v", cfg.packageDependencies, err)
 	}
 	for file, want := range map[string][]string{
@@ -1283,8 +1284,9 @@ func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
 		"b/cmd/b/b.go":  {"a", "b"},
 		"b/b.go":        {},
 		"c/packaging/x": {"c"},
+		"f/packaging/x": {"a", "b", "f"},
 	} {
-		if got := plan(cfg, []string{"a", "b", "c", "d"}, []string{file}).Packages; !slices.Equal(got, want) {
+		if got := plan(cfg, []string{"a", "b", "c", "d", "f"}, []string{file}).Packages; !slices.Equal(got, want) {
 			t.Errorf("a change to %s packages %v, want %v", file, got, want)
 		}
 	}

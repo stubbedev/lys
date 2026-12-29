@@ -208,9 +208,18 @@ build component archive version $format="":
     esac
 
 # The other components whose packages component's cannot be installed without,
-# one a line, as the Depends of its packaging/debian/control.in names them.
+# one a line, as the Depends of packaging/debian/control.in names them, with
+# those that they depend on themselves.
+[script("bash")]
 dependencies component:
-    @sed -n '/^Depends:/,/^[^ ]/s/^ lys-\([a-z]*\).*/\1/p' "../{{ component }}/packaging/debian/control.in"
+    set -euo pipefail
+    all=("{{ component }}")
+    for ((i = 0; i < ${#all[@]}; i++)); do
+        while read -r dependency; do
+            [[ " ${all[*]} " == *" ${dependency} "* ]] || all+=("${dependency}")
+        done < <(sed -n '/^Depends:/,/^[^ ]/s/^ lys-\([a-z]*\).*/\1/p' "../${all[i]}/packaging/debian/control.in")
+    done
+    printf '%s\n' "${all[@]:1}"
 
 # Build the archives of the components component's packages depend on, in
 # component's dev shell.
@@ -236,7 +245,8 @@ dependency-packages component version format:
 
 # Install a .deb or .rpm that build made with the system's package manager (as
 # root), the first step of every component's smoke test, and with it the
-# packages of other components it depends on, which dependency-packages made.
+# packages of other components it and they depend on, which
+# dependency-packages made.
 [script("bash")]
 install package:
     set -euo pipefail
@@ -244,25 +254,28 @@ install package:
     file="${package##*/}"
     case "${package}" in
     *.deb)
-        requires="$(dpkg-deb -f "${package}" Depends)"
         name="${file%%_*}"
+        requires() { dpkg-deb -f "$1" Depends; }
         installer=(apt-get install -y --no-install-recommends)
         ;;
     *.rpm)
-        requires="$(rpm -qp --requires "${package}")"
         name="$(rpm -qp --qf '%{NAME}' "${package}")"
+        requires() { rpm -qp --requires "$1"; }
         installer=(dnf -y --setopt=install_weak_deps=False install)
         ;;
     *) echo "not a .deb or .rpm: ${package}" >&2; exit 1 ;;
     esac
     packages=("${package}")
     built_in="${package#"$(readlink -f "../${name#lys-}")"/}"
-    while [[ ${requires} =~ (^|[[:space:],])lys-([a-z]+)(.*)$ ]]; do
-        component="${BASH_REMATCH[2]}"
-        requires="${BASH_REMATCH[3]}"
-        built="$(readlink -f "../${component}")/${built_in%/*}/lys-${component}${file#"${name}"}"
-        [[ -f ${built} ]] || { echo "${file} depends on lys-${component}, which is not at ${built}: build it with packaging::dependency-packages" >&2; exit 1; }
-        packages+=("${built}")
+    for ((i = 0; i < ${#packages[@]}; i++)); do
+        required="$(requires "${packages[i]}")"
+        while [[ ${required} =~ (^|[[:space:],])lys-([a-z]+)(.*)$ ]]; do
+            component="${BASH_REMATCH[2]}"
+            required="${BASH_REMATCH[3]}"
+            built="$(readlink -f "../${component}")/${built_in%/*}/lys-${component}${file#"${name}"}"
+            [[ -f ${built} ]] || { echo "${packages[i]##*/} depends on lys-${component}, which is not at ${built}: build it with packaging::dependency-packages" >&2; exit 1; }
+            [[ " ${packages[*]} " == *" ${built} "* ]] || packages+=("${built}")
+        done
     done
     "${installer[@]}" "${packages[@]}"
 

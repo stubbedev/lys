@@ -248,7 +248,8 @@ var (
 )
 
 // packageDependencies is, for each packaged component, the components in
-// the Depends of its Debian package, as packaging::dependencies reads them.
+// the Depends of its Debian package and of those, as packaging::dependencies
+// reads them.
 func packageDependencies(tree fs.FS, cfg Config) (map[string][]string, error) {
 	dependencies := map[string][]string{}
 	var errs []error
@@ -271,7 +272,24 @@ func packageDependencies(tree fs.FS, cfg Config) (map[string][]string, error) {
 			dependencies[name] = append(dependencies[name], dependency)
 		}
 	}
-	return dependencies, errors.Join(errs...)
+	return closed(dependencies), errors.Join(errs...)
+}
+
+// closed is needs with, after what each needs, what that needs in turn.
+func closed(needs map[string][]string) map[string][]string {
+	all := make(map[string][]string, len(needs))
+	for name, direct := range needs {
+		reached := slices.Clone(direct)
+		for i := 0; i < len(reached); i++ {
+			for _, further := range needs[reached[i]] {
+				if further != name && !slices.Contains(reached, further) {
+					reached = append(reached, further)
+				}
+			}
+		}
+		all[name] = reached
+	}
+	return all
 }
 
 // slashed are dirs, each with its slash.
