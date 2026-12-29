@@ -126,7 +126,7 @@ type Deps struct {
 	// FileOps moves, copies, trashes and compresses files; nil offers
 	// none of it for the file buffer or selected files.
 	FileOps FileOps
-	// Notes keeps the Markdown notes; nil offers none.
+	// Notes keeps the notes; nil offers none.
 	Notes NoteStore
 	// NoteWindows opens a note in a floating window of its own; nil
 	// offers no Open Note Window.

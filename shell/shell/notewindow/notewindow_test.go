@@ -1,6 +1,7 @@
 package notewindow
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,9 +12,11 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/shell/service/notes"
+	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/notes/notestest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // fakeWindow is a mapped note window: Close runs its OnClosed, as a
@@ -83,11 +86,49 @@ func (f *fakeTimers) fire() int {
 	return ran
 }
 
+// harness is a service of notes and the windows on it. Its goroutines run
+// at once, or, while held, once run runs them.
 type harness struct {
-	store   *notes.Store
+	*notestest.Notes
 	timers  *fakeTimers
 	windows *Windows
 	opened  []*fakeWindow
+	held    bool
+	waiting []func()
+	// refused fails every write.
+	refused error
+}
+
+func (h *harness) Write(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error) {
+	if h.refused != nil {
+		return notesapi.Written{}, h.refused
+	}
+	return h.Notes.Write(ctx, id, from, to)
+}
+
+func (h *harness) run(fn func()) {
+	if h.held {
+		h.waiting = append(h.waiting, fn)
+		return
+	}
+	fn()
+}
+
+func (h *harness) letGo() {
+	h.held = false
+	for _, fn := range h.waiting {
+		fn()
+	}
+	h.waiting = nil
+}
+
+// later has the windows follow the notes as lys-notes' signals do.
+type later struct{ h *harness }
+
+func (s later) Notes(e notesapi.NotesEvent) {
+	if s.h.windows != nil {
+		s.h.windows.Changed(e)
+	}
 }
 
 func newHarness(t *testing.T) *harness {
@@ -96,54 +137,59 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{store: notes.New(filepath.Join(t.TempDir(), "notes"), time.Now), timers: &fakeTimers{}}
+	h := &harness{timers: &fakeTimers{}}
+	h.Notes = notestest.New(t, time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC), later{h})
 	h.windows = New(Deps{
 		Open: func(cfg app.WindowConfig) (Window, error) {
 			w := &fakeWindow{cfg: cfg}
 			h.opened = append(h.opened, w)
 			return w, nil
 		},
-		Store: h.store,
-		After: h.timers.After,
-		Font:  font,
+		Notes:  h,
+		Go:     h.run,
+		Invoke: func(fn func()) { fn() },
+		After:  h.timers.After,
+		Font:   font,
 	})
 	return h
 }
 
-func (h *harness) note(t *testing.T, text string) notes.Note {
-	t.Helper()
-	n, err := h.store.Create(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-func (h *harness) show(path string) error {
-	var got error
-	called := false
-	h.windows.Show(path, func(err error) { got, called = err, true })
-	if !called {
-		return errors.New("shown never ran")
-	}
+func (h *harness) show(id notesapi.ID) error {
+	got := errors.New("shown never ran")
+	h.windows.Show(id, func(err error) { got = err })
 	return got
 }
 
-func (h *harness) shown(t *testing.T, path string) (*fakeWindow, *noteWindow) {
+const note notesapi.ID = "note.md"
+
+// shown is the window of a note of text.
+func (h *harness) shown(t *testing.T, text string) (*fakeWindow, *noteWindow) {
 	t.Helper()
-	if err := h.show(path); err != nil {
+	h.Put(note, text)
+	if err := h.show(note); err != nil {
 		t.Fatal(err)
 	}
-	return h.opened[len(h.opened)-1], h.windows.open[path]
+	return h.opened[len(h.opened)-1], h.windows.open[note]
 }
 
-func (h *harness) onDisk(t *testing.T, path string) string {
+func (h *harness) holds(t *testing.T, id notesapi.ID, want string) {
 	t.Helper()
-	n, err := h.store.Read(path)
-	if err != nil {
-		t.Fatal(err)
+	if got, _ := h.Text(id); got != want {
+		t.Errorf("%s holds %q, want %q", id, got, want)
 	}
-	return n.Text
+}
+
+// typed replaces what the window shows.
+func (n *noteWindow) typed(text string) {
+	n.text.Revise(richtext.ReadMarkdown(text))
+	n.changed()
+}
+
+func (n *noteWindow) says(t *testing.T, key string) {
+	t.Helper()
+	if n.status.Visible() != (key != "") || key != "" && n.status.Text() != shelllocale.T(key) {
+		t.Errorf("the status says %q, shown %t, want %q", n.status.Text(), n.status.Visible(), key)
+	}
 }
 
 func mustParse(t *testing.T, s string) app.Accel {
@@ -157,15 +203,14 @@ func mustParse(t *testing.T, s string) app.Accel {
 
 func TestANoteOpensInAFloatingWindowHoldingItsText(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "# Groceries\n- milk")
-	win, n := h.shown(t, saved.Path)
+	win, n := h.shown(t, "# Groceries\n- milk")
 	if win.cfg.AppID != wmipc.NoteAppID || win.cfg.Title != "Groceries" {
 		t.Errorf("the window is %q titled %q, want lys-wm's note app id and the note's title", win.cfg.AppID, win.cfg.Title)
 	}
-	if n.area.Text() != saved.Text || win.focused != n.area {
-		t.Errorf("the window holds %q, focused %v; want the note's text, focused", n.area.Text(), win.focused)
+	if n.text.Text() != "Groceries\nmilk" || win.focused != n.text {
+		t.Errorf("the window shows %q, focused %v; want the note, focused", n.text.Text(), win.focused)
 	}
-	if !h.windows.Showing(saved.Path) {
+	if !h.windows.Showing(note) {
 		t.Error("the note's window is not known as open")
 	}
 	if ran := h.timers.fire(); ran != 0 {
@@ -175,69 +220,84 @@ func TestANoteOpensInAFloatingWindowHoldingItsText(t *testing.T) {
 
 func TestShowingAnOpenNoteBringsItsWindowToTheFront(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "once")
-	win, _ := h.shown(t, saved.Path)
-	if err := h.show(saved.Path); err != nil {
+	win, _ := h.shown(t, "once")
+	if err := h.show(note); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.opened) != 1 || !slices.Equal(win.tokens, []string{"token"}) {
 		t.Errorf("showing it again opened %d windows and activated with %q, want the one window activated", len(h.opened), win.tokens)
 	}
 	win.activateErr = app.ErrActivationUnavailable
-	if err := h.show(saved.Path); !errors.Is(err, app.ErrActivationUnavailable) {
+	if err := h.show(note); !errors.Is(err, app.ErrActivationUnavailable) {
 		t.Errorf("a window that cannot come to the front showed with %v", err)
 	}
-	other := h.note(t, "twice")
-	h.shown(t, other.Path)
-	if len(h.opened) != 2 {
-		t.Errorf("another note opened %d windows in all, want a window of its own", len(h.opened))
+	h.Put("other.md", "twice")
+	if err := h.show("other.md"); err != nil || len(h.opened) != 2 {
+		t.Errorf("another note opened %d windows in all, %v, want a window of its own", len(h.opened), err)
+	}
+}
+
+func TestANoteShownTwiceBeforeItIsReadHasOneWindow(t *testing.T) {
+	h := newHarness(t)
+	h.Put(note, "once")
+	h.held = true
+	shown := 0
+	for range 2 {
+		h.windows.Show(note, func(err error) {
+			if err == nil {
+				shown++
+			}
+		})
+	}
+	h.letGo()
+	if len(h.opened) != 1 || shown != 2 {
+		t.Errorf("%d windows opened and %d were answered, want one window and both", len(h.opened), shown)
 	}
 }
 
 func TestANoteGoneOpensNoWindow(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "gone")
-	if err := os.Remove(saved.Path); err != nil {
-		t.Fatal(err)
+	if err := h.show("gone.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+		t.Errorf("showing a note gone: %v, want ErrNoSuchNote", err)
 	}
-	if err := h.show(saved.Path); !errors.Is(err, notes.ErrGone) {
-		t.Errorf("showing a note gone: %v, want ErrGone", err)
-	}
-	if len(h.opened) != 0 || h.windows.Showing(saved.Path) {
+	if len(h.opened) != 0 || h.windows.Showing("gone.md") {
 		t.Error("a note gone opened a window")
 	}
 }
 
+func TestANoteLookedAtIsNotWritten(t *testing.T) {
+	const odd = "---\r\na: [b\r\n---\r\n*  x\r\n\r\n\r\n\xff <b>"
+	h := newHarness(t)
+	win, _ := h.shown(t, odd)
+	h.refused = errors.New("nothing is to be written")
+	win.Close()
+	if len(h.timers.armed) != 0 {
+		t.Error("closing a note that was only looked at saved it")
+	}
+	h.holds(t, note, odd)
+}
+
 func TestEditsSaveOnceTheySettleAndAsTheWindowCloses(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "draft")
-	win, n := h.shown(t, saved.Path)
-	n.area.SetCaret(len("draft\n"))
-	n.area.Insert("more")
-	n.area.Insert(" text")
-	if got := h.onDisk(t, saved.Path); got != saved.Text {
-		t.Fatalf("saved %q before the edits settled", got)
-	}
+	win, n := h.shown(t, "draft\n")
+	n.text.SetCaret(len("draft"))
+	n.text.Insert(" more")
+	n.text.Insert(" text")
+	h.holds(t, note, "draft\n")
 	if ran := h.timers.fire(); ran != 1 {
 		t.Fatalf("%d saves ran, want one for both edits", ran)
 	}
-	if got := h.onDisk(t, saved.Path); got != "draft\nmore text" {
-		t.Errorf("saved %q", got)
-	}
-	n.area.SetText("# Renamed")
-	if got := h.onDisk(t, saved.Path); got != "draft\nmore text" {
-		t.Fatalf("saved %q before the edit settled", got)
-	}
+	h.holds(t, note, "draft more text\n")
+	n.typed("# Renamed")
+	h.holds(t, note, "draft more text\n")
 	if !n.key(mustParse(t, "Escape")) || !win.closed {
 		t.Fatal("Escape did not close the window")
 	}
-	if got := h.onDisk(t, saved.Path); got != "# Renamed" {
-		t.Errorf("closing saved %q, want the last edit", got)
-	}
-	if !slices.Equal(win.titles, []string{"draft", "Renamed"}) {
+	h.holds(t, note, "# Renamed")
+	if !slices.Contains(win.titles, "draft more text") {
 		t.Errorf("the window was retitled %q", win.titles)
 	}
-	if h.windows.Showing(saved.Path) {
+	if h.windows.Showing(note) {
 		t.Error("a closed window is still known as open")
 	}
 	if ran := h.timers.fire(); ran != 0 {
@@ -245,44 +305,128 @@ func TestEditsSaveOnceTheySettleAndAsTheWindowCloses(t *testing.T) {
 	}
 }
 
-func TestASaveThatFailsSaysSoAndMakesNoNoteAgain(t *testing.T) {
+func TestWhatIsTypedWhileASaveIsOnItsWayIsSavedAfterIt(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "short-lived")
-	_, n := h.shown(t, saved.Path)
-	if err := h.store.Delete(saved.Path); err != nil {
+	win, n := h.shown(t, "one")
+	h.held = true
+	n.typed("one two")
+	h.timers.fire()
+	n.typed("one two three")
+	win.Close()
+	h.letGo()
+	h.holds(t, note, "one two three")
+}
+
+func TestASaveThatFailsSaysSoAndIsTriedAgain(t *testing.T) {
+	h := newHarness(t)
+	win, n := h.shown(t, "one")
+	h.refused = errors.New("no such service")
+	n.typed("two")
+	h.timers.fire()
+	n.says(t, "note-window-not-saved")
+	win.Close()
+	h.refused = nil
+	h.timers.fire()
+	h.holds(t, note, "two")
+	n.says(t, "")
+}
+
+func TestAnEditMadeElsewhereShowsInTheWindowBesideOnesNotSaved(t *testing.T) {
+	h := newHarness(t)
+	_, n := h.shown(t, "one\n\ntwo\n\nthree\n")
+	n.typed("one\n\ntwo\n\nthree here\n")
+	h.Put(note, "one there\n\ntwo\n\nthree\n")
+	if got := n.text.Document().Markdown(); got != "one there\n\ntwo\n\nthree here\n" {
+		t.Errorf("the window shows %q, want both edits", got)
+	}
+	h.timers.fire()
+	h.holds(t, note, "one there\n\ntwo\n\nthree here\n")
+	n.says(t, "")
+}
+
+func TestEditsOfTheSameLineAreBothKept(t *testing.T) {
+	h := newHarness(t)
+	_, n := h.shown(t, "one\n")
+	n.typed("one here\n")
+	h.Put(note, "one there\n")
+	h.timers.fire()
+	n.says(t, "note-window-both-kept")
+	h.holds(t, note, "one there\n")
+	if n.id == note || !h.windows.Showing(n.id) || h.windows.Showing(note) {
+		t.Fatalf("the window goes on with %s, want a note of its own", n.id)
+	}
+	h.holds(t, n.id, "one here\n")
+	n.typed("one here still\n")
+	h.timers.fire()
+	h.holds(t, note, "one there\n")
+	h.holds(t, n.id, "one here still\n")
+}
+
+func TestTheWindowFollowsItsNoteToAnotherFolder(t *testing.T) {
+	h := newHarness(t)
+	_, n := h.shown(t, "one\n")
+	h.Put("work/other.md", "other")
+	if err := os.Rename(filepath.Join(h.Dir, string(note)), filepath.Join(h.Dir, "work", string(note))); err != nil {
 		t.Fatal(err)
 	}
-	n.area.SetText("typed on")
-	h.timers.fire()
-	if !n.status.Visible() || n.status.Text() != shelllocale.T("note-window-gone") {
-		t.Errorf("the status says %q, shown %t; want that the note is gone", n.status.Text(), n.status.Visible())
+	if err := h.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(saved.Path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the failed save made the note again: %v", err)
+	n.typed("two\n")
+	h.timers.fire()
+	h.holds(t, "work/note.md", "two\n")
+	if _, there := h.Text(note); there {
+		t.Error("the note was made again where it was before")
 	}
 }
 
-func TestTheShortcutsEditTheTextAndOtherKeysPassThrough(t *testing.T) {
+func TestANoteDeletedUnderItsWindowIsSaidSoAndAnEditBringsItBack(t *testing.T) {
 	h := newHarness(t)
-	saved := h.note(t, "buy milk")
-	_, n := h.shown(t, saved.Path)
-	n.area.Select(4, 8)
-	if !n.key(mustParse(t, "ctrl+b")) || n.area.Text() != "buy **milk**\n" {
-		t.Fatalf("Ctrl+B gave %q", n.area.Text())
+	win, n := h.shown(t, "short-lived")
+	if _, err := h.Delete(t.Context(), []notesapi.ID{note}); err != nil {
+		t.Fatal(err)
 	}
-	if text, _ := n.area.SelectedText(); text != "milk" {
-		t.Errorf("after Ctrl+B %q is selected, want the word", text)
+	n.says(t, "note-window-gone")
+	if _, there := h.Text(note); there || win.closed {
+		t.Fatal("the note was made again, or its window closed, with no edit")
 	}
-	if !n.area.Undo() || n.area.Text() != "buy milk\n" {
-		t.Errorf("one undo left %q, want the bold taken back whole", n.area.Text())
+	n.typed("typed on")
+	h.timers.fire()
+	h.holds(t, note, "typed on")
+	n.says(t, "")
+}
+
+// popoverHost opens popovers that nobody sees.
+type popoverHost struct{ widget.SurfaceHost }
+
+func (popoverHost) OpenPopover(_ widget.Boundser, _ widget.Widget, opts widget.PopoverOptions) func() {
+	return opts.OnClosed
+}
+
+func TestEscapeClosesAMenuOfTheTextBeforeTheWindow(t *testing.T) {
+	h := newHarness(t)
+	win, n := h.shown(t, "")
+	widget.SetSurfaceHost(win.cfg.Root, popoverHost{})
+	win.cfg.Root.Arrange(render.Rect{W: width, H: height})
+	r := &widget.Router{Root: win.cfg.Root}
+	if err := r.SetFocus(n.text); err != nil {
+		t.Fatal(err)
 	}
-	n.area.SetCaret(8)
-	if n.key(mustParse(t, "Return")) || n.key(mustParse(t, "ctrl+q")) {
-		t.Error("Enter outside a list or a key of no shortcut was taken")
+	r.Type('/')
+	if !n.key(mustParse(t, "Escape")) || win.closed {
+		t.Fatal("Escape closed the window under a menu")
 	}
-	n.area.SetText("- milk")
-	n.area.SetCaret(6)
-	if !n.key(mustParse(t, "Return")) || n.area.Text() != "- milk\n- " {
-		t.Errorf("Enter in a list gave %q", n.area.Text())
+	if !n.key(mustParse(t, "Escape")) || !win.closed {
+		t.Error("Escape did not close the window")
+	}
+}
+
+func TestOtherKeysPassThrough(t *testing.T) {
+	h := newHarness(t)
+	_, n := h.shown(t, "buy milk")
+	for _, k := range []string{"Return", "ctrl+b", "ctrl+q"} {
+		if n.key(mustParse(t, k)) {
+			t.Errorf("the window took %s from its text", k)
+		}
 	}
 }

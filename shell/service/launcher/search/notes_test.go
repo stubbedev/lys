@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,14 +14,29 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
-	"github.com/stubbedev/lys/shell/service/notes"
+	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/notes/notestest"
 )
 
 var noteClock = time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
 
-func newNoteStore(t *testing.T) *notes.Store {
+func newNoteStore(t *testing.T) *notestest.Notes {
 	t.Helper()
-	return notes.New(filepath.Join(t.TempDir(), "notes"), func() time.Time { return noteClock })
+	return notestest.New(t, noteClock, notestest.Silent{})
+}
+
+// noteStored is the only note of store.
+func noteStored(t *testing.T, store NoteStore) (notesapi.Entry, string) {
+	t.Helper()
+	list, err := store.List(t.Context(), notesapi.View{Kind: notesapi.All}, notesapi.Place{}, notesapi.MaxEntries)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("the notes are %+v, %v, want one", list, err)
+	}
+	text, err := store.Read(t.Context(), list[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list[0], string(text)
 }
 
 func TestNoteSavesWhatFollowsTheWord(t *testing.T) {
@@ -31,9 +47,8 @@ func TestNoteSavesWhatFollowsTheWord(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	closes(t, a.Actions(rows[0])[0].Run(context.Background()))
-	list, err := store.List()
-	if err != nil || len(list) != 1 || list[0].Text != "call the bank about the card\n" {
-		t.Fatalf("saved %+v, %v", list, err)
+	if _, text := noteStored(t, store); text != "call the bank about the card\n" {
+		t.Fatalf("saved %q", text)
 	}
 }
 
@@ -48,10 +63,8 @@ func TestWhatIsNoNoteSavesNothing(t *testing.T) {
 
 func TestNotesListNewNoteThenEachNoteLaidOutInThePreview(t *testing.T) {
 	store := newNoteStore(t)
-	saved, err := store.Create("# Groceries\n- milk\n- bread")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store.Put("Groceries.md", "# Groceries\n- milk\n- bread #shop")
+	saved, text := noteStored(t, store)
 	p := NewNotes(store, Env{}, nil)
 	rows := loaded(t, p)
 	if got, want := answerTitles(rows), []string{shelllocale.T("launcher-note-new"), "Groceries"}; !slices.Equal(got, want) {
@@ -60,18 +73,34 @@ func TestNotesListNewNoteThenEachNoteLaidOutInThePreview(t *testing.T) {
 	if rows[1].Preview.Path != saved.Path || !strings.Contains(rows[1].Keywords, "bread") {
 		t.Errorf("a note's row previews %q and is found by %q, want its file and its text", rows[1].Preview.Path, rows[1].Keywords)
 	}
-	if o, ok := actionTitled(t, p.Actions(rows[1]), shelllocale.T("launcher-action-copy-text")).Run(context.Background()).(Copy); !ok || o.Text != saved.Text {
+	if o, ok := actionTitled(t, p.Actions(rows[1]), shelllocale.T("launcher-action-copy-text")).Run(context.Background()).(Copy); !ok || o.Text != text {
 		t.Errorf("Copy Text gave %#v", o)
 	}
 }
 
-func TestALongNoteIsSearchedByItsBeginningOnly(t *testing.T) {
-	store := newNoteStore(t)
-	if _, err := store.Create(strings.Repeat("word ", 1000) + "needle"); err != nil {
-		t.Fatal(err)
+// pagedNotes gives n notes, never more at once than are asked for.
+type pagedNotes struct {
+	NoteStore
+	n int
+}
+
+func (p pagedNotes) List(_ context.Context, _ notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, error) {
+	first := p.n
+	if after.ID != "" {
+		first = int(after.Modified) - 1
 	}
-	if rows := loaded(t, NewNotes(store, Env{}, nil)); len(rows[1].Keywords) > noteKeywordsMax {
-		t.Errorf("a long note is searched by %d bytes, want at most %d", len(rows[1].Keywords), noteKeywordsMax)
+	var page []notesapi.Entry
+	for i := first; i > 0 && len(page) < int(limit); i-- {
+		page = append(page, notesapi.Entry{ID: notesapi.ID(strconv.Itoa(i)), Path: strconv.Itoa(i), Modified: int64(i)})
+	}
+	return page, nil
+}
+
+func TestEveryNoteIsListedHoweverManyThereAre(t *testing.T) {
+	for _, n := range []int{0, 1, notesapi.MaxEntries, 2*notesapi.MaxEntries + 1} {
+		if rows := loaded(t, NewNotes(pagedNotes{n: n}, Env{}, nil)); len(rows) != n+1 {
+			t.Errorf("%d rows of %d notes, want them and New Note", len(rows), n)
+		}
 	}
 }
 
@@ -83,8 +112,8 @@ func TestNewNoteTakesTheTextTypedAndSavesItOnEnter(t *testing.T) {
 		t.Fatalf("New Note gave %#v, want a level taking the text", push)
 	}
 	closes(t, push.Level.Submit(context.Background(), "buy milk"))
-	if list, err := store.List(); err != nil || len(list) != 1 || list[0].Title != "buy milk" {
-		t.Errorf("saved %+v, %v", list, err)
+	if saved, _ := noteStored(t, store); saved.Title != "buy milk" {
+		t.Errorf("saved %+v", saved)
 	}
 	if _, ok := push.Level.Submit(context.Background(), "   ").(Failed); !ok {
 		t.Error("an empty note closed the panel")
@@ -93,19 +122,16 @@ func TestNewNoteTakesTheTextTypedAndSavesItOnEnter(t *testing.T) {
 
 func TestANoteGoneSinceItWasListedIsSaidSo(t *testing.T) {
 	store := newNoteStore(t)
-	saved, err := store.Create("gone soon")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store.Put("note.md", "gone soon")
 	windows := &fakeNoteWindows{store: store}
 	p := NewNotes(store, Env{Open: func(string) error { t.Error("a note gone was opened"); return nil }}, windows)
 	row := loaded(t, p)[1]
-	if err := os.Remove(saved.Path); err != nil {
+	if err := os.Remove(filepath.Join(store.Dir, "note.md")); err != nil {
 		t.Fatal(err)
 	}
 	want := shelllocale.T("launcher-note-gone", i18n.Str("note", "gone soon"))
 	for _, a := range p.Actions(row) {
-		if o, ok := a.Run(context.Background()).(Failed); !ok || o.Summary != want || !errors.Is(o.Err, notes.ErrGone) {
+		if o, ok := a.Run(context.Background()).(Failed); !ok || o.Summary != want || !errors.Is(o.Err, notesapi.ErrNoSuchNote) {
 			t.Errorf("%s on a note gone gave %#v, want %q", a.Title, o, want)
 		}
 	}
@@ -114,31 +140,28 @@ func TestANoteGoneSinceItWasListedIsSaidSo(t *testing.T) {
 	}
 }
 
-// fakeNoteWindows shows the notes of store, recording each path shown;
+// fakeNoteWindows shows the notes of store, recording each one shown;
 // err fails every show.
 type fakeNoteWindows struct {
 	store NoteStore
-	shown []string
+	shown []notesapi.ID
 	err   error
 }
 
-func (f *fakeNoteWindows) Show(_ context.Context, path string) error {
+func (f *fakeNoteWindows) Show(ctx context.Context, id notesapi.ID) error {
 	if f.err != nil {
 		return f.err
 	}
-	if _, err := f.store.Read(path); err != nil {
+	if _, err := f.store.Read(ctx, id); err != nil {
 		return err
 	}
-	f.shown = append(f.shown, path)
+	f.shown = append(f.shown, id)
 	return nil
 }
 
 func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing.T) {
 	store := newNoteStore(t)
-	saved, err := store.Create("# Groceries")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store.Put("note.md", "# Groceries")
 	windows := &fakeNoteWindows{store: store}
 	p := NewNotes(store, Env{}, windows)
 	actions := p.Actions(loaded(t, p)[1])
@@ -146,7 +169,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 		t.Fatalf("the first action is %q, want Open Note Window", actions[0].Title)
 	}
 	closes(t, actions[0].Run(context.Background()))
-	if !slices.Equal(windows.shown, []string{saved.Path}) {
+	if !slices.Equal(windows.shown, []notesapi.ID{"note.md"}) {
 		t.Errorf("shown %q, want the note", windows.shown)
 	}
 	windows.err = errors.New("the compositor went away")
@@ -157,9 +180,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 
 func TestWithoutNoteWindowsNoRowOffersOpenNoteWindow(t *testing.T) {
 	store := newNoteStore(t)
-	if _, err := store.Create("plain"); err != nil {
-		t.Fatal(err)
-	}
+	store.Put("note.md", "plain")
 	p := NewNotes(store, Env{}, nil)
 	for _, a := range p.Actions(loaded(t, p)[1]) {
 		if a.Title == shelllocale.T("launcher-action-open-note-window") {
@@ -168,11 +189,9 @@ func TestWithoutNoteWindowsNoRowOffersOpenNoteWindow(t *testing.T) {
 	}
 }
 
-func TestDeleteRemovesTheNoteAndReloads(t *testing.T) {
+func TestDeletePutsTheNoteInTheTrashAndReloads(t *testing.T) {
 	store := newNoteStore(t)
-	if _, err := store.Create("old"); err != nil {
-		t.Fatal(err)
-	}
+	store.Put("note.md", "old")
 	p := NewNotes(store, Env{}, nil)
 	del := actionTitled(t, p.Actions(loaded(t, p)[1]), shelllocale.T("launcher-action-delete-note"))
 	if del.Key != ActionKeyDelete {
@@ -184,14 +203,20 @@ func TestDeleteRemovesTheNoteAndReloads(t *testing.T) {
 	if rows := loaded(t, p); len(rows) != 1 {
 		t.Errorf("after Delete rows %q", answerTitles(rows))
 	}
+	if text, err := os.ReadFile(filepath.Join(store.Trash, "note.md")); err != nil || string(text) != "old" {
+		t.Errorf("the trash has %q, %v, want the note", text, err)
+	}
+}
+
+// noNotes is a service that does not answer.
+type noNotes struct{ NoteStore }
+
+func (noNotes) List(context.Context, notesapi.View, notesapi.Place, uint32) ([]notesapi.Entry, error) {
+	return nil, errors.New("no such service")
 }
 
 func TestNotesThatCannotBeReadOfferOnlyNewNote(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "notes")
-	if err := os.WriteFile(dir, []byte("a file where the directory goes"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	rows := loaded(t, NewNotes(notes.New(dir, time.Now), Env{}, nil))
+	rows := loaded(t, NewNotes(noNotes{}, Env{}, nil))
 	if got := answerTitles(rows); !slices.Equal(got, []string{shelllocale.T("launcher-note-new")}) {
 		t.Errorf("rows %q, want New Note alone", got)
 	}

@@ -8,4 +8,5 @@ launcher-note-gone = «{ $note }» non c’è più
 launcher-action-delete-note = Elimina nota
 launcher-action-open-note-window = Apri finestra della nota
 note-window-not-saved = Non salvata
-note-window-gone = La nota non c’è più; non salvata
+note-window-gone = La nota non c’è più; una modifica la ripristina
+note-window-both-kept = Modificata anche altrove: si conservano entrambe, e questa ora è una nota a sé

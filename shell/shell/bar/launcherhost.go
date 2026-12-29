@@ -148,7 +148,6 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: func() []string { return fileops.SystemDirs(ui.home, mounttable.CurrentUser()) }},
 		timers: timers.New(ui.clock, desktopNotifier{}), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
-		notes:       newLauncherNotes(xdg.Env(ctx.Getenv), ui.clock.Now, noteWindowDeps{app: application, after: deps.After, font: font}),
 		scriptLines: search.NewScriptLines(),
 		languages:   newLanguageShelves(xdg.Env(ctx.Getenv), ui.home, ui.clock), translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
@@ -162,6 +161,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
 		extras.calendars = calendarapi.NewClient(sh.session)
+		extras.notes = newLauncherNotes(sh.session, noteWindowDeps{app: application, after: deps.After, font: font})
 		extras.aiSecrets = client.NewKeychain(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
@@ -276,7 +276,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Network = networkDepsOf(ctx, extras.public)
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
 		if extras.notes != nil {
-			d.Notes, d.NoteWindows = extras.notes.store, extras.notes.windows
+			d.Notes, d.NoteWindows = extras.notes.client, extras.notes.windows
 		}
 		if extras.layouts != nil {
 			d.LayoutKeeper = extras.layouts.keeper(ctx.WM, layouts.DesktopLauncher{
@@ -374,8 +374,9 @@ type panelExtras struct {
 	trash          search.Trash
 	timers         *timers.Service
 	// calendars is lys-calendar, asked only where there is a session bus.
-	calendars      calendarapi.Client
-	calculations   search.CalculatorHistory
+	calendars    calendarapi.Client
+	calculations search.CalculatorHistory
+	// notes are nil without a session bus.
 	notes          *launcherNotes
 	switchUser     func(ctx context.Context) error
 	machine        *search.Machine
@@ -394,10 +395,13 @@ type panelExtras struct {
 	aiSecrets      client.Keyring
 }
 
-// close lets go of the connections and the index the panel kept.
+// close lets go of the connections, the notes and the index the panel kept.
 func (e panelExtras) close() {
 	e.outputs.close()
 	e.content.close()
+	if e.notes != nil {
+		e.notes.close()
+	}
 }
 
 // worldClockZones are the zones the world clock's format names, those

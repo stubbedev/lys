@@ -74,8 +74,8 @@ func TestSelectedTextOffersWhatCanBeDoneWithText(t *testing.T) {
 		t.Errorf("transforms %q", got)
 	}
 	closes(t, actions[2].Run(context.Background()))
-	if list, err := store.List(); err != nil || len(list) != 1 {
-		t.Errorf("notes %+v, %v", list, err)
+	if _, text := noteStored(t, store); text != "hello world\n" {
+		t.Errorf("the note holds %q", text)
 	}
 }
 

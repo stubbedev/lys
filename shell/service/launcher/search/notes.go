@@ -3,36 +3,36 @@ package search
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
-	"github.com/stubbedev/lys/shell/service/notes"
 )
 
-// NoteStore keeps the Markdown notes (*notes.Store): a note no longer on
-// disk is notes.ErrGone.
+// NoteStore keeps the notes (notesapi.Client): a note no longer there is
+// notesapi.ErrNoSuchNote.
 type NoteStore interface {
-	List() ([]notes.Note, error)
-	Read(path string) (notes.Note, error)
-	Create(text string) (notes.Note, error)
-	Delete(path string) error
+	List(ctx context.Context, v notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, error)
+	Read(ctx context.Context, id notesapi.ID) ([]byte, error)
+	Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error)
+	Delete(ctx context.Context, ids []notesapi.ID) (notesapi.Token, error)
 }
 
 // NoteWindows opens a note in a floating window of its own, or brings
 // the window it is open in to the front (the shell's note windows): Show
-// returns once it has, notes.ErrGone for a note no longer on disk.
+// returns once it has, notesapi.ErrNoSuchNote for a note no longer there.
 type NoteWindows interface {
-	Show(ctx context.Context, path string) error
+	Show(ctx context.Context, id notesapi.ID) error
 }
 
 // noteWord starts a note: `note call the bank`.
 const noteWord = "note "
 
-// noteKeywordsMax bounds how much of a note's text its row is searched
-// by, so a long note costs each keystroke no more than a short one.
-const noteKeywordsMax = 1024
+var errEmptyNote = errors.New("an empty note is not saved")
 
 var iconNote launcher.Icon = launcher.IconName(symbolic.FileText)
 
@@ -68,20 +68,24 @@ func (a *NoteAnswer) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: e.Title, Icon: symbolic.FileText, Run: func(context.Context) Outcome {
-		return saveNote(a.store, n.text)
+	return []Action{{Title: e.Title, Icon: symbolic.FileText, Run: func(ctx context.Context) Outcome {
+		return saveNote(ctx, a.store, n.text)
 	}}}
 }
 
 // saveNote saves text as a new note and closes the panel.
-func saveNote(store NoteStore, text string) Outcome {
-	if _, err := store.Create(text); err != nil {
+func saveNote(ctx context.Context, store NoteStore, text string) Outcome {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return failed(shelllocale.T("launcher-note-save"), errEmptyNote)
+	}
+	if _, err := store.Create(ctx, "", []byte(text+"\n")); err != nil {
 		return failed(shelllocale.T("launcher-note-save"), err)
 	}
 	return Close{}
 }
 
-// Notes lists the notes from two typed letters, found by their text and
+// Notes lists the notes from two typed letters, found by how they begin and
 // laid out in the preview, with New Note to write one: Open Note Window
 // where the shell has note windows, Open, Copy Text and Delete. It reads
 // the notes once as the panel opens.
@@ -103,14 +107,26 @@ func (*Notes) Spec() Spec { return Spec{Section: SectionNotes, MinQuery: 2} }
 // noteCommand is the New Note row's data.
 type noteCommand struct{}
 
-// Load implements Loader: New Note, then each note; no notes when the
-// directory cannot be read, which is logged.
+// all are the notes, the last changed first.
+func (n *Notes) all(ctx context.Context) ([]notesapi.Entry, error) {
+	var all []notesapi.Entry
+	for after := (notesapi.Place{}); ; after = all[len(all)-1].Place() {
+		page, err := n.store.List(ctx, notesapi.View{Kind: notesapi.All}, after, notesapi.MaxEntries)
+		all = append(all, page...)
+		if err != nil || len(page) < notesapi.MaxEntries {
+			return all, err
+		}
+	}
+}
+
+// Load implements Loader: New Note, then each note; no notes when they cannot
+// be read, which is logged.
 func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 	newRow := Entry{
 		ID: "note-new", Learn: "note-new", Title: shelllocale.T("launcher-note-new"), Keywords: shelllocale.T("launcher-note-keywords"),
 		Icon: iconNote, Data: noteCommand{},
 	}
-	list, err := n.store.List()
+	list, err := n.all(ctx)
 	if err != nil {
 		logRead(ctx, "the notes", err)
 		publish([]Entry{newRow})
@@ -120,18 +136,14 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 	entries = append(entries, newRow)
 	shell := shelllocale.Desktop()
 	for _, note := range list {
-		keywords := note.Text
-		if len(keywords) > noteKeywordsMax {
-			keywords = keywords[:noteKeywordsMax]
-		}
 		id := "note:" + note.Path
-		title := note.Title
-		if title == "" {
-			title = shelllocale.T("launcher-note-untitled")
+		if note.Title == "" {
+			note.Title = shelllocale.T("launcher-note-untitled")
 		}
 		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: title, Subtitle: shell.DateTime(note.Modified), Keywords: keywords,
-			Icon: iconNote, Preview: launcher.Preview{Path: note.Path}, LargeType: largeType(note.Text), Data: note,
+			ID: id, Learn: id, Title: note.Title, Subtitle: shell.DateTime(time.Unix(0, note.Modified)),
+			Keywords: note.Excerpt + " " + strings.Join(note.Tags, " "),
+			Icon:     iconNote, Preview: launcher.Preview{Path: note.Path}, LargeType: largeType(strings.TrimSpace(note.Title + "\n" + note.Excerpt)), Data: note,
 		})
 	}
 	publish(entries)
@@ -144,7 +156,7 @@ func (n *Notes) Actions(e Entry) []Action {
 		return []Action{{Title: shelllocale.T("launcher-note-new"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return Push{Level: n.newNoteLevel()}
 		}}}
-	case notes.Note:
+	case notesapi.Entry:
 		return n.noteActions(d)
 	}
 	return nil
@@ -154,45 +166,45 @@ func (n *Notes) Actions(e Entry) []Action {
 func (n *Notes) newNoteLevel() *Level {
 	return &Level{
 		Title: shelllocale.T("launcher-note-new"), Placeholder: shelllocale.T("launcher-note-placeholder"), SubmitTitle: shelllocale.T("launcher-note-save"),
-		Submit: func(_ context.Context, text string) Outcome { return saveNote(n.store, text) },
+		Submit: func(ctx context.Context, text string) Outcome { return saveNote(ctx, n.store, text) },
 	}
 }
 
 // noteFailed is what a note's action failing with err says: that the
 // note is no longer there, or what failed.
-func noteFailed(note notes.Note, err error) Outcome {
-	if errors.Is(err, notes.ErrGone) {
+func noteFailed(note notesapi.Entry, err error) Outcome {
+	if errors.Is(err, notesapi.ErrNoSuchNote) {
 		return Failed{Summary: shelllocale.T("launcher-note-gone", i18n.Str("note", note.Title)), Err: err}
 	}
 	return failed(note.Title, err)
 }
 
-func (n *Notes) noteActions(note notes.Note) []Action {
+func (n *Notes) noteActions(note notesapi.Entry) []Action {
 	actions := make([]Action, 0, 4)
 	if n.windows != nil {
 		actions = append(actions, Action{Title: shelllocale.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
-			if err := n.windows.Show(ctx, note.Path); err != nil {
+			if err := n.windows.Show(ctx, note.ID); err != nil {
 				return noteFailed(note, err)
 			}
 			return Close{}
 		}})
 	}
 	return append(actions,
-		Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
-			if _, err := n.store.Read(note.Path); err != nil {
+		Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(ctx context.Context) Outcome {
+			if _, err := n.store.Read(ctx, note.ID); err != nil {
 				return noteFailed(note, err)
 			}
 			return n.env.open(note.Title, note.Path)
 		}},
-		Action{Title: shelllocale.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
-			current, err := n.store.Read(note.Path)
+		Action{Title: shelllocale.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
+			text, err := n.store.Read(ctx, note.ID)
 			if err != nil {
 				return noteFailed(note, err)
 			}
-			return Copy{Text: current.Text}
+			return Copy{Text: string(text)}
 		}},
-		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
-			if err := n.store.Delete(note.Path); err != nil {
+		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
+			if _, err := n.store.Delete(ctx, []notesapi.ID{note.ID}); err != nil {
 				return noteFailed(note, err)
 			}
 			return Reload{}

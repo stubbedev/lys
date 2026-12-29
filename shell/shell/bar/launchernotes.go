@@ -3,22 +3,22 @@ package bar
 import (
 	"context"
 	"log"
-	"path/filepath"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
-	"github.com/stubbedev/lys/shell/service/notes"
 	"github.com/stubbedev/lys/shell/shell/notewindow"
 	"github.com/stubbedev/lys/ui/app"
 )
 
-// launcherNotes are the launcher's notes and the windows they open in.
+// launcherNotes are the launcher's notes, those of lys-notes, and the windows
+// they open in until close.
 type launcherNotes struct {
-	store   *notes.Store
+	client  notesapi.Client
 	windows search.NoteWindows
+	close   func()
 }
 
 // noteWindowDeps are what the note windows open on: the application,
@@ -29,36 +29,42 @@ type noteWindowDeps struct {
 	font  render.Font
 }
 
-// newLauncherNotes keeps the launcher's notes in the data directory env
-// names, opened in windows on d; nil without one, which is logged.
-func newLauncherNotes(env xdg.Env, now func() time.Time, d noteWindowDeps) *launcherNotes {
-	dir, ok := env.DataDir(identity.Name)
-	if !ok {
-		log.Print("launcher: no data directory: notes are unavailable")
-		return nil
-	}
-	store := notes.New(filepath.Join(dir, notes.DirName), now)
+// newLauncherNotes are the notes lys-notes serves on session, opened in
+// windows on d that follow what changes in them.
+func newLauncherNotes(session *dbus.Conn, d noteWindowDeps) *launcherNotes {
+	client := notesapi.NewClient(session)
 	windows := notewindow.New(notewindow.Deps{
-		Open:  func(cfg app.WindowConfig) (notewindow.Window, error) { return d.app.NewWindow(cfg) },
-		Store: store,
-		After: d.after,
-		Font:  d.font,
+		Open:   func(cfg app.WindowConfig) (notewindow.Window, error) { return d.app.NewWindow(cfg) },
+		Notes:  client,
+		Go:     func(fn func()) { go fn() },
+		Invoke: d.app.Invoke,
+		After:  d.after,
+		Font:   d.font,
 	})
-	return &launcherNotes{store: store, windows: loopNoteWindows{invoke: d.app.Invoke, show: windows.Show}}
+	life, end := context.WithCancel(context.Background())
+	go func() {
+		_, err := client.Watch(life,
+			func(e notesapi.NotesEvent) { d.app.Invoke(func() { windows.Changed(e) }) },
+			func() { d.app.Invoke(windows.Reread) })
+		if err != nil && life.Err() == nil {
+			log.Printf("launcher: the note windows do not follow changes made elsewhere: %v", err)
+		}
+	}()
+	return &launcherNotes{client: client, windows: loopNoteWindows{invoke: d.app.Invoke, show: windows.Show}, close: end}
 }
 
 // loopNoteWindows shows notes in their windows from the launcher's
 // engine goroutine: show runs on the loop invoke runs it on.
 type loopNoteWindows struct {
 	invoke func(fn func())
-	show   func(path string, shown func(error))
+	show   func(id notesapi.ID, shown func(error))
 }
 
 // Show implements search.NoteWindows, waiting for the loop to have shown
 // the note or for ctx to end.
-func (l loopNoteWindows) Show(ctx context.Context, path string) error {
+func (l loopNoteWindows) Show(ctx context.Context, id notesapi.ID) error {
 	shown := make(chan error, 1)
-	l.invoke(func() { l.show(path, func(err error) { shown <- err }) })
+	l.invoke(func() { l.show(id, func(err error) { shown <- err }) })
 	select {
 	case err := <-shown:
 		return err

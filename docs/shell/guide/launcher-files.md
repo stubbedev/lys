@@ -123,15 +123,17 @@ Type `note call the bank about the card` to save a note, or **New Note** to writ
 | `Ctrl+I` | Italic |
 | `Ctrl+Shift+X` | Strikethrough |
 | `Ctrl+E` | Code |
-| `Ctrl+K` | A link, with the selection as its text |
-| `Enter` in a list | The next item; on an empty item, the end of the list |
+| `Ctrl+V` on a selection, with a link copied | Links it |
+| `/` | Headings, lists, quotes, tables and code |
 | `Esc` | Close the window |
 
-Notes are Markdown files in `$XDG_DATA_HOME/lys-shell/notes/`, so you can sync the folder or edit them elsewhere.
+[Notes](/notes/) are Markdown files in `$XDG_DATA_HOME/lys-shell/notes/`, so you can sync the folder or edit them elsewhere. An edit made elsewhere shows in the window at once.
 
 ::: details Details
 - Each note has one window; opening it again brings that window to the front. It opens where the last one closed. A `rules` entry for the app ID `dev.stubbe.lys.Note` changes that, see the [lys-wm rules](/wm/config).
-- The text is saved half a second after the last edit and as the window closes. A save that fails, or a note deleted meanwhile, says so under the text, and a deleted note is not made again.
+- The text is saved half a second after the last edit and as the window closes. A save that fails says so under the text and is tried again. A note deleted meanwhile says so too, and an edit brings it back.
+- When the same line was changed elsewhere meanwhile, both are kept: the window goes on with a note of its own.
+- **Delete Note** puts it in the trash.
 - Files are named by when the note was made, and titled by their first line.
 :::
 
