@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -72,7 +73,8 @@ func New(t testing.TB, now time.Time, signals service.Signals) *service.Service 
 		Clock: func(func(func())) (service.Clock, error) { return clock, nil }, Zone: func() (*time.Location, error) { return now.Location(), nil },
 		After: func(time.Duration) <-chan time.Time { return nil }, NewID: itemsynctest.Counter("id"),
 		NeedsSignIn: func(error) bool { return false }, Log: func(err error) { t.Log(err) },
-		Lacks: func(calendar string, details []source.Detail) { t.Log(calendar, "has no place for", details) },
+		Stands: func(string, service.Use, keeper.Standing) {},
+		Lacks:  func(calendar string, details []source.Detail) { t.Log(calendar, "has no place for", details) },
 	})
 	if err != nil {
 		t.Fatal(errors.Join(err, db.Close()))
