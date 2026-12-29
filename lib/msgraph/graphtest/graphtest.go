@@ -44,6 +44,9 @@ type Behaviour struct {
 	HeedsIfMatch bool
 	// Clip is the longest text the server keeps, 0 for any.
 	Clip int
+	// Astray is where the links between the pages, and to what changes,
+	// lead, nil for back to the server.
+	Astray *url.URL
 }
 
 // Props are a resource, or a part of one, as JSON has it.
@@ -731,6 +734,9 @@ func (f *Folder) paged(r *http.Request, values []Props, delta string) davtest.An
 
 func (s *Server) link(path string, query url.Values) string {
 	u := s.URL(path)
+	if astray := s.behaviour.Astray; astray != nil {
+		u.Host = astray.Host
+	}
 	u.RawQuery = query.Encode()
 	return u.String()
 }

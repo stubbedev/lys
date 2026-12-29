@@ -1,6 +1,7 @@
 package msgraph_test
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net/http"
@@ -30,10 +31,17 @@ func berlin(t *testing.T) *time.Location {
 	return loc
 }
 
-// client talks to s, at the time now tells.
+// token is an access token that does not end.
+type token string
+
+func (t token) Access(context.Context) (string, error) { return string(t), nil }
+
+func (t token) Refresh(context.Context) (string, error) { return string(t), nil }
+
+// client talks to s, signed in, at the time now tells.
 func client(t *testing.T, s *graphtest.Server, now func() time.Time) *msgraph.Client {
 	t.Helper()
-	http, err := dav.New(dav.Config{URL: s.Root(), HTTP: s.Client(), Limits: dav.DefaultLimits})
+	http, err := dav.New(dav.Config{URL: s.Root(), HTTP: s.Client(), Auth: &dav.Bearer{Tokens: token("t")}, Limits: dav.DefaultLimits})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +193,33 @@ func TestNoChangeIsLostWhateverIsSynced(t *testing.T) {
 				itemsynctest.OneOrderOfEach(t, func() itemsynctest.World { return k.world(t, graphtest.Start(t, b)) })
 			})
 		}
+	}
+}
+
+// A link in an answer is followed with the user's token, so it is not followed
+// to anywhere.
+func TestALinkToAnotherServerIsNotFollowed(t *testing.T) {
+	for _, k := range kinds {
+		t.Run(k.name, func(t *testing.T) {
+			other := graphtest.Start(t, graphtest.Behaviour{})
+			k.open(t, other)
+			r, held := k.open(t, graphtest.Start(t, graphtest.Behaviour{Page: 1, Astray: other.Root()}))
+			for _, id := range []string{"a", "b"} {
+				props := graphtest.Props{k.title: id}
+				maps.Copy(props, k.more)
+				held.Put(id, props)
+			}
+			first, err := r.Changes(t.Context(), "")
+			if err == nil {
+				_, err = r.Changes(t.Context(), first.Next)
+			}
+			if _, ok := errors.AsType[*dav.OriginError](err); !ok {
+				t.Errorf("a link to another server: %v", err)
+			}
+			if asked := other.Requests(); len(asked) != 0 {
+				t.Errorf("the other server was asked %q", asked)
+			}
+		})
 	}
 }
 
