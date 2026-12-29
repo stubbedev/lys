@@ -21,6 +21,11 @@ const (
 // .hovercard-content box.
 type HoverCard struct {
 	composite
+	// OnWanted, unless it is nil, runs as the pointer or the keyboard comes to
+	// the trigger, before the card opens: content that is asked for is there by
+	// then.
+	OnWanted func()
+
 	content Widget
 	body    *hoverCardBody
 	// trigger and card report the pointer or focus on the trigger and
@@ -85,6 +90,9 @@ func (h *HoverCard) settle() {
 	delay := hoverCardCloseDelay
 	if want {
 		delay = hoverCardOpenDelay
+		if h.OnWanted != nil {
+			h.OnWanted()
+		}
 	}
 	h.timer.Restart(delay)
 }

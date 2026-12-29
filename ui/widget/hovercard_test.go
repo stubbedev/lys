@@ -90,3 +90,28 @@ func TestHoverCardOpensOnKeyboardFocus(t *testing.T) {
 		t.Error("moving the focus away kept the card open")
 	}
 }
+
+// What the card shows is asked for as the pointer comes, not as it opens, and
+// once for each time it comes.
+func TestHoverCardWantsItsContentBeforeItOpens(t *testing.T) {
+	h, trigger, _, c := newTestHoverCard(t)
+	wanted := 0
+	h.OnWanted = func() {
+		wanted++
+		if h.Open() {
+			t.Error("the card was open before its content was wanted")
+		}
+	}
+	r := &Router{Root: h}
+	b := trigger.Bounds()
+	r.Move(Point{X: b.X + 2, Y: b.Y + 2})
+	c.wakesUntil(h.Open)
+	if wanted != 1 {
+		t.Errorf("the content was wanted %d times, want once", wanted)
+	}
+	r.Leave()
+	c.wakesUntil(func() bool { return !h.Open() })
+	if wanted != 1 {
+		t.Error("the content was wanted as the card closed")
+	}
+}
