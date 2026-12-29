@@ -7395,6 +7395,7 @@
     "testImports": [
       "desktop/identity",
       "desktop/resources/symbolic",
+      "desktop/styling/material",
       "desktop/tokens",
       "lib/testbuild",
       "lib/testhome",
@@ -9052,6 +9053,7 @@
   "lib/atomicfile": {
     "external": [
       "bufio",
+      "crypto/sha256",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
@@ -17969,12 +17971,13 @@
     "external": [
       "bytes",
       "context",
+      "crypto/sha256",
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
+      "html",
       "io",
       "io/fs",
-      "maps",
       "net/url",
       "os",
       "path",
@@ -17990,6 +17993,7 @@
       "ui/widget/richtext"
     ],
     "testExternal": [
+      "maps",
       "testing"
     ]
   },
@@ -28004,6 +28008,7 @@
       "golang.org/x/net/html",
       "golang.org/x/net/html/atom",
       "html",
+      "iter",
       "net/mail",
       "net/url",
       "regexp",
