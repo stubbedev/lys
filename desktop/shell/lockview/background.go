@@ -262,6 +262,9 @@ func (p *PendingBackdrop) claim() bool {
 	return true
 }
 
+// Ready is closed once the backdrop is made, and one that stands by is parked.
+func (p *PendingBackdrop) Ready() <-chan struct{} { return p.done }
+
 // Discard frees the backdrop unless it was taken.
 func (p *PendingBackdrop) Discard() error {
 	if !p.claim() {

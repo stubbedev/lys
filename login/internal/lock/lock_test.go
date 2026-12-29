@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/login/internal/auth"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
 	"github.com/stubbedev/lys/ui/app"
@@ -1202,6 +1203,7 @@ func TestALockWhoseStandingByBackdropCannotBeReadStillLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s.d.Prepared = backdrops.StandBy(&mem, h.s.cfg, h.s.wallpaper, h.s.d.Outputs())
+	waittest.For(t, h.s.d.Prepared.Ready(), "the backdrop to stand by")
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("the cache holds %v, %v", entries, err)
