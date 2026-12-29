@@ -663,6 +663,40 @@ func TestTheUserApprovesOrDenies(t *testing.T) {
 	})
 }
 
+func TestADenialIsToldAsThatOfOneCall(t *testing.T) {
+	for name, tc := range map[string]struct {
+		unattended bool
+		told       bool
+	}{
+		"by the user":       {told: true},
+		"nobody was to ask": {unattended: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := modeltest.New(modeltest.Use(use("a", "act", "1")), modeltest.Say("ok"))
+			with(t, m, []tool.Tool{does("act", false, 1, func(string) run { return says("did it") })}, func(t *testing.T, h *harness) {
+				h.session.Unattended = tc.unattended
+				run := h.prompt("go")
+				synctest.Wait()
+				for _, a := range h.view().Approvals {
+					if _, err := h.AnswerApproval(t.Context(), agentsapi.AnswerApproval{Session: h.id, Ask: a.ID, Decision: agentsapi.Deny}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				h.outcome(run)
+				text := h.view().Messages[2].Parts[0].(agentsapi.Result).Text
+				for meaning, words := range map[string]string{
+					"only this call": "this one call was denied", "others may pass": "others may still be allowed",
+					"another way": "another way", "or tell the user": "say what you could not do",
+				} {
+					if strings.Contains(strings.ToLower(text), words) != tc.told {
+						t.Errorf("%s: the model is told %q", meaning, text)
+					}
+				}
+			})
+		})
+	}
+}
+
 func TestNobodyIsAskedInAnUnattendedSession(t *testing.T) {
 	asks := fake{tool.Spec{Name: "question", AsksUser: true}, nil}
 	with(t, modeltest.New(modeltest.Use(use("a", "act", "")), modeltest.Say("ok")), []tool.Tool{asks, does("act", false, 1, func(string) run { return says("did") })}, func(t *testing.T, h *harness) {

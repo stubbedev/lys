@@ -214,6 +214,10 @@ func upper(text string) string {
 	return strings.ToUpper(string(r)) + text[size:]
 }
 
+// afterDenial is what the model is told with a call that was denied, so that
+// it takes the denial for no more and no less than it is.
+const afterDenial = "This one call was denied; others may still be allowed, of the same tool too. Go on another way, or say what you could not do."
+
 func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) (tool.Output, agentsapi.Status, error) {
 	failed := func(out tool.Output, err error) (tool.Output, agentsapi.Status, error) {
 		if ctx.Err() != nil {
@@ -244,6 +248,9 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	}
 	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.scopeIDs(), ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
 	if err != nil {
+		if errors.Is(err, approval.ErrDenied) {
+			err = fmt.Errorf("%w. %s", err, afterDenial)
+		}
 		return denied(err)
 	}
 	if !found.Spec().Repeatable {
