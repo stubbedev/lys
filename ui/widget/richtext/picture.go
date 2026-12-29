@@ -118,6 +118,39 @@ func (d Doc) WithPictures(as func(Picture) Picture) Doc {
 	return d.of(out)
 }
 
+// WithPictureAddresses is the document with the address that as gives for that
+// of each picture, on a line of its own or among text.
+func (d Doc) WithPictureAddresses(as func(address string) string) Doc {
+	out := slices.Clone(d.all())
+	for i, b := range out {
+		spans := slices.Clone(b.Spans)
+		moved := false
+		for k := range spans {
+			s := &spans[k]
+			was, among := s.Style.Link.Picture()
+			if !among {
+				was = s.Picture.url
+			}
+			if was == "" {
+				continue
+			}
+			switch now := as(was); {
+			case now == was:
+				continue
+			case among:
+				s.Style.Link.target = now
+			default:
+				s.Picture.url = now
+			}
+			moved = true
+		}
+		if moved {
+			out[i] = b.with(spans).fresh()
+		}
+	}
+	return d.of(out)
+}
+
 // WithoutPictures is the document without the pictures drop reports,
 // the lines they stood on gone with them.
 func (d Doc) WithoutPictures(drop func(Picture) bool) Doc {

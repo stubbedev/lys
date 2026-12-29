@@ -100,6 +100,8 @@ type blockBody interface {
 	mark(from, to int)
 	// found shows the runes of at to be what is sought.
 	found(at []RuneRange)
+	// labels are what sets its text, in the order it is read in.
+	labels() []*RichLabel
 }
 
 // blockForm is what lays a block out.
@@ -354,6 +356,8 @@ func (t *textBody) mark(from, to int)               { markLabel(t.label, from, t
 
 func (t *textBody) found(at []RuneRange) { t.label.setFound(at) }
 
+func (t *textBody) labels() []*RichLabel { return []*RichLabel{t.label} }
+
 func (t *textBody) next(at, dir, x int) (int, bool) { return t.label.runeInRow(at, dir, x) }
 
 func markLabel(l *RichLabel, from, to int) {
@@ -556,6 +560,8 @@ func newBlockRule(e *BlockEditor) *Box {
 	b.SetPadding(render.Insets{Top: e.ems(blockRulePadEms), Bottom: e.ems(blockRulePadEms)})
 	return b
 }
+
+func (o *objectBody) labels() []*RichLabel { return nil }
 
 func (o *objectBody) widget() Widget {
 	if o.picture != nil {

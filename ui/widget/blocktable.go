@@ -131,6 +131,14 @@ func (t *tableBody) runeAt(p Point) int {
 	return near.From + min(near.label.runeNear(p), near.To-near.From)
 }
 
+func (t *tableBody) labels() []*RichLabel {
+	out := make([]*RichLabel, len(t.cells))
+	for i, c := range t.cells {
+		out[i] = c.label
+	}
+	return out
+}
+
 func (t *tableBody) rowSpan(at int) (start, end int) {
 	c, in := t.cellAt(at)
 	start, end = c.label.rowSpan(in)

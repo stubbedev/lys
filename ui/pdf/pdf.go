@@ -1,11 +1,11 @@
 // Package pdf writes PDF documents in pure Go: pages of RGB raster
-// images, Flate-compressed and streamed to an io.Writer as they are
-// added. Output is deterministic (no timestamps or document IDs), so
+// images, with the text and the links on them laid over invisibly,
+// Flate-compressed and streamed to an io.Writer as they are added. Output is deterministic (no timestamps or document IDs), so
 // the same pages always produce the same bytes.
 //
 //	w := pdf.NewWriter(out, "Report")
 //	a4 := pdf.Size{W: pdf.Millimetres(210), H: pdf.Millimetres(297)}
-//	if err := w.AddPage(a4, page); err != nil { ... }
+//	if err := w.AddPage(pdf.Page{Size: a4, Image: page}); err != nil { ... }
 //	if err := w.Close(); err != nil { ... }
 package pdf
 
@@ -17,7 +17,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 )
 
 // Points is a length in PostScript points, 1/72 inch.
@@ -55,18 +54,31 @@ type Writer struct {
 	row     []byte
 	zw      *zlib.Writer
 	closed  bool
+	// codes has the glyphs of fonts, numbered through them all.
+	codes map[inkless]int
+	fonts []*inklessFont
 }
 
 // NewWriter starts a document on out titled title (empty for none).
 func NewWriter(out io.Writer, title string) *Writer {
-	w := &Writer{out: countingWriter{w: out}, title: title, offsets: make([]int64, infoObj)}
+	w := &Writer{out: countingWriter{w: out}, title: title, offsets: make([]int64, infoObj), codes: map[inkless]int{}}
 	w.out.printf("%%PDF-1.4\n%%\xe2\xe3\xcf\xd3\n")
 	return w
 }
 
-// AddPage appends a page of size, covered by img stretched to fill it.
-// Transparent pixels show white, as on paper.
-func (w *Writer) AddPage(size Size, img image.Image) error {
+// Page is a page covered by Image, stretched to fill it, whose transparent
+// pixels show white, as on paper. Text is what the image shows as text, in the
+// order it is read in.
+type Page struct {
+	Size  Size
+	Image image.Image
+	Text  []Run
+	Links []Link
+}
+
+// AddPage appends p.
+func (w *Writer) AddPage(p Page) error {
+	size, img := p.Size, p.Image
 	if w.closed {
 		return errClosed
 	}
@@ -86,12 +98,23 @@ func (w *Writer) AddPage(size Size, img image.Image) error {
 	w.out.printf("\nendstream\nendobj\n")
 	w.begin(lengthObj)
 	w.out.printf("%d\nendobj\n", length)
-	content := fmt.Sprintf("q %s 0 0 %s 0 0 cm /Im0 Do Q", num(size.W), num(size.H))
-	w.begin(contentObj)
-	w.out.printf("<< /Length %d >>\nstream\n%s\nendstream\nendobj\n", len(content), content)
+	text, fonts := w.text(p.Text, size.H)
+	w.stream(contentObj, fmt.Sprintf("q %s 0 0 %s 0 0 cm /Im0 Do Q", num(size.W), num(size.H))+text)
+	var also strings.Builder
+	if len(fonts) > 0 {
+		also.WriteString(" /Font <<")
+		for _, f := range fonts {
+			fmt.Fprintf(&also, " /F%d %d 0 R", f, w.fonts[f].obj)
+		}
+		also.WriteString(" >>")
+	}
+	also.WriteString(" >>")
+	if links := w.annotate(p.Links, size.H); len(links) > 0 {
+		also.WriteString(" /Annots [" + references(links) + "]")
+	}
 	w.begin(pageObj)
-	w.out.printf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /XObject << /Im0 %d 0 R >> >> /Contents %d 0 R >>\nendobj\n",
-		pagesObj, num(size.W), num(size.H), imageObj, contentObj)
+	w.out.printf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /XObject << /Im0 %d 0 R >>%s /Contents %d 0 R >>\nendobj\n",
+		pagesObj, num(size.W), num(size.H), imageObj, also.String(), contentObj)
 	w.pages = append(w.pages, pageObj)
 	return w.out.err
 }
@@ -109,14 +132,11 @@ func (w *Writer) Close() error {
 	if len(w.pages) == 0 {
 		return ErrNoPages
 	}
+	w.writeFonts()
 	w.begin(catalogObj)
 	w.out.printf("<< /Type /Catalog /Pages %d 0 R >>\nendobj\n", pagesObj)
-	kids := make([]string, len(w.pages))
-	for i, p := range w.pages {
-		kids[i] = strconv.Itoa(p) + " 0 R"
-	}
 	w.begin(pagesObj)
-	w.out.printf("<< /Type /Pages /Kids [%s] /Count %d >>\nendobj\n", strings.Join(kids, " "), len(w.pages))
+	w.out.printf("<< /Type /Pages /Kids [%s] /Count %d >>\nendobj\n", references(w.pages), len(w.pages))
 	w.begin(infoObj)
 	w.out.printf("<< /Producer (lys-ui)")
 	if w.title != "" {
@@ -132,6 +152,14 @@ func (w *Writer) Close() error {
 	return w.out.err
 }
 
+func references(objs []int) string {
+	refs := make([]string, len(objs))
+	for i, o := range objs {
+		refs[i] = strconv.Itoa(o) + " 0 R"
+	}
+	return strings.Join(refs, " ")
+}
+
 func (w *Writer) alloc() int {
 	w.offsets = append(w.offsets, 0)
 	return len(w.offsets)
@@ -140,6 +168,11 @@ func (w *Writer) alloc() int {
 func (w *Writer) begin(obj int) {
 	w.offsets[obj-1] = w.out.n
 	w.out.printf("%d 0 obj\n", obj)
+}
+
+func (w *Writer) stream(obj int, content string) {
+	w.begin(obj)
+	w.out.printf("<< /Length %d >>\nstream\n%s\nendstream\nendobj\n", len(content), content)
 }
 
 func (w *Writer) writePixels(img image.Image) {
@@ -183,15 +216,7 @@ func overWhite(dst []byte, img image.Image, y int) {
 
 func num(p Points) string { return strconv.FormatFloat(float64(p), 'f', -1, 64) }
 
-func textString(s string) string {
-	var b strings.Builder
-	b.WriteString("<FEFF")
-	for _, u := range utf16.Encode([]rune(s)) {
-		fmt.Fprintf(&b, "%04X", u)
-	}
-	b.WriteByte('>')
-	return b.String()
-}
+func textString(s string) string { return "<FEFF" + utf16Hex(s) + ">" }
 
 type countingWriter struct {
 	w   io.Writer

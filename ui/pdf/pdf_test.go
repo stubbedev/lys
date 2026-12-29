@@ -31,7 +31,7 @@ func document(t *testing.T, title string, pages ...image.Image) []byte {
 	var buf bytes.Buffer
 	w := NewWriter(&buf, title)
 	for _, p := range pages {
-		if err := w.AddPage(Size{Millimetres(210), Millimetres(297)}, p); err != nil {
+		if err := w.AddPage(Page{Size: Size{Millimetres(210), Millimetres(297)}, Image: p}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,14 +123,14 @@ func TestErrorsAreReportedAndStick(t *testing.T) {
 		t.Errorf("an empty document closed with %v", err)
 	}
 	w := NewWriter(io.Discard, "")
-	if err := w.AddPage(Size{0, 10}, quadrants()); err == nil {
+	if err := w.AddPage(Page{Size: Size{0, 10}, Image: quadrants()}); err == nil {
 		t.Error("a zero-width page was accepted")
 	}
-	if err := w.AddPage(Size{10, 10}, image.NewRGBA(image.Rectangle{})); err == nil {
+	if err := w.AddPage(Page{Size: Size{10, 10}, Image: image.NewRGBA(image.Rectangle{})}); err == nil {
 		t.Error("an empty image was accepted")
 	}
 	w = NewWriter(&failAfter{n: 40}, "")
-	if err := w.AddPage(Size{10, 10}, quadrants()); err == nil {
+	if err := w.AddPage(Page{Size: Size{10, 10}, Image: quadrants()}); err == nil {
 		t.Error("a failing writer was not reported")
 	}
 	if err := w.Close(); err == nil || err.Error() != "pdf: write: disk full" {
@@ -156,7 +156,7 @@ func TestMuPDFRendersThePage(t *testing.T) {
 	in, out := filepath.Join(dir, "in.pdf"), filepath.Join(dir, "out.png")
 	var buf bytes.Buffer
 	w := NewWriter(&buf, "")
-	if err := w.AddPage(Size{100, 100}, img); err != nil {
+	if err := w.AddPage(Page{Size: Size{100, 100}, Image: img}); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Close(); err != nil {

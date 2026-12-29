@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -147,7 +148,7 @@ func Run(start Start) error {
 	})
 	w.cfg = Config{
 		Metrics: look, Host: windowHost{Host: w.host, w: w, conn: conn}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
-		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, WriteFile: writeFile, Paper: paper, OnPaper: theme.OnPaper, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
+		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: paper, OnPaper: theme.OnPaper, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
 	}
 	w.release = application.Hold()
 	defer application.QuitOnSignal()()
@@ -187,11 +188,21 @@ func todosOn(conn *dbus.Conn) (editing.Todos, error) {
 	return calendarapi.NewClient(conn), nil
 }
 
-// exportMode has a file that a note was exported as be read by whom the folder
-// lets.
-const exportMode = 0o644
+// exportMode and exportFolderMode have what a note was exported as be read by
+// whom the folder it is in lets.
+const (
+	exportMode       = 0o644
+	exportFolderMode = 0o755
+)
 
 func writeFile(path string, data []byte) error { return atomicfile.WriteFile(path, data, exportMode) }
+
+func makeFolder(path string) error {
+	if err := os.Mkdir(path, exportFolderMode); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("make the folder of the pictures: %w", err)
+	}
+	return nil
+}
 
 // pageTitle asks a page of the web for its title.
 func pageTitle(ctx context.Context, address string) (string, error) {

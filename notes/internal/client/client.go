@@ -80,6 +80,8 @@ type Config struct {
 	ReadFile func(path string) ([]byte, error)
 	// WriteFile writes a file whole or not at all.
 	WriteFile func(path string, data []byte) error
+	// MakeFolder makes a folder where there is none yet.
+	MakeFolder func(path string) error
 	// Paper is what the user's country prints on, and OnPaper paints with the
 	// look of a printed page.
 	Paper   app.Paper

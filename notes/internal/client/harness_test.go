@@ -169,7 +169,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Todos: s.todos, Reader: quickadd.For("en"), Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Log: logger, Memory: memory,
+			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Log: logger, Memory: memory,
 		})
 	})
 	hs.surface = hs.Surface(hs.c.Root())

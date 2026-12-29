@@ -70,3 +70,33 @@ func TestEveryLineIsWholeOnOnePage(t *testing.T) {
 		}
 	}
 }
+
+func TestThePagesSayWhatTheyShow(t *testing.T) {
+	e := sampleEditor(t, "# Größe\n\nSee [the site](https://example.org/a) or [the note](plan.md). "+strings.Repeat("alpha bravo ", 60)+"\n\n- one\n1. two\n- [x] three\n\n| a | b |\n|---|---|\n| c | [d](mailto:d@example.org) |\n\n```\nx := 1\n```\n\nlast 🏔\n")
+	p := e.Pages(Size{W: 300, H: 200})
+	at := Point{X: 50, Y: 40}
+	var words []string
+	var links []string
+	for i := range p.Len() {
+		text, linked := p.Text(i, at)
+		for _, r := range text {
+			words = append(words, strings.Fields(string(r.Runes))...)
+			if r.Baseline <= float64(at.Y) || r.Baseline >= float64(at.Y+200) || r.X[0] < float64(at.X) || len(r.X) != len(r.Runes) || len(r.W) != len(r.Runes) {
+				t.Errorf("page %d has %q at %v on %v", i, string(r.Runes), r.X, r.Baseline)
+			}
+		}
+		for _, l := range linked {
+			links = append(links, l.Address)
+			if l.Area.W <= 0 || l.Area.Y < at.Y {
+				t.Errorf("%s covers %v", l.Address, l.Area)
+			}
+		}
+	}
+	want := "Größe See the site or the note . " + strings.Repeat("alpha bravo ", 60) + "• one 1. two ☑ three a b c d x := 1 last 🏔"
+	if got := strings.Join(words, " "); got != want {
+		t.Errorf("they say %q", got)
+	}
+	if !slices.Equal(links, []string{"https://example.org/a", "mailto:d@example.org"}) {
+		t.Errorf("they link to %q", links)
+	}
+}

@@ -108,9 +108,12 @@ func (l Link) IsZero() bool { return l.target == "" }
 
 // web reports whether the link is one a page may hold: to a web or mail
 // address.
-func (l Link) web() bool {
-	whole, err := ParseLink(l.target)
-	return l.kind == addressLink && err == nil && whole.target == l.target
+func (l Link) web() bool { return l.kind == addressLink && IsWeb(l.target) }
+
+// IsWeb reports the whole address of something on the web or of mail.
+func IsWeb(target string) bool {
+	whole, err := ParseLink(target)
+	return err == nil && whole.target == target
 }
 
 // Shown is the text of a link inserted without any: its address, a mail

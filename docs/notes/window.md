@@ -48,9 +48,11 @@ document, or as Markdown. **More → Export** writes it to a file:
 
 - **PDF**, on the paper of your country.
 - **Web Page**, one file with the pictures in it.
-- **Markdown**, the note as it is. Its pictures stay in the notes folder.
+- **Markdown**, the note as it is, with its pictures in a folder of the same name beside
+  it. Other files there are replaced only after you say so.
 
-Pictures from outside of the notes folder are left out of a PDF and a web page.
+The text of a PDF can be searched and selected, and its links work. Pictures from outside
+of the notes folder are left out, and the message at the end names them.
 
 ## What a note once said
 

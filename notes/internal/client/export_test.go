@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/docrender"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -74,7 +77,7 @@ func TestANoteIsExported(t *testing.T) {
 		action, name string
 		holds        []string
 	}{
-		{"notes-export-markdown", "bay.md", []string{pictured}},
+		{"notes-export-markdown", "bay.md", []string{"---\npinned: true\n---\n# Bay\n\nThe **tide** was out.\n\n![Morning](bay/bay.png)\n\n![Not ours](away.png)\n"}},
 		{"notes-export-page", "bay.html", []string{"<!DOCTYPE html>", "<title>Bay</title>", "<b>tide</b>", "data:image/png;base64,"}},
 		{"notes-export-pdf", "bay.pdf", []string{"%PDF-", "%%EOF"}},
 	} {
@@ -96,10 +99,106 @@ func TestANoteIsExported(t *testing.T) {
 				t.Errorf("%s does not hold %q", c.name, want)
 			}
 		}
+		if without := "Not ours"; !strings.Contains(hs.Said().Text, without) && !strings.Contains(hs.Said().Text, "away.png") {
+			t.Errorf("%s says %q, not that %s is left out", c.name, hs.Said().Text, without)
+		}
 		hs.Do(hs.Said().Do)
 		if len(hs.inFiles) != 1 || hs.inFiles[0] != at {
 			t.Errorf("%s: Files shows %q", c.name, hs.inFiles)
 		}
+	}
+}
+
+func TestMarkdownTakesItsPicturesAlongAndReplacesNoOthers(t *testing.T) {
+	first, second := photo(t, 60, 24), photo(t, 24, 60)
+	hs := newHarness(t, func(s *served) {
+		s.written(t, "trip/plan.md", "# Plan\n\n![](bay.png)\n\nOne ![among](../bay.png) text, and ![again](bay.png), ![the web](https://example.org/a.png)\n", time.Hour)
+		for at, data := range map[string][]byte{"trip/bay.png": first, "bay.png": second} {
+			if err := os.WriteFile(filepath.Join(s.Dir, at), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}, setup{})
+	hs.lay(windowWidth, windowHeight)
+	hs.Do(func() { hs.c.Open("trip/plan.md") })
+	hs.Settle()
+	dir := t.TempDir()
+	at, folder := filepath.Join(dir, "My Plan.md"), filepath.Join(dir, "My Plan")
+	holds := func(path string, want []byte) {
+		t.Helper()
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s holds %d bytes, want %d: %v", path, len(got), len(want), err)
+		}
+	}
+	const moved = "# Plan\n\n![](My%20Plan/bay.png)\n\nOne ![among](My%20Plan/bay%202.png) text, and ![again](My%20Plan/bay.png), ![the web](https://example.org/a.png)\n"
+	export := func() {
+		hs.Do(func() { hs.Savings, hs.Offers = nil, nil; hs.c.export(markdownFile) })
+		hs.Do(func() { hs.Savings[0].Chose(at) })
+		hs.Settle()
+	}
+	for range 2 {
+		export()
+		if want := locale.T().Get("notes-exported", i18n.Str("name", "My Plan.md")); hs.Said().Text != want {
+			t.Fatalf("it says %q, want %q", hs.Said().Text, want)
+		}
+		holds(at, []byte(moved))
+		holds(filepath.Join(folder, "bay.png"), first)
+		holds(filepath.Join(folder, "bay 2.png"), second)
+	}
+	other := []byte("another")
+	for _, path := range []string{at, filepath.Join(folder, "bay.png")} {
+		if err := os.WriteFile(path, other, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	export()
+	if said := hs.Said(); said.Text != locale.T().Get("notes-export-taken", i18n.Str("folder", "My Plan")) || said.Label != locale.T().Get("notes-replace") {
+		t.Fatalf("it says %+v", said)
+	}
+	holds(at, other)
+	holds(filepath.Join(folder, "bay.png"), other)
+	hs.Do(hs.Said().Do)
+	hs.Settle()
+	holds(at, []byte(moved))
+	holds(filepath.Join(folder, "bay.png"), first)
+}
+
+func TestAnExportedPDFIsReadAndItsLinksLead(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		s.written(t, "way.md", "# Über die Berge\n\nThe [map](https://example.org/map) of the 🏔 and [the plan](plan.md).\n", time.Hour)
+	}, setup{})
+	hs.lay(windowWidth, windowHeight)
+	at := filepath.Join(t.TempDir(), "way.pdf")
+	hs.Do(func() { hs.c.export(pdfFile) })
+	hs.Do(func() { hs.Savings[0].Chose(at) })
+	hs.Settle()
+	options, err := docrender.Options(time.UTC, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := docrender.Open(at, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	text, err := d.Text(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, l := range text.Lines {
+		var line strings.Builder
+		for _, c := range l.Chars {
+			line.WriteRune(c.Rune)
+		}
+		said = append(said, line.String())
+	}
+	if got := strings.Join(said, "\n"); got != "Über die Berge\nThe map of the 🏔 and the plan." {
+		t.Errorf("it reads %q", got)
+	}
+	links, err := d.Links(0)
+	if err != nil || len(links) != 1 || links[0].URI != "https://example.org/map" {
+		t.Errorf("it links to %+v, %v", links, err)
 	}
 }
 

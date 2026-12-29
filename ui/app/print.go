@@ -156,6 +156,9 @@ type PrintJob struct {
 	// prints as white. cv is in logical pixels: layout.Size covers the
 	// page. It runs where Pages runs.
 	Paint func(cv *render.Canvas, page int, layout PageLayout)
+	// Text is what page says where Paint draws it, and the links on it, by
+	// which a PDF is searched and selected from; nil for pages of none.
+	Text func(page int, layout PageLayout) ([]widget.PrintedText, []widget.PrintedLink)
 }
 
 func (j PrintJob) dpi() int {
@@ -192,7 +195,11 @@ func (j PrintJob) writePDF(out io.Writer, setup PageSetup) error {
 		clear(data)
 		j.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: layout.DPI, Denom: cssDPI}), i, layout)
 		canvasToRGBA(page.Pix, data)
-		if err := doc.AddPage(size, page); err != nil {
+		p := pdf.Page{Size: size, Image: page}
+		if j.Text != nil {
+			p.Text, p.Links = printed(j.Text(i, layout))
+		}
+		if err := doc.AddPage(p); err != nil {
 			return fmt.Errorf("app: print %q page %d: %w", j.Title, i+1, err)
 		}
 	}
@@ -200,6 +207,23 @@ func (j PrintJob) writePDF(out io.Writer, setup PageSetup) error {
 		return fmt.Errorf("app: print %q: %w", j.Title, err)
 	}
 	return nil
+}
+
+func printed(text []widget.PrintedText, links []widget.PrintedLink) ([]pdf.Run, []pdf.Link) {
+	pt := func(px float64) pdf.Points { return pdf.Millimetres(px / cssDPI * pdf.MillimetresPerInch) }
+	runs := make([]pdf.Run, len(text))
+	for i, t := range text {
+		runs[i] = pdf.Run{Y: pt(t.Baseline), Size: pt(t.Px), Glyphs: make([]pdf.Glyph, len(t.Runes))}
+		for k, r := range t.Runes {
+			runs[i].Glyphs[k] = pdf.Glyph{Rune: r, X: pt(t.X[k]), W: pt(t.W[k])}
+		}
+	}
+	areas := make([]pdf.Link, len(links))
+	for i, l := range links {
+		a := l.Area
+		areas[i] = pdf.Link{X: pt(float64(a.X)), Y: pt(float64(a.Y)), W: pt(float64(a.W)), H: pt(float64(a.H)), URI: l.Address}
+	}
+	return runs, areas
 }
 
 func canvasToRGBA(dst, src []byte) {
