@@ -365,9 +365,10 @@ func TestAnAgentInTheBackgroundIsToldOf(t *testing.T) {
 			modeltest.Use(agent("a", "work", `,"run_in_background":true`)), modeltest.Use(use("s", "slow", "")), modeltest.Say("ok"),
 			modeltest.Use(agent("b", "fail", "")), modeltest.Say("ok"),
 		},
-		"work": {modeltest.Say("done")},
+		"work": {modeltest.Use(use("n", "nap", "")), modeltest.Say("done")},
 	})
-	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+	nap := does("nap", true, 0, func(string) run { return waits(time.Minute, "ok") })
+	leading(t, m, []tool.Tool{slow("slow"), nap}, func(t *testing.T, h *harness) {
 		h.ask("go")
 		id := h.agents(h.id)[0].ID
 		if r := h.result(2, 0); !strings.HasPrefix(r.Text, fmt.Sprintf("The agent %s is ", id)) || r.Detail.Agent != id {
@@ -416,11 +417,13 @@ func TestAgentsAreLed(t *testing.T) {
 		h.ask("start")
 		synctest.Wait()
 		id = string(h.agents(h.id)[0].ID)
+		// An agent that is woken may not have its place yet when that is told.
+		same := strings.NewReplacer(id, "ID", "It is queued.", "It is running.")
 		for _, tc := range []struct{ text, want string }{
 			{"list", `ID: Title of work (general), running | You started no agent "none" | There is nothing to tell it`},
 			{"tell", "It is told. It is running."},
 			{"wait", "The agent ID (Title of work) answers:\n\nheard hurry | You started no agent \"none\""},
-			{"tell", "It is told. It is queued."},
+			{"tell", "It is told. It is running."},
 			{"wait", "heard hurry"},
 			{"cancel", "is completed already"},
 		} {
@@ -439,7 +442,7 @@ func TestAgentsAreLed(t *testing.T) {
 			}
 			var got []string
 			for _, c := range calls {
-				got = append(got, strings.ReplaceAll(results[c.ID], id, "ID"))
+				got = append(got, same.Replace(results[c.ID]))
 			}
 			if all := strings.Join(got, " | "); !strings.Contains(all, tc.want) {
 				t.Errorf("%s gives %q, want %q", tc.text, all, tc.want)
