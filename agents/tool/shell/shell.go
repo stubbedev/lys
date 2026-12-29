@@ -114,7 +114,7 @@ func (s *shell) command() tool.Tool {
 		if err != nil {
 			return tool.Plan{}, err
 		}
-		plan := scripted(tool.Plan{Action: action, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
+		plan := scripted(tool.Plan{Action: action, Command: args.Command, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
 				return s.launch(args.Command, from)
 			}

@@ -44,9 +44,10 @@ type View struct {
 // LiveOutput is the end of what a running tool wrote; Offset is where Text
 // begins in all of it. Action is what it does (Detail.Action).
 type LiveOutput struct {
-	Action string `json:"action"`
-	Offset int    `json:"offset"`
-	Text   string `json:"text"`
+	Action  string `json:"action"`
+	Command string `json:"command,omitempty"`
+	Offset  int    `json:"offset"`
+	Text    string `json:"text"`
 }
 
 // ErrGap is an event that is not the next one of the view it is applied to.
@@ -189,9 +190,9 @@ func (v *View) output(w ToolOutput) {
 	}
 	have := v.Output[w.Call]
 	if w.Offset != have.Offset+len(have.Text) {
-		have = LiveOutput{Action: have.Action, Offset: w.Offset}
+		have = LiveOutput{Action: have.Action, Command: have.Command, Offset: w.Offset}
 	}
-	have.Action = cmp.Or(w.Action, have.Action)
+	have.Action, have.Command = cmp.Or(w.Action, have.Action), cmp.Or(w.Command, have.Command)
 	have.Text += w.Text
 	if over := len(have.Text) - MaxLiveOutput; over > 0 {
 		have.Offset, have.Text = have.Offset+over, have.Text[over:]

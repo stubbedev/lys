@@ -48,6 +48,8 @@ type Spec struct {
 type Plan struct {
 	// Action tells the user what the call would do, in one or a few lines.
 	Action string
+	// Command is the command it runs, "" for none.
+	Command string
 	// Shows is what exactly the call would run or change, for the user to judge
 	// it by, nil where Action tells it all. Its error is why the call cannot be
 	// made, which nobody needs to be asked about then.

@@ -87,12 +87,14 @@ type (
 		From MessageID `json:"from"`
 	}
 	// ToolOutput is output of a tool that still runs. Text is all there is
-	// from Offset on. The first tells of its Action alone.
+	// from Offset on. The first tells of its Action alone, and of the Command
+	// that it runs, "" for none.
 	ToolOutput struct {
-		Call   CallID `json:"call"`
-		Action string `json:"action,omitempty"`
-		Offset int    `json:"offset"`
-		Text   string `json:"text"`
+		Call    CallID `json:"call"`
+		Action  string `json:"action,omitempty"`
+		Command string `json:"command,omitempty"`
+		Offset  int    `json:"offset"`
+		Text    string `json:"text"`
 	}
 	// QueueChanged is the prompts that wait for the turn.
 	QueueChanged struct {
