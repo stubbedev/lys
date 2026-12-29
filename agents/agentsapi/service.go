@@ -97,6 +97,72 @@ type Compact struct {
 	Instructions string `json:"instructions,omitempty"`
 }
 
+// Restores is what a rewind puts back.
+type Restores string
+
+// What a rewind may put back.
+const (
+	RestoreConversation Restores = "conversation"
+	RestoreFiles        Restores = "files"
+	RestoreBoth         Restores = "both"
+)
+
+// Known reports whether r is one of them.
+func (r Restores) Known() bool {
+	return r == RestoreConversation || r == RestoreFiles || r == RestoreBoth
+}
+
+// LookBack asks what putting the files back as they were before a prompt
+// would change.
+type LookBack struct {
+	Session SessionID `json:"session"`
+	Prompt  MessageID `json:"prompt"`
+}
+
+// Past is how the files of a project differ from what they were before a
+// prompt.
+type Past struct {
+	// Kept reports that they were kept then. Otherwise only the conversation
+	// can be put back.
+	Kept bool `json:"kept"`
+	// Count is how many files would change, whoever changed them since, and
+	// Changes the first of them.
+	Count   int          `json:"count"`
+	Changes []FileChange `json:"changes,omitempty"`
+}
+
+// FileChange is what a rewind does to a file.
+type FileChange struct {
+	Path   string         `json:"path"`
+	Change FileChangeKind `json:"change"`
+}
+
+// FileChangeKind is how a file changes.
+type FileChangeKind string
+
+// How a file changes.
+const (
+	FileCreated FileChangeKind = "created"
+	FileChanged FileChangeKind = "changed"
+	FileDeleted FileChangeKind = "deleted"
+)
+
+// Rewind asks for a session, its project or both to be put back as they were
+// before a prompt.
+type Rewind struct {
+	Session SessionID `json:"session"`
+	Prompt  MessageID `json:"prompt"`
+	Restore Restores  `json:"restore"`
+}
+
+// Rewound is what a rewind did, with what the prompt held, to say it anew.
+type Rewound struct {
+	Text  string `json:"text"`
+	Files []File `json:"files,omitempty"`
+	// Changed is how many files of the project changed.
+	Changed int `json:"changed"`
+}
+
 // AnswerApproval answers an approval.
 type AnswerApproval struct {
 	Session  SessionID `json:"session"`
@@ -166,6 +232,14 @@ type Turns interface {
 	StopJob(ctx context.Context, req StopJob) (None, error)
 }
 
+// Rewinds takes sessions back to an earlier prompt.
+type Rewinds interface {
+	LookBack(ctx context.Context, req LookBack) (Past, error)
+	// Rewind is refused while a turn runs or prompts wait. It goes on when
+	// whoever asked for it is gone.
+	Rewind(ctx context.Context, req Rewind) (Rewound, error)
+}
+
 // Asks answers what waits for the user. The first answer counts; a later
 // one is ErrAnswered.
 type Asks interface {
@@ -186,6 +260,7 @@ type Service interface {
 	Workspaces
 	Sessions
 	Turns
+	Rewinds
 	Asks
 	Events
 }

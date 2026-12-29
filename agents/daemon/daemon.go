@@ -82,6 +82,10 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 	defer settings.Close()
 	keys := &keys{ctx: ctx}
 	defer func() { err = errors.Join(err, keys.close()) }()
+	home, ok := env.Home()
+	if !ok {
+		return errors.New("find the home folder: HOME is not set")
+	}
 	service, err := session.Open(ctx, session.Deps{
 		Store:        stored,
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
@@ -89,6 +93,8 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
+		Checkpoints:  filepath.Join(dir, "checkpoints"),
+		Home:         home,
 		Environ:      environ(),
 		Now:          time.Now,
 		NewID:        newID,

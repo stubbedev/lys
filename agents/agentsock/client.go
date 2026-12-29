@@ -172,6 +172,16 @@ func (c *Client) ClearQueue(ctx context.Context, req agentsapi.SessionID) ([]age
 	return ask(ctx, c, clearQueue, req)
 }
 
+// LookBack implements agentsapi.Service.
+func (c *Client) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsapi.Past, error) {
+	return ask(ctx, c, lookBack, req)
+}
+
+// Rewind implements agentsapi.Service.
+func (c *Client) Rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Rewound, error) {
+	return ask(ctx, c, rewind, req)
+}
+
 // Compact implements agentsapi.Service.
 func (c *Client) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error) {
 	return ask(ctx, c, compact, req)

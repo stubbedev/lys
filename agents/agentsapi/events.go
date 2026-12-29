@@ -82,6 +82,10 @@ type (
 		Message MessageID `json:"message"`
 		Finish  Finish    `json:"finish"`
 	}
+	// MessagesDropped is a session without the message From and all after it.
+	MessagesDropped struct {
+		From MessageID `json:"from"`
+	}
 	// ToolOutput is output of a tool that still runs. Text is all there is
 	// from Offset on.
 	ToolOutput struct {
@@ -122,6 +126,7 @@ const (
 	eventPartGrown       = "part-grown"
 	eventMessageCleared  = "message-cleared"
 	eventMessageFinished = "message-finished"
+	eventMessagesDropped = "messages-dropped"
 	eventToolOutput      = "tool-output"
 	eventQueueChanged    = "queue-changed"
 	eventApprovalAsked   = "approval-asked"
@@ -159,6 +164,9 @@ func (MessageCleared) EventKind() string { return eventMessageCleared }
 
 // EventKind implements What.
 func (MessageFinished) EventKind() string { return eventMessageFinished }
+
+// EventKind implements What.
+func (MessagesDropped) EventKind() string { return eventMessagesDropped }
 
 // EventKind implements What.
 func (ToolOutput) EventKind() string { return eventToolOutput }
@@ -199,7 +207,8 @@ var whatVariants = variants[What]{
 	eventTurnChanged: decodeWhat[TurnChanged], eventTurnEnded: decodeWhat[TurnEnded],
 	eventMessageAdded: decodeWhat[MessageAdded], eventPartSet: decodeWhat[PartSet], eventPartGrown: decodeWhat[PartGrown],
 	eventMessageCleared: decodeWhat[MessageCleared], eventMessageFinished: decodeWhat[MessageFinished],
-	eventToolOutput: decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
+	eventMessagesDropped: decodeWhat[MessagesDropped],
+	eventToolOutput:      decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
 	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventAskClosed: decodeWhat[AskClosed],
 	eventJobChanged: decodeWhat[JobChanged],
 }

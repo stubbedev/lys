@@ -27,6 +27,7 @@ var everyWhat = []What{
 	PartGrown{Message: 2, Index: 1, Offset: 3, Text: "é"},
 	MessageCleared{Message: 2},
 	MessageFinished{Message: 2, Finish: Finish{Reason: StopDone, Usage: Usage{Input: 3}}},
+	MessagesDropped{From: 2},
 	ToolOutput{Call: "c", Offset: 4, Text: "out"},
 	QueueChanged{Queue: []Queued{{Order: 1, Text: "later"}}},
 	ApprovalAsked{Approval: Approval{ID: "a", Call: "c", Tool: "shell", Action: "make"}},
@@ -100,6 +101,8 @@ func FuzzEvent(f *testing.F) {
 
 func turnEvents() []Event {
 	whats := []What{
+		MessageAdded{Message: Message{ID: 1, Kind: KindPrompt, Parts: Parts{Text{Text: "taken back"}}}},
+		MessagesDropped{From: 1},
 		MessageAdded{Message: Message{ID: 1, Kind: KindPrompt, Parts: Parts{Text{Text: "go"}}}},
 		TurnChanged{Turn: Turn{Run: "r", Phase: PhaseAnswering}},
 		MessageAdded{Message: Message{ID: 2, Kind: KindAnswer}},

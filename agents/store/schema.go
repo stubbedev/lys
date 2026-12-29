@@ -149,4 +149,12 @@ var migrations = []sqlitedb.Migration{
 		DELETE FROM memory_texts WHERE rowid = OLD.num;
 	END;
 	`},
+	{Schema: `
+	CREATE TABLE checkpoints (
+		message INTEGER PRIMARY KEY REFERENCES messages (id) ON DELETE CASCADE,
+		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+		files TEXT NOT NULL
+	) STRICT;
+	CREATE INDEX checkpoints_by_workspace ON checkpoints (workspace, message);
+	`},
 }

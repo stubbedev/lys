@@ -473,6 +473,37 @@
       "time"
     ]
   },
+  "agents/checkpoint": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/gitignore"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "syscall",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "maps",
+      "testing"
+    ]
+  },
   "agents/cmd/lys-agent": {
     "imports": [
       "agents/agentsapi",
@@ -774,6 +805,8 @@
     "imports": [
       "agents/agentsapi",
       "agents/approval",
+      "agents/checkpoint",
+      "agents/internal/secret",
       "agents/model",
       "agents/prompt",
       "agents/store",
@@ -815,6 +848,7 @@
   "agents/store": {
     "imports": [
       "agents/agentsapi",
+      "agents/checkpoint",
       "agents/model",
       "lib/sqlitedb",
       "lib/xdg"

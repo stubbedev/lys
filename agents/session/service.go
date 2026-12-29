@@ -49,6 +49,11 @@ type Deps struct {
 	Instructions func(ctx context.Context, root string, trusted bool) ([]string, error)
 	// Scratch is a directory for what the tools of the sessions write.
 	Scratch string
+	// Checkpoints is a directory for the files of the projects as they were
+	// before each prompt, and Home the user's home folder, whose files are not
+	// kept.
+	Checkpoints string
+	Home        string
 	// Environ is the environment of the commands of a workspace that was
 	// opened without one.
 	Environ []string
@@ -75,6 +80,8 @@ type Service struct {
 	environ  map[agentsapi.WorkspaceID][]string
 	info     map[agentsapi.ModelRef]model.Info
 	closing  bool
+	// keeping has, for each workspace, room for the one that keeps its files.
+	keeping map[agentsapi.WorkspaceID]chan struct{}
 }
 
 var _ agentsapi.Service = (*Service)(nil)
@@ -94,7 +101,7 @@ func Open(ctx context.Context, deps Deps) (*Service, error) {
 	}
 	s := &Service{
 		deps: deps, all: newTopic(deps.NewID()), sessions: map[agentsapi.SessionID]*live{},
-		environ: map[agentsapi.WorkspaceID][]string{}, info: map[agentsapi.ModelRef]model.Info{},
+		environ: map[agentsapi.WorkspaceID][]string{}, info: map[agentsapi.ModelRef]model.Info{}, keeping: map[agentsapi.WorkspaceID]chan struct{}{},
 	}
 	s.ctx, s.end = context.WithCancelCause(context.Background())
 	return s, nil
@@ -305,7 +312,12 @@ func set[T any](to *T, from *T) {
 
 // DeleteSession implements agentsapi.Sessions.
 func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
-	if _, err := s.deps.Store.Session(ctx, id); err != nil {
+	stored, err := s.deps.Store.Session(ctx, id)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	workspace, err := s.deps.Store.Workspace(ctx, stored.Workspace)
+	if err != nil {
 		return agentsapi.None{}, err
 	}
 	ids, err := s.deps.Store.WithDescendants(ctx, id)
@@ -335,6 +347,7 @@ func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (ag
 		l.mu.Unlock()
 		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)), os.RemoveAll(l.scratch()))
 	}
+	s.tidyLater(workspace)
 	return agentsapi.None{}, errors.Join(errs...)
 }
 

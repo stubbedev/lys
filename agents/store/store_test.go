@@ -454,6 +454,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
 		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
 		INSERT INTO memories (id, scope, category, title, content, pinned, updated, uses) SELECT 'm' || i, 'p' || (i % 20), 'user', 'title ' || i, 'x', i % 50 = 0, i, i % 7 FROM n;
+		INSERT INTO checkpoints SELECT m.id, s.workspace, 'f' FROM messages m JOIN sessions s ON s.id = m.session WHERE m.id % 3 = 0;
 		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
 			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
@@ -468,6 +469,13 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	}{
 		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
 		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"checkpoint add":        {checkpointAddSQL, []any{1, "w1", "f"}, nil},
+		"checkpoint":            {checkpointSQL, []any{1}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"checkpoints":           {checkpointsSQL, []any{"w1", 10}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_workspace (workspace=?)"}},
+		"checkpoints drop":      {checkpointsDropSQL, []any{"w1", 9}, []string{"SEARCH checkpoints USING COVERING INDEX checkpoints_by_workspace (workspace=? AND message<?)"}},
+		"said in":               {saidInSQL, []any{1, "s1", "prompt"}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"messages drop":         {messagesDropSQL, []any{"s1", 9}, []string{"(session=? AND id>?)"}},
+		"seen drop":             {seenDropSQL, []any{"s1"}, []string{"SEARCH seen USING PRIMARY KEY (session=?)"}},
 		"memory set":            {memorySetSQL, []any{"x", "p1", "user", "t", "c", 0, 1}, nil},
 		"memory use":            {memoryUseSQL, []any{"m1", "p1"}, []string{"SEARCH memories USING INDEX memories_by_id (id=?)"}},
 		"memory delete":         {memoryDeleteSQL, []any{"m1", "p1"}, []string{"SEARCH memories USING INDEX memories_by_id (id=?)"}},

@@ -117,6 +117,8 @@ func (v *View) apply(what What) error {
 		return v.change(w.Message, func(m *Message) error { m.Parts = nil; return nil })
 	case MessageFinished:
 		return v.change(w.Message, func(m *Message) error { m.Finish = &w.Finish; return nil })
+	case MessagesDropped:
+		v.Messages = slices.DeleteFunc(v.Messages, func(m Message) bool { return m.ID >= w.From })
 	case ToolOutput:
 		v.output(w)
 	case QueueChanged:

@@ -227,6 +227,13 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call) (tool.Output, agen
 	case err != nil:
 		return tool.Output{}, agentsapi.StatusDenied, fmt.Errorf("this did not run: %w", err)
 	}
+	if !found.Spec().Repeatable {
+		select {
+		case <-t.kept:
+		case <-ctx.Done():
+			return failed(tool.Output{}, context.Cause(ctx))
+		}
+	}
 	live := t.liveOutput(c.ID)
 	out, err := plan.Run(ctx, live.write)
 	live.end()

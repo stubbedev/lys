@@ -305,6 +305,7 @@ const (
 	PhaseTools     Phase = "tools"
 	PhaseFolding   Phase = "folding"
 	PhaseRetrying  Phase = "retrying"
+	PhaseRewinding Phase = "rewinding"
 )
 
 // Retry is a request to the model that is made again.

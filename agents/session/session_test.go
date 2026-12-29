@@ -127,6 +127,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		Instructions: func(_ context.Context, root string, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(root)}, nil
 		},
+		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"),
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
 		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },
 	})
@@ -1166,4 +1167,214 @@ func TestAFollowerThatFellBehindNeedsASnapshot(t *testing.T) {
 			t.Errorf("after %+v: %v, want %v", after, err, want)
 		}
 	}
+}
+
+// put writes files of the project.
+func (h *harness) put(files map[string]string) {
+	h.t.Helper()
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(h.dir, "work", name), []byte(text), 0o600); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
+func (h *harness) holds(name, want string) {
+	h.t.Helper()
+	got, err := os.ReadFile(filepath.Join(h.dir, "work", name))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		h.t.Fatal(err)
+	}
+	if string(got) != want {
+		h.t.Errorf("%s holds %q, want %q", name, got, want)
+	}
+}
+
+// prompts are the ids of the prompts of the session, in order.
+func (h *harness) prompts() []agentsapi.MessageID {
+	h.t.Helper()
+	var ids []agentsapi.MessageID
+	for _, m := range h.view().Messages {
+		if m.Kind == agentsapi.KindPrompt {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
+}
+
+// writes is a tool that writes its arguments to the file a.
+func (h *harness) writes() tool.Tool {
+	return fake{tool.Spec{Name: "write"}, func(_ context.Context, args string) (tool.Plan, error) {
+		return tool.Plan{Action: "write", Run: func(context.Context, func(string)) (tool.Output, error) {
+			h.put(map[string]string{"a": args})
+			return tool.Output{Text: "ok"}, nil
+		}}, nil
+	}}
+}
+
+func TestASessionIsPutBackToBeforeAPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		restore  agentsapi.Restores
+		a, shows string
+		changed  int
+	}{
+		{agentsapi.RestoreBoth, "1", "prompt:one | answer:said", 2},
+		{agentsapi.RestoreFiles, "1", "prompt:one | answer:said | prompt:two | answer:+c | results:c=ok | answer:done | prompt:three | answer:last", 2},
+		{agentsapi.RestoreConversation, `{"n":2}`, "prompt:one | answer:said", 0},
+	} {
+		t.Run(string(tc.restore), func(t *testing.T) {
+			m := modeltest.New(modeltest.Say("said"), modeltest.Use(use("c", "write", `{"n":2}`)), modeltest.Say("done"), modeltest.Say("last"), modeltest.Say("anew"))
+			with(t, m, nil, func(t *testing.T, h *harness) {
+				h.tools = []tool.Tool{h.writes()}
+				h.put(map[string]string{"a": "1", "secret": "x"})
+				h.ask("one")
+				h.ask("two")
+				h.put(map[string]string{"mine": "typed by the user"})
+				h.ask("three")
+				two := h.prompts()[1]
+				followed := h.view()
+				past, err := h.LookBack(t.Context(), agentsapi.LookBack{Session: h.id, Prompt: two})
+				if err != nil || !past.Kept || past.Count != 2 || !slices.Equal(past.Changes, []agentsapi.FileChange{{Path: "a", Change: agentsapi.FileChanged}, {Path: "mine", Change: agentsapi.FileDeleted}}) {
+					t.Errorf("it would change %+v, %v", past, err)
+				}
+				h.holds("mine", "typed by the user")
+				done, err := h.Rewind(t.Context(), agentsapi.Rewind{Session: h.id, Prompt: two, Restore: tc.restore})
+				if err != nil || done.Text != "two" || done.Changed != tc.changed {
+					t.Errorf("it did %+v, %v", done, err)
+				}
+				h.holds("a", tc.a)
+				h.shows(tc.shows)
+				ended := errors.New("ended")
+				if err := h.Follow(t.Context(), agentsapi.Follow{Topic: agentsapi.TopicOf(h.id), After: followed.Cursor}, func(e agentsapi.Event) error {
+					if err := followed.Apply(e); err != nil {
+						return err
+					}
+					if _, ok := e.What.(agentsapi.TurnEnded); ok {
+						return ended
+					}
+					return nil
+				}); !errors.Is(err, ended) {
+					t.Fatal(err)
+				}
+				if got, want := shown(followed.Messages), shown(h.view().Messages); got != want {
+					t.Errorf("a follower holds %s, want %s", got, want)
+				}
+				if o := h.ask("again"); o.Text != "anew" {
+					t.Errorf("afterwards a turn ends as %+v", o)
+				}
+				last := m.Requests()[4].Messages
+				told := strings.Contains(fmt.Sprint(last), "put the files of the project back")
+				if whole := len(last) > 3; whole != (tc.restore == agentsapi.RestoreFiles) || told != whole {
+					t.Errorf("the model is sent %+v", last)
+				}
+			})
+		})
+	}
+}
+
+func TestWhatCannotBePutBack(t *testing.T) {
+	var hold chan struct{}
+	m := modeltest.Func(func(n int, _ model.Request) modeltest.Answer {
+		a := modeltest.Say("one")
+		if n > 0 {
+			a.Hold = hold
+		}
+		return a
+	})
+	with(t, m, nil, func(t *testing.T, h *harness) {
+		hold = make(chan struct{})
+		h.put(map[string]string{"a": "1"})
+		h.ask("one")
+		one := h.prompts()[0]
+		for name, tc := range map[string]struct {
+			req  agentsapi.Rewind
+			code agentsapi.Code
+		}{
+			"another session": {agentsapi.Rewind{Session: "none", Prompt: one, Restore: agentsapi.RestoreBoth}, agentsapi.CodeNotFound},
+			"an answer":       {agentsapi.Rewind{Session: h.id, Prompt: one + 1, Restore: agentsapi.RestoreBoth}, agentsapi.CodeNotFound},
+			"an unknown wish": {agentsapi.Rewind{Session: h.id, Prompt: one, Restore: "all"}, agentsapi.CodeInvalid},
+		} {
+			if _, err := h.Rewind(t.Context(), tc.req); agentsapi.AsError(err) == nil || agentsapi.AsError(err).Code != tc.code {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		h.shows("prompt:one | answer:one")
+		run := h.prompt("two")
+		synctest.Wait()
+		if _, err := h.Rewind(t.Context(), agentsapi.Rewind{Session: h.id, Prompt: one, Restore: agentsapi.RestoreBoth}); !errors.Is(err, agentsapi.ErrBusy) {
+			t.Errorf("during a turn: %v", err)
+		}
+		close(hold)
+		h.outcome(run)
+	})
+}
+
+func TestTheFilesOfAHomeFolderAreNotKept(t *testing.T) {
+	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
+		if err := os.Symlink("work", filepath.Join(h.dir, "home")); err != nil {
+			t.Fatal(err)
+		}
+		h.put(map[string]string{"a": "1"})
+		h.ask("one")
+		one := h.prompts()[0]
+		if past, err := h.LookBack(t.Context(), agentsapi.LookBack{Session: h.id, Prompt: one}); err != nil || past.Kept {
+			t.Errorf("they are kept: %+v, %v", past, err)
+		}
+		if _, err := h.Rewind(t.Context(), agentsapi.Rewind{Session: h.id, Prompt: one, Restore: agentsapi.RestoreFiles}); !errors.Is(err, agentsapi.ErrNotFound) {
+			t.Errorf("they are put back: %v", err)
+		}
+		if _, err := h.Rewind(t.Context(), agentsapi.Rewind{Session: h.id, Prompt: one, Restore: agentsapi.RestoreConversation}); err != nil {
+			t.Error(err)
+		}
+		h.shows("")
+		if _, err := os.Stat(filepath.Join(h.dir, "kept")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("something was kept: %v", err)
+		}
+	})
+}
+
+func TestADeletedSessionLeavesNoFiles(t *testing.T) {
+	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
+		h.put(map[string]string{"a": "1"})
+		h.ask("one")
+		count := func() (n int) {
+			_ = filepath.WalkDir(filepath.Join(h.dir, "kept"), func(_ string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					n++
+				}
+				return nil
+			})
+			return n
+		}
+		if n := count(); n != 2 {
+			t.Errorf("%d files are kept, want the file and the list", n)
+		}
+		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		h.turns.Wait()
+		if n := count(); n != 0 {
+			t.Errorf("%d files are kept", n)
+		}
+	})
+}
+
+func TestTheFilesOfTheLatestPromptsAreKept(t *testing.T) {
+	with(t, modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("ok") }), nil, func(t *testing.T, h *harness) {
+		const asked = keptTurns + keptSlack + 1
+		for i := range asked {
+			h.put(map[string]string{"a": strconv.Itoa(i)})
+			h.ask("go")
+		}
+		messages, err := h.Messages(t.Context(), agentsapi.ListMessages{Session: h.id, Limit: 2 * asked})
+		if err != nil || len(messages) != 2*asked {
+			t.Fatalf("%d messages, %v", len(messages), err)
+		}
+		for i, want := range map[int]bool{0: false, asked - keptTurns - 2: false, asked - keptTurns: true, asked - 1: true} {
+			past, err := h.LookBack(t.Context(), agentsapi.LookBack{Session: h.id, Prompt: messages[2*i].ID})
+			if err != nil || past.Kept != want || want && past.Count != min(1, asked-1-i) {
+				t.Errorf("the files before prompt %d: %+v, %v", i, past, err)
+			}
+		}
+	})
 }

@@ -28,6 +28,9 @@ type turn struct {
 	ended   chan struct{}
 	outcome agentsapi.Outcome
 
+	// kept is closed once the files of the project are kept, or cannot be.
+	kept <-chan struct{}
+
 	// The rest is the turn's own goroutine's.
 
 	setup store.Setup
@@ -168,6 +171,8 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 	if err := errors.Join(t.takeNotes(), t.say(w)); err != nil {
 		return err
 	}
+	t.keep(ctx, t.history[t.asked].ID)
+	defer func() { <-t.kept }()
 	t.entitle(w.Text)
 	if err := t.fitBetween(ctx); err != nil {
 		return err
