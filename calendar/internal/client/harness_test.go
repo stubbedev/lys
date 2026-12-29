@@ -1,0 +1,344 @@
+package client
+
+import (
+	"image"
+	"image/draw"
+	"image/png"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+type offer struct {
+	text, label string
+	do          func()
+}
+
+// harness is the window's host: a loop of its own, and what the client asked
+// of the window.
+type harness struct {
+	t      *testing.T
+	c      *Client
+	fake   *fakeCalendar
+	logged *logtest.Log
+	memory remember.File[Remembered]
+
+	focused  widget.Widget
+	title    string
+	offers   []offer
+	sheets   [][]widget.ShortcutSection
+	popovers []*app.PopoverConfig
+	opened   []string
+	// held has the timers that wait for elapse, nil where time goes by at once.
+	held []func()
+
+	queue   chan func()
+	mu      sync.Mutex
+	stopped bool
+	drained chan struct{}
+	started atomic.Int64
+	running atomic.Int64
+	work    sync.WaitGroup
+}
+
+type setup struct {
+	style  func(*config.StylingConfig)
+	region Region
+	memory remember.File[Remembered]
+	// service is what the window asks, the fake for none.
+	service Service
+}
+
+func newHarness(t *testing.T, fake *fakeCalendar) *harness {
+	t.Helper()
+	return newHarnessWith(t, fake, setup{})
+}
+
+func remembering(t *testing.T, r Remembered) remember.File[Remembered] {
+	t.Helper()
+	m := remember.In[Remembered](t.TempDir())
+	if err := m.Keep(r); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
+	t.Helper()
+	if s.memory.Path == "" {
+		s.memory = remembering(t, Remembered{})
+	}
+	if s.region == (Region{}) {
+		s.region = Region{WeekStart: time.Monday}
+	}
+	if s.service == nil {
+		s.service = fake
+	}
+	hs := &harness{t: t, fake: fake, logged: &logtest.Log{}, memory: s.memory, queue: make(chan func(), 1024), drained: make(chan struct{})}
+	go func() {
+		defer close(hs.drained)
+		for fn := range hs.queue {
+			hs.run(fn)
+		}
+	}()
+	t.Cleanup(hs.end)
+	conf := config.Defaults()
+	conf.Animations.Enabled = false
+	if s.style != nil {
+		s.style(&conf.Styling)
+	}
+	theme := apptheme.New(conf)
+	clock := barview.ClockNames(shelllocale.Desktop())
+	hs.run(func() {
+		widget.SetMessageCatalog(Words{Clock: clock})
+		hs.c = New(Config{
+			Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
+			Host: hs, Service: s.service, Accounts: fake, Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region,
+			Reader: quickadd.For("en-US"),
+			Log:    log.New(hs.logged, "", 0), Memory: s.memory,
+		})
+	})
+	return hs
+}
+
+func (hs *harness) end() {
+	hs.mu.Lock()
+	hs.stopped = true
+	close(hs.queue)
+	hs.mu.Unlock()
+	<-hs.drained
+	hs.c.Close()
+	hs.work.Wait()
+}
+
+func (hs *harness) Invoke(fn func()) {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if !hs.stopped {
+		hs.queue <- fn
+	}
+}
+
+func (hs *harness) Spawn(fn func()) {
+	hs.started.Add(1)
+	hs.running.Add(1)
+	hs.work.Go(func() {
+		defer hs.running.Add(-1)
+		fn()
+	})
+}
+
+// After runs fn at once, as if the time went by, or holds it for elapse.
+func (hs *harness) After(_ time.Duration, fn func()) func() {
+	var stopped atomic.Bool
+	fire := func() {
+		if !stopped.Load() {
+			fn()
+		}
+	}
+	if hs.held != nil {
+		hs.held = append(hs.held, fire)
+	} else {
+		hs.Invoke(fire)
+	}
+	return func() { stopped.Store(true) }
+}
+
+// elapse has the time that is waited for go by.
+func (hs *harness) elapse() {
+	fires := hs.held
+	hs.held = hs.held[:0:0]
+	for _, fire := range fires {
+		fire()
+	}
+}
+
+func (hs *harness) Focus(w widget.Widget) error {
+	hs.focused = w
+	return nil
+}
+
+func (hs *harness) SetTitle(title string) { hs.title = title }
+
+func (hs *harness) Toast(text string, undo func()) { hs.Offer(text, "undo", undo) }
+
+func (hs *harness) Offer(text, label string, do func()) {
+	hs.offers = append(hs.offers, offer{text: text, label: label, do: do})
+}
+
+func (hs *harness) Shortcuts(_ string, sections []widget.ShortcutSection) {
+	hs.sheets = append(hs.sheets, sections)
+}
+
+func (hs *harness) Popover(cfg app.PopoverConfig) (func(), error) {
+	p := &cfg
+	hs.popovers = append(hs.popovers, p)
+	cfg.Content.(interface{ AttachStylesheet(*widget.Stylesheet) }).AttachStylesheet(hs.c.cfg.Sheet)
+	return func() {
+		if closed := p.OnClosed; closed != nil {
+			p.OnClosed = nil
+			closed()
+		}
+	}, nil
+}
+
+func (hs *harness) OpenURI(uri string) { hs.opened = append(hs.opened, uri) }
+
+func (hs *harness) run(fn func()) {
+	treetest.Loop.Lock()
+	defer treetest.Loop.Unlock()
+	fn()
+}
+
+func (hs *harness) settle() {
+	hs.t.Helper()
+	waittest.Until(hs.t, func() bool {
+		started, idle := hs.started.Load(), hs.running.Load() == 0
+		done := make(chan struct{})
+		hs.Invoke(func() { close(done) })
+		<-done
+		return idle && hs.started.Load() == started
+	}, "the calendar to settle")
+}
+
+func (hs *harness) do(fn func()) {
+	hs.t.Helper()
+	hs.run(fn)
+	hs.settle()
+}
+
+func (hs *harness) start() *harness {
+	hs.t.Helper()
+	hs.do(hs.c.Start)
+	return hs
+}
+
+// key presses sym in the window with the keyboard on focus.
+func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
+	hs.t.Helper()
+	hs.do(func() {
+		size := hs.c.root.Bounds()
+		if size.Empty() {
+			size = render.Rect{W: windowWidth, H: windowHeight}
+		}
+		widget.ArrangeOwn(hs.c.Root(), size)
+		r := &widget.Router{Root: hs.c.Root()}
+		if focus != nil {
+			if err := r.SetFocus(focus); err != nil {
+				hs.t.Fatalf("focus %T: %v", focus, err)
+			}
+		}
+		if a, ok := widget.KeyActionForSym(sym); ok {
+			r.KeyAction(a, widget.Mods(mods))
+		}
+		hs.c.OnKey()(r, treetest.Code(sym), mods)
+	})
+}
+
+// said is what the last toast says.
+func (hs *harness) said() (o offer) {
+	hs.run(func() {
+		if len(hs.offers) > 0 {
+			o = hs.offers[len(hs.offers)-1]
+		}
+	})
+	return o
+}
+
+// titles are those of the events the days have on show.
+func (hs *harness) titles(first, last widget.Date) (out []string) {
+	hs.run(func() {
+		for _, e := range hs.c.book.Events(first, last) {
+			out = append(out, e.Title)
+		}
+	})
+	hs.settle()
+	return out
+}
+
+func october(day int) widget.Date { return widget.Date{Year: 2026, Month: time.October, Day: day} }
+
+// goldens are the shots that are held to what they were.
+var goldens = map[string]bool{
+	"week-dark-1240": true, "week-light-1240": true, "week-dark-620": true, "month-light-1240": true,
+	"todos-dark-1240": true, "agenda-light-620": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true,
+}
+
+// shotDir names where windows are saved for a person to look at.
+const shotDir = "LYS_TEST_SHOTS"
+
+// frames draws the client in a window.
+type frames struct {
+	hs   *harness
+	d    *treetest.Frames
+	size render.Rect
+}
+
+func newFrames(t *testing.T, hs *harness, w, h int) *frames {
+	t.Helper()
+	return newFramesOf(t, hs, hs.c.Root(), w, h)
+}
+
+func newFramesOf(t *testing.T, hs *harness, root widget.Widget, w, h int) *frames {
+	t.Helper()
+	f := &frames{hs: hs, d: treetest.NewFrames(treetest.DrawRaster), size: render.Rect{W: w, H: h}}
+	hs.run(func() { f.d.Start(t, root, w, h, render.FractionalDenom, render.Color(0xff000000)) })
+	f.draw(t)
+	return f
+}
+
+// draw draws until nothing the client reads is still to come.
+func (f *frames) draw(t *testing.T) {
+	t.Helper()
+	for range 8 {
+		f.hs.run(func() { f.d.Frame(t) })
+		f.hs.settle()
+	}
+}
+
+func (f *frames) shot(t *testing.T, name string) {
+	t.Helper()
+	if goldens[name] {
+		img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
+		f.hs.run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
+		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
+	}
+	dir := os.Getenv(shotDir)
+	if dir == "" {
+		return
+	}
+	file, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	f.hs.run(func() { err = png.Encode(file, f.d.Shown(t, f.size)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+}

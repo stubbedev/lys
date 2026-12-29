@@ -1,0 +1,220 @@
+calendar-title = Agenda
+calendar-date = { $day } { $month } { $year }
+calendar-long-date = { $weekday } { $day } { $month } { $year }
+calendar-month = { $month } { $year }
+calendar-months = { $from } – { $to } { $year }
+calendar-months-years = { $from } { $from-year } – { $to } { $year }
+calendar-week-number = Week { $number }
+
+calendar-view-choose = Weergave
+calendar-view-day = Dag
+calendar-view-work-week = Werkweek
+calendar-view-week = Week
+calendar-view-month = Maand
+calendar-view-year = Jaar
+calendar-view-agenda = Lijst
+calendar-view-todos = Taken
+
+calendar-view-show-all = Alle afspraken van de hele dag tonen
+calendar-view-show-fewer = Minder afspraken van de hele dag tonen
+calendar-all-day = Hele dag
+calendar-today = Vandaag
+calendar-tomorrow = Morgen
+calendar-yesterday = Gisteren
+calendar-busy = Bezet
+calendar-untitled = Zonder titel
+calendar-view-tentative = voorlopig
+calendar-view-declined = afgewezen
+calendar-view-busy = bezet
+calendar-view-no-events = Geen afspraken
+calendar-view-more = Nog { $shown }
+calendar-view-events =
+    { $count ->
+        [one] { $shown } afspraak
+       *[other] { $shown } afspraken
+    }
+calendar-new-event = Nieuwe afspraak
+calendar-previous-month = Vorige maand
+calendar-next-month = Volgende maand
+
+calendar-previous = Terug
+calendar-next = Verder
+calendar-go-to-date = Naar datum
+calendar-next-pane = Volgend deelvenster
+calendar-sidebar-toggle = Zijbalk tonen of verbergen
+calendar-sidebar-show = Zijbalk tonen
+calendar-sidebar-hide = Zijbalk verbergen
+calendar-sidebar-close = De zijbalk sluiten
+calendar-sync = Nu synchroniseren
+calendar-undo = Ongedaan maken
+calendar-redo = Opnieuw
+calendar-declined-toggle = Afgewezen afspraken tonen of verbergen
+calendar-shortcuts = Sneltoetsen
+calendar-keys-views = Weergaven
+calendar-keys-days = Dagen
+calendar-keys-changes = Wijzigingen
+calendar-keys-window = Venster
+
+calendar-calendars = Agenda’s
+calendar-kind-local = Op deze computer
+calendar-kind-folder = Mappen
+calendar-kind-subscription = Abonnementen
+calendar-kind-online = Online
+calendar-state-offline = Offline
+calendar-state-syncing = Synchroniseren
+calendar-state-sign-in = Aanmelden vereist
+
+calendar-unavailable = Geen agenda’s om te tonen
+calendar-unavailable-why = De agendadienst antwoordde niet.
+calendar-try-again = Opnieuw proberen
+calendar-cancel = Annuleren
+calendar-close = Sluiten
+calendar-read-failed = Sommige dagen konden niet worden gelezen.
+calendar-offline = Offline. Wijzigingen worden verzonden zodra er verbinding is.
+calendar-offline-waiting =
+    { $count ->
+        [one] Offline. { $count } wijziging wordt verzonden zodra er verbinding is.
+       *[other] Offline. { $count } wijzigingen worden verzonden zodra er verbinding is.
+    }
+calendar-sync-failed = Kon de agenda’s niet synchroniseren
+calendar-change-failed = Kon de wijziging niet opslaan
+calendar-undo-changed = Het is sindsdien gewijzigd en kan niet ongedaan worden gemaakt
+calendar-undo-failed = Kon de wijziging niet ongedaan maken
+calendar-todo-done = Taak afgevinkt
+calendar-todo-reopened = Taak heropend
+
+calendar-short-date = { $weekday } { $day } { $month }
+calendar-short-date-year = { $weekday } { $day } { $month } { $year }
+
+calendar-event = Afspraak
+calendar-event-title = Titel
+calendar-event-when = Wanneer
+calendar-event-where = Waar
+calendar-event-calendar = Agenda
+calendar-event-people = Personen
+calendar-event-call = Gesprek
+calendar-event-note = Notitie
+calendar-event-reminder = Herinnering
+calendar-event-repeat = Herhaling
+calendar-event-link = Link
+calendar-event-busy = Als bezet tonen
+calendar-event-private = Privé
+calendar-event-more = Meer…
+calendar-starts-on = Begint op
+calendar-starts-at = Begint om
+calendar-ends-on = Eindigt op
+calendar-ends-at = Eindigt om
+calendar-join = Deelnemen
+calendar-add = Toevoegen
+calendar-save = Opslaan
+calendar-delete = Verwijderen
+calendar-organizer = Organiseert
+calendar-answer-accepted = Komt
+calendar-answer-declined = Komt niet
+calendar-answer-tentative = Misschien
+calendar-answer-none = Nog geen antwoord
+
+calendar-repeat-none = Herhaalt niet
+calendar-repeat-workdays = Elke werkdag
+calendar-repeat-custom = Eigen herhaling
+calendar-repeat-days =
+    { $count ->
+        [one] Elke dag
+       *[other] Elke { $count } dagen
+    }
+calendar-repeat-weeks =
+    { $count ->
+        [one] Elke week
+       *[other] Elke { $count } weken
+    }
+calendar-repeat-months =
+    { $count ->
+        [one] Elke maand
+       *[other] Elke { $count } maanden
+    }
+calendar-repeat-years =
+    { $count ->
+        [one] Elk jaar
+       *[other] Elke { $count } jaar
+    }
+calendar-repeat-on = { $every } op { $days }
+calendar-repeat-until = { $every } tot { $date }
+calendar-repeat-times =
+    { $count ->
+        [one] { $every }, { $count } keer
+       *[other] { $every }, { $count } keer
+    }
+
+calendar-remind-none = Geen herinnering
+calendar-remind-start = Bij het begin
+calendar-remind-custom = Op een eigen tijd
+calendar-remind-minutes =
+    { $count ->
+        [one] { $count } minuut ervoor
+       *[other] { $count } minuten ervoor
+    }
+calendar-remind-hours =
+    { $count ->
+        [one] { $count } uur ervoor
+       *[other] { $count } uur ervoor
+    }
+calendar-remind-days =
+    { $count ->
+        [one] { $count } dag ervoor
+       *[other] { $count } dagen ervoor
+    }
+calendar-remind-day =
+    { $count ->
+        [0] Op de dag om { $time }
+        [one] De dag ervoor om { $time }
+       *[other] { $count } dagen ervoor om { $time }
+    }
+
+calendar-ask-change = Welke wijzigen?
+calendar-ask-delete = Welke verwijderen?
+calendar-scope-this = Alleen deze
+calendar-scope-later = Deze en latere
+calendar-scope-all = Allemaal
+calendar-tell-guests = De gasten inlichten
+
+calendar-no-calendar = Er is geen agenda om aan toe te voegen
+calendar-read-only = Deze agenda kan niet worden gewijzigd
+calendar-read-event-failed = Kon de afspraak niet lezen
+calendar-event-added = Afspraak toegevoegd
+calendar-event-changed = Afspraak gewijzigd
+calendar-event-moved = Afspraak verplaatst
+calendar-event-deleted = Afspraak verwijderd
+calendar-event-kept = Afspraak niet gewijzigd
+calendar-event-edit = Bewerken
+
+calendar-todo = Taak
+calendar-todo-new = Nieuwe taak
+calendar-todo-add = Taak toevoegen
+calendar-todo-day = Dag
+calendar-todo-no-day = Geen dag
+calendar-todo-time = Tijd
+calendar-todo-priority = Prioriteit
+calendar-todo-list = Lijst
+calendar-todo-added = Taak toegevoegd
+calendar-todo-changed = Taak gewijzigd
+calendar-todo-moved = Taak verplaatst
+calendar-todo-deleted = Taak verwijderd
+calendar-todos-upcoming = Binnenkort
+calendar-todos-all = Alle
+calendar-todos-late = Te laat
+calendar-todos-done = Gedaan
+calendar-todos-none = Niets te doen
+calendar-todos-none-why = Schrijf hierboven wat er is, met een dag als het er een heeft.
+calendar-todos-show = { $list } in de agenda tonen
+calendar-no-list = Er is geen lijst om aan toe te voegen
+calendar-priority-none = Geen prioriteit
+calendar-priority-high = Hoge prioriteit
+calendar-priority-medium = Gemiddelde prioriteit
+calendar-priority-low = Lage prioriteit
+calendar-keys-chosen = Gekozen afspraak of taak
+calendar-open = Openen
+calendar-todo-check = Afvinken
+calendar-todo-up = Taak omhoog
+calendar-todo-down = Taak omlaag
+calendar-todo-nest = Onderdeel maken van de taak erboven
+calendar-todo-unnest = Uit de taak halen

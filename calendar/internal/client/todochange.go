@@ -1,0 +1,107 @@
+package client
+
+import (
+	"context"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+func (c *Client) openTodo(t calendarapi.Task) {
+	c.openFields(func(leave func()) fields { return newTodoEditor(c, t, leave) }, c.anchor(taskID(t.Key)))
+}
+
+func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.AddTodo(ctx, at, t) },
+		func(done calendarapi.Changed, err error) {
+			c.settled("calendar-todo-added", done.Undo, err, func() { c.addTodo(at, t) })
+		})
+}
+
+// changeTodo has t be as to says: of one that repeats, that time and those
+// after it.
+func (c *Client) changeTodo(t calendarapi.Task, to calendarapi.Todo) {
+	shown := t
+	shown.Todo = to
+	if i, ok := c.book.task(shown); ok {
+		c.book.replace(i)
+	}
+	scope := calendarapi.All
+	if t.Todo.Rule != "" {
+		scope = calendarapi.Later
+	}
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+		return c.cfg.Service.ChangeTodo(ctx, t.Key, scope, t.Todo, to)
+	}, func(done calendarapi.Changed, err error) {
+		c.settled("calendar-todo-changed", done.Undo, err, func() { c.changeTodo(t, to) })
+	})
+}
+
+// planTodo plans t for day d, at the time of day it has.
+func (c *Client) planTodo(t calendarapi.Task, d widget.Date) {
+	if c.plannedDay(t.Todo) != d {
+		c.changeTodo(t, planAt(t.Todo, onDayOf(t.Todo, d, c)))
+	}
+}
+
+// rescheduleTodo has t be when the views say it was dragged to.
+func (c *Client) rescheduleTodo(t calendarapi.Task, when widget.EventWhen) {
+	was := planned(t.Todo)
+	at, _ := moments(when, was, was)
+	c.changeTodo(t, planAt(t.Todo, at))
+}
+
+func (c *Client) placeTodo(t calendarapi.Task, to calendarapi.Place) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.PlaceTodo(ctx, t.Key, to) },
+		func(done calendarapi.Changed, err error) {
+			c.settled("calendar-todo-moved", done.Undo, err, func() { c.placeTodo(t, to) })
+		})
+}
+
+func (c *Client) removeTodo(t calendarapi.Task) {
+	if t.ReadOnly {
+		c.cfg.Host.Toast(locale.T().Get("calendar-read-only"), nil)
+		return
+	}
+	c.book.hide(taskID(t.Key))
+	ask(c, func(ctx context.Context) (calendarapi.Token, error) {
+		return c.cfg.Service.DeleteTodos(ctx, []calendarapi.Key{t.Key})
+	}, func(undo calendarapi.Token, err error) {
+		c.settled("calendar-todo-deleted", undo, err, func() { c.removeTodo(t) })
+	})
+}
+
+func (c *Client) setDone(t calendarapi.Task, done bool) {
+	message := "calendar-todo-reopened"
+	shown := t
+	shown.Done = 0
+	if done {
+		message = "calendar-todo-done"
+		shown.Done = c.cfg.Now().Unix()
+	}
+	if i, ok := c.book.task(shown); ok {
+		c.book.replace(i)
+	}
+	if v := c.views.todos; v != nil {
+		v.checked(shown)
+	}
+	ask(c, func(ctx context.Context) (calendarapi.Token, error) {
+		return c.cfg.Service.SetDone(ctx, []calendarapi.Key{t.Key}, done)
+	}, func(undo calendarapi.Token, err error) {
+		c.settled(message, undo, err, func() { c.setDone(t, done) })
+	})
+}
+
+// showTodos opens the view of the todos on those of f.
+func (c *Client) showTodos(f todoFilter) {
+	c.views.open(todosView)
+	c.views.todos.showOnly(f)
+	c.side.mark()
+}
+
+// writeTodo has the keyboard where a new todo is written.
+func (c *Client) writeTodo() {
+	c.views.open(todosView)
+	c.focus(c.views.todos.add)
+}

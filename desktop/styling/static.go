@@ -36,6 +36,7 @@ var sheetOrder = []string{
 	"components/settings/controls/icon_picker.css",
 	"components/settings/controls/search_picker.css",
 	"components/settings/controls/card_form_list.css",
+	"components/calendar/window.css",
 	"components/mail/window.css",
 	"modules/cava.css",
 	"modules/code_view.css",

@@ -1,0 +1,220 @@
+calendar-title = Calendário
+calendar-date = { $day } de { $month } de { $year }
+calendar-long-date = { $weekday }, { $day } de { $month } de { $year }
+calendar-month = { $month } de { $year }
+calendar-months = { $from } – { $to } de { $year }
+calendar-months-years = { $from } de { $from-year } – { $to } de { $year }
+calendar-week-number = Semana { $number }
+
+calendar-view-choose = Vista
+calendar-view-day = Dia
+calendar-view-work-week = Semana de trabalho
+calendar-view-week = Semana
+calendar-view-month = Mês
+calendar-view-year = Ano
+calendar-view-agenda = Agenda
+calendar-view-todos = Tarefas
+
+calendar-view-show-all = Mostrar todos os eventos de dia inteiro
+calendar-view-show-fewer = Mostrar menos eventos de dia inteiro
+calendar-all-day = Dia inteiro
+calendar-today = Hoje
+calendar-tomorrow = Amanhã
+calendar-yesterday = Ontem
+calendar-busy = Ocupado
+calendar-untitled = Sem título
+calendar-view-tentative = provisório
+calendar-view-declined = recusado
+calendar-view-busy = ocupado
+calendar-view-no-events = Sem eventos
+calendar-view-more = Mais { $shown }
+calendar-view-events =
+    { $count ->
+        [one] { $shown } evento
+       *[other] { $shown } eventos
+    }
+calendar-new-event = Novo evento
+calendar-previous-month = Mês anterior
+calendar-next-month = Mês seguinte
+
+calendar-previous = Recuar
+calendar-next = Avançar
+calendar-go-to-date = Ir para a data
+calendar-next-pane = Painel seguinte
+calendar-sidebar-toggle = Mostrar ou ocultar a barra lateral
+calendar-sidebar-show = Mostrar barra lateral
+calendar-sidebar-hide = Ocultar barra lateral
+calendar-sidebar-close = Fechar a barra lateral
+calendar-sync = Sincronizar agora
+calendar-undo = Anular
+calendar-redo = Refazer
+calendar-declined-toggle = Mostrar ou ocultar os eventos recusados
+calendar-shortcuts = Atalhos de teclado
+calendar-keys-views = Vistas
+calendar-keys-days = Dias
+calendar-keys-changes = Alterações
+calendar-keys-window = Janela
+
+calendar-calendars = Calendários
+calendar-kind-local = Neste computador
+calendar-kind-folder = Pastas
+calendar-kind-subscription = Subscrições
+calendar-kind-online = Online
+calendar-state-offline = Sem ligação
+calendar-state-syncing = A sincronizar
+calendar-state-sign-in = É preciso iniciar sessão
+
+calendar-unavailable = Não há calendários para mostrar
+calendar-unavailable-why = O serviço de calendário não respondeu.
+calendar-try-again = Tentar novamente
+calendar-cancel = Cancelar
+calendar-close = Fechar
+calendar-read-failed = Não foi possível ler alguns dias.
+calendar-offline = Sem ligação. As alterações são enviadas quando houver ligação.
+calendar-offline-waiting =
+    { $count ->
+        [one] Sem ligação. { $count } alteração é enviada quando houver ligação.
+       *[other] Sem ligação. { $count } alterações são enviadas quando houver ligação.
+    }
+calendar-sync-failed = Não foi possível sincronizar os calendários
+calendar-change-failed = Não foi possível guardar a alteração
+calendar-undo-changed = Foi alterado entretanto e não pode ser anulado
+calendar-undo-failed = Não foi possível anular a alteração
+calendar-todo-done = Tarefa concluída
+calendar-todo-reopened = Tarefa reaberta
+
+calendar-short-date = { $weekday }, { $day } de { $month }
+calendar-short-date-year = { $weekday }, { $day } de { $month } de { $year }
+
+calendar-event = Evento
+calendar-event-title = Título
+calendar-event-when = Quando
+calendar-event-where = Onde
+calendar-event-calendar = Calendário
+calendar-event-people = Pessoas
+calendar-event-call = Chamada
+calendar-event-note = Nota
+calendar-event-reminder = Lembrete
+calendar-event-repeat = Repetição
+calendar-event-link = Ligação
+calendar-event-busy = Mostrar como ocupado
+calendar-event-private = Privado
+calendar-event-more = Mais…
+calendar-starts-on = Começa a
+calendar-starts-at = Começa às
+calendar-ends-on = Termina a
+calendar-ends-at = Termina às
+calendar-join = Entrar
+calendar-add = Adicionar
+calendar-save = Guardar
+calendar-delete = Eliminar
+calendar-organizer = Organiza
+calendar-answer-accepted = Vai
+calendar-answer-declined = Não vai
+calendar-answer-tentative = Talvez
+calendar-answer-none = Ainda sem resposta
+
+calendar-repeat-none = Não se repete
+calendar-repeat-workdays = Todos os dias úteis
+calendar-repeat-custom = Repetição própria
+calendar-repeat-days =
+    { $count ->
+        [one] Todos os dias
+       *[other] A cada { $count } dias
+    }
+calendar-repeat-weeks =
+    { $count ->
+        [one] Todas as semanas
+       *[other] A cada { $count } semanas
+    }
+calendar-repeat-months =
+    { $count ->
+        [one] Todos os meses
+       *[other] A cada { $count } meses
+    }
+calendar-repeat-years =
+    { $count ->
+        [one] Todos os anos
+       *[other] A cada { $count } anos
+    }
+calendar-repeat-on = { $every }: { $days }
+calendar-repeat-until = { $every } até { $date }
+calendar-repeat-times =
+    { $count ->
+        [one] { $every }, { $count } vez
+       *[other] { $every }, { $count } vezes
+    }
+
+calendar-remind-none = Sem lembrete
+calendar-remind-start = Ao começar
+calendar-remind-custom = A uma hora própria
+calendar-remind-minutes =
+    { $count ->
+        [one] { $count } minuto antes
+       *[other] { $count } minutos antes
+    }
+calendar-remind-hours =
+    { $count ->
+        [one] { $count } hora antes
+       *[other] { $count } horas antes
+    }
+calendar-remind-days =
+    { $count ->
+        [one] { $count } dia antes
+       *[other] { $count } dias antes
+    }
+calendar-remind-day =
+    { $count ->
+        [0] No próprio dia às { $time }
+        [one] Na véspera às { $time }
+       *[other] { $count } dias antes às { $time }
+    }
+
+calendar-ask-change = Quais alterar?
+calendar-ask-delete = Quais eliminar?
+calendar-scope-this = Só este
+calendar-scope-later = Este e os seguintes
+calendar-scope-all = Todos
+calendar-tell-guests = Avisar os convidados
+
+calendar-no-calendar = Não há calendário a que adicionar
+calendar-read-only = Este calendário não pode ser alterado
+calendar-read-event-failed = Não foi possível ler o evento
+calendar-event-added = Evento adicionado
+calendar-event-changed = Evento alterado
+calendar-event-moved = Evento movido
+calendar-event-deleted = Evento eliminado
+calendar-event-kept = Evento não alterado
+calendar-event-edit = Editar
+
+calendar-todo = Tarefa
+calendar-todo-new = Nova tarefa
+calendar-todo-add = Adicionar uma tarefa
+calendar-todo-day = Dia
+calendar-todo-no-day = Sem dia
+calendar-todo-time = Hora
+calendar-todo-priority = Prioridade
+calendar-todo-list = Lista
+calendar-todo-added = Tarefa adicionada
+calendar-todo-changed = Tarefa alterada
+calendar-todo-moved = Tarefa movida
+calendar-todo-deleted = Tarefa eliminada
+calendar-todos-upcoming = Próximas
+calendar-todos-all = Todas
+calendar-todos-late = Em atraso
+calendar-todos-done = Feitas
+calendar-todos-none = Nada para fazer
+calendar-todos-none-why = Escreva acima o que há, com um dia se o tiver.
+calendar-todos-show = Mostrar { $list } no calendário
+calendar-no-list = Não há lista a que adicionar
+calendar-priority-none = Sem prioridade
+calendar-priority-high = Prioridade alta
+calendar-priority-medium = Prioridade média
+calendar-priority-low = Prioridade baixa
+calendar-keys-chosen = Evento ou tarefa escolhidos
+calendar-open = Abrir
+calendar-todo-check = Marcar como feita
+calendar-todo-up = Mover a tarefa para cima
+calendar-todo-down = Mover a tarefa para baixo
+calendar-todo-nest = Tornar parte da tarefa acima
+calendar-todo-unnest = Retirar da sua tarefa

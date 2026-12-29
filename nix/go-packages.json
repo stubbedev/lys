@@ -1026,6 +1026,28 @@
       "testing"
     ]
   },
+  "calendar/cmd/lys-calendar-client": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/internal/client",
+      "desktop/appcli",
+      "desktop/gcpolicy"
+    ],
+    "external": [
+      "fmt",
+      "io",
+      "os"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
   "calendar/digest": {
     "imports": [
       "lib/ical"
@@ -1093,6 +1115,94 @@
       "fmt",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "calendar/internal/client": {
+    "imports": [
+      "accounts/accountsapi",
+      "calendar/calendarapi",
+      "calendar/internal/client/locale",
+      "calendar/quickadd",
+      "desktop/appcli",
+      "desktop/config",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/region",
+      "desktop/resources/symbolic",
+      "desktop/shell/apphost",
+      "desktop/shell/apptheme",
+      "desktop/shell/barview",
+      "desktop/shell/keymap",
+      "desktop/shell/offloop",
+      "desktop/shell/remember",
+      "desktop/shell/widgets",
+      "desktop/spawn",
+      "desktop/strftime",
+      "desktop/styling",
+      "desktop/terminal",
+      "desktop/tokens",
+      "lib/dbusx",
+      "lib/glibclocale",
+      "lib/ical",
+      "lib/render",
+      "lib/xdg",
+      "lib/xkb",
+      "shell/shell/keys",
+      "ui/app",
+      "ui/transfer",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "log",
+      "net/url",
+      "os",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "desktop/i18n/i18ntest",
+      "desktop/shell/treetest",
+      "lib/dbustest",
+      "lib/golden",
+      "lib/logtest",
+      "lib/mediatype",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "image",
+      "image/draw",
+      "image/png",
+      "maps",
+      "path/filepath",
+      "sync",
+      "sync/atomic",
+      "testing"
+    ]
+  },
+  "calendar/internal/client/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "calendar/internal/client/locale/locales"
     ]
   },
   "calendar/internal/letter": {
@@ -6330,6 +6440,22 @@
       "testing"
     ]
   },
+  "desktop/shell/apphost": {
+    "imports": [
+      "lib/render",
+      "ui/app",
+      "ui/transfer",
+      "ui/widget"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "log",
+      "strconv",
+      "sync",
+      "time"
+    ]
+  },
   "desktop/shell/apptheme": {
     "imports": [
       "desktop/config",
@@ -6449,6 +6575,27 @@
     ],
     "testExternal": [
       "slices",
+      "testing"
+    ]
+  },
+  "desktop/shell/keymap": {
+    "imports": [
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "lib/xkb",
+      "ui/app",
+      "ui/widget"
+    ],
+    "external": [
+      "fmt",
+      "slices",
+      "strings",
+      "unicode"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -6631,6 +6778,15 @@
       "testing"
     ]
   },
+  "desktop/shell/offloop": {
+    "external": [
+      "context",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "desktop/shell/osdview": {
     "imports": [
       "desktop/config",
@@ -6798,6 +6954,26 @@
       "testing"
     ]
   },
+  "desktop/shell/remember": {
+    "imports": [
+      "lib/atomicfile"
+    ],
+    "external": [
+      "encoding/json",
+      "fmt",
+      "log",
+      "os",
+      "path/filepath",
+      "reflect",
+      "time"
+    ],
+    "testExternal": [
+      "errors",
+      "io/fs",
+      "strings",
+      "testing"
+    ]
+  },
   "desktop/shell/reveal": {
     "imports": [
       "desktop/config",
@@ -6814,11 +6990,13 @@
   },
   "desktop/shell/treetest": {
     "imports": [
+      "desktop/icons",
       "lib/gpu",
       "lib/gputest",
       "lib/kernfs",
       "lib/procwait",
       "lib/render",
+      "lib/srcroot",
       "lib/testbuild",
       "lib/waittest",
       "lib/xdg",
@@ -6875,6 +7053,7 @@
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/styling",
+      "desktop/tokens",
       "lib/fileuri",
       "lib/portaldialogs",
       "lib/render",
@@ -6889,6 +7068,7 @@
       "fmt",
       "io/fs",
       "log",
+      "math",
       "path/filepath",
       "strconv",
       "strings",
@@ -15819,14 +15999,17 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/resources/symbolic",
+      "desktop/shell/apphost",
       "desktop/shell/apptheme",
+      "desktop/shell/keymap",
+      "desktop/shell/offloop",
       "desktop/shell/preview",
+      "desktop/shell/remember",
       "desktop/shell/widgets",
       "desktop/spawn",
       "desktop/styling",
       "desktop/terminal",
       "desktop/tokens",
-      "lib/atomicfile",
       "lib/dbusx",
       "lib/evdev",
       "lib/intconv",
@@ -15857,7 +16040,6 @@
       "cmp",
       "context",
       "crypto/rand",
-      "encoding/json",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
@@ -15865,17 +16047,13 @@
       "io",
       "log",
       "maps",
-      "math",
       "net/url",
       "os",
       "path/filepath",
       "reflect",
       "slices",
-      "strconv",
       "strings",
-      "sync",
       "time",
-      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -15900,9 +16078,12 @@
       "image/draw",
       "image/png",
       "io/fs",
+      "math",
       "math/rand/v2",
       "net/mail",
       "runtime",
+      "strconv",
+      "sync",
       "sync/atomic",
       "testing"
     ]

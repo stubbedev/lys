@@ -1,0 +1,326 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"reflect"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// anchor is what a popover about the event id opens beside: the piece of it
+// in view, or the views where there is none.
+func (c *Client) anchor(id widget.EventID) widget.Boundser {
+	r, ok := c.views.shown.bounds(id)
+	return c.beside(r, ok)
+}
+
+func (c *Client) beside(r render.Rect, ok bool) widget.Boundser {
+	in := c.views.root.Bounds()
+	if shown := r.Intersect(in); ok && !shown.Empty() {
+		return app.AnchorRect(shown)
+	}
+	return app.AnchorRect(render.Rect{X: in.X + in.W/2, Y: in.Y + in.H/3, W: 1, H: 1})
+}
+
+// open shows the event or the todo id beside it.
+func (c *Client) open(id widget.EventID) {
+	i, ok := c.book.find(id)
+	if !ok {
+		return
+	}
+	switch e := i.entry.(type) {
+	case occurrence:
+		c.details(e.Key, "calendar-read-event-failed", func(d calendarapi.Details) {
+			c.openEditor(newDraft(d), c.anchor(id))
+		})
+	case task:
+		c.openTodo(e.Task)
+	}
+}
+
+// details reads the event of k in full.
+func (c *Client) details(k calendarapi.Key, message string, then func(calendarapi.Details)) {
+	ask(c, func(ctx context.Context) (calendarapi.Details, error) {
+		found, err := c.cfg.Service.Details(ctx, []calendarapi.Key{k})
+		if err == nil && len(found) == 0 {
+			err = calendarapi.ErrNoSuchEntry
+		}
+		if err != nil {
+			return calendarapi.Details{}, err
+		}
+		return found[0], nil
+	}, func(d calendarapi.Details, err error) {
+		if err != nil {
+			c.failed(locale.T().Get(message), err, func() { c.details(k, message, then) })
+			c.reread()
+			return
+		}
+		then(d)
+	})
+}
+
+// compose begins an event at when, its title in focus.
+func (c *Client) compose(when widget.EventWhen) {
+	calendar, ok := c.usualCalendar()
+	if !ok {
+		c.cfg.Host.Toast(locale.T().Get("calendar-no-calendar"), nil)
+		return
+	}
+	var d calendarapi.Details
+	d.Calendar, d.Mine = calendar, true
+	d.Event.Start, d.Event.End = moments(when, d.Event.Start, d.Event.End)
+	c.openEditor(newDraft(d), c.beside(c.views.shown.draft(when)))
+}
+
+// composeHere begins an event on the day the window is at, at the next hour.
+func (c *Client) composeHere() {
+	start := c.nextHour(c.day)
+	c.compose(widget.EventTimes{Start: start, End: start.Add(usualLength)})
+}
+
+// usualCalendar is the one new events go to.
+func (c *Client) usualCalendar() (calendarapi.CalendarID, bool) {
+	return c.usual(func(k calendarapi.Calendar) (is, can bool) { return k.ForEvents, k.Holds.Events })
+}
+
+// usual is the calendar that is the usual one, or else the first that can be.
+func (c *Client) usual(check func(calendarapi.Calendar) (is, can bool)) (calendarapi.CalendarID, bool) {
+	var first calendarapi.CalendarID
+	for _, k := range c.calendars {
+		is, can := check(k)
+		if is {
+			return k.ID, true
+		}
+		if first == "" && can && !k.ReadOnly {
+			first = k.ID
+		}
+	}
+	return first, first != ""
+}
+
+// fields are the form of an event or a todo.
+type fields interface {
+	widget.Widget
+	buttons() *widget.Box
+	// first is the field it begins in.
+	first() widget.Widget
+	// keep saves what the fields say.
+	keep()
+}
+
+func (c *Client) openEditor(d draft, at widget.Boundser) {
+	c.openFields(func(leave func()) fields { return newEditor(c, d, brief, leave) }, at)
+}
+
+// openFields opens a form beside at. Going elsewhere keeps what was written.
+func (c *Client) openFields(build func(leave func()) fields, at widget.Boundser) {
+	var dismiss func()
+	left := false
+	e := build(func() {
+		left = true
+		dismiss()
+	})
+	card := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0)
+	card.AddClass("calendar-event-popover")
+	card.SetSizeRequest(c.cfg.Px(popoverW), 0)
+	card.Append(e, false)
+	card.Append(e.buttons(), false)
+	dismiss = c.popover(app.PopoverConfig{Anchor: at, Gravity: app.GravityRight, Content: card, Focus: e.first(), OnClosed: func() {
+		c.views.shown.draft(nil)
+		if !left {
+			e.keep()
+		}
+	}})
+}
+
+func (c *Client) newSheet() {
+	cfg := c.cfg
+	c.sheetBody, c.sheetFoot = widget.NewBox(widget.Column, 0, 0), widget.NewBox(widget.Column, 0, 0)
+	scroll := widget.NewScroll(c.sheetBody)
+	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
+	c.sheet = widget.NewSheet(c.panes.adaptive, scroll, widget.SheetRight)
+	c.sheet.SetWidth(cfg.Px(sheetW))
+	c.sheet.SetHeader(cfg.Font, locale.T().Get("calendar-event"), "")
+	c.sheet.SetFooter(c.sheetFoot)
+	c.sheet.OnClosed = func() {
+		c.sheetBody.Clear()
+		c.sheetFoot.Clear()
+		c.views.shown.draft(nil)
+		c.focus(c.views.shown.focus())
+	}
+}
+
+// openSheet shows all of an event beside the views.
+func (c *Client) openSheet(d draft) {
+	e := newEditor(c, d, whole, func() { c.sheet.SetOpen(false) })
+	c.sheetBody.Clear()
+	c.sheetBody.Append(e, false)
+	c.sheetFoot.Clear()
+	c.sheetFoot.Append(e.buttons(), false)
+	c.sheet.SetOpen(true)
+	c.focus(e.first())
+}
+
+// first is the field an editor begins in.
+func (e *editor) first() widget.Widget { return e.title }
+
+// draftItem is how an event shows while the service is told of it.
+func (c *Client) draftItem(d draft) *item {
+	color := d.event.Color
+	if k, ok := c.calendar(d.calendar); ok && color == "" {
+		color = k.Look.Color
+	}
+	return c.book.occurrence(calendarapi.Occurrence{
+		Key: d.was.Key, Calendar: d.calendar, UID: d.was.UID, Summary: d.event.Summary, Location: d.event.Location, Color: color,
+		Start: d.event.Start, End: d.event.End, Status: d.event.Status, Answer: d.was.Answer, Repeats: d.was.Repeats, Call: d.was.Call,
+	})
+}
+
+// add adds the event of d, on show at once.
+func (c *Client) add(d draft) {
+	c.book.replace(c.draftItem(d))
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+		return c.cfg.Service.AddEvent(ctx, d.calendar, d.event, d.tells())
+	}, func(done calendarapi.Changed, err error) {
+		c.settled("calendar-event-added", done.Undo, err, func() { c.add(d) })
+	})
+}
+
+// tells is whom to tell of a new event: whoever is asked to it.
+func (d draft) tells() calendarapi.Tell {
+	if len(d.event.Guests) > 0 {
+		return calendarapi.TellGuests
+	}
+	return calendarapi.TellNobody
+}
+
+// settled tells how a change went and shows what is so now.
+func (c *Client) settled(message string, undo calendarapi.Token, err error, again func()) {
+	t := locale.T()
+	switch {
+	case errors.Is(err, calendarapi.ErrReadOnly):
+		c.cfg.Host.Toast(t.Get("calendar-read-only"), nil)
+	case err != nil:
+		c.failed(t.Get("calendar-change-failed"), err, again)
+	default:
+		c.history.add(t.Get(message), undo)
+	}
+	c.reread()
+}
+
+// change has an event be as d says, after asking what has to be; abandoned is
+// for when that is not answered.
+func (c *Client) change(d draft, abandoned func()) {
+	if !d.changed() {
+		return
+	}
+	i := c.draftItem(d)
+	c.book.replace(i)
+	if !reflect.DeepEqual(d.was.Event, d.event) {
+		t := locale.T()
+		q := asks(d.was, d.was.Event.Rule != d.event.Rule, t.Get("calendar-ask-change"), t.Get("calendar-save"))
+		c.settle(q, c.anchor(i.event.ID), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.apply(d, scope, tell) }, func() {
+			c.reread()
+			abandoned()
+		})
+		return
+	}
+	c.move(d.was.Key, d.calendar)
+}
+
+func (c *Client) apply(d draft, scope calendarapi.Scope, tell calendarapi.Tell) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+		return c.cfg.Service.ChangeEvent(ctx, d.was.Key, scope, d.was.Event, d.event, tell)
+	}, func(done calendarapi.Changed, err error) {
+		c.settled("calendar-event-changed", done.Undo, err, func() { c.apply(d, scope, tell) })
+		if err == nil && d.calendar != d.was.Calendar {
+			c.move(done.Key, d.calendar)
+		}
+	})
+}
+
+// move moves an entry to another calendar.
+func (c *Client) move(k calendarapi.Key, to calendarapi.CalendarID) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.MoveEntry(ctx, k, to) },
+		func(done calendarapi.Changed, err error) {
+			c.settled("calendar-event-moved", done.Undo, err, func() { c.move(k, to) })
+		})
+}
+
+// remove deletes an event, after asking what has to be.
+func (c *Client) remove(d calendarapi.Details) {
+	t := locale.T()
+	q := asks(d, false, t.Get("calendar-ask-delete"), t.Get("calendar-delete"))
+	c.settle(q, c.anchor(occurrenceID(d.Key)), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.drop(d.Key, scope, tell) }, func() {})
+}
+
+func (c *Client) drop(k calendarapi.Key, scope calendarapi.Scope, tell calendarapi.Tell) {
+	c.book.hide(occurrenceID(k))
+	ask(c, func(ctx context.Context) (calendarapi.Token, error) {
+		return c.cfg.Service.DeleteEvent(ctx, k, scope, tell)
+	},
+		func(undo calendarapi.Token, err error) {
+			c.settled("calendar-event-deleted", undo, err, func() { c.drop(k, scope, tell) })
+		})
+}
+
+// removeByID deletes what id names.
+func (c *Client) removeByID(id widget.EventID) {
+	i, ok := c.book.find(id)
+	if !ok || i.event.Fixed {
+		return
+	}
+	switch e := i.entry.(type) {
+	case occurrence:
+		c.details(e.Key, "calendar-change-failed", c.remove)
+	case task:
+		c.removeTodo(e.Task)
+	}
+}
+
+// reschedule has the event id be at when, on show at once.
+func (c *Client) reschedule(id widget.EventID, when widget.EventWhen) {
+	i, ok := c.book.find(id)
+	if !ok {
+		return
+	}
+	if t, ok := i.entry.(task); ok {
+		c.rescheduleTodo(t.Task, when)
+		return
+	}
+	shown := *i
+	shown.event.When = when
+	shown.first, shown.last = daysOf(when)
+	c.book.replace(&shown)
+	c.details(i.key(), "calendar-change-failed", func(d calendarapi.Details) {
+		to := newDraft(d)
+		to.event.Start, to.event.End = moments(when, d.Event.Start, d.Event.End)
+		c.change(to, func() {})
+	})
+}
+
+// copyTo adds a copy of the event id at when, which does not repeat.
+func (c *Client) copyTo(id widget.EventID, when widget.EventWhen) {
+	i, ok := c.book.find(id)
+	if !ok {
+		return
+	}
+	if o, ok := i.entry.(occurrence); ok {
+		c.details(o.Key, "calendar-change-failed", func(d calendarapi.Details) {
+			to := newDraft(d)
+			to.was = calendarapi.Details{}
+			to.event.Rule, to.event.Guests = "", nil
+			to.event.Start, to.event.End = moments(when, d.Event.Start, d.Event.End)
+			if k, ok := c.calendar(d.Calendar); !ok || k.ReadOnly {
+				to.calendar, _ = c.usualCalendar()
+			}
+			c.add(to)
+		})
+	}
+}

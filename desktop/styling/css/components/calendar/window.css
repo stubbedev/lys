@@ -1,0 +1,155 @@
+window.calendar-client {
+  background-color: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.calendar-sidebar {
+  background-color: var(--bg-surface-elevated);
+}
+
+.calendar-toolbar {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.calendar-title {
+  font-weight: var(--weight-semibold);
+}
+
+.calendar-row {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--rounding-element);
+}
+
+.calendar-row:hover {
+  background-color: var(--bg-hover);
+}
+
+.calendar-account {
+  padding: var(--space-md) var(--space-sm) var(--space-xs);
+}
+
+.calendar-state {
+  color: var(--fg-muted);
+}
+
+.calendar-state.sign-in {
+  color: var(--status-error);
+}
+
+.calendar-status {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.calendar-sidebar-overlay {
+  border-right: 1px solid var(--border-default);
+  box-shadow: var(--shadow);
+}
+
+.calendar-sidebar-scrim {
+  background-color: var(--scrim);
+  opacity: 0.5;
+}
+
+.calendar-event-popover {
+  padding: var(--space-sm);
+}
+
+.calendar-editor {
+  padding: var(--space-xs);
+}
+
+.calendar-field,
+.calendar-field:focus {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.calendar-field:hover {
+  background-color: var(--bg-hover);
+}
+
+.calendar-field:focus {
+  background-color: var(--bg-surface);
+  border-color: var(--border-accent);
+}
+
+.calendar-field > button {
+  background-color: transparent;
+  box-shadow: none;
+  padding: 0 var(--space-xs);
+}
+
+.calendar-field placeholder {
+  color: var(--fg-muted);
+}
+
+.calendar-field-line {
+  padding: 0 0 0 var(--space-sm);
+}
+
+.calendar-editor button.calendar-quiet,
+.calendar-editor-buttons button.calendar-quiet {
+  color: var(--fg-muted);
+}
+
+.calendar-field > button:hover {
+  background-color: var(--bg-hover);
+}
+
+.calendar-field.error {
+  border-color: var(--status-error);
+}
+
+.calendar-field-icon {
+  color: var(--fg-muted);
+  padding: var(--space-sm) 0 0;
+}
+
+.calendar-reading {
+  color: var(--accent);
+  padding: 0 var(--space-sm);
+}
+
+.calendar-dot {
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 9999px;
+  border: none;
+}
+
+.calendar-scope {
+  min-height: 0;
+  padding: var(--space-xs) var(--space-sm);
+  font-weight: var(--weight-normal);
+}
+
+.calendar-list {
+  padding: 0 0 0 var(--space-sm);
+  border-radius: var(--rounding-element);
+}
+
+.calendar-scope.selected,
+.calendar-list.selected {
+  background-color: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.calendar-todo-list,
+.calendar-todo-list > row {
+  background-color: transparent;
+}
+
+.calendar-todo-check > check {
+  border-radius: 9999px;
+}
+
+.calendar-todo.done .calendar-todo-name {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
+
+.calendar-todo .late {
+  color: var(--status-error);
+}

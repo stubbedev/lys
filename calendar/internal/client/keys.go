@@ -1,0 +1,109 @@
+package client
+
+import (
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+type action = keymap.Action[*Client]
+
+func on(do func(c *Client)) func(c *Client, focused widget.Widget) {
+	return func(c *Client, _ widget.Widget) { do(c) }
+}
+
+func turning(by int) func(c *Client, _ widget.Widget) { return on(func(c *Client) { c.turn(by) }) }
+
+// walks reports whether the keyboard is in a view that walks its days by the
+// arrows itself.
+func walks(focused widget.Widget) bool {
+	switch focused.(type) {
+	case *widget.TimeGrid, *widget.MonthGrid, *widget.Calendar, *widget.ToggleGroup, *widget.ToggleButton:
+		return true
+	}
+	return false
+}
+
+func stays(_ *Client, focused widget.Widget) bool { return !walks(focused) }
+
+var sidebarKeys = []keymap.Chord{keymap.Plain(xkb.KeyF9)}
+
+var (
+	todayAction    = action{Name: "calendar-today", Keys: []keymap.Chord{keymap.Plain('t')}, Do: on((*Client).goToday)}
+	previousAction = action{Name: "calendar-previous", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageUp)}, Do: turning(-1)}
+	nextAction     = action{Name: "calendar-next", Icon: symbolic.ChevronRight, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageDown)}, Do: turning(1)}
+	backAction     = action{Name: "calendar-previous", Keys: []keymap.Chord{keymap.Plain(xkb.KeyLeft)}, Do: turning(-1), Applies: stays}
+	onAction       = action{Name: "calendar-next", Keys: []keymap.Chord{keymap.Plain(xkb.KeyRight)}, Do: turning(1), Applies: stays}
+	dateAction     = action{Name: "calendar-go-to-date", Keys: []keymap.Chord{keymap.Plain('g')}, Do: on((*Client).chooseDate)}
+	sidebarAction  = action{Name: "calendar-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
+	sidebarClose   = action{Name: "calendar-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.close() })}
+	paneAction     = action{Name: "calendar-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
+	syncAction     = action{Name: "calendar-sync", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).sync)}
+	newAction      = action{Name: "calendar-new-event", Icon: symbolic.Plus, Keys: []keymap.Chord{keymap.Ctrl('n')}, Do: on((*Client).composeHere)}
+	todoAction     = action{Name: "calendar-todo-new", Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: on((*Client).writeTodo)}
+	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.undo() })}
+	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.redo() })}
+	declinedAction = action{Name: "calendar-declined-toggle", Keys: []keymap.Chord{keymap.Ctrl('h')}, Do: on((*Client).toggleDeclined)}
+	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
+)
+
+func viewActions() []action {
+	out := make([]action, 0, len(viewOrder))
+	for _, v := range viewOrder {
+		out = append(out, action{
+			Name: v.kind.message(), Keys: []keymap.Chord{keymap.Plain(v.key)},
+			Do: on(func(c *Client) {
+				c.views.open(v.kind)
+				c.focus(c.views.shown.focus())
+			}),
+		})
+	}
+	return out
+}
+
+var keySections = keymap.Map[*Client]{
+	{Name: "calendar-keys-views", Actions: viewActions()},
+	{Name: "calendar-keys-days", Actions: []action{todayAction, previousAction, nextAction, backAction, onAction, dateAction}},
+	{Name: "calendar-keys-changes", Actions: []action{newAction, todoAction, undoAction, redoAction}},
+	{Name: "calendar-keys-chosen", Actions: []action{
+		{Name: "calendar-open", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}},
+		{Name: "calendar-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}},
+		{Name: "calendar-todo-check", Keys: []keymap.Chord{keymap.Plain(xkb.KeySpace)}},
+		{Name: "calendar-todo-up", Keys: []keymap.Chord{keymap.Alt(xkb.KeyUp)}},
+		{Name: "calendar-todo-down", Keys: []keymap.Chord{keymap.Alt(xkb.KeyDown)}},
+		{Name: "calendar-todo-nest", Keys: []keymap.Chord{keymap.Plain(xkb.KeyTab)}},
+		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
+	}},
+	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, helpAction}},
+}
+
+// OnKey is the window's key hook.
+func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
+	return keys.OnKey(c.cfg.KeySym, func(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+		focused := r.Focused()
+		if !widget.Editable(focused) {
+			c.keymap.Press(c, focused, sym, mods)
+		}
+	})
+}
+
+func (c *Client) shortcuts() {
+	c.cfg.Host.Shortcuts(locale.T().Get("calendar-shortcuts"), c.keymap.Sheet(locale.T()))
+}
+
+func (c *Client) cycleFocus(focused widget.Widget) {
+	if focused != nil && widget.DescendsFrom(focused, c.views.root) && c.panes.sidebarShows() {
+		c.focus(c.side.month)
+		return
+	}
+	c.focus(c.views.shown.focus())
+}
+
+func (c *Client) toggleDeclined() {
+	c.remembered.Change(func(r *Remembered) { r.Declined = DeclinedHidden - r.Declined })
+	c.views.refresh()
+}

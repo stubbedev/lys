@@ -1,0 +1,215 @@
+package client
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+)
+
+// planAt is t planned for at, or for no time where that is none: a todo of one
+// date is due on it, and one with a start keeps its end from coming before.
+func planAt(t calendarapi.Todo, at calendarapi.Moment) calendarapi.Todo {
+	switch {
+	case at.IsZero():
+		t.Start, t.Due = at, at
+	case t.Start.IsZero():
+		t.Due = at
+	default:
+		t.Start = at
+		if !t.Due.IsZero() && t.Due.Seconds < at.Seconds {
+			t.Due = at
+		}
+	}
+	return t
+}
+
+// todoEditor has the fields of a todo.
+type todoEditor struct {
+	form
+	was  calendarapi.Task
+	list calendarapi.CalendarID
+	todo calendarapi.Todo
+
+	day      *widget.Label
+	clock    *widget.Entry
+	clear    *widget.Button
+	reminder *widget.Dropdown
+	alarms   []calendarapi.Alarm
+	rules    []string
+}
+
+func newTodoEditor(c *Client, t calendarapi.Task, leave func()) *todoEditor {
+	e := &todoEditor{form: newForm(c, "calendar-todo", leave), was: t, list: t.List, todo: t.Todo}
+	e.todo.Alarms = slices.Clone(t.Todo.Alarms)
+	e.save = func() {
+		e.leave()
+		e.keep()
+	}
+	e.name("calendar-todo-new", t.Todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
+	e.row(symbolic.Clock, "calendar-event-when", e.when())
+	rule, chosen := e.choice("calendar-event-repeat", func(i int) { e.todo.Rule = e.rules[i] }), 0
+	e.rules, chosen = c.rules(t.Todo.Rule)
+	rule.SetItems(mapped(e.rules, c.sayRule), chosen)
+	e.row(symbolic.Repeat, "calendar-event-repeat", rule)
+	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) })
+	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
+	names := []string{locale.T().Get("calendar-priority-none")}
+	for l := levelHigh; l <= levelLow; l++ {
+		names = append(names, locale.T().Get(priorityMessages[l]))
+	}
+	urgent := e.choice("calendar-todo-priority", func(i int) { e.todo.Priority = levelPriorities[i] })
+	urgent.SetItems(names, int(levelOf(t.Todo.Priority)))
+	e.row(symbolic.Flag, "calendar-todo-priority", urgent)
+	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, t.List, func(id calendarapi.CalendarID) { e.list = id })
+	e.row(symbolic.List, "calendar-todo-list", lists)
+	e.addNote(t.Todo.Description, briefNoteH, func(s string) { e.todo.Description = s })
+	e.fill()
+	if t.ReadOnly {
+		e.title.SetReadOnly(true)
+		e.note.SetReadOnly(true)
+		e.clock.SetReadOnly(true)
+		for _, w := range []interface{ SetEnabled(bool) }{e.clear, rule, e.reminder, urgent, lists} {
+			w.SetEnabled(false)
+		}
+	}
+	return e
+}
+
+func mapped[T any](in []T, say func(T) string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = say(v)
+	}
+	return out
+}
+
+// when is the day a todo is planned for, and the time of it, both of which it
+// can be without.
+func (e *todoEditor) when() widget.Widget {
+	c, t := e.c, locale.T()
+	e.day = widget.NewLabel(c.cfg.Face(styling.Body), "", 0)
+	day := widget.NewButton(e.day, 0, 0)
+	day.AddClass(css.Ghost, css.Small, "calendar-field")
+	day.SetTooltip(t.Get("calendar-todo-day"))
+	day.OnClick = func() {
+		if e.was.ReadOnly {
+			return
+		}
+		from := c.plannedDay(e.todo)
+		if from.IsZero() {
+			from = c.today()
+		}
+		c.pickDay(day, from, e.planOn)
+	}
+	e.clock = c.clockEntry("calendar-todo-time", func(at widget.TimeOfDay, said bool) {
+		on := c.plannedDay(e.todo)
+		switch {
+		case e.filling || on.IsZero():
+		case said:
+			e.plan(momentLike(timeOn(on, at, c.cfg.Zone), planned(e.was.Todo)))
+		default:
+			e.plan(dayMoment(on))
+		}
+	})
+	e.clock.SetPlaceholder(t.Get("calendar-todo-time"))
+	e.clear = widget.NewButton(c.cfg.Icon(symbolic.Close), 0, 0)
+	e.clear.AddClass(css.Ghost, css.Icon, css.Small, "calendar-quiet")
+	e.clear.SetTooltip(t.Get("calendar-todo-no-day"))
+	e.clear.SetAccessibleName(t.Get("calendar-todo-no-day"))
+	e.clear.OnClick = func() {
+		e.plan(calendarapi.Moment{})
+		e.fill()
+	}
+	line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceXS), 0)
+	line.AppendAligned(day, false, widget.AlignCenter)
+	line.AppendAligned(e.clock, false, widget.AlignCenter)
+	line.AppendAligned(e.clear, false, widget.AlignCenter)
+	line.Append(widget.NewSpacer(0, 0), true)
+	return line
+}
+
+func (e *todoEditor) planOn(d widget.Date) {
+	e.plan(onDayOf(e.todo, d, e.c))
+	e.fill()
+}
+
+// onDayOf is the moment on day d at the time that t has, if it has one.
+func onDayOf(t calendarapi.Todo, d widget.Date, c *Client) calendarapi.Moment {
+	at := planned(t)
+	if at.IsZero() || at.Kind == calendarapi.Day {
+		return dayMoment(d)
+	}
+	return momentLike(timeOn(d, timeOf(at.In(c.cfg.Zone)), c.cfg.Zone), at)
+}
+
+func (e *todoEditor) plan(at calendarapi.Moment) {
+	days := e.wholeDays()
+	e.todo = planAt(e.todo, at)
+	if days != e.wholeDays() {
+		e.todo.Alarms = nil
+		e.fillAlarms()
+	}
+}
+
+func (e *todoEditor) wholeDays() bool {
+	return planned(e.todo).Kind != calendarapi.Instant && planned(e.todo).Kind != calendarapi.Floating
+}
+
+func (e *todoEditor) fillAlarms() {
+	e.filling = true
+	defer func() { e.filling = false }()
+	e.alarms = e.c.offerAlarms(e.reminder, e.todo.Alarms, e.wholeDays())
+}
+
+func (e *todoEditor) fill() {
+	e.fillAlarms()
+	at := planned(e.todo)
+	e.filling = true
+	defer func() { e.filling = false }()
+	text, clock := locale.T().Get("calendar-todo-no-day"), ""
+	if !at.IsZero() {
+		text = e.c.shortDate(e.c.plannedDay(e.todo))
+		if !e.wholeDays() {
+			clock = e.c.names.clockTime(at.In(e.c.cfg.Zone))
+		}
+	}
+	e.day.SetText(text)
+	e.clock.SetText(clock)
+	e.clock.SetVisible(!at.IsZero())
+	e.clear.SetVisible(!at.IsZero())
+}
+
+// first is the field the editor begins in.
+func (e *todoEditor) first() widget.Widget { return e.title }
+
+// keep has the todo be as the fields say.
+func (e *todoEditor) keep() {
+	if e.was.ReadOnly {
+		return
+	}
+	if !reflect.DeepEqual(e.todo, e.was.Todo) {
+		e.c.changeTodo(e.was, e.todo)
+	}
+	if e.list != e.was.List {
+		e.c.placeTodo(e.was, calendarapi.Place{List: e.list})
+	}
+}
+
+func (e *todoEditor) buttons() *widget.Box {
+	var remove func()
+	if !e.was.ReadOnly {
+		remove = func() { e.c.removeTodo(e.was) }
+	}
+	line := e.buttonRow(remove)
+	line.Append(widget.NewSpacer(0, 0), true)
+	e.button(line, "calendar-save", e.save, css.SuggestedAction)
+	return line
+}

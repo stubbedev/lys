@@ -1,0 +1,508 @@
+package client
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// find is the event called title on the day.
+func (hs *harness) find(t *testing.T, day widget.Date, title string) widget.Event {
+	t.Helper()
+	var found []widget.Event
+	hs.run(func() {
+		for _, e := range hs.c.book.Events(day, day) {
+			if e.Title == title {
+				found = append(found, e)
+			}
+		}
+	})
+	hs.settle()
+	if len(found) != 1 {
+		t.Fatalf("%d events called %q on %v", len(found), title, day)
+	}
+	return found[0]
+}
+
+func (hs *harness) popover(t *testing.T) *app.PopoverConfig {
+	t.Helper()
+	var p *app.PopoverConfig
+	hs.run(func() {
+		if len(hs.popovers) > 0 {
+			p = hs.popovers[len(hs.popovers)-1]
+		}
+	})
+	if p == nil {
+		t.Fatal("nothing opened")
+	}
+	return p
+}
+
+// editing is the editor in the popover on show.
+func (hs *harness) editing(t *testing.T) *editor {
+	t.Helper()
+	return treetest.First[*editor](t, hs.popover(t).Content)
+}
+
+func (hs *harness) edit(t *testing.T, day widget.Date, title string) *editor {
+	t.Helper()
+	id := hs.find(t, day, title).ID
+	hs.do(func() { hs.c.open(id) })
+	return hs.editing(t)
+}
+
+func (hs *harness) press(t *testing.T, root widget.Widget, label string) {
+	t.Helper()
+	hs.do(treetest.Button(t, root, label).OnClick)
+}
+
+func (hs *harness) enter(e *editor, w widget.Widget) {
+	hs.do(func() { e.InterceptKey(w, widget.KeyEnter, 0) })
+}
+
+// fieldNamed is the field called name.
+func fieldNamed(t *testing.T, root widget.Widget, name string) *widget.Entry {
+	t.Helper()
+	for _, e := range treetest.All[*widget.Entry](root) {
+		if widget.Describe(e).Name == name {
+			return e
+		}
+	}
+	t.Fatalf("no field %q", name)
+	return nil
+}
+
+func hoursOf(day, from, to int) widget.EventTimes {
+	return widget.EventTimes{Start: time.Date(2026, time.October, day, from, 0, 0, 0, zone), End: time.Date(2026, time.October, day, to, 0, 0, 0, zone)}
+}
+
+func TestANewEventReadsItsWordsAsTheyAreTyped(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	hs.key(nil, 'n', app.ModCtrl)
+	e := hs.editing(t)
+	if hs.popover(t).Focus != widget.Widget(e.title) {
+		t.Error("the title does not have the keyboard")
+	}
+	hs.run(func() {
+		if e.reading.Visible() {
+			t.Errorf("before a word it reads %q", e.reading.Text())
+		}
+		e.title.SetText("Lunch with Bea friday 12:30 at Noma")
+		if got, want := e.reading.Text(), "Lunch with Bea · Fri, Oct 23, 12:30 – 13:30 · Noma"; !e.reading.Visible() || got != want {
+			t.Errorf("reads %q, want %q", got, want)
+		}
+		if e.place.Text() != "Noma" || e.when.starts.Text() != "12:30" {
+			t.Errorf("the fields say %q at %q", e.place.Text(), e.when.starts.Text())
+		}
+	})
+	hs.enter(e, e.title)
+	got := hs.find(t, october(23), "Lunch with Bea")
+	if got.When != widget.EventWhen(widget.EventTimes{Start: got.When.(widget.EventTimes).Start, End: got.When.(widget.EventTimes).Start.Add(time.Hour)}) || got.Detail != "Noma" {
+		t.Errorf("added %+v", got)
+	}
+	if calls := f.called("AddEvent"); !slices.Equal(calls, []string{"AddEvent work Lunch with Bea nobody"}) {
+		t.Errorf("asked %q", calls)
+	}
+	if hs.said().text != "Event added" {
+		t.Errorf("says %q", hs.said().text)
+	}
+	hs.key(nil, 'z', app.ModCtrl)
+	if got := hs.titles(october(23), october(23)); slices.Contains(got, "Lunch with Bea") {
+		t.Error("undoing leaves it")
+	}
+}
+
+func TestATimeSetByHandStaysWhateverTheWordsSay(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	hs.do(func() { hs.c.compose(hoursOf(22, 9, 10)) })
+	e := hs.editing(t)
+	hs.run(func() {
+		e.when.starts.SetText("11:15")
+		e.title.SetText("Coffee tomorrow 15:00")
+		first, _ := daysOf(e.when.when)
+		if first != october(22) || e.when.starts.Text() != "11:15" || e.when.ends.Text() != "12:15" {
+			t.Errorf("it is on %v from %q to %q", first, e.when.starts.Text(), e.when.ends.Text())
+		}
+	})
+}
+
+func TestAnEventBegunAndLeftIsNone(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		leave func(hs *harness, e *editor)
+		added int
+	}{
+		{"Escape", func(hs *harness, e *editor) {
+			hs.do(func() { e.title.SetText("Coffee"); e.InterceptKey(e.title, widget.KeyDismiss, 0) })
+		}, 0},
+		{"Enter without a title", func(hs *harness, e *editor) { hs.enter(e, e.title) }, 0},
+		{"a click elsewhere without a title", func(hs *harness, _ *editor) { hs.do(hs.popovers[len(hs.popovers)-1].OnClosed) }, 0},
+		{"a click elsewhere with one", func(hs *harness, e *editor) {
+			hs.do(func() { e.title.SetText("Coffee"); hs.popovers[len(hs.popovers)-1].OnClosed() })
+		}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aWeek(t)
+			hs := newHarness(t, f).start()
+			hs.key(nil, 'n', app.ModCtrl)
+			tc.leave(hs, hs.editing(t))
+			if got := len(f.called("AddEvent")); got != tc.added {
+				t.Errorf("added %d events, want %d", got, tc.added)
+			}
+		})
+	}
+}
+
+func TestAnEventIsEditedInPlace(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(21), "Write the report")
+	hs.run(func() {
+		e.title.SetText("Write the plan friday")
+		e.place.SetText("Library")
+		e.when.starts.SetText("13:30")
+		e.when.ends.SetText("14.45")
+		e.note.SetText("Two pages")
+		e.reminder.SetSelected(2)
+	})
+	hs.enter(e, e.place)
+	got := hs.find(t, october(21), "Write the plan friday")
+	if w := got.When.(widget.EventTimes); w.Start.Hour() != 13 || w.End.Sub(w.Start) != 75*time.Minute || got.Detail != "Library" {
+		t.Errorf("it is %+v", got)
+	}
+	e = hs.edit(t, october(21), "Write the plan friday")
+	if e.event.Description != "Two pages" || !slices.Equal(e.event.Alarms, []calendarapi.Alarm{before(5 * secondsOfMinute)}) {
+		t.Errorf("it says %q and reminds %v", e.event.Description, e.event.Alarms)
+	}
+	hs.enter(e, e.title)
+	if got := len(f.called("ChangeEvent")); got != 1 {
+		t.Errorf("%d changes, want one: what did not change is not sent", got)
+	}
+}
+
+func TestATimeThatDoesNotReadIsMarkedAndNotTaken(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	e := hs.edit(t, october(21), "Write the report")
+	hs.run(func() {
+		before := e.when.when
+		e.when.starts.SetText("25:00")
+		if !e.when.starts.HasClass("error") || e.when.when != before {
+			t.Errorf("25:00 is taken: %v", e.when.when)
+		}
+		e.when.starts.SetText("15:00")
+		if e.when.starts.HasClass("error") {
+			t.Error("15:00 is still marked")
+		}
+	})
+}
+
+func TestWholeDaysAndBack(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	e := hs.edit(t, october(21), "Write the report")
+	hs.run(func() {
+		e.when.allDay.SetOn(true)
+		if e.event.Start != onDay(21) || e.event.End != onDay(22) || e.when.starts.Visible() {
+			t.Errorf("all day it is from %+v to %+v", e.event.Start, e.event.End)
+		}
+		e.when.allDay.SetOn(false)
+		if e.event.Start != at(21, 14, 0) || e.event.End != at(21, 16, 30) {
+			t.Errorf("back it is from %+v to %+v", e.event.Start, e.event.End)
+		}
+	})
+}
+
+func TestAChangeOfASeriesAsksOnceWhichTimes(t *testing.T) {
+	for _, tc := range []struct {
+		answer string
+		scope  calendarapi.Scope
+		moved  []int
+	}{
+		{"Only This One", calendarapi.This, []int{21}},
+		{"This and Later Ones", calendarapi.Later, []int{21, 22, 23}},
+		{"All of Them", calendarapi.All, []int{19, 20, 21, 22, 23}},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			f := aWeek(t)
+			hs := newHarness(t, f).start()
+			id := hs.find(t, october(21), "Standup").ID
+			when := widget.EventTimes{Start: now.Add(time.Hour), End: now.Add(75 * time.Minute)}
+			hs.do(func() { hs.c.reschedule(id, when) })
+			p := hs.popover(t)
+			if first := treetest.First[*widget.Button](t, p.Content); p.Focus != widget.Widget(first) {
+				t.Error("the usual answer does not have the keyboard")
+			}
+			hs.press(t, p.Content, tc.answer)
+			if len(hs.popovers) != 1 {
+				t.Errorf("asked %d times", len(hs.popovers))
+			}
+			var moved []int
+			for day := 19; day <= 23; day++ {
+				if hs.find(t, october(day), "Standup").When.(widget.EventTimes).Start.Hour() == 11 {
+					moved = append(moved, day)
+				}
+			}
+			if !slices.Equal(moved, tc.moved) || !slices.Equal(f.called("ChangeEvent"), []string{"ChangeEvent " + string(tc.scope) + " nobody Standup"}) {
+				t.Errorf("moved those of %v with %q", moved, f.called("ChangeEvent"))
+			}
+			hs.key(nil, 'z', app.ModCtrl)
+			if hs.find(t, october(21), "Standup").When.(widget.EventTimes).Start.Hour() != 9 {
+				t.Error("undoing leaves it moved")
+			}
+		})
+	}
+}
+
+func TestAnUnansweredQuestionLeavesTheEventAsItWas(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	id := hs.find(t, october(21), "Standup").ID
+	hs.do(func() {
+		hs.c.reschedule(id, widget.EventTimes{Start: now.Add(time.Hour), End: now.Add(2 * time.Hour)})
+	})
+	hs.do(hs.popover(t).OnClosed)
+	if got := hs.find(t, october(21), "Standup").When.(widget.EventTimes); got.Start.Hour() != 9 || len(f.called("ChangeEvent")) != 0 {
+		t.Errorf("it is at %v after %q", got.Start, f.called("ChangeEvent"))
+	}
+}
+
+func TestAnEditThatIsNotAgreedToIsOfferedAgain(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	e := hs.edit(t, october(21), "Standup")
+	hs.run(func() { e.title.SetText("Sit down") })
+	hs.enter(e, e.title)
+	hs.do(hs.popover(t).OnClosed)
+	o := hs.said()
+	if o.text != "Event not changed" || o.label != "Edit" {
+		t.Fatalf("says %+v", o)
+	}
+	hs.do(o.do)
+	if got := hs.editing(t).title.Text(); got != "Sit down" {
+		t.Errorf("the editor has %q", got)
+	}
+}
+
+func TestTheGuestsAreToldUnlessTheUserSaysNot(t *testing.T) {
+	for _, tell := range []calendarapi.Tell{calendarapi.TellGuests, calendarapi.TellNobody} {
+		f := aWeek(t)
+		f.event(workCalendar, "Review", at(21, 17, 0), at(21, 18, 0), func(d *calendarapi.Details) {
+			d.Event.Guests = []calendarapi.Guest{{Person: calendarapi.Person{Name: "Bea", Address: "bea@example.org"}}}
+		})
+		hs := newHarness(t, f).start()
+		id := hs.find(t, october(21), "Review").ID
+		hs.do(func() { hs.c.removeByID(id) })
+		p := hs.popover(t)
+		if tell == calendarapi.TellNobody {
+			hs.do(treetest.First[*widget.CheckButton](t, p.Content).Toggle)
+		}
+		hs.press(t, p.Content, "Delete")
+		if want := []string{"DeleteEvent all " + string(tell)}; !slices.Equal(f.called("DeleteEvent"), want) {
+			t.Errorf("asked %q, want %q", f.called("DeleteEvent"), want)
+		}
+	}
+}
+
+func TestAnEventIsDeletedAndBroughtBack(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	hs.edit(t, october(21), "Lunch with Ana")
+	hs.press(t, hs.popover(t).Content, "Delete")
+	if got := hs.titles(october(21), october(21)); slices.Contains(got, "Lunch with Ana") {
+		t.Fatal("it is still there")
+	}
+	hs.do(hs.said().do)
+	hs.find(t, october(21), "Lunch with Ana")
+}
+
+func TestAChangeThatFailsIsTakenBackAndOfferedAgain(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	f.refuse("ChangeEvent", errDown)
+	id := hs.find(t, october(21), "Lunch with Ana").ID
+	hs.do(func() { hs.c.reschedule(id, hoursOf(22, 12, 13)) })
+	if got := hs.titles(october(21), october(21)); !slices.Contains(got, "Lunch with Ana") {
+		t.Error("it stays where it could not go")
+	}
+	f.refuse("ChangeEvent", nil)
+	hs.do(hs.said().do)
+	hs.find(t, october(22), "Lunch with Ana")
+}
+
+func TestAnEventMovesToAnotherCalendar(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(21), "Lunch with Ana")
+	hs.run(func() {
+		for _, d := range treetest.All[*widget.Dropdown](e) {
+			if at := slices.Index(d.Items(), "Family"); at >= 0 {
+				d.SetSelected(at)
+			}
+			if slices.Contains(d.Items(), "Holidays") {
+				t.Error("a calendar that cannot be changed is offered")
+			}
+		}
+	})
+	hs.enter(e, e.title)
+	if got := f.called("MoveEntry"); !slices.Equal(got, []string{"MoveEntry family"}) || len(f.called("ChangeEvent")) != 0 {
+		t.Errorf("asked %q", got)
+	}
+}
+
+func TestACopyIsAnEventOfItsOwn(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	id := hs.find(t, october(21), "Standup").ID
+	hs.do(func() { hs.c.copyTo(id, hoursOf(24, 12, 13)) })
+	hs.find(t, october(24), "Standup")
+	hs.find(t, october(21), "Standup")
+	if len(hs.popovers) != 0 {
+		t.Error("a copy asks which times")
+	}
+}
+
+func TestAnEventOfAReadOnlyCalendarOnlyShows(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(21), "Autumn holidays")
+	if !e.title.ReadOnly() || !e.place.ReadOnly() || widget.IsEnabled(e.repeat) {
+		t.Error("its fields can be changed")
+	}
+	hs.enter(e, e.title)
+	hs.do(func() { hs.c.removeByID(occurrenceID(e.was.Key)) })
+	if len(f.called("ChangeEvent"))+len(f.called("DeleteEvent")) != 0 {
+		t.Error("it was changed")
+	}
+}
+
+func TestACallIsJoinedFromItsEvent(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	e := hs.edit(t, october(21), "Demo")
+	hs.press(t, e, "Join")
+	if !slices.Equal(hs.opened, []string{"https://meet.example.org/demo"}) {
+		t.Errorf("opened %q", hs.opened)
+	}
+}
+
+func TestMoreHasWhatWasWrittenAndTheRest(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(21), "Lunch with Ana")
+	hs.run(func() { e.title.SetText("Dinner with Ana") })
+	hs.press(t, hs.popover(t).Content, "More…")
+	full := treetest.First[*editor](t, hs.c.sheetBody)
+	if full.title.Text() != "Dinner with Ana" || full.extent != whole || !hs.c.sheet.Open() {
+		t.Errorf("the sheet has %q", full.title.Text())
+	}
+	link := fieldNamed(t, full, "Link")
+	hs.run(func() { link.SetText("https://example.org") })
+	hs.press(t, hs.c.sheetFoot, "Save")
+	got := hs.edit(t, october(21), "Dinner with Ana")
+	if got.event.URL != "https://example.org" || hs.c.sheet.Open() {
+		t.Errorf("it links to %q", got.event.URL)
+	}
+}
+
+func TestReadTime(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want string
+	}{
+		{"9", "09:00"},
+		{"09:05", "09:05"},
+		{"930", "09:30"},
+		{"2130", "21:30"},
+		{"9.30", "09:30"},
+		{"21h30", "21:30"},
+		{" 7 ", "07:00"},
+		{"9 pm", "21:00"},
+		{"9:15PM", "21:15"},
+		{"12 am", "00:00"},
+		{"12 pm", "12:00"},
+		{"9 a.m.", "09:00"},
+		{"9 vorm.", "09:00"},
+		{"", ""},
+		{"24", ""},
+		{"9:60", ""},
+		{"9:5", ""},
+		{"13 pm", ""},
+		{"noon", ""},
+		{"9 to 10", ""},
+		{"9:00:00", ""},
+		{"0 am", ""},
+	} {
+		got, ok := readTime(tc.text, "vorm", "nachm")
+		if ok != (tc.want != "") || ok && got.String() != tc.want {
+			t.Errorf("%q is %v, %v; want %q", tc.text, got, ok, tc.want)
+		}
+	}
+}
+
+func FuzzReadTime(f *testing.F) {
+	for _, s := range []string{"9", "9:30 pm", "21h30", "0930", ":", "٣"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if at, ok := readTime(s, "AM", "PM"); ok && (at.Hour < 0 || at.Hour > 23 || at.Minute < 0 || at.Minute > 59) {
+			t.Errorf("%q is %v", s, at)
+		}
+	})
+}
+
+func TestHowItRepeatsInWords(t *testing.T) {
+	hs := newHarness(t, aWeek(t))
+	for rule, want := range map[string]string{
+		"": "Does not repeat", "FREQ=DAILY": "Every day", "FREQ=WEEKLY;INTERVAL=2": "Every 2 weeks", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR": "Every workday",
+		"FREQ=WEEKLY;BYDAY=MO,TH": "Every week on Mon, Thu", "FREQ=MONTHLY;COUNT=3": "Every month, 3 times", "FREQ=YEARLY;UNTIL=20281224": "Every year until Sun, Dec 24, 2028",
+		"FREQ=MONTHLY;BYDAY=2TU": "Repeats its own way", "FREQ=HOURLY": "Repeats its own way", "nonsense": "Repeats its own way",
+	} {
+		hs.run(func() {
+			if got := hs.c.sayRule(rule); got != want {
+				t.Errorf("%q reads %q, want %q", rule, got, want)
+			}
+		})
+	}
+}
+
+func TestWhenItRemindsInWords(t *testing.T) {
+	hs := newHarness(t, aWeek(t))
+	for _, tc := range []struct {
+		alarm calendarapi.Alarm
+		days  bool
+		want  string
+	}{
+		{calendarapi.Alarm{}, false, "When it starts"},
+		{before(60), false, "1 minute before"},
+		{before(90 * 60), false, "90 minutes before"},
+		{calendarapi.Alarm{Days: -1}, false, "1 day before"},
+		{before(7200), false, "2 hours before"},
+		{calendarapi.Alarm{Seconds: 60}, false, "At a time of its own"},
+		{calendarapi.Alarm{FromEnd: true}, false, "At a time of its own"},
+		{calendarapi.Alarm{Seconds: morning}, true, "On the day at 09:00"},
+		{before(secondsOfDay - morning), true, "The day before at 09:00"},
+		{before(7*secondsOfDay - morning), true, "7 days before at 09:00"},
+	} {
+		hs.run(func() {
+			if got := i18n.Unisolated(hs.c.sayAlarm(tc.alarm, tc.days)); got != tc.want {
+				t.Errorf("%+v reads %q, want %q", tc.alarm, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeleteOnTheKeyboardDeletesWhatIsSelected(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	id := hs.find(t, october(21), "Lunch with Ana").ID
+	hs.run(func() { hs.c.views.shown.(*hours).grid.Select(id) })
+	hs.key(hs.c.views.shown.focus(), xkb.KeyDelete, 0)
+	if got := f.called("DeleteEvent"); len(got) != 1 || !strings.HasSuffix(got[0], "all nobody") {
+		t.Errorf("asked %q", got)
+	}
+}

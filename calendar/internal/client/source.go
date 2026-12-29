@@ -1,0 +1,56 @@
+package client
+
+import (
+	"context"
+	"time"
+
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/calendar/calendarapi"
+)
+
+// Calendars is what the sidebar asks for.
+type Calendars interface {
+	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
+	SetLook(ctx context.Context, id calendarapi.CalendarID, from, to calendarapi.Look) (calendarapi.Token, error)
+	Sync(ctx context.Context) error
+}
+
+// Events is what the views show and change of events.
+type Events interface {
+	Occurrences(ctx context.Context, from, to time.Time) ([]calendarapi.Occurrence, error)
+	Details(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Details, error)
+	AddEvent(ctx context.Context, to calendarapi.CalendarID, e calendarapi.Event, tell calendarapi.Tell) (calendarapi.Changed, error)
+	ChangeEvent(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, from, to calendarapi.Event, tell calendarapi.Tell) (calendarapi.Changed, error)
+	MoveEntry(ctx context.Context, k calendarapi.Key, to calendarapi.CalendarID) (calendarapi.Changed, error)
+	DeleteEvent(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, tell calendarapi.Tell) (calendarapi.Token, error)
+}
+
+// Todos is what the views show and change of todos.
+type Todos interface {
+	TodosWithin(ctx context.Context, from, to time.Time) ([]calendarapi.Task, error)
+	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
+	DoneTodos(ctx context.Context, list calendarapi.CalendarID, before calendarapi.Task, limit uint32) ([]calendarapi.Task, error)
+	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
+	ChangeTodo(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, from, to calendarapi.Todo) (calendarapi.Changed, error)
+	PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, error)
+	DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error)
+	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
+}
+
+// History takes changes back.
+type History interface {
+	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
+}
+
+// Service is lys-calendar as the window asks it.
+type Service interface {
+	Calendars
+	Events
+	Todos
+	History
+}
+
+// Accounts names the accounts calendars are of.
+type Accounts interface {
+	Accounts(ctx context.Context) ([]accountsapi.Account, error)
+}
