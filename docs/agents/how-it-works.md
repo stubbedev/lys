@@ -131,7 +131,13 @@ It reads a JSON object with `event`, `session_id`, `cwd` and, as they apply, `to
 agent that another session started. It answers by its exit
 status: 2 refuses, with its error output as the reason, and 49 ends the turn. With 0 it
 may write an object with `decision` (`deny`), `halt`, `reason` and `context`, which the
-model is told. Any other end is a hook that failed: it is shown and stops nothing.
+model is told.
+
+A hook that is missing, takes too long, ends with another status or writes what cannot be
+read has given no answer. At `PreToolUse` that denies the call and at `UserPromptSubmit`
+it ends the turn, as what it was to refuse would pass otherwise. The reason names the hook
+and the file that has it: mend or remove it there and go on, as the file is read each
+time. At the other events the failure is shown and stops nothing.
 
 A hook allows nothing. A call that it lets pass is approved as if there were none. A
 file of hooks that cannot be read ends the turn, as what it was to refuse would pass.
@@ -139,7 +145,7 @@ file of hooks that cannot be read ends the turn, as what it was to refuse would 
 The hooks of a project run once you trust it and allowed them, and you are asked again
 when they, or the files they name, change. When you do not allow them, the session goes
 on without them. A hook of yours that runs a file of the project counts as the
-project's. In a project you do not trust your hooks start in the directory that the session has for
+project's: without trust it gives no answer. In a project you do not trust your hooks start in the directory that the session has for
 its own files.
 
 ## Agents that help a session

@@ -289,6 +289,46 @@ func TestAHookThatTakesTooLongFails(t *testing.T) {
 	}
 }
 
+// TestAHookWithoutAnAnswerLetsNothingPass asks hooks that cannot answer, and
+// mends one.
+func TestAHookWithoutAnAnswerLetsNothingPass(t *testing.T) {
+	for name, tc := range map[string]struct {
+		hook config
+		want string
+	}{
+		"a missing program": {config{Command: []string{"no-such-program"}}, "not found"},
+		"a timeout":         {config{Command: []string{"sleep", "1000"}, Timeout: 1}, "it did not end in 1s"},
+		"no object":         {config{Command: []string{"echo", "hello"}}, "read its answer"},
+		"an unknown answer": {config{Command: []string{"echo", `{"decision":"ask"}`}}, `the decision "ask"`},
+		"another status":    {config{Command: []string{"sh", "-c", "echo oh >&2; exit 1"}}, "it ended with status 1: oh"},
+	} {
+		tc.hook.Name = "h"
+		for _, event := range Events() {
+			u := open(t)
+			held := func(one config) {
+				t.Helper()
+				data, err := json.Marshal(map[string]any{"hooks": map[Event][]config{event: {one}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				u.write(u.config, string(data))
+			}
+			held(tc.hook)
+			got, refuses := u.run(Input{Event: event}), event == PreToolUse || event == UserPromptSubmit
+			if len(got.Runs) != 1 || got.Runs[0].Outcome != agentsapi.HookFailed || !strings.Contains(got.Runs[0].Text, tc.want) || got.Halted != "" {
+				t.Errorf("%s at %s says %+v", name, event, got)
+			}
+			if refuses != (got.Refused != "") || refuses && (!strings.HasPrefix(got.Refused, "h: "+u.config+" names it") || !strings.Contains(got.Refused, tc.want)) {
+				t.Errorf("%s at %s refuses with %q", name, event, got.Refused)
+			}
+			held(config{Command: []string{"true"}})
+			if got := u.run(Input{Event: event}); got.Refused != "" || len(got.Runs) > 0 {
+				t.Errorf("%s at %s once it is mended says %+v", name, event, got)
+			}
+		}
+	}
+}
+
 func FuzzHooks(f *testing.F) {
 	f.Add([]byte(`{"hooks": {"PreToolUse": [{"name": "a", "matcher": "a|b", "command": ["x", "y"], "timeout": 3}]}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {

@@ -183,6 +183,42 @@ func TestTheHooksOfAProjectAreAskedAboutOnce(t *testing.T) {
 	}
 }
 
+func TestAHookThatFailsRefusesOnlyWhatItGuards(t *testing.T) {
+	calls := func(n int, _ model.Request) modeltest.Answer {
+		if n%2 == 0 {
+			return modeltest.Use(use(fmt.Sprint("a", n), "echo", "1"))
+		}
+		return modeltest.Say("ok")
+	}
+	with(t, modeltest.Func(calls), []tool.Tool{echo()}, func(t *testing.T, h *harness) {
+		result := func() agentsapi.Result {
+			t.Helper()
+			messages := h.view().Messages
+			return messages[len(messages)-2].Parts[0].(agentsapi.Result)
+		}
+		names := filepath.Join(h.dir, usersHooks) + " names it, and it gave no answer: it ended with status 1"
+		h.scripted(usersHooks, map[hook.Event]string{hook.PreToolUse: "exit 1"})
+		h.ask("one")
+		if r := result(); r.Status != agentsapi.StatusDenied || !strings.Contains(r.Text, "the hook h: "+names) || len(r.Detail.Hooks) != 1 || !strings.HasPrefix(r.Detail.Hooks[0].Text, names) {
+			t.Errorf("before a call it gives %+v", r)
+		}
+		h.scripted(usersHooks, map[hook.Event]string{hook.PostToolUse: "exit 1"})
+		h.ask("two")
+		if r := result(); r.Status != agentsapi.StatusOK || r.Text != "echo 1" || len(r.Detail.Hooks) != 1 || r.Detail.Hooks[0].Outcome != agentsapi.HookFailed {
+			t.Errorf("after a call it gives %+v", r)
+		}
+		h.scripted(usersHooks, map[hook.Event]string{hook.UserPromptSubmit: "exit 1"})
+		if o := h.ask("three"); o.Error == nil || o.Error.Code != agentsapi.CodeHook || !strings.Contains(o.Error.Message, names) || len(o.Hooks) != 1 {
+			t.Errorf("before a prompt it gives %+v", o)
+		}
+		h.scripted(usersHooks, nil)
+		h.ask("four")
+		if r := result(); r.Status != agentsapi.StatusOK {
+			t.Errorf("once it is gone the call gives %+v", r)
+		}
+	})
+}
+
 func TestHooksThatCannotBeReadEndTheTurn(t *testing.T) {
 	with(t, modeltest.Func(sayOK), nil, func(t *testing.T, h *harness) {
 		h.scripted(usersHooks, map[hook.Event]string{"Never": ""})

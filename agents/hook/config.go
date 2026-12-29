@@ -52,6 +52,8 @@ type hook struct {
 	config
 	event Event
 	only  *regexp.Regexp
+	// from is the file that names it.
+	from string
 	// project is one that the project brings, or that runs something of it.
 	project bool
 }
@@ -86,6 +88,9 @@ func load(path string) ([]hook, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the hooks in %s: %w", path, err)
+	}
+	for i := range out {
+		out[i].from = path
 	}
 	return out, nil
 }

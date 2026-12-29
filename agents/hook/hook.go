@@ -64,6 +64,10 @@ func eventOf(name string) (Event, bool) {
 // of agent, alone.
 func (e Event) matches() bool { return e == PreToolUse || e == PostToolUse || e == SubagentStop }
 
+// guards reports an event that a hook is asked before: one that gives no
+// answer refuses what it is about, which would pass unseen otherwise.
+func (e Event) guards() bool { return e == PreToolUse || e == UserPromptSubmit }
+
 // Trigger is why a conversation is summed up.
 type Trigger string
 
@@ -215,8 +219,8 @@ type Answer struct {
 // Allowed records that Start was approved. What changed since is not.
 func (d Due) Allowed(ctx context.Context) error { return d.start.Allowed(ctx) }
 
-// Run runs the hooks beside each other. One that fails is told of and stops
-// nothing; the error is that of ctx.
+// Run runs the hooks beside each other. One that fails is told of, and refuses
+// where it guards something; the error is that of ctx.
 func (d Due) Run(ctx context.Context) (Answer, error) {
 	in, err := json.Marshal(d.input)
 	if err != nil {
@@ -243,6 +247,10 @@ func (a *Answer) add(h hook, s said) {
 	switch {
 	case s.failed != nil:
 		run.Outcome, run.Text = agentsapi.HookFailed, s.failed.Error()
+		if h.event.guards() {
+			run.Text = fmt.Sprintf("%s names it, and it gave no answer: %v", h.from, s.failed)
+			a.refuse(run)
+		}
 	case s.halts:
 		run.Outcome, run.Text = agentsapi.HookHalted, s.reason
 		if a.Halted == "" {
@@ -250,9 +258,7 @@ func (a *Answer) add(h hook, s said) {
 		}
 	case s.refuses:
 		run.Outcome, run.Text = agentsapi.HookRefused, s.reason
-		if a.Refused == "" {
-			a.Refused = run.Name + ": " + s.reason
-		}
+		a.refuse(run)
 	case s.context != "":
 		run.Outcome, run.Text = agentsapi.HookTold, s.context
 	default:
@@ -262,6 +268,13 @@ func (a *Answer) add(h hook, s said) {
 		a.Context = append(a.Context, fmt.Sprintf("The hook %s says: %s", run.Name, s.context))
 	}
 	a.Runs = append(a.Runs, run)
+}
+
+// refuse has the first reason count.
+func (a *Answer) refuse(run agentsapi.HookRun) {
+	if a.Refused == "" {
+		a.Refused = run.Name + ": " + run.Text
+	}
 }
 
 const (
