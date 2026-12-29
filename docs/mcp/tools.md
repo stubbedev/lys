@@ -345,6 +345,24 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `network_proxy` | write | Print or set how a connection finds its proxy. PROXY is none, auto, which asks the network, or the address of a PAC file. Without it the proxy is printed. A change applies the next time the connection comes up. |
 | `network_forget` | destructive | Delete a saved connection and its password. |
 
+## note
+
+[`lysctl note`](/ctl/reference/note)
+
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `note_list` | read | List the notes, the last changed first. |
+| `note_search` | read | Find notes by the words in them. |
+| `note_read` | read | Print the text of a note. |
+| `note_add` | write | Write a new note. |
+| `note_write` | write | Replace the text of a note. What it held before is kept as a version. |
+| `note_delete` | write | Put a note in the trash. |
+| `note_pin` | write | Pin a note. |
+| `note_unpin` | write | Let go of a pinned note. |
+| `note_move` | write | Move a note to another folder. |
+| `note_versions` | read | List what a note once held. |
+| `note_restore` | write | Give a note the text it once had. What it holds now is kept as a version. |
+
 ## notification
 
 [`lysctl notification`](/ctl/reference/notification)

@@ -194,6 +194,17 @@ network_disconnect
 network_autoconnect
 network_proxy
 network_forget
+note_list
+note_search
+note_read
+note_add
+note_write
+note_delete
+note_pin
+note_unpin
+note_move
+note_versions
+note_restore
 notification_list
 notification_show
 notification_status

@@ -129,11 +129,14 @@ lysctl mail send sam@example.org --subject "The report" --text "Here it is." --a
 lysctl calendar next
 lysctl calendar new lunch with Ana friday 12:30 at Noma
 lysctl todo add buy milk monday
+lysctl note add "# Groceries"
+lysctl note search flour
 ```
 
 <Shot name="ctl-mail" alt="A terminal with the messages of the inbox, and a search that finds one of them" />
 
-More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`todo`](/ctl/reference/todo).
+More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`todo`](/ctl/reference/todo),
+[`note`](/ctl/reference/note).
 
 ## Settings
 
