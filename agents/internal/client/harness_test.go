@@ -63,6 +63,14 @@ type served struct {
 	models     []agentsapi.Model
 	commands   []agentsapi.Command
 	allowances []agentsapi.Allowance
+	brings     agentsapi.Brings
+	past       agentsapi.Past
+	// trusts and rewinds are what was asked for, dropped the messages of the
+	// last rewind, and folded how often a summary was.
+	trusts  []agentsapi.TrustWorkspace
+	rewinds []agentsapi.Rewind
+	dropped []agentsapi.Message
+	folded  int
 	// said, ran, decided and replied are what the window sent.
 	said    []agentsapi.Prompt
 	ran     []agentsapi.RunCommand
@@ -284,6 +292,81 @@ func (s *served) RestoreSession(_ context.Context, id agentsapi.SessionID) (agen
 	return back, nil
 }
 
+func (s *served) DeletedSessions(context.Context, agentsapi.None) ([]agentsapi.DeletedSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []agentsapi.DeletedSession
+	for _, id := range slices.Sorted(maps.Keys(s.views)) {
+		if s.views[id].Deleted {
+			out = append(out, agentsapi.DeletedSession{Session: s.views[id].Session, Deleted: now.Add(-time.Hour)})
+		}
+	}
+	return out, s.refused
+}
+
+func (s *served) Brings(context.Context, agentsapi.WorkspaceID) (agentsapi.Brings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.brings
+	out.Things = slices.Clone(out.Things)
+	return out, s.refused
+}
+
+func (s *served) TrustWorkspace(_ context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trusts = append(s.trusts, req)
+	if req.Trusted && req.Reviewed != s.brings.Digest {
+		return agentsapi.Workspace{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the project changed")
+	}
+	s.brings.Trusted = req.Trusted
+	for i := range s.brings.Things {
+		s.brings.Things[i].Trusted = req.Trusted
+	}
+	return agentsapi.Workspace{ID: req.Workspace, Trusted: req.Trusted}, s.refused
+}
+
+func (s *served) Compact(context.Context, agentsapi.Compact) (agentsapi.None, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.folded++
+	return agentsapi.None{}, s.refused
+}
+
+func (s *served) LookBack(context.Context, agentsapi.LookBack) (agentsapi.Past, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.past, s.refused
+}
+
+func (s *served) Rewind(_ context.Context, req agentsapi.Rewind) (agentsapi.Rewound, error) {
+	s.mu.Lock()
+	s.rewinds = append(s.rewinds, req)
+	refused, out := s.refused, agentsapi.Rewound{Undo: 7, Changed: s.past.Count}
+	if all := s.views[req.Session].Messages; req.Restore.Conversation() {
+		at := slices.IndexFunc(all, func(m agentsapi.Message) bool { return m.ID == req.Prompt })
+		s.dropped, out.Text = slices.Clone(all[at:]), all[at].Text()
+	}
+	s.mu.Unlock()
+	if refused == nil && req.Restore.Conversation() {
+		s.happens(req.Session, agentsapi.MessagesDropped{From: req.Prompt})
+	}
+	return out, refused
+}
+
+func (s *served) UndoRewind(_ context.Context, req agentsapi.UndoRewind) (agentsapi.Rewound, error) {
+	if req.Rewind != 7 {
+		return agentsapi.Rewound{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no rewind %d", req.Rewind)
+	}
+	s.mu.Lock()
+	back := s.dropped
+	s.mu.Unlock()
+	for _, m := range back {
+		s.happens(req.Session, agentsapi.MessageAdded{Message: m})
+	}
+	return agentsapi.Rewound{Returned: len(back)}, nil
+}
+
 func (s *served) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -496,7 +579,10 @@ func (hs *harness) side() string {
 		last := agentsapi.WorkspaceID("")
 		for _, r := range hs.c.side.Rows() {
 			if r.Key.project != last {
-				out, last = append(out, r.Heading+":"), r.Key.project
+				last = r.Key.project
+				if r.Heading != "" {
+					out = append(out, r.Heading+":")
+				}
 			}
 			row := r.Title
 			if r.Class != "" {

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // writing is a window with the keyboard in the field of s1.
@@ -281,8 +282,29 @@ func TestTheModelIsChosen(t *testing.T) {
 	hs.until("the efforts", func() bool { return choice.effort.Visible() && choice.session.Model == second })
 	hs.Do(func() { choice.effort.SetSelected(2) })
 	hs.until("the effort", func() bool {
-		return choice.session.Effort == agentsapi.EffortHigh && choice.effort.Selection() == "Thinks long"
+		return choice.session.Effort == agentsapi.EffortHigh && choice.effort.Selection() == "High"
 	})
+}
+
+func TestOnlyWhatIsNextStandsOut(t *testing.T) {
+	hs := writing(t, func(s *served) { s.happens("s1", begins) })
+	filled := func(where string, want bool) {
+		t.Helper()
+		var got bool
+		hs.Run(func() { got = hs.composer().send.HasClass(css.SuggestedAction) })
+		if got != want {
+			t.Errorf("%s: Send stands out: %v", where, got)
+		}
+	}
+	filled("nothing is written", false)
+	hs.types("Go on")
+	filled("something is written", true)
+	hs.service.happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
+	hs.isAsked("a")
+	filled("a question waits", false)
+	hs.service.happens("s1", agentsapi.AskClosed{Ask: "a"})
+	hs.until("the question to go", func() bool { return hs.c.page.talk.asks.shown == nil })
+	filled("it is answered", true)
 }
 
 func TestTheKeyboardGoesToTheFieldOnceThereIsOne(t *testing.T) {

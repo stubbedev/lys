@@ -5,3 +5,4 @@ ld-paperclip-symbolic
 ld-plus-symbolic
 ld-search-symbolic
 ld-square-pen-symbolic
+ld-trash-2-symbolic

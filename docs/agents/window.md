@@ -19,7 +19,7 @@ that it works, that it waits for you or that it failed.
   along, ten at most. Of a file of the project, and of any other, the message names the path.
 - **`@`** finds a file of the project by its name.
 - **`/`** at the beginning runs a [command or a skill](/agents/how-it-works#skills-and-commands).
-- **Model:** choose it below the text, and how much it thinks.
+- **Model:** choose it below the text, and its effort. More effort takes longer and costs more.
 - **While it works** what you send waits until the model gets to it. **Take Back** has
   it in the field again. **Ctrl+.** stops the work, and gives back what waited too.
 
@@ -46,11 +46,29 @@ project. **Ask Again** takes it back.
 A server may have you sign in on a page. The button names its host, and it opens only when
 you press it.
 
+## Go back
+
+**Alt+Left** lists what you said. Choose a message to go back to before it, or press the
+conversation with the right button. The window first shows which files of the project
+would change, and which of them you or another program wrote last. Take back the
+conversation, the files or both. Your message is in the field again, to say it better.
+
+What commands did, files outside the project and files that git ignores cannot be taken
+back. The window lists the commands that ran since. **Ctrl+Z** undoes going back, until
+the session goes on.
+
+## Context and cost
+
+The line below the field says how full the context of the model is and what the session
+has cost. Press it for the details. **Sum Up Now** makes the conversation shorter for the
+model; it also happens by itself when the context is nearly full.
+
 ## Keep order
 
 - **Rename a session:** **F2**. A title you gave is never replaced.
 - **Delete a session:** **Delete** in the list. **Ctrl+Z** brings it back. After 30 days it
-  is gone for good, with the versions of files it kept.
+  is gone for good, with the versions of files it kept. Until then it is also in **Recently
+  Deleted** at the end of the sidebar.
 - **Find a session:** **Ctrl+Shift+F**, by the words of its title.
 
 More than three steps in a row that went well are one line, as **7 steps**. Press it to see

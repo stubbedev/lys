@@ -45,20 +45,10 @@ func (c *Client) deleteOpen() {
 	if !ok {
 		return
 	}
-	service := c.cfg.Service
 	if c.side.step(1); c.open() == s.ID {
 		c.side.step(-1)
 	}
-	c.change(locale.T().Get("agents-deleted", i18n.Str("session", titleOf(s))), reversal{
-		again: func(ctx context.Context) error {
-			_, err := service.DeleteSession(ctx, s.ID)
-			return err
-		},
-		back: func(ctx context.Context) error {
-			_, err := service.RestoreSession(ctx, s.ID)
-			return err
-		},
-	})
+	c.change(locale.T().Get("agents-deleted", i18n.Str("session", titleOf(s))), c.deletion(s.ID))
 }
 
 // rename has the title of the session that is shown written in the list.

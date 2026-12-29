@@ -58,6 +58,8 @@ type composer struct {
 	problem *widget.Label
 	halt    *widget.Button
 	send    *widget.Button
+	trust   *trusting
+	spent   *spent
 
 	// shown is the session that is written to as it stands, nil until it is
 	// known.
@@ -82,6 +84,7 @@ func newComposer(c *Client) *composer {
 	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
 	scroll.SetMaxContentHeight(cfg.Px(fieldH))
 	w.offers, w.files, w.choice = newOffers(w), newAttached(w), newChoice(w)
+	w.trust, w.spent = newTrusting(c), newSpent(c)
 
 	w.problem = c.paragraph(styling.Caption, "", css.Caption, css.Error)
 	w.problem.SetVisible(false)
@@ -93,7 +96,7 @@ func newComposer(c *Client) *composer {
 	w.halt.SetTooltip(stopAction.Tooltip(t))
 	w.halt.SetFocusOnClick(false)
 	w.halt.SetVisible(false)
-	w.send = c.button(sendAction.Title(t), w.submit, css.SuggestedAction)
+	w.send = c.button(sendAction.Title(t), w.submit, css.Secondary)
 	w.send.SetTooltip(sendAction.Tooltip(t))
 	w.send.SetFocusOnClick(false)
 
@@ -113,10 +116,12 @@ func newComposer(c *Client) *composer {
 	w.root = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
 	side := cfg.Space(tokens.SpaceLG)
 	w.root.SetPadding(render.Insets{Left: side, Right: side, Bottom: cfg.Space(tokens.SpaceMD), Top: cfg.Space(tokens.SpaceXS)})
+	w.root.Append(w.trust.root, false)
 	w.root.Append(w.queue, false)
 	w.root.Append(w.offers.root, false)
 	w.root.Append(w.problem, false)
 	w.root.Append(w.frame, false)
+	w.root.AppendAligned(w.spent.button, false, widget.AlignStart)
 	return w
 }
 
@@ -127,6 +132,15 @@ func (w *composer) write(d draft) {
 	w.field.SetCursor(math.MaxInt32, math.MaxInt32)
 	w.files.become(d.files)
 	w.offers.close()
+	w.weigh()
+}
+
+// weigh has Send stand out while there is something to send, and no question
+// that is to be answered first.
+func (w *composer) weigh() {
+	ready := !w.draft().empty() && w.c.page.talk.asks.shown == nil
+	w.send.SetClass(css.SuggestedAction, ready)
+	w.send.SetClass(css.Secondary, !ready)
 }
 
 // turnTo has the composer write to another session, with what was written
@@ -151,6 +165,8 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 func (w *composer) refresh(now *agentsapi.View) {
 	w.shown = now
 	w.halt.SetVisible(now.Turn != nil)
+	w.trust.show(now)
+	w.spent.show(now)
 	w.choice.show(now.Session)
 	w.showQueue()
 }
@@ -192,6 +208,7 @@ func (w *composer) tell(text string) {
 func (w *composer) changed() {
 	w.tell("")
 	w.offers.refresh()
+	w.weigh()
 }
 
 // submit sends what is written.

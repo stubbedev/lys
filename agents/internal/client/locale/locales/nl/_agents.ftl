@@ -83,15 +83,6 @@ agents-stop-failed = Het kon niet worden gestopt
 agents-send-failed = Dit is niet verstuurd: { $why }
 agents-no-model = Er is geen model ingesteld. Voeg in de instellingen een AI-aanbieder toe.
 agents-model = Model
-agents-effort = Hoeveel het model nadenkt
-agents-effort-default = Denkt na zoals gewoonlijk
-agents-effort-none = Denkt niet na
-agents-effort-minimal = Denkt nauwelijks na
-agents-effort-low = Denkt kort na
-agents-effort-medium = Denkt een poos na
-agents-effort-high = Denkt lang na
-agents-effort-xhigh = Denkt heel lang na
-agents-effort-max = Denkt zo lang na als het kan
 agents-queued = Wacht tot het model eraan toekomt
 agents-queued-still = Is niet verstuurd voordat de dienst stopte
 agents-queued-from = Van ‘{ $session }’: { $text }
@@ -136,3 +127,120 @@ agents-allowed-in = Altijd toegestaan in { $project }
 agents-allowed-none = Nog niets. Wat u voor dit project altijd toestaat, staat hier.
 agents-allowed-failed = Wat altijd is toegestaan, kon niet worden gelezen
 agents-ask-again = Weer vragen
+agents-effort = Inspanning
+agents-effort-is = Inspanning: { $effort }
+agents-effort-default = Gebruikelijk
+agents-effort-default-detail = Wat het model uit zichzelf doet
+agents-effort-none = Geen
+agents-effort-none-detail = Antwoordt meteen, voor de eenvoudigste dingen
+agents-effort-minimal = Minimaal
+agents-effort-minimal-detail = Snel en goedkoop, voor kleine wijzigingen
+agents-effort-low = Laag
+agents-effort-low-detail = Vlot, voor duidelijke taken
+agents-effort-medium = Gemiddeld
+agents-effort-medium-detail = Neemt wat tijd, goed voor het meeste werk
+agents-effort-high = Hoog
+agents-effort-high-detail = Trager en duurder, voor moeilijke problemen
+agents-effort-xhigh = Zeer hoog
+agents-effort-xhigh-detail = Veel trager en duurder, voor lang werk
+agents-effort-max = Maximaal
+agents-effort-max-detail = Het traagst en duurst, als niets anders volstaat
+agents-trash = Onlangs verwijderd
+agents-trash-detail = Verwijderde sessies zijn { $days } dagen lang terug te halen. Daarna zijn ze voorgoed weg.
+agents-trash-when = { $project } · verwijderd: { $time }
+agents-bring-back = Terughalen
+agents-brought-back = ‘{ $session }’ teruggehaald
+agents-spent = Context en kosten
+agents-context-full = Context { $percent }% vol
+agents-dollars = $ { $amount }
+agents-dollars-under = minder dan $ { $amount }
+agents-tokens = { $count } tokens
+agents-tokens-of = { $count } van { $most } tokens
+agents-context = Context
+agents-context-detail = Wat het model bij elk bericht leest. Als die bijna vol is, wordt het begin van de sessie samengevat.
+agents-cost = Kosten tot nu toe
+agents-cost-detail = Met de agenten die deze sessie heeft gestart
+agents-read-new = Gelezen
+agents-read-again = Opnieuw gelezen
+agents-read-again-detail = Het model kende het nog, dat kost minder
+agents-wrote = Geschreven
+agents-fold = Nu samenvatten
+agents-fold-failed = De sessie kon niet worden samengevat
+agents-review = Bekijken…
+agents-review-project = Wat het project meebrengt…
+agents-review-failed = Wat het project meebrengt, kon niet worden gelezen
+agents-brings = Dit project brengt { $what } mee. Niets daarvan wordt gebruikt tot u het project vertrouwt.
+agents-brings-changed = Dit is veranderd sinds u het project vertrouwt: { $what }.
+agents-brings-hooks = { $count ->
+    [one] { $count } hook
+   *[other] { $count } hooks
+}
+agents-brings-servers = { $count ->
+    [one] { $count } MCP-server
+   *[other] { $count } MCP-servers
+}
+agents-brings-commands = { $count ->
+    [one] { $count } opdracht
+   *[other] { $count } opdrachten
+}
+agents-brings-skills = { $count ->
+    [one] { $count } vaardigheid
+   *[other] { $count } vaardigheden
+}
+agents-brings-agents = { $count ->
+    [one] { $count } soort agent
+   *[other] { $count } soorten agenten
+}
+agents-brings-hook = Hook { $name }
+agents-brings-server = MCP-server { $name }
+agents-brings-command = Opdracht { $name }
+agents-brings-skill = Vaardigheid { $name }
+agents-brings-agent = Agent { $name }
+agents-brings-nothing = Dit project brengt geen hooks, MCP-servers of opdrachten mee.
+agents-brings-problem = Dit is niet te gebruiken: { $why }
+agents-brings-long = Dit is te lang om hier te tonen. Open het bestand om het te lezen.
+agents-trust-ask = { $project } vertrouwen?
+agents-trusted = U vertrouwt { $project }
+agents-trust-means = Als u het vertrouwt, draaien de hooks en MCP-servers ervan met uw rechten, zonder te vragen. De rest is wat agenten te horen krijgen. Als er iets verandert, wordt het u opnieuw gevraagd. Een sessie die al begonnen is, krijgt geen nieuwe MCP-servers.
+agents-trust = Dit project vertrouwen
+agents-trust-end = Niet meer vertrouwen
+agents-trust-not = Niet vertrouwen
+agents-trusts = U vertrouwt { $project }
+agents-trusts-not = U vertrouwt { $project } niet meer
+agents-trust-stale = Het project is veranderd sinds u het bekeek
+agents-go-back = Teruggaan…
+agents-go-back-here = Teruggaan naar vóór dit bericht…
+agents-only-files = Alleen bestanden
+agents-back-choose = Naar vóór welk bericht teruggaan?
+agents-back-earlier = Druk voor oudere berichten eerst op ‘Eerdere tonen’ boven het gesprek.
+agents-back-failed = De sessie kon niet teruggaan
+agents-back-busy = De sessie of een andere in dit project is aan het werk
+agents-back-both = Het gesprek en de bestanden
+agents-back-conversation = Alleen het gesprek
+agents-back-files = Alleen de bestanden
+agents-back-ask = Teruggaan naar vóór ‘{ $text }’?
+agents-back-drops = Wat vanaf daar is gezegd, verdwijnt, en uw bericht staat weer in het veld.
+agents-back-undo = U kunt dit ongedaan maken.
+agents-back-undone = Teruggaan ongedaan maken
+agents-back-do = Teruggaan
+agents-went-back = Teruggegaan naar vóór ‘{ $text }’
+agents-back-created = { $path } komt terug
+agents-back-changed = { $path } wordt teruggezet
+agents-back-deleted = { $path } wordt verwijderd
+agents-back-by-other = { $change }, niet door deze sessie
+agents-back-not-kept = De bestanden zijn toen niet bewaard, dus alleen het gesprek gaat terug.
+agents-back-same = De bestanden van het project zijn zoals ze toen waren.
+agents-back-count = { $count ->
+    [one] { $count } bestand van het project verandert:
+   *[other] { $count } bestanden van het project veranderen:
+}
+agents-back-others = { $count ->
+    [one] { $count } daarvan is het laatst door u of een ander programma geschreven, niet door deze sessie.
+   *[other] { $count } daarvan zijn het laatst door u of een ander programma geschreven, niet door deze sessie.
+}
+agents-back-more = en nog { $count }
+agents-back-stays = Dit is niet terug te draaien: wat opdrachten hebben gedaan, bestanden buiten het project en bestanden die git negeert.
+agents-back-left = { $count ->
+    [one] { $count } bestand is intussen geschreven en blijft zoals het is: { $files }
+   *[other] { $count } bestanden zijn intussen geschreven en blijven zoals ze zijn: { $files }
+}

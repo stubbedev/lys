@@ -29,6 +29,8 @@ const (
 	// one.
 	rowMore
 	rowBegin
+	// rowTrash is the place of the deleted sessions, of no project.
+	rowTrash
 )
 
 // rowKey is what a row is about, with no session but for a rowSession.
@@ -39,6 +41,8 @@ type rowKey struct {
 }
 
 type sideRow = places.Row[rowKey]
+
+var trashKey = rowKey{kind: rowTrash}
 
 // stateLooks are the message and the class of the states worth a word.
 var stateLooks = map[agentsapi.State]struct{ message, class string }{
@@ -74,8 +78,12 @@ func newSidebar(c *Client) *sidebar {
 	s.Places = places.New(places.Config[rowKey]{
 		Metrics: cfg.Metrics, Name: t.Get("agents-sessions"),
 		Show: func(k rowKey) {
-			if k.kind == rowSession {
+			switch k.kind {
+			case rowSession:
 				c.Open(k.session)
+			case rowTrash:
+				c.openTrash()
+			case rowMore, rowBegin:
 			}
 		},
 		Activate: func() {
@@ -85,7 +93,7 @@ func newSidebar(c *Client) *sidebar {
 		},
 		Head: s.head, Edit: s.titleEntry,
 		Menu: func(at widget.Widget) []widget.MenuItem {
-			return keymap.Items(t, c, at, []action{newAction}, []action{renameAction, deleteAction}, []action{allowedAction})
+			return keymap.Items(t, c, at, []action{newAction}, []action{renameAction, deleteAction, backAction, forthAction}, []action{allowedAction, reviewAction})
 		},
 		Takes: func(rowKey, []string) string { return "" },
 	})
@@ -104,7 +112,7 @@ func newSidebar(c *Client) *sidebar {
 	what.AppendAligned(cfg.Icon(newAction.Icon), false, widget.AlignCenter)
 	what.AppendAligned(c.label(styling.Body, newAction.Title(t)), false, widget.AlignCenter)
 	begin := widget.NewButton(what, 0, 0)
-	begin.AddClass(css.SuggestedAction)
+	begin.AddClass(css.Secondary)
 	begin.SetAccessibleName(newAction.Title(t))
 	begin.SetTooltip(newAction.Tooltip(t))
 	begin.SetFocusOnClick(false)
@@ -233,6 +241,9 @@ func (s *sidebar) wanted() []sideRow {
 			rows = append(rows, s.deedRow(p, rowMore, locale.T().Get("agents-more")))
 		}
 	}
+	if n := len(projects.deleted); n > 0 {
+		rows = append(rows, sideRow{Key: trashKey, Icon: symbolic.Delete, Title: locale.T().Get(trashMessage), Count: locale.T().Integer(int64(n))})
+	}
 	return rows
 }
 
@@ -264,6 +275,9 @@ func (s *sidebar) at(id agentsapi.SessionID) (sideRow, bool) {
 
 // mark shows which session is shown.
 func (s *sidebar) mark() {
+	if s.c.trash && s.Mark(trashKey) {
+		return
+	}
 	if r, listed := s.at(s.c.open()); listed {
 		s.Mark(r.Key)
 	} else {
@@ -279,6 +293,9 @@ func (s *sidebar) activate(k rowKey) {
 		s.c.more(k.project)
 	case rowBegin:
 		s.c.begin(k.project)
+	case rowTrash:
+		s.c.panes.CloseSidebar()
+		s.c.page.takeKeyboard()
 	}
 }
 

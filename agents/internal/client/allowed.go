@@ -8,14 +8,9 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
-
-// allowedW is the width of the list of what is always allowed, in pixels at
-// scale 1.
-const allowedW = 440
 
 // showAllowed lists what is always allowed in the project that is worked in,
 // each to be taken back.
@@ -25,19 +20,17 @@ func (c *Client) showAllowed() {
 		return
 	}
 	c.readAllowed(in.ID, func(all []agentsapi.Allowance) {
-		cfg := c.cfg
-		card := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceMD), cfg.Space(tokens.SpaceMD))
-		card.AddClass("agents-allowed")
-		card.SetSizeRequest(cfg.Px(allowedW), 0)
-		c.fillAllowed(card, in, all)
-		anchor := widget.Boundser(c.page.project)
-		if at, ok := c.side.Chosen(); ok && c.panes.SidebarShows() {
-			anchor = at
-		}
-		if _, err := cfg.Host.Popover(app.PopoverConfig{Anchor: anchor, Content: card, Align: app.PopoverStart, Gap: widget.PopoverGap()}); err != nil {
-			cfg.Log.Printf("agents: %v", err)
-		}
+		c.popover(c.besideProject(), c.allowedCard(in, all), nil)
 	})
+}
+
+// besideProject is where what is about the project opens: at the row that is
+// chosen, or at the name of the project.
+func (c *Client) besideProject() widget.Boundser {
+	if at, ok := c.side.Chosen(); ok && c.panes.SidebarShows() {
+		return at
+	}
+	return c.page.project
 }
 
 func (c *Client) readAllowed(in agentsapi.WorkspaceID, then func([]agentsapi.Allowance)) {
@@ -52,10 +45,17 @@ func (c *Client) readAllowed(in agentsapi.WorkspaceID, then func([]agentsapi.All
 	})
 }
 
+func (c *Client) allowedCard(in *project, all []agentsapi.Allowance) *widget.Box {
+	card := c.card(locale.T().Get("agents-allowed-in", i18n.Str("project", c.projects.name(in))))
+	list := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0)
+	c.fillAllowed(list, in, all)
+	card.Append(list, false)
+	return card
+}
+
 func (c *Client) fillAllowed(card *widget.Box, in *project, all []agentsapi.Allowance) {
 	t := locale.T()
 	card.Clear()
-	card.Append(c.paragraph(styling.Body, t.Get("agents-allowed-in", i18n.Str("project", c.projects.name(in))), css.Heading), false)
 	if len(all) == 0 {
 		card.Append(c.paragraph(styling.Body, t.Get("agents-allowed-none"), css.DimLabel), false)
 		return

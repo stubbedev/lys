@@ -47,6 +47,7 @@ type Service interface {
 	ChangeSession(ctx context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error)
 	DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error)
 	RestoreSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.Session, error)
+	DeletedSessions(ctx context.Context, req agentsapi.None) ([]agentsapi.DeletedSession, error)
 	Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error)
 	Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error)
 	Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error)
@@ -56,6 +57,10 @@ type Service interface {
 	RunCommand(ctx context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error)
 	Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Allowance, error)
 	WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error)
+	Brings(ctx context.Context, id agentsapi.WorkspaceID) (agentsapi.Brings, error)
+	TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error)
+	Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error)
+	agentsapi.Rewinds
 	agentsapi.Asks
 }
 
@@ -117,6 +122,12 @@ type Client struct {
 	reading, again bool
 	// once are run when the projects have been read.
 	once []func()
+	// closeCard closes the card that is open over the window, if one is.
+	closeCard func()
+	// readings counts how often the deleted sessions were read on their own.
+	readings int
+	// trash is that the deleted sessions are shown rather than a session.
+	trash bool
 }
 
 // New is a client that shows nothing until Start.
@@ -124,7 +135,7 @@ func New(cfg Config) *Client {
 	if cfg.Scale <= 0 {
 		panic(fmt.Sprintf("agents: a client at scale %v", cfg.Scale))
 	}
-	c := &Client{cfg: cfg, keymap: keySections}
+	c := &Client{cfg: cfg, keymap: keySections, closeCard: func() {}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.history = undone.History[reversal]{Toast: cfg.Host.Toast, Undo: c.undo}
@@ -203,6 +214,9 @@ func (c *Client) follow() {
 			alive()
 			after = e.Cursor
 			host.Invoke(func() {
+				if c.projects.moves(e) {
+					c.readDeleted()
+				}
 				if !c.projects.apply(e) {
 					c.reread()
 				}
@@ -255,6 +269,7 @@ func (c *Client) loses(err error) {
 type listing struct {
 	workspaces []agentsapi.Workspace
 	sessions   []agentsapi.Session
+	deleted    []agentsapi.DeletedSession
 }
 
 // reread reads the projects and their latest sessions.
@@ -271,7 +286,11 @@ func (c *Client) reread() {
 			return listing{}, err
 		}
 		sessions, err := service.Sessions(ctx, agentsapi.ListSessions{Limit: readSessions})
-		return listing{workspaces: workspaces, sessions: sessions}, err
+		if err != nil {
+			return listing{}, err
+		}
+		deleted, err := service.DeletedSessions(ctx, agentsapi.None{})
+		return listing{workspaces: workspaces, sessions: sessions, deleted: deleted}, err
 	}, func(l listing, err error) {
 		c.reading = false
 		c.loses(err)
@@ -280,6 +299,7 @@ func (c *Client) reread() {
 		}
 		c.read = true
 		c.projects.become(l.workspaces, l.sessions, len(l.sessions) < readSessions)
+		c.showDeleted(l.deleted)
 		c.refresh()
 		if c.again {
 			c.again = false
@@ -310,6 +330,7 @@ func (c *Client) refresh() {
 
 // Open shows a session.
 func (c *Client) Open(id agentsapi.SessionID) {
+	c.trash = false
 	if id != c.open() {
 		c.remembered.Change(func(r *Remembered) { r.Session = id })
 		c.page.show(id)

@@ -83,15 +83,6 @@ agents-stop-failed = Não foi possível parar
 agents-send-failed = Isto não foi enviado: { $why }
 agents-no-model = Nenhum modelo está configurado. Adicione um fornecedor de IA nas definições.
 agents-model = Modelo
-agents-effort = Quanto o modelo pensa
-agents-effort-default = Pensa como de costume
-agents-effort-none = Não pensa
-agents-effort-minimal = Mal pensa
-agents-effort-low = Pensa um pouco
-agents-effort-medium = Pensa durante algum tempo
-agents-effort-high = Pensa muito
-agents-effort-xhigh = Pensa muitíssimo
-agents-effort-max = Pensa tanto quanto pode
 agents-queued = Espera até o modelo lá chegar
 agents-queued-still = Não foi enviado antes de o serviço terminar
 agents-queued-from = De “{ $session }”: { $text }
@@ -136,3 +127,120 @@ agents-allowed-in = Sempre permitido em { $project }
 agents-allowed-none = Ainda nada. O que permitir sempre para este projeto aparece aqui.
 agents-allowed-failed = Não foi possível ler o que é sempre permitido
 agents-ask-again = Voltar a perguntar
+agents-effort = Esforço
+agents-effort-is = Esforço: { $effort }
+agents-effort-default = Habitual
+agents-effort-default-detail = O que o modelo faz por si
+agents-effort-none = Nenhum
+agents-effort-none-detail = Responde de imediato, para as coisas mais simples
+agents-effort-minimal = Mínimo
+agents-effort-minimal-detail = Rápido e barato, para pequenas alterações
+agents-effort-low = Baixo
+agents-effort-low-detail = Rápido, para tarefas claras
+agents-effort-medium = Médio
+agents-effort-medium-detail = Demora um pouco, bom para quase tudo
+agents-effort-high = Alto
+agents-effort-high-detail = Mais lento e mais caro, para problemas difíceis
+agents-effort-xhigh = Muito alto
+agents-effort-xhigh-detail = Muito mais lento e caro, para trabalhos longos
+agents-effort-max = Máximo
+agents-effort-max-detail = O mais lento e caro, quando nada mais chega
+agents-trash = Eliminadas recentemente
+agents-trash-detail = As sessões eliminadas podem ser recuperadas durante { $days } dias. Depois desaparecem de vez.
+agents-trash-when = { $project } · eliminada: { $time }
+agents-bring-back = Recuperar
+agents-brought-back = “{ $session }” recuperada
+agents-spent = Contexto e custo
+agents-context-full = Contexto a { $percent }%
+agents-dollars = { $amount } $
+agents-dollars-under = menos de { $amount } $
+agents-tokens = { $count } tokens
+agents-tokens-of = { $count } de { $most } tokens
+agents-context = Contexto
+agents-context-detail = O que o modelo lê com cada mensagem. Quando está quase cheio, o início da sessão é resumido.
+agents-cost = Custo até agora
+agents-cost-detail = Com os agentes que esta sessão iniciou
+agents-read-new = Lido
+agents-read-again = Lido de novo
+agents-read-again-detail = O modelo ainda o conhecia, o que custa menos
+agents-wrote = Escrito
+agents-fold = Resumir agora
+agents-fold-failed = Não foi possível resumir a sessão
+agents-review = Rever…
+agents-review-project = O que o projeto traz…
+agents-review-failed = Não foi possível ler o que o projeto traz
+agents-brings = Este projeto traz { $what }. Nada disso é usado até confiar no projeto.
+agents-brings-changed = Isto mudou desde que confiou no projeto: { $what }.
+agents-brings-hooks = { $count ->
+    [one] { $count } hook
+   *[other] { $count } hooks
+}
+agents-brings-servers = { $count ->
+    [one] { $count } servidor MCP
+   *[other] { $count } servidores MCP
+}
+agents-brings-commands = { $count ->
+    [one] { $count } comando
+   *[other] { $count } comandos
+}
+agents-brings-skills = { $count ->
+    [one] { $count } habilidade
+   *[other] { $count } habilidades
+}
+agents-brings-agents = { $count ->
+    [one] { $count } tipo de agente
+   *[other] { $count } tipos de agente
+}
+agents-brings-hook = Hook { $name }
+agents-brings-server = Servidor MCP { $name }
+agents-brings-command = Comando { $name }
+agents-brings-skill = Habilidade { $name }
+agents-brings-agent = Agente { $name }
+agents-brings-nothing = Este projeto não traz hooks, servidores MCP nem comandos.
+agents-brings-problem = Isto não pode ser usado: { $why }
+agents-brings-long = É demasiado longo para mostrar aqui. Abra o ficheiro para o ler.
+agents-trust-ask = Confiar em { $project }?
+agents-trusted = Confia em { $project }
+agents-trust-means = Se confiar, os hooks e os servidores MCP dele são executados com as suas permissões, sem perguntar. O resto é o que é dito aos agentes. Se algo mudar, volta a ser-lhe perguntado. Uma sessão já começada não recebe novos servidores MCP.
+agents-trust = Confiar neste projeto
+agents-trust-end = Deixar de confiar
+agents-trust-not = Não confiar
+agents-trusts = Confia em { $project }
+agents-trusts-not = Já não confia em { $project }
+agents-trust-stale = O projeto mudou desde que o reviu
+agents-go-back = Voltar atrás…
+agents-go-back-here = Voltar para antes disto…
+agents-only-files = Só ficheiros
+agents-back-choose = Voltar para antes de que mensagem?
+agents-back-earlier = Para mensagens mais antigas, prima primeiro “Mostrar anteriores” por cima da conversa.
+agents-back-failed = A sessão não pôde voltar atrás
+agents-back-busy = A sessão ou outra deste projeto está a trabalhar
+agents-back-both = A conversa e os ficheiros
+agents-back-conversation = Só a conversa
+agents-back-files = Só os ficheiros
+agents-back-ask = Voltar para antes de “{ $text }”?
+agents-back-drops = O que foi dito a partir daí desaparece, e a sua mensagem volta ao campo.
+agents-back-undo = Pode anular isto.
+agents-back-undone = Anular o regresso
+agents-back-do = Voltar atrás
+agents-went-back = Voltou-se para antes de “{ $text }”
+agents-back-created = { $path } volta
+agents-back-changed = { $path } volta ao que era
+agents-back-deleted = { $path } é eliminado
+agents-back-by-other = { $change }, não por esta sessão
+agents-back-not-kept = Os ficheiros não foram guardados nessa altura, por isso só a conversa volta atrás.
+agents-back-same = Os ficheiros do projeto estão como estavam então.
+agents-back-count = { $count ->
+    [one] Muda { $count } ficheiro do projeto:
+   *[other] Mudam { $count } ficheiros do projeto:
+}
+agents-back-others = { $count ->
+    [one] { $count } deles foi escrito por último por si ou por outro programa, não por esta sessão.
+   *[other] { $count } deles foram escritos por último por si ou por outro programa, não por esta sessão.
+}
+agents-back-more = e mais { $count }
+agents-back-stays = Isto não pode ser desfeito: o que os comandos fizeram, os ficheiros fora do projeto e os que o git ignora.
+agents-back-left = { $count ->
+    [one] { $count } ficheiro foi escrito entretanto e fica como está: { $files }
+   *[other] { $count } ficheiros foram escritos entretanto e ficam como estão: { $files }
+}

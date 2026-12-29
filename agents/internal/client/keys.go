@@ -35,6 +35,9 @@ var (
 	renameAction  = action{Name: "agents-rename", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).rename), Applies: inSession}
 	deleteAction  = action{Name: "agents-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteOpen), Applies: inList}
 	allowedAction = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
+	backAction    = action{Name: "agents-go-back", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on((*Client).chooseBack), Applies: rested}
+	forthAction   = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
+	reviewAction  = action{Name: "agents-review-project", Do: on(func(c *Client) { c.review(c.current().ID, c.besideProject()) }), Applies: inProject}
 	undoAction    = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
 	redoAction    = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
@@ -51,7 +54,7 @@ var (
 )
 
 var keySections = keymap.Map[*Client]{
-	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction, renameAction, deleteAction, undoAction, redoAction}},
+	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction, renameAction, deleteAction, backAction, undoAction, redoAction}},
 	{Name: "agents-keys-write", Actions: []action{sendAction, lineAction, filesAction, stopAction, answerAction}},
 	{Name: "agents-keys-window", Actions: []action{sidebarAction, closeAction, paneAction, helpAction}},
 }
@@ -72,6 +75,19 @@ func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editabl
 func atWork(c *Client, _ widget.Widget) bool {
 	shown := c.page.talk.shown
 	return shown != nil && shown.Turn != nil
+}
+
+// rested reports a session that something was said in, and in which nothing goes
+// on that would have to end first.
+func rested(c *Client, _ widget.Widget) bool {
+	shown := c.page.talk.shown
+	return shown != nil && shown.Turn == nil && len(shown.Queue) == 0 && len(promptsOf(shown)) > 0
+}
+
+// wentBack reports a session that went back and was not worked in since.
+func wentBack(c *Client, _ widget.Widget) bool {
+	shown := c.page.talk.shown
+	return shown != nil && shown.Turn == nil && shown.Session.Undo != 0
 }
 
 func asked(c *Client, _ widget.Widget) bool { return c.page.talk.asks.shown != nil }

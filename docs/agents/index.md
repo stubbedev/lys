@@ -54,9 +54,18 @@ These ask before every change of a file, and never run `sudo`.
 ## Trust a project
 
 A project can name programs of its own: the servers of MCP in its `.mcp.json`, or a
-language server below its `node_modules`. None of them starts until you have
-trusted the project, and then you are asked before each starts the first time, and
-again when a file that decides what it does has changed.
+language server below its `node_modules`. It can also bring hooks, commands, skills and
+agents. None of it is used until you have trusted the project.
+
+A line over the text you write says what an untrusted project brings. **Review…** shows
+each thing word for word, and **Trust This Project** takes it as you saw it. When any of
+it changes the line is there again, and a hook or a server that changed does not start
+until you allow it as it is now. **What the Project Brings…** in the menu of a session
+shows it at any time, and has **Stop Trusting**.
+
+A session that has begun keeps the servers it began with. Trust the project before you
+begin one to have its servers in it. A language server asks before it starts the first
+time, and again when a file that decides what it does has changed.
 
 ## Servers of MCP
 

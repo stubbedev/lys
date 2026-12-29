@@ -20,6 +20,7 @@ type page struct {
 	project *widget.Label
 	says    pageSays
 	talk    *conversation
+	trash   *trash
 	empty   *widget.Box
 	next    *widget.Button
 }
@@ -35,7 +36,7 @@ const (
 
 func newPage(c *Client) *page {
 	cfg := c.cfg
-	p := &page{c: c, side: c.iconButton(sidebarAction), talk: newConversation(c)}
+	p := &page{c: c, side: c.iconButton(sidebarAction), talk: newConversation(c), trash: newTrash(c)}
 	p.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
 	p.title.AddClass("agents-title", "pane-title")
 	p.title.SetEllipsize(widget.EllipsizeEnd)
@@ -52,6 +53,7 @@ func newPage(c *Client) *page {
 	p.root.Append(bar, false)
 	p.root.Append(p.empty, true)
 	p.root.Append(p.talk.root, true)
+	p.root.Append(p.trash.root, true)
 	return p
 }
 
@@ -84,6 +86,10 @@ func (p *page) refresh() {
 			project = projects.name(in)
 		}
 	}
+	if p.c.trash {
+		title = locale.T().Get(trashMessage)
+	}
+	p.trash.show(p.c.trash)
 	p.title.SetText(title)
 	p.project.SetText(project)
 	name := locale.T().Get("agents-title")
@@ -92,7 +98,7 @@ func (p *page) refresh() {
 	}
 	p.c.cfg.Host.SetTitle(name)
 	switch {
-	case p.c.open() != "" || !p.c.read:
+	case p.c.open() != "" || p.c.trash || !p.c.read:
 		p.say(pageSaysNothing)
 	case len(projects.all) == 0:
 		p.say(pageSaysNoProjects)
@@ -134,6 +140,10 @@ func (p *page) say(now pageSays) {
 func (p *page) takeKeyboard() {
 	if p.next != nil {
 		p.c.focus(p.next)
+		return
+	}
+	if p.c.trash && p.trash.first != nil {
+		p.c.focus(p.trash.first)
 		return
 	}
 	if p.c.open() == "" {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
@@ -126,13 +127,15 @@ func (h *choice) lay() {
 	h.model.SetVisible(len(models) > 0)
 	h.none.SetVisible(h.known && len(models) == 0)
 
+	t := locale.T()
 	h.efforts = nil
 	if at >= 0 && len(models[at].Efforts) > 0 {
 		h.efforts = append([]agentsapi.Effort{agentsapi.EffortDefault}, models[at].Efforts...)
 	}
 	rows = make([]widget.DropdownRow, len(h.efforts))
 	for i, e := range h.efforts {
-		rows[i] = widget.DropdownRow{Label: locale.T().Get(effortMessages[e])}
+		label := t.Get(effortMessages[e])
+		rows[i] = widget.DropdownRow{Label: label, Detail: t.Get(effortMessages[e] + "-detail"), Face: t.Get("agents-effort-is", i18n.Str("effort", label))}
 	}
 	h.effort.SetRows(rows, max(0, slices.Index(h.efforts, h.session.Effort)))
 	h.effort.SetVisible(len(rows) > 0)

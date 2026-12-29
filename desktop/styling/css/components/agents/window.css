@@ -118,6 +118,23 @@ window.agents-client {
   padding: var(--space-sm);
 }
 
+.agents-trust {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.agents-minded {
+  color: var(--status-warning);
+}
+
+.agents-listed {
+  padding-left: var(--space-md);
+  color: var(--fg-muted);
+}
+
+.agents-deleted {
+  padding: var(--space-xs) 0;
+}
+
 .agents-always {
   padding: var(--space-sm) 0 0;
   border-top: 1px solid var(--border-subtle);

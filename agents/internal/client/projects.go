@@ -51,6 +51,8 @@ func (p *project) raise(i int) {
 type projects struct {
 	all      []*project
 	activity agentsapi.Activity
+	// deleted are the sessions that can be brought back, the latest first.
+	deleted []agentsapi.DeletedSession
 }
 
 // become has the projects be workspaces with the sessions that were read,
@@ -128,6 +130,17 @@ func (p *projects) apply(e agentsapi.Event) bool {
 		}
 	}
 	return true
+}
+
+// moves reports whether e deletes a session or brings one back.
+func (p *projects) moves(e agentsapi.Event) bool {
+	switch e.What.(type) {
+	case agentsapi.SessionDeleted:
+		return true
+	case agentsapi.SessionChanged:
+		return slices.ContainsFunc(p.deleted, func(d agentsapi.DeletedSession) bool { return d.Session.ID == e.Session })
+	}
+	return false
 }
 
 // name is what the project is called: its folder, with the one around it when

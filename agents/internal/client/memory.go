@@ -10,4 +10,7 @@ type Remembered struct {
 	// Session is the one that is shown, "" for none.
 	Session agentsapi.SessionID `json:"session,omitempty"`
 	panes.Remembered
+	// Declined are the projects the user did not want to trust, each by the
+	// digest of what it brought then.
+	Declined map[agentsapi.WorkspaceID]string `json:"declined,omitempty"`
 }

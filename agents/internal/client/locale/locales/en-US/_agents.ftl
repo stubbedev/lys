@@ -83,15 +83,6 @@ agents-stop-failed = It could not be stopped
 agents-send-failed = This was not sent: { $why }
 agents-no-model = No model is set up. Add an AI provider in the settings.
 agents-model = Model
-agents-effort = How much the model thinks
-agents-effort-default = Thinks as usual
-agents-effort-none = Does not think
-agents-effort-minimal = Hardly thinks
-agents-effort-low = Thinks briefly
-agents-effort-medium = Thinks a while
-agents-effort-high = Thinks long
-agents-effort-xhigh = Thinks very long
-agents-effort-max = Thinks as long as it can
 agents-queued = Waits until the model gets to it
 agents-queued-still = Was not sent before the service ended
 agents-queued-from = From “{ $session }”: { $text }
@@ -136,3 +127,120 @@ agents-allowed-in = Always allowed in { $project }
 agents-allowed-none = Nothing yet. What you always allow for this project is listed here.
 agents-allowed-failed = What is always allowed could not be read
 agents-ask-again = Ask Again
+agents-effort = Effort
+agents-effort-is = Effort: { $effort }
+agents-effort-default = Usual
+agents-effort-default-detail = What the model does by itself
+agents-effort-none = None
+agents-effort-none-detail = Answers at once, for the simplest things
+agents-effort-minimal = Minimal
+agents-effort-minimal-detail = Fast and cheap, for small changes
+agents-effort-low = Low
+agents-effort-low-detail = Quick, for tasks that are clear
+agents-effort-medium = Medium
+agents-effort-medium-detail = Takes some time, good for most work
+agents-effort-high = High
+agents-effort-high-detail = Slower and costs more, for hard problems
+agents-effort-xhigh = Very High
+agents-effort-xhigh-detail = Much slower and dearer, for long work
+agents-effort-max = Max
+agents-effort-max-detail = Slowest and dearest, when nothing else gets there
+agents-trash = Recently Deleted
+agents-trash-detail = Deleted sessions can be brought back for { $days } days. After that they are gone for good.
+agents-trash-when = { $project } · deleted { $time }
+agents-bring-back = Bring Back
+agents-brought-back = Brought “{ $session }” back
+agents-spent = Context and Cost
+agents-context-full = Context { $percent }% full
+agents-dollars = ${ $amount }
+agents-dollars-under = under ${ $amount }
+agents-tokens = { $count } tokens
+agents-tokens-of = { $count } of { $most } tokens
+agents-context = Context
+agents-context-detail = What the model reads with each message. When it is nearly full, the beginning of the session is summed up.
+agents-cost = Cost so far
+agents-cost-detail = With the agents that this session started
+agents-read-new = Read
+agents-read-again = Read again
+agents-read-again-detail = The model still knew it, which costs less
+agents-wrote = Written
+agents-fold = Sum Up Now
+agents-fold-failed = The session could not be summed up
+agents-review = Review…
+agents-review-project = What the Project Brings…
+agents-review-failed = What the project brings could not be read
+agents-brings = This project brings { $what }. None of it is used until you trust the project.
+agents-brings-changed = This has changed since you trusted the project: { $what }.
+agents-brings-hooks = { $count ->
+    [one] { $count } hook
+   *[other] { $count } hooks
+}
+agents-brings-servers = { $count ->
+    [one] { $count } MCP server
+   *[other] { $count } MCP servers
+}
+agents-brings-commands = { $count ->
+    [one] { $count } command
+   *[other] { $count } commands
+}
+agents-brings-skills = { $count ->
+    [one] { $count } skill
+   *[other] { $count } skills
+}
+agents-brings-agents = { $count ->
+    [one] { $count } kind of agent
+   *[other] { $count } kinds of agent
+}
+agents-brings-hook = Hook { $name }
+agents-brings-server = MCP server { $name }
+agents-brings-command = Command { $name }
+agents-brings-skill = Skill { $name }
+agents-brings-agent = Agent { $name }
+agents-brings-nothing = This project brings no hooks, MCP servers or commands.
+agents-brings-problem = This cannot be used: { $why }
+agents-brings-long = This is too long to show here. Open the file to read it.
+agents-trust-ask = Trust { $project }?
+agents-trusted = You trust { $project }
+agents-trust-means = Once trusted, its hooks and MCP servers run as you, without asking. The rest is what agents are told. If any of it changes, you are asked again. A session that has begun gets no new MCP servers.
+agents-trust = Trust This Project
+agents-trust-end = Stop Trusting
+agents-trust-not = Do Not Trust
+agents-trusts = { $project } is trusted
+agents-trusts-not = { $project } is no longer trusted
+agents-trust-stale = The project changed since you looked at it
+agents-go-back = Go Back…
+agents-go-back-here = Go Back to Before This…
+agents-only-files = Files only
+agents-back-choose = Go back to before which message?
+agents-back-earlier = For older messages, press “Show earlier” over the conversation first.
+agents-back-failed = The session could not go back
+agents-back-busy = The session or another one in this project is at work
+agents-back-both = The conversation and the files
+agents-back-conversation = Only the conversation
+agents-back-files = Only the files
+agents-back-ask = Go back to before “{ $text }”?
+agents-back-drops = What was said from there on goes away, and your message is in the field again.
+agents-back-undo = You can undo this.
+agents-back-undone = Undo Going Back
+agents-back-do = Go Back
+agents-went-back = Went back to before “{ $text }”
+agents-back-created = { $path } comes back
+agents-back-changed = { $path } is changed back
+agents-back-deleted = { $path } is deleted
+agents-back-by-other = { $change }, not by this session
+agents-back-not-kept = The files were not kept at that time, so only the conversation goes back.
+agents-back-same = The files of the project are as they were then.
+agents-back-count = { $count ->
+    [one] { $count } file of the project changes:
+   *[other] { $count } files of the project change:
+}
+agents-back-others = { $count ->
+    [one] { $count } of them was last written by you or another program, not by this session.
+   *[other] { $count } of them were last written by you or another program, not by this session.
+}
+agents-back-more = and { $count } more
+agents-back-stays = This cannot be taken back: what commands did, files outside the project and files that git ignores.
+agents-back-left = { $count ->
+    [one] { $count } file was written in the meantime and stays as it is: { $files }
+   *[other] { $count } files were written in the meantime and stay as they are: { $files }
+}

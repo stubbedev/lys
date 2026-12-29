@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -58,14 +59,18 @@ type heldView struct {
 	changed func()
 }
 
-// set has the view stand as v does. In one that is read afresh others may be
-// the first messages, so that those before them are read again.
-func (h *heldView) set(v *agentsapi.View, afresh bool) {
+// set has the view stand as v does since what happened. In one that is read
+// afresh, nil for what, others may be the first messages, so that those before
+// them are read again.
+func (h *heldView) set(v *agentsapi.View, what agentsapi.What) {
 	now := v.Clone()
 	h.mu.Lock()
 	h.view = now
-	if afresh {
+	switch what := what.(type) {
+	case nil:
 		h.earlier = nil
+	case agentsapi.MessagesDropped:
+		h.earlier = slices.DeleteFunc(slices.Clone(h.earlier), func(m agentsapi.Message) bool { return m.ID >= what.From })
 	}
 	changed := h.changed
 	h.mu.Unlock()
@@ -146,13 +151,33 @@ func newConversation(c *Client) *conversation {
 	v.composer, v.asks = newComposer(c), newAsks(c)
 	v.root = &attach.Target{Box: widget.NewBox(widget.Column, 0, 0), Take: v.composer.take, Over: func(on bool) { v.composer.frame.SetClass("drop", on) }}
 	v.root.Append(v.top, false)
-	v.reading = &reading{Box: widget.NewBox(widget.Column, 0, 0).Append(v.lines.View.Widget(), true), view: v.lines.View, step: cfg.Px(lineStep)}
+	menu := widget.NewContextMenuAt(cfg.Font, v.lines.View.Widget(), v.menuAt)
+	v.reading = &reading{Box: widget.NewBox(widget.Column, 0, 0).Append(menu, true), view: v.lines.View, step: cfg.Px(lineStep)}
 	v.reading.SetAccessibleName(t.Get("agents-conversation"))
 	v.root.Append(v.reading, true)
 	v.root.Append(v.asks.root, false)
 	v.root.Append(v.composer.root, false)
 	v.root.SetVisible(false)
 	return v
+}
+
+// menuAt is what can be done about the message at a point: going back to the
+// prompt that it is or answers.
+func (v *conversation) menuAt(at widget.Point) []widget.MenuItem {
+	section, _, _ := strings.Cut(strings.TrimPrefix(v.lines.View.SectionAt(at).Section, stepsPrefix), ".")
+	id, err := strconv.ParseInt(section, 10, 64)
+	if err != nil || !rested(v.c, nil) {
+		return nil
+	}
+	prompts := promptsOf(v.shown)
+	i := slices.IndexFunc(prompts, func(m agentsapi.Message) bool { return m.ID > agentsapi.MessageID(id) })
+	if i < 0 {
+		i = len(prompts)
+	}
+	if i == 0 {
+		return nil
+	}
+	return []widget.MenuItem{{Label: locale.T().Get("agents-go-back-here"), OnClick: func() { v.c.lookBack(prompts[i-1]) }}}
 }
 
 // opens opens a link that somebody or something wrote.
@@ -254,7 +279,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 	v.c.persist(ctx, func(alive func()) error {
 		return agentsapi.Keep(ctx, service, id, &view, func(what agentsapi.What) error {
 			alive()
-			held.set(&view, what == nil)
+			held.set(&view, what)
 			follow.Do(func() {
 				host.Invoke(func() {
 					if ctx.Err() == nil {

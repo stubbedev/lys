@@ -12,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type look struct {
@@ -106,6 +108,7 @@ func TestQuestionsAndTheFieldLayOut(t *testing.T) {
 					hs.shows("l1")
 					hs.Do(hs.c.page.takeKeyboard)
 					if what == nil {
+						hs.until("the models", func() bool { return hs.composer().choice.effort.Visible() })
 						hs.Do(func() {
 							hs.composer().files.add([]agentsapi.File{{Name: "widths.png", MIME: mediatype.PNG}})
 							hs.composer().field.Insert("/")
@@ -120,6 +123,69 @@ func TestQuestionsAndTheFieldLayOut(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// What opens over the window lays out, as does the place of the deleted.
+func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range looks {
+		t.Run(l.name, func(t *testing.T) {
+			hs := newHarness(t, func(s *served) {
+				asking(nil)(s)
+				s.brings = theirs()
+				s.has(home("lys"), "s1", "", 0)
+				worked(s)
+				s.session("s1", func(one *agentsapi.Session) {
+					one.Title, one.Model, one.Effort = "Uploads fail during a deploy", s.models[0].Ref, agentsapi.EffortMedium
+					one.Context, one.Window, one.Cost = 84_000, 200_000, 31*agentsapi.Dollar/100
+					one.Usage = agentsapi.Usage{Input: 1200, CacheRead: 340_000, CacheWrite: 82_000, Output: 5600}
+				})
+				s.happens("w2", agentsapi.SessionDeleted{})
+				s.happens("d1", agentsapi.SessionDeleted{})
+			}, setup{style: l.style, memory: Remembered{Session: "s1"}})
+			win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
+			win.SetMotion(anim.MotionNone)
+			hs.shows("s1")
+			w := hs.composer()
+			hs.until("the line over the field", func() bool { return w.trust.root.Visible() })
+			window := func(name string) {
+				t.Helper()
+				win.Draw()
+				win.Within(name, hs.c.Root())
+				hs.Named(name, hs.c.Root())
+				win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, windowWidth))
+			}
+			window("trust-line")
+			card := func(name string, height int, open func()) {
+				t.Helper()
+				hs.Do(open)
+				hs.until(name, func() bool { return len(hs.Popovers) > 0 })
+				content := hs.Asked().Content
+				var over *widget.Box
+				hs.Run(func() {
+					over = widget.NewBox(widget.Column, 0, 0).Append(content, false)
+					over.AddClass("agents-offers")
+					if _, err := hs.Popover(app.PopoverConfig{Content: over}); err != nil {
+						t.Error(err)
+					}
+				})
+				of := hs.Frames(over, cardW, height)
+				of.Within(name, over)
+				hs.Named(name, over)
+				of.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, cardW))
+				hs.Do(func() {
+					hs.c.closeCard()
+					hs.Popovers = nil
+				})
+			}
+			card("trust", 640, func() { hs.c.review(w.trust.of, w.trust.root) })
+			card("choose", 240, hs.c.chooseBack)
+			card("back", 620, func() { hs.c.lookBack(promptsOf(hs.c.page.talk.shown)[1]) })
+			card("spent", 420, func() { w.spent.button.ClickAt(widget.Point{}) })
+			hs.Do(hs.c.openTrash)
+			window("trash")
+		})
 	}
 }
 

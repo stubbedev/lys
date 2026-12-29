@@ -21,7 +21,7 @@ import (
 )
 
 func prompt(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
-	return agentsapi.MessageAdded{Message: agentsapi.Message{ID: id, Kind: agentsapi.KindPrompt, Parts: parts}}
+	return agentsapi.MessageAdded{Message: agentsapi.Message{ID: id, Kind: agentsapi.KindPrompt, Parts: parts, Created: now}}
 }
 
 func answer(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {

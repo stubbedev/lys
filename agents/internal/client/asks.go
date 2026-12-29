@@ -111,6 +111,7 @@ func (k *asks) turnTo(next *card) {
 	}
 	k.leave()
 	k.shown, k.settled, k.sending, k.wanted = next, false, false, false
+	k.c.page.talk.composer.weigh()
 	k.root.Clear()
 	k.root.SetVisible(next != nil)
 	if next == nil {
@@ -217,14 +218,4 @@ func askedBy(by *agentsapi.Asker, peer *agentsapi.Peer) []string {
 		out = append(out, t.Get("agents-asked-for", i18n.Str("session", peer.Title)))
 	}
 	return out
-}
-
-// buttons is a row of buttons that wraps where there is no room.
-func (k *asks) buttons(all ...control) *widget.FlowBox {
-	gap := k.c.cfg.Space(tokens.SpaceSM)
-	row := widget.NewWrapBox(gap, gap, widget.JustifyStart)
-	for _, b := range all {
-		row.Append(b)
-	}
-	return row
 }

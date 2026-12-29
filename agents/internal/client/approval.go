@@ -51,7 +51,7 @@ func (k *asks) approvalCard(now *agentsapi.View, a agentsapi.Approval) *card {
 		box.Append(k.whatAlwaysAllows(a), false)
 	}
 	all = append(all, deny)
-	box.Append(k.buttons(all...), false)
+	box.Append(c.buttons(all...), false)
 	return &card{id: a.ID, root: box, answers: all, first: deny}
 }
 
@@ -62,7 +62,7 @@ func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading st
 	switch {
 	case d.Command != "":
 		return t.Get("agents-ask-run"), []widget.Widget{
-			k.exact(d.Command),
+			k.c.exact(d.Command),
 			c.paragraph(styling.Body, t.Get("agents-ask-folder", i18n.Str("folder", xdg.CollapseHome(d.Dir, c.cfg.Home)))),
 		}
 	case d.Path != "":
@@ -74,32 +74,14 @@ func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading st
 		}
 		return t.Get("agents-ask-change", i18n.Str("path", xdg.CollapseHome(path, c.cfg.Home))), []widget.Widget{k.difference(d)}
 	}
-	return t.Get("agents-ask-do"), []widget.Widget{k.exact(a.Action)}
-}
-
-// exact shows text letter by letter, to be selected and scrolled but not
-// changed.
-func (k *asks) exact(text string) widget.Widget {
-	area := widget.NewTextArea(k.c.cfg.Face(styling.Body), 0)
-	area.AddClass("agents-exact", widgets.CodeLineClass)
-	area.SetText(text)
-	area.SetReadOnly(true)
-	area.SetAccessibleName(locale.T().Get("agents-exact"))
-	return k.bounded(area)
-}
-
-func (k *asks) bounded(w widget.Widget) *widget.Scroll {
-	scroll := widget.NewScroll(w)
-	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars = true, true, true
-	scroll.SetMaxContentHeight(k.c.cfg.Px(askedH))
-	return scroll
+	return t.Get("agents-ask-do"), []widget.Widget{k.c.exact(a.Action)}
 }
 
 func (k *asks) difference(d agentsapi.Detail) widget.Widget {
 	c, t := k.c, locale.T()
 	pieces, err := diff.ReadUnified(d.Diff)
 	if err != nil {
-		return k.exact(d.Diff)
+		return k.c.exact(d.Diff)
 	}
 	if len(pieces) == 0 {
 		message := "agents-diff-none"
@@ -116,7 +98,7 @@ func (k *asks) difference(d agentsapi.Detail) widget.Widget {
 			Context: len(text.Diff().Old) + len(text.Diff().New), Words: widgets.DiffWords(),
 		}), false)
 	}
-	return k.bounded(box)
+	return c.bounded(box, askedH)
 }
 
 // whatAlwaysAllows says all that is allowed from now on, before it is chosen.
