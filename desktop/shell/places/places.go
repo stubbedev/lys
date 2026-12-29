@@ -23,6 +23,7 @@ type Row[K comparable] struct {
 	// Quiet is a row that is no place, but does something about them.
 	Quiet bool
 	// Heading stands over the first of the rows next to each other that have it.
+	// A row without one that follows others with one stands apart from them.
 	Heading string
 	// Depth is how deep in others the place is.
 	Depth int
@@ -112,8 +113,13 @@ func (s *Places[K]) header(r *widget.ListBoxRow) widget.Widget {
 		return nil
 	}
 	heading := s.rows[i].Heading
-	if heading == "" || i > 0 && s.rows[i-1].Heading == heading {
+	if i > 0 && s.rows[i-1].Heading == heading || i == 0 && heading == "" {
 		return nil
+	}
+	if heading == "" {
+		gap := widget.NewBox(widget.Row, 0, 0)
+		gap.SetSizeRequest(0, s.cfg.Space(tokens.SpaceLG))
+		return gap
 	}
 	text := widget.NewLabel(s.cfg.Face(styling.Caption), heading, 0)
 	text.AddClass(css.CaptionHeading, css.DimLabel)

@@ -134,3 +134,17 @@ func TestAPlaceIsWrittenAnewInItsRow(t *testing.T) {
 		t.Error("one is still chosen")
 	}
 }
+
+func TestAPlaceAfterTheGroupsStandsApart(t *testing.T) {
+	s := New(Config[string]{
+		Font: treetest.Font(t), Scale: 1, Name: "Places", Show: func(string) {}, Activate: func() {},
+		Menu:  func(widget.Widget) []widget.MenuItem { return nil },
+		Takes: func(string, []string) string { return "" },
+	})
+	s.Become([]Row[string]{{Key: "all"}, {Key: "own"}, {Key: "work", Heading: "Groups"}, {Key: "home", Heading: "Groups"}, {Key: "gone"}, {Key: "last"}})
+	for i, apart := range []bool{false, false, true, false, true, false} {
+		if got := s.List.RowAt(i).Header() != nil; got != apart {
+			t.Errorf("row %d stands apart: %t", i, got)
+		}
+	}
+}
