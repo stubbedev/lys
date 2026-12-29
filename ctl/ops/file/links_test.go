@@ -43,6 +43,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/gitignore",
 		"lib/hexcolor",
 		"lib/isolation",
+		"lib/link",
 		"lib/livedb",
 		"lib/lazy",
 		"lib/mediatype",

@@ -3,6 +3,7 @@ package clientbus
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -16,9 +17,23 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
-// window is one that says what it was asked. Every method runs before the
-// call it answers returns.
-type window struct{ asked []string }
+// window is one that says what it was asked.
+type window struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+func (w *window) was(asked string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.asked = append(w.asked, asked)
+}
+
+func (w *window) wasAsked() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.asked)
+}
 
 func (*window) FindSession(_ context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
 	if req.Prefix != "ab" {
@@ -28,14 +43,14 @@ func (*window) FindSession(_ context.Context, req agentsapi.FindSession) (agents
 }
 
 func (w *window) Open(id agentsapi.SessionID, token string) {
-	w.asked = append(w.asked, "open "+string(id)+" "+token)
+	w.was("open "+string(id)+" "+token)
 }
 
 func (w *window) OpenProject(root, token string) {
-	w.asked = append(w.asked, "project "+root+" "+token)
+	w.was("project "+root+" "+token)
 }
 
-func (w *window) Begin(token string) { w.asked = append(w.asked, "begin "+token) }
+func (w *window) Begin(token string) { w.was("begin "+token) }
 
 func TestTheWindowIsAskedOverTheBus(t *testing.T) {
 	dbustest.Session(t)
@@ -61,7 +76,7 @@ func TestTheWindowIsAskedOverTheBus(t *testing.T) {
 			t.Errorf("%s%v: %v", call.method, call.args, err)
 		}
 	}
-	if want := []string{"open abc t", "project /work t", "begin t"}; !slices.Equal(w.asked, want) {
-		t.Errorf("asked %q, want %q", w.asked, want)
+	if want := []string{"open abc t", "project /work t", "begin t"}; !slices.Equal(w.wasAsked(), want) {
+		t.Errorf("asked %q, want %q", w.wasAsked(), want)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,11 +43,8 @@ func (Quiet) Synced(error) {}
 
 // Counter makes the texts prefix1, prefix2 and so on.
 func Counter(prefix string) func() string {
-	n := 0
-	return func() string {
-		n++
-		return prefix + strconv.Itoa(n)
-	}
+	var n atomic.Int64
+	return func() string { return prefix + strconv.FormatInt(n.Add(1), 10) }
 }
 
 // The fields the changes of a run set.
