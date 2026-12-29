@@ -251,15 +251,46 @@ func installed(program string) bool {
 	return err == nil || slices.Contains([]string{"type", "test", "printf"}, program)
 }
 
-// mostRun is how many commands of one reader are run.
-const mostRun = 25
+// mostRun is how many commands of one reader are run. A reader with the flags
+// of one that ran already gets fewRun: only the program itself is new.
+const (
+	mostRun = 25
+	fewRun  = 5
+)
+
+// pick is at most most commands that run unasked, fewest at least where there
+// are so many: one with each flag before any flag comes again.
+func (tr *trap) pick(random *rand.Rand, byFlag map[string][]string, fewest, most int) []string {
+	flags := slices.Sorted(maps.Keys(byFlag))
+	random.Shuffle(len(flags), func(i, j int) { flags[i], flags[j] = flags[j], flags[i] })
+	for _, f := range flags {
+		of := byFlag[f]
+		random.Shuffle(len(of), func(i, j int) { of[i], of[j] = of[j], of[i] })
+	}
+	var picked []string
+	for round, more := 0, true; more && (round == 0 || len(picked) < fewest); round++ {
+		more = false
+		for _, f := range flags {
+			for len(byFlag[f]) > 0 && len(picked) < most {
+				command := byFlag[f][0]
+				byFlag[f] = byFlag[f][1:]
+				if tr.unasked(command) {
+					picked, more = append(picked, command), true
+					break
+				}
+			}
+		}
+	}
+	return picked
+}
 
 // TestReadersOnlyRead gives every reader each letter and each flag of its
 // own, with hostile words as its value and operands, and runs of what would run
-// unasked as many as mostRun.
+// unasked one command for each flag, at most mostRun.
 func TestReadersOnlyRead(t *testing.T) {
 	random := rand.New(rand.NewPCG(5, 6))
 	tr := setTrap(t)
+	ran := map[string]bool{}
 	for _, r := range allReaders() {
 		t.Run(r.name, func(t *testing.T) {
 			program, _, _ := strings.Cut(r.name, " ")
@@ -274,40 +305,52 @@ func TestReadersOnlyRead(t *testing.T) {
 			}
 			for _, f := range slices.Sorted(maps.Keys(r.flags)) {
 				if len(f) > 2 {
-					flags = append(flags, f, f+"=a", f[:len(f)-1])
+					flags = append(flags, f)
 				}
 			}
 			seen := map[string]bool{}
-			var commands []string
-			add := func(words ...string) {
+			byFlag := map[string][]string{}
+			add := func(flag string, words ...string) {
 				command := r.name + " " + strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), " ")
-				if !seen[command] && !waits(command) && tr.unasked(command) {
-					commands = append(commands, command)
+				if !seen[command] && !waits(command) {
+					byFlag[flag] = append(byFlag[flag], command)
 				}
 				seen[command] = true
 			}
 			for _, f := range flags {
-				for _, w := range wild {
-					add(f, w)
+				spellings := []string{f}
+				if len(f) > 2 {
+					spellings = append(spellings, f+"=a", f[:len(f)-1])
 				}
-				for range 3 {
-					one, two := hostile[random.IntN(len(hostile))], hostile[random.IntN(len(hostile))]
-					add(f, quoted(one), quoted(two))
-					if f != "" {
-						add(quoted(one), f+quoted(two))
+				for _, spelt := range spellings {
+					for _, w := range wild {
+						add(f, spelt, w)
+					}
+					for range 3 {
+						one, two := hostile[random.IntN(len(hostile))], hostile[random.IntN(len(hostile))]
+						add(f, spelt, quoted(one), quoted(two))
+						if f != "" {
+							add(f, quoted(one), spelt+quoted(two))
+						}
 					}
 				}
 			}
 			for _, w := range hostile {
-				add(quoted(w))
-				add(quoted(w), "a", "b")
-				add("a", quoted(w), "b")
+				add("", quoted(w))
+				add("", quoted(w), "a", "b")
+				add("", "a", quoted(w), "b")
 			}
+			most := mostRun
+			table := strings.Join(slices.Sorted(maps.Keys(r.flags)), " ")
+			if ran[table] {
+				most = fewRun
+			}
+			ran[table] = true
+			commands := tr.pick(random, byFlag, fewRun, most)
 			if len(commands) == 0 {
 				t.Fatal("nothing runs unasked")
 			}
-			random.Shuffle(len(commands), func(i, j int) { commands[i], commands[j] = commands[j], commands[i] })
-			check(t, tr, commands[:min(len(commands), mostRun)])
+			check(t, tr, commands)
 		})
 	}
 }

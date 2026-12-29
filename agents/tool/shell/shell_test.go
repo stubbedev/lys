@@ -118,6 +118,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestWhatACommandLeavesRunningEndsWithIt(t *testing.T) {
+	t.Parallel()
 	s := open(t)
 	s.runs("sleep 1000 & echo $! > pid", "It ended well and wrote nothing.")
 	pid, err := os.ReadFile(filepath.Join(s.root, "pid"))
@@ -154,8 +155,9 @@ func must(data []byte, err error) []byte {
 }
 
 func TestCancelEndsACommand(t *testing.T) {
+	t.Parallel()
 	s := open(t)
-	for _, command := range []string{"echo out; touch ready; sleep 1000", "trap '' INT; echo out; touch ready; while :; do sleep 0.05; done"} {
+	for _, command := range []string{"echo out; : > ready; sleep 1000", "trap '' INT TERM; echo out; : > ready; while :; do sleep 0.05; done"} {
 		ctx, cancel := context.WithCancelCause(t.Context())
 		why := errors.New("why")
 		go func() {
@@ -186,6 +188,7 @@ func (s *session) jobs(want string, a args) {
 }
 
 func TestJobs(t *testing.T) {
+	t.Parallel()
 	s := open(t)
 	s.jobs("There are no jobs.", args{"action": "list"})
 	s.jobs("No job runs.", args{"action": "wait"})
@@ -218,6 +221,7 @@ func TestJobs(t *testing.T) {
 }
 
 func TestACommandThatTakesLongBecomesAJob(t *testing.T) {
+	t.Parallel()
 	s := open(t)
 	command := args{"command": "echo one; cd /; until [ -e " + s.root + "/go ]; do sleep 0.01; done; echo two", "background_after": 1}
 	out, err := s.call(t.Context(), "shell", command)
