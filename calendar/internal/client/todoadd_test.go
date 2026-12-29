@@ -12,8 +12,8 @@ import (
 // understood are the names of the labels of a field.
 func understood(a *adder) string {
 	var out []string
-	for _, l := range a.labels.Children() {
-		out = append(out, widget.Describe(l).Name)
+	for i := range a.labels.Len() {
+		out = append(out, widget.Describe(a.labels.ChildAt(i).Child()).Name)
 	}
 	return strings.Join(out, "|")
 }
@@ -71,7 +71,7 @@ func TestTheLabelsOfTheFieldChangeWhatIsAdded(t *testing.T) {
 	}{
 		{
 			"Tomorrow, 09:00", "Today", "Call Ana !high #work", "High priority|Work|Today, 09:00",
-			func(t calendarapi.Task) bool { return t.Todo.Due == at(21, 9, 0) },
+			func(t calendarapi.Task) bool { return t.Todo.Due.In(zone).Equal(at(21, 9, 0).In(zone)) },
 		},
 		{
 			"Tomorrow, 09:00", "No day", "Call Ana !high #work", "High priority|Work",

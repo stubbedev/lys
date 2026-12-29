@@ -76,6 +76,10 @@ var (
 		Name: "calendar-group", Icon: symbolic.Layers, Keys: []keymap.Chord{keymap.Plain('b')},
 		Do: on(func(c *Client) { c.menuAt(c.views.todos.grouper, c.views.todos.groupMenu()) }), Applies: inTodos,
 	}
+	layoutAction = action{
+		Name: "calendar-todo-layout", Keys: []keymap.Chord{keymap.Plain('v')},
+		Do: on(func(c *Client) { c.views.todos.layOut(asBoard - c.views.todos.layout()) }), Applies: inTodos,
+	}
 )
 
 func viewActions() []action {
@@ -103,7 +107,8 @@ var keySections = keymap.Map[*Client]{
 		{Name: "calendar-todo-nest", Keys: []keymap.Chord{keymap.Plain(xkb.KeyTab)}},
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
 		{Name: "calendar-todo-fold", Keys: []keymap.Chord{keymap.Plain(xkb.KeyLeft), keymap.Plain(xkb.KeyRight)}},
-		groupAction,
+		{Name: "calendar-todo-carry", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft), keymap.Alt(xkb.KeyRight)}},
+		groupAction, layoutAction,
 	}},
 	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
 	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, settingsAction, accountsAction, helpAction}},

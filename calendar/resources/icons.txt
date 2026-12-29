@@ -9,6 +9,7 @@ ld-chevron-right-symbolic
 ld-circle-dot-symbolic
 ld-clock-symbolic
 ld-cloud-off-symbolic
+ld-columns-3-symbolic
 ld-ellipsis-symbolic
 ld-file-text-symbolic
 ld-flag-symbolic

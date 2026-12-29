@@ -36,6 +36,8 @@ const (
 	// gutterW is the room left of a todo and of a heading, for the grip and
 	// for the arrow that folds.
 	gutterW = 20
+	// offerW is the room of what a row offers right of it.
+	offerW = 28
 	// longLabel is how many characters a label has room for.
 	longLabel = 24
 )
@@ -51,17 +53,6 @@ type rowWidget interface {
 }
 
 func sameRow(a, b todoRow) bool { return reflect.DeepEqual(a, b) }
-
-func (v *todos) row(r todoRow) rowWidget {
-	switch r.kind {
-	case headLine:
-		return newHeadingRow(v, r)
-	case addLine:
-		return v.inline.root
-	default:
-		return newTaskRow(v, r)
-	}
-}
 
 // headingRow is the heading of a group, which folds what is below it.
 type headingRow struct {
@@ -142,25 +133,53 @@ func (v *todos) quiet(icon, name string, do func(at *widget.Button)) *widget.But
 // to say of it as labels.
 type taskRow struct {
 	*widget.Box
-	v     *todos
+	l     *todoList
 	r     todoRow
 	line  *widget.Box
 	check *widget.CheckButton
+	name  *widget.Label
+	more  *widget.Button
 }
 
-func newTaskRow(v *todos, r todoRow) *taskRow {
-	c, cfg, t := v.c, v.c.cfg, r.task
-	w := &taskRow{Box: widget.NewBox(widget.Column, 0, 0), v: v, r: r, line: widget.NewBox(widget.Column, 0, 0)}
+// newTodoWidget is what a row of a todo and its card are put together from, on a
+// line that is empty yet.
+func newTodoWidget(l *todoList, r todoRow) *taskRow {
+	v, c, cfg, t := l.v, l.v.c, l.v.c.cfg, r.task
+	w := &taskRow{Box: widget.NewBox(widget.Column, 0, 0), l: l, r: r, line: widget.NewBox(widget.Column, 0, 0)}
 	k, _ := c.calendar(t.List)
 	w.check = widget.NewCheckButton(false)
 	w.check.AddClass("calendar-todo-check")
 	w.check.SetColor(c.book.color(k.Look.Color))
 	w.check.SetAccessibleName(title(t.Todo.Summary))
 	w.check.SetEnabled(!t.ReadOnly)
-	name := widget.NewLabel(cfg.Face(styling.Body), title(t.Todo.Summary), 0)
-	name.AddClass("calendar-todo-name")
-	name.SetEllipsize(widget.EllipsizeEnd)
+	w.name = widget.NewLabel(cfg.Face(styling.Body), title(t.Todo.Summary), 0)
+	w.name.AddClass("calendar-todo-name")
+	w.name.SetEllipsize(widget.EllipsizeEnd)
+	w.more = v.quiet(symbolic.Ellipsis, locale.T().Get("calendar-more-actions"), func(at *widget.Button) {
+		l.choose(r.name())
+		c.menuAt(at, c.todoMenu(t))
+	})
+	w.more.AddClass(classOffer)
+	w.Append(w.line, false)
+	w.line.AddClass("calendar-todo")
+	w.show()
+	return w
+}
 
+// note is the first line of what is written about the todo, nil for nothing.
+func (w *taskRow) note() *widget.Label {
+	text := noteOf(w.r.task.Todo)
+	if text == "" {
+		return nil
+	}
+	note := widget.NewLabel(w.l.v.c.cfg.Face(styling.Caption), text, 0)
+	note.AddClass(css.Caption, css.DimLabel)
+	note.SetEllipsize(widget.EllipsizeEnd)
+	return note
+}
+
+func newTaskRow(l *todoList, r todoRow) *taskRow {
+	w, v, cfg := newTodoWidget(l, r), l.v, l.v.c.cfg
 	gap := cfg.Space(tokens.SpaceSM)
 	top := widget.NewBox(widget.Row, gap, 0)
 	grip := cfg.Icon(symbolic.GripVertical)
@@ -170,7 +189,7 @@ func newTaskRow(v *todos, r todoRow) *taskRow {
 		top.Append(widget.NewSpacer(r.depth*cfg.Px(todoIndent)-gap, 0), false)
 	}
 	top.AppendAligned(w.check, false, widget.AlignCenter)
-	top.AppendAligned(name, true, widget.AlignCenter)
+	top.AppendAligned(w.name, true, widget.AlignCenter)
 	labels := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
 	for _, l := range v.labels(r) {
 		labels.AppendAligned(l, false, widget.AlignCenter)
@@ -179,12 +198,7 @@ func newTaskRow(v *todos, r todoRow) *taskRow {
 	if beside {
 		top.AppendAligned(labels, false, widget.AlignCenter)
 	}
-	more := v.quiet(symbolic.Ellipsis, locale.T().Get("calendar-more-actions"), func(at *widget.Button) {
-		v.list.choose(r.name())
-		c.menuAt(at, c.todoMenu(t))
-	})
-	more.AddClass(classOffer)
-	top.AppendAligned(more, false, widget.AlignCenter)
+	top.AppendAligned(w.more, false, widget.AlignCenter)
 	w.line.Append(top, false)
 
 	below := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
@@ -194,18 +208,12 @@ func newTaskRow(v *todos, r todoRow) *taskRow {
 	if !beside && len(labels.Children()) > 0 {
 		below.AppendAligned(labels, false, widget.AlignStart)
 	}
-	if text := noteOf(t.Todo); text != "" {
-		note := widget.NewLabel(cfg.Face(styling.Caption), text, 0)
-		note.AddClass(css.Caption, css.DimLabel)
-		note.SetEllipsize(widget.EllipsizeEnd)
+	if note := w.note(); note != nil {
 		below.Append(note, false)
 	}
 	if len(below.Children()) > 0 {
 		w.line.Append(below, false)
 	}
-	w.Append(w.line, false)
-	w.AddClass("calendar-todo")
-	w.show()
 	return w
 }
 
@@ -214,9 +222,9 @@ func (w *taskRow) show() {
 	t := w.r.task
 	w.check.OnChanged = nil
 	w.check.SetChecked(t.Done != 0)
-	w.check.OnChanged = func(on bool) { w.v.c.setDone(w.r.task, on) }
-	w.SetClass("done", t.Done != 0)
-	w.SetAccessibleName(w.v.sentence(w.r))
+	w.check.OnChanged = func(on bool) { w.l.v.c.setDone(w.r.task, on) }
+	w.line.SetClass("done", t.Done != 0)
+	w.SetAccessibleName(w.l.v.sentence(w.r))
 }
 
 // becomes implements rowWidget: a todo that is checked off is the same row.

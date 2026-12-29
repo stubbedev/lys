@@ -166,7 +166,6 @@ textview.calendar-field:focus {
 }
 
 .calendar-todo-list > row {
-  border-radius: var(--rounding-element);
   padding: 0 var(--space-xs);
 }
 
@@ -208,6 +207,22 @@ textview.calendar-field:focus {
 .calendar-todo-list > row:hover .calendar-todo-offer,
 .calendar-todo-list > row:selected .calendar-todo-offer {
   opacity: 1;
+}
+
+.calendar-column {
+  background-color: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: var(--rounding-element);
+}
+
+.calendar-cards > row,
+.calendar-cards > row:hover,
+.calendar-cards > row:selected {
+  background-color: transparent;
+  padding: 0;
+}
+
+.calendar-cards > row:selected .card {
+  border-color: var(--accent);
 }
 
 .calendar-editor button.calendar-quiet,

@@ -24,7 +24,8 @@ type adder struct {
 	v    *todos
 	root *adderRow
 	// labels are what was understood, in line or below.
-	line, below, labels *widget.Box
+	line, below *widget.Box
+	labels      *widget.FlowBox
 	// group is what a todo written here is one of, nil for none.
 	group todoGroup
 	// literal are the words that mean nothing else, and chosen is what was
@@ -80,7 +81,7 @@ func newAdder(v *todos, group todoGroup, leave func()) *adder {
 		}
 		return true
 	}
-	a.labels = widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	a.labels = wrapped(cfg)
 	a.root = &adderRow{group: group, Box: widget.NewBox(widget.Column, 0, 0)}
 	gap := cfg.Space(tokens.SpaceSM)
 	plus := cfg.Icon(symbolic.Plus)
@@ -90,7 +91,6 @@ func newAdder(v *todos, group todoGroup, leave func()) *adder {
 	a.line.AppendAligned(a.Entry, true, widget.AlignCenter)
 	a.below = widget.NewBox(widget.Column, 0, 0)
 	a.below.SetPadding(render.Insets{Left: cfg.Px(iconPx) + gap, Bottom: cfg.Space(tokens.SpaceXS)})
-	a.root.SetPadding(render.Insets{Left: cfg.Px(gutterW) + gap, Right: cfg.Space(tokens.SpaceXS)})
 	a.root.Append(a.line, false)
 	a.root.Append(a.below, false)
 	a.lay()
@@ -180,7 +180,7 @@ func (a *adder) reads(text string) {
 	}
 	a.labels.Clear()
 	for _, s := range a.sayings(a.read(text)) {
-		a.labels.AppendAligned(a.v.label(s.remark, func(at *widget.Button) { a.v.c.menuAt(at, s.menu(at)) }), false, widget.AlignCenter)
+		a.labels.Append(a.v.label(s.remark, func(at *widget.Button) { a.v.c.menuAt(at, s.menu(at)) }))
 	}
 	a.lay()
 }
@@ -247,18 +247,31 @@ func (a *adder) sayings(r reading) []saying {
 // lay has the labels beside what is written where they leave it room, and below
 // it where not.
 func (a *adder) lay() {
-	count := len(a.labels.Children())
-	beside := !a.v.narrow && count <= labelsBeside
+	count := a.labels.Len()
+	beside := !a.v.narrow && !a.inColumn() && count <= labelsBeside
 	a.line.Remove(a.labels)
 	a.below.Remove(a.labels)
 	if beside {
 		a.line.AppendAligned(a.labels, false, widget.AlignCenter)
 	} else {
-		a.below.AppendAligned(a.labels, false, widget.AlignStart)
+		a.below.Append(a.labels, false)
 	}
 	a.labels.SetVisible(count > 0)
+	gap := a.v.c.cfg.Space(tokens.SpaceSM)
+	var room render.Insets
+	if a.v.layout() == asList {
+		room.Left = a.v.c.cfg.Px(gutterW) + gap
+		if a.group != nil {
+			room.Right = a.v.c.cfg.Px(offerW) + gap
+		}
+	}
+	a.root.SetPadding(room)
 	a.below.SetVisible(!beside && count > 0)
 }
+
+// inColumn reports whether the field is in a column of the board, where there is
+// room for little.
+func (a *adder) inColumn() bool { return a.group != nil && a.v.layout() == asBoard }
 
 // choose has what set chooses stand for the words about m, which are taken out.
 func (a *adder) choose(m quickadd.Meaning, r reading, set func(*choices)) {
@@ -313,12 +326,14 @@ func (a *adder) commit(text string) {
 func (v *todos) addTo(g todoGroup) {
 	v.inline = newAdder(v, g, func() {
 		v.inline = nil
-		v.c.focus(v.list)
+		v.c.focus(v.focus())
 		v.fill()
 	})
 	field := v.inline.Entry
 	v.inline.root.arrived = func() { v.c.cfg.Host.Invoke(func() { v.c.focus(field) }) }
 	delete(v.folded, g)
 	v.fill()
-	v.list.reveal(rowName{kind: addLine, group: g})
+	for _, l := range v.lists() {
+		l.reveal(rowName{kind: addLine, group: g})
+	}
 }

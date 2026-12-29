@@ -1986,7 +1986,8 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "ui/anim"
     ],
     "testExternal": [
       "bytes",
@@ -2144,6 +2145,7 @@
       "unicode/utf8"
     ],
     "testExternal": [
+      "fmt",
       "testing"
     ]
   },

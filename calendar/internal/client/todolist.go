@@ -13,22 +13,41 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// todoList is the list with its keys and what is dropped on it.
+// todoList is a list of todos with its keys and what is dropped on it: all that
+// are on show, or those of a column of the board.
 type todoList struct {
 	*widget.List
-	v *todos
+	v    *todos
+	rows []todoRow
+	// group is that of the column it is, nil for the list of all.
+	group todoGroup
 	// drop is where a todo over the list would go.
 	drop *landing
 }
 
-type todoRows struct{ v *todos }
+type todoRows struct{ l *todoList }
 
-func (m todoRows) Len() int { return len(m.v.rows) }
+func (m todoRows) Len() int { return len(m.l.rows) }
 
-func (m todoRows) Row(i int) rowWidget { return m.v.row(m.v.rows[i]) }
+func (m todoRows) Row(i int) rowWidget { return m.l.row(m.l.rows[i]) }
 
-func newTodoList(v *todos) *todoList {
-	l := &todoList{v: v, List: widget.NewList(todoRows{v}, 0)}
+func (l *todoList) row(r todoRow) rowWidget {
+	switch {
+	case r.kind == headLine:
+		return newHeadingRow(l.v, r)
+	case r.kind == addLine:
+		return l.v.inline.root
+	case l.group != nil:
+		return newCard(l, r)
+	default:
+		return newTaskRow(l, r)
+	}
+}
+
+// newTodoList is the list of the todos of group, or of all for nil.
+func newTodoList(v *todos, group todoGroup) *todoList {
+	l := &todoList{v: v, group: group}
+	l.List = widget.NewList(todoRows{l}, 0)
 	l.SetVariedHeights(true)
 	l.AddClass("calendar-todo-list")
 	l.SetAccessibleName(locale.T().Get("calendar-view-todos"))
@@ -41,6 +60,54 @@ func newTodoList(v *todos) *todoList {
 	}
 	l.DragContent = l.drag
 	return l
+}
+
+// become has the list hold rows, all of them made anew where what they are drawn
+// by is another.
+func (l *todoList) become(rows []todoRow, anew bool) {
+	was, stood := l.rows, l.Selected()
+	var chosen rowName
+	if stood >= 0 && stood < len(was) {
+		chosen = was[stood].name()
+	}
+	if anew {
+		l.rows = rows
+		l.Refresh()
+	} else {
+		l.replace(rows)
+	}
+	if stood < 0 || len(rows) == 0 {
+		return
+	}
+	at := l.index(chosen)
+	if at < 0 {
+		at = min(stood, len(rows)-1)
+	}
+	if at != l.Selected() {
+		l.Select(at)
+	}
+}
+
+// replace has the rows between those at both ends that stay go and come.
+func (l *todoList) replace(rows []todoRow) {
+	was, now := l.rows, rows
+	head := 0
+	for head < len(was) && head < len(now) && was[head].name() == now[head].name() {
+		head++
+	}
+	tail := 0
+	for tail < len(was)-head && tail < len(now)-head && was[len(was)-1-tail].name() == now[len(now)-1-tail].name() {
+		tail++
+	}
+	if gone := len(was) - head - tail; gone > 0 {
+		l.rows = slices.Concat(was[:head], was[head+gone:])
+		l.RowsRemoved(head, gone)
+	}
+	l.rows = rows
+	if come := len(now) - head - tail; come > 0 {
+		l.RowsInserted(head, come)
+	}
+	l.keep()
 }
 
 // menu is the list with what can be done with the todo that is clicked.
@@ -58,14 +125,14 @@ func (l *todoList) menu() *widget.ContextMenu {
 
 // at is the todo in row i, if that has one.
 func (l *todoList) at(i int) (todoRow, bool) {
-	if i < 0 || i >= len(l.v.rows) || l.v.rows[i].kind != todoLine {
+	if i < 0 || i >= len(l.rows) || l.rows[i].kind != todoLine {
 		return todoRow{}, false
 	}
-	return l.v.rows[i], true
+	return l.rows[i], true
 }
 
 func (l *todoList) index(n rowName) int {
-	return slices.IndexFunc(l.v.rows, func(r todoRow) bool { return r.name() == n })
+	return slices.IndexFunc(l.rows, func(r todoRow) bool { return r.name() == n })
 }
 
 // choose selects the row called n.
@@ -84,8 +151,8 @@ func (l *todoList) reveal(n rowName) {
 // keep has the rows whose widgets can show what they are now do so, and makes
 // those of the others anew.
 func (l *todoList) keep() {
-	now := make(map[rowName]todoRow, len(l.v.rows))
-	for _, r := range l.v.rows {
+	now := make(map[rowName]todoRow, len(l.rows))
+	for _, r := range l.rows {
 		now[r.name()] = r
 	}
 	kept := map[rowName]bool{}
@@ -98,7 +165,7 @@ func (l *todoList) keep() {
 		r, there := now[name]
 		kept[name] = there && row.becomes(r)
 	})
-	l.RowsChanged(func(i int) bool { return !kept[l.v.rows[i].name()] })
+	l.RowsChanged(func(i int) bool { return !kept[l.rows[i].name()] })
 }
 
 // foldAway has the rows of todos leave, those in view.
@@ -118,7 +185,7 @@ func (l *todoList) check(t calendarapi.Task) {
 	if t.Done != 0 {
 		return
 	}
-	for i := on + 1; i < len(l.v.rows); i++ {
+	for i := on + 1; i < len(l.rows); i++ {
 		if r, ok := l.at(i); ok && r.task.Done == 0 {
 			l.Select(i)
 			return
@@ -128,8 +195,8 @@ func (l *todoList) check(t calendarapi.Task) {
 
 // chosenRow is the row that is selected, if there is one.
 func (l *todoList) chosenRow() (todoRow, bool) {
-	if i := l.Selected(); i >= 0 && i < len(l.v.rows) {
-		return l.v.rows[i], true
+	if i := l.Selected(); i >= 0 && i < len(l.rows) {
+		return l.rows[i], true
 	}
 	return todoRow{}, false
 }
@@ -152,7 +219,14 @@ func (v *todos) setFolded(r todoRow, on bool) {
 func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	r, ok := l.at(l.Selected())
 	row, some := l.chosenRow()
+	across := map[widget.KeyAction]int{widget.KeyLeft: -1, widget.KeyRight: 1}[a]
 	switch {
+	case l.group != nil && across != 0 && mods&widget.ModAlt != 0:
+		if ok {
+			l.v.board.carry(l, r.task, across)
+		}
+	case l.group != nil && across != 0:
+		l.v.board.cross(l, across)
 	case some && (a == widget.KeyLeft || a == widget.KeyRight):
 		l.v.setFolded(row, a == widget.KeyLeft)
 	case some && row.kind == headLine && (a == widget.KeySpace || a == widget.KeyEnter):
@@ -162,9 +236,9 @@ func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	case ok && a == widget.KeyDelete:
 		l.v.c.removeTodo(r.task)
 	case ok && mods&widget.ModAlt != 0 && a == widget.KeyUp:
-		l.v.shift(l.Selected(), -1)
+		l.v.shift(r, -1)
 	case ok && mods&widget.ModAlt != 0 && a == widget.KeyDown:
-		l.v.shift(l.Selected(), 1)
+		l.v.shift(r, 1)
 	default:
 		l.List.KeyAction(a, mods)
 	}
@@ -174,7 +248,7 @@ func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 // above it, and Shift+Tab takes it out again.
 func (l *todoList) TrapTab(dir widget.FocusDirection) bool {
 	r, ok := l.at(l.Selected())
-	if !ok || !l.v.ordered() || r.task.ReadOnly {
+	if !ok || !l.v.ordered() || r.task.ReadOnly || l.group != nil {
 		return false
 	}
 	if dir == widget.FocusBackward {
@@ -231,10 +305,9 @@ func (v *todos) unnest(r todoRow) bool {
 	return true
 }
 
-// shift moves the todo of row i among its like.
-func (v *todos) shift(i, by int) {
-	r, ok := v.list.at(i)
-	if !ok || !v.ordered() {
+// shift moves the todo of r among its like.
+func (v *todos) shift(r todoRow, by int) {
+	if !v.ordered() {
 		return
 	}
 	like, at := v.like(r.task), v.place(r.task)
@@ -322,10 +395,14 @@ func (l *todoList) setDrop(d *landing) {
 func (l *todoList) land(p widget.Point) {
 	l.setDrop(nil)
 	i := l.IndexAt(p)
-	if i < 0 || i >= len(l.v.rows) || l.v.c.dragged == nil {
+	if l.v.c.dragged == nil {
 		return
 	}
-	r := l.v.rows[i]
+	if i < 0 || i >= len(l.rows) || l.group != nil && !l.v.ordered() {
+		l.landIn(l.group)
+		return
+	}
+	r := l.rows[i]
 	at, ok := l.ItemBounds(i)
 	if !ok {
 		return
@@ -348,7 +425,12 @@ func (l *todoList) land(p widget.Point) {
 	if t.Done != 0 || l.v.within(t, *l.v.c.dragged) {
 		return
 	}
-	indent := func(depth int) int { return cfg.Px(gutterW) + cfg.Space(tokens.SpaceSM) + depth*cfg.Px(todoIndent) }
+	indent := func(depth int) int {
+		if l.group != nil {
+			return 0
+		}
+		return cfg.Px(gutterW) + cfg.Space(tokens.SpaceSM) + depth*cfg.Px(todoIndent)
+	}
 	line.X, line.W = line.X+indent(r.depth), line.W-indent(r.depth)
 	place := calendarapi.Place{List: t.List, Parent: t.Parent}
 	like, n := l.v.like(t), l.v.place(t)
@@ -358,13 +440,21 @@ func (l *todoList) land(p widget.Point) {
 		if n > 0 {
 			place.After = like[n-1].Key.Entry
 		}
-	case p.X > at.X+indent(r.depth+2):
+	case l.group == nil && p.X > at.X+indent(r.depth+2):
 		place.Parent = t.UID
 		line.X, line.W = line.X+cfg.Px(todoIndent), line.W-cfg.Px(todoIndent)
 	default:
 		place.After = t.Key.Entry
 	}
 	l.setDrop(&landing{place: place, line: line})
+}
+
+// landIn has a todo that is dragged go into g, the whole of the list, unless it
+// is there already.
+func (l *todoList) landIn(g todoGroup) {
+	if g != nil && l.v.c.receives(g) && l.v.groupIn(*l.v.c.dragged) != g {
+		l.setDrop(&landing{group: g})
+	}
 }
 
 // within reports whether t is whole, or a part of it.
@@ -385,7 +475,11 @@ func (v *todos) within(t, whole calendarapi.Task) bool {
 // Paint draws the list and where a todo over it would go.
 func (l *todoList) Paint(cv *render.Canvas) {
 	l.List.Paint(cv)
-	if l.drop != nil {
-		cv.FillRect(l.drop.line, widget.Current().Accent)
+	switch now := widget.Current(); {
+	case l.drop == nil:
+	case l.drop.line.Empty():
+		cv.RoundedBorder(l.Bounds(), render.UniformCorners(now.Radius), render.UniformInsets(l.v.c.cfg.Px(2)), now.Accent)
+	default:
+		cv.FillRect(l.drop.line, now.Accent)
 	}
 }

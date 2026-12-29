@@ -281,6 +281,10 @@ calendar-todo-choose-day = Dag kiezen…
 calendar-next-week = Volgende week
 calendar-todo-reopen = Heropenen
 calendar-todo-fold = In- of uitklappen
+calendar-todo-layout = Wisselen tussen lijst en bord
+calendar-todos-as-list = Lijst
+calendar-todos-as-board = Bord
+calendar-todo-carry = Taak naar de volgende kolom verplaatsen
 calendar-todo-literal = Als tekst laten staan
 
 calendar-answer-accept = Accepteren

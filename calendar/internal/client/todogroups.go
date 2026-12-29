@@ -218,8 +218,16 @@ func (doneGroup) takes(*Client) bool                                    { return
 func (doneGroup) joined(_ *Client, t calendarapi.Todo) calendarapi.Todo { return t }
 func (doneGroup) into() calendarapi.CalendarID                          { return "" }
 
+// receives reports whether a todo can be moved into g: where one can be added,
+// and to those that are done, which checks it off.
+func (c *Client) receives(g todoGroup) bool { return g == todoGroup(doneGroup{}) || g.takes(c) }
+
 // regroup makes t one of g.
 func (c *Client) regroup(t calendarapi.Task, g todoGroup) {
+	if g == todoGroup(doneGroup{}) {
+		c.setDone(t, true)
+		return
+	}
 	if to := g.into(); to != "" && to != t.List {
 		c.placeTodo(t, c.endOf(to))
 		return
@@ -245,6 +253,17 @@ func (v *todos) groupOf(t calendarapi.Task) todoGroup {
 	default:
 		return nil
 	}
+}
+
+// groupIn is the one that t stands in: that of what it is a part of where it
+// says nothing of its own.
+func (v *todos) groupIn(t calendarapi.Task) todoGroup {
+	for _, r := range v.rows {
+		if r.kind == todoLine && r.task.Key == t.Key {
+			return r.group
+		}
+	}
+	return v.groupOf(t)
 }
 
 // loose reports whether t says nothing of its own that todos stand together by,
@@ -306,16 +325,24 @@ func (v *todos) upcomingDays(rows []todoRow) []todoGroup {
 
 // grouping is what the todos on show stand together by.
 func (v *todos) grouping() grouping {
-	if g, ok := v.c.remembered.Value().Groups[v.filter.scope]; ok {
-		return g
+	g, chosen := v.c.remembered.Value().Groups[v.filter.scope]
+	if !chosen {
+		g = usualGroupings[v.filter.scope]
 	}
-	return usualGroupings[v.filter.scope]
+	if g == byNothing && v.layout() == asBoard {
+		return byDay
+	}
+	return g
 }
 
-// groupings are those that make a difference in a scope.
-func groupings(s todoScope) []grouping {
-	if s == todosOf {
-		return []grouping{byNothing, byDay, byPriority}
+// groupings are those that make a difference in a scope, laid out as l.
+func groupings(s todoScope, l todoLayout) []grouping {
+	var out []grouping
+	if l == asList {
+		out = append(out, byNothing)
 	}
-	return []grouping{byNothing, byList, byDay, byPriority}
+	if s != todosOf {
+		out = append(out, byList)
+	}
+	return append(out, byDay, byPriority)
 }

@@ -166,8 +166,12 @@ func treeOf(tasks []calendarapi.Task, stays func(part, whole calendarapi.Task) b
 type todos struct {
 	c    *Client
 	root *widget.Box
-	list *todoList
-	add  *adder
+	// list has the todos below each other, and board those of each group beside
+	// those of the others.
+	list  *todoList
+	board *board
+	clamp *widget.Clamp
+	add   *adder
 	// inline is the field in the group adding, nil while there is none.
 	inline *adder
 	// shown is whether a list of nothing but todos is on the calendar too.
@@ -202,6 +206,7 @@ type todos struct {
 type surroundings struct {
 	filter    todoFilter
 	grouping  grouping
+	layout    todoLayout
 	today     widget.Date
 	narrow    bool
 	calendars []calendarapi.Calendar
@@ -211,8 +216,9 @@ type surroundings struct {
 func newTodos(c *Client) *todos {
 	cfg, t := c.cfg, locale.T()
 	v := &todos{c: c, leaving: map[calendarapi.Key]calendarapi.Task{}, folded: map[todoGroup]bool{}, closed: map[calendarapi.Key]bool{}}
-	v.list = newTodoList(v)
-	v.add = newAdder(v, nil, func() { c.focus(v.list) })
+	v.list = newTodoList(v, nil)
+	v.board = newBoard(v)
+	v.add = newAdder(v, nil, func() { c.focus(v.focus()) })
 	v.shown = widget.NewCheckButton(false)
 	v.shown.AddClass("calendar-todos-shown")
 	v.shown.SetChild(widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-todos-show"), 0))
@@ -235,12 +241,14 @@ func newTodos(c *Client) *todos {
 	v.scroll.SetPadding(render.Insets{Left: pad, Right: pad})
 	v.scroll.Append(widgets.ScrolledList(v.list.List, v.list.menu()), true)
 	body.Append(v.scroll, true)
+	body.Append(v.board.root, true)
 	body.Append(v.empty, true)
 	room := widget.NewBreakpointBin(body)
 	room.Add(widget.Breakpoint{Max: cfg.Px(roomForLabels), Apply: func() { v.squeeze(true) }, Unapply: func() { v.squeeze(false) }})
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	v.root.AddClass("calendar-todos")
-	v.root.Append(widget.NewClamp(cfg.Px(todosW), room), true)
+	v.clamp = widget.NewClamp(cfg.Px(todosW), room)
+	v.root.Append(v.clamp, true)
 	v.fill()
 	return v
 }
@@ -257,10 +265,12 @@ func (v *todos) squeeze(narrow bool) {
 func (v *todos) widget() widget.Widget { return v.root }
 
 func (v *todos) focus() widget.Widget {
-	if len(v.rows) == 0 {
-		return v.add.Entry
+	for _, l := range v.lists() {
+		if len(l.rows) > 0 {
+			return l
+		}
 	}
-	return v.list
+	return v.add.Entry
 }
 
 func (v *todos) show(widget.Date) { v.refresh() }
@@ -288,15 +298,12 @@ func (v *todos) title() string {
 }
 
 func (v *todos) bounds(id widget.EventID) (render.Rect, bool) {
-	at := v.index(id)
-	if at < 0 {
-		return render.Rect{}, false
+	for _, l := range v.lists() {
+		if at := slices.IndexFunc(l.rows, func(r todoRow) bool { return r.kind == todoLine && taskID(r.task.Key) == id }); at >= 0 {
+			return l.ItemBounds(at)
+		}
 	}
-	return v.list.ItemBounds(at)
-}
-
-func (v *todos) index(id widget.EventID) int {
-	return slices.IndexFunc(v.rows, func(r todoRow) bool { return r.kind == todoLine && taskID(r.task.Key) == id })
+	return render.Rect{}, false
 }
 
 func (v *todos) draft(widget.EventWhen) (render.Rect, bool) { return render.Rect{}, false }
@@ -393,7 +400,9 @@ func (v *todos) leave() {
 			going = append(going, k)
 		}
 	}
-	v.list.foldAway(going)
+	for _, l := range v.lists() {
+		l.foldAway(going)
+	}
 	v.c.cfg.Host.After(foldsAway, func() { v.gone(going) })
 }
 
@@ -427,82 +436,61 @@ func (v *todos) fill() {
 	v.shown.SetChecked(of.Look.Shown)
 	rows := v.arrange()
 	nothing := v.read && !slices.ContainsFunc(rows, func(r todoRow) bool { return r.kind != headLine || r.count > 0 })
-	v.empty.SetVisible(nothing && v.filter.scope != todosUpcoming)
-	v.scroll.SetVisible(!nothing || v.filter.scope == todosUpcoming)
+	boarded, empty := v.layout() == asBoard, nothing && v.filter.scope != todosUpcoming
+	v.empty.SetVisible(empty)
+	v.scroll.SetVisible(!empty && !boarded)
+	v.board.root.SetVisible(!empty && boarded)
+	v.add.lay()
+	if boarded {
+		v.clamp.SetMaximum(0)
+	} else {
+		v.clamp.SetMaximum(v.c.cfg.Px(todosW))
+	}
 	v.become(rows)
 }
 
-// become has the list hold rows. Those that are still there keep their widgets,
-// and with them the motion they are in.
+// become has rows on show. Those that are still there keep their widgets, and
+// with them the motion they are in.
 func (v *todos) become(rows []todoRow) {
-	was, stood := v.rows, v.list.Selected()
-	var chosen rowName
-	if stood >= 0 && stood < len(was) {
-		chosen = was[stood].name()
-	}
+	v.rows = rows
 	drawn := surroundings{
-		filter: v.filter, grouping: v.grouping(), today: v.c.today(), narrow: v.narrow,
+		filter: v.filter, grouping: v.grouping(), layout: v.layout(), today: v.c.today(), narrow: v.narrow,
 		calendars: slices.Clone(v.c.calendars), problems: slices.Clone(v.c.problems.all),
 	}
-	if !reflect.DeepEqual(drawn, v.drawn) {
-		v.drawn, v.rows = drawn, rows
-		v.list.Refresh()
+	anew := !reflect.DeepEqual(drawn, v.drawn)
+	v.drawn = drawn
+	if drawn.layout == asBoard {
+		v.board.become(rows, anew)
 	} else {
-		v.replace(rows)
-	}
-	if stood < 0 || len(rows) == 0 {
-		return
-	}
-	at := v.list.index(chosen)
-	if at < 0 {
-		at = min(stood, len(rows)-1)
-	}
-	if at != v.list.Selected() {
-		v.list.Select(at)
+		v.list.become(rows, anew)
 	}
 }
 
-// replace has the rows between those at both ends that stay go and come.
-func (v *todos) replace(rows []todoRow) {
-	was, now := v.rows, rows
-	head := 0
-	for head < len(was) && head < len(now) && was[head].name() == now[head].name() {
-		head++
+// lists are those that the todos on show are in.
+func (v *todos) lists() []*todoList {
+	if v.layout() == asBoard {
+		return v.board.lists()
 	}
-	tail := 0
-	for tail < len(was)-head && tail < len(now)-head && was[len(was)-1-tail].name() == now[len(now)-1-tail].name() {
-		tail++
-	}
-	if gone := len(was) - head - tail; gone > 0 {
-		v.rows = slices.Concat(was[:head], was[head+gone:])
-		v.list.RowsRemoved(head, gone)
-	}
-	v.rows = rows
-	if come := len(now) - head - tail; come > 0 {
-		v.list.RowsInserted(head, come)
-	}
-	v.list.keep()
+	return []*todoList{v.list}
 }
 
 // arrange is the rows of the todos: below their headings, but where nothing
 // groups them.
 func (v *todos) arrange() []todoRow {
 	rows := v.tree()
-	below := map[todoGroup][]todoRow{}
-	for _, r := range rows {
-		below[r.group] = append(below[r.group], r)
+	if v.layout() == asBoard {
+		return v.columns(rows)
 	}
 	if v.grouping() == byNothing {
 		return append(v.opened(rows), v.finished()...)
 	}
-	var out []todoRow
-	groups := v.groups(rows)
+	below := byGroup(rows)
 	soon := v.c.today().AddDays(plannable)
-	today := todoGroup(dayGroup{v.c.today()})
-	if v.filter.scope == todosToday && len(below) == 1 && len(below[today]) > 0 {
+	if of := below[dayGroup{v.c.today()}]; v.filter.scope == todosToday && len(below) == 1 && len(of) > 0 {
 		return v.opened(rows)
 	}
-	for _, g := range groups {
+	var out []todoRow
+	for _, g := range v.groups(rows) {
 		of := below[g]
 		day, planned := g.(dayGroup)
 		empty := v.filter.scope == todosUpcoming && planned && !soon.Before(day.day)
@@ -512,6 +500,14 @@ func (v *todos) arrange() []todoRow {
 		out = append(out, v.under(g, of)...)
 	}
 	return append(out, v.finished()...)
+}
+
+func byGroup(rows []todoRow) map[todoGroup][]todoRow {
+	below := map[todoGroup][]todoRow{}
+	for _, r := range rows {
+		below[r.group] = append(below[r.group], r)
+	}
+	return below
 }
 
 // under is the heading of a group, and what is below it unless it is folded.
@@ -552,21 +548,23 @@ func (v *todos) opened(rows []todoRow) []todoRow {
 	return out
 }
 
-// finished are the todos of a list that are done.
+// finished are the todos of a list that are done, below their heading.
 func (v *todos) finished() []todoRow {
-	if v.filter.scope != todosOf {
+	done := v.finishedRows()
+	if v.filter.scope != todosOf || len(done) == 0 {
 		return nil
 	}
+	return v.under(doneGroup{}, done)
+}
+
+func (v *todos) finishedRows() []todoRow {
 	var done []todoRow
 	for _, t := range v.done {
 		if _, stays := v.leaving[t.Key]; !stays {
 			done = append(done, todoRow{task: t, group: doneGroup{}})
 		}
 	}
-	if len(done) == 0 {
-		return nil
-	}
-	return v.under(doneGroup{}, done)
+	return done
 }
 
 // tree is the todos of the filter, each with its parts below it and the group

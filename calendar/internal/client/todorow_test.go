@@ -357,6 +357,7 @@ func TestTheRowOfATodoCheckedOffFoldsAway(t *testing.T) {
 			win := newFrames(t, hs, windowWidth, windowHeight)
 			hs.run(func() {
 				hs.after = win.d.After
+				widget.SetTheme(widget.Current().WithAnimations(true))
 				win.d.SetMotion(c.motion)
 			})
 			v := hs.todoView(todoFilter{scope: todosAll})
@@ -386,7 +387,7 @@ func TestTheRowOfATodoCheckedOffFoldsAway(t *testing.T) {
 				if now.H > last || frames > 400 {
 					t.Fatalf("after %d frames it is %d high, after %d", frames, now.H, last)
 				}
-				if last = now.H; last < whole.H {
+				if last = now.H; last > 1 && last < whole.H {
 					between[last] = true
 				}
 			}

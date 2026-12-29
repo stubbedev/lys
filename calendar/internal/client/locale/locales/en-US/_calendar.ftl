@@ -281,6 +281,10 @@ calendar-todo-choose-day = Choose Day…
 calendar-next-week = Next Week
 calendar-todo-reopen = Reopen
 calendar-todo-fold = Fold or Unfold
+calendar-todo-layout = Switch Between List and Board
+calendar-todos-as-list = List
+calendar-todos-as-board = Board
+calendar-todo-carry = Move Todo to the Next Column
 calendar-todo-literal = Keep as Text
 
 calendar-answer-accept = Accept

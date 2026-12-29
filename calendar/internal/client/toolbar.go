@@ -23,6 +23,8 @@ type toolbar struct {
 	// kinds are the views to choose from, and kind the same in little room.
 	kinds *widget.ToggleGroup
 	kind  *widget.Dropdown
+	// layouts are the ways to lay out the todos, on show with them.
+	layouts *widget.ToggleGroup
 	// pages are the buttons that go through the days, which the todos have none
 	// of.
 	pages  *widget.Box
@@ -80,11 +82,26 @@ func newToolbar(c *Client) *toolbar {
 	b.kind.OnSelect = b.picked
 	b.kind.SetVisible(false)
 
+	b.layouts = widget.NewToggleGroup()
+	for _, look := range layoutLooks {
+		icon := cfg.Icon(look.icon)
+		icon.SetAccessibleName(t.Get(look.message))
+		b.layouts.Append(icon)
+	}
+	b.layouts.SetAccessibleName(layoutAction.Title(t))
+	b.layouts.SetTooltip(layoutAction.Tooltip(t))
+	b.layouts.OnChanged = func(i int) {
+		if !b.picking {
+			c.views.todos.layOut(layouts[i])
+		}
+	}
+
 	bar := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), cfg.Space(tokens.SpaceSM))
 	bar.AddClass("calendar-toolbar", css.Toolbar)
 	center := func(w widget.Widget) { bar.AppendAligned(w, false, widget.AlignCenter) }
 	center(b.side)
 	center(b.title)
+	center(b.layouts)
 	center(b.week)
 	bar.Append(widget.NewSpacer(0, 0), true)
 	center(b.kinds)
@@ -130,6 +147,7 @@ func (b *toolbar) pick(kind viewKind) {
 	defer func() { b.picking = false }()
 	at := slices.IndexFunc(viewOrder[:], func(v viewChoice) bool { return v.kind == kind })
 	b.pages.SetVisible(kind != todosView)
+	b.layouts.SetVisible(kind == todosView)
 	b.kinds.SetActive(at)
 	b.kind.SetSelected(at)
 }
@@ -143,6 +161,11 @@ func (b *toolbar) retitle() {
 	text := v.shown.title()
 	b.text.SetText(text)
 	b.title.SetAccessibleName(text)
+	if t, ok := v.shown.(*todos); ok {
+		b.picking = true
+		b.layouts.SetActive(int(t.layout()))
+		b.picking = false
+	}
 	number := ""
 	if v.kind == dayView || v.kind == workWeekView || v.kind == weekView {
 		number = week(b.c.day)

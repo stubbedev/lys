@@ -10,7 +10,7 @@ import (
 )
 
 func (c *Client) menuAt(at widget.Boundser, items []widget.MenuItem) {
-	widget.OpenMenu(c.views.todos.list, at, c.cfg.Face(styling.Body), items, widget.MenuOptions{Gap: widget.PopoverGap()})
+	widget.OpenMenu(c.views.todos.root, at, c.cfg.Face(styling.Body), items, widget.MenuOptions{Gap: widget.PopoverGap()})
 }
 
 // option is an entry of a menu that has one of several.
@@ -103,7 +103,7 @@ func (c *Client) todoMenu(t calendarapi.Task) []widget.MenuItem {
 // groupMenu is what the todos on show can stand together by.
 func (v *todos) groupMenu() []widget.MenuItem {
 	var out []widget.MenuItem
-	for _, g := range groupings(v.filter.scope) {
+	for _, g := range groupings(v.filter.scope, v.layout()) {
 		out = append(out, option(locale.T().Get(g.message()), v.grouping() == g, func() { v.group(g) }))
 	}
 	return out
@@ -125,8 +125,8 @@ func (v *todos) group(g grouping) {
 // ofChosen is an action for the todo that is chosen in the list, which opens a
 // menu at it.
 func ofChosen(menu func(*Client, calendarapi.Task) []widget.MenuItem) func(*Client, widget.Widget) {
-	return func(c *Client, _ widget.Widget) {
-		if r, ok := c.views.todos.list.at(c.views.todos.list.Selected()); ok {
+	return func(c *Client, focused widget.Widget) {
+		if r, ok := chosenIn(focused); ok {
 			c.menuAt(c.anchor(taskID(r.task.Key)), menu(c, r.task))
 		}
 	}
@@ -134,12 +134,16 @@ func ofChosen(menu func(*Client, calendarapi.Task) []widget.MenuItem) func(*Clie
 
 // hasChosen reports whether the keyboard is at a todo that can be changed.
 func hasChosen(_ *Client, focused widget.Widget) bool {
+	r, ok := chosenIn(focused)
+	return ok && !r.task.ReadOnly
+}
+
+func chosenIn(focused widget.Widget) (todoRow, bool) {
 	l, ok := focused.(*todoList)
 	if !ok {
-		return false
+		return todoRow{}, false
 	}
-	r, ok := l.at(l.Selected())
-	return ok && !r.task.ReadOnly
+	return l.at(l.Selected())
 }
 
 func inTodos(c *Client, _ widget.Widget) bool { return c.views.kind == todosView }

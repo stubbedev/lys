@@ -50,7 +50,8 @@ func NewToggleGroup(items ...Widget) *ToggleGroup {
 }
 
 // Append adds a toggle; the first one appended is active. Appending
-// never announces: OnChanged reports user and SetActive changes only.
+// never announces: OnChanged reports user and SetActive changes only. One
+// of an icon alone is called what the icon is.
 func (g *ToggleGroup) Append(content Widget) {
 	i := len(g.buttons)
 	if n := nodeOf(content); n != nil {
@@ -58,6 +59,9 @@ func (g *ToggleGroup) Append(content Widget) {
 		n.SetVAlign(AlignCenter)
 	}
 	t := NewToggleButton(content, atScale(6), 999)
+	if n := nodeOf(content); n != nil {
+		t.SetAccessibleName(n.accName)
+	}
 	t.joinGroup(&g.group)
 	t.segmentOf = g
 	t.OnToggled = func(on bool) {
