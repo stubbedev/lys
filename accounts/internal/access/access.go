@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	ctl "github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/buspeer"
@@ -33,6 +34,7 @@ var uses = map[string]use{
 	ctl.Name:             {manages: true},
 	mcp.Name:             {manages: true},
 	mailapi.Program:      {runs: []accountsapi.Service{accountsapi.ServiceMail}},
+	calendarapi.Program:  {runs: []accountsapi.Service{accountsapi.ServiceCalendar, accountsapi.ServiceTodos}},
 }
 
 // replaced is what the kernel puts behind the path of an executable that was
