@@ -171,7 +171,9 @@ calendar-remind-day =
        *[other] { $count } Tage vorher um { $time }
     }
 
+calendar-ask-save = Änderungen speichern?
 calendar-ask-change = Welche davon ändern?
+calendar-ask-remove = Termin löschen?
 calendar-ask-delete = Welche davon löschen?
 calendar-ask-delete-originals = Auch das Original löschen?
 calendar-delete-originals-note = { $count ->
@@ -189,6 +191,8 @@ calendar-scope-this = Nur diesen
 calendar-scope-later = Diesen und spätere
 calendar-scope-all = Alle
 calendar-tell-guests = Den Gästen mitteilen
+calendar-server-tells-guests = Der Server des Kalenders benachrichtigt die Gäste selbst.
+calendar-server-tells-organizer = Der Server des Kalenders teilt dem Organisator mit, dass Sie nicht kommen.
 
 calendar-no-calendar = Es gibt keinen Kalender zum Hinzufügen
 calendar-read-only = Dieser Kalender lässt sich nicht ändern

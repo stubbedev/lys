@@ -2,11 +2,13 @@ package client
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -21,6 +23,11 @@ var looks = []look{
 	{"light", func(s *config.StylingConfig) {
 		s.Appearance, s.PaletteBaseTheme = config.AppearanceLight, "gruvbox-dark"
 	}},
+}
+
+// contrasted are the looks, and one of high contrast.
+func contrasted() []look {
+	return append(slices.Clone(looks), look{"contrast", func(s *config.StylingConfig) { s.HighContrast = true }})
 }
 
 // busy adds todos of every kind there is to f.
@@ -123,6 +130,52 @@ func TestThePopoversLayOut(t *testing.T) {
 				hs.run(func() {
 					for _, label := range treetest.All[*widget.Label](card) {
 						if b := label.Bounds(); label.Visible() && (b.X < 0 || b.X+b.W > win.size.W || b.Y+b.H > win.size.H) {
+							t.Errorf("%s: %q lies at %+v outside of it", c.name, label.Text(), b)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+// What is asked before something changes fits in the narrowest window, however
+// long its note is.
+func TestTheQuestionsLayOut(t *testing.T) {
+	const narrow = 420
+	for _, l := range contrasted() {
+		t.Run(l.name, func(t *testing.T) {
+			f := aWeek(t)
+			f.event(workCalendar, "Review", at(21, 17, 0), at(21, 18, 0), func(d *calendarapi.Details) {
+				d.Told, d.Event.Guests = true, []calendarapi.Guest{{Person: calendarapi.Person{Name: "Bea", Address: "bea@example.org"}}}
+			})
+			f.todo(groceries, "Review", func(t *calendarapi.Task) { t.Assigned.From = ical.OriginChat })
+			hs := newHarnessWith(t, f, setup{style: l.style}).start()
+			for _, c := range []struct {
+				name string
+				open func()
+			}{
+				{"originals", func() { hs.c.askOriginals(f.todos[len(f.todos)-1], deletingOriginals, func() {}) }},
+				{"guests", func() { hs.c.remove(f.events[len(f.events)-1]) }},
+			} {
+				hs.do(c.open)
+				card := hs.popover(t).Content
+				var size widget.Size
+				under := widget.NewBox(widget.Column, 0, 0)
+				hs.run(func() {
+					under.AddClass("calendar-sidebar")
+					under.AttachStylesheet(hs.c.cfg.Sheet)
+					under.Append(card, true)
+					size.W = min(card.Measure(widget.Row, widget.Unknown).Nat, narrow)
+					size.H = card.Measure(widget.Column, size.W).Nat
+				})
+				newFramesOf(t, hs, under, size.W, size.H).shot(t, "question-"+c.name+"-"+l.name)
+				hs.run(func() {
+					if needs := card.Measure(widget.Row, widget.Unknown).Nat; needs > narrow {
+						t.Errorf("%s: it is %d wide", c.name, needs)
+					}
+					for _, label := range treetest.All[*widget.Label](card) {
+						if b := label.Bounds(); b.X < 0 || b.X+b.W > size.W || b.Y+b.H > size.H {
 							t.Errorf("%s: %q lies at %+v outside of it", c.name, label.Text(), b)
 						}
 					}

@@ -338,6 +338,71 @@ func TestTheGuestsAreToldUnlessTheUserSaysNot(t *testing.T) {
 	}
 }
 
+// Where the server tells the others whatever is asked, there is nothing to
+// choose, and the question says so.
+func TestWhomTheServerTellsIsSaidAndNotAsked(t *testing.T) {
+	bea := calendarapi.Person{Name: "Bea", Address: "bea@example.org"}
+	mine := func(d *calendarapi.Details) {
+		d.Told, d.Event.Guests = true, []calendarapi.Guest{{Person: bea}}
+	}
+	hers := func(d *calendarapi.Details) {
+		mine(d)
+		d.Mine, d.Organizer = false, bea
+	}
+	alone := func(d *calendarapi.Details) { d.Told = true }
+	const guests, organizer = "The calendar’s server tells the guests by itself.", "The calendar’s server tells the organizer that you are not coming."
+	remove := func(hs *harness, d calendarapi.Details) { hs.c.remove(d) }
+	move := func(hs *harness, d calendarapi.Details) {
+		to := newDraft(d)
+		to.calendar = localCalendar
+		hs.c.change(to, func() {})
+	}
+	rename := func(hs *harness, d calendarapi.Details) {
+		to := newDraft(d)
+		to.event.Summary = "Retro"
+		hs.c.change(to, func() {})
+	}
+	for name, tt := range map[string]struct {
+		event func(*calendarapi.Details)
+		do    func(*harness, calendarapi.Details)
+		// said is what the question says, "" for none, and call what is
+		// asked of the service once it is agreed to.
+		said, verb, call string
+	}{
+		"deleting with guests":     {mine, remove, guests, "Delete", "DeleteEvent all guests"},
+		"changing with guests":     {mine, rename, guests, "Save", "ChangeEvent all guests"},
+		"moving with guests":       {mine, move, guests, "Save", "MoveEntry"},
+		"deleting an invitation":   {hers, remove, organizer, "Delete", "DeleteEvent all guests"},
+		"moving an invitation":     {hers, move, organizer, "Save", "MoveEntry"},
+		"changing an invitation":   {hers, rename, "", "", "ChangeEvent all nobody"},
+		"deleting without guests":  {alone, remove, "", "", "DeleteEvent all nobody"},
+		"moving one of no guests":  {alone, move, "", "", "MoveEntry"},
+		"changing one of no guest": {alone, rename, "", "", "ChangeEvent all nobody"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := aWeek(t)
+			f.event(workCalendar, "Review", at(21, 17, 0), at(21, 18, 0), tt.event)
+			hs := newHarness(t, f).start()
+			d := f.events[len(f.events)-1]
+			hs.do(func() { tt.do(hs, d) })
+			if tt.said != "" {
+				card := hs.popover(t).Content
+				if n := len(treetest.All[*widget.CheckButton](card)); n != 0 {
+					t.Errorf("it asks with %d boxes", n)
+				}
+				if !slices.ContainsFunc(treetest.All[*widget.Label](card), func(l *widget.Label) bool { return l.Text() == tt.said }) {
+					t.Errorf("it does not say %q", tt.said)
+				}
+				hs.press(t, card, tt.verb)
+			}
+			method, _, _ := strings.Cut(tt.call, " ")
+			if got := f.called(method); len(got) != 1 || !strings.HasPrefix(got[0], tt.call) {
+				t.Errorf("asked %q, want %q", got, tt.call)
+			}
+		})
+	}
+}
+
 func TestAnEventIsDeletedAndBroughtBack(t *testing.T) {
 	hs := newHarness(t, aWeek(t)).start()
 	hs.edit(t, october(21), "Lunch with Ana")

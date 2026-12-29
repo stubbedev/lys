@@ -232,8 +232,7 @@ textview.calendar-field:focus {
   padding: 0;
 }
 
-.calendar-invitation-title,
-.calendar-question-note {
+.calendar-invitation-title {
   padding: 0 0 0 var(--space-sm);
 }
 

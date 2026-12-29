@@ -12,7 +12,7 @@ import (
 
 // question is what has to be asked before an event changes: which times of
 // one that repeats, whether to tell the guests of one that has some, and
-// whether to do what note says comes of it.
+// whether to do what note says comes of it, that others are told among it.
 type question struct {
 	title string
 	note  string
@@ -20,18 +20,45 @@ type question struct {
 	verb   string
 	scopes []calendarapi.Scope
 	guests bool
+	told   bool
 }
 
 var scopeMessages = map[calendarapi.Scope]string{
 	calendarapi.This: "calendar-scope-this", calendarapi.Later: "calendar-scope-later", calendarapi.All: "calendar-scope-all",
 }
 
-// ofWhich has the question ask which times of what repeats a change is of, the
-// usual answer first; how it repeats is not one time's to change.
-func (q question) ofWhich(from, to string) question {
+// ofWhich has the question ask by title which times of what repeats a change is
+// of, the usual answer first; how it repeats is not one time's to change.
+func (q question) ofWhich(title, from, to string) question {
+	q.title = title
 	q.scopes = []calendarapi.Scope{calendarapi.This, calendarapi.Later, calendarapi.All}
 	if from != to {
 		q.scopes = q.scopes[1:]
+	}
+	return q
+}
+
+// noteChars is how wide a note is at most, in letters.
+const noteChars = 44
+
+// toGuests has the question ask whether to tell the guests of d, who are now
+// after it, or say that its server does.
+func (q question) toGuests(d calendarapi.Details, now []calendarapi.Guest) question {
+	switch {
+	case !hasToTell(d, now):
+	case d.Told:
+		q.told, q.note = true, locale.T().Get("calendar-server-tells-guests")
+	default:
+		q.guests = true
+	}
+	return q
+}
+
+// away has the question say whom the server of d tells that it is gone from its
+// calendar.
+func (q question) away(d calendarapi.Details) question {
+	if d.Told && !d.Mine {
+		q.told, q.note = true, locale.T().Get("calendar-server-tells-organizer")
 	}
 	return q
 }
@@ -59,12 +86,14 @@ func (c *Client) settle(q question, at widget.Boundser, do func(calendarapi.Scop
 	if q.note != "" {
 		note := widget.NewLabel(cfg.Face(styling.Body), q.note, 0)
 		note.SetWrap(true)
-		note.AddClass("calendar-question-note")
+		note.SetMaxWidthChars(noteChars)
 		card.Append(note, false)
 	}
 	tell := calendarapi.TellNobody
-	if q.guests {
+	if q.guests || q.told {
 		tell = calendarapi.TellGuests
+	}
+	if q.guests {
 		check := widget.NewCheckButton(true)
 		check.SetChild(widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-tell-guests"), 0))
 		check.OnChanged = func(on bool) {

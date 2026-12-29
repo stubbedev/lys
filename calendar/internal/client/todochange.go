@@ -32,9 +32,9 @@ func (c *Client) changeTodo(t calendarapi.Task, to calendarapi.Todo, abandoned f
 		c.book.replace(i)
 	}
 	words := locale.T()
-	q := question{title: words.Get("calendar-ask-change"), verb: words.Get("calendar-save")}
+	q := question{title: words.Get("calendar-ask-save"), verb: words.Get("calendar-save")}
 	if t.Todo.Rule != "" {
-		q = q.ofWhich(t.Todo.Rule, to.Rule)
+		q = q.ofWhich(words.Get("calendar-ask-change"), t.Todo.Rule, to.Rule)
 	}
 	c.settle(q, c.anchor(taskID(t.Key)), func(scope calendarapi.Scope, _ calendarapi.Tell) { c.applyTodo(t, to, scope) }, func() {
 		c.reread()

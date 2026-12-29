@@ -258,19 +258,26 @@ func (c *Client) change(d draft, abandoned func()) {
 	}
 	i := c.draftItem(d)
 	c.book.replace(i)
-	if !reflect.DeepEqual(d.was.Event, d.event) {
-		t := locale.T()
-		q := question{title: t.Get("calendar-ask-change"), verb: t.Get("calendar-save"), guests: hasToTell(d.was, d.event.Guests)}
+	t := locale.T()
+	q := question{title: t.Get("calendar-ask-save"), verb: t.Get("calendar-save")}
+	do := func(calendarapi.Scope, calendarapi.Tell) { c.move(d.was.Key, d.calendar) }
+	changes := !reflect.DeepEqual(d.was.Event, d.event)
+	if changes {
+		do = func(scope calendarapi.Scope, tell calendarapi.Tell) { c.apply(d, scope, tell) }
 		if d.was.Repeats {
-			q = q.ofWhich(d.was.Event.Rule, d.event.Rule)
+			q = q.ofWhich(t.Get("calendar-ask-change"), d.was.Event.Rule, d.event.Rule)
 		}
-		c.settle(q, c.anchor(i.event.ID), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.apply(d, scope, tell) }, func() {
-			c.reread()
-			abandoned()
-		})
-		return
 	}
-	c.move(d.was.Key, d.calendar)
+	if d.calendar != d.was.Calendar {
+		q = q.away(d.was)
+	}
+	if changes || d.was.Told {
+		q = q.toGuests(d.was, d.event.Guests)
+	}
+	c.settle(q, c.anchor(i.event.ID), do, func() {
+		c.reread()
+		abandoned()
+	})
 }
 
 func (c *Client) apply(d draft, scope calendarapi.Scope, tell calendarapi.Tell) {
@@ -295,9 +302,9 @@ func (c *Client) move(k calendarapi.Key, to calendarapi.CalendarID) {
 // remove deletes an event, after asking what has to be.
 func (c *Client) remove(d calendarapi.Details) {
 	t := locale.T()
-	q := question{title: t.Get("calendar-ask-delete"), verb: t.Get("calendar-delete"), guests: hasToTell(d, nil)}
+	q := question{title: t.Get("calendar-ask-remove"), verb: t.Get("calendar-delete")}.toGuests(d, nil).away(d)
 	if d.Repeats {
-		q = q.ofWhich(d.Event.Rule, d.Event.Rule)
+		q = q.ofWhich(t.Get("calendar-ask-delete"), d.Event.Rule, d.Event.Rule)
 	}
 	c.settle(q, c.anchor(occurrenceID(d.Key)), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.drop(d.Key, scope, tell) }, func() {})
 }
