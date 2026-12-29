@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/draw"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -16,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // postbox is the mail of someone with two accounts: folders in folders, one
@@ -93,18 +96,28 @@ func (win *frameWindow) draw(t *testing.T) {
 	}
 }
 
-// held compares the sidebar and the list with the golden name; the reader beside
+// matches compares the part of the window that area is with the golden name.
+func (win *frameWindow) matches(t *testing.T, name string, area func() render.Rect) {
+	t.Helper()
+	var img *image.NRGBA
+	win.hs.run(func() {
+		at := area()
+		img = image.NewNRGBA(image.Rect(0, 0, at.W, at.H))
+		shown := win.d.Shown(t, at)
+		draw.Draw(img, img.Bounds(), shown, shown.Bounds().Min, draw.Src)
+	})
+	golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
+}
+
+// held compares the sidebar and the list with the golden name; the message beside
 // them is in the fonts of the machine.
 func (win *frameWindow) held(t *testing.T, name string) {
 	t.Helper()
 	win.draw(t)
-	var img *image.NRGBA
-	win.hs.run(func() {
+	win.matches(t, name, func() render.Rect {
 		list := win.hs.c.messages.root.Bounds()
-		img = image.NewNRGBA(image.Rect(0, 0, list.X+list.W, list.Y+list.H))
-		draw.Draw(img, img.Bounds(), win.d.Shown(t, render.Rect{W: list.X + list.W, H: list.Y + list.H}), image.Point{}, draw.Src)
+		return render.Rect{W: list.X + list.W, H: list.Y + list.H}
 	})
-	golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
 }
 
 func inGerman(t *testing.T) {
@@ -179,5 +192,56 @@ func TestWhatTheWindowSaysLaysOutInGerman(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Whom a message is from always reads: beside it the buttons lose their words,
+// Reply the last of them, and never their names.
+func TestTheHeaderOfAMessageLeavesTheSenderRoom(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, tc := range []struct {
+		lang   string
+		worded map[int]int
+	}{
+		{"en", map[int]int{1300: 3, 720: 1, 420: 0}},
+		{"de", map[int]int{1300: 2, 720: 0, 420: 0}},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			if tc.lang == "de" {
+				inGerman(t)
+			}
+			for width, worded := range tc.worded {
+				t.Run(strconv.Itoa(width), func(t *testing.T) {
+					hs := newHarnessRemembering(t, postbox(t), looks[1].style, remembering(t, Remembered{Sidebar: SidebarShown}))
+					hs.start()
+					win := newFrameWindow(t, hs, width, 760)
+					win.draw(t)
+					name := fmt.Sprintf("header-%s-%d", tc.lang, width)
+					win.shot(t, name+".png", render.Rect{W: width, H: 760})
+					win.matches(t, name, func() render.Rect { return hs.c.reader.header.Bounds() })
+					hs.run(func() {
+						r := hs.c.reader
+						buttons := treetest.All[*widget.Button](treetest.WithClass(r.header, "mail-reader-actions")[0])
+						if len(buttons) != 3 {
+							t.Fatalf("%d buttons answer", len(buttons))
+						}
+						for i, b := range buttons {
+							if got := len(treetest.Labels(b)) > 0; got != (i < worded) {
+								t.Errorf("%s has words %t, want the first %d to", b.AccessibleName(), got, worded)
+							}
+							if b.AccessibleName() == "" || !strings.HasPrefix(b.TooltipText(), b.AccessibleName()) {
+								t.Errorf("button %d is called %q, with the tooltip %q", i, b.AccessibleName(), b.TooltipText())
+							}
+							if at, in := b.Bounds(), r.header.Bounds(); at.X+at.W > in.X+in.W || at.X+at.W > width {
+								t.Errorf("%s ends at %d, past the header at %d", b.AccessibleName(), at.X+at.W, in.X+in.W)
+							}
+						}
+						if got, want := r.about.Bounds().W, hs.c.cfg.Px(avatarPx+senderW); got < want {
+							t.Errorf("the sender has %d px with the picture, want %d", got, want)
+						}
+					})
+				})
+			}
+		})
 	}
 }

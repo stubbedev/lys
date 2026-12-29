@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -304,6 +305,7 @@ type harness struct {
 	choice       *choice
 	sheets       []shortcutSheet
 	opened       []string
+	settings     []settingspage.Setting
 	looked       []string
 	uris         []string
 	mime         *mime.Database
@@ -463,6 +465,8 @@ func (hs *harness) Shortcuts(title string, sections []widget.ShortcutSection) {
 }
 
 func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
+
+func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
 
 func (hs *harness) openURI(uri string) { hs.uris = append(hs.uris, uri) }
 

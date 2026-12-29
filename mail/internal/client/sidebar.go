@@ -29,14 +29,18 @@ const (
 )
 
 // accountState is what is the matter with an account: its name, and what is said
-// where its mail would be, nothing while it may still come.
-type accountState struct{ name, icon, empty string }
+// where its mail would be, nothing while it may still come. What signs is mended
+// by a sign-in, the others by trying again.
+type accountState struct {
+	name, icon, empty string
+	signs             bool
+}
 
 var accountStates = map[mailapi.State]accountState{
-	mailapi.StateOffline: {"mail-account-offline", symbolic.CloudOff, "mail-empty-offline"},
-	mailapi.StateSyncing: {"mail-account-syncing", symbolic.LoaderCircle, ""},
-	mailapi.StateFailed:  {"mail-account-failed", symbolic.Failed, "mail-empty-failed"},
-	mailapi.StateSignIn:  {"mail-account-sign-in", symbolic.KeyRound, "mail-empty-sign-in"},
+	mailapi.StateOffline: {"mail-account-offline", symbolic.CloudOff, "mail-empty-offline", false},
+	mailapi.StateSyncing: {"mail-account-syncing", symbolic.LoaderCircle, "", false},
+	mailapi.StateFailed:  {"mail-account-failed", symbolic.Failed, "mail-empty-failed", false},
+	mailapi.StateSignIn:  {"mail-account-sign-in", symbolic.KeyRound, "mail-empty-sign-in", true},
 }
 
 func folderName(f mailapi.Folder) string {

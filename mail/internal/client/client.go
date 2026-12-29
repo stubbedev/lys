@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
@@ -67,6 +68,7 @@ type Host interface {
 	Choose(title string, options []string, chose func(i int))
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	OpenFile(path string)
+	OpenSetting(s settingspage.Setting)
 	QuickLook(path string)
 	ChooseFiles(title string, chose func(paths []string))
 	// Popover shows content below anchor, the keyboard staying where it
@@ -314,6 +316,7 @@ func (c *Client) AccountsChanged(accounts []mailapi.Account) {
 		}
 	}
 	c.side.refresh()
+	c.messages.settle()
 	for _, a := range accounts {
 		c.refreshFolders(a.ID)
 	}
@@ -325,6 +328,7 @@ func (c *Client) AccountChanged(ev mailapi.AccountEvent) {
 		return
 	}
 	c.accounts[at].State, c.accounts[at].Error = ev.State, ev.Error
+	c.messages.settle()
 	if ev.State == mailapi.StateOnline {
 		c.refreshFolders(ev.Account)
 		return
@@ -450,15 +454,9 @@ func (c *Client) composed(text string) {
 	}
 }
 
-// answer writes back to the message picked, or while several are, to the one the
-// reader shows.
 func (c *Client) answer(seed func(id int64) Seed) {
-	id := c.messages.selectedID()
-	if c.messages.several() {
-		id = c.reader.current
-	}
-	if id != 0 {
-		c.compose(seed(id))
+	if r, ok := c.messages.one(); ok {
+		c.compose(seed(r.ID))
 	}
 }
 

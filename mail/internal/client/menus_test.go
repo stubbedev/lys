@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -367,4 +368,97 @@ func TestARecipientsMenuCopiesItsAddressAndRemovesIt(t *testing.T) {
 	if len(hs.copied) != 1 || copiedText(t, hs.copied[0]) != "grace@navy.example" || len(left) != 0 {
 		t.Fatalf("copied %d, left %v", len(hs.copied), left)
 	}
+}
+
+// Every action that had a button of its own before is done by its key and by the
+// menu of the message, which shows that key.
+func TestEveryActionOnAMessageIsReachedByKeyAndByMenu(t *testing.T) {
+	wrote := func(hs *harness) string {
+		if hs.c.composer == nil {
+			return ""
+		}
+		m := hs.c.composer
+		return strings.Join([]string{i18n.Unisolated(m.heading.Text()), m.to.Text(), m.cc.field.Text()}, " | ")
+	}
+	asked := func(calls ...string) func(*harness) string {
+		return func(hs *harness) string { return strings.Join(hs.mail.called(calls...), " ") }
+	}
+	for _, tc := range []struct {
+		label, keys string
+		sym         xkb.Keysym
+		mods        app.Mods
+		done        func(*harness) string
+	}{
+		{"Archive", "Ctrl+E", 'e', app.ModCtrl, asked("MoveTo")},
+		{"Move to Trash", "Delete", xkb.KeyDelete, 0, asked("MoveTo")},
+		{"Delete for Good", "Shift+Delete", xkb.KeyDelete, app.ModShift, func(hs *harness) string { return strings.Repeat("asked", len(hs.asked)) }},
+		{"Mark as Read", "Ctrl+U", 'u', app.ModCtrl, asked("MarkRead [1]")},
+		{"Flag", "Ctrl+K", 'k', app.ModCtrl, asked("Flag")},
+		{"Move to Folder…", "Ctrl+M", 'm', app.ModCtrl, func(hs *harness) string {
+			if hs.choice == nil {
+				return ""
+			}
+			return strings.Join(hs.choice.options, " ")
+		}},
+		{"Reply", "Ctrl+R", 'r', app.ModCtrl, wrote},
+		{"Reply All", "Ctrl+Shift+R", 'r', app.ModCtrl | app.ModShift, wrote},
+		{"Forward", "Ctrl+L", 'l', app.ModCtrl, wrote},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			fresh := func() *harness {
+				f := composingMail(t)
+				f.folders["work"] = append(f.folders["work"], mailapi.Folder{Name: "Archive", Role: mailapi.RoleArchive})
+				hs := newHarness(t, f)
+				hs.start()
+				if got := tc.done(hs); got != "" {
+					t.Fatalf("before it %q is done", got)
+				}
+				return hs
+			}
+			byKey := fresh()
+			byKey.key(byKey.c.messages.list, tc.sym, tc.mods)
+			byMenu := fresh()
+			items := byMenu.menus().menuKey(t, byMenu.c.messages.list)
+			at := slices.IndexFunc(items, func(it widget.MenuItem) bool { return it.Label == tc.label })
+			if at < 0 || items[at].Accel != tc.keys {
+				t.Fatalf("the menu is %+v, want %s with %s", items, tc.label, tc.keys)
+			}
+			byMenu.pick(t, items, tc.label)
+			if key, menu := tc.done(byKey), tc.done(byMenu); key == "" || key != menu {
+				t.Errorf("the key did %q and the menu %q", key, menu)
+			}
+		})
+	}
+}
+
+// What had a button over the list is a key, and an entry of the filter menu or of
+// the sidebar's.
+func TestEveryActionOverTheListIsReachedByKeyAndByMenu(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	entry := func(items []widget.MenuItem, label, keys string) {
+		t.Helper()
+		if !slices.ContainsFunc(items, func(it widget.MenuItem) bool {
+			return it.Label == label && it.Accel == keys && it.Enabled() && it.Run() != nil
+		}) {
+			t.Errorf("no entry %q with %q in %+v", label, keys, items)
+		}
+	}
+	m := hs.menus()
+	hs.key(nil, 'f', app.ModCtrl|app.ModShift)
+	filters := m.host.opened[0]
+	for _, label := range []string{"Unread", "Read", "Flagged", "With attachments", "Today", "Last 7 days", "Older"} {
+		entry(filters, label, "")
+	}
+	entry(filters, "Group Messages by Conversation", "Ctrl+T")
+	hs.showSidebar(t)
+	places := m.menuKey(t, hs.c.side.List)
+	entry(places, "Check for New Mail", "F5")
+	entry(places, "New Message", "Ctrl+N")
+	hs.key(nil, xkb.KeyF5, 0)
+	if got := hs.mail.called("Sync"); len(got) != 2 {
+		t.Errorf("F5 asked %q", got)
+	}
+	hs.key(nil, 'n', app.ModCtrl)
+	hs.composing(t)
 }

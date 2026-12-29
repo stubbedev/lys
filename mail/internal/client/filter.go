@@ -190,5 +190,5 @@ func (n *narrowing) tell() {
 	n.says.SetText(strings.Join(words, " · "))
 	n.line.SetVisible(len(words) > 0)
 	n.clear.SetVisible(n.cur.on())
-	n.button.SetClass("filtering", n.cur.on())
+	n.button.SetState(widget.StateChecked, n.cur.on())
 }

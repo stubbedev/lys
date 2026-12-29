@@ -89,7 +89,9 @@ type reader struct {
 	current  int64
 	subject  string
 	gen      int
-	shown    displays
+	// tallied is that it says how many messages are picked.
+	tallied bool
+	shown   displays
 	// reading is how the reader chose to read each message.
 	reading map[int64]htmlview.Reading
 	stop    func()
@@ -103,22 +105,25 @@ func newReader(c *Client) *reader {
 	r.page = htmlwidget.NewPage(r.view, cfg.Space(measure))
 	actions := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
 	actions.AddClass("mail-reader-actions")
+	var answers []*wordedButton
 	for _, a := range []action{replyAction, replyAllAction, forwardAction} {
-		b := c.labelledButton(a)
+		b := c.wordedButton(a)
 		b.AddClass(css.Outline, css.Small)
-		actions.AppendAligned(b, false, widget.AlignCenter)
+		actions.AppendAligned(b.Button, false, widget.AlignCenter)
+		answers = append(answers, b)
 	}
 	r.title = widget.NewLabel(cfg.Face(styling.Subtitle), "", 0)
 	r.title.SetWrap(true)
 	r.title.AddClass(css.Heading, "mail-reader-subject")
 	r.about = widget.NewBox(widget.Row, cfg.Space(tokens.SpaceMD), 0)
-	byline := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceMD), 0)
-	byline.Append(r.about, true)
-	byline.AppendAligned(actions, false, widget.AlignStart)
+	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceMD), 0)
+	line.Append(r.about, true)
+	line.AppendAligned(actions, false, widget.AlignStart)
+	answered := &byline{Box: line, actions: actions, answers: answers, least: cfg.Px(avatarPx+senderW) + 2*cfg.Space(tokens.SpaceMD)}
 	r.header = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), cfg.Space(tokens.SpaceMD))
 	r.header.AddClass("mail-reader-header")
 	r.header.Append(r.title, false)
-	r.header.Append(byline, false)
+	r.header.Append(answered, false)
 	r.files = widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	r.files.SetPadding(render.Insets{Top: cfg.Space(tokens.SpaceSM), Right: cfg.Space(tokens.SpaceMD), Bottom: cfg.Space(tokens.SpaceSM), Left: cfg.Space(tokens.SpaceMD)})
 	r.files.AddClass("mail-attachments")
@@ -187,10 +192,27 @@ func (r *reader) placeholder(key string) {
 	r.reveal(r.empty)
 }
 
+// tally says how many messages are picked, in place of one of them.
+func (r *reader) tally(words string) {
+	r.stop()
+	r.gen++
+	r.current, r.subject, r.tallied = 0, "", true
+	r.c.cfg.Host.SetTitle(r.c.titleOf(r.c.messages.source()))
+	r.leave()
+	r.empty.Clear()
+	r.empty.Append(widget.NewStatusPage(r.face().Font, "", words, ""), true)
+	r.reveal(r.empty)
+}
+
+func (r *reader) untally() {
+	r.tallied = false
+	r.placeholder("mail-no-message")
+}
+
 func (r *reader) gone() {
 	r.stop()
 	r.gen++
-	r.current, r.subject = 0, ""
+	r.current, r.subject, r.tallied = 0, "", false
 	r.c.cfg.Host.SetTitle(locale.T().Get("mail-message-gone"))
 	r.placeholder("mail-message-gone")
 }
@@ -206,7 +228,7 @@ func (r *reader) later(id int64, subject string) {
 func (r *reader) show(id int64, subj string) {
 	r.stop()
 	r.gen++
-	r.current, r.subject = id, subj
+	r.current, r.subject, r.tallied = id, subj, false
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
 		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.ViewportIn(r.root.Bounds().W), Zone: r.c.cfg.Zone, Folds: true,

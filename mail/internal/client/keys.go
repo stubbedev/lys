@@ -59,9 +59,9 @@ var (
 	undoAction        = action{Name: "mail-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on((*Client).undo)}
 	composeAction     = action{Name: "mail-compose-new", Icon: composeIcon, Keys: []keymap.Chord{keymap.Ctrl('n')}, Do: on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) })}
 	showAction        = action{Name: "mail-show-message", Do: on(func(c *Client) { c.messages.activated(c.messages.anchor()) }), Applies: pickingOne}
-	replyAction       = action{Name: "mail-reply", Icon: replyIcon, Keys: []keymap.Chord{keymap.Ctrl('r')}, Do: on(func(c *Client) { c.answer(Reply) }), Applies: picking}
-	replyAllAction    = action{Name: "mail-reply-all", Icon: replyAllIcon, Keys: []keymap.Chord{keymap.CtrlShift('r')}, Do: on(func(c *Client) { c.answer(ReplyAll) }), Applies: picking}
-	forwardAction     = action{Name: "mail-forward", Icon: forwardIcon, Keys: []keymap.Chord{keymap.Ctrl('l')}, Do: on(func(c *Client) { c.answer(Forward) }), Applies: picking}
+	replyAction       = action{Name: "mail-reply", Icon: replyIcon, Keys: []keymap.Chord{keymap.Ctrl('r')}, Do: on(func(c *Client) { c.answer(Reply) }), Applies: pickingOne}
+	replyAllAction    = action{Name: "mail-reply-all", Icon: replyAllIcon, Keys: []keymap.Chord{keymap.CtrlShift('r')}, Do: on(func(c *Client) { c.answer(ReplyAll) }), Applies: pickingOne}
+	forwardAction     = action{Name: "mail-forward", Icon: forwardIcon, Keys: []keymap.Chord{keymap.Ctrl('l')}, Do: on(func(c *Client) { c.answer(Forward) }), Applies: pickingOne}
 	searchAction      = action{Name: "mail-search", Keys: []keymap.Chord{keymap.Ctrl('f')}, Do: on(func(c *Client) { c.focus(c.messages.search) })}
 	filterAction      = action{Name: "mail-filters-focus", Keys: []keymap.Chord{keymap.CtrlShift('f')}, Do: on(func(c *Client) { c.messages.narrow.open() })}
 	clearAction       = action{Name: "mail-filters-clear"}

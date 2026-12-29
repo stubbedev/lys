@@ -31,12 +31,34 @@ func (c *Client) openMenu(from *widget.Button, items []widget.MenuItem) {
 	widget.OpenMenu(from, from, c.cfg.Face(styling.Body), items, widget.MenuOptions{Gap: widget.PopoverGap()})
 }
 
-func (c *Client) labelledButton(a action) *widget.Button {
-	b := widget.NewButton(widget.NewButtonContent(c.cfg.Face(styling.Body), a.Icon, a.Title(locale.T())), 0, 0)
+// wordedButton is a button of an action with an icon and words, which goes
+// without the words where there is no room for them.
+type wordedButton struct {
+	*widget.Button
+	content *widget.ButtonContent
+	words   string
+}
+
+func (c *Client) wordedButton(a action) *wordedButton {
+	words := a.Title(locale.T())
+	b := &wordedButton{content: widget.NewButtonContent(c.cfg.Face(styling.Body), a.Icon, words), words: words}
+	b.Button = widget.NewButton(b.content, 0, 0)
 	b.SetTooltip(a.Tooltip(locale.T()))
-	b.SetAccessibleName(a.Title(locale.T()))
-	b.OnClick = func() { a.Run(c, b) }
+	b.SetAccessibleName(words)
+	b.OnClick = func() { a.Run(c, b.Button) }
 	return b
+}
+
+func (b *wordedButton) show(words bool) {
+	if b.HasClass(css.Icon) == !words {
+		return
+	}
+	b.SetClass(css.Icon, !words)
+	if words {
+		b.content.SetLabel(b.words)
+		return
+	}
+	b.content.SetLabel("")
 }
 
 // toolbar is the bar over a pane: what leads, its title, and what it offers.

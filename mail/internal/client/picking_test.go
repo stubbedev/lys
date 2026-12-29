@@ -1,10 +1,12 @@
 package client
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -229,7 +231,7 @@ func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
 	}{
 		{"online", state(mailapi.StateOnline), "", "No messages", "Mail that arrives here or is moved here shows in this list.", ""},
 		{"offline", state(mailapi.StateOffline), "", "No messages", "Work is offline, so there may be newer mail. Check the network connection, then try again.", "Try Again"},
-		{"signed out", state(mailapi.StateSignIn), "", "No messages", "Work needs you to sign in before it gets new mail. Sign in under Mail in Settings.", "Try Again"},
+		{"signed out", state(mailapi.StateSignIn), "", "No messages", "Work needs you to sign in before it gets new mail. Sign in under Mail in Settings.", "Open Settings"},
 		{"failed", state(mailapi.StateFailed), "", "No messages", "Work cannot get its mail, so there may be newer mail. The sidebar says why.", "Try Again"},
 		{"search", state(mailapi.StateOnline), "submarine", "No messages match “submarine”", "Try fewer words, or other ones.", ""},
 	} {
@@ -251,9 +253,69 @@ func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
 				return
 			}
 			hs.do(says.do)
-			if got := hs.mail.called("Sync"); !slices.Equal(got, []string{"Sync work"}) {
-				t.Errorf("trying again asked %q", got)
+			synced, signs := []string{"Sync work"}, []settingspage.Setting(nil)
+			if tc.offer == "Open Settings" {
+				synced, signs = nil, []settingspage.Setting{{Path: settingspage.AccountsPath}}
+			}
+			if got := hs.mail.called("Sync"); !slices.Equal(got, synced) || !reflect.DeepEqual(hs.settings, signs) {
+				t.Errorf("%s asked %q and opened %+v", tc.offer, got, hs.settings)
 			}
 		})
 	}
+}
+
+func TestAnEmptyFolderStopsAskingForASignInOnceTheAccountIsOnline(t *testing.T) {
+	f := twoAccounts(t)
+	f.accounts[0].State = mailapi.StateSignIn
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickSource(t, FolderOf("work", "Trash"))
+	offers := func() bool {
+		var labels []string
+		hs.run(func() { labels = treetest.Labels(hs.c.messages.empty) })
+		return slices.Contains(labels, "Open Settings")
+	}
+	if !offers() {
+		t.Fatal("an account that waits for a sign-in does not offer one")
+	}
+	hs.do(func() { hs.c.AccountChanged(mailapi.AccountEvent{Account: "work", State: mailapi.StateOnline}) })
+	if offers() {
+		t.Error("an account that is online still offers a sign-in")
+	}
+}
+
+func TestTheReaderSaysHowManyMessagesArePickedInPlaceOfOne(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	reads := func(when string, id int64, want ...string) {
+		t.Helper()
+		hs.run(func() {
+			r := hs.c.reader
+			var got []string
+			if r.empty.Visible() {
+				for _, label := range treetest.Labels(r.empty) {
+					got = append(got, i18n.Unisolated(label))
+				}
+			}
+			if r.current != id || !slices.Equal(got, want) || r.header.Visible() != (id != 0) {
+				t.Errorf("%s the reader shows message %d and says %q, its header %t; want %d and %q", when, r.current, got, r.header.Visible(), id, want)
+			}
+		})
+	}
+	reads("at the start", 3)
+	hs.selectRows(0, 2)
+	reads("with two picked", 0, "2 selected")
+	hs.selectRows(0, 1, 2)
+	reads("with three picked", 0, "3 selected")
+	for _, sym := range []xkb.Keysym{'r', 'l'} {
+		hs.key(nil, sym, app.ModCtrl)
+	}
+	if hs.c.composer != nil {
+		t.Error("with several picked one of them is answered")
+	}
+	hs.key(hs.c.messages.list, xkb.KeyEscape, 0)
+	reads("with one again", 3)
+	hs.do(func() { hs.c.messages.list.SelectAll() })
+	hs.key(nil, xkb.KeyDelete, 0)
+	reads("with every one gone", 0, "No message selected")
 }

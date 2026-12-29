@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -352,6 +353,18 @@ func (h *host) OpenFile(path string) {
 		if err != nil {
 			log.Printf("mail: open %s: %v", path, err)
 			h.Toast(locale.T().Get("mail-attachment-failed", i18n.Str("name", filepath.Base(path))), nil)
+		}
+	})
+}
+
+func (h *host) OpenSetting(s settingspage.Setting) {
+	h.App.RequestActivationToken(func(token string, err error) {
+		if err != nil {
+			log.Printf("mail: open Settings without an activation token: %v", err)
+		}
+		if err := settingspage.Start(s.Argv(), token); err != nil {
+			log.Printf("mail: %v", err)
+			h.Toast(locale.T().Get("mail-settings-failed"), nil)
 		}
 	})
 }

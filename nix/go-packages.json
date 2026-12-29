@@ -140,7 +140,7 @@
       "accounts/oauth",
       "accounts/provider",
       "desktop/opener",
-      "desktop/spawn",
+      "desktop/settingspage",
       "lib/authcode",
       "lib/buildinfo",
       "lib/buspeer",
@@ -161,7 +161,6 @@
       "net",
       "net/http",
       "os",
-      "os/exec",
       "os/signal",
       "path/filepath",
       "syscall",
@@ -7613,22 +7612,27 @@
     ]
   },
   "desktop/settingspage": {
+    "imports": [
+      "desktop/spawn",
+      "lib/xdg"
+    ],
     "external": [
       "bytes",
       "context",
       "encoding/json",
       "errors",
       "fmt",
+      "os",
       "os/exec",
       "sync",
       "time"
     ],
     "testImports": [
       "desktop/resources/symbolic",
-      "lib/fdtest"
+      "lib/fdtest",
+      "lib/testhome"
     ],
     "testExternal": [
-      "os",
       "path/filepath",
       "reflect",
       "slices",
@@ -17791,6 +17795,7 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/resources/symbolic",
+      "desktop/settingspage",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/keymap",

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/listrows"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -195,7 +196,13 @@ func (m *messageList) nothing() nothing {
 		return nothing{title: t.Get("mail-search-empty", i18n.Str("terms", terms)), detail: t.Get("mail-search-empty-detail")}
 	}
 	if a, ok := m.unreached(); ok {
-		return nothing{t.Get("mail-empty-folder"), t.Get(accountStates[a.State].empty, i18n.Str("account", accountName(a))), t.Get("mail-try-again"), m.c.sync}
+		state := accountStates[a.State]
+		says := nothing{t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), t.Get("mail-try-again"), m.c.sync}
+		if state.signs {
+			says.offer = t.Get("mail-open-settings")
+			says.do = func() { m.c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath}) }
+		}
+		return says
 	}
 	return nothing{title: t.Get("mail-empty-folder"), detail: t.Get("mail-empty-folder-detail")}
 }
@@ -483,7 +490,17 @@ func (m *messageList) tell() {
 		m.picks.SetVisible(several)
 		m.bar.SetVisible(!several)
 	}
-	m.counted.SetText(locale.T().Get("mail-picked", i18n.Int("count", int64(n))))
+	words := locale.T().Get("mail-picked", i18n.Int("count", int64(n)))
+	m.counted.SetText(words)
+	switch r, one := m.one(); {
+	case n > 1:
+		m.c.reader.tally(words)
+	case m.c.reader.tallied:
+		m.c.reader.untally()
+		if one {
+			m.c.reader.later(r.ID, r.Subject)
+		}
+	}
 	m.offer()
 }
 
