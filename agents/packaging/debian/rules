@@ -16,3 +16,12 @@ override_dh_installsystemduser:
 override_dh_auto_install:
 	install -D -m 0755 -t debian/lys-agents/usr/bin lys-agentd lys-agent
 	install -D -m 0644 -t debian/lys-agents/usr/lib/systemd/user lys-agentd.service lys-agentd.socket
+
+	install -D -m 0755 lys-agents debian/lys-agents/usr/bin/lys-agents
+	install -D -m 0644 dev.stubbe.lys.agents.desktop debian/lys-agents/usr/share/applications/dev.stubbe.lys.agents.desktop
+	desktop-file-validate debian/lys-agents/usr/share/applications/dev.stubbe.lys.agents.desktop
+	install -D -m 0644 lys-agents.service debian/lys-agents/usr/lib/systemd/user/lys-agents.service
+	install -D -m 0644 dev.stubbe.lys.AgentsClient1.service debian/lys-agents/usr/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service
+	install -D -m 0644 lys-agents.svg debian/lys-agents/usr/share/icons/hicolor/scalable/apps/lys-agents.svg
+	install -d debian/lys-agents/usr/share/lys-agents/icons/hicolor/scalable/actions
+	install -m 0644 icons/hicolor/scalable/actions/*.svg debian/lys-agents/usr/share/lys-agents/icons/hicolor/scalable/actions/

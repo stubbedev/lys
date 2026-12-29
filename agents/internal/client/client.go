@@ -1,0 +1,430 @@
+// Package client is the Agents window: the projects with their sessions, and
+// the session that is read and written in.
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/offloop"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+const (
+	// callTimeout is how long the service may take for an answer.
+	callTimeout = 30 * time.Second
+	// The service is asked again so long after it was lost, twice as long each
+	// time it still is.
+	firstRetry = time.Second
+	lastRetry  = 30 * time.Second
+)
+
+// Service is what the window asks (agentsapi.Service).
+type Service interface {
+	agentsapi.Watching
+	agentsapi.Watched
+	Messages(ctx context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error)
+	OpenWorkspace(ctx context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error)
+	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
+	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
+	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
+	FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error)
+}
+
+// Host is the window the client is shown in.
+type Host interface {
+	offloop.Loop
+	After(d time.Duration, fn func()) (stop func())
+	Focus(w widget.Widget) error
+	SetTitle(title string)
+	Offer(text, label string, do func())
+	Shortcuts(title string, sections []widget.ShortcutSection)
+	ChooseFolder(title string, chose func(path string))
+	OpenURI(uri string)
+	Copy(content transfer.Content) error
+}
+
+// Config is what a Client is made of.
+type Config struct {
+	widgets.Metrics
+	Host    Host
+	Service Service
+	// Pictures are what the pictures in messages load through, and Home what ~
+	// in the address of one is.
+	Pictures preview.Sources
+	Home     string
+	Sheet    *widget.Stylesheet
+	KeySym   keys.Translator
+	Zone     *time.Location
+	Now      func() time.Time
+	// Environ is what the commands of a project that is opened run with.
+	Environ func() []string
+	Log     *log.Logger
+	Memory  remember.Memory[Remembered]
+}
+
+func (cfg Config) now() time.Time { return cfg.Now().In(cfg.Zone) }
+
+// Client is the content of the window.
+type Client struct {
+	cfg        Config
+	ctx        context.Context
+	cancel     context.CancelFunc
+	root       *widget.Box
+	side       *sidebar
+	page       *page
+	panes      *panes
+	keymap     keymap.Map[*Client]
+	remembered *remember.Keeper[Remembered]
+	projects   projects
+	// read is that the projects were, and lost why the service does not answer.
+	read bool
+	lost error
+	// reading is that they are being read, and again that they changed
+	// meanwhile.
+	reading, again bool
+	// once are run when the projects have been read.
+	once []func()
+}
+
+// New is a client that shows nothing until Start.
+func New(cfg Config) *Client {
+	if cfg.Scale <= 0 {
+		panic(fmt.Sprintf("agents: a client at scale %v", cfg.Scale))
+	}
+	c := &Client{cfg: cfg, keymap: keySections}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
+	c.side = newSidebar(c)
+	c.page = newPage(c)
+	c.panes = newPanes(c)
+	c.root = widget.NewBox(widget.Column, 0, 0)
+	c.root.SetElement("window")
+	c.root.AddClass("agents-client")
+	if cfg.Sheet != nil {
+		c.root.AttachStylesheet(cfg.Sheet)
+	}
+	c.root.Append(c.panes.adaptive, true)
+	return c
+}
+
+// Root is the window's content.
+func (c *Client) Root() widget.Widget { return c.root }
+
+// Close keeps what the window remembers.
+func (c *Client) Close() {
+	c.cancel()
+	c.remembered.Flush()
+}
+
+func (c *Client) focus(w widget.Widget) {
+	if err := c.cfg.Host.Focus(w); err != nil {
+		c.cfg.Log.Printf("agents: move the keyboard focus: %v", err)
+	}
+}
+
+func ask[T any](c *Client, work func(ctx context.Context) (T, error), then func(T, error)) {
+	offloop.Call(c.ctx, c.cfg.Host, callTimeout, work, then)
+}
+
+// failed tells of what did not go through, and offers to try again.
+func (c *Client) failed(what string, err error, again func()) {
+	c.cfg.Log.Printf("agents: %v", err)
+	c.cfg.Host.Offer(locale.T().Get(what), locale.T().Get("agents-try-again"), again)
+}
+
+// Start shows what the window showed when it was last closed, and follows the
+// sessions.
+func (c *Client) Start() {
+	c.focus(c.side.list)
+	c.page.show(c.open())
+	c.follow()
+}
+
+// open is the session that is shown, "" for none.
+func (c *Client) open() agentsapi.SessionID { return c.remembered.Value().Session }
+
+// follow has the window follow what goes on in every session.
+func (c *Client) follow() {
+	host := c.cfg.Host
+	var after agentsapi.Cursor
+	c.persist(c.ctx, func(alive func()) error {
+		return agentsapi.Watch(c.ctx, c.cfg.Service, after, func(now agentsapi.Activity) error {
+			alive()
+			after = now.Cursor
+			host.Invoke(func() {
+				c.projects.activity = now
+				c.reread()
+			})
+			return nil
+		}, func(e agentsapi.Event) error {
+			alive()
+			after = e.Cursor
+			host.Invoke(func() {
+				if !c.projects.apply(e) {
+					c.reread()
+				}
+				c.refresh()
+			})
+			return nil
+		})
+	}, func(err error) bool {
+		c.loses(err)
+		return true
+	})
+}
+
+// persist runs work beside the loop until ctx ends, and again a while after
+// the service was lost, which ends it, as long as lost wants it to. Work calls
+// alive as the service answers.
+func (c *Client) persist(ctx context.Context, work func(alive func()) error, lost func(error) bool) {
+	host, wait := c.cfg.Host, firstRetry
+	alive := func() { wait = firstRetry }
+	var run func()
+	run = func() {
+		err := work(alive)
+		if ctx.Err() != nil {
+			return
+		}
+		host.Invoke(func() {
+			if ctx.Err() != nil || !lost(err) {
+				return
+			}
+			host.After(wait, func() {
+				wait = min(2*wait, lastRetry)
+				go run()
+			})
+		})
+	}
+	go run()
+}
+
+// loses tells that the service does not answer, nil for one that does again.
+func (c *Client) loses(err error) {
+	if err != nil && (c.lost == nil || c.lost.Error() != err.Error()) {
+		c.cfg.Log.Printf("agents: %v", err)
+	}
+	if (c.lost == nil) != (err == nil) {
+		c.lost = err
+		c.refresh()
+	}
+}
+
+type listing struct {
+	workspaces []agentsapi.Workspace
+	sessions   []agentsapi.Session
+}
+
+// reread reads the projects and their latest sessions.
+func (c *Client) reread() {
+	if c.reading {
+		c.again = true
+		return
+	}
+	c.reading = true
+	service := c.cfg.Service
+	ask(c, func(ctx context.Context) (listing, error) {
+		workspaces, err := service.Workspaces(ctx, agentsapi.None{})
+		if err != nil {
+			return listing{}, err
+		}
+		sessions, err := service.Sessions(ctx, agentsapi.ListSessions{Limit: readSessions})
+		return listing{workspaces: workspaces, sessions: sessions}, err
+	}, func(l listing, err error) {
+		c.reading = false
+		c.loses(err)
+		if err != nil {
+			return
+		}
+		c.read = true
+		c.projects.become(l.workspaces, l.sessions, len(l.sessions) < readSessions)
+		c.refresh()
+		if c.again {
+			c.again = false
+			c.reread()
+			return
+		}
+		once := c.once
+		c.once = nil
+		for _, do := range once {
+			do()
+		}
+	})
+}
+
+// whenRead runs do once the projects have been read.
+func (c *Client) whenRead(do func()) {
+	if c.read {
+		do()
+		return
+	}
+	c.once = append(c.once, do)
+}
+
+func (c *Client) refresh() {
+	c.side.refresh()
+	c.page.refresh()
+}
+
+// Open shows a session.
+func (c *Client) Open(id agentsapi.SessionID) {
+	if id != c.open() {
+		c.remembered.Change(func(r *Remembered) { r.Session = id })
+		c.page.show(id)
+	}
+	c.side.mark()
+	c.page.refresh()
+}
+
+// close leaves a session that is no more.
+func (c *Client) close(id agentsapi.SessionID) {
+	if c.open() == id {
+		c.Open("")
+	}
+}
+
+// Find shows the session whose id begins with prefix.
+func (c *Client) Find(prefix agentsapi.SessionID) {
+	ask(c, func(ctx context.Context) (agentsapi.Session, error) {
+		return c.cfg.Service.FindSession(ctx, agentsapi.FindSession{Prefix: string(prefix)})
+	}, func(s agentsapi.Session, err error) {
+		if err != nil {
+			c.failed("agents-find-failed", err, func() { c.Find(prefix) })
+			return
+		}
+		c.turnTo(s.ID)
+	})
+}
+
+// current is the project that is worked in: that of the session that is
+// shown, else the one that was last, nil without any.
+func (c *Client) current() *project {
+	if s, ok := c.projects.session(c.open()); ok {
+		return c.projects.of(s.Workspace)
+	}
+	return c.projects.latest()
+}
+
+// Begin begins a session in the project that is worked in, or in one that is
+// chosen when there is none.
+func (c *Client) Begin() {
+	c.whenRead(func() {
+		if p := c.current(); p != nil {
+			c.begin(p.ID)
+			return
+		}
+		c.chooseProject()
+	})
+}
+
+// begin begins a session in a project. One that nothing was said in yet does
+// for it.
+func (c *Client) begin(in agentsapi.WorkspaceID) {
+	if p := c.projects.of(in); p != nil {
+		for _, s := range p.sessions {
+			if blank(s) && c.projects.activity.Of(s) == agentsapi.StateIdle {
+				c.turnTo(s.ID)
+				return
+			}
+		}
+	}
+	ask(c, func(ctx context.Context) (agentsapi.Session, error) {
+		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
+	}, func(s agentsapi.Session, err error) {
+		if err != nil {
+			c.failed("agents-begin-failed", err, func() { c.begin(in) })
+			return
+		}
+		c.projects.put(s)
+		c.side.clearSearch()
+		c.side.refresh()
+		c.turnTo(s.ID)
+	})
+}
+
+// turnTo shows a session with the keyboard in it.
+func (c *Client) turnTo(id agentsapi.SessionID) {
+	c.Open(id)
+	c.panes.close()
+	c.page.takeKeyboard()
+}
+
+func (c *Client) chooseProject() {
+	c.cfg.Host.ChooseFolder(locale.T().Get("agents-choose-project"), c.OpenProject)
+}
+
+// OpenProject has the project in a folder listed, and shows its latest
+// session, a new one when it has none.
+func (c *Client) OpenProject(root string) {
+	ask(c, func(ctx context.Context) (agentsapi.Workspace, error) {
+		return c.cfg.Service.OpenWorkspace(ctx, agentsapi.OpenWorkspace{Root: root, Env: c.cfg.Environ()})
+	}, func(w agentsapi.Workspace, err error) {
+		if err != nil {
+			c.failed(whyNoProject(err), err, func() { c.OpenProject(root) })
+			return
+		}
+		c.read = false
+		c.whenRead(func() {
+			if p := c.projects.of(w.ID); p != nil && len(p.sessions) > 0 {
+				c.turnTo(p.sessions[0].ID)
+				return
+			}
+			c.begin(w.ID)
+		})
+		c.reread()
+	})
+}
+
+func whyNoProject(err error) string {
+	if errors.Is(err, agentsapi.ErrInvalid) || errors.Is(err, agentsapi.ErrNotFound) {
+		return "agents-no-project"
+	}
+	return "agents-open-failed"
+}
+
+// more lists more sessions of a project.
+func (c *Client) more(in agentsapi.WorkspaceID) {
+	p := c.projects.of(in)
+	if p == nil {
+		return
+	}
+	p.shows += moreSessions
+	if !p.more || len(p.sessions) >= p.shows {
+		c.side.refresh()
+		return
+	}
+	req := agentsapi.ListSessions{Workspace: in, Limit: p.shows}
+	ask(c, func(ctx context.Context) ([]agentsapi.Session, error) {
+		return c.cfg.Service.Sessions(ctx, req)
+	}, func(sessions []agentsapi.Session, err error) {
+		if err != nil {
+			c.failed("agents-read-failed", err, func() { c.more(in) })
+			return
+		}
+		if p := c.projects.of(in); p != nil {
+			p.sessions, p.more = sessions, len(sessions) == req.Limit
+			c.side.refresh()
+		}
+	})
+}
+
+// OnKey is the window's key hook, which hears a key after the widget with the
+// keyboard did.
+func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
+	return keys.OnKey(c.cfg.KeySym, func(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+		c.keymap.PressBesideText(c, r.Focused(), sym, mods)
+	})
+}

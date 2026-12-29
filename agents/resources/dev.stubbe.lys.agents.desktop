@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Lys Agents
+GenericName=Coding Agents
+Comment=Have agents work on your projects
+Exec=lys-agents
+Icon=lys-agents
+Terminal=false
+Categories=Development;
+Keywords=agent;agents;ai;code;coding;assistant;lys;
+StartupNotify=true
+StartupWMClass=dev.stubbe.lys.agents
+Actions=new-session;
+
+[Desktop Action new-session]
+Name=New Session
+Exec=lys-agents --new

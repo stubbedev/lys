@@ -11,12 +11,16 @@ Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/l
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  desktop-file-utils
+Requires:       hicolor-icon-theme
 Recommends:     ca-certificates
 Recommends:     git
 Recommends:     lys-secrets
+Recommends:     vulkan-loader
+Recommends:     mesa-vulkan-drivers
 
 %description
-lys-agents works on the user's projects with a language model: it reads and changes files, runs commands it was allowed to, and keeps every session. lys-agentd owns the sessions and starts when a client connects to its socket; lys-agent asks once from a command line. The models are the ones the launcher of lys is set up with, those of a local Ollama among them.
+lys-agents works on the user's projects with a language model: it reads and changes files, runs commands it was allowed to, and keeps every session. lys-agentd owns the sessions and starts when a client connects to its socket; lys-agents is their window, and lys-agent asks once from a command line. The models are the ones the launcher of lys is set up with, those of a local Ollama among them.
 
 %prep
 %setup -q -n lys-agents-%{version}-%{_arch}-linux
@@ -26,6 +30,14 @@ lys-agents works on the user's projects with a language model: it reads and chan
 %install
 install -D -m 0755 -t %{buildroot}%{_bindir} lys-agentd lys-agent
 install -D -m 0644 -t %{buildroot}%{_userunitdir} lys-agentd.service lys-agentd.socket
+install -D -m 0755 lys-agents %{buildroot}%{_bindir}/lys-agents
+install -D -m 0644 dev.stubbe.lys.agents.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.agents.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.agents.desktop
+install -D -m 0644 lys-agents.service %{buildroot}%{_userunitdir}/lys-agents.service
+install -D -m 0644 dev.stubbe.lys.AgentsClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.AgentsClient1.service
+install -D -m 0644 lys-agents.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-agents.svg
+install -d %{buildroot}%{_datadir}/lys-agents/icons/hicolor/scalable/actions
+install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-agents/icons/hicolor/scalable/actions/
 
 %files
 %license LICENSE copyright
@@ -33,6 +45,12 @@ install -D -m 0644 -t %{buildroot}%{_userunitdir} lys-agentd.service lys-agentd.
 %{_bindir}/lys-agent
 %{_userunitdir}/lys-agentd.service
 %{_userunitdir}/lys-agentd.socket
+%{_bindir}/lys-agents
+%{_datadir}/applications/dev.stubbe.lys.agents.desktop
+%{_userunitdir}/lys-agents.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.AgentsClient1.service
+%{_datadir}/icons/hicolor/scalable/apps/lys-agents.svg
+%{_datadir}/lys-agents
 
 %changelog
 * @DATE@ @MAINTAINER@ - @VERSION@-1

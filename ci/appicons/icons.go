@@ -106,6 +106,10 @@ var icons = []icon{
   <rect x="92" y="100" width="72" height="16" rx="6" {cut}/>
   <rect x="92" y="132" width="72" height="16" rx="6" {cut}/>
   <rect x="92" y="164" width="44" height="16" rx="6" {cut}/>`},
+	{part: "agents", app: "agents/resources/lys-agents.svg", glyph: `
+  <path d="M 72 60 H 184 A 24 24 0 0 1 208 84 V 148 A 24 24 0 0 1 184 172 H 124 L 84 206 V 172 H 72 A 24 24 0 0 1 48 148 V 84 A 24 24 0 0 1 72 60 Z" {fill}/>
+  <path d="M 92 92 L 116 116 L 92 140" {cutline}/>
+  <path d="M 136 140 H 164" {cutline}/>`},
 	{part: "polkit", glyph: `
   <path d="M 128 54 L 192 78 V 126 C 192 162 166 190 128 206 C 90 190 64 162 64 126 V 78 Z" {fill}/>
   <path d="M 98 128 L 120 150 L 160 108" {cutline}/>`},

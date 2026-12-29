@@ -10,6 +10,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [cfg.package];
+    services.dbus.packages = [cfg.package];
     systemd.packages = [cfg.package];
     systemd.user.sockets.lys-agentd.wantedBy = ["sockets.target"];
   };

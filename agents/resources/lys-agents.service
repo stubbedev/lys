@@ -1,0 +1,13 @@
+[Unit]
+Description=lys-agents, the Agents window, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/agents
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.AgentsClient1
+ExecStart=/usr/bin/lys-agents --service
+SyslogIdentifier=lys-agents
+TimeoutStopSec=20
+Slice=app.slice

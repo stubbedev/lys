@@ -7,9 +7,9 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Run every release gate in order: vet, lint, test, race, build. No test
-# reaches the network, a model or the session.
-check: vet lint test race build
+# Run every release gate in order: vet, lint, the FMA check, test, race, build.
+# No test reaches the network, a model or the session.
+check: vet lint no-fused test race build
 
 # Static analysis of every package with go vet.
 vet:
@@ -18,6 +18,10 @@ vet:
 # Lint every package; settings live in .golangci.yml.
 lint: fmt-check
     golangci-lint run
+
+# Fail on any float product fused into an FMA, which rounds differently from amd64.
+no-fused:
+    no-fused
 
 # Run the test suite, or the part of it that scripts/test.sh is told to.
 test:
@@ -38,7 +42,12 @@ build:
 
 # Build the release binaries into dist/, as the archive and the packages ship it.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-agentd ./cmd/lys-agent
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-agentd ./cmd/lys-agent ./cmd/lys-agents
+    mapfile -t icons < resources/icons.txt && go tool install-icons dist/icons/hicolor/scalable/actions "${icons[@]}"
+
+# Run the Agents window.
+run-client *args:
+    go run ./cmd/lys-agents {{ args }}
 
 # Round every float product that reaches an addition or subtraction, as
 # no-fused requires (ci/fusefix), then format every Go source in place.
@@ -62,10 +71,13 @@ archive version arch=arch() dist="dist":
     set -euo pipefail
     staging="lys-agents-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
-    mkdir -p "${staging}"
-    cp "{{ dist }}/lys-agentd" "{{ dist }}/lys-agent" LICENSE packaging/debian/copyright \
+    mkdir -p "${staging}/icons"
+    cp "{{ dist }}/lys-agentd" "{{ dist }}/lys-agent" "{{ dist }}/lys-agents" LICENSE packaging/debian/copyright \
         resources/lys-agentd.service resources/lys-agentd.socket \
+        resources/lys-agents.service resources/dev.stubbe.lys.AgentsClient1.service \
+        resources/dev.stubbe.lys.agents.desktop resources/lys-agents.svg \
         "${staging}/"
+    cp -R "{{ dist }}/icons/hicolor" "${staging}/icons/"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
 
@@ -91,5 +103,16 @@ smoke-test package:
         [[ -f /usr/lib/systemd/user/${unit} ]] || fail "${unit} is missing"
     done
     [[ ! -e /etc/systemd/user/sockets.target.wants/lys-agentd.socket ]] || fail "installing enabled lys-agentd.socket"
+
+    [[ "$(lys-agents --version)" == "lys-agents ${version#lys-agentd }" ]] || fail "lys-agents is of another version than lys-agentd"
+    status=0
+    lys-agents --bogus >/dev/null 2>&1 || status=$?
+    [[ ${status} -eq 2 ]] || fail "lys-agents --bogus exited ${status}, want 2"
+    for file in /usr/lib/systemd/user/lys-agents.service /usr/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service \
+        /usr/share/applications/dev.stubbe.lys.agents.desktop \
+        /usr/share/icons/hicolor/scalable/apps/lys-agents.svg \
+        /usr/share/lys-agents/icons/hicolor/scalable/actions/ld-square-pen-symbolic.svg; do
+        [[ -f ${file} ]] || fail "${file} is missing"
+    done
 
     echo "smoke test: {{ package }} installs and runs"

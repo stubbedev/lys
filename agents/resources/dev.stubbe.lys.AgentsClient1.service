@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.stubbe.lys.AgentsClient1
+Exec=/usr/bin/lys-agents --service
+SystemdService=lys-agents.service

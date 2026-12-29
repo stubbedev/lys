@@ -1,0 +1,114 @@
+window.agents-client {
+  background-color: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.agents-sidebar {
+  background-color: var(--bg-surface-elevated);
+}
+
+.agents-sessions {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+
+.agents-sessions > row {
+  border-radius: var(--rounding-element);
+}
+
+.agents-project {
+  padding: var(--space-sm) var(--space-sm) var(--space-xs);
+}
+
+.agents-toolbar {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.agents-sidebar > .agents-toolbar {
+  border-bottom: none;
+}
+
+.agents-title {
+  font-weight: var(--weight-semibold);
+}
+
+.agents-works {
+  color: var(--fg-muted);
+}
+
+.agents-waits {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+.agents-failed {
+  color: var(--status-error);
+}
+
+.agents-lost {
+  padding: var(--space-sm);
+}
+
+.agents-sidebar-overlay {
+  border-right: 1px solid var(--border-default);
+  box-shadow: var(--shadow);
+}
+
+.agents-sidebar-scrim {
+  background-color: var(--scrim);
+  opacity: 0.5;
+}
+
+.agents-earlier {
+  padding: var(--space-sm);
+}
+
+.agents-chat {
+  background: transparent;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.agents-chat-section {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--rounding-element);
+}
+
+.agents-chat-prompt {
+  background-color: color-mix(in srgb, var(--fg-default) 8%, transparent);
+}
+
+.agents-chat-peer {
+  background-color: color-mix(in srgb, var(--fg-default) 4%, transparent);
+}
+
+.agents-chat-thought,
+.agents-chat-deed,
+.agents-chat-deed-failed {
+  padding: 0 var(--space-md);
+}
+
+.agents-chat-thought-text,
+.agents-chat-deed-text,
+.agents-chat-deed-failed-text {
+  color: var(--fg-muted);
+}
+
+.agents-chat-failed-text {
+  color: var(--status-error);
+}
+
+.agents-chat-code-bar {
+  color: var(--fg-muted);
+}
+
+.agents-chat-code-button {
+  background: transparent;
+  color: var(--fg-muted);
+}
+
+.agents-chat-code-button:hover {
+  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  color: var(--fg-default);
+}

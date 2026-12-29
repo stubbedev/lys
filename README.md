@@ -32,7 +32,7 @@
 | [`calendar/`](calendar) | The events, todos and reminders: their store, sync, invitations and reminders, serving Calendar1, and the Calendar window | `lys-calendar`, `lys-calendar-client` |
 | [`contacts/`](contacts) | The contacts: their store, sync, search and which cards are one person, serving Contacts1 | `lys-contacts` |
 | [`notes/`](notes) | The notes, plain Markdown files: their index, versions and merging, serving Notes1, and the Notes window | `lys-notes`, `lys-notes-client` |
-| [`agents/`](agents) | Coding agents: the service that owns their sessions, models and tools, and a client for scripts | `lys-agents` |
+| [`agents/`](agents) | Coding agents: the service that owns their sessions, models and tools, the Agents window, and a client for scripts | `lys-agentd`, `lys-agents`, `lys-agent` |
 | [`mail/`](mail) | Mail service (IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |
 | [`polkit/`](polkit) | Polkit authentication agent | `lys-polkit` |
 | [`power/`](power) | Adaptive battery charging and power profile switching | `lys-power` |

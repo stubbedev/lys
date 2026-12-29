@@ -40,6 +40,7 @@ var sheetOrder = []string{
 	"components/linkrow.css",
 	"components/calendar/window.css",
 	"components/mail/window.css",
+	"components/agents/window.css",
 	"components/notes/window.css",
 	"modules/cava.css",
 	"modules/code_view.css",

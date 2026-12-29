@@ -47,17 +47,26 @@
       grep -qxF 'ExecStart=${pkg}/bin/lys-agentd' ${units}/lys-agentd.service
       grep -qxF 'ListenStream=%t/lys-agents/service.sock' ${units}/lys-agentd.socket
       if grep -q '^WantedBy=' ${units}/lys-agentd.service; then echo 'lys-agentd.service is installed into a target; only its socket starts it' >&2; exit 1; fi
+      grep -qxF 'Exec=${pkg}/bin/lys-agents --service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service
+      grep -qxF 'SystemdService=lys-agents.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service
+      grep -qxF 'ExecStart=${pkg}/bin/lys-agents --service' ${units}/lys-agents.service
+      if grep -q '^WantedBy=' ${units}/lys-agents.service; then echo 'lys-agents.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
+      grep -qxF 'Exec=lys-agents' ${pkg}/share/applications/dev.stubbe.lys.agents.desktop
+      test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-agents.svg
       touch $out
     '';
 
     checks.hm-module = pkgs.runCommand "lys-agents-hm-module" {} ''
       ${fail (home.xdg.configFile."systemd/user/lys-agentd.service".source != "${units}/lys-agentd.service") "the service is not the package's"}
       ${fail (home.xdg.configFile."systemd/user/sockets.target.wants/lys-agentd.socket".source != "${units}/lys-agentd.socket") "nothing listens on the socket"}
+      ${fail (home.xdg.configFile."systemd/user/lys-agents.service".source != "${units}/lys-agents.service") "the window's unit is not the package's"}
+      ${fail (home.xdg.dataFile."dbus-1/services/dev.stubbe.lys.AgentsClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service") "the window's activation file is not the package's"}
       ${fail (!lib.elem pkg home.home.packages) "lys-agent is not installed"}
       touch $out
     '';
 
     checks.nixos-module = pkgs.runCommand "lys-agents-nixos-module" {} ''
+      ${fail (!lib.elem pkg nixos.services.dbus.packages) "lys-agents is not in services.dbus.packages"}
       ${fail (!lib.elem pkg nixos.systemd.packages) "lys-agents is not in systemd.packages"}
       ${fail (nixos.systemd.user.sockets.lys-agentd.wantedBy != ["sockets.target"]) "nothing listens on the socket"}
       ${fail (!lib.elem pkg nixos.environment.systemPackages) "lys-agent is not installed"}

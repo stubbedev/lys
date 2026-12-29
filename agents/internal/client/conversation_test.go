@@ -1,0 +1,269 @@
+package client
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/lib/diff"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/xkb"
+	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+func prompt(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
+	return agentsapi.MessageAdded{Message: agentsapi.Message{ID: id, Kind: agentsapi.KindPrompt, Parts: parts}}
+}
+
+func answer(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
+	return agentsapi.MessageAdded{Message: agentsapi.Message{ID: id, Kind: agentsapi.KindAnswer, Parts: parts}}
+}
+
+func answered(id agentsapi.MessageID, reason agentsapi.StopReason) agentsapi.What {
+	return agentsapi.MessageFinished{Message: id, Finish: agentsapi.Finish{Reason: reason}}
+}
+
+func results(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
+	return agentsapi.MessageAdded{Message: agentsapi.Message{ID: id, Kind: agentsapi.KindResults, Parts: parts}}
+}
+
+// isolates are the marks that set what a message names apart from its text.
+var isolates = strings.NewReplacer("\u2068", "", "\u2069", "")
+
+// inWords is a view in words, a line for each section: its kind, the line it
+// folds under and what stands below.
+func inWords(v *agentsapi.View) string {
+	var out strings.Builder
+	for _, it := range transcriptItems(v) {
+		s := it.Section()
+		out.WriteString(s.Kind)
+		if s.Tight {
+			out.WriteString("^")
+		}
+		out.WriteString(":")
+		if len(s.Summary) > 0 {
+			out.WriteString(" [" + s.Summary.Text() + "]")
+			if !s.Folded {
+				out.WriteString(" open")
+			}
+		}
+		for _, b := range s.Blocks {
+			switch b := b.(type) {
+			case uidoc.Paragraph:
+				out.WriteString(" " + b.Text.Text())
+			case uidoc.Note:
+				out.WriteString(" (" + b.Text + ")")
+			case uidoc.Code:
+				out.WriteString(" `" + b.Text + "`")
+			case uidoc.Picture:
+				out.WriteString(" picture " + b.Text.Text())
+			case uidoc.Diff:
+				out.WriteString(" diff of " + b.Path)
+			}
+		}
+		out.WriteString("\n")
+	}
+	return isolates.Replace(out.String())
+}
+
+func TestWhatIsSaidShows(t *testing.T) {
+	patch := diff.Lines("a\n", "b\n").Unified(3)
+	shell := agentsapi.Call{ID: "c1", Tool: "shell", Args: "{}"}
+	for _, tc := range []struct {
+		name  string
+		whats []agentsapi.What
+		want  string
+	}{
+		{"nothing", nil, ""},
+		{
+			"a prompt as it was typed",
+			[]agentsapi.What{prompt(1, agentsapi.Text{Text: "do *this*\n```\nx\n```"}, agentsapi.File{Name: "a.png", MIME: mediatype.PNG}, agentsapi.File{Name: "a.txt", MIME: mediatype.Text})},
+			"prompt: do *this* `x`\nprompt: picture a.png\nprompt: (File a.txt)\n",
+		},
+		{"a turn that has not said anything", []agentsapi.What{begins, prompt(1, agentsapi.Text{Text: "hi"})}, "prompt: hi\nstate: (Working)\n"},
+		{
+			"what was thought and said",
+			[]agentsapi.What{begins, answer(2, agentsapi.Reasoning{Text: "hm", Took: 72 * time.Second}, agentsapi.Text{Text: "It **works**"})},
+			"thought: [Thought for 1 min 12 s] hm\nanswer: It works\n",
+		},
+		{"a thought that goes on", []agentsapi.What{begins, answer(2, agentsapi.Reasoning{})}, "thought: [Thinking…]\n"},
+		{
+			"a call that runs",
+			[]agentsapi.What{begins, answer(2, shell), agentsapi.ToolOutput{Call: "c1", Action: "Run make"}, agentsapi.ToolOutput{Call: "c1", Text: strings.Repeat("x\n", 20)}},
+			"deed: [Run make · running] open `" + strings.Repeat("x\n", 9) + "x`\n",
+		},
+		{
+			"a call that is asked about",
+			[]agentsapi.What{begins, answer(2, shell), agentsapi.ToolOutput{Call: "c1", Action: "Run make"}, agentsapi.ApprovalAsked{Approval: agentsapi.Approval{ID: "a", Call: "c1"}}},
+			"deed: [Run make · Waits for you] (There is nothing more to it.)\n",
+		},
+		{"calls that ran", []agentsapi.What{answer(2, shell, agentsapi.Call{ID: "c2", Tool: "edit"}, agentsapi.Call{ID: "c3", Tool: "shell"}), results(3,
+			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "no\n", Detail: agentsapi.Detail{Action: "Run make\nin /tmp", Exit: new(2)}},
+			agentsapi.Result{Call: "c2", Status: agentsapi.StatusOK, Text: "Edited.", Detail: agentsapi.Detail{Action: "Edit a.go", Path: "a.go", Diff: patch, Added: 1, Removed: 1}},
+			agentsapi.Result{Call: "c3", Status: agentsapi.StatusDenied, Text: "Denied.", Detail: agentsapi.Detail{Action: "Run rm", Hooks: []agentsapi.HookRun{{Name: "guard", Outcome: agentsapi.HookRefused, Text: "no rm"}}}},
+		)}, "deed: [Run make · exit status 2] `Run make\nin /tmp` `no`\ndeed^: [Edit a.go · +1 −1] diff of a.go\ndeed^: [Run rm · denied] `Denied.` (The hook guard refused it: no rm)\n"},
+		{
+			"a failure in place of a diff",
+			[]agentsapi.What{answer(2, shell), results(3, agentsapi.Result{Call: "c1", Status: agentsapi.StatusFailed, Text: "Broke.", Detail: agentsapi.Detail{Diff: "what"}})},
+			"deed-failed: [shell · Failed] `what` `Broke.`\n",
+		},
+		{"a call that never ran", []agentsapi.What{answer(2, shell)}, "deed: [shell · did not run] (There is nothing more to it.)\n"},
+		{"an answer that was stopped", []agentsapi.What{answer(2, agentsapi.Text{Text: "So"}), answered(2, agentsapi.StopCancelled)}, "answer: So\nstate: (Stopped)\n"},
+		{
+			"another session",
+			[]agentsapi.What{agentsapi.MessageAdded{Message: agentsapi.Message{ID: 1, Kind: agentsapi.KindPeer, Parts: agentsapi.Parts{agentsapi.Said{By: agentsapi.Peer{Title: "Docs"}, Text: "done"}}}}},
+			"peer: (From the session “Docs”) done\n",
+		},
+		{"what is not the user's to see", []agentsapi.What{agentsapi.MessageAdded{Message: agentsapi.Message{ID: 1, Kind: agentsapi.KindNote, Parts: agentsapi.Parts{agentsapi.Text{Text: "psst"}}}}}, ""},
+		{"a turn that failed", []agentsapi.What{agentsapi.SessionChanged{Session: agentsapi.Session{Failed: agentsapi.Errorf(agentsapi.CodeModel, "overloaded")}}}, "failed: overloaded\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &agentsapi.View{}
+			for i, what := range tc.whats {
+				if err := v.Apply(agentsapi.Event{Cursor: agentsapi.Cursor{Seq: uint64(i + 1)}, What: what}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := inWords(v); got != tc.want {
+				t.Errorf("it shows\n%swant\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func (hs *harness) showsLines(want int) {
+	hs.t.Helper()
+	hs.until("the conversation", func() bool {
+		doc := hs.c.page.talk.lines.View.Document()
+		return doc != nil && doc.Rows() == want
+	})
+}
+
+func TestTheConversationGoesOn(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		two(s)
+		s.happens("s1", prompt(5, agentsapi.Text{Text: "Fix it"}), begins, answer(6, agentsapi.Text{Text: "I "}))
+	}, setup{memory: Remembered{Session: "s1"}})
+	hs.showsLines(2)
+	hs.service.happens("s1", agentsapi.PartGrown{Message: 6, Index: 0, Offset: 2, Text: "look.\n\nIt is broken."})
+	hs.showsLines(3)
+
+	hs.Hold()
+	hs.service.refuse(errors.New("not running"))
+	hs.until("the loss", func() bool { return hs.c.lost != nil })
+	hs.showsLines(3)
+	hs.service.refuse(nil)
+	hs.service.happens("s1", agentsapi.PartGrown{Message: 6, Index: 0, Offset: 22, Text: "\n\nIt works."})
+	hs.Elapse()
+	hs.showsLines(4)
+
+	hs.Do(func() { hs.c.Open("s2") })
+	hs.showsLines(0)
+	hs.service.happens("s2", agentsapi.SessionDeleted{})
+	hs.until("the session to be left", func() bool { return hs.c.open() == "" && hs.c.page.says == pageSaysNoSession })
+}
+
+func TestASessionThatIsGoneIsNotReopened(t *testing.T) {
+	hs := newHarness(t, two, setup{memory: Remembered{Session: "gone"}})
+	hs.until("nothing to be open", func() bool { return hs.c.open() == "" })
+}
+
+func TestWhatWasSaidEarlierIsReadWhenAskedFor(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		two(s)
+		for id := range agentsapi.MessageID(earlierMessages + 3) {
+			s.earlier["s1"] = append(s.earlier["s1"], agentsapi.Message{ID: id + 1, Kind: agentsapi.KindPrompt, Parts: agentsapi.Parts{agentsapi.Text{Text: "more"}}})
+		}
+		s.happens("s1", prompt(100, agentsapi.Text{Text: "last"}))
+	}, setup{memory: Remembered{Session: "s1"}})
+	hs.showsLines(1)
+	more := func() (out bool) {
+		hs.Run(func() { out = hs.c.page.talk.top.Visible() })
+		return out
+	}
+	if !more() {
+		t.Error("nothing offers what was said earlier")
+	}
+	for _, want := range []int{earlierMessages + 1, earlierMessages + 4} {
+		hs.Do(hs.c.page.talk.readEarlier)
+		hs.showsLines(want)
+	}
+	if more() {
+		t.Error("there is nothing earlier, and it is still offered")
+	}
+}
+
+func TestALinkOpensOnlyInTheBrowser(t *testing.T) {
+	hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
+	hs.Run(func() {
+		for _, to := range []string{"file:///etc/hosts", "/bin/true", "https://lys.dev"} {
+			hs.c.page.talk.opens(to)
+		}
+	})
+	if len(hs.Opened) != 1 || hs.Opened[0] != "https://lys.dev" {
+		t.Errorf("opened %q", hs.Opened)
+	}
+}
+
+// talk is a session with one of everything in it.
+func talk(s *served) {
+	desk(s)
+	chart := image.NewNRGBA(image.Rect(0, 0, 360, 120))
+	for x := range 360 {
+		for y := 119; y > 119-(x/40+1)*12; y-- {
+			if x%40 < 30 {
+				chart.Set(x, y, color.NRGBA{R: 0x4c, G: 0x8d, B: 0xd8, A: 0xff})
+			}
+		}
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, chart); err != nil {
+		panic(err)
+	}
+	before := "package tooltip\n\nfunc width(text string, scale float64) int {\n\tw := measure(text)\n\treturn int(w * scale)\n}\n"
+	after := strings.Replace(before, "int(w * scale)", "int(math.Ceil(w * scale))", 1)
+	after = strings.Replace(after, "tooltip\n", "tooltip\n\nimport \"math\"\n", 1)
+	s.happens("l1",
+		prompt(1, agentsapi.Text{Text: "The last letter of a tooltip is cut off at 125 %. Find out why and fix it."}, agentsapi.File{Name: "widths.png", MIME: mediatype.PNG, Data: picture.Bytes()}),
+		answer(2, agentsapi.Reasoning{Text: "Where is the width rounded?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the width is measured."},
+			agentsapi.Call{ID: "c1", Tool: "search"}, agentsapi.Call{ID: "c2", Tool: "read"}, agentsapi.Call{ID: "c3", Tool: "edit"}),
+		results(3,
+			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "tooltip.go:5", Detail: agentsapi.Detail{Action: "Search for scale in ui/tooltip"}},
+			agentsapi.Result{Call: "c2", Status: agentsapi.StatusOK, Text: before, Detail: agentsapi.Detail{Action: "Read ui/tooltip/tooltip.go"}},
+			agentsapi.Result{Call: "c3", Status: agentsapi.StatusOK, Text: "Edited.", Detail: agentsapi.Detail{Action: "Edit ui/tooltip/tooltip.go", Path: "ui/tooltip/tooltip.go", Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1}},
+		),
+		answer(4, agentsapi.Text{Text: "The width was **cut to whole pixels** instead of rounded up:\n\n```go\nreturn int(math.Ceil(w * scale))\n```\n\n- At 100 % nothing changes.\n- At 125 % it is one pixel wider."}, agentsapi.Call{ID: "c4", Tool: "shell"}),
+		agentsapi.ToolOutput{Call: "c4", Action: "Run go test ./ui/tooltip"},
+		agentsapi.ToolOutput{Call: "c4", Text: "=== RUN   TestTheWidthHoldsTheText\n--- PASS: TestTheWidthHoldsTheText (0.01s)\n=== RUN   TestATooltipStaysOnItsOutput\n"},
+	)
+}
+
+func TestTheConversationScrollsByTheKeys(t *testing.T) {
+	hs := newHarness(t, talk, setup{memory: Remembered{Session: "l1"}})
+	hs.until("the conversation", func() bool { return hs.c.page.talk.shown != nil })
+	hs.lay(windowWidth, windowHeight/2)
+	hs.lay(windowWidth, windowHeight/2)
+	hs.Do(hs.c.page.takeKeyboard)
+	if hs.Focused != widget.Widget(hs.c.page.talk.reading) {
+		t.Fatalf("the keyboard is in %T", hs.Focused)
+	}
+	at := func() (y int) {
+		hs.Run(func() { _, y = hs.c.page.talk.lines.View.Scroll().Offset() })
+		return y
+	}
+	end := at()
+	for _, sym := range []xkb.Keysym{xkb.KeyHome, xkb.KeyDown} {
+		hs.key(sym, 0)
+		hs.lay(windowWidth, windowHeight/2)
+	}
+	if y := at(); y <= 0 || y >= end {
+		t.Errorf("a line below the top is at %d of %d", y, end)
+	}
+}

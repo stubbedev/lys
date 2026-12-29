@@ -1,0 +1,6 @@
+ld-folder-open-symbolic
+ld-folder-symbolic
+ld-panel-left-symbolic
+ld-plus-symbolic
+ld-search-symbolic
+ld-square-pen-symbolic

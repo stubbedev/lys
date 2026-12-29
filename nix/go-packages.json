@@ -418,6 +418,7 @@
       "shell/service/dialogqueueipc"
     ],
     "external": [
+      "cmp",
       "context",
       "encoding/json",
       "errors",
@@ -436,6 +437,11 @@
     "testExternal": [
       "reflect",
       "testing"
+    ]
+  },
+  "agents/agentsapp": {
+    "imports": [
+      "lib/dbusx"
     ]
   },
   "agents/agentsock": {
@@ -597,6 +603,29 @@
       "testing"
     ]
   },
+  "agents/cmd/lys-agents": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/client",
+      "desktop/appcli",
+      "desktop/gcpolicy"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "path/filepath",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing"
+    ]
+  },
   "agents/daemon": {
     "imports": [
       "accounts/credential",
@@ -687,6 +716,115 @@
     "testExternal": [
       "reflect",
       "testing"
+    ]
+  },
+  "agents/internal/client": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsapp",
+      "agents/agentsock",
+      "agents/internal/client/clientbus",
+      "agents/internal/client/locale",
+      "desktop/appcli",
+      "desktop/config",
+      "desktop/htmlview",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/resources/symbolic",
+      "desktop/shell/apphost",
+      "desktop/shell/apptheme",
+      "desktop/shell/keymap",
+      "desktop/shell/offloop",
+      "desktop/shell/preview",
+      "desktop/shell/remember",
+      "desktop/shell/transcript",
+      "desktop/shell/widgets",
+      "desktop/spawn",
+      "desktop/styling",
+      "desktop/terminal",
+      "desktop/tokens",
+      "lib/dbusx",
+      "lib/diff",
+      "lib/mediatype",
+      "lib/render",
+      "lib/urischeme",
+      "lib/xdg",
+      "lib/xkb",
+      "shell/shell/keys",
+      "ui/app",
+      "ui/document",
+      "ui/transfer",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "log",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/desktopentry",
+      "desktop/resources/symbolic/symbolictest",
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "lib/logtest",
+      "lib/testhome",
+      "lib/waittest",
+      "shell/shell/filebrowser/browsertest",
+      "ui/anim"
+    ],
+    "testExternal": [
+      "bytes",
+      "image",
+      "image/color",
+      "image/png",
+      "maps",
+      "testing"
+    ]
+  },
+  "agents/internal/client/clientbus": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsapp",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "path/filepath",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
+  "agents/internal/client/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "agents/internal/client/locale/locales"
     ]
   },
   "agents/internal/locale": {
@@ -8061,6 +8199,26 @@
       "testing"
     ]
   },
+  "desktop/shell/transcript": {
+    "imports": [
+      "desktop/feed",
+      "desktop/resources/symbolic",
+      "desktop/shell/preview",
+      "lib/render",
+      "ui/document"
+    ],
+    "external": [
+      "context",
+      "image",
+      "reflect",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "maps",
+      "testing"
+    ]
+  },
   "desktop/shell/treetest": {
     "imports": [
       "desktop/icons",
@@ -8187,6 +8345,7 @@
       "lib/render",
       "lib/waittest",
       "lib/xkb",
+      "ui/anim",
       "ui/app",
       "ui/widget"
     ],
@@ -15636,6 +15795,7 @@
   },
   "lib/urischeme": {
     "external": [
+      "slices",
       "strings"
     ],
     "testExternal": [
@@ -25280,6 +25440,7 @@
       "desktop/shell/layers",
       "desktop/shell/preview",
       "desktop/shell/reveal",
+      "desktop/shell/transcript",
       "desktop/shell/widgets",
       "desktop/spawn",
       "desktop/styling",
@@ -25323,7 +25484,6 @@
       "log",
       "math",
       "path/filepath",
-      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -25364,6 +25524,7 @@
       "net/http",
       "net/url",
       "os",
+      "reflect",
       "runtime",
       "testing"
     ]
@@ -27179,6 +27340,7 @@
   "ui/democlient": {},
   "ui/document": {
     "imports": [
+      "lib/diff",
       "lib/render",
       "ui/anim",
       "ui/highlight",

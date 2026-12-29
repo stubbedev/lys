@@ -1,0 +1,361 @@
+package client
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"log"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+// now is a Tuesday.
+var now = time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+
+// events are those of a topic.
+type events struct {
+	all  []agentsapi.Event
+	news chan struct{}
+}
+
+// served is a service that holds its sessions in memory, and refuses what it is
+// told to.
+type served struct {
+	mu         sync.Mutex
+	workspaces []agentsapi.Workspace
+	views      map[agentsapi.SessionID]*agentsapi.View
+	// earlier are the messages before those of a view.
+	earlier  map[agentsapi.SessionID][]agentsapi.Message
+	topics   map[agentsapi.Topic]*events
+	activity agentsapi.Activity
+	begun    int
+	// refused fails every request.
+	refused error
+	lists   []agentsapi.ListSessions
+}
+
+func newServed() *served {
+	return &served{earlier: map[agentsapi.SessionID][]agentsapi.Message{}, views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
+}
+
+const life = "l"
+
+func (s *served) topic(t agentsapi.Topic) *events {
+	if s.topics[t] == nil {
+		s.topics[t] = &events{news: make(chan struct{})}
+	}
+	return s.topics[t]
+}
+
+func (s *served) refuse(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refused = err
+	for _, of := range s.topics {
+		close(of.news)
+		of.news = make(chan struct{})
+	}
+}
+
+// happens has something happen in a session, new with a SessionChanged.
+func (s *served) happens(id agentsapi.SessionID, whats ...agentsapi.What) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, what := range whats {
+		if s.views[id] == nil {
+			s.views[id] = &agentsapi.View{Cursor: agentsapi.Cursor{Life: life}}
+		}
+		if err := s.views[id].Apply(s.publish(agentsapi.TopicOf(id), id, what)); err != nil {
+			panic(err)
+		}
+		if agentsapi.ForAllSessions(what) {
+			s.activity.Apply(s.publish(agentsapi.AllSessions, id, what))
+		}
+	}
+}
+
+func (s *served) publish(t agentsapi.Topic, id agentsapi.SessionID, what agentsapi.What) agentsapi.Event {
+	of := s.topic(t)
+	e := agentsapi.Event{Cursor: agentsapi.Cursor{Life: life, Seq: uint64(len(of.all) + 1)}, Session: id, Time: now, What: what}
+	of.all = append(of.all, e)
+	close(of.news)
+	of.news = make(chan struct{})
+	return e
+}
+
+func (s *served) Follow(ctx context.Context, f agentsapi.Follow, deliver func(agentsapi.Event) error) error {
+	at := f.After.Seq
+	for {
+		s.mu.Lock()
+		of, refused := s.topic(f.Topic), s.refused
+		news, next := of.news, slices.Clone(of.all[at:])
+		s.mu.Unlock()
+		if refused != nil {
+			return refused
+		}
+		for _, e := range next {
+			if err := deliver(e); err != nil {
+				return err
+			}
+			at = e.Cursor.Seq
+		}
+		if len(next) > 0 {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-news:
+		}
+	}
+}
+
+func (s *served) Activity(context.Context, agentsapi.None) (agentsapi.Activity, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cursor := agentsapi.Cursor{Life: life, Seq: s.activity.Cursor.Seq}
+	return agentsapi.Activity{Cursor: cursor, Sessions: maps.Clone(s.activity.Sessions)}, s.refused
+}
+
+func (s *served) Snapshot(_ context.Context, id agentsapi.SessionID) (agentsapi.View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.views[id]
+	if v == nil || v.Deleted {
+		return agentsapi.View{}, cmp.Or[error](s.refused, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no session %q", id))
+	}
+	view := v.Clone()
+	view.Earlier = len(s.earlier[id]) > 0
+	return view, s.refused
+}
+
+func (s *served) Messages(_ context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := s.earlier[req.Session]
+	before := slices.IndexFunc(all, func(m agentsapi.Message) bool { return m.ID >= req.Before })
+	if before < 0 {
+		before = len(all)
+	}
+	return slices.Clone(all[max(0, before-req.Limit):before]), s.refused
+}
+
+func (s *served) Workspaces(context.Context, agentsapi.None) ([]agentsapi.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.workspaces), s.refused
+}
+
+func (s *served) OpenWorkspace(_ context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.HasSuffix(req.Root, ".txt") {
+		return agentsapi.Workspace{}, agentsapi.Errorf(agentsapi.CodeInvalid, "%s is no directory", req.Root)
+	}
+	return s.opened(req.Root), s.refused
+}
+
+// opened is the workspace at root, whose id is the name of its folder.
+func (s *served) opened(root string) agentsapi.Workspace {
+	i := slices.IndexFunc(s.workspaces, func(w agentsapi.Workspace) bool { return w.Root == root })
+	if i < 0 {
+		w := agentsapi.Workspace{ID: agentsapi.WorkspaceID(root), Root: root, Opened: now}
+		s.workspaces = slices.Insert(s.workspaces, 0, w)
+		return w
+	}
+	return s.workspaces[i]
+}
+
+func (s *served) CreateSession(_ context.Context, req agentsapi.NewSession) (agentsapi.Session, error) {
+	s.mu.Lock()
+	refused := s.refused
+	s.begun++
+	id := agentsapi.SessionID(fmt.Sprint("new", s.begun))
+	s.mu.Unlock()
+	if refused != nil {
+		return agentsapi.Session{}, refused
+	}
+	created := agentsapi.Session{ID: id, Workspace: req.Workspace, Created: now, Updated: now}
+	s.happens(id, agentsapi.SessionChanged{Session: created})
+	return created, nil
+}
+
+func (s *served) Sessions(_ context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lists = append(s.lists, req)
+	var out []agentsapi.Session
+	for _, v := range s.views {
+		one := v.Session
+		if one.Parent == "" && (req.Workspace == "" || one.Workspace == req.Workspace) && strings.Contains(strings.ToLower(one.Title), strings.ToLower(req.Title)) {
+			out = append(out, one)
+		}
+	}
+	slices.SortFunc(out, func(a, b agentsapi.Session) int {
+		if c := b.Updated.Compare(a.Updated); c != 0 {
+			return c
+		}
+		return strings.Compare(string(a.ID), string(b.ID))
+	})
+	return out[:min(len(out), req.Limit)], s.refused
+}
+
+func (s *served) FindSession(_ context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, v := range s.views {
+		if strings.HasPrefix(string(id), req.Prefix) {
+			return v.Session, nil
+		}
+	}
+	return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no session %q", req.Prefix)
+}
+
+// has puts a session there that was worked in some time ago.
+func (s *served) has(root string, id agentsapi.SessionID, title string, ago time.Duration, whats ...agentsapi.What) {
+	s.mu.Lock()
+	in := s.opened(root)
+	s.mu.Unlock()
+	at := now.Add(-ago)
+	s.happens(id, agentsapi.SessionChanged{Session: agentsapi.Session{ID: id, Workspace: in.ID, Title: title, Context: 1, Created: at, Updated: at}})
+	s.happens(id, whats...)
+}
+
+func (s *served) session(id agentsapi.SessionID, change func(*agentsapi.Session)) {
+	s.mu.Lock()
+	next := s.views[id].Session
+	s.mu.Unlock()
+	change(&next)
+	s.happens(id, agentsapi.SessionChanged{Session: next})
+}
+
+// harness is the client in a window over a service.
+type harness struct {
+	*windowtest.Host
+	t       *testing.T
+	c       *Client
+	service *served
+	surface *windowtest.Surface
+	logged  *logtest.Log
+	// copied is what was put on the clipboard.
+	copied []transfer.Content
+	// chosen is the folder that is chosen when one is asked for.
+	chosen string
+}
+
+func (hs *harness) ChooseFolder(_ string, chose func(string)) { chose(hs.chosen) }
+
+func (hs *harness) Copy(content transfer.Content) error {
+	hs.copied = append(hs.copied, content)
+	return nil
+}
+
+type setup struct {
+	style  func(*config.StylingConfig)
+	memory Remembered
+}
+
+func newHarness(t *testing.T, fill func(*served), s setup) *harness {
+	t.Helper()
+	conf := config.Defaults()
+	conf.Animations.Enabled = false
+	if s.style != nil {
+		s.style(&conf.Styling)
+	}
+	theme := apptheme.New(conf)
+	hs := &harness{t: t, logged: &logtest.Log{}, service: newServed()}
+	fill(hs.service)
+	hs.Host = windowtest.New(t, theme.Sheet, func() { hs.c.Close() })
+	memory := remember.In[Remembered](t.TempDir())
+	if err := memory.Keep(s.memory); err != nil {
+		t.Fatal(err)
+	}
+	look := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}
+	hs.Run(func() {
+		hs.c = New(Config{
+			Metrics: look, Host: hs, Service: hs.service, Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Zone: time.UTC, Pictures: preview.Sources{MIME: browsertest.MIME(t), Pictures: preview.NewPictures(preview.PictureBudget)}, Home: "/home/user", Now: func() time.Time { return now }, Environ: func() []string { return nil }, Log: log.New(hs.logged, "", 0), Memory: memory,
+		})
+	})
+	hs.surface = hs.Surface(hs.c.Root())
+	hs.Run(hs.c.Start)
+	hs.until("the projects are read", func() bool { return hs.c.read || hs.c.lost != nil })
+	return hs
+}
+
+// until waits for what the service tells beside the loop to have come.
+func (hs *harness) until(what string, done func() bool) {
+	hs.t.Helper()
+	waittest.Until(hs.t, func() (ok bool) {
+		hs.Run(func() { ok = done() })
+		return ok
+	}, what)
+}
+
+// lay lays the window out at a size.
+func (hs *harness) lay(w, h int) {
+	hs.Run(func() { widget.ArrangeOwn(hs.c.Root(), render.Rect{W: w, H: h}) })
+}
+
+// key presses sym with the keyboard where the client put it.
+func (hs *harness) key(sym xkb.Keysym, mods app.Mods) {
+	hs.t.Helper()
+	hs.Key(hs.c.Root(), hs.Focused, hs.c.OnKey(), sym, mods)
+}
+
+// side is the sidebar in words: a project with its rows, each with what it says
+// at its end when that is no time.
+func (hs *harness) side() string {
+	var out []string
+	hs.Run(func() {
+		last := agentsapi.WorkspaceID("")
+		for _, r := range hs.c.side.rows {
+			if r.project != last {
+				out, last = append(out, r.heading+":"), r.project
+			}
+			row := r.title
+			if text, _ := r.status(); text != r.when {
+				row += " (" + text + ")"
+			}
+			if r.kind == rowSession && r.session == hs.c.open() {
+				row = "*" + row
+			}
+			out = append(out, row)
+		}
+	})
+	return strings.Join(out, " | ")
+}
+
+func (hs *harness) lists(want string) {
+	hs.t.Helper()
+	waittest.UntilShowing(hs.t, func() bool { return hs.side() == want }, "the sidebar with "+want, hs.side)
+}
+
+func home(name string) string { return filepath.Join("/home/user", name) }

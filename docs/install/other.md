@@ -80,6 +80,7 @@ go install github.com/stubbedev/lys/notes/cmd/lys-notes@latest
 go install github.com/stubbedev/lys/notes/cmd/lys-notes-client@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agentd@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agent@latest
+go install github.com/stubbedev/lys/agents/cmd/lys-agents@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail-body@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail-client@latest
