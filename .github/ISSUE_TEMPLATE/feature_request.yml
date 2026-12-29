@@ -47,6 +47,7 @@ body:
               - "File manager (lys-files)"
               - "Accounts and sign-ins (lys-accounts)"
               - "Calendars, todos and reminders (lys-calendar)"
+              - "Coding agents (lys-agents)"
               - "Mail service and mail client (lys-mail)"
               - "Command line (lysctl)"
               - "MCP server (lys-mcp)"

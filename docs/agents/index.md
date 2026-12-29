@@ -1,0 +1,78 @@
+# Agents
+
+Coding agents work on a project with a language model: they read and change its
+files, run commands and keep every session. The service and a command for
+scripts are here; the terminal client and the window are not finished yet.
+
+- [How it works](/agents/how-it-works): the service, what is asked about, what is stored
+
+## Choose a model
+
+The agents use the providers of the launcher: add one on the **AI** page of
+[Settings](/settings/) or in the config, as [AI chat](/shell/guide/launcher-ai#ai)
+says. A key of a provider is read from the [Secret Service](/secrets/). A model
+in Ollama needs none.
+
+## Ask from a script
+
+```sh
+lys-agent run "Why does the build fail?"
+git diff | lys-agent run -q "Write a commit message for this"
+```
+
+| Option | What it does |
+| --- | --- |
+| `-C directory` | Works in this directory instead of the current one |
+| `-m provider/model` | Asks this model |
+| `-reasoning-effort effort` | How much the model thinks |
+| `-s id` | Goes on with a session; the beginning of its id is enough |
+| `-q` | Prints only the last answer |
+| `-json` | Prints one JSON object a line: text, tool calls, results, usage and the outcome |
+| `-approve-all` | Allows every tool call without asking |
+
+Nobody is there to answer a question in a script, so a call that needs an
+approval is denied. `-approve-all` allows all of them: the model can then run any
+command as you.
+
+## What it may do
+
+Reading files, changing those of the project and commands that only read run at
+once. Everything else is asked about, and you allow it once, for the session or
+for good. What you allow or deny
+for good is a rule of [MCP](/mcp/), and a rule there holds for the agents too:
+
+```yaml
+mcp:
+  confirm: [agent_write]
+  deny:
+    tools: ["agent_shell_sudo_*"]
+```
+
+These ask before every change of a file, and never run `sudo`.
+
+## Running it
+
+lys-agents comes with [the whole desktop](/install/). systemd listens on the
+socket of the service and starts it when a client connects.
+
+::: code-group
+
+```nix [NixOS]
+{
+  imports = [inputs.lys.nixosModules.lys-agents];
+  services.lys-agents.enable = true;
+}
+```
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-agents];
+  services.lys-agents.enable = true;
+}
+```
+
+```sh [Debian, Fedora]
+systemctl --user enable --now lys-agentd.socket
+```
+
+:::

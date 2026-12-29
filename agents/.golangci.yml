@@ -76,3 +76,5 @@ formatters:
         - localmodule
   exclusions:
     generated: lax
+    paths:
+      - third_party/

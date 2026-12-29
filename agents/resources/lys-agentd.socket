@@ -1,0 +1,11 @@
+[Unit]
+Description=Socket of the coding agents of lys
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/agents
+
+[Socket]
+ListenStream=%t/lys-agents/service.sock
+DirectoryMode=0700
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

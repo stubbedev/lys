@@ -1,0 +1,67 @@
+{
+  self,
+  inputs,
+  ...
+}: {
+  perSystem = {
+    lib,
+    pkgs,
+    ...
+  }: let
+    pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-agents;
+    units = "${pkg}/lib/systemd/user";
+    home =
+      (inputs.home-manager.lib.homeManagerConfiguration {
+        inherit pkgs;
+        modules = [
+          self.homeModules.lys-agents
+          {
+            home = {
+              username = "u";
+              homeDirectory = "/home/u";
+              stateVersion = "25.11";
+            };
+            services.lys-agents.enable = true;
+          }
+        ];
+      }).config;
+    nixos =
+      (inputs.nixpkgs.lib.nixosSystem {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        modules = [
+          self.nixosModules.lys-agents
+          {
+            services.lys-agents.enable = true;
+            boot.loader.grub.enable = false;
+            fileSystems."/" = {
+              device = "none";
+              fsType = "tmpfs";
+            };
+            system.stateVersion = "25.11";
+          }
+        ];
+      }).config;
+    fail = cond: message: lib.optionalString cond "echo ${lib.escapeShellArg message} >&2; exit 1";
+  in {
+    checks.package = pkgs.runCommand "lys-agents-package" {} ''
+      grep -qxF 'ExecStart=${pkg}/bin/lys-agentd' ${units}/lys-agentd.service
+      grep -qxF 'ListenStream=%t/lys-agents/service.sock' ${units}/lys-agentd.socket
+      if grep -q '^WantedBy=' ${units}/lys-agentd.service; then echo 'lys-agentd.service is installed into a target; only its socket starts it' >&2; exit 1; fi
+      touch $out
+    '';
+
+    checks.hm-module = pkgs.runCommand "lys-agents-hm-module" {} ''
+      ${fail (home.xdg.configFile."systemd/user/lys-agentd.service".source != "${units}/lys-agentd.service") "the service is not the package's"}
+      ${fail (home.xdg.configFile."systemd/user/sockets.target.wants/lys-agentd.socket".source != "${units}/lys-agentd.socket") "nothing listens on the socket"}
+      ${fail (!lib.elem pkg home.home.packages) "lys-agent is not installed"}
+      touch $out
+    '';
+
+    checks.nixos-module = pkgs.runCommand "lys-agents-nixos-module" {} ''
+      ${fail (!lib.elem pkg nixos.systemd.packages) "lys-agents is not in systemd.packages"}
+      ${fail (nixos.systemd.user.sockets.lys-agentd.wantedBy != ["sockets.target"]) "nothing listens on the socket"}
+      ${fail (!lib.elem pkg nixos.environment.systemPackages) "lys-agent is not installed"}
+      touch $out
+    '';
+  };
+}

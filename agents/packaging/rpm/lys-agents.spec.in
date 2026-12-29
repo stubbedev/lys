@@ -1,0 +1,39 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-agents
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Coding agents of the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/agents
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-agents-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  systemd-rpm-macros
+Recommends:     ca-certificates
+Recommends:     git
+Recommends:     lys-secrets
+
+%description
+lys-agents works on the user's projects with a language model: it reads and changes files, runs commands it was allowed to, and keeps every session. lys-agentd owns the sessions and starts when a client connects to its socket; lys-agent asks once from a command line. The models are the ones the launcher of lys is set up with, those of a local Ollama among them.
+
+%prep
+%setup -q -n lys-agents-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 -t %{buildroot}%{_bindir} lys-agentd lys-agent
+install -D -m 0644 -t %{buildroot}%{_userunitdir} lys-agentd.service lys-agentd.socket
+
+%files
+%license LICENSE copyright
+%{_bindir}/lys-agentd
+%{_bindir}/lys-agent
+%{_userunitdir}/lys-agentd.service
+%{_userunitdir}/lys-agentd.socket
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release

@@ -1,7 +1,7 @@
 {lib, ...}: let
   root = ../.;
   inRoot = rel: root + "/${rel}";
-  components = ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "accounts" "calendar" "mail" "splash" "mcp" "ctl"];
+  components = ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "accounts" "calendar" "agents" "mail" "splash" "mcp" "ctl"];
   tracked = lib.fileset.gitTracked root;
   docsReadByTests = map inRoot (
     lib.filter (lib.hasPrefix "docs/") (

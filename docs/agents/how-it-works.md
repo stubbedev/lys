@@ -1,0 +1,44 @@
+# How it works
+
+`lys-agentd` owns every session: it talks to the models, runs the tools, asks
+what has to be asked and stores what was said. Clients show it and may come and
+go; an answer goes on without them.
+
+The package installs:
+
+| File | What it does |
+| --- | --- |
+| `lys-agentd` | The service |
+| `lys-agent` | Asks once, for scripts |
+| `lys-agentd.socket` | The systemd user unit that listens on `$XDG_RUNTIME_DIR/lys-agents/service.sock` |
+| `lys-agentd.service` | The unit the socket starts |
+
+Only processes of the same user are heard on the socket. `agents/agentsapi` is
+the contract and `agents/agentsock` its client in Go.
+
+## Commands
+
+A command has the environment its client had when it opened the project, so a
+development shell or `direnv` holds for it. A command line is read before it
+runs. It runs at once when each program in it is known to only read, with flags
+and operands that are listed for it in `agents/tool/shell`. A flag that is not
+listed, a wildcard that could become one, a variable that is set or a file that is
+written makes it a question.
+
+What can be allowed for good is as narrow as the command: `git commit` allows
+`agent_shell_git_commit`, not all of git. For a program that runs others, as
+`python`, `make` or `find -exec`, only the same text in the same directory can be
+allowed.
+
+A file below `.git` is asked about each time, as git runs what some of them name.
+
+Of what a command writes, the first 6,000 bytes and the last 128 KiB are held in
+memory, up to 64 MiB are kept in a file, and the model reads at most 30,000 bytes
+at once. The memory and time of the command itself are not limited.
+
+## What is stored
+
+Sessions, messages, usage and the prompts that wait are in one SQLite database
+below `$XDG_DATA_HOME/lys-agents`. A prompt is stored before it is accepted. When
+the service ends while prompts wait, they are shown again afterwards, and go on
+with the next prompt or an empty one; nothing is sent to a model by itself.

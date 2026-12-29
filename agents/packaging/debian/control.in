@@ -1,0 +1,26 @@
+Source: lys-agents
+Section: devel
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/agents
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/agents
+
+Package: lys-agents
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Recommends:
+ ca-certificates,
+ git,
+ lys-secrets
+Description: coding agents of the lys desktop
+ lys-agents works on the user's projects with a language model: it reads and
+ changes files, runs commands it was allowed to, and keeps every session.
+ lys-agentd owns the sessions and starts when a client connects to its socket;
+ lys-agent asks once from a command line. The models are the ones the launcher
+ of lys is set up with, those of a local Ollama among them.

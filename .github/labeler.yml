@@ -42,6 +42,10 @@
     - changed-files:
           - any-glob-to-any-file: "calendar/**"
 
+"component:agents":
+    - changed-files:
+          - any-glob-to-any-file: "agents/**"
+
 "component:mail":
     - changed-files:
           - any-glob-to-any-file: "mail/**"

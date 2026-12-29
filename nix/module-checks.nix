@@ -111,6 +111,7 @@
       secrets = config.services.lys-secrets.enable;
       accounts = config.services.lys-accounts.enable;
       calendar = config.services.lys-calendar.enable;
+      agents = config.services.lys-agents.enable;
       mail = config.services.lys-mail.enable;
       splash = config.boot.lys-splash.enable;
       ctl = config.programs.lys-ctl.enable;
@@ -122,6 +123,7 @@
       ctl = config.programs.lys-ctl.enable;
       accounts = config.services.lys-accounts.enable;
       calendar = config.services.lys-calendar.enable;
+      agents = config.services.lys-agents.enable;
       mail = config.services.lys-mail.enable;
       files = config.programs.lys-files.enable && config.programs.lys-files.defaultApplication;
       viewer = config.programs.lys-viewer.enable && config.programs.lys-viewer.defaultApplication;

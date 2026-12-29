@@ -78,6 +78,7 @@ Each app's page has its options:
 | lys-splash | NixOS | [Install](/splash/guide/install#nixos) |
 | lys-accounts | NixOS, home-manager | [Running it](/accounts/#running-it) |
 | lys-calendar | NixOS, home-manager | [Running it](/calendar/#running-it) |
+| lys-agents | NixOS, home-manager | [Running it](/agents/#running-it) |
 | lys-mail | NixOS, home-manager | [Running it](/mail/#running-it) |
 | lys-viewer | home-manager | [Default applications](#default-applications) |
 | lys-files | NixOS, home-manager | [Default applications](#default-applications) |
@@ -86,9 +87,9 @@ Each app's page has its options:
 
 | Output | What it is |
 | --- | --- |
-| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-accounts`, `lys-calendar`, `lys-mail`, `lys-splash` |
-| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-accounts, lys-calendar, lys-mail and lys-splash |
-| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files, lys-accounts, lys-calendar and lys-mail |
+| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-accounts`, `lys-calendar`, `lys-agents`, `lys-mail`, `lys-splash` |
+| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-accounts, lys-calendar, lys-agents, lys-mail and lys-splash |
+| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files, lys-accounts, lys-calendar, lys-agents and lys-mail |
 | `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
 | `overlays.default` | Adds every lys package to `pkgs` |
 

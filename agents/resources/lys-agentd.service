@@ -1,0 +1,13 @@
+[Unit]
+Description=Coding agents of lys, started when a client connects
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/agents
+Requires=lys-agentd.socket
+After=lys-agentd.socket
+
+[Service]
+ExecStart=/usr/bin/lys-agentd
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+OOMPolicy=continue
+Slice=app.slice

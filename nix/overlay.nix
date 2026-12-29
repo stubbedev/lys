@@ -12,6 +12,7 @@
       lys-secrets = null;
       lys-accounts = null;
       lys-calendar = null;
+      lys-agents = null;
       lys-mail = null;
       lys-splash = null;
     };

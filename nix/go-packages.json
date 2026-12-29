@@ -388,6 +388,529 @@
       "testing"
     ]
   },
+  "agents/agentsapi": {
+    "imports": [
+      "desktop/config",
+      "shell/service/dialogqueueipc"
+    ],
+    "external": [
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "maps",
+      "slices",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "reflect",
+      "strings",
+      "testing"
+    ]
+  },
+  "agents/agentsock": {
+    "imports": [
+      "agents/agentsapi",
+      "lib/usersock",
+      "lib/xdg"
+    ],
+    "external": [
+      "bufio",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "net",
+      "runtime/debug",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/sockdir",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "reflect",
+      "strings",
+      "testing"
+    ]
+  },
+  "agents/approval": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/tool",
+      "ctl/op",
+      "lib/xdg",
+      "mcp",
+      "mcp/toollist"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "slices"
+    ],
+    "testImports": [
+      "agents/tool/shell",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "strings",
+      "testing",
+      "time"
+    ]
+  },
+  "agents/cmd/lys-agent": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsock",
+      "desktop/config",
+      "lib/buildinfo",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "encoding/json",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "os",
+      "os/signal",
+      "path/filepath",
+      "slices",
+      "strings",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "agents/daemon",
+      "agents/model",
+      "agents/model/modeltest",
+      "desktop/identity",
+      "lib/sockdir",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "net/http/httptest",
+      "sync",
+      "testing"
+    ]
+  },
+  "agents/cmd/lys-agentd": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsock",
+      "agents/daemon",
+      "lib/buildinfo",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "log",
+      "os",
+      "os/signal",
+      "syscall"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
+    ]
+  },
+  "agents/daemon": {
+    "imports": [
+      "agents/agentsock",
+      "agents/approval",
+      "agents/models",
+      "agents/prompt",
+      "agents/session",
+      "agents/store",
+      "agents/tool",
+      "agents/tool/dialog",
+      "agents/tool/files",
+      "agents/tool/shell",
+      "desktop/config",
+      "lib/dbusx",
+      "lib/posixsh",
+      "lib/third_party/godbus",
+      "lib/usersock",
+      "lib/xdg",
+      "mcp",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "errors",
+      "fmt",
+      "path/filepath",
+      "runtime",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/sockdir",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os",
+      "testing"
+    ]
+  },
+  "agents/internal/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "agents/internal/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "agents/model": {
+    "imports": [
+      "agents/agentsapi",
+      "desktop/config",
+      "lib/backoff",
+      "lib/endpoint",
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "context",
+      "crypto/rand",
+      "crypto/sha256",
+      "encoding/base64",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "maps",
+      "net",
+      "net/http",
+      "net/url",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "reflect",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "agents/model/modeltest": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/model"
+    ],
+    "external": [
+      "context",
+      "encoding/json",
+      "fmt",
+      "io",
+      "net/http",
+      "slices",
+      "strings",
+      "sync"
+    ]
+  },
+  "agents/models": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/model",
+      "desktop/config",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "net/http",
+      "net/http/httptest",
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/prompt": {
+    "external": [
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/posixsh",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "agents/session": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/approval",
+      "agents/model",
+      "agents/prompt",
+      "agents/store",
+      "agents/tool",
+      "lib/atomicfile"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "crypto/sha256",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "maps",
+      "net/http",
+      "os",
+      "path/filepath",
+      "runtime/debug",
+      "slices",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "agents/model/modeltest",
+      "lib/mediatype",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "math/rand/v2",
+      "reflect",
+      "strconv",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "agents/store": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/model",
+      "lib/sqlitedb",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/sqlitedb/sqlitedbtest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "reflect",
+      "strconv",
+      "testing"
+    ]
+  },
+  "agents/tool": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/model",
+      "ctl/op",
+      "lib/jsontype",
+      "mcp"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "reflect",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "agents/tool/dialog": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/tool",
+      "desktop/i18n"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "errors",
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/tool/files": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/model",
+      "agents/tool",
+      "ctl/op",
+      "desktop/i18n",
+      "lib/atomicfile",
+      "lib/diff",
+      "lib/filemagic",
+      "lib/gitignore",
+      "lib/kernfs",
+      "lib/xdg",
+      "mcp"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "cmp",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "io/fs",
+      "net/http",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "image",
+      "image/png",
+      "testing"
+    ]
+  },
+  "agents/tool/shell": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/tool",
+      "agents/tool/files",
+      "ctl/op",
+      "desktop/config",
+      "desktop/i18n",
+      "lib/posixsh",
+      "lib/xdg"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings",
+      "sync",
+      "syscall",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "io/fs",
+      "maps",
+      "math/rand/v2",
+      "testing"
+    ]
+  },
   "calendar/calendarapi": {
     "imports": [
       "lib/dbusx",
@@ -8305,6 +8828,23 @@
       "testing"
     ]
   },
+  "lib/gitignore": {
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io/fs",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/glibclocale": {
     "imports": [
       "lib/assetfile",
@@ -9070,6 +9610,7 @@
     ],
     "testImports": [
       "lib/itemsync/itemsynctest",
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -11285,12 +11826,19 @@
       "modernc.org/sqlite",
       "net/url",
       "os",
-      "path/filepath"
+      "path/filepath",
+      "strings"
     ],
     "testImports": [
       "lib/testbuild"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/sqlitedb/sqlitedbtest": {
+    "external": [
+      "database/sql",
       "strings",
       "testing"
     ]
@@ -13450,15 +13998,18 @@
       "net",
       "os",
       "path/filepath",
+      "strconv",
       "sync",
       "time"
     ],
     "testImports": [
+      "lib/posixsh",
       "lib/sockdir",
       "lib/testhome"
     ],
     "testExternal": [
       "io",
+      "os/exec",
       "slices",
       "sync/atomic",
       "testing"
@@ -15617,6 +16168,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testbuild",
       "mail/store/sqlcount"
     ],
@@ -15915,7 +16467,8 @@
       "math/rand/v2",
       "regexp",
       "syscall",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "mcp/cmd/lys-mcp": {
@@ -19768,6 +20321,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testbuild",
       "lib/waittest"
     ],
@@ -19896,6 +20450,7 @@
     "imports": [
       "desktop/feed",
       "lib/dirent",
+      "lib/gitignore",
       "lib/intconv",
       "lib/recentfiles"
     ],
@@ -20441,6 +20996,8 @@
   },
   "shell/service/launcher/search": {
     "imports": [
+      "agents/agentsapi",
+      "agents/model",
       "calendar/calendarapi",
       "desktop/colorformat",
       "desktop/config",
@@ -20467,7 +21024,6 @@
       "desktop/strftime",
       "lib/atomicfile",
       "lib/dbusx",
-      "lib/endpoint",
       "lib/fileuri",
       "lib/i18n",
       "lib/intconv",
@@ -20573,6 +21129,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/model/modeltest",
       "ctl/dial",
       "ctl/ops",
       "desktop/config/configtest",
@@ -20596,8 +21153,7 @@
       "math/rand/v2",
       "net/http/httptest",
       "runtime",
-      "testing",
-      "testing/synctest"
+      "testing"
     ]
   },
   "shell/service/launcher/typetext": {
@@ -21013,6 +21569,7 @@
       "lib/livedb",
       "lib/logtest",
       "lib/shellbus/shellbustest",
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/clock/clocktest"
@@ -21936,6 +22493,7 @@
       "calendar/calendarapi",
       "ctl/dial",
       "ctl/identity",
+      "ctl/op",
       "ctl/ops",
       "desktop/colorformat",
       "desktop/config",

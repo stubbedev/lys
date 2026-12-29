@@ -48,6 +48,7 @@ jobs:
                           "Battery and power profiles (lys-power)": "component:power",
                           "Boot splash (lys-splash)": "component:splash",
                           "Calendars, todos and reminders (lys-calendar)": "component:calendar",
+                          "Coding agents (lys-agents)": "component:agents",
                           "Command line (lysctl)": "component:ctl",
                           "Compositor (lys-wm)": "component:wm",
                           "Config, theming and translations the apps share (lys-desktop)": "component:desktop",

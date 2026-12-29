@@ -1,0 +1,9 @@
+/lys-agent
+/lys-agentd
+/result
+*.test
+/.direnv
+/dist
+/debbuild
+/rpmbuild
+/lys-agents-*-linux.tar.gz
