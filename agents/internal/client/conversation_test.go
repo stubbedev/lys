@@ -3,9 +3,11 @@ package client
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +43,7 @@ var isolates = strings.NewReplacer("\u2068", "", "\u2069", "")
 // folds under and what stands below.
 func inWords(v *agentsapi.View) string {
 	var out strings.Builder
-	for _, it := range transcriptItems(v) {
+	for _, it := range transcriptItems(v, func(string) bool { return false }) {
 		s := it.Section()
 		out.WriteString(s.Kind)
 		if s.Tight {
@@ -212,6 +214,14 @@ func TestALinkOpensOnlyInTheBrowser(t *testing.T) {
 	}
 }
 
+// tooltip is a file before and after an edit.
+func tooltip() (before, after string) {
+	before = "package tooltip\n\nfunc width(text string, scale float64) int {\n\tw := measure(text)\n\treturn int(w * scale)\n}\n"
+	after = strings.Replace(before, "int(w * scale)", "int(math.Ceil(w * scale))", 1)
+	after = strings.Replace(after, "tooltip\n", "tooltip\n\nimport \"math\"\n", 1)
+	return before, after
+}
+
 // talk is a session with one of everything in it.
 func talk(s *served) {
 	desk(s)
@@ -227,9 +237,7 @@ func talk(s *served) {
 	if err := png.Encode(&picture, chart); err != nil {
 		panic(err)
 	}
-	before := "package tooltip\n\nfunc width(text string, scale float64) int {\n\tw := measure(text)\n\treturn int(w * scale)\n}\n"
-	after := strings.Replace(before, "int(w * scale)", "int(math.Ceil(w * scale))", 1)
-	after = strings.Replace(after, "tooltip\n", "tooltip\n\nimport \"math\"\n", 1)
+	before, after := tooltip()
 	s.happens("l1",
 		prompt(1, agentsapi.Text{Text: "The last letter of a tooltip is cut off at 125 %. Find out why and fix it."}, agentsapi.File{Name: "widths.png", MIME: mediatype.PNG, Data: picture.Bytes()}),
 		answer(2, agentsapi.Reasoning{Text: "Where is the width rounded?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the width is measured."},
@@ -251,6 +259,7 @@ func TestTheConversationScrollsByTheKeys(t *testing.T) {
 	hs.lay(windowWidth, windowHeight/2)
 	hs.lay(windowWidth, windowHeight/2)
 	hs.Do(hs.c.page.takeKeyboard)
+	hs.key(xkb.KeyF6, 0)
 	if hs.Focused != widget.Widget(hs.c.page.talk.reading) {
 		t.Fatalf("the keyboard is in %T", hs.Focused)
 	}
@@ -265,5 +274,80 @@ func TestTheConversationScrollsByTheKeys(t *testing.T) {
 	}
 	if y := at(); y <= 0 || y >= end {
 		t.Errorf("a line below the top is at %d of %d", y, end)
+	}
+}
+
+// ranSteps are finished calls, those in odd out of the ordinary.
+func ranSteps(count int, odd ...int) []agentsapi.What {
+	calls, ended := make(agentsapi.Parts, count), make(agentsapi.Parts, count)
+	for i := range count {
+		id := agentsapi.CallID(fmt.Sprint("c", i))
+		calls[i] = agentsapi.Call{ID: id, Tool: "read"}
+		r := agentsapi.Result{Call: id, Status: agentsapi.StatusOK, Detail: agentsapi.Detail{Action: fmt.Sprint("Read ", i)}}
+		if slices.Contains(odd, i) {
+			r.Status = agentsapi.StatusFailed
+		}
+		ended[i] = r
+	}
+	return []agentsapi.What{answer(2, calls...), results(3, ended...)}
+}
+
+func TestManyStepsAreOneLine(t *testing.T) {
+	names := func(v *agentsapi.View, open ...string) string {
+		var out []string
+		for _, it := range transcriptItems(v, func(name string) bool { return slices.Contains(open, name) }) {
+			out = append(out, it.Name+" "+isolates.Replace(it.Section().Summary.Text()))
+		}
+		return strings.Join(out, " | ")
+	}
+	for _, tc := range []struct {
+		name  string
+		whats []agentsapi.What
+		open  string
+		want  string
+	}{
+		{"few", ranSteps(3), "", "2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2"},
+		{"many", ranSteps(4), "", "steps.2.0 4 steps"},
+		{"many, opened", ranSteps(4), "steps.2.0", "steps.2.0 4 steps | 2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2 | 2.3 Read 3"},
+		{"one that failed", ranSteps(6, 4), "", "steps.2.0 4 steps | 2.4 Read 4 · Failed | 2.5 Read 5"},
+		{"one that runs", append([]agentsapi.What{begins}, ranSteps(5)[0], results(3, ranSteps(4)[1].(agentsapi.MessageAdded).Message.Parts...)), "", "steps.2.0 4 steps | 2.4 read · running | state "},
+	} {
+		v := &agentsapi.View{}
+		for i, what := range tc.whats {
+			if err := v.Apply(agentsapi.Event{Cursor: agentsapi.Cursor{Seq: uint64(i + 1)}, What: what}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := names(v, tc.open); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestASessionIsReadOnWhereItWasLeft(t *testing.T) {
+	hs := newHarness(t, talk, setup{memory: Remembered{Session: "l1"}})
+	shown := func(id agentsapi.SessionID) {
+		hs.until("the conversation", func() bool { v := hs.c.page.talk.shown; return v != nil && v.Session.ID == id })
+	}
+	shown("l1")
+	win := hs.Frames(hs.c.Root(), windowWidth, windowHeight/2)
+	view := hs.c.page.talk.lines.View
+	at := func() (y int) {
+		hs.Run(func() { _, y = view.Scroll().Offset() })
+		return y
+	}
+	hs.Do(func() {
+		view.Home()
+		view.ScrollBy(90)
+	})
+	win.Draw()
+	left := at()
+	for _, id := range []agentsapi.SessionID{"l2", "l1"} {
+		hs.Do(func() { hs.c.Open(id) })
+		shown(id)
+		win.Draw()
+	}
+	if back := at(); left == 0 || back != left {
+		t.Errorf("it was left at %d and is read on at %d", left, back)
 	}
 }

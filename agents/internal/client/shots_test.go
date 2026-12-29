@@ -9,6 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/lib/diff"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -27,6 +29,7 @@ var looks = []look{
 // goldens are the shots that are held to what they were.
 var goldens = windowtest.Goldens{
 	"window-dark-1120": true, "window-light-1120": true, "window-light-480": true, "sidebar-dark-480": true, "empty-light-1120": true,
+	"command-dark-1120": true, "change-light-1120": true, "form-light-480": true, "write-light-1120": true,
 }
 
 // desk is that of someone who has agents at work.
@@ -48,6 +51,75 @@ func scaled(l look, scale config.ScaleFactor) func(*config.StylingConfig) {
 	return func(s *config.StylingConfig) {
 		l.style(s)
 		s.Scale = scale
+	}
+}
+
+// asking is talk with a model to choose and the question what.
+func asking(what agentsapi.What) func(*served) {
+	return func(s *served) {
+		talk(s)
+		model := agentsapi.ModelRef{Provider: "anthropic", Model: "claude-opus-5-6"}
+		s.models = []agentsapi.Model{{Ref: model, Efforts: agentsapi.Efforts()}}
+		s.commands = []agentsapi.Command{
+			{ID: "user:review", Description: "Reads the changes of the branch and says what is wrong"},
+			{ID: "project:release", Hint: "<version>", Description: "Writes the notes and tags the commit"},
+			{ID: "skill:pictures", Problem: "SKILL.md has no description"},
+		}
+		s.session("l1", func(one *agentsapi.Session) { one.Model, one.Effort = model, agentsapi.EffortMedium })
+		if what != nil {
+			s.happens("l1", what)
+		}
+	}
+}
+
+func questions() map[string]agentsapi.What {
+	covers := "In every session of the project ~/lys, until you take it back."
+	before, after := tooltip()
+	return map[string]agentsapi.What{
+		"command": agentsapi.ApprovalAsked{Approval: agentsapi.Approval{
+			ID: "a1", Call: "c4", Action: "Run", Detail: agentsapi.Detail{Command: "go test ./ui/tooltip -run Width && git commit -am 'ui/tooltip: round widths up'", Dir: home("lys")},
+			Always: []agentsapi.Grant{{Rule: "t", Says: "Run “go test” with anything after it"}, {Rule: "g", Says: "Run “git commit” with anything after it"}},
+			Extent: agentsapi.ExtentProject, Covers: covers,
+		}},
+		"change": agentsapi.ApprovalAsked{Approval: agentsapi.Approval{
+			ID: "a2", Call: "c4", Action: "Edit", Detail: agentsapi.Detail{Path: home("lys/ui/tooltip/tooltip.go"), Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1},
+			Always: []agentsapi.Grant{{Rule: "w", Folders: []string{home("lys")}, Says: "Write files, in ~/lys and the folders in it"}},
+			Extent: agentsapi.ExtentProject, Covers: covers,
+		}},
+		"form": agentsapi.FormAsked{Form: agentsapi.Form{ID: "f", Call: "c4", Questions: []agentsapi.Question{{
+			Label: "Scale", Question: "Which scales should the test hold to?", Kind: agentsapi.QuestionMultiple,
+			Choices: []agentsapi.Choice{{Label: "100 % and 125 %", Description: "Those that people have"}, {Label: "150 %"}, {Label: "200 %"}},
+		}}}},
+		"write": nil,
+	}
+}
+
+func TestQuestionsAndTheFieldLayOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range looks {
+		for name, what := range questions() {
+			for _, size := range []struct{ w, h int }{{windowWidth, windowHeight}, {480, 700}} {
+				t.Run(fmt.Sprintf("%s-%s-%d", name, l.name, size.w), func(t *testing.T) {
+					hs := newHarness(t, asking(what), setup{style: l.style, memory: Remembered{Session: "l1"}})
+					win := hs.Frames(hs.c.Root(), size.w, size.h)
+					win.SetMotion(anim.MotionNone)
+					hs.shows("l1")
+					hs.Do(hs.c.page.takeKeyboard)
+					if what == nil {
+						hs.Do(func() {
+							hs.composer().files.add([]agentsapi.File{{Name: "widths.png", MIME: mediatype.PNG}})
+							hs.composer().field.Insert("/")
+						})
+					}
+					win.Draw()
+					hs.Do(func() { hs.c.page.talk.lines.View.End() })
+					win.Draw()
+					win.Within(name, hs.c.Root())
+					hs.Named(name, hs.c.Root())
+					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, size.w))
+				})
+			}
+		}
 	}
 }
 
@@ -80,7 +152,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 				hs.Do(func() { hs.c.page.talk.lines.View.End() })
 				shot("end")
 				if size.w == 480 {
-					hs.Do(func() { hs.c.panes.toggle(nil) })
+					hs.Do(func() { hs.c.panes.ToggleSidebar(nil) })
 					shot("sidebar")
 				}
 			})

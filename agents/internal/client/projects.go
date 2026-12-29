@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 )
@@ -130,13 +131,15 @@ func (p *projects) apply(e agentsapi.Event) bool {
 }
 
 // name is what the project is called: its folder, with the one around it when
-// another project's folder has the same name.
+// another project's folder has the same name, or the whole path.
 func (p *projects) name(of *project) string {
-	name := filepath.Base(of.Root)
-	if slices.ContainsFunc(p.all, func(o *project) bool { return o != of && filepath.Base(o.Root) == name }) {
-		return filepath.Join(filepath.Base(filepath.Dir(of.Root)), name)
+	parent, name := filepath.Split(of.Root)
+	for _, long := range []string{name, filepath.Join(filepath.Base(parent), name)} {
+		if !slices.ContainsFunc(p.all, func(o *project) bool { return o != of && strings.HasSuffix(o.Root, string(filepath.Separator)+long) }) {
+			return long
+		}
 	}
-	return name
+	return of.Root
 }
 
 // latest is the project that was worked in last, nil without any.

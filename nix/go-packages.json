@@ -477,8 +477,10 @@
   "agents/approval": {
     "imports": [
       "agents/agentsapi",
+      "agents/internal/locale",
       "agents/tool",
       "ctl/op",
+      "desktop/i18n",
       "lib/xdg",
       "mcp",
       "mcp/toollist"
@@ -489,7 +491,10 @@
       "encoding/json",
       "errors",
       "fmt",
-      "slices"
+      "reflect",
+      "slices",
+      "strings",
+      "sync"
     ],
     "testImports": [
       "agents/tool/shell",
@@ -498,7 +503,7 @@
     "testExternal": [
       "os",
       "path/filepath",
-      "strings",
+      "strconv",
       "testing",
       "time"
     ]
@@ -734,11 +739,15 @@
       "desktop/resources/symbolic",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
+      "desktop/shell/attach",
       "desktop/shell/keymap",
       "desktop/shell/offloop",
+      "desktop/shell/panes",
+      "desktop/shell/places",
       "desktop/shell/preview",
       "desktop/shell/remember",
       "desktop/shell/transcript",
+      "desktop/shell/undone",
       "desktop/shell/widgets",
       "desktop/spawn",
       "desktop/styling",
@@ -746,6 +755,7 @@
       "desktop/tokens",
       "lib/dbusx",
       "lib/diff",
+      "lib/gitignore",
       "lib/mediatype",
       "lib/render",
       "lib/urischeme",
@@ -754,6 +764,7 @@
       "shell/shell/keys",
       "ui/app",
       "ui/document",
+      "ui/highlight",
       "ui/transfer",
       "ui/widget",
       "ui/widget/css"
@@ -764,12 +775,16 @@
       "errors",
       "fmt",
       "log",
+      "math",
+      "net/url",
       "os",
       "path/filepath",
       "slices",
       "strings",
       "sync",
-      "time"
+      "time",
+      "unicode",
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/desktopentry",
@@ -1291,6 +1306,7 @@
   },
   "agents/tool/lsp": {
     "imports": [
+      "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
       "agents/internal/steer",
@@ -7723,6 +7739,25 @@
       "testing"
     ]
   },
+  "desktop/shell/attach": {
+    "imports": [
+      "desktop/shell/preview",
+      "lib/mediatype",
+      "ui/transfer",
+      "ui/widget"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "fmt",
+      "image",
+      "image/draw",
+      "image/jpeg",
+      "image/png",
+      "slices",
+      "strings"
+    ]
+  },
   "desktop/shell/barview": {
     "imports": [
       "desktop/config",
@@ -8094,6 +8129,7 @@
       "ui/widget/css"
     ],
     "external": [
+      "cmp",
       "slices"
     ],
     "testImports": [
@@ -10455,6 +10491,7 @@
   },
   "lib/gitignore": {
     "external": [
+      "context",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
@@ -25575,6 +25612,7 @@
       "desktop/opener",
       "desktop/pango",
       "desktop/resources/symbolic",
+      "desktop/shell/attach",
       "desktop/shell/launcherview",
       "desktop/shell/layers",
       "desktop/shell/preview",
@@ -25611,15 +25649,11 @@
       "ui/widget/css"
     ],
     "external": [
-      "bytes",
       "context",
       "errors",
       "fmt",
       "github.com/rivo/uniseg",
       "image",
-      "image/draw",
-      "image/jpeg",
-      "image/png",
       "log",
       "math",
       "path/filepath",
@@ -25657,7 +25691,9 @@
       "ui/menutest"
     ],
     "testExternal": [
+      "bytes",
       "image/color",
+      "image/png",
       "maps",
       "math/rand/v2",
       "net/http",

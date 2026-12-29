@@ -315,6 +315,12 @@ const sections = [
     blurb: 'coding agents',
     sidebar: [
       {
+        text: 'Use it',
+        items: [
+          { text: 'Work with agents', link: '/window' },
+        ],
+      },
+      {
         text: 'Internals',
         collapsed: true,
         items: [

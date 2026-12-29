@@ -37,10 +37,10 @@ func newPage(c *Client) *page {
 	cfg := c.cfg
 	p := &page{c: c, side: c.iconButton(sidebarAction), talk: newConversation(c)}
 	p.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
-	p.title.AddClass("agents-title")
+	p.title.AddClass("agents-title", "pane-title")
 	p.title.SetEllipsize(widget.EllipsizeEnd)
 	p.project = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
-	p.project.AddClass(css.Caption, css.DimLabel)
+	p.project.AddClass("agents-place", css.Caption, css.DimLabel)
 	bar := c.toolbar()
 	bar.AppendAligned(p.side, false, widget.AlignCenter)
 	bar.AppendAligned(p.title, true, widget.AlignCenter)
@@ -49,7 +49,6 @@ func newPage(c *Client) *page {
 	p.empty.SetVisible(false)
 	p.root = widget.NewBox(widget.Column, 0, 0)
 	p.root.AddClass("agents-page")
-	p.root.SetSizeRequest(cfg.Px(leastPageW), 0)
 	p.root.Append(bar, false)
 	p.root.Append(p.empty, true)
 	p.root.Append(p.talk.root, true)
@@ -137,9 +136,9 @@ func (p *page) takeKeyboard() {
 		p.c.focus(p.next)
 		return
 	}
-	if p.talk.root.Visible() {
-		p.c.focus(p.talk.reading)
+	if p.c.open() == "" {
+		p.c.focus(p.c.side.List)
 		return
 	}
-	p.c.focus(p.c.side.list)
+	p.talk.takeKeyboard()
 }

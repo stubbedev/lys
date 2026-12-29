@@ -148,7 +148,7 @@ func Run(start Start) error {
 	if err := w.start(startOf(inv.Args), inv.Token); err != nil {
 		return err
 	}
-	release, err := clientbus.Serve(conn, asked{Client: service, w: w})
+	release, err := clientbus.Serve(conn, caller{Client: service, w: w})
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
@@ -225,13 +225,13 @@ func (w *window) close() {
 	}
 }
 
-// asked is the window as others ask it over the bus.
-type asked struct {
+// caller is the window as others ask it over the bus.
+type caller struct {
 	*agentsock.Client
 	w *window
 }
 
-func (a asked) show(token string, do func(*Client)) {
+func (a caller) show(token string, do func(*Client)) {
 	a.w.app.Invoke(func() {
 		if err := a.w.show(token, do); err != nil {
 			log.Print(err)
@@ -240,14 +240,14 @@ func (a asked) show(token string, do func(*Client)) {
 }
 
 // Open implements clientbus.Host.
-func (a asked) Open(id agentsapi.SessionID, token string) {
+func (a caller) Open(id agentsapi.SessionID, token string) {
 	a.show(token, func(c *Client) { c.turnTo(id) })
 }
 
 // OpenProject implements clientbus.Host.
-func (a asked) OpenProject(root, token string) {
+func (a caller) OpenProject(root, token string) {
 	a.show(token, func(c *Client) { c.OpenProject(root) })
 }
 
 // Begin implements clientbus.Host.
-func (a asked) Begin(token string) { a.show(token, (*Client).Begin) }
+func (a caller) Begin(token string) { a.show(token, (*Client).Begin) }

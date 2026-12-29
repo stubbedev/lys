@@ -213,12 +213,13 @@ that of the session, which the result says. `skills` are those it begins with. A
 An agent never may more than the session that started it: it has no tool which that has
 not, what the rules ask about is asked about, and a session that asks nothing does not make
 one that does ask nothing. You are asked in your own session, where the question names the
-agent. What you allow for the session holds for its agents too. When the agent that asks,
-or one above it, has a worktree of its own, it holds only for the agent with that worktree
+agent. What you always allow holds for every session of the project and their agents, until
+you take it back or no longer trust the project. When the agent that asks, or one above it,
+has a worktree of its own, it holds only for the agent with that worktree
 and those below it: a yes to what happens in a copy is none for your own files. The
 question says which. So it is with the hooks, servers and programs of the project that you
-let such an agent start, and with a no to its hooks. What you allow for a session, or in a
-worktree, is forgotten when the service ends.
+let such an agent start, and with a no to its hooks. What you allow in a worktree, or for
+what another session asks, is forgotten when the service ends.
 
 Agents may start agents, which may not. Eight work at a time at each of the two depths, and
 a session has 24 at most that work or wait. When you cancel a session, all below it end.
@@ -298,3 +299,6 @@ Sessions, messages, usage and the prompts that wait are in one SQLite database
 below `$XDG_DATA_HOME/lys-agents`. A prompt is stored before it is accepted. When
 the service ends while prompts wait, they are shown again afterwards, and go on
 with the next prompt or an empty one; nothing is sent to a model by itself.
+
+A session that you delete is kept for 30 days, with those that it started, and can be
+brought back whole. Then all of it goes, with the files it kept.

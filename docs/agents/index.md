@@ -1,9 +1,9 @@
 # Agents
 
 Coding agents work on a project with a language model: they read and change its
-files, run commands and keep every session. The service and a command for
-scripts are here; the terminal client and the window are not finished yet.
+files, run commands and keep every session. The terminal client is not finished yet.
 
+- [Work with agents](/agents/window): the window
 - [How it works](/agents/how-it-works): the service, what is asked about, what is stored
 
 ## Choose a model
@@ -38,9 +38,9 @@ command as you.
 
 Reading files, changing those of the project and commands that only read run at
 once, but not reading the hidden entries of your home folder or where programs keep
-their settings and data. Everything else is asked about, and you allow it once, for
-the session or for good. What you allow or deny for good is a rule of [MCP](/mcp/),
-and a rule there holds for the agents too:
+their settings and data. Everything else is asked about, and you allow it once or always
+for the project. The question shows what exactly that allows, and the window lists it to
+be taken back. The rules of [MCP](/mcp/) hold for the agents too:
 
 ```yaml
 mcp:

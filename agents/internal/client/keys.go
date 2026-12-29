@@ -32,15 +32,55 @@ var (
 	nextAction     = action{Name: "agents-next-session", Keys: []keymap.Chord{keymap.Alt(xkb.KeyDown)}, Do: on(func(c *Client) { c.side.step(1) })}
 	previousAction = action{Name: "agents-previous-session", Keys: []keymap.Chord{keymap.Alt(xkb.KeyUp)}, Do: on(func(c *Client) { c.side.step(-1) })}
 
-	sidebarAction = action{Name: "agents-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
-	closeAction   = action{Name: "agents-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.close() })}
+	renameAction  = action{Name: "agents-rename", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).rename), Applies: inSession}
+	deleteAction  = action{Name: "agents-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteOpen), Applies: inList}
+	allowedAction = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
+	undoAction    = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction    = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+
+	sendAction   = action{Name: "agents-send", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
+	lineAction   = action{Name: "agents-new-line", Keys: []keymap.Chord{keymap.Shift(xkb.KeyReturn)}}
+	filesAction  = action{Name: "agents-add-files", Icon: symbolic.Paperclip, Keys: []keymap.Chord{keymap.CtrlShift('a')}, Do: on(func(c *Client) { c.page.talk.composer.chooseFiles() }), Applies: inSession}
+	stopAction   = action{Name: "agents-stop", Keys: []keymap.Chord{keymap.Ctrl('.')}, Do: on(func(c *Client) { c.page.talk.composer.stop() }), Applies: atWork}
+	answerAction = action{Name: "agents-to-ask", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF8)}, Do: on(func(c *Client) { c.page.talk.asks.takeKeyboard() }), Applies: asked}
+
+	sidebarAction = action{Name: "agents-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }}
+	closeAction   = action{Name: "agents-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on((*Client).dismiss)}
 	paneAction    = action{Name: "agents-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
 	helpAction    = action{Name: "agents-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
 
 var keySections = keymap.Map[*Client]{
-	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction}},
+	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction, renameAction, deleteAction, undoAction, redoAction}},
+	{Name: "agents-keys-write", Actions: []action{sendAction, lineAction, filesAction, stopAction, answerAction}},
 	{Name: "agents-keys-window", Actions: []action{sidebarAction, closeAction, paneAction, helpAction}},
+}
+
+func inSession(c *Client, _ widget.Widget) bool { return c.open() != "" }
+
+// inList reports that a session of the list is meant, rather than text that is
+// written.
+func inList(c *Client, focused widget.Widget) bool {
+	return inSession(c, focused) && focused != nil && widget.DescendsFrom(focused, c.side.List) && !widget.Editable(focused)
+}
+
+func inProject(c *Client, _ widget.Widget) bool { return c.current() != nil }
+
+// outsideText leaves undoing what was typed to the text it was typed in.
+func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editable(focused) }
+
+func atWork(c *Client, _ widget.Widget) bool {
+	shown := c.page.talk.shown
+	return shown != nil && shown.Turn != nil
+}
+
+func asked(c *Client, _ widget.Widget) bool { return c.page.talk.asks.shown != nil }
+
+// dismiss closes what is open over the window's content.
+func (c *Client) dismiss() {
+	if !c.page.talk.composer.offers.close() {
+		c.panes.CloseSidebar()
+	}
 }
 
 func (c *Client) shortcuts() {
@@ -48,16 +88,20 @@ func (c *Client) shortcuts() {
 }
 
 func (c *Client) search() {
-	c.panes.showSidebar()
+	c.panes.ShowSidebar()
 	c.side.search.SelectAll()
 	c.focus(c.side.search)
 }
 
-// cycleFocus goes from the sidebar to the session and back.
+// cycleFocus goes from the sidebar to the field, on to what was said and back.
 func (c *Client) cycleFocus(focused widget.Widget) {
-	if c.panes.sidebarShows() && (focused == nil || !widget.DescendsFrom(focused, c.side.root)) {
-		c.focus(c.side.list)
-		return
+	talk := c.page.talk
+	switch {
+	case focused != nil && widget.DescendsFrom(focused, talk.composer.root):
+		c.focus(talk.reading)
+	case c.panes.SidebarShows() && (focused == nil || !widget.DescendsFrom(focused, c.side.root)):
+		c.focus(c.side.List)
+	default:
+		c.page.takeKeyboard()
 	}
-	c.page.takeKeyboard()
 }

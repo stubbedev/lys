@@ -54,8 +54,69 @@ type called struct {
 	tight bool
 }
 
-// transcriptItems are what shows of a session, in order.
-func transcriptItems(v *agentsapi.View) []transcript.Item {
+const (
+	// quietSteps is how many finished calls in a row still show one by one.
+	quietSteps = 3
+	// stepsPrefix begins the name of a group of more, which goes on with that
+	// of the first.
+	stepsPrefix = "steps."
+)
+
+// steps is a group of calls, and whether each of them shows.
+type steps struct {
+	count int
+	open  bool
+}
+
+func (s steps) section() uidoc.SectionSpec {
+	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: words(locale.T().Get("agents-steps", i18n.Int("count", int64(s.count))))}
+}
+
+// done reports a call that went well, which nobody has to look at.
+func (c called) done() bool {
+	return c.result != nil && c.result.Status == agentsapi.StatusOK && (c.result.Detail.Exit == nil || *c.result.Detail.Exit == 0)
+}
+
+// grouped has one line stand for many finished calls in a row, with each of
+// them under it in a group that opens tells is open.
+func grouped(items []transcript.Item, opens func(name string) bool) []transcript.Item {
+	var out []transcript.Item
+	for len(items) > 0 {
+		n := slices.IndexFunc(items, func(it transcript.Item) bool {
+			c, ok := it.Of.(called)
+			return !ok || !c.done()
+		})
+		if n < 0 {
+			n = len(items)
+		}
+		run := items[:n]
+		if n > quietSteps {
+			name := stepsPrefix + run[0].Name
+			group := steps{count: n, open: opens(name)}
+			out = append(out, transcript.Item{Name: name, Of: group, Section: group.section})
+			if !group.open {
+				run = nil
+			}
+			for i := range run {
+				if c, ok := run[i].Of.(called); ok {
+					c.tight = true
+					run[i].Of, run[i].Section = c, c.section
+				}
+			}
+		}
+		out = append(out, run...)
+		if n < len(items) {
+			out = append(out, items[n])
+			n++
+		}
+		items = items[n:]
+	}
+	return out
+}
+
+// transcriptItems are what shows of a session, in order, with the groups of
+// calls open that opens tells.
+func transcriptItems(v *agentsapi.View, opens func(name string) bool) []transcript.Item {
 	results := map[agentsapi.CallID]*agentsapi.Result{}
 	for _, m := range v.Messages {
 		for _, p := range m.Parts {
@@ -105,7 +166,7 @@ func transcriptItems(v *agentsapi.View) []transcript.Item {
 	if text := goesOn(v); text != "" {
 		add(kindState, text, stateSection(text))
 	}
-	return out
+	return grouped(out, opens)
 }
 
 func stateSection(text string) func() uidoc.SectionSpec {

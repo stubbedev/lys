@@ -3,35 +3,9 @@ window.agents-client {
   color: var(--fg-default);
 }
 
-.agents-sidebar {
-  background-color: var(--bg-surface-elevated);
-}
-
-.agents-sessions {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 0 var(--space-sm) var(--space-sm);
-}
-
-.agents-sessions > row {
-  border-radius: var(--rounding-element);
-}
-
-.agents-project {
-  padding: var(--space-sm) var(--space-sm) var(--space-xs);
-}
-
-.agents-toolbar {
-  border-bottom: 1px solid var(--border-default);
-}
-
-.agents-sidebar > .agents-toolbar {
-  border-bottom: none;
-}
-
-.agents-title {
-  font-weight: var(--weight-semibold);
+.agents-title,
+.agents-place {
+  padding: 0 var(--space-sm);
 }
 
 .agents-works {
@@ -49,16 +23,6 @@ window.agents-client {
 
 .agents-lost {
   padding: var(--space-sm);
-}
-
-.agents-sidebar-overlay {
-  border-right: 1px solid var(--border-default);
-  box-shadow: var(--shadow);
-}
-
-.agents-sidebar-scrim {
-  background-color: var(--scrim);
-  opacity: 0.5;
 }
 
 .agents-earlier {
@@ -111,4 +75,50 @@ window.agents-client {
 .agents-chat-code-button:hover {
   background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
   color: var(--fg-default);
+}
+
+.agents-composer {
+  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
+  border: 1px solid var(--border-default);
+  border-radius: var(--rounding-element);
+}
+
+.agents-composer.drop {
+  background-color: var(--accent-subtle);
+  border-color: var(--accent);
+}
+
+.agents-field,
+.agents-field:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: var(--space-xs);
+}
+
+.agents-offers {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--rounding-element);
+}
+
+.agents-ask {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--accent);
+  border-radius: var(--rounding-element);
+}
+
+.agents-exact,
+.agents-exact:focus {
+  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
+  border: none;
+  border-radius: var(--rounding-element);
+  min-height: 0;
+  padding: var(--space-sm);
+}
+
+.agents-always {
+  padding: var(--space-sm) 0 0;
+  border-top: 1px solid var(--border-subtle);
 }

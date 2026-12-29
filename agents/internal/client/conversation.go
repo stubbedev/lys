@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -24,7 +26,7 @@ const earlierMessages = 50
 // conversation shows what is said in a session as it goes on.
 type conversation struct {
 	c     *Client
-	root  *widget.Box
+	root  *attach.Target
 	lines *transcript.Transcript[agentsapi.View]
 	// reading holds lines, and the keyboard while they are read.
 	reading *reading
@@ -34,7 +36,13 @@ type conversation struct {
 	leave   context.CancelFunc
 	held    *heldView
 	// shown is the session as it shows, nil until it does.
-	shown *agentsapi.View
+	shown    *agentsapi.View
+	composer *composer
+	asks     *asks
+	// left are where the sessions that were left stood, none for their end,
+	// and wanted that the keyboard goes to the field once there is one.
+	left   map[agentsapi.SessionID]uidoc.Place
+	wanted bool
 }
 
 // heldView is the state of a session, which the service's events change off
@@ -43,6 +51,8 @@ type heldView struct {
 	mu      sync.Mutex
 	view    agentsapi.View
 	earlier []agentsapi.Message
+	// opened are the groups of steps that show each of them.
+	opened map[string]bool
 	// more is that there are messages before those in earlier.
 	more    bool
 	changed func()
@@ -87,6 +97,22 @@ func (h *heldView) now() agentsapi.View {
 	return v
 }
 
+// open has the group of steps called name show each of them, or not.
+func (h *heldView) open(name string, on bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.opened == nil {
+		h.opened = map[string]bool{}
+	}
+	h.opened[name] = on
+}
+
+func (h *heldView) opens(name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.opened[name]
+}
+
 // precede puts messages before the message first, if that still is the first.
 func (h *heldView) precede(first agentsapi.MessageID, messages []agentsapi.Message, more bool) {
 	if v := h.now(); v.Messages[0].ID != first {
@@ -99,23 +125,32 @@ func (h *heldView) precede(first agentsapi.MessageID, messages []agentsapi.Messa
 
 func newConversation(c *Client) *conversation {
 	t, cfg := locale.T(), c.cfg
-	v := &conversation{c: c, lines: transcript.New[agentsapi.View](transcript.Config{
+	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[agentsapi.View](transcript.Config{
 		Font: cfg.Font, Class: transcriptClass, Px: cfg.Px, Home: cfg.Home, Spawn: func(fn func()) { go fn() }, Invoke: cfg.Host.Invoke,
 		Copy: c.copyText, CopyName: t.Get("agents-copy-code"),
 	})}
 	v.lines.View.SetDiffWords(widgets.DiffWords())
 	v.lines.View.OnLinkClick(v.opens)
+	v.lines.View.OnFold(func(section string, folded bool) {
+		if strings.HasPrefix(section, stepsPrefix) {
+			v.held.open(section, !folded)
+			v.lines.Nudge()
+		}
+	})
 	v.earlier = widget.NewButton(widget.NewLabel(cfg.Face(styling.Body), t.Get("agents-earlier"), 0), 0, 0)
 	v.earlier.OnClick = v.readEarlier
 	v.top = widget.NewBox(widget.Row, 0, 0)
 	v.top.AddClass("agents-earlier")
 	v.top.AppendAligned(v.earlier, true, widget.AlignCenter)
 	v.top.SetVisible(false)
-	v.root = widget.NewBox(widget.Column, 0, 0)
+	v.composer, v.asks = newComposer(c), newAsks(c)
+	v.root = &attach.Target{Box: widget.NewBox(widget.Column, 0, 0), Take: v.composer.take, Over: func(on bool) { v.composer.frame.SetClass("drop", on) }}
 	v.root.Append(v.top, false)
 	v.reading = &reading{Box: widget.NewBox(widget.Column, 0, 0).Append(v.lines.View.Widget(), true), view: v.lines.View, step: cfg.Px(lineStep)}
 	v.reading.SetAccessibleName(t.Get("agents-conversation"))
 	v.root.Append(v.reading, true)
+	v.root.Append(v.asks.root, false)
+	v.root.Append(v.composer.root, false)
 	v.root.SetVisible(false)
 	return v
 }
@@ -169,8 +204,38 @@ func (r *reading) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	}
 }
 
-// show shows a session from its end, "" for none.
+// remember keeps where the session that is left is read.
+func (v *conversation) remember() {
+	view := v.lines.View
+	if v.shown == nil || view.Document() == nil {
+		return
+	}
+	if at, ok := view.Place(); ok {
+		v.left[v.shown.Session.ID] = at
+	} else {
+		delete(v.left, v.shown.Session.ID)
+	}
+}
+
+// recall goes back to where the session was read when it was left.
+func (v *conversation) recall(id agentsapi.SessionID) {
+	if at, ok := v.left[id]; ok {
+		v.lines.View.GoTo(at)
+	}
+}
+
+// takeKeyboard has the keyboard in the field, as soon as the session shows.
+func (v *conversation) takeKeyboard() {
+	if v.wanted = v.shown == nil; !v.wanted {
+		v.c.focus(v.composer.field)
+	}
+}
+
+// show shows a session where it was left, or from its end, "" for none.
 func (v *conversation) show(id agentsapi.SessionID) {
+	v.remember()
+	v.composer.turnTo(id)
+	v.asks.show(nil)
 	if v.leave != nil {
 		v.leave()
 		v.leave = nil
@@ -212,15 +277,24 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 	v.root.SetVisible(true)
 	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (agentsapi.View, []transcript.Item) {
 		now := held.now()
-		return now, transcriptItems(&now)
+		return now, transcriptItems(&now, held.opens)
 	}, held.watch, func(now agentsapi.View) {
 		if now.Deleted {
 			v.c.close(now.Session.ID)
 			return
 		}
+		opens := v.shown == nil
 		v.shown = &now
 		v.top.SetVisible(now.Earlier)
+		v.composer.refresh(&now)
+		v.asks.show(&now)
 		v.c.page.refresh()
+		if opens {
+			v.recall(now.Session.ID)
+			if v.wanted {
+				v.takeKeyboard()
+			}
+		}
 	})
 }
 

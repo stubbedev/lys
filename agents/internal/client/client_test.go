@@ -17,7 +17,7 @@ import (
 var (
 	begins   = agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: "r", Started: now, Phase: agentsapi.PhaseAnswering}}
 	ends     = agentsapi.TurnEnded{Outcome: agentsapi.Outcome{Run: "r"}}
-	approval = agentsapi.ApprovalAsked{Approval: agentsapi.Approval{ID: "a"}}
+	approval = agentsapi.ApprovalAsked{Approval: agentsapi.Approval{ID: "a", Action: "Fetch https://lys.dev"}}
 )
 
 // two are two projects with some sessions.
@@ -59,6 +59,8 @@ func TestWhatOthersBeginIsListed(t *testing.T) {
 	hs.service.happens("s5", agentsapi.SessionChanged{Session: agentsapi.Session{ID: "s5", Parent: "s4", Workspace: agentsapi.WorkspaceID(home("lys")), Title: "A helper"}})
 	hs.service.has(home("other/site"), "s6", "Another site", 0)
 	hs.lists("other/site: | Another site | user/site: | New colors | lys: | From a terminal | Fix the build | Read the docs")
+	hs.service.has(home("more/other/site"), "s7", "A third site", 0)
+	hs.lists("/home/user/more/other/site: | A third site | /home/user/other/site: | Another site | user/site: | New colors | lys: | From a terminal | Fix the build | Read the docs")
 }
 
 func TestOnlyTheLatestSessionsOfAProjectShowAtFirst(t *testing.T) {
@@ -70,7 +72,7 @@ func TestOnlyTheLatestSessionsOfAProjectShowAtFirst(t *testing.T) {
 	}, setup{})
 	hs.lists("lys: | Task 0 | Task 1 | Task 2 | Task 3 | Task 4 | Show more")
 	for _, want := range []int{shownSessions + moreSessions + 1, sessions} {
-		hs.Do(func() { hs.c.side.activate(len(hs.c.side.rows) - 1) })
+		hs.Do(func() { hs.c.side.activate(hs.c.side.Rows()[len(hs.c.side.Rows())-1].Key) })
 		if got := strings.Count(hs.side(), "|"); got != want {
 			t.Errorf("%d rows, want %d", got, want)
 		}
@@ -134,7 +136,7 @@ func TestASessionIsBegunInTheProjectThatIsWorkedIn(t *testing.T) {
 func TestTheFirstProjectIsAFolderThatIsChosen(t *testing.T) {
 	hs := newHarness(t, func(*served) {}, setup{})
 	hs.Run(func() {
-		if hs.c.page.says != pageSaysNoProjects || hs.c.side.says != saysNoProjects {
+		if hs.c.page.says != pageSaysNoProjects || hs.c.side.says != saysNothing {
 			t.Errorf("the page says %d and the sidebar %d", hs.c.page.says, hs.c.side.says)
 		}
 	})
@@ -155,7 +157,7 @@ func TestTheWindowReopensWhatItShowed(t *testing.T) {
 	hs.lists("site: | New colors | lys: | Fix the build | *Read the docs")
 	hs.until("the title", func() bool { return hs.Title == "Read the docs – Agents" })
 	hs.lay(windowWidth, windowHeight)
-	hs.Do(func() { hs.c.focus(hs.c.side.list) })
+	hs.Do(func() { hs.c.focus(hs.c.side.List) })
 	hs.key(xkb.KeyUp, app.ModAlt)
 	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
 	hs.Do(func() { hs.c.Find("s3") })
@@ -184,7 +186,7 @@ func TestAServiceThatIsLostIsAskedAgain(t *testing.T) {
 func TestTheSidebarGivesWay(t *testing.T) {
 	hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
 	shows := func() (out bool) {
-		hs.Run(func() { out = hs.c.panes.sidebarShows() })
+		hs.Run(func() { out = hs.c.panes.SidebarShows() })
 		return out
 	}
 	hs.lay(windowWidth, windowHeight)
@@ -207,6 +209,70 @@ func TestTheSidebarGivesWay(t *testing.T) {
 	hs.key(xkb.KeyEscape, 0)
 	if shows() {
 		t.Error("Escape leaves the sidebar open")
+	}
+}
+
+func TestADeletedSessionComesBack(t *testing.T) {
+	hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
+	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+	hs.lay(windowWidth, windowHeight)
+	hs.Do(func() { hs.c.focus(hs.c.side.List) })
+	hs.key(xkb.KeyDelete, 0)
+	hs.lists("site: | New colors | lys: | *Read the docs")
+	if said := hs.Said(); isolates.Replace(said.Text) != "Deleted “Fix the build”" || said.Label != "undo" {
+		t.Errorf("said %+v", said)
+	}
+	hs.key('z', app.ModCtrl)
+	hs.lists("site: | New colors | lys: | Fix the build | *Read the docs")
+	hs.key('z', app.ModCtrl|app.ModShift)
+	hs.lists("site: | New colors | lys: | *Read the docs")
+}
+
+func TestASessionIsRenamedInTheList(t *testing.T) {
+	for _, tc := range []struct {
+		name, title string
+		ends        xkb.Keysym
+		want        string
+	}{
+		{"kept", " Repair it ", xkb.KeyReturn, "Repair it"},
+		{"left", "Repair it", xkb.KeyEscape, "Fix the build"},
+		{"emptied", " ", xkb.KeyReturn, "Fix the build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
+			hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+			hs.lay(windowWidth, windowHeight)
+			hs.key(xkb.KeyF2, 0)
+			entry, ok := hs.Focused.(*widget.Entry)
+			if !ok {
+				t.Fatalf("the keyboard is in %T", hs.Focused)
+			}
+			hs.service.happens("s2", begins)
+			hs.lay(windowWidth, windowHeight)
+			hs.Do(func() { entry.SetText(tc.title) })
+			hs.key(tc.ends, 0)
+			hs.lists("site: | New colors | lys: | Read the docs (Working) | *" + tc.want)
+			if hs.Focused != widget.Widget(hs.c.side.List) {
+				t.Errorf("the keyboard is in %T", hs.Focused)
+			}
+		})
+	}
+}
+
+func TestWhatIsAlwaysAllowedIsTakenBack(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		two(s)
+		s.allowances = []agentsapi.Allowance{{ID: "1", Says: "Run go test"}, {ID: "2", Says: "Fetch pages"}}
+	}, setup{memory: Remembered{Session: "s1"}})
+	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+	hs.Do(hs.c.showAllowed)
+	card := hs.Asked().Content
+	for _, left := range []string{"Fetch pages", ""} {
+		hs.press(card, "Ask Again")
+		got := hs.reads(card)
+		if left != "" && !strings.Contains(got, left) || strings.Contains(got, "Run go test") || left == "" && !strings.Contains(got, "Nothing yet") {
+			t.Errorf("it says %q", got)
+		}
 	}
 }
 

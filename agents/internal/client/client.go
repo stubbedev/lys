@@ -13,8 +13,10 @@ import (
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
+	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/undone"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -42,6 +44,19 @@ type Service interface {
 	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
 	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
 	FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error)
+	ChangeSession(ctx context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error)
+	DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error)
+	RestoreSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.Session, error)
+	Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error)
+	Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error)
+	Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error)
+	ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error)
+	Commands(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Command, error)
+	Prompts(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Command, error)
+	RunCommand(ctx context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error)
+	Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Allowance, error)
+	WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error)
+	agentsapi.Asks
 }
 
 // Host is the window the client is shown in.
@@ -51,8 +66,11 @@ type Host interface {
 	Focus(w widget.Widget) error
 	SetTitle(title string)
 	Offer(text, label string, do func())
+	Toast(text string, undo func())
+	Popover(cfg app.PopoverConfig) (dismiss func(), err error)
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	ChooseFolder(title string, chose func(path string))
+	ChooseFiles(title string, chose func(paths []string))
 	OpenURI(uri string)
 	Copy(content transfer.Content) error
 }
@@ -86,10 +104,11 @@ type Client struct {
 	root       *widget.Box
 	side       *sidebar
 	page       *page
-	panes      *panes
+	panes      *panes.Panes
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
 	projects   projects
+	history    undone.History[reversal]
 	// read is that the projects were, and lost why the service does not answer.
 	read bool
 	lost error
@@ -108,16 +127,26 @@ func New(cfg Config) *Client {
 	c := &Client{cfg: cfg, keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
+	c.history = undone.History[reversal]{Toast: cfg.Host.Toast, Undo: c.undo}
 	c.side = newSidebar(c)
 	c.page = newPage(c)
-	c.panes = newPanes(c)
+	c.panes = panes.New(panes.Config{
+		Metrics: cfg.Metrics, Text: locale.T(),
+		Names: panes.Names{SidebarWidth: "agents-sidebar-width", SidebarShow: "agents-sidebar-show", SidebarHide: "agents-sidebar-hide"},
+		Side:  c.side.root, Page: c.page.root, SidebarWidth: sidebarW, SideButton: c.page.side, SideKeys: sidebarKeys,
+		Remembered: func() panes.Remembered { return c.remembered.Value().Remembered },
+		Change: func(change func(*panes.Remembered)) {
+			c.remembered.Change(func(r *Remembered) { change(&r.Remembered) })
+		},
+		FocusSide: func() { c.focus(c.side.List) }, FocusPage: c.page.takeKeyboard,
+	})
 	c.root = widget.NewBox(widget.Column, 0, 0)
 	c.root.SetElement("window")
 	c.root.AddClass("agents-client")
 	if cfg.Sheet != nil {
 		c.root.AttachStylesheet(cfg.Sheet)
 	}
-	c.root.Append(c.panes.adaptive, true)
+	c.root.Append(c.panes.Root(), true)
 	return c
 }
 
@@ -149,7 +178,7 @@ func (c *Client) failed(what string, err error, again func()) {
 // Start shows what the window showed when it was last closed, and follows the
 // sessions.
 func (c *Client) Start() {
-	c.focus(c.side.list)
+	c.focus(c.side.List)
 	c.page.show(c.open())
 	c.follow()
 }
@@ -345,7 +374,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) {
 		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
 	}, func(s agentsapi.Session, err error) {
 		if err != nil {
-			c.failed("agents-begin-failed", err, func() { c.begin(in) })
+			c.failed(whyNotBegun(err), err, func() { c.begin(in) })
 			return
 		}
 		c.projects.put(s)
@@ -358,7 +387,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) {
 // turnTo shows a session with the keyboard in it.
 func (c *Client) turnTo(id agentsapi.SessionID) {
 	c.Open(id)
-	c.panes.close()
+	c.panes.CloseSidebar()
 	c.page.takeKeyboard()
 }
 
@@ -386,6 +415,13 @@ func (c *Client) OpenProject(root string) {
 		})
 		c.reread()
 	})
+}
+
+func whyNotBegun(err error) string {
+	if errors.Is(err, &agentsapi.Error{Code: agentsapi.CodeNoModel}) {
+		return noModelMessage
+	}
+	return "agents-begin-failed"
 }
 
 func whyNoProject(err error) string {

@@ -59,6 +59,15 @@ type served struct {
 	// refused fails every request.
 	refused error
 	lists   []agentsapi.ListSessions
+
+	models     []agentsapi.Model
+	commands   []agentsapi.Command
+	allowances []agentsapi.Allowance
+	// said, ran, decided and replied are what the window sent.
+	said    []agentsapi.Prompt
+	ran     []agentsapi.RunCommand
+	decided []agentsapi.AnswerApproval
+	replied []agentsapi.AnswerForm
 }
 
 func newServed() *served {
@@ -214,7 +223,7 @@ func (s *served) Sessions(_ context.Context, req agentsapi.ListSessions) ([]agen
 	var out []agentsapi.Session
 	for _, v := range s.views {
 		one := v.Session
-		if one.Parent == "" && (req.Workspace == "" || one.Workspace == req.Workspace) && strings.Contains(strings.ToLower(one.Title), strings.ToLower(req.Title)) {
+		if !v.Deleted && one.Parent == "" && (req.Workspace == "" || one.Workspace == req.Workspace) && strings.Contains(strings.ToLower(one.Title), strings.ToLower(req.Title)) {
 			out = append(out, one)
 		}
 	}
@@ -236,6 +245,144 @@ func (s *served) FindSession(_ context.Context, req agentsapi.FindSession) (agen
 		}
 	}
 	return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no session %q", req.Prefix)
+}
+
+func (s *served) ChangeSession(_ context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error) {
+	s.mu.Lock()
+	refused := s.refused
+	s.mu.Unlock()
+	if refused != nil {
+		return agentsapi.Session{}, refused
+	}
+	var changed agentsapi.Session
+	s.session(req.Session, func(one *agentsapi.Session) {
+		if req.Title != nil {
+			one.Title = *req.Title
+		}
+		if req.Model != nil {
+			one.Model = *req.Model
+		}
+		if req.Effort != nil {
+			one.Effort = *req.Effort
+		}
+		changed = *one
+	})
+	return changed, nil
+}
+
+func (s *served) DeleteSession(_ context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	s.happens(id, agentsapi.SessionDeleted{})
+	return agentsapi.None{}, nil
+}
+
+func (s *served) RestoreSession(_ context.Context, id agentsapi.SessionID) (agentsapi.Session, error) {
+	s.mu.Lock()
+	s.views[id].Deleted = false
+	back := s.views[id].Session
+	s.mu.Unlock()
+	s.happens(id, agentsapi.SessionChanged{Session: back})
+	return back, nil
+}
+
+func (s *served) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.models), s.refused
+}
+
+func (s *served) Prompt(_ context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error) {
+	s.mu.Lock()
+	refused := s.refused
+	if refused != nil {
+		s.mu.Unlock()
+		return agentsapi.Accepted{}, refused
+	}
+	s.said = append(s.said, req)
+	v := s.views[req.Session]
+	runs, queue, id := v.Turn != nil, slices.Clone(v.Queue), agentsapi.MessageID(1000+len(s.said))
+	s.mu.Unlock()
+	if runs {
+		s.happens(req.Session, agentsapi.QueueChanged{Queue: append(queue, agentsapi.Queued{Order: int64(id), Text: req.Text})})
+		return agentsapi.Accepted{Queued: true}, nil
+	}
+	s.happens(req.Session, prompt(id, agentsapi.Text{Text: req.Text}))
+	return agentsapi.Accepted{}, nil
+}
+
+func (s *served) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+	queued, err := s.ClearQueue(ctx, id)
+	s.happens(id, ends)
+	return queued, err
+}
+
+func (s *served) ClearQueue(_ context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+	s.mu.Lock()
+	queued := slices.Clone(s.views[id].Queue)
+	s.mu.Unlock()
+	s.happens(id, agentsapi.QueueChanged{})
+	return queued, nil
+}
+
+func (s *served) Commands(context.Context, agentsapi.WorkspaceID) ([]agentsapi.Command, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.commands), s.refused
+}
+
+func (*served) Prompts(context.Context, agentsapi.SessionID) ([]agentsapi.Command, error) {
+	return nil, nil
+}
+
+func (s *served) RunCommand(_ context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ran = append(s.ran, req)
+	return agentsapi.Accepted{}, s.refused
+}
+
+func (s *served) Allowances(context.Context, agentsapi.WorkspaceID) ([]agentsapi.Allowance, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.allowances), s.refused
+}
+
+func (s *served) WithdrawAllowance(_ context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allowances = slices.DeleteFunc(s.allowances, func(a agentsapi.Allowance) bool { return a.ID == req.Allowance })
+	return agentsapi.None{}, s.refused
+}
+
+func (s *served) AnswerApproval(_ context.Context, req agentsapi.AnswerApproval) (agentsapi.None, error) {
+	s.mu.Lock()
+	refused := s.refused
+	s.decided = append(s.decided, req)
+	s.mu.Unlock()
+	if refused == nil {
+		s.happens(req.Session, agentsapi.AskClosed{Ask: req.Ask})
+	}
+	return agentsapi.None{}, refused
+}
+
+func (s *served) AnswerForm(_ context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
+	s.mu.Lock()
+	s.replied = append(s.replied, req)
+	s.mu.Unlock()
+	s.happens(req.Session, agentsapi.AskClosed{Ask: req.Ask})
+	return agentsapi.None{}, nil
+}
+
+// sent is what was sent, read once the service has had it.
+func sent[T any](hs *harness, what string, of func(*served) []T, count int) []T {
+	hs.t.Helper()
+	var out []T
+	hs.until(what, func() bool {
+		hs.service.mu.Lock()
+		defer hs.service.mu.Unlock()
+		out = slices.Clone(of(hs.service))
+		return len(out) >= count
+	})
+	return out
 }
 
 // has puts a session there that was worked in some time ago.
@@ -268,9 +415,12 @@ type harness struct {
 	copied []transfer.Content
 	// chosen is the folder that is chosen when one is asked for.
 	chosen string
+	files  []string
 }
 
 func (hs *harness) ChooseFolder(_ string, chose func(string)) { chose(hs.chosen) }
+
+func (hs *harness) ChooseFiles(_ string, chose func([]string)) { chose(hs.files) }
 
 func (hs *harness) Copy(content transfer.Content) error {
 	hs.copied = append(hs.copied, content)
@@ -336,15 +486,15 @@ func (hs *harness) side() string {
 	var out []string
 	hs.Run(func() {
 		last := agentsapi.WorkspaceID("")
-		for _, r := range hs.c.side.rows {
-			if r.project != last {
-				out, last = append(out, r.heading+":"), r.project
+		for _, r := range hs.c.side.Rows() {
+			if r.Key.project != last {
+				out, last = append(out, r.Heading+":"), r.Key.project
 			}
-			row := r.title
-			if text, _ := r.status(); text != r.when {
-				row += " (" + text + ")"
+			row := r.Title
+			if r.Class != "" {
+				row += " (" + r.Count + ")"
 			}
-			if r.kind == rowSession && r.session == hs.c.open() {
+			if hs.c.open() != "" && r.Key.session == hs.c.open() {
 				row = "*" + row
 			}
 			out = append(out, row)
@@ -359,3 +509,58 @@ func (hs *harness) lists(want string) {
 }
 
 func home(name string) string { return filepath.Join("/home/user", name) }
+
+// press clicks the button under root that is called label.
+func (hs *harness) press(root widget.Widget, label string) {
+	hs.t.Helper()
+	hs.Do(func() {
+		b := find(root, func(b *widget.Button) bool {
+			return widget.IsVisible(b) && widget.IsEnabled(b) && strings.HasPrefix(shownWords(b), label)
+		})
+		if b == nil {
+			hs.t.Fatalf("there is no button %q in %q", label, shownWords(root))
+		}
+		(*b).ClickAt(widget.Point{})
+	})
+}
+
+// reads are the words on show under root.
+func (hs *harness) reads(root widget.Widget) (out string) {
+	hs.Run(func() { out = shownWords(root) })
+	return out
+}
+
+func shownWords(root widget.Widget) string {
+	var out []string
+	visit(root, func(w widget.Widget) {
+		switch w := w.(type) {
+		case *widget.Label:
+			out = append(out, w.Text())
+		case *widget.TextArea:
+			out = append(out, w.Text())
+		}
+	})
+	return isolates.Replace(strings.Join(out, " "))
+}
+
+func visit(w widget.Widget, do func(widget.Widget)) {
+	if !widget.IsVisible(w) {
+		return
+	}
+	do(w)
+	if p, ok := w.(interface{ Children() []widget.Widget }); ok {
+		for _, k := range p.Children() {
+			visit(k, do)
+		}
+	}
+}
+
+func find[T widget.Widget](root widget.Widget, is func(T) bool) *T {
+	var out *T
+	visit(root, func(w widget.Widget) {
+		if one, ok := w.(T); ok && out == nil && is(one) {
+			out = &one
+		}
+	})
+	return out
+}
