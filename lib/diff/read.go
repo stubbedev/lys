@@ -14,6 +14,30 @@ type Piece struct {
 	OldAbove, NewAbove int
 }
 
+// Around is the piece with no more than context unchanged lines above its first
+// change and below its last.
+func (p Piece) Around(context int) Piece {
+	before, after := splitLines(p.Old), splitLines(p.New)
+	same := func(at func(lines []string, i int) string) int {
+		n := 0
+		for n < min(len(before), len(after)) && at(before, n) == at(after, n) {
+			n++
+		}
+		return n
+	}
+	above := same(func(lines []string, i int) string { return lines[i] })
+	if above == len(before) && above == len(after) {
+		return p
+	}
+	cut := max(0, above-context)
+	before, after = before[cut:], after[cut:]
+	below := max(0, same(func(lines []string, i int) string { return lines[len(lines)-1-i] })-context)
+	return Piece{
+		Old: strings.Join(before[:len(before)-below], ""), New: strings.Join(after[:len(after)-below], ""),
+		OldAbove: p.OldAbove + cut, NewAbove: p.NewAbove + cut,
+	}
+}
+
 // ReadUnified reads the hunks Unified writes.
 func ReadUnified(patch string) ([]Piece, error) {
 	var out []Piece

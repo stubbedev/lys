@@ -57,3 +57,17 @@ func FuzzUnifiedIsReadBack(f *testing.F) {
 		}
 	})
 }
+
+func TestAroundKeepsTheContextOfTheChanges(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want Piece }{
+		"a change in the middle": {Piece{"a\nb\nc\nd\ne\n", "a\nb\nx\nd\ne\n", 4, 6}, Piece{"b\nc\nd\n", "b\nx\nd\n", 5, 7}},
+		"little context":         {Piece{"a\nb\n", "a\nx\n", 1, 1}, Piece{"a\nb\n", "a\nx\n", 1, 1}},
+		"lines that came":        {Piece{"a\nb\nc\n", "a\nb\nx\nc\n", 0, 0}, Piece{"b\nc\n", "b\nx\nc\n", 1, 1}},
+		"the same line twice":    {Piece{"a\na\na\n", "a\na\na\na\n", 0, 0}, Piece{"a\n", "a\na\n", 2, 2}},
+		"nothing changed":        {Piece{"a\nb\nc\n", "a\nb\nc\n", 3, 3}, Piece{"a\nb\nc\n", "a\nb\nc\n", 3, 3}},
+	} {
+		if got := tc.in.Around(1); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+	}
+}
