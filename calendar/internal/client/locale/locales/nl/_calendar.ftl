@@ -197,6 +197,7 @@ calendar-todo-priority = Prioriteit
 calendar-todo-list = Lijst
 calendar-todo-added = Taak toegevoegd
 calendar-todo-changed = Taak gewijzigd
+calendar-todo-kept = Taak niet gewijzigd
 calendar-todo-moved = Taak verplaatst
 calendar-todo-deleted = Taak verwijderd
 calendar-todos-upcoming = Binnenkort
@@ -205,7 +206,8 @@ calendar-todos-late = Te laat
 calendar-todos-done = Gedaan
 calendar-todos-none = Niets te doen
 calendar-todos-none-why = Schrijf hierboven wat er is, met een dag als het er een heeft.
-calendar-todos-show = { $list } in de agenda tonen
+calendar-todos-all-title = Alle taken
+calendar-todos-show = In de agenda tonen
 calendar-no-list = Er is geen lijst om aan toe te voegen
 calendar-priority-none = Geen prioriteit
 calendar-priority-high = Hoge prioriteit
@@ -218,3 +220,82 @@ calendar-todo-up = Taak omhoog
 calendar-todo-down = Taak omlaag
 calendar-todo-nest = Onderdeel maken van de taak erboven
 calendar-todo-unnest = Uit de taak halen
+
+calendar-answer-accept = Accepteren
+calendar-answer-decline = Weigeren
+calendar-answered-accepted = Uitnodiging geaccepteerd
+calendar-answered-tentative = Met misschien geantwoord
+calendar-answered-declined = Uitnodiging geweigerd
+calendar-invited-by = { $who } nodigt je uit
+calendar-people-suggestions = Gevonden personen
+calendar-people-remove = { $who } verwijderen
+calendar-people-free = Iedereen is dan vrij
+calendar-people-unknown = Het is niet bekend wanneer { $who } kan.
+calendar-people-unread = ‘{ $text }’ is geen adres en is niet uitgenodigd
+calendar-find-time = Tijd zoeken
+calendar-find-time-none = Geen tijd in de komende twee weken past iedereen
+calendar-find-time-failed = Kon geen tijd zoeken
+calendar-repeat-choose = Aangepast…
+calendar-repeat-every = Elke
+calendar-repeat-unit = Eenheid
+calendar-repeat-weekdays = Weekdagen
+calendar-repeat-month-day = Dag van de maand
+calendar-repeat-ends = Eindigt
+calendar-repeat-never = Eindigt nooit
+calendar-repeat-end-on = Tot en met
+calendar-repeat-end-after = Aantal keren
+calendar-repeat-count = Aantal keren
+calendar-repeat-last-day = Laatste dag
+calendar-repeat-day-number = op dag { $day }
+calendar-people-busy =
+    { $count ->
+        [one] { $who } kan dan niet.
+       *[other] { $who } kunnen dan niet.
+    }
+calendar-unit-days =
+    { $count ->
+        [one] dag
+       *[other] dagen
+    }
+calendar-unit-weeks =
+    { $count ->
+        [one] week
+       *[other] weken
+    }
+calendar-unit-months =
+    { $count ->
+        [one] maand
+       *[other] maanden
+    }
+calendar-unit-years =
+    { $count ->
+        [one] jaar
+       *[other] jaar
+    }
+calendar-repeat-nth-weekday =
+    { $nth ->
+        [first] op de eerste { $weekday }
+        [second] op de tweede { $weekday }
+        [third] op de derde { $weekday }
+        [fourth] op de vierde { $weekday }
+        [fifth] op de vijfde { $weekday }
+       *[last] op de laatste { $weekday }
+    }
+calendar-repeat-nth-saturday =
+    { $nth ->
+        [first] op de eerste { $weekday }
+        [second] op de tweede { $weekday }
+        [third] op de derde { $weekday }
+        [fourth] op de vierde { $weekday }
+        [fifth] op de vijfde { $weekday }
+       *[last] op de laatste { $weekday }
+    }
+calendar-repeat-nth-sunday =
+    { $nth ->
+        [first] op de eerste { $weekday }
+        [second] op de tweede { $weekday }
+        [third] op de derde { $weekday }
+        [fourth] op de vierde { $weekday }
+        [fifth] op de vijfde { $weekday }
+       *[last] op de laatste { $weekday }
+    }

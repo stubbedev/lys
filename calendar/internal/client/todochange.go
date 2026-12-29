@@ -8,8 +8,10 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func (c *Client) openTodo(t calendarapi.Task) {
-	c.openFields(func(leave func()) fields { return newTodoEditor(c, t, leave) }, c.anchor(taskID(t.Key)))
+func (c *Client) openTodo(t calendarapi.Task) { c.openTodoEditor(newTodoDraft(t)) }
+
+func (c *Client) openTodoEditor(d todoDraft) {
+	c.openFields(func(leave func()) fields { return newTodoEditor(c, d, leave) }, c.anchor(taskID(d.was.Key)))
 }
 
 func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo) {
@@ -19,29 +21,37 @@ func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo) {
 		})
 }
 
-// changeTodo has t be as to says: of one that repeats, that time and those
-// after it.
-func (c *Client) changeTodo(t calendarapi.Task, to calendarapi.Todo) {
+// changeTodo has t be as to says, after asking which times of one that
+// repeats; abandoned is for when that is not answered.
+func (c *Client) changeTodo(t calendarapi.Task, to calendarapi.Todo, abandoned func()) {
 	shown := t
 	shown.Todo = to
 	if i, ok := c.book.task(shown); ok {
 		c.book.replace(i)
 	}
-	scope := calendarapi.All
+	words := locale.T()
+	q := question{title: words.Get("calendar-ask-change"), verb: words.Get("calendar-save")}
 	if t.Todo.Rule != "" {
-		scope = calendarapi.Later
+		q = q.ofWhich(t.Todo.Rule, to.Rule)
 	}
+	c.settle(q, c.anchor(taskID(t.Key)), func(scope calendarapi.Scope, _ calendarapi.Tell) { c.applyTodo(t, to, scope) }, func() {
+		c.reread()
+		abandoned()
+	})
+}
+
+func (c *Client) applyTodo(t calendarapi.Task, to calendarapi.Todo, scope calendarapi.Scope) {
 	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
 		return c.cfg.Service.ChangeTodo(ctx, t.Key, scope, t.Todo, to)
 	}, func(done calendarapi.Changed, err error) {
-		c.settled("calendar-todo-changed", done.Undo, err, func() { c.changeTodo(t, to) })
+		c.settled("calendar-todo-changed", done.Undo, err, func() { c.applyTodo(t, to, scope) })
 	})
 }
 
 // planTodo plans t for day d, at the time of day it has.
 func (c *Client) planTodo(t calendarapi.Task, d widget.Date) {
 	if c.plannedDay(t.Todo) != d {
-		c.changeTodo(t, planAt(t.Todo, onDayOf(t.Todo, d, c)))
+		c.changeTodo(t, planAt(t.Todo, onDayOf(t.Todo, d, c)), func() {})
 	}
 }
 
@@ -49,7 +59,7 @@ func (c *Client) planTodo(t calendarapi.Task, d widget.Date) {
 func (c *Client) rescheduleTodo(t calendarapi.Task, when widget.EventWhen) {
 	was := planned(t.Todo)
 	at, _ := moments(when, was, was)
-	c.changeTodo(t, planAt(t.Todo, at))
+	c.changeTodo(t, planAt(t.Todo, at), func() {})
 }
 
 func (c *Client) placeTodo(t calendarapi.Task, to calendarapi.Place) {

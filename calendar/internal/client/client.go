@@ -45,6 +45,7 @@ type Config struct {
 	Host     Host
 	Service  Service
 	Accounts Accounts
+	People   People
 	Sheet    *widget.Stylesheet
 	KeySym   keys.Translator
 	Zone     *time.Location
@@ -60,19 +61,22 @@ type Config struct {
 
 // Client is the content of the window.
 type Client struct {
-	cfg        Config
-	ctx        context.Context
-	cancel     context.CancelFunc
-	root       *widget.Box
-	names      names
-	book       *book
-	views      *views
-	side       *sidebar
-	bar        *toolbar
-	panes      *panes
-	sheet      *widget.Sheet
-	sheetBody  *widget.Box
-	sheetFoot  *widget.Box
+	cfg       Config
+	ctx       context.Context
+	cancel    context.CancelFunc
+	root      *widget.Box
+	names     names
+	book      *book
+	views     *views
+	side      *sidebar
+	bar       *toolbar
+	panes     *panes
+	sheet     *widget.Sheet
+	sheetBody *leaver
+	sheetFoot *leaver
+	// sheetForm is what the sheet has, kept once it closes unless sheetLeft.
+	sheetForm  fields
+	sheetLeft  bool
 	status     *status
 	history    history
 	keymap     keymap.Map[*Client]

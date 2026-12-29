@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // find is the event called title on the day.
@@ -67,6 +68,20 @@ func (hs *harness) press(t *testing.T, root widget.Widget, label string) {
 func (hs *harness) enter(e *editor, w widget.Widget) {
 	hs.do(func() { e.InterceptKey(w, widget.KeyEnter, 0) })
 }
+
+// escape presses Escape in the popover on show.
+func (hs *harness) escape(t *testing.T) {
+	t.Helper()
+	in := hs.popover(t).Content.(widget.KeyInterceptor)
+	hs.do(func() {
+		if !in.InterceptKey(nil, widget.KeyDismiss, 0) {
+			t.Error("Escape does nothing")
+		}
+	})
+}
+
+// elsewhere closes the popover on show as a click beside it does.
+func (hs *harness) elsewhere(t *testing.T) { hs.do(hs.popover(t).OnClosed) }
 
 // fieldNamed is the field called name.
 func fieldNamed(t *testing.T, root widget.Widget, name string) *widget.Entry {
@@ -135,6 +150,18 @@ func TestATimeSetByHandStaysWhateverTheWordsSay(t *testing.T) {
 	})
 }
 
+func TestATimeInWordsIsOfTheDayTheEventWasBegunOn(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	hs.do(func() { hs.c.compose(hoursOf(24, 17, 18)) })
+	e := hs.editing(t)
+	hs.run(func() {
+		e.title.SetText("Coffee 9:00")
+		if got := e.when.when; got != widget.EventWhen(hoursOf(24, 9, 10)) {
+			t.Errorf("it is at %v", got)
+		}
+	})
+}
+
 func TestAnEventBegunAndLeftIsNone(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -142,7 +169,8 @@ func TestAnEventBegunAndLeftIsNone(t *testing.T) {
 		added int
 	}{
 		{"Escape", func(hs *harness, e *editor) {
-			hs.do(func() { e.title.SetText("Coffee"); e.InterceptKey(e.title, widget.KeyDismiss, 0) })
+			hs.run(func() { e.title.SetText("Coffee") })
+			hs.escape(t)
 		}, 0},
 		{"Enter without a title", func(hs *harness, e *editor) { hs.enter(e, e.title) }, 0},
 		{"a click elsewhere without a title", func(hs *harness, _ *editor) { hs.do(hs.popovers[len(hs.popovers)-1].OnClosed) }, 0},
@@ -371,7 +399,7 @@ func TestAnEventOfAReadOnlyCalendarOnlyShows(t *testing.T) {
 	f := aWeek(t)
 	hs := newHarness(t, f).start()
 	e := hs.edit(t, october(21), "Autumn holidays")
-	if !e.title.ReadOnly() || !e.place.ReadOnly() || widget.IsEnabled(e.repeat) {
+	if !e.title.ReadOnly() || !e.place.ReadOnly() || widget.IsEnabled(e.repeat.usual) {
 		t.Error("its fields can be changed")
 	}
 	hs.enter(e, e.title)
@@ -402,10 +430,84 @@ func TestMoreHasWhatWasWrittenAndTheRest(t *testing.T) {
 	}
 	link := fieldNamed(t, full, "Link")
 	hs.run(func() { link.SetText("https://example.org") })
-	hs.press(t, hs.c.sheetFoot, "Save")
+	hs.do(func() {
+		hs.c.sheet.SetOpen(false)
+		hs.c.sheet.OnClosed()
+	})
 	got := hs.edit(t, october(21), "Dinner with Ana")
 	if got.event.URL != "https://example.org" || hs.c.sheet.Open() {
 		t.Errorf("it links to %q", got.event.URL)
+	}
+}
+
+func TestTheSheetIsLeftByEscapeAsItWas(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	hs.edit(t, october(21), "Lunch with Ana")
+	hs.press(t, hs.popover(t).Content, "More…")
+	full := treetest.First[*editor](t, hs.c.sheetBody)
+	hs.do(func() {
+		full.title.SetText("Dinner with Ana")
+		hs.c.sheetBody.InterceptKey(full.title, widget.KeyDismiss, 0)
+	})
+	if hs.c.sheet.Open() || len(f.called("ChangeEvent")) != 0 {
+		t.Errorf("asked %q", f.called("ChangeEvent"))
+	}
+}
+
+func TestLeavingAnEventSavesItButByEscape(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write string
+		leave func(hs *harness, t *testing.T)
+		saved int
+	}{
+		{"elsewhere", "Dinner with Ana", (*harness).elsewhere, 1},
+		{"Escape", "Dinner with Ana", (*harness).escape, 0},
+		{"elsewhere with nothing changed", "Lunch with Ana", (*harness).elsewhere, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aWeek(t)
+			hs := newHarness(t, f).start()
+			e := hs.edit(t, october(21), "Lunch with Ana")
+			for _, label := range treetest.All[*widget.Label](hs.popover(t).Content) {
+				if label.Text() == "Save" {
+					t.Error("there is a button to save what is saved by itself")
+				}
+			}
+			hs.run(func() { e.title.SetText(tc.write) })
+			tc.leave(hs, t)
+			if got := len(f.called("ChangeEvent")); got != tc.saved {
+				t.Fatalf("%d changes, want %d", got, tc.saved)
+			}
+			if tc.saved > 0 {
+				hs.do(hs.said().do)
+				hs.find(t, october(21), "Lunch with Ana")
+			}
+		})
+	}
+}
+
+func TestJoinLeadsFromTenMinutesBeforeUntilTheEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		start, end calendarapi.Moment
+		leads      bool
+	}{
+		{"in eleven minutes", at(21, 10, 31), at(21, 11, 0), false},
+		{"in ten", at(21, 10, 30), at(21, 11, 0), true},
+		{"under way", at(21, 10, 0), at(21, 11, 0), true},
+		{"just over", at(21, 10, 0), at(21, 10, 20), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aWeek(t)
+			f.event(teamCalendar, "Call", tc.start, tc.end, func(d *calendarapi.Details) { d.Call.URL = "https://meet.example.org/call" })
+			hs := newHarness(t, f).start()
+			e := hs.edit(t, october(21), "Call")
+			if got := treetest.Button(t, e, "Join").HasClass(css.SuggestedAction); got != tc.leads {
+				t.Errorf("it leads: %v, want %v", got, tc.leads)
+			}
+		})
 	}
 }
 
@@ -460,7 +562,8 @@ func TestHowItRepeatsInWords(t *testing.T) {
 	for rule, want := range map[string]string{
 		"": "Does not repeat", "FREQ=DAILY": "Every day", "FREQ=WEEKLY;INTERVAL=2": "Every 2 weeks", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR": "Every workday",
 		"FREQ=WEEKLY;BYDAY=MO,TH": "Every week on Mon, Thu", "FREQ=MONTHLY;COUNT=3": "Every month, 3 times", "FREQ=YEARLY;UNTIL=20281224": "Every year until Sun, Dec 24, 2028",
-		"FREQ=MONTHLY;BYDAY=2TU": "Repeats its own way", "FREQ=HOURLY": "Repeats its own way", "nonsense": "Repeats its own way",
+		"FREQ=MONTHLY;BYDAY=2TU": "Every month on the second Tuesday", "FREQ=MONTHLY;BYDAY=-1FR;INTERVAL=2": "Every 2 months on the last Friday",
+		"FREQ=MONTHLY;BYMONTHDAY=21": "Every month on day 21", "FREQ=MONTHLY;BYMONTHDAY=1,15": "Repeats its own way", "FREQ=YEARLY;BYDAY=2TU": "Repeats its own way", "FREQ=HOURLY": "Repeats its own way", "nonsense": "Repeats its own way",
 	} {
 		hs.run(func() {
 			if got := hs.c.sayRule(rule); got != want {

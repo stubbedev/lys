@@ -24,17 +24,20 @@ var scopeMessages = map[calendarapi.Scope]string{
 	calendarapi.This: "calendar-scope-this", calendarapi.Later: "calendar-scope-later", calendarapi.All: "calendar-scope-all",
 }
 
-// asks is the question about a change of d, the usual answer first; how it
-// repeats is not one time's to change.
-func asks(d calendarapi.Details, repetition bool, title, verb string) question {
-	q := question{title: title, verb: verb, guests: d.Mine && len(d.Event.Guests) > 0}
-	if d.Repeats {
-		q.scopes = []calendarapi.Scope{calendarapi.This, calendarapi.Later, calendarapi.All}
-		if repetition {
-			q.scopes = q.scopes[1:]
-		}
+// ofWhich has the question ask which times of what repeats a change is of, the
+// usual answer first; how it repeats is not one time's to change.
+func (q question) ofWhich(from, to string) question {
+	q.scopes = []calendarapi.Scope{calendarapi.This, calendarapi.Later, calendarapi.All}
+	if from != to {
+		q.scopes = q.scopes[1:]
 	}
 	return q
+}
+
+// hasToTell is whether there is someone to tell of a change of d, whose guests
+// are now after it.
+func hasToTell(d calendarapi.Details, now []calendarapi.Guest) bool {
+	return d.Mine && len(d.Event.Guests)+len(now) > 0
 }
 
 // settle asks q beside at, once, and does it as was answered; without an

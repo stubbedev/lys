@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
@@ -47,17 +48,17 @@ func (d draft) changed() bool {
 	return d.calendar != d.was.Calendar || !reflect.DeepEqual(d.event, d.was.Event)
 }
 
-// editor has the fields of an event, each changed in place. Enter saves and
-// Escape leaves.
+// editor has the fields of an event, each changed in place.
 type editor struct {
 	form
 	draft
 	extent extent
 
-	when     *whenField
-	place    *widget.Entry
-	repeat   *widget.Dropdown
-	rules    []string
+	when   *whenField
+	place  *widget.Entry
+	repeat *repeatField
+	// guests are the people to change, nil in another's event.
+	guests   *guests
 	reminder *widget.Dropdown
 	alarms   []calendarapi.Alarm
 
@@ -77,12 +78,16 @@ func (c *Client) dot(color render.Color) widget.Widget {
 func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e := &editor{form: newForm(c, "calendar-event", leave), draft: d, extent: x}
 	e.save = func() {
+		if e.guests != nil && !e.guests.ready() {
+			return
+		}
 		e.leave()
 		e.keep()
 	}
 	e.slot = c.book.when(d.event.Start, d.event.End)
 
 	e.name("calendar-new-event", d.event.Summary, e.titled)
+	e.addInvitation()
 	e.when = newWhenField(c, x, func() {
 		e.chosen = true
 		e.setWhen(e.when.when)
@@ -90,17 +95,17 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e.row(symbolic.Clock, "calendar-event-when", e.when.root)
 	e.when.show(e.slot)
 	e.place = e.text("calendar-event-where", d.event.Location, func(s string) { e.event.Location = s })
-	e.row(symbolic.Globe, "calendar-event-where", e.place)
+	e.row(symbolic.MapPin, "calendar-event-where", e.place)
 	e.addCall()
-	e.repeat = e.choice("calendar-event-repeat", func(i int) { e.event.Rule = e.rules[i] })
-	e.row(symbolic.Repeat, "calendar-event-repeat", e.repeat)
+	e.addGuests()
+	e.repeat = newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.event.Start) }, func(rule string) { e.event.Rule = rule })
+	e.repeat.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.event.Alarms = reminded(e.event.Alarms, e.alarms, i) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
 	calendars := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Events }, e.calendar, func(id calendarapi.CalendarID) { e.calendar = id })
 	calendars.SetEnabled(!d.was.ReadOnly)
 	e.row(symbolic.Calendar, "calendar-event-calendar", calendars)
-	e.addGuests()
-	tall := briefNoteH
+	tall := 0
 	if x == whole {
 		tall = wholeNoteH
 	}
@@ -117,11 +122,8 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 
 // fill has the fields that depend on others show what the event has.
 func (e *editor) fill() {
-	e.filling = true
-	defer func() { e.filling = false }()
-	var chosen int
-	e.rules, chosen = e.c.rules(e.event.Rule)
-	e.repeat.SetItems(mapped(e.rules, e.c.sayRule), chosen)
+	defer e.fills()()
+	e.repeat.show(e.event.Rule)
 	e.alarms = e.c.offerAlarms(e.reminder, e.event.Alarms, e.wholeDays())
 }
 
@@ -137,6 +139,9 @@ func (e *editor) setWhen(when widget.EventWhen) {
 	if e.fresh() {
 		e.c.views.shown.draft(when)
 	}
+	if e.guests != nil {
+		e.guests.reckon()
+	}
 }
 
 // titled takes the title, and of a new event the time, the place and the
@@ -146,10 +151,12 @@ func (e *editor) titled(text string) {
 	if !e.fresh() {
 		return
 	}
-	read := e.c.cfg.Reader.Read(text, e.c.cfg.Now().In(e.c.cfg.Zone))
+	now := e.c.cfg.Now().In(e.c.cfg.Zone)
+	begun, _ := daysOf(e.slot)
+	read := e.c.cfg.Reader.ReadOn(text, now, midnight(begun, e.c.cfg.Zone))
 	when := e.slot
 	if !read.Start.IsZero() {
-		said := read.Event(e.c.cfg.Now().In(e.c.cfg.Zone), usualLength)
+		said := read.Event(now, usualLength)
 		when = e.c.book.when(said.Start, said.End)
 	}
 	if !e.chosen && !reflect.DeepEqual(when, e.when.when) {
@@ -175,6 +182,15 @@ func (e *editor) titled(text string) {
 	e.read(parts...)
 }
 
+// joinLead is how long before an event its call is what matters of it.
+const joinLead = 10 * time.Minute
+
+// joinable is whether the event is about to begin or not over yet.
+func (e *editor) joinable() bool {
+	now, zone := e.c.cfg.Now(), e.c.cfg.Zone
+	return !now.Before(e.was.Event.Start.In(zone).Add(-joinLead)) && now.Before(e.was.Event.End.In(zone))
+}
+
 // addCall has a button to join the meeting an event links to.
 func (e *editor) addCall() {
 	call := e.was.Call
@@ -186,7 +202,11 @@ func (e *editor) addCall() {
 		name = u.Host
 	}
 	b := widget.NewButton(widget.NewLabel(e.c.cfg.Face(styling.Body), locale.T().Get("calendar-join"), 0), 0, 0)
-	b.AddClass(css.SuggestedAction, css.Small)
+	class := css.Outline
+	if e.joinable() {
+		class = css.SuggestedAction
+	}
+	b.AddClass(class, css.Small)
 	b.OnClick = func() { e.c.cfg.Host.OpenURI(call.URL) }
 	service := widget.NewLabel(e.c.cfg.Face(styling.Body), name, 0)
 	service.SetEllipsize(widget.EllipsizeEnd)
@@ -195,50 +215,6 @@ func (e *editor) addCall() {
 	line.AppendAligned(service, true, widget.AlignCenter)
 	line.AppendAligned(b, false, widget.AlignCenter)
 	e.row(symbolic.Video, "calendar-event-call", line)
-}
-
-var answerMessages = map[ical.Answer]string{
-	ical.Accepted: "calendar-answer-accepted", ical.Declined: "calendar-answer-declined", ical.Tentative: "calendar-answer-tentative",
-}
-
-func personName(p calendarapi.Person) string {
-	if p.Name != "" {
-		return p.Name
-	}
-	return p.Address
-}
-
-// addGuests lists who comes.
-func (e *editor) addGuests() {
-	if len(e.event.Guests) == 0 {
-		return
-	}
-	t := locale.T()
-	list := widget.NewBox(widget.Column, e.c.cfg.Space(tokens.Space2XS), 0)
-	person := func(name, note string) {
-		who := widget.NewLabel(e.c.cfg.Face(styling.Body), name, 0)
-		who.SetEllipsize(widget.EllipsizeEnd)
-		what := widget.NewLabel(e.c.cfg.Face(styling.Caption), note, 0)
-		what.AddClass(css.Caption, css.DimLabel)
-		line := widget.NewBox(widget.Row, e.c.cfg.Space(tokens.SpaceSM), 0)
-		line.AppendAligned(who, true, widget.AlignCenter)
-		line.AppendAligned(what, false, widget.AlignCenter)
-		list.Append(line, false)
-	}
-	if o := e.was.Organizer; o.Address != "" {
-		person(personName(o), t.Get("calendar-organizer"))
-	}
-	for _, g := range e.event.Guests {
-		if g.Person.Address == e.was.Organizer.Address {
-			continue
-		}
-		message, ok := answerMessages[g.Answer]
-		if !ok {
-			message = "calendar-answer-none"
-		}
-		person(personName(g.Person), t.Get(message))
-	}
-	e.row(symbolic.User, "calendar-event-people", list)
 }
 
 func (e *editor) flag(icon, message string, on bool, take func(bool)) {
@@ -274,12 +250,15 @@ func (e *editor) lock() {
 	e.place.SetReadOnly(true)
 	e.note.SetReadOnly(true)
 	e.when.setEnabled(false)
-	e.repeat.SetEnabled(false)
+	e.repeat.usual.SetEnabled(false)
 	e.reminder.SetEnabled(false)
 }
 
 // keep has the event be as the fields say.
 func (e *editor) keep() {
+	if e.guests != nil && !e.guests.ready() {
+		e.c.cfg.Host.Toast(sayUnread(e.guests.typed()), nil)
+	}
 	switch {
 	case e.was.ReadOnly:
 	case !e.fresh():
@@ -313,8 +292,6 @@ func (e *editor) buttons() *widget.Box {
 		e.button(line, "calendar-close", e.leave, css.Outline)
 	case e.fresh():
 		e.button(line, "calendar-add", e.save, css.SuggestedAction)
-	default:
-		e.button(line, "calendar-save", e.save, css.SuggestedAction)
 	}
 	return line
 }

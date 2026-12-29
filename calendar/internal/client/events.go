@@ -112,6 +112,8 @@ type fields interface {
 	first() widget.Widget
 	// keep saves what the fields say.
 	keep()
+	// close is told once the form is gone.
+	close()
 }
 
 func (c *Client) openEditor(d draft, at widget.Boundser) {
@@ -122,26 +124,38 @@ func (c *Client) openEditor(d draft, at widget.Boundser) {
 func (c *Client) openFields(build func(leave func()) fields, at widget.Boundser) {
 	var dismiss func()
 	left := false
-	e := build(func() {
+	leave := func() {
 		left = true
 		dismiss()
-	})
-	card := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0)
+	}
+	e := build(leave)
+	card := &leaver{widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0), leave}
 	card.AddClass("calendar-event-popover")
 	card.SetSizeRequest(c.cfg.Px(popoverW), 0)
 	card.Append(e, false)
 	card.Append(e.buttons(), false)
 	dismiss = c.popover(app.PopoverConfig{Anchor: at, Gravity: app.GravityRight, Content: card, Focus: e.first(), OnClosed: func() {
-		c.views.shown.draft(nil)
+		c.closed(e)
 		if !left {
 			e.keep()
 		}
 	}})
 }
 
+// closed takes off the views what they showed for the form e.
+func (c *Client) closed(e fields) {
+	e.close()
+	c.views.shown.draft(nil)
+	c.book.beside(nil)
+}
+
 func (c *Client) newSheet() {
 	cfg := c.cfg
-	c.sheetBody, c.sheetFoot = widget.NewBox(widget.Column, 0, 0), widget.NewBox(widget.Column, 0, 0)
+	leave := func() {
+		c.sheetLeft = true
+		c.sheet.SetOpen(false)
+	}
+	c.sheetBody, c.sheetFoot = &leaver{widget.NewBox(widget.Column, 0, 0), leave}, &leaver{widget.NewBox(widget.Column, 0, 0), leave}
 	scroll := widget.NewScroll(c.sheetBody)
 	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
 	c.sheet = widget.NewSheet(c.panes.adaptive, scroll, widget.SheetRight)
@@ -149,16 +163,26 @@ func (c *Client) newSheet() {
 	c.sheet.SetHeader(cfg.Font, locale.T().Get("calendar-event"), "")
 	c.sheet.SetFooter(c.sheetFoot)
 	c.sheet.OnClosed = func() {
+		e := c.sheetForm
+		if e == nil {
+			return
+		}
+		c.sheetForm = nil
 		c.sheetBody.Clear()
 		c.sheetFoot.Clear()
-		c.views.shown.draft(nil)
+		c.closed(e)
 		c.focus(c.views.shown.focus())
+		if !c.sheetLeft {
+			e.keep()
+		}
 	}
 }
 
-// openSheet shows all of an event beside the views.
+// openSheet shows all of an event beside the views. Closing it keeps what was
+// written.
 func (c *Client) openSheet(d draft) {
-	e := newEditor(c, d, whole, func() { c.sheet.SetOpen(false) })
+	e := newEditor(c, d, whole, c.sheetBody.leave)
+	c.sheetForm, c.sheetLeft = e, false
 	c.sheetBody.Clear()
 	c.sheetBody.Append(e, false)
 	c.sheetFoot.Clear()
@@ -224,7 +248,10 @@ func (c *Client) change(d draft, abandoned func()) {
 	c.book.replace(i)
 	if !reflect.DeepEqual(d.was.Event, d.event) {
 		t := locale.T()
-		q := asks(d.was, d.was.Event.Rule != d.event.Rule, t.Get("calendar-ask-change"), t.Get("calendar-save"))
+		q := question{title: t.Get("calendar-ask-change"), verb: t.Get("calendar-save"), guests: hasToTell(d.was, d.event.Guests)}
+		if d.was.Repeats {
+			q = q.ofWhich(d.was.Event.Rule, d.event.Rule)
+		}
 		c.settle(q, c.anchor(i.event.ID), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.apply(d, scope, tell) }, func() {
 			c.reread()
 			abandoned()
@@ -256,7 +283,10 @@ func (c *Client) move(k calendarapi.Key, to calendarapi.CalendarID) {
 // remove deletes an event, after asking what has to be.
 func (c *Client) remove(d calendarapi.Details) {
 	t := locale.T()
-	q := asks(d, false, t.Get("calendar-ask-delete"), t.Get("calendar-delete"))
+	q := question{title: t.Get("calendar-ask-delete"), verb: t.Get("calendar-delete"), guests: hasToTell(d, nil)}
+	if d.Repeats {
+		q = q.ofWhich(d.Event.Rule, d.Event.Rule)
+	}
 	c.settle(q, c.anchor(occurrenceID(d.Key)), func(scope calendarapi.Scope, tell calendarapi.Tell) { c.drop(d.Key, scope, tell) }, func() {})
 }
 

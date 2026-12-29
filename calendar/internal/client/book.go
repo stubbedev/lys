@@ -77,7 +77,9 @@ type book struct {
 	// first and last are the days asked for last.
 	first, last widget.Date
 	failed      error
-	colors      map[string]render.Color
+	// others are when the guests of the event being written are busy.
+	others []widget.Event
+	colors map[string]render.Color
 }
 
 func newBook(c *Client) *book {
@@ -90,7 +92,24 @@ func (b *book) Events(first, last widget.Date) []widget.Event {
 	b.ask(first.AddDays(-around), last.AddDays(around))
 	var out []widget.Event
 	b.each(first, last, func(i *item) { out = append(out, i.event) })
+	if b.c.views.kind != dayView {
+		return out
+	}
+	for _, e := range b.others {
+		if from, to := daysOf(e.When); !last.Before(from) && !to.Before(first) {
+			out = append(out, e)
+		}
+	}
 	return out
+}
+
+// beside has the view of a day show others beside the events, or none again.
+func (b *book) beside(others []widget.Event) {
+	if len(others)+len(b.others) == 0 {
+		return
+	}
+	b.others = others
+	b.c.views.refresh()
 }
 
 func (b *book) each(first, last widget.Date, visit func(*item)) {

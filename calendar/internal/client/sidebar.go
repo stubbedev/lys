@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -37,7 +36,7 @@ type sidebar struct {
 	month *widget.Calendar
 	rows  *widget.Box
 	// scopes are the rows that open the todos, by what they show of them.
-	scopes map[todoFilter]markable
+	scopes map[todoFilter]*widget.Button
 	// telling is set while the month is told the day rather than tells it.
 	telling bool
 }
@@ -117,7 +116,7 @@ func (s *sidebar) refresh() {
 		}
 		s.rows.Append(s.calendar(k), false)
 	}
-	s.scopes = map[todoFilter]markable{}
+	s.scopes = map[todoFilter]*widget.Button{}
 	t := locale.T()
 	s.rows.Append(s.heading(t.Get("calendar-view-todos")), false)
 	for scope := todosToday; scope <= todosAll; scope++ {
@@ -131,24 +130,7 @@ func (s *sidebar) refresh() {
 	s.mark()
 }
 
-var scopeIcons = map[todoScope]string{todosToday: symbolic.CalendarClock, todosUpcoming: symbolic.Calendar, todosAll: symbolic.List}
-
-// opener is a button that opens the todos of f, on row, which is marked while
-// they are on show.
-func (s *sidebar) opener(f todoFilter, name string, child widget.Widget, row markable) *widget.Button {
-	b := widget.NewButton(child, 0, 0)
-	b.AddClass(css.Ghost, "calendar-scope")
-	b.SetAccessibleName(name)
-	b.OnClick = func() {
-		s.c.showTodos(f)
-		s.c.panes.close()
-	}
-	if row == nil {
-		row = b
-	}
-	s.scopes[f] = row
-	return b
-}
+var scopeIcons = map[todoScope]string{todosToday: symbolic.CalendarClock, todosUpcoming: symbolic.Calendar, todosAll: symbolic.Layers}
 
 func (s *sidebar) name(text string) *widget.Label {
 	l := widget.NewLabel(s.c.cfg.Face(styling.Body), text, 0)
@@ -156,31 +138,33 @@ func (s *sidebar) name(text string) *widget.Label {
 	return l
 }
 
-func (s *sidebar) scope(scope todoScope) *widget.Button {
-	name := locale.T().Get(todoScopeNames[scope])
+// opener is a row that opens the todos of f, marked while they are on show.
+func (s *sidebar) opener(f todoFilter, name string, icon *widget.Icon) *widget.Button {
 	line := widget.NewBox(widget.Row, s.c.cfg.Space(tokens.SpaceSM), 0)
-	line.AppendAligned(s.c.cfg.Icon(scopeIcons[scope]), false, widget.AlignCenter)
+	line.AppendAligned(icon, false, widget.AlignCenter)
 	line.AppendAligned(s.name(name), true, widget.AlignCenter)
-	return s.opener(todoFilter{scope: scope}, name, line, nil)
-}
-
-// list is a list of todos, with a check to have them on the calendar.
-func (s *sidebar) list(k calendarapi.Calendar) *widget.Box {
-	check := widget.NewCheckButton(k.Look.Shown)
-	check.SetColor(s.c.book.color(k.Look.Color))
-	check.SetAccessibleName(locale.T().Get("calendar-todos-show", i18n.Str("list", k.Look.Name)))
-	check.OnChanged = func(on bool) {
-		s.c.look(k.ID, func(l *calendarapi.Look) { l.Shown = on })
+	b := widget.NewButton(line, 0, 0)
+	b.AddClass(css.Ghost, "calendar-scope")
+	b.SetAccessibleName(name)
+	b.OnClick = func() {
+		s.c.showTodos(f)
+		s.c.panes.close()
 	}
-	row := widget.NewBox(widget.Row, 0, 0)
-	row.AddClass("calendar-list")
-	row.SetAccessibleName(k.Look.Name)
-	row.AppendAligned(check, false, widget.AlignCenter)
-	row.Append(s.opener(todoFilter{scope: todosOf, list: k.ID}, k.Look.Name, s.name(k.Look.Name), row), true)
-	return row
+	s.scopes[f] = b
+	return b
 }
 
-type markable interface{ SetClass(class string, on bool) }
+func (s *sidebar) scope(scope todoScope) *widget.Button {
+	return s.opener(todoFilter{scope: scope}, locale.T().Get(todoScopeNames[scope]), s.c.cfg.Icon(scopeIcons[scope]))
+}
+
+// list is a list of todos, by a list in its colour: unlike the calendars above
+// it is not checked but gone to.
+func (s *sidebar) list(k calendarapi.Calendar) *widget.Button {
+	icon := s.c.cfg.Icon(symbolic.List)
+	icon.SetTint(s.c.book.color(k.Look.Color))
+	return s.opener(todoFilter{scope: todosOf, list: k.ID}, k.Look.Name, icon)
+}
 
 // mark shows which of the todos the view has.
 func (s *sidebar) mark() {

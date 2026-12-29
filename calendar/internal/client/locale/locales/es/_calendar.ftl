@@ -197,6 +197,7 @@ calendar-todo-priority = Prioridad
 calendar-todo-list = Lista
 calendar-todo-added = Tarea añadida
 calendar-todo-changed = Tarea cambiada
+calendar-todo-kept = Tarea sin cambios
 calendar-todo-moved = Tarea movida
 calendar-todo-deleted = Tarea eliminada
 calendar-todos-upcoming = Próximas
@@ -205,7 +206,8 @@ calendar-todos-late = Atrasadas
 calendar-todos-done = Hechas
 calendar-todos-none = Nada que hacer
 calendar-todos-none-why = Escribe arriba lo que haya, con un día si lo tiene.
-calendar-todos-show = Mostrar { $list } en el calendario
+calendar-todos-all-title = Todas las tareas
+calendar-todos-show = Mostrar en el calendario
 calendar-no-list = No hay ninguna lista a la que añadir
 calendar-priority-none = Sin prioridad
 calendar-priority-high = Prioridad alta
@@ -218,3 +220,82 @@ calendar-todo-up = Subir la tarea
 calendar-todo-down = Bajar la tarea
 calendar-todo-nest = Hacerla parte de la tarea de arriba
 calendar-todo-unnest = Sacarla de su tarea
+
+calendar-answer-accept = Aceptar
+calendar-answer-decline = Rechazar
+calendar-answered-accepted = Invitación aceptada
+calendar-answered-tentative = Has respondido quizás
+calendar-answered-declined = Invitación rechazada
+calendar-invited-by = { $who } te invita
+calendar-people-suggestions = Personas encontradas
+calendar-people-remove = Quitar a { $who }
+calendar-people-free = Todos están libres entonces
+calendar-people-unknown = No se sabe cuándo puede venir { $who }.
+calendar-people-unread = «{ $text }» no es una dirección y no se ha invitado
+calendar-find-time = Buscar una hora
+calendar-find-time-none = Ninguna hora de las próximas dos semanas les va bien a todos
+calendar-find-time-failed = No se pudo buscar una hora
+calendar-repeat-choose = Personalizada…
+calendar-repeat-every = Cada
+calendar-repeat-unit = Unidad
+calendar-repeat-weekdays = Días de la semana
+calendar-repeat-month-day = Día del mes
+calendar-repeat-ends = Termina
+calendar-repeat-never = No termina
+calendar-repeat-end-on = Hasta
+calendar-repeat-end-after = Número de veces
+calendar-repeat-count = Número de veces
+calendar-repeat-last-day = Último día
+calendar-repeat-day-number = el día { $day }
+calendar-people-busy =
+    { $count ->
+        [one] { $who } no puede entonces.
+       *[other] { $who } no pueden entonces.
+    }
+calendar-unit-days =
+    { $count ->
+        [one] día
+       *[other] días
+    }
+calendar-unit-weeks =
+    { $count ->
+        [one] semana
+       *[other] semanas
+    }
+calendar-unit-months =
+    { $count ->
+        [one] mes
+       *[other] meses
+    }
+calendar-unit-years =
+    { $count ->
+        [one] año
+       *[other] años
+    }
+calendar-repeat-nth-weekday =
+    { $nth ->
+        [first] el primer { $weekday }
+        [second] el segundo { $weekday }
+        [third] el tercer { $weekday }
+        [fourth] el cuarto { $weekday }
+        [fifth] el quinto { $weekday }
+       *[last] el último { $weekday }
+    }
+calendar-repeat-nth-saturday =
+    { $nth ->
+        [first] el primer { $weekday }
+        [second] el segundo { $weekday }
+        [third] el tercer { $weekday }
+        [fourth] el cuarto { $weekday }
+        [fifth] el quinto { $weekday }
+       *[last] el último { $weekday }
+    }
+calendar-repeat-nth-sunday =
+    { $nth ->
+        [first] el primer { $weekday }
+        [second] el segundo { $weekday }
+        [third] el tercer { $weekday }
+        [fourth] el cuarto { $weekday }
+        [fifth] el quinto { $weekday }
+       *[last] el último { $weekday }
+    }

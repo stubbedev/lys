@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 // Calendars is what the sidebar asks for.
@@ -37,6 +38,12 @@ type Todos interface {
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
 }
 
+// Invitations is what the window asks and answers other people.
+type Invitations interface {
+	Answer(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, a ical.Answer, comment string) (calendarapi.Changed, error)
+	Busy(ctx context.Context, people []string, from, to time.Time) ([]calendarapi.Busy, error)
+}
+
 // History takes changes back.
 type History interface {
 	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
@@ -47,6 +54,7 @@ type Service interface {
 	Calendars
 	Events
 	Todos
+	Invitations
 	History
 }
 

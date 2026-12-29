@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 	"time"
@@ -147,13 +148,15 @@ func newWhenField(c *Client, x extent, changed func()) *whenField {
 	f.until, f.toDay = day("calendar-ends-on", f.endOn)
 	f.starts = clock("calendar-starts-at", f.startAt)
 	f.ends = clock("calendar-ends-at", f.endAt)
+	f.starts.AddClass("starts")
+	f.ends.AddClass("ends")
 	f.dash = widget.NewLabel(cfg.Face(styling.Body), "–", 0)
 	f.dash.AddClass(css.DimLabel)
 	f.allDay = widget.NewSwitch(false)
 	f.allDay.SetAccessibleName(t.Get("calendar-all-day"))
 	f.allDay.OnChanged = f.setAllDay
 
-	line := widget.NewWrapBox(cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceXS), widget.JustifyStart)
+	line := widget.NewWrapBox(0, 0, widget.JustifyStart)
 	for _, w := range []widget.Widget{f.from, f.starts, f.dash, f.ends, f.until} {
 		line.Append(w)
 	}
@@ -197,9 +200,11 @@ func (c *Client) pickDay(at *widget.Button, day widget.Date, pick func(widget.Da
 func (c *Client) clockEntry(message string, take func(at widget.TimeOfDay, said bool)) *widget.Entry {
 	e := widget.NewEntry(c.cfg.Face(styling.Body), 0)
 	e.AddClass("calendar-field", "calendar-time-field", css.Numeric)
-	e.SetWidthText(c.names.FormatTime(noon-2, hourMinutes-1))
+	sample := c.names.FormatTime(noon-2, hourMinutes-1)
+	e.SetWidthText(sample)
 	e.SetAccessibleName(locale.T().Get(message))
 	e.OnChanged = func(text string) {
+		e.SetWidthText(cmp.Or(text, sample))
 		at, ok := readTime(text, c.names.clock.AM, c.names.clock.PM)
 		e.SetClass("error", !ok && text != "")
 		if ok || text == "" {

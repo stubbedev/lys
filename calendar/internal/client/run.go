@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -111,7 +112,7 @@ func Run(mode Mode) error {
 	service := calendarapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Font: font, Scale: float64(svc.Config().Styling.Scale),
-		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), Sheet: theme.Sheet, KeySym: application.KeySym,
+		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), People: mailed{mailapi.NewClient(conn)}, Sheet: theme.Sheet, KeySym: application.KeySym,
 		Zone: time.Local, Now: time.Now, Clock: clock,
 		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
 		Reader: quickadd.For(t.Languages()[0].String()),
@@ -134,6 +135,14 @@ func Run(mode Mode) error {
 		ins.Bind(application)
 	}
 	return app.Ended(application.Run())
+}
+
+// mailed are the people the user has mailed with.
+type mailed struct{ mail mailapi.Client }
+
+// Find implements People.
+func (m mailed) Find(ctx context.Context, term string, limit uint32) ([]mailapi.Address, error) {
+	return m.mail.Addresses(ctx, term, limit)
 }
 
 // window is the application's one window, opened when first asked for.

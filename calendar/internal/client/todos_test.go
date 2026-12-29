@@ -363,11 +363,19 @@ func TestTheTodosTurnFromListToList(t *testing.T) {
 		hs.run(func() { title = hs.title })
 		return title
 	}
+	if said() != "All Todos" {
+		t.Errorf("all of them are called %q", said())
+	}
 	var got []string
 	for range 5 {
 		hs.key(nil, xkb.KeyPageDown, app.ModCtrl)
 		got = append(got, said())
 	}
+	hs.run(func() {
+		if hs.c.bar.pages.Visible() {
+			t.Error("the todos have pages to turn")
+		}
+	})
 	if want := []string{"Work", "Groceries", "Private", "Private", "Private"}; !slices.Equal(got, want) {
 		t.Errorf("went on to %q, want %q", got, want)
 	}
@@ -377,8 +385,110 @@ func TestTheTodosTurnFromListToList(t *testing.T) {
 	}
 	hs.do(func() { hs.c.goTo(october(23)) })
 	hs.run(func() {
+		if !hs.c.bar.pages.Visible() {
+			t.Error("the days have none")
+		}
 		if hs.c.views.kind != dayView || hs.c.views.shown == view(v) {
 			t.Error("a day is not shown in the view of the day")
 		}
 	})
+}
+
+func TestAChangeOfARepeatingTodoAsksOnceWhichTimes(t *testing.T) {
+	rename := func(e *todoEditor) { e.title.SetText("Oat milk") }
+	for _, tc := range []struct {
+		name   string
+		change func(*todoEditor)
+		answer string
+		call   string
+	}{
+		{"its text", rename, "Only This One", "ChangeTodo this Oat milk"},
+		{"its text from now on", rename, "This and Later Ones", "ChangeTodo later Oat milk"},
+		{"its day", func(e *todoEditor) { e.planOn(october(24)) }, "All of Them", "ChangeTodo all Milk"},
+		{"how it repeats", func(e *todoEditor) { e.todo.Rule = "FREQ=DAILY" }, "This and Later Ones", "ChangeTodo later Milk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aList(t)
+			f.todos[3].Todo.Rule = "FREQ=WEEKLY"
+			hs := newHarness(t, f).start()
+			v := hs.todoView(ofGroceries)
+			hs.choose(v, "Milk")
+			hs.key(v.list, xkb.KeyReturn, 0)
+			e := treetest.First[*todoEditor](t, hs.popover(t).Content)
+			hs.do(func() {
+				tc.change(e)
+				e.save()
+			})
+			if len(f.called("ChangeTodo")) != 0 || len(hs.popovers) != 2 {
+				t.Fatalf("changed %q before the answer", f.called("ChangeTodo"))
+			}
+			hs.press(t, hs.popover(t).Content, tc.answer)
+			if got := f.called("ChangeTodo"); !slices.Equal(got, []string{tc.call}) || len(hs.popovers) != 2 {
+				t.Errorf("asked for %q, want %q", got, tc.call)
+			}
+		})
+	}
+}
+
+func TestARepeatingTodoThatIsNotAgreedToIsOfferedAgain(t *testing.T) {
+	f := aList(t)
+	f.todos[3].Todo.Rule = "FREQ=WEEKLY"
+	hs := newHarness(t, f).start()
+	v := hs.todoView(ofGroceries)
+	hs.choose(v, "Milk")
+	hs.key(v.list, xkb.KeyReturn, 0)
+	e := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	hs.run(func() { e.title.SetText("Oat milk") })
+	hs.elsewhere(t)
+	hs.elsewhere(t)
+	hs.expect(v, "Party", "  Cake", "  Candles", "Milk", "Bread")
+	if o := hs.said(); o.text != "Todo not changed" || o.label != "Edit" {
+		t.Fatalf("says %+v", o)
+	}
+	hs.do(hs.said().do)
+	if got := treetest.First[*todoEditor](t, hs.popover(t).Content).title.Text(); got != "Oat milk" {
+		t.Errorf("the editor has %q", got)
+	}
+}
+
+func TestCheckingOffARepeatingTodoAsksNothing(t *testing.T) {
+	f := aList(t)
+	f.todos[3].Todo.Rule = "FREQ=WEEKLY"
+	hs := newHarness(t, f).start()
+	v := hs.todoView(ofGroceries)
+	hs.choose(v, "Milk")
+	hs.do(func() { v.list.KeyAction(widget.KeySpace, 0) })
+	if len(hs.popovers) != 0 || len(f.called("SetDone")) != 1 {
+		t.Errorf("asked %d times, %q", len(hs.popovers), f.called("SetDone"))
+	}
+}
+
+// Of the rows of the sidebar only a calendar has a check. A list of nothing
+// but todos is put on the calendar from its own view.
+func TestAListIsPutOnTheCalendarFromItsView(t *testing.T) {
+	f := aList(t)
+	hs := newHarness(t, f).start()
+	v := hs.todoView(ofGroceries)
+	hs.run(func() {
+		for _, c := range treetest.All[*widget.CheckButton](hs.c.side.root) {
+			if widget.Describe(c).Name == "Groceries" {
+				t.Error("the row of a list has a check")
+			}
+		}
+		if !v.shown.Visible() || !v.shown.Checked() {
+			t.Error("the list does not say that it is on the calendar")
+		}
+	})
+	hs.do(v.shown.Toggle)
+	if slices.Contains(f.shown(), "Groceries") {
+		t.Error("the service still shows it")
+	}
+	for _, other := range []todoFilter{{scope: todosAll}, {scope: todosOf, list: localCalendar}} {
+		hs.todoView(other)
+		hs.run(func() {
+			if v.shown.Visible() {
+				t.Errorf("%+v is of more than one list of todos", other)
+			}
+		})
+	}
 }

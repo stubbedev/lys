@@ -197,6 +197,7 @@ calendar-todo-priority = Priority
 calendar-todo-list = List
 calendar-todo-added = Todo added
 calendar-todo-changed = Todo changed
+calendar-todo-kept = Todo not changed
 calendar-todo-moved = Todo moved
 calendar-todo-deleted = Todo deleted
 calendar-todos-upcoming = Upcoming
@@ -205,7 +206,8 @@ calendar-todos-late = Overdue
 calendar-todos-done = Done
 calendar-todos-none = Nothing to Do
 calendar-todos-none-why = Write above what there is, with a day if it has one.
-calendar-todos-show = Show { $list } on the calendar
+calendar-todos-all-title = All Todos
+calendar-todos-show = Show on the calendar
 calendar-no-list = There is no list to add to
 calendar-priority-none = No priority
 calendar-priority-high = High priority
@@ -218,3 +220,82 @@ calendar-todo-up = Move Todo Up
 calendar-todo-down = Move Todo Down
 calendar-todo-nest = Make Part of the Todo Above
 calendar-todo-unnest = Take Out of Its Todo
+
+calendar-answer-accept = Accept
+calendar-answer-decline = Decline
+calendar-answered-accepted = Invitation accepted
+calendar-answered-tentative = Answered with maybe
+calendar-answered-declined = Invitation declined
+calendar-invited-by = { $who } invites you
+calendar-people-suggestions = People found
+calendar-people-remove = Remove { $who }
+calendar-people-free = Everyone is free then
+calendar-people-unknown = It is not known when { $who } can come.
+calendar-people-unread = “{ $text }” is not an address, so it was not invited
+calendar-find-time = Find a Time
+calendar-find-time-none = No time in the next two weeks suits everyone
+calendar-find-time-failed = Could not find a time
+calendar-repeat-choose = Custom…
+calendar-repeat-every = Every
+calendar-repeat-unit = Unit
+calendar-repeat-weekdays = Weekdays
+calendar-repeat-month-day = Day of the Month
+calendar-repeat-ends = Ends
+calendar-repeat-never = Never ends
+calendar-repeat-end-on = Until
+calendar-repeat-end-after = Number of times
+calendar-repeat-count = Number of Times
+calendar-repeat-last-day = Last Day
+calendar-repeat-day-number = on day { $day }
+calendar-people-busy =
+    { $count ->
+        [one] { $who } is busy then.
+       *[other] { $who } are busy then.
+    }
+calendar-unit-days =
+    { $count ->
+        [one] day
+       *[other] days
+    }
+calendar-unit-weeks =
+    { $count ->
+        [one] week
+       *[other] weeks
+    }
+calendar-unit-months =
+    { $count ->
+        [one] month
+       *[other] months
+    }
+calendar-unit-years =
+    { $count ->
+        [one] year
+       *[other] years
+    }
+calendar-repeat-nth-weekday =
+    { $nth ->
+        [first] on the first { $weekday }
+        [second] on the second { $weekday }
+        [third] on the third { $weekday }
+        [fourth] on the fourth { $weekday }
+        [fifth] on the fifth { $weekday }
+       *[last] on the last { $weekday }
+    }
+calendar-repeat-nth-saturday =
+    { $nth ->
+        [first] on the first { $weekday }
+        [second] on the second { $weekday }
+        [third] on the third { $weekday }
+        [fourth] on the fourth { $weekday }
+        [fifth] on the fifth { $weekday }
+       *[last] on the last { $weekday }
+    }
+calendar-repeat-nth-sunday =
+    { $nth ->
+        [first] on the first { $weekday }
+        [second] on the second { $weekday }
+        [third] on the third { $weekday }
+        [fourth] on the fourth { $weekday }
+        [fifth] on the fifth { $weekday }
+       *[last] on the last { $weekday }
+    }

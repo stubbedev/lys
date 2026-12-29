@@ -31,34 +31,42 @@ func planAt(t calendarapi.Todo, at calendarapi.Moment) calendarapi.Todo {
 	return t
 }
 
-// todoEditor has the fields of a todo.
-type todoEditor struct {
-	form
+// todoDraft is a todo being changed: as it was, and as it is to be.
+type todoDraft struct {
 	was  calendarapi.Task
 	list calendarapi.CalendarID
 	todo calendarapi.Todo
+}
+
+func newTodoDraft(t calendarapi.Task) todoDraft {
+	d := todoDraft{was: t, list: t.List, todo: t.Todo}
+	d.todo.Alarms = slices.Clone(t.Todo.Alarms)
+	return d
+}
+
+// todoEditor has the fields of a todo.
+type todoEditor struct {
+	form
+	todoDraft
 
 	day      *widget.Label
 	clock    *widget.Entry
 	clear    *widget.Button
 	reminder *widget.Dropdown
 	alarms   []calendarapi.Alarm
-	rules    []string
 }
 
-func newTodoEditor(c *Client, t calendarapi.Task, leave func()) *todoEditor {
-	e := &todoEditor{form: newForm(c, "calendar-todo", leave), was: t, list: t.List, todo: t.Todo}
-	e.todo.Alarms = slices.Clone(t.Todo.Alarms)
+func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
+	e := &todoEditor{form: newForm(c, "calendar-todo", leave), todoDraft: d}
 	e.save = func() {
 		e.leave()
 		e.keep()
 	}
-	e.name("calendar-todo-new", t.Todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
+	e.name("calendar-todo-new", d.todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
-	rule, chosen := e.choice("calendar-event-repeat", func(i int) { e.todo.Rule = e.rules[i] }), 0
-	e.rules, chosen = c.rules(t.Todo.Rule)
-	rule.SetItems(mapped(e.rules, c.sayRule), chosen)
-	e.row(symbolic.Repeat, "calendar-event-repeat", rule)
+	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.todo.Rule = rule })
+	rule.show(d.todo.Rule)
+	rule.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
 	names := []string{locale.T().Get("calendar-priority-none")}
@@ -66,27 +74,27 @@ func newTodoEditor(c *Client, t calendarapi.Task, leave func()) *todoEditor {
 		names = append(names, locale.T().Get(priorityMessages[l]))
 	}
 	urgent := e.choice("calendar-todo-priority", func(i int) { e.todo.Priority = levelPriorities[i] })
-	urgent.SetItems(names, int(levelOf(t.Todo.Priority)))
+	urgent.SetItems(names, int(levelOf(d.todo.Priority)))
 	e.row(symbolic.Flag, "calendar-todo-priority", urgent)
-	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, t.List, func(id calendarapi.CalendarID) { e.list = id })
+	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, d.list, func(id calendarapi.CalendarID) { e.list = id })
 	e.row(symbolic.List, "calendar-todo-list", lists)
-	e.addNote(t.Todo.Description, briefNoteH, func(s string) { e.todo.Description = s })
+	e.addNote(d.todo.Description, 0, func(s string) { e.todo.Description = s })
 	e.fill()
-	if t.ReadOnly {
+	if d.was.ReadOnly {
 		e.title.SetReadOnly(true)
 		e.note.SetReadOnly(true)
 		e.clock.SetReadOnly(true)
-		for _, w := range []interface{ SetEnabled(bool) }{e.clear, rule, e.reminder, urgent, lists} {
+		for _, w := range []interface{ SetEnabled(bool) }{e.clear, rule.usual, e.reminder, urgent, lists} {
 			w.SetEnabled(false)
 		}
 	}
 	return e
 }
 
-func mapped[T any](in []T, say func(T) string) []string {
-	out := make([]string, len(in))
+func mapped[T, U any](in []T, by func(T) U) []U {
+	out := make([]U, len(in))
 	for i, v := range in {
-		out[i] = say(v)
+		out[i] = by(v)
 	}
 	return out
 }
@@ -164,16 +172,14 @@ func (e *todoEditor) wholeDays() bool {
 }
 
 func (e *todoEditor) fillAlarms() {
-	e.filling = true
-	defer func() { e.filling = false }()
+	defer e.fills()()
 	e.alarms = e.c.offerAlarms(e.reminder, e.todo.Alarms, e.wholeDays())
 }
 
 func (e *todoEditor) fill() {
 	e.fillAlarms()
 	at := planned(e.todo)
-	e.filling = true
-	defer func() { e.filling = false }()
+	defer e.fills()()
 	text, clock := locale.T().Get("calendar-todo-no-day"), ""
 	if !at.IsZero() {
 		text = e.c.shortDate(e.c.plannedDay(e.todo))
@@ -196,7 +202,10 @@ func (e *todoEditor) keep() {
 		return
 	}
 	if !reflect.DeepEqual(e.todo, e.was.Todo) {
-		e.c.changeTodo(e.was, e.todo)
+		d, t := e.todoDraft, locale.T()
+		e.c.changeTodo(e.was, e.todo, func() {
+			e.c.cfg.Host.Offer(t.Get("calendar-todo-kept"), t.Get("calendar-event-edit"), func() { e.c.openTodoEditor(d) })
+		})
 	}
 	if e.list != e.was.List {
 		e.c.placeTodo(e.was, calendarapi.Place{List: e.list})
@@ -208,8 +217,5 @@ func (e *todoEditor) buttons() *widget.Box {
 	if !e.was.ReadOnly {
 		remove = func() { e.c.removeTodo(e.was) }
 	}
-	line := e.buttonRow(remove)
-	line.Append(widget.NewSpacer(0, 0), true)
-	e.button(line, "calendar-save", e.save, css.SuggestedAction)
-	return line
+	return e.buttonRow(remove)
 }

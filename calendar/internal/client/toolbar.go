@@ -22,6 +22,9 @@ type toolbar struct {
 	// kinds are the views to choose from, and kind the same in little room.
 	kinds *widget.ToggleGroup
 	kind  *widget.Dropdown
+	// pages are the buttons that go through the days, which the todos have none
+	// of.
+	pages *widget.Box
 	add   *widget.Button
 	// picking is set while the view is told to the choices rather than by.
 	picking bool
@@ -85,11 +88,11 @@ func newToolbar(c *Client) *toolbar {
 	bar.Append(widget.NewSpacer(0, 0), true)
 	center(b.kinds)
 	center(b.kind)
-	pages := widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
-	pages.AppendAligned(c.iconButton(previousAction), false, widget.AlignCenter)
-	pages.AppendAligned(today, false, widget.AlignCenter)
-	pages.AppendAligned(c.iconButton(nextAction), false, widget.AlignCenter)
-	center(pages)
+	b.pages = widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
+	b.pages.AppendAligned(c.iconButton(previousAction), false, widget.AlignCenter)
+	b.pages.AppendAligned(today, false, widget.AlignCenter)
+	b.pages.AppendAligned(c.iconButton(nextAction), false, widget.AlignCenter)
+	center(b.pages)
 	b.add = c.iconButton(newAction)
 	center(b.add)
 
@@ -115,6 +118,7 @@ func (b *toolbar) pick(kind viewKind) {
 	b.picking = true
 	defer func() { b.picking = false }()
 	at := slices.IndexFunc(viewOrder[:], func(v viewChoice) bool { return v.kind == kind })
+	b.pages.SetVisible(kind != todosView)
 	b.kinds.SetActive(at)
 	b.kind.SetSelected(at)
 }

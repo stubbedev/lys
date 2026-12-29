@@ -48,6 +48,12 @@ const (
 	todosOf
 )
 
+// todoScopeTitles are what the scopes are called where nothing says that they
+// are of todos.
+var todoScopeTitles = map[todoScope]string{
+	todosToday: "calendar-today", todosUpcoming: "calendar-todos-upcoming", todosAll: "calendar-todos-all-title",
+}
+
 var todoScopeNames = map[todoScope]string{
 	todosToday: "calendar-today", todosUpcoming: "calendar-todos-upcoming", todosAll: "calendar-todos-all",
 }
@@ -102,11 +108,13 @@ func treeOf(tasks []calendarapi.Task) []todoRow {
 
 // todos is the view of the todos by themselves.
 type todos struct {
-	c      *Client
-	root   *widget.Box
-	list   *todoList
-	add    *widget.Entry
-	said   *widget.Label
+	c    *Client
+	root *widget.Box
+	list *todoList
+	add  *widget.Entry
+	said *widget.Label
+	// shown is whether a list of nothing but todos is on the calendar too.
+	shown  *widget.CheckButton
 	empty  *widget.StatusPage
 	scroll *widget.Box
 	filter todoFilter
@@ -147,6 +155,11 @@ func newTodos(c *Client) *todos {
 	head := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), cfg.Space(tokens.SpaceMD))
 	head.Append(v.add, false)
 	head.Append(v.said, false)
+	v.shown = widget.NewCheckButton(false)
+	v.shown.AddClass("calendar-todos-shown")
+	v.shown.SetChild(widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-todos-show"), 0))
+	v.shown.OnChanged = func(on bool) { c.look(v.filter.list, func(l *calendarapi.Look) { l.Shown = on }) }
+	head.AppendAligned(v.shown, false, widget.AlignStart)
 	v.empty = widgets.EmptyState(cfg.Face(styling.Body), symbolic.Check, t.Get("calendar-todos-none"), t.Get("calendar-todos-none-why"))
 	body := widget.NewBox(widget.Column, 0, 0)
 	body.Append(head, false)
@@ -192,7 +205,7 @@ func (v *todos) title() string {
 		k, _ := v.c.calendar(v.filter.list)
 		return k.Look.Name
 	}
-	return locale.T().Get(todoScopeNames[v.filter.scope])
+	return locale.T().Get(todoScopeTitles[v.filter.scope])
 }
 
 func (v *todos) bounds(id widget.EventID) (render.Rect, bool) {
@@ -309,6 +322,9 @@ func (v *todos) fill() {
 	if r, ok := v.list.at(v.list.Selected()); ok {
 		id = taskID(r.task.Key)
 	}
+	of, _ := v.c.calendar(v.filter.list)
+	v.shown.SetVisible(of.Holds.Todos && !of.Holds.Events)
+	v.shown.SetChecked(of.Look.Shown)
 	v.rows = v.arrange()
 	nothing := v.read && !slices.ContainsFunc(v.rows, func(r todoRow) bool { return !r.isHeading() })
 	v.empty.SetVisible(nothing && v.filter.scope != todosUpcoming)

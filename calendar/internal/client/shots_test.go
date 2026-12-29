@@ -90,6 +90,16 @@ func TestThePopoversLayOut(t *testing.T) {
 					e := hs.editing(t)
 					hs.run(func() { e.title.SetText("Lunch with Bea friday 12:30 at Noma") })
 				}},
+				{"people", func() {
+					f.busy = map[string][]calendarapi.Taken{"bea@example.org": {taken(at(21, 14, 0), at(21, 17, 0))}, "alan@example.net": {}}
+					e := hs.edit(t, october(21), "Write the report")
+					hs.do(func() { e.guests.field.Input.SetText("Bea Smith <bea@example.org>, alan@example.net, ") })
+					hs.do(e.guests.find.OnClick)
+				}},
+				{"custom", func() {
+					e := hs.edit(t, october(21), "Lunch with Ana")
+					hs.run(func() { e.repeat.choose(len(e.repeat.rules)) })
+				}},
 				{"todo", func() { hs.do(func() { hs.c.openTodo(f.todos[1]) }) }},
 			} {
 				c.open()

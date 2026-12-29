@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 // diary is what the fake service keeps. A series has a Details for each of its
@@ -38,7 +39,9 @@ type fakeCalendar struct {
 	undos    map[calendarapi.Token]diary
 	// refused has the calls that fail, by name.
 	refused map[string]error
-	calls   []string
+	// busy is when people are, by their address; of others it is not known.
+	busy  map[string][]calendarapi.Taken
+	calls []string
 }
 
 func (f *fakeCalendar) call(name string, args ...any) error {
@@ -265,6 +268,58 @@ func (f *fakeCalendar) DeleteEvent(_ context.Context, k calendarapi.Key, s calen
 	undo, was := f.before(), f.events[at]
 	f.events = slices.DeleteFunc(f.events, func(o calendarapi.Details) bool { return inScope(was, o, s) })
 	return undo, nil
+}
+
+func (f *fakeCalendar) Answer(_ context.Context, k calendarapi.Key, s calendarapi.Scope, a ical.Answer, _ string) (calendarapi.Changed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Answer", s, a); err != nil {
+		return calendarapi.Changed{}, err
+	}
+	at, err := f.at(k)
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	undo, was := f.before(), f.events[at]
+	for i, o := range f.events {
+		if inScope(was, o, s) {
+			f.events[i].Answer = a
+		}
+	}
+	return calendarapi.Changed{Key: k, Undo: undo}, nil
+}
+
+func (f *fakeCalendar) Busy(_ context.Context, people []string, from, to time.Time) ([]calendarapi.Busy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Busy", len(people), from.Format(time.DateOnly), to.Format(time.DateOnly)); err != nil {
+		return nil, err
+	}
+	out := make([]calendarapi.Busy, len(people))
+	for i, address := range people {
+		out[i] = calendarapi.Busy{Address: address, Taken: f.busy[address]}
+		if _, known := f.busy[address]; !known && address != "" {
+			out[i].Error = "nobody knows"
+		}
+	}
+	return out, nil
+}
+
+// Find implements People.
+func (f *fakeCalendar) Find(_ context.Context, term string, _ uint32) ([]mailapi.Address, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []mailapi.Address
+	for _, a := range []mailapi.Address{{Name: "Bea Smith", Addr: "bea@example.org"}, {Name: "Alan Turing", Addr: "alan@example.net"}} {
+		if strings.HasPrefix(strings.ToLower(a.Name), strings.ToLower(term)) {
+			out = append(out, a)
+		}
+	}
+	return out, f.call("Find", term)
+}
+
+func taken(from, to calendarapi.Moment) calendarapi.Taken {
+	return calendarapi.Taken{Start: from.Seconds, End: to.Seconds, How: ical.Busy}
 }
 
 func (f *fakeCalendar) TodosWithin(_ context.Context, from, to time.Time) ([]calendarapi.Task, error) {
