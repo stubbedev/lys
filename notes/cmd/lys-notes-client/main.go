@@ -37,7 +37,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer, show func(client.Start) error) appcli.Status {
 	cmd := appcli.New(notesapi.ClientProgram, usage, stdout, stderr)
 	option := func(arg string) *bool { return cmd.Flags.Bool(strings.TrimPrefix(arg, "--"), false, "") }
-	service, begin, small := cmd.Service(), option(client.NewArg), option(client.SmallArg)
+	service, begin, small := cmd.Service(), option(appcli.NewArg), option(client.SmallArg)
 	if status, done := cmd.Parse(args); done {
 		return status
 	}

@@ -25,14 +25,14 @@ func TestTheCommandLine(t *testing.T) {
 	}{
 		{name: "the window", ran: &client.Start{}},
 		{name: "waiting for one", args: []string{appcli.ServiceArg}, ran: &client.Start{Wait: true}},
-		{name: "a new note", args: []string{client.NewArg}, ran: &client.Start{New: true}},
+		{name: "a new note", args: []string{appcli.NewArg}, ran: &client.Start{New: true}},
 		{name: "a new note in a small window", args: []string{client.SmallArg}, ran: &client.Start{Small: true}},
 		{name: "a note", args: []string{"work/plan.md"}, ran: &client.Start{Note: "work/plan.md"}},
 		{name: "help", args: []string{"--help"}, stdout: usage},
 		{name: "the version", args: []string{"-V"}, stdout: "lys-notes-client dev\n"},
 		{name: "a failure", fails: errors.New("notes: no compositor"), status: appcli.Failed, stderr: "lys-notes-client: notes: no compositor\n", ran: &client.Start{}},
 		{name: "two notes", args: []string{"a.md", "b.md"}, status: appcli.Misused, stderr: "error: unexpected argument \"b.md\"\n"},
-		{name: "a note and a new one", args: []string{client.NewArg, "a.md"}, status: appcli.Misused, stderr: "error: one note or one option at a time\n"},
+		{name: "a note and a new one", args: []string{appcli.NewArg, "a.md"}, status: appcli.Misused, stderr: "error: one note or one option at a time\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

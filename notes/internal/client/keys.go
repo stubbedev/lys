@@ -103,16 +103,8 @@ var keySections = keymap.Map[*Client]{
 // keyboard did.
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 	return keys.OnKey(c.cfg.KeySym, func(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
-		focused := r.Focused()
-		if !widget.Editable(focused) || passesText(sym, mods) {
-			c.keymap.Press(c, focused, sym, mods)
-		}
+		c.keymap.PressBesideText(c, r.Focused(), sym, mods)
 	})
-}
-
-// passesText reports a key that types nothing and that a text does nothing by.
-func passesText(sym xkb.Keysym, mods app.Mods) bool {
-	return mods&(app.ModCtrl|app.ModAlt) != 0 || sym >= xkb.KeyF1 && sym <= xkb.KeyF12
 }
 
 func (c *Client) shortcuts() {

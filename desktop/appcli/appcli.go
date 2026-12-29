@@ -29,6 +29,9 @@ const (
 // its name with no window.
 const ServiceArg = "--service"
 
+// NewArg is the argument that has an app begin something new.
+const NewArg = "--new"
+
 // Command is one app's command line: its name, usage text and output
 // streams, and the flag set its own options go into.
 type Command struct {

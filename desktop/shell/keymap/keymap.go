@@ -152,6 +152,19 @@ func (m Map[C]) Press(c C, focused widget.Widget, sym xkb.Keysym, mods app.Mods)
 	}
 }
 
+// PressBesideText is Press for a window whose keys may be plain letters: while
+// a text has the keyboard it leaves the keys that type to it.
+func (m Map[C]) PressBesideText(c C, focused widget.Widget, sym xkb.Keysym, mods app.Mods) {
+	if !widget.Editable(focused) || passesText(sym, mods) {
+		m.Press(c, focused, sym, mods)
+	}
+}
+
+// passesText reports a key that types nothing and that a text does nothing by.
+func passesText(sym xkb.Keysym, mods app.Mods) bool {
+	return mods&(app.ModCtrl|app.ModAlt) != 0 || sym >= xkb.KeyF1 && sym <= xkb.KeyF12
+}
+
 // Sheet lists every key for a widget.ShortcutsView.
 func (m Map[C]) Sheet(t *i18n.Loader) []widget.ShortcutSection {
 	out := make([]widget.ShortcutSection, 0, len(m))

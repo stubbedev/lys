@@ -37,11 +37,8 @@ const (
 	flushTimeout = 5 * time.Second
 )
 
-// The arguments that say what the program starts with.
-const (
-	NewArg   = "--new"
-	SmallArg = "--small"
-)
+// SmallArg is the argument that has a new note begin in a small window.
+const SmallArg = "--small"
 
 // Start is what the program starts with: the window by itself for the zero
 // Start.
@@ -61,7 +58,7 @@ func (s Start) args() []string {
 	case s.Small:
 		return []string{SmallArg}
 	case s.New:
-		return []string{NewArg}
+		return []string{appcli.NewArg}
 	case s.Note != "":
 		return []string{"", string(s.Note)}
 	default:
@@ -73,7 +70,7 @@ func startOf(args []string) Start {
 	if len(args) == 2 {
 		return Start{Note: notesapi.ID(args[1])}
 	}
-	return Start{Wait: slices.Contains(args, appcli.ServiceArg), New: slices.Contains(args, NewArg), Small: slices.Contains(args, SmallArg)}
+	return Start{Wait: slices.Contains(args, appcli.ServiceArg), New: slices.Contains(args, appcli.NewArg), Small: slices.Contains(args, SmallArg)}
 }
 
 // Run shows the window until it closes, or has the instance that runs already

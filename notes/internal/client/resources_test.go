@@ -29,7 +29,7 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	kf := resource(t, notesapi.AppID+".desktop")
 	for group, keys := range map[string]map[string]string{
 		desktopentry.DesktopGroup:   {"StartupWMClass": notesapi.AppID, "Icon": notesapi.ClientProgram, "Exec": notesapi.ClientProgram, "Type": "Application"},
-		"Desktop Action new-note":   {"Exec": notesapi.ClientProgram + " " + NewArg},
+		"Desktop Action new-note":   {"Exec": notesapi.ClientProgram + " " + appcli.NewArg},
 		"Desktop Action quick-note": {"Exec": notesapi.ClientProgram + " " + SmallArg},
 	} {
 		for key, want := range keys {

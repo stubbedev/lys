@@ -188,6 +188,13 @@ func (h *Host) ChooseFiles(title string, chose func(paths []string)) {
 	}
 }
 
+// ChooseFolder asks for a folder.
+func (h *Host) ChooseFolder(title string, chose func(path string)) {
+	if err := h.App.OpenFolderDialog(h.Win, app.FileDialogConfig{Title: title, OnOpen: func(paths []string) { chose(paths[0]) }}); err != nil {
+		log.Printf("choose a folder: %v", err)
+	}
+}
+
 // SaveFile asks where to write a file, beginning with name.
 func (h *Host) SaveFile(title, name string, chose func(path string)) {
 	if err := h.App.SaveFileDialog(h.Win, app.SaveDialogConfig{Title: title, StartName: name, OnSave: chose}); err != nil {
