@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -61,7 +62,46 @@ func Listen(path string, logf func(format string, args ...any)) (*Listener, erro
 	return &Listener{ln: ln, uid: os.Getuid(), logf: logf}, nil
 }
 
-// Close stops listening and removes the socket.
+// The first descriptor systemd passes, and the variables it tells of them in
+// (sd_listen_fds(3)).
+const (
+	firstPassed    = 3
+	passedToEnv    = "LISTEN_PID"
+	passedCountEnv = "LISTEN_FDS"
+	passedNamesEnv = "LISTEN_FDNAMES"
+)
+
+// Passed is the socket that systemd listens on for this process, nil when it
+// was not started for one. The variables that tell of it are unset, so that
+// no program this one starts takes it for its own.
+func Passed(logf func(format string, args ...any)) (*Listener, error) {
+	pid, count := os.Getenv(passedToEnv), os.Getenv(passedCountEnv)
+	for _, name := range []string{passedToEnv, passedCountEnv, passedNamesEnv} {
+		if err := os.Unsetenv(name); err != nil {
+			return nil, fmt.Errorf("unset %s: %w", name, err)
+		}
+	}
+	if pid != strconv.Itoa(os.Getpid()) {
+		return nil, nil
+	}
+	if count != "1" {
+		return nil, fmt.Errorf("systemd passed %q sockets, not one", count)
+	}
+	file := os.NewFile(firstPassed, "the socket of systemd")
+	defer func() { _ = file.Close() }()
+	ln, err := net.FileListener(file)
+	if err != nil {
+		return nil, fmt.Errorf("take the socket of systemd: %w", err)
+	}
+	unix, ok := ln.(*net.UnixListener)
+	if !ok {
+		_ = ln.Close()
+		return nil, fmt.Errorf("systemd passed a socket of %s, not a unix one", ln.Addr().Network())
+	}
+	return &Listener{ln: unix, uid: os.Getuid(), logf: logf}, nil
+}
+
+// Close stops listening. It removes the socket unless systemd made it.
 func (l *Listener) Close() error { return l.ln.Close() }
 
 // Serve hands each connection of the user's own processes to handle, in a

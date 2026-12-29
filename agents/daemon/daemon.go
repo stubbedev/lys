@@ -49,14 +49,10 @@ func Kits() tool.Kit { return tool.Join(files.Kit(), shell.Kit(time.Now), dialog
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
 // a workspace that was opened without an environment have environ.
-func Run(ctx context.Context, env xdg.Env, environ []string, logf Logf) (err error) {
-	path, err := agentsock.SocketPath(env)
-	if err != nil {
-		return err
-	}
+func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (err error) {
 	// The socket comes first: whoever holds it owns what is stored, and only
 	// they may recover what another service left.
-	ln, err := usersock.Listen(path, logf)
+	ln, err := listen(env, logf)
 	if err != nil {
 		return err
 	}
@@ -84,7 +80,7 @@ func Run(ctx context.Context, env xdg.Env, environ []string, logf Logf) (err err
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Instructions: instructions(env),
 		Scratch:      filepath.Join(dir, "scratch"),
-		Environ:      environ,
+		Environ:      environ(),
 		Now:          time.Now,
 		NewID:        newID,
 		Logf:         logf,
@@ -95,6 +91,17 @@ func Run(ctx context.Context, env xdg.Env, environ []string, logf Logf) (err err
 	defer func() { err = errors.Join(err, service.Close()) }()
 	agentsock.NewServer(service, logf).Serve(ctx, ln)
 	return nil
+}
+
+func listen(env xdg.Env, logf Logf) (*usersock.Listener, error) {
+	if ln, err := usersock.Passed(logf); ln != nil || err != nil {
+		return ln, err
+	}
+	path, err := agentsock.SocketPath(env)
+	if err != nil {
+		return nil, err
+	}
+	return usersock.Listen(path, logf)
 }
 
 const idLength = 16

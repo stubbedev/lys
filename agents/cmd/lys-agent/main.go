@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
+	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -31,8 +32,10 @@ type invocation struct {
 	// stdin is what is asked beside the arguments, nil for a terminal.
 	stdin          io.Reader
 	stdout, stderr io.Writer
-	service        agentsapi.Service
-	newRun         func() agentsapi.RunID
+	connect        func() (agentsapi.Service, error)
+	// service is what connect answered, once there is something to ask.
+	service agentsapi.Service
+	newRun  func() agentsapi.RunID
 }
 
 func main() {
@@ -47,16 +50,12 @@ func main() {
 }
 
 func start(ctx context.Context) (int, error) {
-	path, err := agentsock.SocketPath(xdg.OS)
-	if err != nil {
-		return exitFailed, err
-	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return exitFailed, err
 	}
 	at := invocation{
-		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, service: agentsock.NewClient(path), newRun: newRun,
+		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, connect: connect, newRun: newRun,
 	}
 	if info, err := os.Stdin.Stat(); err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeNamedPipe != 0) {
 		at.stdin = os.Stdin
@@ -64,7 +63,15 @@ func start(ctx context.Context) (int, error) {
 	return at.command(ctx, os.Args[1:])
 }
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` run [options] [prompt]
+func connect() (agentsapi.Service, error) {
+	path, err := agentsock.SocketPath(xdg.OS)
+	if err != nil {
+		return nil, err
+	}
+	return agentsock.NewClient(path), nil
+}
+
+const usage = `Usage: ` + agentsapi.CLIProgram + ` run [options] [prompt] | --version | --help
 
   run    ask once, with what stands on the standard input, and print the answer
 `
@@ -77,6 +84,9 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 	case args[0] == "-h" || args[0] == "--help":
 		fmt.Fprint(at.stdout, usage)
 		return exitOK, nil
+	case args[0] == "--version":
+		fmt.Fprintln(at.stdout, agentsapi.CLIProgram, buildinfo.Version())
+		return exitOK, nil
 	case args[0] != "run":
 		return exitUsage, fmt.Errorf("unknown command %q", args[0])
 	}
@@ -86,6 +96,9 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 		return exitOK, nil
 	case err != nil:
 		return exitUsage, err
+	}
+	if at.service, err = at.connect(); err != nil {
+		return exitFailed, err
 	}
 	return at.run(ctx, o)
 }

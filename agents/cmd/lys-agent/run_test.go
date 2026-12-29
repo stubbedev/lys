@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -79,7 +81,9 @@ func boot(t *testing.T, large *modeltest.Model) *machine {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	var log lines
-	go func() { ended <- daemon.Run(ctx, getenv, []string{"PATH=" + os.Getenv("PATH")}, log.logf) }()
+	go func() {
+		ended <- daemon.Run(ctx, getenv, func() []string { return []string{"PATH=" + os.Getenv("PATH")} }, log.logf)
+	}()
 	m.stop = sync.OnceFunc(func() {
 		cancel()
 		if err := <-ended; err != nil {
@@ -117,7 +121,7 @@ func (m *machine) agent(ctx context.Context, stdin string, args ...string) ran {
 	m.runs++
 	var stdout, stderr bytes.Buffer
 	at := invocation{
-		dir: m.work, environ: []string{"PATH=" + os.Getenv("PATH"), "FROM_CLIENT=yes"}, stdout: &stdout, stderr: &stderr, service: m.client,
+		dir: m.work, environ: []string{"PATH=" + os.Getenv("PATH"), "FROM_CLIENT=yes"}, stdout: &stdout, stderr: &stderr, connect: func() (agentsapi.Service, error) { return m.client, nil },
 		newRun: func() agentsapi.RunID { return agentsapi.RunID(fmt.Sprint("run", m.runs)) },
 	}
 	if stdin != "" {
@@ -289,5 +293,24 @@ func TestAnInterruptCancelsTheTurn(t *testing.T) {
 	}
 	if o := view.Outcomes; len(o) != 1 || !o[0].Cancelled {
 		t.Errorf("the turn ended as %+v", o)
+	}
+}
+
+func TestWhatNeedsNoService(t *testing.T) {
+	unreachable := errors.New("no session")
+	for arg, want := range map[string]struct {
+		code int
+		err  error
+		out  string
+	}{
+		"--version": {code: exitOK, out: agentsapi.CLIProgram + " " + buildinfo.Version() + "\n"},
+		"--help":    {code: exitOK, out: usage},
+		"run":       {code: exitFailed, err: unreachable},
+	} {
+		var out strings.Builder
+		at := invocation{stdin: strings.NewReader("x"), stdout: &out, stderr: io.Discard, connect: func() (agentsapi.Service, error) { return nil, unreachable }}
+		if code, err := at.command(t.Context(), []string{arg}); code != want.code || !errors.Is(err, want.err) || out.String() != want.out {
+			t.Errorf("%s: %d, %v, %q", arg, code, err, out.String())
+		}
 	}
 }

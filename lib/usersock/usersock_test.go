@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/sockdir"
 )
 
@@ -170,5 +172,87 @@ func TestServeReturnsOnlyAfterItsHandlersAndEndsTheStalledOnes(t *testing.T) {
 	<-served
 	if !finished.Load() {
 		t.Error("Serve returned while a handler still ran")
+	}
+}
+
+const passedKindEnv = "USERSOCK_TEST_PASSED"
+
+// TestWhatSystemdPasses starts itself as systemd starts a service with a
+// socket, which is a process that knows its own id.
+func TestWhatSystemdPasses(t *testing.T) {
+	if os.Getenv(passedKindEnv) != "" {
+		servePassed(t)
+		return
+	}
+	for name, tc := range map[string]struct {
+		pid, count string
+		served     bool
+	}{
+		"one socket":              {"$$", "1", true},
+		"two sockets":             {"$$", "2", false},
+		"a socket for its parent": {"$PPID", "1", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(sockdir.Dir(t), "sock")
+			ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			file, err := ln.File()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, posixsh.Path, "-c", passedToEnv+"="+tc.pid+" "+passedCountEnv+"="+tc.count+` exec "$0" -test.run='^TestWhatSystemdPasses$'`, "")
+			if cmd.Args[len(cmd.Args)-1], err = os.Executable(); err != nil {
+				t.Fatal(err)
+			}
+			cmd.ExtraFiles = []*os.File{file}
+			cmd.Env = append(os.Environ(), passedKindEnv+"="+name)
+			done := make(chan error, 1)
+			var out []byte
+			go func() { o, err := cmd.CombinedOutput(); out = o; done <- err }()
+			if tc.served {
+				if got := answer(t, path); !slices.Equal(got, []byte{1}) {
+					t.Errorf("the child answered %v", got)
+				}
+			}
+			if err := <-done; err != nil {
+				t.Errorf("the child: %v\n%s", err, out)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("the child removed the socket: %v", err)
+			}
+		})
+	}
+}
+
+func servePassed(t *testing.T) {
+	l, err := Passed(t.Logf)
+	if os.Getenv(passedToEnv)+os.Getenv(passedCountEnv) != "" {
+		t.Error("a program that is started now would take the socket")
+	}
+	switch name := os.Getenv(passedKindEnv); name {
+	case "one socket":
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		l.Serve(ctx, "test", func(conn *net.UnixConn) error {
+			_, err := conn.Write([]byte{1})
+			cancel()
+			return err
+		})
+	case "two sockets":
+		if err == nil {
+			t.Error("one of two sockets is served")
+		}
+	default:
+		if l != nil || err != nil {
+			t.Errorf("another's socket is taken: %v", err)
+		}
 	}
 }

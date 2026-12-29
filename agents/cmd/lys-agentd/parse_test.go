@@ -3,18 +3,22 @@ package main
 import (
 	"errors"
 	"flag"
-	"io"
+	"strings"
 	"testing"
 )
 
 func TestParse(t *testing.T) {
-	if err := parse(nil, io.Discard); err != nil {
-		t.Error(err)
+	var out strings.Builder
+	if version, err := parse(nil, &out); err != nil || version {
+		t.Error(version, err)
 	}
-	if err := parse([]string{"-h"}, io.Discard); !errors.Is(err, flag.ErrHelp) {
-		t.Error(err)
+	if version, err := parse([]string{"--version"}, &out); err != nil || !version || out.Len() > 0 {
+		t.Error(version, err, out.String())
 	}
-	if err := parse([]string{"x"}, io.Discard); err == nil {
+	if _, err := parse([]string{"-h"}, &out); !errors.Is(err, flag.ErrHelp) || out.String() != usage {
+		t.Error(err, out.String())
+	}
+	if _, err := parse([]string{"x"}, &out); err == nil {
 		t.Error("an argument was taken")
 	}
 }

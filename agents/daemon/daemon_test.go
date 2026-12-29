@@ -29,7 +29,7 @@ func TestAServiceLeavesTheSessionsOfAnotherAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	if err := Run(t.Context(), env, nil, t.Logf); err == nil {
+	if err := Run(t.Context(), env, os.Environ, t.Logf); err == nil {
 		t.Error("it ran beside another")
 	}
 	dir, err := store.Dir(env)
@@ -42,7 +42,7 @@ func TestAServiceLeavesTheSessionsOfAnotherAlone(t *testing.T) {
 }
 
 func TestAServiceThatCannotRunSaysWhy(t *testing.T) {
-	if err := Run(t.Context(), func(string) string { return "" }, nil, t.Logf); err == nil {
+	if err := Run(t.Context(), func(string) string { return "" }, os.Environ, t.Logf); err == nil {
 		t.Error("it ran without a runtime directory")
 	}
 	env := environment(t)
@@ -56,7 +56,7 @@ func TestAServiceThatCannotRunSaysWhy(t *testing.T) {
 	if err := os.WriteFile(dir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Run(t.Context(), env, nil, t.Logf); err == nil {
+	if err := Run(t.Context(), env, os.Environ, t.Logf); err == nil {
 		t.Error("it ran without a store")
 	}
 }

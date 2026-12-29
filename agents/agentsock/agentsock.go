@@ -37,9 +37,12 @@ const (
 	requestTimeout = 30 * time.Second
 )
 
+// SocketName is the socket in the directory of the agents.
+const SocketName = "service.sock"
+
 // SocketPath is where the service listens in the session of env.
 func SocketPath(env xdg.Env) (string, error) {
-	return usersock.Path(env, agentsapi.Program, "service.sock")
+	return usersock.Path(env, agentsapi.Program, SocketName)
 }
 
 type request struct {
