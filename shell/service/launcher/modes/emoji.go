@@ -1,274 +1,19 @@
 package modes
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"embed"
-	"errors"
-	"fmt"
-	"io"
-	"log"
-	"slices"
 	"strings"
-	"sync"
-	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
-	"github.com/stubbedev/lys/shell/internal/gvariant"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
-
-// emojiData holds the emoji tables internal/tools/emojigen writes from
-// Unicode's emoji-test.txt and CLDR's annotations (the Unicode License
-// v3, ../UNICODE-LICENSE): English only. The GVariant shape is GTK's
-// emoji chooser's, a(aussasasu): per emoji the codepoints (U+1F3FB
-// where a skin tone goes; 0, in GTK's tables, a variation selector),
-// the English name, the localized name, the English keywords, the
-// localized keywords, and the group.
-//
-//go:embed emojidata/*.data.gz
-var emojiData embed.FS
-
-// emojiDataType is the tables' GVariant type.
-const emojiDataType = "a(aussasasu)"
-
-// Emoji is one emoji as the mode needs it.
-type Emoji struct {
-	// Glyph is the emoji itself, with no skin tone.
-	Glyph string
-	// Name is what to call it, localized where there is a translation.
-	Name string
-	// Keywords are everything the matcher sees beyond the name.
-	Keywords []string
-	// toned is the glyph with U+1F3FB where a skin tone goes, "" for an
-	// emoji that takes none.
-	toned string
-}
-
-// SkinTone is the Fitzpatrick modifier person and hand emoji take.
-type SkinTone uint8
-
-// The skin tones: none (the default yellow), then light to dark.
-const (
-	ToneNone SkinTone = iota
-	ToneLight
-	ToneMediumLight
-	ToneMedium
-	ToneMediumDark
-	ToneDark
-)
-
-// SkinTones are the five tones an emoji can take, light to dark.
-var SkinTones = [...]SkinTone{ToneLight, ToneMediumLight, ToneMedium, ToneMediumDark, ToneDark}
-
-const (
-	tonePlaceholder   = 0x1f3fb
-	variationSelector = 0xfe0f
-	firstEmojiBlock   = 0x1f000
-)
-
-// Toneable reports an emoji that takes a skin tone.
-func (e Emoji) Toneable() bool { return e.toned != "" }
-
-// WithTone is the glyph in tone t, the plain glyph for an emoji that takes
-// none.
-func (e Emoji) WithTone(t SkinTone) string {
-	if e.toned == "" {
-		return e.Glyph
-	}
-	return applyTone(e.toned, t)
-}
-
-// applyTone fills the tone placeholders of template. With no tone a
-// placeholder after a character older than the emoji blocks becomes U+FE0F,
-// which keeps ☝ an emoji rather than a text symbol, and goes otherwise.
-func applyTone(template string, t SkinTone) string {
-	var b strings.Builder
-	b.Grow(len(template))
-	var prev rune
-	for _, r := range template {
-		if r != tonePlaceholder {
-			b.WriteRune(r)
-			prev = r
-			continue
-		}
-		switch {
-		case t != ToneNone:
-			b.WriteRune(tonePlaceholder - 1 + rune(t))
-		case prev < firstEmojiBlock:
-			b.WriteRune(variationSelector)
-		}
-	}
-	return b.String()
-}
-
-// templateFromCodes assembles the glyph from the table's code points,
-// which mark where a skin tone goes with U+1F3FB, kept here as the
-// placeholder, and may mark a variation selector with 0, as GTK's do,
-// which becomes U+FE0F so the emoji renders as emoji rather than
-// monochrome text. Values that are not characters (a
-// surrogate, past U+10FFFF) are dropped.
-func templateFromCodes(codes []uint32) string {
-	var b strings.Builder
-	for _, c := range codes {
-		if c == 0 {
-			c = variationSelector
-		}
-		r := rune(c)
-		if c > utf8.MaxRune || !utf8.ValidRune(r) {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-// GlyphFromCodes is the glyph a table's code points make, with no skin tone.
-func GlyphFromCodes(codes []uint32) string { return applyTone(templateFromCodes(codes), ToneNone) }
-
-// emojiRow is one row of the emoji tables: the code points, and the
-// English and the localized name and keywords.
-type emojiRow struct {
-	codes                []uint32
-	nameEn, name         string
-	keywordsEn, keywords []string
-}
-
-// rowToEmoji turns one table row into an Emoji. Both languages' names
-// and keywords are matchable; the localized name is the one shown.
-func rowToEmoji(row emojiRow) (Emoji, bool) {
-	template := templateFromCodes(row.codes)
-	if template == "" {
-		return Emoji{}, false
-	}
-	e := Emoji{Glyph: applyTone(template, ToneNone)}
-	if strings.ContainsRune(template, tonePlaceholder) {
-		e.toned = template
-	}
-	shown := row.name
-	if shown == "" {
-		shown = row.nameEn
-	}
-	if shown == "" {
-		return Emoji{}, false
-	}
-	var all []string
-	// Compared against what is shown: an untranslated locale shows the
-	// English name, which must not also be a keyword.
-	if row.nameEn != "" && row.nameEn != shown {
-		all = append(all, row.nameEn)
-	}
-	all = append(all, row.keywords...)
-	for _, k := range row.keywordsEn {
-		if !slices.Contains(row.keywords, k) {
-			all = append(all, k)
-		}
-	}
-	e.Name, e.Keywords = shown, all
-	return e, true
-}
-
-// emojiLanguages is the tables to try, in order: each of the desktop's
-// languages (libi18n.Languages) widened the way GTK's chooser widens its
-// locale, fr_CA.UTF-8 to fr-ca and then fr, and English last.
-func emojiLanguages(getenv func(string) string) []string {
-	var tags []string
-	add := func(tag string) {
-		if !slices.Contains(tags, tag) {
-			tags = append(tags, tag)
-		}
-	}
-	for _, locale := range libi18n.Languages(getenv) {
-		tag := locale
-		if i := strings.IndexAny(tag, ".@"); i >= 0 {
-			tag = tag[:i]
-		}
-		tag = strings.ToLower(strings.ReplaceAll(tag, "_", "-"))
-		add(tag)
-		if base, _, ok := strings.Cut(tag, "-"); ok {
-			add(base)
-		}
-	}
-	add("en")
-	return tags
-}
-
-// parseEmojiTable reads every row of one table.
-func parseEmojiTable(data []byte) ([]Emoji, error) {
-	v, err := gvariant.New(emojiDataType, data)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := v.Elements()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Emoji, 0, len(rows))
-	for i, row := range rows {
-		f, err := row.Fields()
-		if err != nil {
-			return nil, err
-		}
-		codes, errCodes := f[0].Uint32s()
-		nameEn, errNameEn := f[1].Str()
-		name, errName := f[2].Str()
-		keywordsEn, errKeywordsEn := f[3].Strs()
-		keywords, errKeywords := f[4].Strs()
-		if err := errors.Join(errCodes, errNameEn, errName, errKeywordsEn, errKeywords); err != nil {
-			return nil, fmt.Errorf("row %d: %w", i, err)
-		}
-		if e, ok := rowToEmoji(emojiRow{codes: codes, nameEn: nameEn, name: name, keywordsEn: keywordsEn, keywords: keywords}); ok {
-			out = append(out, e)
-		}
-	}
-	return out, nil
-}
-
-// EmojiTable is the table for the locale getenv reads, widening to
-// English, parsed on its first read and kept.
-func EmojiTable(getenv func(string) string) func() []Emoji {
-	return sync.OnceValue(func() []Emoji { return loadEmoji(getenv) })
-}
-
-func loadEmoji(getenv func(string) string) []Emoji {
-	for _, lang := range emojiLanguages(getenv) {
-		f, err := emojiData.Open("emojidata/" + lang + ".data.gz")
-		if err != nil {
-			continue
-		}
-		table, err := readGzip(f)
-		_ = f.Close()
-		if err != nil {
-			log.Printf("launcher: emoji table %s: %v", lang, err)
-			continue
-		}
-		if emojis, err := parseEmojiTable(table); err == nil && len(emojis) > 0 {
-			return emojis
-		}
-	}
-	log.Printf("launcher: no emoji data found; the emoji mode has nothing to show")
-	return nil
-}
-
-func readGzip(r io.Reader) ([]byte, error) {
-	zr, err := gzip.NewReader(r)
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, zr); err != nil { //nolint:gosec // an embedded table of known size
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
 
 // emojiItem is the row for one emoji: the glyph and name shown, the
 // keywords invisible but matchable, and the glyph alone as its info so
 // an accept enters the emoji and not its name.
-func emojiItem(e Emoji, tone SkinTone) launcher.Item {
+func emojiItem(e emoji.Emoji, tone emoji.SkinTone) launcher.Item {
 	glyph := e.WithTone(tone)
 	return launcher.Item{
 		Display:   glyph + "  " + e.Name,
@@ -279,13 +24,13 @@ func emojiItem(e Emoji, tone SkinTone) launcher.Item {
 
 // EmojiMode picks an emoji by name; accept enters it in the focused window.
 type EmojiMode struct {
-	emojis []Emoji
-	tone   SkinTone
+	emojis []emoji.Emoji
+	tone   emoji.SkinTone
 }
 
 // NewEmoji picks from table; emoji that take a skin tone show and enter
 // it in tone.
-func NewEmoji(table func() []Emoji, tone SkinTone) *EmojiMode {
+func NewEmoji(table func() []emoji.Emoji, tone emoji.SkinTone) *EmojiMode {
 	return &EmojiMode{emojis: table(), tone: tone}
 }
 

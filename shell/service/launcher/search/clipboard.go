@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -145,22 +146,22 @@ func (c *Clipboard) pinAction(d clipboardData) Action {
 // KeepSkinTone keeps tone as the new default and hands saved, on any
 // goroutine, the error that kept it from the config, or nil once it is
 // saved.
-type KeepSkinTone func(tone modes.SkinTone, saved func(error))
+type KeepSkinTone func(tone emoji.SkinTone, saved func(error))
 
 // Emoji offers the emoji table.
 type Emoji struct {
-	load    func() []modes.Emoji
-	tone    modes.SkinTone
+	load    func() []emoji.Emoji
+	tone    emoji.SkinTone
 	setTone KeepSkinTone
 	flat    bool
 }
 
-// NewEmoji offers load's emoji (modes.EmojiTable) in skin tone tone.
+// NewEmoji offers load's emoji (emoji.Table) in skin tone tone.
 // Typing a tone picked from an emoji's actions hands it to setTone, which
 // keeps it as the new default; the emoji is typed once the tone is saved,
 // and a tone that is not saved says why instead. Load decompresses a
 // table, so it runs only on the provider's goroutine.
-func NewEmoji(load func() []modes.Emoji, tone modes.SkinTone, setTone KeepSkinTone) *Emoji {
+func NewEmoji(load func() []emoji.Emoji, tone emoji.SkinTone, setTone KeepSkinTone) *Emoji {
 	return &Emoji{load: load, tone: tone, setTone: setTone}
 }
 
@@ -215,31 +216,31 @@ var skinTones = [...]struct {
 	name config.LauncherSkinTone
 	key  string
 }{
-	modes.ToneNone:        {config.SkinToneNone, ""},
-	modes.ToneLight:       {config.SkinToneLight, "launcher-skin-tone-light"},
-	modes.ToneMediumLight: {config.SkinToneMediumLight, "launcher-skin-tone-medium-light"},
-	modes.ToneMedium:      {config.SkinToneMedium, "launcher-skin-tone-medium"},
-	modes.ToneMediumDark:  {config.SkinToneMediumDark, "launcher-skin-tone-medium-dark"},
-	modes.ToneDark:        {config.SkinToneDark, "launcher-skin-tone-dark"},
+	emoji.ToneNone:        {config.SkinToneNone, ""},
+	emoji.ToneLight:       {config.SkinToneLight, "launcher-skin-tone-light"},
+	emoji.ToneMediumLight: {config.SkinToneMediumLight, "launcher-skin-tone-medium-light"},
+	emoji.ToneMedium:      {config.SkinToneMedium, "launcher-skin-tone-medium"},
+	emoji.ToneMediumDark:  {config.SkinToneMediumDark, "launcher-skin-tone-medium-dark"},
+	emoji.ToneDark:        {config.SkinToneDark, "launcher-skin-tone-dark"},
 }
 
 // SkinToneOf is the config's skin tone as emoji take it.
-func SkinToneOf(name config.LauncherSkinTone) modes.SkinTone {
+func SkinToneOf(name config.LauncherSkinTone) emoji.SkinTone {
 	for tone, t := range skinTones {
 		if t.name == name {
-			return modes.SkinTone(tone)
+			return emoji.SkinTone(tone)
 		}
 	}
 	panic("launcher: skin tone " + string(name) + " has no emoji modifier")
 }
 
 // SkinToneName is tone as the config spells it.
-func SkinToneName(tone modes.SkinTone) config.LauncherSkinTone { return skinTones[tone].name }
+func SkinToneName(tone emoji.SkinTone) config.LauncherSkinTone { return skinTones[tone].name }
 
 // Actions implements Provider: type and copy in the current tone, then,
 // for an emoji that takes one, each of the five tones.
 func (e *Emoji) Actions(entry Entry) []Action {
-	em, ok := entry.Data.(*modes.Emoji)
+	em, ok := entry.Data.(*emoji.Emoji)
 	if !ok {
 		return nil
 	}
@@ -252,7 +253,7 @@ func (e *Emoji) Actions(entry Entry) []Action {
 	if !em.Toneable() {
 		return actions
 	}
-	for _, tone := range modes.SkinTones {
+	for _, tone := range emoji.SkinTones {
 		variant := em.WithTone(tone)
 		actions = append(actions, Action{
 			Title: shelllocale.T("launcher-action-type-skin-tone", i18n.Str("emoji", variant), i18n.Str("tone", shelllocale.T(skinTones[tone].key))),
@@ -263,7 +264,7 @@ func (e *Emoji) Actions(entry Entry) []Action {
 	return actions
 }
 
-func (e *Emoji) typeKeeping(ctx context.Context, tone modes.SkinTone, variant string) Outcome {
+func (e *Emoji) typeKeeping(ctx context.Context, tone emoji.SkinTone, variant string) Outcome {
 	if e.setTone == nil {
 		return Type{Text: variant}
 	}
@@ -281,7 +282,7 @@ func (e *Emoji) typeKeeping(ctx context.Context, tone modes.SkinTone, variant st
 }
 
 // EmojiLevel lists every emoji, as the Emoji Picker row opens it.
-func EmojiLevel(load func() []modes.Emoji, tone modes.SkinTone, setTone KeepSkinTone) *Level {
+func EmojiLevel(load func() []emoji.Emoji, tone emoji.SkinTone, setTone KeepSkinTone) *Level {
 	return &Level{Title: shelllocale.T("launcher-picker-emoji"), Placeholder: shelllocale.T("launcher-placeholder-filter"), Providers: []Provider{&Emoji{load: load, tone: tone, setTone: setTone, flat: true}}}
 }
 

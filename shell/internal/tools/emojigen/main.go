@@ -1,4 +1,4 @@
-// Command emojigen writes the launcher's emoji table from Unicode's own
+// Command emojigen writes the emoji table from Unicode's own
 // data: the emoji and their groups from emoji-test.txt (Unicode Emoji),
 // their names and keywords from CLDR's English annotations, both under
 // the Unicode License v3. The table has the shape GTK's emoji chooser
@@ -6,7 +6,7 @@
 // goes, U+1F3FB), its English name twice, its keywords twice, and its
 // group.
 //
-//	go run ./internal/tools/emojigen <emoji-test.txt> <cldr>/common service/launcher/modes/emojidata
+//	go run ./shell/internal/tools/emojigen <emoji-test.txt> <cldr>/common desktop/emoji/data
 //
 // It writes en.data.gz there.
 package main
@@ -24,8 +24,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/gvariant"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/shell/internal/gvariant"
 )
 
 func main() {

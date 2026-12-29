@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -27,7 +28,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -174,7 +174,7 @@ func newHarness(t *testing.T) *harness {
 	h.s = New(Deps{
 		MIME:      mime.Load([]string{mimetest.Dir(t, nil)}),
 		Getenv:    os.Getenv,
-		Emoji:     modes.EmojiTable(os.Getenv),
+		Emoji:     emoji.Table(os.Getenv),
 		Now:       time.Now,
 		Invoke:    h.loop.invoke,
 		FileIcons: widgets.NewFileIcons(h.loop.invoke),

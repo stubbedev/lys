@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -14,7 +15,7 @@ import (
 
 func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 	cfg := config.Defaults()
-	deps := setupDeps{getenv: os.Getenv, vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
+	deps := setupDeps{getenv: os.Getenv, vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: emoji.Table(os.Getenv)}
 	aliases := []string{config.LauncherModeVault, "windowcd", "recursivebrowser"}
 	for _, name := range config.LauncherBuiltinModes {
 		m := modeBuilder{cfg: cfg, deps: deps}.build(name)

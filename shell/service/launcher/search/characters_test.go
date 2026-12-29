@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 func countingTable(n *atomic.Int32) func() (*charnames.Table, error) {
@@ -120,9 +120,9 @@ func TestACharacterSearchBuildsOnlyTheRowsItShows(t *testing.T) {
 }
 
 func TestToneableEmojiOfferEveryToneAndRememberThePick(t *testing.T) {
-	table := func() []modes.Emoji { return modes.EmojiTable(os.Getenv)() }
-	var kept []modes.SkinTone
-	p := NewEmoji(table, modes.ToneMedium, func(tone modes.SkinTone, saved func(error)) {
+	table := func() []emoji.Emoji { return emoji.Table(os.Getenv)() }
+	var kept []emoji.SkinTone
+	p := NewEmoji(table, emoji.ToneMedium, func(tone emoji.SkinTone, saved func(error)) {
 		kept = append(kept, tone)
 		saved(nil)
 	})
@@ -139,7 +139,7 @@ func TestToneableEmojiOfferEveryToneAndRememberThePick(t *testing.T) {
 		t.Fatalf("thumbs up shows %q with skin-tone medium", thumbs.Glyph)
 	}
 	actions := p.Actions(thumbs)
-	if len(actions) != 3+len(modes.SkinTones) {
+	if len(actions) != 3+len(emoji.SkinTones) {
 		t.Fatalf("%d actions", len(actions))
 	}
 	if got := actions[0].Run(ctx); got != (Type{Text: "👍🏽"}) {
@@ -153,7 +153,7 @@ func TestToneableEmojiOfferEveryToneAndRememberThePick(t *testing.T) {
 	if !slices.Equal(variants, []string{"👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"}) {
 		t.Errorf("variants %q", variants)
 	}
-	if !slices.Equal(kept, modes.SkinTones[:]) {
+	if !slices.Equal(kept, emoji.SkinTones[:]) {
 		t.Errorf("kept tones %v", kept)
 	}
 	if len(p.Actions(heart)) != 3 || heart.Glyph != "❤️" {
@@ -174,7 +174,7 @@ func thumbsUp(t *testing.T, p *Emoji) Entry {
 
 func TestAToneThatIsNotSavedTypesNothingAndSaysWhy(t *testing.T) {
 	refused := errors.New("config: save: read-only file system")
-	p := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, func(_ modes.SkinTone, saved func(error)) { saved(refused) })
+	p := NewEmoji(emoji.Table(os.Getenv), emoji.ToneNone, func(_ emoji.SkinTone, saved func(error)) { saved(refused) })
 	actions := p.Actions(thumbsUp(t, p))
 	if f, ok := actions[3].Run(ctx).(Failed); !ok || f.Summary != shelllocale.T("launcher-skin-tone-not-saved") || !errors.Is(f.Err, refused) {
 		t.Errorf("a refused tone ran %#v, want it said instead of typed, the error apart", actions[3].Run(ctx))
@@ -185,7 +185,7 @@ func TestAToneThatIsNotSavedTypesNothingAndSaysWhy(t *testing.T) {
 }
 
 func TestAToneSavingWhenTheSessionEndsTypesNothing(t *testing.T) {
-	p := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, func(modes.SkinTone, func(error)) {})
+	p := NewEmoji(emoji.Table(os.Getenv), emoji.ToneNone, func(emoji.SkinTone, func(error)) {})
 	actions := p.Actions(thumbsUp(t, p))
 	ended, cancel := context.WithCancel(ctx)
 	cancel()
@@ -203,7 +203,7 @@ func TestEverySkinToneOfTheConfigMapsBothWays(t *testing.T) {
 			t.Errorf("%s came back as %s", name, got)
 		}
 	}
-	if SkinToneOf(config.SkinToneMedium) != modes.ToneMedium || SkinToneOf(config.SkinToneNone) != modes.ToneNone {
+	if SkinToneOf(config.SkinToneMedium) != emoji.ToneMedium || SkinToneOf(config.SkinToneNone) != emoji.ToneNone {
 		t.Error("tones map out of order")
 	}
 	defer func() {

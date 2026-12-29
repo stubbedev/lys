@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 // benchEntries are plausible rows: names with words, paths beneath them.
@@ -93,7 +93,7 @@ func BenchmarkLoadApps(b *testing.B) {
 
 // BenchmarkLoadEmoji decompresses and prepares the emoji table.
 func BenchmarkLoadEmoji(b *testing.B) {
-	e := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, nil)
+	e := NewEmoji(emoji.Table(os.Getenv), emoji.ToneNone, nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		e.Load(context.Background(), func([]Entry) {})

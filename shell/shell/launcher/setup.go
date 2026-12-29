@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
@@ -87,7 +88,7 @@ type setupDeps struct {
 	// getenv reads the environment the terminal is found in.
 	getenv func(string) string
 	// emoji is the emoji table the emoji mode picks from.
-	emoji func() []modes.Emoji
+	emoji func() []emoji.Emoji
 }
 
 // deref returns *p or fallback.

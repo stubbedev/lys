@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 func shared(t *testing.T) *Table {
@@ -163,11 +163,11 @@ func TestMeasureHelper(t *testing.T) {
 		t.Skip("run by TestTheTableCostsLessThanTheEmojiTables")
 	}
 	var tb *Table
-	var emoji []modes.Emoji
+	var table []emoji.Emoji
 	chars := heapAfter(func() { tb, _ = Shared() })
-	emojis := heapAfter(func() { emoji = modes.EmojiTable(os.Getenv)() })
+	emojis := heapAfter(func() { table = emoji.Table(os.Getenv)() })
 	runtime.KeepAlive(tb)
-	runtime.KeepAlive(emoji)
+	runtime.KeepAlive(table)
 	os.Stdout.WriteString("chars=" + strconv.FormatUint(chars, 10) + " emoji=" + strconv.FormatUint(emojis, 10) + "\n")
 }
 

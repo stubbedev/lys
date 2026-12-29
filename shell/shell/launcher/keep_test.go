@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
@@ -89,7 +89,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	h.s = New(systemEdges(Deps{
 		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
-		Emoji:  modes.EmojiTable(os.Getenv),
+		Emoji:  emoji.Table(os.Getenv),
 		Now:    time.Now,
 		Invoke: h.loop.invoke, FileIcons: h.s.d.FileIcons, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
 		Search: h.s.d.Search, MonitorWidth: h.s.d.MonitorWidth,

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -18,17 +18,17 @@ type gridHarness struct {
 	typed []string
 }
 
-func gridEmoji() []modes.Emoji {
-	out := []modes.Emoji{thumbsUp()}
+func gridEmoji() []emoji.Emoji {
+	out := []emoji.Emoji{thumbsUp()}
 	for i := range 29 {
-		out = append(out, modes.Emoji{Glyph: string(rune(0x1f600 + i)), Name: fmt.Sprintf("face %02d", i), Keywords: []string{"smile"}})
+		out = append(out, emoji.Emoji{Glyph: string(rune(0x1f600 + i)), Name: fmt.Sprintf("face %02d", i), Keywords: []string{"smile"}})
 	}
-	return append(out, modes.Emoji{Glyph: "🚀", Name: "rocket", Keywords: []string{"launch"}})
+	return append(out, emoji.Emoji{Glyph: "🚀", Name: "rocket", Keywords: []string{"launch"}})
 }
 
 // thumbsUp is the real table's thumbs up, which takes a tone.
-func thumbsUp() modes.Emoji {
-	for _, e := range modes.EmojiTable(os.Getenv)() {
+func thumbsUp() emoji.Emoji {
+	for _, e := range emoji.Table(os.Getenv)() {
 		if e.Name == "thumbs up" {
 			return e
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -49,10 +50,10 @@ type Deps struct {
 	Toggles, Media, Capture func(ctx context.Context) []Control
 	// SkinTone is what person and hand emoji show in; SetSkinTone keeps a tone
 	// picked from an emoji's actions as the new default (nil keeps none).
-	SkinTone    modes.SkinTone
+	SkinTone    emoji.SkinTone
 	SetSkinTone KeepSkinTone
-	// Emoji is the emoji table (modes.EmojiTable).
-	Emoji func() []modes.Emoji
+	// Emoji is the emoji table (emoji.Table).
+	Emoji func() []emoji.Emoji
 	// Rates are the currency reference rates, kept across sessions; nil
 	// answers no currencies.
 	Rates *answer.Rates

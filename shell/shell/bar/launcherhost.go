@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mounttable"
@@ -83,7 +84,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		Windows:       compositor.Windows,
 		Now:           ui.clock.Now,
 		Getenv:        ctx.Getenv,
-		Emoji:         modes.EmojiTable(ctx.Getenv),
+		Emoji:         emoji.Table(ctx.Getenv),
 		Spawner:       ctx.Spawner,
 		Apps:          ctx.Apps,
 		MIME:          ctx.MIME,
@@ -240,7 +241,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		}
 		d.SkinTone = search.SkinToneOf(cfg.Launcher.Emoji.SkinTone)
 		if write := ctx.WriteConfig; write != nil {
-			d.SetSkinTone = func(tone modes.SkinTone, saved func(error)) {
+			d.SetSkinTone = func(tone emoji.SkinTone, saved func(error)) {
 				write([]config.Change{config.Set(skinTonePath, string(search.SkinToneName(tone)))}, saved)
 			}
 			d.Config = launcherConfig{write: write}
@@ -364,7 +365,7 @@ type panelExtras struct {
 	compositor     modes.Compositor
 	clipboard      modes.ClipboardHistory
 	vault          func() engine.Mode
-	emoji          func() []modes.Emoji
+	emoji          func() []emoji.Emoji
 	now            func() time.Time
 	openWallpapers func()
 	radios         airplaneSwitch

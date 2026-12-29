@@ -8,11 +8,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/recorder"
 )
@@ -374,16 +374,16 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	}})
 	cfg.Launcher.Emoji.SkinTone = config.SkinToneMediumLight
 	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})()
-	if d.SkinTone != modes.ToneMediumLight {
+	if d.SkinTone != emoji.ToneMediumLight {
 		t.Errorf("the session's tone = %d", d.SkinTone)
 	}
 	var heard []error
-	d.SetSkinTone(modes.ToneDark, func(err error) { heard = append(heard, err) })
+	d.SetSkinTone(emoji.ToneDark, func(err error) { heard = append(heard, err) })
 	if len(set) != 1 || set[0] != (config.Write{Path: "launcher.emoji.skin-tone", Value: "dark"}) {
 		t.Errorf("config writes %v", set)
 	}
 	saveErr = refused
-	d.SetSkinTone(modes.ToneLight, func(err error) { heard = append(heard, err) })
+	d.SetSkinTone(emoji.ToneLight, func(err error) { heard = append(heard, err) })
 	if len(heard) != 2 || heard[0] != nil || !errors.Is(heard[1], refused) {
 		t.Errorf("the saves heard %v, want nil then the refusal", heard)
 	}

@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
@@ -39,10 +39,10 @@ type emojiGrid struct {
 	frame   *panelFrame
 	chrome  *launcherview.Chrome
 	grid    *widget.GridView
-	emojis  []modes.Emoji
+	emojis  []emoji.Emoji
 	hay     [][]rune
 	shown   []int
-	tone    modes.SkinTone
+	tone    emoji.SkinTone
 	query   *launchermatch.FuzzyQuery
 	glyphPx float64
 	closing bool
@@ -151,9 +151,9 @@ func (g *emojiGrid) filter(text string) {
 }
 
 // emoji is the emoji at grid position pos.
-func (g *emojiGrid) emoji(pos int) (modes.Emoji, bool) {
+func (g *emojiGrid) emoji(pos int) (emoji.Emoji, bool) {
 	if pos < 0 || pos >= len(g.shown) {
-		return modes.Emoji{}, false
+		return emoji.Emoji{}, false
 	}
 	return g.emojis[g.shown[pos]], true
 }

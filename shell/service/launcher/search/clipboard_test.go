@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
@@ -19,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 // fakeHistory is a ClipboardHistory over a real history: only putting an
@@ -172,22 +172,22 @@ func TestClipboardStaysOutOfTheRootUntilItIsAskedFor(t *testing.T) {
 	}
 }
 
-func fakeEmoji() []modes.Emoji {
-	return []modes.Emoji{
+func fakeEmoji() []emoji.Emoji {
+	return []emoji.Emoji{
 		{Glyph: "🙂", Name: "slightly smiling face", Keywords: []string{"happy"}},
 		{Glyph: "🚀", Name: "rocket", Keywords: []string{"launch", "space"}},
 	}
 }
 
 func TestEachEmojiRowCarriesOnlyItsOwnIDAndKeywords(t *testing.T) {
-	table := func() []modes.Emoji {
-		return []modes.Emoji{
+	table := func() []emoji.Emoji {
+		return []emoji.Emoji{
 			{Glyph: "🙂", Name: "slightly smiling face", Keywords: []string{"happy", "smile"}},
 			{Glyph: "🫥", Name: "dotted line face"},
 			{Glyph: "🚀", Name: "rocket", Keywords: []string{"launch"}},
 		}
 	}
-	got := loaded(t, NewEmoji(table, modes.ToneNone, nil))
+	got := loaded(t, NewEmoji(table, emoji.ToneNone, nil))
 	want := []struct{ id, keywords string }{
 		{"emoji:🙂", "happy smile"},
 		{"emoji:🫥", ""},
@@ -207,7 +207,7 @@ func TestEachEmojiRowCarriesOnlyItsOwnIDAndKeywords(t *testing.T) {
 }
 
 func TestEmojiRowsSearchTheirKeywordsAndEnterTheGlyph(t *testing.T) {
-	p := NewEmoji(fakeEmoji, modes.ToneNone, nil)
+	p := NewEmoji(fakeEmoji, emoji.ToneNone, nil)
 	got := loaded(t, p)
 	if len(got) != 2 || got[1].Glyph != "🚀" || !strings.Contains(got[1].Keywords, "launch") {
 		t.Fatalf("rows %+v", got)
@@ -229,7 +229,7 @@ func TestEmojiRowsSearchTheirKeywordsAndEnterTheGlyph(t *testing.T) {
 
 func TestEmojiInAListFindsByKeyword(t *testing.T) {
 	s := &sink{}
-	e := start(t, s, nil, NewEmoji(fakeEmoji, modes.ToneNone, nil))
+	e := start(t, s, nil, NewEmoji(fakeEmoji, emoji.ToneNone, nil))
 	e.SetQuery("launch", 1)
 	until(t, s, "#"+SectionEmoji.Title(), "rocket")
 }
@@ -250,7 +250,7 @@ func TestPickersOfferOnlyWhatIsThereAndOpenALevel(t *testing.T) {
 	h := newFakeHistory(t, [2]string{mediatype.Text, "one"})
 	vault := &Level{Title: "V"}
 	p := NewPickers(NewClipboard(h, true), PickerLevels{
-		Emoji:      func() *Level { return EmojiLevel(fakeEmoji, modes.ToneNone, nil) },
+		Emoji:      func() *Level { return EmojiLevel(fakeEmoji, emoji.ToneNone, nil) },
 		Characters: func() *Level { return CharactersLevel(charnames.Shared) },
 		Vault:      func() *Level { return vault },
 	})

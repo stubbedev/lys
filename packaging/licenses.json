@@ -101,7 +101,7 @@
     "github.com/stubbedev/lys/lib/render/internal/autofit": {"spdx": "FTL", "texts": ["lib/render/internal/autofit/LICENSE"], "copyright": "1996-2025 David Turner, Robert Wilhelm, and Werner Lemberg"},
     "github.com/stubbedev/lys/desktop/service/bitwarden/generator": {"spdx": "CC-BY-3.0-US", "texts": ["desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE"], "copyright": "2016 Electronic Frontier Foundation"},
     "github.com/stubbedev/lys/settings/internal/land": {"spdx": "LicenseRef-Natural-Earth-Public-Domain", "texts": ["settings/internal/land/source/LICENSE.md"], "copyright": "Natural Earth, dedicated to the public domain"},
-    "github.com/stubbedev/lys/shell/service/launcher/charnames": {"spdx": "Unicode-3.0", "texts": ["shell/service/launcher/UNICODE-LICENSE"]},
-    "github.com/stubbedev/lys/shell/service/launcher/modes": {"spdx": "Unicode-3.0", "texts": ["shell/service/launcher/UNICODE-LICENSE"]}
+    "github.com/stubbedev/lys/shell/service/launcher/charnames": {"spdx": "Unicode-3.0", "texts": ["desktop/emoji/UNICODE-LICENSE"]},
+    "github.com/stubbedev/lys/desktop/emoji": {"spdx": "Unicode-3.0", "texts": ["desktop/emoji/UNICODE-LICENSE"]}
   }
 }

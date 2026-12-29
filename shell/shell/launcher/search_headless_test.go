@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -69,7 +70,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 	s := New(systemEdges(Deps{
 		MIME:      mime.Load(xdg.OS.DataSearchPath()),
 		Getenv:    os.Getenv,
-		Emoji:     modes.EmojiTable(os.Getenv),
+		Emoji:     emoji.Table(os.Getenv),
 		Now:       time.Now,
 		Invoke:    a.Invoke,
 		FileIcons: widgets.NewFileIcons(a.Invoke),

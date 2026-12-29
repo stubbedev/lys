@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stubbedev/lys/shell/internal/gvariant"
+	"github.com/stubbedev/lys/lib/gvariant"
 )
 
 const testFile = `# group: Smileys & Emotion

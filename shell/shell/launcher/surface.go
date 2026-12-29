@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -117,8 +118,8 @@ type Deps struct {
 	// cannot tell.
 	FocusedOutput func() (string, bool)
 	// Emoji is the emoji table the grid and the emoji mode show
-	// (modes.EmojiTable).
-	Emoji func() []modes.Emoji
+	// (emoji.Table).
+	Emoji func() []emoji.Emoji
 	// FireHook runs a -on-* hook (engine.FireHook through the shell's
 	// spawner); New refuses a nil one.
 	FireHook func(command string, ctx engine.HookContext)
