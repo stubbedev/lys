@@ -164,13 +164,10 @@ func TestARenamedIconDecodesAheadOfItsPaintUnderASettledTree(t *testing.T) {
 			tree.paint(scale)
 		}
 		tree.icons["theme"].SetThemeName("face-symbolic")
-		assets.mu.Lock()
-		queued := len(assets.jobs)
-		assets.mu.Unlock()
-		if queued > 0 != laidOut {
-			t.Errorf("laid out %v: the rename queued %d decodes", laidOut, queued)
-		}
 		settleAssets(t, f)
+		if decoded := ThemeIconPreloaded("face-symbolic", 16, scale); decoded != laidOut {
+			t.Errorf("laid out %v: the renamed icon decoded ahead of its paint is %v", laidOut, decoded)
+		}
 		if n := onLoop.Load(); n != 0 {
 			t.Errorf("laid out %v: %d decodes on the loop", laidOut, n)
 		}
