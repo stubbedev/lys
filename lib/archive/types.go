@@ -22,7 +22,7 @@ type archiveType struct {
 var archiveTypes = [...]archiveType{
 	{name: mediatype.EPUB, kind: Kind{Format: Zip}, ownApp: true},
 	{name: mediatype.Gzip, kind: Kind{Format: Stream, Codec: Gzip}},
-	{name: "application/java-archive", kind: Kind{Format: Zip}, ownApp: true},
+	{name: mediatype.JavaArchive, kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/vnd.android.package-archive", kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/vnd.comicbook+zip", kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/vnd.comicbook-rar", kind: Kind{Format: Rar}, ownApp: true},

@@ -593,10 +593,6 @@ func fontHeadOf(path string) []byte {
 // more of than that it holds bytes, XML or text.
 var generic = []string{mime.Unknown, mediatype.XML, mediatype.TextXML, mediatype.Text}
 
-// desktopType is a desktop entry's type, which the helper reads where it
-// is a link.
-const desktopType = "application/x-desktop"
-
 // maxDesktopEntry bounds what of a desktop entry is read to tell a link.
 const maxDesktopEntry = 64 << 10
 
@@ -612,7 +608,7 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 		return true
 	case mimeType == mediatype.Directory:
 		return bundle(path)
-	case db.IsA(mimeType, desktopType):
+	case db.IsA(mimeType, mediatype.DesktopEntry):
 		return desktopLink(path)
 	case slices.Contains(generic, mimeType):
 		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path))) || PictureFile(path, mimeType)

@@ -145,6 +145,14 @@ const (
 	SMIMEMessageX   = "application/x-pkcs7-mime"
 )
 
+// DesktopEntry is a .desktop file, which says how a program starts, Executable a
+// program and JavaArchive one of Java.
+const (
+	DesktopEntry = "application/x-desktop"
+	Executable   = "application/x-executable"
+	JavaArchive  = "application/java-archive"
+)
+
 // MailtoLink is the type by which an app says that it opens mailto: links.
 const MailtoLink = "x-scheme-handler/mailto"
 

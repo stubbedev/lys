@@ -803,7 +803,7 @@ func TestStem(t *testing.T) {
 func TestOpensAsArchive(t *testing.T) {
 	for typ, want := range map[string]bool{
 		mediatype.Zip: true, "application/x-compressed-tar": true, mediatype.Gzip: true,
-		mediatype.EPUB: false, "application/java-archive": false, mediatype.Text: false,
+		mediatype.EPUB: false, mediatype.JavaArchive: false, mediatype.Text: false,
 	} {
 		if got := OpensAsArchive(typ); got != want {
 			t.Errorf("OpensAsArchive(%q) = %v, want %v", typ, got, want)

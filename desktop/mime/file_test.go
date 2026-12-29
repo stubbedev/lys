@@ -210,7 +210,7 @@ func TestLineage(t *testing.T) {
 	})
 	for mimeType, want := range map[string][]string{
 		"application/x-alias": {"application/x-real", mediatype.XML, mediatype.Text},
-		"text/x-python":       {"text/x-python", "text/x-script", "application/x-executable", mediatype.Text},
+		"text/x-python":       {"text/x-python", "text/x-script", mediatype.Executable, mediatype.Text},
 		"text/x-orphan":       {"text/x-orphan", mediatype.Text},
 		mediatype.PNG:         {mediatype.PNG},
 		mediatype.Text:        {mediatype.Text},

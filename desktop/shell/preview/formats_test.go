@@ -52,7 +52,7 @@ func TestTheRicherTypesHaveTheirRenderers(t *testing.T) {
 		mediatype.Zip: Archive, mediatype.Tar: Archive, "application/x-compressed-tar": Archive,
 		"application/x-bzip2-compressed-tar": Archive, "application/x-xz-compressed-tar": Archive, "application/x-lzma-compressed-tar": Archive,
 		"application/x-zstd-compressed-tar": Archive, mediatype.SevenZip: Archive, mediatype.TTF: Font, mediatype.WOFF: Font, mediatype.WOFF2: Font, mediatype.FontCollection: Font,
-		mediatype.JSON: Text, "application/x-desktop": Text,
+		mediatype.JSON: Text, mediatype.DesktopEntry: Text,
 		mediatype.XZ: Archive, mediatype.Gzip: Archive, "application/vnd.rar": Archive, "application/x-cpio": Archive,
 		mediatype.EPUB: Thumbnail, mediatype.XLSX: Thumbnail,
 	} {

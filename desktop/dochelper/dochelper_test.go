@@ -268,9 +268,9 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 		{"Info.plist", mediatype.XML, true},
 		{"Info.plist", mediatype.PNG, false},
 		{"notes.txt", mediatype.Text, false},
-		{link, "application/x-desktop", true},
-		{app, "application/x-desktop", false},
-		{filepath.Join(dir, "missing.desktop"), "application/x-desktop", false},
+		{link, mediatype.DesktopEntry, true},
+		{app, mediatype.DesktopEntry, false},
+		{filepath.Join(dir, "missing.desktop"), mediatype.DesktopEntry, false},
 	} {
 		if got := ReadsFile(db, c.path, c.mimeType); got != c.want {
 			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)
