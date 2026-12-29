@@ -100,5 +100,5 @@ calendar-answer-comment = Was dem Einladenden gesagt wird
 ## delete
 calendar-delete = Einen Termin der nächsten { $days } Tage löschen
 calendar-delete-help = Von einem wiederkehrenden Termin wird nur das nächste Mal gelöscht, wenn nichts anderes angegeben ist.
-calendar-delete-tell = Wem gesagt wird, dass der Termin ausfällt
+calendar-delete-tell = Wem gesagt wird, dass der Termin ausfällt; nicht niemandem, wo der Server des Kalenders die Gäste selbst benachrichtigt
 calendar-delete-confirm = { $name } löschen?

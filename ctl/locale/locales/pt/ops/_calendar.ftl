@@ -100,5 +100,5 @@ calendar-answer-comment = O que dizer a quem organiza
 ## delete
 calendar-delete = Eliminar um evento dos próximos { $days } dias
 calendar-delete-help = De um evento que se repete é eliminada só a próxima vez, salvo indicação em contrário.
-calendar-delete-tell = A quem dizer que o evento foi cancelado
+calendar-delete-tell = A quem dizer que o evento foi cancelado; não a ninguém onde o servidor do calendário avisa os convidados por si próprio
 calendar-delete-confirm = Eliminar { $name }?

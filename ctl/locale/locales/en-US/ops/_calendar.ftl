@@ -100,5 +100,5 @@ calendar-answer-comment = What to tell the organizer
 ## delete
 calendar-delete = Delete an event of the next { $days } days
 calendar-delete-help = Of an event that repeats, its next time alone is deleted unless other times are given.
-calendar-delete-tell = Whom to tell that the event is called off
+calendar-delete-tell = Whom to tell that the event is called off; not nobody where the calendar’s server tells the guests by itself
 calendar-delete-confirm = Delete { $name }?

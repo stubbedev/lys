@@ -421,7 +421,7 @@ Of an event that repeats, its next time alone is deleted unless other times are 
 
 | Option | Meaning |
 | --- | --- |
-| `--tell STRING` | Whom to tell that the event is called off (guests, nobody) (guests when left out) |
+| `--tell STRING` | Whom to tell that the event is called off; not nobody where the calendar’s server tells the guests by itself (guests, nobody) (guests when left out) |
 | `--times STRING` | Which times of an event that repeats: this one, this and later ones, or all (this, later, all) (this when left out) |
 | `-y, --yes` | Do it without asking |
 

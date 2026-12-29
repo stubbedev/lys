@@ -269,3 +269,12 @@ func TestCompletions(t *testing.T) {
 		}
 	}
 }
+
+func TestWhyNobodyIsNotToldIsSaid(t *testing.T) {
+	f := newFakeAgenda()
+	f.failure = calendarapi.ErrTold
+	got := f.on(clitest.Console{}, "delete", "retro", "--tell", "nobody", "--yes")
+	if got.Status != 1 || !strings.Contains(got.Err, "the calendar's server tells the others by itself") {
+		t.Errorf("got %+v", got)
+	}
+}

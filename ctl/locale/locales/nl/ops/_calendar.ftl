@@ -100,5 +100,5 @@ calendar-answer-comment = Wat de organisator te vertellen
 ## delete
 calendar-delete = Verwijder een afspraak van de komende { $days } dagen
 calendar-delete-help = Van een terugkerende afspraak wordt alleen de volgende keer verwijderd, tenzij iets anders opgegeven is.
-calendar-delete-tell = Wie te vertellen dat de afspraak niet doorgaat
+calendar-delete-tell = Wie te vertellen dat de afspraak niet doorgaat; niet niemand waar de server van de agenda de gasten zelf inlicht
 calendar-delete-confirm = { $name } verwijderen?
