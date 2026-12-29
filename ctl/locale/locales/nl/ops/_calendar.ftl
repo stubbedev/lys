@@ -102,3 +102,27 @@ calendar-delete = Verwijder een afspraak van de komende { $days } dagen
 calendar-delete-help = Van een terugkerende afspraak wordt alleen de volgende keer verwijderd, tenzij iets anders opgegeven is.
 calendar-delete-tell = Wie te vertellen dat de afspraak niet doorgaat; niet niemand waar de server van de agenda de gasten zelf inlicht
 calendar-delete-confirm = { $name } verwijderen?
+
+## problems
+calendar-label-problem = Probleem
+calendar-label-reason = Reden
+calendar-problems = De wijzigingen tonen die niet zijn doorgevoerd
+calendar-problems-help = Een server kan een wijziging weigeren, en een bericht aan gasten kan mislukken. Zowel afspraken als taken worden getoond.
+calendar-problems-empty = Alle wijzigingen zijn doorgevoerd.
+calendar-problem-refused = De server heeft deze wijziging niet geaccepteerd.
+calendar-problem-unsent = Het bericht hierover kon niet worden verzonden.
+calendar-problem-copied = Dit is op twee plaatsen gewijzigd, en beide zijn bewaard.
+calendar-problem-revived = Dit is elders verwijderd nadat het hier was gewijzigd, en is terug.
+calendar-problem-restored = Dit is elders gewijzigd nadat het hier was verwijderd, en is terug.
+
+## settle
+calendar-settle = Een wijziging afhandelen die niet is doorgevoerd
+calendar-settle-help = De afspraak of taak is zoals op de server zodra de wijziging is vervallen, en een bericht wordt niet verzonden.
+calendar-settle-problem = De naam van de afspraak of taak, of de id van het probleem
+calendar-settle-how = Wat te doen: opnieuw verzenden of laten vervallen
+calendar-error-no-problem = geen wijziging van { $name } wacht op afhandeling
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } wijzigingen van { $name } zijn niet doorgevoerd; noem er een met zijn id
+    }
+calendar-error-no-retry = van { $name } is er niets opnieuw te verzenden; laat het vervallen

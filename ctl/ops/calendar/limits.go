@@ -63,6 +63,25 @@ func (l limited) Search(ctx context.Context, words string) ([]Event, error) {
 	return l.within(ctx, all)
 }
 
+// Problems leaves out one that is of no calendar there is any more where some
+// are not listed.
+func (l limited) Problems(ctx context.Context) ([]calendarapi.Problem, error) {
+	found, err := l.agenda.Problems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := l.agenda.Calendars(ctx)
+	if err != nil {
+		return nil, err
+	}
+	left := calendars.Within(all, l.limits)
+	names := calendars.Names(left)
+	return slices.DeleteFunc(found, func(p calendarapi.Problem) bool {
+		_, listed := names[p.Calendar]
+		return !listed && (p.Calendar != "" || len(left) < len(all))
+	}), nil
+}
+
 func (l limited) Follow(ctx context.Context) iter.Seq2[Next, error] {
 	return func(yield func(Next, error) bool) {
 		for next, err := range l.agenda.Follow(ctx) {

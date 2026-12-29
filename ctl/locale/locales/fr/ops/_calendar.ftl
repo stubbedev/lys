@@ -102,3 +102,27 @@ calendar-delete = Supprimer un événement des { $days } prochains jours
 calendar-delete-help = D’un événement récurrent, seule la prochaine occurrence est supprimée, sauf indication contraire.
 calendar-delete-tell = À qui dire que l’événement est annulé ; pas à personne là où le serveur du calendrier prévient lui-même les invités
 calendar-delete-confirm = Supprimer { $name } ?
+
+## problems
+calendar-label-problem = Problème
+calendar-label-reason = Raison
+calendar-problems = Lister les modifications qui n’ont pas abouti
+calendar-problems-help = Un serveur peut refuser une modification, et un message aux invités peut échouer. Les événements et les tâches sont listés.
+calendar-problems-empty = Toutes les modifications ont abouti.
+calendar-problem-refused = Le serveur n’a pas accepté cette modification.
+calendar-problem-unsent = Le message à ce sujet n’a pas pu être envoyé.
+calendar-problem-copied = Cet élément a été modifié à deux endroits, et les deux sont conservés.
+calendar-problem-revived = Cet élément a été supprimé ailleurs après avoir été modifié ici, et il est de retour.
+calendar-problem-restored = Cet élément a été modifié ailleurs après avoir été supprimé ici, et il est de retour.
+
+## settle
+calendar-settle = Régler une modification qui n’a pas abouti
+calendar-settle-help = L’événement ou la tâche est tel que sur le serveur une fois sa modification abandonnée, et un message n’est pas envoyé.
+calendar-settle-problem = Le nom de l’événement ou de la tâche, ou l’identifiant du problème
+calendar-settle-how = Que faire : renvoyer ou abandonner
+calendar-error-no-problem = aucune modification de { $name } n’attend d’être réglée
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } modifications de { $name } n’ont pas abouti ; désignez-en une par son identifiant
+    }
+calendar-error-no-retry = il n’y a rien à renvoyer pour { $name } ; abandonnez-le

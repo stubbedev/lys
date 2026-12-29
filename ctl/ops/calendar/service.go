@@ -34,6 +34,10 @@ type agenda interface {
 	New(ctx context.Context, to calendarapi.Calendar, words string) (Event, error)
 	Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error)
 	Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error
+	// Problems are the changes that did not go through.
+	Problems(ctx context.Context) ([]calendarapi.Problem, error)
+	Settle(ctx context.Context, id int64) error
+	Retry(ctx context.Context, id int64) error
 	// Follow is the event that starts next, now and whenever it is another,
 	// until ctx ends.
 	Follow(ctx context.Context) iter.Seq2[Next, error]
@@ -169,6 +173,17 @@ func (s service) Delete(ctx context.Context, e Event, times calendarapi.Scope, t
 	_, err := s.client.DeleteEvent(ctx, e.key, times, tell)
 	return err
 }
+
+func (s service) Problems(ctx context.Context) ([]calendarapi.Problem, error) {
+	return s.client.Problems(ctx)
+}
+
+func (s service) Settle(ctx context.Context, id int64) error {
+	_, err := s.client.Settle(ctx, id)
+	return err
+}
+
+func (s service) Retry(ctx context.Context, id int64) error { return s.client.Retry(ctx, id) }
 
 func (s service) Open(link string) error {
 	apps, target := launch.On(s.session), launch.Target(link)

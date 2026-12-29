@@ -31,6 +31,7 @@ func noun(on op.Service[agenda]) op.Noun {
 				list(on), add(on), remove(on), sync(on),
 				events(on), search(on), show(on), next(on), join(on), watch(on),
 				create(on), answer(on), deleteEvent(on),
+				problems(on), settle(on),
 			}
 		},
 	}

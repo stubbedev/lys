@@ -102,3 +102,27 @@ calendar-delete = Eliminar un evento de los próximos { $days } días
 calendar-delete-help = De un evento periódico se elimina solo la próxima vez, salvo que se indiquen otras.
 calendar-delete-tell = A quién decir que el evento se cancela; no a nadie donde el servidor del calendario avisa a los invitados por sí mismo
 calendar-delete-confirm = ¿Eliminar { $name }?
+
+## problems
+calendar-label-problem = Problema
+calendar-label-reason = Motivo
+calendar-problems = Listar los cambios que no se completaron
+calendar-problems-help = Un servidor puede rechazar un cambio, y un mensaje a los invitados puede fallar. Se listan tanto eventos como tareas.
+calendar-problems-empty = Todos los cambios se completaron.
+calendar-problem-refused = El servidor no aceptó este cambio.
+calendar-problem-unsent = No se pudo enviar el mensaje sobre esto.
+calendar-problem-copied = Esto se cambió en dos sitios, y se conservan los dos.
+calendar-problem-revived = Esto se eliminó en otro sitio después de cambiarlo aquí, y ha vuelto.
+calendar-problem-restored = Esto se cambió en otro sitio después de eliminarlo aquí, y ha vuelto.
+
+## settle
+calendar-settle = Resolver un cambio que no se completó
+calendar-settle-help = El evento o la tarea queda como en el servidor cuando se descarta su cambio, y un mensaje no se envía.
+calendar-settle-problem = El nombre del evento o de la tarea, o el id del problema
+calendar-settle-how = Qué hacer: enviarlo de nuevo o descartarlo
+calendar-error-no-problem = ningún cambio de { $name } espera a resolverse
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } cambios de { $name } no se completaron; indique uno por su id
+    }
+calendar-error-no-retry = no hay nada que enviar de nuevo de { $name }; descártelo

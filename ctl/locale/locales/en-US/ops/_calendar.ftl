@@ -102,3 +102,27 @@ calendar-delete = Delete an event of the next { $days } days
 calendar-delete-help = Of an event that repeats, its next time alone is deleted unless other times are given.
 calendar-delete-tell = Whom to tell that the event is called off; not nobody where the calendar’s server tells the guests by itself
 calendar-delete-confirm = Delete { $name }?
+
+## problems
+calendar-label-problem = Problem
+calendar-label-reason = Reason
+calendar-problems = List the changes that did not go through
+calendar-problems-help = A server can refuse a change, and a message to guests can fail. Events and todos are both listed.
+calendar-problems-empty = Every change went through.
+calendar-problem-refused = The server did not accept this change.
+calendar-problem-unsent = The message about this could not be sent.
+calendar-problem-copied = This was changed in two places, and both are kept.
+calendar-problem-revived = This was deleted elsewhere after it was changed here, and is back.
+calendar-problem-restored = This was changed elsewhere after it was deleted here, and is back.
+
+## settle
+calendar-settle = Settle a change that did not go through
+calendar-settle-help = The event or todo is as the server has it once its change is given up, and a message is not sent.
+calendar-settle-problem = The name of the event or todo, or the id of the problem
+calendar-settle-how = What to do: send it again, or give it up
+calendar-error-no-problem = no change to { $name } waits to be settled
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } changes to { $name } did not go through; name one by its id
+    }
+calendar-error-no-retry = there is nothing to send again of { $name }; give it up

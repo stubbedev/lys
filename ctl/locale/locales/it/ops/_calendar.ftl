@@ -102,3 +102,27 @@ calendar-delete = Elimina un evento dei prossimi { $days } giorni
 calendar-delete-help = Di un evento che si ripete viene eliminata solo la prossima volta, salvo diversa indicazione.
 calendar-delete-tell = A chi dire che l’evento è annullato; non a nessuno dove il server del calendario avvisa da sé gli invitati
 calendar-delete-confirm = Eliminare { $name }?
+
+## problems
+calendar-label-problem = Problema
+calendar-label-reason = Motivo
+calendar-problems = Elenca le modifiche che non sono andate a buon fine
+calendar-problems-help = Un server può rifiutare una modifica, e un messaggio agli invitati può fallire. Sono elencati sia eventi sia attività.
+calendar-problems-empty = Tutte le modifiche sono andate a buon fine.
+calendar-problem-refused = Il server non ha accettato questa modifica.
+calendar-problem-unsent = Non è stato possibile inviare il messaggio.
+calendar-problem-copied = È stato modificato in due posti, ed entrambi sono conservati.
+calendar-problem-revived = È stato eliminato altrove dopo essere stato modificato qui, ed è tornato.
+calendar-problem-restored = È stato modificato altrove dopo essere stato eliminato qui, ed è tornato.
+
+## settle
+calendar-settle = Risolvi una modifica che non è andata a buon fine
+calendar-settle-help = L’evento o l’attività è come sul server quando la modifica è scartata, e un messaggio non viene inviato.
+calendar-settle-problem = Il nome dell’evento o dell’attività, o l’id del problema
+calendar-settle-how = Che cosa fare: inviare di nuovo o scartare
+calendar-error-no-problem = nessuna modifica di { $name } attende di essere risolta
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } modifiche di { $name } non sono andate a buon fine; indicane una con il suo id
+    }
+calendar-error-no-retry = non c’è nulla da inviare di nuovo di { $name }; scartalo

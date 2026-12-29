@@ -431,4 +431,42 @@ With `--json` it prints an object:
 | --- | --- |
 | `name` | string |
 
+## problems
+
+List the changes that did not go through. It changes nothing.
+
+```sh
+lysctl calendar problems [OPTION]...
+```
+
+A server can refuse a change, and a message to guests can fail. Events and todos are both listed.
+
+With `--json` it prints an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].id` | integer |
+| `[].name` | string |
+| `[].kind` | string |
+| `[].calendar` | string, left out when empty |
+| `[].reason` | string, left out when empty |
+| `[].at` | string |
+
+## settle
+
+Settle a change that did not go through. What it does cannot be undone.
+
+```sh
+lysctl calendar settle PROBLEM HOW [OPTION]...
+```
+
+The event or todo is as the server has it once its change is given up, and a message is not sent.
+
+| Argument | Meaning |
+| --- | --- |
+| `PROBLEM` | The name of the event or todo, or the id of the problem |
+| `HOW` | What to do: send it again, or give it up (retry, give-up) |
+
+With `--json` it prints an empty object.
+
 </div>

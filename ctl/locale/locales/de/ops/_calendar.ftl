@@ -102,3 +102,27 @@ calendar-delete = Einen Termin der nächsten { $days } Tage löschen
 calendar-delete-help = Von einem wiederkehrenden Termin wird nur das nächste Mal gelöscht, wenn nichts anderes angegeben ist.
 calendar-delete-tell = Wem gesagt wird, dass der Termin ausfällt; nicht niemandem, wo der Server des Kalenders die Gäste selbst benachrichtigt
 calendar-delete-confirm = { $name } löschen?
+
+## problems
+calendar-label-problem = Problem
+calendar-label-reason = Grund
+calendar-problems = Die Änderungen auflisten, die nicht durchgingen
+calendar-problems-help = Ein Server kann eine Änderung ablehnen, und eine Nachricht an Gäste kann scheitern. Termine und Aufgaben werden beide aufgelistet.
+calendar-problems-empty = Alle Änderungen gingen durch.
+calendar-problem-refused = Der Server hat diese Änderung nicht angenommen.
+calendar-problem-unsent = Die Nachricht dazu konnte nicht gesendet werden.
+calendar-problem-copied = Dies wurde an zwei Stellen geändert, und beides ist erhalten.
+calendar-problem-revived = Dies wurde anderswo gelöscht, nachdem es hier geändert wurde, und ist wieder da.
+calendar-problem-restored = Dies wurde anderswo geändert, nachdem es hier gelöscht wurde, und ist wieder da.
+
+## settle
+calendar-settle = Eine Änderung klären, die nicht durchging
+calendar-settle-help = Der Termin oder die Aufgabe ist wie auf dem Server, sobald die Änderung verworfen ist, und eine Nachricht wird nicht gesendet.
+calendar-settle-problem = Der Name des Termins oder der Aufgabe oder die ID des Problems
+calendar-settle-how = Was zu tun ist: erneut senden oder verwerfen
+calendar-error-no-problem = keine Änderung an { $name } wartet auf Klärung
+calendar-error-several-problems =
+    { $count ->
+       *[other] { $count } Änderungen an { $name } gingen nicht durch; nennen Sie eine mit ihrer ID
+    }
+calendar-error-no-retry = von { $name } gibt es nichts erneut zu senden; verwerfen Sie es

@@ -100,6 +100,19 @@ func (f *fakeAgenda) Delete(_ context.Context, e Event, times calendarapi.Scope,
 	return f.do("delete", e.UID, e.Start.Day(), times, tell)
 }
 
+func (f *fakeAgenda) Problems(context.Context) ([]calendarapi.Problem, error) {
+	return []calendarapi.Problem{
+		{ID: 1, Kind: calendarapi.Refused, Calendar: "work", Summary: "Retro", Text: "too long", At: at(4, 9, 0).Unix()},
+		{ID: -2, Kind: calendarapi.Unsent, Calendar: "home", Summary: "Trip", Text: "no mail", At: at(4, 9, 0).Unix()},
+		{ID: 3, Kind: calendarapi.Copied, Calendar: "work", Summary: "Standup", At: at(4, 9, 0).Unix()},
+		{ID: 4, Kind: calendarapi.Revived, Calendar: "work", Summary: "Standup", At: at(4, 9, 0).Unix()},
+	}, f.failure
+}
+
+func (f *fakeAgenda) Settle(_ context.Context, id int64) error { return f.do("settle", id) }
+
+func (f *fakeAgenda) Retry(_ context.Context, id int64) error { return f.do("retry", id) }
+
 func (f *fakeAgenda) Between(_ context.Context, from, until time.Time) ([]Event, error) {
 	f.asked = append(f.asked, from.Format("02T15:04")+" "+until.Format("02T15:04"))
 	return slices.Clone(f.events), f.failure
@@ -163,6 +176,17 @@ func TestCommands(t *testing.T) {
 		{args: []string{"answer", "standup", "maybe", "--comment", "late"}, asked: coming, did: "answer standup 4 all TENTATIVE late", want: clitest.Outcome{Out: "2026-03-04 11:50 – 12:10\tStandup\tRoom 1\n"}},
 		{args: []string{"delete", "standup", "--yes"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: "Standup\tRemoved\n"}},
 		{args: []string{"delete", "retro", "--times", "later", "--tell", "nobody", "--yes"}, asked: coming, did: "delete retro 6 later nobody", want: clitest.Outcome{Out: "Retro\tRemoved\n"}},
+		{args: []string{"problems"}, want: clitest.Outcome{Out: "Retro\tWork\tThe server did not accept this change.\ttoo long\n" +
+			"Trip\tHome\tThe message about this could not be sent.\tno mail\n" +
+			"Standup\tWork\tThis was changed in two places, and both are kept.\t\n" +
+			"Standup\tWork\tThis was deleted elsewhere after it was changed here, and is back.\t\n"}},
+		{args: []string{"settle", "retro", "retry"}, did: "retry 1"},
+		{args: []string{"settle", "retro", "give-up"}, did: "settle 1"},
+		{args: []string{"settle", "trip", "give-up"}, did: "settle -2"},
+		{args: []string{"settle", "3", "give-up"}, did: "settle 3"},
+		{args: []string{"settle", "3", "retry"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: there is nothing to send again of \"3\"; give it up\n"}},
+		{args: []string{"settle", "standup", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: 2 changes to \"standup\" did not go through; name one by its id\n"}},
+		{args: []string{"settle", "gone", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: no change to \"gone\" waits to be settled\n"}},
 
 		{args: []string{"events"}, want: clitest.Outcome{Out: all}, asked: "04T12:00 11T12:00"},
 		{args: []string{"events", "--from", "today", "--until", "today"}, want: clitest.Outcome{Out: all}, asked: "04T00:00 05T00:00"},
@@ -235,7 +259,7 @@ func TestNothingIsAddedWhereNoCalendarTakesIt(t *testing.T) {
 }
 
 func TestFailuresAreReported(t *testing.T) {
-	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes"} {
+	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes", "problems", "settle retro retry"} {
 		f := newFakeAgenda()
 		f.failure = errors.New("the disk is full")
 		if got := f.on(clitest.Console{}, strings.Fields(args)...); got.Status != 1 || !strings.HasSuffix(got.Err, "the disk is full\n") {
