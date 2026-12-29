@@ -98,10 +98,12 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		return errors.New("find the home folder: HOME is not set")
 	}
 	service, err := session.Open(ctx, session.Deps{
-		Store:        stored,
-		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:          Kits(env, stored, keys.read, keyring{keys}),
-		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
+		Store:  stored,
+		Models: models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
+		Kit:    Kits(env, stored, keys.read, keyring{keys}),
+		Judge: approval.NewJudge(approval.Deps{
+			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
+		}),
 		Library:      library.New(env),
 		Hooks:        hook.New(env),
 		Instructions: instructions(env, stored),

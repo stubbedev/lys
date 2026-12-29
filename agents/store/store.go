@@ -172,7 +172,7 @@ func (s *Store) OpenWorkspace(ctx context.Context, id agentsapi.WorkspaceID, roo
 }
 
 // TrustWorkspace sets whether a workspace is trusted. One that is no more
-// also loses what was let start in it.
+// also loses what was let start in it and what was allowed in it for good.
 func (s *Store) TrustWorkspace(ctx context.Context, id agentsapi.WorkspaceID, trusted bool) (w agentsapi.Workspace, err error) {
 	err = s.db.InTx(ctx, "trust the workspace", func(tx *sql.Tx) error {
 		if w, err = scanWorkspace(tx.QueryRowContext(ctx, workspaceTrustSQL, trusted, id)); err != nil {
@@ -181,7 +181,10 @@ func (s *Store) TrustWorkspace(ctx context.Context, id agentsapi.WorkspaceID, tr
 		if trusted {
 			return nil
 		}
-		_, err := tx.ExecContext(ctx, consentsOfSQL, id)
+		if _, err := tx.ExecContext(ctx, consentsOfSQL, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, allowancesOfSQL, id)
 		return err
 	})
 	return w, err
@@ -227,23 +230,22 @@ const (
 	sessionAddSQL = `INSERT INTO sessions (id, workspace, parent, title, updated, unattended, session, role) VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)`
 	sessionSetSQL = `UPDATE sessions SET title = ?, updated = ?, session = ? WHERE id = ?`
 	setupSetSQL   = `UPDATE sessions SET setup = ? WHERE id = ?`
-	sessionSQL    = `SELECT session, unattended, setup, role FROM sessions WHERE id = ?`
+	sessionSQL    = `SELECT session, unattended, setup, role FROM sessions WHERE id = ? AND deleted IS NULL`
 
-	sessionsByPrefixSQL = `SELECT session FROM sessions WHERE id >= ? AND id < ? ORDER BY id LIMIT 2`
+	sessionsByPrefixSQL = `SELECT session FROM sessions WHERE id >= ? AND id < ? AND deleted IS NULL ORDER BY id LIMIT 2`
 
-	sessionsSQL            = `SELECT session FROM sessions WHERE parent IS NULL AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
-	sessionsOfWorkspaceSQL = `SELECT session FROM sessions WHERE parent IS NULL AND workspace = ? AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
+	sessionsSQL            = `SELECT session FROM sessions WHERE parent IS NULL AND deleted IS NULL AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
+	sessionsOfWorkspaceSQL = `SELECT session FROM sessions WHERE parent IS NULL AND deleted IS NULL AND workspace = ? AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
 	sessionsByTitleSQL     = `SELECT s.session FROM session_titles t JOIN sessions s ON s.num = t.rowid
-		WHERE session_titles MATCH ? AND t.rowid < ? AND (? = '' OR s.workspace = ?) ORDER BY t.rowid DESC LIMIT ?`
-	sessionsOfParentSQL = `SELECT session FROM sessions WHERE parent = ? AND num > ? ORDER BY num LIMIT ?`
+		WHERE session_titles MATCH ? AND t.rowid < ? AND s.deleted IS NULL AND (? = '' OR s.workspace = ?) ORDER BY t.rowid DESC LIMIT ?`
+	sessionsOfParentSQL = `SELECT session FROM sessions WHERE parent = ? AND deleted IS NULL AND num > ? ORDER BY num LIMIT ?`
 
 	sessionPlaceSQL = `SELECT updated, num FROM sessions WHERE id = ?`
 
 	descendantsSQL = `WITH RECURSIVE under (id) AS (
 			SELECT id FROM sessions WHERE id = ?
-			UNION ALL SELECT s.id FROM under u JOIN sessions s ON s.parent = u.id
+			UNION ALL SELECT s.id FROM under u JOIN sessions s ON s.parent = u.id AND s.deleted IS NULL
 		) SELECT id FROM under`
-	sessionDeleteSQL = `DELETE FROM sessions WHERE id = ?`
 )
 
 // AddSession stores a new session.
@@ -394,15 +396,6 @@ func scanID(r *sql.Rows) (id agentsapi.SessionID, err error) { return id, r.Scan
 // they started and so on.
 func (s *Store) WithDescendants(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.SessionID, error) {
 	return collect(ctx, s.db.Read, fmt.Sprintf("list what the session %s started", id), scanID, descendantsSQL, id)
-}
-
-// DeleteSession deletes a session with its descendants and all they hold.
-// What it cost stays counted.
-func (s *Store) DeleteSession(ctx context.Context, id agentsapi.SessionID) error {
-	if _, err := s.db.Write.ExecContext(ctx, sessionDeleteSQL, id); err != nil {
-		return fmt.Errorf("delete the session %s: %w", id, err)
-	}
-	return nil
 }
 
 const (

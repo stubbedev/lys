@@ -120,7 +120,7 @@ func (m memory) plan(_ context.Context, a args) (tool.Plan, error) {
 		}), nil
 	case actionDelete:
 		return tool.Plan{
-			Action: locale.Text("agents-memory-delete", i18n.Str("id", a.ID)), Claims: []tool.Claim{{Rule: ruleWrite, Effect: op.Destructive}},
+			Action: locale.Text("agents-memory-delete", i18n.Str("id", a.ID)), Claims: []tool.Claim{writes()},
 			Run: said(func(ctx context.Context) (string, error) {
 				title, err := m.store.DeleteMemory(ctx, a.ID, project)
 				return "Deleted: " + title, err
@@ -170,7 +170,7 @@ func (m memory) save(a args, project string) (tool.Plan, error) {
 	note.Content, inContent = scrubber.Scrub(a.Content)
 	return tool.Plan{
 		Action: locale.Text(message, i18n.Str("title", note.Title), i18n.Str("content", note.Content)),
-		Claims: []tool.Claim{{Rule: ruleWrite, Effect: op.Destructive}},
+		Claims: []tool.Claim{writes()},
 		Run: said(func(ctx context.Context) (string, error) {
 			note.ID, note.Updated = m.newID(), m.now()
 			made := note.ID
@@ -256,4 +256,9 @@ func fitting(notes []store.Memory, most int) (string, int) {
 		out.WriteString(line)
 	}
 	return out.String(), 0
+}
+
+// writes is that notes are kept or deleted.
+func writes() tool.Claim {
+	return tool.Claim{Rule: ruleWrite, Effect: op.Destructive, Allows: locale.Text("agents-always-notes")}
 }

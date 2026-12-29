@@ -151,7 +151,7 @@ func (w web) fetch() tool.Tool {
 		}
 		return tool.Plan{
 			Action: locale.Text(message, i18n.Str("url", at.String())),
-			Claims: []tool.Claim{{Rule: ruleFetch + "_" + at.Host, Effect: op.Destructive, EachTime: local}},
+			Claims: []tool.Claim{{Rule: ruleFetch + "_" + at.Host, Effect: op.Destructive, EachTime: local, Allows: locale.Text("agents-always-fetch", i18n.Str("host", at.Host))}},
 			Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 				ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("%s did not answer in %v", at.Host, patience))
 				defer cancel()

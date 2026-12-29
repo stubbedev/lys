@@ -723,9 +723,20 @@ func TestAnAnswerAboutHooksInAWorktreeStaysThere(t *testing.T) {
 	}
 }
 
-// TestWhatAnAnswerForTheSessionCovers has an agent and then its session do the
+// keptBy is what is allowed in the projects of a service that opens later.
+type keptBy struct{ h *harness }
+
+func (k keptBy) Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Allowance, error) {
+	return k.h.deps.Store.Allowances(ctx, id)
+}
+
+func (k keptBy) AddAllowances(ctx context.Context, id agentsapi.WorkspaceID, allowed []agentsapi.Allowance) error {
+	return k.h.deps.Store.AddAllowances(ctx, id, allowed)
+}
+
+// TestWhatIsAlwaysAllowedHoldsFor has an agent and then its session do the
 // same thing, with the judge that the service has.
-func TestWhatAnAnswerForTheSessionCovers(t *testing.T) {
+func TestWhatIsAlwaysAllowedHoldsFor(t *testing.T) {
 	makes := func(id string) modeltest.Answer { return modeltest.Use(use(id, "compile", "")) }
 	compile := fake{tool.Spec{Name: "compile"}, func(context.Context, string) (tool.Plan, error) {
 		return tool.Plan{Action: "compile", Claims: []tool.Claim{{Rule: "shell_make", Effect: op.Destructive}}, Run: says("ok")}, nil
@@ -750,18 +761,21 @@ func TestWhatAnAnswerForTheSessionCovers(t *testing.T) {
 			if tc.first {
 				steps = append(steps, makes("before"))
 			}
-			steps = append(steps, modeltest.Use(agent("a", "lead", more)), makes("after"), modeltest.Say("ok"), makes("again"), modeltest.Say("ok"))
+			steps = append(steps, modeltest.Use(agent("a", "lead", more)), makes("after"), modeltest.Say("ok"), makes("restarted"), modeltest.Say("ok"), makes("withdrawn"), modeltest.Say("ok"))
 			m := plays(map[string][]modeltest.Answer{
 				"go": steps, "lead": {makes("l1"), modeltest.Use(agent("b", "work", "")), makes("l2"), modeltest.Say("ok")}, "work": {makes("w"), modeltest.Say("ok")},
 			})
 			leading(t, m, []tool.Tool{compile}, func(t *testing.T, h *harness) {
-				judges := func() Judge { return approval.NewJudge(mcp.DefaultSettings, homeIn(h.dir), logger(t.Logf)) }
-				h.judge = judges()
+				judges := func(of *harness) Judge {
+					return approval.NewJudge(approval.Deps{Settings: mcp.DefaultSettings, Env: homeIn(h.dir), Logger: logger(t.Logf), Kept: keptBy{of}, NewID: h.newID})
+				}
+				h.judge = judges(h)
 				h.repository()
 				h.start()
 				if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: true}); err != nil {
 					t.Fatal(err)
 				}
+				root := filepath.Join(h.dir, "work")
 				var asked []string
 				follow := func(h *harness, text string) {
 					t.Helper()
@@ -769,15 +783,15 @@ func TestWhatAnAnswerForTheSessionCovers(t *testing.T) {
 						if a.Tool != "compile" {
 							return agentsapi.AllowOnce
 						}
-						covers := "its agents"
+						covers := "In every session of the project " + root
 						if a.By != nil && tc.worktree {
-							covers = "only for the agent “Title of lead” in its worktree " + filepath.Join(h.dir, "work", ".worktrees")
+							covers = "Only for the agent “Title of lead” in its worktree " + filepath.Join(root, ".worktrees")
 						}
 						if !strings.Contains(a.Covers, covers) {
 							t.Errorf("the question covers %q, want %q", a.Covers, covers)
 						}
 						asked = append(asked, asks(a))
-						return agentsapi.AllowSession
+						return agentsapi.AllowAlways
 					})
 				}
 				follow(h, "go")
@@ -788,11 +802,23 @@ func TestWhatAnAnswerForTheSessionCovers(t *testing.T) {
 					t.Fatal(err)
 				}
 				asked = nil
-				other := &harness{t: t, dir: h.crashed, id: h.id, model: m, tools: h.tools, leads: true, judge: judges(), runs: 10}
+				other := &harness{t: t, dir: h.crashed, id: h.id, model: m, tools: h.tools, leads: true, runs: 10}
+				other.judge = judges(other)
 				other.Service = other.open(t, h.crashed, models{large: m, small: m})
 				follow(other, "more")
-				if len(asked) != 1 {
+				if len(asked) != 0 {
 					t.Errorf("after a restart there ask %q", asked)
+				}
+				kept, err := other.Allowances(t.Context(), other.view().Session.Workspace)
+				if err != nil || len(kept) != 1 || kept[0].Rule != "agent_shell_make" || kept[0].Says == "" {
+					t.Fatalf("the project is allowed %+v, %v", kept, err)
+				}
+				if _, err := other.WithdrawAllowance(t.Context(), agentsapi.WithdrawAllowance{Workspace: other.view().Session.Workspace, Allowance: kept[0].ID}); err != nil {
+					t.Fatal(err)
+				}
+				follow(other, "again")
+				if len(asked) != 1 {
+					t.Errorf("after it is taken back there ask %q", asked)
 				}
 			})
 		})

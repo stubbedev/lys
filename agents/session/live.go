@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -236,7 +235,7 @@ func (l *live) project() library.Project {
 	return library.Project{Root: l.root(), Trusted: l.trusted.Load()}
 }
 
-func (l *live) scratch() string { return filepath.Join(l.s.deps.Scratch, string(l.id)) }
+func (l *live) scratch() string { return l.s.scratchOf(l.id) }
 
 // emit tells the followers what happened. The caller holds l.mu and has
 // stored what is to outlast the service.
@@ -545,8 +544,8 @@ func (l *live) approve(ctx context.Context, a agentsapi.Approval) (agentsapi.Dec
 	}
 	a.ID, a.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
 	a.Peer = l.heeding()
-	if !a.Once {
-		a.Covers = l.covers()
+	if len(a.Always) > 0 {
+		a.Extent, a.Covers = l.covers()
 	}
 	decided, top := make(chan agentsapi.Decision, 1), l.top()
 	top.wait(agentsapi.ApprovalAsked{Approval: a}, a.ID, waiting{approval: &a, decided: decided})

@@ -118,7 +118,7 @@ func (s subagents) start(kinds []library.Agent) tool.Tool {
 				return tool.Plan{}, errors.New("the user has not trusted this project, so there is no worktree of it: git runs programs that a repository names")
 			}
 			plan.Action += "\n" + locale.Text("agents-agent-worktree")
-			plan.Claims = append(plan.Claims, tool.Claim{Rule: ruleWorktree, Effect: op.Destructive})
+			plan.Claims = append(plan.Claims, tool.Claim{Rule: ruleWorktree, Effect: op.Destructive, Allows: locale.Text("agents-always-worktree")})
 		}
 		plan.Run = func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			one, err := s.place.Agents.Start(ctx, start)

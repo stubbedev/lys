@@ -38,6 +38,8 @@ type Models interface {
 // Judge allows calls of tools, or not.
 type Judge interface {
 	Allow(ctx context.Context, call approval.Call, ask approval.Ask) error
+	// Forget is that what is allowed in a workspace changed.
+	Forget(id agentsapi.WorkspaceID)
 }
 
 // Library is what the user and their projects wrote for the agents.
@@ -128,6 +130,7 @@ func Open(ctx context.Context, deps Deps) (*Service, error) {
 		kept: kept{bytes: map[agentsapi.WorkspaceID]int64{}, added: map[agentsapi.WorkspaceID]int{}},
 	}
 	s.ctx, s.end = context.WithCancelCause(context.Background())
+	s.expireLater()
 	return s, nil
 }
 
@@ -210,6 +213,7 @@ func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspa
 	if err != nil {
 		return agentsapi.Workspace{}, err
 	}
+	s.deps.Judge.Forget(w.ID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, l := range s.sessions {
@@ -218,6 +222,20 @@ func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspa
 		}
 	}
 	return w, nil
+}
+
+// Allowances implements agentsapi.Workspaces.
+func (s *Service) Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Allowance, error) {
+	return s.deps.Store.Allowances(ctx, id)
+}
+
+// WithdrawAllowance implements agentsapi.Workspaces.
+func (s *Service) WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error) {
+	if err := s.deps.Store.DropAllowance(ctx, req.Workspace, req.Allowance); err != nil {
+		return agentsapi.None{}, err
+	}
+	s.deps.Judge.Forget(req.Workspace)
+	return agentsapi.None{}, nil
 }
 
 // known is ref when a user may choose it, with an effort it takes.
@@ -334,43 +352,6 @@ func set[T any](to *T, from *T) {
 	}
 }
 
-// DeleteSession implements agentsapi.Sessions.
-func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
-	stored, err := s.deps.Store.Session(ctx, id)
-	if err != nil {
-		return agentsapi.None{}, err
-	}
-	ids, err := s.deps.Store.WithDescendants(ctx, id)
-	if err != nil {
-		return agentsapi.None{}, err
-	}
-	for _, id := range ids {
-		l, err := s.load(ctx, id)
-		if err != nil {
-			return agentsapi.None{}, err
-		}
-		if err := l.retire(ctx); err != nil {
-			return agentsapi.None{}, err
-		}
-	}
-	if err := s.deps.Store.DeleteSession(ctx, id); err != nil {
-		return agentsapi.None{}, err
-	}
-	errs := make([]error, 0, len(ids))
-	for _, id := range ids {
-		s.mu.Lock()
-		l := s.sessions[id]
-		delete(s.sessions, id)
-		s.mu.Unlock()
-		l.mu.Lock()
-		l.emit(agentsapi.SessionDeleted{})
-		l.mu.Unlock()
-		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)), os.RemoveAll(l.scratch()))
-	}
-	s.tidyLater(stored.Workspace)
-	return agentsapi.None{}, errors.Join(errs...)
-}
-
 // Snapshot implements agentsapi.Sessions.
 func (s *Service) Snapshot(ctx context.Context, id agentsapi.SessionID) (agentsapi.View, error) {
 	l, err := s.load(ctx, id)
@@ -420,22 +401,17 @@ func (s *Service) Models(context.Context, agentsapi.None) ([]agentsapi.Model, er
 	return s.deps.Models.List(), nil
 }
 
-const (
-	maxFiles = 10
-	maxFile  = 5 << 20
-)
-
 func empty(req agentsapi.Prompt) bool {
 	return strings.TrimSpace(req.Text) == "" && len(req.Files) == 0
 }
 
 func checkPrompt(req agentsapi.Prompt) error {
-	if len(req.Files) > maxFiles {
-		return agentsapi.Errorf(agentsapi.CodeInvalid, "%d files are attached, more than %d", len(req.Files), maxFiles)
+	if len(req.Files) > agentsapi.MaxFiles {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%d files are attached, more than %d", len(req.Files), agentsapi.MaxFiles)
 	}
 	for _, f := range req.Files {
-		if len(f.Data) > maxFile {
-			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s holds %d bytes, more than %d", f.Name, len(f.Data), maxFile)
+		if len(f.Data) > agentsapi.MaxFile {
+			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s holds %d bytes, more than %d", f.Name, len(f.Data), agentsapi.MaxFile)
 		}
 		if !model.IsPicture(f) && !strings.HasPrefix(f.MIME, "text/") {
 			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is of type %s; only pictures and text can be attached", f.Name, f.MIME)

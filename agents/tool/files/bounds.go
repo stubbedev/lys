@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/gitignore"
@@ -86,7 +87,15 @@ func related(a, b string) bool { return Within(a, b) || Within(b, a) }
 
 // ReadClaim is that the paths are read.
 func (b Bounds) ReadClaim(paths ...string) tool.Claim {
-	return tool.Claim{Rule: RuleRead, Effect: b.ReadEffect(paths...), Files: op.Files{Reads: paths}}
+	return b.ReadClaimBy(RuleRead, paths...)
+}
+
+// ReadClaimBy is that the paths are read by what rule names, which is asked
+// about each time where ReadEffect says so: what may read any file is not to
+// read the secrets of the user too.
+func (b Bounds) ReadClaimBy(rule string, paths ...string) tool.Claim {
+	effect := b.ReadEffect(paths...)
+	return tool.Claim{Rule: rule, Effect: effect, EachTime: effect != op.Read, Files: op.Files{Reads: paths}}
 }
 
 // WriteClaim is that a file is written, which is asked about outside the
@@ -97,7 +106,7 @@ func (b Bounds) WriteClaim(path string) tool.Claim {
 	if kept || !Within(b.Root, path) {
 		effect = op.Destructive
 	}
-	return tool.Claim{Rule: RuleWrite, Effect: effect, EachTime: kept, Files: op.Files{Changes: []string{path}}}
+	return tool.Claim{Rule: RuleWrite, Effect: effect, EachTime: kept, Files: op.Files{Changes: []string{path}}, Allows: locale.Text("agents-always-write")}
 }
 
 // InGit reports a path in what git keeps of a workspace: the configuration

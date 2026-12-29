@@ -142,8 +142,8 @@ func ruleOf(names ...string) string {
 	return ruleShell + config.MCPNounSeparator + strings.Join(names, config.MCPNounSeparator)
 }
 
-// offered is the rule of a command that offers holds.
-func offered(words []word) (string, bool) {
+// offered is the name of a command that offers holds, word by word.
+func offered(words []word) ([]string, bool) {
 	name := words[0].text
 	args := withoutLeads(name, words[1:])
 	names := []string{name}
@@ -151,7 +151,7 @@ func offered(words []word) (string, bool) {
 		o, ok := offers[strings.Join(names, " ")]
 		if ok && o.names {
 			if len(args) == 0 || args[0].glob >= 0 || !plain.MatchString(args[0].text) {
-				return "", false
+				return nil, false
 			}
 			names, args = append(names, args[0].text), args[1:]
 		}
@@ -159,10 +159,10 @@ func offered(words []word) (string, bool) {
 			if !o.anything {
 				_, ok = o.read(args)
 			}
-			return ruleOf(names...), ok
+			return names, ok
 		}
 		if len(names) == maxNamed || len(args) == 0 || args[0].glob >= 0 || !plain.MatchString(args[0].text) {
-			return "", false
+			return nil, false
 		}
 		names, args = append(names, args[0].text), args[1:]
 	}

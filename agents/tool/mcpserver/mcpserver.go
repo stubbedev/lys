@@ -286,7 +286,7 @@ func (s *servers) call() tool.Tool {
 			return tool.Plan{}, fmt.Errorf("the user has left out %s of %s", args.Tool, w.name)
 		}
 		action := locale.Text("agents-mcp-call", i18n.Str("tool", args.Tool), i18n.Str("server", w.name), i18n.Str("arguments", asked(args.Arguments)))
-		claim := tool.Claim{Rule: rule(w.name, args.Tool), Effect: op.Destructive}
+		claim := tool.Claim{Rule: rule(w.name, args.Tool), Effect: op.Destructive, Allows: locale.Text("agents-always-mcp-call", i18n.Str("tool", args.Tool), i18n.Str("server", w.name))}
 		return w.plan(action, []tool.Claim{claim}, func(ctx context.Context) (tool.Output, error) {
 			var got result
 			if err := s.use(ctx, w, func(ctx context.Context, c *client) error {
@@ -398,7 +398,7 @@ func (s *servers) resource() tool.Tool {
 		if !utf8.ValidString(args.URI) {
 			return tool.Plan{}, errors.New("the uri is no text")
 		}
-		claim := tool.Claim{Rule: rule(w.name, ruleResources), Effect: op.Destructive}
+		claim := tool.Claim{Rule: rule(w.name, ruleResources), Effect: op.Destructive, Allows: locale.Text("agents-always-mcp-read", i18n.Str("server", w.name))}
 		return w.plan(locale.Text("agents-mcp-read", i18n.Str("uri", args.URI), i18n.Str("server", w.name)), []tool.Claim{claim}, func(ctx context.Context) (tool.Output, error) {
 			var got struct {
 				Contents []resource `json:"contents"`

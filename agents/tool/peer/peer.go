@@ -87,7 +87,7 @@ func tell(ctx context.Context, peers tool.Peers, id agentsapi.SessionID, text st
 	}
 	return tool.Plan{
 		Action: locale.Text("agents-peers-tell", i18n.Str("title", to.Title), i18n.Str("text", text)),
-		Claims: []tool.Claim{{Rule: name + "_" + string(id), Effect: op.Destructive}},
+		Claims: []tool.Claim{{Rule: name + "_" + string(id), Effect: op.Destructive, Allows: locale.Text("agents-always-peer", i18n.Str("title", to.Title))}},
 		Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			if err := peers.Tell(ctx, id, text); err != nil {
 				return tool.Output{}, err

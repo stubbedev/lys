@@ -64,6 +64,8 @@ type extent struct {
 	// changes is where the files are that the call changes. A permission for a
 	// chat is for the folders they are in.
 	changes []string
+	// told says that whoever asks tells of those folders by themselves.
+	told bool
 }
 
 func (e extent) folders() []string {

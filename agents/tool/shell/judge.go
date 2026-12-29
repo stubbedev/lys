@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 const (
@@ -63,6 +65,7 @@ func judge(command string, at place) []tool.Claim {
 			}
 			if claim.Rule == "" {
 				claim.Rule = exactly(p.words[0].text, command, from)
+				claim.Allows = locale.Text("agents-always-exactly", i18n.Str("command", command), i18n.Str("dir", from))
 			}
 			claims = append(claims, claim)
 		}
@@ -156,13 +159,14 @@ func (at place) program(words []word) (tool.Claim, bool) {
 	claim := tool.Claim{Effect: op.Destructive}
 	if !strings.Contains(name, "/") && at.system(name) {
 		if rule, reads, ok := at.reads(name, args); ok {
-			return tool.Claim{Rule: rule, Effect: at.ReadEffect(reads...), Files: op.Files{Reads: reads}}, true
+			return at.ReadClaimBy(rule, reads...), true
 		}
 		if w, ok := writers[name]; ok {
 			return at.writes(w, name, args), true
 		}
-		if rule, ok := offered(words); ok && files.Within(at.Root, at.dir) && !files.InGit(at.dir) {
-			claim.Rule = rule
+		if names, ok := offered(words); ok && files.Within(at.Root, at.dir) && !files.InGit(at.dir) {
+			claim.Rule = ruleOf(names...)
+			claim.Allows = locale.Text("agents-always-command", i18n.Str("command", strings.Join(names, " ")))
 			claim.EachTime = at.ReadEffect(at.existing(args)...) != op.Read
 		}
 	}

@@ -65,7 +65,7 @@ func (t *turn) due(ctx context.Context, in hook.Input) (hook.Due, error) {
 	if slices.ContainsFunc(scopes, func(l *live) bool { return slices.Contains(l.refused, due.Digest()) }) {
 		return due.Without(), nil
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.scopeIDs(), Tool: hook.Tool, Plan: start}, t.approve)
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.allowedBy(), Tool: hook.Tool, Plan: start}, t.approve)
 	switch {
 	case err == nil:
 		return due, due.Allowed(ctx)

@@ -79,6 +79,11 @@ type Detail struct {
 	// Action is what the call did or would have done, as the user is told; ""
 	// for one that asked for nothing that can be done.
 	Action string `json:"action,omitempty"`
+	// Note is what else the user is to know of it.
+	Note string `json:"note,omitempty"`
+	// Command is the command it runs, in the folder Dir.
+	Command string `json:"command,omitempty"`
+	Dir     string `json:"dir,omitempty"`
 	// Path is the file it read or changed.
 	Path string `json:"path,omitempty"`
 	// Diff is what it changed, as unified diff text, with how many lines it

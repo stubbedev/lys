@@ -41,23 +41,65 @@ func (f files) write() tool.Tool {
 		if len(args.Content) > maxWrite {
 			return tool.Plan{}, fmt.Errorf("the content is %d bytes long, more than %d", len(args.Content), maxWrite)
 		}
-		return tool.Plan{Action: f.act("agents-write", path), Claims: []tool.Claim{f.bounds.WriteClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
-			defer f.lock(path)()
+		return f.changing("agents-write", path, func(ctx context.Context) (draft, error) {
 			before, err := f.current(path)
 			if err != nil {
-				return tool.Output{}, err
+				return draft{}, err
 			}
 			if before.exists {
 				if err := f.unchanged(ctx, path, before, true); err != nil {
-					return tool.Output{}, err
-				}
-				if before.text == args.Content {
-					return tool.Output{Text: f.shown(path) + " holds this already.", Detail: agentsapi.Detail{Path: path}}, nil
+					return draft{}, err
 				}
 			}
-			return f.put(ctx, path, before, args.Content, nil)
-		}}, nil
+			return draft{before: before, text: args.Content, same: "holds this already."}, nil
+		}), nil
 	})
+}
+
+// draft is a file as a call would leave it.
+type draft struct {
+	before content
+	text   string
+	// notes are what the model is told of how it came to be, and same is what
+	// it is told of a file that is so already.
+	notes []string
+	same  string
+}
+
+func (d draft) detail(path string) agentsapi.Detail {
+	changed := diff.Lines(d.before.text, d.text)
+	removed, added := changed.Counts()
+	detail := agentsapi.Detail{Path: path, Diff: changed.Unified(diffContext), Added: added, Removed: removed}
+	if len(detail.Diff) > maxDiff {
+		detail.Diff = ""
+	}
+	return detail
+}
+
+// changing is a call that changes the file at path to what drafted makes of
+// it, which it does once for the user to see and again when it runs.
+func (f files) changing(message, path string, drafted func(ctx context.Context) (draft, error)) tool.Plan {
+	return tool.Plan{
+		Action: f.act(message, path), Claims: []tool.Claim{f.bounds.WriteClaim(path)},
+		Shows: func(ctx context.Context) (agentsapi.Detail, error) {
+			d, err := drafted(ctx)
+			if err != nil {
+				return agentsapi.Detail{}, err
+			}
+			return d.detail(path), nil
+		},
+		Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+			defer f.lock(path)()
+			d, err := drafted(ctx)
+			switch {
+			case err != nil:
+				return tool.Output{Detail: agentsapi.Detail{Path: path}}, err
+			case d.before.exists && d.text == d.before.text:
+				return tool.Output{Text: strings.Join(append(d.notes, f.shown(path)+" "+d.same), "\n"), Detail: agentsapi.Detail{Path: path}}, nil
+			}
+			return f.put(ctx, path, d)
+		},
+	}
 }
 
 // content is what a file holds before it is changed.
@@ -109,44 +151,38 @@ func (f files) unchanged(ctx context.Context, path string, now content, must boo
 const diffContext = 3
 
 // put writes a file whole, which the model then has seen, and says what
-// changed, after the lines of notes.
-func (f files) put(ctx context.Context, path string, before content, text string, notes []string) (tool.Output, error) {
-	out, err := f.save(path, before, text)
+// changed, before the notes.
+func (f files) put(ctx context.Context, path string, d draft) (tool.Output, error) {
+	out, err := f.save(path, d)
 	if err != nil {
 		return tool.Output{}, err
 	}
-	if err := f.place.Host.SetSeen(ctx, path, checkpoint.Digest([]byte(text))); err != nil {
+	if err := f.place.Host.SetSeen(ctx, path, checkpoint.Digest([]byte(d.text))); err != nil {
 		return tool.Output{}, err
 	}
-	out.Text = strings.Join(append([]string{out.Text}, notes...), "\n")
+	out.Text = strings.Join(append([]string{out.Text}, d.notes...), "\n")
 	return out, nil
 }
 
 // save writes a file whole and says what changed.
-func (f files) save(path string, before content, text string) (tool.Output, error) {
+func (f files) save(path string, d draft) (tool.Output, error) {
 	var err error
-	if before.exists {
-		err = atomicfile.WriteFileOwned(path, []byte(text), before.own)
+	if d.before.exists {
+		err = atomicfile.WriteFileOwned(path, []byte(d.text), d.before.own)
 	} else if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil { //nolint:gosec // A project is as open as the umask of its user lets it be.
-		err = atomicfile.WriteFile(path, []byte(text), 0o644)
+		err = atomicfile.WriteFile(path, []byte(d.text), 0o644)
 	}
 	if err != nil {
 		return tool.Output{}, fmt.Errorf("write %s: %w", path, err)
 	}
 	if f.place.Wrote != nil {
-		f.place.Wrote(path, checkpoint.Digest([]byte(text)))
+		f.place.Wrote(path, checkpoint.Digest([]byte(d.text)))
 	}
-	changed := diff.Lines(before.text, text)
-	removed, added := changed.Counts()
-	detail := agentsapi.Detail{Path: path, Diff: changed.Unified(diffContext), Added: added, Removed: removed}
-	if len(detail.Diff) > maxDiff {
-		detail.Diff = ""
-	}
-	verb := "Changed"
-	if !before.exists {
+	detail, verb := d.detail(path), "Changed"
+	if !d.before.exists {
 		verb = "Created"
 	}
-	said := fmt.Sprintf("%s %s: %s added, %d removed.", verb, f.shown(path), count(added, "line"), removed)
+	said := fmt.Sprintf("%s %s: %s added, %d removed.", verb, f.shown(path), count(detail.Added, "line"), detail.Removed)
 	return tool.Output{Text: said, Detail: detail}, nil
 }
 
@@ -180,10 +216,7 @@ func (f files) edit() tool.Tool {
 		if err := checkEdits(args.Edits); err != nil {
 			return tool.Plan{}, err
 		}
-		return tool.Plan{Action: f.act("agents-edit", path), Claims: []tool.Claim{f.bounds.WriteClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
-			defer f.lock(path)()
-			return f.apply(ctx, path, args.Edits)
-		}}, nil
+		return f.changing("agents-edit", path, func(ctx context.Context) (draft, error) { return f.apply(ctx, path, args.Edits) }), nil
 	})
 }
 
@@ -202,26 +235,26 @@ func checkEdits(edits []replacement) error {
 	return nil
 }
 
-func (f files) apply(ctx context.Context, path string, edits []replacement) (tool.Output, error) {
+func (f files) apply(ctx context.Context, path string, edits []replacement) (draft, error) {
 	before, err := f.current(path)
 	if err != nil {
-		return tool.Output{}, err
+		return draft{}, err
 	}
 	creates := edits[0].Old == ""
 	switch {
 	case creates && before.exists:
-		return tool.Output{}, fmt.Errorf("%s exists; give an old_string, or write it whole", f.shown(path))
+		return draft{}, fmt.Errorf("%s exists; give an old_string, or write it whole", f.shown(path))
 	case !creates && !before.exists:
-		return tool.Output{}, f.missing(path)
+		return draft{}, f.missing(path)
 	}
 	if before.exists {
 		if err := f.unchanged(ctx, path, before, false); err != nil {
-			return tool.Output{}, err
+			return draft{}, err
 		}
 	}
 	seen, err := f.place.Host.Seen(ctx, path)
 	if err != nil {
-		return tool.Output{}, err
+		return draft{}, err
 	}
 	text, most := before.text, maxNew
 	if before.exists {
@@ -243,13 +276,10 @@ func (f files) apply(ctx context.Context, path string, edits []replacement) (too
 			notes = append(notes, fmt.Sprintf("Edit %d: %s", i+1, note))
 		}
 	}
-	switch {
-	case failed == len(edits):
-		return tool.Output{Detail: agentsapi.Detail{Path: path}}, errors.New(strings.Join(notes, "\n"))
-	case text == before.text && before.exists:
-		return tool.Output{Text: strings.Join(append(notes, f.shown(path)+" is as it was."), "\n"), Detail: agentsapi.Detail{Path: path}}, nil
+	if failed == len(edits) {
+		return draft{}, errors.New(strings.Join(notes, "\n"))
 	}
-	return f.put(ctx, path, before, text, notes)
+	return draft{before: before, text: text, notes: notes, same: "is as it was."}, nil
 }
 
 const (
@@ -381,12 +411,17 @@ func notThere(lines, old []string) error {
 // was made up, and what it is to hold.
 type Change struct{ Path, Before, After string }
 
+// Preview shows what a change makes of its file.
+func (c Change) Preview() agentsapi.Detail {
+	return draft{before: content{exists: true, text: c.Before}, text: c.After}.detail(c.Path)
+}
+
 // Rewrite makes changes of files that are there, all or, when one of them
 // does not hold what it did any more, none.
 func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change) (tool.Output, error) {
 	f := files{Files: k, place: place, bounds: NewBounds(place, k.env)}
 	changes = slices.SortedFunc(slices.Values(changes), func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
-	held := make([]content, len(changes))
+	drafts := make([]draft, len(changes))
 	for i, c := range changes {
 		defer f.lock(c.Path)()
 		now, err := f.current(c.Path)
@@ -396,7 +431,7 @@ func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change)
 		if !now.exists || now.text != c.Before {
 			return tool.Output{}, fmt.Errorf("%s changed in the meantime, and nothing was written", f.shown(c.Path))
 		}
-		held[i] = now
+		drafts[i] = draft{before: now, text: c.After}
 	}
 	var said []string
 	var detail agentsapi.Detail
@@ -407,9 +442,9 @@ func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change)
 		}
 		var out tool.Output
 		if seen == checkpoint.Digest([]byte(c.Before)) {
-			out, err = f.put(ctx, c.Path, held[i], c.After, nil)
+			out, err = f.put(ctx, c.Path, drafts[i])
 		} else {
-			out, err = f.save(c.Path, held[i], c.After)
+			out, err = f.save(c.Path, drafts[i])
 		}
 		if err != nil {
 			return tool.Output{Text: strings.Join(said, "\n")}, err

@@ -257,7 +257,7 @@ func (s search) tool(set []provider) tool.Tool {
 		}
 		return tool.Plan{
 			Action: locale.Text("agents-search-web", i18n.Str("query", args.Query), i18n.Str("provider", p.Name), i18n.Str("host", p.at.Host)),
-			Claims: []tool.Claim{{Rule: ruleSearch + "_" + p.at.Host, Effect: op.Destructive}},
+			Claims: []tool.Claim{{Rule: ruleSearch + "_" + p.at.Host, Effect: op.Destructive, Allows: locale.Text("agents-always-search", i18n.Str("provider", p.Name), i18n.Str("host", p.at.Host))}},
 			Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 				ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("%s did not answer in %v", p.at.Host, patience))
 				defer cancel()

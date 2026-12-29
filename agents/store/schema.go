@@ -189,4 +189,25 @@ var migrations = []sqlitedb.Migration{
 	`},
 	{Schema: `ALTER TABLE sessions ADD COLUMN role TEXT;`},
 	{Schema: `ALTER TABLE prompts ADD COLUMN peer TEXT;`},
+	{Schema: `
+	ALTER TABLE sessions ADD COLUMN deleted INTEGER;
+	DROP INDEX sessions_by_updated;
+	CREATE INDEX sessions_by_updated ON sessions (updated, num) WHERE parent IS NULL AND deleted IS NULL;
+	DROP INDEX sessions_by_workspace;
+	CREATE INDEX sessions_by_workspace ON sessions (workspace, updated, num) WHERE parent IS NULL AND deleted IS NULL;
+	CREATE INDEX sessions_by_deleted ON sessions (deleted, num DESC) WHERE deleted IS NOT NULL;
+	`},
+	{Schema: `
+	CREATE TABLE allowances (
+		num INTEGER PRIMARY KEY,
+		id TEXT NOT NULL,
+		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+		rule TEXT NOT NULL,
+		folders TEXT NOT NULL,
+		says TEXT NOT NULL
+	) STRICT;
+	CREATE UNIQUE INDEX allowances_by_id ON allowances (id);
+	CREATE UNIQUE INDEX allowances_by_rule ON allowances (workspace, rule, folders);
+	CREATE INDEX allowances_by_workspace ON allowances (workspace, num);
+	`},
 }

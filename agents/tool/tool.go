@@ -48,6 +48,10 @@ type Spec struct {
 type Plan struct {
 	// Action tells the user what the call would do, in one or a few lines.
 	Action string
+	// Shows is what exactly the call would run or change, for the user to judge
+	// it by, nil where Action tells it all. Its error is why the call cannot be
+	// made, which nobody needs to be asked about then.
+	Shows func(ctx context.Context) (agentsapi.Detail, error)
 	// Claims are what must be allowed before Run; none for a call that
 	// touches nothing outside its session.
 	Claims []Claim
@@ -66,6 +70,9 @@ type Claim struct {
 	// EachTime is a claim the user is asked about whatever they allowed
 	// before.
 	EachTime bool
+	// Allows tells the user all that the rule stands for, which is what they
+	// allow by it from then on. "" is told by the name of the rule.
+	Allows string
 }
 
 // Output is what a call gave.

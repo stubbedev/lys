@@ -186,6 +186,9 @@ type Foreign struct {
 	// EachTime has the user asked whatever they allowed before, for a call
 	// whose name does not tell what it does.
 	EachTime bool
+	// TellsFolders says that its program tells the user of the Folders of its
+	// Reach by itself.
+	TellsFolders bool
 }
 
 func (f Foreign) extent(known bool) extent {
@@ -193,7 +196,7 @@ func (f Foreign) extent(known bool) extent {
 	if len(f.Files.Reads)+len(f.Files.Changes) > 0 {
 		e = extentOf(f.Files, f.Getenv)
 	}
-	e.eachTime = e.eachTime || known || f.EachTime
+	e.eachTime, e.told = e.eachTime || known || f.EachTime, f.TellsFolders
 	return e
 }
 
@@ -242,16 +245,25 @@ func (r *Registry) Judge(ctx context.Context, f Foreign) (dialogqueueipc.Decisio
 	return a.decision, nil
 }
 
+// Reach is how far the permission of a chat for a call goes.
+type Reach struct {
+	// EachTime says that none does: the user is asked each time.
+	EachTime bool
+	// Folders are those it may change files in and below.
+	Folders []string
+}
+
 // Asks reports whether the user would be asked about f, as the rules are and
-// after what they allowed.
-func (r *Registry) Asks(ctx context.Context, f Foreign) bool {
+// after what they allowed, and how far a permission would go.
+func (r *Registry) Asks(ctx context.Context, f Foreign) (Reach, bool) {
 	rules, own, known := r.rulesFor(f.Tool)
 	effect := f.Effect
 	if known {
 		effect = own.Effect
 	}
-	_, settled := rules.settled(PolicyOf(ctx), f.Tool, rules.unheeded != nil || asks(effect), f.extent(known))
-	return !settled
+	reach := f.extent(known)
+	_, settled := rules.settled(PolicyOf(ctx), f.Tool, rules.unheeded != nil || asks(effect), reach)
+	return Reach{EachTime: reach.eachTime, Folders: reach.folders()}, !settled
 }
 
 // unheededText is what unheeded says in English, for the log.
@@ -357,7 +369,7 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 		once := policy
 		once.Chat = nil
 		asked = WithPolicy(ctx, once)
-	case policy.Chat != nil && len(folders) > 0:
+	case policy.Chat != nil && len(folders) > 0 && !reach.told:
 		c.action += "\n\n" + c.say(locale.Say("mcp-chat-folders", locale.Str("tool", t.Name), locale.Str("folders", strings.Join(folders, ", "))))
 	}
 	if c.subject != nil {

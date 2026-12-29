@@ -117,6 +117,16 @@ func (c *Client) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspac
 	return ask(ctx, c, trustWorkspace, req)
 }
 
+// Allowances implements agentsapi.Service.
+func (c *Client) Allowances(ctx context.Context, req agentsapi.WorkspaceID) ([]agentsapi.Allowance, error) {
+	return ask(ctx, c, allowances, req)
+}
+
+// WithdrawAllowance implements agentsapi.Service.
+func (c *Client) WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error) {
+	return ask(ctx, c, withdrawAllowance, req)
+}
+
 // CreateSession implements agentsapi.Service.
 func (c *Client) CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error) {
 	return ask(ctx, c, createSession, req)
@@ -140,6 +150,11 @@ func (c *Client) ChangeSession(ctx context.Context, req agentsapi.ChangeSession)
 // DeleteSession implements agentsapi.Service.
 func (c *Client) DeleteSession(ctx context.Context, req agentsapi.SessionID) (agentsapi.None, error) {
 	return ask(ctx, c, deleteSession, req)
+}
+
+// RestoreSession implements agentsapi.Service.
+func (c *Client) RestoreSession(ctx context.Context, req agentsapi.SessionID) (agentsapi.Session, error) {
+	return ask(ctx, c, restoreSession, req)
 }
 
 // Snapshot implements agentsapi.Service.

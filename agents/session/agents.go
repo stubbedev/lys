@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/store"
@@ -150,32 +151,34 @@ func (l *live) scopes() []*live {
 	return out
 }
 
-// scopeIDs name the scopes for whose allowances the judge looks. What the user
-// allowed l is not allowed another session whose word it goes by: that has a
-// scope of its own.
-func (l *live) scopeIDs() []agentsapi.SessionID {
+// allowedBy are the scopes for whose allowances the judge looks: of the user's
+// session that is their project. What the user allowed l is not allowed another
+// session whose word it goes by: that has a scope of its own.
+func (l *live) allowedBy() []approval.Scope {
 	scopes := l.scopes()
 	if peer := l.heeding(); peer != nil {
-		return []agentsapi.SessionID{scopes[0].id + "/" + peer.Session}
+		return []approval.Scope{approval.OfPeer(scopes[0].id, peer.Session)}
 	}
-	out := make([]agentsapi.SessionID, len(scopes))
+	out := make([]approval.Scope, len(scopes))
 	for i, at := range scopes {
-		out[i] = at.id
+		if out[i] = approval.OfSession(at.id); at.parent == nil {
+			out[i] = approval.OfProject(l.workspace.ID)
+		}
 	}
 	return out
 }
 
-// covers tells the user what an answer for the session is given for when l
-// asks.
-func (l *live) covers() string {
+// covers is for whom something is allowed from then on when l asks, and tells
+// the user so.
+func (l *live) covers() (agentsapi.Extent, string) {
 	at := l.scope()
 	if peer := l.heeding(); peer != nil {
-		return locale.Text("agents-covers-peer", i18n.Str("title", peer.Title))
+		return agentsapi.ExtentPeer, locale.Text("agents-covers-peer", i18n.Str("title", peer.Title))
 	}
 	if own := at.ownWorktree(); own != nil {
-		return locale.Text("agents-covers-worktree", i18n.Str("agent", at.session().Title), i18n.Str("path", own.Path))
+		return agentsapi.ExtentAgent, locale.Text("agents-covers-worktree", i18n.Str("agent", at.session().Title), i18n.Str("path", own.Path))
 	}
-	return locale.Text("agents-covers-session")
+	return agentsapi.ExtentProject, locale.Text("agents-covers-project", i18n.Str("path", l.workspace.Root))
 }
 
 // approvesAll reports a session that asks nothing. One that another started
@@ -257,7 +260,9 @@ func (l *live) employ(ctx context.Context, session store.Session, with launching
 			return h, nil
 		}
 	}
-	_, deleting := l.s.DeleteSession(context.WithoutCancel(ctx), session.ID)
+	ctx = context.WithoutCancel(ctx)
+	ids := []agentsapi.SessionID{session.ID}
+	deleting := l.s.leave(ctx, ids, func() error { return l.s.purge(ctx, ids) })
 	return nil, errors.Join(err, deleting)
 }
 

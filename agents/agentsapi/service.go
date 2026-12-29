@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // None is the answer to a request that has nothing to answer.
@@ -91,6 +92,13 @@ type Prompt struct {
 	// that comes while a turn runs joins that turn.
 	Run RunID `json:"run,omitempty"`
 }
+
+// MaxFiles is how many files a prompt may have, and MaxFile how many bytes one
+// may hold.
+const (
+	MaxFiles = 10
+	MaxFile  = 5 << 20
+)
 
 // Accepted is what became of a prompt.
 type Accepted struct {
@@ -294,6 +302,15 @@ type AnswerApproval struct {
 	Decision Decision  `json:"decision"`
 }
 
+// WithdrawAllowance takes back what AllowAlways allowed in a workspace.
+type WithdrawAllowance struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Allowance AllowanceID `json:"allowance"`
+}
+
+// KeptDeleted is for how long a deleted session can be brought back.
+const KeptDeleted = 30 * 24 * time.Hour
+
 // AnswerForm answers a form, one reply to each question, or dismisses it
 // with none.
 type AnswerForm struct {
@@ -323,7 +340,13 @@ type Workspaces interface {
 	OpenWorkspace(ctx context.Context, req OpenWorkspace) (Workspace, error)
 	// Workspaces lists them, the latest opened first.
 	Workspaces(ctx context.Context, req None) ([]Workspace, error)
+	// TrustWorkspace sets whether what the project configures may run. One that
+	// is no more trusted loses its allowances too.
 	TrustWorkspace(ctx context.Context, req TrustWorkspace) (Workspace, error)
+	// Allowances are what the user always allows there, the latest first.
+	Allowances(ctx context.Context, id WorkspaceID) ([]Allowance, error)
+	// WithdrawAllowance has the user asked about it again.
+	WithdrawAllowance(ctx context.Context, req WithdrawAllowance) (None, error)
 }
 
 // Sessions keeps the sessions.
@@ -332,8 +355,10 @@ type Sessions interface {
 	Sessions(ctx context.Context, req ListSessions) ([]Session, error)
 	FindSession(ctx context.Context, req FindSession) (Session, error)
 	ChangeSession(ctx context.Context, req ChangeSession) (Session, error)
-	// DeleteSession cancels its turn and deletes it with all it made.
+	// DeleteSession cancels its turn and deletes it with those it started.
+	// They are kept for KeptDeleted, in which RestoreSession brings them back.
 	DeleteSession(ctx context.Context, id SessionID) (None, error)
+	RestoreSession(ctx context.Context, id SessionID) (Session, error)
 	// Snapshot is the session as it stands, for events to be applied to.
 	Snapshot(ctx context.Context, id SessionID) (View, error)
 	Messages(ctx context.Context, req ListMessages) ([]Message, error)

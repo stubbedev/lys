@@ -645,7 +645,7 @@ func TestAChangeThatOutlastsTheChatAsksEachTime(t *testing.T) {
 		{"config_get", `{"path":"mcp.confirm"}`, false},
 	} {
 		chat, asked := NewChatPermissions("chat"), &fakeConfirmer{}
-		chat.remember(tc.tool)
+		chat.Allow(tc.tool)
 		reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}, os.Getenv), confirming(), asked, nil)
 		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming(), Chat: chat}), tc.tool, json.RawMessage(tc.args))
 		if tc.asks != (asked.calls == 1) || tc.asks != (outcome == OutcomeDenied) || tc.asks != (err != nil) {

@@ -82,6 +82,11 @@ func (s *Service) tidyLater(loose ...agentsapi.WorkspaceID) {
 func (s *Service) tidy(ctx context.Context, loose ...agentsapi.WorkspaceID) error {
 	s.tidying.Lock()
 	defer s.tidying.Unlock()
+	expired, err := s.expire(ctx)
+	if err != nil {
+		return err
+	}
+	loose = append(loose, expired...)
 	s.mu.Lock()
 	s.kept.tidied = s.now()
 	clear(s.kept.added)

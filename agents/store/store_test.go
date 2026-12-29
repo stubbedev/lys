@@ -183,10 +183,78 @@ func TestSessionsAreListedAndFound(t *testing.T) {
 			t.Errorf("%q finds %q, %v", prefix, got.ID, err)
 		}
 	}
-	check(t, s.DeleteSession(t.Context(), "s"))
+	check(t, s.DeleteSessions(t.Context(), []agentsapi.SessionID{"s"}))
 	if _, err := s.FindSession(t.Context(), "s"); !errors.Is(err, agentsapi.ErrInvalid) {
 		t.Errorf("a prefix of several finds %v", err)
 	}
+}
+
+func TestADeletedSessionIsKeptApart(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	session(t, s, "a")
+	session(t, s, "b", func(x *Session) { x.Parent = "a" })
+	session(t, s, "early", func(x *Session) { x.Parent = "a" })
+	session(t, s, "other")
+	check(t, s.TrashSessions(ctx, []agentsapi.SessionID{"early"}, start))
+	check(t, s.TrashSessions(ctx, must(s.WithDescendants(ctx, "a"))(t), start.Add(time.Hour)))
+	for name, req := range map[string]agentsapi.ListSessions{"all": {}, "of the workspace": {Workspace: "w"}, "by title": {Title: "new"}} {
+		if got := ids(must(s.Sessions(ctx, req))(t)); got != "other" {
+			t.Errorf("%s: listed %q", name, got)
+		}
+	}
+	if _, err := s.Session(ctx, "a"); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("it is read: %v", err)
+	}
+	if _, err := s.FindSession(ctx, "a"); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("it is found: %v", err)
+	}
+	for id, want := range map[agentsapi.SessionID]error{"b": agentsapi.ErrInvalid, "other": agentsapi.ErrNotFound, "gone": agentsapi.ErrNotFound} {
+		if err := s.RestoreSession(ctx, id); !errors.Is(err, want) {
+			t.Errorf("%s comes back: %v", id, err)
+		}
+	}
+	old := func(by time.Time) (out []agentsapi.SessionID) {
+		for _, p := range must(s.Expired(ctx, by))(t) {
+			out = append(out, p.Session)
+		}
+		return out
+	}
+	if got := old(start.Add(time.Hour)); !slices.Equal(got, []agentsapi.SessionID{"early", "b", "a"}) {
+		t.Errorf("those that go are %v", got)
+	}
+	check(t, s.RestoreSession(ctx, "a"))
+	if got := ids(must(s.Sessions(ctx, agentsapi.ListSessions{Parent: "a"}))(t)); got != "b" {
+		t.Errorf("with it come back %q", got)
+	}
+	if got := old(start.Add(time.Hour)); !slices.Equal(got, []agentsapi.SessionID{"early"}) {
+		t.Errorf("after that those that go are %v", got)
+	}
+}
+
+func TestAllowancesAreOfTheirWorkspace(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	must(s.OpenWorkspace(ctx, "w", "/work", start))(t)
+	must(s.OpenWorkspace(ctx, "v", "/other", start))(t)
+	makes := agentsapi.Grant{Rule: "make", Says: "Run make"}
+	write := agentsapi.Grant{Rule: "write", Folders: []string{"/a", "/b"}, Says: "Write"}
+	check(t, s.AddAllowances(ctx, "w", []agentsapi.Allowance{{ID: "1", Grant: makes}, {ID: "2", Grant: write}}))
+	check(t, s.AddAllowances(ctx, "w", []agentsapi.Allowance{{ID: "3", Grant: makes}}))
+	check(t, s.AddAllowances(ctx, "v", []agentsapi.Allowance{{ID: "4", Grant: makes}}))
+	has := func(id agentsapi.WorkspaceID, want ...agentsapi.Allowance) {
+		t.Helper()
+		if got := must(s.Allowances(ctx, id))(t); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s allows %+v, want %+v", id, got, want)
+		}
+	}
+	has("w", agentsapi.Allowance{ID: "2", Grant: write}, agentsapi.Allowance{ID: "1", Grant: makes})
+	check(t, s.DropAllowance(ctx, "v", "1"))
+	check(t, s.DropAllowance(ctx, "w", "1"))
+	has("w", agentsapi.Allowance{ID: "2", Grant: write})
+	must(s.TrustWorkspace(ctx, "w", true))(t)
+	has("w", agentsapi.Allowance{ID: "2", Grant: write})
+	must(s.TrustWorkspace(ctx, "w", false))(t)
+	has("w")
+	has("v", agentsapi.Allowance{ID: "4", Grant: makes})
 }
 
 func TestDeletingASessionLeavesNothingOfIt(t *testing.T) {
@@ -205,7 +273,7 @@ func TestDeletingASessionLeavesNothingOfIt(t *testing.T) {
 	if got := must(s.WithDescendants(t.Context(), "a"))(t); !slices.Equal(got, []agentsapi.SessionID{"a", "b", "c"}) {
 		t.Errorf("a and what it started are %v", got)
 	}
-	check(t, s.DeleteSession(t.Context(), "a"))
+	check(t, s.DeleteSessions(t.Context(), []agentsapi.SessionID{"a"}))
 	for table, want := range map[string]int{"sessions": 1, "session_titles": 1, "messages": 1, "parts": 1, "deltas": 1, "seen": 1} {
 		var n int
 		if err := s.db.Read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
@@ -461,6 +529,8 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		UPDATE messages SET dropped = 1 WHERE id % 50 = 0;
 		INSERT INTO written SELECT session, 'f' || id, 'd' FROM messages;
 		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
+		INSERT INTO allowances (id, workspace, rule, folders, says) SELECT 'a' || num, 'w' || (num % 20 + 1), 'r' || num, 'null', 's' FROM sessions WHERE num <= 5000;
+		UPDATE sessions SET deleted = num WHERE num % 50 = 7;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
 			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
 		ANALYZE;`)
@@ -517,7 +587,15 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"sessions by title":     {sessionsByTitleSQL, []any{`"title"*`, 9, "", "", 10}, []string{"SCAN t VIRTUAL TABLE INDEX", "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"session place":         {sessionPlaceSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"descendants":           {descendantsSQL, []any{"s1"}, []string{"SEARCH s USING INDEX sessions_by_parent (parent=?)"}},
-		"session delete":        {sessionDeleteSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"sessions delete":       {sessionsDeleteSQL, []any{`["s1"]`}, []string{"SEARCH sessions USING COVERING INDEX sessions_by_id (id=?)"}},
+		"sessions trash":        {sessionTrashSQL, []any{5, `["s1"]`}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"trashed":               {trashedSQL, []any{"s1"}, []string{"SEARCH s USING INDEX sessions_by_id (id=?)", "SEARCH p USING INDEX sessions_by_id (id=?)"}},
+		"session restore":       {sessionRestoreSQL, []any{"s1", 5}, []string{"SEARCH sessions USING COVERING INDEX sessions_by_id (id=?)", "SEARCH s USING INDEX sessions_by_parent (parent=?)"}},
+		"expired":               {expiredSQL, []any{5, 10}, []string{"SEARCH sessions USING INDEX sessions_by_deleted (deleted<?)"}},
+		"allowance add":         {allowanceAddSQL, []any{"x", "w1", "r", "null", "s"}, nil},
+		"allowances":            {allowancesSQL, []any{"w1", 10}, []string{"SEARCH allowances USING INDEX allowances_by_workspace (workspace=?)"}},
+		"allowance drop":        {allowanceDropSQL, []any{"a1", "w1"}, []string{"SEARCH allowances USING INDEX allowances_by_id (id=?)"}},
+		"allowances of":         {allowancesOfSQL, []any{"w1"}, []string{"SEARCH allowances USING", "(workspace=?)"}},
 		"children of deleted":   {`DELETE FROM sessions WHERE parent = ?`, []any{"s1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_by_parent (parent=?)"}},
 		"of deleted workspace":  {`DELETE FROM sessions WHERE workspace = ?`, []any{"w1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_of_workspace (workspace=?)"}},
 		"messages of deleted":   {`DELETE FROM messages WHERE session = ?`, []any{"s1"}, []string{"(session=?)"}},
@@ -787,7 +865,7 @@ func TestCheckpointsAreListedAndGoWithTheirSession(t *testing.T) {
 	if left := names(s.CheckpointsEverywhere(ctx)); left != "bc" {
 		t.Errorf("there stay %s", left)
 	}
-	check(t, s.DeleteSession(ctx, "one"))
+	check(t, s.DeleteSessions(ctx, []agentsapi.SessionID{"one"}))
 	if left := names(s.CheckpointsEverywhere(ctx)); left != "" {
 		t.Errorf("after their session there stay %s", left)
 	}

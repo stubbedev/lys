@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // writer is a program that changes the files it is given. One that is told
@@ -144,7 +146,7 @@ func (at place) placed(given said) (placement, bool) {
 
 // writes is the claim of a program that changes files.
 func (at place) writes(w writer, name string, args []word) tool.Claim {
-	claim := tool.Claim{Rule: ruleOf(name), Effect: op.Destructive, EachTime: true}
+	claim := tool.Claim{Rule: ruleOf(name), Effect: op.Destructive, EachTime: true, Allows: locale.Text("agents-always-files", i18n.Str("command", name))}
 	given, ok := w.read(args)
 	if !ok {
 		return claim

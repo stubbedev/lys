@@ -89,7 +89,7 @@ func TestWhatAnotherSessionSaysAllowsNothing(t *testing.T) {
 		var asked []string
 		settle(t, func(h *harness, a agentsapi.Approval) agentsapi.Decision {
 			if h.id == b.id {
-				if a.Peer == nil || a.Peer.Title != "Named" || !strings.Contains(a.Covers, "only for what the session “Named”") {
+				if a.Peer == nil || a.Peer.Title != "Named" || !strings.Contains(a.Covers, "Only for what the session “Named”") {
 					t.Errorf("the question does not tell of the other session: %+v", a)
 				}
 			} else if a.Peer != nil {
@@ -136,7 +136,7 @@ func TestSessionsDoNotAnswerEachOtherForever(t *testing.T) {
 		ids = [2]agentsapi.SessionID{h.start(), b.id}
 		for round := range 2 {
 			h.prompt("begin")
-			settle(t, func(*harness, agentsapi.Approval) agentsapi.Decision { return agentsapi.AllowSession }, h, b)
+			settle(t, func(*harness, agentsapi.Approval) agentsapi.Decision { return agentsapi.AllowAlways }, h, b)
 			said, refused := 0, 0
 			for _, one := range []*harness{h, b} {
 				for _, m := range one.view().Messages {

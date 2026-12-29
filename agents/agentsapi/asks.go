@@ -11,16 +11,15 @@ import (
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
-// Decision is what the user answered an approval: allow it once, allow the
-// tool for the rest of the session, or deny it. They are the answers the
-// shell's own dialog gives.
+// Decision is what the user answered an approval: allow it once, allow it from
+// now on, or deny it. They are the answers the shell's own dialog gives.
 type Decision = dialogqueueipc.Decision
 
 // The decisions.
 const (
-	AllowOnce    = dialogqueueipc.AllowOnce
-	AllowSession = dialogqueueipc.AllowChat
-	Deny         = dialogqueueipc.Deny
+	AllowOnce   = dialogqueueipc.AllowOnce
+	AllowAlways = dialogqueueipc.AllowChat
+	Deny        = dialogqueueipc.Deny
 )
 
 // Approval asks whether a tool may run.
@@ -30,18 +29,52 @@ type Approval struct {
 	Tool string `json:"tool"`
 	// Action is what it would do, as the user is to judge it.
 	Action string `json:"action"`
-	// Rules are the names that the rules of the tools know what it does by:
-	// what AllowSession allows for the rest of the session.
-	Rules []string `json:"rules"`
-	// Once is an approval that AllowSession does not answer.
-	Once bool `json:"once,omitempty"`
-	// Covers tells the user what AllowSession would allow it for, "" when it
-	// does not answer.
+	// Detail is what exactly it would run or change, where that is known: the
+	// command and its folder, or the file and the difference.
+	Detail Detail `json:"detail,omitzero"`
+	// Always is all that AllowAlways would allow from now on, none for an
+	// approval that it does not answer.
+	Always []Grant `json:"always,omitempty"`
+	// Extent is for whom AllowAlways would allow it, and Covers tells the user
+	// so.
+	Extent Extent `json:"extent,omitempty"`
 	Covers string `json:"covers,omitempty"`
 	// By is who asks, nil for the session itself.
 	By *Asker `json:"by,omitempty"`
 	// Peer is another session whose word led to it, nil for the user's.
 	Peer *Peer `json:"peer,omitempty"`
+}
+
+// Grant is one thing that is allowed from now on.
+type Grant struct {
+	// Rule is the name that the rules of the tools know it by.
+	Rule string `json:"rule"`
+	// Folders are those that it may change files in and below, none for what
+	// changes none that are known.
+	Folders []string `json:"folders,omitempty"`
+	// Says tells the user all that it allows.
+	Says string `json:"says"`
+}
+
+// Extent is for whom something is allowed from now on.
+type Extent string
+
+// The extents. What a project is allowed is kept. What an agent in a worktree
+// of its own is, or a session at the word of another, is so while the service
+// runs.
+const (
+	ExtentProject Extent = "every-session"
+	ExtentAgent   Extent = "own-worktree"
+	ExtentPeer    Extent = "word-of-peer"
+)
+
+// AllowanceID names an allowance.
+type AllowanceID string
+
+// Allowance is what the user always allows in a workspace.
+type Allowance struct {
+	ID AllowanceID `json:"id"`
+	Grant
 }
 
 // Asker is an agent whose question is put to the user in the session that it
@@ -53,7 +86,7 @@ type Asker struct {
 }
 
 // Takes reports whether d answers the approval.
-func (a Approval) Takes(d Decision) bool { return d.Known() && (!a.Once || d != AllowSession) }
+func (a Approval) Takes(d Decision) bool { return d.Known() && (len(a.Always) > 0 || d != AllowAlways) }
 
 // QuestionKind is how a question is answered.
 type QuestionKind string

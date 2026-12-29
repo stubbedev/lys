@@ -114,12 +114,17 @@ func (s *shell) command() tool.Tool {
 		if err != nil {
 			return tool.Plan{}, err
 		}
-		return scripted(tool.Plan{Action: action, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
+		plan := scripted(tool.Plan{Action: action, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
 				return s.launch(args.Command, from)
 			}
 			return s.run(ctx, args.Command, from, patience, live)
-		}}, scripts), nil
+		}}, scripts)
+		note := strings.TrimSpace(strings.TrimPrefix(plan.Action, action))
+		plan.Shows = func(context.Context) (agentsapi.Detail, error) {
+			return agentsapi.Detail{Command: args.Command, Dir: from.dir, Note: note}, nil
+		}
+		return plan, nil
 	})
 }
 

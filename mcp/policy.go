@@ -114,7 +114,9 @@ func (c *ChatPermissions) AllowedForChat(tool string, changes ...string) bool {
 	})
 }
 
-func (c *ChatPermissions) remember(tool string, folders ...string) {
+// Allow allows tool for the chat from now on, to change files in folders and
+// below alone.
+func (c *ChatPermissions) Allow(tool string, folders ...string) {
 	if c == nil {
 		return
 	}
@@ -151,6 +153,13 @@ func (s *ChatScopes) For(chatID string) *ChatPermissions {
 		s.chats[chatID] = c
 	}
 	return c
+}
+
+// Drop forgets what was allowed for chatID.
+func (s *ChatScopes) Drop(chatID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.chats, chatID)
 }
 
 type Policy struct {
@@ -207,7 +216,7 @@ func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, ar
 		outcome = OutcomeDenied
 	}
 	if decision == dialogqueueipc.AllowChat {
-		p.Chat.remember(tool, folders...)
+		p.Chat.Allow(tool, folders...)
 	}
 	p.AuditDecision(tool, decision, outcome, args)
 	return nil

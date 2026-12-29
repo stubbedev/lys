@@ -49,11 +49,13 @@ func (m models) Open(ref agentsapi.ModelRef) (model.Client, error) { return m[re
 // judge asks about every call that claims more than to read.
 type judge struct{}
 
+func (judge) Forget(agentsapi.WorkspaceID) {}
+
 func (judge) Allow(ctx context.Context, call approval.Call, ask approval.Ask) error {
 	if !slices.ContainsFunc(call.Plan.Claims, func(c tool.Claim) bool { return c.Effect != op.Read }) {
 		return nil
 	}
-	switch d, err := ask(ctx, agentsapi.Approval{Call: call.ID, Tool: call.Tool, Action: call.Plan.Action}); {
+	switch d, err := ask(ctx, agentsapi.Approval{Call: call.ID, Tool: call.Tool, Action: call.Plan.Action, Always: []agentsapi.Grant{{Rule: call.Tool, Says: call.Tool}}}); {
 	case err != nil:
 		return err
 	case d == agentsapi.Deny:
@@ -137,6 +139,15 @@ func (h *harness) Allow(ctx context.Context, call approval.Call, ask approval.As
 	return judge{}.Allow(ctx, call, ask)
 }
 
+func (h *harness) newID() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) }
+
+// Forget implements Judge.
+func (h *harness) Forget(id agentsapi.WorkspaceID) {
+	if h.judge != nil {
+		h.judge.Forget(id)
+	}
+}
+
 // open begins a service over the database in dir.
 func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 	t.Helper()
@@ -179,7 +190,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		Environ:     []string{"PATH=" + os.Getenv("PATH")},
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
-		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },
+		NewID: h.newID,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -794,7 +805,7 @@ func TestALongResultIsPutInAFile(t *testing.T) {
 		if data, err := os.ReadFile(r.Detail.Spilled); err != nil || string(data) != long || !strings.Contains(r.Text, r.Detail.Spilled) || strings.Count(r.Text, "ø") != shownOfSpilled/2 {
 			t.Errorf("%d bytes in the file (%v), the model reads %d", len(data), err, len(r.Text))
 		}
-		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
+		if err := h.purge(t.Context(), []agentsapi.SessionID{h.id}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(r.Detail.Spilled); !errors.Is(err, os.ErrNotExist) {
@@ -1466,35 +1477,58 @@ func (h *harness) keptFiles() (n int) {
 	return n
 }
 
-func TestADeletedSessionLeavesNoFiles(t *testing.T) {
+func TestADeletedSessionComesBackUntilItExpires(t *testing.T) {
 	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
 		h.put(map[string]string{"a": "1"})
 		h.ask("one")
 		if n := h.keptFiles(); n != 2 {
 			t.Errorf("%d files are kept, want the file and the list", n)
 		}
-		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
-			t.Fatal(err)
+		remove := func() {
+			t.Helper()
+			if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
+				t.Fatal(err)
+			}
+			h.turns.Wait()
+			if _, err := h.Snapshot(t.Context(), h.id); !errors.Is(err, agentsapi.ErrNotFound) {
+				t.Errorf("a deleted session is shown: %v", err)
+			}
 		}
+		remove()
+		time.Sleep(agentsapi.KeptDeleted - time.Hour)
+		h.expireLater()
 		h.turns.Wait()
-		if n := h.keptFiles(); n != 0 {
-			t.Errorf("%d files are kept", n)
+		back, err := h.RestoreSession(t.Context(), h.id)
+		if err != nil || back.ID != h.id || len(h.view().Messages) != 2 || h.keptFiles() != 2 {
+			t.Errorf("there comes back %+v with %d files, %v", back, h.keptFiles(), err)
+		}
+		if _, err := h.RestoreSession(t.Context(), h.id); !errors.Is(err, agentsapi.ErrNotFound) {
+			t.Errorf("one that is there comes back: %v", err)
+		}
+		remove()
+		time.Sleep(agentsapi.KeptDeleted)
+		h.expireLater()
+		h.turns.Wait()
+		if _, err := h.RestoreSession(t.Context(), h.id); !errors.Is(err, agentsapi.ErrNotFound) || h.keptFiles() != 0 {
+			t.Errorf("after its time there are %d files, %v", h.keptFiles(), err)
 		}
 	})
 }
 
-// TestADeletionDuringATidyLeavesNoFiles deletes a session while its files are
-// measured, which ends after it.
-func TestADeletionDuringATidyLeavesNoFiles(t *testing.T) {
+// TestAPurgeDuringATidyLeavesNoFiles purges a session while its files are
+// measured, which ends after it began.
+func TestAPurgeDuringATidyLeavesNoFiles(t *testing.T) {
 	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
 		h.put(map[string]string{"a": "1"})
 		h.ask("one")
-		h.turns.Wait()
 		workspace := h.view().Session.Workspace
-		h.tidying.Lock()
 		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
 			t.Fatal(err)
 		}
+		h.turns.Wait()
+		time.Sleep(agentsapi.KeptDeleted)
+		h.tidying.Lock()
+		h.expireLater()
 		h.mu.Lock()
 		h.kept.bytes[workspace] = 1
 		h.mu.Unlock()

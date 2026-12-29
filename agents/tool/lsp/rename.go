@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
@@ -49,6 +50,9 @@ func (s *servers) planRename(ctx context.Context, w wanted, plan tool.Plan, a ar
 		plan.Claims = append(plan.Claims, s.bounds.ReadClaim(change.Path), s.bounds.WriteClaim(change.Path))
 	}
 	plan.Action = locale.Text("agents-lsp-rename", i18n.Str("symbol", a.Symbol), i18n.Str("name", a.Name), i18n.Str("paths", strings.Join(names, "\n")))
+	if len(changes) == 1 {
+		plan.Shows = func(context.Context) (agentsapi.Detail, error) { return changes[0].Preview(), nil }
+	}
 	plan.Run = func(ctx context.Context, _ func(string)) (tool.Output, error) {
 		return s.files.Rewrite(ctx, s.place, changes)
 	}

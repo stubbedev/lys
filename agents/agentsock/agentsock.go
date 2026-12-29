@@ -121,38 +121,41 @@ func readParams[Req any](params json.RawMessage) (Req, error) {
 const followMethod = "follow"
 
 var (
-	openWorkspace  = call[agentsapi.OpenWorkspace, agentsapi.Workspace]{"open-workspace", agentsapi.Service.OpenWorkspace}
-	workspaces     = call[agentsapi.None, []agentsapi.Workspace]{"workspaces", agentsapi.Service.Workspaces}
-	trustWorkspace = call[agentsapi.TrustWorkspace, agentsapi.Workspace]{"trust-workspace", agentsapi.Service.TrustWorkspace}
-	createSession  = call[agentsapi.NewSession, agentsapi.Session]{"create-session", agentsapi.Service.CreateSession}
-	sessions       = call[agentsapi.ListSessions, []agentsapi.Session]{"sessions", agentsapi.Service.Sessions}
-	findSession    = call[agentsapi.FindSession, agentsapi.Session]{"find-session", agentsapi.Service.FindSession}
-	changeSession  = call[agentsapi.ChangeSession, agentsapi.Session]{"change-session", agentsapi.Service.ChangeSession}
-	deleteSession  = call[agentsapi.SessionID, agentsapi.None]{"delete-session", agentsapi.Service.DeleteSession}
-	snapshot       = call[agentsapi.SessionID, agentsapi.View]{"snapshot", agentsapi.Service.Snapshot}
-	messages       = call[agentsapi.ListMessages, []agentsapi.Message]{"messages", agentsapi.Service.Messages}
-	activity       = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
-	models         = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
-	prompt         = call[agentsapi.Prompt, agentsapi.Accepted]{"prompt", agentsapi.Service.Prompt}
-	cancel         = call[agentsapi.SessionID, []agentsapi.Queued]{"cancel", agentsapi.Service.Cancel}
-	clearQueue     = call[agentsapi.SessionID, []agentsapi.Queued]{"clear-queue", agentsapi.Service.ClearQueue}
-	compact        = call[agentsapi.Compact, agentsapi.None]{"compact", agentsapi.Service.Compact}
-	commands       = call[agentsapi.WorkspaceID, []agentsapi.Command]{"commands", agentsapi.Service.Commands}
-	prompts        = call[agentsapi.SessionID, []agentsapi.Command]{"prompts", agentsapi.Service.Prompts}
-	readCommand    = call[agentsapi.ReadCommand, agentsapi.Command]{"read-command", agentsapi.Service.ReadCommand}
-	runCommand     = call[agentsapi.RunCommand, agentsapi.Accepted]{"run-command", agentsapi.Service.RunCommand}
-	lookBack       = call[agentsapi.LookBack, agentsapi.Past]{"look-back", agentsapi.Service.LookBack}
-	rewind         = call[agentsapi.Rewind, agentsapi.Rewound]{"rewind", agentsapi.Service.Rewind}
-	undoRewind     = call[agentsapi.UndoRewind, agentsapi.Rewound]{"undo-rewind", agentsapi.Service.UndoRewind}
-	stopJob        = call[agentsapi.StopJob, agentsapi.None]{"stop-job", agentsapi.Service.StopJob}
-	answerApproval = call[agentsapi.AnswerApproval, agentsapi.None]{"answer-approval", agentsapi.Service.AnswerApproval}
-	answerForm     = call[agentsapi.AnswerForm, agentsapi.None]{"answer-form", agentsapi.Service.AnswerForm}
+	openWorkspace     = call[agentsapi.OpenWorkspace, agentsapi.Workspace]{"open-workspace", agentsapi.Service.OpenWorkspace}
+	workspaces        = call[agentsapi.None, []agentsapi.Workspace]{"workspaces", agentsapi.Service.Workspaces}
+	trustWorkspace    = call[agentsapi.TrustWorkspace, agentsapi.Workspace]{"trust-workspace", agentsapi.Service.TrustWorkspace}
+	allowances        = call[agentsapi.WorkspaceID, []agentsapi.Allowance]{"allowances", agentsapi.Service.Allowances}
+	withdrawAllowance = call[agentsapi.WithdrawAllowance, agentsapi.None]{"withdraw-allowance", agentsapi.Service.WithdrawAllowance}
+	restoreSession    = call[agentsapi.SessionID, agentsapi.Session]{"restore-session", agentsapi.Service.RestoreSession}
+	createSession     = call[agentsapi.NewSession, agentsapi.Session]{"create-session", agentsapi.Service.CreateSession}
+	sessions          = call[agentsapi.ListSessions, []agentsapi.Session]{"sessions", agentsapi.Service.Sessions}
+	findSession       = call[agentsapi.FindSession, agentsapi.Session]{"find-session", agentsapi.Service.FindSession}
+	changeSession     = call[agentsapi.ChangeSession, agentsapi.Session]{"change-session", agentsapi.Service.ChangeSession}
+	deleteSession     = call[agentsapi.SessionID, agentsapi.None]{"delete-session", agentsapi.Service.DeleteSession}
+	snapshot          = call[agentsapi.SessionID, agentsapi.View]{"snapshot", agentsapi.Service.Snapshot}
+	messages          = call[agentsapi.ListMessages, []agentsapi.Message]{"messages", agentsapi.Service.Messages}
+	activity          = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
+	models            = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
+	prompt            = call[agentsapi.Prompt, agentsapi.Accepted]{"prompt", agentsapi.Service.Prompt}
+	cancel            = call[agentsapi.SessionID, []agentsapi.Queued]{"cancel", agentsapi.Service.Cancel}
+	clearQueue        = call[agentsapi.SessionID, []agentsapi.Queued]{"clear-queue", agentsapi.Service.ClearQueue}
+	compact           = call[agentsapi.Compact, agentsapi.None]{"compact", agentsapi.Service.Compact}
+	commands          = call[agentsapi.WorkspaceID, []agentsapi.Command]{"commands", agentsapi.Service.Commands}
+	prompts           = call[agentsapi.SessionID, []agentsapi.Command]{"prompts", agentsapi.Service.Prompts}
+	readCommand       = call[agentsapi.ReadCommand, agentsapi.Command]{"read-command", agentsapi.Service.ReadCommand}
+	runCommand        = call[agentsapi.RunCommand, agentsapi.Accepted]{"run-command", agentsapi.Service.RunCommand}
+	lookBack          = call[agentsapi.LookBack, agentsapi.Past]{"look-back", agentsapi.Service.LookBack}
+	rewind            = call[agentsapi.Rewind, agentsapi.Rewound]{"rewind", agentsapi.Service.Rewind}
+	undoRewind        = call[agentsapi.UndoRewind, agentsapi.Rewound]{"undo-rewind", agentsapi.Service.UndoRewind}
+	stopJob           = call[agentsapi.StopJob, agentsapi.None]{"stop-job", agentsapi.Service.StopJob}
+	answerApproval    = call[agentsapi.AnswerApproval, agentsapi.None]{"answer-approval", agentsapi.Service.AnswerApproval}
+	answerForm        = call[agentsapi.AnswerForm, agentsapi.None]{"answer-form", agentsapi.Service.AnswerForm}
 )
 
 func methods() map[string]server {
 	all := []server{
-		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession,
-		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
+		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
+		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -71,6 +72,35 @@ func Clean(text string) string {
 			return r
 		}
 	}, strings.ToValidUTF8(text, string(utf8.RuneError)))
+}
+
+// Visible is text as it is, with what would not show or would change how the
+// text around it does written as an escape: for text that somebody is to judge.
+func Visible(text string) string {
+	if !strings.ContainsFunc(text, hides) && utf8.ValidString(text) {
+		return text
+	}
+	var out strings.Builder
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case r == '\r' && strings.HasPrefix(text[i+size:], "\n"):
+			out.WriteRune(r)
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&out, `\x%02x`, text[i])
+		case hides(r):
+			quoted := strconv.QuoteRuneToASCII(r)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		default:
+			out.WriteRune(r)
+		}
+		i += size
+	}
+	return out.String()
+}
+
+func hides(r rune) bool {
+	return r != '\n' && r != '\t' && (unprintable(r) || unicode.Is(unicode.Cf, r))
 }
 
 func unprintable(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }

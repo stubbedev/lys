@@ -113,7 +113,7 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chat, confirmer := NewChatPermissions("chat"), &fakeConfirmer{}
-			chat.remember(tc.tool, "/")
+			chat.Allow(tc.tool, "/")
 			log, audit := &logged{}, NewAuditLog()
 			reg := NewRegistry(NounGroups([]op.Noun{file.Noun(dial.New())}, os.Getenv), confirming(), confirmer, log)
 			args := jsonArgs(t, tc.args)
@@ -168,7 +168,7 @@ func TestAnOwnFileComesBackFromTheTrashOnlyWhenTheUserSaysSo(t *testing.T) {
 	if err := call("file_trash", map[string]any{"path": []string{path, notes}}); err != nil {
 		t.Fatal(err)
 	}
-	chat.remember("file_restore", "/")
+	chat.Allow("file_restore", "/")
 	confirmer.decision, confirmer.calls = dialogqueueipc.Deny, 0
 	for _, name := range []string{path, configfile.Runtime} {
 		if err := call("file_restore", map[string]any{"file": []string{notes, name}}); err == nil {
