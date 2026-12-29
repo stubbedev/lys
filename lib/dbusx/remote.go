@@ -56,6 +56,22 @@ func Answering() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), AnswerTimeout)
 }
 
+// Answer is what a method of an interface returns that answers with what do
+// gives: it works under Answering, and what fails is refused.
+func Answer[T any](do func(context.Context) (T, error)) (T, *dbus.Error) {
+	ctx, cancel := Answering()
+	defer cancel()
+	out, err := do(ctx)
+	return out, Refuse(err)
+}
+
+// Obey is Answer for a method that answers with nothing.
+func Obey(do func(context.Context) error) *dbus.Error {
+	ctx, cancel := Answering()
+	defer cancel()
+	return Refuse(do(ctx))
+}
+
 // Call calls method and stores what it returned in out, one pointer for
 // each value; a nil out drops them. The error satisfies errors.Is with
 // the NamedError the service failed with, with ErrNotRunning when there
