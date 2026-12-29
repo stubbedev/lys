@@ -46,6 +46,8 @@ func elsewhere(tool string) string {
 		return "`lysctl mail display` prints all of it"
 	case "mail_raw":
 		return "`lysctl mail raw` prints all of it"
+	case "note_read":
+		return "`lysctl note read` prints all of it"
 	}
 	return ""
 }
