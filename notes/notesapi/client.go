@@ -158,6 +158,12 @@ func (c Client) Pin(ctx context.Context, ids []ID, pinned bool) (Token, error) {
 	return ask[Token](ctx, c, "pin notes", "Pin", ids, pinned)
 }
 
+// SetIcon gives a note an icon, an emoji or the name of a symbolic one, or none
+// for "".
+func (c Client) SetIcon(ctx context.Context, id ID, icon string) (Token, error) {
+	return ask[Token](ctx, c, "give a note an icon", "SetIcon", id, icon)
+}
+
 // Versions are what a note once held, the last first.
 func (c Client) Versions(ctx context.Context, id ID) ([]Version, error) {
 	return ask[[]Version](ctx, c, "read the versions of a note", "Versions", id)

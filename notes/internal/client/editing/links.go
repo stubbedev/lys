@@ -3,6 +3,7 @@ package editing
 import (
 	"context"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -40,6 +41,27 @@ func Called(title string) string {
 // AddressOf is the link by which any program opens a note.
 func AddressOf(id notesapi.ID) string { return link.Address{Kind: link.Note, ID: string(id)}.String() }
 
+// blockStart is how many letters of a block a link to it has.
+const blockStart = 60
+
+// AddressIn is the link to the block of a note that begins with text.
+func AddressIn(id notesapi.ID, text string) string {
+	runes := []rune(text)
+	return link.Address{Kind: link.Note, ID: string(id), At: string(runes[:min(len(runes), blockStart)])}.String()
+}
+
+// Reveal goes to the first block that begins with start, which a link to it had,
+// and nowhere where none does any more.
+func (n *Note) Reveal(start string) {
+	doc := n.Text.Document()
+	for i := range doc.Len() {
+		if start != "" && strings.HasPrefix(doc.Block(i).Text(), start) {
+			n.Text.Reveal(richtext.Pos{Block: i})
+			return
+		}
+	}
+}
+
 // offerNotes offers the notes that have what was typed, or the last ones
 // written in, to link to.
 func (n *Note) offerNotes(typed string, show func([]widget.CommandGroup)) {
@@ -56,7 +78,7 @@ func (n *Note) offerNotes(typed string, show func([]widget.CommandGroup)) {
 		var items []widget.CommandItem
 		for _, e := range found {
 			if e.ID != n.id {
-				items = append(items, widget.CommandItem{Label: Called(e.Title), Trailing: n.inFolder(e.ID), OnSelect: func() { n.linkTo(e) }})
+				items = append(items, widget.CommandItem{Icon: n.desk.IconOf(e), Label: Called(e.Title), Trailing: n.inFolder(e.ID), OnSelect: func() { n.linkTo(e) }})
 			}
 		}
 		show([]widget.CommandGroup{{Items: items}})
@@ -141,7 +163,7 @@ func (n *Note) readLinks() {
 }
 
 func (n *Note) showLinks(from []notesapi.Entry) {
-	if slices.EqualFunc(from, n.links.from, func(a, b notesapi.Entry) bool { return a.ID == b.ID && a.Title == b.Title }) {
+	if slices.EqualFunc(from, n.links.from, func(a, b notesapi.Entry) bool { return a.ID == b.ID && a.Title == b.Title && a.Icon == b.Icon }) {
 		return
 	}
 	n.links.from = from
@@ -155,7 +177,10 @@ func (n *Note) showLinks(from []notesapi.Entry) {
 func (n *Note) linkButton(e notesapi.Entry) *widget.Button {
 	label := widget.NewLabel(n.desk.cfg.Face(styling.Body), Called(e.Title), 0)
 	label.SetEllipsize(widget.EllipsizeEnd)
-	b := widget.NewButton(label, 0, 0)
+	line := widget.NewBox(widget.Row, n.desk.cfg.Space(tokens.SpaceXS), 0)
+	line.AppendAligned(n.desk.IconOf(e), false, widget.AlignCenter)
+	line.AppendAligned(label, false, widget.AlignCenter)
+	b := widget.NewButton(line, 0, 0)
 	b.AddClass(css.Link, "note-link")
 	b.SetAccessibleName(locale.T().Get("notes-open-note", i18n.Str("title", Called(e.Title))))
 	b.OnClick = func() {

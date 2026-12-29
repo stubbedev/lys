@@ -33,7 +33,7 @@ func TestTheCataloguesAreComplete(t *testing.T) {
 func TestTheWindowOpensAtTheNoteChangedLast(t *testing.T) {
 	hs := newHarness(t, three(t), setup{})
 	hs.lists("Tea", "Plan", "Bread")
-	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	hs.shows("# Tea\n\ngreen\n")
 	if hs.Title != "Tea" {
 		t.Errorf("the window is titled %q", hs.Title)
 	}
@@ -79,7 +79,7 @@ func TestAnEmptyPlaceSaysWhatGoesThere(t *testing.T) {
 	}
 	hs.Do(func() { hs.c.show(Place{}) })
 	hs.Do(treetest.Button(t, hs.c.list.empty, locale.T().Get(newName)).OnClick)
-	hs.shows("")
+	hs.shows("# \n")
 	hs.searches("zebra")
 	if got := treetest.Labels(hs.c.list.empty); !slices.Contains(got, locale.T().Get("notes-nothing-found")) {
 		t.Errorf("a search for what is not there says %q", got)
@@ -229,7 +229,7 @@ func TestSearchFindsAndLeadsToTheNote(t *testing.T) {
 	}
 	hs.searches("flour")
 	hs.lists("Bread")
-	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	hs.shows("# Tea\n\ngreen\n")
 	hs.Do(func() {
 		if !hs.c.list.searchKeys.InterceptKey(hs.c.list.search, widget.KeyDown, 0) {
 			t.Error("Down does nothing in the search")
@@ -340,7 +340,7 @@ func TestANoteBeginsAsATemplate(t *testing.T) {
 	})
 	hs.key('n', app.ModCtrl|app.ModShift)
 	hs.surface.Choose("Tea")
-	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	hs.shows("# Tea\n\ngreen\n")
 	if hs.c.page.id() != "" {
 		t.Errorf("it is %q before anything was written", hs.c.page.id())
 	}
@@ -350,6 +350,81 @@ func TestATemplateIsFilledWithTheTime(t *testing.T) {
 	got := filled("# {date}\n{time} {other}", now)
 	if strings.Contains(got, dateWord) || strings.Contains(got, timeWord) || !strings.HasSuffix(got, " {other}") {
 		t.Errorf("it is %q", got)
+	}
+}
+
+func TestALinkLeadsToABlock(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		three(t)(s)
+		s.written(t, "long.md", "# Long\n\none\n\ntwo steps\n", 60*time.Hour)
+	}, setup{})
+	caret := func() (at string) {
+		hs.Run(func() {
+			b, _ := hs.c.page.note.Text.CaretBlock()
+			at = b.Text()
+		})
+		return at
+	}
+	for _, c := range []struct{ to, want string }{
+		{"lys:note/long.md#two", "two steps"},
+		{"lys:note/long.md#gone", "Long"},
+		{"lys:note/long.md", "Long"},
+	} {
+		hs.Do(func() { hs.c.Open("tea.md") })
+		l, err := richtext.LinkTo(c.to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs.Do(func() { hs.c.follow(l, "tea.md") })
+		if got := caret(); got != c.want {
+			t.Errorf("%s leads to %q, want %q", c.to, got, c.want)
+		}
+	}
+	hs.Do(func() { hs.c.page.CopyBlockLink("two steps") })
+	if got := hs.copied(transfer.TextMimes()[0]); got != "lys:note/long.md#two%20steps" {
+		t.Errorf("the link to a block is %q", got)
+	}
+}
+
+func TestANoteIsGivenAnIcon(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	icon := func(id notesapi.ID) string {
+		e, err := hs.notes.Entry(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Icon
+	}
+	pick := func(words string) {
+		t.Helper()
+		hs.Do(func() { hs.c.chooseIcon(hs.c.page.anchor()) })
+		hs.Do(func() {
+			card := hs.Popovers[len(hs.Popovers)-1].Content
+			hs.Named("the choice of an icon", card)
+			search := treetest.First[*widget.Entry](t, card)
+			search.SetText(words)
+			search.OnChanged(words)
+			treetest.First[*widget.GridView](t, card).OnActivate(0)
+		})
+	}
+	pick("launch")
+	if got := icon("tea.md"); got != "🚀" {
+		t.Errorf("the icon is %q", got)
+	}
+	hs.shows("# Tea\n\ngreen\n")
+	hs.Run(func() {
+		if got := hs.c.page.note.Icon(); got != "🚀" {
+			t.Errorf("the note shows %q", got)
+		}
+	})
+	hs.Do(hs.Said().Do)
+	if got := icon("tea.md"); got != "" {
+		t.Errorf("undone the icon is %q", got)
+	}
+	hs.Do(func() { hs.c.Write("") })
+	pick("toast")
+	if id := hs.c.page.id(); id == "" || icon(id) != "🍞" {
+		t.Errorf("a new note is %q", id)
 	}
 }
 

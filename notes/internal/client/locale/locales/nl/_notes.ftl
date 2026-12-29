@@ -148,6 +148,17 @@ notes-try-again = Opnieuw proberen
 notes-cancel = Annuleren
 notes-close = Sluiten
 
+notes-icon = Pictogram…
+notes-icon-add = Pictogram toevoegen
+notes-icon-change = Pictogram wijzigen
+notes-icon-search = Pictogrammen zoeken
+notes-icon-emoji = Emoji
+notes-icon-symbols = Pictogrammen
+notes-icon-remove = Verwijderen
+notes-icon-given = De notitie heeft een pictogram
+notes-icon-removed = Het pictogram is weg
+notes-write-here = Schrijf, of druk op / voor meer
+
 notes-meeting-note = Vergadernotitie
 notes-meeting = Vergadering
 notes-meeting-people = Met:

@@ -39,6 +39,10 @@ type window struct {
 	focused  widget.Widget
 	renamed  int
 	followed []string
+	// choosing counts how often an icon was asked for, and copied are the blocks
+	// that links were copied to.
+	choosing int
+	copied   []string
 	// toasted is what was told, and undo undoes the last of it.
 	toasted []string
 	undo    func()
@@ -54,6 +58,10 @@ func (w *window) Renamed() { w.renamed++ }
 func (w *window) Follow(l richtext.Link, from notesapi.ID) {
 	w.followed = append(w.followed, string(from)+" "+l.String())
 }
+
+func (w *window) ChooseIcon(widget.Boundser) { w.choosing++ }
+
+func (w *window) CopyBlockLink(text string) { w.copied = append(w.copied, text) }
 
 func (w *window) Toast(text string, undo func()) {
 	w.toasted, w.undo = append(w.toasted, text), undo

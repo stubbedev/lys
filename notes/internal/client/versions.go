@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/widget"
@@ -285,15 +286,21 @@ func (v *versions) show() {
 		if shown != v.shown {
 			return
 		}
-		doc := richtext.ReadMarkdown(v.held(was))
+		doc := read(v.held(was))
 		if changed {
-			doc = richtext.Compare(richtext.ReadMarkdown(v.held(before)), doc)
+			doc = richtext.Compare(read(v.held(before)), doc)
 		}
 		v.text.SetDocument(doc)
 		if at, ok := doc.FirstChange(); ok {
 			v.text.Reveal(at)
 		}
 	})
+}
+
+// read is the text a version held, without what the note said of itself.
+func read(held string) richtext.Doc {
+	_, body := digest.Apart(held)
+	return richtext.ReadMarkdown(body)
 }
 
 // held is what a version that was read holds.

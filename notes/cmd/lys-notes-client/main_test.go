@@ -29,6 +29,7 @@ func TestTheCommandLine(t *testing.T) {
 		{name: "a new note in a small window", args: []string{client.SmallArg}, ran: &client.Start{Small: true}},
 		{name: "a note", args: []string{"work/plan.md"}, ran: &client.Start{Note: "work/plan.md"}},
 		{name: "a link to a note", args: []string{"lys:note/work/a%20plan.md"}, ran: &client.Start{Note: "work/a plan.md"}},
+		{name: "a link to a block of a note", args: []string{"lys:note/plan.md#Ask%20Ana"}, ran: &client.Start{Note: "plan.md", At: "Ask Ana"}},
 		{name: "a link to something else", args: []string{"lys:event/1"}, status: appcli.Misused, stderr: "error: \"lys:event/1\" links to no note\n"},
 		{name: "a broken link", args: []string{"lys:note"}, status: appcli.Misused, stderr: "error: \"lys:note\": not a lys: link\n"},
 		{name: "help", args: []string{"--help"}, stdout: usage},

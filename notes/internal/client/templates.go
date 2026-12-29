@@ -79,7 +79,7 @@ func (c *Client) writeFrom(template notesapi.ID) {
 
 // makeTemplate keeps the note that is open as one that others can begin as.
 func (c *Client) makeTemplate() {
-	text := []byte(c.page.note.Text.Document().Markdown())
+	text := c.page.note.Markdown()
 	c.change(locale.T().Get("notes-template-made", i18n.Str("title", c.page.note.Title())), func(ctx context.Context) (notesapi.Token, error) {
 		if _, err := c.cfg.Service.CreateFolder(ctx, TemplateFolder); err != nil && !errors.Is(err, notesapi.ErrFolderExists) {
 			return "", err

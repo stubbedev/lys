@@ -85,6 +85,7 @@ var (
 		return "notes-versions"
 	}}
 	versionsBackAction = action{Name: "notes-versions-close", Icon: symbolic.ChevronLeft, Keys: versionsKeys, Do: on((*Client).leaveVersions)}
+	iconAction         = action{Name: "notes-icon", Icon: symbolic.Smile, Do: on(func(c *Client) { c.chooseIcon(c.page.anchor()) }), Applies: writing}
 	todoAction         = action{Name: "notes-add-todo", Icon: symbolic.CalendarClock, Keys: todoKeys, Do: on(func(c *Client) { c.page.note.AddTodo() }), Applies: dated}
 	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
 	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}

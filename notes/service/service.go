@@ -515,12 +515,7 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 	for _, id := range ids {
 		is, err := s.cfg.Folder.Read(id)
 		if err == nil && digest.Of(is).Pinned != pinned {
-			var w folder.Written
-			w, err = s.cfg.Folder.Write(id, is, digest.Pin(is, pinned))
-			if err == nil {
-				if _, ours := s.written[id]; ours {
-					s.wrote(id, w.Text)
-				}
+			if err = s.say(id, is, digest.Pin(is, pinned)); err == nil {
 				changed = append(changed, id)
 			}
 		}
@@ -530,6 +525,36 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 		}
 	}
 	return back, nil
+}
+
+// say makes an edit of what a note says of itself, before which none is kept.
+func (s *Service) say(id notesapi.ID, from, to []byte) error {
+	w, err := s.cfg.Folder.Write(id, from, to)
+	if err != nil {
+		return err
+	}
+	if _, ours := s.written[id]; ours {
+		s.wrote(id, w.Text)
+	}
+	return nil
+}
+
+// SetIcon gives a note an icon, "" for none.
+func (s *Service) SetIcon(ctx context.Context, id notesapi.ID, icon string) (notesapi.Token, error) {
+	return s.change(ctx, func(context.Context) (undolog.Step, error) { return s.setIcon(id, icon) })
+}
+
+func (s *Service) setIcon(id notesapi.ID, icon string) (undolog.Step, error) {
+	id = s.current(id)
+	is, err := s.cfg.Folder.Read(id)
+	if err == nil {
+		err = s.say(id, is, digest.SetIcon(is, icon))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("give the note an icon: %w", err)
+	}
+	was := digest.Of(is).Icon
+	return func(context.Context) (undolog.Step, error) { return s.setIcon(id, was) }, nil
 }
 
 // Restore has a note hold again what it did in a version.

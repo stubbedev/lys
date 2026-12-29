@@ -155,6 +155,8 @@ type Entry struct {
 	// Tags are in small letters and sorted.
 	Tags   []string `dbus:"tags"`
 	Pinned bool     `dbus:"pinned"`
+	// Icon is an emoji or the name of a symbolic icon, "" for none.
+	Icon string `dbus:"icon"`
 	// Modified is when its file last changed, in nanoseconds since 1970.
 	Modified int64 `dbus:"modified"`
 }

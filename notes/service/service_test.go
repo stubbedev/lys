@@ -293,6 +293,40 @@ func TestPinPinsAllOrNone(t *testing.T) {
 	holds(t, n, "a.md", "a\r\n")
 }
 
+func TestAnIconIsGivenAndTakenBack(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("a.md", "---\npinned: true\n---\na\n")
+	icon := func() string {
+		t.Helper()
+		e, err := n.Entry(t.Context(), "a.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Icon
+	}
+	token, err := n.SetIcon(t.Context(), "a.md", "rocket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "a.md", "---\npinned: true\nicon: \"rocket\"\n---\na\n")
+	if got := icon(); got != "rocket" {
+		t.Errorf("the icon is %q", got)
+	}
+	if token, err = n.Undo(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "a.md", "---\npinned: true\n---\na\n")
+	if _, err := n.Undo(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	if got := icon(); got != "rocket" {
+		t.Errorf("done again the icon is %q", got)
+	}
+	if _, err := n.SetIcon(t.Context(), "none.md", "rocket"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+		t.Errorf("no note has one: %v", err)
+	}
+}
+
 func TestMoveMovesAllOrNone(t *testing.T) {
 	n := notestest.New(t, now, notestest.Silent{})
 	n.Put("a.md", "a")

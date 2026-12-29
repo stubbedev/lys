@@ -26,6 +26,7 @@ func TestOf(t *testing.T) {
 			"front matter", "---\ntitle: The plan\ntags: [Work, \"#home\"]\npinned: true\n---\n# First\n#now",
 			Digest{Title: "The plan", Tags: []string{"home", "now", "work"}, Pinned: true, Words: "The plan\nWork #home\nFirst\n#now"},
 		},
+		{"an icon", "---\nicon: \"🚀\"\n---\nx", Digest{Title: "x", Icon: "🚀", Words: "x"}},
 		{"tags on a line", "---\ntags: a, b c\n---\nx", Digest{Title: "x", Tags: []string{"a", "b", "c"}, Words: "a b c\nx"}},
 		{"broken front matter", "---\npinned: [true\n---\nx", Digest{Title: "x", Words: "x"}},
 		{"front matter of another kind", "---\npinned: maybe\ntitle: [1]\n---\nx", Digest{Title: "x", Words: "x"}},
@@ -97,5 +98,34 @@ func TestTheLinksThatMayBeToNotes(t *testing.T) {
 	}
 	if want := []notesapi.Link{notesapi.LinkNamed("Tea"), notesapi.LinkTo("b.md"), notesapi.LinkTo("x/y.md")}; !slices.Equal(got, want) {
 		t.Errorf("they are %+v, want %+v", got, want)
+	}
+}
+
+func TestAnIconIsSetAndTakenAway(t *testing.T) {
+	for _, tc := range []struct{ text, icon, want string }{
+		{"# Trip\n", "🚀", "---\nicon: \"🚀\"\n---\n# Trip\n"},
+		{"---\ntitle: a\nicon: tree\n---\nx", "rocket", "---\ntitle: a\nicon: \"rocket\"\n---\nx"},
+		{"---\nicon: rocket\n---\nx", "", "x"},
+		{"x", "", "x"},
+		{"x", " \n ", "x"},
+	} {
+		if got := string(SetIcon([]byte(tc.text), tc.icon)); got != tc.want {
+			t.Errorf("%q with %q is %q, want %q", tc.text, tc.icon, got, tc.want)
+		}
+	}
+}
+
+func TestOnlyWhatTheNotesSetIsApartFromTheText(t *testing.T) {
+	for _, tc := range []struct{ text, front, body string }{
+		{"x", "", "x"},
+		{"---\npinned: true\nicon: \"🚀\"\n---\n# Trip\n", "---\npinned: true\nicon: \"🚀\"\n---\n", "# Trip\n"},
+		{"---\r\npinned: true\r\n---\r\nx", "---\r\npinned: true\r\n---\r\n", "x"},
+		{"---\npinned: true\ntags: a\n---\nx", "", "---\npinned: true\ntags: a\n---\nx"},
+		{"---\npinned: true\n# mine\n---\nx", "", "---\npinned: true\n# mine\n---\nx"},
+		{"---\n\ntext\n", "", "---\n\ntext\n"},
+	} {
+		if front, body := Apart(tc.text); front != tc.front || body != tc.body {
+			t.Errorf("%q is %q and %q", tc.text, front, body)
+		}
 	}
 }

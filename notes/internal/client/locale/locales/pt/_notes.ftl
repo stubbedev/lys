@@ -148,6 +148,17 @@ notes-try-again = Tentar de novo
 notes-cancel = Cancelar
 notes-close = Fechar
 
+notes-icon = Ícone…
+notes-icon-add = Adicionar ícone
+notes-icon-change = Alterar o ícone
+notes-icon-search = Pesquisar ícones
+notes-icon-emoji = Emoji
+notes-icon-symbols = Ícones
+notes-icon-remove = Remover
+notes-icon-given = A nota tem um ícone
+notes-icon-removed = O ícone foi removido
+notes-write-here = Escreva, ou pressione / para mais
+
 notes-meeting-note = Nota de reunião
 notes-meeting = Reunião
 notes-meeting-people = Com:

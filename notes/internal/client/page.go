@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -38,6 +39,9 @@ type page struct {
 	// coming is the note that is being read, "" for none, and gen counts them.
 	coming notesapi.ID
 	gen    int
+	// at is what the block begins with that the note goes to as it comes, "" for
+	// none.
+	at string
 	// keyboard is that the note gets it as it comes.
 	keyboard bool
 }
@@ -88,7 +92,7 @@ func (p *page) open(id notesapi.ID) {
 	}
 	p.gen++
 	gen := p.gen
-	p.coming = id
+	p.coming, p.at = id, ""
 	p.c.cfg.Desk.Save()
 	p.c.cfg.Desk.Open(id, p, func(n *editing.Note, err error) {
 		if gen != p.gen {
@@ -116,7 +120,10 @@ func (p *page) begin(folder, text string) {
 	p.gen++
 	p.coming = ""
 	n := p.c.cfg.Desk.Begin(folder, text, p)
-	n.Text.SetCaret(len(n.Text.Text()))
+	n.Text.SetCaret(0)
+	if text != "" {
+		n.Text.SetCaret(utf8.RuneCountInString(n.Text.Text()))
+	}
 	p.put(n)
 	p.c.list.mark()
 }
@@ -129,6 +136,18 @@ func (p *page) put(n *editing.Note) {
 	p.Renamed()
 	if p.keyboard {
 		p.takeKeyboard()
+	}
+	p.reveal(p.at)
+}
+
+// reveal goes to the block of the note that begins with at, once it is there.
+func (p *page) reveal(at string) {
+	p.at = ""
+	switch {
+	case p.coming != "":
+		p.at = at
+	case p.note != nil:
+		p.note.Reveal(at)
 	}
 }
 
@@ -211,6 +230,12 @@ func (p *page) Renamed() {
 	p.c.cfg.Host.SetTitle(title)
 }
 
+// ChooseIcon implements editing.Place.
+func (p *page) ChooseIcon(anchor widget.Boundser) { p.c.chooseIcon(anchor) }
+
+// CopyBlockLink implements editing.Place.
+func (p *page) CopyBlockLink(text string) { p.c.copyBlockLink(p.note, text) }
+
 // Follow implements editing.Place.
 func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
 
@@ -221,7 +246,7 @@ func (p *page) Toast(text string, undo func()) { p.c.cfg.Host.Toast(text, undo) 
 func (p *page) menu() []widget.MenuItem {
 	t := locale.T()
 	items := func(groups ...[]action) []widget.MenuItem { return keymap.Items(t, p.c, p.root, groups...) }
-	first := []action{smallAction, moveAction, versionsAction, replaceAction}
+	first := []action{smallAction, moveAction, iconAction, versionsAction, replaceAction}
 	if todoAction.AppliesTo(p.c, p.root) {
 		first = append(first, todoAction)
 	}

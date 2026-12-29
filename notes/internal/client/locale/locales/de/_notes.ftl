@@ -148,6 +148,17 @@ notes-try-again = Erneut versuchen
 notes-cancel = Abbrechen
 notes-close = Schließen
 
+notes-icon = Symbol…
+notes-icon-add = Symbol hinzufügen
+notes-icon-change = Symbol ändern
+notes-icon-search = Symbole suchen
+notes-icon-emoji = Emoji
+notes-icon-symbols = Symbole
+notes-icon-remove = Entfernen
+notes-icon-given = Die Notiz hat ein Symbol
+notes-icon-removed = Das Symbol ist entfernt
+notes-write-here = Schreiben, oder / für mehr
+
 notes-meeting-note = Besprechungsnotiz
 notes-meeting = Besprechung
 notes-meeting-people = Mit:

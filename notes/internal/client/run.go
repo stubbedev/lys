@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -57,8 +58,10 @@ type Start struct {
 	Wait bool
 	// New begins a note, and Small does in a small window of its own.
 	New, Small bool
-	// Note is one to open, "" for none.
+	// Note is one to open, "" for none, and At what the block of it to go to
+	// begins with.
 	Note notesapi.ID
+	At   string
 }
 
 func (s Start) args() []string {
@@ -70,15 +73,15 @@ func (s Start) args() []string {
 	case s.New:
 		return []string{appcli.NewArg}
 	case s.Note != "":
-		return []string{"", string(s.Note)}
+		return []string{"", string(s.Note), s.At}
 	default:
 		return nil
 	}
 }
 
 func startOf(args []string) Start {
-	if len(args) == 2 {
-		return Start{Note: notesapi.ID(args[1])}
+	if len(args) == 3 {
+		return Start{Note: notesapi.ID(args[1]), At: args[2]}
 	}
 	return Start{Wait: slices.Contains(args, appcli.ServiceArg), New: slices.Contains(args, appcli.NewArg), Small: slices.Contains(args, SmallArg)}
 }
@@ -148,7 +151,7 @@ func Run(start Start) error {
 	})
 	w.cfg = Config{
 		Metrics: look, Host: windowHost{Host: w.host, w: w, conn: conn}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
-		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: paper, OnPaper: theme.OnPaper, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
+		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: paper, OnPaper: theme.OnPaper, IsProgram: types.IsProgram, Emoji: emoji.Table(os.Getenv), Log: log.Default(), Memory: remember.In[Remembered](state),
 	}
 	w.release = application.Hold()
 	defer application.QuitOnSignal()()
@@ -261,7 +264,7 @@ func (w *window) start(s Start, token string) error {
 	case s.New:
 		return w.show(token, func(c *Client) { c.Write("") })
 	case s.Note != "":
-		return w.show(token, func(c *Client) { c.goTo(notesapi.LinkTo(s.Note), "") })
+		return w.show(token, func(c *Client) { c.goTo(notesapi.LinkTo(s.Note), "", s.At) })
 	default:
 		return w.show(token, func(*Client) {})
 	}

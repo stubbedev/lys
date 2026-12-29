@@ -44,11 +44,11 @@ func run(args []string, stdout, stderr io.Writer, show func(client.Start) error)
 	if status, done := cmd.Parse(args); done {
 		return status
 	}
-	note, err := noteOf(cmd.Flags.Arg(0))
+	note, at, err := noteOf(cmd.Flags.Arg(0))
 	if err != nil {
 		return cmd.Misuse(err)
 	}
-	start := client.Start{Wait: *service, New: *begin, Small: *small, Note: note}
+	start := client.Start{Wait: *service, New: *begin, Small: *small, Note: note, At: at}
 	if cmd.Flags.NArg() > 1 {
 		return cmd.Misuse(fmt.Errorf("unexpected argument %q", cmd.Flags.Arg(1)))
 	}
@@ -64,17 +64,17 @@ func run(args []string, stdout, stderr io.Writer, show func(client.Start) error)
 	return cmd.Report(show(start))
 }
 
-// noteOf is the note an argument names, "" for none.
-func noteOf(arg string) (notesapi.ID, error) {
+// noteOf is the note an argument names, "" for none, and where in it to go.
+func noteOf(arg string) (note notesapi.ID, at string, err error) {
 	if _, linked := urischeme.Cut(arg, urischeme.Lys); !linked {
-		return notesapi.ID(arg), nil
+		return notesapi.ID(arg), "", nil
 	}
 	a, err := link.Parse(arg)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if a.Kind != link.Note {
-		return "", fmt.Errorf("%q links to no note", arg)
+		return "", "", fmt.Errorf("%q links to no note", arg)
 	}
-	return notesapi.ID(a.ID), nil
+	return notesapi.ID(a.ID), a.At, nil
 }

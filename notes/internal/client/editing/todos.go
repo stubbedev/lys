@@ -74,11 +74,10 @@ func (n *Note) when(m calendarapi.Moment) string {
 // AddTodo adds the item the caret is in to the calendar as a todo that links to
 // the note, and links the item to it.
 func (n *Note) AddTodo() {
-	if n.id == "" {
-		n.born = append(n.born, n.AddTodo)
-		n.save()
-		return
-	}
+	n.OnceKept(n.addTodo)
+}
+
+func (n *Note) addTodo() {
 	t, ok := n.dated()
 	if !ok {
 		return

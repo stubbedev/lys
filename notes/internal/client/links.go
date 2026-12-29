@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -37,7 +38,11 @@ func (c *Client) follow(l richtext.Link, from notesapi.ID) {
 		if !named {
 			name = ""
 		}
-		c.goTo(to, name)
+		at := ""
+		if a, err := link.Parse(l.String()); err == nil {
+			at = a.At
+		}
+		c.goTo(to, name, at)
 		return
 	}
 	file, beside := from.Beside(l.String())
@@ -117,14 +122,16 @@ func within(home, at string) (string, error) {
 }
 
 // goTo opens the note a link means, or lists those it may mean. Where there is
-// none it begins one called name, unless that is "".
-func (c *Client) goTo(to notesapi.Link, name string) {
+// none it begins one called name, unless that is "". It goes to the block that
+// begins with at.
+func (c *Client) goTo(to notesapi.Link, name, at string) {
 	ask(c, func(ctx context.Context) ([]notesapi.Entry, error) { return c.cfg.Service.Linked(ctx, to) }, func(found []notesapi.Entry, err error) {
 		switch {
 		case err != nil:
-			c.failed(locale.T().Get("notes-read-failed"), err, func() { c.goTo(to, name) })
+			c.failed(locale.T().Get("notes-read-failed"), err, func() { c.goTo(to, name, at) })
 		case len(found) == 1:
 			c.Open(found[0].ID)
+			c.page.reveal(at)
 		case len(found) > 1:
 			c.Find(to.Name)
 		case name != "":
@@ -142,12 +149,21 @@ func (c *Client) copyLink() {
 	if !ok {
 		return
 	}
-	content, err := widgets.LinkContent(editing.Called(e.Title), editing.AddressOf(e.ID))
+	c.copyAddress(editing.Called(e.Title), editing.AddressOf(e.ID))
+}
+
+// copyBlockLink puts the address of the block of n that begins with text there.
+func (c *Client) copyBlockLink(n *editing.Note, text string) {
+	n.OnceKept(func() { c.copyAddress(cmp.Or(text, n.Title()), editing.AddressIn(n.ID(), text)) })
+}
+
+func (c *Client) copyAddress(title, address string) {
+	content, err := widgets.LinkContent(title, address)
 	if err == nil {
 		err = c.cfg.Host.Copy(content)
 	}
 	if err != nil {
-		c.failed(locale.T().Get("notes-link-not-copied"), err, c.copyLink)
+		c.failed(locale.T().Get("notes-link-not-copied"), err, func() { c.copyAddress(title, address) })
 		return
 	}
 	c.cfg.Host.Toast(locale.T().Get("notes-link-copied"), nil)

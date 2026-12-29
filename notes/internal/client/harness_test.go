@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -169,12 +170,17 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Todos: s.todos, Reader: quickadd.For("en"), Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Log: logger, Memory: memory,
+			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Emoji: fewEmoji, Log: logger, Memory: memory,
 		})
 	})
 	hs.surface = hs.Surface(hs.c.Root())
 	hs.Do(hs.c.Start)
 	return hs
+}
+
+// fewEmoji are those a note can have as its icon.
+func fewEmoji() []emoji.Emoji {
+	return []emoji.Emoji{{Glyph: "🚀", Name: "rocket", Keywords: []string{"launch"}}, {Glyph: "🍞", Name: "bread", Keywords: []string{"toast"}}}
 }
 
 // lay lays the window out at a size.

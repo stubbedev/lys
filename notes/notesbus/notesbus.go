@@ -112,6 +112,10 @@ func (m methods) Pin(ids []notesapi.ID, pinned bool) (notesapi.Token, *dbus.Erro
 	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.Pin(ctx, ids, pinned) })
 }
 
+func (m methods) SetIcon(id notesapi.ID, icon string) (notesapi.Token, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.SetIcon(ctx, id, icon) })
+}
+
 func (m methods) Versions(id notesapi.ID) ([]notesapi.Version, *dbus.Error) {
 	return answer(func(ctx context.Context) ([]notesapi.Version, error) { return m.s.Versions(ctx, id) })
 }

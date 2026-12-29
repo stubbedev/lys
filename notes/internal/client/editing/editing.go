@@ -31,8 +31,12 @@ const (
 
 	askTimeout = 30 * time.Second
 
-	// lineWidth is how wide the text gets, at scale 1, in a window of any width.
-	lineWidth = 760
+	// lineWidth is how wide the text gets, at scale 1, in a window of any width,
+	// and textMargin what the stylesheet leaves free at either side of it, which
+	// is less in a page narrower than roomyPage.
+	lineWidth  = 700
+	textMargin = 56
+	roomyPage  = 480
 )
 
 func retry() backoff.Exponential {
@@ -107,6 +111,10 @@ type Place interface {
 	Focus(w widget.Widget) error
 	// Renamed tells that the title or the ID of the note is another one now.
 	Renamed()
+	// ChooseIcon has the icon of the note chosen at anchor.
+	ChooseIcon(anchor widget.Boundser)
+	// CopyBlockLink copies a link to the block of the note that begins with text.
+	CopyBlockLink(text string)
 	// Follow opens what a link in the note goes to.
 	Follow(l richtext.Link, from notesapi.ID)
 	// Toast tells of something that was done, and how to undo it.
@@ -123,7 +131,10 @@ type Note struct {
 	Root *widget.Box
 
 	desk  *Desk
+	head  head
 	links links
+	// front is what the note says of itself, which is not for the text.
+	front string
 	// id is "" until there is something to save of a note begun in folder.
 	id     notesapi.ID
 	folder string
@@ -203,8 +214,16 @@ func (d *Desk) Open(id notesapi.ID, place Place, opened func(*Note, error)) {
 func (d *Desk) Begin(folder, text string, place Place) *Note {
 	n := d.lay("", []byte(text), place)
 	n.folder = folder
+	if text == "" {
+		n.Text.SetDocument(richtext.New(richtext.Block{Kind: richtext.Heading1}, richtext.Block{}))
+		n.disarm()
+		n.saved = n.Markdown()
+	}
 	return n
 }
+
+// Markdown is all that the note holds.
+func (n *Note) Markdown() []byte { return []byte(n.front + n.Text.Document().Markdown()) }
 
 // NewText is an editor that shows Markdown as notes have it.
 func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor {
@@ -219,9 +238,10 @@ func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor
 const textClass = "note-text"
 
 // Reader is the note id once more, to read what it held, and what scrolls it.
-func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (*widget.BlockEditor, *widget.Scroll) {
+func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (*widget.BlockEditor, widget.Widget) {
 	e := NewText(d.cfg.Metrics, d.cfg.Variants)
 	e.SetReadOnly(true)
+	e.SetPage(widget.BlockPage{})
 	e.SetWords(widgets.BlockWord)
 	e.SetAccessibleName(name)
 	e.AddClass(textClass)
@@ -230,19 +250,29 @@ func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (
 	return e, d.scrolled(e)
 }
 
+// narrowClass is on what scrolls the text where that has little room beside it.
+const narrowClass = "narrow"
+
 // scrolled is text in lines that are not too long to read.
-func (d *Desk) scrolled(text widget.Widget) *widget.Scroll {
-	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth), text))
+func (d *Desk) scrolled(text widget.Widget) widget.Widget {
+	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth+2*textMargin), text))
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
-	return scroll
+	bin := widget.NewBreakpointBin(scroll)
+	bin.Add(widget.Breakpoint{Max: d.cfg.Px(roomyPage), Apply: func() { bin.AddClass(narrowClass) }, Unapply: func() { bin.RemoveClass(narrowClass) }})
+	return bin
 }
 
 // lay puts a note that holds text on the desk.
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
-	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text), offered: map[string]struct{}{}}
+	of := digest.Of(text)
+	front, body := digest.Apart(string(text))
+	n := &Note{desk: d, id: id, place: place, saved: text, front: front, title: Called(of.Title), offered: map[string]struct{}{}}
 	n.Text = NewText(d.cfg.Metrics, d.cfg.Variants)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
+	n.Text.SetHandles(true)
+	n.Text.SetPage(widget.BlockPage{Title: locale.T().Get("notes-untitled"), Empty: locale.T().Get("notes-write-here")})
+	n.Text.OnCopyBlockLink = func(b richtext.Block) { n.place.CopyBlockLink(b.Text()) }
 	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes})
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
 	n.Text.AddClass(textClass)
@@ -250,13 +280,16 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.OnPastePicture = n.pastePicture
 	n.Text.OnPasteLink = n.offerTitle
 	n.Text.OnOpenLink = func(l richtext.Link) { n.place.Follow(l, n.id) }
-	n.Text.SetDocument(richtext.ReadMarkdown(string(text)))
+	n.Text.SetDocument(richtext.ReadMarkdown(body))
 	n.Text.OnChanged = n.changed
+	n.head = n.newHead()
+	n.followPointer()
+	n.showIcon(of.Icon)
 	n.Link = widgets.NewLinkRow(d.cfg.Metrics, n.Text, n.focus)
 	n.Text.OnAskLink = n.Link.Ask
 	n.Find = newFindBar(d.cfg.Metrics, n.Text, n.focus)
 	n.links = n.newLinks()
-	scroll := d.scrolled(widget.NewBox(widget.Column, 0, 0).Append(n.Text, true).Append(n.links.root, false))
+	scroll := d.scrolled(widget.NewBox(widget.Column, 0, 0).Append(n.head.root, false).Append(n.Text, true).Append(n.links.root, false))
 	n.status = widget.NewLabel(d.cfg.Face(styling.Caption), "", 0)
 	n.status.AddClass(css.Caption, css.Error, "note-status")
 	n.status.SetWrap(true)
@@ -278,8 +311,6 @@ type dropPane struct {
 	*widget.Box
 	widgets.FileDrop
 }
-
-func titleOf(text []byte) string { return Called(digest.Of(text).Title) }
 
 func (n *Note) focus(w widget.Widget) {
 	if err := n.place.Focus(w); err != nil {
@@ -423,7 +454,7 @@ func (n *Note) Save() {
 // its way.
 func (n *Note) save() {
 	n.disarm()
-	from, to := n.saved, []byte(n.Text.Document().Markdown())
+	from, to := n.saved, n.Markdown()
 	if n.saving != nil {
 		return
 	}
@@ -527,9 +558,14 @@ func (n *Note) written(text []byte, w notesapi.Written) {
 	}
 }
 
-// retitle takes the title from text, and tells of it and of another ID.
+// retitle takes the title and the icon from text, and tells of it and of another
+// ID.
 func (n *Note) retitle(text []byte, renamed bool) {
-	title := titleOf(text)
+	of := digest.Of(text)
+	title := Called(of.Title)
+	if of.Icon != n.head.shows {
+		n.showIcon(of.Icon)
+	}
 	if (renamed || title != n.title) && !n.closed {
 		n.title = title
 		n.place.Renamed()
@@ -543,14 +579,16 @@ func (n *Note) adopt(holds []byte) {
 	if string(holds) == string(n.saved) {
 		return
 	}
-	ours := n.Text.Document().Markdown()
+	ours := string(n.Markdown())
 	merged, ok := diff.Merge(string(n.saved), ours, string(holds))
 	if !ok {
 		return
 	}
 	n.saved = holds
-	if merged != ours {
-		n.Text.Revise(richtext.ReadMarkdown(merged))
+	front, body := digest.Apart(merged)
+	n.front = front
+	if body != n.Text.Document().Markdown() {
+		n.Text.Revise(richtext.ReadMarkdown(body))
 	}
 }
 

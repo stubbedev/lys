@@ -22,7 +22,17 @@ window.notes-small {
   border: none;
   box-shadow: none;
   outline: none;
-  padding: var(--space-md) var(--space-lg);
+  padding: 0 56px var(--space-lg);
+  line-height: 1.5;
+}
+
+.note-text .heading {
+  line-height: 1.25;
+}
+
+.narrow .note-text,
+.narrow .note-text:focus {
+  padding: 0 var(--space-lg) var(--space-lg);
 }
 
 .notes-small .note-text,
@@ -45,7 +55,37 @@ window.notes-small {
   padding: var(--space-xs) var(--space-sm);
 }
 
+.note-head {
+  padding: 0 calc(56px - var(--space-xs)) var(--space-xs);
+}
+
+.narrow .note-head {
+  padding: 0 calc(var(--space-lg) - var(--space-xs)) var(--space-xs);
+}
+
+.note-icon {
+  min-height: 0;
+  padding: var(--space-xs);
+}
+
+.note-add-icon {
+  color: var(--fg-muted);
+  min-height: 0;
+  opacity: 0;
+  padding: var(--space-xs);
+  transition: opacity var(--duration-fast);
+}
+
+.note-add-icon.shown,
+.note-add-icon:focus {
+  opacity: 1;
+}
+
 .note-links {
+  padding: var(--space-md) 56px;
+}
+
+.narrow .note-links {
   padding: var(--space-md) var(--space-lg);
 }
 

@@ -75,7 +75,7 @@ func migrations() []sqlitedb.Migration {
 		PRIMARY KEY (known, target, note)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX links_by_note ON links (note);
-	` + readAnew}}
+	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says
@@ -146,7 +146,7 @@ const (
 	stampsSQL = `SELECT name, stamp FROM notes`
 
 	dropSQL = `DELETE FROM notes WHERE name IN (SELECT value FROM json_each(?))`
-	putSQL  = `INSERT INTO notes (name, folder, stamp, modified, title, excerpt, picture, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	putSQL  = `INSERT INTO notes (name, folder, stamp, modified, title, excerpt, picture, pinned, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	tagSQL  = `INSERT INTO tags (tag, modified, name, note) SELECT value, ?, ?, ? FROM json_each(?)`
 	wordSQL = `INSERT INTO words (rowid, title, body) VALUES (?, ?, ?)`
 	nameSQL = `INSERT INTO names (known, modified, name, note) SELECT value, ?, ?, ? FROM json_each(?)`
@@ -155,7 +155,7 @@ const (
 	foldersDropSQL = `DELETE FROM folders`
 	foldersAddSQL  = `INSERT INTO folders (path) SELECT value FROM json_each(?)`
 
-	columns = ` n.name, n.title, n.excerpt, n.picture, n.pinned, n.modified,
+	columns = ` n.name, n.title, n.excerpt, n.picture, n.pinned, n.icon, n.modified,
 		(SELECT json_group_array(t.tag) FROM tags t WHERE t.note = n.id) `
 
 	allSQL = `SELECT` + columns + `FROM notes n
@@ -257,7 +257,7 @@ func put(ctx context.Context, tx *sql.Tx, notes []Note) (err error) {
 	addNote, addTags, addWords, addNames, addLinks := prepared[0], prepared[1], prepared[2], prepared[3], prepared[4]
 	for _, n := range notes {
 		modified := n.Modified.UnixNano()
-		added, err := addNote.ExecContext(ctx, n.ID, n.ID.Folder(), n.Stamp, modified, n.Title, n.Excerpt, n.Picture, n.Pinned)
+		added, err := addNote.ExecContext(ctx, n.ID, n.ID.Folder(), n.Stamp, modified, n.Title, n.Excerpt, n.Picture, n.Pinned, n.Icon)
 		if err != nil {
 			return err
 		}
@@ -318,7 +318,7 @@ func (x *Index) entries(ctx context.Context, what, query string, args ...any) ([
 	err := x.each(ctx, func(rows *sql.Rows) error {
 		var e notesapi.Entry
 		var tags string
-		if err := rows.Scan(&e.ID, &e.Title, &e.Excerpt, &e.Picture, &e.Pinned, &e.Modified, &tags); err != nil {
+		if err := rows.Scan(&e.ID, &e.Title, &e.Excerpt, &e.Picture, &e.Pinned, &e.Icon, &e.Modified, &tags); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(tags), &e.Tags); err != nil {

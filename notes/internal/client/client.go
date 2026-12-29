@@ -8,6 +8,8 @@ import (
 	"log"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/emoji"
+	"github.com/stubbedev/lys/desktop/shell/iconpicker"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/panes"
@@ -36,6 +38,7 @@ type Service interface {
 	Delete(ctx context.Context, ids []notesapi.ID) (notesapi.Token, error)
 	Move(ctx context.Context, ids []notesapi.ID, folder string) (notesapi.Moved, error)
 	Pin(ctx context.Context, ids []notesapi.ID, pinned bool) (notesapi.Token, error)
+	SetIcon(ctx context.Context, id notesapi.ID, icon string) (notesapi.Token, error)
 	CreateFolder(ctx context.Context, folder string) (notesapi.Token, error)
 	RenameFolder(ctx context.Context, from, to string) (notesapi.Token, error)
 	DeleteFolder(ctx context.Context, folder string) (notesapi.Token, error)
@@ -82,6 +85,8 @@ type Config struct {
 	WriteFile func(path string, data []byte) error
 	// MakeFolder makes a folder where there is none yet.
 	MakeFolder func(path string) error
+	// Emoji are those a note can have as its icon.
+	Emoji func() []emoji.Emoji
 	// Paper is what the user's country prints on, and OnPaper paints with the
 	// look of a printed page.
 	Paper   app.Paper
@@ -262,6 +267,23 @@ func (c *Client) togglePin() {
 	}
 	c.change(locale.T().Get(done), func(ctx context.Context) (notesapi.Token, error) {
 		return c.cfg.Service.Pin(ctx, []notesapi.ID{e.ID}, !e.Pinned)
+	})
+}
+
+// chooseIcon has the icon of the note that is open chosen at anchor.
+func (c *Client) chooseIcon(anchor widget.Boundser) {
+	t, n := locale.T(), c.page.note
+	iconpicker.Picker{Metrics: c.cfg.Metrics, Host: c.cfg.Host, Log: c.cfg.Log, Emoji: c.cfg.Emoji, Words: iconpicker.Words{
+		Name: t.Get("notes-icon"), Search: t.Get("notes-icon-search"), Nothing: t.Get("notes-nothing-found"),
+		Emoji: t.Get("notes-icon-emoji"), Symbols: t.Get("notes-icon-symbols"), Remove: t.Get("notes-icon-remove"),
+	}}.Open(anchor, n.Icon(), func(icon string) {
+		done := "notes-icon-given"
+		if icon == "" {
+			done = "notes-icon-removed"
+		}
+		n.OnceKept(func() {
+			c.change(t.Get(done), func(ctx context.Context) (notesapi.Token, error) { return c.cfg.Service.SetIcon(ctx, n.ID(), icon) })
+		})
 	})
 }
 

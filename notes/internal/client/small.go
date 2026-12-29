@@ -93,6 +93,7 @@ func (w *SmallWindows) of(id notesapi.ID) *small {
 
 func (s *small) show(n *editing.Note, token string) error {
 	s.note = n
+	n.Small()
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.SetElement("window")
 	root.AddClass("notes-small")
@@ -167,6 +168,12 @@ func (s *small) Focus(w widget.Widget) error { return s.win.SetFocus(w) }
 
 // Renamed implements editing.Place.
 func (s *small) Renamed() { s.win.SetTitle(s.note.Title()) }
+
+// ChooseIcon implements editing.Place: there is nothing here to choose it at.
+func (s *small) ChooseIcon(widget.Boundser) {}
+
+// CopyBlockLink implements editing.Place.
+func (s *small) CopyBlockLink(string) {}
 
 // Follow implements editing.Place.
 func (s *small) Follow(l richtext.Link, from notesapi.ID) { s.windows.cfg.Follow(l, from) }

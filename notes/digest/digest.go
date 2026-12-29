@@ -5,6 +5,7 @@ package digest
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -16,18 +17,52 @@ import (
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
+// The settings of the front matter that the notes set themselves.
+const (
+	pinnedKey = "pinned"
+	iconKey   = "icon"
+)
+
 // Pin is text with the setting that a pinned note has, or without it.
 func Pin(text []byte, to bool) []byte {
 	value := ""
 	if to {
 		value = "true"
 	}
-	return []byte(frontmatter.Set(string(text), "pinned", value))
+	return []byte(frontmatter.Set(string(text), pinnedKey, value))
+}
+
+// SetIcon is text with the setting of a note that has icon, or without it for
+// "".
+func SetIcon(text []byte, icon string) []byte {
+	value := cut(line(icon), maxIcon)
+	if value != "" {
+		value = strconv.Quote(value)
+	}
+	return []byte(frontmatter.Set(string(text), iconKey, value))
+}
+
+var ownSetting = regexp.MustCompile(`^(` + pinnedKey + `|` + iconKey + `)[ \t]*:`)
+
+// Apart is text in two: the front matter where it holds nothing but what the
+// notes set themselves, or nothing, and what there is to write in.
+func Apart(text string) (front, body string) {
+	settings, body, ok := frontmatter.Cut(text)
+	if !ok {
+		return "", text
+	}
+	for l := range strings.Lines(settings) {
+		if !ownSetting.MatchString(l) {
+			return "", text
+		}
+	}
+	return text[:len(text)-len(body)], body
 }
 
 const (
 	maxTitle   = 200
 	maxExcerpt = 1000
+	maxIcon    = 40
 )
 
 // Digest is what a note is listed and found by. All of it is UTF-8, whatever
@@ -43,6 +78,8 @@ type Digest struct {
 	// Tags are in small letters and sorted.
 	Tags   []string
 	Pinned bool
+	// Icon is an emoji or the name of a symbolic icon.
+	Icon string
 	// Words are the text the note is searched by.
 	Words string
 	// Links are all but those of pictures, each once.
@@ -73,6 +110,7 @@ type settings struct {
 	Title  string `yaml:"title"`
 	Tags   tags   `yaml:"tags"`
 	Pinned bool   `yaml:"pinned"`
+	Icon   string `yaml:"icon"`
 }
 
 // tags are a list of YAML, or one line of tags parted by commas or spaces.
@@ -96,7 +134,7 @@ func Of(note []byte) Digest {
 	}
 	_, text, _ = frontmatter.Cut(text)
 	c := collect(richtext.ReadMarkdown(text))
-	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned, Links: c.links}
+	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned, Icon: cut(line(says.Icon), maxIcon), Links: c.links}
 	if d.Title == "" {
 		title := firstLine(text)
 		d.Title, d.Excerpt = cut(title, maxTitle), excerpt(c.blocks, title)

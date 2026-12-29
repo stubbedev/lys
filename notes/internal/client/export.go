@@ -47,7 +47,7 @@ type leaving struct {
 
 func (c *Client) leaving() leaving {
 	n := c.page.note
-	return leaving{id: n.ID(), title: n.Title(), text: n.Text.Document().Markdown()}
+	return leaving{id: n.ID(), title: n.Title(), text: string(n.Markdown())}
 }
 
 // document is the note as it reads, without its settings.

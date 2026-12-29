@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/iconpicker"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/listrows"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -408,6 +409,9 @@ func (l *noteList) row(e notesapi.Entry) widget.Widget {
 	title.SetEllipsize(widget.EllipsizeEnd)
 	title.AddClass(css.Heading)
 	top := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	if icon := iconpicker.Show(cfg.Metrics, e.Icon, int(cfg.IconPx())); icon != nil {
+		top.AppendAligned(icon, false, widget.AlignCenter)
+	}
 	top.AppendAligned(title, true, widget.AlignCenter)
 	said := []string{name}
 	if e.Pinned {

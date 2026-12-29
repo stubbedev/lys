@@ -92,11 +92,10 @@ func (n *Note) pastePicture(mime string, data []byte) {
 
 // keep puts a picture beside the note, once there is one to put it beside.
 func (n *Note) keep(file, name string, read func() ([]byte, error)) {
-	if n.id == "" {
-		n.born = append(n.born, func() { n.keep(file, name, read) })
-		n.save()
-		return
-	}
+	n.OnceKept(func() { n.attach(file, name, read) })
+}
+
+func (n *Note) attach(file, name string, read func() ([]byte, error)) {
 	id, d, answer := n.id, n.desk, make(chan kept, 1)
 	d.keeping[answer] = n
 	d.cfg.Loop.Spawn(func() {
