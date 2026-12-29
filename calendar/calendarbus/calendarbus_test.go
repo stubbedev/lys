@@ -106,15 +106,17 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"TodosWithin":   func() error { return holds(c.TodosWithin(ctx, from.Add(-24*time.Hour), to)) },
 		"Todos":         func() error { return holds(c.Todos(ctx, []calendarapi.Key{todo.Key})) },
 		"SearchTodos":   func() error { return holds(c.SearchTodos(ctx, "mil", 5)) },
-		"PlaceTodo":     func() error { _, err := c.PlaceTodo(ctx, todo.Key, calendarapi.Place{}); return err },
+		"PlaceTodo":     func() error { _, err := c.PlaceTodo(ctx, todo.Key, calendarapi.Place{}, calendarapi.Own); return err },
 		"ChangeTodo": func() error {
 			_, err := c.ChangeTodo(ctx, todo.Key, calendarapi.All, calendarapi.Todo{Summary: "milk"}, calendarapi.Todo{Summary: "oat milk"})
 			return err
 		},
-		"SetDone":        func() error { _, err := c.SetDone(ctx, []calendarapi.Key{todo.Key}, true); return err },
-		"MoveEntry":      func() error { return named(c.MoveEntry(ctx, added.Key, "none"))(calendarapi.ErrNoSuchCalendar) },
-		"RemoveCalendar": func() error { return named(c.RemoveCalendar(ctx, "none"))(calendarapi.ErrNoSuchCalendar) },
-		"Settle":         func() error { return c.Settle(ctx, 1) },
+		"SetDone":   func() error { _, err := c.SetDone(ctx, []calendarapi.Key{todo.Key}, true); return err },
+		"MoveEntry": func() error { return named(c.MoveEntry(ctx, added.Key, "none"))(calendarapi.ErrNoSuchCalendar) },
+		"RemoveCalendar": func() error {
+			return named(c.RemoveCalendar(ctx, "none", calendarapi.Own))(calendarapi.ErrNoSuchCalendar)
+		},
+		"Settle": func() error { return c.Settle(ctx, 1) },
 		"Answer": func() error {
 			return named(c.Answer(ctx, added.Key, calendarapi.All, ical.Accepted, "yes"))(calendarapi.ErrNotInvited)
 		},
@@ -124,7 +126,8 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"DeleteEvent": func() error {
 			return named(c.DeleteEvent(ctx, added.Key, "some", calendarapi.TellNobody))(dbusx.ErrInvalidArgs)
 		},
-		"DeleteTodos": func() error { _, err := c.DeleteTodos(ctx, []calendarapi.Key{todo.Key}); return err },
+		"AssignedTodos": func() error { _, err := c.AssignedTodos(ctx, []calendarapi.Key{todo.Key}); return err },
+		"DeleteTodos":   func() error { _, err := c.DeleteTodos(ctx, []calendarapi.Key{todo.Key}, calendarapi.Own); return err },
 	}
 	before := []string{"AddEvent", "AddTodo", "AddCalendar", "Details", "Export", "Changes"}
 	client := reflect.TypeFor[calendarapi.Client]()

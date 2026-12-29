@@ -173,6 +173,18 @@ calendar-remind-day =
 
 calendar-ask-change = Welche davon ändern?
 calendar-ask-delete = Welche davon löschen?
+calendar-ask-delete-originals = Auch das Original löschen?
+calendar-delete-originals-note = { $count ->
+    [one] Diese Aufgabe wurde Ihnen in einem Dokument oder Chat zugewiesen. Beim Löschen verschwindet dort auch das Original, das sich nicht zurückholen lässt.
+   *[other] { $count } dieser Aufgaben wurden Ihnen in einem Dokument oder Chat zugewiesen. Beim Löschen verschwinden dort auch die Originale, die sich nicht zurückholen lassen.
+}
+calendar-delete-originals = Auch dort löschen
+calendar-ask-move-originals = Verschieben und das Original löschen?
+calendar-move-originals-note = { $count ->
+    [one] Diese Aufgabe wurde Ihnen in einem Dokument oder Chat zugewiesen. Beim Verschieben in eine andere Liste wird dort das Original gelöscht, das sich nicht zurückholen lässt.
+   *[other] { $count } dieser Aufgaben wurden Ihnen in einem Dokument oder Chat zugewiesen. Beim Verschieben in eine andere Liste werden dort die Originale gelöscht, die sich nicht zurückholen lassen.
+}
+calendar-move-originals = Verschieben und dort löschen
 calendar-scope-this = Nur diesen
 calendar-scope-later = Diesen und spätere
 calendar-scope-all = Alle

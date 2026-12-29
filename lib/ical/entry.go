@@ -95,6 +95,9 @@ type Entry struct {
 	// does not tell.
 	Parent string
 	Order  int
+	// Assigned is where a todo was assigned to the user, zero for one of
+	// their own.
+	Assigned Assignment
 	// Travel is how long it takes to get there.
 	Travel time.Duration
 
@@ -213,6 +216,7 @@ func (z *zones) entry(c *contentline.Component) Entry {
 	if at := slices.IndexFunc(c.All(propRelated), ofParent); at >= 0 {
 		e.Parent = contentline.Text(c.All(propRelated)[at].Value)
 	}
+	e.Assigned = assignmentOf(c)
 	if l, ok := c.Prop(propOrganizer); ok {
 		p := personOf(l)
 		e.Organizer = &p
@@ -450,6 +454,9 @@ func (e *Entry) written() *contentline.Component {
 			related = append(related, contentline.Line{Name: propRelated, Value: contentline.Escape(e.Parent)}.WithParam(paramRelation, valueParent))
 		}
 		c.Set(propRelated, related...)
+	}
+	if e.Assigned != was.Assigned {
+		c.Set(propOrigin, e.Assigned.lines()...)
 	}
 	switch e.Travel {
 	case was.Travel:

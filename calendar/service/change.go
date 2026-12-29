@@ -80,9 +80,9 @@ func (d *draft) set(e store.Entry, file *ical.Calendar, tell bool) {
 	}
 }
 
-// add makes an item.
+// add makes an item, which is the user's own whatever it is a copy of.
 func (d *draft) add(to calendarapi.CalendarID, file *ical.Calendar, tell bool) {
-	d.steps, d.files = append(d.steps, step{In: to}), append(d.files, file)
+	d.steps, d.files = append(d.steps, step{In: to}), append(d.files, file.Unassigned())
 	if tell {
 		d.told = append(d.told, told{len(d.steps) - 1, file.Entries()[0].UID})
 	}

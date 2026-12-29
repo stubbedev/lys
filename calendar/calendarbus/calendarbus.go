@@ -107,8 +107,8 @@ func (m methods) SetLook(id calendarapi.CalendarID, from, to calendarapi.Look) (
 	return dbusx.Answer(func(ctx context.Context) (calendarapi.Token, error) { return m.s.SetLook(ctx, id, from, to) })
 }
 
-func (m methods) RemoveCalendar(id calendarapi.CalendarID) (calendarapi.Token, *dbus.Error) {
-	return dbusx.Answer(func(ctx context.Context) (calendarapi.Token, error) { return m.s.RemoveCalendar(ctx, id) })
+func (m methods) RemoveCalendar(id calendarapi.CalendarID, r calendarapi.Reach) (calendarapi.Token, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) (calendarapi.Token, error) { return m.s.RemoveCalendar(ctx, id, r) })
 }
 
 func (m methods) SetDefault(id calendarapi.CalendarID, of calendarapi.Holds) (calendarapi.Token, *dbus.Error) {
@@ -263,10 +263,16 @@ func (m methods) SetDone(keys []calendarapi.Key, done bool) (calendarapi.Token, 
 	})
 }
 
-func (m methods) PlaceTodo(k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, *dbus.Error) {
-	return dbusx.Answer(func(ctx context.Context) (calendarapi.Changed, error) { return m.s.PlaceTodo(ctx, k, to) })
+func (m methods) PlaceTodo(k calendarapi.Key, to calendarapi.Place, r calendarapi.Reach) (calendarapi.Changed, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) (calendarapi.Changed, error) { return m.s.PlaceTodo(ctx, k, to, r) })
 }
 
-func (m methods) DeleteTodos(keys []calendarapi.Key) (calendarapi.Token, *dbus.Error) {
-	return among(keys, m.s.DeleteTodos)
+func (m methods) AssignedTodos(keys []calendarapi.Key) ([]calendarapi.Task, *dbus.Error) {
+	return among(keys, m.s.AssignedTodos)
+}
+
+func (m methods) DeleteTodos(keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, *dbus.Error) {
+	return among(keys, func(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error) {
+		return m.s.DeleteTodos(ctx, keys, r)
+	})
 }

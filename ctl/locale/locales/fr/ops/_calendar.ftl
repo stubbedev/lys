@@ -77,6 +77,8 @@ calendar-add-account = Le compte où créer l’agenda, par son id
 calendar-remove = Retirer un agenda
 calendar-remove-help = Un agenda conservé sur cet ordinateur est supprimé avec ses événements, et celui d’un compte l’est aussi sur son serveur. Un dossier et une adresse restent tels quels.
 calendar-remove-confirm = Retirer l’agenda { $name } ?
+calendar-remove-originals = Supprimer aussi les originaux des tâches qui vous ont été attribuées dans un document ou une discussion, qui ne peuvent pas être rétablis
+calendar-remove-originals-confirm = Retirer l’agenda { $name } et supprimer les originaux, dans les documents et discussions, des tâches qui vous ont été attribuées ? Ils ne peuvent pas être rétablis.
 calendar-removed = Retiré
 
 ## sync

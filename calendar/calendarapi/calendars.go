@@ -101,8 +101,8 @@ func (c Client) SetLook(ctx context.Context, id CalendarID, from, to Look) (Toke
 
 // RemoveCalendar takes the calendar away: a Local one with all it has, an
 // Online one from its server too, and of the others only the showing.
-func (c Client) RemoveCalendar(ctx context.Context, id CalendarID) (Token, error) {
-	return ask[Token](ctx, c, "remove the calendar "+string(id), "RemoveCalendar", id)
+func (c Client) RemoveCalendar(ctx context.Context, id CalendarID, r Reach) (Token, error) {
+	return ask[Token](ctx, c, "remove the calendar "+string(id), "RemoveCalendar", id, r)
 }
 
 // SetDefault has new events, todos or both go to the calendar.

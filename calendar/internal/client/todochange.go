@@ -2,9 +2,11 @@ package client
 
 import (
 	"context"
+	"errors"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -63,10 +65,47 @@ func (c *Client) rescheduleTodo(t calendarapi.Task, when widget.EventWhen) {
 }
 
 func (c *Client) placeTodo(t calendarapi.Task, to calendarapi.Place) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.PlaceTodo(ctx, t.Key, to) },
+	c.placeTodoReaching(t, to, calendarapi.Own)
+}
+
+func (c *Client) placeTodoReaching(t calendarapi.Task, to calendarapi.Place, r calendarapi.Reach) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+		return c.cfg.Service.PlaceTodo(ctx, t.Key, to, r)
+	},
 		func(done calendarapi.Changed, err error) {
-			c.settled("calendar-todo-moved", done.Undo, err, func() { c.placeTodo(t, to) })
+			if errors.Is(err, calendarapi.ErrAssigned) {
+				c.askOriginals(t, movingOriginals, func() { c.placeTodoReaching(t, to, calendarapi.Originals) })
+				return
+			}
+			c.settled("calendar-todo-moved", done.Undo, err, func() { c.placeTodoReaching(t, to, r) })
 		})
+}
+
+// loss is what is asked before something deletes the originals of todos that
+// were assigned to the user: the messages of its title, of what comes of it
+// and of its button.
+type loss struct{ title, note, verb string }
+
+var (
+	deletingOriginals = loss{"calendar-ask-delete-originals", "calendar-delete-originals-note", "calendar-delete-originals"}
+	movingOriginals   = loss{"calendar-ask-move-originals", "calendar-move-originals-note", "calendar-move-originals"}
+)
+
+// askOriginals asks whether to do what deletes the originals of t and its
+// parts, and says how many they are.
+func (c *Client) askOriginals(t calendarapi.Task, of loss, do func()) {
+	c.reread()
+	ask(c, func(ctx context.Context) ([]calendarapi.Task, error) {
+		return c.cfg.Service.AssignedTodos(ctx, []calendarapi.Key{t.Key})
+	}, func(assigned []calendarapi.Task, err error) {
+		words := locale.T()
+		if err != nil {
+			c.failed(words.Get("calendar-change-failed"), err, func() { c.askOriginals(t, of, do) })
+			return
+		}
+		q := question{title: words.Get(of.title), note: words.Get(of.note, i18n.Int("count", int64(len(assigned)))), verb: words.Get(of.verb)}
+		c.settle(q, c.anchor(taskID(t.Key)), func(calendarapi.Scope, calendarapi.Tell) { do() }, func() {})
+	})
 }
 
 func (c *Client) removeTodo(t calendarapi.Task) {
@@ -74,11 +113,19 @@ func (c *Client) removeTodo(t calendarapi.Task) {
 		c.cfg.Host.Toast(locale.T().Get("calendar-read-only"), nil)
 		return
 	}
+	c.deleteTodo(t, calendarapi.Own)
+}
+
+func (c *Client) deleteTodo(t calendarapi.Task, r calendarapi.Reach) {
 	c.book.hide(taskID(t.Key))
 	ask(c, func(ctx context.Context) (calendarapi.Token, error) {
-		return c.cfg.Service.DeleteTodos(ctx, []calendarapi.Key{t.Key})
+		return c.cfg.Service.DeleteTodos(ctx, []calendarapi.Key{t.Key}, r)
 	}, func(undo calendarapi.Token, err error) {
-		c.settled("calendar-todo-deleted", undo, err, func() { c.removeTodo(t) })
+		if errors.Is(err, calendarapi.ErrAssigned) {
+			c.askOriginals(t, deletingOriginals, func() { c.deleteTodo(t, calendarapi.Originals) })
+			return
+		}
+		c.settled("calendar-todo-deleted", undo, err, func() { c.deleteTodo(t, r) })
 	})
 }
 

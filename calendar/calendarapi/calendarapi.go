@@ -42,6 +42,9 @@ var (
 	ErrNotInvited = dbusx.NewNamedError(errorPrefix+"NotInvited", "not invited")
 	// ErrNoAddress is an invitation of a user who has no address to invite from.
 	ErrNoAddress = dbusx.NewNamedError(errorPrefix+"NoAddress", "no account to invite from")
+	// ErrAssigned is a delete of todos that were assigned to the user, which
+	// deletes the originals, and was not told to.
+	ErrAssigned = dbusx.NewNamedError(errorPrefix+"Assigned", "deleting an assigned todo deletes the original")
 	// ErrOutdated is a message older than what the calendar has.
 	ErrOutdated = dbusx.NewNamedError(errorPrefix+"Outdated", "older than what is known")
 	// ErrNoCalendar is a file or a message that holds no calendar.

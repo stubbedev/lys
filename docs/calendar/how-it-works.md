@@ -70,7 +70,7 @@ that an undo takes it back, and waits while there is no network.
 | `Occurrences`, `Next`, `Details`, `ByUID`, `Search`, `Busy` | reading events, at most 366 days at once |
 | `AddEvent`, `QuickEvent`, `ChangeEvent`, `MoveEntry`, `DeleteEvent` | changing them: one time of a series, that and later ones, or all |
 | `Invitation`, `Receive`, `AnswerMessage`, `Answer`, `Unanswered` | invitations |
-| `OpenTodos`, `DoneTodos`, `TodosWithin`, `Todos`, `SearchTodos` | reading todos |
+| `OpenTodos`, `DoneTodos`, `TodosWithin`, `Todos`, `SearchTodos`, `AssignedTodos` | reading todos |
 | `AddTodo`, `QuickTodo`, `ChangeTodo`, `SetDone`, `PlaceTodo`, `DeleteTodos` | changing them |
 | `Due`, `Snooze`, `Dismiss` | the reminders that came due |
 | `Import`, `Export`, `ExportEntries` | `.ics` files, up to 16 MiB |
@@ -79,6 +79,10 @@ that an undo takes it back, and waits while there is no network.
 
 `EntriesChanged`, `CalendarsChanged`, `RemindersDue` and `RemindersSettled` are its
 signals. Its errors are under `dev.stubbe.lys.Calendar1.Error`.
+
+`DeleteTodos`, `PlaceTodo` and `RemoveCalendar` take a reach, `own` or
+`originals`. With `own` they answer `Assigned` and change nothing when a todo that
+was assigned in a document or a chat would lose its original.
 
 `dev.stubbe.lys.CalendarClient1` at `/dev/stubbe/lys/CalendarClient`, started by
 D-Bus activation, is the window's:

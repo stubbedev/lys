@@ -98,6 +98,7 @@ A calendar kept on this computer is deleted with its events, and one of an accou
 
 | Option | Meaning |
 | --- | --- |
+| `--originals` | Delete the originals too of todos that were assigned to you in a document or a chat, which no undo brings back |
 | `-y, --yes` | Do it without asking |
 
 With `--json` it prints an object:

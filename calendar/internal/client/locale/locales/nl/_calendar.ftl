@@ -173,6 +173,18 @@ calendar-remind-day =
 
 calendar-ask-change = Welke wijzigen?
 calendar-ask-delete = Welke verwijderen?
+calendar-ask-delete-originals = Ook het origineel verwijderen?
+calendar-delete-originals-note = { $count ->
+    [one] Deze taak is je toegewezen in een document of een chat. Verwijderen verwijdert daar ook het origineel, dat niet terug te halen is.
+   *[other] { $count } van deze taken zijn je toegewezen in een document of een chat. Verwijderen verwijdert daar ook de originelen, die niet terug te halen zijn.
+}
+calendar-delete-originals = Ook daar verwijderen
+calendar-ask-move-originals = Verplaatsen en het origineel verwijderen?
+calendar-move-originals-note = { $count ->
+    [one] Deze taak is je toegewezen in een document of een chat. Verplaatsen naar een andere lijst verwijdert daar het origineel, dat niet terug te halen is.
+   *[other] { $count } van deze taken zijn je toegewezen in een document of een chat. Verplaatsen naar een andere lijst verwijdert daar de originelen, die niet terug te halen zijn.
+}
+calendar-move-originals = Verplaatsen en daar verwijderen
 calendar-scope-this = Alleen deze
 calendar-scope-later = Deze en latere
 calendar-scope-all = Allemaal

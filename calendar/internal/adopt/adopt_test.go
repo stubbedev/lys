@@ -69,7 +69,7 @@ func TestTheFoldersOfTheShellAreCalendars(t *testing.T) {
 	if len(got) != 2 || got[work].Look.Name != "work" || got[work].Look.Color != "#112233" || !strings.HasPrefix(got[own].Look.Color, "#") {
 		t.Fatalf("there are %+v", got)
 	}
-	if _, err := s.RemoveCalendar(t.Context(), got[work].ID); err != nil {
+	if _, err := s.RemoveCalendar(t.Context(), got[work].ID, calendarapi.Own); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Folders(t.Context(), value); err != nil || len(folders(t, s)) != 1 {

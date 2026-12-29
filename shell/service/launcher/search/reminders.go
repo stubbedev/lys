@@ -19,7 +19,7 @@ import (
 type Reminders interface {
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
 	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
-	DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error)
+	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
 }
 
 const (
@@ -223,7 +223,7 @@ func (r *ComingReminders) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{{Title: shelllocale.T("launcher-action-cancel-timer"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
-		if _, err := r.reminders.DeleteTodos(ctx, []calendarapi.Key{key}); err != nil {
+		if _, err := r.reminders.DeleteTodos(ctx, []calendarapi.Key{key}, calendarapi.Own); err != nil {
 			return Failed{Summary: shelllocale.T("launcher-timer-gone"), Err: err}
 		}
 		return Reload{}

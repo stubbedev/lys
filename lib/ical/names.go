@@ -45,8 +45,11 @@ const (
 	propRelated      = "RELATED-TO"
 	// propOrder and propTravel are as Apple's reminders and calendar have them,
 	// and as the others that know of either took over.
-	propOrder      = "X-APPLE-SORT-ORDER"
-	propTravel     = "X-APPLE-TRAVEL-DURATION"
+	propOrder  = "X-APPLE-SORT-ORDER"
+	propTravel = "X-APPLE-TRAVEL-DURATION"
+	// propOrigin is the address of what a todo was assigned to the user from,
+	// and paramOrigin what that is.
+	propOrigin     = "X-LYS-ASSIGNED"
 	propAction     = "ACTION"
 	propTrigger    = "TRIGGER"
 	propRepeat     = "REPEAT"
@@ -68,6 +71,8 @@ const (
 	// paramAnswered is when an attendee's answer was sent, as Apple's calendar
 	// server keeps it, so that an older one does not take its place.
 	paramAnswered = "X-CALENDARSERVER-DTSTAMP"
+
+	paramOrigin = "X-LYS-ORIGIN"
 
 	valueDate          = "DATE"
 	valueDateTime      = "DATE-TIME"

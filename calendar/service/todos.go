@@ -16,7 +16,7 @@ import (
 func task(e store.Entry, o ical.Occurrence, in map[calendarapi.CalendarID]store.Calendar) calendarapi.Task {
 	t := calendarapi.Task{
 		Key: calendarapi.Key{Entry: e.ID, Time: calendarapi.MomentOf(o.ID)}, List: e.Calendar, UID: e.Series.UID,
-		Todo: todoOf(o.Shown()), Parent: e.Series.Entry.Parent, ReadOnly: in[e.Calendar].ReadOnly,
+		Todo: todoOf(o.Shown()), Parent: e.Series.Entry.Parent, Assigned: e.Series.Entry.Assigned, ReadOnly: in[e.Calendar].ReadOnly,
 	}
 	if done := o.Entry.DoneAt(); !done.IsZero() {
 		t.Done = max(1, done.Unix())
@@ -342,8 +342,9 @@ func (s *Service) SetDone(ctx context.Context, keys []calendarapi.Key, done bool
 	return s.undoing.Add(back), nil
 }
 
-// PlaceTodo moves a todo, with its parts, to a place.
-func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, error) {
+// PlaceTodo moves a todo, with its parts, to a place. To another list is a
+// delete from the one it was in, of reach r.
+func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place, r calendarapi.Reach) (calendarapi.Changed, error) {
 	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
@@ -367,6 +368,13 @@ func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendara
 	if slices.ContainsFunc(parts, func(p store.Entry) bool { return p.Series.UID == to.Parent }) {
 		return calendarapi.Changed{}, dbusx.ErrInvalidArgs.Errorf("a todo cannot be a part of itself")
 	}
+	lost := 0
+	if in.ID != e.Calendar {
+		lost = len(assigned(parts))
+	}
+	if err := reaching(r, lost, len(parts)); err != nil {
+		return calendarapi.Changed{}, err
+	}
 	var d draft
 	order, err := s.room(ctx, &d, in.ID, to, e.ID)
 	if err != nil {
@@ -389,8 +397,8 @@ func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendara
 	return s.make(ctx, d.done(), at, e.Series.UID, o.Start)
 }
 
-// DeleteTodos deletes todos with their parts.
-func (s *Service) DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error) {
+// DeleteTodos deletes todos with their parts, as far as r goes.
+func (s *Service) DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error) {
 	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -401,6 +409,9 @@ func (s *Service) DeleteTodos(ctx context.Context, keys []calendarapi.Key) (cale
 		return "", err
 	}
 	if all, err = s.family(ctx, all); err != nil {
+		return "", err
+	}
+	if err := reaching(r, len(assigned(all)), len(all)); err != nil {
 		return "", err
 	}
 	var d draft

@@ -173,6 +173,18 @@ calendar-remind-day =
 
 calendar-ask-change = ¿Cuáles cambiar?
 calendar-ask-delete = ¿Cuáles eliminar?
+calendar-ask-delete-originals = ¿Eliminar también el original?
+calendar-delete-originals-note = { $count ->
+    [one] Esta tarea se le asignó en un documento o un chat. Al eliminarla se elimina allí el original, que no se puede recuperar.
+   *[other] { $count } de estas tareas se le asignaron en un documento o un chat. Al eliminarlas se eliminan allí los originales, que no se pueden recuperar.
+}
+calendar-delete-originals = Eliminar también allí
+calendar-ask-move-originals = ¿Mover y eliminar el original?
+calendar-move-originals-note = { $count ->
+    [one] Esta tarea se le asignó en un documento o un chat. Al moverla a otra lista se elimina allí el original, que no se puede recuperar.
+   *[other] { $count } de estas tareas se le asignaron en un documento o un chat. Al moverlas a otra lista se eliminan allí los originales, que no se pueden recuperar.
+}
+calendar-move-originals = Mover y eliminar allí
 calendar-scope-this = Solo este
 calendar-scope-later = Este y los siguientes
 calendar-scope-all = Todos

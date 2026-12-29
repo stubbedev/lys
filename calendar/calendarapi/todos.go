@@ -3,6 +3,9 @@ package calendarapi
 import (
 	"context"
 	"time"
+
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 // MaxTodos is how many todos are listed at once.
@@ -31,6 +34,8 @@ type Task struct {
 	Todo Todo
 	// Parent is the UID of the todo it is a part of, "" for none.
 	Parent string
+	// Assigned is where it was assigned to the user, zero for one of their own.
+	Assigned ical.Assignment
 	// Done is when it was done, 0 for not yet.
 	Done     int64
 	ReadOnly bool
@@ -42,6 +47,39 @@ type Place struct {
 	List   CalendarID
 	Parent string
 	After  int64
+}
+
+// Reach is how far a delete goes. Deleting a todo that was assigned to the user
+// deletes the original, in the document or the chat it is from, and no undo
+// brings that back.
+type Reach string
+
+const (
+	// Own is a delete of the user's own todos alone: ErrAssigned where any was
+	// assigned.
+	Own Reach = "own"
+	// Originals is one that the user agreed to with the originals.
+	Originals Reach = "originals"
+)
+
+// ReachOf is Originals for a delete that is to have them too.
+func ReachOf(originals bool) Reach {
+	if originals {
+		return Originals
+	}
+	return Own
+}
+
+// Parse reports whether the originals go too.
+func (r Reach) Parse() (originals bool, err error) {
+	switch r {
+	case Own:
+		return false, nil
+	case Originals:
+		return true, nil
+	default:
+		return false, dbusx.ErrInvalidArgs.Errorf("the reach %q: want %s or %s", r, Own, Originals)
+	}
 }
 
 // OpenTodos are the todos of a list that are not done, in its order; of every
@@ -92,12 +130,19 @@ func (c Client) SetDone(ctx context.Context, keys []Key, done bool) (Token, erro
 	return ask[Token](ctx, c, "check todos off", "SetDone", keys, done)
 }
 
-// PlaceTodo moves a todo, with its parts.
-func (c Client) PlaceTodo(ctx context.Context, k Key, to Place) (Changed, error) {
-	return ask[Changed](ctx, c, "move a todo", "PlaceTodo", k, to)
+// PlaceTodo moves a todo, with its parts. To another list is a delete from the
+// one it was in.
+func (c Client) PlaceTodo(ctx context.Context, k Key, to Place, r Reach) (Changed, error) {
+	return ask[Changed](ctx, c, "move a todo", "PlaceTodo", k, to, r)
+}
+
+// AssignedTodos are those of keys and of their parts that were assigned to the
+// user.
+func (c Client) AssignedTodos(ctx context.Context, keys []Key) ([]Task, error) {
+	return ask[[]Task](ctx, c, "look which todos were assigned", "AssignedTodos", keys)
 }
 
 // DeleteTodos deletes todos, with all their times and their parts.
-func (c Client) DeleteTodos(ctx context.Context, keys []Key) (Token, error) {
-	return ask[Token](ctx, c, "delete todos", "DeleteTodos", keys)
+func (c Client) DeleteTodos(ctx context.Context, keys []Key, r Reach) (Token, error) {
+	return ask[Token](ctx, c, "delete todos", "DeleteTodos", keys, r)
 }

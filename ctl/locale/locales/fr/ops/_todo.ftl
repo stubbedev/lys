@@ -39,6 +39,9 @@ todo-reopen = Remettre à faire une tâche faite
 ## delete
 todo-delete = Supprimer une tâche et ses parties
 todo-delete-confirm = Supprimer { $name } ?
+todo-delete-help = Une tâche qui vous a été attribuée dans un document ou une discussion n’est supprimée qu’avec --originals.
+todo-delete-originals = Supprimer aussi les originaux des tâches qui vous ont été attribuées dans un document ou une discussion, qui ne peuvent pas être rétablis
+todo-delete-originals-confirm = Supprimer { $name } et les originaux, dans les documents et discussions, de ce qui vous a été attribué ? Ils ne peuvent pas être rétablis.
 
 ## watch
 todo-watch = Afficher les tâches à faire, maintenant et quand elles changent

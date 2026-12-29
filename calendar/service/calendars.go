@@ -249,8 +249,9 @@ func (s *Service) restore(ctx context.Context, c store.Calendar) (undo, error) {
 // removed, for the user to change their mind.
 const removable = time.Minute
 
-// RemoveCalendar takes a calendar away. There is always one of lys' own.
-func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) (calendarapi.Token, error) {
+// RemoveCalendar takes a calendar away. There is always one of lys' own. What an
+// account has is deleted there, as far as r goes.
+func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) (calendarapi.Token, error) {
 	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -265,6 +266,11 @@ func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID)
 	}
 	if c.Kind == calendarapi.Online && c.ReadOnly || c.Kind == calendarapi.Contacts {
 		return "", calendarapi.ErrReadOnly
+	}
+	if c.Kind == calendarapi.Online {
+		if err := s.emptying(ctx, id, r); err != nil {
+			return "", err
+		}
 	}
 	back, err := s.remove(ctx, c)
 	if err != nil {

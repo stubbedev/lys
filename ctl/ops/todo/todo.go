@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/calendars"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 // Noun is `lysctl todo`.
@@ -46,6 +47,10 @@ type Todo struct {
 	Repeats  bool  `json:"repeats"`
 	// Parent is the uid of the todo it is a part of.
 	Parent string `json:"parent,omitempty"`
+	// Assigned is where it was assigned to you: "document", "chat" or "elsewhere".
+	Assigned ical.Origin `json:"assigned,omitempty"`
+	// Original is the address of the todo there.
+	Original string `json:"original,omitempty"`
 	// Done is when it was done.
 	Done *time.Time `json:"done"`
 
@@ -56,6 +61,7 @@ func describe(t calendarapi.Task, lists map[calendarapi.CalendarID]string) Todo 
 	out := Todo{
 		UID: t.UID, Summary: t.Todo.Summary, Description: t.Todo.Description, List: lists[t.List], AllDay: t.Todo.Due.Kind == calendarapi.Day,
 		Priority: t.Todo.Priority, Percent: t.Todo.Percent, Repeats: t.Todo.Rule != "", Parent: t.Parent, key: t.Key,
+		Assigned: t.Assigned.From, Original: t.Assigned.URL,
 	}
 	if due := t.Todo.Due.In(time.Local); !due.IsZero() {
 		out.Due = &due
@@ -266,22 +272,35 @@ func check(on op.Service[keeper], to bool) op.Operation {
 	})
 }
 
+type deleteParams struct {
+	Todo      string
+	Originals bool
+}
+
 func remove(on op.Service[keeper]) op.Operation {
-	return op.New(on, op.Spec[keeper, string, Todo]{
+	return op.New(on, op.Spec[keeper, deleteParams, Todo]{
 		Verb: "delete", Effect: op.Destructive,
 		Summary: locale.Key("todo-delete"),
-		Params:  func(name *string) []op.Param { return []op.Param{todoParam(on, name, open)} },
-		Confirm: func(name string) locale.Text { return locale.Say("todo-delete-confirm", named.Quoted(name)) },
-		Run: func(ctx context.Context, k keeper, name string) (Todo, error) {
+		Help:    locale.Key("todo-delete-help"),
+		Params: func(p *deleteParams) []op.Param {
+			return []op.Param{todoParam(on, &p.Todo, open), op.Flag("originals", &p.Originals, locale.Key("todo-delete-originals"))}
+		},
+		Confirm: func(p deleteParams) locale.Text {
+			if p.Originals {
+				return locale.Say("todo-delete-originals-confirm", named.Quoted(p.Todo))
+			}
+			return locale.Say("todo-delete-confirm", named.Quoted(p.Todo))
+		},
+		Run: func(ctx context.Context, k keeper, p deleteParams) (Todo, error) {
 			all, err := open(ctx, k)
 			if err != nil {
 				return Todo{}, err
 			}
-			t, err := one(all, name)
+			t, err := one(all, p.Todo)
 			if err != nil {
 				return Todo{}, err
 			}
-			_, err = k.DeleteTodos(ctx, []calendarapi.Key{t.key})
+			_, err = k.DeleteTodos(ctx, []calendarapi.Key{t.key}, calendarapi.ReachOf(p.Originals))
 			return t, err
 		},
 		View: Todo.line,

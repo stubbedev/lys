@@ -127,6 +127,8 @@ remote := client.Remote(lists[0].ID)
   after a lost answer. The notes end in characters that show nothing and tell it,
   until the task is recorded here: the next change takes them away, or else a
   request of its own in the same sync, 50 tasks at a time.
+- Google deletes the original of a task that a document or a chat assigned. Such
+  a todo says so in `Entry.Assigned`, and callers ask before they delete it.
 - Google does not promise to heed `If-Match`. The version is compared before each
   change, so one made by another client in that moment is lost.
 

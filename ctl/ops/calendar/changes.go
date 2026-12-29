@@ -110,21 +110,34 @@ func (r Removed) view() op.Document {
 	return op.Answer(op.Text(r.Name), op.Message(locale.Key("calendar-removed")))
 }
 
+type removeParams struct {
+	Calendar  string
+	Originals bool
+}
+
 func remove(on op.Service[agenda]) op.Operation {
-	return op.New(on, op.Spec[agenda, string, Removed]{
+	return op.New(on, op.Spec[agenda, removeParams, Removed]{
 		Verb: "remove", Effect: op.Destructive,
 		Summary: locale.Key("calendar-remove"),
 		Help:    locale.Key("calendar-remove-help"),
-		Params: func(name *string) []op.Param {
-			return []op.Param{completing(on, op.Arg("calendar", name, locale.Key("calendar-param-calendar")))}
+		Params: func(p *removeParams) []op.Param {
+			return []op.Param{
+				completing(on, op.Arg("calendar", &p.Calendar, locale.Key("calendar-param-calendar"))),
+				op.Flag("originals", &p.Originals, locale.Key("calendar-remove-originals")),
+			}
 		},
-		Confirm: func(name string) locale.Text { return locale.Say("calendar-remove-confirm", named.Quoted(name)) },
-		Run: func(ctx context.Context, a agenda, name string) (Removed, error) {
-			c, err := calendarCalled(ctx, a, name)
+		Confirm: func(p removeParams) locale.Text {
+			if p.Originals {
+				return locale.Say("calendar-remove-originals-confirm", named.Quoted(p.Calendar))
+			}
+			return locale.Say("calendar-remove-confirm", named.Quoted(p.Calendar))
+		},
+		Run: func(ctx context.Context, a agenda, p removeParams) (Removed, error) {
+			c, err := calendarCalled(ctx, a, p.Calendar)
 			if err != nil {
 				return Removed{}, err
 			}
-			return Removed{Name: c.Look.Name}, a.RemoveCalendar(ctx, c.ID)
+			return Removed{Name: c.Look.Name}, a.RemoveCalendar(ctx, c.ID, calendarapi.ReachOf(p.Originals))
 		},
 		View: Removed.view,
 	})

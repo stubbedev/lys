@@ -77,6 +77,8 @@ calendar-add-account = The account to make the calendar on, by its id
 calendar-remove = Remove a calendar
 calendar-remove-help = A calendar kept on this computer is deleted with its events, and one of an account is deleted on its server too. A folder and an address stay as they are.
 calendar-remove-confirm = Remove the calendar { $name }?
+calendar-remove-originals = Delete the originals too of todos that were assigned to you in a document or a chat, which no undo brings back
+calendar-remove-originals-confirm = Remove the calendar { $name }, and delete the originals in documents and chats of todos that were assigned to you? No undo brings those back.
 calendar-removed = Removed
 
 ## sync

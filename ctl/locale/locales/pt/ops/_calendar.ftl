@@ -77,6 +77,8 @@ calendar-add-account = A conta em que criar o calendário, pelo seu id
 calendar-remove = Remover um calendário
 calendar-remove-help = Um calendário guardado neste computador é eliminado com os seus eventos, e o de uma conta também no seu servidor. Uma pasta e um endereço ficam como estão.
 calendar-remove-confirm = Remover o calendário { $name }?
+calendar-remove-originals = Eliminar também os originais das tarefas que lhe foram atribuídas num documento ou numa conversa, que não podem ser recuperados
+calendar-remove-originals-confirm = Remover o calendário { $name } e eliminar os originais, em documentos e conversas, das tarefas que lhe foram atribuídas? Esses não podem ser recuperados.
 calendar-removed = Removido
 
 ## sync

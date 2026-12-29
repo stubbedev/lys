@@ -74,8 +74,8 @@ func (f *fakeAgenda) AddCalendar(_ context.Context, n calendarapi.NewCalendar) (
 	return "home", f.do("add", n.Kind, n.Name, n.Place+n.Account)
 }
 
-func (f *fakeAgenda) RemoveCalendar(_ context.Context, id calendarapi.CalendarID) error {
-	return f.do("remove", id)
+func (f *fakeAgenda) RemoveCalendar(_ context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error {
+	return f.do("remove", id, r)
 }
 
 func (f *fakeAgenda) Sync(context.Context) error { return f.do("sync") }
@@ -154,7 +154,8 @@ func TestCommands(t *testing.T) {
 		{args: []string{"add", "Home", "--folder", "/cal/home"}, did: "add ics-folder Home /cal/home", want: clitest.Outcome{Out: homeRecord}},
 		{args: []string{"add", "Home"}, did: "add local Home", want: clitest.Outcome{Out: homeRecord}},
 		{args: []string{"add", "Home", "--url", "https://a", "--account", "ann"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar add: a calendar is in one place: give a folder, an address or an account" + misused("add")}},
-		{args: []string{"remove", "work", "--yes"}, did: "remove work", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
+		{args: []string{"remove", "work", "--yes"}, did: "remove work own", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
+		{args: []string{"remove", "work", "--originals", "--yes"}, did: "remove work originals", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
 		{args: []string{"sync"}, did: "sync"},
 		{args: []string{"search", "den", "tist"}, did: "search den tist", want: clitest.Outcome{Out: dentistRow + againRow + retroRow}},
 		{args: []string{"new", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord}},

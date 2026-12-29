@@ -29,7 +29,7 @@ func (f *fakeReminders) OpenTodos(context.Context, calendarapi.CalendarID) ([]ca
 	return slices.Clone(f.open), f.err
 }
 
-func (f *fakeReminders) DeleteTodos(_ context.Context, keys []calendarapi.Key) (calendarapi.Token, error) {
+func (f *fakeReminders) DeleteTodos(_ context.Context, keys []calendarapi.Key, _ calendarapi.Reach) (calendarapi.Token, error) {
 	f.deleted = append(f.deleted, keys...)
 	return "", f.err
 }

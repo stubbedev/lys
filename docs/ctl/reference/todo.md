@@ -36,6 +36,8 @@ With `--json` it prints an array of objects:
 | `[].percent` | integer |
 | `[].repeats` | boolean |
 | `[].parent` | string, left out when empty |
+| `[].assigned` | string, left out when empty |
+| `[].original` | string, left out when empty |
 | `[].done` | string or null |
 
 ## search
@@ -64,6 +66,8 @@ With `--json` it prints an array of objects:
 | `[].percent` | integer |
 | `[].repeats` | boolean |
 | `[].parent` | string, left out when empty |
+| `[].assigned` | string, left out when empty |
+| `[].original` | string, left out when empty |
 | `[].done` | string or null |
 
 ## add
@@ -103,6 +107,8 @@ With `--json` it prints an object:
 | `percent` | integer |
 | `repeats` | boolean |
 | `parent` | string, left out when empty |
+| `assigned` | string, left out when empty |
+| `original` | string, left out when empty |
 | `done` | string or null |
 
 ## done
@@ -131,6 +137,8 @@ With `--json` it prints an object:
 | `percent` | integer |
 | `repeats` | boolean |
 | `parent` | string, left out when empty |
+| `assigned` | string, left out when empty |
+| `original` | string, left out when empty |
 | `done` | string or null |
 
 ## reopen
@@ -159,6 +167,8 @@ With `--json` it prints an object:
 | `percent` | integer |
 | `repeats` | boolean |
 | `parent` | string, left out when empty |
+| `assigned` | string, left out when empty |
+| `original` | string, left out when empty |
 | `done` | string or null |
 
 ## delete
@@ -169,12 +179,15 @@ Delete a todo and its parts. What it does cannot be undone. It may ask first, an
 lysctl todo delete TODO [OPTION]...
 ```
 
+A todo that was assigned to you in a document or a chat is only deleted with --originals.
+
 | Argument | Meaning |
 | --- | --- |
 | `TODO` | The name or the uid of a todo |
 
 | Option | Meaning |
 | --- | --- |
+| `--originals` | Delete the originals too of todos that were assigned to you in a document or a chat, which no undo brings back |
 | `-y, --yes` | Do it without asking |
 
 With `--json` it prints an object:
@@ -191,6 +204,8 @@ With `--json` it prints an object:
 | `percent` | integer |
 | `repeats` | boolean |
 | `parent` | string, left out when empty |
+| `assigned` | string, left out when empty |
+| `original` | string, left out when empty |
 | `done` | string or null |
 
 ## watch
@@ -215,6 +230,8 @@ With `--json` it prints for each value, on a line of its own, an array of object
 | `[].percent` | integer |
 | `[].repeats` | boolean |
 | `[].parent` | string, left out when empty |
+| `[].assigned` | string, left out when empty |
+| `[].original` | string, left out when empty |
 | `[].done` | string or null |
 
 </div>

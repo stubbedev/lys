@@ -45,6 +45,12 @@ says so the first time a list is given one of them.
 `lysctl calendar remove Holidays` takes one away. The files of a folder stay; a
 calendar on this computer or of an account is deleted with its events.
 
+A todo that a Google document or chat assigned to you is tied to the original
+there: deleting it, moving it to another list or removing its list deletes the
+original too, and undo does not bring that back. The Calendar window asks first,
+and `lysctl todo delete` and `lysctl calendar remove` refuse without
+`--originals`.
+
 ## Add an event from words
 
 ```sh

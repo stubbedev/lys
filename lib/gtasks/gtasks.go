@@ -138,7 +138,24 @@ type task struct {
 	Completed *time.Time `json:"completed"`
 	Updated   time.Time  `json:"updated"`
 	Deleted   bool       `json:"deleted"`
+	// Assignment is of a task that a document or a chat gave the user.
+	// Deleting that deletes the one there.
+	Assignment *assignment `json:"assignmentInfo"`
 }
+
+type assignment struct {
+	Surface surface `json:"surfaceType"`
+	Link    string  `json:"linkToTask"`
+}
+
+// surface is what an assigned task is from.
+type surface string
+
+const (
+	surfaceDocument surface = "DOCUMENT"
+	surfaceSpace    surface = "SPACE"
+	surfaceOther    surface = "CONTEXT_TYPE_UNSPECIFIED"
+)
 
 // The statuses of a task.
 const (
@@ -160,6 +177,9 @@ const product = "-//lys//gtasks//EN"
 // fieldNotes is the property that a task's marker is in as well.
 const fieldNotes = "notes"
 
+// fieldAssignment is the property that says where a task was assigned.
+const fieldAssignment = "assignmentInfo"
+
 // fields are what both a todo of a calendar and a task of Google's say.
 func (c *Client) fields() restsync.Fields[ical.Entry, task] {
 	return restsync.Fields[ical.Entry, task]{
@@ -170,6 +190,7 @@ func (c *Client) fields() restsync.Fields[ical.Entry, task] {
 		}),
 		{Write: writeStatus, Read: readStatus},
 		{Write: c.writeDue, Read: readDue},
+		{ReadOnly: true, Write: writeAssignment, Read: readAssignment},
 	}
 }
 
@@ -207,6 +228,36 @@ func readDue(e *ical.Entry, t task) error {
 	e.End = ical.Moment{}
 	if t.Due != nil {
 		e.End = ical.DayOf(t.Due.UTC())
+	}
+	return nil
+}
+
+// writeAssignment is where a todo was assigned as Google says it, which it is
+// never told.
+func writeAssignment(e ical.Entry) (restsync.Props, error) {
+	a := assignment{Surface: surfaceOther, Link: e.Assigned.URL}
+	switch e.Assigned.From {
+	case "":
+		return restsync.Props{fieldAssignment: nil}, nil
+	case ical.OriginDocument:
+		a.Surface = surfaceDocument
+	case ical.OriginChat:
+		a.Surface = surfaceSpace
+	}
+	return restsync.Props{fieldAssignment: a}, nil
+}
+
+func readAssignment(e *ical.Entry, t task) error {
+	e.Assigned = ical.Assignment{}
+	if t.Assignment == nil {
+		return nil
+	}
+	e.Assigned = ical.Assignment{From: ical.OriginOther, URL: t.Assignment.Link}
+	switch t.Assignment.Surface {
+	case surfaceDocument:
+		e.Assigned.From = ical.OriginDocument
+	case surfaceSpace:
+		e.Assigned.From = ical.OriginChat
 	}
 	return nil
 }

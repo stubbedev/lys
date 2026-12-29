@@ -39,6 +39,9 @@ todo-reopen = Voltar a pôr por fazer uma tarefa feita
 ## delete
 todo-delete = Eliminar uma tarefa com as suas partes
 todo-delete-confirm = Eliminar { $name }?
+todo-delete-help = Uma tarefa que lhe foi atribuída num documento ou numa conversa só é eliminada com --originals.
+todo-delete-originals = Eliminar também os originais das tarefas que lhe foram atribuídas num documento ou numa conversa, que não podem ser recuperados
+todo-delete-originals-confirm = Eliminar { $name } e os originais, em documentos e conversas, do que lhe foi atribuído? Esses não podem ser recuperados.
 
 ## watch
 todo-watch = Mostrar as tarefas por fazer, agora e quando mudarem

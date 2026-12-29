@@ -173,6 +173,18 @@ calendar-remind-day =
 
 calendar-ask-change = Change which of them?
 calendar-ask-delete = Delete which of them?
+calendar-ask-delete-originals = Delete the original too?
+calendar-delete-originals-note = { $count ->
+    [one] This todo was assigned to you in a document or a chat. Deleting it deletes the original there, which undo does not bring back.
+   *[other] { $count } of these todos were assigned to you in a document or a chat. Deleting them deletes the originals there, which undo does not bring back.
+}
+calendar-delete-originals = Delete there too
+calendar-ask-move-originals = Move and delete the original?
+calendar-move-originals-note = { $count ->
+    [one] This todo was assigned to you in a document or a chat. Moving it to another list deletes the original there, which undo does not bring back.
+   *[other] { $count } of these todos were assigned to you in a document or a chat. Moving them to another list deletes the originals there, which undo does not bring back.
+}
+calendar-move-originals = Move and delete there
 calendar-scope-this = Only This One
 calendar-scope-later = This and Later Ones
 calendar-scope-all = All of Them

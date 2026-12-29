@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
@@ -74,7 +75,33 @@ func (f *fakeCalendar) ChangeTodo(_ context.Context, k calendarapi.Key, s calend
 	return calendarapi.Changed{Key: k, Undo: undo}, nil
 }
 
-func (f *fakeCalendar) PlaceTodo(_ context.Context, k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, error) {
+// assigned are the todos of keys and their parts that were assigned.
+func (f *fakeCalendar) assigned(keys []calendarapi.Key) []calendarapi.Task {
+	uids := map[string]bool{}
+	for _, t := range f.todos {
+		if slices.Contains(keys, t.Key) {
+			uids[t.UID] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(f.todos), func(t calendarapi.Task) bool {
+		return t.Assigned.From == "" || !uids[t.UID] && !uids[t.Parent]
+	})
+}
+
+func (f *fakeCalendar) reaching(keys []calendarapi.Key, r calendarapi.Reach) error {
+	if r == calendarapi.Own && len(f.assigned(keys)) > 0 {
+		return calendarapi.ErrAssigned
+	}
+	return nil
+}
+
+func (f *fakeCalendar) AssignedTodos(_ context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.assigned(keys), f.call("AssignedTodos", len(keys))
+}
+
+func (f *fakeCalendar) PlaceTodo(_ context.Context, k calendarapi.Key, to calendarapi.Place, r calendarapi.Reach) (calendarapi.Changed, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.call("PlaceTodo", to.List); err != nil {
@@ -84,16 +111,21 @@ func (f *fakeCalendar) PlaceTodo(_ context.Context, k calendarapi.Key, to calend
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
+	if to.List != f.todos[at].List {
+		if err := f.reaching([]calendarapi.Key{k}, r); err != nil {
+			return calendarapi.Changed{}, err
+		}
+	}
 	undo, t := f.before(), f.todos[at]
 	f.todos = slices.Delete(f.todos, at, at+1)
 	f.put(t, to)
 	return calendarapi.Changed{Key: k, Undo: undo}, nil
 }
 
-func (f *fakeCalendar) DeleteTodos(_ context.Context, keys []calendarapi.Key) (calendarapi.Token, error) {
+func (f *fakeCalendar) DeleteTodos(_ context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.call("DeleteTodos", len(keys)); err != nil {
+	if err := errors.Join(f.call("DeleteTodos", len(keys)), f.reaching(keys, r)); err != nil {
 		return "", err
 	}
 	undo := f.before()

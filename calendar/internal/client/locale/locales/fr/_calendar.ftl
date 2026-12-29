@@ -173,6 +173,18 @@ calendar-remind-day =
 
 calendar-ask-change = Lesquels modifier ?
 calendar-ask-delete = Lesquels supprimer ?
+calendar-ask-delete-originals = Supprimer aussi l’original ?
+calendar-delete-originals-note = { $count ->
+    [one] Cette tâche vous a été attribuée dans un document ou une discussion. La supprimer y supprime l’original, qui ne peut pas être rétabli.
+   *[other] { $count } de ces tâches vous ont été attribuées dans un document ou une discussion. Les supprimer y supprime les originaux, qui ne peuvent pas être rétablis.
+}
+calendar-delete-originals = Supprimer là-bas aussi
+calendar-ask-move-originals = Déplacer et supprimer l’original ?
+calendar-move-originals-note = { $count ->
+    [one] Cette tâche vous a été attribuée dans un document ou une discussion. La déplacer vers une autre liste y supprime l’original, qui ne peut pas être rétabli.
+   *[other] { $count } de ces tâches vous ont été attribuées dans un document ou une discussion. Les déplacer vers une autre liste y supprime les originaux, qui ne peuvent pas être rétablis.
+}
+calendar-move-originals = Déplacer et supprimer là-bas
 calendar-scope-this = Seulement celui-ci
 calendar-scope-later = Celui-ci et les suivants
 calendar-scope-all = Tous

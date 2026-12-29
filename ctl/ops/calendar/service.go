@@ -23,7 +23,7 @@ type agenda interface {
 	Now() time.Time
 	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error)
-	RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) error
+	RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error
 	Sync(ctx context.Context) error
 	// Between is every occurrence overlapping [from, until), by start, without
 	// its description, link and attendees.
@@ -62,8 +62,8 @@ func (s service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (ca
 	return added.ID, err
 }
 
-func (s service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) error {
-	_, err := s.client.RemoveCalendar(ctx, id)
+func (s service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error {
+	_, err := s.client.RemoveCalendar(ctx, id, r)
 	return err
 }
 

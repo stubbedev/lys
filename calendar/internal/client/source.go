@@ -33,8 +33,9 @@ type Todos interface {
 	DoneTodos(ctx context.Context, list calendarapi.CalendarID, before calendarapi.Task, limit uint32) ([]calendarapi.Task, error)
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
 	ChangeTodo(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, from, to calendarapi.Todo) (calendarapi.Changed, error)
-	PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, error)
-	DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error)
+	PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place, r calendarapi.Reach) (calendarapi.Changed, error)
+	AssignedTodos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
+	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
 }
 

@@ -77,6 +77,8 @@ calendar-add-account = Het account om de agenda op te maken, bij zijn id
 calendar-remove = Verwijder een agenda
 calendar-remove-help = Een agenda op deze computer wordt met zijn afspraken verwijderd, en een van een account ook op de server. Een map en een adres blijven zoals ze zijn.
 calendar-remove-confirm = De agenda { $name } verwijderen?
+calendar-remove-originals = Verwijder ook de originelen van taken die je in een document of een chat zijn toegewezen; die zijn niet terug te halen
+calendar-remove-originals-confirm = De agenda { $name } verwijderen, met de originelen in documenten en chats van taken die je zijn toegewezen? Die zijn niet terug te halen.
 calendar-removed = Verwijderd
 
 ## sync

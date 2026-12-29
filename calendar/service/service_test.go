@@ -281,7 +281,7 @@ func TestBirthdaysAreACalendarOfTheirOwnOnceThereIsOne(t *testing.T) {
 		if len(got) != 1 || !got[0].ReadOnly || got[0].ForEvents || got[0].Look.Name != "Birthdays" || shown() != "Bea Ada" {
 			t.Fatalf("%+v with %q", got, shown())
 		}
-		if _, err := w.RemoveCalendar(ctx, got[0].ID); !errors.Is(err, calendarapi.ErrReadOnly) {
+		if _, err := w.RemoveCalendar(ctx, got[0].ID, calendarapi.Own); !errors.Is(err, calendarapi.ErrReadOnly) {
 			t.Errorf("removing it: %v", err)
 		}
 		w.knows()
@@ -781,19 +781,19 @@ func TestTodosAreOrderedPartedAndCheckedOff(t *testing.T) {
 		w.want("added", open(), "/a /c /b")
 		b1 := add("b1", calendarapi.Place{Parent: b.UID})
 		add("b2", calendarapi.Place{Parent: b.UID, After: b1.Key.Entry})
-		moved := check[calendarapi.Changed](t)(w.PlaceTodo(ctx, b.Key, calendarapi.Place{}))
+		moved := check[calendarapi.Changed](t)(w.PlaceTodo(ctx, b.Key, calendarapi.Place{}, calendarapi.Own))
 		if got := open(); !strings.HasPrefix(strings.ReplaceAll(strings.ReplaceAll(got, "b/b1 ", ""), "b/b2 ", ""), "/b /a /c") {
 			t.Errorf("moved first: %s", got)
 		}
 		check[calendarapi.Token](t)(w.Undo(ctx, moved.Undo))
 		for range 14 {
-			check[calendarapi.Changed](t)(w.PlaceTodo(ctx, b.Key, calendarapi.Place{After: a.Key.Entry}))
-			check[calendarapi.Changed](t)(w.PlaceTodo(ctx, c.Key, calendarapi.Place{After: a.Key.Entry}))
+			check[calendarapi.Changed](t)(w.PlaceTodo(ctx, b.Key, calendarapi.Place{After: a.Key.Entry}, calendarapi.Own))
+			check[calendarapi.Changed](t)(w.PlaceTodo(ctx, c.Key, calendarapi.Place{After: a.Key.Entry}, calendarapi.Own))
 		}
 		if got := strings.Join(slices.DeleteFunc(strings.Fields(open()), func(s string) bool { return !strings.HasPrefix(s, "/") }), " "); got != "/a /c /b" {
 			t.Errorf("moved until there was no room: %s", got)
 		}
-		if _, err := w.PlaceTodo(ctx, b.Key, calendarapi.Place{Parent: b1.UID}); err == nil {
+		if _, err := w.PlaceTodo(ctx, b.Key, calendarapi.Place{Parent: b1.UID}, calendarapi.Own); err == nil {
 			t.Error("a todo became a part of its part")
 		}
 
@@ -812,7 +812,7 @@ func TestTodosAreOrderedPartedAndCheckedOff(t *testing.T) {
 			t.Errorf("undone: %s", open())
 		}
 
-		deleted := check[calendarapi.Token](t)(w.DeleteTodos(ctx, []calendarapi.Key{b.Key}))
+		deleted := check[calendarapi.Token](t)(w.DeleteTodos(ctx, []calendarapi.Key{b.Key}, calendarapi.Own))
 		w.want("deleted with its parts", open(), "/a /c")
 		check[calendarapi.Token](t)(w.Undo(ctx, deleted))
 		if got := len(strings.Fields(open())); got != 5 {
@@ -871,9 +871,9 @@ func TestAFileGoesInOnceAndComesOutWhole(t *testing.T) {
 			}
 			w.want("imported", w.shows(), "3T09a 3T09a 4T09b 4T09b 5T09b 5T09b")
 		}
-		check[calendarapi.Token](t)(w.RemoveCalendar(ctx, all[0].ID))
+		check[calendarapi.Token](t)(w.RemoveCalendar(ctx, all[0].ID, calendarapi.Own))
 		w.want("the copy alone", w.shows(), "3T09a 4T09b 5T09b")
-		if _, err := w.RemoveCalendar(ctx, other.ID); err == nil {
+		if _, err := w.RemoveCalendar(ctx, other.ID, calendarapi.Own); err == nil {
 			t.Error("the last calendar of lys' own was removed")
 		}
 		if _, err := w.Import(ctx, "", []byte("no")); !errors.Is(err, calendarapi.ErrNoCalendar) {
@@ -1138,14 +1138,14 @@ func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
 		if s.names["/a"] != "Crew" {
 			t.Errorf("the server calls it %q", s.names["/a"])
 		}
-		token := check[calendarapi.Token](t)(w.RemoveCalendar(ctx, c.ID))
+		token := check[calendarapi.Token](t)(w.RemoveCalendar(ctx, c.ID, calendarapi.Own))
 		w.pass(30 * time.Second)
 		check[calendarapi.Token](t)(w.Undo(ctx, token))
 		w.pass(5 * time.Minute)
 		if len(s.removed) != 0 || team().ID != c.ID {
 			t.Errorf("a removal that was undone took %v", s.removed)
 		}
-		check[calendarapi.Token](t)(w.RemoveCalendar(ctx, c.ID))
+		check[calendarapi.Token](t)(w.RemoveCalendar(ctx, c.ID, calendarapi.Own))
 		w.pass(5 * time.Minute)
 		if !slices.Equal(s.removed, []string{"/a"}) || team().ID != "" {
 			t.Errorf("removed: %v", s.removed)

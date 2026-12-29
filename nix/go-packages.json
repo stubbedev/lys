@@ -4264,6 +4264,7 @@
       "ctl/ops/internal/calendars",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
+      "lib/ical",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -10275,6 +10276,7 @@
       "fmt",
       "net/http",
       "net/url",
+      "slices",
       "strconv",
       "strings",
       "time"
@@ -10821,6 +10823,7 @@
       "context",
       "errors",
       "fmt",
+      "maps",
       "slices",
       "time"
     ],
@@ -10837,7 +10840,8 @@
   "lib/itemsync/itemsynctest": {
     "imports": [
       "lib/backoff",
-      "lib/itemsync"
+      "lib/itemsync",
+      "lib/itemsync/remote"
     ],
     "external": [
       "cmp",
@@ -10885,6 +10889,7 @@
     ],
     "external": [
       "context",
+      "fmt",
       "sync"
     ],
     "testImports": [

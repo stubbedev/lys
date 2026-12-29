@@ -39,6 +39,9 @@ todo-reopen = Take back that a todo is done
 ## delete
 todo-delete = Delete a todo and its parts
 todo-delete-confirm = Delete { $name }?
+todo-delete-help = A todo that was assigned to you in a document or a chat is only deleted with --originals.
+todo-delete-originals = Delete the originals too of todos that were assigned to you in a document or a chat, which no undo brings back
+todo-delete-originals-confirm = Delete { $name }, and the originals in documents and chats of what was assigned to you? No undo brings those back.
 
 ## watch
 todo-watch = Print the todos that are not done, now and when they change

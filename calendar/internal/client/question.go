@@ -11,9 +11,11 @@ import (
 )
 
 // question is what has to be asked before an event changes: which times of
-// one that repeats, and whether to tell the guests of one that has some.
+// one that repeats, whether to tell the guests of one that has some, and
+// whether to do what note says comes of it.
 type question struct {
 	title string
+	note  string
 	// verb is what a change of an event that does not repeat is agreed to by.
 	verb   string
 	scopes []calendarapi.Scope
@@ -43,7 +45,7 @@ func hasToTell(d calendarapi.Details, now []calendarapi.Guest) bool {
 // settle asks q beside at, once, and does it as was answered; without an
 // answer it is given up.
 func (c *Client) settle(q question, at widget.Boundser, do func(calendarapi.Scope, calendarapi.Tell), give func()) {
-	if len(q.scopes) == 0 && !q.guests {
+	if len(q.scopes) == 0 && !q.guests && q.note == "" {
 		do(calendarapi.All, calendarapi.TellNobody)
 		return
 	}
@@ -54,6 +56,12 @@ func (c *Client) settle(q question, at widget.Boundser, do func(calendarapi.Scop
 	name := widget.NewLabel(cfg.Face(styling.Body), q.title, 0)
 	name.AddClass(css.Heading)
 	card.Append(name, false)
+	if q.note != "" {
+		note := widget.NewLabel(cfg.Face(styling.Body), q.note, 0)
+		note.SetWrap(true)
+		note.AddClass("calendar-question-note")
+		card.Append(note, false)
+	}
 	tell := calendarapi.TellNobody
 	if q.guests {
 		tell = calendarapi.TellGuests

@@ -22,7 +22,7 @@ type keeper interface {
 	Todos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
 	QuickTodo(ctx context.Context, to calendarapi.Place, words, language string) (calendarapi.Changed, error)
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
-	DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error)
+	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
 	Changes(ctx context.Context) (<-chan struct{}, func() error, error)
 }
 
