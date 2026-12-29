@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -36,6 +37,15 @@ func scaleOr1(size config.Size) string {
 	return "1"
 }
 
+// floatingShadow is how strong the shadow under what floats in a window is: a
+// light ground shows it more.
+func floatingShadow(on tokens.Lightness) float32 {
+	if on == tokens.Light {
+		return 0.2
+	}
+	return 0.3
+}
+
 // ThemeCSS is the runtime theme block: the :root custom properties for
 // the palette, the dropdown surface, fonts, scales, the bar-button pixel
 // overrides, and the rounding tokens. The caller passes the result of
@@ -61,6 +71,7 @@ func ThemeCSS(p config.Palette, general config.GeneralConfig, bar config.BarConf
 	decl("--palette-yellow", p.Yellow)
 	decl("--palette-green", p.Green)
 	decl("--palette-blue", p.Blue)
+	decl("--shadow-color-floating", hexToRGBA("#000000", floatingShadow(lightnessOf(p.Bg))))
 	decl("--dropdown-surface", hexToRGBA(p.Surface, dropdownOpacity))
 	b.WriteString("\n")
 	decl("--cfg-font-sans", `"`+general.FontSans+`"`)

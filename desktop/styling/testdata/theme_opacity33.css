@@ -9,6 +9,7 @@
     --palette-yellow: #df8e1d;
     --palette-green: #40a02b;
     --palette-blue: #1e66f5;
+    --shadow-color-floating: rgba(0, 0, 0, 0.20);
     --dropdown-surface: rgba(230, 233, 239, 0.33);
 
     --cfg-font-sans: "Inter";

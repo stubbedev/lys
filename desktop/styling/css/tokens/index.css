@@ -32,7 +32,7 @@
   --shadow-xs: 0 2px 4px var(--shadow-color);
   --shadow-sm: 0 2px 8px var(--shadow-color);
   --shadow: 0 8px 32px var(--shadow-color);
-  --shadow-floating: 0 6px 24px var(--shadow-color-soft);
+  --shadow-floating: 0 6px 24px var(--shadow-color-floating);
   --shadow-lg: 0 12px 48px var(--shadow-color);
   --focus-ring-width: 2px;
   --duration-super-fast: 75ms;

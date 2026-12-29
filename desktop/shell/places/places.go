@@ -77,6 +77,14 @@ func (cfg Config[K]) sign(s Sign) widget.Widget {
 	return nil
 }
 
+// signed has a sign in the column that all of them share.
+func signed(sign widget.Widget) widget.Widget {
+	column := widget.NewBox(widget.Row, 0, 0)
+	column.AddClass("place-sign")
+	column.AppendAligned(sign, false, widget.AlignCenter)
+	return column
+}
+
 // Config is what Places are made of.
 type Config[K comparable] struct {
 	widgets.Metrics
@@ -274,13 +282,13 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 		said += ", " + r.Said
 	}
 	if sign := cfg.sign(r.Sign); sign != nil {
-		end.AppendAligned(sign, false, widget.AlignCenter)
+		end.AppendAligned(signed(sign), false, widget.AlignCenter)
 	}
 	if r.Mark != "" {
 		mark := cfg.Icon(r.Mark)
 		mark.AddClass("place-mark")
 		mark.SetTooltip(r.Why)
-		end.AppendAligned(mark, false, widget.AlignCenter)
+		end.AppendAligned(signed(mark), false, widget.AlignCenter)
 	}
 	if r.Why != "" {
 		line.SetTooltip(r.Why)

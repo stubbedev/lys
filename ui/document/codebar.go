@@ -54,6 +54,8 @@ type CodeBar struct {
 func (p *page) strip(language, source string) (*widget.Box, *widget.Button) {
 	b := widget.NewBox(widget.Row, 0, 0)
 	b.AddClass(p.class + "-code-bar")
+	pad := p.platePad()
+	b.SetPadding(render.Insets{Top: pad / 2, Right: pad, Bottom: 0, Left: pad})
 	name := widget.NewLabel(widget.TextFace{Font: p.font, Px: math.Round(p.px * barScale)}, language, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	b.AppendAligned(name, true, widget.AlignCenter)

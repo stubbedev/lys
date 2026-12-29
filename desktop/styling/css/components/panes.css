@@ -35,6 +35,11 @@
   color: var(--status-error);
 }
 
+.place-sign {
+  min-width: calc(1rem * var(--global-scale));
+  justify-content: center;
+}
+
 .place-busy {
   min-width: calc(0.875rem * var(--global-scale));
 }

@@ -205,6 +205,7 @@ window.agents-client {
   background-color: color-mix(in srgb, var(--fg-default) 4%, transparent);
 }
 
+.agents-chat-code-bar,
 .agents-chat-diff .head,
 .agents-patch .head {
   padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
@@ -212,6 +213,7 @@ window.agents-client {
   font-family: var(--font-sans);
 }
 
+.agents-chat-code-bar label,
 .agents-chat-diff .subject,
 .agents-patch .subject {
   color: var(--fg-muted);
@@ -284,22 +286,19 @@ window.agents-client {
   opacity: 0;
 }
 
+.agents-chat-code-bar .agents-chat-code-button,
 .agents-chat-diff .agents-chat-code-button,
 .agents-chat-code:hover .agents-chat-code-button,
 .agents-chat-code-button:focus {
   opacity: 1;
 }
 
-.agents-chat-code {
+.agents-chat-code-body {
   padding: var(--space-sm) var(--space-md);
 }
 
 .agents-chat-failed-text {
   color: var(--status-error);
-}
-
-.agents-chat-code-bar {
-  color: var(--fg-muted);
 }
 
 .agents-chat-code-button {

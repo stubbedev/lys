@@ -224,27 +224,30 @@ func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.B
 	if p.codeClass != "" {
 		lines.AddClass(p.codeClass)
 	}
-	b := widget.NewBox(widget.Column, 0, 0)
+	b, body := widget.NewBox(widget.Column, 0, 0), widget.NewBox(widget.Column, 0, p.platePad())
 	b.AddClass(p.class + "-code")
-	pad := int(math.Round(p.px / 2))
-	b.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad})
+	body.AddClass(p.class + "-code-body")
 	var button *widget.Button
 	switch {
 	case p.codeBar.Run == nil:
-		b.Append(lines, true)
+		body.Append(lines, true)
 	case c.language == "":
 		button = p.copyButton(c.source)
-		b.Append(widget.NewOverlay().Append(lines).AppendAligned(button, widget.AlignEnd, widget.AlignStart), true)
+		body.Append(widget.NewOverlay().Append(lines).AppendAligned(button, widget.AlignEnd, widget.AlignStart), true)
 	default:
 		var bar *widget.Box
 		bar, button = p.strip(c.language, c.source)
 		b.Append(bar, false)
-		b.Append(lines, true)
+		body.Append(lines, true)
 	}
-	p.leaveFocus(b, lines)
+	b.Append(body, true)
+	p.leaveFocus(b, body, lines)
 	widget.SetParents(p, b)
 	return b, button
 }
+
+// platePad is the space around the code in a plate.
+func (p *page) platePad() int { return int(math.Round(p.px / 2)) }
 
 func (p *page) setDocument(d *Document) {
 	p.stopFold()
