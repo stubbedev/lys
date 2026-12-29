@@ -52,23 +52,32 @@ var (
 	ErrTooLarge     = body.ErrTooLarge
 )
 
-// MediaType is the type a part is sent as, its parameters left out. The zero
-// one is that of bytes of which nothing is known.
-type MediaType struct{ name string }
+// MediaType is the type a part is sent as, its parameters left out, but for
+// the method of a calendar, which is what has a reader take it for an
+// invitation or an answer (RFC 6047 section 2.4). The zero one is that of
+// bytes of which nothing is known.
+type MediaType struct{ name, method string }
 
 // ParseMediaType reads the type s names, "" being the zero one.
 func ParseMediaType(s string) (MediaType, error) {
 	if s == "" {
 		return MediaType{}, nil
 	}
-	name, _, err := mime.ParseMediaType(s)
+	name, params, err := mime.ParseMediaType(s)
 	if err != nil {
 		return MediaType{}, fmt.Errorf("media type %q: %w", s, err)
 	}
 	if !strings.Contains(name, "/") {
 		return MediaType{}, fmt.Errorf("media type %q: want a type and a subtype", s)
 	}
-	return MediaType{name: name}, nil
+	media := MediaType{name: name}
+	if name == mediatype.Calendar {
+		media.method = params["method"]
+	}
+	if strings.IndexFunc(media.method, func(r rune) bool { return r < 'A' || r > 'Z' }) >= 0 {
+		return MediaType{}, fmt.Errorf("media type %q: no method of a calendar", s)
+	}
+	return media, nil
 }
 
 func (m MediaType) String() string { return cmp.Or(m.name, mediatype.Bytes) }
@@ -461,7 +470,11 @@ func (w *writer) attachment(a Attachment) {
 // file writes the fields naming a file's type, name and disposition.
 func (w *writer) file(a Attachment, disposition string) {
 	name := envelope.FileName(a.Name)
-	w.field("Content-Type", named(a.Type.String(), "name", name))
+	media := named(a.Type.String(), "name", name)
+	if a.Type.method != "" {
+		media += "; charset=utf-8; method=" + a.Type.method
+	}
+	w.field("Content-Type", media)
 	w.field("Content-Disposition", named(disposition, "filename", name))
 }
 
