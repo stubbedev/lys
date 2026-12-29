@@ -1,6 +1,8 @@
 // Package mediatype is the media types that lys's packages name.
 package mediatype
 
+import "strings"
+
 // The types of files that are not regular, as shared-mime-info calls them.
 const (
 	Directory   = "inode/directory"
@@ -148,3 +150,6 @@ const MailtoLink = "x-scheme-handler/mailto"
 
 // WebcalLink is the type by which an app says that it opens webcal: links.
 const WebcalLink = "x-scheme-handler/webcal"
+
+// IsImage reports a type of pictures.
+func IsImage(t string) bool { return strings.HasPrefix(t, strings.TrimSuffix(AnyImage, "*")) }

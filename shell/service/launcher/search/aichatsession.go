@@ -539,7 +539,7 @@ func (s *aiChatSession) partActions(p conversation.Part) []Action {
 		return takeOut(p.Text)
 	case conversation.Link:
 		link := []Action{copyAction(shelllocale.T("launcher-action-copy-url"), p.Address)}
-		if s.ai.open == nil || !opensFromChat(p.Address) {
+		if s.ai.open == nil || !urischeme.FromStranger(p.Address) {
 			return link
 		}
 		return append([]Action{s.openAction(p.Address)}, link...)
@@ -559,13 +559,4 @@ func (s *aiChatSession) openAction(target string) Action {
 		}
 		return Close{}
 	}}
-}
-
-// opensFromChat reports a link a model may have the user open: one to the
-// web or to write a mail, never to a file or a program.
-func opensFromChat(link string) bool {
-	link = strings.ToLower(link)
-	return slices.ContainsFunc([]string{urischeme.HTTP, urischeme.HTTPS, urischeme.Mailto}, func(scheme string) bool {
-		return strings.HasPrefix(link, scheme)
-	})
 }

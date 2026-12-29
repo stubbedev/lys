@@ -19,3 +19,14 @@ func TestCutTakesASchemeInAnyCaseAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestALinkOfAStrangerOpensNoFileAndNoProgram(t *testing.T) {
+	for link, want := range map[string]bool{
+		"https://lys.dev": true, "HTTP://lys.dev": true, "mailto:a@b": true,
+		"file:///etc/hosts": false, "/bin/true": false, "tel:1": false, "webcal://a": false, "": false,
+	} {
+		if FromStranger(link) != want {
+			t.Errorf("FromStranger(%q) is not %t", link, want)
+		}
+	}
+}

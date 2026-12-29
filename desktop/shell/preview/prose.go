@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
 
@@ -159,11 +160,17 @@ func ProsePath(home, destination string) string {
 	return filepath.Clean(destination)
 }
 
+// PictureURL is the data URL of a picture of a media type, which DataPicture
+// reads.
+func PictureURL(mediaType string, data []byte) string {
+	return urischeme.Data + mediaType + urischeme.Base64 + "," + base64.StdEncoding.EncodeToString(data)
+}
+
 // DataPicture is the bytes of the picture a message holds itself, by the
 // data URL destination.
 func DataPicture(destination string) ([]byte, bool) {
 	kind, data, ok := strings.Cut(destination, ",")
-	if !ok || !strings.HasPrefix(kind, "data:image/") || !strings.HasSuffix(kind, ";base64") {
+	if !ok || !strings.HasPrefix(kind, urischeme.Picture) || !strings.HasSuffix(kind, urischeme.Base64) {
 		return nil, false
 	}
 	out, err := base64.StdEncoding.DecodeString(data)

@@ -37,10 +37,7 @@ func (p Photo) Data() ([]byte, error) {
 	return data, nil
 }
 
-const (
-	imageType  = "image/"
-	base64Mark = ";base64"
-)
+const imageType = "image/"
 
 func photoOf(l contentline.Line) Photo {
 	v := strings.TrimSpace(l.Value)
@@ -53,7 +50,7 @@ func photoOf(l contentline.Line) Photo {
 	}
 	inline, ok := urischeme.Cut(v, urischeme.Data)
 	head, data, _ := strings.Cut(inline, ",")
-	if !ok || len(head) < len(base64Mark) || !strings.EqualFold(head[len(head)-len(base64Mark):], base64Mark) {
+	if !ok || len(head) < len(urischeme.Base64) || !strings.EqualFold(head[len(head)-len(urischeme.Base64):], urischeme.Base64) {
 		return Photo{Type: mediaType, URL: v}
 	}
 	mediaType, _, _ = strings.Cut(head, ";")
@@ -65,7 +62,7 @@ func (p Photo) line(version Version) contentline.Line {
 	l := contentline.Line{Name: propPhoto, Value: p.URL}
 	switch {
 	case version == V4 && p.URL == "":
-		l.Value = urischeme.Data + p.Type + base64Mark + "," + p.encoded
+		l.Value = urischeme.Data + p.Type + urischeme.Base64 + "," + p.encoded
 	case version == V4:
 		if p.Type != "" {
 			l = l.WithParam(paramMediaType, p.Type)

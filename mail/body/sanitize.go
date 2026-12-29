@@ -33,9 +33,6 @@ var controls = map[atom.Atom]bool{atom.Input: true, atom.Button: true, atom.Sele
 
 var fetched = map[string]bool{"src": true, "background": true, "poster": true, "lowsrc": true, "dynsrc": true}
 
-// pictureData begins the address of a picture written in the HTML itself.
-const pictureData = urischeme.Data + "image/"
-
 // fragment begins the address of a part of the document itself.
 const fragment = "#"
 
@@ -103,7 +100,7 @@ func (s *sanitizer) link(v string) (string, bool) {
 
 func (s *sanitizer) resource(v string) (string, bool) {
 	v = strings.TrimSpace(v)
-	if hasPrefixFold(v, []string{pictureData}) {
+	if hasPrefixFold(v, []string{urischeme.Picture}) {
 		return v, true
 	}
 	if cid, ok := s.located.cid(v); ok {
