@@ -28,10 +28,10 @@ type placedEvent struct {
 	place columnPlace
 }
 
-func (b *timeBody) load(view func(Event, eventPiece) *eventView) {
-	b.placed = b.placed[:0]
+// load places the events of a page by the clock.
+func (b *timeBody) load(page int, view func(Event, eventPiece) *eventView) {
 	for day := range b.grid.days {
-		b.loadDay(day, view)
+		b.loadDay(page*b.grid.days+day, view)
 	}
 }
 
@@ -99,9 +99,10 @@ func (b *timeBody) Measure(axis Axis, forSize int) Sizes {
 }
 
 // canShift lets a scroll move the hours' pixels, but while a drag draws
-// over them, which follows the pointer rather than the hours.
+// over them, which follows the pointer rather than the hours, or a swipe
+// moves the days.
 func (b *timeBody) canShift() bool {
-	return !b.arrangeStale && len(b.grid.ghosts) == 0 && b.last.movesWhole()
+	return !b.arrangeStale && len(b.grid.ghosts) == 0 && !b.grid.swipe.around && b.last.movesWhole()
 }
 
 // laysOutAlone keeps an event coming or going from laying the grid out
@@ -173,6 +174,10 @@ func (b *timeBody) ownInk() (Widget, render.Insets, bool) {
 	return b, render.UniformInsets(atScale(timeGridHead)), true
 }
 
+func (b *timeBody) damageClip() (render.Rect, bool, bool) {
+	return b.grid.daysRect(b.bounds), b.grid.swipe.around, false
+}
+
 func (*timeBody) clearOver(*DamageCollector, Widget, render.Rect) bool { return true }
 
 // HitTest implements Widget: the grid takes the pointer.
@@ -192,7 +197,8 @@ func (b *timeBody) pieceAt(p Point) *eventView {
 func (b *timeBody) nowAt() (day, y int, ok bool) {
 	at := slotOf(b.grid.shown, b.grid.zone)
 	day = daysBetween(b.grid.first, at.day)
-	return day, b.bounds.Y + b.grid.offsetOf(at.minute), day >= 0 && day < b.grid.days
+	from, to := b.grid.daysInView()
+	return day, b.bounds.Y + b.grid.offsetOf(at.minute), day >= from && day < to
 }
 
 // oweNow owes the line of now and its time a repaint.
@@ -207,12 +213,15 @@ func (b *timeBody) oweNow() {
 func (b *timeBody) Paint(cv *render.Canvas) {
 	g, th := b.grid, Current()
 	hair := max(1, atScale(1))
-	for i := range g.days {
+	prev := b.clipDays(cv)
+	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
 		g.parts.paintWeekend(cv, g.first.AddDays(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
 		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, th.Border)
 	}
+	cv.PopClip(prev)
 	b.paintHours(cv)
+	prev = b.clipDays(cv)
 	b.paintNowLine(cv)
 	for _, p := range b.placed {
 		PaintChild(cv, p.view)
@@ -224,6 +233,16 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 			PaintChild(cv, gh.view)
 		}
 	}
+	cv.PopClip(prev)
+}
+
+// clipDays keeps the days off the hours beside them while a swipe moves
+// them.
+func (b *timeBody) clipDays(cv *render.Canvas) render.Rect {
+	if !b.grid.swipe.around {
+		return cv.PushClip(b.bounds)
+	}
+	return cv.PushClip(b.grid.daysRect(b.bounds))
 }
 
 // halfHours is how high an hour is at scale 1 from which its half has a
@@ -235,7 +254,8 @@ func (b *timeBody) paintHours(cv *render.Canvas) {
 	hair := max(1, atScale(1))
 	x := b.bounds.X + g.gutter
 	col := g.parts.hours.foreground(th.TextMuted)
-	_, now, today := b.nowAt()
+	day, now, today := b.nowAt()
+	today = today && floorDiv(day, g.days) == g.nearPage()
 	for h := range 24 {
 		y := b.bounds.Y + g.offsetOf(h*hourMinutes)
 		if h > 0 {
@@ -255,6 +275,9 @@ func (b *timeBody) paintHours(cv *render.Canvas) {
 			}
 			b.paintLabel(cv, label, z, y, col)
 		}
+	}
+	if today {
+		b.paintLabel(cv, b.now, len(b.labels)-1, now, b.nowInk())
 	}
 }
 
@@ -283,7 +306,9 @@ func (b *timeBody) paintNowLine(cv *render.Canvas) {
 		return
 	}
 	g, col := b.grid, b.nowInk()
-	cv.FillRect(render.Rect{X: b.bounds.X + g.gutter, Y: line.Y + line.H/4, W: b.bounds.W - g.gutter, H: line.H / 2}, scaleAlpha(col, 0.4))
+	day, _, _ := b.nowAt()
+	x := g.column(floorDiv(day, g.days) * g.days).x
+	cv.FillRect(render.Rect{X: x, Y: line.Y + line.H/4, W: g.daysW(), H: line.H / 2}, scaleAlpha(col, 0.4))
 	cv.FillRect(line, col)
 }
 
@@ -297,15 +322,14 @@ func (b *timeBody) paintNowIn(cv *render.Canvas, v *eventView) {
 	v.paintAroundText(cv, line, b.nowInk())
 }
 
-// paintNowMark draws the dot the line of now starts from, and the time.
+// paintNowMark draws the dot the line of now starts from.
 func (b *timeBody) paintNowMark(cv *render.Canvas) {
 	line, ok := b.nowLine()
 	if !ok {
 		return
 	}
-	dot, mid, col := atScale(eventDotSize), line.Y+line.H/2, b.nowInk()
-	cv.RoundedRect(render.Rect{X: line.X - dot/2, Y: mid - dot/2, W: dot, H: dot}, dot/2, col)
-	b.paintLabel(cv, b.now, len(b.labels)-1, mid, col)
+	dot, mid := atScale(eventDotSize), line.Y+line.H/2
+	cv.RoundedRect(render.Rect{X: line.X - dot/2, Y: mid - dot/2, W: dot, H: dot}, dot/2, b.nowInk())
 }
 
 // paintCursor rings the time the keyboard is at while it acts on no event

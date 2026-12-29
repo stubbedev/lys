@@ -1,8 +1,8 @@
 package widget
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -387,8 +387,8 @@ func TestWhatTheLaneLeavesOutIsPressedByAssistiveTechnology(t *testing.T) {
 
 func TestTheFoldedLaneShowsPartOfAnEventWhereItIsTheOnlyOneLeftOut(t *testing.T) {
 	d := &diary{}
-	for i, days := range []EventDays{{october(19), october(20)}, {october(19), october(20)}, {october(19), october(21)}, {october(19), october(19)}} {
-		d.events = append(d.events, Event{ID: EventID(fmt.Sprint(i)), Title: fmt.Sprint(i), When: days})
+	for i, days := range []EventDays{{october(19), october(20)}, {october(19), october(20)}, {october(19), october(21)}, {october(19), october(19)}, {october(22), october(22)}, {october(23), october(23)}, {october(24), october(24)}, {october(25), october(25)}} {
+		d.events = append(d.events, Event{ID: EventID(strconv.Itoa(i)), Title: strconv.Itoa(i), When: days})
 	}
 	s, g, _ := newGridStage(t, d, 7)
 	if len(g.more) != 1 || g.more[0].day != october(19) || g.more[0].text != "2 more" {
@@ -397,6 +397,11 @@ func TestTheFoldedLaneShowsPartOfAnEventWhereItIsTheOnlyOneLeftOut(t *testing.T)
 	last := slices.IndexFunc(g.lane, func(l laneEvent) bool { return l.shows == laneFolded })
 	if last < 0 || g.lane[last].span != (dateSpan{october(20), october(20)}) || !g.lane[last].view.before {
 		t.Fatalf("the lane shows %+v folded, want Tuesday of one", g.lane)
+	}
+	for _, l := range g.lane {
+		if later := !l.span.first.Before(october(22)); later && !l.view.Visible() {
+			t.Errorf("%v shows nothing of %q, which has the lane to itself", l.span.first, l.view.event.ID)
+		}
 	}
 	g.SetLaneOpen(true)
 	s.frame()
@@ -503,6 +508,85 @@ func TestOtherDaysKeepTheHourInSight(t *testing.T) {
 	s.frame()
 	if _, after := g.scroll.Offset(); after != before {
 		t.Errorf("scrolled to %d, want %d as before", after, before)
+	}
+}
+
+func TestASwipeTurnsThePage(t *testing.T) {
+	const frame = 16 * time.Millisecond
+	for _, tc := range []struct {
+		name  string
+		days  int
+		moves []Point
+		// rests is whether the fingers rest before they lift.
+		rests bool
+		want  Date
+	}{
+		{"past the middle", 7, []Point{{X: 300}, {X: 300, Y: 20}}, true, october(26)},
+		{"back past the middle", 7, []Point{{X: -300}, {X: -300}}, true, october(12)},
+		{"short of the middle", 7, []Point{{X: 100}, {X: 100}}, true, october(19)},
+		{"flicked", 7, []Point{{X: 20}, {X: 20}, {X: 20}}, false, october(26)},
+		{"flicked back again", 7, []Point{{X: 500}, {X: -30}, {X: -30}, {X: -30}}, false, october(19)},
+		{"by a day", 1, []Point{{X: 300}, {X: 300}}, true, october(22)},
+		{"along the hours", 7, []Point{{X: 2, Y: 30}, {X: 600}}, true, october(19)},
+	} {
+		for name, motion := range map[string]anim.Motion{"full": anim.MotionFull, "reduced": anim.MotionReduced} {
+			t.Run(tc.name+" with motion "+name, func(t *testing.T) {
+				c := pinAnimClock(t)
+				c.clock.SetMotion(motion)
+				g := newDiaryGrid(t, monthDiary(t), tc.days)
+				start, _ := g.Days()
+				var heard []Date
+				g.OnDays = func(first Date) { heard = append(heard, first) }
+				s := newStage(t, c.clock, g, 1000, 640)
+				s.router.Move(middle(g.scroll.view))
+				for _, by := range tc.moves {
+					s.router.AxisPixels(float64(by.X), float64(by.Y), 0)
+					s.frame()
+					c.tick(c.now().Add(frame))
+				}
+				if tc.rests {
+					c.tick(c.now().Add(time.Second))
+				}
+				if first, _ := g.Days(); first != start || len(heard) != 0 {
+					t.Fatalf("the page turned to %v with the fingers down", first)
+				}
+				turning := g.swipe.off != 0
+				s.router.AxisEnd()
+				if moving := g.swipe.around; moving != (turning && motion.Travels()) {
+					t.Errorf("the days glide on: %v", moving)
+				}
+				c.tick(c.now().Add(time.Second))
+				s.frame()
+				if first, days := g.Days(); first != tc.want || days != tc.days || g.swipe.around || g.swipe.off != 0 {
+					t.Errorf("settles on %d days from %v, %v px on, want %v", days, first, g.swipe.off, tc.want)
+				}
+				if turned := tc.want != start; turned != (len(heard) == 1) || turned && heard[0] != tc.want {
+					t.Errorf("heard %v, want %v", heard, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func TestDaysFollowTheFingersAndLandUnderAPress(t *testing.T) {
+	c := pinAnimClock(t)
+	g := newDiaryGrid(t, monthDiary(t), 7)
+	s := newStage(t, c.clock, g, 1000, 640)
+	before, _ := g.EventBounds("gym")
+	s.router.Move(middle(g.scroll.view))
+	s.router.AxisPixels(600, 0, 0)
+	s.frame()
+	if after, _ := g.EventBounds("gym"); after.X != before.X-600 {
+		t.Errorf("the gym went from %d to %d, want 600 back", before.X, after.X)
+	}
+	if next, ok := g.EventBounds("sprint-42"); !ok || next.Intersect(g.Bounds()).Empty() {
+		t.Error("the next week is out of sight")
+	}
+	s.router.AxisEnd()
+	s.press(middle(g.scroll.view), 0)
+	s.release(middle(g.scroll.view))
+	if first, _ := g.Days(); first != october(26) || g.swipe.around || g.cursor.day.Before(first) {
+		t.Errorf("a press on days still moving finds them from %v, the keyboard on %v", first, g.cursor.day)
 	}
 }
 

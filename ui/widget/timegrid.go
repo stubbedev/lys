@@ -49,7 +49,8 @@ const (
 // and of its edge resizes it; Alt copies, Shift snaps to 5 minutes rather
 // than 15, Escape puts it back, and the hours scroll while a drag rests
 // at their edge. A click selects, a double click opens or creates, the
-// circle of a task checks it off. Ctrl and the wheel, or a pinch, zoom.
+// circle of a task checks it off. Ctrl and the wheel, or a pinch, zoom,
+// and two fingers across swipe to the days before or after.
 //
 // Keyboard: the arrows walk the time and the days, with Shift drawing a
 // range Enter creates; with Ctrl they walk the events, and with Alt they
@@ -72,7 +73,7 @@ type TimeGrid struct {
 
 	events []Event
 	lane   []laneEvent
-	rows   int
+	rows   pageRows
 	more   []*eventMore
 	views  map[eventPiece]*eventView
 
@@ -94,8 +95,10 @@ type TimeGrid struct {
 
 	last  arrangement
 	pinch float64
+	swipe gridSwipe
 
-	// OnDays hears the grid move on to other days by the keyboard.
+	// OnDays hears the grid move on to other days by the keyboard or a
+	// swipe.
 	OnDays func(first Date)
 	// OnZoom hears an hour's new height.
 	OnZoom func(hour float64)
@@ -110,6 +113,12 @@ type laneEvent struct {
 	// shows is when it does.
 	shows laneShows
 }
+
+// pageRows is how many rows of whole days a page has: the one shown, the
+// next and, last, the one before.
+type pageRows [3]int
+
+func (p *pageRows) of(page int) *int { return &p[(page+len(p))%len(p)] }
 
 // laneShows is when an event of the lane shows as it folds.
 type laneShows uint8
@@ -151,6 +160,7 @@ func (g *TimeGrid) SetDays(first Date, days int) {
 	if first == g.first && days == g.days {
 		return
 	}
+	g.dropSwipe()
 	at := min(max(0, daysBetween(g.first, g.cursor.day)), days-1)
 	g.first, g.days = first, days
 	g.cursor.day = first.AddDays(at)
@@ -238,13 +248,14 @@ func (g *TimeGrid) settleFold() {
 	}
 	g.fold.SetAccessibleName(name)
 	g.fold.SetAccessibleExpansion(ExpansionOf(g.unfolded))
-	g.fold.SetVisible(g.rows > timeGridLane)
+	g.fold.SetVisible(*g.rows.of(0) > timeGridLane)
 }
 
 // reload implements deckHost.
 func (g *TimeGrid) reload() {
 	g.stopDrag()
-	g.events = g.load(g.first, g.span().last)
+	days := g.loadedDays()
+	g.events = g.load(days.first, days.last)
 	g.keepSelected()
 	stale := g.views
 	g.views = make(map[eventPiece]*eventView, len(stale))
@@ -259,8 +270,14 @@ func (g *TimeGrid) reload() {
 		g.views[key] = v
 		return v
 	}
-	g.loadLane(view)
-	g.body.load(view)
+	for _, m := range g.more {
+		clearParents(m)
+	}
+	g.lane, g.more, g.body.placed = g.lane[:0], nil, g.body.placed[:0]
+	for _, page := range g.swipe.pages() {
+		g.loadLane(page, view)
+		g.body.load(page, view)
+	}
 	for _, v := range stale {
 		if v == g.hovered {
 			g.hovered = nil
@@ -275,42 +292,41 @@ func (g *TimeGrid) reload() {
 	g.Invalidate()
 }
 
-func (g *TimeGrid) loadLane(view func(Event, eventPiece) *eventView) {
-	g.lane = g.lane[:0]
-	shown := g.span()
+// loadLane places the whole days of a page in rows of their own.
+func (g *TimeGrid) loadLane(page int, view func(Event, eventPiece) *eventView) {
+	from, shown := len(g.lane), g.page(page)
 	piece := func(e Event, days dateSpan, row int, shows laneShows) laneEvent {
 		v := view(e, eventPiece{e.ID, days.first, eventBar, shows == laneFolded})
 		v.goesOn(days, g.zone)
 		return laneEvent{view: v, span: days, row: row, shows: shows}
 	}
 	for _, e := range g.events {
-		if g.inLaneOf(e) {
-			g.lane = append(g.lane, piece(e, eventDays(e.When, g.zone).within(shown), 0, laneOpen))
+		if days := eventDays(e.When, g.zone); g.inLaneOf(e) && days.meets(shown) {
+			g.lane = append(g.lane, piece(e, days.within(shown), 0, laneOpen))
 		}
 	}
-	slices.SortStableFunc(g.lane, func(a, b laneEvent) int { return compareDates(a.span, b.span) })
-	spans := make([]dateSpan, len(g.lane))
-	for i, l := range g.lane {
+	lane := g.lane[from:]
+	slices.SortStableFunc(lane, func(a, b laneEvent) int { return compareDates(a.span, b.span) })
+	spans := make([]dateSpan, len(lane))
+	for i, l := range lane {
 		spans[i] = l.span
 	}
 	rows := packRows(spans)
-	g.rows = 0
+	high := 0
 	for i, row := range rows {
-		g.lane[i].row = row
-		g.rows = max(g.rows, row+1)
+		lane[i].row = row
+		high = max(high, row+1)
 	}
-	folded, more := foldRows(spans, rows, g.first, g.days, timeGridLane)
+	*g.rows.of(page) = high
+	folded, more := foldRows(spans, rows, shown.first, g.days, timeGridLane)
 	for _, run := range folded {
-		if whole := &g.lane[run.at]; run.days == whole.span && run.row == whole.row {
+		if whole := &g.lane[from+run.at]; run.days == whole.span && run.row == whole.row {
 			whole.shows = laneAlways
 			continue
 		}
-		g.lane = append(g.lane, piece(g.lane[run.at].view.event, run.days, run.row, laneFolded))
+		g.lane = append(g.lane, piece(lane[run.at].view.event, run.days, run.row, laneFolded))
 	}
-	for _, m := range g.more {
-		clearParents(m)
-	}
-	g.more = newEventMores(&g.eventDeck, g.first, more, g.showMore)
+	g.more = append(g.more, newEventMores(&g.eventDeck, shown.first, more, g.showMore)...)
 }
 
 // inLaneOf reports whether e stands in the lane of whole days.
@@ -417,15 +433,14 @@ func (g *TimeGrid) minuteAt(y int) int {
 
 // column is day i's column across, in the tree's coordinates.
 func (g *TimeGrid) column(i int) horizontal {
-	x0 := g.bounds.X + g.gutter
-	w := max(0, g.bounds.W-g.gutter)
-	x := x0 + i*w/g.days
-	return horizontal{x, x0 + (i+1)*w/g.days - x}
+	x0, w := g.bounds.X+g.gutter-int(g.swipe.off), g.daysW()
+	x := x0 + floorDiv(i*w, g.days)
+	return horizontal{x, x0 + floorDiv((i+1)*w, g.days) - x}
 }
 
 // dayAt is the shown day nearest x.
 func (g *TimeGrid) dayAt(x int) Date {
-	w := max(1, g.bounds.W-g.gutter)
+	w := max(1, g.daysW())
 	i := (x - g.bounds.X - g.gutter) * g.days / w
 	return g.first.AddDays(min(max(0, i), g.days-1))
 }
@@ -438,9 +453,22 @@ func (g *TimeGrid) laneRow() int {
 	return face.Font.Shape("lg", face.Px).LineHeight() + 2*atScale(eventPadY) + atScale(timeGridGap)
 }
 
-// laneRoom is how many rows the open lane shows in a grid h high.
-func (g *TimeGrid) laneRoom(h int) int {
-	return min(max(g.rows, timeGridLane), max(timeGridLane, h/2/g.laneRow()))
+// laneRoom is how many of rows the open lane shows in a grid h high.
+func (g *TimeGrid) laneRoom(rows, h int) int {
+	return min(max(1, rows), max(timeGridLane, h/2/g.laneRow()))
+}
+
+// laneHeight is the height of the lane in a grid h high: that of the page
+// shown, on its way to that of the page a swipe brings in.
+func (g *TimeGrid) laneHeight(h int) int {
+	high := func(page int) float64 {
+		rows := *g.rows.of(page)
+		folded, open := min(max(1, rows), timeGridLane), g.laneRoom(rows, h)
+		return float64(folded) + float64(float64(open-folded)*g.opened)
+	}
+	part, page := g.swiped()
+	rows := high(0) + float64((high(page)-high(0))*part)
+	return int(float64(rows*float64(g.laneRow()))+0.5) + 2*atScale(timeGridGap)
 }
 
 // Measure implements Widget: a day needs a narrow column, and the hours
@@ -468,12 +496,10 @@ func (g *TimeGrid) Arrange(r render.Rect) {
 	g.node.Arrange(r)
 	g.headH = atScale(timeGridHead)
 	row := g.laneRow()
-	folded := min(max(1, g.rows), timeGridLane)
-	open := min(max(1, g.rows), g.laneRoom(r.H))
-	g.laneH = folded*row + int(float64(float64((open-folded)*row)*g.opened)+0.5) + 2*atScale(timeGridGap)
+	g.laneH = g.laneHeight(r.H)
 	top := r.Y + g.headH + g.laneH
 	setParents(g, g.scroll, g.fold)
-	g.arrangeLane(open)
+	g.arrangeLane(g.laneRoom(slices.Max(g.rows[:]), r.H))
 	side := row
 	ArrangeOwn(g.fold, render.Rect{X: r.X + g.gutter - side - atScale(timeGridGap), Y: top - side - atScale(timeGridGap), W: side, H: side})
 	view := render.Rect{X: r.X, Y: top, W: r.W, H: max(0, r.Y+r.H-top)}
@@ -609,13 +635,15 @@ func (g *TimeGrid) Paint(cv *render.Canvas) {
 	paintBoxBehind(cv, v, g.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, 0))
 	hair := max(1, atScale(1))
 	top := g.bounds.Y + g.headH + g.laneH
-	for i := range g.days {
+	prev := cv.PushClip(g.daysRect(g.bounds))
+	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
 		g.paintHead(cv, g.first.AddDays(i), render.Rect{X: c.x, Y: g.bounds.Y, W: c.w, H: g.headH})
 		cv.FillRect(render.Rect{X: c.x, Y: g.bounds.Y + g.headH, W: hair, H: g.laneH}, th.Border)
 	}
+	cv.PopClip(prev)
 	g.paintGutter(cv)
-	prev := cv.PushClip(render.Rect{X: g.bounds.X, Y: g.bounds.Y + g.headH, W: g.bounds.W, H: g.laneH})
+	prev = cv.PushClip(g.daysRect(render.Rect{Y: g.bounds.Y + g.headH, H: g.laneH}))
 	for _, l := range g.lane {
 		PaintChild(cv, l.view)
 	}
@@ -666,7 +694,7 @@ func (g *TimeGrid) paintGutter(cv *render.Canvas) {
 // showMore shows the events the folded lane leaves out of day: the lane
 // opens, or the day does where it has not room for them all.
 func (g *TimeGrid) showMore(day Date) {
-	if g.laneRoom(g.bounds.H) < g.rows && g.OnOpenDay != nil {
+	if rows := *g.rows.of(0); g.laneRoom(rows, g.bounds.H) < rows && g.OnOpenDay != nil {
 		g.OnOpenDay(day)
 		return
 	}
@@ -697,11 +725,20 @@ func (g *TimeGrid) pieceAt(p Point) *eventView {
 // ScrollBy implements ScrollHandler.
 func (g *TimeGrid) ScrollBy(dx, dy int) { g.scroll.ScrollBy(dx, dy) }
 
-// ScrollPixels implements PixelScroller.
-func (g *TimeGrid) ScrollPixels(dx, dy float64) { g.scroll.ScrollPixels(dx, dy) }
+// ScrollPixels implements PixelScroller: fingers across swipe to other
+// days, and along scroll the hours.
+func (g *TimeGrid) ScrollPixels(dx, dy float64) {
+	if !g.swipeBy(dx, dy) {
+		g.scroll.ScrollPixels(dx, dy)
+	}
+}
 
 // ScrollEnd implements ScrollEnder.
-func (g *TimeGrid) ScrollEnd() { g.scroll.ScrollEnd() }
+func (g *TimeGrid) ScrollEnd() {
+	if !g.swipeEnd() {
+		g.scroll.ScrollEnd()
+	}
+}
 
 func (g *TimeGrid) listensScroll() bool { return true }
 
@@ -769,6 +806,7 @@ func (g *TimeGrid) TooltipText() string { return hoverTitle(g.hovered, g.tooltip
 func (g *TimeGrid) TooltipAnchor() render.Rect { return hoverAnchor(g.hovered, g.bounds) }
 
 func (g *TimeGrid) detach() {
+	g.landSwipe()
 	g.stopDrag()
 	g.tick.Stop()
 }

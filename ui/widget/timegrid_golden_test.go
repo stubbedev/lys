@@ -19,6 +19,15 @@ func TestGoldenTimeGrid(t *testing.T) {
 			NewGolden(t, g, shot.name, goldenTheme(shot.th), size(shot.th, 520, 560), goldenFocus(g))
 		})
 	}
+	for _, shot := range bothPalettes("timegrid-swipe") {
+		withTheme(t, shot.th, func() {
+			g := newDiaryGrid(t, monthDiary(t), weekDays)
+			NewGolden(t, g, shot.name, goldenTheme(shot.th), size(shot.th, 1000, 420), goldenAfterArrange(func() {
+				g.ScrollPixels(380, 0)
+				g.Arrange(g.Bounds())
+			}))
+		})
+	}
 	for _, shot := range bothPalettes("timegrid-drag") {
 		withTheme(t, shot.th, func() {
 			g := newDiaryGrid(t, weekDiary(t), 3)

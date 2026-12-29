@@ -116,6 +116,12 @@ func (g *TimeGrid) arrangeGhosts() {
 	}
 }
 
+// PressAt implements PressAter: days still moving land under it.
+func (g *TimeGrid) PressAt(p Point) {
+	g.landSwipe()
+	g.dragDeck.PressAt(p)
+}
+
 // ClickAt implements Clicker: it selects the event under p, checks a task
 // off by its circle, opens a day by its name, and unfolds the lane by
 // what it leaves out.
@@ -166,6 +172,7 @@ func (g *TimeGrid) KeyAction(a KeyAction, mods Mods) {
 	if !IsEnabled(g) {
 		return
 	}
+	g.landSwipe()
 	switch {
 	case a == KeyDismiss:
 		g.ConsumeEscape()
@@ -260,10 +267,10 @@ func (g *TimeGrid) timeKey(a KeyAction) {
 		g.ask(g.hourFrom(g.cursor))
 		return
 	case KeyPriorPage:
-		g.page(-1)
+		g.pageBy(-1)
 		return
 	case KeyNextPage:
-		g.page(1)
+		g.pageBy(1)
 		return
 	}
 	if to, ok := g.stepped(a, keyStep); ok {
@@ -296,7 +303,7 @@ func (g *TimeGrid) stepped(a KeyAction, minutes int) (slotTime, bool) {
 	return to, true
 }
 
-func (g *TimeGrid) page(dir int) {
+func (g *TimeGrid) pageBy(dir int) {
 	x, y := g.scroll.Offset()
 	g.scroll.scrollTo(x, y+dir*g.scroll.viewH*3/4)
 	g.cursor.minute = min(max(0, g.cursor.minute+dir*g.minutesIn(g.scroll.viewH*3/4)), dayMinutes-keyStep)
@@ -311,14 +318,11 @@ func (g *TimeGrid) minutesIn(px int) int {
 func (g *TimeGrid) moveCursor(to slotTime) {
 	shown := g.span()
 	if to.day.Before(shown.first) || shown.last.Before(to.day) {
-		by := g.days
+		page := 1
 		if to.day.Before(shown.first) {
-			by = -g.days
+			page = -1
 		}
-		g.SetDays(g.first.AddDays(by), g.days)
-		if g.OnDays != nil {
-			g.OnDays(g.first)
-		}
+		g.goTo(g.page(page).first)
 	}
 	g.cursor = to
 	g.revealSpan(clockSpan{to.minute, min(dayMinutes, to.minute+keyStep)})
