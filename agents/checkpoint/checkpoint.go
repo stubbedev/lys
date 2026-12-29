@@ -5,16 +5,13 @@
 package checkpoint
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -414,11 +411,11 @@ func (s Store) Restore(ctx context.Context, at string, id, now ID) (Restored, er
 	if err := s.whole(changes, kept, held); err != nil {
 		return Restored{}, err
 	}
-	root, err := os.OpenRoot(at)
+	dir, err := openRoot(at)
 	if err != nil {
 		return Restored{}, fmt.Errorf("put back the files of %s: %w", at, err)
 	}
-	defer func() { _ = root.Close() }()
+	defer func() { _ = dir.Close() }()
 	// What is new goes first, as a file may stand where a directory was.
 	slices.SortStableFunc(changes, func(a, b Change) int {
 		switch {
@@ -436,9 +433,9 @@ func (s Store) Restore(ctx context.Context, at string, id, now ID) (Restored, er
 		}
 		var did bool
 		if c.New {
-			did, err = remove(root, held[c.Path])
+			did, err = dir.withdraw(held[c.Path])
 		} else {
-			did, err = s.write(root, kept[c.Path], held[c.Path])
+			did, err = s.write(dir, kept[c.Path], held[c.Path])
 		}
 		switch {
 		case err != nil:
@@ -472,114 +469,6 @@ func (s Store) whole(changes []Change, kept, held map[string]entry) error {
 		}
 	}
 	return nil
-}
-
-// asKept reports whether path still is what held says, nothing for the zero
-// entry.
-func asKept(root *os.Root, path string, held entry) (bool, error) {
-	none := held == entry{}
-	for i, c := range path {
-		if c != filepath.Separator {
-			continue
-		}
-		info, err := root.Lstat(path[:i])
-		if errors.Is(err, fs.ErrNotExist) {
-			return none, nil
-		}
-		if err != nil || !info.IsDir() {
-			return false, err
-		}
-	}
-	info, err := root.Lstat(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return none, nil
-	case err != nil || none:
-		return false, err
-	case held.Link != "":
-		if info.Mode().Type() != fs.ModeSymlink {
-			return false, nil
-		}
-		to, err := root.Readlink(path)
-		return to == held.Link, err
-	case !info.Mode().IsRegular() || info.Mode().Perm() != held.Mode || info.Size() != held.Size:
-		return false, nil
-	case held.Stamp != "" && stampOf(info) == held.Stamp:
-		return true, nil
-	}
-	content, err := root.ReadFile(path)
-	return err == nil && Digest(content) == held.Hash, err
-}
-
-// remove deletes a file and the directories it leaves empty, false when it is
-// not as held says.
-func remove(root *os.Root, held entry) (bool, error) {
-	if ok, err := asKept(root, held.Path, held); err != nil || !ok {
-		return false, err
-	}
-	if err := root.Remove(held.Path); err != nil {
-		return false, err
-	}
-	prune(root, filepath.Dir(held.Path))
-	return true, nil
-}
-
-// prune deletes dir and those above it that are empty.
-func prune(root *os.Root, dir string) {
-	for ; dir != "."; dir = filepath.Dir(dir) {
-		if root.Remove(dir) != nil {
-			return
-		}
-	}
-}
-
-// temporary is what the name of a file begins with until it is whole.
-const temporary = ".lys-restored-"
-
-// write puts e in place of what held says is there, the zero entry for
-// nothing. It is false when something else is.
-func (s Store) write(root *os.Root, e, held entry) (bool, error) {
-	if ok, err := asKept(root, e.Path, held); err != nil || !ok {
-		return false, err
-	}
-	dir := filepath.Dir(e.Path)
-	if err := root.MkdirAll(dir, 0o755); err != nil {
-		return false, err
-	}
-	at := filepath.Join(dir, temporary+rand.Text())
-	var err error
-	if e.Link != "" {
-		err = root.Symlink(e.Link, at)
-	} else {
-		err = s.writeFile(root, at, e)
-	}
-	var ok bool
-	if err == nil {
-		ok, err = asKept(root, e.Path, held)
-	}
-	if ok && err == nil {
-		if err = root.Rename(at, e.Path); err == nil {
-			return true, nil
-		}
-	}
-	err = errors.Join(err, root.RemoveAll(at))
-	if held == (entry{}) {
-		prune(root, dir)
-	}
-	return false, err
-}
-
-func (s Store) writeFile(root *os.Root, at string, e entry) error {
-	content, err := s.get(e.Hash)
-	if err != nil {
-		return err
-	}
-	file, err := root.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(file, bytes.NewReader(content))
-	return errors.Join(err, file.Chmod(e.Mode), file.Close())
 }
 
 // Sweep deletes what is in none of ids, and is how many bytes stay.

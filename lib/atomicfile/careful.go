@@ -1,7 +1,6 @@
 package atomicfile
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,21 +10,40 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// RenameNew renames from to to, and fails with fs.ErrExist where something
-// is there already.
-func RenameNew(from, to string) error {
-	return renameWith(from, to, unix.RENAME_NOREPLACE)
+// Dir renames what is in one directory.
+type Dir struct {
+	fd     int
+	rename func(fd int, from, to string, flags uint) error
 }
 
-// Exchange puts what is at each of two paths at the other, at once.
-func Exchange(a, b string) error { return renameWith(a, b, unix.RENAME_EXCHANGE) }
+// InDir is the open directory dir, for as long as it is open.
+func InDir(dir *os.File) Dir { return Dir{fd: int(dir.Fd()), rename: renameIn} }
 
-func renameWith(from, to string, flags uint) error {
-	if err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, flags); err != nil {
+// anywhere takes paths for the names in it.
+func anywhere() Dir { return Dir{fd: unix.AT_FDCWD, rename: renameIn} }
+
+func renameIn(fd int, from, to string, flags uint) error {
+	if err := unix.Renameat2(fd, from, fd, to, flags); err != nil {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}
 	return nil
 }
+
+func (d Dir) remove(name string) error {
+	if err := unix.Unlinkat(d.fd, name, 0); err != nil {
+		return &os.PathError{Op: "remove", Path: name, Err: err}
+	}
+	return nil
+}
+
+// RenameNew renames from to to, and fails with fs.ErrExist where something
+// is there already.
+func RenameNew(from, to string) error {
+	return anywhere().rename(unix.AT_FDCWD, from, to, unix.RENAME_NOREPLACE)
+}
+
+// Exchange puts what is at each of two paths at the other, at once.
+func Exchange(a, b string) error { return anywhere().rename(unix.AT_FDCWD, a, b, unix.RENAME_EXCHANGE) }
 
 // unsupported reports a file system that knows no flags of a rename, as
 // network ones do not.
@@ -33,40 +51,106 @@ func unsupported(err error) bool {
 	return errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP)
 }
 
-type rename func(from, to string) error
+// PutNew renames tmp to name, and fails with fs.ErrExist where something is
+// there already. When it fails, tmp stays.
+func (d Dir) PutNew(tmp, name string) error {
+	err := d.rename(d.fd, tmp, name, unix.RENAME_NOREPLACE)
+	if !unsupported(err) {
+		return err
+	}
+	return d.claim(tmp, name)
+}
+
+// claim renames tmp to name once it has made name itself.
+func (d Dir) claim(tmp, name string) error {
+	fd, err := unix.Openat(d.fd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return &os.PathError{Op: "open", Path: name, Err: err}
+	}
+	if err := errors.Join(unix.Close(fd), d.rename(d.fd, tmp, name, 0)); err != nil {
+		return errors.Join(err, d.remove(name))
+	}
+	return nil
+}
+
+// Swap puts tmp, which holds ours, in place of name if that holds was, and
+// deletes that. Whatever else it holds, up to the very moment it is replaced,
+// stays, and false is returned. Either way there is no tmp any more. Read
+// tells what a name holds.
+func Swap[C comparable](d Dir, tmp, name string, was, ours C, read func(name string) (C, error)) (bool, error) {
+	put, expected := ours, was
+	for swapped := true; ; swapped = false {
+		err := d.rename(d.fd, tmp, name, unix.RENAME_EXCHANGE)
+		if swapped && unsupported(err) {
+			return replaceHeld(d, tmp, name, was, read)
+		}
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && !swapped:
+			return false, d.rename(d.fd, tmp, name, unix.RENAME_NOREPLACE)
+		case err != nil && swapped:
+			return false, errors.Join(err, d.remove(tmp))
+		case err != nil:
+			return false, err
+		}
+		// What comes out and is not what was expected was written meanwhile:
+		// it goes back, and what that brings out is held to the same.
+		out, err := read(tmp)
+		if err != nil {
+			return false, err
+		}
+		if out == expected {
+			return swapped, d.remove(tmp)
+		}
+		put, expected = out, put
+	}
+}
+
+// replaceHeld renames tmp over name if that still holds was, on a file system
+// that cannot exchange the two.
+func replaceHeld[C comparable](d Dir, tmp, name string, was C, read func(name string) (C, error)) (bool, error) {
+	there, err := read(name)
+	if err == nil && there == was {
+		if err = d.rename(d.fd, tmp, name, 0); err == nil {
+			return true, nil
+		}
+	}
+	return false, errors.Join(err, d.remove(tmp))
+}
+
+// Withdraw deletes name if it holds was. It is at tmp, which nothing is at
+// yet, while that is looked at, and goes back if it holds anything else, for
+// which false is returned. Where something new is at name by then, both stay,
+// which is an error.
+func Withdraw[C comparable](d Dir, name, tmp string, was C, read func(name string) (C, error)) (bool, error) {
+	if err := d.rename(d.fd, name, tmp, 0); err != nil {
+		return false, err
+	}
+	out, err := read(tmp)
+	if err == nil && out == was {
+		return true, d.remove(tmp)
+	}
+	if back := d.PutNew(tmp, name); back != nil {
+		return false, errors.Join(err, fmt.Errorf("put back %s, which is at %s now: %w", name, tmp, back))
+	}
+	return false, err
+}
 
 // CreateFile is WriteFileDurable for a path nothing is at yet: it fails with
 // fs.ErrExist where something is, and leaves that.
 func CreateFile(path string, data []byte, perm os.FileMode) error {
-	return createFile(path, data, perm, RenameNew)
+	return anywhere().createFile(path, data, perm)
 }
 
-func createFile(path string, data []byte, perm os.FileMode, renameNew rename) error {
+func (d Dir) createFile(path string, data []byte, perm os.FileMode) error {
 	tmp, err := writeTemp(path, permOnly(perm), writeData(data))
 	if err != nil {
 		return err
 	}
-	err = renameNew(tmp, path)
-	if unsupported(err) {
-		err = claim(tmp, path)
-	}
-	if err != nil {
+	if err := d.PutNew(tmp, path); err != nil {
 		_ = unix.Unlink(tmp)
 		return fmt.Errorf("atomicfile: create %s: %w", path, err)
 	}
 	return synced(path)
-}
-
-// claim renames tmp to path once it has made path itself.
-func claim(tmp, path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the path the caller asked for
-	if err != nil {
-		return err
-	}
-	if err := errors.Join(f.Close(), os.Rename(tmp, path)); err != nil {
-		return errors.Join(err, os.Remove(path))
-	}
-	return nil
 }
 
 func synced(path string) error {
@@ -80,74 +164,29 @@ func synced(path string) error {
 // permissions it has. One that holds anything else, up to the very moment it
 // is replaced, stays, and false is returned.
 func ReplaceFile(path string, was, data []byte) (replaced bool, err error) {
-	return replaceFile(path, was, data, Exchange)
+	return anywhere().replaceFile(path, was, data)
 }
 
-func replaceFile(path string, was, data []byte, exchange rename) (bool, error) {
+func (d Dir) replaceFile(path string, was, data []byte) (bool, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return false, fmt.Errorf("atomicfile: replace %s: %w", path, err)
 	}
-	if same, err := holds(path, was); err != nil || !same {
+	if there, err := held(path); err != nil || there != string(was) {
 		return false, err
 	}
 	tmp, err := writeTemp(path, permOnly(info.Mode()), writeData(data))
 	if err != nil {
 		return false, err
 	}
-	replaced, err := swap(tmp, path, was, data, exchange)
+	replaced, err := Swap(d, tmp, path, string(was), string(data), held)
 	if err != nil {
 		return false, fmt.Errorf("atomicfile: replace %s: %w", path, err)
 	}
 	return replaced, synced(path)
 }
 
-// swap exchanges tmp, which holds data, with path. What comes out and is not
-// what was expected was written meanwhile: it goes back, and what that brings
-// out is held to the same. Where the file is gone by then, it is there again.
-func swap(tmp, path string, was, data []byte, exchange rename) (bool, error) {
-	put, expected := data, was
-	for replaced := true; ; replaced = false {
-		err := exchange(tmp, path)
-		if replaced && unsupported(err) {
-			return replaceHeld(tmp, path, was)
-		}
-		switch {
-		case err != nil && replaced:
-			_ = unix.Unlink(tmp)
-			return false, err
-		case errors.Is(err, fs.ErrNotExist):
-			return false, RenameNew(tmp, path)
-		case err != nil:
-			return false, err
-		}
-		out, err := os.ReadFile(tmp) //nolint:gosec // the temporary beside the path the caller asked for
-		if err != nil {
-			return false, err
-		}
-		if bytes.Equal(out, expected) {
-			return replaced, os.Remove(tmp)
-		}
-		put, expected = out, put
-	}
-}
-
-// replaceHeld renames tmp over path if that still holds was, on a file system
-// that cannot exchange the two.
-func replaceHeld(tmp, path string, was []byte) (bool, error) {
-	same, err := holds(path, was)
-	if err == nil && same {
-		if err = os.Rename(tmp, path); err == nil {
-			return true, nil
-		}
-	}
-	return false, errors.Join(err, os.Remove(tmp))
-}
-
-func holds(path string, data []byte) (bool, error) {
-	there, err := os.ReadFile(path) //nolint:gosec // the path the caller asked for
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("atomicfile: %s: %w", path, err)
-	}
-	return bytes.Equal(there, data), err
+func held(path string) (string, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the path the caller asked for
+	return string(data), err
 }

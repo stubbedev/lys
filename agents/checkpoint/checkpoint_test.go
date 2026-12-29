@@ -330,6 +330,111 @@ func TestWhatChangedSinceItWasKeptIsLeft(t *testing.T) {
 	}
 }
 
+// TestAWriteAtTheMomentOfARestoreSurvives takes the last step of a restore
+// alone, which has looked at the file before: what is there now was written
+// since.
+func TestAWriteAtTheMomentOfARestoreSurvives(t *testing.T) {
+	was := entry{Path: "a", Mode: 0o600, Hash: Digest([]byte("kept"))}
+	restored := entry{Path: "a", Mode: 0o644, Hash: Digest([]byte("restored"))}
+	for name, tc := range map[string]struct {
+		since func(p project)
+		was   entry
+		want  map[string]string
+		did   bool
+	}{
+		"nothing":                 {func(project) {}, was, map[string]string{"a": "kept"}, true},
+		"written":                 {func(p project) { p.write(map[string]string{"a": "by hand"}) }, was, map[string]string{"a": "by hand"}, false},
+		"another mode":            {func(p project) { p.change("a", "kept", 0o640) }, was, map[string]string{"a": "kept"}, false},
+		"a link":                  {func(p project) { p.remove("a"); p.link("x", "a") }, was, map[string]string{"a": "-> x"}, false},
+		"a directory":             {func(p project) { p.remove("a"); p.write(map[string]string{"a/b": "by hand"}) }, was, map[string]string{"a/b": "by hand"}, false},
+		"deleted":                 {func(p project) { p.remove("a") }, was, map[string]string{}, false},
+		"made, where nothing was": {func(p project) { p.write(map[string]string{"a": "by hand"}) }, entry{}, map[string]string{"a": "by hand"}, false},
+	} {
+		for step, take := range map[string]func(p project, f folder) (bool, error){
+			"write": func(p project, f folder) (bool, error) {
+				if _, err := p.put(restored.Hash, []byte("restored")); err != nil {
+					return false, err
+				}
+				if err := p.writeNew(f, "tmp", restored); err != nil {
+					return false, err
+				}
+				return f.put("tmp", "a", restored, tc.was)
+			},
+			"withdraw": func(_ project, f folder) (bool, error) { return f.withdraw("a", tc.was) },
+		} {
+			if step == "withdraw" && tc.was == (entry{}) {
+				continue
+			}
+			t.Run(step+" "+name, func(t *testing.T) {
+				p := newProject(t)
+				p.write(map[string]string{"a": "kept"})
+				tc.since(p)
+				root, err := openRoot(p.root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = root.Close() }()
+				f, err := root.folder(".")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = f.Close() }()
+				did, err := take(p, f)
+				if err != nil || did != tc.did {
+					t.Errorf("it did %v, %v", did, err)
+				}
+				want := tc.want
+				if did {
+					want = map[string]string{}
+					if step == "write" {
+						want["a"] = "restored"
+					}
+				}
+				if got := p.holds(p.root); !maps.Equal(got, want) {
+					t.Errorf("there is %v, want %v", got, want)
+				}
+				if info, err := os.Lstat(filepath.Join(p.root, "a")); name == "another mode" && (err != nil || info.Mode().Perm() != 0o640) {
+					t.Errorf("the mode is %v, %v", info.Mode(), err)
+				}
+			})
+		}
+	}
+}
+
+func TestALinkInThePathOfAFileIsNotFollowed(t *testing.T) {
+	p := newProject(t)
+	p.write(map[string]string{"in/a": "1", "../out/a": "1"})
+	p.link("../out", "l")
+	p.link("in", "m")
+	root, err := openRoot(p.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	for _, path := range []string{"l", "m", "m/deeper", "in/a", "in/a/b"} {
+		if f, err := root.makeFolder(path); !blocked(err) {
+			t.Errorf("%s opens as %v, %v", path, f, err)
+		}
+	}
+	if _, err := root.makeFolder("../out"); err == nil {
+		t.Error("a path out of the project opens")
+	}
+	f, err := root.makeFolder("in/new/deep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Error(err)
+	}
+	root.prune("in/new/deep")
+	if got := p.holds(p.root); got["in/a"] != "1" {
+		t.Errorf("there is %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(p.root, "in", "new")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an empty directory stays: %v", err)
+	}
+}
+
 func TestARestoreThatStopsHalfWaySaysHowFarItCame(t *testing.T) {
 	p := newProject(t)
 	p.write(map[string]string{"a": "1", "locked/b": "1", "z": "1"})
