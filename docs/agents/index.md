@@ -51,6 +51,13 @@ mcp:
 
 These ask before every change of a file, and never run `sudo`.
 
+## Trust a project
+
+A project can name programs of its own: a language server below its
+`node_modules`. None of them starts until you have
+trusted the project, and then you are asked before each starts the first time, and
+again when a file that decides what it does has changed.
+
 ## Running it
 
 lys-agents comes with [the whole desktop](/install/). systemd listens on the

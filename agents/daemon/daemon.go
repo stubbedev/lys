@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/session"
@@ -22,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/dialog"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/tool/lsp"
 	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
@@ -47,7 +49,8 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 // Kits are the tools of every session. Those of skills and subagents join
 // them here.
 func Kits(env xdg.Env) tool.Kit {
-	return tool.Join(files.Kit(env), shell.Kit(env, time.Now), web.Kit(web.Net), dialog.Kit())
+	all := files.New(env)
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of

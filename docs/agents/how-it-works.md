@@ -51,6 +51,14 @@ network is reached only when the model asks for it as such, and then you are ask
 every time. A redirect to another host is not followed; the model is told of it. A
 page may hold 8 MiB. The model gets it as Markdown, and a long one is put in a file.
 
+## Language servers
+
+With `gopls`, `rust-analyzer`, `clangd`, `typescript-language-server`, `pyright`,
+`zls`, `lua-language-server` or `shell-lsp` on the path, the model can ask for the
+problems of a file, for definitions and for uses, and can rename a name everywhere.
+A server may run programs that the project names, so it starts only in a trusted
+project, and you are asked before.
+
 ## What is stored
 
 Sessions, messages, usage and the prompts that wait are in one SQLite database

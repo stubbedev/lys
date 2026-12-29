@@ -167,13 +167,20 @@ func (s *Store) OpenWorkspace(ctx context.Context, id agentsapi.WorkspaceID, roo
 	return w, nil
 }
 
-// TrustWorkspace sets whether a workspace is trusted.
-func (s *Store) TrustWorkspace(ctx context.Context, id agentsapi.WorkspaceID, trusted bool) (agentsapi.Workspace, error) {
-	w, err := scanWorkspace(s.db.Write.QueryRowContext(ctx, workspaceTrustSQL, trusted, id))
-	if err != nil {
-		return agentsapi.Workspace{}, fmt.Errorf("trust the workspace: %w", notFound(err, "there is no workspace %q", id))
-	}
-	return w, nil
+// TrustWorkspace sets whether a workspace is trusted. One that is no more
+// also loses what was let start in it.
+func (s *Store) TrustWorkspace(ctx context.Context, id agentsapi.WorkspaceID, trusted bool) (w agentsapi.Workspace, err error) {
+	err = s.db.InTx(ctx, "trust the workspace", func(tx *sql.Tx) error {
+		if w, err = scanWorkspace(tx.QueryRowContext(ctx, workspaceTrustSQL, trusted, id)); err != nil {
+			return notFound(err, "there is no workspace %q", id)
+		}
+		if trusted {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, consentsOfSQL, id)
+		return err
+	})
+	return w, err
 }
 
 // Workspace is the workspace id.
@@ -185,6 +192,31 @@ func (s *Store) Workspace(ctx context.Context, id agentsapi.WorkspaceID) (agents
 // Workspaces lists the workspaces, the latest opened first.
 func (s *Store) Workspaces(ctx context.Context) ([]agentsapi.Workspace, error) {
 	return collect(ctx, s.db.Read, "list the workspaces", func(r *sql.Rows) (agentsapi.Workspace, error) { return scanWorkspace(r) }, workspacesSQL, maxWorkspaces)
+}
+
+const (
+	consentSetSQL = `INSERT INTO consents (workspace, what, digest) VALUES (?, ?, ?) ON CONFLICT (workspace, what) DO UPDATE SET digest = excluded.digest`
+	consentSQL    = `SELECT digest FROM consents WHERE workspace = ? AND what = ?`
+	consentsOfSQL = `DELETE FROM consents WHERE workspace = ?`
+)
+
+// Consent records that the user let what of a workspace start, as digest has
+// it.
+func (s *Store) Consent(ctx context.Context, id agentsapi.WorkspaceID, what, digest string) error {
+	if _, err := s.db.Write.ExecContext(ctx, consentSetSQL, id, what, digest); err != nil {
+		return fmt.Errorf("record that %s may start: %w", what, err)
+	}
+	return nil
+}
+
+// Consented reports whether the user let what start as digest has it.
+func (s *Store) Consented(ctx context.Context, id agentsapi.WorkspaceID, what, digest string) (bool, error) {
+	var held string
+	err := s.db.Read.QueryRowContext(ctx, consentSQL, id, what).Scan(&held)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("look up whether %s may start: %w", what, err)
+	}
+	return err == nil && held == digest, nil
 }
 
 const (

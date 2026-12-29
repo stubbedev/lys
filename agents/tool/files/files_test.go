@@ -58,7 +58,7 @@ func open(t *testing.T) *workspace {
 	}
 	w := &workspace{T: t, root: filepath.Join(root, "work"), host: &host{seen: map[string]string{}}}
 	w.file("a.txt", "one\ntwo\nthree\n")
-	if w.tools, err = Kit(env)(t.Context(), tool.Place{Root: w.root, Host: w.host}); err != nil {
+	if w.tools, err = New(env).Kit(t.Context(), tool.Place{Root: w.root, Host: w.host}); err != nil {
 		t.Fatal(err)
 	}
 	return w

@@ -18,3 +18,10 @@ agents-fetch = { $url } abrufen
 agents-fetch-local =
     { $url }
     vom eigenen Rechner oder Netzwerk abrufen
+agents-lsp = { $server } zu { $path } befragen
+agents-lsp-start =
+    Den Sprachserver { $server } in { $dir } starten,
+    für { $path }. Er kann Code des Projekts ausführen.
+agents-lsp-rename =
+    { $symbol } in { $name } umbenennen, in
+    { $paths }

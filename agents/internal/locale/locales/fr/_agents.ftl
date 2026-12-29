@@ -18,3 +18,10 @@ agents-fetch = Récupérer { $url }
 agents-fetch-local =
     Récupérer { $url }
     sur votre propre machine ou réseau
+agents-lsp = Interroger { $server } sur { $path }
+agents-lsp-start =
+    Démarrer le serveur de langage { $server } dans { $dir }
+    pour { $path }. Il peut exécuter du code du projet.
+agents-lsp-rename =
+    Renommer { $symbol } en { $name } dans
+    { $paths }

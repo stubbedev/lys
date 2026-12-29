@@ -452,6 +452,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO parts SELECT id, 0, '{}' FROM messages;
 		INSERT INTO deltas SELECT id, 0, 0, 'x' FROM messages WHERE id % 50 = 0;
 		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
+		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
 			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
 		ANALYZE;`)
@@ -465,6 +466,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	}{
 		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
 		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"consent set":           {consentSetSQL, []any{"w1", "a", "b"}, nil},
+		"consent":               {consentSQL, []any{"w1", "a"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=? AND what=?)"}},
+		"consents of":           {consentsOfSQL, []any{"w1"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=?)"}},
 		"workspace":             {workspaceSQL, []any{"w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
 		"workspaces":            {workspacesSQL, []any{10}, []string{"SCAN workspaces USING INDEX workspaces_by_opened"}},
 		"session add":           {sessionAddSQL, []any{"x", "w1", "", "t", 1, 0, "{}"}, nil},
@@ -556,4 +560,37 @@ func TestPromptsWaitUntilTheyAreSaid(t *testing.T) {
 		t.Error(err)
 	}
 	wait()
+}
+
+func TestConsentIsForAWorkspaceAndADigest(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	for _, id := range []agentsapi.WorkspaceID{"a", "b"} {
+		must(s.OpenWorkspace(ctx, id, "/"+string(id), time.UnixMilli(1)))(t)
+		must(s.TrustWorkspace(ctx, id, true))(t)
+	}
+	holds := func(when string, id agentsapi.WorkspaceID, what, digest string, want bool) {
+		t.Helper()
+		if got := must(s.Consented(ctx, id, what, digest))(t); got != want {
+			t.Errorf("%s, %s in %s with %s is let start: %v", when, what, id, digest, got)
+		}
+	}
+	consent := func(id agentsapi.WorkspaceID, digest string) {
+		t.Helper()
+		if err := s.Consent(ctx, id, "gopls", digest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holds("at first", "a", "gopls", "1", false)
+	consent("a", "1")
+	consent("b", "1")
+	holds("allowed", "a", "gopls", "1", true)
+	holds("allowed", "a", "gopls", "2", false)
+	holds("allowed", "a", "clangd", "1", false)
+	consent("a", "2")
+	holds("changed", "a", "gopls", "1", false)
+	holds("changed", "a", "gopls", "2", true)
+	must(s.TrustWorkspace(ctx, "a", false))(t)
+	must(s.TrustWorkspace(ctx, "a", true))(t)
+	holds("trusted anew", "a", "gopls", "2", false)
+	holds("trusted anew", "b", "gopls", "1", true)
 }

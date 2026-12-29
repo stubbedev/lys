@@ -189,7 +189,7 @@ func TestRunWorksInTheProject(t *testing.T) {
 		tools = append(tools, o.Name)
 	}
 	slices.Sort(tools)
-	if want := []string{"edit", "fetch", "jobs", "read", "search", "shell", "todos", "write"}; !slices.Equal(tools, want) {
+	if want := []string{"edit", "fetch", "jobs", "lsp", "read", "search", "shell", "todos", "write"}; !slices.Equal(tools, want) {
 		t.Errorf("offered %v, want %v", tools, want)
 	}
 }

@@ -110,4 +110,12 @@ var migrations = []sqlitedb.Migration{
 	) STRICT;
 	CREATE INDEX usage_by_time ON usage (at);
 	`},
+	{Schema: `
+	CREATE TABLE consents (
+		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+		what TEXT NOT NULL,
+		digest TEXT NOT NULL,
+		PRIMARY KEY (workspace, what)
+	) STRICT, WITHOUT ROWID;
+	`},
 }

@@ -101,6 +101,15 @@ func load(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// Text is what the text file at path holds.
+func Text(path string) (string, error) {
+	data, err := load(path)
+	if err == nil {
+		err = isText(path, data)
+	}
+	return string(data), err
+}
+
 func binary(data []byte) bool {
 	return bytes.IndexByte(data[:min(len(data), binaryHead)], 0) >= 0
 }

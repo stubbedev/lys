@@ -18,3 +18,10 @@ agents-fetch = { $url } ophalen
 agents-fetch-local =
     { $url }
     van de eigen computer of het eigen netwerk ophalen
+agents-lsp = { $server } vragen over { $path }
+agents-lsp-start =
+    De taalserver { $server } starten in { $dir }
+    voor { $path }. Deze kan code van het project uitvoeren.
+agents-lsp-rename =
+    { $symbol } hernoemen naar { $name } in
+    { $paths }

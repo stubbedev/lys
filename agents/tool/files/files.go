@@ -26,14 +26,22 @@ const (
 	RuleWrite = "write"
 )
 
-// Kit makes the tools. The sessions it makes them for take turns at each
-// file. What is private to the user of env is asked about.
-func Kit(env xdg.Env) tool.Kit {
-	k := &kit{locks: map[string]*lock{}}
-	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		f := files{kit: k, place: place, bounds: NewBounds(place, env)}
-		return tool.Set{Tools: []tool.Tool{f.read(), f.search(), f.edit(), f.write()}}, nil
-	}
+// Files is the files that the tools of all sessions change, which take turns
+// at each.
+type Files struct {
+	env   xdg.Env
+	mu    sync.Mutex
+	locks map[string]*lock
+}
+
+// New is the files of the user of env. What is private to them is asked
+// about.
+func New(env xdg.Env) *Files { return &Files{env: env, locks: map[string]*lock{}} }
+
+// Kit makes the tools.
+func (k *Files) Kit(_ context.Context, place tool.Place) (tool.Set, error) {
+	f := files{Files: k, place: place, bounds: NewBounds(place, k.env)}
+	return tool.Set{Tools: []tool.Tool{f.read(), f.search(), f.edit(), f.write()}}, nil
 }
 
 type lock struct {
@@ -41,13 +49,8 @@ type lock struct {
 	users int
 }
 
-type kit struct {
-	mu    sync.Mutex
-	locks map[string]*lock
-}
-
 // lock keeps every other change of path waiting until unlock.
-func (k *kit) lock(path string) (unlock func()) {
+func (k *Files) lock(path string) (unlock func()) {
 	k.mu.Lock()
 	l := k.locks[path]
 	if l == nil {
@@ -68,7 +71,7 @@ func (k *kit) lock(path string) (unlock func()) {
 }
 
 type files struct {
-	*kit
+	*Files
 	place  tool.Place
 	bounds Bounds
 }

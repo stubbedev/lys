@@ -108,7 +108,19 @@ type Place struct {
 	Environ []string
 	// Trusted reports whether what the project configures may run.
 	Trusted func() bool
-	Host    Host
+	// Consents are what of the project the user let start.
+	Consents Consents
+	// Wrote hears of each file a tool wrote, unless it is nil.
+	Wrote func(path string)
+	Host  Host
+}
+
+// Consents remembers, for a workspace, what of its project the user allowed
+// to start, by a digest of all that decides what that does. When the digest
+// is another, they are asked again.
+type Consents interface {
+	Consented(ctx context.Context, to, digest string) (bool, error)
+	Consent(ctx context.Context, to, digest string) error
 }
 
 // Jobs are the background jobs of a session's tools.
@@ -125,6 +137,8 @@ type Set struct {
 	Tools   []Tool
 	Jobs    []Jobs
 	Closers []io.Closer
+	// Wrote are told of each file that a tool of the session wrote.
+	Wrote []func(path string)
 }
 
 // Close ends all that the tools left running.
@@ -164,6 +178,15 @@ type Kit func(ctx context.Context, place Place) (Set, error)
 func Join(kits ...Kit) Kit {
 	return func(ctx context.Context, place Place) (Set, error) {
 		var all Set
+		wrote := place.Wrote
+		place.Wrote = func(path string) {
+			if wrote != nil {
+				wrote(path)
+			}
+			for _, hear := range all.Wrote {
+				hear(path)
+			}
+		}
 		for _, kit := range kits {
 			set, err := kit(ctx, place)
 			if err != nil {
@@ -172,6 +195,7 @@ func Join(kits ...Kit) Kit {
 			all.Tools = append(all.Tools, set.Tools...)
 			all.Jobs = append(all.Jobs, set.Jobs...)
 			all.Closers = append(all.Closers, set.Closers...)
+			all.Wrote = append(all.Wrote, set.Wrote...)
 		}
 		return all, nil
 	}

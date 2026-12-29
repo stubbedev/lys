@@ -543,6 +543,7 @@
     "imports": [
       "agents/agentsock",
       "agents/approval",
+      "agents/internal/process",
       "agents/models",
       "agents/prompt",
       "agents/session",
@@ -550,6 +551,7 @@
       "agents/tool",
       "agents/tool/dialog",
       "agents/tool/files",
+      "agents/tool/lsp",
       "agents/tool/shell",
       "agents/tool/web",
       "desktop/config",
@@ -621,6 +623,31 @@
     "testExternal": [
       "bufio",
       "strconv",
+      "testing"
+    ]
+  },
+  "agents/internal/steer": {
+    "imports": [
+      "agents/tool",
+      "agents/tool/files",
+      "ctl/op"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -891,6 +918,48 @@
       "image",
       "image/png",
       "testing"
+    ]
+  },
+  "agents/tool/lsp": {
+    "imports": [
+      "agents/internal/locale",
+      "agents/internal/process",
+      "agents/internal/steer",
+      "agents/tool",
+      "agents/tool/files",
+      "desktop/config",
+      "desktop/i18n",
+      "lib/jsonrpc",
+      "lib/xdg",
+      "mcp"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "maps",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time",
+      "unicode/utf16",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "ctl/op",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "net",
+      "testing",
+      "testing/synctest"
     ]
   },
   "agents/tool/shell": {

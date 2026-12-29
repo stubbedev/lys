@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -106,8 +107,22 @@ func (f files) unchanged(ctx context.Context, path string, now content, must boo
 // diffContext is how many lines that stayed are shown about each change.
 const diffContext = 3
 
-// put writes a file whole and says what changed, after the lines of notes.
+// put writes a file whole, which the model then has seen, and says what
+// changed, after the lines of notes.
 func (f files) put(ctx context.Context, path string, before content, text string, notes []string) (tool.Output, error) {
+	out, err := f.save(path, before, text)
+	if err != nil {
+		return tool.Output{}, err
+	}
+	if err := f.place.Host.SetSeen(ctx, path, version([]byte(text))); err != nil {
+		return tool.Output{}, err
+	}
+	out.Text = strings.Join(append([]string{out.Text}, notes...), "\n")
+	return out, nil
+}
+
+// save writes a file whole and says what changed.
+func (f files) save(path string, before content, text string) (tool.Output, error) {
 	var err error
 	if before.exists {
 		err = atomicfile.WriteFileOwned(path, []byte(text), before.own)
@@ -117,8 +132,8 @@ func (f files) put(ctx context.Context, path string, before content, text string
 	if err != nil {
 		return tool.Output{}, fmt.Errorf("write %s: %w", path, err)
 	}
-	if err := f.place.Host.SetSeen(ctx, path, version([]byte(text))); err != nil {
-		return tool.Output{}, err
+	if f.place.Wrote != nil {
+		f.place.Wrote(path)
 	}
 	changed := diff.Lines(before.text, text)
 	removed, added := changed.Counts()
@@ -131,7 +146,7 @@ func (f files) put(ctx context.Context, path string, before content, text string
 		verb = "Created"
 	}
 	said := fmt.Sprintf("%s %s: %s added, %d removed.", verb, f.shown(path), count(added, "line"), removed)
-	return tool.Output{Text: strings.Join(append([]string{said}, notes...), "\n"), Detail: detail}, nil
+	return tool.Output{Text: said, Detail: detail}, nil
 }
 
 type replacement struct {
@@ -359,4 +374,51 @@ func notThere(lines, old []string) error {
 		return errors.New("the text is not in the file, and nothing in it is like it")
 	}
 	return fmt.Errorf("the text is not in the file; most like it is\n%s", section(strings.Join(lines, ""), at, span))
+}
+
+// Change is a file that another tool changes: what it held when the change
+// was made up, and what it is to hold.
+type Change struct{ Path, Before, After string }
+
+// Rewrite makes changes of files that are there, all or, when one of them
+// does not hold what it did any more, none.
+func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change) (tool.Output, error) {
+	f := files{Files: k, place: place, bounds: NewBounds(place, k.env)}
+	changes = slices.SortedFunc(slices.Values(changes), func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
+	held := make([]content, len(changes))
+	for i, c := range changes {
+		defer f.lock(c.Path)()
+		now, err := f.current(c.Path)
+		if err != nil {
+			return tool.Output{}, err
+		}
+		if !now.exists || now.text != c.Before {
+			return tool.Output{}, fmt.Errorf("%s changed in the meantime, and nothing was written", f.shown(c.Path))
+		}
+		held[i] = now
+	}
+	var said []string
+	var detail agentsapi.Detail
+	for i, c := range changes {
+		seen, err := f.place.Host.Seen(ctx, c.Path)
+		if err != nil {
+			return tool.Output{Text: strings.Join(said, "\n")}, err
+		}
+		var out tool.Output
+		if seen == version([]byte(c.Before)) {
+			out, err = f.put(ctx, c.Path, held[i], c.After, nil)
+		} else {
+			out, err = f.save(c.Path, held[i], c.After)
+		}
+		if err != nil {
+			return tool.Output{Text: strings.Join(said, "\n")}, err
+		}
+		said = append(said, out.Text)
+		detail.Added += out.Detail.Added
+		detail.Removed += out.Detail.Removed
+		if len(changes) == 1 {
+			detail = out.Detail
+		}
+	}
+	return tool.Output{Text: strings.Join(said, "\n"), Detail: detail}, nil
 }

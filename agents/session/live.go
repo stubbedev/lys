@@ -534,6 +534,22 @@ func (l *live) Note(text string) {
 	l.notes = append(l.notes, text)
 }
 
+// consents implements tool.Consents for the workspace of a session.
+type consents struct{ l *live }
+
+func (c consents) Consented(ctx context.Context, to, digest string) (bool, error) {
+	return c.l.s.deps.Store.Consented(ctx, c.l.workspace.ID, to, digest)
+}
+
+// Consent remembers nothing of a session that allows everything unasked: the
+// user has not said so of the others.
+func (c consents) Consent(ctx context.Context, to, digest string) error {
+	if c.l.session().Approvals == agentsapi.ApproveAll {
+		return nil
+	}
+	return c.l.s.deps.Store.Consent(context.WithoutCancel(ctx), c.l.workspace.ID, to, digest)
+}
+
 // Blind implements tool.Host.
 func (l *live) Blind() bool {
 	info, ok := l.s.told(l.session().Model)
@@ -547,7 +563,7 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 	l.mu.Unlock()
 	if tools == nil {
 		made, err := l.s.deps.Kit(ctx, tool.Place{
-			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Host: l,
+			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Host: l,
 		})
 		if err != nil {
 			return tool.Set{}, store.Setup{}, fmt.Errorf("make the tools of the session: %w", err)
