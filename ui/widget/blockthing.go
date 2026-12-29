@@ -58,6 +58,8 @@ type contentsList struct {
 	*Box
 	headings []richtext.Headed
 	lines    []*Label
+	// under is the line under the pointer, nil for none.
+	under *Label
 }
 
 func newContentsList(e *BlockEditor) *contentsList {
@@ -69,7 +71,7 @@ func newContentsList(e *BlockEditor) *contentsList {
 
 func (c *contentsList) show(e *BlockEditor) {
 	c.Clear()
-	c.headings, c.lines = e.contents, nil
+	c.headings, c.lines, c.under = e.contents, nil, nil
 	add := func(text string, under int) *Label {
 		l := NewLabel(e.face, text, e.color)
 		l.SetEllipsize(EllipsizeEnd)
@@ -86,9 +88,66 @@ func (c *contentsList) show(e *BlockEditor) {
 	}
 }
 
+// setUnder shows l, nil for none, as the line under the pointer.
+func (c *contentsList) setUnder(l *Label) {
+	if c.under == l {
+		return
+	}
+	if c.under != nil {
+		c.under.RemoveClass(blockUnderPointer)
+	}
+	if c.under = l; l != nil {
+		l.AddClass(blockUnderPointer)
+	}
+}
+
+// besideContents shows which line of a contents list the pointer at p is on.
+func (e *BlockEditor) besideContents(p Point) {
+	var now *contentsList
+	if i := e.blockAt(p); i >= 0 {
+		now = e.contentsAt(i)
+	}
+	if e.hoveredList != nil && e.hoveredList != now {
+		e.hoveredList.setUnder(nil)
+	}
+	e.hoveredList = now
+	if now == nil {
+		return
+	}
+	var line *Label
+	if i := now.lineAt(p); i >= 0 {
+		line = now.lines[i]
+	}
+	now.setUnder(line)
+}
+
+// leaveContents takes the mark from the line the pointer was on.
+func (e *BlockEditor) leaveContents() {
+	if e.hoveredList != nil {
+		e.hoveredList.setUnder(nil)
+		e.hoveredList = nil
+	}
+}
+
+// contentsAt is the contents list that block i shows, nil for none.
+func (e *BlockEditor) contentsAt(i int) *contentsList {
+	if row := e.places[i].row; row != nil {
+		if o, ok := row.body.(*objectBody); ok {
+			c, _ := o.thing.(*contentsList)
+			return c
+		}
+	}
+	return nil
+}
+
+// lineAt is the line of a heading that p is on, -1 for none.
+func (c *contentsList) lineAt(p Point) int {
+	return slices.IndexFunc(c.lines, func(l *Label) bool { return l.Bounds().Contains(p.X, p.Y) })
+}
+
 // headingAt is the heading whose line p is on.
 func (c *contentsList) headingAt(p Point) (richtext.Headed, bool) {
-	i := slices.IndexFunc(c.lines, func(l *Label) bool { return l.Bounds().Contains(p.X, p.Y) })
+	i := c.lineAt(p)
 	if i < 0 {
 		return richtext.Headed{}, false
 	}
@@ -105,14 +164,9 @@ func (e *BlockEditor) settleContents() {
 		return
 	}
 	e.contents = now
-	for _, p := range e.places {
-		if p.row == nil {
-			continue
-		}
-		if o, ok := p.row.body.(*objectBody); ok {
-			if c, ok := o.thing.(*contentsList); ok {
-				c.show(e)
-			}
+	for i := range e.places {
+		if c := e.contentsAt(i); c != nil {
+			c.show(e)
 		}
 	}
 }
@@ -294,7 +348,13 @@ func newCardBody(r *blockRow) *cardBody {
 	c.site.AddClass(css.DimLabel, css.Caption)
 	c.site.SetEllipsize(EllipsizeEnd)
 	c.card.AddClass(blockCardClass)
-	c.card.Append(c.label, false).Append(c.site, false)
+	under := NewBox(Row, r.e.ems(blockIndentEms/4.0), 0)
+	if icon := r.e.icon(BlockWordLink); icon != nil {
+		icon.AddClass(css.DimLabel)
+		under.AppendAligned(icon, false, AlignCenter)
+	}
+	under.AppendAligned(c.site, true, AlignCenter)
+	c.card.Append(c.label, false).Append(under, false)
 	return c
 }
 

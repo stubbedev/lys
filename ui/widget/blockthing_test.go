@@ -97,10 +97,52 @@ func TestAContentsListFollowsTheHeadingsAndLeadsToThem(t *testing.T) {
 	}
 	arrangeTree(t, e, 600, 600)
 	at := middle(list.lines[1].Bounds())
+	e.HoverMove(at)
+	if list.lines[0].HasClass(blockUnderPointer) || !list.lines[1].HasClass(blockUnderPointer) {
+		t.Error("the line under the pointer is not the one marked")
+	}
+	e.SetHovered(false)
+	if list.lines[1].HasClass(blockUnderPointer) {
+		t.Error("the mark stays as the pointer leaves")
+	}
 	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
 	r.Release(evdev.BTNLeft, at, NoInputTime)
 	if e.caret.Block != 4 {
 		t.Errorf("a press on it leads to block %d", e.caret.Block)
+	}
+}
+
+func TestAPlateHasTheSameAirOnBothSides(t *testing.T) {
+	const code, called, card = "```\nx\n```", "> [!NOTE]\n> text", "[x](https://example.org/ \"card\")"
+	for _, plate := range []string{code, called, card} {
+		e, _, _ := handled(t, "one\n\n"+plate+"\n\ntwo\n\nthree\n")
+		last := len(e.places) - 1
+		above, below, text := e.places[1].lead, e.places[last-1].lead, e.places[last].lead
+		if above != below || above <= text {
+			t.Errorf("%q stands %d from the text above and %d from that below, and text %d from text", plate, above, below, text)
+		}
+		e, _, _ = handled(t, "# T\n\n## One\n\n"+plate+"\n")
+		if got := e.places[2].lead; got != above {
+			t.Errorf("%q stands %d under a heading, want %d", plate, got, above)
+		}
+	}
+}
+
+func TestTheSlashListShowsOnlyShortMarks(t *testing.T) {
+	e, _, _ := handled(t, "")
+	shown := map[string]string{}
+	for _, g := range e.SlashCommands("") {
+		for _, it := range g.Items {
+			shown[it.Label] = it.Shortcut
+		}
+	}
+	for word, want := range map[BlockWord]string{BlockWordHeading3: "###", BlockWordCallout: "", BlockWordContents: ""} {
+		if got := shown[word.String()]; got != want {
+			t.Errorf("%s shows %q, want %q", word, got, want)
+		}
+	}
+	if found := e.SlashCommands("[!note]"); len(found) == 0 || found[0].Items[0].Label != BlockWordCallout.String() {
+		t.Error("a callout is not found by its mark")
 	}
 }
 

@@ -261,7 +261,9 @@ type Surface struct {
 	Menu []widget.MenuItem
 	// Shown is what is in the popovers that are open.
 	Shown []widget.Widget
-	h     *Host
+	// Anchors are what each of Shown hangs from.
+	Anchors []widget.Boundser
+	h       *Host
 }
 
 // Surface has the widgets under root open what they do on it.
@@ -277,12 +279,12 @@ func (s *Surface) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.
 }
 
 // OpenPopover implements widget.SurfaceHost.
-func (s *Surface) OpenPopover(_ widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
+func (s *Surface) OpenPopover(anchor widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
 	s.h.style(content)
-	s.Shown = append(s.Shown, content)
+	s.Shown, s.Anchors = append(s.Shown, content), append(s.Anchors, anchor)
 	return func() {
 		if at := slices.Index(s.Shown, content); at >= 0 {
-			s.Shown = slices.Delete(s.Shown, at, at+1)
+			s.Shown, s.Anchors = slices.Delete(s.Shown, at, at+1), slices.Delete(s.Anchors, at, at+1)
 			if opts.OnClosed != nil {
 				opts.OnClosed()
 			}
@@ -347,6 +349,27 @@ type Frames struct {
 	root widget.Widget
 	d    *treetest.Frames
 	size render.Rect
+	over []layer
+}
+
+// layer is a popover drawn over a window.
+type layer struct {
+	*Frames
+	at image.Point
+}
+
+// Over draws popover, a window as large as what is in it, in every picture of f
+// from now on: under what anchor tells it hangs from, or over that where there
+// is no room for it.
+func (f *Frames) Over(popover *Frames, anchor widget.Boundser) {
+	f.h.Run(func() {
+		b := anchor.Bounds()
+		at := image.Pt(b.X, b.Y+b.H+widget.PopoverGap())
+		if at.Y+popover.size.H > f.size.H {
+			at.Y = b.Y - widget.PopoverGap() - popover.size.H
+		}
+		f.over = append(f.over, layer{Frames: popover, at: at})
+	})
 }
 
 // Frames draws root in a window of w by h.
@@ -393,6 +416,9 @@ func (f *Frames) Pixels() *image.NRGBA {
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
 	f.h.Run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(f.h.t, f.size), image.Point{}, draw.Src) })
+	for _, l := range f.over {
+		draw.Draw(img, image.Rectangle{Min: l.at, Max: l.at.Add(image.Pt(l.size.W, l.size.H))}, l.Pixels(), image.Point{}, draw.Over)
+	}
 	return img
 }
 

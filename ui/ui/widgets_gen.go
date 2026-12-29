@@ -1351,6 +1351,12 @@ func (b *BlockEditorBuilder) WatchSpelling(get func() widget.SpellChecker) *Bloc
 	return b
 }
 
+// Tags calls (*widget.BlockEditor).SetTags.
+func (b *BlockEditorBuilder) Tags(find func(text string) []widget.RuneRange) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetTags(find) })
+	return b
+}
+
 // Text calls (*widget.BlockEditor).SetText.
 func (b *BlockEditorBuilder) Text(text string) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetText(text) })
@@ -1426,6 +1432,12 @@ func (b *BlockEditorBuilder) OnAskLink(fn func()) *BlockEditorBuilder {
 // OnBlockHovered sets the widget's OnBlockHovered field.
 func (b *BlockEditorBuilder) OnBlockHovered(fn func(i int)) *BlockEditorBuilder {
 	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnBlockHovered = fn })
+	return b
+}
+
+// OnLinkHovered sets the widget's OnLinkHovered field.
+func (b *BlockEditorBuilder) OnLinkHovered(fn func(l richtext.Link, over widget.Boundser)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnLinkHovered = fn })
 	return b
 }
 

@@ -1,4 +1,6 @@
 {
+  "card": {"packages": ["ui/widget/richtext"], "reason": "the title in Markdown of a link that shows as a card, and a style class"},
+  "pinned": {"packages": ["notes/digest"], "reason": "a key of a note's front matter, and a view of the notes"},
   "todo": {"packages": ["lib/msgraph"], "reason": "a part of a path of Microsoft Graph, and the kind of a lys: link"},
   "2006-01-02T15:04:05": {"packages": ["desktop/fileops", "lib/msgraph"], "reason": "the time in a file of the trash and that of an event of Microsoft's"},
   "Local": {"packages": ["lib/ical"], "reason": "the zone that Go names itself, which an iCalendar file may not, and the zone of a world clock"},
@@ -90,7 +92,7 @@
   "html": {"packages": ["agents/tool/web", "lib/msgraph"], "reason": "the form an agent wants a page in, and that of a body of Microsoft's"},
   "http": {"packages": ["agents/tool/mcpserver", "agents/tool/web"], "reason": "how a server of MCP is reached in its configuration, and the scheme of an address without its colon"},
   "hybrid-sleep": {"packages": ["desktop/config", "lib/logind/logindtest"], "reason": "the sleep action and the call that a test's logind notes"},
-  "icon": {"packages": ["desktop/config", "lib/wmipc", "ui/widget/css"], "reason": "how a button shows, a CSS class, and a request and an event of lys-wm"},
+  "icon": {"packages": ["desktop/config", "lib/wmipc", "notes/digest", "ui/widget/css"], "reason": "how a button shows, a CSS class, a key of a note's front matter, and a request and an event of lys-wm"},
   "idle": {"packages": ["agents/tool", "desktop/config", "desktop/service/pulse", "shell/service/recorderipc"], "reason": "an agent's session, the bell's icon, a sound device and the recorder"},
   "image": {"packages": ["desktop/config", "shell/service/clipboardipc"], "reason": "the lock screen's background and a kind of clipboard entry"},
   "index": {"packages": ["desktop/service/clipboard"], "reason": "the file of the clipboard's history and how a workspace is labelled"},

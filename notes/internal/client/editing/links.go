@@ -105,20 +105,34 @@ func (n *Note) linkTo(e notesapi.Entry) {
 }
 
 // offerTitle offers to have the title of a page in place of its address, which
-// was pasted. The page is not asked for before.
+// was pasted, and where it stands alone on its line a card with it. The page is
+// not asked for before.
 func (n *Note) offerTitle(l richtext.Link) {
-	n.Text.Suggest(utf8.RuneCountInString(l.Shown()), widget.CommandItem{
-		Label: locale.T().Get("notes-use-page-title"),
-		OnSelect: func() {
-			ask(n.desk, func(ctx context.Context) (string, error) { return n.desk.cfg.PageTitle(ctx, l.String()) }, func(title string, err error) {
-				if err != nil {
-					n.desk.cfg.Log.Printf("notes: %v", err)
-					n.say(titleNotFound)
-					return
-				}
-				n.Text.SetLinkText(l, title)
-			})
-		},
+	offer := widget.CommandItem{Label: locale.T().Get("notes-use-page-title"), OnSelect: func() { n.askTitle(l) }}
+	if b, _ := n.Text.CaretBlock(); isLink(b) {
+		offer = widget.CommandItem{Label: locale.T().Get("notes-show-page-card"), OnSelect: func() {
+			if card, ok := n.Text.ShowCard(); ok {
+				n.askTitle(card)
+			}
+		}}
+	}
+	n.Text.Suggest(utf8.RuneCountInString(l.Shown()), offer)
+}
+
+func isLink(b richtext.Block) bool {
+	_, ok := b.LinkAlone()
+	return ok
+}
+
+// askTitle asks the page l leads to for its title and has l show that.
+func (n *Note) askTitle(l richtext.Link) {
+	ask(n.desk, func(ctx context.Context) (string, error) { return n.desk.cfg.PageTitle(ctx, l.String()) }, func(title string, err error) {
+		if err != nil {
+			n.desk.cfg.Log.Printf("notes: %v", err)
+			n.say(titleNotFound)
+			return
+		}
+		n.Text.SetLinkText(l, title)
 	})
 }
 

@@ -44,8 +44,8 @@ var goldens = windowtest.Goldens{
 	"bar-light-100": true, "bar-dark-125": true, "bar-light-200": true,
 	"links-light-1120": true, "links-light-420": true, "notes-light-125": true, "notes-dark-200": true, "title-light-100": true,
 	"versions-dark-1120": true, "versions-light-420": true,
-	"handles-dark-1120": true,
-	"menu-light-100":    true, "menu-dark-125": true, "menu-dark-200": true,
+	"handles-dark-1120": true, "kinds-dark-1120": true, "kinds-light-1120": true,
+	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
 }
 
 const trip = `# Walk along the coast
@@ -172,6 +172,69 @@ func TestTheHandlesOfABlockLayOut(t *testing.T) {
 	win.Shot(goldens, fmt.Sprintf("handles-%s-%d", looks[0].name, windowWidth))
 }
 
+func TestTheHandlesHaveRoomAtEveryScale(t *testing.T) {
+	for _, scale := range []config.ScaleFactor{1, 1.25, 2} {
+		hs := newHarness(t, shelf(t), setup{style: scaled(looks[0], scale)})
+		width, height := hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight)
+		hs.Do(func() { hs.c.page.open("travel/coast.md") })
+		hs.lay(width, height)
+		at := -1
+		hs.Do(func() {
+			text := hs.c.page.note.Text
+			text.OnBlockHovered = func(i int) { at = i }
+			labels := treetest.All[*widget.RichLabel](text)
+			treetest.Pointer(hs.c.Root(), labels[1], width, height)
+		})
+		if at != 1 {
+			t.Errorf("at %v the handles stand beside block %d, want 1", scale, at)
+		}
+	}
+}
+
+// kinds is a note with a block of every kind that stands out.
+const kinds = `# Moving the bakery
+
+[TOC]
+
+## What is decided
+
+> [!IMPORTANT]
+> The new oven comes on **14 March**. Ask [Ada Lovelace](lys:contact/book/ada) to be there. #move
+
+<details open>
+<summary>Who carries what</summary>
+
+- [x] Tables, on [Fri, Mar 13](lys:day/2026-03-13)
+- [ ] The mixer
+
+</details>
+
+---
+
+## The lights
+
+` + "```go\nfunc on(room string) bool { return room != \"cellar\" }\n```" + `
+
+[Ovens for small bakeries](https://example.org/ovens "card")
+
+### In the cellar
+
+> [!TIP]
+> Leave the cellar for last.
+`
+
+func TestAPageOfEveryKindLaysOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range looks {
+		hs := newHarness(t, func(s *served) { s.written(t, "bakery.md", kinds, time.Hour) }, setup{style: l.style})
+		win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
+		hs.Do(func() { hs.c.page.open("bakery.md") })
+		hs.Do(hs.c.list.mark)
+		win.Draw()
+		win.Shot(goldens, fmt.Sprintf("kinds-%s-%d", l.name, windowWidth))
+	}
+}
+
 // A picture larger than the text is wide takes the whole width of it.
 func TestALargePictureFillsTheText(t *testing.T) {
 	treetest.BundledIcons(t)
@@ -228,7 +291,7 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
 				hs := newHarness(t, shelf(t), setup{style: scaled(l, scale), calendar: calendartest.New(t, now, calendartest.Silent{})})
 				hs.lay(hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
-				shot := func(name string, content widget.Widget) {
+				shot := func(name string, content widget.Widget) *windowtest.Frames {
 					t.Helper()
 					var w, h int
 					under := widget.NewBox(widget.Column, 0, 0)
@@ -243,6 +306,7 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 					win := hs.Frames(under, w, h)
 					win.Within(name, content)
 					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, int(scale*100)))
+					return win
 				}
 				over := func(open func(e *widget.BlockEditor)) widget.Widget {
 					t.Helper()
@@ -261,7 +325,7 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 					e.Select(0, 4)
 					e.PressEnd()
 				}))
-				shot("slash", over(func(e *widget.BlockEditor) {
+				slash := shot("slash", over(func(e *widget.BlockEditor) {
 					r := &widget.Router{Root: hs.c.Root()}
 					if err := r.SetFocus(e); err != nil {
 						t.Fatal(err)
@@ -271,6 +335,12 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 					widget.ArrangeOwn(hs.c.Root(), render.Rect{W: hs.c.cfg.Px(windowWidth), H: hs.c.cfg.Px(windowHeight)})
 					r.Type('/')
 				}))
+				if scale == 1 {
+					page := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
+					last := len(hs.surface.Shown) - 1
+					page.Over(slash, hs.surface.Anchors[last])
+					page.Shot(goldens, "slash-open-"+l.name)
+				}
 				typing := func(text string) widget.Widget {
 					return over(func(e *widget.BlockEditor) {
 						r := &widget.Router{Root: hs.c.Root()}

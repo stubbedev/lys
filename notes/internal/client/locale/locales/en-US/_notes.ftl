@@ -86,6 +86,7 @@ notes-reminder-added = You will be reminded: { $when }
 notes-todo-not-added = The todo could not be added to the calendar
 
 notes-use-page-title = Use the Page’s Title
+notes-show-page-card = Show as Card with the Page’s Title
 notes-linked-from = Linked from
 notes-open-note = Open “{ $title }”
 

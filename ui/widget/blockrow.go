@@ -34,8 +34,8 @@ const (
 	blockGapEms     = 0.7
 	blockItemGapEms = 0.2
 	blockHeadGapEms = 1.6
-	// blockPictureGapEms is how much air a picture has over and under it.
-	blockPictureGapEms = 1
+	// blockPlateGapEms is how much air a plate has over and under it.
+	blockPlateGapEms = 1
 	// blockUnderHeadEms is how close text comes under its heading, and
 	// blockTitleGapEms how far it stays from the title of a page.
 	blockUnderHeadEms = 0.4
@@ -66,8 +66,9 @@ const (
 	blockHeaderClass   = "header"
 	blockLastClass     = "last"
 	blockFirstClass    = "first"
-	blockFoldClass     = "fold"
+	blockFoldClass     = "block-fold"
 	blockContentsClass = "contents"
+	blockUnderPointer  = "under-pointer"
 	blockCardClass     = "link-card"
 	blockPictureClass  = "block-picture"
 )

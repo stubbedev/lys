@@ -398,9 +398,10 @@ func TestANoteIsGivenAnIcon(t *testing.T) {
 	pick := func(words string) {
 		t.Helper()
 		hs.Do(func() { hs.c.chooseIcon(hs.c.page.anchor()) })
+		var card widget.Widget
+		hs.Run(func() { card = hs.Popovers[len(hs.Popovers)-1].Content })
+		hs.Named("the choice of an icon", card)
 		hs.Do(func() {
-			card := hs.Popovers[len(hs.Popovers)-1].Content
-			hs.Named("the choice of an icon", card)
 			search := treetest.First[*widget.Entry](t, card)
 			search.SetText(words)
 			search.OnChanged(words)
@@ -599,6 +600,31 @@ func TestThePageOfAPastedLinkIsAskedForItsTitleOnlyWhenThatIsWanted(t *testing.T
 	})
 	if !said {
 		t.Error("it does not say that there is no title")
+	}
+}
+
+func TestALinkPastedOnALineOfItsOwnIsOfferedAsACard(t *testing.T) {
+	for address, want := range map[string]string{
+		soupPage:                   "[Leek soup](" + soupPage + " \"card\")\n",
+		"https://example.org/none": "[https://example.org/none](https://example.org/none \"card\")\n",
+	} {
+		hs := newHarness(t, func(s *served) { s.written(t, "tea.md", "Tea\n", time.Hour) }, setup{})
+		hs.lay(windowWidth, windowHeight)
+		text := hs.c.page.note.Text
+		hs.Do(func() {
+			r := &widget.Router{Root: hs.c.Root()}
+			if err := r.SetFocus(text); err != nil {
+				t.Fatal(err)
+			}
+			text.SetCaret(len(text.Text()))
+			r.KeyAction(widget.KeyEnter, 0)
+			text.PasteContent(transfer.TextMimes()[0], []byte(address))
+		})
+		if len(hs.pages) != 0 || len(hs.surface.Shown) != 1 {
+			t.Fatalf("pasting asks %q and opens %d lists", hs.pages, len(hs.surface.Shown))
+		}
+		hs.Do(func() { text.TrapTab(widget.FocusForward) })
+		hs.shows("Tea\n\n" + want)
 	}
 }
 
@@ -830,6 +856,7 @@ func TestTheNoteOpensInASmallWindow(t *testing.T) {
 func TestEveryItemOfAMenuHasAnIcon(t *testing.T) {
 	hs := newHarness(t, three(t), setup{})
 	hs.Do(func() { hs.c.Open("bread.md") })
+	hs.lay(windowWidth, windowHeight)
 	var check func(items []widget.MenuItem)
 	check = func(items []widget.MenuItem) {
 		for _, it := range items {

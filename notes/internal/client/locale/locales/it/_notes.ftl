@@ -86,6 +86,7 @@ notes-reminder-added = Ti verrà ricordato: { $when }
 notes-todo-not-added = Impossibile aggiungere l’attività al calendario
 
 notes-use-page-title = Usa il titolo della pagina
+notes-show-page-card = Mostra come scheda con il titolo della pagina
 notes-linked-from = Collegata da
 notes-open-note = Apri “{ $title }”
 

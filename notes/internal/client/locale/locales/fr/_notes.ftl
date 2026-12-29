@@ -86,6 +86,7 @@ notes-reminder-added = Rappel prévu : { $when }
 notes-todo-not-added = La tâche n’a pas pu être ajoutée au calendrier
 
 notes-use-page-title = Utiliser le titre de la page
+notes-show-page-card = Afficher en carte avec le titre de la page
 notes-linked-from = Liée depuis
 notes-open-note = Ouvrir « { $title } »
 

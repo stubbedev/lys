@@ -18,8 +18,9 @@ as you go. Select text for the bar to make it bold or a link.
 - **Links:** **Ctrl+K** on a word. After you paste one, **Tab** puts the title of the
   page in place of the address; the page is not asked for it before.
   A message dropped from Mail, a todo from Calendar, or a link from a browser, is linked
-  by its title. **Show as Card**, in the menu of a link in a line of its own, shows its
-  title and site.
+  by its title. A link pasted on a line of its own becomes a card with the page's title
+  and site instead. **Show as Card**, in the menu of such a link, does that without
+  asking the page.
 - **Mentions:** `@` and a word finds people, events, todos and notes. `@tomorrow` is a
   link to that day, and `@tomorrow 9:00` can be a reminder in Calendar too.
 - **Tags:** write `#tag` anywhere.

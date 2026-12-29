@@ -51,7 +51,7 @@ func opened(t *testing.T, now string) *picker {
 	p := &picker{Host: windowtest.New(t, apptheme.New(config.Defaults()).Sheet, func() {}), t: t}
 	p.Do(func() {
 		Picker{
-			Metrics: widgets.Metrics{Font: treetest.Font(t), Scale: 1}, Host: p, Log: log.New(logged, "", 0),
+			Font: treetest.Font(t), Scale: 1, Host: p, Log: log.New(logged, "", 0),
 			Emoji: func() []emoji.Emoji {
 				return []emoji.Emoji{{Glyph: "😀", Name: "grinning face", Keywords: []string{"happy"}}, {Glyph: "🚀", Name: "rocket", Keywords: []string{"launch"}}}
 			},

@@ -43,6 +43,8 @@ type BlockEditor struct {
 	findTags func(text string) []RuneRange
 	// hoveredLink is the link the pointer is on, nil for none.
 	hoveredLink *linkAnchor
+	// hoveredList is the contents list the pointer is on, nil for none.
+	hoveredList *contentsList
 	// sliding are the blocks on their way to where they were moved.
 	sliding  []*blockPlace
 	linkIcon func(richtext.Link) *Icon
@@ -431,7 +433,9 @@ func (e *BlockEditor) settle() {
 	var in callout
 	for i, p := range e.places {
 		number, lead := numbers[i], 0
+		beside := in.last
 		in = e.calloutAt(i, in)
+		beside = beside || in.first
 		title, hint := e.pageLook(i)
 		quoted := 0
 		b := e.doc.Block(i)
@@ -439,7 +443,7 @@ func (e *BlockEditor) settle() {
 			above := e.doc.Block(i - 1)
 			quoted = min(above.Quotes, b.Quotes)
 			if e.markdown {
-				lead = e.ems(gapBetween(above, b, b.Depth < len(lists) && lists[b.Depth] == listOf(b)))
+				lead = e.ems(gapBetween(above, b, beside, b.Depth < len(lists) && lists[b.Depth] == listOf(b)))
 				if under, _ := e.pageLook(i - 1); under {
 					lead = e.ems(blockTitleGapEms)
 				}
@@ -486,23 +490,28 @@ func listOf(b richtext.Block) blockList {
 	return noList
 }
 
-func isPicture(b richtext.Block) bool {
-	_, ok := b.Picture()
-	return ok
+// isPlate reports whether b is a surface of its own rather than a line of text:
+// a picture, code or a card.
+func isPlate(b richtext.Block) bool {
+	form := formOf(b)
+	return form == formPicture || form == formCode || form == formCard
 }
 
-// gapBetween is how far b stands from the block above it, in ems; goesOn
-// reports that b goes on with a list begun before.
-func gapBetween(above, b richtext.Block, goesOn bool) float64 {
+// gapBetween is how far b stands from the block above it, in ems; besideCallout
+// reports that a callout begins or ends between them, and goesOn that b goes on
+// with a list begun before.
+func gapBetween(above, b richtext.Block, besideCallout, goesOn bool) float64 {
 	switch {
 	case b.Kind.Level() > 0:
 		return blockHeadGapEms
-	case isPicture(above) || isPicture(b):
-		return blockPictureGapEms
+	case besideCallout:
+		return blockPlateGapEms
+	case above.Kind == richtext.Callout:
+		return blockUnderHeadEms
+	case isPlate(above) || isPlate(b):
+		return blockPlateGapEms
 	case b.Kind.Holds() && (goesOn || above.Kind.Holds() && above.Depth < b.Depth):
 		return blockItemGapEms
-	case above.Kind == richtext.Callout && above.Quotes == b.Quotes:
-		return blockUnderHeadEms
 	case above.Kind.Level() > 0:
 		return blockUnderHeadEms
 	}
@@ -1023,6 +1032,19 @@ func (e *BlockEditor) SetLinkText(l richtext.Link, text string) bool {
 	e.clearPreedit()
 	e.edit(d, moved)
 	return true
+}
+
+// ShowCard shows the link that the paragraph with the caret is all of as a card,
+// and returns the link it is then, false where there is no such paragraph.
+func (e *BlockEditor) ShowCard() (richtext.Link, bool) {
+	if _, ok := e.doc.Block(e.caret.Block).LinkAlone(); !ok {
+		return richtext.Link{}, false
+	}
+	if _, ok := e.doc.Block(e.caret.Block).Card(); !ok {
+		e.clearPreedit()
+		e.restyle(e.doc.Carded(e.caret.Block))
+	}
+	return e.doc.Block(e.caret.Block).Card()
 }
 
 // CaretBlock is the block the caret is in, and whether it stands at its end.

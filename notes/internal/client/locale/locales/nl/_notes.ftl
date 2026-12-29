@@ -86,6 +86,7 @@ notes-reminder-added = Je wordt herinnerd: { $when }
 notes-todo-not-added = De taak kon niet aan de agenda worden toegevoegd
 
 notes-use-page-title = Titel van de pagina gebruiken
+notes-show-page-card = Als kaart met de titel van de pagina tonen
 notes-linked-from = Gelinkt vanuit
 notes-open-note = “{ $title }” openen
 

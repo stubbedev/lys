@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gobolditalic"
 	"golang.org/x/image/font/gofont/goitalic"
+	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/desktop/icons"
@@ -161,6 +163,17 @@ func Variants(t *testing.T) widget.VariantFunc {
 		}
 		return base
 	}
+}
+
+// Monospace has text in columns drawn in Go Mono until the test ends, whatever
+// fonts are installed and whichever of them the theme names.
+func Monospace(t *testing.T) {
+	t.Helper()
+	mono := loaded(t, gomono.TTF)
+	widget.SetFaceResolver(func(family string, _ int) (render.Font, bool) {
+		return mono, strings.Contains(strings.ToLower(family), "mono")
+	})
+	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 }
 
 // IconTheme points theme icon lookups at a temp hicolor theme holding

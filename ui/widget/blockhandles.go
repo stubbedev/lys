@@ -189,12 +189,14 @@ func (e *BlockEditor) HoverMove(p Point) {
 	e.besideCell(p)
 	e.overHandle(e.handleAt(p))
 	e.besideLink(p)
+	e.besideContents(p)
 }
 
 // SetHovered implements HoverSetter: the handles go with the pointer.
 func (e *BlockEditor) SetHovered(on bool) {
 	if !on {
 		e.leaveLink()
+		e.leaveContents()
 	}
 	if !on && e.handles.pressed == noHandle {
 		e.leaveBlock()

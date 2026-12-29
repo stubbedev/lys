@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -64,9 +65,9 @@ func TestTheMailNotificationWearsTheFirstAccountsIcon(t *testing.T) {
 	if got := mailNotificationContent(m).Icon.Name; got != m.IconName {
 		t.Errorf("without accounts the notification wears %q, want the module's %q", got, m.IconName)
 	}
-	icon := "ld-briefcase-symbolic"
+	icon := symbolic.Briefcase
 	m.Accounts = []config.MailAccount{{ID: "work", Icon: &icon}, {ID: "home"}}
-	if got := mailNotificationContent(m).Icon.Name; got != "ld-briefcase-symbolic" {
+	if got := mailNotificationContent(m).Icon.Name; got != symbolic.Briefcase {
 		t.Errorf("with accounts the notification wears %q, want the first account's", got)
 	}
 }

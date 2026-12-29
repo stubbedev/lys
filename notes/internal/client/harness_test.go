@@ -147,6 +147,7 @@ type setup struct {
 
 func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	t.Helper()
+	treetest.Monospace(t)
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
 	if s.style != nil {

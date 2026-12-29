@@ -273,6 +273,10 @@ var blockTurns = [...]blockTurn{
 // slashGroups are the headings of the slash list in their order.
 var slashGroups = [...]BlockWord{BlockWordText, BlockWordLists, BlockWordMedia, BlockWordMore}
 
+// slashMarkMax is how long a mark is at most that the slash list shows: a longer
+// one nobody types.
+const slashMarkMax = 3
+
 // slashTable is the table the slash inserts: its rows, its header among them,
 // and its columns.
 const slashTableRows, slashTableColumns = 3, 3
@@ -291,13 +295,16 @@ func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
 	}
 	groups := map[BlockWord]*ranked{}
 	for _, word := range slashGroups {
-		groups[word] = &ranked{CommandGroup: CommandGroup{Heading: e.words(word)}}
+		groups[word] = &ranked{Heading: e.words(word)}
 	}
 	add := func(t blockTurn, do func()) {
 		about := e.about(t.word)
-		it := CommandItem{Label: e.words(t.word), Detail: about.Line, Keywords: slices.Concat(about.Names, t.keys), Shortcut: t.mark, OnSelect: do}
+		it := CommandItem{Label: e.words(t.word), Detail: about.Line, Keywords: slices.Concat(about.Names, t.keys), OnSelect: do}
 		if t.mark != "" {
 			it.Keywords = append(it.Keywords, t.mark)
+		}
+		if len(t.mark) <= slashMarkMax {
+			it.Shortcut = t.mark
 		}
 		s, ok := score(query, it)
 		if !ok {
