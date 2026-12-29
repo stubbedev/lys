@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/contacts/service"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -291,12 +292,15 @@ type harness struct {
 	// went to the clipboard.
 	chosen string
 	// asking leaves a dialog for files open until answer closes it.
-	asking bool
-	answer func()
-	copied transfer.Content
+	asking   bool
+	settings []settingspage.Setting
+	answer   func()
+	copied   transfer.Content
 	// router has the keyboard where a test follows it, as a window's does.
 	router *widget.Router
 }
+
+func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
 
 // follows has a router follow the keyboard, also when what has it is taken away.
 func (hs *harness) follows() {

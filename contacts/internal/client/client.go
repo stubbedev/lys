@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/faces"
 	"github.com/stubbedev/lys/contacts/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -86,6 +87,7 @@ type Host interface {
 	SaveFile(title, name string, chose func(path string))
 	Copy(content transfer.Content) error
 	OpenURI(uri string)
+	OpenSetting(s settingspage.Setting)
 }
 
 // Files are what the window reads and writes of the disk.

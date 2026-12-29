@@ -126,6 +126,7 @@ func Run(start Start) error {
 	t := locale.T()
 	h := &apphost.Host{App: application, Font: app.FontFallback(started.Face), Labels: apphost.Labels{
 		Undo: t.Get("contacts-undo"), Cancel: t.Get("contacts-cancel"), Close: t.Get("contacts-close"),
+		NoSettings: t.Get("contacts-settings-failed"),
 	}}
 	defer h.Wait()
 	service := contactsapi.NewClient(conn)

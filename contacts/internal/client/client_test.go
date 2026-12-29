@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/qrcode"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -964,5 +966,13 @@ func TestNoTwoActionsShareAnIcon(t *testing.T) {
 			}
 			seen[a.Icon] = a.Name
 		}
+	}
+}
+
+func TestTheAccountsAreAKeyAway(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	hs.key(',', app.ModCtrl)
+	if want := []settingspage.Setting{{Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
+		t.Errorf("it opened %+v, want %+v", hs.settings, want)
 	}
 }

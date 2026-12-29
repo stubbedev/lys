@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -86,6 +87,10 @@ func somethingHere(c *Client, focused widget.Widget) bool {
 	return picking(c, focused)
 }
 
+func (c *Client) openAccounts() {
+	c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath})
+}
+
 // deleteHere deletes the people that are picked, or with the keyboard in the
 // sidebar the group that is listed.
 func deleteHere(c *Client, focused widget.Widget) {
@@ -140,6 +145,7 @@ type actions struct {
 	close        action
 	pane         action
 	sync         action
+	accounts     action
 	help         action
 
 	// people are done with those picked in the list, and person with the one on
@@ -181,13 +187,14 @@ func newActions() *actions {
 		importFiles: action{Name: "contacts-import", Icon: symbolic.Download, Keys: []keymap.Chord{keymap.Ctrl('o')}, Do: on((*Client).chooseImport)},
 		exportPlace: action{Name: "contacts-export-place", Do: on((*Client).exportPlace)},
 
-		sidebar: action{Name: "contacts-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }},
-		alone:   action{Name: "contacts-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleList(at) }},
-		back:    action{Name: "contacts-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.Back() })},
-		close:   action{Name: "contacts-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.CloseSidebar() })},
-		pane:    action{Name: "contacts-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.vacant()) }},
-		sync:    action{Name: "contacts-sync", Icon: symbolic.RefreshCw, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).sync)},
-		help:    action{Name: "contacts-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)},
+		sidebar:  action{Name: "contacts-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }},
+		alone:    action{Name: "contacts-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleList(at) }},
+		back:     action{Name: "contacts-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.Back() })},
+		close:    action{Name: "contacts-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.CloseSidebar() })},
+		pane:     action{Name: "contacts-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.vacant()) }},
+		sync:     action{Name: "contacts-sync", Icon: symbolic.RefreshCw, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).sync)},
+		accounts: action{Name: "contacts-accounts", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on((*Client).openAccounts)},
+		help:     action{Name: "contacts-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)},
 	}
 	a.people = [][]action{{a.write, a.invite}, {a.chooseGroups, a.copy, a.export}, {a.join, a.delete}}
 	a.person = [][]action{
@@ -202,7 +209,7 @@ func newActions() *actions {
 		}},
 		{Name: "contacts-keys-find", Actions: []action{a.search, a.next, a.previous}},
 		{Name: "contacts-keys-share", Actions: []action{a.importFiles, a.export, a.copy, a.shareCode}},
-		{Name: "contacts-keys-window", Actions: []action{a.newGroup, a.sidebar, a.alone, a.back, a.close, a.pane, a.sync, a.help}},
+		{Name: "contacts-keys-window", Actions: []action{a.newGroup, a.sidebar, a.alone, a.back, a.close, a.pane, a.sync, a.accounts, a.help}},
 	}
 	return a
 }

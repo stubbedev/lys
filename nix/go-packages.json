@@ -2857,6 +2857,7 @@
       "desktop/opener",
       "desktop/qrcode",
       "desktop/resources/symbolic",
+      "desktop/settingspage",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/asking",

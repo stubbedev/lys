@@ -189,6 +189,8 @@ contacts-exported = « { $file } » enregistré
 contacts-export-failed = Impossible d’enregistrer le fichier
 contacts-sync = Mettre à jour
 contacts-sync-failed = Impossible de mettre à jour les carnets
+contacts-accounts = Comptes…
+contacts-settings-failed = Les Paramètres n’ont pas pu être ouverts
 
 contacts-change-failed = La modification n’a pas pu être faite
 contacts-try-again = Réessayer

@@ -189,6 +189,8 @@ contacts-exported = „{ $file }“ gespeichert
 contacts-export-failed = Die Datei konnte nicht gespeichert werden
 contacts-sync = Jetzt aktualisieren
 contacts-sync-failed = Die Adressbücher konnten nicht aktualisiert werden
+contacts-accounts = Konten…
+contacts-settings-failed = Die Einstellungen konnten nicht geöffnet werden
 
 contacts-change-failed = Die Änderung war nicht möglich
 contacts-try-again = Erneut versuchen

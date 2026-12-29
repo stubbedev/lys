@@ -189,6 +189,8 @@ contacts-exported = ‘{ $file }’ opgeslagen
 contacts-export-failed = Kon het bestand niet opslaan
 contacts-sync = Nu bijwerken
 contacts-sync-failed = Kon de adresboeken niet bijwerken
+contacts-accounts = Accounts…
+contacts-settings-failed = Instellingen kon niet worden geopend
 
 contacts-change-failed = Kon de wijziging niet uitvoeren
 contacts-try-again = Opnieuw proberen
