@@ -13,8 +13,12 @@ Pick a message and it shows beside the list, or under it in a narrow window. It
 is marked read. New mail appears at the top as it arrives, and **F5** asks for it
 now.
 
-- **See your folders:** **F9**, or the first button of the toolbar, shows the
-  sidebar: each account, its folders and how many messages are unread.
+- **See your folders:** **F9**, or the button before the title of the list, shows
+  the sidebar: each account, its folders and how many messages are unread. Click
+  the name of an account to fold its folders away.
+- **Mend an account:** what is wrong with an account stands under its name. Click
+  it for the reason. A folder with no messages of an account that waits for a
+  sign-in has a button that opens Settings at your accounts.
 - **See messages one by one:** the messages of a conversation share a row.
   **Right** opens it, **Left** folds it, and **Ctrl+T** switches between
   conversations and single messages.
@@ -62,16 +66,20 @@ lysctl mail search birch hut
 
 ## Filter the list
 
-The icons under the search field narrow the list: unread or read, flagged, with
-attachments, and today, the last 7 days or older. They combine, and hold for
-every folder and for a search. The button beside them turns them all off.
+**Filter**, beside the search field, narrows the list: unread or read, flagged,
+with attachments, and today, the last 7 days or older. They combine, and hold for
+every folder and for a search. A line under the search field says what is on, with
+a button that clears it. The same menu switches between conversations and single
+messages.
 
 A message you read while the list shows only unread ones stays until the list
 loads again.
 
 ## File
 
-Use the buttons over the list, a right click on a message, or these keys:
+The message under the pointer has buttons to archive it and to move it to the
+trash. The button with three dots beside them, or a right click, has everything
+else. Or use these keys:
 
 | To | Press |
 | --- | --- |
@@ -86,11 +94,17 @@ Use the buttons over the list, a right click on a message, or these keys:
 They act on the message picked, or on every message of the conversation picked.
 Deleting for good cannot be undone.
 
+To file several at once, pick them with **Ctrl** or **Shift** and a click, with
+**Shift** and the arrows, or all of them with **Ctrl+A**. A bar over the list says
+how many are picked and what can be done with them. **Escape** goes back to one.
+
+You can also drag messages to a folder of the same account in the sidebar.
+
 ## Write
 
 <Shot name="mail-compose" alt="A message being written under the message shown" />
 
-1. Press **Ctrl+N**, or the pencil beside the search field. **Ctrl+R** replies,
+1. Press **Ctrl+N**, or the pencil over the list. **Ctrl+R** replies,
    **Ctrl+Shift+R** replies to everyone, **Ctrl+L** forwards.
 2. Type a few letters of a name in **To** and pick the person or the group. They come from
    [Contacts](/contacts/) and from whom you wrote to before. **Cc** and **Bcc**
@@ -215,12 +229,14 @@ xdg-mime default dev.stubbe.lys.mail.desktop x-scheme-handler/mailto
 | Ctrl+M | move to another folder of the account |
 | Ctrl+Z | undo the last action |
 | Ctrl+F | search |
-| Ctrl+Shift+F | move the keyboard to the filters |
+| Ctrl+Shift+F | open the filters |
 | Ctrl+T | conversations, or messages one by one |
 | F5 | check for new mail |
 | F6 | move between the folders and the messages |
 | F9 | show or hide the sidebar |
-| Escape | close the sidebar opened over the list |
+| Ctrl+A | pick every message |
+| Ctrl+Space | pick the message, or not, beside those picked |
+| Escape | go back to one message picked; close the sidebar opened over the list |
 | Menu, Shift+F10 | the menu of the message picked |
 | ? | list the keys |
 
