@@ -112,7 +112,7 @@ func (n *Note) newLinks() links {
 	name := locale.T().Get("notes-linked-from")
 	title := widget.NewLabel(cfg.Face(styling.Caption), name, 0)
 	title.AddClass(css.Caption, css.DimLabel)
-	row := widget.NewWrapBox(cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceXS), widget.JustifyStart)
+	row := widget.NewWrapBox(cfg.Space(tokens.SpaceMD), 0, widget.JustifyStart)
 	row.SetAccessibleName(name)
 	root := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceXS), 0).Append(title, false).Append(row, false)
 	root.AddClass("note-links")
@@ -156,7 +156,7 @@ func (n *Note) linkButton(e notesapi.Entry) *widget.Button {
 	label := widget.NewLabel(n.desk.cfg.Face(styling.Body), Called(e.Title), 0)
 	label.SetEllipsize(widget.EllipsizeEnd)
 	b := widget.NewButton(label, 0, 0)
-	b.AddClass(css.Secondary, css.Small)
+	b.AddClass(css.Link, "note-link")
 	b.SetAccessibleName(locale.T().Get("notes-open-note", i18n.Str("title", Called(e.Title))))
 	b.OnClick = func() {
 		l, err := richtext.LinkTo(AddressOf(e.ID))

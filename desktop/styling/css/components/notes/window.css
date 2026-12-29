@@ -38,6 +38,11 @@ window.notes-small {
   padding: var(--space-sm);
 }
 
+.note-link {
+  min-height: 0;
+  padding: var(--space-2xs) 0;
+}
+
 .note-dropping {
   background-color: var(--accent-subtle);
 }
