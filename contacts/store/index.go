@@ -55,10 +55,7 @@ type index struct{ book int64 }
 
 // Written implements sqlstore.Index.
 func (x index) Written(ctx context.Context, tx *sql.Tx, records []itemsync.Record) error {
-	w, err := newWriter(ctx, tx, x.book)
-	if err != nil {
-		return fmt.Errorf("find what changed by: %w", err)
-	}
+	w := newWriter(tx, x.book)
 	defer w.close()
 	var deleted []itemsync.ID
 	for _, r := range records {
@@ -67,12 +64,7 @@ func (x index) Written(ctx context.Context, tx *sql.Tx, records []itemsync.Recor
 			deleted = append(deleted, r.ID)
 			continue
 		}
-		var item int64
-		err := w.stmts[itemWriteSQL].QueryRowContext(ctx, x.book, r.ID, shown.Type, []byte(shown.Data)).Scan(&item)
-		if err == nil {
-			err = w.item(ctx, item, r.ID, []byte(shown.Data))
-		}
-		if err != nil {
+		if err := w.record(ctx, r.ID, shown.Type, []byte(shown.Data)); err != nil {
 			return fmt.Errorf("find %s by: %w", r.ID, err)
 		}
 	}
@@ -132,10 +124,7 @@ func reindex(ctx context.Context, tx *sql.Tx, book int64) error {
 	if err != nil {
 		return err
 	}
-	w, err := newWriter(ctx, tx, book)
-	if err != nil {
-		return err
-	}
+	w := newWriter(tx, book)
 	defer w.close()
 	for _, i := range items {
 		if err := w.item(ctx, i.id, i.name, i.data); err != nil {
@@ -154,20 +143,22 @@ type writer struct {
 	left    []int64
 }
 
-func newWriter(ctx context.Context, tx *sql.Tx, book int64) (*writer, error) {
-	w := &writer{tx: tx, book: book, stmts: map[string]*sql.Stmt{}, written: map[int64]bool{}}
-	for _, query := range [...]string{
-		itemWriteSQL, cardWriteSQL, cardsLeftSQL, traitsDropSQL, traitAddSQL, membersDropSQL, memberAddSQL, categoriesDropSQL, categoryAddSQL,
-		daysDropSQL, dayAddSQL, wordsDropSQL, wordsAddSQL,
-	} {
-		st, err := tx.PrepareContext(ctx, query)
-		if err != nil {
-			w.close()
-			return nil, err
-		}
-		w.stmts[query] = st
+func newWriter(tx *sql.Tx, book int64) *writer {
+	return &writer{tx: tx, book: book, stmts: map[string]*sql.Stmt{}, written: map[int64]bool{}}
+}
+
+// stmt is query prepared, once it is needed: most writes are of one card, which
+// needs few of them.
+func (w *writer) stmt(ctx context.Context, query string) (*sql.Stmt, error) {
+	if st, ok := w.stmts[query]; ok {
+		return st, nil
 	}
-	return w, nil
+	st, err := w.tx.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	w.stmts[query] = st
+	return st, nil
 }
 
 func (w *writer) close() {
@@ -177,7 +168,10 @@ func (w *writer) close() {
 }
 
 func (w *writer) exec(ctx context.Context, query string, args ...any) error {
-	_, err := w.stmts[query].ExecContext(ctx, args...)
+	st, err := w.stmt(ctx, query)
+	if err == nil {
+		_, err = st.ExecContext(ctx, args...)
+	}
 	return err
 }
 
@@ -191,6 +185,19 @@ func keyOf(item itemsync.ID, nth int, uid string) contactsapi.CardID {
 		return contactsapi.CardID(string(item) + "#" + strconv.Itoa(nth))
 	}
 	return contactsapi.CardID(string(item) + "/" + uid)
+}
+
+// record keeps an item and tells what it is found by.
+func (w *writer) record(ctx context.Context, id itemsync.ID, typ string, data []byte) error {
+	write, err := w.stmt(ctx, itemWriteSQL)
+	if err != nil {
+		return err
+	}
+	var item int64
+	if err := write.QueryRowContext(ctx, w.book, id, typ, data).Scan(&item); err != nil {
+		return err
+	}
+	return w.item(ctx, item, id, data)
 }
 
 // item tells what the cards of an item are found by. One that does not read, or
@@ -218,7 +225,11 @@ func (w *writer) item(ctx context.Context, item int64, name itemsync.ID, data []
 	if err != nil {
 		return err
 	}
-	rows, err := w.stmts[cardsLeftSQL].QueryContext(ctx, item, kept)
+	left, err := w.stmt(ctx, cardsLeftSQL)
+	if err != nil {
+		return err
+	}
+	rows, err := left.QueryContext(ctx, item, kept)
 	if err != nil {
 		return err
 	}
@@ -234,8 +245,12 @@ func (w *writer) item(ctx context.Context, item int64, name itemsync.ID, data []
 }
 
 func (w *writer) card(ctx context.Context, item int64, nth int, key contactsapi.CardID, d digest.Card) error {
+	write, err := w.stmt(ctx, cardWriteSQL)
+	if err != nil {
+		return err
+	}
 	var id int64
-	if err := w.stmts[cardWriteSQL].QueryRowContext(ctx, key, item, w.book, nth, digest.UIDKey(d.UID), d.Group,
+	if err := write.QueryRowContext(ctx, key, item, w.book, nth, digest.UIDKey(d.UID), d.Group,
 		d.Name, d.Sort, d.Organization, d.Email, d.Phone, d.Picture).Scan(&id); err != nil {
 		return err
 	}
