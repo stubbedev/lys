@@ -509,9 +509,24 @@ func (c *Calendar) cellRect(i, col, row int) render.Rect {
 
 // dayShape is the cell-sized square centered in cell: what the
 // selection, today and the keyboard ring fill or outline in a column
-// wider than a day.
+// wider than a day. Where weeks have no gap between them it keeps a little off
+// the days above and below.
 func (c *Calendar) dayShape(cell render.Rect) render.Rect {
-	return render.Rect{X: cell.X + (cell.W-c.cell)/2, Y: cell.Y, W: c.cell, H: c.cell}
+	inset := 0
+	if c.rowGap == 0 {
+		inset = lengths().Px(1)
+	}
+	return render.Rect{X: cell.X + (cell.W-c.cell)/2 + inset, Y: cell.Y + inset, W: c.cell - 2*inset, H: c.cell - 2*inset}
+}
+
+// markShape is the dot of a marked day in cell, within its dayShape.
+func (c *Calendar) markShape(cell render.Rect) render.Rect {
+	px := lengths()
+	side, rise := px.Px(4), px.Px(7)
+	if c.rowGap == 0 {
+		side, rise = px.Px(3), px.Px(6)
+	}
+	return render.Rect{X: cell.X + cell.W/2 - side/2, Y: cell.Y + cell.H - rise, W: side, H: side}
 }
 
 // rowStride is a week row's height and the gap below it.
@@ -663,9 +678,8 @@ func (c *Calendar) paintDay(cv *render.Canvas, m, d Date, cell render.Rect, radi
 	}
 	c.face.DrawAligned(cv, dayNumber(d.Day), cell, c.sizePx, col, render.AlignCenter)
 	if !outside && c.marks[d] {
-		side := th.Px(4)
-		dot := render.Rect{X: cell.X + cell.W/2 - side/2, Y: cell.Y + cell.H - th.Px(7), W: side, H: side}
-		cv.RoundedRect(dot, side/2, col)
+		dot := c.markShape(cell)
+		cv.RoundedRect(dot, dot.W/2, col)
 	}
 	if !outside && d == c.cursor && c.focused && c.focusVisible {
 		cv.RoundedBorder(c.dayShape(cell), render.UniformCorners(radius), render.UniformInsets(th.Px(2)), th.RingColor())

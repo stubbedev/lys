@@ -352,6 +352,12 @@ func TestACompactCalendarIsLowerAndStillPicksADay(t *testing.T) {
 	if got, ok := c.DayAt(Point{X: -1, Y: -1}); ok {
 		t.Errorf("beside it is %v", got)
 	}
+	above, _ := c.dayRect(day.AddDays(-calendarCols))
+	below, _ := c.dayRect(day)
+	mark, own, next := c.markShape(above), c.dayShape(above), c.dayShape(below)
+	if mark.Y+mark.H >= own.Y+own.H || own.Y+own.H >= next.Y {
+		t.Errorf("the mark %v touches the edge of its day %v, or that the next week's %v", mark, own, next)
+	}
 	c.SetCompact(false)
 	if calFrame(c); c.Bounds() != usual.Bounds() {
 		t.Errorf("back it is %+v, want %+v", c.Bounds(), usual.Bounds())
