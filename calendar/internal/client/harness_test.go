@@ -38,6 +38,38 @@ type offer struct {
 	do          func()
 }
 
+type choice struct {
+	title   string
+	options []string
+	chose   func(i int)
+}
+
+// disk is Files in memory.
+type disk struct {
+	mu   sync.Mutex
+	held map[string][]byte
+}
+
+func (d *disk) Read(path string) ([]byte, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	data, ok := d.held[path]
+	if !ok {
+		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
+	}
+	return data, nil
+}
+
+func (d *disk) Write(path string, data []byte) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.held == nil {
+		return errDown
+	}
+	d.held[path] = data
+	return nil
+}
+
 // harness is the window's host: a loop of its own, and what the client asked
 // of the window.
 type harness struct {
@@ -46,6 +78,7 @@ type harness struct {
 	fake   *fakeCalendar
 	logged *logtest.Log
 	memory remember.File[Remembered]
+	disk   *disk
 
 	focused  widget.Widget
 	title    string
@@ -53,6 +86,12 @@ type harness struct {
 	sheets   [][]widget.ShortcutSection
 	popovers []*app.PopoverConfig
 	opened   []string
+	choices  []choice
+	// files are those the user picks, and printed what was put on paper unless
+	// unprinted says why not.
+	files     []string
+	printed   []app.PrintJob
+	unprinted error
 	// held has the timers that wait for elapse, nil where time goes by at once.
 	held []func()
 
@@ -98,7 +137,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 	if s.service == nil {
 		s.service = fake
 	}
-	hs := &harness{t: t, fake: fake, logged: &logtest.Log{}, memory: s.memory, queue: make(chan func(), 1024), drained: make(chan struct{})}
+	hs := &harness{t: t, fake: fake, logged: &logtest.Log{}, memory: s.memory, disk: &disk{held: map[string][]byte{}}, queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(hs.drained)
 		for fn := range hs.queue {
@@ -121,6 +160,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region,
 			Reader: quickadd.For("en-US"),
 			Log:    log.New(hs.logged, "", 0), Memory: s.memory,
+			Files: hs.disk, Paper: app.PaperA4, OnPaper: theme.OnPaper,
 		})
 	})
 	return hs
@@ -207,6 +247,19 @@ func (hs *harness) Popover(cfg app.PopoverConfig) (func(), error) {
 	}, nil
 }
 
+func (hs *harness) Choose(title string, options []string, chose func(i int)) {
+	hs.choices = append(hs.choices, choice{title: title, options: options, chose: chose})
+}
+
+func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { chose(hs.files) }
+
+func (hs *harness) SaveFile(_, name string, chose func(path string)) { chose("/home/" + name) }
+
+func (hs *harness) Print(job app.PrintJob, done func(error)) {
+	hs.printed = append(hs.printed, job)
+	done(hs.unprinted)
+}
+
 func (hs *harness) OpenURI(uri string) { hs.opened = append(hs.opened, uri) }
 
 func (hs *harness) run(fn func()) {
@@ -286,7 +339,7 @@ func october(day int) widget.Date { return widget.Date{Year: 2026, Month: time.O
 // goldens are the shots that are held to what they were.
 var goldens = map[string]bool{
 	"week-dark-1240": true, "week-light-1240": true, "week-dark-620": true, "month-light-1240": true,
-	"todos-dark-1240": true, "agenda-light-620": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true,
+	"todos-dark-1240": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true,
 }
 
 // shotDir names where windows are saved for a person to look at.
@@ -323,9 +376,16 @@ func (f *frames) draw(t *testing.T) {
 
 func (f *frames) shot(t *testing.T, name string) {
 	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
+	f.hs.run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
+	saveShot(t, img, name)
+}
+
+// saveShot holds img to its golden where it has one, and saves it to be
+// looked at.
+func saveShot(t *testing.T, img *image.NRGBA, name string) {
+	t.Helper()
 	if goldens[name] {
-		img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
-		f.hs.run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
 		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
 	}
 	dir := os.Getenv(shotDir)
@@ -337,8 +397,7 @@ func (f *frames) shot(t *testing.T, name string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = file.Close() }()
-	f.hs.run(func() { err = png.Encode(file, f.d.Shown(t, f.size)) })
-	if err != nil {
+	if err := png.Encode(file, img); err != nil {
 		t.Fatal(err)
 	}
 }

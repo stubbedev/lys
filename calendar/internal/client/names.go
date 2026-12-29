@@ -64,6 +64,14 @@ func (n names) span(first, last widget.Date) string {
 		i18n.Str("to", n.ShortMonthName(last.Month)), i18n.Str("year", strconv.Itoa(last.Year))))
 }
 
+// longSpan is the days first to last, of one year, written out.
+func (n names) longSpan(first, last widget.Date) string {
+	if first == last {
+		return n.longDate(first)
+	}
+	return i18n.Unisolated(locale.T().Get("calendar-days", i18n.Str("from", n.FormatDate(first)), i18n.Str("to", n.FormatDate(last))))
+}
+
 func (n names) clockTime(t time.Time) string { return n.FormatTime(t.Hour(), t.Minute()) }
 
 func week(d widget.Date) string {

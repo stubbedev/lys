@@ -131,6 +131,11 @@ func guestOf(of []calendarapi.Guest, address string) (calendarapi.Guest, bool) {
 	return of[at], true
 }
 
+// invited is a guest who has not answered yet.
+func invited(p calendarapi.Person) calendarapi.Guest {
+	return calendarapi.Guest{Person: p, Answer: ical.AnswerNeeded, Role: ical.RoleRequired, Type: ical.Individual}
+}
+
 // guestsAt are the guests of chosen, as they were in was if they were in it,
 // and those of was who have no address to be chosen by.
 func guestsAt(was []calendarapi.Guest, chosen []mailapi.Address) []calendarapi.Guest {
@@ -146,7 +151,7 @@ func guestsAt(was []calendarapi.Guest, chosen []mailapi.Address) []calendarapi.G
 		}
 		g, ok := guestOf(was, a.Addr)
 		if !ok {
-			g = calendarapi.Guest{Person: calendarapi.Person{Name: a.Name, Address: a.Addr}, Answer: ical.AnswerNeeded, Role: ical.RoleRequired, Type: ical.Individual}
+			g = invited(calendarapi.Person{Name: a.Name, Address: a.Addr})
 		}
 		out = append(out, g)
 	}

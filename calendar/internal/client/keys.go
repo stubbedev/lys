@@ -45,6 +45,10 @@ var (
 	syncAction     = action{Name: "calendar-sync", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).sync)}
 	newAction      = action{Name: "calendar-new-event", Icon: symbolic.Plus, Keys: []keymap.Chord{keymap.Ctrl('n')}, Do: on((*Client).composeHere)}
 	todoAction     = action{Name: "calendar-todo-new", Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: on((*Client).writeTodo)}
+	findAction     = action{Name: "calendar-find", Icon: symbolic.Search, Keys: []keymap.Chord{keymap.Ctrl('f')}, Do: on((*Client).find)}
+	printAction    = action{Name: "calendar-print", Keys: []keymap.Chord{keymap.Ctrl('p')}, Do: on((*Client).print)}
+	importAction   = action{Name: "calendar-import", Keys: []keymap.Chord{keymap.Ctrl('o')}, Do: on((*Client).importFiles)}
+	exportAction   = action{Name: "calendar-export", Keys: []keymap.Chord{keymap.Ctrl('e')}, Do: on((*Client).exportCalendar)}
 	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.undo() })}
 	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.redo() })}
 	declinedAction = action{Name: "calendar-declined-toggle", Keys: []keymap.Chord{keymap.Ctrl('h')}, Do: on((*Client).toggleDeclined)}
@@ -67,7 +71,7 @@ func viewActions() []action {
 
 var keySections = keymap.Map[*Client]{
 	{Name: "calendar-keys-views", Actions: viewActions()},
-	{Name: "calendar-keys-days", Actions: []action{todayAction, previousAction, nextAction, backAction, onAction, dateAction}},
+	{Name: "calendar-keys-days", Actions: []action{todayAction, previousAction, nextAction, backAction, onAction, dateAction, findAction}},
 	{Name: "calendar-keys-changes", Actions: []action{newAction, todoAction, undoAction, redoAction}},
 	{Name: "calendar-keys-chosen", Actions: []action{
 		{Name: "calendar-open", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}},
@@ -78,8 +82,12 @@ var keySections = keymap.Map[*Client]{
 		{Name: "calendar-todo-nest", Keys: []keymap.Chord{keymap.Plain(xkb.KeyTab)}},
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
 	}},
+	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
 	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, helpAction}},
 }
+
+// moreGroups are the actions of the toolbar's menu.
+var moreGroups = [][]action{{todoAction}, {printAction, importAction, exportAction}, {declinedAction, syncAction}, {helpAction}}
 
 // OnKey is the window's key hook.
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {

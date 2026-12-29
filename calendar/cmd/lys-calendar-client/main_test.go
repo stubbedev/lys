@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -17,6 +19,10 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestTheCommandLine(t *testing.T) {
 	failing := errors.New("calendar: connect: no compositor")
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name           string
 		args           []string
@@ -24,23 +30,27 @@ func TestTheCommandLine(t *testing.T) {
 		status         appcli.Status
 		stdout, stderr string
 		ran            []client.Mode
+		opened         []string
 	}{
 		{name: "a window", ran: []client.Mode{client.Window}},
 		{name: "waiting for one", args: []string{appcli.ServiceArg}, ran: []client.Mode{client.Waiting}},
 		{name: "help", args: []string{"--help"}, stdout: usage},
 		{name: "the version", args: []string{"-V"}, stdout: "lys-calendar-client dev\n"},
 		{name: "a failure", fails: failing, status: appcli.Failed, stderr: "lys-calendar-client: calendar: connect: no compositor\n", ran: []client.Mode{client.Window}},
-		{name: "an argument it does not take", args: []string{"today"}, status: appcli.Misused, stderr: "error: unexpected argument \"today\"\n"},
+		{name: "calendars to open", args: []string{"a.ics", "/b.ics", "webcal://example.org/c"}, ran: []client.Mode{client.Window}, opened: []string{filepath.Join(here, "a.ics"), "/b.ics", "webcal://example.org/c"}},
+		{name: "a page to open", args: []string{"https://example.org/"}, status: appcli.Misused, stderr: "error: \"https://example.org/\" is not a local file\n"},
+		{name: "a file for no window", args: []string{appcli.ServiceArg, "a.ics"}, status: appcli.Misused, stderr: "error: unexpected argument \"a.ics\"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			var ran []client.Mode
-			status := run(tc.args, &stdout, &stderr, func(mode client.Mode) error {
-				ran = append(ran, mode)
+			var open []string
+			status := run(tc.args, &stdout, &stderr, func(mode client.Mode, files []string) error {
+				ran, open = append(ran, mode), files
 				return tc.fails
 			})
-			if status != tc.status || stdout.String() != tc.stdout || !bytes.HasPrefix(stderr.Bytes(), []byte(tc.stderr)) || (tc.stderr == "") != (stderr.Len() == 0) || !slices.Equal(ran, tc.ran) {
-				t.Errorf("status %d, ran %v, stdout %q, stderr %q", status, ran, stdout.String(), stderr.String())
+			if status != tc.status || stdout.String() != tc.stdout || !bytes.HasPrefix(stderr.Bytes(), []byte(tc.stderr)) || (tc.stderr == "") != (stderr.Len() == 0) || !slices.Equal(ran, tc.ran) || !slices.Equal(open, tc.opened) {
+				t.Errorf("status %d, ran %v with %q, stdout %q, stderr %q", status, ran, open, stdout.String(), stderr.String())
 			}
 		})
 	}

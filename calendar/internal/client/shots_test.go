@@ -101,6 +101,12 @@ func TestThePopoversLayOut(t *testing.T) {
 					hs.run(func() { e.repeat.choose(len(e.repeat.rules)) })
 				}},
 				{"todo", func() { hs.do(func() { hs.c.openTodo(f.todos[1]) }) }},
+				{"found", func() {
+					hs.do(hs.c.find)
+					v := hs.finder(t)
+					hs.do(func() { v.input.SetText("re") })
+				}},
+				{"asked", func() { hs.do(func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board meeting"), dropPlace{}) }) }},
 			} {
 				c.open()
 				card := hs.popover(t).Content
@@ -121,6 +127,22 @@ func TestThePopoversLayOut(t *testing.T) {
 						}
 					}
 				})
+			}
+		})
+	}
+}
+
+// The month on show is named whole at every width.
+func TestTheTitleHasRoom(t *testing.T) {
+	treetest.BundledIcons(t)
+	hs := newHarness(t, aWeek(t)).start()
+	for _, w := range []int{620, 800, 940, windowWidth, 1400, 1600} {
+		win := newFrames(t, hs, w, windowHeight)
+		win.draw(t)
+		hs.run(func() {
+			text := hs.c.bar.text
+			if need := text.Measure(widget.Row, widget.Unknown).Nat; text.Bounds().W < need {
+				t.Errorf("in %d the title has %d of the %d it needs", w, text.Bounds().W, need)
 			}
 		})
 	}

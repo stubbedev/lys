@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/app"
@@ -24,17 +26,22 @@ type toolbar struct {
 	kind  *widget.Dropdown
 	// pages are the buttons that go through the days, which the todos have none
 	// of.
-	pages *widget.Box
-	add   *widget.Button
+	pages  *widget.Box
+	search *widget.Button
+	add    *widget.Button
+	// below has the widths of those the toolbar is narrower than.
+	below map[int]bool
 	// picking is set while the view is told to the choices rather than by.
 	picking bool
 }
 
-// The widths, at scale 1, below which the views are chosen from a list and
-// the week is left out.
+// The widths, at scale 1, that the toolbar has room for more from: for the
+// views in a row, for the number of the week beside them, and for it beside
+// the list the views are chosen from in less.
 const (
-	roomForViews = 860
-	roomForWeek  = 560
+	roomForViews        = 940
+	roomForViewsAndWeek = 1070
+	roomForListAndWeek  = 680
 )
 
 func (c *Client) iconButton(a action) *widget.Button {
@@ -93,18 +100,33 @@ func newToolbar(c *Client) *toolbar {
 	b.pages.AppendAligned(today, false, widget.AlignCenter)
 	b.pages.AppendAligned(c.iconButton(nextAction), false, widget.AlignCenter)
 	center(b.pages)
+	b.search = c.iconButton(findAction)
+	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
+	more := widget.NewButton(cfg.Icon(symbolic.Ellipsis), 0, 0)
+	more.AddClass(css.Ghost, css.Icon, css.Small)
+	more.SetTooltip(t.Get("calendar-more-actions"))
+	more.SetAccessibleName(t.Get("calendar-more-actions"))
+	more.OnClick = func() {
+		widget.OpenMenu(more, more, cfg.Face(styling.Body), keymap.Items(t, c, more, moreGroups...), widget.MenuOptions{Gap: widget.PopoverGap()})
+	}
+	center(more)
 
 	b.root = widget.NewBreakpointBin(bar)
-	b.root.Add(widget.Breakpoint{Max: cfg.Px(roomForViews), Apply: func() { b.narrow(true) }, Unapply: func() { b.narrow(false) }})
-	b.root.Add(widget.Breakpoint{Max: cfg.Px(roomForWeek), Apply: func() { b.week.SetVisible(false) }, Unapply: func() { b.week.SetVisible(true) }})
+	b.below = map[int]bool{}
+	for _, room := range []int{roomForViews, roomForViewsAndWeek, roomForListAndWeek} {
+		b.root.Add(widget.Breakpoint{Max: cfg.Px(room), Apply: func() { b.fit(room, true) }, Unapply: func() { b.fit(room, false) }})
+	}
 	return b
 }
 
-func (b *toolbar) narrow(on bool) {
-	b.kinds.SetVisible(!on)
-	b.kind.SetVisible(on)
+func (b *toolbar) fit(room int, below bool) {
+	b.below[room] = below
+	listed := b.below[roomForViews]
+	b.kinds.SetVisible(!listed)
+	b.kind.SetVisible(listed)
+	b.week.SetVisible(!b.below[roomForListAndWeek] && (listed || !b.below[roomForViewsAndWeek]))
 }
 
 func (b *toolbar) picked(i int) {
@@ -157,6 +179,7 @@ func (c *Client) chooseDate() {
 func (c *Client) newCalendar(day widget.Date, picked func(widget.Date)) *widget.Calendar {
 	cal := widget.NewCalendar(c.cfg.Face(styling.Caption), c.today(), day)
 	cal.SetNames(c.names)
+	cal.SetAccessibleName(locale.T().Get("calendar-pick-day"))
 	cal.OnSelect = picked
 	return cal
 }

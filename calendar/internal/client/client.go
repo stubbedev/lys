@@ -37,6 +37,10 @@ type Host interface {
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	Popover(cfg app.PopoverConfig) (dismiss func(), err error)
 	OpenURI(uri string)
+	Choose(title string, options []string, chose func(i int))
+	ChooseFiles(title string, chose func(paths []string))
+	SaveFile(title, name string, chose func(path string))
+	Print(job app.PrintJob, done func(error))
 }
 
 // Config is what a Client is made of.
@@ -57,6 +61,11 @@ type Config struct {
 	Reader quickadd.Reader
 	Log    *log.Logger
 	Memory remember.Memory[Remembered]
+	Files  Files
+	// Paper is what the user's country prints on, and OnPaper paints with the
+	// theme of a printed page.
+	Paper   app.Paper
+	OnPaper func(paint func(sheet *widget.Stylesheet))
 }
 
 // Client is the content of the window.
@@ -89,7 +98,9 @@ type Client struct {
 	dragged *calendarapi.Task
 	// opened is whether the calendars were read, and unavailable why they
 	// could not be.
-	opened      bool
+	opened bool
+	// waiting is what is done once they were.
+	waiting     []func()
 	unavailable error
 }
 
@@ -190,6 +201,11 @@ func (c *Client) readCalendars() {
 		c.side.refresh()
 		c.status.refresh()
 		c.book.changed()
+		waiting := c.waiting
+		c.waiting = nil
+		for _, do := range waiting {
+			do()
+		}
 	})
 }
 

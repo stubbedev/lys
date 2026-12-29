@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/clientbus"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/appcli"
@@ -27,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -34,9 +36,6 @@ import (
 )
 
 const (
-	// appID is the application's, as its desktop file is named.
-	appID = "dev.stubbe.lys.calendar"
-
 	fontPx     = 14
 	busTimeout = 5 * time.Second
 )
@@ -51,20 +50,21 @@ const (
 	Waiting
 )
 
-func (m Mode) args() []string {
+func (m Mode) args(open []string) []string {
 	if m == Waiting {
 		return []string{appcli.ServiceArg}
 	}
-	return nil
+	return open
 }
 
 // Run shows the window until it closes, or has the instance that runs already
-// show its own.
-func Run(mode Mode) error {
+// show its own. It opens the files and the calendars on the web of open, by
+// their absolute paths and addresses.
+func Run(mode Mode, open []string) error {
 	var forwarded func(args []string, token string)
-	inv := app.Invocation{Token: os.Getenv(xdg.ActivationTokenEnv), Args: mode.args()}
+	inv := app.Invocation{Token: os.Getenv(xdg.ActivationTokenEnv), Args: mode.args(open)}
 	ins, primary, err := app.ClaimInstance(app.InstanceConfig{
-		AppID:         appID,
+		AppID:         calendarapi.AppID,
 		OnCommandLine: func(args []string, token string) { forwarded(args, token) },
 	}, inv)
 	switch {
@@ -101,6 +101,11 @@ func Run(mode Mode) error {
 	if err != nil {
 		return fmt.Errorf("calendar: %w", err)
 	}
+	paperLocale := glibclocale.CategoryLocale(os.Getenv, posixlocale.Paper)
+	paper, err := glibclocale.System(os.Getenv).Paper(paperLocale)
+	if err != nil {
+		return fmt.Errorf("calendar: the paper of %s: %w", paperLocale, err)
+	}
 	clock := barview.ClockNames(shelllocale.Desktop())
 	widget.SetMessageCatalog(Words{Clock: clock})
 	font := app.FontFallback(started.Face)
@@ -117,15 +122,21 @@ func Run(mode Mode) error {
 		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
 		Reader: quickadd.For(t.Languages()[0].String()),
 		Log:    log.Default(), Memory: remember.In[Remembered](state),
+		Files: Disk{}, Paper: PaperOf(paper), OnPaper: theme.OnPaper,
 	}}
 	defer w.close()
-	h.Open = func() error { return w.show("") }
+	h.Open = func() error { return w.show("", func(*Client) {}) }
 	w.release = application.Hold()
 	if err := w.start(inv); err != nil {
 		return err
 	}
 	stop := follow(service, w)
 	defer stop()
+	release, err := clientbus.Serve(conn, asked{service: service, w: w})
+	if err != nil {
+		return fmt.Errorf("calendar: %w", err)
+	}
+	defer release()
 	if ins != nil {
 		forwarded = func(args []string, token string) {
 			if err := w.start(app.Invocation{Args: args, Token: token}); err != nil {
@@ -145,6 +156,50 @@ func (m mailed) Find(ctx context.Context, term string, limit uint32) ([]mailapi.
 	return m.mail.Addresses(ctx, term, limit)
 }
 
+// asked is the window as others ask it over the bus.
+type asked struct {
+	service calendarapi.Client
+	w       *window
+}
+
+// Event implements clientbus.Host.
+func (a asked) Event(ctx context.Context, k calendarapi.Key) (calendarapi.Details, error) {
+	return one(a.service.Details(ctx, []calendarapi.Key{k}))
+}
+
+// Todo implements clientbus.Host.
+func (a asked) Todo(ctx context.Context, k calendarapi.Key) (calendarapi.Task, error) {
+	return one(a.service.Todos(ctx, []calendarapi.Key{k}))
+}
+
+// ShowDay implements clientbus.Host.
+func (a asked) ShowDay(day calendarapi.Moment, token string) {
+	a.raise(token, func(c *Client) { c.ShowDay(day) })
+}
+
+// ShowEvent implements clientbus.Host.
+func (a asked) ShowEvent(d calendarapi.Details, token string) {
+	a.raise(token, func(c *Client) { c.ShowEvent(d) })
+}
+
+// ShowTodo implements clientbus.Host.
+func (a asked) ShowTodo(t calendarapi.Task, token string) {
+	a.raise(token, func(c *Client) { c.ShowTodo(t) })
+}
+
+// Begin implements clientbus.Host.
+func (a asked) Begin(d calendarapi.Draft, token string) {
+	a.raise(token, func(c *Client) { c.Begin(d) })
+}
+
+func (a asked) raise(token string, do func(*Client)) {
+	a.w.app.Invoke(func() {
+		if err := a.w.show(token, do); err != nil {
+			log.Print(err)
+		}
+	})
+}
+
 // window is the application's one window, opened when first asked for.
 type window struct {
 	app    *app.Application
@@ -160,14 +215,15 @@ func (w *window) start(inv app.Invocation) error {
 	if slices.Contains(inv.Args, appcli.ServiceArg) {
 		return nil
 	}
-	return w.show(inv.Token)
+	return w.show(inv.Token, func(c *Client) { c.Open(inv.Args) })
 }
 
-func (w *window) show(token string) error {
+// show has the window at the front, and do show in it what was asked for.
+func (w *window) show(token string, do func(*Client)) error {
 	if w.client == nil {
 		c := New(w.cfg)
 		win, err := w.app.NewWindow(app.WindowConfig{
-			Title: locale.T().Get("calendar-title"), AppID: appID, Width: windowWidth, Height: windowHeight,
+			Title: locale.T().Get("calendar-title"), AppID: calendarapi.AppID, Width: windowWidth, Height: windowHeight,
 			Root: c.Root(), Background: w.theme.RenderPalette().Surface, OnKey: c.OnKey(),
 		})
 		if err != nil {
@@ -177,6 +233,7 @@ func (w *window) show(token string) error {
 		c.Start()
 		w.release()
 	}
+	do(w.client)
 	if token != "" {
 		w.host.Win.Activate(token)
 		return nil

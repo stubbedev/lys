@@ -227,3 +227,28 @@ textview.calendar-field:focus {
   background-color: var(--accent-subtle);
   color: var(--accent);
 }
+
+.calendar-people .mail-recipients flowboxchild {
+  padding: 0;
+}
+
+.calendar-invitation-title {
+  padding: 0 0 0 var(--space-sm);
+}
+
+.calendar-found-row {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.calendar-find-none {
+  padding: var(--space-sm) 12px;
+}
+
+.calendar-page {
+  color: var(--fg-default);
+}
+
+.calendar-page timegrid,
+.calendar-page monthgrid {
+  background-color: transparent;
+}

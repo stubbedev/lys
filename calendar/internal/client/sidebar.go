@@ -114,7 +114,13 @@ func (s *sidebar) refresh() {
 			head = of
 			s.rows.Append(s.heading(of), false)
 		}
-		s.rows.Append(s.calendar(k), false)
+		var row widget.Widget = s.calendar(k)
+		if !k.ReadOnly {
+			drop := &calendarDrop{widget.NewBox(widget.Column, 0, 0).Append(row, false), s.c, k.ID}
+			drop.SetAccessibleName(k.Look.Name)
+			row = drop
+		}
+		s.rows.Append(row, false)
 	}
 	s.scopes = map[todoFilter]*widget.Button{}
 	t := locale.T()

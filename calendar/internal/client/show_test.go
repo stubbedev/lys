@@ -1,0 +1,214 @@
+package client
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+var windowBounds = render.Rect{W: windowWidth, H: windowHeight}
+
+func TestWhatOthersAskForWaitsForTheCalendars(t *testing.T) {
+	hs := newHarness(t, aWeek(t))
+	hs.do(func() { hs.c.ShowDay(onDay(29)) })
+	if hs.c.day == october(29) {
+		t.Error("it moved before there is anything to show")
+	}
+	hs.start()
+	if hs.c.day != october(29) {
+		t.Errorf("it is at %v", hs.c.day)
+	}
+}
+
+func TestOthersOpenAnEventATodoAndANewEvent(t *testing.T) {
+	f := busy(aWeek(t))
+	hs := newHarness(t, f).start()
+	d := f.events[0]
+	hs.do(func() { hs.c.ShowEvent(d) })
+	if e := hs.editing(t); e.title.Text() != d.Event.Summary || hs.c.day != hs.c.dayOf(d.Event.Start) {
+		t.Errorf("%q is open on %v", e.title.Text(), hs.c.day)
+	}
+	hs.do(func() { hs.c.ShowTodo(f.todos[0]) })
+	if hs.c.views.kind != todosView {
+		t.Error("the todos are not on show")
+	}
+	hs.do(func() {
+		hs.c.Begin(calendarapi.Draft{Words: "Lunch", Start: at(28, 12, 0), People: []calendarapi.Person{{Address: bea}}})
+	})
+	e := hs.editing(t)
+	hs.run(func() {
+		got := e.event
+		if got.Summary != "Lunch" || got.Start.Seconds != at(28, 12, 0).Seconds || got.End.Seconds != at(28, 13, 0).Seconds || len(got.Guests) != 1 {
+			t.Errorf("it begins %+v", got)
+		}
+	})
+}
+
+func (hs *harness) finder(t *testing.T) *finder {
+	t.Helper()
+	f, ok := hs.popover(t).Content.(*finder)
+	if !ok {
+		t.Fatalf("%T is open", hs.popover(t).Content)
+	}
+	return f
+}
+
+func TestEventsAndTodosAreFoundByTheirWords(t *testing.T) {
+	f := busy(aWeek(t))
+	hs := newHarness(t, f).start()
+	hs.key(nil, 'f', app.ModCtrl)
+	v := hs.finder(t)
+	hs.do(func() { v.input.SetText("re") })
+	hs.run(func() {
+		if len(v.found.events) == 0 || len(v.found.todos) == 0 || v.list.Len() != v.found.len() || v.list.Selected() != 0 {
+			t.Fatalf("found %d and lists %d", v.found.len(), v.list.Len())
+		}
+		if v.InterceptKey(v.input, widget.KeyLeft, 0) || !v.InterceptKey(v.input, widget.KeyDown, 0) || v.list.Selected() != 1 {
+			t.Error("the arrows do not go through what was found")
+		}
+		v.InterceptKey(v.input, widget.KeyUp, 0)
+	})
+	want := v.found.events[0]
+	hs.do(func() { v.InterceptKey(v.input, widget.KeyEnter, 0) })
+	if e := hs.editing(t); e.was.Key != want.Key || hs.c.day != hs.c.dayOf(want.Start) {
+		t.Errorf("%v is open on %v", e.was.Key, hs.c.day)
+	}
+}
+
+func TestASearchThatFindsNothingOrFailsSaysSo(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	hs.do(hs.c.find)
+	v := hs.finder(t)
+	hs.do(func() { v.input.SetText("zebra") })
+	if !v.none.Visible() || v.InterceptKey(v.input, widget.KeyEnter, 0) {
+		t.Error("nothing found is not said")
+	}
+	hs.do(func() { v.input.SetText("") })
+	if v.none.Visible() {
+		t.Error("nothing was looked for, and it is said there is none")
+	}
+	f.refuse("Search", errDown)
+	hs.do(func() { v.input.SetText("demo") })
+	f.refuse("Search", nil)
+	hs.do(hs.said().do)
+	if v.list.Len() == 0 {
+		t.Error("tried again it finds nothing")
+	}
+}
+
+func TestTheYearMarksItsDaysAndOpensThem(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	hs.key(nil, '5', 0)
+	y, ok := hs.c.views.shown.(*year)
+	if !ok {
+		t.Fatalf("%T is on show", hs.c.views.shown)
+	}
+	hs.run(func() {
+		if got := y.title(); got != "2026" {
+			t.Errorf("titled %q", got)
+		}
+		if y.told(october(21)) == "" || y.told(widget.Date{Year: 2026, Month: 2, Day: 3}) != "" {
+			t.Errorf("the 21st has %q", y.told(october(21)))
+		}
+	})
+	hs.do(func() { y.months[9].OnSelect(october(30)) })
+	if hs.c.day != october(30) || hs.c.views.shown != view(y) {
+		t.Errorf("a day selected has the window at %v", hs.c.day)
+	}
+	hs.key(y.focus(), xkb.KeyReturn, 0)
+	if _, still := hs.c.views.shown.(*year); still || hs.c.day != october(30) {
+		t.Errorf("Enter shows %T at %v", hs.c.views.shown, hs.c.day)
+	}
+	hs.do(func() { hs.c.views.open(yearView) })
+	hs.key(nil, xkb.KeyPageDown, app.ModCtrl)
+	if hs.c.day.Year != 2027 {
+		t.Errorf("a page on is %v", hs.c.day)
+	}
+}
+
+func TestThePrintedPageIsTheViewsOnWhitePaper(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, tc := range []struct {
+		name        string
+		view        viewKind
+		title       string
+		orientation app.PageOrientation
+	}{
+		{"day", dayView, "Wednesday, October 21, 2026", app.Portrait},
+		{"week", weekView, "", app.Landscape},
+		{"month", monthView, "October 2026", app.Landscape},
+		{"todos", todosView, "October 2026", app.Landscape},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hs := newHarnessWith(t, aWeek(t), setup{style: looks[0].style}).start()
+			hs.do(func() { hs.c.goTo(october(21)); hs.c.views.open(tc.view) })
+			hs.key(nil, 'p', app.ModCtrl)
+			if len(hs.printed) != 1 {
+				t.Fatalf("printed %d times", len(hs.printed))
+			}
+			job := hs.printed[0]
+			if job.Setup.Orientation != tc.orientation || job.Setup.Paper != app.PaperA4 || tc.title != "" && job.Title != tc.title {
+				t.Errorf("printed %q as %+v", job.Title, job.Setup)
+			}
+			before := widget.Current()
+			w, h := 1123, 794
+			if tc.orientation == app.Portrait {
+				w, h = h, w
+			}
+			data := bytes.Repeat([]byte{0xff}, render.Stride(w)*h)
+			hs.run(func() {
+				job.Paint(render.New(data, render.Stride(w), w, h), 0, app.PageLayout{Setup: job.Setup, Size: widget.Size{W: w, H: h}, Printable: render.Rect{X: 45, Y: 45, W: w - 90, H: h - 90}})
+			})
+			if widget.Current() != before {
+				t.Error("the window keeps the theme of paper")
+			}
+			img := image.NewNRGBA(image.Rect(0, 0, w, h))
+			for i := range w * h {
+				from := data[i/w*render.Stride(w)+i%w*4:]
+				copy(img.Pix[i*4:], []byte{from[2], from[1], from[0], from[3]})
+			}
+			saveShot(t, img, "page-"+tc.name)
+		})
+	}
+}
+
+func TestPrintingThatFailsSaysSoAndACancelledOneDoesNot(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	hs.unprinted = app.ErrPortalDenied
+	hs.do(hs.c.print)
+	if len(hs.offers) != 0 {
+		t.Errorf("cancelled it says %q", hs.said().text)
+	}
+	hs.unprinted = errors.New("out of paper")
+	hs.do(hs.c.print)
+	if hs.said().do == nil {
+		t.Error("a failure says nothing")
+	}
+}
+
+func TestEveryActionOfTheMenuHasItsKeyInTheSheet(t *testing.T) {
+	var listed []string
+	for _, s := range keySections {
+		for _, a := range s.Actions {
+			listed = append(listed, a.Name)
+		}
+	}
+	for _, g := range moreGroups {
+		for _, a := range g {
+			if !slices.Contains(listed, a.Name) {
+				t.Errorf("%s is only in the menu", a.Name)
+			}
+		}
+	}
+}

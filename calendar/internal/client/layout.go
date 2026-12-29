@@ -44,6 +44,7 @@ func newPanes(c *Client) *panes {
 	p.overlay.Append(c.side.root, true)
 	p.scrim = widgets.NewScrim("calendar-sidebar-scrim", p.close)
 	wide := widget.NewPaned(widget.Row, c.side.root, p.content)
+	wide.SetAccessibleName(locale.T().Get("calendar-sidebar-width"))
 	wide.SetPosition(cfg.Px(cmp.Or(c.remembered.Value().SidebarWidth, sidebarW)))
 	wide.OnMoved = func() {
 		c.remembered.Change(func(r *Remembered) { r.SidebarWidth = cfg.Unscaled(wide.Position()) })

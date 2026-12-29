@@ -33,7 +33,7 @@ type viewChoice struct {
 }
 
 // viewOrder are the views as the toolbar has them, each with its key.
-var viewOrder = [...]viewChoice{{dayView, '1'}, {workWeekView, '2'}, {weekView, '3'}, {monthView, '4'}, {agendaView, '6'}, {todosView, '7'}}
+var viewOrder = [...]viewChoice{{dayView, '1'}, {workWeekView, '2'}, {weekView, '3'}, {monthView, '4'}, {yearView, '5'}, {agendaView, '6'}, {todosView, '7'}}
 
 // viewNames are what a view is remembered by and, after calendar-view-, named
 // by.
@@ -91,7 +91,7 @@ func newViews(c *Client) *views {
 	v.nothing.SetVisible(false)
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	v.root.AddClass("calendar-views")
-	v.root.Append(v.stack, true)
+	v.root.Append(&viewDrop{widget.NewBox(widget.Column, 0, 0).Append(v.stack, true), c}, true)
 	v.root.Append(v.nothing, true)
 	return v
 }
@@ -102,6 +102,8 @@ func (v *views) make(kind viewKind) view {
 		return newHours(v.c, kind)
 	case monthView:
 		return newMonth(v.c)
+	case yearView:
+		return newYear(v.c)
 	case agendaView:
 		return newAgenda(v.c)
 	case todosView:
@@ -140,6 +142,17 @@ func (v *views) open(kind viewKind) {
 	v.c.bar.pick(kind)
 	v.c.bar.retitle()
 	v.c.side.mark()
+}
+
+// whenAt is the time of an event that is dropped at p, nil where the view has
+// none there.
+func (v *views) whenAt(p widget.Point) widget.EventWhen {
+	if at, ok := v.shown.widget().(interface {
+		WhenAt(p widget.Point) widget.EventWhen
+	}); ok {
+		return at.WhenAt(p)
+	}
+	return nil
 }
 
 func (v *views) refresh() {

@@ -47,14 +47,7 @@ func (c *Client) open(id widget.EventID) {
 // details reads the event of k in full.
 func (c *Client) details(k calendarapi.Key, message string, then func(calendarapi.Details)) {
 	ask(c, func(ctx context.Context) (calendarapi.Details, error) {
-		found, err := c.cfg.Service.Details(ctx, []calendarapi.Key{k})
-		if err == nil && len(found) == 0 {
-			err = calendarapi.ErrNoSuchEntry
-		}
-		if err != nil {
-			return calendarapi.Details{}, err
-		}
-		return found[0], nil
+		return one(c.cfg.Service.Details(ctx, []calendarapi.Key{k}))
 	}, func(d calendarapi.Details, err error) {
 		if err != nil {
 			c.failed(locale.T().Get(message), err, func() { c.details(k, message, then) })
@@ -66,7 +59,18 @@ func (c *Client) details(k calendarapi.Key, message string, then func(calendarap
 }
 
 // compose begins an event at when, its title in focus.
-func (c *Client) compose(when widget.EventWhen) {
+func (c *Client) compose(when widget.EventWhen) { c.composeAs(seed{when: when}) }
+
+// seed is what a new event begins with.
+type seed struct {
+	// when is its time, nil for the next hour of the day the window is at.
+	when widget.EventWhen
+	// title is what it is called, and words what is read as if it were typed.
+	title, words string
+	guests       []calendarapi.Guest
+}
+
+func (c *Client) composeAs(s seed) {
 	calendar, ok := c.usualCalendar()
 	if !ok {
 		c.cfg.Host.Toast(locale.T().Get("calendar-no-calendar"), nil)
@@ -74,15 +78,23 @@ func (c *Client) compose(when widget.EventWhen) {
 	}
 	var d calendarapi.Details
 	d.Calendar, d.Mine = calendar, true
-	d.Event.Start, d.Event.End = moments(when, d.Event.Start, d.Event.End)
-	c.openEditor(newDraft(d), c.beside(c.views.shown.draft(when)))
+	d.Event.Summary, d.Event.Guests = s.title, s.guests
+	if s.when == nil {
+		start := c.nextHour(c.day)
+		s.when = widget.EventTimes{Start: start, End: start.Add(usualLength)}
+	}
+	d.Event.Start, d.Event.End = moments(s.when, d.Event.Start, d.Event.End)
+	c.openFields(func(leave func()) fields {
+		e := newEditor(c, newDraft(d), brief, leave)
+		if s.words != "" {
+			e.title.SetText(s.words)
+		}
+		return e
+	}, c.beside(c.views.shown.draft(s.when)))
 }
 
 // composeHere begins an event on the day the window is at, at the next hour.
-func (c *Client) composeHere() {
-	start := c.nextHour(c.day)
-	c.compose(widget.EventTimes{Start: start, End: start.Add(usualLength)})
-}
+func (c *Client) composeHere() { c.composeAs(seed{}) }
 
 // usualCalendar is the one new events go to.
 func (c *Client) usualCalendar() (calendarapi.CalendarID, bool) {

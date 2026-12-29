@@ -299,3 +299,34 @@ calendar-repeat-nth-sunday =
         [fifth] el quinto { $weekday }
        *[last] el último { $weekday }
     }
+calendar-days = { $from } – { $to }
+calendar-more-actions = Más
+calendar-keys-files = Archivos e impresión
+calendar-print = Imprimir…
+calendar-print-failed = No se pudo imprimir
+calendar-import = Importar…
+calendar-import-to = ¿A qué calendario añadir «{ $name }»?
+calendar-file-failed = No se pudo abrir «{ $name }»
+calendar-file-unknown = «{ $name }» no es un calendario, una persona ni un correo
+calendar-dropped = Lo que has soltado
+calendar-received = El evento está al día con el mensaje
+calendar-received-unknown = Trata de un evento que no está en tus calendarios
+calendar-export = Exportar…
+calendar-export-which = ¿Qué calendario exportar?
+calendar-export-failed = No se pudo guardar «{ $name }»
+calendar-exported = «{ $name }» guardado
+calendar-subscribe-to = ¿Suscribirse a { $address }?
+calendar-subscribe = Suscribirse
+calendar-subscribed = Suscrito
+calendar-find = Buscar
+calendar-find-what = Eventos y tareas
+calendar-find-found = Encontrado
+calendar-find-none = No se ha encontrado nada
+calendar-find-failed = No se pudo buscar
+calendar-imported =
+    { $count ->
+        [one] { $count } evento añadido
+       *[other] { $count } eventos añadidos
+    }
+calendar-sidebar-width = Ancho de la barra lateral
+calendar-pick-day = Día

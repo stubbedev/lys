@@ -299,3 +299,34 @@ calendar-repeat-nth-sunday =
         [fifth] op de vijfde { $weekday }
        *[last] op de laatste { $weekday }
     }
+calendar-days = { $from } – { $to }
+calendar-more-actions = Meer
+calendar-keys-files = Bestanden en afdrukken
+calendar-print = Afdrukken…
+calendar-print-failed = Kon niet afdrukken
+calendar-import = Importeren…
+calendar-import-to = Aan welke agenda ‘{ $name }’ toevoegen?
+calendar-file-failed = Kon ‘{ $name }’ niet openen
+calendar-file-unknown = ‘{ $name }’ is geen agenda, persoon of e-mail
+calendar-dropped = Wat je neerzette
+calendar-received = De afspraak is bijgewerkt volgens het bericht
+calendar-received-unknown = Het gaat over een afspraak die niet in je agenda’s staat
+calendar-export = Exporteren…
+calendar-export-which = Welke agenda exporteren?
+calendar-export-failed = Kon ‘{ $name }’ niet opslaan
+calendar-exported = ‘{ $name }’ opgeslagen
+calendar-subscribe-to = Abonneren op { $address }?
+calendar-subscribe = Abonneren
+calendar-subscribed = Geabonneerd
+calendar-find = Zoeken
+calendar-find-what = Afspraken en taken
+calendar-find-found = Gevonden
+calendar-find-none = Niets gevonden
+calendar-find-failed = Kon niet zoeken
+calendar-imported =
+    { $count ->
+        [one] { $count } afspraak toegevoegd
+       *[other] { $count } afspraken toegevoegd
+    }
+calendar-sidebar-width = Breedte van de zijbalk
+calendar-pick-day = Dag

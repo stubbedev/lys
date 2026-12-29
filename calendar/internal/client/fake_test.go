@@ -305,6 +305,94 @@ func (f *fakeCalendar) Busy(_ context.Context, people []string, from, to time.Ti
 	return out, nil
 }
 
+func (f *fakeCalendar) Invitation(_ context.Context, message []byte) (calendarapi.Invitation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Invitation"); err != nil {
+		return calendarapi.Invitation{}, err
+	}
+	read, err := ical.Read(message, zone)
+	if err != nil {
+		return calendarapi.Invitation{}, err
+	}
+	e := read.Events()[0]
+	var out calendarapi.Invitation
+	out.Method, out.Event.Organizer = read.Method(), calendarapi.Person{Name: "Grace Hopper", Address: "grace@example.org"}
+	out.Event.Event = calendarapi.Event{Summary: e.Summary, Start: calendarapi.MomentOf(e.Start), End: calendarapi.MomentOf(e.End)}
+	return out, nil
+}
+
+func (f *fakeCalendar) Receive(context.Context, []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.call("Receive")
+}
+
+func (f *fakeCalendar) AnswerMessage(_ context.Context, _ []byte, _ calendarapi.CalendarID, a ical.Answer, _ string) (calendarapi.Changed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return calendarapi.Changed{Undo: f.before()}, f.call("AnswerMessage", a)
+}
+
+func (f *fakeCalendar) Import(_ context.Context, to calendarapi.CalendarID, file []byte) (calendarapi.Imported, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Import", to); err != nil {
+		return calendarapi.Imported{}, err
+	}
+	read, err := ical.Read(file, zone)
+	if err != nil {
+		return calendarapi.Imported{}, err
+	}
+	undo := f.before()
+	for _, e := range read.Events() {
+		f.event(to, e.Summary, calendarapi.MomentOf(e.Start), calendarapi.MomentOf(e.End))
+	}
+	return calendarapi.Imported{Entries: int64(len(read.Events())), Undo: undo}, nil
+}
+
+func (f *fakeCalendar) Export(_ context.Context, id calendarapi.CalendarID) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []byte("all of " + id), f.call("Export", id)
+}
+
+func (f *fakeCalendar) AddCalendar(_ context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("AddCalendar", n.Kind, n.Place); err != nil {
+		return calendarapi.AddedCalendar{}, err
+	}
+	undo := f.before()
+	id := calendarapi.CalendarID(n.Place)
+	f.calendars = append(f.calendars, calendarapi.Calendar{ID: id, Kind: n.Kind, Look: calendarapi.Look{Name: n.Place, Shown: true}, Holds: calendarapi.Holds{Events: true}, ReadOnly: true})
+	return calendarapi.AddedCalendar{ID: id, Undo: undo}, nil
+}
+
+func (f *fakeCalendar) Search(_ context.Context, words string, _ uint32) ([]calendarapi.Occurrence, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []calendarapi.Occurrence
+	for _, d := range f.events {
+		if strings.Contains(strings.ToLower(d.Event.Summary), strings.ToLower(words)) {
+			out = append(out, f.occurrence(d))
+		}
+	}
+	return out, f.call("Search", words)
+}
+
+func (f *fakeCalendar) SearchTodos(_ context.Context, words string, _ uint32) ([]calendarapi.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []calendarapi.Task
+	for _, t := range f.todos {
+		if strings.Contains(strings.ToLower(t.Todo.Summary), strings.ToLower(words)) {
+			out = append(out, t)
+		}
+	}
+	return out, f.call("SearchTodos", words)
+}
+
 // Find implements People.
 func (f *fakeCalendar) Find(_ context.Context, term string, _ uint32) ([]mailapi.Address, error) {
 	f.mu.Lock()

@@ -42,6 +42,18 @@ type Todos interface {
 type Invitations interface {
 	Answer(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, a ical.Answer, comment string) (calendarapi.Changed, error)
 	Busy(ctx context.Context, people []string, from, to time.Time) ([]calendarapi.Busy, error)
+	Invitation(ctx context.Context, message []byte) (calendarapi.Invitation, error)
+	Receive(ctx context.Context, message []byte) error
+	AnswerMessage(ctx context.Context, message []byte, to calendarapi.CalendarID, a ical.Answer, comment string) (calendarapi.Changed, error)
+}
+
+// Exchange is what the window brings in, gives out and looks up.
+type Exchange interface {
+	Import(ctx context.Context, to calendarapi.CalendarID, file []byte) (calendarapi.Imported, error)
+	Export(ctx context.Context, id calendarapi.CalendarID) ([]byte, error)
+	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error)
+	Search(ctx context.Context, words string, limit uint32) ([]calendarapi.Occurrence, error)
+	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
 }
 
 // History takes changes back.
@@ -55,10 +67,24 @@ type Service interface {
 	Events
 	Todos
 	Invitations
+	Exchange
 	History
 }
 
 // Accounts names the accounts calendars are of.
 type Accounts interface {
 	Accounts(ctx context.Context) ([]accountsapi.Account, error)
+}
+
+// one is the only one of what was looked up by one key.
+func one[T any](found []T, err error) (T, error) {
+	var none T
+	switch {
+	case err != nil:
+		return none, err
+	case len(found) == 0:
+		return none, calendarapi.ErrNoSuchEntry
+	default:
+		return found[0], nil
+	}
 }
