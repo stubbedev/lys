@@ -42,6 +42,7 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 		for _, scale := range scales {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
 				f := readingMessages(twoAccounts(t))
+				f.contacts = known()
 				f.compose().identities = []mailapi.Identity{work}
 				f.compose().envelopes[3] = mailapi.Envelope{
 					ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",

@@ -14,8 +14,9 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/lib/ical"
-	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 // diary is what the fake service keeps. A series has a Details for each of its
@@ -32,7 +33,8 @@ func (d diary) clone() diary {
 
 // fakeCalendar is lys-calendar with everything in memory.
 type fakeCalendar struct {
-	mu sync.Mutex
+	contacts *contactstest.Book
+	mu       sync.Mutex
 	diary
 	accounts []accountsapi.Account
 	next     int64
@@ -393,19 +395,6 @@ func (f *fakeCalendar) SearchTodos(_ context.Context, words string, _ uint32) ([
 	return out, f.call("SearchTodos", words)
 }
 
-// Find implements People.
-func (f *fakeCalendar) Find(_ context.Context, term string, _ uint32) ([]mailapi.Address, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []mailapi.Address
-	for _, a := range []mailapi.Address{{Name: "Bea Smith", Addr: "bea@example.org"}, {Name: "Alan Turing", Addr: "alan@example.net"}} {
-		if strings.HasPrefix(strings.ToLower(a.Name), strings.ToLower(term)) {
-			out = append(out, a)
-		}
-	}
-	return out, f.call("Find", term)
-}
-
 func taken(from, to calendarapi.Moment) calendarapi.Taken {
 	return calendarapi.Taken{Start: from.Seconds, End: to.Seconds, How: ical.Busy}
 }
@@ -526,7 +515,10 @@ const (
 )
 
 func newFake() *fakeCalendar {
-	return &fakeCalendar{next: 100, undos: map[calendarapi.Token]diary{}, refused: map[string]error{}}
+	return &fakeCalendar{
+		contacts: contactstest.NewBook(contactsapi.Mailbox{Name: "Bea Smith", Address: bea}, contactsapi.Mailbox{Name: "Alan Turing", Address: "alan@example.net"}),
+		next:     100, undos: map[calendarapi.Token]diary{}, refused: map[string]error{},
+	}
 }
 
 // aWeek is the week of somebody who has a job and a family.

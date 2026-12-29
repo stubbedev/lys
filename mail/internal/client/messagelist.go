@@ -387,7 +387,11 @@ func (m *messageList) pick() {
 }
 
 func (m *messageList) show() {
-	m.become(m.cur.rows(m.view))
+	rows := m.cur.rows(m.view)
+	for i, r := range rows {
+		rows[i].FromName = m.c.names.Of(r.FromAddr, r.FromName)
+	}
+	m.become(rows)
 	m.settle()
 }
 

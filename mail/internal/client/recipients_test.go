@@ -66,7 +66,7 @@ func (c shownCard) over(below *image.RGBA) *image.RGBA {
 // their own: inside their card, a tool they cover leaves no ink through
 // them, and they read the same over the toolbar as over nothing.
 func TestTheSuggestionsCoverTheToolbarTheyOpenOver(t *testing.T) {
-	hs := newHarnessStyled(t, composingMail(t), func(s *config.StylingConfig) { s.Appearance = config.AppearanceDark })
+	hs := newHarnessStyled(t, amongContacts(t), func(s *config.StylingConfig) { s.Appearance = config.AppearanceDark })
 	hs.start()
 	const w, h = 1280, 800
 	win := newFrameWindow(t, hs, w, h)

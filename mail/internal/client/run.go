@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -137,9 +138,9 @@ func Run(mode Mode, uri string) error {
 		Font: font, Scale: scale, MIME: db, Pages: true, OpenFile: h.OpenFile, ReadText: dochelper.OCROpener("").Read,
 		Load: func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 	})
-	mail := mailapi.NewClient(conn)
+	mail, contacts := mailapi.NewClient(conn), contactsapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
-		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
+		Host: h, Mail: mail, Contacts: contacts, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: remember.In[Remembered](state), Random: rand.Reader,
 	}}
 	defer w.close()
@@ -154,6 +155,11 @@ func Run(mode Mode, uri string) error {
 	if stopSignals := follow(conn, w); stopSignals != nil {
 		defer stopSignals()
 	}
+	defer h.Follow("the contacts", contacts.Changes, func() {
+		if w.client != nil {
+			w.client.ContactsChanged()
+		}
+	})()
 	if ins != nil {
 		forwarded = func(args []string, token string) {
 			if err := w.start(Window, app.Invocation{Args: args, Token: token}); err != nil {

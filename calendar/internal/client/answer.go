@@ -36,7 +36,8 @@ func newAsking(c *Client, who calendarapi.Person, pick func(reply)) asking {
 	cfg, t := c.cfg, locale.T()
 	a := asking{Box: widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)}
 	a.AddClass("calendar-invitation")
-	name := widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-invited-by", i18n.Str("who", personName(who))), 0)
+	name := widget.NewLabel(cfg.Face(styling.Body), "", 0)
+	c.called.Tell(who.Address, personName(who), func(who string) { name.SetText(t.Get("calendar-invited-by", i18n.Str("who", who))) })
 	name.SetEllipsize(widget.EllipsizeEnd)
 	a.Append(name, false)
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)

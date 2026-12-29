@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -21,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -52,7 +54,6 @@ type Mail interface {
 	Send(ctx context.Context, d mailapi.Draft) ([]string, error)
 	SaveDraft(ctx context.Context, d mailapi.Draft) (mailapi.Saved, error)
 	Draft(ctx context.Context, id int64) (mailapi.Resumed, error)
-	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 }
 
 type Host interface {
@@ -75,11 +76,19 @@ type Host interface {
 	Copy(content transfer.Content) error
 }
 
+// Contacts are the people the user knows; a contactsapi.Client has them.
+type Contacts interface {
+	recipients.People
+	called.Book
+}
+
 type Config struct {
-	Host  Host
-	Mail  Mail
-	Shelf *shelf.Shelf
-	Files LocalFiles
+	Host Host
+	Mail Mail
+	// Contacts are whom to write to, and what the user calls those who write.
+	Contacts Contacts
+	Shelf    *shelf.Shelf
+	Files    LocalFiles
 	widgets.Metrics
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator
@@ -100,6 +109,7 @@ type Client struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	root     *widget.Box
+	names    *called.Names
 	side     *sidebar
 	messages *messageList
 	reader   *reader
@@ -128,6 +138,7 @@ func New(cfg Config) *Client {
 	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}, keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
+	c.names = called.New(called.Config{Book: cfg.Contacts, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log, Learned: c.renamed})
 	remembered := c.remembered.Value()
 	c.side = newSidebar(c, remembered.Folded)
 	c.messages = newMessageList(c, remembered.View, remembered.Filter)
@@ -342,6 +353,15 @@ func (c *Client) CountsChanged(ev mailapi.CountsEvent) {
 	list[at].Unread = ev.Unread
 	c.side.refresh()
 	c.resume()
+}
+
+// ContactsChanged has the window call everybody as the contacts do now.
+func (c *Client) ContactsChanged() { c.names.Renew() }
+
+// renamed has the window call those it shows as the contacts do.
+func (c *Client) renamed() {
+	c.messages.relist()
+	c.reader.rename()
 }
 
 func (c *Client) NewMail(ev mailapi.NewMailEvent) {

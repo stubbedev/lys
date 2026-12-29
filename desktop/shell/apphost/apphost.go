@@ -3,6 +3,7 @@
 package apphost
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -56,6 +57,41 @@ func (h *Host) Spawn(fn func()) { h.work.Go(fn) }
 func (h *Host) After(d time.Duration, fn func()) (stop func()) {
 	t := time.AfterFunc(d, func() { h.App.Invoke(fn) })
 	return func() { t.Stop() }
+}
+
+// Changes is what a client of a service says it by that something of the
+// service changed.
+type Changes func(ctx context.Context) (changed <-chan struct{}, stop func() error, err error)
+
+// Follow runs then on the loop whenever changes of what are told of, until
+// stop.
+func (h *Host) Follow(what string, changes Changes, then func()) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	changed, unwatch, err := changes(ctx)
+	if err != nil {
+		cancel()
+		log.Printf("follow %s: %v", what, err)
+		return func() {}
+	}
+	h.Spawn(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-changed:
+				if !ok {
+					return
+				}
+				h.Invoke(then)
+			}
+		}
+	})
+	return func() {
+		cancel()
+		if err := unwatch(); err != nil {
+			log.Printf("follow %s: %v", what, err)
+		}
+	}
 }
 
 // Focus gives w the keyboard.

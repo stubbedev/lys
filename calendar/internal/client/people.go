@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -28,9 +29,10 @@ const (
 	busyIDPrefix = "busy:"
 )
 
-// People finds whom to invite.
-type People interface {
-	Find(ctx context.Context, term string, limit uint32) ([]mailapi.Address, error)
+// Contacts are the people the user knows; a contactsapi.Client has them.
+type Contacts interface {
+	recipients.People
+	called.Book
 }
 
 var answerMessages = map[ical.Answer]string{
@@ -83,7 +85,7 @@ func (e *editor) addGuests() {
 			Name: name, Suggestions: t.Get("calendar-people-suggestions"),
 			Remove: func(who string) string { return t.Get("calendar-people-remove", i18n.Str("who", who)) },
 		},
-		Life: e.c.ctx, Loop: cfg.Host, Log: cfg.Log, Find: cfg.People.Find,
+		Life: e.c.ctx, Loop: cfg.Host, Log: cfg.Log, People: cfg.Contacts, Names: e.c.called,
 		Popover: func(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
 			return widget.OpenPopover(g.field.Root, anchor, content, widget.PopoverOptions{NoGrab: true, Align: widget.PopoverStart, Gap: widget.PopoverGap(), OnClosed: closed}), nil
 		},
@@ -189,7 +191,7 @@ func (g *guests) nameAt(address string) string {
 	if !ok {
 		return address
 	}
-	return personName(who.Person)
+	return g.e.c.called.Of(address, personName(who.Person))
 }
 
 // ready makes a guest of what is typed. It is false for what reads as no
@@ -381,8 +383,9 @@ func (e *editor) listGuests() {
 	t := locale.T()
 	list := widget.NewBox(widget.Column, e.c.cfg.Space(tokens.Space2XS), 0)
 	list.AddClass("calendar-people-list")
-	person := func(name, note string) {
-		who := widget.NewLabel(e.c.cfg.Face(styling.Body), name, 0)
+	person := func(p calendarapi.Person, note string) {
+		who := widget.NewLabel(e.c.cfg.Face(styling.Body), "", 0)
+		e.c.called.Tell(p.Address, personName(p), who.SetText)
 		who.SetEllipsize(widget.EllipsizeEnd)
 		what := widget.NewLabel(e.c.cfg.Face(styling.Caption), note, 0)
 		what.AddClass(css.Caption, css.DimLabel)
@@ -392,7 +395,7 @@ func (e *editor) listGuests() {
 		list.Append(line, false)
 	}
 	if o := e.was.Organizer; o.Address != "" {
-		person(personName(o), t.Get("calendar-organizer"))
+		person(o, t.Get("calendar-organizer"))
 	}
 	for _, g := range e.event.Guests {
 		if g.Person.Address == e.was.Organizer.Address {
@@ -402,7 +405,7 @@ func (e *editor) listGuests() {
 		if !ok {
 			message = "calendar-answer-none"
 		}
-		person(personName(g.Person), t.Get(message))
+		person(g.Person, t.Get(message))
 	}
 	e.row(symbolic.User, "calendar-event-people", list)
 }

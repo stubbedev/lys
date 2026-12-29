@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -70,10 +71,12 @@ type fakeMail struct {
 	hold          chan struct{}
 	calls         []string
 	composing     *composeMail
+	contacts      *contactstest.Book
 }
 
 func newFakeMail(t *testing.T) *fakeMail {
-	return &fakeMail{t: t, folders: map[string][]mailapi.Folder{}, lists: map[Source][]mailapi.Summary{}, threads: map[int64][]mailapi.Summary{}, shown: map[int64]shownMail{}, parts: map[string]string{}}
+	return &fakeMail{t: t, folders: map[string][]mailapi.Folder{}, lists: map[Source][]mailapi.Summary{}, threads: map[int64][]mailapi.Summary{}, shown: map[int64]shownMail{}, parts: map[string]string{},
+		contacts: contactstest.NewBook()}
 }
 
 func (f *fakeMail) record(format string, args ...any) error {
@@ -366,7 +369,7 @@ func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.Styl
 	theme := apptheme.New(conf)
 	hs.run(func() {
 		hs.c = New(Config{
-			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Host: hs, Mail: mail, Contacts: mail.contacts, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0), Memory: memory,
 			Random: rand.NewChaCha8([32]byte{}),
 		})

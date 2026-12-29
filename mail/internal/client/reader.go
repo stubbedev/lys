@@ -392,8 +392,26 @@ func (r *reader) accountName(id string) string {
 	return id
 }
 
+// rename has the header name those the message is from and to as the contacts
+// now do.
+func (r *reader) rename() {
+	if o, open := r.shown.get(r.current); open && r.header.Visible() {
+		r.head(o.envelope)
+	}
+}
+
+// named is list with the names the contacts have.
+func (r *reader) named(list []mailapi.Address) []mailapi.Address {
+	out := make([]mailapi.Address, len(list))
+	for i, a := range list {
+		out[i] = mailapi.Address{Name: r.c.names.Of(a.Addr, a.Name), Addr: a.Addr}
+	}
+	return out
+}
+
 func (r *reader) head(env mailapi.Envelope) {
 	cfg, t := r.c.cfg, locale.T()
+	env.From, env.To, env.Cc = r.named([]mailapi.Address{env.From})[0], r.named(env.To), r.named(env.Cc)
 	who := answer.DisplayName(env.From)
 	r.about.Clear()
 	avatar := widget.NewAvatar(cfg.Font, cfg.Px(avatarPx), who)

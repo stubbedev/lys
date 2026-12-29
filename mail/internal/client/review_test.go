@@ -97,6 +97,7 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 			size := c.size
 			t.Run(fmt.Sprintf("%s-%dx%d", l.name, size.W, size.H), func(t *testing.T) {
 				f := busyMailbox(t)
+				f.contacts = known()
 				f.compose().identities = []mailapi.Identity{{Account: "work", Name: "Alexander Bugge Stage", Address: "abs@kontainer.example", Signature: "Alexander"}}
 				hs := newHarnessRemembering(t, f, func(s *config.StylingConfig) { l.style(s) }, remembering(t, Remembered{Sidebar: SidebarShown}))
 				hs.start()

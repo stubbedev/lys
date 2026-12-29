@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -49,7 +50,7 @@ type Config struct {
 	Host     Host
 	Service  Service
 	Accounts Accounts
-	People   People
+	Contacts Contacts
 	Sheet    *widget.Stylesheet
 	KeySym   keys.Translator
 	Zone     *time.Location
@@ -75,6 +76,7 @@ type Client struct {
 	cancel    context.CancelFunc
 	root      *widget.Box
 	names     names
+	called    *called.Names
 	book      *book
 	views     *views
 	side      *sidebar
@@ -112,6 +114,7 @@ func New(cfg Config) *Client {
 	c := &Client{cfg: cfg, names: newNames(cfg.Clock, cfg.Region), keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
+	c.called = called.New(called.Config{Book: cfg.Contacts, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log})
 	c.day = c.today()
 	c.history.c = c
 	c.book = newBook(c)

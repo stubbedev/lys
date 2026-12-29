@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -831,19 +833,6 @@ func TestAMailtoSeedsTheMessage(t *testing.T) {
 	}
 }
 
-func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
-	if err := f.record("Addresses %s", terms); err != nil {
-		return nil, err
-	}
-	var out []mailapi.Address
-	for _, a := range []mailapi.Address{{Name: "Grace Hopper", Addr: "grace@navy.example"}, {Name: "Greta", Addr: "greta@example.org"}} {
-		if strings.HasPrefix(strings.ToLower(a.Name), strings.ToLower(terms)) && len(out) < int(limit) {
-			out = append(out, a)
-		}
-	}
-	return out, nil
-}
-
 // suggested is what the open popover suggests, one row per address.
 func (hs *harness) suggested() []string {
 	var out []string
@@ -869,8 +858,70 @@ func (hs *harness) chips(f *recipients.Field) []string {
 	return out
 }
 
-func TestTypingSuggestsTheStoresAddressesByNameAndAddress(t *testing.T) {
-	hs := newHarness(t, composingMail(t))
+func known() *contactstest.Book {
+	return contactstest.NewBook(contactsapi.Mailbox{Name: "Grace Hopper", Address: "grace@navy.example"}, contactsapi.Mailbox{Name: "Greta", Address: "greta@example.org"})
+}
+
+// amongContacts is composingMail of a user with contacts.
+func amongContacts(t *testing.T) *fakeMail {
+	f := composingMail(t)
+	f.contacts = known()
+	return f
+}
+
+func TestAGroupIsOfferedWithWhomItHasAndWrittenToAsEachOfThem(t *testing.T) {
+	mail := composingMail(t)
+	grace, ada := contactsapi.Mailbox{Name: "Grace Hopper", Address: "grace@navy.example"}, contactsapi.Mailbox{Address: "ada@example.org"}
+	mail.contacts.Hold([]contactsapi.Recipient{{Name: "Engineers", Group: "group/1", ID: "1", To: []contactsapi.Mailbox{grace, ada}}}, nil)
+	hs := newHarness(t, mail)
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.do(func() { m.to.Input.SetText("eng") })
+	if got, want := hs.suggested(), []string{"Engineers Grace Hopper, ada@example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("suggested %q, want %q", got, want)
+	}
+	hs.key(m.to.Input, xkb.KeyReturn, 0)
+	if got, want := hs.chips(m.to), []string{"Grace Hopper", "ada@example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("chips %q, want %q", got, want)
+	}
+	hs.key(m.to.Input, xkb.KeyBackSpace, 0)
+	hs.do(func() { m.to.Input.SetText("eng") })
+	if got, want := hs.suggested(), []string{"Engineers ada@example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("suggested %q, want those of it not chosen yet, %q", got, want)
+	}
+}
+
+func TestPeopleAreCalledAsTheContactsDo(t *testing.T) {
+	mail := composingMail(t)
+	hs := newHarness(t, mail)
+	hs.start()
+	hs.showMessage(t, "Re: Compilers")
+	named := func(who string) bool {
+		var in bool
+		hs.run(func() {
+			in = slices.ContainsFunc(treetest.Labels(hs.c.reader.header), func(l string) bool { return strings.Contains(l, who) }) &&
+				slices.ContainsFunc(hs.c.messages.rows, func(r msgRow) bool { return r.FromName == who })
+		})
+		return in
+	}
+	var from string
+	hs.run(func() { from = hs.c.messages.rows[hs.c.messages.list.Selected()].FromAddr })
+	if named("The Admiral") {
+		t.Fatal("a name nobody gave")
+	}
+	admiral := func(address string) contactsapi.Recipient {
+		return contactsapi.Recipient{Name: "The Admiral", To: []contactsapi.Mailbox{{Address: address}}}
+	}
+	mail.contacts.Hold([]contactsapi.Recipient{admiral(from), admiral("grace@navy.example")}, nil)
+	hs.do(hs.c.ContactsChanged)
+	if !named("The Admiral") {
+		t.Errorf("%s is not named as the contacts do", from)
+	}
+}
+
+func TestTypingSuggestsTheContactsByNameAndAddress(t *testing.T) {
+	hs := newHarness(t, amongContacts(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
@@ -901,7 +952,7 @@ func TestTypingSuggestsTheStoresAddressesByNameAndAddress(t *testing.T) {
 }
 
 func TestEscClosesTheSuggestionsAndNotTheMessage(t *testing.T) {
-	hs := newHarness(t, composingMail(t))
+	hs := newHarness(t, amongContacts(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)

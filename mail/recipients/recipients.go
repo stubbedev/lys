@@ -3,15 +3,19 @@
 package recipients
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/contacts/called"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/ui/widget"
@@ -35,6 +39,11 @@ type Words struct {
 	Remove func(who string) string
 }
 
+// People finds whom to write to or invite; a contactsapi.Client does.
+type People interface {
+	Recipients(ctx context.Context, words string, limit uint32) ([]contactsapi.Recipient, error)
+}
+
 // Config is what a Field is made of.
 type Config struct {
 	widgets.Metrics
@@ -43,8 +52,10 @@ type Config struct {
 	Life context.Context
 	Loop offloop.Loop
 	Log  *log.Logger
-	// Find looks a term up among the addresses there are.
-	Find func(ctx context.Context, term string, limit uint32) ([]mailapi.Address, error)
+	// People is who there is to choose.
+	People People
+	// Names are the names of those whose address was given otherwise.
+	Names *called.Names
 	// Popover opens the suggestions below the field.
 	Popover func(anchor widget.Boundser, content widget.Widget, closed func()) (dismiss func(), err error)
 	// Menu is what the menu of an address has before its removal.
@@ -68,7 +79,7 @@ type Field struct {
 	chosen []mailapi.Address
 	// asked is the term last looked up; found what there was for it.
 	asked     string
-	found     []mailapi.Address
+	found     []contactsapi.Recipient
 	list      *widget.ListBox
 	dismiss   func()
 	ateEscape bool
@@ -145,14 +156,14 @@ func (f *Field) Text() string {
 }
 
 func (f *Field) add(a mailapi.Address) {
-	label := f.cfg.Label(a)
-	chip := widget.NewChip(f.cfg.Font, label)
+	chip := widget.NewChip(f.cfg.Font, "")
+	f.cfg.Names.Tell(a.Addr, a.Name, func(name string) { chip.SetText(f.cfg.Label(mailapi.Address{Name: name, Addr: a.Addr})) })
 	chip.AddClass("mail-recipient")
 	chip.SetTooltip(mailto.Format([]mailapi.Address{a}))
 	var item *widget.ContextMenu
 	removing := widget.NewAction("remove-address", func() { f.remove(item) })
 	chip.SetDismiss(f.cfg.Words.Remove, removing.Activate)
-	item = widget.NewContextMenu(f.cfg.Font, chip, append(f.cfg.Menu(a), widget.ActionItem(f.cfg.Words.Remove(label), removing))...)
+	item = widget.NewContextMenu(f.cfg.Font, chip, append(f.cfg.Menu(a), widget.ActionItem(f.cfg.Words.Remove(chip.Text()), removing))...)
 	f.Root.Insert(len(f.chosen), item)
 	f.chosen = append(f.chosen, a)
 }
@@ -277,9 +288,9 @@ func (f *Field) suggest(term string) {
 		return
 	}
 	f.asked = term
-	offloop.Call(f.cfg.Life, f.cfg.Loop, mailapi.CallTimeout, func(ctx context.Context) ([]mailapi.Address, error) {
-		return f.cfg.Find(ctx, term, suggested)
-	}, func(found []mailapi.Address, err error) {
+	offloop.Call(f.cfg.Life, f.cfg.Loop, dbusx.AnswerTimeout, func(ctx context.Context) ([]contactsapi.Recipient, error) {
+		return f.cfg.People.Recipients(ctx, term, suggested)
+	}, func(found []contactsapi.Recipient, err error) {
 		if err != nil {
 			f.cfg.Log.Printf("suggest addresses for %q: %v", term, err)
 			return
@@ -287,11 +298,23 @@ func (f *Field) suggest(term string) {
 		if term != f.asked {
 			return
 		}
-		f.found = slices.DeleteFunc(found, func(a mailapi.Address) bool {
-			return slices.ContainsFunc(f.chosen, func(c mailapi.Address) bool { return strings.EqualFold(c.Addr, a.Addr) })
-		})
+		f.found = f.unchosen(found)
 		f.show()
 	})
+}
+
+// unchosen are the recipients found but for whom the field has already.
+func (f *Field) unchosen(found []contactsapi.Recipient) []contactsapi.Recipient {
+	out := make([]contactsapi.Recipient, 0, len(found))
+	for _, r := range found {
+		r.To = slices.DeleteFunc(slices.Clone(r.To), func(m contactsapi.Mailbox) bool {
+			return slices.ContainsFunc(f.chosen, func(c mailapi.Address) bool { return strings.EqualFold(c.Addr, m.Address) })
+		})
+		if len(r.To) > 0 {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // show lists what was found under the field.
@@ -322,24 +345,30 @@ func (f *Field) show() {
 	for f.list.Len() > 0 {
 		f.list.RemoveAt(0)
 	}
-	for _, a := range f.found {
-		f.list.Append(f.suggestion(a))
+	for _, r := range f.found {
+		f.list.Append(f.suggestion(r))
 	}
 	f.list.Select(0)
 }
 
-// suggestion is one address found: its name over its address, or the
-// address alone.
-func (f *Field) suggestion(a mailapi.Address) widget.Widget {
+// suggestion is one that was found: the name over the address, or the address
+// alone, and a group over whom it has.
+func (f *Field) suggestion(r contactsapi.Recipient) widget.Widget {
 	row := widget.NewBox(widget.Column, 0, f.cfg.Space(tokens.SpaceXS))
 	row.AddClass("mail-recipient-suggestion")
-	if a.Name != "" {
-		name := widget.NewLabel(f.cfg.Face(styling.Body), a.Name, 0)
+	below := make([]string, len(r.To))
+	for i, m := range r.To {
+		below[i] = m.Address
+		if r.Group != "" {
+			below[i] = cmp.Or(m.Name, m.Address)
+		}
+	}
+	addr := widget.NewLabel(f.cfg.Face(styling.Caption), strings.Join(below, ", "), 0)
+	addr.SetEllipsize(widget.EllipsizeEnd)
+	if r.Name != "" && r.Name != addr.Text() {
+		name := widget.NewLabel(f.cfg.Face(styling.Body), r.Name, 0)
 		name.AddClass(css.Heading)
 		row.Append(name, false)
-	}
-	addr := widget.NewLabel(f.cfg.Face(styling.Caption), a.Addr, 0)
-	if a.Name != "" {
 		addr.AddClass(css.DimLabel)
 	}
 	row.Append(addr, false)
@@ -350,7 +379,11 @@ func (f *Field) pick(i int) {
 	if i < 0 || i >= len(f.found) {
 		return
 	}
-	f.take([]mailapi.Address{f.found[i]}, "")
+	to := make([]mailapi.Address, len(f.found[i].To))
+	for k, m := range f.found[i].To {
+		to[k] = mailapi.Address{Name: m.Name, Addr: m.Address}
+	}
+	f.take(to, "")
 	f.asked = ""
 	f.close()
 	f.cfg.Changed()

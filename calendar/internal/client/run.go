@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/client/clientbus"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -30,7 +31,6 @@ import (
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -117,7 +117,7 @@ func Run(mode Mode, open []string) error {
 	service := calendarapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Font: font, Scale: float64(svc.Config().Styling.Scale),
-		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), People: mailed{mailapi.NewClient(conn)}, Sheet: theme.Sheet, KeySym: application.KeySym,
+		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), Contacts: contactsapi.NewClient(conn), Sheet: theme.Sheet, KeySym: application.KeySym,
 		Zone: time.Local, Now: time.Now, Clock: clock,
 		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
 		Reader: quickadd.For(t.Languages()[0].String()),
@@ -130,8 +130,11 @@ func Run(mode Mode, open []string) error {
 	if err := w.start(inv); err != nil {
 		return err
 	}
-	stop := follow(service, w)
-	defer stop()
+	defer h.Follow("the calendar", service.Changes, func() {
+		if w.client != nil {
+			w.client.Changed()
+		}
+	})()
 	release, err := clientbus.Serve(conn, asked{service: service, w: w})
 	if err != nil {
 		return fmt.Errorf("calendar: %w", err)
@@ -146,14 +149,6 @@ func Run(mode Mode, open []string) error {
 		ins.Bind(application)
 	}
 	return app.Ended(application.Run())
-}
-
-// mailed are the people the user has mailed with.
-type mailed struct{ mail mailapi.Client }
-
-// Find implements People.
-func (m mailed) Find(ctx context.Context, term string, limit uint32) ([]mailapi.Address, error) {
-	return m.mail.Addresses(ctx, term, limit)
 }
 
 // asked is the window as others ask it over the bus.
@@ -245,39 +240,5 @@ func (w *window) show(token string, do func(*Client)) error {
 func (w *window) close() {
 	if w.client != nil {
 		w.client.Close()
-	}
-}
-
-// follow has the window read again whatever changes in the service.
-func follow(service calendarapi.Client, w *window) (stop func()) {
-	ctx, cancel := context.WithCancel(context.Background())
-	changes, unwatch, err := service.Changes(ctx)
-	if err != nil {
-		cancel()
-		log.Printf("calendar: follow the changes: %v", err)
-		return func() {}
-	}
-	w.host.Spawn(func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case _, ok := <-changes:
-				if !ok {
-					return
-				}
-				w.app.Invoke(func() {
-					if w.client != nil {
-						w.client.Changed()
-					}
-				})
-			}
-		}
-	})
-	return func() {
-		cancel()
-		if err := unwatch(); err != nil {
-			log.Printf("calendar: %v", err)
-		}
 	}
 }

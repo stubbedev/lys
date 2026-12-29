@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -274,6 +275,7 @@ type composeSite interface {
 
 type composer struct {
 	cfg        Config
+	names      *called.Names
 	ctx        context.Context
 	cancel     context.CancelFunc
 	after      func(text string)
@@ -379,6 +381,7 @@ func openComposer(cfg Config, s Seed, site composeSite, after func(text string))
 	m := &composer{cfg: cfg, after: after, site: site}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx = ctx
+	m.names = called.New(called.Config{Book: cfg.Contacts, Life: ctx, Loop: cfg.Host, Log: cfg.Log})
 	m.cancel = func() {
 		m.unschedule()
 		cancel()
@@ -452,7 +455,7 @@ func (m *composer) recipientField(name string, seed []mailapi.Address) *recipien
 			Name: label, Suggestions: t.Get("mail-compose-suggestions", i18n.Str("field", label)),
 			Remove: func(who string) string { return t.Get("mail-compose-remove", i18n.Str("name", who)) },
 		},
-		Life: m.life(), Loop: m.host(), Log: m.cfg.Log, Find: m.cfg.Mail.Addresses, Popover: m.cfg.Host.Popover,
+		Life: m.life(), Loop: m.host(), Log: m.cfg.Log, People: m.cfg.Contacts, Names: m.names, Popover: m.cfg.Host.Popover,
 		Menu:    func(a mailapi.Address) []widget.MenuItem { return []widget.MenuItem{m.cfg.copyAddressItem(a)} },
 		Label:   answer.DisplayName,
 		Changed: m.mark,

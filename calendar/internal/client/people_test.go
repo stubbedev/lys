@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
@@ -45,6 +46,25 @@ func TestAnInvitationIsAnsweredInItsPopover(t *testing.T) {
 	if got := hs.find(t, october(20), "Interview: Alan").State; got != widget.EventTentative {
 		t.Errorf("undone it shows as %v", got)
 	}
+}
+
+func TestWhoAsksAndWhoComesAreCalledAsTheContactsDo(t *testing.T) {
+	f := aWeek(t)
+	f.contacts.Hold([]contactsapi.Recipient{
+		{Name: "The Admiral", To: []contactsapi.Mailbox{{Address: "grace@example.org"}}}, {Name: "Beatrice", To: []contactsapi.Mailbox{{Address: bea}}},
+	}, nil)
+	for i, d := range f.events {
+		if d.Event.Summary == "Interview: Alan" {
+			f.events[i].Event.Guests = []calendarapi.Guest{invited(calendarapi.Person{Name: "B", Address: bea})}
+		}
+	}
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(20), "Interview: Alan")
+	hs.run(func() {
+		if labels := treetest.Labels(e); !slices.Contains(labels, "\u2068The Admiral\u2069 invites you") || !slices.Contains(labels, "Beatrice") {
+			t.Errorf("they are called %q", labels)
+		}
+	})
 }
 
 func TestAnAnswerThatDoesNotGoThroughIsNotGiven(t *testing.T) {
@@ -144,6 +164,7 @@ func TestWhatIsNoAddressIsNotInvited(t *testing.T) {
 
 func TestWhenTheGuestsAreBusyShowsBesideTheDay(t *testing.T) {
 	f := aWeek(t)
+	f.contacts.Hold(nil, nil)
 	f.busy = map[string][]calendarapi.Taken{bea: {taken(at(21, 15, 0), at(21, 17, 0))}}
 	f.event(homeCalendar, "Review", at(21, 16, 0), at(21, 16, 30), func(d *calendarapi.Details) {
 		d.Event.Guests = []calendarapi.Guest{
