@@ -133,6 +133,9 @@ func (s *Service) commit(ctx context.Context, c change) (change, undo, error) {
 	if err != nil {
 		return change{}, nil, err
 	}
+	if err := s.tellLacks(ctx, c.steps); err != nil {
+		s.log(err)
+	}
 	return c, func(ctx context.Context) (undo, error) { return s.revert(ctx, c, sent) }, nil
 }
 

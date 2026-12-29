@@ -63,7 +63,7 @@ registered: lys ships none.
 
    | Provider | What to register |
    | --- | --- |
-   | Google | A Google Cloud OAuth client of type *Desktop app*, with the scopes of what you use: `https://mail.google.com/`, and for calendars, contacts and todos `https://www.googleapis.com/auth/calendar`, `…/auth/carddav` and `…/auth/tasks`. It has a client secret too |
+   | Google | A Google Cloud OAuth client of type *Desktop app*, with the scopes of what you use: `https://mail.google.com/`, and for calendars, contacts and todos `https://www.googleapis.com/auth/calendar`, `…/auth/carddav` and `…/auth/tasks`. For todos, enable the Google Tasks API in its project. It has a client secret too |
    | Microsoft 365 | A Microsoft Entra app registration for *Mobile and desktop applications*, with the redirect URI `http://localhost`, the delegated permissions `offline_access`, for mail `IMAP.AccessAsUser.All` and `SMTP.Send`, and for calendars, contacts and todos `Calendars.ReadWrite`, `Contacts.ReadWrite` and `Tasks.ReadWrite`, and public client flows allowed. It has no secret |
 
 2. Tell lys the client. The secret is asked for:

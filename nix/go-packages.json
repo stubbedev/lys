@@ -219,6 +219,8 @@
     ],
     "testExternal": [
       "crypto/rand",
+      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -1461,6 +1463,7 @@
       "calendar/calendarbus",
       "calendar/digest",
       "calendar/service",
+      "calendar/source",
       "calendar/store",
       "lib/ical",
       "lib/itemsync",
@@ -1499,6 +1502,7 @@
       "lib/buildinfo",
       "lib/dbusx",
       "lib/desktopnotify",
+      "lib/gtasks",
       "lib/ical",
       "lib/wallclock",
       "lib/xdg",
@@ -1515,6 +1519,7 @@
       "log",
       "net",
       "net/http",
+      "net/url",
       "os",
       "os/signal",
       "path/filepath",
@@ -1601,6 +1606,7 @@
       "calendar/calendarapi",
       "calendar/internal/locale",
       "calendar/service",
+      "calendar/source",
       "desktop/i18n",
       "lib/desktopnotify"
     ],
@@ -1802,22 +1808,30 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/davlogin",
+      "accounts/provider",
       "calendar/calendarapi",
       "calendar/service",
       "calendar/source",
+      "lib/dav",
+      "lib/gtasks",
       "lib/ical"
     ],
     "external": [
-      "context"
+      "context",
+      "net/url",
+      "sync",
+      "time"
     ],
     "testImports": [
-      "accounts/provider",
-      "lib/dav",
+      "calendar/calendartest",
       "lib/dav/davtest",
+      "lib/gtasks/gtaskstest",
       "lib/itemsync/itemsynctest"
     ],
     "testExternal": [
       "crypto/rand",
+      "net/http",
+      "slices",
       "testing"
     ]
   },
@@ -1882,6 +1896,7 @@
       "math",
       "net/http",
       "slices",
+      "strconv",
       "sync",
       "time"
     ],
@@ -1903,9 +1918,11 @@
       "contacts/contactsapi",
       "lib/dav",
       "lib/dav/davsync",
+      "lib/gtasks",
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
+      "lib/itemsync/remote",
       "lib/mediatype",
       "lib/urischeme"
     ],
@@ -1923,9 +1940,11 @@
     ],
     "testImports": [
       "lib/dav/davtest",
+      "lib/gtasks/gtaskstest",
       "lib/itemsync/itemsynctest"
     ],
     "testExternal": [
+      "maps",
       "net/http/httptest",
       "testing"
     ]
@@ -9406,26 +9425,25 @@
       "lib/contentline",
       "lib/dav",
       "lib/itemsync",
-      "lib/itemsync/remote"
+      "lib/itemsync/remote",
+      "lib/itemsync/restsync"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
-      "net/http",
       "net/url",
       "strings",
       "sync"
     ],
     "testImports": [
-      "lib/backoff",
       "lib/dav/davtest",
       "lib/itemsync/itemsynctest",
       "lib/testbuild"
     ],
     "testExternal": [
+      "net/http",
       "strconv",
-      "sync/atomic",
       "testing",
       "time"
     ]
@@ -10242,6 +10260,58 @@
       "lib/gpu"
     ]
   },
+  "lib/gtasks": {
+    "imports": [
+      "lib/dav",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/itemsync/restsync",
+      "lib/itemsync/restsync/resttodo"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "encoding/json",
+      "fmt",
+      "net/http",
+      "net/url",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/dav/davtest",
+      "lib/gtasks/gtaskstest",
+      "lib/itemsync/itemsynctest",
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "errors",
+      "maps",
+      "testing"
+    ]
+  },
+  "lib/gtasks/gtaskstest": {
+    "imports": [
+      "lib/dav/davtest",
+      "lib/mediatype"
+    ],
+    "external": [
+      "cmp",
+      "encoding/json",
+      "fmt",
+      "maps",
+      "net/http",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
   "lib/hexcolor": {
     "external": [
       "encoding/hex",
@@ -10326,6 +10396,7 @@
     "imports": [
       "lib/contentline",
       "lib/itemsync",
+      "lib/mediatype",
       "lib/urischeme"
     ],
     "external": [
@@ -10345,7 +10416,6 @@
     ],
     "testImports": [
       "lib/ical/icaltest",
-      "lib/mediatype",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -10814,7 +10884,8 @@
       "lib/itemsync"
     ],
     "external": [
-      "context"
+      "context",
+      "sync"
     ],
     "testImports": [
       "lib/itemsync/itemsynctest",
@@ -10822,7 +10893,51 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "errors",
       "slices",
+      "testing"
+    ]
+  },
+  "lib/itemsync/restsync": {
+    "imports": [
+      "lib/dav",
+      "lib/itemsync",
+      "lib/mediatype"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "maps",
+      "net/http",
+      "net/url",
+      "reflect",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/itemsync/restsync/resttodo": {
+    "imports": [
+      "lib/ical",
+      "lib/itemsync",
+      "lib/itemsync/restsync"
+    ],
+    "external": [
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

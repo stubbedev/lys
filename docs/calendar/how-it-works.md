@@ -33,6 +33,12 @@ by property. Where both changed the same one, both are kept, as two entries.
 | Birthdays of the [contacts](/contacts/) | when a contact changes |
 | Calendars of an account | every 15 minutes; its list of calendars every 6 hours |
 
+The calendars of an account are read over CalDAV. That of Google has no todos,
+which come from the Google Tasks API instead. The two are looked at apart, so
+that one that fails leaves the other alone. Google Tasks tells what changed by its
+time; the whole list is read once a day. A todo that repeats is one task there,
+its next time.
+
 A calendar that cannot be reached is tried again after 10 seconds, then less and
 less often, at most an hour apart. `lysctl calendar sync` looks at all of them
 now. The passwords and tokens of an account come from

@@ -13,6 +13,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -41,6 +42,7 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/gtasks"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -224,9 +226,9 @@ func run(path string) (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	accounts, contacts := accountsapi.NewClient(conn), contactsapi.NewClient(conn)
-	web := &http.Client{Timeout: webTimeout}
+	web, notices := &http.Client{Timeout: webTimeout}, desktopnotify.NewSender(conn)
 	signals := &announce.Announcer{
-		Signals: calendarbus.Signals{Conn: conn, Failed: report}, Life: ctx, Ask: desktopnotify.NewSender(conn),
+		Signals: calendarbus.Signals{Conn: conn, Failed: report}, Life: ctx, Ask: notices, Tell: notices,
 		Does: calendarapi.NewClient(conn), Open: opener.OpenOnce, T: locale.T, Now: time.Now, Zone: zone, Failed: report,
 	}
 	s, err := service.New(ctx, service.Config{
@@ -235,7 +237,7 @@ func run(path string) (err error) {
 		Clock: func(invoke func(func())) (service.Clock, error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
-		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Log: report,
+		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
 		Contacts: contacts, ContactsName: locale.T().Get("calendar-birthdays"), DayName: func(d contactsapi.Day) string { return locale.DayName(locale.T(), d) },
 	})
 	if err != nil {
@@ -255,8 +257,13 @@ func run(path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, unfollow()) }()
+	tasks, err := url.Parse(gtasks.Root)
+	if err != nil {
+		return fmt.Errorf("the address of Google Tasks: %w", err)
+	}
 	known := online.Accounts{
 		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text,
+		Tasks: tasks, Zone: zone, Now: time.Now,
 	}
 	return accounts.Follow(ctx, accountsapi.Follower{
 		Accounts: func(all []accountsapi.Account) {

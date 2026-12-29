@@ -34,9 +34,13 @@ lysctl account use home calendar on
 ```
 
 ::: warning
-The calendars of an account are synced over CalDAV. A Microsoft 365 account, and
-the todos of a Google account, are not synced yet.
+The calendars of a Microsoft 365 account are not synced yet.
 :::
+
+Google keeps only the title, the notes, the day and the check of a todo. The time
+of day, reminders, the priority, how it repeats and the rest stay on this
+computer, also when you change the todo in Google's own apps, and a notification
+says so the first time a list is given one of them.
 
 `lysctl calendar remove Holidays` takes one away. The files of a folder stay; a
 calendar on this computer or of an account is deleted with its events.

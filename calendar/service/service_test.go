@@ -70,6 +70,8 @@ type world struct {
 	mailFails error
 	birthdays []contactsapi.Day
 	logged    []string
+	// lacks are what the user was told that servers have no place for.
+	lacks []string
 }
 
 func (w *world) Now() time.Time {
@@ -221,7 +223,10 @@ func (w *world) open(path string) {
 		Zone:        func() (*time.Location, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.zone, nil },
 		After:       time.After,
 		NeedsSignIn: func(err error) bool { return errors.Is(err, errSignIn) },
-		Log:         func(err error) { w.mu.Lock(); defer w.mu.Unlock(); w.logged = append(w.logged, fmt.Sprint(err)) },
+		Lacks: func(calendar string, details []source.Detail) {
+			w.lacks = append(w.lacks, fmt.Sprint(calendar, details))
+		},
+		Log: func(err error) { w.mu.Lock(); defer w.mu.Unlock(); w.logged = append(w.logged, fmt.Sprint(err)) },
 	}
 	w.cfg.Contacts, w.cfg.ContactsName, w.cfg.DayName = w, "Birthdays", func(d contactsapi.Day) string { return d.Name }
 	if w.Service, err = service.New(w.t.Context(), w.cfg); err != nil {
@@ -971,14 +976,51 @@ type server struct {
 	tells   bool
 	removed []string
 	busy    []ical.FreeBusy
+	// under is the beginning of its places.
+	under string
+	// holds is what its calendars hold, events for nothing.
+	holds calendarapi.Holds
+	lacks []source.Detail
 }
+
+func newServer(under string, holds calendarapi.Holds, names ...string) *server {
+	s := &server{under: under, holds: holds, names: map[string]string{}, remotes: map[string]*itemsynctest.Remote{}}
+	for _, name := range names {
+		s.names[under+name], s.remotes[under+name] = name, itemsynctest.NewRemote(false)
+	}
+	return s
+}
+
+func (s *server) Has(place string) bool { return strings.HasPrefix(place, s.under) }
+
+func (s *server) Takes() calendarapi.Holds {
+	if s.holds == (calendarapi.Holds{}) {
+		return calendarapi.Holds{Events: true}
+	}
+	return s.holds
+}
+
+func (s *server) fail(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fails = err
+}
+
+// drop has a calendar be gone.
+func (s *server) drop(place string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.names, place)
+}
+
+func (s *server) Lacks() []source.Detail { return s.lacks }
 
 func (s *server) Collections(context.Context) ([]source.Collection, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []source.Collection
 	for place, name := range s.names {
-		out = append(out, source.Collection{Place: place, Name: name, Holds: calendarapi.Holds{Events: true}})
+		out = append(out, source.Collection{Place: place, Name: name, Holds: s.Takes()})
 	}
 	return out, s.fails
 }
@@ -987,15 +1029,19 @@ func (s *server) Remote(place string) itemsync.Remote {
 	return remote.NewLate(func(context.Context) (itemsync.Remote, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.remotes[place], s.fails
+		if r, ok := s.remotes[place]; ok {
+			return r, s.fails
+		}
+		return nil, fmt.Errorf("there is nothing at %q", place)
 	})
 }
 
 func (s *server) Make(_ context.Context, name, color string, holds calendarapi.Holds) (source.Collection, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.names[name], s.remotes[name] = name, itemsynctest.NewRemote(false)
-	return source.Collection{Place: name, Name: name, Color: color, Holds: holds}, s.fails
+	place := s.under + name
+	s.names[place], s.remotes[place] = name, itemsynctest.NewRemote(false)
+	return source.Collection{Place: place, Name: name, Color: color, Holds: holds}, s.fails
 }
 
 func (s *server) Restyle(_ context.Context, place, name, _ string) error {
@@ -1019,8 +1065,12 @@ func (s *server) Busy(context.Context, *ical.Calendar) ([]ical.FreeBusy, error) 
 	return s.busy, s.fails
 }
 
-func (w *world) account(s *server) []service.Account {
-	return []service.Account{{ID: "work", People: []ical.Person{{Address: "me@example.com"}}, Server: s}}
+func (w *world) account(servers ...*server) []service.Account {
+	a := service.Account{ID: "work", People: []ical.Person{{Address: "me@example.com"}}}
+	for _, s := range servers {
+		a.Servers = append(a.Servers, s)
+	}
+	return []service.Account{a}
 }
 
 func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
@@ -1043,7 +1093,7 @@ func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
 		if c := team(); c.Look.Name != "Team" || c.State != calendarapi.Ready || c.Kind != calendarapi.Online {
 			t.Fatalf("it came as %+v", c)
 		}
-		fail := func(err error) { s.mu.Lock(); s.fails = err; s.mu.Unlock() }
+		fail := s.fail
 		fail(errors.New("no route"))
 		check[calendarapi.Changed](t)(w.AddEvent(ctx, team().ID, w.event("x", 3, 9), false))
 		w.pass(time.Second)

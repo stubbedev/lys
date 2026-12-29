@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/source"
@@ -12,16 +13,55 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 )
 
-// server is where the calendars of an account are.
-func (s *Service) server(id string) (Server, error) {
+// having is the first server of the account that has a place, nil for none.
+func (a Account) having(place string) Server {
+	for _, server := range a.Servers {
+		if server.Has(place) {
+			return server
+		}
+	}
+	return nil
+}
+
+// taking is the first server of the account that takes a calendar of the first
+// of holds that any does, nil for none.
+func (a Account) taking(holds []calendarapi.Holds) (Server, calendarapi.Holds) {
+	for _, h := range holds {
+		for _, server := range a.Servers {
+			if takes := server.Takes(); (takes.Events || !h.Events) && (takes.Todos || !h.Todos) {
+				return server, h
+			}
+		}
+	}
+	return nil, calendarapi.Holds{}
+}
+
+// account is the account of an ID, once its servers are known.
+func (s *Service) account(id string) (Account, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a, ok := s.accounts[id]
-	if !ok || a.Server == nil {
-		return nil, dbusx.ErrUnavailable.Errorf("the account %q is not known yet", id)
+	if !ok || len(a.Servers) == 0 {
+		return Account{}, dbusx.ErrUnavailable.Errorf("the account %q is not known yet", id)
 	}
-	return a.Server, nil
+	return a, nil
 }
+
+// server is where a calendar of an account is.
+func (s *Service) server(c store.Calendar) (Server, error) {
+	a, err := s.account(c.Account)
+	if err != nil {
+		return nil, err
+	}
+	server := a.having(c.Place)
+	if server == nil {
+		return nil, dbusx.ErrUnavailable.Errorf("the account %q has no server for %s", c.Account, c.Look.Name)
+	}
+	return server, nil
+}
+
+// lookedFor names the look at one server of an account.
+func lookedFor(account string, server int) string { return account + "/" + strconv.Itoa(server) }
 
 // SetAccounts has the user's accounts be accounts: their calendars come, and
 // those of an account that is gone go.
@@ -53,15 +93,15 @@ func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
 		return err
 	}
 	for _, c := range slices.Concat(all, removed) {
-		if a, ok := next[c.Account]; c.Kind == calendarapi.Online && (!ok || a.Server == nil) {
+		if c.Kind == calendarapi.Online && next[c.Account].having(c.Place) == nil {
 			if err := s.forget(ctx, c); err != nil {
 				return err
 			}
 		}
 	}
 	for _, a := range next {
-		if a.Server != nil {
-			s.followed.Follow(s.life, a.ID, func(ctx context.Context) error { return s.list(ctx, a) })
+		for i := range a.Servers {
+			s.followed.Follow(s.life, lookedFor(a.ID, i), func(ctx context.Context) error { return s.list(ctx, a, i) })
 		}
 	}
 	s.keeper.KickAccounts()
@@ -82,13 +122,19 @@ func (s *Service) forget(ctx context.Context, c store.Calendar) error {
 
 // Credentials has an account be tried again: it signed in or got a password.
 func (s *Service) Credentials(id string) {
-	s.followed.Look(id)
+	s.mu.Lock()
+	servers := len(s.accounts[id].Servers)
+	s.mu.Unlock()
+	for i := range servers {
+		s.followed.Look(lookedFor(id, i))
+	}
 	s.keeper.KickAccount(id)
 }
 
-// list has the calendars of an account be those its server lists.
-func (s *Service) list(ctx context.Context, a Account) error {
-	listed, err := a.Server.Collections(ctx)
+// list has the calendars of a server of an account be those it lists.
+func (s *Service) list(ctx context.Context, a Account, of int) error {
+	server := a.Servers[of]
+	listed, err := server.Collections(ctx)
 	if err != nil {
 		return err
 	}
@@ -128,7 +174,7 @@ func (s *Service) list(ctx context.Context, a Account) error {
 		all = append(all, c)
 	}
 	for _, c := range all {
-		if c.Account != a.ID || c.Kind != calendarapi.Online || slices.ContainsFunc(listed, func(col source.Collection) bool { return col.Place == c.Place }) {
+		if c.Account != a.ID || c.Kind != calendarapi.Online || a.having(c.Place) != server || slices.ContainsFunc(listed, func(col source.Collection) bool { return col.Place == c.Place }) {
 			continue
 		}
 		if at, ok := s.keeper.Standing(c.ID); ok && at.Waiting > 0 {

@@ -171,13 +171,16 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 
 // deliver sends a letter, unless the server that the event is on does.
 func (s *Service) deliver(ctx context.Context, l Letter) error {
-	if server, err := s.server(l.Account); err == nil {
-		does, err := server.Schedules(ctx)
-		if err != nil || does {
+	if l.Account != "" {
+		a, err := s.account(l.Account)
+		if err != nil {
 			return err
 		}
-	} else if l.Account != "" {
-		return err
+		for _, server := range a.Servers {
+			if does, err := server.Schedules(ctx); err != nil || does {
+				return err
+			}
+		}
 	}
 	return s.cfg.Mailer.Send(ctx, l)
 }

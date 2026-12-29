@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/calendar/internal/locale"
+	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -48,6 +49,14 @@ func (d *desk) AskWhile(ctx context.Context, q desktopnotify.Question) (desktopn
 	return desktopnotify.Answer{Pressed: err == nil, Key: key, Token: "token"}, err
 }
 
+func (d *desk) Send(_ context.Context, n desktopnotify.Notice) error {
+	if d.err != nil {
+		return d.err
+	}
+	d.note("tell %s: %s", n.Summary, n.Body)
+	return nil
+}
+
 func (d *desk) note(format string, args ...any) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -71,7 +80,7 @@ func (d *desk) SetDone(_ context.Context, keys []calendarapi.Key, done bool) (ca
 
 func (d *desk) announcer(ctx context.Context) *Announcer {
 	return &Announcer{
-		Signals: calendartest.Silent{}, Life: ctx, Ask: d, Does: d, T: locale.T,
+		Signals: calendartest.Silent{}, Life: ctx, Ask: d, Tell: d, Does: d, T: locale.T,
 		Open:   func(uri, token string) error { d.note("open %s %s", uri, token); return nil },
 		Now:    func() time.Time { return now },
 		Zone:   func() (*time.Location, error) { return time.UTC, nil },
@@ -101,6 +110,27 @@ func keys(q desktopnotify.Question) string {
 		out = append(out, a.Key)
 	}
 	return strings.Join(out, " ")
+}
+
+func TestWhatAServerLacksIsTold(t *testing.T) {
+	for name, c := range map[string]struct {
+		err error
+		did []string
+	}{
+		"told":           {did: []string{"tell “\u2068Errands\u2069” does not keep all of a todo: Its server has no place for: \u2068time of day, priority\u2069. They stay on this computer."}},
+		"nobody to tell": {err: errors.New("no daemon"), did: []string{"failed: no daemon"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := &desk{err: c.err}
+				d.announcer(t.Context()).Lacks("Errands", []source.Detail{source.TimeOfDay, source.Priority})
+				synctest.Wait()
+				if !slices.Equal(d.did, c.did) {
+					t.Errorf("it did %q, want %q", d.did, c.did)
+				}
+			})
+		})
+	}
 }
 
 func TestAButtonDoesWhatItSays(t *testing.T) {

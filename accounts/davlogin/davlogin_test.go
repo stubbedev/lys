@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
@@ -69,7 +71,7 @@ func TestAddressBooksAreFoundWithTheirOwnLogin(t *testing.T) {
 
 func TestGoogleIsAskedForWhoseCalendarsTheyAre(t *testing.T) {
 	const want = "https://apidata.googleusercontent.com/caldav/v2/ada@example.org/user"
-	if got := principal(accountsapi.Account{Provider: google, CalDAV: accountsapi.DAV{URL: provider.Known[0].CalDAV}, Identity: accountsapi.Identity{Address: "ada@example.org"}}); got != want {
+	if got := principal(accountsapi.Account{Provider: provider.Google, CalDAV: accountsapi.DAV{URL: provider.Known[0].CalDAV}, Identity: accountsapi.Identity{Address: "ada@example.org"}}); got != want {
 		t.Errorf("it is asked at %s, want %s", got, want)
 	}
 }
@@ -80,6 +82,30 @@ func TestWhatSigningInMends(t *testing.T) {
 	} {
 		if NeedsSignIn(err) != want {
 			t.Errorf("%v: %v, want %v", err, !want, want)
+		}
+	}
+}
+
+func TestAServiceIsAskedWithTheTokenOfItsOwnWhichNoErrorShows(t *testing.T) {
+	for name, tt := range map[string]struct {
+		asked asked
+		want  error
+	}{
+		"a token that was revoked": {asked{held: "old-secret", token: "good"}, nil},
+		"none that it accepts":     {asked{held: "old-secret", token: "new-secret"}, dav.ErrUnauthorized},
+	} {
+		server := davtest.Start(t, davtest.Behaviour{Auth: davtest.Bearer{Token: "good"}})
+		l := Login{Credentials: &tt.asked, HTTP: server.Client()}
+		client, err := l.Service(accountsapi.Account{ID: "work"}, accountsapi.ServiceTodos, server.URL("/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.Propfind(t.Context(), server.URL("/"), 0)
+		if !errors.Is(err, tt.want) || err != nil && strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: %v, want %v", name, err, tt.want)
+		}
+		if want := []string{"token work todos", "refresh old-secret todos", "token work todos"}; !slices.Equal(tt.asked.what, want) {
+			t.Errorf("%s: it asked for %q, want %q", name, tt.asked.what, want)
 		}
 	}
 }

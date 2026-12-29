@@ -26,6 +26,8 @@ const root = "/tasks/v1"
 
 // Behaviour is what sets servers apart.
 type Behaviour struct {
+	// Auth lets requests in; nil lets in everyone.
+	Auth davtest.Auth
 	// Page is how many tasks one answer holds, 0 for as many as are asked
 	// for.
 	Page int
@@ -154,7 +156,7 @@ func (l *List) put(id string, props Props) Props {
 
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.Serve(w, r, nil, func(body []byte) davtest.Answer {
+	s.Serve(w, r, s.behaviour.Auth, func(body []byte) davtest.Answer {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.answer(r, body)

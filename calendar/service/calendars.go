@@ -160,10 +160,19 @@ func (s *Service) newCalendar(ctx context.Context, n calendarapi.NewCalendar) (s
 		return store.Calendar{}, err
 	}
 	if n.Kind == calendarapi.Online {
-		server, err := s.server(n.Account)
+		a, err := s.account(n.Account)
 		if err != nil {
 			return store.Calendar{}, err
 		}
+		wanted := []calendarapi.Holds{n.Holds}
+		if n.Holds == (calendarapi.Holds{}) {
+			wanted = []calendarapi.Holds{c.Holds, {Events: true}, {Todos: true}}
+		}
+		server, holds := a.taking(wanted)
+		if server == nil {
+			return store.Calendar{}, calendarapi.ErrNotHeld.Errorf("the account has no server for a calendar such as %s", c.Look.Name)
+		}
+		c.Holds = holds
 		made, err := server.Make(ctx, c.Look.Name, c.Look.Color, c.Holds)
 		if err != nil {
 			return store.Calendar{}, err
@@ -311,7 +320,7 @@ func (s *Service) purge(ctx context.Context, account string) error {
 			continue
 		}
 		if c.Kind == calendarapi.Online {
-			server, err := s.server(account)
+			server, err := s.server(c)
 			if err == nil {
 				err = server.Remove(ctx, c.Place)
 			}
@@ -354,7 +363,7 @@ func (s *Service) setLook(ctx context.Context, id calendarapi.CalendarID, from, 
 		return nil, err
 	}
 	if c.Kind == calendarapi.Online && (c.Look.Name != was.Name || c.Look.Color != was.Color) {
-		server, err := s.server(c.Account)
+		server, err := s.server(c)
 		if err != nil {
 			return nil, err
 		}

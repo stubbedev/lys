@@ -1,5 +1,6 @@
 // Package announce reminds the user in notifications, whose buttons join the
-// call of an event, put a reminder off or are done with it.
+// call of an event, put a reminder off or are done with it, and tells which
+// details of todos stay on this computer.
 package announce
 
 import (
@@ -48,6 +49,7 @@ type Announcer struct {
 	service.Signals
 	Life   context.Context
 	Ask    Asker
+	Tell   Teller
 	Does   Reminders
 	Open   func(uri, token string) error
 	T      func() *i18n.Loader

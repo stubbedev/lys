@@ -1,5 +1,5 @@
-// Package davlogin finds the calendars and the address books of the user's
-// accounts, signed in with what lys-accounts keeps.
+// Package davlogin finds the calendars, the address books and the task lists of
+// the user's accounts, signed in with what lys-accounts keeps.
 package davlogin
 
 import (
@@ -22,7 +22,7 @@ type Credentials interface {
 	RefreshToken(ctx context.Context, id accountsapi.ID, s accountsapi.Service, refused string) (accountsapi.Token, error)
 }
 
-// Login signs in to the DAV servers of accounts.
+// Login signs in to the servers of accounts.
 type Login struct {
 	Credentials Credentials
 	Providers   provider.Table
@@ -42,11 +42,21 @@ func (l Login) AddressBooks(a accountsapi.Account) func(context.Context) (*dav.A
 	return l.finder(a, dav.AddressBooks, accountsapi.ServiceContacts, accountsapi.CardDAV, a.CardDAV)
 }
 
+// Service is a client of the server at root, which a provider keeps a service
+// of a behind.
+func (l Login) Service(a accountsapi.Account, of accountsapi.Service, root *url.URL) (*dav.Client, error) {
+	return dav.New(dav.Config{URL: root, HTTP: l.HTTP, Limits: dav.DefaultLimits, Auth: l.bearer(a, of)})
+}
+
+func (l Login) bearer(a accountsapi.Account, of accountsapi.Service) dav.Authorizer {
+	return &dav.Bearer{Tokens: &tokens{from: l.Credentials, id: a.ID, of: of}}
+}
+
 func (l Login) finder(a accountsapi.Account, kind dav.Kind, of accountsapi.Service, by accountsapi.Protocol, at accountsapi.DAV) func(context.Context) (*dav.Account, error) {
 	return func(ctx context.Context) (*dav.Account, error) {
 		var auth dav.Authorizer
 		if l.Providers.SignsIn(a.Provider) != nil {
-			auth = &dav.Bearer{Tokens: &tokens{from: l.Credentials, id: a.ID, of: of}}
+			auth = l.bearer(a, of)
 		} else {
 			auth = dav.NewPassword(at.Username, func(ctx context.Context) ([]byte, error) { return l.Credentials.Password(ctx, a.ID, by) }, l.Random)
 		}
@@ -54,13 +64,10 @@ func (l Login) finder(a accountsapi.Account, kind dav.Kind, of accountsapi.Servi
 	}
 }
 
-// google is the provider whose calendars are found by the address of whose
-// they are alone.
-const google = "google"
-
-// principal is where to look for the calendars of a.
+// principal is where to look for the calendars of a. Google finds them by the
+// address of whose they are alone.
 func principal(a accountsapi.Account) string {
-	if a.Provider != google {
+	if a.Provider != provider.Google {
 		return a.CalDAV.URL
 	}
 	u, err := url.JoinPath(a.CalDAV.URL, url.PathEscape(a.Identity.Address), "user")

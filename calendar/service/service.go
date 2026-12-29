@@ -29,6 +29,14 @@ import (
 // Server is where the calendars of an account are.
 type Server interface {
 	Collections(ctx context.Context) ([]source.Collection, error)
+	// Has reports a place that is the server's, of those that no server of the
+	// account before it has.
+	Has(place string) bool
+	// Takes is what a calendar that is made there may hold.
+	Takes() calendarapi.Holds
+	// Lacks are the details of a todo that it has no place for, which are kept
+	// here alone.
+	Lacks() []source.Detail
 	Remote(place string) itemsync.Remote
 	Make(ctx context.Context, name, color string, holds calendarapi.Holds) (source.Collection, error)
 	Restyle(ctx context.Context, place, name, color string) error
@@ -40,11 +48,11 @@ type Server interface {
 }
 
 // Account is an account of the user's: who they are in it, whom it invites as
-// first, and where its calendars are, nil for one that has none.
+// first, and where its calendars are, on none, one or several servers.
 type Account struct {
-	ID     string
-	People []ical.Person
-	Server Server
+	ID      string
+	People  []ical.Person
+	Servers []Server
 }
 
 // Signals are told what changed.
@@ -94,7 +102,10 @@ type Config struct {
 	Contacts     source.Contacts
 	DayName      func(contactsapi.Day) string
 	ContactsName string
-	Log          func(error)
+	// Lacks tells the user that the server of a calendar has no place for
+	// details of todos, once for each calendar.
+	Lacks func(calendar string, details []source.Detail)
+	Log   func(error)
 }
 
 // product is who made a calendar (PRODID).
@@ -254,7 +265,7 @@ func (s *Service) remote(c store.Calendar) (itemsync.Remote, time.Duration, erro
 		return source.NewDays(s.cfg.Contacts, product, s.cfg.DayName), keeper.Never, nil
 	case calendarapi.Online:
 		return remote.NewLate(func(context.Context) (itemsync.Remote, error) {
-			server, err := s.server(c.Account)
+			server, err := s.server(c)
 			if err != nil {
 				return nil, err
 			}

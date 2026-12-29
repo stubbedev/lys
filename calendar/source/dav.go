@@ -62,6 +62,15 @@ func (d *DAV) Collections(ctx context.Context) ([]Collection, error) {
 	return out, nil
 }
 
+// Has reports any place: an account's other servers know theirs.
+func (d *DAV) Has(string) bool { return true }
+
+// Takes is what a new calendar may hold.
+func (d *DAV) Takes() calendarapi.Holds { return calendarapi.Holds{Events: true, Todos: true} }
+
+// Lacks are no details: a server keeps an item as it is sent.
+func (d *DAV) Lacks() []Detail { return nil }
+
 // Remote is the calendar at a place, which it finds once it is asked.
 func (d *DAV) Remote(place string) itemsync.Remote { return d.home.Remote(place) }
 

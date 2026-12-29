@@ -1,9 +1,9 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -87,19 +87,24 @@ func (s *Service) taken(ctx context.Context, from, to time.Time) ([]calendarapi.
 // ask asks the servers of the accounts when others are busy, one after the
 // other until every one of them is known. The error is why some are not.
 func (s *Service) ask(ctx context.Context, people []string, from, to time.Time) ([]ical.FreeBusy, error) {
+	type asked struct {
+		by     ical.Person
+		server Server
+	}
+	var all []asked
 	s.mu.Lock()
-	var accounts []Account
-	for _, a := range s.accounts {
-		if a.Server != nil && len(a.People) > 0 {
-			accounts = append(accounts, a)
+	for _, id := range slices.Sorted(maps.Keys(s.accounts)) {
+		if a := s.accounts[id]; len(a.People) > 0 {
+			for _, server := range a.Servers {
+				all = append(all, asked{a.People[0], server})
+			}
 		}
 	}
 	s.mu.Unlock()
-	slices.SortFunc(accounts, func(a, b Account) int { return cmp.Compare(a.ID, b.ID) })
 	var out []ical.FreeBusy
 	why := source.ErrNoAnswer
-	for _, a := range accounts {
-		question := ical.FreeBusy{UID: s.cfg.NewID(), Organizer: &a.People[0], Start: from, End: to, Stamp: s.clock.Now()}
+	for _, a := range all {
+		question := ical.FreeBusy{UID: s.cfg.NewID(), Organizer: &a.by, Start: from, End: to, Stamp: s.clock.Now()}
 		for _, address := range people {
 			p := ical.Person{Address: address}
 			if !slices.ContainsFunc(out, func(b ical.FreeBusy) bool { return b.Attendees[0].Is(p) }) {
@@ -109,7 +114,7 @@ func (s *Service) ask(ctx context.Context, people []string, from, to time.Time) 
 		if len(question.Attendees) == 0 {
 			break
 		}
-		told, err := a.Server.Busy(ctx, ical.NewFreeBusy(product, ical.Request, question))
+		told, err := a.server.Busy(ctx, ical.NewFreeBusy(product, ical.Request, question))
 		if err != nil {
 			if !errors.Is(err, source.ErrNoAnswer) {
 				why = err

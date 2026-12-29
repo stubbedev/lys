@@ -123,10 +123,17 @@ const (
 // Table is providers in the order they are offered.
 type Table []Provider
 
+// The providers that keep some of what an account has behind an interface of
+// their own.
+const (
+	Google    = "google"
+	Microsoft = "microsoft"
+)
+
 // Known is every provider lys knows.
 var Known = Table{
 	{
-		Name:       "google",
+		Name:       Google,
 		Title:      "Google",
 		Domains:    []string{"gmail.com", "googlemail.com"},
 		Exchangers: []string{"google.com", "googlemail.com"},
@@ -151,7 +158,7 @@ var Known = Table{
 		Guide:     signInGuide,
 	},
 	{
-		Name:       "microsoft",
+		Name:       Microsoft,
 		Title:      "Microsoft 365",
 		Domains:    []string{"outlook.com", "hotmail.com", "live.com", "msn.com"},
 		Exchangers: []string{"mail.protection.outlook.com", "mx.microsoft"},
