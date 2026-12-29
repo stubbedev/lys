@@ -3,6 +3,7 @@ package calendarbus_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -133,17 +134,12 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 			t.Errorf("%s is not called", name)
 		}
 	}
-	last := "DeleteTodos"
-	for name, do := range calls {
-		if name == last {
-			continue
-		}
-		if err := do(); err != nil {
+	last := []string{"SetDone", "DeleteTodos"}
+	first := slices.DeleteFunc(slices.Sorted(maps.Keys(calls)), func(name string) bool { return slices.Contains(last, name) })
+	for _, name := range slices.Concat(first, last) {
+		if err := calls[name](); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-	if err := calls[last](); err != nil {
-		t.Errorf("%s: %v", last, err)
 	}
 }
 
