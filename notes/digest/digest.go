@@ -257,7 +257,7 @@ func collect(d richtext.Doc) collected {
 		for _, sp := range b.Spans {
 			among, isPicture := sp.Style.Link.Picture()
 			switch {
-			case sp.Rule:
+			case sp.Thing != richtext.NoThing:
 				continue
 			case !sp.Picture.IsZero():
 				c.sees(sp.Picture.URL())

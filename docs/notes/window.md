@@ -8,16 +8,20 @@ Press **F1** in the window for its list of keys.
 
 ## Write
 
-**Ctrl+N** begins a note in the folder that is listed. Type `/` for headings, lists,
-tables and the rest, or write Markdown and it takes shape as you go. Select text for
-the bar to make it bold or a link.
+**Ctrl+N** begins a note in the folder that is listed. The first line is its title.
+Type `/` for headings, lists, tables and the rest, or write Markdown and it takes shape
+as you go. Select text for the bar to make it bold or a link.
 
 - **Pictures:** paste or drop one, and its file is kept beside the note.
 - **Files:** drop one to link to it. A link opens only files in the notes folder, and
   no programs; for any other you are offered to see it in Files.
 - **Links:** **Ctrl+K** on a word. After you paste one, **Tab** puts the title of the
   page in place of the address; the page is not asked for it before.
-  A message dropped from Mail, or a link from a browser, is linked by its title.
+  A message dropped from Mail, a todo from Calendar, or a link from a browser, is linked
+  by its title. **Show as Card**, in the menu of a link in a line of its own, shows its
+  title and site.
+- **Mentions:** `@` and a word finds people, events, todos and notes. `@tomorrow` is a
+  link to that day, and `@tomorrow 9:00` can be a reminder in Calendar too.
 - **Tags:** write `#tag` anywhere.
 - **Todos:** an item to do that says when, such as `- [ ] Buy tickets on Friday`, is
   offered to Calendar; **Tab** or **Ctrl+Shift+T** adds it. The todo links to the note
@@ -28,6 +32,33 @@ the bar to make it bold or a link.
 
 When the same line was changed by another program meanwhile, both are kept: the
 window goes on with a note of its own.
+
+## Rearrange a note
+
+Beside the block under the pointer are a plus, which adds a block below it, and a grip.
+Drag the grip to move the block, into and out of lists and folded sections too, or press
+it for **Turn Into**, **Duplicate**, **Copy Link to Block** and the rest.
+
+| Key | |
+| --- | --- |
+| **Escape** | selects the block of the caret |
+| **Up**, **Down** | the block above or below; with **Shift** more of them |
+| **Ctrl+Shift+Up**, **Ctrl+Shift+Down** | moves it |
+| **Space** or **Enter** | opens its menu |
+| **Ctrl+Enter** | opens or closes a folded section |
+
+The rows and columns of a table have handles on its edges that do the same.
+
+These are kept as Markdown that other programs read:
+
+| In the menu | In the file |
+| --- | --- |
+| Folding Section | `<details>` |
+| Callout | `> [!NOTE]`, as on GitHub |
+| Table of Contents | `[TOC]` |
+
+**Add Icon**, over the title, gives a note an emoji or a symbol, which shows wherever the
+note is named. It is `icon:` in the front matter.
 
 ## Link notes
 

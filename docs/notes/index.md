@@ -25,6 +25,7 @@ folders below is a note, except hidden ones.
 
 - The title is the first line, or `title:` in the front matter.
 - `#tag` anywhere in the text, or `tags:` in the front matter, tags a note.
+- `icon:` in the front matter is what a note shows beside its title.
 - `lysctl note pin` writes `pinned: true` into the front matter. A note without
   any setting has no front matter.
 - `lysctl note create-folder`, `rename-folder` and `delete-folder` keep the folders.

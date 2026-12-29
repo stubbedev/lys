@@ -8136,19 +8136,33 @@
   "desktop/shell/iconpicker": {
     "imports": [
       "desktop/emoji",
-      "desktop/icons",
       "desktop/launchermatch",
       "desktop/resources/symbolic",
+      "desktop/shell/asking",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/tokens",
+      "lib/icons/iconname",
       "lib/render",
       "lib/text",
+      "ui/app",
       "ui/widget",
       "ui/widget/css"
     ],
     "external": [
+      "log",
       "strings"
+    ],
+    "testImports": [
+      "desktop/config",
+      "desktop/shell/apptheme",
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "lib/logtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "desktop/shell/keymap": {
@@ -8761,6 +8775,7 @@
       "image/color",
       "image/png",
       "os",
+      "reflect",
       "testing"
     ]
   },
@@ -11922,7 +11937,8 @@
       "errors",
       "fmt",
       "net/url",
-      "strings"
+      "strings",
+      "time"
     ],
     "testExternal": [
       "testing"
@@ -18986,6 +19002,7 @@
       "go.yaml.in/yaml/v3",
       "regexp",
       "slices",
+      "strconv",
       "strings",
       "unicode"
     ],
@@ -19106,8 +19123,10 @@
     "imports": [
       "calendar/calendarapi",
       "calendar/quickadd",
+      "contacts/contactsapi",
       "desktop/appcli",
       "desktop/config",
+      "desktop/emoji",
       "desktop/filemanager",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
@@ -19117,6 +19136,7 @@
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/asking",
+      "desktop/shell/iconpicker",
       "desktop/shell/keymap",
       "desktop/shell/listrows",
       "desktop/shell/offloop",
@@ -19158,6 +19178,7 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "context",
       "errors",
       "fmt",
@@ -19171,7 +19192,8 @@
       "slices",
       "strings",
       "sync",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "calendar/calendartest",
@@ -19221,9 +19243,11 @@
     "imports": [
       "calendar/calendarapi",
       "calendar/quickadd",
+      "contacts/contactsapi",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
+      "desktop/shell/iconpicker",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/tokens",
@@ -19252,10 +19276,13 @@
       "path/filepath",
       "slices",
       "strings",
+      "sync",
       "time",
       "unicode/utf8"
     ],
     "testImports": [
+      "calendar/calendartest",
+      "calendar/service",
       "desktop/shell/treetest",
       "lib/logtest",
       "lib/testhome",

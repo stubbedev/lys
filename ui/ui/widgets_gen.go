@@ -1195,6 +1195,12 @@ func (b *BlockEditorBuilder) InsertPicture(p richtext.Picture) *BlockEditorBuild
 	return b
 }
 
+// About calls (*widget.BlockEditor).SetAbout.
+func (b *BlockEditorBuilder) About(about func(widget.BlockWord) widget.BlockAbout) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetAbout(about) })
+	return b
+}
+
 // Caret calls (*widget.BlockEditor).SetCaret.
 func (b *BlockEditorBuilder) Caret(offset int) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetCaret(offset) })
@@ -1237,8 +1243,20 @@ func (b *BlockEditorBuilder) WatchDocument(get func() richtext.Doc) *BlockEditor
 	return b
 }
 
+// Handles calls (*widget.BlockEditor).SetHandles.
+func (b *BlockEditorBuilder) Handles(on bool) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetHandles(on) })
+	return b
+}
+
+// WatchHandles re-applies SetHandles with get's value after every update.
+func (b *BlockEditorBuilder) WatchHandles(get func() bool) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetHandles(get()) })
+	return b
+}
+
 // Icons calls (*widget.BlockEditor).SetIcons.
-func (b *BlockEditorBuilder) Icons(icon func(widget.BlockWord) widget.Widget) *BlockEditorBuilder {
+func (b *BlockEditorBuilder) Icons(icon func(widget.BlockWord) *widget.Icon) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetIcons(icon) })
 	return b
 }
@@ -1252,6 +1270,12 @@ func (b *BlockEditorBuilder) Link(l richtext.Link) *BlockEditorBuilder {
 // WatchLink re-applies SetLink with get's value after every update.
 func (b *BlockEditorBuilder) WatchLink(get func() richtext.Link) *BlockEditorBuilder {
 	b.watch(func(w *widget.BlockEditor) { w.SetLink(get()) })
+	return b
+}
+
+// LinkIcons calls (*widget.BlockEditor).SetLinkIcons.
+func (b *BlockEditorBuilder) LinkIcons(icon func(richtext.Link) *widget.Icon) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetLinkIcons(icon) })
 	return b
 }
 
@@ -1270,6 +1294,18 @@ func (b *BlockEditorBuilder) Markdown(on bool) *BlockEditorBuilder {
 // WatchMarkdown re-applies SetMarkdown with get's value after every update.
 func (b *BlockEditorBuilder) WatchMarkdown(get func() bool) *BlockEditorBuilder {
 	b.watch(func(w *widget.BlockEditor) { w.SetMarkdown(get()) })
+	return b
+}
+
+// Page calls (*widget.BlockEditor).SetPage.
+func (b *BlockEditorBuilder) Page(p widget.BlockPage) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetPage(p) })
+	return b
+}
+
+// WatchPage re-applies SetPage with get's value after every update.
+func (b *BlockEditorBuilder) WatchPage(get func() widget.BlockPage) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetPage(get()) })
 	return b
 }
 
@@ -1384,6 +1420,18 @@ func (b *BlockEditorBuilder) OnOpenLink(fn func(richtext.Link)) *BlockEditorBuil
 // OnAskLink sets the widget's OnAskLink field.
 func (b *BlockEditorBuilder) OnAskLink(fn func()) *BlockEditorBuilder {
 	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnAskLink = fn })
+	return b
+}
+
+// OnBlockHovered sets the widget's OnBlockHovered field.
+func (b *BlockEditorBuilder) OnBlockHovered(fn func(i int)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnBlockHovered = fn })
+	return b
+}
+
+// OnCopyBlockLink sets the widget's OnCopyBlockLink field.
+func (b *BlockEditorBuilder) OnCopyBlockLink(fn func(richtext.Block)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnCopyBlockLink = fn })
 	return b
 }
 
@@ -3403,6 +3451,18 @@ func (b *CommandBuilder) WatchEmptyText(get func() string) *CommandBuilder {
 // Groups calls (*widget.Command).SetGroups.
 func (b *CommandBuilder) Groups(groups ...widget.CommandGroup) *CommandBuilder {
 	b.do(func(s *Scope, w *widget.Command) { w.SetGroups(groups...) })
+	return b
+}
+
+// MaxListHeight calls (*widget.Command).SetMaxListHeight.
+func (b *CommandBuilder) MaxListHeight(h int) *CommandBuilder {
+	b.do(func(s *Scope, w *widget.Command) { w.SetMaxListHeight(h) })
+	return b
+}
+
+// WatchMaxListHeight re-applies SetMaxListHeight with get's value after every update.
+func (b *CommandBuilder) WatchMaxListHeight(get func() int) *CommandBuilder {
+	b.watch(func(w *widget.Command) { w.SetMaxListHeight(get()) })
 	return b
 }
 

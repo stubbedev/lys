@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +45,7 @@ var goldens = windowtest.Goldens{
 	"links-light-1120": true, "links-light-420": true, "notes-light-125": true, "notes-dark-200": true, "title-light-100": true,
 	"versions-dark-1120": true, "versions-light-420": true,
 	"handles-dark-1120": true,
-	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
+	"menu-light-100":    true, "menu-dark-125": true, "menu-dark-200": true,
 }
 
 const trip = `# Walk along the coast

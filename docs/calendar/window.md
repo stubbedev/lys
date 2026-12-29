@@ -53,7 +53,8 @@ under the one above.
   begun from a link has a button that opens it.
 - **Follow a calendar on the web:** open its `webcal:` address.
 - **Open one from elsewhere:** `lys:event/` or `lys:todo/` and its UID is a link that any
-  program opens, as a note does that has a todo here.
+  program opens, as a note does that has a todo here. `lys:day/2026-12-30` opens a day.
+- **Link one from elsewhere:** drag a todo onto a note.
 - **Print:** **Ctrl+P** prints the day, week or month on show.
 - **Settings:** **Settings…** in the menu at the end of the bar, or **Ctrl+,**, opens
   the [Calendar page of Settings](/settings/guide/pages): where new events and todos
