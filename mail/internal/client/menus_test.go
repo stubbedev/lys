@@ -236,7 +236,7 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	side := hs.c.side.List
 	lists := rowOf(hs.c.side.rows, FolderOf("work", "Lists"))
 	items := m.rightClickRow(t, side, lists)
-	want := []menuEntry{{syncAction.Title(locale.T()), true}, {composeAction.Title(locale.T()), true}, {menuRule, false}, {showFoldersAction.Title(locale.T()), false}, {hideFoldersAction.Title(locale.T()), true}}
+	want := []menuEntry{{syncAction.Title(locale.T()), true}, {composeAction.Title(locale.T()), true}, {menuRule, false}, {showFoldersAction.Title(locale.T()), false}, {hideFoldersAction.Title(locale.T()), true}, {menuRule, false}, {accountsAction.Title(locale.T()), true}}
 	if got := entries(items); !slices.Equal(got, want) {
 		t.Fatalf("a folder's menu is %v, want %v", got, want)
 	}

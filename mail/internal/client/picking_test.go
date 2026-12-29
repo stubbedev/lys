@@ -231,7 +231,7 @@ func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
 	}{
 		{"online", state(mailapi.StateOnline), "", "No messages", "Mail that arrives here or is moved here shows in this list.", ""},
 		{"offline", state(mailapi.StateOffline), "", "No messages", "Work is offline, so there may be newer mail. Check the network connection, then try again.", "Try Again"},
-		{"signed out", state(mailapi.StateSignIn), "", "No messages", "Work needs you to sign in before it gets new mail. Sign in under Mail in Settings.", "Open Settings"},
+		{"signed out", state(mailapi.StateSignIn), "", "No messages", "Work needs you to sign in before it gets new mail. Sign in under Accounts in Settings.", "Open Settings"},
 		{"failed", state(mailapi.StateFailed), "", "No messages", "Work cannot get its mail, so there may be newer mail. The sidebar says why.", "Try Again"},
 		{"search", state(mailapi.StateOnline), "submarine", "No messages match “submarine”", "Try fewer words, or other ones.", ""},
 	} {
@@ -261,6 +261,17 @@ func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
 				t.Errorf("%s asked %q and opened %+v", tc.offer, got, hs.settings)
 			}
 		})
+	}
+}
+
+func TestTheAccountsAreAKeyAwayWithOrWithoutAny(t *testing.T) {
+	for _, f := range []*fakeMail{twoAccounts(t), {}} {
+		hs := newHarness(t, f)
+		hs.start()
+		hs.key(nil, ',', app.ModCtrl)
+		if want := []settingspage.Setting{{Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
+			t.Errorf("Ctrl+comma opened %+v, want %+v", hs.settings, want)
+		}
 	}
 }
 

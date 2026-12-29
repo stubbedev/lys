@@ -247,6 +247,7 @@ xdg-mime default dev.stubbe.lys.mail.desktop x-scheme-handler/mailto
 | Ctrl+Shift+F | open the filters |
 | Ctrl+T | conversations, or messages one by one |
 | F5 | check for new mail |
+| Ctrl+, | open your accounts in Settings |
 | F6 | move between the folders and the messages |
 | F9 | show or hide the sidebar |
 | Ctrl+A | pick every message |

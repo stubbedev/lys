@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/contacts/personcard"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -40,6 +41,7 @@ type Host interface {
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	Popover(cfg app.PopoverConfig) (dismiss func(), err error)
 	OpenURI(uri string)
+	OpenSetting(s settingspage.Setting)
 	Choose(title string, options []string, chose func(i int))
 	ChooseFiles(title string, chose func(paths []string))
 	SaveFile(title, name string, chose func(path string))

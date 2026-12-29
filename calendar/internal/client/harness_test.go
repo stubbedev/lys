@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -85,6 +86,7 @@ type harness struct {
 	title    string
 	offers   []offer
 	sheets   [][]widget.ShortcutSection
+	settings []settingspage.Setting
 	popovers []*app.PopoverConfig
 	opened   []string
 	choices  []choice
@@ -231,6 +233,8 @@ func (hs *harness) Toast(text string, undo func()) { hs.Offer(text, "undo", undo
 func (hs *harness) Offer(text, label string, do func()) {
 	hs.offers = append(hs.offers, offer{text: text, label: label, do: do})
 }
+
+func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
 
 func (hs *harness) Shortcuts(_ string, sections []widget.ShortcutSection) {
 	hs.sheets = append(hs.sheets, sections)

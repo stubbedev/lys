@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -24,7 +25,11 @@ const (
 )
 
 // Labels are the names of the buttons a Host adds.
-type Labels struct{ Undo, Cancel, Close string }
+type Labels struct {
+	Undo, Cancel, Close string
+	// NoSettings says that Settings did not open.
+	NoSettings string
+}
 
 // Confirmation asks before what cannot be undone.
 type Confirmation struct {
@@ -102,6 +107,27 @@ func (h *Host) SetTitle(title string) { h.Win.SetTitle(title) }
 
 // Toast tells of something done, with a button to undo it unless undo is nil.
 func (h *Host) Toast(text string, undo func()) { h.Offer(text, h.Labels.Undo, undo) }
+
+// Activating has do open a window of another app, which token has come to the
+// front, "" where the compositor gives none.
+func (h *Host) Activating(do func(token string)) {
+	h.App.RequestActivationToken(func(token string, err error) {
+		if err != nil {
+			log.Printf("open another app without an activation token: %v", err)
+		}
+		do(token)
+	})
+}
+
+// OpenSetting opens Settings at s.
+func (h *Host) OpenSetting(s settingspage.Setting) {
+	h.Activating(func(token string) {
+		if err := settingspage.Start(s.Argv(), token); err != nil {
+			log.Print(err)
+			h.Toast(h.Labels.NoSettings, nil)
+		}
+	})
+}
 
 // Offer tells text, with a button of label that does something about it
 // unless do is nil.

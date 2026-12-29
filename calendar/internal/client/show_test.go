@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -214,6 +216,14 @@ func TestPrintingThatFailsSaysSoAndACancelledOneDoesNot(t *testing.T) {
 	hs.do(hs.c.print)
 	if hs.said().do == nil {
 		t.Error("a failure says nothing")
+	}
+}
+
+func TestCtrlCommaOpensTheAccounts(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	hs.key(nil, ',', app.ModCtrl)
+	if want := []settingspage.Setting{{Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
+		t.Errorf("it opened %+v, want %+v", hs.settings, want)
 	}
 }
 

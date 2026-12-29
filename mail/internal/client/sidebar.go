@@ -90,7 +90,7 @@ func newSidebar(c *Client, folded []string) *sidebar {
 		Activate: func() { c.panes.close() },
 		Head:     s.head,
 		Menu: func(at widget.Widget) []widget.MenuItem {
-			return keymap.Items(locale.T(), c, at, []action{syncAction, composeAction}, []action{showFoldersAction, hideFoldersAction})
+			return keymap.Items(locale.T(), c, at, []action{syncAction, composeAction}, []action{showFoldersAction, hideFoldersAction}, []action{accountsAction})
 		},
 		Takes: c.takes,
 		Drop:  func(src Source, _ string, _ []byte) { c.dropped(src) },

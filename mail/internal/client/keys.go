@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -82,13 +83,14 @@ var (
 	hideFoldersAction = action{Name: "mail-account-fold", Icon: unfoldedIcon, Do: on(func(c *Client) { c.side.foldPicked(true) }), Applies: accountFolded(false)}
 	pageAction        = action{Name: "mail-page-down", Keys: []keymap.Chord{keymap.Plain(xkb.KeySpace)}, Do: on(func(c *Client) { c.reader.turn(1) })}
 	pageUpAction      = action{Name: "mail-page-up", Keys: []keymap.Chord{keymap.Shift(xkb.KeySpace)}, Do: on(func(c *Client) { c.reader.turn(-1) })}
+	accountsAction    = action{Name: "mail-accounts", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on((*Client).openAccounts)}
 	helpAction        = action{Name: "mail-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
 
 var keySections = keymap.Map[*Client]{
 	{Name: "mail-keys-messages", Actions: []action{archiveAction, trashAction, deleteAction, readAction, flagAction, moveAction, copyLinkAction, undoAction, selectAllAction, selectAlsoAction}},
 	{Name: "mail-keys-writing", Actions: []action{composeAction, replyAction, replyAllAction, forwardAction}},
-	{Name: "mail-keys-navigation", Actions: []action{searchAction, filterAction, viewAction, sidebarAction, escapeAction, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
+	{Name: "mail-keys-navigation", Actions: []action{searchAction, filterAction, viewAction, sidebarAction, escapeAction, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, accountsAction, helpAction}},
 }
 
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
@@ -129,6 +131,10 @@ func (c *Client) escape() {
 		return
 	}
 	c.panes.close()
+}
+
+func (c *Client) openAccounts() {
+	c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath})
 }
 
 func (c *Client) shortcuts() {

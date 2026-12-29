@@ -3,6 +3,7 @@ package client
 import (
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -52,6 +53,7 @@ var (
 	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() })}
 	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() })}
 	declinedAction = action{Name: "calendar-declined-toggle", Keys: []keymap.Chord{keymap.Ctrl('h')}, Do: on((*Client).toggleDeclined)}
+	accountsAction = action{Name: "calendar-accounts", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on((*Client).openAccounts)}
 	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
 
@@ -83,11 +85,11 @@ var keySections = keymap.Map[*Client]{
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
 	}},
 	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
-	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, helpAction}},
+	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, accountsAction, helpAction}},
 }
 
 // moreGroups are the actions of the toolbar's menu.
-var moreGroups = [][]action{{todoAction}, {printAction, importAction, exportAction}, {declinedAction, syncAction}, {helpAction}}
+var moreGroups = [][]action{{todoAction}, {printAction, importAction, exportAction}, {declinedAction, syncAction}, {accountsAction, helpAction}}
 
 // OnKey is the window's key hook.
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
@@ -97,6 +99,10 @@ func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 			c.keymap.Press(c, focused, sym, mods)
 		}
 	})
+}
+
+func (c *Client) openAccounts() {
+	c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath})
 }
 
 func (c *Client) shortcuts() {

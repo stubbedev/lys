@@ -53,3 +53,5 @@ under the one above.
   begun from a link has a button that opens it.
 - **Follow a calendar on the web:** open its `webcal:` address.
 - **Print:** **Ctrl+P** prints the day, week or month on show.
+- **Accounts:** **Accounts…** in the menu at the end of the bar, or **Ctrl+,**, opens
+  them in Settings.

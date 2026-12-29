@@ -113,6 +113,7 @@ func Run(mode Mode, open []string) error {
 	t := locale.T()
 	h := &apphost.Host{App: application, Font: font, Labels: apphost.Labels{
 		Undo: t.Get("calendar-undo"), Cancel: t.Get("calendar-cancel"), Close: t.Get("calendar-close"),
+		NoSettings: t.Get("calendar-settings-failed"),
 	}}
 	defer h.Wait()
 	service := calendarapi.NewClient(conn)

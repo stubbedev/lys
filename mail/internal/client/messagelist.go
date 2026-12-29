@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/listrows"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -189,7 +188,7 @@ func (m *messageList) nothing() nothing {
 	case m.state == listUnavailable:
 		return again("mail-unavailable", "mail-unavailable-detail", m.c.Start)
 	case len(m.c.accounts) == 0:
-		return nothing{title: t.Get("mail-no-accounts"), detail: t.Get("mail-no-accounts-detail")}
+		return nothing{t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), t.Get("mail-open-settings"), m.c.openAccounts}
 	case m.narrow.cur.on():
 		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
 	case searched:
@@ -199,8 +198,7 @@ func (m *messageList) nothing() nothing {
 		state := accountStates[a.State]
 		says := nothing{t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), t.Get("mail-try-again"), m.c.sync}
 		if state.signs {
-			says.offer = t.Get("mail-open-settings")
-			says.do = func() { m.c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath}) }
+			says.offer, says.do = t.Get("mail-open-settings"), m.c.openAccounts
 		}
 		return says
 	}
