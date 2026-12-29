@@ -910,9 +910,7 @@ func plan(cfg Config, names, changed []string) Plan {
 		}
 	}
 	for _, r := range runners {
-		if b, ok := cfg.sharedBuild(names, r); ok {
-			p.Builds = append(p.Builds, b)
-		}
+		p.Builds = append(p.Builds, cfg.sharedBuilds(names, r)...)
 		if s, ok := cfg.shells(p, names, r); ok {
 			p.Shells = append(p.Shells, s)
 		}
@@ -1035,10 +1033,16 @@ func goJobID(job []Target, r Runner) string {
 	return matrixID(goJobKey(job), r)
 }
 
-// sharedBuild builds the packages and checks of the components names on r
+// maxShared is how many components one shared build takes. Nix evaluates each
+// of them before it builds any: twenty took 5m18s on aarch64, of the six
+// minutes a build has.
+const maxShared = 12
+
+// sharedBuilds build the packages and checks of the components names on r
 // outside the lanes, and the checks of a component whose job runs for one it
-// covers: the job only substitutes what a build pushed.
-func (cfg Config) sharedBuild(names []string, r Runner) (Matrix, bool) {
+// covers: the job only substitutes what a build pushed. Neighbours go to
+// different builds, which keeps those as large as each other.
+func (cfg Config) sharedBuilds(names []string, r Runner) []Matrix {
 	var shared []string
 	for _, name := range cfg.jobComponents(names) {
 		c := cfg.Components[name]
@@ -1047,10 +1051,15 @@ func (cfg Config) sharedBuild(names []string, r Runner) (Matrix, bool) {
 			shared = append(shared, name)
 		}
 	}
-	if len(shared) == 0 {
-		return Matrix{}, false
+	parts := make([][]string, (len(shared)+maxShared-1)/maxShared)
+	for i, name := range shared {
+		parts[i%len(parts)] = append(parts[i%len(parts)], name)
 	}
-	return build(shared, nil, r), true
+	builds := make([]Matrix, len(parts))
+	for i, part := range parts {
+		builds[i] = build(part, nil, r)
+	}
+	return builds
 }
 
 func build(components, vms []string, r Runner) Matrix {

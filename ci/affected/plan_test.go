@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -426,6 +427,30 @@ func TestComponentsWithVMChecksBuildInTheirLanesAndTheRestTogether(t *testing.T)
 	}
 	if !slices.Equal(lanes, []string{"build-login-x86-64", "build-wm-x86-64"}) {
 		t.Fatalf("lane builds %v, want login's and wm's", lanes)
+	}
+}
+
+func TestMoreComponentsThanOneSharedBuildTakesAreSplitEvenly(t *testing.T) {
+	for _, tc := range []struct{ components, builds int }{{maxShared, 1}, {maxShared + 1, 2}, {2*maxShared + 1, 3}} {
+		cfg := testConfig
+		cfg.Components = map[string]Component{}
+		for i := range tc.components {
+			cfg.Components[fmt.Sprintf("part%02d", i)] = Component{Checks: []Runner{AArch64}}
+		}
+		names := slices.Sorted(maps.Keys(cfg.Components))
+		var built []string
+		builds := plan(cfg, names, everything).Builds
+		for _, b := range builds {
+			part := strings.Fields(strings.TrimPrefix(b.Run, "just build-stage "))
+			if len(part) > maxShared || len(part) < tc.components/tc.builds {
+				t.Errorf("%d components: one build takes %v", tc.components, part)
+			}
+			built = append(built, part...)
+		}
+		slices.Sort(built)
+		if len(builds) != tc.builds || !slices.Equal(built, names) {
+			t.Errorf("%d components: %d builds of %v, want each once in %d", tc.components, len(builds), built, tc.builds)
+		}
 	}
 }
 

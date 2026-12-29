@@ -286,7 +286,7 @@ The same job holds `docs/ctl/reference`, `docs/mcp/tools.md` and the names of th
 MCP tools that lys-settings shows to what the nouns of lysctl declare:
 `just ctl::reference` writes them.
 
-The shared build job runs packaging's three flake checks. `packaging-shellcheck` renders every recipe of
+A shared build job runs packaging's three flake checks. `packaging-shellcheck` renders every recipe of
 every justfile the way just runs it, a line recipe line by line in the
 justfile's shell and a script recipe whole, with each `{{ }}` as a plain word
 and exported or positional parameters set, and runs shellcheck over them and
@@ -398,7 +398,7 @@ another lane's build:
    kernel, initrd and `init`, as systemd-boot's entry would, under OVMF.
 2. **Caches**, per architecture: one job, `just build-caches`, builds every
    Go build cache layer the packages take, which a `go.mod` change empties.
-   The shared build and the lanes wait for it, so that cold
+   The shared builds and the lanes wait for it, so that cold
    path is paid once here instead of in each job that compiles Go, where it
    ran past the six-minute build step (372 s and 366 s against 27-53 s warm,
    run 47936369312). Its entries get nine minutes rather than six, from the
@@ -412,8 +412,10 @@ another lane's build:
    need more than the base modules. A layer that is built is in the binary cache
    even when its job times out, so the next run goes on from there.
 3. **Shared build**, per architecture: every other component with Go suites
-   or `checks` there builds in one job, `just build-stage lib ui ...`, its
-   packages and non-VM checks. Building a check is running it, so a component
+   or `checks` there builds in a job of at most twelve, `just build-stage lib
+   ui ...`, its packages and non-VM checks. Nix evaluates all of a job's
+   components before it builds any, which for twenty took 5m18s of the six
+   minutes on aarch64. Building a check is running it, so a component
    whose only work is Nix checks (`modules`, on x86_64) has no further job:
    one after a build stage that pushed only substitutes and could not build
    them. A component with none of these (`repository`, `packaging`)
