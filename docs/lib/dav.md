@@ -103,7 +103,8 @@ change. `Translated` runs them on a server whose items are of another format.
 
 ## Servers that keep items as JSON
 
-`itemsync/restsync` is the part of a `Remote` that is alike for such servers. A
+`itemsync/restsync` is the part of a `Remote` that is alike for such servers, and
+`Home` the collections of an account on one. A
 `Codec` lists the `Fields` that both sides can say; a change is sent as the fields
 that differ, and everything else of the item stays here. `restsync/resttodo` does
 this for todos: the server has the first time of a repeating one that is not done.
@@ -134,3 +135,31 @@ remote := client.Remote(lists[0].ID)
 
 `gtasks/gtaskstest` is a Google Tasks service in memory, with the failures of
 `davtest`.
+
+`msgraph` is the calendars, the To Do lists and the contacts of a Microsoft
+account, through Microsoft Graph:
+
+```go
+calendars, err := client.Calendars().List(ctx)
+if err != nil {
+	return err
+}
+remote := client.Calendar(calendars[0])
+```
+
+- A series and what it is at single times are one item. Microsoft has them as
+  several resources, so a series is written in several requests; one that was not
+  finished is taken away and made again.
+- Microsoft tells the changes of the default calendar alone, between two days. It
+  is looked through once a day, and when the server forgot the delta link; other
+  calendars are read whole. Task lists and folders of contacts have delta links.
+- A time is told with the Windows name of its zone. One that Windows has no name
+  for is told in UTC, and refused for a series.
+- A rule that has no pattern at Microsoft is refused, and a time that was taken out
+  of a series cannot be put back.
+- The answer to an invitation is sent with `accept`, `tentativelyAccept` or
+  `decline`.
+- The name an item was made under is a property that no program shows.
+- `If-Match` is sent, and the version compared before each change as well.
+
+`msgraph/graphtest` is a Microsoft Graph in memory, with the failures of `davtest`.
