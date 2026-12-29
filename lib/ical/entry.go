@@ -128,6 +128,29 @@ func (s source) read() Entry {
 // Cancelled reports an entry called off.
 func (e Entry) Cancelled() bool { return e.Status == StatusCancelled }
 
+// Untimed reports a todo that is neither planned nor due.
+func (e *Entry) Untimed() bool { return e.Start.IsZero() && e.End.IsZero() }
+
+// DoneAt is when a todo was done, or called off, zero for neither. One that
+// does not say when was done as long ago as can be.
+func (e *Entry) DoneAt() time.Time {
+	switch {
+	case !e.Completed.IsZero():
+		return e.Completed
+	case e.Status == StatusCompleted || e.Cancelled():
+		if e.Modified.IsZero() {
+			return time.Unix(1, 0).UTC()
+		}
+		return e.Modified
+	}
+	return time.Time{}
+}
+
+// Finish has a todo be done, at a time that is zero for not known.
+func (e *Entry) Finish(at time.Time) {
+	e.Status, e.Percent, e.Completed = StatusCompleted, 100, at.UTC()
+}
+
 // Repeats reports an entry of more than one time.
 func (e Entry) Repeats() bool { return e.Rule != nil || len(e.Dates) > 0 }
 

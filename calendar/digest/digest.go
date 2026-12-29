@@ -140,14 +140,14 @@ func (s *Series) Extent(r Reader) Extent {
 // Done is when a todo was done, every time of it, zero for not.
 func (s *Series) Done() time.Time {
 	if s.untimed() {
-		return doneAt(s.Entry)
+		return s.Entry.DoneAt()
 	}
 	if _, open := s.Current(); open {
 		return time.Time{}
 	}
 	var done time.Time
 	for o := range s.times.Occurrences(time.Time{}, time.Time{}) {
-		if at := doneAt(o.Entry); at.After(done) {
+		if at := o.Entry.DoneAt(); at.After(done) {
 			done = at
 		}
 	}
@@ -155,43 +155,10 @@ func (s *Series) Done() time.Time {
 }
 
 // untimed reports a todo that is neither planned nor due.
-func (s *Series) untimed() bool { return s.Entry.Start.IsZero() && s.Entry.End.IsZero() }
-
-// doneAt is when a todo was done, or called off, zero for neither. One that
-// does not say when was done as long ago as can be.
-func doneAt(e *ical.Entry) time.Time {
-	switch {
-	case !e.Completed.IsZero():
-		return e.Completed
-	case e.Status == ical.StatusCompleted || e.Cancelled():
-		if e.Modified.IsZero() {
-			return time.Unix(1, 0).UTC()
-		}
-		return e.Modified
-	}
-	return time.Time{}
-}
-
-// DoneAt is when the todo of a time was done, zero for not yet.
-func DoneAt(o ical.Occurrence) time.Time { return doneAt(o.Entry) }
+func (s *Series) untimed() bool { return s.Entry.Untimed() }
 
 // Current is the first time of a todo that is not done, or, false, its last.
-func (s *Series) Current() (ical.Occurrence, bool) {
-	if s.untimed() {
-		return ical.Occurrence{Entry: s.Entry}, doneAt(s.Entry).IsZero()
-	}
-	var last ical.Occurrence
-	for o := range s.times.Occurrences(time.Time{}, time.Time{}) {
-		if doneAt(o.Entry).IsZero() {
-			return o, true
-		}
-		last = o
-	}
-	if last.Entry == nil {
-		return ical.Occurrence{Entry: s.Entry}, false
-	}
-	return last, false
-}
+func (s *Series) Current() (ical.Occurrence, bool) { return s.times.Current() }
 
 // At is the time of the series that id names, a todo's of none for the zero
 // Moment.

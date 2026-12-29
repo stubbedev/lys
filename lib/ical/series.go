@@ -197,6 +197,26 @@ func (s *Series) Entries() iter.Seq[*Entry] {
 	}
 }
 
+// Current is the first time of a todo that is not done, or, false, its last.
+func (s *Series) Current() (Occurrence, bool) {
+	var main Occurrence
+	for e := range s.Entries() {
+		main.Entry = e
+		break
+	}
+	if main.Entry == nil || main.Entry.Untimed() {
+		return main, main.Entry != nil && main.Entry.DoneAt().IsZero()
+	}
+	last := main
+	for o := range s.Occurrences(time.Time{}, time.Time{}) {
+		if o.Entry.DoneAt().IsZero() {
+			return o, true
+		}
+		last = o
+	}
+	return last, false
+}
+
 // At is the time that id, an Occurrence's ID, names, false for none.
 func (s *Series) At(id Moment) (Occurrence, bool) {
 	o, _, ok := s.at(id)

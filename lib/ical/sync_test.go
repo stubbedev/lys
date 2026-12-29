@@ -3,6 +3,7 @@ package ical
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -193,4 +194,107 @@ func FuzzMerge(f *testing.F) {
 			t.Errorf("a server's change became\n%q\nof\n%q", merged.Data, remote)
 		}
 	})
+}
+
+func todoItem(lines ...string) itemsync.Content {
+	return itemsync.Content{Type: mediatype.Calendar, Data: "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:test\n" + strings.Join(lines, "\n") + "\nEND:VCALENDAR\n"}
+}
+
+const (
+	weekly     = "BEGIN:VTODO\nUID:u1\nDTSTAMP:20260101T000000Z\nSUMMARY:Water\nDUE;VALUE=DATE:20260105\nRRULE:FREQ=WEEKLY;COUNT=3\nPRIORITY:1\nX-OTHER:kept\nEND:VTODO"
+	firstDone  = "BEGIN:VTODO\nUID:u1\nDTSTAMP:20260101T000000Z\nRECURRENCE-ID;VALUE=DATE:20260105\nSUMMARY:Water\nDUE;VALUE=DATE:20260105\nSTATUS:COMPLETED\nCOMPLETED:20260105T080000Z\nEND:VTODO"
+	secondDone = "BEGIN:VTODO\nUID:u1\nDTSTAMP:20260101T000000Z\nRECURRENCE-ID;VALUE=DATE:20260112\nSUMMARY:Water\nDUE;VALUE=DATE:20260113\nSTATUS:COMPLETED\nCOMPLETED:20260112T080000Z\nEND:VTODO"
+	thirdDone  = "BEGIN:VTODO\nUID:u1\nDTSTAMP:20260101T000000Z\nRECURRENCE-ID;VALUE=DATE:20260119\nSUMMARY:Water\nDUE;VALUE=DATE:20260119\nSTATUS:COMPLETED\nCOMPLETED:20260119T080000Z\nEND:VTODO"
+	single     = "BEGIN:VTODO\nUID:u1\nDTSTAMP:20260101T000000Z\nSUMMARY:Water\nX-OTHER:kept\nEND:VTODO"
+)
+
+func TestTheNextTimeOfATodo(t *testing.T) {
+	for _, tc := range []struct {
+		name, due string
+		item      itemsync.Content
+		left      int
+		done      bool
+	}{
+		{"one time", "", todoItem(single), 0, false},
+		{"none done", "20260105", todoItem(weekly), 3, false},
+		{"the first done", "20260112", todoItem(weekly, firstDone), 2, false},
+		{"two done", "20260119", todoItem(weekly, firstDone, secondDone), 1, false},
+		{"all done", "20260119", todoItem(weekly, firstDone, secondDone, thirdDone), 1, true},
+	} {
+		e, err := ItemTodo(tc.item, time.UTC)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		left := 0
+		if e.Rule != nil {
+			left = e.Rule.Count
+		}
+		due := ""
+		if !e.End.IsZero() {
+			due = e.End.Time.Format("20060102")
+		}
+		if due != tc.due || left != tc.left || e.DoneAt().IsZero() == tc.done || !e.RecurrenceID.IsZero() {
+			t.Errorf("%s: due %q, %d left, done at %v", tc.name, due, left, e.DoneAt())
+		}
+	}
+	for name, item := range map[string]itemsync.Content{
+		"nothing":    todoItem(),
+		"no file":    {Data: "x"},
+		"an event":   synced(),
+		"two todos":  todoItem(single, strings.Replace(single, "UID:u1", "UID:u2", 1)),
+		"a bad date": todoItem(strings.Replace(single, "SUMMARY:Water", "DUE:soon", 1)),
+	} {
+		if e, err := ItemTodo(item, time.UTC); err == nil {
+			t.Errorf("%s is the todo %+v", name, e)
+		}
+	}
+}
+
+func TestATodoIsChangedAsItsNextTime(t *testing.T) {
+	now := time.Date(2026, 1, 13, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		item itemsync.Content
+		do   func(*Entry)
+		has  []string
+		not  []string
+	}{
+		{"named, one time", todoItem(single), func(e *Entry) { e.Summary = "Feed" }, []string{"SUMMARY:Feed", "X-OTHER:kept"}, []string{"SUMMARY:Water"}},
+		{"named, each time", todoItem(weekly, firstDone), func(e *Entry) { e.Summary = "Feed" }, []string{"COUNT=3", "PRIORITY:1", "COMPLETED:20260105T080000Z"}, []string{"SUMMARY:Water", "RECURRENCE-ID;VALUE=DATE:20260112"}},
+		{"done, this time", todoItem(weekly, firstDone), func(e *Entry) { e.Finish(now) }, []string{"COUNT=3", "RECURRENCE-ID;VALUE=DATE:20260112", "COMPLETED:20260113T090000Z", "SUMMARY:Water"}, nil},
+		{"moved, this time", todoItem(weekly), func(e *Entry) { e.End.Time = e.End.Time.AddDate(0, 0, 1) }, []string{"DUE;VALUE=DATE:20260105", "DUE;VALUE=DATE:20260106", "RECURRENCE-ID;VALUE=DATE:20260105"}, nil},
+		{"never again", todoItem(weekly, firstDone), func(e *Entry) { e.Rule = nil }, []string{"DUE;VALUE=DATE:20260112", "X-OTHER:kept"}, []string{"RRULE", "RECURRENCE-ID"}},
+		{"each day from now on", todoItem(weekly, firstDone), func(e *Entry) { r := Repeat(Daily); e.Rule = &r }, []string{"DUE;VALUE=DATE:20260112", "RRULE:FREQ=DAILY"}, []string{"COUNT", "RECURRENCE-ID"}},
+		{"not at all", todoItem(weekly, firstDone), func(*Entry) {}, []string{"COUNT=3", "RECURRENCE-ID;VALUE=DATE:20260105"}, []string{"RECURRENCE-ID;VALUE=DATE:20260112", "LAST-MODIFIED"}},
+	} {
+		to, err := ItemTodo(tc.item, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.do(&to)
+		got, err := WithTodo(tc.item, time.UTC, to, now)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		for _, want := range tc.has {
+			if !strings.Contains(got.Data, want) {
+				t.Errorf("%s: no %s in\n%s", tc.name, want, got.Data)
+			}
+		}
+		for _, bad := range tc.not {
+			if strings.Contains(got.Data, bad) {
+				t.Errorf("%s: %s in\n%s", tc.name, bad, got.Data)
+			}
+		}
+	}
+	bad, err := ItemTodo(todoItem(weekly), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Start = At(now.AddDate(1, 0, 0))
+	if got, err := WithTodo(todoItem(weekly), time.UTC, bad, now); err == nil {
+		t.Errorf("due before it starts:\n%s", got.Data)
+	}
 }

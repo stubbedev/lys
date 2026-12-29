@@ -18,7 +18,7 @@ func task(e store.Entry, o ical.Occurrence, in map[calendarapi.CalendarID]store.
 		Key: calendarapi.Key{Entry: e.ID, Time: calendarapi.MomentOf(o.ID)}, List: e.Calendar, UID: e.Series.UID,
 		Todo: todoOf(o.Shown()), Parent: e.Series.Entry.Parent, ReadOnly: in[e.Calendar].ReadOnly,
 	}
-	if done := digest.DoneAt(o); !done.IsZero() {
+	if done := o.Entry.DoneAt(); !done.IsZero() {
 		t.Done = max(1, done.Unix())
 	}
 	return t
@@ -295,7 +295,7 @@ func (s *Service) SetDone(ctx context.Context, keys []calendarapi.Key, done bool
 	mark := func(as bool) func(*ical.Entry) {
 		return func(e *ical.Entry) {
 			if as {
-				e.Status, e.Completed, e.Percent = ical.StatusCompleted, now, 100
+				e.Finish(now)
 			} else {
 				e.Status, e.Completed, e.Percent = ical.StatusNeedsAction, time.Time{}, 0
 			}

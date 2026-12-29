@@ -49,6 +49,14 @@ func (m Moment) same(n Moment) bool {
 	return m.Equal(n) && m.Time.Location().String() == n.Time.Location().String()
 }
 
+// On is the day that m is on for a reader in zone.
+func (m Moment) On(zone *time.Location) Moment {
+	if m.Kind == Day {
+		return m
+	}
+	return DayOf(m.In(zone))
+}
+
 // In is when the moment comes for a reader in zone: a day's midnight there, a
 // floating time there, or the instant.
 func (m Moment) In(zone *time.Location) time.Time {

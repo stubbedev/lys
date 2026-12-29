@@ -1,11 +1,14 @@
 package ical
 
 import (
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Rules are how the events and todos of a calendar that is synced are
@@ -152,4 +155,109 @@ func (e Entry) Silent() bool {
 	return slices.ContainsFunc(e.from.comp.Lines, func(l contentline.Line) bool {
 		return (l.Name == propAttendee || l.Name == propOrganizer) && strings.EqualFold(l.Param(paramAgent), agentClient)
 	})
+}
+
+// Item is entries as an item to sync, which product wrote, as New has them.
+func Item(product string, reader *time.Location, entries ...Entry) (itemsync.Content, error) {
+	c, err := New(product, reader, entries...)
+	if err != nil {
+		return itemsync.Content{}, err
+	}
+	return c.item(), nil
+}
+
+func (c *Calendar) item() itemsync.Content {
+	return itemsync.Content{Type: mediatype.Calendar, Data: string(c.Encode())}
+}
+
+var errOneTodo = errors.New("ical: an item that is not one todo")
+
+// itemSeries is the todo that an item is, with its times, and the one that is
+// next.
+func itemSeries(c itemsync.Content, reader *time.Location) (*Calendar, *Series, Occurrence, error) {
+	cal, err := Read([]byte(c.Data), reader)
+	if err != nil {
+		return nil, nil, Occurrence{}, err
+	}
+	all := cal.Series()
+	if len(all) != 1 {
+		return nil, nil, Occurrence{}, errOneTodo
+	}
+	for e := range all[0].Entries() {
+		switch {
+		case e.Type != Todo:
+			return nil, nil, Occurrence{}, errOneTodo
+		case e.Err != nil:
+			return nil, nil, Occurrence{}, e.Err
+		}
+	}
+	next, _ := all[0].Current()
+	return cal, all[0], next, nil
+}
+
+// left is the rule of the series from o on, nil for none.
+func (s *Series) left(o Occurrence) *Rule {
+	if s.base == nil || s.base.Rule == nil {
+		return nil
+	}
+	r := *s.base.Rule
+	if r.Count > 0 && !s.base.anchor().IsZero() {
+		r.Count = max(1, r.Count-s.toldBefore(s.wallOf(o.ID)))
+	}
+	return &r
+}
+
+// ItemTodo is the todo that an item is, for a server that does not know the
+// times of one: of a todo that repeats, the first that is not done, or else the
+// last, with the rule from there on. Reader is as for Read.
+func ItemTodo(c itemsync.Content, reader *time.Location) (Entry, error) {
+	_, s, next, err := itemSeries(c, reader)
+	if err != nil {
+		return Entry{}, err
+	}
+	e := next.Shown()
+	e.Rule, e.RecurrenceID = s.left(next), Moment{}
+	if s.base != nil {
+		e.Dates = s.base.Dates
+	}
+	return e, nil
+}
+
+// WithTodo is the item c once its ItemTodo says to, since at. When that is,
+// and whether it is done, is said of the one time alone of a todo that repeats,
+// and all else of every time. One that repeats in another way does so from that
+// time on, and the times before are gone.
+func WithTodo(c itemsync.Content, reader *time.Location, to Entry, at time.Time) (itemsync.Content, error) {
+	cal, s, next, err := itemSeries(c, reader)
+	if err != nil {
+		return itemsync.Content{}, err
+	}
+	is := next.Shown()
+	edit := Edit{UID: s.UID, ID: next.ID, Scope: All, Now: at}
+	if !sameRule(to.Rule, s.left(next)) {
+		to.UID, to.RecurrenceID, to.Except = s.UID, Moment{}, nil
+		if err := to.check(); err != nil {
+			return itemsync.Content{}, err
+		}
+		cal = cal.defining(undefined(cal.zones.defined, []Entry{to}))
+		return cal.replaced(s.UID, []*contentline.Component{revise(next.Entry.from.comp, to.written(), at)}).item(), nil
+	}
+	to.Rule, to.Dates = is.Rule, is.Dates
+	if s.repeats() {
+		every := to
+		every.Start, every.End, every.Status, every.Percent, every.Completed = is.Start, is.End, is.Status, is.Percent, is.Completed
+		edited, err := cal.Change(edit, every)
+		if err != nil {
+			return itemsync.Content{}, err
+		}
+		cal, edit.Scope = edited.Calendar, This
+		if to.Start.Equal(is.Start) && to.End.Equal(is.End) && to.Status == is.Status && to.Percent == is.Percent && to.Completed.Equal(is.Completed) {
+			return cal.item(), nil
+		}
+	}
+	edited, err := cal.Change(edit, to)
+	if err != nil {
+		return itemsync.Content{}, err
+	}
+	return edited.Calendar.item(), nil
 }
