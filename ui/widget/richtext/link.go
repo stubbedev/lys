@@ -99,6 +99,10 @@ func (l Link) String() string { return l.target }
 // Note is the name of the note the link leads to, false for any other.
 func (l Link) Note() (string, bool) { return l.target, l.kind == noteLink }
 
+// Picture is the address of the picture among text the run stands for, false
+// for any other link.
+func (l Link) Picture() (string, bool) { return l.target, l.kind == pictureLink }
+
 // IsZero reports no link.
 func (l Link) IsZero() bool { return l.target == "" }
 

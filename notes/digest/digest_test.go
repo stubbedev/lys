@@ -1,0 +1,72 @@
+package digest
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestOf(t *testing.T) {
+	for _, tc := range []struct {
+		name, note string
+		want       Digest
+	}{
+		{"empty", "", Digest{}},
+		{"only space", " \n\n\t\n", Digest{}},
+		{"a line", "call the bank\n", Digest{Title: "call the bank", Words: "call the bank"}},
+		{"lines without marks", "Shopping\nmilk\neggs\n", Digest{Title: "Shopping", Excerpt: "milk eggs", Words: "Shopping milk eggs"}},
+		{"a heading and marks", "## **Trip** to `Rome`\r\n\r\n- [ ] tickets\r\n", Digest{Title: "Trip to Rome", Excerpt: "tickets", Words: "Trip to Rome\ntickets"}},
+		{"a rule and a fence first", "---\n\n```\ncode #no\n```\n", Digest{Title: "code #no", Words: "code #no"}},
+		{"a quote", "> said\n\nyes", Digest{Title: "said", Excerpt: "yes", Words: "said\nyes"}},
+		{
+			"front matter", "---\ntitle: The plan\ntags: [Work, \"#home\"]\npinned: true\n---\n# First\n#now",
+			Digest{Title: "The plan", Excerpt: "First\n#now", Tags: []string{"home", "now", "work"}, Pinned: true, Words: "The plan\nWork #home\nFirst\n#now"},
+		},
+		{"tags on a line", "---\ntags: a, b c\n---\nx", Digest{Title: "x", Tags: []string{"a", "b", "c"}, Words: "a b c\nx"}},
+		{"broken front matter", "---\npinned: [true\n---\nx", Digest{Title: "x", Words: "x"}},
+		{"front matter of another kind", "---\npinned: maybe\ntitle: [1]\n---\nx", Digest{Title: "x", Words: "x"}},
+		{
+			"tags", "x (#a) #B/c-d. #æø #12 #2026-q1 a#no `#no` [#no](http://a.example) \\#yes #a",
+			Digest{
+				Title: "x (#a) #B/c-d. #æø #12 #2026-q1 a#no #no #no #yes #a", Tags: []string{"2026-q1", "a", "b/c-d", "yes", "æø"},
+				Words: "x (#a) #B/c-d. #æø #12 #2026-q1 a#no #no #no #yes #a",
+			},
+		},
+		{"a picture among text", "Hi ![](a.png) and ![b](b.png)", Digest{Title: "Hi and b", Picture: "a.png", Words: "Hi  and b"}},
+		{"pictures", "Cats\n\n![A cat](cat.png)\n\n![dog](dog.png)", Digest{Title: "Cats", Excerpt: "A cat\ndog", Picture: "cat.png", Words: "Cats\nA cat\ndog"}},
+		{"HTML", "Hi\n\n<!-- secret -->\n\nthere", Digest{Title: "Hi", Excerpt: "there", Words: "Hi\n<!-- secret -->\nthere"}},
+		{"no text", "a\xff\n\xfe", Digest{Title: "a\ufffd", Excerpt: "\ufffd", Words: "a\ufffd \ufffd"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Of([]byte(tc.note)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Of(%q)\n got %#v\nwant %#v", tc.note, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestALongNoteIsCut(t *testing.T) {
+	got := Of([]byte("# " + strings.Repeat("ø", 1000) + "\n\n" + strings.Repeat("å ", 1000)))
+	if n := utf8.RuneCountInString(got.Title); n != maxTitle {
+		t.Errorf("the title has %d runes", n)
+	}
+	if n := utf8.RuneCountInString(got.Excerpt); n > maxExcerpt || n < maxExcerpt-1 || !strings.HasPrefix(got.Excerpt, "å å") {
+		t.Errorf("the excerpt has %d runes", n)
+	}
+}
+
+func FuzzOf(f *testing.F) {
+	f.Add([]byte("---\ntags: [a]\n---\n# T\n\n#b ![c](d)"))
+	f.Fuzz(func(t *testing.T, note []byte) {
+		if len(note) > 4<<10 {
+			t.Skip()
+		}
+		d := Of(note)
+		for _, s := range append(d.Tags, d.Title, d.Excerpt, d.Picture, d.Words) {
+			if !utf8.ValidString(s) {
+				t.Errorf("%q of %q is no UTF-8", s, note)
+			}
+		}
+	})
+}

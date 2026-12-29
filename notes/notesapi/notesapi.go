@@ -1,0 +1,123 @@
+// Package notesapi is dev.stubbe.lys.Notes1, the notes of the session as
+// lys-notes serves them, and the client every program that shows or changes
+// one asks through.
+package notesapi
+
+import (
+	"path"
+
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
+)
+
+const (
+	Program = "lys-notes"
+
+	Interface = "dev.stubbe.lys.Notes1"
+)
+
+var ServiceAddress = dbusx.Address{Name: Interface, Path: shellbus.NotesPath, Interface: Interface, Activatable: true}
+
+const errorPrefix = Interface + ".Error."
+
+var (
+	ErrNoSuchNote = dbusx.NewNamedError(errorPrefix+"NoSuchNote", "no such note")
+	// ErrNotANote is a name that no note can have.
+	ErrNotANote = dbusx.NewNamedError(errorPrefix+"NotANote", "not the name of a note")
+	// ErrNoSuchFolder is a folder that is not there, or out of reach.
+	ErrNoSuchFolder = dbusx.NewNamedError(errorPrefix+"NoSuchFolder", "no such folder")
+	ErrTooLarge     = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large for a note")
+	// ErrNoSuchVersion is a version that is not kept any more.
+	ErrNoSuchVersion = dbusx.NewNamedError(errorPrefix+"NoSuchVersion", "no such version")
+	// ErrNoUndo is a Token that undoes nothing any more.
+	ErrNoUndo = dbusx.NewNamedError(errorPrefix+"NoUndo", "nothing to undo")
+)
+
+// Token undoes one change, once. The change it undoes by has one of its own,
+// which is how it is done again.
+type Token string
+
+// ID names a note: the path of its file in the folder of the notes, its parts
+// parted by a slash.
+type ID string
+
+// Folder is the folder the note is in, "" for that of all notes.
+func (id ID) Folder() string {
+	if dir := path.Dir(string(id)); dir != "." {
+		return dir
+	}
+	return ""
+}
+
+// Entry is a note as a list shows it.
+type Entry struct {
+	ID ID `dbus:"id"`
+	// Path is where its file is.
+	Path string `dbus:"path"`
+	// Title is its first line with text, or what its front matter calls it, ""
+	// for a note without any.
+	Title string `dbus:"title"`
+	// Excerpt is the beginning of what follows the title, line by
+	// line.
+	Excerpt string `dbus:"excerpt"`
+	// Picture is its first picture as the note names it, "" for none.
+	Picture string `dbus:"picture"`
+	// Tags are in small letters and sorted.
+	Tags   []string `dbus:"tags"`
+	Pinned bool     `dbus:"pinned"`
+	// Modified is when its file last changed, in nanoseconds since 1970.
+	Modified int64 `dbus:"modified"`
+}
+
+// Place is where the note is in a list.
+func (e Entry) Place() Place { return Place{Modified: e.Modified, ID: e.ID} }
+
+// Place is a place in a list of notes, right after a note. The zero Place is
+// its beginning.
+type Place struct {
+	Modified int64 `dbus:"modified"`
+	ID       ID    `dbus:"id"`
+}
+
+// Kind is which notes a View has.
+type Kind string
+
+const (
+	All    Kind = "all"
+	Pinned Kind = "pinned"
+	// Within is the notes right in the folder a View names.
+	Within Kind = "within"
+	Tagged Kind = "tagged"
+)
+
+// View is a list of notes, the last changed first.
+type View struct {
+	Kind Kind `dbus:"kind"`
+	// Name is a folder or a tag.
+	Name string `dbus:"name"`
+	// Since leaves out what last changed before it, in nanoseconds since 1970.
+	Since int64 `dbus:"since"`
+}
+
+// MaxEntries is how many notes one list holds at most.
+const MaxEntries = 1000
+
+// Folder is a folder of notes and how many are right in it.
+type Folder struct {
+	Path  string `dbus:"path"`
+	Notes int64  `dbus:"notes"`
+}
+
+// Tag is a tag and how many notes have it.
+type Tag struct {
+	Name  string `dbus:"name"`
+	Notes int64  `dbus:"notes"`
+}
+
+// Version is a note as it once was.
+type Version struct {
+	ID int64 `dbus:"id"`
+	// At is when it stopped being so, in nanoseconds since 1970.
+	At    int64  `dbus:"at"`
+	Bytes uint64 `dbus:"bytes"`
+}

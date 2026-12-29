@@ -32,6 +32,7 @@ const (
 	MediaPath         = root + "Media"
 	MTPPath           = root + "MTP"
 	NightlightPath    = root + "Nightlight"
+	NotesPath         = root + "Notes"
 	NotificationsPath = root + "Notifications"
 	PortalDialogsPath = root + "PortalDialogs"
 	PrintPath         = root + "Print"

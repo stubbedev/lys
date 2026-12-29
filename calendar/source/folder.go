@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -16,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dirwatch"
+	"github.com/stubbedev/lys/lib/filestamp"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -60,13 +60,7 @@ func (f Folder) Said() (name, color string, err error) {
 }
 
 // etag is the version of a file: another once it is written or replaced.
-func etag(info fs.FileInfo) itemsync.ETag {
-	tag := strconv.FormatInt(info.ModTime().UnixNano(), 36) + "-" + strconv.FormatInt(info.Size(), 36)
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		tag += "-" + strconv.FormatUint(stat.Ino, 36)
-	}
-	return itemsync.ETag(tag)
-}
+func etag(info fs.FileInfo) itemsync.ETag { return itemsync.ETag(filestamp.Of(info)) }
 
 // Changes implements itemsync.Remote: a folder lists all it has.
 func (f Folder) Changes(ctx context.Context, _ itemsync.Token) (itemsync.Changes, error) {

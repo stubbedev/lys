@@ -1,0 +1,226 @@
+package index
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
+	"github.com/stubbedev/lys/notes/digest"
+	"github.com/stubbedev/lys/notes/notesapi"
+)
+
+func opened(t *testing.T, path string) *Index {
+	t.Helper()
+	x, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = x.Close() })
+	return x
+}
+
+func apply(t *testing.T, x *Index, c Change) {
+	t.Helper()
+	if err := x.Apply(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func note(id notesapi.ID, at int64, text string) Note {
+	return Note{ID: id, Stamp: "s" + string(id), Modified: time.Unix(0, at), Digest: digest.Of([]byte(text))}
+}
+
+// filled is an index of five notes.
+func filled(t *testing.T) *Index {
+	t.Helper()
+	x := opened(t, filepath.Join(t.TempDir(), "index.db"))
+	apply(t, x, Change{Put: []Note{
+		note("a.md", 1, "# Bank\n\ncall the bank #work"),
+		note("b.md", 2, "---\npinned: true\n---\n# Trip\n\nto the café ![](p.png) #home #work"),
+		note("in/c.md", 3, "# Cafeteria\n\nmenu"),
+		note("in/d.md", 3, "# Menu\n\nnothing to do with a bank"),
+		note("in/deep/e.md", 4, ""),
+	}, Folders: []string{"empty", "in", "in/deep"}})
+	return x
+}
+
+func ids(entries []notesapi.Entry) string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = string(e.ID)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestList(t *testing.T) {
+	x := filled(t)
+	for _, tc := range []struct {
+		name  string
+		view  notesapi.View
+		after notesapi.Place
+		limit int
+		want  string
+	}{
+		{"all", notesapi.View{Kind: notesapi.All}, notesapi.Place{}, 9, "in/deep/e.md in/d.md in/c.md b.md a.md"},
+		{"the first", notesapi.View{Kind: notesapi.All}, notesapi.Place{}, 2, "in/deep/e.md in/d.md"},
+		{"those after", notesapi.View{Kind: notesapi.All}, notesapi.Place{Modified: 3, ID: "in/d.md"}, 2, "in/c.md b.md"},
+		{"the last ones", notesapi.View{Kind: notesapi.All, Since: 3}, notesapi.Place{}, 9, "in/deep/e.md in/d.md in/c.md"},
+		{"pinned", notesapi.View{Kind: notesapi.Pinned}, notesapi.Place{}, 9, "b.md"},
+		{"in a folder", notesapi.View{Kind: notesapi.Within, Name: "in"}, notesapi.Place{}, 9, "in/d.md in/c.md"},
+		{"in none", notesapi.View{Kind: notesapi.Within}, notesapi.Place{}, 9, "b.md a.md"},
+		{"of a tag", notesapi.View{Kind: notesapi.Tagged, Name: "work"}, notesapi.Place{}, 9, "b.md a.md"},
+		{"of a tag, those after", notesapi.View{Kind: notesapi.Tagged, Name: "work"}, notesapi.Place{Modified: 2, ID: "b.md"}, 9, "a.md"},
+		{"of no tag", notesapi.View{Kind: notesapi.Tagged, Name: "wor"}, notesapi.Place{}, 9, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := x.List(t.Context(), tc.view, tc.after, tc.limit)
+			if err != nil || ids(got) != tc.want {
+				t.Errorf("the notes are %s, %v, want %s", ids(got), err, tc.want)
+			}
+		})
+	}
+	if _, err := x.List(t.Context(), notesapi.View{Kind: "other"}, notesapi.Place{}, 9); err == nil {
+		t.Error("a view of no kind was listed")
+	}
+}
+
+func TestSearchFindsTheBeginningsOfWords(t *testing.T) {
+	x := filled(t)
+	for words, want := range map[string]string{
+		"bank": "a.md in/d.md", "cafe": "in/c.md b.md", "CAFÉ": "in/c.md b.md", "the ba": "a.md", "ank": "", "": "", `"`: "", "NOT bank": "in/d.md", "OR": "",
+	} {
+		if got, err := x.Search(t.Context(), words, 9); err != nil || ids(got) != want {
+			t.Errorf("%q finds %q, %v, want %q", words, ids(got), err, want)
+		}
+	}
+	if got, err := x.Search(t.Context(), "bank", 1); err != nil || ids(got) != "a.md" {
+		t.Errorf("the best is %q, %v", ids(got), err)
+	}
+}
+
+func TestEntry(t *testing.T) {
+	x := filled(t)
+	got, err := x.Entry(t.Context(), "b.md")
+	want := notesapi.Entry{ID: "b.md", Title: "Trip", Excerpt: "to the café #home #work", Picture: "p.png", Tags: []string{"home", "work"}, Pinned: true, Modified: 2}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("it is %+v, %v, want %+v", got, err, want)
+	}
+	if _, err := x.Entry(t.Context(), "c.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+		t.Errorf("no note: %v", err)
+	}
+}
+
+func TestApplyChangesWhatChanged(t *testing.T) {
+	x := filled(t)
+	apply(t, x, Change{Put: []Note{note("a.md", 9, "# Now\n\n#home")}, Gone: []notesapi.ID{"b.md", "none.md"}})
+	if got, err := x.List(t.Context(), notesapi.View{Kind: notesapi.All}, notesapi.Place{}, 9); err != nil || ids(got) != "a.md in/deep/e.md in/d.md in/c.md" {
+		t.Errorf("the notes are %s, %v", ids(got), err)
+	}
+	if got, err := x.Search(t.Context(), "call", 9); err != nil || len(got) != 0 {
+		t.Errorf("what is no longer in a note finds %s, %v", ids(got), err)
+	}
+	if got, err := x.Tags(t.Context()); err != nil || !reflect.DeepEqual(got, []notesapi.Tag{{Name: "home", Notes: 1}}) {
+		t.Errorf("the tags are %+v, %v", got, err)
+	}
+	want := []notesapi.Folder{{Path: "empty"}, {Path: "in", Notes: 2}, {Path: "in/deep", Notes: 1}}
+	if got, err := x.Folders(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the folders are %+v, %v", got, err)
+	}
+	apply(t, x, Change{Folders: []string{}})
+	if got, err := x.Folders(t.Context()); err != nil || len(got) != 0 {
+		t.Errorf("the folders are %+v, %v", got, err)
+	}
+	stamps, err := x.Stamps(t.Context())
+	if err != nil || len(stamps) != 4 || stamps["a.md"] != "sa.md" {
+		t.Errorf("the stamps are %v, %v", stamps, err)
+	}
+}
+
+func TestAnIndexThatIsGoneOrBrokenIsMadeAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "in", "index.db")
+	for name, spoil := range map[string]func() error{
+		"gone":           func() error { return os.Remove(path) },
+		"no database":    func() error { return os.WriteFile(path, []byte(strings.Repeat("no database", 1000)), 0o600) },
+		"of a later lys": func() error { return later(path) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			x, err := Open(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply(t, x, Change{Put: []Note{note("a.md", 1, "a")}})
+			if err := x.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := spoil(); err != nil {
+				t.Fatal(err)
+			}
+			x = opened(t, path)
+			if stamps, err := x.Stamps(t.Context()); err != nil || len(stamps) != 0 {
+				t.Errorf("it knows %v, %v", stamps, err)
+			}
+			apply(t, x, Change{Put: []Note{note("a.md", 1, "a")}})
+			if err := x.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := remove(path); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestEveryQueryUsesItsIndex(t *testing.T) {
+	x := opened(t, filepath.Join(t.TempDir(), "index.db"))
+	var notes []Note
+	var folders []string
+	for i := range 5000 {
+		text := fmt.Sprintf("# Note %d\n\n#tag%d some words", i, i%50)
+		if i%100 == 0 {
+			text = "---\npinned: true\n---\n" + text
+		}
+		notes = append(notes, note(notesapi.ID(fmt.Sprintf("folder%d/%d.md", i%40, i)), int64(i), text))
+	}
+	for i := range 40 {
+		folders = append(folders, fmt.Sprintf("folder%d", i))
+	}
+	apply(t, x, Change{Put: notes, Folders: folders})
+	if _, err := x.db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
+		t.Fatal(err)
+	}
+	const tagsOf = "SEARCH t USING COVERING INDEX tags_by_note (note=?)"
+	for name, tt := range map[string]struct {
+		query string
+		args  []any
+		uses  []string
+	}{
+		"all":        {allSQL, []any{0, 4000, "", 50}, []string{"SEARCH n USING INDEX notes_by_time (modified>? AND (modified,name)<(?,?))", tagsOf}},
+		"pinned":     {pinnedSQL, []any{0, 4000, "", 50}, []string{"SEARCH n USING INDEX notes_pinned (modified>? AND (modified,name)<(?,?))", tagsOf}},
+		"within":     {withinSQL, []any{0, 4000, "", 50, "folder3"}, []string{"SEARCH n USING INDEX notes_by_folder (folder=? AND modified>? AND (modified,name)<(?,?))", tagsOf}},
+		"tagged":     {taggedSQL, []any{0, 4000, "", 50, "tag3"}, []string{"SEARCH g USING PRIMARY KEY (tag=? AND modified>? AND (modified,name)<(?,?))", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
+		"search":     {searchSQL, []any{`"some"*`, 50}, []string{"SCAN words VIRTUAL TABLE INDEX", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
+		"entry":      {entrySQL, []any{"folder3/3.md"}, []string{"SEARCH n USING INDEX notes_by_name (name=?)", tagsOf}},
+		"drop":       {dropSQL, []any{`["folder3/3.md"]`}, []string{"SEARCH notes USING COVERING INDEX notes_by_name (name=?)"}},
+		"folders":    {foldersSQL, nil, []string{"SCAN f", "SEARCH n USING COVERING INDEX notes_by_folder (folder=?)"}},
+		"every tag":  {tagsSQL, nil, []string{"SCAN tags"}},
+		"add folder": {foldersAddSQL, []any{`["a"]`}, []string{"SCAN json_each VIRTUAL TABLE"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plan := sqlitedbtest.Plan(t, x.db.Read, tt.query, tt.args...)
+			for _, uses := range tt.uses {
+				if !strings.Contains(plan, uses) {
+					t.Errorf("the plan has no %q:\n%s", uses, plan)
+				}
+			}
+			if strings.Contains(plan, "TEMP B-TREE") || strings.Contains(plan, "SCAN n") && name != "drop" {
+				t.Errorf("it sorts or reads every note:\n%s", plan)
+			}
+		})
+	}
+}
