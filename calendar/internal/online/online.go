@@ -51,6 +51,14 @@ type Accounts struct {
 	Now  func() time.Time
 }
 
+// Service is what of an account is used for u.
+func Service(u service.Use) accountsapi.Service {
+	if u == service.Todos {
+		return accountsapi.ServiceTodos
+	}
+	return accountsapi.ServiceCalendar
+}
+
 // Of is a as the calendars know it. One that is not used for them, or whose
 // provider has none lys can read, is only who the user is.
 func (f Accounts) Of(a accountsapi.Account) service.Account {

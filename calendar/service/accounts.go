@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/hexcolor"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
 
 // having is which server of the account has a place, the first that does, -1 for
@@ -98,8 +99,9 @@ func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
 	}
 	for _, a := range next {
 		for i := range a.Servers {
-			s.followed.Follow(s.life, lookedFor(a.ID, i), func(ctx context.Context) error { return s.list(ctx, a, i) })
+			s.followed.Follow(s.life, lookedFor(a.ID, i), func(ctx context.Context) error { return s.list(ctx, a, i) }, func() { s.tellAccount(a.ID) })
 		}
+		s.tellAccount(a.ID)
 	}
 	s.keeper.KickAccounts()
 	s.send()
@@ -117,8 +119,60 @@ func (s *Service) forget(ctx context.Context, c store.Calendar) error {
 	return nil
 }
 
-// Credentials has an account be tried again: it signed in or got a password.
-func (s *Service) Credentials(id string) {
+// Use is what an account is used for, as far as the calendars go.
+type Use int
+
+const (
+	Events Use = iota
+	Todos
+)
+
+func (u Use) in(h calendarapi.Holds) bool {
+	if u == Todos {
+		return h.Todos
+	}
+	return h.Events
+}
+
+// tellAccount says how what an account is used for stands.
+func (s *Service) tellAccount(id string) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	s.mu.Lock()
+	a, ok := s.accounts[id]
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	all, err := s.store.Calendars(s.life)
+	if err != nil {
+		s.log(err)
+		return
+	}
+	for _, use := range [...]Use{Events, Todos} {
+		var lists, calendars []keeper.Standing
+		for i, server := range a.Servers {
+			if !use.in(server.Takes()) {
+				continue
+			}
+			if at, ok := s.followed.Standing(lookedFor(id, i)); ok {
+				lists = append(lists, at)
+			}
+			for _, c := range all {
+				if at, ok := s.keeper.Standing(c.ID); ok && c.Account == id && use.in(c.Holds) && a.having(c.Place) == i {
+					calendars = append(calendars, at)
+				}
+			}
+		}
+		if len(lists) > 0 {
+			s.cfg.Stands(id, use, keeper.Together(lists, calendars))
+		}
+	}
+}
+
+// SyncAccount has an account be looked at now, as after it signed in or got a
+// password.
+func (s *Service) SyncAccount(id string) {
 	s.mu.Lock()
 	servers := len(s.accounts[id].Servers)
 	s.mu.Unlock()

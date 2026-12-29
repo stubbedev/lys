@@ -6,6 +6,7 @@ package keeper
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,11 +43,60 @@ type Collection struct {
 }
 
 // Standing is how a collection stands: Failure is why it is Offline, and
-// Waiting how many of its changes were not sent yet.
+// Waiting how many of its changes were not sent yet. Synced is when it last held
+// all there was, zero for never.
 type Standing struct {
 	State   standing.State
 	Failure string
 	Waiting int32
+	Synced  time.Time
+}
+
+// after is how one that stood as s stands once a look at now ended with err.
+func (s Standing) after(err error, needsSignIn func(error) bool, now time.Time) Standing {
+	switch {
+	case err == nil:
+		return Standing{State: standing.Ready, Synced: now}
+	case needsSignIn(err):
+		return Standing{State: standing.SignIn, Failure: err.Error(), Synced: s.Synced}
+	default:
+		return Standing{State: standing.Offline, Failure: err.Error(), Synced: s.Synced}
+	}
+}
+
+// Together is how collections stand as one, with the lists they are found by:
+// as the one that is worst off, and synced when the last of them was. A list
+// that only has not ended yet says something where there is no collection alone.
+func Together(lists, collections []Standing) Standing {
+	if len(collections) == 0 {
+		return worst(lists)
+	}
+	out := worst(collections)
+	if l := worst(lists); l.Failure != "" && grade(l.State) > grade(out.State) {
+		out.State, out.Failure = l.State, l.Failure
+	}
+	return out
+}
+
+func grade(s standing.State) int {
+	return slices.Index([]standing.State{standing.Ready, standing.Syncing, standing.Offline, standing.SignIn}, s)
+}
+
+func worst(of []Standing) Standing {
+	if len(of) == 0 {
+		return Standing{State: standing.Ready}
+	}
+	out := of[0]
+	for _, s := range of[1:] {
+		if grade(s.State) > grade(out.State) {
+			out.State, out.Failure = s.State, s.Failure
+		}
+		out.Waiting += s.Waiting
+		if s.Synced.Before(out.Synced) {
+			out.Synced = s.Synced
+		}
+	}
+	return out
 }
 
 // Events are told what became of the collections, each by its ID.
@@ -57,6 +107,8 @@ type Events[ID ~string] interface {
 	Conflicted(id ID, kept []Conflict)
 	// Stands is of one that stands otherwise than before.
 	Stands(id ID)
+	// Synced is of one that was looked at, however that ended.
+	Synced(id ID)
 	// Refused are all changes that the server of one refuses.
 	Refused(id ID, changes []itemsync.Record) error
 }
@@ -286,24 +338,22 @@ func (f follower[ID]) Synced(err error) {
 	if refusedErr != nil {
 		k.log(refusedErr)
 	}
-	now := Standing{State: standing.Ready, Waiting: waiting}
-	switch {
-	case err == nil:
-	case k.cfg.NeedsSignIn(err):
-		now.State, now.Failure = standing.SignIn, err.Error()
-	default:
-		now.State, now.Failure = standing.Offline, err.Error()
-	}
 	k.mu.Lock()
-	o := k.kept[f.id]
-	changed := o != nil && o.stands != now
-	if changed {
-		o.stands = now
+	o, ok := k.kept[f.id]
+	if !ok {
+		k.mu.Unlock()
+		return
 	}
+	former := o.stands
+	o.stands = former.after(err, k.cfg.NeedsSignIn, k.cfg.Now())
+	o.stands.Waiting = waiting
+	former.Synced = o.stands.Synced
+	changed := former != o.stands
 	k.mu.Unlock()
 	if changed {
 		k.cfg.Events.Stands(f.id)
 	}
+	k.cfg.Events.Synced(f.id)
 }
 
 // sort counts the changes of a collection that wait, and tells of those its

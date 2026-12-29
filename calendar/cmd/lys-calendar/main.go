@@ -42,6 +42,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -236,6 +237,11 @@ func run(path string) (err error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
 		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
+		Stands: func(account string, of service.Use, at keeper.Standing) {
+			if err := accounts.Report(ctx, davlogin.Status(accountsapi.ID(account), online.Service(of), at)); err != nil && ctx.Err() == nil {
+				report(err)
+			}
+		},
 		Contacts: contacts, ContactsName: locale.T().Get("calendar-birthdays"), DayName: func(d contactsapi.Day) string { return locale.DayName(locale.T(), d) },
 	})
 	if err != nil {
@@ -273,7 +279,8 @@ func run(path string) (err error) {
 				report(err)
 			}
 		},
-		Credentials: func(id accountsapi.ID) { s.Credentials(string(id)) },
+		Credentials: func(id accountsapi.ID) { s.SyncAccount(string(id)) },
+		Sync:        func(id accountsapi.ID) { s.SyncAccount(string(id)) },
 		Failed:      report,
 	})
 }

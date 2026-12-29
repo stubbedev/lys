@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/source"
 )
 
@@ -49,7 +50,7 @@ func TestTheColourOfACalendarIsTheUsersOnAServerThatTakesNone(t *testing.T) {
 				to := c.Look
 				to.Color = mine
 				check[calendarapi.Token](t)(w.SetLook(t.Context(), c.ID, c.Look, to))
-				w.Credentials(a[0].ID)
+				w.SyncAccount(a[0].ID)
 				w.pass(time.Second)
 				if got := w.online()["Team"].Look.Color; got != tt.later {
 					t.Errorf("listed again it is %s, want %s", got, tt.later)
@@ -83,13 +84,13 @@ func TestTheServersOfAnAccountDoNotDependOnEachOther(t *testing.T) {
 
 		lists.fail(errors.New("the API is off"))
 		events.drop("Team")
-		w.Credentials("work")
+		w.SyncAccount("work")
 		w.pass(time.Second)
 		names("Errands", "Old")
 
 		lists.fail(nil)
 		lists.drop("tasks/Old")
-		w.Credentials("work")
+		w.SyncAccount("work")
 		w.pass(time.Second)
 		names("Errands")
 
@@ -98,6 +99,35 @@ func TestTheServersOfAnAccountDoNotDependOnEachOther(t *testing.T) {
 		}
 		w.pass(time.Second)
 		names()
+		w.logged = nil
+	})
+}
+
+func TestHowAnAccountStandsIsToldForWhatItIsUsedFor(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		stands := func(events, todos string) {
+			t.Helper()
+			w.pass(time.Second)
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if got := [2]string{w.stands[service.Events], w.stands[service.Todos]}; got != [2]string{events, todos} {
+				t.Errorf("the account stands %q, want %q and %q", got, events, todos)
+			}
+		}
+		events := newServer("", calendarapi.Holds{Events: true}, "Team")
+		if err := w.SetAccounts(t.Context(), w.account(events)); err != nil {
+			t.Fatal(err)
+		}
+		stands("work up-to-date ", "")
+		lists := newServer("tasks/", calendarapi.Holds{Todos: true}, "Errands")
+		lists.fail(errors.New("the API is off"))
+		if err := w.SetAccounts(t.Context(), w.account(lists, events)); err != nil {
+			t.Fatal(err)
+		}
+		stands("work up-to-date ", "work offline the API is off")
+		lists.fail(nil)
+		w.SyncAccount("work")
+		stands("work up-to-date ", "work up-to-date ")
 		w.logged = nil
 	})
 }

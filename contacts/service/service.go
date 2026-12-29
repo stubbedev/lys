@@ -71,7 +71,10 @@ type Config struct {
 	Fetch func(ctx context.Context, address string) ([]byte, error)
 	// LocalName is what the address book that is always there is first called.
 	LocalName string
-	Log       func(error)
+	// Stands is told how the address books of an account stand, after each look
+	// at its server, never of two at once.
+	Stands func(account string, at keeper.Standing)
+	Log    func(error)
 }
 
 // pollDAV is how often a server is asked what changed.
@@ -98,6 +101,8 @@ type Service struct {
 	keeper   *keeper.Keeper[contactsapi.BookID]
 	followed keeper.Accounts
 	faces    faces
+	// telling is held from looking how an account stands to having told it.
+	telling sync.Mutex
 
 	mu       sync.Mutex
 	accounts map[string]Account
@@ -114,7 +119,7 @@ type news struct {
 func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, woken: make(chan struct{}, 1), accounts: map[string]Account{}, news: news{people: map[contactsapi.BookID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After},
+		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Now: cfg.Now, NeedsSignIn: cfg.NeedsSignIn},
 	}
 	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))
@@ -221,6 +226,13 @@ func (f follower) Changed(id contactsapi.BookID) { f.s.tellPeople(id) }
 
 // Stands implements keeper.Events.
 func (f follower) Stands(contactsapi.BookID) { f.s.tellBooks() }
+
+// Synced implements keeper.Events.
+func (f follower) Synced(id contactsapi.BookID) {
+	if account := f.s.keeper.Account(id); account != "" {
+		f.s.tellAccount(account)
+	}
+}
 
 // Conflicted implements keeper.Events.
 func (f follower) Conflicted(id contactsapi.BookID, kept []keeper.Conflict) {

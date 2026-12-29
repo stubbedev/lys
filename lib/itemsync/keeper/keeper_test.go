@@ -23,6 +23,7 @@ var (
 type heard struct {
 	changed  int
 	stands   int
+	synced   int
 	refused  []itemsync.ID
 	conflict []Conflict
 }
@@ -30,6 +31,7 @@ type heard struct {
 func (h *heard) Changed(string)                       { h.changed++ }
 func (h *heard) Conflicted(_ string, kept []Conflict) { h.conflict = append(h.conflict, kept...) }
 func (h *heard) Stands(string)                        { h.stands++ }
+func (h *heard) Synced(string)                        { h.synced++ }
 func (h *heard) Refused(_ string, changes []itemsync.Record) error {
 	h.refused = nil
 	for _, r := range changes {
@@ -115,6 +117,59 @@ func TestACollectionStandsAsItsServerAnswers(t *testing.T) {
 			t.Error("one that was shut is still kept")
 		}
 	})
+}
+
+func TestWhenACollectionWasSyncedIsKeptWhileItsServerIsAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		k, h := keeping(t)
+		s := &server{Remote: itemsynctest.NewRemote(true), down: errNoRoute}
+		open1(t, k, "a", s, false)
+		synctest.Wait()
+		if at, _ := k.Standing("a"); !at.Synced.IsZero() {
+			t.Errorf("one that never was synced was at %s", at.Synced)
+		}
+		s.down = nil
+		k.Kick("a")
+		synctest.Wait()
+		first := time.Now()
+		stands, synced := h.stands, h.synced
+		time.Sleep(time.Minute)
+		k.Kick("a")
+		synctest.Wait()
+		if at, _ := k.Standing("a"); !at.Synced.Equal(first.Add(time.Minute)) || h.stands != stands || h.synced != synced+1 {
+			t.Errorf("synced at %s, told %d times of a change and %d times of the sync", at.Synced, h.stands-stands, h.synced-synced)
+		}
+		s.down = errNoRoute
+		k.Kick("a")
+		synctest.Wait()
+		if at, _ := k.Standing("a"); at.State != standing.Offline || !at.Synced.Equal(first.Add(time.Minute)) {
+			t.Errorf("without its server it stands %+v", at)
+		}
+	})
+}
+
+func TestCollectionsStandTogetherAsTheWorstOfThem(t *testing.T) {
+	early, late := time.Unix(100, 0), time.Unix(200, 0)
+	ready := func(at time.Time) Standing { return Standing{State: standing.Ready, Synced: at} }
+	offline := Standing{State: standing.Offline, Failure: "no route", Synced: early}
+	signIn := Standing{State: standing.SignIn, Failure: "no token"}
+	for name, tt := range map[string]struct {
+		lists, collections []Standing
+		want               Standing
+	}{
+		"all well":                          {[]Standing{ready(early)}, []Standing{ready(late), ready(late)}, ready(late)},
+		"the last of them counts":           {nil, []Standing{ready(late), ready(early)}, ready(early)},
+		"one offline":                       {nil, []Standing{ready(late), offline}, offline},
+		"one signed out":                    {nil, []Standing{offline, signIn, ready(late)}, signIn},
+		"found by none yet":                 {[]Standing{{State: standing.Syncing}}, nil, Standing{State: standing.Syncing}},
+		"an account that has none":          {[]Standing{ready(late)}, nil, ready(late)},
+		"looked for again":                  {[]Standing{{State: standing.Syncing}}, []Standing{ready(late)}, ready(late)},
+		"the list fails, not what is known": {[]Standing{offline}, []Standing{ready(late)}, Standing{State: standing.Offline, Failure: "no route", Synced: late}},
+	} {
+		if got := Together(tt.lists, tt.collections); got != tt.want {
+			t.Errorf("%s: %+v, want %+v", name, got, tt.want)
+		}
+	}
 }
 
 func TestWhatAServerRefusesIsTold(t *testing.T) {
@@ -207,17 +262,20 @@ func TestWhatWasChangedSinceIsNotReverted(t *testing.T) {
 
 func TestAnAccountIsLookedForNowAndThen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		looks, logged := 0, 0
+		looks, looked, logged := 0, 0, 0
 		var fails error
-		a := Accounts{After: time.After, Log: func(error) { logged++ }}
-		a.Follow(t.Context(), "work", func(context.Context) error { looks++; return fails })
+		a := Accounts{After: time.After, Now: time.Now, NeedsSignIn: func(err error) bool { return errors.Is(err, errNoRoute) }, Log: func(error) { logged++ }}
+		a.Follow(t.Context(), "work", func(context.Context) error { looks++; return fails }, func() { looked++ })
 		synctest.Wait()
 		a.Look("work")
 		synctest.Wait()
 		a.Look("another")
 		synctest.Wait()
-		if looks != 2 {
-			t.Errorf("looked for %d times, want 2", looks)
+		if looks != 2 || looked != 2 {
+			t.Errorf("looked for %d times and told of %d, want 2", looks, looked)
+		}
+		if st, _ := a.Standing("work"); st.State != standing.Ready || !st.Synced.Equal(time.Now()) {
+			t.Errorf("once looked for it stands %+v", st)
 		}
 		fails = errNoRoute
 		a.LookAll()
@@ -226,6 +284,9 @@ func TestAnAccountIsLookedForNowAndThen(t *testing.T) {
 		synctest.Wait()
 		if looks < 5 || logged != 1 {
 			t.Errorf("one that fails is looked for %d times and told of %d times", looks, logged)
+		}
+		if st, _ := a.Standing("work"); st.State != standing.SignIn || st.Synced.IsZero() {
+			t.Errorf("one that is refused stands %+v", st)
 		}
 		a.Stop()
 		was := looks

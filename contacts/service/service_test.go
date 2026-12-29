@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -39,6 +40,8 @@ type world struct {
 	people  int
 	books   int
 	fetched int
+	// stands is how an account was last told to stand.
+	stands string
 }
 
 func (w *world) People([]contactsapi.BookID) { w.count(&w.people) }
@@ -63,6 +66,7 @@ func bubble(t *testing.T, do func(*testing.T, *world)) {
 		w := &world{t: t}
 		w.cfg = service.Config{
 			Signals: signals{w}, Now: time.Now, After: time.After, NewID: itemsynctest.Counter("id"), NeedsSignIn: func(error) bool { return false },
+			Stands: func(account string, at keeper.Standing) { w.stands = account + " " + string(at.State) },
 			Decode: contactstest.Decode, LocalName: contactstest.Name, Log: func(err error) { t.Log(err) },
 			Fetch: func(context.Context, string) ([]byte, error) {
 				w.count(&w.fetched)
@@ -556,6 +560,9 @@ func TestAnAccountBringsItsAddressBooks(t *testing.T) {
 		}
 		synctest.Wait()
 		w.want("synced", "Ada:1")
+		if w.stands != "acc up-to-date" {
+			t.Errorf("it is told to stand %q", w.stands)
+		}
 		all := must[[]contactsapi.Book](t)(w.Service.Books(ctx))
 		cloud := all[slices.IndexFunc(all, func(b contactsapi.Book) bool { return b.Kind == contactsapi.Online })]
 		if cloud.Name != "Cloud" || cloud.Account != "acc" || cloud.Place != "" {

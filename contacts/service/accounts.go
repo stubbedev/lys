@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/store"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
 
 // server is where the address books of an account are.
@@ -48,7 +49,8 @@ func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
 		}
 	}
 	for _, a := range next {
-		s.followed.Follow(s.life, a.ID, func(ctx context.Context) error { return s.list(ctx, a) })
+		s.followed.Follow(s.life, a.ID, func(ctx context.Context) error { return s.list(ctx, a) }, func() { s.tellAccount(a.ID) })
+		s.tellAccount(a.ID)
 	}
 	s.keeper.KickAccounts()
 	return nil
@@ -65,8 +67,31 @@ func (s *Service) forget(ctx context.Context, b store.Book) error {
 	return nil
 }
 
-// Credentials has an account be tried again: it signed in or got a password.
-func (s *Service) Credentials(id string) {
+// tellAccount says how the address books of an account stand.
+func (s *Service) tellAccount(id string) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	list, ok := s.followed.Standing(id)
+	if !ok {
+		return
+	}
+	all, err := s.store.Books(s.life)
+	if err != nil {
+		s.log(err)
+		return
+	}
+	var books []keeper.Standing
+	for _, b := range all {
+		if at, ok := s.keeper.Standing(b.ID); ok && b.Account == id {
+			books = append(books, at)
+		}
+	}
+	s.cfg.Stands(id, keeper.Together([]keeper.Standing{list}, books))
+}
+
+// SyncAccount has an account be looked at now, as after it signed in or got a
+// password.
+func (s *Service) SyncAccount(id string) {
 	s.followed.Look(id)
 	s.keeper.KickAccount(id)
 }

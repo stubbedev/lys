@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/itemsync/remote"
 )
 
@@ -71,6 +72,8 @@ type world struct {
 	mailFails error
 	birthdays []contactsapi.Day
 	logged    []string
+	// stands are how the account was last told to stand for each use.
+	stands map[service.Use]string
 	// lacks are what the user was told that servers have no place for.
 	lacks []string
 }
@@ -218,6 +221,7 @@ func (w *world) open(path string) {
 		w.t.Fatal(err)
 	}
 	w.store = db
+	w.stands = map[service.Use]string{}
 	w.cfg = service.Config{
 		Store: db, Rules: rules{}, Signals: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
 		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke = invoke; return w, nil },
@@ -226,6 +230,11 @@ func (w *world) open(path string) {
 		NeedsSignIn: func(err error) bool { return errors.Is(err, errSignIn) },
 		Lacks: func(calendar string, details []source.Detail) {
 			w.lacks = append(w.lacks, fmt.Sprint(calendar, details))
+		},
+		Stands: func(account string, of service.Use, at keeper.Standing) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.stands[of] = account + " " + string(at.State) + " " + at.Failure
 		},
 		Log: func(err error) { w.mu.Lock(); defer w.mu.Unlock(); w.logged = append(w.logged, fmt.Sprint(err)) },
 	}
@@ -1103,14 +1112,14 @@ func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
 			t.Errorf("offline it is %+v", c)
 		}
 		fail(errSignIn)
-		w.Credentials("work")
+		w.SyncAccount("work")
 		w.pass(time.Second)
 		if c := team(); c.State != calendarapi.SignIn {
 			t.Errorf("without a password it is %+v", c)
 		}
 		w.logged = nil
 		fail(nil)
-		w.Credentials("work")
+		w.SyncAccount("work")
 		w.pass(time.Second)
 		if c := team(); c.State != calendarapi.Ready || c.Waiting != 0 || len(s.remotes["/a"].Contents()) != 1 {
 			t.Errorf("back again it is %+v", c)

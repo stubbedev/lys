@@ -103,7 +103,10 @@ type Config struct {
 	// Lacks tells the user that the server of a calendar has no place for
 	// details of todos, once for each calendar.
 	Lacks func(calendar string, details []source.Detail)
-	Log   func(error)
+	// Stands is told how what an account is used for stands, after each look at
+	// its servers, never of two at once.
+	Stands func(account string, of Use, at keeper.Standing)
+	Log    func(error)
 }
 
 // product is who made a calendar (PRODID).
@@ -138,6 +141,8 @@ type Service struct {
 	undoing  undolog.Log[calendarapi.Token]
 	keeper   *keeper.Keeper[calendarapi.CalendarID]
 	followed keeper.Accounts
+	// telling is held from looking how an account stands to having told it.
+	telling sync.Mutex
 
 	mu       sync.Mutex
 	accounts map[string]Account
@@ -152,7 +157,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, loop: make(chan func()), woken: make(chan struct{}, 1), posts: make(chan struct{}, 1),
 		accounts: map[string]Account{}, news: news{entries: map[calendarapi.CalendarID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After}, removing: map[calendarapi.CalendarID]bool{},
+		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, NeedsSignIn: cfg.NeedsSignIn}, removing: map[calendarapi.CalendarID]bool{},
 	}
 	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))
@@ -166,7 +171,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		s.end()
 		return nil, err
 	}
-	s.clock = clock
+	s.clock, s.followed.Now = clock, clock.Now
 	s.keeper = keeper.New(s.life, keeper.Config[calendarapi.CalendarID]{
 		Rules: cfg.Rules, Events: follower{s}, NewID: cfg.NewID, Now: clock.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: s.log,
 	})
@@ -299,6 +304,13 @@ func (f follower) Changed(id calendarapi.CalendarID) { f.s.tellEntries(id) }
 
 // Stands implements keeper.Events.
 func (f follower) Stands(calendarapi.CalendarID) { f.s.tellCalendars() }
+
+// Synced implements keeper.Events.
+func (f follower) Synced(id calendarapi.CalendarID) {
+	if account := f.s.keeper.Account(id); account != "" {
+		f.s.tellAccount(account)
+	}
+}
 
 // Conflicted implements keeper.Events.
 func (f follower) Conflicted(id calendarapi.CalendarID, kept []keeper.Conflict) {

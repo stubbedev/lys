@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/msgraph"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -181,6 +182,11 @@ func run(path string) (err error) {
 	s, err := service.New(ctx, service.Config{
 		Store: db, Signals: contactsbus.Signals{Conn: conn, Failed: report}, Now: time.Now, After: time.After, NewID: rand.Text,
 		NeedsSignIn: davlogin.NeedsSignIn, Decode: helped.Decode, Fetch: fetcher(web), LocalName: locale.T().Get("contacts-mine"), Log: report,
+		Stands: func(account string, at keeper.Standing) {
+			if err := accounts.Report(ctx, davlogin.Status(accountsapi.ID(account), accountsapi.ServiceContacts, at)); err != nil && ctx.Err() == nil {
+				report(err)
+			}
+		},
 	})
 	if err != nil {
 		return err
@@ -207,7 +213,8 @@ func run(path string) (err error) {
 				report(err)
 			}
 		},
-		Credentials: func(id accountsapi.ID) { s.Credentials(string(id)) },
+		Credentials: func(id accountsapi.ID) { s.SyncAccount(string(id)) },
+		Sync:        func(id accountsapi.ID) { s.SyncAccount(string(id)) },
 		Failed:      report,
 	})
 }
