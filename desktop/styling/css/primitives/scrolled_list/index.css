@@ -1,0 +1,7 @@
+.scrolled-list {
+  padding: 0 var(--space-sm);
+}
+
+.scrolled-list > row {
+  border-radius: var(--rounding-element);
+}

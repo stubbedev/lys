@@ -47,7 +47,7 @@ type messageList struct {
 	c      *Client
 	root   *widget.Box
 	list   *widget.List
-	scroll *widget.Box
+	scroll *widget.Overlay
 	empty  *widget.Box
 	toggle *widget.Button
 	// sidebarToggle shows and hides the folders sidebar.
@@ -539,7 +539,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		indent = cfg.Space(tokens.SpaceLG)
 	}
 	box := widget.NewBox(widget.Row, pad, 0)
-	box.SetPadding(render.Insets{Top: pad, Right: cfg.Space(tokens.SpaceMD), Bottom: pad, Left: pad + indent})
+	box.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad + indent})
 	box.AddClass("mail-message")
 	if unread {
 		box.AddClass("unread")
