@@ -14,16 +14,21 @@ calendar-nothing = nada nos próximos { $days } dias
 calendar-error-no-calendar = nenhum calendário se chama { $name }
 calendar-error-several-calendars =
     { $count ->
-       *[other] { $count } calendários chamam-se { $name }; indique um deles pela sua pasta
+       *[other] { $count } calendários chamam-se { $name }; indique um deles pelo seu id
     }
 calendar-error-no-event = nenhum evento dos próximos { $days } dias se chama { $name }
 calendar-error-no-call = nenhum evento dos próximos { $days } dias tem chamada
 calendar-error-no-call-called = nenhum evento com chamada dos próximos { $days } dias se chama { $name }
 calendar-error-not-time = { $value } não é uma hora como 2026-03-04, today ou 2026-03-04T15:30
+calendar-param-calendar = O nome ou o id de um calendário
+calendar-label-from = Guardado em
+calendar-error-no-usual = não há calendário para algo novo; indique um
+calendar-error-one-place = um calendário está num só lugar: indique uma pasta, um endereço ou uma conta
+calendar-param-times = Que vezes de um evento que se repete: esta, esta e as seguintes, ou todas
 
 ## list
 calendar-list = Listar os calendários
-calendar-list-help = Os calendários são pastas de ficheiros .ics, que o vdirsyncer e outros preenchem. As definições do relógio dizem quais o ambiente de trabalho mostra.
+calendar-list-help = Um calendário é guardado só pelo lys-calendar, numa pasta de ficheiros .ics, num endereço na web ou no servidor de uma conta.
 calendar-list-empty = Nenhum calendário está configurado.
 
 ## events
@@ -51,3 +56,47 @@ calendar-join-event = O nome ou o uid de um evento com chamada
 
 ## watch
 calendar-watch = Mostrar o evento que começa a seguir, agora e quando passar a ser outro
+
+## search
+calendar-search = Procurar eventos pelas suas palavras
+calendar-search-help = As palavras são encontradas pelo seu início. De um evento que se repete é mostrada a próxima vez.
+calendar-search-words = As palavras a procurar
+calendar-search-empty = Nenhum evento tem estas palavras.
+
+## add
+calendar-add = Adicionar um calendário
+calendar-add-help = Sem pasta, endereço ou conta, o calendário é guardado só neste computador.
+calendar-add-example-1 = mostrar uma pasta de ficheiros .ics e escrever nela
+calendar-add-example-2 = mostrar um calendário na web
+calendar-add-name = Que nome dar ao calendário
+calendar-add-folder = A pasta de ficheiros .ics a mostrar
+calendar-add-url = O endereço na web de onde ler o calendário
+calendar-add-account = A conta em que criar o calendário, pelo seu id
+
+## remove
+calendar-remove = Remover um calendário
+calendar-remove-help = Um calendário guardado neste computador é eliminado com os seus eventos, e o de uma conta também no seu servidor. Uma pasta e um endereço ficam como estão.
+calendar-remove-confirm = Remover o calendário { $name }?
+calendar-removed = Removido
+
+## sync
+calendar-sync = Sincronizar os calendários agora
+
+## new
+calendar-new = Adicionar um evento com palavras
+calendar-new-help = São entendidos um dia, uma hora, um local e a repetição. Ninguém é convidado.
+calendar-new-example = adicionar um almoço na sexta-feira
+calendar-new-words = O quê, quando e onde
+calendar-new-calendar = O calendário a que o adicionar; o habitual, se não for indicado
+
+## answer
+calendar-answer = Responder a um convite
+calendar-answer-help = Quem organiza é avisado por correio.
+calendar-answer-reply = O que responder
+calendar-answer-comment = O que dizer a quem organiza
+
+## delete
+calendar-delete = Eliminar um evento dos próximos { $days } dias
+calendar-delete-help = De um evento que se repete é eliminada só a próxima vez, salvo indicação em contrário.
+calendar-delete-tell = A quem dizer que o evento foi cancelado
+calendar-delete-confirm = Eliminar { $name }?

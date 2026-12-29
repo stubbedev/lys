@@ -14,16 +14,21 @@ calendar-nothing = niets in de komende { $days } dagen
 calendar-error-no-calendar = geen agenda heet { $name }
 calendar-error-several-calendars =
     { $count ->
-       *[other] { $count } agenda’s heten { $name }; noem er een bij zijn map
+       *[other] { $count } agenda’s heten { $name }; noem er een bij zijn id
     }
 calendar-error-no-event = geen afspraak in de komende { $days } dagen heet { $name }
 calendar-error-no-call = geen afspraak in de komende { $days } dagen heeft een gesprek
 calendar-error-no-call-called = geen afspraak met een gesprek in de komende { $days } dagen heet { $name }
 calendar-error-not-time = { $value } is geen tijd zoals 2026-03-04, today of 2026-03-04T15:30
+calendar-param-calendar = De naam of de id van een agenda
+calendar-label-from = Bewaard in
+calendar-error-no-usual = er is geen agenda voor iets nieuws; noem er een
+calendar-error-one-place = een agenda staat op één plek: geef een map, een adres of een account
+calendar-param-times = Welke keren van een terugkerende afspraak: deze, deze en latere, of alle
 
 ## list
 calendar-list = Toon de agenda’s
-calendar-list-help = Agenda’s zijn mappen met .ics-bestanden, die vdirsyncer en andere vullen. De instellingen van de klok bepalen welke het bureaublad toont.
+calendar-list-help = Een agenda wordt door lys-calendar alleen bewaard, in een map met .ics-bestanden, op een adres op het web of op de server van een account.
 calendar-list-empty = Er is geen agenda ingesteld.
 
 ## events
@@ -51,3 +56,47 @@ calendar-join-event = De naam of de uid van een afspraak met een gesprek
 
 ## watch
 calendar-watch = Toon de afspraak die als volgende begint, nu en wanneer het een andere wordt
+
+## search
+calendar-search = Zoek afspraken op de woorden erin
+calendar-search-help = Woorden worden gevonden op hoe ze beginnen. Van een terugkerende afspraak wordt de volgende keer getoond.
+calendar-search-words = De woorden om te zoeken
+calendar-search-empty = Geen afspraak bevat deze woorden.
+
+## add
+calendar-add = Voeg een agenda toe
+calendar-add-help = Zonder map, adres of account wordt de agenda alleen op deze computer bewaard.
+calendar-add-example-1 = toon een map met .ics-bestanden en schrijf erin
+calendar-add-example-2 = toon een agenda op het web
+calendar-add-name = Hoe de agenda heet
+calendar-add-folder = De map met .ics-bestanden om te tonen
+calendar-add-url = Het adres op het web om de agenda van te lezen
+calendar-add-account = Het account om de agenda op te maken, bij zijn id
+
+## remove
+calendar-remove = Verwijder een agenda
+calendar-remove-help = Een agenda op deze computer wordt met zijn afspraken verwijderd, en een van een account ook op de server. Een map en een adres blijven zoals ze zijn.
+calendar-remove-confirm = De agenda { $name } verwijderen?
+calendar-removed = Verwijderd
+
+## sync
+calendar-sync = Synchroniseer de agenda’s nu
+
+## new
+calendar-new = Voeg een afspraak toe met woorden
+calendar-new-help = Een dag, een tijd, een plaats en de herhaling worden begrepen. Niemand wordt uitgenodigd.
+calendar-new-example = voeg een lunch op vrijdag toe
+calendar-new-words = Wat, wanneer en waar
+calendar-new-calendar = De agenda om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
+
+## answer
+calendar-answer = Beantwoord een uitnodiging
+calendar-answer-help = De organisator hoort het per e-mail.
+calendar-answer-reply = Wat te antwoorden
+calendar-answer-comment = Wat de organisator te vertellen
+
+## delete
+calendar-delete = Verwijder een afspraak van de komende { $days } dagen
+calendar-delete-help = Van een terugkerende afspraak wordt alleen de volgende keer verwijderd, tenzij iets anders opgegeven is.
+calendar-delete-tell = Wie te vertellen dat de afspraak niet doorgaat
+calendar-delete-confirm = { $name } verwijderen?

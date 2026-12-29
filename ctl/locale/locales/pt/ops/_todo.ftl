@@ -1,0 +1,44 @@
+### lysctl todo
+
+todo-summary = As tarefas e as suas listas
+todo-param-todo = O nome ou o uid de uma tarefa
+todo-label-todo = Tarefa
+todo-label-due = Prazo
+todo-label-list = Lista
+todo-label-done = Feita
+todo-empty = Não há nada para fazer.
+todo-error-none-called = nenhuma tarefa se chama { $name }
+todo-error-several-called =
+    { $count ->
+       *[other] { $count } tarefas chamam-se { $name }; indique uma delas pelo seu uid
+    }
+
+## list
+todo-list = Listar as tarefas por fazer
+todo-list-list = O nome da única lista a mostrar
+todo-list-done = Listar antes as últimas tarefas feitas
+
+## search
+todo-search = Procurar tarefas pelas suas palavras
+todo-search-words = As palavras a procurar
+todo-search-empty = Nenhuma tarefa tem estas palavras.
+
+## add
+todo-add = Adicionar uma tarefa com palavras
+todo-add-help = São entendidos um dia, uma hora, a repetição e !, !! ou !!! para a urgência.
+todo-add-example = adicionar uma tarefa para segunda-feira
+todo-add-words = O que fazer, e até quando
+todo-add-list = A lista a que a adicionar; a habitual, se não for indicada
+
+## done
+todo-done = Marcar uma tarefa como feita
+
+## reopen
+todo-reopen = Voltar a pôr por fazer uma tarefa feita
+
+## delete
+todo-delete = Eliminar uma tarefa com as suas partes
+todo-delete-confirm = Eliminar { $name }?
+
+## watch
+todo-watch = Mostrar as tarefas por fazer, agora e quando mudarem

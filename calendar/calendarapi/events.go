@@ -135,6 +135,9 @@ const (
 	All   Scope = "all"
 )
 
+// Values are the scopes.
+func (Scope) Values() []string { return []string{string(This), string(Later), string(All)} }
+
 // Parse is the scope as lib/ical has it.
 func (s Scope) Parse() (ical.Scope, error) {
 	switch s {
@@ -156,6 +159,9 @@ const (
 	TellGuests Tell = "guests"
 	TellNobody Tell = "nobody"
 )
+
+// Values are whom a change can be told to.
+func (Tell) Values() []string { return []string{string(TellGuests), string(TellNobody)} }
 
 // Parse reports whether the guests are told.
 func (t Tell) Parse() (bool, error) {

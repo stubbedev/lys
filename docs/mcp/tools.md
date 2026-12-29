@@ -103,11 +103,18 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 
 | Tool | Effect | What it does |
 | --- | --- | --- |
-| `calendar_list` | read | List the calendars. Calendars are folders of .ics files, which vdirsyncer and others fill. The clock's settings say which the desktop shows. |
+| `calendar_list` | read | List the calendars. A calendar is kept by lys-calendar alone, in a folder of .ics files, at an address on the web or on the server of an account. |
+| `calendar_add` | write | Add a calendar. Without a folder, an address or an account, the calendar is kept on this computer alone. |
+| `calendar_remove` | destructive | Remove a calendar. A calendar kept on this computer is deleted with its events, and one of an account is deleted on its server too. A folder and an address stay as they are. |
+| `calendar_sync` | write | Sync the calendars now. |
 | `calendar_events` | read | List the events of the next week, or of other days. A time is a day such as 2026-03-04, today, tomorrow or yesterday, or a minute such as 2026-03-04T15:30. Each occurrence of an event that repeats is listed. |
+| `calendar_search` | read | Find events by the words in them. Words are found by how they begin. Of an event that repeats, its next time is shown. |
 | `calendar_show` | read | Show an event of the next 31 days in full. Of an event that repeats it shows the first that is not over. |
 | `calendar_next` | read | Print the event that starts next. Events that last whole days are left out. |
 | `calendar_join` | write | Open the call of the event that is on or comes next. It finds the links of Google Meet, Microsoft Teams, Zoom and Jitsi Meet in an event. |
+| `calendar_new` | write | Add an event from words. A day, a time, a place after “at” and how it repeats are understood. Nobody is invited. |
+| `calendar_answer` | destructive | Answer an invitation. The organizer is told by mail. |
+| `calendar_delete` | destructive | Delete an event of the next 31 days. Of an event that repeats, its next time alone is deleted unless other times are given. |
 
 ## capture
 
@@ -452,6 +459,19 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `system_cpu` | read | Measure how busy the processor and each of its cores is. |
 | `system_memory` | read | Show how much of the memory and the swap is in use. |
 | `system_disks` | read | List the mounted disks and how full they are. |
+
+## todo
+
+[`lysctl todo`](/ctl/reference/todo)
+
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `todo_list` | read | List the todos that are not done. |
+| `todo_search` | read | Find todos by the words in them. |
+| `todo_add` | write | Add a todo from words. A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood. |
+| `todo_done` | write | Check a todo off. |
+| `todo_reopen` | write | Take back that a todo is done. |
+| `todo_delete` | destructive | Delete a todo and its parts. |
 
 ## tray
 

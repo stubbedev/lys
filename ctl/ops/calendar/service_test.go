@@ -6,51 +6,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/calendartest"
+	calendars "github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
-	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	"github.com/stubbedev/lys/shell/service/calendaripc"
 )
 
-// diary is what the shell serves.
-type diary struct {
-	events  dbustest.Var[[]calendaripc.Event]
-	changes *feed.Tick
-}
-
-func (d *diary) Calendars() []calendaripc.Calendar {
-	return []calendaripc.Calendar{{Name: "Work", Color: "#ff0000", Folder: "/cal/work"}}
-}
-
-func (d *diary) Between(from, until time.Time) []calendaripc.Event {
-	return slices.DeleteFunc(slices.Clone(d.events.Load()), func(e calendaripc.Event) bool {
-		return !e.End.After(from) || !e.Start.Before(until)
-	})
-}
-
-func (d *diary) Changes() (<-chan struct{}, func()) { return d.changes.Subscribe() }
-
-func (d *diary) set(events ...calendaripc.Event) {
-	d.events.Store(events)
-	feed.Notify(d.changes)
-}
-
-// startDiary serves events on the session bus of the test.
-func startDiary(t *testing.T, events ...calendaripc.Event) *diary {
+// startCalendars serves an empty calendar on the session bus of the test.
+func startCalendars(t *testing.T) *calendars.Service {
 	t.Helper()
-	d := &diary{changes: feed.NewTick()}
-	d.events.Store(events)
-	shellbustest.Serve(t, dbustest.SessionConn(t), calendaripc.NewDaemon(d).Export)
-	return d
+	return calendartest.Serve(t, dbustest.SessionConn(t), time.Now().UTC())
 }
 
-func meeting(summary string, start time.Time) calendaripc.Event {
-	return calendaripc.Event{
-		UID: summary, Summary: summary, Start: start, End: start.Add(time.Hour), MeetingURL: "https://meet.google.com/" + summary,
-		Attendees: []calendaripc.Attendee{{Name: "Ann", Address: "ann@example.org"}}, Calendar: "Work", Path: "/cal/work/" + summary + ".ics",
+func meeting(t *testing.T, s *calendars.Service, summary string, start time.Time) {
+	t.Helper()
+	if _, err := s.AddEvent(t.Context(), "", calendarapi.Event{
+		Summary: summary, Start: calendarapi.At(start), End: calendarapi.At(start.Add(time.Hour)), URL: "https://meet.google.com/abc-defg-hij",
+		Description: "the plan", Color: "#ff0000",
+	}, false); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -63,28 +40,51 @@ func connect(t *testing.T) *dial.Connections {
 
 func TestTheServiceOverCalendar1(t *testing.T) {
 	inUTC(t)
-	start := time.Date(2026, time.March, 4, 15, 0, 0, 0, time.UTC)
 	desktop := openertest.New(t)
-	startDiary(t, meeting("Standup", start), meeting("Planning", time.Now().Add(time.Hour)))
 	browser := desktop.Handler(t, "browser", "x-scheme-handler/https")
+	served := startCalendars(t)
+	meeting(t, served, "Standup", time.Date(2026, time.March, 4, 15, 0, 0, 0, time.UTC))
+	meeting(t, served, "Planning", time.Now().Add(time.Hour))
 	connections := connect(t)
-	run := func(args ...string) clitest.Outcome {
-		return clitest.Run(Noun(connections), append([]string{"calendar"}, args...)...)
+	run := func(args ...string) string {
+		t.Helper()
+		got := clitest.Run(Noun(connections), append([]string{"calendar"}, args...)...)
+		if got.Status != 0 {
+			t.Errorf("%q: %+v", args, got)
+		}
+		return got.Out
 	}
-	if got, want := run("list"), (clitest.Outcome{Out: "Work\t/cal/work\n"}); got != want {
-		t.Errorf("list: got %+v, want %+v", got, want)
+	home := calendartest.Name
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"list"}, home + "\tlocal\t\tup-to-date\t\n"},
+		{[]string{"events", "--from", "2026-03-04", "--until", "2026-03-04", "--calendar", home}, "2026-03-04 15:00 – 16:00\tStandup\t\t" + home + "\n"},
+		{[]string{"new", "lunch", "2026-03-05", "12:30", "--calendar", home}, "When\t2026-03-05 12:30 – 13:30\nEvent\tlunch\nLocation\t\nCalendar\t" + home + "\nCall\t\nLink\t\nAttendees\t\nDescription\t\n"},
+		{[]string{"add", "Other"}, "Calendar\tOther\nKind\tlocal\nKept in\t\nState\tup-to-date\nError\t\n"},
+		{[]string{"remove", "Other", "--yes"}, "Other\tRemoved\n"},
+		{[]string{"sync"}, ""},
+	} {
+		if got := run(tc.args...); got != tc.want {
+			t.Errorf("%q printed %q, want %q", tc.args, got, tc.want)
+		}
 	}
-	if got, want := run("events", "--from", "2026-03-04", "--until", "2026-03-04", "--calendar", "work"), (clitest.Outcome{Out: "2026-03-04 15:00 – 16:00\tStandup\t\tWork\n"}); got != want {
-		t.Errorf("events: got %+v, want %+v", got, want)
+	if got := run("search", "plann"); !strings.Contains(got, "\tPlanning\t") || strings.Contains(got, "Standup") {
+		t.Errorf("search: %q", got)
 	}
-	if got := run("show", "planning"); !strings.Contains(got.Out, "Attendees\tAnn <ann@example.org>\n") {
-		t.Errorf("show: %+v", got)
+	if got := run("show", "planning"); !strings.Contains(got, "Description\tthe plan\n") {
+		t.Errorf("show: %q", got)
 	}
-	if got := run("join"); got.Status != 0 || !strings.HasSuffix(got.Out, "\tPlanning\n") {
-		t.Errorf("join: %+v", got)
+	if got := run("join"); !strings.HasSuffix(got, "\tPlanning\n") {
+		t.Errorf("join: %q", got)
 	}
-	if got := strings.TrimSuffix(browser.Ran(t), "|"); got != "https://meet.google.com/Planning" {
+	if got := strings.TrimSuffix(browser.Ran(t), "|"); got != "https://meet.google.com/abc-defg-hij" {
 		t.Errorf("the browser ran with %q", got)
+	}
+	run("delete", "planning", "--yes")
+	if got := run("next"); got != "nothing in the next 31 days\n" {
+		t.Errorf("next, once it is deleted: %q", got)
 	}
 }
 
@@ -92,8 +92,8 @@ func TestTheServiceOverCalendar1(t *testing.T) {
 // to start.
 func TestTheNextEventIsFollowed(t *testing.T) {
 	dbustest.Session(t)
-	later := meeting("Later", time.Now().Add(time.Hour))
-	d := startDiary(t, later)
+	served := startCalendars(t)
+	meeting(t, served, "Later", time.Now().Add(time.Hour))
 	on, err := onCalendar1(connect(t)).Dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestTheNextEventIsFollowed(t *testing.T) {
 		}
 		names = append(names, next.Event.Summary)
 		if len(names) == 1 {
-			d.set(meeting("Soon", time.Now().Truncate(time.Second).Add(2*time.Second)), later)
+			meeting(t, served, "Soon", time.Now().Truncate(time.Second).Add(2*time.Second))
 		}
 		if len(names) == 3 {
 			break
@@ -116,7 +116,7 @@ func TestTheNextEventIsFollowed(t *testing.T) {
 	}
 }
 
-func TestWithoutTheShell(t *testing.T) {
+func TestWithoutTheService(t *testing.T) {
 	dbustest.Session(t)
 	connections := connect(t)
 	for _, verb := range []string{"list", "events", "next", "watch"} {

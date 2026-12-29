@@ -1,77 +1,173 @@
 package calendar
 
 import (
+	"cmp"
 	"context"
 	"iter"
+	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/ctl/dial"
-	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/calendars"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
-	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/ical"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
-	"github.com/stubbedev/lys/shell/service/calendaripc"
 )
 
 // agenda is what the operations need of the calendars.
 type agenda interface {
 	Now() time.Time
-	Calendars(context.Context) ([]Calendar, error)
-	// Between is every occurrence overlapping [from, until), by start.
+	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
+	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error)
+	RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) error
+	Sync(ctx context.Context) error
+	// Between is every occurrence overlapping [from, until), by start, without
+	// its description, link and attendees.
 	Between(ctx context.Context, from, until time.Time) ([]Event, error)
+	Search(ctx context.Context, words string) ([]Event, error)
+	// Full is events with all they have, without those that are gone.
+	Full(ctx context.Context, events []Event) ([]Event, error)
+	New(ctx context.Context, to calendarapi.Calendar, words string) (Event, error)
+	Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error)
+	Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error
 	// Follow is the event that starts next, now and whenever it is another,
 	// until ctx ends.
-	Follow(context.Context) iter.Seq2[Next, error]
+	Follow(ctx context.Context) iter.Seq2[Next, error]
 	// Open opens a link.
 	Open(link string) error
 }
 
 func onCalendar1(c *dial.Connections) op.Service[agenda] {
-	return dial.Session(c, dial.Identity{Name: locale.Key("calendar-service"), Provider: identity.Name},
-		func(conn *dbus.Conn) agenda { return service{calendaripc.NewClient(conn), c.SessionBus} })
+	return dial.Session(c, calendars.Service(), func(conn *dbus.Conn) agenda { return service{calendarapi.NewClient(conn), c.SessionBus} })
 }
 
 // service is the calendars over Calendar1.
 type service struct {
-	calendars *calendaripc.Client
-	session   func(context.Context) (*dbus.Conn, error)
+	client  calendarapi.Client
+	session func(context.Context) (*dbus.Conn, error)
 }
 
 func (service) Now() time.Time { return time.Now() }
 
-func (s service) Calendars(ctx context.Context) ([]Calendar, error) {
-	listed, err := s.calendars.Calendars(ctx)
-	if err != nil {
-		return nil, err
-	}
-	calendars := make([]Calendar, len(listed))
-	for i, c := range listed {
-		calendars[i] = Calendar(c)
-	}
-	return calendars, nil
+func (s service) Calendars(ctx context.Context) ([]calendarapi.Calendar, error) {
+	return s.client.Calendars(ctx)
 }
 
+func (s service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error) {
+	added, err := s.client.AddCalendar(ctx, n)
+	return added.ID, err
+}
+
+func (s service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) error {
+	_, err := s.client.RemoveCalendar(ctx, id)
+	return err
+}
+
+func (s service) Sync(ctx context.Context) error { return s.client.Sync(ctx) }
+
 func (s service) Between(ctx context.Context, from, until time.Time) ([]Event, error) {
-	listed, err := s.calendars.Between(ctx, from, until)
+	found, err := s.client.Occurrences(ctx, from, until)
 	if err != nil {
 		return nil, err
 	}
-	events := make([]Event, len(listed))
-	for i, e := range listed {
-		attendees := make([]Person, len(e.Attendees))
-		for j, a := range e.Attendees {
-			attendees[j] = Person(a)
-		}
+	return s.events(ctx, found)
+}
+
+func (s service) Search(ctx context.Context, words string) ([]Event, error) {
+	found, err := s.client.Search(ctx, words, searched)
+	if err != nil {
+		return nil, err
+	}
+	return s.events(ctx, found)
+}
+
+func (s service) events(ctx context.Context, found []calendarapi.Occurrence) ([]Event, error) {
+	all, err := s.client.Calendars(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := calendars.Names(all)
+	events := make([]Event, len(found))
+	for i, o := range found {
 		events[i] = Event{
-			UID: e.UID, Summary: e.Summary, Start: e.Start, End: e.End, AllDay: e.AllDay,
-			Location: e.Location, Description: e.Description, URL: e.URL, Call: e.MeetingURL,
-			Attendees: attendees, Calendar: e.Calendar, Color: e.Color, Path: e.Path,
+			UID: o.UID, Summary: o.Summary, Start: o.Start.In(time.Local), End: o.End.In(time.Local), AllDay: o.Start.Kind == calendarapi.Day,
+			Location: o.Location, Call: o.Call.URL, Calendar: names[o.Calendar], Color: o.Color, Answer: o.Answer,
+			key: o.Key, in: o.Calendar, goes: o.Status != ical.StatusCancelled && o.Answer != ical.Declined,
 		}
 	}
 	return events, nil
+}
+
+func (s service) Full(ctx context.Context, events []Event) ([]Event, error) {
+	full := make([]Event, 0, len(events))
+	for some := range slices.Chunk(events, calendarapi.MaxKeys) {
+		keys := make([]calendarapi.Key, len(some))
+		for i, e := range some {
+			keys[i] = e.key
+		}
+		read, err := s.client.Details(ctx, keys)
+		if err != nil {
+			return nil, err
+		}
+		details := make(map[calendarapi.Key]calendarapi.Details, len(read))
+		for _, d := range read {
+			details[d.Key] = d
+		}
+		for _, e := range some {
+			if d, ok := details[e.key]; ok {
+				full = append(full, e.with(d))
+			}
+		}
+	}
+	return full, nil
+}
+
+func (e Event) with(d calendarapi.Details) Event {
+	e.Description, e.URL, e.Answer = d.Event.Description, d.Event.URL, d.Answer
+	for _, g := range d.Event.Guests {
+		e.Attendees = append(e.Attendees, Person(g.Person))
+	}
+	return e
+}
+
+func (s service) New(ctx context.Context, to calendarapi.Calendar, words string) (Event, error) {
+	added, err := s.client.QuickEvent(ctx, to.ID, words, calendars.Language())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.event(ctx, added.Key, to.Look)
+}
+
+// event is the one of k, in the calendar of a look.
+func (s service) event(ctx context.Context, k calendarapi.Key, look calendarapi.Look) (Event, error) {
+	read, err := s.client.Details(ctx, []calendarapi.Key{k})
+	if err != nil {
+		return Event{}, err
+	}
+	if len(read) == 0 {
+		return Event{}, calendarapi.ErrNoSuchEntry
+	}
+	d := read[0]
+	return Event{
+		UID: d.UID, Summary: d.Event.Summary, Start: d.Event.Start.In(time.Local), End: d.Event.End.In(time.Local),
+		AllDay: d.Event.Start.Kind == calendarapi.Day, Location: d.Event.Location, Call: d.Call.URL,
+		Calendar: look.Name, Color: cmp.Or(d.Event.Color, look.Color), key: d.Key, in: d.Calendar,
+	}.with(d), nil
+}
+
+func (s service) Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error) {
+	changed, err := s.client.Answer(ctx, e.key, times, a, comment)
+	e.key, e.Answer = changed.Key, a
+	return e, err
+}
+
+func (s service) Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error {
+	_, err := s.client.DeleteEvent(ctx, e.key, times, tell)
+	return err
 }
 
 func (s service) Open(link string) error {
@@ -106,7 +202,7 @@ func (s service) nexts(ctx context.Context) iter.Seq2[Next, error] {
 		}
 		defer func() { _ = clock.Close() }()
 		defer cancel()
-		changes, stop, err := s.calendars.Changes(ctx)
+		changes, stop, err := s.client.Changes(ctx)
 		if err != nil {
 			yield(Next{}, err)
 			return
@@ -116,6 +212,9 @@ func (s service) nexts(ctx context.Context) iter.Seq2[Next, error] {
 			now := clock.Now()
 			events, err := upcoming(ctx, s)
 			next := nextOf(events, now)
+			if err == nil {
+				next, err = nextFull(ctx, s, next)
+			}
 			if ctx.Err() != nil || !yield(next, err) || err != nil {
 				return
 			}

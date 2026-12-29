@@ -1,0 +1,44 @@
+### lysctl todo
+
+todo-summary = Die Aufgaben und ihre Listen
+todo-param-todo = Der Name oder die UID einer Aufgabe
+todo-label-todo = Aufgabe
+todo-label-due = Fällig
+todo-label-list = Liste
+todo-label-done = Erledigt
+todo-empty = Es gibt nichts zu tun.
+todo-error-none-called = keine Aufgabe heißt { $name }
+todo-error-several-called =
+    { $count ->
+       *[other] { $count } Aufgaben heißen { $name }; nennen Sie eine davon über ihre UID
+    }
+
+## list
+todo-list = Die offenen Aufgaben auflisten
+todo-list-list = Der Name der einzigen Liste, die gezeigt wird
+todo-list-done = Stattdessen die zuletzt erledigten Aufgaben auflisten
+
+## search
+todo-search = Aufgaben über die Wörter darin finden
+todo-search-words = Die gesuchten Wörter
+todo-search-empty = Keine Aufgabe enthält diese Wörter.
+
+## add
+todo-add = Eine Aufgabe aus Worten hinzufügen
+todo-add-help = Ein Tag, eine Uhrzeit, die Wiederholung und !, !! oder !!! für die Dringlichkeit werden verstanden.
+todo-add-example = eine Aufgabe hinzufügen, die am Montag fällig ist
+todo-add-words = Was zu tun ist, und bis wann
+todo-add-list = Die Liste, zu der sie kommt, die übliche, wenn nicht angegeben
+
+## done
+todo-done = Eine Aufgabe abhaken
+
+## reopen
+todo-reopen = Eine erledigte Aufgabe wieder öffnen
+
+## delete
+todo-delete = Eine Aufgabe mit ihren Teilen löschen
+todo-delete-confirm = { $name } löschen?
+
+## watch
+todo-watch = Die offenen Aufgaben ausgeben, jetzt und wenn sie sich ändern

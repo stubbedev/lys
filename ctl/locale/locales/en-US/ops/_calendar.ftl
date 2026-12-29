@@ -14,16 +14,21 @@ calendar-nothing = nothing in the next { $days } days
 calendar-error-no-calendar = no calendar is called { $name }
 calendar-error-several-calendars =
     { $count ->
-       *[other] { $count } calendars are called { $name }; name one of them by its folder
+       *[other] { $count } calendars are called { $name }; name one of them by its id
     }
 calendar-error-no-event = no event of the next { $days } days is called { $name }
 calendar-error-no-call = no event of the next { $days } days has a call
 calendar-error-no-call-called = no event of the next { $days } days that has a call is called { $name }
 calendar-error-not-time = { $value } is not a time such as 2026-03-04, today or 2026-03-04T15:30
+calendar-param-calendar = The name or the id of a calendar
+calendar-label-from = Kept in
+calendar-error-no-usual = there is no calendar for something new; name one
+calendar-error-one-place = a calendar is in one place: give a folder, an address or an account
+calendar-param-times = Which times of an event that repeats: this one, this and later ones, or all
 
 ## list
 calendar-list = List the calendars
-calendar-list-help = Calendars are folders of .ics files, which vdirsyncer and others fill. The clock's settings say which the desktop shows.
+calendar-list-help = A calendar is kept by lys-calendar alone, in a folder of .ics files, at an address on the web or on the server of an account.
 calendar-list-empty = No calendar is set up.
 
 ## events
@@ -51,3 +56,47 @@ calendar-join-event = The name or the uid of an event with a call
 
 ## watch
 calendar-watch = Print the event that starts next, now and when it is another
+
+## search
+calendar-search = Find events by the words in them
+calendar-search-help = Words are found by how they begin. Of an event that repeats, its next time is shown.
+calendar-search-words = The words to look for
+calendar-search-empty = No event has these words.
+
+## add
+calendar-add = Add a calendar
+calendar-add-help = Without a folder, an address or an account, the calendar is kept on this computer alone.
+calendar-add-example-1 = show a folder of .ics files, and write to it
+calendar-add-example-2 = show a calendar on the web
+calendar-add-name = What to call the calendar
+calendar-add-folder = The folder of .ics files to show
+calendar-add-url = The address on the web to read the calendar from
+calendar-add-account = The account to make the calendar on, by its id
+
+## remove
+calendar-remove = Remove a calendar
+calendar-remove-help = A calendar kept on this computer is deleted with its events, and one of an account is deleted on its server too. A folder and an address stay as they are.
+calendar-remove-confirm = Remove the calendar { $name }?
+calendar-removed = Removed
+
+## sync
+calendar-sync = Sync the calendars now
+
+## new
+calendar-new = Add an event from words
+calendar-new-help = A day, a time, a place after “at” and how it repeats are understood. Nobody is invited.
+calendar-new-example = add a lunch on Friday
+calendar-new-words = What, when and where
+calendar-new-calendar = The calendar to add it to, the usual one unless given
+
+## answer
+calendar-answer = Answer an invitation
+calendar-answer-help = The organizer is told by mail.
+calendar-answer-reply = What to answer
+calendar-answer-comment = What to tell the organizer
+
+## delete
+calendar-delete = Delete an event of the next { $days } days
+calendar-delete-help = Of an event that repeats, its next time alone is deleted unless other times are given.
+calendar-delete-tell = Whom to tell that the event is called off
+calendar-delete-confirm = Delete { $name }?

@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/session"
 	"github.com/stubbedev/lys/ctl/ops/shell"
 	"github.com/stubbedev/lys/ctl/ops/system"
+	"github.com/stubbedev/lys/ctl/ops/todo"
 	"github.com/stubbedev/lys/ctl/ops/tray"
 	"github.com/stubbedev/lys/ctl/ops/vault"
 	"github.com/stubbedev/lys/ctl/ops/vpn"
@@ -77,6 +78,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		session.Noun(c),
 		shell.Noun(c),
 		system.Noun(),
+		todo.Noun(c),
 		tray.Noun(c),
 		vault.Noun(c),
 		vpn.Noun(c),

@@ -14,16 +14,21 @@ calendar-nothing = rien dans les { $days } prochains jours
 calendar-error-no-calendar = aucun agenda ne s’appelle { $name }
 calendar-error-several-calendars =
     { $count ->
-       *[other] { $count } agendas s’appellent { $name } ; désignez-en un par son dossier
+       *[other] { $count } agendas s’appellent { $name } ; désignez-en un par son id
     }
 calendar-error-no-event = aucun événement des { $days } prochains jours ne s’appelle { $name }
 calendar-error-no-call = aucun événement des { $days } prochains jours n’a d’appel
 calendar-error-no-call-called = aucun événement avec un appel des { $days } prochains jours ne s’appelle { $name }
 calendar-error-not-time = { $value } n’est pas une date comme 2026-03-04, today ou 2026-03-04T15:30
+calendar-param-calendar = Le nom ou l’id d’un agenda
+calendar-label-from = Conservé dans
+calendar-error-no-usual = il n’y a pas d’agenda pour un nouvel élément ; désignez-en un
+calendar-error-one-place = un agenda est à un seul endroit : donnez un dossier, une adresse ou un compte
+calendar-param-times = Quelles occurrences d’un événement récurrent : celle-ci, celle-ci et les suivantes, ou toutes
 
 ## list
 calendar-list = Lister les agendas
-calendar-list-help = Les agendas sont des dossiers de fichiers .ics, que vdirsyncer et d’autres remplissent. Les réglages de l’horloge disent lesquels le bureau affiche.
+calendar-list-help = Un agenda est conservé par lys-calendar seul, dans un dossier de fichiers .ics, à une adresse sur le web ou sur le serveur d’un compte.
 calendar-list-empty = Aucun agenda n’est configuré.
 
 ## events
@@ -51,3 +56,47 @@ calendar-join-event = Le nom ou l’uid d’un événement avec un appel
 
 ## watch
 calendar-watch = Afficher l’événement qui commence ensuite, maintenant et quand c’en est un autre
+
+## search
+calendar-search = Trouver des événements par leurs mots
+calendar-search-help = Les mots sont trouvés par leur début. D’un événement récurrent, la prochaine occurrence est affichée.
+calendar-search-words = Les mots à chercher
+calendar-search-empty = Aucun événement ne contient ces mots.
+
+## add
+calendar-add = Ajouter un agenda
+calendar-add-help = Sans dossier, adresse ni compte, l’agenda est conservé sur cet ordinateur seulement.
+calendar-add-example-1 = afficher un dossier de fichiers .ics, et y écrire
+calendar-add-example-2 = afficher un agenda du web
+calendar-add-name = Le nom à donner à l’agenda
+calendar-add-folder = Le dossier de fichiers .ics à afficher
+calendar-add-url = L’adresse sur le web où lire l’agenda
+calendar-add-account = Le compte où créer l’agenda, par son id
+
+## remove
+calendar-remove = Retirer un agenda
+calendar-remove-help = Un agenda conservé sur cet ordinateur est supprimé avec ses événements, et celui d’un compte l’est aussi sur son serveur. Un dossier et une adresse restent tels quels.
+calendar-remove-confirm = Retirer l’agenda { $name } ?
+calendar-removed = Retiré
+
+## sync
+calendar-sync = Synchroniser les agendas maintenant
+
+## new
+calendar-new = Ajouter un événement avec des mots
+calendar-new-help = Un jour, une heure, un lieu et la répétition sont compris. Personne n’est invité.
+calendar-new-example = ajouter un déjeuner vendredi
+calendar-new-words = Quoi, quand et où
+calendar-new-calendar = L’agenda où l’ajouter, l’habituel si rien n’est donné
+
+## answer
+calendar-answer = Répondre à une invitation
+calendar-answer-help = L’organisateur est prévenu par courriel.
+calendar-answer-reply = Que répondre
+calendar-answer-comment = Que dire à l’organisateur
+
+## delete
+calendar-delete = Supprimer un événement des { $days } prochains jours
+calendar-delete-help = D’un événement récurrent, seule la prochaine occurrence est supprimée, sauf indication contraire.
+calendar-delete-tell = À qui dire que l’événement est annulé
+calendar-delete-confirm = Supprimer { $name } ?

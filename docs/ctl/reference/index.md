@@ -74,6 +74,7 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 | [`calendar`](/ctl/reference/calendar) | The events of the calendars, and their calls |
 | [`file`](/ctl/reference/file) | The trash, drives, network locations, and finding files |
 | [`mail`](/ctl/reference/mail) | The mail of the accounts: reading, filing and sending it |
+| [`todo`](/ctl/reference/todo) | The todos and their lists |
 
 ## More
 

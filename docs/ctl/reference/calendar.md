@@ -17,15 +17,104 @@ List the calendars. It changes nothing.
 lysctl calendar list [OPTION]...
 ```
 
-Calendars are folders of .ics files, which vdirsyncer and others fill. The clock's settings say which the desktop shows.
+A calendar is kept by lys-calendar alone, in a folder of .ics files, at an address on the web or on the server of an account.
 
 With `--json` it prints an array of objects:
 
 | JSON | Holds |
 | --- | --- |
+| `[].id` | string |
 | `[].name` | string |
-| `[].color` | string, left out when empty |
-| `[].folder` | string |
+| `[].color` | string |
+| `[].kind` | string |
+| `[].account` | string, left out when empty |
+| `[].folder` | string, left out when empty |
+| `[].url` | string, left out when empty |
+| `[].events` | boolean |
+| `[].todos` | boolean |
+| `[].read_only` | boolean |
+| `[].state` | string |
+| `[].error` | string, left out when empty |
+| `[].waiting` | integer |
+
+## add
+
+Add a calendar. It changes what can be changed back.
+
+```sh
+lysctl calendar add NAME [OPTION]...
+```
+
+Without a folder, an address or an account, the calendar is kept on this computer alone.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` | What to call the calendar |
+
+| Option | Meaning |
+| --- | --- |
+| `--account STRING` | The account to make the calendar on, by its id |
+| `--folder STRING` | The folder of .ics files to show |
+| `--url STRING` | The address on the web to read the calendar from |
+
+```sh
+# show a folder of .ics files, and write to it
+lysctl calendar add Work --folder ~/calendars/work
+# show a calendar on the web
+lysctl calendar add Holidays --url https://example.org/holidays.ics
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `name` | string |
+| `color` | string |
+| `kind` | string |
+| `account` | string, left out when empty |
+| `folder` | string, left out when empty |
+| `url` | string, left out when empty |
+| `events` | boolean |
+| `todos` | boolean |
+| `read_only` | boolean |
+| `state` | string |
+| `error` | string, left out when empty |
+| `waiting` | integer |
+
+## remove
+
+Remove a calendar. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+
+```sh
+lysctl calendar remove CALENDAR [OPTION]...
+```
+
+A calendar kept on this computer is deleted with its events, and one of an account is deleted on its server too. A folder and an address stay as they are.
+
+| Argument | Meaning |
+| --- | --- |
+| `CALENDAR` | The name or the id of a calendar |
+
+| Option | Meaning |
+| --- | --- |
+| `-y, --yes` | Do it without asking |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `name` | string |
+
+## sync
+
+Sync the calendars now. It changes what can be changed back.
+
+```sh
+lysctl calendar sync [OPTION]...
+```
+
+With `--json` it prints an empty object.
 
 ## events
 
@@ -68,7 +157,41 @@ With `--json` it prints an array of objects:
 | `[].attendees[].address` | string |
 | `[].calendar` | string |
 | `[].color` | string, left out when empty |
-| `[].path` | string |
+| `[].answer` | string, left out when empty |
+
+## search
+
+Find events by the words in them. It changes nothing.
+
+```sh
+lysctl calendar search WORDS... [OPTION]...
+```
+
+Words are found by how they begin. Of an event that repeats, its next time is shown.
+
+| Argument | Meaning |
+| --- | --- |
+| `WORDS` | The words to look for |
+
+With `--json` it prints an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].uid` | string |
+| `[].summary` | string |
+| `[].start` | string |
+| `[].end` | string |
+| `[].all_day` | boolean |
+| `[].location` | string, left out when empty |
+| `[].description` | string, left out when empty |
+| `[].url` | string, left out when empty |
+| `[].call` | string, left out when empty |
+| `[].attendees` | array of objects, left out when empty |
+| `[].attendees[].name` | string, left out when empty |
+| `[].attendees[].address` | string |
+| `[].calendar` | string |
+| `[].color` | string, left out when empty |
+| `[].answer` | string, left out when empty |
 
 ## show
 
@@ -102,7 +225,7 @@ With `--json` it prints an object:
 | `attendees[].address` | string |
 | `calendar` | string |
 | `color` | string, left out when empty |
-| `path` | string |
+| `answer` | string, left out when empty |
 
 ## next
 
@@ -133,7 +256,7 @@ With `--json` it prints an object:
 | `event.attendees[].address` | string |
 | `event.calendar` | string |
 | `event.color` | string, left out when empty |
-| `event.path` | string |
+| `event.answer` | string, left out when empty |
 
 ## join
 
@@ -167,7 +290,7 @@ With `--json` it prints an object:
 | `attendees[].address` | string |
 | `calendar` | string |
 | `color` | string, left out when empty |
-| `path` | string |
+| `answer` | string, left out when empty |
 
 ## watch
 
@@ -196,6 +319,115 @@ With `--json` it prints for each value, on a line of its own, an object:
 | `event.attendees[].address` | string |
 | `event.calendar` | string |
 | `event.color` | string, left out when empty |
-| `event.path` | string |
+| `event.answer` | string, left out when empty |
+
+## new
+
+Add an event from words. It changes what can be changed back.
+
+```sh
+lysctl calendar new WORDS... [OPTION]...
+```
+
+A day, a time, a place after “at” and how it repeats are understood. Nobody is invited.
+
+| Argument | Meaning |
+| --- | --- |
+| `WORDS` | What, when and where |
+
+| Option | Meaning |
+| --- | --- |
+| `--calendar STRING` | The calendar to add it to, the usual one unless given |
+
+```sh
+# add a lunch on Friday
+lysctl calendar new lunch with Ana friday 12:30 at Noma
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `uid` | string |
+| `summary` | string |
+| `start` | string |
+| `end` | string |
+| `all_day` | boolean |
+| `location` | string, left out when empty |
+| `description` | string, left out when empty |
+| `url` | string, left out when empty |
+| `call` | string, left out when empty |
+| `attendees` | array of objects, left out when empty |
+| `attendees[].name` | string, left out when empty |
+| `attendees[].address` | string |
+| `calendar` | string |
+| `color` | string, left out when empty |
+| `answer` | string, left out when empty |
+
+## answer
+
+Answer an invitation. What it does cannot be undone.
+
+```sh
+lysctl calendar answer EVENT REPLY [OPTION]...
+```
+
+The organizer is told by mail.
+
+| Argument | Meaning |
+| --- | --- |
+| `EVENT` | The name or the uid of an event |
+| `REPLY` | What to answer (accept, maybe, decline) |
+
+| Option | Meaning |
+| --- | --- |
+| `--comment STRING` | What to tell the organizer |
+| `--times STRING` | Which times of an event that repeats: this one, this and later ones, or all (this, later, all) (all when left out) |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `uid` | string |
+| `summary` | string |
+| `start` | string |
+| `end` | string |
+| `all_day` | boolean |
+| `location` | string, left out when empty |
+| `description` | string, left out when empty |
+| `url` | string, left out when empty |
+| `call` | string, left out when empty |
+| `attendees` | array of objects, left out when empty |
+| `attendees[].name` | string, left out when empty |
+| `attendees[].address` | string |
+| `calendar` | string |
+| `color` | string, left out when empty |
+| `answer` | string, left out when empty |
+
+## delete
+
+Delete an event of the next 31 days. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+
+```sh
+lysctl calendar delete EVENT [OPTION]...
+```
+
+Of an event that repeats, its next time alone is deleted unless other times are given.
+
+| Argument | Meaning |
+| --- | --- |
+| `EVENT` | The name or the uid of an event |
+
+| Option | Meaning |
+| --- | --- |
+| `--tell STRING` | Whom to tell that the event is called off (guests, nobody) (guests when left out) |
+| `--times STRING` | Which times of an event that repeats: this one, this and later ones, or all (this, later, all) (this when left out) |
+| `-y, --yes` | Do it without asking |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `name` | string |
 
 </div>

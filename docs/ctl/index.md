@@ -127,11 +127,13 @@ lysctl mail list --unread
 lysctl mail search tickets
 lysctl mail send sam@example.org --subject "The report" --text "Here it is." --attach report.pdf
 lysctl calendar next
+lysctl calendar new lunch with Ana friday 12:30 at Noma
+lysctl todo add buy milk monday
 ```
 
 <Shot name="ctl-mail" alt="A terminal with the messages of the inbox, and a search that finds one of them" />
 
-More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar).
+More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`todo`](/ctl/reference/todo).
 
 ## Settings
 

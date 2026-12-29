@@ -14,16 +14,21 @@ calendar-nothing = nichts in den nächsten { $days } Tagen
 calendar-error-no-calendar = kein Kalender heißt { $name }
 calendar-error-several-calendars =
     { $count ->
-       *[other] { $count } Kalender heißen { $name }; nennen Sie einen davon über seinen Ordner
+       *[other] { $count } Kalender heißen { $name }; nennen Sie einen davon über seine ID
     }
 calendar-error-no-event = kein Termin der nächsten { $days } Tage heißt { $name }
 calendar-error-no-call = kein Termin der nächsten { $days } Tage hat einen Anruf
 calendar-error-no-call-called = kein Termin der nächsten { $days } Tage mit einem Anruf heißt { $name }
 calendar-error-not-time = { $value } ist keine Zeit wie 2026-03-04, today oder 2026-03-04T15:30
+calendar-param-calendar = Der Name oder die ID eines Kalenders
+calendar-label-from = Liegt in
+calendar-error-no-usual = es gibt keinen Kalender für Neues; nennen Sie einen
+calendar-error-one-place = ein Kalender liegt an einem Ort: Geben Sie einen Ordner, eine Adresse oder ein Konto an
+calendar-param-times = Welche Male eines wiederkehrenden Termins: dieses, dieses und spätere oder alle
 
 ## list
 calendar-list = Die Kalender auflisten
-calendar-list-help = Kalender sind Ordner mit .ics-Dateien, die vdirsyncer und andere füllen. Die Einstellungen der Uhr legen fest, welche der Desktop zeigt.
+calendar-list-help = Ein Kalender liegt bei lys-calendar allein, in einem Ordner mit .ics-Dateien, unter einer Adresse im Web oder auf dem Server eines Kontos.
 calendar-list-empty = Kein Kalender ist eingerichtet.
 
 ## events
@@ -51,3 +56,47 @@ calendar-join-event = Der Name oder die UID eines Termins mit Anruf
 
 ## watch
 calendar-watch = Den Termin ausgeben, der als Nächstes beginnt, jetzt und wenn es ein anderer wird
+
+## search
+calendar-search = Termine über die Wörter darin finden
+calendar-search-help = Wörter werden über ihren Anfang gefunden. Von einem wiederkehrenden Termin wird das nächste Mal gezeigt.
+calendar-search-words = Die gesuchten Wörter
+calendar-search-empty = Kein Termin enthält diese Wörter.
+
+## add
+calendar-add = Einen Kalender hinzufügen
+calendar-add-help = Ohne Ordner, Adresse oder Konto liegt der Kalender allein auf diesem Computer.
+calendar-add-example-1 = einen Ordner mit .ics-Dateien zeigen und darin schreiben
+calendar-add-example-2 = einen Kalender im Web zeigen
+calendar-add-name = Wie der Kalender heißen soll
+calendar-add-folder = Der Ordner mit .ics-Dateien, der gezeigt wird
+calendar-add-url = Die Adresse im Web, von der der Kalender gelesen wird
+calendar-add-account = Das Konto, auf dem der Kalender angelegt wird, über seine ID
+
+## remove
+calendar-remove = Einen Kalender entfernen
+calendar-remove-help = Ein Kalender auf diesem Computer wird mit seinen Terminen gelöscht, einer eines Kontos auch auf dessen Server. Ein Ordner und eine Adresse bleiben, wie sie sind.
+calendar-remove-confirm = Den Kalender { $name } entfernen?
+calendar-removed = Entfernt
+
+## sync
+calendar-sync = Die Kalender jetzt synchronisieren
+
+## new
+calendar-new = Einen Termin aus Worten hinzufügen
+calendar-new-help = Ein Tag, eine Uhrzeit, ein Ort und die Wiederholung werden verstanden. Niemand wird eingeladen.
+calendar-new-example = ein Mittagessen am Freitag hinzufügen
+calendar-new-words = Was, wann und wo
+calendar-new-calendar = Der Kalender, zu dem er kommt, der übliche, wenn nicht angegeben
+
+## answer
+calendar-answer = Eine Einladung beantworten
+calendar-answer-help = Wer einlädt, erfährt es per E-Mail.
+calendar-answer-reply = Was geantwortet wird
+calendar-answer-comment = Was dem Einladenden gesagt wird
+
+## delete
+calendar-delete = Einen Termin der nächsten { $days } Tage löschen
+calendar-delete-help = Von einem wiederkehrenden Termin wird nur das nächste Mal gelöscht, wenn nichts anderes angegeben ist.
+calendar-delete-tell = Wem gesagt wird, dass der Termin ausfällt
+calendar-delete-confirm = { $name } löschen?

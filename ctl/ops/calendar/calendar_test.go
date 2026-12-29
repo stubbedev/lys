@@ -3,13 +3,17 @@ package calendar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/ops/internal/calendars"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -38,27 +42,67 @@ type fakeAgenda struct {
 	events  []Event
 	asked   []string
 	opened  []string
+	did     []string
 	failure error
 }
 
 func newFakeAgenda() *fakeAgenda {
 	return &fakeAgenda{events: []Event{
-		{UID: "trip", Summary: "Trip", Start: at(4, 0, 0), End: at(6, 0, 0), AllDay: true, Calendar: "Home", Path: "/cal/home/trip.ics"},
+		{UID: "trip", Summary: "Trip", Start: at(4, 0, 0), End: at(6, 0, 0), AllDay: true, Calendar: "Home", in: "home", goes: true},
 		{
 			UID: "standup", Summary: "Standup", Start: at(4, 11, 50), End: at(4, 12, 10), Location: "Room 1", Description: "Agenda", URL: "https://example.org/standup",
 			Call: "https://meet.google.com/abc", Attendees: []Person{{Name: "Ann B", Address: "ann@example.org"}, {Address: "bob@example.org"}},
-			Calendar: "Work", Color: "#ff0000", Path: "/cal/work/standup.ics",
+			Calendar: "Work", Color: "#ff0000", in: "work", goes: true,
 		},
-		{UID: "dentist", Summary: "Dentist", Start: at(4, 15, 0), End: at(4, 15, 0), Calendar: "Home", Path: "/cal/home/dentist.ics"},
-		{UID: "standup", Summary: "Standup", Start: at(5, 11, 50), End: at(5, 12, 10), Call: "https://meet.google.com/abc", Calendar: "Work", Path: "/cal/work/standup.ics"},
-		{UID: "retro", Summary: "Retro", Start: at(6, 23, 0), End: at(7, 1, 0), Call: "https://zoom.us/j/1", Calendar: "Work", Path: "/cal/work/retro.ics"},
+		{UID: "dentist", Summary: "Dentist", Start: at(4, 15, 0), End: at(4, 15, 0), Calendar: "Home", in: "home", goes: true},
+		{UID: "standup", Summary: "Standup", Start: at(5, 11, 50), End: at(5, 12, 10), Call: "https://meet.google.com/abc", Calendar: "Work", in: "work", goes: true},
+		{UID: "retro", Summary: "Retro", Start: at(6, 23, 0), End: at(7, 1, 0), Call: "https://zoom.us/j/1", Calendar: "Work", in: "work", goes: true},
 	}}
 }
 
 func (f *fakeAgenda) Now() time.Time { return at(4, 12, 0) }
 
-func (f *fakeAgenda) Calendars(context.Context) ([]Calendar, error) {
-	return []Calendar{{Name: "Work", Color: "#ff0000", Folder: "/cal/work"}, {Name: "Home", Folder: "/cal/home"}}, f.failure
+func (f *fakeAgenda) Calendars(context.Context) ([]calendarapi.Calendar, error) {
+	both := calendarapi.Holds{Events: true, Todos: true}
+	return []calendarapi.Calendar{
+		{ID: "work", Kind: calendarapi.Online, Account: "ann", Look: calendarapi.Look{Name: "Work", Color: "#ff0000"}, Holds: both, State: calendarapi.Offline, Error: "no route", Waiting: 2},
+		{ID: "home", Kind: calendarapi.Folder, Place: "/cal/home", Look: calendarapi.Look{Name: "Home"}, Holds: both, State: calendarapi.Ready, ForEvents: true},
+	}, f.failure
+}
+
+func (f *fakeAgenda) do(what ...any) error {
+	f.did = append(f.did, strings.TrimSpace(fmt.Sprintln(what...)))
+	return f.failure
+}
+
+func (f *fakeAgenda) AddCalendar(_ context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error) {
+	return "home", f.do("add", n.Kind, n.Name, n.Place+n.Account)
+}
+
+func (f *fakeAgenda) RemoveCalendar(_ context.Context, id calendarapi.CalendarID) error {
+	return f.do("remove", id)
+}
+
+func (f *fakeAgenda) Sync(context.Context) error { return f.do("sync") }
+
+func (f *fakeAgenda) Search(_ context.Context, words string) ([]Event, error) {
+	return slices.Clone(f.events[2:]), f.do("search", words)
+}
+
+func (f *fakeAgenda) Full(_ context.Context, events []Event) ([]Event, error) {
+	return events, f.failure
+}
+
+func (f *fakeAgenda) New(_ context.Context, to calendarapi.Calendar, words string) (Event, error) {
+	return f.events[2], f.do("new", to.ID, words)
+}
+
+func (f *fakeAgenda) Answer(_ context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error) {
+	return e, f.do("answer", e.UID, e.Start.Day(), times, a, comment)
+}
+
+func (f *fakeAgenda) Delete(_ context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error {
+	return f.do("delete", e.UID, e.Start.Day(), times, tell)
 }
 
 func (f *fakeAgenda) Between(_ context.Context, from, until time.Time) ([]Event, error) {
@@ -90,8 +134,12 @@ const (
 	againRow   = "2026-03-05 11:50 – 12:10\tStandup\t\tWork\n"
 	retroRow   = "2026-03-06 23:00 – 2026-03-07 01:00\tRetro\t\tWork\n"
 
-	dentistJSON = `{"uid":"dentist","summary":"Dentist","start":"2026-03-04T15:00:00Z","end":"2026-03-04T15:00:00Z","all_day":false,"calendar":"Home","path":"/cal/home/dentist.ics"}`
-	standupJSON = `{"uid":"standup","summary":"Standup","start":"2026-03-04T11:50:00Z","end":"2026-03-04T12:10:00Z","all_day":false,"location":"Room 1","description":"Agenda","url":"https://example.org/standup","call":"https://meet.google.com/abc","attendees":[{"name":"Ann B","address":"ann@example.org"},{"address":"bob@example.org"}],"calendar":"Work","color":"#ff0000","path":"/cal/work/standup.ics"}`
+	homeRecord    = "Calendar\tHome\nKind\tics-folder\nKept in\t/cal/home\nState\tup-to-date\nError\t\n"
+	dentistRecord = "When\t2026-03-04 15:00\nEvent\tDentist\nLocation\t\nCalendar\tHome\nCall\t\nLink\t\nAttendees\t\nDescription\t\n"
+
+	homeJSON    = `{"id":"home","name":"Home","color":"","kind":"ics-folder","folder":"/cal/home","events":true,"todos":true,"read_only":false,"state":"up-to-date","waiting":0}`
+	dentistJSON = `{"uid":"dentist","summary":"Dentist","start":"2026-03-04T15:00:00Z","end":"2026-03-04T15:00:00Z","all_day":false,"calendar":"Home"}`
+	standupJSON = `{"uid":"standup","summary":"Standup","start":"2026-03-04T11:50:00Z","end":"2026-03-04T12:10:00Z","all_day":false,"location":"Room 1","description":"Agenda","url":"https://example.org/standup","call":"https://meet.google.com/abc","attendees":[{"name":"Ann B","address":"ann@example.org"},{"address":"bob@example.org"}],"calendar":"Work","color":"#ff0000"}`
 )
 
 func TestCommands(t *testing.T) {
@@ -105,9 +153,21 @@ func TestCommands(t *testing.T) {
 		want   clitest.Outcome
 		asked  string
 		opened string
+		did    string
 	}{
-		{args: []string{"list"}, want: clitest.Outcome{Out: "Work\t/cal/work\nHome\t/cal/home\n"}},
-		{args: []string{"list", "--json"}, want: clitest.Outcome{Out: `[{"name":"Work","color":"#ff0000","folder":"/cal/work"},{"name":"Home","folder":"/cal/home"}]` + "\n"}},
+		{args: []string{"list"}, want: clitest.Outcome{Out: "Work\tserver\tann\toffline\tno route\nHome\tics-folder\t/cal/home\tup-to-date\t\n"}},
+		{args: []string{"list", "--json"}, want: clitest.Outcome{Out: `[{"id":"work","name":"Work","color":"#ff0000","kind":"server","account":"ann","events":true,"todos":true,"read_only":false,"state":"offline","error":"no route","waiting":2},` + homeJSON + "]\n"}},
+		{args: []string{"add", "Home", "--folder", "/cal/home"}, did: "add ics-folder Home /cal/home", want: clitest.Outcome{Out: homeRecord}},
+		{args: []string{"add", "Home"}, did: "add local Home", want: clitest.Outcome{Out: homeRecord}},
+		{args: []string{"add", "Home", "--url", "https://a", "--account", "ann"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar add: a calendar is in one place: give a folder, an address or an account" + misused("add")}},
+		{args: []string{"remove", "work", "--yes"}, did: "remove work", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
+		{args: []string{"sync"}, did: "sync"},
+		{args: []string{"search", "den", "tist"}, did: "search den tist", want: clitest.Outcome{Out: dentistRow + againRow + retroRow}},
+		{args: []string{"new", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord}},
+		{args: []string{"new", "lunch", "--calendar", "work"}, did: "new work lunch", want: clitest.Outcome{Out: dentistRecord}},
+		{args: []string{"answer", "standup", "maybe", "--comment", "late"}, asked: coming, did: "answer standup 4 all TENTATIVE late", want: clitest.Outcome{Out: "2026-03-04 11:50 – 12:10\tStandup\tRoom 1\n"}},
+		{args: []string{"delete", "standup", "--yes"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: "Standup\tRemoved\n"}},
+		{args: []string{"delete", "retro", "--times", "later", "--tell", "nobody", "--yes"}, asked: coming, did: "delete retro 6 later nobody", want: clitest.Outcome{Out: "Retro\tRemoved\n"}},
 
 		{args: []string{"events"}, want: clitest.Outcome{Out: all}, asked: "04T12:00 11T12:00"},
 		{args: []string{"events", "--from", "today", "--until", "today"}, want: clitest.Outcome{Out: all}, asked: "04T00:00 05T00:00"},
@@ -121,7 +181,7 @@ func TestCommands(t *testing.T) {
 		{args: []string{"events", "--until", "2028-01-01"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar events: the time is longer than 366 days" + misused("events")}},
 		{args: []string{"events", "--from", "soon"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar events: --from: \"soon\" is not a time such as 2026-03-04, today or 2026-03-04T15:30" + misused("events")}},
 
-		{args: []string{"show", "standup"}, asked: coming, want: clitest.Outcome{Out: "When\t2026-03-04 11:50 – 12:10\nEvent\tStandup\nLocation\tRoom 1\nCalendar\tWork\nCall\thttps://meet.google.com/abc\nLink\thttps://example.org/standup\nAttendees\tAnn B <ann@example.org>, bob@example.org\nDescription\tAgenda\nFile\t/cal/work/standup.ics\n"}},
+		{args: []string{"show", "standup"}, asked: coming, want: clitest.Outcome{Out: "When\t2026-03-04 11:50 – 12:10\nEvent\tStandup\nLocation\tRoom 1\nCalendar\tWork\nCall\thttps://meet.google.com/abc\nLink\thttps://example.org/standup\nAttendees\tAnn B <ann@example.org>, bob@example.org\nDescription\tAgenda\n"}},
 		{args: []string{"show", "standup", "--json"}, asked: coming, want: clitest.Outcome{Out: standupJSON + "\n"}},
 		{args: []string{"show", "gone"}, asked: coming, want: clitest.Outcome{Status: 1, Err: "lysctl calendar show: the fake service: no event of the next 31 days is called \"gone\"\n"}},
 
@@ -143,6 +203,9 @@ func TestCommands(t *testing.T) {
 			if asked := strings.Join(f.asked, ", "); asked != tc.asked {
 				t.Errorf("asked for %q, want %q", asked, tc.asked)
 			}
+			if did := strings.Join(f.did, ", "); did != tc.did {
+				t.Errorf("did %q, want %q", did, tc.did)
+			}
 			if opened := strings.Join(f.opened, ", "); opened != tc.opened {
 				t.Errorf("opened %q, want %q", opened, tc.opened)
 			}
@@ -162,8 +225,24 @@ func TestNothingToCome(t *testing.T) {
 	}
 }
 
+func TestTheNextEventIsOneTheUserGoesTo(t *testing.T) {
+	inUTC(t)
+	f := newFakeAgenda()
+	f.events[2].goes = false
+	if got, want := f.on(clitest.Console{}, "next"), (clitest.Outcome{Out: againRow}); !strings.HasPrefix(got.Out, "2026-03-05 11:50 – 12:10\tStandup") {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestNothingIsAddedWhereNoCalendarTakesIt(t *testing.T) {
+	all, _ := newFakeAgenda().Calendars(t.Context())
+	if _, err := calendars.Target(all[:1], "", func(c calendarapi.Calendar) bool { return c.ForEvents }); err == nil {
+		t.Error("there is a usual calendar where none is")
+	}
+}
+
 func TestFailuresAreReported(t *testing.T) {
-	for _, args := range []string{"list", "events", "show standup", "next", "join", "watch"} {
+	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes"} {
 		f := newFakeAgenda()
 		f.failure = errors.New("the disk is full")
 		if got := f.on(clitest.Console{}, strings.Fields(args)...); got.Status != 1 || !strings.HasSuffix(got.Err, "the disk is full\n") {
@@ -191,7 +270,7 @@ func TestCompletions(t *testing.T) {
 	}{
 		{[]string{"show", ""}, "Trip\t2026-03-04 – 2026-03-05\n" + standup + "Dentist\t2026-03-04 15:00\n" + retro + ":4\n"},
 		{[]string{"join", ""}, standup + retro + ":4\n"},
-		{[]string{"events", "--calendar", ""}, "Work\t/cal/work\nHome\t/cal/home\n:4\n"},
+		{[]string{"events", "--calendar", ""}, "Work\tann\nHome\t/cal/home\n:4\n"},
 	} {
 		got := clitest.Run(noun(clitest.Service[agenda](newFakeAgenda())), append([]string{"__complete", "calendar"}, tc.words...)...)
 		if got.Out != tc.want {
