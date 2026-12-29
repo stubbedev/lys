@@ -39,7 +39,7 @@ todo-reopen = Volver a dejar pendiente una tarea hecha
 ## delete
 todo-delete = Eliminar una tarea con sus partes
 todo-delete-confirm = ¿Eliminar { $name }?
-todo-delete-help = Una tarea que se le asignó en un documento o un chat solo se elimina con --originals.
+todo-delete-help = Una tarea que se le asignó en un documento o un chat solo se elimina si también se puede eliminar su original.
 todo-delete-originals = Eliminar también los originales de las tareas que se le asignaron en un documento o un chat, que no se pueden recuperar
 todo-delete-originals-confirm = ¿Eliminar { $name } y los originales en documentos y chats de lo que se le asignó? Esos no se pueden recuperar.
 

@@ -513,7 +513,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `todo_add` | write | Add a todo from words. A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood. |
 | `todo_done` | write | Check a todo off. |
 | `todo_reopen` | write | Take back that a todo is done. |
-| `todo_delete` | destructive | Delete a todo and its parts. A todo that was assigned to you in a document or a chat is only deleted with --originals. |
+| `todo_delete` | destructive | Delete a todo and its parts. A todo that was assigned to you in a document or a chat is only deleted when its original there may go too. |
 
 ## tray
 

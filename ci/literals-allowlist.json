@@ -155,6 +155,7 @@
   "removed": {"packages": ["ctl/ops/file", "lib/wmipc"], "reason": "the state of a drive and what became of an output"},
   "rename": {"packages": ["agents/tool/lsp", "settings/internal/accounts"], "reason": "what an agent asks of a language server, and a request to the accounts helper"},
   "replace": {"packages": ["ci/execsites", "files/internal/files", "shell/service/userunits"], "reason": "a program that lys is to do without, a dialog's response, a mode of a job of systemd and what lysctl does with a file that exists"},
+  "resource": {"packages": ["agents/internal/signin", "lib/msgraph"], "reason": "a parameter of OAuth and a kind of attendee at Microsoft"},
   "result": {"packages": ["agents/agentsapi"], "reason": "a part of a message that answers a tool call, not a frame of the launcher's protocol"},
   "right": {"packages": ["ctl/ops/internal/action", "desktop/config", "settings/internal/settings"], "reason": "an edge of the bar, the dock and a border, the side of the window buttons and a direction"},
   "rules": {"packages": ["settings/internal/settings"], "reason": "the key of the window rules in lys-wm's settings, not how the calls of an agent are approved"},

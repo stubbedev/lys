@@ -39,7 +39,7 @@ todo-reopen = Riporta tra quelle da fare un’attività fatta
 ## delete
 todo-delete = Elimina un’attività con le sue parti
 todo-delete-confirm = Eliminare { $name }?
-todo-delete-help = Un’attività che ti è stata assegnata in un documento o in una chat si elimina solo con --originals.
+todo-delete-help = Un’attività che ti è stata assegnata in un documento o in una chat si elimina solo se si può eliminare anche il suo originale.
 todo-delete-originals = Elimina anche gli originali delle attività che ti sono state assegnate in un documento o in una chat, che non si possono recuperare
 todo-delete-originals-confirm = Eliminare { $name } e gli originali, nei documenti e nelle chat, di ciò che ti è stato assegnato? Quelli non si possono recuperare.
 

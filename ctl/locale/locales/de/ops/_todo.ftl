@@ -39,7 +39,7 @@ todo-reopen = Eine erledigte Aufgabe wieder öffnen
 ## delete
 todo-delete = Eine Aufgabe mit ihren Teilen löschen
 todo-delete-confirm = { $name } löschen?
-todo-delete-help = Eine Aufgabe, die Ihnen in einem Dokument oder Chat zugewiesen wurde, wird nur mit --originals gelöscht.
+todo-delete-help = Eine Aufgabe, die Ihnen in einem Dokument oder Chat zugewiesen wurde, wird nur gelöscht, wenn auch ihr Original dort gelöscht werden darf.
 todo-delete-originals = Auch die Originale der Aufgaben löschen, die Ihnen in einem Dokument oder Chat zugewiesen wurden; sie lassen sich nicht zurückholen
 todo-delete-originals-confirm = { $name } löschen, auch die Originale in Dokumenten und Chats von Aufgaben, die Ihnen zugewiesen wurden? Diese lassen sich nicht zurückholen.
 

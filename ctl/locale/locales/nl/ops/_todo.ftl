@@ -39,7 +39,7 @@ todo-reopen = Zet een gedane taak weer open
 ## delete
 todo-delete = Verwijder een taak met zijn onderdelen
 todo-delete-confirm = { $name } verwijderen?
-todo-delete-help = Een taak die je in een document of een chat is toegewezen, wordt alleen met --originals verwijderd.
+todo-delete-help = Een taak die je in een document of een chat is toegewezen, wordt alleen verwijderd als het origineel daar ook weg mag.
 todo-delete-originals = Verwijder ook de originelen van taken die je in een document of een chat zijn toegewezen; die zijn niet terug te halen
 todo-delete-originals-confirm = { $name } verwijderen, met de originelen in documenten en chats van wat je is toegewezen? Die zijn niet terug te halen.
 

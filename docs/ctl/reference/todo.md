@@ -179,7 +179,7 @@ Delete a todo and its parts. What it does cannot be undone. It may ask first, an
 lysctl todo delete TODO [OPTION]...
 ```
 
-A todo that was assigned to you in a document or a chat is only deleted with --originals.
+A todo that was assigned to you in a document or a chat is only deleted when its original there may go too.
 
 | Argument | Meaning |
 | --- | --- |
