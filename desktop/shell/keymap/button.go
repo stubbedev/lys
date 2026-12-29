@@ -2,7 +2,6 @@ package keymap
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,9 +25,9 @@ func Button[C any](m widgets.Metrics, t *i18n.Loader, c C, a Action[C]) *widget.
 	return b
 }
 
-// MenuButton has items in a menu, which are asked for as it opens.
-func MenuButton(m widgets.Metrics, name string, items func(b *widget.Button) []widget.MenuItem) *widget.Button {
-	b := iconButton(m, symbolic.Ellipsis, name, name)
+// MenuButton has items in a menu behind icon, which are asked for as it opens.
+func MenuButton(m widgets.Metrics, icon, name string, items func(b *widget.Button) []widget.MenuItem) *widget.Button {
+	b := iconButton(m, icon, name, name)
 	b.OnClick = func() {
 		widget.OpenMenu(b, b, m.Face(styling.Body), items(b), widget.MenuOptions{Gap: widget.PopoverGap()})
 	}

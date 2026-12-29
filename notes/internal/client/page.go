@@ -61,7 +61,7 @@ func newPage(c *Client) *page {
 	p.bar.AppendAligned(p.where, true, widget.AlignCenter)
 	center(p.pin)
 	center(c.iconButton(findAction))
-	p.more = keymap.MenuButton(cfg.Metrics, t.Get("notes-more-actions"), func(*widget.Button) []widget.MenuItem { return p.menu() })
+	p.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("notes-more-actions"), func(*widget.Button) []widget.MenuItem { return p.menu() })
 	center(p.more)
 	p.body = widget.NewBox(widget.Column, 0, 0)
 	p.root.AddClass("notes-page")

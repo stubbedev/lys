@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -115,7 +116,7 @@ func newToolbar(c *Client) *toolbar {
 	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
-	center(keymap.MenuButton(cfg.Metrics, t.Get("calendar-more-actions"), func(b *widget.Button) []widget.MenuItem {
+	center(keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("calendar-more-actions"), func(b *widget.Button) []widget.MenuItem {
 		return keymap.Items(t, c, b, moreGroups...)
 	}))
 
