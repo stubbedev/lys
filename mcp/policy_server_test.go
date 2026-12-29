@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -34,7 +35,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params})
+		res, rerr := srv.dispatch(context.Background(), &jsonrpc.Message{Method: "tools/call", Params: params})
 		if rerr != nil {
 			t.Fatalf("dispatch error: %+v", rerr)
 		}
@@ -93,7 +94,7 @@ func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 		return Policy{Settings: settings, Chat: chats.For(chatID), Audit: audit}
 	})
 	params := json.RawMessage(`{"name":"mail_send","arguments":{"to":["a@b"]},"chat":"chat-1"}`)
-	if _, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params}); rerr != nil {
+	if _, rerr := srv.dispatch(context.Background(), &jsonrpc.Message{Method: "tools/call", Params: params}); rerr != nil {
 		t.Fatal(rerr)
 	}
 	if !chats.For("chat-1").AllowedForChat("mail_send") {
@@ -101,7 +102,7 @@ func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	}
 	settings.Deny.Tools = append(settings.Deny.Tools, "mail_send")
 	reg.SetSettings(settings)
-	if res, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params}); rerr == nil || rerr.Code != codeInvalidParams {
+	if res, rerr := srv.dispatch(context.Background(), &jsonrpc.Message{Method: "tools/call", Params: params}); rerr == nil || rerr.Code != jsonrpc.CodeInvalidParams {
 		t.Fatalf("call after reload = %+v, %+v, want an unknown-tool error", res, rerr)
 	}
 	if p := (Policy{Settings: settings, Chat: chats.For("chat-1"), Audit: audit}); p.ChatAllowed("mail_send") {

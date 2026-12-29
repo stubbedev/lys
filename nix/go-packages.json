@@ -10042,6 +10042,30 @@
       "strconv"
     ]
   },
+  "lib/jsonrpc": {
+    "external": [
+      "bufio",
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "net/textproto",
+      "slices",
+      "strconv",
+      "strings",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing",
+      "testing/synctest",
+      "time"
+    ]
+  },
   "lib/jsontype": {},
   "lib/kernfile": {
     "external": [
@@ -16826,6 +16850,7 @@
       "desktop/identity",
       "desktop/imagedecode",
       "lib/exif",
+      "lib/jsonrpc",
       "lib/jsontype",
       "lib/mediatype",
       "lib/render",

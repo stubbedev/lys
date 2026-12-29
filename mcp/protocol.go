@@ -14,49 +14,29 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
 	own "github.com/stubbedev/lys/mcp/identity"
 )
 
-type rpcRequest struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
+const codeResourceNotFound = -32002
+
+// LatestProtocolVersion is the version of MCP that lys speaks best.
+const LatestProtocolVersion = "2025-06-18"
+
+// supportedProtocolVersions are all that lys speaks.
+var supportedProtocolVersions = []string{LatestProtocolVersion, "2025-03-26", "2024-11-05"}
+
+// SpeaksProtocolVersion reports a version of MCP that lys speaks.
+func SpeaksProtocolVersion(version string) bool {
+	return slices.Contains(supportedProtocolVersions, version)
 }
-
-type rpcResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  any             `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
-
-type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
-
-func (e *rpcError) Error() string { return e.Message }
-
-const (
-	codeParseError       = -32700
-	codeInvalidRequest   = -32600
-	codeMethodNotFound   = -32601
-	codeInvalidParams    = -32602
-	codeInternalError    = -32603
-	codeResourceNotFound = -32002
-)
-
-const latestProtocolVersion = "2025-06-18"
-
-var supportedProtocolVersions = []string{latestProtocolVersion, "2025-03-26", "2024-11-05"}
 
 func negotiateProtocolVersion(requested string) string {
-	if slices.Contains(supportedProtocolVersions, requested) {
+	if SpeaksProtocolVersion(requested) {
 		return requested
 	}
-	return latestProtocolVersion
+	return LatestProtocolVersion
 }
 
 var nullID = json.RawMessage("null")
@@ -163,27 +143,41 @@ func (s *Server) write(message []byte) {
 
 // reply answers a request. A result that has no encoding is answered with
 // that error, so that the client does not wait for it.
-func (s *Server) reply(r rpcResponse) {
-	message, err := json.Marshal(r)
+func (s *Server) reply(id json.RawMessage, result any) {
+	data, err := json.Marshal(result)
 	if err != nil {
-		s.sendError(r.ID, codeInternalError, "encode the reply: "+err.Error())
+		s.refuse(id, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "encode the reply: " + err.Error()})
+		return
+	}
+	s.send(jsonrpc.Message{ID: id, Result: data})
+}
+
+func (s *Server) refuse(id json.RawMessage, why *jsonrpc.Error) {
+	s.send(jsonrpc.Message{ID: id, Error: why})
+}
+
+func (s *Server) send(m jsonrpc.Message) {
+	m.JSONRPC = jsonrpc.Version
+	message, err := json.Marshal(m)
+	if err != nil {
+		s.fail(fmt.Errorf("encode message: %w", err))
 		return
 	}
 	s.write(message)
 }
 
 func (s *Server) sendError(id json.RawMessage, code int, message string) {
-	s.reply(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: code, Message: message}})
+	s.refuse(id, &jsonrpc.Error{Code: code, Message: message})
 }
 
 func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte) {
 	if line[0] == '[' {
-		s.sendError(nullID, codeInvalidRequest, "batch requests are not supported")
+		s.sendError(nullID, jsonrpc.CodeInvalidRequest, "batch requests are not supported")
 		return
 	}
-	var req rpcRequest
+	var req jsonrpc.Message
 	if err := json.Unmarshal(line, &req); err != nil {
-		s.sendError(nullID, codeParseError, "parse error: "+err.Error())
+		s.sendError(nullID, jsonrpc.CodeParseError, "parse error: "+err.Error())
 		return
 	}
 	if req.ID == nil {
@@ -192,13 +186,13 @@ func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte
 	}
 	switch {
 	case bytes.Equal(req.ID, nullID):
-		s.sendError(nullID, codeInvalidRequest, "request id must not be null")
+		s.sendError(nullID, jsonrpc.CodeInvalidRequest, "request id must not be null")
 		return
-	case req.JSONRPC != "2.0":
-		s.sendError(req.ID, codeInvalidRequest, `jsonrpc must be "2.0"`)
+	case req.JSONRPC != jsonrpc.Version:
+		s.sendError(req.ID, jsonrpc.CodeInvalidRequest, `jsonrpc must be "2.0"`)
 		return
 	case req.Method == "":
-		s.sendError(req.ID, codeInvalidRequest, "method is missing")
+		s.sendError(req.ID, jsonrpc.CodeInvalidRequest, "method is missing")
 		return
 	}
 	key := string(req.ID)
@@ -217,10 +211,10 @@ func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte
 			return
 		}
 		if rerr != nil {
-			s.reply(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
+			s.refuse(req.ID, rerr)
 			return
 		}
-		s.reply(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
+		s.reply(req.ID, result)
 	})
 }
 
@@ -233,7 +227,7 @@ func (s *Server) policyFor(chatID string) Policy {
 	return p
 }
 
-func (s *Server) handleNotification(req *rpcRequest) {
+func (s *Server) handleNotification(req *jsonrpc.Message) {
 	switch req.Method {
 	case "notifications/initialized":
 		s.mu.Lock()
@@ -256,7 +250,7 @@ func (s *Server) handleNotification(req *rpcRequest) {
 	}
 }
 
-func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError) {
+func (s *Server) dispatch(ctx context.Context, req *jsonrpc.Message) (any, *jsonrpc.Error) {
 	switch req.Method {
 	case "initialize":
 		var p struct {
@@ -266,7 +260,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			} `json:"clientInfo"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil {
-			return nil, &rpcError{Code: codeInvalidParams, Message: "invalid initialize params: " + err.Error()}
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "invalid initialize params: " + err.Error()}
 		}
 		s.mu.Lock()
 		s.client = p.ClientInfo.Name
@@ -298,7 +292,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			Chat      string          `json:"chat,omitempty"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.Name == "" {
-			return nil, &rpcError{Code: codeInvalidParams, Message: "tools/call needs a tool name"}
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "tools/call needs a tool name"}
 		}
 		if len(p.Arguments) == 0 {
 			p.Arguments = json.RawMessage("{}")
@@ -306,7 +300,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		callCtx := WithPolicy(ctx, s.policyFor(p.Chat))
 		res, outcome, err := s.reg.Call(callCtx, p.Name, p.Arguments)
 		if errors.Is(err, ErrUnknownTool) {
-			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: err.Error()}
 		}
 		if err != nil {
 			return toolError(err, outcome), nil
@@ -328,7 +322,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			URI string `json:"uri"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.URI == "" {
-			return nil, &rpcError{Code: codeInvalidParams, Message: "resources/read needs a uri"}
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "resources/read needs a uri"}
 		}
 		callCtx := WithPolicy(ctx, s.policyFor(""))
 		res, err := s.reg.ReadResource(callCtx, p.URI)
@@ -354,15 +348,15 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return map[string]any{"resourceTemplates": list}, nil
 	default:
-		return nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found: " + req.Method}
 	}
 }
 
-func resourceError(err error) *rpcError {
+func resourceError(err error) *jsonrpc.Error {
 	if errors.Is(err, ErrNotFound) {
-		return &rpcError{Code: codeResourceNotFound, Message: err.Error()}
+		return &jsonrpc.Error{Code: codeResourceNotFound, Message: err.Error()}
 	}
-	return &rpcError{Code: codeInternalError, Message: err.Error()}
+	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 }
 
 func toolError(err error, outcome Outcome) map[string]any {

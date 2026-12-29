@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -97,8 +98,8 @@ func TestServerNegotiatesTheProtocolVersion(t *testing.T) {
 	for requested, want := range map[string]string{
 		"2024-11-05": "2024-11-05",
 		"2025-06-18": "2025-06-18",
-		"9999-01-01": latestProtocolVersion,
-		"":           latestProtocolVersion,
+		"9999-01-01": LatestProtocolVersion,
+		"":           LatestProtocolVersion,
 	} {
 		resp := serveOne(t, dataServer(nil), `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"`+requested+`"}}`)
 		got := resp["result"].(map[string]any)["protocolVersion"]
@@ -131,13 +132,13 @@ func TestServerRejectsMalformedRequests(t *testing.T) {
 		id   any
 		code float64
 	}{
-		{`not json`, nil, codeParseError},
-		{`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, nil, codeInvalidRequest},
-		{`{"jsonrpc":"2.0","id":null,"method":"ping"}`, nil, codeInvalidRequest},
-		{`{"jsonrpc":"1.0","id":1,"method":"ping"}`, float64(1), codeInvalidRequest},
-		{`{"jsonrpc":"2.0","id":1}`, float64(1), codeInvalidRequest},
-		{`{"jsonrpc":"2.0","id":1,"method":"nope"}`, float64(1), codeMethodNotFound},
-		{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_nope"}}`, float64(1), codeInvalidParams},
+		{`not json`, nil, jsonrpc.CodeParseError},
+		{`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, nil, jsonrpc.CodeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":null,"method":"ping"}`, nil, jsonrpc.CodeInvalidRequest},
+		{`{"jsonrpc":"1.0","id":1,"method":"ping"}`, float64(1), jsonrpc.CodeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":1}`, float64(1), jsonrpc.CodeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":1,"method":"nope"}`, float64(1), jsonrpc.CodeMethodNotFound},
+		{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_nope"}}`, float64(1), jsonrpc.CodeInvalidParams},
 	} {
 		resp := serveOne(t, dataServer(nil), tc.line)
 		id, present := resp["id"]
@@ -261,8 +262,8 @@ func TestAResultWithoutAnEncodingIsAnsweredWithTheError(t *testing.T) {
 		t.Errorf("id = %v, want 1", resp["id"])
 	}
 	rerr, _ := resp["error"].(map[string]any)
-	if rerr["code"] != float64(codeInternalError) {
-		t.Errorf("response = %v, want code %d", resp, codeInternalError)
+	if rerr["code"] != float64(jsonrpc.CodeInternalError) {
+		t.Errorf("response = %v, want code %d", resp, jsonrpc.CodeInternalError)
 	}
 }
 
