@@ -1,6 +1,9 @@
 package widget
 
-import "github.com/stubbedev/lys/lib/render"
+import (
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/transfer"
+)
 
 // ClipboardHost is a SurfaceHost that reaches the seat's clipboard: the
 // text menu's Cut, Copy and Paste act through it, and stay disabled
@@ -14,12 +17,34 @@ type TextClipboard interface {
 	// CopyText puts s on the clipboard and reports whether it landed;
 	// a failure goes to the host's error report.
 	CopyText(s string) bool
+	// CopyContent is CopyText for a selection that holds more than text.
+	CopyContent(c transfer.Content) bool
 	// PasteText reads the clipboard's text and hands it to paste on the
 	// loop goroutine; a read that fails goes to the host's error report
 	// and never to paste.
 	PasteText(paste func(string))
-	// HoldsText reports whether the clipboard offers text.
-	HoldsText() bool
+	// PasteContent reads the best of what p takes and hands it to p, as
+	// PasteText does text.
+	PasteContent(p ContentPaster)
+	// Holds reports whether the clipboard offers one of mimes.
+	Holds(mimes []string) bool
+}
+
+// ContentCopier is a widget whose selection copies as more than text:
+// SelectedContent is the selection in every type it has, false for none.
+type ContentCopier interface {
+	SelectedContent() (transfer.Content, bool)
+}
+
+// CopySelection puts what t has selected on clip, everything it copies as
+// where that is more than text, and reports whether it landed there.
+func CopySelection(t SelectedTexter, clip TextClipboard) bool {
+	if c, ok := t.(ContentCopier); ok {
+		content, ok := c.SelectedContent()
+		return ok && clip.CopyContent(content)
+	}
+	text, ok := t.SelectedText()
+	return ok && clip.CopyText(text)
 }
 
 // TextMenuTarget is a text surface the standard text menu acts on: its
@@ -71,10 +96,10 @@ func clipboardOf(w Widget, what string) (TextClipboard, bool) {
 }
 
 func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
-	selected, copyable := t.SelectedText()
+	_, copyable := t.SelectedText()
 	copyItem := MenuItem{
 		Label: Tr("Copy"), Accel: EditCopy.accel(),
-		Disabled: !copyable || clip == nil, OnClick: func() { clip.CopyText(selected) },
+		Disabled: !copyable || clip == nil, OnClick: func() { CopySelection(t, clip) },
 	}
 	selectAll := MenuItem{
 		Label: Tr("Select All"), Accel: EditSelectAll.accel(),
@@ -85,6 +110,10 @@ func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
 		return []MenuItem{copyItem, selectAll}
 	}
 	undo, redo := ed.undoPending()
+	mimes, paste := transfer.TextMimes(), func() { clip.PasteText(ed.Insert) }
+	if p, ok := t.(ContentPaster); ok {
+		mimes, paste = p.PasteMimes(), func() { clip.PasteContent(p) }
+	}
 	return []MenuItem{
 		{
 			Label: Tr("Undo"), Accel: EditUndo.accel(),
@@ -98,7 +127,7 @@ func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
 		{
 			Label: Tr("Cut"), Accel: EditCut.accel(),
 			Disabled: copyItem.Disabled, OnClick: func() {
-				if clip.CopyText(selected) {
+				if CopySelection(t, clip) {
 					ed.Delete()
 				}
 			},
@@ -106,7 +135,7 @@ func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
 		copyItem,
 		{
 			Label: Tr("Paste"), Accel: EditPaste.accel(),
-			Disabled: clip == nil || !clip.HoldsText(), OnClick: func() { clip.PasteText(ed.Insert) },
+			Disabled: clip == nil || !clip.Holds(mimes), OnClick: paste,
 		},
 		{
 			Label: Tr("Delete"), Accel: AccelLabel(keySymOf(KeyDelete), 0),

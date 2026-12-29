@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -738,8 +739,8 @@ func runEdit(router *widget.Router, clip *editClipboard, cmd widget.EditCommand,
 // copySelection puts the focused widget's selection on the clipboard
 // and reports whether it landed there.
 func copySelection(router *widget.Router, clip *editClipboard) bool {
-	text, ok := focusedSelection(router)
-	return ok && clip.CopyText(text)
+	t, ok := router.Focused().(widget.SelectedTexter)
+	return ok && widget.CopySelection(t, clip)
 }
 
 // copySelectionPrimary claims the primary selection with the focused
@@ -771,6 +772,7 @@ func focusedSelection(router *widget.Router) (string, bool) {
 // use. *clipboard.Clipboard implements it; tests stub it.
 type textSource interface {
 	WriteText(s string) error
+	Write(content transfer.Content) error
 	ReadText(done func(string, error))
 	Read(prefs []string, done func(data []byte, mime string, err error))
 	Offers(mime string) bool
@@ -785,12 +787,19 @@ type editClipboard struct {
 }
 
 // CopyText implements widget.TextClipboard.
-func (k *editClipboard) CopyText(s string) bool {
-	if err := k.clip.WriteText(s); err != nil {
-		k.report(fmt.Errorf("app: copy text to the clipboard: %w", err))
-		return false
+func (k *editClipboard) CopyText(s string) bool { return k.copied("text", k.clip.WriteText(s)) }
+
+// CopyContent implements widget.TextClipboard.
+func (k *editClipboard) CopyContent(c transfer.Content) bool {
+	return k.copied(strings.Join(c.Mimes, ", "), k.clip.Write(c))
+}
+
+// copied reports whether a copy of what landed, reporting one that did not.
+func (k *editClipboard) copied(what string, err error) bool {
+	if err != nil {
+		k.report(fmt.Errorf("app: copy %s to the clipboard: %w", what, err))
 	}
-	return true
+	return err == nil
 }
 
 // PasteText implements widget.TextClipboard.
@@ -804,9 +813,20 @@ func (k *editClipboard) PasteText(paste func(string)) {
 	})
 }
 
-// HoldsText implements widget.TextClipboard.
-func (k *editClipboard) HoldsText() bool {
-	return slices.ContainsFunc(transfer.TextMimes(), k.clip.Offers)
+// Holds implements widget.TextClipboard.
+func (k *editClipboard) Holds(mimes []string) bool {
+	return slices.ContainsFunc(mimes, k.clip.Offers)
+}
+
+// PasteContent implements widget.TextClipboard.
+func (k *editClipboard) PasteContent(p widget.ContentPaster) {
+	k.clip.Read(p.PasteMimes(), func(data []byte, mime string, err error) {
+		if err != nil {
+			k.report(err)
+			return
+		}
+		p.PasteContent(mime, data)
+	})
 }
 
 // paste starts putting the clipboard payload where the focused widget
@@ -826,13 +846,7 @@ func (k *editClipboard) HoldsText() bool {
 func (k *editClipboard) paste(router *widget.Router) {
 	focused := router.Focused()
 	if paster, ok := focused.(widget.ContentPaster); ok {
-		k.clip.Read(paster.PasteMimes(), func(data []byte, mime string, err error) {
-			if err != nil {
-				k.report(err)
-				return
-			}
-			paster.PasteContent(mime, data)
-		})
+		k.PasteContent(paster)
 		return
 	}
 	k.PasteText(func(text string) {

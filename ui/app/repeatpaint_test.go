@@ -34,7 +34,7 @@ func TestAHeldDeleteDrawsEveryRepeat(t *testing.T) {
 			return a, a.Text
 		},
 		"rich editor": func() (widget.Widget, func() string) {
-			e := widget.NewRichEditor(face, ink)
+			e := widget.NewBlockEditor(face, ink)
 			e.SetText(text)
 			return e, e.Text
 		},

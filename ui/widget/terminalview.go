@@ -818,7 +818,7 @@ func (g *terminalGrid) OpenContextMenu(at Point) {
 	_, copyable := g.SelectedText()
 	OpenContextMenuAt(g, g.face.Font, at, []MenuItem{
 		{Label: Tr("Copy"), Accel: AccelLabel(xkb.Keysym('c'), terminalChord), Disabled: !copyable || !ok, OnClick: g.copySelection},
-		{Label: Tr("Paste"), Accel: AccelLabel(xkb.Keysym('v'), terminalChord), Disabled: !ok || !clip.HoldsText(), OnClick: g.pasteClipboard},
+		{Label: Tr("Paste"), Accel: AccelLabel(xkb.Keysym('v'), terminalChord), Disabled: !ok || !clip.Holds(transfer.TextMimes()), OnClick: g.pasteClipboard},
 		MenuSeparator(),
 		{Label: Tr("Select All"), OnClick: g.SelectAll},
 	})

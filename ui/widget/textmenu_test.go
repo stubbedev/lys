@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 type clipboardHost struct {
@@ -27,9 +28,20 @@ func (h *clipboardHost) CopyText(s string) bool {
 	return true
 }
 
-func (h *clipboardHost) PasteText(paste func(string)) { paste(h.held) }
+func (h *clipboardHost) CopyContent(c transfer.Content) bool {
+	data, err := c.Bytes(transfer.TextMimes()[0])
+	return err == nil && h.CopyText(string(data))
+}
 
-func (h *clipboardHost) HoldsText() bool { return h.held != "" }
+func (h *clipboardHost) PasteContent(p ContentPaster) {
+	p.PasteContent(transfer.TextMimes()[0], []byte(h.held))
+}
+
+func (h *clipboardHost) Holds(mimes []string) bool {
+	return h.held != "" && slices.ContainsFunc(mimes, transfer.IsTextMime)
+}
+
+func (h *clipboardHost) PasteText(paste func(string)) { paste(h.held) }
 
 type menuEditor interface {
 	textEditor

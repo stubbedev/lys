@@ -28,6 +28,14 @@ func (f *fakeTextSource) WriteText(s string) error {
 	return nil
 }
 
+func (f *fakeTextSource) Write(c transfer.Content) error {
+	data, err := c.Bytes(mediatype.HTML)
+	if err != nil {
+		return err
+	}
+	return f.WriteText(string(data))
+}
+
 func (f *fakeTextSource) ReadText(done func(string, error)) { done(f.held, f.readErr) }
 
 func (f *fakeTextSource) Read(_ []string, done func([]byte, string, error)) {
@@ -44,6 +52,19 @@ func TestEditClipboardCopiesAndPastesText(t *testing.T) {
 		k := &editClipboard{clip: src, report: func(err error) { reported = append(reported, err) }}
 		if !k.CopyText("hi") || !slices.Equal(src.written, []string{"hi"}) || len(reported) != 0 {
 			t.Errorf("copy wrote %q and reported %v", src.written, reported)
+		}
+	})
+	t.Run("a copy of more than text lands", func(t *testing.T) {
+		src := &fakeTextSource{}
+		k := &editClipboard{clip: src, report: func(err error) { t.Errorf("reported %v", err) }}
+		if !k.CopyContent(transfer.HTML("<b>hi</b>", "hi")) || !slices.Equal(src.written, []string{"<b>hi</b>"}) {
+			t.Errorf("copy wrote %q", src.written)
+		}
+		src.writeErr = refused
+		var reported []error
+		k.report = func(err error) { reported = append(reported, err) }
+		if k.CopyContent(transfer.HTML("<b>hi</b>", "hi")) || len(reported) != 1 || !errors.Is(reported[0], refused) {
+			t.Errorf("a refused copy reported %v", reported)
 		}
 	})
 	t.Run("a refused copy reports and says so", func(t *testing.T) {
@@ -80,8 +101,8 @@ func TestEditClipboardCopiesAndPastesText(t *testing.T) {
 	} {
 		t.Run("holds text: "+tc.name, func(t *testing.T) {
 			k := &editClipboard{clip: &fakeTextSource{mimes: tc.mimes}, report: func(error) {}}
-			if got := k.HoldsText(); got != tc.want {
-				t.Errorf("HoldsText = %v, want %v", got, tc.want)
+			if got := k.Holds(transfer.TextMimes()); got != tc.want {
+				t.Errorf("Holds = %v, want %v", got, tc.want)
 			}
 		})
 	}

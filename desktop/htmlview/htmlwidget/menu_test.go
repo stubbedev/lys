@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/fontfiles"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -42,7 +43,11 @@ func (h *menuHost) PasteText(func(string)) {}
 
 var originalColours = shelllocale.T("message-original-colours")
 
-func (h *menuHost) HoldsText() bool { return false }
+func (h *menuHost) Holds([]string) bool { return false }
+
+func (h *menuHost) CopyContent(transfer.Content) bool { return false }
+
+func (h *menuHost) PasteContent(widget.ContentPaster) {}
 
 func testFace(t *testing.T) *render.Typeface {
 	t.Helper()
