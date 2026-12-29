@@ -25,7 +25,7 @@ var _ Tool = Typed[struct{}]{}
 // Define is the tool of spec with arguments that are the fields of the
 // struct Args: each is named by its json tag, described by its tag doc, one
 // of the values of its tag enum when it has one, and required unless it is
-// omitempty. The schema in spec is made from them.
+// omitempty. A json.RawMessage is any object. The schema in spec is made from them.
 func Define[Args any](spec Spec, plan func(ctx context.Context, args Args) (Plan, error)) Typed[Args] {
 	schema, required := objectOf(reflect.TypeFor[Args]())
 	spec.Schema = schema
@@ -45,6 +45,9 @@ func (t Typed[Args]) Plan(ctx context.Context, data json.RawMessage) (Plan, erro
 }
 
 func schemaOf(t reflect.Type) map[string]any {
+	if t == reflect.TypeFor[json.RawMessage]() {
+		return map[string]any{"type": jsontype.Object}
+	}
 	switch t.Kind() {
 	case reflect.String:
 		return map[string]any{"type": jsontype.String}

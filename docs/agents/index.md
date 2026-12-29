@@ -53,10 +53,30 @@ These ask before every change of a file, and never run `sudo`.
 
 ## Trust a project
 
-A project can name programs of its own: a language server below its
-`node_modules`. None of them starts until you have
+A project can name programs of its own: the servers of MCP in its `.mcp.json`, or a
+language server below its `node_modules`. None of them starts until you have
 trusted the project, and then you are asked before each starts the first time, and
 again when a file that decides what it does has changed.
+
+## Servers of MCP
+
+The agents use the tools of the [MCP](https://modelcontextprotocol.io) servers in
+`~/.config/lys-agents/mcp.json`, and of those in the `.mcp.json` of a trusted
+project:
+
+```json
+{
+  "mcpServers": {
+    "tickets": { "command": "tickets-mcp", "args": ["--read-only"], "env": { "TOKEN": "${TICKETS_TOKEN}" } },
+    "wiki": { "type": "http", "url": "https://wiki.example/mcp", "headers": { "Authorization": "Bearer ${WIKI_TOKEN}" } }
+  }
+}
+```
+
+`${NAME}` is a variable of the environment and `${NAME:-text}` has a default. A
+command gets only the common variables and those in `env`. Each tool of a server is
+asked about by a rule of its own, as `agent_mcp_tickets_search`. A server that wants
+you to sign in with a browser is not supported yet.
 
 ## Running it
 

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/dialog"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/agents/tool/lsp"
+	"github.com/stubbedev/lys/agents/tool/mcpserver"
 	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
@@ -50,7 +52,7 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 // them here.
 func Kits(env xdg.Env) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of

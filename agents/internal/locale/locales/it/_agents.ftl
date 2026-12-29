@@ -25,3 +25,13 @@ agents-lsp-start =
 agents-lsp-rename =
     Rinomina { $symbol } in { $name } nei file
     { $paths }
+agents-mcp-start =
+    Avvia il server MCP { $server } del progetto:
+    { $command }
+agents-mcp-servers = Elenca i server MCP
+agents-mcp-tools = Elenca gli strumenti di { $server }
+agents-mcp-call =
+    Chiama { $tool } di { $server } con
+    { $arguments }
+agents-mcp-resources = Elenca le risorse di { $server }
+agents-mcp-read = Leggi { $uri } da { $server }

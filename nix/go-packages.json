@@ -552,6 +552,7 @@
       "agents/tool/dialog",
       "agents/tool/files",
       "agents/tool/lsp",
+      "agents/tool/mcpserver",
       "agents/tool/shell",
       "agents/tool/web",
       "desktop/config",
@@ -568,6 +569,7 @@
       "crypto/rand",
       "errors",
       "fmt",
+      "net/http",
       "path/filepath",
       "runtime",
       "strings",
@@ -960,6 +962,56 @@
       "net",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "agents/tool/mcpserver": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/internal/process",
+      "agents/internal/steer",
+      "agents/model",
+      "agents/tool",
+      "ctl/op",
+      "desktop/config",
+      "desktop/i18n",
+      "lib/jsonrpc",
+      "lib/mediatype",
+      "lib/xdg",
+      "mcp"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "maps",
+      "mime",
+      "net/http",
+      "net/url",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "net",
+      "net/http/httptest",
+      "testing"
     ]
   },
   "agents/tool/shell": {
