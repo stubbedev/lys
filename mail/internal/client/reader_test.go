@@ -360,7 +360,7 @@ func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
 	click := func(row int) {
 		hs.do(func() {
 			b := r.view.Bounds()
-			p := widget.Point{X: b.X + hs.c.cfg.px(5), Y: b.Y + hs.c.cfg.px(20+40*row)}
+			p := widget.Point{X: b.X + hs.c.cfg.Px(5), Y: b.Y + hs.c.cfg.Px(20+40*row)}
 			r.view.PressAt(p)
 			r.view.PressEnd()
 			r.view.ClickAt(p)

@@ -60,10 +60,10 @@ func (in *recipientInput) KeyAction(a widget.KeyAction, mods widget.Mods) {
 
 func newRecipientField(cfg Config, owner runner, name string, seed []mailapi.Address, changed func()) *recipientField {
 	f := &recipientField{cfg: cfg, owner: owner, changed: changed, name: name}
-	f.root = widget.NewWrapBox(f.cfg.space(tokens.SpaceXS), f.cfg.space(tokens.SpaceXS), widget.JustifyStart)
+	f.root = widget.NewWrapBox(f.cfg.Space(tokens.SpaceXS), f.cfg.Space(tokens.SpaceXS), widget.JustifyStart)
 	f.root.SetSelectionMode(widget.SelectionNone)
 	f.root.AddClass("mail-recipients")
-	f.input = &recipientInput{Entry: widget.NewEntry(cfg.face(styling.Body), 0), field: f}
+	f.input = &recipientInput{Entry: widget.NewEntry(cfg.Face(styling.Body), 0), field: f}
 	f.input.SetAccessibleName(name)
 	f.input.SetWidthChars(recipientInputChars, 0)
 	f.input.AddClass("mail-recipient-input")
@@ -285,14 +285,14 @@ func (f *recipientField) show() {
 // suggestion is one address found: its name over its address, or the
 // address alone.
 func (f *recipientField) suggestion(a mailapi.Address) widget.Widget {
-	row := widget.NewBox(widget.Column, 0, f.cfg.space(tokens.SpaceXS))
+	row := widget.NewBox(widget.Column, 0, f.cfg.Space(tokens.SpaceXS))
 	row.AddClass("mail-recipient-suggestion")
 	if a.Name != "" {
-		name := widget.NewLabel(f.cfg.face(styling.Body), a.Name, 0)
+		name := widget.NewLabel(f.cfg.Face(styling.Body), a.Name, 0)
 		name.AddClass(css.Heading)
 		row.Append(name, false)
 	}
-	addr := widget.NewLabel(f.cfg.face(styling.Caption), a.Addr, 0)
+	addr := widget.NewLabel(f.cfg.Face(styling.Caption), a.Addr, 0)
 	if a.Name != "" {
 		addr.AddClass(css.DimLabel)
 	}

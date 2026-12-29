@@ -14,6 +14,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/apphost"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -428,7 +430,7 @@ func (m *composer) tookEscape() bool {
 
 // revealButton is the small button beside To that shows a hidden row.
 func (m *composer) revealButton(label string, a composerAction) *widget.Button {
-	b := widget.NewButton(widget.NewLabel(m.cfg.face(styling.Body), label, 0), 0, 0)
+	b := widget.NewButton(widget.NewLabel(m.cfg.Face(styling.Body), label, 0), 0, 0)
 	b.AddClass(css.Flat, "mail-compose-reveal")
 	b.SetTooltip(a.tooltip())
 	b.SetAccessibleName(a.tooltip())
@@ -442,7 +444,7 @@ func identityLabel(id mailapi.Identity) string {
 
 func (m *composer) open(p prepared) {
 	t := locale.T()
-	body := m.cfg.face(styling.Body)
+	body := m.cfg.Face(styling.Body)
 	m.identities, m.attached, m.forward, m.reply, m.replaces = p.identities, p.attached, p.forward, p.reply, p.replaces
 	m.identity = max(0, slices.Index(p.identities, p.identity))
 	labels := make([]string, len(p.identities))
@@ -458,7 +460,7 @@ func (m *composer) open(p prepared) {
 	m.subject = widget.NewEntry(body, 0)
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
-	m.heading = widget.NewLabel(m.cfg.face(styling.Body), "", 0)
+	m.heading = widget.NewLabel(m.cfg.Face(styling.Body), "", 0)
 	m.heading.AddClass("mail-compose-heading")
 	m.heading.SetEllipsize(widget.EllipsizeEnd)
 	m.subject.OnChanged = func(s string) {
@@ -485,7 +487,7 @@ func (m *composer) open(p prepared) {
 		labelChars = max(labelChars, utf8.RuneCountInString(t.Get(key)))
 	}
 	row := func(key string, control widget.Widget, after ...widget.Widget) *widget.Box {
-		r := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0)
+		r := widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceSM), 0)
 		r.SetPadding(m.rowPadding())
 		r.AddClass("mail-compose-row")
 		label := widget.NewLabel(body, t.Get(key), 0)
@@ -508,7 +510,7 @@ func (m *composer) open(p prepared) {
 	row(fieldKeys[4], m.subject)
 	m.cc.show(len(p.cc) > 0)
 	m.bcc.show(len(p.bcc) > 0)
-	m.files = widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceXS))
+	m.files = widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceSM), m.cfg.Space(tokens.SpaceXS))
 	m.files.AddClass("mail-compose-attachments")
 	m.files.SetAccessibleName(t.Get("mail-attachments"))
 	m.root.Append(m.files, false)
@@ -543,7 +545,7 @@ func (m *composer) open(p prepared) {
 
 // rowPadding is the padding of a row of the message's fields.
 func (m *composer) rowPadding() render.Insets {
-	return render.Insets{Left: m.cfg.space(tokens.SpaceSM), Right: m.cfg.space(tokens.SpaceSM), Top: m.cfg.space(tokens.SpaceXS), Bottom: m.cfg.space(tokens.SpaceXS)}
+	return render.Insets{Left: m.cfg.Space(tokens.SpaceSM), Right: m.cfg.Space(tokens.SpaceSM), Top: m.cfg.Space(tokens.SpaceXS), Bottom: m.cfg.Space(tokens.SpaceXS)}
 }
 
 // variants are the faces bold and italic text sets in.
@@ -559,10 +561,10 @@ var fieldKeys = [...]string{"mail-field-from", "mail-field-to", "mail-field-cc",
 // header names the message, says whether its draft is saved, and
 // closes it.
 func (m *composer) header() *widget.Box {
-	h := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
+	h := widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceSM), m.cfg.Space(tokens.SpaceSM))
 	h.AddClass("mail-compose-header")
 	h.AppendAligned(m.heading, true, widget.AlignCenter)
-	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
+	m.status = widget.NewLabel(m.cfg.Face(styling.Caption), "", 0)
 	m.status.AddClass("mail-compose-status", css.DimLabel)
 	h.AppendAligned(m.status, false, widget.AlignCenter)
 	h.AppendAligned(m.iconButton(symbolic.Close, locale.T().Get("mail-close"), closeKeys.tooltip(), m.close), false, widget.AlignCenter)
@@ -571,9 +573,9 @@ func (m *composer) header() *widget.Box {
 
 // footer sends the message, attaches files to it, and throws it away.
 func (m *composer) footer() *widget.Box {
-	f := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
+	f := widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceSM), m.cfg.Space(tokens.SpaceSM))
 	f.AddClass("mail-compose-footer")
-	send := widget.NewButton(widget.NewButtonContent(m.cfg.face(styling.Body), sendIcon, locale.T().Get("mail-compose-send")), 0, 0)
+	send := widget.NewButton(widget.NewButtonContent(m.cfg.Face(styling.Body), sendIcon, locale.T().Get("mail-compose-send")), 0, 0)
 	send.AddClass(css.SuggestedAction, css.Pill)
 	send.SetTooltip(sendKeys.tooltip())
 	send.SetAccessibleName(locale.T().Get("mail-compose-send"))
@@ -587,7 +589,7 @@ func (m *composer) footer() *widget.Box {
 }
 
 func (m *composer) iconButton(icon, name, tip string, do func()) *widget.Button {
-	b := widget.NewButton(m.cfg.icon(icon), 0, 0)
+	b := widget.NewButton(m.cfg.Icon(icon), 0, 0)
 	b.AddClass(css.Flat, css.Icon)
 	b.SetTooltip(tip)
 	b.SetAccessibleName(name)
@@ -643,24 +645,24 @@ func (m *composer) relistFiles() {
 	listed := m.listed()
 	m.files.SetVisible(len(listed) > 0)
 	t := locale.T()
-	small := m.cfg.face(styling.Caption)
+	small := m.cfg.Face(styling.Caption)
 	for _, a := range listed {
 		size := shelllocale.Desktop().ByteSize(uint64(max(a.size, 0)))
-		row := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
-		row.AppendAligned(m.cfg.icon(attachmentIcon), false, widget.AlignCenter)
+		row := widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceXS), 0)
+		row.AppendAligned(m.cfg.Icon(attachmentIcon), false, widget.AlignCenter)
 		label := widget.NewLabel(small, a.name+" ("+size+")", 0)
 		label.SetEllipsize(widget.EllipsizeMiddle)
 		label.SetMaxWidthChars(nameChars / 2)
 		row.AppendAligned(label, false, widget.AlignCenter)
 		if body.IsPicture(a.media) {
-			show := widget.NewButton(m.cfg.icon(pictureIcon), 0, 0)
+			show := widget.NewButton(m.cfg.Icon(pictureIcon), 0, 0)
 			show.AddClass(css.Ghost, css.Icon, css.Small)
 			show.SetTooltip(t.Get("mail-compose-show-inline", i18n.Str("name", a.name)))
 			show.SetAccessibleName(t.Get("mail-compose-show-inline", i18n.Str("name", a.name)))
 			show.OnClick = func() { m.showInText(a) }
 			row.AppendAligned(show, false, widget.AlignCenter)
 		}
-		remove := widget.NewButton(m.cfg.icon(symbolic.Close), 0, 0)
+		remove := widget.NewButton(m.cfg.Icon(symbolic.Close), 0, 0)
 		remove.AddClass(css.Ghost, css.Icon, css.Small)
 		remove.SetTooltip(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
 		remove.SetAccessibleName(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
@@ -1005,7 +1007,7 @@ func (m *composer) closing() bool {
 // askDiscard deletes the message and its draft once the user agrees.
 func (m *composer) askDiscard() {
 	t := locale.T()
-	m.cfg.Host.Confirm(Confirmation{
+	m.cfg.Host.Confirm(apphost.Confirmation{
 		Title: t.Get("mail-compose-discard-title"), Body: t.Get("mail-compose-discard-body"), Verb: t.Get("mail-compose-discard"),
 		Yes: m.discard,
 	})
@@ -1036,24 +1038,24 @@ func (m *composer) close() {
 
 type composerAction struct {
 	tip  string
-	keys []chord
+	keys []keymap.Chord
 	do   func(m *composer)
 }
 
-func (a composerAction) tooltip() string { return shortcutTip(locale.T().Get(a.tip), a.keys) }
+func (a composerAction) tooltip() string { return keymap.Tip(locale.T().Get(a.tip), a.keys) }
 
 var (
-	sendKeys   = composerAction{"mail-compose-send-tooltip", []chord{ctrl(xkb.KeyReturn), ctrl(xkb.KeyKPEnter)}, (*composer).send}
-	saveKeys   = composerAction{"", []chord{ctrl('s')}, (*composer).save}
-	attachKeys = composerAction{"mail-compose-attach-tooltip", []chord{ctrlShift('a')}, (*composer).attach}
-	ccKeys     = composerAction{"mail-compose-cc-tooltip", []chord{ctrlShift('c')}, func(m *composer) { m.want(m.cc) }}
-	bccKeys    = composerAction{"mail-compose-bcc-tooltip", []chord{ctrlShift('b')}, func(m *composer) { m.want(m.bcc) }}
-	escapeKeys = composerAction{"", []chord{plain(xkb.KeyEscape)}, func(m *composer) {
+	sendKeys   = composerAction{"mail-compose-send-tooltip", []keymap.Chord{keymap.Ctrl(xkb.KeyReturn), keymap.Ctrl(xkb.KeyKPEnter)}, (*composer).send}
+	saveKeys   = composerAction{"", []keymap.Chord{keymap.Ctrl('s')}, (*composer).save}
+	attachKeys = composerAction{"mail-compose-attach-tooltip", []keymap.Chord{keymap.CtrlShift('a')}, (*composer).attach}
+	ccKeys     = composerAction{"mail-compose-cc-tooltip", []keymap.Chord{keymap.CtrlShift('c')}, func(m *composer) { m.want(m.cc) }}
+	bccKeys    = composerAction{"mail-compose-bcc-tooltip", []keymap.Chord{keymap.CtrlShift('b')}, func(m *composer) { m.want(m.bcc) }}
+	escapeKeys = composerAction{"", []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, func(m *composer) {
 		if !m.tookEscape() {
 			m.close()
 		}
 	}}
-	closeKeys = composerAction{"mail-compose-close-tooltip", []chord{ctrl('w')}, (*composer).close}
+	closeKeys = composerAction{"mail-compose-close-tooltip", []keymap.Chord{keymap.Ctrl('w')}, (*composer).close}
 )
 
 var composerActions = []composerAction{sendKeys, saveKeys, attachKeys, ccKeys, bccKeys, escapeKeys, closeKeys, boldKeys, italicKeys, underlineKeys, linkKeys}
@@ -1061,7 +1063,7 @@ var composerActions = []composerAction{sendKeys, saveKeys, attachKeys, ccKeys, b
 // key acts on a key pressed while the keyboard is in the message.
 func (m *composer) key(sym xkb.Keysym, mods app.Mods) {
 	for _, a := range composerActions {
-		if matching(a.keys, sym, mods) {
+		if keymap.Matching(a.keys, sym, mods) {
 			a.do(m)
 			return
 		}

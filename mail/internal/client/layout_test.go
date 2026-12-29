@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
@@ -121,7 +122,7 @@ func TestTheWindowStacksTheReaderUnderTheListWhenNarrowAndSwitchesBackKeepingEac
 	if rb := hs.bounds(read); rb.W < r.reader {
 		t.Errorf("with the list dragged to the far side the reader is %d wide, under its %d", rb.W, r.reader)
 	}
-	hs.run(func() { wideList.SetPosition(hs.c.cfg.px(listW) + 60) })
+	hs.run(func() { wideList.SetPosition(hs.c.cfg.Px(listW) + 60) })
 	for _, step := range []struct {
 		w    int
 		want layout
@@ -152,11 +153,11 @@ func TestTheWindowStacksTheReaderUnderTheListWhenNarrowAndSwitchesBackKeepingEac
 		split *widget.Paned
 		at    int
 	}{
-		{1440, wideLayout, wideList, hs.c.cfg.px(listW) + 60},
+		{1440, wideLayout, wideList, hs.c.cfg.Px(listW) + 60},
 		{970, stackedLayout, stackedList, 300},
 		{600, narrowLayout, narrowList, 250},
 		{970, stackedLayout, stackedList, 300},
-		{1440, wideLayout, wideList, hs.c.cfg.px(listW) + 60},
+		{1440, wideLayout, wideList, hs.c.cfg.Px(listW) + 60},
 	} {
 		if got := hs.resize(step.w, 900); got != step.want {
 			t.Fatalf("at %d the window is %v, want %v", step.w, got, step.want)
@@ -195,7 +196,7 @@ func (hs *harness) sidebarButton(t *testing.T, key string) *widget.Button {
 	return b
 }
 
-func recalled(t *testing.T, m Memory) Sidebar {
+func recalled(t *testing.T, m remember.Memory[Remembered]) Sidebar {
 	t.Helper()
 	r, err := m.Recall()
 	if err != nil {
@@ -245,7 +246,7 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 	again.resize(1440, 900)
 	var visible bool
 	again.run(func() {
-		visible = widget.IsVisible(again.c.side.root) && again.c.side.root.Bounds().W == again.c.cfg.px(sidebarW)
+		visible = widget.IsVisible(again.c.side.root) && again.c.side.root.Bounds().W == again.c.cfg.Px(sidebarW)
 	})
 	if !visible {
 		t.Error("after a restart the sidebar shown before is hidden")
@@ -324,14 +325,14 @@ func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T)
 		write     func(path string) error
 	}{
 		{"missing", "no such file or directory", func(string) error { return nil }},
-		{"not JSON", "unexpected end of JSON input", func(path string) error { return os.WriteFile(path, []byte("{"), stateFileMode) }},
+		{"not JSON", "unexpected end of JSON input", func(path string) error { return os.WriteFile(path, []byte("{"), remember.FileMode) }},
 		{"no such period", `"tomorrow"`, func(path string) error {
-			return os.WriteFile(path, []byte(`{"sidebar":"shown","filter":{"period":"tomorrow"}}`), stateFileMode)
+			return os.WriteFile(path, []byte(`{"sidebar":"shown","filter":{"period":"tomorrow"}}`), remember.FileMode)
 		}},
-		{"a directory", "is a directory", func(path string) error { return os.Mkdir(path, stateDirMode) }},
+		{"a directory", "is a directory", func(path string) error { return os.Mkdir(path, remember.DirMode) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			memory := StateIn(t.TempDir())
+			memory := remember.In[Remembered](t.TempDir())
 			if err := c.write(memory.Path); err != nil {
 				t.Fatal(err)
 			}
@@ -347,7 +348,7 @@ func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T)
 			if visible || !reflect.DeepEqual(first, Remembered{Opened: placeOf(Unified())}) || len(hs.chosen()) != 0 {
 				t.Errorf("the window starts with the sidebar shown %t, %+v and the filters %q chosen; want it as the first time", visible, first, hs.chosen())
 			}
-			if at, want := hs.dividers()[1].Position(), hs.c.cfg.px(listW); at != want {
+			if at, want := hs.dividers()[1].Position(), hs.c.cfg.Px(listW); at != want {
 				t.Errorf("the list divider stands at %d, want %d", at, want)
 			}
 			logged := hs.logged.String()
@@ -452,7 +453,7 @@ func TestTheLayoutThresholdsScaleWithTheDesktop(t *testing.T) {
 	if two != (room{sidebar: 2 * one.sidebar, list: 2 * one.list, reader: 2 * one.reader, slack: 2 * one.slack}) {
 		t.Errorf("at scale 2 the room is %+v, want twice %+v", two, one)
 	}
-	if one.reader <= 0 || one.reader >= (Config{Scale: 1}).space(measure) {
+	if one.reader <= 0 || one.reader >= (Config{Scale: 1}).Space(measure) {
 		t.Errorf("the reader reads in %d px, want a width under its measure", one.reader)
 	}
 }
@@ -478,7 +479,7 @@ func TestTheMessageBeingWrittenKeepsItsTextsLeastHeightTheReaderGivingRoomFirst(
 			hs.key(nil, 'n', app.ModCtrl)
 			v := hs.composing(t)
 			hs.resize(c.w, c.h)
-			least := hs.c.cfg.space(leastText)
+			least := hs.c.cfg.Space(leastText)
 			if got := hs.bounds(v.pane).H; got < least {
 				t.Errorf("the text is %d high, under its least %d", got, least)
 			}
@@ -486,7 +487,7 @@ func TestTheMessageBeingWrittenKeepsItsTextsLeastHeightTheReaderGivingRoomFirst(
 			var readerLeast int
 			hs.run(func() { readerLeast = read.Measure(widget.Column, widget.Unknown).Min })
 			rb, lb, slot := hs.bounds(read), hs.bounds(list), hs.bounds(hs.c.readerSlot)
-			if lb.H < hs.c.cfg.px(stackedListH) && rb.H > readerLeast {
+			if lb.H < hs.c.cfg.Px(stackedListH) && rb.H > readerLeast {
 				t.Errorf("the list gave up room, %d high, while the reader kept %d above its least %d", lb.H, rb.H, readerLeast)
 			}
 			if c.roomy && rb.H < slot.H*composeReaderShare/100-1 {

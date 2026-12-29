@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -10,33 +11,6 @@ import (
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-type boundAction struct {
-	c  *Client
-	a  action
-	at widget.Widget
-}
-
-func (b boundAction) Name() string { return b.a.name }
-
-func (b boundAction) Enabled() bool { return b.a.appliesTo(b.c, b.at) }
-
-func (b boundAction) Activate() { b.a.run(b.c, b.at) }
-
-func (b boundAction) Subscribe(func()) (cancel func()) { return func() {} }
-
-func (c *Client) actionItems(at widget.Widget, groups ...[]action) []widget.MenuItem {
-	var items []widget.MenuItem
-	for i, g := range groups {
-		if i > 0 {
-			items = append(items, widget.MenuSeparator())
-		}
-		for _, a := range g {
-			items = append(items, widget.ActionItem(a.title(), boundAction{c: c, a: a, at: at}))
-		}
-	}
-	return items
-}
 
 func (c *Client) rowMenu(list *widget.List, groups ...[]action) *widget.ContextMenu {
 	list.OnPointer = func(row int, e widget.PointerEvent) bool {
@@ -51,7 +25,7 @@ func (c *Client) rowMenu(list *widget.List, groups ...[]action) *widget.ContextM
 		}
 		return false
 	}
-	return widget.NewContextMenu(c.cfg.Font, list, c.actionItems(list, groups...)...)
+	return widget.NewContextMenu(c.cfg.Font, list, keymap.Items(locale.T(), c, list, groups...)...)
 }
 
 func (cfg Config) copy(content transfer.Content) {

@@ -43,8 +43,8 @@ func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 	}
 	var n int
 	for _, s := range keySections {
-		for _, a := range s.actions {
-			n += len(a.keys)
+		for _, a := range s.Actions {
+			n += len(a.Keys)
 		}
 	}
 	if len(listed) != n {
@@ -96,7 +96,7 @@ func TestNewMessageIsAToolbarIconButtonSetApartFromTheSearchField(t *testing.T) 
 			t.Errorf("the New Message button is %dx%d, want the toolbar's %dx%d", got.W, got.H, want.W, want.H)
 		}
 		search := hs.c.messages.search.Bounds()
-		if got, want := compose.Bounds().X-(search.X+search.W), hs.c.cfg.space(tokens.SpaceSM); got != want {
+		if got, want := compose.Bounds().X-(search.X+search.W), hs.c.cfg.Space(tokens.SpaceSM); got != want {
 			t.Errorf("New Message sits %dpx right of the search field, want %dpx", got, want)
 		}
 	})

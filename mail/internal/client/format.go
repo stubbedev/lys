@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -34,10 +35,10 @@ type kindTool struct {
 }
 
 var (
-	boldKeys      = composerAction{"mail-format-bold", []chord{ctrl('b')}, func(m *composer) { m.toggleMarks(richtext.Bold) }}
-	italicKeys    = composerAction{"mail-format-italic", []chord{ctrl('i')}, func(m *composer) { m.toggleMarks(richtext.Italic) }}
-	underlineKeys = composerAction{"mail-format-underline", []chord{ctrl('u')}, func(m *composer) { m.toggleMarks(richtext.Underline) }}
-	linkKeys      = composerAction{"mail-format-link", []chord{ctrl('k')}, (*composer).askLink}
+	boldKeys      = composerAction{"mail-format-bold", []keymap.Chord{keymap.Ctrl('b')}, func(m *composer) { m.toggleMarks(richtext.Bold) }}
+	italicKeys    = composerAction{"mail-format-italic", []keymap.Chord{keymap.Ctrl('i')}, func(m *composer) { m.toggleMarks(richtext.Italic) }}
+	underlineKeys = composerAction{"mail-format-underline", []keymap.Chord{keymap.Ctrl('u')}, func(m *composer) { m.toggleMarks(richtext.Underline) }}
+	linkKeys      = composerAction{"mail-format-link", []keymap.Chord{keymap.Ctrl('k')}, (*composer).askLink}
 )
 
 var markTools = [...]markTool{
@@ -130,7 +131,7 @@ func (m *composer) toolButton(content widget.Widget, tip string, do func()) *wid
 }
 
 func (m *composer) glyph(markup string) widget.Widget {
-	l := widget.NewRichLabel(m.cfg.face(styling.Body), markup, 0)
+	l := widget.NewRichLabel(m.cfg.Face(styling.Body), markup, 0)
 	l.SetVariants(m.variants())
 	return l
 }
@@ -139,7 +140,7 @@ func (m *composer) glyph(markup string) widget.Widget {
 func (m *composer) formatBar() *formatting {
 	t := locale.T()
 	f := &formatting{
-		bar:   widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0),
+		bar:   widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceXS), 0),
 		marks: make([]markToggle, len(markTools)),
 		kinds: make([]kindToggle, len(kindTools)),
 	}
@@ -149,17 +150,17 @@ func (m *composer) formatBar() *formatting {
 		f.marks[i] = markToggle{tool.mark, m.toolButton(m.glyph(tool.markup), tool.action.tooltip(), func() { tool.action.do(m) })}
 		f.bar.AppendAligned(f.marks[i], false, widget.AlignCenter)
 	}
-	f.link = m.toolButton(m.cfg.icon(linkIcon), linkKeys.tooltip(), m.askLink)
+	f.link = m.toolButton(m.cfg.Icon(linkIcon), linkKeys.tooltip(), m.askLink)
 	f.bar.AppendAligned(f.link, false, widget.AlignCenter)
 	for i, tool := range kindTools {
-		f.kinds[i] = kindToggle{tool.kind, m.toolButton(m.cfg.icon(tool.icon), t.Get(tool.tip), func() { m.text.ToggleKind(tool.kind) })}
+		f.kinds[i] = kindToggle{tool.kind, m.toolButton(m.cfg.Icon(tool.icon), t.Get(tool.tip), func() { m.text.ToggleKind(tool.kind) })}
 		f.bar.AppendAligned(f.kinds[i], false, widget.AlignCenter)
 	}
 	f.quote = m.toolButton(m.glyph("<b>“</b>"), t.Get("mail-format-quote"), m.text.ToggleQuote)
 	f.bar.AppendAligned(f.quote, false, widget.AlignCenter)
-	f.picture = m.toolAction(m.cfg.icon(pictureIcon), t.Get("mail-format-picture"), m.choosePictures)
+	f.picture = m.toolAction(m.cfg.Icon(pictureIcon), t.Get("mail-format-picture"), m.choosePictures)
 	f.bar.AppendAligned(f.picture, false, widget.AlignCenter)
-	f.attach = m.toolAction(m.cfg.icon(attachIcon), t.Get("mail-format-picture-attach"), m.attachSelected)
+	f.attach = m.toolAction(m.cfg.Icon(attachIcon), t.Get("mail-format-picture-attach"), m.attachSelected)
 	f.bar.AppendAligned(f.attach, false, widget.AlignCenter)
 	f.linkRow = m.newLinkRow()
 	return f
@@ -179,8 +180,8 @@ func (m *composer) toolAction(content widget.Widget, tip string, do func()) *wid
 
 func (m *composer) newLinkRow() *linkRow {
 	t := locale.T()
-	body := m.cfg.face(styling.Body)
-	r := &linkRow{Box: widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0), apply: m.applyLink, dismiss: m.closeLink}
+	body := m.cfg.Face(styling.Body)
+	r := &linkRow{Box: widget.NewBox(widget.Row, m.cfg.Space(tokens.SpaceSM), 0), apply: m.applyLink, dismiss: m.closeLink}
 	r.AddClass("mail-compose-row", "mail-compose-link")
 	r.SetPadding(m.rowPadding())
 	label := widget.NewLabel(body, t.Get("mail-format-link-address"), 0)
@@ -190,7 +191,7 @@ func (m *composer) newLinkRow() *linkRow {
 	r.entry.SetAccessibleName(t.Get("mail-format-link-address"))
 	r.entry.SetPlaceholder(t.Get("mail-format-link-placeholder"))
 	r.entry.OnChanged = func(string) { r.problem.SetText("") }
-	r.problem = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
+	r.problem = widget.NewLabel(m.cfg.Face(styling.Caption), "", 0)
 	r.problem.AddClass("mail-compose-link-problem")
 	apply := widget.NewButton(widget.NewLabel(body, t.Get("mail-format-link-apply"), 0), 0, 0)
 	apply.AddClass(css.SuggestedAction)

@@ -208,13 +208,3 @@ mail-header-cc = Cc: { $who }
 mail-header-reading = De { $who }, { $subject }, { $when }
 mail-close = Fechar
 
-mail-key-ctrl = Ctrl
-mail-key-shift = Shift
-mail-key-alt = Alt
-mail-key-super = Super
-mail-key-delete = Delete
-mail-key-enter = Enter
-mail-key-escape = Esc
-mail-key-space = Espaço
-mail-key-left = Esquerda
-mail-key-right = Direita

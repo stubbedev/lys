@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -214,7 +215,7 @@ func (c *Client) deleteForever() {
 
 func (c *Client) confirmDelete(p picked) {
 	t := locale.T()
-	c.cfg.Host.Confirm(Confirmation{
+	c.cfg.Host.Confirm(apphost.Confirmation{
 		Title: t.Get("mail-delete-title", i18n.Int("count", int64(len(p.ids)))), Body: t.Get("mail-delete-body"), Verb: t.Get("mail-delete"),
 		Yes: func() {
 			c.messages.away(p.ids)

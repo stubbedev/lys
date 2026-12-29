@@ -56,7 +56,7 @@ func titled(enabled bool, groups ...[]action) []menuEntry {
 			out = append(out, menuEntry{menuRule, false})
 		}
 		for _, a := range g {
-			out = append(out, menuEntry{a.title(), enabled})
+			out = append(out, menuEntry{a.Title(locale.T()), enabled})
 		}
 	}
 	return out
@@ -175,12 +175,12 @@ func TestARightClickOnAMessagePicksItAndItsMenuRunsTheToolbarsActionsOnIt(t *tes
 	if got := hs.selected(list); got != 2 {
 		t.Fatalf("the right click left row %d picked, want 2", got)
 	}
-	hs.pick(t, items, flagAction.title())
+	hs.pick(t, items, flagAction.Title(locale.T()))
 	if got := hs.mail.called("Flag"); !slices.Equal(got, []string{"Flag [2] true"}) {
 		t.Fatalf("flagging from the menu asked %q", got)
 	}
 	items = m.rightClickRow(t, list, 0)
-	hs.pick(t, items, replyAction.title())
+	hs.pick(t, items, replyAction.Title(locale.T()))
 	if v := hs.composing(t); v.heading == nil {
 		t.Fatal("replying from the menu wrote nothing")
 	}
@@ -203,7 +203,7 @@ func TestAMessageMenuDisablesWhatDoesNotApply(t *testing.T) {
 	hs.pickSource(t, FolderOf("work", "Archive"))
 	items := m.rightClickRow(t, hs.c.messages.list, 0)
 	for _, e := range entries(items) {
-		if want := e.label != menuRule && e.label != archiveAction.title(); e.enabled != want {
+		if want := e.label != menuRule && e.label != archiveAction.Title(locale.T()); e.enabled != want {
 			t.Errorf("in the archive the entry %q is enabled %t", e.label, e.enabled)
 		}
 	}
@@ -228,7 +228,7 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	side := hs.c.side.list
 	lists := rowOf(hs.c.side.rows, FolderOf("work", "Lists"))
 	items := m.rightClickRow(t, side, lists)
-	want := []menuEntry{{syncAction.title(), true}, {composeAction.title(), true}, {menuRule, false}, {showFoldersAction.title(), false}, {hideFoldersAction.title(), false}}
+	want := []menuEntry{{syncAction.Title(locale.T()), true}, {composeAction.Title(locale.T()), true}, {menuRule, false}, {showFoldersAction.Title(locale.T()), false}, {hideFoldersAction.Title(locale.T()), false}}
 	if got := entries(items); !slices.Equal(got, want) {
 		t.Fatalf("a folder's menu is %v, want %v", got, want)
 	}
@@ -237,7 +237,7 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	if src != FolderOf("work", "Lists") {
 		t.Fatalf("the right click opened %+v", src)
 	}
-	hs.pick(t, items, syncAction.title())
+	hs.pick(t, items, syncAction.Title(locale.T()))
 	if got := hs.mail.called("Sync"); !slices.Equal(got, []string{"Sync work"}) {
 		t.Fatalf("checking the folder for mail asked %q", got)
 	}
@@ -247,7 +247,7 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	if got := entries(items); !slices.Equal(got, want) {
 		t.Fatalf("an unfolded account's menu is %v, want %v", got, want)
 	}
-	hs.pick(t, items, hideFoldersAction.title())
+	hs.pick(t, items, hideFoldersAction.Title(locale.T()))
 	var folded bool
 	hs.run(func() { folded = hs.c.side.folded["work"] })
 	if !folded || slices.Contains(hs.sideLabels(), "Lists") {

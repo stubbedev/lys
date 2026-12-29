@@ -192,7 +192,7 @@ func (m *composer) attachSelected() {
 // the text as p, which shows its name meanwhile and where they do not
 // decode.
 func (m *composer) showPixels(a *attached, p richtext.Picture) {
-	shown, side, files, mail := *a, m.cfg.px(pictureSide), m.cfg.Files, m.cfg.Mail
+	shown, side, files, mail := *a, m.cfg.Px(pictureSide), m.cfg.Files, m.cfg.Mail
 	off(m, func(ctx context.Context) (image.Image, error) {
 		data, err := shown.content(ctx, files, mail)
 		if err != nil {
@@ -245,7 +245,7 @@ type textDrop struct {
 func (m *composer) newTextDrop() *textDrop {
 	s := widget.NewScroll(m.text)
 	s.VerticalOnly, s.FillX, s.FillY = true, true, true
-	s.SetSizeRequest(0, m.cfg.space(leastText))
+	s.SetSizeRequest(0, m.cfg.Space(leastText))
 	return &textDrop{Scroll: s, mark: s, dropped: func(paths []string, at widget.Point) {
 		m.text.CaretTo(at)
 		m.placePictures(paths)

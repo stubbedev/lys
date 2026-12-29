@@ -4,6 +4,8 @@ import (
 	"cmp"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -28,7 +30,7 @@ const (
 type room struct{ sidebar, list, reader, slack int }
 
 func (cfg Config) room() room {
-	return room{sidebar: cfg.px(sidebarW), list: cfg.px(listW), reader: cfg.space(leastMeasure), slack: cfg.space(tokens.SpaceXL)}
+	return room{sidebar: cfg.Px(sidebarW), list: cfg.Px(listW), reader: cfg.Space(leastMeasure), slack: cfg.Space(tokens.SpaceXL)}
 }
 
 // need is the least width l keeps each of its panes readable in, the
@@ -71,33 +73,17 @@ type panes struct {
 	// overlay holds the sidebar over the list in the narrow layout,
 	// over scrim; overlaid is whether they show.
 	overlay  *widget.Box
-	scrim    *scrim
+	scrim    *widgets.Scrim
 	overlaid bool
 	room     room
 	sidebar  Sidebar
 }
 
-// scrim covers the list behind the sidebar opened over it; a click on
-// it closes the sidebar.
-type scrim struct {
-	*widget.Box
-	click func()
-}
-
-func (s *scrim) HitTest(at widget.Point) widget.Widget {
-	if s.Bounds().Contains(at.X, at.Y) {
-		return s
-	}
-	return nil
-}
-
-func (s *scrim) ClickAt(widget.Point) { s.click() }
-
 func (p *panes) divider(axis widget.Axis, start, end widget.Widget, size func(*Panes) *int, initial int) *widget.Paned {
-	cfg := p.c.cfg
+	cfg, panes := p.c.cfg, p.c.remembered.Value().Panes
 	d := widget.NewPaned(axis, start, end)
-	d.SetPosition(cfg.px(cmp.Or(*size(&p.c.remembered.Panes), initial)))
-	d.OnMoved = func() { p.c.keep(func(r *Remembered) { *size(&r.Panes) = cfg.unscaled(d.Position()) }) }
+	d.SetPosition(cfg.Px(cmp.Or(*size(&panes), initial)))
+	d.OnMoved = func() { p.c.remembered.Change(func(r *Remembered) { *size(&r.Panes) = cfg.Unscaled(d.Position()) }) }
 	return d
 }
 
@@ -110,10 +96,9 @@ func newPanes(c *Client, sidebar Sidebar) *panes {
 	floor.Append(read, true)
 	p.overlay = widget.NewBox(widget.Column, 0, 0)
 	p.overlay.AddClass("mail-sidebar-overlay")
-	p.overlay.SetSizeRequest(cfg.px(sidebarW), 0)
+	p.overlay.SetSizeRequest(cfg.Px(sidebarW), 0)
 	p.overlay.Append(side, true)
-	p.scrim = &scrim{Box: widget.NewBox(widget.Column, 0, 0), click: p.close}
-	p.scrim.AddClass("mail-sidebar-scrim")
+	p.scrim = widgets.NewScrim("mail-sidebar-scrim", p.close)
 	beside := p.divider(widget.Row, list, floor, func(s *Panes) *int { return &s.WideList }, listW)
 	above := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.StackedList }, stackedListH)
 	narrowAbove := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.NarrowList }, stackedListH)
@@ -128,7 +113,7 @@ func newPanes(c *Client, sidebar Sidebar) *panes {
 		stackedLayout: stackedSide,
 		narrowLayout:  narrow,
 	}, side, list, read)
-	p.adaptive.SetMinimumWidth(cfg.px(listW / 2))
+	p.adaptive.SetMinimumWidth(cfg.Px(listW / 2))
 	p.show(wideLayout)
 	return p
 }
@@ -160,7 +145,7 @@ func (p *panes) show(l layout) {
 	if p.sidebarShows(l) {
 		key = "mail-sidebar-hide"
 	}
-	tip := shortcutTip(locale.T().Get(key), sidebarKeys)
+	tip := keymap.Tip(locale.T().Get(key), sidebarKeys)
 	b := p.c.messages.sidebarToggle
 	b.SetTooltip(tip)
 	b.SetAccessibleName(tip)
@@ -180,7 +165,7 @@ func (p *panes) toggle(focused widget.Widget) {
 		return
 	}
 	p.sidebar = p.sidebar.flipped()
-	p.c.keep(func(r *Remembered) { r.Sidebar = p.sidebar })
+	p.c.remembered.Change(func(r *Remembered) { r.Sidebar = p.sidebar })
 	if p.sidebar == SidebarHidden && focused != nil && widget.DescendsFrom(focused, p.c.side.root) {
 		p.c.focus(p.c.messages.list)
 	}

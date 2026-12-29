@@ -1,0 +1,11 @@
+key-ctrl = Ctrl
+key-shift = Mayús
+key-alt = Alt
+key-super = Súper
+key-delete = Supr
+key-enter = Intro
+key-escape = Esc
+key-space = Espacio
+key-left = Izquierda
+key-right = Derecha
+key-tab = Tab

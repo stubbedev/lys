@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -33,10 +34,10 @@ const (
 
 var periodNames = [...]string{anyTime: "any", today: "today", lastWeek: "week", older: "older"}
 
-func (p period) MarshalText() ([]byte, error) { return enumText(p, periodNames[:], "the period") }
+func (p period) MarshalText() ([]byte, error) { return remember.Text(p, periodNames[:], "the period") }
 
 func (p *period) UnmarshalText(text []byte) error {
-	return parseEnum(text, periodNames[:], "the period", p)
+	return remember.Parse(text, periodNames[:], "the period", p)
 }
 
 type readFilter mailapi.ReadState
@@ -44,11 +45,11 @@ type readFilter mailapi.ReadState
 var readNames = [...]string{mailapi.ReadAny: "any", mailapi.ReadUnread: "unread", mailapi.ReadSeen: "read"}
 
 func (r readFilter) MarshalText() ([]byte, error) {
-	return enumText(r, readNames[:], "the read state")
+	return remember.Text(r, readNames[:], "the read state")
 }
 
 func (r *readFilter) UnmarshalText(text []byte) error {
-	return parseEnum(text, readNames[:], "the read state", r)
+	return remember.Parse(text, readNames[:], "the read state", r)
 }
 
 type listFilter struct {
@@ -131,14 +132,14 @@ type filterBar struct {
 func newFilterBar(c *Client, cur listFilter, changed func(f listFilter)) *filterBar {
 	cfg := c.cfg
 	b := &filterBar{cur: cur, changed: changed, toggles: make([]*widget.ToggleButton, 0, len(filterChoices))}
-	flow := widget.NewWrapBox(cfg.space(tokens.SpaceSM), cfg.space(tokens.Space2XS), widget.JustifyStart)
+	flow := widget.NewWrapBox(cfg.Space(tokens.SpaceSM), cfg.Space(tokens.Space2XS), widget.JustifyStart)
 	b.root = widget.NewBox(widget.Column, 0, 0)
 	b.root.AddClass("mail-filters")
 	b.root.SetAccessibleName(locale.T().Get("mail-filters"))
-	b.root.SetPadding(render.Insets{Left: cfg.space(tokens.SpaceSM), Right: cfg.space(tokens.SpaceSM), Bottom: cfg.space(tokens.SpaceXS)})
+	b.root.SetPadding(render.Insets{Left: cfg.Space(tokens.SpaceSM), Right: cfg.Space(tokens.SpaceSM), Bottom: cfg.Space(tokens.SpaceXS)})
 	b.root.Append(flow, false)
 	for _, g := range filterGroups {
-		group := widget.NewBox(widget.Row, cfg.space(tokens.Space2XS), 0)
+		group := widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
 		group.AddClass("mail-filter-group")
 		for _, ch := range g {
 			t := b.toggle(cfg, ch)
@@ -154,7 +155,7 @@ func newFilterBar(c *Client, cur listFilter, changed func(f listFilter)) *filter
 }
 
 func (b *filterBar) toggle(cfg Config, ch filterChoice) *widget.ToggleButton {
-	t := widget.NewToggleButton(cfg.icon(ch.icon), 0, 0)
+	t := widget.NewToggleButton(cfg.Icon(ch.icon), 0, 0)
 	t.AddClass(css.Ghost, css.Icon, css.Small, "mail-filter")
 	name := locale.T().Get(ch.name)
 	t.SetTooltip(name)

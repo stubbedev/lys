@@ -1,0 +1,171 @@
+// Package apphost is the window an application shows itself in, as its views
+// ask it for toasts, dialogs, popovers and the clipboard.
+package apphost
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+const (
+	shortcutsWidth  = 480
+	shortcutsHeight = 560
+	answerYes       = "yes"
+)
+
+// Labels are the names of the buttons a Host adds.
+type Labels struct{ Undo, Cancel, Close string }
+
+// Confirmation asks before what cannot be undone.
+type Confirmation struct {
+	Title, Body, Verb string
+	Yes               func()
+}
+
+// Host shows what a window's views ask for. Win is nil until the window opens;
+// Open opens it for a toast that comes before.
+type Host struct {
+	App    *app.Application
+	Win    *app.Window
+	Font   render.Font
+	Labels Labels
+	Open   func() error
+
+	work sync.WaitGroup
+}
+
+// Wait waits for what Spawn started.
+func (h *Host) Wait() { h.work.Wait() }
+
+// Invoke runs fn on the UI loop.
+func (h *Host) Invoke(fn func()) { h.App.Invoke(fn) }
+
+// Spawn runs fn beside the UI loop.
+func (h *Host) Spawn(fn func()) { h.work.Go(fn) }
+
+// After runs fn on the loop once d went by, unless stop came first.
+func (h *Host) After(d time.Duration, fn func()) (stop func()) {
+	t := time.AfterFunc(d, func() { h.App.Invoke(fn) })
+	return func() { t.Stop() }
+}
+
+// Focus gives w the keyboard.
+func (h *Host) Focus(w widget.Widget) error { return h.Win.SetFocus(w) }
+
+// SetTitle names the window.
+func (h *Host) SetTitle(title string) { h.Win.SetTitle(title) }
+
+// Toast tells of something done, with a button to undo it unless undo is nil.
+func (h *Host) Toast(text string, undo func()) { h.Offer(text, h.Labels.Undo, undo) }
+
+// Offer tells text, with a button of label that does something about it
+// unless do is nil.
+func (h *Host) Offer(text, label string, do func()) {
+	if h.Win == nil {
+		if err := h.Open(); err != nil {
+			log.Printf("%v; %s", err, text)
+			return
+		}
+	}
+	toast, err := h.App.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.Win, CloseOnPress: true})
+	if err != nil {
+		log.Printf("toast %q: %v", text, err)
+		return
+	}
+	if do != nil {
+		toast.SetAction(label, do)
+	}
+}
+
+func (h *Host) dialog(cfg app.DialogConfig) {
+	cfg.Modal = true
+	if _, err := h.App.NewDialog(h.Win, cfg); err != nil {
+		log.Printf("dialog %q: %v", cfg.Title, err)
+	}
+}
+
+func (h *Host) cancel() app.DialogButton {
+	return app.DialogButton{Label: h.Labels.Cancel, Response: app.ResponseCancel, Role: app.ButtonRoleCancel}
+}
+
+// Confirm asks q.
+func (h *Host) Confirm(q Confirmation) {
+	h.dialog(app.DialogConfig{
+		Title: q.Title, Description: q.Body, DefaultResponse: app.ResponseCancel, CancelResponse: app.ResponseCancel,
+		Buttons: []app.DialogButton{h.cancel(), {Label: q.Verb, Response: answerYes, Appearance: app.AppearanceDestructive}},
+		OnResponse: func(response string) {
+			if response == answerYes {
+				q.Yes()
+			}
+		},
+	})
+}
+
+// Choose asks for one of options.
+func (h *Host) Choose(title string, options []string, chose func(i int)) {
+	buttons := make([]app.DialogButton, 0, len(options)+1)
+	buttons = append(buttons, h.cancel())
+	for i, o := range options {
+		buttons = append(buttons, app.DialogButton{Label: o, Response: strconv.Itoa(i)})
+	}
+	h.dialog(app.DialogConfig{
+		Title: title, CancelResponse: app.ResponseCancel, Buttons: buttons,
+		OnResponse: func(response string) {
+			if i, err := strconv.Atoi(response); err == nil && i >= 0 && i < len(options) {
+				chose(i)
+			}
+		},
+	})
+}
+
+// Shortcuts lists the window's keys.
+func (h *Host) Shortcuts(title string, sections []widget.ShortcutSection) {
+	h.dialog(app.DialogConfig{
+		Title: title, Width: shortcutsWidth, Height: shortcutsHeight, Content: widget.NewShortcutsView(h.Font, sections),
+		CancelResponse: app.ResponseCancel,
+		Buttons:        []app.DialogButton{{Label: h.Labels.Close, Response: app.ResponseCancel, Role: app.ButtonRoleCancel}},
+	})
+}
+
+// OpenURI opens uri in the application for it.
+func (h *Host) OpenURI(uri string) {
+	h.App.OpenURL(uri, func(err error) {
+		if err != nil {
+			log.Printf("open %s: %v", uri, err)
+		}
+	})
+}
+
+// ChooseFiles asks for files to read.
+func (h *Host) ChooseFiles(title string, chose func(paths []string)) {
+	if err := h.App.OpenFilesDialog(h.Win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
+		log.Printf("choose files: %v", err)
+	}
+}
+
+// CloseWindow closes the window.
+func (h *Host) CloseWindow() { h.Win.Close() }
+
+// Copy puts content on the clipboard.
+func (h *Host) Copy(content transfer.Content) error { return h.App.Clipboard().Write(content) }
+
+// Popover opens one of the window.
+func (h *Host) Popover(cfg app.PopoverConfig) (dismiss func(), err error) {
+	if h.Win == nil {
+		return nil, errors.New("popover: the window is not open")
+	}
+	pop, err := h.App.OpenPopover(h.Win, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("popover: %w", err)
+	}
+	return pop.Dismiss, nil
+}

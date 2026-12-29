@@ -20,7 +20,9 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -293,7 +295,7 @@ type harness struct {
 	title        string
 	toasts       []string
 	undo         func()
-	asked        []Confirmation
+	asked        []apphost.Confirmation
 	choice       *choice
 	sheets       []shortcutSheet
 	opened       []string
@@ -328,15 +330,15 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 
 // newHarnessIn is a harness in the default style whose window
 // remembers in memory.
-func newHarnessIn(t *testing.T, mail *fakeMail, memory Memory) *harness {
+func newHarnessIn(t *testing.T, mail *fakeMail, memory remember.Memory[Remembered]) *harness {
 	t.Helper()
 	return newHarnessRemembering(t, mail, func(*config.StylingConfig) {}, memory)
 }
 
 // remembering is a state file remembering r.
-func remembering(t *testing.T, r Remembered) StateFile {
+func remembering(t *testing.T, r Remembered) remember.File[Remembered] {
 	t.Helper()
-	m := StateIn(t.TempDir())
+	m := remember.In[Remembered](t.TempDir())
 	if err := m.Keep(r); err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +346,7 @@ func remembering(t *testing.T, r Remembered) StateFile {
 }
 
 // newHarnessRemembering is a harness whose window remembers in memory.
-func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.StylingConfig), memory Memory) *harness {
+func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.StylingConfig), memory remember.Memory[Remembered]) *harness {
 	t.Helper()
 	shelved, err := shelf.Open(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
@@ -445,7 +447,7 @@ func (hs *harness) Toast(text string, undo func()) {
 	hs.undo = undo
 }
 
-func (hs *harness) Confirm(q Confirmation) { hs.asked = append(hs.asked, q) }
+func (hs *harness) Confirm(q apphost.Confirmation) { hs.asked = append(hs.asked, q) }
 
 func (hs *harness) Choose(title string, options []string, chose func(int)) {
 	hs.choice = &choice{title: title, options: options, chose: chose}

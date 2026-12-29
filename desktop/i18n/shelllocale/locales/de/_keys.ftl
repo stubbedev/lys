@@ -1,0 +1,11 @@
+key-ctrl = Strg
+key-shift = Umschalt
+key-alt = Alt
+key-super = Super
+key-delete = Entf
+key-enter = Eingabe
+key-escape = Esc
+key-space = Leertaste
+key-left = Links
+key-right = Rechts
+key-tab = Tab

@@ -90,8 +90,8 @@ func newSidebar(c *Client, folded []string) *sidebar {
 	}
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.AddClass("mail-sidebar")
-	s.root.SetSizeRequest(c.cfg.px(sidebarW/2), 0)
-	s.root.SetPadding(render.Insets{Top: c.cfg.space(tokens.SpaceXS), Bottom: c.cfg.space(tokens.SpaceXS)})
+	s.root.SetSizeRequest(c.cfg.Px(sidebarW/2), 0)
+	s.root.SetPadding(render.Insets{Top: c.cfg.Space(tokens.SpaceXS), Bottom: c.cfg.Space(tokens.SpaceXS)})
 	s.root.Append(scrolledList(s.list, c.rowMenu(s.list,
 		[]action{syncAction, composeAction},
 		[]action{showFoldersAction, hideFoldersAction},
@@ -143,7 +143,7 @@ func (l *sideLine) ClickAt(p widget.Point) {
 func (s *sidebar) row(row sideRow) widget.Widget {
 	cfg := s.c.cfg
 	text, icon := s.label(row)
-	pad := cfg.space(tokens.SpaceSM)
+	pad := cfg.Space(tokens.SpaceSM)
 	line := widget.NewBox(widget.Row, pad, 0)
 	parts := []string{text}
 	var targets []target
@@ -153,22 +153,22 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		line.AppendAligned(fold, false, widget.AlignCenter)
 		targets = append(targets, target{at: fold, do: func() { s.fold(row.account.ID, !row.folded) }})
 	case sideFolder:
-		line.AppendAligned(widget.NewSpacer(row.depth*cfg.space(tokens.SpaceMD), 0), false, widget.AlignCenter)
-		line.AppendAligned(cfg.icon(icon), false, widget.AlignCenter)
+		line.AppendAligned(widget.NewSpacer(row.depth*cfg.Space(tokens.SpaceMD), 0), false, widget.AlignCenter)
+		line.AppendAligned(cfg.Icon(icon), false, widget.AlignCenter)
 	default:
-		line.AppendAligned(cfg.icon(icon), false, widget.AlignCenter)
+		line.AppendAligned(cfg.Icon(icon), false, widget.AlignCenter)
 	}
-	name := widget.NewLabel(cfg.face(styling.Body), text, 0)
+	name := widget.NewLabel(cfg.Face(styling.Body), text, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	line.AppendAligned(name, true, widget.AlignCenter)
-	box := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
+	box := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
 	box.SetPadding(render.Insets{Top: pad / 2, Right: pad, Bottom: pad / 2, Left: pad})
 	box.AddClass("mail-folder")
 	box.Append(line, false)
 	if row.kind == sideAccount {
 		box.InsertAt(0, widget.NewSpacer(0, 0), true)
 		box.AddClass("mail-account")
-		name.SetSizePx(cfg.face(styling.Caption).Px)
+		name.SetSizePx(cfg.Face(styling.Caption).Px)
 		name.AddClass(css.CaptionHeading, css.DimLabel)
 		if state, ok := accountStates[row.account.State]; ok {
 			mark := s.state(row.account, state)
@@ -179,7 +179,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 				parts = append(parts, row.account.Error)
 			}
 			if row.explained && row.account.Error != "" {
-				reason := widget.NewLabel(cfg.face(styling.Caption), row.account.Error, 0)
+				reason := widget.NewLabel(cfg.Face(styling.Caption), row.account.Error, 0)
 				reason.SetWrap(true)
 				reason.AddClass(css.Caption, css.DimLabel, "mail-account-reason")
 				box.Append(reason, false)
@@ -190,7 +190,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		name.AddClass(css.Heading)
 	}
 	if row.unread > 0 {
-		count := widget.NewLabel(cfg.face(styling.Caption), shelllocale.Desktop().Integer(int64(row.unread)), 0)
+		count := widget.NewLabel(cfg.Face(styling.Caption), shelllocale.Desktop().Integer(int64(row.unread)), 0)
 		count.SetWidthChars(countChars)
 		count.SetAlignment(render.AlignEnd)
 		count.AddClass("mail-unread-count", css.Caption, css.Numeric)
@@ -206,9 +206,9 @@ func (s *sidebar) folder(row sideRow) *widget.Icon {
 	if row.folded {
 		a = showFoldersAction
 	}
-	i := s.c.cfg.icon(a.icon)
+	i := s.c.cfg.Icon(a.Icon)
 	i.AddClass("mail-account-folder")
-	i.SetTooltip(a.title())
+	i.SetTooltip(a.Title(locale.T()))
 	return i
 }
 
@@ -221,7 +221,7 @@ func (s *sidebar) picked() (sideRow, bool) {
 }
 
 func (s *sidebar) state(a mailapi.Account, state accountState) *widget.Icon {
-	i := s.c.cfg.icon(state.icon)
+	i := s.c.cfg.Icon(state.icon)
 	i.AddClass("mail-account-state", string(a.State))
 	i.SetTooltip(locale.T().Get(state.name))
 	return i
@@ -241,7 +241,7 @@ func (s *sidebar) fold(account string, folded bool) {
 	} else {
 		delete(s.folded, account)
 	}
-	s.c.keep(func(r *Remembered) { r.Folded = slices.Sorted(maps.Keys(s.folded)) })
+	s.c.remembered.Change(func(r *Remembered) { r.Folded = slices.Sorted(maps.Keys(s.folded)) })
 	if folded && s.cur.Account() == account && s.cur != FolderOf(account, mailapi.Inbox) {
 		s.cur = FolderOf(account, mailapi.Inbox)
 		s.c.open(s.cur)

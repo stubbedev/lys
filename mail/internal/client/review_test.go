@@ -124,10 +124,10 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 					if c.want != wideLayout {
 						return
 					}
-					if got, want := hs.c.side.root.Bounds().W, hs.c.cfg.px(sidebarW); got != want {
+					if got, want := hs.c.side.root.Bounds().W, hs.c.cfg.Px(sidebarW); got != want {
 						t.Errorf("the sidebar is %d wide after a narrow first layout, want %d", got, want)
 					}
-					if got, want := hs.c.messages.root.Bounds().W, hs.c.cfg.px(listW); got != want {
+					if got, want := hs.c.messages.root.Bounds().W, hs.c.cfg.Px(listW); got != want {
 						t.Errorf("the message list is %d wide after a narrow first layout, want %d", got, want)
 					}
 				})
@@ -154,7 +154,7 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 				if got := hs.pictures(m); len(got) != 1 {
 					t.Fatalf("a picture dropped on the text shows %+v; toasts %q", got, hs.toasts)
 				}
-				least := hs.c.cfg.space(leastText)
+				least := hs.c.cfg.Space(leastText)
 				if got := hs.bounds(m.pane).H; got < least {
 					t.Errorf("with a picture in it the text is %d high, under its least %d", got, least)
 				}
@@ -215,7 +215,7 @@ func TestTheReaderHeadsALongMessageWholeAndCapsItsMeasure(t *testing.T) {
 						t.Errorf("%s is drawn flat, not as a button", name)
 					}
 				}
-				page, view, most := r.page.Bounds().W, r.view.Bounds().W, hs.c.cfg.space(measure)
+				page, view, most := r.page.Bounds().W, r.view.Bounds().W, hs.c.cfg.Space(measure)
 				if want := min(page, most); view != want {
 					t.Errorf("the text runs %d wide in a %d pane, want %d", view, page, want)
 				}

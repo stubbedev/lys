@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 func TestAStateFileRemembersTheWindowAndSaysNothingIsRememberedBeforeItWasWritten(t *testing.T) {
-	f := StateIn(filepath.Join(t.TempDir(), "state", mailapi.ClientProgram))
+	f := remember.In[Remembered](filepath.Join(t.TempDir(), "state", mailapi.ClientProgram))
 	got, err := f.Recall()
 	if !errors.Is(err, fs.ErrNotExist) || !reflect.DeepEqual(got, Remembered{}) {
 		t.Fatalf("with no file the window remembers %+v, %v; want nothing and an error saying the file does not exist", got, err)
@@ -45,8 +46,8 @@ func TestAStateFileRemembersTheWindowAndSaysNothingIsRememberedBeforeItWasWritte
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode := info.Mode().Perm(); mode != stateFileMode {
-		t.Errorf("the file is mode %v, want %v", mode, os.FileMode(stateFileMode))
+	if mode := info.Mode().Perm(); mode != remember.FileMode {
+		t.Errorf("the file is mode %v, want %v", mode, os.FileMode(remember.FileMode))
 	}
 	entries, err := os.ReadDir(filepath.Dir(f.Path))
 	if err != nil || len(entries) != 1 {
@@ -67,8 +68,8 @@ func TestAStateFileRefusesWhatItCannotRead(t *testing.T) {
 		"an unnamed folded account": `{"folded":["work",""]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := StateIn(t.TempDir())
-			if err := os.WriteFile(f.Path, []byte(body), stateFileMode); err != nil {
+			f := remember.In[Remembered](t.TempDir())
+			if err := os.WriteFile(f.Path, []byte(body), remember.FileMode); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := f.Recall(); err == nil || !strings.Contains(err.Error(), f.Path) || !reflect.DeepEqual(got, Remembered{}) {
@@ -86,8 +87,8 @@ func TestAStateFileRefusesWhatItCannotRead(t *testing.T) {
 			t.Errorf("a %s with no name was written", what)
 		}
 	}
-	f := StateFile{Path: filepath.Join(t.TempDir(), "file", stateName)}
-	if err := os.WriteFile(filepath.Dir(f.Path), nil, stateFileMode); err != nil {
+	f := remember.File[Remembered]{Path: filepath.Join(t.TempDir(), "file", remember.FileName)}
+	if err := os.WriteFile(filepath.Dir(f.Path), nil, remember.FileMode); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Keep(Remembered{Sidebar: SidebarShown}); err == nil || !strings.Contains(err.Error(), f.Path) {

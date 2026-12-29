@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/memory-go"
@@ -22,12 +20,13 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
@@ -37,7 +36,6 @@ import (
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -45,8 +43,6 @@ const (
 	windowWidth, windowHeight = 1200, 760
 	fontPx                    = 14
 	busTimeout                = 5 * time.Second
-	shortcutsWidth            = 480
-	shortcutsHeight           = 560
 )
 
 type Mode uint8
@@ -128,12 +124,13 @@ func Run(mode Mode, uri string) error {
 			log.Printf("mail: %v", err)
 		}
 	}()
-	h := &host{app: application, theme: theme}
-	defer h.work.Wait()
+	font := app.FontFallback(typeface)
+	h := &host{App: application, Font: font, Labels: apphost.Labels{
+		Undo: locale.T().Get("mail-undo"), Cancel: locale.T().Get("mail-cancel"), Close: locale.T().Get("mail-close"),
+	}}
+	defer h.Wait()
 	fonts := htmlview.DesktopFonts(func() config.GeneralConfig { return svc.Config().General }, log.Default())
 	src := preview.Sources{MIME: db, Fonts: fonts, Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener("")}
-	font := app.FontFallback(typeface)
-	h.font = font
 	scale := func() float64 { return float64(svc.Config().Styling.Scale) }
 	h.look = quicklook.New(quicklook.Deps{
 		Windows: quicklook.Of(application, theme.Sheet, h.output), Invoke: application.Invoke, Spawn: h.Spawn,
@@ -143,10 +140,10 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: StateIn(state), Random: rand.Reader,
+		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: remember.In[Remembered](state), Random: rand.Reader,
 	}}
 	defer w.close()
-	h.main = func() error { return w.show(func(*Client) {}, "") }
+	h.Open = func() error { return w.show(func(*Client) {}, "") }
 	w.release = application.Hold()
 	if err := w.start(mode, inv); err != nil {
 		return err
@@ -188,7 +185,7 @@ func (w *window) show(do func(*Client), token string) error {
 			return fmt.Errorf("mail: window: %w", err)
 		}
 		win.SetCloseRequest(c.Closing)
-		w.host.win, w.client = win, c
+		w.host.Win, w.client = win, c
 		if err := win.WhenPresented(func() { w.host.Spawn(w.warmFonts) }); err != nil {
 			return fmt.Errorf("mail: window: %w", err)
 		}
@@ -197,10 +194,10 @@ func (w *window) show(do func(*Client), token string) error {
 	}
 	do(w.client)
 	if token != "" {
-		w.host.win.Activate(token)
+		w.host.Win.Activate(token)
 		return nil
 	}
-	w.host.win.RequestAttention()
+	w.host.Win.RequestAttention()
 	return nil
 }
 
@@ -333,106 +330,19 @@ func follow(conn *dbus.Conn, w *window) (stop func()) {
 }
 
 type host struct {
-	app   *app.Application
-	win   *app.Window
-	look  *quicklook.QuickLook
-	work  sync.WaitGroup
-	theme *apptheme.Theme
-	font  render.Font
-	main  func() error
+	apphost.Host
+	look *quicklook.QuickLook
 }
-
-func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
-
-func (h *host) Spawn(fn func()) { h.work.Go(fn) }
-
-func (h *host) After(d time.Duration, fn func()) func() {
-	t := time.AfterFunc(d, func() { h.app.Invoke(fn) })
-	return func() { t.Stop() }
-}
-
-func (h *host) Focus(w widget.Widget) error { return h.win.SetFocus(w) }
-
-func (h *host) SetTitle(title string) { h.win.SetTitle(title) }
 
 func (h *host) output() *app.Output {
-	if h.win == nil {
+	if h.Win == nil {
 		return nil
 	}
-	return quicklook.FirstOutput(h.win.Outputs())
-}
-
-func (h *host) Toast(text string, undo func()) {
-	if h.win == nil {
-		if err := h.main(); err != nil {
-			log.Printf("mail: %v; %s", err, text)
-			return
-		}
-	}
-	toast, err := h.app.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
-	if err != nil {
-		log.Printf("mail: toast %q: %v", text, err)
-		return
-	}
-	if undo != nil {
-		toast.SetAction(locale.T().Get("mail-undo"), undo)
-	}
-}
-
-const answerYes = "yes"
-
-func dialog(a *app.Application, parent *app.Window, cfg app.DialogConfig) {
-	cfg.Modal = true
-	if _, err := a.NewDialog(parent, cfg); err != nil {
-		log.Printf("mail: dialog %q: %v", cfg.Title, err)
-	}
-}
-
-func (h *host) dialog(cfg app.DialogConfig) { dialog(h.app, h.win, cfg) }
-
-func (h *host) Confirm(q Confirmation) { confirm(h.app, h.win, q) }
-
-func confirm(a *app.Application, parent *app.Window, q Confirmation) {
-	dialog(a, parent, app.DialogConfig{
-		Title: q.Title, Description: q.Body, DefaultResponse: app.ResponseCancel, CancelResponse: app.ResponseCancel,
-		Buttons: []app.DialogButton{
-			{Label: locale.T().Get("mail-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
-			{Label: q.Verb, Response: answerYes, Appearance: app.AppearanceDestructive},
-		},
-		OnResponse: func(response string) {
-			if response == answerYes {
-				q.Yes()
-			}
-		},
-	})
-}
-
-func (h *host) Choose(title string, options []string, chose func(i int)) {
-	buttons := make([]app.DialogButton, 0, len(options)+1)
-	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("mail-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel})
-	for i, o := range options {
-		buttons = append(buttons, app.DialogButton{Label: o, Response: strconv.Itoa(i)})
-	}
-	h.dialog(app.DialogConfig{
-		Title: title, CancelResponse: app.ResponseCancel, Buttons: buttons,
-		OnResponse: func(response string) {
-			if i, err := strconv.Atoi(response); err == nil && i >= 0 && i < len(options) {
-				chose(i)
-			}
-		},
-	})
-}
-
-func (h *host) Shortcuts(title string, sections []widget.ShortcutSection) {
-	h.dialog(app.DialogConfig{
-		Title: title, Width: shortcutsWidth, Height: shortcutsHeight, Content: widget.NewShortcutsView(h.font, sections),
-		CancelResponse: app.ResponseCancel,
-		Buttons:        []app.DialogButton{{Label: locale.T().Get("mail-close"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel}},
-	})
+	return quicklook.FirstOutput(h.Win.Outputs())
 }
 
 func (h *host) OpenFile(path string) {
-	h.app.OpenPath(path, func(err error) {
+	h.App.OpenPath(path, func(err error) {
 		if err != nil {
 			log.Printf("mail: open %s: %v", path, err)
 			h.Toast(locale.T().Get("mail-attachment-failed", i18n.Str("name", filepath.Base(path))), nil)
@@ -440,35 +350,11 @@ func (h *host) OpenFile(path string) {
 	})
 }
 
-func (h *host) OpenURI(uri string) {
-	h.app.OpenURL(uri, func(err error) {
-		if err != nil {
-			log.Printf("mail: open %s: %v", uri, err)
-		}
-	})
-}
-
 func (h *host) QuickLook(path string) { h.look.Open(quicklook.Item{Path: path}, quicklook.Look{}) }
 
-func (h *host) ChooseFiles(title string, chose func(paths []string)) {
-	if err := h.app.OpenFilesDialog(h.win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
-		log.Printf("mail: choose files: %v", err)
-	}
-}
-
-func (h *host) CloseWindow() { h.win.Close() }
-
-func (h *host) Copy(content transfer.Content) error {
-	return h.app.Clipboard().Write(content)
-}
-
 func (h *host) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
-	pop, err := h.app.OpenPopover(h.win, app.PopoverConfig{
+	return h.Host.Popover(app.PopoverConfig{
 		Anchor: anchor, Content: content, Gap: widget.PopoverGap(), Align: app.PopoverStart,
 		Dismissal: app.PopoverPassive, OnClosed: closed,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("mail: popover: %w", err)
-	}
-	return pop.Dismiss, nil
 }

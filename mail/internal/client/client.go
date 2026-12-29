@@ -13,7 +13,11 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/desktop/shell/apphost"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/offloop"
+	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -51,11 +55,6 @@ type Mail interface {
 	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 }
 
-type Confirmation struct {
-	Title, Body, Verb string
-	Yes               func()
-}
-
 type Host interface {
 	Invoke(fn func())
 	Spawn(fn func())
@@ -63,7 +62,7 @@ type Host interface {
 	Focus(w widget.Widget) error
 	SetTitle(title string)
 	Toast(text string, undo func())
-	Confirm(q Confirmation)
+	Confirm(q apphost.Confirmation)
 	Choose(title string, options []string, chose func(i int))
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	OpenFile(path string)
@@ -77,12 +76,11 @@ type Host interface {
 }
 
 type Config struct {
-	Host    Host
-	Mail    Mail
-	Shelf   *shelf.Shelf
-	Files   LocalFiles
-	Font    render.Font
-	Scale   float64
+	Host  Host
+	Mail  Mail
+	Shelf *shelf.Shelf
+	Files LocalFiles
+	widgets.Metrics
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator
 	MIME    *mime.Database
@@ -91,7 +89,7 @@ type Config struct {
 	Zone    *time.Location
 	Now     func() time.Time
 	Log     *log.Logger
-	Memory  Memory
+	Memory  remember.Memory[Remembered]
 	// Random is where the Content-IDs of the pictures in a message's
 	// text come from.
 	Random io.Reader
@@ -119,9 +117,8 @@ type Client struct {
 	accounts      []mailapi.Account
 	folders       map[string][]mailapi.Folder
 	undos         []*undoable
-	keymap        []keySection
-	remembered    Remembered
-	unkept        func()
+	keymap        keymap.Map[*Client]
+	remembered    *remember.Keeper[Remembered]
 }
 
 func New(cfg Config) *Client {
@@ -130,11 +127,8 @@ func New(cfg Config) *Client {
 	}
 	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}, keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	remembered, err := cfg.Memory.Recall()
-	if err != nil {
-		cfg.Log.Printf("mail: the window opens as it did the first time: %v", err)
-	}
-	c.remembered = remembered
+	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
+	remembered := c.remembered.Value()
 	c.side = newSidebar(c, remembered.Folded)
 	c.messages = newMessageList(c, remembered.View, remembered.Filter)
 	c.reader = newReader(c)
@@ -161,7 +155,7 @@ func (c *Client) Close() {
 	}
 	c.cancel()
 	c.reader.close()
-	c.flush()
+	c.remembered.Flush()
 }
 
 // Closing lets the window close once the message being written is
@@ -196,7 +190,7 @@ func (c *Client) hold(m *composer) bool {
 	c.split = widget.NewPaned(widget.Column, c.reader.root, m.root)
 	height := c.readerSlot.Bounds().H
 	if height == 0 {
-		height = c.cfg.px(windowHeight)
+		height = c.cfg.Px(windowHeight)
 	}
 	c.split.SetPosition(height * composeReaderShare / 100)
 	c.readerSlot.Clear()
@@ -239,16 +233,7 @@ func off[T any](r runner, work func(ctx context.Context) (T, error), then func(T
 }
 
 func offFor[T any](r runner, timeout time.Duration, work func(ctx context.Context) (T, error), then func(T, error)) {
-	life, h := r.life(), r.host()
-	h.Spawn(func() {
-		ctx, cancel := context.WithTimeout(life, timeout)
-		defer cancel()
-		v, err := work(ctx)
-		if life.Err() != nil {
-			return
-		}
-		h.Invoke(func() { then(v, err) })
-	})
+	offloop.Call(r.life(), r.host(), timeout, work, then)
 }
 
 func (c *Client) fail(what string, err error) {
@@ -284,7 +269,7 @@ func (c *Client) Start() {
 		}
 		c.accounts, c.folders = m.accounts, m.folders
 		c.side.refresh()
-		c.show(c.remembered.Opened.source())
+		c.show(c.remembered.Value().Opened.source())
 	})
 }
 
@@ -296,7 +281,7 @@ func (c *Client) show(s Source) {
 }
 
 func (c *Client) open(s Source) {
-	c.keep(func(r *Remembered) { r.Opened = placeOf(s) })
+	c.remembered.Change(func(r *Remembered) { r.Opened = placeOf(s) })
 	c.messages.load(s)
 	c.cfg.Host.SetTitle(c.side.title(s))
 }
