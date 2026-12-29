@@ -230,7 +230,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	if s.err != nil {
 		return s.err
 	}
-	return err
+	return app.Ended(err)
 }
 
 const (
