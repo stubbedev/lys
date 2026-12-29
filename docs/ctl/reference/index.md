@@ -72,6 +72,7 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 | [`account`](/ctl/reference/account) | The accounts of the mail, the calendars and the contacts |
 | [`app`](/ctl/reference/app) | The installed apps, and which of them opens what |
 | [`calendar`](/ctl/reference/calendar) | The events of the calendars, and their calls |
+| [`contact`](/ctl/reference/contact) | The contacts and their address books |
 | [`file`](/ctl/reference/file) | The trash, drives, network locations, and finding files |
 | [`mail`](/ctl/reference/mail) | The mail of the accounts: reading, filing and sending it |
 | [`note`](/ctl/reference/note) | The notes and their folders |

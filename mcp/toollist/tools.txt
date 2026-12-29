@@ -97,6 +97,17 @@ config_reset
 config_reset_all
 config_sections
 config_default
+contact_list
+contact_search
+contact_show
+contact_birthdays
+contact_new
+contact_delete
+contact_undo
+contact_import
+contact_export
+contact_books
+contact_sync
 file_search
 file_open
 file_reveal

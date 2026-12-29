@@ -185,6 +185,24 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `config_sections` | read | List the sections that the settings are in. |
 | `config_default` | read | Print what a setting is until it is set. Without PATH it is every setting, as a config file that changes nothing. |
 
+## contact
+
+[`lysctl contact`](/ctl/reference/contact)
+
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `contact_list` | read | List the contacts. Cards of the same person in several address books are one contact. |
+| `contact_search` | read | Find contacts by any of what their cards say. Words are found by how they begin, initials and parts of a number too, without accents. Those written to most come first. |
+| `contact_show` | read | Show a contact in full. |
+| `contact_birthdays` | read | List the birthdays and anniversaries, the next one first. |
+| `contact_new` | write | Add a contact. |
+| `contact_delete` | destructive | Delete a contact. All cards of the contact are deleted, on the server of an account too. It prints the command that brings them back. |
+| `contact_undo` | write | Take a change back. A change can be taken back once, and for as long as lys-contacts runs. |
+| `contact_import` | write | Add the contacts of a .vcf file. One that is there already becomes as the file has it. |
+| `contact_export` | write | Write contacts to a .vcf file. |
+| `contact_books` | read | List the address books. An address book is kept by lys-contacts alone, in a folder of .vcf files or on the server of an account. |
+| `contact_sync` | write | Sync the address books now. |
+
 ## file
 
 [`lysctl file`](/ctl/reference/file)

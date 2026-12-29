@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/compositor"
 	"github.com/stubbedev/lys/ctl/ops/config"
+	"github.com/stubbedev/lys/ctl/ops/contact"
 	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/ctl/ops/focus"
 	"github.com/stubbedev/lys/ctl/ops/icon"
@@ -61,6 +62,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		clipboard.Noun(c),
 		compositor.Noun(),
 		config.Noun(settings.StderrDiagnostics),
+		contact.Noun(c),
 		file.Noun(c),
 		focus.Noun(c),
 		icon.Noun(c),
