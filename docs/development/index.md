@@ -342,6 +342,18 @@ packages take 735 s of test time, of which `./xkb` takes 174 s and `./gpu`
 time), each in a job of its own. x86_64 goes from 21 to 24 Go jobs and
 aarch64 from 4 to 5.
 
+A job has to finish inside its 8 minutes with no cache at all, as GitHub may
+have evicted its entry. In run 52612465255 it had evicted `lib/2:race`'s,
+and that job, 200 to 317 s with it, compiled everything, ran the 145 packages
+whose results it otherwise restores and overran twice in a row. So that
+part is two: `lib/2` the thirteen slowest packages after `./gpu` and `./xkb`,
+`lib/3` every other. With an empty build cache on four local cores the
+thirteen's first seven take 179 s and all others 358 s; the six moved over
+since are 150 s of test time. The job of the nine small components overran as
+well, with its cache (41 recipes, 954 to 1023 s of them race suites,
+`calendar`'s 326 s), so `calendar contacts notes agents` run apart from
+`mcp splash polkit ctl accounts`.
+
 `go-jobs` lists each runner's jobs longest first, and the plan lists the
 component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
 work starts in the first wave of the sixteen-job cap: in run 48955172353 the
@@ -540,8 +552,9 @@ first runners. The jobs on the builds:
      its tests equal in measured time, `settings/4` the rest of it, and
      `settings/5` every other settings package. lib splits its test and race
      suites: `lib/1` runs `./gpu` and `./xkb`, its two slowest packages,
-     `lib/2` every other package, of which x86_64 runs each race part in a
-     job of its own and aarch64 both test parts in one job. A property every page
+     `lib/2` the thirteen next slowest, `lib/3` every other package, of which
+     x86_64 runs each race part in a job of its own and aarch64 every test
+     part in one job. A property every page
      holds is a `pageCheck` of the one sweep that builds and lays out every
      page once for all of them, not a test of its own that builds them all
      again. A new test

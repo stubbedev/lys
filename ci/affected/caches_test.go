@@ -300,7 +300,7 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-settings-1-race-x86-64":              {Race: "go-desktop-race-x86-64"},
 		"go-settings-5-race-x86-64":              {Race: "go-desktop-race-x86-64"},
 		"go-shell-1-race-shell-4-race-x86-64":    {Race: "go-desktop-race-x86-64"},
-		"go-desktop-race-x86-64":                 {Race: "go-lib-2-race-x86-64"},
+		"go-desktop-race-x86-64":                 {Race: "go-lib-3-race-x86-64"},
 		"go-viewer-login-race-power-mail-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-shell-5-gates-x86-64":                {GoGates: "go-desktop-gates-x86-64"},
 		"go-lib-gates-files-x86-64":              {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
@@ -308,14 +308,15 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-wm-aarch64":                          {GoGates: "go-ui-aarch64"},
 		"go-lib-polkit-splash-mcp-ctl-accounts-calendar-contacts-notes-agents-aarch64": {GoGates: "go-ui-aarch64"},
 		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64":            {GoGates: "go-ui-aarch64"},
-		"go-shell-aarch64": {GoGates: "go-ui-aarch64"},
-		"go-mcp-splash-polkit-ctl-accounts-calendar-contacts-notes-agents-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-shell-aarch64":                         {GoGates: "go-ui-aarch64"},
+		"go-mcp-splash-polkit-ctl-accounts-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-calendar-contacts-notes-agents-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 	} {
 		if !maps.Equal(roots[id], want) {
 			t.Errorf("%s rests on the roots %v, want %v", id, roots[id], want)
 		}
 	}
-	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-desktop-gates-x86-64", "go-ui-aarch64"} {
+	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-lib-3-race-x86-64", "go-desktop-gates-x86-64", "go-ui-aarch64"} {
 		if root, ok := roots[id]; ok {
 			t.Errorf("%s rests on the roots %v, want none", id, root)
 		}

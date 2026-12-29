@@ -41,7 +41,24 @@
       "paths": ["docs/lib/xkb.md"],
       "gates": ["fmt-check", "vet", "lint", "no-fused", "test", "build"],
       "race": true,
-      "shards": [["./gpu", "./xkb"]],
+      "shards": [
+        ["./gpu", "./xkb"],
+        [
+          "./render",
+          "./media/dv",
+          "./media/demux",
+          "./media/opus",
+          "./media/third_party/ffmpeg/wmalossless",
+          "./third_party/onerender",
+          "./third_party/folio/html",
+          "./internal/av1",
+          "./msgraph",
+          "./text",
+          "./media/mp3",
+          "./third_party/jxl",
+          "./third_party/dav1d/internal/mc"
+        ]
+      ],
       "jobs": [
         {
           "name": "GPU and headless",
@@ -1099,6 +1116,8 @@
       ["ui/2:race"],
       ["secrets", "settings:gates"],
       ["shell/2:race"],
+      ["calendar", "contacts", "notes", "agents"],
+      ["lib/3:race"],
       ["lib/2:race"],
       ["settings/2:race"],
       ["settings/3:race"],
@@ -1111,7 +1130,7 @@
       ["settings/1:race"],
       ["lib:gates", "files"],
       ["wm:gates"],
-      ["mcp", "splash", "polkit", "ctl", "accounts", "calendar", "contacts", "notes", "agents"],
+      ["mcp", "splash", "polkit", "ctl", "accounts"],
       ["settings/5:race"],
       ["ui/1:race"],
       ["desktop:gates"],
