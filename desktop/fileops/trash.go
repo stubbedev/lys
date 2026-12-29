@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -412,13 +413,13 @@ func (b Bin) put(path string, c trashCandidate) (_ Item, err error) {
 			name = base + "." + strconv.Itoa(i)
 		}
 		it := Item{Dir: c.dir, Name: name, Original: path, Deleted: now}
-		if err := renameNoReplace(tmp.Name(), it.infoPath()); errors.Is(err, fs.ErrExist) {
+		if err := atomicfile.RenameNew(tmp.Name(), it.infoPath()); errors.Is(err, fs.ErrExist) {
 			continue
 		} else if err != nil {
 			return Item{}, err
 		}
 		claimed = true
-		err := renameNoReplace(path, it.Path())
+		err := atomicfile.RenameNew(path, it.Path())
 		if err == nil {
 			return it, nil
 		}
@@ -440,7 +441,7 @@ func Restore(it Item) error {
 	if err := os.MkdirAll(filepath.Dir(it.Original), 0o777); err != nil { //nolint:gosec // the user's folders made again, as the umask allows
 		return fmt.Errorf("restore %s to %s: %w", it.Path(), it.Original, err)
 	}
-	if err := renameNoReplace(it.Path(), it.Original); err != nil {
+	if err := atomicfile.RenameNew(it.Path(), it.Original); err != nil {
 		return fmt.Errorf("restore %s to %s: %w", it.Path(), it.Original, err)
 	}
 	if err := os.Remove(it.infoPath()); err != nil {

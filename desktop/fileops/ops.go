@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // Links is what a transfer does with a symbolic link it meets: copies
@@ -405,7 +406,7 @@ func Rename(mounts *vfs.Mounts, path, name string) (*Undo, error) {
 		defer cancel()
 		err = renameRemote(ctx, mounts, path, to)
 	} else {
-		err = renameNoReplace(path, to)
+		err = atomicfile.RenameNew(path, to)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("rename %s to %s: %w", path, name, err)

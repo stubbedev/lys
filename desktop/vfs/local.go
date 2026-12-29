@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/memory-go/bufpool"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dirent"
 )
 
@@ -195,10 +196,7 @@ func (l *LocalFS) Mkdir(_ context.Context, p string) error {
 
 // Rename renames from to to, never over something there.
 func (l *LocalFS) Rename(_ context.Context, from, to string) error {
-	if err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE); err != nil {
-		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
-	}
-	return nil
+	return atomicfile.RenameNew(from, to)
 }
 
 // Remove removes the file, link or empty folder path.

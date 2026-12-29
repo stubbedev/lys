@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // Progress is how far a job is: files and bytes done of its totals,
@@ -345,22 +347,15 @@ func (it item) placement() placement {
 func place(from, to string, how placement) error {
 	switch how {
 	case placeAlongside:
-		return renameNoReplace(from, to)
+		return atomicfile.RenameNew(from, to)
 	case placeOverFile:
 		return os.Rename(from, to)
 	}
-	if err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_EXCHANGE); err != nil {
-		return &os.LinkError{Op: "exchange", Old: from, New: to, Err: err}
+	if err := atomicfile.Exchange(from, to); err != nil {
+		return err
 	}
 	if err := os.RemoveAll(from); err != nil {
 		return fmt.Errorf("remove the replaced %s: %w", to, err)
-	}
-	return nil
-}
-
-func renameNoReplace(from, to string) error {
-	if err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE); err != nil {
-		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}
 	return nil
 }
