@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
@@ -314,9 +315,12 @@ const ShotDir = "LYS_TEST_SHOTS"
 // Goldens are the shots that are held to what they were, by their names.
 type Goldens map[string]bool
 
-// Frames draws a tree in a window.
+// Frames draws a tree in a window. A test under the race detector, which makes
+// drawing many times as slow and has nothing to find in it, lays the tree out
+// alone.
 type Frames struct {
 	h    *Host
+	root widget.Widget
 	d    *treetest.Frames
 	size render.Rect
 }
@@ -324,27 +328,45 @@ type Frames struct {
 // Frames draws root in a window of w by h.
 func (h *Host) Frames(root widget.Widget, width, height int) *Frames {
 	h.t.Helper()
-	f := &Frames{h: h, d: treetest.NewFrames(treetest.DrawRaster), size: render.Rect{W: width, H: height}}
-	h.Run(func() { f.d.Start(h.t, root, width, height, render.FractionalDenom, render.Color(0xff000000)) })
+	f := &Frames{h: h, root: root, size: render.Rect{W: width, H: height}}
+	if !testbuild.Race {
+		f.d = treetest.NewFrames(treetest.DrawRaster)
+		h.Run(func() { f.d.Start(h.t, root, width, height, render.FractionalDenom, render.Color(0xff000000)) })
+	}
 	f.Draw()
 	return f
 }
 
 // SetMotion runs the window's animations under m from now on.
-func (f *Frames) SetMotion(m anim.Motion) { f.d.SetMotion(m) }
+func (f *Frames) SetMotion(m anim.Motion) {
+	if f.d != nil {
+		f.d.SetMotion(m)
+	}
+}
 
 // Draw draws until nothing the window waits for is still to come.
 func (f *Frames) Draw() {
 	f.h.t.Helper()
 	for range 8 {
-		f.h.Run(func() { f.d.Frame(f.h.t) })
+		f.h.Run(f.frame)
 		f.h.Settle()
 	}
 }
 
-// Pixels is what is drawn.
+func (f *Frames) frame() {
+	if f.d == nil {
+		widget.ArrangeOwn(f.root, f.size)
+		return
+	}
+	f.d.Frame(f.h.t)
+}
+
+// Pixels is what is drawn. A test of them skips where nothing is.
 func (f *Frames) Pixels() *image.NRGBA {
 	f.h.t.Helper()
+	if f.d == nil {
+		f.h.t.Skip("the race detector draws nothing")
+	}
 	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
 	f.h.Run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(f.h.t, f.size), image.Point{}, draw.Src) })
 	return img
@@ -355,6 +377,9 @@ func (f *Frames) Pixels() *image.NRGBA {
 func (f *Frames) Shot(goldens Goldens, name string) {
 	t := f.h.t
 	t.Helper()
+	if f.d == nil {
+		return
+	}
 	img := f.Pixels()
 	if goldens[name] {
 		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
