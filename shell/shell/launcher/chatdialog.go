@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
@@ -31,7 +32,7 @@ const (
 // transcript, and the field the next message is written in. The keyboard
 // focus stays in the field; the transcript shows what is selected.
 type chatDialog struct {
-	box        *chatBox
+	box        *attach.Target
 	icon       *widget.Icon
 	spinner    *widget.Spinner
 	title      *widget.Label
@@ -44,7 +45,7 @@ type chatDialog struct {
 	editing    *widget.Box
 	thumbs     *widget.FlowBox
 	tray       *widget.Box
-	field      *chatField
+	field      *attach.Field
 	attach     *widget.Button
 	send       *widget.Button
 	sendIcon   *widget.Icon
@@ -138,7 +139,7 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 	c.attach.SetAccessibleName(shelllocale.T("launcher-ai-attach"))
 	c.attach.OnClick = c.choosePicture
 	composer.AppendAligned(c.attach, false, widget.AlignEnd)
-	c.field = &chatField{TextArea: widget.NewTextArea(widget.TextFace{Font: d.Font, Px: body}, widget.Current().Text), take: c.attachPictures}
+	c.field = &attach.Field{TextArea: widget.NewTextArea(widget.TextFace{Font: d.Font, Px: body}, widget.Current().Text), Take: c.attachPictures}
 	c.field.AddClass("launcher-chat-field")
 	c.field.SetWrap(true)
 	c.field.OnChanged = func() {
@@ -164,7 +165,7 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 	separator.AddClass("launcher-search-separator")
 	separator.SetSizeRequest(0, 1)
 
-	c.box = &chatBox{Box: widget.NewBox(widget.Column, 0, 0), take: c.attachPictures, over: func(on bool) { composer.SetClass("drop", on) }}
+	c.box = &attach.Target{Box: widget.NewBox(widget.Column, 0, 0), Take: c.attachPictures, Over: func(on bool) { composer.SetClass("drop", on) }}
 	c.box.AddClass("launcher-chat-dialog")
 	c.box.Append(header, false)
 	c.box.Append(separator, false)
