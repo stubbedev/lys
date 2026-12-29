@@ -203,6 +203,40 @@ func TestASideThatReadsNothingIsNotWaitedFor(t *testing.T) {
 	})
 }
 
+// once is a framing that takes one message.
+type once struct {
+	Framing
+	err  error
+	took chan struct{}
+}
+
+func (o once) Write(message []byte) error {
+	select {
+	case o.took <- struct{}{}:
+		return o.Framing.Write(message)
+	default:
+		return o.err
+	}
+}
+
+func TestOnlyWhoSentWhatWasNotTakenIsToldWhy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, out := io.Pipe()
+		full := errors.New("full")
+		c := Open(t.Context(), once{Lines(in, io.Discard, 100), full, make(chan struct{}, 1)}, side{echo, nil}, nil)
+		first := make(chan error)
+		go func() { first <- c.Call(t.Context(), "a", nil, nil) }()
+		synctest.Wait()
+		if err := c.Call(t.Context(), "b", nil, nil); !errors.Is(err, full) {
+			t.Errorf("the one that was not sent: %v", err)
+		}
+		if err := <-first; errors.Is(err, full) || !errors.Is(err, ErrClosed) || !strings.Contains(err.Error(), "full") {
+			t.Errorf("the one that was: %v", err)
+		}
+		_ = out.Close()
+	})
+}
+
 func TestAMessageThatIsNoneEndsTheConnection(t *testing.T) {
 	c := Open(t.Context(), Lines(strings.NewReader("{\n"), io.Discard, 100), side{echo, nil}, nil)
 	<-c.Done()

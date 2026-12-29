@@ -104,7 +104,9 @@ func (c *Conn) answered(m Message) {
 
 func (c *Conn) asked(m Message) {
 	defer func() { <-c.slots }()
-	_ = c.send(*Answer(c.ctx, c.handler, m))
+	if err := c.send(*Answer(c.ctx, c.handler, m)); err != nil {
+		c.end(ended(err))
+	}
 }
 
 // Answer is what h answers to the request m.
@@ -124,14 +126,17 @@ func Answer(ctx context.Context, h Handler, m Message) *Message {
 	return answer
 }
 
-// send writes m. A connection that takes no message has ended.
+// ended is why a connection ended that did not take a message, for all but who
+// sent it: theirs may have been taken.
+func ended(err error) error { return fmt.Errorf("%w: %s", ErrClosed, err.Error()) }
+
+// send writes m. A connection that takes no message is to end.
 func (c *Conn) send(m Message) error {
 	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
 	if err := c.framing.Write(data); err != nil {
-		c.end(err)
 		return fmt.Errorf("send %s: %w", m.Method, err)
 	}
 	return nil
@@ -143,11 +148,24 @@ func (c *Conn) sent(ctx context.Context, m Message) error {
 		return err
 	}
 	done := make(chan error, 1)
-	go func() { done <- c.send(m) }()
+	go func() {
+		err := c.send(m)
+		done <- err
+		if err != nil {
+			c.end(ended(err))
+		}
+	}()
 	select {
 	case err := <-done:
 		return err
 	case <-c.ctx.Done():
+		select {
+		case err := <-done:
+			if err != nil {
+				return err
+			}
+		default:
+		}
 		return c.Err()
 	case <-ctx.Done():
 		return context.Cause(ctx)
