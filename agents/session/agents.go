@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/agents/worktree"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -181,19 +182,27 @@ func (l *live) covers() (agentsapi.Extent, string) {
 	return agentsapi.ExtentProject, locale.Text("agents-covers-project", i18n.Str("path", l.workspace.Root))
 }
 
-// approvesAll reports a session that asks nothing. One that another started
-// never does unless that one does not either, and none does by the word of a
-// peer.
-func (l *live) approvesAll() bool {
+// approvals is when l asks. A session that another started is as careful as
+// that one, and by the word of a peer each asks by the rules.
+func (l *live) approvals() agentsapi.Approvals {
 	if l.heeding() != nil {
-		return false
+		return agentsapi.ApproveByRules
 	}
+	careful := agentsapi.ApproveAll
 	for ; l != nil; l = l.parent {
-		if l.session().Approvals != agentsapi.ApproveAll {
-			return false
-		}
+		careful = careful.Careful(l.session().Approvals)
 	}
-	return true
+	return careful
+}
+
+func (l *live) approvesAll() bool { return l.approvals() == agentsapi.ApproveAll }
+
+// standing is what l may do unasked as long as its approvals stay.
+func (l *live) standing() []approval.Standing {
+	if l.approvals() != agentsapi.ApproveEdits {
+		return nil
+	}
+	return []approval.Standing{{Rule: files.RuleWrite, Folders: []string{l.root()}}}
 }
 
 // charge adds what a request of l took to the sessions above it.

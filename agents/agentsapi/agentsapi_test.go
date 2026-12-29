@@ -272,3 +272,17 @@ func TestFormsAreChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMoreCarefulApprovalsWin(t *testing.T) {
+	for _, tc := range []struct{ a, b, want Approvals }{
+		{ApproveAll, ApproveAll, ApproveAll}, {ApproveAll, ApproveEdits, ApproveEdits},
+		{ApproveEdits, ApproveByRules, ApproveByRules}, {ApproveByRules, ApproveAll, ApproveByRules}, {ApproveAll, "other", ApproveByRules},
+	} {
+		if got := tc.a.Careful(tc.b); got != tc.want {
+			t.Errorf("of %q and %q the more careful is %q, want %q", tc.a, tc.b, got, tc.want)
+		}
+	}
+	if !ApproveEdits.Known() || Approvals("other").Known() {
+		t.Error("the approvals that are known are others")
+	}
+}

@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -21,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -828,3 +831,56 @@ func TestWhatIsAlwaysAllowedHoldsFor(t *testing.T) {
 type logger func(format string, args ...any)
 
 func (l logger) Logf(format string, args ...any) { l(format, args...) }
+
+// noting notes what stands for each call, by the approvals of its session.
+type noting struct {
+	judge
+	mu       sync.Mutex
+	standing [][]approval.Standing
+}
+
+func (n *noting) Allow(_ context.Context, call approval.Call, _ approval.Ask) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.standing = append(n.standing, call.Standing)
+	return nil
+}
+
+// A session that edits freely may write where it works, and an agent of it no
+// more than both of them.
+func TestASessionThatEditsFreelyMayWriteWhereItWorks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		session, agent agentsapi.Approvals
+		stands         [2]bool
+	}{
+		"rules":               {agentsapi.ApproveByRules, agentsapi.ApproveEdits, [2]bool{false, false}},
+		"edits":               {agentsapi.ApproveEdits, agentsapi.ApproveEdits, [2]bool{true, true}},
+		"edits, a wild agent": {agentsapi.ApproveEdits, agentsapi.ApproveAll, [2]bool{true, true}},
+		"edits, by the rules": {agentsapi.ApproveEdits, agentsapi.ApproveByRules, [2]bool{true, false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := plays(map[string][]modeltest.Answer{
+				"go":   {modeltest.Use(use("o", "act", "")), modeltest.Use(agent("a", "work", "")), modeltest.Say("ok")},
+				"work": {modeltest.Use(use("s", "short", "")), modeltest.Use(use("c", "act", "")), modeltest.Say("ok")},
+			})
+			short := does("short", true, 0, func(string) run { return waits(time.Second, "") })
+			leading(t, m, []tool.Tool{acts(), short}, func(t *testing.T, h *harness) {
+				notes := &noting{}
+				h.judge, h.session.Approvals = notes, tc.session
+				run := h.prompt("go")
+				synctest.Wait()
+				if _, err := h.ChangeSession(t.Context(), agentsapi.ChangeSession{Session: h.agents(h.id)[0].ID, Approvals: &tc.agent}); err != nil {
+					t.Fatal(err)
+				}
+				h.outcome(run)
+				last := len(notes.standing) - 1
+				want := []approval.Standing{{Rule: files.RuleWrite, Folders: []string{filepath.Join(h.dir, "work")}}}
+				for i, got := range [][]approval.Standing{notes.standing[0], notes.standing[last]} {
+					if stands := reflect.DeepEqual(got, want); stands != tc.stands[i] || !stands && got != nil {
+						t.Errorf("for call %d stands %+v", i, got)
+					}
+				}
+			})
+		})
+	}
+}

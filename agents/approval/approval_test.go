@@ -350,3 +350,57 @@ func TestTheUserSeesWhatACallWouldChange(t *testing.T) {
 		}
 	}
 }
+
+// What stands for a call holds for the files in its folders alone, never for
+// what is asked about each time, and is not kept.
+func TestWhatStandsIsNotAskedAbout(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "work")
+	writes := func(path string, each bool) tool.Claim {
+		return tool.Claim{Rule: "write", Effect: op.Write, EachTime: each, Files: op.Files{Changes: []string{path}}}
+	}
+	for name, tc := range map[string]struct {
+		claims  []tool.Claim
+		folders []string
+		change  func(*mcp.Settings)
+		asked   int
+		denied  bool
+	}{
+		"nothing stands":        {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, asked: 1},
+		"in the folder":         {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}},
+		"deep in the folder":    {claims: []tool.Claim{writes(filepath.Join(root, "b", "c"), false)}, folders: []string{root}},
+		"beside the folder":     {claims: []tool.Claim{writes(filepath.Join(home, "a"), false)}, folders: []string{root}, asked: 1},
+		"what is asked anyway":  {claims: []tool.Claim{writes(filepath.Join(root, "a"), true)}, folders: []string{root}, asked: 1},
+		"with a program":        {claims: []tool.Claim{writes(filepath.Join(root, "a"), false), {Rule: "shell_make", Effect: op.Destructive}}, folders: []string{root}, asked: 1},
+		"a rule of the user":    {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.Deny.Tools = []string{"agent_write"} }, denied: true},
+		"a file they keep back": {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.Files.Paths.Deny = []string{"~/work/a"} }, denied: true},
+	} {
+		j := judge(t, home, func(s *mcp.Settings) {
+			*s.Confirm = append(*s.Confirm, "agent_write")
+			if tc.change != nil {
+				tc.change(s)
+			}
+		})
+		asked := 0
+		allow := func(c Call) error {
+			return j.Allow(t.Context(), c, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
+				asked++
+				return agentsapi.AllowOnce, nil
+			})
+		}
+		c := call(tc.claims...)
+		if tc.folders != nil {
+			c.Standing = []Standing{{Rule: "write", Folders: tc.folders}}
+		}
+		if err := allow(c); errors.Is(err, ErrDenied) != tc.denied || err != nil && !tc.denied || asked != tc.asked {
+			t.Errorf("%s: asked %d times, %v", name, asked, err)
+		}
+		if tc.denied {
+			continue
+		}
+		asked = 0
+		if err := allow(call(tc.claims...)); err != nil || asked != 1 {
+			t.Errorf("%s: asked %d times once nothing stands, %v", name, asked, err)
+		}
+	}
+}

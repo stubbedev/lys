@@ -5,6 +5,7 @@
 package agentsapi
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -131,15 +132,25 @@ type Workspace struct {
 // Approvals is when a session asks before a tool acts.
 type Approvals string
 
-// The approvals. ApproveAll asks nothing, and is still refused what the
-// user's rules deny.
+// The approvals. ApproveEdits does not ask before a file of the workspace is
+// written, and ApproveAll asks nothing. Both are still refused what the user's
+// rules deny.
 const (
 	ApproveByRules Approvals = "rules"
+	ApproveEdits   Approvals = "edits"
 	ApproveAll     Approvals = "all"
 )
 
+// approvalsByCare are the approvals, the most careful first.
+var approvalsByCare = []Approvals{ApproveByRules, ApproveEdits, ApproveAll}
+
 // Known reports whether a is one of them.
-func (a Approvals) Known() bool { return a == ApproveByRules || a == ApproveAll }
+func (a Approvals) Known() bool { return slices.Contains(approvalsByCare, a) }
+
+// Careful is the more careful of a and other.
+func (a Approvals) Careful(other Approvals) Approvals {
+	return approvalsByCare[max(0, min(slices.Index(approvalsByCare, a), slices.Index(approvalsByCare, other)))]
+}
 
 // Session is a conversation with a model about a workspace.
 type Session struct {

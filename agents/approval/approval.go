@@ -46,11 +46,20 @@ type Call struct {
 	// Scopes are those whose allowances hold for it. The first one takes what
 	// the user allows from then on.
 	Scopes []Scope
-	ID     agentsapi.CallID
-	Tool   string
-	Args   json.RawMessage
-	Public mcp.Public
-	Plan   tool.Plan
+	// Standing holds for this call beside what was allowed in the Scopes.
+	Standing []Standing
+	ID       agentsapi.CallID
+	Tool     string
+	Args     json.RawMessage
+	Public   mcp.Public
+	Plan     tool.Plan
+}
+
+// Standing is a rule of a tool.Claim that need not be asked about, for files in
+// the folders.
+type Standing struct {
+	Rule    string
+	Folders []string
 }
 
 func (c Call) action() string { return cmp.Or(c.Plan.Action, c.Tool+" "+string(c.Args)) }
@@ -231,8 +240,12 @@ func (j *Judge) Allow(ctx context.Context, call Call, ask Ask) error {
 			return err
 		}
 	}
+	standing := mcp.NewChatPermissions("")
+	for _, s := range call.Standing {
+		standing.Allow(ruleName(s.Rule), s.Folders...)
+	}
 	ctx = context.WithValue(mcp.WithPolicy(ctx, mcp.Policy{
-		Settings: settings, Home: j.home, Client: agentsapi.Program, Chat: chats[0], Outer: chats[1:],
+		Settings: settings, Home: j.home, Client: agentsapi.Program, Chat: chats[0], Outer: append(chats[1:], standing),
 	}), questionKey{}, q)
 	claimed := make([]mcp.Foreign, len(call.Plan.Claims))
 	eachTime := false
