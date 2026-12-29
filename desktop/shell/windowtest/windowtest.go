@@ -342,13 +342,20 @@ func (f *Frames) Draw() {
 	}
 }
 
+// Pixels is what is drawn.
+func (f *Frames) Pixels() *image.NRGBA {
+	f.h.t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
+	f.h.Run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(f.h.t, f.size), image.Point{}, draw.Src) })
+	return img
+}
+
 // Shot holds what is drawn to its golden where goldens names it, and saves it
 // to be looked at.
 func (f *Frames) Shot(goldens Goldens, name string) {
 	t := f.h.t
 	t.Helper()
-	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
-	f.h.Run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
+	img := f.Pixels()
 	if goldens[name] {
 		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
 	}
