@@ -76,19 +76,22 @@ func judge(command string, at place) []tool.Claim {
 }
 
 // changed is the directory after the cd that is the program i, where the
-// rest runs in it or not at all.
+// rest runs in it or not at all, or in the same one either way.
 func changed(programs []simple, i int, from string) (string, bool) {
 	words := programs[i].words
 	if len(words) != 2 || words[1].glob >= 0 || strings.HasPrefix(words[1].text, "-") || i > 0 {
 		return "", false
+	}
+	dir, ok := resolve(from, words[1].text)
+	if !ok || dir == from {
+		return dir, ok
 	}
 	for n, p := range programs[1:] {
 		if p.after != andThen && (p.after != pipe || n == 0) {
 			return "", false
 		}
 	}
-	dir, ok := resolve(from, words[1].text)
-	return dir, ok
+	return dir, true
 }
 
 // resolve is the file a program opens by name. One that goes up again after

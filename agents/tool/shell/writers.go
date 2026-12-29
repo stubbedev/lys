@@ -31,7 +31,7 @@ const (
 	ownership = "-c -f -v -h -R -H -P --changes --silent --quiet --verbose --from= --dereference --no-dereference --recursive --preserve-root"
 )
 
-// writers are held to the manual of GNU coreutils. Left out are flags that
+// writers are held to the manual of GNU coreutils, and gofmt to its own. Left out are flags that
 // name one more file to write, as those for backups, and that follow links
 // below a directory. None takes a wildcard.
 var writers = map[string]writer{
@@ -40,6 +40,7 @@ var writers = map[string]writer{
 	"chown": changer(afterFirst, ownership),
 	"cp": changer(copied, placing, "-a -d -f -i -H -L -n -P -p -R -r -u -x --archive --force --interactive --dereference --no-clobber --no-dereference --preserve? "+
 		"--recursive --reflink? --remove-destination --strip-trailing-slashes --update? --one-file-system --sparse="),
+	"gofmt":    {style: expression, flags: flagsOf(gofmtShows, "-w"), most: many, fixed: true, touches: everyOne},
 	"ln":       changer(linked, placing, "-f -i -L -P -r -s --force --interactive --logical --physical --relative --symbolic"),
 	"mkdir":    changer(everyOne, "-m= -p -v --mode= --parents --verbose"),
 	"mktemp":   changer(everyOne, "-d -q -u --directory --quiet --dry-run"),

@@ -242,6 +242,18 @@ func (r *Registry) Judge(ctx context.Context, f Foreign) (dialogqueueipc.Decisio
 	return a.decision, nil
 }
 
+// Asks reports whether the user would be asked about f, as the rules are and
+// after what they allowed.
+func (r *Registry) Asks(ctx context.Context, f Foreign) bool {
+	rules, own, known := r.rulesFor(f.Tool)
+	effect := f.Effect
+	if known {
+		effect = own.Effect
+	}
+	_, settled := rules.settled(PolicyOf(ctx), f.Tool, rules.unheeded != nil || asks(effect), f.extent(known))
+	return !settled
+}
+
 // unheededText is what unheeded says in English, for the log.
 func unheededText(unheeded locale.Text) string { return locale.In(unheeded, locale.English()) }
 
@@ -254,6 +266,19 @@ type rules struct {
 	settings  Settings
 	confirmer Confirmer
 	unheeded  locale.Text
+}
+
+// settled is the decision on a call of the tool called name that needs no
+// question, false when the user is to be asked. One that asks byItself does so
+// whatever the rules say of its name.
+func (r rules) settled(policy Policy, name string, byItself bool, reach extent) (dialogqueueipc.Decision, bool) {
+	switch {
+	case !byItself && !reach.eachTime && !r.settings.NeedsConfirm(name):
+		return dialogqueueipc.AllowOnce, true
+	case !reach.eachTime && policy.ChatAllowed(name, reach.changes...):
+		return dialogqueueipc.AllowChat, true
+	}
+	return dialogqueueipc.Deny, false
 }
 
 // rulesFor is the rules there are, and the tool called tool while they allow
@@ -316,14 +341,9 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 		r.logCall(t, a.args, OutcomeError, t.Public.reason(err))
 		return OutcomeError, err
 	}
-	byItself := reach.eachTime || (c.route == nil && (rules.unheeded != nil || asks(t.Effect)))
-	if !byItself && c.question == "" && !rules.settings.NeedsConfirm(t.Name) {
-		a.decision = dialogqueueipc.AllowOnce
-		policy.AuditDecision(t.Name, a.decision, OutcomeOK, repeated)
-		return OutcomeOK, nil
-	}
-	if !reach.eachTime && policy.ChatAllowed(t.Name, reach.changes...) {
-		a.decision = dialogqueueipc.AllowChat
+	byItself := c.question != "" || c.route == nil && (rules.unheeded != nil || asks(t.Effect))
+	if decision, ok := rules.settled(policy, t.Name, byItself, reach); ok {
+		a.decision = decision
 		policy.AuditDecision(t.Name, a.decision, OutcomeOK, repeated)
 		return OutcomeOK, nil
 	}

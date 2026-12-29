@@ -102,12 +102,6 @@ func (j *Judge) Allow(ctx context.Context, call Call, ask Ask) error {
 	settings := j.settings()
 	j.registry.SetSettings(settings)
 	q := &question{call: call, ask: ask}
-	for _, c := range call.Plan.Claims {
-		q.once = q.once || c.EachTime
-		if rule := ruleName(c.Rule); !slices.Contains(q.rules, rule) && c.Effect != op.Read {
-			q.rules = append(q.rules, rule)
-		}
-	}
 	chats := make([]*mcp.ChatPermissions, len(call.Scopes))
 	for i, s := range call.Scopes {
 		chats[i] = j.chats.For(string(s))
@@ -115,11 +109,19 @@ func (j *Judge) Allow(ctx context.Context, call Call, ask Ask) error {
 	ctx = context.WithValue(mcp.WithPolicy(ctx, mcp.Policy{
 		Settings: settings, Home: j.home, Client: agentsapi.Program, Chat: chats[0], Outer: chats[1:],
 	}), questionKey{}, q)
-	for _, c := range call.Plan.Claims {
-		_, failure := j.registry.Judge(ctx, mcp.Foreign{
+	claimed := make([]mcp.Foreign, len(call.Plan.Claims))
+	for i, c := range call.Plan.Claims {
+		claimed[i] = mcp.Foreign{
 			Tool: ruleName(c.Rule), Args: call.Args, Public: call.Public, Effect: c.Effect, Files: c.Files, Getenv: j.env,
 			Action: cmp.Or(call.Plan.Action, call.Tool+" "+string(call.Args)), EachTime: c.EachTime,
-		})
+		}
+		q.once = q.once || c.EachTime
+		if rule := claimed[i].Tool; c.Effect != op.Read && !slices.Contains(q.rules, rule) && j.registry.Asks(ctx, claimed[i]) {
+			q.rules = append(q.rules, rule)
+		}
+	}
+	for _, c := range claimed {
+		_, failure := j.registry.Judge(ctx, c)
 		switch {
 		case failure == nil:
 		case ctx.Err() != nil:

@@ -27,6 +27,8 @@ const (
 		"--line-number --initial-tab --null --null-data --text --recursive --regexp= --file< --after-context= --before-context= --context= " +
 		"--directories= --devices= --include= --exclude= --exclude-from< --exclude-dir= --binary-files= --line-buffered" + helps
 
+	gofmtShows = "-d -e -l -r= -s"
+
 	gitDiffs = "-p -u -s -U= --unified= --patch --no-patch --raw --stat? --numstat --shortstat --name-only --name-status --summary --color? --no-color --word-diff? --word-diff-regex= " +
 		"--color-words? -M? -C? -B? -D -R -a -w -b -W -z -S= -G= --text --minimal --patience --histogram --diff-filter= --pickaxe-regex --pickaxe-all --exit-code --quiet --check --relative? " +
 		"--no-renames --find-renames? --find-copies? --ignore-all-space --ignore-space-change --ignore-space-at-eol --ignore-blank-lines --function-context --inter-hunk-context= " +
@@ -96,6 +98,7 @@ var readers = map[string]reader{
 	"wc":        {grammar: grammar{flags: flagsOf("-c -m -l -L -w --bytes --chars --lines --max-line-length --words --total=", helps), most: many, still: true}},
 	"which":     {grammar: grammar{flags: flagsOf("-a --all", helps), most: many, fixed: true}, words: true},
 	"whoami":    {grammar: grammar{flags: flagsOf(helps)}},
+	"gofmt":     {grammar: grammar{style: expression, flags: flagsOf(gofmtShows), most: many}},
 	"grep":      {grammar: grammar{flags: flagsOf(greps), most: many, still: true}, here: true},
 	"egrep":     {grammar: grammar{flags: flagsOf(greps), most: many, still: true}, here: true},
 	"fgrep":     {grammar: grammar{flags: flagsOf(greps), most: many, still: true}, here: true},

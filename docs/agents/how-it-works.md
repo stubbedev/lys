@@ -30,6 +30,10 @@ What can be allowed for good is as narrow as the command: `git commit` allows
 `python`, `make` or `find -exec`, only the same text in the same directory can be
 allowed.
 
+Of several programs in one line, as `go vet ./... && go test ./...`, each is allowed by
+its own name. What was allowed one by one runs together too, and the question names only
+what was not.
+
 A change below `.git`, or of a directory that holds one, is asked about each time,
 as git runs what some of the files there name. So is one of a start-up file, also
 when `cp` or another program that changes files was allowed, and a command of such a

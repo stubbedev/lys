@@ -132,6 +132,69 @@ func TestAnAllowanceOfAProgramIsNotForWhatRunsLater(t *testing.T) {
 	}
 }
 
+func TestAChainAsksForWhatIsNotAllowedYet(t *testing.T) {
+	root := t.TempDir()
+	env := func(string) string { return "" }
+	set, err := shell.Kit(env, time.Now)(t.Context(), tool.Place{Root: root, Trusted: func() bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, err := set.Find("shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const chain = "gofmt -l . && go vet ./... && go test ./... 2>&1 | tail -5"
+	for name, tc := range map[string]struct {
+		allowed []string
+		command string
+		// rules are those the user is asked for, nil for no question.
+		rules []string
+	}{
+		"nothing allowed":           {nil, chain, []string{"agent_shell_go_vet", "agent_shell_go_test"}},
+		"one part allowed":          {[]string{"go vet ./x"}, chain, []string{"agent_shell_go_test"}},
+		"the other part allowed":    {[]string{"go test ./x"}, chain, []string{"agent_shell_go_vet"}},
+		"each allowed by itself":    {[]string{"go vet ./x", "go test ./x"}, chain, nil},
+		"the chain allowed":         {[]string{chain}, "go test ./x", nil},
+		"in the folder it is in":    {[]string{"go vet ./x", "go test ./x"}, "cd " + root + " && go vet ./... ; go test ./...", nil},
+		"a part with no rule":       {[]string{"go vet ./x"}, "go vet ./... && go generate ./...", []string{"agent_shell_go_=*"}},
+		"a part with a wider flag":  {[]string{"go vet ./x", "go test ./x"}, "go vet ./... && go test -exec x ./...", []string{"agent_shell_go_=*"}},
+		"a part that is not told":   {[]string{"go vet ./x"}, "go vet ./... && $X", []string{"agent_shell"}},
+		"a file in another folder":  {[]string{"touch a", "go vet ./x"}, "go vet ./... && touch b/c /elsewhere/d", []string{"agent_shell_touch"}},
+		"a file in the same folder": {[]string{"touch a", "go vet ./x"}, "go vet ./... && touch b/c", nil},
+	} {
+		j := judge(t, t.TempDir(), nil)
+		var asked []string
+		say := func(text string) {
+			t.Helper()
+			args, err := json.Marshal(map[string]string{"command": text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := command.Plan(t.Context(), args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asked = nil
+			if err := j.Allow(t.Context(), Call{Scopes: []agentsapi.SessionID{"s"}, ID: "c", Tool: "shell", Args: args, Plan: plan}, func(_ context.Context, a agentsapi.Approval) (agentsapi.Decision, error) {
+				asked = a.Rules
+				return agentsapi.AllowSession, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, one := range tc.allowed {
+			say(one)
+		}
+		say(tc.command)
+		if !slices.EqualFunc(asked, tc.rules, func(got, want string) bool {
+			before, exact := strings.CutSuffix(want, "*")
+			return got == want || exact && strings.HasPrefix(got, before)
+		}) {
+			t.Errorf("%s: asked for %q, want %q", name, asked, tc.rules)
+		}
+	}
+}
+
 func TestAnAllowanceIsOfItsSession(t *testing.T) {
 	j, asked := judge(t, t.TempDir(), nil), 0
 	for _, session := range []agentsapi.SessionID{"a", "a", "b"} {
