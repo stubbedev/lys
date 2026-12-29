@@ -1,4 +1,4 @@
-// Package web is the tool that fetches pages of the web.
+// Package web is the tools that fetch pages of the web and have it searched.
 package web
 
 import (
@@ -38,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/lib/retryafter"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -72,25 +73,38 @@ const (
 	connecting = 15 * time.Second
 )
 
-// Dial connects to what allow does not keep off, by the address that a name
-// is resolved to.
-type Dial func(allow publicnet.Policy) func(ctx context.Context, network, address string) (net.Conn, error)
+// Network reaches what allow does not keep off, by the address that a name is
+// resolved to.
+type Network func(allow publicnet.Policy) *http.Transport
 
-// Net is the Dial of the network the program is in.
-func Net(allow publicnet.Policy) func(ctx context.Context, network, address string) (net.Conn, error) {
-	return (&net.Dialer{Timeout: connecting, Control: publicnet.Control(allow)}).DialContext
+// Net is the Network the program is in.
+func Net(allow publicnet.Policy) *http.Transport {
+	return &http.Transport{
+		DialContext:         (&net.Dialer{Timeout: connecting, Control: publicnet.Control(allow)}).DialContext,
+		TLSHandshakeTimeout: connecting, DisableKeepAlives: true, ForceAttemptHTTP2: true,
+	}
 }
 
-// Kit makes the tool, which connects by dial.
-func Kit(dial Dial) tool.Kit {
+// Kit makes the tools, which ask through network. There is one to search with when
+// the user of env has set up a provider, whose API key read gives.
+func Kit(network Network, env xdg.Env, read Key) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		return tool.Set{Tools: []tool.Tool{web{dial: dial, place: place}.fetch()}}, nil
+		w := web{network: network, place: place}
+		out := tool.Set{Tools: []tool.Tool{w.fetch()}}
+		set, err := providers(env)
+		if err != nil {
+			place.Host.Note("The web cannot be searched: " + err.Error())
+		}
+		if len(set) > 0 {
+			out.Tools = append(out.Tools, search{w, env, read}.tool(set))
+		}
+		return out, nil
 	}
 }
 
 type web struct {
-	dial  Dial
-	place tool.Place
+	network Network
+	place   tool.Place
 }
 
 type format string
@@ -364,7 +378,7 @@ func (w web) once(ctx context.Context, local bool, ask func(ctx context.Context)
 	if local {
 		allow = anywhere
 	}
-	transport := &http.Transport{DialContext: w.dial(allow), TLSHandshakeTimeout: connecting, DisableKeepAlives: true, ForceAttemptHTTP2: true}
+	transport := w.network(allow)
 	defer transport.CloseIdleConnections()
 	client := http.Client{Transport: transport, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		to, err := address(req.URL.String())

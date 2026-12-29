@@ -55,9 +55,9 @@ type logger struct{ logf Logf }
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session.
-func Kits(env xdg.Env, notes memory.Store) tool.Kit {
+func Kits(env xdg.Env, notes memory.Store, key web.Key) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, env, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -93,7 +93,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 	service, err := session.Open(ctx, session.Deps{
 		Store:        stored,
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:          Kits(env, stored),
+		Kit:          Kits(env, stored, keys.read),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Library:      library.New(env),
 		Hooks:        hook.New(env),
@@ -160,6 +160,17 @@ func (k *keys) lookup(ctx context.Context, provider string) (string, error) {
 		return "", err
 	}
 	return config.LookupAIProviderKey(ctx, client.NewKeychain(conn), provider)
+}
+
+// read is the secret with attrs.
+func (k *keys) read(ctx context.Context, attrs map[string]string) (string, error) {
+	conn, err := k.connect()
+	if err != nil {
+		return "", err
+	}
+	value, err := client.Password(ctx, client.NewKeychain(conn), attrs)
+	defer clear(value)
+	return strings.TrimSpace(string(value)), err
 }
 
 func (k *keys) connect() (*dbus.Conn, error) {

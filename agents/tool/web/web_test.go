@@ -9,17 +9,21 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/lib/retryafter"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
@@ -27,7 +31,10 @@ const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 type host struct {
 	tool.Host
 	blind bool
+	notes *[]string
 }
+
+func (h host) Note(text string) { *h.notes = append(*h.notes, text) }
 
 func (h host) Blind() bool { return h.blind }
 
@@ -36,6 +43,7 @@ func (h host) Blind() bool { return h.blind }
 var resolved = map[string]string{
 	"page.example": "93.184.215.14", "other.example": "93.184.215.15", "inside.example": "192.168.1.1", "rebinds.example": "::ffff:127.0.0.1",
 	"localhost": "127.0.0.1", "10.0.0.7": "10.0.0.7", "nas.local": "192.168.1.2",
+	"api.search.brave.com": "93.184.215.16", "api.tavily.com": "93.184.215.17", "search.example": "192.168.1.3",
 }
 
 type browser struct {
@@ -43,13 +51,38 @@ type browser struct {
 	tools   tool.Set
 	scratch string
 	asked   []string
+	config  string
+	notes   []string
+}
+
+func (b *browser) write(file string) {
+	b.Helper()
+	if err := os.MkdirAll(filepath.Dir(b.config), 0o700); err != nil {
+		b.Fatal(err)
+	}
+	if err := os.WriteFile(b.config, []byte(file), 0o600); err != nil {
+		b.Fatal(err)
+	}
 }
 
 func open(t *testing.T, blind bool, handler http.HandlerFunc) *browser {
 	t.Helper()
+	return searching(t, "", blind, handler)
+}
+
+// searching is a browser of a user whose search providers are as the file
+// says, "" for none.
+func searching(t *testing.T, file string, blind bool, handler http.HandlerFunc) *browser {
+	t.Helper()
 	b := &browser{T: t, scratch: t.TempDir()}
-	dial := func(allow publicnet.Policy) func(ctx context.Context, network, address string) (net.Conn, error) {
-		return func(_ context.Context, _, address string) (net.Conn, error) {
+	config := t.TempDir()
+	env := func(name string) string { return map[string]string{xdg.ConfigHomeEnv: config}[name] }
+	if file != "" {
+		b.config = filepath.Join(config, agentsapi.Program, searchFile)
+		b.write(file)
+	}
+	network := func(allow publicnet.Policy) *http.Transport {
+		dial := func(_ context.Context, _, address string) (net.Conn, error) {
 			name, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return nil, err
@@ -69,8 +102,14 @@ func open(t *testing.T, blind bool, handler http.HandlerFunc) *browser {
 			t.Cleanup(func() { _ = server.Close() })
 			return here, nil
 		}
+		return &http.Transport{DialContext: dial, DialTLSContext: dial, DisableKeepAlives: true}
 	}
-	set, err := Kit(dial)(t.Context(), tool.Place{Scratch: b.scratch, Host: host{blind: blind}})
+	set, err := Kit(network, env, func(_ context.Context, attrs map[string]string) (string, error) {
+		if attrs[nameAttribute] == "poor" {
+			return "", client.ErrNoPassword
+		}
+		return attrs[client.SchemaAttribute] + "/" + attrs[nameAttribute], nil
+	})(t.Context(), tool.Place{Scratch: b.scratch, Host: host{blind: blind, notes: &b.notes}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,15 +146,20 @@ func (o *one) Addr() net.Addr { return &net.TCPAddr{} }
 
 func (b *browser) plan(args fetchArgs) (tool.Plan, error) {
 	b.Helper()
+	return b.planned("fetch", args)
+}
+
+func (b *browser) planned(name string, args any) (tool.Plan, error) {
+	b.Helper()
 	data, err := json.Marshal(args)
 	if err != nil {
 		b.Fatal(err)
 	}
-	fetch, err := b.tools.Find("fetch")
+	found, err := b.tools.Find(name)
 	if err != nil {
 		b.Fatal(err)
 	}
-	return fetch.Plan(b.Context(), data)
+	return found.Plan(b.Context(), data)
 }
 
 func (b *browser) fetch(args fetchArgs) (tool.Output, error) {
@@ -383,7 +427,7 @@ func TestAHostThatDoesNotAnswerIsGivenUp(t *testing.T) {
 func TestNetRefusesTheUsersOwnMachine(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("it was reached") }))
 	defer server.Close()
-	if conn, err := Net(publicnet.Public)(t.Context(), "tcp", server.Listener.Addr().String()); err == nil {
+	if conn, err := Net(publicnet.Public).DialContext(t.Context(), "tcp", server.Listener.Addr().String()); err == nil {
 		_ = conn.Close()
 		t.Error("it connected")
 	}

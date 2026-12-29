@@ -54,6 +54,36 @@ It may ask for some lines alone, or for those that match an expression. A host t
 refuses because it is asked too much is asked once more, after the time it names if that is
 at most 20 seconds.
 
+## Searching the web
+
+The model can search the web once you say with whom, in
+`$XDG_CONFIG_HOME/lys-agents/search.json`. Nobody is asked otherwise.
+
+```json
+{
+  "providers": [
+    {"type": "brave"},
+    {"type": "searxng", "name": "home", "url": "https://search.example.org"}
+  ]
+}
+```
+
+| Type | What it needs |
+| --- | --- |
+| `brave` | an API key of Brave Search |
+| `tavily` | an API key of Tavily |
+| `searxng` | the `url` of an instance that answers with JSON (`search.formats` in its settings) |
+
+The first one is the usual one. `name` is its type unless given. A key is kept in the
+Secret Service by the name of the provider. This reads it from the terminal and stores it:
+
+```sh
+lysctl secret set "Brave Search" - -a xdg:schema=dev.stubbe.lys.Agents.Search -a provider=brave
+```
+
+You are asked before the first search with each provider, as for a new host, and are shown
+what is searched for. A page that was found is fetched like any other.
+
 ## Language servers
 
 With `gopls`, `rust-analyzer`, `clangd`, `typescript-language-server`, `pyright`,

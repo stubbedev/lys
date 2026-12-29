@@ -1373,7 +1373,9 @@
       "lib/htmlnode",
       "lib/mediatype",
       "lib/publicnet",
-      "lib/retryafter"
+      "lib/retryafter",
+      "lib/xdg",
+      "secrets/client"
     ],
     "external": [
       "bytes",
@@ -1386,7 +1388,9 @@
       "golang.org/x/net/html/atom",
       "golang.org/x/net/html/charset",
       "golang.org/x/net/idna",
+      "html",
       "io",
+      "io/fs",
       "mime",
       "net",
       "net/http",

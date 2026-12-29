@@ -66,3 +66,4 @@ agents-peers-list = List the other sessions of the project
 agents-peers-tell =
     Tell the session “{ $title }”:
     { $text }
+agents-search-web = Search the web for “{ $query }” with { $provider } ({ $host })
