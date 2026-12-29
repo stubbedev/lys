@@ -214,6 +214,33 @@ func (e *BlockEditor) SetDocument(d richtext.Doc) {
 	e.apply(blockState{doc: d, rev: e.nextRev()})
 }
 
+// Revise puts d in place of the document as one step of the history, what
+// somebody else changed in it, with the caret and the selection where they
+// were in the text.
+func (e *BlockEditor) Revise(d richtext.Doc) {
+	e.dropPreedit()
+	was, is := []rune(e.doc.Text()), []rune(d.Text())
+	before := 0
+	for before < min(len(was), len(is)) && was[before] == is[before] {
+		before++
+	}
+	after := 0
+	for after < min(len(was), len(is))-before && was[len(was)-1-after] == is[len(is)-1-after] {
+		after++
+	}
+	follow := func(p richtext.Pos) richtext.Pos {
+		switch o := e.doc.Offset(p); {
+		case o <= before:
+			return d.PosAt(o)
+		case o >= len(was)-after:
+			return d.PosAt(o + len(is) - len(was))
+		default:
+			return d.PosAt(min(o, len(is)-after))
+		}
+	}
+	e.land(d, follow(e.caret), follow(e.anchor))
+}
+
 // Text is the document's text, its blocks joined by line breaks: what
 // the offsets of SetCaret and Select count.
 func (e *BlockEditor) Text() string { return e.doc.Text() }

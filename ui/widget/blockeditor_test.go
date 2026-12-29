@@ -314,3 +314,25 @@ func TestBoldTextAndHeadingsSetInTheBoldWeight(t *testing.T) {
 		}
 	}
 }
+
+func TestARevisionKeepsTheCaretInItsTextAndCanBeUndone(t *testing.T) {
+	for name, tc := range map[string]struct{ was, is, at, after string }{
+		"before it": {"one\ntwo", "zero\none\ntwo", "tw", "zero\none\ntw"},
+		"after it":  {"one\ntwo", "one\ntwo\nthree", "one\ntwo", "one\ntwo"},
+		"around it": {"one\ntwo three", "one\n2", "one\ntwo t", "one\n2"},
+		"nothing":   {"one", "one", "on", "on"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := blockEditor(t, tc.was, 300)
+			putCaret(t, e, tc.at, true)
+			e.Revise(richtext.FromPlain(tc.is))
+			start, end := e.Selection()
+			if got := string([]rune(e.Text())[:e.Document().Offset(end)]); e.Text() != tc.is || got != tc.after || start != end {
+				t.Errorf("it holds %q with the caret after %q, want %q after %q", e.Text(), got, tc.is, tc.after)
+			}
+			if e.Undo(); e.Text() != tc.was {
+				t.Errorf("undone it holds %q", e.Text())
+			}
+		})
+	}
+}
