@@ -141,6 +141,13 @@ func (b *Background) Layer(i int) ImageLayer {
 	}
 }
 
+// initial reports whether the layer is what a background without lists has.
+func (l *ImageLayer) initial() bool {
+	i := new(Background).Layer(0)
+	return l.Image.None() && l.Size == i.Size && l.Pos == i.Pos && l.Repeat == i.Repeat &&
+		l.Clip == i.Clip && l.Origin == i.Origin && l.Attach == i.Attach
+}
+
 // Painted reports whether any layer has an image.
 func (b *Background) Painted() bool {
 	return slices.ContainsFunc(b.Images, func(s ImageSource) bool { return !s.None() })
@@ -511,7 +518,8 @@ func parseBackgroundAttachment(ts []token, _ *ctx, v *Values) bool {
 // and one or two boxes (the first the origin, the second the clip,
 // one box both), and the color in the final layer only. Every
 // longhand list takes one entry per layer; the color resets to
-// transparent unless the final layer names one.
+// transparent unless the final layer names one. A color alone needs no
+// lists: theirs are the initial values.
 func parseBackground(ts []token, cx *ctx, v *Values) bool {
 	items := splitTop(ts, tkComma)
 	var b Background
@@ -528,6 +536,9 @@ func parseBackground(ts []token, cx *ctx, v *Values) bool {
 		})
 		if !ok || haveCol && i != len(items)-1 {
 			return false
+		}
+		if len(items) == 1 && l.initial() {
+			break
 		}
 		b.Images = append(b.Images, l.Image)
 		b.Sizes = append(b.Sizes, l.Size)

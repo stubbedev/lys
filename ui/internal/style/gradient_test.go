@@ -191,3 +191,28 @@ func TestGradientRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestABackgroundOfAColorAloneHasNoLists(t *testing.T) {
+	s := parseOne(t, `
+		plain { background: #102030; }
+		over { background: url("a.png") no-repeat; }
+		over.plain { background: transparent; }
+		boxed { background: #102030 content-box; }
+		placed { background: #102030 right top; }
+	`)
+	for _, tc := range []struct {
+		name  string
+		got   Values
+		lists bool
+	}{
+		{"a color", computeTree(s, el("plain")), false},
+		{"a color over an image", computeTree(s, el("over", "plain")), false},
+		{"an image", computeTree(s, el("over")), true},
+		{"a color in a box", computeTree(s, el("boxed")), true},
+		{"a color with a position", computeTree(s, el("placed")), true},
+	} {
+		if none := tc.got.Bg.Equal(&Background{}); none == tc.lists {
+			t.Errorf("%s: lists %+v, want any: %v", tc.name, tc.got.Bg, tc.lists)
+		}
+	}
+}
