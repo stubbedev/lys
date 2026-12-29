@@ -73,7 +73,6 @@ agents-deleted = ‘{ $session }’ verwijderd
 agents-redo = Opnieuw
 agents-undo-failed = Dit kon niet ongedaan worden gemaakt
 agents-change-failed = Dit kon niet worden gewijzigd
-agents-steps = { $count } stappen
 agents-keys-write = Schrijven
 agents-field = Zeg wat er moet gebeuren
 agents-send = Versturen
@@ -128,7 +127,6 @@ agents-allowed-none = Nog niets. Wat u voor dit project altijd toestaat, staat h
 agents-allowed-failed = Wat altijd is toegestaan, kon niet worden gelezen
 agents-ask-again = Weer vragen
 agents-effort = Inspanning
-agents-effort-is = Inspanning: { $effort }
 agents-effort-default = Gebruikelijk
 agents-effort-default-detail = Wat het model uit zichzelf doet
 agents-effort-none = Geen
@@ -244,3 +242,44 @@ agents-back-left = { $count ->
     [one] { $count } bestand is intussen geschreven en blijft zoals het is: { $files }
    *[other] { $count } bestanden zijn intussen geschreven en blijven zoals ze zijn: { $files }
 }
+agents-more-actions = Meer acties
+agents-add = Bestanden, opdrachten en meer toevoegen
+agents-add-mention = Een bestand van het project noemen
+agents-add-command = Een opdracht uitvoeren
+agents-changes = Wijzigingen
+agents-approvals = Wanneer er wordt gevraagd
+agents-approvals-rules = Eerst vragen
+agents-approvals-rules-detail = Vraagt voordat iets wordt uitgevoerd of gewijzigd dat u niet hebt toegestaan
+agents-approvals-all = Nooit vragen
+agents-approvals-all-detail = Voert alles uit zonder te vragen, behalve wat uw regels weigeren
+agents-tokens-thousands = { $count } dzd. tokens
+agents-did-run =
+    { $count ->
+        [one] één opdracht uitgevoerd
+       *[other] { $count } opdrachten uitgevoerd
+    }
+agents-did-read =
+    { $count ->
+        [one] één bestand gelezen
+       *[other] { $count } bestanden gelezen
+    }
+agents-did-search =
+    { $count ->
+        [one] één keer gezocht
+       *[other] { $count } keer gezocht
+    }
+agents-did-edit =
+    { $count ->
+        [one] één bestand bewerkt
+       *[other] { $count } bestanden bewerkt
+    }
+agents-did-fetch =
+    { $count ->
+        [one] één pagina geopend
+       *[other] { $count } pagina’s geopend
+    }
+agents-did-other =
+    { $count ->
+        [one] één stap
+       *[other] { $count } stappen
+    }

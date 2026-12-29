@@ -3,22 +3,26 @@ package client
 import (
 	"context"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
-	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-// choice is the model that answers and how much it thinks.
+// choice is what a session works by: when it asks, the model that answers and
+// how much that thinks.
 type choice struct {
-	w      *composer
-	root   *widget.Box
-	model  *widget.Dropdown
-	effort *widget.Dropdown
+	w         *composer
+	root      *widget.Box
+	approvals *widget.Dropdown
+	model     *widget.Dropdown
+	effort    *widget.Dropdown
 	// none tells that there is no model to choose.
 	none *widget.Label
 
@@ -36,20 +40,29 @@ type choice struct {
 func newChoice(w *composer) *choice {
 	t, cfg := locale.T(), w.c.cfg
 	h := &choice{w: w}
-	h.model = widget.NewDropdownRows(cfg.Face(styling.Caption), nil, -1)
-	h.model.SetAccessibleName(t.Get("agents-model"))
-	h.model.SetTooltip(t.Get("agents-model"))
-	h.model.AddClass(css.Flat)
+	flat := func(name string) *widget.Dropdown {
+		d := widget.NewDropdownRows(cfg.Face(styling.Caption), nil, -1)
+		d.SetAccessibleName(t.Get(name))
+		d.SetTooltip(t.Get(name))
+		d.AddClass("agents-choice")
+		d.SetHugging(true)
+		return d
+	}
+	h.approvals = flat("agents-approvals")
+	h.approvals.SetRows(approvalRows(cfg.Metrics), 0)
+	h.approvals.OnSelect = func(i int) {
+		if !h.telling {
+			h.change(agentsapi.ChangeSession{Approvals: &approvalChoices[i].of})
+		}
+	}
+	h.model = flat("agents-model")
 	h.model.OnSelect = func(i int) {
 		if !h.telling {
 			ref := h.refs[i]
 			h.change(agentsapi.ChangeSession{Model: &ref})
 		}
 	}
-	h.effort = widget.NewDropdownRows(cfg.Face(styling.Caption), nil, -1)
-	h.effort.SetAccessibleName(t.Get("agents-effort"))
-	h.effort.SetTooltip(t.Get("agents-effort"))
-	h.effort.AddClass(css.Flat)
+	h.effort = flat("agents-effort")
 	h.effort.OnSelect = func(i int) {
 		if !h.telling {
 			effort := h.efforts[i]
@@ -57,10 +70,10 @@ func newChoice(w *composer) *choice {
 		}
 	}
 	h.none = w.c.paragraph(styling.Caption, t.Get(noModelMessage), css.Caption, css.DimLabel)
-	h.root = widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	h.root = widget.NewBox(widget.Row, 0, 0)
 	h.root.AppendAligned(h.model, false, widget.AlignCenter)
 	h.root.AppendAligned(h.effort, false, widget.AlignCenter)
-	h.root.AppendAligned(h.none, true, widget.AlignCenter)
+	h.root.AppendAligned(h.none, false, widget.AlignCenter)
 	h.lay()
 	return h
 }
@@ -83,7 +96,7 @@ func (h *choice) read() {
 }
 
 func (h *choice) show(s agentsapi.Session) {
-	if h.session.ID != s.ID || h.session.Model != s.Model || h.session.Effort != s.Effort {
+	if h.session.ID != s.ID || h.session.Model != s.Model || h.session.Effort != s.Effort || h.session.Approvals != s.Approvals {
 		h.session = s
 		h.lay()
 	}
@@ -105,6 +118,7 @@ func (h *choice) change(req agentsapi.ChangeSession) {
 func (h *choice) lay() {
 	h.telling = true
 	defer func() { h.telling = false }()
+	h.approvals.SetSelected(max(0, slices.IndexFunc(approvalChoices, func(c approvalChoice) bool { return c.of == h.session.Approvals })))
 	models := slices.Clone(h.models)
 	at := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Ref == h.session.Model })
 	if at < 0 && h.session.Model != (agentsapi.ModelRef{}) {
@@ -121,7 +135,7 @@ func (h *choice) lay() {
 		if many && (i == 0 || models[i-1].Ref.Provider != m.Ref.Provider) {
 			add(widget.DropdownRow{Label: m.Ref.Provider, Header: true}, agentsapi.ModelRef{})
 		}
-		add(widget.DropdownRow{Label: m.Ref.Model}, m.Ref)
+		add(widget.DropdownRow{Label: modelName(m.Ref.Model)}, m.Ref)
 	}
 	h.model.SetRows(rows, max(0, slices.Index(h.refs, h.session.Model)))
 	h.model.SetVisible(len(models) > 0)
@@ -134,11 +148,61 @@ func (h *choice) lay() {
 	}
 	rows = make([]widget.DropdownRow, len(h.efforts))
 	for i, e := range h.efforts {
-		label := t.Get(effortMessages[e])
-		rows[i] = widget.DropdownRow{Label: label, Detail: t.Get(effortMessages[e] + "-detail"), Face: t.Get("agents-effort-is", i18n.Str("effort", label))}
+		rows[i] = widget.DropdownRow{Label: t.Get(effortMessages[e]), Detail: t.Get(effortMessages[e] + "-detail")}
 	}
 	h.effort.SetRows(rows, max(0, slices.Index(h.efforts, h.session.Effort)))
 	h.effort.SetVisible(len(rows) > 0)
+}
+
+type approvalChoice struct {
+	of            agentsapi.Approvals
+	message, icon string
+}
+
+// approvalChoices are when a session may ask, the most careful first.
+var approvalChoices = []approvalChoice{
+	{agentsapi.ApproveByRules, "agents-approvals-rules", symbolic.Shield},
+	{agentsapi.ApproveAll, "agents-approvals-all", symbolic.ShieldCheck},
+}
+
+func approvalRows(m widgets.Metrics) []widget.DropdownRow {
+	t := locale.T()
+	rows := make([]widget.DropdownRow, len(approvalChoices))
+	for i, c := range approvalChoices {
+		rows[i] = widget.DropdownRow{
+			Label: t.Get(c.message), Detail: t.Get(c.message + "-detail"),
+			Leading: widget.NewDropdownIcon("approvals", func() widget.Widget { return m.Icon(c.icon) }),
+		}
+	}
+	return rows
+}
+
+// claudeModels begins the names of the models that modelName writes out.
+const claudeModels = "claude-"
+
+// modelName is what a model is called: "Opus 5.6" for claude-opus-5-6, and any
+// other by its own name.
+func modelName(model string) string {
+	rest, ok := strings.CutPrefix(model, claudeModels)
+	if !ok {
+		return model
+	}
+	var name strings.Builder
+	number := false
+	for part := range strings.SplitSeq(rest, "-") {
+		digits := part != "" && strings.IndexFunc(part, func(r rune) bool { return !unicode.IsDigit(r) }) < 0
+		switch {
+		case digits && len(part) > 2:
+			return name.String()
+		case digits && number:
+			name.WriteString(".")
+		case name.Len() > 0:
+			name.WriteString(" ")
+		}
+		number = digits
+		name.WriteString(strings.ToUpper(part[:min(1, len(part))]) + part[min(1, len(part)):])
+	}
+	return name.String()
 }
 
 var effortMessages = map[agentsapi.Effort]string{

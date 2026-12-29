@@ -73,7 +73,6 @@ agents-deleted = « { $session } » supprimée
 agents-redo = Rétablir
 agents-undo-failed = Cela n’a pas pu être annulé
 agents-change-failed = Cela n’a pas pu être modifié
-agents-steps = { $count } étapes
 agents-keys-write = Écriture
 agents-field = Dites ce qu’il faut faire
 agents-send = Envoyer
@@ -128,7 +127,6 @@ agents-allowed-none = Rien pour l’instant. Ce que vous autorisez toujours pour
 agents-allowed-failed = Ce qui est toujours autorisé n’a pas pu être lu
 agents-ask-again = Redemander
 agents-effort = Effort
-agents-effort-is = Effort : { $effort }
 agents-effort-default = Habituel
 agents-effort-default-detail = Ce que le modèle fait de lui-même
 agents-effort-none = Aucun
@@ -244,3 +242,44 @@ agents-back-left = { $count ->
     [one] { $count } fichier a été écrit entre-temps et reste tel quel : { $files }
    *[other] { $count } fichiers ont été écrits entre-temps et restent tels quels : { $files }
 }
+agents-more-actions = Plus d’actions
+agents-add = Ajouter des fichiers, des commandes et plus
+agents-add-mention = Mentionner un fichier du projet
+agents-add-command = Exécuter une commande
+agents-changes = Modifications
+agents-approvals = Quand il demande
+agents-approvals-rules = Demander d’abord
+agents-approvals-rules-detail = Demande avant d’exécuter ou de modifier ce que vous n’avez pas autorisé
+agents-approvals-all = Ne jamais demander
+agents-approvals-all-detail = Exécute et modifie tout sans demander, sauf ce que vos règles refusent
+agents-tokens-thousands = { $count } k tokens
+agents-did-run =
+    { $count ->
+        [one] une commande exécutée
+       *[other] { $count } commandes exécutées
+    }
+agents-did-read =
+    { $count ->
+        [one] un fichier lu
+       *[other] { $count } fichiers lus
+    }
+agents-did-search =
+    { $count ->
+        [one] une recherche
+       *[other] { $count } recherches
+    }
+agents-did-edit =
+    { $count ->
+        [one] un fichier modifié
+       *[other] { $count } fichiers modifiés
+    }
+agents-did-fetch =
+    { $count ->
+        [one] une page ouverte
+       *[other] { $count } pages ouvertes
+    }
+agents-did-other =
+    { $count ->
+        [one] une étape
+       *[other] { $count } étapes
+    }

@@ -307,6 +307,46 @@ func TestOnlyWhatIsNextStandsOut(t *testing.T) {
 	filled("it is answered", true)
 }
 
+func TestStopStandsInThePlaceOfSend(t *testing.T) {
+	hs := writing(t, func(*served) {})
+	shows := func(where string, stops bool) {
+		t.Helper()
+		hs.until(where, func() bool { return hs.composer().halt.Visible() == stops && hs.composer().send.Visible() != stops })
+	}
+	shows("at rest", false)
+	hs.service.happens("s1", begins)
+	shows("it works", true)
+	hs.types("And then")
+	shows("something waits to be sent", false)
+	hs.Do(func() { hs.composer().write(draft{}) })
+	shows("it was taken out again", true)
+	hs.service.happens("s1", ends)
+	shows("the turn ended", false)
+}
+
+func TestModelsAreCalledByTheirNames(t *testing.T) {
+	for id, want := range map[string]string{
+		"claude-opus-5-6": "Opus 5.6", "claude-haiku-4-5-20251001": "Haiku 4.5", "claude-sonnet-5": "Sonnet 5", "gpt-5.2-codex": "gpt-5.2-codex", "claude-": "", "one": "one",
+	} {
+		if got := modelName(id); got != want {
+			t.Errorf("%s is called %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestTheMenuBeginsACommandOrAFile(t *testing.T) {
+	hs := writing(t, func(*served) {})
+	hs.types("look at")
+	hs.Do(func() { hs.composer().mark(fileMark) })
+	if got := hs.composer().field.Text(); got != "look at @" {
+		t.Errorf("the field has %q", got)
+	}
+	hs.Do(func() { hs.composer().mark(commandMark) })
+	if got := hs.composer().field.Text(); got != "/look at @" {
+		t.Errorf("the field has %q", got)
+	}
+}
+
 func TestTheKeyboardGoesToTheFieldOnceThereIsOne(t *testing.T) {
 	hs := newHarness(t, two, setup{})
 	hs.Do(func() { hs.c.turnTo("s1") })

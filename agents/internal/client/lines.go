@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/lib/diff"
@@ -40,6 +41,8 @@ type said struct {
 	part    agentsapi.Part
 	kind    agentsapi.Kind
 	growing bool
+	// after is that it follows another piece of its message.
+	after bool
 }
 
 // called is a tool call as far as it is.
@@ -51,8 +54,8 @@ type called struct {
 	// runs is that it is still to have a result, and waits that the user is
 	// asked about it.
 	runs, waits bool
-	// tight is that it follows another.
-	tight bool
+	// after is that it follows another.
+	after bool
 }
 
 const (
@@ -62,16 +65,6 @@ const (
 	// of the first.
 	stepsPrefix = "steps."
 )
-
-// steps is a group of calls, and whether each of them shows.
-type steps struct {
-	count int
-	open  bool
-}
-
-func (s steps) section() uidoc.SectionSpec {
-	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: words(locale.T().Get("agents-steps", i18n.Int("count", int64(s.count))))}
-}
 
 // done reports a call that went well, which nobody has to look at.
 func (c called) done() bool {
@@ -93,14 +86,20 @@ func grouped(items []transcript.Item, opens func(name string) bool) []transcript
 		run := items[:n]
 		if n > quietSteps {
 			name := stepsPrefix + run[0].Name
-			group := steps{count: n, open: opens(name)}
+			calls := make([]called, 0, n)
+			for _, it := range run {
+				if c, ok := it.Of.(called); ok {
+					calls = append(calls, c)
+				}
+			}
+			group := stepsOf(calls, opens(name))
 			out = append(out, transcript.Item{Name: name, Of: group, Section: group.section})
 			if !group.open {
 				run = nil
 			}
 			for i := range run {
 				if c, ok := run[i].Of.(called); ok {
-					c.tight = true
+					c.after = true
 					run[i].Of, run[i].Section = c, c.section
 				}
 			}
@@ -144,12 +143,12 @@ func transcriptItems(v *agentsapi.View, opens func(name string) bool) []transcri
 			name := fmt.Sprintf("%d.%d", m.ID, i)
 			growing := m.Kind == agentsapi.KindAnswer && m.Finish == nil && v.Turn != nil && i == len(m.Parts)-1
 			if c, ok := p.(agentsapi.Call); ok {
-				one := called{call: c, result: results[c.ID], live: v.Output[c.ID], waits: waits[c.ID], tight: afterCall}
+				one := called{call: c, result: results[c.ID], live: v.Output[c.ID], waits: waits[c.ID], after: afterCall}
 				one.runs = one.result == nil && v.Turn != nil && !c.Incomplete
 				add(name, one, one.section)
 				continue
 			}
-			one := said{part: p, kind: m.Kind, growing: growing}
+			one := said{part: p, kind: m.Kind, growing: growing, after: i > 0}
 			if one.shows() {
 				add(name, one, one.section)
 			}
@@ -164,9 +163,6 @@ func transcriptItems(v *agentsapi.View, opens func(name string) bool) []transcri
 			return uidoc.SectionSpec{Kind: kindFailed, Blocks: []uidoc.Block{transcript.Plain(text)}}
 		})
 	}
-	if text := goesOn(v); text != "" {
-		add(kindState, text, stateSection(text))
-	}
 	return grouped(out, opens)
 }
 
@@ -176,26 +172,15 @@ func stateSection(text string) func() uidoc.SectionSpec {
 	}
 }
 
-// goesOn is what a turn does that nothing else in the conversation tells of,
-// "" for none.
+// goesOn is what the turn of v is at.
 func goesOn(v *agentsapi.View) string {
-	if v.Turn == nil {
-		return ""
-	}
 	t := locale.T()
 	switch v.Turn.Phase {
 	case agentsapi.PhaseRetrying:
 		return t.Get("agents-retrying", i18n.Str("why", v.Turn.Retry.Reason))
 	case agentsapi.PhaseFolding:
 		return t.Get("agents-folding")
-	case agentsapi.PhaseRewinding, agentsapi.PhaseTools:
-		return ""
-	case agentsapi.PhaseAnswering:
-	}
-	if n := len(v.Messages); n > 0 {
-		if last := v.Messages[n-1]; last.Kind == agentsapi.KindAnswer && last.Finish == nil && len(last.Parts) > 0 {
-			return ""
-		}
+	case agentsapi.PhaseRewinding, agentsapi.PhaseTools, agentsapi.PhaseAnswering:
 	}
 	return t.Get("agents-works")
 }
@@ -235,11 +220,11 @@ func (s said) section() uidoc.SectionSpec {
 	t := locale.T()
 	switch p := s.part.(type) {
 	case agentsapi.Reasoning:
-		spec := uidoc.SectionSpec{Kind: kindThought, Folded: true, Summary: words(t.Get("agents-thinking")), Blocks: preview.ProseBlocks(p.Text)}
+		spec := uidoc.SectionSpec{Kind: kindThought, Folded: true, Summary: thoughtLine(t.Get("agents-thinking")), Blocks: preview.ProseBlocks(p.Text)}
 		if !s.growing {
-			spec.Summary = words(t.Get("agents-thought"))
+			spec.Summary = thoughtLine(t.Get("agents-thought"))
 			if took := duration(t, p.Took); took != "" {
-				spec.Summary = words(t.Get("agents-thought-for", i18n.Str("time", took)))
+				spec.Summary = thoughtLine(t.Get("agents-thought-for", i18n.Str("time", took)))
 			}
 		}
 		return spec
@@ -263,7 +248,11 @@ func (s said) styled(blocks ...uidoc.Block) uidoc.SectionSpec {
 	if s.kind == agentsapi.KindAnswer {
 		return uidoc.SectionSpec{Kind: kindAnswer, Blocks: blocks}
 	}
-	return uidoc.SectionSpec{Kind: kindPrompt, Hug: true, Blocks: blocks}
+	spec := uidoc.SectionSpec{Kind: kindPrompt, Hug: true, Apart: uidoc.ApartTurn, Blocks: blocks}
+	if s.after {
+		spec.Apart = uidoc.ApartBlock
+	}
+	return spec
 }
 
 func fileBlock(f agentsapi.File) uidoc.Block {
@@ -272,7 +261,7 @@ func fileBlock(f agentsapi.File) uidoc.Block {
 		if name == "" {
 			name = locale.T().Get("agents-picture")
 		}
-		return uidoc.Picture{Destination: urischeme.DataURL(f.MIME, f.Data), Text: words(name)}
+		return uidoc.Picture{Destination: urischeme.DataURL(f.MIME, f.Data), Text: uidoc.Inline{{Text: name}}}
 	}
 	if name == "" {
 		name = f.MIME
@@ -280,7 +269,9 @@ func fileBlock(f agentsapi.File) uidoc.Block {
 	return uidoc.Note{Text: locale.T().Get("agents-file", i18n.Str("name", name))}
 }
 
-func words(text string) uidoc.Inline { return uidoc.Inline{{Text: text}} }
+func thoughtLine(text string) uidoc.Line {
+	return uidoc.Line{Icon: symbolic.Lightbulb, Parts: words(text)}
+}
 
 // action is what the call does, as the user is told; the name of the tool
 // until that is known.
@@ -297,12 +288,11 @@ func (c called) action() string {
 
 func (c called) section() uidoc.SectionSpec {
 	action := c.action()
-	first, _, more := strings.Cut(action, "\n")
-	spec := uidoc.SectionSpec{Kind: kindCall, Tight: c.tight, Folded: true, Summary: words(first)}
-	if end := c.end(); end != "" {
-		spec.Summary = append(spec.Summary, uidoc.Run{Text: " · " + end})
+	spec := uidoc.SectionSpec{Kind: kindCall, Folded: true, Summary: c.line()}
+	if c.after {
+		spec.Apart = uidoc.ApartNone
 	}
-	if more {
+	if strings.Contains(action, "\n") {
 		spec.Blocks = append(spec.Blocks, uidoc.Code{Text: action})
 	}
 	switch {
@@ -348,8 +338,6 @@ func (c called) end() string {
 		return t.Get("agents-call-exit", i18n.Int("status", int64(*d.Exit)))
 	case c.result.Status == agentsapi.StatusFailed:
 		return t.Get("agents-failed")
-	case d.Added > 0 || d.Removed > 0:
-		return fmt.Sprintf("+%s −%s", t.Integer(int64(d.Added)), t.Integer(int64(d.Removed)))
 	}
 	return ""
 }

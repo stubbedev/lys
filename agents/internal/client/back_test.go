@@ -165,7 +165,7 @@ func TestWhatASessionTookIsSaidInWords(t *testing.T) {
 				s.session("s1", func(one *agentsapi.Session) { one.Context, one.Window, one.Cost = tc.context, tc.limit, tc.cost })
 			})
 			button := hs.composer().spent.button
-			if got := hs.reads(button); strings.TrimSpace(got) != tc.want || button.Visible() != (tc.want != "") {
+			if _, got, _ := strings.Cut(hs.called(button), ": "); got != tc.want || button.Visible() != (tc.want != "") {
 				t.Errorf("it says %q", got)
 			}
 		})

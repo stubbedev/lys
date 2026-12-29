@@ -32,26 +32,41 @@ var (
 	nextAction     = action{Name: "agents-next-session", Keys: []keymap.Chord{keymap.Alt(xkb.KeyDown)}, Do: on(func(c *Client) { c.side.step(1) })}
 	previousAction = action{Name: "agents-previous-session", Keys: []keymap.Chord{keymap.Alt(xkb.KeyUp)}, Do: on(func(c *Client) { c.side.step(-1) })}
 
-	renameAction  = action{Name: "agents-rename", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).rename), Applies: inSession}
-	deleteAction  = action{Name: "agents-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteOpen), Applies: inList}
-	allowedAction = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
-	backAction    = action{Name: "agents-go-back", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on((*Client).chooseBack), Applies: rested}
-	forthAction   = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
-	reviewAction  = action{Name: "agents-review-project", Do: on(func(c *Client) { c.review(c.current().ID, c.besideProject()) }), Applies: inProject}
-	undoAction    = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
-	redoAction    = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+	renameAction = action{Name: "agents-rename", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).rename), Applies: inSession}
+	deleteAction = action{Name: "agents-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteOpen), Applies: inList}
+	// deleteAnyAction deletes the session that is shown wherever the keyboard is,
+	// which the key does in the list alone.
+	deleteAnyAction = action{Name: "agents-delete", Do: on((*Client).deleteOpen), Applies: inSession}
+	allowedAction   = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
+	backAction      = action{Name: "agents-go-back", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on((*Client).chooseBack), Applies: rested}
+	forthAction     = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
+	reviewAction    = action{Name: "agents-review-project", Do: on(func(c *Client) { c.review(c.current().ID, c.besideProject()) }), Applies: inProject}
+	undoAction      = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction      = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
-	sendAction   = action{Name: "agents-send", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
-	lineAction   = action{Name: "agents-new-line", Keys: []keymap.Chord{keymap.Shift(xkb.KeyReturn)}}
-	filesAction  = action{Name: "agents-add-files", Icon: symbolic.Paperclip, Keys: []keymap.Chord{keymap.CtrlShift('a')}, Do: on(func(c *Client) { c.page.talk.composer.chooseFiles() }), Applies: inSession}
-	stopAction   = action{Name: "agents-stop", Keys: []keymap.Chord{keymap.Ctrl('.')}, Do: on(func(c *Client) { c.page.talk.composer.stop() }), Applies: atWork}
-	answerAction = action{Name: "agents-to-ask", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF8)}, Do: on(func(c *Client) { c.page.talk.asks.takeKeyboard() }), Applies: asked}
+	sendAction    = action{Name: "agents-send", Icon: symbolic.ArrowUp, Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
+	lineAction    = action{Name: "agents-new-line", Keys: []keymap.Chord{keymap.Shift(xkb.KeyReturn)}}
+	filesAction   = action{Name: "agents-add-files", Icon: symbolic.Paperclip, Keys: []keymap.Chord{keymap.CtrlShift('a')}, Do: on(func(c *Client) { c.page.talk.composer.chooseFiles() }), Applies: inSession}
+	commandAction = action{Name: "agents-add-command", Icon: symbolic.SquareTerminal, Do: on(func(c *Client) { c.page.talk.composer.mark(commandMark) }), Applies: inSession}
+	mentionAction = action{Name: "agents-add-mention", Icon: symbolic.FileText, Do: on(func(c *Client) { c.page.talk.composer.mark(fileMark) }), Applies: inSession}
+	stopAction    = action{Name: "agents-stop", Keys: []keymap.Chord{keymap.Ctrl('.')}, Do: on(func(c *Client) { c.page.talk.composer.stop() }), Applies: atWork}
+	answerAction  = action{Name: "agents-to-ask", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF8)}, Do: on(func(c *Client) { c.page.talk.asks.takeKeyboard() }), Applies: asked}
 
 	sidebarAction = action{Name: "agents-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }}
 	closeAction   = action{Name: "agents-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on((*Client).dismiss)}
 	paneAction    = action{Name: "agents-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
 	helpAction    = action{Name: "agents-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
+
+// sessionActions are what can be done about a session, and projectActions about
+// its project.
+var (
+	sessionActions = [][]action{{renameAction, deleteAnyAction}, {backAction, forthAction}, {helpAction}}
+	projectActions = [][]action{{newAction}, {allowedAction, reviewAction}}
+)
+
+// addActions are what can go with a prompt.
+var addActions = []action{filesAction, mentionAction, commandAction}
 
 var keySections = keymap.Map[*Client]{
 	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction, renameAction, deleteAction, backAction, undoAction, redoAction}},

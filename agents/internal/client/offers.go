@@ -63,6 +63,21 @@ type offer struct {
 	problem bool
 }
 
+// mark begins a word that something is offered for: a command, which stands
+// before anything else, or a file at the caret.
+func (w *composer) mark(mark string) {
+	if mark == commandMark {
+		w.field.SetCursor(0, 0)
+	} else if line, col := w.field.CursorPos(); col > 0 {
+		lines := strings.Split(w.field.Text(), "\n")
+		if before := []rune(lines[line])[:col]; !unicode.IsSpace(before[col-1]) {
+			mark = " " + mark
+		}
+	}
+	w.field.Insert(mark)
+	w.c.focus(w.field)
+}
+
 // offers are those over the field, for the word at its caret.
 type offers struct {
 	w    *composer

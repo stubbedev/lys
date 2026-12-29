@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/lib/diff"
@@ -46,12 +47,16 @@ func inWords(v *agentsapi.View) string {
 	for _, it := range transcriptItems(v, func(string) bool { return false }) {
 		s := it.Section()
 		out.WriteString(s.Kind)
-		if s.Tight {
+		if s.Apart == uidoc.ApartNone {
 			out.WriteString("^")
 		}
 		out.WriteString(":")
-		if len(s.Summary) > 0 {
-			out.WriteString(" [" + s.Summary.Text() + "]")
+		if parts := s.Summary.Parts; len(parts) > 0 {
+			said := make([]string, len(parts))
+			for i, p := range parts {
+				said[i] = p.Text
+			}
+			out.WriteString(" [" + strings.Join(said, " · ") + "]")
 			if !s.Folded {
 				out.WriteString(" open")
 			}
@@ -89,7 +94,7 @@ func TestWhatIsSaidShows(t *testing.T) {
 			[]agentsapi.What{prompt(1, agentsapi.Text{Text: "do *this*\n```\nx\n```"}, agentsapi.File{Name: "a.png", MIME: mediatype.PNG}, agentsapi.File{Name: "a.txt", MIME: mediatype.Text})},
 			"prompt: do *this* `x`\nprompt: picture a.png\nprompt: (File a.txt)\n",
 		},
-		{"a turn that has not said anything", []agentsapi.What{begins, prompt(1, agentsapi.Text{Text: "hi"})}, "prompt: hi\nstate: (Working)\n"},
+		{"a turn that has not said anything", []agentsapi.What{begins, prompt(1, agentsapi.Text{Text: "hi"})}, "prompt: hi\n"},
 		{
 			"what was thought and said",
 			[]agentsapi.What{begins, answer(2, agentsapi.Reasoning{Text: "hm", Took: 72 * time.Second}, agentsapi.Text{Text: "It **works**"})},
@@ -110,7 +115,7 @@ func TestWhatIsSaidShows(t *testing.T) {
 			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "no\n", Detail: agentsapi.Detail{Action: "Run make\nin /tmp", Exit: new(2)}},
 			agentsapi.Result{Call: "c2", Status: agentsapi.StatusOK, Text: "Edited.", Detail: agentsapi.Detail{Action: "Edit a.go", Path: "a.go", Diff: patch, Added: 1, Removed: 1}},
 			agentsapi.Result{Call: "c3", Status: agentsapi.StatusDenied, Text: "Denied.", Detail: agentsapi.Detail{Action: "Run rm", Hooks: []agentsapi.HookRun{{Name: "guard", Outcome: agentsapi.HookRefused, Text: "no rm"}}}},
-		)}, "deed: [Run make · exit status 2] `Run make\nin /tmp` `no`\ndeed^: [Edit a.go · +1 −1] diff of a.go\ndeed^: [Run rm · denied] `Denied.` (The hook guard refused it: no rm)\n"},
+		)}, "deed: [Run make · exit status 2] `Run make\nin /tmp` `no`\ndeed^: [Edit a.go · +1 · −1] diff of a.go\ndeed^: [Run rm · denied] `Denied.` (The hook guard refused it: no rm)\n"},
 		{
 			"a failure in place of a diff",
 			[]agentsapi.What{answer(2, shell), results(3, agentsapi.Result{Call: "c1", Status: agentsapi.StatusFailed, Text: "Broke.", Detail: agentsapi.Detail{Diff: "what"}})},
@@ -238,17 +243,18 @@ func talk(s *served) {
 		panic(err)
 	}
 	before, after := tooltip()
-	s.happens("l1",
+	s.happens("l1", agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: "r", Started: now.Add(-8 * time.Second), Phase: agentsapi.PhaseTools}},
 		prompt(1, agentsapi.Text{Text: "The last letter of a tooltip is cut off at 125 %. Find out why and fix it."}, agentsapi.File{Name: "widths.png", MIME: mediatype.PNG, Data: picture.Bytes()}),
 		answer(2, agentsapi.Reasoning{Text: "Where is the width rounded?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the width is measured."},
 			agentsapi.Call{ID: "c1", Tool: "search"}, agentsapi.Call{ID: "c2", Tool: "read"}, agentsapi.Call{ID: "c3", Tool: "edit"}),
+		agentsapi.MessageFinished{Message: 2, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Output: 1240}}},
 		results(3,
 			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "tooltip.go:5", Detail: agentsapi.Detail{Action: "Search for scale in ui/tooltip"}},
 			agentsapi.Result{Call: "c2", Status: agentsapi.StatusOK, Text: before, Detail: agentsapi.Detail{Action: "Read ui/tooltip/tooltip.go"}},
 			agentsapi.Result{Call: "c3", Status: agentsapi.StatusOK, Text: "Edited.", Detail: agentsapi.Detail{Action: "Edit ui/tooltip/tooltip.go", Path: "ui/tooltip/tooltip.go", Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1}},
 		),
 		answer(4, agentsapi.Text{Text: "The width was **cut to whole pixels** instead of rounded up:\n\n```go\nreturn int(math.Ceil(w * scale))\n```\n\n- At 100 % nothing changes.\n- At 125 % it is one pixel wider."}, agentsapi.Call{ID: "c4", Tool: "shell"}),
-		agentsapi.ToolOutput{Call: "c4", Action: "Run go test ./ui/tooltip"},
+		agentsapi.ToolOutput{Call: "c4", Action: "Run go test ./ui/tooltip", Command: "go test ./ui/tooltip"},
 		agentsapi.ToolOutput{Call: "c4", Text: "=== RUN   TestTheWidthHoldsTheText\n--- PASS: TestTheWidthHoldsTheText (0.01s)\n=== RUN   TestATooltipStaysOnItsOutput\n"},
 	)
 }
@@ -307,10 +313,10 @@ func TestManyStepsAreOneLine(t *testing.T) {
 		want  string
 	}{
 		{"few", ranSteps(3), "", "2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2"},
-		{"many", ranSteps(4), "", "steps.2.0 4 steps"},
-		{"many, opened", ranSteps(4), "steps.2.0", "steps.2.0 4 steps | 2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2 | 2.3 Read 3"},
-		{"one that failed", ranSteps(6, 4), "", "steps.2.0 4 steps | 2.4 Read 4 · Failed | 2.5 Read 5"},
-		{"one that runs", append([]agentsapi.What{begins}, ranSteps(5)[0], results(3, ranSteps(4)[1].(agentsapi.MessageAdded).Message.Parts...)), "", "steps.2.0 4 steps | 2.4 read · running | state "},
+		{"many", ranSteps(4), "", "steps.2.0 Read 4 files"},
+		{"many, opened", ranSteps(4), "steps.2.0", "steps.2.0 Read 4 files | 2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2 | 2.3 Read 3"},
+		{"one that failed", ranSteps(6, 4), "", "steps.2.0 Read 4 files | 2.4 Read 4 Failed | 2.5 Read 5"},
+		{"one that runs", append([]agentsapi.What{begins}, ranSteps(5)[0], results(3, ranSteps(4)[1].(agentsapi.MessageAdded).Message.Parts...)), "", "steps.2.0 Read 4 files | 2.4 read running"},
 	} {
 		v := &agentsapi.View{}
 		for i, what := range tc.whats {
@@ -321,6 +327,78 @@ func TestManyStepsAreOneLine(t *testing.T) {
 		if got := names(v, tc.open); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestWhatTheTurnIsAtIsTold(t *testing.T) {
+	wrote := func(id agentsapi.MessageID, output int64) agentsapi.What {
+		return agentsapi.MessageFinished{Message: id, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Output: output}}}
+	}
+	retries := agentsapi.TurnChanged{Turn: agentsapi.Turn{Started: now, Phase: agentsapi.PhaseRetrying, Retry: &agentsapi.Retry{Reason: "busy"}}}
+	for _, tc := range []struct {
+		name  string
+		after time.Duration
+		whats []agentsapi.What
+		want  string
+	}{
+		{"at once", 0, []agentsapi.What{begins}, "Working"},
+		{"for a while", 72 * time.Second, []agentsapi.What{begins}, "Working · 1 min 12 s"},
+		{"what it wrote for this prompt", 0, []agentsapi.What{begins, answer(1), wrote(1, 900), prompt(2), answer(3), wrote(3, 40)}, "Working · 40 tokens"},
+		{"what it wrote in several answers", 0, []agentsapi.What{begins, prompt(1), answer(2), wrote(2, 900), answer(3), wrote(3, 340)}, "Working · 1.2k tokens"},
+		{"that it tries again", 0, []agentsapi.What{retries}, "The model did not answer (busy). It is tried again."},
+	} {
+		v := &agentsapi.View{}
+		for i, what := range tc.whats {
+			if err := v.Apply(agentsapi.Event{Cursor: agentsapi.Cursor{Seq: uint64(i + 1)}, What: what}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := plain(atWorkFor(v, now.Add(tc.after))); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// plain is text with plain spaces and without isolates.
+func plain(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		return r
+	}, isolates.Replace(text))
+}
+
+func TestCallsAreToldTogetherByWhatTheyDid(t *testing.T) {
+	run := func(tools ...string) []called {
+		out := make([]called, len(tools))
+		for i, name := range tools {
+			out[i].call.Tool = name
+		}
+		return out
+	}
+	for want, calls := range map[string][]called{
+		"Ran 3 commands, edited 2 files": run("shell", "edit", "shell", "write", "shell"),
+		"Read one file, took one step":   run("read", "todos"),
+		"Took 2 steps":                   run("nobody_knows", "lsp"),
+		"Searched once, opened 2 pages":  run("search", "fetch", "web_search"),
+	} {
+		if got := isolates.Replace(stepsOf(calls, false).did); got != want {
+			t.Errorf("it says %q, want %q", got, want)
+		}
+	}
+}
+
+func TestTheChangesOfASessionAreThoseThatWentWell(t *testing.T) {
+	edit := func(path string, status agentsapi.Status, added int) agentsapi.Result {
+		return agentsapi.Result{Status: status, Detail: agentsapi.Detail{Path: path, Diff: "d", Added: added, Removed: 1}}
+	}
+	got := changes([]agentsapi.Message{{Parts: agentsapi.Parts{
+		edit("b", agentsapi.StatusOK, 2), edit("a", agentsapi.StatusOK, 1), edit("b", agentsapi.StatusOK, 3), edit("c", agentsapi.StatusFailed, 9),
+		agentsapi.Result{Status: agentsapi.StatusOK, Detail: agentsapi.Detail{Path: "read"}},
+	}}})
+	if len(got) != 2 || got[0].path != "b" || got[0].added != 5 || got[0].removed != 2 || len(got[0].edits) != 2 || got[1].path != "a" {
+		t.Errorf("it changed %+v", got)
 	}
 }
 

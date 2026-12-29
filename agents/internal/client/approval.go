@@ -72,16 +72,16 @@ func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading st
 				path = short
 			}
 		}
-		return t.Get("agents-ask-change", i18n.Str("path", xdg.CollapseHome(path, c.cfg.Home))), []widget.Widget{k.difference(d)}
+		return t.Get("agents-ask-change", i18n.Str("path", xdg.CollapseHome(path, c.cfg.Home))), []widget.Widget{c.bounded(c.difference(d), askedH)}
 	}
 	return t.Get("agents-ask-do"), []widget.Widget{k.c.exact(a.Action)}
 }
 
-func (k *asks) difference(d agentsapi.Detail) widget.Widget {
-	c, t := k.c, locale.T()
+func (c *Client) difference(d agentsapi.Detail) widget.Widget {
+	t := locale.T()
 	pieces, err := diff.ReadUnified(d.Diff)
 	if err != nil {
-		return k.c.exact(d.Diff)
+		return c.exact(d.Diff)
 	}
 	if len(pieces) == 0 {
 		message := "agents-diff-none"
@@ -98,7 +98,7 @@ func (k *asks) difference(d agentsapi.Detail) widget.Widget {
 			Context: len(text.Diff().Old) + len(text.Diff().New), Words: widgets.DiffWords(),
 		}), false)
 	}
-	return c.bounded(box, askedH)
+	return box
 }
 
 // whatAlwaysAllows says all that is allowed from now on, before it is chosen.

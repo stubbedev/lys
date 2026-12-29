@@ -73,7 +73,6 @@ agents-deleted = Deleted “{ $session }”
 agents-redo = Redo
 agents-undo-failed = This could not be undone
 agents-change-failed = This could not be changed
-agents-steps = { $count } steps
 agents-keys-write = Writing
 agents-field = Say what is to be done
 agents-send = Send
@@ -128,7 +127,6 @@ agents-allowed-none = Nothing yet. What you always allow for this project is lis
 agents-allowed-failed = What is always allowed could not be read
 agents-ask-again = Ask Again
 agents-effort = Effort
-agents-effort-is = Effort: { $effort }
 agents-effort-default = Usual
 agents-effort-default-detail = What the model does by itself
 agents-effort-none = None
@@ -244,3 +242,44 @@ agents-back-left = { $count ->
     [one] { $count } file was written in the meantime and stays as it is: { $files }
    *[other] { $count } files were written in the meantime and stay as they are: { $files }
 }
+agents-more-actions = More Actions
+agents-add = Add Files, Commands and More
+agents-add-mention = Mention a File of the Project
+agents-add-command = Run a Command
+agents-changes = Changes
+agents-approvals = When it asks
+agents-approvals-rules = Ask First
+agents-approvals-rules-detail = Asks before it runs or changes what you have not allowed
+agents-approvals-all = Never Ask
+agents-approvals-all-detail = Runs and changes everything without asking, but what your rules deny
+agents-tokens-thousands = { $count }k tokens
+agents-did-run =
+    { $count ->
+        [one] ran one command
+       *[other] ran { $count } commands
+    }
+agents-did-read =
+    { $count ->
+        [one] read one file
+       *[other] read { $count } files
+    }
+agents-did-search =
+    { $count ->
+        [one] searched once
+       *[other] searched { $count } times
+    }
+agents-did-edit =
+    { $count ->
+        [one] edited one file
+       *[other] edited { $count } files
+    }
+agents-did-fetch =
+    { $count ->
+        [one] opened one page
+       *[other] opened { $count } pages
+    }
+agents-did-other =
+    { $count ->
+        [one] took one step
+       *[other] took { $count } steps
+    }

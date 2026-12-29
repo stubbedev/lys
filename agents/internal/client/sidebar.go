@@ -44,11 +44,16 @@ type sideRow = places.Row[rowKey]
 
 var trashKey = rowKey{kind: rowTrash}
 
-// stateLooks are the message and the class of the states worth a word.
-var stateLooks = map[agentsapi.State]struct{ message, class string }{
-	agentsapi.StateWorks:  {"agents-works", "agents-works"},
-	agentsapi.StateWaits:  {"agents-waits", "agents-waits"},
-	agentsapi.StateFailed: {"agents-failed", "agents-failed"},
+// stateLooks are what stands for a state that is worth telling, and the message
+// that says it.
+var stateLooks = map[agentsapi.State]struct {
+	message string
+	sign    places.Sign
+	mark    string
+}{
+	agentsapi.StateWorks:  {message: "agents-works", sign: places.SignBusy},
+	agentsapi.StateWaits:  {message: "agents-waits", sign: places.SignNews},
+	agentsapi.StateFailed: {message: "agents-failed", mark: symbolic.AlertTriangle},
 }
 
 type sidebar struct {
@@ -100,44 +105,45 @@ func newSidebar(c *Client) *sidebar {
 	s.List.SetSelectionMode(widget.SelectionSingle)
 	s.empty = widget.NewBox(widget.Column, 0, 0)
 
-	title := widget.NewLabel(cfg.Face(styling.Title), t.Get("agents-title"), 0)
-	title.AddClass("agents-title", "pane-title")
-	title.SetEllipsize(widget.EllipsizeEnd)
-	bar := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceSM))
-	bar.AddClass(css.Toolbar)
-	bar.AppendAligned(title, true, widget.AlignCenter)
-	bar.AppendAligned(c.iconButton(projectAction), false, widget.AlignCenter)
-
-	what := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
-	what.AppendAligned(cfg.Icon(newAction.Icon), false, widget.AlignCenter)
-	what.AppendAligned(c.label(styling.Body, newAction.Title(t)), false, widget.AlignCenter)
-	begin := widget.NewButton(what, 0, 0)
-	begin.AddClass(css.Secondary)
-	begin.SetAccessibleName(newAction.Title(t))
-	begin.SetTooltip(newAction.Tooltip(t))
-	begin.SetFocusOnClick(false)
-	begin.OnClick = c.Begin
 	s.search = widget.NewSearchEntry(cfg.Face(styling.Body), t.Get("agents-search"))
 	s.search.SetAccessibleName(t.Get("agents-search"))
 	s.search.SetTooltip(searchAction.Tooltip(t))
+	s.search.AddClass("agents-search")
 	s.search.OnSearchChanged = s.find
-	top := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
+	top := widget.NewBox(widget.Column, 0, 0)
 	pad := cfg.Space(tokens.SpaceSM)
 	top.SetPadding(render.Insets{Top: pad, Right: pad, Left: pad})
-	top.Append(begin, false)
+	top.Append(c.placeButton(newAction), false)
+	top.Append(c.placeButton(projectAction), false)
 	top.Append(&searchField{Box: widget.NewBox(widget.Row, 0, 0).Append(s.search, true), s: s}, false)
 
 	s.lost = widget.NewLabel(cfg.Face(styling.Caption), t.Get("agents-lost"), 0)
 	s.lost.SetWrap(true)
 	s.lost.AddClass("agents-lost", css.Caption, css.DimLabel)
 	s.root = widget.NewBox(widget.Column, 0, 0)
-	s.root.Append(bar, false)
 	s.root.Append(top, false)
 	s.root.Append(sessionList{s.Root}, true)
 	s.root.Append(s.empty, true)
 	s.root.Append(s.lost, false)
 	s.settle()
 	return s
+}
+
+// placeButton does a over the places, looking like one of them, with its key at
+// the end.
+func (c *Client) placeButton(a action) *widget.Button {
+	t := locale.T()
+	line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceSM), 0)
+	line.AppendAligned(c.cfg.Icon(a.Icon), false, widget.AlignCenter)
+	line.AppendAligned(c.label(styling.Body, a.Title(t)), true, widget.AlignCenter)
+	line.AppendAligned(c.label(styling.Caption, a.Keys[0].Label(), css.Caption, "agents-key"), false, widget.AlignCenter)
+	b := widget.NewButton(line, 0, 0)
+	b.AddClass("agents-place", css.Ghost)
+	b.SetAccessibleName(a.Title(t))
+	b.SetTooltip(a.Tooltip(t))
+	b.SetFocusOnClick(false)
+	b.OnClick = func() { a.Run(c, b) }
+	return b
 }
 
 // sessionList leaves the keys with Alt to the window, whose shortcuts go from
@@ -184,6 +190,7 @@ func (s *sidebar) head(first rowKey, line *widget.Box) widget.Widget {
 	begin.SetFocusOnClick(false)
 	begin.OnClick = func() { s.c.begin(p.ID) }
 	line.AppendAligned(begin, false, widget.AlignCenter)
+	line.InsertAligned(0, s.c.cfg.Icon(symbolic.Folder), false, widget.AlignCenter)
 	return line
 }
 
@@ -198,19 +205,21 @@ func (s *sidebar) sessionRow(in *project, one agentsapi.Session) sideRow {
 	projects := &s.c.projects
 	r := sideRow{
 		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.name(in), Title: titleOf(one),
-		Count: shelllocale.Desktop().Recent(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now()), Edits: one.ID == s.renaming,
+		Under: true, Edits: one.ID == s.renaming, Said: projects.name(in),
 	}
 	if look, ok := stateLooks[projects.activity.Of(one)]; ok {
-		r.Count, r.Class = locale.T().Get(look.message), look.class
+		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
+	} else {
+		r.Count = shelllocale.Desktop().Recent(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
+		r.Said = r.Count + ", " + r.Said
 	}
-	r.Said = r.Count + ", " + r.Heading
 	return r
 }
 
 // deedRow is a row that does something about a project.
 func (s *sidebar) deedRow(in *project, kind rowKind, title string) sideRow {
 	name := s.c.projects.name(in)
-	return sideRow{Key: rowKey{kind: kind, project: in.ID}, Heading: name, Said: name, Title: title, Quiet: true}
+	return sideRow{Key: rowKey{kind: kind, project: in.ID}, Heading: name, Said: name, Title: title, Quiet: true, Under: true}
 }
 
 func (s *sidebar) wanted() []sideRow {

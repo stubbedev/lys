@@ -14,6 +14,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -40,6 +42,7 @@ type conversation struct {
 	shown    *agentsapi.View
 	composer *composer
 	asks     *asks
+	pulse    *pulse
 	// left are where the sessions that were left stood, none for their end,
 	// and wanted that the keyboard goes to the field once there is one.
 	left   map[agentsapi.SessionID]uidoc.Place
@@ -131,9 +134,10 @@ func (h *heldView) precede(first agentsapi.MessageID, messages []agentsapi.Messa
 func newConversation(c *Client) *conversation {
 	t, cfg := locale.T(), c.cfg
 	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[agentsapi.View](transcript.Config{
-		Font: cfg.Font, Class: transcriptClass, Px: cfg.Px, Home: cfg.Home, Spawn: func(fn func()) { go fn() }, Invoke: cfg.Host.Invoke,
+		Text: cfg.Face(styling.Body), Class: transcriptClass, Px: cfg.Px, Home: cfg.Home, Spawn: func(fn func()) { go fn() }, Invoke: cfg.Host.Invoke,
 		Copy: c.copyText, CopyName: t.Get("agents-copy-code"),
 	})}
+	v.lines.View.SetReadingWidth(cfg.Px(readingW))
 	v.lines.View.SetDiffWords(widgets.DiffWords())
 	v.lines.View.OnLinkClick(v.opens)
 	v.lines.View.OnFold(func(section string, folded bool) {
@@ -148,15 +152,22 @@ func newConversation(c *Client) *conversation {
 	v.top.AddClass("agents-earlier")
 	v.top.AppendAligned(v.earlier, true, widget.AlignCenter)
 	v.top.SetVisible(false)
-	v.composer, v.asks = newComposer(c), newAsks(c)
+	v.composer, v.asks, v.pulse = newComposer(c), newAsks(c), newPulse(c)
 	v.root = &attach.Target{Box: widget.NewBox(widget.Column, 0, 0), Take: v.composer.take, Over: func(on bool) { v.composer.frame.SetClass("drop", on) }}
 	v.root.Append(v.top, false)
 	menu := widget.NewContextMenuAt(cfg.Font, v.lines.View.Widget(), v.menuAt)
-	v.reading = &reading{Box: widget.NewBox(widget.Column, 0, 0).Append(menu, true), view: v.lines.View, step: cfg.Px(lineStep)}
+	v.reading = &reading{Box: widget.NewBox(widget.Column, 0, 0).Append(widgets.NewFading(menu, v.lines.View.Scroll(), cfg.Metrics), true), view: v.lines.View, step: cfg.Px(lineStep)}
 	v.reading.SetAccessibleName(t.Get("agents-conversation"))
 	v.root.Append(v.reading, true)
-	v.root.Append(v.asks.root, false)
-	v.root.Append(v.composer.root, false)
+	foot := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceMD), 0)
+	foot.Append(v.pulse.root, false)
+	foot.Append(v.asks.root, false)
+	foot.Append(v.composer.root, false)
+	side := cfg.Space(tokens.SpaceLG)
+	under := widget.NewBox(widget.Column, 0, 0)
+	under.SetPadding(render.Insets{Top: cfg.Space(tokens.SpaceMD), Left: side, Right: side, Bottom: side})
+	under.Append(widget.NewClamp(cfg.Px(readingW), foot), false)
+	v.root.Append(under, false)
 	v.root.SetVisible(false)
 	return v
 }
@@ -261,6 +272,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 	v.remember()
 	v.composer.turnTo(id)
 	v.asks.show(nil)
+	v.pulse.show(nil)
 	if v.leave != nil {
 		v.leave()
 		v.leave = nil
@@ -313,6 +325,7 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 		v.top.SetVisible(now.Earlier)
 		v.composer.refresh(&now)
 		v.asks.show(&now)
+		v.pulse.show(&now)
 		v.c.page.refresh()
 		if opens {
 			v.recall(now.Session.ID)

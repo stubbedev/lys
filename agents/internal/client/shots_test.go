@@ -67,7 +67,9 @@ func asking(what agentsapi.What) func(*served) {
 			{ID: "project:release", Hint: "<version>", Description: "Writes the notes and tags the commit"},
 			{ID: "skill:pictures", Problem: "SKILL.md has no description"},
 		}
-		s.session("l1", func(one *agentsapi.Session) { one.Model, one.Effort = model, agentsapi.EffortMedium })
+		s.session("l1", func(one *agentsapi.Session) {
+			one.Model, one.Effort, one.Context, one.Window = model, agentsapi.EffortMedium, 84_000, 200_000
+		})
 		if what != nil {
 			s.happens("l1", what)
 		}
@@ -98,6 +100,7 @@ func questions() map[string]agentsapi.What {
 
 func TestQuestionsAndTheFieldLayOut(t *testing.T) {
 	treetest.BundledIcons(t)
+	treetest.Faces(t)
 	for _, l := range looks {
 		for name, what := range questions() {
 			for _, size := range []struct{ w, h int }{{windowWidth, windowHeight}, {480, 700}} {
@@ -129,6 +132,7 @@ func TestQuestionsAndTheFieldLayOut(t *testing.T) {
 // What opens over the window lays out, as does the place of the deleted.
 func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 	treetest.BundledIcons(t)
+	treetest.Faces(t)
 	for _, l := range looks {
 		t.Run(l.name, func(t *testing.T) {
 			hs := newHarness(t, func(s *served) {
@@ -193,13 +197,14 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 // with LYS_TEST_SHOTS set each is saved to be looked at.
 func TestTheWindowLaysOut(t *testing.T) {
 	treetest.BundledIcons(t)
+	treetest.Faces(t)
 	for _, l := range looks {
 		for _, size := range []struct {
 			w, h  int
 			scale config.ScaleFactor
 		}{{windowWidth, windowHeight, 1}, {480, 700, 1}, {2 * windowWidth, 2 * windowHeight, 2}} {
 			t.Run(fmt.Sprintf("%s-%d", l.name, size.w), func(t *testing.T) {
-				hs := newHarness(t, talk, setup{style: scaled(l, size.scale), memory: Remembered{Session: "l1"}})
+				hs := newHarness(t, asking(nil), setup{style: scaled(l, size.scale), memory: Remembered{Session: "l1"}})
 				win := hs.Frames(hs.c.Root(), size.w, size.h)
 				win.SetMotion(anim.MotionNone)
 				shot := func(name string) {
@@ -209,7 +214,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 					hs.Named(name, hs.c.Root())
 					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, size.w))
 				}
-				hs.until("the conversation", func() bool { return hs.c.page.talk.shown != nil })
+				hs.until("the conversation", func() bool { return hs.c.page.talk.shown != nil && hs.composer().choice.effort.Visible() })
 				hs.Do(func() {
 					hs.c.page.talk.lines.View.SetFolded("2.4", false)
 					hs.c.page.talk.lines.View.Home()

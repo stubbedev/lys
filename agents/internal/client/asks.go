@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -66,8 +65,6 @@ type asks struct {
 func newAsks(c *Client) *asks {
 	cfg := c.cfg
 	k := &asks{c: c, root: widget.NewBox(widget.Column, cfg.Space(tokens.SpaceXS), 0)}
-	side := cfg.Space(tokens.SpaceLG)
-	k.root.SetPadding(render.Insets{Left: side, Right: side, Top: cfg.Space(tokens.SpaceXS)})
 	k.root.SetVisible(false)
 	k.more = c.label(styling.Caption, "", css.Caption, css.DimLabel)
 	return k

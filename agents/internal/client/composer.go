@@ -10,7 +10,10 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/attach"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -21,6 +24,9 @@ import (
 const (
 	// fieldH is the tallest the field grows, in pixels at scale 1.
 	fieldH = 200
+	// squarePx is the side of the square that stands for stopping, in pixels at
+	// scale 1.
+	squarePx = 10
 	// noModelMessage says that there is no model to talk to.
 	noModelMessage = "agents-no-model"
 )
@@ -92,37 +98,49 @@ func newComposer(c *Client) *composer {
 	w.queue.AddClass("agents-queue")
 	w.queue.SetVisible(false)
 
-	w.halt = c.button(stopAction.Title(t), w.stop, css.Secondary)
-	w.halt.SetTooltip(stopAction.Tooltip(t))
-	w.halt.SetFocusOnClick(false)
+	square := widget.NewBox(widget.Row, 0, 0)
+	square.SetSizeRequest(cfg.Px(squarePx), cfg.Px(squarePx))
+	square.AddClass("agents-square")
+	w.halt = w.round(stopAction, widgets.Center(square), w.stop)
+	w.halt.AddClass("agents-halt")
 	w.halt.SetVisible(false)
-	w.send = c.button(sendAction.Title(t), w.submit, css.Secondary)
-	w.send.SetTooltip(sendAction.Tooltip(t))
-	w.send.SetFocusOnClick(false)
+	w.send = w.round(sendAction, cfg.Icon(sendAction.Icon), w.submit)
 
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
-	line.AppendAligned(c.iconButton(filesAction), false, widget.AlignCenter)
-	line.AppendAligned(w.choice.root, true, widget.AlignCenter)
+	line.AppendAligned(keymap.MenuButton(cfg.Metrics, t, c, symbolic.Plus, t.Get("agents-add"), nil, addActions), false, widget.AlignCenter)
+	line.AppendAligned(w.choice.approvals, false, widget.AlignCenter)
+	line.Append(widget.NewBox(widget.Row, 0, 0), true)
+	line.AppendAligned(w.spent.button, false, widget.AlignCenter)
+	line.AppendAligned(w.choice.root, false, widget.AlignCenter)
 	line.AppendAligned(w.halt, false, widget.AlignCenter)
 	line.AppendAligned(w.send, false, widget.AlignCenter)
 	w.frame = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
 	w.frame.AddClass("agents-composer")
 	pad := cfg.Space(tokens.SpaceSM)
-	w.frame.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad})
+	w.frame.SetPadding(render.Insets{Top: cfg.Space(tokens.SpaceMD), Right: pad, Bottom: pad, Left: pad})
 	w.frame.Append(w.files.root, false)
 	w.frame.Append(scroll, false)
 	w.frame.Append(line, false)
 
 	w.root = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
-	side := cfg.Space(tokens.SpaceLG)
-	w.root.SetPadding(render.Insets{Left: side, Right: side, Bottom: cfg.Space(tokens.SpaceMD), Top: cfg.Space(tokens.SpaceXS)})
 	w.root.Append(w.trust.root, false)
 	w.root.Append(w.queue, false)
 	w.root.Append(w.offers.root, false)
 	w.root.Append(w.problem, false)
 	w.root.Append(w.frame, false)
-	w.root.AppendAligned(w.spent.button, false, widget.AlignStart)
 	return w
+}
+
+// round is the round button at the end of the field, which shows what.
+func (w *composer) round(a action, what widget.Widget, do func()) *widget.Button {
+	t := locale.T()
+	b := widget.NewButton(what, 0, 0)
+	b.AddClass("agents-round", css.Icon, css.Circular, css.Secondary)
+	b.SetAccessibleName(a.Title(t))
+	b.SetTooltip(a.Tooltip(t))
+	b.SetFocusOnClick(false)
+	b.OnClick = do
+	return b
 }
 
 func (w *composer) draft() draft { return draft{text: w.field.Text(), files: w.files.files()} }
@@ -136,8 +154,12 @@ func (w *composer) write(d draft) {
 }
 
 // weigh has Send stand out while there is something to send, and no question
-// that is to be answered first.
+// that is to be answered first, and Stop in its place while the agent works and
+// there is not.
 func (w *composer) weigh() {
+	stops := w.shown != nil && w.shown.Turn != nil && w.draft().empty()
+	w.halt.SetVisible(stops)
+	w.send.SetVisible(!stops)
 	ready := !w.draft().empty() && w.c.page.talk.asks.shown == nil
 	w.send.SetClass(css.SuggestedAction, ready)
 	w.send.SetClass(css.Secondary, !ready)
@@ -164,7 +186,7 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 
 func (w *composer) refresh(now *agentsapi.View) {
 	w.shown = now
-	w.halt.SetVisible(now.Turn != nil)
+	w.weigh()
 	w.trust.show(now)
 	w.spent.show(now)
 	w.choice.show(now.Session)

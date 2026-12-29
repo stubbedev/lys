@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
@@ -19,15 +20,15 @@ import (
 type spent struct {
 	c      *Client
 	button *widget.Button
-	text   *widget.Label
+	ring   *widget.ProgressRing
 	now    *agentsapi.View
 }
 
 func newSpent(c *Client) *spent {
-	u := &spent{c: c, text: c.label(styling.Caption, "", css.Caption, css.DimLabel)}
-	u.button = widget.NewButton(u.text, 0, 0)
-	u.button.AddClass("agents-spent", css.Ghost, css.Small)
-	u.button.SetTooltip(locale.T().Get("agents-spent"))
+	u := &spent{c: c, ring: widget.NewProgressRing(0)}
+	u.ring.AddClass("agents-context")
+	u.button = widget.NewButton(widgets.Center(u.ring), 0, 0)
+	u.button.AddClass(css.Ghost, css.Icon, css.Small)
 	u.button.OnClick = func() { c.popover(u.button, u.card(), nil) }
 	u.button.SetVisible(false)
 	return u
@@ -38,15 +39,16 @@ func (u *spent) show(now *agentsapi.View) {
 	var said []string
 	t, s := locale.T(), now.Session
 	if s.Context > 0 && s.Window > 0 {
+		u.ring.SetValue(float64(s.Context) / float64(s.Window))
 		said = append(said, t.Get("agents-context-full", i18n.Int("percent", min(100, (s.Context*100+s.Window/2)/s.Window))))
 	}
 	if s.Cost > 0 {
 		said = append(said, dollars(t, s.Cost))
 	}
 	text := strings.Join(said, " · ")
-	u.text.SetText(text)
 	u.button.SetVisible(text != "")
 	u.button.SetAccessibleName(t.Get("agents-spent") + ": " + text)
+	u.button.SetTooltip(text)
 }
 
 const cent = agentsapi.Dollar / 100

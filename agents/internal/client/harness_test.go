@@ -585,8 +585,8 @@ func (hs *harness) side() string {
 				}
 			}
 			row := r.Title
-			if r.Class != "" {
-				row += " (" + r.Count + ")"
+			if r.Why != "" {
+				row += " (" + r.Why + ")"
 			}
 			if hs.c.open() != "" && r.Key.session == hs.c.open() {
 				row = "*" + row
@@ -619,6 +619,12 @@ func (hs *harness) press(root widget.Widget, label string) {
 }
 
 // reads are the words on show under root.
+// called is the name that assistive technology has for w.
+func (hs *harness) called(w widget.Widget) (name string) {
+	hs.Run(func() { name = widget.Describe(w).Name })
+	return name
+}
+
 func (hs *harness) reads(root widget.Widget) (out string) {
 	hs.Run(func() { out = shownWords(root) })
 	return out
