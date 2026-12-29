@@ -460,3 +460,44 @@ func TestAdaptiveShowsTheLayoutItsChoicePicks(t *testing.T) {
 	}()
 	NewAdaptive(func(int, int) int { return 2 }, []Widget{wide, narrow}).Arrange(render.Rect{W: 10, H: 10})
 }
+
+// A layout that shows again asks the shared widgets anew: what they want may
+// have changed while another layout held them.
+func TestAnAdaptiveLayoutHearsWhatChangedWhileAnotherShowed(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		grown, dividesAt int
+	}{
+		{"nothing changed", 100, 700},
+		{"the list grew", 500, 1000 - 500 - 100 - 2*panedHandleW},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pane := func() *Box {
+				b := NewBox(Column, 0, 0)
+				b.SetSizeRequest(100, 20)
+				return b
+			}
+			side, list, page := pane(), pane(), pane()
+			outer := NewPaned(Row, side, NewPaned(Row, list, page))
+			outer.SetPosition(700)
+			a := NewAdaptive(func(_, width int) int {
+				if width < 500 {
+					return 1
+				}
+				return 0
+			}, []Widget{outer, NewBox(Column, 0, 0).Append(list, true)}, side, list, page)
+			layout := func(w int) { a.Arrange(render.Rect{W: w, H: 400}) }
+			layout(1000)
+			if outer.Position() != 700 {
+				t.Fatalf("the divider stands at %d", outer.Position())
+			}
+			layout(400)
+			list.SetSizeRequest(tc.grown, 20)
+			layout(400)
+			layout(1000)
+			if outer.Position() != tc.dividesAt {
+				t.Errorf("back at 1000 the divider stands at %d, want %d", outer.Position(), tc.dividesAt)
+			}
+		})
+	}
+}

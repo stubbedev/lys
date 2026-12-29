@@ -271,6 +271,11 @@ func (l *layoutSwitch) show(i int) {
 		return
 	}
 	l.showing = i
+	for _, w := range l.shared {
+		if n := nodeOf(w); n != nil {
+			n.placeChanged()
+		}
+	}
 	l.setRoot(l.layouts[i])
 	clearParents(l.shared...)
 }
