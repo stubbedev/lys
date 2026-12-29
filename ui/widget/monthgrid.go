@@ -599,9 +599,15 @@ func (g *MonthGrid) DoubleClickAt(p Point) {
 		return
 	}
 	if _, opens := g.opensDayAt(p); !opens {
-		day := g.dayAt(p)
-		g.ask(EventDays{day, day})
+		g.ask(g.WhenAt(p))
 	}
+}
+
+// WhenAt is the day at p, in root coordinates, as an event asked for there
+// gets it.
+func (g *MonthGrid) WhenAt(p Point) EventWhen {
+	day := g.dayAt(p)
+	return EventDays{day, day}
 }
 
 // CursorName implements CursorNamer.

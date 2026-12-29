@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -790,5 +791,43 @@ func TestTheLineOfNowGoesAroundTheTextOfEvents(t *testing.T) {
 	}
 	if crossed == 0 {
 		t.Fatal("no text lies where the line of now is")
+	}
+}
+
+func TestTheTimeAtAPoint(t *testing.T) {
+	_, g, heard := newGridStage(t, &diary{}, 7)
+	lane := Point{X: pointAt(g, 22, 0, 0).X, Y: g.laneTop() + 4}
+	for _, tc := range []struct {
+		name string
+		at   Point
+		want EventWhen
+	}{
+		{"in the hours", pointAt(g, 20, 13, 7), octoberAt(t, 20, "13:00", "14:00")},
+		{"in the lane", lane, EventDays{october(22), october(22)}},
+		{"on the name of a day", Point{X: lane.X, Y: g.bounds.Y + 2}, EventDays{october(22), october(22)}},
+	} {
+		if got := g.WhenAt(tc.at); fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if len(*heard) != 0 {
+		t.Errorf("asking where a point is asked for %v", *heard)
+	}
+}
+
+func TestTheHoursAskedForFillTheView(t *testing.T) {
+	s, g, _ := newGridStage(t, &diary{}, 1)
+	for _, tc := range []struct{ from, to, first, last int }{{7, 19, 7, 19}, {0, 24, 0, 24}, {22, 40, 21, 24}} {
+		g.ShowHours(tc.from, tc.to)
+		s.frame()
+		view := g.scroll.view
+		if first, last := g.minuteAt(view.Y+1), g.minuteAt(view.Y+view.H-1); first/hourMinutes != tc.first || (last+hourMinutes-1)/hourMinutes != tc.last {
+			t.Errorf("%d to %d shows from minute %d to %d", tc.from, tc.to, first, last)
+		}
+	}
+	g.SetHourHeight(100)
+	s.frame()
+	if g.HourHeight() != 100 {
+		t.Error("the hours keep to the view once they are zoomed")
 	}
 }

@@ -336,3 +336,13 @@ func TestAStepOfTheWeeksAllocatesNothing(t *testing.T) {
 		g.list.setOffset(g.list.lines.top(g.weekOf(october(1))) + y)
 	})
 }
+
+func TestTheDayAtAPointOfAMonth(t *testing.T) {
+	_, g, heard := newMonthStage(t, &diary{})
+	r := g.weekUnder(Point{X: g.list.view.X + 1, Y: g.list.view.Y + 1}).Bounds()
+	first := g.dayAt(Point{X: r.X + 1, Y: r.Y + 1})
+	third := first.AddDays(2)
+	if got := g.WhenAt(Point{X: g.bounds.X + g.bounds.W*5/14, Y: r.Y + r.H/2}); got != (EventDays{third, third}) || len(*heard) != 0 {
+		t.Errorf("it is %v, want %v", got, third)
+	}
+}

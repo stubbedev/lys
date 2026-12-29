@@ -151,15 +151,21 @@ func (g *TimeGrid) DoubleClickAt(p Point) {
 	if g.drag.moved || g.drag.spent || g.overHead(p) {
 		return
 	}
-	switch v := g.pieceAt(p); {
-	case v != nil:
+	if v := g.pieceAt(p); v != nil {
 		v.doubleClick(p)
-	case g.overLane(p):
-		day := g.dayAt(p.X)
-		g.ask(EventDays{day, day})
-	default:
-		g.ask(g.hourFrom(slotTime{g.dayAt(p.X), snapDown(g.minuteAt(p.Y), keyStep)}))
+		return
 	}
+	g.ask(g.WhenAt(p))
+}
+
+// WhenAt is the time an event asked for at p gets, in root coordinates: an
+// hour of the day, or the day over its name and over the lane of whole days.
+func (g *TimeGrid) WhenAt(p Point) EventWhen {
+	day := g.dayAt(p.X)
+	if g.overHead(p) || g.overLane(p) {
+		return EventDays{day, day}
+	}
+	return g.hourFrom(slotTime{day, snapDown(g.minuteAt(p.Y), keyStep)})
 }
 
 func (g *TimeGrid) hourFrom(at slotTime) EventTimes {

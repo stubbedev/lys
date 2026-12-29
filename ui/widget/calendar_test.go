@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -354,5 +355,59 @@ func TestACompactCalendarIsLowerAndStillPicksADay(t *testing.T) {
 	c.SetCompact(false)
 	if calFrame(c); c.Bounds() != usual.Bounds() {
 		t.Errorf("back it is %+v, want %+v", c.Bounds(), usual.Bounds())
+	}
+}
+
+func TestAPinnedCalendarIsItsMonthAlone(t *testing.T) {
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, Date{2026, time.October, 5})
+	c.SetPinned(true)
+	calFrame(c)
+	var picked, opened, left []Date
+	c.OnSelect = func(d Date) { picked = append(picked, d) }
+	c.OnOpen = func(d Date) { opened = append(opened, d) }
+	c.OnLeave = func(d Date) { left = append(left, d) }
+	for _, b := range c.nav {
+		if b.Visible() {
+			t.Error("it has a button to another month")
+		}
+	}
+	around := c.cellRect(0, 0, 0)
+	c.ClickAt(Point{X: around.X + around.W/2, Y: around.Y + around.H/2})
+	if len(picked)+len(opened) != 0 {
+		t.Errorf("a click where September would be picked %v", picked)
+	}
+	day := Date{2026, time.October, 31}
+	c.ClickAt(center(t, c, day))
+	if !slices.Equal(picked, []Date{day}) || !slices.Equal(opened, []Date{day}) {
+		t.Errorf("a click picked %v and opened %v, want %v", picked, opened, day)
+	}
+	c.KeyAction(KeyEnter, 0)
+	if len(opened) != 2 {
+		t.Error("Enter does not open the day")
+	}
+	c.KeyAction(KeyRight, 0)
+	if want := (Date{2026, time.November, 1}); !slices.Equal(left, []Date{want}) || c.Selection() != day || c.Shown() != day.FirstOfMonth() {
+		t.Errorf("Right left to %v, at %v of %v", left, c.Selection(), c.Shown())
+	}
+	c.Select(Date{})
+	c.ShowMonth(Date{2027, time.March, 1})
+	c.KeyAction(KeyDown, 0)
+	if want := (Date{2027, time.March, 8}); c.Selection() != want {
+		t.Errorf("in a month none was picked of Down picked %v, want %v", c.Selection(), want)
+	}
+}
+
+func TestACalendarTellsOfADayOpened(t *testing.T) {
+	c := calFrame(NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, Date{2026, time.October, 5}))
+	var opened []Date
+	c.OnOpen = func(d Date) { opened = append(opened, d) }
+	c.KeyAction(KeyRight, 0)
+	if len(opened) != 0 {
+		t.Error("walking to a day opens it")
+	}
+	c.SetMode(CalendarRange)
+	c.ClickAt(center(t, c, Date{2026, time.October, 9}))
+	if len(opened) != 0 {
+		t.Error("a range opens its days")
 	}
 }

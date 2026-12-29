@@ -190,6 +190,9 @@ type Calendar struct {
 	// rowGap lies between the week rows, at scale 1.
 	rowGap int
 
+	// pinned is a calendar that stays at its month (SetPinned).
+	pinned bool
+
 	// marks are the marked days (MarkDay); hover is the day under the
 	// pointer, zero when none.
 	marks map[Date]bool
@@ -202,6 +205,12 @@ type Calendar struct {
 	// OnSelect fires with the picked day in single mode, on every
 	// applied selection - click, keyboard, or Select.
 	OnSelect func(Date)
+	// OnOpen fires in single mode with a day that is clicked, and with the
+	// selected one on Enter or Space.
+	OnOpen func(Date)
+	// OnLeave fires with the day the keyboard goes to beyond the month of a
+	// pinned calendar.
+	OnLeave func(Date)
 	// OnRangeSelect fires in range mode on every pick: the start and,
 	// once picked, the end (zero until then).
 	OnRangeSelect func(from, to Date)
@@ -302,6 +311,17 @@ func (c *Calendar) Mode() CalendarMode { return c.mode }
 func (c *Calendar) SetMonths(n int) {
 	c.months = max(1, n)
 	c.InvalidateLayout()
+}
+
+// SetPinned has the calendar stay at the month it shows, as one of several
+// beside each other: it has no buttons to other months, shows none of their
+// days, and leaves naming the year to what it is among.
+func (c *Calendar) SetPinned(on bool) {
+	c.pinned = on
+	for _, b := range c.nav {
+		b.SetVisible(!on)
+	}
+	c.Invalidate()
 }
 
 // SetToday moves the day marked as today: a calendar kept open past
@@ -415,11 +435,15 @@ func (c *Calendar) pick(d Date) {
 	}
 }
 
+// holds reports d among the days of the shown months.
+func (c *Calendar) holds(d Date) bool {
+	m := d.FirstOfMonth()
+	return !m.Before(c.view) && !c.view.AddMonths(c.months-1).Before(m)
+}
+
 // reveal shows d's month when none of the shown months is it.
 func (c *Calendar) reveal(d Date) {
-	first := c.view
-	last := c.view.AddMonths(c.months - 1)
-	if d.FirstOfMonth().Before(first) || last.Before(d.FirstOfMonth()) {
+	if !c.pinned && !c.holds(d) {
 		c.setView(d.FirstOfMonth())
 	}
 }
@@ -571,7 +595,10 @@ func (c *Calendar) Paint(cv *render.Canvas) {
 	for i := range c.months {
 		m := c.view.AddMonths(i)
 		x, y := c.monthOrigin(i)
-		title := names.MonthName(m.Month) + " " + strconv.Itoa(m.Year)
+		title := names.MonthName(m.Month)
+		if !c.pinned {
+			title += " " + strconv.Itoa(m.Year)
+		}
 		c.face.DrawAligned(cv, title, render.Rect{X: x, Y: y, W: c.monthWidth(), H: c.titleH}, c.sizePx, th.Text, render.AlignCenter)
 		gx, _ := c.dayGrid(i)
 		start := c.firstWeekday()
@@ -595,6 +622,9 @@ func (c *Calendar) Paint(cv *render.Canvas) {
 func (c *Calendar) paintDay(cv *render.Canvas, m, d Date, cell render.Rect, radius int) {
 	th := Current()
 	outside := d.Month != m.Month
+	if outside && c.pinned {
+		return
+	}
 	picked := !outside && c.picked(d)
 	col := th.Text
 	if c.weekend[d.Weekday()] && !outside {
@@ -678,7 +708,8 @@ func (c *Calendar) dayAt(p Point) (Date, bool) {
 		if p.X < gx || p.Y < gy || p.X >= gx+c.monthWidth() || p.Y >= gy+c.gridHeight() || (p.Y-gy)%c.rowStride() >= c.cell {
 			continue
 		}
-		return c.cellDate(i, (p.X-gx)/c.col(), (p.Y-gy)/c.rowStride()), true
+		d := c.cellDate(i, (p.X-gx)/c.col(), (p.Y-gy)/c.rowStride())
+		return d, !c.pinned || c.holds(d)
 	}
 	return Date{}, false
 }
@@ -691,12 +722,22 @@ func (c *Calendar) ClickAt(p Point) {
 	}
 	if d, ok := c.dayAt(p); ok {
 		c.pick(d)
+		c.open(d)
+	}
+}
+
+func (c *Calendar) open(d Date) {
+	if c.mode == CalendarSingle && c.OnOpen != nil && !d.IsZero() {
+		c.OnOpen(d)
 	}
 }
 
 // HoverMove tracks the day under the pointer for its Detail tooltip.
 func (c *Calendar) HoverMove(p Point) {
-	day, _ := c.dayAt(p)
+	day, ok := c.dayAt(p)
+	if !ok {
+		day = Date{}
+	}
 	c.hoverDay(day)
 }
 
@@ -756,7 +797,7 @@ func (c *Calendar) KeyAction(a KeyAction, mods Mods) {
 		return
 	}
 	cur := c.cursor
-	if cur.IsZero() {
+	if cur.IsZero() || c.pinned && !c.holds(cur) {
 		cur = c.view
 	}
 	months := 1
@@ -781,8 +822,15 @@ func (c *Calendar) KeyAction(a KeyAction, mods Mods) {
 		if c.mode == CalendarRange {
 			c.pick(cur)
 		}
+		c.open(c.sel)
 		return
 	default:
+		return
+	}
+	if c.pinned && !c.holds(next) {
+		if c.OnLeave != nil {
+			c.OnLeave(next)
+		}
 		return
 	}
 	if c.mode == CalendarSingle {
