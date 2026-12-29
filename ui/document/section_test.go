@@ -112,6 +112,41 @@ func TestTheEndAskedForBeforeTheFirstLayoutShows(t *testing.T) {
 	}
 }
 
+func TestAViewGoesBackToAPlaceBeforeItsFirstLayout(t *testing.T) {
+	sections := conversation(12)
+	s := showSections(t, sections)
+	s.v.ScrollBy(333)
+	s.settle()
+	at, ok := s.v.Place()
+	before, _ := s.v.Span("1")
+	if !ok {
+		t.Fatal("a view in the middle has no place")
+	}
+	open := func(sections []*Section) bool {
+		s.v.SetDocument(nil)
+		s.v.Update(Compose(sections))
+		s.v.End()
+		back := s.v.GoTo(at)
+		s.settle()
+		return back
+	}
+	if !open(sections) {
+		t.Error("the place is gone")
+	}
+	if after, _ := s.v.Span("1"); after != before {
+		t.Errorf("the section stands at %+v, and stood at %+v", after, before)
+	}
+	if last := sections[len(sections)-1:]; open(last) {
+		t.Error("a view went to a place that is gone")
+	}
+	s.v.SetDocument(Compose(sections))
+	s.v.End()
+	s.settle()
+	if _, ok := s.v.Place(); ok {
+		t.Error("the end is a place, though it moves")
+	}
+}
+
 func TestAViewAtTheEndStaysThereAsItGrowsShorter(t *testing.T) {
 	s := showSections(t, conversation(12))
 	last := s.v.Document().rows[len(s.v.Document().rows)-1].section.name

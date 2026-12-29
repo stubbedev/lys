@@ -60,15 +60,42 @@ func (p *page) update(d *Document) {
 // document. It goes by its section, whose rows may stand further down now, and with a space
 // above them that the first has not.
 func (p *page) anchorAgain(was row) {
-	i := slices.IndexFunc(p.rows(), func(r row) bool {
-		return r.section != nil && was.section != nil && r.section.name == was.section.name && r.nth == was.nth
-	})
+	i := -1
+	if was.section != nil {
+		i = p.rowOf(was.section.name, was.nth)
+	}
 	if i < 0 || p.offset() != p.anchorOff {
 		p.anchored = p.anchor == 0
 		return
 	}
 	within := max(p.within+p.m.gap(p.rows()[i])-p.m.gap(was), 0)
 	p.anchor, p.within, p.hold = i, min(within, max(p.heights.height(i)-1, 0)), true
+}
+
+// rowOf is the row that is the nth of the section named, -1 for none.
+func (p *page) rowOf(section string, nth int) int {
+	return slices.IndexFunc(p.rows(), func(r row) bool { return r.section != nil && r.section.name == section && r.nth == nth })
+}
+
+// standsAt is where the view stands, false at the end and with nothing laid out.
+func (p *page) standsAt() (Place, bool) {
+	if p.doc == nil || p.width < 0 || !p.anchored || p.atEnd() || p.anchor >= len(p.rows()) || p.rows()[p.anchor].section == nil {
+		return Place{}, false
+	}
+	r := p.rows()[p.anchor]
+	return Place{section: r.section.name, nth: r.nth, within: p.within}, true
+}
+
+// goTo has the next arrange find the view at at.
+func (p *page) goTo(at Place) bool {
+	i := p.rowOf(at.section, at.nth)
+	if i < 0 {
+		return false
+	}
+	p.anchor, p.within, p.anchored, p.hold = i, at.within, true, true
+	p.pending, p.toEnd = 0, false
+	p.InvalidateLayout()
+	return true
 }
 
 // atEnd reports the view standing within a line of the document's end.

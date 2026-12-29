@@ -126,6 +126,21 @@ func (v *View) KeepFocus() {
 	v.page.leaveFocus(v.page, v.column, v.scroll)
 }
 
+// Place is where in a document a view stands, whatever its size and that of
+// the document.
+type Place struct {
+	section     string
+	nth, within int
+}
+
+// Place is where the view stands, to GoTo later. It is false at the end of
+// the document, which a view goes to by End, and before the first layout.
+func (v *View) Place() (Place, bool) { return v.page.standsAt() }
+
+// GoTo has the view stand at p, also before its document is laid out, and
+// reports whether the document still has that place.
+func (v *View) GoTo(p Place) bool { return v.page.goTo(p) }
+
 // ScrollBy scrolls dy pixels down and reports whether the view moves.
 func (v *View) ScrollBy(dy int) bool { return v.page.scrollTo(v.page.offset() + dy) }
 
