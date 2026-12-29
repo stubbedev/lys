@@ -109,7 +109,7 @@ func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	m.list.SetSelectionMode(widget.SelectionBrowse)
 	m.list.OnSelect = m.selected
 	m.list.OnActivate = m.activated
-	m.scroll = scrolledList(m.list, c.rowMenu(m.list,
+	m.scroll = widgets.ScrolledList(m.list, c.rowMenu(m.list,
 		[]action{showAction, replyAction, replyAllAction, forwardAction},
 		[]action{readAction, flagAction},
 		[]action{moveAction, archiveAction, trashAction, deleteAction},

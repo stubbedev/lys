@@ -34,5 +34,8 @@ func (m Metrics) Px(n int) int { return int(math.Round(float64(n) * m.Scale)) }
 // Unscaled is the length at scale 1 that px is, which Px undoes.
 func (m Metrics) Unscaled(px int) int { return int(math.Round(float64(px) / m.Scale)) }
 
+// IconPx is the size of an icon beside text.
+func (m Metrics) IconPx() float64 { return float64(m.Px(iconPx)) }
+
 // Icon is the theme icon name beside text.
 func (m Metrics) Icon(name string) *widget.Icon { return widget.NewThemeIcon(name, m.Px(iconPx)) }

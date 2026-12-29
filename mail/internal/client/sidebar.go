@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -92,7 +93,7 @@ func newSidebar(c *Client, folded []string) *sidebar {
 	s.root.AddClass("mail-sidebar")
 	s.root.SetSizeRequest(c.cfg.Px(sidebarW/2), 0)
 	s.root.SetPadding(render.Insets{Top: c.cfg.Space(tokens.SpaceXS), Bottom: c.cfg.Space(tokens.SpaceXS)})
-	s.root.Append(scrolledList(s.list, c.rowMenu(s.list,
+	s.root.Append(widgets.ScrolledList(s.list, c.rowMenu(s.list,
 		[]action{syncAction, composeAction},
 		[]action{showFoldersAction, hideFoldersAction},
 	)), true)

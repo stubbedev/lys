@@ -14,7 +14,9 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/srcroot"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -154,6 +156,24 @@ func IconTheme(t *testing.T, names ...string) {
 			t.Fatal(err)
 		}
 	}
+	searchIcons(t, base)
+}
+
+// BundledIcons has theme icons be those lys ships, for the duration of the
+// test.
+func BundledIcons(t *testing.T) {
+	t.Helper()
+	root, _, err := srcroot.Module(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	widget.SetIconNamespace(icons.IconsSubdir, icons.AllPrefixes())
+	t.Cleanup(func() { widget.SetIconNamespace("", nil) })
+	searchIcons(t, filepath.Join(root, "desktop", "resources", "icons"))
+}
+
+func searchIcons(t *testing.T, base string) {
+	t.Helper()
 	widget.SetIconSearchPaths([]string{base})
 	widget.RefreshIcons()
 	t.Cleanup(func() {
