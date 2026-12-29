@@ -88,6 +88,15 @@ func TestAMenuNamesAnActionForWhatItDoesNow(t *testing.T) {
 	}
 }
 
+func TestAMenuHasTheFirstKeyOfAnAction(t *testing.T) {
+	items := Items(shelllocale.Desktop(), &door{}, nil, []Action[*door]{
+		{Name: "key-ctrl", Keys: []Chord{Ctrl('z'), Plain(xkb.KeyDelete)}}, {Name: "key-alt"},
+	})
+	if items[0].Accel != "Ctrl+Z" || items[1].Accel != "" {
+		t.Errorf("the keys are %q and %q, want one for the action that has it", items[0].Accel, items[1].Accel)
+	}
+}
+
 func TestATipHasTheFirstKey(t *testing.T) {
 	if got := Tip("Undo", []Chord{Ctrl('z'), Plain(xkb.KeyDelete)}); got != "Undo (Ctrl+Z)" {
 		t.Errorf("tip %q", got)

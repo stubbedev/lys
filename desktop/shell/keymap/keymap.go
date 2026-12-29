@@ -205,8 +205,8 @@ func (b bound[C]) Activate() { b.a.Run(b.c, b.at) }
 
 func (bound[C]) Subscribe(func()) (cancel func()) { return func() {} }
 
-// Items are the menu items of actions done at a widget, a separator between
-// the groups.
+// Items are the menu items of actions done at a widget, each with its key, a
+// separator between the groups.
 func Items[C any](t *i18n.Loader, c C, at widget.Widget, groups ...[]Action[C]) []widget.MenuItem {
 	var items []widget.MenuItem
 	for i, g := range groups {
@@ -214,7 +214,11 @@ func Items[C any](t *i18n.Loader, c C, at widget.Widget, groups ...[]Action[C]) 
 			items = append(items, widget.MenuSeparator())
 		}
 		for _, a := range g {
-			items = append(items, widget.ActionItem(a.TitleNow(t, c), bound[C]{c: c, a: a, at: at}))
+			item := widget.ActionItem(a.TitleNow(t, c), bound[C]{c: c, a: a, at: at})
+			if len(a.Keys) > 0 {
+				item.Accel = a.Keys[0].Label()
+			}
+			items = append(items, item)
 		}
 	}
 	return items
