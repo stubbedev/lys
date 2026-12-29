@@ -23,7 +23,7 @@ type NoteStore interface {
 }
 
 // NoteWindows opens a note in a floating window of its own, or brings
-// the window it is open in to the front (the shell's note windows): Show
+// the window it is open in to the front (those of lys-notes-client): Show
 // returns once it has, notesapi.ErrNoSuchNote for a note no longer there.
 type NoteWindows interface {
 	Show(ctx context.Context, id notesapi.ID) error

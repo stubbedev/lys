@@ -9,36 +9,37 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
-func TestNoteWindowsShowOnTheLoopAndSayWhatItAnswered(t *testing.T) {
-	var onLoop []notesapi.ID
-	l := loopNoteWindows{
-		invoke: func(fn func()) { fn() },
-		show: func(id notesapi.ID, shown func(error)) {
-			onLoop = append(onLoop, id)
-			if id == "gone.md" {
-				shown(notesapi.ErrNoSuchNote)
-				return
-			}
-			shown(nil)
-		},
+// openedNotes is a Notes window that has every note but gone.md.
+type openedNotes []string
+
+func (o *openedNotes) OpenSmall(_ context.Context, id notesapi.ID, token string) error {
+	if id == "gone.md" {
+		return notesapi.ErrNoSuchNote
 	}
-	if err := l.Show(context.Background(), "kept.md"); err != nil {
+	*o = append(*o, string(id)+" "+token)
+	return nil
+}
+
+func TestANoteOpensInASmallWindowByATokenOfThePress(t *testing.T) {
+	var opened openedNotes
+	n := noteWindows{window: &opened, token: func(then func(string)) { then("minted") }}
+	if err := n.Show(t.Context(), "kept.md"); err != nil {
 		t.Errorf("showing a note: %v", err)
 	}
-	if err := l.Show(context.Background(), "gone.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
-		t.Errorf("showing a note gone: %v, want ErrNoSuchNote", err)
+	if err := n.Show(t.Context(), "gone.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+		t.Errorf("showing a note that is gone: %v", err)
 	}
-	if len(onLoop) != 2 {
-		t.Errorf("the loop showed %q", onLoop)
+	if len(opened) != 1 || opened[0] != "kept.md minted" {
+		t.Errorf("opened %q", opened)
 	}
 }
 
-func TestNoteWindowsStopWaitingWhenTheSessionEnds(t *testing.T) {
-	l := loopNoteWindows{invoke: func(func()) {}, show: func(notesapi.ID, func(error)) { t.Error("a loop that never ran showed a note") }}
-	ctx, cancel := context.WithCancel(context.Background())
+func TestShowingANoteStopsWaitingWhenTheSessionEnds(t *testing.T) {
+	var opened openedNotes
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := l.Show(ctx, "kept.md"); !errors.Is(err, context.Canceled) {
-		t.Errorf("a session that ended waiting: %v, want its end", err)
+	if err := (noteWindows{window: &opened, token: func(func(string)) {}}).Show(ctx, "kept.md"); !errors.Is(err, context.Canceled) || len(opened) != 0 {
+		t.Errorf("a session that ended waiting: %v, opened %q", err, opened)
 	}
 }
 

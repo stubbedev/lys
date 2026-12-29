@@ -161,7 +161,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
 		extras.calendars = calendarapi.NewClient(sh.session)
-		extras.notes = newLauncherNotes(sh.session, noteWindowDeps{app: application, after: deps.After, font: font})
+		extras.notes = newLauncherNotes(sh.session, application)
 		extras.aiSecrets = client.NewKeychain(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}

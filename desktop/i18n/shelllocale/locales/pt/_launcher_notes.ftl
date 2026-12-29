@@ -7,6 +7,3 @@ launcher-note-placeholder = Escreva uma nota em Markdown
 launcher-note-gone = «{ $note }» já não existe
 launcher-action-delete-note = Eliminar nota
 launcher-action-open-note-window = Abrir janela da nota
-note-window-not-saved = Não guardada
-note-window-gone = A nota já não existe; uma alteração trá-la de volta
-note-window-both-kept = Também alterada noutro lado: ambas são guardadas, e esta é agora uma nota própria

@@ -2,7 +2,7 @@
 Description=lys-shell desktop shell
 PartOf=graphical-session.target
 # After=lys-notes.service: a session ends its units in the reverse order, and
-# the shell saves the notes in its windows as it stops.
+# the shell waits for a note written in the launcher as it stops.
 After=graphical-session.target lys-notes.service
 Requisite=graphical-session.target
 # Not After=/Wants= xdg-desktop-portal.service: the frontend reads the lys

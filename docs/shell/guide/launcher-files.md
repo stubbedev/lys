@@ -115,7 +115,7 @@ Type the name of a git repository in your `file-roots`. `Enter` opens a terminal
 
 Type `note call the bank about the card` to save a note, or **New Note** to write one. Later, type any word in it to find it.
 
-**Open Note Window** opens it in a small window that stays on top on every workspace and saves as you type. `Ctrl+K` also has **Open** in your Markdown app, **Copy Text** and **Delete Note** (`Ctrl+Backspace`).
+**Open Note Window** opens it in a [small window](/notes/window#a-quick-note-over-anything) of Notes that stays on top on every workspace and saves as you type. `Ctrl+K` also has **Open** in your Markdown app, **Copy Text** and **Delete Note** (`Ctrl+Backspace`).
 
 | Key in the note window | Does |
 | --- | --- |
