@@ -14,10 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/accounts/credential"
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/agents/prompt"
@@ -35,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/subagent"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/posixsh"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -55,9 +59,12 @@ type logger struct{ logf Logf }
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session.
-func Kits(env xdg.Env, notes memory.Store, key web.Key) tool.Kit {
+func Kits(env xdg.Env, notes memory.Store, key web.Key, keyring credential.Keyring) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, env, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
+	signer := signin.New(signin.Effects{Keyring: keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages {
+		return authcode.Pages{Done: locale.Text("agents-page-done"), Refused: locale.Text("agents-page-refused"), Stale: locale.Text("agents-page-stale")}
+	}})
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, env, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -93,7 +100,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 	service, err := session.Open(ctx, session.Deps{
 		Store:        stored,
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:          Kits(env, stored, keys.read),
+		Kit:          Kits(env, stored, keys.read, keyring{keys}),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Library:      library.New(env),
 		Hooks:        hook.New(env),
@@ -171,6 +178,33 @@ func (k *keys) read(ctx context.Context, attrs map[string]string) (string, error
 	value, err := client.Password(ctx, client.NewKeychain(conn), attrs)
 	defer clear(value)
 	return strings.TrimSpace(string(value)), err
+}
+
+// keyring is the Secret Service as a keyring.
+type keyring struct{ keys *keys }
+
+func (k keyring) Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error) {
+	conn, err := k.keys.connect()
+	if err != nil {
+		return nil, false, err
+	}
+	return client.NewKeychain(conn).Lookup(ctx, attrs)
+}
+
+func (k keyring) Store(ctx context.Context, label string, attrs map[string]string, value []byte) error {
+	conn, err := k.keys.connect()
+	if err != nil {
+		return err
+	}
+	return client.NewKeychain(conn).Store(ctx, label, attrs, value)
+}
+
+func (k keyring) Delete(ctx context.Context, attrs map[string]string) error {
+	conn, err := k.keys.connect()
+	if err != nil {
+		return err
+	}
+	return client.NewKeychain(conn).Delete(ctx, attrs)
 }
 
 func (k *keys) connect() (*dbus.Conn, error) {

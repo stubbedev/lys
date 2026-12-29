@@ -15,6 +15,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/agents/internal/signin"
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -35,10 +37,12 @@ type door struct {
 	at      *url.URL
 	headers map[string]string
 	client  *http.Client
+	// signed is the sign-in with the server, nil when the headers have a key.
+	signed *signed
 }
 
-func newDoor(at *url.URL, headers map[string]string, over http.RoundTripper) door {
-	return door{at: at, headers: headers, client: &http.Client{Transport: over, CheckRedirect: func(*http.Request, []*http.Request) error {
+func newDoor(at *url.URL, headers map[string]string, over http.RoundTripper, s *signed) door {
+	return door{at: at, headers: headers, signed: s, client: &http.Client{Transport: over, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}}
 }
@@ -51,9 +55,44 @@ type refusal struct {
 
 func (r *refusal) Error() string { return r.text }
 
-// send makes a request of the server to one of its addresses. Its error never
-// holds the address, which may have a secret in it.
+// send makes a request of the server to one of its addresses, signed in when
+// the user is. Its error never holds the address, which may have a secret in
+// it.
 func (d door) send(ctx context.Context, method string, to *url.URL, body []byte, more map[string]string) (*http.Response, error) {
+	if d.signed == nil {
+		resp, err := d.try(ctx, method, to, body, more, "")
+		if err != nil {
+			return nil, err
+		}
+		return taken(resp)
+	}
+	token := d.signed.held()
+	resp, err := d.try(ctx, method, to, body, more, token)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		fresh, err := d.signed.renew(ctx, token)
+		if err != nil {
+			return nil, errors.Join(err, resp.Body.Close())
+		}
+		if fresh != "" {
+			if err := resp.Body.Close(); err != nil {
+				return nil, err
+			}
+			token = fresh
+			if resp, err = d.try(ctx, method, to, body, more, token); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if said, ok := signin.Read(resp, token); ok {
+		return nil, errors.Join(&unsigned{d.signed, said}, resp.Body.Close())
+	}
+	return taken(resp)
+}
+
+func (d door) try(ctx context.Context, method string, to *url.URL, body []byte, more map[string]string, token string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, to.String(), bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("make the request")
@@ -67,6 +106,9 @@ func (d door) send(ctx context.Context, method string, to *url.URL, body []byte,
 			req.Header.Set(name, value)
 		}
 	}
+	if token != "" {
+		req.Header.Set(authchallenge.Answer, "Bearer "+token)
+	}
 	resp, err := d.client.Do(req)
 	if err != nil {
 		if inner, ok := errors.AsType[*url.Error](err); ok {
@@ -74,6 +116,11 @@ func (d door) send(ctx context.Context, method string, to *url.URL, body []byte,
 		}
 		return nil, err
 	}
+	return resp, nil
+}
+
+// taken is resp unless it is a refusal.
+func taken(resp *http.Response) (*http.Response, error) {
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return resp, nil
 	}
@@ -83,7 +130,7 @@ func (d door) send(ctx context.Context, method string, to *url.URL, body []byte,
 func refused(resp *http.Response) error {
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return &refusal{resp.StatusCode, "the server wants a sign-in, which is not supported; give it a key in headers"}
+		return &refusal{resp.StatusCode, "the server does not take the key in its headers"}
 	case resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest:
 		return &refusal{resp.StatusCode, "the server redirects, which is not followed; give its new address"}
 	}
@@ -227,7 +274,7 @@ func (r *remote) ask(ctx context.Context, m *jsonrpc.Message) (jsonrpc.Message, 
 				r.handler.Notified(got.Method, got.Params)
 			case got.Method != "":
 				if err := r.post(ctx, jsonrpc.Answer(ctx, r.handler, got)); err != nil {
-					return jsonrpc.Message{}, err
+					return jsonrpc.Message{}, errors.New("answer what the server asked: " + err.Error())
 				}
 			}
 		}

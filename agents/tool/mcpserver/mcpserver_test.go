@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,12 +15,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/accounts/credential/credentialtest"
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -129,6 +134,8 @@ type user struct {
 	host         *host
 	started      []*program
 	set          tool.Set
+	keyring      *credentialtest.Keyring
+	signer       *signin.Signer
 	// handler answers for the programs, those of answers when it is nil.
 	handler func(p *program) jsonrpc.Handler
 }
@@ -139,7 +146,8 @@ func newUser(t *testing.T) *user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &user{T: t, root: filepath.Join(top, "w"), config: filepath.Join(top, "config", agentsapi.Program, userFile), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}}
+	u := &user{T: t, root: filepath.Join(top, "w"), config: filepath.Join(top, "config", agentsapi.Program, userFile), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}, keyring: credentialtest.New()}
+	u.signer = signin.New(signin.Effects{Keyring: u.keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages { return authcode.Pages{} }})
 	u.write(filepath.Join(u.bin, "serve"), "")
 	u.write(filepath.Join(u.root, "own"), "1")
 	for _, path := range []string{filepath.Join(u.bin, "serve"), filepath.Join(u.root, "own")} {
@@ -172,7 +180,7 @@ func (u *user) open(mine, projects string) {
 	env := func(name string) string {
 		return map[string]string{"HOME": filepath.Dir(u.root), xdg.ConfigHomeEnv: filepath.Dir(filepath.Dir(u.config))}[name]
 	}
-	set, err := Kit(env, u.start, http.DefaultTransport)(u.Context(), tool.Place{
+	set, err := Kit(env, u.start, http.DefaultTransport, u.signer)(u.Context(), tool.Place{
 		Root: u.root, Scratch: filepath.Join(filepath.Dir(u.root), "scratch"), Host: u.host, Consents: u.consents, Trusted: func() bool { return u.trusted },
 		Environ: []string{"PATH=" + u.bin, "TOKEN=hunter2", "OTHER=secret"},
 	})
@@ -496,7 +504,7 @@ func TestAServerOverHTTP(t *testing.T) {
 			t.Errorf("a ping was answered with %q", s.pinged)
 		}
 		for status, want := range map[int]string{
-			http.StatusUnauthorized: "wants a sign-in", http.StatusFound: "redirects", http.StatusInternalServerError: "500 Internal Server Error: refused",
+			http.StatusUnauthorized: "does not take the key in its headers", http.StatusFound: "redirects", http.StatusInternalServerError: "500 Internal Server Error: refused",
 		} {
 			s.refuse = status
 			if _, got := u.do("mcp_call", call); !strings.Contains(got, want) {

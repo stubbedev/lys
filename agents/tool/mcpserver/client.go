@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/jsonrpc"
@@ -153,6 +154,8 @@ type dialer struct {
 	start process.Starter
 	over  http.RoundTripper
 	host  tool.Host
+	// signer signs in with the servers that want it.
+	signer *signin.Signer
 }
 
 // dial starts or reaches s, whose program works in dir, and has it begin.
@@ -185,7 +188,11 @@ func (d dialer) reach(ctx context.Context, s server, h jsonrpc.Handler) (link, e
 	if err != nil {
 		return nil, err
 	}
-	way := newDoor(at, s.Headers, d.over)
+	var with *signed
+	if !s.hasKey() {
+		with = &signed{signer: d.signer, server: s.signIn(at)}
+	}
+	way := newDoor(at, s.Headers, d.over, with)
 	if s.transport() == overHTTP {
 		return &remote{door: way, handler: h}, nil
 	}

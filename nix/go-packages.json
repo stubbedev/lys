@@ -414,6 +414,7 @@
   "agents/agentsapi": {
     "imports": [
       "desktop/config",
+      "lib/urischeme",
       "shell/service/dialogqueueipc"
     ],
     "external": [
@@ -422,6 +423,7 @@
       "errors",
       "fmt",
       "maps",
+      "net/url",
       "slices",
       "strings",
       "time",
@@ -597,10 +599,13 @@
   },
   "agents/daemon": {
     "imports": [
+      "accounts/credential",
       "agents/agentsock",
       "agents/approval",
       "agents/hook",
+      "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/signin",
       "agents/library",
       "agents/models",
       "agents/prompt",
@@ -618,6 +623,7 @@
       "agents/tool/subagent",
       "agents/tool/web",
       "desktop/config",
+      "lib/authcode",
       "lib/dbusx",
       "lib/posixsh",
       "lib/third_party/godbus",
@@ -740,6 +746,66 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "agents/internal/signin": {
+    "imports": [
+      "accounts/credential",
+      "lib/authchallenge",
+      "lib/authcode",
+      "lib/mediatype",
+      "secrets/client"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "net/http",
+      "net/netip",
+      "net/url",
+      "path",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "accounts/credential/credentialtest",
+      "agents/internal/signin/signintest",
+      "lib/testhome",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "net",
+      "net/http/httptest",
+      "testing"
+    ]
+  },
+  "agents/internal/signin/signintest": {
+    "imports": [
+      "agents/internal/signin",
+      "lib/authchallenge",
+      "lib/mediatype"
+    ],
+    "external": [
+      "crypto/sha256",
+      "encoding/base64",
+      "encoding/json",
+      "fmt",
+      "io",
+      "net/http",
+      "net/http/httptest",
+      "net/url",
+      "slices",
+      "strings",
+      "sync",
       "testing"
     ]
   },
@@ -1135,12 +1201,14 @@
       "agents/internal/locale",
       "agents/internal/process",
       "agents/internal/secret",
+      "agents/internal/signin",
       "agents/internal/steer",
       "agents/model",
       "agents/tool",
       "ctl/op",
       "desktop/config",
       "desktop/i18n",
+      "lib/authchallenge",
       "lib/jsonrpc",
       "lib/jsontype",
       "lib/mediatype",
@@ -1176,10 +1244,14 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "accounts/credential/credentialtest",
+      "agents/internal/signin/signintest",
       "agents/tool/tooltest",
+      "lib/authcode",
       "lib/testhome"
     ],
     "testExternal": [
+      "crypto/rand",
       "net",
       "net/http/httptest",
       "testing",
@@ -19984,6 +20056,7 @@
   "secrets/internal/bitwarden": {
     "imports": [
       "lib/atomicfile",
+      "lib/authchallenge",
       "lib/intconv",
       "lib/mediatype",
       "lib/timerfd",

@@ -19,7 +19,9 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -50,11 +52,22 @@ type config struct {
 	Env     map[string]string `json:"env,omitempty"`
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	OAuth   oauth             `json:"oauth,omitzero"`
 	// Timeout is how many seconds the server may take to begin.
 	Timeout  int      `json:"timeout,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
 	Only     []string `json:"enabled_tools,omitempty"`
 	Without  []string `json:"disabled_tools,omitempty"`
+}
+
+// oauth is the program that the user registered with whoever signs in for a
+// server that lets none register itself.
+type oauth struct {
+	ID     string `json:"client_id,omitempty"`
+	Secret string `json:"client_secret,omitempty"`
+	Issuer string `json:"issuer,omitempty"`
+	// Port is that of the redirect on this machine it was registered with.
+	Port uint16 `json:"callback_port,omitempty"`
 }
 
 // server is a server that a file names.
@@ -213,6 +226,7 @@ func (s server) resolved(env []string) (server, error) {
 		return out
 	}
 	s.Command, s.URL, s.Args = expand(s.Command), expand(s.URL), slices.Clone(s.Args)
+	s.OAuth.ID, s.OAuth.Secret, s.OAuth.Issuer = expand(s.OAuth.ID), expand(s.OAuth.Secret), expand(s.OAuth.Issuer)
 	for i, a := range s.Args {
 		s.Args[i] = expand(a)
 	}
@@ -251,4 +265,13 @@ func (s server) address() (*url.URL, error) {
 		return nil, fmt.Errorf("the MCP server %s has no http or https address", s.name)
 	}
 	return u, nil
+}
+
+// hasKey reports whether the headers of s say who the user is.
+func (s server) hasKey() bool {
+	return slices.ContainsFunc(slices.Collect(maps.Keys(s.Headers)), func(name string) bool { return strings.EqualFold(name, authchallenge.Answer) })
+}
+
+func (s server) signIn(at *url.URL) signin.Server {
+	return signin.Server{Address: at, Client: signin.Configured{ID: s.OAuth.ID, Secret: s.OAuth.Secret, Issuer: s.OAuth.Issuer, Port: int(s.OAuth.Port)}}
 }

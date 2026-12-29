@@ -6,6 +6,9 @@ import "strings"
 // Header is the header that holds the challenges of a server.
 const Header = "WWW-Authenticate"
 
+// Answer is the header in which a client answers one of them.
+const Answer = "Authorization"
+
 // Challenge is one way to sign in that a server offers.
 type Challenge struct {
 	Scheme string

@@ -224,6 +224,7 @@ func TestFormsAreChecked(t *testing.T) {
 		{Label: "Color", Question: "Which?", Kind: QuestionSingle, Choices: choices},
 		{Label: "Colors", Question: "Which ones?", Kind: QuestionMultiple, Choices: choices},
 		{Label: "Name", Question: "What is it called?", Kind: QuestionText},
+		{Label: "Page", Question: "Did you open it?", Kind: QuestionYesNo, Link: "https://a.example/?b"},
 	}
 	if err := CheckQuestions(good); err != nil {
 		t.Fatal(err)
@@ -236,6 +237,10 @@ func TestFormsAreChecked(t *testing.T) {
 		"one choice":       {{Label: "l", Question: "q", Kind: QuestionSingle, Choices: choices[:1]}},
 		"a choice twice":   {{Label: "l", Question: "q", Kind: QuestionSingle, Choices: append(choices[:1:1], choices[0])}},
 		"choices for text": {{Label: "l", Question: "q", Kind: QuestionText, Choices: choices}},
+		"a link to a file": {{Label: "l", Question: "q", Kind: QuestionYesNo, Link: "file:///etc/passwd"}},
+		"a script":         {{Label: "l", Question: "q", Kind: QuestionYesNo, Link: "javascript:alert(1)"}},
+		"no host":          {{Label: "l", Question: "q", Kind: QuestionYesNo, Link: "https:///a"}},
+		"a long link":      {{Label: "l", Question: "q", Kind: QuestionYesNo, Link: "https://a.example/" + strings.Repeat("a", LongestLink)}},
 		"an unknown kind":  {{Label: "l", Question: "q", Kind: "poll"}},
 	} {
 		if err := CheckQuestions(bad); err == nil {
@@ -245,7 +250,7 @@ func TestFormsAreChecked(t *testing.T) {
 
 	form := Form{Questions: good}
 	reply := func(change func([]Reply)) []Reply {
-		r := []Reply{{Chosen: []string{ChoiceYes}}, {Chosen: []string{"red"}}, {Chosen: []string{"red", "blue"}}, {Text: "lys"}}
+		r := []Reply{{Chosen: []string{ChoiceYes}}, {Chosen: []string{"red"}}, {Chosen: []string{"red", "blue"}}, {Text: "lys"}, {Chosen: []string{ChoiceNo}}}
 		change(r)
 		return r
 	}

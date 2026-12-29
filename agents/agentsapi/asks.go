@@ -1,10 +1,13 @@
 package agentsapi
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -87,6 +90,9 @@ type Question struct {
 	Kind        QuestionKind `json:"kind"`
 	// Choices are what a single or multiple question offers.
 	Choices []Choice `json:"choices,omitempty"`
+	// Link is a page that the user needs to answer it, "" for none. It is
+	// opened only when they want to.
+	Link string `json:"link,omitempty"`
 }
 
 // Form asks the user one or more questions.
@@ -107,6 +113,7 @@ const (
 	LongestQuestion    = 240
 	LongestDescription = 600
 	LongestChoice      = 200
+	LongestLink        = 8 << 10
 )
 
 func within(what, text string, limit int) error {
@@ -142,6 +149,9 @@ func (q Question) check() error {
 	if n := utf8.RuneCountInString(q.Description); n > LongestDescription {
 		return fmt.Errorf("its description is %d characters long, more than %d", n, LongestDescription)
 	}
+	if err := checkLink(q.Link); err != nil {
+		return err
+	}
 	switch q.Kind {
 	case QuestionYesNo, QuestionText:
 		if len(q.Choices) > 0 {
@@ -161,6 +171,23 @@ func (q Question) check() error {
 		}
 	default:
 		return fmt.Errorf("unknown kind %q; use one of %v", q.Kind, QuestionKinds())
+	}
+	return nil
+}
+
+func checkLink(link string) error {
+	if link == "" {
+		return nil
+	}
+	if len(link) > LongestLink {
+		return fmt.Errorf("its link is %d bytes long, more than %d", len(link), LongestLink)
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		return errors.New("its link is no address")
+	}
+	if u.Host == "" || u.Scheme+"://" != urischeme.HTTPS && u.Scheme+"://" != urischeme.HTTP {
+		return errors.New("its link is no page of the web")
 	}
 	return nil
 }

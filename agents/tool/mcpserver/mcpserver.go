@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
@@ -48,10 +49,10 @@ var toolName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$`)
 
 // Kit makes the tools for the user of env. There are none in a session that
 // begins without a server. Servers are started by start and reached over
-// over.
-func Kit(env xdg.Env, start process.Starter, over http.RoundTripper) tool.Kit {
+// over, and signer signs in with those that want it.
+func Kit(env xdg.Env, start process.Starter, over http.RoundTripper, signer *signin.Signer) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{env: env, place: place, dialer: dialer{start, over, place.Host}, running: map[string]*client{}, failed: map[string]string{}}
+		s := &servers{env: env, place: place, dialer: dialer{start, over, place.Host, signer}, running: map[string]*client{}, failed: map[string]string{}}
 		named, err := s.load()
 		if err != nil {
 			place.Host.Note("The MCP servers cannot be used: " + err.Error())
@@ -205,12 +206,11 @@ func (s *servers) list(names []string) tool.Tool {
 			return tool.Plan{}, err
 		}
 		return w.plan(locale.Text("agents-mcp-tools", i18n.Str("server", w.name)), nil, func(ctx context.Context) (tool.Output, error) {
-			c, err := s.client(ctx, w)
-			if err != nil {
-				return tool.Output{}, err
-			}
-			tools, err := c.list(ctx)
-			if err != nil {
+			var tools []offered
+			if err := s.use(ctx, w, func(ctx context.Context, c *client) (err error) {
+				tools, err = c.list(ctx)
+				return err
+			}); err != nil {
 				return tool.Output{}, err
 			}
 			return tool.Output{Text: described(w.name, tools, strings.Fields(strings.ToLower(args.Query)))}, nil
@@ -288,12 +288,10 @@ func (s *servers) call() tool.Tool {
 		action := locale.Text("agents-mcp-call", i18n.Str("tool", args.Tool), i18n.Str("server", w.name), i18n.Str("arguments", asked(args.Arguments)))
 		claim := tool.Claim{Rule: rule(w.name, args.Tool), Effect: op.Destructive}
 		return w.plan(action, []tool.Claim{claim}, func(ctx context.Context) (tool.Output, error) {
-			c, err := s.client(ctx, w)
-			if err != nil {
-				return tool.Output{}, err
-			}
 			var got result
-			if err := c.run(ctx, methodCall, map[string]any{"name": args.Tool, "arguments": args.Arguments}, &got); err != nil {
+			if err := s.use(ctx, w, func(ctx context.Context, c *client) error {
+				return c.run(ctx, methodCall, map[string]any{"name": args.Tool, "arguments": args.Arguments}, &got)
+			}); err != nil {
 				return tool.Output{}, err
 			}
 			out := s.output(got.Content)
@@ -389,12 +387,12 @@ func (s *servers) resource() tool.Tool {
 		}
 		if args.URI == "" {
 			return w.plan(locale.Text("agents-mcp-resources", i18n.Str("server", w.name)), nil, func(ctx context.Context) (tool.Output, error) {
-				c, err := s.client(ctx, w)
-				if err != nil {
-					return tool.Output{}, err
-				}
-				text, err := c.resources(ctx)
-				return tool.Output{Text: text}, err
+				var out tool.Output
+				err := s.use(ctx, w, func(ctx context.Context, c *client) (err error) {
+					out.Text, err = c.resources(ctx)
+					return err
+				})
+				return out, err
 			}), nil
 		}
 		if !utf8.ValidString(args.URI) {
@@ -402,14 +400,12 @@ func (s *servers) resource() tool.Tool {
 		}
 		claim := tool.Claim{Rule: rule(w.name, ruleResources), Effect: op.Destructive}
 		return w.plan(locale.Text("agents-mcp-read", i18n.Str("uri", args.URI), i18n.Str("server", w.name)), []tool.Claim{claim}, func(ctx context.Context) (tool.Output, error) {
-			c, err := s.client(ctx, w)
-			if err != nil {
-				return tool.Output{}, err
-			}
 			var got struct {
 				Contents []resource `json:"contents"`
 			}
-			if err := c.run(ctx, methodRead, map[string]any{"uri": args.URI}, &got); err != nil {
+			if err := s.use(ctx, w, func(ctx context.Context, c *client) error {
+				return c.run(ctx, methodRead, map[string]any{"uri": args.URI}, &got)
+			}); err != nil {
 				return tool.Output{}, err
 			}
 			parts := make([]content, len(got.Contents))

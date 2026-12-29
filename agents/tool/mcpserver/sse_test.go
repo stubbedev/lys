@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -28,17 +30,32 @@ func TestEvents(t *testing.T) {
 
 // station is a server of the older transport.
 type station struct {
-	// first is the event it begins with.
+	// first is the event it begins with, where SESSION is that of the stream.
 	first string
+	// pings has it ask something of its own before each answer.
+	pings bool
 	// deaf refuses what is posted.
 	deaf  atomic.Bool
-	says  chan string
 	heard chan string
 	keys  chan string
+
+	mu      sync.Mutex
+	streams []chan string
 }
 
 func newStation(first string) *station {
-	return &station{first: first, says: make(chan string, 99), heard: make(chan string, 99), keys: make(chan string, 99)}
+	return &station{first: first, heard: make(chan string, 99), keys: make(chan string, 99)}
+}
+
+// stream is what the stream called session says, the last one for "".
+func (s *station) stream(session string) chan string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, err := strconv.Atoi(session)
+	if err != nil {
+		i = len(s.streams) - 1
+	}
+	return s.streams[i]
 }
 
 func (s *station) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,14 +63,19 @@ func (s *station) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.post(w, r)
 		return
 	}
+	says := make(chan string, 99)
+	s.mu.Lock()
+	session := strconv.Itoa(len(s.streams))
+	s.streams = append(s.streams, says)
+	s.mu.Unlock()
 	w.Header().Set("Content-Type", eventStream)
-	fmt.Fprint(w, s.first)
+	fmt.Fprint(w, strings.ReplaceAll(s.first, "SESSION", session))
 	_ = http.NewResponseController(w).Flush()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case text := <-s.says:
+		case text := <-says:
 			if text == "" {
 				return
 			}
@@ -80,12 +102,17 @@ func (s *station) post(w http.ResponseWriter, r *http.Request) {
 		s.heard <- string(m.Result)
 	case m.ID != nil:
 		got, _ := json.Marshal(jsonrpc.Answer(r.Context(), answers{}, m))
-		s.says <- "event: other\ndata: x\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n\ndata: " + string(got) + "\n\n"
+		text := "data: " + string(got) + "\n\n"
+		if s.pings {
+			text = "event: other\ndata: x\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n\n" + text
+		}
+		s.stream(r.URL.Query().Get("session")) <- text
 	}
 }
 
 func TestAServerOfTheOlderTransport(t *testing.T) {
-	s := newStation("event: endpoint\ndata: messages?session=1\n\n")
+	s := newStation("event: endpoint\ndata: messages?session=SESSION\n\n")
+	s.pings = true
 	server := httptest.NewServer(s)
 	t.Cleanup(server.Close)
 	u := newUser(t)
@@ -100,7 +127,7 @@ func TestAServerOfTheOlderTransport(t *testing.T) {
 	if got := <-s.keys; got != "Bearer hunter2" {
 		t.Errorf("the key it got is %q", got)
 	}
-	s.says <- ""
+	s.stream("") <- ""
 	if _, got := u.do("mcp_call", call); strings.Contains(got, "error") {
 		if _, got = u.do("mcp_call", call); got != `{"a":1}` {
 			t.Errorf("after its stream ended: %q", got)

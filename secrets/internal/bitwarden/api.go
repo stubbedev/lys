@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -67,7 +68,6 @@ const (
 	headerAuthEmail   = "Auth-Email"
 	headerContentType = "Content-Type"
 	headerAccept      = "Accept"
-	headerAuth        = "Authorization"
 )
 
 // Client talks to one server as one device. Every request carries the
@@ -439,7 +439,7 @@ func (c *Client) UploadSendFile(ctx context.Context, accessToken string, id vaul
 		return fmt.Errorf("bitwarden: upload a Send file request: %w", err)
 	}
 	req.Header.Set(headerContentType, mw.FormDataContentType())
-	req.Header.Set(headerAuth, "Bearer "+accessToken)
+	req.Header.Set(authchallenge.Answer, "Bearer "+accessToken)
 	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, "upload a Send file")
 	if err != nil {
@@ -486,7 +486,7 @@ func (c *Client) api(ctx context.Context, call apiCall, accessToken string, out 
 	if call.in != nil {
 		req.Header.Set(headerContentType, mediatype.JSON)
 	}
-	req.Header.Set(headerAuth, "Bearer "+accessToken)
+	req.Header.Set(authchallenge.Answer, "Bearer "+accessToken)
 	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, op)
 	if err != nil {

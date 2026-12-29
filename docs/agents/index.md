@@ -85,7 +85,22 @@ wants a password, a key or the number of a card is refused, and you are not aske
 The prompts of the servers are commands that you can run, as `mcp:tickets:triage`. The
 model is told that the server wrote them.
 
-A server that wants you to sign in with a browser is not supported yet.
+A server on the web may want you to sign in. When an agent first needs it you are asked,
+with the host whose page it is, and the page opens only if you want to. The sign-in is
+kept in your keyring and is sent to the address of that server and to no other. Most
+servers need no more than their `url`. If a server says that programs cannot register
+themselves, register one where it signs in, with a redirect to `http://127.0.0.1:<port>/`,
+and name it:
+
+```json
+"wiki": {
+  "url": "https://wiki.example/mcp",
+  "oauth": { "client_id": "lys", "client_secret": "${WIKI_SECRET}", "callback_port": 8123, "issuer": "https://login.example" }
+}
+```
+
+`client_secret`, `callback_port` and `issuer`, who it is registered with, can be left
+out. A server with an `Authorization` in its `headers` never asks you to sign in.
 
 ## Running it
 
