@@ -276,6 +276,20 @@ const sections = [
     ],
   },
   {
+    dir: 'notes',
+    name: 'Notes',
+    blurb: 'notes in plain Markdown files',
+    sidebar: [
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
+  },
+  {
     dir: 'agents',
     name: 'Agents',
     blurb: 'coding agents',

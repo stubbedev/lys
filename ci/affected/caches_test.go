@@ -306,10 +306,10 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-lib-gates-files-x86-64":                                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-secrets-settings-gates-x86-64":                                  {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-wm-aarch64":                                                     {GoGates: "go-ui-aarch64"},
-		"go-lib-polkit-splash-mcp-ctl-accounts-calendar-agents-aarch64":     {GoGates: "go-ui-aarch64"},
+		"go-lib-polkit-splash-mcp-ctl-accounts-calendar-notes-agents-aarch64": {GoGates: "go-ui-aarch64"},
 		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": {GoGates: "go-ui-aarch64"},
 		"go-shell-aarch64":                                                  {GoGates: "go-ui-aarch64"},
-		"go-mcp-splash-polkit-ctl-accounts-calendar-agents-x86-64":          {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-mcp-splash-polkit-ctl-accounts-calendar-notes-agents-x86-64":    {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 	} {
 		if !maps.Equal(roots[id], want) {
 			t.Errorf("%s rests on the roots %v, want %v", id, roots[id], want)

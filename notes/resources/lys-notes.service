@@ -1,0 +1,13 @@
+[Unit]
+Description=lys-notes notes, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/notes
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.Notes1
+ExecStart=/usr/bin/lys-notes
+Restart=on-failure
+RestartSec=3
+Slice=session.slice

@@ -1,0 +1,65 @@
+# Notes
+
+Your notes, as plain Markdown files in a folder. Nothing but the files is needed to
+read them: any editor or sync program works on them too.
+
+- [How it works](/notes/how-it-works): files, merging, versions and the D-Bus API
+- [`lysctl note`](/ctl/reference/note): every command
+
+The [launcher](/shell/guide/launcher-files#notes) takes a note down, finds it and
+opens it in a small window. In a terminal:
+
+```sh
+lysctl note add "# Groceries"
+lysctl note list
+lysctl note search flour
+lysctl note read groceries
+```
+
+## Where they are
+
+In `$XDG_DATA_HOME/lys-shell/notes`, usually `~/.local/share/lys-shell/notes`, where
+the launcher has always kept them. Every `.md` and `.markdown` file in it and in the
+folders below is a note, except hidden ones.
+
+- The title is the first line, or `title:` in the front matter.
+- `#tag` anywhere in the text, or `tags:` in the front matter, tags a note.
+- `lysctl note pin` writes `pinned: true` into the front matter. A note without
+  any setting has no front matter.
+
+## Get something back
+
+A deleted note goes to the trash; [Files](/files/) or `lysctl file restore` brings it
+back. What a note held before an edit is kept as a version:
+
+```sh
+lysctl note versions groceries
+lysctl note read groceries --version 12
+lysctl note restore groceries 12
+```
+
+## Running it
+
+lys-notes comes with the shell and with [the whole desktop](/install/). The session
+bus starts it when something first asks for a note; there is nothing to enable. On its
+own:
+
+::: code-group
+
+```nix [NixOS]
+{
+  imports = [inputs.lys.nixosModules.lys-notes];
+  services.lys-notes.enable = true;
+}
+```
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-notes];
+  services.lys-notes.enable = true;
+}
+```
+
+:::
+
+`journalctl --user -u lys-notes` shows its log.

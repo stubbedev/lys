@@ -19,6 +19,7 @@ load at run time, is on the app's page:
 | lys-secrets | [Other distributions](/secrets/guide/getting-started#other-distributions) |
 | lys-accounts | [Running it](/accounts/#running-it) |
 | lys-calendar | [Running it](/calendar/#running-it) |
+| lys-notes | [Running it](/notes/#running-it) |
 | lys-agents | [Running it](/agents/#running-it) |
 | lys-mail | [Running it](/mail/#running-it) |
 | lys-shell, lys-polkit | [lys-shell](/shell/guide/getting-started#install), [lys-polkit](/polkit/guide/install) |
@@ -73,6 +74,7 @@ go install github.com/stubbedev/lys/secrets/cmd/lys-secrets@latest
 go install github.com/stubbedev/lys/accounts/cmd/lys-accounts@latest
 go install github.com/stubbedev/lys/calendar/cmd/lys-calendar@latest
 go install github.com/stubbedev/lys/calendar/cmd/lys-calendar-client@latest
+go install github.com/stubbedev/lys/notes/cmd/lys-notes@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agentd@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agent@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail@latest

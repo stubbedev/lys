@@ -110,10 +110,13 @@
             ${lib.optionalString (home [off]) "echo 'home-manager: turned off, and lysctl installed' >&2; exit 1"}
             touch $out
           '';
-        # The modules bring lys-calendar, whose events the clock shows.
-        lys-shell-calendar = pkgs.runCommand "lys-shell-calendar" {} ''
-          ${lib.optionalString (!(nixosWithModules []).services.lys-calendar.enable) "echo 'NixOS: lys-calendar is not enabled' >&2; exit 1"}
-          ${lib.optionalString (!(homeWithModules []).services.lys-calendar.enable) "echo 'home-manager: lys-calendar is not enabled' >&2; exit 1"}
+        # The modules bring lys-calendar, whose events the clock shows, and
+        # lys-notes, whose notes the launcher finds.
+        lys-shell-services = pkgs.runCommand "lys-shell-services" {} ''
+          ${lib.concatMapStrings (service: ''
+            ${lib.optionalString (!(nixosWithModules []).services.${service}.enable) "echo 'NixOS: ${service} is not enabled' >&2; exit 1"}
+            ${lib.optionalString (!(homeWithModules []).services.${service}.enable) "echo 'home-manager: ${service} is not enabled' >&2; exit 1"}
+          '') ["lys-calendar" "lys-notes"]}
           touch $out
         '';
         # A declared VPN profile is the keyfile the network dropdown would

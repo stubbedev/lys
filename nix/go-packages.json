@@ -1360,7 +1360,8 @@
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
-      "lib/mediatype"
+      "lib/mediatype",
+      "lib/undolog"
     ],
     "external": [
       "cmp",
@@ -1372,7 +1373,6 @@
       "math",
       "net/http",
       "slices",
-      "strconv",
       "sync",
       "time"
     ],
@@ -1394,6 +1394,8 @@
       "lib/atomicfile",
       "lib/dav",
       "lib/dav/davsync",
+      "lib/dirwatch",
+      "lib/filestamp",
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
@@ -1414,7 +1416,6 @@
       "os",
       "path/filepath",
       "slices",
-      "strconv",
       "strings",
       "sync",
       "syscall",
@@ -1446,7 +1447,6 @@
       "errors",
       "fmt",
       "log",
-      "strings",
       "sync/atomic",
       "time"
     ],
@@ -1458,6 +1458,7 @@
       "path/filepath",
       "slices",
       "strconv",
+      "strings",
       "testing"
     ]
   },
@@ -2074,6 +2075,7 @@
       "ctl/ops/mail",
       "ctl/ops/media",
       "ctl/ops/network",
+      "ctl/ops/note",
       "ctl/ops/notification",
       "ctl/ops/output",
       "ctl/ops/portal",
@@ -3040,6 +3042,37 @@
       "os",
       "path/filepath",
       "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/note": {
+    "imports": [
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "iter",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "notes/notestest"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -4317,6 +4350,7 @@
     "imports": [
       "desktop/mounttable",
       "desktop/vfs",
+      "lib/atomicfile",
       "lib/fileuri",
       "lib/xdg"
     ],
@@ -6871,6 +6905,7 @@
       "lib/archive",
       "lib/evdev",
       "lib/exif",
+      "lib/frontmatter",
       "lib/icons",
       "lib/intconv",
       "lib/livedb",
@@ -7539,6 +7574,7 @@
   },
   "desktop/vfs": {
     "imports": [
+      "lib/atomicfile",
       "lib/dirent",
       "lib/fileuri",
       "lib/urischeme"
@@ -8128,10 +8164,12 @@
   "lib/atomicfile": {
     "external": [
       "bufio",
+      "bytes",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
       "io",
+      "io/fs",
       "math/rand/v2",
       "os",
       "path/filepath",
@@ -8143,7 +8181,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "io/fs",
       "os/exec",
       "syscall",
       "testing"
@@ -8695,6 +8732,20 @@
       "testing"
     ]
   },
+  "lib/dirwatch": {
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/fsd"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
   "lib/dmabuf": {
     "imports": [
       "lib/fourcc",
@@ -9022,6 +9073,19 @@
       "testing"
     ]
   },
+  "lib/filestamp": {
+    "external": [
+      "io/fs",
+      "strconv",
+      "syscall"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
   "lib/fileuri": {
     "imports": [
       "lib/urischeme"
@@ -9044,6 +9108,17 @@
     ],
     "testImports": [
       "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/frontmatter": {
+    "external": [
+      "fmt",
+      "go.yaml.in/yaml/v3",
+      "regexp",
+      "strings"
     ],
     "testExternal": [
       "testing"
@@ -14104,6 +14179,17 @@
       "testing"
     ]
   },
+  "lib/undolog": {
+    "external": [
+      "context",
+      "slices",
+      "strconv",
+      "sync"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/unorm": {
     "testImports": [
       "lib/testbuild"
@@ -16750,6 +16836,249 @@
     ],
     "embeds": [
       "mcp/toollist/tools.txt"
+    ]
+  },
+  "notes/cmd/lys-notes": {
+    "imports": [
+      "desktop/fileops",
+      "desktop/identity",
+      "lib/buildinfo",
+      "lib/dbusx",
+      "lib/xdg",
+      "notes/folder",
+      "notes/history",
+      "notes/index",
+      "notes/internal/bin",
+      "notes/notesapi",
+      "notes/notesbus",
+      "notes/service"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "log",
+      "os",
+      "os/signal",
+      "path/filepath",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "notes/digest": {
+    "imports": [
+      "lib/frontmatter",
+      "ui/widget/richtext"
+    ],
+    "external": [
+      "go.yaml.in/yaml/v3",
+      "regexp",
+      "slices",
+      "strings",
+      "unicode"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing",
+      "unicode/utf8"
+    ]
+  },
+  "notes/folder": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/diff",
+      "lib/dirwatch",
+      "lib/filestamp",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/fsd",
+      "io",
+      "io/fs",
+      "os",
+      "path",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "notes/digest",
+      "ui/widget/richtext"
+    ],
+    "testExternal": [
+      "bytes",
+      "maps",
+      "testing"
+    ]
+  },
+  "notes/history": {
+    "imports": [
+      "lib/sqlitedb",
+      "notes/notesapi"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/sqlitedb/sqlitedbtest"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "notes/index": {
+    "imports": [
+      "lib/sqlitedb",
+      "notes/digest",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "lib/sqlitedb/sqlitedbtest"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "reflect",
+      "strings",
+      "testing"
+    ]
+  },
+  "notes/internal/bin": {
+    "imports": [
+      "desktop/fileops",
+      "lib/undolog"
+    ],
+    "external": [
+      "context",
+      "errors"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
+  "notes/notesapi": {
+    "imports": [
+      "lib/dbusx",
+      "lib/logutil",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "path"
+    ]
+  },
+  "notes/notesbus": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "notes/notesapi",
+      "notes/service"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "notes/notestest"
+    ],
+    "testExternal": [
+      "errors",
+      "os",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
+  "notes/notestest": {
+    "imports": [
+      "desktop/fileops",
+      "lib/third_party/godbus",
+      "notes/folder",
+      "notes/history",
+      "notes/index",
+      "notes/internal/bin",
+      "notes/notesapi",
+      "notes/notesbus",
+      "notes/service"
+    ],
+    "external": [
+      "errors",
+      "os",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
+  "notes/service": {
+    "imports": [
+      "lib/backoff",
+      "lib/undolog",
+      "notes/digest",
+      "notes/folder",
+      "notes/history",
+      "notes/index",
+      "notes/notesapi"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "fmt",
+      "path",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "notes/notestest"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "reflect",
+      "strings",
+      "testing"
     ]
   },
   "polkit/cmd/lys-polkit": {
@@ -21284,6 +21613,7 @@
       "mail/mailapi",
       "mail/mailto",
       "mcp",
+      "notes/notesapi",
       "power/charge",
       "secrets/client",
       "secrets/vault",
@@ -21308,7 +21638,6 @@
       "shell/service/layouts",
       "shell/service/mail",
       "shell/service/nightlightipc",
-      "shell/service/notes",
       "shell/service/notifications",
       "shell/service/sni",
       "shell/service/sysinfo",
@@ -21383,6 +21712,7 @@
       "lib/statusnotifier",
       "lib/testbuild",
       "lib/waittest",
+      "notes/notestest",
       "shell/service/fileindex/fileindextest",
       "shell/service/idleinhibit",
       "shell/service/launcher/launchertest"
@@ -21738,27 +22068,6 @@
       "slices",
       "strings",
       "sync",
-      "testing"
-    ]
-  },
-  "shell/service/notes": {
-    "imports": [
-      "lib/atomicfile"
-    ],
-    "external": [
-      "cmp",
-      "errors",
-      "fmt",
-      "io",
-      "io/fs",
-      "os",
-      "path/filepath",
-      "slices",
-      "strconv",
-      "strings",
-      "time"
-    ],
-    "testExternal": [
       "testing"
     ]
   },
@@ -22836,6 +23145,7 @@
       "mail/mailapi",
       "mail/shelf",
       "mcp",
+      "notes/notesapi",
       "power/attention",
       "power/autobrightness",
       "power/charge",
@@ -22897,7 +23207,6 @@
       "shell/service/mtp",
       "shell/service/nightlight",
       "shell/service/nightlightipc",
-      "shell/service/notes",
       "shell/service/notifications",
       "shell/service/notificationsipc",
       "shell/service/pausedunits",
@@ -23550,30 +23859,35 @@
       "desktop/i18n/shelllocale",
       "desktop/shell/widgets",
       "desktop/styling",
+      "lib/backoff",
+      "lib/diff",
       "lib/render",
       "lib/wmipc",
-      "shell/service/notes",
+      "lib/xkb",
+      "notes/digest",
+      "notes/notesapi",
       "ui/app",
+      "ui/highlight",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
+      "context",
       "errors",
       "fmt",
       "log",
-      "regexp",
-      "strconv",
-      "strings",
+      "slices",
       "time"
     ],
     "testImports": [
       "lib/testhome",
+      "notes/notestest",
       "shell/internal/apptest"
     ],
     "testExternal": [
       "os",
       "path/filepath",
-      "slices",
       "testing"
     ]
   },
@@ -26522,6 +26836,7 @@
   "ui/widget/css": {},
   "ui/widget/richtext": {
     "imports": [
+      "lib/frontmatter",
       "lib/htmlnode",
       "lib/urischeme"
     ],

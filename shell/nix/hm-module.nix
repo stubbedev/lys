@@ -59,6 +59,7 @@ in {
   imports =
     [
       self.homeModules.lys-calendar
+      self.homeModules.lys-notes
       self.homeModules.lys-ctl
     ]
     ++ import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
@@ -168,6 +169,7 @@ in {
   config = lib.mkIf cfg.enable (
     {
       services.lys-calendar.enable = lib.mkDefault true;
+      services.lys-notes.enable = lib.mkDefault true;
       programs =
         {
           lys-ctl.enable = lib.mkDefault true;

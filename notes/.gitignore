@@ -1,0 +1,8 @@
+/lys-notes
+/dist
+/result
+*.test
+/.direnv
+/debbuild
+/rpmbuild
+/lys-notes-*-linux.tar.gz

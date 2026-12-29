@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_auto_install:
+	install -D -m 0755 lys-notes debian/lys-notes/usr/bin/lys-notes
+	install -D -m 0644 lys-notes.service debian/lys-notes/usr/lib/systemd/user/lys-notes.service
+	install -D -m 0644 dev.stubbe.lys.Notes1.service debian/lys-notes/usr/share/dbus-1/services/dev.stubbe.lys.Notes1.service

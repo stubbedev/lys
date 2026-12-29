@@ -18,6 +18,7 @@ BuildRequires:  systemd-rpm-macros
 Requires:       hicolor-icon-theme
 Requires:       lys-ctl = %{version}
 Requires:       lys-calendar = %{version}
+Requires:       lys-notes = %{version}
 # Loaded at runtime through purego, so rpm finds no ELF dependency on them.
 Recommends:     vulkan-loader
 Recommends:     mesa-vulkan-drivers

@@ -1,0 +1,23 @@
+Source: lys-notes
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/notes
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/notes
+
+Package: lys-notes
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Recommends:
+ dbus-user-session
+Description: notes of the lys desktop
+ lys-notes keeps the notes of a lys session and serves them on the session bus
+ as dev.stubbe.lys.Notes1: plain Markdown files in a folder, which any other
+ program may change too, with an index of their words, tags and folders and
+ the versions they had.

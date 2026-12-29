@@ -17,7 +17,8 @@ Depends:
  ${misc:Depends},
  hicolor-icon-theme,
  lys-ctl (= @VERSION@),
- lys-calendar (= @VERSION@)
+ lys-calendar (= @VERSION@),
+ lys-notes (= @VERSION@)
 Recommends:
  libvulkan1,
  mesa-vulkan-drivers,

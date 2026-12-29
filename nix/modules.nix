@@ -21,6 +21,7 @@ in {
         lys-secrets
         lys-accounts
         lys-calendar
+        lys-notes
         lys-agents
         lys-mail
         lys-splash
@@ -44,6 +45,7 @@ in {
         services.lys-secrets.enable = lib.mkDefault true;
         services.lys-accounts.enable = lib.mkDefault true;
         services.lys-calendar.enable = lib.mkDefault true;
+        services.lys-notes.enable = lib.mkDefault true;
         services.lys-agents.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
         boot.lys-splash.enable = lib.mkDefault true;
@@ -66,6 +68,7 @@ in {
         lys-viewer
         lys-accounts
         lys-calendar
+        lys-notes
         lys-agents
         lys-mail
         lys-ctl
@@ -79,6 +82,7 @@ in {
         services.lys-polkit.enable = lib.mkDefault true;
         services.lys-accounts.enable = lib.mkDefault true;
         services.lys-calendar.enable = lib.mkDefault true;
+        services.lys-notes.enable = lib.mkDefault true;
         services.lys-agents.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
         programs.lys-ctl.enable = lib.mkDefault true;
