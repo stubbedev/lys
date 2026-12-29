@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/ui/app"
@@ -81,9 +82,13 @@ func TestTheClipboardHistoryIsServedToOtherProcesses(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("%s %s %t %q", e.ID, e.Kind, e.Pinned, e.Preview))
 	}
 	want := []string{`4 text false "two lines"`, `3 other false ""`, `2 files false "/tmp/a b, /tmp/c"`, `1 image true ""`}
-	if n, err := client.Count(ctx); err != nil || int(n) != len(want) || !slices.Equal(rows, want) {
-		t.Errorf("serves %d (%v) %q, want %q", n, err, rows, want)
+	if !slices.Equal(rows, want) {
+		t.Errorf("serves %q, want %q", rows, want)
 	}
+	waittest.Until(t, func() bool {
+		n, err := client.Count(ctx)
+		return err == nil && int(n) == len(want)
+	}, "the count to follow the entries")
 
 	if err := client.CopyEntry(ctx, "1"); err != nil {
 		t.Fatal(err)
