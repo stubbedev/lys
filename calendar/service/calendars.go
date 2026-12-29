@@ -185,6 +185,32 @@ func (s *Service) add(ctx context.Context, c store.Calendar) error {
 	return nil
 }
 
+// ContactsChanged reads the birthdays of the contacts again. Their calendar is
+// there from the first birthday on.
+func (s *Service) ContactsChanged(ctx context.Context) error {
+	release, err := s.turns.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	all, err := s.store.Calendars(ctx)
+	if err != nil {
+		return err
+	}
+	if at := slices.IndexFunc(all, func(c store.Calendar) bool { return c.Kind == calendarapi.Contacts }); at >= 0 {
+		s.keeper.Kick(all[at].ID)
+		return nil
+	}
+	days, err := s.cfg.Contacts.Days(ctx)
+	if err != nil || len(days) == 0 {
+		return err
+	}
+	return s.add(ctx, store.Calendar{
+		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Contacts, Holds: calendarapi.Holds{Events: true}, ReadOnly: true,
+		Look: calendarapi.Look{Name: s.cfg.ContactsName, Color: paletteColor(len(all)), Shown: true, Order: nextOrder(all)},
+	})
+}
+
 // remove hides a calendar. It is deleted once that cannot be undone any more.
 func (s *Service) remove(ctx context.Context, c store.Calendar) (undo, error) {
 	if err := s.store.Remove(ctx, c.ID); err != nil {
@@ -228,7 +254,7 @@ func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID)
 	if c.Kind == calendarapi.Local && !slices.ContainsFunc(all, func(k store.Calendar) bool { return k.Kind == calendarapi.Local && k.ID != id }) {
 		return "", dbusx.ErrRefused.Errorf("%s is the only calendar kept on this computer alone, and one stays", c.Look.Name)
 	}
-	if c.Kind == calendarapi.Online && c.ReadOnly {
+	if c.Kind == calendarapi.Online && c.ReadOnly || c.Kind == calendarapi.Contacts {
 		return "", calendarapi.ErrReadOnly
 	}
 	back, err := s.remove(ctx, c)

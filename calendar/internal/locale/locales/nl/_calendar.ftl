@@ -1,4 +1,7 @@
 calendar-mine = Persoonlijk
+calendar-birthdays = Verjaardagen
+calendar-birthday = Verjaardag van { $name }
+calendar-anniversary = Jubileum van { $name }
 calendar-letter-request = Uitnodiging: { $event }
 calendar-letter-update = Gewijzigd: { $event }
 calendar-letter-cancel = Afgelast: { $event }

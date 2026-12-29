@@ -20,6 +20,8 @@ const (
 	Folder Kind = "ics-folder"
 	// Subscription is a file on the web, read now and then.
 	Subscription Kind = "subscription"
+	// Contacts has the birthdays and anniversaries of the user's contacts.
+	Contacts Kind = "contacts"
 	// Online is on the server of an account.
 	Online = standing.Online
 )

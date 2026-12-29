@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/calendar/store"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
@@ -88,7 +89,12 @@ type Config struct {
 	NeedsSignIn func(error) bool
 	// LocalName is what the calendar that is always there is first called.
 	LocalName string
-	Log       func(error)
+	// Contacts know the birthdays there are, each called DayName in a calendar
+	// first called ContactsName. They are nil for none.
+	Contacts     source.Contacts
+	DayName      func(contactsapi.Day) string
+	ContactsName string
+	Log          func(error)
 }
 
 // product is who made a calendar (PRODID).
@@ -243,6 +249,8 @@ func (s *Service) remote(c store.Calendar) (itemsync.Remote, time.Duration, erro
 		}
 		web, err := source.NewWeb(u, s.cfg.HTTP)
 		return web, pollWeb, err
+	case calendarapi.Contacts:
+		return source.NewDays(s.cfg.Contacts, product, s.cfg.DayName), keeper.Never, nil
 	case calendarapi.Online:
 		return remote.Late(func(context.Context) (itemsync.Remote, error) {
 			server, err := s.server(c.Account)

@@ -60,6 +60,7 @@ calendar-kind-local = Auf diesem Computer
 calendar-kind-folder = Ordner
 calendar-kind-subscription = Abonnements
 calendar-kind-online = Online
+calendar-kind-contacts = Kontakte
 calendar-state-offline = Offline
 calendar-state-syncing = Wird abgeglichen
 calendar-state-sign-in = Anmeldung nötig

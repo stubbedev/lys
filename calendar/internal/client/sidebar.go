@@ -26,6 +26,7 @@ var kindMessages = map[calendarapi.Kind]string{
 	calendarapi.Local:        "calendar-kind-local",
 	calendarapi.Folder:       "calendar-kind-folder",
 	calendarapi.Subscription: "calendar-kind-subscription",
+	calendarapi.Contacts:     "calendar-kind-contacts",
 	calendarapi.Online:       "calendar-kind-online",
 }
 

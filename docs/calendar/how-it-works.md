@@ -30,6 +30,7 @@ by property. Where both changed the same one, both are kept, as two entries.
 | --- | --- |
 | Folder | when a file in it changes |
 | Address on the web | every hour |
+| Birthdays of the [contacts](/contacts/) | when a contact changes |
 | Calendars of an account | every 15 minutes; its list of calendars every 6 hours |
 
 A calendar that cannot be reached is tried again after 10 seconds, then less and

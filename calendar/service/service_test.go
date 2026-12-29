@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/calendar/store"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
@@ -67,6 +68,7 @@ type world struct {
 	settled   []int64
 	sent      []service.Letter
 	mailFails error
+	birthdays []contactsapi.Day
 	logged    []string
 }
 
@@ -221,6 +223,7 @@ func (w *world) open(path string) {
 		NeedsSignIn: func(err error) bool { return errors.Is(err, errSignIn) },
 		Log:         func(err error) { w.mu.Lock(); defer w.mu.Unlock(); w.logged = append(w.logged, fmt.Sprint(err)) },
 	}
+	w.cfg.Contacts, w.cfg.ContactsName, w.cfg.DayName = w, "Birthdays", func(d contactsapi.Day) string { return d.Name }
 	if w.Service, err = service.New(w.t.Context(), w.cfg); err != nil {
 		w.t.Fatal(err)
 	}
@@ -228,6 +231,59 @@ func (w *world) open(path string) {
 		w.t.Fatal(err)
 	}
 	synctest.Wait()
+}
+
+// Days implements source.Contacts.
+func (w *world) Days(context.Context) ([]contactsapi.Day, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.birthdays), nil
+}
+
+// knows has the contacts be those with birthdays on days.
+func (w *world) knows(days ...contactsapi.Day) {
+	w.t.Helper()
+	w.mu.Lock()
+	w.birthdays = days
+	w.mu.Unlock()
+	if err := w.ContactsChanged(w.t.Context()); err != nil {
+		w.t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+func TestBirthdaysAreACalendarOfTheirOwnOnceThereIsOne(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		of := func() []calendarapi.Calendar {
+			return slices.DeleteFunc(check[[]calendarapi.Calendar](t)(w.Service.Calendars(ctx)), func(c calendarapi.Calendar) bool { return c.Kind != calendarapi.Contacts })
+		}
+		shown := func() string {
+			var names []string
+			for _, o := range check[[]calendarapi.Occurrence](t)(w.Occurrences(ctx, w.Now(), w.Now().AddDate(1, 0, 0))) {
+				names = append(names, o.Summary)
+			}
+			return strings.Join(names, " ")
+		}
+		w.knows()
+		if got := of(); len(got) != 0 {
+			t.Fatalf("without birthdays: %+v", got)
+		}
+		bea, ada := contactsapi.Day{Person: "1", Name: "Bea", Occasion: contactsapi.Birthday, Month: 5, Day: 4}, contactsapi.Day{Person: "2", Name: "Ada", Occasion: contactsapi.Birthday, Year: 1990, Month: 5, Day: 6}
+		w.knows(bea)
+		w.knows(bea, ada)
+		got := of()
+		if len(got) != 1 || !got[0].ReadOnly || got[0].ForEvents || got[0].Look.Name != "Birthdays" || shown() != "Bea Ada" {
+			t.Fatalf("%+v with %q", got, shown())
+		}
+		if _, err := w.RemoveCalendar(ctx, got[0].ID); !errors.Is(err, calendarapi.ErrReadOnly) {
+			t.Errorf("removing it: %v", err)
+		}
+		w.knows()
+		if len(of()) != 1 || shown() != "" {
+			t.Errorf("once nobody has one: %q", shown())
+		}
+	})
 }
 
 func (w *world) shut() {

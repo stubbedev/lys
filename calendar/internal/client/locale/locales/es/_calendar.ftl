@@ -60,6 +60,7 @@ calendar-kind-local = En este equipo
 calendar-kind-folder = Carpetas
 calendar-kind-subscription = Suscripciones
 calendar-kind-online = En línea
+calendar-kind-contacts = Contactos
 calendar-state-offline = Sin conexión
 calendar-state-syncing = Sincronizando
 calendar-state-sign-in = Hay que iniciar sesión

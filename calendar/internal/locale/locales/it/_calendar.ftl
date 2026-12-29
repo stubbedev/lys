@@ -1,4 +1,7 @@
 calendar-mine = Personale
+calendar-birthdays = Compleanni
+calendar-birthday = Compleanno di { $name }
+calendar-anniversary = Anniversario di { $name }
 calendar-letter-request = Invito: { $event }
 calendar-letter-update = Modificato: { $event }
 calendar-letter-cancel = Annullato: { $event }

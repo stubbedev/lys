@@ -2,8 +2,6 @@ package source
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,13 +11,13 @@ import (
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
-	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Web is a calendar at an address, one file of all its events, that somebody
 // else changes.
 type Web struct {
+	another
 	url    *url.URL
 	client *dav.Client
 }
@@ -55,7 +53,7 @@ func NewWeb(u *url.URL, sender *http.Client) (Web, error) {
 	if err != nil {
 		return Web{}, fmt.Errorf("the calendar at %s: %w", u.Host, err)
 	}
-	return Web{url: &bare, client: client}, nil
+	return Web{another: another{"the calendar at " + u.Host}, url: &bare, client: client}, nil
 }
 
 // A token is what names the version of the file, its ETag and the date it was
@@ -82,37 +80,5 @@ func (w Web) Changes(ctx context.Context, since itemsync.Token) (itemsync.Change
 	if err != nil {
 		return itemsync.Changes{}, fmt.Errorf("read the calendar at %s: %w", w.url.Host, err)
 	}
-	out := itemsync.Changes{Complete: true, Next: tokenOf(file.Validators)}
-	for _, part := range read.Apart() {
-		text := string(part.Encode())
-		sum := sha256.Sum256([]byte(text))
-		out.Changed = append(out.Changed, itemsync.Change{
-			Ref: itemsync.Ref(part.Entries()[0].UID), ETag: itemsync.ETag(hex.EncodeToString(sum[:])),
-			Content: &itemsync.Content{Type: mediatype.Calendar, Data: text},
-		})
-	}
-	return out, nil
+	return whole(read, tokenOf(file.Validators)), nil
 }
-
-// Fetch implements itemsync.Remote; Changes gives every item whole.
-func (Web) Fetch(context.Context, []itemsync.Ref) ([]itemsync.Item, error) { return nil, nil }
-
-// Find implements itemsync.Remote.
-func (Web) Find(context.Context, itemsync.Name) (*itemsync.Item, error) { return nil, nil }
-
-func (w Web) refused() error {
-	return fmt.Errorf("%w: the calendar at %s is another's", itemsync.ErrRefused, w.url.Host)
-}
-
-// Create implements itemsync.Remote.
-func (w Web) Create(context.Context, itemsync.Name, itemsync.Content) (itemsync.Item, error) {
-	return itemsync.Item{}, w.refused()
-}
-
-// Replace implements itemsync.Remote.
-func (w Web) Replace(context.Context, itemsync.Stamp, itemsync.Content) (itemsync.Item, error) {
-	return itemsync.Item{}, w.refused()
-}
-
-// Delete implements itemsync.Remote.
-func (w Web) Delete(context.Context, itemsync.Stamp) error { return w.refused() }

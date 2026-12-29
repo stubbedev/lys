@@ -1,15 +1,19 @@
 package source_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/source"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/dav"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -106,5 +110,64 @@ func TestAnAddressIsOnTheWeb(t *testing.T) {
 		} else if want != "" {
 			t.Errorf("%q: %v", typed, err)
 		}
+	}
+}
+
+type birthdays struct {
+	days []contactsapi.Day
+	err  error
+}
+
+func (b *birthdays) Days(context.Context) ([]contactsapi.Day, error) { return b.days, b.err }
+
+func TestTheDaysOfTheContactsAreACalendar(t *testing.T) {
+	contacts := &birthdays{days: []contactsapi.Day{
+		{Person: "bea", Name: "Bea", Occasion: contactsapi.Birthday, Year: 1990, Month: 3, Day: 31},
+		{Person: "bea", Name: "Bea", Occasion: contactsapi.Anniversary, Month: 6, Day: 1},
+		{Person: "leap", Name: "Leap", Occasion: contactsapi.Birthday, Year: 2000, Month: 2, Day: 29},
+	}}
+	days := source.NewDays(contacts, "-//lys//test//EN", func(d contactsapi.Day) string { return string(d.Occasion) + " of " + d.Name })
+	e, store := itemsynctest.NewEngine(t, days)
+	itemsynctest.Sync(t, e)
+	in := func(year int) string {
+		t.Helper()
+		items, _ := itemsynctest.Shown(t, store)
+		var out []string
+		for _, item := range items {
+			read, err := ical.Read([]byte(item), time.UTC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+			for o := range read.Series()[0].Occurrences(from, from.AddDate(1, 0, 0)) {
+				out = append(out, o.Start.Time.Format("01-02 ")+read.Entries()[0].Summary)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, ", ")
+	}
+	if got, want := in(2027), "02-28 birthday of Leap, 03-31 birthday of Bea, 06-01 anniversary of Bea"; got != want {
+		t.Errorf("2027: %s, want %s", got, want)
+	}
+	if got, want := in(2028), "02-29 birthday of Leap, 03-31 birthday of Bea, 06-01 anniversary of Bea"; got != want {
+		t.Errorf("2028: %s, want %s", got, want)
+	}
+	if got, want := in(1989), "06-01 anniversary of Bea"; got != want {
+		t.Errorf("before they were born: %s, want %s", got, want)
+	}
+	contacts.days = contacts.days[:1]
+	itemsynctest.Sync(t, e)
+	if got, want := in(2027), "03-31 birthday of Bea"; got != want {
+		t.Errorf("once the others are gone: %s, want %s", got, want)
+	}
+	contacts.err = errors.New("no contacts")
+	if err := e.Sync(t.Context()); !errors.Is(err, contacts.err) {
+		t.Errorf("of contacts that do not answer: %v", err)
+	}
+	if got := in(2027); got == "" {
+		t.Error("contacts that do not answer took the birthdays away")
+	}
+	if err := days.Delete(t.Context(), itemsync.Stamp{}); !errors.Is(err, itemsync.ErrRefused) {
+		t.Errorf("deleting one: %v", err)
 	}
 }

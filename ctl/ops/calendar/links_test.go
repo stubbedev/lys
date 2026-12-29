@@ -26,6 +26,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/ical",
 		"lib/isolation",
 		"lib/itemsync",
+		"lib/itemsync/standing",
 		"lib/livedb",
 		"lib/mediatype",
 		"lib/portalrequest",

@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/online"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/store"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -162,6 +164,35 @@ func takeOver(ctx context.Context, s *service.Service, db *store.Store) error {
 	return errors.Join(append(errs, err)...)
 }
 
+// followContacts has s read the birthdays now and whenever contacts change,
+// until stop or the end of ctx. No contacts have none.
+func followContacts(ctx context.Context, contacts contactsapi.Client, s *service.Service, report func(error)) (stop func() error, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	changes, unwatch, err := contacts.Changes(ctx)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("follow the contacts: %w", err)
+	}
+	var following sync.WaitGroup
+	following.Go(func() {
+		for again := true; again; {
+			if err := s.ContactsChanged(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, dbusx.ErrNotRunning) {
+				report(err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case _, again = <-changes:
+			}
+		}
+	})
+	return func() error {
+		cancel()
+		following.Wait()
+		return unwatch()
+	}, nil
+}
+
 func run(path string) (err error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -192,7 +223,7 @@ func run(path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	accounts := accountsapi.NewClient(conn)
+	accounts, contacts := accountsapi.NewClient(conn), contactsapi.NewClient(conn)
 	web := &http.Client{Timeout: webTimeout}
 	signals := &announce.Announcer{
 		Signals: calendarbus.Signals{Conn: conn, Failed: report}, Life: ctx, Ask: desktopnotify.NewSender(conn),
@@ -205,6 +236,7 @@ func run(path string) (err error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
 		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Log: report,
+		Contacts: contacts, ContactsName: locale.T().Get("calendar-birthdays"), DayName: func(d contactsapi.Day) string { return locale.DayName(locale.T(), d) },
 	})
 	if err != nil {
 		return err
@@ -218,6 +250,11 @@ func run(path string) (err error) {
 		return err
 	}
 	defer release()
+	unfollow, err := followContacts(ctx, contacts, s, report)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unfollow()) }()
 	known := online.Accounts{
 		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text,
 	}

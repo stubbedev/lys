@@ -67,7 +67,7 @@ func describe(c calendarapi.Calendar) Calendar {
 		out.Folder = c.Place
 	case calendarapi.Subscription:
 		out.URL = c.Place
-	case calendarapi.Local, calendarapi.Online:
+	case calendarapi.Local, calendarapi.Online, calendarapi.Contacts:
 	}
 	return out
 }
