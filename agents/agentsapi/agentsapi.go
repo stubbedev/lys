@@ -331,6 +331,28 @@ type Outcome struct {
 	Usage     Usage  `json:"usage"`
 	Cost      Money  `json:"cost"`
 	Cancelled bool   `json:"cancelled,omitempty"`
+	// Hooks are what hooks did beside a call.
+	Hooks []HookRun `json:"hooks,omitempty"`
 	// Error is why it failed, nil for one that did not.
 	Error *Error `json:"error,omitempty"`
+}
+
+// HookOutcome is what became of a hook that ran.
+type HookOutcome string
+
+// What becomes of hooks. One that had nothing to say is not told of.
+const (
+	HookRefused HookOutcome = "refused"
+	HookHalted  HookOutcome = "halted"
+	HookTold    HookOutcome = "told"
+	HookFailed  HookOutcome = "failed"
+)
+
+// HookRun is a hook that ran.
+type HookRun struct {
+	Name    string      `json:"name"`
+	Event   string      `json:"event"`
+	Outcome HookOutcome `json:"outcome"`
+	// Text is its reason, what it told the model or why it failed.
+	Text string `json:"text"`
 }

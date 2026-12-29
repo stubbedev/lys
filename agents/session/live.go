@@ -56,6 +56,11 @@ type live struct {
 	waiting map[agentsapi.AskID]waiting
 	retired bool
 
+	// allowing has room for the one that asks the user about the hooks of
+	// the project, and refused are the digests of those they did not allow.
+	allowing chan struct{}
+	refused  []string
+
 	// ageing is of the turn that runs.
 	ageing ageing
 }
@@ -92,7 +97,7 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	}
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
-		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, queue: queue,
+		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, queue: queue, allowing: make(chan struct{}, 1),
 	}
 	l.trusted.Store(workspace.Trusted)
 	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more, Queue: l.waits()}

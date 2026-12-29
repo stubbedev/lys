@@ -54,6 +54,7 @@ type Deps struct {
 	Judge  Judge
 	// Library has the commands that the user may run.
 	Library Library
+	Hooks   Hooks
 	// Instructions are what a new session in a workspace is told at its
 	// beginning.
 	Instructions func(ctx context.Context, root string, trusted bool) ([]string, error)

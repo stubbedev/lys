@@ -599,6 +599,7 @@
     "imports": [
       "agents/agentsock",
       "agents/approval",
+      "agents/hook",
       "agents/internal/process",
       "agents/library",
       "agents/models",
@@ -644,6 +645,42 @@
       "testing"
     ]
   },
+  "agents/hook": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/internal/process",
+      "agents/internal/steer",
+      "agents/tool",
+      "desktop/i18n",
+      "lib/xdg"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "maps",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "agents/tool/tooltest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
   "agents/internal/locale": {
     "imports": [
       "desktop/i18n"
@@ -664,6 +701,8 @@
   },
   "agents/internal/process": {
     "external": [
+      "bytes",
+      "context",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
@@ -717,7 +756,9 @@
       "io",
       "io/fs",
       "os",
-      "path/filepath"
+      "path/filepath",
+      "strconv",
+      "strings"
     ],
     "testImports": [
       "lib/testhome"
@@ -862,6 +903,7 @@
       "agents/agentsapi",
       "agents/approval",
       "agents/checkpoint",
+      "agents/hook",
       "agents/internal/secret",
       "agents/library",
       "agents/model",
@@ -893,7 +935,8 @@
     "testImports": [
       "agents/model/modeltest",
       "lib/mediatype",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/xdg"
     ],
     "testExternal": [
       "math/rand/v2",

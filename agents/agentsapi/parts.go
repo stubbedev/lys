@@ -84,6 +84,8 @@ type Detail struct {
 	// Spilled is the file that holds the whole of a result too long for the
 	// model.
 	Spilled string `json:"spilled,omitempty"`
+	// Hooks are what hooks did before and after it ran.
+	Hooks []HookRun `json:"hooks,omitempty"`
 }
 
 const (

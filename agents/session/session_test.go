@@ -20,12 +20,14 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/checkpoint"
+	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 var (
@@ -111,6 +113,11 @@ type harness struct {
 	ids     atomic.Int64
 }
 
+// homeIn is a user whose home folder is in dir.
+func homeIn(dir string) xdg.Env {
+	return func(name string) string { return map[string]string{"HOME": filepath.Join(dir, "home")}[name] }
+}
+
 // open begins a service over the database in dir.
 func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 	t.Helper()
@@ -122,7 +129,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		t.Fatal(err)
 	}
 	s, err := Open(t.Context(), Deps{
-		Store: db, Models: scripted, Judge: judge{}, Library: library.New(func(name string) string { return map[string]string{"HOME": filepath.Join(dir, "home")}[name] }),
+		Store: db, Models: scripted, Judge: judge{}, Library: library.New(homeIn(dir)),
 		Kit: func(_ context.Context, place tool.Place) (tool.Set, error) {
 			h.place, h.host = place, place.Host
 			return tool.Set{Tools: slices.Clone(h.tools)}, nil
@@ -130,6 +137,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		Instructions: func(_ context.Context, root string, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(root)}, nil
 		},
+		Hooks:       hook.New(homeIn(dir)),
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
 		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },

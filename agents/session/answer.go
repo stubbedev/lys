@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/store"
 )
@@ -205,7 +206,7 @@ func (t *turn) answer(ctx context.Context) (store.Message, error) {
 	began := t.s.now()
 	reply, info, err := t.ask(ctx, session, s)
 	if model.TooLarge(err) && s.message.ID == 0 {
-		if folded := t.fold(ctx, t.cutAll(), ""); folded != nil {
+		if folded := t.fold(ctx, t.cutAll(), hook.Auto); folded != nil {
 			return store.Message{}, errors.Join(err, folded)
 		}
 		reply, info, err = t.ask(ctx, session, s)

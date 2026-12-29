@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/store"
@@ -116,7 +117,7 @@ func (t *turn) fitBetween(ctx context.Context) error {
 	if !t.foldable(cut) {
 		return nil
 	}
-	return t.fold(ctx, cut, "")
+	return t.fold(ctx, cut, hook.Auto)
 }
 
 // fitWithin folds everything when a turn has left too little room for its
@@ -134,7 +135,7 @@ func (t *turn) fitWithin(ctx context.Context) error {
 	if budget-t.used() >= spare || !t.foldable(t.cutAll()) {
 		return nil
 	}
-	return t.fold(ctx, t.cutAll(), "")
+	return t.fold(ctx, t.cutAll(), hook.Auto)
 }
 
 // cutOldest is where history is cut for at most keep tokens of the latest
@@ -171,19 +172,26 @@ func (t *turn) foldable(cut int) bool {
 
 // fold replaces what is before cut by a summary, for the model. What is
 // stored and shown stays.
-func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
+func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...string) error {
 	old, kept := t.history[:cut], t.history[cut:]
 	if !t.foldable(cut) {
 		return agentsapi.Errorf(agentsapi.CodeTooLarge, "the session holds nothing that could be summed up")
 	}
 	t.phase(agentsapi.PhaseFolding, nil)
+	said, err := t.aside(ctx, hook.Input{Event: hook.PreCompact, Trigger: why})
+	if err != nil {
+		return err
+	}
+	if said.Refused != "" && why == hook.Manual {
+		return agentsapi.Errorf(agentsapi.CodeHook, "a hook refused the summary: %s", said.Refused)
+	}
 	m := message(agentsapi.KindSummary)
 	m.Keeps = old[len(old)-1].ID + 1
 	if len(kept) > 0 {
 		m.Keeps = kept[0].ID
 	}
 	began := t.s.now()
-	reply, ref, info, err := t.summarise(ctx, transcript(old), instructions)
+	reply, ref, info, err := t.summarise(ctx, transcript(old), append(asks, said.Context...))
 	if err != nil {
 		return fmt.Errorf("sum up the session: %w", err)
 	}
@@ -197,11 +205,20 @@ func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
 	if err := t.goOn(ctx); err != nil {
 		return err
 	}
+	if err := t.folded(ctx, cut, m, next); err != nil {
+		return err
+	}
+	_, err = t.beside(ctx, hook.Input{Event: hook.PostCompact, Trigger: why, Message: text})
+	return err
+}
 
+// folded has the session go on from next, which begins with the summary m of
+// what was before cut.
+func (t *turn) folded(ctx context.Context, cut int, m store.Message, next []store.Message) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	session := t.view.Session
-	session.Usage, session.Cost, session.Updated = session.Usage.Plus(reply.Usage), session.Cost+m.Finish.Cost, t.s.now()
+	session.Usage, session.Cost, session.Updated = session.Usage.Plus(m.Finish.Usage), session.Cost+m.Finish.Cost, t.s.now()
 	session.Context = estimate(next) + estimateSetup(t.setup)
 	stored, err := t.s.deps.Store.AddSummary(context.WithoutCancel(ctx), session, m)
 	if err != nil {
@@ -210,7 +227,7 @@ func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
 	next[0] = stored
 	t.asked = max(foldedAway, t.asked-cut+1)
 	t.history = next
-	t.outcome.Usage, t.outcome.Cost = t.outcome.Usage.Plus(reply.Usage), t.outcome.Cost+m.Finish.Cost
+	t.outcome.Usage, t.outcome.Cost = t.outcome.Usage.Plus(m.Finish.Usage), t.outcome.Cost+m.Finish.Cost
 	t.emit(agentsapi.MessageAdded{Message: stored.Message})
 	t.emit(agentsapi.SessionChanged{Session: session})
 	return nil
@@ -218,12 +235,9 @@ func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
 
 // summarise asks the small model for a summary when text fits it, and the
 // session's own when it does not or when the small one fails.
-func (t *turn) summarise(ctx context.Context, text, instructions string) (model.Reply, agentsapi.ModelRef, model.Info, error) {
+func (t *turn) summarise(ctx context.Context, text string, asks []string) (model.Reply, agentsapi.ModelRef, model.Info, error) {
 	session := t.session()
-	system := []string{prompt.Summary}
-	if instructions = strings.TrimSpace(instructions); instructions != "" {
-		system = append(system, "The user asks of this summary: "+instructions)
-	}
+	system := append([]string{prompt.Summary}, asks...)
 	refs := []agentsapi.ModelRef{session.Small}
 	if session.Small != session.Model {
 		refs = append(refs, session.Model)
@@ -278,5 +292,9 @@ func (t *turn) compact(ctx context.Context, instructions string) error {
 	if !t.foldable(len(t.history)) {
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "the session holds nothing that could be summed up")
 	}
-	return t.fold(ctx, len(t.history), instructions)
+	var asks []string
+	if instructions = strings.TrimSpace(instructions); instructions != "" {
+		asks = append(asks, "The user asks of this summary: "+instructions)
+	}
+	return t.fold(ctx, len(t.history), hook.Manual, asks...)
 }

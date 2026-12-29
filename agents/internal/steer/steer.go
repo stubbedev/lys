@@ -12,6 +12,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
@@ -130,4 +132,51 @@ func OfProject(root, program string) (bool, error) {
 		return false, err
 	}
 	return files.Within(root, program) || files.Within(root, real), nil
+}
+
+// steers are the files of a project that decide what the programs run that
+// others are started with, as npx and uvx are.
+var steers = []string{
+	"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", ".npmrc", "node_modules/.package-lock.json",
+	"pyproject.toml", "uv.lock", "deno.json", "deno.lock",
+}
+
+// Named are the files that the words of a command name from the directory
+// dir, also as the value of a flag.
+func Named(dir string, command []string) []string {
+	var out []string
+	for _, word := range command {
+		if _, value, ok := strings.Cut(word, "="); ok && strings.HasPrefix(word, "-") {
+			word = value
+		}
+		if !filepath.IsAbs(word) {
+			word = filepath.Join(dir, word)
+		}
+		if info, err := os.Stat(word); err == nil && info.Mode().IsRegular() {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// Programs is the Digest of commands that are started in the project at root:
+// of what, which says how, of the files they name, and of those of the
+// project that decide what programs that start others run.
+func Programs(what, root string, commands ...[]string) (string, error) {
+	paths := Upwards(root, root, steers)
+	for _, command := range commands {
+		paths = append(paths, Named(root, command)...)
+	}
+	return Digest(what, paths)
+}
+
+// Shown is a command as the user is asked about it.
+func Shown(command []string) string {
+	words := make([]string, len(command))
+	for i, word := range command {
+		if words[i] = word; word == "" || strings.ContainsAny(word, " \t\r\n\"'\\") {
+			words[i] = strconv.Quote(word)
+		}
+	}
+	return strings.Join(words, " ")
 }

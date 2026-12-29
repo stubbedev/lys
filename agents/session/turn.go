@@ -41,6 +41,8 @@ type turn struct {
 	// foldedAway, and words what it says.
 	asked int
 	words string
+	// holds is how often hooks had the model go on.
+	holds int
 	// taken are the orders of the prompts it took that are no message yet.
 	taken []int64
 }
@@ -171,7 +173,7 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 	if err := t.goOn(ctx); err != nil {
 		return err
 	}
-	if err := errors.Join(t.takeNotes(), t.say(w)); err != nil {
+	if err := t.hear(ctx, w); err != nil {
 		return err
 	}
 	t.keep(ctx, t.history[t.asked].ID)
@@ -212,11 +214,11 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 		case agentsapi.StopDeclined:
 			return agentsapi.Errorf(agentsapi.CodeDeclined, "the provider declined to answer")
 		case agentsapi.StopDone:
-			next := t.joining()
-			if next == nil {
-				return nil
-			}
-			if err := errors.Join(t.takeNotes(), t.say(*next)); err != nil {
+			if next := t.joining(); next != nil {
+				if err := t.hear(ctx, *next); err != nil {
+					return err
+				}
+			} else if held, err := t.heldBack(ctx, t.outcome.Text); err != nil || !held {
 				return err
 			}
 			if err := t.fitWithin(ctx); err != nil {
@@ -227,13 +229,12 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		if err := t.takeNotes(); err != nil {
-			return err
-		}
 		if next := t.joining(); next != nil {
-			if err := t.say(*next); err != nil {
+			if err := t.hear(ctx, *next); err != nil {
 				return err
 			}
+		} else if err := t.takeNotes(); err != nil {
+			return err
 		}
 		if err := t.fitWithin(ctx); err != nil {
 			return err

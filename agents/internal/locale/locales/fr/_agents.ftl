@@ -50,3 +50,6 @@ agents-memory-save-global =
 agents-skill = Ouvrir le skill { $skill }
 agents-skill-file = Lire { $file } du skill { $skill }
 agents-skill-script = Elle exécute des fichiers du skill { $skill } du projet, qui sont nouveaux ou modifiés.
+agents-hooks =
+    Exécuter les hooks du projet à chacun de ces moments :
+    { $commands }

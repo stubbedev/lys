@@ -35,6 +35,8 @@ const (
 	CodeDeclined Code = "declined"
 	CodeLoop     Code = "loop"
 	CodeNoModel  Code = "no-model"
+	// CodeHook is a hook that refused a prompt or ended the turn.
+	CodeHook Code = "hook"
 )
 
 // Error is an error with a code that stays when its words change.

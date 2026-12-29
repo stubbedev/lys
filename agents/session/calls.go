@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,6 +65,8 @@ func neverRan(id agentsapi.CallID, reason agentsapi.StopReason) agentsapi.Result
 type endedCall struct {
 	result     agentsapi.Result
 	introduces []string
+	// halted is why a hook ends the turn after it.
+	halted string
 }
 
 // runCalls runs the calls of an answer and stores the result of each as it
@@ -100,11 +103,13 @@ func (t *turn) runCalls(ctx context.Context, answer store.Message) (store.Messag
 		missing[c.ID] = true
 	}
 	introduced := map[agentsapi.CallID][]string{}
+	halts := ""
 	took := func(e endedCall) error {
 		if !missing[e.result.Call] {
 			return nil
 		}
 		delete(missing, e.result.Call)
+		halts = cmp.Or(halts, e.halted)
 		if len(e.introduces) > 0 {
 			introduced[e.result.Call] = e.introduces
 		}
@@ -140,7 +145,10 @@ func (t *turn) runCalls(ctx context.Context, answer store.Message) (store.Messag
 		}
 	}
 	t.history[len(t.history)-1] = results
-	return results, t.s.deps.Store.CloseCalls(context.WithoutCancel(ctx), answer.ID)
+	if err := t.s.deps.Store.CloseCalls(context.WithoutCancel(ctx), answer.ID); err != nil || halts == "" {
+		return results, err
+	}
+	return results, halted(halts)
 }
 
 // introduce offers the deferred tools that results are the first to name.
@@ -181,7 +189,8 @@ func (t *turn) call(ctx context.Context, c agentsapi.Call) (e endedCall) {
 	if ctx.Err() != nil {
 		return endedCall{result: neverRan(c.ID, agentsapi.StopCancelled)}
 	}
-	out, status, err := t.attempt(ctx, c)
+	var heard overheard
+	out, status, err := t.attempt(ctx, c, &heard)
 	if err != nil {
 		out.Text = strings.TrimSpace(out.Text + "\n" + upper(err.Error()))
 	}
@@ -189,6 +198,10 @@ func (t *turn) call(ctx context.Context, c agentsapi.Call) (e endedCall) {
 	if err := t.spill(c, &e.result); err != nil {
 		e.result.Status = agentsapi.StatusFailed
 		e.result.Text += "\n" + upper(err.Error())
+	}
+	e.halted, e.result.Detail.Hooks = heard.halted, heard.runs
+	if len(heard.texts) > 0 {
+		e.result.Text += "\n\n" + strings.Join(heard.texts, "\n\n")
 	}
 	if status == agentsapi.StatusOK {
 		e.introduces = out.Introduces
@@ -201,7 +214,7 @@ func upper(text string) string {
 	return strings.ToUpper(string(r)) + text[size:]
 }
 
-func (t *turn) attempt(ctx context.Context, c agentsapi.Call) (tool.Output, agentsapi.Status, error) {
+func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) (tool.Output, agentsapi.Status, error) {
 	failed := func(out tool.Output, err error) (tool.Output, agentsapi.Status, error) {
 		if ctx.Err() != nil {
 			return out, agentsapi.StatusCancelled, context.Cause(ctx)
@@ -220,12 +233,18 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call) (tool.Output, agen
 	if err != nil {
 		return failed(tool.Output{}, err)
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.id, ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
-	switch {
-	case err != nil && ctx.Err() != nil:
-		return failed(tool.Output{}, err)
-	case err != nil:
+	denied := func(err error) (tool.Output, agentsapi.Status, error) {
+		if ctx.Err() != nil {
+			return failed(tool.Output{}, err)
+		}
 		return tool.Output{}, agentsapi.StatusDenied, fmt.Errorf("this did not run: %w", err)
+	}
+	if err := heard.before(ctx, t, c, args); err != nil {
+		return denied(err)
+	}
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.id, ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
+	if err != nil {
+		return denied(err)
 	}
 	if !found.Spec().Repeatable {
 		select {
@@ -237,6 +256,9 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call) (tool.Output, agen
 	live := t.liveOutput(c.ID)
 	out, err := plan.Run(ctx, live.write)
 	live.end()
+	if hooks := heard.after(ctx, t, c, args, out, err); hooks != nil {
+		heard.texts = append(heard.texts, "The hooks after it did not run: "+hooks.Error())
+	}
 	if err != nil {
 		return failed(out, err)
 	}

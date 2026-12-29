@@ -95,6 +95,51 @@ A skill allows nothing: what it has the model run is approved as usual. When a c
 runs a file of a skill that the project brings, you are asked again whenever a file of
 that skill is new or changed, also if you allowed the command for good.
 
+## Hooks
+
+A hook is a program that runs at a moment of a session and may refuse what is about to
+happen. Yours are in `$XDG_CONFIG_HOME/lys-agents/hooks.json`, those of a project in its
+`.agents/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{"name": "no-lockfile", "matcher": "edit|write", "command": ["/home/me/bin/check", "--strict"], "timeout": 10}],
+    "Stop": [{"command": ["/home/me/bin/tests-pass"]}]
+  }
+}
+```
+
+`command` is a program and its arguments, not a line for a shell. Your own programs are
+found on the path or named from the root of the file system. `matcher` is a regular
+expression for the whole name of the tool. A hook may take 30 seconds unless `timeout`
+says otherwise, 600 at most, and write 64 KiB.
+
+| Event | When | Refusing it |
+| --- | --- | --- |
+| `SessionStart` | before the first prompt | does nothing |
+| `UserPromptSubmit` | before the model is told a prompt | ends the turn without it |
+| `PreToolUse` | before a call is approved | denies the call |
+| `PostToolUse` | after a call | tells the model the reason |
+| `Stop` | when the model is done | has it go on with the reason, five times in a turn |
+| `PreCompact` | before a summary | prevents one that you asked for |
+| `PostCompact` | after a summary | does nothing |
+
+It reads a JSON object with `event`, `session_id`, `cwd` and, as they apply, `tool_name`,
+`tool_input`, `tool_response`, `prompt`, `message` and `trigger`. It answers by its exit
+status: 2 refuses, with its error output as the reason, and 49 ends the turn. With 0 it
+may write an object with `decision` (`deny`), `halt`, `reason` and `context`, which the
+model is told. Any other end is a hook that failed: it is shown and stops nothing.
+
+A hook allows nothing. A call that it lets pass is approved as if there were none. A
+file of hooks that cannot be read ends the turn, as what it was to refuse would pass.
+
+The hooks of a project run once you trust it and allowed them, and you are asked again
+when they, or the files they name, change. When you do not allow them, the session goes
+on without them. A hook of yours that runs a file of the project counts as the
+project's. In a project you do not trust your hooks start in the directory that the session has for
+its own files.
+
 ## Notes
 
 The model keeps notes for later sessions, of one project or of all. You are asked

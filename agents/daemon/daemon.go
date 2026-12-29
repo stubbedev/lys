@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/models"
@@ -94,6 +95,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		Kit:          Kits(env, stored),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Library:      library.New(env),
+		Hooks:        hook.New(env),
 		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
 		Checkpoints:  filepath.Join(dir, "checkpoints"),

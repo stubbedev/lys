@@ -152,56 +152,26 @@ func (s server) offers(tool string) bool {
 func (s server) shown() string {
 	lines := []string{}
 	if s.transport() == overPipes {
-		words := []string{s.Command}
-		for _, a := range s.Args {
-			words = append(words, quoted(a))
-		}
-		lines = append(lines, strings.Join(words, " "))
+		lines = append(lines, steer.Shown(append([]string{s.Command}, s.Args...)))
 	} else {
 		lines = append(lines, s.URL)
 	}
 	for _, more := range []map[string]string{s.Env, s.Headers} {
 		for _, name := range slices.Sorted(maps.Keys(more)) {
-			lines = append(lines, name+"="+quoted(more[name]))
+			lines = append(lines, name+"="+steer.Shown([]string{more[name]}))
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func quoted(word string) string {
-	if word != "" && !strings.ContainsAny(word, " \t\r\n\"'\\") {
-		return word
-	}
-	return fmt.Sprintf("%q", word)
-}
-
-// steers are the files of a project that decide what the programs run that
-// others are started with, as npx and uvx are.
-var steers = []string{
-	"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", ".npmrc", "node_modules/.package-lock.json",
-	"pyproject.toml", "uv.lock", "deno.json", "deno.lock",
-}
-
-// digest is of the server s and of the files of the project at root that
-// decide what it does: its program and arguments, and those of steers.
+// digest is of the server s and of what the project at root has that decides
+// what it does.
 func (s server) digest(root string) (string, error) {
 	data, err := json.Marshal(s.config)
 	if err != nil {
 		return "", err
 	}
-	paths := steer.Upwards(root, root, steers)
-	for _, word := range append([]string{s.Command}, s.Args...) {
-		if _, value, ok := strings.Cut(word, "="); ok && strings.HasPrefix(word, "-") {
-			word = value
-		}
-		if !filepath.IsAbs(word) {
-			word = filepath.Join(root, word)
-		}
-		if info, err := os.Stat(word); err == nil && info.Mode().IsRegular() {
-			paths = append(paths, word)
-		}
-	}
-	return steer.Digest(string(data), paths)
+	return steer.Programs(string(data), root, append([]string{s.Command}, s.Args...))
 }
 
 // variable is ${NAME} or ${NAME:-what it is otherwise}.
