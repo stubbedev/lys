@@ -81,6 +81,28 @@ func TestCheckButtonMarkContrastsTheFill(t *testing.T) {
 	}
 }
 
+// A check with a colour of its own is filled with it once it is checked and
+// outlined with it before.
+func TestCheckButtonOfItsOwnColor(t *testing.T) {
+	own := render.RGB(0x00, 0xa6, 0x3e)
+	paint := func(checked bool, color render.Color) (border, middle render.Color) {
+		c := NewCheckButton(checked)
+		c.SetColor(color)
+		arrangeTree(t, c, 40, 40)
+		data, b := paintTree(c, 40, 40), c.check.Bounds()
+		return pixel(data, render.Stride(40), b.X+b.W/2, b.Y), pixel(data, render.Stride(40), b.X+b.W/4, b.Y+b.H/4)
+	}
+	if border, middle := paint(true, own); border != own || middle != own {
+		t.Errorf("checked it is %v around %v, want %v", border, middle, own)
+	}
+	if border, middle := paint(false, own); border != own || middle == own {
+		t.Errorf("unchecked it is %v around %v, want only the outline %v", border, middle, own)
+	}
+	if border, _ := paint(true, 0); border == own {
+		t.Error("a check without a colour is drawn in one")
+	}
+}
+
 // A child sits after the check inside the checkbox's box, styled as
 // `checkbutton > label`, and a click on it toggles the checkbox; the
 // check keeps its size, centered across. Without a child the check

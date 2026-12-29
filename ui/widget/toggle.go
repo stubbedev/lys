@@ -255,6 +255,8 @@ type CheckButton struct {
 	mark     *Icon
 	markName string
 	markTint render.Color
+	// color is the check's own, 0 for the theme's.
+	color render.Color
 	// group, when set, makes the checkbox a radio button (SetGroup).
 	group *radioGroup
 
@@ -299,6 +301,16 @@ func (c *CheckButton) SetChild(w Widget) {
 
 // Child is the widget SetChild placed, nil for none.
 func (c *CheckButton) Child() Widget { return c.child }
+
+// SetColor has the check drawn in color, whatever the theme's accent, with
+// a mark that is readable on it: a check that stands for something with a
+// colour of its own. 0 goes back to the theme's.
+func (c *CheckButton) SetColor(color render.Color) {
+	if c.color != color {
+		c.color = color
+		c.Invalidate()
+	}
+}
 
 // Checked reports the state.
 func (c *CheckButton) Checked() bool { return c.checked }
@@ -429,12 +441,23 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 	if !kv.HasAny(style.PropBorderTopWidth, style.PropBorderRightWidth, style.PropBorderBottomWidth, style.PropBorderLeftWidth) && !IsEnabled(c) {
 		cols = [4]render.Color{t.DisabledText(), t.DisabledText(), t.DisabledText(), t.DisabledText()}
 	}
+	back := pickc(0, kv, style.PropBackgroundColor, fill)
+	if c.color != 0 {
+		own := c.color
+		if !IsEnabled(c) {
+			own = scaleAlpha(own, disabledFade)
+		}
+		cols = [4]render.Color{own, own, own, own}
+		if c.checked || c.Inconsistent() {
+			back, tick = own, bestOn([2]render.Color{c.color, c.color})
+		}
+	}
 	radii := radiusOr(kv, t.Px(checkRadius))
 	if c.group != nil {
 		radii = radiusOr(kv, box.W/2)
 	}
 	ArrangeOwn(&c.check, box)
-	paintBoxBehindCol(cv, kv, box, radii, ring, pickc(0, kv, style.PropBackgroundColor, fill), cols)
+	paintBoxBehindCol(cv, kv, box, radii, ring, back, cols)
 	if src := kv.IconSource; src != "" && (c.checked || c.Inconsistent()) {
 		// The stylesheet's themed mark (`-gtk-icon-source`) replaces the
 		// painted tick, recolored by its palette over the mark color.
