@@ -28,7 +28,6 @@ import (
 	"github.com/stubbedev/lys/accounts/internal/locale"
 	"github.com/stubbedev/lys/accounts/oauth"
 	"github.com/stubbedev/lys/accounts/provider"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/buildinfo"
@@ -142,7 +141,7 @@ func run(programs []string) error {
 		},
 		Finder: discover.Finder{Table: provider.Known, DNS: net.DefaultResolver, HTTP: http.DefaultTransport},
 		Announce: announce.Announcer{
-			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: open, Run: start,
+			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: opener.OpenOnce, Run: start,
 		},
 		Gate: gate,
 		Log:  logger,
@@ -160,16 +159,6 @@ func run(programs []string) error {
 	defer release()
 	svc.Follow(ctx, watcher.Changed())
 	return nil
-}
-
-func open(uri, token string) error {
-	apps := opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
-	defer apps.Close()
-	opened, err := opener.Opener(apps.Wait, nil, spawn.New())(uri, token)
-	if err == nil && !opened {
-		return fmt.Errorf("no program opens %s", uri)
-	}
-	return err
 }
 
 func start(argv []string, token string) error {

@@ -93,21 +93,28 @@ type CalendarsEvent struct {
 }
 
 // RemindersEvent are the reminders that came due. Late are those of a time
-// the machine slept or the service did not run, told at once.
+// the machine slept or the service did not run, told at once, and once it
+// starts those that nobody put away before.
 type RemindersEvent struct {
 	Reminders []Reminder `dbus:"reminders"`
 	Late      bool       `dbus:"late"`
+}
+
+// SettledEvent names reminders that were put off or away.
+type SettledEvent struct {
+	Reminders []int64 `dbus:"reminders"`
 }
 
 var (
 	EntriesChanged   = dbusx.NewSignal[EntriesEvent](Interface, "EntriesChanged")
 	CalendarsChanged = dbusx.NewSignal[CalendarsEvent](Interface, "CalendarsChanged")
 	RemindersDue     = dbusx.NewSignal[RemindersEvent](Interface, "RemindersDue")
+	RemindersSettled = dbusx.NewSignal[SettledEvent](Interface, "RemindersSettled")
 )
 
 // Signals are what lys-calendar emits.
 func Signals() []dbusx.SignalDecl {
-	return []dbusx.SignalDecl{EntriesChanged, CalendarsChanged, RemindersDue}
+	return []dbusx.SignalDecl{EntriesChanged, CalendarsChanged, RemindersDue, RemindersSettled}
 }
 
 // Changes ticks after every change of an entry or a calendar, and once
@@ -117,16 +124,12 @@ func (c Client) Changes(ctx context.Context) (<-chan struct{}, func() error, err
 		return []dbusx.Route{
 			dbusx.On(EntriesChanged, ServiceAddress.Path, func(EntriesEvent, dbus.Sequence) error { tick(); return nil }),
 			dbusx.On(CalendarsChanged, ServiceAddress.Path, func(CalendarsEvent, dbus.Sequence) error { tick(); return nil }),
-			restarted(tick),
+			dbusx.OnOwnerChange(ServiceAddress.Name, func(_, owner string, _ dbus.Sequence) error {
+				if owner != "" {
+					tick()
+				}
+				return nil
+			}),
 		}
-	})
-}
-
-func restarted(tick func()) dbusx.Route {
-	return dbusx.OnOwnerChange(ServiceAddress.Name, func(_, owner string, _ dbus.Sequence) error {
-		if owner != "" {
-			tick()
-		}
-		return nil
 	})
 }

@@ -125,7 +125,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		},
 		"DeleteTodos": func() error { _, err := c.DeleteTodos(ctx, []calendarapi.Key{todo.Key}); return err },
 	}
-	before := []string{"AddEvent", "AddTodo", "AddCalendar", "Details", "Export", "Changes", "FollowReminders"}
+	before := []string{"AddEvent", "AddTodo", "AddCalendar", "Details", "Export", "Changes"}
 	client := reflect.TypeFor[calendarapi.Client]()
 	for method := range client.Methods() {
 		name := method.Name

@@ -51,6 +51,11 @@ func (s Signals) Calendars(all []calendarapi.Calendar) {
 // Reminders implements service.Signals.
 func (s Signals) Reminders(e calendarapi.RemindersEvent) { emit(s, calendarapi.RemindersDue, e) }
 
+// Settled implements service.Signals.
+func (s Signals) Settled(ids []int64) {
+	emit(s, calendarapi.RemindersSettled, calendarapi.SettledEvent{Reminders: ids})
+}
+
 func answer[T any](do func(context.Context) (T, error)) (T, *dbus.Error) {
 	ctx, cancel := dbusx.Answering()
 	defer cancel()

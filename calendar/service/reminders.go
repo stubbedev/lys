@@ -87,6 +87,7 @@ func (s *Service) Snooze(ctx context.Context, ids []int64, until time.Time) erro
 	if err := s.store.Snooze(ctx, ids, until); err != nil {
 		return err
 	}
+	s.cfg.Signals.Settled(ids)
 	s.wake()
 	return nil
 }
@@ -96,5 +97,9 @@ func (s *Service) Dismiss(ctx context.Context, ids []int64) error {
 	if err := checkIDs(ids); err != nil {
 		return err
 	}
-	return s.store.Dismiss(ctx, ids)
+	if err := s.store.Dismiss(ctx, ids); err != nil {
+		return err
+	}
+	s.cfg.Signals.Settled(ids)
+	return nil
 }

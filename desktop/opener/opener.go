@@ -14,8 +14,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Target is what Open opens: an absolute local path, or a URI with a
@@ -167,4 +169,16 @@ func Opener(resolve func() Resolver, terminal func() (string, error), spawner *s
 		}
 		return true, err
 	}
+}
+
+// OpenOnce opens uri as Opener does, for a program that seldom opens anything
+// and keeps no index. That no app opens uri is an error.
+func OpenOnce(uri, token string) error {
+	apps := NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
+	defer apps.Close()
+	opened, err := Opener(apps.Wait, nil, spawn.New())(uri, token)
+	if err == nil && !opened {
+		return fmt.Errorf("no program opens %s", uri)
+	}
+	return err
 }

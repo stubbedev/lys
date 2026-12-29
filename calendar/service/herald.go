@@ -42,8 +42,7 @@ func (s *Service) tellCalendars() {
 // reminder is due or the clock is set.
 func (s *Service) herald() {
 	defer s.clock.Disarm()
-	// late is a time that reminders were not told of in: before the first look.
-	late := true
+	first := true
 	for {
 		select {
 		case <-s.life.Done():
@@ -57,10 +56,10 @@ func (s *Service) herald() {
 		if err := s.rezone(); err != nil {
 			s.log(err)
 		}
-		if err := s.remind(s.life, late); err != nil {
+		if err := s.remind(s.life, first); err != nil {
 			s.log(err)
 		}
-		late = false
+		first = false
 	}
 }
 
@@ -109,8 +108,9 @@ func (s *Service) rezone() error {
 const lateAfter = 2 * time.Minute
 
 // remind tells of the reminders that are due, and has itself woken for the
-// next. Those that came due while nobody could be told are told of at once.
-func (s *Service) remind(ctx context.Context, late bool) error {
+// next. Those that came due while nobody could be told are told of at once, at
+// the first look with those that nobody put away before.
+func (s *Service) remind(ctx context.Context, first bool) error {
 	now := s.clock.Now()
 	var onTime, gathered []calendarapi.Reminder
 	for more := true; more; {
@@ -118,18 +118,28 @@ func (s *Service) remind(ctx context.Context, late bool) error {
 		if err != nil {
 			return err
 		}
+		more = goesOn
+		if first {
+			continue
+		}
 		told, err := s.reminders(ctx, due)
 		if err != nil {
 			return err
 		}
 		for _, r := range told {
-			if late || now.Sub(r.When()) > lateAfter {
+			if now.Sub(r.When()) > lateAfter {
 				gathered = append(gathered, r)
 			} else {
 				onTime = append(onTime, r)
 			}
 		}
-		more = goesOn
+	}
+	if first {
+		waiting, err := s.Due(ctx)
+		if err != nil {
+			return err
+		}
+		gathered = waiting
 	}
 	if len(gathered) > 0 {
 		s.cfg.Signals.Reminders(calendarapi.RemindersEvent{Reminders: gathered, Late: true})

@@ -46,6 +46,8 @@ type Signals interface {
 	Entries(calendars []calendarapi.CalendarID)
 	Calendars(all []calendarapi.Calendar)
 	Reminders(e calendarapi.RemindersEvent)
+	// Settled names reminders that were put off or away.
+	Settled(ids []int64)
 }
 
 // Clock is the time of day, and one alarm by it. What is armed is run on its

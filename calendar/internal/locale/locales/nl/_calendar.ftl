@@ -14,3 +14,15 @@ calendar-text-declined = { $from } komt niet naar ‘{ $event }’.
 calendar-when = Wanneer: { $when } ({ $zone })
 calendar-where = Waar: { $where }
 calendar-online = Deelnemen: { $url }
+calendar-untitled = Zonder titel
+calendar-late = { $count ->
+    [one] Een herinnering uit je afwezigheid
+   *[other] { $count } herinneringen uit je afwezigheid
+}
+calendar-more = { $count ->
+   *[other] en nog { $count }
+}
+calendar-join = Deelnemen
+calendar-snooze = Over 10 minuten
+calendar-done = Gereed
+calendar-dismiss = Sluiten

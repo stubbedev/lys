@@ -63,6 +63,7 @@ type world struct {
 	arms      int
 	entries   int
 	reminders []string
+	settled   []int64
 	sent      []service.Letter
 	mailFails error
 	logged    []string
@@ -140,6 +141,12 @@ func (w *world) Reminders(e calendarapi.RemindersEvent) {
 		names = append(names, "late")
 	}
 	w.reminders = append(w.reminders, strings.Join(names, " "))
+}
+
+func (w *world) Settled(ids []int64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.settled = append(w.settled, ids...)
 }
 
 func (w *world) Send(_ context.Context, l service.Letter) error {
@@ -616,6 +623,9 @@ func TestRemindersComeOnTimeOnceAndLateOnesTogether(t *testing.T) {
 		if err := w.Dismiss(ctx, []int64{due[0].ID}); err != nil {
 			t.Fatal(err)
 		}
+		if !slices.Equal(w.settled, []int64{due[0].ID, due[0].ID}) {
+			t.Errorf("settled: %v", w.settled)
+		}
 		w.pass(20 * time.Minute)
 		w.want("with a way to go", w.reminded(), "b@2T11:30")
 
@@ -639,6 +649,23 @@ func TestRemindersComeOnTimeOnceAndLateOnesTogether(t *testing.T) {
 		if err := w.Snooze(ctx, nil, w.Now().Add(-time.Hour)); err == nil {
 			t.Error("a reminder was put off to the past")
 		}
+	})
+}
+
+func TestARestartRemindsOfWhatNobodyPutAway(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "again.db")
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{t: t, zone: time.UTC}
+		w.open(path)
+		w.add(w.event("a", 1, 9, reminding(10)))
+		w.add(w.event("b", 1, 12, reminding(10)))
+		w.pass(9 * time.Hour)
+		w.want("before", w.reminded(), "a@1T08:50")
+		w.shut()
+		w.pass(4 * time.Hour)
+		w.open(path)
+		w.want("after", w.reminded(), "a@1T08:50 b@1T11:50 late")
+		w.shut()
 	})
 }
 
@@ -1103,3 +1130,4 @@ type signals struct{ changed chan struct{} }
 func (s signals) Entries([]calendarapi.CalendarID)   { s.changed <- struct{}{} }
 func (signals) Calendars([]calendarapi.Calendar)     {}
 func (signals) Reminders(calendarapi.RemindersEvent) {}
+func (signals) Settled([]int64)                      {}

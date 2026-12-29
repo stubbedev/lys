@@ -14,3 +14,15 @@ calendar-text-declined = { $from } ne participera pas à « { $event } ».
 calendar-when = Quand : { $when } ({ $zone })
 calendar-where = Où : { $where }
 calendar-online = Rejoindre : { $url }
+calendar-untitled = Sans titre
+calendar-late = { $count ->
+    [one] Un rappel pendant votre absence
+   *[other] { $count } rappels pendant votre absence
+}
+calendar-more = { $count ->
+   *[other] et { $count } de plus
+}
+calendar-join = Rejoindre
+calendar-snooze = Dans 10 minutes
+calendar-done = Terminé
+calendar-dismiss = Ignorer
