@@ -43,9 +43,10 @@ type state struct {
 }
 
 // fixed is what every command finds in its environment: that an agent runs
-// it, and that nobody turns pages or sees colours.
+// it, that nobody turns pages or sees colours, and that git leaves its index
+// alone when it only looks.
 var fixed = []string{
-	"LYS_AGENT=1", "PAGER=cat", "GIT_PAGER=cat", "MANPAGER=cat", "NO_COLOR=1", "TERM=dumb", "GIT_TERMINAL_PROMPT=0",
+	"LYS_AGENT=1", "GIT_OPTIONAL_LOCKS=0", "PAGER=cat", "GIT_PAGER=cat", "MANPAGER=cat", "NO_COLOR=1", "TERM=dumb", "GIT_TERMINAL_PROMPT=0",
 }
 
 // private are the variables that belong to one shell and not to the next.
