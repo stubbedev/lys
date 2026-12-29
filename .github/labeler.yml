@@ -38,6 +38,10 @@
     - changed-files:
           - any-glob-to-any-file: "accounts/**"
 
+"component:calendar":
+    - changed-files:
+          - any-glob-to-any-file: "calendar/**"
+
 "component:mail":
     - changed-files:
           - any-glob-to-any-file: "mail/**"

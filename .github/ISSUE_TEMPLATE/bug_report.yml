@@ -102,6 +102,7 @@ body:
               - "Picture, video and document viewer (lys-viewer)"
               - "File manager (lys-files)"
               - "Accounts and sign-ins (lys-accounts)"
+              - "Calendars, todos and reminders (lys-calendar)"
               - "Mail service and mail client (lys-mail)"
               - "Command line (lysctl)"
               - "MCP server (lys-mcp)"

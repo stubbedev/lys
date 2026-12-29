@@ -60,6 +60,8 @@
   ],
   "packaging": [
     {"file": "files/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-files."},
+    {"file": "calendar/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-calendar, where lys-accounts looks for the programs that may have a token."},
+    {"file": "calendar/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-calendar, where lys-accounts looks for the programs that may have a token."},
     {"file": "mail/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
     {"file": "mail/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
     {"file": "ctl/nix/modules.nix", "program": "packages", "class": "own", "reason": "Installs lysctl and, when asked to, a link to it called rofi."},

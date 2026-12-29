@@ -1,0 +1,40 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-calendar
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Calendars, todos and reminders of the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/calendar
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-calendar-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  systemd-rpm-macros
+Requires:       lys-accounts = %{version}
+Requires:       tzdata
+Recommends:     ca-certificates
+Suggests:       lys-mail
+
+%description
+lys-calendar keeps the events, todos and reminders of a lys session and serves them on the session bus as dev.stubbe.lys.Calendar1: a calendar of its own, folders of .ics files, calendars on the web and those of the accounts on CalDAV servers. It works without the network, syncs once there is one, reminds in notifications and sends and answers invitations through Mail.
+
+%prep
+%setup -q -n lys-calendar-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 lys-calendar %{buildroot}%{_bindir}/lys-calendar
+install -D -m 0644 lys-calendar.service %{buildroot}%{_userunitdir}/lys-calendar.service
+install -D -m 0644 dev.stubbe.lys.Calendar1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Calendar1.service
+
+%files
+%license LICENSE copyright
+%{_bindir}/lys-calendar
+%{_userunitdir}/lys-calendar.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Calendar1.service
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release

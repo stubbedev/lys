@@ -23,7 +23,7 @@
           "runners": ["x86_64"],
           "run": "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
           "shells": ["lib"],
-          "covers": ["accounts", "ctl", "desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+          "covers": ["accounts", "calendar", "ctl", "desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
     },
@@ -818,7 +818,7 @@
       ]
     },
     "shell": {
-      "depends": ["wm", "ctl", "login", "secrets", "settings", "packaging"],
+      "depends": ["wm", "ctl", "calendar", "login", "secrets", "settings", "packaging"],
       "paths": ["docs/shell/config/"],
       "package": true,
       "gates": ["vet", "lint", "no-fused", "test", "dist"],
@@ -998,6 +998,12 @@
       "gates": ["vet", "lint", "test", "build"],
       "race": true
     },
+    "calendar": {
+      "depends": ["accounts", "packaging"],
+      "package": true,
+      "gates": ["vet", "lint", "test", "build"],
+      "race": true
+    },
     "mail": {
       "depends": ["ui", "accounts", "packaging"],
       "package": true,
@@ -1077,7 +1083,7 @@
       ["settings/1:race"],
       ["lib:gates", "files"],
       ["wm:gates"],
-      ["mcp", "splash", "polkit", "ctl", "accounts"],
+      ["mcp", "splash", "polkit", "ctl", "accounts", "calendar"],
       ["settings/5:race"],
       ["ui/1:race"],
       ["desktop:gates"],
@@ -1087,7 +1093,7 @@
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files", "mail"],
       ["ui"],
       ["shell"],
-      ["lib", "polkit", "splash", "mcp", "ctl", "accounts"],
+      ["lib", "polkit", "splash", "mcp", "ctl", "accounts", "calendar"],
       ["wm"]
     ]
   },
@@ -1103,6 +1109,7 @@
     {"title": "Picture, video and document viewer (lys-viewer)", "label": "component:viewer", "components": ["viewer"]},
     {"title": "File manager (lys-files)", "label": "component:files", "components": ["files"]},
     {"title": "Accounts and sign-ins (lys-accounts)", "label": "component:accounts", "components": ["accounts"]},
+    {"title": "Calendars, todos and reminders (lys-calendar)", "label": "component:calendar", "components": ["calendar"]},
     {"title": "Mail service and mail client (lys-mail)", "label": "component:mail", "components": ["mail"]},
     {"title": "Command line (lysctl)", "label": "component:ctl", "components": ["ctl"]},
     {"title": "MCP server (lys-mcp)", "label": "component:mcp", "components": ["mcp"]},

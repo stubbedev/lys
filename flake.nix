@@ -85,6 +85,10 @@
         ./accounts/nix/shell.nix
         ./accounts/nix/modules.nix
         (checks "accounts" ./accounts/nix/checks.nix)
+        ./calendar/nix/package.nix
+        ./calendar/nix/shell.nix
+        ./calendar/nix/modules.nix
+        (checks "calendar" ./calendar/nix/checks.nix)
         ./mail/nix/package.nix
         ./mail/nix/shell.nix
         ./mail/nix/modules.nix

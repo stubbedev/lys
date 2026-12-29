@@ -1,0 +1,30 @@
+Source: lys-calendar
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/calendar
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/calendar
+
+Package: lys-calendar
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends},
+ lys-accounts (= @VERSION@),
+ tzdata
+Recommends:
+ ca-certificates,
+ dbus-user-session
+Suggests:
+ lys-mail
+Description: calendars, todos and reminders of the lys desktop
+ lys-calendar keeps the events, todos and reminders of a lys session and
+ serves them on the session bus as dev.stubbe.lys.Calendar1: a calendar of
+ its own, folders of .ics files, calendars on the web and those of the
+ accounts on CalDAV servers. It works without the network, syncs once there
+ is one, reminds in notifications and sends and answers invitations through
+ Mail.

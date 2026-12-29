@@ -16,7 +16,8 @@ Architecture: amd64 arm64
 Depends:
  ${misc:Depends},
  hicolor-icon-theme,
- lys-ctl (= @VERSION@)
+ lys-ctl (= @VERSION@),
+ lys-calendar (= @VERSION@)
 Recommends:
  libvulkan1,
  mesa-vulkan-drivers,

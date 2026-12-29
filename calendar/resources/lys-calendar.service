@@ -1,0 +1,13 @@
+[Unit]
+Description=lys-calendar events, todos and reminders, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/calendar
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.Calendar1
+ExecStart=/usr/bin/lys-calendar
+Restart=on-failure
+RestartSec=3
+Slice=session.slice
