@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	ctl "github.com/stubbedev/lys/ctl/identity"
 	shell "github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -73,20 +74,22 @@ func TestEachProgramMayDoWhatItIsForAndNoOtherAnything(t *testing.T) {
 	root := directory(t)
 	bin, store, elsewhere := filepath.Join(root, "bin"), filepath.Join(root, "store"), filepath.Join(root, "elsewhere")
 	mail, ctl := install(t, filepath.Join(bin, mailapi.Program)), install(t, filepath.Join(bin, ctl.Name))
+	contacts := install(t, filepath.Join(bin, contactsapi.Program))
 	calendar := install(t, filepath.Join(bin, calendarapi.Program))
 	install(t, filepath.Join(bin, shell.Name))
 	settings := install(t, filepath.Join(store, settingspage.Program))
 	link(t, string(settings), filepath.Join(bin, settingspage.Program))
 	link(t, string(install(t, filepath.Join(store, "python3"))), filepath.Join(bin, mcp.Name))
 	for name, c := range map[string]struct {
-		program         buspeer.Program
-		mail, calendars bool
-		manages         bool
+		program                   buspeer.Program
+		mail, calendars, contacts bool
+		manages                   bool
 	}{
 		"mail":                                 {program: mail, mail: true},
 		"mail, replaced while it runs":         {program: mail + " (deleted)", mail: true},
 		"mail, wrapped":                        {program: buspeer.Program(wrapped(filepath.Join(bin, mailapi.Program))), mail: true},
 		"the calendar":                         {program: calendar, calendars: true},
+		"the contacts":                         {program: contacts, contacts: true},
 		"the command line":                     {program: ctl, manages: true},
 		"settings, through a link":             {program: settings, manages: true},
 		"settings, wrapped, through a link":    {program: buspeer.Program(wrapped(filepath.Join(store, settingspage.Program))), manages: true},
@@ -110,6 +113,7 @@ func TestEachProgramMayDoWhatItIsForAndNoOtherAnything(t *testing.T) {
 				"mail":      {p.Runs(":1.7", accountsapi.ServiceMail), c.mail},
 				"calendars": {p.Runs(":1.7", accountsapi.ServiceCalendar), c.calendars},
 				"todos":     {p.Runs(":1.7", accountsapi.ServiceTodos), c.calendars},
+				"contacts":  {p.Runs(":1.7", accountsapi.ServiceContacts), c.contacts},
 				"changes":   {p.Manages(":1.7"), c.manages},
 			} {
 				if (got.err == nil) != got.want {

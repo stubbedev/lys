@@ -24,6 +24,7 @@ const (
 	BrightnessPath    = root + "Brightness"
 	CalendarPath      = root + "Calendar"
 	ClipboardPath     = root + "Clipboard"
+	ContactsPath      = root + "Contacts"
 	DialogQueuePath   = root + "DialogQueue"
 	FileChooserPath   = root + "FileChooser"
 	FocusPath         = root + "Focus"

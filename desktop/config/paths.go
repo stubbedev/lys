@@ -21,3 +21,13 @@ const formerCalendars = "calendars"
 // removed, and lys-calendar reads what is still set there with
 // RemovedValue.
 const FormerCalendarsPath = ClockPath + "." + formerCalendars
+
+const (
+	launcherSearch = "launcher.search"
+	formerContacts = "contacts"
+)
+
+// FormerContactsFolderPath held the folder of contacts that the launcher read
+// itself. It is removed, and lys-contacts reads what is still set there with
+// RemovedValue.
+const FormerContactsFolderPath = launcherSearch + "." + formerContacts + ".folder"

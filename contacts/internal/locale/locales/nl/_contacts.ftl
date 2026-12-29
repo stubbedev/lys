@@ -1,0 +1,1 @@
+contacts-mine = Persoonlijk

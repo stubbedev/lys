@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	ctl "github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/buspeer"
@@ -34,6 +35,7 @@ var uses = map[string]use{
 	ctl.Name:             {manages: true},
 	mcp.Name:             {manages: true},
 	mailapi.Program:      {runs: []accountsapi.Service{accountsapi.ServiceMail}},
+	contactsapi.Program:  {runs: []accountsapi.Service{accountsapi.ServiceContacts}},
 	calendarapi.Program:  {runs: []accountsapi.Service{accountsapi.ServiceCalendar, accountsapi.ServiceTodos}},
 }
 
