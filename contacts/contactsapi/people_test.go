@@ -46,3 +46,17 @@ func TestASectionIsTheLetterANameBeginsWith(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUntitledNameHasTheWordsItIsListedBy(t *testing.T) {
+	for _, tt := range []struct{ name, sort, want string }{
+		{"Dr. Nora Castellanos", "nora castellanos", "Nora Castellanos"},
+		{"Prof. Dr. Søren Ørsted", "soren orsted", "Søren Ørsted"},
+		{"Ada Lovelace", "ada lovelace", "Ada Lovelace"},
+		{"Dr. Nora Castellanos", "dr. nora castellanos", "Dr. Nora Castellanos"},
+		{"Sam Stranger", "", "Sam Stranger"},
+	} {
+		if got := (Summary{Name: tt.name, Sort: tt.sort}).Untitled(); got != tt.want {
+			t.Errorf("%q, listed by %q, is %q without titles, want %q", tt.name, tt.sort, got, tt.want)
+		}
+	}
+}

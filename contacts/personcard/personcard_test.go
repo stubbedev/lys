@@ -53,6 +53,7 @@ func newPeople(t *testing.T, style func(*config.StylingConfig)) *people {
 		Host: windowtest.New(t, sheet, end), sheet: sheet, desk: &contactstest.Desk{}, log: &logtest.Log{},
 		book: contactstest.NewBook(contactsapi.Mailbox{Name: "Dr. Nora Castellanos", Address: "nora@example.org"}),
 	}
+	p.book.List("Dr. Nora Castellanos", "nora castellanos")
 	p.cards = New(Config{
 		Metrics: widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)},
 		Book:    p.book, Window: p.desk, Host: p, Life: life, Log: log.New(p.log, "", 0),
@@ -111,6 +112,20 @@ func TestTheCardSaysWhoTheContactsKnow(t *testing.T) {
 	}
 }
 
+func TestThePictureOfATitledPersonHasTheLettersOfTheirName(t *testing.T) {
+	p := newPeople(t, nil)
+	var got []string
+	d := p.over(nora, stranger)
+	p.Run(func() {
+		for _, a := range treetest.All[*widget.Avatar](d) {
+			got = append(got, a.Initials())
+		}
+	})
+	if want := []string{"NC", "SS"}; !slices.Equal(got, want) {
+		t.Errorf("the pictures say %q, want %q", got, want)
+	}
+}
+
 func TestACardOfManyCountsTheRest(t *testing.T) {
 	p := newPeople(t, nil)
 	var who []contactsapi.Mailbox
@@ -163,7 +178,7 @@ func TestANamePressedTurnsToTheContact(t *testing.T) {
 }
 
 func TestTheCardLaysOut(t *testing.T) {
-	const w, h = 340, 150
+	const width = 340
 	goldens := windowtest.Goldens{"one-dark-100": true, "one-light-125": true, "several-light-100": true}
 	for look, style := range map[string]func(*config.StylingConfig){
 		"dark": func(s *config.StylingConfig) { s.Appearance = config.AppearanceDark },
@@ -181,12 +196,14 @@ func TestTheCardLaysOut(t *testing.T) {
 					})
 					d := p.over(who...)
 					root := widget.NewBox(widget.Column, 0, 0)
+					w, h := int(width*scale), 0
 					p.Run(func() {
 						root.SetElement("popover")
 						root.AttachStylesheet(p.sheet)
 						root.AppendAligned(d, false, widget.AlignStart)
+						h = root.Measure(widget.Column, w).Nat
 					})
-					win := p.Frames(root, int(w*scale), int(h*scale))
+					win := p.Frames(root, w, h)
 					win.Within(name, d)
 					if kind == "one" {
 						p.Named(name, d)

@@ -59,7 +59,7 @@ func New(cfg Config) *Faces {
 // colour that is theirs.
 func (f *Faces) Of(who contactsapi.Summary, side int) *widget.Avatar {
 	px := f.cfg.Px(side)
-	a := widget.NewAvatar(f.cfg.Font, px, who.Name)
+	a := widget.NewAvatar(f.cfg.Font, px, who.Untitled())
 	a.SetOwner(string(who.ID))
 	if who.Picture == "" {
 		return a

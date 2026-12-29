@@ -44,6 +44,16 @@ func (s Summary) Section() string {
 	return "#"
 }
 
+// Untitled is the name without the titles that Sort leaves out, the whole of it
+// for somebody who is listed by nothing.
+func (s Summary) Untitled() string {
+	words, listed := strings.Fields(s.Name), len(strings.Fields(s.Sort))
+	if listed == 0 || listed > len(words) {
+		return s.Name
+	}
+	return strings.Join(words[len(words)-listed:], " ")
+}
+
 // Filter is which people to list: those with a card in Book, those of Group, or,
 // for neither, all.
 type Filter struct {
