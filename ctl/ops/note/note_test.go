@@ -62,6 +62,15 @@ func TestCommands(t *testing.T) {
 		{[]string{"pin", "bread"}, clitest.Outcome{Out: "Bread\tbread.md\n"}},
 		{[]string{"unpin", "bread"}, clitest.Outcome{Out: "Bread\tbread.md\n"}},
 		{[]string{"read", "bread"}, clitest.Outcome{Out: "# Bread\n\nflour #food\n"}},
+		{[]string{"folders"}, clitest.Outcome{Out: "work\t1\n"}},
+		{[]string{"create-folder", "home"}, clitest.Outcome{Out: "home\n"}},
+		{[]string{"create-folder", "home"}, clitest.Outcome{Status: 1, Err: failed + "create-folder: the notes service: make a folder: make the folder \"home\": there is one of that name already\n"}},
+		{[]string{"create-folder", ".git"}, clitest.Outcome{Status: 1, Err: failed + "create-folder: the notes service: make a folder: make the folder \".git\": a name that starts with a dot is of a hidden folder\n"}},
+		{[]string{"rename-folder", "work", "home/office"}, clitest.Outcome{Out: "home/office\n"}},
+		{[]string{"read", "home/office/other.md"}, clitest.Outcome{Out: "Meeting\n"}},
+		{[]string{"delete-folder", "home"}, clitest.Outcome{Out: "home\n"}},
+		{[]string{"delete-folder", "home"}, clitest.Outcome{Status: 1, Err: failed + "delete-folder: the notes service: no such folder\n"}},
+		{[]string{"folders"}, clitest.Outcome{Err: "There are no folders.\n"}},
 		{[]string{"delete", "bread"}, clitest.Outcome{Out: "Bread\tbread.md\n"}},
 		{[]string{"delete", "bread"}, clitest.Outcome{Status: 1, Err: failed + "delete: the notes service: no note is called \"bread\"\n"}},
 	} {
@@ -173,6 +182,18 @@ func TestNotesPastTheLimitsAreNotThere(t *testing.T) {
 	}
 	if _, err := l.Move(t.Context(), []notesapi.ID{"bread.md"}, "private"); err == nil {
 		t.Error("a note was moved past the limits")
+	}
+	if folders, err := l.Folders(t.Context()); err != nil || len(folders) != 0 {
+		t.Errorf("the folders are %+v, %v", folders, err)
+	}
+	if _, err := l.CreateFolder(t.Context(), "private/more"); err == nil {
+		t.Error("a folder was made past the limits")
+	}
+	if _, err := l.RenameFolder(t.Context(), "private", "public"); err == nil {
+		t.Error("a folder past the limits was renamed")
+	}
+	if _, err := l.DeleteFolder(t.Context(), "private"); err == nil {
+		t.Error("a folder past the limits was deleted")
 	}
 	if _, err := l.Create(t.Context(), "", []byte("x")); err != nil {
 		t.Errorf("a note within the limits is not made: %v", err)

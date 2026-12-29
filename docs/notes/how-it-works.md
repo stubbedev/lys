@@ -21,11 +21,18 @@ unusual Markdown, front matter, line ends, and bytes that are not UTF-8.
 | Files over 16 MiB, or with a name that is not UTF-8 | left out, and said so in the log |
 | Links to folders | not followed; a link to a file is a note, and written where it leads |
 
+## Names of folders
+
+A folder is made in one that is there. Refused, each with its own error, are a name that
+is taken, one that starts with a dot, one that is too long for the disk, and one that no
+folder can have (empty, `..`, or not UTF-8). A folder cannot be moved into itself.
+
 ## Two edits at once
 
 An edit names the text it started from. When the file holds something else by then, the
 two are merged line by line. Where both changed the same lines, the file keeps the other
-edit and ours becomes a new note beside it. A file is put in place whole, or not at all,
+edit and ours becomes a new note beside it. An edit of a note that was moved meanwhile
+goes to where the note is now. A file is put in place whole, or not at all,
 and the text it replaces is looked at once more as it is.
 
 ## Versions
@@ -44,6 +51,7 @@ in the folder, such as `work/plan.md`.
 | --- | --- |
 | `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read` | reading |
 | `Create`, `Write`, `Pin`, `Move`, `Delete` | changing them |
+| `CreateFolder`, `RenameFolder`, `DeleteFolder` | changing the folders; a folder is named by its path, such as `work/2026` |
 | `Versions`, `VersionText` | what a note once held |
 | `Undo` | takes a change back by the token it answered with |
 

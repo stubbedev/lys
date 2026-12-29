@@ -4,7 +4,11 @@
 package notesapi
 
 import (
+	"net/url"
 	"path"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus"
@@ -26,6 +30,18 @@ var (
 	ErrNotANote = dbusx.NewNamedError(errorPrefix+"NotANote", "not the name of a note")
 	// ErrNoSuchFolder is a folder that is not there, or out of reach.
 	ErrNoSuchFolder = dbusx.NewNamedError(errorPrefix+"NoSuchFolder", "no such folder")
+	// ErrNotAFolder is a name that no folder of notes can have.
+	ErrNotAFolder = dbusx.NewNamedError(errorPrefix+"NotAFolder", "not a name for a folder")
+	// ErrHiddenFolder is a name that starts with a dot, whose notes would not be
+	// seen.
+	ErrHiddenFolder = dbusx.NewNamedError(errorPrefix+"HiddenFolder", "a name that starts with a dot is of a hidden folder")
+	ErrNameTooLong  = dbusx.NewNamedError(errorPrefix+"NameTooLong", "the name is too long")
+	ErrFolderExists = dbusx.NewNamedError(errorPrefix+"FolderExists", "there is one of that name already")
+	// ErrFolderInItself is a folder that was to go into one that is in it.
+	ErrFolderInItself = dbusx.NewNamedError(errorPrefix+"FolderInItself", "a folder cannot be in itself")
+	// ErrPictureThere is a picture of a note that was to go where another one of
+	// that name is.
+	ErrPictureThere = dbusx.NewNamedError(errorPrefix+"PictureThere", "there is another picture of that name")
 	ErrTooLarge     = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large for a note")
 	// ErrNoSuchVersion is a version that is not kept any more.
 	ErrNoSuchVersion = dbusx.NewNamedError(errorPrefix+"NoSuchVersion", "no such version")
@@ -41,12 +57,31 @@ type Token string
 // parted by a slash.
 type ID string
 
+// Extension is what a new note's file ends in; another program's may end in any
+// of extensions, in any case.
+const Extension = ".md"
+
+var extensions = []string{Extension, ".markdown"}
+
+// HasExtension reports the name of a file that ends as those of notes do.
+func HasExtension(name string) bool {
+	return slices.Contains(extensions, strings.ToLower(path.Ext(name)))
+}
+
 // Folder is the folder the note is in, "" for that of all notes.
 func (id ID) Folder() string {
 	if dir := path.Dir(string(id)); dir != "." {
 		return dir
 	}
 	return ""
+}
+
+// Beside is the file a note means by the address of a picture, from the folder
+// of the notes on; false for one that is not in it, such as one on the web.
+func (id ID) Beside(address string) (string, bool) {
+	name, err := url.PathUnescape(address)
+	at := path.Join(id.Folder(), name)
+	return at, err == nil && name != "" && !path.IsAbs(name) && !strings.Contains(address, ":") && filepath.IsLocal(at)
 }
 
 // Entry is a note as a list shows it.

@@ -76,12 +76,28 @@ func (m methods) Write(id notesapi.ID, from, to []byte) (notesapi.Written, *dbus
 	return answer(func(ctx context.Context) (notesapi.Written, error) { return m.s.Write(ctx, id, from, to) })
 }
 
+func (m methods) Attach(id notesapi.ID, name string, data []byte) (string, *dbus.Error) {
+	return answer(func(ctx context.Context) (string, error) { return m.s.Attach(ctx, id, name, data) })
+}
+
 func (m methods) Delete(ids []notesapi.ID) (notesapi.Token, *dbus.Error) {
 	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.Delete(ctx, ids) })
 }
 
 func (m methods) Move(ids []notesapi.ID, folder string) (notesapi.Moved, *dbus.Error) {
 	return answer(func(ctx context.Context) (notesapi.Moved, error) { return m.s.Move(ctx, ids, folder) })
+}
+
+func (m methods) CreateFolder(folder string) (notesapi.Token, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.CreateFolder(ctx, folder) })
+}
+
+func (m methods) RenameFolder(from, to string) (notesapi.Token, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.RenameFolder(ctx, from, to) })
+}
+
+func (m methods) DeleteFolder(folder string) (notesapi.Token, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.DeleteFolder(ctx, folder) })
 }
 
 func (m methods) Pin(ids []notesapi.ID, pinned bool) (notesapi.Token, *dbus.Error) {

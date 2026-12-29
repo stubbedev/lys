@@ -27,9 +27,11 @@ folders below is a note, except hidden ones.
 - `lysctl note pin` writes `pinned: true` into the front matter. A note without
   any setting has no front matter.
 
+- `lysctl note create-folder`, `rename-folder` and `delete-folder` keep the folders.
+
 ## Get something back
 
-A deleted note goes to the trash; [Files](/files/) or `lysctl file restore` brings it
+A deleted note or folder goes to the trash; [Files](/files/) or `lysctl file restore` brings it
 back. What a note held before an edit is kept as a version:
 
 ```sh

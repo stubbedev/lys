@@ -43,6 +43,12 @@ type Digest struct {
 	Words string
 }
 
+// Pictures are the addresses of the pictures a note shows, as it has them.
+func Pictures(note []byte) []string {
+	_, text, _ := frontmatter.Cut(strings.ToValidUTF8(string(note), string(unicode.ReplacementChar)))
+	return collect(richtext.ReadMarkdown(text)).pictures
+}
+
 // settings are what a note says of itself in its front matter.
 type settings struct {
 	Title  string `yaml:"title"`
@@ -71,7 +77,7 @@ func Of(note []byte) Digest {
 	}
 	_, text, _ = frontmatter.Cut(text)
 	c := collect(richtext.ReadMarkdown(text))
-	d := Digest{Title: cut(line(says.Title), maxTitle), Excerpt: lines(c.shown.String()), Picture: c.picture, Pinned: says.Pinned}
+	d := Digest{Title: cut(line(says.Title), maxTitle), Excerpt: lines(c.shown.String()), Picture: c.firstPicture(), Pinned: says.Pinned}
 	if d.Title == "" {
 		title := firstLine(text)
 		d.Title, d.Excerpt = cut(title, maxTitle), strings.TrimSpace(strings.TrimPrefix(d.Excerpt, title))
@@ -133,7 +139,7 @@ type collected struct {
 	// HTML and the like.
 	all, shown strings.Builder
 	tags       []string
-	picture    string
+	pictures   []string
 }
 
 // tag is a word after a "#": letters, digits, "_", "-" and "/", with one that
@@ -184,9 +190,16 @@ func collect(d richtext.Doc) collected {
 }
 
 func (c *collected) sees(picture string) {
-	if c.picture == "" {
-		c.picture = picture
+	if !slices.Contains(c.pictures, picture) {
+		c.pictures = append(c.pictures, picture)
 	}
+}
+
+func (c *collected) firstPicture() string {
+	if len(c.pictures) == 0 {
+		return ""
+	}
+	return c.pictures[0]
 }
 
 func (c *collected) write(k richtext.Kind, text string) {

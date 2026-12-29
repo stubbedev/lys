@@ -3,9 +3,12 @@
 note-service = der Notizdienst
 note-summary = Die Notizen und ihre Ordner
 note-param-note = Der Pfad einer Notiz im Ordner der Notizen oder ihr Titel
+note-param-folder = Der Pfad eines Ordners im Ordner der Notizen
 note-param-text = Der Text in Markdown
 note-label-title = Titel
 note-label-note = Notiz
+note-label-folder = Ordner
+note-label-notes = Notizen
 note-label-tags = Schlagwörter
 note-label-modified = Geändert
 note-label-version = Version
@@ -64,6 +67,22 @@ note-versions-empty = Von der Notiz wurde noch nichts aufbewahrt.
 note-restore = Einer Notiz einen früheren Text zurückgeben
 note-restore-help = Was sie jetzt enthält, bleibt als Version erhalten.
 note-restore-version = Die Version, wie versions sie auflistet
+
+## folders
+note-folders = Die Ordner der Notizen auflisten
+note-folders-empty = Es gibt keine Ordner.
+
+## create-folder
+note-create-folder = Einen Ordner für Notizen anlegen
+note-create-folder-help = Der Ordner, in den er kommt, muss vorhanden sein.
+
+## rename-folder
+note-rename-folder = Einen Ordner mit Notizen umbenennen oder in einen anderen verschieben
+note-rename-folder-help = Die Notizen darin kommen mit.
+note-rename-folder-to = Der Pfad, den er haben soll
+
+## delete-folder
+note-delete-folder = Einen Ordner mit Notizen samt Inhalt in den Papierkorb legen
 
 ## watch
 note-watch = Die Notizen ausgeben, jetzt und wenn sie sich ändern

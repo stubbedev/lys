@@ -26,7 +26,8 @@ func noun(on op.Service[keeper]) op.Noun {
 		Summary: locale.Key("note-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
-				list(on), search(on), read(on), add(on), write(on), remove(on), pin(on, true), pin(on, false), move(on), versions(on), restore(on), watch(on),
+				list(on), search(on), read(on), add(on), write(on), remove(on), pin(on, true), pin(on, false), move(on), versions(on), restore(on),
+				folders(on), createFolder(on), renameFolder(on), deleteFolder(on), watch(on),
 			}
 		},
 	}

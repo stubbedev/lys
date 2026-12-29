@@ -3,9 +3,12 @@
 note-service = de notitieservice
 note-summary = De notities en hun mappen
 note-param-note = Het pad van een notitie in de map van de notities, of de titel
+note-param-folder = Het pad van een map in de map met notities
 note-param-text = De tekst in Markdown
 note-label-title = Titel
 note-label-note = Notitie
+note-label-folder = Map
+note-label-notes = Notities
 note-label-tags = Labels
 note-label-modified = Gewijzigd
 note-label-version = Versie
@@ -64,6 +67,22 @@ note-versions-empty = Van de notitie is nog niets bewaard.
 note-restore = Een notitie een eerdere tekst teruggeven
 note-restore-help = Wat er nu in staat, blijft bewaard als versie.
 note-restore-version = De versie, zoals versions die toont
+
+## folders
+note-folders = De mappen met notities tonen
+note-folders-empty = Er zijn geen mappen.
+
+## create-folder
+note-create-folder = Een map voor notities maken
+note-create-folder-help = De map waarin ze komt, moet er al zijn.
+
+## rename-folder
+note-rename-folder = Een map met notities hernoemen of naar een andere map verplaatsen
+note-rename-folder-help = De notities erin gaan mee.
+note-rename-folder-to = Het pad dat ze krijgt
+
+## delete-folder
+note-delete-folder = Een map met notities en alles wat erin staat in de prullenbak leggen
 
 ## watch
 note-watch = De notities tonen, nu en wanneer ze veranderen

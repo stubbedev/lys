@@ -95,6 +95,13 @@ func (c Client) Write(ctx context.Context, id ID, from, to []byte) (Written, err
 	return ask[Written](ctx, c, "write a note", "Write", id, from, to)
 }
 
+// Attach keeps a picture beside a note, under the name of a file or that with
+// the first number that is free, and gives its address for the note to show it
+// by.
+func (c Client) Attach(ctx context.Context, id ID, name string, data []byte) (string, error) {
+	return ask[string](ctx, c, "keep a picture beside a note", "Attach", id, name, data)
+}
+
 // Delete puts notes in the trash.
 func (c Client) Delete(ctx context.Context, ids []ID) (Token, error) {
 	return ask[Token](ctx, c, "delete notes", "Delete", ids)
@@ -112,9 +119,26 @@ type Moved struct {
 	Undo  Token     `dbus:"undo"`
 }
 
-// Move moves notes to a folder, "" for that of all notes.
+// Move moves notes to a folder, "" for that of all notes, with the pictures
+// beside them.
 func (c Client) Move(ctx context.Context, ids []ID, folder string) (Moved, error) {
 	return ask[Moved](ctx, c, "move notes", "Move", ids, folder)
+}
+
+// CreateFolder makes a folder at a path, in one that is there.
+func (c Client) CreateFolder(ctx context.Context, folder string) (Token, error) {
+	return ask[Token](ctx, c, "make a folder", "CreateFolder", folder)
+}
+
+// RenameFolder gives a folder, and the notes in it, another path in a folder
+// that is there.
+func (c Client) RenameFolder(ctx context.Context, from, to string) (Token, error) {
+	return ask[Token](ctx, c, "rename a folder", "RenameFolder", from, to)
+}
+
+// DeleteFolder puts a folder in the trash with all that is in it.
+func (c Client) DeleteFolder(ctx context.Context, folder string) (Token, error) {
+	return ask[Token](ctx, c, "delete a folder", "DeleteFolder", folder)
 }
 
 // Pin pins notes, or lets go of them.

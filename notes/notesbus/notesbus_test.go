@@ -2,7 +2,6 @@ package notesbus_test
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -43,8 +42,10 @@ func TestEveryQuestionIsAnsweredOverTheBus(t *testing.T) {
 	if home := must[string](t)(c.Home(ctx)); home != n.Dir {
 		t.Errorf("the notes are in %q, want %q", home, n.Dir)
 	}
-	if err := os.Mkdir(filepath.Join(n.Dir, "work"), 0o700); err != nil {
-		t.Fatal(err)
+	must[notesapi.Token](t)(c.CreateFolder(ctx, "office"))
+	must[notesapi.Token](t)(c.RenameFolder(ctx, "office", "work"))
+	if _, err := c.CreateFolder(ctx, "work"); !errors.Is(err, notesapi.ErrFolderExists) {
+		t.Errorf("a folder that is there is made: %v", err)
 	}
 	const text = "# Odd\r\n\xff #tag"
 	id := must[notesapi.Created](t)(c.Create(ctx, "work", []byte(text))).ID
@@ -74,6 +75,9 @@ func TestEveryQuestionIsAnsweredOverTheBus(t *testing.T) {
 		t.Errorf("versions %+v", kept)
 	}
 	must[notesapi.Token](t)(c.Pin(ctx, []notesapi.ID{id}, true))
+	if name := must[string](t)(c.Attach(ctx, id, "a b.png", []byte("png"))); name != "a%20b.png" {
+		t.Errorf("a picture is kept as %q", name)
+	}
 	moved := must[notesapi.Moved](t)(c.Move(ctx, []notesapi.ID{id}, ""))
 	if len(moved.Notes) != 1 || moved.Notes[0].From != id || moved.Notes[0].To.Folder() != "" {
 		t.Errorf("moved %+v", moved)
@@ -85,6 +89,10 @@ func TestEveryQuestionIsAnsweredOverTheBus(t *testing.T) {
 	}
 	must[notesapi.Token](t)(c.Undo(ctx, back))
 	must[[]byte](t)(c.Read(ctx, id))
+	must[notesapi.Token](t)(c.DeleteFolder(ctx, "work"))
+	if _, err := c.DeleteFolder(ctx, "work"); !errors.Is(err, notesapi.ErrNoSuchFolder) {
+		t.Errorf("a folder that is gone is deleted: %v", err)
+	}
 }
 
 func TestChangesAreToldOverTheBus(t *testing.T) {

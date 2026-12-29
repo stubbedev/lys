@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -325,4 +326,107 @@ func TestTakingNotesOverAndLookingAtThemWritesNoneOfThem(t *testing.T) {
 			t.Errorf("%s was written: %v, %v", id, info, err)
 		}
 	}
+}
+
+func folders(t *testing.T, n *notestest.Notes) string {
+	t.Helper()
+	all, err := n.Folders(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprint(all)
+}
+
+func TestAFolderIsMadeRenamedAndDeletedWithItsNotes(t *testing.T) {
+	var h heard
+	n := notestest.New(t, now, &h)
+	made, err := n.CreateFolder(t.Context(), "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := folders(t, n); got != "[{work 0}]" {
+		t.Errorf("the folders are %s", got)
+	}
+	n.Put("work/a.md", "one\n")
+	n.Put("work/in/b.md", "two\n")
+	write(t, n, "work/a.md", "one\n", "three\n")
+	h.said()
+	renamed, err := n.RenameFolder(t.Context(), "work", "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h) != 1 || len(h[0].Moved) != 2 {
+		t.Errorf("a folder renamed tells %v", h)
+	}
+	if got := folders(t, n); got != "[{office 1} {office/in 1}]" {
+		t.Errorf("the folders are %s", got)
+	}
+	if got := texts(t, n, "office/a.md"); !slices.Equal(got, []string{"one\n"}) {
+		t.Errorf("its versions are %q", got)
+	}
+	if _, err := n.Undo(t.Context(), renamed); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "work/a.md", "three\n")
+	deleted, err := n.DeleteFolder(t.Context(), "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := folders(t, n) + list(t, n, all); got != "[]" {
+		t.Errorf("a folder deleted leaves %s", got)
+	}
+	if got, err := os.ReadFile(filepath.Join(n.Trash, "work", "in", "b.md")); err != nil || string(got) != "two\n" {
+		t.Errorf("the trash has %q, %v", got, err)
+	}
+	if _, err := n.Undo(t.Context(), deleted); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "work/in/b.md", "two\n")
+	back, err := n.Undo(t.Context(), made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := folders(t, n); got != "[]" {
+		t.Errorf("a folder not made leaves %s", got)
+	}
+	if _, err := n.Undo(t.Context(), back); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "work/a.md", "three\n")
+}
+
+func TestFoldersThatCannotBeAreRefused(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("work/a.md", "a")
+	if _, err := n.CreateFolder(t.Context(), "work"); !errors.Is(err, notesapi.ErrFolderExists) {
+		t.Errorf("made twice: %v", err)
+	}
+	if _, err := n.RenameFolder(t.Context(), "work", "work/in"); !errors.Is(err, notesapi.ErrFolderInItself) {
+		t.Errorf("moved into itself: %v", err)
+	}
+	for _, name := range []string{"", "gone", "..", "work/a.md"} {
+		if _, err := n.DeleteFolder(t.Context(), name); !errors.Is(err, notesapi.ErrNoSuchFolder) {
+			t.Errorf("deleted %q: %v", name, err)
+		}
+	}
+	holds(t, n, "work/a.md", "a")
+}
+
+func TestAnEditOfANoteThatWasMovedMeanwhileIsMadeWhereItIs(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("work/a.md", "one\n")
+	for _, m := range [][2]string{{"work", "office"}, {"office", "home"}} {
+		if _, err := n.RenameFolder(t.Context(), m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := write(t, n, "work/a.md", "one\n", "two\n"); w.ID != "home/a.md" || w.Beside != "" {
+		t.Errorf("written to %+v", w)
+	}
+	isGone(t, n, "work/a.md")
+	holds(t, n, "home/a.md", "two\n")
+	n.Put("work/a.md", "new\n")
+	write(t, n, "work/a.md", "new\n", "newer\n")
+	holds(t, n, "work/a.md", "newer\n")
+	holds(t, n, "home/a.md", "two\n")
 }

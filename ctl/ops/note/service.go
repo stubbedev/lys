@@ -2,6 +2,7 @@ package note
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,10 @@ type keeper interface {
 	Write(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error)
 	Delete(ctx context.Context, ids []notesapi.ID) (notesapi.Token, error)
 	Move(ctx context.Context, ids []notesapi.ID, folder string) (notesapi.Moved, error)
+	Folders(ctx context.Context) ([]notesapi.Folder, error)
+	CreateFolder(ctx context.Context, folder string) (notesapi.Token, error)
+	RenameFolder(ctx context.Context, from, to string) (notesapi.Token, error)
+	DeleteFolder(ctx context.Context, folder string) (notesapi.Token, error)
 	Pin(ctx context.Context, ids []notesapi.ID, pinned bool) (notesapi.Token, error)
 	Versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error)
 	VersionText(ctx context.Context, id notesapi.ID, version int64) ([]byte, error)
@@ -95,6 +100,36 @@ func (l limited) into(ctx context.Context, folder string) error {
 		return err
 	}
 	return l.limits.Require(op.Path, filepath.Join(home, folder))
+}
+
+func (l limited) Folders(ctx context.Context) ([]notesapi.Folder, error) {
+	home, err := l.Home(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := l.keeper.Folders(ctx)
+	return slices.DeleteFunc(all, func(f notesapi.Folder) bool { return !l.limits(op.Path, filepath.Join(home, f.Path)) }), err
+}
+
+func (l limited) CreateFolder(ctx context.Context, folder string) (notesapi.Token, error) {
+	if err := l.into(ctx, folder); err != nil {
+		return "", err
+	}
+	return l.keeper.CreateFolder(ctx, folder)
+}
+
+func (l limited) RenameFolder(ctx context.Context, from, to string) (notesapi.Token, error) {
+	if err := errors.Join(l.into(ctx, from), l.into(ctx, to)); err != nil {
+		return "", err
+	}
+	return l.keeper.RenameFolder(ctx, from, to)
+}
+
+func (l limited) DeleteFolder(ctx context.Context, folder string) (notesapi.Token, error) {
+	if err := l.into(ctx, folder); err != nil {
+		return "", err
+	}
+	return l.keeper.DeleteFolder(ctx, folder)
 }
 
 func (l limited) Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error) {

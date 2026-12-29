@@ -2,6 +2,7 @@ package digest
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -43,6 +44,13 @@ func TestOf(t *testing.T) {
 				t.Errorf("Of(%q)\n got %#v\nwant %#v", tc.note, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPicturesAreThoseTheNoteShows(t *testing.T) {
+	note := "---\ntitle: x\n---\n![a](a.png) and ![b](sub/b%20c.png)\n\n![again](a.png)\n\n`![no](no.png)`\n\n[link](l.png)\n"
+	if got, want := Pictures([]byte(note)), []string{"a.png", "sub/b%20c.png"}; !slices.Equal(got, want) {
+		t.Errorf("Pictures() = %q, want %q", got, want)
 	}
 }
 

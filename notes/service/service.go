@@ -66,6 +66,8 @@ type Service struct {
 	// written is what was last written to a note here: a file that holds
 	// something else has been written by another program.
 	written map[notesapi.ID][]byte
+	// moved is where notes went from where there is none now.
+	moved map[notesapi.ID]notesapi.ID
 	// unread is what was last said of files that cannot be read.
 	unread string
 }
@@ -77,7 +79,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{cfg: cfg, known: known, written: map[notesapi.ID][]byte{}}
+	s := &Service{cfg: cfg, known: known, written: map[notesapi.ID][]byte{}, moved: map[notesapi.ID]notesapi.ID{}}
 	if err := s.Refresh(ctx); err != nil {
 		return nil, err
 	}
@@ -152,6 +154,9 @@ func (s *Service) refresh(ctx context.Context) error {
 	if err := s.follow(ctx, event.Moved); err != nil {
 		return err
 	}
+	for _, id := range changed {
+		delete(s.moved, id)
+	}
 	first := index.Change{Gone: gone}
 	if otherFolders {
 		first.Folders = append([]string{}, now.Folders...)
@@ -195,6 +200,7 @@ func (s *Service) follow(ctx context.Context, moved []notesapi.Renamed) error {
 			delete(s.written, m.From)
 			s.written[m.To] = text
 		}
+		s.moved[m.From] = m.To
 	}
 	return nil
 }
@@ -313,11 +319,12 @@ func (s *Service) Create(ctx context.Context, in string, text []byte) (notesapi.
 }
 
 // Write makes an edit of a note. What it held before is a version unless that
-// was written here in the same spell.
+// was written here in the same spell. One that was moved since it was read is
+// written where it is now.
 func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w, err := s.cfg.Folder.Write(id, from, to)
+	w, err := s.cfg.Folder.Write(s.current(id), from, to)
 	if err != nil {
 		return notesapi.Written{}, err
 	}
@@ -336,6 +343,24 @@ func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (n
 	s.written[w.ID] = w.Text
 	s.catchUp(ctx)
 	return out, nil
+}
+
+// Attach keeps a picture beside a note.
+func (s *Service) Attach(_ context.Context, id notesapi.ID, name string, data []byte) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg.Folder.Attach(s.current(id), name, data)
+}
+
+// current is what a note is called now that went by id.
+func (s *Service) current(id notesapi.ID) notesapi.ID {
+	for {
+		to, moved := s.moved[id]
+		if !moved {
+			return id
+		}
+		id = to
+	}
 }
 
 // catchUp is refresh after a change made here, which stands whether or not the
@@ -410,6 +435,47 @@ func (s *Service) moveAll(all []notesapi.Renamed) ([]notesapi.Renamed, undolog.S
 		return nil, nil, errors.Join(failed, err)
 	}
 	return moved, undo, nil
+}
+
+// CreateFolder makes a folder.
+func (s *Service) CreateFolder(ctx context.Context, name string) (notesapi.Token, error) {
+	return s.change(ctx, func(context.Context) (undolog.Step, error) {
+		if err := s.cfg.Folder.CreateFolder(name); err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context) (undolog.Step, error) { return s.trashFolder(ctx, name) }, nil
+	})
+}
+
+// RenameFolder gives a folder another path.
+func (s *Service) RenameFolder(ctx context.Context, from, to string) (notesapi.Token, error) {
+	return s.change(ctx, s.renaming(from, to))
+}
+
+func (s *Service) renaming(from, to string) undolog.Step {
+	return func(context.Context) (undolog.Step, error) {
+		if err := s.cfg.Folder.RenameFolder(from, to); err != nil {
+			return nil, err
+		}
+		return s.renaming(to, from), nil
+	}
+}
+
+// DeleteFolder puts a folder in the trash with all that is in it.
+func (s *Service) DeleteFolder(ctx context.Context, name string) (notesapi.Token, error) {
+	return s.change(ctx, func(ctx context.Context) (undolog.Step, error) { return s.trashFolder(ctx, name) })
+}
+
+func (s *Service) trashFolder(ctx context.Context, name string) (undolog.Step, error) {
+	at, err := s.cfg.Folder.FolderPath(name)
+	if err != nil {
+		return nil, fmt.Errorf("delete the folder: %w", err)
+	}
+	back, err := s.cfg.Bin.Trash(ctx, []string{at})
+	if err != nil {
+		return nil, fmt.Errorf("delete the folder %s: %w", name, err)
+	}
+	return back, nil
 }
 
 // Pin pins notes, or lets go of them.

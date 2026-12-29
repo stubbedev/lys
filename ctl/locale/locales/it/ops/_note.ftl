@@ -3,9 +3,12 @@
 note-service = il servizio delle note
 note-summary = Le note e le loro cartelle
 note-param-note = Il percorso di una nota nella cartella delle note, o il suo titolo
+note-param-folder = Il percorso di una cartella in quella delle note
 note-param-text = Il testo in Markdown
 note-label-title = Titolo
 note-label-note = Nota
+note-label-folder = Cartella
+note-label-notes = Note
 note-label-tags = Etichette
 note-label-modified = Modificata
 note-label-version = Versione
@@ -64,6 +67,22 @@ note-versions-empty = Della nota non si è ancora conservato nulla.
 note-restore = Ridare a una nota un testo precedente
 note-restore-help = Ciò che contiene ora si conserva come versione.
 note-restore-version = La versione, come la elenca versions
+
+## folders
+note-folders = Elencare le cartelle delle note
+note-folders-empty = Non ci sono cartelle.
+
+## create-folder
+note-create-folder = Creare una cartella per le note
+note-create-folder-help = La cartella in cui viene creata deve esistere.
+
+## rename-folder
+note-rename-folder = Rinominare una cartella di note o spostarla in un’altra
+note-rename-folder-help = Le note che contiene la seguono.
+note-rename-folder-to = Il percorso che avrà
+
+## delete-folder
+note-delete-folder = Mettere nel cestino una cartella di note con tutto il suo contenuto
 
 ## watch
 note-watch = Mostrare le note, ora e quando cambiano

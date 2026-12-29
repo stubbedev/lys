@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -26,12 +27,6 @@ import (
 	"github.com/stubbedev/lys/lib/filestamp"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
-
-// extension is what a new note's file ends in; another program's may end in
-// any of extensions, in any case.
-const extension = ".md"
-
-var extensions = []string{extension, ".markdown"}
 
 const (
 	filePerm = 0o600
@@ -73,7 +68,7 @@ func hidden(name string) bool { return strings.HasPrefix(name, ".") }
 
 // isNote reports a file that is a note by its name, one the bus can carry.
 func isNote(name string) bool {
-	return !hidden(name) && utf8.ValidString(name) && slices.Contains(extensions, strings.ToLower(filepath.Ext(name)))
+	return !hidden(name) && utf8.ValidString(name) && notesapi.HasExtension(name)
 }
 
 // local reports a path of names in the folder, none of them hidden.
@@ -107,11 +102,18 @@ func (f Folder) within(folder string) (string, error) {
 	}
 	at := filepath.Join(f.dir, folder)
 	real, err := filepath.EvalSymlinks(at)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && real != at || !local(folder) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && real != at || !local(folder) {
 		return "", fmt.Errorf("%q: %w", folder, notesapi.ErrNoSuchFolder)
 	}
 	if err != nil {
 		return "", fmt.Errorf("the folder %s: %w", folder, err)
+	}
+	is, err := os.Lstat(at)
+	if err != nil {
+		return "", fmt.Errorf("the folder %s: %w", folder, err)
+	}
+	if !is.IsDir() {
+		return "", fmt.Errorf("%q: %w", folder, notesapi.ErrNoSuchFolder)
 	}
 	return at, nil
 }
@@ -234,7 +236,7 @@ func fits(id notesapi.ID, text []byte) error {
 // Create makes a note of text in a folder of the notes, named by when it is
 // made.
 func (f Folder) Create(folder string, text []byte, now time.Time) (notesapi.ID, error) {
-	return f.create(folder, now.UTC().Format(nameLayout), extension, text)
+	return f.create(folder, now.UTC().Format(nameLayout), notesapi.Extension, text)
 }
 
 // create makes a file in folder called stem, or that and the first number that
@@ -361,7 +363,8 @@ func (f Folder) haveFolder(folder string) error {
 }
 
 // Move gives a note another name, in this or another folder, or that and the
-// first number that is free where another has it.
+// first number that is free where another has it. The pictures it shows go to
+// the other folder with it.
 func (f Folder) Move(id, to notesapi.ID) (notesapi.ID, error) {
 	at, err := f.file(id)
 	if err != nil {
@@ -382,13 +385,18 @@ func (f Folder) Move(id, to notesapi.ID) (notesapi.ID, error) {
 	if err != nil {
 		return "", fmt.Errorf("move the note %s: %w", id, err)
 	}
+	taken, err := f.takeAlong(id, to)
+	if err != nil {
+		return "", fmt.Errorf("move the note %s: %w", id, err)
+	}
 	name, err := vacant(stem, ext, func(name string) error { return atomicfile.RenameNew(at, filepath.Join(in, name)) })
 	if errors.Is(err, fs.ErrNotExist) {
 		err = notesapi.ErrNoSuchNote
 	}
 	if err != nil {
-		return "", fmt.Errorf("move the note %s: %w", id, err)
+		return "", errors.Join(fmt.Errorf("move the note %s: %w", id, err), taken.back())
 	}
+	taken.leave()
 	return notesapi.ID(path.Join(to.Folder(), name)), nil
 }
 
