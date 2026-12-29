@@ -148,25 +148,24 @@ func TestAViewGoesBackToAPlaceBeforeItsFirstLayout(t *testing.T) {
 }
 
 func TestAScrollBeforeTheNextFrameLeavesThePlaceHeld(t *testing.T) {
-	for name, hold := range map[string]func(*shown, Place){
-		"by a fold":  func(s *shown, _ Place) { s.v.SetFolded("11", true) },
-		"by a place": func(s *shown, at Place) { s.v.GoTo(at) },
+	for name, hold := range map[string]func(*shown, Place) bool{
+		"by a fold":  func(s *shown, _ Place) bool { return s.v.SetFolded("tool", !s.v.Folded("tool")) },
+		"by a place": func(s *shown, at Place) bool { return s.v.GoTo(at) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := showSections(t, conversation(12))
+			s := showSections(t, append(conversation(12), called("tool", true, 5)))
+			still(t, s)
 			s.v.ScrollBy(333)
 			s.settle()
 			at, ok := s.v.Place()
-			if !ok {
-				t.Fatal("a view in the middle has no place")
+			if !ok || !hold(s, at) {
+				t.Fatal("nothing holds the view")
 			}
-			hold(s, at)
 			s.settle()
 			if s.offset() == 0 {
 				t.Fatal("the view left its place by itself")
 			}
 			hold(s, at)
-			s.v.SetFolded("11", !s.v.Folded("11"))
 			s.v.Home()
 			s.settle()
 			if s.offset() != 0 {
