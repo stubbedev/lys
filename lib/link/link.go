@@ -14,9 +14,11 @@ import (
 // Kind is what an address leads to, in small letters.
 type Kind string
 
-// The kinds: a note by its notesapi.ID, and a message as a mailapi.Link has it.
+// The kinds: a note by its notesapi.ID, a person by the contactsapi.CardID of
+// one of their cards, and a message as a mailapi.Link has it.
 const (
 	Note    Kind = "note"
+	Contact Kind = "contact"
 	Message Kind = "message"
 )
 

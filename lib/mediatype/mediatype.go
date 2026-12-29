@@ -171,5 +171,9 @@ const NoteLink = "x-scheme-handler/lys+note"
 // messages.
 const MessageLink = "x-scheme-handler/lys+message"
 
+// ContactLink is the type by which an app says that it opens the lys: links of
+// people.
+const ContactLink = "x-scheme-handler/lys+contact"
+
 // IsImage reports a type of pictures.
 func IsImage(t string) bool { return strings.HasPrefix(t, strings.TrimSuffix(AnyImage, "*")) }

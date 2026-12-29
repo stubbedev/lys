@@ -11,6 +11,7 @@ func TestAnAddressIsReadAsItIsWritten(t *testing.T) {
 		"lys:note/a%20b%20%28c%29%3A1.md":  {Note, "a b (c):1.md"},
 		"lys:note/%C3%A9t%C3%A9%23%3F%25":  {Note, "été#?%"},
 		"lys:message/work/a/b+c@x.org":     {Message, "work/a/b+c@x.org"},
+		"lys:contact/b7/a%3A1":             {Contact, "b7/a:1"},
 		"lys:event/20261215T0930Z@lys.dev": {"event", "20261215T0930Z@lys.dev"},
 	} {
 		got, err := Parse(uri)
