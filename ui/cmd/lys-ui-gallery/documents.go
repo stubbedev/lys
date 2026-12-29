@@ -3,9 +3,12 @@ package main
 import (
 	"strings"
 
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/highlight"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // terminalOutput is what a shell shows after a build and its tests.
@@ -22,6 +25,32 @@ var terminalOutput = strings.Join([]string{
 
 func showTerminal(t *widget.TerminalView) {
 	_, _ = t.Write([]byte(terminalOutput))
+}
+
+const documentSample = `## Release notes
+
+The build is **green**; see [the run](https://example.com/run). Type / for more.
+
+- [x] Tag the release
+- [ ] Tell everyone
+  - in the channel
+
+| Part | State |
+|---|---|
+| shell | done |
+| mail | *waiting* |
+
+` + "```go\nfunc main() {\n\tfmt.Println(\"hello\")\n}\n```" + `
+
+> Slow is smooth.
+`
+
+func (g *gallery) showDocument(e *widget.BlockEditor) {
+	e.SetVariants(app.FontVariantsOf(g.env.Face))
+	e.SetMarkdown(true)
+	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
+	e.SetCompletions(widget.BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+	e.SetDocument(richtext.ReadMarkdown(documentSample))
 }
 
 var diffSample = widget.NewDiffText(`package greet

@@ -12,10 +12,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-// headingScale is how much larger than the text a heading of each level
-// (from 1) sets, unless the stylesheet sizes it.
-var headingScale = [...]float64{1.6, 1.4, 1.2, 1.1, 1, 1}
-
 // What lays a page out: the least overscan, past the view, rows are laid
 // out within; how many rows keep their layout before those farthest
 // from the view let theirs go; a quote's bar's width; the alphabet a
@@ -702,7 +698,7 @@ type bodySize struct{}
 
 func (bodySize) scale() float64 { return 1 }
 
-func (h headingText) scale() float64 { return headingScale[h.level-1] }
+func (h headingText) scale() float64 { return widget.HeadingScale(h.level) }
 
 func (paragraphText) style(l *widget.RichLabel, class string) {
 	l.AddClass(class + "-paragraph")

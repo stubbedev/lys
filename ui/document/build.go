@@ -278,9 +278,6 @@ func (f *flattener) list(l List, frames []frame, spaced bool) {
 	}
 }
 
-// bullets are the bullets a list's items show, by how deep it nests.
-var bullets = [...]string{"•", "◦", "▪"}
-
 // marker is what item i of l shows at its left: its check box, its
 // number counted from the list's start, or the bullet of its depth.
 func marker(l List, i int, task Task, depth int) string {
@@ -292,7 +289,7 @@ func marker(l List, i int, task Task, depth int) string {
 	case l.Ordered:
 		return strconv.Itoa(l.Start+i) + "."
 	}
-	return bullets[depth%len(bullets)]
+	return widget.ListBullets[depth%len(widget.ListBullets)]
 }
 
 // text lays inline text out as rows of runs in base's style: a row a

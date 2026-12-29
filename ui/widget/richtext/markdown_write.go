@@ -666,6 +666,12 @@ func (st inlineStyle) marks() []tokens {
 	return out
 }
 
+// addressEscapes keep a web address in text from linking as it is read.
+var addressEscapes = strings.NewReplacer(
+	urischeme.HTTP, strings.Replace(urischeme.HTTP, ":", `\:`, 1),
+	urischeme.HTTPS, strings.Replace(urischeme.HTTPS, ":", `\:`, 1),
+)
+
 // text is the text of sp, between backticks where it is monospaced.
 func (st inlineStyle) text(sp Span) string {
 	if sp.Style.Marks.Has(Monospace) {
@@ -674,7 +680,7 @@ func (st inlineStyle) text(sp Span) string {
 	s := sp.Text
 	if st.escape {
 		s = escaped(s, inlineEscapes+st.escapes)
-		s = strings.NewReplacer("http://", `http\://`, "https://", `https\://`).Replace(s)
+		s = addressEscapes.Replace(s)
 	}
 	return strings.ReplaceAll(s, string(LineBreak), st.lineBreak)
 }

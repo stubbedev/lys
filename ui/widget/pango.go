@@ -69,7 +69,7 @@ func convenienceTag(name string, st TextStyle) TextStyle {
 	case "small":
 		return scaled(st, 1/pangoSizeStep)
 	case "tt":
-		st.Family = "monospace"
+		st.Family = monospaceFamily
 	case "sup":
 		st = scaled(st, 1/pangoSizeStep)
 		st.Shift = superscriptRise

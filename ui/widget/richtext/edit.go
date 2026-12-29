@@ -609,3 +609,36 @@ func (d Doc) ReplaceLast(old, new string) (Doc, bool) {
 	out, _ := d.InsertText(d.PosAt(from), d.PosAt(from+utf8.RuneCountInString(old)), new, Style{})
 	return out, true
 }
+
+// RenameLink is the document with text in place of the address of every link
+// to l that shows it, and the place p is then at.
+func (d Doc) RenameLink(l Link, text string, p Pos) (Doc, Pos) {
+	p = d.Clamp(p)
+	bs := slices.Clone(d.all())
+	shown := l.Shown()
+	grown := utf8.RuneCountInString(text) - utf8.RuneCountInString(shown)
+	for i, b := range bs {
+		if b.Kind.verbatim() {
+			continue
+		}
+		at, moved := 0, p.Offset
+		for j, sp := range b.Spans {
+			at += utf8.RuneCountInString(sp.Text)
+			if sp.Style.Link != l || sp.Text != shown {
+				continue
+			}
+			if &bs[i].Spans[0] == &b.Spans[0] {
+				bs[i] = b.with(slices.Clone(b.Spans))
+			}
+			bs[i].Spans[j].Text = text
+			if i == p.Block && p.Offset >= at {
+				moved += grown
+			}
+		}
+		if i == p.Block {
+			p.Offset = moved
+		}
+	}
+	out := d.of(bs)
+	return out, out.Clamp(p)
+}

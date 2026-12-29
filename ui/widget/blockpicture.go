@@ -2,21 +2,21 @@ package widget
 
 import (
 	"image"
-	"math"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
-// richPictureEms is how many times the text's size a picture is high
+// blockPictureEms is how many times the text's size a picture is high
 // at most.
-const richPictureEms = 16
+const blockPictureEms = 16
 
-// richPicture is a picture of a document on show: its pixels scaled
+// blockPicture is a picture of a document on show: its pixels scaled
 // into the width of the text, keeping their aspect, at most most high,
 // at the start of the line; its name while no pixels are at hand.
-type richPicture struct {
+type blockPicture struct {
 	composite
+	e     *BlockEditor
 	pic   richtext.Picture
 	img   image.Image
 	name  *Label
@@ -24,16 +24,30 @@ type richPicture struct {
 	shown *Image
 }
 
-func newRichPicture(p richtext.Picture, img image.Image, tf TextFace, color render.Color) *richPicture {
-	w := &richPicture{pic: p, name: NewLabel(tf, p.Name(), color), most: int(math.Round(tf.Px * richPictureEms))}
+func newBlockPicture(e *BlockEditor) *blockPicture {
+	w := &blockPicture{e: e, name: NewLabel(e.face, "", e.color), most: e.ems(blockPictureEms)}
 	w.name.SetEllipsize(EllipsizeMiddle)
 	w.initComposite(w, w.name)
-	w.setImage(img)
 	return w
 }
 
+// show shows p, whose pixels the editor's loader is asked for where it was
+// handed none.
+func (w *blockPicture) show(p richtext.Picture) {
+	if w.pic == p {
+		return
+	}
+	w.pic = p
+	w.name.SetText(p.Name())
+	img := w.e.images[p.URL()]
+	w.setImage(img)
+	if img == nil && w.e.OnPictureShown != nil {
+		w.e.OnPictureShown(p)
+	}
+}
+
 // setImage shows img, its name for nil.
-func (w *richPicture) setImage(img image.Image) {
+func (w *blockPicture) setImage(img image.Image) {
 	w.img = img
 	if img == nil {
 		w.shown = nil
@@ -48,7 +62,7 @@ func (w *richPicture) setImage(img image.Image) {
 
 // fit is the size the pixels show at in width: their own at most,
 // shrunk to the width and then to the most height, aspect kept.
-func (w *richPicture) fit(width int) Size {
+func (w *blockPicture) fit(width int) Size {
 	b := w.img.Bounds()
 	nw, nh := b.Dx(), b.Dy()
 	if nw <= 0 || nh <= 0 {
@@ -67,7 +81,7 @@ func (w *richPicture) fit(width int) Size {
 
 // Measure is the pixels' size scaled into the width offered, needing
 // none of it; the name's request while they are not at hand.
-func (w *richPicture) Measure(axis Axis, forSize int) Sizes {
+func (w *blockPicture) Measure(axis Axis, forSize int) Sizes {
 	if w.img == nil {
 		return w.composite.Measure(axis, forSize)
 	}
@@ -82,7 +96,7 @@ func (w *richPicture) Measure(axis Axis, forSize int) Sizes {
 }
 
 // Arrange lays the pixels at the start of r at the size they fit it in.
-func (w *richPicture) Arrange(r render.Rect) {
+func (w *blockPicture) Arrange(r render.Rect) {
 	if w.img == nil {
 		w.composite.Arrange(r)
 		return
@@ -94,7 +108,7 @@ func (w *richPicture) Arrange(r render.Rect) {
 }
 
 // drawn is where the picture shows: its pixels' rect, or its name's.
-func (w *richPicture) drawn() render.Rect {
+func (w *blockPicture) drawn() render.Rect {
 	if w.shown == nil {
 		return w.name.Bounds()
 	}

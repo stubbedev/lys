@@ -132,3 +132,36 @@ func TestEveryKindOfBlockReadsBackFromHTML(t *testing.T) {
 		t.Errorf("from HTML\n%s\nwant\n%s", back.Markdown(), d.Markdown())
 	}
 }
+
+func TestRenameLinkPutsATitleWhereTheAddressShows(t *testing.T) {
+	const address, title = "https://a.example/x", "A page"
+	link, err := ParseLink(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := Span{Text: address, Style: Style{Link: link}}
+	named := Span{Text: "here", Style: Style{Link: link}}
+	d := New(Block{Spans: []Span{plain("see "), shown, plain(" now")}}, Block{Spans: []Span{named}})
+	for _, tc := range []struct {
+		name     string
+		from, to int
+	}{
+		{"before the link", 2, 2},
+		{"after the link", d.Block(0).Len(), len("see " + title + " now")},
+	} {
+		out, at := d.RenameLink(link, title, Pos{Offset: tc.from})
+		if out.Text() != "see "+title+" now\nhere" || at != (Pos{Offset: tc.to}) {
+			t.Errorf("%s: reads %q, the caret at %+v", tc.name, out.Text(), at)
+		}
+	}
+	other, err := ParseLink("https://b.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := d.RenameLink(other, title, Pos{}); out.Text() != d.Text() {
+		t.Errorf("another link's title changes the text to %q", out.Text())
+	}
+	if d.Block(0).Spans[1] != shown {
+		t.Error("the document renamed changed too")
+	}
+}

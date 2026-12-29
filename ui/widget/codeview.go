@@ -656,13 +656,16 @@ func (c *CodeLines) Pan() int { return c.pan.x }
 
 func (c *CodeLines) px() float64 { return fontPx(c.style(c), c.sizePx) }
 
+// monospaceFamily is the generic family of text in columns.
+const monospaceFamily = "monospace"
+
 // monoFamily is the family code and terminals set in under v: the one
 // the stylesheet declares for the widget itself, else monospace.
 func monoFamily(v *style.Values) string {
 	if v.Declares(style.PropFontFamily) {
 		return v.FontFamily
 	}
-	return "monospace"
+	return monospaceFamily
 }
 
 // monoFace is monoFamily's face at weight and px, styled by the cascade;

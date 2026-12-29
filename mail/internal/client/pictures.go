@@ -144,7 +144,7 @@ func (m *composer) inline(more []*attached, inline func(a *attached) bool) ([]ri
 		}
 		a.file = false
 		out = append(out, richtext.PictureBlock(p))
-		m.showPixels(a)
+		m.showPixels(a, p)
 	}
 	return out, nil
 }
@@ -168,7 +168,7 @@ func (m *composer) showInText(a *attached) {
 		return
 	}
 	m.text.InsertPicture(p)
-	m.showPixels(a)
+	m.showPixels(a, p)
 	m.focus(m.text)
 }
 
@@ -189,9 +189,9 @@ func (m *composer) attachSelected() {
 }
 
 // showPixels decodes a's pixels away from the loop and shows them in
-// the text, which shows its name meanwhile and where they do not
+// the text as p, which shows its name meanwhile and where they do not
 // decode.
-func (m *composer) showPixels(a *attached) {
+func (m *composer) showPixels(a *attached, p richtext.Picture) {
 	shown, side, files, mail := *a, m.cfg.px(pictureSide), m.cfg.Files, m.cfg.Mail
 	off(m, func(ctx context.Context) (image.Image, error) {
 		data, err := shown.content(ctx, files, mail)
@@ -204,7 +204,7 @@ func (m *composer) showPixels(a *attached) {
 			m.cfg.Log.Printf("mail: show the picture %s: %v", shown.cid, err)
 			return
 		}
-		m.text.SetPictureImage(shown.cid, img)
+		m.text.SetPictureImage(p, img)
 	})
 }
 

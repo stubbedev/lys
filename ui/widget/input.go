@@ -1176,7 +1176,9 @@ func (r *Router) KeyAction(a KeyAction, mods Mods) {
 	target := r.keyboardTarget()
 	if o := contextMenuOpener(target); a == KeyContextMenu && o != nil {
 		at := Point{}
-		if b, ok := target.(Boundser); ok {
+		if p, ok := target.(ContextMenuPointer); ok {
+			at = p.ContextMenuPoint()
+		} else if b, ok := target.(Boundser); ok {
 			rect := b.Bounds()
 			at = Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
 		}
@@ -1220,6 +1222,12 @@ func (n *node) SetFocusOnClick(on bool) { n.setNoFocusOnClick(!on) }
 // menu opens, the pointer or the focused widget's center.
 type ContextMenuOpener interface {
 	OpenContextMenu(at Point)
+}
+
+// ContextMenuPointer is a widget the Menu key opens the context menu of at a
+// place of its own, as a caret, instead of its center.
+type ContextMenuPointer interface {
+	ContextMenuPoint() Point
 }
 
 // contextMenuOpener is w's or its nearest ancestor's context menu, nil

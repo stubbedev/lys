@@ -544,14 +544,20 @@ func (hs *harness) pickSource(t *testing.T, s Source) {
 	})
 }
 
+// layOut lays the window out as the frame after a change does; call it on the
+// loop.
+func (hs *harness) layOut() {
+	size := hs.c.root.Bounds()
+	if size.Empty() {
+		size = render.Rect{W: windowWidth, H: windowHeight}
+	}
+	widget.ArrangeOwn(hs.c.Root(), render.Rect{W: size.W, H: size.H})
+}
+
 func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 	hs.t.Helper()
 	hs.do(func() {
-		size := hs.c.root.Bounds()
-		if size.Empty() {
-			size = render.Rect{W: windowWidth, H: windowHeight}
-		}
-		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: size.W, H: size.H})
+		hs.layOut()
 		r := &widget.Router{Root: hs.c.Root()}
 		if focus != nil {
 			if err := r.SetFocus(focus); err != nil {

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -8,9 +9,9 @@ import (
 )
 
 // richEditor is an editor holding text, laid out w wide and focused.
-func richEditor(t *testing.T, text string, w int) (*RichEditor, *Router) {
+func blockEditor(t *testing.T, text string, w int) (*BlockEditor, *Router) {
 	t.Helper()
-	e := NewRichEditor(TextFace{Font: entryFace(t), Px: 14}, 0)
+	e := NewBlockEditor(TextFace{Font: entryFace(t), Px: 14}, 0)
 	e.SetText(text)
 	arrangeTree(t, e, w, 400)
 	r := &Router{Root: e}
@@ -26,14 +27,14 @@ func typeText(r *Router, s string) {
 	}
 }
 
-func relayoutEditor(t *testing.T, e *RichEditor, w int) {
+func relayoutEditor(t *testing.T, e *BlockEditor, w int) {
 	t.Helper()
 	SizeWithin(e, Size{W: w, H: 400})
 	e.Arrange(e.Bounds())
 }
 
 func TestTypingEditsTheDocumentAndUndoTakesTheRunBack(t *testing.T) {
-	e, r := richEditor(t, "", 300)
+	e, r := blockEditor(t, "", 300)
 	changes := 0
 	e.OnChanged = func() { changes++ }
 	typeText(r, "hello")
@@ -62,7 +63,7 @@ func TestTypingEditsTheDocumentAndUndoTakesTheRunBack(t *testing.T) {
 }
 
 func TestBoldWithNothingSelectedBoldsWhatIsTypedNext(t *testing.T) {
-	e, r := richEditor(t, "", 300)
+	e, r := blockEditor(t, "", 300)
 	typeText(r, "a")
 	e.ToggleMarks(richtext.Bold)
 	if !e.Marks().Has(richtext.Bold) {
@@ -79,7 +80,7 @@ func TestBoldWithNothingSelectedBoldsWhatIsTypedNext(t *testing.T) {
 }
 
 func TestFormattingASelectionIsOneStepOfTheHistory(t *testing.T) {
-	e, _ := richEditor(t, "one two", 300)
+	e, _ := blockEditor(t, "one two", 300)
 	e.Select(4, 7)
 	e.ToggleMarks(richtext.Italic)
 	if got := e.Document().MarksIn(richtext.Pos{Offset: 4}, richtext.Pos{Offset: 7}); got != richtext.Italic {
@@ -102,7 +103,7 @@ func TestFormattingASelectionIsOneStepOfTheHistory(t *testing.T) {
 }
 
 func TestEnterAndBackspaceInAList(t *testing.T) {
-	e, r := richEditor(t, "", 300)
+	e, r := blockEditor(t, "", 300)
 	e.ToggleKind(richtext.Numbered)
 	typeText(r, "one")
 	r.KeyAction(KeyEnter, 0)
@@ -114,7 +115,7 @@ func TestEnterAndBackspaceInAList(t *testing.T) {
 	if d.Len() != 3 || d.Block(1).Kind != richtext.Numbered || d.Block(2).Kind != richtext.Paragraph {
 		t.Fatalf("the list is %v %v %v", d.Block(0).Kind, d.Block(1).Kind, d.Block(2).Kind)
 	}
-	if got := e.rows[1].marker.Text(); got != "2." {
+	if got := e.places[1].row.bullet.Text(); got != "2." {
 		t.Errorf("the second item is marked %q, want 2.", got)
 	}
 	e.SetCaret(4)
@@ -125,7 +126,7 @@ func TestEnterAndBackspaceInAList(t *testing.T) {
 }
 
 func TestALinkIsSetOnTheSelectionOrInsertedAtTheCaret(t *testing.T) {
-	e, _ := richEditor(t, "see here", 300)
+	e, _ := blockEditor(t, "see here", 300)
 	l, err := richtext.ParseLink("example.org")
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +154,7 @@ func TestALinkIsSetOnTheSelectionOrInsertedAtTheCaret(t *testing.T) {
 }
 
 func TestTheCaretMovesByClusterWordRowAndBlock(t *testing.T) {
-	e, r := richEditor(t, "ab cd\nef", 300)
+	e, r := blockEditor(t, "ab cd\nef", 300)
 	e.SetCaret(0)
 	r.KeyAction(KeyRight, ModCtrl)
 	if e.caret != (richtext.Pos{Offset: 2}) {
@@ -184,9 +185,9 @@ func TestTheCaretMovesByClusterWordRowAndBlock(t *testing.T) {
 }
 
 func TestAWrappedLineMovesRowByRow(t *testing.T) {
-	e, r := richEditor(t, "alpha bravo charlie delta echo foxtrot golf hotel india", 120)
+	e, r := blockEditor(t, "alpha bravo charlie delta echo foxtrot golf hotel india", 120)
 	relayoutEditor(t, e, 120)
-	rows := len(e.rows[0].label.lines)
+	rows := len(shownText(e, 0).lines)
 	if rows < 3 {
 		t.Fatalf("the line wraps into %d rows, the test needs 3", rows)
 	}
@@ -195,8 +196,9 @@ func TestAWrappedLineMovesRowByRow(t *testing.T) {
 	if e.caret.Block != 0 || e.caret.Offset == 0 {
 		t.Fatalf("down inside a wrapped line lands at %+v", e.caret)
 	}
-	row, from, to := visualRowOf(e.rows[0], e.caret.Offset)
-	if row != 1 {
+	l := shownText(e, 0)
+	from, to := l.rowSpan(e.caret.Offset)
+	if row := l.rowOf(e.caret.Offset); row != 1 {
 		t.Errorf("down lands on row %d", row)
 	}
 	r.KeyAction(KeyEnd, 0)
@@ -207,15 +209,15 @@ func TestAWrappedLineMovesRowByRow(t *testing.T) {
 	if e.caret.Offset != from {
 		t.Errorf("home lands at %d, want the row's start %d", e.caret.Offset, from)
 	}
-	x, top, _ := e.caretGeom(e.rows[0], e.caret.Offset)
-	if lb := e.rows[0].label.Bounds(); x != lb.X || top <= lb.Y {
+	x, top, _ := l.caretAt(e.caret.Offset)
+	if lb := l.Bounds(); x != lb.X || top <= lb.Y {
 		t.Errorf("the caret at a second row's start stands at %d,%d in %+v", x, top, lb)
 	}
 }
 
 func TestAPressPlacesTheCaretAndADragSelects(t *testing.T) {
-	e, _ := richEditor(t, "first line\nsecond line", 300)
-	b0, b1 := e.rows[0].label.Bounds(), e.rows[1].label.Bounds()
+	e, _ := blockEditor(t, "first line\nsecond line", 300)
+	b0, b1 := shownText(e, 0).Bounds(), shownText(e, 1).Bounds()
 	e.PressAt(Point{X: b0.X + 1, Y: b0.Y + b0.H/2})
 	if e.caret != (richtext.Pos{}) {
 		t.Fatalf("a press at the first line's start puts the caret at %+v", e.caret)
@@ -231,13 +233,13 @@ func TestAPressPlacesTheCaretAndADragSelects(t *testing.T) {
 }
 
 func TestPastedHTMLKeepsItsFormattingAndTextPastesPlain(t *testing.T) {
-	e, _ := richEditor(t, "", 300)
-	if mimes := e.PasteMimes(); mimes[0] != mediatype.HTML {
-		t.Fatalf("the editor reads %v first, want HTML", mimes)
+	e, _ := blockEditor(t, "", 300)
+	if mimes := e.PasteMimes(); !slices.Equal(mimes[:2], []string{mediatype.Markdown, mediatype.HTML}) {
+		t.Fatalf("the editor reads %v first, want Markdown and HTML", mimes)
 	}
 	e.PasteContent(mediatype.HTML, []byte("<ul><li><b>bold</b> item</li></ul>"))
 	d := e.Document()
-	if d.Block(0).Kind != richtext.Paragraph || d.MarksIn(richtext.Pos{}, richtext.Pos{Offset: 4}) != richtext.Bold {
+	if d.Block(0).Kind != richtext.Bullet || d.MarksIn(richtext.Pos{}, richtext.Pos{Offset: 4}) != richtext.Bold {
 		t.Errorf("pasted HTML reads %+v", d.Block(0))
 	}
 	e.PasteContent(mediatype.UTF8Text, []byte("<b>x</b>"))
@@ -247,18 +249,18 @@ func TestPastedHTMLKeepsItsFormattingAndTextPastesPlain(t *testing.T) {
 }
 
 func TestComposingTextShowsAtTheCaretUntilCommitted(t *testing.T) {
-	e, _ := richEditor(t, "ab", 300)
+	e, _ := blockEditor(t, "ab", 300)
 	e.SetCaret(1)
 	e.IMEPreedit("xy", 2, 2)
-	if got := e.rows[0].label.Text(); got != "axyb" {
+	if got := shownText(e, 0).Text(); got != "axyb" {
 		t.Errorf("composing shows %q", got)
 	}
 	if e.Text() != "ab" {
 		t.Errorf("composing changed the text to %q", e.Text())
 	}
 	e.IMECommit("z")
-	if e.Text() != "azb" || e.rows[0].label.Text() != "azb" {
-		t.Errorf("the commit reads %q, shown %q", e.Text(), e.rows[0].label.Text())
+	if e.Text() != "azb" || shownText(e, 0).Text() != "azb" {
+		t.Errorf("the commit reads %q, shown %q", e.Text(), shownText(e, 0).Text())
 	}
 	if s, c, a := e.IMESurrounding(100); s != "azb" || c != 2 || a != 2 {
 		t.Errorf("the surrounding text is %q at %d,%d", s, c, a)
@@ -266,7 +268,7 @@ func TestComposingTextShowsAtTheCaretUntilCommitted(t *testing.T) {
 }
 
 func TestADisabledEditorTakesNoEdit(t *testing.T) {
-	e, r := richEditor(t, "x", 300)
+	e, r := blockEditor(t, "x", 300)
 	e.SetEnabled(false)
 	typeText(r, "y")
 	e.Insert("z")
@@ -278,29 +280,36 @@ func TestADisabledEditorTakesNoEdit(t *testing.T) {
 }
 
 func TestOnlyTheBlocksThatChangedAreLaidOutAgain(t *testing.T) {
-	e, r := richEditor(t, "a\nb\nc", 300)
-	first, last := e.rows[0].label, e.rows[2].label
+	e, r := blockEditor(t, "a\nb\nc", 300)
+	first, last := shownText(e, 0), shownText(e, 2)
 	e.SetCaret(2)
 	typeText(r, "x")
-	if e.rows[0].label != first || e.rows[2].label != last {
+	if shownText(e, 0) != first || shownText(e, 2) != last {
 		t.Error("typing in the middle line rebuilt the lines around it")
 	}
 	r.KeyAction(KeyEnter, 0)
-	if len(e.rows) != 4 || e.rows[0].label != first || e.rows[3].label != last {
+	if len(e.places) != 4 || shownText(e, 0) != first || shownText(e, 3) != last {
 		t.Error("breaking the middle line rebuilt the lines around it")
 	}
 }
 
 func TestBoldTextAndHeadingsSetInTheBoldWeight(t *testing.T) {
-	b := richtext.Block{Spans: []richtext.Span{{Text: "a"}, {Text: "b", Style: richtext.Style{Marks: richtext.Bold}}}}
-	runs := richRuns(b, nil, 0)
-	if len(runs) != 2 || runs[0].Style.Weight != 0 || runs[0].Style.Bold || runs[1].Style.Weight != weightBold || !runs[1].Style.Bold {
-		t.Errorf("a paragraph with bold text sets in %+v", runs)
-	}
-	b.Kind = richtext.Heading2
-	for _, r := range richRuns(b, nil, 0) {
-		if r.Style.Weight != weightBold || !r.Style.Bold {
-			t.Errorf("a heading's %q sets in %+v", r.Text, r.Style)
+	bold := richtext.Span{Text: "b", Style: richtext.Style{Marks: richtext.Bold}}
+	for _, tc := range []struct {
+		kind richtext.Kind
+		bold []bool
+	}{{richtext.Paragraph, []bool{false, true}}, {richtext.Heading2, []bool{true, true}}} {
+		e, _ := blockEditor(t, "", 300)
+		e.SetDocument(richtext.New(richtext.Block{Kind: tc.kind, Spans: []richtext.Span{{Text: "a"}, bold}}))
+		relayoutEditor(t, e, 300)
+		runs := shownText(e, 0).runs
+		if len(runs) != len(tc.bold) {
+			t.Fatalf("a block of kind %d sets in %+v", tc.kind, runs)
+		}
+		for i, r := range runs {
+			if r.Style.Bold != tc.bold[i] || (r.Style.Weight == weightBold) != tc.bold[i] {
+				t.Errorf("a block of kind %d sets %q in %+v", tc.kind, r.Text, r.Style)
+			}
 		}
 	}
 }

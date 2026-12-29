@@ -63,10 +63,13 @@ the window holding keyboard focus.
   `FocusBackward`). A focused `widget.TabTrapper` is asked first, with
   the direction, and keeps the focus when it takes the press: a
   `TextArea` indents on Tab and lets shift+Tab move focus, and a
-  message body steps through its links both ways.
-- A focused `widget.KeyTaker`, as a `TerminalView` is, reads each press
-  before the edits, Tab and the accelerators. What it takes goes no
-  further.
+  message body steps through its links both ways. A `BlockEditor` nests
+  a list item, or goes to a table's next cell.
+- A focused `widget.KeyTaker`, as a `TerminalView` or a `BlockEditor`
+  is, reads each press before the edits, Tab and the accelerators. What
+  it takes goes no further.
+- The Menu key opens a widget's context menu at its center, or where its
+  `widget.ContextMenuPointer` says: a `BlockEditor`'s at the caret.
 - shift+click and shift+arrows extend a selection in `Entry` and
   `TextArea`.
 

@@ -1,0 +1,597 @@
+package widget
+
+import (
+	"math"
+	"slices"
+	"strconv"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
+)
+
+// headingScales is how much larger than the text a heading of each level
+// sets.
+var headingScales = [richtext.HeadingLevels]float64{1.6, 1.4, 1.2, 1.1, 1, 1}
+
+// HeadingScale is how much larger than the text around it a heading of level,
+// from 1 to richtext.HeadingLevels, sets unless a stylesheet sizes it.
+func HeadingScale(level int) float64 { return headingScales[level-1] }
+
+// ListBullets are the marks of the items of a list without numbers, one a
+// depth, the first again after the last.
+var ListBullets = [...]string{"•", "◦", "▪"}
+
+// What a block's row measures in ems of the text: how far a list item, a
+// quote and a line of an outline of either stand in, how wide a quote's bar
+// is, and, in an editor of Markdown, how far a block stands from the one
+// before it.
+const (
+	blockIndentEms  = 2
+	blockQuoteEms   = 1
+	blockBarEms     = 1.0 / 7
+	blockRingEms    = 1.0 / 8
+	blockGapEms     = 0.7
+	blockItemGapEms = 0.2
+	blockHeadGapEms = 1.1
+	blockRulePadEms = 0.5
+)
+
+// blockRuleMin is the least width of a quote's bar, a picked picture's ring
+// and the caret rectangle the input method reads, at scale 1.
+const blockRuleMin = 2
+
+// blockQuoteAlpha is how strongly quoted text shows.
+const blockQuoteAlpha = 0.75
+
+// blockElement is the CSS element a block's row styles as.
+const blockElement = "block"
+
+// The classes of a block's row and its parts, for the stylesheet.
+const (
+	blockEditorClass = "blocks"
+	blockMarkerClass = "marker"
+	blockQuoteClass  = "quote"
+	blockCodeClass   = "code"
+	blockTableClass  = "table"
+	blockDoneClass   = "done"
+	blockSourceClass = "source"
+	blockCellClass   = "cell"
+	blockHeaderClass = "header"
+	blockLastClass   = "last"
+	blockFirstClass  = "first"
+)
+
+// composing is what of the caret shows in a block: the text an input method is
+// composing, at a rune of it, and the rune the caret stands before, -1 for a
+// caret elsewhere.
+type composing struct {
+	text  []rune
+	at    int
+	caret int
+}
+
+// from is c in a part of the block that starts at rune at of it.
+func (c composing) from(at int) composing {
+	c.at -= at
+	c.caret -= at
+	return c
+}
+
+func (c composing) on() bool { return c.text != nil }
+
+// blockBody shows the text of one block, whatever it lays it out as.
+type blockBody interface {
+	// widget is what the body shows by.
+	widget() Widget
+	// show lays b out, c spliced into its text.
+	show(b richtext.Block, c composing)
+	// caretAt is where a caret before rune at stands: its x, and its row's top
+	// and height. The runes of the composing text count.
+	caretAt(at int) (x, top, h int)
+	// runeAt is the rune nearest p.
+	runeAt(p Point) int
+	// rowSpan is where the row rune at stands on starts and ends.
+	rowSpan(at int) (start, end int)
+	// next is the rune nearest x a row under rune at, or above it for a dir
+	// of -1, false past the body's last or first.
+	next(at, dir, x int) (int, bool)
+	// mark shows the runes from from to to selected, none where they are one.
+	mark(from, to int)
+}
+
+// blockForm is what lays a block out.
+type blockForm uint8
+
+const (
+	formNone blockForm = iota
+	formText
+	formCode
+	formTable
+	formPicture
+	formRule
+)
+
+func formOf(b richtext.Block) blockForm {
+	switch b.Kind {
+	case richtext.Code, richtext.Source:
+		return formCode
+	case richtext.Table:
+		return formTable
+	case richtext.Rule:
+		return formRule
+	}
+	if _, ok := b.Picture(); ok {
+		return formPicture
+	}
+	return formText
+}
+
+// blockPlace is where a block of the document stands: its row is built once a
+// layout reaches it.
+type blockPlace struct {
+	*Deferred
+	block richtext.Block
+	// number is a Numbered item's number, lead how far the block stands from
+	// the one before it.
+	number, lead int
+	// quoted is how many of the quotes the block lies in the one before it
+	// lies in too.
+	quoted int
+	row    *blockRow
+	// text is the block's text once something asked for it.
+	text []rune
+}
+
+// runes is the text of the place's block.
+func (p *blockPlace) runes() []rune {
+	if p.text == nil {
+		p.text = []rune(p.block.Text())
+	}
+	return p.text
+}
+
+// blockRow is a block on show: a bar for each quote it lies in, its marker
+// where it is a list item, and its body.
+type blockRow struct {
+	composite
+	e     *BlockEditor
+	place *blockPlace
+	line  *Box
+	// bullet is the marker of an item, check that of a task.
+	bullet *Label
+	check  *CheckButton
+	marker *Box
+	form   blockForm
+	body   blockBody
+	// picked reports a picture or a rule selected.
+	picked bool
+	// sel fills a rule selected.
+	sel *TextSelection
+}
+
+func (e *BlockEditor) newRow(p *blockPlace) *blockRow {
+	r := &blockRow{e: e, place: p, line: NewBox(Row, e.ems(blockIndentEms/4.0), 0)}
+	r.initComposite(r, r.line)
+	r.boxed = true
+	r.sel = NewTextSelection(r)
+	r.show(e.composingIn(slices.Index(e.places, p)))
+	return r
+}
+
+func (r *blockRow) elementName() (Widget, string) { return r, blockElement }
+
+// Role implements Roleer.
+func (r *blockRow) Role() Role {
+	switch {
+	case r.place.block.Kind.Level() > 0:
+		return RoleHeading
+	case r.place.block.Kind.Item():
+		return RoleListItem
+	}
+	return RoleParagraph
+}
+
+// AccessibleLevel is the level of a heading, 0 for any other block.
+func (r *blockRow) AccessibleLevel() int { return r.place.block.Kind.Level() }
+
+// ems is n ems of the editor's text in pixels.
+func (e *BlockEditor) ems(n float64) int { return int(math.Round(e.face.Px * n)) }
+
+// show lays the row's block out with the composing text c in it.
+func (r *blockRow) show(c composing) {
+	b := r.place.block
+	r.showMarker(b)
+	if f := formOf(b); f != r.form {
+		if r.body != nil {
+			r.line.Remove(r.body.widget())
+		}
+		r.form, r.body, r.picked = f, r.newBody(f), false
+		r.line.AppendAligned(r.body.widget(), true, AlignStart)
+	}
+	r.body.show(b, c)
+	r.SetClass(css.Heading, b.Kind.Level() > 0)
+	r.SetClass(blockQuoteClass, b.Quotes > 0)
+	r.SetClass(blockDoneClass, b.Done)
+	r.settle()
+}
+
+// settle takes what the blocks before it make of the row's block: its number
+// and its distance from them.
+func (r *blockRow) settle() {
+	p := r.place
+	if p.block.Kind == richtext.Numbered {
+		r.bullet.SetText(strconv.Itoa(p.number) + ".")
+	}
+	if t, ok := r.body.(*textBody); ok && p.block.Kind == richtext.Task {
+		lineH, _ := t.label.lineBox()
+		r.marker.SetPadding(render.Insets{Top: max(0, (lineH-r.check.Measure(Column, Unknown).Nat+1)/2)})
+	} else if r.marker != nil {
+		r.marker.SetPadding(render.Insets{})
+	}
+	r.line.SetPadding(render.Insets{
+		Top:  p.lead,
+		Left: p.block.Quotes*r.e.ems(blockQuoteEms) + p.block.Depth*r.e.ems(blockIndentEms),
+	})
+}
+
+// showMarker shows what marks b as an item of a list, nothing for a block that
+// is none.
+func (r *blockRow) showMarker(b richtext.Block) {
+	if !b.Kind.Item() {
+		if r.marker != nil {
+			r.marker.SetVisible(false)
+		}
+		return
+	}
+	if r.marker == nil {
+		width := r.e.ems(blockIndentEms) - r.e.ems(blockIndentEms/4.0)
+		r.bullet = NewLabel(r.e.face, "", r.e.color)
+		r.bullet.AddClass(blockMarkerClass)
+		r.bullet.SetAlignment(render.AlignEnd)
+		r.check = NewCheckButton(false)
+		r.check.SetFocusOnClick(false)
+		r.check.OnChanged = func(bool) { r.e.toggleDone(r.place) }
+		r.marker = NewBox(Column, 0, 0)
+		r.marker.SetSizeRequest(width, 0)
+		r.marker.Append(r.bullet, false)
+		r.marker.AppendAligned(r.check, false, AlignEnd)
+		r.line.InsertAligned(0, r.marker, false, AlignStart)
+	}
+	r.marker.SetVisible(true)
+	task := b.Kind == richtext.Task
+	r.bullet.SetVisible(!task)
+	r.check.SetVisible(task)
+	switch b.Kind {
+	case richtext.Bullet:
+		r.bullet.SetText(ListBullets[b.Depth%len(ListBullets)])
+	case richtext.Task:
+		r.check.SetAccessibleName(b.Text())
+		if r.check.Checked() != b.Done {
+			told := r.check.OnChanged
+			r.check.OnChanged = nil
+			r.check.SetChecked(b.Done)
+			r.check.OnChanged = told
+		}
+	}
+}
+
+func (r *blockRow) newBody(f blockForm) blockBody {
+	switch f {
+	case formCode:
+		return newCodeBody(r.e)
+	case formTable:
+		return newTableBody(r.e)
+	case formPicture:
+		return &objectBody{row: r, picture: newBlockPicture(r.e)}
+	case formRule:
+		return &objectBody{row: r, rule: newBlockRule(r.e)}
+	}
+	return newTextBody(r.e)
+}
+
+// Paint draws the row, a bar beside it for each quote it lies in, a ring round
+// a picture selected and a fill under a rule selected.
+func (r *blockRow) Paint(cv *render.Canvas) {
+	object, _ := r.body.(*objectBody)
+	if r.picked && object.rule != nil {
+		fill, _ := r.sel.Colors()
+		cv.FillRect(object.drawn(), fill)
+	}
+	r.composite.Paint(cv)
+	th, e := Current(), r.e
+	for i := range r.place.block.Quotes {
+		top := r.bounds.Y
+		if i >= r.place.quoted {
+			top += r.place.lead
+		}
+		cv.FillRect(render.Rect{X: r.bounds.X + i*e.ems(blockQuoteEms), Y: top, W: max(th.Px(blockRuleMin), e.ems(blockBarEms)), H: r.bounds.Y + r.bounds.H - top}, th.Border)
+	}
+	if r.picked && object.picture != nil {
+		cv.RoundedBorder(object.drawn(), render.Corners{}, render.UniformInsets(max(th.Px(blockRuleMin), e.ems(blockRingEms))), th.Accent)
+	}
+}
+
+// textBody is a block of text as a label wraps it.
+type textBody struct {
+	e     *BlockEditor
+	label *RichLabel
+}
+
+func newTextBody(e *BlockEditor) *textBody { return &textBody{e: e, label: e.newText()} }
+
+// newText is an empty label for text of the document.
+func (e *BlockEditor) newText() *RichLabel {
+	l := NewRichLabel(e.face, "", e.color)
+	l.SetWrap(true)
+	if e.variants != nil {
+		l.SetVariants(e.variants)
+	}
+	return l
+}
+
+func (t *textBody) widget() Widget { return t.label }
+
+func (t *textBody) show(b richtext.Block, c composing) {
+	base := TextStyle{}
+	if level := b.Kind.Level(); level > 0 {
+		base = withWeight(TextStyle{Scale: HeadingScale(level)}, weightBold)
+	}
+	if b.Quotes > 0 || b.Done {
+		base.Alpha = blockQuoteAlpha
+	}
+	base.Strikethrough = b.Done
+	t.label.SetRuns(t.e.runs(b.Spans, base, c))
+}
+
+func (t *textBody) caretAt(at int) (x, top, h int)  { return t.label.caretAt(at) }
+func (t *textBody) runeAt(p Point) int              { return t.label.runeNear(p) }
+func (t *textBody) rowSpan(at int) (start, end int) { return t.label.rowSpan(at) }
+func (t *textBody) mark(from, to int)               { markLabel(t.label, from, to) }
+
+func (t *textBody) next(at, dir, x int) (int, bool) { return t.label.runeInRow(at, dir, x) }
+
+func markLabel(l *RichLabel, from, to int) {
+	if from >= to {
+		l.ClearSelection()
+		return
+	}
+	l.SetSelection(from, to)
+}
+
+// runs are spans as a label sets them over base, misspelled words underlined
+// and the text c composes spliced in.
+func (e *BlockEditor) runs(spans []richtext.Span, base TextStyle, c composing) []MarkupRun {
+	runs := make([]MarkupRun, 0, len(spans)+2)
+	wrong := e.misspelled(spans, c)
+	accent := Current().Accent
+	composed := func() {
+		st := base
+		st.Underline = true
+		runs = append(runs, MarkupRun{Text: string(c.text), Style: st})
+		c.text = nil
+	}
+	off := 0
+	for _, sp := range spans {
+		st := blockSpanStyle(sp.Style, base, accent)
+		rs := []rune(sp.Text)
+		for from := 0; from < len(rs); {
+			at := off + from
+			if c.on() && c.at == at {
+				composed()
+			}
+			to, bad := len(rs), false
+			if c.on() && c.at > at {
+				to = min(to, c.at-off)
+			}
+			for _, w := range wrong {
+				switch {
+				case w.End <= at:
+				case w.Start > at:
+					to = min(to, w.Start-off)
+				default:
+					bad, to = true, min(to, w.End-off)
+				}
+			}
+			run := MarkupRun{Text: string(rs[from:to]), Style: st}
+			if bad {
+				run.Style.Underline, run.Style.UnderlineStyle, run.Style.UnderlineColor = true, render.DecorationWavy, Current().Destructive
+			}
+			runs = append(runs, run)
+			from = to
+		}
+		off += len(rs)
+	}
+	if c.on() {
+		composed()
+	}
+	return runs
+}
+
+// blockSpanStyle is st over base, links in accent.
+func blockSpanStyle(st richtext.Style, base TextStyle, accent render.Color) TextStyle {
+	if st.Marks.Has(richtext.Bold) {
+		base = withWeight(base, weightBold)
+	}
+	base.Italic = st.Marks.Has(richtext.Italic)
+	base.Underline = st.Marks.Has(richtext.Underline)
+	base.Strikethrough = base.Strikethrough || st.Marks.Has(richtext.Strike)
+	if st.Marks.Has(richtext.Monospace) {
+		base.Family = monospaceFamily
+		base.Background = Current().Muted
+	}
+	if !st.Link.IsZero() {
+		base.Href, base.Color = st.Link.String(), accent
+	}
+	return base
+}
+
+// codeBody is code, or text the editor keeps as it is written, on a plate of
+// its own in the monospaced face.
+type codeBody struct {
+	textBody
+	plate *Box
+}
+
+func newCodeBody(e *BlockEditor) *codeBody {
+	c := &codeBody{e: e, label: e.newText(), plate: NewBox(Column, 0, 0)}
+	c.plate.AddClass(blockCodeClass)
+	c.plate.Append(c.label, false)
+	return c
+}
+
+func (c *codeBody) widget() Widget { return c.plate }
+
+// show lays the lines of b out, highlighted as its language is.
+func (c *codeBody) show(b richtext.Block, comp composing) {
+	c.plate.SetClass(blockSourceClass, b.Kind == richtext.Source)
+	c.label.SetRuns(c.runs(b, comp))
+}
+
+// runs are the runes of code as the label shows them, one for one: its lines
+// broken by line breaks, a tab a space as wide as the way to its stop.
+func (c *codeBody) runs(b richtext.Block, comp composing) []MarkupRun {
+	text := []rune(b.Text())
+	styles := c.styles(b, text)
+	composed := TextStyle{Underline: true}
+	cell := c.label.faceFor(TextStyle{}).Shape("0", c.label.px()).Advance()
+	var runs []MarkupRun
+	var held []rune
+	var style TextStyle
+	put := func(st TextStyle, rs ...rune) {
+		if st != style && len(held) > 0 {
+			runs = append(runs, MarkupRun{Text: string(held), Style: style})
+			held = held[:0]
+		}
+		held, style = append(held, rs...), st
+	}
+	col := 0
+	for i, r := range text {
+		if comp.on() && comp.at == i {
+			put(composed, comp.text...)
+			col += len(comp.text)
+		}
+		switch r {
+		case '\n':
+			put(TextStyle{}, richtext.LineBreak)
+			col = 0
+		case '\t':
+			width := CodeTabWidth - col%CodeTabWidth
+			st := styles[i]
+			st.LetterSpacing = float64(width-1) * cell
+			put(st, ' ')
+			col += width
+		default:
+			put(styles[i], r)
+			col++
+		}
+	}
+	if comp.on() && comp.at >= len(text) {
+		put(composed, comp.text...)
+	}
+	return append(runs, MarkupRun{Text: string(held), Style: style})
+}
+
+// styles are the styles of the runes of text, b's, as its language colours
+// them.
+func (c *codeBody) styles(b richtext.Block, text []rune) []TextStyle {
+	styles := make([]TextStyle, len(text))
+	if b.Kind != richtext.Code || c.e.code.Lookup == nil {
+		return styles
+	}
+	highlighter, ok := c.e.code.Lookup(b.Language)
+	if !ok {
+		return styles
+	}
+	scheme := c.e.code.Scheme(Current())
+	state, off := 0, 0
+	for _, line := range splitRunes(text, '\n') {
+		var spans []TextSpan
+		spans, state = highlighter.Highlight(line, state)
+		for _, sp := range spans {
+			look, ok := scheme.Style(sp.Class)
+			if !ok {
+				continue
+			}
+			st := TextStyle{Color: look.Color, Background: look.Background, Italic: look.Italic}
+			if look.Bold {
+				st = withWeight(st, weightBold)
+			}
+			for k := max(sp.Start, 0); k < min(sp.End, len(line)); k++ {
+				styles[off+k] = st
+			}
+		}
+		off += len(line) + 1
+	}
+	return styles
+}
+
+// splitRunes is rs cut at every sep.
+func splitRunes(rs []rune, sep rune) [][]rune {
+	var out [][]rune
+	for {
+		i := slices.Index(rs, sep)
+		if i < 0 {
+			return append(out, rs)
+		}
+		out, rs = append(out, rs[:i]), rs[i+1:]
+	}
+}
+
+// objectBody is a block of one rune, a picture or a rule: a caret stands
+// before or after it.
+type objectBody struct {
+	row     *blockRow
+	picture *blockPicture
+	rule    *Box
+}
+
+func newBlockRule(e *BlockEditor) *Box {
+	b := NewBox(Column, 0, 0).Append(NewSeparator(Horizontal), false)
+	b.SetPadding(render.Insets{Top: e.ems(blockRulePadEms), Bottom: e.ems(blockRulePadEms)})
+	return b
+}
+
+func (o *objectBody) widget() Widget {
+	if o.picture != nil {
+		return o.picture
+	}
+	return o.rule
+}
+
+func (o *objectBody) show(b richtext.Block, _ composing) {
+	if p, ok := b.Picture(); ok {
+		o.picture.show(p)
+	}
+}
+
+// drawn is where the object shows.
+func (o *objectBody) drawn() render.Rect {
+	if o.picture != nil {
+		return o.picture.drawn()
+	}
+	return o.rule.Bounds()
+}
+
+func (o *objectBody) caretAt(at int) (x, top, h int) {
+	b := o.drawn()
+	return b.X + min(at, 1)*b.W, b.Y, b.H
+}
+
+func (o *objectBody) runeAt(p Point) int {
+	if b := o.drawn(); p.X >= b.X+b.W/2 {
+		return 1
+	}
+	return 0
+}
+
+func (o *objectBody) rowSpan(int) (start, end int) { return 0, 1 }
+
+func (o *objectBody) next(int, int, int) (int, bool) { return 0, false }
+
+func (o *objectBody) mark(from, to int) {
+	if picked := from < to; picked != o.row.picked {
+		o.row.picked = picked
+		o.row.Invalidate()
+	}
+}

@@ -119,6 +119,7 @@ func TestAPictureDroppedOnTheTextGoesInItAndShowsDrawnNotListed(t *testing.T) {
 		t.Errorf("a picture in the text is listed among the attachments %q", got)
 	}
 	hs.run(func() {
+		hs.layOut()
 		if len(treetest.All[*widget.Image](m.text)) != 1 {
 			t.Error("the picture in the text shows no pixels")
 		}

@@ -625,6 +625,8 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 // rowEndRunes are the runes a break swallows.
 const rowEndRunes = " \t" + string(richtext.LineBreak)
 
+func isRowEnd(r rune) bool { return strings.ContainsRune(rowEndRunes, r) }
+
 // trimRowEnd drops the spaces a row ends with, which a break swallows.
 func trimRowEnd(row []MarkupRun) []MarkupRun {
 	for len(row) > 0 {
@@ -990,6 +992,10 @@ func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64,
 		}
 		if r.style.Strikethrough {
 			deco.Lines |= render.LineThrough
+		}
+		if r.style.Underline && r.style.UnderlineColor != 0 {
+			r.sh.DrawDecoration(cv, dx, y, render.Decoration{Lines: render.Underline, Style: deco.Style, Color: r.style.UnderlineColor}, col)
+			deco.Lines &^= render.Underline
 		}
 		r.sh.DrawDecoration(cv, dx, y, deco, col)
 		x += r.sh.Advance()

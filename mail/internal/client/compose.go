@@ -282,7 +282,7 @@ type composer struct {
 	to         *recipientField
 	cc, bcc    optional
 	subject    *widget.Entry
-	text       *widget.RichEditor
+	text       *widget.BlockEditor
 	textPane   *textDrop
 	format     *formatting
 	files      *widget.Box
@@ -465,7 +465,7 @@ func (m *composer) open(p prepared) {
 		m.mark()
 		m.heading.SetText(m.title())
 	}
-	m.text = widget.NewRichEditor(body, 0)
+	m.text = widget.NewBlockEditor(body, 0)
 	m.text.SetVariants(m.variants())
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetDocument(p.doc)
@@ -524,9 +524,9 @@ func (m *composer) open(p prepared) {
 	}
 	m.root.Append(m.footer(), false)
 	m.relistFiles()
-	for _, a := range m.attached {
-		if slices.Contains(m.shown, a.cid) {
-			m.showPixels(a)
+	for _, p := range m.text.Document().Pictures() {
+		if a := m.holding(p.ID()); a != nil {
+			m.showPixels(a, p)
 		}
 	}
 	m.syncFormat()

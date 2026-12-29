@@ -210,7 +210,7 @@ type composeView struct {
 	to, cc  *recipientField
 	bcc     *recipientField
 	subject *widget.Entry
-	text    *widget.RichEditor
+	text    *widget.BlockEditor
 	pane    *widget.Scroll
 	heading *widget.Label
 }

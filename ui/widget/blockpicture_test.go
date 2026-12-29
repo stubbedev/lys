@@ -18,11 +18,11 @@ func editorPicture(t *testing.T, id string) richtext.Picture {
 
 // pictureEditor is an editor holding "ab", a picture of w x h pixels,
 // and "cd", laid out 300 wide.
-func pictureEditor(t *testing.T, w, h int) (*RichEditor, *Router, richtext.Picture) {
+func pictureEditor(t *testing.T, w, h int) (*BlockEditor, *Router, richtext.Picture) {
 	t.Helper()
-	e, r := richEditor(t, "ab\ncd", 300)
+	e, r := blockEditor(t, "ab\ncd", 300)
 	cat := editorPicture(t, "cat@x")
-	e.SetPictureImage(cat.ID(), image.NewRGBA(image.Rect(0, 0, w, h)))
+	e.SetPictureImage(cat, image.NewRGBA(image.Rect(0, 0, w, h)))
 	e.SetCaret(2)
 	e.InsertPicture(cat)
 	relayoutEditor(t, e, 300)
@@ -43,12 +43,12 @@ func TestAPictureShowsScaledIntoTheTextKeepingItsAspectAndAMostHeight(t *testing
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e, _, _ := pictureEditor(t, c.w, c.h)
-			pic := e.rows[1].picture
+			pic := shownPicture(e, 1)
 			if pic == nil {
 				t.Fatal("the picture's line shows no picture")
 			}
-			got, text := pic.drawn(), e.rows[0].label.Bounds()
-			most := int(e.face.Px * richPictureEms)
+			got, text := pic.drawn(), shownText(e, 0).Bounds()
+			most := int(e.face.Px * blockPictureEms)
 			switch {
 			case c.wantW > 0 && (got.W != c.wantW || got.H != c.wantH):
 				t.Errorf("a %dx%d picture shows %dx%d, want its own size", c.w, c.h, got.W, got.H)
@@ -70,20 +70,20 @@ func TestAPictureShowsScaledIntoTheTextKeepingItsAspectAndAMostHeight(t *testing
 }
 
 func TestAPictureWithoutPixelsShowsItsNameAndTakesThemLater(t *testing.T) {
-	e, _ := richEditor(t, "", 300)
+	e, _ := blockEditor(t, "", 300)
 	cat := editorPicture(t, "cat@x")
 	e.InsertPicture(cat)
 	relayoutEditor(t, e, 300)
-	pic := e.rows[0].picture
+	pic := shownPicture(e, 0)
 	if pic.shown != nil || pic.name.Text() != "cat@x.png" {
 		t.Fatalf("a picture without pixels shows %v, named %q", pic.shown, pic.name.Text())
 	}
-	e.SetPictureImage(cat.ID(), image.NewRGBA(image.Rect(0, 0, 30, 10)))
+	e.SetPictureImage(cat, image.NewRGBA(image.Rect(0, 0, 30, 10)))
 	relayoutEditor(t, e, 300)
 	if b := pic.drawn(); pic.shown == nil || b.W != 30 || b.H != 10 {
 		t.Errorf("the pixels handed over show at %+v", b)
 	}
-	e.SetPictureImage(cat.ID(), nil)
+	e.SetPictureImage(cat, nil)
 	if pic.shown != nil {
 		t.Error("the pixels taken back still show")
 	}
@@ -91,7 +91,7 @@ func TestAPictureWithoutPixelsShowsItsNameAndTakesThemLater(t *testing.T) {
 
 func TestAPressOnAPictureSelectsItAndDeleteTakesItWholeAndUndoBringsItBack(t *testing.T) {
 	e, r, cat := pictureEditor(t, 40, 20)
-	d := e.rows[1].picture.drawn()
+	d := shownPicture(e, 1).drawn()
 	e.PressAt(Point{X: d.X + 2, Y: d.Y + 2})
 	b, _ := e.Selection()
 	if got, ok := e.SelectedPicture(); !ok || got != cat || b != (richtext.Pos{Block: 1}) {
@@ -157,7 +157,7 @@ func TestRemovePicturesTakesThemOutAsOneStepAndSelectedPictureIsOnlyAWholePictur
 
 func TestAPressBesideAPictureOrCaretToPutsTheCaretAtItsSide(t *testing.T) {
 	e, _, _ := pictureEditor(t, 40, 20)
-	d := e.rows[1].picture.drawn()
+	d := shownPicture(e, 1).drawn()
 	e.PressAt(Point{X: d.X + d.W + 50, Y: d.Y + 2})
 	if start, end := e.Selection(); start != end || start != (richtext.Pos{Block: 1, Offset: 1}) {
 		t.Errorf("a press right of the picture selects %+v to %+v, want the caret after it", start, end)

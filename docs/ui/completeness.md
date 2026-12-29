@@ -41,6 +41,7 @@ Screenshots: [Widgets](widgets.md).
 | Entry, PasswordEntry, SearchEntry, EditableLabel | `Entry` (selection, clipboard, IME, `EchoPassword`/`EchoNone`), `SearchEntry`, `SearchBar`, `ComboEntry` + completion, `EditableLabel` |
 | undo/redo | bounded coalescing stack shared by `Entry` and `TextArea` |
 | TextView, SourceView | `TextArea` (soft wrap, Tab trap), code view (line numbers, highlighters, auto-indent); `highlight`: TOML, Go, JSON, YAML, Markdown, Adwaita schemes |
+| a document of blocks (Notion, GNOME Notes) | `BlockEditor` over `ui/widget/richtext`, which reads and writes Markdown: headings, nested lists, tasks, tables, code, quotes, pictures, rules; typed Markdown formats, a bar over the selection, completion for `/`, `@` or any mark, spelling and code colours by injection |
 | a diff view (Meld, GitHub) | `DiffView` over `lib/diff`: stacked or side by side, folded context, changed words, actions per hunk |
 | a transcript whose steps open (`<details>`) | `ui/document` sections with a `Summary`: a line that folds the rest, by pointer or keyboard, kept over an `Update` |
 | VTE's Terminal | `TerminalView` over `lib/vt`: `Write` or `Attach` a stream, scrollback, selection, mouse modes, links; it starts no program itself |

@@ -33,6 +33,8 @@ type TextStyle struct {
 	// the underline's line (double, or wavy for Pango's error).
 	Underline, Strikethrough bool
 	UnderlineStyle           render.DecorationStyle
+	// UnderlineColor is the underline's color, zero the run's.
+	UnderlineColor render.Color
 	// Color overrides the label color while non-zero. Premultiplied,
 	// like every render.Color.
 	Color render.Color

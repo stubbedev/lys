@@ -1130,6 +1130,221 @@ func BarSeparator() *BarSeparatorBuilder {
 	return b
 }
 
+// BlockEditorBuilder builds a widget.BlockEditor.
+type BlockEditorBuilder struct {
+	base[*widget.BlockEditor, *BlockEditorBuilder]
+	face render.Font
+	size float64
+	ink  render.Color
+}
+
+// BlockEditor builds a widget.BlockEditor with widget.NewBlockEditor.
+func BlockEditor() *BlockEditorBuilder {
+	b := &BlockEditorBuilder{}
+	b.init(b, func(s *Scope) *widget.BlockEditor {
+		return widget.NewBlockEditor(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink))
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *BlockEditorBuilder) Font(tf widget.TextFace) *BlockEditorBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Ink overrides the environment's text color for this widget.
+func (b *BlockEditorBuilder) Ink(c render.Color) *BlockEditorBuilder {
+	b.ink = c
+	return b
+}
+
+// Insert calls (*widget.BlockEditor).Insert.
+func (b *BlockEditorBuilder) Insert(text string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.Insert(text) })
+	return b
+}
+
+// InsertDocument calls (*widget.BlockEditor).InsertDocument.
+func (b *BlockEditorBuilder) InsertDocument(frag richtext.Doc) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.InsertDocument(frag) })
+	return b
+}
+
+// InsertLink calls (*widget.BlockEditor).InsertLink.
+func (b *BlockEditorBuilder) InsertLink(l richtext.Link, text string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.InsertLink(l, text) })
+	return b
+}
+
+// InsertPicture calls (*widget.BlockEditor).InsertPicture.
+func (b *BlockEditorBuilder) InsertPicture(p richtext.Picture) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.InsertPicture(p) })
+	return b
+}
+
+// Caret calls (*widget.BlockEditor).SetCaret.
+func (b *BlockEditorBuilder) Caret(offset int) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetCaret(offset) })
+	return b
+}
+
+// WatchCaret re-applies SetCaret with get's value after every update.
+func (b *BlockEditorBuilder) WatchCaret(get func() int) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetCaret(get()) })
+	return b
+}
+
+// Code calls (*widget.BlockEditor).SetCode.
+func (b *BlockEditorBuilder) Code(look widget.CodeLook) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetCode(look) })
+	return b
+}
+
+// WatchCode re-applies SetCode with get's value after every update.
+func (b *BlockEditorBuilder) WatchCode(get func() widget.CodeLook) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetCode(get()) })
+	return b
+}
+
+// Completions calls (*widget.BlockEditor).SetCompletions.
+func (b *BlockEditorBuilder) Completions(cs ...widget.BlockCompletion) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetCompletions(cs...) })
+	return b
+}
+
+// Document calls (*widget.BlockEditor).SetDocument.
+func (b *BlockEditorBuilder) Document(d richtext.Doc) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetDocument(d) })
+	return b
+}
+
+// WatchDocument re-applies SetDocument with get's value after every update.
+func (b *BlockEditorBuilder) WatchDocument(get func() richtext.Doc) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetDocument(get()) })
+	return b
+}
+
+// Link calls (*widget.BlockEditor).SetLink.
+func (b *BlockEditorBuilder) Link(l richtext.Link) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetLink(l) })
+	return b
+}
+
+// WatchLink re-applies SetLink with get's value after every update.
+func (b *BlockEditorBuilder) WatchLink(get func() richtext.Link) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetLink(get()) })
+	return b
+}
+
+// LinkText calls (*widget.BlockEditor).SetLinkText.
+func (b *BlockEditorBuilder) LinkText(l richtext.Link, text string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetLinkText(l, text) })
+	return b
+}
+
+// Markdown calls (*widget.BlockEditor).SetMarkdown.
+func (b *BlockEditorBuilder) Markdown(on bool) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetMarkdown(on) })
+	return b
+}
+
+// WatchMarkdown re-applies SetMarkdown with get's value after every update.
+func (b *BlockEditorBuilder) WatchMarkdown(get func() bool) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetMarkdown(get()) })
+	return b
+}
+
+// PictureImage calls (*widget.BlockEditor).SetPictureImage.
+func (b *BlockEditorBuilder) PictureImage(p richtext.Picture, img image.Image) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetPictureImage(p, img) })
+	return b
+}
+
+// Spelling calls (*widget.BlockEditor).SetSpelling.
+func (b *BlockEditorBuilder) Spelling(c widget.SpellChecker) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetSpelling(c) })
+	return b
+}
+
+// WatchSpelling re-applies SetSpelling with get's value after every update.
+func (b *BlockEditorBuilder) WatchSpelling(get func() widget.SpellChecker) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetSpelling(get()) })
+	return b
+}
+
+// Text calls (*widget.BlockEditor).SetText.
+func (b *BlockEditorBuilder) Text(text string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetText(text) })
+	return b
+}
+
+// WatchText re-applies SetText with get's value after every update.
+func (b *BlockEditorBuilder) WatchText(get func() string) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetText(get()) })
+	return b
+}
+
+// Variants calls (*widget.BlockEditor).SetVariants.
+func (b *BlockEditorBuilder) Variants(v widget.VariantFunc) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetVariants(v) })
+	return b
+}
+
+// WatchVariants re-applies SetVariants with get's value after every update.
+func (b *BlockEditorBuilder) WatchVariants(get func() widget.VariantFunc) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetVariants(get()) })
+	return b
+}
+
+// Words calls (*widget.BlockEditor).SetWords.
+func (b *BlockEditorBuilder) Words(words func(widget.BlockWord) string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetWords(words) })
+	return b
+}
+
+// OnChanged sets the widget's OnChanged field.
+func (b *BlockEditorBuilder) OnChanged(fn func()) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnChanged = fn })
+	return b
+}
+
+// OnSelectionChanged sets the widget's OnSelectionChanged field.
+func (b *BlockEditorBuilder) OnSelectionChanged(fn func()) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnSelectionChanged = fn })
+	return b
+}
+
+// OnPictureShown sets the widget's OnPictureShown field.
+func (b *BlockEditorBuilder) OnPictureShown(fn func(richtext.Picture)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnPictureShown = fn })
+	return b
+}
+
+// OnPastePicture sets the widget's OnPastePicture field.
+func (b *BlockEditorBuilder) OnPastePicture(fn func(mime string, data []byte)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnPastePicture = fn })
+	return b
+}
+
+// OnPasteLink sets the widget's OnPasteLink field.
+func (b *BlockEditorBuilder) OnPasteLink(fn func(richtext.Link)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnPasteLink = fn })
+	return b
+}
+
+// OnOpenLink sets the widget's OnOpenLink field.
+func (b *BlockEditorBuilder) OnOpenLink(fn func(richtext.Link)) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnOpenLink = fn })
+	return b
+}
+
+// OnAskLink sets the widget's OnAskLink field.
+func (b *BlockEditorBuilder) OnAskLink(fn func()) *BlockEditorBuilder {
+	b.do(func(_ *Scope, w *widget.BlockEditor) { w.OnAskLink = fn })
+	return b
+}
+
 // BoxBuilder builds a widget.Box.
 type BoxBuilder struct {
 	base[*widget.Box, *BoxBuilder]
@@ -7559,131 +7774,6 @@ func (b *RevealerBuilder) Transition(t widget.RevealTransition) *RevealerBuilder
 // WatchTransition re-applies SetTransition with get's value after every update.
 func (b *RevealerBuilder) WatchTransition(get func() widget.RevealTransition) *RevealerBuilder {
 	b.watch(func(w *widget.Revealer) { w.SetTransition(get()) })
-	return b
-}
-
-// RichEditorBuilder builds a widget.RichEditor.
-type RichEditorBuilder struct {
-	base[*widget.RichEditor, *RichEditorBuilder]
-	face render.Font
-	size float64
-	ink  render.Color
-}
-
-// RichEditor builds a widget.RichEditor with widget.NewRichEditor.
-func RichEditor() *RichEditorBuilder {
-	b := &RichEditorBuilder{}
-	b.init(b, func(s *Scope) *widget.RichEditor {
-		return widget.NewRichEditor(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink))
-	})
-	return b
-}
-
-// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *RichEditorBuilder) Font(tf widget.TextFace) *RichEditorBuilder {
-	b.face, b.size = tf.Font, tf.Px
-	return b
-}
-
-// Ink overrides the environment's text color for this widget.
-func (b *RichEditorBuilder) Ink(c render.Color) *RichEditorBuilder {
-	b.ink = c
-	return b
-}
-
-// Insert calls (*widget.RichEditor).Insert.
-func (b *RichEditorBuilder) Insert(text string) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.Insert(text) })
-	return b
-}
-
-// InsertDocument calls (*widget.RichEditor).InsertDocument.
-func (b *RichEditorBuilder) InsertDocument(frag richtext.Doc) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.InsertDocument(frag) })
-	return b
-}
-
-// InsertPicture calls (*widget.RichEditor).InsertPicture.
-func (b *RichEditorBuilder) InsertPicture(p richtext.Picture) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.InsertPicture(p) })
-	return b
-}
-
-// Caret calls (*widget.RichEditor).SetCaret.
-func (b *RichEditorBuilder) Caret(offset int) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetCaret(offset) })
-	return b
-}
-
-// WatchCaret re-applies SetCaret with get's value after every update.
-func (b *RichEditorBuilder) WatchCaret(get func() int) *RichEditorBuilder {
-	b.watch(func(w *widget.RichEditor) { w.SetCaret(get()) })
-	return b
-}
-
-// Document calls (*widget.RichEditor).SetDocument.
-func (b *RichEditorBuilder) Document(d richtext.Doc) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetDocument(d) })
-	return b
-}
-
-// WatchDocument re-applies SetDocument with get's value after every update.
-func (b *RichEditorBuilder) WatchDocument(get func() richtext.Doc) *RichEditorBuilder {
-	b.watch(func(w *widget.RichEditor) { w.SetDocument(get()) })
-	return b
-}
-
-// Link calls (*widget.RichEditor).SetLink.
-func (b *RichEditorBuilder) Link(l richtext.Link) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetLink(l) })
-	return b
-}
-
-// WatchLink re-applies SetLink with get's value after every update.
-func (b *RichEditorBuilder) WatchLink(get func() richtext.Link) *RichEditorBuilder {
-	b.watch(func(w *widget.RichEditor) { w.SetLink(get()) })
-	return b
-}
-
-// PictureImage calls (*widget.RichEditor).SetPictureImage.
-func (b *RichEditorBuilder) PictureImage(id string, img image.Image) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetPictureImage(id, img) })
-	return b
-}
-
-// Text calls (*widget.RichEditor).SetText.
-func (b *RichEditorBuilder) Text(text string) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetText(text) })
-	return b
-}
-
-// WatchText re-applies SetText with get's value after every update.
-func (b *RichEditorBuilder) WatchText(get func() string) *RichEditorBuilder {
-	b.watch(func(w *widget.RichEditor) { w.SetText(get()) })
-	return b
-}
-
-// Variants calls (*widget.RichEditor).SetVariants.
-func (b *RichEditorBuilder) Variants(v widget.VariantFunc) *RichEditorBuilder {
-	b.do(func(s *Scope, w *widget.RichEditor) { w.SetVariants(v) })
-	return b
-}
-
-// WatchVariants re-applies SetVariants with get's value after every update.
-func (b *RichEditorBuilder) WatchVariants(get func() widget.VariantFunc) *RichEditorBuilder {
-	b.watch(func(w *widget.RichEditor) { w.SetVariants(get()) })
-	return b
-}
-
-// OnChanged sets the widget's OnChanged field.
-func (b *RichEditorBuilder) OnChanged(fn func()) *RichEditorBuilder {
-	b.do(func(_ *Scope, w *widget.RichEditor) { w.OnChanged = fn })
-	return b
-}
-
-// OnSelectionChanged sets the widget's OnSelectionChanged field.
-func (b *RichEditorBuilder) OnSelectionChanged(fn func()) *RichEditorBuilder {
-	b.do(func(_ *Scope, w *widget.RichEditor) { w.OnSelectionChanged = fn })
 	return b
 }
 
