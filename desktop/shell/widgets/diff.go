@@ -16,5 +16,12 @@ func DiffWords() widget.DiffWords {
 			}
 			return shelllocale.T("diff-lines", i18n.Int("first", int64(first)), i18n.Int("last", int64(last)))
 		},
+		Counts: ChangedLines,
 	}
+}
+
+// ChangedLines are how many lines came and how many went, in signs.
+func ChangedLines(added, removed int) (plus, minus string) {
+	l := shelllocale.Desktop()
+	return "+" + l.Integer(int64(added)), "−" + l.Integer(int64(removed))
 }
