@@ -183,13 +183,14 @@ func (c *ButtonContent) SetIconName(name string) {
 	c.rebuild()
 }
 
-// rebuild lays out whichever halves exist.
+// rebuild lays out whichever halves exist, an icon alone in the middle.
 func (c *ButtonContent) rebuild() {
 	c.row.Clear()
+	worded := c.label.Text() != ""
 	if c.icon != nil {
-		c.row.AppendAligned(c.icon, false, AlignCenter)
+		c.row.AppendAligned(c.icon, !worded, AlignCenter)
 	}
-	if c.label.Text() != "" {
+	if worded {
 		c.row.AppendAligned(c.label, false, AlignCenter)
 	}
 	c.InvalidateLayout()

@@ -278,6 +278,17 @@ func TestButtonContent(t *testing.T) {
 	if n := len(label.row.Children()); n != 0 {
 		t.Errorf("emptied: %d children", n)
 	}
+	const side = 40
+	both.SetLabel("")
+	ArrangeOwn(both, render.Rect{W: side, H: side})
+	if at := both.icon.Bounds(); at.X+at.W/2 != side/2 {
+		t.Errorf("an icon alone stands at %v of %d px", at, side)
+	}
+	both.SetLabel("Open")
+	ArrangeOwn(both, render.Rect{W: side * 4, H: side})
+	if at := both.icon.Bounds(); at.X != 0 {
+		t.Errorf("an icon beside words stands at %v", at)
+	}
 }
 
 // TestAvatar pins the initials and the fallback fill the avatar rule
