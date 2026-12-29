@@ -291,11 +291,12 @@ func TestImageViewAccessibility(t *testing.T) {
 
 func largeGray(w, h int) *image.Gray {
 	img := image.NewGray(image.Rect(0, 0, w, h))
+	diagonals := make([]uint8, w+h)
+	for i := range diagonals {
+		diagonals[i] = uint8(i / 64)
+	}
 	for y := range h {
-		row := img.Pix[y*img.Stride : y*img.Stride+w]
-		for x := range row {
-			row[x] = uint8((x + y) / 64)
-		}
+		copy(img.Pix[y*img.Stride:y*img.Stride+w], diagonals[y:])
 	}
 	return img
 }

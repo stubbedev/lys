@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -228,7 +229,8 @@ func assertCullMatchesFullPaint(t *testing.T, root Widget, w, h int) {
 			}
 		}
 	}
-	for _, r := range regions {
+	for i := 0; i < len(regions); i += testbuild.Sample {
+		r := regions[i]
 		full := paintUnculled(root, func() []byte { return paintWithin(root, w, h, r) })
 		culled := paintWithin(root, w, h, r)
 		if !bytes.Equal(full, culled) {

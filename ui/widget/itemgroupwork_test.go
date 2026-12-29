@@ -4,15 +4,18 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // columnItem is an item with a control w wide in the column its group
 // shares, ending in a reading.
-func columnItem(t *testing.T, w int) *Item {
+func columnItem(face render.Font, w int) *Item {
 	control := NewBox(Row, 0, 0)
 	control.Append(NewSpacer(w, 10), true)
 	control.Append(NewItemValue(NewSpacer(w/4, 10)), false)
-	it := NewItem(testFace(t), "Title", "")
+	it := NewItem(face, "Title", "")
 	it.SetControl(control, ItemControlColumn)
 	return it
 }
@@ -22,16 +25,17 @@ func columnItem(t *testing.T, w int) *Item {
 // however many the cards sharing the widths hold.
 func TestAnItemGroupTakesItemsInLinearWork(t *testing.T) {
 	const perItem = 24
+	face := testFace(t)
 	loadCSS(t, "")
-	for _, n := range []int{60, 240} {
+	for _, n := range []int{60, 240 / testbuild.Sample} {
 		widths := NewItemWidths()
 		other, g := NewItemGroup(), NewItemGroup()
 		other.SetWidths(widths)
 		g.SetWidths(widths)
 		items := make([]Widget, n)
 		for i := range items {
-			items[i] = columnItem(t, 40)
-			other.Append(columnItem(t, 40))
+			items[i] = columnItem(face, 40)
+			other.Append(columnItem(face, 40))
 		}
 		page := NewBox(Column, 0, 0)
 		page.Append(other, false)
@@ -69,14 +73,14 @@ func TestAnItemGroupTakesItemsInLinearWork(t *testing.T) {
 // as those of a card built with the same items at once.
 func TestItemGroupChangesLayOutAsABuiltGroup(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 3))
-	widths := []int{}
+	face, widths := testFace(t), []int{}
 	group, items := NewItemGroup(), []Widget{}
 	check := func() {
 		t.Helper()
 		layOutItems(group, 700)
 		fresh, want := NewItemGroup(), make([]*Item, len(widths))
 		for i, w := range widths {
-			want[i] = columnItem(t, w)
+			want[i] = columnItem(face, w)
 			fresh.Append(want[i])
 		}
 		layOutItems(fresh, 700)
@@ -94,7 +98,7 @@ func TestItemGroupChangesLayOutAsABuiltGroup(t *testing.T) {
 		switch n := len(items); {
 		case n < 3 || r.IntN(2) == 0:
 			w := 150 + r.IntN(200)
-			it := columnItem(t, w)
+			it := columnItem(face, w)
 			group.Append(it)
 			items, widths = append(items, it), append(widths, w)
 		case r.IntN(2) == 0:

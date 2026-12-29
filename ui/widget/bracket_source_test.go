@@ -1,14 +1,19 @@
 package widget
 
 import (
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -32,50 +37,93 @@ var brackets = map[string][]string{
 // handing down to a type it embeds, and a node's, the bookkeeping that
 // records a rect and shapes nothing.
 func TestNothingRunsAWidgetOutsideTheBracket(t *testing.T) {
-	eachModulePackage(t, func(fset *token.FileSet, files []*ast.File) {
-		for _, at := range directCalls(fset, files) {
-			t.Errorf("%s calls %s outside the bracket: use %s", at.pos, at.method, strings.Join(brackets[at.method], " or "))
-		}
-	})
+	for _, at := range moduleSources(t).direct {
+		t.Errorf("%s calls %s outside the bracket: use %s", at.pos, at.method, strings.Join(brackets[at.method], " or "))
+	}
 }
 
-// eachModulePackage runs fn over the non-test Go files of every
-// package directory in the module, and fails when it finds none.
-func eachModulePackage(t *testing.T, fn func(*token.FileSet, []*ast.File)) {
-	t.Helper()
-	if _, err := os.Stat(filepath.Join(moduleRoot, "go.mod")); err != nil {
-		t.Fatalf("%s is not the module root: %v", moduleRoot, err)
+// sourceFindings are what the checks of the module's sources find.
+type sourceFindings struct {
+	files      int
+	direct     []directCall
+	containers int
+	// bare are the containers without AppendChildren.
+	bare []string
+}
+
+func (f *sourceFindings) add(o sourceFindings) {
+	f.files += o.files
+	f.direct = append(f.direct, o.direct...)
+	f.containers += o.containers
+	f.bare = append(f.bare, o.bare...)
+}
+
+func findingsIn(dir string) (sourceFindings, error) {
+	fset, files, err := parseSources(dir)
+	if err != nil {
+		return sourceFindings{}, err
 	}
-	files := 0
+	f := sourceFindings{files: len(files), direct: directCalls(fset, files)}
+	f.containers, f.bare = childrenWithoutAppend(fset, files)
+	return f, nil
+}
+
+// readModule reads the non-test Go files of every package directory in the
+// module once, for all the checks of them.
+var readModule = sync.OnceValues(func() (sourceFindings, error) {
+	if _, err := os.Stat(filepath.Join(moduleRoot, "go.mod")); err != nil {
+		return sourceFindings{}, fmt.Errorf("%s is not the module root: %w", moduleRoot, err)
+	}
+	var dirs []string
 	err := filepath.WalkDir(moduleRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+		switch {
+		case err != nil:
 			return err
-		}
-		if !d.IsDir() {
+		case !d.IsDir():
 			return nil
-		}
-		if path != moduleRoot && strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "third_party" || d.Name() == "vendor" {
+		case path != moduleRoot && strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "third_party" || d.Name() == "vendor":
 			return filepath.SkipDir
 		}
-		fset, parsed := parseSources(t, path)
-		files += len(parsed)
-		fn(fset, parsed)
+		dirs = append(dirs, path)
 		return nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		return sourceFindings{}, err
 	}
-	if files == 0 {
-		t.Fatal("no sources found")
+	found, errs := make([]sourceFindings, len(dirs)), make([]error, len(dirs))
+	var next atomic.Int64
+	var readers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		readers.Go(func() {
+			for i := next.Add(1) - 1; i < int64(len(dirs)); i = next.Add(1) - 1 {
+				found[i], errs[i] = findingsIn(dirs[i])
+			}
+		})
 	}
-}
+	readers.Wait()
+	var all sourceFindings
+	for _, f := range found {
+		all.add(f)
+	}
+	return all, errors.Join(errs...)
+})
 
-// parseSources parses dir's non-test Go files.
-func parseSources(t *testing.T, dir string) (*token.FileSet, []*ast.File) {
+func moduleSources(t *testing.T) sourceFindings {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	found, err := readModule()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if found.files == 0 {
+		t.Fatal("no sources found")
+	}
+	return found
+}
+
+func parseSources(dir string) (*token.FileSet, []*ast.File, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, nil, err
 	}
 	fset := token.NewFileSet()
 	var files []*ast.File
@@ -85,11 +133,11 @@ func parseSources(t *testing.T, dir string) (*token.FileSet, []*ast.File) {
 		}
 		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
 		if err != nil {
-			t.Fatal(err)
+			return nil, nil, err
 		}
 		files = append(files, f)
 	}
-	return fset, files
+	return fset, files, nil
 }
 
 // The check flags a child's direct Arrange and Paint and passes a
@@ -128,7 +176,11 @@ func (n *node) paintMoving(cv int, w kid) { w.Paint(cv) }
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := directCalls(parseSources(t, dir))
+	found, err := findingsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := found.direct
 	want := []directCall{{":16:2", "Arrange"}, {":19:8", "Arrange"}, {":23:2", "Paint"}}
 	if len(got) != len(want) {
 		t.Fatalf("direct calls = %v, want %v", got, want)

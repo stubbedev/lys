@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -157,7 +158,7 @@ func checkSiblingChanges(t *testing.T, build func() siblingList) {
 	}
 	check("built")
 	both := func(change func(siblingList)) { change(changed); change(whole) }
-	for range 80 {
+	for range 80 / testbuild.Sample {
 		n := len(appendKids(changed.root, nil))
 		at, to := r.IntN(max(n, 1)), r.IntN(max(n, 1))
 		switch op := r.IntN(6); {

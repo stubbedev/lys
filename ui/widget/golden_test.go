@@ -12,6 +12,8 @@ package widget
 // twice (cold caches, then warm) and fails unless both buffers match
 // and the widget's state — the #41 debug dump, hashed — is unchanged
 // across both paints. Paint must be a pure function of widget state.
+// Under the race detector a shot is laid out and not painted: one goroutine
+// paints it, and the pixels are compared in every other build.
 
 import (
 	"bytes"
@@ -26,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -89,13 +92,13 @@ func goldenScale(scale render.DeviceScale) goldenOption {
 func goldenEverywhere(t *testing.T, name string, w, h int, fresh func() (Widget, []goldenOption)) {
 	t.Helper()
 	was := Current()
-	t.Cleanup(func() { SetTheme(was) })
+	t.Cleanup(func() { setGoldenTheme(was) })
 	for _, shot := range bothPalettes(name) {
 		for _, scale := range []struct {
 			suffix string
 			of     render.DeviceScale
 		}{{"", render.DeviceScale{Num: 1, Denom: 1}}, {"-2x", render.DeviceScale{Num: 2, Denom: 1}}} {
-			SetTheme(shot.th)
+			setGoldenTheme(shot.th)
 			root, opts := fresh()
 			NewGolden(t, root, shot.name+scale.suffix,
 				append(opts, goldenTheme(shot.th), goldenFrame(w, h), goldenScale(scale.of))...)
@@ -123,8 +126,8 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	// Pin the theme per shot: a golden must never depend on what a
 	// previous test left in the global.
 	prevTheme := Current()
-	SetTheme(cfg.theme) // nil restores DarkTheme
-	defer SetTheme(prevTheme)
+	setGoldenTheme(cfg.theme)
+	defer setGoldenTheme(prevTheme)
 	theme := Current()
 	SetDeviceScale(w, cfg.scale)
 
@@ -137,6 +140,9 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 	w.Arrange(render.Rect{X: goldenPad, Y: goldenPad, W: frame.W, H: frame.H})
 	if cfg.afterArrange != nil {
 		cfg.afterArrange()
+	}
+	if testbuild.Race {
+		return
 	}
 
 	bg := theme.Bg
@@ -197,6 +203,23 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 		t.Fatalf("%s: Paint mutated widget state (state hash changed after the recorded paint):\n%s", name, DumpTree(w, nil))
 	}
 	golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(first, stride, bw, bh), golden.Tolerance{})
+}
+
+// goldenThemes are the themes the goldens were painted in, each parsed once.
+var goldenThemes = map[Theme]*PreparedTheme{}
+
+// setGoldenTheme is SetTheme, nil for DarkTheme, without another parse for a
+// theme that a shot was painted in.
+func setGoldenTheme(theme *Theme) {
+	if theme == nil {
+		theme = DarkTheme()
+	}
+	parsed, known := goldenThemes[*theme]
+	if !known {
+		parsed = PrepareTheme(theme)
+		goldenThemes[*theme] = parsed
+	}
+	SetPreparedTheme(&PreparedTheme{theme: theme, layer: parsed.layer, reduced: parsed.reduced})
 }
 
 // goldenStateHash hashes the widget tree's live state — type, name,

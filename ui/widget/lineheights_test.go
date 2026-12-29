@@ -4,6 +4,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // naiveHeights is a lineHeights without blocks: each line's height, zero
@@ -129,7 +131,7 @@ func TestLineHeightsMatchAPlainSliceOverRandomEdits(t *testing.T) {
 	for _, seed := range []uint64{1, 2, 3} {
 		rng := rand.New(rand.NewPCG(seed, 1147))
 		h, m := newLineHeights(20), &naiveHeights{estimate: 20}
-		for range 1500 {
+		for range 1500 / testbuild.Sample {
 			n := len(m.px)
 			op := rng.IntN(20)
 			name := "a measure"

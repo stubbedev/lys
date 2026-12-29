@@ -119,16 +119,12 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 // inherits the AppendChildren of a container it embeds while listing
 // other children.
 func TestEveryContainerAppendsItsChildren(t *testing.T) {
-	containers := 0
-	eachModulePackage(t, func(fset *token.FileSet, files []*ast.File) {
-		found, missing := childrenWithoutAppend(fset, files)
-		containers += found
-		for _, at := range missing {
-			t.Errorf("%s has Children but no AppendChildren: every walk over it allocates", at)
-		}
-	})
-	if containers < 60 {
-		t.Fatalf("found %d containers, want the module's 60 and more", containers)
+	found := moduleSources(t)
+	for _, at := range found.bare {
+		t.Errorf("%s has Children but no AppendChildren: every walk over it allocates", at)
+	}
+	if found.containers < 60 {
+		t.Fatalf("found %d containers, want the module's 60 and more", found.containers)
 	}
 }
 
@@ -149,9 +145,12 @@ func (node) Children() ([]node, error) { return nil, nil }
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	found, missing := childrenWithoutAppend(parseSources(t, dir))
-	if found != 2 || len(missing) != 1 || !strings.HasSuffix(missing[0], ":7:1 bare") {
-		t.Fatalf("found %d containers, missing %v; want 2 and bare at 7:1", found, missing)
+	found, err := findingsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.containers != 2 || len(found.bare) != 1 || !strings.HasSuffix(found.bare[0], ":7:1 bare") {
+		t.Fatalf("found %d containers, missing %v; want 2 and bare at 7:1", found.containers, found.bare)
 	}
 }
 
