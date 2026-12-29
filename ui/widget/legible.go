@@ -34,16 +34,26 @@ func bestOn(grounds ...render.Color) render.Color {
 	return white
 }
 
-// legible is the colour nearest from on the way to sure that reads over
-// grounds: sure itself where nothing before it does.
-func legible(from, sure render.Color, grounds ...render.Color) render.Color {
+// legible is the colour nearest from on the way to sure that has the contrast
+// least over grounds: sure itself where nothing before it does.
+func legible(least float64, from, sure render.Color, grounds ...render.Color) render.Color {
 	const steps = 10
 	for i := range steps {
-		if c := mix(from, sure, float64(i)/steps); readsAt(c, grounds...) >= wcagAA {
+		if c := mix(from, sure, float64(i)/steps); readsAt(c, grounds...) >= least {
 			return c
 		}
 	}
 	return sure
+}
+
+// markOver is the colour nearest c, on the way to the text, that a mark stands
+// out by on every surface of t.
+func (t *Theme) markOver(c Color) Color {
+	surfaces := [...]Color{t.Bg, t.Surface, t.CardColor(), t.PopoverColor(), t.MutedColor(), t.SidebarColor()}
+	for i, s := range surfaces {
+		surfaces[i] = flattened(s, t.Bg)
+	}
+	return legible(markContrast, flattened(c, t.Bg), flattened(t.Text, t.Bg), surfaces[:]...)
 }
 
 // inkOn is an ink on the ground it is read on.
@@ -62,7 +72,7 @@ func (l legibleInks) on(ink, ground render.Color) render.Color {
 		if len(l) >= inksHeld {
 			clear(l)
 		}
-		c = legible(ink, bestOn(ground), ground)
+		c = legible(wcagAA, ink, bestOn(ground), ground)
 		l[k] = c
 	}
 	return c

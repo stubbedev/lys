@@ -76,9 +76,9 @@ func eventInkOf(th *Theme, ground, color render.Color, look eventLook) eventInk 
 		text = bestOn(grounds[:]...)
 	}
 	quiet := look.past || look.state == EventBusy || look.state == EventDeclined
-	ink.detail = legible(mix(text, tint, quietText), text, grounds[:]...)
-	if ink.title = legible(mix(text, tint, float64(quietText/2)), text, grounds[:]...); quiet {
-		ink.title = legible(mix(ink.fill, text, 0.5), text, grounds[:]...)
+	ink.detail = legible(wcagAA, mix(text, tint, quietText), text, grounds[:]...)
+	if ink.title = legible(wcagAA, mix(text, tint, float64(quietText/2)), text, grounds[:]...); quiet {
+		ink.title = legible(wcagAA, mix(ink.fill, text, 0.5), text, grounds[:]...)
 		ink.detail = ink.title
 	}
 	return ink

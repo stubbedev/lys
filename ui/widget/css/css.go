@@ -167,10 +167,15 @@ const (
 	SecondaryBgColor = "secondary_bg_color"
 	MutedFgColor     = "muted_fg_color"
 	InputBorderColor = "input_border_color"
-	RingColor        = "ring_color"
-	Chart1Color      = "chart_1"
-	Chart2Color      = "chart_2"
-	Chart3Color      = "chart_3"
-	Chart4Color      = "chart_4"
-	Chart5Color      = "chart_5"
+	// MarkBorderColor and MarkAccentColor are the input border and the accent as
+	// they stand out on every surface by 3:1, for the outline of a mark or of
+	// what is chosen.
+	MarkBorderColor = "mark_border_color"
+	MarkAccentColor = "mark_accent_color"
+	RingColor       = "ring_color"
+	Chart1Color     = "chart_1"
+	Chart2Color     = "chart_2"
+	Chart3Color     = "chart_3"
+	Chart4Color     = "chart_4"
+	Chart5Color     = "chart_5"
 )

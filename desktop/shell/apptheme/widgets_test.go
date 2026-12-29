@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -181,6 +182,41 @@ func nearPremultiplied(rgb widget.Color, alpha byte, c widget.Color, a byte) boo
 	scale := func(v uint8) int { return (int(v)*int(a) + 127) / 255 }
 	return near(int(alpha), int(a)) &&
 		near(int(rgb.R()), scale(c.R())) && near(int(rgb.G()), scale(c.G())) && near(int(rgb.B()), scale(c.B()))
+}
+
+// The box of a check shows on every built-in theme, checked or not.
+func TestChecksStandOutInEveryTheme(t *testing.T) {
+	t.Cleanup(func() { widget.SetTheme(nil) })
+	cfg := config.Defaults()
+	argb := func(c widget.Color) material.ARGB { return material.RGB(c.R(), c.G(), c.B()) }
+	for _, theme := range config.BuiltinThemes() {
+		p, err := styling.PaletteFromHex(theme.Palette)
+		if err != nil {
+			t.Fatal(err)
+		}
+		widget.SetTheme(WidgetTheme(p, cfg))
+		elevated, _ := p.Token(config.TokenBgSurfaceElevated)
+		for _, on := range []bool{false, true} {
+			const side = 40
+			c := widget.NewCheckButton(on)
+			widget.SizeWithin(c, widget.Size{W: side, H: side})
+			c.Arrange(render.Rect{W: side, H: side})
+			data := make([]byte, render.Stride(side)*side)
+			c.Paint(render.New(data, render.Stride(side), side, side))
+			var outline widget.Color
+			for x := range side {
+				if at := render.ColorFromBytes(data[side/2*render.Stride(side)+x*4:]); at.A() == 0xFF {
+					outline = at
+					break
+				}
+			}
+			for _, ground := range []widget.Color{p.Bg, p.Surface, p.Elevated, elevated} {
+				if got := material.ContrastRatio(argb(outline), argb(ground)); got < 3 {
+					t.Errorf("%s, checked %v: the box stands out from %s at %.2f", theme.Name, on, render.FormatHex(ground), got)
+				}
+			}
+		}
+	}
 }
 
 // Code and a tool's output stand in columns under the shell sheet, whose
