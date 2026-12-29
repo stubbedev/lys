@@ -8,8 +8,10 @@ Press **F1** in the window for its list of keys.
 ## Begin
 
 **Ctrl+O** opens the folder of a project, and **Ctrl+N** begins a session in the one you
-are in. Each project is listed with its latest sessions. A session says beside its title
-that it works, that it waits for you or that it failed.
+are in, or choose another project under the field of the new one. Each project is listed
+with its latest sessions, and folds with a click on its name or with **Left** and
+**Right**. A session shows beside its title that it works, that it waits for you or that
+it failed.
 
 ## Write
 
@@ -20,6 +22,15 @@ that it works, that it waits for you or that it failed.
 - **`@`** finds a file of the project by its name.
 - **`/`** at the beginning runs a [command or a skill](/agents/how-it-works#skills-and-commands).
 - **Model:** choose it below the text, and its effort. More effort takes longer and costs more.
+- **When it asks:** choose it below the text too, for this session alone.
+
+  | Choice | What the session does |
+  | --- | --- |
+  | **Ask First** | Asks before commands, and before the changes of files that your rules ask about |
+  | **Edit Freely** | Never asks before it changes files in the project, and still asks before commands |
+  | **Never Ask** | Runs any command and changes any file you can, without asking |
+
+  What your [rules](/mcp/) deny is denied with each of them.
 - **While it works** what you send waits until the model gets to it. **Take Back** has
   it in the field again. **Ctrl+.** stops the work, and gives back what waited too.
 
@@ -27,20 +38,20 @@ What you have written in one session is still there when you come back from anot
 
 ## Answer
 
-When something needs your word, the question stands over the text you write. It shows the
-whole command and its folder, or the change of the file.
+When something needs your word, the question stands where you write, or over your text
+once there is some. It shows the whole command and its folder, or the change of the file.
 
 | Answer | What it allows |
 | --- | --- |
-| **Once** | This, and nothing after it |
+| **Allow Once** (Enter) | This, and nothing after it |
 | **Always for This Project** | All that is listed over the button, in every session of the project |
-| **Deny** | Nothing. The model is told, and goes on |
+| **Deny** (Escape) | Nothing. The model is told, and goes on |
 
-The question never takes the keyboard, and does not take an answer in its first moment, so
-that nothing you type or press for something else allows it. **F8** goes to it, first to
-**Deny**. What can be dangerous each time has no **Always**.
+The question takes no answer in its first moment, and the keyboard only from an empty
+field, so that nothing you type or press for something else allows it. **F8** goes to it.
+Just write to say something else first. What can be dangerous each time has no **Always**.
 
-**What Is Always Allowed…** in the menu of a session lists what you allowed for the
+**Always Allowed…** in the menu of a session lists what you allowed for the
 project. **Ask Again** takes it back.
 
 A server may have you sign in on a page. The button names its host, and it opens only when
@@ -48,8 +59,8 @@ you press it.
 
 ## Go back
 
-**Alt+Left** lists what you said. Choose a message to go back to before it, or press the
-conversation with the right button. The window first shows which files of the project
+Point at a message to copy it, or to go back to before it. **Alt+Left** lists what you
+said, to choose from. The window first shows which files of the project
 would change, and which of them you or another program wrote last. Take back the
 conversation, the files or both. Your message is in the field again, to say it better.
 
@@ -59,8 +70,8 @@ the session goes on.
 
 ## Context and cost
 
-The line below the field says how full the context of the model is and what the session
-has cost. Press it for the details. **Sum Up Now** makes the conversation shorter for the
+The ring below the field shows how full the context of the model is. Press it for the
+details and for what the session has cost. **Summarize Now** makes the conversation shorter for the
 model; it also happens by itself when the context is nearly full.
 
 ## Keep order
@@ -71,7 +82,9 @@ model; it also happens by itself when the context is nearly full.
   Deleted** at the end of the sidebar.
 - **Find a session:** **Ctrl+Shift+F**, by the words of its title.
 
-More than three steps in a row that went well are one line, as **7 steps**. Press it to see
-each of them. What runs or failed always shows.
+Three steps or more in a row that went well are one line, as **Read 7 files**. Press it to
+see each of them. What runs or failed always shows.
+
+The counts of lines at the top, as **+12 −3**, open what the session changed, file by file.
 
 **F9** hides the sidebar, and **F6** goes from it to the text and to the conversation.
