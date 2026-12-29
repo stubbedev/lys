@@ -283,6 +283,7 @@ func (t *turn) finish(m store.Message, failed error) (store.Message, error) {
 	if err != nil {
 		return m, errors.Join(failed, err)
 	}
+	t.charge(m.Finish.Usage, m.Finish.Cost)
 	i := slices.IndexFunc(t.history, func(h store.Message) bool { return h.ID == m.ID })
 	t.history[i] = m
 	t.outcome.Usage, t.outcome.Cost = t.outcome.Usage.Plus(m.Finish.Usage), t.outcome.Cost+m.Finish.Cost

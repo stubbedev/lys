@@ -100,8 +100,11 @@ type Host interface {
 // Place is where the tools of a session work.
 type Place struct {
 	Session agentsapi.SessionID
-	// Root is the workspace, an absolute path.
+	// Root is where the session works, an absolute path: the workspace, or a
+	// worktree that was made of it.
 	Root string
+	// Workspace is the workspace itself.
+	Workspace string
 	// Scratch is a private directory of the session, which goes with it.
 	Scratch string
 	// Environ is the environment of its commands.
@@ -114,6 +117,8 @@ type Place struct {
 	// what it holds then, unless it is nil.
 	Wrote func(path, digest string)
 	Host  Host
+	// Agents starts sessions that help this one, nil where none may be.
+	Agents Agents
 }
 
 // Consents remembers, for a workspace, what of its project the user allowed

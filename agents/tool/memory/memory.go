@@ -93,7 +93,7 @@ func (m memory) tool() tool.Tool {
 }
 
 func (m memory) plan(_ context.Context, a args) (tool.Plan, error) {
-	project, err := Project(m.place.Root, m.place.Trusted())
+	project, err := Project(m.place.Workspace, m.place.Trusted())
 	if err != nil {
 		return tool.Plan{}, fmt.Errorf("tell which project this is: %w", err)
 	}

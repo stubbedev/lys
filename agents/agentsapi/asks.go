@@ -32,6 +32,16 @@ type Approval struct {
 	Rules []string `json:"rules"`
 	// Once is an approval that AllowSession does not answer.
 	Once bool `json:"once,omitempty"`
+	// By is who asks, nil for the session itself.
+	By *Asker `json:"by,omitempty"`
+}
+
+// Asker is an agent whose question is put to the user in the session that it
+// works for.
+type Asker struct {
+	Session SessionID `json:"session"`
+	Title   string    `json:"title"`
+	Kind    string    `json:"kind"`
 }
 
 // Takes reports whether d answers the approval.
@@ -79,6 +89,8 @@ type Form struct {
 	ID        AskID      `json:"id"`
 	Call      CallID     `json:"call"`
 	Questions []Question `json:"questions"`
+	// By is who asks, nil for the session itself.
+	By *Asker `json:"by,omitempty"`
 }
 
 // The bounds of a form.

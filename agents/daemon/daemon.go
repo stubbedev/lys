@@ -31,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/memory"
 	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/agents/tool/skill"
+	"github.com/stubbedev/lys/agents/tool/subagent"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -52,11 +53,10 @@ type logger struct{ logf Logf }
 
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
-// Kits are the tools of every session. Those of subagents join them
-// here.
+// Kits are the tools of every session.
 func Kits(env xdg.Env, notes memory.Store) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -129,14 +129,14 @@ const idLength = 16
 
 func newID() string { return strings.ToLower(rand.Text()[:idLength]) }
 
-func instructions(env xdg.Env, notes memory.Store) func(ctx context.Context, root string, trusted bool) ([]string, error) {
-	return func(ctx context.Context, root string, trusted bool) ([]string, error) {
+func instructions(env xdg.Env, notes memory.Store) func(ctx context.Context, in session.Where, trusted bool) ([]string, error) {
+	return func(ctx context.Context, in session.Where, trusted bool) ([]string, error) {
 		home, _ := env.Home()
-		system, err := prompt.System(prompt.Facts{Root: root, Home: home, Now: time.Now(), OS: runtime.GOOS, Shell: posixsh.Path})
+		system, err := prompt.System(prompt.Facts{Root: in.Root, Home: home, Now: time.Now(), OS: runtime.GOOS, Shell: posixsh.Path})
 		if err != nil {
 			return nil, err
 		}
-		index, err := memory.Index(ctx, notes, root, trusted)
+		index, err := memory.Index(ctx, notes, in.Workspace, trusted)
 		if index != "" {
 			system = append(system, index)
 		}

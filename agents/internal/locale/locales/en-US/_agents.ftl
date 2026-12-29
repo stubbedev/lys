@@ -53,3 +53,9 @@ agents-skill-script = It runs files of the skill { $skill } of the project, whic
 agents-hooks =
     Run the hooks of the project at each such moment:
     { $commands }
+agents-agent = Have an agent of the kind { $kind } work: { $title }
+agents-agent-worktree = It works in a git worktree of its own, on a new branch, in .worktrees of the repository.
+agents-agent-list = List the agents it started
+agents-agent-wait = Wait for the agent { $agent }
+agents-agent-tell = Tell the agent { $agent } something
+agents-agent-cancel = Cancel the agent { $agent }

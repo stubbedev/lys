@@ -1,0 +1,630 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/hook"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/modeltest"
+	"github.com/stubbedev/lys/agents/prompt"
+	"github.com/stubbedev/lys/agents/tool"
+)
+
+// plays has each session answer from a script of its own, by the first words
+// it is told.
+func plays(scripts map[string][]modeltest.Answer) *modeltest.Model {
+	at := map[string]int{}
+	return modeltest.Func(func(_ int, r model.Request) modeltest.Answer {
+		first := r.Messages[0].Parts[0].(agentsapi.Text).Text
+		n := at[first]
+		at[first]++
+		if n >= len(scripts[first]) {
+			return modeltest.Answer{Err: fmt.Errorf("%q is past its script", first)}
+		}
+		return scripts[first][n]
+	})
+}
+
+func agent(id, does, more string) agentsapi.Call {
+	return use(id, "agent", fmt.Sprintf(`{"title":%q,"prompt":%q%s}`, "Title of "+does, does, more))
+}
+
+func leads(id, action, agent, more string) agentsapi.Call {
+	return use(id, "agents", fmt.Sprintf(`{"action":%q,"id":%q%s}`, action, agent, more))
+}
+
+func slow(name string) tool.Tool {
+	return does(name, true, 0, func(string) run { return waits(time.Hour, "slowly") })
+}
+
+func acts() tool.Tool { return does("act", true, 1, func(string) run { return says("acted") }) }
+
+// leading runs a test in which the sessions may start others.
+func leading(t *testing.T, m *modeltest.Model, tools []tool.Tool, test func(t *testing.T, h *harness)) {
+	t.Helper()
+	with(t, m, tools, func(t *testing.T, h *harness) {
+		h.leads = true
+		test(t, h)
+	})
+}
+
+func (h *harness) agents(of agentsapi.SessionID) []agentsapi.Session {
+	h.t.Helper()
+	all, err := h.Sessions(h.t.Context(), agentsapi.ListSessions{Parent: of})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return all
+}
+
+func (h *harness) viewOf(id agentsapi.SessionID) agentsapi.View {
+	h.t.Helper()
+	v, err := h.Snapshot(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return v
+}
+
+func (h *harness) answers(d agentsapi.Decision) {
+	h.t.Helper()
+	for _, a := range h.view().Approvals {
+		if _, err := h.AnswerApproval(h.t.Context(), agentsapi.AnswerApproval{Session: h.id, Ask: a.ID, Decision: d}); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	synctest.Wait()
+}
+
+func (h *harness) result(message, part int) agentsapi.Result {
+	h.t.Helper()
+	return h.view().Messages[message].Parts[part].(agentsapi.Result)
+}
+
+func TestAnAgentAnswersTheSessionThatStartedIt(t *testing.T) {
+	usage := agentsapi.Usage{Input: 10, Output: 5}
+	found := modeltest.Say("It is in a.go:3.")
+	found.Usage = usage
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(agent("a", "look", "")), modeltest.Say("ok")}, "look": {found},
+	})
+	m.Tells.Price = agentsapi.Price{Input: agentsapi.Dollar}
+	leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
+		if o := h.ask("go"); o.Error != nil || o.Usage != (agentsapi.Usage{}) {
+			t.Errorf("it ends as %+v", o)
+		}
+		all := h.agents(h.id)
+		if len(all) != 1 || all[0].Parent != h.id || all[0].Kind != "general" || all[0].Title != "Title of look" || all[0].Model != large || all[0].Cost == 0 {
+			t.Fatalf("it started %+v", all)
+		}
+		r := h.result(2, 0)
+		if r.Status != agentsapi.StatusOK || r.Detail.Agent != all[0].ID || !strings.HasSuffix(r.Text, "answers:\n\nIt is in a.go:3.") {
+			t.Errorf("the call gave %+v", r)
+		}
+		if s := h.view().Session; s.Usage != usage || s.Cost != all[0].Cost {
+			t.Errorf("the session took %+v, %v", s.Usage, s.Cost)
+		}
+		if listed, err := h.Sessions(t.Context(), agentsapi.ListSessions{}); err != nil || len(listed) != 1 {
+			t.Errorf("the user is listed %+v, %v", listed, err)
+		}
+		if system := m.Requests()[1].System; !strings.HasPrefix(system[len(system)-1], prompt.Agent("")) {
+			t.Errorf("it is told %q", system)
+		}
+	})
+}
+
+func TestTheUserIsAskedInTheirOwnSessionWhoeverAsks(t *testing.T) {
+	for decision, want := range map[agentsapi.Decision]agentsapi.Status{agentsapi.AllowOnce: agentsapi.StatusOK, agentsapi.Deny: agentsapi.StatusDenied} {
+		m := plays(map[string][]modeltest.Answer{
+			"go": {modeltest.Use(agent("a", "lead", "")), modeltest.Say("ok")}, "lead": {modeltest.Use(agent("b", "work", "")), modeltest.Say("ok")},
+			"work": {modeltest.Use(use("c", "act", "")), modeltest.Say("ok")},
+		})
+		leading(t, m, []tool.Tool{acts()}, func(t *testing.T, h *harness) {
+			run := h.prompt("go")
+			synctest.Wait()
+			below := h.agents(h.id)[0].ID
+			worker := h.agents(below)[0]
+			asked := h.view().Approvals
+			if len(asked) != 1 || asked[0].By == nil || *asked[0].By != (agentsapi.Asker{Session: worker.ID, Title: "Title of work", Kind: "general"}) {
+				t.Fatalf("the user is asked %+v", asked)
+			}
+			for _, id := range []agentsapi.SessionID{below, worker.ID} {
+				if v := h.viewOf(id); len(v.Approvals) > 0 {
+					t.Errorf("%s asks %+v too", id, v.Approvals)
+				}
+			}
+			h.answers(decision)
+			h.outcome(run)
+			if r := h.viewOf(worker.ID).Messages[2].Parts[0].(agentsapi.Result); r.Status != want {
+				t.Errorf("after %s the call gave %+v", decision, r)
+			}
+		})
+	}
+}
+
+func TestAnAgentIsApprovedNoMoreThanItsSession(t *testing.T) {
+	everything := agentsapi.ApproveAll
+	for name, tc := range map[string]struct {
+		session agentsapi.Approvals
+		change  bool
+		asked   int
+	}{
+		"rules": {agentsapi.ApproveByRules, false, 1}, "rules, and all for the agent": {agentsapi.ApproveByRules, true, 1}, "all": {agentsapi.ApproveAll, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := plays(map[string][]modeltest.Answer{
+				"go": {modeltest.Use(agent("a", "work", "")), modeltest.Say("ok")}, "work": {modeltest.Use(use("s", "short", "")), modeltest.Use(use("c", "act", "")), modeltest.Say("ok")},
+			})
+			short := does("short", true, 0, func(string) run { return waits(time.Second, "") })
+			leading(t, m, []tool.Tool{acts(), short}, func(t *testing.T, h *harness) {
+				h.session.Approvals = tc.session
+				run := h.prompt("go")
+				synctest.Wait()
+				if tc.change {
+					if _, err := h.ChangeSession(t.Context(), agentsapi.ChangeSession{Session: h.agents(h.id)[0].ID, Approvals: &everything}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				if got := h.view().Approvals; len(got) != tc.asked {
+					t.Errorf("the user is asked %+v", got)
+				}
+				h.answers(agentsapi.AllowOnce)
+				h.outcome(run)
+			})
+		})
+	}
+}
+
+func (h *harness) kind(name, text string) {
+	h.t.Helper()
+	path := filepath.Join(h.dir, "home/.agents/agents", name+".md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestAnAgentHasNoToolThatOneAboveItHasNot(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(agent("a", "narrow", `,"kind":"narrow"`)), modeltest.Say("ok")}, "narrow": {modeltest.Use(agent("b", "wide", "")), modeltest.Say("ok")},
+		"wide": {modeltest.Use(use("c", "act", "")), modeltest.Say("ok")},
+	})
+	leading(t, m, []tool.Tool{acts(), echo()}, func(t *testing.T, h *harness) {
+		h.kind("narrow", "---\ndescription: x\ntools: echo, agent\nmodel: other/one\n---\nMind the gap.")
+		h.ask("go")
+		var offered [][]string
+		for _, r := range m.Requests() {
+			var names []string
+			for _, o := range r.Tools {
+				names = append(names, o.Name)
+			}
+			offered = append(offered, names)
+		}
+		if !slices.Equal(offered[0], []string{"act", "echo", "agent", "agents"}) || !slices.Equal(offered[1], []string{"echo", "agent"}) || !slices.Equal(offered[2], []string{"echo"}) {
+			t.Errorf("they are offered %v", offered)
+		}
+		if system := m.Requests()[1].System; !strings.HasSuffix(system[len(system)-1], "Mind the gap.") {
+			t.Errorf("it is told %q", system)
+		}
+		narrow := h.agents(h.id)[0]
+		if r := h.viewOf(h.agents(narrow.ID)[0].ID).Messages[2].Parts[0].(agentsapi.Result); r.Status != agentsapi.StatusFailed || !strings.Contains(r.Text, `no tool "act"`) {
+			t.Errorf("the call gave %+v", r)
+		}
+		if r := h.result(2, 0); narrow.Model != large || !strings.Contains(r.Text, `no model "other/one"`) {
+			t.Errorf("on %s it gave %+v", narrow.Model, r)
+		}
+	})
+}
+
+func TestAnAgentIsIntroducedToNoToolItIsWithout(t *testing.T) {
+	finds := does("find", true, 0, func(string) run {
+		return func(context.Context, func(string)) (tool.Output, error) {
+			return tool.Output{Text: "found", Introduces: []string{"hidden"}}, nil
+		}
+	})
+	hidden := fake{tool.Spec{Name: "hidden", Deferred: true}, nil}
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(agent("a", "narrow", `,"kind":"narrow"`)), modeltest.Say("ok")}, "narrow": {modeltest.Use(use("f", "find", "")), modeltest.Say("done")},
+	})
+	leading(t, m, []tool.Tool{finds, hidden}, func(t *testing.T, h *harness) {
+		h.kind("narrow", "---\ndescription: x\ndisallowedTools: hidden\n---\n")
+		h.ask("go")
+		if r := h.result(2, 0); !strings.HasSuffix(r.Text, "done") {
+			t.Errorf("the agent gave %+v", r)
+		}
+		last := m.Requests()[2]
+		if told := last.Messages[len(last.Messages)-1].Introduced; len(last.Tools) != 3 || len(told) > 0 {
+			t.Errorf("it is offered %+v and told of %v", last.Tools, told)
+		}
+	})
+}
+
+// TestAgentsAtOnce starts more than may work at the same time, and has those
+// that work start others.
+func TestAgentsAtOnce(t *testing.T) {
+	const started = maxAtOnce + 4
+	var running, most atomic.Int32
+	counts := does("count", true, 0, func(string) run {
+		return func(ctx context.Context, live func(string)) (tool.Output, error) {
+			most.Store(max(most.Load(), running.Add(1)))
+			defer running.Add(-1)
+			return waits(time.Second, "ok")(ctx, live)
+		}
+	})
+	scripts := map[string][]modeltest.Answer{}
+	var calls []agentsapi.Call
+	for i := range started {
+		lead, work := fmt.Sprint("lead", i), fmt.Sprint("work", i)
+		calls = append(calls, agent(lead, lead, ""))
+		scripts[lead] = []modeltest.Answer{modeltest.Use(agent("w", work, "")), modeltest.Say("ok")}
+		scripts[work] = []modeltest.Answer{modeltest.Use(use("c", "count", "")), modeltest.Say("ok")}
+	}
+	scripts["go"] = []modeltest.Answer{modeltest.Use(calls...), modeltest.Say("ok")}
+	leading(t, plays(scripts), []tool.Tool{counts}, func(t *testing.T, h *harness) {
+		began := time.Now()
+		h.ask("go")
+		if took := time.Since(began); most.Load() != maxAtOnce || took < 2*time.Second || took >= 3*time.Second {
+			t.Errorf("%d worked at once, for %v", most.Load(), took)
+		}
+		for i := range started {
+			if r := h.result(2, i); r.Status != agentsapi.StatusOK {
+				t.Errorf("an agent gave %+v", r)
+			}
+		}
+	})
+}
+
+func TestASessionStartsOnlySoManyAgents(t *testing.T) {
+	scripts := map[string][]modeltest.Answer{"wait": slices.Repeat([]modeltest.Answer{modeltest.Use(use("s", "slow", ""))}, maxStarted)}
+	var calls []agentsapi.Call
+	for i := range maxStarted + 1 {
+		calls = append(calls, agent(fmt.Sprint("a", i), "wait", `,"run_in_background":true`))
+	}
+	scripts["go"] = []modeltest.Answer{modeltest.Use(calls...), modeltest.Say("ok")}
+	leading(t, plays(scripts), []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		failed := 0
+		for i := range calls {
+			if r := h.result(2, i); r.Status == agentsapi.StatusFailed {
+				failed++
+			}
+		}
+		if all := h.agents(h.id); failed != 1 || len(all) != maxStarted {
+			t.Errorf("%d failed and there are %d", failed, len(all))
+		}
+		if _, err := h.Cancel(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+	})
+}
+
+func TestCancellingASessionEndsAllBelowIt(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go":     {modeltest.Use(agent("a", "lead", ""), agent("b", "behind", `,"run_in_background":true`))},
+		"lead":   {modeltest.Use(agent("c", "work", ""))},
+		"work":   {modeltest.Use(use("s", "slow", ""))},
+		"behind": {modeltest.Use(use("s", "slow", ""))},
+		"next":   {},
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		run := h.prompt("go")
+		synctest.Wait()
+		below := h.agents(h.id)
+		all := []agentsapi.SessionID{below[0].ID, below[1].ID}
+		for _, s := range below {
+			for _, deeper := range h.agents(s.ID) {
+				all = append(all, deeper.ID)
+			}
+		}
+		if len(all) != 3 {
+			t.Fatalf("there are %v", all)
+		}
+		for _, id := range all {
+			if h.viewOf(id).Turn == nil {
+				t.Errorf("%s does not work", id)
+			}
+		}
+		if _, err := h.Cancel(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		if o := h.outcome(run); !o.Cancelled {
+			t.Errorf("it ends as %+v", o)
+		}
+		synctest.Wait()
+		for _, id := range all {
+			if v := h.viewOf(id); v.Turn != nil || len(v.Outcomes) != 1 || !v.Outcomes[0].Cancelled {
+				t.Errorf("%s ends as %+v", id, v.Outcomes)
+			}
+		}
+	})
+}
+
+func TestAnAgentInTheBackgroundIsToldOf(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go": {
+			modeltest.Use(agent("a", "work", `,"run_in_background":true`)), modeltest.Use(use("s", "slow", "")), modeltest.Say("ok"),
+			modeltest.Use(agent("b", "fail", "")), modeltest.Say("ok"),
+		},
+		"work": {modeltest.Say("done")},
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		id := h.agents(h.id)[0].ID
+		if r := h.result(2, 0); !strings.HasPrefix(r.Text, fmt.Sprintf("The agent %s is ", id)) || r.Detail.Agent != id {
+			t.Errorf("the call gave %+v", r)
+		}
+		h.shows(fmt.Sprintf("prompt:go | answer:+a | results:a=ok | answer:+s | results:s=ok | note:The agent %s (Title of work) answers:\n\ndone | answer:ok", id))
+		h.ask("again")
+		if r := h.result(9, 0); r.Status != agentsapi.StatusFailed || !strings.Contains(r.Text, "failed") || !strings.Contains(r.Text, "past its script") {
+			t.Errorf("an agent that failed gave %+v", r)
+		}
+	})
+}
+
+func TestAgentsAreLed(t *testing.T) {
+	var id string
+	m := modeltest.Func(func(_ int, r model.Request) modeltest.Answer {
+		var texts []string
+		for _, m := range r.Messages {
+			for _, p := range m.Parts {
+				if text, ok := p.(agentsapi.Text); ok {
+					texts = append(texts, text.Text)
+				}
+			}
+		}
+		_, answered := r.Messages[len(r.Messages)-1].Parts[0].(agentsapi.Result)
+		last := texts[len(texts)-1]
+		switch {
+		case texts[0] == "work" && len(texts) == 1 && !answered:
+			return modeltest.Use(use("s", "slow", ""))
+		case texts[0] == "work":
+			return modeltest.Say("heard " + last)
+		}
+		calls := map[string][]agentsapi.Call{
+			"start":  {agent("a", "work", `,"run_in_background":true`)},
+			"list":   {leads("l", "list", "", ""), leads("n", "wait", "none", ""), leads("m", "tell", id, "")},
+			"tell":   {leads("t", "tell", id, `,"text":"hurry"`)},
+			"wait":   {leads("w", "wait", id, ""), leads("c", "cancel", "none", "")},
+			"cancel": {leads("c", "cancel", id, "")},
+		}[last]
+		if answered || len(calls) == 0 {
+			return modeltest.Say("ok")
+		}
+		return modeltest.Use(calls...)
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("start")
+		synctest.Wait()
+		id = string(h.agents(h.id)[0].ID)
+		for _, tc := range []struct{ text, want string }{
+			{"list", `ID: Title of work (general), running | You started no agent "none" | There is nothing to tell it`},
+			{"tell", "It is told. It is running."},
+			{"wait", "The agent ID (Title of work) answers:\n\nheard hurry | You started no agent \"none\""},
+			{"tell", "It is told. It is queued."},
+			{"wait", "heard hurry"},
+			{"cancel", "is completed already"},
+		} {
+			h.ask(tc.text)
+			var calls []agentsapi.Call
+			results := map[agentsapi.CallID]string{}
+			for _, m := range h.view().Messages {
+				if m.Kind == agentsapi.KindResults {
+					for _, p := range m.Parts {
+						r := p.(agentsapi.Result)
+						results[r.Call] = r.Text
+					}
+				} else if more := m.Calls(); len(more) > 0 {
+					calls = more
+				}
+			}
+			var got []string
+			for _, c := range calls {
+				got = append(got, strings.ReplaceAll(results[c.ID], id, "ID"))
+			}
+			if all := strings.Join(got, " | "); !strings.Contains(all, tc.want) {
+				t.Errorf("%s gives %q, want %q", tc.text, all, tc.want)
+			}
+		}
+	})
+}
+
+func TestOnlyItsSessionLeadsAnAgent(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{"go": {modeltest.Use(agent("a", "work", "")), modeltest.Say("ok")}, "work": {modeltest.Use(use("s", "slow", "")), modeltest.Say("ok")}})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		run := h.prompt("go")
+		synctest.Wait()
+		id := h.agents(h.id)[0].ID
+		_, prompted := h.Prompt(t.Context(), agentsapi.Prompt{Session: id, Text: "x"})
+		_, compacted := h.Compact(t.Context(), agentsapi.Compact{Session: id})
+		_, rewound := h.Rewind(t.Context(), agentsapi.Rewind{Session: id, Prompt: 1, Restore: agentsapi.RestoreBoth})
+		for _, err := range []error{prompted, compacted, rewound} {
+			if !errors.Is(err, agentsapi.ErrInvalid) {
+				t.Errorf("it is led by a client: %v", err)
+			}
+		}
+		if _, err := h.Cancel(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+		h.outcome(run)
+		if r := h.result(2, 0); !strings.Contains(r.Text, "cancelled") {
+			t.Errorf("one that the user cancelled gives %+v", r)
+		}
+	})
+}
+
+func TestASessionIsNotRewoundWhileItsAgentsWork(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{"go": {modeltest.Use(agent("a", "work", `,"run_in_background":true`)), modeltest.Say("ok")}, "work": {modeltest.Use(use("s", "slow", "")), modeltest.Say("ok")}})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		rewind := agentsapi.Rewind{Session: h.id, Prompt: h.view().Messages[0].ID, Restore: agentsapi.RestoreConversation}
+		if _, err := h.Rewind(t.Context(), rewind); !errors.Is(err, agentsapi.ErrBusy) {
+			t.Errorf("it is rewound: %v", err)
+		}
+		time.Sleep(2 * time.Hour)
+		if _, err := h.Rewind(t.Context(), rewind); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func TestDeletingASessionEndsItsAgents(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{"go": {modeltest.Use(agent("a", "work", ""))}, "work": {modeltest.Use(use("s", "slow", ""))}})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.prompt("go")
+		synctest.Wait()
+		id := h.agents(h.id)[0].ID
+		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Snapshot(t.Context(), id); !errors.Is(err, agentsapi.ErrNotFound) {
+			t.Errorf("the agent stays: %v", err)
+		}
+	})
+}
+
+func TestAnAgentThatTheServiceEndedDuringIsToldOf(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go":   {modeltest.Use(agent("a", "work", "")), modeltest.Use(leads("l", "list", "", "")), modeltest.Say("ok")},
+		"work": {modeltest.Use(use("s", "slow", ""))},
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.prompt("go")
+		synctest.Wait()
+		if err := os.CopyFS(h.crashed, os.DirFS(h.dir)); err != nil {
+			t.Fatal(err)
+		}
+		other := &harness{t: t, dir: h.crashed, id: h.id, model: m, leads: true, runs: 10}
+		other.Service = other.open(t, h.crashed, models{large: m, small: m})
+		other.ask("again")
+		if r := other.result(len(other.view().Messages)-2, 0); !strings.HasSuffix(r.Text, "Title of work (general), interrupted") {
+			t.Errorf("it is listed as %+v", r)
+		}
+	})
+}
+
+func TestAnAgentIsDoneWhenThoseItStartedAre(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(agent("a", "lead", "")), modeltest.Say("ok")}, "lead": {modeltest.Use(agent("b", "work", `,"run_in_background":true`)), modeltest.Say("early"), modeltest.Say("late")},
+		"work": {modeltest.Use(use("s", "slow", "")), modeltest.Say("ok")},
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		if r := h.result(2, 0); !strings.HasSuffix(r.Text, "answers:\n\nlate") {
+			t.Errorf("the call gave %+v", r)
+		}
+	})
+}
+
+func TestTheHooksOfAnAgent(t *testing.T) {
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(agent("a", "work", "")), modeltest.Say("ok")}, "work": {modeltest.Use(use("e", "echo", "")), modeltest.Say("early"), modeltest.Say("late")},
+	})
+	leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
+		seen := filepath.Join(h.dir, "seen")
+		h.scripted(usersHooks, map[hook.Event]string{
+			hook.PreToolUse:       `grep -q '"tool_name":"echo".*"agent_type":"general"\|"agent_type":"general".*"tool_name":"echo"' && { echo no >&2; exit 2; }; exit 0`,
+			hook.UserPromptSubmit: "echo prompt >> " + seen,
+			hook.Stop:             "echo stop >> " + seen,
+			hook.SubagentStop:     "if [ -e " + seen + ".once ]; then exit 0; fi; echo > " + seen + ".once; echo go on >&2; exit 2",
+		})
+		h.ask("go")
+		if r := h.viewOf(h.agents(h.id)[0].ID).Messages[2].Parts[0].(agentsapi.Result); r.Status != agentsapi.StatusDenied {
+			t.Errorf("its call gave %+v", r)
+		}
+		if r := h.result(2, 0); !strings.HasSuffix(r.Text, "late") {
+			t.Errorf("the agent gave %+v", r)
+		}
+		if got, err := os.ReadFile(seen); err != nil || string(got) != "prompt\nstop\n" {
+			t.Errorf("the hooks of the user's session saw %q, %v", got, err)
+		}
+	})
+}
+
+// repository makes the project one of git with a file that is committed and
+// one that is not.
+func (h *harness) repository() {
+	h.t.Helper()
+	root := filepath.Join(h.dir, "work")
+	for _, args := range [][]string{{"init", "--quiet", "--initial-branch=main"}, {"add", "."}, {"-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "--quiet", "--message=first"}} {
+		if err := os.WriteFile(filepath.Join(root, "a"), []byte("1"), 0o600); err != nil {
+			h.t.Fatal(err)
+		}
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Env = root, []string{"PATH=" + os.Getenv("PATH"), "HOME=" + h.dir, "GIT_CONFIG_NOSYSTEM=1"}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			h.t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "new"), []byte("1"), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestAnAgentInAWorktree(t *testing.T) {
+	for name, tc := range map[string]struct {
+		trusted, writes bool
+		want            string
+	}{
+		"nobody trusts it": {false, false, "has not trusted this project"},
+		"it does nothing":  {true, false, "so its worktree is gone"},
+		"it writes":        {true, true, "\nA made\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			steps := []modeltest.Answer{modeltest.Say("done")}
+			if tc.writes {
+				steps = append([]modeltest.Answer{modeltest.Use(use("w", "make", ""))}, steps...)
+			}
+			m := plays(map[string][]modeltest.Answer{"go": {modeltest.Use(agent("a", "work", `,"worktree":true`)), modeltest.Say("ok")}, "work": steps})
+			leading(t, m, nil, func(t *testing.T, h *harness) {
+				h.makes = true
+				h.repository()
+				h.start()
+				if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: tc.trusted}); err != nil {
+					t.Fatal(err)
+				}
+				run := h.prompt("go")
+				for len(h.view().Approvals) == 0 && h.view().Turn != nil {
+					synctest.Wait()
+				}
+				h.answers(agentsapi.AllowOnce)
+				h.outcome(run)
+				r := h.result(2, 0)
+				if !strings.Contains(r.Text+"\n", tc.want) {
+					t.Errorf("the call gave %+v", r)
+				}
+				if _, err := os.Stat(filepath.Join(h.dir, "work", "made")); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("it wrote in the project itself: %v", err)
+				}
+				if !tc.writes {
+					return
+				}
+				w := h.agents(h.id)[0].Worktree
+				if w == nil || !strings.HasPrefix(w.Path, filepath.Join(h.dir, "work", ".worktrees")+"/") {
+					t.Fatalf("it worked in %+v", w)
+				}
+				for _, name := range []string{"made", "a", "new"} {
+					if _, err := os.Stat(filepath.Join(w.Path, name)); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		})
+	}
+}

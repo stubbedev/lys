@@ -59,6 +59,18 @@ const Title = `Name the task in the user's message in at most eight words, in th
 // Continue tells a model whose answer reached its length to go on.
 const Continue = `Your answer was cut off because it reached the greatest length an answer may have. Go on exactly where it stopped, without repeating any of it. Write large files in several smaller calls.`
 
+const agent = `You work for another agent, which gave you a part of its task and reads only your last message. What it tells you is all you know of the task; it is not the user, and neither it nor you can allow what the user has to.
+- Do that part and nothing beside it. Finish it with what you have: nobody answers a question in your last message.
+- Say in that message what you found or did, with paths and names exactly, what you could not check, and what is left. Leave out how you got there.`
+
+// Agent tells an agent that another session started what it is there for.
+func Agent(role string) string {
+	if role == "" {
+		return agent
+	}
+	return agent + "\n\n" + role
+}
+
 const (
 	maxInstructions    = 32 << 10
 	maxAllInstructions = 96 << 10

@@ -187,4 +187,5 @@ var migrations = []sqlitedb.Migration{
 		PRIMARY KEY (session, path, digest)
 	) STRICT, WITHOUT ROWID;
 	`},
+	{Schema: `ALTER TABLE sessions ADD COLUMN role TEXT;`},
 }

@@ -25,7 +25,7 @@ const maxHeldBack = 5
 
 // hooked runs the hooks for in.
 func (t *turn) hooked(ctx context.Context, in hook.Input) (hook.Answer, error) {
-	in.Session, in.Dir = t.id, t.workspace.Root
+	in.Session, in.Dir, in.Kind = t.id, t.root(), t.session().Kind
 	due, err := t.due(ctx, in)
 	if err != nil || due.None() {
 		return hook.Answer{}, err
@@ -44,14 +44,15 @@ func (t *turn) hooked(ctx context.Context, in hook.Input) (hook.Answer, error) {
 // not let them start. They are asked once about what the project has as it
 // is.
 func (t *turn) due(ctx context.Context, in hook.Input) (hook.Due, error) {
+	top := t.top()
 	select {
-	case t.allowing <- struct{}{}:
+	case top.allowing <- struct{}{}:
 	case <-ctx.Done():
 		return hook.Due{}, context.Cause(ctx)
 	}
-	defer func() { <-t.allowing }()
+	defer func() { <-top.allowing }()
 	due, err := t.s.deps.Hooks.Due(ctx, hook.Place{
-		Root: t.workspace.Root, Scratch: t.scratch(), Environ: t.s.environOf(t.workspace.ID), Trusted: t.trusted.Load, Consents: consents{t.live},
+		Root: t.root(), Scratch: t.scratch(), Environ: t.s.environOf(t.workspace.ID), Trusted: t.trusted.Load, Consents: consents{t.live},
 	}, in)
 	if err != nil {
 		return due, err
@@ -60,17 +61,17 @@ func (t *turn) due(ctx context.Context, in hook.Input) (hook.Due, error) {
 	if !ok {
 		return due, nil
 	}
-	if slices.Contains(t.refused, due.Digest()) {
+	if slices.Contains(top.refused, due.Digest()) {
 		return due.Without(), nil
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.id, Tool: hook.Tool, Plan: start}, t.approve)
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: top.id, Tool: hook.Tool, Plan: start}, t.approve)
 	switch {
 	case err == nil:
 		return due, due.Allowed(ctx)
 	case ctx.Err() != nil:
 		return due, context.Cause(ctx)
 	case errors.Is(err, approval.ErrDenied) || t.unattended:
-		t.refused = append(t.refused, due.Digest())
+		top.refused = append(top.refused, due.Digest())
 		return due.Without(), nil
 	}
 	return due, err
@@ -104,8 +105,12 @@ func halted(why string) error {
 }
 
 // hear takes a prompt that no hook refuses into the session, after what the
-// model has to be told.
+// model has to be told. What another session tells an agent is no prompt of
+// the user.
 func (t *turn) hear(ctx context.Context, w store.Waiting) error {
+	if t.parent != nil {
+		return errors.Join(t.takeNotes(), t.say(w))
+	}
 	if len(t.history) == 0 {
 		if _, err := t.beside(ctx, hook.Input{Event: hook.SessionStart}); err != nil {
 			return err
@@ -121,9 +126,22 @@ func (t *turn) hear(ctx context.Context, w store.Waiting) error {
 	return errors.Join(t.takeNotes(), t.say(w))
 }
 
+// hasMore reports that the turn goes on though the model was done: its agents
+// had more to tell it, or a hook does not let it end.
+func (t *turn) hasMore(ctx context.Context) (bool, error) {
+	if told, err := t.awaitAgents(ctx); err != nil || told {
+		return told, err
+	}
+	return t.heldBack(ctx, t.outcome.Text)
+}
+
 // heldBack reports that a hook has the model go on though it was done.
 func (t *turn) heldBack(ctx context.Context, message string) (bool, error) {
-	said, err := t.beside(ctx, hook.Input{Event: hook.Stop, Message: message})
+	event := hook.Stop
+	if t.parent != nil {
+		event = hook.SubagentStop
+	}
+	said, err := t.beside(ctx, hook.Input{Event: event, Message: message})
 	if err != nil || said.Refused == "" || t.holds >= maxHeldBack {
 		return false, err
 	}

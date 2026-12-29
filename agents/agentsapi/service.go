@@ -42,6 +42,9 @@ type ListSessions struct {
 	Workspace WorkspaceID `json:"workspace,omitempty"`
 	// Title limits them to those whose title holds its words.
 	Title string `json:"title,omitempty"`
+	// Parent lists those that a session started instead, the first one first,
+	// whatever else is given but After and Limit.
+	Parent SessionID `json:"parent,omitempty"`
 	// After continues the list after this session.
 	After SessionID `json:"after,omitempty"`
 	Limit int       `json:"limit,omitempty"`

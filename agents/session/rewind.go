@@ -123,9 +123,14 @@ func (s *Service) rewinds(ctx context.Context, id agentsapi.SessionID, do func(c
 }
 
 func (l *live) beginRewind(do func(ctx context.Context, t *turn) error) (*turn, error) {
+	if err := l.ledByUser(); err != nil {
+		return nil, err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	switch {
+	case len(l.working()) > 0:
+		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "agents of the session are at work; rewind it when they have ended")
 	case l.turn != nil:
 		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "the session is at work; rewind it when the turn has ended")
 	case len(l.queue) > 0:

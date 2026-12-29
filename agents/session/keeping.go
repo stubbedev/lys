@@ -117,10 +117,15 @@ func below(path, dir string) (bool, error) {
 }
 
 // keep keeps the files of the project as they are before the turn of the
-// prompt id, beside the turn.
+// prompt id, beside the turn. An agent works within a turn of the user's,
+// before which they are kept.
 func (t *turn) keep(ctx context.Context, id agentsapi.MessageID) {
 	kept := make(chan struct{})
 	t.kept = kept
+	if t.parent != nil {
+		close(kept)
+		return
+	}
 	go func() {
 		defer close(kept)
 		err := t.contained(func() error {

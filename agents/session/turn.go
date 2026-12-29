@@ -218,7 +218,7 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 				if err := t.hear(ctx, *next); err != nil {
 					return err
 				}
-			} else if held, err := t.heldBack(ctx, t.outcome.Text); err != nil || !held {
+			} else if more, err := t.hasMore(ctx); err != nil || !more {
 				return err
 			}
 			if err := t.fitWithin(ctx); err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/library"
+	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 )
@@ -42,6 +43,12 @@ type live struct {
 	// unattended is a session nobody answers in.
 	unattended bool
 	topic      *topic
+	// parent is the session that started this one, nil for one of the user,
+	// and role what it is there for. A session has room in crew for those
+	// that work below it when it has no parent.
+	parent *live
+	role   *library.Role
+	crew   *crew
 	// asked is when a request last loaded it, under the service's mu.
 	asked time.Time
 
@@ -55,6 +62,8 @@ type live struct {
 	notes   []string
 	waiting map[agentsapi.AskID]waiting
 	retired bool
+	// helpers are the agents it started since it was loaded.
+	helpers map[agentsapi.SessionID]*helper
 
 	// allowing has room for the one that asks the user about the hooks of
 	// the project, and refused are the digests of those they did not allow.
@@ -75,6 +84,11 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	if s.closing {
 		return nil, agentsapi.ErrClosing
 	}
+	return s.held(ctx, id)
+}
+
+// held is load for a caller that holds s.mu.
+func (s *Service) held(ctx context.Context, id agentsapi.SessionID) (*live, error) {
 	if l, ok := s.sessions[id]; ok {
 		l.asked = s.deps.Now()
 		return l, nil
@@ -82,6 +96,12 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	stored, err := s.deps.Store.Session(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	var parent *live
+	if stored.Parent != "" {
+		if parent, err = s.held(ctx, stored.Parent); err != nil {
+			return nil, err
+		}
 	}
 	workspace, err := s.deps.Store.Workspace(ctx, stored.Workspace)
 	if err != nil {
@@ -98,6 +118,7 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
 		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, queue: queue, allowing: make(chan struct{}, 1),
+		parent: parent, role: stored.Role, crew: newCrew(), helpers: map[agentsapi.SessionID]*helper{},
 	}
 	l.trusted.Store(workspace.Trusted)
 	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more, Queue: l.waits()}
@@ -122,7 +143,7 @@ func (s *Service) letGo() {
 		if len(s.sessions) < maxIdle || s.deps.Now().Sub(l.asked) < idleFor {
 			return
 		}
-		if l.idle() {
+		if l.idle() && !s.hasBelow(l) {
 			delete(s.sessions, l.id)
 			if err := l.close(agentsapi.ErrSnapshotNeeded); err != nil {
 				s.deps.Logf("agents: close the session %s: %v", l.id, err)
@@ -131,11 +152,22 @@ func (s *Service) letGo() {
 	}
 }
 
+// hasBelow reports that a session is held which l started. The caller holds
+// s.mu.
+func (s *Service) hasBelow(l *live) bool {
+	for _, other := range s.sessions {
+		if other.parent == l {
+			return true
+		}
+	}
+	return false
+}
+
 func (l *live) idle() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	working := slices.ContainsFunc(l.view.Jobs, func(j agentsapi.Job) bool { return j.Ended.IsZero() })
-	return l.turn == nil && len(l.notes) == 0 && !working && !l.topic.followed()
+	return l.turn == nil && len(l.notes) == 0 && !working && len(l.working()) == 0 && !l.topic.followed()
 }
 
 // close ends what the session's tools left running and its followers, with
@@ -152,8 +184,8 @@ func (l *live) close(why error) error {
 	return tools.Close()
 }
 
-// retire ends the turn of a session that is to be deleted, and takes no
-// other.
+// retire ends the turn of a session that is to be deleted and the agents it
+// started, and takes no other.
 func (l *live) retire(ctx context.Context) error {
 	l.mu.Lock()
 	l.retired = true
@@ -163,21 +195,28 @@ func (l *live) retire(ctx context.Context) error {
 	if running != nil {
 		running.stop(errCancelled)
 	}
+	l.cancelAgents()
+	var ends []<-chan struct{}
+	if running != nil {
+		ends = append(ends, running.ended)
+	}
+	for _, h := range l.working() {
+		ends = append(ends, h.ended)
+	}
 	l.mu.Unlock()
-	if running == nil {
-		return nil
+	for _, end := range ends {
+		select {
+		case <-end:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
 	}
-	select {
-	case <-running.ended:
-		return nil
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
+	return nil
 }
 
 // project is the workspace as the library reads it.
 func (l *live) project() library.Project {
-	return library.Project{Root: l.workspace.Root, Trusted: l.trusted.Load()}
+	return library.Project{Root: l.root(), Trusted: l.trusted.Load()}
 }
 
 func (l *live) scratch() string { return filepath.Join(l.s.deps.Scratch, string(l.id)) }
@@ -423,6 +462,7 @@ type waiting struct {
 	replied  chan agentsapi.AnswerForm
 }
 
+// wait puts a question to the user, in their own session.
 func (l *live) wait(what agentsapi.What, id agentsapi.AskID, w waiting) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -446,20 +486,21 @@ func (l *live) withdraw(id agentsapi.AskID) {
 	}
 }
 
-// approve asks the user about a call, as an approval.Ask does.
+// approve asks the user about a call, as an approval.Ask does. They are asked
+// in the session that is theirs, whoever asks.
 func (l *live) approve(ctx context.Context, a agentsapi.Approval) (agentsapi.Decision, error) {
-	if l.session().Approvals == agentsapi.ApproveAll {
+	if l.approvesAll() {
 		return agentsapi.AllowOnce, nil
 	}
 	if l.unattended {
 		return agentsapi.Deny, errors.New("nobody is there to approve it")
 	}
-	a.ID = agentsapi.AskID(l.s.deps.NewID())
-	decided := make(chan agentsapi.Decision, 1)
-	l.wait(agentsapi.ApprovalAsked{Approval: a}, a.ID, waiting{approval: &a, decided: decided})
+	a.ID, a.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
+	decided, top := make(chan agentsapi.Decision, 1), l.top()
+	top.wait(agentsapi.ApprovalAsked{Approval: a}, a.ID, waiting{approval: &a, decided: decided})
 	select {
 	case <-ctx.Done():
-		l.withdraw(a.ID)
+		top.withdraw(a.ID)
 		return agentsapi.Deny, context.Cause(ctx)
 	case d := <-decided:
 		return d, nil
@@ -511,12 +552,12 @@ func (l *live) Ask(ctx context.Context, questions []agentsapi.Question) (replies
 		return nil, false, err
 	}
 	call, _ := ctx.Value(callKey{}).(agentsapi.CallID)
-	form := agentsapi.Form{ID: agentsapi.AskID(l.s.deps.NewID()), Call: call, Questions: questions}
-	replied := make(chan agentsapi.AnswerForm, 1)
-	l.wait(agentsapi.FormAsked{Form: form}, form.ID, waiting{form: &form, replied: replied})
+	form := agentsapi.Form{ID: agentsapi.AskID(l.s.deps.NewID()), Call: call, Questions: questions, By: l.asker()}
+	replied, top := make(chan agentsapi.AnswerForm, 1), l.top()
+	top.wait(agentsapi.FormAsked{Form: form}, form.ID, waiting{form: &form, replied: replied})
 	select {
 	case <-ctx.Done():
-		l.withdraw(form.ID)
+		top.withdraw(form.ID)
 		return nil, false, context.Cause(ctx)
 	case r := <-replied:
 		return r.Replies, !r.Dismissed, nil
@@ -533,11 +574,14 @@ func (l *live) SetSeen(ctx context.Context, path, version string) error {
 	return l.s.deps.Store.SetSeen(context.WithoutCancel(ctx), l.id, path, version)
 }
 
-// wrote records what a tool wrote. When that fails, the file is taken for
+// wrote records what a tool wrote, for the sessions above that work in the
+// same place too: they had it written. When that fails, the file is taken for
 // somebody else's.
 func (l *live) wrote(path, digest string) {
-	if err := l.s.deps.Store.AddWritten(context.WithoutCancel(l.s.ctx), l.id, path, digest); err != nil {
-		l.s.deps.Logf("agents: session %s: %v", l.id, err)
+	for root := l.root(); l != nil && l.root() == root; l = l.parent {
+		if err := l.s.deps.Store.AddWritten(context.WithoutCancel(l.s.ctx), l.id, path, digest); err != nil {
+			l.s.deps.Logf("agents: session %s: %v", l.id, err)
+		}
 	}
 }
 
@@ -566,7 +610,7 @@ func (c consents) Consented(ctx context.Context, to, digest string) (bool, error
 // Consent remembers nothing of a session that allows everything unasked: the
 // user has not said so of the others.
 func (c consents) Consent(ctx context.Context, to, digest string) error {
-	if c.l.session().Approvals == agentsapi.ApproveAll {
+	if c.l.approvesAll() {
 		return nil
 	}
 	return c.l.s.deps.Store.Consent(context.WithoutCancel(ctx), c.l.workspace.ID, to, digest)
@@ -584,15 +628,19 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 	tools, setup := l.tools, l.setup
 	l.mu.Unlock()
 	if tools == nil {
-		made, err := l.s.deps.Kit(ctx, tool.Place{
-			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Wrote: l.wrote, Host: l,
-		})
+		place := tool.Place{
+			Session: l.id, Root: l.root(), Workspace: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Wrote: l.wrote, Host: l,
+		}
+		if l.depth() < maxDepth {
+			place.Agents = team{l}
+		}
+		made, err := l.s.deps.Kit(ctx, place)
 		if err != nil {
 			return tool.Set{}, store.Setup{}, fmt.Errorf("make the tools of the session: %w", err)
 		}
-		if l.unattended {
-			made.Tools = slices.DeleteFunc(made.Tools, func(t tool.Tool) bool { return t.Spec().AsksUser })
-		}
+		made.Tools = slices.DeleteFunc(made.Tools, func(t tool.Tool) bool {
+			return l.unattended && t.Spec().AsksUser || !l.has(t.Spec().Name)
+		})
 		tools = &made
 		l.mu.Lock()
 		l.tools = tools
@@ -601,9 +649,12 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 	if setup != nil {
 		return *tools, *setup, nil
 	}
-	system, err := l.s.deps.Instructions(ctx, l.workspace.Root, l.trusted.Load())
+	system, err := l.s.deps.Instructions(ctx, Where{l.workspace.Root, l.root()}, l.trusted.Load())
 	if err != nil {
 		return tool.Set{}, store.Setup{}, err
+	}
+	if l.role != nil {
+		system = append(system, prompt.Agent(l.role.Prompt))
 	}
 	made := store.Setup{System: system}
 	for _, t := range tools.Tools {

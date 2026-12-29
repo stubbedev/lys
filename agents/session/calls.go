@@ -204,7 +204,7 @@ func (t *turn) call(ctx context.Context, c agentsapi.Call) (e endedCall) {
 		e.result.Text += "\n\n" + strings.Join(heard.texts, "\n\n")
 	}
 	if status == agentsapi.StatusOK {
-		e.introduces = out.Introduces
+		e.introduces = slices.DeleteFunc(slices.Clone(out.Introduces), func(name string) bool { return !t.has(name) })
 	}
 	return e
 }
@@ -242,7 +242,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	if err := heard.before(ctx, t, c, args); err != nil {
 		return denied(err)
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.id, ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.top().id, ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
 	if err != nil {
 		return denied(err)
 	}

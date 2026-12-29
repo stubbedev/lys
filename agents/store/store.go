@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -62,6 +63,9 @@ type Session struct {
 	Unattended bool
 	// Setup is nil before the first turn.
 	Setup *Setup
+	// Role is what an agent that another session started is there for, nil for
+	// a session of the user.
+	Role *library.Role
 }
 
 // Message is a message with what its model needs of it.
@@ -220,10 +224,10 @@ func (s *Store) Consented(ctx context.Context, id agentsapi.WorkspaceID, what, d
 }
 
 const (
-	sessionAddSQL = `INSERT INTO sessions (id, workspace, parent, title, updated, unattended, session) VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?)`
+	sessionAddSQL = `INSERT INTO sessions (id, workspace, parent, title, updated, unattended, session, role) VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)`
 	sessionSetSQL = `UPDATE sessions SET title = ?, updated = ?, session = ? WHERE id = ?`
 	setupSetSQL   = `UPDATE sessions SET setup = ? WHERE id = ?`
-	sessionSQL    = `SELECT session, unattended, setup FROM sessions WHERE id = ?`
+	sessionSQL    = `SELECT session, unattended, setup, role FROM sessions WHERE id = ?`
 
 	sessionsByPrefixSQL = `SELECT session FROM sessions WHERE id >= ? AND id < ? ORDER BY id LIMIT 2`
 
@@ -231,6 +235,8 @@ const (
 	sessionsOfWorkspaceSQL = `SELECT session FROM sessions WHERE parent IS NULL AND workspace = ? AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
 	sessionsByTitleSQL     = `SELECT s.session FROM session_titles t JOIN sessions s ON s.num = t.rowid
 		WHERE session_titles MATCH ? AND t.rowid < ? AND (? = '' OR s.workspace = ?) ORDER BY t.rowid DESC LIMIT ?`
+	sessionsOfParentSQL = `SELECT session FROM sessions WHERE parent = ? AND num > ? ORDER BY num LIMIT ?`
+
 	sessionPlaceSQL = `SELECT updated, num FROM sessions WHERE id = ?`
 
 	descendantsSQL = `WITH RECURSIVE under (id) AS (
@@ -246,7 +252,11 @@ func (s *Store) AddSession(ctx context.Context, session Session) error {
 	if err != nil {
 		return fmt.Errorf("store the new session: %w", err)
 	}
-	if _, err := s.db.Write.ExecContext(ctx, sessionAddSQL, session.ID, session.Workspace, session.Parent, session.Title, session.Updated.UnixMilli(), session.Unattended, text); err != nil {
+	role, err := optional(session.Role, session.Role != nil)
+	if err != nil {
+		return fmt.Errorf("store the new session: %w", err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx, sessionAddSQL, session.ID, session.Workspace, session.Parent, session.Title, session.Updated.UnixMilli(), session.Unattended, text, role); err != nil {
 		return fmt.Errorf("store the new session: %w", err)
 	}
 	return nil
@@ -298,8 +308,8 @@ func scanSession(row scanner) (agentsapi.Session, error) {
 func (s *Store) Session(ctx context.Context, id agentsapi.SessionID) (Session, error) {
 	var out Session
 	var text []byte
-	var setup sql.NullString
-	if err := s.db.Read.QueryRowContext(ctx, sessionSQL, id).Scan(&text, &out.Unattended, &setup); err != nil {
+	var setup, role sql.NullString
+	if err := s.db.Read.QueryRowContext(ctx, sessionSQL, id).Scan(&text, &out.Unattended, &setup, &role); err != nil {
 		return Session{}, notFound(err, "there is no session %q", id)
 	}
 	if err := json.Unmarshal(text, &out.Session); err != nil {
@@ -308,6 +318,9 @@ func (s *Store) Session(ctx context.Context, id agentsapi.SessionID) (Session, e
 	var err error
 	if out.Setup, err = fromOptional[Setup](setup); err != nil {
 		return Session{}, fmt.Errorf("read the setup of the session %s: %w", id, err)
+	}
+	if out.Role, err = fromOptional[library.Role](role); err != nil {
+		return Session{}, fmt.Errorf("read what the session %s is for: %w", id, err)
 	}
 	return out, nil
 }
@@ -346,7 +359,8 @@ func limited(asked, usual, most int) int {
 	return min(asked, most)
 }
 
-// Sessions lists the sessions that have no parent.
+// Sessions lists the sessions that have no parent, or those that one
+// started.
 func (s *Store) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
 	const what = "list the sessions"
 	updated, num := last, last
@@ -357,6 +371,11 @@ func (s *Store) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]age
 	}
 	limit := limited(req.Limit, defaultSessions, maxSessions)
 	switch {
+	case req.Parent != "":
+		if req.After == "" {
+			num = 0
+		}
+		return sessionsIn(ctx, s.db.Read, what, sessionsOfParentSQL, req.Parent, num, limit)
 	case strings.TrimSpace(req.Title) != "":
 		words, err := sqlitedb.MatchWords(req.Title)
 		if err != nil {

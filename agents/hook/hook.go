@@ -37,6 +37,8 @@ const (
 	SessionStart     Event = "SessionStart"
 	// Stop is when the model has given its last answer to a prompt.
 	Stop Event = "Stop"
+	// SubagentStop is that of an agent which a session started.
+	SubagentStop Event = "SubagentStop"
 	// PreCompact and PostCompact are before and after the conversation is
 	// summed up.
 	PreCompact  Event = "PreCompact"
@@ -45,7 +47,7 @@ const (
 
 // Events are all moments.
 func Events() []Event {
-	return []Event{PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, Stop, PreCompact, PostCompact}
+	return []Event{PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, Stop, SubagentStop, PreCompact, PostCompact}
 }
 
 // eventOf is the event a file means by name: pre_tool_use too.
@@ -58,8 +60,9 @@ func eventOf(name string) (Event, bool) {
 	return Events()[i], true
 }
 
-// matches reports an event whose hooks may be for some tools alone.
-func (e Event) matches() bool { return e == PreToolUse || e == PostToolUse }
+// matches reports an event whose hooks may be for some tools, or some kinds
+// of agent, alone.
+func (e Event) matches() bool { return e == PreToolUse || e == PostToolUse || e == SubagentStop }
 
 // Trigger is why a conversation is summed up.
 type Trigger string
@@ -76,10 +79,12 @@ type Input struct {
 	Event   Event               `json:"event"`
 	Session agentsapi.SessionID `json:"session_id"`
 	Dir     string              `json:"cwd"`
-	Tool    string              `json:"tool_name,omitempty"`
-	Args    json.RawMessage     `json:"tool_input,omitempty"`
-	Gave    *Response           `json:"tool_response,omitempty"`
-	Prompt  string              `json:"prompt,omitempty"`
+	// Kind is the kind of agent it is when another session started it.
+	Kind   string          `json:"agent_type,omitempty"`
+	Tool   string          `json:"tool_name,omitempty"`
+	Args   json.RawMessage `json:"tool_input,omitempty"`
+	Gave   *Response       `json:"tool_response,omitempty"`
+	Prompt string          `json:"prompt,omitempty"`
 	// Message is the last answer of the model.
 	Message string  `json:"message,omitempty"`
 	Trigger Trigger `json:"trigger,omitempty"`
@@ -92,7 +97,12 @@ type Response struct {
 }
 
 // about is the name that a matcher is held against.
-func (in Input) about() string { return in.Tool }
+func (in Input) about() string {
+	if in.Event == SubagentStop {
+		return in.Kind
+	}
+	return in.Tool
+}
 
 // Place is the session that hooks run for.
 type Place struct {

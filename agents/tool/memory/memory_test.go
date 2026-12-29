@@ -34,7 +34,7 @@ func open(t *testing.T) *notes {
 func (n *notes) plan(root string, a args) (tool.Plan, error) {
 	n.Helper()
 	set, err := Kit(n.held, func() time.Time { n.last = n.last.Add(time.Second); return n.last }, func() string { n.made++; return fmt.Sprint("n", n.made) })(n.Context(), tool.Place{
-		Root: root, Trusted: func() bool { return true }, Environ: []string{"DB_PASSWORD=hunter2hunter2"},
+		Root: filepath.Join(root, "elsewhere"), Workspace: root, Trusted: func() bool { return true }, Environ: []string{"DB_PASSWORD=hunter2hunter2"},
 	})
 	if err != nil {
 		n.Fatal(err)

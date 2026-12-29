@@ -122,11 +122,13 @@ says otherwise, 600 at most, and write 64 KiB.
 | `PreToolUse` | before a call is approved | denies the call |
 | `PostToolUse` | after a call | tells the model the reason |
 | `Stop` | when the model is done | has it go on with the reason, five times in a turn |
+| `SubagentStop` | when an agent that a session started is done; `matcher` is for its kind | has it go on, as `Stop` does |
 | `PreCompact` | before a summary | prevents one that you asked for |
 | `PostCompact` | after a summary | does nothing |
 
 It reads a JSON object with `event`, `session_id`, `cwd` and, as they apply, `tool_name`,
-`tool_input`, `tool_response`, `prompt`, `message` and `trigger`. It answers by its exit
+`tool_input`, `tool_response`, `prompt`, `message`, `trigger` and `agent_type`, the kind of
+agent that another session started. It answers by its exit
 status: 2 refuses, with its error output as the reason, and 49 ends the turn. With 0 it
 may write an object with `decision` (`deny`), `halt`, `reason` and `context`, which the
 model is told. Any other end is a hook that failed: it is shown and stops nothing.
@@ -139,6 +141,46 @@ when they, or the files they name, change. When you do not allow them, the sessi
 on without them. A hook of yours that runs a file of the project counts as the
 project's. In a project you do not trust your hooks start in the directory that the session has for
 its own files.
+
+## Agents that help a session
+
+A session may start others with the tool `agent`, and leads them with `agents`. Each has
+a conversation of its own and is told only what the session writes to it. What it answers
+last is the result of the call. One in the background is told of when it ends.
+
+There are the kinds `general`, with the model and the tools of its session, and `explore`,
+which finds things out on the small model and changes nothing. Yours are Markdown files in
+`agents` of the directories that hold skills, those of a project count once you trust it:
+
+```markdown
+---
+description: Reviews a change
+tools: read, search, shell
+model: small
+isolation: worktree
+---
+Look for what breaks, not for style.
+```
+
+`tools` are all that it has, `disallowedTools` what it has not. `model` is `large`, the one
+of the session, `small`, or a provider and a model; one that is not set up is replaced by
+that of the session, which the result says. `skills` are those it begins with. A
+`permissionMode` is ignored.
+
+An agent never may more than the session that started it: it has no tool which that has
+not, what the rules ask about is asked about, and a session that asks nothing does not make
+one that does ask nothing. You are asked in your own session, where the question names the
+agent. What you allow for the session holds for its agents too.
+
+Agents may start agents, which may not. Eight work at a time at each of the two depths, and
+a session has 24 at most that work or wait. When you cancel a session, all below it end.
+
+With `worktree`, in a project you trust, an agent works in a git worktree in `.worktrees` of
+the repository, on a branch `agent/…` of its own. It begins with what is not committed too,
+but not with files that git ignores. You are asked first, as making one runs the filters
+that the repository configures. A worktree in which nothing was changed, committed or left
+is removed with its branch when the agent ends. Any other stays, and the result says where.
+There is none of a repository that holds other ones, or that has no commit.
 
 ## Notes
 

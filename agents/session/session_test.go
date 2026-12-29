@@ -26,6 +26,8 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/subagent"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -43,11 +45,11 @@ func (m models) List() []agentsapi.Model {
 
 func (m models) Open(ref agentsapi.ModelRef) (model.Client, error) { return m[ref], nil }
 
-// judge asks about every call that claims something.
+// judge asks about every call that claims more than to read.
 type judge struct{}
 
 func (judge) Allow(ctx context.Context, call approval.Call, ask approval.Ask) error {
-	if len(call.Plan.Claims) == 0 {
+	if !slices.ContainsFunc(call.Plan.Claims, func(c tool.Claim) bool { return c.Effect != op.Read }) {
 		return nil
 	}
 	switch d, err := ask(ctx, agentsapi.Approval{Call: call.ID, Tool: call.Tool, Action: call.Plan.Action}); {
@@ -111,6 +113,9 @@ type harness struct {
 	session agentsapi.NewSession
 	runs    int
 	ids     atomic.Int64
+	// leads gives the sessions the tools that start others, and makes one that
+	// writes the file "made" where they work.
+	leads, makes bool
 }
 
 // homeIn is a user whose home folder is in dir.
@@ -130,14 +135,27 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 	}
 	s, err := Open(t.Context(), Deps{
 		Store: db, Models: scripted, Judge: judge{}, Library: library.New(homeIn(dir)),
-		Kit: func(_ context.Context, place tool.Place) (tool.Set, error) {
+		Kit: func(ctx context.Context, place tool.Place) (tool.Set, error) {
+			tools := slices.Clone(h.tools)
+			if h.makes {
+				tools = append(tools, does("make", true, 0, func(string) run {
+					return func(context.Context, func(string)) (tool.Output, error) {
+						return tool.Output{}, os.WriteFile(filepath.Join(place.Root, "made"), nil, 0o600)
+					}
+				}))
+			}
+			if h.leads {
+				led, err := subagent.Kit(library.New(homeIn(dir)))(ctx, place)
+				return tool.Set{Tools: append(tools, led.Tools...)}, err
+			}
 			h.place, h.host = place, place.Host
-			return tool.Set{Tools: slices.Clone(h.tools)}, nil
+			return tool.Set{Tools: tools}, nil
 		},
-		Instructions: func(_ context.Context, root string, _ bool) ([]string, error) {
-			return []string{"work in " + filepath.Base(root)}, nil
+		Instructions: func(_ context.Context, in Where, _ bool) ([]string, error) {
+			return []string{"work in " + filepath.Base(in.Root)}, nil
 		},
 		Hooks:       hook.New(homeIn(dir)),
+		Environ:     []string{"PATH=" + os.Getenv("PATH")},
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
 		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },

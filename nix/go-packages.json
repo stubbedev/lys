@@ -614,6 +614,7 @@
       "agents/tool/memory",
       "agents/tool/shell",
       "agents/tool/skill",
+      "agents/tool/subagent",
       "agents/tool/web",
       "desktop/config",
       "lib/dbusx",
@@ -910,6 +911,8 @@
       "agents/prompt",
       "agents/store",
       "agents/tool",
+      "agents/worktree",
+      "desktop/config",
       "lib/atomicfile"
     ],
     "external": [
@@ -934,12 +937,15 @@
     ],
     "testImports": [
       "agents/model/modeltest",
+      "agents/tool/subagent",
+      "ctl/op",
       "lib/mediatype",
       "lib/testhome",
       "lib/xdg"
     ],
     "testExternal": [
       "math/rand/v2",
+      "os/exec",
       "reflect",
       "strconv",
       "testing",
@@ -950,6 +956,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/checkpoint",
+      "agents/library",
       "agents/model",
       "lib/sqlitedb",
       "lib/xdg"
@@ -981,6 +988,7 @@
   "agents/tool": {
     "imports": [
       "agents/agentsapi",
+      "agents/library",
       "agents/model",
       "ctl/op",
       "lib/jsontype",
@@ -1277,6 +1285,35 @@
       "testing"
     ]
   },
+  "agents/tool/subagent": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/library",
+      "agents/tool",
+      "ctl/op",
+      "desktop/i18n",
+      "mcp"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "lib/xdg"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "agents/tool/tooltest": {
     "imports": [
       "agents/tool"
@@ -1339,6 +1376,35 @@
       "net/http/httptest",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "agents/worktree": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/process",
+      "lib/atomicfile",
+      "lib/gitignore",
+      "lib/posixlocale"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "maps",
+      "os/exec",
+      "testing"
     ]
   },
   "calendar/calendarapi": {

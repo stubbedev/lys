@@ -44,7 +44,11 @@ type Library interface {
 	Commands(p library.Project) ([]agentsapi.Command, error)
 	Command(p library.Project, id agentsapi.CommandID) (agentsapi.Command, error)
 	Say(p library.Project, req agentsapi.RunCommand) (string, error)
+	Skills(p library.Project) ([]library.Skill, error)
 }
+
+// Where is where a session works: in a workspace, or for it in a worktree.
+type Where struct{ Workspace, Root string }
 
 // Deps is what the service works with.
 type Deps struct {
@@ -52,12 +56,13 @@ type Deps struct {
 	Models Models
 	Kit    tool.Kit
 	Judge  Judge
-	// Library has the commands that the user may run.
+	// Library has the commands that the user may run, and the skills that
+	// agents begin with.
 	Library Library
 	Hooks   Hooks
 	// Instructions are what a new session in a workspace is told at its
 	// beginning.
-	Instructions func(ctx context.Context, root string, trusted bool) ([]string, error)
+	Instructions func(ctx context.Context, in Where, trusted bool) ([]string, error)
 	// Scratch is a directory for what the tools of the sessions write.
 	Scratch string
 	// Checkpoints is a directory for the files of the projects as they were
@@ -432,6 +437,9 @@ func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.A
 	if err != nil {
 		return agentsapi.Accepted{}, err
 	}
+	if err := l.ledByUser(); err != nil {
+		return agentsapi.Accepted{}, err
+	}
 	return l.prompt(context.WithoutCancel(ctx), req)
 }
 
@@ -482,12 +490,7 @@ func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsa
 	if err != nil {
 		return nil, err
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.turn != nil {
-		l.turn.stop(errCancelled)
-	}
-	return l.clearQueue(ctx)
+	return l.cancel(ctx)
 }
 
 // ClearQueue implements agentsapi.Turns.
@@ -506,6 +509,9 @@ func (s *Service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]age
 func (s *Service) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error) {
 	l, err := s.load(ctx, req.Session)
 	if err != nil {
+		return agentsapi.None{}, err
+	}
+	if err := l.ledByUser(); err != nil {
 		return agentsapi.None{}, err
 	}
 	l.mu.Lock()

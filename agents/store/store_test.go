@@ -474,6 +474,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	}{
 		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
 		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"sessions of parent":    {sessionsOfParentSQL, []any{"s4", 0, 10}, []string{"SEARCH sessions USING INDEX sessions_by_parent (parent=? AND rowid>?)"}},
 		"checkpoint add":        {checkpointAddSQL, []any{"w1", 1, 0, "f"}, nil},
 		"checkpoint":            {checkpointSQL, []any{1}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_message (message=?)"}},
 		"checkpoints anywhere":  {checkpointsEverywhereSQL, []any{1, 10}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid>?)"}},
@@ -506,7 +507,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"consents of":           {consentsOfSQL, []any{"w1"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=?)"}},
 		"workspace":             {workspaceSQL, []any{"w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
 		"workspaces":            {workspacesSQL, []any{10}, []string{"SCAN workspaces USING INDEX workspaces_by_opened"}},
-		"session add":           {sessionAddSQL, []any{"x", "w1", "", "t", 1, 0, "{}"}, nil},
+		"session add":           {sessionAddSQL, []any{"x", "w1", "", "t", 1, 0, "{}", nil}, nil},
 		"session set":           {sessionSetSQL, []any{"t", 1, "{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"setup set":             {setupSetSQL, []any{"{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"session":               {sessionSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},

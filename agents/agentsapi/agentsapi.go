@@ -148,7 +148,11 @@ type Session struct {
 	// Parent is the session that started this one, "" for one of the
 	// user's.
 	Parent SessionID `json:"parent,omitempty"`
-	Title  string    `json:"title"`
+	// Kind is the kind of agent it is when another session started it.
+	Kind string `json:"kind,omitempty"`
+	// Worktree is the one it works in, nil for the workspace itself.
+	Worktree *Worktree `json:"worktree,omitempty"`
+	Title    string    `json:"title"`
 	// Named reports a title the user chose, which nothing else replaces.
 	Named bool     `json:"named,omitempty"`
 	Model ModelRef `json:"model"`
@@ -157,7 +161,8 @@ type Session struct {
 	Effort    Effort    `json:"effort,omitempty"`
 	Approvals Approvals `json:"approvals"`
 	Todos     []Todo    `json:"todos,omitempty"`
-	// Usage and Cost are of every request made for the session.
+	// Usage and Cost are of every request made for the session, and for those
+	// it started.
 	Usage Usage `json:"usage"`
 	Cost  Money `json:"cost"`
 	// Context is how many tokens the last request held, Window how many the
@@ -168,6 +173,18 @@ type Session struct {
 	Undo    RewindID  `json:"undo,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
+}
+
+// Worktree is a git worktree that was made for an agent.
+type Worktree struct {
+	Path string `json:"path"`
+	// Root is where in it the agent works.
+	Root   string `json:"root"`
+	Branch string `json:"branch"`
+	// Base is the commit it began at, and Start the tree of the files it was
+	// given, which holds what was not committed too.
+	Base  string `json:"base"`
+	Start string `json:"start"`
 }
 
 // RewindID names a rewind of a session.

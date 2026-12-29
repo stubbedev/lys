@@ -1,0 +1,603 @@
+package session
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/library"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/worktree"
+	"github.com/stubbedev/lys/desktop/config"
+)
+
+const (
+	// maxDepth is how far below a session of the user agents are started: they
+	// may start others, which may not.
+	maxDepth = 2
+	// maxAtOnce is how many agents at each depth below a session of the user
+	// work at the same time. The depths are counted apart, so that one that
+	// waits for those it started never has their place.
+	maxAtOnce = 8
+	// maxStarted is how many agents of one session work or wait to.
+	maxStarted = 24
+	// maxListed is how many agents of a session are listed.
+	maxListed = 200
+)
+
+// crew is room for the agents that work below a session of the user, by how
+// deep they are.
+type crew [maxDepth]chan struct{}
+
+func newCrew() *crew {
+	var c crew
+	for i := range c {
+		c[i] = make(chan struct{}, maxAtOnce)
+	}
+	return &c
+}
+
+// helper is an agent that a session started since the service began.
+type helper struct {
+	tool.Agent
+	stop context.CancelCauseFunc
+	// ended is closed once it has. One that is told more afterwards is another
+	// helper with the same id.
+	ended chan struct{}
+	// awaited is how many calls wait for it, which tell the model of its end.
+	awaited int
+	// note is what the model is to know of it beside its answer.
+	note string
+}
+
+// top is the session of the user that l is, or that it was started below.
+func (l *live) top() *live {
+	for l.parent != nil {
+		l = l.parent
+	}
+	return l
+}
+
+func (l *live) depth() int {
+	n := 0
+	for range l.above {
+		n++
+	}
+	return n
+}
+
+// above are the sessions that l is held to beside itself: those above it.
+func (l *live) above(yield func(*live) bool) {
+	for l = l.parent; l != nil && yield(l); l = l.parent {
+	}
+}
+
+// root is where the tools of the session work.
+func (l *live) root() string {
+	if w := l.session().Worktree; w != nil {
+		return w.Root
+	}
+	return l.workspace.Root
+}
+
+// ownWorktree is the worktree that was made for l, nil when it works where
+// the session that started it does.
+func (l *live) ownWorktree() *agentsapi.Worktree {
+	w := l.session().Worktree
+	if w == nil || l.parent == nil || l.parent.root() == w.Root {
+		return nil
+	}
+	return w
+}
+
+// has reports whether the session has a tool: whatever its own role is, none
+// that a session above it has not.
+func (l *live) has(name string) bool {
+	for ; l != nil; l = l.parent {
+		if l.role != nil && !l.role.Has(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// ledByUser refuses what only a session of the user takes from a client.
+func (l *live) ledByUser() error {
+	if l.parent == nil {
+		return nil
+	}
+	return agentsapi.Errorf(agentsapi.CodeInvalid, "the session %s belongs to an agent that another session leads; cancel it, or tell that session", l.id)
+}
+
+// asker is who asks for l, nil for a session of the user itself.
+func (l *live) asker() *agentsapi.Asker {
+	if l.parent == nil {
+		return nil
+	}
+	s := l.session()
+	return &agentsapi.Asker{Session: s.ID, Title: s.Title, Kind: s.Kind}
+}
+
+// approvesAll reports a session that asks nothing. One that another started
+// never does unless that one does not either.
+func (l *live) approvesAll() bool {
+	for ; l != nil; l = l.parent {
+		if l.session().Approvals != agentsapi.ApproveAll {
+			return false
+		}
+	}
+	return true
+}
+
+// charge adds what a request of l took to the sessions above it.
+func (l *live) charge(usage agentsapi.Usage, cost agentsapi.Money) {
+	for up := range l.above {
+		if err := up.change(context.WithoutCancel(l.s.ctx), func(s *agentsapi.Session) {
+			s.Usage, s.Cost = s.Usage.Plus(usage), s.Cost+cost
+		}); err != nil {
+			l.s.deps.Logf("agents: count what the session %s took: %v", l.id, err)
+		}
+	}
+}
+
+// team implements tool.Agents for a session.
+type team struct{ l *live }
+
+var _ tool.Agents = team{}
+
+// Start implements tool.Agents.
+func (m team) Start(ctx context.Context, start tool.StartAgent) (tool.Agent, error) {
+	l := m.l
+	role, err := l.roleOf(start.Kind)
+	if err != nil {
+		return tool.Agent{}, err
+	}
+	now, parent := l.s.now(), l.session()
+	next := agentsapi.Session{
+		ID: agentsapi.SessionID(l.s.deps.NewID()), Workspace: parent.Workspace, Parent: l.id, Title: start.Title, Named: true, Kind: start.Kind.Name,
+		Small: parent.Small, Approvals: parent.Approvals, Worktree: parent.Worktree, Created: now, Updated: now,
+	}
+	var note string
+	next.Model, next.Effort, note = l.s.chosen(parent, start.Kind)
+	if start.Worktree {
+		made, err := l.git().Make(ctx, l.root(), worktreePrefix+string(next.ID))
+		if err != nil {
+			return tool.Agent{}, err
+		}
+		next.Worktree = &made
+	}
+	h, err := l.employ(ctx, store.Session{Session: next, Unattended: l.unattended, Role: &role}, launching{text: start.Prompt, note: note, awaited: start.Awaited})
+	if err != nil {
+		if start.Worktree {
+			_, removing := l.git().Finish(context.WithoutCancel(ctx), *next.Worktree)
+			err = errors.Join(err, removing)
+		}
+		return tool.Agent{}, err
+	}
+	return l.told(h), nil
+}
+
+// worktreePrefix begins the names of the worktrees that are made here.
+const worktreePrefix = "agent-"
+
+// employ stores a new session and has it begin; there is none when it cannot.
+func (l *live) employ(ctx context.Context, session store.Session, with launching) (*helper, error) {
+	if err := l.s.deps.Store.AddSession(context.WithoutCancel(ctx), session); err != nil {
+		return nil, err
+	}
+	l.s.all.publish(session.ID, session.Created, agentsapi.SessionChanged{Session: session.Session})
+	child, err := l.s.load(context.WithoutCancel(ctx), session.ID)
+	if err == nil {
+		var h *helper
+		if h, err = l.launch(ctx, child, with); err == nil {
+			return h, nil
+		}
+	}
+	_, deleting := l.s.DeleteSession(context.WithoutCancel(ctx), session.ID)
+	return nil, errors.Join(err, deleting)
+}
+
+func (l *live) git() worktree.Git {
+	return worktree.New(l.s.environOf(l.workspace.ID), l.scratch())
+}
+
+// roleOf is what an agent of a kind is told, and has at most.
+func (l *live) roleOf(kind library.Agent) (library.Role, error) {
+	role := kind.Role
+	if len(kind.Skills) > 0 {
+		all, err := l.s.deps.Library.Skills(l.project())
+		if err != nil {
+			return role, err
+		}
+		for _, name := range kind.Skills {
+			i := slices.IndexFunc(all, func(s library.Skill) bool { return s.Name == name && s.Problem == "" })
+			if i < 0 {
+				return role, fmt.Errorf("the kind %s needs the skill %q, which there is not", kind.Name, name)
+			}
+			role.Prompt += fmt.Sprintf("\n\nThe skill %s, whose files are in %s:\n\n%s", name, all[i].Dir, all[i].Text)
+		}
+	}
+	return role, nil
+}
+
+// chosen is the model of an agent of a kind that parent starts, with its
+// effort. When the kind is for one that is not set up here, it is that of
+// parent, and the note says so.
+func (s *Service) chosen(parent agentsapi.Session, kind library.Agent) (ref agentsapi.ModelRef, effort agentsapi.Effort, note string) {
+	ref, effort = parent.Model, kind.Effort
+	switch kind.Model {
+	case library.ModelLarge:
+		effort = cmp.Or(effort, parent.Effort)
+	case library.ModelSmall:
+		ref = parent.Small
+	default:
+		provider, name, _ := config.SplitAIModelRef(string(kind.Model))
+		ref = agentsapi.ModelRef{Provider: provider, Model: name}
+	}
+	if err := s.known(ref, effort); err != nil {
+		return parent.Model, parent.Effort, fmt.Sprintf("The kind %s could not have the model it is for, so it had that of this session, %s: %v.", kind.Name, parent.Model, err)
+	}
+	return ref, effort, ""
+}
+
+// launching is what an agent is started with.
+type launching struct {
+	text, note string
+	// awaited is one that a call waits for from the beginning.
+	awaited bool
+}
+
+// launch has child begin once there is room for it.
+func (l *live) launch(ctx context.Context, child *live, with launching) (*helper, error) {
+	session := child.session()
+	leading, stop := context.WithCancelCause(l.s.ctx)
+	h := &helper{
+		ID: child.id, Kind: session.Kind, Title: session.Title, State: tool.AgentQueued,
+		stop: stop, ended: make(chan struct{}), note: with.note,
+	}
+	if with.awaited {
+		h.awaited = 1
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	works := len(l.working())
+	err := context.Cause(ctx)
+	switch before := l.helpers[child.id]; {
+	case err != nil:
+	case l.retired:
+		err = agentsapi.ErrNotFound
+	case before != nil && before.State.Works():
+		err = fmt.Errorf("the agent %s works already", child.id)
+	case works >= maxStarted:
+		err = fmt.Errorf("%d agents work or wait to already; wait for one of them", works)
+	case !l.s.starts():
+		err = agentsapi.ErrClosing
+	}
+	if err != nil {
+		stop(err)
+		return nil, err
+	}
+	l.helpers[child.id] = h
+	go func() {
+		defer l.s.turns.Done()
+		defer stop(nil)
+		l.lead(leading, child, h, with.text)
+	}()
+	return h, nil
+}
+
+func (l *live) told(h *helper) tool.Agent {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return h.Agent
+}
+
+// lead has child say what comes of text, and l hear of it.
+func (l *live) lead(ctx context.Context, child *live, h *helper, text string) {
+	outcome, err := l.work(ctx, child, h, text)
+	ended := tool.Agent{ID: h.ID, Kind: h.Kind, Title: h.Title, State: tool.AgentCompleted, Text: outcome.Text}
+	if err == nil && outcome.Error != nil {
+		err = outcome.Error
+	}
+	switch {
+	case errors.Is(err, agentsapi.ErrClosing):
+		ended.State = tool.AgentInterrupted
+	case errors.Is(err, errCancelled) || outcome.Cancelled:
+		ended.State = tool.AgentCancelled
+	case err != nil:
+		ended.State, ended.Why = tool.AgentFailed, upper(err.Error())
+	}
+	child.disband()
+	if err := child.rest(); err != nil {
+		l.s.deps.Logf("agents: end what the session %s left running: %v", child.id, err)
+	}
+	ended.Notes = append(ended.Notes, h.note, child.tidied())
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	h.Agent = ended
+	close(h.ended)
+	if h.awaited == 0 && !l.retired && ctx.Err() == nil {
+		l.notes = append(l.notes, ended.Report())
+	}
+}
+
+// work runs the turn of child that answers text, once there is room, with
+// those that begin when it ends.
+func (l *live) work(ctx context.Context, child *live, h *helper, text string) (agentsapi.Outcome, error) {
+	room := l.top().crew[l.depth()]
+	select {
+	case room <- struct{}{}:
+	case <-ctx.Done():
+		return agentsapi.Outcome{}, context.Cause(ctx)
+	}
+	defer func() { <-room }()
+	l.mu.Lock()
+	h.State = tool.AgentRunning
+	l.mu.Unlock()
+	accepted, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: child.id, Text: text, Run: agentsapi.RunID(l.s.deps.NewID())})
+	if err != nil {
+		return agentsapi.Outcome{}, err
+	}
+	run, stop := accepted.Run, ctx.Done()
+	for {
+		child.mu.Lock()
+		running := child.turn
+		if running != nil {
+			run = running.run
+		}
+		outcome, _ := child.view.Outcome(run)
+		child.mu.Unlock()
+		if running == nil {
+			return outcome, nil
+		}
+		select {
+		case <-running.ended:
+		case <-stop:
+			stop = nil
+			if _, err := child.cancel(context.WithoutCancel(ctx)); err != nil {
+				l.s.deps.Logf("agents: cancel the session %s: %v", child.id, err)
+			}
+		}
+	}
+}
+
+// cancel ends the turn and all that the session started, and drops the
+// prompts that wait.
+func (l *live) cancel(ctx context.Context) ([]agentsapi.Queued, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.turn != nil {
+		l.turn.stop(errCancelled)
+	}
+	l.cancelAgents()
+	return l.clearQueue(ctx)
+}
+
+// disband ends all that l started and waits until it has.
+func (l *live) disband() {
+	l.mu.Lock()
+	l.cancelAgents()
+	ends := l.working()
+	l.mu.Unlock()
+	for _, h := range ends {
+		<-h.ended
+	}
+}
+
+// rest ends what the tools of a session that has no turn left running.
+func (l *live) rest() error {
+	l.mu.Lock()
+	var tools *tool.Set
+	if l.turn == nil {
+		tools, l.tools = l.tools, nil
+	}
+	l.mu.Unlock()
+	if tools == nil {
+		return nil
+	}
+	return tools.Close()
+}
+
+// tidied tells of the worktree that was made for l, which goes when nothing
+// was done in it; "" for none.
+func (l *live) tidied() string {
+	own := l.ownWorktree()
+	if own == nil || l.s.ctx.Err() != nil {
+		return ""
+	}
+	left, err := l.git().Finish(l.s.ctx, *own)
+	if err != nil {
+		return upper(err.Error()) + "."
+	}
+	if left.Removed {
+		return "It changed no files, so its worktree is gone."
+	}
+	lines := []string{whereIs(*own)}
+	for _, part := range []struct {
+		title string
+		lines []string
+	}{{"Commits:", left.Commits}, {"Files that differ from what it was given:", left.Files}} {
+		if len(part.lines) > 0 {
+			lines = append(append(lines, part.title), part.lines...)
+		}
+	}
+	if left.More {
+		lines = append(lines, "There are more.")
+	}
+	if left.Ignored {
+		lines = append(lines, "It holds files that git ignores too.")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func whereIs(w agentsapi.Worktree) string {
+	return fmt.Sprintf("Its worktree is %s, on the branch %s, which began at %s.", w.Path, w.Branch, w.Base)
+}
+
+// working are the agents of l that have not ended. The caller holds l.mu.
+func (l *live) working() []*helper {
+	return slices.DeleteFunc(slices.Collect(maps.Values(l.helpers)), func(h *helper) bool { return !h.State.Works() })
+}
+
+// cancelAgents ends all that l started. The caller holds l.mu.
+func (l *live) cancelAgents() {
+	for _, h := range l.working() {
+		h.stop(errCancelled)
+	}
+}
+
+// awaitAgents has an agent that was done wait for those it started, as its
+// answer is its last. It reports whether there is more for it to hear.
+func (t *turn) awaitAgents(ctx context.Context) (bool, error) {
+	if t.parent == nil {
+		return false, nil
+	}
+	t.mu.Lock()
+	ends := t.working()
+	t.mu.Unlock()
+	for _, h := range ends {
+		select {
+		case <-h.ended:
+		case <-ctx.Done():
+			return false, context.Cause(ctx)
+		}
+	}
+	t.mu.Lock()
+	told := len(t.notes) > 0
+	t.mu.Unlock()
+	return told, t.takeNotes()
+}
+
+// List implements tool.Agents.
+func (m team) List(ctx context.Context) ([]tool.Agent, error) {
+	all, err := m.l.s.deps.Store.Sessions(ctx, agentsapi.ListSessions{Parent: m.l.id, Limit: maxListed})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tool.Agent, len(all))
+	for i, s := range all {
+		if out[i], err = m.agent(ctx, s.ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// agent is the one with an id, as far as it is.
+func (m team) agent(ctx context.Context, id agentsapi.SessionID) (tool.Agent, error) {
+	m.l.mu.Lock()
+	h := m.l.helpers[id]
+	m.l.mu.Unlock()
+	if h != nil {
+		return m.l.told(h), nil
+	}
+	child, err := m.child(ctx, id)
+	if err != nil {
+		return tool.Agent{}, err
+	}
+	return child.stands(), nil
+}
+
+// child is the session id, which l started.
+func (m team) child(ctx context.Context, id agentsapi.SessionID) (*live, error) {
+	child, err := m.l.s.load(ctx, id)
+	if errors.Is(err, agentsapi.ErrNotFound) || err == nil && child.parent != m.l {
+		return nil, fmt.Errorf("you started no agent %q", id)
+	}
+	return child, err
+}
+
+// stands is an agent of a former service, by its last message.
+func (l *live) stands() tool.Agent {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s := l.view.Session
+	a := tool.Agent{ID: s.ID, Kind: s.Kind, Title: s.Title, State: tool.AgentInterrupted}
+	if l.turn != nil {
+		a.State = tool.AgentRunning
+	}
+	if n := len(l.view.Messages); l.turn == nil && n > 0 {
+		last := l.view.Messages[n-1]
+		if last.Finish != nil && last.Finish.Reason == agentsapi.StopDone {
+			a.State, a.Text = tool.AgentCompleted, last.Text()
+		}
+	}
+	if own := s.Worktree; own != nil {
+		if _, err := os.Stat(own.Path); err == nil {
+			a.Notes = append(a.Notes, whereIs(*own))
+		}
+	}
+	return a
+}
+
+// Wait implements tool.Agents.
+func (m team) Wait(ctx context.Context, id agentsapi.SessionID) (tool.Agent, error) {
+	m.l.mu.Lock()
+	h := m.l.helpers[id]
+	if h != nil {
+		h.awaited++
+	}
+	m.l.mu.Unlock()
+	if h == nil {
+		return m.agent(ctx, id)
+	}
+	select {
+	case <-h.ended:
+		return m.l.told(h), nil
+	case <-ctx.Done():
+		m.l.mu.Lock()
+		h.awaited--
+		m.l.mu.Unlock()
+		return tool.Agent{}, context.Cause(ctx)
+	}
+}
+
+// Tell implements tool.Agents.
+func (m team) Tell(ctx context.Context, id agentsapi.SessionID, text string) (tool.Agent, error) {
+	one, err := m.agent(ctx, id)
+	if err != nil {
+		return one, err
+	}
+	child, err := m.child(ctx, id)
+	switch {
+	case err != nil:
+		return one, err
+	case one.State == tool.AgentQueued:
+		return one, errors.New("it has not begun yet")
+	case one.State == tool.AgentRunning:
+		_, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: id, Text: text})
+		return one, err
+	}
+	if _, err := os.Stat(child.root()); err != nil {
+		return one, fmt.Errorf("its worktree is gone; start another agent: %w", err)
+	}
+	h, err := m.l.launch(ctx, child, launching{text: text})
+	if err != nil {
+		return one, err
+	}
+	return m.l.told(h), nil
+}
+
+// Cancel implements tool.Agents.
+func (m team) Cancel(ctx context.Context, id agentsapi.SessionID) (tool.Agent, error) {
+	one, err := m.agent(ctx, id)
+	if err != nil {
+		return one, err
+	}
+	if !one.State.Works() {
+		return one, fmt.Errorf("the agent %s is %s already", id, one.State)
+	}
+	m.l.mu.Lock()
+	if h := m.l.helpers[id]; h != nil {
+		h.stop(errCancelled)
+	}
+	m.l.mu.Unlock()
+	return m.Wait(ctx, id)
+}

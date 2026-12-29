@@ -208,6 +208,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 	if err := t.folded(ctx, cut, m, next); err != nil {
 		return err
 	}
+	t.charge(m.Finish.Usage, m.Finish.Cost)
 	_, err = t.beside(ctx, hook.Input{Event: hook.PostCompact, Trigger: why, Message: text})
 	return err
 }
