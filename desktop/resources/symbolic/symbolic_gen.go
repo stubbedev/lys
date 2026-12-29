@@ -223,6 +223,7 @@ const (
 	Unplug                   = "ld-unplug-symbolic"
 	USB                      = "ld-usb-symbolic"
 	User                     = "ld-user-symbolic"
+	Users                    = "ld-users-symbolic"
 	Video                    = "ld-video-symbolic"
 	Volume1                  = "ld-volume-1-symbolic"
 	Volume2                  = "ld-volume-2-symbolic"
