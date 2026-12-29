@@ -40,13 +40,14 @@ func newFixture(t *testing.T) fixture {
 	t.Setenv(xdg.CurrentDesktopEnv, wmipc.Program)
 	f.Write(t, "data/mime/globs2", "50:text/x-python:*.py\n50:image/png:*.png\n")
 	f.Write(t, "data/mime/subclasses", "text/x-python text/x-script\n")
-	for _, name := range []string{"browser", "otherbrowser", "files", "editor", "viewer", "term"} {
+	for _, name := range []string{"browser", "otherbrowser", "files", "editor", "viewer", "term", "notes"} {
 		f.tools[name] = f.Tool(t, name)
 	}
 	f.app(t, "browser.desktop", "x-scheme-handler/https;", "Exec=browser %u\n")
 	f.app(t, "otherbrowser.desktop", "x-scheme-handler/https;", "Exec=otherbrowser --new-tab=%u\n")
 	f.app(t, "files.desktop", "inode/directory;", "Exec=files %F\n")
 	f.app(t, "editor.desktop", "text/plain;", "Exec=editor\n")
+	f.app(t, "notes.desktop", mediatype.NoteLink+";", "Exec=notes %u\n")
 	f.app(t, "viewer.desktop", "image/png;", "Exec=viewer %f\nTerminal=true\n")
 	f.Write(t, "config/lys-wm-mimeapps.list", "[Default Applications]\nx-scheme-handler/https=otherbrowser.desktop;\n")
 	f.Write(t, "config/mimeapps.list", "[Default Applications]\nx-scheme-handler/https=browser.desktop;\n")
@@ -151,9 +152,10 @@ func TestHandlerFollowsTheListsAndTheTypeLineage(t *testing.T) {
 	}
 	r := testResolver()
 	for target, want := range map[string]struct{ app, mime string }{
-		"https://example.com": {"otherbrowser.desktop", "x-scheme-handler/https"},
-		dir:                   {"files.desktop", mediatype.Directory},
-		script:                {"editor.desktop", "text/x-python"},
+		"https://example.com":   {"otherbrowser.desktop", "x-scheme-handler/https"},
+		"lys:note/work/plan.md": {"notes.desktop", mediatype.NoteLink},
+		dir:                     {"files.desktop", mediatype.Directory},
+		script:                  {"editor.desktop", "text/x-python"},
 	} {
 		tgt, err := ParseTarget(target)
 		if err != nil {
@@ -174,6 +176,8 @@ func TestNoHandlerNamesTheTargetAndItsType(t *testing.T) {
 	newFixture(t)
 	for target, mimeType := range map[string]string{
 		"gopher://example.com": "x-scheme-handler/gopher",
+		"lys:event/1":          "x-scheme-handler/lys+event",
+		"lys:":                 "x-scheme-handler/lys",
 		"/nonexistent-dir":     "",
 	} {
 		tgt, err := ParseTarget(target)

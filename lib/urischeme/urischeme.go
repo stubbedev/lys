@@ -10,7 +10,8 @@ import (
 // Data holds the contents in the URI itself. File is a file by its path as lys
 // writes it, AnyFile also one without the slashes, as others do. MTP is a
 // phone or a camera, and Trash what was deleted, as GVfs has them. SMS is a
-// text message to a number, and Webcal a calendar to subscribe to.
+// text message to a number, and Webcal a calendar to subscribe to. Lys is
+// something in an app of lys, as lib/link has it.
 const (
 	CID     = "cid:"
 	Data    = "data:"
@@ -18,6 +19,7 @@ const (
 	AnyFile = "file:"
 	HTTP    = "http://"
 	HTTPS   = "https://"
+	Lys     = "lys:"
 	Mailto  = "mailto:"
 	MTP     = "mtp://"
 	SMS     = "sms:"

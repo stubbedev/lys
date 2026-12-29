@@ -1,0 +1,51 @@
+// Package link is the address of anything in an app of lys, by which every
+// other one, and any program, opens it: lys:note/work/plan.md.
+package link
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/stubbedev/lys/lib/urischeme"
+)
+
+// Kind is what an address leads to, in small letters.
+type Kind string
+
+// Note is a note, by its notesapi.ID.
+const Note Kind = "note"
+
+// Address is what an app calls one of its things.
+type Address struct {
+	Kind Kind
+	ID   string
+}
+
+// ErrNone is what is no address of anything in an app of lys.
+var ErrNone = errors.New("not a lys: link")
+
+// Parse reads uri.
+func Parse(uri string) (Address, error) {
+	rest, ours := urischeme.Cut(uri, urischeme.Lys)
+	kind, id, _ := strings.Cut(rest, "/")
+	id, err := url.PathUnescape(id)
+	if !ours || err != nil || id == "" || kind == "" || strings.Trim(kind, "abcdefghijklmnopqrstuvwxyz") != "" {
+		return Address{}, fmt.Errorf("%q: %w", uri, ErrNone)
+	}
+	return Address{Kind: Kind(kind), ID: id}, nil
+}
+
+// String is the address as a URI.
+func (a Address) String() string { return urischeme.Lys + string(a.Kind) + "/" + Escape(a.ID) }
+
+// Escape is a path as a link writes it, its slashes left as they are. No part
+// of it reads as a scheme.
+func Escape(path string) string {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		parts[i] = strings.ReplaceAll(url.PathEscape(part), ":", "%3A")
+	}
+	return strings.Join(parts, "/")
+}

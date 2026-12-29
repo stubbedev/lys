@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -115,10 +116,14 @@ func (e *NoHandlerError) Error() string {
 // opens them declares.
 func SchemeType(scheme string) string { return "x-scheme-handler/" + strings.ToLower(scheme) }
 
-// mimeType is t's mimetype: x-scheme-handler/<scheme> for a URI, the
-// file's type for a path.
+// mimeType is t's mimetype: x-scheme-handler/<scheme> for a URI, with a "+" and
+// its kind for a link to something in an app of lys, which each app opens its
+// own of, and the file's type for a path.
 func (r Resolver) mimeType(t Target) (string, error) {
 	if t.path == "" {
+		if a, err := link.Parse(t.uri); err == nil {
+			return SchemeType(t.scheme + "+" + string(a.Kind)), nil
+		}
 		return SchemeType(t.scheme), nil
 	}
 	return r.mime.TypeOfFile(t.path)
