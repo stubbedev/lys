@@ -223,7 +223,7 @@ func (g *TimeGrid) ShowTime(minute int) {
 }
 
 // ShowHours fills the view with the hours from to to of the day, as its height
-// allows, each as high as fits then.
+// allows, each as high as fits then with room for the first one's label.
 func (g *TimeGrid) ShowHours(from, to int) {
 	g.fits = [2]int{min(max(0, from), 23), min(max(from+1, to), 24)}
 	g.rearrange()
@@ -527,11 +527,12 @@ func (g *TimeGrid) Arrange(r render.Rect) {
 	ArrangeOwn(g.fold, render.Rect{X: r.X + g.gutter - side - atScale(timeGridGap), Y: top - side - atScale(timeGridGap), W: side, H: side})
 	view := render.Rect{X: r.X, Y: top, W: r.W, H: max(0, r.Y+r.H-top)}
 	if from, to := g.fits[0], g.fits[1]; from < to && view.H > 0 {
-		g.hour = min(max(float64(view.H)/float64(lengths().PxF(1)*float64(to-from)), timeGridHourMin), timeGridHourMax)
-		g.scroll.offY = onGrid(g.offsetOf(from*hourMinutes), DeviceGrid(g), max(0, g.dayH()-view.H))
+		margin := atScale(timeGridGutter)
+		g.hour = min(max(float64(view.H-2*margin)/float64(lengths().PxF(1)*float64(to-from)), timeGridHourMin), timeGridHourMax)
+		g.scroll.offY = onGrid(max(0, g.offsetOf(from*hourMinutes)-margin), DeviceGrid(g), max(0, g.dayH()-view.H))
 		g.body.InvalidateLayout()
 		g.scroll.rearrange()
-		g.fits = [2]int{}
+		g.fits, g.revealed = [2]int{}, -1
 	}
 	if g.revealed >= 0 && view.H > 0 {
 		g.scroll.offY = onGrid(max(0, g.offsetOf(g.revealed)-atScale(timeGridGutter)), DeviceGrid(g), max(0, g.dayH()))

@@ -820,8 +820,8 @@ func TestTheHoursAskedForFillTheView(t *testing.T) {
 	for _, tc := range []struct{ from, to, first, last int }{{7, 19, 7, 19}, {0, 24, 0, 24}, {22, 40, 21, 24}} {
 		g.ShowHours(tc.from, tc.to)
 		s.frame()
-		view := g.scroll.view
-		if first, last := g.minuteAt(view.Y+1), g.minuteAt(view.Y+view.H-1); first/hourMinutes != tc.first || (last+hourMinutes-1)/hourMinutes != tc.last {
+		view, margin := g.scroll.view, atScale(timeGridGutter)
+		if first, last := g.minuteAt(view.Y+margin+1), g.minuteAt(view.Y+view.H-margin-1); first/hourMinutes != tc.first || (last+hourMinutes-1)/hourMinutes != tc.last {
 			t.Errorf("%d to %d shows from minute %d to %d", tc.from, tc.to, first, last)
 		}
 	}
