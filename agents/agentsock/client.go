@@ -152,6 +152,11 @@ func (c *Client) Messages(ctx context.Context, req agentsapi.ListMessages) ([]ag
 	return ask(ctx, c, messages, req)
 }
 
+// Activity implements agentsapi.Service.
+func (c *Client) Activity(ctx context.Context, req agentsapi.None) (agentsapi.Activity, error) {
+	return ask(ctx, c, activity, req)
+}
+
 // Models implements agentsapi.Service.
 func (c *Client) Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error) {
 	return ask(ctx, c, models, req)

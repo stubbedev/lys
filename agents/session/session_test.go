@@ -604,12 +604,49 @@ func TestHowATurnFails(t *testing.T) {
 				if o := h.ask("go"); o.Error == nil || o.Error.Code != tc.code || len(h.model.Requests()) != tc.asked {
 					t.Errorf("ended as %+v after %d requests", o.Error, len(h.model.Requests()))
 				}
-				if v := h.view(); v.Turn != nil {
+				v := h.view()
+				if v.Turn != nil {
 					t.Error("the turn still runs")
+				}
+				if v.Session.Failed == nil || v.Session.Failed.Code != tc.code {
+					t.Errorf("the session failed with %+v", v.Session.Failed)
 				}
 			})
 		})
 	}
+}
+
+func TestWhatGoesOnInTheSessionsIsTold(t *testing.T) {
+	m := modeltest.New(modeltest.Use(use("a", "act", "1")), modeltest.Answer{Err: &model.Error{Status: 400}}, modeltest.Say("ok"))
+	with(t, m, []tool.Tool{does("act", false, 1, func(string) run { return waits(time.Minute, "done") })}, func(t *testing.T, h *harness) {
+		is := func(when string, want agentsapi.State) {
+			t.Helper()
+			synctest.Wait()
+			all, err := h.Activity(t.Context(), agentsapi.None{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed, err := h.Sessions(t.Context(), agentsapi.ListSessions{})
+			if err != nil || len(listed) != 1 {
+				t.Fatalf("%s: %d sessions, %v", when, len(listed), err)
+			}
+			if got := all.Of(listed[0]); got != want {
+				t.Errorf("%s: %d, want %d of %+v", when, got, want, all)
+			}
+		}
+		h.start()
+		is("before anything", agentsapi.StateIdle)
+		run := h.prompt("go")
+		is("while the user is asked", agentsapi.StateWaits)
+		if _, err := h.AnswerApproval(t.Context(), agentsapi.AnswerApproval{Session: h.id, Ask: h.view().Approvals[0].ID, Decision: agentsapi.AllowOnce}); err != nil {
+			t.Fatal(err)
+		}
+		is("while the tool runs", agentsapi.StateWorks)
+		h.outcome(run)
+		is("after it failed", agentsapi.StateFailed)
+		h.ask("again")
+		is("after it went well", agentsapi.StateIdle)
+	})
 }
 
 func TestAnAnswerCutOffIsGoneOnWith(t *testing.T) {

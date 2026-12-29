@@ -337,6 +337,8 @@ type Sessions interface {
 	// Snapshot is the session as it stands, for events to be applied to.
 	Snapshot(ctx context.Context, id SessionID) (View, error)
 	Messages(ctx context.Context, req ListMessages) ([]Message, error)
+	// Activity is what goes on in all sessions, for events to be applied to.
+	Activity(ctx context.Context, req None) (Activity, error)
 	// Models are the models the user may choose.
 	Models(ctx context.Context, req None) ([]Model, error)
 }

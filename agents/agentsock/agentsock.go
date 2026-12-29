@@ -131,6 +131,7 @@ var (
 	deleteSession  = call[agentsapi.SessionID, agentsapi.None]{"delete-session", agentsapi.Service.DeleteSession}
 	snapshot       = call[agentsapi.SessionID, agentsapi.View]{"snapshot", agentsapi.Service.Snapshot}
 	messages       = call[agentsapi.ListMessages, []agentsapi.Message]{"messages", agentsapi.Service.Messages}
+	activity       = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
 	models         = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
 	prompt         = call[agentsapi.Prompt, agentsapi.Accepted]{"prompt", agentsapi.Service.Prompt}
 	cancel         = call[agentsapi.SessionID, []agentsapi.Queued]{"cancel", agentsapi.Service.Cancel}
@@ -151,7 +152,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession,
-		snapshot, messages, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
+		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

@@ -263,6 +263,13 @@ func (l *live) trim(most int) {
 	}
 }
 
+// doing is what goes on in it.
+func (l *live) doing() agentsapi.Doing {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return agentsapi.Doing{Works: l.turn != nil, Asks: slices.Sorted(maps.Keys(l.waiting))}
+}
+
 func (l *live) session() agentsapi.Session {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -467,6 +474,9 @@ func (l *live) ended(t *turn) {
 		}
 	}
 	l.turn = nil
+	if !closing {
+		l.failed(t.outcome.Error)
+	}
 	l.emit(agentsapi.TurnEnded{Outcome: t.outcome})
 	l.trim(2 * store.PageMessages)
 	t.stop(nil)
@@ -475,6 +485,19 @@ func (l *live) ended(t *turn) {
 		return
 	}
 	if err := l.next(); err != nil {
+		l.s.deps.Logf("agents: session %s: %v", l.id, err)
+	}
+}
+
+// failed keeps with the session why its latest turn failed, nil when it did
+// not. The caller holds l.mu.
+func (l *live) failed(why *agentsapi.Error) {
+	next := l.view.Session
+	if why == next.Failed || l.retired {
+		return
+	}
+	next.Failed = why
+	if err := l.setSession(l.s.ctx, next); err != nil {
 		l.s.deps.Logf("agents: session %s: %v", l.id, err)
 	}
 }

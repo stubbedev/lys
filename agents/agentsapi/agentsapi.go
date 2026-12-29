@@ -170,7 +170,9 @@ type Session struct {
 	Context int64 `json:"context,omitempty"`
 	Window  int64 `json:"window,omitempty"`
 	// Undo is the latest rewind, which UndoRewind undoes, 0 for none.
-	Undo    RewindID  `json:"undo,omitempty"`
+	Undo RewindID `json:"undo,omitempty"`
+	// Failed is why the latest turn failed, nil when it did not.
+	Failed  *Error    `json:"failed,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }

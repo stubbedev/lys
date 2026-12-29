@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -397,6 +398,21 @@ func told(messages []store.Message) []agentsapi.Message {
 		out[i] = m.Message
 	}
 	return out
+}
+
+// Activity implements agentsapi.Sessions. The cursor is read first: what
+// happens meanwhile is told of again, which changes nothing.
+func (s *Service) Activity(context.Context, agentsapi.None) (agentsapi.Activity, error) {
+	all := agentsapi.Activity{Cursor: s.all.cursor(), Sessions: map[agentsapi.SessionID]agentsapi.Doing{}}
+	s.mu.Lock()
+	held := slices.Collect(maps.Values(s.sessions))
+	s.mu.Unlock()
+	for _, l := range held {
+		if doing := l.doing(); doing.Works || len(doing.Asks) > 0 {
+			all.Sessions[l.id] = doing
+		}
+	}
+	return all, nil
 }
 
 // Models implements agentsapi.Sessions.
