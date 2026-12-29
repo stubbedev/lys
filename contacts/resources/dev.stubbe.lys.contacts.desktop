@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Lys Contacts
+GenericName=Contacts
+Comment=Find, write to and call the people you know
+Exec=lys-contacts-client %F
+Icon=lys-contacts-client
+Terminal=false
+Categories=Office;ContactManagement;
+MimeType=text/vcard;
+Keywords=contact;address;book;people;phone;email;birthday;vcard;lys;
+StartupNotify=true
+StartupWMClass=dev.stubbe.lys.contacts
+Actions=new-contact;
+
+[Desktop Action new-contact]
+Name=New Contact
+Exec=lys-contacts-client --new

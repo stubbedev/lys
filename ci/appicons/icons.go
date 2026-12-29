@@ -75,6 +75,9 @@ var icons = []icon{
   <rect x="60" y="64" width="60" height="128" rx="14" {fill}/>
   <rect x="136" y="64" width="60" height="56" rx="14" {fill}/>
   <rect x="136" y="136" width="60" height="56" rx="14" {fill}/>`},
+	{part: "contacts", app: "contacts/resources/lys-contacts-client.svg", glyph: `
+  <circle cx="128" cy="100" r="40" {fill}/>
+  <path d="M 60 196 A 68 48 0 0 1 196 196 A 10 10 0 0 1 186 206 H 70 A 10 10 0 0 1 60 196 Z" {fill}/>`},
 	{part: "ctl", glyph: `
   <path d="M 76 84 L 120 128 L 76 172" {line}/>
   <path d="M 148 172 H 184" {line}/>`},

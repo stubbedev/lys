@@ -43,6 +43,7 @@ var sheetOrder = []string{
 	"components/mail/window.css",
 	"components/agents/window.css",
 	"components/notes/window.css",
+	"components/contacts/window.css",
 	"modules/cava.css",
 	"modules/code_view.css",
 	"modules/launcher.css",

@@ -2663,6 +2663,31 @@
       "testing"
     ]
   },
+  "contacts/cmd/lys-contacts-client": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/internal/client",
+      "desktop/appcli",
+      "desktop/argpaths",
+      "desktop/gcpolicy"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "path/filepath",
+      "slices",
+      "testing"
+    ]
+  },
   "contacts/contactsapi": {
     "imports": [
       "lib/dbusx",
@@ -2717,6 +2742,7 @@
     "imports": [
       "contacts/contactsapi",
       "contacts/contactsbus",
+      "contacts/internal/client/clientbus",
       "contacts/service",
       "contacts/store",
       "lib/itemsync/itemsynctest",
@@ -2726,6 +2752,7 @@
       "bytes",
       "context",
       "errors",
+      "fmt",
       "image",
       "image/jpeg",
       "image/png",
@@ -2781,6 +2808,136 @@
     "testExternal": [
       "testing",
       "time"
+    ]
+  },
+  "contacts/internal/client": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/meeting",
+      "contacts/contactsapi",
+      "contacts/internal/client/clientbus",
+      "contacts/internal/client/locale",
+      "desktop/appcli",
+      "desktop/config",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/qrcode",
+      "desktop/resources/symbolic",
+      "desktop/shell/apphost",
+      "desktop/shell/apptheme",
+      "desktop/shell/asking",
+      "desktop/shell/barview",
+      "desktop/shell/keymap",
+      "desktop/shell/listrows",
+      "desktop/shell/offloop",
+      "desktop/shell/panes",
+      "desktop/shell/places",
+      "desktop/shell/remember",
+      "desktop/shell/undone",
+      "desktop/shell/widgets",
+      "desktop/spawn",
+      "desktop/strftime",
+      "desktop/styling",
+      "desktop/terminal",
+      "desktop/tokens",
+      "lib/assetfile",
+      "lib/atomicfile",
+      "lib/dbusx",
+      "lib/evdev",
+      "lib/filemagic",
+      "lib/itemsync/standing",
+      "lib/lru",
+      "lib/mediatype",
+      "lib/render",
+      "lib/urischeme",
+      "lib/vcard",
+      "lib/xdg",
+      "lib/xkb",
+      "mail/mailapi",
+      "mail/mailto",
+      "notes/notesapi",
+      "shell/shell/keys",
+      "ui/app",
+      "ui/transfer",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "image",
+      "image/draw",
+      "io",
+      "log",
+      "net/url",
+      "os",
+      "path/filepath",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "contacts/service",
+      "desktop/desktopentry",
+      "desktop/resources/symbolic/symbolictest",
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "desktop/styling/material",
+      "lib/logtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/base64",
+      "image/color",
+      "image/png",
+      "io/fs",
+      "testing"
+    ]
+  },
+  "contacts/internal/client/clientbus": {
+    "imports": [
+      "contacts/contactsapi",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "contacts/internal/client/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "contacts/internal/client/locale/locales"
     ]
   },
   "contacts/internal/locale": {
@@ -6658,6 +6815,23 @@
       "os/exec",
       "path/filepath",
       "sync",
+      "testing"
+    ]
+  },
+  "desktop/qrcode": {
+    "external": [
+      "errors",
+      "fmt",
+      "github.com/makiuchi-d/gozxing",
+      "github.com/makiuchi-d/gozxing/qrcode",
+      "github.com/makiuchi-d/gozxing/qrcode/decoder",
+      "image",
+      "image/color",
+      "slices"
+    ],
+    "testExternal": [
+      "image/draw",
+      "strings",
       "testing"
     ]
   },
@@ -24987,6 +25161,7 @@
       "desktop/opener",
       "desktop/pango",
       "desktop/portal/permissions",
+      "desktop/qrcode",
       "desktop/region",
       "desktop/resources/symbolic",
       "desktop/service/backlight",
@@ -26197,6 +26372,7 @@
       "desktop/i18n/shelllocale",
       "desktop/identity",
       "desktop/offheap",
+      "desktop/qrcode",
       "desktop/resources/symbolic",
       "desktop/service/hyprland",
       "desktop/service/niri",
@@ -26225,8 +26401,6 @@
       "encoding/json",
       "errors",
       "fmt",
-      "github.com/makiuchi-d/gozxing",
-      "github.com/makiuchi-d/gozxing/qrcode",
       "github.com/stubbedev/memory-go",
       "image",
       "image/draw",
@@ -28660,6 +28834,7 @@
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
+      "hash/fnv",
       "hash/maphash",
       "image",
       "image/color",
@@ -28706,7 +28881,6 @@
       "golang.org/x/image/font/gofont/gobold",
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
-      "hash/fnv",
       "image/gif",
       "image/jpeg",
       "image/png",

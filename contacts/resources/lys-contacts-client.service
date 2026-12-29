@@ -1,0 +1,15 @@
+[Unit]
+Description=lys-contacts-client, the Contacts window, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/contacts
+PartOf=graphical-session.target
+# After=lys-contacts.service: a session ends its units in the reverse order, and
+# the window saves what was typed last as it stops.
+After=graphical-session.target lys-contacts.service
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.ContactsClient1
+ExecStart=/usr/bin/lys-contacts-client --service
+SyslogIdentifier=lys-contacts-client
+TimeoutStopSec=40
+Slice=app.slice

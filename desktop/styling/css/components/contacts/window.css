@@ -1,0 +1,68 @@
+window.contacts-client {
+  background-color: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.contacts-client row:selected {
+  box-shadow: inset 0px 0px 0px 1px @mark_accent_color;
+}
+
+.contacts-letters {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.contacts-letters > row {
+  padding: 0;
+  min-height: 0;
+  border-radius: var(--rounding-element);
+}
+
+.contacts-letter {
+  padding: 0 var(--space-xs);
+}
+
+.contacts-value,
+.contacts-headline,
+.contacts-line {
+  font-weight: var(--weight-normal);
+}
+
+.contacts-value,
+.contacts-label {
+  min-height: 0;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.contacts-headline {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.contacts-editing {
+  padding: var(--space-xs) 0;
+}
+
+.contacts-portrait {
+  padding: var(--space-2xs);
+  border-radius: 9999px;
+}
+
+.contacts-dropping {
+  background-color: var(--accent-subtle);
+}
+
+.contacts-notice,
+.contacts-brief {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--rounding-element);
+}
+
+.contacts-notice {
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+}
+
+.contacts-heading {
+  padding: 0 var(--space-sm);
+}
