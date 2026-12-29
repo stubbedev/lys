@@ -1,0 +1,31 @@
+### Ein Dokument aus Blöcken bearbeiten
+
+blocks-text = Text
+blocks-heading1 = Überschrift 1
+blocks-heading2 = Überschrift 2
+blocks-heading3 = Überschrift 3
+blocks-bullets = Aufzählung
+blocks-numbers = Nummerierte Liste
+blocks-tasks = Checkliste
+blocks-quote = Zitat
+blocks-code = Code
+blocks-table = Tabelle
+blocks-rule = Trennlinie
+blocks-bold = Fett
+blocks-italic = Kursiv
+blocks-strike = Durchgestrichen
+blocks-monospace = Festbreite
+blocks-link = Link
+blocks-format = Format
+blocks-turn-into = Umwandeln in
+blocks-open-link = Link öffnen
+blocks-copy-markdown = Als Markdown kopieren
+blocks-language = Sprache
+blocks-plain-text = Reiner Text
+blocks-row-below = Zeile darunter einfügen
+blocks-column-after = Spalte danach einfügen
+blocks-delete-row = Zeile löschen
+blocks-delete-column = Spalte löschen
+blocks-align-left = Linksbündig
+blocks-align-center = Zentriert
+blocks-align-right = Rechtsbündig

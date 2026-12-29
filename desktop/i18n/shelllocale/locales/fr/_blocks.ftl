@@ -1,0 +1,31 @@
+### Modifier un document par blocs
+
+blocks-text = Texte
+blocks-heading1 = Titre 1
+blocks-heading2 = Titre 2
+blocks-heading3 = Titre 3
+blocks-bullets = Liste à puces
+blocks-numbers = Liste numérotée
+blocks-tasks = Liste de tâches
+blocks-quote = Citation
+blocks-code = Code
+blocks-table = Tableau
+blocks-rule = Séparateur
+blocks-bold = Gras
+blocks-italic = Italique
+blocks-strike = Barré
+blocks-monospace = Chasse fixe
+blocks-link = Lien
+blocks-format = Mise en forme
+blocks-turn-into = Transformer en
+blocks-open-link = Ouvrir le lien
+blocks-copy-markdown = Copier en Markdown
+blocks-language = Langage
+blocks-plain-text = Texte brut
+blocks-row-below = Insérer une ligne en dessous
+blocks-column-after = Insérer une colonne après
+blocks-delete-row = Supprimer la ligne
+blocks-delete-column = Supprimer la colonne
+blocks-align-left = Aligner à gauche
+blocks-align-center = Centrer
+blocks-align-right = Aligner à droite

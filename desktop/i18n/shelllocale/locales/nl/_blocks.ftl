@@ -1,0 +1,31 @@
+### Een document van blokken bewerken
+
+blocks-text = Tekst
+blocks-heading1 = Kop 1
+blocks-heading2 = Kop 2
+blocks-heading3 = Kop 3
+blocks-bullets = Lijst met opsommingstekens
+blocks-numbers = Genummerde lijst
+blocks-tasks = Takenlijst
+blocks-quote = Citaat
+blocks-code = Code
+blocks-table = Tabel
+blocks-rule = Scheidingslijn
+blocks-bold = Vet
+blocks-italic = Cursief
+blocks-strike = Doorgehaald
+blocks-monospace = Vaste breedte
+blocks-link = Link
+blocks-format = Opmaak
+blocks-turn-into = Omzetten in
+blocks-open-link = Link openen
+blocks-copy-markdown = Kopiëren als Markdown
+blocks-language = Taal
+blocks-plain-text = Platte tekst
+blocks-row-below = Rij eronder invoegen
+blocks-column-after = Kolom erna invoegen
+blocks-delete-row = Rij verwijderen
+blocks-delete-column = Kolom verwijderen
+blocks-align-left = Links uitlijnen
+blocks-align-center = Centreren
+blocks-align-right = Rechts uitlijnen

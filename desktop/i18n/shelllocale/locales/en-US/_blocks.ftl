@@ -1,0 +1,31 @@
+### Editing a document of blocks
+
+blocks-text = Text
+blocks-heading1 = Heading 1
+blocks-heading2 = Heading 2
+blocks-heading3 = Heading 3
+blocks-bullets = Bulleted List
+blocks-numbers = Numbered List
+blocks-tasks = Checklist
+blocks-quote = Quote
+blocks-code = Code
+blocks-table = Table
+blocks-rule = Divider
+blocks-bold = Bold
+blocks-italic = Italic
+blocks-strike = Strikethrough
+blocks-monospace = Monospaced
+blocks-link = Link
+blocks-format = Format
+blocks-turn-into = Turn Into
+blocks-open-link = Open Link
+blocks-copy-markdown = Copy as Markdown
+blocks-language = Language
+blocks-plain-text = Plain Text
+blocks-row-below = Insert Row Below
+blocks-column-after = Insert Column After
+blocks-delete-row = Delete Row
+blocks-delete-column = Delete Column
+blocks-align-left = Align Left
+blocks-align-center = Align Center
+blocks-align-right = Align Right

@@ -1,0 +1,31 @@
+### Edición de un documento por bloques
+
+blocks-text = Texto
+blocks-heading1 = Título 1
+blocks-heading2 = Título 2
+blocks-heading3 = Título 3
+blocks-bullets = Lista con viñetas
+blocks-numbers = Lista numerada
+blocks-tasks = Lista de tareas
+blocks-quote = Cita
+blocks-code = Código
+blocks-table = Tabla
+blocks-rule = Separador
+blocks-bold = Negrita
+blocks-italic = Cursiva
+blocks-strike = Tachado
+blocks-monospace = Monoespaciado
+blocks-link = Enlace
+blocks-format = Formato
+blocks-turn-into = Convertir en
+blocks-open-link = Abrir enlace
+blocks-copy-markdown = Copiar como Markdown
+blocks-language = Lenguaje
+blocks-plain-text = Texto sin formato
+blocks-row-below = Insertar fila debajo
+blocks-column-after = Insertar columna después
+blocks-delete-row = Eliminar fila
+blocks-delete-column = Eliminar columna
+blocks-align-left = Alinear a la izquierda
+blocks-align-center = Centrar
+blocks-align-right = Alinear a la derecha

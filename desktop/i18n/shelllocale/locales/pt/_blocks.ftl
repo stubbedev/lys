@@ -1,0 +1,31 @@
+### Edição de um documento em blocos
+
+blocks-text = Texto
+blocks-heading1 = Título 1
+blocks-heading2 = Título 2
+blocks-heading3 = Título 3
+blocks-bullets = Lista com marcadores
+blocks-numbers = Lista numerada
+blocks-tasks = Lista de tarefas
+blocks-quote = Citação
+blocks-code = Código
+blocks-table = Tabela
+blocks-rule = Divisória
+blocks-bold = Negrito
+blocks-italic = Itálico
+blocks-strike = Tachado
+blocks-monospace = Monoespaçado
+blocks-link = Link
+blocks-format = Formato
+blocks-turn-into = Transformar em
+blocks-open-link = Abrir link
+blocks-copy-markdown = Copiar como Markdown
+blocks-language = Linguagem
+blocks-plain-text = Texto simples
+blocks-row-below = Inserir linha abaixo
+blocks-column-after = Inserir coluna depois
+blocks-delete-row = Excluir linha
+blocks-delete-column = Excluir coluna
+blocks-align-left = Alinhar à esquerda
+blocks-align-center = Centralizar
+blocks-align-right = Alinhar à direita
