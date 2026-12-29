@@ -52,7 +52,7 @@ func newSidebar(c *Client) *sidebar {
 		},
 		Activate: func() { c.panes.CloseSidebar() },
 		Menu: func(at widget.Widget) []widget.MenuItem {
-			return keymap.Items(locale.T(), c, at, []action{newFolderAction}, []action{renameFolderAction, deleteFolderAction})
+			return keymap.IconItems(c.cfg.Metrics, locale.T(), c, at, []action{newFolderAction}, []action{renameFolderAction, deleteFolderAction})
 		},
 		Takes: func(p Place, mimes []string) string {
 			if c.dragged == nil || len(mimes) == 0 || p.Kind != PlaceFolder && p.Kind != PlaceAll {

@@ -68,16 +68,16 @@ var (
 var (
 	newAction            = action{Name: newName, Icon: symbolic.SquarePen, Keys: newKeys, Do: on(func(c *Client) { c.Write("") })}
 	templateAction       = action{Name: "notes-new-from-template", Icon: symbolic.FilePlus, Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: func(c *Client, at widget.Widget) { c.chooseTemplate(at) }}
-	saveTemplateAction   = action{Name: "notes-make-template", Do: on((*Client).makeTemplate), Applies: writing}
+	saveTemplateAction   = action{Name: "notes-make-template", Icon: symbolic.Save, Do: on((*Client).makeTemplate), Applies: writing}
 	smallAction          = action{Name: "notes-small-window", Icon: symbolic.ExternalLink, Keys: []keymap.Chord{keymap.CtrlShift('o')}, Do: on((*Client).small), Applies: picking}
 	pinAction            = action{Name: "notes-pin", Icon: symbolic.Pin, Keys: pinKeys, Do: on((*Client).togglePin), Applies: picking}
 	moveAction           = action{Name: "notes-move", Icon: symbolic.FolderOpen, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).chooseFolder), Applies: picking}
 	copyLinkAction       = action{Name: "notes-copy-link", Icon: symbolic.Link, Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: picking}
-	copyFormattedAction  = action{Name: "notes-copy-formatted", Do: on((*Client).copyFormatted), Applies: writing}
-	copyMarkdownAction   = action{Name: "notes-copy-markdown", Do: on((*Client).copyMarkdown), Applies: writing}
-	exportPDFAction      = action{Name: "notes-export-pdf", Do: on(func(c *Client) { c.export(pdfFile) }), Applies: writing}
-	exportPageAction     = action{Name: "notes-export-page", Do: on(func(c *Client) { c.export(webPage) }), Applies: writing}
-	exportMarkdownAction = action{Name: "notes-export-markdown", Do: on(func(c *Client) { c.export(markdownFile) }), Applies: writing}
+	copyFormattedAction  = action{Name: "notes-copy-formatted", Icon: symbolic.Type, Do: on((*Client).copyFormatted), Applies: writing}
+	copyMarkdownAction   = action{Name: "notes-copy-markdown", Icon: symbolic.Hash, Do: on((*Client).copyMarkdown), Applies: writing}
+	exportPDFAction      = action{Name: "notes-export-pdf", Icon: symbolic.FileText, Do: on(func(c *Client) { c.export(pdfFile) }), Applies: writing}
+	exportPageAction     = action{Name: "notes-export-page", Icon: symbolic.Globe, Do: on(func(c *Client) { c.export(webPage) }), Applies: writing}
+	exportMarkdownAction = action{Name: "notes-export-markdown", Icon: symbolic.FileCode, Do: on(func(c *Client) { c.export(markdownFile) }), Applies: writing}
 	versionsAction       = action{Name: "notes-versions", Icon: symbolic.History, Keys: versionsKeys, Do: on((*Client).toggleVersions), Applies: noteOpen, Now: func(c *Client) string {
 		if c.page.versions != nil {
 			return versionsBackAction.Name
@@ -88,15 +88,15 @@ var (
 	iconAction         = action{Name: "notes-icon", Icon: symbolic.Smile, Do: on(func(c *Client) { c.chooseIcon(c.page.anchor()) }), Applies: writing}
 	todoAction         = action{Name: "notes-add-todo", Icon: symbolic.CalendarClock, Keys: todoKeys, Do: on(func(c *Client) { c.page.note.AddTodo() }), Applies: dated}
 	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
-	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
-	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+	undoAction         = action{Name: "notes-undo", Icon: symbolic.Undo2, Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction         = action{Name: "notes-redo", Icon: symbolic.Redo2, Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
 	findAction    = action{Name: "notes-find-here", Icon: symbolic.Search, Keys: findKeys, Do: on(func(c *Client) { c.page.note.Find.Open() }), Applies: writing}
 	replaceAction = action{Name: "notes-replace", Icon: symbolic.Replace, Keys: replaceKeys, Do: on(func(c *Client) { c.page.note.Find.OpenReplace() }), Applies: writing}
 	searchAction  = action{Name: "notes-search", Icon: symbolic.Search, Keys: []keymap.Chord{keymap.CtrlShift('f')}, Do: on((*Client).search)}
 
 	newFolderAction    = action{Name: "notes-new-folder", Icon: symbolic.FolderPlus, Keys: []keymap.Chord{keymap.CtrlShift('d')}, Do: on((*Client).createFolder)}
-	renameFolderAction = action{Name: "notes-rename-folder", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).renameFolder), Applies: inFolder}
+	renameFolderAction = action{Name: "notes-rename-folder", Icon: symbolic.Pencil, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).renameFolder), Applies: inFolder}
 	deleteFolderAction = action{Name: "notes-delete-folder", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteFolder), Applies: folderHere}
 
 	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }}
@@ -105,7 +105,7 @@ var (
 	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on((*Client).escape)}
 	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.note == nil) }}
 	syncAction    = action{Name: readAgainName, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).Changed)}
-	helpAction    = action{Name: "notes-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
+	helpAction    = action{Name: "notes-shortcuts", Icon: symbolic.Keyboard, Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
 
 // smallKeys are those of a note in a window of its own.

@@ -305,7 +305,12 @@ func (c *Client) takeDrop(kind string, data []byte, at dropPlace) {
 	}
 }
 
+// accepts is the first of the types taken that is offered, "" for none and for
+// a todo of this window, which moves only where todoMime is looked for.
 func accepts(offered, taken []string) string {
+	if slices.Contains(offered, todoMime) {
+		return ""
+	}
 	return transfer.Pick(taken, func(kind string) bool { return slices.Contains(offered, kind) })
 }
 
@@ -336,9 +341,6 @@ type todoDrop struct {
 
 // DragEnter implements widget.DragEnterer.
 func (d *todoDrop) DragEnter(mimes []string, _ widget.Point) string {
-	if slices.Contains(mimes, todoMime) {
-		return ""
-	}
 	return accepts(mimes, begins)
 }
 

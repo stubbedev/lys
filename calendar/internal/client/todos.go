@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -793,11 +794,13 @@ func (l *todoList) drag(rows []int) *widget.DragContent {
 	}
 	l.v.c.dragged = &r.task
 	return &widget.DragContent{
-		Mimes: []string{todoMime}, Write: func(_ string, w io.Writer) error {
-			_, err := io.WriteString(w, r.task.UID)
-			return err
-		},
-		Actions: transfer.ActionMove,
+		Content: transfer.Merge(
+			transfer.Later(todoMime, func() ([]byte, error) { return []byte(r.task.UID), nil }),
+			transfer.Later(mediatype.TitledLink, func() ([]byte, error) {
+				return transfer.EncodeLinks([]transfer.Link{{Title: r.task.Todo.Summary, Address: link.Address{Kind: link.Todo, ID: r.task.UID}.String()}}), nil
+			}),
+		),
+		Actions: transfer.ActionMove | transfer.ActionCopy,
 		OnDone:  func(transfer.Action) { l.v.c.dragged = nil },
 	}
 }

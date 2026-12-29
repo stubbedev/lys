@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"strings"
@@ -8,9 +9,11 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -257,6 +260,31 @@ func TestATodoIsPlannedByDroppingItOnADay(t *testing.T) {
 	if got := hs.lines(v); !slices.Contains(got, "Milk") || got[slices.Index(got, "Milk")-1] != "# Friday, October 23, 2026" {
 		t.Errorf("the days are %q", got)
 	}
+}
+
+func TestATodoIsDraggedAsALink(t *testing.T) {
+	hs := newHarness(t, aList(t)).start()
+	win := newFrames(t, hs, windowWidth, windowHeight)
+	v := hs.todoView(ofGroceries)
+	win.draw(t)
+	hs.choose(v, "Bread")
+	hs.do(func() {
+		d := v.list.DragContent([]int{v.list.Selected()})
+		var out bytes.Buffer
+		if err := d.Write(mediatype.TitledLink, &out); err != nil {
+			t.Fatal(err)
+		}
+		links := transfer.ParseLinks(out.Bytes())
+		if len(links) != 1 || links[0].Title != "Bread" {
+			t.Fatalf("it is dragged as %+v", links)
+		}
+		if a, err := link.Parse(links[0].Address); err != nil || a.Kind != link.Todo || a.ID != hs.c.dragged.UID {
+			t.Errorf("it leads to %v, %v", a, err)
+		}
+		if got := (&viewDrop{c: hs.c}).DragEnter(d.Mimes, widget.Point{}); got != "" {
+			t.Errorf("the days take their own todo as %s", got)
+		}
+	})
 }
 
 func TestATodoIsDroppedAmongTheOthers(t *testing.T) {

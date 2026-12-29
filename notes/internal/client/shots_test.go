@@ -42,6 +42,7 @@ var goldens = windowtest.Goldens{
 	"bar-light-100": true, "bar-dark-125": true, "bar-light-200": true,
 	"links-light-1120": true, "links-light-420": true, "notes-light-125": true, "notes-dark-200": true, "title-light-100": true,
 	"versions-dark-1120": true, "versions-light-420": true,
+	"handles-dark-1120": true,
 	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
 }
 
@@ -150,6 +151,23 @@ func TestTheWindowLaysOut(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The handles of a block stand beside it while the pointer is on it.
+func TestTheHandlesOfABlockLayOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	hs := newHarness(t, shelf(t), setup{style: looks[0].style})
+	win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
+	hs.Do(func() { hs.c.page.open("travel/coast.md") })
+	hs.Do(hs.c.list.mark)
+	win.Draw()
+	hs.Do(func() {
+		labels := treetest.All[*widget.RichLabel](hs.c.page.root)
+		over := slices.IndexFunc(labels, func(l *widget.RichLabel) bool { return strings.HasPrefix(l.Text(), "Before we go") })
+		treetest.Pointer(hs.c.Root(), labels[over], windowWidth, windowHeight)
+	})
+	win.Draw()
+	win.Shot(goldens, fmt.Sprintf("handles-%s-%d", looks[0].name, windowWidth))
 }
 
 // A picture larger than the text is wide takes the whole width of it.

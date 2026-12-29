@@ -129,7 +129,7 @@ func newNoteList(c *Client) *noteList {
 		return row < 0
 	}
 	l.list.DragContent = l.drag
-	l.scroll = widgets.ScrolledList(l.list, widget.NewContextMenu(cfg.Font, l.list, keymap.Items(t, c, l.list,
+	l.scroll = widgets.ScrolledList(l.list, widget.NewContextMenu(cfg.Font, l.list, keymap.IconItems(cfg.Metrics, t, c, l.list,
 		[]action{pinAction, smallAction}, []action{moveAction}, []action{deleteAction})...))
 	l.empty = widget.NewBox(widget.Column, 0, 0)
 

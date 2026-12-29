@@ -245,15 +245,17 @@ func (p *page) Toast(text string, undo func()) { p.c.cfg.Host.Toast(text, undo) 
 // menu is the actions of the note.
 func (p *page) menu() []widget.MenuItem {
 	t := locale.T()
-	items := func(groups ...[]action) []widget.MenuItem { return keymap.Items(t, p.c, p.root, groups...) }
+	items := func(groups ...[]action) []widget.MenuItem {
+		return keymap.IconItems(p.c.cfg.Metrics, t, p.c, p.root, groups...)
+	}
 	first := []action{smallAction, moveAction, iconAction, versionsAction, replaceAction}
 	if todoAction.AppliesTo(p.c, p.root) {
 		first = append(first, todoAction)
 	}
 	out := items(first)
 	out = append(out, widget.MenuSeparator(),
-		widget.MenuItem{Label: t.Get("notes-copy"), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
-		widget.MenuItem{Label: t.Get("notes-export"), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},
+		widget.MenuItem{Label: t.Get("notes-copy"), Icon: p.c.cfg.Icon(symbolic.Copy), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
+		widget.MenuItem{Label: t.Get("notes-export"), Icon: p.c.cfg.Icon(symbolic.Download), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},
 		widget.MenuSeparator())
 	return append(out, items([]action{templateAction, saveTemplateAction}, []action{deleteAction}, []action{newFolderAction, helpAction})...)
 }

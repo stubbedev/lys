@@ -579,7 +579,7 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 		}
 	}
 	if l, _, _, ok := e.doc.LinkAt(p); ok && e.OnOpenLink != nil {
-		groups = append(groups, []MenuItem{{Label: e.words(BlockWordOpenLink), OnClick: func() { e.OnOpenLink(l) }}})
+		groups = append(groups, []MenuItem{{Label: e.words(BlockWordOpenLink), Icon: e.icon(BlockWordOpenLink), OnClick: func() { e.OnOpenLink(l) }}})
 	}
 	if _, ok := b.LinkAlone(); ok && e.editable() && e.markdown {
 		_, card := b.Card()
@@ -615,7 +615,7 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 
 func (e *BlockEditor) copyMarkdownItem() MenuItem {
 	clip, ok := clipboardOf(e, "widget.BlockEditor menu")
-	return MenuItem{Label: e.words(BlockWordCopyMarkdown), Disabled: !ok || !e.selectionActive(), OnClick: func() {
+	return MenuItem{Label: e.words(BlockWordCopyMarkdown), Icon: e.icon(BlockWordCopyMarkdown), Disabled: !ok || !e.selectionActive(), OnClick: func() {
 		clip.CopyText(e.doc.Slice(e.Selection()).Markdown())
 	}}
 }

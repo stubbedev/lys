@@ -6,6 +6,7 @@ import (
 	"path"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/asking"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
@@ -119,7 +120,7 @@ func (c *Client) chooseFolder() {
 	items := make([]widget.MenuItem, 0, len(c.folders)+3)
 	add := func(label, folder string) {
 		if folder != e.ID.Folder() {
-			items = append(items, widget.MenuItem{Label: label, OnClick: func() { c.move(ids, folder) }})
+			items = append(items, widget.MenuItem{Label: label, Icon: c.cfg.Icon(symbolic.Folder), OnClick: func() { c.move(ids, folder) }})
 		}
 	}
 	add(t.Get("notes-top-folder"), "")
@@ -129,7 +130,7 @@ func (c *Client) chooseFolder() {
 	if len(items) > 0 {
 		items = append(items, widget.MenuSeparator())
 	}
-	items = append(items, widget.MenuItem{Label: t.Get("notes-new-folder"), OnClick: func() {
+	items = append(items, widget.MenuItem{Label: t.Get("notes-new-folder"), Icon: c.cfg.Icon(symbolic.FolderPlus), OnClick: func() {
 		c.askFolder("", func(folder string) { c.move(ids, folder) })
 	}})
 	c.menuAt(c.list.anchor(), items)

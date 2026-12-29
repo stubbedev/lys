@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -204,6 +205,24 @@ func (b bound[C]) Enabled() bool { return b.a.AppliesTo(b.c, b.at) }
 func (b bound[C]) Activate() { b.a.Run(b.c, b.at) }
 
 func (bound[C]) Subscribe(func()) (cancel func()) { return func() {} }
+
+// IconItems are Items that show the icons of their actions.
+func IconItems[C any](m widgets.Metrics, t *i18n.Loader, c C, at widget.Widget, groups ...[]Action[C]) []widget.MenuItem {
+	items := Items(t, c, at, groups...)
+	i := 0
+	for g, group := range groups {
+		if g > 0 {
+			i++
+		}
+		for _, a := range group {
+			if a.Icon != "" {
+				items[i].Icon = m.Icon(a.Icon)
+			}
+			i++
+		}
+	}
+	return items
+}
 
 // Items are the menu items of actions done at a widget, each with its key, a
 // separator between the groups.

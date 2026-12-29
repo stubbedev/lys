@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -56,12 +57,12 @@ func (c *Client) chooseTemplate(focused widget.Widget) {
 			c.failed(locale.T().Get("notes-read-failed"), err, func() { c.chooseTemplate(focused) })
 			return
 		}
-		items := []widget.MenuItem{{Label: locale.T().Get("notes-meeting-note"), OnClick: func() { c.Write(filled(meetingNote(), c.cfg.now())) }}}
+		items := []widget.MenuItem{{Label: locale.T().Get("notes-meeting-note"), Icon: c.cfg.Icon(symbolic.Users), OnClick: func() { c.Write(filled(meetingNote(), c.cfg.now())) }}}
 		for i, e := range all {
 			if i == 0 {
 				items = append(items, widget.MenuSeparator())
 			}
-			items = append(items, widget.MenuItem{Label: editing.Called(e.Title), OnClick: func() { c.writeFrom(e.ID) }})
+			items = append(items, widget.MenuItem{Label: editing.Called(e.Title), Icon: c.cfg.Icon(symbolic.FileText), OnClick: func() { c.writeFrom(e.ID) }})
 		}
 		c.menuAt(c.page.anchor(), items)
 	})

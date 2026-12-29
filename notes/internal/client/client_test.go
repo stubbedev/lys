@@ -826,3 +826,30 @@ func TestTheNoteOpensInASmallWindow(t *testing.T) {
 		t.Errorf("small are %q", hs.small)
 	}
 }
+
+func TestEveryItemOfAMenuHasAnIcon(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(func() { hs.c.Open("bread.md") })
+	var check func(items []widget.MenuItem)
+	check = func(items []widget.MenuItem) {
+		for _, it := range items {
+			if it.Kind != widget.ItemSeparator && it.Icon == nil {
+				t.Errorf("%q has no icon", it.Label)
+			}
+			check(it.Items)
+		}
+	}
+	for name, open := range map[string]func(){
+		"the note":     func() { hs.c.page.more.OnClick() },
+		"the folders":  func() { hs.c.chooseFolder() },
+		"the template": func() { hs.c.chooseTemplate(hs.c.root) },
+	} {
+		hs.surface.Menu = nil
+		hs.Do(open)
+		hs.Settle()
+		if len(hs.surface.Menu) == 0 {
+			t.Errorf("there is no menu of %s", name)
+		}
+		hs.Do(func() { check(hs.surface.Menu) })
+	}
+}
