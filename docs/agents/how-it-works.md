@@ -211,8 +211,9 @@ that of the session, which the result says. `skills` are those it begins with. A
 `permissionMode` is ignored: a kind cannot say that less is asked about.
 
 An agent never may more than the session that started it: it has no tool which that has
-not, what the rules ask about is asked about, and a session that asks nothing does not make
-one that does ask nothing. You are asked in your own session, where the question names the
+not, and it is at least as careful as each session above it: with **Edit Freely** it changes
+the files of its own folder without asking, and only below **Never Ask** can it ask nothing.
+What another session tells it to do is asked about by the rules in any case. You are asked in your own session, where the question names the
 agent. What you always allow holds for every session of the project and their agents, until
 you take it back or no longer trust the project. When the agent that asks, or one above it,
 has a worktree of its own, it holds only for the agent with that worktree

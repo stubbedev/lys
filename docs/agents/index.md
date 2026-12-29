@@ -51,6 +51,11 @@ mcp:
 
 These ask before every change of a file, and never run `sudo`.
 
+A session in the [window](/agents/window) can ask less: **Edit Freely** no longer asks
+before a change of a file in the project, whatever `confirm` says, and **Never Ask** asks
+nothing. What `deny` names stays denied in both, and Edit Freely still asks before a
+change of what git keeps in `.git`.
+
 ## Trust a project
 
 A project can name programs of its own: the servers of MCP in its `.mcp.json`, or a
