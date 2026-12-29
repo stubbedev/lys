@@ -1928,6 +1928,18 @@ func (b *CalendarBuilder) WatchNames(get func() widget.CalendarNames) *CalendarB
 	return b
 }
 
+// Pinned calls (*widget.Calendar).SetPinned.
+func (b *CalendarBuilder) Pinned(on bool) *CalendarBuilder {
+	b.do(func(s *Scope, w *widget.Calendar) { w.SetPinned(on) })
+	return b
+}
+
+// WatchPinned re-applies SetPinned with get's value after every update.
+func (b *CalendarBuilder) WatchPinned(get func() bool) *CalendarBuilder {
+	b.watch(func(w *widget.Calendar) { w.SetPinned(get()) })
+	return b
+}
+
 // Range calls (*widget.Calendar).SetRange.
 func (b *CalendarBuilder) Range(from widget.Date, to widget.Date) *CalendarBuilder {
 	b.do(func(s *Scope, w *widget.Calendar) { w.SetRange(from, to) })
@@ -1961,6 +1973,18 @@ func (b *CalendarBuilder) Detail(fn func(date widget.Date) string) *CalendarBuil
 // OnSelect sets the widget's OnSelect field.
 func (b *CalendarBuilder) OnSelect(fn func(widget.Date)) *CalendarBuilder {
 	b.do(func(_ *Scope, w *widget.Calendar) { w.OnSelect = fn })
+	return b
+}
+
+// OnOpen sets the widget's OnOpen field.
+func (b *CalendarBuilder) OnOpen(fn func(widget.Date)) *CalendarBuilder {
+	b.do(func(_ *Scope, w *widget.Calendar) { w.OnOpen = fn })
+	return b
+}
+
+// OnLeave sets the widget's OnLeave field.
+func (b *CalendarBuilder) OnLeave(fn func(widget.Date)) *CalendarBuilder {
+	b.do(func(_ *Scope, w *widget.Calendar) { w.OnLeave = fn })
 	return b
 }
 
