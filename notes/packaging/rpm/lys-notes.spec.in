@@ -43,20 +43,6 @@ install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys
 %{_userunitdir}/lys-notes.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.Notes1.service
 %{_bindir}/lys-notes-client
-install -D -m 0644 dev.stubbe.lys.notes.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
-desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
-install -D -m 0644 lys-notes-client.service %{buildroot}%{_userunitdir}/lys-notes-client.service
-install -D -m 0644 dev.stubbe.lys.NotesClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.NotesClient1.service
-install -D -m 0644 lys-notes-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-notes-client.svg
-install -d %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions
-install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions/
-
-%files
-%license LICENSE copyright
-%{_bindir}/lys-notes
-%{_userunitdir}/lys-notes.service
-%{_datadir}/dbus-1/services/dev.stubbe.lys.Notes1.service
-%{_bindir}/lys-notes-client
 %{_datadir}/applications/dev.stubbe.lys.notes.desktop
 %{_userunitdir}/lys-notes-client.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.NotesClient1.service

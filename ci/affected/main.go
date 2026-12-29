@@ -135,7 +135,7 @@ func load(tree fs.FS) (Config, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}
-	if err := errors.Join(validate(cfg), checkTree(tree, cfg)); err != nil {
+	if err := errors.Join(validate(cfg), checkTree(tree, cfg), checkSpecs(tree, cfg)); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if cfg.dist, err = distInputs(tree, cfg); err != nil {

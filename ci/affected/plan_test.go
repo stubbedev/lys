@@ -1333,6 +1333,33 @@ func TestADebianControlWithoutWhatAPackageNeedsIsAnError(t *testing.T) {
 	})
 }
 
+func TestASpecListsItsFilesOnceAndNothingElse(t *testing.T) {
+	const install, changes = "%install\ninstall -D a %{buildroot}/a\n\n", "\n%changelog\n* now\n- a\n"
+	list := "%files\n%license LICENSE\n%{_bindir}/lys-a\n/usr/share/a\n"
+	cfg := Config{Components: map[string]Component{"a": {Package: true}, "b": {}}}
+	for name, c := range map[string]struct {
+		spec string
+		want []string
+	}{
+		"one list":  {install + list + changes, nil},
+		"none":      {install + changes, []string{"a/packaging/rpm/lys-a.spec.in has 0 %files sections, not one"}},
+		"two lists": {install + list + "\n" + list + changes, []string{"a/packaging/rpm/lys-a.spec.in has 2 %files sections, not one"}},
+		"a command": {install + list + "install -D b %{buildroot}/b\n" + changes, []string{`a/packaging/rpm/lys-a.spec.in lists "install -D b %{buildroot}/b" as a file`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkSpecs(writeTree(map[string]string{"a/packaging/rpm/lys-a.spec.in": c.spec}), cfg)
+			if c.want == nil {
+				if err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			wantErrors(t, err, c.want)
+		})
+	}
+	wantErrors(t, checkSpecs(writeTree(nil), cfg), []string{"a is packaged, but its .rpm spec does not read"})
+}
+
 func TestTheShellIsPackagedAgainForAChangeToLysctlsPackage(t *testing.T) {
 	cfg, err := load(repository())
 	if err != nil {

@@ -80,7 +80,7 @@
 
       meta = {
         description = "the notes of the lys desktop, and their window";
-        homepage = "https://github.com/stubbedev/lys/tree/main/calendar";
+        homepage = "https://github.com/stubbedev/lys/tree/main/notes";
         mainProgram = "lys-notes-client";
         platforms = lib.platforms.linux;
       };

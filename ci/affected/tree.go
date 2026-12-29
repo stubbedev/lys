@@ -249,7 +249,42 @@ var (
 	// debianRequired are the fields packaging::build builds no package
 	// without.
 	debianRequired = []string{"Rules-Requires-Root", "Package", "Architecture"}
+	// rpmFiles is what the .rpm of a component holds, up to the next section.
+	rpmFiles = regexp.MustCompile(`(?ms)^%files$(.*?)(?:^%(?:files|changelog)$|\z)`)
 )
+
+// checkSpecs is checkSpec for every packaged component.
+func checkSpecs(tree fs.FS, cfg Config) error {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		if cfg.Components[name].Package {
+			errs = append(errs, checkSpec(tree, name))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// checkSpec reports what is no file in the one list of files of the .rpm of a
+// component: rpmbuild takes a second list, and its warnings pass.
+func checkSpec(tree fs.FS, name string) error {
+	spec := path.Join(name, "packaging/rpm/lys-"+name+".spec.in")
+	data, err := fs.ReadFile(tree, spec)
+	if err != nil {
+		return fmt.Errorf("%s is packaged, but its .rpm spec does not read: %w", name, err)
+	}
+	var errs []error
+	if n := bytes.Count(data, []byte("\n%files\n")); n != 1 {
+		errs = append(errs, fmt.Errorf("%s has %d %%files sections, not one", spec, n))
+	}
+	if files := rpmFiles.FindSubmatch(data); files != nil {
+		for line := range strings.Lines(string(files[1])) {
+			if line = strings.TrimSpace(line); line != "" && line[0] != '%' && line[0] != '/' {
+				errs = append(errs, fmt.Errorf("%s lists %q as a file", spec, line))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
 
 // packageDependencies is, for each packaged component, the components in
 // the Depends of its Debian package and of those, as packaging::dependencies
