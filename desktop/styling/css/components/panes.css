@@ -35,6 +35,10 @@
   color: var(--status-error);
 }
 
+.place-busy {
+  color: var(--accent);
+}
+
 .pane-toolbar {
   border-bottom: 1px solid var(--border-default);
 }

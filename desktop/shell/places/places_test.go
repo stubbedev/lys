@@ -148,3 +148,20 @@ func TestAPlaceAfterTheGroupsStandsApart(t *testing.T) {
 		}
 	}
 }
+
+func TestASignSaysWhatGoesOn(t *testing.T) {
+	s := New(Config[string]{
+		Font: treetest.Font(t), Scale: 1, Name: "Places", Show: func(string) {}, Activate: func() {},
+		Menu: func(widget.Widget) []widget.MenuItem { return nil }, Takes: func(string, []string) string { return "" },
+	})
+	s.Become([]Row[string]{{Key: "a", Title: "A"}, {Key: "b", Title: "B", Sign: SignBusy, Why: "Working"}, {Key: "c", Title: "C", Sign: SignNews, Why: "Waits"}})
+	if n := len(treetest.All[*widget.Spinner](s.Root)); n != 1 {
+		t.Errorf("%d rows are busy", n)
+	}
+	for i, want := range []string{"A", "B, Working", "C, Waits"} {
+		row := treetest.All[*placeDrop[string]](s.Root)[i]
+		if got := widget.Describe(row).Name; got != want {
+			t.Errorf("row %d is called %q, want %q", i, got, want)
+		}
+	}
+}

@@ -32,10 +32,48 @@ type Row[K comparable] struct {
 	Count, Said string
 	// Class is how the badge looks, "" for no more than a count.
 	Class string
-	// Mark is an icon at the end, "" for none, and Why what it says.
+	// Sign is what goes on there, Mark an icon at the end, "" for none, and Why
+	// what the two say.
+	Sign      Sign
 	Mark, Why string
+	// Under has a row without an Icon stand under the words of those with one.
+	Under bool
 	// Edits has Config.Edit stand in the row.
 	Edits bool
+}
+
+// Sign is what goes on in a place.
+type Sign uint8
+
+// Nothing goes on, something does, or there is something to see.
+const (
+	SignNone Sign = iota
+	SignBusy
+	SignNews
+)
+
+// The sizes of the signs, in pixels at scale 1.
+const (
+	busyPx = 14
+	newsPx = 8
+)
+
+// sign is the widget of s, nil for SignNone.
+func (cfg Config[K]) sign(s Sign) widget.Widget {
+	switch s {
+	case SignBusy:
+		ring := widget.NewSpinner(cfg.Px(busyPx))
+		ring.AddClass("place-busy")
+		ring.SetSpinning(true)
+		return ring
+	case SignNews:
+		dot := widget.NewBox(widget.Row, 0, 0)
+		dot.SetSizeRequest(cfg.Px(newsPx), cfg.Px(newsPx))
+		dot.AddClass("status-dot", "info")
+		return dot
+	case SignNone:
+	}
+	return nil
 }
 
 // Config is what Places are made of.
@@ -206,7 +244,11 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("place")
 	pad := cfg.Space(tokens.SpaceXS)
-	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: cfg.Space(tokens.SpaceSM) + r.Depth*cfg.Space(tokens.SpaceMD), Right: cfg.Space(tokens.SpaceSM)})
+	left := cfg.Space(tokens.SpaceSM) + r.Depth*cfg.Space(tokens.SpaceMD)
+	if r.Under {
+		left += int(cfg.IconPx()) + cfg.Space(tokens.SpaceSM)
+	}
+	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: left, Right: cfg.Space(tokens.SpaceSM)})
 	if r.Edits {
 		line.AppendAligned(cfg.Edit(r.Key), true, widget.AlignCenter)
 		return line
@@ -227,11 +269,17 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 	if r.Said != "" {
 		said += ", " + r.Said
 	}
+	if sign := cfg.sign(r.Sign); sign != nil {
+		line.AppendAligned(sign, false, widget.AlignCenter)
+	}
 	if r.Mark != "" {
 		mark := cfg.Icon(r.Mark)
 		mark.AddClass("place-mark")
 		mark.SetTooltip(r.Why)
 		line.AppendAligned(mark, false, widget.AlignCenter)
+	}
+	if r.Why != "" {
+		line.SetTooltip(r.Why)
 		said += ", " + r.Why
 	}
 	line.SetAccessibleName(said)
