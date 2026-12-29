@@ -308,7 +308,7 @@ func TestAnIconIsGivenAndTakenBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	holds(t, n, "a.md", "---\npinned: true\nicon: \"rocket\"\n---\na\n")
+	holds(t, n, "a.md", "---\nicon: \"rocket\"\npinned: true\n---\na\n")
 	if got := icon(); got != "rocket" {
 		t.Errorf("the icon is %q", got)
 	}

@@ -44,7 +44,7 @@ func (t Thing) kind() Kind {
 
 // block is the block that shows t.
 func (t Thing) block() Block {
-	return Block{Kind: t.kind(), Spans: []Span{{Text: string(objectRune), Thing: t}}}
+	return Block{Kind: t.kind(), Spans: []Span{{Text: string(ObjectRune), Thing: t}}}
 }
 
 // RuleBlock is a rule across the page.

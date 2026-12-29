@@ -396,7 +396,7 @@ func (b Block) paragraphLines(marker, lead string) []string {
 	read := func(s string) []Span {
 		got := ReadMarkdown(marker + strings.ReplaceAll(s, "\n", "\n"+strings.Repeat(" ", len(marker))))
 		if got.Len() != 1 || got.Block(0).Kind != b.Kind {
-			return []Span{{Text: string(objectRune)}}
+			return []Span{{Text: string(ObjectRune)}}
 		}
 		return got.Block(0).Spans
 	}

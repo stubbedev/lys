@@ -171,6 +171,9 @@ var blockAbouts = map[BlockWord][2]string{
 	BlockWordCode:     {"Text set as a program", "program, snippet"},
 	BlockWordTable:    {"Rows and columns", "grid"},
 	BlockWordRule:     {"A line between two parts", "line, separator"},
+	BlockWordFold:     {"Hides what stands in it", "toggle, details, collapse"},
+	BlockWordCallout:  {"A box that stands out", "note, tip, warning, box"},
+	BlockWordContents: {"The headings of this page", "toc, outline, index"},
 }
 
 // About tells of the word in the toolkit's own language, the zero BlockAbout of

@@ -52,6 +52,9 @@ type TextStyle struct {
 	// Icon leads the run, both on a plate that shows them as one thing. It is
 	// an icon of its own, the runs of one thing sharing it.
 	Icon *Icon
+	// Plate is what the plate is tinted in, which shows without an icon too;
+	// zero is the color of the text under an icon and no plate otherwise.
+	Plate render.Color
 }
 
 // MarkupRun is a maximal stretch of text sharing one TextStyle.

@@ -31,7 +31,7 @@ func TestEveryRowOfTheSlashListHasItsIcon(t *testing.T) {
 			}
 		}
 	}
-	if m.BlockIcon(widget.BlockWordAlignLeft) != nil {
+	if m.BlockIcon(widget.BlockWordFormat) != nil {
 		t.Error("a word without an icon has one")
 	}
 }

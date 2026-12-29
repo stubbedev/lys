@@ -19,8 +19,8 @@ type Picture struct{ url, name string }
 // URL names as it is, or no Markdown writes its address.
 var ErrPicture = errors.New("not a content id")
 
-// objectRune is the one rune a picture or a rule is in a document's text.
-const objectRune = '￼'
+// ObjectRune is the one rune a picture or a rule is in a document's text.
+const ObjectRune = '￼'
 
 // contentIDBanned are the characters beside spaces, controls and
 // letters beyond ASCII a content id holds none of: what a header's
@@ -79,7 +79,7 @@ func (p Picture) placeholder() string { return "[picture: " + p.name + "]" }
 
 // PictureBlock is the block showing p.
 func PictureBlock(p Picture) Block {
-	return Block{Spans: []Span{{Text: string(objectRune), Picture: p}}}
+	return Block{Spans: []Span{{Text: string(ObjectRune), Picture: p}}}
 }
 
 // Picture is the picture the block shows, false for a block of text.
@@ -112,7 +112,7 @@ func (d Doc) WithPictures(as func(Picture) Picture) Doc {
 	out := slices.Clone(d.all())
 	for i, b := range out {
 		if p, ok := b.Picture(); ok {
-			out[i] = b.with([]Span{{Text: string(objectRune), Picture: as(p)}}).fresh()
+			out[i] = b.with([]Span{{Text: string(ObjectRune), Picture: as(p)}}).fresh()
 		}
 	}
 	return d.of(out)

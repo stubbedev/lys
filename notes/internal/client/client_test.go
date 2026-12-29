@@ -79,7 +79,7 @@ func TestAnEmptyPlaceSaysWhatGoesThere(t *testing.T) {
 	}
 	hs.Do(func() { hs.c.show(Place{}) })
 	hs.Do(treetest.Button(t, hs.c.list.empty, locale.T().Get(newName)).OnClick)
-	hs.shows("# \n")
+	hs.shows("#\n")
 	hs.searches("zebra")
 	if got := treetest.Labels(hs.c.list.empty); !slices.Contains(got, locale.T().Get("notes-nothing-found")) {
 		t.Errorf("a search for what is not there says %q", got)

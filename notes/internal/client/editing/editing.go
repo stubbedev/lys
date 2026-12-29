@@ -229,6 +229,7 @@ func (n *Note) Markdown() []byte { return []byte(n.front + n.Text.Document().Mar
 // NewText is an editor that shows Markdown as notes have it.
 func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor {
 	e := widget.NewBlockEditor(m.Face(styling.Body), 0)
+	e.SetTags(tagged)
 	e.SetVariants(variants)
 	e.SetMarkdown(true)
 	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
@@ -237,6 +238,15 @@ func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor
 
 // textClass is the text of a note, written in or only read.
 const textClass = "note-text"
+
+func tagged(text string) []widget.RuneRange {
+	tags := digest.Tags(text)
+	out := make([]widget.RuneRange, len(tags))
+	for i, at := range tags {
+		out[i] = widget.RuneRange(at)
+	}
+	return out
+}
 
 // Reader is the note id once more, to read what it held, and what scrolls it.
 func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (*widget.BlockEditor, widget.Widget) {

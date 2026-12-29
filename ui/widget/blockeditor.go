@@ -3,6 +3,7 @@ package widget
 import (
 	"image"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
@@ -38,6 +39,8 @@ type BlockEditor struct {
 	about    func(BlockWord) BlockAbout
 	// contents are the headings the contents lists show.
 	contents []richtext.Headed
+	// findTags are the words on a plate, nil for none.
+	findTags func(text string) []RuneRange
 	// hoveredLink is the link the pointer is on, nil for none.
 	hoveredLink *linkAnchor
 	// sliding are the blocks on their way to where they were moved.
@@ -483,12 +486,19 @@ func listOf(b richtext.Block) blockList {
 	return noList
 }
 
+func isPicture(b richtext.Block) bool {
+	_, ok := b.Picture()
+	return ok
+}
+
 // gapBetween is how far b stands from the block above it, in ems; goesOn
 // reports that b goes on with a list begun before.
 func gapBetween(above, b richtext.Block, goesOn bool) float64 {
 	switch {
 	case b.Kind.Level() > 0:
 		return blockHeadGapEms
+	case isPicture(above) || isPicture(b):
+		return blockPictureGapEms
 	case b.Kind.Holds() && (goesOn || above.Kind.Holds() && above.Depth < b.Depth):
 		return blockItemGapEms
 	case above.Kind == richtext.Callout && above.Quotes == b.Quotes:
@@ -950,6 +960,33 @@ func (e *BlockEditor) SetLink(l richtext.Link) {
 	st.Link = l
 	d, at := e.doc.InsertText(start, end, l.Shown(), st)
 	e.edit(d, at)
+}
+
+// SetTags has the words that find gives of the text of a block show on a tinted
+// plate. Code, links and pictures stand as richtext.ObjectRune
+// in that text.
+func (e *BlockEditor) SetTags(find func(text string) []RuneRange) {
+	e.findTags = find
+	for i := range e.places {
+		e.refill(i)
+	}
+}
+
+func (e *BlockEditor) tagsIn(spans []richtext.Span) []RuneRange {
+	if e.findTags == nil {
+		return nil
+	}
+	var text strings.Builder
+	for _, sp := range spans {
+		if sp.Style.Link.IsZero() && !sp.Style.Marks.Has(richtext.Monospace) {
+			text.WriteString(sp.Text)
+			continue
+		}
+		for range sp.Text {
+			text.WriteRune(richtext.ObjectRune)
+		}
+	}
+	return e.findTags(text.String())
 }
 
 // SetLinkIcons has every link that icon has one for show as a chip with it, a

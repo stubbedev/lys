@@ -129,3 +129,14 @@ func TestOnlyWhatTheNotesSetIsApartFromTheText(t *testing.T) {
 		}
 	}
 }
+
+func TestTagsStandWhereTheyAreWritten(t *testing.T) {
+	const text = "æ #home, (#b/c-) a#no #12 #ø"
+	var got []string
+	for _, at := range Tags(text) {
+		got = append(got, string([]rune(text)[at.Start:at.End]))
+	}
+	if want := []string{"#home", "#b/c", "#ø"}; !slices.Equal(got, want) {
+		t.Errorf("the tags are %q, want %q", got, want)
+	}
+}

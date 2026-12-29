@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -240,6 +241,21 @@ type block struct {
 // is no digit among them.
 var tag = regexp.MustCompile(`(?:^|[\s(])` + tagWord)
 
+// Tag is where a tag stands in a text, in runes, with its "#".
+type Tag struct{ Start, End int }
+
+// Tags are the tags in text, a paragraph in which apart stands for code, links
+// and pictures.
+func Tags(text string) []Tag {
+	var out []Tag
+	for _, at := range tag.FindAllStringSubmatchIndex(text, -1) {
+		word := strings.TrimRight(text[at[2]:at[3]], "/-")
+		start := utf8.RuneCountInString(text[:at[2]]) - 1
+		out = append(out, Tag{Start: start, End: start + 1 + utf8.RuneCountInString(word)})
+	}
+	return out
+}
+
 const tagWord = `#([\p{L}\p{N}_/-]*[\p{L}_][\p{L}\p{N}_/-]*)`
 
 // lastTags are the tags a line is made of, or has after its last sentence.
@@ -247,7 +263,7 @@ var lastTags = regexp.MustCompile(`(?:^|([.!?…:)])\s+)(?:` + tagWord + `(?:\s+
 
 // apart stands for what is no plain text among the text tags are looked for
 // in: code, links and pictures.
-const apart = "\ufffc"
+const apart = string(richtext.ObjectRune)
 
 func collect(d richtext.Doc) collected {
 	var c collected
@@ -290,8 +306,9 @@ func collect(d richtext.Doc) collected {
 		if b.Kind == richtext.Code || b.Kind == richtext.Source {
 			continue
 		}
-		for _, found := range tag.FindAllStringSubmatch(plain.String(), -1) {
-			c.tags = append(c.tags, strings.TrimRight(found[1], "/-"))
+		text := []rune(plain.String())
+		for _, found := range Tags(plain.String()) {
+			c.tags = append(c.tags, string(text[found.Start+1:found.End]))
 		}
 	}
 	return c

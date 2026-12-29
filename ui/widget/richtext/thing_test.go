@@ -51,7 +51,7 @@ Two maps.
 func shape(d Doc) string {
 	var lines []string
 	for _, b := range d.all() {
-		lines = append(lines, strings.Repeat("> ", b.Quotes)+strings.Repeat(". ", b.Depth)+map[Kind]string{Paragraph: "p", Bullet: "li", Fold: "fold", Callout: "callout", Contents: "toc", Source: "source", Heading1: "h1"}[b.Kind]+" "+strings.Trim(b.Text(), string(objectRune)))
+		lines = append(lines, strings.Repeat("> ", b.Quotes)+strings.Repeat(". ", b.Depth)+map[Kind]string{Paragraph: "p", Bullet: "li", Fold: "fold", Callout: "callout", Contents: "toc", Source: "source", Heading1: "h1"}[b.Kind]+" "+strings.Trim(b.Text(), string(ObjectRune)))
 	}
 	return strings.Join(lines, "\n")
 }

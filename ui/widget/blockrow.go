@@ -34,6 +34,8 @@ const (
 	blockGapEms     = 0.7
 	blockItemGapEms = 0.2
 	blockHeadGapEms = 1.6
+	// blockPictureGapEms is how much air a picture has over and under it.
+	blockPictureGapEms = 1
 	// blockUnderHeadEms is how close text comes under its heading, and
 	// blockTitleGapEms how far it stays from the title of a page.
 	blockUnderHeadEms = 0.4
@@ -67,6 +69,7 @@ const (
 	blockFoldClass     = "fold"
 	blockContentsClass = "contents"
 	blockCardClass     = "link-card"
+	blockPictureClass  = "block-picture"
 )
 
 // composing is what of the caret shows in a block: the text an input method is
@@ -441,7 +444,7 @@ func markLabel(l *RichLabel, from, to int) {
 // and the text c composes spliced in. The icons l has for the same links stay.
 func (e *BlockEditor) runs(l *RichLabel, spans []richtext.Span, base TextStyle, c composing) []MarkupRun {
 	runs := make([]MarkupRun, 0, len(spans)+2)
-	wrong := e.misspelled(spans, c)
+	wrong, tags := e.misspelled(spans, c), e.tagsIn(spans)
 	accent := Current().Accent
 	composed := func() {
 		st := base
@@ -486,7 +489,20 @@ func (e *BlockEditor) runs(l *RichLabel, spans []richtext.Span, base TextStyle, 
 					bad, to = true, min(to, w.End-off)
 				}
 			}
+			tagged := false
+			for _, w := range tags {
+				switch {
+				case w.End <= at:
+				case w.Start > at:
+					to = min(to, w.Start-off)
+				default:
+					tagged, to = true, min(to, w.End-off)
+				}
+			}
 			run := MarkupRun{Text: string(rs[from:to]), Style: st}
+			if tagged {
+				run.Style.Color, run.Style.Plate = accent, accent
+			}
 			if bad {
 				run.Style.Underline, run.Style.UnderlineStyle, run.Style.UnderlineColor = true, render.DecorationWavy, Current().Destructive
 			}

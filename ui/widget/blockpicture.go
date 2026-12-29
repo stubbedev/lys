@@ -56,6 +56,7 @@ func (w *blockPicture) setImage(img image.Image) {
 	}
 	w.shown = NewImage(img)
 	w.shown.SetScale(ImageFit)
+	w.shown.AddClass(blockPictureClass)
 	w.shown.SetAccessibleName(w.pic.Name())
 	w.setRoot(w.shown)
 }

@@ -281,7 +281,7 @@ func TestAnIndexOfAnotherDigestIsReadAnew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Write.ExecContext(t.Context(), putSQL, "a.md", "", "sa.md", 1, "Bank", "call the bank", "", false); err != nil {
+	if _, err := db.Write.ExecContext(t.Context(), "INSERT INTO notes (name, folder, stamp, modified, title, excerpt, picture, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", "a.md", "", "sa.md", 1, "Bank", "call the bank", "", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
