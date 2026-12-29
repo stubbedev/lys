@@ -807,6 +807,17 @@ func TestTodosAreOrderedPartedAndCheckedOff(t *testing.T) {
 			t.Error("a todo became a part of its part")
 		}
 
+		parts := func() string {
+			t.Helper()
+			at := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{a.Key, b.Key}))
+			return fmt.Sprintf("%d/%d %d/%d", at[0].PartsDone, at[0].Parts, at[1].PartsDone, at[1].Parts)
+		}
+		w.want("parts", parts(), "0/0 0/2")
+		one := check[calendarapi.Token](t)(w.SetDone(ctx, []calendarapi.Key{b1.Key}, true))
+		w.want("parts with one done", parts(), "0/0 1/2")
+		check[calendarapi.Token](t)(w.Undo(ctx, one))
+		w.want("parts with that undone", parts(), "0/0 0/2")
+
 		token := check[calendarapi.Token](t)(w.SetDone(ctx, []calendarapi.Key{b.Key}, true))
 		w.want("done with its parts", open(), "/a /c")
 		done := check[[]calendarapi.Task](t)(w.DoneTodos(ctx, "", time.Unix(0, 0), 0, 2))

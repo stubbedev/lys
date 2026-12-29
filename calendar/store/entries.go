@@ -52,8 +52,10 @@ const (
 	inCalendarSQL = entryColumns + ` FROM series s INDEXED BY series_by_calendar` + entryJoins + ` WHERE s.calendar = (SELECT id FROM calendars WHERE key = ?) AND s.id > ? ORDER BY s.id LIMIT ?`
 	uidsInSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?)) AND c.key = ? ORDER BY s.id`
 	partsSQL      = entryFrom + ` WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?))` + there + ` ORDER BY s.id LIMIT ?`
-	askedSQL      = entryFrom + ` WHERE s.asked = 1` + there + ` ORDER BY s.id LIMIT ?`
-	searchSQL     = entryColumns + ` FROM words JOIN series s ON s.id = words.rowid` + entryJoins + `
+	partCountsSQL = `SELECT c.key, s.parent, COUNT(*), SUM(s.done > 0) FROM series s JOIN calendars c ON c.id = s.calendar
+		WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?)) AND s.todo = 1` + there + ` GROUP BY s.parent, c.key`
+	askedSQL  = entryFrom + ` WHERE s.asked = 1` + there + ` ORDER BY s.id LIMIT ?`
+	searchSQL = entryColumns + ` FROM words JOIN series s ON s.id = words.rowid` + entryJoins + `
 		WHERE words MATCH ? AND s.todo = ?` + shown + ` ORDER BY words.rowid DESC LIMIT ?`
 
 	toDoSQL = entryFrom + ` WHERE s.todo = 1 AND s.done = 0 AND s.calendar IN (SELECT id FROM calendars WHERE removed = 0 AND (key = ?1 OR ?1 = '' AND shown = 1))
@@ -154,6 +156,34 @@ func (s *Store) Parts(ctx context.Context, uids []string, limit int) ([]Entry, e
 		return nil, err
 	}
 	return s.entries(ctx, "read the parts of todos", partsSQL, names, limit)
+}
+
+// Whole is a todo that others are parts of.
+type Whole struct {
+	Calendar calendarapi.CalendarID
+	UID      string
+}
+
+// PartCount is how many parts a todo has, and how many of them are done.
+type PartCount struct{ All, Done uint32 }
+
+// PartCounts are those of the todos of uids that have parts.
+func (s *Store) PartCounts(ctx context.Context, uids []string) (map[Whole]PartCount, error) {
+	names, err := sqlitedb.List(uids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[Whole]PartCount{}
+	if err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
+		var w Whole
+		var n PartCount
+		err := rows.Scan(&w.Calendar, &w.UID, &n.All, &n.Done)
+		out[w] = n
+		return err
+	}, partCountsSQL, names); err != nil {
+		return nil, fmt.Errorf("count the parts of %d todos: %w", len(uids), err)
+	}
+	return out, nil
 }
 
 // Asked are the invitations nobody answered.

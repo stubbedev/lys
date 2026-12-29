@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -211,6 +212,24 @@ func TestTodosAreListed(t *testing.T) {
 	parts, err := s.Parts(t.Context(), []string{"first", "milk"}, 10)
 	if got := uids(t, parts, err); got != "part" {
 		t.Errorf("parts: %s", got)
+	}
+}
+
+func TestThePartsOfATodoAreCountedInItsCalendar(t *testing.T) {
+	now := day(1, 0)
+	s := opened(t, &now)
+	write(t, s, "work",
+		record("a", content(entry("party", "VTODO SUMMARY:Party"))),
+		record("b", content(entry("cake", "VTODO RELATED-TO:party"))),
+		record("c", content(entry("candles", "VTODO RELATED-TO:party COMPLETED:20260501T000000Z"))),
+		record("d", content(entry("dance", "VEVENT DTSTART:20260615T100000Z RELATED-TO:party"))),
+		record("e", content(entry("alone", "VTODO SUMMARY:Alone"))),
+	)
+	write(t, s, "home", record("a", content(entry("chairs", "VTODO RELATED-TO:party"))))
+	got, err := s.PartCounts(t.Context(), []string{"party", "alone", "gone"})
+	want := map[Whole]PartCount{{"work", "party"}: {All: 2, Done: 1}, {"home", "party"}: {All: 1}}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("counted %v, %v, want %v", got, err, want)
 	}
 }
 
@@ -490,6 +509,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"in a calendar", inCalendarSQL, []any{"work", 0, 5}, []string{"s USING INDEX series_by_calendar"}},
 		{"UIDs in one", uidsInSQL, []any{`["u1"]`, "work"}, []string{"s USING INDEX series_by_uid"}},
 		{"parts", partsSQL, []any{`["u1"]`, 5}, []string{"s USING INDEX series_parts"}},
+		{"counts of parts", partCountsSQL, []any{`["u1"]`}, []string{"s USING INDEX series_parts"}},
 		{"asked", askedSQL, []any{5}, []string{"s USING INDEX series_asked"}},
 		{"search", searchSQL, []any{`"event1"*`, false, 5}, []string{"words VIRTUAL TABLE", "s USING INTEGER PRIMARY KEY"}},
 		{"to do", toDoSQL, []any{"work", 5}, []string{"s USING INDEX series_to_do"}},

@@ -38,7 +38,28 @@ func (s *Service) tasks(ctx context.Context, entries []store.Entry, err error) (
 		o, _ := e.Series.Current()
 		out[i] = task(e, o, in)
 	}
-	return out, nil
+	return s.counted(ctx, out)
+}
+
+// counted is tasks with how many parts each has.
+func (s *Service) counted(ctx context.Context, tasks []calendarapi.Task) ([]calendarapi.Task, error) {
+	if len(tasks) == 0 {
+		return tasks, nil
+	}
+	uids := make([]string, len(tasks))
+	for i, t := range tasks {
+		uids[i] = t.UID
+	}
+	counts, err := s.store.PartCounts(ctx, uids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tasks {
+		t := &tasks[i]
+		n := counts[store.Whole{Calendar: t.List, UID: t.UID}]
+		t.Parts, t.PartsDone = n.All, n.Done
+	}
+	return tasks, nil
 }
 
 // OpenTodos are the todos of a list that are to be done.
@@ -75,7 +96,7 @@ func (s *Service) TodosWithin(ctx context.Context, from, to time.Time) ([]calend
 			out = append(out, task(e, o, in))
 		}
 	}
-	return out, nil
+	return s.counted(ctx, out)
 }
 
 // Todos are the todos of keys.
@@ -86,7 +107,10 @@ func (s *Service) Todos(ctx context.Context, keys []calendarapi.Key) ([]calendar
 	}
 	out := []calendarapi.Task{}
 	err = s.each(ctx, keys, store.Todos, func(_ calendarapi.Key, e store.Entry, o ical.Occurrence) { out = append(out, task(e, o, in)) })
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return s.counted(ctx, out)
 }
 
 // SearchTodos finds todos by their words, those to be done first.

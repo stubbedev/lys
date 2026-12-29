@@ -39,6 +39,9 @@ type Task struct {
 	// Done is when it was done, 0 for not yet.
 	Done     int64
 	ReadOnly bool
+	// Parts is how many todos are parts of it, and PartsDone how many of those
+	// are done.
+	Parts, PartsDone uint32
 }
 
 // Place is where a todo is: in a list, a part of the todo of a UID or of none,
