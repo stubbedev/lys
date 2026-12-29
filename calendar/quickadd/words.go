@@ -35,6 +35,8 @@ type words struct {
 	morning, midday, evening, thisEvening string
 	untilDay                              string
 	allDay                                string
+	// urgencies are high, medium and low.
+	urgencies string
 }
 
 func languages(name string) (words, bool) {
@@ -53,6 +55,7 @@ func languages(name string) (words, bool) {
 			daily: "daily", weekly: "weekly", monthly: "monthly", yearly: "yearly|annually", half: "half|half past", clock: "o'clock|h",
 			am: "am|a.m.", pm: "pm|p.m.", noon: "noon|midday", midnight: "midnight", morning: "morning|in the morning", midday: "afternoon|in the afternoon",
 			evening: "evening|in the evening|night|at night", thisEvening: "tonight|this evening", untilDay: "until|till", allDay: "all day|all-day",
+			urgencies: "!high|!urgent,!medium,!low",
 		}, true
 	case "de":
 		return words{
@@ -68,6 +71,7 @@ func languages(name string) (words, bool) {
 			daily: "taglich", weekly: "wochentlich", monthly: "monatlich", yearly: "jahrlich", half: "halb", clock: "uhr|h",
 			am: "vormittags|morgens", pm: "nachmittags|abends", noon: "mittag|mittags", midnight: "mitternacht", morning: "fruh|vormittag|morgen", midday: "nachmittag",
 			evening: "abend|nacht", thisEvening: "heute abend|heute nacht", untilDay: "bis|bis zum", allDay: "ganztagig|den ganzen tag",
+			urgencies: "!hoch|!dringend,!mittel,!niedrig",
 		}, true
 	case "es":
 		return words{
@@ -83,6 +87,7 @@ func languages(name string) (words, bool) {
 			daily: "diario|diariamente", weekly: "semanal|semanalmente", monthly: "mensual|mensualmente", yearly: "anual|anualmente", half: "", clock: "h|horas", //nolint:misspell // no English
 			am: "de la manana|am|a.m.", pm: "de la tarde|de la noche|pm|p.m.", noon: "mediodia|al mediodia", midnight: "medianoche|a medianoche",
 			morning: "por la manana", midday: "por la tarde", evening: "por la noche", thisEvening: "esta noche", untilDay: "hasta|hasta el", allDay: "todo el dia",
+			urgencies: "!alta|!urgente,!media,!baja",
 		}, true
 	case "fr":
 		return words{
@@ -98,6 +103,7 @@ func languages(name string) (words, bool) {
 			daily: "quotidien|quotidiennement", weekly: "hebdomadaire", monthly: "mensuel|mensuellement", yearly: "annuel|annuellement", half: "", clock: "h|heures|heure",
 			am: "du matin", pm: "du soir|de l'apres-midi", noon: "midi|a midi", midnight: "minuit|a minuit", morning: "matin|au matin", midday: "apres-midi|apres midi",
 			evening: "soir|au soir", thisEvening: "ce soir", untilDay: "jusqu'au", allDay: "toute la journee",
+			urgencies: "!haute|!urgent,!moyenne,!basse",
 		}, true
 	case "it":
 		return words{
@@ -113,6 +119,7 @@ func languages(name string) (words, bool) {
 			daily: "quotidiano|quotidianamente", weekly: "settimanale|settimanalmente", monthly: "mensile|mensilmente", yearly: "annuale|annualmente", half: "", clock: "h",
 			am: "di mattina|del mattino", pm: "di sera|del pomeriggio|di pomeriggio", noon: "mezzogiorno|a mezzogiorno", midnight: "mezzanotte|a mezzanotte",
 			morning: "mattina|mattino", midday: "pomeriggio", evening: "sera|notte", thisEvening: "stasera|questa sera|stanotte", untilDay: "fino al|fino a", allDay: "tutto il giorno",
+			urgencies: "!alta|!urgente,!media,!bassa",
 		}, true
 	case "nl":
 		return words{
@@ -128,6 +135,7 @@ func languages(name string) (words, bool) {
 			daily: "dagelijks", weekly: "wekelijks", monthly: "maandelijks", yearly: "jaarlijks", half: "half", clock: "uur|u",
 			am: "'s ochtends|'s morgens", pm: "'s middags|'s avonds", noon: "12 uur 's middags", midnight: "middernacht", morning: "ochtend|vroeg", midday: "middag",
 			evening: "avond|nacht", thisEvening: "vanavond|vannacht", untilDay: "tot|tot en met|t/m", allDay: "de hele dag|hele dag",
+			urgencies: "!hoog|!dringend,!gemiddeld|!middel,!laag",
 		}, true
 	case "pt":
 		return words{
@@ -143,6 +151,7 @@ func languages(name string) (words, bool) {
 			daily: "diario|diariamente", weekly: "semanal|semanalmente", monthly: "mensal|mensalmente", yearly: "anual|anualmente", half: "", clock: "h|horas", //nolint:misspell // no English
 			am: "da manha", pm: "da tarde|da noite", noon: "meio-dia|ao meio-dia", midnight: "meia-noite|a meia-noite", morning: "de manha", midday: "a tarde|de tarde",
 			evening: "a noite|de noite", thisEvening: "hoje a noite|esta noite", untilDay: "ate|ate o dia|ate dia", allDay: "o dia todo|dia inteiro",
+			urgencies: "!alta|!urgente,!media,!baixa",
 		}, true
 	}
 	return words{}, false

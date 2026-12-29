@@ -25,8 +25,32 @@ type Entry struct {
 	Rule string
 	// Priority is that of "!!!", 1, to "!", 9, 0 for none.
 	Priority int64
-	// Categories are the words that began with a #.
+	// List is the one of Reader.Among that was named after a #, "" for none, and
+	// Categories are the other words that began with one.
+	List       string
 	Categories []string
+	// Said are the words that all but the summary was read from, in order.
+	Said []Said
+}
+
+// Meaning is what words of an entry are about.
+type Meaning uint8
+
+const (
+	// OfWhen is a day, a time or how long it is.
+	OfWhen Meaning = iota
+	OfRepeat
+	OfPriority
+	OfCategory
+	OfList
+	OfPlace
+)
+
+// Said are words of a text, the bytes of it from From to To, and what they are
+// about.
+type Said struct {
+	Meaning  Meaning
+	From, To int
 }
 
 // Event is the entry as an event. One of a time that nobody said the end of
@@ -57,6 +81,54 @@ type Reader struct {
 	words   words
 	phrases map[string]sense
 	longest int
+	// literal are the phrases that say nothing but themselves.
+	literal []string
+	// lists are the lists by their names without what is no letter or digit.
+	lists map[string]string
+}
+
+// Among is the reader that knows lists by what they are called, which a word
+// after a # may name: #homeoffice is Home Office.
+func (r Reader) Among(lists []string) Reader {
+	r.lists = make(map[string]string, len(lists))
+	for _, name := range lists {
+		if key := letters(name); key != "" {
+			r.lists[key] = name
+		}
+	}
+	return r
+}
+
+func letters(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return -1
+	}, plain(s))
+}
+
+// Literally is the reader that takes phrases for nothing but what they are
+// called, such as "march" in the name of a book.
+func (r Reader) Literally(phrases ...string) Reader {
+	literal := make([]string, len(phrases))
+	for i, phrase := range phrases {
+		literal[i] = plainly(tokens(phrase))
+	}
+	r.literal = slices.Concat(r.literal, literal)
+	return r
+}
+
+// plainly is text as phrases are compared.
+func plainly(text []token) string {
+	var b strings.Builder
+	for i, t := range text {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(t.plain)
+	}
+	return b.String()
 }
 
 // For is the reader of a locale, such as de or en-US, and that of English for
@@ -102,6 +174,7 @@ const (
 	often
 	part
 	partOfToday
+	urgency
 )
 
 // sense is all that a phrase may say.
@@ -114,7 +187,15 @@ type sense struct {
 	// and noon the hour that it is.
 	weekday, month, number, part, noon int
 	unit, often                        ical.Frequency
+	priority                           int64
 }
+
+// marks are the priorities of RFC 5545 from the most urgent on, as every
+// language writes them.
+var marks = [...]struct {
+	text     string
+	priority int64
+}{{"!!!", 1}, {"!!", 5}, {"!", 9}}
 
 func newReader(w words) Reader {
 	r := Reader{words: w, phrases: map[string]sense{}}
@@ -143,6 +224,10 @@ func newReader(w words) Reader {
 	each(w.weekdaysShort, weekday|short, func(s *sense, i int) { s.weekday = i })
 	each(w.months, month, func(s *sense, i int) { s.month = i + 1 })
 	each(w.numbers, number, func(s *sense, i int) { s.number = i + 1 })
+	each(w.urgencies, urgency, func(s *sense, i int) { s.priority = marks[i].priority })
+	for _, m := range marks {
+		put(m.text, urgency, func(s *sense) { s.priority = m.priority })
+	}
 	for i, phrases := range [...]string{w.today, w.tomorrow, w.dayAfter} {
 		put(phrases, today, func(s *sense) { s.days = i })
 	}
@@ -196,37 +281,49 @@ func newReader(w words) Reader {
 }
 
 // token is a word of a text: what it was written as, and small and without
-// accents.
+// accents, and where in the text it is.
 type token struct {
 	text, plain string
 	quoted      bool
+	from, to    int
 }
 
 func plain(s string) string { return text.Plain(strings.ReplaceAll(s, "’", "'")) }
 
 func tokens(text string) []token {
 	var out []token
+	add := func(from, to int) {
+		word := text[from:to]
+		out = append(out, token{text: word, plain: plain(word), from: from, to: to})
+	}
 	parts := strings.Split(text, `"`)
+	begins := 0
 	for i, part := range parts {
+		from := begins
+		begins += len(part) + 1
 		if i%2 == 1 && i+1 < len(parts) {
-			if part = strings.TrimSpace(part); part != "" {
-				out = append(out, token{text: part, quoted: true})
+			if word := strings.TrimSpace(part); word != "" {
+				out = append(out, token{text: word, quoted: true, from: from - 1, to: from + len(part) + 1})
 			}
 			continue
 		}
 		for word := range strings.FieldsSeq(part) {
+			from += strings.Index(text[from:], word)
+			to := from + len(word)
 			comma := strings.HasSuffix(word, ",") && len(word) > 1
 			if comma {
-				word = word[:len(word)-1]
+				to--
 			}
-			if rest, ok := strings.CutPrefix(word, "@"); ok && rest != "" {
-				out = append(out, token{text: "@", plain: "@"})
-				word = rest
+			if word[0] == '@' && to-from > 1 {
+				add(from, from+1)
+				from++
 			}
-			out = append(out, token{text: word, plain: plain(word)})
+			add(from, to)
 			if comma {
-				out = append(out, token{text: ",", plain: ","})
+				add(to, to+1)
+				to++
 			}
+			from = to
 		}
 	}
 	return out
@@ -241,13 +338,22 @@ func (r Reader) ReadOn(text string, now, begun time.Time) Entry {
 	p := parser{Reader: r, now: now, begun: dateOf(begun, 0), text: tokens(text)}
 	p.taken = make([]bool, len(p.text))
 	for i := 0; i < len(p.text); {
-		n := p.expression(i)
-		for j := i; j < i+n; j++ {
-			p.taken[j] = true
-		}
-		i += max(n, 1)
+		i += max(p.expression(i), 1)
 	}
 	return p.entry()
+}
+
+// take has the words from i to end be of what they mean.
+func (p *parser) take(i, end int, m Meaning) {
+	for j := i; j < end; j++ {
+		p.taken[j] = true
+	}
+	p.said = append(p.said, Said{Meaning: m, From: p.text[i].from, To: p.text[end-1].to})
+}
+
+// literally reports whether the words from i to end are to be left as they are.
+func (p *parser) literally(i, end int) bool {
+	return len(p.literal) > 0 && slices.Contains(p.literal, plainly(p.text[i:end]))
 }
 
 // length is so many of a unit.
@@ -303,7 +409,9 @@ type parser struct {
 	until      time.Time
 	wholeDay   bool
 	priority   int64
+	list       string
 	categories []string
+	said       []Said
 }
 
 // phrase is the longest phrase at i with one of roles, and how many words it
@@ -343,37 +451,68 @@ func (p *parser) at(i int) string {
 	return p.text[i].plain
 }
 
-// expression takes what is said of when at i, and tells how many words it is,
-// 0 for none.
+// expression takes what is said at i, and tells how many words it is, 0 for
+// none.
 func (p *parser) expression(i int) int {
 	if p.text[i].quoted {
 		return 0
 	}
-	for _, read := range [...]func(int) int{p.mark, p.repeats, p.ends, p.wholeDays, p.lasts, p.later, p.dates, p.times, p.partOfDay} {
-		if n := read(i); n > 0 {
-			return n
+	before := *p
+	for _, about := range [...]struct {
+		meaning Meaning
+		read    func(int) int
+	}{
+		{OfPriority, p.urgent},
+		{OfList, p.listed},
+		{OfCategory, p.category},
+		{OfRepeat, p.repeats},
+		{OfRepeat, p.ends},
+		{OfWhen, p.wholeDays},
+		{OfWhen, p.lasts},
+		{OfWhen, p.later},
+		{OfWhen, p.dates},
+		{OfWhen, p.times},
+		{OfWhen, p.partOfDay},
+	} {
+		n := about.read(i)
+		if n == 0 {
+			continue
 		}
+		if p.literally(i, i+n) {
+			*p = before
+		} else {
+			p.take(i, i+n, about.meaning)
+		}
+		return n
 	}
 	return 0
 }
 
-// mark reads a priority and a category.
-func (p *parser) mark(i int) int {
-	word := p.text[i].text
-	switch {
-	case p.priority == 0 && word == "!!!":
-		p.priority = 1
-	case p.priority == 0 && word == "!!":
-		p.priority = 5
-	case p.priority == 0 && word == "!":
-		p.priority = 9
-	default:
-		name, ok := strings.CutPrefix(word, "#")
-		if first, _ := utf8.DecodeRuneInString(name); !ok || !unicode.IsLetter(first) {
-			return 0
-		}
-		p.categories = append(p.categories, name)
+func (p *parser) urgent(i int) int {
+	s, n := p.phrase(i, urgency)
+	if p.priority != 0 || n == 0 {
+		return 0
 	}
+	p.priority = s.priority
+	return n
+}
+
+func (p *parser) listed(i int) int {
+	name, ok := strings.CutPrefix(p.text[i].text, "#")
+	list, known := p.lists[letters(name)]
+	if !ok || !known || p.list != "" {
+		return 0
+	}
+	p.list = list
+	return 1
+}
+
+func (p *parser) category(i int) int {
+	name, ok := strings.CutPrefix(p.text[i].text, "#")
+	if first, _ := utf8.DecodeRuneInString(name); !ok || !unicode.IsLetter(first) {
+		return 0
+	}
+	p.categories = append(p.categories, name)
 	return 1
 }
 
@@ -1014,13 +1153,11 @@ func (p *parser) located() string {
 		for end < len(p.text) && !p.taken[end] {
 			end++
 		}
-		if i == 0 && end == len(p.text) {
+		if i == 0 && end == len(p.text) || p.literally(i, end) {
 			continue
 		}
 		where := p.join(i+1, end)
-		for j := i; j < end; j++ {
-			p.taken[j] = true
-		}
+		p.take(i, end, OfPlace)
 		return where
 	}
 	return ""
@@ -1043,9 +1180,11 @@ func (p *parser) join(i, end int) string {
 
 // entry is what was read, brought together.
 func (p *parser) entry() Entry {
-	out := Entry{Priority: p.priority, Categories: p.categories}
+	out := Entry{Priority: p.priority, List: p.list, Categories: p.categories}
 	out.Location = p.located()
 	out.Summary = p.join(0, len(p.text))
+	slices.SortFunc(p.said, func(a, b Said) int { return a.From - b.From })
+	out.Said = p.said
 	p.settle()
 	start := p.day
 	switch {

@@ -81,9 +81,9 @@ lysctl todo list
 lysctl todo done "buy milk"
 ```
 
-`!`, `!!` and `!!!` say how urgent one is. A todo that repeats goes on to its next
-time when it is done. `remind 17:00 call` in the launcher adds a todo with an
-alarm.
+`!low`, `!medium` and `!high`, or `!`, `!!` and `!!!`, say how urgent one is. A todo
+that repeats goes on to its next time when it is done. `remind 17:00 call` in the
+launcher adds a todo with an alarm.
 
 ## Reminders
 

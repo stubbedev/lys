@@ -1,6 +1,7 @@
 package quickadd
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -223,10 +224,63 @@ func TestATimeWithoutADayIsOfTheDayItWasBegunOn(t *testing.T) {
 
 func TestMarksAreOfEveryLanguage(t *testing.T) {
 	now := time.Date(2026, 6, 2, 10, 0, 0, 0, zone(t))
-	for text, want := range map[string]int64{"milk !!!": 1, "milk !!": 5, "! milk": 9, "milk!": 0} {
+	for text, want := range map[string]int64{"milk !!!": 1, "milk !!": 5, "! milk": 9, "milk!": 0, "milk !High": 1, "!medium milk": 5, "milk !low": 9, "milk !tall": 0} {
 		got := For("nb").Read(text+" #errand #2", now)
 		if got.Priority != want || !slices.Equal(got.Categories, []string{"errand"}) {
 			t.Errorf("%q: %+v", text, got)
+		}
+	}
+	for locale, text := range map[string]string{"de": "Milch !hoch", "es": "leche !alta", "fr": "lait !haute", "it": "latte !alta", "nl": "melk !hoog", "pt": "leite !alta"} {
+		if got := For(locale).Read(text, now); got.Priority != 1 || strings.Contains(got.Summary, "!") {
+			t.Errorf("%s: %+v", locale, got)
+		}
+	}
+}
+
+var meanings = map[Meaning]string{OfWhen: "when", OfRepeat: "repeat", OfPriority: "priority", OfCategory: "category", OfList: "list", OfPlace: "place"}
+
+// The words that something was read from are those of the text itself, however
+// they were written, and what is taken literally is part of the summary.
+func TestTheWordsThatWereReadAreKnown(t *testing.T) {
+	now := time.Date(2026, 6, 2, 10, 0, 0, 0, zone(t))
+	for _, c := range []struct {
+		text    string
+		literal []string
+		want    string
+	}{
+		{"Call Ana tomorrow 9:00 !high #work", nil, "Call Ana|when:tomorrow|when:9:00|priority:!high|category:#work"},
+		{"Lunch  friday, 12:30 at  Noma", nil, "Lunch|when:friday|when:12:30|place:at  Noma"},
+		{"Lunch @Noma every monday until june 30", nil, "Lunch|place:@Noma|repeat:every monday|repeat:until june 30"},
+		{`"Friday" plan friday`, nil, "Friday plan|when:friday"},
+		{"Café à Orléans friday", nil, "Café à Orléans|when:friday"},
+		{"nothing", nil, "nothing"},
+		{"Read March 12 friday", []string{"march 12"}, "Read March 12|when:friday"},
+		{"Watch Friday friday", []string{"friday"}, "Watch Friday friday"},
+		{`Read " March 12 " friday`, nil, "Read March 12|when:friday"},
+		{"Think !high", []string{"!HIGH"}, "Think !high"},
+		{"Meet at Noma", []string{"at Noma"}, "Meet at Noma"},
+		{"Call Ana tomorrow", []string{"friday"}, "Call Ana|when:tomorrow"},
+	} {
+		e := For("en").Literally(c.literal...).Read(c.text, now)
+		got := []string{e.Summary}
+		for _, s := range e.Said {
+			got = append(got, meanings[s.Meaning]+":"+c.text[s.From:s.To])
+		}
+		if strings.Join(got, "|") != c.want {
+			t.Errorf("%q but %q: %q, want %q", c.text, c.literal, strings.Join(got, "|"), c.want)
+		}
+	}
+}
+
+func TestAWordNamesAList(t *testing.T) {
+	now := time.Date(2026, 6, 2, 10, 0, 0, 0, zone(t))
+	r := For("en").Among([]string{"Work", "Home Office", "Café"})
+	for text, want := range map[string]string{
+		"x #work": "Work []", "x #HomeOffice #urgent": "Home Office [urgent]", "x #home-office": "Home Office []",
+		"x #cafe #work": "Café [work]", "x #home": " [home]", "x work": " []", `x "#work"`: " []", "x #": " []",
+	} {
+		if e := r.Read(text, now); fmt.Sprintf("%s %v", e.List, e.Categories) != want {
+			t.Errorf("%q names %q and %q, want %q", text, e.List, e.Categories, want)
 		}
 	}
 }
@@ -266,6 +320,13 @@ func FuzzRead(f *testing.F) {
 			e := r.Read(text, now)
 			if !e.End.IsZero() && e.End.In(now.Location()).Before(e.Start.In(now.Location())) {
 				t.Errorf("%q ends before it starts: %+v", text, e)
+			}
+			at := 0
+			for _, s := range e.Said {
+				if s.From < at || s.To <= s.From || s.To > len(text) || strings.TrimSpace(text[s.From:s.To]) != text[s.From:s.To] {
+					t.Fatalf("%q was read from %+v", text, e.Said)
+				}
+				at = s.To
 			}
 		}
 	})
