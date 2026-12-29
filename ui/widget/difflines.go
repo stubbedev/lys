@@ -251,8 +251,8 @@ type diffPane struct {
 
 // numberWidth is the width of a column of line numbers.
 func (b *diffLines) numberWidth() int {
-	d, digits := b.view.text.diff, 0
-	for n := max(len(d.Old), len(d.New), 10); n > 0; n /= 10 {
+	t, digits := b.view.text, 0
+	for n := max(t.above[DiffOld]+len(t.diff.Old), t.above[DiffNew]+len(t.diff.New), 10); n > 0; n /= 10 {
 		digits++
 	}
 	return int(math.Ceil(float64(digits)*b.columnWidth())) + 2*atScale(gutterPad)
@@ -481,12 +481,12 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 func (p *diffPainter) numbers(cv *render.Canvas, pane diffPane, row diffRow, line DiffLine, baseline int, ink render.Color) {
 	b := p.b
 	width := b.numberWidth()
-	put := func(column, n int) {
+	put := func(column int, side DiffSide, n int) {
 		if n == diff.Alone {
 			return
 		}
 		digits := b.view.digits[:0]
-		for d := n + 1; d > 0; d /= 10 {
+		for d := b.view.text.above[side] + n + 1; d > 0; d /= 10 {
 			digits = append(digits, rune('0'+d%10))
 		}
 		slices.Reverse(digits)
@@ -495,11 +495,11 @@ func (p *diffPainter) numbers(cv *render.Canvas, pane diffPane, row diffRow, lin
 		sh.Draw(cv, pane.at.X+(column+1)*width-atScale(gutterPad)-int(math.Round(sh.Advance())), baseline, ink)
 	}
 	if pane.numbers == 1 {
-		put(0, line.Line)
+		put(0, line.Side, line.Line)
 		return
 	}
-	put(0, row.old)
-	put(1, row.new)
+	put(0, DiffOld, row.old)
+	put(1, DiffNew, row.new)
 }
 
 // selected are the runes selected of the line in row i, n runes long.

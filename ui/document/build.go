@@ -102,7 +102,7 @@ func (r row) quoted() bool {
 }
 
 // rowContent is what a row shows: text, a code block, a rule, a table
-// row or a picture. It estimates its height from its runes at content
+// row, a picture or a diff. It estimates its height from its runes at content
 // width cw before it is laid out, lays its widgets out into l across cw
 // from x0, paints what it shows besides its widgets across area, and
 // gives the text it contributes to a copy.
@@ -239,6 +239,11 @@ func (f *flattener) block(b Block, frames []frame, spaced bool) {
 		f.list(b, frames, spaced)
 	case Code:
 		f.add(codeRow{text: widget.NewCodeText(b.Text, highlighterFor(b)), source: b.Text, language: b.Language}, frames, spaced, 0)
+	case Diff:
+		hl, _ := highlight.Detect(b.Path, "")
+		for i, piece := range b.Pieces {
+			f.add(diffRow{text: widget.NewDiffPiece(piece, hl), path: b.Path, piece: piece}, frames, spaced || i > 0, 0)
+		}
 	case Rule:
 		f.add(ruleRow{}, frames, spaced, 0)
 	case Table:

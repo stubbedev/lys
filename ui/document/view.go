@@ -26,7 +26,7 @@ import (
 // -fold (the line a section folds under) and -fold-text (its text),
 // -quote (text in a quote, dim), -marker (a list item's bullet or
 // number), -cell and -header (a table's), -code (a code block's plate:
-// its background, padding and radius), -list (its padding-left is the
+// its background, padding and radius), -diff (a diff's), -list (its padding-left is the
 // indent a list item or quote steps in by) and -block (its padding-top
 // is the space between blocks).
 type View struct {
@@ -145,6 +145,9 @@ func (v *View) SetCodeBar(bar CodeBar) {
 	}
 	p.setKids()
 }
+
+// SetDiffWords has diffs name their lines in words.
+func (v *View) SetDiffWords(words widget.DiffWords) { v.page.diffWords = words }
 
 // SetCodeSpanGround sets inline code on a faint ground of its own.
 func (v *View) SetCodeSpanGround() { v.page.chips = true }

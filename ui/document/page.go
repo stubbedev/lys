@@ -52,6 +52,7 @@ type layout struct {
 	parts  []part
 	a11y   []widget.Widget
 	code   *widget.CodeLines
+	diff   *widget.DiffView
 	plate  *widget.Box
 	// sel are the parts a selection addresses, in reading order, each
 	// with its rune span in the row's text.
@@ -154,6 +155,7 @@ type page struct {
 	marked    markedPart
 	onSection func(Mark)
 	codeBar   CodeBar
+	diffWords widget.DiffWords
 	chips     bool
 	// pictureMax is the tallest a picture shows, 0 for any height at the
 	// page's width.
@@ -987,6 +989,9 @@ func (p *page) restyleCode() {
 	for _, i := range p.held {
 		if c := p.layouts[i].code; c != nil {
 			c.SetScheme(s)
+		}
+		if d := p.layouts[i].diff; d != nil {
+			d.SetScheme(s)
 		}
 	}
 }

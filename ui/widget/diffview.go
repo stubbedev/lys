@@ -21,6 +21,8 @@ type DiffText struct {
 	side  [2]*CodeText
 	mates [2][]int
 	pairs [][]diff.Pair
+	// above is how many lines of each version stand over the first.
+	above [2]int
 }
 
 // NewDiffText compares before with after, both styled by hl; nil for
@@ -40,6 +42,14 @@ func NewDiffText(before, after string, hl Highlighter) *DiffText {
 		}
 		t.pairs = append(t.pairs, pairs)
 	}
+	return t
+}
+
+// NewDiffPiece compares the lines a hunk of a patch shows, numbered as they
+// stand in the texts it is of.
+func NewDiffPiece(p diff.Piece, hl Highlighter) *DiffText {
+	t := NewDiffText(p.Old, p.New, hl)
+	t.above = [2]int{DiffOld: p.OldAbove, DiffNew: p.NewAbove}
 	return t
 }
 
@@ -173,6 +183,14 @@ func (v *DiffView) SetScheme(scheme TextScheme) {
 	}
 }
 
+// SetFocusOnClick has a press on the lines take the keyboard focus or leave
+// it where it is.
+func (v *DiffView) SetFocusOnClick(on bool) {
+	for _, b := range v.blocks {
+		b.SetFocusOnClick(on)
+	}
+}
+
 // SetSideBySide sets DiffConfig.SideBySide.
 func (v *DiffView) SetSideBySide(on bool) {
 	if v.config.SideBySide == on {
@@ -247,11 +265,12 @@ const (
 // header heads h with the lines it holds, as they stand in the text after,
 // and the function or heading they stand in.
 func (v *DiffView) header(h diff.Hunk) *Box {
-	lines := h.New
+	lines, side := h.New, DiffNew
 	if lines.Empty() {
-		lines = h.Old
+		lines, side = h.Old, DiffOld
 	}
-	name := v.config.Words.Lines(lines.From+1, lines.To)
+	above := v.text.above[side]
+	name := v.config.Words.Lines(above+lines.From+1, above+lines.To)
 	head := NewBox(Row, lengths().Px(diffGap), 0)
 	head.AddClass(diffHunkClass)
 	where := NewLabel(v.face, name, 0)

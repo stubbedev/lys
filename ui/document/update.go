@@ -40,8 +40,8 @@ func (p *page) update(d *Document) {
 	if _, end := p.sel.ordered(); end.row >= keep {
 		p.sel = selection{}
 	}
-	if p.anchor >= max(keep, 1) {
-		p.anchored = false
+	if p.anchored && p.anchor >= keep {
+		p.anchorAgain(old[p.anchor])
 	}
 	p.groups = nil
 	p.resolveMark()
@@ -54,6 +54,21 @@ func (p *page) update(d *Document) {
 		p.end()
 	}
 	p.InvalidateLayout()
+}
+
+// anchorAgain finds the anchor, which was row was, among the rows of another
+// document. It goes by its section, whose rows may stand further down now, and with a space
+// above them that the first has not.
+func (p *page) anchorAgain(was row) {
+	i := slices.IndexFunc(p.rows(), func(r row) bool {
+		return r.section != nil && was.section != nil && r.section.name == was.section.name && r.nth == was.nth
+	})
+	if i < 0 || p.offset() != p.anchorOff {
+		p.anchored = p.anchor == 0
+		return
+	}
+	within := max(p.within+p.m.gap(p.rows()[i])-p.m.gap(was), 0)
+	p.anchor, p.within, p.hold = i, min(within, max(p.heights.height(i)-1, 0)), true
 }
 
 // atEnd reports the view standing within a line of the document's end.

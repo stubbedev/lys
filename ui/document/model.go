@@ -9,11 +9,12 @@ package document
 import (
 	"image"
 
+	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/render"
 )
 
 // Block is one block of a document: a Heading, a Paragraph, a Quote, a
-// List, a Code block, a Rule, a Table, a Picture, a Sample or a Note.
+// List, a Code block, a Diff, a Rule, a Table, a Picture, a Sample or a Note.
 type Block interface{ block() }
 
 // Heading is a heading of Level 1 (the largest) to 6.
@@ -75,6 +76,13 @@ type Code struct {
 	Language string
 }
 
+// Diff is how a file changed, a plate of lines for each of its Pieces; Path
+// names the file, whose language colors them.
+type Diff struct {
+	Path   string
+	Pieces []diff.Piece
+}
+
 // Rule is a thematic break, a line across the page.
 type Rule struct{}
 
@@ -120,6 +128,7 @@ func (Paragraph) block() {}
 func (Quote) block()     {}
 func (List) block()      {}
 func (Code) block()      {}
+func (Diff) block()      {}
 func (Rule) block()      {}
 func (Table) block()     {}
 func (Picture) block()   {}
