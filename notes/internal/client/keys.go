@@ -59,16 +59,21 @@ var (
 )
 
 var (
-	newAction          = action{Name: newName, Icon: symbolic.SquarePen, Keys: newKeys, Do: on(func(c *Client) { c.Write("") })}
-	templateAction     = action{Name: "notes-new-from-template", Icon: symbolic.FilePlus, Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: func(c *Client, at widget.Widget) { c.chooseTemplate(at) }}
-	saveTemplateAction = action{Name: "notes-make-template", Do: on((*Client).makeTemplate), Applies: writing}
-	smallAction        = action{Name: "notes-small-window", Icon: symbolic.ExternalLink, Keys: []keymap.Chord{keymap.CtrlShift('o')}, Do: on((*Client).small), Applies: picking}
-	pinAction          = action{Name: "notes-pin", Icon: symbolic.Pin, Keys: pinKeys, Do: on((*Client).togglePin), Applies: picking}
-	moveAction         = action{Name: "notes-move", Icon: symbolic.FolderOpen, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).chooseFolder), Applies: picking}
-	copyLinkAction     = action{Name: "notes-copy-link", Icon: symbolic.Link, Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: picking}
-	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
-	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
-	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+	newAction            = action{Name: newName, Icon: symbolic.SquarePen, Keys: newKeys, Do: on(func(c *Client) { c.Write("") })}
+	templateAction       = action{Name: "notes-new-from-template", Icon: symbolic.FilePlus, Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: func(c *Client, at widget.Widget) { c.chooseTemplate(at) }}
+	saveTemplateAction   = action{Name: "notes-make-template", Do: on((*Client).makeTemplate), Applies: writing}
+	smallAction          = action{Name: "notes-small-window", Icon: symbolic.ExternalLink, Keys: []keymap.Chord{keymap.CtrlShift('o')}, Do: on((*Client).small), Applies: picking}
+	pinAction            = action{Name: "notes-pin", Icon: symbolic.Pin, Keys: pinKeys, Do: on((*Client).togglePin), Applies: picking}
+	moveAction           = action{Name: "notes-move", Icon: symbolic.FolderOpen, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).chooseFolder), Applies: picking}
+	copyLinkAction       = action{Name: "notes-copy-link", Icon: symbolic.Link, Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: picking}
+	copyFormattedAction  = action{Name: "notes-copy-formatted", Do: on((*Client).copyFormatted), Applies: writing}
+	copyMarkdownAction   = action{Name: "notes-copy-markdown", Do: on((*Client).copyMarkdown), Applies: writing}
+	exportPDFAction      = action{Name: "notes-export-pdf", Do: on(func(c *Client) { c.export(pdfFile) }), Applies: writing}
+	exportPageAction     = action{Name: "notes-export-page", Do: on(func(c *Client) { c.export(webPage) }), Applies: writing}
+	exportMarkdownAction = action{Name: "notes-export-markdown", Do: on(func(c *Client) { c.export(markdownFile) }), Applies: writing}
+	deleteAction         = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
+	undoAction           = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction           = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
 	findAction    = action{Name: "notes-find-here", Icon: symbolic.Search, Keys: findKeys, Do: on(func(c *Client) { c.page.note.Find.Open() }), Applies: writing}
 	replaceAction = action{Name: "notes-replace", Icon: symbolic.Replace, Keys: replaceKeys, Do: on(func(c *Client) { c.page.note.Find.OpenReplace() }), Applies: writing}

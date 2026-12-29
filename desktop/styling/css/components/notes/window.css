@@ -30,6 +30,13 @@ window.notes-small {
   padding: var(--space-sm);
 }
 
+.note-on-paper {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
 .note-links {
   padding: var(--space-md) var(--space-lg);
 }

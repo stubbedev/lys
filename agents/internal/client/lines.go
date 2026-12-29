@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
 
@@ -271,7 +272,7 @@ func fileBlock(f agentsapi.File) uidoc.Block {
 		if name == "" {
 			name = locale.T().Get("agents-picture")
 		}
-		return uidoc.Picture{Destination: preview.PictureURL(f.MIME, f.Data), Text: words(name)}
+		return uidoc.Picture{Destination: urischeme.DataURL(f.MIME, f.Data), Text: words(name)}
 	}
 	if name == "" {
 		name = f.MIME

@@ -57,6 +57,7 @@ type Host interface {
 	ShowInFiles(path string)
 	// Copy puts content on the clipboard.
 	Copy(content transfer.Content) error
+	SaveFile(title, name string, chose func(path string))
 	// Small shows a note in a small window of its own.
 	Small(id notesapi.ID)
 }
@@ -74,6 +75,12 @@ type Config struct {
 	Now    func() time.Time
 	// ReadFile reads the pictures that the list shows.
 	ReadFile func(path string) ([]byte, error)
+	// WriteFile writes a file whole or not at all.
+	WriteFile func(path string, data []byte) error
+	// Paper is what the user's country prints on, and OnPaper paints with the
+	// look of a printed page.
+	Paper   app.Paper
+	OnPaper func(paint func(sheet *widget.Stylesheet))
 	// IsProgram reports a file that runs or starts something as it is opened.
 	IsProgram func(path string) (bool, error)
 	Log       *log.Logger

@@ -53,7 +53,7 @@ func newPage(c *Client) *page {
 	bar.AppendAligned(p.where, true, widget.AlignCenter)
 	center(p.pin)
 	center(c.iconButton(findAction))
-	p.more = keymap.MenuButton(cfg.Metrics, t, c, t.Get("notes-more-actions"), p.root, moreGroups...)
+	p.more = keymap.MenuButton(cfg.Metrics, t.Get("notes-more-actions"), func(*widget.Button) []widget.MenuItem { return p.menu() })
 	center(p.more)
 	p.body = widget.NewBox(widget.Column, 0, 0)
 	p.root.AddClass("notes-page")
@@ -185,12 +185,16 @@ func (p *page) Renamed() {
 // Follow implements editing.Place.
 func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
 
-// moreGroups are the actions of the note's menu.
-var moreGroups = [][]action{
-	{smallAction, moveAction, copyLinkAction, replaceAction},
-	{templateAction, saveTemplateAction},
-	{deleteAction},
-	{newFolderAction, helpAction},
+// menu is the actions of the note.
+func (p *page) menu() []widget.MenuItem {
+	t := locale.T()
+	items := func(groups ...[]action) []widget.MenuItem { return keymap.Items(t, p.c, p.root, groups...) }
+	out := items([]action{smallAction, moveAction, replaceAction})
+	out = append(out, widget.MenuSeparator(),
+		widget.MenuItem{Label: t.Get("notes-copy"), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
+		widget.MenuItem{Label: t.Get("notes-export"), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},
+		widget.MenuSeparator())
+	return append(out, items([]action{templateAction, saveTemplateAction}, []action{deleteAction}, []action{newFolderAction, helpAction})...)
 }
 
 // anchor is the button of the note's actions.

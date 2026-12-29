@@ -54,6 +54,8 @@ type Theme struct {
 	// loaded is the bundle Sheet holds; a reload to the same text leaves
 	// every root's style alone.
 	loaded string
+	// paper is the look of a printed page, once there was one.
+	paper *paper
 	// widgets is the bundle lys-ui's theme is of.
 	widgets CompiledBundle
 	install func(*widget.ParsedStylesheet)
@@ -165,17 +167,32 @@ func (t *Theme) installWidgets(b CompiledBundle) {
 // printed page has them: the light scheme of high contrast at scale 1, whatever the
 // desktop's is.
 func (t *Theme) OnPaper(paint func(sheet *widget.Stylesheet)) {
+	if t.paper == nil {
+		t.paper = newPaper()
+	}
+	installWidgetTheme(t.paper.bundle)
+	defer installWidgetTheme(t.widgets)
+	paint(t.paper.sheet)
+}
+
+type paper struct {
+	bundle CompiledBundle
+	sheet  *widget.Stylesheet
+	// scope keeps sheet attached.
+	scope *widget.Box
+}
+
+func newPaper() *paper {
 	cfg := config.Defaults()
 	cfg.Styling.Appearance, cfg.Styling.HighContrast = config.AppearanceLight, true
-	paper := &Theme{cfg: cfg, parse: widget.ParseStylesheet}
-	b := paper.Compile(cfg)
-	sheet := widget.NewStylesheet("", Priority)
-	scope := widget.NewBox(widget.Row, 0, 0)
-	scope.AttachStylesheet(sheet)
-	sheet.LoadParsed(b.parsed)
-	installWidgetTheme(b)
-	defer installWidgetTheme(t.widgets)
-	paint(sheet)
+	p := &paper{
+		bundle: (&Theme{cfg: cfg, parse: widget.ParseStylesheet}).Compile(cfg),
+		sheet:  widget.NewStylesheet("", Priority),
+		scope:  widget.NewBox(widget.Row, 0, 0),
+	}
+	p.scope.AttachStylesheet(p.sheet)
+	p.sheet.LoadParsed(p.bundle.parsed)
+	return p
 }
 
 // Reload recompiles the bundle into the attached stylesheet and

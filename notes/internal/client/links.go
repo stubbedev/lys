@@ -85,6 +85,19 @@ func (c *Client) openFile(file string) {
 // fileIn is the file that at leads to, which is in the folder home and no
 // program.
 func (c *Client) fileIn(home, at string) (string, error) {
+	real, err := within(home, at)
+	if err != nil {
+		return "", err
+	}
+	program, err := c.cfg.IsProgram(real)
+	if err == nil && program {
+		err = errProgram
+	}
+	return real, err
+}
+
+// within is the file that at leads to, which is in the folder home.
+func within(home, at string) (string, error) {
 	home, err := filepath.EvalSymlinks(home)
 	if err != nil {
 		return "", err
@@ -100,11 +113,7 @@ func (c *Client) fileIn(home, at string) (string, error) {
 	if !filepath.IsLocal(in) {
 		return "", errOutside
 	}
-	program, err := c.cfg.IsProgram(real)
-	if err == nil && program {
-		err = errProgram
-	}
-	return real, err
+	return real, nil
 }
 
 // goTo opens the note a link means, or lists those it may mean. Where there is

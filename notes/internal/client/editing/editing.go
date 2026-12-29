@@ -197,16 +197,22 @@ func (d *Desk) Begin(folder, text string, place Place) *Note {
 	return n
 }
 
+// NewText is an editor that shows Markdown as notes have it.
+func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor {
+	e := widget.NewBlockEditor(m.Face(styling.Body), 0)
+	e.SetVariants(variants)
+	e.SetMarkdown(true)
+	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
+	return e
+}
+
 // lay puts a note that holds text on the desk.
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text)}
-	n.Text = widget.NewBlockEditor(d.cfg.Face(styling.Body), 0)
-	n.Text.SetVariants(d.cfg.Variants)
-	n.Text.SetMarkdown(true)
+	n.Text = NewText(d.cfg.Metrics, d.cfg.Variants)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
 	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes})
-	n.Text.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
 	n.Text.AddClass("note-text")
 	n.Text.OnPictureShown = n.showPicture

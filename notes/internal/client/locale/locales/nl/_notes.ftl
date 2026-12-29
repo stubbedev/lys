@@ -41,6 +41,18 @@ notes-undo-gone = Er is niets meer om ongedaan te maken
 notes-undo-failed = De wijziging kon niet ongedaan worden gemaakt
 notes-more-actions = Meer
 
+notes-copy = Kopiëren
+notes-copied = Notitie gekopieerd
+notes-not-copied = De notitie kon niet worden gekopieerd
+notes-copy-formatted = Kopiëren als opgemaakte tekst
+notes-copy-markdown = Kopiëren als Markdown
+notes-export = Exporteren
+notes-exported = Geëxporteerd naar ‘{ $name }’
+notes-export-failed = De notitie kon niet worden geëxporteerd
+notes-export-pdf = PDF
+notes-export-page = Webpagina
+notes-export-markdown = Markdown
+
 notes-use-page-title = Titel van de pagina gebruiken
 notes-linked-from = Gelinkt vanuit
 notes-open-note = “{ $title }” openen

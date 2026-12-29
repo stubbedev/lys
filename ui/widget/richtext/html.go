@@ -67,9 +67,21 @@ const quoteTag = `<blockquote type="cite" style="margin:0 0 0 0.8ex;border-left:
 // in and the a its link makes it, and a picture an img naming its cid: URL
 // in a div of its own. It holds no other markup, so it is safe as it is,
 // and runs of spaces keep their width.
-func (d Doc) HTML() string {
+func (d Doc) HTML() string { return d.page("") }
+
+// pageStyle is how a page of its own looks: lines no longer than are read, and
+// tables with their cells apart.
+const pageStyle = "body{max-width:45em;margin:2em auto;padding:0 1em;font-family:sans-serif;line-height:1.5}" +
+	"pre{overflow:auto}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:.3em .6em}"
+
+// Page is the document as HTML, as a file of its own called title.
+func (d Doc) Page(title string) string {
+	return "<!DOCTYPE html>\n" + d.page(`<head><meta charset="utf-8"><title>`+stdhtml.EscapeString(title)+"</title><style>"+pageStyle+"</style></head>")
+}
+
+func (d Doc) page(head string) string {
 	w := htmlWriter{}
-	w.s.WriteString("<html><body>")
+	w.s.WriteString("<html>" + head + "<body>")
 	for _, b := range d.all() {
 		w.block(b)
 	}

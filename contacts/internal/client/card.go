@@ -410,5 +410,7 @@ func mailboxes(p contactsapi.Person) []string {
 }
 
 func (c *Client) moreButton(at widget.Widget) *widget.Button {
-	return keymap.MenuButton(c.cfg.Metrics, locale.T(), c, locale.T().Get("contacts-more-actions"), at, c.actions.person...)
+	return keymap.MenuButton(c.cfg.Metrics, locale.T().Get("contacts-more-actions"), func(*widget.Button) []widget.MenuItem {
+		return keymap.Items(locale.T(), c, at, c.actions.person...)
+	})
 }

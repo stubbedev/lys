@@ -29,7 +29,6 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
-	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -102,10 +101,9 @@ func Run(mode Mode, open []string) error {
 	if err != nil {
 		return fmt.Errorf("calendar: %w", err)
 	}
-	paperLocale := glibclocale.CategoryLocale(os.Getenv, posixlocale.Paper)
-	paper, err := glibclocale.System(os.Getenv).Paper(paperLocale)
+	paper, err := apphost.Paper(os.Getenv)
 	if err != nil {
-		return fmt.Errorf("calendar: the paper of %s: %w", paperLocale, err)
+		return fmt.Errorf("calendar: %w", err)
 	}
 	clock := barview.ClockNames(shelllocale.Desktop())
 	widget.SetMessageCatalog(Words{Clock: clock})
@@ -124,7 +122,7 @@ func Run(mode Mode, open []string) error {
 		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
 		Reader: quickadd.For(t.Languages()[0].String()),
 		Log:    log.Default(), Memory: remember.In[Remembered](state),
-		Files: Disk{}, Paper: PaperOf(paper), OnPaper: theme.OnPaper,
+		Files: Disk{}, Paper: paper, OnPaper: theme.OnPaper,
 	}}
 	defer w.close()
 	h.Open = func() error { return w.show("", func(*Client) {}) }

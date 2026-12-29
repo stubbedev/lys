@@ -165,6 +165,10 @@ func (j PrintJob) dpi() int {
 	return j.DPI
 }
 
+// WritePDF renders job on job.Setup as a PDF into out. It runs Pages and Paint
+// on the caller's goroutine.
+func WritePDF(out io.Writer, job PrintJob) error { return job.writePDF(out, job.Setup) }
+
 func (j PrintJob) writePDF(out io.Writer, setup PageSetup) error {
 	if j.Pages == nil || j.Paint == nil {
 		return errors.New("app: print: the job needs both Pages and Paint")
@@ -207,7 +211,7 @@ func canvasToRGBA(dst, src []byte) {
 // ExportPDF renders job on job.Setup into a PDF at path, replacing it
 // atomically. It runs Pages and Paint on the caller's goroutine.
 func ExportPDF(path string, job PrintJob) error {
-	return atomicfile.Write(path, 0o644, func(w io.Writer) error { return job.writePDF(w, job.Setup) })
+	return atomicfile.Write(path, 0o644, func(w io.Writer) error { return WritePDF(w, job) })
 }
 
 // Print prints job through the xdg-desktop-portal Print portal (GTK's

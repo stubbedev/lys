@@ -98,7 +98,7 @@ type Link struct {
 }
 
 // LinkTo is a link to the note at id.
-func LinkTo(id ID) Link { return Link{ID: id, Name: known(id.stem())} }
+func LinkTo(id ID) Link { return Link{ID: id, Name: known(id.Stem())} }
 
 // LinkNamed is a link to the note called name.
 func LinkNamed(name string) Link {
@@ -111,14 +111,18 @@ func LinkNamed(name string) Link {
 
 // Names are those links may know a note by.
 func (e Entry) Names() []string {
-	names := []string{known(e.ID.stem())}
+	names := []string{known(e.ID.Stem())}
 	if title := known(e.Title); title != "" && title != names[0] {
 		names = append(names, title)
 	}
 	return names
 }
 
-func (id ID) stem() string {
+// Stem is what the note's file is called without its ending, "" for no note.
+func (id ID) Stem() string {
+	if id == "" {
+		return ""
+	}
 	base := path.Base(string(id))
 	return strings.TrimSuffix(base, path.Ext(base))
 }

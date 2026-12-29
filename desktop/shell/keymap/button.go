@@ -26,15 +26,11 @@ func Button[C any](m widgets.Metrics, t *i18n.Loader, c C, a Action[C]) *widget.
 	return b
 }
 
-// MenuButton has the actions of groups in a menu, done at the widget at, or at
-// the button for nil.
-func MenuButton[C any](m widgets.Metrics, t *i18n.Loader, c C, name string, at widget.Widget, groups ...[]Action[C]) *widget.Button {
+// MenuButton has items in a menu, which are asked for as it opens.
+func MenuButton(m widgets.Metrics, name string, items func(b *widget.Button) []widget.MenuItem) *widget.Button {
 	b := iconButton(m, symbolic.Ellipsis, name, name)
-	if at == nil {
-		at = b
-	}
 	b.OnClick = func() {
-		widget.OpenMenu(b, b, m.Face(styling.Body), Items(t, c, at, groups...), widget.MenuOptions{Gap: widget.PopoverGap()})
+		widget.OpenMenu(b, b, m.Face(styling.Body), items(b), widget.MenuOptions{Gap: widget.PopoverGap()})
 	}
 	return b
 }

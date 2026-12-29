@@ -1937,7 +1937,6 @@
       "lib/link",
       "lib/mailheader",
       "lib/mediatype",
-      "lib/posixlocale",
       "lib/render",
       "lib/urischeme",
       "lib/vcard",
@@ -3239,8 +3238,10 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/formercommand",
+      "desktop/opener",
       "desktop/service/network/openconnect",
       "desktop/settingspage",
+      "lib/link",
       "shell/service/launcher/rowid"
     ],
     "testExternal": [
@@ -6768,6 +6769,7 @@
       "lib/fileuri",
       "lib/i18n",
       "lib/link",
+      "lib/urischeme",
       "lib/xdg"
     ],
     "external": [
@@ -6792,7 +6794,6 @@
       "lib/mediatype",
       "lib/testhome",
       "lib/third_party/godbus",
-      "lib/urischeme",
       "lib/wmipc"
     ],
     "testExternal": [
@@ -7914,7 +7915,10 @@
   "desktop/shell/apphost": {
     "imports": [
       "desktop/settingspage",
+      "lib/glibclocale",
+      "lib/posixlocale",
       "lib/render",
+      "lib/xdg",
       "ui/app",
       "ui/transfer",
       "ui/widget"
@@ -16206,9 +16210,13 @@
   },
   "lib/urischeme": {
     "external": [
+      "encoding/base64",
       "net/url",
       "slices",
       "strings"
+    ],
+    "testImports": [
+      "lib/mediatype"
     ],
     "testExternal": [
       "testing"
@@ -19050,13 +19058,17 @@
       "desktop/styling",
       "desktop/terminal",
       "desktop/tokens",
+      "lib/atomicfile",
       "lib/dbusx",
       "lib/evdev",
+      "lib/frontmatter",
       "lib/link",
       "lib/lru",
+      "lib/mediatype",
       "lib/pagetitle",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/wmipc",
       "lib/xdg",
       "lib/xkb",
@@ -19073,6 +19085,7 @@
       "ui/widget/richtext"
     ],
     "external": [
+      "bytes",
       "context",
       "errors",
       "fmt",
@@ -19085,6 +19098,7 @@
       "path/filepath",
       "slices",
       "strings",
+      "sync",
       "time"
     ],
     "testImports": [
@@ -19095,13 +19109,10 @@
       "desktop/shell/windowtest",
       "desktop/useraccount",
       "lib/logtest",
-      "lib/mediatype",
       "lib/testhome",
-      "lib/urischeme",
       "notes/notestest"
     ],
     "testExternal": [
-      "bytes",
       "image/color",
       "image/draw",
       "image/png",

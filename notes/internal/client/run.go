@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/pagetitle"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -119,6 +120,10 @@ func Run(start Start) error {
 	if !ok {
 		return errors.New("notes: neither XDG_STATE_HOME nor HOME is an absolute path, so the window cannot remember its layout")
 	}
+	paper, err := apphost.Paper(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
 	t := locale.T()
 	service := notesapi.NewClient(conn)
 	w := &window{app: application, theme: theme}
@@ -135,7 +140,7 @@ func Run(start Start) error {
 	})
 	w.cfg = Config{
 		Metrics: look, Host: windowHost{Host: w.host, w: w, conn: conn}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
-		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
+		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, WriteFile: writeFile, Paper: paper, OnPaper: theme.OnPaper, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
 	}
 	w.release = application.Hold()
 	defer application.QuitOnSignal()()
@@ -159,6 +164,12 @@ func Run(start Start) error {
 	}
 	return errors.Join(app.Ended(application.Run()), w.close())
 }
+
+// exportMode has a file that a note was exported as be read by whom the folder
+// lets.
+const exportMode = 0o644
+
+func writeFile(path string, data []byte) error { return atomicfile.WriteFile(path, data, exportMode) }
 
 // pageTitle asks a page of the web for its title.
 func pageTitle(ctx context.Context, address string) (string, error) {

@@ -140,6 +140,23 @@ func TestHTMLReadsOnlyPicturesNamedByACidURL(t *testing.T) {
 	}
 }
 
+func TestWithPicturesPutsOthersInTheirPlace(t *testing.T) {
+	cat, dog := mustPicture(t, "cat@x", "cat"), mustPicture(t, "dog@x", "dog")
+	d := New(PictureBlock(cat), Block{Spans: []Span{plain("x")}}, PictureBlock(cat))
+	got := d.WithPictures(func(p Picture) Picture {
+		if p != cat {
+			t.Errorf("asked for %+v", p)
+		}
+		return dog
+	})
+	if !slices.Equal(got.Pictures(), []Picture{dog, dog}) || got.Text() != d.Text() {
+		t.Errorf("the document reads %q with %+v", got.Text(), got.Pictures())
+	}
+	if !slices.Equal(d.Pictures(), []Picture{cat, cat}) {
+		t.Errorf("the document it was made from has %+v", d.Pictures())
+	}
+}
+
 func TestWithoutPicturesDropsTheirLines(t *testing.T) {
 	cat, dog := mustPicture(t, "cat@x", "cat"), mustPicture(t, "dog@x", "dog")
 	d := New(PictureBlock(cat), Block{Spans: []Span{plain("x")}}, PictureBlock(dog))

@@ -38,6 +38,17 @@ opens the note. Under a note are those that link to it.
 - **Moved notes:** a link still finds a note that went to another folder, by the name of
   its file.
 
+## Take a note elsewhere
+
+**More → Copy** puts the note on the clipboard as formatted text, for a mail or a
+document, or as Markdown. **More → Export** writes it to a file:
+
+- **PDF**, on the paper of your country.
+- **Web Page**, one file with the pictures in it.
+- **Markdown**, the note as it is. Its pictures stay in the notes folder.
+
+Pictures from outside of the notes folder are left out of a PDF and a web page.
+
 ## A quick note over anything
 
 `lysctl note new --small` opens a small window that floats over the others, for a key

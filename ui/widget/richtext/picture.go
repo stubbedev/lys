@@ -3,6 +3,7 @@ package richtext
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -104,6 +105,17 @@ func (d Doc) Pictures() []Picture {
 		}
 	}
 	return out
+}
+
+// WithPictures is the document with what as gives for each picture in its place.
+func (d Doc) WithPictures(as func(Picture) Picture) Doc {
+	out := slices.Clone(d.all())
+	for i, b := range out {
+		if p, ok := b.Picture(); ok {
+			out[i] = b.with([]Span{{Text: string(objectRune), Picture: as(p)}}).fresh()
+		}
+	}
+	return d.of(out)
 }
 
 // WithoutPictures is the document without the pictures drop reports,

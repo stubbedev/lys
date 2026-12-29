@@ -1,6 +1,10 @@
 package urischeme
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
+)
 
 func TestCutTakesASchemeInAnyCaseAlone(t *testing.T) {
 	for _, c := range []struct {
@@ -33,5 +37,11 @@ func TestALinkOfAStrangerOpensNoFileAndNoProgram(t *testing.T) {
 		if FromStranger(link) != want {
 			t.Errorf("FromStranger(%q) is not %t", link, want)
 		}
+	}
+}
+
+func TestADataURLHoldsWhatItIsOf(t *testing.T) {
+	if got, want := DataURL(mediatype.PNG, []byte{0, 1, 255}), "data:image/png;base64,AAH/"; got != want {
+		t.Errorf("it is %q, want %q", got, want)
 	}
 }

@@ -34,6 +34,12 @@ type Offer struct {
 	Do          func()
 }
 
+// Saving is a question where to save a file.
+type Saving struct {
+	Title, Name string
+	Chose       func(path string)
+}
+
 // Host is a window. What it was asked is read in Run or after Settle.
 type Host struct {
 	Focused  widget.Widget
@@ -41,6 +47,8 @@ type Host struct {
 	Offers   []Offer
 	Sheets   [][]widget.ShortcutSection
 	Popovers []*app.PopoverConfig
+	// Savings are the questions where to save a file.
+	Savings []Saving
 	// Opened are the addresses that were.
 	Opened []string
 	// Copied is what is on the clipboard.
@@ -181,6 +189,11 @@ func (h *Host) style(content widget.Widget) {
 // OpenURI opens an address.
 func (h *Host) OpenURI(uri string) { h.Opened = append(h.Opened, uri) }
 
+// SaveFile asks where to save a file.
+func (h *Host) SaveFile(title, name string, chose func(path string)) {
+	h.Savings = append(h.Savings, Saving{Title: title, Name: name, Chose: chose})
+}
+
 // Copy keeps content as Copied.
 func (h *Host) Copy(content transfer.Content) error {
 	h.Copied = content
@@ -276,17 +289,23 @@ func (s *Surface) OpenPopover(_ widget.Boundser, content widget.Widget, opts wid
 func (s *Surface) Focus(w widget.Widget) error { return s.h.Focus(w) }
 
 // Choose picks the row of the menu that is open that is called label, which
-// closes it.
+// closes it, or of one of the menus under it.
 func (s *Surface) Choose(label string) {
 	s.h.t.Helper()
 	s.h.Do(func() {
-		items := s.Menu
+		items := slices.Clone(s.Menu)
+		for _, i := range s.Menu {
+			items = append(items, i.Items...)
+		}
 		at := slices.IndexFunc(items, func(i widget.MenuItem) bool { return i.Label == label })
 		if at < 0 {
 			s.h.t.Fatalf("no menu has %q", label)
 		}
+		if !items[at].Enabled() {
+			s.h.t.Fatalf("%q is off", label)
+		}
 		s.Menu = nil
-		items[at].OnClick()
+		items[at].Run()()
 	})
 }
 

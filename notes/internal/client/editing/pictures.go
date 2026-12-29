@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/nametime"
 	"github.com/stubbedev/lys/lib/render"
@@ -56,7 +57,7 @@ func (n *Note) showPicture(p richtext.Picture) {
 		if err != nil {
 			return nil, err
 		}
-		return render.DecodePreview(data, cfg.Px(pictureSide))
+		return DecodePicture(cfg.Metrics, data)
 	}, func(img image.Image, err error) {
 		if err != nil {
 			cfg.Log.Printf("notes: show the picture %s: %v", file, err)
@@ -64,6 +65,11 @@ func (n *Note) showPicture(p richtext.Picture) {
 		}
 		n.Text.SetPictureImage(p, img)
 	})
+}
+
+// DecodePicture is the picture data holds, no larger than a note shows one.
+func DecodePicture(m widgets.Metrics, data []byte) (image.Image, error) {
+	return render.DecodePreview(data, m.Px(pictureSide))
 }
 
 // kept is a picture that went to the folder of a note, by its address there.

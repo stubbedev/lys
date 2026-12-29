@@ -265,6 +265,33 @@ func TestHTMLWritesTheBlocksAndRunsEscaped(t *testing.T) {
 	}
 }
 
+func TestHTMLHasNoLinkThatLeadsNowhereFromAPage(t *testing.T) {
+	for to, there := range map[string]bool{"https://example.org/a": true, "mailto:ada@example.org": true, "route.md": false, "lys:note/a.md": false} {
+		l, err := LinkTo(to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := New(Block{Spans: []Span{{Text: "x", Style: Style{Link: l}}}}).HTML()
+		if got := strings.Contains(html, `<a href="`+to+`">`); got != there {
+			t.Errorf("a link to %s is written %t: %s", to, got, html)
+		}
+	}
+}
+
+func TestAPageOfHTMLIsAFileOfItsOwn(t *testing.T) {
+	d := New(Block{Kind: Heading1, Spans: []Span{plain("Æble")}})
+	got := d.Page("</title><script>")
+	if !strings.HasPrefix(got, "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>&lt;/title&gt;&lt;script&gt;</title>") {
+		t.Errorf("the page begins\n%s", got)
+	}
+	if !strings.HasSuffix(got, "</head><body><h1>Æble</h1></body></html>") {
+		t.Errorf("the page ends\n%s", got)
+	}
+	if strings.Contains(d.HTML(), "<head>") {
+		t.Errorf("HTML writes a page: %s", d.HTML())
+	}
+}
+
 func TestHTMLReadsBackAsTheDocumentItWasWrittenFrom(t *testing.T) {
 	d := New(
 		Block{Kind: Heading2, Spans: []Span{plain("Plan")}},

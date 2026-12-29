@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -21,17 +20,6 @@ const (
 	// printFrom and printTo are the hours a printed day has at least.
 	printFrom, printTo = 7, 19
 )
-
-// letterMM is the paper of the locales that have not A4, as glibc rounds it.
-var letterMM = [2]uint32{216, 279}
-
-// PaperOf is the paper that a locale prints on.
-func PaperOf(p glibclocale.Paper) app.Paper {
-	if w, h := p.Millimetres(); [2]uint32{w, h} == letterMM {
-		return app.PaperLetter
-	}
-	return app.PaperA4
-}
 
 // page is a view on paper: its title over a grid of its days, with the events
 // that were on them as it was asked for.

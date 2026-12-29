@@ -2,6 +2,7 @@
 package urischeme
 
 import (
+	"encoding/base64"
 	"net/url"
 	"slices"
 	"strings"
@@ -35,6 +36,11 @@ const (
 	Picture = Data + "image/"
 	Base64  = ";base64"
 )
+
+// DataURL holds data of a media type in the URI itself.
+func DataURL(mediaType string, data []byte) string {
+	return Data + mediaType + Base64 + "," + base64.StdEncoding.EncodeToString(data)
+}
 
 // Cut is uri after scheme, one of the beginnings, which it may write in any
 // case; false, and uri itself, where it is of another.

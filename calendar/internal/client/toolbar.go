@@ -98,7 +98,9 @@ func newToolbar(c *Client) *toolbar {
 	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
-	center(keymap.MenuButton(cfg.Metrics, t, c, t.Get("calendar-more-actions"), nil, moreGroups...))
+	center(keymap.MenuButton(cfg.Metrics, t.Get("calendar-more-actions"), func(b *widget.Button) []widget.MenuItem {
+		return keymap.Items(t, c, b, moreGroups...)
+	}))
 
 	b.root = widget.NewBreakpointBin(bar)
 	b.below = map[int]bool{}

@@ -41,6 +41,18 @@ notes-undo-gone = Já não há nada para anular
 notes-undo-failed = Não foi possível anular a alteração
 notes-more-actions = Mais
 
+notes-copy = Copiar
+notes-copied = Nota copiada
+notes-not-copied = Não foi possível copiar a nota
+notes-copy-formatted = Copiar como texto formatado
+notes-copy-markdown = Copiar como Markdown
+notes-export = Exportar
+notes-exported = Exportada para “{ $name }”
+notes-export-failed = Não foi possível exportar a nota
+notes-export-pdf = PDF
+notes-export-page = Página Web
+notes-export-markdown = Markdown
+
 notes-use-page-title = Usar o título da página
 notes-linked-from = Ligada a partir de
 notes-open-note = Abrir “{ $title }”

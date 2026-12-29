@@ -41,6 +41,18 @@ notes-undo-gone = There is nothing left to undo
 notes-undo-failed = The change could not be undone
 notes-more-actions = More
 
+notes-copy = Copy
+notes-copied = Note copied
+notes-not-copied = The note could not be copied
+notes-copy-formatted = Copy as Formatted Text
+notes-copy-markdown = Copy as Markdown
+notes-export = Export
+notes-exported = Exported to “{ $name }”
+notes-export-failed = The note could not be exported
+notes-export-pdf = PDF
+notes-export-page = Web Page
+notes-export-markdown = Markdown
+
 notes-use-page-title = Use the Page’s Title
 notes-linked-from = Linked from
 notes-open-note = Open “{ $title }”
