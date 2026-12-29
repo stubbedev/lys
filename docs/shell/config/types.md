@@ -840,17 +840,6 @@ combi mode settings.
 | `display-format` | Row template. |
 | `files` | Find files by name in the combined list (`!files` alone), from an index of `search.file-roots` the shell keeps up to date, recently used files first. Off leaves them out even when `modes` names `files`. |
 
-## LauncherContactsConfig {#launcher-contacts-config}
-
-The address book: the vCard files of a folder and a CardDAV address
-book, both read-only.
-
-| Field | Description |
-|---|---|
-| `folder` | Folder of vCard files, read with the folders under it, as vdirsyncer keeps an address book (`~` allowed). Empty reads no folder. |
-| `carddav-url` | CardDAV address book URL: `https://`, or `http://` for a server on this machine. Empty reads no address book on the network. |
-| `carddav-username` | User name the CardDAV server signs in with. Its password is kept in the Secret Service, set from Settings. Empty signs in as nobody. |
-
 ## LauncherDrunConfig {#launcher-drun-config}
 
 drun (application) mode settings.
@@ -1033,7 +1022,6 @@ The search panel: one ranked list over apps, windows, files and more.
 | `translate` | The translation server `tr de hello` asks, on Enter only. |
 | `ai` | AI providers, saved AI commands and tool calling. |
 | `focus-profiles` | What a Focus session blocks and lets through, one profile per kind of work (`focus 45m deep work`); a session without a profile named takes the first. |
-| `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 | `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
 | `favourites` | Rows listed first, in this order, before anything is typed, each pinned from the row's actions panel (**Add to Favourites**), as `<source>/<row>`. |
 | `hotkeys` | Rows a key runs from anywhere, without the panel open, each added from the row's actions panel (**Set Hotkey…**) and its key recorded in Settings, which binds it in lys-wm as `global dev.stubbe.lys.shell:<source>/<row>`. |
@@ -1052,7 +1040,7 @@ A source of rows in the search panel.
 | `"files"` | Recent files and the file index. |
 | `"file-contents"` | From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview. |
 | `"screenshot-text"` | From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed. |
-| `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
+| `"contacts"` | People of lys-contacts and those mail was with: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
 | `"calendar"` | The calendars of lys-calendar: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |

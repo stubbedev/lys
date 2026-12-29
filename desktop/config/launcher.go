@@ -315,9 +315,6 @@ type LauncherSearchConfig struct {
 	// of work (`focus 45m deep work`); a session without a profile named
 	// takes the first.
 	FocusProfiles []LauncherFocusProfile `cfg:"focus-profiles"`
-	// The address book the Contacts source searches and new-mail
-	// notifications name senders from.
-	Contacts LauncherContactsConfig `cfg:"contacts"`
 	// Words that put a row first when typed exactly, each set from the
 	// row's actions panel (**Set Alias…**).
 	Aliases []LauncherAlias `cfg:"aliases"`
@@ -350,22 +347,6 @@ type LauncherAlias struct {
 	Alias string `cfg:"alias"`
 	// The row it puts first, as `<source>/<row>`.
 	Row string `cfg:"row"`
-}
-
-// LauncherContactsConfig is a [launcher] schema type.
-//
-// The address book: the vCard files of a folder and a CardDAV address
-// book, both read-only.
-type LauncherContactsConfig struct {
-	// Folder of vCard files, read with the folders under it, as vdirsyncer
-	// keeps an address book (`~` allowed). Empty reads no folder.
-	Folder string `cfg:"folder,type=Directory"`
-	// CardDAV address book URL: `https://`, or `http://` for a server on
-	// this machine. Empty reads no address book on the network.
-	CarddavURL string `cfg:"carddav-url"`
-	// User name the CardDAV server signs in with. Its password is kept in
-	// the Secret Service, set from Settings. Empty signs in as nobody.
-	CarddavUsername string `cfg:"carddav-username"`
 }
 
 // LauncherTranslateConfig is a [launcher] schema type.
@@ -456,7 +437,7 @@ const (
 	SearchFileContents LauncherSearchProvider = "file-contents"
 	// From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed.
 	SearchScreenshotText LauncherSearchProvider = "screenshot-text"
-	// People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail.
+	// People of lys-contacts and those mail was with: write to them, copy their addresses and phone numbers, show their mail.
 	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
 	SearchMail LauncherSearchProvider = "mail"

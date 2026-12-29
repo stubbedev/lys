@@ -12,9 +12,34 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbustest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
+
+// keyringKit is a kit whose keyring is lys-secrets' Secret Service on a private
+// bus, and that bus.
+func keyringKit(t *testing.T) (*kit, *dbus.Conn) {
+	t.Helper()
+	bus := dbustest.Start(t)
+	secretstest.Start(t, bus.Conn(t), "login-pw")
+	k := testKit(t, "")
+	k.keyring = func(ctx context.Context) (*client.Client, func(), error) {
+		conn, err := dbus.Connect(bus.Address)
+		if err != nil {
+			return nil, nil, err
+		}
+		c, err := client.OpenEncrypted(ctx, conn)
+		if err != nil {
+			_ = conn.Close()
+			return nil, nil, err
+		}
+		return c, func() { c.Close(); _ = conn.Close() }, nil
+	}
+	return k, bus.Conn(t)
+}
 
 func aiProvidersControl(t *testing.T, k *kit) *aiProviders {
 	t.Helper()
@@ -143,7 +168,7 @@ func TestAIProviderHeaderAndModelValidationShowProblems(t *testing.T) {
 }
 
 func TestAIProviderKeyIsKeptInTheSecretServiceAndRemovedWithItsProvider(t *testing.T) {
-	k, _, conn := carddavPasswordKit(t)
+	k, conn := keyringKit(t)
 	a := aiProvidersControl(t, k)
 	f := newAIProviderForm(a, "", nil)
 	f.id.SetText("claude")
@@ -197,7 +222,7 @@ func TestParsingAndFormattingAIHeaders(t *testing.T) {
 }
 
 func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T) {
-	k, _, _ := carddavPasswordKit(t)
+	k, _ := keyringKit(t)
 	if err := k.storeAIProviderKey("claude", []byte("sk-ant")); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +262,7 @@ func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T)
 }
 
 func TestTheProviderTestListsOllamaModelsWithoutAKeyAndReportsHTTPErrors(t *testing.T) {
-	k, _, _ := carddavPasswordKit(t)
+	k, _ := keyringKit(t)
 	k.keyring = func(context.Context) (*client.Client, func(), error) {
 		return nil, nil, errors.New("no Secret Service needed")
 	}

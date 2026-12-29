@@ -268,17 +268,9 @@ settings-launcher-search-favourites = Favorieten
 settings-launcher-search-hotkeys = Sneltoetsen
     .description = Rijen die een toets overal uitvoert, elk opgenomen als sneltoets van lys-wm
 
-settings-launcher-search-contacts = Adresboek
-    .description = De vCard-map en het CardDAV-adresboek die de bron Contacten doorzoekt en waaruit meldingen van nieuwe e-mail de naam van de afzender halen
 
-settings-launcher-contacts-folder = vCard-map
-    .description = Map met vCard-bestanden, gelezen met de mappen eronder, zoals vdirsyncer een adresboek bewaart; leeg leest er geen
 
-settings-launcher-contacts-carddav-url = CardDAV-adresboek
-    .description = https://-adres van een CardDAV-adresboek, of http:// voor een server op deze computer; leeg leest er geen
 
-settings-launcher-contacts-carddav-username = CardDAV-gebruikersnaam
-    .description = De gebruikersnaam waarmee je bij de CardDAV-server inlogt
 
 settings-launcher-search-spelling-languages = Spellingwoordenboeken
     .description = De geïnstalleerde Hunspell-woordenboeken waartegen spell controleert; leeg neemt die van de talen van de sessie

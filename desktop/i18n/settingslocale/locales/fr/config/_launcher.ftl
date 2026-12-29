@@ -268,17 +268,9 @@ settings-launcher-search-favourites = Favoris
 settings-launcher-search-hotkeys = Raccourcis clavier
     .description = Lignes qu'une touche exécute depuis n'importe où, chacune enregistrée comme raccourci de lys-wm
 
-settings-launcher-search-contacts = Carnet d’adresses
-    .description = Le dossier vCard et le carnet CardDAV que la source Contacts parcourt et d’où les notifications de nouveau courriel tirent le nom de l’expéditeur
 
-settings-launcher-contacts-folder = Dossier vCard
-    .description = Dossier de fichiers vCard, lu avec ses sous-dossiers, comme vdirsyncer range un carnet ; vide n’en lit aucun
 
-settings-launcher-contacts-carddav-url = Carnet CardDAV
-    .description = Adresse https:// d’un carnet CardDAV, ou http:// pour un serveur sur cette machine ; vide n’en lit aucun
 
-settings-launcher-contacts-carddav-username = Utilisateur CardDAV
-    .description = Le nom d’utilisateur pour se connecter au serveur CardDAV
 
 settings-launcher-search-spelling-languages = Dictionnaires orthographiques
     .description = Les dictionnaires Hunspell installés que spell consulte ; vide prend ceux des langues de la session

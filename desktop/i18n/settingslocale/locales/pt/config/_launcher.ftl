@@ -268,17 +268,9 @@ settings-launcher-search-favourites = Favoritos
 settings-launcher-search-hotkeys = Teclas de atalho
     .description = Linhas que uma tecla executa em qualquer lado, cada uma gravada como atalho do lys-wm
 
-settings-launcher-search-contacts = Livro de endereços
-    .description = A pasta vCard e o livro CardDAV que a fonte Contactos pesquisa e de onde as notificações de correio novo tiram o nome do remetente
 
-settings-launcher-contacts-folder = Pasta vCard
-    .description = Pasta de ficheiros vCard, lida com as subpastas, como o vdirsyncer guarda um livro de endereços; vazia não lê nenhuma
 
-settings-launcher-contacts-carddav-url = Livro CardDAV
-    .description = Endereço https:// de um livro de endereços CardDAV, ou http:// para um servidor neste computador; vazio não lê nenhum
 
-settings-launcher-contacts-carddav-username = Utilizador CardDAV
-    .description = O nome de utilizador com que se inicia sessão no servidor CardDAV
 
 settings-launcher-search-spelling-languages = Dicionários ortográficos
     .description = Os dicionários Hunspell instalados contra os quais spell verifica; vazio usa os dos idiomas da sessão

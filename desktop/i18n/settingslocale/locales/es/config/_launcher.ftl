@@ -276,17 +276,9 @@ settings-launcher-search-favourites = Favoritos
 settings-launcher-search-hotkeys = Atajos de teclado
     .description = Filas que una tecla ejecuta desde cualquier lugar, cada una grabada como un atajo de lys-wm
 
-settings-launcher-search-contacts = Libreta de direcciones
-    .description = La carpeta vCard y la libreta CardDAV que busca la fuente Contactos y de las que las notificaciones de correo nuevo toman el nombre del remitente
 
-settings-launcher-contacts-folder = Carpeta vCard
-    .description = Carpeta de archivos vCard, leída con sus subcarpetas, como vdirsyncer guarda una libreta; vacía no lee ninguna
 
-settings-launcher-contacts-carddav-url = Libreta CardDAV
-    .description = Dirección https:// de una libreta CardDAV, o http:// para un servidor en este equipo; vacía no lee ninguna
 
-settings-launcher-contacts-carddav-username = Usuario de CardDAV
-    .description = El nombre de usuario con el que se inicia sesión en el servidor CardDAV
 
 settings-launcher-search-spelling-languages = Diccionarios ortográficos
     .description = Los diccionarios Hunspell instalados con los que spell comprueba; vacío toma los de los idiomas de la sesión

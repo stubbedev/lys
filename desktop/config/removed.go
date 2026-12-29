@@ -50,8 +50,9 @@ const vpnMarksTheLink = "removed: a VPN draws a lock into the connection icon, p
 // setting is never dropped without a word.
 var removedKeys = lazy.Value[map[string][]removedKey]{Make: func() map[string][]removedKey {
 	return map[string][]removedKey{
-		"modules":  removedModuleSections(),
-		"launcher": {{"preview-cmd", previewsAreLys, "delete launcher.preview-cmd: pictures, documents and videos are thumbnailed by lys's own decoders"}},
+		"modules":      removedModuleSections(),
+		"launcher":     {{"preview-cmd", previewsAreLys, "delete launcher.preview-cmd: pictures, documents and videos are thumbnailed by lys's own decoders"}},
+		launcherSearch: {{formerContacts, "the contacts moved to lys-contacts, which adds launcher.search.contacts.folder as it starts", "delete launcher.search.contacts; Settings adds the CardDAV server of an address book as an account"}},
 		"modules.dashboard": {
 			{"dropdown-lock-command", dashboardRunsThePowerMenu, "modules.power.lock-command"},
 			{"dropdown-logout-command", dashboardRunsThePowerMenu, "modules.power.logout-command"},

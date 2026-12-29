@@ -280,17 +280,9 @@ settings-launcher-search-favourites = Favourites
 settings-launcher-search-hotkeys = Hotkeys
     .description = Rows a key runs from anywhere, each recorded as a lys-wm bind
 
-settings-launcher-search-contacts = Address Book
-    .description = The vCard folder and CardDAV address book the Contacts source searches and new-mail notifications name senders from
 
-settings-launcher-contacts-folder = vCard Folder
-    .description = Folder of vCard files, read with the folders under it, as vdirsyncer keeps an address book; empty reads none
 
-settings-launcher-contacts-carddav-url = CardDAV Address Book
-    .description = https:// address of a CardDAV address book, or http:// for a server on this machine; empty reads none
 
-settings-launcher-contacts-carddav-username = CardDAV User Name
-    .description = The user name the CardDAV server signs in with
 
 settings-launcher-search-spelling-languages = Spelling Dictionaries
     .description = The installed Hunspell dictionaries spell checks against; empty takes those of the session's languages

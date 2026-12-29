@@ -40,7 +40,6 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"MicrophoneConfig":          "settings-modules-microphone",
 		"MinimizedWindowsConfig":    "settings-modules-minimized-windows",
 		"LauncherCombiConfig":       "settings-launcher-combi",
-		"LauncherContactsConfig":    "settings-launcher-contacts",
 		"LauncherConfig":            "settings-launcher",
 		"LauncherDrunConfig":        "settings-launcher-drun",
 		"LauncherEmojiConfig":       "settings-launcher-emoji",

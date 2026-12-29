@@ -158,33 +158,11 @@ Remote pictures in a message are never loaded in the launcher.
 
 Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Copy Address** and **Copy Phone**.
 
-The people [Mail](/mail/) knows are found without setup. Add an address book from a folder of vCard files or from a CardDAV server:
-
-::: code-group
-
-```yaml [Folder]
-launcher:
-  search:
-    contacts:
-      folder: ~/.local/share/contacts
-```
-
-```yaml [CardDAV]
-launcher:
-  search:
-    contacts:
-      carddav-url: https://dav.example.org/addressbooks/sam/contacts/
-      carddav-username: sam
-```
-
-:::
-
-Set the CardDAV password on the **Launcher Modes** page of Settings; it is kept in the Secret Service. The address book is only read, never changed. New-mail notifications name senders as your contacts do.
+The people are those of Lys Contacts and those [Mail](/mail/) was with; a group of contacts is found by its name too. New-mail notifications name senders as your contacts do.
 
 ::: details Details
-- The folder is read with the folders under it, as vdirsyncer keeps an address book.
-- The server is asked over HTTPS, or over plain HTTP only on this machine, at most every fifteen minutes. A missing password or one the server refuses is in the log.
-- The password is in the Secret Service with the schema `dev.stubbe.lys.Contacts.CardDAV` and the attributes `url` and `username`.
+- `launcher.search.contacts` of an earlier version is gone. Lys Contacts takes its `folder` over as an address book when it first starts, and the files stay where they are.
+- An address book on a CardDAV server comes with its account: add the server on the **Accounts** page of Settings.
 :::
 
 ## Calendar

@@ -239,10 +239,6 @@ launcher:
       commands: []
       timeout-seconds: 60
     focus-profiles: []
-    contacts:
-      folder: ""
-      carddav-url: ""
-      carddav-username: ""
     aliases: []
     favourites: []
     hotkeys: []

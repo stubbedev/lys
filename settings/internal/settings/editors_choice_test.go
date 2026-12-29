@@ -76,8 +76,6 @@ func freeFormRows() []string {
 		"modules.bitwarden.network-folder",
 		"modules.bitwarden.portal-folder",
 		swallowExceptPath,
-		"launcher.search.contacts.carddav-url",
-		"launcher.search.contacts.carddav-username",
 		"launcher.search.translate.url",
 	}
 }

@@ -16,7 +16,6 @@ var semanticPaths = map[string]string{
 	"login.greeter.cursor-theme":          "CursorTheme",
 	"launcher.filebrowser.directory":      "Directory",
 	"launcher.search.commands-dir":        "Directory",
-	"launcher.search.contacts.folder":     "Directory",
 	"modules.recorder.output-directory":   "Directory",
 	"modules.screenshot.output-directory": "Directory",
 	"launcher.terminal":                   "Program",
