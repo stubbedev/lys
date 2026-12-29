@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -16,25 +17,45 @@ const (
 	agendaListH = 240
 )
 
-// AgendaList shows the events of a span of days as rows under the days
-// they are on, the name of the day at the top staying there while its
-// events scroll under it. An event of more days shows on each; a day
-// without any shows only when it is today.
+const (
+	// agendaAsk is how many days are asked for at a time, before or after
+	// those listed.
+	agendaAsk = 8 * weekDays
+	// agendaAhead is how many views of rows are kept listed past either
+	// end of the one shown.
+	agendaAhead = 2
+)
+
+// agendaEnd is an end of the days an AgendaList has asked for.
+type agendaEnd uint8
+
+const (
+	agendaBefore agendaEnd = iota
+	agendaAfter
+)
+
+// AgendaList shows events as rows under the days they are on, the name of
+// the day at the top staying there while its events scroll under it. It
+// scrolls on without end, asking for more days as they come near. An
+// event of more days shows on each; a day without any shows only when it
+// is today.
 //
 // Pointer: a click selects, a double click opens, the circle of a task
 // checks it off and a day's name opens the day (OnOpenDay).
 //
 // Keyboard: Up and Down walk the events, PageUp and PageDown a view of
-// them, Home and End go to the first and last. Enter opens, Space checks a
-// task off, Delete deletes and Escape lets go.
+// them, and Home goes to today. Enter opens, Space checks a task off,
+// Delete deletes and Escape lets go.
 type AgendaList struct {
 	node
 	eventDeck
 	parts eventParts
 	list  *List
 
-	first  Date
-	days   int
+	// asked are the days the events listed are of, and barren how many
+	// times in a row there were none past either end of them.
+	asked  dateSpan
+	barren [2]int
 	events []Event
 	items  []agendaItem
 	// heads are where in items the days start.
@@ -56,44 +77,25 @@ type agendaItem struct {
 	head  bool
 }
 
-// NewAgendaList returns a list of the events of days days from first on,
-// set in tf, today's at its top where it is one of them.
-func NewAgendaList(tf TextFace, src EventSource, first Date, days int) *AgendaList {
-	a := &AgendaList{first: first, days: max(1, days)}
+// NewAgendaList returns a list of events set in tf, the first day with any
+// from day on at its top.
+func NewAgendaList(tf TextFace, src EventSource, day Date) *AgendaList {
+	a := &AgendaList{showing: inCalendar(day)}
 	a.init("widget.NewAgendaList", tf, src, a)
 	a.parts.init(a)
-	a.stuck = newAgendaDay(a, first)
+	a.stuck = newAgendaDay(a, a.showing)
 	a.stuck.AddClass("stuck")
 	a.list = NewList[Widget](a, atScale(agendaRowH))
 	a.list.SetSelectionMode(SelectionNone)
 	a.list.SetVariedHeights(true)
-	a.list.WatchRange(a.stick)
+	a.list.WatchRange(a.scrolled)
 	a.reload()
-	if today := a.shownDay(); a.span().meets(dateSpan{today, today}) {
-		a.showing = today
-	}
 	return a
-}
-
-func (a *AgendaList) span() dateSpan { return dateSpan{a.first, a.first.AddDays(a.days - 1)} }
-
-// Days is the first day listed and how many are.
-func (a *AgendaList) Days() (first Date, days int) { return a.first, a.days }
-
-// SetDays lists the events of days days from first on. The day at the top
-// stays there where it is still one of them.
-func (a *AgendaList) SetDays(first Date, days int) {
-	days = max(1, days)
-	if first == a.first && days == a.days {
-		return
-	}
-	a.first, a.days = first, days
-	a.reload()
 }
 
 // ShowDay scrolls the first day with events from day on to the top.
 func (a *AgendaList) ShowDay(day Date) {
-	a.showing = day
+	a.showing = inCalendar(day)
 	a.list.kin.stop()
 	a.rearrange()
 }
@@ -110,40 +112,145 @@ func (a *AgendaList) Row(i int) Widget {
 	return newEventView(&a.eventDeck, item.event, eventRow)
 }
 
-// reload implements deckHost.
+// reload implements deckHost: it asks for the days in view again, and
+// those around them.
 func (a *AgendaList) reload() {
 	top, into := a.top()
-	a.hovered = nil
-	shown := a.span()
-	a.events = a.load(shown.first, shown.last)
-	a.keepSelected()
-	a.items, a.heads = a.items[:0], a.heads[:0]
-	byDay := make([][]Event, a.days)
-	for _, e := range a.events {
-		on := eventDays(e.When, a.zone).within(shown)
-		for i := daysBetween(a.first, on.first); i <= daysBetween(a.first, on.last); i++ {
-			byDay[i] = append(byDay[i], e)
-		}
-	}
-	for i, events := range byDay {
-		day := a.first.AddDays(i)
-		if len(events) == 0 && day != a.shownDay() {
-			continue
-		}
-		slices.SortStableFunc(events, a.compareOnDay)
-		a.heads = append(a.heads, len(a.items))
-		a.items = append(a.items, agendaItem{day: day, head: true})
-		for _, e := range events {
-			a.items = append(a.items, agendaItem{day: day, event: e})
-		}
-	}
-	a.list.Refresh()
+	around := dateSpan{a.showing, a.showing}
 	if !top.IsZero() {
+		around = a.shownDays()
+	}
+	a.hovered = nil
+	a.ask(around)
+	a.keepSelected()
+	if !top.IsZero() && len(a.items) > 0 {
 		a.list.place(a.headFrom(top), -into)
 	}
 	a.stuck.write(a.stuck.day)
 	a.stick()
+	a.rearrange()
 	a.Invalidate()
+}
+
+// ask lists the events of the days around and of agendaAsk to each side,
+// and no others.
+func (a *AgendaList) ask(around dateSpan) {
+	a.asked = dateSpan{inCalendar(around.first.AddDays(-agendaAsk)), inCalendar(around.last.AddDays(agendaAsk))}
+	a.barren = [2]int{}
+	a.events = a.load(a.asked.first, a.asked.last)
+	a.items = a.itemsOf(a.asked, a.events)
+	a.markHeads()
+	a.list.Refresh()
+}
+
+// itemsOf are the rows of the days of span, whose events are events.
+func (a *AgendaList) itemsOf(span dateSpan, events []Event) []agendaItem {
+	byDay := make(map[Date][]Event)
+	if today := a.shownDay(); span.meets(dateSpan{today, today}) {
+		byDay[today] = nil
+	}
+	for _, e := range events {
+		on := eventDays(e.When, a.zone).within(span)
+		for day := on.first; !on.last.Before(day); day = day.AddDays(1) {
+			byDay[day] = append(byDay[day], e)
+		}
+	}
+	var items []agendaItem
+	for _, day := range slices.SortedFunc(maps.Keys(byDay), Date.Compare) {
+		on := byDay[day]
+		slices.SortStableFunc(on, a.compareOnDay)
+		items = append(items, agendaItem{day: day, head: true})
+		for _, e := range on {
+			items = append(items, agendaItem{day: day, event: e})
+		}
+	}
+	return items
+}
+
+func (a *AgendaList) markHeads() {
+	a.heads = a.heads[:0]
+	for i, item := range a.items {
+		if item.head {
+			a.heads = append(a.heads, i)
+		}
+	}
+}
+
+// askPast asks for the days past end of those asked for and lists their
+// events with the others, which stay where they are in view. Where days
+// had none it asks for four times as many. It reports whether there were any
+// left to ask for.
+func (a *AgendaList) askPast(end agendaEnd) bool {
+	days := agendaAsk << (2 * a.barren[end])
+	var past dateSpan
+	if end == agendaBefore {
+		past = dateSpan{inCalendar(a.asked.first.AddDays(-days)), a.asked.first.AddDays(-1)}
+	} else {
+		past = dateSpan{a.asked.last.AddDays(1), inCalendar(a.asked.last.AddDays(days))}
+	}
+	if past.last.Before(past.first) {
+		return false
+	}
+	events := a.load(past.first, past.last)
+	items := a.itemsOf(past, events)
+	if len(items) == 0 {
+		a.barren[end]++
+	} else {
+		a.barren[end] = 0
+	}
+	listed := a.asked
+	a.asked = dateSpan{minDate(listed.first, past.first), maxDate(listed.last, past.last)}
+	for _, e := range events {
+		if !eventDays(e.When, a.zone).meets(listed) {
+			a.events = append(a.events, e)
+		}
+	}
+	slices.SortStableFunc(a.events, func(x, y Event) int { return compareEvents(x, y, a.zone) })
+	at := len(a.items)
+	if end == agendaBefore {
+		at = 0
+	}
+	a.items = slices.Insert(a.items, at, items...)
+	a.markHeads()
+	if len(items) == 0 {
+		return true
+	}
+	atTop := at == 0 && a.list.offY == 0
+	a.list.RowsInserted(at, len(items))
+	if atTop {
+		a.list.place(len(items), 0)
+	}
+	return true
+}
+
+// runsShort reports whether fewer rows than agendaAhead views are listed
+// past end of the view, with days left to ask for there.
+func (a *AgendaList) runsShort(end agendaEnd) bool {
+	l := a.list
+	if end == agendaBefore {
+		return l.offY < agendaAhead*l.view.H && calendarFirst.Before(a.asked.first)
+	}
+	return l.lines.extent()-l.offY-l.view.H < agendaAhead*l.view.H && a.asked.last.Before(calendarLast)
+}
+
+// askAhead asks for days until enough are listed around the view, and
+// reports whether it asked.
+func (a *AgendaList) askAhead() (asked bool) {
+	for _, end := range [...]agendaEnd{agendaAfter, agendaBefore} {
+		for a.runsShort(end) && a.askPast(end) {
+			asked = true
+		}
+	}
+	return asked
+}
+
+// shownDays are the days of the rows in view, that waited for without any.
+func (a *AgendaList) shownDays() dateSpan {
+	rows := a.list.realized()
+	if len(rows) == 0 || rows[len(rows)-1].idx >= len(a.items) {
+		return dateSpan{a.stuck.day, a.stuck.day}
+	}
+	return dateSpan{a.items[rows[0].idx].day, a.items[rows[len(rows)-1].idx].day}
 }
 
 // compareOnDay sorts whole days before times on each day an event of more
@@ -197,6 +304,14 @@ func (a *AgendaList) headFrom(day Date) int {
 		return 0
 	}
 	return a.heads[at]
+}
+
+// scrolled follows the rows moving.
+func (a *AgendaList) scrolled() {
+	a.stick()
+	if a.list.view.H > 0 && (a.runsShort(agendaBefore) || a.runsShort(agendaAfter)) {
+		a.rearrange()
+	}
 }
 
 // stick puts the name of the day at the top of the view there, pushed up
@@ -284,12 +399,33 @@ func (a *AgendaList) Arrange(r render.Rect) {
 	a.node.Arrange(border)
 	setParents(a, a.list)
 	ArrangeOwn(a.list, inner)
-	if !a.showing.IsZero() && inner.H > 0 && len(a.items) > 0 {
-		a.list.place(a.headFrom(a.showing), 0)
-		a.showing = Date{}
+	if inner.H > 0 {
+		a.show()
+		if a.askAhead() {
+			ArrangeOwn(a.list, inner)
+		}
 	}
 	a.stick()
 	a.syncTick()
+}
+
+// show scrolls to the day waited for, asking for days until one from it on
+// is listed.
+func (a *AgendaList) show() {
+	day := a.showing
+	if day.IsZero() {
+		return
+	}
+	if !a.asked.meets(dateSpan{day, day}) {
+		a.ask(dateSpan{day, day})
+		a.keepSelected()
+	}
+	for (len(a.items) == 0 || a.items[a.headFrom(day)].day.Before(day) || a.runsShort(agendaAfter)) && a.askPast(agendaAfter) {
+	}
+	if len(a.items) > 0 {
+		a.list.place(a.headFrom(day), 0)
+	}
+	a.showing = Date{}
 }
 
 // Children implements the child walk.
@@ -317,7 +453,7 @@ func (a *AgendaList) AccessibleFocus() Widget { return a.accessibleFocus() }
 // Role implements Roleer.
 func (*AgendaList) Role() Role { return RoleList }
 
-func (a *AgendaList) a11yName() string { return a.spokenDays(a.span()) }
+func (a *AgendaList) a11yName() string { return a.spokenDays(a.shownDays()) }
 
 func (a *AgendaList) elementName() (Widget, string) { return a, "agendalist" }
 
@@ -466,23 +602,16 @@ func (a *AgendaList) KeyAction(k KeyAction, _ Mods) {
 	case KeyDismiss:
 		a.ConsumeEscape()
 	case KeyUp:
-		a.walkEvent(-1, EventDays{top, a.span().last})
+		a.walkEvent(-1, EventDays{top, calendarLast})
 	case KeyDown:
-		a.walkEvent(1, EventDays{top, a.span().last})
+		a.walkEvent(1, EventDays{top, calendarLast})
 	case KeyPriorPage:
 		a.page(-1)
 	case KeyNextPage:
 		a.page(1)
 	case KeyHome:
-		a.selectAt(0)
-	case KeyEnd:
-		a.selectAt(len(a.events) - 1)
-	}
-}
-
-func (a *AgendaList) selectAt(i int) {
-	if i >= 0 && i < len(a.events) {
-		a.Select(a.events[i].ID)
+		a.Select("")
+		a.ShowDay(a.shownDay())
 	}
 }
 

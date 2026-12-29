@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -10,22 +11,23 @@ import (
 
 func newAgendaStage(t *testing.T, d *diary) (*stage, *AgendaList, *[]intent) {
 	t.Helper()
-	a := NewAgendaList(diaryText(t), diarySource(t, d), october(1), 45)
+	a := NewAgendaList(diaryText(t), diarySource(t, d), october(21))
 	heard := hearIntents(&a.EventIntents)
 	return newStage(t, stillClock(), a, 480, 400), a, heard
 }
 
 func TestAnAgendaListsDaysWithEventsAndToday(t *testing.T) {
+	christmas := Date{2026, time.December, 24}
 	d := &diary{events: []Event{
 		{ID: "a", Title: "A", When: octoberAt(t, 19, "09:00", "10:00")},
 		{ID: "b", Title: "B", When: EventDays{october(19), october(20)}},
-		{ID: "out", Title: "Out", When: EventDays{Date{2026, time.December, 24}, Date{2026, time.December, 24}}},
+		{ID: "out", Title: "Out", When: EventDays{christmas, christmas}},
 	}}
 	_, a, _ := newAgendaStage(t, d)
 	want := []struct {
 		day Date
 		id  EventID
-	}{{october(19), ""}, {october(19), "b"}, {october(19), "a"}, {october(20), ""}, {october(20), "b"}, {october(21), ""}}
+	}{{october(19), ""}, {october(19), "b"}, {october(19), "a"}, {october(20), ""}, {october(20), "b"}, {october(21), ""}, {christmas, ""}, {christmas, "out"}}
 	if len(a.items) != len(want) {
 		t.Fatalf("lists %d rows, want %d: %+v", len(a.items), len(want), a.items)
 	}
@@ -37,14 +39,125 @@ func TestAnAgendaListsDaysWithEventsAndToday(t *testing.T) {
 	if !a.isEmpty(october(21)) || a.isEmpty(october(20)) {
 		t.Error("only today is without events")
 	}
-	_, none, _ := newAgendaStage(t, &diary{})
-	none.SetDays(october(25), 3)
-	if none.Len() != 0 {
-		t.Errorf("days without events list %d rows", none.Len())
+}
+
+// fridays is a model with an event every Friday there ever was, noting the
+// days it is asked for.
+type fridays struct{ asked []dateSpan }
+
+func (f *fridays) Events(first, last Date) []Event {
+	f.asked = append(f.asked, dateSpan{first, last})
+	var events []Event
+	for day := first.WeekStart(time.Friday); !last.Before(day); day = day.AddDays(weekDays) {
+		events = append(events, Event{ID: EventID(day.String()), Title: "Friday bar", When: EventDays{day, day}})
 	}
-	none.Arrange(none.Bounds())
-	if none.stuck.Visible() {
-		t.Error("a day is named with none listed")
+	return events
+}
+
+func TestAnAgendaScrollsOnWithoutEnd(t *testing.T) {
+	for name, tc := range map[string]struct {
+		way     int
+		reaches func(top Date) bool
+	}{
+		"to what comes next": {1, func(top Date) bool { return top.Year >= 2029 }},
+		"back":               {-1, func(top Date) bool { return top.Year <= 2023 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			model := &fridays{}
+			src := diarySource(t, &diary{})
+			src.Model = model
+			a := NewAgendaList(diaryText(t), src, october(21))
+			s := newStage(t, stillClock(), a, 480, 400)
+			top, _ := a.top()
+			if top != october(21) {
+				t.Fatalf("opens at %v, want today", top)
+			}
+			for range 400 {
+				was, into := a.top()
+				moved := a.list.lines.top(a.headFrom(was)) + into + tc.way*150
+				a.list.setOffset(moved)
+				before, at := a.top()
+				s.frame()
+				if after, still := a.top(); after != before || still != at {
+					t.Fatalf("asking for more moved the top from %d into %v to %d into %v", at, before, still, after)
+				}
+				if daysBetween(was, before)*tc.way < 0 {
+					t.Fatalf("a step from %v goes to %v", was, before)
+				}
+				top = before
+			}
+			if !tc.reaches(top) {
+				t.Errorf("four hundred steps reach %v", top)
+			}
+			for i, at := range a.heads[1:] {
+				last := a.items[a.heads[i]].day
+				if day := a.items[at].day; day != october(21) && last != october(21) && daysBetween(last, day) != weekDays {
+					t.Fatalf("%v follows %v", day, last)
+				}
+			}
+			for i, x := range model.asked {
+				for _, y := range model.asked[:i] {
+					if x.meets(y) {
+						t.Fatalf("asked for %v and %v", y, x)
+					}
+				}
+			}
+			if !slices.IsSortedFunc(a.events, func(x, y Event) int { return compareEvents(x, y, a.zone) }) {
+				t.Error("the events are out of order")
+			}
+			model.asked = nil
+			a.Refresh()
+			s.frame()
+			if after, _ := a.top(); after != top {
+				t.Errorf("a change takes the top from %v to %v", top, after)
+			}
+			again := 0
+			for _, span := range model.asked {
+				again += daysBetween(span.first, span.last) + 1
+			}
+			if again > 6*agendaAsk {
+				t.Errorf("a change asks for %d days again, want those around the view", again)
+			}
+		})
+	}
+}
+
+func TestAnAgendaLooksPastYearsWithoutEvents(t *testing.T) {
+	far := Date{2041, time.May, 2}
+	d := &diary{events: []Event{{ID: "far", Title: "Reunion", When: EventDays{far, far}}}}
+	s, a, _ := newAgendaStage(t, d)
+	if first, last := a.items[0].day, a.items[len(a.items)-1].day; first != october(21) || last != far {
+		t.Errorf("lists from %v to %v, want today and the reunion", first, last)
+	}
+	if d.asked > 24 {
+		t.Errorf("asked %d times for years without events", d.asked)
+	}
+	s.key(KeyDown, 0)
+	if a.Selected() != "far" {
+		t.Errorf("Down selects %q, want the reunion", a.Selected())
+	}
+	asked := d.asked
+	s.key(KeyUp, 0)
+	s.frame()
+	if d.asked != asked {
+		t.Errorf("asked %d times more past the ends of the calendar", d.asked-asked)
+	}
+}
+
+func TestAnAgendaShowsADayItHasNotAskedFor(t *testing.T) {
+	model := &fridays{}
+	src := diarySource(t, &diary{})
+	src.Model = model
+	a := NewAgendaList(diaryText(t), src, october(21))
+	s := newStage(t, stillClock(), a, 480, 400)
+	a.ShowDay(Date{2035, time.March, 1})
+	s.frame()
+	if top, into := a.top(); top != (Date{2035, time.March, 2}) || into != 0 {
+		t.Errorf("shows %d into %v, want the Friday from March 1 on", into, top)
+	}
+	s.key(KeyHome, 0)
+	if top, _ := a.top(); top != october(21) {
+		t.Errorf("Home shows %v, want today", top)
 	}
 }
 
@@ -87,8 +200,8 @@ func TestAnAgendasPointerAndKeyboard(t *testing.T) {
 		}
 	}
 	s.key(KeyHome, 0)
-	if a.Selected() != a.events[0].ID || !a.clear(a.accessibleFocus().(*eventView)) {
-		t.Errorf("Home selects %q", a.Selected())
+	if a.Selected() != "" || a.stuck.day != october(21) {
+		t.Errorf("Home selects %q under %v, want today at the top", a.Selected(), a.stuck.day)
 	}
 	before := a.list.offY
 	s.key(KeyNextPage, 0)
@@ -139,7 +252,7 @@ func TestAnAgendaReachesAssistiveTechnology(t *testing.T) {
 }
 
 func TestScrollingAnAgendaMovesPixels(t *testing.T) {
-	a := NewAgendaList(diaryText(t), diarySource(t, monthDiary(t)), october(1), 45)
+	a := NewAgendaList(diaryText(t), diarySource(t, monthDiary(t)), october(21))
 	const step = 12
 	moves, painted := movedFrame(t, a, 480, 600, 120, func() { a.list.setOffset(a.list.offY + step) })
 	if len(moves) != 1 || moves[0].DY != -step {
@@ -152,7 +265,7 @@ func TestScrollingAnAgendaMovesPixels(t *testing.T) {
 
 func TestAStepOfAnAgendaAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	a := NewAgendaList(diaryText(t), diarySource(t, monthDiary(t)), october(1), 45)
+	a := NewAgendaList(diaryText(t), diarySource(t, monthDiary(t)), october(21))
 	y := 0
 	requireNoAllocs(t, a, render.Rect{W: 480, H: 600}, func() {
 		y = 30 - y

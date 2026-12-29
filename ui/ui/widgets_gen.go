@@ -660,10 +660,10 @@ type AgendaListBuilder struct {
 }
 
 // AgendaList builds a widget.AgendaList with widget.NewAgendaList.
-func AgendaList(src widget.EventSource, first widget.Date, days int) *AgendaListBuilder {
+func AgendaList(src widget.EventSource, day widget.Date) *AgendaListBuilder {
 	b := &AgendaListBuilder{}
 	b.init(b, func(s *Scope) *widget.AgendaList {
-		return widget.NewAgendaList(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, src, first, days)
+		return widget.NewAgendaList(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, src, day)
 	})
 	return b
 }
@@ -671,12 +671,6 @@ func AgendaList(src widget.EventSource, first widget.Date, days int) *AgendaList
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
 func (b *AgendaListBuilder) Font(tf widget.TextFace) *AgendaListBuilder {
 	b.face, b.size = tf.Font, tf.Px
-	return b
-}
-
-// Days calls (*widget.AgendaList).SetDays.
-func (b *AgendaListBuilder) Days(first widget.Date, days int) *AgendaListBuilder {
-	b.do(func(s *Scope, w *widget.AgendaList) { w.SetDays(first, days) })
 	return b
 }
 

@@ -124,6 +124,6 @@ func diaryViews(tb testing.TB) []Widget {
 	return []Widget{
 		newDiaryGrid(tb, d, weekDays),
 		NewMonthGrid(diaryText(tb), diarySource(tb, d), october(21)),
-		NewAgendaList(diaryText(tb), diarySource(tb, d), october(19), weekDays),
+		NewAgendaList(diaryText(tb), diarySource(tb, d), october(21)),
 	}
 }

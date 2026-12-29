@@ -29,12 +29,6 @@ const (
 	monthTitle = 1.45
 )
 
-// monthFirst and monthLast bound the scroll: far past any calendar.
-var (
-	monthFirst = Date{1900, time.January, 1}
-	monthLast  = Date{2199, time.December, 31}
-)
-
 // MonthGrid shows weeks as rows of days with their events, which span the
 // days they take; a day with more than it has room for says how many are
 // left out. The weeks scroll without end, the header naming the month
@@ -98,7 +92,7 @@ func NewMonthGrid(tf TextFace, src EventSource, day Date) *MonthGrid {
 	return g
 }
 
-func (g *MonthGrid) origin() Date { return monthFirst.WeekStart(g.names.FirstWeekday()) }
+func (g *MonthGrid) origin() Date { return calendarFirst.WeekStart(g.names.FirstWeekday()) }
 
 // weekOf is the index of the week day is in, weekAt the first day of one.
 func (g *MonthGrid) weekOf(day Date) int { return floorDiv(daysBetween(g.origin(), day), weekDays) }
@@ -110,8 +104,8 @@ func (g *MonthGrid) weekSpan(i int) dateSpan {
 	return dateSpan{first, first.AddDays(weekDays - 1)}
 }
 
-// Len implements ListModel: the weeks from monthFirst to monthLast.
-func (g *MonthGrid) Len() int { return g.weekOf(monthLast) + 1 }
+// Len implements ListModel: the weeks from calendarFirst to calendarLast.
+func (g *MonthGrid) Len() int { return g.weekOf(calendarLast) + 1 }
 
 // Row implements ListModel.
 func (g *MonthGrid) Row(i int) *monthWeek {
@@ -124,7 +118,7 @@ func (g *MonthGrid) Month() Date { return g.month }
 
 // ShowDay scrolls to the month of day and puts the keyboard on it.
 func (g *MonthGrid) ShowDay(day Date) {
-	day = g.within(day)
+	day = inCalendar(day)
 	g.setCursor(day)
 	g.showMonth(day)
 }
@@ -135,8 +129,6 @@ func (g *MonthGrid) showMonth(day Date) {
 	g.rearrange()
 	g.Invalidate()
 }
-
-func (g *MonthGrid) within(day Date) Date { return minDate(maxDate(day, monthFirst), monthLast) }
 
 // asks loads the weeks around week i, unless they are.
 func (g *MonthGrid) asks(i int) {
@@ -205,7 +197,7 @@ func (g *MonthGrid) loaded() []Event { return g.events }
 func (g *MonthGrid) revealEvent(e Event) {
 	days := eventDays(e.When, g.zone)
 	if !days.meets(dateSpan{g.cursor.day, g.cursor.day}) {
-		g.setCursor(g.within(days.first))
+		g.setCursor(inCalendar(days.first))
 	}
 	g.revealWeek(g.weekOf(g.cursor.day))
 }
@@ -629,7 +621,7 @@ func (g *MonthGrid) KeyAction(a KeyAction, mods Mods) {
 	case mods&ModAlt != 0:
 		g.moveKey(a, mods&ModShift != 0)
 	case mods&ModCtrl != 0:
-		g.walkKey(a, EventDays{g.cursor.day, monthLast})
+		g.walkKey(a, EventDays{g.cursor.day, calendarLast})
 	case g.selectedKey(a):
 	case a == KeyEnter && g.draft != nil:
 		g.create(g.draft)
@@ -689,7 +681,7 @@ func (g *MonthGrid) dayKey(a KeyAction, extends bool) {
 	default:
 		return
 	}
-	to = g.within(to)
+	to = inCalendar(to)
 	if a == KeyPriorPage || a == KeyNextPage {
 		g.showMonth(to)
 	}

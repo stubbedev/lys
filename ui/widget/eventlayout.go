@@ -213,6 +213,16 @@ func (p columnPlace) across(width, least, step int) horizontal {
 	return horizontal{p.col * step, width - p.col*step}
 }
 
+// calendarFirst and calendarLast bound the views that scroll without end:
+// far past any calendar.
+var (
+	calendarFirst = Date{1900, time.January, 1}
+	calendarLast  = Date{2199, time.December, 31}
+)
+
+// inCalendar is the day nearest to day the views reach.
+func inCalendar(day Date) Date { return minDate(maxDate(day, calendarFirst), calendarLast) }
+
 // packRows places day spans, ordered by compareDates, in rows: each in
 // the first free for all of its days.
 func packRows(spans []dateSpan) []int {

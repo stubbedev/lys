@@ -121,6 +121,6 @@ func monthGrid(today widget.Date) ui.Node {
 
 func agenda(today widget.Date) ui.Node {
 	d := newDiary(today)
-	return ui.AgendaList(d.source(), today.AddDays(-2), 14).SizeRequest(0, eventViewHeight).Classes(css.Card).
+	return ui.AgendaList(d.source(), today).SizeRequest(0, eventViewHeight).Classes(css.Card).
 		With(func(a *widget.AgendaList) { a.EventIntents = d.intents(a.Refresh) })
 }
