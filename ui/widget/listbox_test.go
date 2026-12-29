@@ -238,6 +238,35 @@ func TestListBoxFilterSortHeaders(t *testing.T) {
 	}
 }
 
+// A header heads the rows from its own on: it is no part of the one it stands
+// over, which is neither marked nor clicked by it.
+func TestAListBoxHeaderIsNoPartOfItsRow(t *testing.T) {
+	l, _ := listBoxRows(2, 40, 20)
+	l.SetHeaderFunc(func(r *ListBoxRow) Widget {
+		if r.Index() == 1 {
+			return NewSpacer(40, 10)
+		}
+		return nil
+	})
+	l.Select(1)
+	layoutListBox(l, 100)
+	const w, h = 100, 50
+	stride := render.Stride(w)
+	data := make([]byte, stride*h)
+	cv := render.New(data, stride, w, h)
+	l.Paint(cv)
+	at := func(y int) []byte { return data[y*stride+4*(w-10):][:4] }
+	marked := func(y int) bool { return !slices.Equal(at(y), at(10)) }
+	if marked(25) || !marked(40) {
+		t.Errorf("marked: the header %t, the row %t", marked(25), marked(40))
+	}
+	for y, want := range map[int]bool{10: true, 25: false, 40: true} {
+		if _, row := l.HitTest(Point{X: 90, Y: y}).(*ListBoxRow); row != want {
+			t.Errorf("a click at %d hits a row: %t", y, row)
+		}
+	}
+}
+
 func TestListBoxMinHeightFloorsFilteredMeasure(t *testing.T) {
 	l, _ := listBoxRows(6, 40, 20)
 	l.SetMinHeight(150)

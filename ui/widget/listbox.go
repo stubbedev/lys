@@ -580,7 +580,7 @@ func (r *ListBoxRow) Measure(axis Axis, forSize int) Sizes {
 	}))
 }
 
-// Arrange lays out the header (if any) on top and the child below it.
+// Arrange lays out the header (if any) on top and the row's box below it.
 func (r *ListBoxRow) Arrange(rct render.Rect) {
 	if r.last.holds(r, rct) {
 		return
@@ -593,21 +593,30 @@ func (r *ListBoxRow) Arrange(rct render.Rect) {
 		r.headH = measureChild(r, r.header, Column, inner.W).Nat
 	}
 	if r.headH > 0 {
-		arrangeChild(r.header, render.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: r.headH})
+		arrangeChild(r.header, render.Rect{X: inner.X, Y: border.Y, W: inner.W, H: r.headH})
 		inner.Y += r.headH
 		inner.H -= r.headH
 	}
 	arrangeChild(r.child, inner)
 }
 
+// boxBounds is the row without its header, which heads the rows from here on
+// and is no part of this one.
+func (r *ListBoxRow) boxBounds() render.Rect {
+	b := r.bounds
+	b.Y += r.headH
+	b.H -= r.headH
+	return b
+}
+
 // Paint draws the selected tint when the row is selected and the
 // stylesheet did not set a background, then the box, header, and child.
 func (r *ListBoxRow) Paint(cv *render.Canvas) {
-	v := r.style(r)
+	v, box := r.style(r), r.boxBounds()
 	if r.HasState(StateSelected) && !v.Declares(style.PropBackgroundColor) {
-		cv.RoundedRect(r.bounds, radiusOr(v, atScale(selectedRadius)).TopLeft, selectedTint())
+		cv.RoundedRect(box, radiusOr(v, atScale(selectedRadius)).TopLeft, selectedTint())
 	}
-	paintCSSBox(cv, v, r.bounds)
+	paintCSSBox(cv, v, box)
 	if r.headH > 0 {
 		PaintChild(cv, r.header)
 	}
@@ -615,15 +624,13 @@ func (r *ListBoxRow) Paint(cv *render.Canvas) {
 }
 
 // HitTest returns the child or header widget under p when it can
-// handle the hit, or the row itself.
+// handle the hit, or the row itself where p is not in the header.
 func (r *ListBoxRow) HitTest(p Point) Widget {
+	if r.headH > 0 && p.Y < r.boxBounds().Y {
+		return HitChild(r.header, p)
+	}
 	if hit := HitChild(r.child, p); hit != nil && (r.box == nil || r.box.mode == SelectionNone || !r.selectable || interactiveWithin(hit, r, p)) {
 		return hit
-	}
-	if r.headH > 0 {
-		if hit := HitChild(r.header, p); hit != nil {
-			return hit
-		}
 	}
 	return r.HitLeaf(r, p)
 }
