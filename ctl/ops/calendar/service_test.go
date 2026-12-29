@@ -39,7 +39,6 @@ func connect(t *testing.T) *dial.Connections {
 }
 
 func TestTheServiceOverCalendar1(t *testing.T) {
-	inUTC(t)
 	desktop := openertest.New(t)
 	browser := desktop.Handler(t, "browser", "x-scheme-handler/https")
 	served := startCalendars(t)

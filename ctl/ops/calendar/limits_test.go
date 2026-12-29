@@ -10,7 +10,6 @@ import (
 )
 
 func TestTheEventsOfACalendarPastTheLimitsAreNotThere(t *testing.T) {
-	inUTC(t)
 	fake := newFakeAgenda()
 	noStandup := `the fake service: no event of the next 31 days is called "standup"`
 	for _, c := range []opstest.Case{

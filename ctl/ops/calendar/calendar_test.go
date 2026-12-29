@@ -18,19 +18,14 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
-func TestMain(m *testing.M) { testhome.Run(m) }
+func TestMain(m *testing.M) {
+	time.Local = time.UTC
+	testhome.Run(m)
+}
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
-
-// inUTC prints and reads the times of a test in one zone.
-func inUTC(t *testing.T) {
-	t.Helper()
-	local := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = local })
-}
 
 // at is a time of March 2026, a Wednesday the 4th.
 func at(day, hour, minute int) time.Time {
@@ -143,7 +138,6 @@ const (
 )
 
 func TestCommands(t *testing.T) {
-	inUTC(t)
 	misused := func(verb string) string {
 		return "\nRun 'lysctl calendar " + verb + " --help' for how to use it.\n"
 	}
@@ -214,7 +208,6 @@ func TestCommands(t *testing.T) {
 }
 
 func TestNothingToCome(t *testing.T) {
-	inUTC(t)
 	f := newFakeAgenda()
 	f.events = f.events[:1]
 	if got, want := f.on(clitest.Console{}, "next"), (clitest.Outcome{Out: "nothing in the next 31 days\n"}); got != want {
@@ -226,7 +219,6 @@ func TestNothingToCome(t *testing.T) {
 }
 
 func TestTheNextEventIsOneTheUserGoesTo(t *testing.T) {
-	inUTC(t)
 	f := newFakeAgenda()
 	f.events[2].goes = false
 	if got, want := f.on(clitest.Console{}, "next"), (clitest.Outcome{Out: againRow}); !strings.HasPrefix(got.Out, "2026-03-05 11:50 – 12:10\tStandup") {
@@ -252,14 +244,12 @@ func TestFailuresAreReported(t *testing.T) {
 }
 
 func TestTerminal(t *testing.T) {
-	inUTC(t)
 	for _, args := range [][]string{{"list"}, {"events"}, {"show", "standup"}, {"next"}, {"watch"}} {
 		clitest.Golden(t, args[0]+".golden", newFakeAgenda().on(clitest.Terminal, args...).Out)
 	}
 }
 
 func TestCompletions(t *testing.T) {
-	inUTC(t)
 	const (
 		standup = "Standup\t2026-03-04 11:50 – 12:10\n"
 		retro   = "Retro\t2026-03-06 23:00 – 2026-03-07 01:00\n"

@@ -19,7 +19,10 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
-func TestMain(m *testing.M) { testhome.Run(m) }
+func TestMain(m *testing.M) {
+	time.Local = time.UTC
+	testhome.Run(m)
+}
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
@@ -29,9 +32,6 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 // test.
 func serve(t *testing.T) (*service.Service, *dial.Connections) {
 	t.Helper()
-	local := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = local })
 	dbustest.Session(t)
 	s := calendartest.Serve(t, dbustest.SessionConn(t), time.Date(2026, time.March, 4, 12, 0, 0, 0, time.UTC))
 	put(t, s, "bread")
