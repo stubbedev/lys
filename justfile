@@ -446,6 +446,9 @@ gates *targets:
             cat "$(log "$task")"
             echo "::endgroup::"
         done
+        logs=()
+        for task in "${failed[@]}"; do logs+=("$(log "$task")"); done
+        .github/actions/go-cache-save/reached "${logs[@]}"
     fi
     for task in "${failed[@]}"; do
         printf '\n===== %s =====\n' "$task"

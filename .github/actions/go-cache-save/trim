@@ -2,7 +2,8 @@
 # trim readies the Go build cache for its save and writes save=true or
 # save=false to GITHUB_OUTPUT. CACHED and MARKED are the setup action's
 # go-cache-path and go-cache-marked, one directory a line; COMPLETED is
-# "true" when the job's Go work ran to its end and passed; HOLDS_RESTORED is
+# "true" when the job's Go work ran to its end and reached every package,
+# its tests passing or not; HOLDS_RESTORED is
 # the setup action's go-cache-holds-restored; SHARED_FILES its
 # go-cache-shared-files.
 # A job that holds no cache directory or used no entry saves nothing. A job
@@ -11,7 +12,7 @@
 # it would be the job's newest entry, and the next run would restore it
 # rather than a fallback, so it saves nothing. One that did restore either
 # holds that too, so what it saves is never less than what it stands in for,
-# and a job too slow when cold gets further every run. After Go work that passed, every entry still dated past
+# and a job too slow when cold gets further every run. After Go work that ran to its end, every entry still dated past
 # UNUSED_AFTER minutes went unused and is dropped. The files the root and
 # base entries restored are their jobs' to save, so they are dropped too.
 set -euo pipefail

@@ -4,8 +4,10 @@ description: >-
   build and lint cache entries this job used: setup dated every restored entry
   two hours back, Go and golangci-lint date an entry they use to now when it is
   over an hour old, so after a job whose Go work ran to its end an entry still
-  older than 90 minutes went unused and is dropped before the save. A job whose
-  Go work failed or timed out may not have reached the packages it would have
+  older than 90 minutes went unused and is dropped before the save. That holds
+  for a job with failed tests or lint findings too, as long as every recipe
+  ran and every package built (reached). A job whose
+  Go work stopped early or timed out may not have reached the packages it would have
   used, so it saves every entry, the restored ones and the ones it compiled,
   and the next job that finishes drops what neither used; but one that found
   neither an entry of its own nor a fallback, and rests on no base, holds a
@@ -40,7 +42,7 @@ inputs:
     description: The setup action's go-cache-key output.
     required: true
   completed:
-    description: '"true" when the Go work of the job ran to its end and passed, "false" when it failed or timed out.'
+    description: '"true" when the Go work of the job ran to its end and reached every package, "false" when it stopped early or timed out.'
     required: true
   holds-restored:
     description: The setup action's go-cache-holds-restored output.

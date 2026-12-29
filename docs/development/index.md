@@ -571,11 +571,15 @@ first runners. The jobs on the builds:
      cancelled it mid-save and left every cold run after the DWARF change
      (run 47410000725) to start cold again, so the next run starts from this run's compiled packages,
      lint results and test results, not from the first run of the day's. When
-     its command passed, it saves only the build and lint cache entries it
-     used (`.github/actions/go-cache-save`), so a cache holds one job's
-     working set rather than every entry of the last five days. A command
-     that failed or timed out may not have reached the packages it would
-     have used, so the job saves every entry, and one that used no entry
+     its command passed, or ran every recipe to its end with failed tests or
+     lint findings but every package built, it saves only the build and lint
+     cache entries it used (`.github/actions/go-cache-save`), so a cache
+     holds one job's working set rather than every entry of the last five
+     days. Run 52619637979 had two failed tests in 41 finished recipes and
+     still saved every entry, as each red run before it had, so that job's
+     entry had grown from 967 MB to 1.44 GB in three runs, 8.1 GB unpacked.
+     A command that stopped early or timed out may not have reached the
+     packages it would have used, so the job saves every entry, and one that used no entry
      saves and deletes nothing: in the first attempt of run 48945984978 every
      Go job failed evaluating its dev shell before compiling anything, and
      each dropped every restored entry as unused, saved the empty cache and

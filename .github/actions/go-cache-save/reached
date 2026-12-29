@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# reached writes reached=true to GITHUB_OUTPUT when recipes that all ran to
+# their end reached every package they compile, given the logs of the ones
+# that failed: a failed test or a lint finding stops no other package, while a
+# package that did not build kept go from everything that needs it.
+set -euo pipefail
+unbuilt='\[(build|setup) failed\]'
+for log in "$@"; do
+	if grep -qE "$unbuilt" "$log"; then
+		echo "go-cache-save: a package did not build, so entries this job left unused may still be needed"
+		exit 0
+	fi
+done
+echo "reached=true" >> "$GITHUB_OUTPUT"

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,44 @@ func TestTrimSavesNothingWithoutACacheDirectory(t *testing.T) {
 	}
 	if !strings.Contains(out, "save=false") || !strings.Contains(out, "no build cache") {
 		t.Errorf("trim = %q, want save=false naming the missing build cache", out)
+	}
+}
+
+// A failed test leaves no package unreached, so what the job left unused can
+// go; a package that did not build does, whichever recipe met it.
+func TestReachedTellsAFailedTestFromAPackageThatDidNotBuild(t *testing.T) {
+	const failedTest = "--- FAIL: TestX (0.21s)\nFAIL\nFAIL\texample.org/a\t14.598s\nFAIL\n"
+	for _, tc := range []struct {
+		name string
+		logs []string
+		want string
+	}{
+		{"nothing failed", nil, "reached=true\n"},
+		{"a failed test", []string{failedTest}, "reached=true\n"},
+		{"lint findings", []string{"a.go:1:1: unused (unused)\n1 issues:\n"}, "reached=true\n"},
+		{"a package that did not build", []string{failedTest, "FAIL\texample.org/b [build failed]\n"}, ""},
+		{"a package that did not load", []string{"FAIL\texample.org/b [setup failed]\n", failedTest}, ""},
+	} {
+		dir := t.TempDir()
+		args := []string{filepath.Join("..", "..", ".github", "actions", "go-cache-save", "reached")}
+		for i, log := range tc.logs {
+			path := filepath.Join(dir, "log"+strconv.Itoa(i))
+			if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args = append(args, path)
+		}
+		output := filepath.Join(dir, "output")
+		if err := os.WriteFile(output, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", args...)
+		cmd.Env = append(os.Environ(), "GITHUB_OUTPUT="+output)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", tc.name, err, out)
+		}
+		if got, err := os.ReadFile(output); err != nil || string(got) != tc.want {
+			t.Errorf("%s: wrote %q (%v), want %q", tc.name, got, err, tc.want)
+		}
 	}
 }
