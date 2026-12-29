@@ -1,8 +1,10 @@
 package atomicfile
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -189,4 +191,43 @@ func (d Dir) replaceFile(path string, was, data []byte) (bool, error) {
 func held(path string) (string, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // the path the caller asked for
 	return string(data), err
+}
+
+// RemoveFile removes a file that holds what sum is the SHA-256 of. One that
+// holds anything else, up to the very moment it is removed, stays, and false is
+// returned, with an error where Withdraw has one.
+func RemoveFile(path string, sum [sha256.Size]byte) (removed bool, err error) {
+	return anywhere().removeFile(path, sum)
+}
+
+func (d Dir) removeFile(path string, sum [sha256.Size]byte) (bool, error) {
+	if there, err := sumOf(path); err != nil || there != sum {
+		return false, err
+	}
+	f, tmp, err := createTemp(path)
+	if err == nil {
+		err = errors.Join(unix.Close(f.fd), d.remove(tmp))
+	}
+	if err != nil {
+		return false, fmt.Errorf("atomicfile: remove %s: %w", path, err)
+	}
+	removed, err := Withdraw(d, path, tmp, sum, sumOf)
+	if err != nil {
+		return false, fmt.Errorf("atomicfile: remove %s: %w", path, err)
+	}
+	return removed, synced(path)
+}
+
+func sumOf(path string) (sum [sha256.Size]byte, err error) {
+	f, err := os.Open(path) //nolint:gosec // the path the caller asked for
+	if err != nil {
+		return sum, fmt.Errorf("atomicfile: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return sum, fmt.Errorf("atomicfile: read %s: %w", path, err)
+	}
+	h.Sum(sum[:0])
+	return sum, nil
 }

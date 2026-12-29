@@ -228,25 +228,25 @@ func TestMove(t *testing.T) {
 	f := opened(t)
 	put(t, f.Path("n.md"), "one")
 	put(t, f.Path("in/n.md"), "two")
-	if id, err := f.Move("n.md", "in/n.md"); id != "in/n-1.md" || err != nil {
+	if id, _, err := f.Move("n.md", "in/n.md"); id != "in/n-1.md" || err != nil {
 		t.Errorf("moved to %q, %v", id, err)
 	}
-	if id, err := f.Move("in/n.md", "in/n.md"); id != "in/n.md" || err != nil {
+	if id, _, err := f.Move("in/n.md", "in/n.md"); id != "in/n.md" || err != nil {
 		t.Errorf("moved to where it is: %q, %v", id, err)
 	}
-	if id, err := f.Move("in/n-1.md", "N.md"); id != "N.md" || err != nil {
+	if id, _, err := f.Move("in/n-1.md", "N.md"); id != "N.md" || err != nil {
 		t.Errorf("moved to %q, %v", id, err)
 	}
-	if _, err := f.Move("none.md", "in/n.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+	if _, _, err := f.Move("none.md", "in/n.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
 		t.Errorf("no note moved: %v", err)
 	}
-	if _, err := f.Move("N.md", "none/n.md"); !errors.Is(err, notesapi.ErrNoSuchFolder) {
+	if _, _, err := f.Move("N.md", "none/n.md"); !errors.Is(err, notesapi.ErrNoSuchFolder) {
 		t.Errorf("moved to no folder: %v", err)
 	}
-	if _, err := f.Move("N.md", "n.txt"); !errors.Is(err, notesapi.ErrNotANote) {
+	if _, _, err := f.Move("N.md", "n.txt"); !errors.Is(err, notesapi.ErrNotANote) {
 		t.Errorf("moved to a name of no note: %v", err)
 	}
-	if _, err := f.Move("none.md", "none.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
+	if _, _, err := f.Move("none.md", "none.md"); !errors.Is(err, notesapi.ErrNoSuchNote) {
 		t.Errorf("no note stayed: %v", err)
 	}
 	holds(t, f, map[string]string{"N.md": "one", "in/n.md": "two"})

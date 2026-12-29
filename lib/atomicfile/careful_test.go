@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"crypto/sha256"
 	"errors"
 	"io/fs"
 	"os"
@@ -188,4 +189,66 @@ func TestWithdraw(t *testing.T) {
 	if theirs, _ := in(path)("tmp"); theirs != "theirs" {
 		t.Errorf("what was there holds %q", theirs)
 	}
+}
+
+func TestRemoveFile(t *testing.T) {
+	sum := sha256.Sum256([]byte("one"))
+	for name, d := range map[string]Dir{"at once": anywhere(), "where a rename has no flags": noFlags()} {
+		for was, removed := range map[string]bool{"one": true, "two": false} {
+			path := filepath.Join(t.TempDir(), "a")
+			put(t, path, was)
+			if got, err := d.removeFile(path, sum); got != removed || err != nil {
+				t.Errorf("%s: %s: removed %v, %v", name, was, got, err)
+			}
+			if !removed {
+				holdsAlone(t, path, was)
+				continue
+			}
+			if left, err := os.ReadDir(filepath.Dir(path)); err != nil || len(left) > 0 {
+				t.Errorf("%s: there is %v, %v", name, left, err)
+			}
+		}
+	}
+	if removed, err := RemoveFile(filepath.Join(t.TempDir(), "none"), sum); removed || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("no file: removed %v, %v", removed, err)
+	}
+}
+
+func TestRemoveFileKeepsWhatIsWrittenMeanwhile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a")
+	put(t, path, "one")
+	texts := []string{"theirs"}
+	writing := meanwhile(func() {
+		if len(texts) > 0 {
+			put(t, path, texts[0])
+			texts = texts[1:]
+		}
+	})
+	if removed, err := writing.removeFile(path, sha256.Sum256([]byte("one"))); removed || err != nil {
+		t.Errorf("removed %v, %v", removed, err)
+	}
+	holdsAlone(t, path, "theirs")
+
+	put(t, path, "one")
+	texts = []string{"theirs", "later"}
+	if removed, err := writing.removeFile(path, sha256.Sum256([]byte("one"))); removed || !errors.Is(err, fs.ErrExist) {
+		t.Errorf("with something new in its place: removed %v, %v", removed, err)
+	}
+	if later, err := held(path); later != "later" || err != nil {
+		t.Errorf("the new one holds %q, %v", later, err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 2 {
+		t.Errorf("there are %v, %v, want both", entries, err)
+	}
+}
+
+func TestRemoveFileLeavesNothingBesideWhereItFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a")
+	put(t, path, "one")
+	broken := anywhere()
+	broken.rename = func(int, string, string, uint) error { return unix.EIO }
+	if removed, err := broken.removeFile(path, sha256.Sum256([]byte("one"))); removed || !errors.Is(err, unix.EIO) {
+		t.Errorf("removed %v, %v", removed, err)
+	}
+	holdsAlone(t, path, "one")
 }

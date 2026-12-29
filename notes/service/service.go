@@ -408,31 +408,36 @@ func (s *Service) Move(ctx context.Context, ids []notesapi.ID, to string) (notes
 		}
 		var back undolog.Step
 		var err error
-		moved, back, err = s.moveAll(all)
+		moved, back, err = s.moveAll(ctx, all)
 		return back, err
 	})
 	return notesapi.Moved{Notes: moved, Undo: undo}, err
 }
 
-func (s *Service) moveAll(all []notesapi.Renamed) ([]notesapi.Renamed, undolog.Step, error) {
+func (s *Service) moveAll(ctx context.Context, all []notesapi.Renamed) ([]notesapi.Renamed, undolog.Step, error) {
 	var moved, back []notesapi.Renamed
+	var taken folder.Taken
 	var failed error
 	for _, m := range all {
-		id, err := s.cfg.Folder.Move(m.From, m.To)
+		id, took, err := s.cfg.Folder.Move(m.From, m.To)
 		if err != nil {
 			failed = err
 			break
 		}
+		taken = append(taken, took...)
 		moved = append(moved, notesapi.Renamed{From: m.From, To: id})
 		back = append(back, notesapi.Renamed{From: id, To: m.From})
 	}
-	undo := func(context.Context) (undolog.Step, error) {
-		_, again, err := s.moveAll(back)
+	undo := func(ctx context.Context) (undolog.Step, error) {
+		_, again, err := s.moveAll(ctx, back)
 		return again, err
 	}
 	if failed != nil {
-		_, _, err := s.moveAll(back)
+		_, _, err := s.moveAll(ctx, back)
 		return nil, nil, errors.Join(failed, err)
+	}
+	if err := s.cfg.Folder.Leave(ctx, taken); err != nil {
+		s.cfg.Log(fmt.Errorf("a picture stays where it was as well: %w", err))
 	}
 	return moved, undo, nil
 }

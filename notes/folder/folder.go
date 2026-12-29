@@ -363,40 +363,43 @@ func (f Folder) haveFolder(folder string) error {
 
 // Move gives a note another name, in this or another folder, or that and the
 // first number that is free where another has it. The pictures it shows go to
-// the other folder with it.
-func (f Folder) Move(id, to notesapi.ID) (notesapi.ID, error) {
+// the other folder with it, and what it took is for Leave.
+func (f Folder) Move(id, to notesapi.ID) (notesapi.ID, Taken, error) {
 	at, err := f.file(id)
 	if err != nil {
-		return "", fmt.Errorf("move the note: %w", err)
+		return "", nil, fmt.Errorf("move the note: %w", err)
 	}
 	if id == to {
 		_, err := os.Lstat(at)
 		if errors.Is(err, fs.ErrNotExist) {
 			err = notesapi.ErrNoSuchNote
 		}
-		return id, err
+		return id, nil, err
 	}
 	stem, ext := parts(to)
 	if !isNote(stem + ext) {
-		return "", fmt.Errorf("move the note %s to %q: %w", id, to, notesapi.ErrNotANote)
+		return "", nil, fmt.Errorf("move the note %s to %q: %w", id, to, notesapi.ErrNotANote)
 	}
 	in, err := f.within(to.Folder())
 	if err != nil {
-		return "", fmt.Errorf("move the note %s: %w", id, err)
+		return "", nil, fmt.Errorf("move the note %s: %w", id, err)
 	}
 	taken, err := f.takeAlong(id, to)
 	if err != nil {
-		return "", fmt.Errorf("move the note %s: %w", id, err)
+		return "", nil, fmt.Errorf("move the note %s: %w", id, err)
 	}
 	name, err := vacant(stem, ext, func(name string) error { return atomicfile.RenameNew(at, filepath.Join(in, name)) })
 	if errors.Is(err, fs.ErrNotExist) {
 		err = notesapi.ErrNoSuchNote
 	}
 	if err != nil {
-		return "", errors.Join(fmt.Errorf("move the note %s: %w", id, err), taken.back())
+		return "", nil, errors.Join(fmt.Errorf("move the note %s: %w", id, err), taken.back())
 	}
-	taken.leave()
-	return notesapi.ID(path.Join(to.Folder(), name)), nil
+	now := notesapi.ID(path.Join(to.Folder(), name))
+	for i := range taken {
+		taken[i].by = now
+	}
+	return now, taken, nil
 }
 
 // parts are the name of a note's file and what it ends in.
