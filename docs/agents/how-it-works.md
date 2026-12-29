@@ -193,6 +193,23 @@ that the repository configures. A worktree in which nothing was changed, committ
 is removed with its branch when the agent ends. Any other stays, and the result says where.
 There is none of a repository that holds other ones, or that has no commit.
 
+## Sessions that tell each other something
+
+A session can list your other sessions in the same project and tell one something with the
+tool `peers`. You are asked before it does, for each session it tells. The other one hears it
+in a turn of its own, after the one it is in, and the message is shown with the session that
+said it.
+
+What another session says is not your word. The model is told so, and in that turn nothing is
+allowed by what you allowed the session before, also when it asks nothing otherwise: you are
+asked, and the question names the session that led to it. What you allow then holds for what
+that session has this one do. No `UserPromptSubmit` hook runs for it.
+
+A message has 16 KiB at most, five wait in a session at most, and after you said something to
+a session ten may come of it in all, however many sessions answer each other. Then one of you
+has to say something again. Agents that help a session have no peers, and neither has a
+session of `lys-agent run`, in which nobody would be asked.
+
 ## Notes
 
 The model keeps notes for later sessions, of one project or of all. You are asked

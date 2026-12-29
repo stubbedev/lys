@@ -163,7 +163,7 @@ const (
 	rewindAddSQL = `INSERT INTO rewinds (session, restored, former, todos, context) VALUES (?, ?, ?, ?, ?) RETURNING id`
 	rewindSQL    = `SELECT r.restored, r.former, r.todos, r.context, coalesce(c.files, '') FROM rewinds r LEFT JOIN checkpoints c ON c.rewind = r.id WHERE r.id = ? AND r.session = ?`
 
-	saidInSQL          = `SELECT ` + messageColumns + ` FROM messages WHERE id = ? AND session = ? AND kind = ? AND dropped IS NULL`
+	saidInSQL          = `SELECT ` + messageColumns + ` FROM messages WHERE id = ? AND session = ? AND dropped IS NULL`
 	messagesDropSQL    = `UPDATE messages SET dropped = ? WHERE session = ? AND dropped IS NULL AND id >= ?`
 	messagesDroppedSQL = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped >= ?`
 	messagesReturnSQL  = `UPDATE messages SET dropped = NULL WHERE session = ? AND dropped >= ?`
@@ -209,13 +209,14 @@ func (s *Store) Rewind(ctx context.Context, session agentsapi.SessionID, id agen
 	return r, nil
 }
 
-// SaidIn is the prompt id of a session.
+// SaidIn is what the user, or another session, said as the message id of a
+// session.
 func (s *Store) SaidIn(ctx context.Context, session agentsapi.SessionID, id agentsapi.MessageID) (Message, error) {
-	found, err := s.messages(ctx, fmt.Sprintf("read message %d", id), saidInSQL, id, session, agentsapi.KindPrompt)
+	found, err := s.messages(ctx, fmt.Sprintf("read message %d", id), saidInSQL, id, session)
 	if err != nil {
 		return Message{}, err
 	}
-	if len(found) == 0 {
+	if len(found) == 0 || !found[0].Kind.Asks() {
 		return Message{}, agentsapi.Errorf(agentsapi.CodeNotFound, "the session has no prompt %d", id)
 	}
 	return found[0], nil

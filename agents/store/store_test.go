@@ -490,7 +490,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"written of deleted":    {`DELETE FROM written WHERE session = ?`, []any{"s1"}, []string{"SEARCH written USING PRIMARY KEY (session=?)"}},
 		"checkpoints":           {checkpointsSQL, []any{"w1", 10}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_workspace (workspace=?)"}},
 		"checkpoints drop":      {checkpointsDropSQL, []any{list}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid=?)"}},
-		"said in":               {saidInSQL, []any{1, "s1", "prompt"}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"said in":               {saidInSQL, []any{1, "s1"}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"messages drop":         {messagesDropSQL, []any{1, "s1", 9}, []string{"messages_by_session (session=? AND dropped=? AND id>?)"}},
 		"messages dropped":      {messagesDroppedSQL, []any{"s1", 9}, []string{"messages_by_session (session=? AND dropped>?)"}},
 		"messages return":       {messagesReturnSQL, []any{"s1", 9}, []string{"messages_by_session (session=? AND dropped>?)"}},
@@ -522,7 +522,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"of deleted workspace":  {`DELETE FROM sessions WHERE workspace = ?`, []any{"w1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_of_workspace (workspace=?)"}},
 		"messages of deleted":   {`DELETE FROM messages WHERE session = ?`, []any{"s1"}, []string{"(session=?)"}},
 		"title trigger":         {`DELETE FROM session_titles WHERE rowid = ?`, []any{1}, []string{"SCAN session_titles VIRTUAL TABLE INDEX"}},
-		"prompt add":            {promptAddSQL, []any{"s1", 1, "", "x", nil}, nil},
+		"prompt add":            {promptAddSQL, []any{"s1", 1, "", "x", nil, nil}, nil},
 		"prompts":               {promptsSQL, []any{"s1"}, []string{"SEARCH prompts USING INDEX sqlite_autoindex_prompts_1 (session=?)"}},
 		"prompts drop":          {promptsDropSQL, []any{"s1", list}, []string{"SEARCH prompts USING COVERING INDEX sqlite_autoindex_prompts_1 (session=? AND place=?)"}},
 		"seen set":              {seenSetSQL, []any{"s1", "f", "1"}, nil},
@@ -567,7 +567,7 @@ func TestPromptsWaitUntilTheyAreSaid(t *testing.T) {
 	session(t, s, "s2")
 	first := Waiting{Order: 1, Text: "one", Run: "r"}
 	second := Waiting{Order: 2, Files: []agentsapi.File{{Name: "a", MIME: mediatype.Text, Data: []byte("x")}}}
-	third := Waiting{Order: 3, Text: "three"}
+	third := Waiting{Order: 3, Text: "three", From: &agentsapi.Peer{Session: "s2", Title: "Two", Nth: 2}}
 	for _, w := range []Waiting{third, first, second} {
 		if err := s.AddPrompt(t.Context(), "s1", w); err != nil {
 			t.Fatal(err)

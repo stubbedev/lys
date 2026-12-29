@@ -33,6 +33,12 @@ func conversation(history []store.Message) []model.Message {
 			out = append(out, told2user("Summary of the conversation until here, which is no longer shown:\n\n"+m.Text()))
 		case agentsapi.KindNote:
 			out = append(out, told2user("Note of the service, not of the user:\n\n"+m.Text()))
+		case agentsapi.KindPeer:
+			for _, p := range m.Parts {
+				if said, ok := p.(agentsapi.Said); ok {
+					out = append(out, told2user(quoted(said)))
+				}
+			}
 		case agentsapi.KindPrompt, agentsapi.KindResults:
 			out = append(out, model.Message{Role: model.RoleUser, Parts: m.Parts, Introduced: m.Introduced})
 		case agentsapi.KindAnswer:
@@ -87,6 +93,8 @@ func estimate(messages []store.Message) int64 {
 			switch p := p.(type) {
 			case agentsapi.Text:
 				bytes += int64(len(p.Text))
+			case agentsapi.Said:
+				bytes += int64(len(p.Text))
 			case agentsapi.File:
 				file(p)
 			case agentsapi.Call:
@@ -120,6 +128,8 @@ func transcript(messages []store.Message) string {
 			switch p := p.(type) {
 			case agentsapi.Text:
 				fmt.Fprintf(&out, "%s\n\n", p.Text)
+			case agentsapi.Said:
+				fmt.Fprintf(&out, "%s\n\n", quoted(p))
 			case agentsapi.File:
 				if model.IsPicture(p) {
 					fmt.Fprintf(&out, "[the picture %s]\n\n", p.Name)

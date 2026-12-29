@@ -214,10 +214,12 @@ type Todo struct {
 // Kind is what a message is.
 type Kind string
 
-// The kinds of message. A note is what the service told the model, and a
+// The kinds of message. A peer message is what another session said, which is
+// never the user's word. A note is what the service told the model, and a
 // summary stands for the messages before it: neither is shown.
 const (
 	KindPrompt  Kind = "prompt"
+	KindPeer    Kind = "peer"
 	KindAnswer  Kind = "answer"
 	KindResults Kind = "results"
 	KindSummary Kind = "summary"
@@ -226,11 +228,14 @@ const (
 
 // Kinds are every kind of message.
 func Kinds() []Kind {
-	return []Kind{KindPrompt, KindAnswer, KindResults, KindSummary, KindNote}
+	return []Kind{KindPrompt, KindPeer, KindAnswer, KindResults, KindSummary, KindNote}
 }
 
 // Hidden reports a message a transcript leaves out.
 func (k Kind) Hidden() bool { return k == KindSummary || k == KindNote }
+
+// Asks reports a message that a turn answers.
+func (k Kind) Asks() bool { return k == KindPrompt || k == KindPeer }
 
 // Message is one message of a session.
 type Message struct {
@@ -301,12 +306,23 @@ type Job struct {
 	Exit int `json:"exit"`
 }
 
+// Peer is another session of the user, whose agent said something.
+type Peer struct {
+	Session SessionID `json:"session"`
+	Title   string    `json:"title"`
+	// Nth is how many messages sessions had told each other with it since the
+	// user last said something to the first of them.
+	Nth int `json:"nth"`
+}
+
 // Queued is a prompt that waits for the turn before it.
 type Queued struct {
 	// Order is higher for a later prompt.
 	Order int64  `json:"order"`
 	Text  string `json:"text"`
 	Run   RunID  `json:"run,omitempty"`
+	// From is the session that said it, nil for the user.
+	From *Peer `json:"from,omitempty"`
 }
 
 // Turn is a turn that runs.

@@ -48,7 +48,7 @@ const (
 	actionSave   action = "save"
 	actionRead   action = "read"
 	actionSearch action = "search"
-	actionList   action = "list"
+	actionList   action = tool.ActionList
 	actionDelete action = "delete"
 )
 

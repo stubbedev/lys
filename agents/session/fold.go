@@ -146,7 +146,7 @@ func (t *turn) cutOldest(keep int64) int {
 		if estimate(history[i:]) > keep {
 			break
 		}
-		if history[i].Kind == agentsapi.KindPrompt {
+		if history[i].Kind.Asks() {
 			cut = i
 		}
 	}

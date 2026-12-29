@@ -55,6 +55,8 @@ type helper struct {
 	ended chan struct{}
 	// awaited is how many calls wait for it, which tell the model of its end.
 	awaited int
+	// heeds is the session whose word it was started or told more by.
+	heeds *agentsapi.Peer
 	// note is what the model is to know of it beside its answer.
 	note string
 }
@@ -148,9 +150,14 @@ func (l *live) scopes() []*live {
 	return out
 }
 
-// scopeIDs are the ids of scopes.
+// scopeIDs name the scopes for whose allowances the judge looks. What the user
+// allowed l is not allowed another session whose word it goes by: that has a
+// scope of its own.
 func (l *live) scopeIDs() []agentsapi.SessionID {
 	scopes := l.scopes()
+	if peer := l.heeding(); peer != nil {
+		return []agentsapi.SessionID{scopes[0].id + "/" + peer.Session}
+	}
 	out := make([]agentsapi.SessionID, len(scopes))
 	for i, at := range scopes {
 		out[i] = at.id
@@ -162,6 +169,9 @@ func (l *live) scopeIDs() []agentsapi.SessionID {
 // asks.
 func (l *live) covers() string {
 	at := l.scope()
+	if peer := l.heeding(); peer != nil {
+		return locale.Text("agents-covers-peer", i18n.Str("title", peer.Title))
+	}
 	if own := at.ownWorktree(); own != nil {
 		return locale.Text("agents-covers-worktree", i18n.Str("agent", at.session().Title), i18n.Str("path", own.Path))
 	}
@@ -169,8 +179,12 @@ func (l *live) covers() string {
 }
 
 // approvesAll reports a session that asks nothing. One that another started
-// never does unless that one does not either.
+// never does unless that one does not either, and none does by the word of a
+// peer.
 func (l *live) approvesAll() bool {
+	if l.heeding() != nil {
+		return false
+	}
 	for ; l != nil; l = l.parent {
 		if l.session().Approvals != agentsapi.ApproveAll {
 			return false
@@ -310,6 +324,7 @@ func (l *live) launch(ctx context.Context, child *live, with launching) (*helper
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	h.heeds = l.heeds
 	works := len(l.working())
 	err := context.Cause(ctx)
 	switch before := l.helpers[child.id]; {
@@ -384,6 +399,7 @@ func (l *live) work(ctx context.Context, child *live, h *helper, text string) (a
 	l.mu.Lock()
 	h.State = tool.AgentRunning
 	l.mu.Unlock()
+	child.heed(h.heeds)
 	accepted, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: child.id, Text: text, Run: agentsapi.RunID(l.s.deps.NewID())})
 	if err != nil {
 		return agentsapi.Outcome{}, err
@@ -615,6 +631,9 @@ func (m team) Tell(ctx context.Context, id agentsapi.SessionID, text string) (to
 	case one.State == tool.AgentQueued:
 		return one, errors.New("it has not begun yet")
 	case one.State == tool.AgentRunning:
+		if peer := m.l.heeding(); peer != nil {
+			child.heed(peer)
+		}
 		_, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: id, Text: text})
 		return one, err
 	}

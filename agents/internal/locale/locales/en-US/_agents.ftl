@@ -61,3 +61,8 @@ agents-agent-tell = Tell the agent { $agent } something
 agents-agent-cancel = Cancel the agent { $agent }
 agents-covers-session = Allowed for the session, it holds for the session and its agents.
 agents-covers-worktree = Allowed for the session, it holds only for the agent “{ $agent }” in its worktree { $path }, and for those it starts.
+agents-covers-peer = Allowed for the session, it holds only for what the session “{ $title }” has it do.
+agents-peers-list = List the other sessions of the project
+agents-peers-tell =
+    Tell the session “{ $title }”:
+    { $text }

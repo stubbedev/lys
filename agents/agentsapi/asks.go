@@ -37,6 +37,8 @@ type Approval struct {
 	Covers string `json:"covers,omitempty"`
 	// By is who asks, nil for the session itself.
 	By *Asker `json:"by,omitempty"`
+	// Peer is another session whose word led to it, nil for the user's.
+	Peer *Peer `json:"peer,omitempty"`
 }
 
 // Asker is an agent whose question is put to the user in the session that it

@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/peer"
 	"github.com/stubbedev/lys/agents/tool/subagent"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -116,6 +117,8 @@ type harness struct {
 	// leads gives the sessions the tools that start others, and makes one that
 	// writes the file "made" where they work.
 	leads, makes bool
+	// tells gives them the tool that tells others something.
+	tells bool
 	// judge judges the calls when it is not nil, in place of the one that asks.
 	judge Judge
 }
@@ -153,6 +156,13 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 						return tool.Output{}, os.WriteFile(filepath.Join(place.Root, "made"), nil, 0o600)
 					}
 				}))
+			}
+			if h.tells {
+				told, err := peer.Kit()(ctx, place)
+				if err != nil {
+					return told, err
+				}
+				tools = append(tools, told.Tools...)
 			}
 			if h.leads {
 				led, err := subagent.Kit(library.New(homeIn(dir)))(ctx, place)

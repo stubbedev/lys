@@ -50,7 +50,7 @@ func (a ageing) of(m store.Message) store.Message {
 	case m.Kind == agentsapi.KindAnswer && m.ID < a.said && slices.ContainsFunc(m.Parts, isLong):
 		m.Parts = mapped(m.Parts, cutAnswer)
 		m.Sent = nil
-	case m.Kind == agentsapi.KindPrompt && m.ID < a.said, m.Kind == agentsapi.KindResults && m.ID < a.results:
+	case m.Kind.Asks() && m.ID < a.said, m.Kind == agentsapi.KindResults && m.ID < a.results:
 		m.Parts = mapped(m.Parts, stub)
 	}
 	return m

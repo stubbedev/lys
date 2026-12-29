@@ -40,9 +40,9 @@ type startArgs struct {
 type action string
 
 const (
-	actionList   action = "list"
+	actionList   action = tool.ActionList
 	actionWait   action = "wait"
-	actionTell   action = "tell"
+	actionTell   action = tool.ActionTell
 	actionCancel action = "cancel"
 )
 

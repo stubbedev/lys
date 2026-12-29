@@ -119,7 +119,16 @@ type Place struct {
 	Host  Host
 	// Agents starts sessions that help this one, nil where none may be.
 	Agents Agents
+	// Peers are the other sessions of the user, nil for an agent that works
+	// for one, and where nobody can be asked.
+	Peers Peers
 }
+
+// The names of what several tools do, by which the model asks for it.
+const (
+	ActionList = "list"
+	ActionTell = "tell"
+)
 
 // Consents remembers, for a workspace, what of its project the user allowed
 // to start, by a digest of all that decides what that does. When the digest

@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/lsp"
 	"github.com/stubbedev/lys/agents/tool/mcpserver"
 	"github.com/stubbedev/lys/agents/tool/memory"
+	"github.com/stubbedev/lys/agents/tool/peer"
 	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/agents/tool/skill"
 	"github.com/stubbedev/lys/agents/tool/subagent"
@@ -56,7 +57,7 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 // Kits are the tools of every session.
 func Kits(env xdg.Env, notes memory.Store) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of

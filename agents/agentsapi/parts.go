@@ -6,11 +6,17 @@ import (
 	"time"
 )
 
-// Part is one piece of a message: Text, Reasoning, File, Call or Result.
+// Part is one piece of a message: Text, Said, Reasoning, File, Call or Result.
 type Part interface{ PartKind() string }
 
 // Text is what a message says.
 type Text struct {
+	Text string `json:"text"`
+}
+
+// Said is what another session said.
+type Said struct {
+	By   Peer   `json:"by"`
 	Text string `json:"text"`
 }
 
@@ -92,6 +98,7 @@ type Detail struct {
 
 const (
 	partText      = "text"
+	partSaid      = "said"
 	partReasoning = "reasoning"
 	partFile      = "file"
 	partCall      = "call"
@@ -100,6 +107,9 @@ const (
 
 // PartKind implements Part.
 func (Text) PartKind() string { return partText }
+
+// PartKind implements Part.
+func (Said) PartKind() string { return partSaid }
 
 // PartKind implements Part.
 func (Reasoning) PartKind() string { return partReasoning }
@@ -120,7 +130,7 @@ func decodePart[P Part](data json.RawMessage) (Part, error) {
 }
 
 var partVariants = variants[Part]{
-	partText: decodePart[Text], partReasoning: decodePart[Reasoning], partFile: decodePart[File],
+	partText: decodePart[Text], partSaid: decodePart[Said], partReasoning: decodePart[Reasoning], partFile: decodePart[File],
 	partCall: decodePart[Call], partResult: decodePart[Result],
 }
 

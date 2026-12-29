@@ -188,4 +188,5 @@ var migrations = []sqlitedb.Migration{
 	) STRICT, WITHOUT ROWID;
 	`},
 	{Schema: `ALTER TABLE sessions ADD COLUMN role TEXT;`},
+	{Schema: `ALTER TABLE prompts ADD COLUMN peer TEXT;`},
 }

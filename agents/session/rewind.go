@@ -161,15 +161,19 @@ func (t *turn) rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Rewo
 		return agentsapi.Rewound{}, err
 	}
 	out.Text = said.Text()
+	words := out.Text
 	for _, p := range said.Parts {
-		if f, ok := p.(agentsapi.File); ok {
-			out.Files = append(out.Files, f)
+		switch p := p.(type) {
+		case agentsapi.File:
+			out.Files = append(out.Files, p)
+		case agentsapi.Said:
+			words = p.Text
 		}
 	}
 	if req.Restore.Conversation() {
 		return out, t.forget(ctx, req.Prompt)
 	}
-	t.Note(fmt.Sprintf("The user put the files of the project back as they were before this prompt of theirs; %d changed. Read a file again before you rely on what you know of it.\n\n%s", out.Changed, beginning(out.Text, maxTranscribed)))
+	t.Note(fmt.Sprintf("The user put the files of the project back as they were before this was said; %d changed. Read a file again before you rely on what you know of it.\n\n%s", out.Changed, beginning(words, maxTranscribed)))
 	return out, nil
 }
 

@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	promptAddSQL   = `INSERT INTO prompts (session, place, run, text, files) VALUES (?, ?, ?, ?, ?)`
-	promptsSQL     = `SELECT place, run, text, files FROM prompts WHERE session = ? ORDER BY place`
+	promptAddSQL   = `INSERT INTO prompts (session, place, run, text, files, peer) VALUES (?, ?, ?, ?, ?, ?)`
+	promptsSQL     = `SELECT place, run, text, files, peer FROM prompts WHERE session = ? ORDER BY place`
 	promptsDropSQL = `DELETE FROM prompts WHERE session = ? AND place IN (SELECT value FROM json_each(?))`
 )
 
@@ -25,8 +25,12 @@ type Waiting struct {
 // it.
 func (s *Store) AddPrompt(ctx context.Context, session agentsapi.SessionID, w Waiting) error {
 	files, err := optional(w.Files, len(w.Files) > 0)
+	var peer sql.NullString
 	if err == nil {
-		_, err = s.db.Write.ExecContext(ctx, promptAddSQL, session, w.Order, w.Run, w.Text, files)
+		peer, err = optional(w.From, w.From != nil)
+	}
+	if err == nil {
+		_, err = s.db.Write.ExecContext(ctx, promptAddSQL, session, w.Order, w.Run, w.Text, files, peer)
 	}
 	if err != nil {
 		return fmt.Errorf("store a prompt: %w", err)
@@ -37,13 +41,16 @@ func (s *Store) AddPrompt(ctx context.Context, session agentsapi.SessionID, w Wa
 // Prompts are the prompts of a session that wait, in their order.
 func (s *Store) Prompts(ctx context.Context, session agentsapi.SessionID) ([]Waiting, error) {
 	return collect(ctx, s.db.Read, "read the prompts that wait", func(r *sql.Rows) (w Waiting, err error) {
-		var files sql.NullString
-		if err := r.Scan(&w.Order, &w.Run, &w.Text, &files); err != nil {
+		var files, peer sql.NullString
+		if err := r.Scan(&w.Order, &w.Run, &w.Text, &files, &peer); err != nil {
 			return w, err
 		}
 		if files.Valid {
-			err = json.Unmarshal([]byte(files.String), &w.Files)
+			if err := json.Unmarshal([]byte(files.String), &w.Files); err != nil {
+				return w, err
+			}
 		}
+		w.From, err = fromOptional[agentsapi.Peer](peer)
 		return w, err
 	}, promptsSQL, session)
 }

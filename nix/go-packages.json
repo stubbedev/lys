@@ -614,6 +614,7 @@
       "agents/tool/lsp",
       "agents/tool/mcpserver",
       "agents/tool/memory",
+      "agents/tool/peer",
       "agents/tool/shell",
       "agents/tool/skill",
       "agents/tool/subagent",
@@ -941,6 +942,7 @@
     ],
     "testImports": [
       "agents/model/modeltest",
+      "agents/tool/peer",
       "agents/tool/subagent",
       "ctl/op",
       "lib/mediatype",
@@ -1205,6 +1207,29 @@
       "strings",
       "time",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "testing"
+    ]
+  },
+  "agents/tool/peer": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/tool",
+      "ctl/op",
+      "desktop/i18n",
+      "mcp"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "strings"
     ],
     "testImports": [
       "lib/testhome"

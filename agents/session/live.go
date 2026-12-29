@@ -74,6 +74,16 @@ type live struct {
 	// which digest.
 	consented map[string]string
 
+	// heeds is the session whose word it goes by, nil when it is the user's:
+	// for a session of the user in its latest turn, for an agent since it was
+	// last told something. Nothing the user allowed holds for it but what was
+	// allowed for that peer.
+	heeds *agentsapi.Peer
+	// exchange counts what sessions tell each other of the latest turn, and
+	// exchanges are those of the messages in the queue, by their order.
+	exchange  *exchange
+	exchanges map[int64]*exchange
+
 	// ageing is of the turn that runs.
 	ageing ageing
 }
@@ -121,7 +131,7 @@ func (s *Service) held(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	}
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
-		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, consented: map[string]string{}, queue: queue, allowing: make(chan struct{}, 1),
+		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, consented: map[string]string{}, exchanges: map[int64]*exchange{}, queue: queue, allowing: make(chan struct{}, 1),
 		parent: parent, role: stored.Role, crew: newCrew(), helpers: map[agentsapi.SessionID]*helper{},
 	}
 	l.trusted.Store(workspace.Trusted)
@@ -300,6 +310,7 @@ func (l *live) clearQueue(ctx context.Context) ([]agentsapi.Queued, error) {
 		return nil, err
 	}
 	l.queue = nil
+	clear(l.exchanges)
 	l.tellQueue()
 	return dropped, nil
 }
@@ -337,6 +348,12 @@ func (l *live) prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Acce
 		}
 	}
 	w := store.Waiting{Order: l.order + 1, Text: req.Text, Run: req.Run, Files: req.Files}
+	return l.accept(ctx, w)
+}
+
+// accept stores a prompt and begins its turn, or has it wait. The caller holds
+// l.mu.
+func (l *live) accept(ctx context.Context, w store.Waiting) (agentsapi.Accepted, error) {
 	if joins(w) && (l.turn == nil || l.turn.stopped()) {
 		w.Run = agentsapi.RunID(l.s.deps.NewID())
 	}
@@ -408,6 +425,7 @@ func (t *turn) joining() *store.Waiting {
 
 // converse begins the turn that answers w. The caller holds l.mu.
 func (l *live) converse(w store.Waiting) error {
+	l.begins(w)
 	return l.begin(w.Run, func(ctx context.Context, t *turn) error {
 		t.taken = []int64{w.Order}
 		return t.converse(ctx, w)
@@ -500,6 +518,7 @@ func (l *live) approve(ctx context.Context, a agentsapi.Approval) (agentsapi.Dec
 		return agentsapi.Deny, errors.New("nobody is there to approve it")
 	}
 	a.ID, a.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
+	a.Peer = l.heeding()
 	if !a.Once {
 		a.Covers = l.covers()
 	}
@@ -661,6 +680,9 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 		}
 		if l.depth() < maxDepth {
 			place.Agents = team{l}
+		}
+		if l.parent == nil && !l.unattended {
+			place.Peers = peers{l}
 		}
 		made, err := l.s.deps.Kit(ctx, place)
 		if err != nil {

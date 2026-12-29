@@ -20,7 +20,7 @@ const (
 
 // The actions of the tool jobs.
 const (
-	actionList = "list"
+	actionList = tool.ActionList
 	actionRead = "read"
 	actionWait = "wait"
 	actionStop = "stop"

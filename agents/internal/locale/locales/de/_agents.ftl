@@ -61,3 +61,8 @@ agents-agent-tell = Dem Agenten { $agent } etwas mitteilen
 agents-agent-cancel = Den Agenten { $agent } abbrechen
 agents-covers-session = Für die Sitzung erlaubt, gilt es für die Sitzung und ihre Agenten.
 agents-covers-worktree = Für die Sitzung erlaubt, gilt es nur für den Agenten „{ $agent }“ in seinem Worktree { $path } und für die, die er startet.
+agents-covers-peer = Für die Sitzung erlaubt, gilt es nur für das, was die Sitzung „{ $title }“ sie tun lässt.
+agents-peers-list = Die anderen Sitzungen des Projekts auflisten
+agents-peers-tell =
+    Der Sitzung „{ $title }“ sagen:
+    { $text }

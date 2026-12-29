@@ -106,8 +106,7 @@ func halted(why string) error {
 }
 
 // hear takes a prompt that no hook refuses into the session, after what the
-// model has to be told. What another session tells an agent is no prompt of
-// the user.
+// model has to be told. What another session says is no prompt of the user.
 func (t *turn) hear(ctx context.Context, w store.Waiting) error {
 	if t.parent != nil {
 		return errors.Join(t.takeNotes(), t.say(w))
@@ -116,6 +115,9 @@ func (t *turn) hear(ctx context.Context, w store.Waiting) error {
 		if _, err := t.beside(ctx, hook.Input{Event: hook.SessionStart}); err != nil {
 			return err
 		}
+	}
+	if w.From != nil {
+		return errors.Join(t.takeNotes(), t.say(w))
 	}
 	said, err := t.beside(ctx, hook.Input{Event: hook.UserPromptSubmit, Prompt: w.Text})
 	if err != nil {

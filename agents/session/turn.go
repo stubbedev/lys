@@ -125,11 +125,16 @@ func (t *turn) say(w store.Waiting) error {
 	for _, f := range w.Files {
 		parts = append(parts, f)
 	}
-	if w.Text != "" {
+	kind := agentsapi.KindPrompt
+	switch {
+	case w.From != nil:
+		kind = agentsapi.KindPeer
+		parts = append(parts, agentsapi.Said{By: *w.From, Text: w.Text})
+	case w.Text != "":
 		parts = append(parts, agentsapi.Text{Text: w.Text})
 	}
 	t.asked, t.words = len(t.history), w.Text
-	if _, err := t.add(message(agentsapi.KindPrompt, parts...), t.taken...); err != nil {
+	if _, err := t.add(message(kind, parts...), t.taken...); err != nil {
 		return err
 	}
 	t.taken = nil
@@ -178,7 +183,9 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 	}
 	t.keep(ctx, t.history[t.asked].ID)
 	defer func() { <-t.kept }()
-	t.entitle(w.Text)
+	if w.From == nil {
+		t.entitle(w.Text)
+	}
 	if err := t.fitBetween(ctx); err != nil {
 		return err
 	}
