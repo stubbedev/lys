@@ -49,7 +49,7 @@ func (g *gallery) showDocument(e *widget.BlockEditor) {
 	e.SetVariants(app.FontVariantsOf(g.env.Face))
 	e.SetMarkdown(true)
 	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
-	e.SetCompletions(widget.BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+	e.SetCompletions(e.SlashCompletion())
 	e.SetDocument(richtext.ReadMarkdown(documentSample))
 }
 

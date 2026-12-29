@@ -11,17 +11,18 @@ import (
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
-// BlockCompletion is what typing Trigger at the start of a word offers: Find is
-// what matches the text typed after it, in groups, and picking an item runs its
-// OnSelect with the trigger and that text gone and the caret where they were,
-// all one step of the history.
+// BlockCompletion is what typing Trigger at the start of a word offers: Find
+// has show show what matches the text typed after it, in groups, at once or
+// later on the UI goroutine, and what comes after more was typed is dropped.
+// Picking an item runs its OnSelect with the trigger and that text gone and the
+// caret where they were, all one step of the history.
 type BlockCompletion struct {
 	Trigger string
-	Find    func(query string) []CommandGroup
+	Find    func(query string, show func([]CommandGroup))
 }
 
-// SetCompletions sets what typing in the text offers. SlashCommands is the
-// editor's own, for a trigger of "/".
+// SetCompletions sets what typing in the text offers. SlashCompletion is the
+// editor's own.
 func (e *BlockEditor) SetCompletions(cs ...BlockCompletion) {
 	e.closeOffer()
 	e.completions = cs
@@ -35,6 +36,11 @@ type blockOffer struct {
 	list *Command
 	from richtext.Pos
 	end  func()
+	// asked counts what was looked for and what made its answer come too late.
+	asked int
+	// suggested is that nothing typed asked for the list, which is of one item
+	// that Tab takes and that goes with the next edit.
+	suggested bool
 	// declined is where the trigger stands whose offer was closed or found
 	// nothing, isDeclined whether there is one.
 	declined   richtext.Pos
@@ -123,7 +129,17 @@ func (e *BlockEditor) offerAtCaret() {
 	if e.offer.isDeclined && e.offer.declined == from {
 		return
 	}
-	groups := c.Find(query)
+	e.offer.asked++
+	asked := e.offer.asked
+	c.Find(query, func(groups []CommandGroup) {
+		if e.offer.asked == asked {
+			e.showOffer(from, query, groups)
+		}
+	})
+}
+
+// showOffer offers groups for query, typed after the trigger at from.
+func (e *BlockEditor) showOffer(from richtext.Pos, query string, groups []CommandGroup) {
 	if !slices.ContainsFunc(groups, func(g CommandGroup) bool { return len(g.Items) > 0 }) {
 		e.closeOffer()
 		e.offer.declined, e.offer.isDeclined = from, query != ""
@@ -137,10 +153,27 @@ func (e *BlockEditor) offerAtCaret() {
 			groups[i].Items[k].OnSelect = func() { e.take(do) }
 		}
 	}
-	if e.offer.open() && e.offer.from == from {
+	if e.offer.open() && !e.offer.suggested && e.offer.from == from {
 		e.offer.list.SetGroups(groups...)
 		return
 	}
+	e.openOffer(from, groups)
+}
+
+// Suggest offers it under the last runes before the caret until that moves: Tab
+// or a click takes it.
+func (e *BlockEditor) Suggest(runes int, it CommandItem) {
+	it.Shortcut = AccelLabel(xkb.KeyTab, 0)
+	do := it.OnSelect
+	it.OnSelect = func() {
+		e.closeOffer()
+		do()
+	}
+	e.openOffer(richtext.Pos{Block: e.caret.Block, Offset: max(0, e.caret.Offset-runes)}, []CommandGroup{{Items: []CommandItem{it}}})
+	e.offer.suggested = e.offer.open()
+}
+
+func (e *BlockEditor) openOffer(from richtext.Pos, groups []CommandGroup) {
 	e.closeOffer()
 	anchor, ok := e.anchorAt(from)
 	if !ok {
@@ -170,16 +203,19 @@ func (e *BlockEditor) take(do func()) {
 	})
 }
 
-// followOffer closes the list once the caret left what it completes.
+// followOffer closes the list once the caret left what it completes, or moved
+// at all after what was only suggested.
 func (e *BlockEditor) followOffer() {
-	if e.offer.open() && (e.caret.Block != e.offer.from.Block || !e.offer.from.Before(e.caret)) {
+	e.offer.asked++
+	if e.offer.open() && (e.offer.suggested || e.caret.Block != e.offer.from.Block || !e.offer.from.Before(e.caret)) {
 		e.closeOffer()
 	}
 }
 
 func (e *BlockEditor) closeOffer() {
 	end := e.offer.end
-	e.offer.list, e.offer.end = nil, nil
+	e.offer.asked++
+	e.offer.list, e.offer.end, e.offer.suggested = nil, nil, false
 	if end != nil {
 		end()
 	}
@@ -197,11 +233,13 @@ func (e *BlockEditor) offerKey(sym xkb.Keysym) bool {
 	}
 	switch a {
 	case KeyDismiss:
-		e.offer.declined, e.offer.isDeclined = e.offer.from, true
+		if !e.offer.suggested {
+			e.offer.declined, e.offer.isDeclined = e.offer.from, true
+		}
 		e.closeOffer()
 		return true
 	case KeyUp, KeyDown, KeyEnter:
-		return e.offer.list.navigate(a)
+		return !e.offer.suggested && e.offer.list.navigate(a)
 	}
 	return false
 }
@@ -228,8 +266,13 @@ var blockTurns = [...]blockTurn{
 // and its columns.
 const slashTableRows, slashTableColumns = 3, 3
 
+// SlashCompletion has a "/" typed offer SlashCommands.
+func (e *BlockEditor) SlashCompletion() BlockCompletion {
+	return BlockCompletion{Trigger: "/", Find: func(query string, show func([]CommandGroup)) { show(e.SlashCommands(query)) }}
+}
+
 // SlashCommands are the kinds a block can be made and what can be put under it,
-// those query matches: what a "/" in a document offers.
+// those query matches.
 func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
 	var items []CommandItem
 	add := func(word BlockWord, keys []string, do func()) {

@@ -197,7 +197,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.SetMarkdown(true)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
-	n.Text.SetCompletions(widget.BlockCompletion{Trigger: "/", Find: n.Text.SlashCommands})
+	n.Text.SetCompletions(n.Text.SlashCompletion())
 	n.Text.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
 	n.Text.AddClass("note-text")

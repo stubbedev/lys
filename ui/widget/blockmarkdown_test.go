@@ -218,7 +218,7 @@ func TestChordsFormatAndLeaveTheOthers(t *testing.T) {
 
 func TestTheSlashOffersBlocksAndTakesOneAsOneStep(t *testing.T) {
 	e, r, host := markdownEditor(t, "")
-	e.SetCompletions(BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+	e.SetCompletions(e.SlashCompletion())
 	typeText(r, "/")
 	if len(host.popovers) != 1 || !e.offer.open() {
 		t.Fatalf("typing / opened %d lists", len(host.popovers))
@@ -244,7 +244,7 @@ func TestTheSlashOffersBlocksAndTakesOneAsOneStep(t *testing.T) {
 
 func TestTheSlashOffersInABlockNoLayoutHasReached(t *testing.T) {
 	e, r, host := markdownEditor(t, "one\n")
-	e.SetCompletions(BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+	e.SetCompletions(e.SlashCompletion())
 	putCaret(t, e, "one", true)
 	above := shownText(e, 0).Bounds()
 	r.KeyAction(KeyEnter, 0)
@@ -265,7 +265,7 @@ func TestTheSlashOffersInABlockNoLayoutHasReached(t *testing.T) {
 func TestATriggerOffersOnlyAtTheStartOfAWordAndUntilDeclined(t *testing.T) {
 	picked := ""
 	e, r, _ := markdownEditor(t, "")
-	e.SetCompletions(BlockCompletion{Trigger: "@", Find: func(q string) []CommandGroup {
+	e.SetCompletions(BlockCompletion{Trigger: "@", Find: func(q string, show func([]CommandGroup)) {
 		var items []CommandItem
 		for _, name := range []string{"Ada", "Grace"} {
 			if strings.HasPrefix(name, q) {
@@ -279,7 +279,7 @@ func TestATriggerOffersOnlyAtTheStartOfAWordAndUntilDeclined(t *testing.T) {
 				}})
 			}
 		}
-		return []CommandGroup{{Items: items}}
+		show([]CommandGroup{{Items: items}})
 	}})
 	typeText(r, "mail@")
 	if e.offer.open() {
@@ -307,6 +307,75 @@ func TestATriggerOffersOnlyAtTheStartOfAWordAndUntilDeclined(t *testing.T) {
 	r.KeyAction(KeyHome, 0)
 	if e.offer.open() {
 		t.Error("the list stays open though the caret left")
+	}
+}
+
+func TestWhatIsFoundLaterIsOfferedUnlessMoreWasTyped(t *testing.T) {
+	e, r, host := markdownEditor(t, "")
+	var asked []string
+	var answers []func([]CommandGroup)
+	e.SetCompletions(BlockCompletion{Trigger: "[[", Find: func(q string, show func([]CommandGroup)) {
+		asked, answers = append(asked, q), append(answers, show)
+	}})
+	item := func(label string) []CommandGroup {
+		return []CommandGroup{{Items: []CommandItem{{Label: label, OnSelect: func() { e.Insert(label) }}}}}
+	}
+	typeText(r, "[[ab")
+	if want := []string{"", "a", "ab"}; !slices.Equal(asked, want) || len(host.popovers) != 0 {
+		t.Fatalf("it looks for %q and opened %d lists, want %q and none", asked, len(host.popovers), want)
+	}
+	answers[2](item("Abbey"))
+	answers[0](item("Late"))
+	if it, ok := e.offer.list.Highlighted(); !ok || it.Label != "Abbey" {
+		t.Fatalf("it offers %+v, want what the last text finds", it)
+	}
+	typeText(r, "b")
+	if !e.TakeKey(xkb.KeyReturn, 0) || e.Text() != "Abbey" {
+		t.Errorf("taken it is %q", e.Text())
+	}
+	answers[3](item("Late"))
+	if e.offer.open() {
+		t.Error("what comes after the pick opens a list")
+	}
+	typeText(r, " [[x")
+	r.KeyAction(KeyHome, 0)
+	answers[len(answers)-1](item("Late"))
+	if e.offer.open() {
+		t.Error("what comes after the caret left opens a list")
+	}
+}
+
+func TestASuggestionIsTakenByTabAloneAndGoesWithTheNextEdit(t *testing.T) {
+	taken := 0
+	suggest := func(t *testing.T) (*BlockEditor, *Router) {
+		e, r, _ := markdownEditor(t, "see this")
+		r.KeyAction(KeyEnd, 0)
+		e.Suggest(len("this"), CommandItem{Label: "Better", OnSelect: func() { taken++ }})
+		if !e.offer.open() {
+			t.Fatal("it is not offered")
+		}
+		return e, r
+	}
+	e, _ := suggest(t)
+	if !e.TrapTab(FocusForward) || taken != 1 || e.offer.open() || e.Text() != "see this" {
+		t.Errorf("Tab took it %d times and leaves %q", taken, e.Text())
+	}
+	for name, do := range map[string]func(*BlockEditor, *Router){
+		"typing":  func(_ *BlockEditor, r *Router) { typeText(r, "x") },
+		"a move":  func(_ *BlockEditor, r *Router) { r.KeyAction(KeyLeft, 0) },
+		"Escape":  func(e *BlockEditor, _ *Router) { e.TakeKey(xkb.KeyEscape, 0) },
+		"another": func(e *BlockEditor, _ *Router) { e.SetDocument(richtext.Doc{}) },
+	} {
+		e, r := suggest(t)
+		if e.TakeKey(xkb.KeyReturn, 0) || !e.offer.open() {
+			t.Fatal("Enter is taken from the text")
+		}
+		if do(e, r); e.offer.open() {
+			t.Errorf("it stays through %s", name)
+		}
+	}
+	if taken != 1 {
+		t.Errorf("it was taken %d times", taken)
 	}
 }
 
@@ -350,7 +419,7 @@ func TestTheBarAndTheListGoWithTheTextAsItScrolls(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, r, host := markdownEditor(t, strings.Repeat("a line\n\n", 3)+"line 3\n\n"+strings.Repeat("a line\n\n", 30))
-			e.SetCompletions(BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+			e.SetCompletions(e.SlashCompletion())
 			scroll := NewScroll(e)
 			scroll.VerticalOnly, scroll.FillX = true, true
 			lay := func(y int) render.Rect {
