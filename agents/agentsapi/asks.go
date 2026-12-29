@@ -98,15 +98,15 @@ type Form struct {
 	By *Asker `json:"by,omitempty"`
 }
 
-// The bounds of a form.
+// The bounds of a form. What is long is counted in characters.
 const (
-	MaxQuestions   = 5
-	MinChoices     = 2
-	MaxChoices     = 10
-	maxLabel       = 60
-	maxQuestion    = 240
-	maxDescription = 600
-	maxChoice      = 200
+	MaxQuestions       = 5
+	MinChoices         = 2
+	MaxChoices         = 10
+	LongestLabel       = 60
+	LongestQuestion    = 240
+	LongestDescription = 600
+	LongestChoice      = 200
 )
 
 func within(what, text string, limit int) error {
@@ -133,14 +133,14 @@ func CheckQuestions(questions []Question) error {
 }
 
 func (q Question) check() error {
-	if err := within("its label", q.Label, maxLabel); err != nil {
+	if err := within("its label", q.Label, LongestLabel); err != nil {
 		return err
 	}
-	if err := within("its text", q.Question, maxQuestion); err != nil {
+	if err := within("its text", q.Question, LongestQuestion); err != nil {
 		return err
 	}
-	if n := utf8.RuneCountInString(q.Description); n > maxDescription {
-		return fmt.Errorf("its description is %d characters long, more than %d", n, maxDescription)
+	if n := utf8.RuneCountInString(q.Description); n > LongestDescription {
+		return fmt.Errorf("its description is %d characters long, more than %d", n, LongestDescription)
 	}
 	switch q.Kind {
 	case QuestionYesNo, QuestionText:
@@ -152,7 +152,7 @@ func (q Question) check() error {
 			return fmt.Errorf("%d choices; offer from %d to %d", n, MinChoices, MaxChoices)
 		}
 		for i, c := range q.Choices {
-			if err := within(fmt.Sprintf("choice %d", i+1), c.Label, maxChoice); err != nil {
+			if err := within(fmt.Sprintf("choice %d", i+1), c.Label, LongestChoice); err != nil {
 				return err
 			}
 			if slices.ContainsFunc(q.Choices[:i], func(o Choice) bool { return o.Label == c.Label }) {

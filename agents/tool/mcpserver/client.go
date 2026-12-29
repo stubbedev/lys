@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -36,6 +37,7 @@ const (
 	methodCall        = "tools/call"
 	methodResources   = "resources/list"
 	methodRead        = "resources/read"
+	methodElicit      = "elicitation/create"
 )
 
 func cancelled(id int64) (string, any) { return methodCancelled, map[string]any{"requestId": id} }
@@ -78,20 +80,24 @@ type offered struct {
 type client struct {
 	server server
 	digest string
+	host   tool.Host
 	link
 
-	mu sync.Mutex
+	mu      sync.Mutex
+	running []*running
 	// tools are nil until they are listed, and when they changed.
 	tools []offered
 }
 
 var _ jsonrpc.Handler = (*client)(nil)
 
-// Request implements jsonrpc.Handler. A server is told of nothing this side
-// could do, so there is nothing it may ask.
-func (c *client) Request(_ context.Context, method string, _ json.RawMessage) (any, error) {
-	if method == methodPing {
+// Request implements jsonrpc.Handler.
+func (c *client) Request(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case methodPing:
 		return struct{}{}, nil
+	case methodElicit:
+		return c.elicit(ctx, params)
 	}
 	return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "this client does not know " + method}
 }
@@ -109,11 +115,12 @@ func (c *client) Notified(method string, _ json.RawMessage) {
 type dialer struct {
 	start process.Starter
 	over  http.RoundTripper
+	host  tool.Host
 }
 
 // dial starts or reaches s, whose program works in dir, and has it begin.
 func (d dialer) dial(ctx context.Context, s server, digest, root, dir string, environ []string, trusted bool) (*client, error) {
-	c := &client{server: s, digest: digest}
+	c := &client{server: s, digest: digest, host: d.host}
 	s, err := s.resolved(environ)
 	if err != nil {
 		return nil, err
@@ -178,7 +185,7 @@ func (c *client) begin(ctx context.Context) error {
 		Version string `json:"protocolVersion"`
 	}
 	if err := c.Call(ctx, methodInitialize, map[string]any{
-		"protocolVersion": mcp.LatestProtocolVersion, "capabilities": struct{}{}, "clientInfo": map[string]any{"name": agentsapi.Program, "version": "1"},
+		"protocolVersion": mcp.LatestProtocolVersion, "capabilities": map[string]any{"elicitation": struct{}{}}, "clientInfo": map[string]any{"name": agentsapi.Program, "version": "1"},
 	}, &told); err != nil {
 		return err
 	}

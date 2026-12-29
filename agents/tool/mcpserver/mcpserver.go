@@ -51,7 +51,7 @@ var toolName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$`)
 // over.
 func Kit(env xdg.Env, start process.Starter, over http.RoundTripper) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{env: env, place: place, dialer: dialer{start, over}, running: map[string]*client{}, failed: map[string]string{}}
+		s := &servers{env: env, place: place, dialer: dialer{start, over, place.Host}, running: map[string]*client{}, failed: map[string]string{}}
 		named, err := s.load()
 		if err != nil {
 			place.Host.Note("The MCP servers cannot be used: " + err.Error())
@@ -292,10 +292,8 @@ func (s *servers) call() tool.Tool {
 			if err != nil {
 				return tool.Output{}, err
 			}
-			ctx, cancel := context.WithTimeoutCause(ctx, calling, fmt.Errorf("it did not answer in %v", calling))
-			defer cancel()
 			var got result
-			if err := c.Call(ctx, methodCall, map[string]any{"name": args.Tool, "arguments": args.Arguments}, &got); err != nil {
+			if err := c.run(ctx, methodCall, map[string]any{"name": args.Tool, "arguments": args.Arguments}, &got); err != nil {
 				return tool.Output{}, err
 			}
 			out := s.output(got.Content)
@@ -408,12 +406,10 @@ func (s *servers) resource() tool.Tool {
 			if err != nil {
 				return tool.Output{}, err
 			}
-			ctx, cancel := context.WithTimeoutCause(ctx, calling, fmt.Errorf("it did not answer in %v", calling))
-			defer cancel()
 			var got struct {
 				Contents []resource `json:"contents"`
 			}
-			if err := c.Call(ctx, methodRead, map[string]any{"uri": args.URI}, &got); err != nil {
+			if err := c.run(ctx, methodRead, map[string]any{"uri": args.URI}, &got); err != nil {
 				return tool.Output{}, err
 			}
 			parts := make([]content, len(got.Contents))

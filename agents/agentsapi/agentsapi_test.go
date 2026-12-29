@@ -232,7 +232,7 @@ func TestFormsAreChecked(t *testing.T) {
 		"none":             nil,
 		"too many":         slices.Repeat(good[:1], MaxQuestions+1),
 		"no label":         {{Question: "q", Kind: QuestionText}},
-		"a long question":  {{Label: "l", Question: strings.Repeat("é", maxQuestion+1), Kind: QuestionText}},
+		"a long question":  {{Label: "l", Question: strings.Repeat("é", LongestQuestion+1), Kind: QuestionText}},
 		"one choice":       {{Label: "l", Question: "q", Kind: QuestionSingle, Choices: choices[:1]}},
 		"a choice twice":   {{Label: "l", Question: "q", Kind: QuestionSingle, Choices: append(choices[:1:1], choices[0])}},
 		"choices for text": {{Label: "l", Question: "q", Kind: QuestionText, Choices: choices}},

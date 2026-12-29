@@ -29,6 +29,11 @@ import (
 type host struct {
 	tool.Host
 	notes []string
+	asks
+}
+
+func (h *host) Ask(ctx context.Context, questions []agentsapi.Question) ([]agentsapi.Reply, bool, error) {
+	return h.asks(ctx, questions)
 }
 
 func (h *host) Blind() bool      { return false }
@@ -104,6 +109,8 @@ type user struct {
 	host         *host
 	started      []*program
 	set          tool.Set
+	// handler answers for the programs, those of answers when it is nil.
+	handler func(p *program) jsonrpc.Handler
 }
 
 func newUser(t *testing.T) *user {
@@ -166,7 +173,11 @@ func (u *user) open(mine, projects string) {
 func (u *user) start(c process.Command) (process.Server, error) {
 	here, there := net.Pipe()
 	p := &program{Conn: here, command: c}
-	p.conn = jsonrpc.Open(context.Background(), jsonrpc.Lines(there, there, maxMessage), answers{}, cancelled)
+	var h jsonrpc.Handler = answers{}
+	if u.handler != nil {
+		h = u.handler(p)
+	}
+	p.conn = jsonrpc.Open(context.Background(), jsonrpc.Lines(there, there, maxMessage), h, cancelled)
 	u.started = append(u.started, p)
 	return p, nil
 }
@@ -402,6 +413,9 @@ type site struct {
 	refuse  int
 	deleted bool
 	pinged  string
+	// asks is what it asks before it answers.
+	asks string
+	told string
 }
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -420,7 +434,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "refused", s.refuse)
 		return
 	}
-	if m.Method == "" {
+	switch {
+	case m.Method == "" && string(m.ID) == `"q"`:
+		s.told = string(m.Result)
+	case m.Method == "":
 		s.pinged = string(m.Result)
 	}
 	if m.ID == nil || m.Method == "" {
@@ -435,6 +452,9 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", eventStream)
+	if s.asks != "" && m.Method == methodCall {
+		fmt.Fprintf(w, "data: %s\n\n", s.asks)
+	}
 	fmt.Fprintf(w, ": hello\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"x\"}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n\ndata: %s\n\n", got)
 }
 

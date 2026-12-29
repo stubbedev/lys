@@ -1134,6 +1134,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/secret",
       "agents/internal/steer",
       "agents/model",
       "agents/tool",
@@ -1141,6 +1142,7 @@
       "desktop/config",
       "desktop/i18n",
       "lib/jsonrpc",
+      "lib/jsontype",
       "lib/mediatype",
       "lib/xdg",
       "mcp"
@@ -1156,8 +1158,10 @@
       "io",
       "io/fs",
       "maps",
+      "math/big",
       "mime",
       "net/http",
+      "net/mail",
       "net/url",
       "os",
       "path/filepath",
@@ -1168,6 +1172,7 @@
       "sync",
       "sync/atomic",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -1177,7 +1182,8 @@
     "testExternal": [
       "net",
       "net/http/httptest",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "agents/tool/memory": {
