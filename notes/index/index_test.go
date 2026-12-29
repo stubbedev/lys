@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -222,5 +223,31 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 				t.Errorf("it sorts or reads every note:\n%s", plan)
 			}
 		})
+	}
+}
+
+// An index of a digest that said something else forgets its notes, for the
+// service to read them again.
+func TestAnIndexOfAnotherDigestIsReadAnew(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "index.db")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: migrations()[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := &Index{db}
+	apply(t, old, Change{Put: []Note{note("a.md", 1, "# Bank\n\ncall the bank")}, Folders: []string{"in"}})
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	x := opened(t, path)
+	if stamps, err := x.Stamps(t.Context()); err != nil || len(stamps) != 0 {
+		t.Errorf("it has %v, %v", stamps, err)
+	}
+	if found, err := x.Search(t.Context(), "bank", 9); err != nil || len(found) != 0 {
+		t.Errorf("it finds %v, %v", found, err)
+	}
+	apply(t, x, Change{Put: []Note{note("a.md", 1, "# Bank\n\ncall the bank")}})
+	if found, err := x.Search(t.Context(), "bank", 9); err != nil || ids(found) != "a.md" {
+		t.Errorf("read again it finds %v, %v", found, err)
 	}
 }

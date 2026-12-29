@@ -58,8 +58,12 @@ func migrations() []sqlitedb.Migration {
 	CREATE TRIGGER notes_words_delete AFTER DELETE ON notes
 	BEGIN
 		DELETE FROM words WHERE rowid = OLD.id;
-	END;`}}
+	END;`}, {Schema: readAnew}}
 }
+
+// readAnew forgets the notes, for all of them to be read again: a digest says
+// something else than it did.
+const readAnew = `DELETE FROM notes`
 
 // Index is the notes as they are listed and found.
 type Index struct{ db *sqlitedb.DB }

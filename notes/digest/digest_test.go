@@ -22,7 +22,7 @@ func TestOf(t *testing.T) {
 		{"a quote", "> said\n\nyes", Digest{Title: "said", Excerpt: "yes", Words: "said\nyes"}},
 		{
 			"front matter", "---\ntitle: The plan\ntags: [Work, \"#home\"]\npinned: true\n---\n# First\n#now",
-			Digest{Title: "The plan", Excerpt: "First\n#now", Tags: []string{"home", "now", "work"}, Pinned: true, Words: "The plan\nWork #home\nFirst\n#now"},
+			Digest{Title: "The plan", Tags: []string{"home", "now", "work"}, Pinned: true, Words: "The plan\nWork #home\nFirst\n#now"},
 		},
 		{"tags on a line", "---\ntags: a, b c\n---\nx", Digest{Title: "x", Tags: []string{"a", "b", "c"}, Words: "a b c\nx"}},
 		{"broken front matter", "---\npinned: [true\n---\nx", Digest{Title: "x", Words: "x"}},
@@ -35,7 +35,11 @@ func TestOf(t *testing.T) {
 			},
 		},
 		{"a picture among text", "Hi ![](a.png) and ![b](b.png)", Digest{Title: "Hi and b", Picture: "a.png", Words: "Hi  and b"}},
-		{"pictures", "Cats\n\n![A cat](cat.png)\n\n![dog](dog.png)", Digest{Title: "Cats", Excerpt: "A cat\ndog", Picture: "cat.png", Words: "Cats\nA cat\ndog"}},
+		{"pictures", "Cats\n\n![A cat](cat.png)\n\n![dog](dog.png)", Digest{Title: "Cats", Picture: "cat.png", Words: "Cats\nA cat\ndog"}},
+		{"a later heading", "# Bay\n\nThe tide is out. #travel #sea\n\n## Morning\n\nFog", Digest{Title: "Bay", Excerpt: "The tide is out.", Tags: []string{"sea", "travel"}, Words: "Bay\nThe tide is out. #travel #sea\nMorning\nFog"}},
+		{"a heading right after the title", "# Bay\n\n## Morning\n\nFog\n\n- salt", Digest{Title: "Bay", Excerpt: "Fog\nsalt", Words: "Bay\nMorning\nFog\nsalt"}},
+		{"tags alone and in a sentence", "Tea\n\n#home #green\n\nwater and #salt", Digest{Title: "Tea", Excerpt: "water and #salt", Tags: []string{"green", "home", "salt"}, Words: "Tea\n#home #green\nwater and #salt"}},
+		{"the title again", "# Tea\n\nTea is hot", Digest{Title: "Tea", Excerpt: "Tea is hot", Words: "Tea\nTea is hot"}},
 		{"HTML", "Hi\n\n<!-- secret -->\n\nthere", Digest{Title: "Hi", Excerpt: "there", Words: "Hi\n<!-- secret -->\nthere"}},
 		{"no text", "a\xff\n\xfe", Digest{Title: "a\ufffd", Excerpt: "\ufffd", Words: "a\ufffd \ufffd"}},
 	} {

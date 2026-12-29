@@ -32,7 +32,9 @@ const (
 // the note is.
 type Digest struct {
 	Title string
-	// Excerpt is the beginning of what follows the title, line by line.
+	// Excerpt is the beginning of the text that follows the title, line by
+	// line, up to the next heading. It has no pictures, nor the tags a line
+	// ends with.
 	Excerpt string
 	// Picture is the first picture's address as the note has it.
 	Picture string
@@ -77,10 +79,12 @@ func Of(note []byte) Digest {
 	}
 	_, text, _ = frontmatter.Cut(text)
 	c := collect(richtext.ReadMarkdown(text))
-	d := Digest{Title: cut(line(says.Title), maxTitle), Excerpt: lines(c.shown.String()), Picture: c.firstPicture(), Pinned: says.Pinned}
+	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned}
 	if d.Title == "" {
 		title := firstLine(text)
-		d.Title, d.Excerpt = cut(title, maxTitle), strings.TrimSpace(strings.TrimPrefix(d.Excerpt, title))
+		d.Title, d.Excerpt = cut(title, maxTitle), excerpt(c.blocks, title)
+	} else {
+		d.Excerpt = excerpt(c.blocks, "")
 	}
 	d.Excerpt = cut(d.Excerpt, maxExcerpt)
 	d.Words = strings.TrimSpace(says.Title + "\n" + strings.Join(says.Tags, " ") + "\n" + c.all.String())
@@ -92,6 +96,34 @@ func Of(note []byte) Digest {
 	slices.Sort(d.Tags)
 	d.Tags = slices.Compact(d.Tags)
 	return d
+}
+
+// excerpt is the text of blocks up to the first heading after any, without the
+// title they begin with.
+func excerpt(blocks []block, title string) string {
+	var out []string
+	for _, b := range blocks {
+		if b.kind.Level() > 0 && len(out) > 0 {
+			break
+		}
+		full, body := lines(b.full), lines(b.body)
+		if title != "" && full != "" {
+			if rest, begins := strings.CutPrefix(full, title); begins {
+				body = strings.TrimSpace(rest)
+			}
+			title = ""
+		}
+		switch {
+		case b.kind.Level() > 0, b.kind == richtext.Source:
+			continue
+		case b.kind != richtext.Code:
+			body = strings.TrimSpace(lastTags.ReplaceAllString(body, "$1"))
+		}
+		if body != "" {
+			out = append(out, body)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // firstLine is the text of the first line that has any.
@@ -135,16 +167,27 @@ func cut(text string, limit int) string {
 
 // collected is what the blocks of a note hold.
 type collected struct {
-	// all is the text of every block, shown without what is no text to read:
-	// HTML and the like.
-	all, shown strings.Builder
-	tags       []string
-	pictures   []string
+	// all is the text of every block.
+	all      strings.Builder
+	blocks   []block
+	tags     []string
+	pictures []string
+}
+
+// block is the text of one block, body without the names of its pictures.
+type block struct {
+	kind       richtext.Kind
+	full, body string
 }
 
 // tag is a word after a "#": letters, digits, "_", "-" and "/", with one that
 // is no digit among them.
-var tag = regexp.MustCompile(`(?:^|[\s(])#([\p{L}\p{N}_/-]*[\p{L}_][\p{L}\p{N}_/-]*)`)
+var tag = regexp.MustCompile(`(?:^|[\s(])` + tagWord)
+
+const tagWord = `#([\p{L}\p{N}_/-]*[\p{L}_][\p{L}\p{N}_/-]*)`
+
+// lastTags are the tags a line is made of, or has after its last sentence.
+var lastTags = regexp.MustCompile(`(?:^|([.!?…:)])\s+)(?:` + tagWord + `(?:\s+|$))+$`)
 
 // apart stands for what is no plain text among the text tags are looked for
 // in: code, links and pictures.
@@ -154,7 +197,7 @@ func collect(d richtext.Doc) collected {
 	var c collected
 	for i := range d.Len() {
 		b := d.Block(i)
-		var plain strings.Builder
+		var plain, full, body strings.Builder
 		for _, sp := range b.Spans {
 			among, isPicture := sp.Style.Link.Picture()
 			switch {
@@ -162,7 +205,7 @@ func collect(d richtext.Doc) collected {
 				continue
 			case !sp.Picture.IsZero():
 				c.sees(sp.Picture.URL())
-				c.write(b.Kind, sp.Picture.Name())
+				full.WriteString(sp.Picture.Name())
 				plain.WriteString(apart)
 				continue
 			case isPicture:
@@ -176,9 +219,13 @@ func collect(d richtext.Doc) collected {
 			default:
 				plain.WriteString(sp.Text)
 			}
-			c.write(b.Kind, sp.Text)
+			full.WriteString(sp.Text)
+			if !isPicture {
+				body.WriteString(sp.Text)
+			}
 		}
-		c.write(b.Kind, "\n")
+		c.all.WriteString(full.String() + "\n")
+		c.blocks = append(c.blocks, block{kind: b.Kind, full: full.String(), body: body.String()})
 		if b.Kind == richtext.Code || b.Kind == richtext.Source {
 			continue
 		}
@@ -200,11 +247,4 @@ func (c *collected) firstPicture() string {
 		return ""
 	}
 	return c.pictures[0]
-}
-
-func (c *collected) write(k richtext.Kind, text string) {
-	c.all.WriteString(text)
-	if k != richtext.Source {
-		c.shown.WriteString(text)
-	}
 }
