@@ -17,6 +17,14 @@ func (s *Service) Groups(ctx context.Context) ([]contactsapi.Group, error) {
 	return s.store.Groups(ctx)
 }
 
+// Memberships are the groups that people are in, and how many of them.
+func (s *Service) Memberships(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Membership, error) {
+	if len(ids) > contactsapi.MaxPeople {
+		return nil, tooMany(ids)
+	}
+	return s.store.Memberships(ctx, ids)
+}
+
 func groupName(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {

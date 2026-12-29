@@ -360,7 +360,7 @@ func (s *Service) delete(ctx context.Context, cards ...store.Card) (undo, error)
 // persons are all cards of the people of ids, of whom there is at least one.
 func (s *Service) persons(ctx context.Context, ids []contactsapi.CardID) ([]store.Card, error) {
 	if len(ids) > contactsapi.MaxPeople {
-		return nil, dbusx.ErrInvalidArgs.Errorf("%d people are more than %d at once", len(ids), contactsapi.MaxPeople)
+		return nil, tooMany(ids)
 	}
 	cards, err := s.store.Persons(ctx, ids)
 	if err != nil {

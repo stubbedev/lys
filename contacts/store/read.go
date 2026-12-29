@@ -37,6 +37,14 @@ const (
 	categoriesSQL = `SELECT b.key, b.read_only, '', k.name, count(DISTINCT c.person)
 		FROM books b CROSS JOIN categories k ON k.book = b.id CROSS JOIN cards c ON c.id = k.card GROUP BY b.id, k.name ORDER BY b.id, k.name`
 
+	// inGroupsSQL and inCategoriesSQL count, of some people, who is in each group
+	// that one of them is in.
+	inGroupsSQL = `SELECT b.key, g.key, '', count(DISTINCT c.person) FROM json_each(?) j CROSS JOIN cards k ON k.key = j.value CROSS JOIN cards c ON c.person = k.person
+		CROSS JOIN cards g ON g.book = c.book AND g.is_group = 1 CROSS JOIN members m ON m.card = g.id AND m.uid = c.uid CROSS JOIN books b ON b.id = g.book
+		WHERE c.is_group = 0 GROUP BY g.id ORDER BY g.id`
+	inCategoriesSQL = `SELECT b.key, '', t.name, count(DISTINCT c.person) FROM json_each(?) j CROSS JOIN cards k ON k.key = j.value CROSS JOIN cards c ON c.person = k.person
+		CROSS JOIN categories t ON t.card = c.id CROSS JOIN books b ON b.id = t.book GROUP BY t.book, t.name ORDER BY t.book, t.name`
+
 	// searchSQL reads every card that fits, of an address book as large as a
 	// person's is.
 	searchSQL = `WITH hits (card, tier) AS (
@@ -150,6 +158,30 @@ func (s *Store) Groups(ctx context.Context) ([]contactsapi.Group, error) {
 		}, query)
 		if err != nil {
 			return nil, fmt.Errorf("list the groups: %w", err)
+		}
+		out = append(out, some...)
+	}
+	return out, nil
+}
+
+// Memberships are the groups that people are in, and how many of them.
+func (s *Store) Memberships(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Membership, error) {
+	keys, err := sqlitedb.List(ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []contactsapi.Membership
+	for _, query := range [...]string{inGroupsSQL, inCategoriesSQL} {
+		some, err := sqlitedb.All(ctx, s.db.Read, func(rows *sql.Rows, m *contactsapi.Membership) error {
+			var g GroupKey
+			if err := rows.Scan(&g.Book, &g.Card, &g.Category, &m.People); err != nil {
+				return err
+			}
+			m.Group = g.ID()
+			return nil
+		}, query, keys)
+		if err != nil {
+			return nil, fmt.Errorf("list the groups of people: %w", err)
 		}
 		out = append(out, some...)
 	}

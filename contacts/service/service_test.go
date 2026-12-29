@@ -392,6 +392,12 @@ func TestGroupsAreMadeFilledRenamedAndDeleted(t *testing.T) {
 		refused[contactsapi.Token](t, dbusx.ErrInvalidArgs)(w.SetMembers(ctx, g.ID, []contactsapi.CardID{c}, nil))
 		w.undo(changed)
 		want("undone", "My friends=Ada,Bo")
+		if in := must[[]contactsapi.Membership](t)(w.Memberships(ctx, []contactsapi.CardID{a, b, c})); len(in) != 1 || in[0] != (contactsapi.Membership{Group: g.ID, People: 2}) {
+			t.Errorf("they are in %+v", in)
+		}
+		if in := must[[]contactsapi.Membership](t)(w.Memberships(ctx, []contactsapi.CardID{c})); len(in) != 0 {
+			t.Errorf("who is in none is in %+v", in)
+		}
 		if to := must[[]contactsapi.Recipient](t)(w.Recipients(ctx, "frie", 5)); len(to) != 1 || len(to[0].To) != 2 || to[0].Group != g.ID {
 			t.Errorf("to write to: %+v", to)
 		}

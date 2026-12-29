@@ -24,10 +24,14 @@ func (s *Service) Search(ctx context.Context, words string, limit int) ([]contac
 	return s.store.Search(ctx, digest.Query(words), min(limit, contactsapi.MaxFound))
 }
 
+func tooMany(ids []contactsapi.CardID) error {
+	return dbusx.ErrInvalidArgs.Errorf("%d people are more than %d at once", len(ids), contactsapi.MaxPeople)
+}
+
 // Persons are people with all their cards, in the order of ids.
 func (s *Service) Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error) {
 	if len(ids) > contactsapi.MaxPeople {
-		return nil, dbusx.ErrInvalidArgs.Errorf("%d people are more than %d at once", len(ids), contactsapi.MaxPeople)
+		return nil, tooMany(ids)
 	}
 	who, err := s.store.Summaries(ctx, ids)
 	if err != nil {

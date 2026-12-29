@@ -18,6 +18,12 @@ type Group struct {
 	ReadOnly bool
 }
 
+// Membership is a group, and how many of some people are in it.
+type Membership struct {
+	Group  GroupID
+	People int32
+}
+
 // AddedGroup is a group that was made, and what undoes that.
 type AddedGroup struct {
 	ID   GroupID
@@ -27,6 +33,11 @@ type AddedGroup struct {
 // Groups are all groups, by address book and name.
 func (c Client) Groups(ctx context.Context) ([]Group, error) {
 	return ask[[]Group](ctx, c, "list the groups", "Groups")
+}
+
+// Memberships are the groups that any of ids is in.
+func (c Client) Memberships(ctx context.Context, ids []CardID) ([]Membership, error) {
+	return ask[[]Membership](ctx, c, fmt.Sprintf("list the groups of %d people", len(ids)), "Memberships", ids)
 }
 
 // AddGroup makes a group of an address book, the usual one for "", with the

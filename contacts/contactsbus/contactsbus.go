@@ -148,6 +148,10 @@ func (m methods) KeepApart(a, b contactsapi.CardID) (contactsapi.Token, *dbus.Er
 
 func (m methods) Groups() ([]contactsapi.Group, *dbus.Error) { return dbusx.Answer(m.s.Groups) }
 
+func (m methods) Memberships(ids []contactsapi.CardID) ([]contactsapi.Membership, *dbus.Error) {
+	return on(ids, m.s.Memberships)
+}
+
 func (m methods) AddGroup(in contactsapi.BookID, name string, ids []contactsapi.CardID) (contactsapi.AddedGroup, *dbus.Error) {
 	return dbusx.Answer(func(ctx context.Context) (contactsapi.AddedGroup, error) { return m.s.AddGroup(ctx, in, name, ids) })
 }

@@ -100,7 +100,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 	to := was
 	to.Note = "x"
 	both := []contactsapi.CardID{added.Card, other.Card}
-	first := []string{"Persons", "Books", "People", "AllPeople", "Search", "ByAddress", "Days", "Groups", "Recipients", "Duplicates", "Read", "ExportBook", "Picture", "SetPicture", "ChangeContact", "SetMembers"}
+	first := []string{"Persons", "Books", "People", "AllPeople", "Search", "ByAddress", "Days", "Groups", "Memberships", "Recipients", "Duplicates", "Read", "ExportBook", "Picture", "SetPicture", "ChangeContact", "SetMembers"}
 	calls := map[string]func() error{
 		"Books":      func() error { return holds(c.Books(ctx)) },
 		"RenameBook": func() error { return done(c.RenameBook(ctx, book.ID, "Office")) },
@@ -118,6 +118,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"ByAddress":   func() error { return holds(c.ByAddress(ctx, []string{"Ada@x.test"})) },
 		"Days":        func() error { return holds(c.Days(ctx)) },
 		"Groups":      func() error { return holds(c.Groups(ctx)) },
+		"Memberships": func() error { return holds(c.Memberships(ctx, both)) },
 		"Duplicates":  func() error { return holds(c.Duplicates(ctx, 5)) },
 		"Recipients":  func() error { return holds(c.Recipients(ctx, "ad", 5)) },
 		"Read":        func() error { return holds(c.Read(ctx, file)) },

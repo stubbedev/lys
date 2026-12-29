@@ -422,6 +422,8 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"a page of a group", groupPageSQL, []any{"[1]", "", 0, 5}, []string{"p USING INTEGER PRIMARY KEY"}, true},
 		{"groups", groupsSQL, nil, []string{"g USING INDEX cards_in_book (book=? AND is_group=?)", "c USING INDEX cards_by_uid"}, true},
 		{"categories", categoriesSQL, nil, []string{"k USING PRIMARY KEY (book=?)"}, true},
+		{"groups of people", inGroupsSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING INDEX cards_by_person", "g USING INDEX cards_in_book (book=? AND is_group=?)", "m USING PRIMARY KEY (card=? AND uid=?)"}, true},
+		{"categories of people", inCategoriesSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING COVERING INDEX cards_by_person", "t USING COVERING INDEX categories_by_card"}, true},
 		{"search", searchSQL, []any{inNames(`"p"*`), `"p"*`, 5}, []string{"card_words VIRTUAL TABLE INDEX", "c USING INTEGER PRIMARY KEY"}, true},
 		{"people", personsSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING INDEX cards_by_person"}, true},
 		{"cards", cardsSQL, []any{`["1"]`}, []string{"c USING INDEX cards_by_key"}, true},
