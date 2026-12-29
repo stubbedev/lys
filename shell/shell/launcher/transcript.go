@@ -150,7 +150,9 @@ func transcriptItems(c conversation.Conversation, open func(conversation.ID) boo
 		of := item{Item: it, open: open(it.ID), tight: i > 0 && isCall(it) && isCall(c.Items[i-1])}
 		items[i] = transcript.Item{Name: it.ID.String(), Of: of, Section: func() uidoc.SectionSpec {
 			spec := itemSection(it, of.open)
-			spec.Tight = of.tight
+			if of.tight {
+				spec.Apart = uidoc.ApartNone
+			}
 			return spec
 		}}
 	}
