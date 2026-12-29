@@ -31,6 +31,34 @@ func (k *Keeper[ID]) Discard(ctx context.Context, id ID, item itemsync.ID) error
 	return engine.Discard(ctx, item)
 }
 
+// RetryOne has a change that the server refused be sent again.
+func (k *Keeper[ID]) RetryOne(ctx context.Context, id ID, item itemsync.ID) error {
+	engine, err := k.engine(id)
+	if err != nil {
+		return err
+	}
+	return engine.RetryOne(ctx, item)
+}
+
+// GivingUp is the step that has an item be as the server has it, false for one
+// with no change that the server refused.
+func (k *Keeper[ID]) GivingUp(ctx context.Context, id ID, item itemsync.ID) (Step[ID], bool, error) {
+	engine, err := k.engine(id)
+	if err != nil {
+		return Step[ID]{}, false, err
+	}
+	edits, err := engine.Edits(ctx)
+	at := slices.IndexFunc(edits, func(r itemsync.Record) bool { return r.ID == item && r.Edit.State == itemsync.Refused })
+	if err != nil || at < 0 {
+		return Step[ID]{}, false, err
+	}
+	st := Step[ID]{In: id, Item: item, Before: edits[at].Edit.Content}
+	if base := edits[at].Base; base != nil {
+		st.After = &base.Content
+	}
+	return st, true, nil
+}
+
 // Step is what a change makes of one item: nil Before for one it makes, nil
 // After for one it deletes.
 type Step[ID ~string] struct {

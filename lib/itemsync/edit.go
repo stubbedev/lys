@@ -127,6 +127,21 @@ func (e *Engine) Discard(ctx context.Context, id ID) error {
 	return nil
 }
 
+// RetryOne has the change to the item id sent now, if there is one.
+func (e *Engine) RetryOne(ctx context.Context, id ID) error {
+	_, err := e.one(ctx, id, func(r Record) result {
+		if r.Edit != nil {
+			r = r.again(e.cfg.Now())
+		}
+		return keep(&r)
+	})
+	if err != nil {
+		return fmt.Errorf("send a change again: %w", err)
+	}
+	e.Kick()
+	return nil
+}
+
 // Retry has every change sent now, those the server refused and those
 // that wait after a failure too: the user asks for it, or the network is
 // back.

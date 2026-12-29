@@ -223,6 +223,13 @@ func TestARefusedChangeStaysUntilTheUserDecides(t *testing.T) {
 	}
 	k.sync()
 	k.wantSent("replace title=bad\n")
+	for _, one := range []itemsync.ID{id, good, "none"} {
+		if err := k.RetryOne(t.Context(), one); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k.sync()
+	k.wantSent("replace title=bad\n")
 	if err := k.Discard(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
