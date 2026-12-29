@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
 
 // news is what changed and was not told of yet.
@@ -152,8 +153,8 @@ func (s *Service) remind(ctx context.Context, first bool) error {
 		return err
 	}
 	if !ok {
-		// An alarm that never comes still goes off when the clock is set.
-		next = now.Add(never)
+		// An alarm that keeper.Never comes still goes off when the clock is set.
+		next = now.Add(keeper.Never)
 	}
 	s.clock.Arm(next, s.wake)
 	return nil

@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/itemsync/standing"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -47,9 +48,8 @@ var (
 	ErrNoCalendar = dbusx.NewNamedError(errorPrefix+"NoCalendar", "no calendar in it")
 )
 
-// Token undoes one change, once. The change it undoes by has one of its own,
-// which is how it is done again.
-type Token string
+// Token undoes one change, once.
+type Token = standing.Token
 
 // Client asks lys-calendar, which the first call starts.
 type Client struct {

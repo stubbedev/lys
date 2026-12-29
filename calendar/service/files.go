@@ -35,7 +35,7 @@ func (s *Service) Import(ctx context.Context, to calendarapi.CalendarID, b []byt
 	if err != nil {
 		return calendarapi.Imported{}, err
 	}
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Imported{}, err
 	}

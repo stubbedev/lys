@@ -3,10 +3,10 @@ package online
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"testing"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/davlogin"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/dav"
@@ -59,7 +59,7 @@ func TestAnAccountSignsInAsItsProviderDoes(t *testing.T) {
 	} {
 		server := davtest.Start(t, davtest.Behaviour{Auth: tt.auth})
 		server.Add(dav.Calendars, "work")
-		f := Accounts{Credentials: &tt.logins, Providers: table, HTTP: server.Client(), Random: rand.Reader, NewID: itemsynctest.Counter("id")}
+		f := Accounts{Login: davlogin.Login{Credentials: &tt.logins, Providers: table, HTTP: server.Client(), Random: rand.Reader}, NewID: itemsynctest.Counter("id")}
 		a := f.Of(account(tt.provider, server.URL("/").String(), accountsapi.ServiceTodos))
 		if len(a.People) != 2 || a.People[0].Name != "Ada" || a.People[1].Address != "ada@work.example" {
 			t.Errorf("%s: the user is %+v", name, a.People)
@@ -78,23 +78,6 @@ func TestAnAccountWithoutCalendarsHasNoServer(t *testing.T) {
 	} {
 		if got := (Accounts{}).Of(a); got.Server != nil || len(got.People) != 2 {
 			t.Errorf("%s: %+v", name, got)
-		}
-	}
-}
-
-func TestGoogleIsAskedForWhoseCalendarsTheyAre(t *testing.T) {
-	const want = "https://apidata.googleusercontent.com/caldav/v2/ada@example.org/user"
-	if got := principal(account(google, provider.Known[0].CalDAV)); got != want {
-		t.Errorf("it is asked at %s, want %s", got, want)
-	}
-}
-
-func TestWhatSigningInMends(t *testing.T) {
-	for err, want := range map[error]bool{
-		accountsapi.ErrSignIn: true, accountsapi.ErrNoPassword: true, dav.ErrUnauthorized: true, dav.ErrForbidden: false, errors.New("no route"): false,
-	} {
-		if NeedsSignIn(err) != want {
-			t.Errorf("%v: %v, want %v", err, !want, want)
 		}
 	}
 }

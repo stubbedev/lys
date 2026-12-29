@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/lib/dav"
+	"github.com/stubbedev/lys/lib/dav/davsync"
 	"github.com/stubbedev/lys/lib/dav/davtest"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
@@ -31,7 +32,7 @@ func TestAnAccountHasItsCalendars(t *testing.T) {
 	server.Add(dav.Calendars, "work").Put("a.ics", "a")
 	password := "wrong"
 	d := account(t, server, &password)
-	if _, err := d.Collections(t.Context()); !source.SignIn(err) {
+	if _, err := d.Collections(t.Context()); !errors.Is(err, dav.ErrUnauthorized) {
 		t.Fatalf("with a wrong password: %v", err)
 	}
 	password = davtest.Password
@@ -41,19 +42,19 @@ func TestAnAccountHasItsCalendars(t *testing.T) {
 	}
 
 	again := account(t, server, &password)
-	e, store := engine(t, again.Remote(all[0].Place))
+	e, store := itemsynctest.NewEngine(t, again.Remote(all[0].Place))
 	id, err := e.Create(t.Context(), content("b"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sync(t, e)
-	if got, waiting := shown(t, store); strings.Join(got, " ") != "a b" || waiting != 0 {
+	itemsynctest.Sync(t, e)
+	if got, waiting := itemsynctest.Shown(t, store); strings.Join(got, " ") != "a b" || waiting != 0 {
 		t.Errorf("it holds %v, and %d wait", got, waiting)
 	}
 	if err := e.Delete(t.Context(), id, content("b")); err != nil {
 		t.Fatal(err)
 	}
-	sync(t, e)
+	itemsynctest.Sync(t, e)
 
 	made, err := again.Make(t.Context(), "Lists", "#ff0000", calendarapi.Holds{Todos: true})
 	if err != nil {
@@ -76,7 +77,7 @@ func TestAnAccountHasItsCalendars(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := account(t, server, &password).Remote(made.Place).Changes(t.Context(), ""); !errors.Is(err, source.ErrNoCollection) {
+	if _, err := account(t, server, &password).Remote(made.Place).Changes(t.Context(), ""); !errors.Is(err, davsync.ErrNoCollection) {
 		t.Errorf("once it is removed: %v", err)
 	}
 }

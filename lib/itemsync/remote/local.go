@@ -1,7 +1,6 @@
-// Package source is where the calendars that are on no server are kept, each an
-// itemsync.Remote: by lys alone, in a folder of .ics files, or at an address
-// on the web.
-package source
+// Package remote has the itemsync.Remotes of collections that are on no server
+// or on one that is not known yet.
+package remote
 
 import (
 	"context"
@@ -9,11 +8,11 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 )
 
-// Local is a calendar kept by lys alone: it takes whatever is changed as it is
+// Local is a collection kept by lys alone: it takes whatever is changed as it is
 // and never has anything new.
 type Local struct{}
 
-// kept is the version of every item of a Local calendar, and where each look
+// kept is the version of every item of a Local collection, and where each look
 // at it begins.
 const kept = "kept"
 

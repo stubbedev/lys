@@ -1,4 +1,4 @@
-package source
+package remote
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 )
 
-// Late is a calendar whose remote is found each time it is asked, so that it
+// Late is a collection whose remote is found each time it is asked, so that it
 // can be changed before there is one to be reached.
 type Late func(context.Context) (itemsync.Remote, error)
 

@@ -1,4 +1,7 @@
-package source
+// Package vdir is a folder of files as an itemsync.Remote: one file for each
+// item, as vdirsyncer and what reads its folders keep calendars and address
+// books.
+package vdir
 
 import (
 	"context"
@@ -8,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -16,20 +20,31 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dirwatch"
 	"github.com/stubbedev/lys/lib/filestamp"
-	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
-	"github.com/stubbedev/lys/lib/mediatype"
 )
 
-// Folder is a folder of .ics files (a vdir), one for each event or todo, as
-// vdirsyncer, khal and todoman keep them.
-type Folder struct{ dir string }
+// Files are the files of a folder that are its items.
+type Files struct {
+	// Type is the media type of what is in one.
+	Type string
+	// Extensions are what their names end in, the first that of a new one.
+	Extensions []string
+}
 
-// NewFolder is the calendar in dir.
-func NewFolder(dir string) Folder { return Folder{dir: dir} }
+// Are reports a file by its name.
+func (f Files) Are(name string) bool {
+	ext := filepath.Ext(name)
+	return slices.ContainsFunc(f.Extensions, func(e string) bool { return strings.EqualFold(ext, e) })
+}
 
-// IsFile reports a file that a Folder reads.
-func IsFile(name string) bool { return strings.EqualFold(filepath.Ext(name), ical.Extension) }
+// Folder is a folder of items, one a file.
+type Folder struct {
+	dir   string
+	files Files
+}
+
+// New is the folder dir of files.
+func New(dir string, files Files) Folder { return Folder{dir: dir, files: files} }
 
 // What a vdir says of itself, each a file with a line: NameFile what it is
 // called.
@@ -38,7 +53,7 @@ const (
 	colorFile = "color"
 )
 
-// Said is what a folder says of its calendar: its name, or else the folder's
+// Said is what a folder says of itself: its name, or else the folder's
 // own, and its colour, "" for none.
 func (f Folder) Said() (name, color string, err error) {
 	line := func(file string) (string, error) {
@@ -51,7 +66,7 @@ func (f Folder) Said() (name, color string, err error) {
 	name, nameErr := line(NameFile)
 	color, colorErr := line(colorFile)
 	if err := errors.Join(nameErr, colorErr); err != nil {
-		return "", "", fmt.Errorf("the calendar folder %s: %w", f.dir, err)
+		return "", "", fmt.Errorf("the folder %s: %w", f.dir, err)
 	}
 	if name == "" {
 		name = filepath.Base(f.dir)
@@ -66,14 +81,14 @@ func etag(info fs.FileInfo) itemsync.ETag { return itemsync.ETag(filestamp.Of(in
 func (f Folder) Changes(ctx context.Context, _ itemsync.Token) (itemsync.Changes, error) {
 	entries, err := os.ReadDir(f.dir)
 	if err != nil {
-		return itemsync.Changes{}, fmt.Errorf("read the calendar folder: %w", err)
+		return itemsync.Changes{}, fmt.Errorf("read the folder: %w", err)
 	}
 	out := itemsync.Changes{Complete: true}
 	for _, e := range entries {
 		if err := ctx.Err(); err != nil {
 			return itemsync.Changes{}, err
 		}
-		if !e.Type().IsRegular() || !IsFile(e.Name()) {
+		if !e.Type().IsRegular() || !f.files.Are(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
@@ -81,7 +96,7 @@ func (f Folder) Changes(ctx context.Context, _ itemsync.Token) (itemsync.Changes
 			continue
 		}
 		if err != nil {
-			return itemsync.Changes{}, fmt.Errorf("read the calendar folder: %w", err)
+			return itemsync.Changes{}, fmt.Errorf("read the folder: %w", err)
 		}
 		out.Changed = append(out.Changed, itemsync.Change{Ref: itemsync.Ref(e.Name()), ETag: etag(info)})
 	}
@@ -112,14 +127,14 @@ func (f Folder) read(ref itemsync.Ref) (itemsync.Item, error) {
 	if len(data) > maxItem {
 		return itemsync.Item{}, fmt.Errorf("%s: larger than %d MiB", path, maxItem>>20)
 	}
-	return itemsync.Item{Ref: ref, ETag: etag(info), Type: mediatype.Calendar, Data: string(data)}, nil
+	return itemsync.Item{Ref: ref, ETag: etag(info), Type: f.files.Type, Data: string(data)}, nil
 }
 
 // path is where the file of ref is. A ref is a name in the folder, no path.
 func (f Folder) path(ref itemsync.Ref) (string, error) {
 	name := string(ref)
 	if name != filepath.Base(name) || !filepath.IsLocal(name) {
-		return "", fmt.Errorf("%q names no file of the calendar folder %s", name, f.dir)
+		return "", fmt.Errorf("%q names no file of the folder %s", name, f.dir)
 	}
 	return filepath.Join(f.dir, name), nil
 }
@@ -136,18 +151,20 @@ func (f Folder) Fetch(ctx context.Context, refs []itemsync.Ref) ([]itemsync.Item
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read a calendar file: %w", err)
+			return nil, fmt.Errorf("read a file: %w", err)
 		}
 		out = append(out, item)
 	}
 	return out, nil
 }
 
-func refOf(name itemsync.Name) itemsync.Ref { return itemsync.Ref(string(name) + ical.Extension) }
+func (f Folder) refOf(name itemsync.Name) itemsync.Ref {
+	return itemsync.Ref(string(name) + f.files.Extensions[0])
+}
 
 // Find implements itemsync.Remote.
 func (f Folder) Find(ctx context.Context, name itemsync.Name) (*itemsync.Item, error) {
-	found, err := f.Fetch(ctx, []itemsync.Ref{refOf(name)})
+	found, err := f.Fetch(ctx, []itemsync.Ref{f.refOf(name)})
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
@@ -159,7 +176,7 @@ const filePerm = 0o600
 
 // Create implements itemsync.Remote.
 func (f Folder) Create(_ context.Context, name itemsync.Name, c itemsync.Content) (itemsync.Item, error) {
-	ref := refOf(name)
+	ref := f.refOf(name)
 	path, err := f.path(ref)
 	if err != nil {
 		return itemsync.Item{}, err
@@ -231,9 +248,6 @@ func (f Folder) Delete(_ context.Context, at itemsync.Stamp) error {
 // Watch calls changed once it watches the folder, and after files of it
 // changed, once for those that did together, until ctx ends.
 func (f Folder) Watch(ctx context.Context, changed func()) error {
-	watched := dirwatch.Folder{Dir: f.dir, Patterns: []string{"*"}, Concerns: func(e fsd.Event) bool { return IsFile(e.Path) }}
-	if err := dirwatch.Watch(ctx, watched, changed); err != nil {
-		return fmt.Errorf("the calendar folder: %w", err)
-	}
-	return nil
+	watched := dirwatch.Folder{Dir: f.dir, Patterns: []string{"*"}, Concerns: func(e fsd.Event) bool { return f.files.Are(e.Path) }}
+	return dirwatch.Watch(ctx, watched, changed)
 }

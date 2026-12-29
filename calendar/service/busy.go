@@ -91,7 +91,7 @@ func (s *Service) ask(ctx context.Context, people []string, from, to time.Time) 
 	var accounts []Account
 	for _, a := range s.accounts {
 		if a.Server != nil && len(a.People) > 0 {
-			accounts = append(accounts, a.Account)
+			accounts = append(accounts, a)
 		}
 	}
 	s.mu.Unlock()

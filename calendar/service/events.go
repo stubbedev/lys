@@ -232,7 +232,7 @@ func (s *Service) Search(ctx context.Context, words string, limit uint32) ([]cal
 
 // AddEvent adds an event.
 func (s *Service) AddEvent(ctx context.Context, to calendarapi.CalendarID, e calendarapi.Event, tell bool) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
@@ -272,7 +272,7 @@ func (s *Service) make(ctx context.Context, c change, at int, uid string, start 
 
 // ChangeEvent changes an event.
 func (s *Service) ChangeEvent(ctx context.Context, k calendarapi.Key, scope ical.Scope, from, to calendarapi.Event, tell bool) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
@@ -283,7 +283,7 @@ func (s *Service) ChangeEvent(ctx context.Context, k calendarapi.Key, scope ical
 	}
 	shown := o.Shown()
 	w := writer{e: &shown, zone: s.reader().Zone}
-	if err := w.event(from, to, func() (ical.Person, error) { return s.me(s.accountOf(e.Calendar)) }); err != nil {
+	if err := w.event(from, to, func() (ical.Person, error) { return s.me(s.keeper.Account(e.Calendar)) }); err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
 	c, at, uid, err := s.alter(e, o, scope, shown, tell)
@@ -293,19 +293,10 @@ func (s *Service) ChangeEvent(ctx context.Context, k calendarapi.Key, scope ical
 	return s.make(ctx, c, at, uid, shown.Start)
 }
 
-// accountOf is the account of a calendar, "" for none.
-func (s *Service) accountOf(id calendarapi.CalendarID) string {
-	o, err := s.opened(id)
-	if err != nil {
-		return ""
-	}
-	return o.account
-}
-
 // DeleteEvent deletes times of an event. What others are invited to is called
 // off, and what another invites to is declined, where tell.
 func (s *Service) DeleteEvent(ctx context.Context, k calendarapi.Key, scope ical.Scope, tell bool) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -327,7 +318,7 @@ func (s *Service) DeleteEvent(ctx context.Context, k calendarapi.Key, scope ical
 			m.ID = o.ID
 		}
 		if scope != ical.ThisAndLater {
-			l, _, err := s.answer(e.File, m, s.accountOf(e.Calendar), ical.Declined, "")
+			l, _, err := s.answer(e.File, m, s.keeper.Account(e.Calendar), ical.Declined, "")
 			if err != nil {
 				return "", refusal(err)
 			}
@@ -343,7 +334,7 @@ func (s *Service) DeleteEvent(ctx context.Context, k calendarapi.Key, scope ical
 
 // MoveEntry moves an entry, with the parts of a todo, to another calendar.
 func (s *Service) MoveEntry(ctx context.Context, k calendarapi.Key, to calendarapi.CalendarID) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}

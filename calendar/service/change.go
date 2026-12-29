@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -12,16 +11,12 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
-// step is what a change makes of one item: nil before for one it makes, nil
-// after for one it deletes.
-type step struct {
-	calendar      calendarapi.CalendarID
-	item          itemsync.ID
-	before, after *itemsync.Content
-}
+// step is what a change makes of one item.
+type step = keeper.Step[calendarapi.CalendarID]
 
 // told is the entry of a UID of a step whose guests are told, by its index.
 type told struct {
@@ -59,7 +54,7 @@ type draft struct {
 }
 
 func (d *draft) find(e store.Entry) int {
-	return slices.IndexFunc(d.steps, func(s step) bool { return s.calendar == e.Calendar && s.item == e.Item })
+	return slices.IndexFunc(d.steps, func(s step) bool { return s.In == e.Calendar && s.Item == e.Item })
 }
 
 // file is the item of an entry, as it is by now.
@@ -76,7 +71,7 @@ func (d *draft) set(e store.Entry, file *ical.Calendar, tell bool) {
 	at := d.find(e)
 	if at < 0 {
 		at = len(d.steps)
-		d.steps = append(d.steps, step{calendar: e.Calendar, item: e.Item, before: &e.Content})
+		d.steps = append(d.steps, step{In: e.Calendar, Item: e.Item, Before: &e.Content})
 		d.files = append(d.files, nil)
 	}
 	d.files[at] = file
@@ -87,7 +82,7 @@ func (d *draft) set(e store.Entry, file *ical.Calendar, tell bool) {
 
 // add makes an item.
 func (d *draft) add(to calendarapi.CalendarID, file *ical.Calendar, tell bool) {
-	d.steps, d.files = append(d.steps, step{calendar: to}), append(d.files, file)
+	d.steps, d.files = append(d.steps, step{In: to}), append(d.files, file)
 	if tell {
 		d.told = append(d.told, told{len(d.steps) - 1, file.Entries()[0].UID})
 	}
@@ -95,7 +90,7 @@ func (d *draft) add(to calendarapi.CalendarID, file *ical.Calendar, tell bool) {
 
 func (d *draft) done() change {
 	for i, f := range d.files {
-		d.steps[i].after = contentOf(f)
+		d.steps[i].After = contentOf(f)
 	}
 	d.steps = slices.Clone(d.steps)
 	return d.change
@@ -107,19 +102,15 @@ func (s *Service) lettersOf(c change) ([]Letter, error) {
 	now := s.clock.Now()
 	for _, t := range c.told {
 		st := c.steps[t.step]
-		from, err := s.read(st.before)
+		from, err := s.read(st.Before)
 		if err != nil {
 			return nil, err
 		}
-		to, err := s.read(st.after)
+		to, err := s.read(st.After)
 		if err != nil {
 			return nil, err
 		}
-		o, err := s.opened(st.calendar)
-		if err != nil {
-			return nil, err
-		}
-		more, err := letters(o.account, s.reader().Me, ical.Matter{UID: t.uid, Now: now}, from, to)
+		more, err := letters(s.keeper.Account(st.In), s.reader().Me, ical.Matter{UID: t.uid, Now: now}, from, to)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +126,7 @@ func (s *Service) commit(ctx context.Context, c change) (change, undo, error) {
 	if err != nil {
 		return change{}, nil, err
 	}
-	if c.steps, err = s.write(ctx, c.steps); err != nil {
+	if c.steps, err = s.keeper.Write(ctx, c.steps); err != nil {
 		return change{}, nil, err
 	}
 	sent, err := s.queue(ctx, mail)
@@ -143,83 +134,6 @@ func (s *Service) commit(ctx context.Context, c change) (change, undo, error) {
 		return change{}, nil, err
 	}
 	return c, func(ctx context.Context) (undo, error) { return s.revert(ctx, c, sent) }, nil
-}
-
-// write takes steps, all or, as far as nothing else fails besides, none, and
-// gives them with the items they made.
-func (s *Service) write(ctx context.Context, steps []step) ([]step, error) {
-	steps = slices.Clone(steps)
-	made := map[calendarapi.CalendarID][]int{}
-	var order []calendarapi.CalendarID
-	for i, st := range steps {
-		if _, err := s.opened(st.calendar); err != nil {
-			return nil, err
-		}
-		if st.item == "" {
-			if made[st.calendar] == nil {
-				order = append(order, st.calendar)
-			}
-			made[st.calendar] = append(made[st.calendar], i)
-		}
-	}
-	var taken []step
-	failed := func(err error) ([]step, error) {
-		ctx := context.WithoutCancel(ctx)
-		for _, st := range slices.Backward(taken) {
-			if _, back := s.take(ctx, step{st.calendar, st.item, st.after, st.before}); back != nil {
-				err = errors.Join(err, back)
-			}
-		}
-		return nil, err
-	}
-	for _, id := range order {
-		o, err := s.opened(id)
-		if err != nil {
-			return failed(err)
-		}
-		contents := make([]itemsync.Content, len(made[id]))
-		for i, at := range made[id] {
-			contents[i] = *steps[at].after
-		}
-		items, err := o.engine.CreateAll(ctx, contents...)
-		if err != nil {
-			return failed(err)
-		}
-		for i, at := range made[id] {
-			steps[at].item = items[i]
-			taken = append(taken, steps[at])
-		}
-	}
-	for i, st := range steps {
-		if slices.ContainsFunc(taken, func(t step) bool { return t.calendar == st.calendar && t.item == st.item }) {
-			continue
-		}
-		item, err := s.take(ctx, st)
-		if err != nil {
-			return failed(err)
-		}
-		steps[i].item = item
-		taken = append(taken, steps[i])
-	}
-	return steps, nil
-}
-
-// take takes a step of an item that has a name.
-func (s *Service) take(ctx context.Context, st step) (itemsync.ID, error) {
-	o, err := s.opened(st.calendar)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case st.after == nil && st.before == nil:
-		return st.item, nil
-	case st.after == nil:
-		return st.item, o.engine.Delete(ctx, st.item, *st.before)
-	case st.before == nil:
-		return o.engine.Edit(ctx, st.item, *st.after, *st.after)
-	default:
-		return o.engine.Edit(ctx, st.item, *st.before, *st.after)
-	}
 }
 
 // revert undoes c, whose letters were sent. Guests that were not told yet are
@@ -237,7 +151,7 @@ func (s *Service) revert(ctx context.Context, c change, sent []int64) (undo, err
 	}
 	back := change{steps: make([]step, len(c.steps))}
 	for i, st := range c.steps {
-		back.steps[i] = step{st.calendar, st.item, st.after, st.before}
+		back.steps[i] = st.Back()
 	}
 	if !unsent {
 		back.told = c.told
@@ -266,15 +180,15 @@ func (s *Service) revert(ctx context.Context, c change, sent []int64) (undo, err
 
 // renew has what a step brings back be newer than what guests were told since.
 func (s *Service) renew(st *step, uid string) error {
-	from, err := s.read(st.before)
+	from, err := s.read(st.Before)
 	if err != nil {
 		return err
 	}
-	to, err := s.read(st.after)
+	to, err := s.read(st.After)
 	if err != nil || from == nil || to == nil {
 		return err
 	}
-	st.after = contentOf(to.Newer(ical.Matter{UID: uid, Now: s.clock.Now()}, from))
+	st.After = contentOf(to.Newer(ical.Matter{UID: uid, Now: s.clock.Now()}, from))
 	return nil
 }
 
@@ -283,42 +197,30 @@ func (s *Service) renew(st *step, uid string) error {
 func (s *Service) unchanged(ctx context.Context, steps []step) error {
 	byCalendar := map[calendarapi.CalendarID][]itemsync.ID{}
 	for _, st := range steps {
-		byCalendar[st.calendar] = append(byCalendar[st.calendar], st.item)
+		byCalendar[st.In] = append(byCalendar[st.In], st.Item)
 	}
 	for id, items := range byCalendar {
-		if _, err := s.opened(id); err != nil {
-			return err
+		if _, ok := s.keeper.Standing(id); !ok {
+			return calendarapi.ErrNoSuchCalendar.Errorf("no such calendar: %q", id)
 		}
 		entries, err := s.store.InItems(ctx, id, items)
 		if err != nil {
 			return err
 		}
 		for _, st := range steps {
-			if st.calendar != id {
+			if st.In != id {
 				continue
 			}
-			at := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Item == st.item })
-			if !s.revertible(st, at, entries) {
+			var held *itemsync.Content
+			if at := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Item == st.Item }); at >= 0 {
+				held = &entries[at].Content
+			}
+			if !st.Revertible(s.cfg.Rules, held) {
 				return calendarapi.ErrChanged
 			}
 		}
 	}
 	return nil
-}
-
-func (s *Service) revertible(st step, at int, entries []store.Entry) bool {
-	switch {
-	case st.after == nil:
-		return at < 0
-	case at < 0:
-		return false
-	case entries[at].Content == *st.after:
-		return true
-	case st.before == nil:
-		return false
-	}
-	_, ok := s.cfg.Rules.Merge(*st.after, *st.before, entries[at].Content)
-	return ok
 }
 
 // entry is what a key names: an entry of a kind of a calendar that can be
@@ -399,7 +301,7 @@ func (s *Service) target(ctx context.Context, id calendarapi.CalendarID, kind st
 // time that starts at start.
 func (s *Service) changed(ctx context.Context, done change, at int, uid string, start ical.Moment, u undo) (calendarapi.Changed, error) {
 	st := done.steps[at]
-	entries, err := s.store.InItems(ctx, st.calendar, []itemsync.ID{st.item})
+	entries, err := s.store.InItems(ctx, st.In, []itemsync.ID{st.Item})
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}

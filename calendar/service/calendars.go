@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/calendar/store"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/hexcolor"
+	"github.com/stubbedev/lys/lib/itemsync/vdir"
 )
 
 // Calendars are all calendars.
@@ -32,8 +33,8 @@ func (s *Service) Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 		if c.Kind == calendarapi.Folder || c.Kind == calendarapi.Subscription {
 			out[i].Place = c.Place
 		}
-		if o, err := s.opened(c.ID); err == nil {
-			out[i].State, out[i].Error, out[i].Waiting = o.state, o.failure, o.waiting
+		if at, ok := s.keeper.Standing(c.ID); ok {
+			out[i].State, out[i].Error, out[i].Waiting = at.State, at.Failure, at.Waiting
 		}
 	}
 	return out, nil
@@ -88,7 +89,7 @@ func checkLook(name, color string) error {
 
 // AddCalendar adds a calendar and syncs it.
 func (s *Service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.AddedCalendar{}, err
 	}
@@ -125,7 +126,7 @@ func (s *Service) newCalendar(ctx context.Context, n calendarapi.NewCalendar) (s
 	case calendarapi.Local:
 		c.Place, c.Account = "", ""
 	case calendarapi.Folder:
-		f := source.NewFolder(n.Place)
+		f := vdir.New(n.Place, icsFiles())
 		if _, err := f.Changes(ctx, ""); err != nil {
 			return store.Calendar{}, dbusx.ErrInvalidArgs.Errorf("%v", err)
 		}
@@ -187,7 +188,7 @@ func (s *Service) remove(ctx context.Context, c store.Calendar) (undo, error) {
 	if err := s.store.Remove(ctx, c.ID); err != nil {
 		return nil, refusal(err)
 	}
-	s.shut(c.ID)
+	s.keeper.Shut(c.ID)
 	s.keepRemoved(c.ID, true)
 	s.tellCalendars()
 	s.tellEntries(c.ID)
@@ -213,7 +214,7 @@ const removable = time.Minute
 
 // RemoveCalendar takes a calendar away. There is always one of lys' own.
 func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -238,7 +239,7 @@ func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID)
 			select {
 			case <-s.life.Done():
 			case <-s.cfg.After(removable):
-				release, err := s.begin(s.life)
+				release, err := s.turns.Begin(s.life)
 				if err != nil {
 					return
 				}
@@ -299,7 +300,7 @@ func (s *Service) purge(ctx context.Context, account string) error {
 
 // SetLook changes how a calendar looks.
 func (s *Service) SetLook(ctx context.Context, id calendarapi.CalendarID, from, to calendarapi.Look) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -350,7 +351,7 @@ func set[T comparable](field *T, from, to T) {
 
 // SetDefault has new entries go to a calendar.
 func (s *Service) SetDefault(ctx context.Context, id calendarapi.CalendarID, of calendarapi.Holds) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -401,23 +402,9 @@ func (s *Service) setUsual(ctx context.Context, from, to store.Usual) (undo, err
 
 // Sync looks at every calendar now and sends what waits.
 func (s *Service) Sync(ctx context.Context) error {
-	s.mu.Lock()
-	var engines []*open
-	for _, o := range s.calendar {
-		if o.kind != calendarapi.Local {
-			o.state = calendarapi.Syncing
-		}
-		engines = append(engines, o)
-	}
-	for _, a := range s.accounts {
-		a.look()
-	}
-	s.mu.Unlock()
-	s.tellCalendars()
-	for _, o := range engines {
-		if err := o.engine.Retry(ctx); err != nil {
-			return err
-		}
+	s.followed.LookAll()
+	if err := s.keeper.Retry(ctx, s.tellCalendars); err != nil {
+		return err
 	}
 	if err := s.store.RetryLetters(ctx, s.clock.Now()); err != nil {
 		return err
@@ -454,12 +441,8 @@ func (s *Service) Settle(ctx context.Context, id int64) error {
 		return err
 	}
 	if p.Kind == calendarapi.Refused {
-		o, err := s.opened(p.Calendar)
-		if err != nil {
-			return err
-		}
-		if err := o.engine.Discard(ctx, p.Item); err != nil {
-			return err
+		if err := s.keeper.Discard(ctx, p.Calendar, p.Item); err != nil {
+			return refusal(err)
 		}
 	}
 	return s.store.Settle(ctx, id)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/accounts/davlogin"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendarbus"
@@ -203,7 +204,7 @@ func run(path string) (err error) {
 		Clock: func(invoke func(func())) (service.Clock, error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
-		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: online.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Log: report,
+		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Log: report,
 	})
 	if err != nil {
 		return err
@@ -217,7 +218,9 @@ func run(path string) (err error) {
 		return err
 	}
 	defer release()
-	known := online.Accounts{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader, NewID: rand.Text}
+	known := online.Accounts{
+		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text,
+	}
 	return accounts.Follow(ctx, accountsapi.Follower{
 		Accounts: func(all []accountsapi.Account) {
 			of := make([]service.Account, len(all))

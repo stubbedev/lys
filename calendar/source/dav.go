@@ -1,3 +1,5 @@
+// Package source is where the calendars that are kept elsewhere are, each an
+// itemsync.Remote: on the server of an account, or at an address on the web.
 package source
 
 import (
@@ -7,7 +9,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
@@ -29,51 +30,21 @@ type Collection struct {
 	ReadOnly bool
 }
 
-// ErrNoCollection is a calendar that the server does not have any more.
-var ErrNoCollection = errors.New("the server has no such calendar")
+// DAV is the calendars of an account on a CalDAV server.
+type DAV struct{ home *davsync.Home }
 
-// DAV is the calendars of an account on a CalDAV server. It is found once it
-// is first asked for, and again after it could not be.
-type DAV struct {
-	find  func(context.Context) (*dav.Account, error)
-	newID func() string
-
-	mu      sync.Mutex
-	account *dav.Account
-	known   map[string]dav.Collection
-}
-
-// NewDAV is the account that find finds. newID makes a name no other has, for
-// the address of a new calendar.
+// NewDAV is the calendars of the account that find finds. newID names those
+// that are made.
 func NewDAV(find func(context.Context) (*dav.Account, error), newID func() string) *DAV {
-	return &DAV{find: find, newID: newID}
-}
-
-// found is the account, whose looking for others wait for.
-func (d *DAV) found(ctx context.Context) (*dav.Account, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.account == nil {
-		account, err := d.find(ctx)
-		if err != nil {
-			return nil, err
-		}
-		d.account = account
-	}
-	return d.account, nil
+	return &DAV{davsync.NewHome(dav.Calendars, find, newID)}
 }
 
 // Collections are the account's calendars that hold events or todos.
 func (d *DAV) Collections(ctx context.Context) ([]Collection, error) {
-	account, err := d.found(ctx)
+	cols, err := d.home.Collections(ctx)
 	if err != nil {
 		return nil, err
 	}
-	cols, err := account.Collections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	known := make(map[string]dav.Collection, len(cols))
 	var out []Collection
 	for _, col := range cols {
 		takes := func(t ical.Type) bool {
@@ -86,38 +57,13 @@ func (d *DAV) Collections(ctx context.Context) ([]Collection, error) {
 		if col.Color != nil {
 			one.Color = col.Color.String()
 		}
-		known[one.Place] = col
 		out = append(out, one)
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.known = known
 	return out, nil
 }
 
-// at is the collection at a place.
-func (d *DAV) at(ctx context.Context, place string) (itemsync.Remote, error) {
-	look := func() (dav.Collection, *dav.Account) {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		return d.known[place], d.account
-	}
-	col, account := look()
-	if col.URL == nil {
-		if _, err := d.Collections(ctx); err != nil {
-			return nil, err
-		}
-		if col, account = look(); col.URL == nil {
-			return nil, fmt.Errorf("%w: %s", ErrNoCollection, place)
-		}
-	}
-	return davsync.New(account.Client, dav.Calendars, col), nil
-}
-
 // Remote is the calendar at a place, which it finds once it is asked.
-func (d *DAV) Remote(place string) itemsync.Remote {
-	return Late(func(ctx context.Context) (itemsync.Remote, error) { return d.at(ctx, place) })
-}
+func (d *DAV) Remote(place string) itemsync.Remote { return d.home.Remote(place) }
 
 // look is how a collection looks. A colour that is none is not told.
 func look(name, color string) dav.Look {
@@ -130,13 +76,6 @@ func look(name, color string) dav.Look {
 
 // Make makes a calendar.
 func (d *DAV) Make(ctx context.Context, name, color string, holds calendarapi.Holds) (Collection, error) {
-	account, err := d.found(ctx)
-	if err != nil {
-		return Collection{}, err
-	}
-	if len(account.Homes) == 0 {
-		return Collection{}, fmt.Errorf("%w: it is of one calendar alone", dav.ErrForbidden)
-	}
 	var components []string
 	if holds.Events {
 		components = append(components, ical.Event.Component())
@@ -144,54 +83,28 @@ func (d *DAV) Make(ctx context.Context, name, color string, holds calendarapi.Ho
 	if holds.Todos {
 		components = append(components, ical.Todo.Component())
 	}
-	at := account.Homes[0].JoinPath(d.newID() + "/")
-	if err := account.Client.MakeCalendar(ctx, at, look(name, color), components...); err != nil {
+	place, err := d.home.Make(ctx, func(c *dav.Client, at *url.URL) error {
+		return c.MakeCalendar(ctx, at, look(name, color), components...)
+	})
+	if err != nil {
 		return Collection{}, err
 	}
-	d.forget()
-	return Collection{Place: at.String(), Name: name, Color: color, Holds: holds}, nil
-}
-
-// forget has the calendars be listed again before one is used.
-func (d *DAV) forget() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.known = nil
-}
-
-// on does something with the calendar at a place.
-func (d *DAV) on(ctx context.Context, place string, do func(*dav.Client, *url.URL) error) error {
-	account, err := d.found(ctx)
-	if err != nil {
-		return err
-	}
-	u, err := url.Parse(place)
-	if err != nil {
-		return err
-	}
-	return do(account.Client, u)
+	return Collection{Place: place, Name: name, Color: color, Holds: holds}, nil
 }
 
 // Restyle has the calendar at a place be called name and be of color.
 func (d *DAV) Restyle(ctx context.Context, place, name, color string) error {
-	return d.on(ctx, place, func(c *dav.Client, u *url.URL) error { return c.Restyle(ctx, dav.Calendars, u, look(name, color)) })
+	return d.home.Restyle(ctx, place, look(name, color))
 }
 
 // Remove deletes the calendar at a place with all it has. One that is gone is
 // no error.
-func (d *DAV) Remove(ctx context.Context, place string) error {
-	return d.on(ctx, place, func(c *dav.Client, u *url.URL) error {
-		if err := c.Remove(ctx, u); err != nil && !errors.Is(err, dav.ErrNotFound) {
-			return err
-		}
-		return nil
-	})
-}
+func (d *DAV) Remove(ctx context.Context, place string) error { return d.home.Remove(ctx, place) }
 
 // Schedules reports a server that itself tells the guests of an event that is
 // put there.
 func (d *DAV) Schedules(ctx context.Context) (bool, error) {
-	account, err := d.found(ctx)
+	account, err := d.home.Account(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -204,7 +117,7 @@ var ErrNoAnswer = errors.New("the server does not tell")
 // Busy asks the server when people are busy: question is a message that asks
 // for it. The answers are the messages of those it knows.
 func (d *DAV) Busy(ctx context.Context, question *ical.Calendar) ([]ical.FreeBusy, error) {
-	account, err := d.found(ctx)
+	account, err := d.home.Account(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +151,3 @@ func (d *DAV) Busy(ctx context.Context, question *ical.Calendar) ([]ical.FreeBus
 	}
 	return out, nil
 }
-
-// SignIn reports a failure that signing in again may mend.
-func SignIn(err error) bool { return errors.Is(err, dav.ErrUnauthorized) }

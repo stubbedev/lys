@@ -11,7 +11,7 @@ type undo = undolog.Step
 
 // Undo undoes a change.
 func (s *Service) Undo(ctx context.Context, token calendarapi.Token) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}

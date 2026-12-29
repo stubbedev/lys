@@ -108,7 +108,7 @@ func (s *Service) SearchTodos(ctx context.Context, words string, limit uint32) (
 
 // AddTodo adds a todo to a place.
 func (s *Service) AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
@@ -200,7 +200,7 @@ func (s *Service) amendAt(d *draft, e store.Entry, o ical.Occurrence, scope ical
 
 // ChangeTodo changes a todo.
 func (s *Service) ChangeTodo(ctx context.Context, k calendarapi.Key, scope ical.Scope, from, to calendarapi.Todo) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
@@ -282,7 +282,7 @@ func (s *Service) chosen(ctx context.Context, keys []calendarapi.Key) ([]store.E
 // SetDone checks todos off with their parts, or not any more. The parts of one
 // that repeats are to be done again with its next time.
 func (s *Service) SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -344,7 +344,7 @@ func (s *Service) SetDone(ctx context.Context, keys []calendarapi.Key, done bool
 
 // PlaceTodo moves a todo, with its parts, to a place.
 func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place) (calendarapi.Changed, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
@@ -391,7 +391,7 @@ func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendara
 
 // DeleteTodos deletes todos with their parts.
 func (s *Service) DeleteTodos(ctx context.Context, keys []calendarapi.Key) (calendarapi.Token, error) {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return "", err
 	}

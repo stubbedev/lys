@@ -12,14 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 )
 
-// look has the calendars of the account be looked for now.
-func (a *online) look() {
-	select {
-	case a.kick <- struct{}{}:
-	default:
-	}
-}
-
 // server is where the calendars of an account are.
 func (s *Service) server(id string) (Server, error) {
 	s.mu.Lock()
@@ -34,36 +26,21 @@ func (s *Service) server(id string) (Server, error) {
 // SetAccounts has the user's accounts be accounts: their calendars come, and
 // those of an account that is gone go.
 func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
 	var people []ical.Person
-	next := map[string]*online{}
+	next := map[string]Account{}
 	for _, a := range accounts {
 		people = append(people, a.People...)
-		life, stop := context.WithCancel(s.life)
-		next[a.ID] = &online{Account: a, kick: make(chan struct{}, 1), life: life, stop: stop, done: make(chan struct{})}
-		if a.Server == nil {
-			stop()
-			close(next[a.ID].done)
-		}
+		next[a.ID] = a
 	}
 	s.mu.Lock()
-	was := s.accounts
 	s.accounts = next
-	var kicked []*open
-	for _, o := range s.calendar {
-		if o.kind == calendarapi.Online {
-			kicked = append(kicked, o)
-		}
-	}
 	s.mu.Unlock()
-	for _, a := range was {
-		a.stop()
-		<-a.done
-	}
+	s.followed.Stop()
 	if err := s.readAs(ctx, s.reader().Zone, people); err != nil {
 		return err
 	}
@@ -84,19 +61,17 @@ func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
 	}
 	for _, a := range next {
 		if a.Server != nil {
-			s.follow(a)
+			s.followed.Follow(s.life, a.ID, func(ctx context.Context) error { return s.list(ctx, a) })
 		}
 	}
-	for _, o := range kicked {
-		o.engine.Kick()
-	}
+	s.keeper.KickAccounts()
 	s.send()
 	return nil
 }
 
 // forget is done with a calendar that is gone where it is kept.
 func (s *Service) forget(ctx context.Context, c store.Calendar) error {
-	s.shut(c.ID)
+	s.keeper.Shut(c.ID)
 	if err := s.store.Forget(ctx, c.ID); err != nil {
 		return err
 	}
@@ -107,46 +82,8 @@ func (s *Service) forget(ctx context.Context, c store.Calendar) error {
 
 // Credentials has an account be tried again: it signed in or got a password.
 func (s *Service) Credentials(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if a, ok := s.accounts[id]; ok {
-		a.look()
-	}
-	for _, o := range s.calendar {
-		if o.kind == calendarapi.Online && o.account == id {
-			o.engine.Kick()
-		}
-	}
-}
-
-// follow looks for the calendars of an account now and then.
-func (s *Service) follow(a *online) {
-	ctx := a.life
-	go func() {
-		defer close(a.done)
-		for failures := 0; ; {
-			wait := pollLists
-			err := s.list(ctx, a.Account)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				failures++
-				wait = retry().Delay(failures)
-				if failures == 1 {
-					s.log(err)
-				}
-			} else {
-				failures = 0
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-a.kick:
-			case <-s.cfg.After(wait):
-			}
-		}
-	}()
+	s.followed.Look(id)
+	s.keeper.KickAccount(id)
 }
 
 // list has the calendars of an account be those its server lists.
@@ -155,7 +92,7 @@ func (s *Service) list(ctx context.Context, a Account) error {
 	if err != nil {
 		return err
 	}
-	release, err := s.begin(ctx)
+	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return err
 	}
@@ -194,7 +131,7 @@ func (s *Service) list(ctx context.Context, a Account) error {
 		if c.Account != a.ID || c.Kind != calendarapi.Online || slices.ContainsFunc(listed, func(col source.Collection) bool { return col.Place == c.Place }) {
 			continue
 		}
-		if o, err := s.opened(c.ID); err == nil && o.waiting > 0 {
+		if at, ok := s.keeper.Standing(c.ID); ok && at.Waiting > 0 {
 			continue
 		}
 		if err := s.forget(ctx, c); err != nil {

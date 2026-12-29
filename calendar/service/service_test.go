@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/itemsync/remote"
 )
 
 // rules take one side whole, or none.
@@ -927,7 +928,7 @@ func (s *server) Collections(context.Context) ([]source.Collection, error) {
 }
 
 func (s *server) Remote(place string) itemsync.Remote {
-	return source.Late(func(context.Context) (itemsync.Remote, error) {
+	return remote.Late(func(context.Context) (itemsync.Remote, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.remotes[place], s.fails

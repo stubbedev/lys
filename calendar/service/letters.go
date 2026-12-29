@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
 
 // Letter is a message of a calendar to people.
@@ -121,7 +122,7 @@ func (s *Service) post() {
 		}
 		if err != nil {
 			s.log(err)
-			wait = firstWait
+			wait = keeper.Retry().Initial
 		}
 		if wait == 0 {
 			continue
@@ -142,10 +143,10 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 		return 0, err
 	}
 	if !ok {
-		return never, nil
+		return keeper.Never, nil
 	}
 	if wait := next.Due.Sub(s.clock.Now()); wait > 0 {
-		return min(wait, lastWait), nil
+		return min(wait, keeper.Retry().Max), nil
 	}
 	if ok, err := s.store.TryLetter(ctx, next.ID); err != nil || !ok {
 		return 0, err
@@ -160,7 +161,7 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 	}
 	if err != nil {
 		s.tellCalendars()
-		return 0, s.store.LetterFailed(ctx, next.ID, s.clock.Now().Add(retry().Delay(next.Attempts+1)), err.Error())
+		return 0, s.store.LetterFailed(ctx, next.ID, s.clock.Now().Add(keeper.Retry().Delay(next.Attempts+1)), err.Error())
 	}
 	if next.Failure != "" {
 		s.tellCalendars()

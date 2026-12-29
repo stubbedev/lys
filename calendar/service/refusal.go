@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
 
 // refusal is err as the clients of the service know it.
@@ -22,6 +23,7 @@ func refusal(err error) error {
 		is error
 		as *dbusx.NamedError
 	}{
+		{keeper.ErrNotKept, calendarapi.ErrNoSuchCalendar},
 		{store.ErrNoCalendar, calendarapi.ErrNoSuchCalendar},
 		{ical.ErrNoCalendar, calendarapi.ErrNoCalendar},
 		{ical.ErrScope, calendarapi.ErrScope},

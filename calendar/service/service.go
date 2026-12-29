@@ -15,9 +15,12 @@ import (
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/calendar/store"
-	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/keeper"
+	"github.com/stubbedev/lys/lib/itemsync/remote"
+	"github.com/stubbedev/lys/lib/itemsync/vdir"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/undolog"
 )
 
@@ -90,18 +93,16 @@ type Config struct {
 // product is who made a calendar (PRODID).
 const product = "-//lys//lys-calendar//EN"
 
-// How often to look for what changed where nothing tells, and how long to wait
-// after a failure.
+// How often to look for what changed where nothing tells.
 const (
-	never     = 100 * 366 * 24 * time.Hour
-	pollWeb   = time.Hour
-	pollLists = 6 * time.Hour
-	pollDAV   = 15 * time.Minute
-	firstWait = 10 * time.Second
-	lastWait  = time.Hour
+	pollWeb = time.Hour
+	pollDAV = 15 * time.Minute
 )
 
-func retry() backoff.Exponential { return backoff.Exponential{Initial: firstWait, Max: lastWait} }
+// icsFiles are those of a calendar that is a folder.
+func icsFiles() vdir.Files {
+	return vdir.Files{Type: mediatype.Calendar, Extensions: []string{ical.Extension}}
+}
 
 // Service keeps the calendars.
 type Service struct {
@@ -117,47 +118,25 @@ type Service struct {
 	woken chan struct{}
 	posts chan struct{}
 
-	// changing has room for the one change that is made at a time.
-	changing chan struct{}
+	turns    keeper.Turns
 	undoing  undolog.Log[calendarapi.Token]
+	keeper   *keeper.Keeper[calendarapi.CalendarID]
+	followed keeper.Accounts
 
 	mu       sync.Mutex
-	calendar map[calendarapi.CalendarID]*open
-	accounts map[string]*online
+	accounts map[string]Account
 	people   []ical.Person
 	// removing are the calendars whose removal can be undone.
 	removing map[calendarapi.CalendarID]bool
 	news     news
 }
 
-// open is a calendar that is synced.
-type open struct {
-	kind    calendarapi.Kind
-	account string
-	engine  *itemsync.Engine
-	stop    context.CancelFunc
-	done    chan struct{}
-
-	state   calendarapi.State
-	failure string
-	waiting int32
-}
-
-// online is an account whose calendars are looked for.
-type online struct {
-	Account
-	kick chan struct{}
-	life context.Context
-	stop context.CancelFunc
-	done chan struct{}
-}
-
 // New opens the calendars of cfg's store and keeps them until Close.
 func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, loop: make(chan func()), woken: make(chan struct{}, 1), posts: make(chan struct{}, 1),
-		calendar: map[calendarapi.CalendarID]*open{}, accounts: map[string]*online{}, news: news{entries: map[calendarapi.CalendarID]bool{}},
-		changing: make(chan struct{}, 1), removing: map[calendarapi.CalendarID]bool{},
+		accounts: map[string]Account{}, news: news{entries: map[calendarapi.CalendarID]bool{}},
+		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Log: cfg.Log}, removing: map[calendarapi.CalendarID]bool{},
 	}
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))
 	clock, err := cfg.Clock(func(fn func()) {
@@ -171,6 +150,9 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		return nil, err
 	}
 	s.clock = clock
+	s.keeper = keeper.New(s.life, keeper.Config[calendarapi.CalendarID]{
+		Rules: cfg.Rules, Events: follower{s}, NewID: cfg.NewID, Now: clock.Now, After: cfg.After, NeedsSignIn: cfg.NeedsSignIn, Log: cfg.Log,
+	})
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -206,32 +188,12 @@ func (s *Service) log(err error) {
 	}
 }
 
-// begin waits for its turn to change something, which release ends.
-func (s *Service) begin(ctx context.Context) (release func(), err error) {
-	select {
-	case s.changing <- struct{}{}:
-		return func() { <-s.changing }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
 // Close stops the syncing. The store stays open.
 func (s *Service) Close() error {
 	s.end()
 	err := s.clock.Close()
-	s.mu.Lock()
-	var waits []chan struct{}
-	for _, c := range s.calendar {
-		waits = append(waits, c.done)
-	}
-	for _, a := range s.accounts {
-		waits = append(waits, a.done)
-	}
-	s.mu.Unlock()
-	for _, done := range waits {
-		<-done
-	}
+	s.keeper.Close()
+	s.followed.Stop()
 	s.work.Wait()
 	return err
 }
@@ -270,9 +232,9 @@ func nextOrder(all []store.Calendar) int32 {
 func (s *Service) remote(c store.Calendar) (itemsync.Remote, time.Duration, error) {
 	switch c.Kind {
 	case calendarapi.Local:
-		return source.Local{}, never, nil
+		return remote.Local{}, keeper.Never, nil
 	case calendarapi.Folder:
-		return source.NewFolder(c.Place), never, nil
+		return vdir.New(c.Place, icsFiles()), keeper.Never, nil
 	case calendarapi.Subscription:
 		u, err := source.ParseAddress(c.Place)
 		if err != nil {
@@ -281,7 +243,7 @@ func (s *Service) remote(c store.Calendar) (itemsync.Remote, time.Duration, erro
 		web, err := source.NewWeb(u, s.cfg.HTTP)
 		return web, pollWeb, err
 	case calendarapi.Online:
-		return source.Late(func(context.Context) (itemsync.Remote, error) {
+		return remote.Late(func(context.Context) (itemsync.Remote, error) {
 			server, err := s.server(c.Account)
 			if err != nil {
 				return nil, err
@@ -299,169 +261,63 @@ func (s *Service) open(ctx context.Context, c store.Calendar) error {
 	if err != nil {
 		return err
 	}
-	remote, poll, err := s.remote(c)
+	from, poll, err := s.remote(c)
 	if err != nil {
 		return err
 	}
-	engine, err := itemsync.New(itemsync.Config{
-		Remote: remote, Store: items, Rules: s.cfg.Rules, Events: follower{s, c.ID}, NewID: s.cfg.NewID, Now: s.clock.Now, After: s.cfg.After, Retry: retry(),
-	})
-	if err != nil {
-		return err
+	kept := keeper.Collection{Items: items, Remote: from, Poll: poll, Account: c.Account, Alone: c.Kind == calendarapi.Local}
+	if f, ok := from.(vdir.Folder); ok {
+		kept.Watch = f.Watch
 	}
-	life, stop := context.WithCancel(s.life)
-	o := &open{kind: c.Kind, account: c.Account, engine: engine, stop: stop, done: make(chan struct{}), state: calendarapi.Syncing}
-	if c.Kind == calendarapi.Local {
-		o.state = calendarapi.Ready
-	}
-	s.mu.Lock()
-	s.calendar[c.ID] = o
-	s.mu.Unlock()
-	var running sync.WaitGroup
-	running.Go(func() { _ = engine.Run(life, poll) })
-	if c.Kind == calendarapi.Folder {
-		running.Go(func() { s.watch(life, source.NewFolder(c.Place), engine) })
-	}
-	go func() {
-		defer close(o.done)
-		running.Wait()
-	}()
-	return nil
+	return s.keeper.Open(c.ID, kept)
 }
 
-// watch has a folder be read when its files change. One that cannot be watched
-// is tried again.
-func (s *Service) watch(ctx context.Context, f source.Folder, engine *itemsync.Engine) {
-	for failures := 1; ; failures++ {
-		err := f.Watch(ctx, func() { failures = 1; engine.Kick() })
-		if ctx.Err() != nil {
-			return
-		}
-		if failures == 1 {
-			s.log(err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-s.cfg.After(retry().Delay(failures)):
-			engine.Kick()
-		}
-	}
-}
+// follower hears what became of the calendars. It implements keeper.Events.
+type follower struct{ s *Service }
 
-// shut stops syncing a calendar.
-func (s *Service) shut(id calendarapi.CalendarID) {
-	s.mu.Lock()
-	o := s.calendar[id]
-	delete(s.calendar, id)
-	s.mu.Unlock()
-	if o != nil {
-		o.stop()
-		<-o.done
-	}
-}
+// Changed implements keeper.Events.
+func (f follower) Changed(id calendarapi.CalendarID) { f.s.tellEntries(id) }
 
-// opened is a calendar as it stands.
-func (s *Service) opened(id calendarapi.CalendarID) (open, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	o, ok := s.calendar[id]
-	if !ok {
-		return open{}, calendarapi.ErrNoSuchCalendar.Errorf("no such calendar: %q", id)
-	}
-	return *o, nil
-}
+// Stands implements keeper.Events.
+func (f follower) Stands(calendarapi.CalendarID) { f.s.tellCalendars() }
 
-// follower hears what the engine of a calendar did. It implements
-// itemsync.Events.
-type follower struct {
-	s  *Service
-	id calendarapi.CalendarID
-}
-
-// Changed implements itemsync.Events.
-func (f follower) Changed([]itemsync.ID) { f.s.tellEntries(f.id) }
-
-// Conflicted implements itemsync.Events.
-func (f follower) Conflicted(conflicts []itemsync.Conflict) {
-	kinds := map[itemsync.ConflictKind]calendarapi.ProblemKind{
-		itemsync.Copied: calendarapi.Copied, itemsync.Revived: calendarapi.Revived, itemsync.Restored: calendarapi.Restored,
+// Conflicted implements keeper.Events.
+func (f follower) Conflicted(id calendarapi.CalendarID, kept []keeper.Conflict) {
+	items := make([]itemsync.ID, len(kept))
+	for i, c := range kept {
+		items[i] = c.Item
 	}
-	items := make([]itemsync.ID, len(conflicts))
-	for i, c := range conflicts {
-		items[i] = c.ID
-	}
-	entries, err := f.s.store.InItems(f.s.life, f.id, items)
+	entries, err := f.s.store.InItems(f.s.life, id, items)
 	if err != nil {
 		f.s.log(err)
 	}
-	for _, c := range conflicts {
-		p := store.Problem{Kind: kinds[c.Kind], Calendar: f.id, Item: c.ID, Copy: c.Copy, At: f.s.clock.Now()}
-		if at := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Item == c.ID }); at >= 0 {
+	for _, c := range kept {
+		p := store.Problem{Kind: c.Kind, Calendar: id, Item: c.Item, Copy: c.Copy, At: f.s.clock.Now()}
+		if at := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Item == c.Item }); at >= 0 {
 			p.Summary = entries[at].Series.Entry.Summary
 		}
 		if err := f.s.store.AddProblem(f.s.life, p); err != nil {
 			f.s.log(err)
 		}
 	}
-	f.s.tellEntries(f.id)
+	f.s.tellEntries(id)
 }
 
-// Synced implements itemsync.Events.
-func (f follower) Synced(err error) {
-	s := f.s
-	waiting, refusedErr := s.sort(f.id)
-	if refusedErr != nil {
-		s.log(refusedErr)
-	}
-	state, failure := calendarapi.Ready, ""
-	switch {
-	case err == nil:
-	case s.cfg.NeedsSignIn(err):
-		state, failure = calendarapi.SignIn, err.Error()
-	default:
-		state, failure = calendarapi.Offline, err.Error()
-	}
-	s.mu.Lock()
-	o := s.calendar[f.id]
-	changed := o != nil && (o.state != state || o.failure != failure || o.waiting != waiting)
-	if changed {
-		o.state, o.failure, o.waiting = state, failure, waiting
-	}
-	s.mu.Unlock()
-	if changed {
-		s.tellCalendars()
-	}
-}
-
-// sort counts the changes of a calendar that wait, and has those its server
-// refused be problems.
-func (s *Service) sort(id calendarapi.CalendarID) (waiting int32, err error) {
-	c, err := s.opened(id)
-	if err != nil {
-		return 0, nil
-	}
-	edits, err := c.engine.Edits(s.life)
-	if err != nil {
-		return 0, err
-	}
+// Refused implements keeper.Events.
+func (f follower) Refused(id calendarapi.CalendarID, changes []itemsync.Record) error {
 	var refused []store.Problem
-	for _, r := range edits {
-		if r.Edit.State != itemsync.Refused {
-			waiting++
-			continue
-		}
+	for _, r := range changes {
 		content := r.Edit.Content
 		if content == nil && r.Base != nil {
 			content = &r.Base.Content
 		}
-		refused = append(refused, store.Problem{Item: r.ID, Said: r.Edit.Failure, Summary: s.summary(content), At: s.clock.Now()})
+		refused = append(refused, store.Problem{Item: r.ID, Said: r.Edit.Failure, Summary: f.s.summary(content), At: f.s.clock.Now()})
 	}
-	changed, err := s.store.SetRefused(s.life, id, refused)
+	changed, err := f.s.store.SetRefused(f.s.life, id, refused)
 	if changed {
-		s.tellEntries(id)
+		f.s.tellEntries(id)
 	}
-	return waiting, err
+	return err
 }
 
 // summary is what content is called, "" for what does not read.

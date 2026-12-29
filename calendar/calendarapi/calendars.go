@@ -3,37 +3,35 @@ package calendarapi
 import (
 	"context"
 	"time"
+
+	"github.com/stubbedev/lys/lib/itemsync/standing"
 )
 
 // CalendarID names a calendar for as long as there is one.
 type CalendarID string
 
 // Kind is where a calendar is kept.
-type Kind string
+type Kind = standing.Kind
 
 const (
 	// Local is kept by lys-calendar alone.
-	Local Kind = "local"
+	Local = standing.Local
 	// Folder is a folder of .ics files.
 	Folder Kind = "ics-folder"
 	// Subscription is a file on the web, read now and then.
 	Subscription Kind = "subscription"
 	// Online is on the server of an account.
-	Online Kind = "server"
+	Online = standing.Online
 )
 
 // State is how a calendar stands with where it is kept.
-type State string
+type State = standing.State
 
 const (
-	// Ready is one that holds what it should.
-	Ready State = "up-to-date"
-	// Syncing is one that is being read or sent to.
-	Syncing State = "syncing"
-	// Offline is one that could not be reached and is asked again.
-	Offline State = "offline"
-	// SignIn is one whose account has to sign in first.
-	SignIn State = "sign-in"
+	Ready   = standing.Ready
+	Syncing = standing.Syncing
+	Offline = standing.Offline
+	SignIn  = standing.SignIn
 )
 
 // Look is what the user chose of a calendar: its name, its colour as CSS has
@@ -115,20 +113,15 @@ func (c Client) Sync(ctx context.Context) error {
 	return c.tell(ctx, "sync the calendars", "Sync")
 }
 
-// ProblemKind is what became of a change that did not go as it was made.
-type ProblemKind string
+// ProblemKind is what became of a change that did not go as it was made. Entry
+// is what the kinds call the item.
+type ProblemKind = standing.ProblemKind
 
 const (
-	// Refused is a change the server will not take: Send tries again, and
-	// Discard gives it up.
-	Refused ProblemKind = "rejected"
-	// Copied is an entry both sides changed in ways that exclude each other:
-	// Entry is as the server has it, and Copy as it was changed here.
-	Copied ProblemKind = "kept-both"
-	// Revived is one changed here and deleted elsewhere, which is back.
-	Revived ProblemKind = "revived"
-	// Restored is one deleted here and changed elsewhere, which is back.
-	Restored ProblemKind = "restored"
+	Refused  = standing.Refused
+	Copied   = standing.Copied
+	Revived  = standing.Revived
+	Restored = standing.Restored
 	// Unsent is a message to guests or an organizer that could not be sent yet.
 	Unsent ProblemKind = "unsent"
 )
