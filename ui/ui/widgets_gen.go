@@ -5684,6 +5684,12 @@ func HoverCard(trigger Node, content Node) *HoverCardBuilder {
 	return b
 }
 
+// OnWanted sets the widget's OnWanted field.
+func (b *HoverCardBuilder) OnWanted(fn func()) *HoverCardBuilder {
+	b.do(func(_ *Scope, w *widget.HoverCard) { w.OnWanted = fn })
+	return b
+}
+
 // IconBuilder builds a widget.Icon.
 type IconBuilder struct {
 	base[*widget.Icon, *IconBuilder]
