@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 )
@@ -167,6 +168,11 @@ func (l *live) retire(ctx context.Context) error {
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
+}
+
+// project is the workspace as the library reads it.
+func (l *live) project() library.Project {
+	return library.Project{Root: l.workspace.Root, Trusted: l.trusted.Load()}
 }
 
 func (l *live) scratch() string { return filepath.Join(l.s.deps.Scratch, string(l.id)) }

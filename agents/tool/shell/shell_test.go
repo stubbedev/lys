@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/tooltest"
 )
 
 type host struct {
@@ -32,10 +33,11 @@ func (h *host) Note(text string) { h.notes <- text }
 
 type session struct {
 	*testing.T
-	root  string
-	host  *host
-	tools tool.Set
-	live  strings.Builder
+	root    string
+	host    *host
+	tools   tool.Set
+	allowed tooltest.Consents
+	live    strings.Builder
 }
 
 func open(t *testing.T) *session {
@@ -44,9 +46,9 @@ func open(t *testing.T) *session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &session{T: t, root: root, host: &host{notes: make(chan string, 20)}}
+	s := &session{T: t, root: root, host: &host{notes: make(chan string, 20)}, allowed: tooltest.Consents{}}
 	s.tools, err = Kit(env, time.Now)(t.Context(), tool.Place{
-		Root: root, Scratch: filepath.Join(t.TempDir(), "scratch"), Host: s.host, Trusted: func() bool { return false },
+		Root: root, Scratch: filepath.Join(t.TempDir(), "scratch"), Host: s.host, Trusted: func() bool { return false }, Consents: s.allowed,
 		Environ: []string{"PATH=" + os.Getenv("PATH"), "GIVEN=yes", "CDPATH=/", "PAGER=less"},
 	})
 	if err != nil {
@@ -68,15 +70,20 @@ func (s *session) call(ctx context.Context, name string, a args) (tool.Output, e
 	if err != nil {
 		s.Fatal(err)
 	}
-	data, err := json.Marshal(a)
-	if err != nil {
-		s.Fatal(err)
-	}
-	plan, err := found.Plan(ctx, data)
+	plan, err := found.Plan(ctx, encoded(s.T, a))
 	if err != nil {
 		return tool.Output{}, err
 	}
 	return plan.Run(ctx, func(text string) { s.live.WriteString(text) })
+}
+
+func encoded(t *testing.T, a args) []byte {
+	t.Helper()
+	data, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func (s *session) runs(command, want string) tool.Output {

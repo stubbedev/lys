@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
@@ -38,12 +39,21 @@ type Judge interface {
 	Allow(ctx context.Context, call approval.Call, ask approval.Ask) error
 }
 
+// Library is what the user and their projects wrote for the agents.
+type Library interface {
+	Commands(p library.Project) ([]agentsapi.Command, error)
+	Command(p library.Project, id agentsapi.CommandID) (agentsapi.Command, error)
+	Say(p library.Project, req agentsapi.RunCommand) (string, error)
+}
+
 // Deps is what the service works with.
 type Deps struct {
 	Store  *store.Store
 	Models Models
 	Kit    tool.Kit
 	Judge  Judge
+	// Library has the commands that the user may run.
+	Library Library
 	// Instructions are what a new session in a workspace is told at its
 	// beginning.
 	Instructions func(ctx context.Context, root string, trusted bool) ([]string, error)
@@ -422,6 +432,47 @@ func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.A
 		return agentsapi.Accepted{}, err
 	}
 	return l.prompt(context.WithoutCancel(ctx), req)
+}
+
+// projectOf is the workspace id as the library reads it.
+func (s *Service) projectOf(ctx context.Context, id agentsapi.WorkspaceID) (library.Project, error) {
+	w, err := s.deps.Store.Workspace(ctx, id)
+	return library.Project{Root: w.Root, Trusted: w.Trusted}, err
+}
+
+// Commands implements agentsapi.Commands.
+func (s *Service) Commands(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Command, error) {
+	p, err := s.projectOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.deps.Library.Commands(p)
+	for i := range all {
+		all[i].Text = ""
+	}
+	return all, err
+}
+
+// ReadCommand implements agentsapi.Commands.
+func (s *Service) ReadCommand(ctx context.Context, req agentsapi.ReadCommand) (agentsapi.Command, error) {
+	p, err := s.projectOf(ctx, req.Workspace)
+	if err != nil {
+		return agentsapi.Command{}, err
+	}
+	return s.deps.Library.Command(p, req.Command)
+}
+
+// RunCommand implements agentsapi.Commands.
+func (s *Service) RunCommand(ctx context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	text, err := s.deps.Library.Say(l.project(), req)
+	if err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	return s.Prompt(ctx, agentsapi.Prompt{Session: req.Session, Text: text, Files: req.Files, Run: req.Run})
 }
 
 // Cancel implements agentsapi.Turns.

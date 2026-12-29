@@ -600,6 +600,7 @@
       "agents/agentsock",
       "agents/approval",
       "agents/internal/process",
+      "agents/library",
       "agents/models",
       "agents/prompt",
       "agents/session",
@@ -611,6 +612,7 @@
       "agents/tool/mcpserver",
       "agents/tool/memory",
       "agents/tool/shell",
+      "agents/tool/skill",
       "agents/tool/web",
       "desktop/config",
       "lib/dbusx",
@@ -725,6 +727,35 @@
       "testing"
     ]
   },
+  "agents/library": {
+    "imports": [
+      "agents/agentsapi",
+      "lib/frontmatter",
+      "lib/xdg"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "go.yaml.in/yaml/v3",
+      "golang.org/x/sys/unix",
+      "io/fs",
+      "maps",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
   "agents/model": {
     "imports": [
       "agents/agentsapi",
@@ -832,6 +863,7 @@
       "agents/approval",
       "agents/checkpoint",
       "agents/internal/secret",
+      "agents/library",
       "agents/model",
       "agents/prompt",
       "agents/store",
@@ -1031,6 +1063,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/tool/tooltest",
       "ctl/op",
       "lib/testhome"
     ],
@@ -1082,6 +1115,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/tool/tooltest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -1129,6 +1163,8 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/steer",
+      "agents/library",
       "agents/tool",
       "agents/tool/files",
       "ctl/op",
@@ -1158,6 +1194,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/tool/tooltest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -1166,6 +1203,48 @@
       "maps",
       "math/rand/v2",
       "syscall",
+      "testing"
+    ]
+  },
+  "agents/tool/skill": {
+    "imports": [
+      "agents/internal/locale",
+      "agents/library",
+      "agents/tool",
+      "agents/tool/files",
+      "ctl/op",
+      "desktop/i18n",
+      "lib/xdg",
+      "mcp"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "path/filepath",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "os",
+      "testing"
+    ]
+  },
+  "agents/tool/tooltest": {
+    "imports": [
+      "agents/tool"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

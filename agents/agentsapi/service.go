@@ -90,6 +90,52 @@ type Accepted struct {
 	Queued bool `json:"queued,omitempty"`
 }
 
+// CommandID names a command: whose it is, a colon and its name.
+type CommandID string
+
+// The beginnings of the ids of commands: those of the user, those of the
+// project and the skills of both.
+const (
+	CommandOfUser    = "user:"
+	CommandOfProject = "project:"
+	CommandOfSkill   = "skill:"
+)
+
+// Command is a prompt that the user or a project wrote beforehand, or a
+// skill, to be run by its name.
+type Command struct {
+	ID          CommandID `json:"id"`
+	Description string    `json:"description,omitempty"`
+	// Hint tells which arguments it takes.
+	Hint string `json:"hint,omitempty"`
+	// Values are the names of what it has to be given, in order.
+	Values []string `json:"values,omitempty"`
+	// Path is the file it is in, and Text what it says, which a list of
+	// commands leaves out.
+	Path string `json:"path"`
+	Text string `json:"text,omitempty"`
+	// Problem is why it cannot be run, "" when it can.
+	Problem string `json:"problem,omitempty"`
+}
+
+// ReadCommand names a command of a workspace.
+type ReadCommand struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Command   CommandID   `json:"command"`
+}
+
+// RunCommand asks for a prompt made of a command.
+type RunCommand struct {
+	Session SessionID `json:"session"`
+	Command CommandID `json:"command"`
+	// Arguments are what the user typed after its name, and Values what they
+	// gave for some of its values by their names.
+	Arguments string            `json:"arguments,omitempty"`
+	Values    map[string]string `json:"values,omitempty"`
+	Files     []File            `json:"files,omitempty"`
+	Run       RunID             `json:"run,omitempty"`
+}
+
 // Compact asks for the history of a session to be summed up for the model.
 type Compact struct {
 	Session SessionID `json:"session"`
@@ -267,6 +313,17 @@ type Turns interface {
 	StopJob(ctx context.Context, req StopJob) (None, error)
 }
 
+// Commands runs what the user and, in a trusted workspace, its project wrote
+// for the agents.
+type Commands interface {
+	// Commands lists them, and those that cannot be run with why.
+	Commands(ctx context.Context, id WorkspaceID) ([]Command, error)
+	ReadCommand(ctx context.Context, req ReadCommand) (Command, error)
+	// RunCommand is Prompt with the text of a command. One that lacks a
+	// value is refused, and the error names it.
+	RunCommand(ctx context.Context, req RunCommand) (Accepted, error)
+}
+
 // Rewinds takes sessions back to an earlier prompt.
 type Rewinds interface {
 	LookBack(ctx context.Context, req LookBack) (Past, error)
@@ -301,6 +358,7 @@ type Service interface {
 	Workspaces
 	Sessions
 	Turns
+	Commands
 	Rewinds
 	Asks
 	Events

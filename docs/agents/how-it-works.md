@@ -59,6 +59,42 @@ problems of a file, for definitions and for uses, and can rename a name everywhe
 A server may run programs that the project names, so it starts only in a trusted
 project, and you are asked before.
 
+## Skills and commands
+
+A skill is a directory with a `SKILL.md` that tells how a kind of task is done, and
+files beside it. The model sees the names and descriptions of the skills when a
+session begins, and opens one when it fits. A command is a Markdown file whose text is
+said as your prompt when you run it. You can run a skill like a command.
+
+| Looked for in | Whose |
+| --- | --- |
+| `$XDG_CONFIG_HOME/lys-agents`, `~/.agents`, `~/.claude` | yours |
+| `.agents`, `.claude` in the project | the project's, once you trust it |
+
+They are below `skills/<name>/SKILL.md` and `commands/<path>.md` there. Of two skills
+with one name the first in this order counts, so a project cannot take the place of
+yours. Commands are told apart as `user:git:commit` and `project:git:commit`, skills are
+`skill:<name>`. A file of a project that is a link out of it is not read.
+
+Both begin with front matter:
+
+| Setting | Of | What it does |
+| --- | --- | --- |
+| `description` | both | Says what it is for. A skill needs it |
+| `argument-hint` | both | Shows which arguments it takes |
+| `name` | skills | Must be the name of the directory if it is given |
+| `disable-model-invocation` | skills | `true` keeps it for you: the model is not offered it |
+| `user-invocable` | skills | `false` keeps it for the model: it is no command |
+
+In a command `$ARGUMENTS` stands for all you typed after its name. Other names in
+capitals, as `$ISSUE`, take a word each in their order, and the last one takes what is
+left. Arguments that nothing stands for are added at the end. Shell commands in the text
+are not run.
+
+A skill allows nothing: what it has the model run is approved as usual. When a command
+runs a file of a skill that the project brings, you are asked again whenever a file of
+that skill is new or changed, also if you allowed the command for good.
+
 ## Notes
 
 The model keeps notes for later sessions, of one project or of all. You are asked

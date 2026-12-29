@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -32,17 +33,6 @@ type host struct {
 
 func (h *host) Blind() bool      { return false }
 func (h *host) Note(text string) { h.notes = append(h.notes, text) }
-
-type consents map[string]string
-
-func (c consents) Consented(_ context.Context, to, digest string) (bool, error) {
-	return c[to] == digest, nil
-}
-
-func (c consents) Consent(_ context.Context, to, digest string) error {
-	c[to] = digest
-	return nil
-}
 
 // answer is what the servers of the tests answer to a request.
 func answer(method string, params json.RawMessage) (any, error) {
@@ -110,7 +100,7 @@ type user struct {
 	root, config string
 	bin          string
 	trusted      bool
-	consents     consents
+	consents     tooltest.Consents
 	host         *host
 	started      []*program
 	set          tool.Set
@@ -122,7 +112,7 @@ func newUser(t *testing.T) *user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &user{T: t, root: filepath.Join(top, "w"), config: filepath.Join(top, "config", agentsapi.Program, userFile), bin: filepath.Join(top, "bin"), consents: consents{}, host: &host{}}
+	u := &user{T: t, root: filepath.Join(top, "w"), config: filepath.Join(top, "config", agentsapi.Program, userFile), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}}
 	u.write(filepath.Join(u.bin, "serve"), "")
 	u.write(filepath.Join(u.root, "own"), "1")
 	for _, path := range []string{filepath.Join(u.bin, "serve"), filepath.Join(u.root, "own")} {

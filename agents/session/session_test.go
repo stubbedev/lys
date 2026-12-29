@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/checkpoint"
+	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
@@ -121,7 +122,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		t.Fatal(err)
 	}
 	s, err := Open(t.Context(), Deps{
-		Store: db, Models: scripted, Judge: judge{},
+		Store: db, Models: scripted, Judge: judge{}, Library: library.New(func(name string) string { return map[string]string{"HOME": filepath.Join(dir, "home")}[name] }),
 		Kit: func(_ context.Context, place tool.Place) (tool.Set, error) {
 			h.place, h.host = place, place.Host
 			return tool.Set{Tools: slices.Clone(h.tools)}, nil

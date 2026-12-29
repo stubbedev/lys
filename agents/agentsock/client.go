@@ -192,6 +192,21 @@ func (c *Client) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.
 	return ask(ctx, c, compact, req)
 }
 
+// Commands implements agentsapi.Service.
+func (c *Client) Commands(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Command, error) {
+	return ask(ctx, c, commands, id)
+}
+
+// ReadCommand implements agentsapi.Service.
+func (c *Client) ReadCommand(ctx context.Context, req agentsapi.ReadCommand) (agentsapi.Command, error) {
+	return ask(ctx, c, readCommand, req)
+}
+
+// RunCommand implements agentsapi.Service.
+func (c *Client) RunCommand(ctx context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error) {
+	return ask(ctx, c, runCommand, req)
+}
+
 // StopJob implements agentsapi.Service.
 func (c *Client) StopJob(ctx context.Context, req agentsapi.StopJob) (agentsapi.None, error) {
 	return ask(ctx, c, stopJob, req)

@@ -47,3 +47,6 @@ agents-memory-save-global =
     Conserva una nota per le prossime sessioni in ogni progetto:
     { $title }
     { $content }
+agents-skill = Apri la skill { $skill }
+agents-skill-file = Leggi { $file } della skill { $skill }
+agents-skill-script = Esegue file della skill { $skill } del progetto, che sono nuovi o modificati.

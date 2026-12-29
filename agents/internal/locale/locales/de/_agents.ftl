@@ -47,3 +47,6 @@ agents-memory-save-global =
     Eine Notiz für spätere Sitzungen in jedem Projekt behalten:
     { $title }
     { $content }
+agents-skill = Den Skill { $skill } öffnen
+agents-skill-file = { $file } des Skills { $skill } lesen
+agents-skill-script = Er führt Dateien des Skills { $skill } des Projekts aus, die neu oder geändert sind.

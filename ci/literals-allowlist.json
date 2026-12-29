@@ -131,6 +131,7 @@
   "power": {"packages": ["desktop/config", "wm/internal/session"], "reason": "the bar module, the search source and a message to the holder of the session of lys-wm"},
   "preparing": {"packages": ["desktop/config", "shell/service/treeman"], "reason": "the icon of a worktree and its state in treeman's output"},
   "prompt": {"packages": ["login/internal/dm"], "reason": "an event of the login daemon, not what the user says to an agent"},
+  "project:": {"packages": ["shell/service/launcher/search"], "reason": "the id of a row of the launcher, not a command of the agents"},
   "quick-look": {"packages": ["shell/shell/quicklook"], "reason": "a CSS class and an action of a notification"},
   "read": {"packages": ["agents/tool/files", "agents/tool/memory", "agents/tool/shell", "ctl/ops/mail"], "reason": "the state of a mail, a tool of the agents with the rule it is judged by, and an action on one of their jobs, on one of their notes too"},
   "ready": {"packages": ["desktop/config", "shell/service/treeman", "wm/cmd/lys-wm"], "reason": "the icon of a worktree, its state in treeman's output and a state of the upgrade of lys-wm"},

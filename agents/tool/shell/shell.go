@@ -78,7 +78,7 @@ func (s *shell) command() tool.Tool {
 		Name: ruleShell, Description: "Run a command. The directory and the exported variables stay for the next one; nothing else of the shell does. " +
 			"What it leaves running is ended with it, unless it runs in the background. Long output is cut in the middle and kept whole in a file. " +
 			"Simple commands that only read run without asking the user.",
-	}, func(_ context.Context, args commandArgs) (tool.Plan, error) {
+	}, func(ctx context.Context, args commandArgs) (tool.Plan, error) {
 		if strings.TrimSpace(args.Command) == "" {
 			return tool.Plan{}, errors.New("the command is empty")
 		}
@@ -107,13 +107,17 @@ func (s *shell) command() tool.Tool {
 		if from.dir != s.place.Root {
 			action = locale.Text("agents-run-in", command, i18n.Str("dir", files.Shown(s.place.Root, from.dir)))
 		}
-		claims := judge(args.Command, place{Bounds: s.bounds, dir: from.dir, path: process.Variable(from.env, "PATH"), trusted: s.place.Trusted()})
-		return tool.Plan{Action: action, Claims: claims, Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
+		at := place{Bounds: s.bounds, dir: from.dir, path: process.Variable(from.env, "PATH"), trusted: s.place.Trusted()}
+		scripts, err := s.scripts(ctx, args.Command, at)
+		if err != nil {
+			return tool.Plan{}, err
+		}
+		return scripted(tool.Plan{Action: action, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
 				return s.launch(args.Command, from)
 			}
 			return s.run(ctx, args.Command, from, patience, live)
-		}}, nil
+		}}, scripts), nil
 	})
 }
 

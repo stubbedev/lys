@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/session"
@@ -28,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/mcpserver"
 	"github.com/stubbedev/lys/agents/tool/memory"
 	"github.com/stubbedev/lys/agents/tool/shell"
+	"github.com/stubbedev/lys/agents/tool/skill"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -49,11 +51,11 @@ type logger struct{ logf Logf }
 
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
-// Kits are the tools of every session. Those of skills and subagents join
-// them here.
+// Kits are the tools of every session. Those of subagents join them
+// here.
 func Kits(env xdg.Env, notes memory.Store) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -91,6 +93,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
 		Kit:          Kits(env, stored),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
+		Library:      library.New(env),
 		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
 		Checkpoints:  filepath.Join(dir, "checkpoints"),

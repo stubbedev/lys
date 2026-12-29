@@ -136,6 +136,9 @@ var (
 	cancel         = call[agentsapi.SessionID, []agentsapi.Queued]{"cancel", agentsapi.Service.Cancel}
 	clearQueue     = call[agentsapi.SessionID, []agentsapi.Queued]{"clear-queue", agentsapi.Service.ClearQueue}
 	compact        = call[agentsapi.Compact, agentsapi.None]{"compact", agentsapi.Service.Compact}
+	commands       = call[agentsapi.WorkspaceID, []agentsapi.Command]{"commands", agentsapi.Service.Commands}
+	readCommand    = call[agentsapi.ReadCommand, agentsapi.Command]{"read-command", agentsapi.Service.ReadCommand}
+	runCommand     = call[agentsapi.RunCommand, agentsapi.Accepted]{"run-command", agentsapi.Service.RunCommand}
 	lookBack       = call[agentsapi.LookBack, agentsapi.Past]{"look-back", agentsapi.Service.LookBack}
 	rewind         = call[agentsapi.Rewind, agentsapi.Rewound]{"rewind", agentsapi.Service.Rewind}
 	undoRewind     = call[agentsapi.UndoRewind, agentsapi.Rewound]{"undo-rewind", agentsapi.Service.UndoRewind}
@@ -147,7 +150,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession,
-		snapshot, messages, models, prompt, cancel, clearQueue, compact, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
+		snapshot, messages, models, prompt, cancel, clearQueue, compact, commands, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

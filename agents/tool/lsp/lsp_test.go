@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 )
@@ -49,17 +50,6 @@ func (h *host) told() string {
 	text := strings.Join(h.notes, "\n")
 	h.notes = nil
 	return text
-}
-
-type consents map[string]string
-
-func (c consents) Consented(_ context.Context, to, digest string) (bool, error) {
-	return c[to] == digest, nil
-}
-
-func (c consents) Consent(_ context.Context, to, digest string) error {
-	c[to] = digest
-	return nil
 }
 
 // fake is a language server that finds a problem in every line with the word
@@ -140,7 +130,7 @@ type project struct {
 	root, bin string
 	host      *host
 	trusted   bool
-	consents  consents
+	consents  tooltest.Consents
 	answers   map[string]any
 	started   []*fake
 	refuses   error
@@ -156,7 +146,7 @@ func newProject(t *testing.T, held map[string]string) *project {
 	}
 	p := &project{
 		T: t, root: filepath.Join(top, "w"), bin: filepath.Join(top, "bin"), trusted: true,
-		host: &host{seen: map[string]string{}}, consents: consents{}, answers: map[string]any{},
+		host: &host{seen: map[string]string{}}, consents: tooltest.Consents{}, answers: map[string]any{},
 	}
 	for name, text := range held {
 		p.write(name, text)
