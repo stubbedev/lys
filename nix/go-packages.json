@@ -5664,6 +5664,35 @@
       "testing"
     ]
   },
+  "desktop/emoji": {
+    "imports": [
+      "lib/gvariant",
+      "lib/i18n"
+    ],
+    "external": [
+      "bytes",
+      "compress/gzip",
+      "embed",
+      "errors",
+      "fmt",
+      "io",
+      "log",
+      "slices",
+      "strings",
+      "sync",
+      "unicode/utf8"
+    ],
+    "embeds": [
+      "desktop/emoji/data"
+    ],
+    "testImports": [
+      "lib/posixlocale"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
   "desktop/eventwords": {
     "imports": [
       "desktop/i18n",
@@ -8102,6 +8131,24 @@
     "testExternal": [
       "slices",
       "testing"
+    ]
+  },
+  "desktop/shell/iconpicker": {
+    "imports": [
+      "desktop/emoji",
+      "desktop/icons",
+      "desktop/launchermatch",
+      "desktop/resources/symbolic",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "lib/render",
+      "lib/text",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "strings"
     ]
   },
   "desktop/shell/keymap": {
@@ -11032,6 +11079,22 @@
       "sync",
       "testing",
       "time"
+    ]
+  },
+  "lib/gvariant": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testExternal": [
+      "reflect",
+      "strings",
+      "testing"
     ]
   },
   "lib/hexcolor": {
@@ -22160,22 +22223,6 @@
       "testing"
     ]
   },
-  "shell/internal/gvariant": {
-    "imports": [
-      "lib/intconv"
-    ],
-    "external": [
-      "bytes",
-      "encoding/binary",
-      "errors",
-      "fmt"
-    ],
-    "testExternal": [
-      "reflect",
-      "strings",
-      "testing"
-    ]
-  },
   "shell/internal/handoff": {
     "external": [
       "slices",
@@ -22426,8 +22473,8 @@
   },
   "shell/internal/tools/emojigen": {
     "imports": [
-      "lib/intconv",
-      "shell/internal/gvariant"
+      "lib/gvariant",
+      "lib/intconv"
     ],
     "external": [
       "bufio",
@@ -23596,9 +23643,9 @@
       "shell/service/launcher/charnames/names.bin.gz"
     ],
     "testImports": [
+      "desktop/emoji",
       "lib/posixlocale",
-      "lib/testbuild",
-      "shell/service/launcher/modes"
+      "lib/testbuild"
     ],
     "testExternal": [
       "os",
@@ -23628,6 +23675,7 @@
     "imports": [
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/emoji",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/opener",
@@ -23641,14 +23689,12 @@
       "desktop/spawn",
       "desktop/terminal",
       "lib/compositor",
-      "lib/i18n",
       "lib/intconv",
       "lib/lazy",
       "lib/third_party/gomath",
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",
-      "shell/internal/gvariant",
       "shell/service/fileindex",
       "shell/service/launcher",
       "shell/service/launcher/rowranges",
@@ -23658,15 +23704,12 @@
     "external": [
       "bufio",
       "bytes",
-      "compress/gzip",
       "context",
-      "embed",
       "encoding/json",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
       "image",
-      "io",
       "log",
       "math",
       "os",
@@ -23675,13 +23718,9 @@
       "slices",
       "strconv",
       "strings",
-      "sync",
       "time",
       "unicode",
       "unicode/utf8"
-    ],
-    "embeds": [
-      "shell/service/launcher/modes/emojidata"
     ],
     "testImports": [
       "desktop/launchermatch",
@@ -23693,7 +23732,6 @@
       "lib/fileuri",
       "lib/logtest",
       "lib/mediatype",
-      "lib/posixlocale",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
@@ -23707,6 +23745,7 @@
       "maps",
       "net",
       "reflect",
+      "sync",
       "testing"
     ]
   },
@@ -23776,6 +23815,7 @@
       "desktop/config",
       "desktop/daytime",
       "desktop/desktopentry",
+      "desktop/emoji",
       "desktop/feed",
       "desktop/i18n",
       "desktop/i18n/settingslocale",
@@ -25254,6 +25294,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
+      "desktop/emoji",
       "desktop/feed",
       "desktop/fileops",
       "desktop/geo",
@@ -25894,6 +25935,7 @@
     "imports": [
       "desktop/config",
       "desktop/dochelper",
+      "desktop/emoji",
       "desktop/feed",
       "desktop/htmlview",
       "desktop/i18n",

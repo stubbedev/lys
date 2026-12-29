@@ -565,11 +565,8 @@ func (d Doc) Unindent(start, end Pos) (Doc, bool) { return d.shift(start, end, -
 func (d Doc) shift(start, end Pos, by int) (Doc, bool) {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
 	bs := slices.Clone(d.all())
-	last := end.Block
-	for last+1 < len(bs) && bs[last+1].Quotes == bs[end.Block].Quotes && bs[last+1].Depth > bs[end.Block].Depth {
-		last++
-	}
-	for i := start.Block; i <= last; i++ {
+	r := d.Whole(Blocks{From: start.Block, To: end.Block + 1})
+	for i := r.From; i < r.To; i++ {
 		bs[i].Depth = max(bs[i].Depth+by, 0)
 	}
 	out := d.of(nested(bs))
