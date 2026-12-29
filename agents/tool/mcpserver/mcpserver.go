@@ -64,7 +64,7 @@ func Kit(env xdg.Env, start process.Starter, over http.RoundTripper) tool.Kit {
 		for i, one := range named {
 			names[i] = one.name
 		}
-		return tool.Set{Tools: []tool.Tool{s.list(names), s.call(), s.resource()}, Closers: []io.Closer{s}}, nil
+		return tool.Set{Tools: []tool.Tool{s.list(names), s.call(), s.resource()}, Prompts: []tool.Prompts{s}, Closers: []io.Closer{s}}, nil
 	}
 }
 

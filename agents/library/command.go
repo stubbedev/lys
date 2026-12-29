@@ -1,10 +1,8 @@
 package library
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -148,29 +146,13 @@ func (l Library) Say(p Project, req agentsapi.RunCommand) (string, error) {
 	return text, nil
 }
 
-// filled is the text of c with its values: those given by name, and the words
-// of the arguments for the others in order, the last of which gets all that is
-// left.
+// filled is the text of c with its values.
 func filled(c agentsapi.Command, req agentsapi.RunCommand) (string, error) {
-	for _, name := range slices.Sorted(maps.Keys(req.Values)) {
-		if !slices.Contains(c.Values, name) {
-			return "", fmt.Errorf("it takes no value %s", name)
-		}
+	given, left, err := req.Given(c.Values, nil)
+	if err != nil {
+		return "", err
 	}
-	given, left := map[string]string{everything: strings.TrimSpace(req.Arguments)}, strings.TrimSpace(req.Arguments)
-	maps.Copy(given, req.Values)
-	missing := slices.DeleteFunc(slices.Clone(c.Values), func(name string) bool { return strings.TrimSpace(given[name]) != "" })
-	for i, name := range missing {
-		if left == "" {
-			return "", errors.New("it needs " + strings.Join(missing[i:], ", "))
-		}
-		if given[name] = left; i == len(missing)-1 {
-			left = ""
-			break
-		}
-		word := strings.Fields(left)[0]
-		given[name], left = word, strings.TrimSpace(left[len(word):])
-	}
+	given[everything] = strings.TrimSpace(req.Arguments)
 	whole := strings.Contains(c.Text, "$"+everything)
 	text := placeholder.ReplaceAllStringFunc(c.Text, func(found string) string {
 		name := found[1:]

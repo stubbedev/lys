@@ -37,6 +37,9 @@ const (
 	methodCall        = "tools/call"
 	methodResources   = "resources/list"
 	methodRead        = "resources/read"
+	methodPrompts     = "prompts/list"
+	methodPrompt      = "prompts/get"
+	methodNewPrompts  = "notifications/prompts/list_changed"
 	methodElicit      = "elicitation/create"
 )
 
@@ -85,8 +88,41 @@ type client struct {
 
 	mu      sync.Mutex
 	running []*running
-	// tools are nil until they are listed, and when they changed.
-	tools []offered
+
+	tools   listed[offered]
+	prompts listed[prompt]
+	// prompting is a server that has prompts.
+	prompting bool
+}
+
+// listed is a list of a server until the server says that it changed.
+type listed[Item any] struct {
+	mu    sync.Mutex
+	items []Item
+}
+
+func (k *listed[Item]) drop() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.items = nil
+}
+
+// get is the list, which list asks for when none is held.
+func (k *listed[Item]) get(list func() ([]Item, error)) ([]Item, error) {
+	k.mu.Lock()
+	held := k.items
+	k.mu.Unlock()
+	if held != nil {
+		return held, nil
+	}
+	held, err := list()
+	if err != nil {
+		return nil, err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.items = held
+	return held, nil
 }
 
 var _ jsonrpc.Handler = (*client)(nil)
@@ -104,10 +140,11 @@ func (c *client) Request(ctx context.Context, method string, params json.RawMess
 
 // Notified implements jsonrpc.Handler.
 func (c *client) Notified(method string, _ json.RawMessage) {
-	if method == methodNewTools {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.tools = nil
+	switch method {
+	case methodNewTools:
+		c.tools.drop()
+	case methodNewPrompts:
+		c.prompts.drop()
 	}
 }
 
@@ -182,7 +219,10 @@ func (c *client) begin(ctx context.Context) error {
 	ctx, cancel := c.server.soon(ctx)
 	defer cancel()
 	var told struct {
-		Version string `json:"protocolVersion"`
+		Version      string `json:"protocolVersion"`
+		Capabilities struct {
+			Prompts *struct{} `json:"prompts"`
+		} `json:"capabilities"`
 	}
 	if err := c.Call(ctx, methodInitialize, map[string]any{
 		"protocolVersion": mcp.LatestProtocolVersion, "capabilities": map[string]any{"elicitation": struct{}{}}, "clientInfo": map[string]any{"name": agentsapi.Program, "version": "1"},
@@ -192,6 +232,7 @@ func (c *client) begin(ctx context.Context) error {
 	if !mcp.SpeaksProtocolVersion(told.Version) {
 		return fmt.Errorf("it speaks the version %q of the protocol, which is not known", told.Version)
 	}
+	c.prompting = told.Capabilities.Prompts != nil
 	if r, ok := c.link.(*remote); ok {
 		r.speaks(told.Version)
 	}
@@ -239,29 +280,19 @@ func pages[Item any](ctx context.Context, c *client, method string, items func(p
 
 // list are the tools the server offers and the user has not left out.
 func (c *client) list(ctx context.Context) ([]offered, error) {
-	c.mu.Lock()
-	held := c.tools
-	c.mu.Unlock()
-	if held != nil {
-		return held, nil
-	}
-	found, err := pages(ctx, c, methodTools, func(page json.RawMessage) ([]offered, error) {
-		var p struct {
-			Tools []offered `json:"tools"`
+	return c.tools.get(func() ([]offered, error) {
+		found, err := pages(ctx, c, methodTools, func(page json.RawMessage) ([]offered, error) {
+			var p struct {
+				Tools []offered `json:"tools"`
+			}
+			return p.Tools, json.Unmarshal(page, &p)
+		})
+		held := make([]offered, 0, len(found))
+		for _, t := range found {
+			if toolName.MatchString(t.Name) && c.server.offers(t.Name) {
+				held = append(held, t)
+			}
 		}
-		return p.Tools, json.Unmarshal(page, &p)
+		return held, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	held = make([]offered, 0, len(found))
-	for _, t := range found {
-		if toolName.MatchString(t.Name) && c.server.offers(t.Name) {
-			held = append(held, t)
-		}
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.tools = held
-	return held, nil
 }

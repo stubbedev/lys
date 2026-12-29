@@ -422,6 +422,7 @@
       "fmt",
       "maps",
       "slices",
+      "strings",
       "time",
       "unicode/utf8"
     ],
@@ -431,7 +432,6 @@
     ],
     "testExternal": [
       "reflect",
-      "strings",
       "testing"
     ]
   },
@@ -781,7 +781,6 @@
       "go.yaml.in/yaml/v3",
       "golang.org/x/sys/unix",
       "io/fs",
-      "maps",
       "os",
       "path",
       "path/filepath",

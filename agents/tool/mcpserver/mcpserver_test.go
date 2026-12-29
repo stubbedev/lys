@@ -53,7 +53,27 @@ func answer(method string, params json.RawMessage) (any, error) {
 	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
 	switch method {
 	case methodInitialize:
-		return map[string]any{"protocolVersion": mcp.LatestProtocolVersion}, nil
+		return map[string]any{"protocolVersion": mcp.LatestProtocolVersion, "capabilities": map[string]any{"prompts": struct{}{}}}, nil
+	case methodPrompts:
+		if p.Cursor == "" {
+			return map[string]any{"nextCursor": "2", "prompts": []any{map[string]any{"name": "plan", "title": "Plan it", "arguments": []any{
+				map[string]any{"name": "days"}, map[string]any{"name": "city", "required": true},
+			}}}}, nil
+		}
+		return map[string]any{"prompts": []any{map[string]any{"name": "greet", "description": "Says\n\u202ehello"}, map[string]any{"name": "a\nb"}, map[string]any{"name": "empty"}, map[string]any{"name": "long"}}}, nil
+	case methodPrompt:
+		message := func(role string, content any) map[string]any { return map[string]any{"role": role, "content": content} }
+		switch p.Name {
+		case "plan":
+			return map[string]any{"messages": []any{
+				message("user", text("Plan with "+string(p.Arguments))), message("assistant", text("Gladly.")),
+				message("user", map[string]any{"type": "image", "mimeType": mediatype.PNG, "data": []byte("png")}),
+				message("user", map[string]any{"type": "resource", "resource": map[string]any{"uri": "a:b", "text": "held"}}),
+			}}, nil
+		case "long":
+			return map[string]any{"messages": []any{message("user", text(strings.Repeat("l", maxPrompt)))}}, nil
+		}
+		return map[string]any{"messages": []any{}}, nil
 	case methodTools:
 		if p.Cursor == "" {
 			return map[string]any{"nextCursor": "2", "tools": []any{

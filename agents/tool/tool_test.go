@@ -67,6 +67,19 @@ func (j jobs) Stop(id agentsapi.JobID) error {
 	return nil
 }
 
+type prompts agentsapi.CommandID
+
+func (p prompts) Prompts(context.Context) ([]agentsapi.Command, error) {
+	return []agentsapi.Command{{ID: agentsapi.CommandID(p)}}, nil
+}
+
+func (p prompts) Say(_ context.Context, req agentsapi.RunCommand) (Said, error) {
+	if req.Command != agentsapi.CommandID(p) {
+		return Said{}, ErrNoPrompt
+	}
+	return Said{Text: "I say " + string(p)}, nil
+}
+
 type closer func()
 
 func (c closer) Close() error { c(); return nil }
@@ -78,6 +91,7 @@ func TestKitsJoinAndAreClosedTogether(t *testing.T) {
 			return Set{
 				Tools:   []Tool{Define(Spec{Name: name}, func(context.Context, struct{}) (Plan, error) { return Plan{}, nil })},
 				Jobs:    []Jobs{jobs{agentsapi.JobID(name): true}},
+				Prompts: []Prompts{prompts(name)},
 				Closers: []io.Closer{closer(func() { closed = append(closed, name) })},
 			}, err
 		}
@@ -97,6 +111,15 @@ func TestKitsJoinAndAreClosedTogether(t *testing.T) {
 	}
 	if err := set.StopJob("two"); !errors.Is(err, ErrNoJob) {
 		t.Errorf("a job that was stopped: %v", err)
+	}
+	if all, err := set.Commands(t.Context()); err != nil || len(all) != 2 || all[1].ID != "two" {
+		t.Errorf("the prompts are %v, %v", all, err)
+	}
+	if said, err := set.Say(t.Context(), agentsapi.RunCommand{Command: "two"}); err != nil || said.Text != "I say two" {
+		t.Errorf("a prompt says %+v, %v", said, err)
+	}
+	if _, err := set.Say(t.Context(), agentsapi.RunCommand{Command: "three"}); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("no such prompt: %v", err)
 	}
 	if err := set.Close(); err != nil || !slices.Equal(closed, []string{"two", "one"}) {
 		t.Errorf("closed %v, %v", closed, err)

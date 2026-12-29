@@ -1,6 +1,13 @@
 package agentsapi
 
-import "context"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
 
 // None is the answer to a request that has nothing to answer.
 type None struct{}
@@ -97,15 +104,17 @@ type Accepted struct {
 type CommandID string
 
 // The beginnings of the ids of commands: those of the user, those of the
-// project and the skills of both.
+// project, the skills of both and the prompts of the servers of MCP, which go
+// on with the name of the server and a colon.
 const (
 	CommandOfUser    = "user:"
 	CommandOfProject = "project:"
 	CommandOfSkill   = "skill:"
+	CommandOfServer  = "mcp:"
 )
 
-// Command is a prompt that the user or a project wrote beforehand, or a
-// skill, to be run by its name.
+// Command is a prompt that the user, a project or a server of MCP wrote
+// beforehand, or a skill, to be run by its name.
 type Command struct {
 	ID          CommandID `json:"id"`
 	Description string    `json:"description,omitempty"`
@@ -113,9 +122,9 @@ type Command struct {
 	Hint string `json:"hint,omitempty"`
 	// Values are the names of what it has to be given, in order.
 	Values []string `json:"values,omitempty"`
-	// Path is the file it is in, and Text what it says, which a list of
-	// commands leaves out.
-	Path string `json:"path"`
+	// Path is the file it is in, "" for one of a server, and Text what it
+	// says, which a list of commands leaves out.
+	Path string `json:"path,omitempty"`
 	Text string `json:"text,omitempty"`
 	// Problem is why it cannot be run, "" when it can.
 	Problem string `json:"problem,omitempty"`
@@ -137,6 +146,37 @@ type RunCommand struct {
 	Values    map[string]string `json:"values,omitempty"`
 	Files     []File            `json:"files,omitempty"`
 	Run       RunID             `json:"run,omitempty"`
+}
+
+// Given are the values that r has for needed and optional: those given by
+// name, and the words of the arguments for the others in order, the last of
+// which gets all that is left. Left is what nothing took.
+func (r RunCommand) Given(needed, optional []string) (given map[string]string, left string, err error) {
+	names := slices.Concat(needed, optional)
+	for _, name := range slices.Sorted(maps.Keys(r.Values)) {
+		if !slices.Contains(names, name) {
+			return nil, "", fmt.Errorf("it takes no value %s", name)
+		}
+	}
+	given, left = map[string]string{}, strings.TrimSpace(r.Arguments)
+	maps.Copy(given, r.Values)
+	missing := slices.DeleteFunc(names, func(name string) bool { return strings.TrimSpace(given[name]) != "" })
+	for i, name := range missing {
+		if left == "" {
+			unmet := slices.DeleteFunc(missing[i:], func(name string) bool { return !slices.Contains(needed, name) })
+			if len(unmet) > 0 {
+				return nil, "", errors.New("it needs " + strings.Join(unmet, ", "))
+			}
+			break
+		}
+		if given[name] = left; i == len(missing)-1 {
+			left = ""
+			break
+		}
+		word := strings.Fields(left)[0]
+		given[name], left = word, strings.TrimSpace(left[len(word):])
+	}
+	return given, left, nil
 }
 
 // Compact asks for the history of a session to be summed up for the model.
@@ -319,8 +359,13 @@ type Turns interface {
 // Commands runs what the user and, in a trusted workspace, its project wrote
 // for the agents.
 type Commands interface {
-	// Commands lists them, and those that cannot be run with why.
+	// Commands lists those that are files, and those that cannot be run with
+	// why.
 	Commands(ctx context.Context, id WorkspaceID) ([]Command, error)
+	// Prompts lists those of the servers of MCP that the session may use,
+	// which starts them. A server that does not start is one that cannot be
+	// run.
+	Prompts(ctx context.Context, id SessionID) ([]Command, error)
 	ReadCommand(ctx context.Context, req ReadCommand) (Command, error)
 	// RunCommand is Prompt with the text of a command. One that lacks a
 	// value is refused, and the error names it.

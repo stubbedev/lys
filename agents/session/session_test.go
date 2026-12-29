@@ -109,6 +109,7 @@ type harness struct {
 	model   *modeltest.Model
 	id      agentsapi.SessionID
 	tools   []tool.Tool
+	served  []tool.Prompts
 	place   tool.Place
 	host    tool.Host
 	session agentsapi.NewSession
@@ -169,7 +170,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 				return tool.Set{Tools: append(tools, led.Tools...)}, err
 			}
 			h.place, h.host = place, place.Host
-			return tool.Set{Tools: tools}, nil
+			return tool.Set{Tools: tools, Prompts: h.served}, nil
 		},
 		Instructions: func(_ context.Context, in Where, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(in.Root)}, nil

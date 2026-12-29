@@ -52,6 +52,9 @@ type live struct {
 	// asked is when a request last loaded it, under the service's mu.
 	asked time.Time
 
+	// equipping is held while the tools are made, so that they are made once.
+	equipping sync.Mutex
+
 	mu      sync.Mutex
 	view    agentsapi.View
 	setup   *store.Setup
@@ -669,10 +672,26 @@ func (l *live) Blind() bool {
 	return ok && info.Blind
 }
 
-// kit makes the tools and the setup of the session when it has none yet.
-func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
+// say is what the user says by running a command.
+func (l *live) say(ctx context.Context, req agentsapi.RunCommand) (tool.Said, error) {
+	if !strings.HasPrefix(string(req.Command), agentsapi.CommandOfServer) {
+		text, err := l.s.deps.Library.Say(l.project(), req)
+		return tool.Said{Text: text}, err
+	}
+	tools, err := l.equipped(ctx)
+	if err != nil {
+		return tool.Said{}, err
+	}
+	return tools.Say(ctx, req)
+}
+
+// equipped are the tools of the session, which it makes when there are none
+// yet.
+func (l *live) equipped(ctx context.Context) (tool.Set, error) {
+	l.equipping.Lock()
+	defer l.equipping.Unlock()
 	l.mu.Lock()
-	tools, setup := l.tools, l.setup
+	tools := l.tools
 	l.mu.Unlock()
 	if tools == nil {
 		place := tool.Place{
@@ -686,7 +705,7 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 		}
 		made, err := l.s.deps.Kit(ctx, place)
 		if err != nil {
-			return tool.Set{}, store.Setup{}, fmt.Errorf("make the tools of the session: %w", err)
+			return tool.Set{}, fmt.Errorf("make the tools of the session: %w", err)
 		}
 		made.Tools = slices.DeleteFunc(made.Tools, func(t tool.Tool) bool {
 			return l.unattended && t.Spec().AsksUser || !l.has(t.Spec().Name)
@@ -696,8 +715,20 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 		l.tools = tools
 		l.mu.Unlock()
 	}
+	return *tools, nil
+}
+
+// kit makes the tools and the setup of the session when it has none yet.
+func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
+	tools, err := l.equipped(ctx)
+	if err != nil {
+		return tool.Set{}, store.Setup{}, err
+	}
+	l.mu.Lock()
+	setup := l.setup
+	l.mu.Unlock()
 	if setup != nil {
-		return *tools, *setup, nil
+		return tools, *setup, nil
 	}
 	system, err := l.s.deps.Instructions(ctx, Where{l.workspace.Root, l.root()}, l.trusted.Load())
 	if err != nil {
@@ -716,7 +747,7 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 			made.Repeatable = append(made.Repeatable, spec.Name)
 		}
 	}
-	return *tools, made, l.setSetup(ctx, made)
+	return tools, made, l.setSetup(ctx, made)
 }
 
 func (l *live) setSetup(ctx context.Context, setup store.Setup) error {

@@ -147,10 +147,28 @@ type Jobs interface {
 // ErrNoJob is a job that is not running.
 var ErrNoJob = errors.New("no such job is running")
 
+// Prompts are what others than the user wrote for them to say, as commands.
+type Prompts interface {
+	Prompts(ctx context.Context) ([]agentsapi.Command, error)
+	// Say is what the user says by running a command; ErrNoPrompt is one
+	// there is not.
+	Say(ctx context.Context, req agentsapi.RunCommand) (Said, error)
+}
+
+// Said is a prompt as the user sends it.
+type Said struct {
+	Text  string
+	Files []agentsapi.File
+}
+
+// ErrNoPrompt is a command that is none of these prompts.
+var ErrNoPrompt = errors.New("there is no such prompt")
+
 // Set is the tools of one session. Closers end with the session.
 type Set struct {
 	Tools   []Tool
 	Jobs    []Jobs
+	Prompts []Prompts
 	Closers []io.Closer
 	// Wrote are told of each file that a tool of the session wrote.
 	Wrote []func(path string)
@@ -173,6 +191,29 @@ func (s Set) StopJob(id agentsapi.JobID) error {
 		}
 	}
 	return fmt.Errorf("%s: %w", id, ErrNoJob)
+}
+
+// Commands are the prompts of all the tools.
+func (s Set) Commands(ctx context.Context) ([]agentsapi.Command, error) {
+	var all []agentsapi.Command
+	for _, p := range s.Prompts {
+		some, err := p.Prompts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, some...)
+	}
+	return all, nil
+}
+
+// Say is what the user says by running a prompt of any of the tools.
+func (s Set) Say(ctx context.Context, req agentsapi.RunCommand) (Said, error) {
+	for _, p := range s.Prompts {
+		if said, err := p.Say(ctx, req); !errors.Is(err, ErrNoPrompt) {
+			return said, err
+		}
+	}
+	return Said{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no command %q", req.Command)
 }
 
 // Find is the tool called name; its error lists the tools there are.
@@ -209,6 +250,7 @@ func Join(kits ...Kit) Kit {
 			}
 			all.Tools = append(all.Tools, set.Tools...)
 			all.Jobs = append(all.Jobs, set.Jobs...)
+			all.Prompts = append(all.Prompts, set.Prompts...)
 			all.Closers = append(all.Closers, set.Closers...)
 			all.Wrote = append(all.Wrote, set.Wrote...)
 		}

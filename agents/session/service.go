@@ -462,6 +462,19 @@ func (s *Service) Commands(ctx context.Context, id agentsapi.WorkspaceID) ([]age
 	return all, err
 }
 
+// Prompts implements agentsapi.Commands.
+func (s *Service) Prompts(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Command, error) {
+	l, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := l.equipped(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return tools.Commands(ctx)
+}
+
 // ReadCommand implements agentsapi.Commands.
 func (s *Service) ReadCommand(ctx context.Context, req agentsapi.ReadCommand) (agentsapi.Command, error) {
 	p, err := s.projectOf(ctx, req.Workspace)
@@ -477,11 +490,14 @@ func (s *Service) RunCommand(ctx context.Context, req agentsapi.RunCommand) (age
 	if err != nil {
 		return agentsapi.Accepted{}, err
 	}
-	text, err := s.deps.Library.Say(l.project(), req)
+	if err := l.ledByUser(); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	said, err := l.say(ctx, req)
 	if err != nil {
 		return agentsapi.Accepted{}, err
 	}
-	return s.Prompt(ctx, agentsapi.Prompt{Session: req.Session, Text: text, Files: req.Files, Run: req.Run})
+	return s.Prompt(ctx, agentsapi.Prompt{Session: req.Session, Text: said.Text, Files: slices.Concat(req.Files, said.Files), Run: req.Run})
 }
 
 // Cancel implements agentsapi.Turns.

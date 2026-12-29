@@ -82,6 +82,9 @@ A server may ask you something while one of its tools runs. The form names the
 server, and what you answer goes to that server and not to the model. A server that
 wants a password, a key or the number of a card is refused, and you are not asked.
 
+The prompts of the servers are commands that you can run, as `mcp:tickets:triage`. The
+model is told that the server wrote them.
+
 A server that wants you to sign in with a browser is not supported yet.
 
 ## Running it
