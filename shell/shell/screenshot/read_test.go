@@ -14,12 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/qrcode"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -28,11 +26,11 @@ import (
 
 func qrImage(t testing.TB, payload string, size int) image.Image {
 	t.Helper()
-	m, err := qrcode.NewQRCodeWriter().Encode(payload, gozxing.BarcodeFormat_QR_CODE, size, size, nil)
+	img, err := qrcode.Encode(payload, size)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m
+	return img
 }
 
 func onWhite(w, h int, img image.Image, at image.Point) *image.RGBA {
@@ -41,27 +39,6 @@ func onWhite(w, h int, img image.Image, at image.Point) *image.RGBA {
 		draw.Draw(out, image.Rectangle{Min: at, Max: at.Add(img.Bounds().Size())}, img, img.Bounds().Min, draw.Src)
 	}
 	return out
-}
-
-func TestDecodeQRReadsTheFixtureAndNothingElse(t *testing.T) {
-	const payload = "https://example.org/lys?x=1"
-	got, err := DecodeQR(onWhite(400, 300, qrImage(t, payload, 160), image.Pt(120, 70)))
-	if err != nil || got != payload {
-		t.Fatalf("DecodeQR = %q, %v; want %q", got, err, payload)
-	}
-	if _, err := DecodeQR(onWhite(400, 300, nil, image.Point{})); !errors.Is(err, ErrNoCode) {
-		t.Fatalf("an empty region = %v, want ErrNoCode", err)
-	}
-}
-
-func BenchmarkDecodeQR(b *testing.B) {
-	img := onWhite(400, 300, qrImage(b, "https://example.org/lys", 160), image.Pt(120, 70))
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := DecodeQR(img); err != nil {
-			b.Fatal(err)
-		}
-	}
 }
 
 func TestIsURL(t *testing.T) {
@@ -162,7 +139,7 @@ func TestReadQRToastsATranslatedCopyFailureAndNothingOnSuccess(t *testing.T) {
 
 func TestReadQRWithoutACodeCopiesNothing(t *testing.T) {
 	h, rec, notified, _ := readHost(t, onWhite(200, 100, nil, image.Point{}))
-	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadQR); !errors.Is(err, ErrNoCode) || err.Error() != "no code found" {
+	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadQR); !errors.Is(err, qrcode.ErrNoCode) || err.Error() != "no code found" {
 		t.Fatalf("Read = %v, want no code found", err)
 	}
 	if len(rec.copied)+len(*notified) != 0 {
@@ -327,28 +304,5 @@ func TestRecognizeSendsThePictureAndRemovesIt(t *testing.T) {
 	}
 	if _, err := os.Stat(sent); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the sent picture remains at %s: %v", sent, err)
-	}
-}
-
-func TestQRLuminanceMatchesGozxingsOwnForTranslucentPixelsInASubImage(t *testing.T) {
-	big := image.NewRGBA(image.Rect(0, 0, 40, 30))
-	for i := range big.Pix {
-		big.Pix[i] = byte(i*131 + i/7)
-	}
-	for i := 3; i < len(big.Pix); i += 4 {
-		big.Pix[i] = max(big.Pix[i], big.Pix[i-1], big.Pix[i-2], big.Pix[i-3])
-	}
-	sub, ok := big.SubImage(image.Rect(5, 4, 33, 21)).(*image.RGBA)
-	if !ok {
-		t.Fatal("an RGBA sub-image is not an RGBA")
-	}
-	want := gozxing.NewLuminanceSourceFromImage(sub).GetMatrix()
-	got := luminance(sub)
-	if !slices.Equal(got, want) {
-		t.Fatalf("luminance differs from gozxing's: %d bytes, want %d", len(got), len(want))
-	}
-	whole := gozxing.NewLuminanceSourceFromImage(big).GetMatrix()
-	if slices.Equal(got, whole[:len(got)]) {
-		t.Fatal("the sub-image's luminance is the whole image's, not its own")
 	}
 }

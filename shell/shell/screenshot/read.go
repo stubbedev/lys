@@ -3,22 +3,18 @@ package screenshot
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"log"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/qrcode"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -26,12 +22,7 @@ import (
 
 const ocrTimeout = 30 * time.Second
 
-var (
-	// ErrNoCode answers a QR reading of a region that holds no code.
-	ErrNoCode = errors.New("no code found")
-
-	errOCRTimeout = fmt.Errorf("reading the text did not finish within %s", ocrTimeout)
-)
+var errOCRTimeout = fmt.Errorf("reading the text did not finish within %s", ocrTimeout)
 
 // Read lets the user drag a region and reads it: its text, or the QR
 // code in it. Nothing is saved. Text lands on the clipboard and in a
@@ -96,7 +87,7 @@ func (h *Host) recognize(ctx context.Context, img *image.RGBA) (string, error) {
 }
 
 func (h *Host) readCode(img *image.RGBA) (string, error) {
-	payload, err := DecodeQR(img)
+	payload, err := qrcode.Decode(img)
 	if err != nil {
 		return "", err
 	}
@@ -126,39 +117,4 @@ func (h *Host) readCode(img *image.RGBA) (string, error) {
 func IsURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https")
-}
-
-// DecodeQR is the payload of the QR code in img, ErrNoCode when it holds none.
-func DecodeQR(img *image.RGBA) (string, error) {
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	src, err := gozxing.NewPlanarYUVLuminanceSource(luminance(img), w, h, 0, 0, w, h, false)
-	if err != nil {
-		return "", fmt.Errorf("cannot read the region for a QR code: %w", err)
-	}
-	bmp, err := gozxing.NewBinaryBitmap(gozxing.NewHybridBinarizer(src))
-	if err != nil {
-		return "", fmt.Errorf("cannot read the region for a QR code: %w", err)
-	}
-	res, err := qrcode.NewQRCodeReader().Decode(bmp, map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true})
-	if _, missing := errors.AsType[gozxing.NotFoundException](err); missing {
-		return "", ErrNoCode
-	}
-	if err != nil {
-		return "", fmt.Errorf("cannot decode the QR code: %w", err)
-	}
-	return res.GetText(), nil
-}
-
-func luminance(img *image.RGBA) []byte {
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	out := make([]byte, 0, w*h)
-	for y := range h {
-		at := img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y+y)
-		for px := range slices.Chunk(img.Pix[at:at+w*4], 4) {
-			r, g, b, a := uint32(px[0])*0x101, uint32(px[1])*0x101, uint32(px[2])*0x101, uint32(px[3])*0x101
-			lum := (r + 2*g + b) * 255 / (4 * 0xffff)
-			out = append(out, byte((lum*a+(0xffff-a)*255)/0xffff)) //nolint:gosec // a blend of two values at most 255
-		}
-	}
-	return out
 }

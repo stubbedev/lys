@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/qrcode"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 )
 
@@ -72,7 +73,7 @@ func noticesIn(t *testing.T, loc string) {
 	}
 
 	h, _, notified, _ = readHost(t, onWhite(200, 100, nil, image.Point{}))
-	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadQR); !errors.Is(err, ErrNoCode) {
+	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadQR); !errors.Is(err, qrcode.ErrNoCode) {
 		t.Fatalf("Read = %v, want no code found", err)
 	}
 	if len(*notified) != 0 {

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/qrcode"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -220,7 +221,7 @@ func readFailure(err error) string {
 		return shelllocale.T("screenshot-read-blank")
 	case errors.Is(err, dochelper.ErrNotText):
 		return shelllocale.T("screenshot-read-no-text")
-	case errors.Is(err, screenshot.ErrNoCode):
+	case errors.Is(err, qrcode.ErrNoCode):
 		return shelllocale.T("screenshot-read-no-code")
 	}
 	return shelllocale.T("screenshot-read-failed")

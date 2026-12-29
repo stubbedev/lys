@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/desktop/qrcode"
 )
 
 func TestAFailedReadingToastsWhatWentWrong(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAFailedReadingToastsWhatWentWrong(t *testing.T) {
 	}{
 		{fmt.Errorf("read: %w", dochelper.ErrBlank), "screenshot-read-blank"},
 		{dochelper.ErrNotText, "screenshot-read-no-text"},
-		{screenshot.ErrNoCode, "screenshot-read-no-code"},
+		{qrcode.ErrNoCode, "screenshot-read-no-code"},
 		{errors.New("cannot copy the text"), "screenshot-read-failed"},
 	} {
 		want := shelllocale.T(c.id)
