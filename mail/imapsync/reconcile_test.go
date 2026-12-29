@@ -328,9 +328,10 @@ func TestAFirstFetchMakesGoodTheOneCutShortBeforeIt(t *testing.T) {
 	}
 }
 
-// restartedFrom is p in another run of the program, on the store p leaves
-// put back to schema version.
-func (p *puller) restartedFrom(version int) *puller {
+// restartedWithoutModSeqs is p in another run of the program, on the store p
+// leaves, whose folders know no modseq, as one from before first fetches were
+// made good has them once it is migrated.
+func (p *puller) restartedWithoutModSeqs() *puller {
 	p.t.Helper()
 	if err := p.store.Close(); err != nil {
 		p.t.Fatal(err)
@@ -339,7 +340,7 @@ func (p *puller) restartedFrom(version int) *puller {
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	_, err = db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version))
+	_, err = db.Exec("UPDATE folders SET highestmodseq = 0")
 	if err := errors.Join(err, db.Close()); err != nil {
 		p.t.Fatal(err)
 	}
@@ -348,7 +349,6 @@ func (p *puller) restartedFrom(version int) *puller {
 }
 
 func TestAStoreFromBeforeFirstFetchesMadeGoodIsComparedInFullOnce(t *testing.T) {
-	const before = 8
 	for _, s := range servers {
 		t.Run(s.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -364,7 +364,7 @@ func TestAStoreFromBeforeFirstFetchesMadeGoodIsComparedInFullOnce(t *testing.T) 
 				t.Fatal(err)
 			}
 
-			p = p.restartedFrom(before)
+			p = p.restartedWithoutModSeqs()
 			if n := searches(p.pull()); n != 1 {
 				t.Errorf("the first pull listed the uids %d times, want once", n)
 			}
