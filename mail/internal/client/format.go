@@ -47,7 +47,7 @@ var markTools = [...]markTool{
 }
 
 var kindTools = [...]kindTool{
-	{kind: richtext.Heading, icon: headingIcon, tip: "mail-format-heading"},
+	{kind: richtext.Heading2, icon: headingIcon, tip: "mail-format-heading"},
 	{kind: richtext.Bullet, icon: bulletsIcon, tip: "mail-format-bullets"},
 	{kind: richtext.Numbered, icon: numberedIcon, tip: "mail-format-numbered"},
 }

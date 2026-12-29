@@ -353,7 +353,7 @@ func (e *RichEditor) RemovePictures(drop func(richtext.Picture) bool) {
 func richRuns(b richtext.Block, pe []rune, at int) []MarkupRun {
 	runs := make([]MarkupRun, 0, len(b.Spans)+2)
 	base := TextStyle{}
-	if b.Kind == richtext.Heading {
+	if b.Kind == richtext.Heading2 {
 		base = withWeight(TextStyle{Scale: richHeadingScale}, weightBold)
 	}
 	if b.Quotes > 0 {

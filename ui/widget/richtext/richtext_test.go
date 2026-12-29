@@ -110,7 +110,7 @@ func TestALineBreakInAListStartsAnotherItemAndAnEmptyItemLeavesTheList(t *testin
 	if d.Len() != 2 || d.Block(1).Kind != Paragraph || at != (Pos{1, 0}) {
 		t.Errorf("Enter in an empty item makes %+v, caret %+v; want the item a paragraph", d.blocks, at)
 	}
-	h := New(Block{Kind: Heading, Spans: []Span{plain("Title")}})
+	h := New(Block{Kind: Heading2, Spans: []Span{plain("Title")}})
 	h, _ = h.Break(Pos{0, 5}, Pos{0, 5}, Style{})
 	if h.Block(1).Kind != Paragraph {
 		t.Errorf("Enter after a heading starts a %v, want a paragraph", h.Block(1).Kind)
@@ -232,7 +232,7 @@ func TestReplaceLastSwapsTheLastOccurrence(t *testing.T) {
 
 func TestPlainTextWritesListsQuotesAndLinks(t *testing.T) {
 	d := New(
-		Block{Kind: Heading, Spans: []Span{plain("Plan")}},
+		Block{Kind: Heading2, Spans: []Span{plain("Plan")}},
 		Block{Kind: Numbered, Spans: []Span{plain("first")}},
 		Block{Kind: Numbered, Spans: []Span{plain("second")}},
 		Block{Kind: Bullet, Spans: []Span{plain("item")}},
@@ -251,7 +251,7 @@ func TestPlainTextWritesListsQuotesAndLinks(t *testing.T) {
 
 func TestHTMLWritesTheBlocksAndRunsEscaped(t *testing.T) {
 	d := New(
-		Block{Kind: Heading, Spans: []Span{plain("A & B")}},
+		Block{Kind: Heading2, Spans: []Span{plain("A & B")}},
 		Block{Spans: []Span{plain("x  <y>"), marked("b", Bold|Italic), linkedSpan(t, "l", `https://e.example/?a="1"&b=2`)}},
 		Block{},
 		Block{Kind: Bullet, Spans: []Span{plain("one")}},
@@ -267,7 +267,7 @@ func TestHTMLWritesTheBlocksAndRunsEscaped(t *testing.T) {
 
 func TestHTMLReadsBackAsTheDocumentItWasWrittenFrom(t *testing.T) {
 	d := New(
-		Block{Kind: Heading, Spans: []Span{plain("Plan")}},
+		Block{Kind: Heading2, Spans: []Span{plain("Plan")}},
 		Block{Spans: []Span{plain("  two  spaces "), marked("bold", Bold), plain(" and "), {Text: "both", Style: Style{Marks: Italic | Underline, Link: mustLink(t, "example.org")}}}},
 		Block{},
 		Block{Kind: Numbered, Spans: []Span{plain("one")}},
@@ -310,10 +310,10 @@ func TestHTMLFromElsewhereReadsAsItShows(t *testing.T) {
 		Block{Spans: []Span{plain("line")}},
 		Block{},
 		Block{Kind: Bullet, Spans: []Span{plain("a")}},
-		Block{Kind: Bullet, Spans: []Span{plain("nested")}},
+		Block{Kind: Bullet, Depth: 1, Spans: []Span{plain("nested")}},
 		Block{Quotes: 1, Spans: []Span{plain("quoted")}},
 		Block{},
-		Block{Kind: Heading, Spans: []Span{plain("Head")}},
+		Block{Kind: Heading1, Spans: []Span{plain("Head")}},
 		Block{Spans: []Span{plain("not a link")}},
 		Block{Spans: []Span{plain("c1 c2")}},
 		Block{Spans: []Span{plain("  keep")}},

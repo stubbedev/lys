@@ -4,6 +4,8 @@ import (
 	"fmt"
 	stdhtml "html"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -14,17 +16,28 @@ import (
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
-// container is the element a run of blocks of one kind stands in, and
-// the element each of them is.
+// container is the element a list stands in, "" for none, and the element
+// each block is.
 type container struct {
 	group, item string
 }
 
-var containers = [...]container{
-	Paragraph: {item: "div"},
-	Heading:   {item: "h2"},
-	Bullet:    {group: "ul", item: "li"},
-	Numbered:  {group: "ol", item: "li"},
+// containerOf is what blocks of kind k stand in and are.
+func containerOf(k Kind) container {
+	switch k {
+	case Bullet, Task:
+		return container{group: "ul", item: "li"}
+	case Numbered:
+		return container{group: "ol", item: "li"}
+	case Code, Source:
+		return container{item: "pre"}
+	case Table:
+		return container{item: "table"}
+	}
+	if level := k.Level(); level > 0 {
+		return container{item: "h" + strconv.Itoa(level)}
+	}
+	return container{item: "div"}
 }
 
 // markTags are the elements each mark sets its text in, outermost
@@ -32,49 +45,140 @@ var containers = [...]container{
 var markTags = [...]struct {
 	mark Marks
 	tag  string
-}{{Bold, "b"}, {Italic, "i"}, {Underline, "u"}}
+}{{Bold, "b"}, {Italic, "i"}, {Underline, "u"}, {Strike, "s"}, {Monospace, "code"}}
+
+// languageClass is how an element of code names its language.
+const languageClass = "language-"
+
+// The boxes of a task that is open and one that is done, where a page has
+// no form for them.
+const (
+	openBox = "\u2610"
+	doneBox = "\u2611"
+)
 
 // quoteTag opens a quote: marked as one that cites a message, which mail
 // readers fold and colour by, with the bar beside it that they draw.
 const quoteTag = `<blockquote type="cite" style="margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex">`
 
-// HTML is the document as HTML: a div a paragraph, an h2 a heading,
-// list items in a ul or ol and quoted blocks in a blockquote a quote, each
-// run in the b, i and u its marks set it in and the a its link makes it, and
-// a picture an img naming its cid: URL in a div of its own. It
-// holds no other markup, so it is safe as it is, and runs of spaces
-// keep their width.
+// HTML is the document as HTML: a div a paragraph, an h1 to h6 a heading,
+// list items in a ul or ol, one list in the item it stands in, and quoted
+// blocks in a blockquote a quote, each run in the elements its marks set it
+// in and the a its link makes it, and a picture an img naming its cid: URL
+// in a div of its own. It holds no other markup, so it is safe as it is,
+// and runs of spaces keep their width.
 func (d Doc) HTML() string {
-	var s strings.Builder
-	s.WriteString("<html><body>")
-	group, quotes := "", 0
-	within := func(b Block) {
-		c := containers[b.Kind]
-		if group != "" && (c.group != group || b.Quotes != quotes) {
-			s.WriteString("</" + group + ">")
-			group = ""
-		}
-		for ; quotes > b.Quotes; quotes-- {
-			s.WriteString("</blockquote>")
-		}
-		for ; quotes < b.Quotes; quotes++ {
-			s.WriteString(quoteTag)
-		}
-		if c.group != group {
-			s.WriteString("<" + c.group + ">")
-			group = c.group
-		}
-	}
+	w := htmlWriter{}
+	w.s.WriteString("<html><body>")
 	for _, b := range d.all() {
-		within(b)
-		item := containers[b.Kind].item
-		s.WriteString("<" + item + ">")
-		writeInline(&s, b)
-		s.WriteString("</" + item + ">")
+		w.block(b)
 	}
-	within(Block{})
-	s.WriteString("</body></html>")
-	return s.String()
+	w.within(0, 0)
+	w.s.WriteString("</body></html>")
+	return w.s.String()
+}
+
+// htmlWriter writes blocks in the quotes and lists they stand in.
+type htmlWriter struct {
+	s      strings.Builder
+	quotes int
+	// lists are the elements of the lists open, an item open in each.
+	lists []string
+}
+
+// within leaves the lists past depth, and goes in or out to quotes quotes.
+func (w *htmlWriter) within(quotes, depth int) {
+	if quotes != w.quotes {
+		depth = 0
+	}
+	for len(w.lists) > depth {
+		w.s.WriteString("</li></" + w.lists[len(w.lists)-1] + ">")
+		w.lists = w.lists[:len(w.lists)-1]
+	}
+	for ; w.quotes > quotes; w.quotes-- {
+		w.s.WriteString("</blockquote>")
+	}
+	for ; w.quotes < quotes; w.quotes++ {
+		w.s.WriteString(quoteTag)
+	}
+}
+
+func (w *htmlWriter) block(b Block) {
+	c := containerOf(b.Kind)
+	if c.group == "" {
+		w.within(b.Quotes, b.Depth)
+		w.content(b, c.item)
+		return
+	}
+	w.within(b.Quotes, b.Depth+1)
+	if n := len(w.lists); n > b.Depth && w.lists[n-1] != c.group {
+		w.within(b.Quotes, b.Depth)
+	}
+	if len(w.lists) > b.Depth {
+		w.s.WriteString("</li><li>")
+	} else {
+		w.lists = append(w.lists, c.group)
+		w.s.WriteString("<" + c.group)
+		if b.Kind == Numbered && b.Start > 0 {
+			w.s.WriteString(` start="` + strconv.Itoa(b.Start) + `"`)
+		}
+		w.s.WriteString("><li>")
+	}
+	if b.Kind == Task {
+		box := openBox
+		if b.Done {
+			box = doneBox
+		}
+		w.s.WriteString(box + " ")
+	}
+	writeInline(&w.s, b)
+}
+
+// content writes a block that is no list item as the element item.
+func (w *htmlWriter) content(b Block, item string) {
+	switch b.Kind {
+	case Rule:
+		w.s.WriteString("<hr>")
+	case Code, Source:
+		w.s.WriteString("<pre><code")
+		if name, _, _ := strings.Cut(b.Language, " "); name != "" {
+			w.s.WriteString(` class="` + languageClass + stdhtml.EscapeString(name) + `"`)
+		}
+		w.s.WriteString(">\n" + stdhtml.EscapeString(b.Text()) + "</code></pre>")
+	case Table:
+		w.table(b)
+	default:
+		w.s.WriteString("<" + item + ">")
+		writeInline(&w.s, b)
+		w.s.WriteString("</" + item + ">")
+	}
+}
+
+// alignNames are the alignments as a stylesheet names them.
+var alignNames = [...]string{AlignNone: "", AlignLeft: "left", AlignCenter: "center", AlignRight: "right"}
+
+func (w *htmlWriter) table(b Block) {
+	w.s.WriteString("<table>")
+	for i, row := range b.grid() {
+		cell := "td"
+		if i == 0 {
+			cell = "th"
+		}
+		w.s.WriteString("<tr>")
+		for j, spans := range row {
+			w.s.WriteString("<" + cell)
+			if a := b.Columns[j]; a != AlignNone {
+				w.s.WriteString(` style="text-align:` + alignNames[a] + `"`)
+			}
+			w.s.WriteString(">")
+			if len(spans) > 0 {
+				writeInline(&w.s, Block{Spans: spans})
+			}
+			w.s.WriteString("</" + cell + ">")
+		}
+		w.s.WriteString("</tr>")
+	}
+	w.s.WriteString("</table>")
 }
 
 // writeInline writes b's runs, a line break for none, or the picture
@@ -91,7 +195,8 @@ func writeInline(s *strings.Builder, b Block) {
 	text := []rune(b.Text())
 	at := 0
 	for _, group := range linked(b.Spans) {
-		if l := group[0].Style.Link; !l.IsZero() {
+		l := group[0].Style.Link
+		if l.web() {
 			s.WriteString(`<a href="` + stdhtml.EscapeString(l.String()) + `">`)
 		}
 		for _, sp := range group {
@@ -109,7 +214,7 @@ func writeInline(s *strings.Builder, b Block) {
 				}
 			}
 		}
-		if !group[0].Style.Link.IsZero() {
+		if l.web() {
 			s.WriteString("</a>")
 		}
 	}
@@ -127,6 +232,8 @@ const tabSpaces = 4
 func writeText(s *strings.Builder, line []rune, from, to int) {
 	for i := from; i < to; i++ {
 		switch r := line[i]; {
+		case r == LineBreak:
+			s.WriteString("<br>")
 		case r == '\t':
 			s.WriteString(strings.Repeat("&nbsp;", tabSpaces))
 		case r == ' ' && (i == 0 || i == len(line)-1 || line[i-1] == ' '):
@@ -139,11 +246,12 @@ func writeText(s *strings.Builder, line []rune, from, to int) {
 
 // ParseHTML reads HTML as a document, keeping what a document holds:
 // its blocks (a div or p a paragraph, h1 to h6 a heading, a ul's or ol's
-// items list items, a br a line break, each in the blockquotes it lies in),
-// the bold, italic, underlined and linked runs of their text, and the
-// pictures an img names by a cid: URL, by its alt text; every other
-// element gives its text, and what holds no text (scripts, styles,
-// other pictures) or hides itself gives nothing.
+// items list items, one list in the other, a br a line break, hr a rule,
+// code in a pre code, a table with a row of headers a table, each in the
+// blockquotes it lies in), the marked and linked runs of their text, and
+// the pictures an img names by a cid: URL, by its alt text; every other
+// element gives its text, and what holds no text (scripts, styles, other
+// pictures) or hides itself gives nothing.
 func ParseHTML(s string) (Doc, error) {
 	root, err := html.Parse(strings.NewReader(s))
 	if err != nil {
@@ -152,7 +260,30 @@ func ParseHTML(s string) (Doc, error) {
 	r := htmlReader{}
 	r.walk(root, scope{})
 	r.endLine()
+	var numbers numbering
+	for i := range r.blocks {
+		b := r.blocks[i].asTask()
+		if first := len(numbers.at) <= b.Depth || numbers.at[b.Depth] == 0; !first && b.Quotes == numbers.quotes {
+			b.Start = 0
+		}
+		numbers.next(b)
+		r.blocks[i] = b
+	}
 	return New(r.blocks...), nil
+}
+
+// asTask is b as a task where it is a bullet whose text starts with a box.
+func (b Block) asTask() Block {
+	if b.Kind != Bullet || len(b.Spans) == 0 {
+		return b
+	}
+	for _, box := range [...]string{openBox, doneBox} {
+		if text, ok := strings.CutPrefix(b.Spans[0].Text, box); ok {
+			b.Kind, b.Done = Task, box == doneBox
+			b.Spans = slices.Concat([]Span{{Text: strings.TrimLeft(text, " "), Style: b.Spans[0].Style}}, b.Spans[1:])
+		}
+	}
+	return b
 }
 
 // scope is what an element's text sets in: its style, the kind of
@@ -162,12 +293,31 @@ type scope struct {
 	style  Style
 	kind   Kind
 	quotes int
-	pre    bool
-	list   atom.Atom
+	// lists are how many lists it is in, list the innermost, and start the
+	// number that list starts at.
+	lists int
+	start int
+	pre   bool
+	list  atom.Atom
+	// begun reports that the list item it is in has its line: what follows
+	// stands in the item.
+	begun *bool
 }
 
 // block is an empty block of sc.
-func (sc scope) block() Block { return Block{Kind: sc.kind, Quotes: sc.quotes} }
+func (sc scope) block() Block {
+	b := Block{Kind: sc.kind, Quotes: sc.quotes, Depth: sc.lists}
+	if !sc.kind.Item() {
+		return b
+	}
+	if *sc.begun {
+		b.Kind = Paragraph
+		return b
+	}
+	*sc.begun = true
+	b.Depth, b.Start = b.Depth-1, sc.start
+	return b
+}
 
 // htmlReader gathers the blocks of a document as an HTML tree's walk
 // finds them.
@@ -193,11 +343,13 @@ var blockElements = map[atom.Atom]bool{
 	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 }
 
-var headings = map[atom.Atom]bool{atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true}
+var headings = map[atom.Atom]int{atom.H1: 1, atom.H2: 2, atom.H3: 3, atom.H4: 4, atom.H5: 5, atom.H6: 6}
 
 var elementMarks = map[atom.Atom]Marks{
 	atom.B: Bold, atom.Strong: Bold, atom.I: Italic, atom.Em: Italic, atom.Cite: Italic,
 	atom.U: Underline, atom.Ins: Underline,
+	atom.S: Strike, atom.Strike: Strike, atom.Del: Strike,
+	atom.Code: Monospace, atom.Tt: Monospace, atom.Kbd: Monospace, atom.Samp: Monospace,
 }
 
 func (r *htmlReader) walk(n *html.Node, sc scope) {
@@ -229,6 +381,30 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	case atom.Br:
 		r.breakLine(sc)
 		return
+	case atom.Input:
+		if strings.EqualFold(htmlnode.Attribute(n, "type"), "checkbox") {
+			box := openBox
+			if slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "checked" }) {
+				box = doneBox
+			}
+			r.add(box+" ", sc)
+		}
+		return
+	case atom.Hr:
+		r.whole(RuleBlock(), sc)
+		return
+	case atom.Pre:
+		if code := onlyChild(n); code != nil && code.DataAtom == atom.Code {
+			b := bareBlock(Code, []string{strings.TrimSuffix(strings.TrimPrefix(textOf(code), "\n"), "\n")})
+			b.Language = codeLanguage(code)
+			r.whole(b, sc)
+			return
+		}
+	case atom.Table:
+		if b, ok := dataTable(n, sc); ok {
+			r.whole(b, sc)
+			return
+		}
 	case atom.Td, atom.Th:
 		r.space = len(r.line.Spans) > 0
 	}
@@ -237,6 +413,9 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	}
 	if block {
 		r.endLine()
+	}
+	if n.DataAtom == atom.Li && !*sc.begun {
+		r.emit(sc.block())
 	}
 	if n.DataAtom == atom.P {
 		r.gap = true
@@ -252,17 +431,21 @@ func (r *htmlReader) enter(n *html.Node, sc scope) scope {
 			sc.style.Link = l
 		}
 	case a == atom.Ul || a == atom.Ol:
-		sc.list = a
+		sc.list, sc.kind, sc.start = a, Paragraph, 0
+		sc.lists++
+		if n, err := strconv.Atoi(htmlnode.Attribute(n, "start")); err == nil && a == atom.Ol && n > 1 {
+			sc.start = n
+		}
 	case a == atom.Li:
-		sc.kind = Bullet
+		sc.kind, sc.lists, sc.begun = Bullet, max(sc.lists, 1), new(bool)
 		if sc.list == atom.Ol {
 			sc.kind = Numbered
 		}
 	case a == atom.Blockquote:
-		sc.kind, sc.list = Paragraph, 0
+		sc.kind, sc.list, sc.lists = Paragraph, 0, 0
 		sc.quotes++
-	case headings[a] && sc.kind != Bullet && sc.kind != Numbered:
-		sc.kind = Heading
+	case headings[a] > 0 && !sc.kind.Item():
+		sc.kind = HeadingOf(headings[a])
 	case a == atom.Pre:
 		sc.pre = true
 	}
@@ -286,6 +469,8 @@ func cssMarks(style string) Marks {
 			m |= Italic
 		case (prop == "text-decoration" || prop == "text-decoration-line") && strings.Contains(val, "underline"):
 			m |= Underline
+		case (prop == "text-decoration" || prop == "text-decoration-line") && strings.Contains(val, "line-through"):
+			m |= Strike
 		}
 	}
 	return m
@@ -371,7 +556,8 @@ func (r *htmlReader) put(sp Span, sc scope) {
 // emit ends the line as block b, after the empty line a paragraph before it
 // leaves, which lies in the quotes both do.
 func (r *htmlReader) emit(b Block) {
-	if n := len(r.blocks); r.gap && n > 0 {
+	listed := func(b Block) bool { return b.Kind.Item() || b.Depth > 0 }
+	if n := len(r.blocks); r.gap && n > 0 && (!listed(b) || !listed(r.blocks[n-1])) {
 		r.blocks = append(r.blocks, Block{Quotes: min(r.blocks[n-1].Quotes, b.Quotes)})
 	}
 	r.gap = false
@@ -394,4 +580,105 @@ func (r *htmlReader) breakLine(sc scope) {
 		return
 	}
 	r.emit(sc.block())
+}
+
+// whole adds b, a block of an element read whole, where sc stands.
+func (r *htmlReader) whole(b Block, sc scope) {
+	b.Quotes, b.Depth = sc.quotes, sc.lists
+	r.emit(b)
+}
+
+// onlyChild is the one element n holds, nil where it holds more than that
+// and white space.
+func onlyChild(n *html.Node) *html.Node {
+	var only *html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == html.TextNode && strings.TrimSpace(c.Data) == "", c.Type == html.CommentNode:
+		case c.Type == html.ElementNode && only == nil:
+			only = c
+		default:
+			return nil
+		}
+	}
+	return only
+}
+
+// textOf is the text in n as it stands.
+func textOf(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	var s strings.Builder
+	for c := range n.ChildNodes() {
+		s.WriteString(textOf(c))
+	}
+	return s.String()
+}
+
+// codeLanguage is the language the class of an element of code names.
+func codeLanguage(n *html.Node) string {
+	for class := range strings.FieldsSeq(htmlnode.Attribute(n, "class")) {
+		if name, ok := strings.CutPrefix(class, languageClass); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// dataTable reads a table that sets out data: its first row all headers,
+// every row as long and no cell holding a block. A page lays itself out in
+// any other, whose text reads as text.
+func dataTable(n *html.Node, sc scope) (Block, bool) {
+	var rows [][][]Span
+	var columns []Align
+	for row := range n.Descendants() {
+		if row.DataAtom != atom.Tr {
+			if row.Type == html.ElementNode && blockElements[row.DataAtom] {
+				return Block{}, false
+			}
+			continue
+		}
+		var cells [][]Span
+		for cell := range row.ChildNodes() {
+			if cell.DataAtom != atom.Th && cell.DataAtom != atom.Td {
+				continue
+			}
+			if len(rows) == 0 {
+				if cell.DataAtom != atom.Th {
+					return Block{}, false
+				}
+				columns = append(columns, cellAlign(cell))
+			}
+			r := htmlReader{}
+			for c := range cell.ChildNodes() {
+				r.walk(c, scope{style: sc.style})
+			}
+			r.endLine()
+			cells = append(cells, flat(r.blocks))
+		}
+		if len(cells) == 0 || len(cells) != len(columns) {
+			return Block{}, false
+		}
+		rows = append(rows, cells)
+	}
+	if len(rows) == 0 {
+		return Block{}, false
+	}
+	return Block{Kind: Table, Columns: columns}.gridded(rows), true
+}
+
+// cellAlign is how the style of a cell sets its text.
+func cellAlign(n *html.Node) Align {
+	for decl := range strings.SplitSeq(htmlnode.Attribute(n, "style"), ";") {
+		if prop, val, ok := strings.Cut(decl, ":"); ok && strings.EqualFold(strings.TrimSpace(prop), "text-align") {
+			name := strings.ToLower(strings.TrimSpace(val))
+			for _, a := range [...]Align{AlignLeft, AlignCenter, AlignRight} {
+				if alignNames[a] == name {
+					return a
+				}
+			}
+		}
+	}
+	return AlignNone
 }

@@ -9,18 +9,17 @@ import (
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
-// Picture is a picture a document shows on a line of its own: the
-// content id of the message part its pixels are, which an HTML
-// document names it by as a cid: URL, and the name it goes by. The
-// zero Picture is no picture.
-type Picture struct{ id, name string }
+// Picture is a picture a document shows on a line of its own: the address
+// its pixels are at, and the name it goes by. In a message that is a cid:
+// URL naming the part that holds them. The zero Picture is no picture.
+type Picture struct{ url, name string }
 
 // ErrPicture is a picture refused: its content id is not one a cid:
-// URL names as it is.
+// URL names as it is, or no Markdown writes its address.
 var ErrPicture = errors.New("not a content id")
 
-// pictureRune is the one rune a picture is in a document's text.
-const pictureRune = '￼'
+// objectRune is the one rune a picture or a rule is in a document's text.
+const objectRune = '￼'
 
 // contentIDBanned are the characters beside spaces, controls and
 // letters beyond ASCII a content id holds none of: what a header's
@@ -36,36 +35,55 @@ func NewPicture(id, name string) (Picture, error) {
 	}) {
 		return Picture{}, fmt.Errorf("the picture %q: the content id %q: %w", name, id, ErrPicture)
 	}
-	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	name = onOneLine(name)
 	if name == "" {
 		name = id
 	}
-	return Picture{id: id, name: name}, nil
+	return Picture{url: urischeme.CID + id, name: name}, nil
 }
 
-// ID is the picture's content id.
-func (p Picture) ID() string { return p.id }
+func onOneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
+// PictureAt is the picture at the address url, a path beside the document
+// say, named name.
+func PictureAt(url, name string) (Picture, error) {
+	if _, err := LinkTo(url); err != nil {
+		return Picture{}, fmt.Errorf("the picture %q: %w: %w", name, err, ErrPicture)
+	}
+	return Picture{url: url, name: onOneLine(name)}, nil
+}
+
+// ID is the picture's content id, "" for a picture at any other address.
+func (p Picture) ID() string {
+	id, ok := strings.CutPrefix(p.url, urischeme.CID)
+	if !ok {
+		return ""
+	}
+	return id
+}
 
 // Name is the name the picture goes by.
 func (p Picture) Name() string { return p.name }
 
 // IsZero reports no picture.
-func (p Picture) IsZero() bool { return p.id == "" }
+func (p Picture) IsZero() bool { return p.url == "" }
 
-// URL is the cid: URL an HTML document names the picture by.
-func (p Picture) URL() string { return urischeme.CID + p.id }
+// URL is the address of the picture, a cid: URL for a part of a message.
+func (p Picture) URL() string { return p.url }
 
 // placeholder is the picture in plain text.
 func (p Picture) placeholder() string { return "[picture: " + p.name + "]" }
 
 // PictureBlock is the block showing p.
 func PictureBlock(p Picture) Block {
-	return Block{Spans: []Span{{Text: string(pictureRune), Picture: p}}}
+	return Block{Spans: []Span{{Text: string(objectRune), Picture: p}}}
 }
 
 // Picture is the picture the block shows, false for a block of text.
 func (b Block) Picture() (Picture, bool) {
-	if len(b.Spans) != 1 || b.Spans[0].Picture.IsZero() {
+	if b.Kind != Paragraph || len(b.Spans) != 1 || b.Spans[0].Picture.IsZero() {
 		return Picture{}, false
 	}
 	return b.Spans[0].Picture, true
@@ -98,5 +116,5 @@ func (d Doc) WithoutPictures(drop func(Picture) bool) Doc {
 		}
 		out = append(out, b)
 	}
-	return Doc{blocks: out}
+	return d.of(nested(out))
 }

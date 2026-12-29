@@ -1,24 +1,18 @@
-// Package richtext is formatted text as a rich text editor edits it:
-// a document of blocks (paragraphs, headings, bulleted and numbered list
-// items, each in as many quotes as it lies in), each a line of runs of text
-// in one style (bold, italic, underlined, linked), or a picture on a line of
-// its own. A Doc is an immutable value:
+// Package richtext is formatted text as a block editor edits it: a
+// document of blocks (paragraphs, headings, list items and tasks, code,
+// tables, rules, each in as many quotes and list items as it lies in),
+// each a line of runs of text in one style (bold, italic, linked and so
+// on), or a picture on a line of its own. A Doc is an immutable value:
 // every edit returns a new one, sharing the blocks it left alone, so an
 // editor keeps its history as the documents it went through. It reads
-// and writes HTML and plain text.
+// and writes Markdown, HTML and plain text; a document read from Markdown
+// is written back byte for byte but for the blocks an edit changed.
 package richtext
 
 import (
-	"errors"
-	"fmt"
-	"net/mail"
-	"net/url"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
-
-	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Marks are the styles a run of text combines.
@@ -29,65 +23,14 @@ const (
 	Bold Marks = 1 << iota
 	Italic
 	Underline
+	Strike
+	Monospace
+
+	allMarks = Bold | Italic | Underline | Strike | Monospace
 )
 
 // Has reports whether m holds every mark of o.
 func (m Marks) Has(o Marks) bool { return m&o == o }
-
-// Link is where a run of text links to: an http, https or mailto
-// address. The zero Link is no link.
-type Link struct{ url string }
-
-// ErrLink is a link refused: not a web or mail address.
-var ErrLink = errors.New("not a web or mail address")
-
-var linkSchemes = []string{"http", "https", "mailto"}
-
-// ParseLink reads s as a link: an http, https or mailto URL, a bare
-// mail address (a mailto link), or a bare host and path (an https
-// link).
-func ParseLink(s string) (Link, error) {
-	s = strings.TrimSpace(s)
-	if s == "" || strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsFunc(s, unicode.IsControl) {
-		return Link{}, fmt.Errorf("the link %q: %w", s, ErrLink)
-	}
-	if u, err := url.Parse(s); err == nil && u.Scheme != "" {
-		scheme := strings.ToLower(u.Scheme)
-		switch {
-		case !slices.Contains(linkSchemes, scheme):
-			return Link{}, fmt.Errorf("the link %q: the scheme %q: %w", s, u.Scheme, ErrLink)
-		case scheme == "mailto" && u.Opaque == "":
-			return Link{}, fmt.Errorf("the link %q: no address: %w", s, ErrLink)
-		case scheme != "mailto" && u.Host == "":
-			return Link{}, fmt.Errorf("the link %q: no host: %w", s, ErrLink)
-		}
-		u.Scheme = scheme
-		return Link{url: u.String()}, nil
-	}
-	if a, err := mail.ParseAddress(s); err == nil && a.Address == s {
-		return Link{url: urischeme.Mailto + s}, nil
-	}
-	host, _, _ := strings.Cut(s, "/")
-	if !strings.Contains(host, ".") || strings.ContainsAny(host, "@:") {
-		return Link{}, fmt.Errorf("the link %q: %w", s, ErrLink)
-	}
-	return ParseLink(urischeme.HTTPS + s)
-}
-
-// String is the link's address, "" for none.
-func (l Link) String() string { return l.url }
-
-// IsZero reports no link.
-func (l Link) IsZero() bool { return l.url == "" }
-
-// shown is the link as a person reads it: a mail address without its
-// scheme.
-func (l Link) shown() string {
-	if addr, ok := strings.CutPrefix(l.url, urischeme.Mailto); ok {
-		return addr
-	}
-	return l.url
-}
 
 // Style is how a run of text sets: its marks and its link.
 type Style struct {
@@ -95,43 +38,117 @@ type Style struct {
 	Link  Link
 }
 
-// Span is a run of text in one style, or a picture. Its text holds no
-// line break; a picture's is its one rune.
+// LineBreak is the rune of a line break inside a block, as Shift+Enter
+// makes: a new line, not a new block. Code, Table and Source blocks break
+// their lines with a newline instead.
+const LineBreak = '\u2028'
+
+// Span is a run of text in one style, a picture or a rule. Its text holds
+// no newline outside the blocks of many lines; a picture's and a rule's
+// is its one rune.
 type Span struct {
 	Text    string
 	Style   Style
 	Picture Picture
+	Rule    bool
 }
+
+// object reports whether the span is a thing rather than text, which
+// stands on a line of its own.
+func (s Span) object() bool { return s.Rule || !s.Picture.IsZero() }
 
 // Kind is what a block is.
 type Kind uint8
 
-// The kinds of block.
+// The kinds of block. A Table's text is its cells, each separated from
+// the next by a tab and each row from the next by a newline, the first
+// row its header. A Source block is Markdown the document holds no form
+// for (HTML, a link's definition, a file's front matter), shown and
+// edited as it is written.
 const (
 	Paragraph Kind = iota
-	Heading
+	Heading1
+	Heading2
+	Heading3
+	Heading4
+	Heading5
+	Heading6
 	Bullet
 	Numbered
+	Task
+	Code
+	Table
+	Rule
+	Source
 )
 
-// Kinds are every kind of block, in the order a toolbar offers them.
-var Kinds = [...]Kind{Paragraph, Heading, Bullet, Numbered}
+// HeadingLevels is how many levels of heading there are.
+const HeadingLevels = int(Heading6-Heading1) + 1
+
+// HeadingOf is the heading of level, from 1 to HeadingLevels, clamped.
+func HeadingOf(level int) Kind { return Heading1 + Kind(min(max(level, 1), HeadingLevels)-1) }
+
+// Level is the level of a heading, 0 for any other kind.
+func (k Kind) Level() int {
+	if k < Heading1 || k > Heading6 {
+		return 0
+	}
+	return int(k-Heading1) + 1
+}
+
+// Item reports whether k is an item of a list.
+func (k Kind) Item() bool { return k == Bullet || k == Numbered || k == Task }
+
+// lines reports whether a block of kind k holds lines of text rather than
+// one, broken by newlines.
+func (k Kind) lines() bool { return k == Code || k == Table || k == Source }
+
+// verbatim reports whether a block of kind k holds bare text, without
+// styles.
+func (k Kind) verbatim() bool { return k == Code || k == Source }
 
 // next is the kind of the block a line break in a block of kind k
 // starts: a heading's is a paragraph, a list's another item.
 func (k Kind) next() Kind {
-	if k == Heading {
-		return Paragraph
+	if k.Item() {
+		return k
 	}
-	return k
+	return Paragraph
 }
 
+// Align is how a table's column sets its cells.
+type Align uint8
+
+// The alignments of a column.
+const (
+	AlignNone Align = iota
+	AlignLeft
+	AlignCenter
+	AlignRight
+)
+
 // Block is a line of a document: its kind, how many quotes it lies in, one
-// in the other, and its runs.
+// in the other, how many list items, and its runs.
 type Block struct {
 	Kind   Kind
 	Quotes int
-	Spans  []Span
+	// Depth is how many list items the block stands in, itself not
+	// counted: 0 for an item of an outermost list.
+	Depth int
+	// Done reports a Task done.
+	Done bool
+	// Start is the number the first item of a Numbered list has, 0 for one.
+	Start int
+	// Language is what follows a Code block's opening fence: the name of
+	// its language first.
+	Language string
+	// Columns are the alignments of a Table's columns.
+	Columns []Align
+	Spans   []Span
+
+	// written is how the Markdown the block was read from writes it, nil
+	// for a block an edit made.
+	written *written
 }
 
 // with is b with other runs.
@@ -140,9 +157,24 @@ func (b Block) with(spans []Span) Block {
 	return b
 }
 
+// fresh is b as an edit makes it, written nowhere yet.
+func (b Block) fresh() Block {
+	b.written = nil
+	return b
+}
+
+// as is b as a block of kind k, what only its old kind has gone.
+func (b Block) as(k Kind) Block {
+	if b.Kind == k {
+		return b
+	}
+	return Block{Kind: k, Quotes: b.Quotes, Depth: b.Depth, Spans: b.Spans, written: b.written}
+}
+
 // Equal reports whether b and o are the same line.
 func (b Block) Equal(o Block) bool {
-	return b.Kind == o.Kind && b.Quotes == o.Quotes && slices.Equal(b.Spans, o.Spans)
+	return b.Kind == o.Kind && b.Quotes == o.Quotes && b.Depth == o.Depth && b.Done == o.Done && b.Start == o.Start &&
+		b.Language == o.Language && slices.Equal(b.Columns, o.Columns) && slices.Equal(b.Spans, o.Spans)
 }
 
 // Text is the block's text, its runs joined.
@@ -183,62 +215,132 @@ func Order(p, q Pos) (Pos, Pos) {
 
 // Doc is a document: at least one block. The zero Doc is one empty
 // paragraph.
-type Doc struct{ blocks []Block }
+type Doc struct {
+	blocks []Block
+	// file is the Markdown file the document was read from, nil for none.
+	file *file
+}
 
-// New is the document of blocks, normalised: a span's line breaks
-// split its block, empty runs go, neighbouring runs of one style join,
-// a picture stands in a paragraph of its own, and no blocks are one
-// empty paragraph.
+// of is a document of blocks in d's file.
+func (d Doc) of(blocks []Block) Doc { return Doc{blocks: blocks, file: d.file} }
+
+// New is the document of blocks, normalised: a span's newlines split a
+// block of one line, empty runs go, neighbouring runs of one style join,
+// a picture and a rule stand in a block of their own, a table's rows have
+// a cell a column, a block stands in no more list items than the ones
+// before it make, and no blocks are one empty paragraph.
 func New(blocks ...Block) Doc {
 	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
+		if b.Kind.lines() {
+			out = append(out, normal(b)...)
+			continue
+		}
 		cur := b.with(nil)
 		for _, sp := range b.Spans {
-			if !sp.Picture.IsZero() {
+			if sp.object() {
 				cur.Spans = append(cur.Spans, sp)
 				continue
 			}
 			for i, line := range strings.Split(strings.ReplaceAll(sp.Text, "\r\n", "\n"), "\n") {
 				if i > 0 {
 					out = append(out, normal(cur)...)
-					cur = b.with(nil)
+					cur = b.fresh().with(nil)
 				}
 				cur.Spans = append(cur.Spans, Span{Text: strings.ReplaceAll(line, "\r", ""), Style: sp.Style})
 			}
 		}
 		out = append(out, normal(cur)...)
 	}
-	return Doc{blocks: out}
+	return Doc{blocks: nested(out)}
+}
+
+// nested is blocks with the depth of each held to what the blocks before
+// it make: one more than an item's it stands in at most, and none past a
+// change of quotes. It changes blocks in place.
+func nested(blocks []Block) []Block {
+	most := 0
+	for i := range blocks {
+		b := &blocks[i]
+		if i > 0 && b.Quotes != blocks[i-1].Quotes {
+			most = 0
+		}
+		if b.Depth = min(b.Depth, most); b.Kind.Item() {
+			most = b.Depth + 1
+		} else {
+			most = b.Depth
+		}
+	}
+	return blocks
 }
 
 // normal is b with its runs joined where they share a style and its
-// empty runs gone, split into blocks around each picture it holds: the
-// text before and after a picture keeps b's kind, the picture stands
-// in a paragraph in the same quotes. A block of no text is one empty block.
+// empty runs gone, split into blocks around each picture and rule it
+// holds: the text before and after keeps b's kind, the picture stands in
+// a paragraph in the same quotes and list items. A block of no text is one
+// empty block.
 func normal(b Block) []Block {
+	switch b.Kind {
+	case Code, Source:
+		return []Block{b.with(verbatim(b.Spans))}
+	case Table:
+		return []Block{b.squared()}
+	case Rule:
+		b = b.as(Paragraph)
+	}
 	var out []Block
 	spans := make([]Span, 0, len(b.Spans))
+	flush := func(next Block) {
+		if len(spans) > 0 {
+			out = append(out, b.with(spans))
+			b, spans = b.fresh(), nil
+		}
+		next.Quotes, next.Depth, next.written = b.Quotes, b.Depth, b.written
+		b = b.fresh()
+		out = append(out, next)
+	}
 	for _, sp := range b.Spans {
 		switch {
+		case sp.Rule:
+			flush(RuleBlock())
 		case !sp.Picture.IsZero():
-			if len(spans) > 0 {
-				out = append(out, b.with(spans))
-				spans = nil
-			}
-			picture := PictureBlock(sp.Picture)
-			picture.Quotes = b.Quotes
-			out = append(out, picture)
-		case sp.Text == "":
-		case len(spans) > 0 && spans[len(spans)-1].Style == sp.Style:
-			spans[len(spans)-1].Text += sp.Text
+			flush(PictureBlock(sp.Picture))
 		default:
-			spans = append(spans, Span{Text: sp.Text, Style: sp.Style})
+			spans = joined(spans, sp)
 		}
 	}
 	if len(spans) > 0 || len(out) == 0 {
 		out = append(out, b.with(spans))
 	}
 	return out
+}
+
+// joined is spans with the run sp after them, joined with the last where
+// they share a style.
+func joined(spans []Span, sp Span) []Span {
+	n := len(spans)
+	switch {
+	case sp.Text == "":
+	case n > 0 && spans[n-1].Style == sp.Style:
+		spans[n-1].Text += sp.Text
+	default:
+		spans = append(spans, Span{Text: sp.Text, Style: sp.Style})
+	}
+	return spans
+}
+
+// verbatim is the text of spans as one run without a style.
+func verbatim(spans []Span) []Span {
+	text := Block{Spans: spans}.Text()
+	if text == "" {
+		return nil
+	}
+	return []Span{{Text: text}}
+}
+
+// RuleBlock is a rule across the page.
+func RuleBlock() Block {
+	return Block{Kind: Rule, Spans: []Span{{Text: string(objectRune), Rule: true}}}
 }
 
 // place is the place rune at of the text blocks hold, read as one line,
@@ -327,11 +429,11 @@ func (d Doc) PosAt(o int) Pos {
 // paragraph.
 func (d Doc) Formatted() bool {
 	for _, b := range d.all() {
-		if b.Kind != Paragraph || b.Quotes > 0 {
+		if b.Kind != Paragraph || b.Quotes > 0 || b.Depth > 0 {
 			return true
 		}
 		for _, sp := range b.Spans {
-			if sp.Style != (Style{}) || !sp.Picture.IsZero() {
+			if sp.Style != (Style{}) || sp.object() {
 				return true
 			}
 		}
@@ -339,7 +441,8 @@ func (d Doc) Formatted() bool {
 	return false
 }
 
-// Equal reports whether d and o hold the same blocks.
+// Equal reports whether d and o hold the same blocks, wherever they were
+// read from.
 func (d Doc) Equal(o Doc) bool {
 	return slices.EqualFunc(d.all(), o.all(), Block.Equal)
 }

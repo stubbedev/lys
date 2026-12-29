@@ -297,7 +297,7 @@ func TestBoldTextAndHeadingsSetInTheBoldWeight(t *testing.T) {
 	if len(runs) != 2 || runs[0].Style.Weight != 0 || runs[0].Style.Bold || runs[1].Style.Weight != weightBold || !runs[1].Style.Bold {
 		t.Errorf("a paragraph with bold text sets in %+v", runs)
 	}
-	b.Kind = richtext.Heading
+	b.Kind = richtext.Heading2
 	for _, r := range richRuns(b, nil, 0) {
 		if r.Style.Weight != weightBold || !r.Style.Bold {
 			t.Errorf("a heading's %q sets in %+v", r.Text, r.Style)
