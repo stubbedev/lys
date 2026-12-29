@@ -499,7 +499,9 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // 2026-12-19, and the measures again on 2026-12-24, once a widget that
 // changed asked itself what its parent had asked it: the launcher
 // preview's rows link as they are laid out, and the box around them
-// answers its three questions again. A change that lowers one tightens
+// answers its three questions again. The widgets built were counted again
+// on 2026-12-30, once a state built the button of its action for the first
+// action it offers. A change that lowers one tightens
 // its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
@@ -508,15 +510,15 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		built, styled, again, arranged, measured, whole int
 	}{
 		{"bar", 453, 410, 0, 407, 885, 1344},
-		{"thresholds", 327, 191, 0, 189, 387, 587},
+		{"thresholds", 319, 191, 0, 189, 387, 579},
 		{"motion", 175, 147, 0, 147, 267, 485},
-		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
-		{"wm-keyboard", 251, 196, 0, 196, 464, 294},
-		{"wm-windows", 341, 225, 0, 190, 419, 896},
-		{"launcher-modes", 420, 335, 0, 335, 676, 943},
+		{"wm-pointer", 438, 285, 0, 292, 632, 1110},
+		{"wm-keyboard", 249, 196, 0, 196, 464, 290},
+		{"wm-windows", 339, 225, 0, 190, 419, 892},
+		{"launcher-modes", 416, 335, 0, 335, 676, 842},
 		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
-		{"wm-binds", 564, 327, 0, 327, 682, 1577},
-		{"launcher", 421, 226, 0, 220, 464, 1900},
+		{"wm-binds", 552, 327, 0, 327, 682, 1563},
+		{"launcher", 417, 226, 0, 220, 464, 1894},
 	} {
 		settle(t, d)
 		if page.id == "launcher" {

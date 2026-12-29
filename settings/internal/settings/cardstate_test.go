@@ -626,8 +626,8 @@ func TestAnInlineStateSaysEachKindOnALine(t *testing.T) {
 	err := actionFailure("save")
 	s.Error("It failed", err, nil)
 	lay()
-	if !shown(s.widget()) || s.Text() != "It failed" || !widget.HasClass(s.summary, css.Error) || !shown(s.glyph) || shown(s.spinner) || shown(s.action) {
-		t.Fatalf("a failure shows %v %q, red %v, glyph %v, spinner %v, action %v", shown(s.widget()), s.Text(), widget.HasClass(s.summary, css.Error), shown(s.glyph), shown(s.spinner), shown(s.action))
+	if !shown(s.widget()) || s.Text() != "It failed" || !widget.HasClass(s.summary, css.Error) || !shown(s.glyph) || shown(s.spinner) || s.action != nil {
+		t.Fatalf("a failure shows %v %q, red %v, glyph %v, spinner %v, action %v", shown(s.widget()), s.Text(), widget.HasClass(s.summary, css.Error), shown(s.glyph), shown(s.spinner), s.action != nil)
 	}
 	if texts := shownTexts(root); slices.ContainsFunc(texts, rawError) {
 		t.Fatalf("closed, the line reads %q", texts)
@@ -665,9 +665,10 @@ func TestAnOfferRunsItsActionOncePerClick(t *testing.T) {
 	k := testKit(t, "")
 	card, inline := k.cardState(), k.inlineState()
 	for _, c := range []struct {
-		name string
-		s    *stateParts
-	}{{"card", card.stateParts}, {"inline", inline.stateParts}} {
+		name  string
+		s     *stateParts
+		shown func() widget.Widget
+	}{{"card", card.stateParts, card.widget}, {"inline", inline.stateParts, inline.widget}} {
 		runs := 0
 		c.s.Offer(symbolic.Mouse, "No curve", "Draw", func() { runs++ })
 		if !c.s.action.Visible() || !slices.Equal(treetest.Labels(c.s.action), []string{"Draw"}) {
@@ -681,6 +682,16 @@ func TestAnOfferRunsItsActionOncePerClick(t *testing.T) {
 		c.s.Empty(symbolic.Mouse, "No curve")
 		if c.s.action.Visible() {
 			t.Errorf("%s: an empty state keeps the offer's action", c.name)
+		}
+		iconless := c.s.action
+		c.s.show(stateView{kind: stateError, summary: "Refused", act: &stateAction{icon: symbolic.Pencil, label: "Change", run: func() { runs++ }}})
+		root := c.shown()
+		if treetest.Contains(root, iconless) || !treetest.Contains(root, c.s.action) || len(treetest.All[*widget.Icon](c.s.action)) != 1 {
+			t.Errorf("%s: an action with an icon is not the one button, with its icon", c.name)
+		}
+		c.s.action.OnClick()
+		if runs != 3 {
+			t.Errorf("%s: the action with an icon was not run", c.name)
 		}
 	}
 }

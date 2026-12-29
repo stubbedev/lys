@@ -42,6 +42,8 @@ type stateFace interface {
 	showState(on bool)
 	setSummary(kind cardStateKind, text string)
 	setMedia(w widget.Widget)
+	// setAction places b as the action in place of was, nil for none.
+	setAction(was, b *widget.Button)
 }
 
 // stateParts is what every state shows, whatever its face: the glyph (a
@@ -49,6 +51,7 @@ type stateFace interface {
 // out of sight until the disclosure opens it, and the action a state
 // may offer: a failure's retry, or what fills an empty card.
 type stateParts struct {
+	k       *kit
 	face    stateFace
 	kind    cardStateKind
 	glyph   *widget.Icon
@@ -56,9 +59,12 @@ type stateParts struct {
 	detail  *widget.Label
 	// reveal opens the detail, offered only while there is one.
 	reveal *disclosure
+	// action is built for the first state that offers one, nil until then.
 	action *widget.Button
-	// actionFace is what the action button shows.
-	actionFace *widget.ButtonContent
+	// iconed is whether the action button was built to show an icon.
+	iconed bool
+	// wear has the action button read an action.
+	wear func(stateAction)
 	// onAction is the shown state's action, nil while the action button
 	// is hidden.
 	onAction func()
@@ -73,10 +79,9 @@ type stateAction struct {
 }
 
 func (k *kit) stateParts(face stateFace) *stateParts {
-	s := &stateParts{face: face, glyph: k.icon(symbolic.Failed), spinner: widget.NewSpinner(cardStateIconPx)}
+	s := &stateParts{k: k, face: face, glyph: k.icon(symbolic.Failed), spinner: widget.NewSpinner(cardStateIconPx)}
 	s.detail = wrapped(k.label("", "card-state-detail", css.Caption, css.DimLabel, css.Monospace))
 	s.reveal = k.chevronDisclosure(false, s.detail.SetVisible)
-	s.action, s.actionFace = k.contentButton(roleSecondary, "", "", s.runAction)
 	return s
 }
 
@@ -105,7 +110,6 @@ func (k *kit) cardState() *cardState {
 	s.root.SetLines(0, rowDescriptionLines)
 	s.root.AddDetail(s.detail)
 	s.root.AddTrailing(s.reveal.button)
-	s.root.withControl(s.action)
 	s.Clear()
 	return s
 }
@@ -119,6 +123,8 @@ func (s *cardState) showState(on bool) {
 
 func (s *cardState) setSummary(_ cardStateKind, text string) { s.root.SetTitle(text) }
 
+func (s *cardState) setAction(_, b *widget.Button) { s.root.withControl(b) }
+
 func (s *cardState) setMedia(w widget.Widget) { s.root.SetMedia(w, widget.MediaTile) }
 
 // inlineState is the same state outside a card's rows: a page's or a
@@ -129,6 +135,7 @@ func (s *cardState) setMedia(w widget.Widget) { s.root.SetMedia(w, widget.MediaT
 type inlineState struct {
 	onBox
 	*stateParts
+	line    *widget.Box
 	summary *widget.Label
 }
 
@@ -138,13 +145,12 @@ func (k *kit) inlineState() *inlineState {
 	s.root = rootBox{gapBox(widget.Column), owned{s}}
 	s.stateParts = k.stateParts(s)
 	s.root.AddClass("inline-state")
-	line := gapBox(widget.Row)
-	line.AppendAligned(s.glyph, false, widget.AlignCenter)
-	line.AppendAligned(s.spinner, false, widget.AlignCenter)
-	line.AppendAligned(s.summary, true, widget.AlignCenter)
-	line.AppendAligned(s.reveal.button, false, widget.AlignCenter)
-	line.AppendAligned(s.action, false, widget.AlignCenter)
-	s.root.Append(line, false)
+	s.line = gapBox(widget.Row)
+	s.line.AppendAligned(s.glyph, false, widget.AlignCenter)
+	s.line.AppendAligned(s.spinner, false, widget.AlignCenter)
+	s.line.AppendAligned(s.summary, true, widget.AlignCenter)
+	s.line.AppendAligned(s.reveal.button, false, widget.AlignCenter)
+	s.root.Append(s.line, false)
 	s.root.Append(s.detail, false)
 	s.stateParts.Clear()
 	return s
@@ -166,6 +172,13 @@ func (s *inlineState) setSummary(kind cardStateKind, text string) {
 		w.SetClass(css.Error, kind.failed())
 		w.SetClass(css.DimLabel, !kind.failed())
 	}
+}
+
+func (s *inlineState) setAction(was, b *widget.Button) {
+	if was != nil {
+		s.line.Remove(was)
+	}
+	s.line.AppendAligned(b, false, widget.AlignCenter)
 }
 
 func (s *inlineState) setMedia(w widget.Widget) {
@@ -250,6 +263,28 @@ type stateView struct {
 	act     *stateAction
 }
 
+// offer has the action button read a, built anew where the one there is was not
+// built for an icon as a has it: most actions have none, and a button that could
+// have one costs every state three widgets for its label's one.
+func (s *stateParts) offer(a stateAction) {
+	if iconed := a.icon != ""; s.action == nil || s.iconed != iconed {
+		was := s.action
+		s.iconed = iconed
+		if iconed {
+			b, content := s.k.contentButton(roleSecondary, a.icon, a.label, s.runAction)
+			s.action, s.wear = b, func(a stateAction) {
+				content.SetIconName(a.icon)
+				content.SetLabel(a.label)
+			}
+		} else {
+			label := s.k.label("")
+			s.action, s.wear = s.k.roleButton(roleSecondary, label, s.runAction), func(a stateAction) { label.SetText(a.label) }
+		}
+		s.face.setAction(was, s.action)
+	}
+	s.wear(a)
+}
+
 func (s *stateParts) show(v stateView) {
 	s.kind = v.kind
 	s.face.showState(v.kind.shown())
@@ -270,10 +305,11 @@ func (s *stateParts) show(v stateView) {
 	s.onAction = nil
 	if v.act != nil {
 		s.onAction = v.act.run
-		s.actionFace.SetIconName(v.act.icon)
-		s.actionFace.SetLabel(v.act.label)
+		s.offer(*v.act)
 	}
-	s.action.SetVisible(v.act != nil)
+	if s.action != nil {
+		s.action.SetVisible(v.act != nil)
+	}
 }
 
 // lone is the state in an item group of its own, for a card whose other
