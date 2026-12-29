@@ -64,6 +64,14 @@ func (m methods) Entry(id notesapi.ID) (notesapi.Entry, *dbus.Error) {
 	return answer(func(ctx context.Context) (notesapi.Entry, error) { return m.s.Entry(ctx, id) })
 }
 
+func (m methods) Linked(to notesapi.Link) ([]notesapi.Entry, *dbus.Error) {
+	return answer(func(ctx context.Context) ([]notesapi.Entry, error) { return m.s.Linked(ctx, to) })
+}
+
+func (m methods) LinksTo(id notesapi.ID, limit uint32) ([]notesapi.Entry, *dbus.Error) {
+	return answer(func(ctx context.Context) ([]notesapi.Entry, error) { return m.s.LinksTo(ctx, id, limit) })
+}
+
 func (m methods) Read(id notesapi.ID) ([]byte, *dbus.Error) {
 	return answer(func(ctx context.Context) ([]byte, error) { return m.s.Read(ctx, id) })
 }

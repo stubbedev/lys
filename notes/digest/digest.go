@@ -11,6 +11,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/lib/frontmatter"
+	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
@@ -43,6 +45,21 @@ type Digest struct {
 	Pinned bool
 	// Words are the text the note is searched by.
 	Words string
+	// Links are all but those of pictures, each once.
+	Links []richtext.Link
+}
+
+// Leads is the note that a link in the one at from is to, or in one that is to
+// be in its folder; false for a link to something else.
+func Leads(l richtext.Link, from notesapi.ID) (notesapi.Link, bool) {
+	if name, ok := l.Note(); ok {
+		return notesapi.LinkNamed(name), true
+	}
+	if a, err := link.Parse(l.String()); err == nil {
+		return notesapi.LinkTo(notesapi.ID(a.ID)), a.Kind == link.Note
+	}
+	file, beside := from.Beside(l.String())
+	return notesapi.LinkTo(notesapi.ID(file)), beside && notesapi.HasExtension(file)
 }
 
 // Pictures are the addresses of the pictures a note shows, as it has them.
@@ -79,7 +96,7 @@ func Of(note []byte) Digest {
 	}
 	_, text, _ = frontmatter.Cut(text)
 	c := collect(richtext.ReadMarkdown(text))
-	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned}
+	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned, Links: c.links}
 	if d.Title == "" {
 		title := firstLine(text)
 		d.Title, d.Excerpt = cut(title, maxTitle), excerpt(c.blocks, title)
@@ -172,6 +189,7 @@ type collected struct {
 	blocks   []block
 	tags     []string
 	pictures []string
+	links    []richtext.Link
 }
 
 // block is the text of one block, body without the names of its pictures.
@@ -214,7 +232,12 @@ func collect(d richtext.Doc) collected {
 				if sp.Text == among {
 					continue
 				}
-			case sp.Style.Marks.Has(richtext.Monospace) || !sp.Style.Link.IsZero():
+			case !sp.Style.Link.IsZero():
+				if !slices.Contains(c.links, sp.Style.Link) {
+					c.links = append(c.links, sp.Style.Link)
+				}
+				plain.WriteString(apart)
+			case sp.Style.Marks.Has(richtext.Monospace):
 				plain.WriteString(apart)
 			default:
 				plain.WriteString(sp.Text)

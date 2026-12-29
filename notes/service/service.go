@@ -289,6 +289,19 @@ func (s *Service) Entry(ctx context.Context, id notesapi.ID) (notesapi.Entry, er
 	return e, nil
 }
 
+// Linked are the notes a link may mean.
+func (s *Service) Linked(ctx context.Context, to notesapi.Link) ([]notesapi.Entry, error) {
+	s.mu.Lock()
+	to.ID = s.current(to.ID)
+	s.mu.Unlock()
+	return s.at(s.cfg.Index.Linked(ctx, to, notesapi.MaxEntries))
+}
+
+// LinksTo are the notes with a link to one.
+func (s *Service) LinksTo(ctx context.Context, id notesapi.ID, limit uint32) ([]notesapi.Entry, error) {
+	return s.at(s.cfg.Index.LinksTo(ctx, id, limited(limit)))
+}
+
 // Read is the text of a note.
 func (s *Service) Read(_ context.Context, id notesapi.ID) ([]byte, error) {
 	return s.cfg.Folder.Read(id)

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/shellbus"
 )
 
@@ -75,6 +76,56 @@ func (id ID) Folder() string {
 	}
 	return ""
 }
+
+// Address is the address by which a note in folder links to this one, for Beside
+// to read.
+func (id ID) Address(folder string) string {
+	up, down := strings.Split(folder, "/"), strings.Split(string(id), "/")
+	if folder == "" {
+		up = nil
+	}
+	for len(up) > 0 && len(down) > 1 && up[0] == down[0] {
+		up, down = up[1:], down[1:]
+	}
+	return strings.Repeat("../", len(up)) + link.Escape(strings.Join(down, "/"))
+}
+
+// Link is what a note is linked to by: the ID it had then, and what it is known
+// by where no note has that, its file's name or a title.
+type Link struct {
+	ID   ID     `dbus:"id"`
+	Name string `dbus:"name"`
+}
+
+// LinkTo is a link to the note at id.
+func LinkTo(id ID) Link { return Link{ID: id, Name: known(id.stem())} }
+
+// LinkNamed is a link to the note called name.
+func LinkNamed(name string) Link {
+	id := name
+	if !HasExtension(id) {
+		id += Extension
+	}
+	return Link{ID: ID(id), Name: known(name)}
+}
+
+// Names are those links may know a note by.
+func (e Entry) Names() []string {
+	names := []string{known(e.ID.stem())}
+	if title := known(e.Title); title != "" && title != names[0] {
+		names = append(names, title)
+	}
+	return names
+}
+
+func (id ID) stem() string {
+	base := path.Base(string(id))
+	return strings.TrimSuffix(base, path.Ext(base))
+}
+
+// known is name as notes are told apart by it: in small letters, one space
+// between its words.
+func known(name string) string { return strings.ToLower(strings.Join(strings.Fields(name), " ")) }
 
 // Beside is the file a note means by the address of a picture, from the folder
 // of the notes on; false for one that is not in it, such as one on the web.

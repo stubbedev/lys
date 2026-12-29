@@ -60,6 +60,18 @@ func (c Client) Entry(ctx context.Context, id ID) (Entry, error) {
 	return ask[Entry](ctx, c, "look a note up", "Entry", id)
 }
 
+// Linked are the notes a link may mean, the last changed first: the one that
+// has its ID, or else all it knows by its name.
+func (c Client) Linked(ctx context.Context, to Link) ([]Entry, error) {
+	return ask[[]Entry](ctx, c, "find what a link leads to", "Linked", to)
+}
+
+// LinksTo are the notes with a link to one, the last changed first, limit of
+// them at most and never more than MaxEntries.
+func (c Client) LinksTo(ctx context.Context, id ID, limit uint32) ([]Entry, error) {
+	return ask[[]Entry](ctx, c, "find what links to a note", "LinksTo", id, limit)
+}
+
 // Read is the text of a note.
 func (c Client) Read(ctx context.Context, id ID) ([]byte, error) {
 	return ask[[]byte](ctx, c, "read a note", "Read", id)

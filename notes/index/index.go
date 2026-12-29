@@ -58,7 +58,24 @@ func migrations() []sqlitedb.Migration {
 	CREATE TRIGGER notes_words_delete AFTER DELETE ON notes
 	BEGIN
 		DELETE FROM words WHERE rowid = OLD.id;
-	END;`}, {Schema: readAnew}}
+	END;`}, {Schema: readAnew}, {Schema: `
+	CREATE TABLE names (
+		known TEXT NOT NULL,
+		modified INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		note INTEGER NOT NULL REFERENCES notes (id) ON DELETE CASCADE,
+		PRIMARY KEY (known, modified, name)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX names_by_note ON names (note, known);
+
+	CREATE TABLE links (
+		known TEXT NOT NULL,
+		target TEXT NOT NULL,
+		note INTEGER NOT NULL REFERENCES notes (id) ON DELETE CASCADE,
+		PRIMARY KEY (known, target, note)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX links_by_note ON links (note);
+	` + readAnew}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says
@@ -106,6 +123,17 @@ type Note struct {
 	digest.Digest
 }
 
+// leads are the links that are to notes.
+func (n Note) leads() []notesapi.Link {
+	var out []notesapi.Link
+	for _, l := range n.Links {
+		if to, ok := digest.Leads(l, n.ID); ok {
+			out = append(out, to)
+		}
+	}
+	return out
+}
+
 // Change is what is no longer as the index has it.
 type Change struct {
 	Put  []Note
@@ -121,6 +149,8 @@ const (
 	putSQL  = `INSERT INTO notes (name, folder, stamp, modified, title, excerpt, picture, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	tagSQL  = `INSERT INTO tags (tag, modified, name, note) SELECT value, ?, ?, ? FROM json_each(?)`
 	wordSQL = `INSERT INTO words (rowid, title, body) VALUES (?, ?, ?)`
+	nameSQL = `INSERT INTO names (known, modified, name, note) SELECT value, ?, ?, ? FROM json_each(?)`
+	linkSQL = `INSERT OR IGNORE INTO links (known, target, note) SELECT value ->> 'Name', value ->> 'ID', ? FROM json_each(?)`
 
 	foldersDropSQL = `DELETE FROM folders`
 	foldersAddSQL  = `INSERT INTO folders (path) SELECT value FROM json_each(?)`
@@ -143,6 +173,15 @@ const (
 
 	searchSQL = `SELECT` + columns + `FROM words CROSS JOIN notes n ON n.id = words.rowid
 		WHERE words MATCH ?1 AND words.rank MATCH 'bm25(10.0, 1.0)' ORDER BY words.rank LIMIT ?2`
+
+	knownSQL = `SELECT` + columns + `FROM names g CROSS JOIN notes n ON n.id = g.note
+		WHERE g.known = ?1 ORDER BY g.modified DESC, g.name DESC LIMIT ?2`
+	// linksToSQL sorts what it finds, the notes that link to one.
+	linksToSQL = `SELECT` + columns + `FROM notes n WHERE n.id IN (
+			SELECT l.note FROM notes t CROSS JOIN names k ON k.note = t.id CROSS JOIN links l ON l.known = k.known
+			WHERE t.name = ?1 AND l.note <> t.id
+				AND (l.target = ?1 OR NOT EXISTS (SELECT 1 FROM notes o WHERE o.name = l.target)))
+		ORDER BY n.modified DESC, n.name DESC LIMIT ?2`
 
 	entrySQL = `SELECT` + columns + `FROM notes n WHERE n.name = ?`
 
@@ -208,14 +247,14 @@ func put(ctx context.Context, tx *sql.Tx, notes []Note) (err error) {
 	if len(notes) == 0 {
 		return nil
 	}
-	var prepared [3]*sql.Stmt
-	for i, query := range [...]string{putSQL, tagSQL, wordSQL} {
+	var prepared [5]*sql.Stmt
+	for i, query := range [...]string{putSQL, tagSQL, wordSQL, nameSQL, linkSQL} {
 		if prepared[i], err = tx.PrepareContext(ctx, query); err != nil {
 			return err
 		}
 		defer func() { err = errors.Join(err, prepared[i].Close()) }()
 	}
-	addNote, addTags, addWords := prepared[0], prepared[1], prepared[2]
+	addNote, addTags, addWords, addNames, addLinks := prepared[0], prepared[1], prepared[2], prepared[3], prepared[4]
 	for _, n := range notes {
 		modified := n.Modified.UnixNano()
 		added, err := addNote.ExecContext(ctx, n.ID, n.ID.Folder(), n.Stamp, modified, n.Title, n.Excerpt, n.Picture, n.Pinned)
@@ -237,6 +276,22 @@ func put(ctx context.Context, tx *sql.Tx, notes []Note) (err error) {
 		}
 		if _, err := addWords.ExecContext(ctx, row, n.Title, n.Words); err != nil {
 			return err
+		}
+		names, err := list(notesapi.Entry{ID: n.ID, Title: n.Title}.Names())
+		if err != nil {
+			return err
+		}
+		if _, err := addNames.ExecContext(ctx, modified, n.ID, row, names); err != nil {
+			return err
+		}
+		if leads := n.leads(); len(leads) > 0 {
+			links, err := list(leads)
+			if err != nil {
+				return err
+			}
+			if _, err := addLinks.ExecContext(ctx, row, links); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -314,6 +369,22 @@ func (x *Index) Search(ctx context.Context, words string, limit int) ([]notesapi
 		return []notesapi.Entry{}, nil
 	}
 	return x.entries(ctx, "search the notes", searchSQL, query, limit)
+}
+
+// Linked are the notes a link may mean: the one that has its ID, or else all
+// that are known by its name, the last changed first.
+func (x *Index) Linked(ctx context.Context, to notesapi.Link, limit int) ([]notesapi.Entry, error) {
+	const what = "find what a link leads to"
+	if found, err := x.entries(ctx, what, entrySQL, to.ID); err != nil || len(found) > 0 {
+		return found, err
+	}
+	return x.entries(ctx, what, knownSQL, to.Name, limit)
+}
+
+// LinksTo are the notes with a link that may mean the one at id, the last
+// changed first.
+func (x *Index) LinksTo(ctx context.Context, id notesapi.ID, limit int) ([]notesapi.Entry, error) {
+	return x.entries(ctx, "find what links to a note", linksToSQL, id, limit)
 }
 
 // Entry is one note, or notesapi.ErrNoSuchNote.

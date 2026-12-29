@@ -61,6 +61,12 @@ func TestEveryQuestionIsAnsweredOverTheBus(t *testing.T) {
 	if l := must[[]notesapi.Entry](t)(c.Search(ctx, "od", 10)); len(l) != 1 {
 		t.Errorf("found %+v", l)
 	}
+	if to := must[[]notesapi.Entry](t)(c.Linked(ctx, notesapi.LinkNamed("odd"))); len(to) != 1 || to[0].ID != id {
+		t.Errorf("a link leads to %+v", to)
+	}
+	if from := must[[]notesapi.Entry](t)(c.LinksTo(ctx, id, 10)); len(from) != 0 {
+		t.Errorf("it is linked from %+v", from)
+	}
 	if f := must[[]notesapi.Folder](t)(c.Folders(ctx)); len(f) != 1 || f[0] != (notesapi.Folder{Path: "work", Notes: 1}) {
 		t.Errorf("folders %+v", f)
 	}

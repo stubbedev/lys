@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/notes/notesapi"
 )
 
 func TestOf(t *testing.T) {
@@ -44,7 +46,9 @@ func TestOf(t *testing.T) {
 		{"no text", "a\xff\n\xfe", Digest{Title: "a\ufffd", Excerpt: "\ufffd", Words: "a\ufffd \ufffd"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Of([]byte(tc.note)); !reflect.DeepEqual(got, tc.want) {
+			got := Of([]byte(tc.note))
+			got.Links = nil
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Of(%q)\n got %#v\nwant %#v", tc.note, got, tc.want)
 			}
 		})
@@ -81,4 +85,17 @@ func FuzzOf(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestTheLinksThatMayBeToNotes(t *testing.T) {
+	d := Of([]byte("[[Tea]] [a](../b.md) [a](../b.md) [e](lys:event/1) [n](lys:note/x/y.md) [w](https://example.org/a.md) [f](a.pdf) ![](p.md) `[[no]]`\n"))
+	var got []notesapi.Link
+	for _, l := range d.Links {
+		if to, ok := Leads(l, "work/a.md"); ok {
+			got = append(got, to)
+		}
+	}
+	if want := []notesapi.Link{notesapi.LinkNamed("Tea"), notesapi.LinkTo("b.md"), notesapi.LinkTo("x/y.md")}; !slices.Equal(got, want) {
+		t.Errorf("they are %+v, want %+v", got, want)
+	}
 }

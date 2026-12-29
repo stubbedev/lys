@@ -250,6 +250,22 @@ func TestANoteThatIsMadeCanBeUndone(t *testing.T) {
 	holds(t, n, made.ID, "# New\n")
 }
 
+func TestALinkFindsANoteThatWasMoved(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("work/plan.md", "# Plan\n")
+	n.Put("a.md", "[p](work/plan.md)\n")
+	if _, err := n.Move(t.Context(), []notesapi.ID{"work/plan.md"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	to, err := n.Linked(t.Context(), notesapi.LinkTo("work/plan.md"))
+	if err != nil || len(to) != 1 || to[0].ID != "plan.md" || to[0].Path == "" {
+		t.Errorf("the link leads to %+v, %v", to, err)
+	}
+	if from, err := n.LinksTo(t.Context(), "plan.md", notesapi.MaxEntries); err != nil || len(from) != 1 || from[0].ID != "a.md" {
+		t.Errorf("it is linked from %+v, %v", from, err)
+	}
+}
+
 func TestPinPinsAllOrNone(t *testing.T) {
 	n := notestest.New(t, now, notestest.Silent{})
 	pinned := notesapi.View{Kind: notesapi.Pinned}
