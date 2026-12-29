@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -235,5 +236,31 @@ func TestRichLabelTakesTheCascadeFontFamily(t *testing.T) {
 	}
 	if plain.Measure(Row, -1).Nat == want.Measure(Row, -1).Nat {
 		t.Fatal("the two faces measure alike: the test proves nothing")
+	}
+}
+
+func TestALineBreakStartsARow(t *testing.T) {
+	const br = "\u2028"
+	for _, tc := range []struct {
+		text   string
+		starts []int
+	}{
+		{"one" + br + "two", []int{0, 4}},
+		{"one" + br + br + "two", []int{0, 4, 5}},
+		{"one" + br, []int{0, 4}},
+		{br, []int{0, 1}},
+		{"no break", []int{0}},
+	} {
+		l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "", 0)
+		l.SetWrap(true)
+		l.SetRuns([]MarkupRun{{Text: tc.text}})
+		arrangeTree(t, l, 400, 200)
+		if !slices.Equal(l.lineStarts, tc.starts) {
+			t.Errorf("%q lays out in rows from %v, want %v", tc.text, l.lineStarts, tc.starts)
+		}
+		lineH, _ := l.lineBox()
+		if got := l.Measure(Column, 400).Nat; got != len(tc.starts)*lineH {
+			t.Errorf("%q is %dpx tall, want %d rows of %d", tc.text, got, len(tc.starts), lineH)
+		}
 	}
 }

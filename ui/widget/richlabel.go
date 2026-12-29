@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/ui/internal/style"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // VariantFunc returns the face a bold or italic run shapes with. It
@@ -66,6 +67,9 @@ type RichLabel struct {
 	lineAsc, lineDesc, advance float64
 	runes                      int
 	text                       string
+	// breaks reports line breaks in the text of a label that wraps
+	// (richtext.LineBreak), each of which starts a row.
+	breaks bool
 	// rtl is text's base direction under dir.
 	rtl     bool
 	natural Size
@@ -316,6 +320,15 @@ func (l *RichLabel) retext() {
 	directionReads.Add(1)
 	l.runes = runes
 	l.shapeSpans(spans)
+	l.breaks = l.wrap && strings.ContainsRune(line, richtext.LineBreak)
+	if l.breaks {
+		l.advance = 0
+		rows, _ := l.wrapSpans(math.MaxInt32)
+		for _, row := range rows {
+			line, _, _ := l.shapeOne(row)
+			l.advance = max(l.advance, line.advance)
+		}
+	}
 	l.natural = Size{W: int(math.Ceil(l.advance)), H: int(math.Ceil(l.lineAsc + l.lineDesc))}
 	l.epoch = faceEpoch.Load()
 }
@@ -414,8 +427,8 @@ func (l *RichLabel) SetWrap(on bool) {
 		return
 	}
 	l.wrap = on
-	l.fitW = -1
 	l.lines = nil
+	l.retext()
 	l.InvalidateLayout()
 }
 
@@ -533,10 +546,13 @@ func (l *RichLabel) reflow(w int) {
 // breaks), the spaces after a word riding with it and dropped at a
 // break. A word wider than a row breaks between grapheme clusters, as
 // Pango's word wrap falls back to, so nothing runs past the label.
+// A line break in the text (richtext.LineBreak) ends its row, and starts an
+// empty one at the text's end.
 // starts are the rows' first rune offsets in the text.
 func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 	lineW := 0.0
 	pos := 0
+	broken := false
 	var row []MarkupRun
 	flush := func() {
 		rows = append(rows, trimRowEnd(row))
@@ -547,24 +563,28 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 			starts = append(starts, pos)
 		}
 		pos += utf8.RuneCountInString(s)
+		broken = strings.HasSuffix(s, string(richtext.LineBreak))
 		if n := len(row); n > 0 && row[n-1].Style == st {
 			row[n-1].Text += s
 		} else {
 			row = append(row, MarkupRun{Text: s, Style: st})
 		}
 		lineW += adv
+		if broken {
+			flush()
+		}
 	}
 	for _, span := range l.runs {
 		face, px := l.faceFor(span.Style), l.runPx(span.Style)
 		advance := func(s string) float64 { return face.Shape(s, px).Advance() }
 		for _, seg := range text.LineSegments(span.Text) {
-			word := strings.TrimRight(seg, " \t")
+			word := strings.TrimRight(seg, rowEndRunes)
 			wordW := advance(word)
 			if lineW+wordW > float64(w) && len(row) > 0 {
 				flush()
 			}
 			if wordW <= float64(w) {
-				add(seg, span.Style, advance(seg))
+				add(seg, span.Style, advance(strings.TrimSuffix(seg, string(richtext.LineBreak))))
 				continue
 			}
 			// One segmentation and one shaping of the word give every
@@ -590,8 +610,11 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 			add(string(rs[from:]), span.Style, width(from, len(rs)))
 		}
 	}
-	if len(row) > 0 {
+	switch {
+	case len(row) > 0:
 		rows = append(rows, trimRowEnd(row))
+	case broken:
+		rows, starts = append(rows, nil), append(starts, pos)
 	}
 	if rows == nil {
 		rows, starts = [][]MarkupRun{l.runs}, []int{0}
@@ -599,11 +622,14 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 	return rows, starts
 }
 
+// rowEndRunes are the runes a break swallows.
+const rowEndRunes = " \t" + string(richtext.LineBreak)
+
 // trimRowEnd drops the spaces a row ends with, which a break swallows.
 func trimRowEnd(row []MarkupRun) []MarkupRun {
 	for len(row) > 0 {
 		last := &row[len(row)-1]
-		last.Text = strings.TrimRight(last.Text, " \t")
+		last.Text = strings.TrimRight(last.Text, rowEndRunes)
 		if last.Text != "" {
 			break
 		}
@@ -762,7 +788,7 @@ func (l *RichLabel) measureText(axis Axis, forSize int) Sizes {
 		if width == Unknown {
 			width = l.measureText(Row, Unknown).Nat
 		}
-		if !l.wrap || l.text == "" || width >= l.natural.W {
+		if !l.wrap || l.text == "" || width >= l.natural.W && !l.breaks {
 			return FixedSizes(lineH)
 		}
 		l.reflow(width)
