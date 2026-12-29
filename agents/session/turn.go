@@ -38,6 +38,8 @@ type turn struct {
 	// foldedAway, and words what it says.
 	asked int
 	words string
+	// taken are the orders of the prompts it took that are no message yet.
+	taken []int64
 }
 
 // stopped reports a turn that was told to end.
@@ -96,10 +98,11 @@ func (t *turn) phase(phase agentsapi.Phase, retry *agentsapi.Retry) {
 }
 
 // add stores a message at the end of the session and of what the model is
-// sent, and tells of it. It is stored though the turn was cancelled.
-func (t *turn) add(m store.Message) (store.Message, error) {
+// sent, and tells of it. It is stored though the turn was cancelled. The
+// orders said are those of the prompts it is made of.
+func (t *turn) add(m store.Message, said ...int64) (store.Message, error) {
 	m.Created = t.s.now()
-	m, err := t.s.deps.Store.AddMessage(context.WithoutCancel(t.ctx), t.id, m)
+	m, err := t.s.deps.Store.AddMessage(context.WithoutCancel(t.ctx), t.id, m, said...)
 	if err != nil {
 		return m, err
 	}
@@ -112,17 +115,20 @@ func message(kind agentsapi.Kind, parts ...agentsapi.Part) store.Message {
 	return store.Message{Kind: kind, Parts: parts}
 }
 
-func (t *turn) say(q queued) error {
+func (t *turn) say(w store.Waiting) error {
 	var parts agentsapi.Parts
-	for _, f := range q.files {
+	for _, f := range w.Files {
 		parts = append(parts, f)
 	}
-	if q.Text != "" {
-		parts = append(parts, agentsapi.Text{Text: q.Text})
+	if w.Text != "" {
+		parts = append(parts, agentsapi.Text{Text: w.Text})
 	}
-	t.asked, t.words = len(t.history), q.Text
-	_, err := t.add(message(agentsapi.KindPrompt, parts...))
-	return err
+	t.asked, t.words = len(t.history), w.Text
+	if _, err := t.add(message(agentsapi.KindPrompt, parts...), t.taken...); err != nil {
+		return err
+	}
+	t.taken = nil
+	return nil
 }
 
 func (t *turn) note(text string) error {
@@ -155,14 +161,14 @@ func (t *turn) ready(ctx context.Context) error {
 // maxLengths is how often an answer that reached its length is gone on with.
 const maxLengths = 3
 
-func (t *turn) converse(ctx context.Context, q queued) error {
+func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 	if err := t.ready(ctx); err != nil {
 		return err
 	}
-	if err := errors.Join(t.takeNotes(), t.say(q)); err != nil {
+	if err := errors.Join(t.takeNotes(), t.say(w)); err != nil {
 		return err
 	}
-	t.entitle(q.Text)
+	t.entitle(w.Text)
 	if err := t.fitBetween(ctx); err != nil {
 		return err
 	}

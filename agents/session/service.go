@@ -377,10 +377,11 @@ const (
 	maxFile  = 5 << 20
 )
 
+func empty(req agentsapi.Prompt) bool {
+	return strings.TrimSpace(req.Text) == "" && len(req.Files) == 0
+}
+
 func checkPrompt(req agentsapi.Prompt) error {
-	if strings.TrimSpace(req.Text) == "" && len(req.Files) == 0 {
-		return agentsapi.Errorf(agentsapi.CodeInvalid, "the prompt is empty")
-	}
 	if len(req.Files) > maxFiles {
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "%d files are attached, more than %d", len(req.Files), maxFiles)
 	}
@@ -404,7 +405,7 @@ func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.A
 	if err != nil {
 		return agentsapi.Accepted{}, err
 	}
-	return l.prompt(req)
+	return l.prompt(context.WithoutCancel(ctx), req)
 }
 
 // Cancel implements agentsapi.Turns.
@@ -418,7 +419,7 @@ func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsa
 	if l.turn != nil {
 		l.turn.stop(errCancelled)
 	}
-	return l.clearQueue(), nil
+	return l.clearQueue(ctx)
 }
 
 // ClearQueue implements agentsapi.Turns.
@@ -429,7 +430,7 @@ func (s *Service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]age
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.clearQueue(), nil
+	return l.clearQueue(ctx)
 }
 
 // Compact implements agentsapi.Turns. The fold is a turn of its own, whose

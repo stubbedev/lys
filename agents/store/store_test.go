@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -481,6 +482,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"of deleted workspace":  {`DELETE FROM sessions WHERE workspace = ?`, []any{"w1"}, []string{"SEARCH sessions USING COVERING INDEX sessions_of_workspace (workspace=?)"}},
 		"messages of deleted":   {`DELETE FROM messages WHERE session = ?`, []any{"s1"}, []string{"(session=?)"}},
 		"title trigger":         {`DELETE FROM session_titles WHERE rowid = ?`, []any{1}, []string{"SCAN session_titles VIRTUAL TABLE INDEX"}},
+		"prompt add":            {promptAddSQL, []any{"s1", 1, "", "x", nil}, nil},
+		"prompts":               {promptsSQL, []any{"s1"}, []string{"SEARCH prompts USING INDEX sqlite_autoindex_prompts_1 (session=?)"}},
+		"prompts drop":          {promptsDropSQL, []any{"s1", list}, []string{"SEARCH prompts USING COVERING INDEX sqlite_autoindex_prompts_1 (session=? AND place=?)"}},
 		"seen set":              {seenSetSQL, []any{"s1", "f", "1"}, nil},
 		"seen":                  {seenSQL, []any{"s1", "f"}, []string{"SEARCH seen USING PRIMARY KEY (session=? AND path=?)"}},
 		"usage add":             {usageAddSQL, []any{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, nil},
@@ -515,4 +519,41 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestPromptsWaitUntilTheyAreSaid(t *testing.T) {
+	s := fresh(t)
+	session(t, s, "s1")
+	session(t, s, "s2")
+	first := Waiting{Order: 1, Text: "one", Run: "r"}
+	second := Waiting{Order: 2, Files: []agentsapi.File{{Name: "a", MIME: mediatype.Text, Data: []byte("x")}}}
+	third := Waiting{Order: 3, Text: "three"}
+	for _, w := range []Waiting{third, first, second} {
+		if err := s.AddPrompt(t.Context(), "s1", w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait := func(want ...Waiting) {
+		t.Helper()
+		if got, err := s.Prompts(t.Context(), "s1"); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("there wait %+v, %v", got, err)
+		}
+	}
+	wait(first, second, third)
+	if err := s.AddPrompt(t.Context(), "s1", first); err == nil {
+		t.Error("two prompts have one place")
+	}
+	m, err := s.AddMessage(t.Context(), "s1", message(agentsapi.KindPrompt, agentsapi.Text{Text: "one"}), 1)
+	if err != nil || m.ID == 0 {
+		t.Errorf("said as %+v, %v", m, err)
+	}
+	wait(second, third)
+	if err := s.DropPrompts(t.Context(), "s2", []int64{2}); err != nil {
+		t.Error(err)
+	}
+	wait(second, third)
+	if err := s.DropPrompts(t.Context(), "s1", []int64{2, 3}); err != nil {
+		t.Error(err)
+	}
+	wait()
 }

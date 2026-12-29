@@ -362,6 +362,80 @@ func TestAPromptDuringATurnJoinsItAtTheNextStep(t *testing.T) {
 	})
 }
 
+func TestPromptsThatWereDroppedStayDropped(t *testing.T) {
+	m := modeltest.New(modeltest.Use(use("a", "slow", "")), modeltest.Say("one"))
+	tools := []tool.Tool{does("slow", true, 0, func(string) run { return waits(time.Minute, "ok") })}
+	with(t, m, tools, func(t *testing.T, h *harness) {
+		h.prompt("begin")
+		synctest.Wait()
+		h.prompt("next")
+		if dropped, err := h.Cancel(t.Context(), h.id); err != nil || len(dropped) != 1 {
+			t.Fatalf("dropped %+v, %v", dropped, err)
+		}
+		synctest.Wait()
+		other := &harness{t: t, dir: h.dir, id: h.id, model: m, runs: 10}
+		if err := os.CopyFS(h.crashed, os.DirFS(h.dir)); err != nil {
+			t.Fatal(err)
+		}
+		other.Service = other.open(t, h.crashed, models{large: m})
+		if v := other.view(); len(v.Queue) != 0 {
+			t.Errorf("%+v waits though it was dropped", v.Queue)
+		}
+	})
+}
+
+// TestPromptsOutlastTheService ends the service, and kills it, while one
+// prompt is answered and others wait.
+func TestPromptsOutlastTheService(t *testing.T) {
+	for name, again := range map[string]string{"with another prompt": "new", "with an empty one": ""} {
+		t.Run(name, func(t *testing.T) {
+			m := modeltest.New(modeltest.Use(use("a", "slow", "")), modeltest.Say("one"), modeltest.Say("two"), modeltest.Say("three"))
+			tools := []tool.Tool{does("slow", true, 0, func(string) run { return waits(time.Minute, "ok") })}
+			with(t, m, tools, func(t *testing.T, h *harness) {
+				h.prompt("begin")
+				synctest.Wait()
+				own := h.prompt("alone")
+				if _, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: "join", Files: []agentsapi.File{{Name: "f", MIME: mediatype.Text, Data: []byte("x")}}}); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.CopyFS(h.crashed, os.DirFS(h.dir)); err != nil {
+					t.Fatal(err)
+				}
+				other := &harness{t: t, dir: h.crashed, id: h.id, model: m, tools: nil, runs: 10}
+				other.Service = other.open(t, h.crashed, models{large: m})
+				if v := other.view(); v.Turn != nil || len(v.Queue) != 2 || v.Queue[0].Run != own || v.Queue[1].Text != "join" {
+					t.Fatalf("after the crash %+v waits", v.Queue)
+				}
+				if a, err := other.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: "alone", Run: own}); err != nil || a != (agentsapi.Accepted{Run: own, Queued: true}) {
+					t.Errorf("sent again it is %+v, %v", a, err)
+				}
+				a, err := other.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: again})
+				if err != nil {
+					t.Fatal(err)
+				}
+				other.outcome(a.Run)
+				synctest.Wait()
+				said := []string{}
+				for _, m := range other.view().Messages {
+					if m.Kind == agentsapi.KindPrompt {
+						said = append(said, m.Text())
+					}
+				}
+				want := []string{"begin", "alone", "join"}
+				if again != "" {
+					want[2] = "join\n\nnew"
+				}
+				if got := other.view(); !slices.Equal(said, want) || len(got.Queue) != 0 {
+					t.Errorf("said %q, and %+v waits", said, got.Queue)
+				}
+				if _, err := other.Prompt(t.Context(), agentsapi.Prompt{Session: h.id}); !errors.Is(err, &agentsapi.Error{Code: agentsapi.CodeInvalid}) {
+					t.Errorf("an empty prompt with nothing waiting: %v", err)
+				}
+			})
+		})
+	}
+}
+
 func TestAPromptAsTheAnswerEndsIsStillAnswered(t *testing.T) {
 	hold, told := make(chan struct{}), make(chan struct{})
 	first := modeltest.Say("one")

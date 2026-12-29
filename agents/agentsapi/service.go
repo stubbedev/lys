@@ -153,7 +153,9 @@ type Sessions interface {
 
 // Turns runs them. A turn goes on when whoever asked for it is gone.
 type Turns interface {
-	// Prompt begins a turn, or waits for the one that runs.
+	// Prompt begins a turn, or waits for the one that runs. What waited when
+	// the service ended still does: it goes on before the next prompt, or by
+	// an empty one.
 	Prompt(ctx context.Context, req Prompt) (Accepted, error)
 	// Cancel ends the turn that runs and drops the prompts queued so far,
 	// which it returns.

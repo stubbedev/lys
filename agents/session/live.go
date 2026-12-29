@@ -29,14 +29,8 @@ const maxIdle = 32
 // go, so that none goes between two requests of a client, or during one.
 const idleFor = time.Minute
 
-// queued is a prompt that waits, with what a client is not shown of it.
-type queued struct {
-	agentsapi.Queued
-	files []agentsapi.File
-}
-
 // joins reports a prompt that is folded into the turn that runs.
-func (q queued) joins() bool { return q.Run == "" }
+func joins(w store.Waiting) bool { return w.Run == "" }
 
 // live is a session that something goes on in or that is followed.
 type live struct {
@@ -55,7 +49,7 @@ type live struct {
 	setup   *store.Setup
 	tools   *tool.Set
 	turn    *turn
-	queue   []queued
+	queue   []store.Waiting
 	order   int64
 	notes   []string
 	waiting map[agentsapi.AskID]waiting
@@ -84,16 +78,23 @@ func (s *Service) load(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	if err != nil {
 		return nil, err
 	}
+	queue, err := s.deps.Store.Prompts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	page, more, err := s.deps.Store.Messages(ctx, agentsapi.ListMessages{Session: id, Limit: store.PageMessages})
 	if err != nil {
 		return nil, err
 	}
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
-		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{},
+		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, queue: queue,
 	}
 	l.trusted.Store(workspace.Trusted)
-	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more}
+	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more, Queue: l.waits()}
+	if len(queue) > 0 {
+		l.order = queue[len(queue)-1].Order
+	}
 	s.letGo()
 	s.sessions[id] = l
 	return l, nil
@@ -125,7 +126,7 @@ func (l *live) idle() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	working := slices.ContainsFunc(l.view.Jobs, func(j agentsapi.Job) bool { return j.Ended.IsZero() })
-	return l.turn == nil && len(l.queue)+len(l.notes) == 0 && !working && !l.topic.followed()
+	return l.turn == nil && len(l.notes) == 0 && !working && !l.topic.followed()
 }
 
 // close ends what the session's tools left running and its followers, with
@@ -147,7 +148,8 @@ func (l *live) close(why error) error {
 func (l *live) retire(ctx context.Context) error {
 	l.mu.Lock()
 	l.retired = true
-	l.clearQueue()
+	l.queue = nil
+	l.tellQueue()
 	running := l.turn
 	if running != nil {
 		running.stop(errCancelled)
@@ -216,23 +218,33 @@ func (l *live) change(ctx context.Context, do func(*agentsapi.Session)) error {
 	return l.setSession(ctx, next)
 }
 
-func (l *live) tellQueue() {
+// waits is the queue as a client is shown it.
+func (l *live) waits() []agentsapi.Queued {
 	shown := make([]agentsapi.Queued, len(l.queue))
-	for i, q := range l.queue {
-		shown[i] = q.Queued
+	for i, w := range l.queue {
+		shown[i] = w.Queued
 	}
-	l.emit(agentsapi.QueueChanged{Queue: shown})
+	return shown
 }
 
+func (l *live) tellQueue() { l.emit(agentsapi.QueueChanged{Queue: l.waits()}) }
+
 // clearQueue drops the prompts that wait. The caller holds l.mu.
-func (l *live) clearQueue() []agentsapi.Queued {
+func (l *live) clearQueue(ctx context.Context) ([]agentsapi.Queued, error) {
 	if len(l.queue) == 0 {
-		return nil
+		return nil, nil
 	}
-	dropped := l.view.Queue
+	dropped := l.waits()
+	orders := make([]int64, len(dropped))
+	for i, q := range dropped {
+		orders[i] = q.Order
+	}
+	if err := l.s.deps.Store.DropPrompts(ctx, l.id, orders); err != nil {
+		return nil, err
+	}
 	l.queue = nil
 	l.tellQueue()
-	return dropped
+	return dropped, nil
 }
 
 // knows reports a run the session has or had, for a prompt that is sent
@@ -241,14 +253,16 @@ func (l *live) knows(run agentsapi.RunID) (a agentsapi.Accepted, ok bool) {
 	if l.turn != nil && l.turn.run == run {
 		return agentsapi.Accepted{Run: run}, true
 	}
-	if slices.ContainsFunc(l.queue, func(q queued) bool { return q.Run == run }) {
+	if slices.ContainsFunc(l.queue, func(w store.Waiting) bool { return w.Run == run }) {
 		return agentsapi.Accepted{Run: run, Queued: true}, true
 	}
 	_, ok = l.view.Outcome(run)
 	return agentsapi.Accepted{Run: run}, ok
 }
 
-func (l *live) prompt(req agentsapi.Prompt) (agentsapi.Accepted, error) {
+// prompt takes a prompt. It is stored before it is accepted. Those that a
+// former service left waiting come first, and an empty prompt has them go on.
+func (l *live) prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if req.Run != "" {
@@ -256,53 +270,91 @@ func (l *live) prompt(req agentsapi.Prompt) (agentsapi.Accepted, error) {
 			return a, nil
 		}
 	}
-	l.order++
-	q := queued{Order: l.order, Text: req.Text, Run: req.Run, files: req.Files}
-	if l.turn == nil {
-		if q.Run == "" {
-			q.Run = agentsapi.RunID(l.s.deps.NewID())
+	left := l.turn == nil && len(l.queue) > 0
+	if empty(req) && !left {
+		return agentsapi.Accepted{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the prompt is empty")
+	}
+	if left {
+		if err := l.next(); err != nil || empty(req) {
+			return agentsapi.Accepted{Run: l.running()}, err
 		}
-		return agentsapi.Accepted{Run: q.Run}, l.converse(q)
 	}
-	if q.joins() && l.turn.stopped() {
-		q.Run = agentsapi.RunID(l.s.deps.NewID())
+	w := store.Waiting{Order: l.order + 1, Text: req.Text, Run: req.Run, Files: req.Files}
+	if joins(w) && (l.turn == nil || l.turn.stopped()) {
+		w.Run = agentsapi.RunID(l.s.deps.NewID())
 	}
-	l.queue = append(l.queue, q)
+	if err := l.s.deps.Store.AddPrompt(ctx, l.id, w); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	l.order++
+	if l.turn == nil {
+		return agentsapi.Accepted{Run: w.Run}, l.converse(w)
+	}
+	l.queue = append(l.queue, w)
 	l.tellQueue()
-	if q.joins() {
+	if joins(w) {
 		return agentsapi.Accepted{Run: l.turn.run, Queued: true}, nil
 	}
-	return agentsapi.Accepted{Run: q.Run, Queued: true}, nil
+	return agentsapi.Accepted{Run: w.Run, Queued: true}, nil
+}
+
+// running is the run of the turn there is, "" for none. The caller holds
+// l.mu.
+func (l *live) running() agentsapi.RunID {
+	if l.turn == nil {
+		return ""
+	}
+	return l.turn.run
+}
+
+// next begins the turn of the prompt that waits the longest. The caller holds
+// l.mu, and no turn runs.
+func (l *live) next() error {
+	w := l.queue[0]
+	if joins(w) {
+		w.Run = agentsapi.RunID(l.s.deps.NewID())
+	}
+	if err := l.converse(w); err != nil {
+		return err
+	}
+	l.queue = l.queue[1:]
+	l.tellQueue()
+	return nil
 }
 
 // joining takes the prompts that are folded into the turn, as one; nil for
 // none.
-func (l *live) joining() *queued {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var one *queued
-	var rest []queued
-	for _, q := range l.queue {
-		switch {
-		case !q.joins():
-			rest = append(rest, q)
-		case one == nil:
-			one = &q
-		default:
-			one.Text = strings.TrimSpace(one.Text + "\n\n" + q.Text)
-			one.files = append(one.files, q.files...)
+func (t *turn) joining() *store.Waiting {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var one *store.Waiting
+	var rest []store.Waiting
+	for _, w := range t.queue {
+		if !joins(w) {
+			rest = append(rest, w)
+			continue
 		}
+		t.taken = append(t.taken, w.Order)
+		if one == nil {
+			one = &w
+			continue
+		}
+		one.Text = strings.TrimSpace(one.Text + "\n\n" + w.Text)
+		one.Files = append(one.Files, w.Files...)
 	}
 	if one != nil {
-		l.queue = rest
-		l.tellQueue()
+		t.queue = rest
+		t.tellQueue()
 	}
 	return one
 }
 
-// converse begins the turn that answers q. The caller holds l.mu.
-func (l *live) converse(q queued) error {
-	return l.begin(q.Run, func(ctx context.Context, t *turn) error { return t.converse(ctx, q) })
+// converse begins the turn that answers w. The caller holds l.mu.
+func (l *live) converse(w store.Waiting) error {
+	return l.begin(w.Run, func(ctx context.Context, t *turn) error {
+		t.taken = []int64{w.Order}
+		return t.converse(ctx, w)
+	})
 }
 
 // begin runs do as a turn of the session. The caller holds l.mu, and no turn
@@ -325,25 +377,26 @@ func (l *live) begin(run agentsapi.RunID, do func(ctx context.Context, t *turn) 
 	return nil
 }
 
-// ended tells how t ended and begins the next turn that waits.
+// ended tells how t ended and begins the next turn that waits. What was typed
+// for a turn that the end of the service cut off waits for the next one.
 func (l *live) ended(t *turn) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	closing := l.s.ctx.Err() != nil
+	if len(t.taken) > 0 && !closing {
+		if err := l.s.deps.Store.DropPrompts(l.s.ctx, l.id, t.taken); err != nil {
+			l.s.deps.Logf("agents: session %s: %v", l.id, err)
+		}
+	}
 	l.turn = nil
 	l.emit(agentsapi.TurnEnded{Outcome: t.outcome})
 	l.trim(2 * store.PageMessages)
 	t.stop(nil)
 	close(t.ended)
-	if len(l.queue) == 0 || l.s.ctx.Err() != nil || l.retired {
+	if len(l.queue) == 0 || closing || l.retired {
 		return
 	}
-	next := l.queue[0]
-	l.queue = l.queue[1:]
-	if next.joins() {
-		next.Run = agentsapi.RunID(l.s.deps.NewID())
-	}
-	l.tellQueue()
-	if err := l.converse(next); err != nil {
+	if err := l.next(); err != nil {
 		l.s.deps.Logf("agents: session %s: %v", l.id, err)
 	}
 }

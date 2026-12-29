@@ -78,6 +78,15 @@ var migrations = []sqlitedb.Migration{
 		FOREIGN KEY (message, idx) REFERENCES parts (message, idx) ON DELETE CASCADE
 	) STRICT, WITHOUT ROWID;
 
+	CREATE TABLE prompts (
+		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		place INTEGER NOT NULL,
+		run TEXT NOT NULL,
+		text TEXT NOT NULL,
+		files TEXT,
+		PRIMARY KEY (session, place)
+	) STRICT;
+
 	CREATE TABLE seen (
 		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
 		path TEXT NOT NULL,

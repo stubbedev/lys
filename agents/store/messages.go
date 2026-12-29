@@ -67,9 +67,14 @@ func setPart(ctx context.Context, db execer, id agentsapi.MessageID, index int, 
 }
 
 // AddMessage stores a message at the end of a session and returns it with
-// its id.
-func (s *Store) AddMessage(ctx context.Context, session agentsapi.SessionID, m Message) (Message, error) {
-	err := s.db.InTx(ctx, fmt.Sprintf("store a message of kind %s", m.Kind), func(tx *sql.Tx) error { return addMessage(ctx, tx, session, &m) })
+// its id. The prompts of the orders said, which it is made of, wait no longer.
+func (s *Store) AddMessage(ctx context.Context, session agentsapi.SessionID, m Message, said ...int64) (Message, error) {
+	err := s.db.InTx(ctx, fmt.Sprintf("store a message of kind %s", m.Kind), func(tx *sql.Tx) error {
+		if err := addMessage(ctx, tx, session, &m); err != nil || len(said) == 0 {
+			return err
+		}
+		return dropPrompts(ctx, tx, session, said)
+	})
 	return m, err
 }
 
