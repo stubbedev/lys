@@ -531,6 +531,29 @@ func TestDropdownRows(t *testing.T) {
 	}
 }
 
+func TestADropdownRowTellsMoreInTheListAndLessOnTheFace(t *testing.T) {
+	rows := []DropdownRow{{Label: "Low"}, {Label: "High", Detail: "Slow and thorough", Face: "Effort: High"}}
+	d, host := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, rows, 0))
+	low := d.SelectionWidth()
+	d.SetSelected(1)
+	ArrangeOwn(d, render.Rect{W: d.Measure(Row, Unknown).Nat, H: 40})
+	if _, _, _, face := d.faceLayout(); face != "Effort: High" || d.Selection() != "High" || d.SelectionWidth() <= low {
+		t.Errorf("the face reads %q for %q, %d wide after %d", face, d.Selection(), d.SelectionWidth(), low)
+	}
+	d.Open()
+	list := openedList(t, d, host)
+	if low, high := list.rows[0].Measure(Column, Unknown).Nat, list.rows[1].Measure(Column, Unknown).Nat; high <= low {
+		t.Errorf("a row with a detail is %d high, one without %d", high, low)
+	}
+	if got := Describe(list.rows[1]).Description; got != "Slow and thorough" {
+		t.Errorf("it is described as %q", got)
+	}
+	d.SetRows([]DropdownRow{{Label: "Low"}, {Label: "High"}}, 1)
+	if _, _, _, face := d.faceLayout(); face != "High" {
+		t.Errorf("without a face the row reads %q", face)
+	}
+}
+
 func TestDropdownSetItemsReplacesTheList(t *testing.T) {
 	dd, host := newDropdown(t, "Default")
 	fired := 0

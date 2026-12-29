@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 
@@ -95,7 +96,14 @@ type DropdownRow struct {
 	Label   string
 	Leading DropdownIcon
 	Header  bool
+	// Detail is a quieter line below the label in the list.
+	Detail string
+	// Face is what the closed dropdown shows for the row, its Label for "".
+	Face string
 }
+
+// face is what the closed dropdown shows for the row.
+func (r DropdownRow) face() string { return cmp.Or(r.Face, r.Label) }
 
 // DropdownIcon is a row's leading widget, the zero value none. Its
 // build is called for the list row and for the face, so each owns its
@@ -184,14 +192,14 @@ func (d *Dropdown) SetRows(rows []DropdownRow, selected int) {
 
 // sameRows reports whether rows are the plain label rows the dropdown
 // already holds: no leading widget either side that a rebuild would
-// re-make, and the same labels and headers in the same order.
+// re-make, and the same texts and headers in the same order.
 func (d *Dropdown) sameRows(rows []DropdownRow) bool {
 	if len(rows) != len(d.entries) {
 		return false
 	}
 	for i, r := range rows {
 		was := d.entries[i]
-		if r.Leading.Set() || was.Leading.Set() || r.Label != was.Label || r.Header != was.Header {
+		if r.Leading.Set() || was.Leading.Set() || r.Label != was.Label || r.Header != was.Header || r.Detail != was.Detail || r.Face != was.Face {
 			return false
 		}
 	}
@@ -302,7 +310,7 @@ func (d *Dropdown) newList() *Command {
 		if len(groups) == 0 {
 			groups = append(groups, CommandGroup{})
 		}
-		it := CommandItem{Label: e.Label, Check: CommandCheckOf(i == d.selected), OnSelect: func() { d.pick(i) }}
+		it := CommandItem{Label: e.Label, Detail: e.Detail, Check: CommandCheckOf(i == d.selected), OnSelect: func() { d.pick(i) }}
 		switch {
 		case e.Leading.Set():
 			it.Icon = e.Leading.build()
@@ -398,7 +406,7 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 // holds it unellipsized, and the chevron.
 func (d *Dropdown) itemWidth(i int) int {
 	th := lengths()
-	return th.Px(dropdownLabelX) + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.items[i], d.sizePx).Advance())) + th.Px(dropdownChevronW)
+	return th.Px(dropdownLabelX) + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.entries[i].face(), d.sizePx).Advance())) + th.Px(dropdownChevronW)
 }
 
 // leastWidth is the face's least width: the label start, the icon slot,
@@ -499,7 +507,10 @@ func (d *Dropdown) faceLayout() (ic Widget, lx, end int, label string) {
 		lx += boundsOf(ic).W + th.Px(dropdownIconGap)
 	}
 	end = d.bounds.X + d.bounds.W - th.Px(dropdownChevronW)
-	label = render.EllipsizeText(d.face, d.Selection(), render.EllipsizeEnd, float64(end-lx), d.sizePx)
+	if d.selected >= 0 {
+		label = d.entries[d.selected].face()
+	}
+	label = render.EllipsizeText(d.face, label, render.EllipsizeEnd, float64(end-lx), d.sizePx)
 	return ic, lx, end, label
 }
 
