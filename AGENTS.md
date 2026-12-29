@@ -17,6 +17,7 @@ just in <component> <recipe>  # one recipe in its dev shell, or its docker recip
 just packages lys-<component> # the Nix package, for a component that has one
 just vm-checks <check>...     # its VM checks, the `vms` of ci/components.json
 just repository-check         # after a change to go.mod, the flake, nix/ or ci/
+just outputs-check            # after a change to the flake or nix/: every output evaluates
 ```
 
 Tests that start a compositor, a bus or a session run in a container

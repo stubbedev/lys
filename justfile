@@ -469,8 +469,7 @@ affected base="origin/main":
 # helpers' tests and lint, nix/go-packages.json matching the tree, the reference
 # of lysctl matching what its nouns declare, every
 # process start and runtime PATH addition in ci/exec-allowlist.json, every
-# literal that names a fact declared once, every package, dev shell and check evaluating on both systems in nix-eval-jobs'
-# workers within one memory budget, the NixOS
+# literal that names a fact declared once, the NixOS
 # modules evaluating, the VM jobs covering every VM check, every Go build
 # cache layer a package takes being one the caches job builds, and each package
 # hashing only its own sources. Prints each part's result and the wall clock.
@@ -485,9 +484,6 @@ repository-check:
     parts[$!]=go
     nix develop .#lib -c go run ./ci/literals > "${dir}/literals" 2>&1 &
     parts[$!]=literals
-    # shellcheck disable=SC2016
-    just eval-jobs 'flake: flake.inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: { packages = flake.outputs.packages.${system}; devShells = flake.outputs.devShells.${system}; checks = flake.outputs.checks.${system}; })' > /dev/null 2> "${dir}/outputs" &
-    parts[$!]=outputs
     nix eval --raw .#nixosModules --apply 'm: builtins.concatStringsSep " " (builtins.attrNames m)' > /dev/null 2> "${dir}/modules" &
     parts[$!]=modules
     just vm-coverage > "${dir}/vm-coverage" 2>&1 &
@@ -512,6 +508,14 @@ repository-check:
     done
     printf 'repository-check: %ss wall clock\n' "$((SECONDS - start))"
     (( failed == 0 ))
+
+# Fail unless every package, dev shell and check of the flake evaluates on both
+# systems, in nix-eval-jobs' workers within one memory budget.
+[script("bash")]
+outputs-check:
+    set -euo pipefail
+    # shellcheck disable=SC2016
+    just eval-jobs 'flake: flake.inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: { packages = flake.outputs.packages.${system}; devShells = flake.outputs.devShells.${system}; checks = flake.outputs.checks.${system}; })' > /dev/null
 
 # Fail unless the VM jobs of ci/components.json run every NixOS VM check of the
 # flake on x86_64-linux, each once, and name no check the flake lacks.

@@ -11,6 +11,11 @@
           "runners": ["x86_64"],
           "run": "just repository-check",
           "shells": ["lib"]
+        },
+        {
+          "name": "flake outputs",
+          "runners": ["x86_64"],
+          "run": "just outputs-check"
         }
       ]
     },
