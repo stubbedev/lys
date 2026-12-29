@@ -1031,6 +1031,7 @@
       "calendar/calendarapi",
       "calendar/internal/client",
       "desktop/appcli",
+      "desktop/argpaths",
       "desktop/gcpolicy"
     ],
     "external": [
@@ -1044,6 +1045,7 @@
     "testExternal": [
       "bytes",
       "errors",
+      "path/filepath",
       "slices",
       "testing"
     ]
@@ -1121,6 +1123,7 @@
     "imports": [
       "accounts/accountsapi",
       "calendar/calendarapi",
+      "calendar/internal/client/clientbus",
       "calendar/internal/client/locale",
       "calendar/quickadd",
       "desktop/appcli",
@@ -1143,12 +1146,20 @@
       "desktop/styling",
       "desktop/terminal",
       "desktop/tokens",
+      "lib/atomicfile",
       "lib/dbusx",
       "lib/glibclocale",
       "lib/ical",
+      "lib/mailheader",
+      "lib/mediatype",
+      "lib/posixlocale",
       "lib/render",
+      "lib/urischeme",
+      "lib/vcard",
       "lib/xdg",
       "lib/xkb",
+      "mail/mailapi",
+      "mail/recipients",
       "shell/shell/keys",
       "ui/app",
       "ui/transfer",
@@ -1162,8 +1173,11 @@
       "fmt",
       "io",
       "log",
+      "mime",
+      "net/mail",
       "net/url",
       "os",
+      "path/filepath",
       "reflect",
       "slices",
       "strconv",
@@ -1173,23 +1187,47 @@
     ],
     "testImports": [
       "calendar/calendartest",
+      "desktop/desktopentry",
       "desktop/i18n/i18ntest",
+      "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "lib/dbustest",
       "lib/golden",
       "lib/logtest",
-      "lib/mediatype",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
+      "bytes",
       "image",
       "image/draw",
       "image/png",
       "maps",
-      "path/filepath",
       "sync",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "calendar/internal/client/clientbus": {
+    "imports": [
+      "calendar/calendarapi",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "sync",
       "testing"
     ]
   },
@@ -16026,6 +16064,7 @@
       "mail/internal/client/locale",
       "mail/mailapi",
       "mail/mailto",
+      "mail/recipients",
       "mail/shelf",
       "shell/shell/keys",
       "shell/shell/quicklook",
@@ -16282,6 +16321,24 @@
     "testExternal": [
       "bytes",
       "testing"
+    ]
+  },
+  "mail/recipients": {
+    "imports": [
+      "desktop/shell/offloop",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "mail/mailapi",
+      "mail/mailto",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "context",
+      "log",
+      "slices",
+      "strings"
     ]
   },
   "mail/remote": {
