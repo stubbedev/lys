@@ -18,7 +18,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -423,7 +422,7 @@ func (p *Pictures) hold(ctx context.Context, d decoding) Content {
 func upright(img image.Image, orient exif.Orientation, fit image.Point) (*image.RGBA, error) {
 	b := img.Bounds()
 	w, h := orient.Size(fit.X, fit.Y)
-	stored := image.NewRGBA(image.Rectangle{Max: thumbnail.FitSize(b, w, h)})
+	stored := image.NewRGBA(image.Rectangle{Max: render.FitSize(b, w, h)})
 	draw.ApproxBiLinear.Scale(stored, stored.Rect, img, b, draw.Src, nil)
 	if orient == exif.TopLeft {
 		return stored, nil

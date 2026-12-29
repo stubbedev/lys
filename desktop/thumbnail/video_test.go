@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/media"
 )
@@ -86,7 +87,7 @@ func TestAGPUVideoIsThumbnailedByItsKeyframe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := FitSize(image.Rect(0, 0, info.Width, info.Height), NormalPx, NormalPx)
+	want := render.FitSize(image.Rect(0, 0, info.Width, info.Height), NormalPx, NormalPx)
 	if b := img.Bounds(); b.Size() != want {
 		t.Fatalf("the clip's thumbnail is %v, want its %dx%d frame fitted to %v", b, info.Width, info.Height, want)
 	}

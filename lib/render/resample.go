@@ -75,6 +75,18 @@ func copyRows(dst *image.RGBA, rows rowSource) {
 	}
 }
 
+// FitSize is the size b scales to inside a w x h box, its aspect kept
+// and never larger than b.
+func FitSize(b image.Rectangle, w, h int) image.Point {
+	if b.Dx() <= w && b.Dy() <= h {
+		return b.Size()
+	}
+	if b.Dx()*h >= b.Dy()*w {
+		return image.Pt(w, max(1, b.Dy()*w/b.Dx()))
+	}
+	return image.Pt(max(1, b.Dx()*h/b.Dy()), h)
+}
+
 // rowSource yields a source's premultiplied RGBA rows, w pixels wide
 // and h tall.
 type rowSource struct {

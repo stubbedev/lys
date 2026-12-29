@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -974,7 +973,7 @@ func (v *View) fitPicture() {
 	case v.live.offered():
 		shows = v.live.root
 	}
-	v.fit(shows, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
+	v.fit(shows, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	v.notePages()
 }
 
@@ -995,7 +994,7 @@ func (v *View) notePages() {
 // sound file under it.
 func (v *View) fitVideo() {
 	w, h := v.stream.DisplaySize()
-	v.fit(v.video, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
+	v.fit(v.video, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	if tags := tagLines(v.stream.Tags()); tags != "" {
 		v.message.SetText(tags)
 		v.visual.Append(v.message, false)

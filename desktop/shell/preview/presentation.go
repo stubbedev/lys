@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -197,7 +197,7 @@ func fittedOwnSize(size, box image.Point, _ int) (image.Point, bool) {
 	if size.X <= 0 || size.Y <= 0 {
 		return image.Point{}, false
 	}
-	return thumbnail.FitSize(image.Rectangle{Max: size}, box.X, box.Y), true
+	return render.FitSize(image.Rectangle{Max: size}, box.X, box.Y), true
 }
 
 // fittedPageWide is the box at most page wide.

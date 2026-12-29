@@ -239,7 +239,7 @@ func (th *Thumbnailer) Image(ctx context.Context, path, mimeType string, px int)
 			return err
 		}
 		b := src.img.Bounds()
-		dst := image.NewRGBA(image.Rectangle{Max: FitSize(b, px, px)})
+		dst := image.NewRGBA(image.Rectangle{Max: render.FitSize(b, px, px)})
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src.img, b, draw.Src, nil)
 		out = dst
 		return src.free()
@@ -463,7 +463,7 @@ func (c *core) decodePicture(ctx context.Context, path string, info os.FileInfo,
 		return made{img: pic.Image, size: pic.Size, held: pic.Decoded}, nil
 	}
 	b := pic.Image.Bounds()
-	stored := image.NewRGBA(image.Rectangle{Max: FitSize(b, box, box)})
+	stored := image.NewRGBA(image.Rectangle{Max: render.FitSize(b, box, box)})
 	draw.ApproxBiLinear.Scale(stored, stored.Rect, pic.Image, b, draw.Src, nil)
 	if err := pic.Free(); err != nil {
 		return made{}, fmt.Errorf("thumbnail: freeing the decode of %s: %w", path, err)
@@ -516,21 +516,9 @@ func (th *Thumbnailer) encodeAndStore(tc thumbCache, img image.Image, source ima
 	return th.core.store(tc.path(flavor.dir), data)
 }
 
-// FitSize is the size b scales to inside a w x h box, its aspect kept
-// and never larger than b.
-func FitSize(b image.Rectangle, w, h int) image.Point {
-	if b.Dx() <= w && b.Dy() <= h {
-		return b.Size()
-	}
-	if b.Dx()*h >= b.Dy()*w {
-		return image.Pt(w, max(1, b.Dy()*w/b.Dx()))
-	}
-	return image.Pt(max(1, b.Dx()*h/b.Dy()), h)
-}
-
-// fitRaster is src scaled into a w x h box as FitSize says.
+// fitRaster is src scaled into a w x h box as render.FitSize says.
 func (th *Thumbnailer) fitRaster(src image.Image, w, h int) (Raster, error) {
-	size := FitSize(src.Bounds(), w, h)
+	size := render.FitSize(src.Bounds(), w, h)
 	dst, pix, err := offheap.NewRGBA(&th.core.mem, size.X, size.Y)
 	if err != nil {
 		return Raster{}, err

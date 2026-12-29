@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/media"
 )
 
@@ -82,7 +83,7 @@ func (c *core) cpuFrame(ctx context.Context, path string, src media.FrameSource)
 // gpuFrame is the keyframe of src at or before a tenth into it, read
 // back from the GPU fitted into a box side square.
 func (c *core) gpuFrame(ctx context.Context, path string, src media.TextureSource, box int) (made, error) {
-	fit := func(p image.Point) image.Point { return FitSize(image.Rectangle{Max: p}, box, box) }
+	fit := func(p image.Point) image.Point { return render.FitSize(image.Rectangle{Max: p}, box, box) }
 	info := src.Info()
 	at, err := frameAt(path, info)
 	if err != nil {
