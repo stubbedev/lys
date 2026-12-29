@@ -37,7 +37,7 @@ func (c *Client) Download(ctx context.Context, u *url.URL, known Validators) (Do
 		r.Header.Set(headerModifiedSince, known.Modified)
 	}
 	out := Download{Validators: known}
-	err := c.exchange(ctx, r, func(resp *http.Response) error {
+	err := c.Exchange(ctx, r, func(resp *http.Response) error {
 		if resp.StatusCode == http.StatusNotModified {
 			return nil
 		}

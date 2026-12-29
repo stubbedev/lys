@@ -5,13 +5,10 @@ package davtest
 
 import (
 	"bytes"
-	"crypto/subtle"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -31,13 +28,12 @@ const (
 
 // Where a Server has what its user owns.
 const (
-	Principal        = "/principals/ada/"
-	CalendarHome     = "/calendars/ada/"
-	AddressBookHome  = "/addressbooks/ada/"
-	Inbox            = CalendarHome + "inbox/"
-	Outbox           = CalendarHome + "outbox/"
-	tokenPrefix      = "davtest:"
-	maxRequestLength = 16 << 20
+	Principal       = "/principals/ada/"
+	CalendarHome    = "/calendars/ada/"
+	AddressBookHome = "/addressbooks/ada/"
+	Inbox           = CalendarHome + "inbox/"
+	Outbox          = CalendarHome + "outbox/"
+	tokenPrefix     = "davtest:"
 )
 
 // Behaviour is what sets servers apart.
@@ -56,32 +52,17 @@ type Behaviour struct {
 	Rewrite func([]byte) []byte
 }
 
-// Fate is what becomes of a request.
-type Fate struct {
-	// Status answers in place of the server, 0 lets it answer.
-	Status int
-	// Header goes with Status.
-	Header http.Header
-	// Lose drops the connection once the server has done what was asked,
-	// so that the client cannot tell whether it did.
-	Lose bool
-	// Drop drops the connection before the server does anything.
-	Drop bool
-}
-
 // Server is a server. Its methods may be called while it serves.
 type Server struct {
+	Front
+
 	mu          sync.Mutex
 	behaviour   Behaviour
-	decide      func(*http.Request) Fate
 	collections map[string]*Collection
 	revision    int
 	epoch       int
-	requests    []string
 	busy        []byte
 	posted      [][]byte
-
-	http *httptest.Server
 }
 
 // New makes a server that is reached through ServeHTTP alone.
@@ -93,37 +74,15 @@ func New(b Behaviour) *Server {
 func Start(t testing.TB, b Behaviour) *Server {
 	t.Helper()
 	s := New(b)
-	s.http = httptest.NewServer(s)
-	t.Cleanup(s.http.Close)
+	s.Listen(t, s)
 	return s
 }
-
-// URL is the address of path on a started server.
-func (s *Server) URL(path string) *url.URL {
-	base, err := url.Parse(s.http.URL)
-	if err != nil {
-		panic(err)
-	}
-	return dav.At(base, path)
-}
-
-// Client sends requests to a started server.
-func (s *Server) Client() *http.Client { return s.http.Client() }
 
 // Behave changes how the server behaves.
 func (s *Server) Behave(change func(*Behaviour)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	change(&s.behaviour)
-}
-
-// Decide has decide tell the fate of each request that was let in, nil
-// for none. It runs before the server looks at the request, and may
-// change items.
-func (s *Server) Decide(decide func(*http.Request) Fate) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.decide = decide
 }
 
 // ForgetTokens makes every sync token given so far one the server does
@@ -146,16 +105,6 @@ func (s *Server) Posted() [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.posted)
-}
-
-// Requests are the method and path of the requests let in since the last
-// call.
-func (s *Server) Requests() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := s.requests
-	s.requests = nil
-	return out
 }
 
 // Collection is a calendar or an address book of a Server.
@@ -255,104 +204,31 @@ func (c *Collection) Items() map[string]string {
 	return out
 }
 
-// Auth lets requests in.
-type Auth interface {
-	// Admits reports whether r is signed in.
-	Admits(r *http.Request) bool
-	// Challenge is what a request that is not is answered with.
-	Challenge() string
-}
-
-// Basic lets in Username with Password.
-type Basic struct{}
-
-// Admits implements Auth.
-func (Basic) Admits(r *http.Request) bool {
-	user, password, ok := r.BasicAuth()
-	return ok && user == Username && subtle.ConstantTimeCompare([]byte(password), []byte(Password)) == 1
-}
-
-// Challenge implements Auth.
-func (Basic) Challenge() string { return `Basic realm="davtest"` }
-
-// Bearer lets in an access token.
-type Bearer struct{ Token string }
-
-// Admits implements Auth.
-func (b Bearer) Admits(r *http.Request) bool {
-	return r.Header.Get("Authorization") == "Bearer "+b.Token
-}
-
-// Challenge implements Auth.
-func (Bearer) Challenge() string { return `Bearer realm="davtest", error="invalid_token"` }
-
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestLength))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
-		return
-	}
 	s.mu.Lock()
-	auth, decide := s.behaviour.Auth, s.decide
+	auth := s.behaviour.Auth
 	s.mu.Unlock()
-	if auth != nil && !auth.Admits(r) {
-		w.Header().Set("WWW-Authenticate", auth.Challenge())
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	s.mu.Lock()
-	s.requests = append(s.requests, r.Method+" "+r.URL.Path)
-	s.mu.Unlock()
-	var fate Fate
-	if decide != nil {
-		fate = decide(r)
-	}
-	if fate.Drop {
-		panic(http.ErrAbortHandler)
-	}
-	if fate.Status != 0 {
-		maps.Copy(w.Header(), fate.Header)
-		w.WriteHeader(fate.Status)
-		return
-	}
-	s.mu.Lock()
-	a := s.answer(r, body)
-	s.mu.Unlock()
-	if fate.Lose {
-		panic(http.ErrAbortHandler)
-	}
-	a.write(w)
+	s.Serve(w, r, auth, func(body []byte) Answer {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.answer(r, body)
+	})
 }
 
-// answer is what a request is answered with.
-type answer struct {
-	status int
-	header map[string]string
-	body   []byte
-}
-
-func (a answer) write(w http.ResponseWriter) {
-	for name, value := range a.header {
-		w.Header().Set(name, value)
-	}
-	w.WriteHeader(a.status)
-	_, _ = w.Write(a.body)
-}
-
-func status(code int) answer { return answer{status: code} }
+func status(code int) Answer { return Answer{Status: code} }
 
 // document answers with e.
-func document(code int, e dav.Element) answer {
+func document(code int, e dav.Element) Answer {
 	body, err := e.Encode()
 	if err != nil {
 		panic(err)
 	}
-	return answer{status: code, header: map[string]string{"Content-Type": dav.ContentTypeXML}, body: body}
+	return Answer{Status: code, Header: map[string]string{"Content-Type": dav.ContentTypeXML}, Body: body}
 }
 
 // refusal answers with a precondition that failed.
-func refusal(code int, condition xml.Name) answer {
+func refusal(code int, condition xml.Name) Answer {
 	return document(code, dav.Node(dav.ElemError, dav.Named(condition)...))
 }
 
@@ -366,11 +242,11 @@ func (s *Server) split(path string) (*Collection, string) {
 }
 
 // answer does what r asks.
-func (s *Server) answer(r *http.Request, body []byte) answer {
+func (s *Server) answer(r *http.Request, body []byte) Answer {
 	path := r.URL.Path
 	for _, kind := range []dav.Kind{dav.Calendars, dav.AddressBooks} {
 		if path == kind.WellKnown() {
-			return answer{status: http.StatusMovedPermanently, header: map[string]string{"Location": "/"}}
+			return Answer{Status: http.StatusMovedPermanently, Header: map[string]string{"Location": "/"}}
 		}
 	}
 	c, name := s.split(path)
@@ -392,7 +268,7 @@ func (s *Server) answer(r *http.Request, body []byte) answer {
 }
 
 // collectionAnswer does what r asks of the collection itself.
-func (c *Collection) collectionAnswer(r *http.Request, body []byte) answer {
+func (c *Collection) collectionAnswer(r *http.Request, body []byte) Answer {
 	switch r.Method {
 	case dav.MethodReport:
 		return c.report(body)
@@ -409,7 +285,7 @@ func (c *Collection) collectionAnswer(r *http.Request, body []byte) answer {
 }
 
 // itemAnswer does what r asks of the item called name.
-func (c *Collection) itemAnswer(r *http.Request, name string, body []byte) answer {
+func (c *Collection) itemAnswer(r *http.Request, name string, body []byte) Answer {
 	held := c.items[name]
 	there := held != nil && !held.gone
 	switch r.Method {
@@ -417,7 +293,7 @@ func (c *Collection) itemAnswer(r *http.Request, name string, body []byte) answe
 		if !there {
 			return status(http.StatusNotFound)
 		}
-		return answer{status: http.StatusOK, header: map[string]string{dav.HeaderETag: held.etag(), "Content-Type": held.mime}, body: held.data}
+		return Answer{Status: http.StatusOK, Header: map[string]string{dav.HeaderETag: held.etag(), "Content-Type": held.mime}, Body: held.data}
 	case http.MethodPut, http.MethodDelete:
 	default:
 		return status(http.StatusMethodNotAllowed)
@@ -438,18 +314,18 @@ func (c *Collection) itemAnswer(r *http.Request, name string, body []byte) answe
 	}
 	a := status(http.StatusCreated)
 	if there {
-		a.status = http.StatusNoContent
+		a.Status = http.StatusNoContent
 	}
 	if rewrite := c.s.behaviour.Rewrite; rewrite != nil {
 		c.put(name, rewrite(body), r.Header.Get("Content-Type"))
 		return a
 	}
-	a.header = map[string]string{dav.HeaderETag: c.put(name, body, r.Header.Get("Content-Type")).etag()}
+	a.Header = map[string]string{dav.HeaderETag: c.put(name, body, r.Header.Get("Content-Type")).etag()}
 	return a
 }
 
 // post delivers what is sent to the outbox.
-func (s *Server) post(path string, body []byte) answer {
+func (s *Server) post(path string, body []byte) Answer {
 	if path != Outbox {
 		return status(http.StatusMethodNotAllowed)
 	}
@@ -462,7 +338,7 @@ func (s *Server) post(path string, body []byte) answer {
 }
 
 // makeCollection makes the collection r names.
-func (s *Server) makeCollection(r *http.Request, body []byte) answer {
+func (s *Server) makeCollection(r *http.Request, body []byte) Answer {
 	path := strings.TrimSuffix(r.URL.Path, "/") + "/"
 	if s.collections[path] != nil {
 		return status(http.StatusMethodNotAllowed)
@@ -498,7 +374,7 @@ func setProps(props []dav.Element, asked dav.Element) []dav.Element {
 }
 
 // proppatch changes the properties of c.
-func (c *Collection) proppatch(body []byte) answer {
+func (c *Collection) proppatch(body []byte) Answer {
 	asked, err := dav.Decode(bytes.NewReader(body), dav.ElemPropertyUpdate)
 	if err != nil {
 		return status(http.StatusBadRequest)
@@ -520,7 +396,7 @@ func (c *Collection) proppatch(body []byte) answer {
 }
 
 // The parts of a multistatus.
-func multistatus(responses ...dav.Element) answer {
+func multistatus(responses ...dav.Element) Answer {
 	return document(http.StatusMultiStatus, dav.Node(dav.ElemMultistatus, responses...))
 }
 
@@ -559,7 +435,7 @@ func answered(path string, held, asked []dav.Element) dav.Element {
 
 // propfind answers with the properties of the resource r names, and with
 // a depth of 1 of those it holds.
-func (s *Server) propfind(r *http.Request, body []byte) answer {
+func (s *Server) propfind(r *http.Request, body []byte) Answer {
 	asked, err := dav.Decode(bytes.NewReader(body), dav.ElemPropfind)
 	if err != nil {
 		return status(http.StatusBadRequest)
@@ -649,7 +525,7 @@ func (c *Collection) token(revision int) string {
 }
 
 // report answers the report body asks for.
-func (c *Collection) report(body []byte) answer {
+func (c *Collection) report(body []byte) Answer {
 	var asked dav.Element
 	if err := xml.Unmarshal(body, &asked); err != nil {
 		return status(http.StatusBadRequest)
@@ -666,13 +542,13 @@ func (c *Collection) report(body []byte) answer {
 		if c.s.busy == nil {
 			return status(http.StatusForbidden)
 		}
-		return answer{status: http.StatusOK, header: map[string]string{"Content-Type": c.kind.ContentType()}, body: c.s.busy}
+		return Answer{Status: http.StatusOK, Header: map[string]string{"Content-Type": c.kind.ContentType()}, Body: c.s.busy}
 	}
 	return status(http.StatusForbidden)
 }
 
 // syncReport tells what changed since the token asked has.
-func (c *Collection) syncReport(asked dav.Element) answer {
+func (c *Collection) syncReport(asked dav.Element) Answer {
 	prop, _ := asked.Child(dav.ElemProp)
 	sent, _ := asked.Child(dav.PropSyncToken)
 	since, first := 0, sent.Trimmed() == ""
@@ -709,7 +585,7 @@ func (c *Collection) syncReport(asked dav.Element) answer {
 }
 
 // multiget answers with the items asked names.
-func (c *Collection) multiget(asked dav.Element) answer {
+func (c *Collection) multiget(asked dav.Element) Answer {
 	prop, _ := asked.Child(dav.ElemProp)
 	var out []dav.Element
 	for h := range asked.All(dav.ElemHref) {

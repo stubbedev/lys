@@ -124,7 +124,7 @@ func (d Discovery) Answers(ctx context.Context, u *url.URL) (*url.URL, error) {
 		return nil, err
 	}
 	var at *url.URL
-	err = client.exchange(ctx, Request{
+	err = client.Exchange(ctx, Request{
 		Method: MethodPropfind, URL: u, Header: http.Header{HeaderDepth: {"0"}},
 		Accept: []int{http.StatusMultiStatus, http.StatusUnauthorized},
 	}, func(resp *http.Response) error {

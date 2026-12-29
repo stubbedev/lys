@@ -28,7 +28,7 @@ func (c *Client) FreeBusy(ctx context.Context, u *url.URL, from, to time.Time) (
 	r.Header.Set(HeaderDepth, "1")
 	r.Accept = []int{http.StatusOK}
 	var out []byte
-	err = c.exchange(ctx, r, func(resp *http.Response) error {
+	err = c.Exchange(ctx, r, func(resp *http.Response) error {
 		out, err = io.ReadAll(resp.Body)
 		return err
 	})
@@ -52,7 +52,7 @@ type Delivery struct {
 // sends the invitations when the event is written.
 func (c *Client) Schedule(ctx context.Context, outbox *url.URL, message []byte) ([]Delivery, error) {
 	var out []Delivery
-	err := c.exchange(ctx, Request{
+	err := c.Exchange(ctx, Request{
 		Method: http.MethodPost, URL: outbox, Header: http.Header{"Content-Type": {Calendars.UploadType()}},
 		Body: bytes.NewReader(message), Accept: []int{http.StatusOK},
 	}, func(resp *http.Response) error {

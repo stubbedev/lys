@@ -1,6 +1,7 @@
 package dav
 
 import (
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -43,6 +44,8 @@ type StatusError struct {
 	// Wait is how long the server asks to be left alone for, 0 when it
 	// does not say.
 	Wait time.Duration
+	// Body is the beginning of what the server says about it.
+	Body []byte
 }
 
 // Error implements error.
@@ -94,8 +97,19 @@ const maxErrorBody = 64 << 10
 // the body.
 func statusError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
-	e := &StatusError{Method: resp.Request.Method, URL: resp.Request.URL, Code: resp.StatusCode, Wait: retryAfter(resp.Header)}
-	if failed, err := Decode(io.LimitReader(resp.Body, maxErrorBody), ElemError); err == nil {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+	refused := Refusal(resp.Request.Method, resp.Request.URL, resp.StatusCode, resp.Header, body)
+	if err != nil {
+		return errors.Join(refused, err)
+	}
+	return refused
+}
+
+// Refusal is an answer of the status code, with a header and a body, that
+// refuses the request method made of u.
+func Refusal(method string, u *url.URL, code int, header http.Header, body []byte) *StatusError {
+	e := &StatusError{Method: method, URL: u, Code: code, Wait: retryAfter(header), Body: body}
+	if failed, err := Decode(bytes.NewReader(body), ElemError); err == nil {
 		e.Condition = condition(failed)
 	}
 	return e

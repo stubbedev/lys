@@ -274,8 +274,8 @@ func site(host string) string {
 	return domain
 }
 
-// exchange sends r and gives its answer to read, within the limits of c.
-func (c *Client) exchange(ctx context.Context, r Request, read func(*http.Response) error) error {
+// Exchange sends r and gives its answer to read, within the limits of c.
+func (c *Client) Exchange(ctx context.Context, r Request, read func(*http.Response) error) error {
 	limited, cancel := context.WithTimeout(ctx, c.limits.Time)
 	defer cancel()
 	resp, err := c.Do(limited, r)
@@ -316,7 +316,7 @@ func (c *capped) Read(b []byte) (int, error) {
 // send sends r and drops what the answer says beside its header.
 func (c *Client) send(ctx context.Context, r Request) (http.Header, error) {
 	var h http.Header
-	err := c.exchange(ctx, r, func(resp *http.Response) error {
+	err := c.Exchange(ctx, r, func(resp *http.Response) error {
 		h = resp.Header
 		return nil
 	})
@@ -333,7 +333,7 @@ func (c *Client) ask(ctx context.Context, method string, u *url.URL, depth int, 
 	r.Header.Set(HeaderDepth, strconv.Itoa(depth))
 	r.Accept = []int{http.StatusMultiStatus}
 	var ms Multistatus
-	err = c.exchange(ctx, r, func(resp *http.Response) error {
+	err = c.Exchange(ctx, r, func(resp *http.Response) error {
 		ms, err = ReadMultistatus(resp.Body, resp.Request.URL)
 		return err
 	})

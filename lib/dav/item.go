@@ -215,7 +215,7 @@ func (c *Client) Get(ctx context.Context, u *url.URL, href Href) (Item, error) {
 		return Item{}, err
 	}
 	item := Item{Href: href}
-	err = c.exchange(ctx, Request{Method: http.MethodGet, URL: at, Accept: []int{http.StatusOK}}, func(resp *http.Response) error {
+	err = c.Exchange(ctx, Request{Method: http.MethodGet, URL: at, Accept: []int{http.StatusOK}}, func(resp *http.Response) error {
 		item.ETag, item.ContentType = etagOf(resp.Header.Get(HeaderETag)), resp.Header.Get("Content-Type")
 		if item.ETag == "" {
 			return errNoETag
