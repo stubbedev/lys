@@ -170,6 +170,21 @@ func TestAContactSaysTheSameOnBothSides(t *testing.T) {
 	}
 }
 
+func TestTheNamesBesideMailAddressesStay(t *testing.T) {
+	s := graphtest.Start(t, graphtest.Behaviour{})
+	held, r := s.AddContactFolder("friends"), client(t, s, always).ContactFolder(msgraph.Collection{ID: "friends"})
+	held.Put("bo", graphtest.Props{"displayName": "Bo", "emailAddresses": []graphtest.Props{
+		{"name": "Bo at home", "address": "bo@example.org"}, {"name": "Bo at work", "address": "bo@noma.example"},
+	}})
+	now := fetched(t, r, "bo", itemsync.Content{})
+	c := now.Content
+	c.Data = strings.Replace(c.Data, "bo@noma.example", "bo@geranium.example", 1)
+	if _, err := r.Replace(t.Context(), itemsync.Stamp{Ref: now.Ref, ETag: now.ETag}, c); err != nil {
+		t.Fatal(err)
+	}
+	has(t, held.Items()["bo"], `{"emailAddresses": [{"name": "Bo at home", "address": "bo@example.org"}, {"address": "bo@geranium.example"}]}`)
+}
+
 // Microsoft has one time of a todo that repeats here, and the next once that is
 // done there.
 func TestATodoThatRepeatsGoesOn(t *testing.T) {

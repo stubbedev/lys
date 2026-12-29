@@ -18,6 +18,9 @@ import (
 // fieldDisplayName is the property that something is shown as.
 const fieldDisplayName = "displayName"
 
+// fieldEmails is the property that has the mail addresses of a contact.
+const fieldEmails = "emailAddresses"
+
 // contact is a contact as Microsoft Graph has it, as far as it is read here.
 type contact struct {
 	identity
@@ -67,10 +70,10 @@ func (c *Client) contactFolder(col Collection) *folder {
 	}
 	f.Items = restsync.Items{
 		Client: c.http, URL: c.at(nil, path...), Header: preferences(), ETag: fieldETag,
-		Shape: restsync.Codec[vcard.Card, contact]{
+		Shape: contactShape{restsync.Codec[vcard.Card, contact]{
 			Fields: contactFields(), Parse: parseCard, Format: formatCard,
 			New: func(r contact) vcard.Card { return vcard.Card{Version: vcard.V3, UID: r.ID, Modified: r.Modified} },
-		},
+		}},
 	}
 	f.find = func(ctx context.Context, name itemsync.Name) (found json.RawMessage, err error) {
 		err = c.search(ctx, f.URL, name, func(value json.RawMessage) error {
@@ -80,6 +83,32 @@ func (c *Client) contactFolder(col Collection) *folder {
 		return found, err
 	}
 	return f
+}
+
+// contactShape is a contact as a card and as Microsoft has it.
+type contactShape struct {
+	restsync.Codec[vcard.Card, contact]
+}
+
+// Change implements restsync.Shape. The addresses are one property, so that
+// those that stay are sent with the names Microsoft has beside them, which a
+// card has no place for.
+func (s contactShape) Change(resource json.RawMessage, c itemsync.Content) (restsync.Props, error) {
+	props, err := s.Codec.Change(resource, c)
+	emails, changed := props[fieldEmails].([]emailAddress)
+	if err != nil || !changed {
+		return props, err
+	}
+	var was contact
+	if err := json.Unmarshal(resource, &was); err != nil {
+		return nil, err
+	}
+	for i, e := range emails {
+		if at := slices.IndexFunc(was.Emails, func(w emailAddress) bool { return w.Address == e.Address }); at >= 0 {
+			emails[i].Name = was.Emails[at].Name
+		}
+	}
+	return props, nil
 }
 
 var errCard = errors.New("an item is one person")
@@ -221,7 +250,7 @@ func writeEmails(c vcard.Card) (restsync.Props, error) {
 	for _, e := range c.Emails {
 		out = append(out, emailAddress{Address: e.Value})
 	}
-	return restsync.Props{"emailAddresses": out}, nil
+	return restsync.Props{fieldEmails: out}, nil
 }
 
 func readEmails(c *vcard.Card, r contact) error {
