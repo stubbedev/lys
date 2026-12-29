@@ -83,7 +83,10 @@ id, err := engine.Create(ctx, content)
   changed here, `Restored` when it was changed there.
 - A server may have no place for all that an item says. Its `Remote` is then also
   `Partial`: the engine asks it to fill in, from the item as it was kept, what the
-  server left out, so a change made there never takes the rest away.
+  server left out, so a change made there never takes the rest away. A `Remote`
+  made around a `Partial` one has to be `Partial` too. `Whole` also tells when the
+  server is owed the result, such as the next time of a todo that was checked off
+  there; the engine then sends it.
 - An item has one queued change at most, and later ones take its place. One that
   fails waits longer each time, or as long as the server asks. One the server
   refuses stays as `Refused`, with the reason, until the user edits it, calls
@@ -94,5 +97,36 @@ id, err := engine.Create(ctx, content)
   the change is kept, since nobody here can tell that the other client saw it.
 
 `itemsync/itemsynctest` has the store and the server in memory, `ConformStore` for
-a new store, and `Orders`, which runs two changes and a crash at every point
-between the steps of a sync.
+a new store, `Orders`, which runs two changes and a crash at every point between
+the steps of a sync, and `LostAnswers`, which breaks the connection at every
+change. `Translated` runs them on a server whose items are of another format.
+
+## Servers that keep items as JSON
+
+`itemsync/restsync` is the part of a `Remote` that is alike for such servers. A
+`Codec` lists the `Fields` that both sides can say; a change is sent as the fields
+that differ, and everything else of the item stays here. `restsync/resttodo` does
+this for todos: the server has the first time of a repeating one that is not done.
+
+`gtasks` is the task lists of a Google account:
+
+```go
+lists, err := client.Lists(ctx)
+if err != nil {
+	return err
+}
+remote := client.Remote(lists[0].ID)
+```
+
+- Google has the title, the notes, the day a task is due on and whether it is
+  done. The time of the day, reminders, the priority, how it repeats and the rest
+  are kept here.
+- Google has no sync token. Changes are read by the time they were made at, and
+  everything is looked through once a day, for deletions Google forgot.
+- Google has no place for the name a task was made under, by which it is found
+  after a lost answer. The notes end in characters that show nothing and tell it.
+- Google does not promise to heed `If-Match`. The version is compared before each
+  change, so one made by another client in that moment is lost.
+
+`gtasks/gtaskstest` is a Google Tasks service in memory, with the failures of
+`davtest`.
