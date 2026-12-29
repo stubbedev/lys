@@ -325,6 +325,9 @@ func pidfdOf(t *testing.T, pid int) int {
 	return fd
 }
 
+// preemption is the signal the Go runtime of a helper sends its own threads.
+const preemption = 1 << (syscall.SIGURG - 1)
+
 func requireUnsignalled(t *testing.T, pid, pidfd int, what string) {
 	t.Helper()
 	if n, err := unix.Poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, 0); err != nil || n != 0 {
@@ -342,8 +345,12 @@ func requireUnsignalled(t *testing.T, pid, pidfd int, what string) {
 				t.Fatalf("%s is a zombie", what)
 			}
 		case "SigPnd", "ShdPnd":
-			if strings.Trim(strings.TrimSpace(value), "0") != "" {
-				t.Fatalf("%s has signals pending: %s %s", what, name, strings.TrimSpace(value))
+			pending, err := strconv.ParseUint(strings.TrimSpace(value), 16, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pending&^preemption != 0 {
+				t.Fatalf("%s has signals pending: %s %#x", what, name, pending)
 			}
 		}
 	}
