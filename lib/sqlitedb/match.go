@@ -13,7 +13,19 @@ func MatchWords(terms string) (string, error) {
 		return "", errors.New("an empty search")
 	}
 	for i, w := range words {
-		words[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"`
+		words[i] = quoted(w)
 	}
 	return strings.Join(words, " "), nil
 }
+
+// MatchBeginnings is the FTS5 query for text with words that begin as those
+// of terms do, "" for none.
+func MatchBeginnings(terms string) string {
+	words := strings.Fields(terms)
+	for i, w := range words {
+		words[i] = quoted(w) + "*"
+	}
+	return strings.Join(words, " ")
+}
+
+func quoted(word string) string { return `"` + strings.ReplaceAll(word, `"`, `""`) + `"` }

@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 // Entry is an event or a todo as its calendar holds it.
@@ -151,24 +151,10 @@ func (s *Store) Asked(ctx context.Context, limit int) ([]Entry, error) {
 	return s.entries(ctx, "read the invitations", askedSQL, limit)
 }
 
-// match is an FTS5 query for the beginnings of words, "" for none.
-func match(words string) string {
-	var b strings.Builder
-	for word := range strings.FieldsSeq(words) {
-		if b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteByte('"')
-		b.WriteString(strings.ReplaceAll(word, `"`, `""`))
-		b.WriteString(`"*`)
-	}
-	return b.String()
-}
-
 // Search are the entries of a kind with words that begin as those given do,
 // the last added first.
 func (s *Store) Search(ctx context.Context, kind Kind, words string, limit int) ([]Entry, error) {
-	query := match(words)
+	query := sqlitedb.MatchBeginnings(words)
 	if query == "" {
 		return nil, nil
 	}
