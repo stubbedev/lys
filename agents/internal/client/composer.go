@@ -27,6 +27,10 @@ const (
 	// squarePx is the side of the square that stands for stopping, in pixels at
 	// scale 1.
 	squarePx = 10
+	// narrowW is the widest, in pixels at scale 1, that the line under the field
+	// is without room for the word of the effort, and tightW for that of when it
+	// asks.
+	narrowW, tightW = 460, 380
 	// noModelMessage says that there is no model to talk to.
 	noModelMessage = "agents-no-model"
 )
@@ -66,6 +70,10 @@ type composer struct {
 	send    *widget.Button
 	trust   *trusting
 	spent   *spent
+	// over is what else is told over the field, unless something is asked.
+	over *widget.Box
+	// held is that the field has the keyboard.
+	held bool
 
 	// shown is the session that is written to as it stands, nil until it is
 	// known.
@@ -76,6 +84,8 @@ type composer struct {
 	drafts  map[agentsapi.SessionID]draft
 	waiting map[agentsapi.SessionID][]draft
 	sending bool
+	// moves is that what is written goes along to the session that is turned to.
+	moves bool
 }
 
 func newComposer(c *Client) *composer {
@@ -83,9 +93,9 @@ func newComposer(c *Client) *composer {
 	w := &composer{c: c, drafts: map[agentsapi.SessionID]draft{}, waiting: map[agentsapi.SessionID][]draft{}}
 	w.field = &field{Field: &attach.Field{TextArea: widget.NewTextArea(cfg.Face(styling.Body), 0), Take: w.take}, w: w}
 	w.field.AddClass("agents-field")
-	w.field.SetPlaceholder(t.Get("agents-field"))
 	w.field.SetAccessibleName(t.Get("agents-field"))
 	w.field.OnChanged = w.changed
+	w.field.SetOnFocusChanged(func(focused bool) { w.held = focused })
 	scroll := widget.NewScroll(w.field)
 	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
 	scroll.SetMaxContentHeight(cfg.Px(fieldH))
@@ -120,11 +130,17 @@ func newComposer(c *Client) *composer {
 	w.frame.SetPadding(render.Insets{Top: cfg.Space(tokens.SpaceMD), Right: pad, Bottom: pad, Left: pad})
 	w.frame.Append(w.files.root, false)
 	w.frame.Append(scroll, false)
-	w.frame.Append(line, false)
+	bin := widget.NewBreakpointBin(line)
+	for most, bare := range map[int]*bool{narrowW: &w.choice.bareEffort, tightW: &w.choice.bareApprovals} {
+		bin.Add(widget.Breakpoint{Max: cfg.Px(most), Apply: func() { w.choice.bare(bare, true) }, Unapply: func() { w.choice.bare(bare, false) }})
+	}
+	w.frame.Append(bin, false)
 
+	w.over = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
+	w.over.Append(w.trust.root, false)
+	w.over.Append(w.queue, false)
 	w.root = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
-	w.root.Append(w.trust.root, false)
-	w.root.Append(w.queue, false)
+	w.root.Append(w.over, false)
 	w.root.Append(w.offers.root, false)
 	w.root.Append(w.problem, false)
 	w.root.Append(w.frame, false)
@@ -155,12 +171,22 @@ func (w *composer) write(d draft) {
 
 // weigh has Send stand out while there is something to send, and no question
 // that is to be answered first, and Stop in its place while the agent works and
-// there is not.
+// there is not. A question takes the place of the field while nothing is
+// written there.
 func (w *composer) weigh() {
-	stops := w.shown != nil && w.shown.Turn != nil && w.draft().empty()
+	asks, empty := w.c.page.talk.asks, w.draft().empty()
+	inPlace := asks.shown != nil && empty
+	w.over.SetVisible(asks.shown == nil)
+	w.frame.SetVisible(!inPlace)
+	asks.inPlace(inPlace)
+	if inPlace && w.held {
+		w.held = false
+		asks.takeKeyboard()
+	}
+	stops := w.shown != nil && w.shown.Turn != nil && empty
 	w.halt.SetVisible(stops)
 	w.send.SetVisible(!stops)
-	ready := !w.draft().empty() && w.c.page.talk.asks.shown == nil
+	ready := !empty && asks.shown == nil
 	w.send.SetClass(css.SuggestedAction, ready)
 	w.send.SetClass(css.Secondary, !ready)
 }
@@ -171,14 +197,20 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 	if id == w.session {
 		return
 	}
-	if d := w.draft(); d.empty() {
+	d := w.draft()
+	next := w.drafts[id]
+	switch {
+	case w.moves:
+		next = d.before(next)
 		delete(w.drafts, w.session)
-	} else {
+	case d.empty():
+		delete(w.drafts, w.session)
+	default:
 		w.drafts[w.session] = d
 	}
-	w.session, w.shown = id, nil
+	w.session, w.shown, w.moves = id, nil, false
 	w.offers.forget()
-	w.write(w.drafts[id])
+	w.write(next)
 	delete(w.drafts, id)
 	w.tell("")
 	w.choice.read()
@@ -186,11 +218,22 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 
 func (w *composer) refresh(now *agentsapi.View) {
 	w.shown = now
+	w.invite()
 	w.weigh()
 	w.trust.show(now)
 	w.spent.show(now)
 	w.choice.show(now.Session)
 	w.showQueue()
+}
+
+// invite says in the empty field what goes there.
+func (w *composer) invite() {
+	t := locale.T()
+	text := t.Get("agents-field-goes-on")
+	if in := w.c.projects.of(w.shown.Session.Workspace); in != nil && untouched(w.shown) {
+		text = t.Get("agents-field-new", i18n.Str("project", w.c.projects.name(in)))
+	}
+	w.field.SetPlaceholder(text)
 }
 
 func (w *composer) showQueue() {

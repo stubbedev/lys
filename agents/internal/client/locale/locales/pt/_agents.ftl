@@ -74,7 +74,7 @@ agents-redo = Refazer
 agents-undo-failed = Não foi possível anular
 agents-change-failed = Não foi possível alterar
 agents-keys-write = Escrever
-agents-field = Diga o que há a fazer
+agents-field = Mensagem
 agents-send = Enviar
 agents-new-line = Nova linha
 agents-stop = Parar
@@ -109,7 +109,7 @@ agents-ask-questions = Algumas perguntas
 agents-exact = O que faz exatamente
 agents-diff-none = O texto fica como está.
 agents-diff-large = A alteração é demasiado grande para mostrar aqui: entram { $added } linhas e saem { $removed }.
-agents-once = Uma vez
+agents-once = Permitir uma vez
 agents-always-project = Sempre para este projeto
 agents-always-agent = Sempre para este agente
 agents-always-peer = Sempre para esta sessão
@@ -117,7 +117,7 @@ agents-always-allows = “{ $button }” permite a partir de agora, sem pergunta
 agents-deny = Recusar
 agents-answer-failed = A resposta não chegou
 agents-answer = Responder
-agents-no-answer = Não responder
+agents-no-answer = Ignorar
 agents-yes = Sim
 agents-no = Não
 agents-open-page = Abrir { $host }
@@ -127,7 +127,7 @@ agents-allowed-none = Ainda nada. O que permitir sempre para este projeto aparec
 agents-allowed-failed = Não foi possível ler o que é sempre permitido
 agents-ask-again = Voltar a perguntar
 agents-effort = Esforço
-agents-effort-default = Habitual
+agents-effort-default = Predefinido
 agents-effort-default-detail = O que o modelo faz por si
 agents-effort-none = Nenhum
 agents-effort-none-detail = Responde de imediato, para as coisas mais simples
@@ -243,13 +243,13 @@ agents-back-left = { $count ->
    *[other] { $count } ficheiros foram escritos entretanto e ficam como estão: { $files }
 }
 agents-more-actions = Mais ações
-agents-add = Adicionar arquivos, comandos e mais
-agents-add-mention = Mencionar um arquivo do projeto
+agents-add = Adicionar ficheiros, comandos e mais
+agents-add-mention = Mencionar um ficheiro do projeto
 agents-add-command = Executar um comando
 agents-changes = Alterações
 agents-approvals = Quando pergunta
 agents-approvals-rules = Perguntar antes
-agents-approvals-rules-detail = Pergunta antes de executar ou alterar o que não foi permitido
+agents-approvals-rules-detail = Pergunta antes dos comandos e das alterações indicadas nas suas regras
 agents-approvals-all = Nunca perguntar
 agents-approvals-all-detail = Executa e altera tudo sem perguntar, exceto o que as suas regras negam
 agents-tokens-thousands = { $count } mil tokens
@@ -260,8 +260,8 @@ agents-did-run =
     }
 agents-did-read =
     { $count ->
-        [one] um arquivo lido
-       *[other] { $count } arquivos lidos
+        [one] um ficheiro lido
+       *[other] { $count } ficheiros lidos
     }
 agents-did-search =
     { $count ->
@@ -270,8 +270,8 @@ agents-did-search =
     }
 agents-did-edit =
     { $count ->
-        [one] um arquivo editado
-       *[other] { $count } arquivos editados
+        [one] um ficheiro editado
+       *[other] { $count } ficheiros editados
     }
 agents-did-fetch =
     { $count ->
@@ -283,3 +283,23 @@ agents-did-other =
         [one] um passo
        *[other] { $count } passos
     }
+agents-field-new = Peça uma alteração em { $project } ou faça uma pergunta
+agents-field-goes-on = Responder…
+agents-new-ask = O que fazemos em { $project }?
+agents-new-project = Projeto: { $project }
+agents-recent = Recentes
+agents-folded = { $count ->
+    [one] { $count } sessão
+   *[other] { $count } sessões
+}
+agents-fold-project = Recolher ou expandir o projeto
+agents-copy = Copiar
+agents-copy-message = Copiar a mensagem
+agents-open-picture = Abrir a imagem
+agents-open-picture-failed = Não foi possível abrir a imagem
+agents-always-what = O que permite “{ $button }”?
+agents-approvals-edits = Editar livremente
+agents-approvals-edits-detail = Nunca pergunta antes de alterar ficheiros do projeto; antes dos comandos, sim
+agents-never-ask = Nunca perguntar nesta sessão?
+agents-never-ask-means = Os agentes em { $project } poderão executar qualquer comando e alterar qualquer ficheiro que o utilizador possa alterar, sem perguntar.
+agents-never-ask-ends = O que as suas regras negam continua negado. Vale apenas para esta sessão.

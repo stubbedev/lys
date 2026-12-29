@@ -69,7 +69,7 @@ func TestWhatWasNotSentIsWrittenAgain(t *testing.T) {
 		err  error
 		says string
 	}{
-		{errors.New("the disk is full"), "This was not sent: the disk is full"},
+		{errors.New("the disk is full"), "Not sent: the disk is full"},
 		{agentsapi.Errorf(agentsapi.CodeNoModel, "none"), "No model is set up. Add an AI provider in the settings."},
 	} {
 		hs.Hold()
@@ -114,7 +114,7 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 			}
 			sent(hs, "the prompts", prompted, 2)
 			hs.until("the queue", func() bool { return len(hs.c.page.talk.shown.Queue) == 2 })
-			if got := hs.reads(hs.composer().queue); !strings.Contains(got, "Waits until the model gets to it") || !strings.Contains(got, "one two") {
+			if got := hs.reads(hs.composer().queue); !strings.Contains(got, "Queued until the model gets to it") || !strings.Contains(got, "one two") {
 				t.Errorf("it says %q", got)
 			}
 			hs.types("three")
@@ -131,7 +131,7 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 
 func TestWhatWaitedAsTheServiceEndedGoesOn(t *testing.T) {
 	hs := writing(t, func(s *served) { s.happens("s1", agentsapi.QueueChanged{Queue: []agentsapi.Queued{{Text: "later"}}}) })
-	hs.press(hs.composer().queue, "Go On")
+	hs.press(hs.composer().queue, "Continue")
 	if got := sent(hs, "the empty prompt", prompted, 1); got[0].Text != "" {
 		t.Errorf("sent %+v", got)
 	}
@@ -284,6 +284,53 @@ func TestTheModelIsChosen(t *testing.T) {
 	hs.until("the effort", func() bool {
 		return choice.session.Effort == agentsapi.EffortHigh && choice.effort.Selection() == "High"
 	})
+}
+
+// That a session never asks is asked back, once in a project.
+func TestToNeverAskIsAskedBackOnce(t *testing.T) {
+	hs := writing(t, func(*served) {})
+	at := func(of agentsapi.Approvals) int {
+		return slices.IndexFunc(approvalChoices, func(c approvalChoice) bool { return c.of == of })
+	}
+	choose := func(of agentsapi.Approvals) { hs.Do(func() { hs.composer().choice.approvals.OnSelect(at(of)) }) }
+	holds := func(want agentsapi.Approvals) {
+		t.Helper()
+		hs.until("the choice", func() bool {
+			h := hs.composer().choice
+			return h.session.Approvals == want && h.approvals.Selected() == at(want)
+		})
+	}
+	choose(agentsapi.ApproveEdits)
+	holds(agentsapi.ApproveEdits)
+	choose(agentsapi.ApproveAll)
+	holds(agentsapi.ApproveEdits)
+	card := hs.Asked().Content
+	if got := hs.reads(card); !strings.Contains(got, "Agents in lys may run any command and change any file you can, without asking.") {
+		t.Errorf("it says %q", got)
+	}
+	hs.press(card, "Cancel")
+	holds(agentsapi.ApproveEdits)
+	choose(agentsapi.ApproveAll)
+	hs.press(hs.Asked().Content, "Never Ask")
+	holds(agentsapi.ApproveAll)
+	choose(agentsapi.ApproveByRules)
+	holds(agentsapi.ApproveByRules)
+	choose(agentsapi.ApproveAll)
+	holds(agentsapi.ApproveAll)
+}
+
+func TestTheFieldSaysWhatItIsFor(t *testing.T) {
+	hs := writing(t, func(s *served) {
+		s.happens("s1", prompt(1, agentsapi.Text{Text: "Fix it"}))
+		s.session("s2", func(one *agentsapi.Session) { one.Context = 0 })
+	})
+	says := func(want string) {
+		t.Helper()
+		hs.until(want, func() bool { return isolates.Replace(hs.composer().field.Placeholder()) == want })
+	}
+	says("Reply…")
+	hs.Do(func() { hs.c.Open("s2") })
+	says("Ask for a change in lys, or about it")
 }
 
 func TestOnlyWhatIsNextStandsOut(t *testing.T) {

@@ -7,9 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -43,6 +45,7 @@ type conversation struct {
 	composer *composer
 	asks     *asks
 	pulse    *pulse
+	fresh    *fresh
 	// left are where the sessions that were left stood, none for their end,
 	// and wanted that the keyboard goes to the field once there is one.
 	left   map[agentsapi.SessionID]uidoc.Place
@@ -140,6 +143,12 @@ func newConversation(c *Client) *conversation {
 	v.lines.View.SetReadingWidth(cfg.Px(readingW))
 	v.lines.View.SetDiffWords(widgets.DiffWords())
 	v.lines.View.OnLinkClick(v.opens)
+	v.lines.View.OnAction(v.act)
+	v.lines.View.OnSectionClick(func(m uidoc.Mark) {
+		if picture, ok := v.pictureAt(m); ok {
+			c.showPicture(picture)
+		}
+	})
 	v.lines.View.OnFold(func(section string, folded bool) {
 		if strings.HasPrefix(section, stepsPrefix) {
 			v.held.open(section, !folded)
@@ -153,6 +162,7 @@ func newConversation(c *Client) *conversation {
 	v.top.AppendAligned(v.earlier, true, widget.AlignCenter)
 	v.top.SetVisible(false)
 	v.composer, v.asks, v.pulse = newComposer(c), newAsks(c), newPulse(c)
+	v.fresh = newFresh(c)
 	v.root = &attach.Target{Box: widget.NewBox(widget.Column, 0, 0), Take: v.composer.take, Over: func(on bool) { v.composer.frame.SetClass("drop", on) }}
 	v.root.Append(v.top, false)
 	menu := widget.NewContextMenuAt(cfg.Font, v.lines.View.Widget(), v.menuAt)
@@ -167,21 +177,76 @@ func newConversation(c *Client) *conversation {
 	under := widget.NewBox(widget.Column, 0, 0)
 	under.SetPadding(render.Insets{Top: cfg.Space(tokens.SpaceMD), Left: side, Right: side, Bottom: side})
 	under.Append(widget.NewClamp(cfg.Px(readingW), foot), false)
+	v.root.Append(v.fresh.head, true)
 	v.root.Append(under, false)
+	v.root.Append(v.fresh.foot, true)
 	v.root.SetVisible(false)
 	return v
 }
 
-// menuAt is what can be done about the message at a point: going back to the
-// prompt that it is or answers.
+// messageIn is the message that the section named shows some of.
+func messageIn(section string) (agentsapi.MessageID, bool) {
+	number, _, _ := strings.Cut(strings.TrimPrefix(section, stepsPrefix), ".")
+	id, err := strconv.ParseInt(number, 10, 64)
+	return agentsapi.MessageID(id), err == nil
+}
+
+// pictureAt is the address of the picture that m marks, false for anything
+// else.
+func (v *conversation) pictureAt(m uidoc.Mark) (string, bool) {
+	parts := v.lines.View.Document().Parts(m.Section)
+	if m.Part < 0 || m.Part >= len(parts) || parts[m.Part].Kind != uidoc.PicturePart {
+		return "", false
+	}
+	return parts[m.Part].Destination, true
+}
+
+// act does what a button under a message says.
+func (v *conversation) act(section, what string) {
+	id, ok := messageIn(section)
+	if !ok || v.shown == nil {
+		return
+	}
+	i := slices.IndexFunc(v.shown.Messages, func(m agentsapi.Message) bool { return m.ID == id })
+	if i < 0 {
+		return
+	}
+	switch m := v.shown.Messages[i]; what {
+	case copyAct:
+		v.c.copyText(m.Text())
+	case backAct:
+		v.c.lookBack(m)
+	}
+}
+
+// menuAt is what can be done about the message at a point: opening the picture
+// there, copying its text and going back to the prompt that it is or answers.
 func (v *conversation) menuAt(at widget.Point) []widget.MenuItem {
-	section, _, _ := strings.Cut(strings.TrimPrefix(v.lines.View.SectionAt(at).Section, stepsPrefix), ".")
-	id, err := strconv.ParseInt(section, 10, 64)
-	if err != nil || !rested(v.c, nil) {
+	t, mark := locale.T(), v.lines.View.SectionAt(at)
+	id, ok := messageIn(mark.Section)
+	if !ok || v.shown == nil {
+		return nil
+	}
+	var items []widget.MenuItem
+	if picture, ok := v.pictureAt(mark); ok {
+		items = append(items, widget.MenuItem{Label: t.Get("agents-open-picture"), OnClick: func() { v.c.showPicture(picture) }})
+	}
+	if i := slices.IndexFunc(v.shown.Messages, func(m agentsapi.Message) bool { return m.ID == id }); i >= 0 {
+		if text := v.shown.Messages[i].Text(); strings.TrimSpace(text) != "" {
+			items = append(items, widget.MenuItem{Label: t.Get("agents-copy-message"), OnClick: func() { v.c.copyText(text) }})
+		}
+	}
+	return append(items, v.backItems(id)...)
+}
+
+// backItems is going back to the prompt that a message is or answers, nothing
+// where that cannot be.
+func (v *conversation) backItems(id agentsapi.MessageID) []widget.MenuItem {
+	if !rested(v.c, nil) {
 		return nil
 	}
 	prompts := promptsOf(v.shown)
-	i := slices.IndexFunc(prompts, func(m agentsapi.Message) bool { return m.ID > agentsapi.MessageID(id) })
+	i := slices.IndexFunc(prompts, func(m agentsapi.Message) bool { return m.ID > id })
 	if i < 0 {
 		i = len(prompts)
 	}
@@ -310,11 +375,25 @@ func (v *conversation) show(id agentsapi.SessionID) {
 	})
 }
 
+// lay has the conversation show, or what a new session begins with while
+// nothing was said in it.
+func (v *conversation) lay() {
+	begins := v.shown != nil && untouched(v.shown)
+	v.reading.SetVisible(!begins)
+	v.fresh.show(begins)
+}
+
 func (v *conversation) follow(ctx context.Context, held *heldView) {
 	v.root.SetVisible(true)
+	when := func(at time.Time) string {
+		if at.IsZero() {
+			return ""
+		}
+		return shelllocale.Desktop().Recent(at.In(v.c.cfg.Zone), v.c.cfg.now())
+	}
 	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (agentsapi.View, []transcript.Item) {
 		now := held.now()
-		return now, transcriptItems(&now, held.opens)
+		return now, transcriptItems(&now, held.opens, when)
 	}, held.watch, func(now agentsapi.View) {
 		if now.Deleted {
 			v.c.close(now.Session.ID)
@@ -326,6 +405,7 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 		v.composer.refresh(&now)
 		v.asks.show(&now)
 		v.pulse.show(&now)
+		v.lay()
 		v.c.page.refresh()
 		if opens {
 			v.recall(now.Session.ID)

@@ -40,11 +40,16 @@ func results(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
 // isolates are the marks that set what a message names apart from its text.
 var isolates = strings.NewReplacer("\u2068", "", "\u2069", "")
 
+func noTime(time.Time) string { return "" }
+
 // inWords is a view in words, a line for each section: its kind, the line it
 // folds under and what stands below.
 func inWords(v *agentsapi.View) string {
 	var out strings.Builder
-	for _, it := range transcriptItems(v, func(string) bool { return false }) {
+	for _, it := range transcriptItems(v, func(string) bool { return false }, noTime) {
+		if _, ok := it.Of.(uidoc.Actions); ok {
+			continue
+		}
 		s := it.Section()
 		out.WriteString(s.Kind)
 		if s.Apart == uidoc.ApartNone {
@@ -69,8 +74,10 @@ func inWords(v *agentsapi.View) string {
 				out.WriteString(" (" + b.Text + ")")
 			case uidoc.Code:
 				out.WriteString(" `" + b.Text + "`")
-			case uidoc.Picture:
-				out.WriteString(" picture " + b.Text.Text())
+			case uidoc.Gallery:
+				for _, one := range b.Pictures {
+					out.WriteString(" picture " + one.Text.Text())
+				}
 			case uidoc.Diff:
 				out.WriteString(" diff of " + b.Path)
 			}
@@ -92,7 +99,7 @@ func TestWhatIsSaidShows(t *testing.T) {
 		{
 			"a prompt as it was typed",
 			[]agentsapi.What{prompt(1, agentsapi.Text{Text: "do *this*\n```\nx\n```"}, agentsapi.File{Name: "a.png", MIME: mediatype.PNG}, agentsapi.File{Name: "a.txt", MIME: mediatype.Text})},
-			"prompt: do *this* `x`\nprompt: picture a.png\nprompt: (File a.txt)\n",
+			"prompt: do *this* `x`\npictures: picture a.png\nprompt: (File a.txt)\n",
 		},
 		{"a turn that has not said anything", []agentsapi.What{begins, prompt(1, agentsapi.Text{Text: "hi"})}, "prompt: hi\n"},
 		{
@@ -109,7 +116,7 @@ func TestWhatIsSaidShows(t *testing.T) {
 		{
 			"a call that is asked about",
 			[]agentsapi.What{begins, answer(2, shell), agentsapi.ToolOutput{Call: "c1", Action: "Run make"}, agentsapi.ApprovalAsked{Approval: agentsapi.Approval{ID: "a", Call: "c1"}}},
-			"deed: [Run make · Waits for you] (There is nothing more to it.)\n",
+			"deed: [Run make · Waiting for you] (No output.)\n",
 		},
 		{"calls that ran", []agentsapi.What{answer(2, shell, agentsapi.Call{ID: "c2", Tool: "edit"}, agentsapi.Call{ID: "c3", Tool: "shell"}), results(3,
 			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "no\n", Detail: agentsapi.Detail{Action: "Run make\nin /tmp", Exit: new(2)}},
@@ -121,7 +128,7 @@ func TestWhatIsSaidShows(t *testing.T) {
 			[]agentsapi.What{answer(2, shell), results(3, agentsapi.Result{Call: "c1", Status: agentsapi.StatusFailed, Text: "Broke.", Detail: agentsapi.Detail{Diff: "what"}})},
 			"deed-failed: [shell · Failed] `what` `Broke.`\n",
 		},
-		{"a call that never ran", []agentsapi.What{answer(2, shell)}, "deed: [shell · did not run] (There is nothing more to it.)\n"},
+		{"a call that never ran", []agentsapi.What{answer(2, shell)}, "deed: [shell · did not run] (No output.)\n"},
 		{"an answer that was stopped", []agentsapi.What{answer(2, agentsapi.Text{Text: "So"}), answered(2, agentsapi.StopCancelled)}, "answer: So\nstate: (Stopped)\n"},
 		{
 			"another session",
@@ -145,6 +152,8 @@ func TestWhatIsSaidShows(t *testing.T) {
 	}
 }
 
+// showsLines waits for a conversation of so many rows, the line under each
+// message among them.
 func (hs *harness) showsLines(want int) {
 	hs.t.Helper()
 	hs.until("the conversation", func() bool {
@@ -158,18 +167,18 @@ func TestTheConversationGoesOn(t *testing.T) {
 		two(s)
 		s.happens("s1", prompt(5, agentsapi.Text{Text: "Fix it"}), begins, answer(6, agentsapi.Text{Text: "I "}))
 	}, setup{memory: Remembered{Session: "s1"}})
-	hs.showsLines(2)
-	hs.service.happens("s1", agentsapi.PartGrown{Message: 6, Index: 0, Offset: 2, Text: "look.\n\nIt is broken."})
 	hs.showsLines(3)
+	hs.service.happens("s1", agentsapi.PartGrown{Message: 6, Index: 0, Offset: 2, Text: "look.\n\nIt is broken."})
+	hs.showsLines(4)
 
 	hs.Hold()
 	hs.service.refuse(errors.New("not running"))
 	hs.until("the loss", func() bool { return hs.c.lost != nil })
-	hs.showsLines(3)
+	hs.showsLines(4)
 	hs.service.refuse(nil)
 	hs.service.happens("s1", agentsapi.PartGrown{Message: 6, Index: 0, Offset: 22, Text: "\n\nIt works."})
 	hs.Elapse()
-	hs.showsLines(4)
+	hs.showsLines(5)
 
 	hs.Do(func() { hs.c.Open("s2") })
 	hs.showsLines(0)
@@ -190,7 +199,7 @@ func TestWhatWasSaidEarlierIsReadWhenAskedFor(t *testing.T) {
 		}
 		s.happens("s1", prompt(100, agentsapi.Text{Text: "last"}))
 	}, setup{memory: Remembered{Session: "s1"}})
-	hs.showsLines(1)
+	hs.showsLines(2)
 	more := func() (out bool) {
 		hs.Run(func() { out = hs.c.page.talk.top.Visible() })
 		return out
@@ -200,7 +209,7 @@ func TestWhatWasSaidEarlierIsReadWhenAskedFor(t *testing.T) {
 	}
 	for _, want := range []int{earlierMessages + 1, earlierMessages + 4} {
 		hs.Do(hs.c.page.talk.readEarlier)
-		hs.showsLines(want)
+		hs.showsLines(2 * want)
 	}
 	if more() {
 		t.Error("there is nothing earlier, and it is still offered")
@@ -301,7 +310,10 @@ func ranSteps(count int, odd ...int) []agentsapi.What {
 func TestManyStepsAreOneLine(t *testing.T) {
 	names := func(v *agentsapi.View, open ...string) string {
 		var out []string
-		for _, it := range transcriptItems(v, func(name string) bool { return slices.Contains(open, name) }) {
+		for _, it := range transcriptItems(v, func(name string) bool { return slices.Contains(open, name) }, noTime) {
+			if _, ok := it.Of.(uidoc.Actions); ok {
+				continue
+			}
 			out = append(out, it.Name+" "+isolates.Replace(it.Section().Summary.Text()))
 		}
 		return strings.Join(out, " | ")
@@ -312,8 +324,8 @@ func TestManyStepsAreOneLine(t *testing.T) {
 		open  string
 		want  string
 	}{
-		{"few", ranSteps(3), "", "2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2"},
-		{"many", ranSteps(4), "", "steps.2.0 Read 4 files"},
+		{"few", ranSteps(2), "", "2.0 Read 0 | 2.1 Read 1"},
+		{"many", ranSteps(3), "", "steps.2.0 Read 3 files"},
 		{"many, opened", ranSteps(4), "steps.2.0", "steps.2.0 Read 4 files | 2.0 Read 0 | 2.1 Read 1 | 2.2 Read 2 | 2.3 Read 3"},
 		{"one that failed", ranSteps(6, 4), "", "steps.2.0 Read 4 files | 2.4 Read 4 Failed | 2.5 Read 5"},
 		{"one that runs", append([]agentsapi.What{begins}, ranSteps(5)[0], results(3, ranSteps(4)[1].(agentsapi.MessageAdded).Message.Parts...)), "", "steps.2.0 Read 4 files | 2.4 read running"},
@@ -328,6 +340,58 @@ func TestManyStepsAreOneLine(t *testing.T) {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
+}
+
+// What can be done about a message stands under it: the time and to go back
+// under a prompt, and under an answer once the turn is over.
+func TestWhatCanBeDoneStandsUnderAMessage(t *testing.T) {
+	turn := []agentsapi.What{
+		begins, prompt(1, agentsapi.Text{Text: "Fix it"}), answer(2, agentsapi.Text{Text: "I look."}, agentsapi.Call{ID: "c", Tool: "read"}),
+		results(3, agentsapi.Result{Call: "c", Status: agentsapi.StatusOK}), answer(4, agentsapi.Text{Text: "Done."}),
+	}
+	for _, tc := range []struct {
+		name  string
+		whats []agentsapi.What
+		want  string
+	}{
+		{"while it works", turn, "1.actions under 1.0: copy-text"},
+		{"once it is done", append(slices.Clone(turn), ends), "1.actions under 1.0: copy-text go-back | 4.actions under 4.0: copy-text"},
+		{"a picture alone", []agentsapi.What{prompt(1, agentsapi.File{Name: "a.png", MIME: mediatype.PNG})}, "1.actions under 1.0: go-back"},
+		{"nothing said", nil, ""},
+	} {
+		v := &agentsapi.View{}
+		for i, what := range tc.whats {
+			if err := v.Apply(agentsapi.Event{Cursor: agentsapi.Cursor{Seq: uint64(i + 1)}, What: what}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out []string
+		for _, it := range transcriptItems(v, func(string) bool { return false }, noTime) {
+			if of, ok := it.Of.(uidoc.Actions); ok {
+				line := it.Name + " under " + of.From + ":"
+				for _, b := range of.Buttons {
+					line += " " + b.ID
+				}
+				out = append(out, line)
+			}
+		}
+		if got := strings.Join(out, " | "); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAMessageIsCopiedAndGoneBackTo(t *testing.T) {
+	hs := writing(t, func(s *served) {
+		s.happens("s1", begins, prompt(1, agentsapi.Text{Text: "Fix it"}), answer(2, agentsapi.Text{Text: "It is **done**."}), ends)
+	})
+	hs.until("the conversation", func() bool { v := hs.c.page.talk.shown; return v != nil && len(v.Messages) == 2 && v.Turn == nil })
+	hs.Do(func() { hs.c.page.talk.act("2"+actionsEnd, copyAct) })
+	if len(hs.copied) != 1 {
+		t.Fatalf("%d copies", len(hs.copied))
+	}
+	hs.Do(func() { hs.c.page.talk.act("1"+actionsEnd, backAct) })
+	hs.until("what goes back", func() bool { return len(hs.Popovers) > 0 })
 }
 
 func TestWhatTheTurnIsAtIsTold(t *testing.T) {
@@ -345,7 +409,7 @@ func TestWhatTheTurnIsAtIsTold(t *testing.T) {
 		{"for a while", 72 * time.Second, []agentsapi.What{begins}, "Working · 1 min 12 s"},
 		{"what it wrote for this prompt", 0, []agentsapi.What{begins, answer(1), wrote(1, 900), prompt(2), answer(3), wrote(3, 40)}, "Working · 40 tokens"},
 		{"what it wrote in several answers", 0, []agentsapi.What{begins, prompt(1), answer(2), wrote(2, 900), answer(3), wrote(3, 340)}, "Working · 1.2k tokens"},
-		{"that it tries again", 0, []agentsapi.What{retries}, "The model did not answer (busy). It is tried again."},
+		{"that it tries again", 0, []agentsapi.What{retries}, "The model did not answer (busy). Trying again…"},
 	} {
 		v := &agentsapi.View{}
 		for i, what := range tc.whats {
@@ -373,7 +437,7 @@ func TestCallsAreToldTogetherByWhatTheyDid(t *testing.T) {
 	run := func(tools ...string) []called {
 		out := make([]called, len(tools))
 		for i, name := range tools {
-			out[i].call.Tool = name
+			out[i] = called{call: agentsapi.Call{Tool: name}, result: &agentsapi.Result{}}
 		}
 		return out
 	}

@@ -38,19 +38,19 @@ func TestAnApprovalSaysWhatItAllows(t *testing.T) {
 				Action: "Run make", Detail: agentsapi.Detail{Command: "go test ./ui | tee \\u202e", Dir: home("lys/ui"), Note: "It runs a new script."},
 				Always: []agentsapi.Grant{runs}, Extent: agentsapi.ExtentProject, Covers: "In every session of the project.",
 			},
-			[]string{"Run this command?", "go test ./ui | tee \\u202e", "In the folder ~/lys/ui", "It runs a new script.", "Always for This Project", "allows from now on, without asking:", runs.Says, "In every session of the project."},
+			[]string{"Run this command?", "go test ./ui | tee \\u202e", "In ~/lys/ui", "It runs a new script.", "Always for This Project", "allows from now on, without asking:", runs.Says, "In every session of the project."},
 			nil,
 		},
 		{
 			"a file",
 			agentsapi.Approval{Detail: agentsapi.Detail{Path: home("lys/a.go"), Diff: patch, Added: 1, Removed: 1}, By: &agentsapi.Asker{Title: "Tests"}, Peer: &agentsapi.Peer{Title: "Docs"}},
-			[]string{"Change a.go?", "The agent “Tests” asks this.", "The session “Docs” asked for this, not you."},
+			[]string{"Change a.go?", "The agent “Tests” is asking.", "The session “Docs” asked for this, not you."},
 			[]string{"Always"},
 		},
 		{
 			"a large change",
 			agentsapi.Approval{Detail: agentsapi.Detail{Path: "/etc/a", Added: 9000}},
-			[]string{"Change /etc/a?", "too large to show here: 9000 lines are added and 0 removed"},
+			[]string{"Change /etc/a?", "too large to show here: 9000 lines added and 0 removed"},
 			nil,
 		},
 		{"anything else", agentsapi.Approval{Action: "Fetch https://lys.dev"}, []string{"Allow this?", "Fetch https://lys.dev"}, []string{"Always"}},
@@ -78,7 +78,7 @@ func TestAnApprovalSaysWhatItAllows(t *testing.T) {
 
 func TestAnAnswerIsWhatWasPressed(t *testing.T) {
 	always := agentsapi.Approval{ID: "a", Always: []agentsapi.Grant{{Says: "all"}}, Extent: agentsapi.ExtentAgent}
-	for label, want := range map[string]agentsapi.Decision{"Once": agentsapi.AllowOnce, "Always for This Agent": agentsapi.AllowAlways, "Deny": agentsapi.Deny} {
+	for label, want := range map[string]agentsapi.Decision{"Allow Once": agentsapi.AllowOnce, "Always for This Agent": agentsapi.AllowAlways, "Deny": agentsapi.Deny} {
 		hs := writing(t, func(s *served) { s.happens("s1", begins, asksFor(always)) })
 		hs.isAsked("a")
 		hs.press(hs.c.page.talk.asks.root, label)
@@ -87,6 +87,19 @@ func TestAnAnswerIsWhatWasPressed(t *testing.T) {
 		}
 		hs.until("the question to go", func() bool { return hs.c.page.talk.asks.shown == nil })
 	}
+}
+
+func (hs *harness) canAnswer() (out bool) {
+	hs.Run(func() {
+		out = slices.ContainsFunc(hs.c.page.talk.asks.shown.answers, func(w control) bool { return widget.IsEnabled(w) })
+	})
+	return out
+}
+
+// settles waits for a question to be ready for its answer.
+func (hs *harness) settles() {
+	hs.Elapse()
+	hs.lay(windowWidth, windowHeight)
 }
 
 // Nothing that is typed or pressed for something else answers a question.
@@ -103,32 +116,74 @@ func TestAQuestionIsNotAnsweredByAccident(t *testing.T) {
 	hs.key(xkb.KeySpace, 0)
 	sent(hs, "the prompt", prompted, 1)
 
-	enabled := func() (out bool) {
-		hs.Run(func() {
-			out = slices.ContainsFunc(hs.c.page.talk.asks.shown.answers, func(w control) bool { return widget.IsEnabled(w) })
-		})
-		return out
-	}
 	hs.key(xkb.KeyF8, 0)
-	if enabled() || hs.Focused != widget.Widget(hs.composer().field) {
+	if hs.canAnswer() {
 		t.Error("a question can be answered as it comes")
 	}
-	hs.Elapse()
-	hs.lay(windowWidth, windowHeight)
-	deny := hs.c.page.talk.asks.shown.first
-	if hs.Focused != widget.Widget(deny) {
-		t.Errorf("the keyboard that was asked for is in %T", hs.Focused)
-	}
+	hs.key(xkb.KeyReturn, 0)
+	hs.settles()
 	if got := len(sent(hs, "no answer", decided, 0)); got != 0 {
 		t.Fatalf("%d answers", got)
 	}
+	if hs.Focused != widget.Widget(hs.c.page.talk.asks.shown.root) {
+		t.Errorf("the keyboard that was asked for is in %T", hs.Focused)
+	}
 	hs.key(xkb.KeyReturn, 0)
-	if got := sent(hs, "the answer", decided, 1); got[0].Decision != agentsapi.Deny || got[0].Ask != "a" {
+	if got := sent(hs, "the answer", decided, 1); got[0].Decision != agentsapi.AllowOnce || got[0].Ask != "a" {
 		t.Errorf("answered %+v", got)
 	}
 	hs.isAsked("b")
-	if enabled() || hs.Focused != widget.Widget(hs.composer().field) {
-		t.Errorf("the next one can be answered at once, with the keyboard in %T", hs.Focused)
+	if hs.canAnswer() {
+		t.Error("the next one can be answered at once")
+	}
+	hs.key(xkb.KeyReturn, 0)
+	if got := len(sent(hs, "one answer", decided, 1)); got != 1 {
+		t.Errorf("%d answers", got)
+	}
+}
+
+// A question stands in the place of a field with nothing in it, and has the
+// keyboard there: Enter allows and Escape denies.
+func TestAQuestionStandsWhereTheFieldIs(t *testing.T) {
+	for _, tc := range []struct {
+		key  xkb.Keysym
+		want agentsapi.Decision
+	}{{xkb.KeyReturn, agentsapi.AllowOnce}, {xkb.KeyEscape, agentsapi.Deny}} {
+		hs := writing(t, func(s *served) { s.happens("s1", begins) })
+		hs.Hold()
+		hs.lay(windowWidth, windowHeight)
+		hs.key(xkb.KeyLeft, 0)
+		hs.service.happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
+		hs.isAsked("a")
+		if hs.composer().frame.Visible() {
+			t.Error("the empty field still stands under the question")
+		}
+		if hs.Focused != widget.Widget(hs.c.page.talk.asks.shown.root) {
+			t.Fatalf("the keyboard is in %T", hs.Focused)
+		}
+		hs.settles()
+		hs.key(tc.key, 0)
+		if got := sent(hs, "the answer", decided, 1); got[0].Decision != tc.want {
+			t.Errorf("answered %+v", got)
+		}
+		hs.until("the field", func() bool { return hs.composer().frame.Visible() })
+		if hs.Focused != widget.Widget(hs.composer().field) {
+			t.Errorf("then the keyboard is in %T", hs.Focused)
+		}
+	}
+}
+
+// What is typed at a question is for the field, which comes for it.
+func TestTypingAtAQuestionWrites(t *testing.T) {
+	hs := writing(t, func(s *served) { s.happens("s1", begins, asksFor(agentsapi.Approval{ID: "a"})) })
+	hs.isAsked("a")
+	hs.Do(func() { hs.c.page.talk.asks.shown.root.InsertRune('n') })
+	hs.lay(windowWidth, windowHeight)
+	if got := hs.written(); got != "n" || hs.Focused != widget.Widget(hs.composer().field) || !hs.composer().frame.Visible() {
+		t.Errorf("%q is written, and the keyboard is in %T", got, hs.Focused)
+	}
+	if got := len(sent(hs, "no answer", decided, 0)); got != 0 {
+		t.Errorf("%d answers", got)
 	}
 }
 
@@ -181,7 +236,7 @@ func TestAFormIsDismissed(t *testing.T) {
 		s.happens("s1", begins, agentsapi.FormAsked{Form: agentsapi.Form{ID: "f", Questions: []agentsapi.Question{{Question: "Go on?", Kind: agentsapi.QuestionYesNo}}}})
 	})
 	hs.isAsked("f")
-	hs.press(hs.c.page.talk.asks.root, "Do Not Answer")
+	hs.press(hs.c.page.talk.asks.root, "Skip")
 	if got := sent(hs, "the answer", func(s *served) []agentsapi.AnswerForm { return s.replied }, 1); !got[0].Dismissed || len(got[0].Replies) > 0 {
 		t.Errorf("answered %+v", got)
 	}

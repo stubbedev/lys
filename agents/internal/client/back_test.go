@@ -53,7 +53,7 @@ func TestGoingBackSaysWhatItChangesAndIsUndone(t *testing.T) {
 	for _, want := range []string{
 		"Go back to before “Fix it”?", "4 files of the project change", "1 of them was last written by you",
 		"mine.go is changed back, not by this session", "new.go is deleted", "old.go comes back", "and 1 more",
-		"cannot be taken back", "Run git push", "Run make", "~/other/a.go",
+		"cannot be undone", "Run git push", "Run make", "~/other/a.go",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is not in %q", want, got)
@@ -104,7 +104,7 @@ func TestOnlyWhatIsChosenGoesBack(t *testing.T) {
 	card := hs.Asked().Content
 	hs.Do(func() {
 		visit(card, func(w widget.Widget) {
-			if check, ok := w.(*widget.CheckButton); ok && widget.Describe(check).Name == "Only the files" {
+			if check, ok := w.(*widget.CheckButton); ok && widget.Describe(check).Name == "The files only" {
 				check.Toggle()
 			}
 		})
@@ -126,7 +126,7 @@ func TestWithoutFilesOnlyTheConversationGoesBack(t *testing.T) {
 		worked(s)
 		s.past = agentsapi.Past{}
 	})
-	if got := hs.back(); !strings.Contains(got, "were not kept") || strings.Contains(got, "Only the files") {
+	if got := hs.back(); !strings.Contains(got, "were not kept") || strings.Contains(got, "The files only") {
 		t.Errorf("it says %q", got)
 	}
 	hs.press(hs.Asked().Content, "Go Back")
@@ -187,9 +187,9 @@ func TestASessionIsSummedUpFromItsContext(t *testing.T) {
 			t.Errorf("%q is not in %q", want, got)
 		}
 	}
-	if strings.Contains(got, "Cost so far") {
+	if strings.Contains(got, "Cost So Far") {
 		t.Errorf("a free model costs: %q", got)
 	}
-	hs.press(card, "Sum Up Now")
+	hs.press(card, "Summarize Now")
 	sent(hs, "the summary", func(s *served) []struct{} { return slices.Repeat([]struct{}{{}}, s.folded) }, 1)
 }

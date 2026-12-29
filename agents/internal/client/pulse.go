@@ -38,11 +38,12 @@ func newPulse(c *Client) *pulse {
 	return p
 }
 
-// show shows what goes on in a session, nothing where nothing does.
+// show shows what goes on in a session, nothing where nothing
+// does or the user is asked.
 func (p *pulse) show(now *agentsapi.View) {
 	p.stop()
 	p.now, p.at = now, time.Time{}
-	p.root.SetVisible(now != nil && now.Turn != nil)
+	p.root.SetVisible(now != nil && now.Turn != nil && len(now.Approvals)+len(now.Forms) == 0)
 	p.tick()
 }
 

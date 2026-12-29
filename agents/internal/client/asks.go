@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
@@ -35,20 +36,62 @@ type control interface {
 // card is one question to the user as it shows.
 type card struct {
 	id   agentsapi.AskID
-	root widget.Widget
-	// answers are the controls that answer, and first the one that the
-	// keyboard goes to when the user asks for it: none that allows anything.
+	root *askCard
+	// answers are the controls that answer.
 	answers []control
-	first   control
+	// yes and no answer by a key while the card itself has the keyboard, nil
+	// for a question that takes more than that, and hints name the two keys.
+	yes, no func()
+	hints   []*widget.Label
 	// ready reports whether the answers can be given, nil for always.
 	ready func() bool
 	send  *widget.Button
-	// holds is the answer that has the keyboard, nil when none has.
-	holds control
+	// holds is what in the card has the keyboard, nil when nothing has.
+	holds widget.Widget
 }
 
-// asks is what waits for the user in the session, one question at a time over
-// the field. None takes the keyboard by itself.
+// askCard is the plate of a question. It takes the keyboard as a whole, so that
+// a key answers without looking for a button first.
+type askCard struct {
+	*widget.Box
+	k *asks
+}
+
+// Role implements widget.Roleer: a question is told as it comes.
+func (*askCard) Role() widget.Role { return widget.RoleAlert }
+
+// KeyAction implements widget.KeyActionHandler.
+func (*askCard) KeyAction(widget.KeyAction, widget.Mods) {}
+
+// InterceptKey implements widget.KeyInterceptor.
+func (a *askCard) InterceptKey(target widget.Widget, key widget.KeyAction, mods widget.Mods) bool {
+	of := a.k.shown
+	switch {
+	case of == nil || of.root != a || mods != 0:
+		return false
+	case key == widget.KeyEnter && target == widget.Widget(a) && of.yes != nil:
+		of.yes()
+		return true
+	case key == widget.KeyDismiss && !widget.Editable(target) && of.no != nil:
+		of.no()
+		return true
+	}
+	return false
+}
+
+// InsertRune implements widget.RuneHandler: what is typed is meant for the
+// field, which comes back for it.
+func (a *askCard) InsertRune(r rune) {
+	if unicode.IsSpace(r) {
+		return
+	}
+	w := a.k.c.page.talk.composer
+	w.field.InsertRune(r)
+	a.k.c.focus(w.field)
+}
+
+// asks is what waits for the user in the session, one question at a time. It
+// stands where the field is, and over it while something is written there.
 type asks struct {
 	c     *Client
 	root  *widget.Box
@@ -57,9 +100,7 @@ type asks struct {
 	// settled is that the card has stood long enough to be answered, and
 	// sending that it was.
 	settled, sending bool
-	// wanted is that the keyboard goes to the card once it is settled.
-	wanted bool
-	settle func()
+	settle           func()
 }
 
 func newAsks(c *Client) *asks {
@@ -106,42 +147,67 @@ func (k *asks) turnTo(next *card) {
 		k.settle()
 		k.settle = nil
 	}
-	k.leave()
-	k.shown, k.settled, k.sending, k.wanted = next, false, false, false
-	k.c.page.talk.composer.weigh()
+	held := k.holds()
+	k.shown, k.settled, k.sending = next, false, false
 	k.root.Clear()
 	k.root.SetVisible(next != nil)
+	w := k.c.page.talk.composer
 	if next == nil {
+		w.weigh()
+		if held {
+			k.c.focus(w.field)
+		}
 		return
 	}
-	for _, w := range next.answers {
-		w.SetOnFocusChanged(func(focused bool) {
-			if focused {
-				next.holds = w
-			} else if next.holds == w {
-				next.holds = nil
-			}
-		})
+	next.root.SetOnFocusChanged(next.held(next.root))
+	for _, one := range next.answers {
+		one.SetOnFocusChanged(next.held(one))
 	}
 	k.root.Append(next.root, false)
 	k.root.Append(k.more, false)
 	k.enable()
+	w.weigh()
+	if held {
+		k.goOn()
+	}
 	k.settle = k.c.cfg.Host.After(settleTime, func() {
-		if k.shown != next {
-			return
-		}
-		k.settled = true
-		k.enable()
-		if k.wanted {
-			k.takeKeyboard()
+		if k.shown == next {
+			k.settled = true
+			k.enable()
 		}
 	})
 }
 
-// leave gives the keyboard back to the field.
-func (k *asks) leave() {
-	if k.shown != nil && k.shown.holds != nil {
-		k.c.focus(k.c.page.talk.composer.field)
+// held keeps that w has the keyboard, or no longer.
+func (d *card) held(w widget.Widget) func(focused bool) {
+	return func(focused bool) {
+		if focused {
+			d.holds = w
+		} else if d.holds == w {
+			d.holds = nil
+		}
+	}
+}
+
+func (k *asks) holds() bool { return k.shown != nil && k.shown.holds != nil }
+
+// goOn has the keyboard where the user goes on: in the field while something is
+// written there, else in the question.
+func (k *asks) goOn() {
+	if w := k.c.page.talk.composer; w.frame.Visible() {
+		k.c.focus(w.field)
+		return
+	}
+	k.takeKeyboard()
+}
+
+// inPlace has the keys that answer shown while the question stands where the
+// field is, which is when it has the keyboard.
+func (k *asks) inPlace(on bool) {
+	if k.shown != nil {
+		for _, hint := range k.shown.hints {
+			hint.SetVisible(on)
+		}
 	}
 }
 
@@ -155,13 +221,10 @@ func (k *asks) enable() {
 	}
 }
 
-// takeKeyboard has the keyboard in the question, on what allows nothing.
+// takeKeyboard has the keyboard in the question.
 func (k *asks) takeKeyboard() {
-	if k.shown == nil {
-		return
-	}
-	if k.wanted = !k.settled; !k.wanted {
-		k.c.focus(k.shown.first)
+	if k.shown != nil {
+		k.c.focus(k.shown.root)
 	}
 }
 
@@ -173,7 +236,9 @@ func (k *asks) answer(send func(ctx context.Context) (agentsapi.None, error)) {
 	}
 	k.sending = true
 	of := k.shown
-	k.leave()
+	if k.holds() {
+		k.goOn()
+	}
 	k.enable()
 	ask(k.c, send, func(_ agentsapi.None, err error) {
 		if err == nil || errors.Is(err, agentsapi.ErrAnswered) {
@@ -193,15 +258,20 @@ func (k *asks) answer(send func(ctx context.Context) (agentsapi.None, error)) {
 
 // cardBox is a card under its heading, with who asks when that is not the
 // session itself.
-func (k *asks) cardBox(heading string, by []string) *widget.Box {
+func (k *asks) cardBox(icon, heading string, by []string) *askCard {
 	c, cfg := k.c, k.c.cfg
-	box := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), cfg.Space(tokens.SpaceMD))
+	box := &askCard{Box: widget.NewBox(widget.Column, cfg.Space(tokens.SpaceMD), cfg.Space(tokens.SpaceMD)), k: k}
 	box.AddClass("agents-ask")
 	box.SetAccessibleName(strings.Join(append([]string{heading}, by...), ". "))
-	box.Append(c.paragraph(styling.Body, heading, css.Heading), false)
+	said := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
+	head := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
+	head.AppendAligned(cfg.Icon(icon), false, widget.AlignCenter)
+	head.AppendAligned(c.paragraph(styling.Body, heading, css.Heading), true, widget.AlignCenter)
+	said.Append(head, false)
 	for _, line := range by {
-		box.Append(c.paragraph(styling.Caption, line, css.Caption, css.DimLabel), false)
+		said.Append(c.paragraph(styling.Caption, line, css.Caption, css.DimLabel), false)
 	}
+	box.Append(said, false)
 	return box
 }
 

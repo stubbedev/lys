@@ -81,12 +81,12 @@ func questions() map[string]agentsapi.What {
 	before, after := tooltip()
 	return map[string]agentsapi.What{
 		"command": agentsapi.ApprovalAsked{Approval: agentsapi.Approval{
-			ID: "a1", Call: "c4", Action: "Run", Detail: agentsapi.Detail{Command: "go test ./ui/tooltip -run Width && git commit -am 'ui/tooltip: round widths up'", Dir: home("lys")},
+			ID: "a1", Tool: "shell", Call: "c4", Action: "Run", Detail: agentsapi.Detail{Command: "go test ./ui/tooltip -run Width && git commit -am 'ui/tooltip: round widths up'", Dir: home("lys")},
 			Always: []agentsapi.Grant{{Rule: "t", Says: "Run “go test” with anything after it"}, {Rule: "g", Says: "Run “git commit” with anything after it"}},
 			Extent: agentsapi.ExtentProject, Covers: covers,
 		}},
 		"change": agentsapi.ApprovalAsked{Approval: agentsapi.Approval{
-			ID: "a2", Call: "c4", Action: "Edit", Detail: agentsapi.Detail{Path: home("lys/ui/tooltip/tooltip.go"), Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1},
+			ID: "a2", Tool: "edit", Call: "c4", Action: "Edit", Detail: agentsapi.Detail{Path: home("lys/ui/tooltip/tooltip.go"), Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1},
 			Always: []agentsapi.Grant{{Rule: "w", Folders: []string{home("lys")}, Says: "Write files, in ~/lys and the folders in it"}},
 			Extent: agentsapi.ExtentProject, Covers: covers,
 		}},
@@ -215,17 +215,29 @@ func TestTheWindowLaysOut(t *testing.T) {
 					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, size.w))
 				}
 				hs.until("the conversation", func() bool { return hs.c.page.talk.shown != nil && hs.composer().choice.effort.Visible() })
-				hs.Do(func() {
-					hs.c.page.talk.lines.View.SetFolded("2.4", false)
-					hs.c.page.talk.lines.View.Home()
-				})
+				hs.Do(func() { hs.c.page.talk.lines.View.SetFolded(stepsPrefix+"2.2", false) })
+				hs.until("the steps", func() bool { return hs.c.page.talk.lines.View.SetFolded("2.4", false) })
+				hs.Do(func() { hs.c.page.talk.lines.View.Home() })
 				shot("window")
 				hs.Do(func() { hs.c.page.talk.lines.View.End() })
 				shot("end")
 				if size.w == 480 {
 					hs.Do(func() { hs.c.panes.ToggleSidebar(nil) })
 					shot("sidebar")
+					hs.Do(func() { hs.c.panes.ToggleSidebar(nil) })
 				}
+				hs.Do(func() { hs.c.page.changed.show(true) })
+				shot("changes")
+				hs.Do(func() {
+					hs.c.page.changed.show(false)
+					hs.c.begin(agentsapi.WorkspaceID(home("lys")))
+				})
+				hs.until("the new session", func() bool { return hs.c.page.talk.fresh.head.Visible() })
+				hs.service.session(hs.c.open(), func(one *agentsapi.Session) {
+					one.Model, one.Effort = hs.service.models[0].Ref, agentsapi.EffortMedium
+				})
+				hs.until("its model", func() bool { return hs.composer().choice.effort.Visible() })
+				shot("new")
 			})
 		}
 		hs := newHarness(t, func(*served) {}, setup{style: l.style})

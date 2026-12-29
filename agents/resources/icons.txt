@@ -2,11 +2,14 @@ ld-alert-triangle-symbolic
 ld-arrow-up-symbolic
 ld-bookmark-symbolic
 ld-bot-symbolic
+ld-check-symbolic
+ld-chevron-down-symbolic
 ld-code-symbolic
+ld-copy-symbolic
 ld-ellipsis-symbolic
 ld-file-text-symbolic
-ld-folder-symbolic
 ld-folder-open-symbolic
+ld-folder-symbolic
 ld-globe-symbolic
 ld-lightbulb-symbolic
 ld-list-checks-symbolic
@@ -17,9 +20,10 @@ ld-pencil-symbolic
 ld-plug-symbolic
 ld-plus-symbolic
 ld-search-symbolic
-ld-shield-symbolic
 ld-shield-check-symbolic
+ld-shield-symbolic
 ld-square-pen-symbolic
 ld-square-terminal-symbolic
 ld-trash-2-symbolic
+ld-undo-2-symbolic
 ld-x-symbolic

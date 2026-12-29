@@ -395,6 +395,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) {
 		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
 	}, func(s agentsapi.Session, err error) {
 		if err != nil {
+			c.page.talk.composer.moves = false
 			c.failed(whyNotBegun(err), err, func() { c.begin(in) })
 			return
 		}

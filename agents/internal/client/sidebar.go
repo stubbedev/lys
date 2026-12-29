@@ -29,6 +29,8 @@ const (
 	// one.
 	rowMore
 	rowBegin
+	// rowFolded stands for the sessions of a project that is folded.
+	rowFolded
 	// rowTrash is the place of the deleted sessions, of no project.
 	rowTrash
 )
@@ -88,7 +90,7 @@ func newSidebar(c *Client) *sidebar {
 				c.Open(k.session)
 			case rowTrash:
 				c.openTrash()
-			case rowMore, rowBegin:
+			case rowMore, rowBegin, rowFolded:
 			}
 		},
 		Activate: func() {
@@ -98,9 +100,10 @@ func newSidebar(c *Client) *sidebar {
 		},
 		Head: s.head, Edit: s.titleEntry,
 		Menu: func(at widget.Widget) []widget.MenuItem {
-			return keymap.Items(t, c, at, []action{newAction}, []action{renameAction, deleteAction, backAction, forthAction}, []action{allowedAction, reviewAction})
+			return keymap.Items(t, c, at, []action{newAction}, []action{renameAction, deleteAction, backAction, forthAction}, []action{foldAction, allowedAction, reviewAction})
 		},
-		Takes: func(rowKey, []string) string { return "" },
+		MenuName: t.Get("agents-more-actions"),
+		Takes:    func(rowKey, []string) string { return "" },
 	})
 	s.List.SetSelectionMode(widget.SelectionSingle)
 	s.empty = widget.NewBox(widget.Column, 0, 0)
@@ -122,7 +125,7 @@ func newSidebar(c *Client) *sidebar {
 	s.lost.AddClass("agents-lost", css.Caption, css.DimLabel)
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.Append(top, false)
-	s.root.Append(sessionList{s.Root}, true)
+	s.root.Append(sessionList{Box: s.Root, s: s}, true)
 	s.root.Append(s.empty, true)
 	s.root.Append(s.lost, false)
 	s.settle()
@@ -146,13 +149,56 @@ func (c *Client) placeButton(a action) *widget.Button {
 	return b
 }
 
-// sessionList leaves the keys with Alt to the window, whose shortcuts go from
-// session to session wherever the keyboard is.
-type sessionList struct{ *widget.Box }
+// sessionList folds and unfolds a project by the arrows, as a tree does. It
+// leaves the keys with Alt to the window, whose shortcuts go from session to
+// session wherever the keyboard is.
+type sessionList struct {
+	*widget.Box
+	s *sidebar
+}
 
 // InterceptKey implements widget.KeyInterceptor.
-func (sessionList) InterceptKey(_ widget.Widget, _ widget.KeyAction, mods widget.Mods) bool {
-	return mods&widget.ModAlt != 0
+func (l sessionList) InterceptKey(target widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
+	if mods&widget.ModAlt != 0 {
+		return true
+	}
+	if at := l.s.chosen(); at.project != "" && mods == 0 && !widget.Editable(target) && (a == widget.KeyLeft || a == widget.KeyRight) {
+		l.s.c.fold(at.project, a == widget.KeyLeft)
+		return true
+	}
+	return false
+}
+
+// chosen is the row that is, the zero key for none.
+func (s *sidebar) chosen() rowKey {
+	if at := s.List.Selected(); at >= 0 && at < len(s.Rows()) {
+		return s.Rows()[at].Key
+	}
+	return rowKey{}
+}
+
+// folded reports whether the sessions of a project are folded away.
+func (c *Client) folded(in agentsapi.WorkspaceID) bool {
+	return slices.Contains(c.remembered.Value().Folded, in)
+}
+
+// fold folds the sessions of a project away, or lists them again.
+func (c *Client) fold(in agentsapi.WorkspaceID, on bool) {
+	if c.folded(in) == on {
+		return
+	}
+	c.remembered.Change(func(r *Remembered) {
+		r.Folded = slices.DeleteFunc(c.stillThere(r.Folded), func(id agentsapi.WorkspaceID) bool { return id == in })
+		if on {
+			r.Folded = append(r.Folded, in)
+		}
+	})
+	c.side.refresh()
+}
+
+func (c *Client) foldChosen() {
+	in := c.side.chosen().project
+	c.fold(in, !c.folded(in))
 }
 
 // searchField goes from the search to what it found by the keys that would.
@@ -175,23 +221,37 @@ func (f *searchField) InterceptKey(_ widget.Widget, a widget.KeyAction, _ widget
 	return true
 }
 
-// head is the heading of a project, with a button for a session in it.
+// head is the heading of a project, which folds it, with a button for a session
+// in it.
 func (s *sidebar) head(first rowKey, line *widget.Box) widget.Widget {
 	p := s.c.projects.of(first.project)
 	if p == nil {
 		return line
 	}
-	line.SetTooltip(p.Root)
+	name, folded, icon := s.c.projects.name(p), s.c.folded(p.ID), symbolic.FolderOpen
+	if folded {
+		icon = symbolic.Folder
+	}
+	line.InsertAligned(0, s.c.cfg.Icon(icon), false, widget.AlignCenter)
+	fold := widget.NewButton(line, 0, 0)
+	fold.AddClass("agents-project", css.Ghost)
+	fold.SetAccessibleName(name)
+	fold.SetAccessibleExpansion(widget.ExpansionOf(!folded))
+	fold.SetTooltip(p.Root)
+	fold.SetFocusOnClick(false)
+	fold.OnClick = func() { s.c.fold(p.ID, !folded) }
 	begin := widget.NewButton(s.c.cfg.Icon(symbolic.Plus), 0, 0)
 	begin.AddClass(css.Ghost, css.Icon, css.Small)
-	what := locale.T().Get("agents-new-in", i18n.Str("project", s.c.projects.name(p)))
+	what := locale.T().Get("agents-new-in", i18n.Str("project", name))
 	begin.SetTooltip(what)
 	begin.SetAccessibleName(what)
 	begin.SetFocusOnClick(false)
 	begin.OnClick = func() { s.c.begin(p.ID) }
-	line.AppendAligned(begin, false, widget.AlignCenter)
-	line.InsertAligned(0, s.c.cfg.Icon(symbolic.Folder), false, widget.AlignCenter)
-	return line
+	over := widget.NewBox(widget.Row, 0, 0)
+	over.AddClass("agents-heading")
+	over.AppendAligned(fold, true, widget.AlignCenter)
+	over.AppendAligned(begin, false, widget.AlignCenter)
+	return over
 }
 
 func titleOf(s agentsapi.Session) string {
@@ -205,12 +265,12 @@ func (s *sidebar) sessionRow(in *project, one agentsapi.Session) sideRow {
 	projects := &s.c.projects
 	r := sideRow{
 		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.name(in), Title: titleOf(one),
-		Under: true, Edits: one.ID == s.renaming, Said: projects.name(in),
+		Under: true, Edits: one.ID == s.renaming, Acts: true, Said: projects.name(in),
 	}
 	if look, ok := stateLooks[projects.activity.Of(one)]; ok {
 		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
 	} else {
-		r.Count = shelllocale.Desktop().Recent(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
+		r.Count = shelllocale.Desktop().RecentShort(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
 		r.Said = r.Count + ", " + r.Said
 	}
 	return r
@@ -220,6 +280,16 @@ func (s *sidebar) sessionRow(in *project, one agentsapi.Session) sideRow {
 func (s *sidebar) deedRow(in *project, kind rowKind, title string) sideRow {
 	name := s.c.projects.name(in)
 	return sideRow{Key: rowKey{kind: kind, project: in.ID}, Heading: name, Said: name, Title: title, Quiet: true, Under: true}
+}
+
+// foldedRow stands for the sessions of a project, with what asks most to be
+// looked at in them.
+func (s *sidebar) foldedRow(in *project) sideRow {
+	r := s.deedRow(in, rowFolded, locale.T().Get("agents-folded", i18n.Int("count", int64(len(in.sessions)))))
+	if look, ok := stateLooks[s.c.projects.state(in)]; ok {
+		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
+	}
+	return r
 }
 
 func (s *sidebar) wanted() []sideRow {
@@ -240,6 +310,10 @@ func (s *sidebar) wanted() []sideRow {
 		return rows
 	}
 	for _, p := range projects.all {
+		if s.c.folded(p.ID) {
+			rows = append(rows, s.foldedRow(p))
+			continue
+		}
 		for _, one := range p.listed() {
 			rows = append(rows, s.sessionRow(p, one))
 		}
@@ -289,7 +363,9 @@ func (s *sidebar) mark() {
 	}
 	if r, listed := s.at(s.c.open()); listed {
 		s.Mark(r.Key)
-	} else {
+		return
+	}
+	if one, ok := s.c.projects.session(s.c.open()); !ok || !s.Mark(rowKey{kind: rowFolded, project: one.Workspace}) {
 		s.Unmark()
 	}
 }
@@ -302,6 +378,8 @@ func (s *sidebar) activate(k rowKey) {
 		s.c.more(k.project)
 	case rowBegin:
 		s.c.begin(k.project)
+	case rowFolded:
+		s.c.fold(k.project, false)
 	case rowTrash:
 		s.c.panes.CloseSidebar()
 		s.c.page.takeKeyboard()

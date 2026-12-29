@@ -273,6 +273,9 @@ func (s *served) ChangeSession(_ context.Context, req agentsapi.ChangeSession) (
 		if req.Effort != nil {
 			one.Effort = *req.Effort
 		}
+		if req.Approvals != nil {
+			one.Approvals = *req.Approvals
+		}
 		changed = *one
 	})
 	return changed, nil
@@ -618,13 +621,13 @@ func (hs *harness) press(root widget.Widget, label string) {
 	})
 }
 
-// reads are the words on show under root.
 // called is the name that assistive technology has for w.
 func (hs *harness) called(w widget.Widget) (name string) {
-	hs.Run(func() { name = widget.Describe(w).Name })
+	hs.Run(func() { name = isolates.Replace(widget.Describe(w).Name) })
 	return name
 }
 
+// reads are the words on show under root.
 func (hs *harness) reads(root widget.Widget) (out string) {
 	hs.Run(func() { out = shownWords(root) })
 	return out

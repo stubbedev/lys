@@ -157,10 +157,46 @@ func (p *projects) name(of *project) string {
 
 // latest is the project that was worked in last, nil without any.
 func (p *projects) latest() *project {
-	if len(p.all) == 0 {
-		return nil
+	if all := p.latestFirst(1); len(all) > 0 {
+		return all[0]
 	}
-	return slices.MaxFunc(p.all, func(a, b *project) int { return cmp.Compare(a.last(), b.last()) })
+	return nil
+}
+
+// latestFirst are the projects worked in last, no more than most.
+func (p *projects) latestFirst(most int) []*project {
+	all := slices.Clone(p.all)
+	slices.SortStableFunc(all, func(a, b *project) int { return cmp.Compare(b.last(), a.last()) })
+	return all[:min(most, len(all))]
+}
+
+// recent are the latest sessions of all projects in which something was said,
+// no more than most and without one.
+func (p *projects) recent(without agentsapi.SessionID, most int) []agentsapi.Session {
+	var all []agentsapi.Session
+	for _, in := range p.all {
+		for _, s := range in.sessions {
+			if s.ID != without && !blank(s) {
+				all = append(all, s)
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b agentsapi.Session) int { return b.Updated.Compare(a.Updated) })
+	return all[:min(most, len(all))]
+}
+
+// urgency is how much a state asks to be looked at.
+var urgency = map[agentsapi.State]int{agentsapi.StateWorks: 1, agentsapi.StateFailed: 2, agentsapi.StateWaits: 3}
+
+// state is the one of the project's sessions that asks most to be looked at.
+func (p *projects) state(in *project) agentsapi.State {
+	most := agentsapi.StateIdle
+	for _, s := range in.sessions {
+		if now := p.activity.Of(s); urgency[now] > urgency[most] {
+			most = now
+		}
+	}
+	return most
 }
 
 func (p *project) last() int64 {
@@ -169,6 +205,11 @@ func (p *project) last() int64 {
 		last = max(last, s.Updated.UnixNano())
 	}
 	return last
+}
+
+// untouched reports a session that shows nothing yet.
+func untouched(v *agentsapi.View) bool {
+	return len(v.Messages) == 0 && !v.Earlier && v.Turn == nil && len(v.Queue) == 0 && v.Session.Failed == nil
 }
 
 // blank reports a session that nothing was said in yet.

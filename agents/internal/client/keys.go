@@ -40,6 +40,7 @@ var (
 	allowedAction   = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
 	backAction      = action{Name: "agents-go-back", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on((*Client).chooseBack), Applies: rested}
 	forthAction     = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
+	foldAction      = action{Name: "agents-fold-project", Do: on((*Client).foldChosen), Applies: chosenProject}
 	reviewAction    = action{Name: "agents-review-project", Do: on(func(c *Client) { c.review(c.current().ID, c.besideProject()) }), Applies: inProject}
 	undoAction      = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
 	redoAction      = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
@@ -81,6 +82,9 @@ func inSession(c *Client, _ widget.Widget) bool { return c.open() != "" }
 func inList(c *Client, focused widget.Widget) bool {
 	return inSession(c, focused) && focused != nil && widget.DescendsFrom(focused, c.side.List) && !widget.Editable(focused)
 }
+
+// chosenProject reports that a row of a project is chosen in the list.
+func chosenProject(c *Client, _ widget.Widget) bool { return c.side.chosen().project != "" }
 
 func inProject(c *Client, _ widget.Widget) bool { return c.current() != nil }
 
@@ -128,7 +132,7 @@ func (c *Client) search() {
 func (c *Client) cycleFocus(focused widget.Widget) {
 	talk := c.page.talk
 	switch {
-	case focused != nil && widget.DescendsFrom(focused, talk.composer.root):
+	case focused != nil && talk.reading.Visible() && (widget.DescendsFrom(focused, talk.composer.root) || widget.DescendsFrom(focused, talk.asks.root)):
 		c.focus(talk.reading)
 	case c.panes.SidebarShows() && (focused == nil || !widget.DescendsFrom(focused, c.side.root)):
 		c.focus(c.side.List)

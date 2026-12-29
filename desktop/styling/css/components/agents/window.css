@@ -36,9 +36,14 @@ window.agents-client {
   background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
 }
 
-.agents-client .places > row:selected {
-  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
-  color: var(--fg-default);
+.agents-project {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0;
+}
+
+.agents-project:hover {
+  background: transparent;
 }
 
 .agents-client .places-heading {
@@ -47,21 +52,39 @@ window.agents-client {
   color: var(--fg-muted);
 }
 
+.agents-client .places-heading label {
+  font-weight: var(--weight-normal);
+}
+
 .agents-client .places-heading image {
   margin-right: var(--space-sm);
 }
 
-.agents-client .places-heading button {
+.agents-heading:hover .places-heading label {
+  color: var(--fg-default);
+}
+
+.agents-heading > button.icon {
   opacity: 0;
 }
 
-.agents-client .places-heading button image {
-  margin-right: 0;
+.agents-heading:hover > button.icon,
+.agents-heading > button.icon:focus {
+  opacity: 1;
 }
 
-.agents-client .places-heading:hover button,
-.agents-client .places-heading button:focus {
-  opacity: 1;
+.agents-recent {
+  padding: 0 var(--space-sm) var(--space-xs);
+}
+
+.agents-chip {
+  padding: 0 var(--space-sm);
+  color: var(--fg-muted);
+  font-weight: var(--weight-normal);
+}
+
+.agents-chip:hover {
+  color: var(--fg-default);
 }
 
 .agents-crumb {
@@ -127,6 +150,10 @@ window.agents-client {
   background-color: color-mix(in srgb, var(--fg-default) 5%, transparent);
 }
 
+.agents-chat-part-of-run {
+  padding-left: var(--space-xl);
+}
+
 .agents-chat-fold {
   min-height: 0;
   padding: var(--space-2xs) 0;
@@ -144,18 +171,18 @@ window.agents-client {
 
 .agents-chat-fold-icon,
 .agents-chat-fold-text,
-.agents-chat-fold-shell,
+.agents-chat-fold-sign,
 .agents-chat-fold-end {
   color: var(--fg-muted);
 }
 
-.agents-chat-fold-command {
+.agents-chat-fold-ran {
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   color: var(--fg-default);
 }
 
-.agents-chat-fold-shell {
+.agents-chat-fold-sign {
   font-family: var(--font-mono);
   font-size: var(--text-caption);
 }
@@ -170,28 +197,94 @@ window.agents-client {
   opacity: 1;
 }
 
-.agents-chat-diff {
+.agents-chat-code,
+.agents-chat-diff,
+.agents-patch {
+  border: 1px solid var(--border-subtle);
   border-radius: var(--rounding-element);
+  background-color: color-mix(in srgb, var(--fg-default) 4%, transparent);
+}
+
+.agents-chat-diff .head,
+.agents-patch .head {
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+}
+
+.agents-chat-diff .subject,
+.agents-patch .subject {
+  color: var(--fg-muted);
+  font-size: var(--text-caption);
+}
+
+.agents-chat-diff .added,
+.agents-chat-diff .removed,
+.agents-patch .added,
+.agents-patch .removed {
+  font-size: var(--text-caption);
+}
+
+.agents-chat-diff .added,
+.agents-patch .added {
+  color: var(--status-success);
+}
+
+.agents-chat-diff .removed,
+.agents-patch .removed {
+  color: var(--status-error);
+}
+
+.agents-chat-diff .gap,
+.agents-patch .gap {
+  padding: var(--space-xs) var(--space-md);
+  color: var(--fg-muted);
+  font-size: var(--text-caption);
 }
 
 .agents-chat-code codelines,
-.agents-chat-diff lines {
+.agents-chat-diff lines,
+.agents-patch lines {
   font-size: var(--text-caption);
 }
 
-.agents-chat-diff .hunk {
+.agents-chat-picture,
+.agents-picture {
+  border-radius: var(--rounding-soft);
+}
+
+.agents-chat-actions {
+  opacity: 0;
+  padding: var(--space-2xs) 0 0;
+  color: var(--fg-muted);
+}
+
+.agents-chat-actions.shown,
+.agents-chat-actions:hover,
+.agents-chat-actions:focus-within {
+  opacity: 1;
+}
+
+.agents-chat-actions-text {
+  padding: 0 var(--space-xs);
+  color: var(--fg-muted);
+}
+
+.agents-chat-action {
   background: transparent;
-  padding: 0 0 var(--space-2xs);
+  color: var(--fg-muted);
 }
 
-.agents-chat-diff .hunk label {
-  font-size: var(--text-caption);
+.agents-chat-action:hover {
+  background-color: color-mix(in srgb, var(--fg-default) 10%, transparent);
+  color: var(--fg-default);
 }
 
 .agents-chat-code-button {
   opacity: 0;
 }
 
+.agents-chat-diff .agents-chat-code-button,
 .agents-chat-code:hover .agents-chat-code-button,
 .agents-chat-code-button:focus {
   opacity: 1;
@@ -199,8 +292,6 @@ window.agents-client {
 
 .agents-chat-code {
   padding: var(--space-sm) var(--space-md);
-  background-color: color-mix(in srgb, var(--fg-default) 5%, transparent);
-  border-radius: var(--rounding-element);
 }
 
 .agents-chat-failed-text {
@@ -264,6 +355,13 @@ window.agents-client {
   color: var(--fg-default);
 }
 
+.agents-unasked,
+.agents-unasked > button,
+.agents-unasked > button:hover,
+.agents-unasked image {
+  color: var(--status-warning);
+}
+
 .agents-context {
   min-width: var(--icon-sm);
   min-height: var(--icon-sm);
@@ -312,13 +410,47 @@ button.agents-halt:hover {
   box-shadow: var(--shadow-floating);
 }
 
+.agents-ask:focus {
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.agents-ask image {
+  color: var(--fg-muted);
+}
+
+.agents-answer {
+  font-weight: var(--weight-normal);
+}
+
+.agents-answer.suggested-action image {
+  color: inherit;
+}
+
+.agents-hint {
+  opacity: 0.7;
+}
+
+.agents-unfold {
+  min-height: 0;
+  padding: var(--space-2xs) 0;
+  font-weight: var(--weight-normal);
+}
+
+.agents-unfold:hover {
+  background: transparent;
+}
+
 .agents-exact,
 .agents-exact:focus {
-  background-color: color-mix(in srgb, var(--fg-default) 6%, transparent);
-  border: none;
+  background-color: color-mix(in srgb, var(--fg-default) 4%, transparent);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--rounding-element);
+  box-shadow: none;
   min-height: 0;
-  padding: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
 }
 
 .agents-trust {
@@ -336,9 +468,4 @@ button.agents-halt:hover {
 
 .agents-deleted {
   padding: var(--space-xs) 0;
-}
-
-.agents-always {
-  padding: var(--space-sm) 0 0;
-  border-top: 1px solid var(--border-subtle);
 }

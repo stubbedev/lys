@@ -1,11 +1,10 @@
 package client
 
 import (
-	"strings"
-
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -29,6 +28,10 @@ type changed struct {
 	close       *widget.Button
 	files       []changedFile
 	open        bool
+	// beside is what the panel stands beside, and alone that it takes the place
+	// of that instead.
+	beside *widget.Box
+	alone  bool
 }
 
 func newChanged(c *Client) *changed {
@@ -79,7 +82,7 @@ func (d *changed) become(now *agentsapi.View) {
 	for _, f := range files {
 		added, removed = added+f.added, removed+f.removed
 	}
-	plus, minus := changedLines(added, removed)
+	plus, minus := widgets.ChangedLines(added, removed)
 	d.plus.SetText(plus)
 	d.minus.SetText(minus)
 	d.button.SetVisible(len(files) > 0)
@@ -105,7 +108,7 @@ func (d *changed) show(on bool) {
 		return
 	}
 	d.open = on
-	d.panel.SetVisible(on)
+	d.place()
 	d.button.SetClass("on", on)
 	if on {
 		d.lay()
@@ -114,36 +117,29 @@ func (d *changed) show(on bool) {
 	}
 }
 
+func (d *changed) place() {
+	d.panel.SetVisible(d.open)
+	d.beside.SetVisible(!d.open || !d.alone)
+}
+
 func (d *changed) lay() {
 	c := d.c
 	d.list.Clear()
+	s, ok := c.page.session()
+	if !ok {
+		return
+	}
 	for _, f := range d.files {
-		file := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
-		line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceSM), 0)
-		name := c.label(styling.Caption, d.short(f.path))
-		name.SetEllipsize(widget.EllipsizeStart)
-		name.SetTooltip(f.path)
-		plus, minus := changedLines(f.added, f.removed)
-		line.AppendAligned(c.cfg.Icon(symbolic.FileText), false, widget.AlignCenter)
-		line.AppendAligned(name, true, widget.AlignCenter)
-		line.AppendAligned(c.label(styling.Caption, plus, "agents-added", css.Numeric), false, widget.AlignCenter)
-		line.AppendAligned(c.label(styling.Caption, minus, "agents-removed", css.Numeric), false, widget.AlignCenter)
-		file.Append(line, false)
-		for _, one := range f.edits {
-			file.Append(c.difference(one), false)
-		}
-		d.list.Append(file, false)
+		d.list.Append(c.difference(c.short(s.Workspace, f.path), f.edits...), false)
 	}
 }
 
-// short is path as the project of the session knows it.
-func (d *changed) short(path string) string {
-	if s, ok := d.c.page.session(); ok {
-		if in := d.c.projects.of(s.Workspace); in != nil {
-			if short, ok := within(in.Root, path); ok && !strings.HasPrefix(short, "..") {
-				return short
-			}
+// short is path as the user knows it from the project.
+func (c *Client) short(project agentsapi.WorkspaceID, path string) string {
+	if in := c.projects.of(project); in != nil {
+		if short, ok := within(in.Root, path); ok {
+			return short
 		}
 	}
-	return xdg.CollapseHome(path, d.c.cfg.Home)
+	return xdg.CollapseHome(path, c.cfg.Home)
 }

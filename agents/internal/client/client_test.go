@@ -32,7 +32,7 @@ func TestTheSidebarSaysWhatGoesOn(t *testing.T) {
 		two(s)
 		s.happens("s2", begins, approval)
 	}, setup{})
-	hs.lists("site: | New colors | lys: | Fix the build | Read the docs (Waits for you)")
+	hs.lists("site: | New colors | lys: | Fix the build | Read the docs (Waiting for you)")
 	hs.service.happens("s2", agentsapi.AskClosed{Ask: "a"})
 	hs.lists("site: | New colors | lys: | Fix the build | Read the docs (Working)")
 	hs.service.happens("s1", begins)
@@ -128,7 +128,7 @@ func TestASessionIsBegunInTheProjectThatIsWorkedIn(t *testing.T) {
 	hs.Hold()
 	hs.service.refuse(refused)
 	hs.key('n', app.ModCtrl)
-	if said := hs.Said(); said.Text != "The session could not be begun" || said.Do == nil {
+	if said := hs.Said(); said.Text != "Could not start a session" || said.Do == nil {
 		t.Errorf("said %+v", said)
 	}
 }
@@ -152,6 +152,37 @@ func TestTheFirstProjectIsAFolderThatIsChosen(t *testing.T) {
 	hs.lists("lys: | *New session")
 }
 
+func TestAProjectIsFoldedAway(t *testing.T) {
+	hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
+	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+	hs.lay(windowWidth, windowHeight)
+	hs.Do(func() { hs.c.focus(hs.c.side.List) })
+	hs.key(xkb.KeyLeft, 0)
+	hs.lists("site: | New colors | lys: | \u20682\u2069 sessions")
+	hs.until("it to be kept", func() bool { return len(hs.c.remembered.Value().Folded) == 1 })
+	hs.key(xkb.KeyRight, 0)
+	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+}
+
+// A session without a word in it has the field in the middle, and the latest
+// sessions to go on with instead.
+func TestANewSessionOffersTheLatest(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		two(s)
+		s.happens("s3", prompt(1, agentsapi.Text{Text: "Choose colors"}))
+	}, setup{memory: Remembered{Session: "s1"}})
+	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
+	hs.key('n', app.ModCtrl)
+	hs.lists("site: | New colors | lys: | *New session | Fix the build | Read the docs")
+	f := hs.c.page.talk.fresh
+	hs.until("the question", func() bool { return f.head.Visible() && len(f.listed) > 0 })
+	if got := hs.reads(f.head); got != "What shall we do in lys?" {
+		t.Errorf("it asks %q", got)
+	}
+	hs.press(f.foot, "New colors")
+	hs.until("the other session", func() bool { return hs.c.open() == "s3" && !f.head.Visible() })
+}
+
 func TestTheWindowReopensWhatItShowed(t *testing.T) {
 	hs := newHarness(t, two, setup{memory: Remembered{Session: "s2"}})
 	hs.lists("site: | New colors | lys: | Fix the build | *Read the docs")
@@ -163,7 +194,7 @@ func TestTheWindowReopensWhatItShowed(t *testing.T) {
 	hs.Do(func() { hs.c.Find("s3") })
 	hs.lists("site: | *New colors | lys: | Fix the build | Read the docs")
 	hs.Do(func() { hs.c.Find("gone") })
-	if said := hs.Said(); said.Text != "There is no such session" {
+	if said := hs.Said(); said.Text != "This session does not exist" {
 		t.Errorf("said %+v", said)
 	}
 }
@@ -320,7 +351,7 @@ func TestAProjectIsTrustedOnceItIsReviewed(t *testing.T) {
 		hs.until("the line over the field", func() bool { return line.root.Visible() == on })
 	}
 	shows(true)
-	if got := hs.reads(line.root); !strings.Contains(got, "brings 1 hook, 2 MCP servers, 1 command. None") {
+	if got := hs.reads(line.root); !strings.Contains(got, "comes with 1 hook, 2 MCP servers, 1 command. None") {
 		t.Errorf("it says %q", got)
 	}
 	hs.press(line.root, "Review")
@@ -349,7 +380,7 @@ func TestAProjectThatIsNotTrustedAsksAgainOnceItChanges(t *testing.T) {
 	line := hs.composer().trust
 	hs.until("the line", func() bool { return line.root.Visible() })
 	hs.press(line.root, "Review")
-	hs.press(hs.Asked().Content, "Do Not Trust")
+	hs.press(hs.Asked().Content, "Don’t Trust")
 	hs.until("the line to go", func() bool { return !line.root.Visible() })
 	hs.service.mu.Lock()
 	hs.service.brings.Digest = "d2"

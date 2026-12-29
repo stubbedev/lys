@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -35,6 +36,8 @@ type choice struct {
 	// known is that the models were read, and telling that the dropdowns are
 	// told what is chosen rather than tell it.
 	known, telling bool
+	// bareEffort and bareApprovals are that there is no room for their words.
+	bareEffort, bareApprovals bool
 }
 
 func newChoice(w *composer) *choice {
@@ -52,7 +55,7 @@ func newChoice(w *composer) *choice {
 	h.approvals.SetRows(approvalRows(cfg.Metrics), 0)
 	h.approvals.OnSelect = func(i int) {
 		if !h.telling {
-			h.change(agentsapi.ChangeSession{Approvals: &approvalChoices[i].of})
+			h.approve(approvalChoices[i].of)
 		}
 	}
 	h.model = flat("agents-model")
@@ -113,12 +116,53 @@ func (h *choice) change(req agentsapi.ChangeSession) {
 	})
 }
 
+// approve has the session ask when to says. That it is not to ask at all is
+// asked back once in a project.
+func (h *choice) approve(to agentsapi.Approvals) {
+	in, do := h.session.Workspace, func() { h.change(agentsapi.ChangeSession{Approvals: &to}) }
+	if to != agentsapi.ApproveAll || slices.Contains(h.w.c.remembered.Value().Warned, in) {
+		do()
+		return
+	}
+	h.lay()
+	h.w.c.warn(in, h.approvals, do)
+}
+
+// warn says what it means that a session never asks, and does it once the user
+// says so.
+func (c *Client) warn(in agentsapi.WorkspaceID, at widget.Boundser, do func()) {
+	of := c.projects.of(in)
+	if of == nil {
+		return
+	}
+	t := locale.T()
+	card := c.card(t.Get("agents-never-ask"))
+	card.Append(c.paragraph(styling.Body, t.Get("agents-never-ask-means", i18n.Str("project", c.projects.name(of)))), false)
+	card.Append(c.paragraph(styling.Caption, t.Get("agents-never-ask-ends"), css.Caption, css.DimLabel), false)
+	cancel := c.button(t.Get("agents-cancel"), func() { c.closeCard() }, css.Secondary)
+	card.Append(c.buttons(c.button(t.Get("agents-approvals-all"), func() {
+		c.closeCard()
+		c.remembered.Change(func(r *Remembered) { r.Warned = append(c.stillThere(r.Warned), in) })
+		do()
+	}, css.DestructiveAction), cancel), false)
+	c.popover(at, card, cancel)
+}
+
+// bare has one of the choices show without its words, or with them.
+func (h *choice) bare(which *bool, on bool) {
+	*which = on
+	h.lay()
+}
+
 // lay shows the models by their providers, and the efforts that the one of the
 // session takes.
 func (h *choice) lay() {
 	h.telling = true
 	defer func() { h.telling = false }()
 	h.approvals.SetSelected(max(0, slices.IndexFunc(approvalChoices, func(c approvalChoice) bool { return c.of == h.session.Approvals })))
+	unasked := h.session.Approvals == agentsapi.ApproveAll
+	h.approvals.SetClass("agents-unasked", unasked)
+	h.approvals.SetFaceless(h.bareApprovals && !unasked)
 	models := slices.Clone(h.models)
 	at := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Ref == h.session.Model })
 	if at < 0 && h.session.Model != (agentsapi.ModelRef{}) {
@@ -149,7 +193,11 @@ func (h *choice) lay() {
 	rows = make([]widget.DropdownRow, len(h.efforts))
 	for i, e := range h.efforts {
 		rows[i] = widget.DropdownRow{Label: t.Get(effortMessages[e]), Detail: t.Get(effortMessages[e] + "-detail")}
+		if h.bareEffort {
+			rows[i].Leading = widget.NewDropdownIcon("effort", func() widget.Widget { return h.w.c.cfg.Icon(symbolic.Lightbulb) })
+		}
 	}
+	h.effort.SetFaceless(h.bareEffort)
 	h.effort.SetRows(rows, max(0, slices.Index(h.efforts, h.session.Effort)))
 	h.effort.SetVisible(len(rows) > 0)
 }
@@ -161,8 +209,9 @@ type approvalChoice struct {
 
 // approvalChoices are when a session may ask, the most careful first.
 var approvalChoices = []approvalChoice{
-	{agentsapi.ApproveByRules, "agents-approvals-rules", symbolic.Shield},
-	{agentsapi.ApproveAll, "agents-approvals-all", symbolic.ShieldCheck},
+	{agentsapi.ApproveByRules, "agents-approvals-rules", symbolic.ShieldCheck},
+	{agentsapi.ApproveEdits, "agents-approvals-edits", symbolic.Pencil},
+	{agentsapi.ApproveAll, "agents-approvals-all", symbolic.Shield},
 }
 
 func approvalRows(m widgets.Metrics) []widget.DropdownRow {

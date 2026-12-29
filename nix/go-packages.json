@@ -785,6 +785,7 @@
       "context",
       "errors",
       "fmt",
+      "image",
       "log",
       "math",
       "math/big",
@@ -812,7 +813,6 @@
     ],
     "testExternal": [
       "bytes",
-      "image",
       "image/color",
       "image/png",
       "maps",
@@ -1147,6 +1147,7 @@
       "agents/prompt",
       "agents/store",
       "agents/tool",
+      "agents/tool/files",
       "agents/worktree",
       "desktop/config",
       "desktop/i18n",
@@ -8209,7 +8210,6 @@
     "imports": [
       "desktop/i18n",
       "desktop/i18n/shelllocale",
-      "desktop/resources/symbolic",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/xkb",
@@ -8484,6 +8484,7 @@
   },
   "desktop/shell/places": {
     "imports": [
+      "desktop/resources/symbolic",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/tokens",
@@ -8496,7 +8497,6 @@
       "slices"
     ],
     "testImports": [
-      "desktop/resources/symbolic",
       "desktop/shell/treetest",
       "lib/mediatype",
       "lib/testhome"
@@ -8684,8 +8684,8 @@
       "desktop/feed",
       "desktop/resources/symbolic",
       "desktop/shell/preview",
-      "lib/render",
-      "ui/document"
+      "ui/document",
+      "ui/widget"
     ],
     "external": [
       "context",
@@ -8714,6 +8714,7 @@
       "lib/xkb",
       "ui/anim",
       "ui/app",
+      "ui/fontfiles",
       "ui/widget"
     ],
     "external": [
@@ -27938,9 +27939,11 @@
       "ui/widget/css"
     ],
     "external": [
+      "cmp",
       "image",
       "maps",
       "math",
+      "path/filepath",
       "slices",
       "strconv",
       "strings",

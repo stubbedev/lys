@@ -10,15 +10,15 @@ import (
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The looks of the parts of a call's line, which style them.
 const (
-	lookShell   = "shell"
-	lookCommand = "command"
-	lookAdded   = "added"
-	lookRemoved = "removed"
+	lookPrompt  = "sign"
+	lookCommand = "ran"
 	lookEnd     = "end"
 )
 
@@ -76,7 +76,7 @@ func (c called) line() uidoc.Line {
 	line := uidoc.Line{Icon: c.deed().icon, Name: c.action()}
 	if command := c.command(); command != "" {
 		first, _, _ := strings.Cut(command, "\n")
-		line.Parts = []uidoc.LinePart{{Text: "$", Look: lookShell}, {Text: first, Look: lookCommand, Gives: true}}
+		line.Parts = []uidoc.LinePart{{Text: "$", Look: lookPrompt}, {Text: first, Look: lookCommand, Gives: true}}
 	} else {
 		first, _, _ := strings.Cut(c.action(), "\n")
 		line.Parts = []uidoc.LinePart{{Text: first, Gives: true}}
@@ -95,14 +95,8 @@ func changedParts(added, removed int) []uidoc.LinePart {
 	if added == 0 && removed == 0 {
 		return nil
 	}
-	plus, minus := changedLines(added, removed)
-	return []uidoc.LinePart{{Text: plus, Look: lookAdded}, {Text: minus, Look: lookRemoved}}
-}
-
-// changedLines are how many lines came and went, in signs.
-func changedLines(added, removed int) (plus, minus string) {
-	t := locale.T()
-	return "+" + t.Integer(int64(added)), "−" + t.Integer(int64(removed))
+	plus, minus := widgets.ChangedLines(added, removed)
+	return []uidoc.LinePart{{Text: plus, Look: widget.DiffAdded}, {Text: minus, Look: widget.DiffRemoved}}
 }
 
 // steps is a group of calls, and whether each of them shows.
@@ -112,18 +106,22 @@ type steps struct {
 	did  string
 	icon string
 	open bool
+	// added and removed are the lines that came and went by all of them.
+	added, removed int
 }
 
 // stepsOf is the group of the calls run.
 func stepsOf(run []called, open bool) steps {
 	var order []deed
 	count := map[string]int64{}
+	added, removed := 0, 0
 	for _, c := range run {
 		d := c.deed()
 		if count[d.did] == 0 {
 			order = append(order, d)
 		}
 		count[d.did]++
+		added, removed = added+c.result.Detail.Added, removed+c.result.Detail.Removed
 	}
 	said := make([]string, len(order))
 	for i, d := range order {
@@ -131,11 +129,11 @@ func stepsOf(run []called, open bool) steps {
 	}
 	text := strings.Join(said, ", ")
 	first, size := utf8.DecodeRuneInString(text)
-	return steps{did: string(unicode.ToUpper(first)) + text[size:], icon: order[0].icon, open: open}
+	return steps{did: string(unicode.ToUpper(first)) + text[size:], icon: order[0].icon, open: open, added: added, removed: removed}
 }
 
 func (s steps) section() uidoc.SectionSpec {
-	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: uidoc.Line{Icon: s.icon, Parts: words(s.did)}}
+	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: uidoc.Line{Icon: s.icon, Parts: append(words(s.did), changedParts(s.added, s.removed)...)}}
 }
 
 // words are text as the only part of a line.

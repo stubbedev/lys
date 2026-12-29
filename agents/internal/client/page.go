@@ -17,6 +17,7 @@ import (
 type page struct {
 	c    *Client
 	root *widget.Box
+	body *widget.Box
 	side *widget.Button
 	// where is the project and the title of the session, each a button.
 	where   *widget.Box
@@ -32,6 +33,10 @@ type page struct {
 	empty   *widget.Box
 	next    *widget.Button
 }
+
+// besideW is the widest page, in pixels at scale 1, without room for the changes
+// beside the conversation.
+const besideW = 640
 
 // pageSays is what a page without a session says.
 type pageSays uint8
@@ -82,11 +87,24 @@ func newPage(c *Client) *page {
 	main.Append(p.empty, true)
 	main.Append(p.talk.root, true)
 	main.Append(p.trash.root, true)
-	p.root = widget.NewBox(widget.Row, 0, 0)
-	p.root.AddClass("agents-page")
-	p.root.Append(main, true)
-	p.root.Append(p.changed.panel, false)
+	p.body = widget.NewBox(widget.Row, 0, 0)
+	p.body.AddClass("agents-page")
+	p.body.Append(main, true)
+	p.body.Append(p.changed.panel, false)
+	p.changed.beside = main
+	bin := widget.NewBreakpointBin(p.body)
+	bin.Add(widget.Breakpoint{Max: cfg.Px(besideW), Apply: func() { p.aside(true) }, Unapply: func() { p.aside(false) }})
+	p.root = widget.NewBox(widget.Column, 0, 0).Append(bin, true)
 	return p
+}
+
+// aside has the panel of the changes alone in the page where there is no room
+// beside the conversation.
+func (p *page) aside(alone bool) {
+	p.body.Remove(p.changed.panel)
+	p.body.Append(p.changed.panel, alone)
+	p.changed.alone = alone
+	p.changed.place()
 }
 
 // show shows a session, "" for none.
@@ -131,6 +149,9 @@ func (p *page) refresh() {
 	p.title.SetTooltip(renameAction.Tooltip(locale.T()))
 	p.more.SetVisible(ok)
 	p.changed.become(p.talk.shown)
+	if ok {
+		p.talk.fresh.refresh(s)
+	}
 	name := locale.T().Get("agents-title")
 	if title != "" {
 		name = title + " – " + name
@@ -155,22 +176,25 @@ func (p *page) say(now pageSays) {
 	p.empty.SetVisible(now != pageSaysNothing)
 	t, face := locale.T(), p.c.cfg.Face(styling.Body)
 	var state *widget.StatusPage
-	var name string
+	var name, icon string
 	var do func()
 	switch now {
 	case pageSaysNothing:
 		return
 	case pageSaysNoProjects:
-		name, do = openProjectName, p.c.chooseProject
-		state = widgets.EmptyState(face, symbolic.FolderOpen, t.Get("agents-no-project-open"), t.Get("agents-no-project-open-detail"))
+		name, icon, do = openProjectName, symbolic.FolderOpen, p.c.chooseProject
+		state = widgets.EmptyState(face, icon, t.Get("agents-no-project-open"), t.Get("agents-no-project-open-detail"))
 	case pageSaysNoSession:
-		name, do = newName, p.c.Begin
-		state = widgets.EmptyState(face, symbolic.SquarePen, t.Get("agents-none-open"), t.Get("agents-none-open-detail", i18n.Str("key", newKeys[0].Label())))
+		name, icon, do = newName, symbolic.SquarePen, p.c.Begin
+		state = widgets.EmptyState(face, icon, t.Get("agents-none-open"), t.Get("agents-none-open-detail", i18n.Str("key", newKeys[0].Label())))
 	}
-	p.next = widget.NewButton(widget.NewLabel(face, t.Get(name), 0), 0, 0)
-	p.next.AddClass(css.SuggestedAction)
-	p.next.OnClick = do
-	state.SetChild(p.next)
+	p.next, _ = p.c.answerButton(icon, t.Get(name), do, css.SuggestedAction)
+	below := widget.NewBox(widget.Column, p.c.cfg.Space(tokens.SpaceLG), 0)
+	below.AppendAligned(p.next, false, widget.AlignCenter)
+	if list := p.c.projectList(); list != nil {
+		below.AppendAligned(list, false, widget.AlignCenter)
+	}
+	state.SetChild(below)
 	p.empty.Append(state, true)
 }
 

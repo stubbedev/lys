@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
@@ -20,7 +21,7 @@ func (k *asks) formCard(session agentsapi.SessionID, f agentsapi.Form) *card {
 	if len(f.Questions) == 1 {
 		heading = f.Questions[0].Question
 	}
-	box := k.cardBox(heading, askedBy(f.By, nil))
+	box := k.cardBox(symbolic.MessageCircle, heading, askedBy(f.By, nil))
 	out := &card{id: f.ID, root: box}
 	questions := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0)
 	replies := make([]func() agentsapi.Reply, len(f.Questions))
@@ -63,10 +64,9 @@ func (k *asks) formCard(session agentsapi.SessionID, f agentsapi.Form) *card {
 		req.Session, req.Ask = session, f.ID
 		k.answer(func(ctx context.Context) (agentsapi.None, error) { return c.cfg.Service.AnswerForm(ctx, req) })
 	}
-	out.first = out.answers[0]
 	out.ready = func() bool { return f.CheckReplies(given()) == nil }
-	out.send = c.button(t.Get("agents-answer"), func() { answers(agentsapi.AnswerForm{Replies: given()}) }, css.SuggestedAction)
-	dismiss := c.button(t.Get("agents-no-answer"), func() { answers(agentsapi.AnswerForm{Dismissed: true}) }, css.Secondary)
+	out.send, _ = c.answerButton(symbolic.Check, t.Get("agents-answer"), func() { answers(agentsapi.AnswerForm{Replies: given()}) }, css.SuggestedAction)
+	dismiss, _ := c.answerButton(symbolic.X, t.Get("agents-no-answer"), func() { answers(agentsapi.AnswerForm{Dismissed: true}) }, css.Ghost)
 	out.answers = append(out.answers, out.send, dismiss)
 	box.Append(c.buttons(out.send, dismiss), false)
 	return out
