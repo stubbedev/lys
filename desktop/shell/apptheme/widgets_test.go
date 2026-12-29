@@ -245,3 +245,42 @@ func TestShellSheetSetsCodeInTheMonoFace(t *testing.T) {
 		t.Errorf("40px into the lines stand %d narrow letters and %d wide ones, want as many", narrow, wide)
 	}
 }
+
+// The fill of a chosen row is all that tells it apart in the usual look; high
+// contrast rings it too, in every list.
+func TestAChosenRowIsRingedInHighContrastAlone(t *testing.T) {
+	t.Cleanup(func() {
+		widget.SetTheme(nil)
+		widget.SetMediaContrast(false)
+	})
+	const w, h = 200, 60
+	for _, contrast := range []bool{false, true} {
+		for _, look := range []config.Appearance{config.AppearanceDark, config.AppearanceLight} {
+			cfg := config.Defaults()
+			cfg.Styling.HighContrast, cfg.Styling.Appearance = contrast, look
+			theme := New(cfg)
+			list := widget.NewListBox()
+			list.Append(widget.NewSpacer(w, h/2))
+			list.Append(widget.NewSpacer(w, h/2))
+			list.Select(0)
+			root := widget.NewBox(widget.Column, 0, 0)
+			root.Append(list, false)
+			theme.Attach(root)
+			widget.ArrangeOwn(root, render.Rect{W: w, H: h})
+			data := make([]byte, render.Stride(w)*h)
+			root.Paint(render.New(data, render.Stride(w), w, h))
+			ringed := func(row int) bool {
+				b := list.RowAt(row).Bounds()
+				at := func(x int) widget.Color {
+					return render.ColorFromBytes(data[(b.Y+b.H/2)*render.Stride(w)+x*4:])
+				}
+				edge, inside := at(b.X+1), at(b.X+b.W/2)
+				argb := func(c widget.Color) material.ARGB { return material.RGB(c.R(), c.G(), c.B()) }
+				return material.ContrastRatio(argb(edge), argb(inside)) >= 3
+			}
+			if chosen, other := ringed(0), ringed(1); chosen != contrast || other {
+				t.Errorf("high contrast %t, %v: the chosen row is ringed %t, another %t", contrast, look, chosen, other)
+			}
+		}
+	}
+}
