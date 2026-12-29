@@ -33,6 +33,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"desktop/vfs/sftpfs",
 		"desktop/vfs/smbfs",
 		"lib/atomicfile",
+		"lib/authchallenge",
 		"lib/contentline",
 		"lib/dav",
 		"lib/dirent",
