@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -28,11 +29,20 @@ type look struct {
 	style func(*config.StylingConfig)
 }
 
-var looks = []look{
+var looks = laidOut([]look{
 	{"dark", func(s *config.StylingConfig) { s.Appearance = config.AppearanceDark }},
 	{"light", func(s *config.StylingConfig) {
 		s.Appearance, s.PaletteBaseTheme = config.AppearanceLight, "gruvbox-dark"
 	}},
+})
+
+// laidOut are the looks to lay a window out in: they differ in what is drawn
+// alone, which under the race detector is nothing.
+func laidOut(all []look) []look {
+	if testbuild.Race {
+		return all[:1]
+	}
+	return all
 }
 
 // goldens are the shots that are held to what they were.
@@ -261,11 +271,18 @@ func TestTheLetterOfTheListIsMarkedByItsInk(t *testing.T) {
 		const least = 3
 		quiet := inks[(marked+1)%len(inks)]
 		for i, ink := range inks {
-			if (ink == quiet) == (i == marked) || contrast(ink) < least {
+			if alike(ink, quiet) == (i == marked) || contrast(ink) < least {
 				t.Errorf("at %s letter %d is %v, of contrast %.2f, beside %v", r.section, i, ink, contrast(ink), quiet)
 			}
 		}
 	}
+}
+
+// alike are two inks that differ by no more than the edges of their letters.
+func alike(a, b color.NRGBA) bool {
+	const edge = 8
+	near := func(x, y uint8) bool { return max(x, y)-min(x, y) <= edge }
+	return near(a.R, b.R) && near(a.G, b.G) && near(a.B, b.B)
 }
 
 func TestEveryControlIsNamedForAScreenReader(t *testing.T) {

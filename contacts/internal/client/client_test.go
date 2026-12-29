@@ -3,9 +3,11 @@ package client
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -367,7 +369,7 @@ func TestOpeningAPersonOffersWhatOneDoesWithThem(t *testing.T) {
 // A card comes from others: what it says is an address opens only where that is to
 // the web, a calendar or a phone, and reads as text where it is not.
 func TestACardOpensNoAddressOfAnyOtherKind(t *testing.T) {
-	for line, want := range map[string]string{
+	opens := map[string]string{
 		"URL:https://example.org/a":            "https://example.org/a",
 		"URL:HTTPS://example.org/a":            "HTTPS://example.org/a",
 		"URL:example.org/a":                    "https://example.org/a",
@@ -383,10 +385,21 @@ func TestACardOpensNoAddressOfAnyOtherKind(t *testing.T) {
 		"TEL:file:///etc/passwd":               "",
 		"IMPP:file:///etc/passwd":              "",
 		"X-JABBER:javascript:alert(1)":         "",
-	} {
+	}
+	written := slices.Sorted(maps.Keys(opens))
+	name := func(i int) string { return fmt.Sprintf("Eve %d", i) }
+	hs := newHarness(t, func(s *served) {
+		cards := make([]string, len(written))
+		for i, line := range written {
+			cards[i] = lines(fmt.Sprintf("UID:eve-%d", i), "FN:"+name(i), line)
+		}
+		s.holds(contactstest.Name, cards...)
+	}, setup{})
+	for i, line := range written {
 		t.Run(line, func(t *testing.T) {
-			hs := newHarness(t, func(s *served) { s.holds(contactstest.Name, lines("UID:eve", "FN:Eve", line)) }, setup{})
-			hs.opens("Eve")
+			want := opens[line]
+			hs.Opened = nil
+			hs.opens(name(i))
 			var do []*widget.Button
 			hs.Run(func() {
 				for _, b := range treetest.All[*widget.Button](hs.c.page.body) {
