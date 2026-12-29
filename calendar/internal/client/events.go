@@ -245,7 +245,7 @@ func (c *Client) settled(message string, undo calendarapi.Token, err error, agai
 	case err != nil:
 		c.failed(t.Get("calendar-change-failed"), err, again)
 	default:
-		c.history.add(t.Get(message), undo)
+		c.history.Add(t.Get(message), undo)
 	}
 	c.reread()
 }

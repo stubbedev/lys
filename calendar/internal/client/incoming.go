@@ -193,7 +193,7 @@ func (c *Client) importTo(name string, data []byte, to calendarapi.CalendarID) {
 				c.failed(t.Get("calendar-file-failed", i18n.Str("name", name)), err, func() { c.importTo(name, data, to) })
 				return
 			}
-			c.history.add(t.Get("calendar-imported", i18n.Int("count", done.Entries)), done.Undo)
+			c.history.Add(t.Get("calendar-imported", i18n.Int("count", done.Entries)), done.Undo)
 			c.reread()
 		})
 }

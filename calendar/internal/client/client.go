@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/shell/undone"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -89,7 +90,7 @@ type Client struct {
 	sheetForm  fields
 	sheetLeft  bool
 	status     *status
-	history    history
+	history    undone.History[calendarapi.Token]
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
 	// day is the one the window is at, whichever view shows it.
@@ -116,7 +117,7 @@ func New(cfg Config) *Client {
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.called = called.New(called.Config{Book: cfg.Contacts, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log})
 	c.day = c.today()
-	c.history.c = c
+	c.history = undone.History[calendarapi.Token]{Toast: cfg.Host.Toast, Undo: c.undo}
 	c.book = newBook(c)
 	c.status = newStatus(c)
 	c.bar = newToolbar(c)

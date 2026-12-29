@@ -49,8 +49,8 @@ var (
 	printAction    = action{Name: "calendar-print", Keys: []keymap.Chord{keymap.Ctrl('p')}, Do: on((*Client).print)}
 	importAction   = action{Name: "calendar-import", Keys: []keymap.Chord{keymap.Ctrl('o')}, Do: on((*Client).importFiles)}
 	exportAction   = action{Name: "calendar-export", Keys: []keymap.Chord{keymap.Ctrl('e')}, Do: on((*Client).exportCalendar)}
-	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.undo() })}
-	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.redo() })}
+	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() })}
+	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() })}
 	declinedAction = action{Name: "calendar-declined-toggle", Keys: []keymap.Chord{keymap.Ctrl('h')}, Do: on((*Client).toggleDeclined)}
 	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
