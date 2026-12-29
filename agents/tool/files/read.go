@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/filemagic"
@@ -81,7 +82,7 @@ func (f files) look(ctx context.Context, path string, args readArgs) (tool.Outpu
 	if err := isText(path, data); err != nil {
 		return tool.Output{}, err
 	}
-	if err := f.place.Host.SetSeen(ctx, path, version(data)); err != nil {
+	if err := f.place.Host.SetSeen(ctx, path, checkpoint.Digest(data)); err != nil {
 		return tool.Output{}, err
 	}
 	return tool.Output{Text: section(string(data), args.Offset, args.Limit)}, nil

@@ -83,11 +83,11 @@ func secret(content []byte) bool { return bytes.Contains(content, []byte("hunter
 
 func (p project) take(last ID) ID {
 	p.Helper()
-	id, err := p.Take(p.Context(), p.root, last, secret)
+	taken, err := p.Take(p.Context(), p.root, last, secret)
 	if err != nil {
 		p.Fatal(err)
 	}
-	return id
+	return taken.ID
 }
 
 func (p project) restore(id ID) string {
@@ -96,14 +96,14 @@ func (p project) restore(id ID) string {
 	if err != nil {
 		p.Fatal(err)
 	}
-	done, err := p.Restore(p.Context(), p.root, id, secret)
+	done, err := p.Restore(p.Context(), p.root, id, p.take(id))
 	if err != nil {
 		p.Fatal(err)
 	}
-	if told(planned) != told(done) {
-		p.Errorf("it would change %s and changed %s", told(planned), told(done))
+	if told(planned) != told(done.Changed) || len(done.Left) > 0 {
+		p.Errorf("it would change %s, changed %s and left %v", told(planned), told(done.Changed), done.Left)
 	}
-	return told(done)
+	return told(done.Changed)
 }
 
 func told(changes []Change) string {
@@ -199,8 +199,9 @@ func TestNothingOutsideOfTheProjectIsWritten(t *testing.T) {
 	id := p.take("")
 	p.remove("d")
 	p.link("../out", "d")
-	if _, err := p.Restore(t.Context(), p.root, id, secret); err != nil {
-		t.Logf("it says %v", err)
+	p.restore(id)
+	if got := p.holds(p.root); len(got) != 1 || got["d/a"] != "1" {
+		t.Errorf("the project holds %v", got)
 	}
 	if got := p.holds(filepath.Join(p.top, "out")); len(got) != 1 || got["a"] != "theirs" {
 		t.Errorf("outside there is %v", got)
@@ -231,8 +232,19 @@ func TestSweepKeepsWhatIsStillNamed(t *testing.T) {
 	first := p.take("")
 	p.write(map[string]string{"a": "only second"})
 	second := p.take(first)
-	if err := p.Sweep([]ID{second}); err != nil {
-		t.Fatal(err)
+	size := func() (sum int64) {
+		for _, text := range p.holds(p.dir) {
+			sum += int64(len(text))
+		}
+		return sum
+	}
+	whole := size()
+	frees, err := p.Frees([]ID{first, second, second})
+	if err != nil || frees[1] != 0 || frees[0]+frees[2] != whole {
+		t.Errorf("of %d bytes dropping each frees %v, %v", whole, frees, err)
+	}
+	if stays, err := p.Sweep([]ID{second}); err != nil || stays != size() || stays != whole-frees[0] {
+		t.Errorf("of %d bytes %d stay, %v", whole, stays, err)
 	}
 	var texts []string
 	for _, text := range p.holds(p.dir) {
@@ -245,10 +257,10 @@ func TestSweepKeepsWhatIsStillNamed(t *testing.T) {
 	if got := p.restore(second); got != "~a" {
 		t.Errorf("it changed %s", got)
 	}
-	if _, err := p.Restore(t.Context(), p.root, first, secret); err == nil {
+	if _, err := p.Restore(t.Context(), p.root, first, second); err == nil {
 		t.Error("what was swept is put back")
 	}
-	if err := p.Sweep(nil); err != nil || len(p.holds(p.dir)) > 0 {
+	if stays, err := p.Sweep(nil); err != nil || stays != 0 || len(p.holds(p.dir)) > 0 {
 		t.Errorf("after all went %v is kept, %v", p.holds(p.dir), err)
 	}
 }
@@ -265,11 +277,103 @@ func TestDamageChangesNothing(t *testing.T) {
 		}
 	}
 	p.write(map[string]string{"a": "x", "b": "x"})
-	if _, err := p.Restore(t.Context(), p.root, id, secret); err == nil || !strings.Contains(err.Error(), "damaged") {
+	if _, err := p.Restore(t.Context(), p.root, id, p.take(id)); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Errorf("%v", err)
 	}
 	if got := p.holds(p.root); got["a"] != "x" {
 		t.Errorf("a part was put back: %v", got)
+	}
+}
+
+// change writes a file with a mode.
+func (p project) change(name, text string, mode os.FileMode) {
+	p.Helper()
+	p.write(map[string]string{name: text})
+	if err := os.Chmod(filepath.Join(p.root, name), mode); err != nil {
+		p.Fatal(err)
+	}
+}
+
+func TestWhatChangedSinceItWasKeptIsLeft(t *testing.T) {
+	for name, tc := range map[string]struct {
+		since func(p project)
+		left  []string
+		want  map[string]string
+	}{
+		"written":             {func(p project) { p.write(map[string]string{"a": "by hand"}) }, []string{"a"}, map[string]string{"a": "by hand", "d/b": "1"}},
+		"written alike":       {func(p project) { p.write(map[string]string{"a": "2"}) }, nil, map[string]string{"a": "1", "d/b": "1"}},
+		"another mode":        {func(p project) { p.change("a", "2", 0o640) }, []string{"a"}, map[string]string{"a": "2", "d/b": "1"}},
+		"new one written":     {func(p project) { p.write(map[string]string{"new/x": "by hand"}) }, []string{"new/x"}, map[string]string{"a": "1", "d/b": "1", "new/x": "by hand"}},
+		"made again":          {func(p project) { p.write(map[string]string{"d/b": "by hand"}) }, []string{"d/b"}, map[string]string{"a": "1", "d/b": "by hand"}},
+		"deleted":             {func(p project) { p.remove("a", "new") }, []string{"new/x", "a"}, map[string]string{"d/b": "1"}},
+		"a directory now":     {func(p project) { p.remove("a"); p.write(map[string]string{"a/c": "by hand"}) }, []string{"a"}, map[string]string{"a/c": "by hand", "d/b": "1"}},
+		"below a file":        {func(p project) { p.write(map[string]string{"d": "by hand"}) }, []string{"d/b"}, map[string]string{"a": "1", "d": "by hand"}},
+		"below a link":        {func(p project) { p.write(map[string]string{"e/f": "e"}); p.link("e", "d") }, []string{"d/b"}, map[string]string{"a": "1", "d": "-> e", "e/f": "e"}},
+		"a link in its place": {func(p project) { p.remove("a"); p.link("d", "a") }, []string{"a"}, map[string]string{"a": "-> d", "d/b": "1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t)
+			p.write(map[string]string{"a": "1", "d/b": "1"})
+			id := p.take("")
+			p.write(map[string]string{"a": "2", "new/x": "2"})
+			p.remove("d")
+			now := p.take(id)
+			tc.since(p)
+			done, err := p.Restore(t.Context(), p.root, id, now)
+			if err != nil || !slices.Equal(done.Left, tc.left) {
+				t.Errorf("it left %v, want %v; %v", done.Left, tc.left, err)
+			}
+			if got := p.holds(p.root); !maps.Equal(got, tc.want) {
+				t.Errorf("it holds %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestARestoreThatStopsHalfWaySaysHowFarItCame(t *testing.T) {
+	p := newProject(t)
+	p.write(map[string]string{"a": "1", "locked/b": "1", "z": "1"})
+	id := p.take("")
+	p.write(map[string]string{"a": "by hand", "locked/b": "2", "z": "2"})
+	now, before := p.take(id), p.holds(p.root)
+	locked := filepath.Join(p.root, "locked")
+	open := func(mode os.FileMode) {
+		if err := os.Chmod(locked, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { open(0o700) })
+	open(0o500)
+	if os.WriteFile(filepath.Join(locked, "probe"), nil, 0o600) == nil {
+		t.Skip("this user writes where nobody may")
+	}
+	done, err := p.Restore(t.Context(), p.root, id, now)
+	if err == nil || !strings.Contains(err.Error(), "1 of 3 were changed") || !strings.Contains(err.Error(), "locked/b") || told(done.Changed) != "~a" {
+		t.Errorf("it changed %v and says %v", told(done.Changed), err)
+	}
+	open(0o700)
+	if _, err := p.Restore(t.Context(), p.root, now, p.take(now)); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.holds(p.root); !maps.Equal(got, before) {
+		t.Errorf("undone it holds %v, want %v", got, before)
+	}
+}
+
+func TestNothingIsReplacedThatCannotBePutBack(t *testing.T) {
+	p := newProject(t)
+	p.write(map[string]string{"a": "1"})
+	id := p.take("")
+	p.write(map[string]string{"a": "by hand"})
+	now := p.take(id)
+	if err := os.Remove(p.path(Digest([]byte("by hand")))); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := p.Restore(t.Context(), p.root, id, now); err == nil || len(done.Changed) > 0 {
+		t.Errorf("it changed %v, %v", done.Changed, err)
+	}
+	if got := p.holds(p.root)["a"]; got != "by hand" {
+		t.Errorf("the file holds %q", got)
 	}
 }
 

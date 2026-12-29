@@ -194,6 +194,9 @@ func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
 	m.Parts, m.Model, m.Created = agentsapi.Parts{agentsapi.Text{Text: text}}, ref, began
 	m.Finish = &agentsapi.Finish{Reason: agentsapi.StopDone, Usage: reply.Usage, Cost: info.Price.Of(reply.Usage), Took: t.since(began)}
 	next := append([]store.Message{m}, kept...)
+	if err := t.goOn(ctx); err != nil {
+		return err
+	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()

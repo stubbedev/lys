@@ -24,9 +24,9 @@ const (
 	deltaAddSQL    = `INSERT INTO deltas (message, idx, start, text) VALUES (?, ?, ?, ?)`
 	deltasClearSQL = `DELETE FROM deltas WHERE message = ? AND idx = ?`
 
-	latestMessagesSQL = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND id < ? ORDER BY id DESC LIMIT ?`
-	messagesFromSQL   = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND id >= ? AND keeps IS NULL ORDER BY id`
-	summarySQL        = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND keeps IS NOT NULL ORDER BY id DESC LIMIT 1`
+	latestMessagesSQL = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped IS NULL AND id < ? ORDER BY id DESC LIMIT ?`
+	messagesFromSQL   = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped IS NULL AND id >= ? AND keeps IS NULL ORDER BY id`
+	summarySQL        = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped IS NULL AND keeps IS NOT NULL ORDER BY id DESC LIMIT 1`
 	partsSQL          = `SELECT p.message, p.part FROM json_each(?) j CROSS JOIN parts p ON p.message = j.value ORDER BY j.key, p.idx`
 	deltasSQL         = `SELECT d.message, d.idx, d.start, d.text FROM json_each(?) j CROSS JOIN deltas d ON d.message = j.value ORDER BY j.key, d.idx, d.start`
 	openSQL           = `SELECT id, session FROM messages WHERE open = 1 ORDER BY id`

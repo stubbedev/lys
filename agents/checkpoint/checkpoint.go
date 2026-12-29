@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/gitignore"
@@ -40,6 +43,12 @@ var ErrTooLarge = errors.New("the project holds too much to keep its files")
 // ID names what was kept, by its contents.
 type ID string
 
+// Digest names what a file holds.
+func Digest(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
 // Store keeps the files of one project in a directory only the user reads.
 type Store struct{ dir string }
 
@@ -52,6 +61,7 @@ type entry struct {
 	Mode fs.FileMode `json:"mode,omitempty"`
 	Link string      `json:"link,omitempty"`
 	Hash string      `json:"hash,omitempty"`
+	Size int64       `json:"size,omitempty"`
 	// Stamp tells a file that was not written since from one that was,
 	// without reading it.
 	Stamp string `json:"stamp,omitempty"`
@@ -186,8 +196,7 @@ func (s *scan) file(path string, e fs.DirEntry) error {
 		s.Left = append(s.Left, path)
 		return nil
 	}
-	sum := sha256.Sum256(content)
-	found := entry{Path: path, Mode: info.Mode().Perm(), Hash: hex.EncodeToString(sum[:]), Stamp: stamp}
+	found := entry{Path: path, Mode: info.Mode().Perm(), Hash: Digest(content), Size: int64(len(content)), Stamp: stamp}
 	if err := s.keep(found.Hash, content); err != nil {
 		return err
 	}
@@ -228,15 +237,17 @@ func (s Store) has(hash string, size int64) bool {
 	return err == nil && info.Size() == size
 }
 
-func (s Store) put(hash string, content []byte) error {
-	if s.has(hash, int64(len(content))) {
-		return nil
+// put is how many bytes it stored, none when they were kept already.
+func (s Store) put(hash string, content []byte) (int64, error) {
+	size := int64(len(content))
+	if s.has(hash, size) {
+		return 0, nil
 	}
 	path := s.path(hash)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return 0, err
 	}
-	return atomicfile.WriteFile(path, content, 0o600)
+	return size, atomicfile.WriteFile(path, content, 0o600)
 }
 
 func (s Store) get(hash string) ([]byte, error) {
@@ -247,7 +258,7 @@ func (s Store) get(hash string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if sum := sha256.Sum256(content); hex.EncodeToString(sum[:]) != hash {
+	if Digest(content) != hash {
 		return nil, fmt.Errorf("what was kept as %s is damaged", hash)
 	}
 	return content, nil
@@ -265,20 +276,26 @@ func (s Store) tree(id ID) (tree, error) {
 	return t, nil
 }
 
-// Take keeps the files of the project at root but those that secret reports.
-// Files that did not change since last, "" for none, are not read again.
-func (s Store) Take(ctx context.Context, at string, last ID, secret func(content []byte) bool) (ID, error) {
-	id, err := s.take(ctx, at, last, secret)
-	if err != nil {
-		return "", fmt.Errorf("keep the files of %s: %w", at, err)
-	}
-	return id, nil
+// Taken is what was kept, and how many bytes the store grew by.
+type Taken struct {
+	ID     ID
+	Stored int64
 }
 
-func (s Store) take(ctx context.Context, at string, last ID, secret func([]byte) bool) (ID, error) {
+// Take keeps the files of the project at root but those that secret reports.
+// Files that did not change since last, "" for none, are not read again.
+func (s Store) Take(ctx context.Context, at string, last ID, secret func(content []byte) bool) (Taken, error) {
+	taken, err := s.take(ctx, at, last, secret)
+	if err != nil {
+		return Taken{}, fmt.Errorf("keep the files of %s: %w", at, err)
+	}
+	return taken, nil
+}
+
+func (s Store) take(ctx context.Context, at string, last ID, secret func([]byte) bool) (Taken, error) {
 	root, err := os.OpenRoot(at)
 	if err != nil {
-		return "", err
+		return Taken{}, err
 	}
 	defer func() { _ = root.Close() }()
 	var known map[string]entry
@@ -288,17 +305,31 @@ func (s Store) take(ctx context.Context, at string, last ID, secret func([]byte)
 			known = before.byPath()
 		}
 	}
-	held, err := read(ctx, root, at, secret, known, s.has, s.put)
+	var taken Taken
+	put := func(hash string, content []byte) error {
+		stored, err := s.put(hash, content)
+		taken.Stored += stored
+		return err
+	}
+	held, err := read(ctx, root, at, secret, known, s.has, put)
 	if err != nil {
-		return "", err
+		return Taken{}, err
 	}
 	data, err := json.Marshal(held)
 	if err != nil {
-		return "", err
+		return Taken{}, err
 	}
-	sum := sha256.Sum256(data)
-	id := hex.EncodeToString(sum[:])
-	return ID(id), s.put(id, data)
+	taken.ID = ID(Digest(data))
+	return taken, put(string(taken.ID), data)
+}
+
+// Sync has what was kept outlive a power cut.
+func (s Store) Sync() error {
+	dir, err := os.Open(s.dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(os.NewSyscallError("syncfs", unix.Syncfs(int(dir.Fd()))), dir.Close())
 }
 
 // Change is a file that is not as it was kept.
@@ -307,6 +338,9 @@ type Change struct {
 	// Gone is a file that was kept and is not there, and New one that is
 	// there and was not then: putting the project back deletes it.
 	Gone, New bool
+	// Holds is the Digest of what a file holds that is New or holds something
+	// else than it did, "" for any other change.
+	Holds string
 }
 
 // Changes are the files of the project at root that Restore would change.
@@ -316,24 +350,20 @@ func (s Store) Changes(ctx context.Context, at string, id ID, secret func(conten
 		return nil, fmt.Errorf("compare the files of %s: %w", at, err)
 	}
 	defer func() { _ = root.Close() }()
-	changes, _, err := s.changes(ctx, root, at, id, secret)
+	then, err := s.tree(id)
 	if err != nil {
 		return nil, fmt.Errorf("compare the files of %s: %w", at, err)
 	}
-	return changes, nil
+	now, err := read(ctx, root, at, secret, then.byPath(), func(string, int64) bool { return true }, func(string, []byte) error { return nil })
+	if err != nil {
+		return nil, fmt.Errorf("compare the files of %s: %w", at, err)
+	}
+	return compare(then, now), nil
 }
 
-func (s Store) changes(ctx context.Context, root *os.Root, at string, id ID, secret func([]byte) bool) ([]Change, map[string]entry, error) {
-	then, err := s.tree(id)
-	if err != nil {
-		return nil, nil, err
-	}
-	kept := then.byPath()
-	now, err := read(ctx, root, at, secret, kept, func(string, int64) bool { return true }, func(string, []byte) error { return nil })
-	if err != nil {
-		return nil, nil, err
-	}
-	there := now.byPath()
+// compare is what of now is not as it was then, in the order of the paths.
+func compare(then, now tree) []Change {
+	kept, there := then.byPath(), now.byPath()
 	var out []Change
 	for _, e := range then.Files {
 		held, ok := there[e.Path]
@@ -341,49 +371,54 @@ func (s Store) changes(ctx context.Context, root *os.Root, at string, id ID, sec
 		case !ok && now.leaves(e.Path):
 		case !ok:
 			out = append(out, Change{Path: e.Path, Gone: true})
-		case !held.same(e):
+		case held.same(e):
+		case held.Hash == e.Hash:
 			out = append(out, Change{Path: e.Path})
+		default:
+			out = append(out, Change{Path: e.Path, Holds: held.Hash})
 		}
 	}
 	for _, e := range now.Files {
 		if _, ok := kept[e.Path]; !ok && !then.leaves(e.Path) {
-			out = append(out, Change{Path: e.Path, New: true})
+			out = append(out, Change{Path: e.Path, New: true, Holds: e.Hash})
 		}
 	}
 	slices.SortFunc(out, func(a, b Change) int { return cmp.Compare(a.Path, b.Path) })
-	return out, kept, nil
+	return out
 }
 
-// Restore puts the project at root back as id kept it, and is what it
-// changed. A file that was left out then or is now stays as it is, and
-// nothing outside of root is written, whatever the links in it lead to.
-func (s Store) Restore(ctx context.Context, at string, id ID, secret func(content []byte) bool) ([]Change, error) {
-	done, err := s.restore(ctx, at, id, secret)
+// Restored is what a restore did.
+type Restored struct {
+	Changed []Change
+	// Left are the files that were no longer as they had just been kept,
+	// which it did not touch.
+	Left []string
+}
+
+// Restore puts the project at root back as id kept it. The caller has just
+// kept it as it is, as now: a file that is no longer so is left, and nothing
+// changes unless what is there can be put back in turn. A file that was left
+// out then or is now stays too, and nothing outside of root is written,
+// whatever the links in it lead to. When it fails, it is what it did until
+// then.
+func (s Store) Restore(ctx context.Context, at string, id, now ID) (Restored, error) {
+	then, err := s.tree(id)
 	if err != nil {
-		return done, fmt.Errorf("put back the files of %s: %w", at, err)
+		return Restored{}, err
 	}
-	return done, nil
-}
-
-func (s Store) restore(ctx context.Context, at string, id ID, secret func([]byte) bool) ([]Change, error) {
+	present, err := s.tree(now)
+	if err != nil {
+		return Restored{}, err
+	}
+	kept, held, changes := then.byPath(), present.byPath(), compare(then, present)
+	if err := s.whole(changes, kept, held); err != nil {
+		return Restored{}, err
+	}
 	root, err := os.OpenRoot(at)
 	if err != nil {
-		return nil, err
+		return Restored{}, fmt.Errorf("put back the files of %s: %w", at, err)
 	}
 	defer func() { _ = root.Close() }()
-	changes, kept, err := s.changes(ctx, root, at, id, secret)
-	if err != nil {
-		return nil, err
-	}
-	contents := map[string]bool{}
-	for _, c := range changes {
-		if e := kept[c.Path]; !c.New && e.Link == "" && !contents[e.Hash] {
-			if _, err := s.get(e.Hash); err != nil {
-				return nil, err
-			}
-			contents[e.Hash] = true
-		}
-	}
 	// What is new goes first, as a file may stand where a directory was.
 	slices.SortStableFunc(changes, func(a, b Change) int {
 		switch {
@@ -394,59 +429,144 @@ func (s Store) restore(ctx context.Context, at string, id ID, secret func([]byte
 		}
 		return 1
 	})
-	for i, c := range changes {
+	var done Restored
+	for _, c := range changes {
 		if ctx.Err() != nil {
-			return changes[:i], context.Cause(ctx)
+			return done, stopped(at, done, changes, context.Cause(ctx))
 		}
+		var did bool
 		if c.New {
-			err = remove(root, c.Path)
+			did, err = remove(root, held[c.Path])
 		} else {
-			err = s.write(root, kept[c.Path])
+			did, err = s.write(root, kept[c.Path], held[c.Path])
 		}
-		if err != nil {
-			return changes[:i], fmt.Errorf("%s: %w", c.Path, err)
+		switch {
+		case err != nil:
+			return done, stopped(at, done, changes, fmt.Errorf("%s: %w", c.Path, err))
+		case did:
+			done.Changed = append(done.Changed, c)
+		default:
+			done.Left = append(done.Left, c.Path)
 		}
 	}
-	return changes, nil
+	return done, nil
 }
 
-// remove deletes a file and the directories it leaves empty.
-func remove(root *os.Root, path string) error {
-	if err := root.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	for dir := filepath.Dir(path); dir != "."; dir = filepath.Dir(dir) {
-		if root.Remove(dir) != nil {
-			return nil
+func stopped(at string, done Restored, changes []Change, err error) error {
+	return fmt.Errorf("put back the files of %s: %d of %d were changed: %w", at, len(done.Changed), len(changes), err)
+}
+
+// whole reports whether every content that the changes need or replace can be
+// read.
+func (s Store) whole(changes []Change, kept, held map[string]entry) error {
+	read := map[string]bool{"": true}
+	for _, c := range changes {
+		for _, hash := range []string{kept[c.Path].Hash, held[c.Path].Hash} {
+			if read[hash] {
+				continue
+			}
+			if _, err := s.get(hash); err != nil {
+				return fmt.Errorf("read what was kept of %s: %w", c.Path, err)
+			}
+			read[hash] = true
 		}
 	}
 	return nil
 }
 
-// temporary is what a file is called until it is whole.
-const temporary = ".lys-restored"
+// asKept reports whether path still is what held says, nothing for the zero
+// entry.
+func asKept(root *os.Root, path string, held entry) (bool, error) {
+	none := held == entry{}
+	for i, c := range path {
+		if c != filepath.Separator {
+			continue
+		}
+		info, err := root.Lstat(path[:i])
+		if errors.Is(err, fs.ErrNotExist) {
+			return none, nil
+		}
+		if err != nil || !info.IsDir() {
+			return false, err
+		}
+	}
+	info, err := root.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return none, nil
+	case err != nil || none:
+		return false, err
+	case held.Link != "":
+		if info.Mode().Type() != fs.ModeSymlink {
+			return false, nil
+		}
+		to, err := root.Readlink(path)
+		return to == held.Link, err
+	case !info.Mode().IsRegular() || info.Mode().Perm() != held.Mode || info.Size() != held.Size:
+		return false, nil
+	case held.Stamp != "" && stampOf(info) == held.Stamp:
+		return true, nil
+	}
+	content, err := root.ReadFile(path)
+	return err == nil && Digest(content) == held.Hash, err
+}
 
-func (s Store) write(root *os.Root, e entry) error {
-	if err := root.MkdirAll(filepath.Dir(e.Path), 0o755); err != nil {
-		return err
+// remove deletes a file and the directories it leaves empty, false when it is
+// not as held says.
+func remove(root *os.Root, held entry) (bool, error) {
+	if ok, err := asKept(root, held.Path, held); err != nil || !ok {
+		return false, err
 	}
-	at := e.Path + temporary
-	if err := root.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if err := root.Remove(held.Path); err != nil {
+		return false, err
 	}
+	prune(root, filepath.Dir(held.Path))
+	return true, nil
+}
+
+// prune deletes dir and those above it that are empty.
+func prune(root *os.Root, dir string) {
+	for ; dir != "."; dir = filepath.Dir(dir) {
+		if root.Remove(dir) != nil {
+			return
+		}
+	}
+}
+
+// temporary is what the name of a file begins with until it is whole.
+const temporary = ".lys-restored-"
+
+// write puts e in place of what held says is there, the zero entry for
+// nothing. It is false when something else is.
+func (s Store) write(root *os.Root, e, held entry) (bool, error) {
+	if ok, err := asKept(root, e.Path, held); err != nil || !ok {
+		return false, err
+	}
+	dir := filepath.Dir(e.Path)
+	if err := root.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+	at := filepath.Join(dir, temporary+rand.Text())
 	var err error
 	if e.Link != "" {
 		err = root.Symlink(e.Link, at)
 	} else {
 		err = s.writeFile(root, at, e)
 	}
+	var ok bool
 	if err == nil {
-		err = root.Rename(at, e.Path)
+		ok, err = asKept(root, e.Path, held)
 	}
-	if err != nil {
-		return errors.Join(err, root.RemoveAll(at))
+	if ok && err == nil {
+		if err = root.Rename(at, e.Path); err == nil {
+			return true, nil
+		}
 	}
-	return nil
+	err = errors.Join(err, root.RemoveAll(at))
+	if held == (entry{}) {
+		prune(root, dir)
+	}
+	return false, err
 }
 
 func (s Store) writeFile(root *os.Root, at string, e entry) error {
@@ -462,30 +582,64 @@ func (s Store) writeFile(root *os.Root, at string, e entry) error {
 	return errors.Join(err, file.Chmod(e.Mode), file.Close())
 }
 
-// Sweep deletes what is in none of ids.
-func (s Store) Sweep(ids []ID) error {
+// Sweep deletes what is in none of ids, and is how many bytes stay.
+func (s Store) Sweep(ids []ID) (int64, error) {
 	held := map[string]bool{}
 	for _, id := range ids {
 		t, err := s.tree(id)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		held[string(id)] = true
 		for _, e := range t.Files {
 			held[e.Hash] = true
 		}
 	}
+	var stays int64
 	err := filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if held[filepath.Base(filepath.Dir(path))+d.Name()] {
-			return nil
+		if !held[filepath.Base(filepath.Dir(path))+d.Name()] {
+			return os.Remove(path) //nolint:gosec // Only the user writes in the directory of the store.
 		}
-		return os.Remove(path) //nolint:gosec // Only the user writes in the directory of the store.
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		stays += info.Size()
+		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("delete the files that are no longer kept: %w", err)
+		return 0, fmt.Errorf("delete the files that are no longer kept: %w", err)
 	}
-	return nil
+	return stays, nil
+}
+
+// Frees is how many bytes go with each of ids when they are dropped in their
+// order: what none of those after it holds.
+func (s Store) Frees(ids []ID) ([]int64, error) {
+	frees := make([]int64, len(ids))
+	counted := map[string]bool{}
+	for i, id := range slices.Backward(ids) {
+		if counted[string(id)] {
+			continue
+		}
+		t, err := s.tree(id)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(s.path(string(id)))
+		if err != nil {
+			return nil, err
+		}
+		counted[string(id)], frees[i] = true, info.Size()
+		for _, e := range t.Files {
+			if e.Link == "" && !counted[e.Hash] {
+				counted[e.Hash] = true
+				frees[i] += e.Size
+			}
+		}
+	}
+	return frees, nil
 }

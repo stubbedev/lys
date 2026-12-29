@@ -138,6 +138,7 @@ var (
 	compact        = call[agentsapi.Compact, agentsapi.None]{"compact", agentsapi.Service.Compact}
 	lookBack       = call[agentsapi.LookBack, agentsapi.Past]{"look-back", agentsapi.Service.LookBack}
 	rewind         = call[agentsapi.Rewind, agentsapi.Rewound]{"rewind", agentsapi.Service.Rewind}
+	undoRewind     = call[agentsapi.UndoRewind, agentsapi.Rewound]{"undo-rewind", agentsapi.Service.UndoRewind}
 	stopJob        = call[agentsapi.StopJob, agentsapi.None]{"stop-job", agentsapi.Service.StopJob}
 	answerApproval = call[agentsapi.AnswerApproval, agentsapi.None]{"answer-approval", agentsapi.Service.AnswerApproval}
 	answerForm     = call[agentsapi.AnswerForm, agentsapi.None]{"answer-form", agentsapi.Service.AnswerForm}
@@ -146,7 +147,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession,
-		snapshot, messages, models, prompt, cancel, clearQueue, compact, lookBack, rewind, stopJob, answerApproval, answerForm,
+		snapshot, messages, models, prompt, cancel, clearQueue, compact, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

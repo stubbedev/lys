@@ -54,6 +54,8 @@ type Deps struct {
 	// kept.
 	Checkpoints string
 	Home        string
+	// MostKept is how many bytes those files may take.
+	MostKept int64
 	// Environ is the environment of the commands of a workspace that was
 	// opened without one.
 	Environ []string
@@ -82,6 +84,10 @@ type Service struct {
 	closing  bool
 	// keeping has, for each workspace, room for the one that keeps its files.
 	keeping map[agentsapi.WorkspaceID]chan struct{}
+	kept    kept
+
+	// tidying is held by the one that tidies what is kept.
+	tidying sync.Mutex
 }
 
 var _ agentsapi.Service = (*Service)(nil)
@@ -102,6 +108,7 @@ func Open(ctx context.Context, deps Deps) (*Service, error) {
 	s := &Service{
 		deps: deps, all: newTopic(deps.NewID()), sessions: map[agentsapi.SessionID]*live{},
 		environ: map[agentsapi.WorkspaceID][]string{}, info: map[agentsapi.ModelRef]model.Info{}, keeping: map[agentsapi.WorkspaceID]chan struct{}{},
+		kept: kept{bytes: map[agentsapi.WorkspaceID]int64{}, added: map[agentsapi.WorkspaceID]int{}},
 	}
 	s.ctx, s.end = context.WithCancelCause(context.Background())
 	return s, nil
@@ -316,10 +323,6 @@ func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (ag
 	if err != nil {
 		return agentsapi.None{}, err
 	}
-	workspace, err := s.deps.Store.Workspace(ctx, stored.Workspace)
-	if err != nil {
-		return agentsapi.None{}, err
-	}
 	ids, err := s.deps.Store.WithDescendants(ctx, id)
 	if err != nil {
 		return agentsapi.None{}, err
@@ -347,7 +350,7 @@ func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (ag
 		l.mu.Unlock()
 		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)), os.RemoveAll(l.scratch()))
 	}
-	s.tidyLater(workspace)
+	s.loosen(stored.Workspace)
 	return agentsapi.None{}, errors.Join(errs...)
 }
 

@@ -522,6 +522,14 @@ func (l *live) SetSeen(ctx context.Context, path, version string) error {
 	return l.s.deps.Store.SetSeen(context.WithoutCancel(ctx), l.id, path, version)
 }
 
+// wrote records what a tool wrote. When that fails, the file is taken for
+// somebody else's.
+func (l *live) wrote(path, digest string) {
+	if err := l.s.deps.Store.AddWritten(context.WithoutCancel(l.s.ctx), l.id, path, digest); err != nil {
+		l.s.deps.Logf("agents: session %s: %v", l.id, err)
+	}
+}
+
 // SetTodos implements tool.Host.
 func (l *live) SetTodos(ctx context.Context, todos []agentsapi.Todo) error {
 	return l.change(context.WithoutCancel(ctx), func(s *agentsapi.Session) { s.Todos = todos })
@@ -566,7 +574,7 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 	l.mu.Unlock()
 	if tools == nil {
 		made, err := l.s.deps.Kit(ctx, tool.Place{
-			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Host: l,
+			Session: l.id, Root: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Wrote: l.wrote, Host: l,
 		})
 		if err != nil {
 			return tool.Set{}, store.Setup{}, fmt.Errorf("make the tools of the session: %w", err)

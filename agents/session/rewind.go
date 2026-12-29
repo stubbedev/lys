@@ -1,180 +1,20 @@
 package session
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/checkpoint"
-	"github.com/stubbedev/lys/agents/internal/secret"
 	"github.com/stubbedev/lys/agents/store"
 )
-
-const (
-	// maxKeeping is how long the files of a project may take to be kept. The
-	// tools that change anything wait for it.
-	maxKeeping = 2 * time.Minute
-	// keptTurns is for how many of the latest turns in a project its files
-	// are kept. They are tidied once there are keptSlack more.
-	keptTurns = 100
-	keptSlack = 20
-)
-
-// errPersonal is a project whose files are not kept.
-var errPersonal = errors.New("it holds the home folder, or what lys-agents stores")
-
-// keeper keeps the files of a project, for one that asks at a time.
-type keeper struct {
-	checkpoint.Store
-	workspace agentsapi.Workspace
-	secret    func(content []byte) bool
-	done      func()
-}
-
-// keeper waits for its turn to keep the files of a workspace. The caller calls
-// done.
-func (s *Service) keeper(ctx context.Context, w agentsapi.Workspace) (keeper, error) {
-	for _, private := range []string{s.deps.Home, s.deps.Checkpoints} {
-		within, err := below(private, w.Root)
-		if err != nil {
-			return keeper{}, err
-		}
-		if within {
-			return keeper{}, fmt.Errorf("the files of %s are not kept: %w", w.Root, errPersonal)
-		}
-	}
-	s.mu.Lock()
-	taken, ok := s.keeping[w.ID]
-	if !ok {
-		taken = make(chan struct{}, 1)
-		s.keeping[w.ID] = taken
-	}
-	s.mu.Unlock()
-	select {
-	case taken <- struct{}{}:
-	case <-ctx.Done():
-		return keeper{}, context.Cause(ctx)
-	}
-	return keeper{
-		Store: checkpoint.At(filepath.Join(s.deps.Checkpoints, string(w.ID))), workspace: w,
-		secret: secret.New(s.environOf(w.ID)).Holds, done: func() { <-taken },
-	}, nil
-}
-
-// below reports a path that is dir or in it, by whatever names.
-func below(path, dir string) (bool, error) {
-	at, err := os.Stat(dir)
-	if err != nil {
-		return false, err
-	}
-	for {
-		info, err := os.Stat(path)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return false, err
-		}
-		if err == nil && os.SameFile(info, at) {
-			return true, nil
-		}
-		up := filepath.Dir(path)
-		if up == path {
-			return false, nil
-		}
-		path = up
-	}
-}
-
-// keep keeps the files of the project as they are before the turn of the
-// prompt id, beside the turn.
-func (t *turn) keep(ctx context.Context, id agentsapi.MessageID) {
-	kept := make(chan struct{})
-	t.kept = kept
-	go func() {
-		defer close(kept)
-		err := t.contained(func() error {
-			ctx, cancel := context.WithTimeout(ctx, maxKeeping)
-			defer cancel()
-			return t.s.keepFiles(ctx, t.workspace, id)
-		})
-		if err != nil && !errors.Is(err, errPersonal) && ctx.Err() == nil {
-			t.s.deps.Logf("agents: session %s: %v", t.id, err)
-		}
-	}()
-}
-
-func (s *Service) keepFiles(ctx context.Context, w agentsapi.Workspace, id agentsapi.MessageID) error {
-	k, err := s.keeper(ctx, w)
-	if err != nil {
-		return err
-	}
-	defer k.done()
-	held, err := s.deps.Store.Checkpoints(ctx, w.ID)
-	if err != nil {
-		return err
-	}
-	var last checkpoint.ID
-	if len(held) > 0 {
-		last = held[0].Files
-	}
-	files, err := k.Take(ctx, w.Root, last, k.secret)
-	if err != nil {
-		return err
-	}
-	if err := s.deps.Store.AddCheckpoint(ctx, w.ID, store.Checkpoint{Prompt: id, Files: files}); err != nil {
-		return err
-	}
-	if len(held) < keptTurns+keptSlack {
-		return nil
-	}
-	if err := s.deps.Store.DropCheckpoints(ctx, w.ID, held[keptTurns-1].Prompt); err != nil {
-		return err
-	}
-	return s.sweep(ctx, k)
-}
-
-// sweep deletes the files that no prompt has any more.
-func (s *Service) sweep(ctx context.Context, k keeper) error {
-	held, err := s.deps.Store.Checkpoints(ctx, k.workspace.ID)
-	if err != nil {
-		return err
-	}
-	ids := make([]checkpoint.ID, len(held))
-	for i, c := range held {
-		ids[i] = c.Files
-	}
-	return k.Sweep(ids)
-}
-
-// tidy sweeps the files of a workspace after prompts of it were deleted.
-func (s *Service) tidy(ctx context.Context, w agentsapi.Workspace) error {
-	k, err := s.keeper(ctx, w)
-	if err != nil {
-		return err
-	}
-	defer k.done()
-	return s.sweep(ctx, k)
-}
-
-// tidyLater tidies beside what goes on.
-func (s *Service) tidyLater(w agentsapi.Workspace) {
-	if !s.starts() {
-		return
-	}
-	go func() {
-		defer s.turns.Done()
-		if err := s.tidy(s.ctx, w); err != nil && !errors.Is(err, errPersonal) && s.ctx.Err() == nil {
-			s.deps.Logf("agents: %v", err)
-		}
-	}()
-}
 
 // maxChanges is how many files a client is told of by name.
 const maxChanges = 200
 
-func changeOf(c checkpoint.Change) agentsapi.FileChange {
+func changeOf(c checkpoint.Change, by agentsapi.Writer) agentsapi.FileChange {
 	kind := agentsapi.FileChanged
 	switch {
 	case c.New:
@@ -182,7 +22,7 @@ func changeOf(c checkpoint.Change) agentsapi.FileChange {
 	case c.Gone:
 		kind = agentsapi.FileCreated
 	}
-	return agentsapi.FileChange{Path: c.Path, Change: kind}
+	return agentsapi.FileChange{Path: c.Path, Change: kind, By: by}
 }
 
 // LookBack implements agentsapi.Rewinds.
@@ -194,8 +34,7 @@ func (s *Service) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsa
 	if _, err := s.deps.Store.SaidIn(ctx, l.id, req.Prompt); err != nil {
 		return agentsapi.Past{}, err
 	}
-	files, kept, err := s.deps.Store.Checkpoint(ctx, req.Prompt)
-	if err != nil || !kept {
+	if _, kept, err := s.deps.Store.Checkpoint(ctx, req.Prompt); err != nil || !kept {
 		return agentsapi.Past{}, err
 	}
 	k, err := s.keeper(ctx, l.workspace)
@@ -203,31 +42,67 @@ func (s *Service) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsa
 		return agentsapi.Past{}, err
 	}
 	defer k.done()
-	changes, err := k.Changes(ctx, l.workspace.Root, files, k.secret)
+	files, kept, err := s.deps.Store.Checkpoint(ctx, req.Prompt)
+	if err != nil || !kept {
+		return agentsapi.Past{}, err
+	}
+	changes, err := k.Changes(ctx, l.workspace.Root, files, k.secret())
+	if err != nil {
+		return agentsapi.Past{}, err
+	}
+	return l.past(ctx, changes)
+}
+
+// past tells of changes, with who made them.
+func (l *live) past(ctx context.Context, changes []checkpoint.Change) (agentsapi.Past, error) {
+	contents := make([]store.Content, len(changes))
+	for i, c := range changes {
+		contents[i] = store.Content{Path: filepath.Join(l.workspace.Root, c.Path), Digest: c.Holds}
+	}
+	own, err := l.s.deps.Store.Written(ctx, l.id, contents)
 	if err != nil {
 		return agentsapi.Past{}, err
 	}
 	past := agentsapi.Past{Kept: true, Count: len(changes)}
-	for _, c := range changes[:min(len(changes), maxChanges)] {
-		past.Changes = append(past.Changes, changeOf(c))
+	var others, ours []agentsapi.FileChange
+	for i, c := range changes {
+		if own[i] {
+			ours = append(ours, changeOf(c, agentsapi.WriterSession))
+		} else {
+			others = append(others, changeOf(c, agentsapi.WriterOther))
+		}
 	}
+	past.Others = len(others)
+	past.Changes = append(others, ours...)
+	past.Changes = past.Changes[:min(len(changes), maxChanges)]
 	return past, nil
 }
 
-// Rewind implements agentsapi.Rewinds. It is a turn of its own, so that no
-// other begins before it ended.
+// Rewind implements agentsapi.Rewinds.
 func (s *Service) Rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Rewound, error) {
 	if !req.Restore.Known() {
 		return agentsapi.Rewound{}, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown choice of what to restore %q", req.Restore)
 	}
-	l, err := s.load(ctx, req.Session)
+	return s.rewinds(ctx, req.Session, func(ctx context.Context, t *turn) (agentsapi.Rewound, error) { return t.rewind(ctx, req) })
+}
+
+// UndoRewind implements agentsapi.Rewinds.
+func (s *Service) UndoRewind(ctx context.Context, req agentsapi.UndoRewind) (agentsapi.Rewound, error) {
+	return s.rewinds(ctx, req.Session, func(ctx context.Context, t *turn) (agentsapi.Rewound, error) { return t.undo(ctx, req.Rewind) })
+}
+
+// rewinds runs do as a turn of its own, so that no other begins before it
+// ended. It goes on when ctx ends.
+func (s *Service) rewinds(ctx context.Context, id agentsapi.SessionID, do func(ctx context.Context, t *turn) (agentsapi.Rewound, error)) (agentsapi.Rewound, error) {
+	l, err := s.load(ctx, id)
 	if err != nil {
 		return agentsapi.Rewound{}, err
 	}
 	var out agentsapi.Rewound
 	var failed error
-	t, err := l.rewinds(func(ctx context.Context, t *turn) error {
-		out, failed = t.rewind(context.WithoutCancel(ctx), req)
+	t, err := l.beginRewind(func(ctx context.Context, t *turn) error {
+		t.phase(agentsapi.PhaseRewinding, nil)
+		out, failed = do(context.WithoutCancel(ctx), t)
 		return failed
 	})
 	if err != nil {
@@ -247,7 +122,7 @@ func (s *Service) Rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.R
 	return out, nil
 }
 
-func (l *live) rewinds(do func(ctx context.Context, t *turn) error) (*turn, error) {
+func (l *live) beginRewind(do func(ctx context.Context, t *turn) error) (*turn, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	switch {
@@ -261,54 +136,127 @@ func (l *live) rewinds(do func(ctx context.Context, t *turn) error) (*turn, erro
 }
 
 func (t *turn) rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Rewound, error) {
-	t.phase(agentsapi.PhaseRewinding, nil)
 	said, err := t.s.deps.Store.SaidIn(ctx, t.id, req.Prompt)
 	if err != nil {
 		return agentsapi.Rewound{}, err
 	}
-	out := agentsapi.Rewound{Text: said.Text()}
+	var out agentsapi.Rewound
+	if req.Restore.Files() {
+		out, err = t.restore(ctx, req.Restore, func() (checkpoint.ID, error) {
+			files, kept, err := t.s.deps.Store.Checkpoint(ctx, req.Prompt)
+			if err == nil && !kept {
+				err = agentsapi.Errorf(agentsapi.CodeNotFound, "the files of the project were not kept before this prompt")
+			}
+			return files, err
+		})
+	} else {
+		out.Undo, err = t.remember(ctx, store.Rewind{Restored: req.Restore})
+	}
+	if err != nil {
+		return agentsapi.Rewound{}, err
+	}
+	out.Text = said.Text()
 	for _, p := range said.Parts {
 		if f, ok := p.(agentsapi.File); ok {
 			out.Files = append(out.Files, f)
 		}
 	}
-	if req.Restore != agentsapi.RestoreConversation {
-		if out.Changed, err = t.restore(ctx, req.Prompt); err != nil {
-			return agentsapi.Rewound{}, err
-		}
+	if req.Restore.Conversation() {
+		return out, t.forget(ctx, req.Prompt)
 	}
-	if req.Restore == agentsapi.RestoreFiles {
-		t.Note(fmt.Sprintf("The user put the files of the project back as they were before this prompt of theirs; %d changed. Read a file again before you rely on what you know of it.\n\n%s", out.Changed, beginning(out.Text, maxTranscribed)))
-		return out, nil
-	}
-	if err := t.forget(ctx, req.Prompt); err != nil {
-		return agentsapi.Rewound{}, err
-	}
-	if err := t.s.tidy(ctx, t.workspace); err != nil && !errors.Is(err, errPersonal) {
-		t.s.deps.Logf("agents: session %s: %v", t.id, err)
-	}
+	t.Note(fmt.Sprintf("The user put the files of the project back as they were before this prompt of theirs; %d changed. Read a file again before you rely on what you know of it.\n\n%s", out.Changed, beginning(out.Text, maxTranscribed)))
 	return out, nil
 }
 
-// restore puts the files of the project back, and is how many changed.
-func (t *turn) restore(ctx context.Context, id agentsapi.MessageID) (int, error) {
-	files, kept, err := t.s.deps.Store.Checkpoint(ctx, id)
+// undo puts back what the rewind id changed.
+func (t *turn) undo(ctx context.Context, id agentsapi.RewindID) (agentsapi.Rewound, error) {
+	before, err := t.s.deps.Store.Rewind(ctx, t.id, id)
 	if err != nil {
-		return 0, err
+		return agentsapi.Rewound{}, err
 	}
-	if !kept {
-		return 0, agentsapi.Errorf(agentsapi.CodeNotFound, "the files of the project were not kept before this prompt")
+	var dropped []store.Message
+	if before.Restored.Conversation() {
+		if dropped, err = t.s.deps.Store.Dropped(ctx, t.id, id); err != nil {
+			return agentsapi.Rewound{}, err
+		}
 	}
+	var out agentsapi.Rewound
+	switch {
+	case before.Restored.Files():
+		out, err = t.restore(ctx, agentsapi.RestoreFiles, func() (checkpoint.ID, error) {
+			held, err := t.s.deps.Store.Rewind(ctx, t.id, id)
+			if err == nil && held.Files == "" {
+				err = agentsapi.Errorf(agentsapi.CodeNotFound, "the files as they were before this rewind are no longer kept")
+			}
+			return held.Files, err
+		})
+		if err != nil {
+			return agentsapi.Rewound{}, err
+		}
+	case len(dropped) == 0:
+		return agentsapi.Rewound{}, agentsapi.Errorf(agentsapi.CodeNotFound, "the session went on after this rewind, and the messages it dropped are gone")
+	}
+	if len(dropped) == 0 {
+		t.Note(fmt.Sprintf("The user undid that files of the project were put back; %d changed. Read a file again before you rely on what you know of it.", out.Changed))
+		return out, nil
+	}
+	out.Returned = len(dropped)
+	return out, t.bringBack(ctx, id, cmp.Or(out.Undo, before.Undo), before, dropped)
+}
+
+// restore puts the files of the project back as find says, once they are kept
+// as they are for the rewind to be undone.
+func (t *turn) restore(ctx context.Context, restored agentsapi.Restores, find func() (checkpoint.ID, error)) (agentsapi.Rewound, error) {
 	if other := t.s.works(t.live); other != "" {
-		return 0, agentsapi.Errorf(agentsapi.CodeBusy, "the session %s is at work in the same project; restore the files when its turn has ended", other)
+		return agentsapi.Rewound{}, agentsapi.Errorf(agentsapi.CodeBusy, "the session %s is at work in the same project; restore the files when its turn has ended", other)
+	}
+	if _, err := find(); err != nil {
+		return agentsapi.Rewound{}, err
 	}
 	k, err := t.s.keeper(ctx, t.workspace)
 	if err != nil {
-		return 0, err
+		return agentsapi.Rewound{}, fmt.Errorf("no file was put back: %w", err)
 	}
 	defer k.done()
-	changes, err := k.Restore(ctx, t.workspace.Root, files, k.secret)
-	return len(changes), err
+	// They may have gone while this waited.
+	files, err := find()
+	if err != nil {
+		return agentsapi.Rewound{}, err
+	}
+	var undo agentsapi.RewindID
+	now, err := k.take(ctx, t.workspace.Root)
+	if err == nil {
+		undo, err = t.remember(ctx, store.Rewind{Restored: restored, Files: now})
+	}
+	if err == nil {
+		err = k.Sync()
+	}
+	if err != nil {
+		return agentsapi.Rewound{}, fmt.Errorf("no file was put back, as what is there now could not be kept first: %w", err)
+	}
+	t.s.checkpointed(t.workspace.ID)
+	did, err := k.Restore(ctx, t.workspace.Root, files, now)
+	if err != nil {
+		if len(did.Changed) > 0 {
+			t.Note(fmt.Sprintf("The user began to put files of the project back to an earlier state, which failed after %d of them. Read a file again before you rely on what you know of it.", len(did.Changed)))
+		}
+		return agentsapi.Rewound{}, fmt.Errorf("%w; undoing the rewind %d takes back what was done", err, undo)
+	}
+	return agentsapi.Rewound{Changed: len(did.Changed), Left: did.Left, Undo: undo}, nil
+}
+
+// remember stores how the session is, for a rewind to be undone.
+func (l *live) remember(ctx context.Context, r store.Rewind) (agentsapi.RewindID, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := l.view.Session
+	r.Undo, r.Todos, r.Context, next.Updated = next.Undo, next.Todos, next.Context, l.s.now()
+	next, err := l.s.deps.Store.AddRewind(ctx, next, r)
+	if err != nil {
+		return 0, err
+	}
+	l.emit(agentsapi.SessionChanged{Session: next})
+	return next.Undo, nil
 }
 
 // works is another session with a turn in the workspace of l, "" for none.
@@ -329,8 +277,8 @@ func (l *live) busy() bool {
 	return l.turn != nil
 }
 
-// forget deletes the messages from the prompt id on, and what the model saw
-// of files.
+// forget drops the messages from the prompt id on for the rewind that was
+// remembered last, and what the model saw of files.
 func (l *live) forget(ctx context.Context, id agentsapi.MessageID) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -342,4 +290,44 @@ func (l *live) forget(ctx context.Context, id agentsapi.MessageID) error {
 	l.emit(agentsapi.MessagesDropped{From: id})
 	l.emit(agentsapi.SessionChanged{Session: next})
 	return nil
+}
+
+// bringBack returns the messages that were dropped since the rewind id to the
+// session, which then is as before. From now on undo undoes the latest one.
+func (l *live) bringBack(ctx context.Context, id, undo agentsapi.RewindID, before store.Rewind, dropped []store.Message) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := l.view.Session
+	next.Todos, next.Context, next.Undo, next.Updated = before.Todos, before.Context, undo, l.s.now()
+	if err := l.s.deps.Store.ReturnMessages(ctx, next, id); err != nil {
+		return err
+	}
+	for _, m := range dropped {
+		l.emit(agentsapi.MessageAdded{Message: m.Message})
+	}
+	l.emit(agentsapi.SessionChanged{Session: next})
+	return nil
+}
+
+// goOn deletes what rewinds dropped, as the session goes on without it. Those
+// that dropped nothing else can no longer be undone.
+func (t *turn) goOn(ctx context.Context) error {
+	ctx = context.WithoutCancel(ctx)
+	gone, err := t.s.deps.Store.ForgetDropped(ctx, t.id)
+	if err != nil || !gone {
+		return err
+	}
+	t.s.loosen(t.workspace.ID)
+	undo := t.session().Undo
+	for undo != 0 {
+		latest, err := t.s.deps.Store.Rewind(ctx, t.id, undo)
+		if err != nil {
+			return err
+		}
+		if latest.Restored.Files() {
+			break
+		}
+		undo = latest.Undo
+	}
+	return t.change(ctx, func(s *agentsapi.Session) { s.Undo = undo })
 }

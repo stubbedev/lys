@@ -182,6 +182,11 @@ func (c *Client) Rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Re
 	return ask(ctx, c, rewind, req)
 }
 
+// UndoRewind implements agentsapi.Service.
+func (c *Client) UndoRewind(ctx context.Context, req agentsapi.UndoRewind) (agentsapi.Rewound, error) {
+	return ask(ctx, c, undoRewind, req)
+}
+
 // Compact implements agentsapi.Service.
 func (c *Client) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error) {
 	return ask(ctx, c, compact, req)

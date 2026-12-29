@@ -110,8 +110,9 @@ type Place struct {
 	Trusted func() bool
 	// Consents are what of the project the user let start.
 	Consents Consents
-	// Wrote hears of each file a tool wrote, unless it is nil.
-	Wrote func(path string)
+	// Wrote hears of each file a tool wrote, with the checkpoint.Digest of
+	// what it holds then, unless it is nil.
+	Wrote func(path, digest string)
 	Host  Host
 }
 
@@ -179,9 +180,9 @@ func Join(kits ...Kit) Kit {
 	return func(ctx context.Context, place Place) (Set, error) {
 		var all Set
 		wrote := place.Wrote
-		place.Wrote = func(path string) {
+		place.Wrote = func(path, digest string) {
 			if wrote != nil {
-				wrote(path)
+				wrote(path, digest)
 			}
 			for _, hear := range all.Wrote {
 				hear(path)

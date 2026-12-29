@@ -150,11 +150,41 @@ var migrations = []sqlitedb.Migration{
 	END;
 	`},
 	{Schema: `
-	CREATE TABLE checkpoints (
-		message INTEGER PRIMARY KEY REFERENCES messages (id) ON DELETE CASCADE,
-		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
-		files TEXT NOT NULL
+	CREATE TABLE rewinds (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		restored TEXT NOT NULL,
+		former INTEGER NOT NULL,
+		todos TEXT,
+		context INTEGER NOT NULL
 	) STRICT;
-	CREATE INDEX checkpoints_by_workspace ON checkpoints (workspace, message);
+	CREATE INDEX rewinds_by_session ON rewinds (session);
+
+	CREATE TABLE checkpoints (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		workspace TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+		message INTEGER REFERENCES messages (id) ON DELETE CASCADE,
+		rewind INTEGER REFERENCES rewinds (id) ON DELETE CASCADE,
+		files TEXT NOT NULL,
+		CHECK ((message IS NULL) <> (rewind IS NULL))
+	) STRICT;
+	CREATE INDEX checkpoints_by_workspace ON checkpoints (workspace, id);
+	CREATE UNIQUE INDEX checkpoints_by_message ON checkpoints (message);
+	CREATE UNIQUE INDEX checkpoints_by_rewind ON checkpoints (rewind);
+
+	ALTER TABLE workspaces ADD COLUMN gone INTEGER;
+
+	ALTER TABLE messages ADD COLUMN dropped INTEGER;
+	DROP INDEX messages_by_session;
+	CREATE INDEX messages_by_session ON messages (session, dropped, id);
+	DROP INDEX messages_summaries;
+	CREATE INDEX messages_summaries ON messages (session, dropped, id, keeps) WHERE keeps IS NOT NULL;
+
+	CREATE TABLE written (
+		session TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		path TEXT NOT NULL,
+		digest TEXT NOT NULL,
+		PRIMARY KEY (session, path, digest)
+	) STRICT, WITHOUT ROWID;
 	`},
 }

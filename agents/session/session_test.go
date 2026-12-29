@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/approval"
+	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
@@ -102,6 +103,7 @@ type harness struct {
 	model   *modeltest.Model
 	id      agentsapi.SessionID
 	tools   []tool.Tool
+	place   tool.Place
 	host    tool.Host
 	session agentsapi.NewSession
 	runs    int
@@ -121,13 +123,13 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 	s, err := Open(t.Context(), Deps{
 		Store: db, Models: scripted, Judge: judge{},
 		Kit: func(_ context.Context, place tool.Place) (tool.Set, error) {
-			h.host = place.Host
+			h.place, h.host = place, place.Host
 			return tool.Set{Tools: slices.Clone(h.tools)}, nil
 		},
 		Instructions: func(_ context.Context, root string, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(root)}, nil
 		},
-		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"),
+		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
 		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },
 	})
@@ -1207,6 +1209,7 @@ func (h *harness) writes() tool.Tool {
 	return fake{tool.Spec{Name: "write"}, func(_ context.Context, args string) (tool.Plan, error) {
 		return tool.Plan{Action: "write", Run: func(context.Context, func(string)) (tool.Output, error) {
 			h.put(map[string]string{"a": args})
+			h.place.Wrote(filepath.Join(h.place.Root, "a"), checkpoint.Digest([]byte(args)))
 			return tool.Output{Text: "ok"}, nil
 		}}, nil
 	}}
@@ -1234,7 +1237,7 @@ func TestASessionIsPutBackToBeforeAPrompt(t *testing.T) {
 				two := h.prompts()[1]
 				followed := h.view()
 				past, err := h.LookBack(t.Context(), agentsapi.LookBack{Session: h.id, Prompt: two})
-				if err != nil || !past.Kept || past.Count != 2 || !slices.Equal(past.Changes, []agentsapi.FileChange{{Path: "a", Change: agentsapi.FileChanged}, {Path: "mine", Change: agentsapi.FileDeleted}}) {
+				if err != nil || !past.Kept || past.Count != 2 || past.Others != 1 || !slices.Equal(past.Changes, []agentsapi.FileChange{{Path: "mine", Change: agentsapi.FileDeleted, By: agentsapi.WriterOther}, {Path: "a", Change: agentsapi.FileChanged, By: agentsapi.WriterSession}}) {
 					t.Errorf("it would change %+v, %v", past, err)
 				}
 				h.holds("mine", "typed by the user")
@@ -1361,16 +1364,19 @@ func TestADeletedSessionLeavesNoFiles(t *testing.T) {
 
 func TestTheFilesOfTheLatestPromptsAreKept(t *testing.T) {
 	with(t, modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("ok") }), nil, func(t *testing.T, h *harness) {
-		const asked = keptTurns + keptSlack + 1
+		const asked = keptEach + keptSlack + 1
 		for i := range asked {
 			h.put(map[string]string{"a": strconv.Itoa(i)})
 			h.ask("go")
+		}
+		if err := h.tidy(t.Context()); err != nil {
+			t.Fatal(err)
 		}
 		messages, err := h.Messages(t.Context(), agentsapi.ListMessages{Session: h.id, Limit: 2 * asked})
 		if err != nil || len(messages) != 2*asked {
 			t.Fatalf("%d messages, %v", len(messages), err)
 		}
-		for i, want := range map[int]bool{0: false, asked - keptTurns - 2: false, asked - keptTurns: true, asked - 1: true} {
+		for i, want := range map[int]bool{0: false, asked - keptEach - keptSlack: false, asked - keptEach: true, asked - 1: true} {
 			past, err := h.LookBack(t.Context(), agentsapi.LookBack{Session: h.id, Prompt: messages[2*i].ID})
 			if err != nil || past.Kept != want || want && past.Count != min(1, asked-1-i) {
 				t.Errorf("the files before prompt %d: %+v, %v", i, past, err)

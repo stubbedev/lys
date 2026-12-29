@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
@@ -454,7 +455,11 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
 		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
 		INSERT INTO memories (id, scope, category, title, content, pinned, updated, uses) SELECT 'm' || i, 'p' || (i % 20), 'user', 'title ' || i, 'x', i % 50 = 0, i, i % 7 FROM n;
-		INSERT INTO checkpoints SELECT m.id, s.workspace, 'f' FROM messages m JOIN sessions s ON s.id = m.session WHERE m.id % 3 = 0;
+		INSERT INTO rewinds (session, restored, former, context) SELECT id, 'both', 0, 1 FROM sessions WHERE num <= 300;
+		INSERT INTO checkpoints (workspace, message, files) SELECT s.workspace, m.id, 'f' FROM messages m JOIN sessions s ON s.id = m.session WHERE m.id % 3 = 0;
+		INSERT INTO checkpoints (workspace, rewind, files) SELECT 'w1', id, 'f' FROM rewinds;
+		UPDATE messages SET dropped = 1 WHERE id % 50 = 0;
+		INSERT INTO written SELECT session, 'f' || id, 'd' FROM messages;
 		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
 			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
@@ -469,12 +474,26 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	}{
 		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
 		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
-		"checkpoint add":        {checkpointAddSQL, []any{1, "w1", "f"}, nil},
-		"checkpoint":            {checkpointSQL, []any{1}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"checkpoint add":        {checkpointAddSQL, []any{"w1", 1, 0, "f"}, nil},
+		"checkpoint":            {checkpointSQL, []any{1}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_message (message=?)"}},
+		"checkpoints anywhere":  {checkpointsEverywhereSQL, []any{1, 10}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid>?)"}},
+		"of deleted message":    {`DELETE FROM checkpoints WHERE message = ?`, []any{1}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_message (message=?)"}},
+		"of deleted rewind":     {`DELETE FROM checkpoints WHERE rewind = ?`, []any{1}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_rewind (rewind=?)"}},
+		"rewinds of deleted":    {`DELETE FROM rewinds WHERE session = ?`, []any{"s1"}, []string{"SEARCH rewinds USING COVERING INDEX rewinds_by_session (session=?)"}},
+		"places":                {placesSQL, []any{1, 10}, []string{"SEARCH workspaces USING INTEGER PRIMARY KEY (rowid>?)"}},
+		"gone set":              {goneSetSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"rewind add":            {rewindAddSQL, []any{"s1", "both", 0, nil, 1}, nil},
+		"rewind":                {rewindSQL, []any{1, "s1"}, []string{"SEARCH r USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH c USING INDEX checkpoints_by_rewind (rewind=?)"}},
+		"written add":           {writtenAddSQL, []any{"s1", "f", "d"}, nil},
+		"written":               {writtenSQL, []any{`[["f","d"]]`, "s1"}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH w USING PRIMARY KEY (session=? AND path=? AND digest=?)"}},
+		"written of deleted":    {`DELETE FROM written WHERE session = ?`, []any{"s1"}, []string{"SEARCH written USING PRIMARY KEY (session=?)"}},
 		"checkpoints":           {checkpointsSQL, []any{"w1", 10}, []string{"SEARCH checkpoints USING INDEX checkpoints_by_workspace (workspace=?)"}},
-		"checkpoints drop":      {checkpointsDropSQL, []any{"w1", 9}, []string{"SEARCH checkpoints USING COVERING INDEX checkpoints_by_workspace (workspace=? AND message<?)"}},
+		"checkpoints drop":      {checkpointsDropSQL, []any{list}, []string{"SEARCH checkpoints USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"said in":               {saidInSQL, []any{1, "s1", "prompt"}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
-		"messages drop":         {messagesDropSQL, []any{"s1", 9}, []string{"(session=? AND id>?)"}},
+		"messages drop":         {messagesDropSQL, []any{1, "s1", 9}, []string{"messages_by_session (session=? AND dropped=? AND id>?)"}},
+		"messages dropped":      {messagesDroppedSQL, []any{"s1", 9}, []string{"messages_by_session (session=? AND dropped>?)"}},
+		"messages return":       {messagesReturnSQL, []any{"s1", 9}, []string{"messages_by_session (session=? AND dropped>?)"}},
+		"messages forget":       {messagesForgetSQL, []any{"s1"}, []string{"messages_by_session (session=? AND dropped>?)"}},
 		"seen drop":             {seenDropSQL, []any{"s1"}, []string{"SEARCH seen USING PRIMARY KEY (session=?)"}},
 		"memory set":            {memorySetSQL, []any{"x", "p1", "user", "t", "c", 0, 1}, nil},
 		"memory use":            {memoryUseSQL, []any{"m1", "p1"}, []string{"SEARCH memories USING INDEX memories_by_id (id=?)"}},
@@ -517,9 +536,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"parts clear":           {partsClearSQL, []any{1}, []string{"SEARCH parts USING COVERING INDEX sqlite_autoindex_parts_1 (message=?)"}},
 		"delta add":             {deltaAddSQL, []any{1, 0, 5, "x"}, nil},
 		"deltas clear":          {deltasClearSQL, []any{1, 0}, []string{"SEARCH deltas USING PRIMARY KEY (message=? AND idx=?)"}},
-		"latest messages":       {latestMessagesSQL, []any{"s1", 9, 10}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND id<?)"}},
-		"messages from":         {messagesFromSQL, []any{"s1", 9}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND id>?)"}},
-		"summary":               {summarySQL, []any{"s1"}, []string{"SEARCH messages USING INDEX messages_summaries (session=?)"}},
+		"latest messages":       {latestMessagesSQL, []any{"s1", 9, 10}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND dropped=? AND id<?)"}},
+		"messages from":         {messagesFromSQL, []any{"s1", 9}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND dropped=? AND id>?)"}},
+		"summary":               {summarySQL, []any{"s1"}, []string{"SEARCH messages USING INDEX messages_summaries (session=? AND dropped=?)"}},
 		"parts":                 {partsSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=?)"}},
 		"deltas":                {deltasSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH d USING PRIMARY KEY (message=?)"}},
 		"open":                  {openSQL, nil, []string{"SCAN messages USING COVERING INDEX messages_open"}},
@@ -671,4 +690,149 @@ func TestConsentIsForAWorkspaceAndADigest(t *testing.T) {
 	must(s.TrustWorkspace(ctx, "a", true))(t)
 	holds("trusted anew", "a", "gopls", "2", false)
 	holds("trusted anew", "b", "gopls", "1", true)
+}
+
+func TestWhatARewindDroppedComesBackOrGoes(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	one, two := session(t, s, "one"), session(t, s, "two")
+	var said []agentsapi.MessageID
+	for range 4 {
+		said = append(said, add(t, s, "one", message(agentsapi.KindPrompt, agentsapi.Text{Text: "x"})).ID)
+	}
+	other := add(t, s, "two", message(agentsapi.KindPrompt, agentsapi.Text{Text: "y"})).ID
+	todos := []agentsapi.Todo{{Text: "a", Status: agentsapi.TodoPending}}
+	shows := func(want ...agentsapi.MessageID) {
+		t.Helper()
+		page, _, err := s.Messages(ctx, agentsapi.ListMessages{Session: "one"})
+		check(t, err)
+		history := must(s.History(ctx, "one"))(t)
+		for _, of := range [][]Message{page, history} {
+			var got []agentsapi.MessageID
+			for _, m := range of {
+				got = append(got, m.ID)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the session has %v, want %v", got, want)
+			}
+		}
+	}
+	rewind := func(from agentsapi.MessageID, r Rewind) agentsapi.RewindID {
+		t.Helper()
+		r.Undo = one.Undo
+		one = must(s.AddRewind(ctx, one, r))(t)
+		check(t, s.DropMessages(ctx, one, from))
+		return one.Undo
+	}
+	want := Rewind{Restored: agentsapi.RestoreBoth, Todos: todos, Context: 7, Files: "f"}
+	first := rewind(said[2], want)
+	second := rewind(said[1], Rewind{Restored: agentsapi.RestoreConversation})
+	shows(said[0])
+	if got := must(s.Rewind(ctx, "one", first))(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("the rewind is %+v, want %+v", got, want)
+	}
+	if got := must(s.Rewind(ctx, "one", second))(t); got.Undo != first {
+		t.Errorf("the rewind before it is %d, want %d", got.Undo, first)
+	}
+	if _, err := s.Rewind(ctx, "two", first); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("another session has the rewind: %v", err)
+	}
+	if _, err := s.SaidIn(ctx, "one", said[2]); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("a dropped prompt is found: %v", err)
+	}
+	if got := must(s.Dropped(ctx, "one", second))(t); len(got) != 1 || got[0].ID != said[1] {
+		t.Errorf("the second dropped %+v", got)
+	}
+	if got := must(s.Dropped(ctx, "one", first))(t); len(got) != 3 || got[0].ID != said[1] || got[2].ID != said[3] {
+		t.Errorf("since the first there were dropped %+v", got)
+	}
+	check(t, s.ReturnMessages(ctx, one, second))
+	shows(said[0], said[1])
+	check(t, s.ReturnMessages(ctx, one, first))
+	shows(said...)
+	check(t, s.DropMessages(ctx, one, said[1]))
+	if !must(s.ForgetDropped(ctx, "one"))(t) || must(s.ForgetDropped(ctx, "one"))(t) || must(s.ForgetDropped(ctx, two.ID))(t) {
+		t.Error("what is forgotten is told wrongly")
+	}
+	check(t, s.ReturnMessages(ctx, one, first))
+	shows(said[0])
+	if _, err := s.SaidIn(ctx, "two", other); err != nil {
+		t.Errorf("another session lost its prompt: %v", err)
+	}
+}
+
+func TestCheckpointsAreListedAndGoWithTheirSession(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	one := session(t, s, "one")
+	for _, files := range []checkpoint.ID{"a", "b"} {
+		check(t, s.AddCheckpoint(ctx, Checkpoint{Workspace: one.Workspace, Prompt: add(t, s, "one", message(agentsapi.KindPrompt)).ID, Files: files}))
+	}
+	one = must(s.AddRewind(ctx, one, Rewind{Restored: agentsapi.RestoreFiles, Files: "c"}))(t)
+	names := func(of []Checkpoint, err error) string {
+		check(t, err)
+		var out strings.Builder
+		for _, c := range of {
+			out.WriteString(string(c.Files))
+		}
+		return out.String()
+	}
+	if latest, all := names(s.Checkpoints(ctx, one.Workspace)), names(s.CheckpointsEverywhere(ctx)); latest != "cba" || all != "abc" {
+		t.Errorf("listed %s and %s", latest, all)
+	}
+	all := must(s.CheckpointsEverywhere(ctx))(t)
+	if all[2].Rewind != one.Undo || all[2].Prompt != 0 || all[0].Prompt == 0 || all[0].Rewind != 0 {
+		t.Errorf("they are of %+v", all)
+	}
+	check(t, s.DropCheckpoints(ctx, []CheckpointID{all[0].ID}))
+	if left := names(s.CheckpointsEverywhere(ctx)); left != "bc" {
+		t.Errorf("there stay %s", left)
+	}
+	check(t, s.DeleteSession(ctx, "one"))
+	if left := names(s.CheckpointsEverywhere(ctx)); left != "" {
+		t.Errorf("after their session there stay %s", left)
+	}
+}
+
+func TestPagesAreReadToTheEnd(t *testing.T) {
+	for _, n := range []int{0, 1, 2, 3, 4, 5} {
+		got := must(pages(2, func(after int) ([]int, error) {
+			var page []int
+			for i := after + 1; i <= min(n, after+2); i++ {
+				page = append(page, i)
+			}
+			return page, nil
+		}))(t)
+		if len(got) != n || n > 0 && got[n-1] != n {
+			t.Errorf("of %d there are read %v", n, got)
+		}
+	}
+	if _, err := pages(1, func(int) ([]int, error) { return nil, errors.New("no") }); err == nil {
+		t.Error("a page that cannot be read is left out")
+	}
+}
+
+func TestAPlaceIsGoneUntilItIsThereAgain(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	w := must(s.OpenWorkspace(ctx, "a", "/a", start))(t)
+	for _, want := range []time.Time{{}, start, {}} {
+		check(t, s.SetGone(ctx, w.ID, want))
+		if got := must(s.Places(ctx))(t); len(got) != 1 || got[0].Root != "/a" || !got[0].Gone.Equal(want) {
+			t.Errorf("it is %+v, want gone since %v", got, want)
+		}
+	}
+}
+
+func TestWhatASessionWroteIsItsOwn(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	session(t, s, "one")
+	session(t, s, "two")
+	for _, digest := range []string{"1", "2", "2"} {
+		check(t, s.AddWritten(ctx, "one", "/f", digest))
+	}
+	asked := []Content{{"/f", "3"}, {"/f", "2"}, {"/g", "2"}, {"/f", "1"}, {"/f", ""}}
+	if got := must(s.Written(ctx, "one", asked))(t); !slices.Equal(got, []bool{false, true, false, true, false}) {
+		t.Errorf("one wrote %v", got)
+	}
+	if got := must(s.Written(ctx, "two", asked))(t); slices.Contains(got, true) {
+		t.Errorf("two wrote %v", got)
+	}
 }

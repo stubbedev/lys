@@ -108,9 +108,13 @@ const (
 )
 
 // Known reports whether r is one of them.
-func (r Restores) Known() bool {
-	return r == RestoreConversation || r == RestoreFiles || r == RestoreBoth
-}
+func (r Restores) Known() bool { return r.Files() || r.Conversation() }
+
+// Files reports whether r has the files.
+func (r Restores) Files() bool { return r == RestoreFiles || r == RestoreBoth }
+
+// Conversation reports whether r has the conversation.
+func (r Restores) Conversation() bool { return r == RestoreConversation || r == RestoreBoth }
 
 // LookBack asks what putting the files back as they were before a prompt
 // would change.
@@ -129,13 +133,30 @@ type Past struct {
 	// Changes the first of them.
 	Count   int          `json:"count"`
 	Changes []FileChange `json:"changes,omitempty"`
+	// Others is how many of all these files somebody else than the session
+	// wrote last. Changes begin with them.
+	Others int `json:"others"`
 }
 
 // FileChange is what a rewind does to a file.
 type FileChange struct {
 	Path   string         `json:"path"`
 	Change FileChangeKind `json:"change"`
+	// By wrote what the file holds now, or deleted it.
+	By Writer `json:"by"`
 }
+
+// Writer is who wrote a file.
+type Writer string
+
+// Who wrote a file.
+const (
+	// WriterSession is a tool of the session that changes files.
+	WriterSession Writer = "session"
+	// WriterOther is anybody else: the user, another session or a program,
+	// one that the session ran among them, as nothing tells whose it was.
+	WriterOther Writer = "other"
+)
 
 // FileChangeKind is how a file changes.
 type FileChangeKind string
@@ -155,12 +176,26 @@ type Rewind struct {
 	Restore Restores  `json:"restore"`
 }
 
-// Rewound is what a rewind did, with what the prompt held, to say it anew.
+// UndoRewind asks for what a rewind changed to be put back as it was before.
+// Of the conversation that is also what later rewinds dropped.
+type UndoRewind struct {
+	Session SessionID `json:"session"`
+	Rewind  RewindID  `json:"rewind"`
+}
+
+// Rewound is what a rewind did, or the undoing of one.
 type Rewound struct {
-	Text  string `json:"text"`
+	// Text and Files are what the prompt held, to say it anew.
+	Text  string `json:"text,omitempty"`
 	Files []File `json:"files,omitempty"`
-	// Changed is how many files of the project changed.
-	Changed int `json:"changed"`
+	// Changed is how many files of the project changed. Left are those that
+	// somebody wrote in the meantime, which were not touched.
+	Changed int      `json:"changed"`
+	Left    []string `json:"left,omitempty"`
+	// Returned is how many messages an undone rewind brought back.
+	Returned int `json:"returned,omitempty"`
+	// Undo undoes it, 0 when nothing needs to be.
+	Undo RewindID `json:"undo,omitempty"`
 }
 
 // AnswerApproval answers an approval.
@@ -236,8 +271,14 @@ type Turns interface {
 type Rewinds interface {
 	LookBack(ctx context.Context, req LookBack) (Past, error)
 	// Rewind is refused while a turn runs or prompts wait. It goes on when
-	// whoever asked for it is gone.
+	// whoever asked for it is gone. The files are kept as they are first, and
+	// none changes when they cannot be. When it fails after that, the
+	// session's Undo still undoes what it did.
 	Rewind(ctx context.Context, req Rewind) (Rewound, error)
+	// UndoRewind brings the messages back until the session goes on, with a
+	// prompt or a summary, and the files while they are kept. It is a rewind
+	// itself, and its files can be put back in turn.
+	UndoRewind(ctx context.Context, req UndoRewind) (Rewound, error)
 }
 
 // Asks answers what waits for the user. The first answer counts; a later

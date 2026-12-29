@@ -168,6 +168,9 @@ func (t *turn) converse(ctx context.Context, w store.Waiting) error {
 	if err := t.ready(ctx); err != nil {
 		return err
 	}
+	if err := t.goOn(ctx); err != nil {
+		return err
+	}
 	if err := errors.Join(t.takeNotes(), t.say(w)); err != nil {
 		return err
 	}

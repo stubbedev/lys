@@ -81,9 +81,15 @@ of it.
 
 The files of a project are kept before each prompt, so that a client can put the
 conversation, the files or both back to how they were. That also undoes what you
-changed in them since; the client is told first which files it would change. lys-agents
-keeps them itself, below `$XDG_DATA_HOME/lys-agents/checkpoints` where only you can
-read them, and neither runs `git` nor changes what it keeps.
+changed in them since; the client is told first which files it would change, and which
+of them were last written by you or by a command rather than by the session's own tools.
+lys-agents keeps them itself, below `$XDG_DATA_HOME/lys-agents/checkpoints` where only
+you can read them, and neither runs `git` nor changes what it keeps.
+
+Going back can be undone, also after a restart. The files are kept as they are first,
+and nothing is put back when that fails. A file that is written in the meantime is left
+alone and named. What was dropped of the conversation can come back until the session
+goes on with another prompt or a summary.
 
 What is not kept is not touched either:
 
@@ -92,8 +98,11 @@ What is not kept is not touched either:
 - `.env` files, keys and files of passwords, by their names, and files that hold the
   value of a variable such as `API_TOKEN`
 
-They are kept for the latest 100 prompts in a project. Nothing is kept of a project
-with more than 50,000 files or 1 GiB, or of one that holds your home folder.
+The files are kept for the latest 100 times you asked or went back in a project, and
+take 5 GiB for all projects together: the oldest go first, but never those that undo
+the latest time you went back in a project. A project that is gone loses its own after
+30 days. Nothing is kept of a project with more than 50,000 files or 1 GiB, or of one
+that holds your home folder.
 
 ## What is stored
 

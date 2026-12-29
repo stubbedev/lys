@@ -3,8 +3,6 @@ package files
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -123,12 +121,6 @@ func Shown(root, path string) string {
 func (f files) resolve(name string) (string, error) { return Resolve(f.place.Root, name) }
 
 func (f files) shown(path string) string { return Shown(f.place.Root, path) }
-
-// version tells one content of a file from another.
-func version(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
 
 // act says what is done to path, for the user to allow.
 func (f files) act(message, path string, more ...i18n.Arg) string {

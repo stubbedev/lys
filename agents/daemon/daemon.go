@@ -95,6 +95,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		Scratch:      filepath.Join(dir, "scratch"),
 		Checkpoints:  filepath.Join(dir, "checkpoints"),
 		Home:         home,
+		MostKept:     session.MostKept,
 		Environ:      environ(),
 		Now:          time.Now,
 		NewID:        newID,

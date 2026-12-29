@@ -162,11 +162,16 @@ type Session struct {
 	Cost  Money `json:"cost"`
 	// Context is how many tokens the last request held, Window how many the
 	// session lets one hold, 0 until each is known.
-	Context int64     `json:"context,omitempty"`
-	Window  int64     `json:"window,omitempty"`
+	Context int64 `json:"context,omitempty"`
+	Window  int64 `json:"window,omitempty"`
+	// Undo is the latest rewind, which UndoRewind undoes, 0 for none.
+	Undo    RewindID  `json:"undo,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }
+
+// RewindID names a rewind of a session.
+type RewindID int64
 
 // TodoStatus is how far a todo is.
 type TodoStatus string

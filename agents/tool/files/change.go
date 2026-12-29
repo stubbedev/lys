@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/diff"
@@ -98,7 +99,7 @@ func (f files) unchanged(ctx context.Context, path string, now content, must boo
 		return err
 	case seen == "" && must:
 		return fmt.Errorf("%s was not read yet; read it first", f.shown(path))
-	case seen != "" && seen != version([]byte(now.text)):
+	case seen != "" && seen != checkpoint.Digest([]byte(now.text)):
 		return fmt.Errorf("%s changed since it was read; read it again", f.shown(path))
 	}
 	return nil
@@ -114,7 +115,7 @@ func (f files) put(ctx context.Context, path string, before content, text string
 	if err != nil {
 		return tool.Output{}, err
 	}
-	if err := f.place.Host.SetSeen(ctx, path, version([]byte(text))); err != nil {
+	if err := f.place.Host.SetSeen(ctx, path, checkpoint.Digest([]byte(text))); err != nil {
 		return tool.Output{}, err
 	}
 	out.Text = strings.Join(append([]string{out.Text}, notes...), "\n")
@@ -133,7 +134,7 @@ func (f files) save(path string, before content, text string) (tool.Output, erro
 		return tool.Output{}, fmt.Errorf("write %s: %w", path, err)
 	}
 	if f.place.Wrote != nil {
-		f.place.Wrote(path)
+		f.place.Wrote(path, checkpoint.Digest([]byte(text)))
 	}
 	changed := diff.Lines(before.text, text)
 	removed, added := changed.Counts()
@@ -405,7 +406,7 @@ func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change)
 			return tool.Output{Text: strings.Join(said, "\n")}, err
 		}
 		var out tool.Output
-		if seen == version([]byte(c.Before)) {
+		if seen == checkpoint.Digest([]byte(c.Before)) {
 			out, err = f.put(ctx, c.Path, held[i], c.After, nil)
 		} else {
 			out, err = f.save(c.Path, held[i], c.After)

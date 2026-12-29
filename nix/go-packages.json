@@ -482,11 +482,13 @@
       "bytes",
       "cmp",
       "context",
+      "crypto/rand",
       "crypto/sha256",
       "encoding/hex",
       "encoding/json",
       "errors",
       "fmt",
+      "golang.org/x/sys/unix",
       "io",
       "io/fs",
       "os",
@@ -820,6 +822,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "io/fs",
       "maps",
       "net/http",
       "os",
@@ -854,6 +857,7 @@
       "lib/xdg"
     ],
     "external": [
+      "cmp",
       "context",
       "database/sql",
       "encoding/json",
@@ -928,6 +932,7 @@
   "agents/tool/files": {
     "imports": [
       "agents/agentsapi",
+      "agents/checkpoint",
       "agents/internal/locale",
       "agents/model",
       "agents/tool",
@@ -946,8 +951,6 @@
       "bytes",
       "cmp",
       "context",
-      "crypto/sha256",
-      "encoding/hex",
       "errors",
       "fmt",
       "io/fs",
