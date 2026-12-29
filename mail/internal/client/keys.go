@@ -57,6 +57,8 @@ var (
 	flagAction        = action{Name: "mail-toggle-flag", Icon: flagIcon, Keys: []keymap.Chord{keymap.Ctrl('k')}, Do: on((*Client).toggleFlag), Applies: picking, Now: marks(mailapi.FlagFlagged, "mail-flag", "mail-unflag")}
 	moveAction        = action{Name: "mail-move", Icon: moveIcon, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).moveTo), Applies: picking}
 	copyLinkAction    = action{Name: "mail-copy-link", Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: pickingOne}
+	eventAction       = action{Name: "mail-add-to-calendar", Do: on((*Client).addToCalendar), Applies: pickingOne}
+	todoAction        = action{Name: "mail-make-todo", Do: on((*Client).makeTodo), Applies: pickingOne}
 	undoAction        = action{Name: "mail-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on((*Client).undo)}
 	composeAction     = action{Name: "mail-compose-new", Icon: composeIcon, Keys: []keymap.Chord{keymap.Ctrl('n')}, Do: on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) })}
 	showAction        = action{Name: "mail-show-message", Do: on(func(c *Client) { c.messages.activated(c.messages.anchor()) }), Applies: pickingOne}

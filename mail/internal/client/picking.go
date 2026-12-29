@@ -106,7 +106,7 @@ func everyOffer() offers {
 	return offers{
 		open:    []action{showAction, replyAction, replyAllAction, forwardAction},
 		mark:    []action{readAction, flagAction},
-		share:   []action{copyLinkAction},
+		share:   []action{copyLinkAction, eventAction, todoAction},
 		away:    []action{moveAction, archiveAction, trashAction, deleteAction},
 		archive: archiveAction, trash: trashAction, purge: deleteAction, move: moveAction, one: unselectAction,
 	}

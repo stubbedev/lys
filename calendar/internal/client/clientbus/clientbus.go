@@ -1,8 +1,10 @@
 // Package clientbus serves dev.stubbe.lys.CalendarClient1, by which others
-// have the Calendar window show a day, an event or a todo, or begin an event.
+// have the Calendar window show a day, an event or a todo, or begin an
+// event or a todo.
 package clientbus
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/link"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -28,6 +31,7 @@ type Host interface {
 	ShowEvent(d calendarapi.Details, token string)
 	ShowTodo(t calendarapi.Task, token string)
 	Begin(d calendarapi.Draft, token string)
+	BeginTodo(d calendarapi.TodoDraft, token string)
 }
 
 type methods struct{ host Host }
@@ -48,6 +52,22 @@ func checkMoments(of ...calendarapi.Moment) *dbus.Error {
 		if _, err := m.Parse(time.UTC); err != nil {
 			return dbusx.InvalidArgs(err.Error())
 		}
+	}
+	return nil
+}
+
+func checkWords(of ...string) *dbus.Error {
+	for _, s := range of {
+		if len(s) > maxWords {
+			return dbusx.InvalidArgs(fmt.Sprintf("%d bytes of words: want at most %d", len(s), maxWords))
+		}
+	}
+	return nil
+}
+
+func checkLink(address string) *dbus.Error {
+	if address != "" && !link.Safe(address) {
+		return dbusx.InvalidArgs(fmt.Sprintf("the link %q: want one to the web, to mail or to something in an app of lys", address))
 	}
 	return nil
 }
@@ -97,15 +117,21 @@ func (m methods) OpenTodo(k calendarapi.Key, token string) *dbus.Error {
 
 // NewEvent begins an event.
 func (m methods) NewEvent(d calendarapi.Draft, token string) *dbus.Error {
-	switch {
-	case len(d.Words) > maxWords:
-		return dbusx.InvalidArgs(fmt.Sprintf("%d bytes of words: want at most %d", len(d.Words), maxWords))
-	case len(d.People) > maxPeople:
+	if len(d.People) > maxPeople {
 		return dbusx.InvalidArgs(fmt.Sprintf("%d people: want at most %d", len(d.People), maxPeople))
 	}
-	if err := checkMoments(d.Start, d.End); err != nil {
+	if err := cmp.Or(checkWords(d.Words, d.Title, d.Link), checkLink(d.Link), checkMoments(d.Start, d.End)); err != nil {
 		return err
 	}
 	m.host.Begin(d, token)
+	return nil
+}
+
+// NewTodo begins a todo.
+func (m methods) NewTodo(d calendarapi.TodoDraft, token string) *dbus.Error {
+	if err := cmp.Or(checkWords(d.Title, d.Link), checkLink(d.Link)); err != nil {
+		return err
+	}
+	m.host.BeginTodo(d, token)
 	return nil
 }

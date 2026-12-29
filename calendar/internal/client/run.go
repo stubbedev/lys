@@ -187,6 +187,11 @@ func (a asked) Begin(d calendarapi.Draft, token string) {
 	a.raise(token, func(c *Client) { c.Begin(d) })
 }
 
+// BeginTodo implements clientbus.Host.
+func (a asked) BeginTodo(d calendarapi.TodoDraft, token string) {
+	a.raise(token, func(c *Client) { c.BeginTodo(d) })
+}
+
 func (a asked) raise(token string, do func(*Client)) {
 	a.w.app.Invoke(func() {
 		if err := a.w.show(token, do); err != nil {

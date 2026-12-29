@@ -107,6 +107,9 @@ Pasted into a note it is the subject, which opens the message. The link still
 leads to the message once you moved it to another folder. When the message is
 deleted, Mail says that it no longer exists.
 
+**Add to Calendar…** and **Make a Todo…** in the same menu open Calendar with an event
+or a todo named for the subject, which opens the message.
+
 Or drag the message out of the list: into a note it is that link, into Files or a
 message you write it is the message as an `.eml` file, and in Calendar it begins an
 event on a day, or a todo on a list, which opens the message.

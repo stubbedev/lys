@@ -60,7 +60,11 @@ func (h *host) ShowEvent(d calendarapi.Details, token string) {
 func (h *host) ShowTodo(t calendarapi.Task, token string) { h.say("todo %d %s", t.Key.Entry, token) }
 
 func (h *host) Begin(d calendarapi.Draft, token string) {
-	h.say("new %q %d %d %s", d.Words, d.Start.Seconds, len(d.People), token)
+	h.say("new %q %q %q %d %d %s", d.Words, d.Title, d.Link, d.Start.Seconds, len(d.People), token)
+}
+
+func (h *host) BeginTodo(d calendarapi.TodoDraft, token string) {
+	h.say("new todo %q %q %s", d.Title, d.Link, token)
 }
 
 func TestTheWindowIsAskedOverTheBus(t *testing.T) {
@@ -94,7 +98,23 @@ func TestTheWindowIsAskedOverTheBus(t *testing.T) {
 		{name: "a todo that is gone", ask: func() error { return app.OpenTodo(ctx, calendarapi.Key{Entry: 8}, "") }, fails: calendarapi.ErrNoSuchEntry},
 		{name: "a new event", ask: func() error {
 			return app.NewEvent(ctx, calendarapi.Draft{Words: "Lunch", Start: day, People: []calendarapi.Person{{Address: "bea@example.org"}}}, "tok")
-		}, want: `new "Lunch" 86400 1 tok`},
+		}, want: `new "Lunch" "" "" 86400 1 tok`},
+		{name: "a new event about a message", ask: func() error {
+			return app.NewEvent(ctx, calendarapi.Draft{Title: "Lunch", Link: "lys:message/work/a@x"}, "tok")
+		}, want: `new "" "Lunch" "lys:message/work/a@x" 0 0 tok`},
+		{name: "a new event about a program", ask: func() error {
+			return app.NewEvent(ctx, calendarapi.Draft{Title: "Lunch", Link: "file:///usr/bin/true"}, "")
+		}, says: "file:///usr/bin/true"},
+		{name: "a new todo", ask: func() error {
+			return app.NewTodo(ctx, calendarapi.TodoDraft{Title: "Pay", Link: "lys:message/work/a@x"}, "tok")
+		}, want: `new todo "Pay" "lys:message/work/a@x" tok`},
+		{name: "a new todo about nothing", ask: func() error { return app.NewTodo(ctx, calendarapi.TodoDraft{Title: "Pay"}, "") }, want: `new todo "Pay" "" `},
+		{name: "a new todo about a program", ask: func() error {
+			return app.NewTodo(ctx, calendarapi.TodoDraft{Title: "Pay", Link: "file:///usr/bin/true"}, "")
+		}, says: "file:///usr/bin/true"},
+		{name: "a new todo of too many words", ask: func() error {
+			return app.NewTodo(ctx, calendarapi.TodoDraft{Title: strings.Repeat("a", maxWords+1)}, "")
+		}, says: "at most"},
 		{name: "a new event at no time there is", ask: func() error { return app.NewEvent(ctx, calendarapi.Draft{End: odd}, "") }, says: "never"},
 		{name: "a new event of too many words", ask: func() error {
 			return app.NewEvent(ctx, calendarapi.Draft{Words: strings.Repeat("a", maxWords+1)}, "")

@@ -53,6 +53,26 @@ func TestOthersOpenAnEventATodoAndANewEvent(t *testing.T) {
 	})
 }
 
+func TestOthersBeginAnEventAndATodoAboutAMessage(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	const said = "Lunch friday 12:30?"
+	hs.do(func() { hs.c.Begin(calendarapi.Draft{Title: said, Link: aboutDinner}) })
+	e := hs.editing(t)
+	hs.run(func() {
+		if got := e.event; got.Summary != said || got.URL != aboutDinner || got.Start.Seconds == at(23, 12, 30).Seconds {
+			t.Errorf("the event begins %+v", got)
+		}
+	})
+	hs.do(e.leave)
+	hs.do(func() { hs.c.BeginTodo(calendarapi.TodoDraft{Title: said, Link: aboutDinner}) })
+	todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	hs.run(func() {
+		if got := todo.todo; got.Summary != said || got.URL != aboutDinner || !got.Due.IsZero() {
+			t.Errorf("the todo begins %+v", got)
+		}
+	})
+}
+
 func (hs *harness) finder(t *testing.T) *finder {
 	t.Helper()
 	f, ok := hs.popover(t).Content.(*finder)

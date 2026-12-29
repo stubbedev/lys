@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -192,6 +193,36 @@ func TestWhatTheWindowSaysLaysOutInGerman(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The menu of a message is a few groups of words, with the keys that do the same.
+func TestTheMenuOfAMessageLaysOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range looks {
+		t.Run(l.name, func(t *testing.T) {
+			hs := newHarnessRemembering(t, postbox(t), l.style, remembering(t, Remembered{Sidebar: SidebarShown}))
+			hs.start()
+			hs.pickMessage(t, "Train on Friday")
+			items := hs.menus().menuKey(t, hs.c.messages.list)
+			under := widget.NewBox(widget.Column, 0, 0)
+			var at render.Rect
+			hs.run(func() {
+				under.SetElement("window")
+				under.AddClass("mail-client")
+				under.AttachStylesheet(hs.c.cfg.Sheet)
+				under.Append(widget.NewMenu(hs.c.cfg.Face(styling.Body), items...), true)
+				at.W = under.Measure(widget.Row, widget.Unknown).Nat
+				at.H = under.Measure(widget.Column, at.W).Nat
+			})
+			win := &frameWindow{hs: hs, d: treetest.NewFrames(treetest.DrawRaster)}
+			hs.run(func() { win.d.Start(t, under, at.W, at.H, render.FractionalDenom, render.Color(0xff000000)) })
+			win.draw(t)
+			win.shot(t, "menu-"+l.name+".png", at)
+			if l.name == "dark" {
+				win.matches(t, "menu-"+l.name, under.Bounds)
+			}
+		})
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -64,25 +65,56 @@ func (c *Client) openAwaited() {
 	}
 }
 
-// copyLink puts the address of the message on the clipboard, which pastes into
-// a note as a link with its subject.
-func (c *Client) copyLink() {
+// linkTo is the link of a message with its subject, or the subject alone of one
+// that was sent without a Message-ID.
+func linkTo(env mailapi.Envelope) transfer.Link {
+	out := transfer.Link{Title: subject(env.Subject)}
+	if l, ok := env.Link(); ok {
+		out.Address = l.String()
+	}
+	return out
+}
+
+// about does something with the link of the message picked, or says the message
+// failed.
+func (c *Client) about(failed string, do func(transfer.Link)) {
 	r, ok := c.messages.one()
 	if !ok {
 		return
 	}
-	t := locale.T()
 	off(c, func(ctx context.Context) (mailapi.Envelope, error) { return c.cfg.Mail.Envelope(ctx, r.ID) }, func(env mailapi.Envelope, err error) {
-		l, linked := env.Link()
-		switch {
-		case err != nil:
-			c.fail(t.Get("mail-copy-failed"), err)
+		if err != nil {
+			c.fail(locale.T().Get(failed), err)
 			return
-		case !linked:
+		}
+		do(linkTo(env))
+	})
+}
+
+// addToCalendar begins an event about the message.
+func (c *Client) addToCalendar() {
+	c.about("mail-calendar-failed", func(l transfer.Link) {
+		c.cfg.Host.BeginEvent(calendarapi.Draft{Title: l.Title, Link: l.Address})
+	})
+}
+
+// makeTodo begins a todo about the message.
+func (c *Client) makeTodo() {
+	c.about("mail-calendar-failed", func(l transfer.Link) {
+		c.cfg.Host.BeginTodo(calendarapi.TodoDraft{Title: l.Title, Link: l.Address})
+	})
+}
+
+// copyLink puts the address of the message on the clipboard, which pastes into
+// a note as a link with its subject.
+func (c *Client) copyLink() {
+	t := locale.T()
+	c.about("mail-copy-failed", func(l transfer.Link) {
+		if l.Address == "" {
 			c.cfg.Host.Toast(t.Get("mail-no-link"), nil)
 			return
 		}
-		content, err := widgets.LinkContent(subject(env.Subject), l.String())
+		content, err := widgets.LinkContent(l.Title, l.Address)
 		if err != nil {
 			c.fail(t.Get("mail-copy-failed"), err)
 			return
@@ -93,8 +125,7 @@ func (c *Client) copyLink() {
 	})
 }
 
-// linksTo is the links of messages with their subjects, for a drag. One that was
-// sent without a Message-ID is its subject alone.
+// linksTo is the links of messages, for a drag.
 func (c *Client) linksTo(rows []msgRow) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, mailapi.CallTimeout)
 	defer cancel()
@@ -104,10 +135,7 @@ func (c *Client) linksTo(rows []msgRow) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("link to message %d: %w", r.ID, err)
 		}
-		links[i].Title = subject(env.Subject)
-		if l, ok := env.Link(); ok {
-			links[i].Address = l.String()
-		}
+		links[i] = linkTo(env)
 	}
 	return transfer.EncodeLinks(links), nil
 }

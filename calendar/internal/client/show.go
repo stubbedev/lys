@@ -39,7 +39,7 @@ func (c *Client) ShowTodo(t calendarapi.Task) {
 // Begin opens a new event for the user to add.
 func (c *Client) Begin(d calendarapi.Draft) {
 	c.whenOpened(func() {
-		s := seed{words: d.Words, guests: mapped(d.People, invited)}
+		s := seed{words: d.Words, title: d.Title, link: d.Link, guests: mapped(d.People, invited)}
 		if !d.Start.IsZero() {
 			end := d.End
 			if end.IsZero() && d.Start.Kind != calendarapi.Day {
@@ -50,6 +50,11 @@ func (c *Client) Begin(d calendarapi.Draft) {
 		}
 		c.composeAs(s)
 	})
+}
+
+// BeginTodo opens a new todo for the user to add.
+func (c *Client) BeginTodo(d calendarapi.TodoDraft) {
+	c.whenOpened(func() { c.composeTodo("", calendarapi.Todo{Summary: d.Title, URL: d.Link}) })
 }
 
 // Open takes in files by their paths, and calendars on the web by their

@@ -136,6 +136,9 @@ mail-move = Naar map verplaatsen…
 mail-copy-link = Link kopiëren
 mail-link-copied = Link gekopieerd
 mail-no-link = Dit bericht is zonder ID verzonden, dus er kan niet naar worden gelinkt
+mail-add-to-calendar = Aan agenda toevoegen…
+mail-make-todo = Taak maken…
+mail-calendar-failed = Agenda kon niet worden geopend
 mail-more = Meer acties
 mail-picked = { $count ->
     [one] Eén geselecteerd

@@ -136,6 +136,9 @@ mail-move = Mover a una carpeta…
 mail-copy-link = Copiar enlace
 mail-link-copied = Enlace copiado
 mail-no-link = Este mensaje se envió sin identificador, así que nada puede enlazar a él
+mail-add-to-calendar = Añadir al calendario…
+mail-make-todo = Crear una tarea…
+mail-calendar-failed = No se pudo abrir el Calendario
 mail-more = Más acciones
 mail-picked = { $count ->
     [one] Uno seleccionado

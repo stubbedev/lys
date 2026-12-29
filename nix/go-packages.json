@@ -1987,9 +1987,11 @@
     "imports": [
       "calendar/calendarapi",
       "lib/dbusx",
+      "lib/link",
       "lib/third_party/godbus"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",
@@ -17820,6 +17822,7 @@
   },
   "mail/internal/client": {
     "imports": [
+      "calendar/calendarapi",
       "contacts/called",
       "contacts/contactsapi",
       "desktop/appcli",

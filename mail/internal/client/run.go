@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
@@ -120,7 +121,7 @@ func Run(mode Mode, uri string) error {
 		}
 	}()
 	font := app.FontFallback(typeface)
-	h := &host{App: application, Font: font, Labels: apphost.Labels{
+	h := &host{calendar: calendarapi.NewApp(conn), App: application, Font: font, Labels: apphost.Labels{
 		Undo: locale.T().Get("mail-undo"), Cancel: locale.T().Get("mail-cancel"), Close: locale.T().Get("mail-close"),
 	}}
 	defer h.Wait()
@@ -331,7 +332,8 @@ func follow(conn *dbus.Conn, w *window) (stop func()) {
 
 type host struct {
 	apphost.Host
-	look *quicklook.QuickLook
+	look     *quicklook.QuickLook
+	calendar calendarapi.App
 }
 
 func (h *host) output() *app.Output {
@@ -350,11 +352,40 @@ func (h *host) OpenFile(path string) {
 	})
 }
 
-func (h *host) OpenSetting(s settingspage.Setting) {
+// activating has do open a window of another app, which token has come to the
+// front, "" where the compositor gives none.
+func (h *host) activating(do func(token string)) {
 	h.App.RequestActivationToken(func(token string, err error) {
 		if err != nil {
-			log.Printf("mail: open Settings without an activation token: %v", err)
+			log.Printf("mail: open another app without an activation token: %v", err)
 		}
+		do(token)
+	})
+}
+
+func (h *host) BeginEvent(d calendarapi.Draft) {
+	h.askCalendar(func(ctx context.Context, token string) error { return h.calendar.NewEvent(ctx, d, token) })
+}
+
+func (h *host) BeginTodo(d calendarapi.TodoDraft) {
+	h.askCalendar(func(ctx context.Context, token string) error { return h.calendar.NewTodo(ctx, d, token) })
+}
+
+func (h *host) askCalendar(ask func(ctx context.Context, token string) error) {
+	h.activating(func(token string) {
+		h.Spawn(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), mailapi.CallTimeout)
+			defer cancel()
+			if err := ask(ctx, token); err != nil {
+				log.Printf("mail: %v", err)
+				h.Invoke(func() { h.Toast(locale.T().Get("mail-calendar-failed"), nil) })
+			}
+		})
+	})
+}
+
+func (h *host) OpenSetting(s settingspage.Setting) {
+	h.activating(func(token string) {
 		if err := settingspage.Start(s.Argv(), token); err != nil {
 			log.Printf("mail: %v", err)
 			h.Toast(locale.T().Get("mail-settings-failed"), nil)

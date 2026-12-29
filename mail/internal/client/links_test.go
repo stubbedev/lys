@@ -4,9 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -200,4 +202,39 @@ func TestAMessageThatCannotBeReadIsNotDraggedOut(t *testing.T) {
 		}
 	}
 	f.set(func() { f.err = nil })
+}
+
+func TestTheMenuBeginsAnEventAndATodoAboutAMessage(t *testing.T) {
+	for _, tc := range []struct{ subject, link string }{{"Re: Compilers", compilersLink}, {"Kernel", ""}} {
+		hs := newHarness(t, composingMail(t))
+		hs.start()
+		hs.pickMessage(t, tc.subject)
+		m := hs.menus()
+		hs.pick(t, m.menuKey(t, hs.c.messages.list), "Add to Calendar…")
+		hs.pick(t, m.menuKey(t, hs.c.messages.list), "Make a Todo…")
+		if want := (calendarapi.Draft{Title: tc.subject, Link: tc.link}); len(hs.events) != 1 || !reflect.DeepEqual(hs.events[0], want) {
+			t.Errorf("Calendar was asked for the events %+v, want %+v", hs.events, want)
+		}
+		if want := []calendarapi.TodoDraft{{Title: tc.subject, Link: tc.link}}; !slices.Equal(hs.todos, want) {
+			t.Errorf("Calendar was asked for the todos %+v, want %+v", hs.todos, want)
+		}
+	}
+}
+
+func TestAMessageThatCannotBeReadBeginsNothing(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.pickMessage(t, "Kernel")
+	hs.mail.set(func() { hs.mail.refused = map[string]error{"Envelope": errors.New("the bus is down")} })
+	for _, do := range []func(){hs.c.addToCalendar, hs.c.makeTodo} {
+		hs.do(do)
+		if got := hs.lastToast(); got != locale.T().Get("mail-calendar-failed") || len(hs.events)+len(hs.todos) != 0 {
+			t.Errorf("it begins %d and says %q", len(hs.events)+len(hs.todos), got)
+		}
+	}
+	hs.selectRows(0, 1)
+	hs.do(hs.c.addToCalendar)
+	if len(hs.events) != 0 {
+		t.Errorf("of several messages it begins %+v", hs.events)
+	}
 }

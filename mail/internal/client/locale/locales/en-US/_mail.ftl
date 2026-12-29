@@ -136,6 +136,9 @@ mail-move = Move to Folder…
 mail-copy-link = Copy Link
 mail-link-copied = Link copied
 mail-no-link = This message was sent without an ID, so nothing can link to it
+mail-add-to-calendar = Add to Calendar…
+mail-make-todo = Make a Todo…
+mail-calendar-failed = Calendar could not be opened
 mail-more = More Actions
 mail-picked = { $count ->
     [one] One selected

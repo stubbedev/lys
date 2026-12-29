@@ -18,12 +18,17 @@ var AppAddress = dbusx.Address{Name: AppInterface, Path: "/dev/stubbe/lys/Calend
 
 // Draft is an event to be written: Words are read as those the user types are,
 // and Start and End, none for the next hour, are its time until they say
-// another.
+// another. Without Words it is called Title. Link is the address of what it is
+// about, "" for none, as link.Safe has them.
 type Draft struct {
-	Words      string
-	Start, End Moment
-	People     []Person
+	Words, Title, Link string
+	Start, End         Moment
+	People             []Person
 }
+
+// TodoDraft is a todo to be written, by its name and the address of what it is
+// about, "" for none, as link.Safe has them.
+type TodoDraft struct{ Title, Link string }
 
 // App asks the Calendar window, which the first call starts. A token is an
 // activation token, "" for none, which has the window come to the front.
@@ -56,4 +61,9 @@ func (a App) OpenTodo(ctx context.Context, k Key, token string) error {
 // NewEvent begins an event, which the user adds.
 func (a App) NewEvent(ctx context.Context, d Draft, token string) error {
 	return a.tell(ctx, "begin an event", "NewEvent", d, token)
+}
+
+// NewTodo begins a todo, which the user adds.
+func (a App) NewTodo(ctx context.Context, d TodoDraft, token string) error {
+	return a.tell(ctx, "begin a todo", "NewTodo", d, token)
 }

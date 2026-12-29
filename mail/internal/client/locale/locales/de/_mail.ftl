@@ -136,6 +136,9 @@ mail-move = In Ordner verschieben …
 mail-copy-link = Link kopieren
 mail-link-copied = Link kopiert
 mail-no-link = Diese Nachricht wurde ohne Kennung gesendet, daher kann nichts auf sie verweisen
+mail-add-to-calendar = Zum Kalender hinzufügen …
+mail-make-todo = Aufgabe erstellen …
+mail-calendar-failed = Der Kalender konnte nicht geöffnet werden
 mail-more = Weitere Aktionen
 mail-picked = { $count ->
     [one] Eine ausgewählt

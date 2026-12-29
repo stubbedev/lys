@@ -164,7 +164,7 @@ func (hs *harness) pick(t *testing.T, items []widget.MenuItem, label string) {
 var messageMenu = [][]action{
 	{showAction, replyAction, replyAllAction, forwardAction},
 	{readAction, flagAction},
-	{copyLinkAction},
+	{copyLinkAction, eventAction, todoAction},
 	{moveAction, archiveAction, trashAction, deleteAction},
 }
 

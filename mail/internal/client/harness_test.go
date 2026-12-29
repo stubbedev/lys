@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
@@ -306,6 +307,8 @@ type harness struct {
 	sheets       []shortcutSheet
 	opened       []string
 	settings     []settingspage.Setting
+	events       []calendarapi.Draft
+	todos        []calendarapi.TodoDraft
 	looked       []string
 	uris         []string
 	mime         *mime.Database
@@ -467,6 +470,10 @@ func (hs *harness) Shortcuts(title string, sections []widget.ShortcutSection) {
 func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
 
 func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
+
+func (hs *harness) BeginEvent(d calendarapi.Draft) { hs.events = append(hs.events, d) }
+
+func (hs *harness) BeginTodo(d calendarapi.TodoDraft) { hs.todos = append(hs.todos, d) }
 
 func (hs *harness) openURI(uri string) { hs.uris = append(hs.uris, uri) }
 

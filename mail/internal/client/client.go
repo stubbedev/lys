@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -70,6 +71,9 @@ type Host interface {
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	OpenFile(path string)
 	OpenSetting(s settingspage.Setting)
+	// BeginEvent and BeginTodo open what is to be added in Calendar.
+	BeginEvent(d calendarapi.Draft)
+	BeginTodo(d calendarapi.TodoDraft)
 	QuickLook(path string)
 	ChooseFiles(title string, chose func(paths []string))
 	// Popover shows content below anchor, the keyboard staying where it
