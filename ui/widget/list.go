@@ -597,6 +597,21 @@ func (l *List) scrollTo(i int) {
 	}
 }
 
+// Lead scrolls so that row i is the first in view, or as near to it as the end
+// of the list lets it be.
+func (l *List) Lead(i int) {
+	if i < 0 || i >= l.count() {
+		return
+	}
+	line := i / l.columns()
+	if l.heights != nil {
+		l.measureLine(line)
+	}
+	if l.place(line, 0) {
+		l.Invalidate()
+	}
+}
+
 // setOffset scrolls to y, clamped to the content and on the device
 // grid, and lays the rows now in view out, reporting whether they moved.
 // Rows a step brings in from either side take their own height without

@@ -858,6 +858,18 @@ func (b *AvatarBuilder) WatchName(get func() string) *AvatarBuilder {
 	return b
 }
 
+// Owner calls (*widget.Avatar).SetOwner.
+func (b *AvatarBuilder) Owner(owner string) *AvatarBuilder {
+	b.do(func(s *Scope, w *widget.Avatar) { w.SetOwner(owner) })
+	return b
+}
+
+// WatchOwner re-applies SetOwner with get's value after every update.
+func (b *AvatarBuilder) WatchOwner(get func() string) *AvatarBuilder {
+	b.watch(func(w *widget.Avatar) { w.SetOwner(get()) })
+	return b
+}
+
 // BadgeBuilder builds a widget.Badge.
 type BadgeBuilder struct {
 	base[*widget.Badge, *BadgeBuilder]

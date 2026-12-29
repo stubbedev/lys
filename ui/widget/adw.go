@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"hash/fnv"
 	"image"
 	"strings"
 	"time"
@@ -362,6 +363,15 @@ type Avatar struct {
 	size int
 	name string
 	img  image.Image
+	// hue is the colour of whom it is of, 0 for that of the stylesheet.
+	hue render.Color
+}
+
+// ownerHues are the colours people are told apart by.
+var ownerHues = [...]render.Color{
+	render.RGB(0xE5, 0x48, 0x4D), render.RGB(0xE2, 0x72, 0x2B), render.RGB(0xC9, 0x8A, 0x00), render.RGB(0x7A, 0x9A, 0x01),
+	render.RGB(0x2F, 0x9E, 0x5A), render.RGB(0x12, 0xA5, 0x94), render.RGB(0x08, 0x94, 0xB3), render.RGB(0x3B, 0x82, 0xF6),
+	render.RGB(0x63, 0x66, 0xF1), render.RGB(0x8B, 0x5C, 0xF6), render.RGB(0xC0, 0x4B, 0xD0), render.RGB(0xE0, 0x45, 0x7B),
 }
 
 // NewAvatar returns a size-pixel avatar for name.
@@ -382,6 +392,25 @@ func (a *Avatar) SetImage(img image.Image) {
 func (a *Avatar) SetName(name string) {
 	a.name = name
 	a.Invalidate()
+}
+
+// SetOwner has the initials in a colour that is the same wherever owner, a name
+// for good of whom the avatar is of, is shown.
+func (a *Avatar) SetOwner(owner string) {
+	sum := fnv.New32a()
+	_, _ = sum.Write([]byte(owner))
+	a.hue = ownerHues[sum.Sum32()%uint32(len(ownerHues))]
+	a.Invalidate()
+}
+
+// colors are the disc's fill and the ink on it.
+func (a *Avatar) colors() (fill, ink render.Color) {
+	v, th := a.style(a), Current()
+	if a.hue != 0 {
+		own := eventInkOf(th, flattened(th.Surface, th.Bg), a.hue, eventLook{})
+		return own.fill, own.title
+	}
+	return pickc(0, v, style.PropBackgroundColor, th.MutedColor()), pickc(0, v, style.PropColor, th.Text)
 }
 
 // Initials are the name's first letters, at most two: the first and
@@ -416,9 +445,8 @@ func (a *Avatar) Paint(cv *render.Canvas) {
 		cv.DrawImageCover(a.img, r, render.UniformCorners(d/2))
 		return
 	}
-	v, th := a.style(a), Current()
-	cv.RoundedRect(r, d/2, pickc(0, v, style.PropBackgroundColor, th.MutedColor()))
-	fg := pickc(0, v, style.PropColor, th.Text)
+	fill, fg := a.colors()
+	cv.RoundedRect(r, d/2, fill)
 	if initials := a.Initials(); initials != "" {
 		a.face.DrawAligned(cv, initials, r, float64(d)*0.4, fg, render.AlignCenter)
 		return

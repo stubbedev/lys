@@ -318,6 +318,33 @@ func TestAvatar(t *testing.T) {
 	}
 }
 
+// Whom an avatar is of has a colour of their own, the same each time, that their
+// initials read on in every theme.
+func TestAvatarOfAnOwnerHasTheirColour(t *testing.T) {
+	t.Cleanup(func() { SetTheme(nil) })
+	face := adaptiveFace(t)
+	seen := map[render.Color]bool{}
+	for _, owner := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		one, again := NewAvatar(face, 48, "Ada"), NewAvatar(face, 32, "Bo")
+		one.SetOwner(owner)
+		again.SetOwner(owner)
+		for _, th := range []*Theme{DarkTheme(), LightTheme()} {
+			SetTheme(th)
+			fill, ink := one.colors()
+			if f, _ := again.colors(); f != fill {
+				t.Errorf("%s is %v and %v", owner, fill, f)
+			}
+			if got := contrastRatio(ink, fill); got < wcagAA {
+				t.Errorf("%s: %v on %v has a contrast of %v", owner, ink, fill, got)
+			}
+			seen[fill] = true
+		}
+	}
+	if len(seen) < 6 {
+		t.Errorf("8 people have %d fills in two themes", len(seen))
+	}
+}
+
 // An avatar for a name without letters painted the bare fill, an empty
 // disc: it shows a person's outline instead, a head over shoulders.
 func TestAvatarWithoutInitialsShowsAPerson(t *testing.T) {

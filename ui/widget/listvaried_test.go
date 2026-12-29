@@ -1008,3 +1008,28 @@ func TestAVariedListStepMovesItsPixels(t *testing.T) {
 		}
 	}
 }
+
+func TestAListLeadsWithARow(t *testing.T) {
+	for _, varied := range []bool{false, true} {
+		l := NewList(variedRows(200, 20, 90), 24)
+		l.SetVariedHeights(varied)
+		layUntilSettled(t, l, variedW, variedH)
+		for _, i := range []int{120, 7, 0} {
+			l.Lead(i)
+			layUntilSettled(t, l, variedW, variedH)
+			if at, ok := l.ItemBounds(i); !ok || at.Y != l.Bounds().Y {
+				t.Errorf("varied %t: row %d leads at %+v, shown %t", varied, i, at, ok)
+			}
+		}
+		was := l.offY
+		for _, none := range []int{-1, 200} {
+			if l.Lead(none); l.offY != was {
+				t.Errorf("varied %t: row %d that there is none of scrolls to %d", varied, none, l.offY)
+			}
+		}
+		l.Lead(199)
+		if l.offY != l.scrollMax() {
+			t.Errorf("varied %t: the last row leaves %d of %d", varied, l.offY, l.scrollMax())
+		}
+	}
+}
