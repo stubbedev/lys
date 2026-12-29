@@ -5524,6 +5524,18 @@ func (b *GridViewBuilder) WatchModifierClicks(get func() bool) *GridViewBuilder 
 	return b
 }
 
+// RowControls calls (*widget.GridView).SetRowControls.
+func (b *GridViewBuilder) RowControls(on bool) *GridViewBuilder {
+	b.do(func(s *Scope, w *widget.GridView) { w.SetRowControls(on) })
+	return b
+}
+
+// WatchRowControls re-applies SetRowControls with get's value after every update.
+func (b *GridViewBuilder) WatchRowControls(get func() bool) *GridViewBuilder {
+	b.watch(func(w *widget.GridView) { w.SetRowControls(get()) })
+	return b
+}
+
 // SingleClickActivate calls (*widget.GridView).SetSingleClickActivate.
 func (b *GridViewBuilder) SingleClickActivate(on bool) *GridViewBuilder {
 	b.do(func(s *Scope, w *widget.GridView) { w.SetSingleClickActivate(on) })
@@ -6579,6 +6591,18 @@ func (b *ListBuilder) ModifierClicks(on bool) *ListBuilder {
 // WatchModifierClicks re-applies SetModifierClicks with get's value after every update.
 func (b *ListBuilder) WatchModifierClicks(get func() bool) *ListBuilder {
 	b.watch(func(w *widget.List) { w.SetModifierClicks(get()) })
+	return b
+}
+
+// RowControls calls (*widget.List).SetRowControls.
+func (b *ListBuilder) RowControls(on bool) *ListBuilder {
+	b.do(func(s *Scope, w *widget.List) { w.SetRowControls(on) })
+	return b
+}
+
+// WatchRowControls re-applies SetRowControls with get's value after every update.
+func (b *ListBuilder) WatchRowControls(get func() bool) *ListBuilder {
+	b.watch(func(w *widget.List) { w.SetRowControls(get()) })
 	return b
 }
 
@@ -10856,6 +10880,18 @@ func (b *TypedGridBuilder[T]) WatchModifierClicks(get func() bool) *TypedGridBui
 	return b
 }
 
+// RowControls calls (*widget.TypedGrid).SetRowControls.
+func (b *TypedGridBuilder[T]) RowControls(on bool) *TypedGridBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetRowControls(on) })
+	return b
+}
+
+// WatchRowControls re-applies SetRowControls with get's value after every update.
+func (b *TypedGridBuilder[T]) WatchRowControls(get func() bool) *TypedGridBuilder[T] {
+	b.watch(func(w *widget.TypedGrid[T]) { w.SetRowControls(get()) })
+	return b
+}
+
 // SingleClickActivate calls (*widget.TypedGrid).SetSingleClickActivate.
 func (b *TypedGridBuilder[T]) SingleClickActivate(on bool) *TypedGridBuilder[T] {
 	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetSingleClickActivate(on) })
@@ -11021,6 +11057,18 @@ func (b *TypedListBuilder[T]) ModifierClicks(on bool) *TypedListBuilder[T] {
 // WatchModifierClicks re-applies SetModifierClicks with get's value after every update.
 func (b *TypedListBuilder[T]) WatchModifierClicks(get func() bool) *TypedListBuilder[T] {
 	b.watch(func(w *widget.TypedList[T]) { w.SetModifierClicks(get()) })
+	return b
+}
+
+// RowControls calls (*widget.TypedList).SetRowControls.
+func (b *TypedListBuilder[T]) RowControls(on bool) *TypedListBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedList[T]) { w.SetRowControls(on) })
+	return b
+}
+
+// WatchRowControls re-applies SetRowControls with get's value after every update.
+func (b *TypedListBuilder[T]) WatchRowControls(get func() bool) *TypedListBuilder[T] {
+	b.watch(func(w *widget.TypedList[T]) { w.SetRowControls(get()) })
 	return b
 }
 

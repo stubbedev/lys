@@ -141,6 +141,9 @@ type List struct {
 	// press, which the click ending it selects by.
 	modifierClicks bool
 	pressMods      Mods
+	// rowControls leaves the pointer to the controls in a row
+	// (SetRowControls).
+	rowControls bool
 	// dragOut reports a gesture that began on a selected row of a list
 	// with DragContent, or on the handle of any: it offers the selection to other apps instead
 	// of moving the selection.
@@ -249,6 +252,29 @@ func initList[W Widget](l *List, model ListModel[W], rowHeight int) {
 // selection. Off, the default, a click toggles its row, as a checklist
 // does. A row holding a CheckButton toggles through it either way.
 func (l *List) SetModifierClicks(on bool) { l.modifierClicks = on }
+
+// SetRowControls leaves a press, the hover and the tooltip on a control in a
+// row, such as a button, to that control: the row is not selected by it. Off,
+// the default, the whole row is the list's.
+func (l *List) SetRowControls(on bool) { l.rowControls = on }
+
+// RowHoverer is a row's widget that hears the pointer enter and leave the row,
+// whichever control in it the pointer is over: it shows what it offers there.
+type RowHoverer interface{ RowHovered(on bool) }
+
+// EachRow has fn see the widget of every row the list holds one of, those in view
+// among them.
+func (l *List) EachRow(fn func(w Widget)) {
+	for _, r := range l.rows {
+		fn(r.row)
+	}
+	for _, r := range l.parked {
+		fn(r.row)
+	}
+}
+
+// RevealRow scrolls row i into view.
+func (l *List) RevealRow(i int) { l.reveal(i) }
 
 // SetCellWidth switches the list into a grid: items flow left to
 // right in as many equal columns of at least w pixels as the width
@@ -865,6 +891,9 @@ func (l *List) newProxy(i int) *listRow {
 	if l.rowElement != "" {
 		r.SetElement(l.rowElement)
 	}
+	if h, ok := r.row.(RowHoverer); ok {
+		r.SetOnHoverWithin(h.RowHovered)
+	}
 	return r
 }
 
@@ -1006,8 +1035,11 @@ func (l *List) HitTest(p Point) Widget {
 		return nil
 	}
 	if i, ok := l.itemAt(p); ok {
-		if w, ok := l.rows[i]; ok {
-			return w
+		if r, ok := l.rows[i]; ok {
+			if c := r.control(p); c != nil {
+				return c
+			}
+			return r
 		}
 	}
 	return l
@@ -1470,8 +1502,25 @@ func (r *listRow) Paint(cv *render.Canvas) {
 	fx.pop()
 }
 
-// HitTest returns the proxy while p is inside its band.
-func (r *listRow) HitTest(p Point) Widget { return r.HitLeaf(r, p) }
+// HitTest returns the proxy while p is inside its band, or the control
+// there under SetRowControls.
+func (r *listRow) HitTest(p Point) Widget {
+	if c := r.control(p); c != nil {
+		return c
+	}
+	return r.HitLeaf(r, p)
+}
+
+// control is the control of the row at p under SetRowControls, nil for none.
+func (r *listRow) control(p Point) Widget {
+	if !r.list.rowControls {
+		return nil
+	}
+	if hit := HitChild(r.row, p); hit != nil && interactiveWithin(hit, r.row, p) {
+		return hit
+	}
+	return nil
+}
 
 // claimPointer offers a press on the row to the list's hooks: the row
 // is the list's own part, not a control of its own.
