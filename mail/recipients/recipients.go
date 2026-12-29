@@ -53,6 +53,8 @@ type Config struct {
 	Label func(mailapi.Address) string
 	// Changed hears that another was chosen, taken off or typed.
 	Changed func()
+	// Picked hears, unless it is nil, that the chips are others.
+	Picked func()
 }
 
 // Field is a list of addresses: one chosen or typed to its end is a chip, the
@@ -168,6 +170,7 @@ func (f *Field) drop(i int) {
 	f.Root.RemoveAt(i)
 	f.chosen = slices.Delete(f.chosen, i, i+1)
 	f.cfg.Changed()
+	f.picked()
 }
 
 // typed follows the input: addresses typed to a separator become chips,
@@ -201,6 +204,13 @@ func (f *Field) take(done []mailapi.Address, rest string) {
 	f.splitting = true
 	f.Input.SetText(strings.TrimLeft(rest, " "))
 	f.splitting = false
+	f.picked()
+}
+
+func (f *Field) picked() {
+	if f.cfg.Picked != nil {
+		f.cfg.Picked()
+	}
 }
 
 // Settle makes a chip of the address typed, once it reads as one.
