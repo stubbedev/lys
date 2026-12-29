@@ -91,33 +91,24 @@ func TestACardListBuildsEachCardWhenALayoutReachesIt(t *testing.T) {
 	}
 }
 
-// A clock calendar's folder field, a field of its own width, stood packed
-// at the header's start with some 390px empty before the trash, while
-// the card's Color sits in the control column. An identity that does not
-// fill sits at the header's end as a field below sits at its row's; one
-// that fills, as an account's id, still takes the header's width.
-func TestACardsIdentitySitsWhereItsFieldsWould(t *testing.T) {
-	k := testKit(t, "modules:\n  clock:\n    calendars:\n      - path: /tmp/calendar\n  mail:\n    accounts:\n      - id: work\n")
-	for _, tc := range []struct{ page, path string }{
-		{"clock", "modules.clock.calendars"},
-		{"mail", "modules.mail.accounts"},
-	} {
-		c := cardListFor(t, k, k.store, pageRow(t, tc.page, tc.path))
-		themed(k, c.widget())
-		if len(c.cards) != 1 {
-			t.Fatalf("%s: %d cards", tc.path, len(c.cards))
+// An identity that fills, as an account's id, takes the header's width.
+func TestACardsIdentityTakesItsHeadersWidth(t *testing.T) {
+	k := testKit(t, "modules:\n  mail:\n    accounts:\n      - id: work\n")
+	c := cardListFor(t, k, k.store, pageRow(t, "mail", "modules.mail.accounts"))
+	themed(k, c.widget())
+	if len(c.cards) != 1 {
+		t.Fatalf("%d cards", len(c.cards))
+	}
+	end := 0
+	treetest.Walk(c.cards[0].identity.widget(), func(w widget.Widget) {
+		r, ok := w.(interface{ Role() widget.Role })
+		if ok && (r.Role() == widget.RoleEntry || r.Role() == widget.RoleButton) {
+			b := w.(widget.Boundser).Bounds()
+			end = max(end, b.X+b.W)
 		}
-		end := 0
-		treetest.Walk(c.cards[0].identity.widget(), func(w widget.Widget) {
-			r, ok := w.(interface{ Role() widget.Role })
-			if ok && (r.Role() == widget.RoleEntry || r.Role() == widget.RoleButton) {
-				b := w.(widget.Boundser).Bounds()
-				end = max(end, b.X+b.W)
-			}
-		})
-		trash := treetest.Button(t, c.cards[0].root, locale.T().Get("settings-list-remove")).Bounds()
-		if gap := trash.X - end; gap > choiceCardGap {
-			t.Errorf("%s: the identity ends %dpx before the trash", tc.path, gap)
-		}
+	})
+	trash := treetest.Button(t, c.cards[0].root, locale.T().Get("settings-list-remove")).Bounds()
+	if gap := trash.X - end; gap > choiceCardGap {
+		t.Errorf("the identity ends %dpx before the trash", gap)
 	}
 }

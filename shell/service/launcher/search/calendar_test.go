@@ -4,34 +4,61 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/service/calendar"
 )
 
-// fakeCalendar holds occurrences and answers Between as the store does,
-// counting what it was asked.
+// fakeCalendar holds events and answers as lys-calendar does, noting what it
+// was asked.
 type fakeCalendar struct {
-	events []calendar.Occurrence
+	events []fakeEvent
 	asked  [][2]time.Time
+	err    error
 }
 
-func (f *fakeCalendar) Between(from, until time.Time) []calendar.Occurrence {
-	f.asked = append(f.asked, [2]time.Time{from, until})
-	var out []calendar.Occurrence
-	for _, o := range f.events {
-		if o.Start.Before(until) && o.End.After(from) {
-			out = append(out, o)
+type fakeEvent struct {
+	calendarapi.Occurrence
+	description string
+	guests      []calendarapi.Guest
+}
+
+func (f *fakeCalendar) Occurrences(_ context.Context, from, to time.Time) ([]calendarapi.Occurrence, error) {
+	f.asked = append(f.asked, [2]time.Time{from, to})
+	var out []calendarapi.Occurrence
+	for _, e := range f.events {
+		if e.Start.In(time.UTC).Before(to) && e.End.In(time.UTC).After(from) {
+			out = append(out, e.Occurrence)
 		}
 	}
-	return out
+	return out, f.err
+}
+
+func (f *fakeCalendar) Details(_ context.Context, keys []calendarapi.Key) ([]calendarapi.Details, error) {
+	var out []calendarapi.Details
+	for _, e := range f.events {
+		if slices.Contains(keys, e.Key) {
+			out = append(out, calendarapi.Details{Key: e.Key, Event: calendarapi.Event{Description: e.description, Guests: e.guests}})
+		}
+	}
+	return out, nil
+}
+
+func (*fakeCalendar) Calendars(context.Context) ([]calendarapi.Calendar, error) {
+	return []calendarapi.Calendar{{ID: "home", Look: calendarapi.Look{Name: "Home"}}, {ID: "work", Look: calendarapi.Look{Name: "Work"}}}, nil
+}
+
+func fakeEventAt(entry int64, uid, summary string, in calendarapi.CalendarID, location string, start, end time.Time) fakeEvent {
+	return fakeEvent{
+		Key: calendarapi.Key{Entry: entry}, UID: uid, Summary: summary, Calendar: in, Location: location,
+		Start: calendarapi.At(start), End: calendarapi.At(end),
+	}
 }
 
 func berlin(t *testing.T) *time.Location {
@@ -43,28 +70,17 @@ func berlin(t *testing.T) *time.Location {
 	return loc
 }
 
-// calendarFixture is a calendar of an ended event, a call about to
-// start, one later in the week without a call, and one past the agenda,
-// each in a file of its own under a temporary directory, as of now.
-func calendarFixture(t *testing.T, now time.Time) *fakeCalendar {
-	t.Helper()
-	dir := t.TempDir()
-	file := func(name string) string {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	return &fakeCalendar{events: []calendar.Occurrence{
-		{UID: "ended", Summary: "Breakfast", Start: now.Add(-2 * time.Hour), End: now.Add(-time.Hour), Calendar: "Home", Path: file("ended.ics")},
-		{
-			UID: "standup", Summary: "Standup", Start: now.Add(10 * time.Minute), End: now.Add(25 * time.Minute), Calendar: "Work", Location: "Room 4",
-			Description: "Agenda\nJoin: https://meet.google.com/abc-defg-hij.", Path: file("standup.ics"),
-			Attendees: []calendar.Attendee{{Name: "Ann Lee", Addr: "ann@example.org"}, {Addr: "bob@example.org"}},
-		},
-		{UID: "dentist", Summary: "Dentist", Start: now.Add(50 * time.Hour), End: now.Add(51 * time.Hour), Calendar: "Home", Location: "Main St 1", Path: file("dentist.ics")},
-		{UID: "far", Summary: "Conference", Start: now.Add(10 * 24 * time.Hour), End: now.Add(11 * 24 * time.Hour), Calendar: "Work", Path: file("far.ics")},
+// calendarFixture is an event that ended, a call about to start, one later in
+// the week without a call, and one past the agenda, as of now.
+func calendarFixture(now time.Time) *fakeCalendar {
+	standup := fakeEventAt(2, "standup", "Standup", "work", "Room 4", now.Add(10*time.Minute), now.Add(25*time.Minute))
+	standup.Call = calendarapi.Call{URL: "https://meet.google.com/abc-defg-hij", Service: "Google Meet"}
+	standup.description = "Agenda\nJoin: https://meet.google.com/abc-defg-hij."
+	standup.guests = []calendarapi.Guest{{Person: calendarapi.Person{Name: "Ann Lee", Address: "ann@example.org"}}, {Person: calendarapi.Person{Address: "bob@example.org"}}}
+	return &fakeCalendar{events: []fakeEvent{
+		fakeEventAt(1, "ended", "Breakfast", "home", "", now.Add(-2*time.Hour), now.Add(-time.Hour)), standup,
+		fakeEventAt(3, "dentist", "Dentist", "home", "Main St 1", now.Add(50*time.Hour), now.Add(51*time.Hour)),
+		fakeEventAt(4, "far", "Conference", "work", "", now.Add(10*24*time.Hour), now.Add(11*24*time.Hour)),
 	}}
 }
 
@@ -74,9 +90,9 @@ func calendarNow(t *testing.T) time.Time {
 
 func TestTheCalendarListsTheComingDaysEventsByTitleLocationAndAttendee(t *testing.T) {
 	now := calendarNow(t)
-	cal := calendarFixture(t, now)
+	cal := calendarFixture(now)
 	s := &sink{}
-	e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return now }))
+	e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return now }, unlisted(t)))
 	e.SetQuery("standup", 1)
 	untilHas(t, s, "Standup")
 	row := rowTitled(t, s.last(), "Standup").Entry
@@ -102,8 +118,8 @@ func TestTheCalendarListsTheComingDaysEventsByTitleLocationAndAttendee(t *testin
 		t.Errorf("an event past the agenda listed: %q", titles(s.last()))
 	}
 	from, until := cal.asked[0][0], cal.asked[0][1]
-	if from.Location() != time.UTC || !from.Equal(time.Date(2026, 12, 14, 0, 0, 0, 0, berlin(t))) || until.Sub(from) != agendaDays*24*time.Hour {
-		t.Errorf("asked from %v until %v, want local midnight as an instant in UTC and %d days", from, until, agendaDays)
+	if !from.Equal(time.Date(2026, 12, 14, 0, 0, 0, 0, berlin(t))) || until.Sub(from) != agendaDays*24*time.Hour {
+		t.Errorf("asked from %v until %v, want local midnight and %d days", from, until, agendaDays)
 	}
 }
 
@@ -119,17 +135,17 @@ func untilCalendarRow(t *testing.T, s *sink, q string) {
 func TestACallAboutToStartIsSuggestedBeforeAnythingIsTyped(t *testing.T) {
 	now := calendarNow(t)
 	s := &sink{}
-	start(t, s, nil, NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now }))
+	start(t, s, nil, NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t)))
 	until(t, s, "#"+SectionCalendar.Title(), "Standup")
 }
 
 func TestACallIsNotSuggestedLongBeforeOrAfterItStarts(t *testing.T) {
 	for _, at := range []time.Duration{-time.Hour, 20 * time.Minute} {
 		now := calendarNow(t)
-		cal := calendarFixture(t, now)
+		cal := calendarFixture(now)
 		later := now.Add(at + 10*time.Minute)
 		s := &sink{}
-		e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return later }))
+		e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return later }, unlisted(t)))
 		e.SetQuery("", 1)
 		waittest.Until(t, func() bool { return s.last().QuerySeq == 1 }, "a frame")
 		if rows := s.last().Rows; len(rows) != 0 {
@@ -138,18 +154,18 @@ func TestACallIsNotSuggestedLongBeforeOrAfterItStarts(t *testing.T) {
 	}
 }
 
-func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
+func TestAnEventsActionsJoinCopyAndWrite(t *testing.T) {
 	now := calendarNow(t)
-	cal := calendarFixture(t, now)
+	cal := calendarFixture(now)
 	ran := &spawned{}
 	f := newFakeMail(t)
 	var toasts []string
 	m := mailOf(f, &toasts)
-	p := NewCalendar(cal, ran.env(), &m, func() time.Time { return now })
+	p := NewCalendar(cal, ran.env(), &m, func() time.Time { return now }, unlisted(t))
 	standup := eventRow(t, p, "Standup")
 	actions := p.Actions(standup)
 	join := shelllocale.T("calendar-event-join", i18n.Str("service", "Google Meet"))
-	want := []string{join, shelllocale.T("calendar-event-copy-link"), shelllocale.T("calendar-event-open-in-app"), shelllocale.T("launcher-action-email-attendees")}
+	want := []string{join, shelllocale.T("calendar-event-copy-link"), shelllocale.T("launcher-action-email-attendees")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -157,20 +173,19 @@ func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
 	if o, ok := actions[1].Run(context.Background()).(Copy); !ok || o.Text != "https://meet.google.com/abc-defg-hij" {
 		t.Errorf("copy link %#v", o)
 	}
-	closes(t, actions[2].Run(context.Background()))
-	if !slices.Equal(ran.opened, []string{"https://meet.google.com/abc-defg-hij", cal.events[1].Path}) {
+	if !slices.Equal(ran.opened, []string{"https://meet.google.com/abc-defg-hij"}) {
 		t.Errorf("opened %q", ran.opened)
 	}
-	runEnding(t, actions[3].Run(context.Background()))
+	runEnding(t, actions[2].Run(context.Background()))
 	if got := f.noted(); !slices.Equal(got, []string{`compose ["Ann Lee <ann@example.org>" "bob@example.org"] [] tok`}) {
 		t.Errorf("mail %q", got)
 	}
 }
 
-func TestAnEventWithoutACallOrMailOpensInTheCalendarApp(t *testing.T) {
+func TestAnEventWithoutACallOrMailOffersNothing(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now })
-	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{shelllocale.T("calendar-event-open-in-app")}) {
+	p := NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t))
+	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); len(got) != 0 {
 		t.Errorf("actions %q", got)
 	}
 	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, shelllocale.T("launcher-action-email-attendees")) {
@@ -180,16 +195,14 @@ func TestAnEventWithoutACallOrMailOpensInTheCalendarApp(t *testing.T) {
 
 func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 	now := calendarNow(t)
-	cal := calendarFixture(t, now)
+	cal := calendarFixture(now)
 	ran := &spawned{}
-	p := NewCalendar(cal, ran.env(), nil, func() time.Time { return now })
+	p := NewCalendar(cal, ran.env(), nil, func() time.Time { return now }, unlisted(t))
 	standup := eventRow(t, p, "Standup")
-	if err := os.Remove(cal.events[1].Path); err != nil {
-		t.Fatal(err)
-	}
+	cal.events = slices.Delete(cal.events, 1, 2)
 	for _, a := range p.Actions(standup) {
 		o, ok := a.Run(context.Background()).(Failed)
-		if !ok || o.Summary != shelllocale.T("launcher-calendar-event-gone", i18n.Str("event", "Standup")) || !errors.Is(o.Err, os.ErrNotExist) {
+		if !ok || o.Summary != shelllocale.T("launcher-calendar-event-gone", i18n.Str("event", "Standup")) || !errors.Is(o.Err, calendarapi.ErrNoSuchEntry) {
 			t.Errorf("%s on a deleted event: %#v", a.Title, o)
 		}
 	}
@@ -200,7 +213,7 @@ func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 
 func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now })
+	p := NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t))
 	agendaRow := eventRow(t, p, shelllocale.T("launcher-calendar-agenda"))
 	if agendaRow.Subtitle != shelllocale.T("launcher-calendar-agenda-count", i18n.Int("count", 2)) {
 		t.Errorf("subtitle %q", agendaRow.Subtitle)
@@ -216,11 +229,25 @@ func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 
 func TestAnEmptyAgendaSaysSo(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(&fakeCalendar{}, Env{}, nil, func() time.Time { return now })
+	p := NewCalendar(&fakeCalendar{}, Env{}, nil, func() time.Time { return now }, unlisted(t))
 	o, ok := p.Actions(eventRow(t, p, shelllocale.T("launcher-calendar-agenda")))[0].Run(context.Background()).(Stay)
 	if !ok || o.Message != shelllocale.T("launcher-calendar-agenda-empty") {
 		t.Errorf("an empty agenda: %#v", o)
 	}
+}
+
+func TestEventsThatCannotBeListedAreReported(t *testing.T) {
+	var failed error
+	p := NewCalendar(&fakeCalendar{err: errors.New("no calendar")}, Env{}, nil, time.Now, func(err error) { failed = err })
+	p.Load(t.Context(), func([]Entry) { t.Error("rows were published") })
+	if failed == nil {
+		t.Error("nothing was reported")
+	}
+}
+
+// unlisted fails the test for events that could not be listed.
+func unlisted(t *testing.T) func(error) {
+	return func(err error) { t.Errorf("the events were not listed: %v", err) }
 }
 
 // eventRow is the row p publishes titled title.

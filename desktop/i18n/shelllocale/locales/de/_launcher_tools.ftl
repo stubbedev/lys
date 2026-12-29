@@ -43,6 +43,7 @@ launcher-timer-kind-stopwatch = Stoppuhr
 launcher-timer-left = Noch { $time }
 launcher-timer-running-for = Läuft seit { $time }
 launcher-timer-reminds-at = Um { $time }
+launcher-reminder-not-added = Die Erinnerung wurde nicht hinzugefügt
 launcher-timer-gone = Der Timer läuft nicht mehr
 launcher-action-stop-stopwatch = Anhalten
 launcher-action-cancel-timer = Abbrechen

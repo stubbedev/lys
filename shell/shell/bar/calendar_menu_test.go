@@ -2,11 +2,11 @@ package bar
 
 import (
 	"errors"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -17,19 +17,22 @@ import (
 
 const calendarCallLink = "https://meet.jit.si/Team"
 
+// callAndReview is a call and an event without one.
+func callAndReview() []calendarapi.Occurrence {
+	events := standupAndReview()
+	events[0].Call = calendarapi.Call{URL: calendarCallLink, Service: "Jitsi Meet"}
+	return events
+}
+
 type calendarCommandsView struct {
 	*calendarView
-	dir                    string
 	opened, copied, toasts []string
 }
 
 func openCalendarCommands(t *testing.T, openErr, copyErr error) *calendarCommandsView {
 	t.Helper()
-	dir, store := calendarOf(t, map[string]string{
-		"standup.ics": icsEventAt("standup", "Standup", calendarCallLink, "20270310T090000", "20270310T091500"),
-		"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
-	})
-	c := &calendarCommandsView{dir: dir}
+	_, store := calendarOf(t, callAndReview()...)
+	c := &calendarCommandsView{}
 	ctx := calendarContext(t, store)
 	ctx.OpenTarget = func(target, _ string) error {
 		c.opened = append(c.opened, target)
@@ -78,23 +81,18 @@ func (c *calendarCommandsView) choose(t *testing.T, items []widget.MenuItem, lab
 
 func TestAnEventsContextMenuOffersWhatAppliesToIt(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
-	join, copyLink, open := shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), shelllocale.T("calendar-event-copy-link"), shelllocale.T("calendar-event-open-in-app")
+	want := []string{shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), shelllocale.T("calendar-event-copy-link")}
 	rows := c.eventButtons()
-	if len(rows) != 2 {
-		t.Fatalf("%d event rows, want the call and the review", len(rows))
+	if len(rows) != 1 {
+		t.Fatalf("%d events offer something, want the call alone", len(rows))
 	}
-	for name, tc := range map[string]struct {
-		open func(t *testing.T) []widget.MenuItem
-		want []string
-	}{
-		"a right click on the call":   {func(t *testing.T) []widget.MenuItem { return c.rightClick(t, rows[0]) }, []string{join, copyLink, open}},
-		"the Menu key on the call":    {func(t *testing.T) []widget.MenuItem { return c.menuKey(t, rows[0]) }, []string{join, copyLink, open}},
-		"a right click on the review": {func(t *testing.T) []widget.MenuItem { return c.rightClick(t, rows[1]) }, []string{open}},
-		"the Menu key on the review":  {func(t *testing.T) []widget.MenuItem { return c.menuKey(t, rows[1]) }, []string{open}},
+	for name, open := range map[string]func(t *testing.T) []widget.MenuItem{
+		"a right click": func(t *testing.T) []widget.MenuItem { return c.rightClick(t, rows[0]) },
+		"the Menu key":  func(t *testing.T) []widget.MenuItem { return c.menuKey(t, rows[0]) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := menutest.Labels(tc.open(t)); !slices.Equal(got, tc.want) {
-				t.Errorf("the menu offers %q, want %q", got, tc.want)
+			if got := menutest.Labels(open(t)); !slices.Equal(got, want) {
+				t.Errorf("the menu offers %q, want %q", got, want)
 			}
 		})
 	}
@@ -109,11 +107,10 @@ func TestAnEventsMenuEntriesRunTheirCommands(t *testing.T) {
 	call := c.rightClick(t, rows[0])
 	c.choose(t, call, shelllocale.T("calendar-event-copy-link"))
 	c.choose(t, call, shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")))
-	c.choose(t, c.rightClick(t, rows[1]), shelllocale.T("calendar-event-open-in-app"))
 	if !slices.Equal(c.copied, []string{calendarCallLink}) {
 		t.Errorf("copied %q, want the call's link", c.copied)
 	}
-	if want := []string{calendarCallLink, filepath.Join(c.dir, "review.ics")}; !slices.Equal(c.opened, want) {
+	if want := []string{calendarCallLink}; !slices.Equal(c.opened, want) {
 		t.Errorf("opened %q, want %q", c.opened, want)
 	}
 	if len(c.toasts) != 0 {
@@ -121,12 +118,12 @@ func TestAnEventsMenuEntriesRunTheirCommands(t *testing.T) {
 	}
 }
 
-func TestClickingAnEventOpensItInTheCalendarApp(t *testing.T) {
+func TestClickingACallJoinsIt(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
 	rows := c.eventButtons()
 	c.rightClick(t, rows[0])
 	doOnLoopOf(c.ctx, func() { clickCenter(&widget.Router{Root: c}, rows[0], evdev.BTNLeft) })
-	if want := []string{filepath.Join(c.dir, "standup.ics")}; !slices.Equal(c.opened, want) {
+	if want := []string{calendarCallLink}; !slices.Equal(c.opened, want) {
 		t.Errorf("a click opened %q, want %q", c.opened, want)
 	}
 }
@@ -135,7 +132,7 @@ func TestAnEventCommandThatFailsSaysWhy(t *testing.T) {
 	c := openCalendarCommands(t, errors.New("no handler"), errors.New("no clipboard"))
 	call := c.rightClick(t, c.eventButtons()[0])
 	c.choose(t, call, shelllocale.T("calendar-event-copy-link"))
-	c.choose(t, call, shelllocale.T("calendar-event-open-in-app"))
+	c.choose(t, call, shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")))
 	if want := []string{shelllocale.T("dropdown-calendar-copy-failed"), shelllocale.T("dropdown-calendar-open-failed")}; !slices.Equal(c.toasts, want) {
 		t.Errorf("toasts %q, want %q", c.toasts, want)
 	}

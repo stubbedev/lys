@@ -1082,7 +1082,7 @@ func TestAServerThatTellsGuestsIsLeftToIt(t *testing.T) {
 func TestAFolderIsACalendar(t *testing.T) {
 	dir := t.TempDir()
 	changed := make(chan struct{}, 1000)
-	s := calendartest.New(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), signals{changed})
+	s := calendartest.New(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), signals{changed: changed})
 	if _, err := s.AddCalendar(t.Context(), calendarapi.NewCalendar{Kind: calendarapi.Folder, Place: filepath.Join(dir, "none")}); err == nil {
 		t.Error("a folder that is not there was added")
 	}
@@ -1125,9 +1125,9 @@ func TestAFolderIsACalendar(t *testing.T) {
 	until(1, 1)
 }
 
-type signals struct{ changed chan struct{} }
+type signals struct {
+	calendartest.Silent
+	changed chan struct{}
+}
 
-func (s signals) Entries([]calendarapi.CalendarID)   { s.changed <- struct{}{} }
-func (signals) Calendars([]calendarapi.Calendar)     {}
-func (signals) Reminders(calendarapi.RemindersEvent) {}
-func (signals) Settled([]int64)                      {}
+func (s signals) Entries([]calendarapi.CalendarID) { s.changed <- struct{}{} }

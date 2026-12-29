@@ -31,8 +31,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/brightness"
-	"github.com/stubbedev/lys/shell/service/calendar"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -120,9 +120,9 @@ type ModuleContext struct {
 	// Region is the session locale's units and clock, which settings
 	// left to follow the region take.
 	Region region.Prefs
-	// Calendar holds the vdir calendars the calendar dropdown and the
-	// clock read; nil in headless construction.
-	Calendar *calendar.Store
+	// Calendar is the events the calendar dropdown and the clock show; nil
+	// without a session bus.
+	Calendar *agenda.Agenda
 	// UserUnits is the session's systemd user manager, nil without a
 	// session bus.
 	UserUnits *userunits.Client

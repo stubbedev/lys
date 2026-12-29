@@ -138,7 +138,6 @@
       "accounts/internal/locale",
       "accounts/oauth",
       "accounts/provider",
-      "desktop/mime",
       "desktop/opener",
       "desktop/spawn",
       "lib/buildinfo",
@@ -249,6 +248,7 @@
   "accounts/internal/access": {
     "imports": [
       "accounts/accountsapi",
+      "calendar/calendarapi",
       "ctl/identity",
       "desktop/settingspage",
       "lib/buspeer",
@@ -385,6 +385,407 @@
     ],
     "testExternal": [
       "net/url",
+      "testing"
+    ]
+  },
+  "calendar/calendarapi": {
+    "imports": [
+      "lib/dbusx",
+      "lib/ical",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "calendar/calendarbus": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/service",
+      "lib/dbusx",
+      "lib/ical",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "reflect",
+      "slices",
+      "testing"
+    ]
+  },
+  "calendar/calendartest": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/calendarbus",
+      "calendar/digest",
+      "calendar/service",
+      "calendar/store",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/itemsync/itemsynctest",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "net/http",
+      "path/filepath",
+      "testing",
+      "time"
+    ]
+  },
+  "calendar/cmd/lys-calendar": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
+      "calendar/calendarapi",
+      "calendar/calendarbus",
+      "calendar/digest",
+      "calendar/internal/adopt",
+      "calendar/internal/announce",
+      "calendar/internal/letter",
+      "calendar/internal/locale",
+      "calendar/internal/online",
+      "calendar/service",
+      "calendar/store",
+      "desktop/config",
+      "desktop/identity",
+      "desktop/opener",
+      "desktop/tzdb",
+      "lib/buildinfo",
+      "lib/dbusx",
+      "lib/desktopnotify",
+      "lib/ical",
+      "lib/wallclock",
+      "lib/xdg",
+      "mail/mailapi"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "io/fs",
+      "log",
+      "net",
+      "net/http",
+      "os",
+      "os/signal",
+      "path/filepath",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "calendar/digest": {
+    "imports": [
+      "lib/ical"
+    ],
+    "external": [
+      "iter",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing"
+    ]
+  },
+  "calendar/internal/adopt": {
+    "imports": [
+      "calendar/calendarapi",
+      "desktop/config",
+      "desktop/styling",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "calendar/service",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "strings",
+      "testing"
+    ]
+  },
+  "calendar/internal/announce": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/internal/locale",
+      "calendar/service",
+      "desktop/i18n",
+      "lib/desktopnotify"
+    ],
+    "external": [
+      "context",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "calendar/internal/letter": {
+    "imports": [
+      "calendar/internal/locale",
+      "calendar/meeting",
+      "calendar/service",
+      "desktop/i18n",
+      "lib/ical",
+      "lib/intconv",
+      "lib/mediatype",
+      "lib/memfd",
+      "lib/third_party/godbus",
+      "mail/mailapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "os",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "io",
+      "testing"
+    ]
+  },
+  "calendar/internal/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs",
+      "time"
+    ],
+    "embeds": [
+      "calendar/internal/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "calendar/internal/online": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
+      "calendar/calendarapi",
+      "calendar/service",
+      "calendar/source",
+      "lib/dav",
+      "lib/ical"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "io",
+      "net/http",
+      "net/url",
+      "sync"
+    ],
+    "testImports": [
+      "lib/dav/davtest",
+      "lib/itemsync/itemsynctest"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "testing"
+    ]
+  },
+  "calendar/meeting": {
+    "imports": [
+      "calendar/calendarapi",
+      "lib/urischeme"
+    ],
+    "external": [
+      "net/url",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "calendar/quickadd": {
+    "imports": [
+      "calendar/calendarapi",
+      "lib/ical"
+    ],
+    "external": [
+      "golang.org/x/text/unicode/norm",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "calendar/service": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/digest",
+      "calendar/meeting",
+      "calendar/quickadd",
+      "calendar/source",
+      "calendar/store",
+      "lib/backoff",
+      "lib/dbusx",
+      "lib/hexcolor",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/mediatype"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "maps",
+      "math",
+      "net/http",
+      "slices",
+      "strconv",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "lib/itemsync/itemsynctest"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "strings",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "calendar/source": {
+    "imports": [
+      "calendar/calendarapi",
+      "lib/atomicfile",
+      "lib/dav",
+      "lib/dav/davsync",
+      "lib/hexcolor",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/fsd",
+      "io",
+      "io/fs",
+      "net/http",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/backoff",
+      "lib/dav/davtest",
+      "lib/itemsync/itemsynctest"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "testing"
+    ]
+  },
+  "calendar/store": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/digest",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/itemsync/sqlstore",
+      "lib/sqlitedb"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "log",
+      "strings",
+      "sync/atomic",
+      "time"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "slices",
+      "strconv",
       "testing"
     ]
   },
@@ -1009,6 +1410,7 @@
       "ctl/ops/session",
       "ctl/ops/shell",
       "ctl/ops/system",
+      "ctl/ops/todo",
       "ctl/ops/tray",
       "ctl/ops/vault",
       "ctl/ops/vpn",
@@ -1252,38 +1654,40 @@
   },
   "ctl/ops/calendar": {
     "imports": [
+      "calendar/calendarapi",
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/calendars",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/launch",
       "ctl/ops/internal/named",
-      "desktop/identity",
+      "lib/ical",
       "lib/third_party/godbus",
-      "lib/wallclock",
-      "shell/service/calendaripc"
+      "lib/wallclock"
     ],
     "external": [
+      "cmp",
       "context",
       "iter",
-      "path/filepath",
       "slices",
       "strconv",
       "strings",
       "time"
     ],
     "testImports": [
+      "calendar/calendartest",
+      "calendar/service",
       "ctl/cli/clitest",
       "ctl/ops/opstest",
-      "desktop/feed",
       "desktop/opener/openertest",
       "lib/dbustest",
-      "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
       "errors",
+      "fmt",
       "testing"
     ]
   },
@@ -1649,6 +2053,21 @@
       "slices",
       "strconv",
       "strings"
+    ]
+  },
+  "ctl/ops/internal/calendars": {
+    "imports": [
+      "calendar/calendarapi",
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "desktop/i18n"
+    ],
+    "external": [
+      "slices",
+      "strings",
+      "time"
     ]
   },
   "ctl/ops/internal/changed": {
@@ -2270,6 +2689,37 @@
       "reflect",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "ctl/ops/todo": {
+    "imports": [
+      "calendar/calendarapi",
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/calendars",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "iter",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "calendar/calendartest",
+      "calendar/service",
+      "ctl/cli/clitest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "testing"
     ]
   },
   "ctl/ops/tray": {
@@ -8150,7 +8600,9 @@
     ],
     "external": [
       "cmp",
+      "crypto/sha256",
       "encoding/binary",
+      "encoding/hex",
       "errors",
       "fmt",
       "iter",
@@ -18118,7 +18570,6 @@
       "shell/service/baripc",
       "shell/service/brightness",
       "shell/service/brightnessipc",
-      "shell/service/calendaripc",
       "shell/service/clipboardipc",
       "shell/service/dialogqueueipc",
       "shell/service/filechooseripc",
@@ -18877,6 +19328,33 @@
       "testing"
     ]
   },
+  "shell/service/agenda": {
+    "imports": [
+      "calendar/calendarapi",
+      "desktop/feed",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "desktop/resources/symbolic",
+      "lib/ical",
+      "shell/internal/clock"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/fakeclock",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "testing",
+      "testing/synctest"
+    ]
+  },
   "shell/service/appenergy": {
     "imports": [
       "lib/procstat",
@@ -19150,67 +19628,6 @@
       "log",
       "math",
       "sync",
-      "time"
-    ],
-    "testImports": [
-      "lib/testhome"
-    ],
-    "testExternal": [
-      "testing"
-    ]
-  },
-  "shell/service/calendar": {
-    "imports": [
-      "desktop/feed",
-      "desktop/i18n",
-      "desktop/i18n/shelllocale",
-      "desktop/resources/symbolic",
-      "lib/ical",
-      "lib/third_party/godbus",
-      "lib/urischeme",
-      "shell/internal/clock",
-      "shell/service/calendaripc"
-    ],
-    "external": [
-      "cmp",
-      "errors",
-      "fmt",
-      "github.com/stubbedev/fsd",
-      "io",
-      "iter",
-      "log",
-      "maps",
-      "net/url",
-      "os",
-      "path/filepath",
-      "slices",
-      "strings",
-      "sync",
-      "time"
-    ],
-    "testImports": [
-      "desktop/fakeclock",
-      "lib/dbustest",
-      "lib/logtest",
-      "lib/shellbus/shellbustest",
-      "lib/waittest"
-    ],
-    "testExternal": [
-      "testing",
-      "time/tzdata"
-    ]
-  },
-  "shell/service/calendaripc": {
-    "imports": [
-      "lib/dbusx",
-      "lib/shellbus",
-      "lib/third_party/godbus"
-    ],
-    "external": [
-      "context",
-      "errors",
-      "fmt",
-      "log",
       "time"
     ],
     "testImports": [
@@ -20024,6 +20441,7 @@
   },
   "shell/service/launcher/search": {
     "imports": [
+      "calendar/calendarapi",
       "desktop/colorformat",
       "desktop/config",
       "desktop/daytime",
@@ -20055,6 +20473,7 @@
       "lib/intconv",
       "lib/kernfs",
       "lib/livedb",
+      "lib/logutil",
       "lib/mediatype",
       "lib/peercred",
       "lib/recentfiles",
@@ -20072,8 +20491,8 @@
       "secrets/client",
       "secrets/vault",
       "shell/internal/clock",
+      "shell/service/agenda",
       "shell/service/brightnessipc",
-      "shell/service/calendar",
       "shell/service/contacts",
       "shell/service/contentindex",
       "shell/service/dialogqueueipc",
@@ -21166,26 +21585,17 @@
       "desktop/feed",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
-      "lib/atomicfile",
       "lib/wallclock",
       "shell/internal/clock"
     ],
     "external": [
       "cmp",
-      "encoding/json",
-      "errors",
-      "fmt",
-      "io/fs",
-      "log",
-      "os",
-      "path/filepath",
       "slices",
       "sync",
       "time"
     ],
     "testImports": [
       "desktop/fakeclock",
-      "desktop/identity",
       "lib/testhome"
     ],
     "testExternal": [
@@ -21523,6 +21933,7 @@
   },
   "shell/shell/bar": {
     "imports": [
+      "calendar/calendarapi",
       "ctl/dial",
       "ctl/identity",
       "ctl/ops",
@@ -21646,6 +22057,7 @@
       "shell/internal/ipp",
       "shell/internal/portal",
       "shell/internal/walltimer",
+      "shell/service/agenda",
       "shell/service/appenergy",
       "shell/service/appnap",
       "shell/service/automount",
@@ -21655,7 +22067,6 @@
       "shell/service/batterysource",
       "shell/service/brightness",
       "shell/service/brightnessipc",
-      "shell/service/calendar",
       "shell/service/chargestate",
       "shell/service/clipboardipc",
       "shell/service/contacts",
@@ -21795,6 +22206,7 @@
       "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",
+      "lib/ical",
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/pulse/native",
@@ -21818,7 +22230,6 @@
       "shell/internal/keytest",
       "shell/internal/notifytest",
       "shell/internal/polltest",
-      "shell/service/calendaripc",
       "shell/service/recorder/recordertest",
       "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",

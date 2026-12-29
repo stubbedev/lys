@@ -119,5 +119,9 @@ func migrations() []sqlitedb.Migration {
 		failure TEXT NOT NULL DEFAULT ''
 	) STRICT;
 	CREATE INDEX letters_by_due ON letters (due, id);
-	CREATE INDEX letters_failed ON letters (id) WHERE failure != '';`}}
+	CREATE INDEX letters_failed ON letters (id) WHERE failure != '';
+
+	CREATE TABLE adopted (
+		folder TEXT PRIMARY KEY
+	) STRICT, WITHOUT ROWID;`}}
 }

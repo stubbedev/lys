@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendarbus"
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/calendar/service"
@@ -42,6 +43,14 @@ func (Rules) Merge(_, _, _ itemsync.Content) (itemsync.Content, bool) {
 }
 
 func (Rules) Copy(c itemsync.Content, _ itemsync.ID) itemsync.Content { return c }
+
+// Silent is a service.Signals that tells nobody.
+type Silent struct{}
+
+func (Silent) Entries([]calendarapi.CalendarID)     {}
+func (Silent) Calendars([]calendarapi.Calendar)     {}
+func (Silent) Reminders(calendarapi.RemindersEvent) {}
+func (Silent) Settled([]int64)                      {}
 
 type noMail struct{}
 

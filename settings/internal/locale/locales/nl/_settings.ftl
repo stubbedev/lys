@@ -1263,10 +1263,7 @@ settings-section-colorpicker = Kleurkiezer
 settings-section-instant-replay = Direct terugkijken
     .description = De laatste seconden van het scherm klaarhouden om op te slaan
 
-settings-section-calendars = Agenda's
     .description = Agenda's waarvan de klok de afspraken toont
-settings-calendar-path = Map
-settings-calendar-color = Kleur
 settings-nav-background-apps = Achtergrond-apps
 settings-page-background-apps = Achtergrond-apps
 settings-nav-workspaces = Werkbladen

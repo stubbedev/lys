@@ -26,3 +26,4 @@ calendar-join = Join
 calendar-snooze = In 10 minutes
 calendar-done = Done
 calendar-dismiss = Dismiss
+calendar-reminder = Reminder

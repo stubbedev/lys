@@ -3,8 +3,10 @@ package config
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/lazy"
 )
 
@@ -68,6 +70,7 @@ var removedKeys = lazy.Value[map[string][]removedKey]{Make: func() map[string][]
 			{"capture-screen-icon", microphoneIsItsOwnModule, "modules.microphone.capture-screen-icon"},
 			{"capture-color", microphoneIsItsOwnModule, "modules.microphone.capture-color"},
 		},
+		ClockPath:         {{formerCalendars, "the calendars moved to lys-calendar, which adds these folders as it starts", "delete modules.clock.calendars; lysctl calendar add adds a calendar"}},
 		"modules.cpu":     {{"thresholds", sharedThresholds, "thresholds.cpu"}},
 		"modules.ram":     {{"thresholds", sharedThresholds, "thresholds.ram"}},
 		"modules.storage": {{"thresholds", sharedThresholds, "thresholds.storage"}},
@@ -132,4 +135,23 @@ func (r *removedKey) diagnostic(path string) Diagnostic {
 // else.
 func (r *removedKey) setError(path string) error {
 	return fmt.Errorf("config: %s is no longer read: %s (%s)", path, r.reason, r.hint)
+}
+
+// RemovedValue is what the files in dir still set at path, a key that is no
+// longer read, for the program that the setting moved to: runtime.yaml's value
+// before the config file's, false for none. It writes nothing.
+func RemovedValue(dir, path string) (any, bool, error) {
+	overrides, err := readOverlay(RuntimeOverlayPath(filepath.Join(dir, configfile.Main)))
+	if err != nil {
+		return nil, false, err
+	}
+	if v, ok := PathValue(overrides.tree, path); ok {
+		return v, true, nil
+	}
+	tree, err := readExistingTree(DiscoverMain(dir))
+	if err != nil {
+		return nil, false, err
+	}
+	v, ok := PathValue(tree, path)
+	return v, ok, nil
 }

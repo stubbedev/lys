@@ -1276,10 +1276,7 @@ settings-section-colorpicker = Pipette
 settings-section-instant-replay = Relecture instantanée
     .description = Garder les dernières secondes de l'écran prêtes à être enregistrées
 
-settings-section-calendars = Calendriers
     .description = Calendriers dont l'agenda de l'horloge affiche les événements
-settings-calendar-path = Dossier
-settings-calendar-color = Couleur
 settings-nav-background-apps = Applications en arrière-plan
 settings-page-background-apps = Applications en arrière-plan
 settings-nav-workspaces = Espaces de travail

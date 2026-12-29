@@ -64,5 +64,3 @@ enum-week-start-friday = Vrijdag
 enum-week-start-saturday = Zaterdag
 enum-week-start-sunday = Zondag
 
-settings-modules-clock-calendars = Agenda's
-    .description = vdir-mappen met .ics-bestanden (vdirsyncer, khal) waarvan het agenda-uitklapmenu de afspraken toont

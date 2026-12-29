@@ -107,7 +107,7 @@ func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec
 					}
 					return check(named)
 				},
-				identity: &identityField{key: itemNameKey, label: nameKey, fill: true, unique: true, editor: func(k *kit, s valuePlace) identityControl {
+				identity: &identityField{key: itemNameKey, label: nameKey, unique: true, editor: func(k *kit, s valuePlace) identityControl {
 					return newLiveText(k, slotOf[string](s), locale.T().Get(nameKey))
 				}},
 				fields: b.fields,

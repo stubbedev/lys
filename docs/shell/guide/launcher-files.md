@@ -189,15 +189,7 @@ Set the CardDAV password on the **Launcher Modes** page of Settings; it is kept 
 
 Type words of an event, a place or a person to find it in the coming week, or **Agenda** to see the whole week. A call about to start is suggested before you type.
 
-Name the calendars, as folders of `.ics` files such as vdirsyncer and khal keep. The clock's dropdown shows them too:
-
-```yaml
-modules:
-  clock:
-    calendars:
-      - {path: ~/.local/share/calendars/work, color: blue}
-      - {path: ~/.local/share/calendars/home}
-```
+The events are those of [Calendar](/calendar/), which the clock's dropdown shows too.
 
 On an event:
 
@@ -205,7 +197,6 @@ On an event:
 | --- | --- |
 | **Join on Google Meet** (or Microsoft Teams, Zoom, Jitsi Meet) | Opens the call |
 | **Copy Link** | Copies the call's link |
-| **Open in Calendar App** | Opens the event's file |
 | **Email Attendees** | Writes to them, when [Mail](/mail/) runs |
 
 `lysctl calendar join` opens the call that is on or comes next, which makes a good key.
@@ -213,6 +204,5 @@ On an event:
 ::: details Details
 - A call is suggested from 15 minutes before it starts until 5 minutes after.
 - Repeated events, exceptions and time zones are followed, and times are shown in yours.
-- A calendar is named by its `displayname` file, else by its folder.
 - The link is the first one found in the location, the event's URL or the description: `meet.google.com/…`, `teams.microsoft.com/l/meetup-join/…`, `teams.microsoft.com/meet/…`, `teams.live.com/meet/…`, `*.zoom.us/j/…` (`/my/`, `/w/`, and `zoomgov.com`) and `meet.jit.si/…`.
 :::

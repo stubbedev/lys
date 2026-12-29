@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/calendar/internal/locale"
-	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -21,11 +21,6 @@ import (
 func TestMain(m *testing.M) { testhome.Run(m) }
 
 var now = time.Date(2026, 6, 5, 9, 0, 0, 0, time.UTC)
-
-type quiet struct{ service.Signals }
-
-func (quiet) Reminders(calendarapi.RemindersEvent) {}
-func (quiet) Settled([]int64)                      {}
 
 // desk is the user, who presses key on what asks, or nothing for "", and all
 // that a press led to.
@@ -76,7 +71,7 @@ func (d *desk) SetDone(_ context.Context, keys []calendarapi.Key, done bool) (ca
 
 func (d *desk) announcer(ctx context.Context) *Announcer {
 	return &Announcer{
-		Signals: quiet{}, Life: ctx, Ask: d, Does: d, T: locale.T,
+		Signals: calendartest.Silent{}, Life: ctx, Ask: d, Does: d, T: locale.T,
 		Open:   func(uri, token string) error { d.note("open %s %s", uri, token); return nil },
 		Now:    func() time.Time { return now },
 		Zone:   func() (*time.Location, error) { return time.UTC, nil },

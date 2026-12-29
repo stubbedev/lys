@@ -26,3 +26,4 @@ calendar-join = Entrar
 calendar-snooze = Em 10 minutos
 calendar-done = Concluído
 calendar-dismiss = Dispensar
+calendar-reminder = Lembrete

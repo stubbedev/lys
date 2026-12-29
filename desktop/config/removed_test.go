@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 )
@@ -208,6 +209,39 @@ func TestSettingARemovedKeySaysWhereItsSettingWent(t *testing.T) {
 			}
 			if got := svc.Config().Dashboard.IconOverride; got != tc.icon {
 				t.Errorf("icon %q, want %q", got, tc.icon)
+			}
+		})
+	}
+}
+
+func TestTheProgramASettingMovedToReadsWhatIsStillSet(t *testing.T) {
+	const main, overlay = "modules:\n  clock:\n    calendars:\n      - {path: ~/work, color: blue}\n", "modules:\n  clock:\n    calendars:\n      - {path: /own}\n"
+	for name, c := range map[string]struct{ main, overlay, want string }{
+		"the config file":   {main: main, want: "~/work"},
+		"an override of it": {main: main, overlay: overlay, want: "/own"},
+		"an override alone": {overlay: overlay, want: "/own"},
+		"another key":       {main: "modules:\n  clock:\n    format: \"%H\"\n"},
+		"no configuration":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for file, text := range map[string]string{"config.yaml": c.main, "runtime.yaml": c.overlay} {
+				if text != "" {
+					writeFile(t, dir, file, text)
+				}
+			}
+			v, ok, err := RemovedValue(dir, FormerCalendarsPath)
+			if err != nil || ok != (c.want != "") {
+				t.Fatalf("%v, %v, %v", v, ok, err)
+			}
+			if !ok {
+				if left, err := os.ReadDir(dir); err != nil || c.main == "" && len(left) != 0 {
+					t.Errorf("reading wrote %v, %v", left, err)
+				}
+				return
+			}
+			if path, _ := PathValue(v.([]any)[0], "path"); path != c.want {
+				t.Errorf("the path is %v, want %s", path, c.want)
 			}
 		})
 	}

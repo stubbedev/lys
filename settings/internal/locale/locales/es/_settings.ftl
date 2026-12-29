@@ -1274,10 +1274,7 @@ settings-section-colorpicker = Selector de color
 settings-section-instant-replay = Repetición instantánea
     .description = Mantener los últimos segundos de la pantalla listos para guardar
 
-settings-section-calendars = Calendarios
     .description = Calendarios cuyos eventos muestra la agenda del reloj
-settings-calendar-path = Carpeta
-settings-calendar-color = Color
 settings-nav-background-apps = Apps en segundo plano
 settings-page-background-apps = Apps en segundo plano
 settings-nav-workspaces = Áreas de trabajo

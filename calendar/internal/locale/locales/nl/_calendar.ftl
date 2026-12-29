@@ -26,3 +26,4 @@ calendar-join = Deelnemen
 calendar-snooze = Over 10 minuten
 calendar-done = Gereed
 calendar-dismiss = Sluiten
+calendar-reminder = Herinnering

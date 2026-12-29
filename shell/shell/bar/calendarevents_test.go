@@ -1,63 +1,101 @@
 package bar
 
 import (
-	"os"
-	"path/filepath"
+	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func icsEvent(uid, summary, start, end string) string {
-	return icsEventAt(uid, summary, "Room 2", start, end)
+// calendarEvents is what lys-calendar has, as the bar asks it.
+type calendarEvents struct {
+	mu     sync.Mutex
+	events []calendarapi.Occurrence
+	ticks  chan struct{}
 }
 
-func icsEventAt(uid, summary, location, start, end string) string {
-	return "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nSUMMARY:" + summary + "\r\nLOCATION:" + location + "\r\nDTSTART:" + start + "\r\nDTEND:" + end + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+func (c *calendarEvents) Occurrences(_ context.Context, from, to time.Time) ([]calendarapi.Occurrence, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(c.events), func(o calendarapi.Occurrence) bool {
+		return !ical.Overlaps(o.Start.In(time.Local), o.End.In(time.Local), from, to)
+	}), nil
 }
 
-func calendarFixture(t *testing.T) (string, *calendar.Store) {
-	t.Helper()
-	return calendarOf(t, map[string]string{
-		"standup.ics": icsEvent("standup", "Standup", "20270310T090000", "20270310T091500"),
-		"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
-		"offsite.ics": icsEvent("offsite", "Offsite", "20270322", "20270324"),
-	})
+func (c *calendarEvents) Changes(context.Context) (<-chan struct{}, func() error, error) {
+	return c.ticks, func() error { return nil }, nil
 }
 
-func calendarOf(t *testing.T, files map[string]string) (string, *calendar.Store) {
-	t.Helper()
-	dir := t.TempDir()
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+func (c *calendarEvents) set(events ...calendarapi.Occurrence) {
+	c.mu.Lock()
+	c.events = events
+	c.mu.Unlock()
+	c.ticks <- struct{}{}
+}
+
+// eventOn is an event of March 2027, in Room 2 from start to end, its times of
+// day.
+func eventOn(summary string, day int, start, end time.Duration) calendarapi.Occurrence {
+	midnight := time.Date(2027, time.March, day, 0, 0, 0, 0, time.Local)
+	return calendarapi.Occurrence{
+		UID: summary, Summary: summary, Location: "Room 2", Color: "#3584e4",
+		Start: calendarapi.At(midnight.Add(start)), End: calendarapi.At(midnight.Add(end)),
 	}
-	store := calendar.NewStore(fakeclock.New(), time.Local)
-	t.Cleanup(store.Close)
-	if err := store.Configure([]calendar.Source{{Dir: dir, Color: "var(--accent)"}}); err != nil {
-		t.Fatal(err)
-	}
-	return dir, store
 }
 
-func calendarViewWith(t *testing.T, store *calendar.Store) *calendarView {
+func standupAndReview() []calendarapi.Occurrence {
+	return []calendarapi.Occurrence{
+		eventOn("Standup", 10, 9*time.Hour, 9*time.Hour+15*time.Minute),
+		eventOn("Review", 10, 14*time.Hour, 15*time.Hour),
+	}
+}
+
+func calendarFixture(t *testing.T) (*calendarEvents, *agenda.Agenda) {
+	t.Helper()
+	offsite := eventOn("Offsite", 22, 0, 0)
+	offsite.Start = calendarapi.DayOf(time.Date(2027, time.March, 22, 0, 0, 0, 0, time.UTC))
+	offsite.End = calendarapi.DayOf(time.Date(2027, time.March, 24, 0, 0, 0, 0, time.UTC))
+	return calendarOf(t, append(standupAndReview(), offsite)...)
+}
+
+// calendarOf is an agenda of events that has read March 2027.
+func calendarOf(t *testing.T, events ...calendarapi.Occurrence) (*calendarEvents, *agenda.Agenda) {
+	t.Helper()
+	source := &calendarEvents{events: events, ticks: make(chan struct{})}
+	a := agenda.Follow(source, fakeWallAt(time.Date(2027, time.March, 1, 0, 0, 0, 0, time.Local)), func(err error) { t.Error(err) })
+	t.Cleanup(a.Close)
+	awaitAgenda(t, a)
+	return source, a
+}
+
+func awaitAgenda(t *testing.T, a *agenda.Agenda) {
+	t.Helper()
+	changes, stop := a.Changes()
+	defer stop()
+	for !a.Available() {
+		waittest.For(t, changes, "the events")
+	}
+}
+
+func calendarViewWith(t *testing.T, store *agenda.Agenda) *calendarView {
 	t.Helper()
 	return openView(t, calendarContext(t, store), calendarDropdown).(*calendarView)
 }
 
-func calendarContext(t *testing.T, store *calendar.Store) ModuleContext {
+func calendarContext(t *testing.T, store *agenda.Agenda) ModuleContext {
 	t.Helper()
 	cfg := config.Defaults()
 	cfg.Clock.Format = mustStrftimeFormat(t, "%H:%M")
@@ -70,7 +108,7 @@ func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {
 	_, store := calendarFixture(t)
 	v := calendarViewWith(t, store)
 	if !widget.IsVisible(v.agenda) {
-		t.Fatal("the agenda is hidden with a calendar configured")
+		t.Fatal("the agenda is hidden with a calendar service")
 	}
 	doOnLoopOf(v.ctx, func() { v.cal.ShowMonth(widget.Date{Year: 2027, Month: time.March, Day: 1}) })
 	var marked []int
@@ -108,31 +146,27 @@ func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {
 	}
 }
 
-func TestCalendarDropdownFollowsAnEditedFile(t *testing.T) {
-	dir, store := calendarFixture(t)
+func TestCalendarDropdownFollowsAChange(t *testing.T) {
+	source, store := calendarFixture(t)
 	changes, stop := store.Changes()
 	defer stop()
 	v := calendarViewWith(t, store)
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10}) })
-	if err := os.WriteFile(filepath.Join(dir, "review.ics"), []byte(icsEvent("review", "Retro", "20270310T140000", "20270310T150000")), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	source.set(eventOn("Retro", 10, 14*time.Hour, 15*time.Hour))
 	for !slices.Contains(treetest.Labels(v.agenda), "Retro") {
-		waittest.For(t, changes, "a change to the edited calendar")
+		waittest.For(t, changes, "a change of the events")
 		doOnLoopOf(v.ctx, v.refreshEvents)
 	}
 }
 
-func TestCalendarDropdownWithoutCalendarsShowsNoAgenda(t *testing.T) {
-	store := calendar.NewStore(fakeclock.New(), time.Local)
-	t.Cleanup(store.Close)
-	v := calendarViewWith(t, store)
+func TestCalendarDropdownWithoutACalendarServiceShowsNoAgenda(t *testing.T) {
+	v := calendarViewWith(t, nil)
 	if widget.IsVisible(v.agenda) || widget.IsVisible(v.agendaRule) {
-		t.Error("an agenda shows without any calendar configured")
+		t.Error("an agenda shows without a calendar service")
 	}
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10}) })
 	if v.cal.Detail(widget.Date{Year: 2027, Month: time.March, Day: 10}) != "" {
-		t.Error("a day has a detail without calendars")
+		t.Error("a day has a detail without a calendar service")
 	}
 }
 
@@ -237,14 +271,5 @@ func TestTheAgendaTimeCarriesTheShellLanguagesPeriod(t *testing.T) {
 	}
 	if got, want := clockText(at, clock12h, clockNamesIn(t, "en-US")), "3:07 PM"; got != want {
 		t.Errorf("English 12-hour agenda time = %q, want %q", got, want)
-	}
-}
-
-func TestACalendarUnderTildeIsReadUnderTheHomeItIsGiven(t *testing.T) {
-	cfg := config.DefaultsClock()
-	cfg.Calendars = []config.CalendarSource{{Path: "~/cal"}, {Path: "/srv/cal"}, {Path: "~other/cal"}}
-	got := calendarSources(cfg, "/home/u")
-	if got[0].Dir != "/home/u/cal" || got[1].Dir != "/srv/cal" || got[2].Dir != "~other/cal" {
-		t.Errorf("sources %+v, want ~ as /home/u and the rest as written", got)
 	}
 }

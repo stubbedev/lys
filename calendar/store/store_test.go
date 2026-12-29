@@ -594,6 +594,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"letters that failed", lettersFailedSQL, []any{5}, []string{"letters USING INDEX letters_failed"}},
 		{"letters again", lettersNowSQL, []any{1}, []string{"letters USING INDEX letters_failed"}},
 		{"letters untold", lettersUntoldSQL, []any{"[1]"}, []string{"letters USING INTEGER PRIMARY KEY"}},
+		{"an adopted folder", adoptedSQL, []any{"/work"}, []string{"adopted USING PRIMARY KEY (folder=?)"}},
 		{"a calendar", calendarRowSQL, []any{"work"}, []string{"calendars USING COVERING INDEX calendars_by_key"}},
 	} {
 		plan := explain(t, s.db.Write, tt.query, tt.args...)
@@ -634,10 +635,20 @@ func TestAStoreOpensAsItWasLeft(t *testing.T) {
 		if err := s.AddCalendar(ctx, Calendar{ID: "work"}); err == nil {
 			t.Error("two calendars have one ID")
 		}
+		for range 2 {
+			if err := s.SetAdopted(ctx, "/work"); err != nil {
+				t.Fatal(err)
+			}
+		}
 	})
 	reopened(func(ctx context.Context, s *Store) {
 		if all, err := s.Calendars(ctx); err != nil || len(all) != 1 || all[0].Look.Name != "Work" {
 			t.Errorf("there are %v, %v", all, err)
+		}
+		for folder, want := range map[string]bool{"/work": true, "/home": false} {
+			if got, err := s.Adopted(ctx, folder); err != nil || got != want {
+				t.Errorf("%s was adopted: %v, %v, want %v", folder, got, err, want)
+			}
 		}
 	})
 }

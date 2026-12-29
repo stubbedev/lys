@@ -24,12 +24,15 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendarbus"
 	"github.com/stubbedev/lys/calendar/digest"
+	"github.com/stubbedev/lys/calendar/internal/adopt"
 	"github.com/stubbedev/lys/calendar/internal/announce"
 	"github.com/stubbedev/lys/calendar/internal/letter"
 	"github.com/stubbedev/lys/calendar/internal/locale"
 	"github.com/stubbedev/lys/calendar/internal/online"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/store"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/buildinfo"
@@ -136,6 +139,28 @@ func zone() (*time.Location, error) {
 	return z, nil
 }
 
+// takeOver adds the calendars and reminders the shell kept before.
+func takeOver(ctx context.Context, s *service.Service, db *store.Store) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	a := adopt.Adopter{To: s, Marks: db, Home: home, Now: time.Now, Untitled: locale.T().Get("calendar-reminder")}
+	var errs []error
+	if dir, ok := xdg.OS.DataDir(identity.Name); ok {
+		errs = append(errs, a.Reminders(ctx, filepath.Join(dir, "reminders.json")))
+	}
+	dir, err := config.Dir(os.Getenv)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	folders, there, err := config.RemovedValue(dir, config.FormerCalendarsPath)
+	if there {
+		err = a.Folders(ctx, folders)
+	}
+	return errors.Join(append(errs, err)...)
+}
+
 func run(path string) (err error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -184,6 +209,9 @@ func run(path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, s.Close()) }()
+	if err := takeOver(ctx, s, db); err != nil {
+		report(err)
+	}
 	release, err := calendarbus.Serve(conn, s)
 	if err != nil {
 		return err

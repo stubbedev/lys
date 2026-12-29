@@ -177,7 +177,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	header.AddClass(look.header)
 	if id := c.spec.identity; id != nil {
 		cd.identity = id.editor(c.k, c.fieldSlot(i, id.key))
-		header.Append(grid.row(formLabel(id.label), cd.identity.widget(), id.fill), true)
+		header.Append(grid.row(formLabel(id.label), cd.identity.widget(), true), true)
 	} else {
 		if c.spec.icon != nil {
 			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[i]), c.k.px(appIconPx))

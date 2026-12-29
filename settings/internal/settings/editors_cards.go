@@ -35,7 +35,6 @@ type cardField struct {
 type identityField struct {
 	key, label string
 	editor     func(k *kit, s valuePlace) identityControl
-	fill       bool
 	unique     bool
 }
 

@@ -1273,10 +1273,7 @@ settings-section-colorpicker = Color Picker
 settings-section-instant-replay = Instant Replay
     .description = Keep the last seconds of the screen ready to save
 
-settings-section-calendars = Calendars
     .description = Calendars whose events the clock's agenda shows
-settings-calendar-path = Folder
-settings-calendar-color = Color
 settings-nav-background-apps = Background Apps
 settings-page-background-apps = Background Apps
 settings-nav-workspaces = Workspaces

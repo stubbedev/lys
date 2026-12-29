@@ -64,7 +64,7 @@ func (f itemForm[T]) field(key string) cardField {
 
 func (f itemForm[T]) identity(key string) *identityField {
 	f.meta(key)
-	return &identityField{key: key, label: f.label(key), fill: true, editor: func(k *kit, s valuePlace) identityControl {
+	return &identityField{key: key, label: f.label(key), editor: func(k *kit, s valuePlace) identityControl {
 		return newLiveText(k, slotOf[string](f.shown(s, key)), "")
 	}}
 }

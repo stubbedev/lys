@@ -11,7 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
-	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/chargestate"
 )
 
@@ -80,7 +80,7 @@ func closeCharge(monitor *chargestate.Monitor, stop func()) func() {
 
 // departure is the start of the next event away from the desk, zero
 // when none is ahead.
-func departure(store *calendar.Store, now time.Time) time.Time {
+func departure(store *agenda.Agenda, now time.Time) time.Time {
 	o, ok := store.NextAway(now)
 	if !ok {
 		return time.Time{}

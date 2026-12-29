@@ -43,6 +43,7 @@ launcher-timer-kind-stopwatch = Cronómetro
 launcher-timer-left = Quedan { $time }
 launcher-timer-running-for = En marcha desde hace { $time }
 launcher-timer-reminds-at = A las { $time }
+launcher-reminder-not-added = No se añadió el recordatorio
 launcher-timer-gone = El temporizador ya no está en marcha
 launcher-action-stop-stopwatch = Detener
 launcher-action-cancel-timer = Cancelar

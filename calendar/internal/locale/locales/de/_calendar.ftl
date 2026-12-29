@@ -26,3 +26,4 @@ calendar-join = Teilnehmen
 calendar-snooze = In 10 Minuten
 calendar-done = Erledigt
 calendar-dismiss = Verwerfen
+calendar-reminder = Erinnerung

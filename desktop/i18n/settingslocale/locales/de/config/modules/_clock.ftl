@@ -69,5 +69,3 @@ enum-week-start-friday = Freitag
 enum-week-start-saturday = Samstag
 enum-week-start-sunday = Sonntag
 
-settings-modules-clock-calendars = Kalender
-    .description = vdir-Ordner mit .ics-Dateien (vdirsyncer, khal), deren Termine das Kalender-Dropdown anzeigt

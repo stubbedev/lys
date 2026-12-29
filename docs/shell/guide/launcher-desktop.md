@@ -178,9 +178,9 @@ The [`focus`](/shell/config/modules/focus) module shows the minutes left in the 
 | `remind 45m stretch` | Reminds you in 45 minutes |
 | `remind tomorrow 9:00 call bank` | Also `today`, or a weekday, as `fri` |
 
-A reminder has **Done** and **Snooze**, which asks again after ten minutes. Type two letters to see what is running, and **Cancel** (`Ctrl+Backspace`) to stop it.
+A reminder is a [todo](/calendar/#todos) with an alarm, so it is on your list too. Its notification has **Done** and **Snooze**, which asks again after ten minutes. Type two letters to see what is running, and **Cancel** (`Ctrl+Backspace`) to stop it.
 
-Reminders survive a restart, and fire on time after the machine slept. Timers and stopwatches last as long as the shell runs.
+Reminders survive a restart. One that came due while the machine slept or was off is shown at once. Timers and stopwatches last as long as the shell runs.
 
 ## User services
 

@@ -350,15 +350,6 @@ Border placement for bar buttons.
 | `"right"` | Border on right edge only. |
 | `"all"` | Border on all edges. |
 
-## CalendarSource {#calendar-source}
-
-A vdir calendar: a directory of iCalendar files, one event per file.
-
-| Field | Description |
-|---|---|
-| `path` | Directory of .ics files; a leading `~/` is the home directory. |
-| `color` | Color of the calendar's events in the dropdown's agenda. |
-
 ## CavaDirection {#cava-direction}
 
 Bar growth direction relative to the bar's attached screen edge.
@@ -1063,7 +1054,7 @@ A source of rows in the search panel.
 | `"screenshot-text"` | From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed. |
 | `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
-| `"calendar"` | The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed. |
+| `"calendar"` | The calendars of lys-calendar: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"weather"` | `weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests. |
 | `"world-clock"` | `time` shows the zones the world clock's format names. |

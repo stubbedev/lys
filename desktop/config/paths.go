@@ -11,3 +11,13 @@ const (
 	RecorderWebcamXPath = "modules.recorder.webcam-x"
 	RecorderWebcamYPath = "modules.recorder.webcam-y"
 )
+
+// ClockPath is the settings of the clock.
+const ClockPath = "modules.clock"
+
+const formerCalendars = "calendars"
+
+// FormerCalendarsPath held the calendars the shell read itself. It is
+// removed, and lys-calendar reads what is still set there with
+// RemovedValue.
+const FormerCalendarsPath = ClockPath + "." + formerCalendars

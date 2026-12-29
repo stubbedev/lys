@@ -460,7 +460,7 @@ const (
 	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
 	SearchMail LauncherSearchProvider = "mail"
-	// The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed.
+	// The calendars of lys-calendar: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed.
 	SearchCalendar LauncherSearchProvider = "calendar"
 	// Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.
 	SearchCalculator LauncherSearchProvider = "calculator"

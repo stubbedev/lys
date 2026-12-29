@@ -64,5 +64,3 @@ enum-week-start-friday = Sexta-feira
 enum-week-start-saturday = Sábado
 enum-week-start-sunday = Domingo
 
-settings-modules-clock-calendars = Calendários
-    .description = Pastas vdir de ficheiros .ics (vdirsyncer, khal) cujos eventos o menu pendente do calendário mostra

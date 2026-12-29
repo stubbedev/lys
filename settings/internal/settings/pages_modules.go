@@ -261,12 +261,11 @@ func brightnessPage(*config.Config) pageSpec {
 
 // clockPage is pages/modules/clock.
 func clockPage(*config.Config) pageSpec {
-	const m = "modules.clock"
+	const m = config.ClockPath
 	return barItemPage(config.ModuleClock, pageSpec{navKey: "settings-nav-clock", icon: symbolic.Clock, header: "settings-page-clock"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
 			{title: "settings-section-dropdown", rows: []rowSpec{field(m + ".dropdown-show-seconds")}},
-			{title: "settings-section-calendars", rows: []rowSpec{field(m+".calendars", calendarList)}},
 		},
 		icons: iconPerState(m + ".icon-name"),
 	})

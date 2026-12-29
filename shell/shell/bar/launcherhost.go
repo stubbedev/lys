@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -146,7 +147,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: func() []string { return fileops.SystemDirs(ui.home, mounttable.CurrentUser()) }},
-		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
+		timers: timers.New(ui.clock, desktopNotifier{}), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 		notes:       newLauncherNotes(xdg.Env(ctx.Getenv), ui.clock.Now, noteWindowDeps{app: application, after: deps.After, font: font}),
 		scriptLines: search.NewScriptLines(),
 		languages:   newLanguageShelves(xdg.Env(ctx.Getenv), ui.home, ui.clock), translation: &http.Client{},
@@ -160,6 +161,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
+		extras.calendars = calendarapi.NewClient(sh.session)
 		extras.aiSecrets = client.NewKeychain(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
@@ -304,8 +306,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Drives = launcherDrives{client: ctx.Drives, proc: kernfs.Proc, mtp: ctx.MTP}
 		}
 		d.Trash = extras.trash
-		if ctx.Calendar != nil && ctx.Calendar.Configured() {
-			d.Calendar = ctx.Calendar
+		if ctx.Calendar != nil && ctx.Calendar.Available() {
+			d.Calendar, d.Reminders = extras.calendars, extras.calendars
 		}
 		d.SwitchUser, d.Machine = extras.switchUser, extras.machine
 		d.WorldZones = func() []*time.Location { return worldClockZones(cfg.WorldClock.Format, extras.now()) }
@@ -371,6 +373,8 @@ type panelExtras struct {
 	public         search.PublicAddresses
 	trash          search.Trash
 	timers         *timers.Service
+	// calendars is lys-calendar, asked only where there is a session bus.
+	calendars      calendarapi.Client
 	calculations   search.CalculatorHistory
 	notes          *launcherNotes
 	switchUser     func(ctx context.Context) error

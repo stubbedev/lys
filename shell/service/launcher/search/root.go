@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/settingspage"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/contentindex"
@@ -107,9 +108,10 @@ type Deps struct {
 	Drives Drives
 	// Trash is the user's trash; nil offers no Empty Trash.
 	Trash Trash
-	// Timers runs the timers, stopwatches and reminders; nil offers
-	// none.
+	// Timers runs the timers and stopwatches; nil offers none.
 	Timers Timers
+	// Reminders keeps the reminders; nil offers none.
+	Reminders Reminders
 	// Spellers are the spelling dictionaries; nil offers no spelling.
 	Spellers Spellers
 	// Definitions are the offline dictionaries; nil offers no
@@ -279,7 +281,10 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchTranslate, NewTranslateAnswer(d.Translator))
 	}
 	if has(config.SearchTimers) && d.Timers != nil {
-		r.add(config.SearchTimers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
+		r.add(config.SearchTimers, NewTimerAnswer(d.Timers), NewRunningTimers(d.Timers, d.Now))
+	}
+	if has(config.SearchTimers) && d.Reminders != nil {
+		r.add(config.SearchTimers, NewReminderAnswer(d.Reminders, d.Now), NewComingReminders(d.Reminders, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
 		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env, d.NoteWindows))
@@ -306,7 +311,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchMail, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
 	}
 	if has(config.SearchCalendar) && d.Calendar != nil {
-		r.add(config.SearchCalendar, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now))
+		r.add(config.SearchCalendar, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchContacts) && d.Contacts != nil {
 		r.add(config.SearchContacts, NewContacts(d.Contacts, d.Mail, d.Env)...)

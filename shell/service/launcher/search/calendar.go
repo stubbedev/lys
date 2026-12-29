@@ -1,28 +1,28 @@
 package search
 
 import (
+	"cmp"
 	"context"
-	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
-	"github.com/stubbedev/lys/calendar/meeting"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
-	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
-// CalendarEvents is the configured calendars' events, recurrences and
-// zones expanded as the bar's calendar dropdown reads them
-// (*calendar.Store).
+// CalendarEvents is lys-calendar's events (calendarapi.Client).
 type CalendarEvents interface {
-	Between(from, until time.Time) []calendar.Occurrence
+	Occurrences(ctx context.Context, from, to time.Time) ([]calendarapi.Occurrence, error)
+	Details(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Details, error)
+	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 }
 
 const (
@@ -36,63 +36,110 @@ const (
 )
 
 var (
-	iconCalendar launcher.Icon = launcher.IconName(calendar.EventIcon)
-	iconMeeting  launcher.Icon = launcher.IconName(calendar.MeetingIcon)
+	iconCalendar launcher.Icon = launcher.IconName(agenda.EventIcon)
+	iconCall     launcher.Icon = launcher.IconName(agenda.CallIcon)
 )
 
 // CalendarSource offers the calendars' events from two typed letters,
 // searched by title, location, calendar and attendees, and an Agenda row
 // listing the coming days'. A call about to start is suggested on an
-// empty query. It reads the events once as the panel opens.
+// empty query. It asks for the events once as the panel opens.
 type CalendarSource struct {
 	events CalendarEvents
 	env    Env
 	// mail writes to an event's attendees; nil offers no Email
 	// Attendees.
-	mail *Mail
-	now  func() time.Time
+	mail   *Mail
+	now    func() time.Time
+	failed func(error)
 }
 
-// NewCalendar offers events, as of now, opened through env and written
-// to through mail (nil: no mail).
-func NewCalendar(events CalendarEvents, env Env, mail *Mail, now func() time.Time) *CalendarSource {
-	return &CalendarSource{events: events, env: env, mail: mail, now: now}
+// NewCalendar offers events, as of now, their calls opened through env and
+// their attendees written to through mail (nil: no mail); what cannot be
+// listed goes to failed.
+func NewCalendar(events CalendarEvents, env Env, mail *Mail, now func() time.Time, failed func(error)) *CalendarSource {
+	return &CalendarSource{events: events, env: env, mail: mail, now: now, failed: failed}
 }
 
 // Spec implements Provider.
 func (*CalendarSource) Spec() Spec { return Spec{Section: SectionCalendar, MinQuery: 2} }
 
-// Immediate implements Immediate: the store holds the events in memory.
-func (*CalendarSource) Immediate() {}
-
-// calendarEvent is an event row's data: the occurrence, its join link
-// when it has one, and whether it is a call about to start.
+// calendarEvent is an event row's data: the event, its calendar's name, what
+// else it says, and whether it is a call about to start.
 type calendarEvent struct {
-	calendar.Occurrence
-	link      calendarapi.Call
-	hasLink   bool
-	suggested bool
+	agenda.Event
+	calendar    string
+	description string
+	guests      []calendarapi.Guest
+	suggested   bool
 }
 
-// agenda is the Agenda row's data: the events it lists.
-type agenda struct{ events []Entry }
+func (ev calendarEvent) hasCall() bool { return ev.Call.URL != "" }
+
+// comingEvents is the Agenda row's data: the events it lists.
+type comingEvents struct{ events []Entry }
 
 // Load implements Loader: the Agenda row, then each event of the coming
-// days that has not ended, compared as instants and shown in the zone
-// now is in.
-func (c *CalendarSource) Load(_ context.Context, publish func([]Entry)) {
+// days that has not ended, shown in the zone now is in.
+func (c *CalendarSource) Load(ctx context.Context, publish func([]Entry)) {
 	now := c.now()
-	y, m, d := now.Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
-	listed := c.events.Between(today.UTC(), today.AddDate(0, 0, agendaDays).UTC())
-	events := make([]Entry, 0, len(listed))
-	for _, o := range listed {
-		if !o.AllDay && !o.End.After(now) {
-			continue
+	coming, err := c.coming(ctx, now)
+	if err != nil {
+		if ctx.Err() == nil {
+			c.failed(err)
 		}
-		events = append(events, c.eventEntry(o, now))
+		return
+	}
+	events := make([]Entry, len(coming))
+	for i, ev := range coming {
+		events[i] = eventEntry(ev, now)
 	}
 	publish(append([]Entry{agendaEntry(events)}, events...))
+}
+
+// coming is the events of the coming days that have not ended, by day.
+func (c *CalendarSource) coming(ctx context.Context, now time.Time) ([]calendarEvent, error) {
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	listed, err := c.events.Occurrences(ctx, today, today.AddDate(0, 0, agendaDays))
+	if err != nil {
+		return nil, err
+	}
+	calendars, err := c.events.Calendars(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[calendarapi.CalendarID]string, len(calendars))
+	for _, cal := range calendars {
+		names[cal.ID] = cal.Look.Name
+	}
+	events := make([]calendarEvent, 0, len(listed))
+	keys := make([]calendarapi.Key, 0, len(listed))
+	for _, o := range listed[:min(len(listed), calendarapi.MaxKeys)] {
+		e := agenda.EventOf(o, now.Location())
+		if !e.AllDay && !e.End.After(now) {
+			continue
+		}
+		ev := calendarEvent{Event: e, calendar: names[o.Calendar]}
+		ev.suggested = ev.hasCall() && !e.AllDay && !now.Before(e.Start.Add(-meetingLead)) && now.Before(e.Start.Add(meetingGrace))
+		events, keys = append(events, ev), append(keys, o.Key)
+	}
+	details, err := c.events.Details(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	said := make(map[calendarapi.Key]calendarapi.Event, len(details))
+	for _, d := range details {
+		said[d.Key] = d.Event
+	}
+	for i := range events {
+		event := said[events[i].Key]
+		events[i].description, events[i].guests = event.Description, event.Guests
+	}
+	slices.SortStableFunc(events, func(a, b calendarEvent) int {
+		return cmp.Or(cmp.Compare(civilDays(now, a.Start), civilDays(now, b.Start)), agenda.Compare(a.Event, b.Event))
+	})
+	return events, nil
 }
 
 // agendaEntry is the Agenda row over events.
@@ -104,7 +151,7 @@ func agendaEntry(events []Entry) Entry {
 	}
 	e := Entry{
 		ID: "calendar:agenda", Learn: "calendar:agenda", Title: shelllocale.T("launcher-calendar-agenda"), Subtitle: subtitle,
-		Keywords: "agenda calendar events today schedule meetings upcoming", Icon: iconCalendar, Data: agenda{events: events},
+		Keywords: "agenda calendar events today schedule meetings upcoming", Icon: iconCalendar, Data: comingEvents{events: events},
 	}
 	if len(lines) > 0 {
 		e.Preview = launcher.Preview{Text: strings.Join(lines, "\n\n")}
@@ -112,42 +159,41 @@ func agendaEntry(events []Entry) Entry {
 	return e
 }
 
-// eventEntry is o's row as of now.
-func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry {
-	ev := calendarEvent{Occurrence: o}
-	ev.link = meeting.Of(o.Location, o.URL, o.Description)
-	ev.hasLink = ev.link.URL != ""
-	ev.suggested = ev.hasLink && !o.AllDay && !now.Before(o.Start.Add(-meetingLead)) && now.Before(o.Start.Add(meetingGrace))
-	when := eventWhen(o, now)
+// guestName is what a guest is called.
+func guestName(g calendarapi.Guest) string { return cmp.Or(g.Person.Name, g.Person.Address) }
+
+// eventEntry is ev's row as of now.
+func eventEntry(ev calendarEvent, now time.Time) Entry {
+	when := eventWhen(ev.Event, now)
 	var keywords strings.Builder
-	keywords.WriteString(o.Location)
+	keywords.WriteString(ev.Location)
 	keywords.WriteString(" ")
-	keywords.WriteString(o.Calendar)
-	for _, a := range o.Attendees {
+	keywords.WriteString(ev.calendar)
+	for _, g := range ev.guests {
 		keywords.WriteString(" ")
-		keywords.WriteString(a.Name)
+		keywords.WriteString(g.Person.Name)
 		keywords.WriteString(" ")
-		keywords.WriteString(a.Addr)
+		keywords.WriteString(g.Person.Address)
 	}
 	icon := iconCalendar
-	if ev.hasLink {
-		icon = iconMeeting
+	if ev.hasCall() {
+		icon = iconCall
 	}
-	title := o.Summary
+	title := ev.Summary
 	if title == "" {
 		title = shelllocale.T("launcher-calendar-untitled")
 	}
 	return Entry{
-		ID: "calendar:" + o.UID + "@" + strconv.FormatInt(o.Start.Unix(), 10), Title: title, Subtitle: i18n.Detail(when, o.Calendar, o.Location),
+		ID: "calendar:" + ev.UID + "@" + strconv.FormatInt(ev.Start.Unix(), 10), Title: title, Subtitle: i18n.Detail(when, ev.calendar, ev.Location),
 		Keywords: keywords.String(), Icon: icon, Preview: eventPreview(ev, when), Data: ev,
 	}
 }
 
-// eventWhen is when o is, in now's zone: its day, as today or tomorrow
-// where it is, and its times or all day.
-func eventWhen(o calendar.Occurrence, now time.Time) string {
+// eventWhen is when e is: its day, as today or tomorrow where it is, and
+// its times or all day.
+func eventWhen(e agenda.Event, now time.Time) string {
 	loader := shelllocale.Desktop()
-	start, end := o.Start.In(now.Location()), o.End.In(now.Location())
+	start, end := e.Start, e.End
 	day := loader.Weekday(start)
 	switch days := civilDays(now, start); days {
 	case 0:
@@ -155,7 +201,7 @@ func eventWhen(o calendar.Occurrence, now time.Time) string {
 	case 1:
 		day = shelllocale.T("launcher-calendar-tomorrow")
 	}
-	if o.AllDay {
+	if e.AllDay {
 		return shelllocale.T("launcher-calendar-when-all-day", i18n.Str("day", day))
 	}
 	if !end.After(start) {
@@ -181,22 +227,15 @@ func eventPreview(ev calendarEvent, when string) launcher.Preview {
 			facts = append(facts, launcher.PreviewFact{Label: shelllocale.T(key), Value: value})
 		}
 	}
-	add("launcher-calendar-fact-calendar", ev.Calendar)
+	add("launcher-calendar-fact-calendar", ev.calendar)
 	add("launcher-calendar-fact-location", ev.Location)
-	if ev.hasLink {
-		add("launcher-calendar-fact-call", ev.link.Service)
+	add("launcher-calendar-fact-call", ev.Call.Service)
+	names := make([]string, len(ev.guests))
+	for i, g := range ev.guests {
+		names[i] = guestName(g)
 	}
-	if len(ev.Attendees) > 0 {
-		names := make([]string, len(ev.Attendees))
-		for i, a := range ev.Attendees {
-			names[i] = a.Addr
-			if a.Name != "" {
-				names[i] = a.Name
-			}
-		}
-		add("launcher-calendar-fact-attendees", strings.Join(names, ", "))
-	}
-	return launcher.Preview{Facts: facts, Text: ev.Description}
+	add("launcher-calendar-fact-attendees", strings.Join(names, ", "))
+	return launcher.Preview{Facts: facts, Text: ev.description}
 }
 
 // Suggests implements Suggester: a call about to start, or just started.
@@ -206,11 +245,10 @@ func (*CalendarSource) Suggests(e *Entry) bool {
 }
 
 // Actions implements Provider: Show Agenda on the Agenda row; on an
-// event Join and Copy Link when it has a call, Open in Calendar App, and
-// Email Attendees.
+// event Join and Copy Link when it has a call, and Email Attendees.
 func (c *CalendarSource) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
-	case agenda:
+	case comingEvents:
 		return []Action{c.showAgenda(d)}
 	case calendarEvent:
 		return c.eventActions(d)
@@ -219,9 +257,9 @@ func (c *CalendarSource) Actions(e Entry) []Action {
 }
 
 // showAgenda lists the agenda's events in a level of their own.
-func (c *CalendarSource) showAgenda(a agenda) Action {
+func (c *CalendarSource) showAgenda(a comingEvents) Action {
 	title := shelllocale.T("launcher-calendar-agenda")
-	return Action{Title: shelllocale.T("launcher-action-show-agenda"), Icon: calendar.EventIcon, Run: func(context.Context) Outcome {
+	return Action{Title: shelllocale.T("launcher-action-show-agenda"), Icon: agenda.EventIcon, Run: func(context.Context) Outcome {
 		if len(a.events) == 0 {
 			return Stay{Message: shelllocale.T("launcher-calendar-agenda-empty")}
 		}
@@ -244,42 +282,46 @@ func (l *agendaLevel) Load(_ context.Context, publish func([]Entry)) { publish(l
 
 func (l *agendaLevel) Actions(e Entry) []Action { return l.c.Actions(e) }
 
-// eventActions are ev's calendar.Commands, then Email Attendees.
+// eventActions are ev's agenda.Commands, then Email Attendees.
 func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
-	commands := calendar.Commands(ev.Occurrence)
+	commands := agenda.Commands(ev.Call)
 	out := make([]Action, 0, len(commands)+1)
 	for _, cmd := range commands {
-		out = append(out, held(ev, c.commandAction(cmd)))
+		out = append(out, c.held(ev, c.commandAction(cmd)))
 	}
-	if c.mail != nil && len(ev.Attendees) > 0 {
-		to := make([]string, len(ev.Attendees))
-		for i, a := range ev.Attendees {
-			to[i] = mailto.Format([]mailapi.Address{{Name: a.Name, Addr: a.Addr}})
+	if c.mail != nil && len(ev.guests) > 0 {
+		to := make([]string, len(ev.guests))
+		for i, g := range ev.guests {
+			to[i] = mailto.Format([]mailapi.Address{{Name: g.Person.Name, Addr: g.Person.Address}})
 		}
-		out = append(out, held(ev, composeAction(*c.mail, shelllocale.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
+		out = append(out, c.held(ev, composeAction(*c.mail, shelllocale.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
 	}
 	return out
 }
 
 // commandAction runs cmd: an open through the environment, a copy as
 // the session's outcome.
-func (c *CalendarSource) commandAction(cmd calendar.Command) Action {
+func (c *CalendarSource) commandAction(cmd agenda.Command) Action {
 	a := Action{Title: cmd.Label, Icon: cmd.Icon}
 	switch cmd.Effect {
-	case calendar.OpenTarget:
+	case agenda.OpenTarget:
 		a.Run = func(context.Context) Outcome { return c.env.open(cmd.Label, cmd.Target) }
-	case calendar.CopyTarget:
+	case agenda.CopyTarget:
 		a.Run = func(context.Context) Outcome { return Copy{Text: cmd.Target} }
 	}
 	return a
 }
 
-// held is a, run only while ev's file is still in its calendar: an event
-// deleted since it was listed says so and leaves the panel open.
-func held(ev calendarEvent, a Action) Action {
+// held is a, run only while ev is still in its calendar: one deleted since
+// it was listed says so and leaves the panel open.
+func (c *CalendarSource) held(ev calendarEvent, a Action) Action {
 	run := a.Run
 	a.Run = func(ctx context.Context) Outcome {
-		if _, err := os.Stat(ev.Path); err != nil {
+		there, err := c.events.Details(ctx, []calendarapi.Key{ev.Key})
+		if err == nil && len(there) == 0 {
+			err = calendarapi.ErrNoSuchEntry
+		}
+		if err != nil {
 			return Failed{Summary: shelllocale.T("launcher-calendar-event-gone", i18n.Str("event", ev.Summary)), Err: err}
 		}
 		return run(ctx)

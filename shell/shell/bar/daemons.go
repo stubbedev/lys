@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/service/calendar"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
 
@@ -18,9 +17,6 @@ func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, t
 		return func() {}
 	}
 	var down teardown
-	if ctx.Calendar != nil {
-		down.export(conn, "calendar", func(conn *dbus.Conn) (func(), error) { return calendar.ServeDaemon(conn, ctx.Calendar) })
-	}
 	// The bar's media service is the one the daemon serves, so `lys-shell
 	// media` and the module agree on the active player.
 	if media != nil {

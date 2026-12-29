@@ -18,7 +18,7 @@ Every interface is under the one name `dev.stubbe.lys.Shell1`, which the shell t
 
 ## The objects
 
-Each object is `/dev/stubbe/lys/<Name>` with the interface `dev.stubbe.lys.<Name>1`. Beside those described below there are `Calendar`, `FileChooser`, `MTP`, `PortalDialogs`, `Print`, `Recorder`, `Screenshot` and `SharePicker`.
+Each object is `/dev/stubbe/lys/<Name>` with the interface `dev.stubbe.lys.<Name>1`. Beside those described below there are `FileChooser`, `MTP`, `PortalDialogs`, `Print`, `Recorder`, `Screenshot` and `SharePicker`.
 
 ### Audio
 

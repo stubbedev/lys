@@ -69,5 +69,3 @@ enum-week-start-friday = Viernes
 enum-week-start-saturday = Sábado
 enum-week-start-sunday = Domingo
 
-settings-modules-clock-calendars = Calendarios
-    .description = Carpetas vdir de archivos .ics (vdirsyncer, khal) cuyos eventos muestra el desplegable del calendario

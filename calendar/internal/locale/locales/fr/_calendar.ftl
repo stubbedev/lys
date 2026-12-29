@@ -26,3 +26,4 @@ calendar-join = Rejoindre
 calendar-snooze = Dans 10 minutes
 calendar-done = Terminé
 calendar-dismiss = Ignorer
+calendar-reminder = Rappel

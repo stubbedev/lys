@@ -15,7 +15,6 @@ What the [launcher](/shell/guide/launcher) reads, keeps and sends, for the curio
 | The newest hundred calculator answers, once each | `$XDG_STATE_HOME/lys-shell/launcher-calculator-history.json` |
 | The saved window layout | `$XDG_STATE_HOME/lys-shell/layout.json` |
 | A Focus session | `$XDG_STATE_HOME/lys-shell/focus-session.json` |
-| Reminders | `$XDG_DATA_HOME/lys-shell/reminders.json` |
 | Notes | `$XDG_DATA_HOME/lys-shell/notes/` |
 | Pinned clipboard entries | `$XDG_DATA_HOME/lys-shell/clipboard-pinned/` |
 | AI chats | `$XDG_DATA_HOME/lys-shell/launcher-ai-chats/` |
