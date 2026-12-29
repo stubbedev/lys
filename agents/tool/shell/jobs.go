@@ -72,7 +72,7 @@ func (s *shell) jobsTool() tool.Tool {
 				s.mu.Lock()
 				one.told = true
 				s.mu.Unlock()
-				one.process.stop()
+				one.command.stop()
 				return s.read(one)
 			}},
 		}[args.Action]
@@ -125,7 +125,7 @@ func (s *shell) list() string {
 // read is what a job wrote since it was last read, and how it is.
 func (s *shell) read(j *job) string {
 	select {
-	case <-j.process.ended:
+	case <-j.command.Ended():
 		s.settle(j)
 	default:
 	}
@@ -145,7 +145,7 @@ func (s *shell) settle(j *job) {
 	defer s.mu.Unlock()
 	j.told = true
 	if j.Ended.IsZero() {
-		j.Ended, j.Exit = s.now().UTC(), j.process.exit
+		j.Ended, j.Exit = s.now().UTC(), j.command.Exit()
 	}
 }
 
@@ -168,7 +168,7 @@ func (s *shell) wait(ctx context.Context, one *job, most time.Duration) string {
 	for _, j := range running {
 		go func() {
 			select {
-			case <-j.process.ended:
+			case <-j.command.Ended():
 				first <- j
 			case <-ctx.Done():
 			}

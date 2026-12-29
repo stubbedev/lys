@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
+	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -43,7 +44,7 @@ func Kit(env xdg.Env, now func() time.Time) tool.Kit {
 
 type job struct {
 	agentsapi.Job
-	process *process
+	command *command
 	output  *output
 	// read is how much of the output the model has read.
 	read int64
@@ -106,7 +107,7 @@ func (s *shell) command() tool.Tool {
 		if from.dir != s.place.Root {
 			action = locale.Text("agents-run-in", command, i18n.Str("dir", files.Shown(s.place.Root, from.dir)))
 		}
-		claims := judge(args.Command, place{Bounds: s.bounds, dir: from.dir, path: variable(from.env, "PATH"), trusted: s.place.Trusted()})
+		claims := judge(args.Command, place{Bounds: s.bounds, dir: from.dir, path: process.Variable(from.env, "PATH"), trusted: s.place.Trusted()})
 		return tool.Plan{Action: action, Claims: claims, Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
 				return s.launch(args.Command, from)
@@ -128,7 +129,7 @@ func (s *shell) begin(command string, from state, live func(string)) (*job, erro
 	if err != nil {
 		return nil, err
 	}
-	return &job{Command: command, Started: s.now().UTC(), process: p, output: out}, nil
+	return &job{Command: command, Started: s.now().UTC(), command: p, output: out}, nil
 }
 
 func (s *shell) running() int {
@@ -158,11 +159,11 @@ func (s *shell) enlist(j *job) error {
 
 // watch tells of a job that ended, once.
 func (s *shell) watch(j *job) {
-	<-j.process.ended
+	<-j.command.Ended()
 	j.output.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	j.Ended, j.Exit = s.now().UTC(), j.process.exit
+	j.Ended, j.Exit = s.now().UTC(), j.command.Exit()
 	s.place.Host.JobChanged(j.Job)
 	if j.told || s.closed {
 		return
@@ -177,7 +178,7 @@ func (s *shell) watch(j *job) {
 }
 
 func endedWith(exit int) string {
-	if exit == noExit {
+	if exit == process.Signalled {
 		return "was ended by a signal"
 	}
 	return fmt.Sprintf("ended with exit status %d", exit)
@@ -189,7 +190,7 @@ func (s *shell) launch(command string, from state) (tool.Output, error) {
 		return tool.Output{}, err
 	}
 	if err := s.enlist(j); err != nil {
-		j.process.stop()
+		j.command.stop()
 		return tool.Output{}, err
 	}
 	return tool.Output{Text: fmt.Sprintf("It runs as %s. You are told when it ends.", j.ID), Detail: agentsapi.Detail{Job: j.ID}}, nil
@@ -203,15 +204,15 @@ func (s *shell) run(ctx context.Context, command string, from state, patience ti
 	timer := time.NewTimer(patience)
 	defer timer.Stop()
 	select {
-	case <-j.process.ended:
+	case <-j.command.Ended():
 	case <-ctx.Done():
-		j.process.stop()
+		j.command.stop()
 		text, _ := j.output.since(0)
 		j.output.close()
 		return tool.Output{Text: text}, context.Cause(ctx)
 	case <-timer.C:
 		if err := s.enlist(j); err != nil {
-			j.process.stop()
+			j.command.stop()
 			text, _ := j.output.since(0)
 			j.output.close()
 			return tool.Output{Text: text}, fmt.Errorf("it was ended after %v: %w", patience, err)
@@ -224,12 +225,12 @@ func (s *shell) run(ctx context.Context, command string, from state, patience ti
 	}
 	j.output.close()
 	text, _ := j.output.since(0)
-	exit := j.process.exit
+	exit := j.command.Exit()
 	var notes []string
 	if exit != 0 {
 		notes = append(notes, "[It "+endedWith(exit)+".]")
 	}
-	if left := j.process.left; left != nil {
+	if left := j.command.left; left != nil {
 		s.mu.Lock()
 		if left.dir != s.state.dir {
 			notes = append(notes, "[The directory is now "+left.dir+".]")
@@ -258,7 +259,7 @@ func (s *shell) Close() error {
 	s.mu.Unlock()
 	var all sync.WaitGroup
 	for _, j := range jobs {
-		all.Go(j.process.stop)
+		all.Go(j.command.stop)
 	}
 	all.Wait()
 	s.watched.Wait()
@@ -271,7 +272,7 @@ func (s *shell) Stop(id agentsapi.JobID) error {
 	if err != nil || s.finished(j) {
 		return tool.ErrNoJob
 	}
-	j.process.stop()
+	j.command.stop()
 	return nil
 }
 

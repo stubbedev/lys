@@ -598,6 +598,31 @@
       "testing"
     ]
   },
+  "agents/internal/process": {
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/posixsh",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bufio",
+      "strconv",
+      "testing"
+    ]
+  },
   "agents/model": {
     "imports": [
       "agents/agentsapi",
@@ -871,6 +896,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/internal/locale",
+      "agents/internal/process",
       "agents/tool",
       "agents/tool/files",
       "ctl/op",
@@ -896,7 +922,6 @@
       "slices",
       "strings",
       "sync",
-      "syscall",
       "time",
       "unicode/utf8"
     ],
@@ -908,6 +933,7 @@
       "io/fs",
       "maps",
       "math/rand/v2",
+      "syscall",
       "testing"
     ]
   },

@@ -10,12 +10,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/lib/posixsh"
 )
 
@@ -24,16 +22,6 @@ import (
 const wrapper = `trap 's=$?; { printf "%s\0" "$PWD"; command env -0; } >&3 2>/dev/null; exit $s' EXIT
 eval "shift
 $1"`
-
-const (
-	// afterwards is how long what a command left running may hold its output
-	// open once the command itself ended.
-	afterwards = time.Second
-	// killAfter is how long a command may take to heed the interrupt.
-	killAfter = 3 * time.Second
-	// noExit is the status of a command that a signal ended.
-	noExit = -1
-)
 
 // state is what one command leaves for the next. It is never written to a
 // disk, as an environment holds secrets.
@@ -60,62 +48,37 @@ func environ(env []string) []string {
 	return append(out, fixed...)
 }
 
-func variable(env []string, name string) string {
-	for _, v := range slices.Backward(env) {
-		if value, ok := strings.CutPrefix(v, name+"="); ok {
-			return value
-		}
-	}
-	return ""
+// command is a command that runs. What it left is there once it ended.
+type command struct {
+	*process.Group
+	left *state
 }
 
-// process is a command that runs, in a process group of its own.
-type process struct {
-	cmd   *exec.Cmd
-	state *os.File
-	// ended is closed once it ended, and then exit and left are set.
-	ended chan struct{}
-	exit  int
-	left  *state
-
-	stopping sync.Once
-}
-
-// start runs a command, with what it writes going to out.
-func start(command string, from state, out io.Writer) (*process, error) {
+// start runs what text says, with what it writes going to out.
+func start(text string, from state, out io.Writer) (*command, error) {
 	fd, err := unix.MemfdCreate("shell-state", unix.MFD_CLOEXEC)
 	if err != nil {
 		return nil, fmt.Errorf("make room for the state of the shell: %w", err)
 	}
-	p := &process{
-		cmd:   exec.Command(posixsh.Path, "-c", wrapper, filepath.Base(posixsh.Path), command), //nolint:gosec // The command is what the user allowed.
-		state: os.NewFile(uintptr(fd), "shell-state"),
-		ended: make(chan struct{}),
+	left := os.NewFile(uintptr(fd), "shell-state")
+	cmd := exec.Command(posixsh.Path, "-c", wrapper, filepath.Base(posixsh.Path), text) //nolint:gosec // The command is what the user allowed.
+	cmd.Dir, cmd.Env = from.dir, environ(from.env)
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.ExtraFiles = []*os.File{left}
+	c := &command{}
+	c.Group, err = process.Start(cmd, func() {
+		defer left.Close()
+		if data, err := io.ReadAll(io.NewSectionReader(left, 0, maxState)); err == nil {
+			c.left = readState(data)
+		}
+	})
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("start the shell: %w", err), left.Close())
 	}
-	p.cmd.Dir, p.cmd.Env = from.dir, environ(from.env)
-	p.cmd.Stdout, p.cmd.Stderr = out, out
-	p.cmd.ExtraFiles = []*os.File{p.state}
-	p.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	p.cmd.WaitDelay = afterwards
-	if err := p.cmd.Start(); err != nil {
-		return nil, errors.Join(fmt.Errorf("start the shell: %w", err), p.state.Close())
-	}
-	go p.wait()
-	return p, nil
+	return c, nil
 }
 
-func (p *process) wait() {
-	defer close(p.ended)
-	defer p.state.Close()
-	_ = p.cmd.Wait()
-	p.signal(unix.SIGKILL)
-	p.exit = p.cmd.ProcessState.ExitCode()
-	data, err := io.ReadAll(io.NewSectionReader(p.state, 0, maxState))
-	if err != nil {
-		return
-	}
-	p.left = readState(data)
-}
+func (c *command) stop() { c.Stop(c.Interrupt) }
 
 const maxState = 8 << 20
 
@@ -131,21 +94,4 @@ func readState(data []byte) *state {
 		s.env = append(s.env, string(v))
 	}
 	return s
-}
-
-// signal reaches all that the command started and that is still in its
-// group.
-func (p *process) signal(s unix.Signal) { _ = unix.Kill(-p.cmd.Process.Pid, s) }
-
-// stop ends the command and waits until it has.
-func (p *process) stop() {
-	p.stopping.Do(func() {
-		p.signal(unix.SIGINT)
-		select {
-		case <-p.ended:
-		case <-time.After(killAfter):
-			p.signal(unix.SIGKILL)
-		}
-	})
-	<-p.ended
 }

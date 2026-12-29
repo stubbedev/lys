@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
@@ -66,7 +67,7 @@ func setTrap(t testing.TB) *trap {
 		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false",
 	})
-	tr.place = place{Bounds: files.NewBounds(tool.Place{Root: root}, env), dir: root, path: variable(tr.env, "PATH"), trusted: true}
+	tr.place = place{Bounds: files.NewBounds(tool.Place{Root: root}, env), dir: root, path: process.Variable(tr.env, "PATH"), trusted: true}
 	tr.run(t, "git init -q && git add . && git commit -qm one && echo three >> a && git commit -qam two && echo four >> a")
 	for name, content := range hostileFiles {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
