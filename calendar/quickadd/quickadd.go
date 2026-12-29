@@ -10,10 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/text"
 )
 
 // Entry is what was read. What was not said is zero: one with no Start is of no
@@ -203,15 +202,7 @@ type token struct {
 	quoted      bool
 }
 
-func plain(s string) string {
-	s = strings.ReplaceAll(strings.ToLower(s), "’", "'")
-	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
-			return -1
-		}
-		return r
-	}, norm.NFD.String(s))
-}
+func plain(s string) string { return text.Plain(strings.ReplaceAll(s, "’", "'")) }
 
 func tokens(text string) []token {
 	var out []token
