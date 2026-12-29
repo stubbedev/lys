@@ -93,8 +93,10 @@ type kit struct {
 	battery      *batteryPresence
 	bluetooth    func() (btControl, error)
 	mailAccounts func() (mailControl, func(), error)
-	dnd          func() (dndControl, error)
-	nightlight   func() (nightlightControl, error)
+	// onlineAccounts opens lys-accounts, for the Accounts page.
+	onlineAccounts func() (accountsControl, error)
+	dnd            func() (dndControl, error)
+	nightlight     func() (nightlightControl, error)
 	// nightLocation is the time zone's place the night light follows
 	// without a pinned one.
 	nightLocation func() (geo.Coordinates, error)

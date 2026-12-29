@@ -13,11 +13,11 @@ the bar and as a notification, and the launcher finds messages.
 
 1. Install it: it comes with [the whole desktop](/install/), or alone as under
    [Running it](#running-it).
-2. Open the **Mail** page of [Settings](/settings/) and press **Add Account**:
+2. Open the **Accounts** page of [Settings](/settings/) and press **Add Account**:
    your address and password. The servers are found by themselves.
 
    ```sh
-   lys-settings --page mail
+   lys-settings --page accounts
    ```
 
 3. Open **Mail** from the launcher.

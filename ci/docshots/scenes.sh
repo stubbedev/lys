@@ -131,7 +131,7 @@ scene_pages() {
 }
 
 scene_apppages() {
-    page mail settings-mail
+    page accounts settings-accounts
     page launcher-ai settings-ai
     page passwords settings-passwords
     page lock settings-lock

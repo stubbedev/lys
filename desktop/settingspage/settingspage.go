@@ -36,7 +36,7 @@ const (
 const PrivacyID = "privacy"
 
 // AccountsPath is the setting that holds the accounts and their passwords.
-const AccountsPath = "modules.mail.accounts"
+const AccountsPath = "accounts.all"
 
 // Page is one page of the app, its title in the desktop's language.
 type Page struct {

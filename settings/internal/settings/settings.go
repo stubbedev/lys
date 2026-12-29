@@ -142,6 +142,7 @@ func Run(page, setting string) error {
 		i2c:               system.i2cAccess,
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
 		mailAccounts:      openMailAccounts,
+		onlineAccounts:    openOnlineAccounts,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,
 		fontFile:          app.FontFile,

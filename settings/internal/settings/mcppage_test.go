@@ -147,8 +147,7 @@ func TestMCPPathAndAppPickersAddEntries(t *testing.T) {
 }
 
 func TestMCPMailPickersOfferAccountsAndFolders(t *testing.T) {
-	ctl := &fakeKeeper{all: []accountsapi.Account{added(t, nil, work())}}
-	k := mailKit(t, ctl)
+	k := mailKit(t, accountsapi.Account{ID: "work-mail", Name: "Work Mail", Services: []accountsapi.Service{accountsapi.ServiceMail}})
 	f := &fakePickers{}
 	k.pickers = f
 	accounts := mcpListControl(t, k, mcpMailAccounts)

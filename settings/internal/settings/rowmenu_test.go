@@ -137,25 +137,25 @@ func TestASwitchRowsMenuFlipsItsSwitchAndOffersNoCopy(t *testing.T) {
 func TestAListRowsMenuRunsItsButtons(t *testing.T) {
 	k := testKit(t, "")
 	var ran []string
-	edit := k.iconButton(symbolic.Pencil, "settings-mail-servers-edit", func() { ran = append(ran, "edit") })
+	edit := k.iconButton(symbolic.Pencil, "settings-accounts-details-edit", func() { ran = append(ran, "edit") })
 	signIn := k.secondaryButton("Sign in", func() { ran = append(ran, "sign in") })
 	signIn.SetEnabled(false)
 	hidden := k.secondaryButton("Hidden", func() { ran = append(ran, "hidden") })
 	hidden.SetVisible(false)
-	remove := k.removeButton("settings-mail-servers-remove", func() { ran = append(ran, "remove") })
+	remove := k.removeButton("settings-accounts-remove", func() { ran = append(ran, "remove") })
 	row := k.row("Work", "me@example.com").withActions(signIn, hidden, edit).withControl(remove)
 	root, host := rowGroup(row)
 	tr := locale.T()
 
 	rightClick(root, row.Item)
 	items := lastMenu(t, host, 1)
-	want := []menuEntry{{"Sign in", false}, {tr.Get("settings-mail-servers-edit"), true}, {tr.Get("settings-mail-servers-remove"), true}}
+	want := []menuEntry{{"Sign in", false}, {tr.Get("settings-accounts-details-edit"), true}, {tr.Get("settings-accounts-remove"), true}}
 	if got := menuEntries(items); !slices.Equal(got, want) {
 		t.Fatalf("the row opens %v, want %v", got, want)
 	}
 	menuRow(t, items, "Sign in").OnClick()
-	menuRow(t, items, tr.Get("settings-mail-servers-edit")).OnClick()
-	menuRow(t, items, tr.Get("settings-mail-servers-remove")).OnClick()
+	menuRow(t, items, tr.Get("settings-accounts-details-edit")).OnClick()
+	menuRow(t, items, tr.Get("settings-accounts-remove")).OnClick()
 	if !slices.Equal(ran, []string{"edit", "remove"}) {
 		t.Errorf("choosing the entries ran %q, want edit and remove alone", ran)
 	}

@@ -95,7 +95,7 @@ func (p pageSpec) on(installed parts) (pageSpec, bool) {
 func layout(cfg *config.Config, installed parts) []navSection {
 	sections := []navSection{
 		{key: "settings-nav-home", pages: []pageSpec{overviewPage()}},
-		{key: "settings-nav-account", pages: []pageSpec{usersPage(cfg)}},
+		{key: "settings-nav-account", icon: symbolic.User, pages: []pageSpec{onlineAccountsPage(cfg), usersPage(cfg)}},
 		{key: "settings-nav-connectivity", pages: []pageSpec{wifiPage(cfg), bluetoothDevicesPage(cfg)}},
 		{key: "settings-nav-appearance", pages: []pageSpec{themePage(cfg), wallpaperPage(cfg), fontsPage(cfg), motionPage(cfg)}},
 		{key: "settings-nav-displays", pages: []pageSpec{displaysPage()}},

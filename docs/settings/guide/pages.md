@@ -13,6 +13,7 @@ lys-settings --page wm-outputs
 | Page | ID | What you change there |
 | --- | --- | --- |
 | Overview | `overview` | A tile per group, where the window opens |
+| Accounts | `accounts` | The accounts of your mail, calendars, contacts and todos |
 | Users | `users` | Your name, picture, password and fingerprints; for administrators, the other accounts |
 | Default Apps | `default-apps` | The app per category and file type, and the terminal |
 | Login Items | `login-items` | What starts when you log in |

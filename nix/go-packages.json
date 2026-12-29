@@ -2,12 +2,16 @@
   "accounts/accountsapi": {
     "imports": [
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/urischeme"
     ],
     "external": [
       "context",
+      "errors",
       "fmt",
       "net",
+      "net/mail",
+      "net/url",
       "reflect",
       "regexp",
       "slices",
@@ -84,7 +88,6 @@
       "io",
       "io/fs",
       "maps",
-      "net/mail",
       "net/netip",
       "net/url",
       "os",
@@ -139,6 +142,8 @@
       "accounts/internal/locale",
       "accounts/oauth",
       "accounts/provider",
+      "calendar/calendarapi",
+      "contacts/contactsapi",
       "desktop/opener",
       "desktop/settingspage",
       "lib/authcode",
@@ -148,6 +153,7 @@
       "lib/desktopnotify",
       "lib/kernfs",
       "lib/xdg",
+      "mail/mailapi",
       "secrets/client"
     ],
     "external": [
@@ -205,7 +211,9 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/provider",
-      "lib/dav"
+      "lib/dav",
+      "lib/itemsync/keeper",
+      "lib/itemsync/standing"
     ],
     "external": [
       "context",
@@ -243,7 +251,6 @@
       "io",
       "net",
       "net/http",
-      "net/mail",
       "net/url",
       "strings",
       "sync",
@@ -1766,6 +1773,7 @@
       "lib/dbusx",
       "lib/desktopnotify",
       "lib/ical",
+      "lib/itemsync/keeper",
       "lib/wallclock",
       "lib/xdg",
       "mail/mailapi"
@@ -1907,6 +1915,7 @@
       "desktop/opener",
       "desktop/region",
       "desktop/resources/symbolic",
+      "desktop/settingspage",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/barview",
@@ -2638,6 +2647,7 @@
       "lib/buildinfo",
       "lib/dav",
       "lib/dbusx",
+      "lib/itemsync/keeper",
       "lib/msgraph",
       "lib/xdg"
     ],
@@ -3464,10 +3474,10 @@
     "external": [
       "cmp",
       "context",
-      "net",
       "slices",
       "strconv",
-      "strings"
+      "strings",
+      "time"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -7900,6 +7910,7 @@
   },
   "desktop/shell/apphost": {
     "imports": [
+      "desktop/settingspage",
       "lib/render",
       "ui/app",
       "ui/transfer",
@@ -21533,6 +21544,7 @@
       "maps",
       "math",
       "net/http",
+      "net/url",
       "os",
       "os/exec",
       "path/filepath",

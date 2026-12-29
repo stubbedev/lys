@@ -48,6 +48,7 @@ ld-layers-symbolic
 ld-layout-dashboard-symbolic
 ld-layout-grid-symbolic
 ld-leaf-symbolic
+ld-list-checks-symbolic
 ld-lock-open-symbolic
 ld-lock-symbolic
 ld-mail-symbolic
@@ -91,6 +92,7 @@ ld-tv-symbolic
 ld-type-symbolic
 ld-usb-symbolic
 ld-user-symbolic
+ld-users-symbolic
 ld-video-symbolic
 ld-volume-2-symbolic
 ld-volume-x-symbolic

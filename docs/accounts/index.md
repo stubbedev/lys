@@ -3,16 +3,21 @@
 One account serves Mail, the calendars, the contacts and the todos. Add it once,
 by its address.
 
-<Shot name="settings-mail" alt="The Mail page of Settings with one account and the Add Account button" />
-
 - [The accounts file](/accounts/file): examples to copy, signatures, folders, every key
 - [How it works](/accounts/how-it-works): the search for servers, the sign-ins and the D-Bus API
 
 ## Add an account
 
-Press **Add Account** on the **Mail** page of [Settings](/settings/) and fill in
-a name, your address and the password. Leave the servers empty: they are looked
-for, and only one that is not found is asked for, with what was tried.
+Press **Add Account** on the **Accounts** page of [Settings](/settings/):
+
+1. Choose who the account is with. **Another Mail Address** is for every other
+   provider and for a domain of your own, **Calendar and Contacts Server** for a
+   CalDAV and CardDAV server without mail.
+2. Type your address and the password. The servers are looked for.
+3. Switch on what you use it for: mail, calendar, contacts, todos. Only a server
+   that was not found is asked for, with what was tried.
+
+**Accounts…** in Mail and in Calendar opens the same page, as does **Ctrl+,**.
 
 From a terminal, `-` asks for the password:
 
@@ -28,7 +33,20 @@ iCloud, Fastmail and Yahoo want an app password instead of your own. Make one in
 the settings of your account there.
 :::
 
+## See how it does
+
+Click an account to open it. Each service says when it was last synced, or why
+it could not be. **Sync Now** looks for news right away. An account that needs
+you to sign in again says so, with the button for it.
+
+```sh
+lysctl account sync home
+lysctl account show home
+```
+
 ## Turn a service on or off
+
+Use its switch under the account in Settings, or:
 
 ```sh
 lysctl account use sam-example-org contacts on
@@ -37,6 +55,11 @@ lysctl account use sam-example-org mail off
 
 An account that you sign in to has to allow the new service: sign in once more
 when `lysctl account list` says `sign-in`.
+
+## Remove an account
+
+**Remove** takes the account off this computer: its password or sign-in, what was
+synced of it, and changes that were not sent yet. Everything on the server stays.
 
 ## Passwords
 
@@ -99,7 +122,7 @@ registered: lys ships none.
 
    :::
 
-3. Add the account and press **Sign In** on its row in Settings, or open the
+3. Add the account in Settings, which opens the page to sign in on, or open the
    address the last of these prints:
 
    ```sh
