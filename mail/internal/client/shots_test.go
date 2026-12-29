@@ -64,7 +64,7 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 				win.shot(t, "window"+suffix, render.Rect{W: w, H: h})
 				hs.key(nil, 'n', app.ModCtrl)
 				m := hs.composing(t)
-				hs.do(func() { m.to.input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
+				hs.do(func() { m.to.Input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
 				hs.composeKey(m, 'c', app.ModCtrl|app.ModShift)
 				for range 10 {
 					hs.run(func() { win.d.Frame(t) })

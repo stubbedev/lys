@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -281,7 +282,7 @@ type composer struct {
 	heading    *widget.Label
 	first      widget.Widget
 	from       *widget.Dropdown
-	to         *recipientField
+	to         *recipients.Field
 	cc, bcc    optional
 	subject    *widget.Entry
 	text       *widget.BlockEditor
@@ -403,7 +404,7 @@ func openComposer(cfg Config, s Seed, site composeSite, after func(text string))
 // an address, or its button or key asked for it.
 type optional struct {
 	row    *widget.Box
-	field  *recipientField
+	field  *recipients.Field
 	button *widget.Button
 }
 
@@ -415,7 +416,7 @@ func (o optional) show(shown bool) {
 // want shows the row and puts the keyboard in it.
 func (m *composer) want(o optional) {
 	o.show(true)
-	m.focus(o.field.input)
+	m.focus(o.field.Input)
 }
 
 // tookEscape reports an Esc a recipient field spent closing its
@@ -423,7 +424,7 @@ func (m *composer) want(o optional) {
 func (m *composer) tookEscape() bool {
 	took := m.format.linkRow.tookEscape()
 	for _, f := range m.recipients() {
-		took = f.tookEscape() || took
+		took = f.TookEscape() || took
 	}
 	return took
 }
@@ -442,6 +443,22 @@ func identityLabel(id mailapi.Identity) string {
 	return mailto.Format([]mailapi.Address{{Name: id.Name, Addr: id.Address}})
 }
 
+func (m *composer) recipientField(name string, seed []mailapi.Address) *recipients.Field {
+	t := locale.T()
+	label := t.Get(name)
+	return recipients.New(recipients.Config{
+		Metrics: m.cfg.Metrics,
+		Words: recipients.Words{
+			Name: label, Suggestions: t.Get("mail-compose-suggestions", i18n.Str("field", label)),
+			Remove: func(who string) string { return t.Get("mail-compose-remove", i18n.Str("name", who)) },
+		},
+		Life: m.life(), Loop: m.host(), Log: m.cfg.Log, Find: m.cfg.Mail.Addresses, Popover: m.cfg.Host.Popover,
+		Menu:    func(a mailapi.Address) []widget.MenuItem { return []widget.MenuItem{m.cfg.copyAddressItem(a)} },
+		Label:   answer.DisplayName,
+		Changed: m.mark,
+	}, seed)
+}
+
 func (m *composer) open(p prepared) {
 	t := locale.T()
 	body := m.cfg.Face(styling.Body)
@@ -454,9 +471,9 @@ func (m *composer) open(p prepared) {
 	m.from = widget.NewDropdown(body, labels, m.identity)
 	m.from.SetAccessibleName(t.Get("mail-field-from"))
 	m.from.OnSelect = m.chooseIdentity
-	m.to = newRecipientField(m.cfg, m, t.Get("mail-field-to"), p.to, m.mark)
-	m.cc = optional{field: newRecipientField(m.cfg, m, t.Get("mail-field-cc"), p.cc, m.mark)}
-	m.bcc = optional{field: newRecipientField(m.cfg, m, t.Get("mail-field-bcc"), p.bcc, m.mark)}
+	m.to = m.recipientField("mail-field-to", p.to)
+	m.cc = optional{field: m.recipientField("mail-field-cc", p.cc)}
+	m.bcc = optional{field: m.recipientField("mail-field-bcc", p.bcc)}
 	m.subject = widget.NewEntry(body, 0)
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
@@ -504,9 +521,9 @@ func (m *composer) open(p prepared) {
 	m.from.AddClass("mail-compose-field")
 	m.subject.AddClass("mail-compose-field")
 	row(fieldKeys[0], m.from)
-	row(fieldKeys[1], m.to.root, m.cc.button, m.bcc.button)
-	m.cc.row = row(fieldKeys[2], m.cc.field.root)
-	m.bcc.row = row(fieldKeys[3], m.bcc.field.root)
+	row(fieldKeys[1], m.to.Root, m.cc.button, m.bcc.button)
+	m.cc.row = row(fieldKeys[2], m.cc.field.Root)
+	m.bcc.row = row(fieldKeys[3], m.bcc.field.Root)
 	row(fieldKeys[4], m.subject)
 	m.cc.show(len(p.cc) > 0)
 	m.bcc.show(len(p.bcc) > 0)
@@ -536,7 +553,7 @@ func (m *composer) open(p prepared) {
 	m.saved = m.edits
 	m.first = m.text
 	if len(p.to) == 0 {
-		m.first = m.to.input
+		m.first = m.to.Input
 	}
 	if m.site.hold(m) {
 		m.focusFirst()
@@ -747,12 +764,12 @@ func (m *composer) fail(key string, err error) {
 }
 
 type fieldError struct {
-	field *recipientField
+	field *recipients.Field
 	err   error
 }
 
-func (m *composer) recipients() [3]*recipientField {
-	return [...]*recipientField{m.to, m.cc.field, m.bcc.field}
+func (m *composer) recipients() [3]*recipients.Field {
+	return [...]*recipients.Field{m.to, m.cc.field, m.bcc.field}
 }
 
 // outgoing is the message as it would go out now: the draft, the
@@ -776,7 +793,7 @@ type localFile struct {
 func (m *composer) pending() (outgoing, *fieldError) {
 	var lists [3][]mailapi.Address
 	for i, f := range m.recipients() {
-		list, err := f.addresses()
+		list, err := f.Addresses()
 		if err != nil {
 			return outgoing{}, &fieldError{field: f, err: err}
 		}
@@ -797,8 +814,8 @@ func (m *composer) pending() (outgoing, *fieldError) {
 
 func (m *composer) invalid(fe *fieldError) {
 	m.cfg.Log.Printf("mail: compose: %v", fe.err)
-	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", fe.field.name)))
-	m.focus(fe.field.input)
+	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", fe.field.Name())))
+	m.focus(fe.field.Input)
 }
 
 func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call func(ctx context.Context, d mailapi.Draft) (T, error)) (T, error) {
@@ -843,7 +860,7 @@ func (m *composer) send() {
 	}
 	if d := out.draft; len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
 		m.toast(locale.T().Get("mail-compose-no-recipient"))
-		m.focus(m.to.input)
+		m.focus(m.to.Input)
 		return
 	}
 	m.busy = true

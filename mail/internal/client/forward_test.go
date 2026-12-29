@@ -35,7 +35,7 @@ func forwarding(t *testing.T) (*harness, composeView) {
 	hs.showMessage(t, "Re: Compilers")
 	hs.key(nil, 'l', app.ModCtrl)
 	m := hs.composing(t)
-	hs.do(func() { m.to.input.SetText("alan@example.net") })
+	hs.do(func() { m.to.Input.SetText("alan@example.net") })
 	return hs, m
 }
 

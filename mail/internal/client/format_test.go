@@ -20,7 +20,7 @@ func writeTo(t *testing.T, hs *harness, text string) composeView {
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
 	hs.do(func() {
-		m.to.input.SetText("grace@navy.example")
+		m.to.Input.SetText("grace@navy.example")
 		m.text.SetText(text + m.text.Text())
 	})
 	return m

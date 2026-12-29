@@ -72,7 +72,7 @@ func TestTheSuggestionsCoverTheToolbarTheyOpenOver(t *testing.T) {
 	win := newFrameWindow(t, hs, w, h)
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
-	hs.do(func() { m.to.input.SetText("gr") })
+	hs.do(func() { m.to.Input.SetText("gr") })
 	win.settle(t, "the suggestions", func() bool { return hs.popover() != nil })
 	hs.run(func() { win.d.Settle(t, 10) })
 	card := hs.showPopover(t, hs.popover())

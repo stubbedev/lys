@@ -139,7 +139,7 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 				hs.key(hs.c.messages.list, xkb.KeyF9, 0)
 				hs.key(nil, 'n', app.ModCtrl)
 				m := hs.composing(t)
-				hs.do(func() { m.to.input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
+				hs.do(func() { m.to.Input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
 				hs.do(func() {
 					m.subject.SetText("Re: the cache purge run")
 					m.text.SetDocument(reviewText(t))

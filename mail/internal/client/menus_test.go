@@ -304,7 +304,7 @@ func TestTheReadersAddressesAndAttachmentsOpenMenusOfWhatCanBeDoneWithThem(t *te
 	hs.pick(t, to[1].Items, writingTo("alan@example.net"))
 	v := hs.composing(t)
 	var written []mailapi.Address
-	hs.run(func() { written, _ = v.to.addresses() })
+	hs.run(func() { written, _ = v.to.Addresses() })
 	if !slices.Equal(written, []mailapi.Address{{Addr: "alan@example.net"}}) {
 		t.Fatalf("writing to a recipient addressed %v", written)
 	}
@@ -344,10 +344,10 @@ func TestARecipientsMenuCopiesItsAddressAndRemovesIt(t *testing.T) {
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	v := hs.composing(t)
-	hs.do(func() { v.to.input.SetText("Grace <grace@navy.example>, ") })
+	hs.do(func() { v.to.Input.SetText("Grace <grace@navy.example>, ") })
 	m := hs.menus()
 	var chips []*widget.ContextMenu
-	hs.run(func() { chips = treetest.All[*widget.ContextMenu](v.to.root) })
+	hs.run(func() { chips = treetest.All[*widget.ContextMenu](v.to.Root) })
 	if len(chips) != 1 {
 		t.Fatalf("%d recipient menus, want 1", len(chips))
 	}
@@ -358,7 +358,7 @@ func TestARecipientsMenuCopiesItsAddressAndRemovesIt(t *testing.T) {
 	hs.pick(t, items, locale.T().Get("mail-copy-address"))
 	hs.pick(t, items, removing("Grace"))
 	var left []mailapi.Address
-	hs.run(func() { left, _ = v.to.addresses() })
+	hs.run(func() { left, _ = v.to.Addresses() })
 	if len(hs.copied) != 1 || copiedText(t, hs.copied[0]) != "grace@navy.example" || len(left) != 0 {
 		t.Fatalf("copied %d, left %v", len(hs.copied), left)
 	}
