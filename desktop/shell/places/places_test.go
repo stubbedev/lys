@@ -71,3 +71,38 @@ func TestPlacesTellWhichIsChosenByHandAlone(t *testing.T) {
 		t.Errorf("dropped are %q", dropped)
 	}
 }
+
+func TestAPlaceThatSaysSomethingElseLeavesTheOthersBe(t *testing.T) {
+	heads := 0
+	s := New(Config[string]{
+		Font: treetest.Font(t), Scale: 1, Name: "Places",
+		Show: func(k string) { t.Errorf("%s is shown", k) }, Activate: func() {},
+		Head: func(first string, line *widget.Box) widget.Widget {
+			heads++
+			if first != "work" {
+				t.Errorf("a heading over %q", first)
+			}
+			return widget.NewBox(widget.Column, 0, 0).Append(line, false)
+		},
+		Menu:  func(widget.Widget) []widget.MenuItem { return nil },
+		Takes: func(string, []string) string { return "" },
+	})
+	rows := []Row[string]{{Key: "all", Title: "All"}, {Key: "work", Title: "Work", Heading: "Groups"}, {Key: "home", Title: "Home", Heading: "Groups"}}
+	s.Become(rows)
+	s.Mark("work")
+	was := []widget.Widget{s.List.RowAt(0), s.List.RowAt(1), s.List.RowAt(2)}
+	now := slices.Clone(rows)
+	now[1].Count = "3"
+	heads = 0
+	if !s.Become(now) || heads != 1 {
+		t.Errorf("a new count makes %d headings, want one", heads)
+	}
+	for i, same := range []bool{true, false, true} {
+		if (was[i] == widget.Widget(s.List.RowAt(i))) != same {
+			t.Errorf("the row of %s stays: %t, want %t", rows[i].Title, !same, same)
+		}
+	}
+	if at := s.List.Selected(); at != 1 {
+		t.Errorf("row %d is chosen after it, want that of work", at)
+	}
+}

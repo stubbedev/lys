@@ -36,6 +36,9 @@ type Config[K comparable] struct {
 	// Show goes to a place, and Activate goes on from the one chosen.
 	Show     func(K)
 	Activate func()
+	// Head is what stands over the rows of a heading, made of the line that has
+	// its words and the key of the first of them; nil for the line alone.
+	Head func(first K, line *widget.Box) widget.Widget
 	// Menu is what can be done about the place chosen.
 	Menu func(at widget.Widget) []widget.MenuItem
 	// Takes is the type a place takes of what is dragged, "" for nothing, and
@@ -107,16 +110,34 @@ func (s *Places[K]) header(r *widget.ListBoxRow) widget.Widget {
 	line := widget.NewBox(widget.Row, 0, 0)
 	line.AddClass("places-heading")
 	line.AppendAligned(text, true, widget.AlignCenter)
-	return line
+	if s.cfg.Head == nil {
+		return line
+	}
+	return s.cfg.Head(s.rows[i].Key, line)
 }
 
-// Become has the list hold rows, and reports whether they are others.
+// Become has the list hold rows, and reports whether they are others. Places
+// that stay where they are keep their rows, but for those that say something
+// else.
 func (s *Places[K]) Become(rows []Row[K]) bool {
 	if slices.Equal(rows, s.rows) {
 		return false
 	}
 	s.telling = true
 	defer func() { s.telling = false }()
+	if slices.EqualFunc(rows, s.rows, func(a, b Row[K]) bool { return a.Key == b.Key }) {
+		old, chosen := s.rows, s.List.Selected()
+		s.rows = rows
+		for i, r := range rows {
+			if r != old[i] {
+				s.List.RemoveAt(i)
+				s.List.Insert(i, s.row(r))
+			}
+		}
+		s.List.InvalidateHeaders()
+		s.List.Select(chosen)
+		return true
+	}
 	for i := range slices.Backward(s.rows) {
 		s.List.RemoveAt(i)
 	}

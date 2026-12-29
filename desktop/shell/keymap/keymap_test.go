@@ -69,6 +69,25 @@ func TestAnActionInAMenuIsOffWhereItDoesNotApply(t *testing.T) {
 	}
 }
 
+func TestAMenuNamesAnActionForWhatItDoesNow(t *testing.T) {
+	shell := shelllocale.Desktop()
+	a := Action[*door]{Name: "key-ctrl", Now: func(d *door) string {
+		if d.open > 0 {
+			return "key-shift"
+		}
+		return "key-alt"
+	}}
+	for open, want := range map[int]string{0: "key-alt", 1: "key-shift"} {
+		if got := Items(shell, &door{open: open}, nil, []Action[*door]{a})[0].Label; got != shell.Get(want) {
+			t.Errorf("with %d open it is called %q, want %q", open, got, shell.Get(want))
+		}
+	}
+	a.Now = nil
+	if got := a.TitleNow(shell, &door{}); got != a.Title(shell) {
+		t.Errorf("one that does one thing is called %q", got)
+	}
+}
+
 func TestATipHasTheFirstKey(t *testing.T) {
 	if got := Tip("Undo", []Chord{Ctrl('z'), Plain(xkb.KeyDelete)}); got != "Undo (Ctrl+Z)" {
 		t.Errorf("tip %q", got)

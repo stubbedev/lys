@@ -111,6 +111,9 @@ type Action[C any] struct {
 	Do func(c C, focused widget.Widget)
 	// Applies reports whether it can be done now, nil for always.
 	Applies func(c C, focused widget.Widget) bool
+	// Now is the message that says what it does as things are, for one that does
+	// one thing or its opposite; nil for Name.
+	Now func(c C) string
 }
 
 // AppliesTo reports whether the action can be done now.
@@ -127,6 +130,14 @@ func (a Action[C]) Run(c C, focused widget.Widget) {
 
 // Title is the action's name in t's language.
 func (a Action[C]) Title(t *i18n.Loader) string { return t.Get(a.Name) }
+
+// TitleNow is what the action does as things are, in t's language.
+func (a Action[C]) TitleNow(t *i18n.Loader, c C) string {
+	if a.Now == nil {
+		return a.Title(t)
+	}
+	return t.Get(a.Now(c))
+}
 
 // Tooltip is the action's name and its key.
 func (a Action[C]) Tooltip(t *i18n.Loader) string { return Tip(a.Title(t), a.Keys) }
@@ -203,7 +214,7 @@ func Items[C any](t *i18n.Loader, c C, at widget.Widget, groups ...[]Action[C]) 
 			items = append(items, widget.MenuSeparator())
 		}
 		for _, a := range g {
-			items = append(items, widget.ActionItem(a.Title(t), bound[C]{c: c, a: a, at: at}))
+			items = append(items, widget.ActionItem(a.TitleNow(t, c), bound[C]{c: c, a: a, at: at}))
 		}
 	}
 	return items
