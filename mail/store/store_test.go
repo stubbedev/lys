@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -520,9 +521,7 @@ func seed(t *testing.T, s *Store, f Folder) {
 	}
 	for _, q := range []string{
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-			INSERT INTO addresses (id, addr, name, sent, received) SELECT i, 's' || i || '@x', 'Sender ' || i, i % 7, i % 31 FROM n`,
-		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3)
-			INSERT INTO address_keys (address, word, prefix, sent, received) SELECT a.id, a.addr, substr(a.addr, 1, n.i), a.sent, a.received FROM addresses a, n`,
+			INSERT INTO addresses (id, addr, name, sent, received, told) SELECT i, 's' || i || '@x', 'Sender ' || i, i % 7, i % 31, i % 100 != 0 FROM n`,
 		`INSERT INTO address_uses (address, message, account, use) SELECT a.id, 'id' || a.id, 1, 1 FROM addresses a`,
 	} {
 		if _, err := s.db.Write.Exec(q); err != nil {
@@ -594,16 +593,13 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"by message id", byMessageIDSQL, []any{"id7"}, []string{"SEARCH messages USING COVERING INDEX messages_by_message_id (message_id=?)"}},
 		{"copies", copiesSQL, []any{"id7", 1, MaxCopies}, []string{"SEARCH m USING INDEX messages_by_message_id (message_id=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address upsert", addressUpsertSQL, []any{`[{"addr":"s1@x","name":"S"}]`}, nil},
-		{"address keys drop", addressKeysDropSQL, []any{`[1,2]`}, []string{"SEARCH address_keys USING PRIMARY KEY (address=?)"}},
-		{"address keys add", addressKeysAddSQL, []any{`[{"Address":1,"Word":"s1@x","Prefix":"s"}]`}, []string{"SCAN k VIRTUAL TABLE INDEX", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address use", addressUseSQL, []any{`[{"addr":"s1@x","Message":"id1","Account":1,"Use":1}]`}, []string{"SCAN u VIRTUAL TABLE INDEX", "SEARCH a USING COVERING INDEX addresses_by_addr (addr=?)"}},
-		{"address top", addressTopSQL, []any{10}, []string{"SCAN addresses USING INDEX addresses_by_rank"}},
-		{"address find", addressFindSQL, []any{"s12", "s123", "s123\U0010FFFF", 80}, []string{"SEARCH k USING COVERING INDEX address_keys_by_rank (prefix=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"addresses untold", untoldSQL, []any{100}, []string{"SCAN addresses USING INDEX addresses_untold"}},
+		{"addresses told", toldSQL, []any{`[{"ID":1,"name":"S","Sent":1,"Received":1}]`}, []string{"SCAN m VIRTUAL TABLE INDEX", "SEARCH addresses USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address fill page", fillPageSQL, []any{0, fillPage}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid>?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"snippet page", snippetPageSQL, []any{0, fillPage}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid>?)"}},
 		{"snippet set", snippetSetSQL, []any{`[{"ID":1,"Snippet":"x"}]`}, []string{"SCAN u VIRTUAL TABLE INDEX", "SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address uses trigger", `UPDATE addresses SET sent = sent + 1 WHERE id = 1`, nil, []string{"SEARCH addresses USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"address rank trigger", `UPDATE address_keys SET sent = 1, received = 1 WHERE address = 1`, nil, []string{"SEARCH address_keys USING PRIMARY KEY (address=?)"}},
 		{"address left trigger", `SELECT 1 FROM address_uses WHERE address = 1`, nil, []string{"SEARCH address_uses USING PRIMARY KEY (address=?)"}},
 		{"address uses by account", `DELETE FROM address_uses WHERE account = 1`, nil, []string{"SEARCH address_uses USING INDEX address_uses_by_account (account=?)"}},
 		{"unread trigger", `UPDATE folders SET unread = unread + 1 WHERE id = 1`, nil, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
@@ -821,21 +817,23 @@ func folderWithRole(t *testing.T, s *Store, account, name string, role mailapi.R
 	return f
 }
 
-func addrsOf(list []envelope.Address) []string {
-	out := make([]string, len(list))
-	for i, a := range list {
-		out[i] = a.Addr
+// met are the addresses that nobody was told of, the most written to first.
+func met(t *testing.T, s *Store) []Met {
+	t.Helper()
+	got, err := s.Untold(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return out
+	slices.SortStableFunc(got, func(a, b Met) int { return cmp.Or(cmp.Compare(b.Sent, a.Sent), cmp.Compare(b.Received, a.Received)) })
+	return got
 }
 
-func lookup(t *testing.T, s *Store, terms string) []envelope.Address {
-	t.Helper()
-	got, err := s.Addresses(context.Background(), terms, 10)
-	if err != nil {
-		t.Fatalf("addresses %q: %v", terms, err)
+func counted(list []Met) string {
+	out := make([]string, len(list))
+	for i, m := range list {
+		out[i] = fmt.Sprintf("%s<%s>%d/%d", m.Name, m.Addr, m.Sent, m.Received)
 	}
-	return got
+	return strings.Join(out, " ")
 }
 
 func written(uid UID, id string, from envelope.Address, to ...envelope.Address) NewMessage {
@@ -845,9 +843,8 @@ func written(uid UID, id string, from envelope.Address, to ...envelope.Address) 
 	return m
 }
 
-func TestAddressesRankThoseWrittenToFirstAndMatchWordPrefixes(t *testing.T) {
+func TestAddressesAreCountedAndToldOfOnce(t *testing.T) {
 	s := openStore(t)
-	ctx := context.Background()
 	inbox := folderWithRole(t, s, "work", "INBOX", mailapi.RoleInbox)
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	junk := folderWithRole(t, s, "work", "Junk", mailapi.RoleJunk)
@@ -855,42 +852,30 @@ func TestAddressesRankThoseWrittenToFirstAndMatchWordPrefixes(t *testing.T) {
 	grace := envelope.Address{Name: "Grace Hopper", Addr: "Grace@Navy.example"}
 	gary := envelope.Address{Name: "Gary", Addr: "gary@example.org"}
 	add(t, s, inbox, written(1, "a", gary, me), written(2, "b", gary, me), written(3, "c", envelope.Address{Addr: "grace@navy.example"}, me))
+	select {
+	case <-s.Meets():
+	default:
+		t.Error("nobody hears of new addresses")
+	}
 	add(t, s, sent, written(1, "d", me, grace))
 	add(t, s, junk, written(1, "e", envelope.Address{Name: "Gambler", Addr: "gamble@spam.example"}, me))
-	if got := addrsOf(lookup(t, s, "g")); !slices.Equal(got, []string{"grace@navy.example", "gary@example.org"}) {
-		t.Fatalf("g: %v, want the one written to before the one who wrote more, and no junk sender", got)
+	first := met(t, s)
+	if got, want := counted(first), "Grace Hopper<grace@navy.example>1/1 Gary<gary@example.org>0/2 Me<me@example.org>0/0"; got != want {
+		t.Fatalf("met: %s, want %s", got, want)
 	}
-	if got := lookup(t, s, "hop"); len(got) != 1 || got[0].Name != "Grace Hopper" || got[0].Addr != "grace@navy.example" {
-		t.Fatalf("hop: %+v, want Grace by her surname, named", got)
+	add(t, s, inbox, written(4, "f", gary, me))
+	if err := s.Told(t.Context(), first); err != nil {
+		t.Fatal(err)
 	}
-	if got := addrsOf(lookup(t, s, "Grace  H")); !slices.Equal(got, []string{"grace@navy.example"}) {
-		t.Fatalf("a full name's prefix: %v", got)
+	if got, want := counted(met(t, s)), "Gary<gary@example.org>0/3"; got != want {
+		t.Errorf("one that changed while it was told: %q, want %q", got, want)
 	}
-	if got := addrsOf(lookup(t, s, "navy.ex")); !slices.Equal(got, []string{"grace@navy.example"}) {
-		t.Fatalf("a domain's prefix: %v", got)
+	if err := s.Told(t.Context(), met(t, s)); err != nil {
+		t.Fatal(err)
 	}
-	for _, absent := range []string{"zed", "gamble", "graces"} {
-		if got := lookup(t, s, absent); len(got) != 0 {
-			t.Errorf("%q matched %v", absent, got)
-		}
-	}
-	if got := addrsOf(lookup(t, s, "")); got[0] != "grace@navy.example" || got[1] != "gary@example.org" {
-		t.Fatalf("no terms: %v, want the most written to first", got)
-	}
-	archive := folderWithRole(t, s, "work", "Archive", mailapi.RoleArchive)
-	add(t, s, archive, written(1, "c", grace, me), written(2, "f", grace, me), written(3, "g", grace, me))
 	add(t, s, sent, written(2, "d", me, grace))
-	if got := addrsOf(lookup(t, s, "ga")); !slices.Equal(got, []string{"gary@example.org"}) {
-		t.Fatalf("ga: %v", got)
-	}
-	if got := addrsOf(lookup(t, s, "g")); got[0] != "grace@navy.example" {
-		t.Fatalf("g after more from grace: %v", got)
-	}
-	if _, err := s.Addresses(ctx, "g", 0); err == nil {
-		t.Error("a list of no addresses was served")
-	}
-	if _, err := s.Addresses(ctx, "g", MaxAddresses+1); err == nil {
-		t.Error("a list past the bound was served")
+	if got := met(t, s); len(got) != 0 {
+		t.Errorf("a message seen again: %s", counted(got))
 	}
 }
 
@@ -902,12 +887,8 @@ func TestAMessageSeenTwiceCountsOnce(t *testing.T) {
 	bob := envelope.Address{Name: "Bob", Addr: "bob@example.org"}
 	add(t, s, inbox, written(1, "a", ada), written(2, "b", bob), written(3, "c", bob))
 	add(t, s, archive, written(1, "a", ada), written(2, "a2", ada))
-	if got := addrsOf(lookup(t, s, "")); !slices.Equal(got, []string{"ada@example.org", "bob@example.org"}) && !slices.Equal(got, []string{"bob@example.org", "ada@example.org"}) {
-		t.Fatalf("%v", got)
-	}
-	var received int
-	if err := s.db.Read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 2 {
-		t.Fatalf("ada received %d (%v), want 2: a moved copy counted again", received, err)
+	if got, want := counted(met(t, s)), "Ada<ada@example.org>0/2 Bob<bob@example.org>0/2"; got != want {
+		t.Fatalf("met: %s, want %s", got, want)
 	}
 }
 
@@ -921,11 +902,8 @@ func TestDroppingAnAccountForgetsTheAddressesOnlyItSaw(t *testing.T) {
 	if err := s.DropAccount(ctx, "work"); err != nil {
 		t.Fatal(err)
 	}
-	if got := addrsOf(lookup(t, s, "")); !slices.Equal(got, []string{"friend@home.example"}) {
-		t.Fatalf("after dropping work: %v", got)
-	}
-	if got := lookup(t, s, "boss"); len(got) != 0 {
-		t.Fatalf("a dropped account's address is still matched: %v", got)
+	if got, want := counted(met(t, s)), "<friend@home.example>0/1"; got != want {
+		t.Fatalf("after dropping work: %s, want %s", got, want)
 	}
 }
 
@@ -938,7 +916,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	addresses := slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return strings.Contains(m.Schema, "CREATE TABLE addresses") })
-	for _, q := range []string{`DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
+	for _, q := range []string{`DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.db.Write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -951,10 +929,19 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	if got := lookup(t, s, "love"); len(got) != 1 || got[0].Addr != "ada@example.org" {
-		t.Fatalf("after migrating: %+v", got)
+	if got, want := counted(met(t, s)), "Ada Lovelace<ada@example.org>1/0"; got != want {
+		t.Fatalf("after migrating: %s, want %s", got, want)
 	}
 }
+
+// beforeTold takes a store back to what the contacts taking over its addresses
+// found.
+const beforeTold = `DROP TRIGGER addresses_change;
+	DROP INDEX addresses_untold;
+	ALTER TABLE addresses DROP COLUMN told;
+	CREATE TABLE address_keys (address INTEGER) STRICT;
+	CREATE INDEX addresses_by_rank ON addresses (sent);
+	CREATE TRIGGER addresses_rank AFTER UPDATE OF sent ON addresses BEGIN SELECT 1; END;`
 
 func TestAnOlderStoresSnippetsLoseWhatNobodySees(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "mail.db")
@@ -972,7 +959,7 @@ func TestAnOlderStoresSnippetsLoseWhatNobodySees(t *testing.T) {
 	last := message(fillPage+2, 0, "")
 	last.Snippet = "\u200bHello"
 	add(t, s, f, append(msgs, last)...)
-	if _, err := s.db.Write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return m.Schema == "" }))); err != nil {
+	if _, err := s.db.Write.Exec(beforeTold + fmt.Sprintf(`PRAGMA user_version = %d`, slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return m.Schema == "" }))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -1017,12 +1004,13 @@ func TestAnOlderStoreForgetsItsModSeqsOnceAndNothingElse(t *testing.T) {
 	const before = 8
 	for _, tc := range []struct {
 		version int
+		undone  string
 		want    uint64
-	}{{before, 0}, {len(migrations), known.HighestModSeq}} {
+	}{{before, beforeTold, 0}, {len(migrations), "", known.HighestModSeq}} {
 		if err := s.SetFolderState(ctx, f.ID, known); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.Write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, tc.version)); err != nil {
+		if _, err := s.db.Write.Exec(tc.undone + fmt.Sprintf(`PRAGMA user_version = %d`, tc.version)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Close(); err != nil {

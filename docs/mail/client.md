@@ -92,7 +92,8 @@ Deleting for good cannot be undone.
 
 1. Press **Ctrl+N**, or the pencil beside the search field. **Ctrl+R** replies,
    **Ctrl+Shift+R** replies to everyone, **Ctrl+L** forwards.
-2. Type a few letters of a name in **To** and pick the address. **Cc** and **Bcc**
+2. Type a few letters of a name in **To** and pick the person or the group. They come from
+   [Contacts](/contacts/) and from whom you wrote to before. **Cc** and **Bcc**
    at the end of the row add those fields.
 3. Write, and press **Send** or **Ctrl+Enter**.
 

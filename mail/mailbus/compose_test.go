@@ -24,7 +24,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailtest"
-	"github.com/stubbedev/lys/mail/third_party/goimap"
+	imap "github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 type composing struct {

@@ -147,10 +147,6 @@ func (c Client) From(ctx context.Context, addr string, f Filter, after Cursor, l
 	return ask[[]Summary](ctx, c, fmt.Sprintf("a page of %d from %s with %+v after %+v", limit, addr, f, after), "From", addr, f, after, limit)
 }
 
-func (c Client) Addresses(ctx context.Context, terms string, limit uint32) ([]Address, error) {
-	return ask[[]Address](ctx, c, fmt.Sprintf("%d addresses matching %q", limit, terms), "Addresses", terms, limit)
-}
-
 func (c Client) ByMessageID(ctx context.Context, messageID string) (int64, error) {
 	return ask[int64](ctx, c, fmt.Sprintf("the message of Message-ID %q", messageID), "ByMessageID", messageID)
 }

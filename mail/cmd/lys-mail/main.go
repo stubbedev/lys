@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/publicnet"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -24,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/met"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/remote"
 	"github.com/stubbedev/lys/mail/store"
@@ -173,5 +176,10 @@ func run(o options) error {
 	}
 	defer release()
 
+	var telling sync.WaitGroup
+	defer telling.Wait()
+	defer stop()
+	teller := met.Teller{Store: st, Contacts: contactsapi.NewClient(conn), After: time.After, Log: func(err error) { logger.Printf("lys-mail: %v", err) }}
+	telling.Go(func() { teller.Run(ctx) })
 	return svc.Follow(ctx, accounts)
 }

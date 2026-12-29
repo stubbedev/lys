@@ -121,26 +121,13 @@ func TestABatchNamesAnAddressByItsFirstNameAndCountsAMessageOnce(t *testing.T) {
 	ada := envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}
 	countess := envelope.Address{Name: "Countess", Addr: "ada@example.org"}
 	add(t, s, inbox, written(1, "a", unnamed, ada), written(2, "b", unnamed), written(3, "c", countess), written(4, "a", countess))
-	if got := lookup(t, s, "love"); len(got) != 1 || got[0] != ada {
-		t.Fatalf("by the first name she was given: %+v, want %+v", got, ada)
-	}
-	if got := lookup(t, s, "count"); len(got) != 0 {
-		t.Fatalf("by a later name: %+v", got)
-	}
-	var received, keyed int
-	if err := s.db.Read.QueryRow(`SELECT received FROM addresses WHERE addr = 'ada@example.org'`).Scan(&received); err != nil || received != 3 {
-		t.Fatalf("ada wrote %d messages (%v), want 3", received, err)
-	}
-	if err := s.db.Read.QueryRow(`SELECT count(*) FROM address_keys WHERE received != 3`).Scan(&keyed); err != nil || keyed != 0 {
-		t.Fatalf("%d of her keys rank by another count (%v)", keyed, err)
+	if got, want := counted(met(t, s)), "Ada Lovelace<ada@example.org>0/3"; got != want {
+		t.Fatalf("by the first name she was given: %s, want %s", got, want)
 	}
 	add(t, s, inbox, written(5, "e", countess), written(6, "f", envelope.Address{Addr: "bob@example.org"}))
 	add(t, s, inbox, written(7, "g", envelope.Address{Name: "Bob", Addr: "bob@example.org"}))
-	if got := lookup(t, s, "ada"); len(got) != 1 || got[0].Name != ada.Name {
-		t.Fatalf("a later batch renamed her: %+v", got)
-	}
-	if got := lookup(t, s, "bob"); len(got) != 1 || got[0].Name != "Bob" {
-		t.Fatalf("a later batch did not name bob: %+v", got)
+	if got, want := counted(met(t, s)), "Ada Lovelace<ada@example.org>0/4 Bob<bob@example.org>0/2"; got != want {
+		t.Fatalf("after later batches: %s, want %s", got, want)
 	}
 }
 
@@ -168,7 +155,7 @@ func TestABatchThatFailsStoresNothing(t *testing.T) {
 	if _, err := s.AddMessages(context.Background(), f.ID, correspondence(1, 3, 2, 2)); err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Fatalf("a batch whose last statement fails: %v", err)
 	}
-	for _, table := range []string{"messages", "message_text", "threads", "thread_refs", "addresses", "address_keys"} {
+	for _, table := range []string{"messages", "message_text", "threads", "thread_refs", "addresses"} {
 		var n int
 		if err := s.db.Read.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%d rows of %s are left of it (%v)", n, table, err)

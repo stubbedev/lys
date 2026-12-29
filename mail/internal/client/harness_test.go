@@ -75,8 +75,10 @@ type fakeMail struct {
 }
 
 func newFakeMail(t *testing.T) *fakeMail {
-	return &fakeMail{t: t, folders: map[string][]mailapi.Folder{}, lists: map[Source][]mailapi.Summary{}, threads: map[int64][]mailapi.Summary{}, shown: map[int64]shownMail{}, parts: map[string]string{},
-		contacts: contactstest.NewBook()}
+	return &fakeMail{
+		t: t, folders: map[string][]mailapi.Folder{}, lists: map[Source][]mailapi.Summary{}, threads: map[int64][]mailapi.Summary{}, shown: map[int64]shownMail{}, parts: map[string]string{},
+		contacts: contactstest.NewBook(),
+	}
 }
 
 func (f *fakeMail) record(format string, args ...any) error {

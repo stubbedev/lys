@@ -305,7 +305,6 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `MoveTo(ax ids, s role)` | `a(xs)` | as `Move`, to each account's folder of the role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk`) |
 | `Search(s terms, x before, u limit)` | `a(xxxssssssasb)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
 | `From(s address, (xx) after, u limit)` | `a(xxxssssssasb)` | the messages of every account the address sent, ignoring the case of its ASCII letters, newest first, at most 500, after the cursor as `Page`; an address only named in a message's recipients, subject or text finds nothing, and no address is `org.freedesktop.DBus.Error.InvalidArgs` |
-| `Addresses(s terms, u limit)` | `a(ss)` | the addresses the store holds, as (name, address), at most 50: those whose address, domain, name or a word of them begins with the terms, ignoring case; those the user wrote to most (recipients of messages in Sent) first, then those who wrote most. Empty terms list the most written to. Drafts and junk count for nothing, and a message held in two folders counts once |
 | `ByMessageID(s message_id)` | `x` | the id of the message of that Message-ID, with or without its angle brackets, the first stored where several folders hold it; `dev.stubbe.lys.Mail1.Error.NoSuchMessage` when none does, `org.freedesktop.DBus.Error.InvalidArgs` for no Message-ID |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
 | `Archive(ax ids)` | | moves to the archive folder |
@@ -362,7 +361,7 @@ message.
 
 The launcher's Mail source searches with `Search`, its `Unread Mail` row lists
 `NewestUnread` of every account's inbox, its `Compose Mail` completes recipients
-with `Addresses` and its preview shows `Display`. Its actions answer through
+with those of [Contacts](/contacts/) and its preview shows `Display`. Its actions answer through
 `Reply`, `ReplyAll` and `Forward`, send files with `Compose`, and archive, trash,
 mark and flag through `lys-mail` with an Undo (see the
 [launcher guide](/shell/guide/launcher-files#mail)).

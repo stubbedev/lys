@@ -317,9 +317,7 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 			_, err := c.From(ctx, "grace@navy.example", mailapi.Filter{Since: 10, Before: 10}, mailapi.Cursor{}, 5)
 			return err
 		},
-		"no message id":      func() error { _, err := c.ByMessageID(ctx, "<>"); return err },
-		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
-		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
+		"no message id": func() error { _, err := c.ByMessageID(ctx, "<>"); return err },
 	} {
 		if err := call(); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
@@ -361,23 +359,6 @@ func TestFromListsASendersMessagesNewestFirstAndPagesAfterACursor(t *testing.T) 
 	}
 	if none, err := c.From(ctx, "absent@navy.example", mailapi.Filter{}, mailapi.Cursor{}, 3); err != nil || len(none) != 0 {
 		t.Fatalf("from an address that sent nothing: %v %v", subjects(none), err)
-	}
-}
-
-func TestAddressesAreTheStoresSendersAndRecipientsMatchingAPrefix(t *testing.T) {
-	f := newFixture(t)
-	c := mailapi.NewClient(f.client)
-	ctx := context.Background()
-	got, err := c.Addresses(ctx, "gr", 5)
-	if want := []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("gr: %+v %v, want %+v", got, err, want)
-	}
-	all, err := c.Addresses(ctx, "", 5)
-	if err != nil || len(all) != 2 || all[0].Addr != "grace@navy.example" {
-		t.Fatalf("every address: %+v %v, want the sender before the recipient", all, err)
-	}
-	if none, err := c.Addresses(ctx, "zed", 5); err != nil || len(none) != 0 {
-		t.Fatalf("zed: %+v %v", none, err)
 	}
 }
 

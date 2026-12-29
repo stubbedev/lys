@@ -94,7 +94,10 @@ const (
 		WHERE m.message_id = ? AND f.account = ? ORDER BY m.id LIMIT ?`
 )
 
-type Store struct{ db *sqlitedb.DB }
+type Store struct {
+	db    *sqlitedb.DB
+	meets chan struct{}
+}
 
 func Open(path string) (*Store, error) { return OpenDriver(sqlitedb.Driver, path) }
 
@@ -103,7 +106,7 @@ func OpenDriver(driver, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mail store: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, meets: make(chan struct{}, 1)}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -380,6 +383,7 @@ func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMess
 		uids[i] = m.UID
 	}
 	ids := make([]MessageID, len(msgs))
+	met := false
 	err = s.db.InTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(sqlTx *sql.Tx) error {
 		tx := newStatements(sqlTx)
 		stored, err := idsByUID(ctx, tx, folder, uids)
@@ -404,10 +408,17 @@ func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMess
 		if err := setFlags(ctx, tx, folder, known); err != nil {
 			return err
 		}
+		met = len(seen) > 0
 		return recordAddresses(ctx, tx, seen)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if met {
+		select {
+		case s.meets <- struct{}{}:
+		default:
+		}
 	}
 	return ids, nil
 }

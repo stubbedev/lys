@@ -325,19 +325,6 @@ func (m methods) From(addr string, which mailapi.Filter, after mailapi.Cursor, l
 	return summaries(list), nil
 }
 
-func (m methods) Addresses(terms string, limit uint32) ([]mailapi.Address, *dbus.Error) {
-	if limit < 1 || limit > store.MaxAddresses {
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("a limit of %d is not within 1 to %d", limit, store.MaxAddresses))
-	}
-	ctx, cancel := callContext()
-	defer cancel()
-	list, err := m.s.store.Addresses(ctx, terms, int(limit))
-	if err != nil {
-		return nil, failed(err)
-	}
-	return addresses(list), nil
-}
-
 func (m methods) ByMessageID(messageID string) (int64, *dbus.Error) {
 	id, ok := header.MessageID(messageID)
 	if !ok {

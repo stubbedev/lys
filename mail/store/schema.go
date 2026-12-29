@@ -142,4 +142,14 @@ var migrations = []sqlitedb.Migration{
 	// compared with the server in full, once.
 	{Schema: `UPDATE folders SET highestmodseq = 0;`},
 	{Fill: clearSnippets},
+	// The contacts find addresses now, and are told of every one there is.
+	{Schema: `DROP TRIGGER addresses_rank;
+	DROP TABLE address_keys;
+	DROP INDEX addresses_by_rank;
+	ALTER TABLE addresses ADD COLUMN told INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1));
+	CREATE INDEX addresses_untold ON addresses (id) WHERE told = 0;
+	CREATE TRIGGER addresses_change AFTER UPDATE OF name, sent, received ON addresses WHEN NEW.told = 1
+	BEGIN
+		UPDATE addresses SET told = 0 WHERE id = NEW.id;
+	END;`},
 }

@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -26,23 +24,16 @@ const (
 func (u addressUse) literal() string { return strconv.Itoa(int(u)) }
 
 const (
-	MaxAddresses     = 50
-	maxAddressWords  = 8
-	prefixRunes      = 3
 	maxRecorded      = 100
 	fillPage         = 500
 	addressUpsertSQL = `INSERT INTO addresses (addr, name) SELECT value ->> 'addr', coalesce(value ->> 'name', '') FROM json_each(?) WHERE true
-		ON CONFLICT (addr) DO UPDATE SET name = excluded.name WHERE addresses.name = '' AND excluded.name != '' RETURNING id, addr, name`
-	addressKeysDropSQL = `DELETE FROM address_keys WHERE address IN (SELECT value FROM json_each(?))`
-	addressKeysAddSQL  = `INSERT INTO address_keys (address, word, prefix, sent, received)
-		SELECT a.id, k.value ->> 'Word', k.value ->> 'Prefix', a.sent, a.received
-		FROM json_each(?) k CROSS JOIN addresses a ON a.id = k.value ->> 'Address' WHERE true ON CONFLICT DO NOTHING`
+		ON CONFLICT (addr) DO UPDATE SET name = excluded.name WHERE addresses.name = '' AND excluded.name != ''`
 	addressUseSQL = `INSERT INTO address_uses (address, message, account, use)
 		SELECT a.id, u.value ->> 'Message', u.value ->> 'Account', u.value ->> 'Use'
 		FROM json_each(?) u CROSS JOIN addresses a ON a.addr = u.value ->> 'addr' WHERE true ON CONFLICT DO NOTHING`
-	addressTopSQL  = `SELECT id, name, addr FROM addresses ORDER BY sent DESC, received DESC, id LIMIT ?`
-	addressFindSQL = `SELECT a.id, a.name, a.addr FROM address_keys k JOIN addresses a ON a.id = k.address
-		WHERE k.prefix = ? AND k.word >= ? AND k.word < ? ORDER BY k.sent DESC, k.received DESC, k.address LIMIT ?`
+	untoldSQL = `SELECT id, name, addr, sent, received FROM addresses WHERE told = 0 ORDER BY id LIMIT ?`
+	toldSQL   = `UPDATE addresses SET told = 1 FROM json_each(?) m
+		WHERE addresses.id = m.value ->> 'ID' AND name = coalesce(m.value ->> 'name', '') AND sent = m.value ->> 'Sent' AND received = m.value ->> 'Received'`
 	fillPageSQL = `SELECT m.id, m.message_id, m.sender_name, m.sender_addr, m.recipients, f.account, f.role
 		FROM messages m JOIN folders f ON f.id = m.folder WHERE m.id > ? ORDER BY m.id LIMIT ?`
 )
@@ -91,55 +82,6 @@ func normalAddress(a envelope.Address) (envelope.Address, bool) {
 	return envelope.Address{Name: name, Addr: addr}, true
 }
 
-func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
-
-func addressWords(a envelope.Address) []string {
-	words := make([]string, 0, maxAddressWords)
-	add := func(w string) {
-		if w != "" && len(words) < maxAddressWords && !slices.Contains(words, w) {
-			words = append(words, w)
-		}
-	}
-	name := strings.ToLower(a.Name)
-	add(a.Addr)
-	add(name)
-	add(a.Addr[strings.IndexByte(a.Addr, '@')+1:])
-	for _, w := range strings.FieldsFunc(name, notWordRune) {
-		add(w)
-	}
-	for _, w := range strings.FieldsFunc(a.Addr, notWordRune) {
-		add(w)
-	}
-	return words
-}
-
-func runePrefix(s string, n int) string {
-	i := 0
-	for at := range s {
-		if i == n {
-			return s[:at]
-		}
-		i++
-	}
-	return s
-}
-
-type addressKey struct {
-	Address      int64
-	Word, Prefix string
-}
-
-func addressKeys(id int64, a envelope.Address) []addressKey {
-	words := addressWords(a)
-	out := make([]addressKey, 0, len(words)*prefixRunes)
-	for _, w := range words {
-		for n := 1; n <= min(prefixRunes, utf8.RuneCountInString(w)); n++ {
-			out = append(out, addressKey{Address: id, Word: w, Prefix: runePrefix(w, n)})
-		}
-	}
-	return out
-}
-
 func messageKey(id MessageID, messageID string) string {
 	if messageID != "" {
 		return messageID
@@ -185,43 +127,8 @@ func storeAddresses(ctx context.Context, tx *statements, addresses []envelope.Ad
 	if err != nil {
 		return err
 	}
-	named, keys, err := upsertAddresses(ctx, tx, list)
-	if err != nil || len(named) == 0 {
-		return err
-	}
-	ids, err := jsonList(named)
-	if err != nil {
-		return err
-	}
-	words, err := jsonList(keys)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, addressKeysDropSQL, ids); err != nil {
-		return fmt.Errorf("drop the old keys: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, addressKeysAddSQL, words); err != nil {
-		return fmt.Errorf("add the keys: %w", err)
-	}
-	return nil
-}
-
-func upsertAddresses(ctx context.Context, tx *statements, list string) (named []int64, keys []addressKey, err error) {
-	rows, err := tx.QueryContext(ctx, addressUpsertSQL, list)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int64
-		var a envelope.Address
-		if err := rows.Scan(&id, &a.Addr, &a.Name); err != nil {
-			return nil, nil, err
-		}
-		named = append(named, id)
-		keys = append(keys, addressKeys(id, a)...)
-	}
-	return named, keys, rows.Err()
+	_, err = tx.ExecContext(ctx, addressUpsertSQL, list)
+	return err
 }
 
 type filled struct {
@@ -280,43 +187,38 @@ func fillAddresses(ctx context.Context, sqlTx *sql.Tx) error {
 	}
 }
 
-func addressTerm(terms string) string {
-	return strings.ToLower(strings.Join(strings.Fields(terms), " "))
+// Met is an address of the messages kept, and how many went to it and came from
+// it.
+type Met struct {
+	ID int64
+	envelope.Address
+	Sent, Received int64
 }
 
-func (s *Store) Addresses(ctx context.Context, terms string, limit int) ([]envelope.Address, error) {
-	if limit < 1 || limit > MaxAddresses {
-		return nil, fmt.Errorf("a list of %d addresses is not within 1 to %d", limit, MaxAddresses)
-	}
-	term := addressTerm(terms)
-	what := fmt.Sprintf("the addresses matching %q", term)
-	var rows *sql.Rows
-	var err error
-	if term == "" {
-		rows, err = s.db.Read.QueryContext(ctx, addressTopSQL, limit)
-	} else {
-		rows, err = s.db.Read.QueryContext(ctx, addressFindSQL, runePrefix(term, prefixRunes), term, term+string(utf8.MaxRune), limit*maxAddressWords)
-	}
+// Meets gets a value once addresses were recorded that the messages before had
+// not, or in other numbers.
+func (s *Store) Meets() <-chan struct{} { return s.meets }
+
+// Untold are at most limit addresses that are other than Told was last given
+// them.
+func (s *Store) Untold(ctx context.Context, limit int) ([]Met, error) {
+	out, err := sqlitedb.All(ctx, s.db.Read, func(rows *sql.Rows, m *Met) error {
+		return rows.Scan(&m.ID, &m.Name, &m.Addr, &m.Sent, &m.Received)
+	}, untoldSQL, limit)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make([]envelope.Address, 0, limit)
-	ids := make(map[int64]struct{}, limit)
-	for rows.Next() && len(out) < limit {
-		var id int64
-		var a envelope.Address
-		if err := rows.Scan(&id, &a.Name, &a.Addr); err != nil {
-			return nil, fmt.Errorf("%s: %w", what, err)
-		}
-		if _, dup := ids[id]; dup {
-			continue
-		}
-		ids[id] = struct{}{}
-		out = append(out, a)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
+		return nil, fmt.Errorf("the addresses nobody was told of: %w", err)
 	}
 	return out, nil
+}
+
+// Told remembers that met were told of, but for those that changed since.
+func (s *Store) Told(ctx context.Context, met []Met) error {
+	list, err := jsonList(met)
+	if err == nil {
+		_, err = s.db.Write.ExecContext(ctx, toldSQL, list)
+	}
+	if err != nil {
+		return fmt.Errorf("remember the addresses told of: %w", err)
+	}
+	return nil
 }
