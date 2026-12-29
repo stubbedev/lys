@@ -101,6 +101,11 @@ func (c *Client) invite() {
 	})
 }
 
+// doableOf is what a person has of a kind that there is something to do with.
+func doableOf(k *kind, p contactsapi.Person) []said {
+	return slices.DeleteFunc(saidOf(k, p.Cards), func(s said) bool { return !k.doable(s.detail) })
+}
+
 // call calls the person on the page, whose number is chosen where there are
 // several.
 func (c *Client) call(at widget.Widget) {
@@ -108,7 +113,7 @@ func (c *Client) call(at widget.Widget) {
 	if d == nil {
 		return
 	}
-	numbers := saidOf(phoneKind, d.person.Cards)
+	numbers := doableOf(phoneKind, d.person)
 	if len(numbers) == 1 {
 		c.does(phoneKind, numbers[0].detail)
 		return

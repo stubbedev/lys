@@ -73,8 +73,12 @@ func (s shelves) removable(b contactsapi.Book) bool {
 	}
 }
 
+// readShelves reads what the sidebar lists. Of several reads on their way the
+// last begun counts: one before it does not know the latest change.
 func (c *Client) readShelves() {
 	service := c.cfg.Service
+	c.shelvesRead++
+	read := c.shelvesRead
 	ask(c, func(ctx context.Context) (s shelves, err error) {
 		if s.books, err = service.Books(ctx); err != nil {
 			return s, err
@@ -88,6 +92,9 @@ func (c *Client) readShelves() {
 		s.problems, err = service.Problems(ctx)
 		return s, err
 	}, func(s shelves, err error) {
+		if read != c.shelvesRead {
+			return
+		}
 		if err != nil {
 			c.cfg.Log.Printf("contacts: %v", err)
 			return

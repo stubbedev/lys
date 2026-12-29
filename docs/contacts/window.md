@@ -15,7 +15,8 @@ jump through it. **Birthdays** has the next ones first, with the age they turn.
 
 - **Write**, **Ctrl+M**, begins a mail and **Invite**, **Ctrl+Shift+M**, an event.
 - **Call**, **Ctrl+L**, opens the number in the app that takes calls.
-- An address opens on the map and a website in the browser.
+- An address opens on the map and a website in the browser. An address of any other kind
+  is shown as text alone.
 
 Below the card are their recent mails, the events to come and the notes that name
 them, where Mail, Calendar and Notes are there.
@@ -51,5 +52,7 @@ click on the address book below the card.
 - **Export:** **Ctrl+S** saves those who are selected.
 - **Share:** drag someone to another window, copy them with **Ctrl+Shift+C**, or show
   their QR code with **Ctrl+Shift+Q**. A picture of such a code is imported as well.
+- **Link:** **… → Copy Link** copies the address of a person, such as
+  `lys:contact/…`. A note or any other program opens them by it.
 
 **F9** hides the sidebar and **Shift+F9** all but the card.

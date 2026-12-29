@@ -51,7 +51,7 @@ func (c *Client) chooseBook() (*bookChoice, contactsapi.BookID) {
 	b.AddClass(css.Outline)
 	choose := func(to contactsapi.Book) {
 		b.to = to
-		said := locale.T().Get("contacts-add-to", i18n.Str("book", to.Name))
+		said := inBooks(to.Name)
 		text.SetText(said)
 		b.SetAccessibleName(said)
 	}

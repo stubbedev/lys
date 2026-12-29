@@ -54,7 +54,7 @@
       grep -qxF 'SystemdService=lys-contacts-client.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
       grep -qxF 'ExecStart=${pkg}/bin/lys-contacts-client --service' ${pkg}/lib/systemd/user/lys-contacts-client.service
       if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-contacts-client.service; then echo 'lys-contacts-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
-      grep -qxF 'Exec=lys-contacts-client %F' ${pkg}/share/applications/dev.stubbe.lys.contacts.desktop
+      grep -qxF 'Exec=lys-contacts-client %U' ${pkg}/share/applications/dev.stubbe.lys.contacts.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-contacts-client.svg
       grep -qxF 'MimeType=text/vcard;' ${pkg}/share/applications/dev.stubbe.lys.contacts.desktop
       touch $out

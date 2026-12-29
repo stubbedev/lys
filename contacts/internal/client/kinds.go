@@ -54,7 +54,8 @@ type kind struct {
 	text func(cfg Config, parts []string) string
 	// refused is the message of why parts cannot be, "" for those that can.
 	refused func(parts []string) string
-	// opens is the address that it opens, and does what that is called.
+	// opens is the address that it opens, "" for one that is to be read alone, and
+	// does what that is called.
 	opens func(parts []string) string
 	does  doing
 	// same is what two that say the same have in common, the parts for nil.
@@ -234,6 +235,15 @@ func phoneKey(parts []string) string {
 	}, parts[0])
 }
 
+// fromStranger is an address as it may be opened, "" for one that may not: cards
+// come from others.
+func fromStranger(uri string) string {
+	if !urischeme.FromStranger(uri) {
+		return ""
+	}
+	return uri
+}
+
 // geoSearch asks the maps of the user for a place by its words.
 const geoSearch = "geo:0,0?q="
 
@@ -307,7 +317,7 @@ var (
 			}
 			return ""
 		},
-		opens: func(parts []string) string { return urischeme.Tel + url.PathEscape(phoneKey(parts)) },
+		opens: func(parts []string) string { return fromStranger(urischeme.Tel + url.PathEscape(phoneKey(parts))) },
 		does:  doing{"contacts-call", symbolic.Phone},
 		same:  phoneKey,
 		read:  func(c contactsapi.Contact) []detail { return details(c.Phones) },
@@ -341,10 +351,10 @@ var (
 	linkKind = &kind{
 		name: "contacts-link", parts: []string{"contacts-link"}, purposes: homeOrWork,
 		opens: func(parts []string) string {
-			if u, err := url.Parse(parts[0]); err != nil || u.Scheme == "" {
-				return urischeme.HTTPS + parts[0]
+			if u, err := url.Parse(parts[0]); err == nil && u.Scheme == "" {
+				return fromStranger(urischeme.HTTPS + parts[0])
 			}
-			return parts[0]
+			return fromStranger(parts[0])
 		},
 		does:  doing{"contacts-open-link", symbolic.Globe},
 		read:  func(c contactsapi.Contact) []detail { return details(c.Links) },
@@ -399,6 +409,11 @@ func (k *kind) reads(cfg Config, d detail) string {
 		return k.text(cfg, d.parts)
 	}
 	return words(d.parts)
+}
+
+// doable reports that there is something to do with d.
+func (k *kind) doable(d detail) bool {
+	return k.does.name != "" && (k.opens == nil || k.opens(d.parts) != "")
 }
 
 // blank are the parts of one that says nothing yet.

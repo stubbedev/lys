@@ -98,7 +98,7 @@ func (f *field) line() widget.Widget {
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AppendAligned(f.label(), false, widget.AlignBaseline)
 	line.AppendAligned(f.value(text), true, widget.AlignBaseline)
-	if f.kind.does.name != "" {
+	if f.kind.doable(f.said.detail) {
 		name := locale.T().Get(f.kind.does.name)
 		do := widget.NewButton(cfg.Icon(f.kind.does.icon), 0, 0)
 		do.AddClass(css.Ghost, css.Icon, css.Small)

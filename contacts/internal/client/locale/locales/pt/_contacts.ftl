@@ -26,7 +26,6 @@ contacts-state-sign-in = Entre de novo nas Configurações
 
 contacts-new = Novo contato
 contacts-add = Adicionar
-contacts-add-to = Em { $book }
 contacts-added = Contato adicionado
 contacts-not-added = O contato não foi adicionado
 contacts-not-saved = O que você digitou para { $name } não foi salvo
@@ -47,6 +46,7 @@ contacts-code-of = Código QR de { $name }
 contacts-code-detail = Aponte a câmera de um telefone para adicionar o contato nele.
 contacts-code-failed = Não foi possível criar o código QR
 contacts-copy = Copiar
+contacts-copy-link = Copiar link
 contacts-copied = Copiado
 contacts-copy-failed = Não foi possível copiar
 contacts-join = Unir em uma pessoa
@@ -129,10 +129,13 @@ contacts-removed-elsewhere = Enquanto isso, foi removido em outro lugar.
 contacts-keep-mine = Manter o meu
 contacts-take-theirs = Usar o outro
 
-contacts-kept-in = Em { $book }
-contacts-from = De { $book }
-contacts-move-to = Mover para { $book }
-contacts-card-moved = Movido para { $book }
+contacts-in-books =
+    { $count ->
+        [one] Catálogo de endereços: { $books }
+       *[other] Catálogos de endereços: { $books }
+    }
+contacts-move-to = Mover para o catálogo de endereços “{ $book }”
+contacts-card-moved = Movido para o catálogo de endereços “{ $book }”
 contacts-part = Separar desta pessoa
 contacts-parted = Separado
 contacts-delete-card = Excluir esta ficha

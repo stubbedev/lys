@@ -26,7 +26,6 @@ contacts-state-sign-in = Meld je opnieuw aan in Instellingen
 
 contacts-new = Nieuw contact
 contacts-add = Toevoegen
-contacts-add-to = Aan { $book }
 contacts-added = Contact toegevoegd
 contacts-not-added = Het contact is niet toegevoegd
 contacts-not-saved = Wat je typte voor { $name } is niet opgeslagen
@@ -47,6 +46,7 @@ contacts-code-of = QR-code van { $name }
 contacts-code-detail = Richt de camera van een telefoon erop om het contact daar toe te voegen.
 contacts-code-failed = Kon geen QR-code maken
 contacts-copy = Kopiëren
+contacts-copy-link = Koppeling kopiëren
 contacts-copied = Gekopieerd
 contacts-copy-failed = Kon niet kopiëren
 contacts-join = Tot één persoon samenvoegen
@@ -129,10 +129,13 @@ contacts-removed-elsewhere = Intussen is het elders verwijderd.
 contacts-keep-mine = Het mijne houden
 contacts-take-theirs = Het andere nemen
 
-contacts-kept-in = In { $book }
-contacts-from = Uit { $book }
-contacts-move-to = Verplaatsen naar { $book }
-contacts-card-moved = Verplaatst naar { $book }
+contacts-in-books =
+    { $count ->
+        [one] Adresboek: { $books }
+       *[other] Adresboeken: { $books }
+    }
+contacts-move-to = Verplaatsen naar adresboek “{ $book }”
+contacts-card-moved = Verplaatst naar adresboek “{ $book }”
 contacts-part = Van deze persoon losmaken
 contacts-parted = Losgemaakt
 contacts-delete-card = Deze kaart verwijderen

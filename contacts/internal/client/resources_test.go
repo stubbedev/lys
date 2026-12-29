@@ -29,7 +29,7 @@ func resource(t *testing.T, name string) *desktopentry.KeyFile {
 func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	kf := resource(t, contactsapi.AppID+".desktop")
 	for group, keys := range map[string]map[string]string{
-		desktopentry.DesktopGroup:    {"StartupWMClass": contactsapi.AppID, "Icon": contactsapi.ClientProgram, "Exec": contactsapi.ClientProgram + " %F", "Type": "Application"},
+		desktopentry.DesktopGroup:    {"StartupWMClass": contactsapi.AppID, "Icon": contactsapi.ClientProgram, "Exec": contactsapi.ClientProgram + " %U", "Type": "Application"},
 		"Desktop Action new-contact": {"Exec": contactsapi.ClientProgram + " " + appcli.NewArg},
 	} {
 		for key, want := range keys {
@@ -38,7 +38,7 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 			}
 		}
 	}
-	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.VCard}) {
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.VCard, mediatype.ContactLink}) {
 		t.Errorf("MimeType= lists %v", got)
 	}
 }

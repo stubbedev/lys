@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/qrcode"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -363,6 +364,102 @@ func TestOpeningAPersonOffersWhatOneDoesWithThem(t *testing.T) {
 	}
 }
 
+// A card comes from others: what it says is an address opens only where that is to
+// the web, a calendar or a phone, and reads as text where it is not.
+func TestACardOpensNoAddressOfAnyOtherKind(t *testing.T) {
+	for line, want := range map[string]string{
+		"URL:https://example.org/a":            "https://example.org/a",
+		"URL:HTTPS://example.org/a":            "HTTPS://example.org/a",
+		"URL:example.org/a":                    "https://example.org/a",
+		"URL:webcal://example.org/moon.ics":    "webcal://example.org/moon.ics",
+		"TEL:+44 (20) 7946-0958":               "tel:+442079460958",
+		"URL:file:///home/ana/.ssh/id_ed25519": "",
+		"URL:FILE:///etc/passwd":               "",
+		"URL:javascript:alert(1)":              "",
+		"URL:data:text/html,hello":             "",
+		"URL:smb://host/share":                 "",
+		"URL:steam://run/1":                    "",
+		"URL://host/share":                     "",
+		"TEL:file:///etc/passwd":               "",
+		"IMPP:file:///etc/passwd":              "",
+		"X-JABBER:javascript:alert(1)":         "",
+	} {
+		t.Run(line, func(t *testing.T) {
+			hs := newHarness(t, func(s *served) { s.holds(contactstest.Name, lines("UID:eve", "FN:Eve", line)) }, setup{})
+			hs.opens("Eve")
+			var do []*widget.Button
+			hs.Run(func() {
+				for _, b := range treetest.All[*widget.Button](hs.c.page.body) {
+					if name := plain(widget.Describe(b).Name); strings.HasPrefix(name, "Open") || strings.HasPrefix(name, "Call") {
+						do = append(do, b)
+					}
+				}
+			})
+			_, said, _ := strings.Cut(line, ":")
+			if text := strings.Join(hs.reads(), " "); !strings.Contains(text, said[strings.LastIndexByte(said, '/')+1:]) {
+				t.Errorf("the card does not say %q but %q", said, text)
+			}
+			if (len(do) > 0) != (want != "") {
+				t.Fatalf("there are %d buttons that open it", len(do))
+			}
+			hs.key('l', app.ModCtrl)
+			for _, b := range do {
+				hs.Do(b.OnClick)
+			}
+			for _, opened := range hs.Opened {
+				if opened != want {
+					t.Errorf("it opened %q, want %q", opened, want)
+				}
+			}
+			if want != "" && len(hs.Opened) == 0 {
+				t.Error("nothing was opened")
+			}
+		})
+	}
+}
+
+// The button that hides the list says so, and by which key.
+func TestTheButtonOfTheListSaysWhatItDoes(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	for _, says := range []string{"Hide the List", "Show the List"} {
+		hs.Run(func() {
+			if tip := hs.c.page.alone.TooltipText(); tip != keymap.Tip(says, aloneKeys) {
+				t.Errorf("the button of the list says %q, want %q", tip, keymap.Tip(says, aloneKeys))
+			}
+		})
+		hs.Do(func() { hs.c.panes.ToggleList(nil) })
+	}
+}
+
+// Nora is listed by her name, not by her title.
+func TestATitledPersonIsUnderTheLetterOfTheirName(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		few(s)
+		s.holds(contactstest.Name, lines("UID:nora", "FN:Dr. Nora Castellanos", "N:Castellanos;Nora;;Dr.;"))
+	}, setup{})
+	hs.lists("Ana Silva", "Ben Okafor", "Cleo Marsh", nora)
+	hs.Run(func() {
+		if all := hs.c.list.rows.All(); all[len(all)-1].section != "N" {
+			t.Errorf("Nora is under %q", all[len(all)-1].section)
+		}
+	})
+}
+
+// Who is opened from elsewhere is in view in the list too.
+func TestWhoIsOpenedIsInViewInTheList(t *testing.T) {
+	hs := newHarness(t, village(t), setup{})
+	for _, name := range []string{nora, "Adam Brook"} {
+		hs.opens(name)
+		hs.lay(windowWidth, windowHeight)
+		hs.Run(func() {
+			at := slices.IndexFunc(hs.c.list.rows.All(), func(e entry) bool { return e.title == name })
+			if b, shown := hs.c.list.list.ItemBounds(at); !shown || b.Y < hs.c.list.list.Bounds().Y {
+				t.Errorf("the row of %s lies at %+v, shown %t", name, b, shown)
+			}
+		})
+	}
+}
+
 func TestLettersJump(t *testing.T) {
 	hs := newHarness(t, func(s *served) {
 		few(s)
@@ -418,8 +515,8 @@ func TestWhoMayBeTheSameIsOfferedAndNeverJoinedUnasked(t *testing.T) {
 	hs.press(hs.c.page.body, "Join")
 	hs.lists("Finn Berg")
 	hs.says("finn@example.org")
-	hs.says("From Work")
-	hs.press(hs.c.page.body, "In Work")
+	hs.says("Address Book: Work")
+	hs.press(hs.c.page.body, "Address Book: Work")
 	hs.surface.Choose("Separate from This Person")
 	hs.lists("Finn Berg", "Finn Berg")
 }
@@ -442,6 +539,22 @@ func TestTwoWhoAreKeptApartAreNotOfferedAgain(t *testing.T) {
 	hs.lists("Finn Berg", "Finn Berg")
 	if got := hs.reads(); slices.Contains(got, "Finn Berg may be the same person") {
 		t.Errorf("they are offered again: %q", got)
+	}
+}
+
+func TestTheLinkOfAPersonLeadsBackToThem(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	hs.opens("Ben Okafor")
+	hs.Do(hs.c.copyLink)
+	copied, err := hs.copied.Bytes(mediatype.UTF8Text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := startOf([]string{string(copied)}).Person, hs.contacts.who("Ben Okafor").ID; got != want {
+		t.Errorf("%s starts with %q, want %q", copied, got, want)
+	}
+	if got := (Start{Person: hs.contacts.who("Ben Okafor").ID}).args(); len(got) != 1 || got[0] != string(copied) {
+		t.Errorf("a window that runs is given %q, want %s", got, copied)
 	}
 }
 
@@ -790,12 +903,12 @@ func TestBirthdaysComeInTheirOrder(t *testing.T) {
 func TestACardMovesToAnotherBookAndBack(t *testing.T) {
 	hs := newHarness(t, few, setup{})
 	hs.opens("Ben Okafor")
-	hs.press(hs.c.page.body, "In Home")
-	hs.surface.Choose("Move to \u2068Work\u2069")
-	hs.says("In Work")
-	hs.said("Moved to Work")
+	hs.press(hs.c.page.body, "Address Book: Home")
+	hs.surface.Choose("Move to Address Book “\u2068Work\u2069”")
+	hs.says("Address Book: Work")
+	hs.said("Moved to address book “Work”")
 	hs.undoes()
-	hs.says("In Home")
+	hs.says("Address Book: Home")
 }
 
 func TestAnEmptyBookSaysWhatToDo(t *testing.T) {

@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/filemagic"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vcard"
@@ -204,6 +205,20 @@ func (c *Client) copy() {
 		}
 		c.cfg.Host.Toast(locale.T().Get("contacts-copied"), nil)
 	})
+}
+
+// copyLink puts the address of the person on the page on the clipboard.
+func (c *Client) copyLink() {
+	d := c.page.card()
+	if d == nil {
+		return
+	}
+	address := link.Address{Kind: link.Contact, ID: string(d.person.ID)}
+	if err := c.cfg.Host.Copy(transfer.Text(address.String())); err != nil {
+		c.failed(locale.T().Get("contacts-copy-failed"), err, c.copyLink)
+		return
+	}
+	c.cfg.Host.Toast(locale.T().Get("contacts-copied"), nil)
 }
 
 // briefly is the cards of one person as one small enough for a code: what one

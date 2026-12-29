@@ -130,6 +130,8 @@ type Client struct {
 	actions    *actions
 	remembered *remember.Keeper[Remembered]
 	shelves    shelves
+	// shelvesRead counts the reads of them.
+	shelvesRead int
 	// dragged are the people that are dragged in the window.
 	dragged []contactsapi.CardID
 	// saves are the changes of what was typed that are on their way.

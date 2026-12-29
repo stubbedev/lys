@@ -129,9 +129,10 @@ func (s *served) book(name string) contactsapi.BookID {
 }
 
 // holds adds cards to a book.
-func (s *served) holds(book, file string) {
+// holds puts cards in a book, in one change.
+func (s *served) holds(book string, cards ...string) {
 	s.t.Helper()
-	if _, err := s.Import(s.t.Context(), s.book(book), []byte(file)); err != nil {
+	if _, err := s.Import(s.t.Context(), s.book(book), []byte(strings.Join(cards, ""))); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -553,8 +554,9 @@ func lines(all ...string) string {
 // few are three people, of whom one is in two books.
 func few(s *served) {
 	s.adds("Work")
-	s.holds(contactstest.Name, lines("UID:ana", "FN:Ana Silva", "N:Silva;Ana;;;", "EMAIL;TYPE=HOME:ana@example.org", "TEL;TYPE=CELL:+351 912 345 678", "X-SHOE-SIZE:38", "NOTE:Met in Porto"))
+	s.holds(contactstest.Name,
+		lines("UID:ana", "FN:Ana Silva", "N:Silva;Ana;;;", "EMAIL;TYPE=HOME:ana@example.org", "TEL;TYPE=CELL:+351 912 345 678", "X-SHOE-SIZE:38", "NOTE:Met in Porto"),
+		lines("UID:ben", "FN:Ben Okafor", "N:Okafor;Ben;;;", "EMAIL:ben@example.org"),
+		lines("UID:cleo", "FN:Cleo Marsh", "N:Marsh;Cleo;;;", "TEL:+44 20 7946 0958"))
 	s.holds("Work", lines("UID:ana-work", "FN:Ana Silva", "N:Silva;Ana;;;", "EMAIL;TYPE=WORK:ana@work.example", "EMAIL:ana@example.org", "ORG:Harbour Office", "TITLE:Pilot"))
-	s.holds(contactstest.Name, lines("UID:ben", "FN:Ben Okafor", "N:Okafor;Ben;;;", "EMAIL:ben@example.org"))
-	s.holds(contactstest.Name, lines("UID:cleo", "FN:Cleo Marsh", "N:Marsh;Cleo;;;", "TEL:+44 20 7946 0958"))
 }

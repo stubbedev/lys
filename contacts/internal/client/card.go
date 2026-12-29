@@ -154,7 +154,12 @@ func (d *card) from(cards []contactsapi.Card) string {
 			names = append(names, name)
 		}
 	}
-	return locale.T().Get("contacts-from", i18n.Str("book", strings.Join(names, ", ")))
+	return inBooks(names...)
+}
+
+// inBooks says that something is in the address books of names.
+func inBooks(names ...string) string {
+	return locale.T().Get("contacts-in-books", i18n.Int("count", int64(len(names))), i18n.Str("books", strings.Join(names, ", ")))
 }
 
 // header has the picture, the name and what the person does.
@@ -272,7 +277,7 @@ func (d *card) foot() widget.Widget {
 		}
 	}
 	for _, k := range d.person.Cards {
-		b := d.c.iconLine(symbolic.BookUser, t.Get("contacts-kept-in", i18n.Str("book", d.c.title(bookPlace(k.Book)))))
+		b := d.c.iconLine(symbolic.BookUser, inBooks(d.c.title(bookPlace(k.Book))))
 		b.OnClick = func() { d.c.menuAt(b, d.cardItems(k)) }
 		column.AppendAligned(b, false, widget.AlignStart)
 	}

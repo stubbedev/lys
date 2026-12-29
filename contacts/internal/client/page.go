@@ -40,8 +40,6 @@ type page struct {
 	back  *widget.Button
 	alone *widget.Button
 	more  *widget.Button
-	// tools are the buttons of actions that are about somebody.
-	tools []tool
 	body  *widget.Scroll
 	view  view
 	// coming is the person that is being read, "" for none, and gen counts them.
@@ -53,12 +51,6 @@ type page struct {
 	keyboard bool
 }
 
-// tool is a button and what it does.
-type tool struct {
-	*widget.Button
-	does action
-}
-
 func newPage(c *Client) *page {
 	p := &page{c: c, root: widget.NewBox(widget.Column, 0, 0), kept: map[contactsapi.CardID]*card{}}
 	p.back, p.alone = c.iconButton(c.actions.back), c.iconButton(c.actions.alone)
@@ -68,12 +60,6 @@ func newPage(c *Client) *page {
 	center(p.alone)
 	bar.Append(widget.NewSpacer(0, 0), true)
 	p.more = c.moreButton(p.root)
-	for _, a := range []action{c.actions.chooseGroups, c.actions.shareCode} {
-		b := c.iconButton(a)
-		b.SetVisible(false)
-		p.tools = append(p.tools, tool{b, a})
-		center(b)
-	}
 	center(p.more)
 	p.body = widget.NewScroll(widget.NewBox(widget.Column, 0, 0))
 	p.body.VerticalOnly, p.body.FillX, p.body.FillY, p.body.ShowBars, p.body.Overlay = true, true, true, true, true
@@ -90,9 +76,6 @@ func (p *page) put(v view) {
 	p.coming = ""
 	p.view.leave()
 	p.lay(v)
-	for _, t := range p.tools {
-		t.SetVisible(t.does.AppliesTo(p.c, nil))
-	}
 	if d := p.card(); d != nil {
 		d.offer()
 	}
@@ -435,7 +418,7 @@ func (c *Client) briefCard(who contactsapi.Summary, cards []contactsapi.Card) wi
 	}
 	for _, k := range cards {
 		if k.Book != "" {
-			in := widget.NewLabel(cfg.Face(styling.Caption), locale.T().Get("contacts-from", i18n.Str("book", c.title(bookPlace(k.Book)))), 0)
+			in := widget.NewLabel(cfg.Face(styling.Caption), inBooks(c.title(bookPlace(k.Book))), 0)
 			in.AddClass(css.Caption, css.DimLabel)
 			text.Append(in, false)
 		}

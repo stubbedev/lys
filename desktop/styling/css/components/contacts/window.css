@@ -3,10 +3,6 @@ window.contacts-client {
   color: var(--fg-default);
 }
 
-.contacts-client row:selected {
-  box-shadow: inset 0px 0px 0px 1px @mark_accent_color;
-}
-
 .contacts-letters {
   background: transparent;
   border: none;
@@ -19,8 +15,18 @@ window.contacts-client {
   border-radius: var(--rounding-element);
 }
 
+.contacts-letters > row:selected {
+  background: transparent;
+}
+
 .contacts-letter {
   padding: 0 var(--space-xs);
+  color: var(--fg-muted);
+}
+
+.contacts-letters > row:selected .contacts-letter {
+  color: @mark_accent_color;
+  font-weight: var(--weight-bold);
 }
 
 .contacts-value,

@@ -25,11 +25,12 @@ func picking(c *Client, _ widget.Widget) bool { return len(c.picked()) > 0 }
 
 func pickingSome(c *Client, _ widget.Widget) bool { return len(c.picked()) > 1 }
 
-// saying reports a person on the page who has something of a kind.
+// saying reports a person on the page with something of a kind
+// that there is something to do with.
 func saying(k *kind) func(c *Client, focused widget.Widget) bool {
 	return func(c *Client, _ widget.Widget) bool {
 		d := c.page.card()
-		return d != nil && len(saidOf(k, d.person.Cards)) > 0
+		return d != nil && len(doableOf(k, d.person)) > 0
 	}
 }
 
@@ -114,6 +115,7 @@ type actions struct {
 	chooseGroups action
 	shareCode    action
 	copy         action
+	copyLink     action
 	export       action
 	join         action
 	delete       action
@@ -157,6 +159,7 @@ func newActions() *actions {
 		chooseGroups: action{Name: "contacts-choose-groups", Icon: symbolic.Tag, Keys: []keymap.Chord{keymap.Ctrl('g')}, Do: (*Client).chooseGroups, Applies: picking},
 		shareCode:    action{Name: "contacts-share-code", Icon: symbolic.ScanQRCode, Keys: []keymap.Chord{keymap.CtrlShift('q')}, Do: on((*Client).shareCode), Applies: onPage},
 		copy:         action{Name: "contacts-copy", Icon: symbolic.Copy, Keys: []keymap.Chord{keymap.CtrlShift('c')}, Do: on((*Client).copy), Applies: picking},
+		copyLink:     action{Name: "contacts-copy-link", Do: on((*Client).copyLink), Applies: onPage},
 		export:       action{Name: exportName, Icon: symbolic.Save, Keys: []keymap.Chord{keymap.Ctrl('s')}, Do: on((*Client).export), Applies: picking},
 		join:         action{Name: "contacts-join", Icon: symbolic.Merge, Keys: []keymap.Chord{keymap.Ctrl('j')}, Do: on((*Client).join), Applies: pickingSome},
 		delete:       action{Name: "contacts-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: deleteHere, Applies: somethingHere},
@@ -189,7 +192,7 @@ func newActions() *actions {
 	a.people = [][]action{{a.write, a.invite}, {a.chooseGroups, a.copy, a.export}, {a.join, a.delete}}
 	a.person = [][]action{
 		{a.picture, a.chooseGroups},
-		{a.shareCode, a.copy, a.export},
+		{a.shareCode, a.copy, a.copyLink, a.export},
 		{a.join, a.delete},
 		{a.newGroup, a.importFiles, a.help},
 	}
@@ -210,19 +213,12 @@ func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 	return keys.OnKey(c.cfg.KeySym, func(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		focused := r.Focused()
 		typed := xkb.KeysymToUTF32(sym)
-		switch {
-		case widget.Editable(focused) && !passesText(sym, mods):
-		case !passesText(sym, mods) && focused == widget.Widget(c.list.list) && (unicode.IsLetter(typed) || unicode.IsDigit(typed)):
+		if focused == widget.Widget(c.list.list) && mods&(app.ModCtrl|app.ModAlt) == 0 && (unicode.IsLetter(typed) || unicode.IsDigit(typed)) {
 			c.list.typed(typed)
-		default:
-			c.actions.keys.Press(c, focused, sym, mods)
+			return
 		}
+		c.actions.keys.PressBesideText(c, focused, sym, mods)
 	})
-}
-
-// passesText reports a key that types nothing and that a text does nothing by.
-func passesText(sym xkb.Keysym, mods app.Mods) bool {
-	return mods&(app.ModCtrl|app.ModAlt) != 0 || sym >= xkb.KeyF1 && sym <= xkb.KeyF12
 }
 
 func (c *Client) shortcuts() {

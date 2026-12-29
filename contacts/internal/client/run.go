@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -44,6 +45,8 @@ type Start struct {
 	Wait bool
 	// New begins a contact.
 	New bool
+	// Person is who to show, "" for nobody.
+	Person contactsapi.CardID
 	// Files are contacts to bring in, by their absolute paths.
 	Files []string
 }
@@ -54,12 +57,19 @@ func (s Start) args() []string {
 		return []string{appcli.ServiceArg}
 	case s.New:
 		return []string{appcli.NewArg}
+	case s.Person != "":
+		return []string{link.Address{Kind: link.Contact, ID: string(s.Person)}.String()}
 	default:
 		return s.Files
 	}
 }
 
 func startOf(args []string) Start {
+	if len(args) == 1 {
+		if a, err := link.Parse(args[0]); err == nil {
+			return Start{Person: contactsapi.CardID(a.ID)}
+		}
+	}
 	switch {
 	case slices.Equal(args, Start{Wait: true}.args()):
 		return Start{Wait: true}
@@ -175,6 +185,8 @@ func (w *window) start(s Start, token string) error {
 		return nil
 	case s.New:
 		return w.show(token, func(c *Client) { c.Begin(contactsapi.Mailbox{}) })
+	case s.Person != "":
+		return w.show(token, func(c *Client) { c.Open(s.Person) })
 	case len(s.Files) > 0:
 		return w.show(token, func(c *Client) { c.ReadFiles(s.Files) })
 	default:

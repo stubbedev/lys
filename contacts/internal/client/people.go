@@ -415,6 +415,7 @@ func (l *people) mark() {
 	case at >= 0:
 		if !slices.Equal(l.list.Selection(), []int{at}) {
 			tell(func() { l.list.Select(at) })
+			l.list.Reveal(at)
 		}
 	case l.left >= 0:
 		next := l.left
