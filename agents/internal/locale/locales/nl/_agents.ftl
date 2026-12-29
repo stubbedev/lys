@@ -1,0 +1,16 @@
+agents-read = { $path } lezen
+agents-write = { $path } schrijven
+agents-edit = { $path } bewerken
+agents-list = Bestanden in { $path } weergeven
+agents-search = Zoeken naar { $pattern } in { $path }
+agents-run = { $command } uitvoeren
+agents-run-in =
+    { $command } uitvoeren
+    in { $dir }
+agents-ask = Vragen: { $questions }
+agents-steps = Stappen bijwerken
+agents-jobs-list = Achtergrondtaken weergeven
+agents-jobs-wait = Wachten op de achtergrondtaken
+agents-jobs-read-one = Uitvoer van { $job } lezen
+agents-jobs-wait-one = Wachten op { $job }
+agents-jobs-stop-one = { $job } stoppen

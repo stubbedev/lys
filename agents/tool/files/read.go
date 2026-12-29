@@ -53,7 +53,7 @@ func (f files) read() tool.Tool {
 		case args.Limit == 0:
 			args.Limit = defaultLines
 		}
-		return tool.Plan{Action: "Read " + f.shown(path), Claims: []tool.Claim{ReadClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: f.act("agents-read", path), Claims: []tool.Claim{ReadClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			out, err := f.look(ctx, path, args)
 			out.Detail.Path = path
 			return out, err

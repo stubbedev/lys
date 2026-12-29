@@ -13,8 +13,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/kernfs"
 )
 
@@ -153,6 +155,11 @@ func WriteClaim(root, path string) tool.Claim {
 func version(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
+}
+
+// act says what is done to path, for the user to allow.
+func (f files) act(message, path string, more ...i18n.Arg) string {
+	return locale.Text(message, append(more, i18n.Str("path", f.shown(path)))...)
 }
 
 func count(n int, one string) string {

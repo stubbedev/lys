@@ -39,7 +39,7 @@ func (f files) write() tool.Tool {
 		if len(args.Content) > maxWrite {
 			return tool.Plan{}, fmt.Errorf("the content is %d bytes long, more than %d", len(args.Content), maxWrite)
 		}
-		return tool.Plan{Action: "Write " + f.shown(path), Claims: []tool.Claim{WriteClaim(f.place.Root, path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: f.act("agents-write", path), Claims: []tool.Claim{WriteClaim(f.place.Root, path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			defer f.lock(path)()
 			before, err := f.current(path)
 			if err != nil {
@@ -164,7 +164,7 @@ func (f files) edit() tool.Tool {
 		if err := checkEdits(args.Edits); err != nil {
 			return tool.Plan{}, err
 		}
-		return tool.Plan{Action: fmt.Sprintf("Edit %s in %s", f.shown(path), count(len(args.Edits), "place")), Claims: []tool.Claim{WriteClaim(f.place.Root, path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: f.act("agents-edit", path), Claims: []tool.Claim{WriteClaim(f.place.Root, path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			defer f.lock(path)()
 			return f.apply(ctx, path, args.Edits)
 		}}, nil

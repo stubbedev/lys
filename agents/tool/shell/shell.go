@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 const (
@@ -97,9 +99,10 @@ func (s *shell) command() tool.Tool {
 		if info, err := os.Stat(from.dir); err != nil || !info.IsDir() {
 			return tool.Plan{}, fmt.Errorf("there is no directory %s; give another working_dir", from.dir)
 		}
-		action := "Run " + args.Command
+		command := i18n.Str("command", args.Command)
+		action := locale.Text("agents-run", command)
 		if from.dir != s.place.Root {
-			action += "\nin " + files.Shown(s.place.Root, from.dir)
+			action = locale.Text("agents-run-in", command, i18n.Str("dir", files.Shown(s.place.Root, from.dir)))
 		}
 		claims := judge(args.Command, place{root: s.place.Root, dir: from.dir, path: variable(from.env, "PATH"), trusted: s.place.Trusted()})
 		return tool.Plan{Action: action, Claims: claims, Run: func(ctx context.Context, live func(string)) (tool.Output, error) {

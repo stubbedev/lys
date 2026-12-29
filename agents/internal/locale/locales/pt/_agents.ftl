@@ -1,0 +1,16 @@
+agents-read = Ler { $path }
+agents-write = Escrever { $path }
+agents-edit = Editar { $path }
+agents-list = Listar os ficheiros em { $path }
+agents-search = Procurar { $pattern } em { $path }
+agents-run = Executar { $command }
+agents-run-in =
+    Executar { $command }
+    em { $dir }
+agents-ask = Perguntar: { $questions }
+agents-steps = Atualizar os passos
+agents-jobs-list = Listar as tarefas em segundo plano
+agents-jobs-wait = Aguardar as tarefas em segundo plano
+agents-jobs-read-one = Ler a saída de { $job }
+agents-jobs-wait-one = Aguardar { $job }
+agents-jobs-stop-one = Parar { $job }

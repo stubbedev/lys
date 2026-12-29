@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // Kit makes the tools.
@@ -54,7 +56,7 @@ func questions(host tool.Host) tool.Tool {
 		if err := agentsapi.CheckQuestions(asked); err != nil {
 			return tool.Plan{}, err
 		}
-		return tool.Plan{Action: "Ask: " + strings.Join(labels, ", "), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: locale.Text("agents-ask", i18n.Str("questions", strings.Join(labels, ", "))), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			replies, answered, err := host.Ask(ctx, asked)
 			switch {
 			case err != nil:
@@ -116,7 +118,7 @@ func todos(host tool.Host) tool.Tool {
 			}
 			list[i] = agentsapi.Todo(t)
 		}
-		return tool.Plan{Action: "Update the steps", Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: locale.Text("agents-steps"), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			return tool.Output{Text: fmt.Sprintf("%d of %d steps are completed.", done, len(list))}, host.SetTodos(ctx, list)
 		}}, nil
 	})

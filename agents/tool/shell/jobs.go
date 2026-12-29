@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 const (
@@ -30,6 +32,19 @@ type jobsArgs struct {
 	Timeout int             `json:"timeout,omitempty" doc:"How many seconds to wait at most; 600 unless given, at most 3600."`
 }
 
+type jobsAction struct {
+	message string
+	do      func(context.Context) string
+}
+
+// text says what is done, for job or without one.
+func (a jobsAction) text(job agentsapi.JobID) string {
+	if job == "" {
+		return locale.Text(a.message)
+	}
+	return locale.Text(a.message+"-one", i18n.Str("job", string(job)))
+}
+
 func (s *shell) jobsTool() tool.Tool {
 	return tool.Define(tool.Spec{
 		Name: "jobs", Description: "Look after the commands that run in the background. You are told when one ends, so do not ask for it over and over.",
@@ -39,6 +54,9 @@ func (s *shell) jobsTool() tool.Tool {
 		if wait < 0 || wait > maxWait {
 			return tool.Plan{}, fmt.Errorf("timeout is between 1 and %d seconds", int(maxWait.Seconds()))
 		}
+		if args.Action == actionList {
+			args.Job = ""
+		}
 		var one *job
 		if args.Job != "" || args.Action == actionRead || args.Action == actionStop {
 			var err error
@@ -46,23 +64,23 @@ func (s *shell) jobsTool() tool.Tool {
 				return tool.Plan{}, err
 			}
 		}
-		do := map[string]func(context.Context) string{
-			actionList: func(context.Context) string { return s.list() },
-			actionRead: func(context.Context) string { return s.read(one) },
-			actionWait: func(ctx context.Context) string { return s.wait(ctx, one, wait) },
-			actionStop: func(context.Context) string {
+		action, ok := map[string]jobsAction{
+			actionList: {"agents-jobs-list", func(context.Context) string { return s.list() }},
+			actionRead: {"agents-jobs-read", func(context.Context) string { return s.read(one) }},
+			actionWait: {"agents-jobs-wait", func(ctx context.Context) string { return s.wait(ctx, one, wait) }},
+			actionStop: {"agents-jobs-stop", func(context.Context) string {
 				s.mu.Lock()
 				one.told = true
 				s.mu.Unlock()
 				one.process.stop()
 				return s.read(one)
-			},
+			}},
 		}[args.Action]
-		if do == nil {
+		if !ok {
 			return tool.Plan{}, fmt.Errorf("there is no action %q", args.Action)
 		}
-		return tool.Plan{Action: strings.TrimSpace("jobs " + args.Action + " " + string(args.Job)), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
-			text := do(ctx)
+		return tool.Plan{Action: action.text(args.Job), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+			text := action.do(ctx)
 			return tool.Output{Text: text, Detail: agentsapi.Detail{Job: args.Job}}, context.Cause(ctx)
 		}}, nil
 	})

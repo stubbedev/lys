@@ -11,11 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/gitignore"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -66,9 +68,9 @@ func (f files) search() tool.Tool {
 				return tool.Plan{}, fmt.Errorf("pattern: %w", err)
 			}
 		}
-		action := "List the files in " + f.shown(path)
+		action := f.act("agents-list", path)
 		if args.Pattern != "" {
-			action = fmt.Sprintf("Search for %q in %s", args.Pattern, f.shown(path))
+			action = f.act("agents-search", path, i18n.Str("pattern", strconv.Quote(args.Pattern)))
 		}
 		return tool.Plan{Action: action, Claims: []tool.Claim{ReadClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			text, err := s.run(ctx, path)
