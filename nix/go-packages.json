@@ -2911,11 +2911,13 @@
       "contacts/contactstest",
       "contacts/service",
       "desktop/desktopentry",
+      "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
       "desktop/styling/material",
       "lib/logtest",
+      "lib/testbuild",
       "lib/testhome",
       "ui/anim"
     ],
@@ -2925,6 +2927,7 @@
       "image/color",
       "image/png",
       "io/fs",
+      "maps",
       "sync/atomic",
       "testing"
     ]
