@@ -984,7 +984,7 @@ func (s *server) Collections(context.Context) ([]source.Collection, error) {
 }
 
 func (s *server) Remote(place string) itemsync.Remote {
-	return remote.Late(func(context.Context) (itemsync.Remote, error) {
+	return remote.NewLate(func(context.Context) (itemsync.Remote, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.remotes[place], s.fails

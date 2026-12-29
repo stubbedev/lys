@@ -182,7 +182,7 @@ func (s *Service) remote(b store.Book) (itemsync.Remote, time.Duration, error) {
 	case contactsapi.Folder:
 		return vdir.New(b.Place, files()), keeper.Never, nil
 	case contactsapi.Online:
-		return remote.Late(func(context.Context) (itemsync.Remote, error) {
+		return remote.NewLate(func(context.Context) (itemsync.Remote, error) {
 			server, err := s.server(b.Account)
 			if err != nil {
 				return nil, err

@@ -253,7 +253,7 @@ func (s *Service) remote(c store.Calendar) (itemsync.Remote, time.Duration, erro
 	case calendarapi.Contacts:
 		return source.NewDays(s.cfg.Contacts, product, s.cfg.DayName), keeper.Never, nil
 	case calendarapi.Online:
-		return remote.Late(func(context.Context) (itemsync.Remote, error) {
+		return remote.NewLate(func(context.Context) (itemsync.Remote, error) {
 			server, err := s.server(c.Account)
 			if err != nil {
 				return nil, err

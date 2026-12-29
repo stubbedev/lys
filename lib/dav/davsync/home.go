@@ -89,7 +89,7 @@ func (h *Home) at(ctx context.Context, place string) (itemsync.Remote, error) {
 
 // Remote is the collection at a place, which it finds once it is asked.
 func (h *Home) Remote(place string) itemsync.Remote {
-	return remote.Late(func(ctx context.Context) (itemsync.Remote, error) { return h.at(ctx, place) })
+	return remote.NewLate(func(ctx context.Context) (itemsync.Remote, error) { return h.at(ctx, place) })
 }
 
 // Make has made make a collection at an address, and gives its place.
