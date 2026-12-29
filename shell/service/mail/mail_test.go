@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -441,9 +442,14 @@ type fakeContacts struct {
 	err   error
 }
 
-func (c fakeContacts) NameOf(_ context.Context, addr string) (string, bool, error) {
-	name, ok := c.names[strings.ToLower(addr)]
-	return name, ok, c.err
+func (c fakeContacts) ByAddress(_ context.Context, addresses []string) ([]contactsapi.Known, error) {
+	var out []contactsapi.Known
+	for _, a := range addresses {
+		if name, ok := c.names[strings.ToLower(a)]; ok {
+			out = append(out, contactsapi.Known{Address: a, Summary: contactsapi.Summary{Name: name}})
+		}
+	}
+	return out, c.err
 }
 
 // A sender the contacts hold is named as they call them; one they do

@@ -19,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -420,7 +419,7 @@ func TestLargeTypeIsTheTextARowStandsFor(t *testing.T) {
 	if calc.LargeType != calc.Title {
 		t.Errorf("a calculator answer's Large Type %q, want %q", calc.LargeType, calc.Title)
 	}
-	phone := contactEntry(contacts.Contact{Name: "Ada", Emails: []string{"ada@example.org"}, Phones: []string{"+45 12 34 56 78"}})
+	phone := personEntry(person{name: "Ada", emails: []string{"ada@example.org"}, phones: []string{"+45 12 34 56 78"}})
 	if phone.LargeType != "+45 12 34 56 78" {
 		t.Errorf("a contact's Large Type %q, want its phone", phone.LargeType)
 	}

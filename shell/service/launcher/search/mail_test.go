@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -124,20 +125,6 @@ func (f *fakeMail) From(_ context.Context, addr string, limit uint32) ([]mailapi
 	return out, nil
 }
 
-func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
-	if err := f.unavailable(); err != nil {
-		return nil, err
-	}
-	f.note("addresses %q %d", terms, limit)
-	var out []mailapi.Address
-	for _, a := range []mailapi.Address{{Name: "Grace Hopper", Addr: "grace@navy.example"}, {Addr: "greta@example.org"}} {
-		if strings.HasPrefix(strings.ToLower(a.Name+a.Addr), strings.ToLower(terms)) {
-			out = append(out, a)
-		}
-	}
-	return out, nil
-}
-
 func (f *fakeMail) Unread(context.Context, uint32) ([]mailapi.Summary, error) {
 	if err := f.unavailable(); err != nil {
 		return nil, err
@@ -229,7 +216,7 @@ func (f *fakeMail) Discard(path string) error {
 func mailOf(f *fakeMail, toasts *[]string) Mail {
 	var mu sync.Mutex
 	return Mail{
-		Store: f, Client: f, Shelf: f, Zone: time.UTC, After: Wait,
+		Store: f, Client: f, Shelf: f, People: newFakeBook(), Zone: time.UTC, After: Wait,
 		Raise: func(call func(context.Context, string) error) {
 			if err := call(context.Background(), "tok"); err != nil {
 				mu.Lock()
@@ -530,33 +517,45 @@ func TestACopiedSetOfFilesGoesByMailAsOneMessageAndCopiedTextDoesNot(t *testing.
 	}
 }
 
-func TestComposeMailCompletesTheRecipientFromTheStoresAddresses(t *testing.T) {
+func TestComposeMailCompletesTheRecipientFromTheContacts(t *testing.T) {
 	f := newFakeMail(t)
 	s := &sink{}
-	c := NewMailCommands(mailOf(f, new([]string)), Env{})
+	b := newFakeBook()
+	b.others = []contactsapi.Recipient{greta, {Name: "Grammar", Group: "group/1", To: []contactsapi.Mailbox{{Name: "Ada", Address: "ada@example.net"}, {Address: "bob@example.org"}}}}
+	m := mailOf(f, new([]string))
+	m.People = b
+	c := NewMailCommands(m, Env{})
 	push, ok := c.recipients().Run(context.Background()).(Push)
 	if !ok {
 		t.Fatal("Compose Mail entered no level")
 	}
 	e := start(t, s, nil, push.Level.Providers...)
 	e.SetQuery("gr", 1)
-	until(t, s, "Grace Hopper", "greta@example.org")
+	until(t, s, "Grace Hopper", "greta@example.org", "Grammar")
 	row := s.last().Rows[0].Entry
 	if row.Subtitle != "grace@navy.example" {
 		t.Fatalf("the row %+v", row)
 	}
 	runEnding(t, push.Level.Providers[1].Actions(*row)[0].Run(context.Background()))
+	group := s.last().Rows[2].Entry
+	if group.Subtitle != "Ada, bob@example.org" {
+		t.Fatalf("the group %+v", group)
+	}
+	runEnding(t, push.Level.Providers[1].Actions(*group)[0].Run(context.Background()))
 	e.SetQuery("zed", 2)
 	until(t, s)
 	runEnding(t, push.Level.Submit(context.Background(), " ada@example.org "))
 	runEnding(t, push.Level.Submit(context.Background(), "ada"))
-	want := []string{`addresses "gr" 8`, `compose ["Grace Hopper <grace@navy.example>"] [] tok`, `addresses "zed" 8`, `compose ["ada@example.org"] [] tok`, `compose [] [] tok`}
+	want := []string{`compose ["Grace Hopper <grace@navy.example>"] [] tok`, `compose ["Ada <ada@example.net>" "bob@example.org"] [] tok`, `compose ["ada@example.org"] [] tok`, `compose [] [] tok`}
 	if got := f.noted(); !slices.Equal(got, want) {
 		t.Fatalf("calls %q, want %q", got, want)
 	}
-	f.mu.Lock()
-	f.down = true
-	f.mu.Unlock()
+	b.mu.Lock()
+	if want := []string{`"gr" 8`, `"zed" 8`}; !slices.Equal(b.asked, want) {
+		t.Errorf("asked %q, want %q", b.asked, want)
+	}
+	b.err = errors.New("address book down")
+	b.mu.Unlock()
 	e.SetQuery("gra", 3)
 	until(t, s)
 }

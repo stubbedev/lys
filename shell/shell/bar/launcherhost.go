@@ -263,9 +263,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			}
 		}
 		if ctx.Contacts != nil {
-			if book := ctx.Contacts.current(); book != nil {
-				d.Contacts = book
-			}
+			d.Contacts = &search.People{Book: ctx.Contacts, Settle: search.MailSettle, After: search.Wait}
 		}
 		if ctx.Pulse != nil {
 			d.Audio = ctx.Pulse

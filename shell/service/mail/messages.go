@@ -57,13 +57,6 @@ func (b Bus) From(ctx context.Context, addr string, limit uint32) ([]mailapi.Sum
 	return out, mailError(err)
 }
 
-// Addresses lists at most limit of the addresses lys-mail holds that
-// terms begin, those the user writes to most first.
-func (b Bus) Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
-	out, err := b.client.Addresses(ctx, terms, limit)
-	return out, mailError(err)
-}
-
 // ByMessageID is the id of the message lys-mail holds of that
 // Message-ID: ErrMessageGone when it holds none.
 func (b Bus) ByMessageID(ctx context.Context, messageID string) (int64, error) {

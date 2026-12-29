@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -33,11 +34,7 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 	}
 	bus := mail.NewBus(conn)
 	var svc *mail.Service
-	var names mail.Contacts
-	if ctx.Contacts != nil {
-		names = ctx.Contacts
-	}
-	svc = mail.New(ctx.Config.Mail, bus, mailNotifier(ctx.Notifications, desktopnotify.NewSender(conn), func(ref, key, token string) { svc.Pressed(ref, key, token) }), names)
+	svc = mail.New(ctx.Config.Mail, bus, mailNotifier(ctx.Notifications, desktopnotify.NewSender(conn), func(ref, key, token string) { svc.Pressed(ref, key, token) }), contactsapi.NewClient(conn))
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)
@@ -96,7 +93,7 @@ func (m *mailbox) close() error { return m.shelf.Close() }
 // through ctx's application.
 func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
 	return &search.Mail{
-		Store: m.bus, Client: m.bus, Shelf: m.shelver, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
+		Store: m.bus, Client: m.bus, Shelf: m.shelver, People: ctx.Contacts, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
 		Raise: func(call func(context.Context, string) error) {
 			notifyui.WithActivationToken(notifyui.Minter(ctx.App), func(token string) {
 				ctx.Go(func() {

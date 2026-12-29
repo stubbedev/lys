@@ -14,12 +14,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/jinja"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -117,10 +119,9 @@ type Notifier interface {
 	Offer(ctx context.Context, n Note) error
 }
 
-// Contacts is the address book new-mail notifications name senders
-// from: NameOf is the name of the contact holding addr, false for none.
+// Contacts is lys-contacts, which new-mail notifications name senders from.
 type Contacts interface {
-	NameOf(ctx context.Context, addr string) (string, bool, error)
+	ByAddress(ctx context.Context, addresses []string) ([]contactsapi.Known, error)
 }
 
 // AccountUnread is one counted account: its name and icon, and the unread
@@ -668,17 +669,30 @@ func (s *Service) named(ctx context.Context, items []arrival) []arrival {
 	if s.contacts == nil {
 		return items
 	}
+	senders := make([]string, 0, len(items))
+	for _, item := range items {
+		if item.message != 0 {
+			senders = append(senders, item.summary.FromAddr)
+		}
+	}
+	if len(senders) == 0 {
+		return items
+	}
 	call, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
+	found, err := s.contacts.ByAddress(call, senders)
+	if err != nil {
+		if !errors.Is(err, dbusx.ErrNotRunning) {
+			log.Printf("mail: name the senders %q from the contacts: %v", senders, err)
+		}
+		return items
+	}
+	names := make(map[string]string, len(found))
+	for _, k := range found {
+		names[k.Address] = k.Summary.Name
+	}
 	for i, item := range items {
-		if item.message == 0 {
-			continue
-		}
-		name, ok, err := s.contacts.NameOf(call, item.summary.FromAddr)
-		if err != nil {
-			log.Printf("mail: name the sender %s from the contacts: %v", item.summary.FromAddr, err)
-		}
-		if ok && name != "" {
+		if name := names[item.summary.FromAddr]; item.message != 0 && name != "" {
 			items[i].sender = name
 		}
 	}

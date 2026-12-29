@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -582,7 +583,10 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.down.export(conn, "recorder", recorder.NewDaemon(recState).Export)
 		s.down.export(conn, "audio", pulse.NewDaemon(audio).Export)
 	}
-	s.ctx.Contacts = newContactBooks(s.current.Load, s.home, s.ctx.Clock.Now, contactsKeyring(s.session))
+	if s.session != nil {
+		client := contactsapi.NewClient(s.session)
+		s.ctx.Contacts = &client
+	}
 	s.down.add(startMail(&s.ctx, s.session))
 	s.down.add(startBackgroundApps(&s.ctx, s.session))
 	s.down.add(startAutoBrightness(&s.ctx, s.session, s.idle.keyboardLight()))

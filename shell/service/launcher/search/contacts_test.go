@@ -6,52 +6,105 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-// fakeBook is an address book whose cards can leave it.
+// fakeBook is lys-contacts, whose cards can go and which finds who a word
+// begins.
 type fakeBook struct {
-	mu    sync.Mutex
-	cards []contacts.Contact
-	err   error
+	mu     sync.Mutex
+	cards  []contactsapi.Person
+	others []contactsapi.Recipient
+	asked  []string
+	err    error
 }
 
-func (b *fakeBook) Contacts(context.Context) ([]contacts.Contact, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return slices.Clone(b.cards), b.err
+func fits(words string, in ...string) bool {
+	return slices.ContainsFunc(in, func(s string) bool { return strings.HasPrefix(strings.ToLower(s), strings.ToLower(words)) })
 }
 
-func (b *fakeBook) Holds(c contacts.Contact) (bool, error) {
+func (b *fakeBook) Search(_ context.Context, words string, _ uint32) ([]contactsapi.Summary, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.err != nil {
-		return false, b.err
+	var out []contactsapi.Summary
+	for _, p := range b.cards {
+		if one := personOf(p); fits(words, slices.Concat([]string{one.name}, one.emails, one.phones)...) {
+			out = append(out, p.Summary)
+		}
 	}
-	if c.File == "" {
-		return true, nil
+	return out, b.err
+}
+
+func (b *fakeBook) Persons(_ context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []contactsapi.Person
+	for _, p := range b.cards {
+		if slices.Contains(ids, p.ID) {
+			out = append(out, p)
+		}
 	}
-	return slices.ContainsFunc(b.cards, func(k contacts.Contact) bool { return k.Name == c.Name }), nil
+	return out, b.err
+}
+
+func (b *fakeBook) Recipients(_ context.Context, words string, limit uint32) ([]contactsapi.Recipient, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.asked = append(b.asked, fmt.Sprintf("%q %d", words, limit))
+	var out []contactsapi.Recipient
+	for _, p := range b.cards {
+		for _, m := range personOf(p).emails {
+			if fits(words, p.Name, m) {
+				out = append(out, contactsapi.Recipient{Name: p.Name, ID: p.ID, To: []contactsapi.Mailbox{{Name: p.Name, Address: m}}})
+			}
+		}
+	}
+	for _, r := range b.others {
+		if fits(words, r.Name, r.To[0].Address) {
+			out = append(out, r)
+		}
+	}
+	return out, b.err
+}
+
+func card(id contactsapi.CardID, name, org string, emails, phones []string) contactsapi.Person {
+	fields := func(values []string) []contactsapi.Field {
+		out := make([]contactsapi.Field, len(values))
+		for i, v := range values {
+			out[i].Value = v
+		}
+		return out
+	}
+	return contactsapi.Person{
+		ID: id, Name: name, Organization: org,
+		Cards: []contactsapi.Card{{ID: id, Contact: contactsapi.Contact{Emails: fields(emails), Phones: fields(phones)}}},
+	}
 }
 
 var (
-	cardGrace = contacts.Contact{Name: "Grace Hopper", Org: "Navy", Emails: []string{"grace@navy.example"}, Phones: []string{"+1 555 0100"}, File: "/book/grace.vcf"}
-	cardAda   = contacts.Contact{Name: "Ada Lovelace", Emails: []string{"ada@example.net", "ada@engine.example"}}
+	cardGrace = card("grace", "Grace Hopper", "Navy", []string{"grace@navy.example"}, []string{"+1 555 0100"})
+	cardAda   = card("ada", "Ada Lovelace", "", []string{"ada@example.net", "ada@engine.example"}, nil)
+	greta     = contactsapi.Recipient{To: []contactsapi.Mailbox{{Address: "greta@example.org"}}}
 )
 
-func newFakeBook() *fakeBook { return &fakeBook{cards: []contacts.Contact{cardAda, cardGrace}} }
+func newFakeBook() *fakeBook { return &fakeBook{cards: []contactsapi.Person{cardAda, cardGrace}} }
 
-func TestTheContactsSectionListsTheCardsTheQueryFindsFromTwoLetters(t *testing.T) {
+func contactsOf(b *fakeBook, m *Mail) Contacts {
+	return NewContacts(People{Book: b, After: Wait}, m, Env{})
+}
+
+func TestTheContactsSectionListsWhoTheQueryFindsFromTwoLetters(t *testing.T) {
 	s := &sink{}
-	e := start(t, s, nil, NewContacts(newFakeBook(), nil, Env{})...)
+	e := start(t, s, nil, contactsOf(newFakeBook(), nil))
 	e.SetQuery("g", 1)
 	until(t, s)
 	e.SetQuery("gra", 2)
@@ -68,46 +121,37 @@ func TestTheContactsSectionListsTheCardsTheQueryFindsFromTwoLetters(t *testing.T
 	if !slices.Equal(row.Preview.Facts, want) {
 		t.Fatalf("facts %+v, want %+v", row.Preview.Facts, want)
 	}
-	e.SetQuery("555 0100", 3)
-	until(t, s, "#"+SectionContacts.Title(), "Grace Hopper")
-	e.SetQuery("babbage", 4)
+	e.SetQuery("babbage", 3)
 	until(t, s)
 }
 
-func TestABookThatFailsInPartListsWhatItRead(t *testing.T) {
-	b := newFakeBook()
-	b.err = errors.New("address book down")
-	s := &sink{}
-	e := start(t, s, nil, NewContacts(b, nil, Env{})...)
-	e.SetQuery("ada", 1)
-	until(t, s, "#"+SectionContacts.Title(), "Ada Lovelace")
+func TestAnAddressOnSeveralCardsOfAPersonIsNamedOnce(t *testing.T) {
+	both := card("grace", "Grace Hopper", "", []string{"grace@navy.example", "g@example.org"}, []string{"1"})
+	both.Cards = append(both.Cards, card("other", "", "", []string{"Grace@Navy.example"}, []string{"1", "2"}).Cards...)
+	if got := personOf(both); !slices.Equal(got.emails, []string{"grace@navy.example", "g@example.org"}) || !slices.Equal(got.phones, []string{"1", "2"}) {
+		t.Errorf("%+v", got)
+	}
 }
 
-// lys-mail's people join the section unless a card holds their address.
-func TestThePeopleLysMailKnowsJoinTheCardsOnce(t *testing.T) {
-	f := newFakeMail(t)
-	m := mailOf(f, new([]string))
+func TestWhoMailWasWithFollowsTheCards(t *testing.T) {
+	b := newFakeBook()
+	b.others = []contactsapi.Recipient{greta, {Name: "Grammar", Group: "group/1", ID: "1", To: []contactsapi.Mailbox{{Address: "a@example.org"}}}}
 	s := &sink{}
-	e := start(t, s, nil, NewContacts(newFakeBook(), &m, Env{})...)
+	e := start(t, s, nil, contactsOf(b, nil))
 	e.SetQuery("gr", 1)
 	until(t, s, "#"+SectionContacts.Title(), "Grace Hopper", "greta@example.org")
-	greta := s.last().Rows[2].Entry
-	if greta.Subtitle != "greta@example.org" {
-		t.Fatalf("lys-mail's person %+v", greta)
+	if row := s.last().Rows[2].Entry; row.Subtitle != "greta@example.org" {
+		t.Fatalf("somebody without a card %+v", row)
 	}
-	f.mu.Lock()
-	f.down = true
-	f.mu.Unlock()
+	b.mu.Lock()
+	b.err = errors.New("address book down")
+	b.mu.Unlock()
 	e.SetQuery("gra", 2)
-	until(t, s, "#"+SectionContacts.Title(), "Grace Hopper")
+	until(t, s)
 }
 
 func TestWithoutMailAContactOffersOnlyCopying(t *testing.T) {
-	p := NewContacts(newFakeBook(), nil, Env{})
-	if len(p) != 1 {
-		t.Fatalf("%d providers without mail, want the cards alone", len(p))
-	}
-	actions := p[0].Actions(contactEntry(cardGrace))
+	actions := contactsOf(newFakeBook(), nil).Actions(personEntry(personOf(cardGrace)))
 	got := make([]string, len(actions))
 	for i, a := range actions {
 		got[i] = a.Title
@@ -123,8 +167,8 @@ func TestWithoutMailAContactOffersOnlyCopying(t *testing.T) {
 func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T) {
 	f := newFakeMail(t)
 	m := mailOf(f, new([]string))
-	p := NewContacts(newFakeBook(), &m, Env{})[0]
-	grace := p.Actions(contactEntry(cardGrace))
+	p := contactsOf(newFakeBook(), &m)
+	grace := p.Actions(personEntry(personOf(cardGrace)))
 	got := make([]string, len(grace))
 	for i, a := range grace {
 		got[i] = a.Title
@@ -137,14 +181,14 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 	if calls := f.noted(); !slices.Equal(calls, []string{`compose ["Grace Hopper <grace@navy.example>"] [] tok`}) {
 		t.Fatalf("calls %q", calls)
 	}
-	ada := p.Actions(contactEntry(cardAda))
+	ada := p.Actions(personEntry(personOf(cardAda)))
 	second := actionTitled(t, ada, shelllocale.T("launcher-contact-compose-to", i18n.Str("address", "ada@engine.example")))
 	actionTitled(t, ada, shelllocale.T("launcher-contact-copy", i18n.Str("value", "ada@example.net")))
 	runEnding(t, second.Run(context.Background()))
 	if calls := f.noted(); calls[len(calls)-1] != `compose ["Ada Lovelace <ada@engine.example>"] [] tok` {
 		t.Fatalf("calls %q", calls)
 	}
-	person := p.Actions(contactEntry(contacts.Contact{Name: "greta@example.org", Emails: []string{"greta@example.org"}}))
+	person := p.Actions(personEntry(person{emails: []string{"greta@example.org"}}))
 	runEnding(t, person[0].Run(context.Background()))
 	if calls := f.noted(); calls[len(calls)-1] != `compose ["greta@example.org"] [] tok` {
 		t.Fatalf("an address without a name: %q", calls)
@@ -155,10 +199,10 @@ func TestAContactGoneFromTheBookSaysSoAndDoesNothing(t *testing.T) {
 	f := newFakeMail(t)
 	m := mailOf(f, new([]string))
 	b := newFakeBook()
-	p := NewContacts(b, &m, Env{})[0]
-	actions := p.Actions(contactEntry(cardGrace))
+	p := contactsOf(b, &m)
+	actions := p.Actions(personEntry(personOf(cardGrace)))
 	b.mu.Lock()
-	b.cards = []contacts.Contact{cardAda}
+	b.cards = []contactsapi.Person{cardAda}
 	b.mu.Unlock()
 	for _, a := range actions {
 		failed, ok := a.Run(context.Background()).(Failed)
@@ -182,8 +226,8 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 	f.messages[9] = mailapi.Summary{ID: 9, Date: 300, FromAddr: "grace@navy.example", Subject: "Debugging", Flags: []mailapi.Flag{}}
 	f.messages[10] = mailapi.Summary{ID: 10, Date: 400, FromAddr: "alan@example.net", Subject: "Re: grace@navy.example", Flags: []mailapi.Flag{}}
 	m := mailOf(f, new([]string))
-	p := NewContacts(newFakeBook(), &m, Env{})[0]
-	push, ok := actionTitled(t, p.Actions(contactEntry(cardGrace)), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
+	p := contactsOf(newFakeBook(), &m)
+	push, ok := actionTitled(t, p.Actions(personEntry(personOf(cardGrace))), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
 	if !ok || push.Level.Title != shelllocale.T("launcher-contact-mail-title", i18n.Str("name", "Grace Hopper")) {
 		t.Fatalf("Show Mail From: %#v", push)
 	}
@@ -206,13 +250,13 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 func TestShowMailFromListsAsManyAsItShowsFromEveryAddressOfTheContact(t *testing.T) {
 	f := newFakeMail(t)
 	for i := range int64(2 * mailRows) {
-		addr := cardAda.Emails[i%2]
+		addr := personOf(cardAda).emails[i%2]
 		f.messages[100+i] = mailapi.Summary{ID: 100 + i, Date: 1000 + i, FromAddr: addr, Subject: strconv.FormatInt(i, 10), Flags: []mailapi.Flag{}}
 	}
 	f.messages[500] = mailapi.Summary{ID: 500, Date: 9000, FromAddr: "alan@example.net", Subject: "Re: ada@example.net", Flags: []mailapi.Flag{}}
 	m := mailOf(f, new([]string))
-	p := NewContacts(newFakeBook(), &m, Env{})[0]
-	push, ok := actionTitled(t, p.Actions(contactEntry(cardAda)), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
+	p := contactsOf(newFakeBook(), &m)
+	push, ok := actionTitled(t, p.Actions(personEntry(personOf(cardAda))), shelllocale.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
 	if !ok {
 		t.Fatalf("Show Mail From: %#v", push)
 	}
@@ -244,7 +288,7 @@ func TestTheRootSearchesContactsOnlyWithABookAndTheProvider(t *testing.T) {
 		root := NewRoot(cfg, config.DefaultsPower(), d, t.TempDir())
 		return slices.ContainsFunc(root.Providers, func(p Provider) bool { _, ok := p.(Contacts); return ok })
 	}
-	d := Deps{Getenv: func(string) string { return "" }, Contacts: newFakeBook()}
+	d := Deps{Getenv: func(string) string { return "" }, Contacts: &People{Book: newFakeBook(), After: Wait}}
 	if !has(d) {
 		t.Fatal("no contacts with a book and the provider")
 	}

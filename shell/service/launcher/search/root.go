@@ -80,8 +80,8 @@ type Deps struct {
 	// Mail is lys-mail and lys-mail-client; nil offers no mail rows and
 	// no Send by Mail.
 	Mail *Mail
-	// Contacts is the address book; nil offers no contacts.
-	Contacts ContactBook
+	// Contacts is lys-contacts; nil offers no people.
+	Contacts *People
 	// Audio is the sound server; nil offers no audio rows and no volume.
 	Audio Mixer
 	// Inhibitor keeps the session awake; nil offers no caffeinate rows.
@@ -314,7 +314,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchCalendar, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchContacts) && d.Contacts != nil {
-		r.add(config.SearchContacts, NewContacts(d.Contacts, d.Mail, d.Env)...)
+		r.add(config.SearchContacts, NewContacts(*d.Contacts, d.Mail, d.Env))
 	}
 	var keys []string
 	keep := func(key string, p source, spec keepSpec) Provider {

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -28,9 +29,10 @@ const (
 	// mailRows is how many messages a search or the unread list asks
 	// lys-mail for.
 	mailRows = 30
-	// recipientRows is how many addresses a recipient's letters ask
-	// lys-mail for.
+	// recipientRows is how many recipients the letters of one ask
+	// lys-contacts for, and peopleRows how many people.
 	recipientRows = 8
+	peopleRows    = 20
 	// mailCallTimeout bounds each call to lys-mail.
 	mailCallTimeout = 10 * time.Second
 )
@@ -41,6 +43,7 @@ var (
 	iconCompose     launcher.Icon = launcher.IconName(symbolic.SquarePen)
 	iconAttachment  launcher.Icon = launcher.IconName(symbolic.Paperclip)
 	iconPerson      launcher.Icon = launcher.IconName(symbolic.User)
+	iconGroup       launcher.Icon = launcher.IconName(symbolic.Users)
 	mailActionIcons               = [len(mailapi.Answers)]string{
 		mailapi.AnswerReply: symbolic.Reply, mailapi.AnswerReplyAll: symbolic.ReplyAll, mailapi.AnswerForward: symbolic.Forward,
 	}
@@ -55,7 +58,6 @@ type MailStore interface {
 	Search(ctx context.Context, terms string, limit uint32) ([]mailapi.Summary, error)
 	From(ctx context.Context, addr string, limit uint32) ([]mailapi.Summary, error)
 	Unread(ctx context.Context, limit uint32) ([]mailapi.Summary, error)
-	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Attachments(ctx context.Context, id int64) ([]mailapi.Attachment, error)
 	SetRead(ctx context.Context, ids []int64, read bool) error
@@ -85,6 +87,8 @@ type Mail struct {
 	Store  MailStore
 	Client MailClient
 	Shelf  MailShelf
+	// People is whom a message is written to.
+	People ContactBook
 	// Raise runs call with an activation token once the panel has left
 	// the screen, off the UI loop, and says in a toast what failed.
 	Raise func(call func(ctx context.Context, token string) error)
@@ -554,7 +558,7 @@ func (newMessage) Load(_ context.Context, publish func([]Entry)) {
 func (p newMessage) Actions(e Entry) []Action { return p.c.Actions(e) }
 
 // recipientSearch completes a recipient: the typed address, and once
-// the query stands still the store's addresses it begins.
+// the query stands still the people and groups it finds.
 type recipientSearch struct{ c *MailCommands }
 
 func (*recipientSearch) Spec() Spec { return Spec{Section: SectionNone, MinQuery: 1} }
@@ -566,25 +570,35 @@ func (p *recipientSearch) Query(ctx context.Context, query string, publish func(
 	if !m.After(ctx, m.Settle) {
 		return
 	}
-	found, err := call(ctx, func(ctx context.Context) ([]mailapi.Address, error) {
-		return m.Store.Addresses(ctx, strings.TrimSpace(query), recipientRows)
+	found, err := call(ctx, func(ctx context.Context) ([]contactsapi.Recipient, error) {
+		return m.People.Recipients(ctx, strings.TrimSpace(query), recipientRows)
 	})
 	if err != nil {
-		logMail(ctx, err)
+		logContacts(ctx, err)
 		return
 	}
 	entries := make([]Entry, len(found))
-	for i, a := range found {
-		entries[i] = recipientEntry(a)
+	for i, r := range found {
+		entries[i] = recipientEntry(r)
 	}
 	publish(entries)
 }
 
-// recipientEntry is a row writing to a.
-func recipientEntry(a mailapi.Address) Entry {
-	e := Entry{ID: "mail:to:" + a.Addr, Title: cmp.Or(a.Name, a.Addr), Icon: iconPerson, Data: mailWrite{to: []string{mailto.Format([]mailapi.Address{a})}}}
-	if a.Name != "" {
-		e.Subtitle = a.Addr
+// recipientEntry is a row writing to r, to everybody in it for a group.
+func recipientEntry(r contactsapi.Recipient) Entry {
+	to, names := make([]string, len(r.To)), make([]string, len(r.To))
+	for i, m := range r.To {
+		to[i] = mailto.Format([]mailapi.Address{{Name: m.Name, Addr: m.Address}})
+		names[i] = cmp.Or(m.Name, m.Address)
+	}
+	e := Entry{Icon: iconPerson, Data: mailWrite{to: to}}
+	if r.Group != "" {
+		e.ID, e.Title, e.Subtitle, e.Icon = "mail:group:"+string(r.Group), r.Name, strings.Join(names, ", "), iconGroup
+		return e
+	}
+	e.ID, e.Title = "mail:to:"+r.To[0].Address, cmp.Or(r.Name, r.To[0].Address)
+	if e.Title != r.To[0].Address {
+		e.Subtitle = r.To[0].Address
 	}
 	return e
 }

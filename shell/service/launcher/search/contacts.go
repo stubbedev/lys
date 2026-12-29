@@ -7,160 +7,160 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"sync"
+	"time"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
-	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
-// ContactBook is the address book as the launcher reads it
-// (contacts.Book).
+// ContactBook is lys-contacts as the launcher asks it (contactsapi.Client).
 type ContactBook interface {
-	Contacts(ctx context.Context) ([]contacts.Contact, error)
-	Holds(c contacts.Contact) (bool, error)
+	Search(ctx context.Context, words string, limit uint32) ([]contactsapi.Summary, error)
+	Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error)
+	Recipients(ctx context.Context, words string, limit uint32) ([]contactsapi.Recipient, error)
 }
 
-// people are the Contacts section's rows and their actions: the address
-// book's people and, with mail, those lys-mail knows that no card
-// holds.
-type people struct {
-	book ContactBook
+// People is what the rows of people draw on.
+type People struct {
+	Book ContactBook
+	// Settle is how long a query stands still before lys-contacts is asked,
+	// and After waits that long or until ctx ends, reporting whether it passed.
+	Settle time.Duration
+	After  func(ctx context.Context, d time.Duration) bool
+}
+
+// Contacts is the root's section of people: those lys-contacts finds, and after
+// them those mail was with that have no card.
+type Contacts struct {
+	People
 	// mail is lys-mail and lys-mail-client; nil offers neither writing
 	// to a person nor their mail.
 	mail *Mail
 	env  Env
-
-	// loaded closes once the book was first read, carded then holding
-	// every address a card lists, lower-cased.
-	loaded chan struct{}
-	once   sync.Once
-	mu     sync.Mutex
-	carded map[string]bool
 }
 
-// NewContacts is the root's Contacts section: the people of book and,
-// with m, those lys-mail knows; env opens their messages' attachments.
-func NewContacts(book ContactBook, m *Mail, env Env) []Provider {
-	p := &people{book: book, mail: m, env: env, loaded: make(chan struct{})}
-	if m == nil {
-		return []Provider{Contacts{p}}
-	}
-	return []Provider{Contacts{p}, MailPeople{p}}
-}
-
-// Contacts is the address book's people.
-type Contacts struct{ *people }
+// NewContacts is the Contacts section of p; env opens the attachments of the
+// messages of m.
+func NewContacts(p People, m *Mail, env Env) Contacts { return Contacts{People: p, mail: m, env: env} }
 
 // Spec implements Provider.
 func (Contacts) Spec() Spec { return Spec{Section: SectionContacts, MinQuery: 2} }
 
-// Load implements Loader: every card of the book. A source that cannot
-// be read leaves its cards out, and is logged.
-func (p Contacts) Load(ctx context.Context, publish func([]Entry)) {
-	list, err := p.book.Contacts(ctx)
-	if err != nil && ctx.Err() == nil {
-		log.Printf("launcher: contacts: %v", err)
-	}
-	carded := make(map[string]bool, len(list))
-	entries := make([]Entry, len(list))
-	for i, c := range list {
-		for _, addr := range c.Emails {
-			carded[strings.ToLower(addr)] = true
-		}
-		entries[i] = contactEntry(c)
-	}
-	p.mu.Lock()
-	p.carded = carded
-	p.mu.Unlock()
-	p.once.Do(func() { close(p.loaded) })
-	publish(entries)
-}
-
-// MailPeople is the people lys-mail knows that no card holds: once the
-// query stands still and the book was read, the addresses lys-mail
-// holds that the query begins, those written to most first, after the
-// cards the query finds.
-type MailPeople struct{ *people }
-
-// Spec implements Provider.
-func (MailPeople) Spec() Spec {
-	return Spec{Section: SectionContacts, MinQuery: 2, Weight: -queriedScore}
-}
-
 // Query implements Querier.
-func (p MailPeople) Query(ctx context.Context, query string, publish func([]Entry)) {
-	m := p.mail
-	if !m.After(ctx, m.Settle) {
+func (p Contacts) Query(ctx context.Context, query string, publish func([]Entry)) {
+	if !p.After(ctx, p.Settle) {
 		return
 	}
-	found, err := call(ctx, func(ctx context.Context) ([]mailapi.Address, error) {
-		return m.Store.Addresses(ctx, strings.TrimSpace(query), recipientRows)
+	words := strings.TrimSpace(query)
+	carded, err := call(ctx, func(ctx context.Context) ([]contactsapi.Person, error) {
+		found, err := p.Book.Search(ctx, words, peopleRows)
+		if err != nil || len(found) == 0 {
+			return nil, err
+		}
+		ids := make([]contactsapi.CardID, len(found))
+		for i, one := range found {
+			ids[i] = one.ID
+		}
+		return p.Book.Persons(ctx, ids)
 	})
 	if err != nil {
-		logMail(ctx, err)
+		logContacts(ctx, err)
 		return
 	}
-	select {
-	case <-ctx.Done():
-		return
-	case <-p.loaded:
+	written, err := call(ctx, func(ctx context.Context) ([]contactsapi.Recipient, error) {
+		return p.Book.Recipients(ctx, words, recipientRows)
+	})
+	if err != nil {
+		logContacts(ctx, err)
 	}
-	p.mu.Lock()
-	carded := p.carded
-	p.mu.Unlock()
-	entries := make([]Entry, 0, len(found))
-	for _, a := range found {
-		if !carded[strings.ToLower(a.Addr)] {
-			entries = append(entries, contactEntry(contacts.Contact{Name: cmp.Or(a.Name, a.Addr), Emails: []string{a.Addr}}))
+	entries := make([]Entry, 0, len(carded)+len(written))
+	for _, one := range carded {
+		entries = append(entries, personEntry(personOf(one)))
+	}
+	for _, r := range written {
+		if r.ID == "" && r.Group == "" {
+			entries = append(entries, personEntry(person{name: r.Name, emails: []string{r.To[0].Address}}))
 		}
 	}
 	publish(entries)
 }
 
-// contactRow is a person row's data.
-type contactRow struct{ c contacts.Contact }
-
-// contactEntry is c's row: the name over the first address, phone or
-// organisation, found by any of them, with every one in the pane, and
-// its first phone number in Large Type.
-func contactEntry(c contacts.Contact) Entry {
-	key := "contact:" + c.File + "\x00" + c.Name + "\x00" + strings.Join(c.Emails, "\x00")
-	subtitle := c.Org
-	if len(c.Phones) > 0 {
-		subtitle = c.Phones[0]
+// logContacts logs a failure of lys-contacts': not that it is away, nor a call
+// the session overtook.
+func logContacts(ctx context.Context, err error) {
+	if !errors.Is(err, dbusx.ErrNotRunning) && ctx.Err() == nil {
+		log.Printf("launcher: contacts: %v", err)
 	}
-	if len(c.Emails) > 0 {
-		subtitle = c.Emails[0]
+}
+
+// person is somebody a row is of: id is "" for one without a card.
+type person struct {
+	id             contactsapi.CardID
+	name, org      string
+	emails, phones []string
+}
+
+// personOf is who all the cards of p say p is.
+func personOf(p contactsapi.Person) person {
+	one := person{id: p.ID, name: p.Name, org: p.Organization}
+	add := func(to []string, fields []contactsapi.Field) []string {
+		for _, f := range fields {
+			if !slices.ContainsFunc(to, func(have string) bool { return strings.EqualFold(have, f.Value) }) {
+				to = append(to, f.Value)
+			}
+		}
+		return to
+	}
+	for _, card := range p.Cards {
+		one.emails = add(one.emails, card.Contact.Emails)
+		one.phones = add(one.phones, card.Contact.Phones)
+	}
+	return one
+}
+
+// personEntry is c's row: the name over the first address, phone or
+// organisation, with every one in the pane, and its first phone number in
+// Large Type.
+func personEntry(c person) Entry {
+	key := "contact:" + string(c.id)
+	if c.id == "" {
+		key += c.emails[0]
+	}
+	subtitle := c.org
+	if len(c.phones) > 0 {
+		subtitle = c.phones[0]
+	}
+	if len(c.emails) > 0 {
+		subtitle = c.emails[0]
 	}
 	e := Entry{
-		ID: key, Learn: key, Title: c.Name, Subtitle: subtitle,
-		Keywords: strings.Join(slices.Concat([]string{c.Org}, c.Emails, c.Phones), " "),
-		Icon:     iconPerson, Data: contactRow{c: c},
-		Preview: launcher.Preview{Facts: contactFacts(c)},
+		ID: key, Learn: key, Title: cmp.Or(c.name, subtitle), Subtitle: subtitle,
+		Icon: iconPerson, Data: c, Preview: launcher.Preview{Facts: personFacts(c)},
 	}
-	if len(c.Phones) > 0 {
-		e.LargeType = c.Phones[0]
+	if len(c.phones) > 0 {
+		e.LargeType = c.phones[0]
 	}
 	return e
 }
 
-// contactFacts are c's addresses, phone numbers and organisation.
-func contactFacts(c contacts.Contact) []launcher.PreviewFact {
-	facts := make([]launcher.PreviewFact, 0, len(c.Emails)+len(c.Phones)+1)
-	for _, addr := range c.Emails {
+// personFacts are c's addresses, phone numbers and organisation.
+func personFacts(c person) []launcher.PreviewFact {
+	facts := make([]launcher.PreviewFact, 0, len(c.emails)+len(c.phones)+1)
+	for _, addr := range c.emails {
 		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-email"), Value: addr})
 	}
-	for _, phone := range c.Phones {
+	for _, phone := range c.phones {
 		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-phone"), Value: phone})
 	}
-	if c.Org != "" {
-		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-organization"), Value: c.Org})
+	if c.org != "" {
+		facts = append(facts, launcher.PreviewFact{Label: shelllocale.T("launcher-contact-organization"), Value: c.org})
 	}
 	return facts
 }
@@ -168,25 +168,24 @@ func contactFacts(c contacts.Contact) []launcher.PreviewFact {
 // Actions implements Provider: with mail, writing to each address and
 // the person's mail; then copying each address and phone number. Each
 // checks the person is still in the book first.
-func (p *people) Actions(e Entry) []Action {
-	d, ok := e.Data.(contactRow)
+func (p Contacts) Actions(e Entry) []Action {
+	c, ok := e.Data.(person)
 	if !ok {
 		return nil
 	}
-	c := d.c
-	actions := make([]Action, 0, 2*len(c.Emails)+len(c.Phones)+1)
-	if p.mail != nil && len(c.Emails) > 0 {
-		for _, addr := range c.Emails {
-			title := eachTitle(c.Emails, addr, "launcher-mail-compose", "launcher-contact-compose-to", "address")
+	actions := make([]Action, 0, 2*len(c.emails)+len(c.phones)+1)
+	if p.mail != nil && len(c.emails) > 0 {
+		for _, addr := range c.emails {
+			title := eachTitle(c.emails, addr, "launcher-mail-compose", "launcher-contact-compose-to", "address")
 			actions = append(actions, composeAction(*p.mail, title, mail.NewMessage{To: []string{recipient(c, addr)}}))
 		}
 		actions = append(actions, p.mailFrom(c))
 	}
-	for _, addr := range c.Emails {
-		actions = append(actions, copyAction(eachTitle(c.Emails, addr, "launcher-action-copy-address", "launcher-contact-copy", "value"), addr))
+	for _, addr := range c.emails {
+		actions = append(actions, copyAction(eachTitle(c.emails, addr, "launcher-action-copy-address", "launcher-contact-copy", "value"), addr))
 	}
-	for _, phone := range c.Phones {
-		actions = append(actions, copyAction(eachTitle(c.Phones, phone, "launcher-action-copy-phone", "launcher-contact-copy", "value"), phone))
+	for _, phone := range c.phones {
+		actions = append(actions, copyAction(eachTitle(c.phones, phone, "launcher-action-copy-phone", "launcher-contact-copy", "value"), phone))
 	}
 	for i := range actions {
 		actions[i] = p.held(c, actions[i])
@@ -205,24 +204,29 @@ func eachTitle(values []string, v, one, several, arg string) string {
 
 // recipient is addr as lys-mail-client takes it, under c's name unless
 // the name is the address.
-func recipient(c contacts.Contact, addr string) string {
-	name := c.Name
+func recipient(c person, addr string) string {
+	name := c.name
 	if strings.EqualFold(name, addr) {
 		name = ""
 	}
 	return mailto.Format([]mailapi.Address{{Name: name, Addr: addr}})
 }
 
-// held is a, run only while c is still in the book: a person gone says
-// so and leaves the panel open.
-func (p *people) held(c contacts.Contact, a Action) Action {
+// held is a, run only while there still is a card of c: a person gone says so
+// and leaves the panel open. One without a card always is there.
+func (p Contacts) held(c person, a Action) Action {
+	if c.id == "" {
+		return a
+	}
 	run := a.Run
 	a.Run = func(ctx context.Context) Outcome {
-		ok, err := p.book.Holds(c)
+		found, err := call(ctx, func(ctx context.Context) ([]contactsapi.Person, error) {
+			return p.Book.Persons(ctx, []contactsapi.CardID{c.id})
+		})
 		if err != nil {
 			return failed(a.Title, err)
 		}
-		if !ok {
+		if len(found) == 0 {
 			return Failed{Summary: shelllocale.T("launcher-contact-gone"), Err: errContactGone}
 		}
 		return run(ctx)
@@ -235,11 +239,11 @@ var errContactGone = errors.New("the contact is no longer in the address book")
 
 // mailFrom is Show Mail From…: a level of the messages lys-mail holds
 // from c's addresses, newest first, each with a message's actions.
-func (p *people) mailFrom(c contacts.Contact) Action {
+func (p Contacts) mailFrom(c person) Action {
 	return Action{Title: shelllocale.T("launcher-action-show-mail-from"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
-			Title: shelllocale.T("launcher-contact-mail-title", i18n.Str("name", c.Name)), Placeholder: shelllocale.T("launcher-placeholder-filter"),
-			Providers: []Provider{senderMail{messages: &messages{m: *p.mail, env: p.env}, from: c.Emails}},
+			Title: shelllocale.T("launcher-contact-mail-title", i18n.Str("name", c.name)), Placeholder: shelllocale.T("launcher-placeholder-filter"),
+			Providers: []Provider{senderMail{messages: &messages{m: *p.mail, env: p.env}, from: c.emails}},
 		}}
 	}}
 }

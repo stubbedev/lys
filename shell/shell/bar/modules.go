@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -155,9 +156,9 @@ type ModuleContext struct {
 	Focus    *focus.Service
 	Recorder *recorder.State
 	Mail     *mail.Service
-	// Contacts is the address book the launcher searches and new-mail
-	// notifications name senders from; nil in headless construction.
-	Contacts *contactBooks
+	// Contacts is lys-contacts, which the launcher searches and new-mail
+	// notifications name senders from; nil without a session bus.
+	Contacts *contactsapi.Client
 	// Mailbox is lys-mail and lys-mail-client for the launcher and Quick
 	// Look, nil without a session bus or a runtime directory.
 	Mailbox *mailbox
