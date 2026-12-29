@@ -17,6 +17,7 @@ the bar to make it bold or a link.
   no programs; for any other you are offered to see it in Files.
 - **Links:** **Ctrl+K** on a word. After you paste one, **Tab** puts the title of the
   page in place of the address; the page is not asked for it before.
+  A message dropped from Mail, or a link from a browser, is linked by its title.
 - **Tags:** write `#tag` anywhere.
 - **Templates:** **Ctrl+Shift+N** begins a note as a meeting note or as one of your
   templates. **More → Save as Template** makes one, in the folder `Templates`. `{date}`

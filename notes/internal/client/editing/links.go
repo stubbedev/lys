@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -166,4 +167,22 @@ func (n *Note) linkButton(e notesapi.Entry) *widget.Button {
 		n.place.Follow(l, n.id)
 	}
 	return b
+}
+
+// dropLinks puts links at the place they were dropped at, each in a line of its
+// own by its title. Of one that a note may not open there is the title alone.
+func (n *Note) dropLinks(links []transfer.Link, at widget.Point) {
+	n.Text.CaretTo(at)
+	for i, l := range links {
+		if i > 0 {
+			n.Text.Insert("\n")
+		}
+		to, err := richtext.LinkTo(l.Address)
+		if err != nil || !link.Safe(l.Address) {
+			n.Text.Insert(l.Title)
+			continue
+		}
+		n.Text.InsertLink(to, l.Title)
+	}
+	n.focus(n.Text)
 }

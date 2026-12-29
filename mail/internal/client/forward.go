@@ -175,15 +175,8 @@ func (m *composer) setForwarded(f *forwarded) {
 // attachForwarded attaches the message forwarded as a file, in place of its
 // showing below the text.
 func (m *composer) attachForwarded() {
-	f, mail, onShelf := m.forward, m.cfg.Mail, m.cfg.Shelf
-	off(m, func(ctx context.Context) (string, error) {
-		src, err := mail.Source(ctx, f.id)
-		if err != nil {
-			return "", err
-		}
-		defer func() { _ = src.Close() }()
-		return onShelf.Message(f.id, f.subject, src)
-	}, func(path string, err error) {
+	f := m.forward
+	off(m, func(ctx context.Context) (string, error) { return m.cfg.shelveMessage(ctx, f.id, f.subject) }, func(path string, err error) {
 		if err != nil {
 			m.fail("mail-compose-attach-failed", fmt.Errorf("attach message %d: %w", f.id, err))
 			return

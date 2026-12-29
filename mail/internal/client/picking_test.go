@@ -191,7 +191,7 @@ func TestMessagesAreDroppedOnTheFoldersOfTheirAccount(t *testing.T) {
 	hs := newHarness(t, withArchive(t))
 	hs.start()
 	hs.pickMessage(t, "Kernel")
-	mimes := []string{mediatype.Text}
+	mimes := []string{mediatype.TitledLink, mediatype.URIList, mediatype.Text}
 	hs.run(func() {
 		if got := hs.c.takes(FolderOf("work", "Lists"), mimes); got != "" {
 			t.Errorf("with nothing dragged a folder takes %q", got)
@@ -203,7 +203,7 @@ func TestMessagesAreDroppedOnTheFoldersOfTheirAccount(t *testing.T) {
 			FolderOf("home", mailapi.Inbox): false,
 			Unified():                       false,
 		} {
-			if takes := hs.c.takes(src, mimes) != ""; takes != want {
+			if takes := hs.c.takes(src, mimes) == mediatype.Text; takes != want {
 				t.Errorf("%+v takes the message: %t, want %t", src, takes, want)
 			}
 		}

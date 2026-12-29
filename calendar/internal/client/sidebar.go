@@ -127,14 +127,26 @@ func (s *sidebar) refresh() {
 	t := locale.T()
 	s.rows.Append(s.heading(t.Get("calendar-view-todos")), false)
 	for scope := todosToday; scope <= todosAll; scope++ {
-		s.rows.Append(s.scope(scope), false)
+		s.rows.Append(s.dropped(s.scope(scope), locale.T().Get(todoScopeNames[scope]), ""), false)
 	}
 	for _, k := range s.c.calendars {
 		if k.Holds.Todos {
-			s.rows.Append(s.list(k), false)
+			var row widget.Widget = s.list(k)
+			if !k.ReadOnly {
+				row = s.dropped(row, k.Look.Name, k.ID)
+			}
+			s.rows.Append(row, false)
 		}
 	}
 	s.mark()
+}
+
+// dropped is the row called name with what begins a todo dropped on it, in the
+// list into.
+func (s *sidebar) dropped(row widget.Widget, name string, into calendarapi.CalendarID) *todoDrop {
+	drop := &todoDrop{widget.NewBox(widget.Column, 0, 0).Append(row, false), s.c, into}
+	drop.SetAccessibleName(name)
+	return drop
 }
 
 var scopeIcons = map[todoScope]string{todosToday: symbolic.CalendarClock, todosUpcoming: symbolic.Calendar, todosAll: symbolic.Layers}

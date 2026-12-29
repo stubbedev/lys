@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vcard"
@@ -61,10 +62,11 @@ func (Disk) Write(path string, data []byte) error {
 }
 
 // dropPlace is where something was dropped: at a time, on a calendar, or on
-// neither.
+// neither. Among the todos it begins one, in the list calendar.
 type dropPlace struct {
 	when     widget.EventWhen
 	calendar calendarapi.CalendarID
+	todos    bool
 }
 
 // openFiles takes in what files hold.
@@ -96,8 +98,7 @@ func (c *Client) take(name string, data []byte, at dropPlace) {
 		c.cfg.Log.Printf("calendar: the cards of %s: %v", name, err)
 	default:
 		if s, ok := seedOfMail(data); ok {
-			s.when = at.when
-			c.composeAs(s)
+			c.beginAt(s, at)
 			return
 		}
 	}
@@ -254,8 +255,36 @@ func (c *Client) subscribeTo(address string) {
 	})
 }
 
+// beginAt begins an event, or a todo where todos are.
+func (c *Client) beginAt(s seed, at dropPlace) {
+	if at.todos {
+		c.composeTodo(at.calendar, c.todoOf(s))
+		return
+	}
+	s.when = at.when
+	c.composeAs(s)
+}
+
+// todoOf is the todo that s begins.
+func (c *Client) todoOf(s seed) calendarapi.Todo {
+	if s.words != "" {
+		return c.cfg.Reader.Read(s.words, c.cfg.Now().In(c.cfg.Zone)).Todo()
+	}
+	return calendarapi.Todo{Summary: s.title, URL: s.link, Description: s.note}
+}
+
+// seedOfLinks is about the first of links, with the others in its note.
+func seedOfLinks(links []transfer.Link) seed {
+	s := seed{title: links[0].Title}
+	if link.Safe(links[0].Address) {
+		s.link = links[0].Address
+	}
+	s.note = strings.Join(mapped(links[1:], func(l transfer.Link) string { return strings.TrimSpace(l.Title + "\n" + l.Address) }), "\n\n")
+	return s
+}
+
 // dropped are the kinds of data the window takes, the most telling first.
-var dropped = append([]string{mediatype.Calendar, mediatype.Mail, mediatype.VCard, mediatype.URIList}, transfer.TextMimes()...)
+var dropped = append([]string{mediatype.TitledLink, mediatype.Calendar, mediatype.Mail, mediatype.VCard, mediatype.URIList}, transfer.TextMimes()...)
 
 // takeDrop takes in data dropped on the window; words are read as those of a
 // new event are.
@@ -264,7 +293,13 @@ func (c *Client) takeDrop(kind string, data []byte, at dropPlace) {
 	case kind == mediatype.URIList:
 		c.openFiles(transfer.FilePaths(transfer.ParseURIList(data)), at)
 	case transfer.IsTextMime(kind):
-		c.composeAs(seed{when: at.when, words: strings.Join(strings.Fields(string(data)), " ")})
+		c.beginAt(seed{words: strings.Join(strings.Fields(string(data)), " ")}, at)
+	case kind == mediatype.TitledLink:
+		paths, links := transfer.SplitFiles(transfer.ParseLinks(data))
+		c.openFiles(paths, at)
+		if len(links) > 0 {
+			c.beginAt(seedOfLinks(links), at)
+		}
 	default:
 		c.take(locale.T().Get("calendar-dropped"), data, at)
 	}
@@ -285,7 +320,31 @@ func (d *viewDrop) DragEnter(mimes []string, _ widget.Point) string { return acc
 
 // Drop implements widget.Dropper.
 func (d *viewDrop) Drop(kind string, data []byte, p widget.Point) {
-	d.c.takeDrop(kind, data, dropPlace{when: d.c.views.whenAt(p)})
+	d.c.takeDrop(kind, data, dropPlace{when: d.c.views.whenAt(p), todos: d.c.views.kind == todosView})
+}
+
+// begins are the kinds of data that a todo is made of.
+var begins = append([]string{mediatype.TitledLink, mediatype.Mail}, transfer.TextMimes()...)
+
+// todoDrop is the row of a list of todos, "" for the usual one, that begins one
+// of what is dropped on it.
+type todoDrop struct {
+	*widget.Box
+	c    *Client
+	into calendarapi.CalendarID
+}
+
+// DragEnter implements widget.DragEnterer.
+func (d *todoDrop) DragEnter(mimes []string, _ widget.Point) string {
+	if slices.Contains(mimes, todoMime) {
+		return ""
+	}
+	return accepts(mimes, begins)
+}
+
+// Drop implements widget.Dropper.
+func (d *todoDrop) Drop(kind string, data []byte, _ widget.Point) {
+	d.c.takeDrop(kind, data, dropPlace{calendar: d.into, todos: true})
 }
 
 // calendarDrop is the row of a calendar that calendars are dropped into.

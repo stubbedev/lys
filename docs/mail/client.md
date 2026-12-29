@@ -107,6 +107,10 @@ Pasted into a note it is the subject, which opens the message. The link still
 leads to the message once you moved it to another folder. When the message is
 deleted, Mail says that it no longer exists.
 
+Or drag the message out of the list: into a note it is that link, into Files or a
+message you write it is the message as an `.eml` file, and in Calendar it begins an
+event on a day, or a todo on a list, which opens the message.
+
 ## Write
 
 <Shot name="mail-compose" alt="A message being written under the message shown" />

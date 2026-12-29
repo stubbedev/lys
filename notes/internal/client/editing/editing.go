@@ -231,7 +231,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Root.Append(n.Find.Box, false)
 	n.Root.Append(n.Link, false)
 	pane := &dropPane{Box: widget.NewBox(widget.Column, 0, 0).Append(scroll, true)}
-	pane.FileDrop = widgets.FileDrop{Mark: pane.Box, Class: "note-dropping", Dropped: n.drop}
+	pane.FileDrop = widgets.FileDrop{Mark: pane.Box, Class: "note-dropping", Dropped: n.drop, Linked: n.dropLinks}
 	n.Root.Append(pane, true)
 	n.Root.Append(n.status, false)
 	d.open = append(d.open, n)

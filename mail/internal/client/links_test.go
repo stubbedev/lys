@@ -2,13 +2,18 @@ package client
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const compilersLink = "lys:message/work/compilers@navy.example"
@@ -138,4 +143,61 @@ func TestALinkOpenedBeforeThereAreAccountsWaitsForThem(t *testing.T) {
 	if got := hs.showing(); got != 3 {
 		t.Errorf("the reader shows %d", got)
 	}
+}
+
+func TestAMessageIsDraggedOutAsALinkAsAFileAndAsText(t *testing.T) {
+	f := composingMail(t)
+	f.shown[2] = f.shown[3]
+	hs := newHarness(t, f)
+	hs.start()
+	hs.key(nil, 't', app.ModCtrl)
+	hs.selectRows(0, 2)
+	picked := hs.selectedSubjects()
+	if !slices.Equal(picked, []string{"Re: Compilers", "Kernel"}) {
+		t.Fatalf("picked %q", picked)
+	}
+	was := len(f.called(""))
+	var content *widget.DragContent
+	hs.do(func() { content = hs.c.drag() })
+	if asked := f.called("")[was:]; len(asked) != 0 {
+		t.Errorf("a drag alone asked %q", asked)
+	}
+	read := func(mime string) []byte {
+		t.Helper()
+		data, err := content.Bytes(mime)
+		if err != nil {
+			t.Fatalf("as %s: %v", mime, err)
+		}
+		return data
+	}
+	if got, want := transfer.ParseLinks(read(mediatype.TitledLink)), []transfer.Link{{Title: "Re: Compilers", Address: compilersLink}, {Title: "Kernel"}}; !slices.Equal(got, want) {
+		t.Errorf("as links they are %q, want %q", got, want)
+	}
+	paths := transfer.FilePaths(transfer.ParseURIList(read(mediatype.URIList)))
+	if len(paths) != 2 || filepath.Base(paths[0]) != "Re: Compilers"+shelf.MailExtension {
+		t.Fatalf("as files they are %q", paths)
+	}
+	if data, err := os.ReadFile(paths[0]); err != nil || string(data) != f.shown[3].raw {
+		t.Errorf("the file holds %q, %v", data, err)
+	}
+	if got := string(read(mediatype.Text)); got != "Re: Compilers\nKernel" {
+		t.Errorf("as text they are %q", got)
+	}
+}
+
+func TestAMessageThatCannotBeReadIsNotDraggedOut(t *testing.T) {
+	f := composingMail(t)
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickMessage(t, "Kernel")
+	var content *widget.DragContent
+	hs.run(func() { content = hs.c.drag() })
+	down := errors.New("the bus is down")
+	f.set(func() { f.err = down })
+	for _, mime := range []string{mediatype.TitledLink, mediatype.URIList} {
+		if got, err := content.Bytes(mime); !errors.Is(err, down) {
+			t.Errorf("as %s it is %q, %v", mime, got, err)
+		}
+	}
+	f.set(func() { f.err = nil })
 }

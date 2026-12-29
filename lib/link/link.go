@@ -40,6 +40,13 @@ func Parse(uri string) (Address, error) {
 	return Address{Kind: Kind(kind), ID: id}, nil
 }
 
+// Safe reports a link that may open at a click though whoever wrote it is not
+// known: one to something in an app of lys, to the web or to write a mail.
+func Safe(address string) bool {
+	_, err := Parse(address)
+	return err == nil || urischeme.FromStranger(address)
+}
+
 // String is the address as a URI.
 func (a Address) String() string { return urischeme.Lys + string(a.Kind) + "/" + Escape(a.ID) }
 

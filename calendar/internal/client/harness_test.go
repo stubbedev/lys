@@ -340,7 +340,7 @@ func october(day int) widget.Date { return widget.Date{Year: 2026, Month: time.O
 // goldens are the shots that are held to what they were.
 var goldens = map[string]bool{
 	"week-dark-1240": true, "week-light-1240": true, "week-dark-620": true, "month-light-1240": true,
-	"todos-dark-1240": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true,
+	"todos-dark-1240": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true, "popover-todo-new-light": true,
 	"problems-week-light-1240": true, "popover-problems-dark": true,
 	"question-originals-dark": true, "question-originals-light": true, "question-originals-contrast": true, "question-guests-light": true,
 }

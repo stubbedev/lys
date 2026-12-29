@@ -98,6 +98,9 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e.place = e.text("calendar-event-where", d.event.Location, func(s string) { e.event.Location = s })
 	e.row(symbolic.MapPin, "calendar-event-where", e.place)
 	e.addCall()
+	if x == brief && d.event.URL != d.was.Call.URL {
+		e.addLink(d.event.URL)
+	}
 	e.addGuests()
 	e.repeat = newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.event.Start) }, func(rule string) { e.event.Rule = rule })
 	e.repeat.row()
@@ -233,6 +236,7 @@ func (e *editor) flag(icon, message string, on bool, take func(bool)) {
 
 // addRest has what few events say.
 func (e *editor) addRest() {
+	e.addLink(e.event.URL)
 	link := e.text("calendar-event-link", e.event.URL, func(s string) { e.event.URL = strings.TrimSpace(s) })
 	link.SetReadOnly(e.was.ReadOnly)
 	e.row(symbolic.Link, "calendar-event-link", link)

@@ -222,6 +222,8 @@ calendar-event-kept = Afspraak niet gewijzigd
 calendar-event-edit = Bewerken
 
 calendar-todo = Taak
+calendar-open-message = Bericht openen
+calendar-open-note = Notitie openen
 calendar-todo-new = Nieuwe taak
 calendar-todo-add = Taak toevoegen
 calendar-todo-day = Dag

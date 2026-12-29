@@ -222,6 +222,8 @@ calendar-event-kept = Event not changed
 calendar-event-edit = Edit
 
 calendar-todo = Todo
+calendar-open-message = Open the message
+calendar-open-note = Open the note
 calendar-todo-new = New Todo
 calendar-todo-add = Add a todo
 calendar-todo-day = Day

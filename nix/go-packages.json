@@ -1922,6 +1922,7 @@
       "lib/dbusx",
       "lib/glibclocale",
       "lib/ical",
+      "lib/link",
       "lib/mailheader",
       "lib/mediatype",
       "lib/posixlocale",
@@ -17848,6 +17849,7 @@
       "lib/dbusx",
       "lib/evdev",
       "lib/intconv",
+      "lib/mediatype",
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -17900,7 +17902,6 @@
       "lib/golden",
       "lib/gputest",
       "lib/logtest",
-      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome",
       "lib/urischeme",
@@ -18797,7 +18798,6 @@
       "lib/pagetitle",
       "lib/render",
       "lib/third_party/godbus",
-      "lib/urischeme",
       "lib/wmipc",
       "lib/xdg",
       "lib/xkb",
@@ -18838,6 +18838,7 @@
       "lib/logtest",
       "lib/mediatype",
       "lib/testhome",
+      "lib/urischeme",
       "notes/notestest"
     ],
     "testExternal": [
@@ -18907,6 +18908,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/shell/treetest",
       "lib/logtest",
       "lib/testhome",
       "notes/notestest"
@@ -28558,6 +28560,7 @@
     ],
     "external": [
       "bytes",
+      "encoding/binary",
       "errors",
       "fmt",
       "image",

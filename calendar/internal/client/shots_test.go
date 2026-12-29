@@ -108,6 +108,11 @@ func TestThePopoversLayOut(t *testing.T) {
 					hs.run(func() { e.repeat.choose(len(e.repeat.rules)) })
 				}},
 				{"todo", func() { hs.do(func() { hs.c.openTodo(f.todos[1]) }) }},
+				{"todo-new", func() {
+					hs.do(func() {
+						hs.c.composeTodo(groceries, calendarapi.Todo{Summary: "Answer Bea about dinner on Friday", URL: aboutDinner})
+					})
+				}},
 				{"found", func() {
 					hs.do(hs.c.find)
 					v := hs.finder(t)

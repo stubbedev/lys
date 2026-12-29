@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -164,6 +166,108 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+const aboutDinner = "lys:message/work/dinner@example.org"
+
+func TestALinkDroppedBeginsAnEventOrATodoThatOpensIt(t *testing.T) {
+	links := func(l ...transfer.Link) []byte { return transfer.EncodeLinks(l) }
+	dinner := transfer.Link{Title: "Dinner on Friday", Address: aboutDinner}
+	for _, tc := range []struct {
+		name        string
+		data        []byte
+		title, url  string
+		note, opens string
+	}{
+		{"a message", links(dinner), "Dinner on Friday", aboutDinner, "", "Open the message"},
+		{"a page", links(transfer.Link{Title: "Lake", Address: "https://lake.example/"}), "Lake", "https://lake.example/", "", "https://lake.example/"},
+		{"without an address", links(transfer.Link{Title: "Kernel"}), "Kernel", "", "", ""},
+		{"one that is not safe", links(transfer.Link{Title: "Run", Address: "steam://run/1"}), "Run", "", "", ""},
+		{"several", links(dinner, transfer.Link{Title: "Kernel", Address: "lys:message/work/k@x"}), "Dinner on Friday", aboutDinner, "Kernel\nlys:message/work/k@x", "Open the message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aWeek(t)
+			hs := newHarness(t, f).start()
+			check := func(what string, e *form, title, url, note string) {
+				t.Helper()
+				if title != tc.title || url != tc.url || note != tc.note {
+					t.Errorf("%s is %q about %q with the note %q", what, title, url, note)
+				}
+				was := len(hs.opened)
+				for _, b := range treetest.All[*widget.Button](e) {
+					if labels := treetest.Labels(b); tc.opens != "" && slices.Equal(labels, []string{tc.opens}) {
+						b.OnClick()
+					}
+				}
+				if got := hs.opened[was:]; len(got) != len(tc.opens[:min(1, len(tc.opens))]) || len(got) == 1 && got[0] != tc.url {
+					t.Errorf("%s opens %q", what, got)
+				}
+			}
+			hs.do(func() {
+				d := treetest.All[*viewDrop](hs.c.Root())[0]
+				if got := d.DragEnter([]string{mediatype.URIList, mediatype.TitledLink, mediatype.Text}, widget.Point{}); got != mediatype.TitledLink {
+					t.Errorf("a day takes %q", got)
+				}
+				d.Drop(mediatype.TitledLink, tc.data, widget.Point{})
+			})
+			event := hs.editing(t)
+			hs.run(func() { check("the event", &event.form, event.event.Summary, event.event.URL, event.event.Description) })
+			hs.do(event.leave)
+			hs.do(func() {
+				var on *todoDrop
+				for _, d := range treetest.All[*todoDrop](hs.c.Root()) {
+					if d.into == groceries {
+						on = d
+					}
+				}
+				if got := on.DragEnter([]string{mediatype.TitledLink}, widget.Point{}); got != mediatype.TitledLink {
+					t.Errorf("a list takes %q", got)
+				}
+				if got := on.DragEnter([]string{mediatype.Calendar}, widget.Point{}); got != "" {
+					t.Errorf("of a calendar a list takes %q", got)
+				}
+				on.Drop(mediatype.TitledLink, tc.data, widget.Point{})
+			})
+			todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+			hs.run(func() { check("the todo", &todo.form, todo.todo.Summary, todo.todo.URL, todo.todo.Description) })
+			hs.do(todo.save)
+			if !slices.ContainsFunc(f.todos, func(k calendarapi.Task) bool {
+				return k.List == groceries && k.Todo.Summary == tc.title && k.Todo.URL == tc.url
+			}) {
+				t.Errorf("the list has %+v", f.todos)
+			}
+		})
+	}
+}
+
+func TestATodoThatIsGivenUpOrHasNoNameIsNotAdded(t *testing.T) {
+	for name, end := range map[string]func(*harness, *todoEditor){
+		"given up": func(hs *harness, e *todoEditor) { hs.do(e.leave) },
+		"no name": func(hs *harness, e *todoEditor) {
+			hs.do(func() {
+				e.title.SetText("")
+				e.save()
+			})
+		},
+	} {
+		f := aWeek(t)
+		hs := newHarness(t, f).start()
+		hs.do(func() { hs.c.composeTodo(groceries, calendarapi.Todo{Summary: "Pay"}) })
+		end(hs, treetest.First[*todoEditor](t, hs.popover(t).Content))
+		if got := f.called("AddTodo"); len(got) != 0 {
+			t.Errorf("%s: it asked %q", name, got)
+		}
+	}
+}
+
+func TestATodoWithoutAListToGoToSaysSo(t *testing.T) {
+	f := aWeek(t)
+	f.calendars = slices.DeleteFunc(f.calendars, func(k calendarapi.Calendar) bool { return k.Holds.Todos })
+	hs := newHarness(t, f).start()
+	hs.do(func() { hs.c.composeTodo("", calendarapi.Todo{Summary: "Pay"}) })
+	if got := hs.said().text; got != locale.T().Get("calendar-no-list") || len(hs.popovers) != 0 {
+		t.Errorf("it opens %d and says %q", len(hs.popovers), got)
 	}
 }
 

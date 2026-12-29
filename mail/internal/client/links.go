@@ -6,9 +6,11 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // opening is what an address has the window do: write to those of a mailto:
@@ -89,4 +91,47 @@ func (c *Client) copyLink() {
 			c.cfg.Host.Toast(t.Get("mail-link-copied"), nil)
 		}
 	})
+}
+
+// linksTo is the links of messages with their subjects, for a drag. One that was
+// sent without a Message-ID is its subject alone.
+func (c *Client) linksTo(rows []msgRow) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, mailapi.CallTimeout)
+	defer cancel()
+	links := make([]transfer.Link, len(rows))
+	for i, r := range rows {
+		env, err := c.cfg.Mail.Envelope(ctx, r.ID)
+		if err != nil {
+			return nil, fmt.Errorf("link to message %d: %w", r.ID, err)
+		}
+		links[i].Title = subject(env.Subject)
+		if l, ok := env.Link(); ok {
+			links[i].Address = l.String()
+		}
+	}
+	return transfer.EncodeLinks(links), nil
+}
+
+// filesOf is messages as files, for a drag.
+func (c *Client) filesOf(rows []msgRow) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, mailapi.CallTimeout)
+	defer cancel()
+	paths := make([]string, len(rows))
+	for i, r := range rows {
+		var err error
+		if paths[i], err = c.cfg.shelveMessage(ctx, r.ID, subject(r.Subject)); err != nil {
+			return nil, err
+		}
+	}
+	return transfer.Files(paths...).Bytes(mediatype.URIList)
+}
+
+// shelveMessage keeps message id as a file named for its subject.
+func (cfg Config) shelveMessage(ctx context.Context, id int64, subject string) (string, error) {
+	src, err := cfg.Mail.Source(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = src.Close() }()
+	return cfg.Shelf.Message(id, subject, src)
 }

@@ -80,7 +80,9 @@ type seed struct {
 	when widget.EventWhen
 	// title is what it is called, and words what is read as if it were typed.
 	title, words string
-	guests       []calendarapi.Guest
+	// link is what it is about, and note what is said of it.
+	link, note string
+	guests     []calendarapi.Guest
 }
 
 func (c *Client) composeAs(s seed) {
@@ -91,7 +93,7 @@ func (c *Client) composeAs(s seed) {
 	}
 	var d calendarapi.Details
 	d.Calendar, d.Mine = calendar, true
-	d.Event.Summary, d.Event.Guests = s.title, s.guests
+	d.Event.Summary, d.Event.URL, d.Event.Description, d.Event.Guests = s.title, s.link, s.note, s.guests
 	if s.when == nil {
 		start := c.nextHour(c.day)
 		s.when = widget.EventTimes{Start: start, End: start.Add(usualLength)}

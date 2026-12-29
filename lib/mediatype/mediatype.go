@@ -119,6 +119,10 @@ const (
 	Zstandard = "application/zstd"
 )
 
+// TitledLink is links with their titles, as browsers hand each other: an
+// address and a title in lines of their own, in UTF-16.
+const TitledLink = "text/x-moz-url"
+
 // The types of what programs send each other. Bytes is contents of which
 // nothing more is known, Form the fields of a web form, IPP a request of the
 // Internet Printing Protocol or its answer, Mail an Internet message as an

@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -241,28 +242,35 @@ func (c *Client) destinations(p picked) []mailapi.Folder {
 	})
 }
 
-// drag has the messages selected dragged, their subjects to whoever takes text.
+// drag has the messages selected dragged: as links to where links are taken, as
+// files to where those are, and as their subjects to whoever takes text.
 func (c *Client) drag() *widget.DragContent {
 	p, ok := c.picked()
 	if !ok {
 		return nil
 	}
-	var subjects []string
-	for _, r := range c.messages.targets() {
-		subjects = append(subjects, subject(r.Subject))
+	rows := c.messages.targets()
+	subjects := make([]string, len(rows))
+	for i, r := range rows {
+		subjects[i] = subject(r.Subject)
 	}
 	c.dragged = &p
-	return &widget.DragContent{Content: transfer.Text(strings.Join(subjects, "\n")), OnDone: func(transfer.Action) { c.dragged = nil }}
+	return &widget.DragContent{Content: transfer.Merge(
+		transfer.Later(mediatype.TitledLink, func() ([]byte, error) { return c.linksTo(rows) }),
+		transfer.Later(mediatype.URIList, func() ([]byte, error) { return c.filesOf(rows) }),
+		transfer.Text(strings.Join(subjects, "\n")),
+	), OnDone: func(transfer.Action) { c.dragged = nil }}
 }
 
 // takes is the type a folder takes of what is dragged, "" for nothing: messages
-// of its own account that are not in it.
+// of its own account that are not in it. It asks for their text, which is there
+// at once, as a folder needs none of it.
 func (c *Client) takes(src Source, mimes []string) string {
 	p := c.dragged
-	if p == nil || len(mimes) == 0 || src.Unified() || slices.Contains(p.from, src) || !slices.Equal(p.accounts(), []string{src.Account()}) {
+	if p == nil || src.Unified() || slices.Contains(p.from, src) || !slices.Equal(p.accounts(), []string{src.Account()}) {
 		return ""
 	}
-	return mimes[0]
+	return transfer.Pick(transfer.TextMimes(), func(kind string) bool { return slices.Contains(mimes, kind) })
 }
 
 func (c *Client) dropped(on Source) {

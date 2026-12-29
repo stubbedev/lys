@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -20,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/notes/notestest"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
@@ -576,6 +578,35 @@ func TestADroppedFileIsLinkedAndADroppedPictureShown(t *testing.T) {
 		}
 	}
 	n.says(t, "notes-picture-not-kept")
+	if w.focused != widget.Widget(n.Text) {
+		t.Errorf("the keyboard is on %T", w.focused)
+	}
+}
+
+func TestADroppedLinkIsWrittenWithItsTitle(t *testing.T) {
+	h := newHarness(t)
+	n, w := h.open("")
+	n.Root.Arrange(render.Rect{W: 400, H: 300})
+	pane := treetest.First[*dropPane](t, n.Root)
+	if got := pane.DragEnter([]string{mediatype.URIList, mediatype.TitledLink}, widget.Point{}); got != mediatype.TitledLink {
+		t.Fatalf("it takes %q", got)
+	}
+	pane.Drop(mediatype.TitledLink, transfer.EncodeLinks([]transfer.Link{
+		{Title: "Dinner [on] Friday", Address: "lys:message/work/a@x"},
+		{Title: "Kernel"},
+		{Title: "Harmless", Address: "javascript:alert(1)"},
+		{Title: "the report.pdf", Address: "file:///srv/the%20report.pdf"},
+	}), widget.Point{X: 5, Y: 5})
+	h.rest()
+	got, _ := h.Text(note)
+	for _, want := range []string{"](lys:message/work/a@x)", "Dinner", "Kernel", "Harmless", "[the report.pdf](file:///srv/the%20report.pdf)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the note holds %q, want %s", got, want)
+		}
+	}
+	if strings.Contains(got, "javascript") {
+		t.Errorf("the note links to what it may not open: %q", got)
+	}
 	if w.focused != widget.Widget(n.Text) {
 		t.Errorf("the keyboard is on %T", w.focused)
 	}

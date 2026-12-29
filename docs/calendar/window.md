@@ -48,6 +48,8 @@ under the one above.
 - **Import:** open or drop an `.ics` file, or press **Ctrl+O**. Dropped on a
   calendar in the sidebar, it goes into that one.
 - **Export:** **Ctrl+E** saves a calendar as an `.ics` file.
-- **Drop a person, a mail or text** on an hour to begin an event with them there.
+- **Drop a person, a mail, a link or text** on an hour to begin an event with them
+  there. Dropped on a list of todos, a mail, a link and text begin a todo. What was
+  begun from a link has a button that opens it.
 - **Follow a calendar on the web:** open its `webcal:` address.
 - **Print:** **Ctrl+P** prints the day, week or month on show.

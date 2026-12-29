@@ -222,6 +222,8 @@ calendar-event-kept = Evento não alterado
 calendar-event-edit = Editar
 
 calendar-todo = Tarefa
+calendar-open-message = Abrir a mensagem
+calendar-open-note = Abrir a nota
 calendar-todo-new = Nova tarefa
 calendar-todo-add = Adicionar uma tarefa
 calendar-todo-day = Dia

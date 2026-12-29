@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/link"
-	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
@@ -43,7 +42,7 @@ func (c *Client) follow(l richtext.Link, from notesapi.ID) {
 	}
 	file, beside := from.Beside(l.String())
 	if !beside {
-		if !opens(l.String()) {
+		if !link.Safe(l.String()) {
 			c.cfg.Host.Toast(locale.T().Get("notes-link-refused"), nil)
 			return
 		}
@@ -51,13 +50,6 @@ func (c *Client) follow(l richtext.Link, from notesapi.ID) {
 		return
 	}
 	c.openFile(file)
-}
-
-// opens reports an address that a note may open: one of the web, of mail, or of
-// something in an app of lys.
-func opens(address string) bool {
-	_, err := link.Parse(address)
-	return err == nil || urischeme.FromStranger(address)
 }
 
 // openFile opens a file by its path in the folder of the notes, or offers to

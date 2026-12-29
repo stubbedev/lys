@@ -499,21 +499,39 @@ func (v *todos) write(text string) {
 	if t.Summary == "" {
 		return
 	}
-	at := calendarapi.Place{List: v.filter.list}
-	if at.List == "" {
-		at.List, _ = v.c.usualList()
-	}
-	if at.List == "" {
-		v.c.cfg.Host.Toast(locale.T().Get("calendar-no-list"), nil)
+	list, ok := v.c.listFor(v.filter.list)
+	if !ok {
 		return
 	}
-	for _, o := range v.tasks {
-		if o.List == at.List && o.Parent == "" {
+	v.add.SetText("")
+	v.c.addTodo(v.c.endOf(list), t)
+}
+
+// listFor is the list that new todos of list go to, the usual one for "". Where
+// there is none it says so.
+func (c *Client) listFor(list calendarapi.CalendarID) (calendarapi.CalendarID, bool) {
+	if list != "" {
+		return list, true
+	}
+	usual, ok := c.usualList()
+	if !ok {
+		c.cfg.Host.Toast(locale.T().Get("calendar-no-list"), nil)
+	}
+	return usual, ok
+}
+
+// endOf is the place after every todo of list that is on show.
+func (c *Client) endOf(list calendarapi.CalendarID) calendarapi.Place {
+	at := calendarapi.Place{List: list}
+	if c.views.todos == nil {
+		return at
+	}
+	for _, o := range c.views.todos.tasks {
+		if o.List == list && o.Parent == "" {
 			at.After = o.Key.Entry
 		}
 	}
-	v.add.SetText("")
-	v.c.addTodo(at, t)
+	return at
 }
 
 // usualList is the one new todos go to.
@@ -786,8 +804,11 @@ func (l *todoList) drag(rows []int) *widget.DragContent {
 
 // DragEnter implements widget.DragEnterer.
 func (l *todoList) DragEnter(mimes []string, p widget.Point) string {
+	if !slices.Contains(mimes, todoMime) {
+		return accepts(mimes, dropped)
+	}
 	l.land(p)
-	if l.drop == nil || !slices.Contains(mimes, todoMime) {
+	if l.drop == nil {
 		return ""
 	}
 	return todoMime
@@ -800,7 +821,11 @@ func (l *todoList) DragHover(p widget.Point) { l.land(p) }
 func (l *todoList) DragLeave() { l.setDrop(nil) }
 
 // Drop implements widget.Dropper.
-func (l *todoList) Drop(_ string, _ []byte, p widget.Point) {
+func (l *todoList) Drop(kind string, data []byte, p widget.Point) {
+	if kind != todoMime {
+		l.v.c.takeDrop(kind, data, dropPlace{calendar: l.v.filter.list, todos: true})
+		return
+	}
 	l.land(p)
 	to, t := l.drop, l.v.c.dragged
 	l.setDrop(nil)

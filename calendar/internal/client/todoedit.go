@@ -31,7 +31,8 @@ func planAt(t calendarapi.Todo, at calendarapi.Moment) calendarapi.Todo {
 	return t
 }
 
-// todoDraft is a todo being changed: as it was, and as it is to be.
+// todoDraft is a todo being written: as it was, with an Entry of 0 for one there
+// is none of yet, and as it is to be.
 type todoDraft struct {
 	was  calendarapi.Task
 	list calendarapi.CalendarID
@@ -43,6 +44,8 @@ func newTodoDraft(t calendarapi.Task) todoDraft {
 	d.todo.Alarms = slices.Clone(t.Todo.Alarms)
 	return d
 }
+
+func (d todoDraft) fresh() bool { return d.was.Key.Entry == 0 }
 
 // todoEditor has the fields of a todo.
 type todoEditor struct {
@@ -64,6 +67,7 @@ func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
 	}
 	e.name("calendar-todo-new", d.todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
 	e.addProblem(d.was.Key)
+	e.addLink(d.todo.URL)
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
 	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.todo.Rule = rule })
 	rule.show(d.todo.Rule)
@@ -199,7 +203,13 @@ func (e *todoEditor) first() widget.Widget { return e.title }
 
 // keep has the todo be as the fields say.
 func (e *todoEditor) keep() {
-	if e.was.ReadOnly {
+	switch {
+	case e.was.ReadOnly:
+		return
+	case e.fresh():
+		if e.todo.Summary != "" {
+			e.c.addTodo(e.c.endOf(e.list), e.todo)
+		}
 		return
 	}
 	if !reflect.DeepEqual(e.todo, e.was.Todo) {
@@ -215,8 +225,13 @@ func (e *todoEditor) keep() {
 
 func (e *todoEditor) buttons() *widget.Box {
 	var remove func()
-	if !e.was.ReadOnly {
+	if !e.fresh() && !e.was.ReadOnly {
 		remove = func() { e.c.removeTodo(e.was) }
 	}
-	return e.buttonRow(remove)
+	line := e.buttonRow(remove)
+	if e.fresh() {
+		line.Append(widget.NewSpacer(0, 0), true)
+		e.button(line, "calendar-add", e.save, css.SuggestedAction)
+	}
+	return line
 }

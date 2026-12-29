@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -102,6 +103,34 @@ func (e *form) text(message, text string, take func(string)) *widget.Entry {
 		}
 	}
 	return w
+}
+
+// linkMessages say what of an app of lys a link opens.
+var linkMessages = map[link.Kind]string{link.Message: "calendar-open-message", link.Note: "calendar-open-note"}
+
+func sayLink(address string) string {
+	if a, err := link.Parse(address); err == nil {
+		if message, ok := linkMessages[a.Kind]; ok {
+			return locale.T().Get(message)
+		}
+	}
+	return address
+}
+
+// addLink has a button to open what the form is about, if that is safe to.
+func (e *form) addLink(address string) {
+	if !link.Safe(address) {
+		return
+	}
+	said := widget.NewLabel(e.c.cfg.Face(styling.Body), sayLink(address), 0)
+	said.SetEllipsize(widget.EllipsizeEnd)
+	b := widget.NewButton(said, 0, 0)
+	b.AddClass(css.Link, css.Small)
+	b.SetTooltip(address)
+	b.OnClick = func() { e.c.cfg.Host.OpenURI(address) }
+	line := widget.NewBox(widget.Row, 0, 0)
+	line.AppendAligned(b, false, widget.AlignCenter)
+	e.row(symbolic.Link, "calendar-event-link", line)
 }
 
 func (e *form) choice(message string, pick func(i int)) *widget.Dropdown {

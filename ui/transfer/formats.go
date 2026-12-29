@@ -2,6 +2,7 @@ package transfer
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -11,7 +12,6 @@ import (
 	"image/png"
 	"path/filepath"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -115,22 +115,12 @@ func FilePaths(uris []string) []string {
 // UTF-16 when it opens with a byte-order mark (some browsers write
 // their HTML that way).
 func DecodeHTML(data []byte) string {
-	var be bool
 	switch {
 	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}):
+		return decodeUTF16(data[2:], binary.LittleEndian)
 	case bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
-		be = true
+		return decodeUTF16(data[2:], binary.BigEndian)
 	default:
 		return string(bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF}))
 	}
-	data = data[2:]
-	units := make([]uint16, len(data)/2)
-	for i := range units {
-		lo, hi := data[2*i], data[2*i+1]
-		if be {
-			lo, hi = hi, lo
-		}
-		units[i] = uint16(lo) | uint16(hi)<<8
-	}
-	return string(utf16.Decode(units))
 }

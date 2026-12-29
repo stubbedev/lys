@@ -33,3 +33,14 @@ func TestWhatIsNoAddressIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyWhatStartsNothingIsSafe(t *testing.T) {
+	for uri, want := range map[string]bool{
+		"lys:message/work/a@x": true, "https://example.org/": true, "mailto:ada@example.org": true,
+		"lys:": false, "file:///usr/bin/true": false, "javascript:alert(1)": false, "": false,
+	} {
+		if got := Safe(uri); got != want {
+			t.Errorf("%q is safe: %t", uri, got)
+		}
+	}
+}
