@@ -134,7 +134,7 @@ func newNoteList(c *Client) *noteList {
 
 	l.side = c.iconButton(sidebarAction)
 	l.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
-	l.title.AddClass("notes-title")
+	l.title.AddClass("pane-title")
 	l.title.SetEllipsize(widget.EllipsizeEnd)
 	bar := c.toolbar()
 	bar.AppendAligned(l.side, false, widget.AlignCenter)
@@ -150,7 +150,6 @@ func newNoteList(c *Client) *noteList {
 	l.searchKeys.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: cfg.Space(tokens.SpaceXS), Left: pad})
 	l.root = widget.NewBox(widget.Column, 0, 0)
 	l.root.AddClass("notes-list-pane")
-	l.root.SetSizeRequest(cfg.Px(leastListW), 0)
 	l.root.Append(bar, false)
 	l.root.Append(l.searchKeys, false)
 	l.root.Append(l.scroll, true)
@@ -514,7 +513,7 @@ func (l *noteList) thumb(e notesapi.Entry) (img image.Image, reading bool) {
 
 // anchor is the note that is selected, for a question about it.
 func (l *noteList) anchor() widget.Boundser {
-	if at, ok := l.list.ItemBounds(l.list.Selected()); ok && l.c.panes.listShows() {
+	if at, ok := l.list.ItemBounds(l.list.Selected()); ok && l.c.panes.ListShows() {
 		return app.AnchorRect(at)
 	}
 	return l.c.page.anchor()

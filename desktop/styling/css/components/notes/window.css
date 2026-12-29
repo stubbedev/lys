@@ -4,37 +4,6 @@ window.notes-small {
   color: var(--fg-default);
 }
 
-.notes-sidebar {
-  background-color: var(--bg-surface-elevated);
-}
-
-.notes-places {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
-
-.notes-places > row {
-  border-radius: var(--rounding-element);
-}
-
-.notes-places-heading {
-  padding: var(--space-md) var(--space-sm) var(--space-xs);
-}
-
-.notes-place.notes-dropping {
-  background-color: var(--accent-subtle);
-  border-radius: var(--rounding-element);
-}
-
-.notes-toolbar {
-  border-bottom: 1px solid var(--border-default);
-}
-
-.notes-title {
-  font-weight: var(--weight-semibold);
-}
-
 .notes-row .notes-pin {
   color: var(--accent);
 }
@@ -80,14 +49,4 @@ window.notes-small {
 
 .note-status {
   padding: var(--space-xs) var(--space-sm);
-}
-
-.notes-sidebar-overlay {
-  border-right: 1px solid var(--border-default);
-  box-shadow: var(--shadow);
-}
-
-.notes-sidebar-scrim {
-  background-color: var(--scrim);
-  opacity: 0.5;
 }

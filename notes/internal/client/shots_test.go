@@ -142,7 +142,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 				hs.Do(hs.c.list.mark)
 				shot("window")
 				if size.w == 720 {
-					hs.Do(func() { hs.c.panes.toggleSidebar(nil) })
+					hs.Do(func() { hs.c.panes.ToggleSidebar(nil) })
 					shot("sidebar")
 					return
 				}
@@ -154,7 +154,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 				shot("find")
 				hs.Do(func() {
 					hs.c.page.note.Dismiss()
-					hs.c.panes.toggleList(nil)
+					hs.c.panes.ToggleList(nil)
 				})
 				shot("alone")
 			})
@@ -172,7 +172,7 @@ func TestALargePictureFillsTheText(t *testing.T) {
 		s.written(t, "bay.md", "# The bay\n\nEarly, before the ferry.\n\n![The bay in the morning](bay.png)\n\nThe tide was out.\n", time.Hour)
 	}, setup{style: looks[1].style})
 	win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
-	hs.Do(func() { hs.c.panes.toggleList(nil) })
+	hs.Do(func() { hs.c.panes.ToggleList(nil) })
 	win.Draw()
 	win.Shot(goldens, fmt.Sprintf("wide-%s-%d", looks[1].name, windowWidth))
 }

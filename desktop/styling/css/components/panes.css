@@ -1,0 +1,44 @@
+.sidebar-pane {
+  background-color: var(--bg-surface-elevated);
+}
+
+.sidebar-pane-overlay {
+  border-right: 1px solid var(--border-default);
+  box-shadow: var(--shadow);
+}
+
+.sidebar-pane-scrim {
+  background-color: var(--scrim);
+  opacity: 0.5;
+}
+
+.places {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.places > row {
+  border-radius: var(--rounding-element);
+}
+
+.places-heading {
+  padding: var(--space-md) var(--space-sm) var(--space-xs);
+}
+
+.place.place-dropping {
+  background-color: var(--accent-subtle);
+  border-radius: var(--rounding-element);
+}
+
+.place-mark {
+  color: var(--status-error);
+}
+
+.pane-toolbar {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.pane-title {
+  font-weight: var(--weight-semibold);
+}

@@ -4,16 +4,13 @@ import (
 	"context"
 	"errors"
 	"path"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/asking"
 	"github.com/stubbedev/lys/desktop/styling"
-	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // reasons are why the service refuses a change.
@@ -41,72 +38,17 @@ func reason(err error) string {
 	return locale.T().Get("notes-change-failed")
 }
 
-// question asks for a name under anchor. It stays open with the reason for as
-// long as the name is refused.
-type question struct {
-	anchor widget.Boundser
-	title  string
-	verb   string
-	was    string
-	// answer makes the change of a name, and done goes on from it.
-	answer func(ctx context.Context, name string) (notesapi.Token, error)
-	done   func(name string, undo notesapi.Token)
-}
+// question asks for the name of a folder.
+type question = asking.Name[notesapi.Token]
 
 func (c *Client) askName(q question) {
-	cfg := c.cfg
-	entry := widget.NewEntry(cfg.Face(styling.Body), 0)
-	entry.SetText(q.was)
-	entry.SelectAll()
-	entry.SetAccessibleName(q.title)
-	title := widget.NewLabel(cfg.Face(styling.Body), q.title, 0)
-	title.AddClass(css.Heading)
-	problem := widget.NewLabel(cfg.Face(styling.Caption), "", 0)
-	problem.AddClass(css.Caption, css.Error)
-	problem.SetWrap(true)
-	problem.SetVisible(false)
-	apply := widget.NewButton(widget.NewLabel(cfg.Face(styling.Body), q.verb, 0), 0, 0)
-	apply.AddClass(css.SuggestedAction)
-	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
-	line.AppendAligned(entry, true, widget.AlignCenter)
-	line.AppendAligned(apply, false, widget.AlignCenter)
-	card := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), cfg.Space(tokens.SpaceMD))
-	card.AddClass("notes-question")
-	card.SetSizeRequest(cfg.Px(promptW), 0)
-	card.Append(title, false)
-	card.Append(line, false)
-	card.Append(problem, false)
-	dismiss, err := cfg.Host.Popover(app.PopoverConfig{Anchor: q.anchor, Content: card, Focus: entry, Align: app.PopoverStart, Gap: widget.PopoverGap()})
-	if err != nil {
-		cfg.Log.Printf("notes: %v", err)
-		return
-	}
-	asking := false
-	submit := func() {
-		name := strings.TrimSpace(entry.Text())
-		if asking || name == "" {
-			return
-		}
-		asking = true
-		ask(c, func(ctx context.Context) (notesapi.Token, error) { return q.answer(ctx, name) }, func(t notesapi.Token, err error) {
-			asking = false
-			if err != nil {
-				cfg.Log.Printf("notes: %v", err)
-				problem.SetText(reason(err))
-				problem.SetVisible(true)
-				return
-			}
-			dismiss()
-			q.done(name, t)
-		})
-	}
-	entry.OnActivate = func(string) { submit() }
-	apply.OnClick = submit
+	q.Refused = reason
+	asking.ForName(asking.Asker{Metrics: c.cfg.Metrics, Host: c.cfg.Host, Life: c.ctx, Timeout: callTimeout, Log: c.cfg.Log}, q)
 }
 
 // createFolder makes a folder in the one that is listed.
 func (c *Client) createFolder() {
-	in, _ := c.side.picked()
+	in, _ := c.listedFolder()
 	c.askFolder(in, func(string) {})
 }
 
@@ -118,11 +60,11 @@ func (c *Client) askFolder(in string, made func(folder string)) {
 		title = t.Get("notes-new-folder-in", i18n.Str("folder", path.Base(in)))
 	}
 	c.askName(question{
-		anchor: c.side.anchor(), title: title, verb: t.Get("notes-create"),
-		answer: func(ctx context.Context, name string) (notesapi.Token, error) {
+		Anchor: c.side.anchor(), Title: title, Verb: t.Get("notes-create"),
+		Answer: func(ctx context.Context, name string) (notesapi.Token, error) {
 			return c.cfg.Service.CreateFolder(ctx, path.Join(in, name))
 		},
-		done: func(name string, undo notesapi.Token) {
+		Done: func(name string, undo notesapi.Token) {
 			folder := path.Join(in, name)
 			c.history.Add(t.Get("notes-folder-made", i18n.Str("folder", name)), undo)
 			c.show(Place{Kind: PlaceFolder, Name: folder})
@@ -133,19 +75,19 @@ func (c *Client) askFolder(in string, made func(folder string)) {
 }
 
 func (c *Client) renameFolder() {
-	was, ok := c.side.picked()
+	was, ok := c.listedFolder()
 	if !ok {
 		return
 	}
 	renamed := func(name string) string { return path.Join(path.Dir(was), name) }
 	t := locale.T()
 	c.askName(question{
-		anchor: c.side.anchor(), title: t.Get("notes-rename-folder"), verb: t.Get("notes-rename"), was: path.Base(was),
-		answer: func(ctx context.Context, name string) (notesapi.Token, error) {
+		Anchor: c.side.anchor(), Title: t.Get("notes-rename-folder"), Verb: t.Get("notes-rename"), Was: path.Base(was),
+		Answer: func(ctx context.Context, name string) (notesapi.Token, error) {
 			c.cfg.Desk.Save()
 			return c.cfg.Service.RenameFolder(ctx, was, renamed(name))
 		},
-		done: func(name string, undo notesapi.Token) {
+		Done: func(name string, undo notesapi.Token) {
 			c.history.Add(t.Get("notes-folder-renamed", i18n.Str("folder", name)), undo)
 			c.show(Place{Kind: PlaceFolder, Name: renamed(name)})
 			c.readPlaces()
@@ -154,7 +96,7 @@ func (c *Client) renameFolder() {
 }
 
 func (c *Client) deleteFolder() {
-	folder, ok := c.side.picked()
+	folder, ok := c.listedFolder()
 	if !ok {
 		return
 	}

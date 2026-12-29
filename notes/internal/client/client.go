@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
+	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/undone"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -90,7 +91,7 @@ type Client struct {
 	side       *sidebar
 	list       *noteList
 	page       *page
-	panes      *panes
+	panes      *panes.Panes
 	history    undone.History[notesapi.Token]
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
@@ -112,14 +113,27 @@ func New(cfg Config) *Client {
 	c.side = newSidebar(c)
 	c.list = newNoteList(c)
 	c.page = newPage(c)
-	c.panes = newPanes(c)
+	c.panes = panes.New(panes.Config{
+		Metrics: cfg.Metrics, Text: locale.T(), Names: panes.Names{
+			SidebarWidth: "notes-sidebar-width", SidebarShow: "notes-sidebar-show", SidebarHide: "notes-sidebar-hide",
+			ListWidth: "notes-list-width", ListShow: "notes-list-show", ListHide: "notes-list-hide",
+		},
+		Side: c.side.Root, List: c.list.root, Page: c.page.root,
+		SideButton: c.list.side, AloneButton: c.page.alone, BackButton: c.page.back, SideKeys: sidebarKeys, AloneKeys: aloneKeys,
+		Remembered: func() panes.Remembered { return c.remembered.Value().Remembered },
+		Change: func(change func(*panes.Remembered)) {
+			c.remembered.Change(func(r *Remembered) { change(&r.Remembered) })
+		},
+		FocusSide: func() { c.focus(c.side.List) }, FocusList: func() { c.focus(c.list.list) }, FocusPage: c.focusNote,
+		Narrowed: c.list.list.SetSingleClickActivate,
+	})
 	c.root = widget.NewBox(widget.Column, 0, 0)
 	c.root.SetElement("window")
 	c.root.AddClass("notes-client")
 	if cfg.Sheet != nil {
 		c.root.AttachStylesheet(cfg.Sheet)
 	}
-	c.root.Append(c.panes.adaptive, true)
+	c.root.Append(c.panes.Root(), true)
 	return c
 }
 
@@ -166,20 +180,20 @@ func (c *Client) Changed() {
 	c.list.refresh()
 }
 
-type places struct {
+type shelves struct {
 	folders []notesapi.Folder
 	tags    []notesapi.Tag
 }
 
 func (c *Client) readPlaces() {
-	ask(c, func(ctx context.Context) (places, error) {
+	ask(c, func(ctx context.Context) (shelves, error) {
 		folders, err := c.cfg.Service.Folders(ctx)
 		if err != nil {
-			return places{}, err
+			return shelves{}, err
 		}
 		tags, err := c.cfg.Service.Tags(ctx)
-		return places{folders: folders, tags: tags}, err
-	}, func(p places, err error) {
+		return shelves{folders: folders, tags: tags}, err
+	}, func(p shelves, err error) {
 		if err != nil {
 			c.cfg.Log.Printf("notes: %v", err)
 			return
@@ -192,7 +206,7 @@ func (c *Client) readPlaces() {
 // show lists the notes of p.
 func (c *Client) show(p Place) {
 	c.remembered.Change(func(r *Remembered) { r.Place = p })
-	c.side.mark(p)
+	c.side.Mark(p)
 	c.list.show(p)
 }
 
@@ -201,7 +215,7 @@ func (c *Client) place() Place { return c.remembered.Value().Place }
 // Open shows a note in the window.
 func (c *Client) Open(id notesapi.ID) {
 	c.page.open(id)
-	c.panes.turnTo(notePage)
+	c.panes.TurnTo(panes.Page)
 	c.focusNote()
 }
 
@@ -218,7 +232,7 @@ func (c *Client) Write(text string) {
 		c.show(Place{})
 	}
 	c.page.begin(folder, text)
-	c.panes.turnTo(notePage)
+	c.panes.TurnTo(panes.Page)
 	c.focusNote()
 }
 

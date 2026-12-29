@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -45,12 +44,7 @@ const (
 )
 
 func (c *Client) iconButton(a action) *widget.Button {
-	b := widget.NewButton(c.cfg.Icon(a.Icon), 0, 0)
-	b.AddClass(css.Ghost, css.Icon, css.Small)
-	b.SetTooltip(a.Tooltip(locale.T()))
-	b.SetAccessibleName(a.Title(locale.T()))
-	b.OnClick = func() { a.Run(c, b) }
-	return b
+	return keymap.Button(c.cfg.Metrics, locale.T(), c, a)
 }
 
 func newToolbar(c *Client) *toolbar {
@@ -104,14 +98,7 @@ func newToolbar(c *Client) *toolbar {
 	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
-	more := widget.NewButton(cfg.Icon(symbolic.Ellipsis), 0, 0)
-	more.AddClass(css.Ghost, css.Icon, css.Small)
-	more.SetTooltip(t.Get("calendar-more-actions"))
-	more.SetAccessibleName(t.Get("calendar-more-actions"))
-	more.OnClick = func() {
-		widget.OpenMenu(more, more, cfg.Face(styling.Body), keymap.Items(t, c, more, moreGroups...), widget.MenuOptions{Gap: widget.PopoverGap()})
-	}
-	center(more)
+	center(keymap.MenuButton(cfg.Metrics, t, c, t.Get("calendar-more-actions"), nil, moreGroups...))
 
 	b.root = widget.NewBreakpointBin(bar)
 	b.below = map[int]bool{}

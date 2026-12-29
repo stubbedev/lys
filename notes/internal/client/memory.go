@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
@@ -55,40 +56,16 @@ func (p Place) view(now time.Time) notesapi.View {
 	}
 }
 
-// Pane is whether a pane shows beside the others.
-type Pane uint8
-
-const (
-	PaneShown Pane = iota
-	PaneHidden
-)
-
-var paneNames = []string{PaneShown: "shown", PaneHidden: "hidden"}
-
-func (p Pane) MarshalText() ([]byte, error) { return remember.Text(p, paneNames, "a pane") }
-
-func (p *Pane) UnmarshalText(text []byte) error {
-	return remember.Parse(text, paneNames, "a pane", p)
-}
-
 // Remembered is what the window keeps across restarts.
 type Remembered struct {
 	Place Place `json:"place"`
-	// Sidebar shows only beside a List that does.
-	Sidebar Pane `json:"sidebar"`
-	List    Pane `json:"list"`
-	// The widths are in pixels at scale 1, 0 for those the window opens with.
-	SidebarWidth int `json:"sidebar_width,omitempty"`
-	ListWidth    int `json:"list_width,omitempty"`
+	panes.Remembered
 }
 
 // Valid implements remember.File's check.
 func (r Remembered) Valid() error {
-	if r.SidebarWidth < 0 || r.ListWidth < 0 {
-		return fmt.Errorf("the panes are %d and %d wide", r.SidebarWidth, r.ListWidth)
-	}
 	if named := r.Place.Kind == PlaceFolder || r.Place.Kind == PlaceTag; named != (r.Place.Name != "") {
 		return fmt.Errorf("the notes of %s are listed by the name %q", placeNames[r.Place.Kind], r.Place.Name)
 	}
-	return nil
+	return r.Remembered.Valid()
 }

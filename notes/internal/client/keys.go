@@ -23,7 +23,7 @@ func picking(c *Client, _ widget.Widget) bool {
 }
 
 func inFolder(c *Client, _ widget.Widget) bool {
-	_, ok := c.side.picked()
+	_, ok := c.listedFolder()
 	return ok
 }
 
@@ -33,7 +33,7 @@ func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editabl
 func writing(c *Client, _ widget.Widget) bool { return c.page.note != nil }
 
 func inSidebar(c *Client, focused widget.Widget) bool {
-	return focused != nil && widget.DescendsFrom(focused, c.side.root)
+	return focused != nil && widget.DescendsFrom(focused, c.side.Root)
 }
 
 func folderHere(c *Client, focused widget.Widget) bool {
@@ -78,11 +78,11 @@ var (
 	renameFolderAction = action{Name: "notes-rename-folder", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).renameFolder), Applies: inFolder}
 	deleteFolderAction = action{Name: "notes-delete-folder", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteFolder), Applies: folderHere}
 
-	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleSidebar(at) }}
-	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleList(at) }}
-	backAction    = action{Name: "notes-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.back() })}
-	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.close() })}
-	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
+	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }}
+	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleList(at) }}
+	backAction    = action{Name: "notes-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.Back() })}
+	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.CloseSidebar() })}
+	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.note == nil) }}
 	syncAction    = action{Name: readAgainName, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).Changed)}
 	helpAction    = action{Name: "notes-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
@@ -112,22 +112,8 @@ func (c *Client) shortcuts() {
 	c.cfg.Host.Shortcuts(locale.T().Get("notes-shortcuts"), c.keymap.Sheet(locale.T()))
 }
 
-// cycleFocus goes from the sidebar to the list, to the note and round.
-func (c *Client) cycleFocus(focused widget.Widget) {
-	switch {
-	case focused != nil && widget.DescendsFrom(focused, c.list.root) && c.page.note != nil && c.panes.pageShows():
-		c.focusNote()
-	case focused != nil && widget.DescendsFrom(focused, c.page.root) && c.panes.sidebarShows():
-		c.focus(c.side.list)
-	case c.panes.listShows():
-		c.focus(c.list.list)
-	default:
-		c.focusNote()
-	}
-}
-
 func (c *Client) search() {
-	c.panes.showList()
+	c.panes.ShowList()
 	c.list.search.SelectAll()
 	c.focus(c.list.search)
 }

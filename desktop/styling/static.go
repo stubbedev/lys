@@ -38,6 +38,7 @@ var sheetOrder = []string{
 	"components/settings/controls/search_picker.css",
 	"components/settings/controls/card_form_list.css",
 	"components/linkrow.css",
+	"components/panes.css",
 	"components/calendar/window.css",
 	"components/mail/window.css",
 	"components/agents/window.css",

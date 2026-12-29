@@ -40,7 +40,7 @@ type page struct {
 
 func newPage(c *Client) *page {
 	cfg, t := c.cfg, locale.T()
-	p := &page{c: c}
+	p := &page{c: c, root: widget.NewBox(widget.Column, 0, 0)}
 	p.back, p.alone, p.pin = c.iconButton(backAction), c.iconButton(aloneAction), c.iconButton(pinAction)
 	p.where = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
 	p.where.AddClass(css.Caption, css.DimLabel)
@@ -53,16 +53,9 @@ func newPage(c *Client) *page {
 	bar.AppendAligned(p.where, true, widget.AlignCenter)
 	center(p.pin)
 	center(c.iconButton(findAction))
-	p.more = widget.NewButton(cfg.Icon(symbolic.Ellipsis), 0, 0)
-	p.more.AddClass(css.Ghost, css.Icon, css.Small)
-	p.more.SetTooltip(t.Get("notes-more-actions"))
-	p.more.SetAccessibleName(t.Get("notes-more-actions"))
-	p.more.OnClick = func() {
-		widget.OpenMenu(p.more, p.more, cfg.Face(styling.Body), keymap.Items(t, c, p.root, moreGroups...), widget.MenuOptions{Gap: widget.PopoverGap()})
-	}
+	p.more = keymap.MenuButton(cfg.Metrics, t, c, t.Get("notes-more-actions"), p.root, moreGroups...)
 	center(p.more)
 	p.body = widget.NewBox(widget.Column, 0, 0)
-	p.root = widget.NewBox(widget.Column, 0, 0)
 	p.root.AddClass("notes-page")
 	p.root.Append(bar, false)
 	p.root.Append(p.body, true)
@@ -202,7 +195,7 @@ var moreGroups = [][]action{
 
 // anchor is the button of the note's actions.
 func (p *page) anchor() widget.Boundser {
-	if p.c.panes.pageShows() {
+	if p.c.panes.PageShows() {
 		return p.more
 	}
 	return p.c.list.add

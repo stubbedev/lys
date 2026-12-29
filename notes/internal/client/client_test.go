@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
+	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -54,11 +55,11 @@ func TestEveryPlaceListsItsNotes(t *testing.T) {
 		{Place{}, []string{"Tea", "Plan", "Bread"}},
 	} {
 		hs.Do(func() {
-			at := slices.IndexFunc(hs.c.side.rows, func(r sideRow) bool { return r.place == c.place })
-			if at < 0 {
+			at, there := hs.c.side.Index(c.place)
+			if !there {
 				t.Fatalf("the sidebar has no %+v", c.place)
 			}
-			hs.c.side.list.Select(at)
+			hs.c.side.List.Select(at)
 		})
 		hs.lists(c.want...)
 		if got := hs.c.list.title.Text(); got != c.place.title() {
@@ -284,6 +285,13 @@ func TestFoldersAreMadeRenamedAndDeleted(t *testing.T) {
 	hs.lists("Big Plan", "Tea", "Bread")
 }
 
+// place is a row of the sidebar.
+type place interface {
+	widget.Widget
+	widget.DragEnterer
+	widget.Dropper
+}
+
 func TestANoteIsMovedByTheMenuAndByDroppingIt(t *testing.T) {
 	hs := newHarness(t, three(t), setup{})
 	hs.key('m', app.ModCtrl)
@@ -295,15 +303,23 @@ func TestANoteIsMovedByTheMenuAndByDroppingIt(t *testing.T) {
 		t.Errorf("open is %q", hs.c.page.id())
 	}
 	hs.Do(func() {
-		all := treetest.All[*placeDrop](hs.c.side.root)
+		taking := func() (out []place) {
+			for _, p := range treetest.All[place](hs.c.side.Root) {
+				if p.DragEnter([]string{mediatype.URIList}, widget.Point{}) != "" {
+					out = append(out, p)
+				}
+			}
+			return out
+		}
+		if n := len(taking()); n != 0 {
+			t.Errorf("%d places take a file from elsewhere", n)
+		}
+		if hs.c.list.drag([]int{0}) == nil {
+			t.Fatal("a note is not dragged")
+		}
+		all := taking()
 		if len(all) != 2 {
 			t.Fatalf("%d places take notes", len(all))
-		}
-		if all[0].DragEnter([]string{mediatype.URIList}, widget.Point{}) != "" {
-			t.Error("a file from elsewhere is taken")
-		}
-		if hs.c.list.drag([]int{0}) == nil || all[0].DragEnter([]string{mediatype.URIList}, widget.Point{}) == "" {
-			t.Fatal("a note is not taken")
 		}
 		all[0].Drop("", nil, widget.Point{})
 	})
@@ -643,8 +659,8 @@ func TestThePanesFollowTheWidthAndFoldAway(t *testing.T) {
 		t.Helper()
 		hs.Run(func() {
 			p := hs.c.panes
-			if p.sidebarShows() != side || p.listShows() != list || p.pageShows() != page {
-				t.Errorf("shown are the sidebar %t, the list %t and the note %t", p.sidebarShows(), p.listShows(), p.pageShows())
+			if p.SidebarShows() != side || p.ListShows() != list || p.PageShows() != page {
+				t.Errorf("shown are the sidebar %t, the list %t and the note %t", p.SidebarShows(), p.ListShows(), p.PageShows())
 			}
 		})
 	}
@@ -677,7 +693,7 @@ func TestThePanesFollowTheWidthAndFoldAway(t *testing.T) {
 func TestTheKeyboardGoesRoundThePanes(t *testing.T) {
 	hs := newHarness(t, three(t), setup{})
 	hs.lay(windowWidth, windowHeight)
-	for _, want := range []widget.Widget{hs.c.page.note.Text, hs.c.side.list, hs.c.list.list} {
+	for _, want := range []widget.Widget{hs.c.page.note.Text, hs.c.side.List, hs.c.list.list} {
 		hs.key(xkb.KeyF6, 0)
 		if hs.Focused != want {
 			t.Fatalf("it is on %T, want %T", hs.Focused, want)
@@ -686,10 +702,10 @@ func TestTheKeyboardGoesRoundThePanes(t *testing.T) {
 }
 
 func TestTheWindowRemembersItsPlaceAndPanes(t *testing.T) {
-	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceTag, Name: "salt"}, List: PaneHidden}})
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceTag, Name: "salt"}, Remembered: panes.Remembered{List: panes.PaneHidden}}})
 	hs.lists("Bread")
 	hs.Run(func() {
-		if hs.c.panes.listShows() {
+		if hs.c.panes.ListShows() {
 			t.Error("the list shows")
 		}
 	})

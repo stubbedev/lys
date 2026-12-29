@@ -1,0 +1,208 @@
+// Package places is the list in a window's sidebar of where to look: rows under
+// headings, one of them chosen, and some that take what is dropped on them.
+package places
+
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+)
+
+// Row is a place of the key K.
+type Row[K comparable] struct {
+	Key   K
+	Icon  string
+	Title string
+	// Heading stands over the first of the rows next to each other that have it.
+	Heading string
+	// Depth is how deep in others the place is.
+	Depth int
+	// Count is what a badge says, "" for none, and Said the same in words.
+	Count, Said string
+	// Mark is an icon at the end, "" for none, and Why what it says.
+	Mark, Why string
+}
+
+// Config is what Places are made of.
+type Config[K comparable] struct {
+	widgets.Metrics
+	// Name is what the list is called.
+	Name string
+	// Show goes to a place, and Activate goes on from the one chosen.
+	Show     func(K)
+	Activate func()
+	// Menu is what can be done about the place chosen.
+	Menu func(at widget.Widget) []widget.MenuItem
+	// Takes is the type a place takes of what is dragged, "" for nothing, and
+	// Drop what is dropped on it.
+	Takes func(k K, mimes []string) string
+	Drop  func(k K, mime string, data []byte)
+}
+
+// Places is the list.
+type Places[K comparable] struct {
+	Root *widget.Box
+	List *widget.ListBox
+	cfg  Config[K]
+	rows []Row[K]
+	// telling is set while the list is told what is chosen, rather than tells
+	// it.
+	telling bool
+}
+
+// New is a list of no places yet.
+func New[K comparable](cfg Config[K]) *Places[K] {
+	s := &Places[K]{cfg: cfg, List: widget.NewListBox(), Root: widget.NewBox(widget.Column, 0, 0)}
+	s.List.RemoveClass(css.BoxedList)
+	s.List.SetSeparators(false)
+	s.List.AddClass("places")
+	s.List.SetAccessibleName(cfg.Name)
+	s.List.SetSelectionMode(widget.SelectionBrowse)
+	s.List.SetHeaderFunc(s.header)
+	s.List.OnSelectionChanged = func(rows []int) {
+		if !s.telling && len(rows) > 0 && rows[0] < len(s.rows) {
+			cfg.Show(s.rows[rows[0]].Key)
+		}
+	}
+	s.List.OnActivate = func(int) { cfg.Activate() }
+	menu := widget.NewContextMenuAt(cfg.Font, s.List, func(at widget.Point) []widget.MenuItem {
+		s.pick(at)
+		return cfg.Menu(s.List)
+	})
+	scroll := widget.NewScroll(menu)
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
+	pad := cfg.Space(tokens.SpaceSM)
+	s.Root.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad})
+	s.Root.Append(scroll, true)
+	return s
+}
+
+// pick chooses the place at a point, so that the menu there is about it.
+func (s *Places[K]) pick(at widget.Point) {
+	for i := range s.rows {
+		if s.List.RowAt(i).Bounds().Contains(at.X, at.Y) && i != s.List.Selected() {
+			s.List.Select(i)
+			return
+		}
+	}
+}
+
+func (s *Places[K]) header(r *widget.ListBoxRow) widget.Widget {
+	i := r.Index()
+	if i < 0 || i >= len(s.rows) {
+		return nil
+	}
+	heading := s.rows[i].Heading
+	if heading == "" || i > 0 && s.rows[i-1].Heading == heading {
+		return nil
+	}
+	text := widget.NewLabel(s.cfg.Face(styling.Caption), heading, 0)
+	text.AddClass(css.CaptionHeading, css.DimLabel)
+	text.SetEllipsize(widget.EllipsizeEnd)
+	line := widget.NewBox(widget.Row, 0, 0)
+	line.AddClass("places-heading")
+	line.AppendAligned(text, true, widget.AlignCenter)
+	return line
+}
+
+// Become has the list hold rows, and reports whether they are others.
+func (s *Places[K]) Become(rows []Row[K]) bool {
+	if slices.Equal(rows, s.rows) {
+		return false
+	}
+	s.telling = true
+	defer func() { s.telling = false }()
+	for i := range slices.Backward(s.rows) {
+		s.List.RemoveAt(i)
+	}
+	s.rows = rows
+	for _, r := range rows {
+		s.List.Append(s.row(r))
+	}
+	s.List.InvalidateHeaders()
+	return true
+}
+
+// Index is the row of the place of k, false for one without.
+func (s *Places[K]) Index(k K) (int, bool) {
+	at := slices.IndexFunc(s.rows, func(r Row[K]) bool { return r.Key == k })
+	return at, at >= 0
+}
+
+// Mark shows that the place of k is chosen, false for one without a row.
+func (s *Places[K]) Mark(k K) bool {
+	at, there := s.Index(k)
+	if !there {
+		return false
+	}
+	s.telling = true
+	defer func() { s.telling = false }()
+	s.List.Select(at)
+	return true
+}
+
+// Chosen is where the place that is chosen shows, false for none.
+func (s *Places[K]) Chosen() (widget.Boundser, bool) {
+	at := s.List.RowAt(s.List.Selected())
+	return at, at != nil
+}
+
+func (s *Places[K]) row(r Row[K]) widget.Widget {
+	cfg := s.cfg
+	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
+	line.AddClass("place")
+	pad := cfg.Space(tokens.SpaceXS)
+	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: cfg.Space(tokens.SpaceSM) + r.Depth*cfg.Space(tokens.SpaceMD), Right: cfg.Space(tokens.SpaceSM)})
+	line.AppendAligned(cfg.Icon(r.Icon), false, widget.AlignCenter)
+	name := widget.NewLabel(cfg.Face(styling.Body), r.Title, 0)
+	name.SetEllipsize(widget.EllipsizeEnd)
+	line.AppendAligned(name, true, widget.AlignCenter)
+	said := r.Title
+	if r.Count != "" {
+		count := widget.NewLabel(cfg.Face(styling.Caption), r.Count, 0)
+		count.AddClass(css.Caption, css.DimLabel, css.Numeric)
+		line.AppendAligned(count, false, widget.AlignCenter)
+		said += ", " + r.Said
+	}
+	if r.Mark != "" {
+		mark := cfg.Icon(r.Mark)
+		mark.AddClass("place-mark")
+		mark.SetTooltip(r.Why)
+		line.AppendAligned(mark, false, widget.AlignCenter)
+		said += ", " + r.Why
+	}
+	line.SetAccessibleName(said)
+	return &placeDrop[K]{Box: line, cfg: &s.cfg, key: r.Key}
+}
+
+// placeDrop is a row that what it takes is dropped on.
+type placeDrop[K comparable] struct {
+	*widget.Box
+	cfg *Config[K]
+	key K
+}
+
+const dropping = "place-dropping"
+
+// DragEnter implements widget.DragEnterer.
+func (d *placeDrop[K]) DragEnter(mimes []string, _ widget.Point) string {
+	mime := d.cfg.Takes(d.key, mimes)
+	if mime != "" {
+		d.SetClass(dropping, true)
+	}
+	return mime
+}
+
+// DragLeave implements widget.DragLeaver.
+func (d *placeDrop[K]) DragLeave() { d.SetClass(dropping, false) }
+
+// Drop implements widget.Dropper.
+func (d *placeDrop[K]) Drop(mime string, data []byte, _ widget.Point) {
+	d.DragLeave()
+	d.cfg.Drop(d.key, mime, data)
+}

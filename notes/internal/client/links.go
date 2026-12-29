@@ -19,7 +19,7 @@ import (
 
 // Find lists the notes that have words.
 func (c *Client) Find(words string) {
-	c.panes.showList()
+	c.panes.ShowList()
 	c.list.search.SetText(words)
 	c.list.find(words)
 }

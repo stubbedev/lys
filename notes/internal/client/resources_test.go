@@ -60,7 +60,7 @@ func TestTheActivationFileStartsTheService(t *testing.T) {
 
 func TestEveryIconTheClientShowsIsOneItShips(t *testing.T) {
 	var sources []string
-	for _, in := range []string{"*.go", filepath.Join("editing", "*.go"), filepath.Join("..", "..", "..", "desktop", "shell", "widgets", "blocks.go")} {
+	for _, in := range []string{"*.go", filepath.Join("editing", "*.go"), filepath.Join("..", "..", "..", "desktop", "shell", "widgets", "blocks.go"), filepath.Join("..", "..", "..", "desktop", "shell", "keymap", "button.go")} {
 		found, err := filepath.Glob(in)
 		if err != nil {
 			t.Fatal(err)
