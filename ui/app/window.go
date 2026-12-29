@@ -255,6 +255,8 @@ type windowHooks struct {
 	// buffer presented.
 	onPresented func()
 	onClosed    func()
+	// onKeyboardLeft is WindowConfig.OnKeyboardLeft.
+	onKeyboardLeft func()
 }
 
 // opaqueFor reports whether a window may promise an opaque surface:

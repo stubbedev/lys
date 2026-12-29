@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
 func TestNoteWindowsShowOnTheLoopAndSayWhatItAnswered(t *testing.T) {
@@ -38,5 +39,41 @@ func TestNoteWindowsStopWaitingWhenTheSessionEnds(t *testing.T) {
 	cancel()
 	if err := l.Show(ctx, "kept.md"); !errors.Is(err, context.Canceled) {
 		t.Errorf("a session that ended waiting: %v, want its end", err)
+	}
+}
+
+// slowNotes makes a note once let has said so.
+type slowNotes struct {
+	search.NoteStore
+
+	let  chan struct{}
+	made []string
+}
+
+func (s *slowNotes) Create(ctx context.Context, _ string, text []byte) (notesapi.Created, error) {
+	select {
+	case <-s.let:
+	case <-ctx.Done():
+		return notesapi.Created{}, ctx.Err()
+	}
+	s.made = append(s.made, string(text))
+	return notesapi.Created{ID: "made.md"}, nil
+}
+
+func TestANoteWrittenInTheLauncherIsMadeThoughItsSessionEnded(t *testing.T) {
+	slow := &slowNotes{let: make(chan struct{})}
+	store := &lastingNotes{NoteStore: slow}
+	ctx, end := context.WithCancel(t.Context())
+	end()
+	if _, err := store.Create(ctx, "", []byte("call the bank")); !errors.Is(err, context.Canceled) {
+		t.Errorf("a session that ended waits for its note: %v", err)
+	}
+	close(slow.let)
+	store.making.Wait()
+	if len(slow.made) != 1 || slow.made[0] != "call the bank" {
+		t.Errorf("made %q", slow.made)
+	}
+	if made, err := store.Create(t.Context(), "", []byte("again")); err != nil || made.ID != "made.md" {
+		t.Errorf("%+v, %v", made, err)
 	}
 }

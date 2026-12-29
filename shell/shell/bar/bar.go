@@ -194,6 +194,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	wm := wmclient.Session(os.Getenv)
 	defer followMotion(application, cfg, svc, wm)()
 	application.Hold()
+	defer application.QuitOnSignal()()
 	defer logOutputWait(sess)()
 	home, err := os.UserHomeDir()
 	if err != nil {

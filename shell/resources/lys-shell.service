@@ -1,7 +1,9 @@
 [Unit]
 Description=lys-shell desktop shell
 PartOf=graphical-session.target
-After=graphical-session.target
+# After=lys-notes.service: a session ends its units in the reverse order, and
+# the shell saves the notes in its windows as it stops.
+After=graphical-session.target lys-notes.service
 Requisite=graphical-session.target
 # Not After=/Wants= xdg-desktop-portal.service: the frontend reads the lys
 # backend's notification options while starting, and the notification
@@ -14,6 +16,7 @@ StartLimitBurst=5
 ExecStart=/usr/bin/lys-shell shell
 Restart=on-failure
 RestartSec=3
+TimeoutStopSec=20
 
 [Install]
 WantedBy=graphical-session.target

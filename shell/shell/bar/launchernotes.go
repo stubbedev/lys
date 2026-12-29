@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -14,11 +15,44 @@ import (
 )
 
 // launcherNotes are the launcher's notes, those of lys-notes, and the windows
-// they open in until close.
+// they open in until close, which has what was written saved.
 type launcherNotes struct {
-	client  notesapi.Client
+	store   *lastingNotes
 	windows search.NoteWindows
 	close   func()
+}
+
+// notesFlushTimeout bounds how long the end of the shell waits for its notes to
+// be saved.
+const notesFlushTimeout = 5 * time.Second
+
+// lastingNotes makes the notes the launcher writes whether or not the session
+// that asked is still there.
+type lastingNotes struct {
+	search.NoteStore
+
+	making sync.WaitGroup
+}
+
+// Create implements search.NoteStore.
+func (l *lastingNotes) Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error) {
+	type made struct {
+		note notesapi.Created
+		err  error
+	}
+	done := make(chan made, 1)
+	l.making.Go(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notesFlushTimeout)
+		defer cancel()
+		note, err := l.NoteStore.Create(ctx, folder, text)
+		done <- made{note, err}
+	})
+	select {
+	case m := <-done:
+		return m.note, m.err
+	case <-ctx.Done():
+		return notesapi.Created{}, ctx.Err()
+	}
 }
 
 // noteWindowDeps are what the note windows open on: the application,
@@ -50,7 +84,16 @@ func newLauncherNotes(session *dbus.Conn, d noteWindowDeps) *launcherNotes {
 			log.Printf("launcher: the note windows do not follow changes made elsewhere: %v", err)
 		}
 	}()
-	return &launcherNotes{client: client, windows: loopNoteWindows{invoke: d.app.Invoke, show: windows.Show}, close: end}
+	store := &lastingNotes{NoteStore: client}
+	return &launcherNotes{store: store, windows: loopNoteWindows{invoke: d.app.Invoke, show: windows.Show}, close: func() {
+		end()
+		ctx, cancel := context.WithTimeout(context.Background(), notesFlushTimeout)
+		defer cancel()
+		if err := windows.Flush(ctx); err != nil {
+			log.Printf("launcher: %v", err)
+		}
+		store.making.Wait()
+	}}
 }
 
 // loopNoteWindows shows notes in their windows from the launcher's

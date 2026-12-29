@@ -131,7 +131,7 @@ Type `note call the bank about the card` to save a note, or **New Note** to writ
 
 ::: details Details
 - Each note has one window; opening it again brings that window to the front. It opens where the last one closed. A `rules` entry for the app ID `dev.stubbe.lys.Note` changes that, see the [lys-wm rules](/wm/config).
-- The text is saved half a second after the last edit and as the window closes. A save that fails says so under the text and is tried again. A note deleted meanwhile says so too, and an edit brings it back.
+- The text is saved half a second after the last edit, and at once when the keyboard leaves the window, the window closes or the session ends. A save that fails says so under the text and is tried again. A note deleted meanwhile says so too, and an edit brings it back.
 - When the same line was changed elsewhere meanwhile, both are kept: the window goes on with a note of its own.
 - **Delete Note** puts it in the trash.
 - Files are named by when the note was made, and titled by their first line.

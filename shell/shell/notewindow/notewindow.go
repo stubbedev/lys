@@ -2,9 +2,9 @@
 // place in a small window of its own, which lys-wm floats and pins to every
 // workspace of its output (wmipc.NoteAppID). Each note has one window:
 // showing a note open already brings its window to the front. An edit is
-// saved a moment after the last key and as the window closes, and again until
-// it is; what is changed elsewhere meanwhile shows in the window. Escape
-// closes it.
+// saved a moment after the last key, as the keyboard leaves the window and as
+// that closes, again until it is, and by Flush before the program ends; what is
+// changed elsewhere meanwhile shows in the window. Escape closes it.
 package notewindow
 
 import (
@@ -86,10 +86,32 @@ type Deps struct {
 type Windows struct {
 	d    Deps
 	open map[notesapi.ID]*noteWindow
+	// closed are the windows that closed with something still to save.
+	closed map[*noteWindow]struct{}
 }
 
 // New opens note windows on d.
-func New(d Deps) *Windows { return &Windows{d: d, open: map[notesapi.ID]*noteWindow{}} }
+func New(d Deps) *Windows {
+	return &Windows{d: d, open: map[notesapi.ID]*noteWindow{}, closed: map[*noteWindow]struct{}{}}
+}
+
+// Flush closes the windows for good and saves what they have left to, until ctx
+// ends. It runs once the loop has ended, on the goroutine that was the loop's.
+func (w *Windows) Flush(ctx context.Context) error {
+	for _, n := range w.open {
+		n.closed = true
+		w.closed[n] = struct{}{}
+	}
+	clear(w.open)
+	for n := range w.closed {
+		n.save()
+	}
+	var failed error
+	for n := range w.closed {
+		failed = errors.Join(failed, n.flush(ctx))
+	}
+	return failed
+}
 
 // Showing reports whether a note has its window open.
 func (w *Windows) Showing(id notesapi.ID) bool {
@@ -167,26 +189,37 @@ type noteWindow struct {
 	id      notesapi.ID
 	win     Window
 	text    *widget.BlockEditor
+	link    *widgets.LinkRow
 	status  *widget.Label
 	// saved is what the note holds, as far as the window knows.
 	saved []byte
 	// stop disarms the save waiting for the edits to settle; nil while
 	// none waits.
 	stop func()
-	// saving is set while a save is on its way, and stale once the note
-	// changed meanwhile.
-	saving, stale bool
+	// saving gets what became of the save on its way, nil while none is.
+	saving chan saved
+	// stale is that the note changed while one was.
+	stale bool
 	// failures is how many saves have failed since the last that did not.
 	failures int
 	closed   bool
 }
 
+// saved is what became of a save of text.
+type saved struct {
+	text    []byte
+	written notesapi.Written
+	err     error
+}
+
 func (w *Windows) newWindow(id notesapi.ID, text []byte) (*noteWindow, error) {
 	n := &noteWindow{windows: w, id: id, saved: text}
-	n.text = widget.NewBlockEditor(widget.TextFace{Font: w.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
+	look := widgets.Metrics{Font: w.d.Font, Scale: 1}
+	n.text = widget.NewBlockEditor(look.Face(styling.Body), 0)
 	n.text.SetVariants(app.FontVariantsOf(w.d.Font))
 	n.text.SetMarkdown(true)
 	n.text.SetWords(widgets.BlockWord)
+	n.text.SetIcons(look.BlockIcon)
 	n.text.SetCompletions(widget.BlockCompletion{Trigger: "/", Find: n.text.SlashCommands})
 	n.text.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
 	n.text.SetAccessibleName(shelllocale.T("launcher-note-placeholder"))
@@ -194,11 +227,14 @@ func (w *Windows) newWindow(id notesapi.ID, text []byte) (*noteWindow, error) {
 	n.text.OnChanged = n.changed
 	scroll := widget.NewScroll(n.text)
 	scroll.VerticalOnly, scroll.FillX = true, true
-	n.status = widget.NewLabel(widget.TextFace{Font: w.d.Font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
+	n.status = widget.NewLabel(look.Face(styling.Caption), "", 0)
 	n.status.AddClass(css.Caption, css.Error)
 	n.status.SetWrap(true)
 	n.status.SetVisible(false)
+	n.link = widgets.NewLinkRow(look, n.text, n.focus)
+	n.text.OnAskLink = n.link.Ask
 	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(n.link, false)
 	root.Append(scroll, true)
 	root.Append(n.status, false)
 	win, err := w.d.Open(app.WindowConfig{
@@ -207,15 +243,21 @@ func (w *Windows) newWindow(id notesapi.ID, text []byte) (*noteWindow, error) {
 		Root:       root,
 		KeyCapture: n.key,
 		OnClosed:   n.gone,
+
+		OnKeyboardLeft: n.saveNow,
 	})
 	if err != nil {
 		return nil, err
 	}
 	n.win = win
-	if err := win.SetFocus(n.text); err != nil {
-		log.Printf("note window: focus the text of %s: %v", id, err)
-	}
+	n.focus(n.text)
 	return n, nil
+}
+
+func (n *noteWindow) focus(w widget.Widget) {
+	if err := n.win.SetFocus(w); err != nil {
+		log.Printf("note window: focus the text of %s: %v", n.id, err)
+	}
 }
 
 // title is the window's title for a note holding text.
@@ -268,31 +310,77 @@ func (n *noteWindow) disarm() {
 func (n *noteWindow) save() {
 	n.disarm()
 	from, to := n.saved, []byte(n.text.Document().Markdown())
-	if n.saving || string(from) == string(to) {
+	if n.saving != nil {
 		return
 	}
-	n.saving = true
-	id, d := n.id, n.windows.d
-	ask(d, func(ctx context.Context) (notesapi.Written, error) { return d.Notes.Write(ctx, id, from, to) }, func(w notesapi.Written, err error) {
-		n.saving = false
-		if err != nil {
-			if n.failures++; n.failures == 1 {
-				log.Printf("note window: save the note %s: %v", id, err)
+	if string(from) == string(to) {
+		delete(n.windows.closed, n)
+		return
+	}
+	id, d, answer := n.id, n.windows.d, make(chan saved, 1)
+	n.saving = answer
+	d.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+		defer cancel()
+		w, err := d.Notes.Write(ctx, id, from, to)
+		answer <- saved{text: to, written: w, err: err}
+		d.Invoke(func() {
+			select {
+			case s := <-answer:
+				n.answered(s)
+			default:
 			}
-			n.say("note-window-not-saved")
-			n.saveAfter(retry().Delay(n.failures))
-			return
-		}
-		n.failures = 0
-		n.written(to, w)
+		})
 	})
+}
+
+// saveNow saves an edit that waits to be.
+func (n *noteWindow) saveNow() {
+	if n.stop != nil {
+		n.save()
+	}
+}
+
+// answered goes on from what became of a save.
+func (n *noteWindow) answered(s saved) {
+	n.saving = nil
+	if s.err != nil {
+		if n.failures++; n.failures == 1 {
+			log.Printf("note window: save the note %s: %v", n.id, s.err)
+		}
+		n.say("note-window-not-saved")
+		n.saveAfter(retry().Delay(n.failures))
+		return
+	}
+	n.failures = 0
+	n.written(s.text, s.written)
+}
+
+// flush waits for the save on its way and for those it leaves to make.
+func (n *noteWindow) flush(ctx context.Context) error {
+	for n.saving != nil {
+		var err error
+		select {
+		case s := <-n.saving:
+			n.answered(s)
+			err = s.err
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+		if err != nil {
+			return fmt.Errorf("save the note %s before its window goes: %w", n.id, err)
+		}
+	}
+	return nil
 }
 
 // written goes on from what became of the edit to text.
 func (n *noteWindow) written(text []byte, w notesapi.Written) {
 	n.say("")
-	if w.Beside != "" {
+	if w.ID != n.id {
 		n.follow(w.ID)
+	}
+	if w.Beside != "" {
 		n.say("note-window-both-kept")
 	}
 	n.saved = text
@@ -329,7 +417,7 @@ func (n *noteWindow) adopt(holds []byte) {
 
 // reread takes in what another program or window did to the note.
 func (n *noteWindow) reread() {
-	if n.saving {
+	if n.saving != nil {
 		n.stale = true
 		return
 	}
@@ -337,7 +425,7 @@ func (n *noteWindow) reread() {
 	n.windows.read(id, func(text []byte, err error) {
 		switch {
 		case n.closed || n.id != id:
-		case n.saving:
+		case n.saving != nil:
 			n.stale = true
 		case errors.Is(err, notesapi.ErrNoSuchNote):
 			n.say("note-window-gone")
@@ -362,6 +450,7 @@ func (n *noteWindow) say(key string) {
 func (n *noteWindow) gone() {
 	n.closed = true
 	delete(n.windows.open, n.id)
+	n.windows.closed[n] = struct{}{}
 	n.save()
 }
 
@@ -379,6 +468,10 @@ func mustAccel(s string) app.Accel {
 func (n *noteWindow) key(a app.Accel) bool {
 	if a != closeKey {
 		return false
+	}
+	if n.link.Visible() {
+		n.link.Close()
+		return true
 	}
 	if !n.text.TakeKey(xkb.KeyEscape, 0) {
 		n.win.Close()

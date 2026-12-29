@@ -129,6 +129,9 @@ type Application struct {
 	stopTrim func()
 
 	windows []*hostWindow
+	// keyboardOn is the surface that has the keyboard, nil for none of the
+	// application's.
+	keyboardOn *wl.Surface
 	// probes follow the usable areas WatchUsable watches.
 	probes   []*usableProbe
 	dialogs  []*Dialog
@@ -530,6 +533,9 @@ type WindowConfig struct {
 	// size changes, the first configured size included, before that
 	// frame lays out.
 	OnResize func(width, height int)
+	// OnKeyboardLeft runs on the loop goroutine when the keyboard goes from
+	// the window to another surface or to none.
+	OnKeyboardLeft func()
 	// OnKey receives every key press routed to this window, after
 	// widget routing, for app-level keybindings.
 	OnKey func(r *widget.Router, keycode uint32, mods wlsession.Mods)
@@ -690,6 +696,8 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		blur:        cfg.BackgroundBlur,
 		onPresented: cfg.OnPresented,
 		onClosed:    cfg.OnClosed,
+
+		onKeyboardLeft: cfg.OnKeyboardLeft,
 	}, w.kind)
 	if err != nil {
 		return nil, err
@@ -1570,13 +1578,15 @@ func (a *Application) focused() *hostWindow {
 func (a *Application) keyboardFocusMoved() {
 	a.rep.stop()
 	widget.MarkA11yChanged()
-	focus := a.sess.KeyboardFocus()
-	if focus == nil {
-		return
-	}
+	left, focus := a.keyboardOn, a.sess.KeyboardFocus()
+	a.keyboardOn = focus
 	for _, w := range a.windows {
-		if w.host.HostSurface() == focus {
+		switch surface := w.host.HostSurface(); {
+		case surface == nil:
+		case surface == focus:
 			w.oweSpare()
+		case surface == left && w.cfg.onKeyboardLeft != nil:
+			w.cfg.onKeyboardLeft()
 		}
 	}
 }

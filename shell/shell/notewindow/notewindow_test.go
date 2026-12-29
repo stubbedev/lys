@@ -95,6 +95,8 @@ type harness struct {
 	opened  []*fakeWindow
 	held    bool
 	waiting []func()
+	// ended is that the loop is no more, which runs nothing it is given.
+	ended bool
 	// refused fails every write.
 	refused error
 }
@@ -145,11 +147,15 @@ func newHarness(t *testing.T) *harness {
 			h.opened = append(h.opened, w)
 			return w, nil
 		},
-		Notes:  h,
-		Go:     h.run,
-		Invoke: func(fn func()) { fn() },
-		After:  h.timers.After,
-		Font:   font,
+		Notes: h,
+		Go:    h.run,
+		Invoke: func(fn func()) {
+			if !h.ended {
+				fn()
+			}
+		},
+		After: h.timers.After,
+		Font:  font,
 	})
 	return h
 }
@@ -302,6 +308,83 @@ func TestEditsSaveOnceTheySettleAndAsTheWindowCloses(t *testing.T) {
 	}
 	if ran := h.timers.fire(); ran != 0 {
 		t.Errorf("%d saves ran after the window closed", ran)
+	}
+}
+
+func TestAnEditIsSavedAsTheKeyboardLeavesTheWindow(t *testing.T) {
+	h := newHarness(t)
+	win, n := h.shown(t, "one\n")
+	win.cfg.OnKeyboardLeft()
+	h.holds(t, note, "one\n")
+	n.typed("two\n")
+	win.cfg.OnKeyboardLeft()
+	h.holds(t, note, "two\n")
+	if h.timers.fire() != 0 {
+		t.Error("it is saved once more")
+	}
+}
+
+func TestFlushSavesWhatWasTypedLast(t *testing.T) {
+	const other notesapi.ID = "other.md"
+	for name, c := range map[string]func(t *testing.T, h *harness, win *fakeWindow, n *noteWindow){
+		"an edit just made": func(*testing.T, *harness, *fakeWindow, *noteWindow) {},
+		"while a save is on its way": func(_ *testing.T, h *harness, _ *fakeWindow, n *noteWindow) {
+			h.held = true
+			n.typed("half\n")
+			n.save()
+			n.typed("last\n")
+		},
+		"of a window that closed": func(_ *testing.T, h *harness, win *fakeWindow, _ *noteWindow) {
+			h.held = true
+			win.Close()
+		},
+		"that could not be saved before": func(_ *testing.T, h *harness, win *fakeWindow, _ *noteWindow) {
+			h.refused = errors.New("away")
+			win.Close()
+			h.refused = nil
+		},
+		"beside another window's": func(t *testing.T, h *harness, _ *fakeWindow, _ *noteWindow) {
+			h.Put(other, "b\n")
+			if err := h.show(other); err != nil {
+				t.Fatal(err)
+			}
+			h.windows.open[other].typed("bb\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			win, n := h.shown(t, "one\n")
+			n.typed("last\n")
+			c(t, h, win, n)
+			h.ended = true
+			h.letGo()
+			if err := h.windows.Flush(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			h.holds(t, note, "last\n")
+			if text, there := h.Text(other); there && text != "bb\n" {
+				t.Errorf("the other note holds %q", text)
+			}
+		})
+	}
+}
+
+func TestFlushSaysWhatItCouldNotSave(t *testing.T) {
+	h := newHarness(t)
+	_, n := h.shown(t, "one\n")
+	n.typed("two\n")
+	h.ended, h.refused = true, errors.New("away")
+	if err := h.windows.Flush(t.Context()); !errors.Is(err, h.refused) {
+		t.Errorf("flushed: %v", err)
+	}
+	h = newHarness(t)
+	_, n = h.shown(t, "one\n")
+	n.typed("two\n")
+	h.ended, h.held = true, true
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := h.windows.Flush(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("a service that does not answer: %v", err)
 	}
 }
 
