@@ -877,6 +877,26 @@ func (e *BlockEditor) SetLinkText(l richtext.Link, text string) bool {
 	return true
 }
 
+// CaretBlock is the block the caret is in, and whether it stands at its end.
+func (e *BlockEditor) CaretBlock() (b richtext.Block, atEnd bool) {
+	return e.doc.Block(e.caret.Block), e.caret == e.anchor && e.caret.Offset == len(e.runes(e.caret.Block))
+}
+
+// LinkBlock links the whole text of the first block that is reports to l, or
+// unlinks it for the zero Link, as one step of the history, and reports whether
+// there was one. The caret stays where it is.
+func (e *BlockEditor) LinkBlock(is func(richtext.Block) bool, l richtext.Link) bool {
+	for i, p := range e.places {
+		if !is(p.block) {
+			continue
+		}
+		e.clearPreedit()
+		e.restyle(e.doc.SetLink(richtext.Pos{Block: i}, richtext.Pos{Block: i, Offset: len(p.runes())}, l))
+		return true
+	}
+	return false
+}
+
 // Insert implements TextInserter: s replaces the selection as plain
 // text in the style typing takes, one step of the history.
 func (e *BlockEditor) Insert(s string) {

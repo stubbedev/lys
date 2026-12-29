@@ -61,6 +61,11 @@ notes-restore = Terugzetten
 notes-restored = Teruggezet zoals ze was: { $when }
 notes-version-gone = Deze versie is er niet meer
 
+notes-add-todo = Aan agenda toevoegen
+notes-offer-todo = Aan agenda toevoegen: { $when }
+notes-todo-added = Aan je taken toegevoegd
+notes-todo-not-added = De taak kon niet aan de agenda worden toegevoegd
+
 notes-use-page-title = Titel van de pagina gebruiken
 notes-linked-from = Gelinkt vanuit
 notes-open-note = “{ $title }” openen

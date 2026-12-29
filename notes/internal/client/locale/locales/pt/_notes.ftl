@@ -61,6 +61,11 @@ notes-restore = Restaurar
 notes-restored = Restaurada como estava: { $when }
 notes-version-gone = Esta versão já não existe
 
+notes-add-todo = Adicionar ao calendário
+notes-offer-todo = Adicionar ao calendário: { $when }
+notes-todo-added = Adicionada às suas tarefas
+notes-todo-not-added = Não foi possível adicionar a tarefa ao calendário
+
 notes-use-page-title = Usar o título da página
 notes-linked-from = Ligada a partir de
 notes-open-note = Abrir “{ $title }”

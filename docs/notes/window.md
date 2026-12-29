@@ -19,6 +19,9 @@ the bar to make it bold or a link.
   page in place of the address; the page is not asked for it before.
   A message dropped from Mail, or a link from a browser, is linked by its title.
 - **Tags:** write `#tag` anywhere.
+- **Todos:** an item to do that says when, such as `- [ ] Buy tickets on Friday`, is
+  offered to Calendar; **Tab** or **Ctrl+Shift+T** adds it. The todo links to the note
+  and the item to the todo. Nothing is added by itself.
 - **Templates:** **Ctrl+Shift+N** begins a note as a meeting note or as one of your
   templates. **More → Save as Template** makes one, in the folder `Templates`. `{date}`
   and `{time}` in it become those of the new note.

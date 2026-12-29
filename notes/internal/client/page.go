@@ -207,11 +207,18 @@ func (p *page) Renamed() {
 // Follow implements editing.Place.
 func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
 
+// Toast implements editing.Place.
+func (p *page) Toast(text string, undo func()) { p.c.cfg.Host.Toast(text, undo) }
+
 // menu is the actions of the note.
 func (p *page) menu() []widget.MenuItem {
 	t := locale.T()
 	items := func(groups ...[]action) []widget.MenuItem { return keymap.Items(t, p.c, p.root, groups...) }
-	out := items([]action{smallAction, moveAction, versionsAction, replaceAction})
+	first := []action{smallAction, moveAction, versionsAction, replaceAction}
+	if todoAction.AppliesTo(p.c, p.root) {
+		first = append(first, todoAction)
+	}
+	out := items(first)
 	out = append(out, widget.MenuSeparator(),
 		widget.MenuItem{Label: t.Get("notes-copy"), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
 		widget.MenuItem{Label: t.Get("notes-export"), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},

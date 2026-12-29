@@ -68,6 +68,7 @@ func newSmalls(t *testing.T) *smalls {
 			s.mapped = append(s.mapped, m)
 			return m, nil
 		},
+		Toast:  s.hs.Toast,
 		Follow: func(l richtext.Link, from notesapi.ID) { s.followed = append(s.followed, string(from)+" "+l.String()) },
 	})
 	return s

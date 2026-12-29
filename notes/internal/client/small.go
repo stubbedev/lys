@@ -31,6 +31,8 @@ type SmallConfig struct {
 	KeySym keys.Translator
 	// Follow opens what a link goes to.
 	Follow func(l richtext.Link, from notesapi.ID)
+	// Toast tells of something on the window that has the keyboard.
+	Toast func(text string, undo func())
 }
 
 // SmallWindows are the notes that have a small window of their own, which
@@ -168,3 +170,6 @@ func (s *small) Renamed() { s.win.SetTitle(s.note.Title()) }
 
 // Follow implements editing.Place.
 func (s *small) Follow(l richtext.Link, from notesapi.ID) { s.windows.cfg.Follow(l, from) }
+
+// Toast implements editing.Place.
+func (s *small) Toast(text string, undo func()) { s.windows.cfg.Toast(text, undo) }

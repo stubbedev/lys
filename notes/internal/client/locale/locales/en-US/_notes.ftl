@@ -61,6 +61,11 @@ notes-restore = Restore
 notes-restored = Restored as it was at { $when }
 notes-version-gone = This version is no longer kept
 
+notes-add-todo = Add to Calendar
+notes-offer-todo = Add to Calendar: { $when }
+notes-todo-added = Added to your todos
+notes-todo-not-added = The todo could not be added to the calendar
+
 notes-use-page-title = Use the Page’s Title
 notes-linked-from = Linked from
 notes-open-note = Open “{ $title }”

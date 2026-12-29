@@ -15,11 +15,13 @@ import (
 type Kind string
 
 // The kinds: a note by its notesapi.ID, a person by the contactsapi.CardID of
-// one of their cards, and a message as a mailapi.Link has it.
+// one of their cards, a message as a mailapi.Link has it, and a todo of the
+// calendar by its UID.
 const (
 	Note    Kind = "note"
 	Contact Kind = "contact"
 	Message Kind = "message"
+	Todo    Kind = "todo"
 )
 
 // Address is what an app calls one of its things.

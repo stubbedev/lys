@@ -10,6 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/filemanager"
@@ -130,13 +132,18 @@ func Run(start Start) error {
 	w.host = &apphost.Host{App: application, Font: app.FontFallback(started.Face), Labels: apphost.Labels{
 		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
+	todos, err := todosOn(conn)
+	if err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
 	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
-	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Log: log.Default()})
+	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Todos: todos, Reader: quickadd.For(t.Languages()[0].String()), Log: log.Default()})
 	w.small = NewSmallWindows(SmallConfig{
 		Desk:  desk,
 		Open:  func(cfg app.WindowConfig) (Window, error) { return w.open(cfg) },
 		Sheet: theme.Sheet, KeySym: application.KeySym,
 		Follow: w.follow,
+		Toast:  w.host.ToastHere,
 	})
 	w.cfg = Config{
 		Metrics: look, Host: windowHost{Host: w.host, w: w, conn: conn}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
@@ -163,6 +170,21 @@ func Run(start Start) error {
 		ins.Bind(application)
 	}
 	return errors.Join(app.Ended(application.Run()), w.close())
+}
+
+// todosOn are the todos of the calendar on the bus of conn, nil where none is
+// installed.
+func todosOn(conn *dbus.Conn) (editing.Todos, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), busTimeout)
+	defer cancel()
+	names, err := dbusx.ActivatableNames(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("look for the calendar: %w", err)
+	}
+	if !slices.Contains(names, calendarapi.ServiceAddress.Name) {
+		return nil, nil
+	}
+	return calendarapi.NewClient(conn), nil
 }
 
 // exportMode has a file that a note was exported as be read by whom the folder

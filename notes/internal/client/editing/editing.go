@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/backoff"
@@ -41,7 +42,7 @@ func retry() backoff.Exponential {
 const pictureNotKept = "notes-picture-not-kept"
 
 // untilEdited are said until the next edit, whatever is saved meanwhile.
-var untilEdited = []string{pictureNotKept, titleNotFound}
+var untilEdited = []string{pictureNotKept, titleNotFound, todoNotAdded}
 
 // Notes reads and changes the notes (notesapi.Client).
 type Notes interface {
@@ -76,7 +77,11 @@ type Config struct {
 	ReadFile func(path string) ([]byte, error)
 	// PageTitle asks a page of the web for its title.
 	PageTitle func(ctx context.Context, address string) (string, error)
-	Log       *log.Logger
+	// Todos are those of the calendar, nil without one, and Reader reads when
+	// something is to be done.
+	Todos  Todos
+	Reader quickadd.Reader
+	Log    *log.Logger
 }
 
 // Desk has the notes that are open, any of them more than once. Its methods run
@@ -104,6 +109,8 @@ type Place interface {
 	Renamed()
 	// Follow opens what a link in the note goes to.
 	Follow(l richtext.Link, from notesapi.ID)
+	// Toast tells of something that was done, and how to undo it.
+	Toast(text string, undo func())
 }
 
 // Note is a note on the desk.
@@ -137,6 +144,8 @@ type Note struct {
 	// failures is how many saves have failed since the last that did not.
 	failures int
 	closed   bool
+	// offered are the texts that were offered as a todo.
+	offered map[string]struct{}
 	// born is what waits for the note to have an ID.
 	born []func()
 }
@@ -208,7 +217,7 @@ func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor
 
 // lay puts a note that holds text on the desk.
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
-	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text)}
+	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text), offered: map[string]struct{}{}}
 	n.Text = NewText(d.cfg.Metrics, d.cfg.Variants)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
@@ -449,6 +458,9 @@ func (n *Note) answered(s saved) {
 	}
 	n.failures = 0
 	n.written(s.text, s.written)
+	if n.stop == nil && !n.closed {
+		n.offerTodo()
+	}
 }
 
 // flush waits for the save on its way and for those it leaves to make.

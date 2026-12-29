@@ -32,6 +32,9 @@ func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editabl
 
 func writing(c *Client, _ widget.Widget) bool { return c.page.note != nil && c.page.versions == nil }
 
+// dated reports a caret in an item that can become a todo.
+func dated(c *Client, at widget.Widget) bool { return writing(c, at) && c.page.note.Dated() }
+
 func noteOpen(c *Client, _ widget.Widget) bool { return c.page.note != nil }
 
 func inSidebar(c *Client, focused widget.Widget) bool {
@@ -59,6 +62,7 @@ var (
 	pinKeys      = []keymap.Chord{keymap.Ctrl('d')}
 	replaceKeys  = []keymap.Chord{keymap.Ctrl('h')}
 	versionsKeys = []keymap.Chord{keymap.CtrlShift('h')}
+	todoKeys     = []keymap.Chord{keymap.CtrlShift('t')}
 )
 
 var (
@@ -81,6 +85,7 @@ var (
 		return "notes-versions"
 	}}
 	versionsBackAction = action{Name: "notes-versions-close", Icon: symbolic.ChevronLeft, Keys: versionsKeys, Do: on((*Client).leaveVersions)}
+	todoAction         = action{Name: "notes-add-todo", Icon: symbolic.CalendarClock, Keys: todoKeys, Do: on(func(c *Client) { c.page.note.AddTodo() }), Applies: dated}
 	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
 	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
 	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
@@ -103,13 +108,15 @@ var (
 )
 
 // smallKeys are those of a note in a window of its own.
-var smallKeys = keymap.Map[*editing.Note]{{Name: "notes-keys-find", Actions: []keymap.Action[*editing.Note]{
+var smallKeys = keymap.Map[*editing.Note]{{Name: "notes-keys-notes", Actions: []keymap.Action[*editing.Note]{
+	{Name: "notes-add-todo", Keys: todoKeys, Do: func(n *editing.Note, _ widget.Widget) { n.AddTodo() }},
+}}, {Name: "notes-keys-find", Actions: []keymap.Action[*editing.Note]{
 	{Name: "notes-find-here", Keys: findKeys, Do: func(n *editing.Note, _ widget.Widget) { n.Find.Open() }},
 	{Name: "notes-replace", Keys: replaceKeys, Do: func(n *editing.Note, _ widget.Widget) { n.Find.OpenReplace() }},
 }}}
 
 var keySections = keymap.Map[*Client]{
-	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, versionsAction, smallAction, deleteAction, undoAction, redoAction}},
+	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, versionsAction, todoAction, smallAction, deleteAction, undoAction, redoAction}},
 	{Name: "notes-keys-find", Actions: []action{searchAction, findAction, replaceAction}},
 	{Name: "notes-keys-folders", Actions: []action{newFolderAction, renameFolderAction, deleteFolderAction}},
 	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, helpAction}},

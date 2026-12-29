@@ -138,7 +138,14 @@ func (h *Host) Offer(text, label string, do func()) {
 			return
 		}
 	}
-	toast, err := h.App.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.Win, CloseOnPress: true})
+	h.offerOn(h.Win, text, label, do)
+}
+
+// ToastHere is Toast on whichever window of the application has the keyboard.
+func (h *Host) ToastHere(text string, undo func()) { h.offerOn(nil, text, h.Labels.Undo, undo) }
+
+func (h *Host) offerOn(win app.Host, text, label string, do func()) {
+	toast, err := h.App.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: win, CloseOnPress: true})
 	if err != nil {
 		log.Printf("toast %q: %v", text, err)
 		return

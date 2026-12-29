@@ -61,6 +61,11 @@ notes-restore = Wiederherstellen
 notes-restored = Wiederhergestellt, wie sie war: { $when }
 notes-version-gone = Diese Fassung ist nicht mehr da
 
+notes-add-todo = In den Kalender aufnehmen
+notes-offer-todo = In den Kalender aufnehmen: { $when }
+notes-todo-added = Zu deinen Aufgaben hinzugefügt
+notes-todo-not-added = Die Aufgabe ließ sich nicht in den Kalender aufnehmen
+
 notes-use-page-title = Titel der Seite verwenden
 notes-linked-from = Verlinkt in
 notes-open-note = „{ $title }“ öffnen

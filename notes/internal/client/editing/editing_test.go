@@ -39,6 +39,9 @@ type window struct {
 	focused  widget.Widget
 	renamed  int
 	followed []string
+	// toasted is what was told, and undo undoes the last of it.
+	toasted []string
+	undo    func()
 }
 
 func (w *window) Focus(on widget.Widget) error {
@@ -50,6 +53,10 @@ func (w *window) Renamed() { w.renamed++ }
 
 func (w *window) Follow(l richtext.Link, from notesapi.ID) {
 	w.followed = append(w.followed, string(from)+" "+l.String())
+}
+
+func (w *window) Toast(text string, undo func()) {
+	w.toasted, w.undo = append(w.toasted, text), undo
 }
 
 type timer struct {

@@ -8,8 +8,8 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// offered are the notes offered for what was typed after a "[[".
-func (n *Note) offered(typed string) (items []widget.CommandItem) {
+// found are the notes offered for what was typed after a "[[".
+func (n *Note) found(typed string) (items []widget.CommandItem) {
 	n.offerNotes(typed, func(groups []widget.CommandGroup) { items = groups[0].Items })
 	return items
 }
@@ -27,13 +27,13 @@ func TestTheOtherNotesAreOfferedToLinkTo(t *testing.T) {
 	h.Put("tea.md", "green\n")
 	h.Put("work/links.md", "# Links\n")
 	n, _ := h.opened("work/links.md")
-	if got := labels(n.offered("")); len(got) != 2 || slices.Contains(got, "Links") {
+	if got := labels(n.found("")); len(got) != 2 || slices.Contains(got, "Links") {
 		t.Errorf("before anything is typed it offers %q", got)
 	}
-	if got := n.offered("nothing"); len(got) != 0 {
+	if got := n.found("nothing"); len(got) != 0 {
 		t.Errorf("it offers %q for what no note has", labels(got))
 	}
-	found := n.offered("pla")
+	found := n.found("pla")
 	if got := labels(found); !slices.Equal(got, []string{"The [big] plan"}) || found[0].Trailing == nil {
 		t.Fatalf("it offers %q", got)
 	}
@@ -46,7 +46,7 @@ func TestTheOtherNotesAreOfferedToLinkTo(t *testing.T) {
 		t.Errorf("it is linked from %+v, %v", from, err)
 	}
 	n.Text.SetCaret(0)
-	n.offered("green")[0].OnSelect()
+	n.found("green")[0].OnSelect()
 	h.rest()
 	if to, err := h.LinksTo(t.Context(), "tea.md", 9); err != nil || len(to) != 1 {
 		t.Errorf("a note in another folder is linked from %+v, %v", to, err)

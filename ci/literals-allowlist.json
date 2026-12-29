@@ -1,4 +1,5 @@
 {
+  "todo": {"packages": ["lib/msgraph"], "reason": "a part of a path of Microsoft Graph, and the kind of a lys: link"},
   "2006-01-02T15:04:05": {"packages": ["desktop/fileops", "lib/msgraph"], "reason": "the time in a file of the trash and that of an event of Microsoft's"},
   "Local": {"packages": ["lib/ical"], "reason": "the zone that Go names itself, which an iCalendar file may not, and the zone of a world clock"},
   "\u0000\u0000\u0001\u0000": {"packages": ["desktop/dochelper"], "reason": "the first bytes of a font suitcase's resource fork, which are also the start code of MS-MPEG-4 version 1"},
