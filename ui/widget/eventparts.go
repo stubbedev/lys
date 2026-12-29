@@ -10,18 +10,18 @@ import (
 
 // eventParts are the style nodes the calendar views share.
 type eventParts struct {
-	title, heading, today, weekend, now, hours stylePart
+	title, heading, today, weekend, now, hours, lines stylePart
 }
 
 func (p *eventParts) init(owner Widget) {
-	for class, part := range map[string]*stylePart{"title": &p.title, "heading": &p.heading, "today": &p.today, "weekend": &p.weekend, "now": &p.now, "hours": &p.hours} {
+	for class, part := range map[string]*stylePart{"title": &p.title, "heading": &p.heading, "today": &p.today, "weekend": &p.weekend, "now": &p.now, "hours": &p.hours, "lines": &p.lines} {
 		part.AddClass(class)
 	}
 	setParents(owner, p.kids(nil)...)
 }
 
 func (p *eventParts) kids(buf []Widget) []Widget {
-	return append(buf, &p.title, &p.heading, &p.today, &p.weekend, &p.now, &p.hours)
+	return append(buf, &p.title, &p.heading, &p.today, &p.weekend, &p.now, &p.hours, &p.lines)
 }
 
 // textFace is tf as the part's font declarations change it.
@@ -36,6 +36,11 @@ func (p *stylePart) foreground(def render.Color) render.Color {
 
 func (p *stylePart) background(def render.Color) render.Color {
 	return pickc(0, p.style(p), style.PropBackgroundColor, def)
+}
+
+// line is what the lines between days and hours are drawn in.
+func (p *eventParts) line() render.Color {
+	return pickc(0, p.lines.style(&p.lines), style.PropBorderTopColor, Current().Border)
 }
 
 // paintDay paints a day's number in disc, which it fills for today.

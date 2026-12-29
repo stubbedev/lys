@@ -876,10 +876,10 @@ func (w *monthWeek) Paint(cv *render.Canvas) {
 		c, day := columnOf(w.bounds, i), w.first.AddDays(i)
 		g.parts.paintWeekend(cv, day, render.Rect{X: c.x, Y: w.bounds.Y, W: c.w, H: w.bounds.H})
 		if i > 0 {
-			cv.FillRect(render.Rect{X: c.x, Y: w.bounds.Y, W: hair, H: w.bounds.H}, th.Border)
+			cv.FillRect(render.Rect{X: c.x, Y: w.bounds.Y, W: hair, H: w.bounds.H}, w.grid.parts.line())
 		}
 	}
-	cv.FillRect(render.Rect{X: w.bounds.X, Y: w.bounds.Y, W: w.bounds.W, H: hair}, th.Border)
+	cv.FillRect(render.Rect{X: w.bounds.X, Y: w.bounds.Y, W: w.bounds.W, H: hair}, w.grid.parts.line())
 	for i := range weekDays {
 		w.paintNumber(cv, i)
 	}

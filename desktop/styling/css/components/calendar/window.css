@@ -252,3 +252,12 @@ textview.calendar-field:focus {
 .calendar-page monthgrid {
   background-color: transparent;
 }
+
+.calendar-page timegrid .lines,
+.calendar-page monthgrid .lines {
+  border-color: alpha(var(--fg-default), 0.2);
+}
+
+.calendar-page timegrid .hours {
+  color: alpha(var(--fg-default), 0.65);
+}

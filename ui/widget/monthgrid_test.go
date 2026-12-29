@@ -346,3 +346,25 @@ func TestTheDayAtAPointOfAMonth(t *testing.T) {
 		t.Errorf("it is %v, want %v", got, third)
 	}
 }
+
+func TestTheLinesOfAGridAreStyledOnTheirOwn(t *testing.T) {
+	red := render.RGB(0xff, 0, 0)
+	st, _, _ := newMonthStage(t, &diary{})
+	painted := func() (n int) {
+		data := paintTree(st.root, st.size.W, st.size.H)
+		for at := 0; at < len(data); at += 4 {
+			if render.ColorFromBytes(data[at:]) == red {
+				n++
+			}
+		}
+		return n
+	}
+	addCSS(t, `monthgrid .lines { color: #ff0000 }`, StylePriorityUser)
+	if n := painted(); n > 0 {
+		t.Errorf("lines take the colour of text: %d pixels", n)
+	}
+	addCSS(t, `monthgrid .lines { border-color: #ff0000 }`, StylePriorityUser)
+	if n := painted(); n < st.size.W {
+		t.Errorf("lines do not take their own colour: %d pixels", n)
+	}
+}

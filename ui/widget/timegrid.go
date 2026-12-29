@@ -665,7 +665,6 @@ func (g *TimeGrid) HitTest(p Point) Widget {
 // Paint implements Widget: the day names and the lane, over which the
 // hours scroll.
 func (g *TimeGrid) Paint(cv *render.Canvas) {
-	th := Current()
 	v := g.style(g)
 	paintBoxBehind(cv, v, g.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, 0))
 	hair := max(1, atScale(1))
@@ -674,7 +673,7 @@ func (g *TimeGrid) Paint(cv *render.Canvas) {
 	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
 		g.paintHead(cv, g.dayOf(i), render.Rect{X: c.x, Y: g.bounds.Y, W: c.w, H: g.headH})
-		cv.FillRect(render.Rect{X: c.x, Y: g.bounds.Y + g.headH, W: hair, H: g.laneH}, th.Border)
+		cv.FillRect(render.Rect{X: c.x, Y: g.bounds.Y + g.headH, W: hair, H: g.laneH}, g.parts.line())
 	}
 	cv.PopClip(prev)
 	g.paintGutter(cv)
@@ -693,7 +692,7 @@ func (g *TimeGrid) Paint(cv *render.Canvas) {
 	cv.PopClip(prev)
 	PaintChild(cv, g.fold)
 	PaintChild(cv, g.scroll)
-	cv.FillRect(render.Rect{X: g.bounds.X, Y: top - hair, W: g.bounds.W, H: hair}, th.Border)
+	cv.FillRect(render.Rect{X: g.bounds.X, Y: top - hair, W: g.bounds.W, H: hair}, g.parts.line())
 }
 
 // paintHead paints a day's name and number, today's in a disc.

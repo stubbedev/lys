@@ -211,13 +211,13 @@ func (b *timeBody) oweNow() {
 
 // Paint implements Widget.
 func (b *timeBody) Paint(cv *render.Canvas) {
-	g, th := b.grid, Current()
+	g := b.grid
 	hair := max(1, atScale(1))
 	prev := b.clipDays(cv)
 	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
 		g.parts.paintWeekend(cv, g.dayOf(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
-		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, th.Border)
+		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, g.parts.line())
 	}
 	cv.PopClip(prev)
 	b.paintHours(cv)
@@ -263,11 +263,11 @@ func (b *timeBody) paintHours(cv *render.Canvas) {
 	for h := range 24 {
 		y := b.bounds.Y + g.offsetOf(h*hourMinutes)
 		if h > 0 {
-			cv.FillRect(render.Rect{X: x, Y: y, W: b.bounds.W - g.gutter, H: hair}, th.Border)
+			cv.FillRect(render.Rect{X: x, Y: y, W: b.bounds.W - g.gutter, H: hair}, g.parts.line())
 		}
 		if g.hour >= halfHours {
 			half := b.bounds.Y + g.offsetOf(h*hourMinutes+hourMinutes/2)
-			cv.FillRect(render.Rect{X: x, Y: half, W: b.bounds.W - g.gutter, H: hair}, scaleAlpha(th.Border, 0.5))
+			cv.FillRect(render.Rect{X: x, Y: half, W: b.bounds.W - g.gutter, H: hair}, scaleAlpha(g.parts.line(), 0.5))
 		}
 		if h == 0 {
 			continue
