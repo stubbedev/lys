@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -57,6 +58,7 @@ func (n *Note) offerTodo() {
 	n.offered[b.Text()] = struct{}{}
 	n.Text.Suggest(utf8.RuneCountInString(b.Text()), widget.CommandItem{
 		Label:    locale.T().Get("notes-offer-todo", i18n.Str("when", n.when(t.Due))),
+		Icon:     n.desk.cfg.Icon(symbolic.CalendarClock),
 		OnSelect: n.AddTodo,
 	})
 }

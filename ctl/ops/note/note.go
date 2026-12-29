@@ -337,15 +337,15 @@ func move(on op.Service[keeper]) op.Operation {
 // Version is a note as it once was.
 type Version struct {
 	Version int64 `json:"version"`
-	// Until is when it stopped being so.
-	Until time.Time `json:"until"`
-	Bytes uint64    `json:"bytes"`
+	// Written is when it became so.
+	Written time.Time `json:"written"`
+	Bytes   uint64    `json:"bytes"`
 }
 
 func versionFields() op.Fields[Version] {
 	return op.Fields[Version]{
 		{Label: "note-label-version", Value: func(v Version) op.Value { return op.Count(v.Version) }},
-		{Label: "note-label-until", Value: func(v Version) op.Value { return op.Time(v.Until.Local()) }},
+		{Label: "note-label-modified", Value: func(v Version) op.Value { return op.Time(v.Written.Local()) }},
 		{Label: "note-label-size", Value: func(v Version) op.Value { return op.Bytes(v.Bytes) }},
 	}
 }
@@ -363,7 +363,7 @@ func versions(on op.Service[keeper]) op.Operation {
 			kept, err := k.Versions(ctx, n.id())
 			out := make([]Version, len(kept))
 			for i, v := range kept {
-				out[i] = Version{Version: v.ID, Until: time.Unix(0, v.At), Bytes: v.Bytes}
+				out[i] = Version{Version: v.ID, Written: time.Unix(0, v.Written), Bytes: v.Bytes}
 			}
 			return out, err
 		},

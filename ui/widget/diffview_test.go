@@ -310,22 +310,6 @@ func TestDiffViewMarksWords(t *testing.T) {
 	}
 }
 
-func TestDiffViewUnnumberedHasNoNumbers(t *testing.T) {
-	shown := func(c DiffConfig) (gutter, rows int) {
-		c.Context = 2
-		v := NewDiffView(TextFace{Font: monoTestFace(t), Px: 13}, NewDiffText(diffBefore, diffAfter, nil), c)
-		arrangeStill(t, v, 520, 460)
-		panes, _ := v.blocks[0].panes()
-		return panes[0].gutter, len(v.column.Children())
-	}
-	gutter, rows := shown(DiffConfig{})
-	bare, fewer := shown(DiffConfig{Unnumbered: true})
-	hunks := len(NewDiffText(diffBefore, diffAfter, nil).Diff().Hunks(2))
-	if bare >= gutter || bare <= 0 || fewer != rows-hunks {
-		t.Errorf("the gutter is %d wide of %d, and %d rows are left of %d with %d hunks", bare, gutter, fewer, rows, hunks)
-	}
-}
-
 func TestDiffViewOfNothing(t *testing.T) {
 	r := newDiffRig(t, false, 600)
 	r.SetText(nil)

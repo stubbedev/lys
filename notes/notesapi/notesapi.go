@@ -207,7 +207,12 @@ type Tag struct {
 // Version is a note as it once was.
 type Version struct {
 	ID int64 `dbus:"id"`
-	// At is when it stopped being so, in nanoseconds since 1970.
-	At    int64  `dbus:"at"`
-	Bytes uint64 `dbus:"bytes"`
+	// Written is when it became so, and At when it stopped being so, in
+	// nanoseconds since 1970.
+	Written int64  `dbus:"written"`
+	At      int64  `dbus:"at"`
+	Bytes   uint64 `dbus:"bytes"`
+	// Changed is how many words came, went or became others since the version
+	// before, none for the first.
+	Changed int64 `dbus:"changed"`
 }

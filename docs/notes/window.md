@@ -56,9 +56,11 @@ of the notes folder are left out, and the message at the end names them.
 
 ## What a note once said
 
-**More → History**, **Ctrl+Shift+H**, lists what the note held before, with what changed
-since. **Restore** puts a version back; what the note holds now is kept as a version
-too, and **Undo** takes it back. **Escape** closes the history.
+**More → History**, **Ctrl+Shift+H**, lists what the note held before, by the day
+it was written, beside the note as it was then. What a version added and took away is
+marked in its text; **Show Changes** turns that off. **Restore** puts an older version
+back; what the note holds now is kept as a version too, and **Undo** takes it back. In
+a narrow window the versions are in a menu at the top. **Escape** closes the history.
 
 ## A quick note over anything
 

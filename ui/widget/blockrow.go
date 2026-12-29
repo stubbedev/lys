@@ -305,6 +305,9 @@ func (r *blockRow) Paint(cv *render.Canvas) {
 	}
 	r.composite.Paint(cv)
 	th, e := Current(), r.e
+	if tint, any := changeTint(changeAt(r.place.block)); any && object != nil {
+		cv.FillRect(object.drawn(), tint)
+	}
 	for i := range r.place.block.Quotes {
 		top := r.bounds.Y
 		if i >= r.place.quoted {
@@ -432,7 +435,44 @@ func blockSpanStyle(st richtext.Style, base TextStyle, accent render.Color) Text
 	if !st.Link.IsZero() {
 		base.Href, base.Color = st.Link.String(), accent
 	}
+	return changed(base, st.Change)
+}
+
+// changeAlpha is how strongly what went from a text shows.
+const changeAlpha = 0.7
+
+// changed is base for a run that c became of: one that came is tinted, and one
+// that went tinted and struck through.
+func changed(base TextStyle, c richtext.Change) TextStyle {
+	tint, any := changeTint(c)
+	if !any {
+		return base
+	}
+	base.Background = tint
+	if c == richtext.Removed {
+		base.Strikethrough, base.Alpha = true, changeAlpha
+	}
 	return base
+}
+
+// changeTint is the color a change is marked in, as a DiffView marks words;
+// false for none.
+func changeTint(c richtext.Change) (Color, bool) {
+	switch c {
+	case richtext.Added:
+		return scaleAlpha(Current().SuccessColor(), diffWordAlpha), true
+	case richtext.Removed:
+		return scaleAlpha(Current().DestructiveColor(), diffWordAlpha), true
+	}
+	return 0, false
+}
+
+// changeAt is what became of a block that is a thing rather than text.
+func changeAt(b richtext.Block) richtext.Change {
+	if len(b.Spans) == 0 {
+		return richtext.Unchanged
+	}
+	return b.Spans[0].Style.Change
 }
 
 // codeBody is code, or text the editor keeps as it is written, on a plate of
@@ -504,6 +544,18 @@ func (c *codeBody) runs(b richtext.Block, comp composing) []MarkupRun {
 // styles are the styles of the runes of text, b's, as its language colours
 // them.
 func (c *codeBody) styles(b richtext.Block, text []rune) []TextStyle {
+	styles := c.colors(b, text)
+	at := 0
+	for _, s := range b.Spans {
+		for range s.Text {
+			styles[at] = changed(styles[at], s.Style.Change)
+			at++
+		}
+	}
+	return styles
+}
+
+func (c *codeBody) colors(b richtext.Block, text []rune) []TextStyle {
 	styles := make([]TextStyle, len(text))
 	if b.Kind != richtext.Code || c.e.code.Lookup == nil {
 		return styles

@@ -24,6 +24,7 @@ ld-pilcrow-symbolic
 ld-pin-symbolic
 ld-quote-symbolic
 ld-replace-symbolic
+ld-rotate-ccw-symbolic
 ld-search-symbolic
 ld-square-pen-symbolic
 ld-table-symbolic

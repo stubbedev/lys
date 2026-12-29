@@ -203,26 +203,32 @@ func (f Folder) Read(id notesapi.ID) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the note: %w", err)
 	}
-	return read(id, at)
+	text, _, err := read(id, at)
+	return text, err
 }
 
-func read(id notesapi.ID, at string) ([]byte, error) {
+// read is what the file of a note holds, and since when.
+func read(id notesapi.ID, at string) ([]byte, time.Time, error) {
 	file, err := os.Open(at) //nolint:gosec // a file of the user's own folder of notes
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("read the note %s: %w", id, notesapi.ErrNoSuchNote)
+		return nil, time.Time{}, fmt.Errorf("read the note %s: %w", id, notesapi.ErrNoSuchNote)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read the note: %w", err)
+		return nil, time.Time{}, fmt.Errorf("read the note: %w", err)
 	}
 	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("read the note: %w", err)
+	}
 	text, err := io.ReadAll(io.LimitReader(file, maxNote+1))
 	if err != nil {
-		return nil, fmt.Errorf("read the note: %w", err)
+		return nil, time.Time{}, fmt.Errorf("read the note: %w", err)
 	}
 	if err := fits(id, text); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	return text, nil
+	return text, info.ModTime(), nil
 }
 
 func fits(id notesapi.ID, text []byte) error {
@@ -276,8 +282,10 @@ type Written struct {
 	// the edit where another was merged.
 	ID   notesapi.ID
 	Text []byte
-	// Was is what ID held before, nil for a file that was made.
-	Was []byte
+	// Was is what ID held before, nil for a file that was made, and Since when it
+	// was written.
+	Was   []byte
+	Since time.Time
 	// Beside is the note that keeps the edit of somebody else that could not
 	// be merged, "" for none: ID is then a new one.
 	Beside notesapi.ID
@@ -308,7 +316,7 @@ func (f Folder) Write(id notesapi.ID, from, to []byte) (Written, error) {
 		at = real
 	}
 	for range maxTries {
-		is, err := read(id, at)
+		is, since, err := read(id, at)
 		if errors.Is(err, notesapi.ErrNoSuchNote) && string(from) != string(to) {
 			err := atomicfile.CreateFile(at, to, filePerm)
 			if errors.Is(err, fs.ErrExist) {
@@ -329,7 +337,7 @@ func (f Folder) Write(id notesapi.ID, from, to []byte) (Written, error) {
 			return Written{ID: beside, Text: to, Beside: id}, err
 		}
 		if merged == string(is) {
-			return Written{ID: id, Text: is, Was: is}, nil
+			return Written{ID: id, Text: is, Was: is, Since: since}, nil
 		}
 		if err := fits(id, []byte(merged)); err != nil {
 			return Written{}, err
@@ -342,7 +350,7 @@ func (f Folder) Write(id notesapi.ID, from, to []byte) (Written, error) {
 			return Written{}, fmt.Errorf("write the note %s: %w", id, err)
 		}
 		if replaced {
-			return Written{ID: id, Text: []byte(merged), Was: is}, nil
+			return Written{ID: id, Text: []byte(merged), Was: is, Since: since}, nil
 		}
 	}
 	return Written{}, fmt.Errorf("write the note %s: another program keeps writing it", id)

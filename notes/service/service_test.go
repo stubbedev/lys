@@ -447,6 +447,28 @@ func TestAnEditOfANoteThatWasMovedMeanwhileIsMadeWhereItIs(t *testing.T) {
 	holds(t, n, "home/a.md", "two\n")
 }
 
+func TestAVersionTellsSinceWhenItWas(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("a.md", "one\n")
+	since := now.Add(-30 * time.Hour)
+	if err := os.Chtimes(filepath.Join(n.Dir, "a.md"), since, since); err != nil {
+		t.Fatal(err)
+	}
+	write(t, n, "a.md", "one\n", "two\n")
+	wrote := n.Now
+	n.Now = n.Now.Add(time.Hour)
+	n.Put("a.md", "from elsewhere\n")
+	got, err := n.Versions(t.Context(), "a.md")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for i, want := range []time.Time{wrote, since} {
+		if at := time.Unix(0, got[i].Written); !at.Equal(want) {
+			t.Errorf("version %d is of %v, want %v", i, at, want)
+		}
+	}
+}
+
 func TestAVersionIsRestoredAndThatUndone(t *testing.T) {
 	n := notestest.New(t, now, notestest.Silent{})
 	n.Put("a.md", "one\n")

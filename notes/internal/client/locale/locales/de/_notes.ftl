@@ -59,6 +59,16 @@ notes-versions = Verlauf
 notes-versions-close = Verlauf schließen
 notes-versions-failed = Der Verlauf ließ sich nicht lesen
 notes-no-versions = Von dieser Notiz wurde noch nichts aufgehoben
+notes-version-now = Jetzt
+notes-version-first = Erste Fassung
+notes-version-changed =
+    { $count ->
+        [0] Nur Satzzeichen geändert
+        [one] { $count } Wort geändert
+       *[other] { $count } Wörter geändert
+    }
+notes-version-shown = Gezeigt: { $version }
+notes-show-changes = Änderungen zeigen
 notes-restore = Wiederherstellen
 notes-restored = Wiederhergestellt, wie sie war: { $when }
 notes-version-gone = Diese Fassung ist nicht mehr da

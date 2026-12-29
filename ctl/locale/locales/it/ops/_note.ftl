@@ -14,7 +14,6 @@ note-label-notes = Note
 note-label-tags = Etichette
 note-label-modified = Modificata
 note-label-version = Versione
-note-label-until = Fino a
 note-label-size = Dimensione
 note-opened = aperta nella finestra di Note
 note-empty = Non ci sono note.

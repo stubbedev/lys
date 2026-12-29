@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
@@ -24,7 +25,11 @@ func migrations() []sqlitedb.Migration {
 		bytes INTEGER NOT NULL,
 		text BLOB NOT NULL
 	) STRICT;
-	CREATE INDEX versions_by_note ON versions (note, at, id, bytes);`}}
+	CREATE INDEX versions_by_note ON versions (note, at, id, bytes);`}, {Schema: `
+	ALTER TABLE versions ADD COLUMN written INTEGER NOT NULL DEFAULT 0;
+	UPDATE versions SET written = at;
+	DROP INDEX versions_by_note;
+	CREATE INDEX versions_by_note ON versions (note, at, id);`}}
 }
 
 // History is the versions of the notes.
@@ -45,16 +50,23 @@ func (h *History) Close() error { return h.db.Close() }
 
 const (
 	lastSQL = `SELECT at, text FROM versions WHERE note = ? ORDER BY at DESC, id DESC LIMIT 1`
-	keepSQL = `INSERT INTO versions (note, at, bytes, text) VALUES (?, ?, ?, ?)`
-	listSQL = `SELECT id, at, bytes FROM versions WHERE note = ? ORDER BY at DESC, id DESC`
+	keepSQL = `INSERT INTO versions (note, written, at, bytes, text) VALUES (?, ?, ?, ?, ?)`
+	timeSQL = `SELECT id, at FROM versions WHERE note = ? ORDER BY at DESC, id DESC`
+	listSQL = `SELECT id, written, at, bytes, text FROM versions WHERE note = ? ORDER BY at DESC, id DESC`
 	dropSQL = `DELETE FROM versions WHERE id IN (SELECT value FROM json_each(?))`
 	textSQL = `SELECT text FROM versions WHERE id = ? AND note = ?`
 	moveSQL = `UPDATE versions SET note = ? WHERE note = ?`
 )
 
-// Keep keeps text as what a note held until at, unless the last version is
-// the same, or not older than apart.
-func (h *History) Keep(ctx context.Context, id notesapi.ID, text []byte, at time.Time, apart time.Duration) error {
+// Text is what a note held from when it was written.
+type Text struct {
+	Text    []byte
+	Written time.Time
+}
+
+// Keep keeps was as what a note held until at, unless the last version is the
+// same, or not older than apart.
+func (h *History) Keep(ctx context.Context, id notesapi.ID, was Text, at time.Time, apart time.Duration) error {
 	return h.db.InTx(ctx, "keep a version of "+string(id), func(tx *sql.Tx) error {
 		var lastAt int64
 		var last []byte
@@ -62,16 +74,17 @@ func (h *History) Keep(ctx context.Context, id notesapi.ID, text []byte, at time
 		case errors.Is(err, sql.ErrNoRows):
 		case err != nil:
 			return err
-		case bytes.Equal(last, text) || at.Sub(time.Unix(0, lastAt)) < apart:
+		case bytes.Equal(last, was.Text) || at.Sub(time.Unix(0, lastAt)) < apart:
 			return nil
 		}
+		text := was.Text
 		if text == nil {
 			text = []byte{}
 		}
-		if _, err := tx.ExecContext(ctx, keepSQL, id, at.UnixNano(), len(text), text); err != nil {
+		if _, err := tx.ExecContext(ctx, keepSQL, id, min(was.Written.UnixNano(), at.UnixNano()), at.UnixNano(), len(text), text); err != nil {
 			return err
 		}
-		kept, err := versions(ctx, tx, id)
+		kept, err := times(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -113,20 +126,18 @@ func surplus(all []notesapi.Version, now time.Time) []int64 {
 	return drop
 }
 
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-func versions(ctx context.Context, db querier, id notesapi.ID) ([]notesapi.Version, error) {
-	rows, err := db.QueryContext(ctx, listSQL, id)
+// times are the versions of a note by when they stopped being so, the last
+// first.
+func times(ctx context.Context, tx *sql.Tx, id notesapi.ID) ([]notesapi.Version, error) {
+	rows, err := tx.QueryContext(ctx, timeSQL, id)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := []notesapi.Version{}
+	var out []notesapi.Version
 	for rows.Next() {
 		var v notesapi.Version
-		if err := rows.Scan(&v.ID, &v.At, &v.Bytes); err != nil {
+		if err := rows.Scan(&v.ID, &v.At); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -137,11 +148,34 @@ func versions(ctx context.Context, db querier, id notesapi.ID) ([]notesapi.Versi
 // Versions are what a note once held, the last first. They stay a bounded
 // number for each year of it.
 func (h *History) Versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error) {
-	out, err := versions(ctx, h.db.Read, id)
+	out, err := h.versions(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("read the versions of %s: %w", id, err)
 	}
 	return out, nil
+}
+
+func (h *History) versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error) {
+	rows, err := h.db.Read.QueryContext(ctx, listSQL, id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []notesapi.Version{}
+	var newer string
+	for rows.Next() {
+		var v notesapi.Version
+		var text []byte
+		if err := rows.Scan(&v.ID, &v.Written, &v.At, &v.Bytes, &text); err != nil {
+			return nil, err
+		}
+		if n := len(out); n > 0 {
+			out[n-1].Changed = int64(diff.WordsChanged(string(text), newer))
+		}
+		newer = string(text)
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // Text is what a note held in a version, or notesapi.ErrNoSuchVersion.

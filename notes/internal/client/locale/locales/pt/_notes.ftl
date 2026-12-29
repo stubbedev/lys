@@ -59,6 +59,16 @@ notes-versions = Histórico
 notes-versions-close = Fechar o histórico
 notes-versions-failed = Não foi possível ler o histórico
 notes-no-versions = Ainda nada foi guardado desta nota
+notes-version-now = Agora
+notes-version-first = Primeira versão
+notes-version-changed =
+    { $count ->
+        [0] Só a pontuação mudou
+        [one] { $count } palavra alterada
+       *[other] { $count } palavras alteradas
+    }
+notes-version-shown = Mostrada: { $version }
+notes-show-changes = Mostrar alterações
 notes-restore = Restaurar
 notes-restored = Restaurada como estava: { $when }
 notes-version-gone = Esta versão já não existe

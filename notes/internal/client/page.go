@@ -23,6 +23,8 @@ import (
 type page struct {
 	c    *Client
 	root *widget.Box
+	// bar is over the note, and body has it.
+	bar *widget.Box
 	// where is the folder the note is in and when it changed.
 	where *widget.Label
 	back  *widget.Button
@@ -48,18 +50,18 @@ func newPage(c *Client) *page {
 	p.where.AddClass(css.Caption, css.DimLabel)
 	p.where.SetEllipsize(widget.EllipsizeEnd)
 	p.where.SetAlignment(render.AlignCenter)
-	bar := c.toolbar()
-	center := func(w widget.Widget) { bar.AppendAligned(w, false, widget.AlignCenter) }
+	p.bar = c.toolbar()
+	center := func(w widget.Widget) { p.bar.AppendAligned(w, false, widget.AlignCenter) }
 	center(p.back)
 	center(p.alone)
-	bar.AppendAligned(p.where, true, widget.AlignCenter)
+	p.bar.AppendAligned(p.where, true, widget.AlignCenter)
 	center(p.pin)
 	center(c.iconButton(findAction))
 	p.more = keymap.MenuButton(cfg.Metrics, t.Get("notes-more-actions"), func(*widget.Button) []widget.MenuItem { return p.menu() })
 	center(p.more)
 	p.body = widget.NewBox(widget.Column, 0, 0)
 	p.root.AddClass("notes-page")
-	p.root.Append(bar, false)
+	p.root.Append(p.bar, false)
 	p.root.Append(p.body, true)
 	p.vacate()
 	return p
@@ -122,8 +124,7 @@ func (p *page) begin(folder, text string) {
 func (p *page) put(n *editing.Note) {
 	p.close()
 	p.note = n
-	p.versions = nil
-	p.body.Clear()
+	p.hold(nil)
 	p.body.Append(n.Root, true)
 	p.Renamed()
 	if p.keyboard {
@@ -136,13 +137,20 @@ func (p *page) compare(v *versions) {
 	if p.note == nil {
 		return
 	}
-	p.versions = v
-	p.body.Clear()
+	p.hold(v)
 	if v != nil {
 		p.body.Append(v.root, true)
 		return
 	}
 	p.body.Append(p.note.Root, true)
+}
+
+// hold empties the page for v, whose bar is in the place of the note's, or for a
+// note.
+func (p *page) hold(v *versions) {
+	p.versions = v
+	p.bar.SetVisible(v == nil)
+	p.body.Clear()
 }
 
 // close takes the note off the page, which saves it.
@@ -163,9 +171,8 @@ func (p *page) clear() {
 }
 
 func (p *page) vacate() {
-	p.versions = nil
+	p.hold(nil)
 	p.keyboard = false
-	p.body.Clear()
 	p.body.Append(widgets.EmptyState(p.c.cfg.Face(styling.Body), symbolic.SquarePen, locale.T().Get("notes-none-open"), locale.T().Get("notes-none-open-detail", i18n.Str("key", newKeys[0].Label()))), true)
 }
 

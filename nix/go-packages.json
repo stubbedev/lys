@@ -18968,6 +18968,7 @@
   },
   "notes/history": {
     "imports": [
+      "lib/diff",
       "lib/sqlitedb",
       "notes/notesapi"
     ],
@@ -19062,6 +19063,7 @@
       "desktop/tokens",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/diff",
       "lib/evdev",
       "lib/frontmatter",
       "lib/link",
@@ -19101,19 +19103,18 @@
       "slices",
       "strings",
       "sync",
-      "time",
-      "unicode"
+      "time"
     ],
     "testImports": [
       "calendar/calendartest",
       "calendar/service",
       "desktop/desktopentry",
+      "desktop/docrender",
       "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
       "desktop/useraccount",
-      "lib/diff",
       "lib/logtest",
       "lib/testhome",
       "notes/notestest"
@@ -28818,9 +28819,13 @@
       "fmt",
       "image",
       "io",
+      "math",
       "strconv",
       "strings",
       "unicode/utf16"
+    ],
+    "testImports": [
+      "lib/third_party/folio/pdf"
     ],
     "testExternal": [
       "bytes",
@@ -28999,6 +29004,7 @@
   "ui/widget/css": {},
   "ui/widget/richtext": {
     "imports": [
+      "lib/diff",
       "lib/frontmatter",
       "lib/htmlnode",
       "lib/urischeme"

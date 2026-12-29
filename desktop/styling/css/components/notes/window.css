@@ -37,16 +37,12 @@ window.notes-small {
   padding: 0;
 }
 
+.notes-versions {
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+}
+
 .notes-version {
   padding: var(--space-xs) var(--space-sm);
-}
-
-.notes-versions {
-  border-bottom: 1px solid var(--border-default);
-}
-
-.notes-diff {
-  padding: var(--space-sm);
 }
 
 .note-links {

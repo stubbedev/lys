@@ -336,3 +336,31 @@ func TestARevisionKeepsTheCaretInItsTextAndCanBeUndone(t *testing.T) {
 		})
 	}
 }
+
+func TestABlockEditorThatIsOnlyReadKeepsItsText(t *testing.T) {
+	const text = "- [ ] one\n- two\n"
+	e, r := blockEditor(t, "", 400)
+	e.SetMarkdown(true)
+	e.SetDocument(richtext.ReadMarkdown(text))
+	e.SetReadOnly(true)
+	for _, at := range []int{0, 1, 4, 7} {
+		e.SetCaret(at)
+		r.Type('x')
+		for _, a := range []KeyAction{KeyBackspace, KeyDelete, KeyEnter} {
+			e.KeyAction(a, 0)
+		}
+		e.TrapTab(FocusForward)
+	}
+	e.PasteContent(mediatype.Markdown, []byte("no"))
+	if got := e.Document().Markdown(); got != text {
+		t.Errorf("the text is %q", got)
+	}
+	if st := e.a11yContent(A11yState{}); st.Editable {
+		t.Error("a screen reader is told that it can be written in")
+	}
+	e.SetCaret(0)
+	e.KeyAction(KeyRight, ModShift)
+	if got, _ := e.SelectedText(); got == "" {
+		t.Error("nothing of it can be selected")
+	}
+}

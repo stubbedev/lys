@@ -14,7 +14,6 @@ note-label-notes = Notities
 note-label-tags = Labels
 note-label-modified = Gewijzigd
 note-label-version = Versie
-note-label-until = Tot
 note-label-size = Grootte
 note-opened = geopend in het notitievenster
 note-empty = Er zijn geen notities.

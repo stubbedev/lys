@@ -32,10 +32,12 @@ const (
 // Has reports whether m holds every mark of o.
 func (m Marks) Has(o Marks) bool { return m&o == o }
 
-// Style is how a run of text sets: its marks and its link.
+// Style is how a run of text sets: its marks and its link, and between two
+// documents compared what became of it.
 type Style struct {
-	Marks Marks
-	Link  Link
+	Marks  Marks
+	Link   Link
+	Change Change
 }
 
 // LineBreak is the rune of a line break inside a block, as Shift+Enter

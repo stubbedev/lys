@@ -215,6 +215,28 @@ func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor
 	return e
 }
 
+// textClass is the text of a note, written in or only read.
+const textClass = "note-text"
+
+// Reader is the note id once more, to read what it held, and what scrolls it.
+func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (*widget.BlockEditor, *widget.Scroll) {
+	e := NewText(d.cfg.Metrics, d.cfg.Variants)
+	e.SetReadOnly(true)
+	e.SetWords(widgets.BlockWord)
+	e.SetAccessibleName(name)
+	e.AddClass(textClass)
+	e.OnPictureShown = func(p richtext.Picture) { d.showPicture(e, id, p) }
+	e.OnOpenLink = follow
+	return e, d.scrolled(e)
+}
+
+// scrolled is text in lines that are not too long to read.
+func (d *Desk) scrolled(text widget.Widget) *widget.Scroll {
+	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth), text))
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
+	return scroll
+}
+
 // lay puts a note that holds text on the desk.
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text), offered: map[string]struct{}{}}
@@ -223,8 +245,8 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.SetIcons(d.cfg.BlockIcon)
 	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes})
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
-	n.Text.AddClass("note-text")
-	n.Text.OnPictureShown = n.showPicture
+	n.Text.AddClass(textClass)
+	n.Text.OnPictureShown = func(p richtext.Picture) { d.showPicture(n.Text, n.id, p) }
 	n.Text.OnPastePicture = n.pastePicture
 	n.Text.OnPasteLink = n.offerTitle
 	n.Text.OnOpenLink = func(l richtext.Link) { n.place.Follow(l, n.id) }
@@ -234,9 +256,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.OnAskLink = n.Link.Ask
 	n.Find = newFindBar(d.cfg.Metrics, n.Text, n.focus)
 	n.links = n.newLinks()
-	written := widget.NewBox(widget.Column, 0, 0).Append(n.Text, true).Append(n.links.root, false)
-	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth), written))
-	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
+	scroll := d.scrolled(widget.NewBox(widget.Column, 0, 0).Append(n.Text, true).Append(n.links.root, false))
 	n.status = widget.NewLabel(d.cfg.Face(styling.Caption), "", 0)
 	n.status.AddClass(css.Caption, css.Error, "note-status")
 	n.status.SetWrap(true)

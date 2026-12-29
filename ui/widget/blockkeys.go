@@ -399,6 +399,9 @@ func (e *BlockEditor) KeyAction(a KeyAction, mods Mods) {
 		e.showPreedit()
 		return
 	}
+	if !e.editable() && (a == KeyBackspace || a == KeyDelete || a == KeyEnter) {
+		return
+	}
 	e.clearPreedit()
 	shift, ctrl := mods&ModShift != 0, mods&ModCtrl != 0
 	word := ctrl || mods&ModAlt != 0

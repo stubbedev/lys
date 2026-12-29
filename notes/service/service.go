@@ -65,7 +65,7 @@ type Service struct {
 	folders []string
 	// written is what was last written to a note here: a file that holds
 	// something else has been written by another program.
-	written map[notesapi.ID][]byte
+	written map[notesapi.ID]history.Text
 	// moved is where notes went from where there is none now.
 	moved map[notesapi.ID]notesapi.ID
 	// unread is what was last said of files that cannot be read.
@@ -79,7 +79,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{cfg: cfg, known: known, written: map[notesapi.ID][]byte{}, moved: map[notesapi.ID]notesapi.ID{}}
+	s := &Service{cfg: cfg, known: known, written: map[notesapi.ID]history.Text{}, moved: map[notesapi.ID]notesapi.ID{}}
 	if err := s.Refresh(ctx); err != nil {
 		return nil, err
 	}
@@ -220,7 +220,7 @@ func (s *Service) read(ctx context.Context, ids []notesapi.ID, files map[notesap
 			delete(s.known, id)
 			continue
 		}
-		if ours, ok := s.written[id]; ok && !bytes.Equal(ours, text) {
+		if ours, ok := s.written[id]; ok && !bytes.Equal(ours.Text, text) {
 			s.keep(ctx, id, ours, 0)
 			delete(s.written, id)
 		}
@@ -241,9 +241,17 @@ func (s *Service) tellUnread(err error) {
 	s.unread = said
 }
 
+// wrote knows text again as what was written here.
+func (s *Service) wrote(id notesapi.ID, text []byte) {
+	s.written[id] = history.Text{Text: text, Written: s.cfg.Now()}
+}
+
+// was is what a note held before it was written.
+func was(w folder.Written) history.Text { return history.Text{Text: w.Was, Written: w.Since} }
+
 // keep keeps a version. The edit it is of is made whether or not that can be.
-func (s *Service) keep(ctx context.Context, id notesapi.ID, text []byte, apart time.Duration) {
-	if err := s.cfg.History.Keep(ctx, id, text, s.cfg.Now(), apart); err != nil {
+func (s *Service) keep(ctx context.Context, id notesapi.ID, was history.Text, apart time.Duration) {
+	if err := s.cfg.History.Keep(ctx, id, was, s.cfg.Now(), apart); err != nil {
 		s.cfg.Log(err)
 	}
 }
@@ -325,7 +333,7 @@ func (s *Service) Create(ctx context.Context, in string, text []byte) (notesapi.
 	if err != nil {
 		return notesapi.Created{}, err
 	}
-	s.written[id] = text
+	s.wrote(id, text)
 	undo := s.undoing.Add(s.settled(func(ctx context.Context) (undolog.Step, error) { return s.trash(ctx, []notesapi.ID{id}) }))
 	s.catchUp(ctx)
 	return notesapi.Created{ID: id, Undo: undo}, nil
@@ -348,12 +356,12 @@ func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (n
 	if w.Was != nil {
 		ours, known := s.written[w.ID]
 		apart := spell
-		if !known || !bytes.Equal(ours, w.Was) {
+		if !known || !bytes.Equal(ours.Text, w.Was) {
 			apart = 0
 		}
-		s.keep(ctx, w.ID, w.Was, apart)
+		s.keep(ctx, w.ID, was(w), apart)
 	}
-	s.written[w.ID] = w.Text
+	s.wrote(w.ID, w.Text)
 	s.catchUp(ctx)
 	return out, nil
 }
@@ -511,7 +519,7 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 			w, err = s.cfg.Folder.Write(id, is, digest.Pin(is, pinned))
 			if err == nil {
 				if _, ours := s.written[id]; ours {
-					s.written[id] = w.Text
+					s.wrote(id, w.Text)
 				}
 				changed = append(changed, id)
 			}
@@ -548,9 +556,9 @@ func (s *Service) edit(ctx context.Context, id notesapi.ID, from, to []byte) (un
 		return nil, fmt.Errorf("restore the note: %w", err)
 	}
 	if w.Was != nil {
-		s.keep(ctx, w.ID, w.Was, 0)
+		s.keep(ctx, w.ID, was(w), 0)
 	}
-	s.written[w.ID] = w.Text
+	s.wrote(w.ID, w.Text)
 	return func(ctx context.Context) (undolog.Step, error) { return s.edit(ctx, s.current(w.ID), to, from) }, nil
 }
 

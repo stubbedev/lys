@@ -14,7 +14,6 @@ note-label-notes = Notizen
 note-label-tags = Schlagwörter
 note-label-modified = Geändert
 note-label-version = Version
-note-label-until = Bis
 note-label-size = Größe
 note-opened = im Notizfenster geöffnet
 note-empty = Es gibt keine Notizen.

@@ -1279,6 +1279,18 @@ func (b *BlockEditorBuilder) PictureImage(p richtext.Picture, img image.Image) *
 	return b
 }
 
+// ReadOnly calls (*widget.BlockEditor).SetReadOnly.
+func (b *BlockEditorBuilder) ReadOnly(on bool) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetReadOnly(on) })
+	return b
+}
+
+// WatchReadOnly re-applies SetReadOnly with get's value after every update.
+func (b *BlockEditorBuilder) WatchReadOnly(get func() bool) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetReadOnly(get()) })
+	return b
+}
+
 // Sought calls (*widget.BlockEditor).SetSought.
 func (b *BlockEditorBuilder) Sought(query string) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetSought(query) })

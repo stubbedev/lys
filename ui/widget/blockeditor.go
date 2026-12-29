@@ -64,6 +64,7 @@ type BlockEditor struct {
 	// was typing, not told of until the caret leaves it; spelling reports one.
 	unspelled   richtext.Pos
 	isUnspelled bool
+	readOnly    bool
 	// held are the modifiers held with the press.
 	held Mods
 
@@ -133,7 +134,7 @@ func (e *BlockEditor) elementName() (Widget, string) { return e, "textview" }
 func (e *BlockEditor) Role() Role { return RoleTextArea }
 
 func (e *BlockEditor) a11yContent(st A11yState) A11yState {
-	st.Editable = IsEnabled(e)
+	st.Editable = e.editable()
 	st.Multiline = true
 	st.Text = e.Text()
 	start, end := e.Selection()
@@ -321,8 +322,11 @@ func (e *BlockEditor) asOne(do func()) {
 	}
 }
 
-// editable reports whether edits land: the editor enabled.
-func (e *BlockEditor) editable() bool { return IsEnabled(e) }
+// SetReadOnly sets whether the text can only be read and copied from.
+func (e *BlockEditor) SetReadOnly(on bool) { e.readOnly = on }
+
+// editable reports whether edits land.
+func (e *BlockEditor) editable() bool { return !e.readOnly && IsEnabled(e) }
 
 // Undo implements Undoer.
 func (e *BlockEditor) Undo() bool {
@@ -591,6 +595,12 @@ func (e *BlockEditor) markRow(p *blockPlace) {
 	}
 }
 
+// Reveal puts the caret at p and scrolls it into view, whatever has the
+// keyboard.
+func (e *BlockEditor) Reveal(p richtext.Pos) {
+	e.pick(richtext.Range{Start: p, End: p})
+}
+
 // revealCaret scrolls the caret into view while there is one.
 func (e *BlockEditor) revealCaret() {
 	if e.focused {
@@ -630,7 +640,7 @@ func (e *BlockEditor) caretShown() (x, top, h int, ok bool) {
 // caretRect is the caret's rect, false while nothing has the keyboard
 // or the input method hides it.
 func (e *BlockEditor) caretRect() (render.Rect, bool) {
-	if !e.focused || e.comp.on() && e.peCur < 0 {
+	if !e.focused || e.readOnly || e.comp.on() && e.peCur < 0 {
 		return render.Rect{}, false
 	}
 	x, top, h, ok := e.caretShown()

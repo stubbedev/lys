@@ -59,6 +59,16 @@ notes-versions = Geschiedenis
 notes-versions-close = Geschiedenis sluiten
 notes-versions-failed = De geschiedenis kon niet worden gelezen
 notes-no-versions = Van deze notitie is nog niets bewaard
+notes-version-now = Nu
+notes-version-first = Eerste versie
+notes-version-changed =
+    { $count ->
+        [0] Alleen leestekens gewijzigd
+        [one] { $count } woord gewijzigd
+       *[other] { $count } woorden gewijzigd
+    }
+notes-version-shown = Getoond: { $version }
+notes-show-changes = Wijzigingen tonen
 notes-restore = Terugzetten
 notes-restored = Teruggezet zoals ze was: { $when }
 notes-version-gone = Deze versie is er niet meer

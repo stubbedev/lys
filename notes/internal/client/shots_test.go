@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -18,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 type look struct {
@@ -204,7 +206,7 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 	for _, l := range looks {
 		for _, scale := range []config.ScaleFactor{1, 1.25, 2} {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
-				hs := newHarness(t, shelf(t), setup{style: scaled(l, scale)})
+				hs := newHarness(t, shelf(t), setup{style: scaled(l, scale), todos: calendartest.New(t, now, calendartest.Silent{})})
 				hs.lay(hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
 				shot := func(name string, content widget.Widget) {
 					t.Helper()
@@ -263,6 +265,11 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 				}
 				shot("notes", typing(" [["))
 				shot("title", over(func(e *widget.BlockEditor) { e.PasteContent(transfer.TextMimes()[0], []byte(soupPage)) }))
+				shot("offer", over(func(e *widget.BlockEditor) {
+					e.SetDocument(richtext.ReadMarkdown("- [ ] Karten für die Fähre kaufen"))
+					e.SetCaret(len([]rune(e.Text())))
+					e.Insert(" on Friday 5pm")
+				}))
 				hs.Do(func() { hs.c.page.more.OnClick() })
 				var menu widget.Widget
 				hs.Run(func() {

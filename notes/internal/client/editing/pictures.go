@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/nametime"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -42,13 +43,13 @@ func isPicture(path string) bool {
 
 // showPicture loads a picture that came into view. One on the web is not
 // fetched, and one that is not there shows its name.
-func (n *Note) showPicture(p richtext.Picture) {
-	file, beside := n.id.Beside(p.URL())
+func (d *Desk) showPicture(in *widget.BlockEditor, id notesapi.ID, p richtext.Picture) {
+	file, beside := id.Beside(p.URL())
 	if !beside {
 		return
 	}
-	cfg := n.desk.cfg
-	ask(n.desk, func(ctx context.Context) (image.Image, error) {
+	cfg := d.cfg
+	ask(d, func(ctx context.Context) (image.Image, error) {
 		home, err := cfg.Notes.Home(ctx)
 		if err != nil {
 			return nil, err
@@ -63,7 +64,7 @@ func (n *Note) showPicture(p richtext.Picture) {
 			cfg.Log.Printf("notes: show the picture %s: %v", file, err)
 			return
 		}
-		n.Text.SetPictureImage(p, img)
+		in.SetPictureImage(p, img)
 	})
 }
 

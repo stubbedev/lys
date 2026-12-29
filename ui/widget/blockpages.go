@@ -132,7 +132,7 @@ func (r *blockRow) printedMarker(first PrintedText) (PrintedText, bool) {
 	out := PrintedText{Runes: []rune(text), Baseline: first.Baseline, Px: first.Px}
 	w := min(float64(box.W)/float64(len(out.Runes)), first.Px/2)
 	for i := range out.Runes {
-		out.X = append(out.X, float64(box.X+box.W)-w*float64(len(out.Runes)-i))
+		out.X = append(out.X, float64(box.X+box.W)-float64(w*float64(len(out.Runes)-i)))
 		out.W = append(out.W, w)
 	}
 	return out, true

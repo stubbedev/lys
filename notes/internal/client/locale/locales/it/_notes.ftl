@@ -59,6 +59,16 @@ notes-versions = Cronologia
 notes-versions-close = Chiudi la cronologia
 notes-versions-failed = Impossibile leggere la cronologia
 notes-no-versions = Di questa nota non è stato ancora conservato nulla
+notes-version-now = Adesso
+notes-version-first = Prima versione
+notes-version-changed =
+    { $count ->
+        [0] Solo punteggiatura cambiata
+        [one] { $count } parola cambiata
+       *[other] { $count } parole cambiate
+    }
+notes-version-shown = Mostrata: { $version }
+notes-show-changes = Mostra modifiche
 notes-restore = Ripristina
 notes-restored = Ripristinata com’era: { $when }
 notes-version-gone = Questa versione non c’è più

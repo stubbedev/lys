@@ -260,7 +260,7 @@ With `--json` it prints an array of objects:
 | JSON | Holds |
 | --- | --- |
 | `[].version` | integer |
-| `[].until` | string |
+| `[].written` | string |
 | `[].bytes` | integer |
 
 ## restore

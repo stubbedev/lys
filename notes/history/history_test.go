@@ -56,11 +56,11 @@ func TestKeep(t *testing.T) {
 		{"from elsewhere", time.Hour, 0},
 		{"", 2 * time.Hour, time.Minute},
 	} {
-		if err := h.Keep(t.Context(), "a.md", []byte(k.text), start.Add(k.after), k.apart); err != nil {
+		if err := h.Keep(t.Context(), "a.md", Text{Text: []byte(k.text), Written: start.Add(k.after - time.Hour)}, start.Add(k.after), k.apart); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := h.Keep(t.Context(), "b.md", nil, start, time.Minute); err != nil {
+	if err := h.Keep(t.Context(), "b.md", Text{Written: start}, start, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := texts(t, h, "a.md"), []string{"", "from elsewhere", "one\xff\r\n"}; !slices.Equal(got, want) {
@@ -74,9 +74,36 @@ func TestKeep(t *testing.T) {
 	}
 }
 
+func TestAVersionTellsWhenItWasWrittenAndWhatItChanged(t *testing.T) {
+	h := opened(t)
+	for i, k := range []struct {
+		text    string
+		written time.Duration
+	}{{"Bring the tent\n", 0}, {"Bring the big tent\n", time.Hour}, {"Bring the big tent.\n", 100 * time.Hour}} {
+		if err := h.Keep(t.Context(), "a.md", Text{[]byte(k.text), start.Add(k.written)}, start.Add(time.Duration(i+1)*time.Hour), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := h.Versions(t.Context(), "a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type told struct {
+		written time.Duration
+		changed int64
+	}
+	var got []told
+	for _, v := range all {
+		got = append(got, told{time.Unix(0, v.Written).Sub(start), v.Changed})
+	}
+	if want := []told{{3 * time.Hour, 0}, {time.Hour, 1}, {0, 0}}; !slices.Equal(got, want) {
+		t.Errorf("the versions tell %v, want %v", got, want)
+	}
+}
+
 func TestAVersionOfAnotherNoteIsNone(t *testing.T) {
 	h := opened(t)
-	if err := h.Keep(t.Context(), "a.md", []byte("x"), start, 0); err != nil {
+	if err := h.Keep(t.Context(), "a.md", Text{[]byte("x"), start}, start, 0); err != nil {
 		t.Fatal(err)
 	}
 	all, err := h.Versions(t.Context(), "a.md")
@@ -133,7 +160,7 @@ func TestAYearOfVersionsIsBounded(t *testing.T) {
 func TestEveryQueryUsesItsIndex(t *testing.T) {
 	h := opened(t)
 	for i := range 300 {
-		if err := h.Keep(t.Context(), notesapi.ID(fmt.Sprintf("%d.md", i%100)), []byte{byte(i), byte(i >> 8)}, start.Add(time.Duration(i)*time.Minute), 0); err != nil {
+		if err := h.Keep(t.Context(), notesapi.ID(fmt.Sprintf("%d.md", i%100)), Text{[]byte{byte(i), byte(i >> 8)}, start}, start.Add(time.Duration(i)*time.Minute), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,7 +169,8 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		uses string
 	}{
 		lastSQL: {[]any{"3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
-		listSQL: {[]any{"3.md"}, "SEARCH versions USING COVERING INDEX versions_by_note (note=?)"},
+		listSQL: {[]any{"3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
+		timeSQL: {[]any{"3.md"}, "SEARCH versions USING COVERING INDEX versions_by_note (note=?)"},
 		textSQL: {[]any{7, "3.md"}, "SEARCH versions USING INTEGER PRIMARY KEY (rowid=?)"},
 		dropSQL: {[]any{"[7]"}, "SEARCH versions USING INTEGER PRIMARY KEY (rowid=?)"},
 		moveSQL: {[]any{"a.md", "3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
