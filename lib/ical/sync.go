@@ -121,12 +121,23 @@ func entries(root *contentline.Component) func(yield func(*contentline.Component
 	}
 }
 
-// paramAgent says who sends the messages about an entry (RFC 6638), and
-// agentClient that the server does not.
+// paramAgent says who sends the messages about an entry (RFC 6638 section
+// 7.1): the server, as where nothing is said, or agentClient, or nobody.
 const (
 	paramAgent  = "SCHEDULE-AGENT"
+	agentServer = "SERVER"
 	agentClient = "CLIENT"
 )
+
+// byAgent has the messages about an entry be sent by agent, the server for
+// none.
+func byAgent(entry *contentline.Component, agent ...string) {
+	for i, l := range entry.Lines {
+		if l.Name == propAttendee || l.Name == propOrganizer {
+			entry.Lines[i] = l.WithParam(paramAgent, agent...)
+		}
+	}
+}
 
 // Copy implements itemsync.Rules. A server that writes to the people an
 // entry has does not write to them about a copy.
@@ -137,24 +148,41 @@ func (Rules) Copy(c itemsync.Content, id itemsync.ID) itemsync.Content {
 	}
 	for entry := range entries(root) {
 		entry.SetText(propUID, string(id))
-		for i, l := range entry.Lines {
-			if l.Name == propAttendee || l.Name == propOrganizer {
-				entry.Lines[i] = l.WithParam(paramAgent, agentClient)
-			}
-		}
+		byAgent(entry, agentClient)
 	}
 	return itemsync.Content{Type: c.Type, Data: string(root.Encode())}
 }
 
 // Silent reports an entry whose people the server is not to write to, as
-// Copy makes one.
+// Copy and Hushed make one.
 func (e Entry) Silent() bool {
 	if e.from.comp == nil {
 		return false
 	}
 	return slices.ContainsFunc(e.from.comp.Lines, func(l contentline.Line) bool {
-		return (l.Name == propAttendee || l.Name == propOrganizer) && strings.EqualFold(l.Param(paramAgent), agentClient)
+		agent := l.Param(paramAgent)
+		return (l.Name == propAttendee || l.Name == propOrganizer) && agent != "" && !strings.EqualFold(agent, agentServer)
 	})
+}
+
+// Hushed is the calendar with entries of uid that the server is not to write
+// to anybody about.
+func (c *Calendar) Hushed(uid string) *Calendar { return c.sentBy(uid, agentClient) }
+
+// Announced is the calendar with entries of uid that the server writes to
+// their people about.
+func (c *Calendar) Announced(uid string) *Calendar { return c.sentBy(uid) }
+
+func (c *Calendar) sentBy(uid string, agent ...string) *Calendar {
+	comps := make([]*contentline.Component, len(c.entries))
+	for i, e := range c.entries {
+		comps[i] = e.from.comp
+		if e.UID == uid {
+			comps[i] = comps[i].Clone()
+			byAgent(comps[i], agent...)
+		}
+	}
+	return c.withEntries(c.Method(), comps)
 }
 
 // Item is entries as an item to sync, which product wrote, as New has them.

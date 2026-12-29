@@ -29,6 +29,7 @@ const (
 	HeaderOverwrite   = "Overwrite"
 	HeaderETag        = "ETag"
 	HeaderIfMatch     = "If-Match"
+	headerDAV         = "DAV"
 	HeaderIfNoneMatch = "If-None-Match"
 )
 

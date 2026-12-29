@@ -319,3 +319,17 @@ func TestWhatIsBroughtBackIsNewerThanItsCallingOff(t *testing.T) {
 		t.Errorf("their calendar did not take it back: %v", err)
 	}
 }
+
+func TestAMessageDoesNotSayWhoSendsIt(t *testing.T) {
+	c := read(t, location(t, "Europe/Copenhagen"), invitation()...).Hushed("m")
+	if !c.Entries()[0].Silent() || c.Hushed("other").Announced("m").Entries()[0].Silent() || !c.Announced("other").Entries()[0].Silent() {
+		t.Error("it is not said who writes to the people of the one entry")
+	}
+	m, err := c.Invitation(Matter{UID: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(m.Encode()), paramAgent) || !c.Entries()[0].Silent() {
+		t.Errorf("the message is\n%s", m.Encode())
+	}
+}

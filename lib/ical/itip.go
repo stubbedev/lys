@@ -70,7 +70,8 @@ func (c *Calendar) message(method Method, entries ...Entry) (*Calendar, error) {
 		if e.Organizer == nil {
 			return nil, fmt.Errorf("ical: %s of %q: %w", method, e.UID, ErrNoOrganizer)
 		}
-		comps[i] = e.written()
+		comps[i] = e.written().Clone()
+		byAgent(comps[i])
 		comps[i].Kids = slices.DeleteFunc(slices.Clone(comps[i].Kids), func(k *contentline.Component) bool { return k.Name == compAlarm })
 	}
 	return c.withEntries(method, comps), nil

@@ -50,6 +50,9 @@ type Behaviour struct {
 	// Rewrite is what the server makes of an item it is sent; it gives no
 	// ETag for one. nil keeps items as they are sent.
 	Rewrite func([]byte) []byte
+	// Heeds is a server that says that it tells the people of an event, but
+	// not those it is kept from.
+	Heeds bool
 }
 
 // Server is a server. Its methods may be called while it serves.
@@ -257,6 +260,12 @@ func (s *Server) answer(r *http.Request, body []byte) Answer {
 		return s.makeCollection(r, body)
 	case http.MethodPost:
 		return s.post(path, body)
+	case http.MethodOptions:
+		features := "1, 3, calendar-access"
+		if s.behaviour.Heeds {
+			features += ", calendar-auto-schedule"
+		}
+		return Answer{Status: http.StatusOK, Header: map[string]string{"DAV": features}}
 	}
 	if c == nil {
 		return status(http.StatusNotFound)

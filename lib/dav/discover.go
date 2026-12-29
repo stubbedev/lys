@@ -49,6 +49,9 @@ type Account struct {
 	// Inbox receives scheduling messages and Outbox sends them; both are
 	// nil on a server that does not schedule.
 	Inbox, Outbox *url.URL
+	// Heeds is a server that tells the people of an event of its changes,
+	// but not those whose SCHEDULE-AGENT is another (RFC 6638 section 2).
+	Heeds bool
 }
 
 // Collections are the account's collections.
@@ -262,6 +265,28 @@ func (r Response) principal() (*url.URL, error) {
 	return nil, errors.New("the server names no principal")
 }
 
+// featureAutoSchedule is what a server that schedules by the events it is
+// sent says of itself.
+const featureAutoSchedule = "calendar-auto-schedule"
+
+// offers reports whether the server says that u has a feature. One that
+// refuses to say has none.
+func (c *Client) offers(ctx context.Context, u *url.URL, feature string) (bool, error) {
+	has := false
+	err := c.Exchange(ctx, Request{Method: http.MethodOptions, URL: u, Accept: []int{http.StatusOK, http.StatusNoContent}}, func(resp *http.Response) error {
+		for _, list := range resp.Header.Values(headerDAV) {
+			for one := range strings.SplitSeq(list, ",") {
+				has = has || strings.EqualFold(strings.TrimSpace(one), feature)
+			}
+		}
+		return nil
+	})
+	if refused, ok := errors.AsType[*StatusError](err); ok && refused.Code >= http.StatusBadRequest && refused.Code < http.StatusInternalServerError && refused.Code != http.StatusUnauthorized && refused.Code != http.StatusTooManyRequests {
+		return false, nil
+	}
+	return has, err
+}
+
 // account reads where the collections of kind of principal are.
 func (c *Client) account(ctx context.Context, kind Kind, principal *url.URL) (*Account, error) {
 	r, err := c.propfindOne(ctx, principal, kinds[kind].home, PropUserAddresses, PropInbox, PropOutbox)
@@ -280,6 +305,11 @@ func (c *Client) account(ctx context.Context, kind Kind, principal *url.URL) (*A
 	}
 	if a.Outbox, err = r.href(PropOutbox); err != nil {
 		return nil, fmt.Errorf("%s: %w", principal.Redacted(), err)
+	}
+	if kind == Calendars && a.Outbox != nil {
+		if a.Heeds, err = c.offers(ctx, a.Homes[0], featureAutoSchedule); err != nil {
+			return nil, err
+		}
 	}
 	addresses, _ := r.Prop(PropUserAddresses)
 	for h := range addresses.All(ElemHref) {

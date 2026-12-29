@@ -32,7 +32,8 @@ calendars, err := found.Collections(ctx)
 - `Fetch` reads items in batches. `Create`, `Replace` and `Delete` only act on
   the version the caller names, else the error is `ErrChanged`.
 - `FreeBusy` asks a calendar when its owner is busy, and `Schedule` posts to the
-  user's outbox.
+  user's outbox. `Account.Heeds` is whether the server says it schedules as RFC
+  6638 has it, and so leaves alone who has a `SCHEDULE-AGENT` other than `SERVER`.
 
 `Basic`, `Digest`, `Bearer` and `Password` (Basic or Digest, as the server asks)
 sign in. `Bearer` takes any source of access tokens that can refresh them.
