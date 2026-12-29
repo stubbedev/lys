@@ -53,18 +53,30 @@ type textAnchor struct {
 	last render.Rect
 }
 
-// anchorAt is the anchor at p, false where p is not laid out.
+// anchorAt is the anchor at p, false where nothing up to p is laid out.
 func (e *BlockEditor) anchorAt(p richtext.Pos) (*textAnchor, bool) {
 	a := &textAnchor{e: e, at: p}
 	return a, a.place()
 }
 
+// place finds where the anchor is, false for nowhere yet. A block that no
+// layout has reached, as one just typed, is under the last one that has been.
 func (a *textAnchor) place() bool {
-	r := a.e.places[a.at.Block].row
-	if r == nil {
+	i := a.at.Block
+	for i >= 0 && a.e.places[i].row == nil {
+		i--
+	}
+	if i < 0 {
 		return false
 	}
-	x, top, h := r.body.caretAt(a.at.Offset)
+	at := a.at.Offset
+	if i < a.at.Block {
+		at = len(a.e.runes(i))
+	}
+	x, top, h := a.e.places[i].row.body.caretAt(at)
+	if i < a.at.Block {
+		x, top = a.e.places[i].Bounds().X, top+h
+	}
 	a.last = render.Rect{X: x, Y: top, W: atScale(blockRuleMin), H: h}
 	return true
 }

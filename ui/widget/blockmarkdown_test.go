@@ -242,6 +242,26 @@ func TestTheSlashOffersBlocksAndTakesOneAsOneStep(t *testing.T) {
 	}
 }
 
+func TestTheSlashOffersInABlockNoLayoutHasReached(t *testing.T) {
+	e, r, host := markdownEditor(t, "one\n")
+	e.SetCompletions(BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+	putCaret(t, e, "one", true)
+	above := shownText(e, 0).Bounds()
+	r.KeyAction(KeyEnter, 0)
+	typeText(r, "/")
+	if len(host.popovers) != 1 || !e.offer.open() {
+		t.Fatalf("typing / right after Enter opened %d lists", len(host.popovers))
+	}
+	if at := host.popoverAnchors[0].Bounds(); at.Y < above.Y+above.H-1 {
+		t.Errorf("before the layout it hangs from %v, want under %v", at, above)
+	}
+	relay(t, e)
+	want := shownText(e, 1).Bounds()
+	if at := host.popoverAnchors[0].Bounds(); at.X != want.X || at.Y != want.Y {
+		t.Errorf("laid out it hangs from %v, want the block at %v", at, want)
+	}
+}
+
 func TestATriggerOffersOnlyAtTheStartOfAWordAndUntilDeclined(t *testing.T) {
 	picked := ""
 	e, r, _ := markdownEditor(t, "")
