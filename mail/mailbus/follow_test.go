@@ -408,7 +408,16 @@ func TestTheAccountsHearHowMailDoesAndANewPasswordConnects(t *testing.T) {
 	if err := client.SetPassword(context.Background(), "a", "", []byte(mailtest.Password)); err != nil {
 		t.Fatal(err)
 	}
+	if got := f.waitTold(t, "a", accountsapi.StateConnected); got.Synced != sentAt.Unix() {
+		t.Errorf("once connected it was synced at %d, want %d", got.Synced, sentAt.Unix())
+	}
+	srv.WaitIdling(t, 1)
+	appendOne(t, srv)
+	if err := client.Sync(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
 	f.waitTold(t, "a", accountsapi.StateConnected)
+	waittest.Until(t, func() bool { return len(messageIDs(t, f, "a")) == 1 }, "the new message")
 }
 
 func messageIDs(t testing.TB, f *followed, id string) []store.MessageID {

@@ -30,6 +30,8 @@ type Status struct {
 
 type Events interface {
 	Status(id accountsapi.ID, s Status)
+	// Synced is told each time every folder was looked at.
+	Synced(id accountsapi.ID)
 	Counts(id accountsapi.ID, folder string, unread uint32)
 	NewMail(id accountsapi.ID, folder string, msgs []store.Summary)
 }
@@ -473,6 +475,7 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 		cancel()
 		wg.Wait()
 	}()
+	e.cfg.Events.Synced(e.cfg.Account.ID)
 	e.setStatus(Status{State: mailapi.StateOnline})
 	return true, main.serve(ctx, inbox.ID, folders, watched, errs)
 }
@@ -493,6 +496,7 @@ func (c *conn) poll(ctx context.Context, before, watched []store.Folder) ([]stor
 	if !slices.EqualFunc(before, folders, sameFolder) {
 		c.e.setStatus(Status{State: mailapi.StateOnline})
 	}
+	c.e.cfg.Events.Synced(c.e.cfg.Account.ID)
 	return folders, nil
 }
 

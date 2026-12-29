@@ -84,6 +84,9 @@ type Service struct {
 	random    io.Reader
 	applying  sync.Mutex
 	accounts  atomic.Pointer[[]entry]
+
+	telling sync.Mutex
+	synced  map[accountsapi.ID]time.Time
 }
 
 type EngineFor func(ctx context.Context, a accountsapi.Account, events imapsync.Events) (Engine, error)
@@ -92,7 +95,7 @@ type EngineFor func(ctx context.Context, a accountsapi.Account, events imapsync.
 type Report func(st accountsapi.Status) error
 
 func NewService(conn *dbus.Conn, cfg Config) *Service {
-	s := &Service{conn: conn, store: cfg.Store, cache: cfg.Cache, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, report: cfg.Report, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
+	s := &Service{conn: conn, store: cfg.Store, cache: cfg.Cache, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, report: cfg.Report, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random, synced: map[accountsapi.ID]time.Time{}}
 	s.accounts.Store(&[]entry{})
 	return s
 }
@@ -199,6 +202,9 @@ func (s *Service) dropUnconfigured(ctx context.Context, accounts []accountsapi.A
 }
 
 func (s *Service) drop(ctx context.Context, id accountsapi.ID) error {
+	s.telling.Lock()
+	delete(s.synced, id)
+	s.telling.Unlock()
 	return errors.Join(s.store.DropAccount(ctx, string(id)), s.cache.DropAccount(id))
 }
 
@@ -214,6 +220,7 @@ func (s *Service) Follow(ctx context.Context, accounts accountsapi.Client) error
 	return accounts.Follow(ctx, accountsapi.Follower{
 		Accounts:    func(all []accountsapi.Account) { s.reload(ctx, accountsapi.Using(all, accountsapi.ServiceMail)) },
 		Credentials: s.retry,
+		Sync:        s.retry,
 		Failed: func(err error) {
 			s.log.Printf("lys-mail: %v; keeping the %d running accounts", err, len(s.entries()))
 		},
@@ -225,7 +232,7 @@ func (s *Service) reload(ctx context.Context, accounts []accountsapi.Account) {
 		s.log.Printf("lys-mail: apply the accounts: %v", err)
 	}
 	for _, e := range s.entries() {
-		s.tell(e.account.ID, e.engine.Status())
+		s.tell(e.account.ID, e.engine.Status)
 	}
 	s.log.Printf("lys-mail: serving %d accounts", len(accounts))
 }
@@ -254,10 +261,16 @@ func stateOf(st imapsync.Status) accountsapi.State {
 	}
 }
 
-func (s *Service) tell(id accountsapi.ID, st imapsync.Status) {
+func (s *Service) tell(id accountsapi.ID, now func() imapsync.Status) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	st := now()
 	told := accountsapi.Status{Account: id, Service: accountsapi.ServiceMail, State: stateOf(st)}
 	if st.Err != nil {
 		told.Error = st.Err.Error()
+	}
+	if at, ok := s.synced[id]; ok {
+		told.Synced = at.Unix()
 	}
 	s.emit(s.report(told))
 }
@@ -288,7 +301,15 @@ func (s *Service) Status(id accountsapi.ID, st imapsync.Status) {
 		ev.Error = st.Err.Error()
 	}
 	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.ServiceAddress.Path, ev))
-	s.tell(id, st)
+	s.tell(id, func() imapsync.Status { return st })
+}
+
+// Synced notes when the account was last synced and says it.
+func (s *Service) Synced(id accountsapi.ID) {
+	s.telling.Lock()
+	s.synced[id] = s.now()
+	s.telling.Unlock()
+	s.tell(id, func() imapsync.Status { return imapsync.Status{State: mailapi.StateOnline} })
 }
 
 func (s *Service) Counts(id accountsapi.ID, folder string, unread uint32) {

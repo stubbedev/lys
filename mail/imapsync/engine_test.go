@@ -42,6 +42,8 @@ func newRecorder() *recorder { return &recorder{ch: make(chan event, 4096)} }
 
 func (r *recorder) Status(_ accountsapi.ID, s Status) { r.ch <- event{kind: "status", status: s} }
 
+func (r *recorder) Synced(accountsapi.ID) { r.ch <- event{kind: "synced"} }
+
 func (r *recorder) Counts(_ accountsapi.ID, folder string, unread uint32) {
 	r.ch <- event{kind: "counts", folder: folder, unread: unread}
 }
