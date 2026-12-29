@@ -49,7 +49,7 @@ func (c *Client) Calendar(col Collection) *Calendar {
 
 // eventProperties are the properties of an event that are asked for.
 const eventProperties = "id,type,seriesMasterId,iCalUId,createdDateTime,lastModifiedDateTime,subject,body,start,end,originalStartTimeZone," +
-	"originalEndTimeZone,isAllDay,recurrence,location,categories,showAs,sensitivity,importance,isCancelled,onlineMeeting,isReminderOn," +
+	"originalEndTimeZone,isAllDay,recurrence,location,categories,showAs,sensitivity,importance,isCancelled,isOnlineMeeting,onlineMeeting,isReminderOn," +
 	"reminderMinutesBeforeStart,organizer,attendees,responseStatus,originalStart"
 
 // Microsoft tells the changes of a calendar between two days alone, single
@@ -421,6 +421,9 @@ func (r *Calendar) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Co
 	if err != nil {
 		return itemsync.Item{}, err
 	}
+	if err := r.keepMeeting(ctx, h.event, props); err != nil {
+		return itemsync.Item{}, err
+	}
 	if len(props) > 0 {
 		stamp := itemsync.Stamp{Ref: h.Ref, ETag: itemsync.ETag(h.event.ETag)}
 		if _, err := r.items.Patch(ctx, restsync.Resource{Stamp: stamp}, props); err != nil {
@@ -548,6 +551,9 @@ func (r *Calendar) instead(ctx context.Context, h heldEvent, e ical.Entry) error
 	}
 	props, err := r.shape.fields.Changed(was, e)
 	if err != nil {
+		return err
+	}
+	if err := r.keepMeeting(ctx, at, props); err != nil {
 		return err
 	}
 	if _, err := r.items.Patch(ctx, restsync.Resource{Ref: itemsync.Ref(at.ID), ETag: itemsync.ETag(at.ETag)}, props); err != nil {

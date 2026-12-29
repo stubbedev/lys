@@ -2,6 +2,7 @@ package msgraph_test
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -167,6 +168,33 @@ func TestAContactSaysTheSameOnBothSides(t *testing.T) {
 	s.AddContactFolder("friends")
 	if _, err := client(t, s, always).ContactFolder(msgraph.Collection{ID: "friends"}).Create(t.Context(), "one", card("FN:All", "X-ADDRESSBOOKSERVER-KIND:group")); !errors.Is(err, itemsync.ErrRefused) {
 		t.Errorf("a group was made: %v", err)
+	}
+}
+
+func TestATextReplacesFormattingOnlyWhereItChanged(t *testing.T) {
+	const markup = `{"body": {"contentType": "html", "content": "<p>With <b>Bo</b></p>"}}`
+	for _, k := range kinds {
+		if k.note != "body" {
+			continue
+		}
+		t.Run(k.name, func(t *testing.T) {
+			r, held := k.open(t, graphtest.Start(t, graphtest.Behaviour{}))
+			props := graphtest.Props{k.title: "Lunch", k.note: graphtest.Props{"contentType": "html", "content": "<p>With <b>Bo</b></p>"}}
+			maps.Copy(props, k.more)
+			held.Put("i", props)
+			for _, tc := range []struct{ was, is, want string }{
+				{"Lunch", "Dinner", markup},
+				{"With Bo", "With Cy", `{"body": {"contentType": "text", "content": "With Cy"}}`},
+			} {
+				now := fetched(t, r, "i", itemsync.Content{})
+				c := now.Content
+				c.Data = strings.Replace(c.Data, tc.was, tc.is, 1)
+				if _, err := r.Replace(t.Context(), itemsync.Stamp{Ref: now.Ref, ETag: now.ETag}, c); err != nil {
+					t.Fatal(err)
+				}
+				has(t, held.Items()["i"], tc.want)
+			}
+		})
 	}
 }
 

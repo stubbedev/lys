@@ -21,7 +21,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
 	"github.com/stubbedev/lys/lib/dav/davtest"
+	"github.com/stubbedev/lys/lib/htmlnode"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/msgraph"
 )
@@ -137,6 +141,78 @@ func (s *Server) tell(was, is, changed Props, day string) {
 			say("updated", a)
 		}
 	}
+}
+
+// Joining is how to join the meeting at link, as Microsoft ends the body of
+// an event with it.
+func Joining(link string) string {
+	line := `<div style="width:100%; height:20px"><span style="white-space:nowrap; color:gray; opacity:.36">` + strings.Repeat("_", 80) + "</span></div>\r\n"
+	return line + `<div class="me-email-text"><div><a class="me-email-headline" href="` + html.EscapeString(link) + `">Join Microsoft Teams Meeting</a></div>` +
+		"\r\n<div><span>Conference ID: </span><span>291 633 251#</span></div></div>\r\n" + line
+}
+
+// attend has an event be no online meeting any more once its body does not
+// say how to join it.
+func attend(event Props) {
+	meeting, _ := event["onlineMeeting"].(map[string]any)
+	link, _ := meeting["joinUrl"].(string)
+	body, _ := event["body"].(map[string]any)
+	if content, _ := body["content"].(string); link != "" && !strings.Contains(content, html.EscapeString(link)) {
+		event["isOnlineMeeting"], event["onlineMeeting"] = false, nil
+	}
+}
+
+// worded is a resource as it is read by who asks for texts without markup,
+// and one who does not ask for its properties.
+func worded(r *http.Request, p Props) Props {
+	if !strings.Contains(r.URL.Query().Get("$expand"), msgraph.FieldProperties) {
+		delete(p, msgraph.FieldProperties)
+	}
+	body, _ := p["body"].(map[string]any)
+	if body["contentType"] == "html" && strings.Contains(r.Header.Get("Prefer"), `outlook.body-content-type="text"`) {
+		content, _ := body["content"].(string)
+		p["body"] = map[string]any{"contentType": "text", "content": words(content)}
+	}
+	if inside, ok := p["exceptionOccurrences"].([]any); ok {
+		for _, x := range inside {
+			if x, ok := x.(Props); ok {
+				worded(r, x)
+			}
+		}
+	}
+	return p
+}
+
+// words are the text of markup, each block a line, and where a link leads
+// after it.
+func words(markup string) string {
+	doc, err := html.Parse(strings.NewReader(markup))
+	if err != nil {
+		panic(err)
+	}
+	var out strings.Builder
+	var write func(*html.Node)
+	write = func(n *html.Node) {
+		if n.DataAtom == atom.Head {
+			return
+		}
+		if n.Type == html.TextNode {
+			out.WriteString(strings.Trim(n.Data, "\r\n"))
+		}
+		for c := range n.ChildNodes() {
+			write(c)
+		}
+		switch n.DataAtom {
+		case atom.A:
+			out.WriteString("<" + htmlnode.Attribute(n, "href") + ">")
+		case atom.Div, atom.Br, atom.P:
+			if text := out.String(); text != "" && !strings.HasSuffix(text, "\n") || n.DataAtom == atom.Br {
+				out.WriteString("\r\n")
+			}
+		}
+	}
+	write(doc)
+	return out.String()
 }
 
 // Folder is a calendar, a task list or a folder of contacts of a Server.
@@ -300,6 +376,9 @@ func (f *Folder) write(held, props Props) {
 			at["dateTime"], at["timeZone"] = clockIn(at).UTC().Format("2006-01-02T15:04:05.0000000"), "UTC"
 		}
 		held[name] = value
+	}
+	if props["body"] != nil {
+		attend(held)
 	}
 }
 
@@ -638,6 +717,7 @@ func (s *Server) batch(body []byte) davtest.Answer {
 	var asked struct {
 		Requests []struct {
 			ID, Method, URL string
+			Headers         map[string]string
 			Body            json.RawMessage
 		}
 	}
@@ -647,6 +727,9 @@ func (s *Server) batch(body []byte) davtest.Answer {
 	out := []Props{}
 	for _, one := range asked.Requests {
 		r := httptest.NewRequest(one.Method, root+one.URL, bytes.NewReader(one.Body))
+		for name, value := range one.Headers {
+			r.Header.Set(name, value)
+		}
 		a := s.answer(r, one.Body)
 		out = append(out, Props{"id": one.ID, "status": a.Status, "headers": a.Header, "body": json.RawMessage(a.Body)})
 	}
@@ -680,33 +763,21 @@ func (f *Folder) answer(r *http.Request, body []byte) davtest.Answer {
 		id := "AAMk-" + strconv.Itoa(f.s.revision+1) + "="
 		made := f.shown(f.put(id, props), false)
 		f.s.tell(nil, made, props, "")
-		return answer(http.StatusCreated, unnamed(made))
+		return answer(http.StatusCreated, worded(r, made))
 	case http.MethodGet:
 	default:
 		return refusal(http.StatusMethodNotAllowed, "invalidRequest")
 	}
 	query := r.URL.Query()
 	sought := nameSought.FindStringSubmatch(query.Get("$filter"))
-	named := strings.Contains(query.Get("$expand"), msgraph.FieldProperties)
 	var out []Props
 	for _, i := range f.sorted() {
 		if i.gone || sought != nil && !strings.HasPrefix(cmp.Or(nameOf(i.props), "\n"), sought[1]) {
 			continue
 		}
-		p := f.shown(i, false)
-		if !named {
-			p = unnamed(p)
-		}
-		out = append(out, p)
+		out = append(out, worded(r, f.shown(i, false)))
 	}
 	return f.paged(r, out, "")
-}
-
-// unnamed is a resource as it is read by who does not ask for its
-// properties.
-func unnamed(p Props) Props {
-	delete(p, msgraph.FieldProperties)
-	return p
 }
 
 func (f *Folder) sorted() []*item {
@@ -760,7 +831,7 @@ func (f *Folder) delta(r *http.Request) davtest.Answer {
 		if i.revision <= since || first && i.gone {
 			continue
 		}
-		values = append(values, f.told(i, query, first)...)
+		values = append(values, f.told(i, r, first)...)
 	}
 	query.Set(deltaToken, fmt.Sprintf("%d-%d", f.s.epoch, f.s.revision))
 	link := f.s.link(r.URL.Path, query)
@@ -773,13 +844,13 @@ func (f *Folder) delta(r *http.Request) davtest.Answer {
 
 // told is what a delta says of an item: all of it at first, later what may
 // have changed alone. That of a calendar has the times of a series in it.
-func (f *Folder) told(i *item, query url.Values, first bool) []Props {
+func (f *Folder) told(i *item, r *http.Request, first bool) []Props {
 	if i.gone {
 		return []Props{{"id": i.id, "@removed": Props{"reason": "deleted"}}}
 	}
 	short := func(p Props) Props {
 		if first {
-			return unnamed(p)
+			return worded(r, p)
 		}
 		out := Props{"id": p["id"], "@odata.etag": p["@odata.etag"]}
 		if of, ok := p["seriesMasterId"]; ok {
@@ -790,8 +861,8 @@ func (f *Folder) told(i *item, query url.Values, first bool) []Props {
 	if !f.events {
 		return []Props{short(f.shown(i, false))}
 	}
-	from, err1 := time.Parse(time.RFC3339, query.Get("startDateTime"))
-	to, err2 := time.Parse(time.RFC3339, query.Get("endDateTime"))
+	from, err1 := time.Parse(time.RFC3339, r.URL.Query().Get("startDateTime"))
+	to, err2 := time.Parse(time.RFC3339, r.URL.Query().Get("endDateTime"))
 	if err1 != nil || err2 != nil {
 		panic("graphtest: a calendar view without its days")
 	}
@@ -830,7 +901,7 @@ func (f *Folder) itemAnswer(r *http.Request, path string, body []byte) davtest.A
 		to, _ := time.Parse(time.RFC3339, query.Get("endDateTime"))
 		out := []Props{}
 		for _, day := range i.days(from, to) {
-			out = append(out, f.occurrence(i, day))
+			out = append(out, worded(r, f.occurrence(i, day)))
 		}
 		return f.paged(r, out, "")
 	}
@@ -838,7 +909,7 @@ func (f *Folder) itemAnswer(r *http.Request, path string, body []byte) davtest.A
 		return f.respond(i, action)
 	}
 	if r.Method == http.MethodGet {
-		return answer(http.StatusOK, unnamed(f.shown(i, strings.Contains(r.URL.Query().Get("$expand"), "exceptionOccurrences"))))
+		return answer(http.StatusOK, worded(r, f.shown(i, strings.Contains(r.URL.Query().Get("$expand"), "exceptionOccurrences"))))
 	}
 	if f.readOnly {
 		return denied
@@ -873,7 +944,7 @@ func (f *Folder) itemAnswer(r *http.Request, path string, body []byte) davtest.A
 			f.put(id, props)
 		}
 		f.s.tell(was, is(), props, day)
-		return answer(http.StatusOK, unnamed(is()))
+		return answer(http.StatusOK, worded(r, is()))
 	}
 	return refusal(http.StatusMethodNotAllowed, "invalidRequest")
 }

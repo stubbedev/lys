@@ -3,6 +3,7 @@ package msgraph_test
 import (
 	"encoding/json"
 	"errors"
+	"html"
 	"net/http"
 	"slices"
 	"strings"
@@ -302,7 +303,8 @@ func TestGuestsHearOfASeriesOnceItIsWhole(t *testing.T) {
 		{"with a guest at one time", more, nil, nil, []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"}},
 		{"stopped before the guest of one time", more, patch(3), []string{"invited bo@example.org"}, []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"}},
 		{
-			"stopped before it says that it is done", more, patch(4), []string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"},
+			"stopped before it says that it is done", more, patch(4),
+			[]string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"},
 			[]string{"invited bo@example.org", "invited cy@example.org on 2026-12-03"},
 		},
 	} {
@@ -363,6 +365,95 @@ func TestAnInvitationIsAnswered(t *testing.T) {
 			}
 			if ok {
 				has(t, there, `{"responseStatus": {"response": "`+want+`"}}`)
+			}
+		})
+	}
+}
+
+// described is c with another description.
+func described(t *testing.T, c itemsync.Content, text string) itemsync.Content {
+	t.Helper()
+	cal, err := ical.Read([]byte(c.Data), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := cal.Entries()
+	entries[0].Description = text
+	out, err := ical.Item("test", time.UTC, entries...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func description(t *testing.T, c itemsync.Content) string {
+	t.Helper()
+	cal, err := ical.Read([]byte(c.Data), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cal.Entries()[0].Description
+}
+
+// A meeting whose body does not say how to join it any more is none.
+func TestADescriptionLeavesHowToJoinTheMeeting(t *testing.T) {
+	const link = "https://teams.microsoft.com/l/meetup-join/19%3ameeting?context=%7b%22Tid%22%7d&x=1"
+	escaped := html.EscapeString(link)
+	own := "<p>Does <b>this</b> work?</p>\r\n"
+	page := func(inside string) string {
+		return "<html>\r\n<head>\r\n<style>p {}</style></head>\r\n<body>\r\n" + inside + "</body>\r\n</html>\r\n"
+	}
+	for _, tc := range []struct {
+		name, content string
+		// text is the new description made from the one that was read, "" for
+		// another title alone.
+		text func(string) string
+		// want is what the description says then before how to join, and
+		// refused a change that is not made.
+		want    string
+		refused bool
+	}{
+		{"another text", page(own + graphtest.Joining(link)), func(was string) string { return strings.Replace(was, "Does this work?", "Does <this>\nfit & suit?", 1) }, "Does <this>\nfit & suit?", false},
+		{"a text alone", page(own + graphtest.Joining(link)), func(string) string { return "See you" }, "See you", false},
+		{"no text", page(own + graphtest.Joining(link)), func(was string) string { return was[strings.Index(was, "____"):] }, "", false},
+		{"a text where there was none", page(graphtest.Joining(link)), func(was string) string { return "New\n" + was }, "New", false},
+		{"all in one block", page("<div>" + own + graphtest.Joining(link) + "</div>"), func(was string) string { return strings.Replace(was, "work", "fit", 1) }, "Does this fit?", false},
+		{"how to join changed", page(own + graphtest.Joining(link)), func(was string) string { return strings.Replace(was, "291", "292", 1) }, "", true},
+		{"a part of how to join", page(own + graphtest.Joining(link)), func(string) string { return "x\nConference ID: 291 633 251#" }, "", true},
+		{"a body that ends otherwise", page(own + `<a href="` + escaped + `">Join</a>`), func(string) string { return "x" }, "", true},
+		{"a line that nothing to join follows", page(own + "<p>" + strings.Repeat("_", 40) + "</p><!-- " + escaped + " -->"), func(string) string { return "x" }, "", true},
+		{"another title", page(own + graphtest.Joining(link)), nil, "Does this work?", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, r, held := calendar(t, always)
+			held.Put("m", graphtest.Props{
+				"subject": "Lunch", "isOnlineMeeting": true, "onlineMeeting": graphtest.Props{"joinUrl": link}, "body": graphtest.Props{"contentType": "html", "content": tc.content},
+				"start": graphtest.Props{"dateTime": "2026-12-03T10:00:00", "timeZone": "UTC"}, "end": graphtest.Props{"dateTime": "2026-12-03T11:00:00", "timeZone": "UTC"},
+			})
+			before := held.Items()["m"]["body"].(map[string]any)["content"].(string)
+			now := fetched(t, r, "m", itemsync.Content{})
+			c := now.Content
+			if tc.text == nil {
+				c.Data = strings.Replace(c.Data, "SUMMARY:Lunch", "SUMMARY:Dinner", 1)
+			} else {
+				c = described(t, c, tc.text(description(t, c)))
+			}
+			done, err := r.Replace(t.Context(), itemsync.Stamp{Ref: now.Ref, ETag: now.ETag}, c)
+			if errors.Is(err, itemsync.ErrRefused) != tc.refused || err != nil && !tc.refused {
+				t.Fatalf("changed, %v", err)
+			}
+			there := held.Items()["m"]
+			after := there["body"].(map[string]any)["content"].(string)
+			if there["isOnlineMeeting"] != true || (tc.refused || tc.text == nil) && after != before {
+				t.Errorf("the server has %v", there)
+			}
+			if tc.refused {
+				return
+			}
+			got := description(t, done.Content)
+			said, joining, ok := strings.Cut(got, "____")
+			if strings.TrimSpace(said) != tc.want || !ok || !strings.Contains(joining, link) || !strings.Contains(joining, "Conference ID: 291 633 251#") {
+				t.Errorf("it says %q, and before how to join it was to say %q", got, tc.want)
 			}
 		})
 	}

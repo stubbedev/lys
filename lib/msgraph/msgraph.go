@@ -72,11 +72,21 @@ func (c *Client) at(query url.Values, path ...string) *url.URL {
 // pageSize is how many items of a collection are asked for at a time.
 const pageSize = 100
 
-// preferences are the header of requests about items: IDs that stay when an
-// item is moved, and texts without markup.
-func preferences(more ...string) http.Header {
-	return http.Header{"Prefer": {strings.Join(append([]string{`IdType="ImmutableId"`, `outlook.body-content-type="text"`}, more...), ", ")}}
+// The types that a body is asked for in and sent in.
+const (
+	asText   = "text"
+	asMarkup = "html"
+)
+
+// preferring are the preferences for bodies of a type, and for IDs that stay
+// when an item is moved.
+func preferring(bodies string, more ...string) http.Header {
+	return http.Header{"Prefer": {strings.Join(append([]string{`IdType="ImmutableId"`, `outlook.body-content-type="` + bodies + `"`}, more...), ", ")}}
 }
+
+// preferences are the header of requests about items, whose texts are read
+// without markup.
+func preferences(more ...string) http.Header { return preferring(asText, more...) }
 
 // paged are the preferences for a request that is answered in pages.
 func paged() http.Header { return preferences("odata.maxpagesize=" + strconv.Itoa(pageSize)) }

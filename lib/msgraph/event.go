@@ -33,6 +33,7 @@ type event struct {
 	Sensitivity string       `json:"sensitivity"`
 	Importance  string       `json:"importance"`
 	IsCancelled bool         `json:"isCancelled"`
+	IsOnline    bool         `json:"isOnlineMeeting"`
 	Meeting     *joinAddress `json:"onlineMeeting"`
 
 	IsReminderOn bool `json:"isReminderOn"`
@@ -64,6 +65,9 @@ type identity struct {
 	Created  time.Time `json:"createdDateTime"`
 	Modified time.Time `json:"lastModifiedDateTime"`
 }
+
+// fieldBody is the property that has what a resource says at length.
+const fieldBody = "body"
 
 type body struct {
 	ContentType string `json:"contentType"`
@@ -133,7 +137,7 @@ const (
 )
 
 // textBody is a text as the body of a resource.
-func textBody(text string) body { return body{"text", restsync.Plain(text)} }
+func textBody(text string) body { return body{asText, restsync.Plain(text)} }
 
 // importance is a priority, 1 to 9, as one of Microsoft's three.
 func importance(priority int) string {
@@ -162,7 +166,7 @@ func (z *zones) eventFields(owner string) eventFields {
 		restsync.Text("subject", func(e *ical.Entry) *string { return &e.Summary }, func(r event) string { return r.Subject }),
 		{
 			Write: func(e ical.Entry) (restsync.Props, error) {
-				return restsync.Props{"body": textBody(e.Description)}, nil
+				return restsync.Props{fieldBody: textBody(e.Description)}, nil
 			},
 			Read: func(e *ical.Entry, r event) error {
 				e.Description = restsync.Plain(r.Body.Content)

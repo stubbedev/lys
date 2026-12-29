@@ -77,7 +77,7 @@ func (z *zones) taskFields() restsync.Fields[ical.Entry, task] {
 		restsync.Text("title", func(e *ical.Entry) *string { return &e.Summary }, func(r task) string { return r.Title }),
 		{
 			Write: func(e ical.Entry) (restsync.Props, error) {
-				return restsync.Props{"body": textBody(e.Description)}, nil
+				return restsync.Props{fieldBody: textBody(e.Description)}, nil
 			},
 			Read: func(e *ical.Entry, r task) error {
 				e.Description = restsync.Plain(r.Body.Content)
