@@ -20,15 +20,15 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/credential"
 	"github.com/stubbedev/lys/accounts/provider"
-	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/authcode"
 )
 
 const (
 	// Schema is what the sign-ins made while Mail kept them are under.
-	Schema         = "dev.stubbe.lys.Mail.OAuth"
-	Margin         = 5 * time.Minute
-	RequestTimeout = 30 * time.Second
-	maxResponse    = 1 << 20
+	Schema = "dev.stubbe.lys.Mail.OAuth"
+	Margin = 5 * time.Minute
+
+	consentRequired = "consent_required"
 )
 
 var (
@@ -60,7 +60,7 @@ type Effects struct {
 	HTTP    *http.Client
 	Now     func() time.Time
 	Random  io.Reader
-	Pages   Pages
+	Pages   authcode.Pages
 }
 
 // Grant is one account's sign-in with its provider, which has an OAuth.
@@ -186,17 +186,6 @@ func Save(ctx context.Context, k credential.Keyring, g Grant, t Token) error {
 	return nil
 }
 
-type tokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int64  `json:"expires_in"`
-	TokenType    string `json:"token_type"`
-	Scope        string `json:"scope"`
-	Error        string `json:"error"`
-	Suberror     string `json:"suberror"`
-	Description  string `json:"error_description"`
-}
-
 // answer is what a token request brought: an access token for what was asked,
 // the refresh token when there is a new one, and which scopes were allowed.
 type answer struct {
@@ -207,58 +196,37 @@ type answer struct {
 
 func (g Grant) request(ctx context.Context, hc *http.Client, form url.Values, a asked, now time.Time) (answer, error) {
 	p, c := g.Provider, g.Client
-	form.Set("client_id", c.ID)
-	if c.Secret != "" {
-		form.Set("client_secret", c.Secret)
-	}
 	if g.severalAudiences() {
 		form.Set("scope", strings.Join(append(slices.Clone(a.scopes), p.OAuth.Always...), " "))
 	}
-	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
-	defer cancel()
-	endpoint := p.OAuth.TokenURL
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return answer{}, fmt.Errorf("%s token endpoint %s: %w", p.Name, endpoint, err)
+	got, err := authcode.Request(ctx, hc, p.OAuth.TokenURL, authcode.Client{ID: c.ID, Secret: c.Secret}, form)
+	if no, ok := errors.AsType[*authcode.Refusal](err); ok {
+		switch {
+		case no.Suberror == consentRequired || no.Code == consentRequired:
+			err = fmt.Errorf("%s: %w", no.Description, errNotConsented)
+		case no.Code == authcode.CodeInvalidGrant:
+			err = fmt.Errorf("%s: %w", no.Description, accountsapi.ErrSignIn)
+		}
 	}
-	req.Header.Set("Content-Type", mediatype.Form)
-	req.Header.Set("Accept", mediatype.JSON)
-	resp, err := hc.Do(req)
+	if err == nil && got.Lifetime == 0 {
+		err = errors.New("an access token without its lifetime")
+	}
 	if err != nil {
 		return answer{}, fmt.Errorf("%s token endpoint: %w", p.Name, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
-	if err != nil {
-		return answer{}, fmt.Errorf("%s token endpoint: read the answer: %w", p.Name, err)
-	}
-	var tr tokenResponse
-	if err := json.Unmarshal(data, &tr); err != nil {
-		return answer{}, fmt.Errorf("%s token endpoint: HTTP %d with an answer that is not JSON: %w", p.Name, resp.StatusCode, err)
-	}
-	switch {
-	case tr.Suberror == "consent_required" || tr.Error == "consent_required":
-		return answer{}, fmt.Errorf("%s token endpoint: %s: %w", p.Name, tr.Description, errNotConsented)
-	case tr.Error == "invalid_grant":
-		return answer{}, fmt.Errorf("%s token endpoint: %s: %w", p.Name, tr.Description, accountsapi.ErrSignIn)
-	case resp.StatusCode != http.StatusOK || tr.Error != "":
-		return answer{}, fmt.Errorf("%s token endpoint: HTTP %d: %s %s", p.Name, resp.StatusCode, tr.Error, tr.Description)
-	case tr.AccessToken == "" || tr.ExpiresIn <= 0 || !strings.EqualFold(tr.TokenType, "bearer"):
-		return answer{}, fmt.Errorf("%s token endpoint: an answer without a bearer token and its lifetime", p.Name)
-	}
 	allowed := a.scopes
-	if tr.Scope != "" {
-		allowed = covered(strings.Fields(tr.Scope), a)
+	if len(got.Scopes) > 0 {
+		allowed = covered(got.Scopes, a)
 	}
 	return answer{
-		access:  access{Access: tr.AccessToken, Expiry: now.Add(time.Duration(tr.ExpiresIn) * time.Second).UTC()},
-		refresh: tr.RefreshToken,
+		access:  access{Access: got.Access, Expiry: now.Add(got.Lifetime).UTC()},
+		refresh: got.Refresh,
 		scopes:  allowed,
 	}, nil
 }
 
 func (g Grant) refresh(ctx context.Context, fx Effects, refresh string, a asked) (answer, error) {
-	return g.request(ctx, fx.HTTP, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}, a, fx.Now())
+	return g.request(ctx, fx.HTTP, authcode.Refresh(refresh), a, fx.Now())
 }
 
 // Tokens is the sign-in of one account. One thing is done with it at a time,

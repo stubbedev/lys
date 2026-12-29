@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/accounts/oauth"
 	"github.com/stubbedev/lys/accounts/oauth/oauthtest"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -318,7 +319,7 @@ func TestASecondSignInTakesThePlaceOfTheFirst(t *testing.T) {
 	f.visit(t, second)
 	waittest.For(t, followed.credentials, "the second sign-in")
 	back := f.auth.Authorize(t, first)
-	hc := http.Client{Timeout: oauth.RequestTimeout}
+	hc := http.Client{Timeout: authcode.RequestTimeout}
 	waittest.Until(t, func() bool {
 		resp, err := hc.Get(back.String())
 		if err != nil {

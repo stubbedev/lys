@@ -48,6 +48,7 @@
       "accounts/credential/credentialtest",
       "accounts/internal/access",
       "accounts/oauth/oauthtest",
+      "lib/authcode",
       "lib/buspeer",
       "lib/dbustest",
       "lib/kernfs",
@@ -140,6 +141,7 @@
       "accounts/provider",
       "desktop/opener",
       "desktop/spawn",
+      "lib/authcode",
       "lib/buildinfo",
       "lib/buspeer",
       "lib/dbusx",
@@ -344,25 +346,18 @@
       "accounts/accountsapi",
       "accounts/credential",
       "accounts/provider",
-      "lib/mediatype",
-      "lib/urischeme"
+      "lib/authcode"
     ],
     "external": [
       "context",
-      "crypto/sha256",
-      "crypto/subtle",
-      "encoding/base32",
-      "encoding/base64",
       "encoding/json",
       "errors",
       "fmt",
       "io",
       "maps",
-      "net",
       "net/http",
       "net/url",
       "slices",
-      "strconv",
       "strings",
       "sync",
       "time"
@@ -370,6 +365,7 @@
     "testImports": [
       "accounts/credential/credentialtest",
       "accounts/oauth/oauthtest",
+      "lib/urischeme",
       "lib/waittest"
     ],
     "testExternal": [
@@ -383,6 +379,7 @@
       "accounts/accountsapi",
       "accounts/oauth",
       "accounts/provider",
+      "lib/authcode",
       "lib/mediatype"
     ],
     "external": [
@@ -9140,6 +9137,39 @@
       "encoding/binary",
       "slices",
       "testing"
+    ]
+  },
+  "lib/authcode": {
+    "imports": [
+      "lib/mediatype",
+      "lib/urischeme"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "crypto/subtle",
+      "encoding/base32",
+      "encoding/base64",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "maps",
+      "net",
+      "net/http",
+      "net/url",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "net/http/httptest",
+      "testing",
+      "testing/iotest"
     ]
   },
   "lib/avif": {

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/oauth"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -275,7 +276,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 // Authorize is the user on the page at authURL, and where they are sent.
 func (s *Server) Authorize(t *testing.T, authURL string) *url.URL {
 	t.Helper()
-	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: oauth.RequestTimeout}
+	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: authcode.RequestTimeout}
 	resp, err := hc.Get(authURL)
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +295,7 @@ func (s *Server) Authorize(t *testing.T, authURL string) *url.URL {
 // Visit follows redirect and is the status it was answered with.
 func Visit(t *testing.T, redirect *url.URL) int {
 	t.Helper()
-	hc := &http.Client{Timeout: oauth.RequestTimeout}
+	hc := &http.Client{Timeout: authcode.RequestTimeout}
 	resp, err := hc.Get(redirect.String())
 	if err != nil {
 		t.Fatal(err)

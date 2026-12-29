@@ -30,6 +30,7 @@ import (
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/buspeer"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -136,8 +137,8 @@ func run(programs []string) error {
 	svc := accountsbus.New(conn, accountsbus.Config{
 		Store: store,
 		Effects: oauth.Effects{
-			Keyring: client.NewKeychain(conn), HTTP: &http.Client{Timeout: oauth.RequestTimeout}, Now: time.Now, Random: rand.Reader,
-			Pages: oauth.Pages{Done: t.Get("accounts-page-done"), Refused: t.Get("accounts-page-refused"), Stale: t.Get("accounts-page-stale")},
+			Keyring: client.NewKeychain(conn), HTTP: &http.Client{Timeout: authcode.RequestTimeout}, Now: time.Now, Random: rand.Reader,
+			Pages: authcode.Pages{Done: t.Get("accounts-page-done"), Refused: t.Get("accounts-page-refused"), Stale: t.Get("accounts-page-stale")},
 		},
 		Finder: discover.Finder{Table: provider.Known, DNS: net.DefaultResolver, HTTP: http.DefaultTransport},
 		Announce: announce.Announcer{
