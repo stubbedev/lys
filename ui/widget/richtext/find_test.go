@@ -20,6 +20,12 @@ func TestFind(t *testing.T) {
 			t.Errorf("Find(%q) = %v, want %v", query, got, want)
 		}
 	}
+	for from := range d.Block(1).Find("hafen") {
+		if from != 4 {
+			t.Errorf("the first match of a block is at %d", from)
+		}
+		break
+	}
 	const all = "# Port\n\nDer **Port** und der Port.\n\n- [aaa](https://a.example)\n\n| Port | x   |\n| ---- | --- |\n| y    | z   |\n"
 	if got := d.SwapAll(d.Find("hafen"), "Port").Markdown(); got != all {
 		t.Errorf("replaced all it reads\n%s\nwant\n%s", got, all)

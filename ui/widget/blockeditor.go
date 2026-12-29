@@ -33,6 +33,7 @@ type BlockEditor struct {
 	markdown bool
 	code     CodeLook
 	spelling SpellChecker
+	sought   string
 	words    func(BlockWord) string
 	icon     func(BlockWord) Widget
 

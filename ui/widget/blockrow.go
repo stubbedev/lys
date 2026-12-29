@@ -98,6 +98,8 @@ type blockBody interface {
 	next(at, dir, x int) (int, bool)
 	// mark shows the runes from from to to selected, none where they are one.
 	mark(from, to int)
+	// found shows the runes of at to be what is sought.
+	found(at []RuneRange)
 }
 
 // blockForm is what lays a block out.
@@ -210,6 +212,7 @@ func (r *blockRow) show(c composing) {
 		r.line.AppendAligned(r.body.widget(), true, AlignStart)
 	}
 	r.body.show(b, c)
+	r.body.found(r.e.soughtIn(b, c))
 	r.SetClass(css.Heading, b.Kind.Level() > 0)
 	r.SetClass(blockQuoteClass, b.Quotes > 0)
 	r.SetClass(blockDoneClass, b.Done)
@@ -348,6 +351,8 @@ func (t *textBody) caretAt(at int) (x, top, h int)  { return t.label.caretAt(at)
 func (t *textBody) runeAt(p Point) int              { return t.label.runeNear(p) }
 func (t *textBody) rowSpan(at int) (start, end int) { return t.label.rowSpan(at) }
 func (t *textBody) mark(from, to int)               { markLabel(t.label, from, to) }
+
+func (t *textBody) found(at []RuneRange) { t.label.setFound(at) }
 
 func (t *textBody) next(at, dir, x int) (int, bool) { return t.label.runeInRow(at, dir, x) }
 
@@ -588,6 +593,9 @@ func (o *objectBody) runeAt(p Point) int {
 func (o *objectBody) rowSpan(int) (start, end int) { return 0, 1 }
 
 func (o *objectBody) next(int, int, int) (int, bool) { return 0, false }
+
+// found implements blockBody: an object has no text to seek.
+func (o *objectBody) found([]RuneRange) {}
 
 func (o *objectBody) mark(from, to int) {
 	if picked := from < to; picked != o.row.picked {

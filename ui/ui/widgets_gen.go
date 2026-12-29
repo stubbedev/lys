@@ -1267,6 +1267,18 @@ func (b *BlockEditorBuilder) PictureImage(p richtext.Picture, img image.Image) *
 	return b
 }
 
+// Sought calls (*widget.BlockEditor).SetSought.
+func (b *BlockEditorBuilder) Sought(query string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetSought(query) })
+	return b
+}
+
+// WatchSought re-applies SetSought with get's value after every update.
+func (b *BlockEditorBuilder) WatchSought(get func() string) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetSought(get()) })
+	return b
+}
+
 // Spelling calls (*widget.BlockEditor).SetSpelling.
 func (b *BlockEditorBuilder) Spelling(c widget.SpellChecker) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetSpelling(c) })

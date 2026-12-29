@@ -164,3 +164,15 @@ func (t *tableBody) mark(from, to int) {
 		markLabel(c.label, max(from, c.From)-c.From, min(to, c.To)-c.From)
 	}
 }
+
+func (t *tableBody) found(at []RuneRange) {
+	for _, c := range t.cells {
+		var in []RuneRange
+		for _, r := range at {
+			if from, to := max(r.Start, c.From), min(r.End, c.To); from < to {
+				in = append(in, RuneRange{Start: from - c.From, End: to - c.From})
+			}
+		}
+		c.label.setFound(in)
+	}
+}

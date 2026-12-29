@@ -2,6 +2,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -80,6 +81,8 @@ type RichLabel struct {
 	// selStart/selEnd bound the highlighted rune range while selOn.
 	selStart, selEnd int
 	selOn            bool
+	// found are the ranges shown to be what is sought, in order and apart.
+	found []RuneRange
 	// selectable lets a press drag a selection across the text (a
 	// readout the user copies); selAnchor is the pressed rune, selDrag
 	// whether a drag extends it.
@@ -946,6 +949,7 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 			cv.FillRect(b, hl)
 		}
 	}
+	defer l.markFound(cv)()
 	if l.wrap && l.lines != nil {
 		top, lineH, _ := l.rowStack()
 		first, last := visibleRows(cv, top, lineH, len(l.lines), lineH)
@@ -961,6 +965,63 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 		return
 	}
 	l.paintLine(cv, l.shaped, lineX, baseline, ink, css)
+}
+
+// foundWash is how much of the accent lies under a match that is not selected.
+const foundWash = 0.18
+
+// markFound fills under what was found, and returns what draws the lines about
+// it over the text: a ring round the match that is selected, a line under every
+// other.
+func (l *RichLabel) markFound(cv *render.Canvas) (lines func()) {
+	if len(l.found) == 0 {
+		return func() {}
+	}
+	th := Current()
+	line, w := th.markOver(th.Accent), th.Px(1)
+	start, end, on := l.selection()
+	var rings, under []render.Rect
+	for _, r := range l.found {
+		bands := rowBands(l.SelectionBands(r.Start, r.End))
+		if on && r == (RuneRange{Start: start, End: end}) {
+			rings = append(rings, bands...)
+			continue
+		}
+		for _, b := range bands {
+			cv.FillRect(b, scaleAlpha(th.Accent, foundWash))
+			under = append(under, render.Rect{X: b.X, Y: b.Y + b.H - w, W: b.W, H: w})
+		}
+	}
+	return func() {
+		for _, b := range under {
+			cv.FillRect(b, line)
+		}
+		for _, b := range rings {
+			cv.RoundedBorder(b, render.Corners{}, render.UniformInsets(2*w), line)
+		}
+	}
+}
+
+// rowBands is bands with those that go on from one another on a row as one.
+func rowBands(bands []render.Rect) []render.Rect {
+	out := bands[:0]
+	for _, b := range bands {
+		if n := len(out) - 1; n >= 0 && out[n].Y == b.Y {
+			out[n].W = max(out[n].X+out[n].W, b.X+b.W) - out[n].X
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// setFound shows at to be what is sought.
+func (l *RichLabel) setFound(at []RuneRange) {
+	if slices.Equal(at, l.found) {
+		return
+	}
+	l.found = at
+	l.Invalidate()
 }
 
 // paintLine draws the runs on one baseline: each its variant face, its

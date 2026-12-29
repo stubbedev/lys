@@ -6,6 +6,32 @@ import (
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
+// SetSought shows every match of query, the one that is selected apart from the
+// others, until another is set; none with an empty one.
+func (e *BlockEditor) SetSought(query string) {
+	if query == e.sought {
+		return
+	}
+	e.sought = query
+	for i := range e.places {
+		if r := e.places[i].row; r != nil {
+			r.body.found(e.soughtIn(r.place.block, e.composingIn(i)))
+		}
+	}
+}
+
+// soughtIn is where b has what is sought, nowhere while c composes text there.
+func (e *BlockEditor) soughtIn(b richtext.Block, c composing) []RuneRange {
+	if c.on() {
+		return nil
+	}
+	var at []RuneRange
+	for from, to := range b.Find(e.sought) {
+		at = append(at, RuneRange{Start: from, End: to})
+	}
+	return at
+}
+
 // Find selects where query stands next after the selection, or before it when
 // back is set, round the ends of the document, and has it in view. It returns
 // which of how many it is, from 1; no match is of 0 and leaves the selection.
