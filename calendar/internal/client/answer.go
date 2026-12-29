@@ -162,8 +162,10 @@ func (c *Client) showInvitation(inv calendarapi.Invitation, message []byte) {
 	card.SetSizeRequest(cfg.Px(popoverW), 0)
 	card.Append(at, false)
 	card.Append(a, false)
-	dismiss = c.popover(app.PopoverConfig{Anchor: c.beside(c.views.shown.draft(when)), Gravity: app.GravityRight, Content: card, Focus: a.buttons[0],
-		OnClosed: func() { c.views.shown.draft(nil) }})
+	dismiss = c.popover(app.PopoverConfig{
+		Anchor: c.beside(c.views.shown.draft(when)), Gravity: app.GravityRight, Content: card, Focus: a.buttons[0],
+		OnClosed: func() { c.views.shown.draft(nil) },
+	})
 }
 
 func (c *Client) answerMessage(message []byte, r reply) {

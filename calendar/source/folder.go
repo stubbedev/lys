@@ -15,12 +15,10 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
-
-// extension is what the files of a Folder end in, in any case.
-const extension = ".ics"
 
 // Folder is a folder of .ics files (a vdir), one for each event or todo, as
 // vdirsyncer, khal and todoman keep them.
@@ -30,7 +28,7 @@ type Folder struct{ dir string }
 func NewFolder(dir string) Folder { return Folder{dir: dir} }
 
 // IsFile reports a file that a Folder reads.
-func IsFile(name string) bool { return strings.EqualFold(filepath.Ext(name), extension) }
+func IsFile(name string) bool { return strings.EqualFold(filepath.Ext(name), ical.Extension) }
 
 // What a vdir says of itself, each a file with a line: NameFile what it is
 // called.
@@ -150,7 +148,7 @@ func (f Folder) Fetch(ctx context.Context, refs []itemsync.Ref) ([]itemsync.Item
 	return out, nil
 }
 
-func refOf(name itemsync.Name) itemsync.Ref { return itemsync.Ref(string(name) + extension) }
+func refOf(name itemsync.Name) itemsync.Ref { return itemsync.Ref(string(name) + ical.Extension) }
 
 // Find implements itemsync.Remote.
 func (f Folder) Find(ctx context.Context, name itemsync.Name) (*itemsync.Item, error) {

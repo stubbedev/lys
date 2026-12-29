@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -147,7 +148,7 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 				widget.ArrangeOwn(hs.c.Root(), windowBounds)
 				at := hs.c.views.root.Bounds()
 				d := treetest.All[*viewDrop](hs.c.Root())[0]
-				if got := d.DragEnter([]string{"image/png", tc.kind}, widget.Point{}); got != tc.kind {
+				if got := d.DragEnter([]string{mediatype.PNG, tc.kind}, widget.Point{}); got != tc.kind {
 					t.Errorf("it takes %q", got)
 				}
 				d.Drop(tc.kind, tc.data, widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
@@ -173,7 +174,7 @@ func TestACalendarIsSavedToAFile(t *testing.T) {
 	asked := hs.lastChoice(t)
 	k := f.calendars[0]
 	hs.do(func() { asked.chose(0) })
-	path := "/home/" + k.Look.Name + calendarExtension
+	path := "/home/" + k.Look.Name + ical.Extension
 	if got := string(hs.disk.held[path]); got != "all of "+string(k.ID) {
 		t.Errorf("%s has %q", path, got)
 	}

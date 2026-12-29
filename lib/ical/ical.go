@@ -20,6 +20,9 @@ import (
 // file: its first line begins its calendar.
 func Is(b []byte) bool { return contentline.Begins(b, compCalendar) }
 
+// Extension is what the names of iCalendar files end in.
+const Extension = ".ics"
+
 // Calendar is an iCalendar file: its events and todos, the zones it defines,
 // and whatever else it holds.
 type Calendar struct {

@@ -20,8 +20,12 @@ func TestTheFirstTimesThatSuitAll(t *testing.T) {
 		want   []time.Time
 	}{
 		{"nobody is busy", nil, on(21, 10, 20), until, time.Hour, []time.Time{on(21, 10, 30), on(21, 11, 30), on(21, 12, 30)}},
-		{"around what is taken", []span{{on(21, 12, 0), on(21, 13, 15)}, {on(21, 10, 0), on(21, 11, 0)}}, on(21, 10, 20), until, time.Hour,
-			[]time.Time{on(21, 11, 0), on(21, 13, 30), on(21, 14, 30)}},
+		{
+			"around what is taken",
+			[]span{{on(21, 12, 0), on(21, 13, 15)}, {on(21, 10, 0), on(21, 11, 0)}},
+			on(21, 10, 20), until, time.Hour,
+			[]time.Time{on(21, 11, 0), on(21, 13, 30), on(21, 14, 30)},
+		},
 		{"before a day of work", nil, on(21, 6, 0), until, 8 * time.Hour, []time.Time{on(21, 9, 0), on(22, 9, 0), on(23, 9, 0)}},
 		{"over the weekend", nil, on(23, 16, 30), until, time.Hour, []time.Time{on(26, 9, 0), on(26, 10, 0), on(26, 11, 0)}},
 		{"with none left", []span{{on(20, 0, 0), on(30, 0, 0)}}, on(21, 10, 0), until, time.Hour, nil},

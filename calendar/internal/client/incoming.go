@@ -24,9 +24,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// calendarExtension is what a calendar is saved with.
-const calendarExtension = ".ics"
-
 var errEmpty = errors.New("no event or todo in it")
 
 // Files is the disk that calendars are read from and saved to.
@@ -40,7 +37,7 @@ type Disk struct{}
 
 // Read implements Files. It refuses what is larger than any calendar taken in.
 func (Disk) Read(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the file the user opened
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +213,7 @@ func (c *Client) exportCalendar() {
 }
 
 func (c *Client) export(k calendarapi.Calendar) {
-	name := strings.ReplaceAll(k.Look.Name, string(filepath.Separator), "-") + calendarExtension
+	name := strings.ReplaceAll(k.Look.Name, string(filepath.Separator), "-") + ical.Extension
 	c.cfg.Host.SaveFile(locale.T().Get("calendar-export"), name, func(path string) { c.exportInto(k, path) })
 }
 
