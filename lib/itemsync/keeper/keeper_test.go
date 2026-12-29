@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,6 +22,7 @@ var (
 
 // heard are the events of a Keeper, in short.
 type heard struct {
+	mu       sync.Mutex
 	changed  int
 	stands   int
 	synced   int
@@ -28,11 +30,21 @@ type heard struct {
 	conflict []Conflict
 }
 
-func (h *heard) Changed(string)                       { h.changed++ }
-func (h *heard) Conflicted(_ string, kept []Conflict) { h.conflict = append(h.conflict, kept...) }
-func (h *heard) Stands(string)                        { h.stands++ }
-func (h *heard) Synced(string)                        { h.synced++ }
+func (h *heard) hears(what func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	what()
+}
+
+func (h *heard) Changed(string) { h.hears(func() { h.changed++ }) }
+func (h *heard) Conflicted(_ string, kept []Conflict) {
+	h.hears(func() { h.conflict = append(h.conflict, kept...) })
+}
+func (h *heard) Stands(string) { h.hears(func() { h.stands++ }) }
+func (h *heard) Synced(string) { h.hears(func() { h.synced++ }) }
 func (h *heard) Refused(_ string, changes []itemsync.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.refused = nil
 	for _, r := range changes {
 		h.refused = append(h.refused, r.ID)
