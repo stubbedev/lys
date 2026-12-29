@@ -808,6 +808,7 @@
       "lib/backoff",
       "lib/endpoint",
       "lib/mediatype",
+      "lib/retryafter",
       "lib/urischeme"
     ],
     "external": [
@@ -1364,16 +1365,19 @@
       "agents/internal/locale",
       "agents/model",
       "agents/tool",
+      "agents/tool/files",
       "ctl/op",
       "desktop/i18n",
       "lib/atomicfile",
       "lib/filemagic",
       "lib/htmlnode",
       "lib/mediatype",
-      "lib/publicnet"
+      "lib/publicnet",
+      "lib/retryafter"
     ],
     "external": [
       "bytes",
+      "cmp",
       "context",
       "encoding/json",
       "errors",
@@ -1391,6 +1395,7 @@
       "os",
       "path",
       "path/filepath",
+      "regexp",
       "slices",
       "strconv",
       "strings",
@@ -9411,6 +9416,7 @@
       "lib/fileuri",
       "lib/hexcolor",
       "lib/mediatype",
+      "lib/retryafter",
       "lib/urischeme"
     ],
     "external": [
@@ -13129,6 +13135,20 @@
     ],
     "testImports": [
       "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/retryafter": {
+    "external": [
+      "net/http",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
     ],
     "testExternal": [
       "testing"

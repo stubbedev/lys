@@ -47,6 +47,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/mediatype",
 		"lib/portalrequest",
 		"lib/recentfiles",
+		"lib/retryafter",
 		"lib/shellbus",
 		"lib/sshagent",
 		"lib/systemd1",

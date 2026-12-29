@@ -207,7 +207,7 @@ func (s *search) file(path string) error {
 		if !s.pattern.Match(lines.Bytes()) {
 			continue
 		}
-		line := shorten(strings.TrimRight(strings.ToValidUTF8(lines.Text(), string(utf8.RuneError)), "\r"), maxHitLine)
+		line := Shorten(strings.TrimRight(strings.ToValidUTF8(lines.Text(), string(utf8.RuneError)), "\r"), maxHitLine)
 		if err := s.hit(fmt.Sprintf("%s:%d: %s", name, n, line)); err != nil {
 			return err
 		}

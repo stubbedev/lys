@@ -8,9 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
-	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/retryafter"
 )
 
 // What a server refuses a request for. A *StatusError is one of them by
@@ -108,26 +108,9 @@ func statusError(resp *http.Response) error {
 // Refusal is an answer of the status code, with a header and a body, that
 // refuses the request method made of u.
 func Refusal(method string, u *url.URL, code int, header http.Header, body []byte) *StatusError {
-	e := &StatusError{Method: method, URL: u, Code: code, Wait: retryAfter(header), Body: body}
+	e := &StatusError{Method: method, URL: u, Code: code, Wait: retryafter.In(header), Body: body}
 	if failed, err := Decode(bytes.NewReader(body), ElemError); err == nil {
 		e.Condition = condition(failed)
 	}
 	return e
-}
-
-// retryAfter reads Retry-After, a date in it by the server's own clock.
-func retryAfter(h http.Header) time.Duration {
-	value := strings.TrimSpace(h.Get("Retry-After"))
-	if seconds, err := strconv.ParseUint(value, 10, 31); err == nil {
-		return time.Duration(seconds) * time.Second
-	}
-	until, err := http.ParseTime(value)
-	if err != nil {
-		return 0
-	}
-	now, err := http.ParseTime(h.Get("Date"))
-	if err != nil {
-		return 0
-	}
-	return max(0, until.Sub(now))
 }

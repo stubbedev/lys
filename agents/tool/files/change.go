@@ -285,7 +285,7 @@ func (e replacement) apply(text string, known bool) (next, note string, err erro
 // and gives the new text the indentation of the file.
 func (e replacement) reindent(text string) (next, note string, err error) {
 	lines := strings.SplitAfter(text, lineEnd)
-	old := splitLines(strings.ReplaceAll(e.Old, windowsEnd, lineEnd))
+	old := Lines(strings.ReplaceAll(e.Old, windowsEnd, lineEnd))
 	at, found := 0, 0
 	for i := 0; i+len(old) <= len(lines); i++ {
 		if sameLines(lines[i:i+len(old)], old) {
@@ -374,7 +374,7 @@ func notThere(lines, old []string) error {
 	if best == 0 {
 		return errors.New("the text is not in the file, and nothing in it is like it")
 	}
-	return fmt.Errorf("the text is not in the file; most like it is\n%s", section(strings.Join(lines, ""), at, span))
+	return fmt.Errorf("the text is not in the file; most like it is\n%s", Section(strings.Join(lines, ""), at, span))
 }
 
 // Change is a file that another tool changes: what it held when the change

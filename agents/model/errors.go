@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/stubbedev/lys/lib/retryafter"
 )
 
 var (
@@ -123,8 +125,8 @@ func adviceIn(h http.Header) advice {
 	}
 	if ms, err := strconv.ParseInt(h.Get("retry-after-ms"), 10, 64); err == nil {
 		a.after = time.Duration(ms) * time.Millisecond
-	} else if s, err := strconv.ParseInt(h.Get("Retry-After"), 10, 64); err == nil {
-		a.after = time.Duration(s) * time.Second
+	} else {
+		a.after = retryafter.In(h)
 	}
 	if a.after < 0 || a.after > maxRetryAfter {
 		a.after = 0

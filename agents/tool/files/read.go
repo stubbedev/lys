@@ -85,7 +85,7 @@ func (f files) look(ctx context.Context, path string, args readArgs) (tool.Outpu
 	if err := f.place.Host.SetSeen(ctx, path, checkpoint.Digest(data)); err != nil {
 		return tool.Output{}, err
 	}
-	return tool.Output{Text: section(string(data), args.Offset, args.Limit)}, nil
+	return tool.Output{Text: Section(string(data), args.Offset, args.Limit)}, nil
 }
 
 // load reads a regular file whole.
@@ -135,19 +135,19 @@ func (f files) picture(path, kind string, data []byte) (tool.Output, error) {
 	return tool.Output{Text: "The picture " + f.shown(path) + ":", Files: []agentsapi.File{file}}, nil
 }
 
-// section is the lines of text from offset on, numbered.
-func section(text string, offset, limit int) string {
-	lines := splitLines(text)
+// Section is the lines of text from offset on, numbered.
+func Section(text string, offset, limit int) string {
+	lines := Lines(text)
 	if len(lines) == 0 {
 		return "The file is empty."
 	}
 	if offset >= len(lines) {
-		return fmt.Sprintf("The file has only %s.", count(len(lines), "line"))
+		return fmt.Sprintf("It has only %s.", count(len(lines), "line"))
 	}
 	var out strings.Builder
 	at := offset
 	for ; at < min(len(lines), offset+limit) && out.Len() < maxSection; at++ {
-		fmt.Fprintf(&out, "%6d\t%s\n", at+1, shorten(strings.TrimSuffix(lines[at], "\r"), maxLine))
+		fmt.Fprintf(&out, "%6d\t%s\n", at+1, Shorten(strings.TrimSuffix(lines[at], "\r"), maxLine))
 	}
 	if rest := len(lines) - at; rest > 0 {
 		fmt.Fprintf(&out, "\n[%s more; go on with offset %d.]", count(rest, "line"), at)
@@ -155,16 +155,16 @@ func section(text string, offset, limit int) string {
 	return out.String()
 }
 
-// splitLines is the lines of text without their ends.
-func splitLines(text string) []string {
+// Lines is the lines of text without their ends.
+func Lines(text string) []string {
 	if text == "" {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
-// shorten cuts a line to most characters.
-func shorten(line string, most int) string {
+// Shorten cuts a line to most characters.
+func Shorten(line string, most int) string {
 	if utf8.RuneCountInString(line) <= most {
 		return line
 	}

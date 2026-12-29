@@ -3,6 +3,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,12 +30,14 @@ import (
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
+	"github.com/stubbedev/lys/lib/retryafter"
 )
 
 const (
@@ -54,7 +58,18 @@ const (
 	maxURL       = 8 << 10
 	maxRedirects = 5
 	patience     = time.Minute
-	connecting   = 15 * time.Second
+	// maxWait is how long a host that refuses for now is waited for before it
+	// is asked once more, and shortWait how long when it does not say.
+	maxWait   = 20 * time.Second
+	shortWait = 2 * time.Second
+	// maxFound is how many lines with what was looked for are shown, each with
+	// contextual lines before and after it and at most maxLine characters long.
+	maxFound   = 60
+	contextual = 2
+	maxLine    = 500
+	// usualLines is how many lines are shown from an offset on.
+	usualLines = 200
+	connecting = 15 * time.Second
 )
 
 // Dial connects to what allow does not keep off, by the address that a name
@@ -89,6 +104,9 @@ const (
 type fetchArgs struct {
 	URL    string `json:"url" doc:"The http or https address."`
 	Format format `json:"format,omitempty" enum:"markdown,text,html" doc:"What a page is turned into; markdown unless given."`
+	Offset int    `json:"offset,omitempty" doc:"How many lines of the page to skip."`
+	Limit  int    `json:"limit,omitempty" doc:"How many lines to show; 200 with an offset, and else the beginning."`
+	Find   string `json:"find,omitempty" doc:"A regular expression. Only the lines that match are shown, with those around them. Use it when you know what you look for on a long page."`
 	Local  bool   `json:"local,omitempty" doc:"The host is on the user's own machine or network. The user is asked each time."`
 }
 
@@ -108,6 +126,10 @@ func (w web) fetch() tool.Tool {
 		if args.Format != asMarkdown && args.Format != asText && args.Format != asHTML {
 			return tool.Plan{}, fmt.Errorf("unknown format %q", args.Format)
 		}
+		shows, err := args.shows()
+		if err != nil {
+			return tool.Plan{}, err
+		}
 		message := "agents-fetch"
 		local := args.Local || isLocal(at.Hostname())
 		if local {
@@ -119,17 +141,79 @@ func (w web) fetch() tool.Tool {
 			Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 				ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("%s did not answer in %v", at.Host, patience))
 				defer cancel()
-				got, err := w.get(ctx, at, local)
+				got, err := w.page(ctx, at, local)
 				if err != nil && ctx.Err() != nil {
 					err = context.Cause(ctx)
 				}
 				if err != nil {
 					return tool.Output{}, err
 				}
-				return w.output(got, args.Format)
+				return w.output(got, args.Format, shows)
 			},
 		}, nil
 	})
+}
+
+// view is what is shown of a text, nil for its beginning.
+type view func(text string) string
+
+func (a fetchArgs) shows() (view, error) {
+	if a.Offset < 0 || a.Limit < 0 {
+		return nil, errors.New("offset and limit are not negative")
+	}
+	limit := cmp.Or(a.Limit, usualLines)
+	if a.Find == "" {
+		if a.Offset == 0 && a.Limit == 0 {
+			return nil, nil
+		}
+		return func(text string) string { return files.Section(text, a.Offset, limit) }, nil
+	}
+	pattern, err := regexp.Compile(a.Find)
+	if err != nil {
+		return nil, fmt.Errorf("find is no regular expression: %w", err)
+	}
+	return func(text string) string {
+		return found(text, pattern, a.Offset, min(cmp.Or(a.Limit, maxFound), maxFound))
+	}, nil
+}
+
+// found are the lines of text that pattern matches, at most limit of them
+// after offset lines, with those around them.
+func found(text string, pattern *regexp.Regexp, offset, limit int) string {
+	lines := files.Lines(text)
+	var out strings.Builder
+	hits, shown := 0, offset
+	for at := offset; at < len(lines); at++ {
+		if !pattern.MatchString(lines[at]) {
+			continue
+		}
+		if hits == limit {
+			fmt.Fprintf(&out, "\n[More lines match; go on with offset %d.]", at)
+			break
+		}
+		hits++
+		from := max(shown, at-contextual)
+		if from > shown && out.Len() > 0 {
+			out.WriteString("--\n")
+		}
+		for shown = from; shown <= min(at+contextual, len(lines)-1); shown++ {
+			fmt.Fprintf(&out, "%6d\t%s\n", shown+1, cropped(lines[shown], pattern))
+		}
+	}
+	if hits == 0 {
+		return fmt.Sprintf("None of its %d lines from offset %d on matches.", max(0, len(lines)-offset), offset)
+	}
+	return out.String()
+}
+
+// cropped is a line that is not too long, with what pattern matches in it.
+func cropped(line string, pattern *regexp.Regexp) string {
+	at := pattern.FindStringIndex(line)
+	if at == nil || utf8.RuneCountInString(line[:at[1]]) <= maxLine {
+		return files.Shorten(line, maxLine)
+	}
+	before := []rune(line[:at[0]])
+	return "…" + files.Shorten(string(before[max(0, len(before)-maxLine/2):])+line[at[0]:], maxLine)
 }
 
 func isWeb(u *url.URL) bool {
@@ -222,7 +306,60 @@ func (e errElsewhere) Error() string {
 	return fmt.Sprintf("it redirects to %s, which was not fetched; fetch that address if it is what you want", e.to)
 }
 
-func (w web) get(ctx context.Context, at *url.URL, local bool) (answer, error) {
+// refusal is an answer that is none.
+type refusal struct {
+	host, status, text string
+	code               int
+	// wait is how long the host asks to be left alone, 0 when it does not say.
+	wait time.Duration
+}
+
+func (r *refusal) Error() string {
+	said := fmt.Sprintf("%s answered %s", r.host, r.status)
+	if r.passes() && r.wait > maxWait {
+		said += fmt.Sprintf(" and asks to be left alone for %v", r.wait)
+	}
+	return strings.TrimSpace(said + "\n" + r.text)
+}
+
+// passes reports a refusal because too much was asked.
+func (r *refusal) passes() bool {
+	return r.code == http.StatusTooManyRequests || r.code == http.StatusServiceUnavailable
+}
+
+// page gets what is at an address that the user was asked about.
+func (w web) page(ctx context.Context, at *url.URL, local bool) (answer, error) {
+	return w.get(ctx, local, func(ctx context.Context) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, at.String(), nil)
+		if err == nil {
+			req.Header.Set("Accept", "text/markdown, text/html;q=0.9, */*;q=0.8")
+		}
+		return req, err
+	})
+}
+
+// get sends what ask makes, and once more after a refusal that passes.
+func (w web) get(ctx context.Context, local bool, ask func(ctx context.Context) (*http.Request, error)) (answer, error) {
+	got, err := w.once(ctx, local, ask)
+	refused, ok := errors.AsType[*refusal](err)
+	if !ok || !refused.passes() || refused.wait > maxWait {
+		return got, err
+	}
+	select {
+	case <-time.After(cmp.Or(refused.wait, shortWait)):
+		return w.once(ctx, local, ask)
+	case <-ctx.Done():
+		return answer{}, context.Cause(ctx)
+	}
+}
+
+func (w web) once(ctx context.Context, local bool, ask func(ctx context.Context) (*http.Request, error)) (answer, error) {
+	req, err := ask(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	at := req.URL
+	req.Header.Set("User-Agent", agentsapi.Program)
 	allow := publicnet.Public
 	if local {
 		allow = anywhere
@@ -242,12 +379,6 @@ func (w web) get(ctx context.Context, at *url.URL, local bool) (answer, error) {
 		}
 		return nil
 	}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at.String(), nil)
-	if err != nil {
-		return answer{}, err
-	}
-	req.Header.Set("User-Agent", agentsapi.Program)
-	req.Header.Set("Accept", "text/markdown, text/html;q=0.9, */*;q=0.8")
 	resp, err := client.Do(req)
 	if err != nil {
 		if elsewhere, ok := errors.AsType[errElsewhere](err); ok {
@@ -269,7 +400,7 @@ func (w web) get(ctx context.Context, at *url.URL, local bool) (answer, error) {
 	got := answer{at: resp.Request.URL, kind: resp.Header.Get("Content-Type"), data: data}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		text, _ := got.text(asText)
-		return answer{}, fmt.Errorf("%s answered %s\n%s", at.Host, resp.Status, start(text, maxRefusal))
+		return answer{}, &refusal{host: at.Host, status: resp.Status, text: start(text, maxRefusal), code: resp.StatusCode, wait: retryafter.In(resp.Header)}
 	}
 	return got, nil
 }
@@ -313,7 +444,7 @@ func (a answer) text(as format) (string, bool) {
 	return string(data), true
 }
 
-func (w web) output(got answer, as format) (tool.Output, error) {
+func (w web) output(got answer, as format, shows view) (tool.Output, error) {
 	name := path.Base(got.at.Path)
 	if kind, ok := filemagic.Picture(got.data); ok {
 		file := agentsapi.File{Name: name, MIME: kind, Data: got.data}
@@ -328,6 +459,8 @@ func (w web) output(got answer, as format) (tool.Output, error) {
 		return w.keep(got, name, http.DetectContentType(got.data))
 	case strings.TrimSpace(text) == "":
 		return tool.Output{Text: got.at.String() + " holds no text. It may be a page that is made by a program in the browser."}, nil
+	case shows != nil:
+		return tool.Output{Text: shows(text)}, nil
 	case len(text) <= maxShown:
 		return tool.Output{Text: text}, nil
 	}
@@ -337,7 +470,7 @@ func (w web) output(got answer, as format) (tool.Output, error) {
 	}
 	shown := start(text, shownOfLong)
 	return tool.Output{
-		Text:   fmt.Sprintf("%s\n\n[These are the first %d of %d bytes. The whole of it is in %s.]", shown, len(shown), len(text), file),
+		Text:   fmt.Sprintf("%s\n\n[These are the first %d of %d bytes. The whole of it is in %s; read that, or fetch with find.]", shown, len(shown), len(text), file),
 		Detail: agentsapi.Detail{Spilled: file},
 	}, nil
 }

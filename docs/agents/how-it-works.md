@@ -50,6 +50,9 @@ was looked up and again for each redirect: one of this machine or of a private
 network is reached only when the model asks for it as such, and then you are asked
 every time. A redirect to another host is not followed; the model is told of it. A
 page may hold 8 MiB. The model gets it as Markdown, and a long one is put in a file.
+It may ask for some lines alone, or for those that match an expression. A host that
+refuses because it is asked too much is asked once more, after the time it names if that is
+at most 20 seconds.
 
 ## Language servers
 

@@ -12,11 +12,13 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
+	"github.com/stubbedev/lys/lib/retryafter"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -291,6 +293,81 @@ func TestWhatFails(t *testing.T) {
 	}
 	if _, err := b.fetch(fetchArgs{URL: "http://page.example/gone"}); err == nil || !strings.HasPrefix(err.Error(), "page.example answered 404 Not Found\nnot here long") || len(err.Error()) > maxRefusal+100 {
 		t.Errorf("a page that is gone: %v", err)
+	}
+}
+
+func TestAPartOfAPage(t *testing.T) {
+	var lines []string
+	for n := range 300 {
+		lines = append(lines, fmt.Sprint("line ", n+1))
+	}
+	lines[9] = strings.Repeat("a", 2*maxLine) + " needle " + strings.Repeat("b", 2*maxLine)
+	many := strings.Repeat("hit\n", maxFound+5)
+	for name, tc := range map[string]struct {
+		body string
+		args fetchArgs
+		// want are its first and last words.
+		first, last string
+	}{
+		"from an offset":       {strings.Join(lines, "\n"), fetchArgs{Offset: 20}, "    21\tline 21\n", "[80 lines more; go on with offset 220.]"},
+		"a few":                {strings.Join(lines, "\n"), fetchArgs{Offset: 20, Limit: 2}, "    21\tline 21\n    22\tline 22\n", "offset 22.]"},
+		"the first few":        {strings.Join(lines, "\n"), fetchArgs{Limit: 1}, "     1\tline 1\n", "offset 1.]"},
+		"past the end":         {"a\nb", fetchArgs{Offset: 5}, "It has only 2 lines.", ""},
+		"what matches":         {strings.Join(lines, "\n"), fetchArgs{Find: "^line (2|299)$"}, "     1\tline 1\n     2\tline 2\n     3\tline 3\n     4\tline 4\n--\n   297\tline 297\n", "   300\tline 300\n"},
+		"matches beside":       {"x1\nx2\n3\n4", fetchArgs{Find: "x"}, "     1\tx1\n     2\tx2\n     3\t3\n     4\t4\n", ""},
+		"matches past there":   {strings.Join(lines, "\n"), fetchArgs{Find: "line 2$|line 50", Offset: 5}, "    48\tline 48\n", "    52\tline 52\n"},
+		"nothing that matches": {"a\nb", fetchArgs{Find: "c"}, "None of its 2 lines from offset 0 on matches.", ""},
+		"too many matches":     {many, fetchArgs{Find: "hit"}, "     1\thit\n", "[More lines match; go on with offset 60.]"},
+	} {
+		b := open(t, false, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, tc.body) })
+		tc.args.URL = "http://page.example"
+		if out, err := b.fetch(tc.args); err != nil || !strings.HasPrefix(out.Text, tc.first) || !strings.HasSuffix(out.Text, tc.last) {
+			t.Errorf("%s gives %.200q, %v", name, out.Text, err)
+		}
+	}
+	b := open(t, false, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, strings.Join(lines, "\n")) })
+	if out, err := b.fetch(fetchArgs{URL: "http://page.example", Find: "needle"}); err != nil || !strings.Contains(out.Text, " needle ") || len(out.Text) > 2*maxLine {
+		t.Errorf("a long line gives %.200q, %v", out.Text, err)
+	}
+	for _, args := range []fetchArgs{{Offset: -1}, {Limit: -1}, {Find: "("}} {
+		args.URL = "http://page.example"
+		if _, err := b.plan(args); err == nil {
+			t.Errorf("%+v is taken", args)
+		}
+	}
+}
+
+func TestARefusalThatPassesIsAskedOnceMore(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status, times int
+		after, want   string
+		asked         int
+		took          time.Duration
+	}{
+		"too much, once":     {http.StatusTooManyRequests, 1, "", "here", 2, shortWait},
+		"too much, for long": {http.StatusTooManyRequests, 9, "3", "answered 429", 2, 3 * time.Second},
+		"too long a wait":    {http.StatusServiceUnavailable, 1, "3600", "asks to be left alone for 1h0m0s", 1, 0},
+		"another refusal":    {http.StatusForbidden, 1, "1", "answered 403", 1, 0},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			asked, began := 0, time.Now()
+			b := open(t, false, func(w http.ResponseWriter, _ *http.Request) {
+				if asked++; asked <= tc.times {
+					w.Header().Set(retryafter.Header, tc.after)
+					w.WriteHeader(tc.status)
+					return
+				}
+				fmt.Fprint(w, "here")
+			})
+			out, err := b.fetch(fetchArgs{URL: "http://page.example"})
+			got := out.Text
+			if err != nil {
+				got = err.Error()
+			}
+			if !strings.Contains(got, tc.want) || (err == nil) != (tc.want == "here") || asked != tc.asked || time.Since(began) != tc.took {
+				t.Errorf("%s: %q after %d times in %v", name, got, asked, time.Since(began))
+			}
+		})
 	}
 }
 
