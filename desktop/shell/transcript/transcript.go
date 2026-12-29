@@ -19,7 +19,7 @@ import (
 const (
 	// pictureH is the tallest a picture in a message shows, in logical pixels
 	// at scale 1.
-	pictureH = 320
+	pictureH = 240
 	// PictureHeld is how many times its shown size a picture is held at most,
 	// for a dense output.
 	PictureHeld = 2

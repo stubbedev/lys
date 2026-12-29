@@ -56,6 +56,10 @@ func resolvePictures(blocks []uidoc.Block, load func(destination string) (image.
 		case uidoc.Picture:
 			b.Image, b.Size = load(b.Destination)
 			blocks[i] = b
+		case uidoc.Gallery:
+			for k, one := range b.Pictures {
+				b.Pictures[k].Image, b.Pictures[k].Size = load(one.Destination)
+			}
 		case uidoc.Quote:
 			resolvePictures(b.Blocks, load)
 		case uidoc.List:
