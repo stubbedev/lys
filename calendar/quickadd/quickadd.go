@@ -241,9 +241,13 @@ func tokens(text string) []token {
 	return out
 }
 
-// Read reads text, written at now, in now's zone.
-func (r Reader) Read(text string, now time.Time) Entry {
-	p := parser{Reader: r, now: now, text: tokens(text)}
+// Read reads text, written at now, in now's zone. A time without a day is the
+// next one it will be.
+func (r Reader) Read(text string, now time.Time) Entry { return r.ReadOn(text, now, now) }
+
+// ReadOn is Read of what was begun on a day, which a time without one is of.
+func (r Reader) ReadOn(text string, now, begun time.Time) Entry {
+	p := parser{Reader: r, now: now, begun: dateOf(begun, 0), text: tokens(text)}
 	p.taken = make([]bool, len(p.text))
 	for i := 0; i < len(p.text); {
 		n := p.expression(i)
@@ -291,7 +295,9 @@ type hour struct {
 // parser is one reading of a text.
 type parser struct {
 	Reader
-	now   time.Time
+	now time.Time
+	// begun is the day of what no day is said of.
+	begun time.Time
 	text  []token
 	taken []bool
 
@@ -1109,20 +1115,18 @@ func (p *parser) settle() {
 		}
 	}
 	passed := p.start.stated && !p.onDay(p.today(), p.start).After(p.now)
+	from := p.begun
+	if from.Equal(p.today()) && passed {
+		from = dateOf(from, 1)
+	}
 	switch {
 	case p.day.IsZero() && p.rule != nil && len(p.rule.ByDay) > 0:
-		p.day = p.today()
-		if passed {
-			p.day = dateOf(p.day, 1)
-		}
+		p.day = from
 		for !slices.ContainsFunc(p.rule.ByDay, func(d ical.WeekdayNum) bool { return d.Day == p.day.Weekday() }) {
 			p.day = dateOf(p.day, 1)
 		}
 	case p.day.IsZero() && (p.start.stated || p.rule != nil) && p.moment.IsZero():
-		p.day = p.today()
-		if passed {
-			p.day = dateOf(p.day, 1)
-		}
+		p.day = from
 	case p.byWeekday && p.day.Equal(p.today()) && (passed || !p.start.stated):
 		p.day = dateOf(p.day, 7)
 		if !p.lastDay.IsZero() {

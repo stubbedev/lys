@@ -199,6 +199,28 @@ func TestAnEntryIsReadInEachLanguage(t *testing.T) {
 	}
 }
 
+func TestATimeWithoutADayIsOfTheDayItWasBegunOn(t *testing.T) {
+	z := zone(t)
+	now := time.Date(2026, 6, 2, 10, 0, 0, 0, z)
+	for _, c := range []struct {
+		text  string
+		begun int
+		want  string
+	}{
+		{"x 9:00", 2, "x 0603T0900"},
+		{"x 9:00", 5, "x 0605T0900"},
+		{"x 9:00", 1, "x 0601T0900"},
+		{"x tomorrow 9:00", 5, "x 0603T0900"},
+		{"x every monday 9:00", 5, "x 0608T0900 *WEEKLY;BYDAY=MO"},
+		{"x every day", 5, "x 0605 *DAILY"},
+		{"x", 5, "x"},
+	} {
+		if got := written(For("en").ReadOn(c.text, now, time.Date(2026, 6, c.begun, 17, 0, 0, 0, z)), z); got != c.want {
+			t.Errorf("%q begun on %d June is %s, want %s", c.text, c.begun, got, c.want)
+		}
+	}
+}
+
 func TestMarksAreOfEveryLanguage(t *testing.T) {
 	now := time.Date(2026, 6, 2, 10, 0, 0, 0, zone(t))
 	for text, want := range map[string]int64{"milk !!!": 1, "milk !!": 5, "! milk": 9, "milk!": 0} {
