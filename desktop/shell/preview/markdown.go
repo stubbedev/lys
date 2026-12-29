@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
+	"github.com/stubbedev/lys/lib/frontmatter"
 	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
@@ -63,7 +64,7 @@ func markdownBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []strin
 	if cut {
 		src = src[:strings.LastIndexByte(src, '\n')+1]
 	}
-	if yaml, rest, ok := frontMatter(src); ok {
+	if yaml, rest, ok := frontmatter.Cut(src); ok {
 		blocks = append(blocks, uidoc.Code{Text: yaml, Language: "yaml"})
 		src = rest
 	}
@@ -83,26 +84,6 @@ func bodyBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []string) {
 		blocks = m.appendBlock(blocks, n)
 	}
 	return blocks, m.unknown
-}
-
-// frontMatter splits a leading block of YAML front matter, a line of
-// "---" to the next of "---" or "...", from the Markdown after it.
-func frontMatter(text string) (yaml, rest string, ok bool) {
-	first, body, found := strings.Cut(text, "\n")
-	if !found || strings.TrimRight(first, " \t\r") != "---" {
-		return "", text, false
-	}
-	for at := 0; at < len(body); {
-		line, next := body[at:], len(body)
-		if i := strings.IndexByte(line, '\n'); i >= 0 {
-			line, next = line[:i], at+i+1
-		}
-		if l := strings.TrimRight(line, " \t\r"); l == "---" || l == "..." {
-			return body[:at], body[next:], true
-		}
-		at = next
-	}
-	return "", text, false
 }
 
 // closedBlock reports whether n, the last block of src, a text cut at a

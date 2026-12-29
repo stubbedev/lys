@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html/atom"
+
+	"github.com/stubbedev/lys/lib/frontmatter"
 )
 
 // written is how the Markdown a block was read from writes it.
@@ -211,20 +213,16 @@ func (r *reader) addTo(b Block, start, end int) *written {
 	return w
 }
 
-var metadata = regexp.MustCompile(`^[\w-]+:`)
-
 // frontMatter reads the settings some files start with, between two rules.
 func (r *reader) frontMatter() {
-	if len(r.lines) < 3 || r.cursor(0).s != "---" || !metadata.MatchString(r.cursor(1).s) {
+	_, rest, ok := frontmatter.Cut(r.src)
+	if !ok {
 		return
 	}
-	for i := 2; i < len(r.lines); i++ {
-		if s := r.cursor(i).s; s == "---" || s == "..." {
-			r.add(bareBlock(Source, r.inner(0, i, 0)), 0, i)
-			r.next = i + 1
-			return
-		}
+	for end := len(r.src) - len(rest); r.next < len(r.lines) && r.lines[r.next][0] < end; {
+		r.next++
 	}
+	r.add(bareBlock(Source, r.inner(0, r.next-1, 0)), 0, r.next-1)
 }
 
 // inner are the texts of lines from through to, each past what the block
