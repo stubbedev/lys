@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -245,6 +246,9 @@ func distInputs(tree fs.FS, cfg Config) (map[string][]string, error) {
 var (
 	debianDepends   = regexp.MustCompile(`(?m)^Depends:.*(?:\n .*)*`)
 	debianComponent = regexp.MustCompile(`(?m)^ lys-([a-z]+)`)
+	// debianRequired are the fields packaging::build builds no package
+	// without.
+	debianRequired = []string{"Rules-Requires-Root", "Package", "Architecture"}
 )
 
 // packageDependencies is, for each packaged component, the components in
@@ -262,6 +266,11 @@ func packageDependencies(tree fs.FS, cfg Config) (map[string][]string, error) {
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s is packaged, but its Debian control does not read: %w", name, err))
 			continue
+		}
+		for _, field := range debianRequired {
+			if !bytes.Contains(data, []byte("\n"+field+": ")) {
+				errs = append(errs, fmt.Errorf("%s sets no %s", control, field))
+			}
 		}
 		for _, match := range debianComponent.FindAllSubmatch(debianDepends.Find(data), -1) {
 			dependency := string(match[1])

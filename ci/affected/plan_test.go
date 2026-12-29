@@ -1288,11 +1288,12 @@ func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *t
 }
 
 func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
+	const source = "Source: lys\nRules-Requires-Root: no\n\n"
 	root := writeTree(map[string]string{
-		"a/packaging/debian/control.in": "Package: lys-a\nDepends:\n ${misc:Depends},\n lys-b (= @VERSION@)\nRecommends:\n lys-c\n",
-		"b/packaging/debian/control.in": "Package: lys-b\nDepends:\n lys-f\nDescription: no\n lys-c\n",
-		"f/packaging/debian/control.in": "Package: lys-f\n",
-		"c/packaging/debian/control.in": "Package: lys-c\nDepends: ${misc:Depends}\n",
+		"a/packaging/debian/control.in": source + "Package: lys-a\nArchitecture: amd64\nDepends:\n ${misc:Depends},\n lys-b (= @VERSION@)\nRecommends:\n lys-c\n",
+		"b/packaging/debian/control.in": source + "Package: lys-b\nArchitecture: amd64\nDepends:\n lys-f\nDescription: no\n lys-c\n",
+		"f/packaging/debian/control.in": source + "Package: lys-f\nArchitecture: amd64\n",
+		"c/packaging/debian/control.in": source + "Package: lys-c\nArchitecture: amd64\nDepends: ${misc:Depends}\n",
 	})
 	cfg := Config{
 		Components:    map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "d": {}, "f": {Package: true}},
@@ -1320,6 +1321,16 @@ func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
 	cfg.Components["e"] = Component{Package: true}
 	_, err = packageDependencies(root, cfg)
 	wantErrors(t, err, []string{"a/packaging/debian/control.in depends on lys-b, which no packaged component builds", "e is packaged, but its Debian control does not read"})
+}
+
+func TestADebianControlWithoutWhatAPackageNeedsIsAnError(t *testing.T) {
+	root := writeTree(map[string]string{"a/packaging/debian/control.in": "Source: lys-a\nBuild-Depends:\n lys-a\nDescription: a\n"})
+	_, err := packageDependencies(root, Config{Components: map[string]Component{"a": {Package: true}}})
+	wantErrors(t, err, []string{
+		"a/packaging/debian/control.in sets no Rules-Requires-Root",
+		"a/packaging/debian/control.in sets no Package",
+		"a/packaging/debian/control.in sets no Architecture",
+	})
 }
 
 func TestTheShellIsPackagedAgainForAChangeToLysctlsPackage(t *testing.T) {
