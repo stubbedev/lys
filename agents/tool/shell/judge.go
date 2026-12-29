@@ -29,9 +29,10 @@ var opaque = strings.Fields("env sudo doas su xargs sh bash dash zsh fish ksh bu
 
 // place is where a command runs.
 type place struct {
-	root, dir string
-	path      string
-	trusted   bool
+	files.Bounds
+	dir     string
+	path    string
+	trusted bool
 }
 
 // unclear asks about a command each time, as nothing can be allowed for good
@@ -123,7 +124,7 @@ func (at place) redirections(p simple) ([]tool.Claim, bool) {
 		if !ok {
 			return nil, false
 		}
-		claims = append(claims, files.ReadClaim(path))
+		claims = append(claims, at.ReadClaim(path))
 	}
 	for _, w := range p.writes {
 		if w.text == nowhere {
@@ -133,7 +134,7 @@ func (at place) redirections(p simple) ([]tool.Claim, bool) {
 		if !ok {
 			return nil, false
 		}
-		claims = append(claims, files.WriteClaim(at.root, path))
+		claims = append(claims, at.WriteClaim(path))
 	}
 	return claims, true
 }
@@ -152,10 +153,14 @@ func (at place) program(words []word) (tool.Claim, bool) {
 	claim := tool.Claim{Effect: op.Destructive}
 	if !strings.Contains(name, "/") && at.system(name) {
 		if rule, reads, ok := at.reads(name, args); ok {
-			return tool.Claim{Rule: rule, Effect: files.ReadEffect(reads...), Files: op.Files{Reads: reads}}, true
+			return tool.Claim{Rule: rule, Effect: at.ReadEffect(reads...), Files: op.Files{Reads: reads}}, true
 		}
-		if rule, ok := offered(words); ok {
+		if w, ok := writers[name]; ok {
+			return at.writes(w, name, args), true
+		}
+		if rule, ok := offered(words); ok && files.Within(at.Root, at.dir) && !files.InGit(at.dir) {
 			claim.Rule = rule
+			claim.EachTime = at.ReadEffect(at.existing(args)...) != op.Read
 		}
 	}
 	for _, path := range at.existing(args) {
@@ -181,7 +186,7 @@ func (at place) system(name string) bool {
 			continue
 		}
 		real, err := filepath.EvalSymlinks(path)
-		return err == nil && !files.Within(at.root, path) && !files.Within(at.root, real)
+		return err == nil && !files.Within(at.Root, path) && !files.Within(at.Root, real)
 	}
 	return true
 }
@@ -192,7 +197,7 @@ func (at place) reads(name string, args []word) (string, []string, bool) {
 	r, ok := readers[name]
 	rule := ruleOf(name)
 	if name == git {
-		if args = withoutLeads(name, args); len(args) == 0 || !at.trusted || !files.Within(at.root, at.dir) {
+		if args = withoutLeads(name, args); len(args) == 0 || !at.trusted || !files.Within(at.Root, at.dir) {
 			return "", nil, false
 		}
 		r, ok = gitReaders[args[0].text]

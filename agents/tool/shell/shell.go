@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -33,9 +34,9 @@ const (
 )
 
 // Kit makes the tools; now is the clock that jobs are dated by.
-func Kit(now func() time.Time) tool.Kit {
+func Kit(env xdg.Env, now func() time.Time) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &shell{place: place, now: now, state: state{dir: place.Root, env: place.Environ}}
+		s := &shell{place: place, bounds: files.NewBounds(place, env), now: now, state: state{dir: place.Root, env: place.Environ}}
 		return tool.Set{Tools: []tool.Tool{s.command(), s.jobsTool()}, Jobs: []tool.Jobs{s}, Closers: []io.Closer{s}}, nil
 	}
 }
@@ -51,8 +52,9 @@ type job struct {
 }
 
 type shell struct {
-	place tool.Place
-	now   func() time.Time
+	place  tool.Place
+	bounds files.Bounds
+	now    func() time.Time
 
 	mu     sync.Mutex
 	state  state
@@ -104,7 +106,7 @@ func (s *shell) command() tool.Tool {
 		if from.dir != s.place.Root {
 			action = locale.Text("agents-run-in", command, i18n.Str("dir", files.Shown(s.place.Root, from.dir)))
 		}
-		claims := judge(args.Command, place{root: s.place.Root, dir: from.dir, path: variable(from.env, "PATH"), trusted: s.place.Trusted()})
+		claims := judge(args.Command, place{Bounds: s.bounds, dir: from.dir, path: variable(from.env, "PATH"), trusted: s.place.Trusted()})
 		return tool.Plan{Action: action, Claims: claims, Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
 				return s.launch(args.Command, from)

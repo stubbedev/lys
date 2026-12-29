@@ -45,7 +45,7 @@ func open(t *testing.T) *session {
 		t.Fatal(err)
 	}
 	s := &session{T: t, root: root, host: &host{notes: make(chan string, 20)}}
-	s.tools, err = Kit(time.Now)(t.Context(), tool.Place{
+	s.tools, err = Kit(env, time.Now)(t.Context(), tool.Place{
 		Root: root, Scratch: filepath.Join(t.TempDir(), "scratch"), Host: s.host, Trusted: func() bool { return false },
 		Environ: []string{"PATH=" + os.Getenv("PATH"), "GIVEN=yes", "CDPATH=/", "PAGER=less"},
 	})

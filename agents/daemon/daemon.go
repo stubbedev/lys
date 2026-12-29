@@ -45,7 +45,9 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session. Those of language servers, MCP
 // servers, skills and subagents join them here.
-func Kits() tool.Kit { return tool.Join(files.Kit(), shell.Kit(time.Now), dialog.Kit()) }
+func Kits(env xdg.Env) tool.Kit {
+	return tool.Join(files.Kit(env), shell.Kit(env, time.Now), dialog.Kit())
+}
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
 // a workspace that was opened without an environment have environ.
@@ -76,7 +78,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 	service, err := session.Open(ctx, session.Deps{
 		Store:        stored,
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:          Kits(),
+		Kit:          Kits(env),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
 		Instructions: instructions(env),
 		Scratch:      filepath.Join(dir, "scratch"),

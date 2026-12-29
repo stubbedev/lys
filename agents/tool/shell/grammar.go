@@ -81,6 +81,31 @@ type said struct {
 	operands []word
 	// values are those of flags, reads the ones that are files.
 	values, reads []string
+	// given are the flags, each with its last value.
+	given map[string]string
+}
+
+// names are the operands as they were written.
+func (s said) names() []string {
+	out := make([]string, len(s.operands))
+	for i, w := range s.operands {
+		out[i] = w.text
+	}
+	return out
+}
+
+// flag is the value of a flag that has two names.
+func (s said) flag(short, long string) (string, bool) {
+	if value, ok := s.given[short]; ok {
+		return value, true
+	}
+	value, ok := s.given[long]
+	return value, ok
+}
+
+func (s said) has(short, long string) bool {
+	_, ok := s.flag(short, long)
+	return ok
 }
 
 func dashed(text string) bool { return len(text) > 1 && text[0] == '-' }
@@ -92,7 +117,7 @@ func isNumber(text string) bool { return text != "" && strings.Trim(text, "01234
 
 // read takes args apart, false when the grammar does not hold them all.
 func (g grammar) read(args []word) (said, bool) {
-	r := reading{grammar: g, rest: args}
+	r := reading{grammar: g, rest: args, given: map[string]string{}}
 	for len(r.rest) > 0 {
 		if !r.next() {
 			return said{}, false
@@ -144,6 +169,7 @@ func (r *reading) letters(cluster string) bool {
 		case !ok:
 			return false
 		case kind == alone:
+			r.given["-"+cluster[i:i+1]] = ""
 			continue
 		case r.style == separate && len(cluster) > 1:
 			return false
@@ -160,6 +186,7 @@ func (r *reading) flag(name, given string, has bool) bool {
 	if !ok {
 		return false
 	}
+	r.given[name] = given
 	switch kind {
 	case alone:
 		return !has
@@ -172,6 +199,7 @@ func (r *reading) flag(name, given string, has bool) bool {
 			return false
 		}
 		given = r.rest[0].text
+		r.given[name] = given
 		r.rest = r.rest[1:]
 		if dashed(given) && (given[1] < '0' || given[1] > '9') {
 			return false

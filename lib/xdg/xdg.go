@@ -135,6 +135,18 @@ func (e Env) RuntimeHome() (string, bool) {
 	return dir, dir != ""
 }
 
+// UserDirs are the directories that programs keep the user's settings, data
+// and sockets in: those of ConfigHome, DataHome and RuntimeHome there are.
+func (e Env) UserDirs() []string {
+	var dirs []string
+	for _, base := range []func() (string, bool){e.ConfigHome, e.DataHome, e.RuntimeHome} {
+		if dir, ok := base(); ok {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
 // DataDirs are the system data directories, most important first: the
 // absolute entries of $XDG_DATA_DIRS, or /usr/local/share and
 // /usr/share when it names none.

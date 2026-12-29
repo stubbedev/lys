@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -70,6 +73,61 @@ func TestACallIsAskedAboutOnceWhateverItClaims(t *testing.T) {
 		}
 		if !slices.Equal(last.Rules, tc.rules) || last.Once != tc.once || asked > 0 && (last.Call != "c" || last.Tool != "shell" || !strings.HasPrefix(last.Action, "run x")) {
 			t.Errorf("%s asked %+v", name, last)
+		}
+	}
+}
+
+// TestAnAllowanceOfAProgramIsNotForWhatRunsLater allows cp and then has it
+// put files where git or a shell runs them. It only plans the commands.
+func TestAnAllowanceOfAProgramIsNotForWhatRunsLater(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, "git", "w")
+	if err := os.MkdirAll(filepath.Join(root, ".git", "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := func(name string) string { return map[string]string{"HOME": home}[name] }
+	set, err := shell.Kit(env, time.Now)(t.Context(), tool.Place{Root: root, Trusted: func() bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, err := set.Find("shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := judge(t, home, nil)
+	for _, tc := range []struct {
+		command string
+		asked   bool
+	}{
+		{"cp a b", true},
+		{"cp a b", false},
+		{"cp a sub/c", false},
+		{"cp a .git/hooks/x", true},
+		{"cp a .git/hooks/x", true},
+		{"cp a " + home + "/.bashrc", true},
+		{"cp a " + home + "/.bashrc", true},
+		{"cp a " + home + "/.config/systemd/user/y", true},
+		{"cp " + home + "/.ssh/id a", true},
+		{"cp a* b", true},
+		{"cp b a", false},
+	} {
+		args, err := json.Marshal(map[string]string{"command": tc.command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := command.Plan(t.Context(), args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := false
+		if err := j.Allow(t.Context(), Call{Session: "s", ID: "c", Tool: "shell", Args: args, Plan: plan}, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
+			asked = true
+			return agentsapi.AllowSession, nil
+		}); err != nil || asked != tc.asked {
+			t.Errorf("%s: asked %v, %v", tc.command, asked, err)
 		}
 	}
 }

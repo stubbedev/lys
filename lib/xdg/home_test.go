@@ -61,3 +61,14 @@ func TestExpandAndCollapseRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenHome(t *testing.T) {
+	for path, want := range map[string]string{
+		"/home/u/.ssh": "/home/u/.ssh", "/home/u/.config/a/b": "/home/u/.config",
+		"/home/u": "", "/home/u/a/.b": "", "/home/u2/.ssh": "", "/etc/.x": "",
+	} {
+		if got, ok := HiddenHome(path, "/home/u"); got != want || ok != (want != "") {
+			t.Errorf("%s: %q, %v, want %q", path, got, ok, want)
+		}
+	}
+}

@@ -72,7 +72,7 @@ func (f files) search() tool.Tool {
 		if args.Pattern != "" {
 			action = f.act("agents-search", path, i18n.Str("pattern", strconv.Quote(args.Pattern)))
 		}
-		return tool.Plan{Action: action, Claims: []tool.Claim{ReadClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+		return tool.Plan{Action: action, Claims: []tool.Claim{f.bounds.ReadClaim(path)}, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
 			text, err := s.run(ctx, path)
 			return tool.Output{Text: text, Detail: agentsapi.Detail{Path: path}}, err
 		}}, nil

@@ -30,7 +30,14 @@ What can be allowed for good is as narrow as the command: `git commit` allows
 `python`, `make` or `find -exec`, only the same text in the same directory can be
 allowed.
 
-A file below `.git` is asked about each time, as git runs what some of them name.
+A change below `.git`, or of a directory that holds one, is asked about each time,
+as git runs what some of the files there name. So is one of a start-up file, also
+when `cp` or another program that changes files was allowed, and a command of such a
+program that does not tell which files it changes, as with a wildcard.
+
+What an agent reads goes to the provider of the model. Outside the project it is
+asked about reading a hidden entry of the home folder, a folder that holds them, and
+what is below the config, data and runtime directories.
 
 Of what a command writes, the first 6,000 bytes and the last 128 KiB are held in
 memory, up to 64 MiB are kept in a file, and the model reads at most 30,000 bytes

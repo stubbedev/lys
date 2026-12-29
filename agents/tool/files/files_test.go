@@ -15,7 +15,11 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/xdg"
 )
+
+// env is a user whose home folder is not where the tests work.
+func env(name string) string { return map[string]string{"HOME": "/home/u"}[name] }
 
 type host struct {
 	tool.Host
@@ -54,7 +58,7 @@ func open(t *testing.T) *workspace {
 	}
 	w := &workspace{T: t, root: filepath.Join(root, "work"), host: &host{seen: map[string]string{}}}
 	w.file("a.txt", "one\ntwo\nthree\n")
-	if w.tools, err = Kit()(t.Context(), tool.Place{Root: w.root, Host: w.host}); err != nil {
+	if w.tools, err = Kit(env)(t.Context(), tool.Place{Root: w.root, Host: w.host}); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -372,8 +376,83 @@ func TestWhatIsAskedAboutBeforeAWrite(t *testing.T) {
 		"/elsewhere/a.go":      {op.Destructive, false},
 		"/other/.git/config":   {op.Destructive, true},
 	} {
-		if got := WriteClaim("/w", path); got.Effect != want.effect || got.EachTime != want.eachTime {
+		if got := NewBounds(tool.Place{Root: "/w"}, env).WriteClaim(path); got.Effect != want.effect || got.EachTime != want.eachTime {
 			t.Errorf("%s is claimed as %+v", path, got)
+		}
+	}
+}
+
+func TestWhatIsPrivate(t *testing.T) {
+	const home = "/home/u"
+	own := map[string]string{"HOME": home, xdg.ConfigHomeEnv: "/conf", xdg.RuntimeDirEnv: "/run/user/7"}
+	for name, tc := range map[string]struct {
+		root  string
+		env   map[string]string
+		asked []string
+		free  []string
+	}{
+		"a project": {
+			root: home + "/git/w", env: own,
+			asked: []string{home, "/home", "/", home + "/.ssh/id", home + "/.netrc", home + "/.local/share/x", home + "/.local", "/conf", "/conf/x", "/run/user/7/bus", "/run", "/proc/1/environ"},
+			free:  []string{home + "/git/w", home + "/git/w/.env", home + "/git", home + "/notes", "/etc/hosts", "/usr", "/config", "/run/user/70", "/scratch/log"},
+		},
+		"a project among the settings": {
+			root: home + "/.config/nvim", env: map[string]string{"HOME": home},
+			asked: []string{home + "/.config", home + "/.config/gh/hosts", home + "/.ssh", home},
+			free:  []string{home + "/.config/nvim", home + "/.config/nvim/init.lua"},
+		},
+		"the home folder itself": {
+			root: home, env: own,
+			asked: []string{home, home + "/.ssh/id"},
+			free:  []string{home + "/notes"},
+		},
+		"a user without a home": {
+			root: "/w", env: nil,
+			asked: []string{"/etc/hosts", "/home/u/x"},
+			free:  []string{"/w/a", "/scratch/log"},
+		},
+	} {
+		b := NewBounds(tool.Place{Root: tc.root, Scratch: "/scratch"}, func(name string) string { return tc.env[name] })
+		for want, paths := range map[op.Effect][]string{op.Destructive: tc.asked, op.Read: tc.free} {
+			for _, path := range paths {
+				if got := b.ReadClaim(path).Effect; got != want {
+					t.Errorf("in %s, reading %s is %v, want %v", name, path, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestTheReadingToolsAskAboutPrivateFiles(t *testing.T) {
+	w := open(t)
+	for name, key := range map[string]string{"read": "file_path", "search": "path"} {
+		found, err := w.tools.Find(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, want := range map[string]op.Effect{"a.txt": op.Read, "/home/u/.ssh/id": op.Destructive, "/home/u": op.Destructive} {
+			plan, err := found.Plan(t.Context(), json.RawMessage(fmt.Sprintf(`{%q: %q}`, key, path)))
+			if err != nil || len(plan.Claims) != 1 || plan.Claims[0].Effect != want {
+				t.Errorf("%s of %s claims %+v, %v", name, path, plan.Claims, err)
+			}
+		}
+	}
+}
+
+func TestADirectoryIsAskedAboutForWhatItHolds(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "held", "deep", ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "many"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("held", filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{".": true, "held": true, "held/deep/.git/x": true, "many": false, "none": false, "link": false} {
+		if got := TouchesGit(filepath.Join(root, name)); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
 }

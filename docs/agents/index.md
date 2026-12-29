@@ -37,9 +37,10 @@ command as you.
 ## What it may do
 
 Reading files, changing those of the project and commands that only read run at
-once. Everything else is asked about, and you allow it once, for the session or
-for good. What you allow or deny
-for good is a rule of [MCP](/mcp/), and a rule there holds for the agents too:
+once, but not reading the hidden entries of your home folder or where programs keep
+their settings and data. Everything else is asked about, and you allow it once, for
+the session or for good. What you allow or deny for good is a rule of [MCP](/mcp/),
+and a rule there holds for the agents too:
 
 ```yaml
 mcp:

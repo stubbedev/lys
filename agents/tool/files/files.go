@@ -10,16 +10,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
-	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/gitignore"
-	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The rules that the tools claim, which other tools that touch files claim
@@ -30,11 +27,11 @@ const (
 )
 
 // Kit makes the tools. The sessions it makes them for take turns at each
-// file.
-func Kit() tool.Kit {
+// file. What is private to the user of env is asked about.
+func Kit(env xdg.Env) tool.Kit {
 	k := &kit{locks: map[string]*lock{}}
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		f := files{kit: k, place: place}
+		f := files{kit: k, place: place, bounds: NewBounds(place, env)}
 		return tool.Set{Tools: []tool.Tool{f.read(), f.search(), f.edit(), f.write()}}, nil
 	}
 }
@@ -72,7 +69,8 @@ func (k *kit) lock(path string) (unlock func()) {
 
 type files struct {
 	*kit
-	place tool.Place
+	place  tool.Place
+	bounds Bounds
 }
 
 // Resolve is the path a model means by name: from the directory from, and
@@ -122,38 +120,6 @@ func Shown(root, path string) string {
 func (f files) resolve(name string) (string, error) { return Resolve(f.place.Root, name) }
 
 func (f files) shown(path string) string { return Shown(f.place.Root, path) }
-
-// processes is where the kernel shows the environment and the memory of every
-// program of the user, secrets among them.
-const processes = kernfs.Proc
-
-// ReadEffect is what reading paths, with what is below them, is taken for: it
-// is asked about where the secrets of other programs are.
-func ReadEffect(paths ...string) op.Effect {
-	for _, path := range paths {
-		if Within(processes, path) || Within(path, processes) {
-			return op.Destructive
-		}
-	}
-	return op.Read
-}
-
-// ReadClaim is that the paths are read.
-func ReadClaim(paths ...string) tool.Claim {
-	return tool.Claim{Rule: RuleRead, Effect: ReadEffect(paths...), Files: op.Files{Reads: paths}}
-}
-
-// WriteClaim is that a file is written, which is asked about outside the
-// workspace, and each time in what git keeps of one: the configuration and
-// the hooks there name programs that the next git command runs.
-func WriteClaim(root, path string) tool.Claim {
-	kept := slices.Contains(strings.Split(path, string(filepath.Separator)), gitignore.Dir)
-	effect := op.Write
-	if kept || !Within(root, path) {
-		effect = op.Destructive
-	}
-	return tool.Claim{Rule: RuleWrite, Effect: effect, EachTime: kept, Files: op.Files{Changes: []string{path}}}
-}
 
 // version tells one content of a file from another.
 func version(data []byte) string {

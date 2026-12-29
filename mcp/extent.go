@@ -3,7 +3,6 @@ package mcp
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/configfile"
@@ -95,19 +94,13 @@ func runsLater(paths, places []string, env xdg.Env) bool {
 	if len(paths) == 0 {
 		return false
 	}
-	var kept []string
-	for _, base := range []func() (string, bool){env.ConfigHome, env.DataHome, env.RuntimeHome} {
-		if dir, ok := base(); ok {
-			kept = append(kept, dir)
-		}
-	}
 	home, ok := env.Home()
-	if !ok || touches(paths, kept) {
+	if !ok || touches(paths, env.UserDirs()) {
 		return true
 	}
 	home = resolvePhysical(home, "")
 	return slices.ContainsFunc(places, func(at string) bool {
-		below, inside := xdg.CutHome(at, home)
-		return within(home, at) || inside && (strings.HasPrefix(below, "/.") || filepath.Dir(at) == home)
+		_, hidden := xdg.HiddenHome(at, home)
+		return within(home, at) || hidden || filepath.Dir(at) == home
 	})
 }

@@ -1,6 +1,9 @@
 package xdg
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // CutTilde reports whether path names the home directory as a shell
 // does, "~" alone or "~/…", and returns what follows the "~": "" or a
@@ -41,6 +44,17 @@ func CutHome(path, home string) (rest string, ok bool) {
 		return "", false
 	}
 	return rest, true
+}
+
+// HiddenHome is the hidden entry of home that path is or lies under, as
+// home/.config for home/.config/app; false for any other path.
+func HiddenHome(path, home string) (entry string, ok bool) {
+	below, ok := CutHome(path, home)
+	if !ok || !strings.HasPrefix(below, "/.") {
+		return "", false
+	}
+	name, _, _ := strings.Cut(below[1:], "/")
+	return filepath.Join(home, name), true
 }
 
 // CollapseHome is path as shown with home as "~" (CutHome): ~ or ~/…,
