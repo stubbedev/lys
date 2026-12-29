@@ -49,6 +49,9 @@ type TextStyle struct {
 	Features string
 	// Href is the link target of a run; empty for plain text.
 	Href string
+	// Icon leads the run, both on a plate that shows them as one thing. It is
+	// an icon of its own, the runs of one thing sharing it.
+	Icon *Icon
 }
 
 // MarkupRun is a maximal stretch of text sharing one TextStyle.

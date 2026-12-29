@@ -301,5 +301,5 @@ func (c *cardBody) show(b richtext.Block, comp composing) {
 		sp.Style.Link = richtext.Link{}
 		title[i] = sp
 	}
-	c.label.SetRuns(c.e.runs(title, withWeight(c.base(b), weightBold), comp))
+	c.label.SetRuns(c.e.runs(c.label, title, withWeight(c.base(b), weightBold), comp))
 }

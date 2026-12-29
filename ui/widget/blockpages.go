@@ -99,11 +99,11 @@ func (l *RichLabel) eachPrinted(yield func(t PrintedText, area render.Rect, href
 			t := PrintedText{Runes: []rune(r.sh.Text()), Baseline: float64(baseline), Px: l.runPx(r.style)}
 			carets := r.sh.CaretPositions()
 			for k := range t.Runes {
-				t.X = append(t.X, x+min(carets[k], carets[k+1]))
+				t.X = append(t.X, x+r.left+min(carets[k], carets[k+1]))
 				t.W = append(t.W, math.Abs(carets[k+1]-carets[k]))
 			}
 			from := int(math.Round(x))
-			x += r.sh.Advance()
+			x += r.advance()
 			yield(t, render.Rect{X: from, Y: top + i*lineH, W: int(math.Round(x)) - from, H: lineH}, r.style.Href)
 		}
 	}

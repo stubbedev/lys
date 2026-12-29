@@ -38,6 +38,7 @@ type BlockEditor struct {
 	about    func(BlockWord) BlockAbout
 	// contents are the headings the contents lists show.
 	contents []richtext.Headed
+	linkIcon func(richtext.Link) *Icon
 	icon     func(BlockWord) *Icon
 	page     *BlockPage
 
@@ -938,6 +939,15 @@ func (e *BlockEditor) SetLink(l richtext.Link) {
 	st.Link = l
 	d, at := e.doc.InsertText(start, end, l.Shown(), st)
 	e.edit(d, at)
+}
+
+// SetLinkIcons has every link that icon has one for show as a chip with it, a
+// new one for each. Links it returns nil for show as text.
+func (e *BlockEditor) SetLinkIcons(icon func(richtext.Link) *Icon) {
+	e.linkIcon = icon
+	for i := range e.places {
+		e.refill(i)
+	}
 }
 
 // InsertLink puts text linked to l in place of the selection, as one step of

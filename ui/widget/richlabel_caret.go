@@ -23,10 +23,10 @@ func (l *RichLabel) caretAt(at int) (x, top, h int) {
 	for _, run := range l.lines[row].runs {
 		n := utf8.RuneCountInString(run.sh.Text())
 		if k >= run.start && k <= run.start+n {
-			return int(math.Round(px + run.sh.CaretPositions()[k-run.start])), first + row*lineH, lineH
+			return int(math.Round(px + run.caret(k-run.start))), first + row*lineH, lineH
 		}
 		shown, last = max(shown, run.start+n), run.style
-		px += run.sh.Advance()
+		px += run.advance()
 	}
 	if k > shown {
 		px += float64(float64(k-shown) * l.faceFor(last).Shape(" ", l.runPx(last)).Advance())

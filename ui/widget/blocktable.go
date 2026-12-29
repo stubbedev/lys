@@ -54,7 +54,7 @@ func (t *tableBody) show(b richtext.Block, c composing) {
 		if i != at {
 			in.text = nil
 		}
-		cell.label.SetRuns(t.e.runs(cell.Spans, base, in))
+		cell.label.SetRuns(t.e.runs(cell.label, cell.Spans, base, in))
 	}
 }
 

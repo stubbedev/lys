@@ -399,7 +399,7 @@ func (e *BlockEditor) newText() *RichLabel {
 func (t *textBody) widget() Widget { return t.label }
 
 func (t *textBody) show(b richtext.Block, c composing) {
-	t.label.SetRuns(t.e.runs(b.Spans, t.base(b), c))
+	t.label.SetRuns(t.e.runs(t.label, b.Spans, t.base(b), c))
 }
 
 // base is how the text of b sets.
@@ -438,8 +438,8 @@ func markLabel(l *RichLabel, from, to int) {
 }
 
 // runs are spans as a label sets them over base, misspelled words underlined
-// and the text c composes spliced in.
-func (e *BlockEditor) runs(spans []richtext.Span, base TextStyle, c composing) []MarkupRun {
+// and the text c composes spliced in. The icons l has for the same links stay.
+func (e *BlockEditor) runs(l *RichLabel, spans []richtext.Span, base TextStyle, c composing) []MarkupRun {
 	runs := make([]MarkupRun, 0, len(spans)+2)
 	wrong := e.misspelled(spans, c)
 	accent := Current().Accent
@@ -450,9 +450,24 @@ func (e *BlockEditor) runs(spans []richtext.Span, base TextStyle, c composing) [
 		c.text = nil
 	}
 	off := 0
-	for _, sp := range spans {
+	var chip *Icon
+	var chips []*Icon
+	for i, sp := range spans {
 		st := blockSpanStyle(sp.Style, base, accent)
 		rs := []rune(sp.Text)
+		if i == 0 || sp.Style.Link != spans[i-1].Style.Link {
+			if chip = e.chipFor(l, sp.Style.Link, chips); chip != nil {
+				chips = append(chips, chip)
+			}
+		}
+		if chip != nil {
+			st.Icon, st.Color = chip, base.Color
+			for k, r := range rs {
+				if r == ' ' {
+					rs[k] = noBreakSpace
+				}
+			}
+		}
 		for from := 0; from < len(rs); {
 			at := off + from
 			if c.on() && c.at == at {
@@ -484,6 +499,23 @@ func (e *BlockEditor) runs(spans []richtext.Span, base TextStyle, c composing) [
 		composed()
 	}
 	return runs
+}
+
+// noBreakSpace keeps the text of a chip on one row.
+const noBreakSpace = '\u00a0'
+
+// chipFor is the icon that link shows with in l, none of taken: one that l has
+// for it already or a new one, nil for a link that is no chip.
+func (e *BlockEditor) chipFor(l *RichLabel, link richtext.Link, taken []*Icon) *Icon {
+	if link.IsZero() || e.linkIcon == nil {
+		return nil
+	}
+	for _, r := range l.given {
+		if icon := r.Style.Icon; icon != nil && r.Style.Href == link.String() && !slices.Contains(taken, icon) {
+			return icon
+		}
+	}
+	return e.linkIcon(link)
 }
 
 // blockSpanStyle is st over base, links in accent.

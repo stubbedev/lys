@@ -124,6 +124,8 @@ type RichLabel struct {
 	linePaints int
 	// lineStarts are the wrapped rows' first rune offsets in the text.
 	lineStarts []int
+	// chips are the icons among the runs.
+	chips []*Icon
 }
 
 // richLine is one laid-out row: the shaped runs in visual order and
@@ -139,6 +141,10 @@ type richRun struct {
 	face  render.Font
 	style TextStyle
 	start int // rune offset of the run's first rune within Text()
+	// left and right are the room beside the glyphs for the icon and the ends
+	// of a plate, and rtl that the run reads to the left.
+	left, right float64
+	rtl         bool
 }
 
 // NewRichLabel returns a rich label that paints markup with tf
@@ -315,6 +321,7 @@ func (l *RichLabel) retext() {
 		spans = parsed
 	}
 	l.runs = spans
+	l.gatherChips()
 	l.fitW = -1
 	l.shapedPx = l.px()
 	line, runes := spansText(spans)
@@ -393,7 +400,7 @@ func (l *RichLabel) shapeOne(spans []MarkupRun) (*richLine, float64, float64) {
 			asc = math.Max(asc, sh.Ascent()+rise)
 			desc = math.Max(desc, sh.Descent()-rise)
 			adv += sh.Advance()
-			out.runs = append(out.runs, &richRun{sh: sh, face: face, style: spans[k].Style, start: lo})
+			out.runs = append(out.runs, &richRun{sh: sh, face: face, style: spans[k].Style, start: lo, rtl: br.RTL})
 		}
 	}
 	if len(out.runs) == 0 {
@@ -402,7 +409,7 @@ func (l *RichLabel) shapeOne(spans []MarkupRun) (*richLine, float64, float64) {
 		sh := l.faceFor(TextStyle{}).Shape("", l.shapedPx)
 		asc, desc = sh.Ascent(), sh.Descent()
 	}
-	out.advance = adv
+	out.advance = adv + plate(out.runs)
 	return out, asc, desc
 }
 
@@ -489,6 +496,7 @@ func (l *RichLabel) Arrange(r render.Rect) {
 	}
 	l.runsInk = l.inkExtent(border)
 	l.node.Arrange(border)
+	l.placeChips()
 }
 
 // inkExtent is what Paint draws for the runs laid out in border: each
@@ -503,10 +511,10 @@ func (l *RichLabel) inkExtent(border render.Rect) render.Rect {
 			px := l.runPx(r.style)
 			y := baseline - int(math.Round(r.style.Shift*px))
 			top := y - int(math.Ceil(r.sh.Ascent()))
-			box := render.Rect{X: int(math.Round(x)), Y: top, W: int(math.Ceil(r.sh.Advance())), H: y + int(math.Ceil(r.sh.Descent())) - top}
+			box := render.Rect{X: int(math.Round(x)), Y: top, W: int(math.Ceil(r.advance())), H: y + int(math.Ceil(r.sh.Descent())) - top}
 			ink = ink.Union(render.UniformInsets(int(math.Ceil(px))).Grow(box))
 			ink = ink.Union(render.Rect{X: box.X, Y: border.Y, W: box.W, H: border.H})
-			x += r.sh.Advance()
+			x += r.advance()
 		}
 	}
 	if l.wrap && l.lines != nil {
@@ -579,15 +587,17 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 	}
 	for _, span := range l.runs {
 		face, px := l.faceFor(span.Style), l.runPx(span.Style)
+		extra := chipExtra(span.Style)
+		room := float64(w) - extra
 		advance := func(s string) float64 { return face.Shape(s, px).Advance() }
 		for _, seg := range text.LineSegments(span.Text) {
 			word := strings.TrimRight(seg, rowEndRunes)
 			wordW := advance(word)
-			if lineW+wordW > float64(w) && len(row) > 0 {
+			if lineW+wordW > room && len(row) > 0 {
 				flush()
 			}
-			if wordW <= float64(w) {
-				add(seg, span.Style, advance(strings.TrimSuffix(seg, string(richtext.LineBreak))))
+			if wordW <= room {
+				add(seg, span.Style, advance(strings.TrimSuffix(seg, string(richtext.LineBreak)))+extra)
 				continue
 			}
 			// One segmentation and one shaping of the word give every
@@ -600,9 +610,9 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 			width := func(a, b int) float64 { return math.Abs(sh.CaretX(b) - sh.CaretX(a)) }
 			for k := 1; k < len(starts); {
 				i, j := starts[k-1], starts[k]
-				if lineW+width(from, j) > float64(w) && (len(row) > 0 || i > from) {
+				if lineW+width(from, j) > room && (len(row) > 0 || i > from) {
 					if i > from {
-						add(string(rs[from:i]), span.Style, width(from, i))
+						add(string(rs[from:i]), span.Style, width(from, i)+extra)
 					}
 					flush()
 					from = i
@@ -610,7 +620,7 @@ func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
 				}
 				k++
 			}
-			add(string(rs[from:]), span.Style, width(from, len(rs)))
+			add(string(rs[from:]), span.Style, width(from, len(rs))+extra)
 		}
 	}
 	switch {
@@ -950,6 +960,11 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 		}
 	}
 	defer l.markFound(cv)()
+	defer func() {
+		for _, icon := range l.chips {
+			PaintChild(cv, icon)
+		}
+	}()
 	if l.wrap && l.lines != nil {
 		top, lineH, _ := l.rowStack()
 		first, last := visibleRows(cv, top, lineH, len(l.lines), lineH)
@@ -1028,9 +1043,12 @@ func (l *RichLabel) setFound(at []RuneRange) {
 // color over ink, and its decorations (the stylesheet's css, an
 // underline for link and <u> runs, a line through <s> runs).
 func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64, baseline int, ink render.Color, css render.Decoration) {
+	if len(l.chips) > 0 {
+		l.paintPlates(cv, runs, lineX, baseline-int(math.Ceil(l.lineAsc)), baseline+int(math.Ceil(l.lineDesc)), ink)
+	}
 	x := lineX
 	for _, r := range runs {
-		dx := int(math.Round(x))
+		dx := int(math.Round(x + r.left))
 		col := ink
 		if r.style.Color != 0 {
 			col = r.style.Color
@@ -1045,7 +1063,7 @@ func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64,
 		}
 		r.face.Draw(cv, r.sh, dx, y, col)
 		deco := css
-		if r.style.Href != "" || r.style.Underline {
+		if r.style.Href != "" && r.style.Icon == nil || r.style.Underline {
 			deco.Lines |= render.Underline
 		}
 		if r.style.Underline {
@@ -1059,7 +1077,7 @@ func (l *RichLabel) paintLine(cv *render.Canvas, runs []*richRun, lineX float64,
 			deco.Lines &^= render.Underline
 		}
 		r.sh.DrawDecoration(cv, dx, y, deco, col)
-		x += r.sh.Advance()
+		x += r.advance()
 	}
 }
 
@@ -1138,16 +1156,15 @@ func lineBands(runs []*richRun, lineX float64, start, end int, box render.Rect) 
 	for _, r := range runs {
 		n := utf8.RuneCountInString(r.sh.Text())
 		runX := x
-		x += r.sh.Advance()
+		x += r.advance()
 		// Clamp the range into the run's rune span.
 		lo := min(max(start, r.start), r.start+n) - r.start
 		hi := min(max(end, r.start), r.start+n) - r.start
 		if lo >= hi {
 			continue
 		}
-		cs := r.sh.CaretPositions()
-		x0 := int(math.Round(runX + cs[lo]))
-		x1 := int(math.Round(runX + cs[hi]))
+		x0 := int(math.Round(runX + r.caret(lo)))
+		x1 := int(math.Round(runX + r.caret(hi)))
 		if x1 < x0 {
 			x0, x1 = x1, x0 // an RTL piece's caret table runs backwards
 		}
@@ -1174,7 +1191,7 @@ func (l *RichLabel) linkAt(p Point) (string, bool) {
 		}
 		x, _ := l.rowGeom(row)
 		for _, r := range l.lines[row].runs {
-			w := r.sh.Advance()
+			w := r.advance()
 			if r.style.Href != "" && float64(p.X) >= x && float64(p.X) < x+w {
 				return r.style.Href, true
 			}
@@ -1188,7 +1205,7 @@ func (l *RichLabel) linkAt(p Point) (string, bool) {
 	}
 	x := lineX
 	for _, r := range l.shaped {
-		w := r.sh.Advance()
+		w := r.advance()
 		if r.style.Href != "" && float64(p.X) >= x && float64(p.X) < x+w {
 			return r.style.Href, true
 		}
@@ -1293,9 +1310,9 @@ func (l *RichLabel) RuneAt(p Point) int {
 func caretIndex(runs []*richRun, lineX float64, px int) int {
 	x := lineX
 	for _, r := range runs {
-		w := r.sh.Advance()
+		w := r.advance()
 		if float64(px) < x+w || r == runs[len(runs)-1] {
-			return r.start + caretIn(r.sh, x, px)
+			return r.start + caretIn(r.sh, x+r.left, px)
 		}
 		x += w
 	}
