@@ -1,6 +1,7 @@
 package dochelper
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -154,8 +155,8 @@ func TestAnOCRClientStopsWithItsContextCause(t *testing.T) {
 		done <- err
 	}()
 	waittest.Until(t, func() bool {
-		_, err := os.Stat(filepath.Join(filepath.Dir(path), startsFile))
-		return err == nil
+		said, err := os.ReadFile(filepath.Join(filepath.Dir(path), startsFile))
+		return err == nil && bytes.HasSuffix(said, []byte("\n"))
 	}, "the helper to start")
 	cancel(cause)
 	if err := <-done; !errors.Is(err, cause) {
