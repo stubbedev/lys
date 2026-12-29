@@ -78,6 +78,32 @@ func TestEveryViewLaysOutInsideTheWindow(t *testing.T) {
 	}
 }
 
+// The todos by day, with one chosen and another being written.
+func TestTheGroupsOfTheTodosLayOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range looks {
+		t.Run(l.name, func(t *testing.T) {
+			hs := newHarnessWith(t, busy(aWeek(t)), setup{style: l.style}).start()
+			win := newFrames(t, hs, windowWidth, windowHeight)
+			v := hs.todoView(todoFilter{scope: todosAll})
+			hs.group(v, byDay)
+			hs.choose(v, "Call the printer")
+			hs.do(func() {
+				v.addTo(dayGroup{october(22)})
+				v.inline.SetText("Buy flour !")
+				hs.c.setDone(hs.fake.todos[0], true)
+			})
+			win.draw(t)
+			win.shot(t, "todos-days-"+l.name)
+			hs.run(func() {
+				if !v.inline.said.Visible() || v.inline.root.Bounds().Empty() {
+					t.Error("the field does not say what it read")
+				}
+			})
+		})
+	}
+}
+
 // What opens beside an event, a new one and a todo is as tall as it asks for,
 // with every word inside it.
 func TestThePopoversLayOut(t *testing.T) {

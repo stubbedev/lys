@@ -261,6 +261,26 @@ calendar-todo-up = Monter la tâche
 calendar-todo-down = Descendre la tâche
 calendar-todo-nest = Placer sous la tâche du dessus
 calendar-todo-unnest = Sortir de sa tâche
+calendar-group = Grouper les tâches
+calendar-group-nothing = Sans groupes
+calendar-group-list = Par liste
+calendar-group-day = Par jour
+calendar-group-priority = Par priorité
+calendar-group-add = Ajouter une tâche à { $group }
+calendar-group-said = { $group }, { $count ->
+    [one] { $count } tâche
+   *[other] { $count } tâches
+}
+calendar-todos-week = Cette semaine
+calendar-todos-later = Plus tard
+calendar-todo-parts = { $done } sur { $all } parties faites
+calendar-todo-set-day = Choisir le jour
+calendar-todo-set-priority = Choisir la priorité
+calendar-todo-set-list = Déplacer vers une liste
+calendar-todo-choose-day = Choisir un jour…
+calendar-next-week = La semaine prochaine
+calendar-todo-reopen = Rouvrir
+calendar-todo-fold = Replier ou déplier
 
 calendar-answer-accept = Accepter
 calendar-answer-decline = Refuser

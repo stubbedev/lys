@@ -2,27 +2,27 @@ package client
 
 import (
 	"context"
+	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/link"
-	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 const (
-	// lingering is how long a todo that was checked off stays where it was.
-	lingering = 3 * time.Second
+	// lingering is how long a todo that was checked off stays where it was,
+	// and foldsAway how long its row takes to leave.
+	lingering = 1200 * time.Millisecond
+	foldsAway = 200 * time.Millisecond
 	// plannable is how many days from tomorrow on have a heading to drop a
 	// todo on, whether they have todos or not.
 	plannable = 7
@@ -30,10 +30,11 @@ const (
 	doneAtOnce = 50
 	// todosW is the widest a list of todos gets, and todoIndent how far a part
 	// of a todo stands in.
-	todosW     = 720
+	todosW     = 860
 	todoIndent = 26
-	// checkDrop is how far down a check stands to be beside its name.
-	checkDrop = 3
+	// roomForLabels is the width from which the labels of a todo stand beside
+	// its name.
+	roomForLabels = 560
 	// todoMime is a todo dragged within the window.
 	todoMime = "application/x-lys-calendar-todo"
 )
@@ -48,6 +49,19 @@ const (
 	// todosOf are those of one list.
 	todosOf
 )
+
+// scopeKeys are what the scopes are remembered by.
+var scopeKeys = []string{todosToday: "today", todosUpcoming: "upcoming", todosAll: "all", todosOf: "list"}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s todoScope) MarshalText() ([]byte, error) {
+	return remember.Text(s, scopeKeys, "which todos are listed")
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *todoScope) UnmarshalText(text []byte) error {
+	return remember.Parse(text, scopeKeys, "which todos are listed", s)
+}
 
 // todoScopeTitles are what the scopes are called where nothing says that they
 // are of todos.
@@ -64,45 +78,86 @@ type todoFilter struct {
 	list  calendarapi.CalendarID
 }
 
-// todoRow is a row of the list: a heading, for the day or the list that the
-// rows below it are of, or a todo.
+// rowKind is what a row of the list is.
+type rowKind uint8
+
+const (
+	todoLine rowKind = iota
+	// headLine is the heading of a group.
+	headLine
+	// addLine is the field that a todo is added to a group in.
+	addLine
+)
+
+// todoRow is a row of the list: a todo, or the heading or the field of a group.
 type todoRow struct {
-	heading string
-	day     widget.Date
-	list    calendarapi.CalendarID
-	task    calendarapi.Task
-	depth   int
+	kind  rowKind
+	group todoGroup
+	task  calendarapi.Task
+	depth int
+	// count is how many todos a heading has below it, and folded whether they,
+	// or the parts of a todo, are left out.
+	count  int
+	folded bool
 }
 
-func (r todoRow) isHeading() bool { return r.heading != "" }
+func (r todoRow) isHeading() bool { return r.kind == headLine }
 
-// treeOf is tasks with the parts of each after it.
-func treeOf(tasks []calendarapi.Task) []todoRow {
-	known := make(map[string]bool, len(tasks))
-	for _, t := range tasks {
-		known[t.UID] = true
+// rowName tells a row from the others.
+type rowName struct {
+	kind  rowKind
+	group todoGroup
+	task  calendarapi.Key
+}
+
+func (r todoRow) name() rowName {
+	if r.kind == todoLine {
+		return rowName{task: r.task.Key}
 	}
-	parts := map[string][]calendarapi.Task{}
+	return rowName{kind: r.kind, group: r.group}
+}
+
+// uidIn is a todo by its UID, which another list may have too.
+type uidIn struct {
+	list calendarapi.CalendarID
+	uid  string
+}
+
+func itselfIn(t calendarapi.Task) uidIn { return uidIn{t.List, t.UID} }
+
+func parentIn(t calendarapi.Task) uidIn { return uidIn{t.List, t.Parent} }
+
+// treeOf is tasks with the parts of each after it, those that stay with it.
+func treeOf(tasks []calendarapi.Task, stays func(part, whole calendarapi.Task) bool) []todoRow {
+	known := make(map[uidIn]calendarapi.Task, len(tasks))
 	for _, t := range tasks {
-		parent := t.Parent
-		if !known[parent] {
-			parent = ""
+		known[itselfIn(t)] = t
+	}
+	var roots []calendarapi.Task
+	parts := map[uidIn][]calendarapi.Task{}
+	for _, t := range tasks {
+		if of, ok := known[parentIn(t)]; ok && stays(t, of) {
+			parts[itselfIn(of)] = append(parts[itselfIn(of)], t)
+		} else {
+			roots = append(roots, t)
 		}
-		parts[parent] = append(parts[parent], t)
 	}
 	out := make([]todoRow, 0, len(tasks))
-	var walk func(parent string, depth int)
-	walk = func(parent string, depth int) {
-		below := parts[parent]
-		delete(parts, parent)
+	var walk func(below []calendarapi.Task, depth int)
+	walk = func(below []calendarapi.Task, depth int) {
 		for _, t := range below {
-			out = append(out, todoRow{task: t, depth: depth, list: t.List})
-			walk(t.UID, depth+1)
+			out = append(out, todoRow{task: t, depth: depth})
+			next := parts[itselfIn(t)]
+			delete(parts, itselfIn(t))
+			walk(next, depth+1)
 		}
 	}
-	walk("", 0)
+	walk(roots, 0)
 	for _, t := range tasks {
-		walk(t.Parent, 0)
+		if below, ring := parts[parentIn(t)]; ring {
+			delete(parts, parentIn(t))
+			walk(below, 0)
+		}
 	}
 	return out
 }
@@ -112,16 +167,26 @@ type todos struct {
 	c    *Client
 	root *widget.Box
 	list *todoList
-	add  *widget.Entry
-	said *widget.Label
+	add  *adder
+	// inline is the field in the group adding, nil while there is none.
+	inline *adder
 	// shown is whether a list of nothing but todos is on the calendar too.
-	shown  *widget.CheckButton
-	empty  *widget.StatusPage
-	scroll *widget.Box
-	filter todoFilter
-	tasks  []calendarapi.Task
-	done   []calendarapi.Task
-	rows   []todoRow
+	shown *widget.CheckButton
+	// grouper opens what the todos can stand together by.
+	grouper *widget.Button
+	empty   *widget.StatusPage
+	scroll  *widget.Box
+	filter  todoFilter
+	tasks   []calendarapi.Task
+	done    []calendarapi.Task
+	rows    []todoRow
+	// drawn is what the rows on show were drawn by, besides themselves.
+	drawn surroundings
+	// narrow is whether the labels of a todo stand below its name.
+	narrow bool
+	// folded and closed are the groups and the todos whose todos are left out.
+	folded map[todoGroup]bool
+	closed map[calendarapi.Key]bool
 	// asked is the epoch of the book the todos were read in, and of the
 	// filter they are of.
 	asked int
@@ -131,57 +196,63 @@ type todos struct {
 	leaving map[calendarapi.Key]calendarapi.Task
 }
 
+// surroundings are what a row shows that is not the todo's own.
+type surroundings struct {
+	filter    todoFilter
+	grouping  grouping
+	today     widget.Date
+	narrow    bool
+	calendars []calendarapi.Calendar
+	problems  []calendarapi.Problem
+}
+
 func newTodos(c *Client) *todos {
 	cfg, t := c.cfg, locale.T()
-	v := &todos{c: c, leaving: map[calendarapi.Key]calendarapi.Task{}}
+	v := &todos{c: c, leaving: map[calendarapi.Key]calendarapi.Task{}, folded: map[todoGroup]bool{}, closed: map[calendarapi.Key]bool{}}
 	v.list = newTodoList(v)
-	v.add = widget.NewEntry(cfg.Face(styling.Body), 0)
-	v.add.AddClass("calendar-todo-add")
-	v.add.SetPlaceholder(t.Get("calendar-todo-add"))
-	v.add.SetAccessibleName(t.Get("calendar-todo-add"))
-	v.add.SetLeadingIcon(symbolic.Plus, cfg.IconPx(), nil)
-	v.add.OnChanged = func(text string) { v.reads(text) }
-	v.add.OnActivate = v.write
-	v.add.OnEscape = func() bool {
-		if v.add.Text() == "" {
-			c.focus(v.list)
-			return true
-		}
-		v.add.SetText("")
-		return true
-	}
-	v.said = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
-	v.said.AddClass(css.Caption, "calendar-reading")
-	v.said.SetVisible(false)
-	head := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), cfg.Space(tokens.SpaceMD))
-	head.Append(v.add, false)
-	head.Append(v.said, false)
+	v.add = newAdder(v, nil, func() { c.focus(v.list) })
 	v.shown = widget.NewCheckButton(false)
 	v.shown.AddClass("calendar-todos-shown")
 	v.shown.SetChild(widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-todos-show"), 0))
 	v.shown.OnChanged = func(on bool) { c.look(v.filter.list, func(l *calendarapi.Look) { l.Shown = on }) }
+	head := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
+	pad := cfg.Space(tokens.SpaceMD)
+	// The rows below stand in by what the list and a row of it leave free.
+	beside := pad + cfg.Space(tokens.SpaceSM) + cfg.Space(tokens.SpaceXS)
+	head.SetPadding(render.Insets{Top: pad, Left: beside, Right: beside, Bottom: cfg.Space(tokens.SpaceSM)})
+	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	line.Append(v.add.root, true)
+	v.grouper = keymap.Button(cfg.Metrics, t, c, groupAction)
+	line.AppendAligned(v.grouper, false, widget.AlignCenter)
+	head.Append(line, false)
 	head.AppendAligned(v.shown, false, widget.AlignStart)
 	v.empty = widgets.EmptyState(cfg.Face(styling.Body), symbolic.Check, t.Get("calendar-todos-none"), t.Get("calendar-todos-none-why"))
 	body := widget.NewBox(widget.Column, 0, 0)
 	body.Append(head, false)
 	v.scroll = widget.NewBox(widget.Column, 0, 0)
-	beside := cfg.Space(tokens.SpaceMD) - cfg.Space(tokens.SpaceSM)
-	v.scroll.SetPadding(render.Insets{Left: beside, Right: beside})
-	v.scroll.Append(widgets.ScrolledList(v.list.List, v.list), true)
+	v.scroll.SetPadding(render.Insets{Left: pad, Right: pad})
+	v.scroll.Append(widgets.ScrolledList(v.list.List, v.list.menu()), true)
 	body.Append(v.scroll, true)
 	body.Append(v.empty, true)
+	room := widget.NewBreakpointBin(body)
+	room.Add(widget.Breakpoint{Max: cfg.Px(roomForLabels), Apply: func() { v.squeeze(true) }, Unapply: func() { v.squeeze(false) }})
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	v.root.AddClass("calendar-todos")
-	v.root.Append(widget.NewClamp(cfg.Px(todosW), body), true)
+	v.root.Append(widget.NewClamp(cfg.Px(todosW), room), true)
 	v.fill()
 	return v
+}
+
+func (v *todos) squeeze(narrow bool) {
+	v.narrow = narrow
+	v.become(v.rows)
 }
 
 func (v *todos) widget() widget.Widget { return v.root }
 
 func (v *todos) focus() widget.Widget {
 	if len(v.rows) == 0 {
-		return v.add
+		return v.add.Entry
 	}
 	return v.list
 }
@@ -219,7 +290,7 @@ func (v *todos) bounds(id widget.EventID) (render.Rect, bool) {
 }
 
 func (v *todos) index(id widget.EventID) int {
-	return slices.IndexFunc(v.rows, func(r todoRow) bool { return !r.isHeading() && taskID(r.task.Key) == id })
+	return slices.IndexFunc(v.rows, func(r todoRow) bool { return r.kind == todoLine && taskID(r.task.Key) == id })
 }
 
 func (v *todos) draft(widget.EventWhen) (render.Rect, bool) { return render.Rect{}, false }
@@ -230,6 +301,7 @@ func (v *todos) showOnly(f todoFilter) {
 		return
 	}
 	v.filter = f
+	v.inline = nil
 	clear(v.leaving)
 	v.refresh()
 	v.c.bar.retitle()
@@ -287,7 +359,8 @@ func (v *todos) keepLeaving(open []calendarapi.Task) []calendarapi.Task {
 	return open
 }
 
-// checked has a todo that was checked off stay a moment.
+// checked has a todo that was checked off stay a moment, and then its row fold
+// away.
 func (v *todos) checked(t calendarapi.Task) {
 	at := slices.IndexFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == t.Key })
 	if at < 0 {
@@ -298,16 +371,31 @@ func (v *todos) checked(t calendarapi.Task) {
 		delete(v.leaving, t.Key)
 	} else {
 		v.leaving[t.Key] = t
-		v.c.cfg.Host.After(lingering, func() {
-			if _, ok := v.leaving[t.Key]; !ok {
-				return
+		after := v.c.cfg.Host.After
+		after(lingering, func() {
+			if v.left(t.Key) {
+				v.list.fold(t.Key)
+				after(foldsAway, func() { v.gone(t.Key) })
 			}
-			delete(v.leaving, t.Key)
-			v.tasks = slices.DeleteFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == t.Key && o.Done != 0 })
-			v.fill()
 		})
 	}
 	v.fill()
+}
+
+// left reports whether a todo that was checked off still is.
+func (v *todos) left(k calendarapi.Key) bool {
+	_, ok := v.leaving[k]
+	return ok && slices.ContainsFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == k && o.Done != 0 })
+}
+
+// gone takes out a todo that was checked off, unless it is open again.
+func (v *todos) gone(k calendarapi.Key) {
+	left := v.left(k)
+	delete(v.leaving, k)
+	if left {
+		v.tasks = slices.DeleteFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == k })
+		v.fill()
+	}
 }
 
 func (c *Client) plannedDay(t calendarapi.Todo) widget.Date {
@@ -320,117 +408,217 @@ func (c *Client) plannedDay(t calendarapi.Todo) widget.Date {
 
 // fill lays the todos out in rows.
 func (v *todos) fill() {
-	var id widget.EventID
-	if r, ok := v.list.at(v.list.Selected()); ok {
-		id = taskID(r.task.Key)
-	}
 	of, _ := v.c.calendar(v.filter.list)
 	v.shown.SetVisible(of.Holds.Todos && !of.Holds.Events)
 	v.shown.SetChecked(of.Look.Shown)
-	v.rows = v.arrange()
-	nothing := v.read && !slices.ContainsFunc(v.rows, func(r todoRow) bool { return !r.isHeading() })
+	rows := v.arrange()
+	nothing := v.read && !slices.ContainsFunc(rows, func(r todoRow) bool { return r.kind != headLine || r.count > 0 })
 	v.empty.SetVisible(nothing && v.filter.scope != todosUpcoming)
 	v.scroll.SetVisible(!nothing || v.filter.scope == todosUpcoming)
-	v.list.Refresh()
-	if at := v.index(id); id != "" && at >= 0 {
+	v.become(rows)
+}
+
+// become has the list hold rows. Those that are still there keep their widgets,
+// and with them the motion they are in.
+func (v *todos) become(rows []todoRow) {
+	was, stood := v.rows, v.list.Selected()
+	var chosen rowName
+	if stood >= 0 && stood < len(was) {
+		chosen = was[stood].name()
+	}
+	drawn := surroundings{
+		filter: v.filter, grouping: v.grouping(), today: v.c.today(), narrow: v.narrow,
+		calendars: slices.Clone(v.c.calendars), problems: slices.Clone(v.c.problems.all),
+	}
+	if !reflect.DeepEqual(drawn, v.drawn) {
+		v.drawn, v.rows = drawn, rows
+		v.list.Refresh()
+	} else {
+		v.replace(rows)
+	}
+	if stood < 0 || len(rows) == 0 {
+		return
+	}
+	at := v.list.index(chosen)
+	if at < 0 {
+		at = min(stood, len(rows)-1)
+	}
+	if at != v.list.Selected() {
 		v.list.Select(at)
 	}
 }
 
-func (v *todos) arrange() []todoRow {
-	switch v.filter.scope {
-	case todosToday:
-		return v.today()
-	case todosUpcoming:
-		return v.upcoming()
-	case todosAll:
-		return v.all()
-	default:
-		rows := treeOf(v.tasks)
-		var done []todoRow
-		for _, t := range v.done {
-			if _, stays := v.leaving[t.Key]; !stays {
-				done = append(done, todoRow{task: t, list: t.List})
-			}
-		}
-		if len(done) > 0 {
-			rows = append(rows, todoRow{heading: locale.T().Get("calendar-todos-done"), list: v.filter.list})
-		}
-		return append(rows, done...)
+// replace has the rows between those at both ends that stay go and come.
+func (v *todos) replace(rows []todoRow) {
+	was, now := v.rows, rows
+	head := 0
+	for head < len(was) && head < len(now) && was[head].name() == now[head].name() {
+		head++
 	}
+	tail := 0
+	for tail < len(was)-head && tail < len(now)-head && was[len(was)-1-tail].name() == now[len(now)-1-tail].name() {
+		tail++
+	}
+	if gone := len(was) - head - tail; gone > 0 {
+		v.rows = slices.Concat(was[:head], was[head+gone:])
+		v.list.RowsRemoved(head, gone)
+	}
+	v.rows = rows
+	if come := len(now) - head - tail; come > 0 {
+		v.list.RowsInserted(head, come)
+	}
+	v.list.keep()
 }
 
-// byDay are the todos of the days that take admits, by when they are.
-func (v *todos) byDay(takes func(widget.Date) bool) []todoRow {
-	var out []todoRow
-	for _, t := range v.tasks {
-		if day := v.c.plannedDay(t.Todo); !day.IsZero() && takes(day) {
-			out = append(out, todoRow{task: t, day: day, list: t.List})
-		}
+// arrange is the rows of the todos: below their headings, but where nothing
+// groups them.
+func (v *todos) arrange() []todoRow {
+	rows := v.tree()
+	below := map[todoGroup][]todoRow{}
+	for _, r := range rows {
+		below[r.group] = append(below[r.group], r)
 	}
-	zone := v.c.cfg.Zone
-	slices.SortStableFunc(out, func(a, b todoRow) int {
-		if c := a.day.Compare(b.day); c != 0 {
-			return c
+	if v.grouping() == byNothing {
+		return append(v.opened(rows), v.finished()...)
+	}
+	var out []todoRow
+	groups := v.groups(rows)
+	soon := v.c.today().AddDays(plannable)
+	today := todoGroup(dayGroup{v.c.today()})
+	if v.filter.scope == todosToday && len(below) == 1 && len(below[today]) > 0 {
+		return v.opened(rows)
+	}
+	for _, g := range groups {
+		of := below[g]
+		day, planned := g.(dayGroup)
+		empty := v.filter.scope == todosUpcoming && planned && !soon.Before(day.day)
+		if len(of) == 0 && !empty && !v.adds(g) {
+			continue
 		}
-		return planned(a.task.Todo).In(zone).Compare(planned(b.task.Todo).In(zone))
-	})
+		out = append(out, v.under(g, len(of), of)...)
+	}
+	return append(out, v.finished()...)
+}
+
+// under is the heading of a group, and what is below it unless it is folded.
+func (v *todos) under(g todoGroup, count int, of []todoRow) []todoRow {
+	folded := v.folded[g]
+	out := []todoRow{{kind: headLine, group: g, count: count, folded: folded}}
+	if !folded {
+		out = append(out, v.opened(of)...)
+	}
+	if v.adds(g) {
+		out = append(out, todoRow{kind: addLine, group: g})
+	}
 	return out
 }
 
-func (v *todos) today() []todoRow {
-	now := v.c.today()
-	late := v.byDay(func(d widget.Date) bool { return d.Before(now) })
-	due := v.byDay(func(d widget.Date) bool { return d == now })
-	if len(late) == 0 {
-		return due
-	}
-	t := locale.T()
-	out := append([]todoRow{{heading: t.Get("calendar-todos-late")}}, late...)
-	return append(append(out, todoRow{heading: t.Get("calendar-today"), day: now}), due...)
-}
+func (v *todos) adds(g todoGroup) bool { return v.inline != nil && v.inline.group == g }
 
-func (v *todos) upcoming() []todoRow {
-	now := v.c.today()
-	soon := now.AddDays(plannable)
-	var out []todoRow
-	next := now.AddDays(1)
-	head := func(day widget.Date) {
-		out = append(out, todoRow{heading: v.c.longDay(day), day: day})
-	}
-	for _, r := range v.byDay(now.Before) {
-		for ; !r.day.Before(next) && !soon.Before(next); next = next.AddDays(1) {
-			head(next)
+// opened is rows without the parts of the todos that are closed.
+func (v *todos) opened(rows []todoRow) []todoRow {
+	out := rows[:0:0]
+	closed := -1
+	for _, r := range rows {
+		if closed >= 0 && r.depth > closed {
+			continue
 		}
-		if len(out) == 0 || out[len(out)-1].day != r.day {
-			head(r.day)
+		closed = -1
+		if r.folded = v.closed[r.task.Key]; r.folded {
+			closed = r.depth
 		}
 		out = append(out, r)
 	}
-	for ; !soon.Before(next); next = next.AddDays(1) {
-		head(next)
-	}
 	return out
 }
 
-func (v *todos) all() []todoRow {
-	var out []todoRow
-	for _, k := range v.c.calendars {
-		if !k.Holds.Todos || !k.Look.Shown {
-			continue
-		}
-		var of []calendarapi.Task
-		for _, t := range v.tasks {
-			if t.List == k.ID {
-				of = append(of, t)
-			}
-		}
-		if len(of) > 0 {
-			out = append(out, todoRow{heading: k.Look.Name, list: k.ID})
-			out = append(out, treeOf(of)...)
+// finished are the todos of a list that are done.
+func (v *todos) finished() []todoRow {
+	if v.filter.scope != todosOf {
+		return nil
+	}
+	var done []todoRow
+	for _, t := range v.done {
+		if _, stays := v.leaving[t.Key]; !stays {
+			done = append(done, todoRow{task: t, group: doneGroup{}})
 		}
 	}
-	return out
+	if len(done) == 0 {
+		return nil
+	}
+	return v.under(doneGroup{}, len(done), done)
+}
+
+// tree is the todos of the filter, each with its parts below it and the group
+// they are in.
+func (v *todos) tree() []todoRow {
+	var tasks []calendarapi.Task
+	admits := v.admitted()
+	for _, t := range v.tasks {
+		if admits(t) {
+			tasks = append(tasks, t)
+		}
+	}
+	if v.grouping() == byDay || v.byTheDay() {
+		zone := v.c.cfg.Zone
+		slices.SortStableFunc(tasks, func(a, b calendarapi.Task) int {
+			from, to := planned(a.Todo), planned(b.Todo)
+			switch {
+			case from.IsZero() && to.IsZero():
+				return 0
+			case from.IsZero():
+				return 1
+			case to.IsZero():
+				return -1
+			}
+			return from.In(zone).Compare(to.In(zone))
+		})
+	}
+	rows := treeOf(tasks, func(part, whole calendarapi.Task) bool {
+		return v.loose(part) || v.groupOf(part) == v.groupOf(whole)
+	})
+	var in todoGroup
+	for i := range rows {
+		if rows[i].depth == 0 {
+			in = v.groupOf(rows[i].task)
+		}
+		rows[i].group = in
+	}
+	return rows
+}
+
+// byTheDay reports whether the todos on show are those of some days.
+func (v *todos) byTheDay() bool {
+	return v.filter.scope == todosToday || v.filter.scope == todosUpcoming
+}
+
+// admitted is whether a todo is of the filter: by the day it has, or that of
+// what it is a part of.
+func (v *todos) admitted() func(calendarapi.Task) bool {
+	if !v.byTheDay() {
+		return func(t calendarapi.Task) bool {
+			k, _ := v.c.calendar(t.List)
+			return v.filter.scope == todosOf || k.Look.Shown
+		}
+	}
+	known := make(map[uidIn]calendarapi.Task, len(v.tasks))
+	for _, t := range v.tasks {
+		known[itselfIn(t)] = t
+	}
+	today := v.c.today()
+	return func(t calendarapi.Task) bool {
+		for range known {
+			if day := v.c.plannedDay(t.Todo); !day.IsZero() {
+				return today.Before(day) == (v.filter.scope == todosUpcoming)
+			}
+			of, ok := known[parentIn(t)]
+			if !ok {
+				return false
+			}
+			t = of
+		}
+		return false
+	}
 }
 
 // longDay is a day by its name where it is near.
@@ -439,26 +627,6 @@ func (c *Client) longDay(d widget.Date) string {
 		return locale.T().Get("calendar-tomorrow")
 	}
 	return c.names.longDate(d)
-}
-
-// understand is the todo that words say, due on the day of the filter where
-// they name none.
-func (v *todos) understand(text string) (t calendarapi.Todo, said bool) {
-	read := v.c.cfg.Reader.Read(text, v.c.cfg.Now().In(v.c.cfg.Zone))
-	t = read.Todo()
-	said = !t.Due.IsZero() || t.Priority != 0 || t.Rule != "" || t.Location != ""
-	if t.Due.IsZero() && v.filter.scope == todosToday {
-		t.Due = dayMoment(v.c.today())
-	}
-	return t, said
-}
-
-func (v *todos) reads(text string) {
-	t, said := v.understand(text)
-	v.said.SetVisible(said)
-	if said {
-		v.said.SetText(strings.Join(append([]string{title(t.Summary)}, v.c.sayTodo(t)...), " · "))
-	}
 }
 
 // sayTodo is what is said of a todo beside its name.
@@ -473,8 +641,8 @@ func (c *Client) sayTodo(t calendarapi.Todo) []string {
 	if t.Rule != "" {
 		out = append(out, c.sayRule(t.Rule))
 	}
-	if message, ok := priorityMessages[levelOf(t.Priority)]; ok {
-		out = append(out, locale.T().Get(message))
+	if l := levelOf(t.Priority); l != levelNone {
+		out = append(out, locale.T().Get(l.message()))
 	}
 	return out
 }
@@ -492,20 +660,6 @@ func (c *Client) sayDue(at calendarapi.Moment) string {
 		text += ", " + c.names.clockTime(t)
 	}
 	return text
-}
-
-// write adds the todo that was written.
-func (v *todos) write(text string) {
-	t, _ := v.understand(text)
-	if t.Summary == "" {
-		return
-	}
-	list, ok := v.c.listFor(v.filter.list)
-	if !ok {
-		return
-	}
-	v.add.SetText("")
-	v.c.addTodo(v.c.endOf(list), t)
 }
 
 // listFor is the list that new todos of list go to, the usual one for "". Where
@@ -540,82 +694,9 @@ func (c *Client) usualList() (calendarapi.CalendarID, bool) {
 	return c.usual(func(k calendarapi.Calendar) (is, can bool) { return k.ForTodos, k.Holds.Todos })
 }
 
-// row is what the list shows for r.
-func (v *todos) row(r todoRow) widget.Widget {
-	cfg := v.c.cfg
-	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
-	pad := cfg.Space(tokens.SpaceSM)
-	if r.isHeading() {
-		text := widget.NewLabel(cfg.Face(styling.Body), r.heading, 0)
-		text.AddClass(css.Heading)
-		line.AddClass("calendar-todo-heading")
-		line.SetPadding(render.Insets{Left: pad, Right: pad, Top: cfg.Space(tokens.SpaceMD), Bottom: cfg.Space(tokens.SpaceXS)})
-		line.AppendAligned(text, true, widget.AlignCenter)
-		return line
-	}
-	t := r.task
-	k, _ := v.c.calendar(t.List)
-	line.AddClass("calendar-todo")
-	line.SetClass("done", t.Done != 0)
-	line.SetPadding(render.Insets{Left: pad + r.depth*cfg.Px(todoIndent), Right: pad, Top: cfg.Space(tokens.SpaceXS), Bottom: cfg.Space(tokens.SpaceXS)})
-	check := widget.NewCheckButton(t.Done != 0)
-	check.AddClass("calendar-todo-check")
-	check.SetColor(v.c.book.color(k.Look.Color))
-	check.SetAccessibleName(title(t.Todo.Summary))
-	check.SetEnabled(!t.ReadOnly)
-	check.OnChanged = func(on bool) { v.c.setDone(t, on) }
-	beside := widget.NewBox(widget.Column, 0, 0)
-	beside.SetPadding(render.Insets{Top: cfg.Px(checkDrop)})
-	beside.Append(check, false)
-	line.AppendAligned(beside, false, widget.AlignStart)
-
-	name := widget.NewLabel(cfg.Face(styling.Body), title(t.Todo.Summary), 0)
-	name.AddClass("calendar-todo-name")
-	name.SetEllipsize(widget.EllipsizeEnd)
-	text := widget.NewBox(widget.Column, 0, 0)
-	text.Append(name, false)
-	about := v.about(r)
-	if len(about) > 0 {
-		more := widget.NewLabel(cfg.Face(styling.Caption), strings.Join(about, " · "), 0)
-		more.AddClass(css.Caption, css.DimLabel, css.Numeric)
-		more.SetClass("late", v.late(t) || v.c.problems.saidOf(t.Key) != "")
-		more.SetEllipsize(widget.EllipsizeEnd)
-		text.Append(more, false)
-	}
-	line.Append(text, true)
-	line.SetAccessibleName(strings.Join(append([]string{title(t.Todo.Summary)}, about...), ", "))
-	return line
-}
-
 func (v *todos) late(t calendarapi.Task) bool {
 	day := v.c.plannedDay(t.Todo)
 	return t.Done == 0 && !day.IsZero() && day.Before(v.c.today())
-}
-
-// about is what a row says below the todo's name: what the heading above it
-// does not say already.
-func (v *todos) about(r todoRow) []string {
-	t := r.task
-	said := t.Todo
-	sameDay := !r.day.IsZero() && !r.day.Before(v.c.today())
-	if sameDay {
-		said.Start, said.Due = calendarapi.Moment{}, calendarapi.Moment{}
-	}
-	out := v.c.sayTodo(said)
-	if wrong := v.c.problems.saidOf(t.Key); wrong != "" {
-		out = append([]string{wrong}, out...)
-	}
-	if at := planned(t.Todo); sameDay && at.Kind != calendarapi.Day {
-		out = append([]string{v.c.names.clockTime(at.In(v.c.cfg.Zone))}, out...)
-	}
-	if v.filter.scope == todosToday || v.filter.scope == todosUpcoming {
-		k, _ := v.c.calendar(t.List)
-		out = append(out, k.Look.Name)
-	}
-	if note, _, _ := strings.Cut(strings.TrimSpace(t.Todo.Description), "\n"); note != "" {
-		out = append(out, note)
-	}
-	return out
 }
 
 // level is how urgent a todo is, as it is chosen.
@@ -631,9 +712,11 @@ const (
 // The priorities of RFC 5545, section 3.8.1.9.
 var levelPriorities = [...]int64{levelNone: 0, levelHigh: 1, levelMedium: 5, levelLow: 9}
 
-var priorityMessages = map[level]string{
-	levelHigh: "calendar-priority-high", levelMedium: "calendar-priority-medium", levelLow: "calendar-priority-low",
+var levelMessages = [...]string{
+	levelNone: "calendar-priority-none", levelHigh: "calendar-priority-high", levelMedium: "calendar-priority-medium", levelLow: "calendar-priority-low",
 }
+
+func (l level) message() string { return levelMessages[l] }
 
 func levelOf(priority int64) level {
 	switch {
@@ -645,274 +728,5 @@ func levelOf(priority int64) level {
 		return levelMedium
 	default:
 		return levelLow
-	}
-}
-
-// todoList is the list with its keys and what is dropped on it.
-type todoList struct {
-	*widget.List
-	v *todos
-	// drop is where a todo over the list would go.
-	drop *landing
-}
-
-type todoRows struct{ v *todos }
-
-func (m todoRows) Len() int { return len(m.v.rows) }
-
-func (m todoRows) Row(i int) widget.Widget { return m.v.row(m.v.rows[i]) }
-
-func newTodoList(v *todos) *todoList {
-	l := &todoList{v: v, List: widget.NewList(todoRows{v}, 0)}
-	l.SetVariedHeights(true)
-	l.AddClass("calendar-todo-list")
-	l.SetAccessibleName(locale.T().Get("calendar-view-todos"))
-	l.SetSingleClickActivate(false)
-	l.OnActivate = func(i int) {
-		if r, ok := l.at(i); ok {
-			v.c.openTodo(r.task)
-		}
-	}
-	l.DragContent = l.drag
-	return l
-}
-
-// at is the todo in row i, if that has one.
-func (l *todoList) at(i int) (todoRow, bool) {
-	if i < 0 || i >= len(l.v.rows) || l.v.rows[i].isHeading() {
-		return todoRow{}, false
-	}
-	return l.v.rows[i], true
-}
-
-// KeyAction implements widget.KeyActionHandler.
-func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
-	r, ok := l.at(l.Selected())
-	switch {
-	case ok && a == widget.KeySpace:
-		l.v.c.setDone(r.task, r.task.Done == 0)
-	case ok && a == widget.KeyDelete:
-		l.v.c.removeTodo(r.task)
-	case ok && mods&widget.ModAlt != 0 && a == widget.KeyUp:
-		l.v.shift(l.Selected(), -1)
-	case ok && mods&widget.ModAlt != 0 && a == widget.KeyDown:
-		l.v.shift(l.Selected(), 1)
-	default:
-		l.List.KeyAction(a, mods)
-	}
-}
-
-// TrapTab implements widget.TabTrapper: Tab makes a todo a part of the one
-// above it, and Shift+Tab takes it out again.
-func (l *todoList) TrapTab(dir widget.FocusDirection) bool {
-	r, ok := l.at(l.Selected())
-	if !ok || !l.v.ordered() || r.task.ReadOnly {
-		return false
-	}
-	if dir == widget.FocusBackward {
-		return l.v.unnest(r)
-	}
-	return l.v.nest(r)
-}
-
-// ordered reports whether the rows are in the lists' order, which is where a
-// todo can be put after another.
-func (v *todos) ordered() bool { return v.filter.scope == todosAll || v.filter.scope == todosOf }
-
-// like are the todos beside t: of its list and its parent, in order.
-func (v *todos) like(t calendarapi.Task) []calendarapi.Task {
-	var out []calendarapi.Task
-	for _, r := range v.rows {
-		if !r.isHeading() && r.task.List == t.List && r.task.Parent == t.Parent && r.task.Done == 0 {
-			out = append(out, r.task)
-		}
-	}
-	return out
-}
-
-func (v *todos) place(t calendarapi.Task) int {
-	return slices.IndexFunc(v.like(t), func(o calendarapi.Task) bool { return o.Key == t.Key })
-}
-
-func (v *todos) nest(r todoRow) bool {
-	like, at := v.like(r.task), v.place(r.task)
-	if at <= 0 {
-		return false
-	}
-	parent := like[at-1]
-	to := calendarapi.Place{List: r.task.List, Parent: parent.UID}
-	for _, o := range v.tasks {
-		if o.Parent == parent.UID && o.List == parent.List {
-			to.After = o.Key.Entry
-		}
-	}
-	v.c.placeTodo(r.task, to)
-	return true
-}
-
-func (v *todos) unnest(r todoRow) bool {
-	at := slices.IndexFunc(v.tasks, func(o calendarapi.Task) bool { return o.UID == r.task.Parent && o.List == r.task.List })
-	if r.task.Parent == "" || at < 0 {
-		return false
-	}
-	parent := v.tasks[at]
-	v.c.placeTodo(r.task, calendarapi.Place{List: r.task.List, Parent: parent.Parent, After: parent.Key.Entry})
-	return true
-}
-
-// shift moves the todo of row i among its like.
-func (v *todos) shift(i, by int) {
-	r, ok := v.list.at(i)
-	if !ok || !v.ordered() {
-		return
-	}
-	like, at := v.like(r.task), v.place(r.task)
-	if to := at + by; at < 0 || to < 0 || to >= len(like) {
-		return
-	}
-	place := calendarapi.Place{List: r.task.List, Parent: r.task.Parent}
-	if by > 0 {
-		place.After = like[at+1].Key.Entry
-	} else if at > 1 {
-		place.After = like[at-2].Key.Entry
-	}
-	v.c.placeTodo(r.task, place)
-}
-
-// landing is where a todo that is dragged would go: to a place in a list, or
-// to a day; the line is where in the view that is.
-type landing struct {
-	place calendarapi.Place
-	day   widget.Date
-	line  render.Rect
-}
-
-func (l *todoList) drag(rows []int) *widget.DragContent {
-	r, ok := l.at(rows[0])
-	if !ok || r.task.ReadOnly {
-		return nil
-	}
-	l.v.c.dragged = &r.task
-	return &widget.DragContent{
-		Content: transfer.Merge(
-			transfer.Later(todoMime, func() ([]byte, error) { return []byte(r.task.UID), nil }),
-			transfer.Later(mediatype.TitledLink, func() ([]byte, error) {
-				return transfer.EncodeLinks([]transfer.Link{{Title: r.task.Todo.Summary, Address: link.Address{Kind: link.Todo, ID: r.task.UID}.String()}}), nil
-			}),
-		),
-		Actions: transfer.ActionMove | transfer.ActionCopy,
-		OnDone:  func(transfer.Action) { l.v.c.dragged = nil },
-	}
-}
-
-// DragEnter implements widget.DragEnterer.
-func (l *todoList) DragEnter(mimes []string, p widget.Point) string {
-	if !slices.Contains(mimes, todoMime) {
-		return accepts(mimes, dropped)
-	}
-	l.land(p)
-	if l.drop == nil {
-		return ""
-	}
-	return todoMime
-}
-
-// DragHover implements widget.DragHoverer.
-func (l *todoList) DragHover(p widget.Point) { l.land(p) }
-
-// DragLeave implements widget.DragLeaver.
-func (l *todoList) DragLeave() { l.setDrop(nil) }
-
-// Drop implements widget.Dropper.
-func (l *todoList) Drop(kind string, data []byte, p widget.Point) {
-	if kind != todoMime {
-		l.v.c.takeDrop(kind, data, dropPlace{calendar: l.v.filter.list, todos: true})
-		return
-	}
-	l.land(p)
-	to, t := l.drop, l.v.c.dragged
-	l.setDrop(nil)
-	switch {
-	case to == nil || t == nil:
-	case !to.day.IsZero():
-		l.v.c.planTodo(*t, to.day)
-	default:
-		l.v.c.placeTodo(*t, to.place)
-	}
-}
-
-func (l *todoList) setDrop(d *landing) {
-	l.drop = d
-	l.Invalidate()
-}
-
-// land finds where a todo dragged to p goes: in the upper half of a row before
-// it, in the lower after it, and as a part of it where p is further in.
-func (l *todoList) land(p widget.Point) {
-	l.setDrop(nil)
-	i := l.IndexAt(p)
-	if i < 0 || i >= len(l.v.rows) || l.v.c.dragged == nil {
-		return
-	}
-	r := l.v.rows[i]
-	at, ok := l.ItemBounds(i)
-	if !ok {
-		return
-	}
-	cfg := l.v.c.cfg
-	line := render.Rect{X: at.X, Y: at.Y + at.H - cfg.Px(1), W: at.W, H: cfg.Px(2)}
-	if !l.v.ordered() {
-		if !r.day.IsZero() && !r.day.Before(l.v.c.today()) {
-			l.setDrop(&landing{day: r.day, line: line})
-		}
-		return
-	}
-	if r.isHeading() {
-		l.setDrop(&landing{place: calendarapi.Place{List: r.list}, line: line})
-		return
-	}
-	t := r.task
-	if t.Done != 0 || l.v.within(t, *l.v.c.dragged) {
-		return
-	}
-	indent := func(depth int) int { return cfg.Space(tokens.SpaceSM) + depth*cfg.Px(todoIndent) }
-	line.X, line.W = line.X+indent(r.depth), line.W-indent(r.depth)
-	place := calendarapi.Place{List: t.List, Parent: t.Parent}
-	like, n := l.v.like(t), l.v.place(t)
-	switch {
-	case p.Y < at.Y+at.H/2:
-		line.Y = at.Y - cfg.Px(1)
-		if n > 0 {
-			place.After = like[n-1].Key.Entry
-		}
-	case p.X > at.X+indent(r.depth+2):
-		place.Parent = t.UID
-		line.X, line.W = line.X+cfg.Px(todoIndent), line.W-cfg.Px(todoIndent)
-	default:
-		place.After = t.Key.Entry
-	}
-	l.setDrop(&landing{place: place, line: line})
-}
-
-// within reports whether t is whole, or a part of it.
-func (v *todos) within(t, whole calendarapi.Task) bool {
-	for range v.tasks {
-		if t.Key == whole.Key {
-			return true
-		}
-		at := slices.IndexFunc(v.tasks, func(o calendarapi.Task) bool { return o.UID == t.Parent && o.List == t.List })
-		if t.Parent == "" || at < 0 {
-			return false
-		}
-		t = v.tasks[at]
-	}
-	return false
-}
-
-// Paint draws the list and where a todo over it would go.
-func (l *todoList) Paint(cv *render.Canvas) {
-	l.List.Paint(cv)
-	if l.drop != nil {
-		cv.FillRect(l.drop.line, widget.Current().Accent)
 	}
 }

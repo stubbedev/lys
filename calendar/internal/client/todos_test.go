@@ -32,8 +32,12 @@ func (hs *harness) lines(v *todos) (out []string) {
 	hs.run(func() {
 		for _, r := range v.rows {
 			switch {
+			case r.kind == addLine:
+				out = append(out, "+ "+r.group.title(hs.c))
+			case r.isHeading() && r.folded:
+				out = append(out, "> "+r.group.title(hs.c))
 			case r.isHeading():
-				out = append(out, "# "+r.heading)
+				out = append(out, "# "+r.group.title(hs.c))
 			case r.task.Done != 0:
 				out = append(out, strings.Repeat("  ", r.depth)+"✓ "+r.task.Todo.Summary)
 			default:
@@ -55,7 +59,7 @@ func (hs *harness) choose(v *todos, summary string) {
 	hs.t.Helper()
 	found := false
 	hs.run(func() {
-		at := slices.IndexFunc(v.rows, func(r todoRow) bool { return r.task.Todo.Summary == summary })
+		at := slices.IndexFunc(v.rows, func(r todoRow) bool { return r.kind == todoLine && r.task.Todo.Summary == summary })
 		if found = at >= 0; found {
 			v.list.Select(at)
 		}
@@ -99,6 +103,8 @@ func TestTheTodosAreListedByDayAndByList(t *testing.T) {
 	hs.expect(v, "# Done", "✓ Order the cake")
 }
 
+func always(_, _ calendarapi.Task) bool { return true }
+
 func TestPartsStandBelowWhatTheyAreAPartOf(t *testing.T) {
 	task := func(uid, parent string) calendarapi.Task { return calendarapi.Task{UID: uid, Parent: parent} }
 	for _, c := range []struct {
@@ -113,7 +119,7 @@ func TestPartsStandBelowWhatTheyAreAPartOf(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var got []string
-			for _, r := range treeOf(c.tasks) {
+			for _, r := range treeOf(c.tasks, always) {
 				got = append(got, r.task.UID+string(rune('0'+r.depth)))
 			}
 			if s := strings.Join(got, " "); s != c.want {
@@ -125,7 +131,7 @@ func TestPartsStandBelowWhatTheyAreAPartOf(t *testing.T) {
 
 // Todos that are parts of each other in a ring are still listed.
 func TestARingOfPartsIsNotLost(t *testing.T) {
-	rows := treeOf([]calendarapi.Task{{UID: "a", Parent: "b"}, {UID: "b", Parent: "a"}, {UID: "c", Parent: "c"}})
+	rows := treeOf([]calendarapi.Task{{UID: "a", Parent: "b"}, {UID: "b", Parent: "a"}, {UID: "c", Parent: "c"}}, always)
 	if len(rows) != 3 {
 		t.Errorf("%d of 3 todos are listed", len(rows))
 	}
@@ -184,6 +190,8 @@ func TestATodoCheckedOffStaysAMoment(t *testing.T) {
 	hs.do(func() { v.list.KeyAction(widget.KeySpace, 0) })
 	hs.expect(v, "# Groceries", "Party", "  Cake", "  Candles", "✓ Milk", "Bread")
 	hs.do(hs.elapse)
+	hs.expect(v, "# Groceries", "Party", "  Cake", "  Candles", "✓ Milk", "Bread")
+	hs.do(hs.elapse)
 	hs.expect(v, "# Groceries", "Party", "  Cake", "  Candles", "Bread")
 	hs.do(hs.said().do)
 	hs.expect(v, "# Groceries", "Party", "  Cake", "  Candles", "Milk", "Bread")
@@ -207,11 +215,11 @@ func TestANewTodoReadsItsWords(t *testing.T) {
 	v := hs.todoView(todoFilter{scope: todosToday})
 	hs.key(nil, 'N', app.ModCtrl|app.ModShift)
 	hs.run(func() {
-		if hs.focused != widget.Widget(v.add) {
+		if hs.focused != widget.Widget(v.add.Entry) {
 			t.Errorf("the keyboard is on %T", hs.focused)
 		}
 		v.add.SetText("Water the plants tomorrow 9:00")
-		if got := v.said.Text(); !v.said.Visible() || got != "Water the plants · Tomorrow, 09:00" {
+		if got := v.add.said.Text(); !v.add.said.Visible() || got != "Water the plants · Tomorrow, 09:00" {
 			t.Errorf("reads %q", got)
 		}
 	})
@@ -378,7 +386,7 @@ func TestWithoutTodosTheViewSaysWhatGoesThere(t *testing.T) {
 	hs := newHarness(t, f).start()
 	v := hs.todoView(todoFilter{scope: todosAll})
 	hs.run(func() {
-		if !v.empty.Visible() || v.focus() != widget.Widget(v.add) {
+		if !v.empty.Visible() || v.focus() != widget.Widget(v.add.Entry) {
 			t.Error("an empty view does not lead to its field")
 		}
 	})

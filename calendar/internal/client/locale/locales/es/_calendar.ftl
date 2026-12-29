@@ -261,6 +261,26 @@ calendar-todo-up = Subir la tarea
 calendar-todo-down = Bajar la tarea
 calendar-todo-nest = Hacerla parte de la tarea de arriba
 calendar-todo-unnest = Sacarla de su tarea
+calendar-group = Agrupar las tareas
+calendar-group-nothing = Sin agrupar
+calendar-group-list = Por lista
+calendar-group-day = Por día
+calendar-group-priority = Por prioridad
+calendar-group-add = Añadir una tarea a { $group }
+calendar-group-said = { $group }, { $count ->
+    [one] { $count } tarea
+   *[other] { $count } tareas
+}
+calendar-todos-week = Esta semana
+calendar-todos-later = Más adelante
+calendar-todo-parts = { $done } de { $all } partes hechas
+calendar-todo-set-day = Poner día
+calendar-todo-set-priority = Poner prioridad
+calendar-todo-set-list = Mover a una lista
+calendar-todo-choose-day = Elegir un día…
+calendar-next-week = La próxima semana
+calendar-todo-reopen = Volver a abrir
+calendar-todo-fold = Plegar o desplegar
 
 calendar-answer-accept = Aceptar
 calendar-answer-decline = Rechazar

@@ -63,9 +63,7 @@ func (c *Client) applyTodo(t calendarapi.Task, to calendarapi.Todo, scope calend
 
 // planTodo plans t for day d, at the time of day it has.
 func (c *Client) planTodo(t calendarapi.Task, d widget.Date) {
-	if c.plannedDay(t.Todo) != d {
-		c.changeTodo(t, planAt(t.Todo, onDayOf(t.Todo, d, c)), func() {})
-	}
+	c.regroup(t, dayGroup{d})
 }
 
 // rescheduleTodo has t be when the views say it was dragged to.
@@ -171,5 +169,5 @@ func (c *Client) showTodos(f todoFilter) {
 // writeTodo has the keyboard where a new todo is written.
 func (c *Client) writeTodo() {
 	c.views.open(todosView)
-	c.focus(c.views.todos.add)
+	c.focus(c.views.todos.add.Entry)
 }

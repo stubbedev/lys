@@ -1960,6 +1960,7 @@
       "fmt",
       "io",
       "log",
+      "maps",
       "mime",
       "net/mail",
       "net/url",
@@ -1992,7 +1993,6 @@
       "image",
       "image/draw",
       "image/png",
-      "maps",
       "sync",
       "sync/atomic",
       "testing"
@@ -2257,6 +2257,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "maps",
       "path/filepath",
       "slices",
       "strconv",

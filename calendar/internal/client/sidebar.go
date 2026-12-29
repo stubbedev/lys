@@ -180,9 +180,7 @@ func (s *sidebar) scope(scope todoScope) *widget.Button {
 // list is a list of todos, by a list in its colour: unlike the calendars above
 // it is not checked but gone to.
 func (s *sidebar) list(k calendarapi.Calendar) *widget.Button {
-	icon := s.c.cfg.Icon(symbolic.List)
-	icon.SetTint(s.c.book.color(k.Look.Color))
-	return s.opener(todoFilter{scope: todosOf, list: k.ID}, k.Look.Name, icon)
+	return s.opener(todoFilter{scope: todosOf, list: k.ID}, k.Look.Name, s.c.listIcon(k.ID, s.c.cfg.Px(iconPx)))
 }
 
 // mark shows which of the todos the view has.

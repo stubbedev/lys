@@ -1,7 +1,9 @@
+ld-alert-triangle-symbolic
 ld-bell-symbolic
 ld-calendar-clock-symbolic
 ld-calendar-symbolic
 ld-check-symbolic
+ld-chevron-down-symbolic
 ld-chevron-left-symbolic
 ld-chevron-right-symbolic
 ld-circle-dot-symbolic
@@ -10,9 +12,11 @@ ld-cloud-off-symbolic
 ld-ellipsis-symbolic
 ld-file-text-symbolic
 ld-flag-symbolic
+ld-grip-vertical-symbolic
 ld-key-round-symbolic
 ld-layers-symbolic
 ld-link-symbolic
+ld-list-checks-symbolic
 ld-list-symbolic
 ld-loader-circle-symbolic
 ld-lock-symbolic

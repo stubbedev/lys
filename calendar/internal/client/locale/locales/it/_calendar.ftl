@@ -261,6 +261,26 @@ calendar-todo-up = Sposta l’attività su
 calendar-todo-down = Sposta l’attività giù
 calendar-todo-nest = Rendi parte dell’attività sopra
 calendar-todo-unnest = Togli dalla sua attività
+calendar-group = Raggruppa le attività
+calendar-group-nothing = Senza gruppi
+calendar-group-list = Per elenco
+calendar-group-day = Per giorno
+calendar-group-priority = Per priorità
+calendar-group-add = Aggiungi un’attività a { $group }
+calendar-group-said = { $group }, { $count ->
+    [one] { $count } attività
+   *[other] { $count } attività
+}
+calendar-todos-week = Questa settimana
+calendar-todos-later = Più avanti
+calendar-todo-parts = { $done } di { $all } parti completate
+calendar-todo-set-day = Imposta giorno
+calendar-todo-set-priority = Imposta priorità
+calendar-todo-set-list = Sposta in un elenco
+calendar-todo-choose-day = Scegli un giorno…
+calendar-next-week = La prossima settimana
+calendar-todo-reopen = Riapri
+calendar-todo-fold = Comprimi o espandi
 
 calendar-answer-accept = Accetta
 calendar-answer-decline = Rifiuta

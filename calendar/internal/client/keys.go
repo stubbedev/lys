@@ -28,7 +28,7 @@ func settingsAt(path string) func(c *Client, _ widget.Widget) {
 // arrows itself.
 func walks(focused widget.Widget) bool {
 	switch focused.(type) {
-	case *widget.TimeGrid, *widget.MonthGrid, *widget.Calendar, *widget.ToggleGroup, *widget.ToggleButton:
+	case *todoList, *widget.TimeGrid, *widget.MonthGrid, *widget.Calendar, *widget.ToggleGroup, *widget.ToggleButton:
 		return true
 	}
 	return false
@@ -63,6 +63,21 @@ var (
 	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
 
+// The actions for the todo that is chosen. The list takes the keys of those that
+// do nothing here by itself.
+var (
+	openTodoAction    = action{Name: "calendar-open", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
+	deleteTodoAction  = action{Name: "calendar-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}}
+	checkAction       = action{Name: "calendar-todo-check", Keys: []keymap.Chord{keymap.Plain(xkb.KeySpace)}}
+	setDayAction      = action{Name: "calendar-todo-set-day", Keys: []keymap.Chord{keymap.Plain('d')}, Do: ofChosen((*Client).dayMenu), Applies: hasChosen}
+	setPriorityAction = action{Name: "calendar-todo-set-priority", Keys: []keymap.Chord{keymap.Plain('p')}, Do: ofChosen((*Client).priorityMenu), Applies: hasChosen}
+	setListAction     = action{Name: "calendar-todo-set-list", Keys: []keymap.Chord{keymap.Plain('l')}, Do: ofChosen((*Client).listMenu), Applies: hasChosen}
+	groupAction       = action{
+		Name: "calendar-group", Icon: symbolic.Layers, Keys: []keymap.Chord{keymap.Plain('b')},
+		Do: on(func(c *Client) { c.menuAt(c.views.todos.grouper, c.views.todos.groupMenu()) }), Applies: inTodos,
+	}
+)
+
 func viewActions() []action {
 	out := make([]action, 0, len(viewOrder))
 	for _, v := range viewOrder {
@@ -82,13 +97,13 @@ var keySections = keymap.Map[*Client]{
 	{Name: "calendar-keys-days", Actions: []action{todayAction, previousAction, nextAction, backAction, onAction, dateAction, findAction}},
 	{Name: "calendar-keys-changes", Actions: []action{newAction, todoAction, undoAction, redoAction}},
 	{Name: "calendar-keys-chosen", Actions: []action{
-		{Name: "calendar-open", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}},
-		{Name: "calendar-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}},
-		{Name: "calendar-todo-check", Keys: []keymap.Chord{keymap.Plain(xkb.KeySpace)}},
+		openTodoAction, deleteTodoAction, checkAction, setDayAction, setPriorityAction, setListAction,
 		{Name: "calendar-todo-up", Keys: []keymap.Chord{keymap.Alt(xkb.KeyUp)}},
 		{Name: "calendar-todo-down", Keys: []keymap.Chord{keymap.Alt(xkb.KeyDown)}},
 		{Name: "calendar-todo-nest", Keys: []keymap.Chord{keymap.Plain(xkb.KeyTab)}},
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
+		{Name: "calendar-todo-fold", Keys: []keymap.Chord{keymap.Plain(xkb.KeyLeft), keymap.Plain(xkb.KeyRight)}},
+		groupAction,
 	}},
 	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
 	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, settingsAction, accountsAction, helpAction}},

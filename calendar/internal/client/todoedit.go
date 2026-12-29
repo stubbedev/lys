@@ -74,9 +74,9 @@ func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
 	rule.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
-	names := []string{locale.T().Get("calendar-priority-none")}
-	for l := levelHigh; l <= levelLow; l++ {
-		names = append(names, locale.T().Get(priorityMessages[l]))
+	var names []string
+	for l := levelNone; l <= levelLow; l++ {
+		names = append(names, locale.T().Get(l.message()))
 	}
 	urgent := e.choice("calendar-todo-priority", func(i int) { e.todo.Priority = levelPriorities[i] })
 	urgent.SetItems(names, int(levelOf(d.todo.Priority)))

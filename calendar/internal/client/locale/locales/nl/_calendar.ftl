@@ -261,6 +261,26 @@ calendar-todo-up = Taak omhoog
 calendar-todo-down = Taak omlaag
 calendar-todo-nest = Onderdeel maken van de taak erboven
 calendar-todo-unnest = Uit de taak halen
+calendar-group = Taken groeperen
+calendar-group-nothing = Niet gegroepeerd
+calendar-group-list = Op lijst
+calendar-group-day = Op dag
+calendar-group-priority = Op prioriteit
+calendar-group-add = Taak toevoegen aan { $group }
+calendar-group-said = { $group }, { $count ->
+    [one] { $count } taak
+   *[other] { $count } taken
+}
+calendar-todos-week = Deze week
+calendar-todos-later = Later
+calendar-todo-parts = { $done } van { $all } onderdelen klaar
+calendar-todo-set-day = Dag kiezen
+calendar-todo-set-priority = Prioriteit kiezen
+calendar-todo-set-list = Verplaatsen naar lijst
+calendar-todo-choose-day = Dag kiezen…
+calendar-next-week = Volgende week
+calendar-todo-reopen = Heropenen
+calendar-todo-fold = In- of uitklappen
 
 calendar-answer-accept = Accepteren
 calendar-answer-decline = Weigeren

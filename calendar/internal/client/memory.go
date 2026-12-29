@@ -52,6 +52,9 @@ type Remembered struct {
 	// and Hour is an hour's height, 0 for the grid's own.
 	SidebarWidth int     `json:"sidebar_width,omitempty"`
 	Hour         float64 `json:"hour,omitempty"`
+	// Groups is what the todos of a scope stand together by, where the user
+	// chose.
+	Groups map[todoScope]grouping `json:"todo_groups,omitempty"`
 }
 
 // Valid implements remember.File's check.

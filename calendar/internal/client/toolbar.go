@@ -153,15 +153,23 @@ func (b *toolbar) retitle() {
 
 // chooseDate opens a month below the title to go to a day of.
 func (c *Client) chooseDate() {
+	c.chooseDay(c.bar.title, c.day, func(day widget.Date) {
+		c.goTo(day)
+		c.focus(c.views.shown.focus())
+	})
+}
+
+// chooseDay opens the month of day at a place, for one of its days to be
+// picked.
+func (c *Client) chooseDay(at widget.Boundser, day widget.Date, pick func(widget.Date)) {
 	var dismiss func()
-	cal := c.newCalendar(c.day, func(day widget.Date) {
+	cal := c.newCalendar(day, func(day widget.Date) {
 		if dismiss != nil {
 			dismiss()
-			c.goTo(day)
-			c.focus(c.views.shown.focus())
+			pick(day)
 		}
 	})
-	dismiss = c.popover(app.PopoverConfig{Anchor: c.bar.title, Content: c.card("calendar-date-popover", cal), Focus: cal, Align: app.PopoverStart})
+	dismiss = c.popover(app.PopoverConfig{Anchor: at, Content: c.card("calendar-date-popover", cal), Focus: cal, Align: app.PopoverStart})
 }
 
 // newCalendar is a month to pick a day of.

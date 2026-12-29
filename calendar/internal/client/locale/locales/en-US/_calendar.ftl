@@ -261,6 +261,26 @@ calendar-todo-up = Move Todo Up
 calendar-todo-down = Move Todo Down
 calendar-todo-nest = Make Part of the Todo Above
 calendar-todo-unnest = Take Out of Its Todo
+calendar-group = Group Todos
+calendar-group-nothing = Not Grouped
+calendar-group-list = By List
+calendar-group-day = By Day
+calendar-group-priority = By Priority
+calendar-group-add = Add a todo to { $group }
+calendar-group-said = { $group }, { $count ->
+    [one] { $count } todo
+   *[other] { $count } todos
+}
+calendar-todos-week = This Week
+calendar-todos-later = Later
+calendar-todo-parts = { $done } of { $all } parts done
+calendar-todo-set-day = Set Day
+calendar-todo-set-priority = Set Priority
+calendar-todo-set-list = Move to List
+calendar-todo-choose-day = Choose Day…
+calendar-next-week = Next Week
+calendar-todo-reopen = Reopen
+calendar-todo-fold = Fold or Unfold
 
 calendar-answer-accept = Accept
 calendar-answer-decline = Decline

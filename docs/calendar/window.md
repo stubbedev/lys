@@ -39,9 +39,16 @@ before it starts.
 
 ## Keep todos
 
-A todo with a day shows on it; click its circle when it is done. In the todos view,
-drag a row to reorder it or onto a day to plan it, and press **Tab** to put it
-under the one above.
+A todo with a day shows on it; click its circle when it is done. In the todos view:
+
+- **Change what a label says:** click the day, the priority or the list of a todo,
+  or press **D**, **P** or **L** on it. A right click has everything else.
+- **Group them:** **B**, or the button beside the field, puts them together by list,
+  day or priority. Each view keeps its own choice. The **+** of a group adds there,
+  and its name folds it.
+- **Reorder and plan:** drag a todo between others, or into a group to make it one
+  of that day, priority or list. **Tab** puts it under the one above; its count of
+  parts folds them, as do **Left** and **Right**.
 
 ## Files, mail and paper
 

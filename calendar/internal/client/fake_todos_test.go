@@ -13,6 +13,14 @@ func (f *fakeCalendar) list(id calendarapi.CalendarID, done bool) []calendarapi.
 	var out []calendarapi.Task
 	for _, t := range f.todos {
 		if (t.Done != 0) == done && (t.List == id || id == "" && f.calendar(t.List).Look.Shown) {
+			for _, part := range f.todos {
+				if part.List == t.List && part.Parent == t.UID {
+					t.Parts++
+					if part.Done != 0 {
+						t.PartsDone++
+					}
+				}
+			}
 			out = append(out, t)
 		}
 	}

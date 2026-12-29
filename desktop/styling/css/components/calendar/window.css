@@ -120,17 +120,8 @@ textview.calendar-field:focus {
   padding: 0 var(--space-sm);
 }
 
-.calendar-field placeholder {
-  color: var(--fg-muted);
-}
-
 .calendar-field-line {
   padding: 0 0 0 12px;
-}
-
-.calendar-editor button.calendar-quiet,
-.calendar-editor-buttons button.calendar-quiet {
-  color: var(--fg-muted);
 }
 
 .calendar-field > button:hover {
@@ -174,8 +165,59 @@ textview.calendar-field:focus {
   background-color: transparent;
 }
 
+.calendar-todo-list > row {
+  border-radius: var(--rounding-element);
+  padding: 0 var(--space-xs);
+}
+
+.calendar-todo-list > row:hover {
+  background-color: var(--bg-hover);
+}
+
+.calendar-todo-list > row:selected {
+  background-color: var(--accent-subtle);
+}
+
+.calendar-todo {
+  min-height: 34px;
+}
+
+.calendar-todo-heading {
+  min-height: 34px;
+  padding-top: var(--space-md);
+}
+
+.calendar-todo-add,
+.calendar-todo-add:focus {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  min-height: 34px;
+  padding: 0;
+}
+
+.calendar-field placeholder,
+.calendar-todo-add placeholder {
+  color: var(--fg-muted);
+}
+
+.calendar-todo-offer {
+  opacity: 0;
+}
+
+.calendar-todo-list > row:hover .calendar-todo-offer,
+.calendar-todo-list > row:selected .calendar-todo-offer {
+  opacity: 1;
+}
+
+.calendar-editor button.calendar-quiet,
+.calendar-editor-buttons button.calendar-quiet {
+  color: var(--fg-muted);
+}
+
 .calendar-todo-check > check {
   border-radius: 9999px;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
 }
 
 .calendar-todo.done .calendar-todo-name {
@@ -183,8 +225,33 @@ textview.calendar-field:focus {
   text-decoration: line-through;
 }
 
-.calendar-todo .late {
+.calendar-tone-accent {
+  color: var(--accent);
+}
+
+.calendar-tone-late {
   color: var(--status-error);
+}
+
+.calendar-tone-medium {
+  color: var(--status-warning);
+}
+
+.calendar-tone-quiet {
+  color: var(--fg-muted);
+}
+
+.calendar-label {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: var(--rounding-element);
+  box-shadow: none;
+  font-weight: var(--weight-normal);
+  min-height: 22px;
+  padding: 0 6px;
+}
+
+.calendar-label:hover {
+  background-color: color-mix(in srgb, currentColor 24%, transparent);
 }
 
 .calendar-invitation {
