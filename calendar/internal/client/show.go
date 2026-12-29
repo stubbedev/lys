@@ -64,7 +64,7 @@ func (c *Client) BeginTodo(d calendarapi.TodoDraft) {
 }
 
 // Open takes in files by their paths and calendars on the web by their
-// addresses, and shows the events and todos that lys: links lead to.
+// addresses, and shows the events, todos and days that lys: links lead to.
 func (c *Client) Open(what []string) {
 	c.whenOpened(func() {
 		var paths []string
@@ -82,8 +82,13 @@ func (c *Client) Open(what []string) {
 	})
 }
 
-// showLinked shows the event or the todo of a link, or says that it is gone.
+// showLinked shows the day, the event or the todo of a link, or says that it is
+// gone.
 func (c *Client) showLinked(a link.Address) {
+	if day, err := a.Date(); err == nil {
+		c.ShowDay(calendarapi.DayOf(day))
+		return
+	}
 	if a.Kind == link.Todo {
 		showOne(c, a, c.cfg.Service.Todos, c.ShowTodo, "calendar-todo-gone", "calendar-read-todo-failed")
 		return
@@ -117,10 +122,14 @@ func IsAddress(arg string) bool {
 	return linked || isFeed(arg)
 }
 
-// entryLink is the address of an event or a todo.
+// entryLink is the address of an event, a todo or a day.
 func entryLink(arg string) (link.Address, bool) {
 	a, err := link.Parse(arg)
-	return a, err == nil && (a.Kind == link.Event || a.Kind == link.Todo)
+	if err != nil {
+		return a, false
+	}
+	_, noDay := a.Date()
+	return a, noDay == nil || a.Kind == link.Event || a.Kind == link.Todo
 }
 
 // isFeed reports the address of a calendar on the web.

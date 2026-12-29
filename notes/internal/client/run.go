@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/emoji"
@@ -136,12 +137,12 @@ func Run(start Start) error {
 	w.host = &apphost.Host{App: application, Font: app.FontFallback(started.Face), Labels: apphost.Labels{
 		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
-	todos, err := todosOn(conn)
+	others, err := elsewhereOn(conn)
 	if err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}
 	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
-	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Todos: todos, Reader: quickadd.For(t.Languages()[0].String()), Log: log.Default()})
+	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Calendar: others.calendar, People: others.people, Reader: quickadd.For(t.Languages()[0].String()), Log: log.Default()})
 	w.small = NewSmallWindows(SmallConfig{
 		Desk:  desk,
 		Open:  func(cfg app.WindowConfig) (Window, error) { return w.open(cfg) },
@@ -176,19 +177,28 @@ func Run(start Start) error {
 	return errors.Join(app.Ended(application.Run()), w.close())
 }
 
-// todosOn are the todos of the calendar on the bus of conn, nil where none is
-// installed.
-func todosOn(conn *dbus.Conn) (editing.Todos, error) {
+// elsewhere are the other apps that notes link to.
+type elsewhere struct {
+	calendar editing.Calendar
+	people   editing.People
+}
+
+// elsewhereOn are those on the bus of conn, nil what is not installed.
+func elsewhereOn(conn *dbus.Conn) (elsewhere, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), busTimeout)
 	defer cancel()
 	names, err := dbusx.ActivatableNames(ctx, conn)
 	if err != nil {
-		return nil, fmt.Errorf("look for the calendar: %w", err)
+		return elsewhere{}, fmt.Errorf("look for the calendar and the contacts: %w", err)
 	}
-	if !slices.Contains(names, calendarapi.ServiceAddress.Name) {
-		return nil, nil
+	var out elsewhere
+	if slices.Contains(names, calendarapi.ServiceAddress.Name) {
+		out.calendar = calendarapi.NewClient(conn)
 	}
-	return calendarapi.NewClient(conn), nil
+	if slices.Contains(names, contactsapi.ServiceAddress.Name) {
+		out.people = contactsapi.NewClient(conn)
+	}
+	return out, nil
 }
 
 // exportMode and exportFolderMode have what a note was exported as be read by

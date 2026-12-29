@@ -206,7 +206,7 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 	for _, l := range looks {
 		for _, scale := range []config.ScaleFactor{1, 1.25, 2} {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
-				hs := newHarness(t, shelf(t), setup{style: scaled(l, scale), todos: calendartest.New(t, now, calendartest.Silent{})})
+				hs := newHarness(t, shelf(t), setup{style: scaled(l, scale), calendar: calendartest.New(t, now, calendartest.Silent{})})
 				hs.lay(hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
 				shot := func(name string, content widget.Widget) {
 					t.Helper()

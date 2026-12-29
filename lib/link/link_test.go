@@ -3,6 +3,7 @@ package link
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestAnAddressIsReadAsItIsWritten(t *testing.T) {
@@ -43,6 +44,22 @@ func TestOnlyWhatStartsNothingIsSafe(t *testing.T) {
 	} {
 		if got := Safe(uri); got != want {
 			t.Errorf("%q is safe: %t", uri, got)
+		}
+	}
+}
+
+func TestADayIsAnAddress(t *testing.T) {
+	day := time.Date(2026, 12, 30, 23, 30, 0, 0, time.FixedZone("", 3600))
+	a := DayOf(day)
+	if got := a.String(); got != "lys:day/2026-12-30" {
+		t.Errorf("the day is %s", got)
+	}
+	if got, err := a.Date(); err != nil || !got.Equal(time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("read back it is %v, %v", got, err)
+	}
+	for _, not := range []Address{{Kind: Day, ID: "2026-02-30"}, {Kind: Day, ID: "tomorrow"}, {Kind: Note, ID: "2026-12-30"}} {
+		if got, err := not.Date(); !errors.Is(err, ErrNone) {
+			t.Errorf("%s is the day %v, %v", not, got, err)
 		}
 	}
 }

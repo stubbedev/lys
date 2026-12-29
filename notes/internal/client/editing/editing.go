@@ -81,11 +81,12 @@ type Config struct {
 	ReadFile func(path string) ([]byte, error)
 	// PageTitle asks a page of the web for its title.
 	PageTitle func(ctx context.Context, address string) (string, error)
-	// Todos are those of the calendar, nil without one, and Reader reads when
-	// something is to be done.
-	Todos  Todos
-	Reader quickadd.Reader
-	Log    *log.Logger
+	// Calendar and People are nil where there are none, and Reader reads when
+	// something is to be.
+	Calendar Calendar
+	People   People
+	Reader   quickadd.Reader
+	Log      *log.Logger
 }
 
 // Desk has the notes that are open, any of them more than once. Its methods run
@@ -243,6 +244,7 @@ func (d *Desk) Reader(id notesapi.ID, name string, follow func(richtext.Link)) (
 	e.SetReadOnly(true)
 	e.SetPage(widget.BlockPage{})
 	e.SetWords(widgets.BlockWord)
+	e.SetLinkIcons(func(l richtext.Link) *widget.Icon { return d.linkIcon(l, id) })
 	e.SetAccessibleName(name)
 	e.AddClass(textClass)
 	e.OnPictureShown = func(p richtext.Picture) { d.showPicture(e, id, p) }
@@ -274,7 +276,8 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.SetHandles(true)
 	n.Text.SetPage(widget.BlockPage{Title: locale.T().Get("notes-untitled"), Empty: locale.T().Get("notes-write-here")})
 	n.Text.OnCopyBlockLink = func(b richtext.Block) { n.place.CopyBlockLink(b.Text()) }
-	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes})
+	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes}, widget.BlockCompletion{Trigger: mentionTrigger, Find: n.offerMentions})
+	n.Text.SetLinkIcons(func(l richtext.Link) *widget.Icon { return d.linkIcon(l, n.id) })
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
 	n.Text.AddClass(textClass)
 	n.Text.OnPictureShown = func(p richtext.Picture) { d.showPicture(n.Text, n.id, p) }

@@ -73,6 +73,18 @@ func TestLinksOpenAnEventAndATodo(t *testing.T) {
 	}
 }
 
+func TestALinkOpensADay(t *testing.T) {
+	hs := newHarness(t, busy(aWeek(t))).start()
+	day := now.AddDate(0, 0, 40)
+	hs.do(func() { hs.c.Open([]string{link.DayOf(day).String()}) })
+	if got := hs.c.day; got != widget.DateOf(day) {
+		t.Errorf("it shows %v", got)
+	}
+	if IsAddress("lys:day/someday") {
+		t.Error("a link to no day is taken")
+	}
+}
+
 func TestALinkToWhatIsGoneSaysSo(t *testing.T) {
 	f := busy(aWeek(t))
 	f.events[0].UID = "dinner"

@@ -45,7 +45,7 @@ func open(t *testing.T, s *service.Service) []calendarapi.Task {
 
 func TestAnItemWithADateIsOfferedAsATodo(t *testing.T) {
 	calendar := calendartest.New(t, now, calendartest.Silent{})
-	hs, _ := trying(t, setup{todos: calendar})
+	hs, _ := trying(t, setup{calendar: calendar})
 	hs.types(" soon")
 	if len(hs.surface.Shown) != 0 {
 		t.Fatal("an item without a date is offered")
@@ -84,7 +84,7 @@ func TestAnItemWithADateIsOfferedAsATodo(t *testing.T) {
 }
 
 func TestAnItemIsOfferedOnce(t *testing.T) {
-	hs, r := trying(t, setup{todos: calendartest.New(t, now, calendartest.Silent{})})
+	hs, r := trying(t, setup{calendar: calendartest.New(t, now, calendartest.Silent{})})
 	hs.types(" on Friday")
 	hs.Do(func() { hs.c.page.note.Text.TakeKey(xkb.KeyEscape, 0) })
 	if len(hs.surface.Shown) != 0 {
@@ -101,7 +101,7 @@ func TestAnItemIsOfferedOnce(t *testing.T) {
 
 func TestATodoIsAddedByTheKey(t *testing.T) {
 	calendar := calendartest.New(t, now, calendartest.Silent{})
-	hs, _ := trying(t, setup{todos: calendar})
+	hs, _ := trying(t, setup{calendar: calendar})
 	hs.Do(hs.c.focusNote)
 	press := func() {
 		hs.key('t', app.ModCtrl|app.ModShift)
@@ -144,7 +144,7 @@ func (noCalendar) AddTodo(context.Context, calendarapi.Place, calendarapi.Todo) 
 }
 
 func TestATodoThatIsNotAddedIsSaidSo(t *testing.T) {
-	hs, _ := trying(t, setup{todos: noCalendar{}})
+	hs, _ := trying(t, setup{calendar: noCalendar{}})
 	hs.types(" on Friday")
 	hs.Do(func() { hs.c.page.note.AddTodo() })
 	hs.Settle()

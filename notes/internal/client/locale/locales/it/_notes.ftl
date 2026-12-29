@@ -76,6 +76,13 @@ notes-version-gone = Questa versione non c’è più
 notes-add-todo = Aggiungi al calendario
 notes-offer-todo = Aggiungi al calendario: { $when }
 notes-todo-added = Aggiunta alle tue attività
+notes-mention-days = Giorni
+notes-mention-people = Persone
+notes-mention-events = Eventi
+notes-mention-todos = Attività
+notes-mention-notes = Note
+notes-remind-me = Ricordamelo: { $when }
+notes-reminder-added = Ti verrà ricordato: { $when }
 notes-todo-not-added = Impossibile aggiungere l’attività al calendario
 
 notes-use-page-title = Usa il titolo della pagina

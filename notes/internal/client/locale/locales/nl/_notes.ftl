@@ -76,6 +76,13 @@ notes-version-gone = Deze versie is er niet meer
 notes-add-todo = Aan agenda toevoegen
 notes-offer-todo = Aan agenda toevoegen: { $when }
 notes-todo-added = Aan je taken toegevoegd
+notes-mention-days = Dagen
+notes-mention-people = Personen
+notes-mention-events = Afspraken
+notes-mention-todos = Taken
+notes-mention-notes = Notities
+notes-remind-me = Herinner me: { $when }
+notes-reminder-added = Je wordt herinnerd: { $when }
 notes-todo-not-added = De taak kon niet aan de agenda worden toegevoegd
 
 notes-use-page-title = Titel van de pagina gebruiken

@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
@@ -22,6 +21,7 @@ const todoNotAdded = "notes-todo-not-added"
 type Todos interface {
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
 	Todos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
+	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
 	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
 }
 
@@ -35,7 +35,7 @@ func (n *Note) Dated() bool {
 // dated is the item the caret is in as a todo.
 func (n *Note) dated() (calendarapi.Todo, bool) {
 	b, _ := n.Text.CaretBlock()
-	if n.desk.cfg.Todos == nil || !open(b) {
+	if n.desk.cfg.Calendar == nil || !open(b) {
 		return calendarapi.Todo{}, false
 	}
 	t := n.desk.cfg.Reader.Read(b.Text(), n.desk.cfg.Now()).Todo()
@@ -63,14 +63,6 @@ func (n *Note) offerTodo() {
 	})
 }
 
-func (n *Note) when(m calendarapi.Moment) string {
-	at := m.In(n.desk.cfg.Now().Location())
-	if m.Kind == calendarapi.Day {
-		return shelllocale.Desktop().WeekdayDate(at)
-	}
-	return shelllocale.Desktop().WeekdayDateTime(at)
-}
-
 // AddTodo adds the item the caret is in to the calendar as a todo that links to
 // the note, and links the item to it.
 func (n *Note) AddTodo() {
@@ -90,11 +82,11 @@ func (n *Note) addTodo() {
 		undo calendarapi.Token
 	}
 	ask(n.desk, func(ctx context.Context) (added, error) {
-		made, err := n.desk.cfg.Todos.AddTodo(ctx, calendarapi.Place{}, t)
+		made, err := n.desk.cfg.Calendar.AddTodo(ctx, calendarapi.Place{}, t)
 		if err != nil {
 			return added{}, err
 		}
-		tasks, err := n.desk.cfg.Todos.Todos(ctx, []calendarapi.Key{made.Key})
+		tasks, err := n.desk.cfg.Calendar.Todos(ctx, []calendarapi.Key{made.Key})
 		if err != nil {
 			return added{undo: made.Undo}, err
 		}
@@ -121,7 +113,7 @@ func (n *Note) addTodo() {
 // takeBack takes the todo of l out of the calendar, and its link out of the
 // note.
 func (n *Note) takeBack(l richtext.Link, undo calendarapi.Token) {
-	ask(n.desk, func(ctx context.Context) (calendarapi.Token, error) { return n.desk.cfg.Todos.Undo(ctx, undo) }, func(_ calendarapi.Token, err error) {
+	ask(n.desk, func(ctx context.Context) (calendarapi.Token, error) { return n.desk.cfg.Calendar.Undo(ctx, undo) }, func(_ calendarapi.Token, err error) {
 		if err != nil {
 			n.desk.cfg.Log.Printf("notes: %v", err)
 			n.say("notes-undo-failed")

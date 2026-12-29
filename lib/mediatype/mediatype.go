@@ -175,11 +175,12 @@ const MessageLink = "x-scheme-handler/lys+message"
 // people.
 const ContactLink = "x-scheme-handler/lys+contact"
 
-// EventLink and TodoLink are the types by which an app says that it opens the
-// lys: links of events and of todos.
+// EventLink, TodoLink and DayLink are the types by which an app says that it
+// opens the lys: links of events, of todos and of days.
 const (
 	EventLink = "x-scheme-handler/lys+event"
 	TodoLink  = "x-scheme-handler/lys+todo"
+	DayLink   = "x-scheme-handler/lys+day"
 )
 
 // IsImage reports a type of pictures.

@@ -76,6 +76,13 @@ notes-version-gone = Diese Fassung ist nicht mehr da
 notes-add-todo = In den Kalender aufnehmen
 notes-offer-todo = In den Kalender aufnehmen: { $when }
 notes-todo-added = Zu deinen Aufgaben hinzugefügt
+notes-mention-days = Tage
+notes-mention-people = Personen
+notes-mention-events = Termine
+notes-mention-todos = Aufgaben
+notes-mention-notes = Notizen
+notes-remind-me = Erinnern: { $when }
+notes-reminder-added = Du wirst erinnert: { $when }
 notes-todo-not-added = Die Aufgabe ließ sich nicht in den Kalender aufnehmen
 
 notes-use-page-title = Titel der Seite verwenden

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/lib/urischeme"
 )
@@ -15,14 +16,15 @@ import (
 type Kind string
 
 // The kinds: a note by its notesapi.ID, a person by the contactsapi.CardID of
-// one of their cards, a message as a mailapi.Link has it, and an event or a todo
-// of the calendar by its UID.
+// one of their cards, a message as a mailapi.Link has it, an event or a todo of
+// the calendar by its UID, and a day in it, as DayOf has it.
 const (
 	Note    Kind = "note"
 	Contact Kind = "contact"
 	Message Kind = "message"
 	Event   Kind = "event"
 	Todo    Kind = "todo"
+	Day     Kind = "day"
 )
 
 // Address is what an app calls one of its things.
@@ -31,6 +33,18 @@ type Address struct {
 	ID   string
 	// At is where in it to go, as its app calls the place, "" for nowhere.
 	At string
+}
+
+// DayOf is the address of the day t is on, in t's zone.
+func DayOf(t time.Time) Address { return Address{Kind: Day, ID: t.Format(time.DateOnly)} }
+
+// Date is the day an address of the kind Day is of, at its midnight in UTC.
+func (a Address) Date() (time.Time, error) {
+	t, err := time.Parse(time.DateOnly, a.ID)
+	if a.Kind != Day || err != nil {
+		return time.Time{}, fmt.Errorf("%s: not a day: %w", a, ErrNone)
+	}
+	return t, nil
 }
 
 // ErrNone is what is no address of anything in an app of lys.

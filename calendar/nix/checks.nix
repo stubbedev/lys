@@ -57,6 +57,7 @@
       grep -qxF 'Exec=lys-calendar-client %U' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
       grep -qF 'x-scheme-handler/lys+event;' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
       grep -qF 'x-scheme-handler/lys+todo;' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
+      grep -qF 'x-scheme-handler/lys+day;' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-calendar-client.svg
       touch $out
     '';

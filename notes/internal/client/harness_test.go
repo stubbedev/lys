@@ -140,8 +140,9 @@ func (s signals) Notes(e notesapi.NotesEvent) {
 type setup struct {
 	style  func(*config.StylingConfig)
 	memory Remembered
-	// todos are those of the calendar, nil without one.
-	todos editing.Todos
+	// calendar and people are nil where there are none.
+	calendar editing.Calendar
+	people   editing.People
 }
 
 func newHarness(t *testing.T, fill func(*served), s setup) *harness {
@@ -167,7 +168,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	}
 	look, clock, logger := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}, func() time.Time { return now }, log.New(hs.logged, "", 0)
 	hs.Run(func() {
-		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Todos: s.todos, Reader: quickadd.For("en"), Log: logger})
+		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Calendar: s.calendar, People: s.people, Reader: quickadd.For("en"), Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Emoji: fewEmoji, Log: logger, Memory: memory,

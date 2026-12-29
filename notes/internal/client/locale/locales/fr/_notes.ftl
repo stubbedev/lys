@@ -76,6 +76,13 @@ notes-version-gone = Cette version n’existe plus
 notes-add-todo = Ajouter au calendrier
 notes-offer-todo = Ajouter au calendrier : { $when }
 notes-todo-added = Ajoutée à vos tâches
+notes-mention-days = Jours
+notes-mention-people = Personnes
+notes-mention-events = Événements
+notes-mention-todos = Tâches
+notes-mention-notes = Notes
+notes-remind-me = Me le rappeler : { $when }
+notes-reminder-added = Rappel prévu : { $when }
 notes-todo-not-added = La tâche n’a pas pu être ajoutée au calendrier
 
 notes-use-page-title = Utiliser le titre de la page
