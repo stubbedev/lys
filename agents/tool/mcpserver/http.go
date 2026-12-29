@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -31,12 +30,76 @@ const (
 // errSessionGone is a server that knows the session no more.
 var errSessionGone = errors.New("the server has ended the session")
 
-// remote is a server that is asked over HTTP. Each request is a POST, whose
-// answer is one message or a stream of them that holds it.
-type remote struct {
+// door is the way to a server that is asked over HTTP.
+type door struct {
 	at      *url.URL
 	headers map[string]string
 	client  *http.Client
+}
+
+func newDoor(at *url.URL, headers map[string]string, over http.RoundTripper) door {
+	return door{at: at, headers: headers, client: &http.Client{Transport: over, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}}
+}
+
+// refusal is an answer of a server that is none to what it was asked.
+type refusal struct {
+	status int
+	text   string
+}
+
+func (r *refusal) Error() string { return r.text }
+
+// send makes a request of the server to one of its addresses. Its error never
+// holds the address, which may have a secret in it.
+func (d door) send(ctx context.Context, method string, to *url.URL, body []byte, more map[string]string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, to.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, errors.New("make the request")
+	}
+	req.Header.Set("Accept", mediatype.JSON+", "+eventStream)
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", mediatype.JSON)
+	}
+	for _, set := range []map[string]string{d.headers, more} {
+		for name, value := range set {
+			req.Header.Set(name, value)
+		}
+	}
+	resp, err := d.client.Do(req)
+	if err != nil {
+		if inner, ok := errors.AsType[*url.Error](err); ok {
+			err = inner.Err
+		}
+		return nil, err
+	}
+	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
+		return resp, nil
+	}
+	return nil, errors.Join(refused(resp), resp.Body.Close())
+}
+
+func refused(resp *http.Response) error {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return &refusal{resp.StatusCode, "the server wants a sign-in, which is not supported; give it a key in headers"}
+	case resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest:
+		return &refusal{resp.StatusCode, "the server redirects, which is not followed; give its new address"}
+	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxRefusal))
+	return &refusal{resp.StatusCode, fmt.Sprintf("the server answered %s: %s", resp.Status, strings.TrimSpace(strings.ToValidUTF8(string(data), "")))}
+}
+
+func isStream(resp *http.Response) bool {
+	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	return kind == eventStream
+}
+
+// remote is a server that is asked over HTTP. Each request is a POST, whose
+// answer is one message or a stream of them that holds it.
+type remote struct {
+	door
 	handler jsonrpc.Handler
 	last    atomic.Int64
 
@@ -44,12 +107,6 @@ type remote struct {
 	session string
 	version string
 	gone    bool
-}
-
-func dialRemote(at *url.URL, headers map[string]string, over http.RoundTripper, handler jsonrpc.Handler) *remote {
-	return &remote{at: at, headers: headers, handler: handler, client: &http.Client{Transport: over, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}}
 }
 
 func (r *remote) ended() bool {
@@ -64,64 +121,41 @@ func (r *remote) speaks(version string) {
 	r.version = version
 }
 
-// send posts a message. Its error never holds the address, which may have a
-// secret in it.
+// send posts a message, or tells of the end of the session with DELETE.
 func (r *remote) send(ctx context.Context, method string, m *jsonrpc.Message) (*http.Response, error) {
-	var body io.Reader = http.NoBody
+	var body []byte
 	if m != nil {
-		data, err := json.Marshal(m)
-		if err != nil {
+		var err error
+		if body, err = json.Marshal(m); err != nil {
 			return nil, err
 		}
-		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, r.at.String(), body)
-	if err != nil {
-		return nil, errors.New("make the request")
-	}
-	req.Header.Set("Content-Type", mediatype.JSON)
-	req.Header.Set("Accept", mediatype.JSON+", "+eventStream)
-	for name, value := range r.headers {
-		req.Header.Set(name, value)
-	}
+	kept := map[string]string{}
 	r.mu.Lock()
-	if r.session != "" {
-		req.Header.Set(headerSession, r.session)
+	had := r.session != ""
+	if had {
+		kept[headerSession] = r.session
 	}
 	if r.version != "" {
-		req.Header.Set(headerVersion, r.version)
+		kept[headerVersion] = r.version
 	}
-	had := r.session != ""
 	r.mu.Unlock()
-	resp, err := r.client.Do(req)
-	if err != nil {
-		if inner, ok := errors.AsType[*url.Error](err); ok {
-			err = inner.Err
-		}
-		return nil, err
-	}
-	switch {
-	case resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices:
-		if session := resp.Header.Get(headerSession); session != "" {
-			r.mu.Lock()
-			r.session = session
-			r.mu.Unlock()
-		}
-		return resp, nil
-	case resp.StatusCode == http.StatusNotFound && had:
+	resp, err := r.door.send(ctx, method, r.at, body, kept)
+	if no, ok := errors.AsType[*refusal](err); ok && no.status == http.StatusNotFound && had {
 		r.mu.Lock()
 		r.gone = true
 		r.mu.Unlock()
-		err = errSessionGone
-	case resp.StatusCode == http.StatusUnauthorized:
-		err = errors.New("the server wants a sign-in, which is not supported; give it a key in headers")
-	case resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest:
-		err = errors.New("the server redirects, which is not followed; give its new address")
-	default:
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxRefusal))
-		err = fmt.Errorf("the server answered %s: %s", resp.Status, strings.TrimSpace(strings.ToValidUTF8(string(data), "")))
+		return nil, errSessionGone
 	}
-	return nil, errors.Join(err, resp.Body.Close())
+	if err != nil {
+		return nil, err
+	}
+	if session := resp.Header.Get(headerSession); session != "" {
+		r.mu.Lock()
+		r.session = session
+		r.mu.Unlock()
+	}
+	return resp, nil
 }
 
 // Notify implements link.
@@ -198,8 +232,15 @@ func (r *remote) ask(ctx context.Context, m *jsonrpc.Message) (jsonrpc.Message, 
 			}
 		}
 	}
-	if kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); kind == eventStream {
-		return next(events(resp.Body))
+	if isStream(resp) {
+		stream := newEvents(resp.Body)
+		return next(func() ([]byte, error) {
+			for {
+				if e, err := stream.next(); err != nil || len(e.data) > 0 {
+					return e.data, err
+				}
+			}
+		})
 	}
 	done := false
 	return next(func() ([]byte, error) {
@@ -213,37 +254,6 @@ func (r *remote) ask(ctx context.Context, m *jsonrpc.Message) (jsonrpc.Message, 
 		}
 		return data, err
 	})
-}
-
-// events reads the data of one server-sent event after the other.
-func events(stream io.Reader) func() ([]byte, error) {
-	lines := bufio.NewScanner(stream)
-	lines.Buffer(nil, maxMessage)
-	return func() ([]byte, error) {
-		var data []byte
-		for lines.Scan() {
-			line := lines.Bytes()
-			if len(line) == 0 {
-				if len(data) > 0 {
-					return data, nil
-				}
-				continue
-			}
-			if part, ok := bytes.CutPrefix(line, []byte("data:")); ok {
-				if len(data)+len(part) > maxMessage {
-					return nil, jsonrpc.ErrTooLong
-				}
-				data = append(append(data, bytes.TrimPrefix(part, []byte(" "))...), '\n')
-			}
-		}
-		if err := lines.Err(); err != nil {
-			return nil, err
-		}
-		if len(data) > 0 {
-			return data, nil
-		}
-		return nil, io.EOF
-	}
 }
 
 // Close implements link: a server that keeps a session is told of its end.

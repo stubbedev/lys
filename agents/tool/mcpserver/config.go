@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,8 @@ type transport string
 const (
 	overPipes transport = "stdio"
 	overHTTP  transport = "http"
+	// overSSE is what servers spoke over HTTP before that.
+	overSSE transport = "sse"
 )
 
 // config is a server as its file has it.
@@ -141,6 +144,12 @@ func (s server) patience() time.Duration {
 		return defaultStart
 	}
 	return time.Duration(s.Timeout) * time.Second
+}
+
+// soon is ctx for as long as s may take to begin.
+func (s server) soon(ctx context.Context) (context.Context, context.CancelFunc) {
+	patience := s.patience()
+	return context.WithTimeoutCause(ctx, patience, fmt.Errorf("it did not begin within %v", patience))
 }
 
 func (s server) offers(tool string) bool {

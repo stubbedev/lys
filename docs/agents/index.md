@@ -74,7 +74,8 @@ project:
 ```
 
 `${NAME}` is a variable of the environment and `${NAME:-text}` has a default. A
-command gets only the common variables and those in `env`. Each tool of a server is
+command gets only the common variables and those in `env`. A server that still speaks
+the older transport has the type `sse`. Each tool of a server is
 asked about by a rule of its own, as `agent_mcp_tickets_search`. A server that wants
 you to sign in with a browser is not supported yet.
 

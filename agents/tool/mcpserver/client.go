@@ -119,23 +119,35 @@ func (d dialer) dial(ctx context.Context, s server, digest, root, dir string, en
 		return nil, err
 	}
 	switch s.transport() {
-	case overHTTP:
-		at, err := s.address()
-		if err != nil {
+	case overHTTP, overSSE:
+		if c.link, err = d.reach(ctx, s, c); err != nil {
 			return nil, err
 		}
-		c.link = dialRemote(at, s.Headers, d.over, c)
 	case overPipes:
 		if c.link, err = d.pipe(ctx, s, c, root, dir, environ, trusted); err != nil {
 			return nil, err
 		}
 	default:
-		return nil, fmt.Errorf("an MCP server of the type %q is not supported, only %s and %s", s.Type, overPipes, overHTTP)
+		return nil, fmt.Errorf("an MCP server of the type %q is not supported, only %s, %s and %s", s.Type, overPipes, overHTTP, overSSE)
 	}
 	if err := c.begin(ctx); err != nil {
 		return nil, errors.Join(err, c.Close())
 	}
 	return c, nil
+}
+
+func (d dialer) reach(ctx context.Context, s server, h jsonrpc.Handler) (link, error) {
+	at, err := s.address()
+	if err != nil {
+		return nil, err
+	}
+	way := newDoor(at, s.Headers, d.over)
+	if s.transport() == overHTTP {
+		return &remote{door: way, handler: h}, nil
+	}
+	ctx, cancel := s.soon(ctx)
+	defer cancel()
+	return listen(ctx, way, h)
 }
 
 func (d dialer) pipe(ctx context.Context, s server, h jsonrpc.Handler, root, dir string, environ []string, trusted bool) (link, error) {
@@ -160,8 +172,7 @@ func (d dialer) pipe(ctx context.Context, s server, h jsonrpc.Handler, root, dir
 }
 
 func (c *client) begin(ctx context.Context) error {
-	patience := c.server.patience()
-	ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("it did not begin within %v", patience))
+	ctx, cancel := c.server.soon(ctx)
 	defer cancel()
 	var told struct {
 		Version string `json:"protocolVersion"`

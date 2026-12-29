@@ -363,9 +363,9 @@ func TestAServerOfTheProjectIsAskedAboutAsItIs(t *testing.T) {
 
 func TestWhatDoesNotStart(t *testing.T) {
 	u := newUser(t)
-	u.open(`"gone":{"command":"nothere"},"empty":{},"unset":{"command":"serve","args":["${NONE}"]},"inside":{"command":"`+u.root+`/own"},"old":{"type":"sse","url":"http://a"},"file":{"url":"file:///etc/passwd"}`, "")
+	u.open(`"gone":{"command":"nothere"},"empty":{},"unset":{"command":"serve","args":["${NONE}"]},"inside":{"command":"`+u.root+`/own"},"old":{"type":"ws","url":"http://a"},"file":{"url":"file:///etc/passwd"}`, "")
 	for name, want := range map[string]string{
-		"gone": "not found", "empty": "no command", "unset": "variable NONE is not set", "inside": "part of the project", "old": `type "sse" is not supported`, "file": "no http or https address",
+		"gone": "not found", "empty": "no command", "unset": "variable NONE is not set", "inside": "part of the project", "old": `type "ws" is not supported`, "file": "no http or https address",
 	} {
 		if _, got := u.do("mcp_tools", listArgs{Server: name}); !strings.Contains(got, "start the MCP server "+name) || !strings.Contains(got, want) {
 			t.Errorf("%s gives %q, want %q", name, got, want)
@@ -490,19 +490,19 @@ func TestAnAddressIsNotToldWithItsSecret(t *testing.T) {
 }
 
 func FuzzEvents(f *testing.F) {
-	f.Add("data: a\ndata: b\n\n: c\n\ndata:d")
+	f.Add("event: endpoint\ndata: a\ndata: b\n\n: c\n\ndata:d")
 	f.Fuzz(func(t *testing.T, text string) {
-		next := events(strings.NewReader(text))
+		stream := newEvents(strings.NewReader(text))
 		for range len(text) + 1 {
-			data, err := next()
+			e, err := stream.next()
 			if errors.Is(err, io.EOF) {
 				return
 			}
 			if err != nil {
 				t.Skip(err)
 			}
-			if len(data) == 0 {
-				t.Error("an event without data")
+			if len(e.data) > len(text) {
+				t.Error("an event with more than was sent")
 			}
 		}
 		t.Error("it never ends")
