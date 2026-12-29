@@ -1611,7 +1611,6 @@
       "lib/buildinfo",
       "lib/dbusx",
       "lib/desktopnotify",
-      "lib/gtasks",
       "lib/ical",
       "lib/wallclock",
       "lib/xdg",
@@ -1628,7 +1627,6 @@
       "log",
       "net",
       "net/http",
-      "net/url",
       "os",
       "os/signal",
       "path/filepath",
@@ -1923,10 +1921,12 @@
       "calendar/source",
       "lib/dav",
       "lib/gtasks",
-      "lib/ical"
+      "lib/ical",
+      "lib/msgraph"
     ],
     "external": [
       "context",
+      "fmt",
       "net/url",
       "sync",
       "time"
@@ -1935,7 +1935,8 @@
       "calendar/calendartest",
       "lib/dav/davtest",
       "lib/gtasks/gtaskstest",
-      "lib/itemsync/itemsynctest"
+      "lib/itemsync/itemsynctest",
+      "lib/msgraph/graphtest"
     ],
     "testExternal": [
       "crypto/rand",
@@ -2031,8 +2032,9 @@
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
-      "lib/itemsync/remote",
+      "lib/itemsync/restsync",
       "lib/mediatype",
+      "lib/msgraph",
       "lib/urischeme"
     ],
     "external": [
@@ -2045,15 +2047,17 @@
       "net/url",
       "slices",
       "strings",
+      "sync",
       "time"
     ],
     "testImports": [
+      "calendar/service",
       "lib/dav/davtest",
       "lib/gtasks/gtaskstest",
-      "lib/itemsync/itemsynctest"
+      "lib/itemsync/itemsynctest",
+      "lib/msgraph/graphtest"
     ],
     "testExternal": [
-      "maps",
       "net/http/httptest",
       "testing"
     ]
@@ -2475,6 +2479,7 @@
       "lib/buildinfo",
       "lib/dav",
       "lib/dbusx",
+      "lib/msgraph",
       "lib/xdg"
     ],
     "external": [
@@ -2643,21 +2648,32 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/davlogin",
+      "accounts/provider",
       "contacts/service",
       "lib/dav",
       "lib/dav/davsync",
-      "lib/itemsync"
+      "lib/dbusx",
+      "lib/itemsync",
+      "lib/itemsync/restsync",
+      "lib/msgraph"
     ],
     "external": [
-      "context"
+      "cmp",
+      "context",
+      "net/url",
+      "sync",
+      "time"
     ],
     "testImports": [
       "lib/dav/davtest",
-      "lib/itemsync/itemsynctest"
+      "lib/itemsync/itemsynctest",
+      "lib/msgraph/graphtest"
     ],
     "testExternal": [
       "crypto/rand",
       "errors",
+      "fmt",
+      "strings",
       "testing"
     ]
   },
@@ -11067,6 +11083,7 @@
     "imports": [
       "lib/dav",
       "lib/itemsync",
+      "lib/itemsync/remote",
       "lib/mediatype"
     ],
     "external": [
@@ -12516,6 +12533,74 @@
       "fmt",
       "maps",
       "slices",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
+  "lib/msgraph": {
+    "imports": [
+      "lib/dav",
+      "lib/htmlnode",
+      "lib/ical",
+      "lib/itemsync",
+      "lib/itemsync/restsync",
+      "lib/itemsync/restsync/resttodo",
+      "lib/mediatype",
+      "lib/vcard"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "net/http",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dav/davtest",
+      "lib/itemsync/itemsynctest",
+      "lib/msgraph/graphtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "html",
+      "maps",
+      "testing"
+    ]
+  },
+  "lib/msgraph/graphtest": {
+    "imports": [
+      "lib/dav/davtest",
+      "lib/htmlnode",
+      "lib/mediatype",
+      "lib/msgraph"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "encoding/json",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "maps",
+      "net/http",
+      "net/http/httptest",
+      "net/url",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
       "sync",
       "testing",
       "time"
