@@ -612,6 +612,18 @@ func (l *List) Lead(i int) {
 	}
 }
 
+// Reveal scrolls as little as shows row i whole, as moving the cursor to it does,
+// for a program that selected it out of view.
+func (l *List) Reveal(i int) {
+	if i < 0 || i >= l.count() {
+		return
+	}
+	was := l.offY
+	if l.reveal(i); l.offY != was {
+		l.Invalidate()
+	}
+}
+
 // setOffset scrolls to y, clamped to the content and on the device
 // grid, and lays the rows now in view out, reporting whether they moved.
 // Rows a step brings in from either side take their own height without

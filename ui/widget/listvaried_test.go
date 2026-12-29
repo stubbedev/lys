@@ -1009,6 +1009,28 @@ func TestAVariedListStepMovesItsPixels(t *testing.T) {
 	}
 }
 
+func TestAListRevealsARowAndStaysWhereItIsInView(t *testing.T) {
+	for _, varied := range []bool{false, true} {
+		l := NewList(variedRows(200, 20, 90), 24)
+		l.SetVariedHeights(varied)
+		layUntilSettled(t, l, variedW, variedH)
+		for _, i := range []int{120, 7, 199, 0} {
+			l.Reveal(i)
+			layUntilSettled(t, l, variedW, variedH)
+			in := l.Bounds()
+			if at, ok := l.ItemBounds(i); !ok || at.Y < in.Y || at.Y+at.H > in.Y+in.H {
+				t.Errorf("varied %t: row %d lies at %+v of %+v, shown %t", varied, i, at, in, ok)
+			}
+			was := l.offY
+			for _, still := range []int{i, -1, 200} {
+				if l.Reveal(still); l.offY != was {
+					t.Errorf("varied %t: row %d scrolls from %d to %d", varied, still, was, l.offY)
+				}
+			}
+		}
+	}
+}
+
 func TestAListLeadsWithARow(t *testing.T) {
 	for _, varied := range []bool{false, true} {
 		l := NewList(variedRows(200, 20, 90), 24)
