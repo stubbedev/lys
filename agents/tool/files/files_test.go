@@ -358,3 +358,22 @@ func TestSearch(t *testing.T) {
 		t.Error("a cancelled search ends well")
 	}
 }
+
+func TestWhatIsAskedAboutBeforeAWrite(t *testing.T) {
+	for path, want := range map[string]struct {
+		effect   op.Effect
+		eachTime bool
+	}{
+		"/w/a.go":              {op.Write, false},
+		"/w/.gitignore":        {op.Write, false},
+		"/w/.git/config":       {op.Destructive, true},
+		"/w/sub/.git/hooks/pc": {op.Destructive, true},
+		"/w/.git":              {op.Destructive, true},
+		"/elsewhere/a.go":      {op.Destructive, false},
+		"/other/.git/config":   {op.Destructive, true},
+	} {
+		if got := WriteClaim("/w", path); got.Effect != want.effect || got.EachTime != want.eachTime {
+			t.Errorf("%s is claimed as %+v", path, got)
+		}
+	}
+}

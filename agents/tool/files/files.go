@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/gitignore"
 	"github.com/stubbedev/lys/lib/kernfs"
 )
 
@@ -141,14 +143,16 @@ func ReadClaim(paths ...string) tool.Claim {
 	return tool.Claim{Rule: RuleRead, Effect: ReadEffect(paths...), Files: op.Files{Reads: paths}}
 }
 
-// WriteClaim is that a file is written, which outside the workspace is
-// asked about.
+// WriteClaim is that a file is written, which is asked about outside the
+// workspace, and each time in what git keeps of one: the configuration and
+// the hooks there name programs that the next git command runs.
 func WriteClaim(root, path string) tool.Claim {
+	kept := slices.Contains(strings.Split(path, string(filepath.Separator)), gitignore.Dir)
 	effect := op.Write
-	if !Within(root, path) {
+	if kept || !Within(root, path) {
 		effect = op.Destructive
 	}
-	return tool.Claim{Rule: RuleWrite, Effect: effect, Files: op.Files{Changes: []string{path}}}
+	return tool.Claim{Rule: RuleWrite, Effect: effect, EachTime: kept, Files: op.Files{Changes: []string{path}}}
 }
 
 // version tells one content of a file from another.
