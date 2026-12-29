@@ -2,7 +2,6 @@
   "Local": {"packages": ["lib/ical"], "reason": "the zone that Go names itself, which an iCalendar file may not, and the zone of a world clock"},
   "\u0000\u0000\u0001\u0000": {"packages": ["desktop/dochelper"], "reason": "the first bytes of a font suitcase's resource fork, which are also the start code of MS-MPEG-4 version 1"},
   "2006-01-02T15:04": {"packages": ["shell/service/launcher/search", "shell/service/weather"], "reason": "a date and a time as a query is typed, and as Open-Meteo replies with them"},
-  "20060102-150405": {"packages": ["notes/folder", "shell/service/recorder"], "reason": "the time in the file name of a note and in that of a recording"},
   "20060102T150405": {"packages": ["desktop/mtp/ptp"], "reason": "how a phone or a camera writes a time over PTP, and how a calendar and a contact do"},
   "Active": {"packages": ["power/profile", "shell/service/sni"], "reason": "a property of lys-power and the status of a tray item"},
   "DISPLAY": {"packages": ["lib/ical", "lib/xdisplay"], "reason": "what a calendar's alarm does, and the environment variable of an X server"},

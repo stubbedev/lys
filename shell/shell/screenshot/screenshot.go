@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/nametime"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -630,7 +631,7 @@ func (h *Host) savePrivate(img image.Image) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("cannot create %s: %w", dir, err)
 	}
-	f, err := os.CreateTemp(dir, h.Now().UTC().Format("screenshot-20060102-150405-*.png"))
+	f, err := os.CreateTemp(dir, h.Now().UTC().Format("screenshot-"+nametime.Layout+"-*.png"))
 	if err != nil {
 		return "", fmt.Errorf("cannot create a screenshot in %s: %w", dir, err)
 	}

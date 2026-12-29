@@ -25,14 +25,13 @@ import (
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/dirwatch"
 	"github.com/stubbedev/lys/lib/filestamp"
+	"github.com/stubbedev/lys/lib/nametime"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
 
 const (
 	filePerm = 0o600
 	dirPerm  = 0o700
-	// nameLayout names a note by the second it was made, in UTC.
-	nameLayout = "20060102-150405"
 	// maxNote is the largest file that is read.
 	maxNote = 16 << 20
 )
@@ -236,7 +235,7 @@ func fits(id notesapi.ID, text []byte) error {
 // Create makes a note of text in a folder of the notes, named by when it is
 // made.
 func (f Folder) Create(folder string, text []byte, now time.Time) (notesapi.ID, error) {
-	return f.create(folder, now.UTC().Format(nameLayout), notesapi.Extension, text)
+	return f.create(folder, now.UTC().Format(nametime.Layout), notesapi.Extension, text)
 }
 
 // create makes a file in folder called stem, or that and the first number that

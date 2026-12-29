@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/nametime"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -638,21 +639,18 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) (Options, error) {
 // OutputPath is lys-shell-<local timestamp>.<format> in dir; a
 // format's name is its extension.
 func OutputPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
-	return outputFile(dir, recordingPrefix+now.Format(recordingStamp), format)
+	return outputFile(dir, recordingPrefix+now.Format(nametime.Layout), format)
 }
 
 // ReplayPath is where a replay saved at now goes: lys-shell-replay-<local
 // timestamp to the millisecond>.<format>, beside the recordings, so two
 // saves in one second never replace each other.
 func ReplayPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
-	return outputFile(dir, recordingPrefix+"replay-"+now.Format(recordingStamp+".000"), format)
+	return outputFile(dir, recordingPrefix+"replay-"+now.Format(nametime.Layout+".000"), format)
 }
 
 // recordingPrefix starts the name of every file the recorder saves.
 const recordingPrefix = identity.Name + "-"
-
-// recordingStamp is the time in the name, to the second.
-const recordingStamp = "20060102-150405"
 
 // IsRecording reports whether name is one the recorder saves a
 // recording or a replay as: OutputPath's and ReplayPath's, in any
