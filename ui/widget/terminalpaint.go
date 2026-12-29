@@ -235,7 +235,7 @@ type cellBrush struct {
 func (g *terminalGrid) brush(y int) cellBrush {
 	b := cellBrush{g: g, y: y, px: g.px(), regular: g.faceAt(0), bold: g.faceAt(weightBold)}
 	probe := b.regular.ShapeRune('0', b.px)
-	b.baseline = y + int(math.Round(probe.Ascent()+(float64(g.cellH)-float64(probe.LineHeight()))/2))
+	b.baseline = y + int(math.Round(probe.Ascent()+float64((float64(g.cellH)-float64(probe.LineHeight()))/2)))
 	return b
 }
 
@@ -321,7 +321,7 @@ func (g *terminalGrid) paintPreedit(cv *render.Canvas, r render.Rect) {
 	w := int(math.Ceil(sh.Advance()))
 	r.X, r.W = max(g.view.X, min(r.X, g.view.X+g.view.W-w)), w
 	cv.FillRect(r, g.ground())
-	baseline := r.Y + int(math.Round(sh.Ascent()+(float64(r.H)-float64(sh.LineHeight()))/2))
+	baseline := r.Y + int(math.Round(sh.Ascent()+float64((float64(r.H)-float64(sh.LineHeight()))/2)))
 	sh.Draw(cv, r.X, baseline, g.colors[0])
 	sh.DrawDecoration(cv, r.X, baseline, render.Decoration{Lines: render.Underline}, g.colors[0])
 }

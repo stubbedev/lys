@@ -420,7 +420,7 @@ func (p *diffPainter) row(cv *render.Canvas, pane diffPane, i int, row diffRow) 
 	p.numbers(cv, pane, row, line, baseline, number)
 	if row.changed {
 		sh := b.faceAt(weightBold).Shape(diffMarks[line.Side], b.px())
-		sh.Draw(cv, pane.text.X-int(math.Round(markColumns*b.columnWidth()/2+sh.Advance()/2)), baseline, mark.mark)
+		sh.Draw(cv, pane.text.X-int(math.Round(float64(markColumns*b.columnWidth()/2)+float64(sh.Advance()/2))), baseline, mark.mark)
 	}
 
 	prev := cv.PushClip(render.Rect{X: pane.text.X, Y: at.Y, W: pane.text.W, H: at.H})
