@@ -82,13 +82,32 @@ func TestAnAccountHasItsCalendars(t *testing.T) {
 	}
 }
 
+func TestWhoTellsTheGuestsOfACalendar(t *testing.T) {
+	for _, tc := range []struct {
+		heeds  bool
+		make   func(func(context.Context) (*dav.Account, error), func() string) *source.DAV
+		teller calendarapi.Teller
+	}{
+		{true, source.NewDAV, calendarapi.ServerUnlessKept},
+		{false, source.NewDAV, calendarapi.Server},
+		{true, source.NewGoogleCalendars, calendarapi.Server},
+	} {
+		server := davtest.Start(t, davtest.Behaviour{Heeds: tc.heeds})
+		server.Add(dav.Calendars, "a")
+		d := tc.make(func(ctx context.Context) (*dav.Account, error) {
+			return dav.Discovery{HTTP: server.Client(), Limits: dav.DefaultLimits}.Find(ctx, dav.Calendars, server.URL("/").String())
+		}, itemsynctest.Counter("new"))
+		all, err := d.Collections(t.Context())
+		if err != nil || len(all) != 1 || all[0].Teller != tc.teller {
+			t.Errorf("heeding %v: %+v, %v, want %s", tc.heeds, all, err, tc.teller)
+		}
+	}
+}
+
 func TestAServerTellsWhenPeopleAreBusy(t *testing.T) {
 	server := davtest.Start(t, davtest.Behaviour{})
 	password := davtest.Password
 	d := account(t, server, &password)
-	if does, err := d.Schedules(t.Context()); err != nil || !does {
-		t.Fatalf("it schedules: %v, %v", does, err)
-	}
 	from := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	bea := ical.Person{Address: strings.TrimPrefix(davtest.Address, urischeme.Mailto)}
 	server.SetBusy(ical.NewFreeBusy("p", ical.Reply, ical.FreeBusy{

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -973,7 +974,7 @@ type server struct {
 	remotes map[string]*itemsynctest.Remote
 	names   map[string]string
 	fails   error
-	tells   bool
+	teller  calendarapi.Teller
 	removed []string
 	busy    []ical.FreeBusy
 	// under is the beginning of its places.
@@ -1022,7 +1023,7 @@ func (s *server) Collections(context.Context) ([]source.Collection, error) {
 	defer s.mu.Unlock()
 	var out []source.Collection
 	for place, name := range s.names {
-		out = append(out, source.Collection{Place: place, Name: name, Color: s.color, Tint: s.tint, Holds: s.Takes()})
+		out = append(out, source.Collection{Place: place, Name: name, Color: s.color, Tint: s.tint, Holds: s.Takes(), Teller: cmp.Or(s.teller, calendarapi.Asked)})
 	}
 	return out, s.fails
 }
@@ -1043,7 +1044,7 @@ func (s *server) Make(_ context.Context, name, color string, holds calendarapi.H
 	defer s.mu.Unlock()
 	place := s.under + name
 	s.names[place], s.remotes[place] = name, itemsynctest.NewRemote(false)
-	return source.Collection{Place: place, Name: name, Color: color, Holds: holds}, s.fails
+	return source.Collection{Place: place, Name: name, Color: color, Holds: holds, Teller: cmp.Or(s.teller, calendarapi.Asked)}, s.fails
 }
 
 func (s *server) Restyle(_ context.Context, place, name, _ string) error {
@@ -1060,8 +1061,6 @@ func (s *server) Remove(_ context.Context, place string) error {
 	delete(s.names, place)
 	return s.fails
 }
-
-func (s *server) Schedules(context.Context) (bool, error) { return s.tells, s.fails }
 
 func (s *server) Busy(context.Context, *ical.Calendar) ([]ical.FreeBusy, error) {
 	return s.busy, s.fails
@@ -1169,7 +1168,7 @@ func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
 func TestAServerThatTellsGuestsIsLeftToIt(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
-		s := &server{names: map[string]string{"/a": "Team"}, remotes: map[string]*itemsynctest.Remote{"/a": itemsynctest.NewRemote(false)}, tells: true}
+		s := &server{names: map[string]string{"/a": "Team"}, remotes: map[string]*itemsynctest.Remote{"/a": itemsynctest.NewRemote(false)}, teller: calendarapi.Server}
 		bea := ical.Person{Address: "bea@example.com"}
 		s.busy = []ical.FreeBusy{{Attendees: []ical.Attendee{{Person: bea}}, Taken: []ical.Taken{{Start: w.at(3, 9, 0), End: w.at(3, 10, 0), How: ical.Busy}}}}
 		if err := w.SetAccounts(ctx, w.account(s)); err != nil {

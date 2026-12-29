@@ -73,7 +73,11 @@ func (f Accounts) Of(a accountsapi.Account) service.Account {
 		return out
 	}
 	if holds != (calendarapi.Holds{}) && a.CalDAV.URL != "" {
-		out.Servers = append(out.Servers, used{source.NewDAV(f.Login.Calendars(a), f.NewID), holds})
+		calendars := source.NewDAV
+		if a.Provider == provider.Google {
+			calendars = source.NewGoogleCalendars
+		}
+		out.Servers = append(out.Servers, used{calendars(f.Login.Calendars(a), f.NewID), holds})
 	}
 	return out
 }

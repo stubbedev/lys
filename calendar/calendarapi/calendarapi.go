@@ -45,6 +45,9 @@ var (
 	// ErrAssigned is a delete of todos that were assigned to the user, which
 	// deletes the originals, and was not told to.
 	ErrAssigned = dbusx.NewNamedError(errorPrefix+"Assigned", "deleting an assigned todo deletes the original")
+	// ErrTold is a change that nobody is to be told of, on a server that tells
+	// them.
+	ErrTold = dbusx.NewNamedError(errorPrefix+"Told", "the calendar's server tells the others by itself, and cannot be kept from it")
 	// ErrOutdated is a message older than what the calendar has.
 	ErrOutdated = dbusx.NewNamedError(errorPrefix+"Outdated", "older than what is known")
 	// ErrNoCalendar is a file or a message that holds no calendar.

@@ -41,8 +41,6 @@ type Server interface {
 	Make(ctx context.Context, name, color string, holds calendarapi.Holds) (source.Collection, error)
 	Restyle(ctx context.Context, place, name, color string) error
 	Remove(ctx context.Context, place string) error
-	// Schedules reports a server that itself tells guests of what is put there.
-	Schedules(ctx context.Context) (bool, error)
 	// Busy answers question, a message that asks when people are busy.
 	Busy(ctx context.Context, question *ical.Calendar) ([]ical.FreeBusy, error)
 }
@@ -228,7 +226,7 @@ func (s *Service) haveLocal(ctx context.Context) error {
 		return nil
 	}
 	return s.store.AddCalendar(ctx, store.Calendar{
-		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Local, Holds: calendarapi.Holds{Events: true, Todos: true},
+		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Local, Holds: calendarapi.Holds{Events: true, Todos: true}, Teller: calendarapi.Asked,
 		Look: calendarapi.Look{Name: s.cfg.LocalName, Color: paletteColor(len(all)), Shown: true, Order: nextOrder(all)},
 	})
 }

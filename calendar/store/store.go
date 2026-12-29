@@ -56,17 +56,18 @@ type Calendar struct {
 	Place    string
 	Holds    calendarapi.Holds
 	ReadOnly bool
+	Teller   calendarapi.Teller
 }
 
 const (
-	calendarColumns = `c.key, c.kind, c.account, c.place, c.name, c.color, c.shown, c.position, c.events, c.todos, c.read_only`
+	calendarColumns = `c.key, c.kind, c.account, c.place, c.name, c.color, c.shown, c.position, c.events, c.todos, c.read_only, c.teller`
 	// calendarsSQL and removedSQL go through every calendar: there are as many
 	// as a person keeps.
 	calendarsSQL   = `SELECT ` + calendarColumns + ` FROM calendars c WHERE c.removed = 0 ORDER BY c.account, c.position, c.id`
 	removedSQL     = `SELECT ` + calendarColumns + ` FROM calendars c WHERE c.removed = 1 ORDER BY c.id`
-	calendarAddSQL = `INSERT INTO calendars (key, kind, account, place, name, color, shown, position, events, todos, read_only)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	calendarSetSQL = `UPDATE calendars SET place = ?, name = ?, color = ?, shown = ?, position = ?, events = ?, todos = ?, read_only = ?
+	calendarAddSQL = `INSERT INTO calendars (key, kind, account, place, name, color, shown, position, events, todos, read_only, teller)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	calendarSetSQL = `UPDATE calendars SET place = ?, name = ?, color = ?, shown = ?, position = ?, events = ?, todos = ?, read_only = ?, teller = ?
 		WHERE key = ? AND removed = 0`
 	calendarRemovedSQL = `UPDATE calendars SET removed = ? WHERE key = ?`
 	calendarDropSQL    = `DELETE FROM calendars WHERE key = ?`
@@ -81,7 +82,7 @@ func (s *Store) calendars(ctx context.Context, query string) ([]Calendar, error)
 	var out []Calendar
 	err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		var c Calendar
-		err := rows.Scan(&c.ID, &c.Kind, &c.Account, &c.Place, &c.Look.Name, &c.Look.Color, &c.Look.Shown, &c.Look.Order, &c.Holds.Events, &c.Holds.Todos, &c.ReadOnly)
+		err := rows.Scan(&c.ID, &c.Kind, &c.Account, &c.Place, &c.Look.Name, &c.Look.Color, &c.Look.Shown, &c.Look.Order, &c.Holds.Events, &c.Holds.Todos, &c.ReadOnly, &c.Teller)
 		out = append(out, c)
 		return err
 	}, query)
@@ -104,7 +105,7 @@ func (s *Store) Removed(ctx context.Context) ([]Calendar, error) {
 // AddCalendar adds c, whose ID no other has.
 func (s *Store) AddCalendar(ctx context.Context, c Calendar) error {
 	if _, err := s.db.Write.ExecContext(ctx, calendarAddSQL, c.ID, c.Kind, c.Account, c.Place, c.Look.Name, c.Look.Color, c.Look.Shown, c.Look.Order,
-		c.Holds.Events, c.Holds.Todos, c.ReadOnly); err != nil {
+		c.Holds.Events, c.Holds.Todos, c.ReadOnly, c.Teller); err != nil {
 		return fmt.Errorf("add the calendar %q: %w", c.Look.Name, err)
 	}
 	return nil
@@ -137,7 +138,7 @@ func (s *Store) onCalendar(ctx context.Context, what string, id calendarapi.Cale
 // account, which stay.
 func (s *Store) SetCalendar(ctx context.Context, c Calendar) error {
 	return s.onCalendar(ctx, "change", c.ID, calendarSetSQL, c.Place, c.Look.Name, c.Look.Color, c.Look.Shown, c.Look.Order,
-		c.Holds.Events, c.Holds.Todos, c.ReadOnly, c.ID)
+		c.Holds.Events, c.Holds.Todos, c.ReadOnly, c.Teller, c.ID)
 }
 
 // Remove hides the calendar and all it has until Restore or Forget.

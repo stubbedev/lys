@@ -584,6 +584,9 @@ func TestProblemsAndFoldersOfTheFirstSchemaAreKept(t *testing.T) {
 	if got, err := s.Problems().Get(t.Context(), 5); err != nil || got != want {
 		t.Errorf("%+v, %v, want %+v", got, err, want)
 	}
+	if all, err := s.Calendars(t.Context()); err != nil || len(all) != 1 || all[0].Teller != calendarapi.Asked {
+		t.Errorf("the calendars are %+v, %v", all, err)
+	}
 	if there, err := s.Marks().Marked(t.Context(), "/work"); err != nil || !there {
 		t.Errorf("the folder is not known any more: %v", err)
 	}

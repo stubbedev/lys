@@ -197,22 +197,21 @@ func (s *Service) AnswerMessage(ctx context.Context, b []byte, to calendarapi.Ca
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	in := e.Calendar
-	var file *ical.Calendar
+	var in store.Calendar
 	if there {
-		file = e.File
+		in, _, err = s.known(ctx, e.Calendar)
 	} else {
-		c, err := s.target(ctx, to, store.Events)
-		if err != nil {
-			return calendarapi.Changed{}, err
-		}
-		in = c.ID
+		in, err = s.target(ctx, to, store.Events)
 	}
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	file := e.File
 	matter := ical.Matter{UID: first.UID, ID: first.RecurrenceID, Now: s.clock.Now()}
 	if file, err = ical.Apply(file, m, matter.Now); err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
-	letter, file, err := s.answer(file, matter, s.keeper.Account(in), a, comment)
+	letter, file, err := s.answer(file, matter, in.Account, a, comment)
 	if err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
@@ -220,10 +219,17 @@ func (s *Service) AnswerMessage(ctx context.Context, b []byte, to calendarapi.Ca
 	if there {
 		d.set(e, file, false)
 	} else {
-		d.add(in, file, false)
+		if in.Teller == calendarapi.Server {
+			// A server that has no messages of others knows what comes with
+			// one as the user's own.
+			file = file.Hushed(first.UID)
+		}
+		d.add(in.ID, file, false)
 	}
 	c := d.done()
-	c.letters = []Letter{letter}
+	if !says(in, first.UID, file, false) {
+		c.letters = []Letter{letter}
+	}
 	return s.make(ctx, c, 0, first.UID, first.Start)
 }
 
@@ -248,14 +254,20 @@ func (s *Service) Answer(ctx context.Context, k calendarapi.Key, scope ical.Scop
 		return calendarapi.Changed{}, dbusx.ErrInvalidArgs.Errorf("an answer is of one time or of all")
 	case ical.All:
 	}
-	letter, file, err := s.answer(e.File, m, s.keeper.Account(e.Calendar), a, comment)
+	in, _, err := s.known(ctx, e.Calendar)
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	letter, file, err := s.answer(e.File, m, in.Account, a, comment)
 	if err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
 	var d draft
 	d.set(e, file, false)
 	c := d.done()
-	c.letters = []Letter{letter}
+	if !says(in, e.Series.UID, e.File, false) {
+		c.letters = []Letter{letter}
+	}
 	return s.make(ctx, c, 0, e.Series.UID, o.Start)
 }
 

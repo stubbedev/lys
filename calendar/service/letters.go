@@ -155,7 +155,7 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 	if err := json.Unmarshal(next.Data, &l); err != nil {
 		return 0, fmt.Errorf("read a message to send: %w", err)
 	}
-	err = s.deliver(ctx, l)
+	err = s.cfg.Mailer.Send(ctx, l)
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
@@ -167,22 +167,6 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 		s.tellCalendars()
 	}
 	return 0, s.store.DropLetter(ctx, next.ID)
-}
-
-// deliver sends a letter, unless the server that the event is on does.
-func (s *Service) deliver(ctx context.Context, l Letter) error {
-	if l.Account != "" {
-		a, err := s.account(l.Account)
-		if err != nil {
-			return err
-		}
-		for _, server := range a.Servers {
-			if does, err := server.Schedules(ctx); err != nil || does {
-				return err
-			}
-		}
-	}
-	return s.cfg.Mailer.Send(ctx, l)
 }
 
 // unsent are the letters that could not be sent, as problems.

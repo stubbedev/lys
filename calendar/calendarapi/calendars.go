@@ -48,6 +48,19 @@ type Look struct {
 // Holds is what a calendar takes.
 type Holds struct{ Events, Todos bool }
 
+// Teller is who tells the guests of the events of a calendar what changes.
+type Teller string
+
+const (
+	// Asked is lys-calendar, which tells them or nobody, as a change says.
+	Asked Teller = "asked"
+	// Server is the server, which tells them of every change.
+	Server Teller = "by-server"
+	// ServerUnlessKept is the server too, but nobody is told of an event for
+	// as long as each of its changes says so from the first.
+	ServerUnlessKept Teller = "by-server-unless-kept"
+)
+
 // Calendar is one calendar, or, of todos, a list.
 type Calendar struct {
 	ID   CalendarID
@@ -59,6 +72,7 @@ type Calendar struct {
 	Place    string
 	Holds    Holds
 	ReadOnly bool
+	Teller   Teller
 	// ForEvents and ForTodos are the calendars that new ones go to.
 	ForEvents, ForTodos bool
 	State               State

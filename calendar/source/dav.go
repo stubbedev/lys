@@ -30,15 +30,29 @@ type Collection struct {
 	Tint     string
 	Holds    calendarapi.Holds
 	ReadOnly bool
+	Teller   calendarapi.Teller
 }
 
 // DAV is the calendars of an account on a CalDAV server.
-type DAV struct{ home *davsync.Home }
+type DAV struct {
+	home *davsync.Home
+	// heedless is a server that is not known to heed SCHEDULE-AGENT, whatever
+	// it says of itself.
+	heedless bool
+}
 
 // NewDAV is the calendars of the account that find finds. newID names those
 // that are made.
 func NewDAV(find func(context.Context) (*dav.Account, error), newID func() string) *DAV {
-	return &DAV{davsync.NewHome(dav.Calendars, find, newID)}
+	return &DAV{home: davsync.NewHome(dav.Calendars, find, newID)}
+}
+
+// NewGoogleCalendars is NewDAV for Google, which tells what it supports of
+// RFC 6638, and does not name the ways to keep an event from its guests.
+func NewGoogleCalendars(find func(context.Context) (*dav.Account, error), newID func() string) *DAV {
+	d := NewDAV(find, newID)
+	d.heedless = true
+	return d
 }
 
 // Collections are the account's calendars that hold events or todos.
@@ -47,12 +61,16 @@ func (d *DAV) Collections(ctx context.Context) ([]Collection, error) {
 	if err != nil {
 		return nil, err
 	}
+	teller, err := d.teller(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []Collection
 	for _, col := range cols {
 		takes := func(t ical.Type) bool {
 			return len(col.Components) == 0 || slices.ContainsFunc(col.Components, func(c string) bool { return strings.EqualFold(c, t.Component()) })
 		}
-		one := Collection{Place: col.URL.String(), Name: col.Name, Holds: calendarapi.Holds{Events: takes(ical.Event), Todos: takes(ical.Todo)}, ReadOnly: col.ReadOnly}
+		one := Collection{Place: col.URL.String(), Name: col.Name, Holds: calendarapi.Holds{Events: takes(ical.Event), Todos: takes(ical.Todo)}, ReadOnly: col.ReadOnly, Teller: teller}
 		if one.Holds == (calendarapi.Holds{}) {
 			continue
 		}
@@ -94,13 +112,17 @@ func (d *DAV) Make(ctx context.Context, name, color string, holds calendarapi.Ho
 	if holds.Todos {
 		components = append(components, ical.Todo.Component())
 	}
+	teller, err := d.teller(ctx)
+	if err != nil {
+		return Collection{}, err
+	}
 	place, err := d.home.Make(ctx, func(c *dav.Client, at *url.URL) error {
 		return c.MakeCalendar(ctx, at, look(name, color), components...)
 	})
 	if err != nil {
 		return Collection{}, err
 	}
-	return Collection{Place: place, Name: name, Color: color, Holds: holds}, nil
+	return Collection{Place: place, Name: name, Color: color, Holds: holds, Teller: teller}, nil
 }
 
 // Restyle has the calendar at a place be called name and be of color.
@@ -112,14 +134,18 @@ func (d *DAV) Restyle(ctx context.Context, place, name, color string) error {
 // no error.
 func (d *DAV) Remove(ctx context.Context, place string) error { return d.home.Remove(ctx, place) }
 
-// Schedules reports a server that itself tells the guests of an event that is
-// put there.
-func (d *DAV) Schedules(ctx context.Context) (bool, error) {
+// teller is who tells the guests of an event that is put on the server.
+func (d *DAV) teller(ctx context.Context) (calendarapi.Teller, error) {
 	account, err := d.home.Account(ctx)
-	if err != nil {
-		return false, err
+	switch {
+	case err != nil:
+		return "", err
+	case account.Outbox == nil:
+		return calendarapi.Asked, nil
+	case account.Heeds && !d.heedless:
+		return calendarapi.ServerUnlessKept, nil
 	}
-	return account.Outbox != nil, nil
+	return calendarapi.Server, nil
 }
 
 // ErrNoAnswer is a server that does not tell when somebody is busy.

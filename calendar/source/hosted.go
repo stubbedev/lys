@@ -35,9 +35,6 @@ type lists[S restsync.Shelf] struct{ hosted[S] }
 // Takes is what a new list of the account may hold.
 func (l lists[S]) Takes() calendarapi.Holds { return calendarapi.Holds{Todos: true} }
 
-// Schedules reports that nobody is told: todos have no guests.
-func (l lists[S]) Schedules(context.Context) (bool, error) { return false, nil }
-
 func (l lists[S]) collection(id, name string) Collection {
-	return Collection{Place: l.home.Place(id), Name: name, Holds: l.Takes()}
+	return Collection{Place: l.home.Place(id), Name: name, Holds: l.Takes(), Teller: calendarapi.Asked}
 }

@@ -96,12 +96,23 @@ func (d *draft) done() change {
 	return d.change
 }
 
-// lettersOf are what tells the guests of a change.
-func (s *Service) lettersOf(c change) ([]Letter, error) {
+// lettersOf are what tells the guests of a change, but for those that a server
+// tells.
+func (s *Service) lettersOf(ctx context.Context, c change) ([]Letter, error) {
 	out := slices.Clone(c.letters)
+	if len(c.told) == 0 {
+		return out, nil
+	}
+	by, err := s.tellers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	now := s.clock.Now()
 	for _, t := range c.told {
 		st := c.steps[t.step]
+		if by[st.In] != calendarapi.Asked {
+			continue
+		}
 		from, err := s.read(st.Before)
 		if err != nil {
 			return nil, err
@@ -122,7 +133,7 @@ func (s *Service) lettersOf(c change) ([]Letter, error) {
 // commit makes a change, tells its guests, and gives it as it was made, the
 // items it made named, with what undoes it.
 func (s *Service) commit(ctx context.Context, c change) (change, undo, error) {
-	mail, err := s.lettersOf(c)
+	mail, err := s.lettersOf(ctx, c)
 	if err != nil {
 		return change{}, nil, err
 	}
@@ -145,9 +156,12 @@ func (s *Service) revert(ctx context.Context, c change, sent []int64) (undo, err
 	if err := s.unchanged(ctx, c.steps); err != nil {
 		return nil, err
 	}
-	unsent := len(sent) == 0
-	if !unsent {
-		var err error
+	by, err := s.tellers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	unsent := !slices.ContainsFunc(c.told, func(t told) bool { return by[c.steps[t.step].In] != calendarapi.Asked })
+	if unsent && len(sent) > 0 {
 		if unsent, err = s.store.Unsend(ctx, sent); err != nil {
 			return nil, err
 		}
@@ -338,19 +352,19 @@ func (s *Service) edit(e store.Entry, o ical.Occurrence, scope ical.Scope) ical.
 	return ical.Edit{UID: e.Series.UID, ID: o.ID, Scope: scope, Now: s.clock.Now(), NewUID: s.cfg.NewID()}
 }
 
-// alter changes an entry to, and has the change be made. It gives the step that
+// alter changes an entry of a calendar to, and has the change be made. It gives the step that
 // has the time that was changed.
-func (s *Service) alter(e store.Entry, o ical.Occurrence, scope ical.Scope, to ical.Entry, tell bool) (change, int, string, error) {
+func (s *Service) alter(in store.Calendar, e store.Entry, o ical.Occurrence, scope ical.Scope, to ical.Entry, tell bool) (change, int, string, error) {
 	at := s.edit(e, o, scope)
 	edited, err := e.File.Change(at, to)
 	if err != nil {
 		return change{}, 0, "", err
 	}
 	var d draft
-	d.set(e, edited.Calendar, tell)
+	d.set(e, s.said(in, e.Series.UID, e.File, edited.Calendar, tell), tell)
 	if edited.Later == nil {
 		return d.done(), 0, e.Series.UID, nil
 	}
-	d.add(e.Calendar, edited.Later, tell)
+	d.add(e.Calendar, s.said(in, at.NewUID, nil, edited.Later, tell), tell)
 	return d.done(), 1, at.NewUID, nil
 }

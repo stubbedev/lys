@@ -124,6 +124,9 @@ type Details struct {
 	Call    Call
 	// ReadOnly is one that cannot be changed.
 	ReadOnly bool
+	// Told is one whose server tells its guests of a change, or, where it is
+	// not Mine, its organizer that it was deleted, whatever is asked.
+	Told bool
 }
 
 // Scope is which times of a series a change is of.
@@ -235,7 +238,8 @@ func (c Client) MoveEntry(ctx context.Context, k Key, to CalendarID) (Changed, e
 }
 
 // DeleteEvent deletes an event, or some times of it; one that others are
-// invited to is called off for those told.
+// invited to is called off for those told. Like AddEvent and ChangeEvent it is
+// ErrTold for nobody to be told where the server tells them all the same.
 func (c Client) DeleteEvent(ctx context.Context, k Key, s Scope, tell Tell) (Token, error) {
 	return ask[Token](ctx, c, "delete an event", "DeleteEvent", k, s, tell)
 }

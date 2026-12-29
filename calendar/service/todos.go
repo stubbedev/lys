@@ -214,7 +214,11 @@ func (s *Service) ChangeTodo(ctx context.Context, k calendarapi.Key, scope ical.
 	if err := w.todo(from, to); err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
-	c, at, uid, err := s.alter(e, o, scope, shown, false)
+	in, _, err := s.known(ctx, e.Calendar)
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	c, at, uid, err := s.alter(in, e, o, scope, shown, false)
 	if err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
@@ -386,7 +390,7 @@ func (s *Service) PlaceTodo(ctx context.Context, k calendarapi.Key, to calendara
 	at := d.find(e)
 	if in.ID != e.Calendar {
 		for i, p := range parts {
-			if err := s.move(&d, p, in.ID); err != nil {
+			if err := s.move(&d, p, in); err != nil {
 				return calendarapi.Changed{}, refusal(err)
 			}
 			if i == 0 {

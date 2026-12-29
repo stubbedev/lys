@@ -64,10 +64,10 @@ func (s *Service) Import(ctx context.Context, to calendarapi.CalendarID, b []byt
 		for i, p := range some {
 			at := slices.IndexFunc(there, func(e store.Entry) bool { return e.Series.UID == uids[i] })
 			if at < 0 {
-				d.add(in.ID, p, false)
+				d.add(in.ID, s.said(in, uids[i], nil, p, false), false)
 				continue
 			}
-			if err := s.replace(&d, there[at], p); err != nil {
+			if err := s.replace(&d, in, there[at], p); err != nil {
 				return calendarapi.Imported{}, refusal(err)
 			}
 		}
@@ -79,16 +79,16 @@ func (s *Service) Import(ctx context.Context, to calendarapi.CalendarID, b []byt
 	return calendarapi.Imported{Entries: int64(len(parts)), Undo: s.undoing.Add(back)}, nil
 }
 
-// replace has an entry be as whole, a calendar of its UID, has it.
-func (s *Service) replace(d *draft, e store.Entry, whole *ical.Calendar) error {
+// replace has an entry of a calendar be as whole, a calendar of its UID, has it.
+func (s *Service) replace(d *draft, in store.Calendar, e store.Entry, whole *ical.Calendar) error {
 	if len(d.file(e).Apart()) == 1 {
-		d.set(e, whole, false)
+		d.set(e, s.said(in, e.Series.UID, e.File, whole, false), false)
 		return nil
 	}
 	if err := s.drop(d, e, false); err != nil {
 		return err
 	}
-	d.add(e.Calendar, whole, false)
+	d.add(e.Calendar, s.said(in, e.Series.UID, e.File, whole, false), false)
 	return nil
 }
 

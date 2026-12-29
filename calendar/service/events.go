@@ -155,7 +155,13 @@ func (s *Service) Details(ctx context.Context, keys []calendarapi.Key) ([]calend
 	out := []calendarapi.Details{}
 	err = s.each(ctx, keys, store.Events, func(k calendarapi.Key, e store.Entry, o ical.Occurrence) {
 		d := s.details(o)
-		d.Key, d.Calendar, d.Repeats, d.ReadOnly = k, e.Calendar, e.Series.Entry.Repeats(), in[e.Calendar].ReadOnly
+		at := in[e.Calendar]
+		d.Key, d.Calendar, d.Repeats, d.ReadOnly = k, e.Calendar, e.Series.Entry.Repeats(), at.ReadOnly
+		if d.Mine {
+			d.Told = s.told(at, d.UID, e.File)
+		} else {
+			d.Told = s.declines(o) && says(at, d.UID, e.File, true)
+		}
 		out = append(out, d)
 	})
 	return out, err
@@ -247,6 +253,11 @@ func (s *Service) AddEvent(ctx context.Context, to calendarapi.CalendarID, e cal
 	if err := w.event(calendarapi.Event{}, e, func() (ical.Person, error) { return s.me(in.Account) }); err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
+	if !tell {
+		if err := s.untold(in, made.UID, nil, made.Attendees); err != nil {
+			return calendarapi.Changed{}, err
+		}
+	}
 	return s.create(ctx, in, made, tell)
 }
 
@@ -257,7 +268,7 @@ func (s *Service) create(ctx context.Context, in store.Calendar, e ical.Entry, t
 		return calendarapi.Changed{}, refusal(err)
 	}
 	var d draft
-	d.add(in.ID, file, tell)
+	d.add(in.ID, s.said(in, e.UID, nil, file, tell), tell)
 	return s.make(ctx, d.done(), 0, e.UID, e.Start)
 }
 
@@ -286,7 +297,16 @@ func (s *Service) ChangeEvent(ctx context.Context, k calendarapi.Key, scope ical
 	if err := w.event(from, to, func() (ical.Person, error) { return s.me(s.keeper.Account(e.Calendar)) }); err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
-	c, at, uid, err := s.alter(e, o, scope, shown, tell)
+	in, _, err := s.known(ctx, e.Calendar)
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	if !tell {
+		if err := s.untold(in, e.Series.UID, e.File, shown.Attendees); err != nil {
+			return calendarapi.Changed{}, err
+		}
+	}
+	c, at, uid, err := s.alter(in, e, o, scope, shown, tell)
 	if err != nil {
 		return calendarapi.Changed{}, refusal(err)
 	}
@@ -305,14 +325,27 @@ func (s *Service) DeleteEvent(ctx context.Context, k calendarapi.Key, scope ical
 	if err != nil {
 		return "", err
 	}
+	in, _, err := s.known(ctx, e.Calendar)
+	if err != nil {
+		return "", err
+	}
+	saysNo := s.declines(o)
+	if !tell {
+		if err := s.untold(in, e.Series.UID, e.File, nil); err != nil {
+			return "", err
+		}
+		if saysNo && says(in, e.Series.UID, e.File, true) {
+			return "", calendarapi.ErrTold
+		}
+	}
 	edited, err := e.File.Delete(s.edit(e, o, scope))
 	if err != nil {
 		return "", refusal(err)
 	}
 	var d draft
-	d.set(e, edited.Calendar, tell)
+	d.set(e, s.said(in, e.Series.UID, e.File, edited.Calendar, tell), tell)
 	c := d.done()
-	if answer := s.reader().Answer(o.Entry); tell && answer != "" && answer != ical.Declined && !o.Entry.Cancelled() {
+	if tell && saysNo && !says(in, e.Series.UID, e.File, true) {
 		m := ical.Matter{UID: e.Series.UID, Now: s.clock.Now()}
 		if scope == ical.This {
 			m.ID = o.ID
@@ -366,7 +399,7 @@ func (s *Service) MoveEntry(ctx context.Context, k calendarapi.Key, to calendara
 	var d draft
 	at := 0
 	for i, m := range moved {
-		if err := s.move(&d, m, in.ID); err != nil {
+		if err := s.move(&d, m, in); err != nil {
 			return calendarapi.Changed{}, refusal(err)
 		}
 		if i == 0 {
@@ -377,12 +410,12 @@ func (s *Service) MoveEntry(ctx context.Context, k calendarapi.Key, to calendara
 }
 
 // move moves an entry to a calendar.
-func (s *Service) move(d *draft, e store.Entry, to calendarapi.CalendarID) error {
+func (s *Service) move(d *draft, e store.Entry, to store.Calendar) error {
 	whole := alone(d.file(e), e.Series.UID)
 	if err := s.drop(d, e, false); err != nil {
 		return err
 	}
-	d.add(to, whole, false)
+	d.add(to.ID, s.said(to, e.Series.UID, nil, whole, false), false)
 	return nil
 }
 

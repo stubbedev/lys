@@ -161,7 +161,7 @@ func (s *Service) list(ctx context.Context, a Account, of int) error {
 			continue
 		}
 		c := store.Calendar{
-			ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Online, Account: a.ID, Place: col.Place, Holds: col.Holds, ReadOnly: col.ReadOnly,
+			ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Online, Account: a.ID, Place: col.Place, Holds: col.Holds, ReadOnly: col.ReadOnly, Teller: col.Teller,
 			Look: calendarapi.Look{Name: col.Name, Color: color(cmp.Or(col.Color, col.Tint), len(all)), Shown: true, Order: nextOrder(all)},
 		}
 		if err := s.add(ctx, c); err != nil {
@@ -193,7 +193,7 @@ func color(c string, n int) string {
 // styled has a calendar be as its server says.
 func (s *Service) styled(ctx context.Context, c store.Calendar, col source.Collection) error {
 	is := c
-	is.Holds, is.ReadOnly = col.Holds, col.ReadOnly
+	is.Holds, is.ReadOnly, is.Teller = col.Holds, col.ReadOnly, col.Teller
 	if col.Name != "" {
 		is.Look.Name = col.Name
 	}

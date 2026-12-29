@@ -29,7 +29,7 @@ func (s *Service) Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 	out := make([]calendarapi.Calendar, len(all))
 	for i, c := range all {
 		out[i] = calendarapi.Calendar{
-			ID: c.ID, Kind: c.Kind, Look: c.Look, Account: c.Account, Holds: c.Holds, ReadOnly: c.ReadOnly,
+			ID: c.ID, Kind: c.Kind, Look: c.Look, Account: c.Account, Holds: c.Holds, ReadOnly: c.ReadOnly, Teller: c.Teller,
 			ForEvents: c.ID == usual.Events, ForTodos: c.ID == usual.Todos,
 		}
 		if c.Kind == calendarapi.Folder || c.Kind == calendarapi.Subscription {
@@ -112,7 +112,7 @@ func (s *Service) newCalendar(ctx context.Context, n calendarapi.NewCalendar) (s
 		return store.Calendar{}, err
 	}
 	c := store.Calendar{
-		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: n.Kind, Account: n.Account, Place: n.Place, Holds: n.Holds,
+		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: n.Kind, Account: n.Account, Place: n.Place, Holds: n.Holds, Teller: calendarapi.Asked,
 		Look: calendarapi.Look{Name: n.Name, Color: n.Color, Shown: true, Order: nextOrder(all)},
 	}
 	if c.Holds == (calendarapi.Holds{}) {
@@ -177,7 +177,7 @@ func (s *Service) newCalendar(ctx context.Context, n calendarapi.NewCalendar) (s
 		if err != nil {
 			return store.Calendar{}, err
 		}
-		c.Place = made.Place
+		c.Place, c.Teller = made.Place, made.Teller
 	}
 	return c, nil
 }
@@ -215,7 +215,7 @@ func (s *Service) ContactsChanged(ctx context.Context) error {
 		return err
 	}
 	return s.add(ctx, store.Calendar{
-		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Contacts, Holds: calendarapi.Holds{Events: true}, ReadOnly: true,
+		ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Contacts, Holds: calendarapi.Holds{Events: true}, ReadOnly: true, Teller: calendarapi.Asked,
 		Look: calendarapi.Look{Name: s.cfg.ContactsName, Color: paletteColor(len(all)), Shown: true, Order: nextOrder(all)},
 	})
 }

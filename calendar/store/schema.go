@@ -129,5 +129,6 @@ func migrations() []sqlitedb.Migration {
 		FROM problems p JOIN calendars c ON c.id = p.calendar JOIN sync_collections s ON s.name = c.key;
 	DROP TABLE problems;
 	INSERT INTO marks SELECT folder FROM adopted;
-	DROP TABLE adopted;`}}
+	DROP TABLE adopted;`}, {Schema: `
+	ALTER TABLE calendars ADD COLUMN teller TEXT NOT NULL DEFAULT '` + string(calendarapi.Asked) + `';`}}
 }

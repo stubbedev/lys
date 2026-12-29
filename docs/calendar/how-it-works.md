@@ -63,6 +63,15 @@ An invitation is answered, and guests are told of a change, by mail that
 `lys-mail` sends (iTIP, RFC 5546). It goes out ten seconds after the change, so
 that an undo takes it back, and waits while there is no network.
 
+A calendar says in `Teller` who tells its guests. `asked` is the service, as above.
+`by-server` is a server that tells them of every change, Google's and Microsoft's
+among them. `by-server-unless-kept` is a CalDAV server that schedules by RFC 6638
+and says `calendar-auto-schedule` in its `DAV` header: an event nobody is to be told
+of has `SCHEDULE-AGENT=CLIENT`. Taking the guests from the server later would call
+the event off to them, so once they were told, nobody is refused with
+`dev.stubbe.lys.Calendar1.Error.Told`. `Details` says in `Told` whether that is so.
+An event that is imported or moved to such a server is kept from its guests.
+
 ## D-Bus API
 
 `dev.stubbe.lys.Calendar1` at `/dev/stubbe/lys/Calendar`, interface

@@ -45,10 +45,10 @@ func graph(t *testing.T, fill func(*graphtest.Server)) (s *graphtest.Server, cli
 func TestTheCollectionsOfAProviderAreCalendars(t *testing.T) {
 	events, todos := calendarapi.Holds{Events: true}, calendarapi.Holds{Todos: true}
 	for name, tt := range map[string]struct {
-		of        func(t *testing.T, missing *error) service.Server
-		holds     calendarapi.Holds
-		tint      string
-		schedules bool
+		of     func(t *testing.T, missing *error) service.Server
+		holds  calendarapi.Holds
+		tint   string
+		teller calendarapi.Teller
 	}{
 		"Google's task lists": {func(t *testing.T, missing *error) service.Server {
 			s := gtaskstest.Start(t, gtaskstest.Behaviour{})
@@ -57,15 +57,15 @@ func TestTheCollectionsOfAProviderAreCalendars(t *testing.T) {
 			return source.NewGoogleTasks(s.Root(), func() (*gtasks.Client, error) {
 				return gtasks.New(gtasks.Config{HTTP: http, Root: s.Root(), Reader: time.UTC, Now: time.Now}), *missing
 			})
-		}, todos, "", false},
+		}, todos, "", calendarapi.Asked},
 		"Microsoft's task lists": {func(t *testing.T, missing *error) service.Server {
 			s, client := graph(t, func(s *graphtest.Server) { s.AddTaskList("a b") })
 			return source.NewMicrosoftTasks(s.Root(), client(missing))
-		}, todos, "", false},
+		}, todos, "", calendarapi.Asked},
 		"Microsoft's calendars": {func(t *testing.T, missing *error) service.Server {
 			s, client := graph(t, func(s *graphtest.Server) { s.AddCalendar("a b", true) })
 			return source.NewMicrosoftCalendars(s.Root(), client(missing))
-		}, events, "#0a64c8", true},
+		}, events, "#0a64c8", calendarapi.Server},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -78,7 +78,7 @@ func TestTheCollectionsOfAProviderAreCalendars(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, c := range all {
-					if c.Holds != tt.holds || c.Color != "" || c.Tint != tt.tint || !on.Has(c.Place) {
+					if c.Holds != tt.holds || c.Color != "" || c.Tint != tt.tint || c.Teller != tt.teller || !on.Has(c.Place) {
 						t.Errorf("it is %+v", c)
 					}
 					out = append(out, c.Name)
@@ -92,14 +92,11 @@ func TestTheCollectionsOfAProviderAreCalendars(t *testing.T) {
 			if on.Has("https://calendars.example/lists/x") {
 				t.Error("it has a place of another server")
 			}
-			if does, err := on.Schedules(ctx); err != nil || does != tt.schedules {
-				t.Errorf("it writes to the guests: %v, %v", does, err)
-			}
 			if _, err := on.Busy(ctx, nil); !errors.Is(err, source.ErrNoAnswer) {
 				t.Errorf("who is busy: %v", err)
 			}
 			made, err := on.Make(ctx, "New", "", tt.holds)
-			if err != nil || made.Name != "New" || !on.Has(made.Place) {
+			if err != nil || made.Name != "New" || made.Teller != tt.teller || !on.Has(made.Place) {
 				t.Fatalf("it made %+v, %v", made, err)
 			}
 			if _, err := on.Remote(made.Place).Changes(ctx, ""); err != nil {

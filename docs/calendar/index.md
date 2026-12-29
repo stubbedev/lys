@@ -44,7 +44,7 @@ repeats, the place and the link stay on this computer. A task that you had repea
 in To Do is one todo here at a time.
 
 A Microsoft 365 calendar keeps the color it was given there for as long as you
-choose none here. Microsoft writes to the guests of an event itself. An event that
+choose none here. An event that
 repeats in a way Outlook has no pattern for, such as on two days of the month,
 stays here alone.
 
@@ -107,6 +107,11 @@ lysctl calendar answer planning maybe --comment "I may be ten minutes late"
 The answer goes to the organizer through [Mail](/mail/), and waits until it can be
 sent. When you change or delete an event with guests, they are told too;
 `--tell nobody` deletes one without a word.
+
+Google, Microsoft and many CalDAV servers write to the guests of an event
+themselves, whatever they are asked. There the window says so where it otherwise
+asks whether to tell them, and `--tell nobody` is refused. Some CalDAV servers can
+be kept from it, until the guests were told of the event once.
 
 ## Coming from the shell's calendars
 

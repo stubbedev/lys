@@ -99,7 +99,7 @@ func NewMicrosoftCalendars(root *url.URL, client func() (*msgraph.Client, error)
 
 func (m MicrosoftCalendars) is(c msgraph.Collection) Collection {
 	m.known.note(c)
-	return Collection{Place: m.home.Place(c.ID), Name: c.Name, Tint: c.Color, Holds: m.Takes(), ReadOnly: c.ReadOnly}
+	return Collection{Place: m.home.Place(c.ID), Name: c.Name, Tint: c.Color, Holds: m.Takes(), ReadOnly: c.ReadOnly, Teller: calendarapi.Server}
 }
 
 // Collections are the account's calendars.
@@ -132,9 +132,6 @@ func (m MicrosoftCalendars) Remote(place string) itemsync.Remote {
 
 // Lacks are no details, which are those of todos.
 func (m MicrosoftCalendars) Lacks() []Detail { return nil }
-
-// Schedules reports that Microsoft tells the guests.
-func (m MicrosoftCalendars) Schedules(context.Context) (bool, error) { return true, nil }
 
 func listed(ctx context.Context, h hosted[graph], is func(msgraph.Collection) Collection) ([]Collection, error) {
 	g, err := h.home.Shelf()
