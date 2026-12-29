@@ -83,22 +83,30 @@ func eventInkOf(th *Theme, color render.Color, look eventLook) eventInk {
 	return ink
 }
 
-// nearlyWhite is the contrast from which white text is worth deepening
-// the colour under it for.
-const nearlyWhite = 3
+// markContrast is the least WCAG has a mark or large text stand out by, and
+// so the contrast from which white text is worth deepening the colour under it
+// for.
+const markContrast = 3
 
 // selectedInk fills an event with its colour whole: under white text, the
 // colour deepened as far as that takes to read, or under black where the
 // colour is too light for white.
 func selectedInk(tint render.Color) eventInk {
-	const steps = 20
 	black, white := render.RGB(0, 0, 0), render.RGB(0xFF, 0xFF, 0xFF)
-	if contrastRatio(white, tint) < nearlyWhite {
+	if contrastRatio(white, tint) < markContrast {
 		return eventInk{fill: tint, bar: black, title: black, detail: black}
 	}
-	fill := tint
-	for i := 1; contrastRatio(white, fill) < wcagAA; i++ {
-		fill = mix(tint, black, float64(i)/steps)
+	return eventInk{fill: underWhite(tint, wcagAA), bar: white, title: white, detail: white}
+}
+
+// underWhite is c, deepened as far as white takes to stand out from it by
+// least.
+func underWhite(c render.Color, least float64) render.Color {
+	const steps = 20
+	black, white := render.RGB(0, 0, 0), render.RGB(0xFF, 0xFF, 0xFF)
+	fill := c
+	for i := 1; contrastRatio(white, fill) < least; i++ {
+		fill = mix(c, black, float64(i)/steps)
 	}
-	return eventInk{fill: fill, bar: white, title: white, detail: white}
+	return fill
 }

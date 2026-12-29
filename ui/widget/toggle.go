@@ -302,9 +302,10 @@ func (c *CheckButton) SetChild(w Widget) {
 // Child is the widget SetChild placed, nil for none.
 func (c *CheckButton) Child() Widget { return c.child }
 
-// SetColor has the check drawn in color, whatever the theme's accent, with
-// a mark that is readable on it: a check that stands for something with a
-// colour of its own. 0 goes back to the theme's.
+// SetColor has the check drawn in color, whatever the theme's accent: a
+// check that stands for something with a colour of its own. The mark is white
+// on every colour, which is deepened where white would not show, so that
+// checks in a column look alike. 0 goes back to the theme's.
 func (c *CheckButton) SetColor(color render.Color) {
 	if c.color != color {
 		c.color = color
@@ -443,13 +444,13 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 	}
 	back := pickc(0, kv, style.PropBackgroundColor, fill)
 	if c.color != 0 {
-		own := c.color
+		own := underWhite(c.color, markContrast)
 		if !IsEnabled(c) {
 			own = scaleAlpha(own, disabledFade)
 		}
 		cols = [4]render.Color{own, own, own, own}
 		if c.checked || c.Inconsistent() {
-			back, tick = own, bestOn([2]render.Color{c.color, c.color})
+			back, tick = own, render.RGB(0xFF, 0xFF, 0xFF)
 		}
 	}
 	radii := radiusOr(kv, t.Px(checkRadius))

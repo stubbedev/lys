@@ -103,6 +103,23 @@ func TestCheckButtonOfItsOwnColor(t *testing.T) {
 	}
 }
 
+func TestTheMarkOfAColouredCheckIsWhiteAndStandsOut(t *testing.T) {
+	white := render.RGB(0xFF, 0xFF, 0xFF)
+	for _, own := range colorSweep()[2:] {
+		c := NewCheckButton(true)
+		c.SetColor(own)
+		arrangeTree(t, c, 40, 40)
+		data, b := paintTree(c, 40, 40), c.check.Bounds()
+		fill := pixel(data, render.Stride(40), b.X+b.W/2, b.Y)
+		if got := contrastRatio(white, fill); got < markContrast {
+			t.Errorf("%s: white stands out from %s at %.2f", render.FormatHex(own), render.FormatHex(fill), got)
+		}
+		if contrastRatio(white, own) >= markContrast && fill != own {
+			t.Errorf("%s is drawn as %s, though white shows on it", render.FormatHex(own), render.FormatHex(fill))
+		}
+	}
+}
+
 // A child sits after the check inside the checkbox's box, styled as
 // `checkbutton > label`, and a click on it toggles the checkbox; the
 // check keeps its size, centered across. Without a child the check
