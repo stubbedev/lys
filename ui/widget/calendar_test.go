@@ -335,3 +335,24 @@ func TestACalendarShowsTheMonthOfTheTodayItIsGiven(t *testing.T) {
 		t.Errorf("today %v, view %v; want no day marked and the selection's month shown", c.today, c.view)
 	}
 }
+
+func TestACompactCalendarIsLowerAndStillPicksADay(t *testing.T) {
+	day := Date{Year: 2026, Month: time.October, Day: 21}
+	usual := calFrame(NewCalendar(TextFace{Font: entryFace(t), Px: 13}, day, day))
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, day, day)
+	c.SetCompact(true)
+	calFrame(c)
+	if c.Bounds().H >= usual.Bounds().H || c.Bounds().W >= usual.Bounds().W {
+		t.Errorf("compact it is %+v, otherwise %+v", c.Bounds(), usual.Bounds())
+	}
+	if got, ok := c.DayAt(center(t, c, day.AddDays(1))); !ok || got != day.AddDays(1) {
+		t.Errorf("under the pointer is %v", got)
+	}
+	if got, ok := c.DayAt(Point{X: -1, Y: -1}); ok {
+		t.Errorf("beside it is %v", got)
+	}
+	c.SetCompact(false)
+	if calFrame(c); c.Bounds() != usual.Bounds() {
+		t.Errorf("back it is %+v, want %+v", c.Bounds(), usual.Bounds())
+	}
+}

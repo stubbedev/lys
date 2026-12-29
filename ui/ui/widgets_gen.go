@@ -1868,6 +1868,18 @@ func (b *CalendarBuilder) Font(tf widget.TextFace) *CalendarBuilder {
 	return b
 }
 
+// Compact calls (*widget.Calendar).SetCompact.
+func (b *CalendarBuilder) Compact(on bool) *CalendarBuilder {
+	b.do(func(s *Scope, w *widget.Calendar) { w.SetCompact(on) })
+	return b
+}
+
+// WatchCompact re-applies SetCompact with get's value after every update.
+func (b *CalendarBuilder) WatchCompact(get func() bool) *CalendarBuilder {
+	b.watch(func(w *widget.Calendar) { w.SetCompact(get()) })
+	return b
+}
+
 // FirstWeekday calls (*widget.Calendar).SetFirstWeekday.
 func (b *CalendarBuilder) FirstWeekday(day time.Weekday) *CalendarBuilder {
 	b.do(func(s *Scope, w *widget.Calendar) { w.SetFirstWeekday(day) })
@@ -2211,6 +2223,18 @@ func (b *CheckButtonBuilder) WatchChecked(get func() bool) *CheckButtonBuilder {
 // Child calls (*widget.CheckButton).SetChild.
 func (b *CheckButtonBuilder) Child(child Node) *CheckButtonBuilder {
 	b.do(func(s *Scope, w *widget.CheckButton) { w.SetChild(build(s, child)) })
+	return b
+}
+
+// Color calls (*widget.CheckButton).SetColor.
+func (b *CheckButtonBuilder) Color(color render.Color) *CheckButtonBuilder {
+	b.do(func(s *Scope, w *widget.CheckButton) { w.SetColor(color) })
+	return b
+}
+
+// WatchColor re-applies SetColor with get's value after every update.
+func (b *CheckButtonBuilder) WatchColor(get func() render.Color) *CheckButtonBuilder {
+	b.watch(func(w *widget.CheckButton) { w.SetColor(get()) })
 	return b
 }
 
@@ -6889,6 +6913,18 @@ func (b *MonthGridBuilder) Font(tf widget.TextFace) *MonthGridBuilder {
 	return b
 }
 
+// Titled calls (*widget.MonthGrid).SetTitled.
+func (b *MonthGridBuilder) Titled(on bool) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetTitled(on) })
+	return b
+}
+
+// WatchTitled re-applies SetTitled with get's value after every update.
+func (b *MonthGridBuilder) WatchTitled(get func() bool) *MonthGridBuilder {
+	b.watch(func(w *widget.MonthGrid) { w.SetTitled(get()) })
+	return b
+}
+
 // Draft calls (*widget.MonthGrid).SetDraft.
 func (b *MonthGridBuilder) Draft(when widget.EventWhen) *MonthGridBuilder {
 	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetDraft(when) })
@@ -10219,6 +10255,18 @@ func (b *TimeGridBuilder) SecondZone(zone *time.Location) *TimeGridBuilder {
 // WatchSecondZone re-applies SetSecondZone with get's value after every update.
 func (b *TimeGridBuilder) WatchSecondZone(get func() *time.Location) *TimeGridBuilder {
 	b.watch(func(w *widget.TimeGrid) { w.SetSecondZone(get()) })
+	return b
+}
+
+// Stride calls (*widget.TimeGrid).SetStride.
+func (b *TimeGridBuilder) Stride(days int) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetStride(days) })
+	return b
+}
+
+// WatchStride re-applies SetStride with get's value after every update.
+func (b *TimeGridBuilder) WatchStride(get func() int) *TimeGridBuilder {
+	b.watch(func(w *widget.TimeGrid) { w.SetStride(get()) })
 	return b
 }
 

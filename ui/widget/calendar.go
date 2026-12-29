@@ -187,6 +187,8 @@ type Calendar struct {
 	padX    int
 	titleH  int
 	headerH int
+	// rowGap lies between the week rows, at scale 1.
+	rowGap int
 
 	// marks are the marked days (MarkDay); hover is the day under the
 	// pointer, zero when none.
@@ -222,16 +224,12 @@ func NewCalendar(tf TextFace, today, initial Date) *Calendar {
 	}
 	c.view, c.cursor = shown.FirstOfMonth(), shown
 	th := lengths()
-	lineH := face.Shape("lg", sizePx).LineHeight()
-	c.cell = max(th.Px(32), lineH+th.Px(12))
-	c.titleH = c.cell + th.Px(8)
-	c.headerH = lineH + th.Px(8)
 	for i, kind := range [2]SymbolKind{SymbolChevronLeft, SymbolChevronRight} {
 		b := NewButton(NewSymbol(kind, th.Px(20)), 0, 0)
 		b.AddClass("nav")
-		b.SetSizeRequest(c.cell-th.Px(4), c.cell-th.Px(4))
 		c.nav[i] = b
 	}
+	c.sizeCells(32, 12, calendarRowGap)
 	c.nav[0].SetAccessibleName("Previous month")
 	c.nav[1].SetAccessibleName("Next month")
 	c.nav[0].OnClick = func() { c.showMonth(c.view.AddMonths(-1)) }
@@ -432,6 +430,28 @@ func (c *Calendar) firstOffset(m Date) int {
 	return (int(m.Weekday()-c.firstWeekday()) + 7) % 7
 }
 
+// SetCompact has the days stand closer, for a month beside other things.
+func (c *Calendar) SetCompact(on bool) {
+	if on {
+		c.sizeCells(28, 6, 0)
+	} else {
+		c.sizeCells(32, 12, calendarRowGap)
+	}
+	c.InvalidateLayout()
+}
+
+// sizeCells sizes a day to be least long at scale 1 and room more than a line
+// of text, with gap between the weeks.
+func (c *Calendar) sizeCells(least, room, gap int) {
+	th := lengths()
+	lineH := c.face.Shape("lg", c.sizePx).LineHeight()
+	c.cell, c.rowGap = max(th.Px(least), lineH+th.Px(room)), gap
+	c.titleH, c.headerH = c.cell+th.Px(8), lineH+th.Px(8)
+	for _, b := range c.nav {
+		b.SetSizeRequest(c.cell-th.Px(4), c.cell-th.Px(4))
+	}
+}
+
 // col is a day column's width: the arranged one, or before any
 // Arrange the natural cell.
 func (c *Calendar) col() int { return max(c.cell, c.colW) }
@@ -471,11 +491,11 @@ func (c *Calendar) dayShape(cell render.Rect) render.Rect {
 }
 
 // rowStride is a week row's height and the gap below it.
-func (c *Calendar) rowStride() int { return c.cell + atScale(calendarRowGap) }
+func (c *Calendar) rowStride() int { return c.cell + atScale(c.rowGap) }
 
 // gridHeight is the day grid's height: the week rows and the gaps
 // between them.
-func (c *Calendar) gridHeight() int { return calendarRows*c.rowStride() - atScale(calendarRowGap) }
+func (c *Calendar) gridHeight() int { return calendarRows*c.rowStride() - atScale(c.rowGap) }
 
 // dayRect is d's cell in the shown month holding it, and whether one
 // does.
@@ -646,6 +666,9 @@ func (c *Calendar) HitTest(p Point) Widget {
 	}
 	return c.HitLeaf(c, p)
 }
+
+// DayAt is the day whose cell p is on, in root coordinates, false for none.
+func (c *Calendar) DayAt(p Point) (Date, bool) { return c.dayAt(p) }
 
 // dayAt maps p to the day of the cell under it, and whether p is on a
 // cell.

@@ -1062,6 +1062,16 @@ func (l *List) itemBox(i int) render.Rect {
 	return box
 }
 
+// ItemBounds is where item i lies, in root coordinates, false for one out of
+// view.
+func (l *List) ItemBounds(i int) (render.Rect, bool) {
+	if _, ok := l.rows[i]; !ok {
+		return render.Rect{}, false
+	}
+	box := l.itemBox(i)
+	return box, !box.Intersect(l.view).Empty()
+}
+
 // emptyAt reports that no item's cell holds p: past the last item, or
 // in a gap between lines or a grid's columns. A row proxy's margin is
 // inside its cell.
