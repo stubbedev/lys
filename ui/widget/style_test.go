@@ -297,6 +297,28 @@ func TestInheritanceThroughTheTree(t *testing.T) {
 	}
 }
 
+// The walk that brings a tree to a new style generation passes on what a
+// widget changed that was at the generation already, as its children were.
+func TestInheritanceReachesChildrenAheadOfTheSettlingWalk(t *testing.T) {
+	loadCSS(t, `.quiet { color: #00ff00; } .marked { color: #ff0000; }`)
+	line := NewBox(Row, 0, 0)
+	line.AddClass("quiet")
+	letter := NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "N", 0)
+	line.Append(letter, false)
+	root := NewBox(Column, 0, 0).Append(line, false)
+	arrangeTree(t, root, 200, 100)
+
+	bumpStyleGen("test")
+	if got := letter.style(letter).Color; got != render.RGB(0, 0xff, 0) {
+		t.Fatalf("the letter's color is %08x, want its line's", uint32(got))
+	}
+	line.SetClasses("marked")
+	root.scratch().settleStyles()
+	if got := letter.style(letter).Color; got != render.RGB(0xff, 0, 0) {
+		t.Errorf("the letter's color is %08x once its line is marked, want the line's", uint32(got))
+	}
+}
+
 // A restyle leaves the shared adapters it walked the cascade through,
 // up its ancestors and back along their siblings, pointing at no
 // widget: the work keeps them for the next compute, which must not hold

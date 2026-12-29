@@ -2087,6 +2087,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	t.pinStyleGen()
 	defer t.unpinStyleGen()
 	gen := t.styleGenNow()
+	walked := t.refreshing || t.settling && n.csGen != gen
 	n.restyles++
 	w = styleOwner(w)
 	if n.self == nil {
@@ -2212,7 +2213,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	} else if !firstStyle {
 		n.keepLayout()
 	}
-	if inheritedKey(n.cs) != inheritedKey(old) && !t.settling {
+	if inheritedKey(n.cs) != inheritedKey(old) && !walked {
 		restyleSubtree(w)
 	}
 	if c.sens.counters && !n.cs.Counters.Equal(old.Counters) && (!firstStyle || parent == nil || !n.cs.Counters.Equal(parent.Counters)) {

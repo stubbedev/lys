@@ -44,9 +44,9 @@ type treeState struct {
 	layers  []style.Layer
 	matches map[matchKey]*matchClass
 	// settledGen is the style generation settleStyles last restyled
-	// the tree under; settling is set while it does, when a restyle
-	// needs not mark the subtree it changes inheritance for, which the
-	// walk restyles next anyway.
+	// the tree under; settling is set while it does, when the restyle of
+	// a node behind the generation needs not mark the subtree it changes
+	// inheritance for, which is behind too and restyled next anyway.
 	settledGen uint64
 	settling   bool
 	// varsSeen is the variable generation the tree last restyled for,
