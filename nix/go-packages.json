@@ -826,6 +826,7 @@
     ],
     "testExternal": [
       "slices",
+      "sync",
       "testing"
     ]
   },
@@ -11312,6 +11313,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "testing",
       "time"
     ]
