@@ -87,7 +87,7 @@ func TestEverythingWithAWordIsOfferedByItsKind(t *testing.T) {
 			t.Errorf("no %s is linked: %v", kind, links)
 		}
 	}
-	if h.logged.Len() > 0 {
+	if h.logged.String() != "" {
 		t.Errorf("it logs %s", h.logged.String())
 	}
 }

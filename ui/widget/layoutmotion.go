@@ -169,16 +169,7 @@ func (n *node) moving(w Widget) bool {
 		if inserted {
 			start.H = 0
 		}
-		n.setMotion(&layoutMotionState{target: start, cur: start})
-		mo := n.motion()
-		comps := rectComps(start)
-		mo.spring = anim.NewSpring(n, motionSpring(m), comps[:], func(pos []float64) {
-			next := compsRect(pos)
-			n.InvalidateRect(n.toOrigin(mo.cur).Union(n.toOrigin(next)))
-			shapeGen.Add(1)
-			mo.cur = next
-		})
-		mo.spring.SetPrecision(layoutMotionPrecision)
+		n.startMotion(m, start)
 	}
 	mo := n.motion()
 	if b != mo.target {
@@ -194,6 +185,41 @@ func (n *node) moving(w Widget) bool {
 		mo.following = following
 	}
 	return mo.cur != b
+}
+
+// startMotion has n show at start, from the origin of its parent, until its
+// layout says otherwise.
+func (n *node) startMotion(m LayoutMotion, start render.Rect) {
+	n.setMotion(&layoutMotionState{target: start, cur: start})
+	mo := n.motion()
+	comps := rectComps(start)
+	mo.spring = anim.NewSpring(n, motionSpring(m), comps[:], func(pos []float64) {
+		next := compsRect(pos)
+		n.InvalidateRect(n.toOrigin(mo.cur).Union(n.toOrigin(next)))
+		shapeGen.Add(1)
+		mo.cur = next
+	})
+	mo.spring.SetPrecision(layoutMotionPrecision)
+}
+
+// slideFrom has n move on m from the rect from, in its tree's coordinates, to
+// where the next layout puts it, whatever it showed there itself before.
+func (n *node) slideFrom(m LayoutMotion, from render.Rect) {
+	n.still()
+	n.setLayoutMotionValue(m)
+	n.startMotion(m, n.fromOrigin(from))
+	n.Invalidate()
+}
+
+// still ends what slideFrom began, where it is.
+func (n *node) still() {
+	if mo := n.motion(); mo != nil {
+		mo.spring.Stop()
+		n.InvalidateRect(n.toOrigin(mo.cur))
+		n.setMotion(nil)
+		n.resettleInk()
+	}
+	n.setLayoutMotionValue(LayoutMotionNone)
 }
 
 // parentShownBefore reports whether the widget's parent showed in a

@@ -333,7 +333,14 @@ func (e *BlockEditor) moveBlocks(r richtext.Blocks, to richtext.Landing) {
 	if d.Equal(e.doc) {
 		return
 	}
+	was := e.standing()
 	e.landPicked(d, at)
+	e.slideMoved(was, r, at)
+}
+
+// slideMoved has the blocks slide after those of from became those of to.
+func (e *BlockEditor) slideMoved(was []render.Rect, from, to richtext.Blocks) {
+	e.slide(func(i int) render.Rect { return was[cameFrom(i, from.From, to.From, from.Len())] })
 }
 
 // landPicked lands d as one step of the history, with r picked.
@@ -472,7 +479,9 @@ func (e *BlockEditor) stepBlocks(r richtext.Blocks, dir int) {
 	d, at := e.doc.Move(r, to)
 	by := at.From - r.From
 	moved := func(p richtext.Pos) richtext.Pos { return richtext.Pos{Block: p.Block + by, Offset: p.Offset} }
+	was := e.standing()
 	e.land(d, moved(e.caret), moved(e.anchor))
+	e.slideMoved(was, r, at)
 }
 
 func (e *BlockEditor) duplicate(r richtext.Blocks) {

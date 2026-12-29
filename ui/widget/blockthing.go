@@ -206,7 +206,14 @@ func (e *BlockEditor) toggleFold(i int) {
 		}
 		return p
 	}
+	was := e.standing()
 	e.land(d, out(e.caret), out(e.anchor))
+	e.slide(func(at int) render.Rect {
+		if head := was[i]; was[at] == (render.Rect{}) && whole.Has(at) {
+			return render.Rect{X: head.X, Y: head.Y + head.H, W: head.W}
+		}
+		return was[at]
+	})
 }
 
 // shownFrom is block i, or the next one that shows in dir, i itself where none

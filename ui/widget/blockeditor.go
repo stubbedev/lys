@@ -38,6 +38,8 @@ type BlockEditor struct {
 	about    func(BlockWord) BlockAbout
 	// contents are the headings the contents lists show.
 	contents []richtext.Headed
+	// sliding are the blocks on their way to where they were moved.
+	sliding  []*blockPlace
 	linkIcon func(richtext.Link) *Icon
 	icon     func(BlockWord) *Icon
 	page     *BlockPage
@@ -308,6 +310,7 @@ func (e *BlockEditor) state() blockState {
 // apply shows s: its document and its caret.
 func (e *BlockEditor) apply(s blockState) {
 	changed := s.rev != e.rev
+	e.settleSlides()
 	e.markBlocks(richtext.Pos{}, richtext.Pos{})
 	e.caret, e.anchor = s.doc.Clamp(s.caret), s.doc.Clamp(s.anchor)
 	e.doc, e.rev = s.doc, s.rev
