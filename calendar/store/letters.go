@@ -137,6 +137,11 @@ func (s *Store) FailedLetters(ctx context.Context, limit int) ([]Letter, error) 
 	return out, nil
 }
 
+// RetryLetter has one that failed be due at a time, as if it had not.
+func (s *Store) RetryLetter(ctx context.Context, id int64, due time.Time) error {
+	return s.LetterFailed(ctx, id, due, "")
+}
+
 // RetryLetters has those that failed be due at a time.
 func (s *Store) RetryLetters(ctx context.Context, due time.Time) error {
 	if _, err := s.db.Write.ExecContext(ctx, lettersNowSQL, due.Unix()); err != nil {

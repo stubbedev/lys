@@ -48,6 +48,7 @@ const (
 		) w CROSS JOIN series s ON s.id = w.id` + entryJoins + ` WHERE c.shown = 1` + there
 	byIDSQL       = entryFrom + ` WHERE s.id IN (SELECT value FROM json_each(?))` + there
 	byUIDSQL      = entryFrom + ` WHERE s.uid = ?` + there + ` ORDER BY s.id LIMIT ?`
+	byUIDsSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?))` + there
 	inCalendarSQL = entryColumns + ` FROM series s INDEXED BY series_by_calendar` + entryJoins + ` WHERE s.calendar = (SELECT id FROM calendars WHERE key = ?) AND s.id > ? ORDER BY s.id LIMIT ?`
 	uidsInSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?)) AND c.key = ? ORDER BY s.id`
 	partsSQL      = entryFrom + ` WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?))` + there + ` ORDER BY s.id LIMIT ?`
@@ -120,6 +121,15 @@ func (s *Store) ByID(ctx context.Context, ids ...int64) ([]Entry, error) {
 // ByUID are the entries of a UID, of which each calendar may have one.
 func (s *Store) ByUID(ctx context.Context, uid string, limit int) ([]Entry, error) {
 	return s.entries(ctx, "read the entries of a UID", byUIDSQL, uid, limit)
+}
+
+// ByUIDs are the entries of some UIDs in every calendar.
+func (s *Store) ByUIDs(ctx context.Context, uids []string) ([]Entry, error) {
+	names, err := sqlitedb.List(uids)
+	if err != nil {
+		return nil, err
+	}
+	return s.entries(ctx, "read the entries of UIDs", byUIDsSQL, names)
 }
 
 // UIDsIn are the entries of some UIDs in a calendar.

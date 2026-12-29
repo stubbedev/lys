@@ -7,7 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
 )
@@ -160,28 +159,11 @@ func (s *Service) postNext(ctx context.Context) (time.Duration, error) {
 		return 0, ctx.Err()
 	}
 	if err != nil {
-		s.tellCalendars()
+		defer s.tellCalendars()
 		return 0, s.store.LetterFailed(ctx, next.ID, s.clock.Now().Add(keeper.Retry().Delay(next.Attempts+1)), err.Error())
 	}
 	if next.Failure != "" {
-		s.tellCalendars()
+		defer s.tellCalendars()
 	}
 	return 0, s.store.DropLetter(ctx, next.ID)
-}
-
-// unsent are the letters that could not be sent, as problems.
-func (s *Service) unsent(ctx context.Context) ([]calendarapi.Problem, error) {
-	failed, err := s.store.FailedLetters(ctx, maxProblems)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]calendarapi.Problem, len(failed))
-	for i, f := range failed {
-		var l Letter
-		if err := json.Unmarshal(f.Data, &l); err != nil {
-			return nil, fmt.Errorf("read a message to send: %w", err)
-		}
-		out[i] = calendarapi.Problem{ID: -f.ID, Kind: calendarapi.Unsent, Summary: l.Summary, Text: f.Failure, At: f.Due.Unix()}
-	}
-	return out, nil
 }

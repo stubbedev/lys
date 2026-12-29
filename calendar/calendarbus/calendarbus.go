@@ -119,8 +119,12 @@ func (m methods) Sync() *dbus.Error { return dbusx.Obey(m.s.Sync) }
 
 func (m methods) Problems() ([]calendarapi.Problem, *dbus.Error) { return dbusx.Answer(m.s.Problems) }
 
-func (m methods) Settle(id int64) *dbus.Error {
-	return dbusx.Obey(func(ctx context.Context) error { return m.s.Settle(ctx, id) })
+func (m methods) Settle(id int64) (calendarapi.Token, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) (calendarapi.Token, error) { return m.s.Settle(ctx, id) })
+}
+
+func (m methods) Retry(id int64) *dbus.Error {
+	return dbusx.Obey(func(ctx context.Context) error { return m.s.Retry(ctx, id) })
 }
 
 func (m methods) Occurrences(from, to int64) ([]calendarapi.Occurrence, *dbus.Error) {

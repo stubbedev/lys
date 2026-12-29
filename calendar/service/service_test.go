@@ -1120,12 +1120,10 @@ func TestAnAccountsCalendarsComeWorkOfflineAndGo(t *testing.T) {
 		check[calendarapi.Changed](t)(w.AddEvent(ctx, team().ID, w.event("y", 4, 9), false))
 		w.pass(time.Second)
 		problems := check[[]calendarapi.Problem](t)(w.Problems(ctx))
-		if len(problems) != 1 || problems[0].Kind != calendarapi.Refused || problems[0].Summary != "y" || problems[0].Entry == 0 {
+		if len(problems) != 1 || problems[0].Kind != calendarapi.Refused || problems[0].Summary != "y" || problems[0].Entry.Entry == 0 {
 			t.Fatalf("problems: %+v", problems)
 		}
-		if err := w.Settle(ctx, problems[0].ID); err != nil {
-			t.Fatal(err)
-		}
+		check[calendarapi.Token](t)(w.Settle(ctx, problems[0].ID))
 		w.pass(time.Second)
 		w.want("given up", w.shows(), "3T09x")
 		if left := check[[]calendarapi.Problem](t)(w.Problems(ctx)); len(left) != 0 {
@@ -1239,3 +1237,99 @@ type signals struct {
 }
 
 func (s signals) Entries([]calendarapi.CalendarID) { s.changed <- struct{}{} }
+
+func TestARefusedChangeIsTriedAgainOrGivenUpAndBroughtBack(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*world, calendarapi.CalendarID, calendarapi.Key)
+		// refused and dropped are what there is with the change, and without.
+		refused, dropped string
+	}{
+		"a new event": {func(w *world, in calendarapi.CalendarID, _ calendarapi.Key) {
+			check[calendarapi.Changed](w.t)(w.AddEvent(w.t.Context(), in, w.event("y", 4, 9), false))
+		}, "3T09x 4T09y", "3T09x"},
+		"a change": {func(w *world, _ calendarapi.CalendarID, k calendarapi.Key) {
+			from := w.details(k).Event
+			to := from
+			to.Summary = "y"
+			check[calendarapi.Changed](w.t)(w.ChangeEvent(w.t.Context(), k, ical.All, from, to, false))
+		}, "3T09y", "3T09x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, w *world) {
+				ctx := t.Context()
+				in, held := w.toldBy(calendarapi.Asked)
+				added := check[calendarapi.Changed](t)(w.AddEvent(ctx, in, w.event("x", 3, 9), false))
+				w.pass(time.Second)
+				problem := func(when string, want int) calendarapi.Problem {
+					t.Helper()
+					w.pass(time.Second)
+					all := check[[]calendarapi.Problem](t)(w.Problems(ctx))
+					if len(all) != want {
+						t.Fatalf("%s there are %+v", when, all)
+					}
+					if want == 0 {
+						return calendarapi.Problem{}
+					}
+					return all[0]
+				}
+				refusing := func(itemsync.Content) error { return fmt.Errorf("%w: too long", itemsync.ErrRefused) }
+				problem("of one that went through", 0)
+				held.Refuse(refusing)
+				tt.change(w, in, added.Key)
+				p := problem("refused", 1)
+				if w.details(p.Entry).Event.Summary != "y" || p.Todo || !strings.Contains(p.Text, "too long") {
+					t.Errorf("it is %+v", p)
+				}
+				if err := w.Retry(ctx, p.ID); err != nil {
+					t.Fatal(err)
+				}
+				p = problem("refused again", 1)
+				back := check[calendarapi.Token](t)(w.Settle(ctx, p.ID))
+				problem("given up", 0)
+				w.want("given up", w.shows(), tt.dropped)
+				check[calendarapi.Token](t)(w.Undo(ctx, back))
+				w.want("brought back", w.shows(), tt.refused)
+				p = problem("brought back", 1)
+				held.Refuse(func(itemsync.Content) error { return nil })
+				if err := w.Retry(ctx, p.ID); err != nil {
+					t.Fatal(err)
+				}
+				problem("accepted", 0)
+				w.want("accepted", w.shows(), tt.refused)
+				if err := w.Retry(ctx, p.ID); err != nil {
+					t.Errorf("one settled elsewhere: %v", err)
+				}
+				if token := check[calendarapi.Token](t)(w.Settle(ctx, p.ID)); token != "" {
+					t.Errorf("one settled elsewhere can be undone by %q", token)
+				}
+			})
+		})
+	}
+}
+
+func TestALetterIsTriedAgainOrGivenUp(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		w.mailFails = errors.New("no mail")
+		added := w.add(w.event("plan", 20, 9, with("bea")))
+		w.pass(15 * time.Second)
+		one := func() calendarapi.Problem {
+			t.Helper()
+			all := check[[]calendarapi.Problem](t)(w.Problems(ctx))
+			if len(all) != 1 || all[0].Entry.Entry != added.Key.Entry {
+				t.Fatalf("problems: %+v, want one of %+v", all, added.Key)
+			}
+			return all[0]
+		}
+		if err := w.Retry(ctx, one().ID); err != nil {
+			t.Fatal(err)
+		}
+		w.pass(time.Second)
+		if token := check[calendarapi.Token](t)(w.Settle(ctx, one().ID)); token != "" {
+			t.Errorf("a message that is not sent is undone by %q", token)
+		}
+		w.mailFails = nil
+		w.pass(3 * time.Hour)
+		w.want("given up", w.told(), "")
+	})
+}

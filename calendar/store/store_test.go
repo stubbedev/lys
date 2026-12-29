@@ -486,6 +486,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"within", withinSQL, []any{false, month, month, now.Unix()}, []string{"months USING PRIMARY KEY (todo=? AND month>? AND month<?)", "series USING COVERING INDEX series_open", "s USING INTEGER PRIMARY KEY"}},
 		{"by id", byIDSQL, []any{"[1]"}, []string{"s USING INTEGER PRIMARY KEY"}},
 		{"by UID", byUIDSQL, []any{"u1", 5}, []string{"s USING INDEX series_by_uid"}},
+		{"by UIDs", byUIDsSQL, []any{`["u1"]`}, []string{"s USING INDEX series_by_uid"}},
 		{"in a calendar", inCalendarSQL, []any{"work", 0, 5}, []string{"s USING INDEX series_by_calendar"}},
 		{"UIDs in one", uidsInSQL, []any{`["u1"]`, "work"}, []string{"s USING INDEX series_by_uid"}},
 		{"parts", partsSQL, []any{`["u1"]`, 5}, []string{"s USING INDEX series_parts"}},

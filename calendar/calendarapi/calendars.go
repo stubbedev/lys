@@ -142,14 +142,16 @@ const (
 	Unsent ProblemKind = "unsent"
 )
 
-// Problem is a change that did not go as it was made. Text is what the server
-// said, in its words, and At when it was, or when an Unsent one is sent again.
+// Problem is a change that did not go as it was made. Entry is what it is of, a
+// Todo or else an event, and zero for what is not there any more. Text is what
+// the server said, in its words, and At when it was, or when an Unsent one is
+// sent again.
 type Problem struct {
 	ID       int64
 	Kind     ProblemKind
 	Calendar CalendarID
-	Entry    int64
-	Copy     int64
+	Entry    Key
+	Todo     bool
 	Summary  string
 	Text     string
 	At       int64
@@ -162,8 +164,17 @@ func (c Client) Problems(ctx context.Context) ([]Problem, error) {
 	return ask[[]Problem](ctx, c, "list the changes that did not go through", "Problems")
 }
 
+// CanRetry reports whether there is something to send again.
+func (p Problem) CanRetry() bool { return p.Kind == Refused || p.Kind == Unsent }
+
 // Settle is done with a problem: a Refused change or an Unsent message is given
-// up, and any other was only to be known.
-func (c Client) Settle(ctx context.Context, id int64) error {
-	return c.tell(ctx, "settle a change that did not go through", "Settle", id)
+// up, and any other was only to be known. The token brings a Refused change
+// back; there is none for others.
+func (c Client) Settle(ctx context.Context, id int64) (Token, error) {
+	return ask[Token](ctx, c, "settle a change that did not go through", "Settle", id)
+}
+
+// Retry sends a Refused change or an Unsent message again.
+func (c Client) Retry(ctx context.Context, id int64) error {
+	return c.tell(ctx, "send a change again", "Retry", id)
 }

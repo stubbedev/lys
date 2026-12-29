@@ -87,7 +87,7 @@ An event that is imported or moved to such a server is kept from its guests.
 | `AddTodo`, `QuickTodo`, `ChangeTodo`, `SetDone`, `PlaceTodo`, `DeleteTodos` | changing them |
 | `Due`, `Snooze`, `Dismiss` | the reminders that came due |
 | `Import`, `Export`, `ExportEntries` | `.ics` files, up to 16 MiB |
-| `Problems`, `Settle` | changes that did not go through |
+| `Problems`, `Retry`, `Settle` | changes that did not go through: `Retry` sends one again, `Settle` takes what the server has and gives a token to undo that |
 | `Undo` | takes a change back by the token it answered with |
 
 `EntriesChanged`, `CalendarsChanged`, `RemindersDue` and `RemindersSettled` are its

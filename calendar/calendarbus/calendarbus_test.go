@@ -116,7 +116,8 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"RemoveCalendar": func() error {
 			return named(c.RemoveCalendar(ctx, "none", calendarapi.Own))(calendarapi.ErrNoSuchCalendar)
 		},
-		"Settle": func() error { return c.Settle(ctx, 1) },
+		"Settle": func() error { _, err := c.Settle(ctx, 1); return err },
+		"Retry":  func() error { return c.Retry(ctx, 1) },
 		"Answer": func() error {
 			return named(c.Answer(ctx, added.Key, calendarapi.All, ical.Accepted, "yes"))(calendarapi.ErrNotInvited)
 		},
