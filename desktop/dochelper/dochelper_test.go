@@ -215,7 +215,7 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
-	for _, elsewhere := range []string{mediatype.HTML, "application/xhtml+xml", "application/x-mswinurl", mediatype.Mail, mediatype.Calendar, mediatype.VCard, "application/pkix-cert", "application/pkcs12"} {
+	for _, elsewhere := range []string{mediatype.HTML, mediatype.XHTML, "application/x-mswinurl", mediatype.Mail, mediatype.Calendar, mediatype.VCard, "application/pkix-cert", "application/pkcs12"} {
 		if !Reads(db, elsewhere) {
 			t.Errorf("the web page, message, calendar or contacts type %s is not the helper's", elsewhere)
 		}

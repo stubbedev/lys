@@ -14,3 +14,7 @@ agents-jobs-wait = Esperar a las tareas en segundo plano
 agents-jobs-read-one = Leer la salida de { $job }
 agents-jobs-wait-one = Esperar a { $job }
 agents-jobs-stop-one = Detener { $job }
+agents-fetch = Obtener { $url }
+agents-fetch-local =
+    Obtener { $url }
+    de su propio equipo o red

@@ -27,6 +27,7 @@ const (
 	URIList  = "text/uri-list"
 	VCard    = "text/vcard"
 	TextXML  = "text/xml"
+	XHTML    = "application/xhtml+xml"
 )
 
 // The types of pictures. AnyImage is a pattern that each of them matches, and

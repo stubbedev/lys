@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/dialog"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/agents/tool/shell"
+	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/posixsh"
@@ -43,10 +44,10 @@ type logger struct{ logf Logf }
 
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
-// Kits are the tools of every session. Those of language servers, MCP
-// servers, skills and subagents join them here.
+// Kits are the tools of every session. Those of skills and subagents join
+// them here.
 func Kits(env xdg.Env) tool.Kit {
-	return tool.Join(files.Kit(env), shell.Kit(env, time.Now), dialog.Kit())
+	return tool.Join(files.Kit(env), shell.Kit(env, time.Now), web.Kit(web.Net), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of

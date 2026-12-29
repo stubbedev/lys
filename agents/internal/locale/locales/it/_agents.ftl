@@ -14,3 +14,7 @@ agents-jobs-wait = Attendi le attività in background
 agents-jobs-read-one = Leggi l’output di { $job }
 agents-jobs-wait-one = Attendi { $job }
 agents-jobs-stop-one = Interrompi { $job }
+agents-fetch = Scarica { $url }
+agents-fetch-local =
+    Scarica { $url }
+    dal proprio computer o dalla propria rete

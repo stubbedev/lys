@@ -181,8 +181,16 @@ func TestRunWorksInTheProject(t *testing.T) {
 		return
 	}
 	asked := m.large.Requests()[0]
-	if last := asked.Messages[len(asked.Messages)-1].Parts[0].(agentsapi.Text).Text; last != "change it\n\nand this" || len(asked.Tools) != 7 {
+	if last := asked.Messages[len(asked.Messages)-1].Parts[0].(agentsapi.Text).Text; last != "change it\n\nand this" {
 		t.Errorf("asked %q", last)
+	}
+	var tools []string
+	for _, o := range asked.Tools {
+		tools = append(tools, o.Name)
+	}
+	slices.Sort(tools)
+	if want := []string{"edit", "fetch", "jobs", "read", "search", "shell", "todos", "write"}; !slices.Equal(tools, want) {
+		t.Errorf("offered %v, want %v", tools, want)
 	}
 }
 

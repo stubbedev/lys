@@ -43,6 +43,14 @@ Of what a command writes, the first 6,000 bytes and the last 128 KiB are held in
 memory, up to 64 MiB are kept in a file, and the model reads at most 30,000 bytes
 at once. The memory and time of the command itself are not limited.
 
+## Pages from the web
+
+Fetching a page is asked about for each host. The address is checked after the name
+was looked up and again for each redirect: one of this machine or of a private
+network is reached only when the model asks for it as such, and then you are asked
+every time. A redirect to another host is not followed; the model is told of it. A
+page may hold 8 MiB. The model gets it as Markdown, and a long one is put in a file.
+
 ## What is stored
 
 Sessions, messages, usage and the prompts that wait are in one SQLite database

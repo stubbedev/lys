@@ -167,7 +167,7 @@
   "suspend-then-hibernate": {"packages": ["desktop/config", "lib/logind/logindtest"], "reason": "the sleep action and the call that a test's logind notes"},
   "syncing": {"packages": ["accounts/accountsapi", "calendar/calendarapi"], "reason": "the state of a calendar and of a service of an account"},
   "system": {"packages": ["agents/model"], "reason": "a role in OpenAI's and Ollama's protocols, not a provider of the launcher's search"},
-  "text": {"packages": ["agents/agentsapi", "agents/cmd/lys-agent", "agents/model", "desktop/config", "lib/vcard", "lib/xcursor", "shell/service/clipboardipc"], "reason": "how the screen is read, a cursor, a kind of clipboard entry, the type of a value of a contact, a part of a message, a block of Anthropic's protocol, a kind of question and a line that lys-agent prints"},
+  "text": {"packages": ["agents/agentsapi", "agents/cmd/lys-agent", "agents/model", "agents/tool/web", "desktop/config", "lib/vcard", "lib/xcursor", "shell/service/clipboardipc"], "reason": "how the screen is read, a cursor, a kind of clipboard entry, the type of a value of a contact, a part of a message, a block of Anthropic's protocol, a kind of question and a line that lys-agent prints, and the form an agent wants a page in"},
   "title": {"packages": ["desktop/config", "lib/wmipc", "settings/internal/settings"], "reason": "a field of a window, a key of a list item and an event of lys-wm"},
   "trash": {"packages": ["desktop/config", "mail/mailapi"], "reason": "the search source and a mail folder's role"},
   "tray": {"packages": ["shell/shell/bar"], "reason": "a part of the shell's start and the search source"},

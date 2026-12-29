@@ -14,3 +14,7 @@ agents-jobs-wait = Wachten op de achtergrondtaken
 agents-jobs-read-one = Uitvoer van { $job } lezen
 agents-jobs-wait-one = Wachten op { $job }
 agents-jobs-stop-one = { $job } stoppen
+agents-fetch = { $url } ophalen
+agents-fetch-local =
+    { $url }
+    van de eigen computer of het eigen netwerk ophalen

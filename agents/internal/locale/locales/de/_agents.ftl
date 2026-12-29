@@ -14,3 +14,7 @@ agents-jobs-wait = Auf die Hintergrundaufgaben warten
 agents-jobs-read-one = Ausgabe von { $job } lesen
 agents-jobs-wait-one = Auf { $job } warten
 agents-jobs-stop-one = { $job } beenden
+agents-fetch = { $url } abrufen
+agents-fetch-local =
+    { $url }
+    vom eigenen Rechner oder Netzwerk abrufen

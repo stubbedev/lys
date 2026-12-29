@@ -551,6 +551,7 @@
       "agents/tool/dialog",
       "agents/tool/files",
       "agents/tool/shell",
+      "agents/tool/web",
       "desktop/config",
       "lib/dbusx",
       "lib/posixsh",
@@ -935,6 +936,56 @@
       "math/rand/v2",
       "syscall",
       "testing"
+    ]
+  },
+  "agents/tool/web": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/locale",
+      "agents/model",
+      "agents/tool",
+      "ctl/op",
+      "desktop/i18n",
+      "lib/atomicfile",
+      "lib/filemagic",
+      "lib/htmlnode",
+      "lib/mediatype",
+      "lib/publicnet"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "golang.org/x/net/html/charset",
+      "golang.org/x/net/idna",
+      "io",
+      "mime",
+      "net",
+      "net/http",
+      "net/netip",
+      "net/url",
+      "os",
+      "path",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "testing",
+      "testing/synctest"
     ]
   },
   "calendar/calendarapi": {
