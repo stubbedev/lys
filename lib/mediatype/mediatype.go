@@ -175,5 +175,12 @@ const MessageLink = "x-scheme-handler/lys+message"
 // people.
 const ContactLink = "x-scheme-handler/lys+contact"
 
+// EventLink and TodoLink are the types by which an app says that it opens the
+// lys: links of events and of todos.
+const (
+	EventLink = "x-scheme-handler/lys+event"
+	TodoLink  = "x-scheme-handler/lys+todo"
+)
+
 // IsImage reports a type of pictures.
 func IsImage(t string) bool { return strings.HasPrefix(t, strings.TrimSuffix(AnyImage, "*")) }

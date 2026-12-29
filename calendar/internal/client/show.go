@@ -1,7 +1,13 @@
 package client
 
 import (
+	"context"
+	"errors"
+	"fmt"
+
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -57,15 +63,18 @@ func (c *Client) BeginTodo(d calendarapi.TodoDraft) {
 	c.whenOpened(func() { c.composeTodo("", calendarapi.Todo{Summary: d.Title, URL: d.Link}) })
 }
 
-// Open takes in files by their paths, and calendars on the web by their
-// addresses.
+// Open takes in files by their paths and calendars on the web by their
+// addresses, and shows the events and todos that lys: links lead to.
 func (c *Client) Open(what []string) {
 	c.whenOpened(func() {
 		var paths []string
 		for _, w := range what {
-			if IsFeed(w) {
+			switch a, linked := entryLink(w); {
+			case linked:
+				c.showLinked(a)
+			case isFeed(w):
 				c.subscribe(w)
-			} else {
+			default:
 				paths = append(paths, w)
 			}
 		}
@@ -73,8 +82,49 @@ func (c *Client) Open(what []string) {
 	})
 }
 
-// IsFeed reports the address of a calendar on the web.
-func IsFeed(arg string) bool {
+// showLinked shows the event or the todo of a link, or says that it is gone.
+func (c *Client) showLinked(a link.Address) {
+	if a.Kind == link.Todo {
+		showOne(c, a, c.cfg.Service.Todos, c.ShowTodo, "calendar-todo-gone", "calendar-read-todo-failed")
+		return
+	}
+	showOne(c, a, c.cfg.Service.Details, c.ShowEvent, "calendar-event-gone", "calendar-read-event-failed")
+}
+
+func showOne[T any](c *Client, a link.Address, read func(context.Context, []calendarapi.Key) ([]T, error), show func(T), gone, failed string) {
+	ask(c, func(ctx context.Context) (T, error) {
+		keys, err := c.cfg.Service.ByUID(ctx, a.ID)
+		if err != nil {
+			var none T
+			return none, err
+		}
+		return one(read(ctx, keys))
+	}, func(got T, err error) {
+		switch {
+		case errors.Is(err, calendarapi.ErrNoSuchEntry):
+			c.cfg.Host.Toast(locale.T().Get(gone), nil)
+		case err != nil:
+			c.failed(locale.T().Get(failed), fmt.Errorf("open %s: %w", a, err), func() { showOne(c, a, read, show, gone, failed) })
+		default:
+			show(got)
+		}
+	})
+}
+
+// IsAddress reports what Open takes by its address, and not as a file.
+func IsAddress(arg string) bool {
+	_, linked := entryLink(arg)
+	return linked || isFeed(arg)
+}
+
+// entryLink is the address of an event or a todo.
+func entryLink(arg string) (link.Address, bool) {
+	a, err := link.Parse(arg)
+	return a, err == nil && (a.Kind == link.Event || a.Kind == link.Todo)
+}
+
+// isFeed reports the address of a calendar on the web.
+func isFeed(arg string) bool {
 	_, ok := urischeme.Cut(arg, urischeme.Webcal)
 	return ok
 }

@@ -52,6 +52,8 @@ under the one above.
   there. Dropped on a list of todos, a mail, a link and text begin a todo. What was
   begun from a link has a button that opens it.
 - **Follow a calendar on the web:** open its `webcal:` address.
+- **Open one from elsewhere:** `lys:event/` or `lys:todo/` and its UID is a link that any
+  program opens, as a note does that has a todo here.
 - **Print:** **Ctrl+P** prints the day, week or month on show.
 - **Accounts:** **Accounts…** in the menu at the end of the bar, or **Ctrl+,**, opens
   them in Settings.

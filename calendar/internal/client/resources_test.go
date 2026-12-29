@@ -36,8 +36,8 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	if got := kf.List(desktopentry.DesktopGroup, "Categories"); !slices.Contains(got, "Calendar") {
 		t.Errorf("Categories= lists %v, want Calendar among them", got)
 	}
-	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.Calendar, mediatype.WebcalLink}) {
-		t.Errorf("MimeType= lists %v, want calendars and their addresses", got)
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.Calendar, mediatype.WebcalLink, mediatype.EventLink, mediatype.TodoLink}) {
+		t.Errorf("MimeType= lists %v, want calendars, their addresses and links to what is in them", got)
 	}
 }
 

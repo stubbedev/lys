@@ -51,6 +51,7 @@ type Invitations interface {
 
 // Exchange is what the window brings in, gives out and looks up.
 type Exchange interface {
+	ByUID(ctx context.Context, uid string) ([]calendarapi.Key, error)
 	Import(ctx context.Context, to calendarapi.CalendarID, file []byte) (calendarapi.Imported, error)
 	Export(ctx context.Context, id calendarapi.CalendarID) ([]byte, error)
 	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error)

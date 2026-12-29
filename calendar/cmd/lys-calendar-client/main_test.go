@@ -38,6 +38,7 @@ func TestTheCommandLine(t *testing.T) {
 		{name: "the version", args: []string{"-V"}, stdout: "lys-calendar-client dev\n"},
 		{name: "a failure", fails: failing, status: appcli.Failed, stderr: "lys-calendar-client: calendar: connect: no compositor\n", ran: []client.Mode{client.Window}},
 		{name: "calendars to open", args: []string{"a.ics", "/b.ics", "webcal://example.org/c"}, ran: []client.Mode{client.Window}, opened: []string{filepath.Join(here, "a.ics"), "/b.ics", "webcal://example.org/c"}},
+		{name: "links to open", args: []string{"lys:todo/a", "lys:event/b%40c"}, ran: []client.Mode{client.Window}, opened: []string{"lys:todo/a", "lys:event/b%40c"}},
 		{name: "a page to open", args: []string{"https://example.org/"}, status: appcli.Misused, stderr: "error: \"https://example.org/\" is not a local file\n"},
 		{name: "a file for no window", args: []string{appcli.ServiceArg, "a.ics"}, status: appcli.Misused, stderr: "error: unexpected argument \"a.ics\"\n"},
 	} {

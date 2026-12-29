@@ -421,6 +421,23 @@ func (f *fakeCalendar) AddCalendar(_ context.Context, n calendarapi.NewCalendar)
 	return calendarapi.AddedCalendar{ID: id, Undo: undo}, nil
 }
 
+func (f *fakeCalendar) ByUID(_ context.Context, uid string) ([]calendarapi.Key, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []calendarapi.Key
+	for _, d := range f.events {
+		if d.UID == uid {
+			out = append(out, d.Key)
+		}
+	}
+	for _, t := range f.todos {
+		if t.UID == uid {
+			out = append(out, t.Key)
+		}
+	}
+	return out, f.call("ByUID", uid)
+}
+
 func (f *fakeCalendar) Search(_ context.Context, words string, _ uint32) ([]calendarapi.Occurrence, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

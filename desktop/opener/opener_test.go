@@ -178,7 +178,7 @@ func TestNoHandlerNamesTheTargetAndItsType(t *testing.T) {
 	newFixture(t)
 	for target, mimeType := range map[string]string{
 		"gopher://example.com": "x-scheme-handler/gopher",
-		"lys:event/1":          "x-scheme-handler/lys+event",
+		"lys:event/1":          mediatype.EventLink,
 		"lys:":                 "",
 		"/nonexistent-dir":     "",
 	} {

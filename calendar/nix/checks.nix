@@ -55,6 +55,8 @@
       grep -qxF 'ExecStart=${pkg}/bin/lys-calendar-client --service' ${pkg}/lib/systemd/user/lys-calendar-client.service
       if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-calendar-client.service; then echo 'lys-calendar-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
       grep -qxF 'Exec=lys-calendar-client %U' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
+      grep -qF 'x-scheme-handler/lys+event;' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
+      grep -qF 'x-scheme-handler/lys+todo;' ${pkg}/share/applications/dev.stubbe.lys.calendar.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-calendar-client.svg
       touch $out
     '';

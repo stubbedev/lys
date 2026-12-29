@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -53,6 +55,45 @@ func TestOthersOpenAnEventATodoAndANewEvent(t *testing.T) {
 			t.Errorf("it begins %+v", got)
 		}
 	})
+}
+
+func TestLinksOpenAnEventAndATodo(t *testing.T) {
+	f := busy(aWeek(t))
+	f.events[0].UID, f.todos[0].UID = "dinner@example.org", "tickets/1"
+	hs := newHarness(t, f)
+	hs.do(func() { hs.c.Open([]string{link.Address{Kind: link.Event, ID: f.events[0].UID}.String()}) })
+	hs.start()
+	if e := hs.editing(t); e.title.Text() != f.events[0].Event.Summary {
+		t.Errorf("%q is open", e.title.Text())
+	}
+	hs.do(func() { hs.c.Open([]string{link.Address{Kind: link.Todo, ID: f.todos[0].UID}.String()}) })
+	todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	if hs.c.views.kind != todosView || todo.todo.Summary != f.todos[0].Todo.Summary {
+		t.Errorf("%q is open", todo.todo.Summary)
+	}
+}
+
+func TestALinkToWhatIsGoneSaysSo(t *testing.T) {
+	f := busy(aWeek(t))
+	f.events[0].UID = "dinner"
+	hs := newHarness(t, f).start()
+	for address, want := range map[string]string{
+		"lys:event/gone":  "calendar-event-gone",
+		"lys:todo/gone":   "calendar-todo-gone",
+		"lys:todo/dinner": "calendar-todo-gone",
+	} {
+		hs.do(func() { hs.c.Open([]string{address}) })
+		if said := hs.said(); said.text != locale.T().Get(want) || said.do != nil {
+			t.Errorf("%s says %q", address, said.text)
+		}
+	}
+	f.refuse("ByUID", errDown)
+	hs.do(func() { hs.c.Open([]string{"lys:event/dinner"}) })
+	f.refuse("ByUID", nil)
+	hs.do(hs.said().do)
+	if e := hs.editing(t); e.title.Text() != f.events[0].Event.Summary {
+		t.Errorf("tried again %q is open", e.title.Text())
+	}
 }
 
 func TestOthersBeginAnEventAndATodoAboutAMessage(t *testing.T) {

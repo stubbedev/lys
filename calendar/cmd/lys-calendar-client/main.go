@@ -19,7 +19,8 @@ Usage: lys-calendar-client [OPTIONS] [FILE]...
 
 Arguments:
   [FILE]...  Calendars (.ics) to bring in, by their paths or file: URIs, or by
-             a webcal: address to follow
+             a webcal: address to follow, or the lys:event/ or lys:todo/ link of
+             one to show
 
 Options:
       --service  Wait to be asked for a window (D-Bus activation)
@@ -59,7 +60,7 @@ func opened(args []string) ([]string, error) {
 	}
 	open := make([]string, 0, len(args))
 	for _, arg := range args {
-		if client.IsFeed(arg) {
+		if client.IsAddress(arg) {
 			open = append(open, arg)
 			continue
 		}
