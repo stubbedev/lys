@@ -1,0 +1,3 @@
+command .item:selected {
+  background-color: var(--accent-subtle);
+}

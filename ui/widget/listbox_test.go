@@ -1,10 +1,12 @@
 package widget
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 func listBoxRows(n, w, h int) (*ListBox, []*solidLeaf) {
@@ -293,4 +295,20 @@ func TestListBoxFilteredRowIsNoTabStop(t *testing.T) {
 	}
 	l.SetFilterFunc(nil)
 	tab("filtered back in", l.RowAt(0))
+}
+
+func TestListBoxDrawsALineBetweenRowsUnlessToldNot(t *testing.T) {
+	const w, h = 40, 20
+	l, _ := listBoxRows(2, w, h)
+	l.RemoveClass(css.BoxedList)
+	plain := paintPixels(t, l, w, 2*h)
+	l.SetSeparators(false)
+	bare := paintPixels(t, l, w, 2*h)
+	if bytes.Equal(plain, bare) {
+		t.Error("the list draws the same with and without lines")
+	}
+	l.SetSeparators(true)
+	if !bytes.Equal(plain, paintPixels(t, l, w, 2*h)) {
+		t.Error("the lines do not come back")
+	}
 }

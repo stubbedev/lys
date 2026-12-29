@@ -12,6 +12,7 @@
   entry:focus,
   row:focus,
   child:focus,
+  command .item:selected,
   .launcher-search-row:selected,
   .launcher-chat-section:selected,
   .launcher-wallpaper-grid > child:selected {

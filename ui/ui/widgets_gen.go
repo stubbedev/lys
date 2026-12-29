@@ -1225,6 +1225,12 @@ func (b *BlockEditorBuilder) WatchDocument(get func() richtext.Doc) *BlockEditor
 	return b
 }
 
+// Icons calls (*widget.BlockEditor).SetIcons.
+func (b *BlockEditorBuilder) Icons(icon func(widget.BlockWord) widget.Widget) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetIcons(icon) })
+	return b
+}
+
 // Link calls (*widget.BlockEditor).SetLink.
 func (b *BlockEditorBuilder) Link(l richtext.Link) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetLink(l) })
@@ -6675,6 +6681,18 @@ func (b *ListBoxBuilder) WatchMinHeight(get func() int) *ListBoxBuilder {
 // Placeholder calls (*widget.ListBox).SetPlaceholder.
 func (b *ListBoxBuilder) Placeholder(child Node) *ListBoxBuilder {
 	b.do(func(s *Scope, w *widget.ListBox) { w.SetPlaceholder(build(s, child)) })
+	return b
+}
+
+// Separators calls (*widget.ListBox).SetSeparators.
+func (b *ListBoxBuilder) Separators(on bool) *ListBoxBuilder {
+	b.do(func(s *Scope, w *widget.ListBox) { w.SetSeparators(on) })
+	return b
+}
+
+// WatchSeparators re-applies SetSeparators with get's value after every update.
+func (b *ListBoxBuilder) WatchSeparators(get func() bool) *ListBoxBuilder {
+	b.watch(func(w *widget.ListBox) { w.SetSeparators(get()) })
 	return b
 }
 

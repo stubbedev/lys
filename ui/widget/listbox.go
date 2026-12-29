@@ -20,15 +20,16 @@ type ListBox struct {
 	node
 	last arrangement
 	selection
-	rows        []*ListBoxRow
-	filterFn    func(*ListBoxRow) bool
-	sortFn      func(a, b *ListBoxRow) int
-	headerFn    func(*ListBoxRow) Widget
-	order       []int
-	hidden      []bool
-	ph          Widget
-	minHeight   int
-	singleClick bool
+	rows         []*ListBoxRow
+	filterFn     func(*ListBoxRow) bool
+	sortFn       func(a, b *ListBoxRow) int
+	headerFn     func(*ListBoxRow) Widget
+	order        []int
+	hidden       []bool
+	ph           Widget
+	minHeight    int
+	singleClick  bool
+	noSeparators bool
 
 	OnSelectionChanged func(rows []int)
 	OnActivate         func(i int)
@@ -61,6 +62,16 @@ func (l *ListBox) elementName() (Widget, string) { return l, "list" }
 // SetSingleClickActivate toggles whether a plain click activates a
 // row (on by default); off means activation needs a double-click.
 func (l *ListBox) SetSingleClickActivate(on bool) { l.singleClick = on }
+
+// SetSeparators toggles the line between two rows (on by default); off suits a
+// list whose rows are rounded, as a sidebar's.
+func (l *ListBox) SetSeparators(on bool) {
+	if l.noSeparators == !on {
+		return
+	}
+	l.noSeparators = !on
+	l.Invalidate()
+}
 
 func (l *ListBox) count() int { return len(l.rows) }
 
@@ -463,7 +474,7 @@ func (l *ListBox) Paint(cv *render.Canvas) {
 		if !ownVisible(r) {
 			continue
 		}
-		if prev && (r.header == nil || !ownVisible(r.header)) {
+		if prev && !l.noSeparators && (r.header == nil || !ownVisible(r.header)) {
 			b := r.bounds
 			in := th.Px(listBoxSeparatorInset)
 			cv.FillRect(render.Rect{X: b.X + in, Y: b.Y, W: b.W - 2*in, H: th.Px(listBoxSeparatorW)}, th.Border)

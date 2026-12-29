@@ -27,7 +27,9 @@ const (
 	// FindHere stays on a match that starts at the selection: what a query
 	// that is still being typed looks for.
 	FindHere FindDirection = iota
+	// FindNext goes on to the match after the selection.
 	FindNext
+	// FindPrevious goes back to the match before it.
 	FindPrevious
 )
 
