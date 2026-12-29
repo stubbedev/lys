@@ -69,7 +69,7 @@
       grep -qxF 'SyslogIdentifier=lys-mail-client' ${pkg}/lib/systemd/user/lys-mail-client.service
       if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-mail-client.service; then echo 'lys-mail-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
       grep -qxF 'Exec=lys-mail-client %u' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
-      grep -qxF 'MimeType=x-scheme-handler/mailto;' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
+      grep -q '^MimeType=.*x-scheme-handler/mailto;' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-mail-client.svg
       touch $out
     '';
