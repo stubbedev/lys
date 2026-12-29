@@ -7,13 +7,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -24,36 +23,14 @@ const (
 	maxRedirects = 3
 )
 
-var (
-	ErrRefusedAddress = errors.New("the address is not on the public internet")
-	ErrNotPicture     = errors.New("not a picture")
-)
-
-type Policy func(netip.Addr) bool
-
-func Public(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast()
-}
+var ErrNotPicture = errors.New("not a picture")
 
 type Fetcher struct {
 	client *http.Client
 }
 
-func New(allow Policy) *Fetcher {
-	dialer := &net.Dialer{
-		Timeout: Timeout,
-		Control: func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil {
-				return fmt.Errorf("connect to %s: %w", address, err)
-			}
-			if !allow(ap.Addr()) {
-				return fmt.Errorf("connect to %s: %w", address, ErrRefusedAddress)
-			}
-			return nil
-		},
-	}
+func New(allow publicnet.Policy) *Fetcher {
+	dialer := &net.Dialer{Timeout: Timeout, Control: publicnet.Control(allow)}
 	transport := &http.Transport{
 		DialContext:           dialer.DialContext,
 		TLSHandshakeTimeout:   Timeout,

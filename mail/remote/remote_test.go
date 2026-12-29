@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -71,20 +72,11 @@ func TestFetchKeepsThePicturesAndSaysWhyTheRestFailed(t *testing.T) {
 
 func TestFetchReachesOnlyThePublicInternet(t *testing.T) {
 	srv := server(t)
-	f := New(Public)
+	f := New(publicnet.Public)
 	t.Cleanup(f.Close)
 	got, err := f.Fetch(context.Background(), []string{srv.URL + "/logo.png"})
-	if len(got) != 0 || !errors.Is(err, ErrRefusedAddress) {
+	if len(got) != 0 || !errors.Is(err, publicnet.ErrRefused) {
 		t.Fatalf("a loopback server was fetched: %+v %v", got, err)
-	}
-	for addr, want := range map[string]bool{
-		"93.184.215.14": true, "2606:2800:21f:cb07:6820:80da:af6b:8b2c": true,
-		"127.0.0.1": false, "10.1.2.3": false, "192.168.0.1": false, "169.254.169.254": false,
-		"::1": false, "fe80::1": false, "fd00::1": false, "0.0.0.0": false, "224.0.0.1": false, "::ffff:127.0.0.1": false,
-	} {
-		if got := Public(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("Public(%s) = %v, want %v", addr, got, want)
-		}
 	}
 }
 

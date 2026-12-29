@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/publicnet"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/body"
@@ -136,7 +137,7 @@ func run(o options) error {
 	logins := mailbus.Logins{Credentials: accounts, Providers: provider.Known}
 
 	backoff := imapsync.Backoff{Initial: 2 * time.Second, Max: 5 * time.Minute, Attempts: 20}
-	fetcher := remote.New(remote.Public)
+	fetcher := remote.New(publicnet.Public)
 	defer fetcher.Close()
 	svc := mailbus.NewService(conn, mailbus.Config{
 		Store: st, Cache: cache, Parser: parser, Remote: fetcher, Log: logger, Now: time.Now, Random: rand.Reader,

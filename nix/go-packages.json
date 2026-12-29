@@ -11785,6 +11785,21 @@
       "testing"
     ]
   },
+  "lib/publicnet": {
+    "external": [
+      "errors",
+      "fmt",
+      "net/netip",
+      "slices",
+      "syscall"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/pulse/native": {
     "imports": [
       "lib/intconv",
@@ -15896,6 +15911,7 @@
       "accounts/accountsapi",
       "accounts/provider",
       "lib/dbusx",
+      "lib/publicnet",
       "lib/third_party/godbus",
       "lib/xdg",
       "mail/body",
@@ -16457,6 +16473,7 @@
     "imports": [
       "lib/filemagic",
       "lib/mediatype",
+      "lib/publicnet",
       "mail/body",
       "mail/mailapi"
     ],
@@ -16467,9 +16484,7 @@
       "io",
       "net",
       "net/http",
-      "net/netip",
       "sync",
-      "syscall",
       "time"
     ],
     "testImports": [
@@ -16478,6 +16493,7 @@
     "testExternal": [
       "bytes",
       "net/http/httptest",
+      "net/netip",
       "strings",
       "testing"
     ]
