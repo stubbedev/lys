@@ -55,8 +55,22 @@ func (g *TimeGrid) loadedDays() dateSpan {
 
 // page is the days of a page, counted from the one shown.
 func (g *TimeGrid) page(i int) dateSpan {
-	first := g.first.AddDays(i * g.days)
+	first := g.first.AddDays(i * max(g.days, g.stride))
 	return dateSpan{first, first.AddDays(g.days - 1)}
+}
+
+// dayOf is the day of the column i, counted from the first shown over the
+// pages around.
+func (g *TimeGrid) dayOf(i int) Date {
+	page := floorDiv(i, g.days)
+	return g.page(page).first.AddDays(i - page*g.days)
+}
+
+// indexOf is the column of a day that is on a page.
+func (g *TimeGrid) indexOf(day Date) int {
+	stride, off := max(g.days, g.stride), daysBetween(g.first, day)
+	page := floorDiv(off, stride)
+	return page*g.days + off - page*stride
 }
 
 // daysInView are the days in view, counted from the first shown, to past

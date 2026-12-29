@@ -499,6 +499,36 @@ func TestWalkingPastTheLastDayMovesOn(t *testing.T) {
 	}
 }
 
+func TestPagesWithoutTheirWeekends(t *testing.T) {
+	d := weekDiary(t)
+	d.events = append(d.events, Event{ID: "saturday", Title: "Swim", When: octoberAt(t, 24, "09:00", "10:00")})
+	s, g, _ := newGridStage(t, d, 5)
+	g.SetDays(october(19), 5)
+	g.SetStride(7)
+	s.frame()
+	g.cursor.day = october(23)
+	s.key(KeyRight, 0)
+	if first, days := g.Days(); first != october(26) || days != 5 || g.cursor.day != october(26) {
+		t.Errorf("past Friday it shows %d days from %v, keyboard on %v", days, first, g.cursor.day)
+	}
+	s.key(KeyLeft, 0)
+	if first, _ := g.Days(); first != october(19) || g.cursor.day != october(23) {
+		t.Errorf("back past Monday it shows from %v, keyboard on %v", first, g.cursor.day)
+	}
+	g.ScrollPixels(300, 0)
+	s.frame()
+	if _, ok := g.EventBounds("saturday"); ok {
+		t.Error("an event of the weekend shows between the pages")
+	}
+	if got := g.dayOf(5); got != october(26) {
+		t.Errorf("after Friday comes %v", got)
+	}
+	if got := g.indexOf(october(16)); got != -1 {
+		t.Errorf("the Friday before is in column %d", got)
+	}
+	g.ScrollEnd()
+}
+
 func TestOtherDaysKeepTheHourInSight(t *testing.T) {
 	s, g, _ := newGridStage(t, weekDiary(t), 7)
 	g.ShowTime(6 * 60)

@@ -57,6 +57,7 @@ type MonthGrid struct {
 	// named, which it turns from at turned, 0 to 1; title and titled are
 	// their names.
 	month, before Date
+	untitled      bool
 	title, titled string
 	turned        float64
 	cancelTurn    anim.Cancel
@@ -115,6 +116,13 @@ func (g *MonthGrid) Row(i int) *monthWeek {
 
 // Month is the first of the month the header names.
 func (g *MonthGrid) Month() Date { return g.month }
+
+// SetTitled shows the month's name over the weeks, or leaves it to who
+// hears OnMonth.
+func (g *MonthGrid) SetTitled(on bool) {
+	g.untitled = !on
+	g.InvalidateLayout()
+}
 
 // ShowDay scrolls to the month of day and puts the keyboard on it.
 func (g *MonthGrid) ShowDay(day Date) {
@@ -240,7 +248,7 @@ func (g *MonthGrid) nameMonth(month Date) {
 		g.cancelTurn = nil
 	}
 	g.turned = 1
-	if g.arranges > 1 && ThemedMotion(g).Travels() {
+	if !g.untitled && g.arranges > 1 && ThemedMotion(g).Travels() {
 		g.turned = 0
 		_, medium, _ := Current().MotionDurations()
 		g.cancelTurn = anim.Play(g, anim.Animate(medium, func(t float64) {
@@ -257,10 +265,17 @@ func (g *MonthGrid) nameMonth(month Date) {
 }
 
 func (g *MonthGrid) titleRect() render.Rect {
-	return render.Rect{X: g.bounds.X, Y: g.bounds.Y, W: g.bounds.W, H: atScale(monthTitleH)}
+	return render.Rect{X: g.bounds.X, Y: g.bounds.Y, W: g.bounds.W, H: g.titleH()}
 }
 
-func (g *MonthGrid) headH() int { return atScale(monthTitleH) + atScale(monthNamesH) }
+func (g *MonthGrid) titleH() int {
+	if g.untitled {
+		return 0
+	}
+	return atScale(monthTitleH)
+}
+
+func (g *MonthGrid) headH() int { return g.titleH() + atScale(monthNamesH) }
 
 // Measure implements Widget.
 func (g *MonthGrid) Measure(axis Axis, forSize int) Sizes {
@@ -407,9 +422,11 @@ func (*MonthGrid) focusGroup() {}
 func (g *MonthGrid) Paint(cv *render.Canvas) {
 	v := g.style(g)
 	paintBoxBehind(cv, v, g.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, 0))
-	g.paintTitle(cv)
+	if !g.untitled {
+		g.paintTitle(cv)
+	}
 	face := g.detailText()
-	names := render.Rect{X: g.bounds.X, Y: g.bounds.Y + atScale(monthTitleH), W: g.bounds.W, H: atScale(monthNamesH)}
+	names := render.Rect{X: g.bounds.X, Y: g.bounds.Y + g.titleH(), W: g.bounds.W, H: atScale(monthNamesH)}
 	first := g.names.FirstWeekday()
 	for i := range weekDays {
 		c := columnOf(names, i)

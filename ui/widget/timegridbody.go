@@ -36,7 +36,7 @@ func (b *timeBody) load(page int, view func(Event, eventPiece) *eventView) {
 }
 
 func (b *timeBody) loadDay(day int, view func(Event, eventPiece) *eventView) {
-	date, first := b.grid.first.AddDays(day), len(b.placed)
+	date, first := b.grid.dayOf(day), len(b.placed)
 	for _, e := range b.grid.events {
 		w, timed := e.When.(EventTimes)
 		if !timed || b.grid.inLaneOf(e) {
@@ -196,7 +196,7 @@ func (b *timeBody) pieceAt(p Point) *eventView {
 // not one shown.
 func (b *timeBody) nowAt() (day, y int, ok bool) {
 	at := slotOf(b.grid.shown, b.grid.zone)
-	day = daysBetween(b.grid.first, at.day)
+	day = b.grid.indexOf(at.day)
 	from, to := b.grid.daysInView()
 	return day, b.bounds.Y + b.grid.offsetOf(at.minute), day >= from && day < to
 }
@@ -216,7 +216,7 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 	prev := b.clipDays(cv)
 	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
-		g.parts.paintWeekend(cv, g.first.AddDays(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
+		g.parts.paintWeekend(cv, g.dayOf(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
 		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, th.Border)
 	}
 	cv.PopClip(prev)
@@ -340,6 +340,6 @@ func (b *timeBody) paintCursor(cv *render.Canvas) {
 		return
 	}
 	span := clockSpan{g.cursor.minute, min(dayMinutes, g.cursor.minute+keyStep)}
-	r, _ := b.placeOf(daysBetween(g.first, g.cursor.day), span, columnPlace{span: 1, of: 1})
+	r, _ := b.placeOf(g.indexOf(g.cursor.day), span, columnPlace{span: 1, of: 1})
 	cv.RoundedBorder(r, render.UniformCorners(atScale(cssEventRadius)), render.UniformInsets(atScale(eventRing)), Current().RingColor())
 }

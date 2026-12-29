@@ -323,6 +323,7 @@ func (g *TimeGrid) moveCursor(to slotTime) {
 			page = -1
 		}
 		g.goTo(g.page(page).first)
+		to.day = minDate(maxDate(to.day, g.first), g.span().last)
 	}
 	g.cursor = to
 	g.revealSpan(clockSpan{to.minute, min(dayMinutes, to.minute+keyStep)})

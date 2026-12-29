@@ -47,6 +47,23 @@ func TestAMonthNamesItselfAndItsWeeks(t *testing.T) {
 	}
 }
 
+func TestAMonthWithoutItsNameGivesTheRoomToTheWeeks(t *testing.T) {
+	s, g, _ := newMonthStage(t, &diary{})
+	titled := g.list.view.Y
+	var named []Date
+	g.OnMonth = func(first Date) { named = append(named, first) }
+	g.SetTitled(false)
+	s.frame()
+	if want := titled - atScale(monthTitleH); g.list.view.Y != want {
+		t.Errorf("the weeks start at %d, want %d", g.list.view.Y, want)
+	}
+	g.ShowDay(october(1).AddMonths(1))
+	s.frame()
+	if want := (Date{2026, time.November, 1}); len(named) != 1 || named[0] != want {
+		t.Errorf("heard %v, want %v", named, want)
+	}
+}
+
 func TestTheMonthsNameTurnsOnlyWhereMotionTravels(t *testing.T) {
 	for name, motion := range map[string]anim.Motion{"full": anim.MotionFull, "reduced": anim.MotionReduced} {
 		t.Run(name, func(t *testing.T) {

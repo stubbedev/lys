@@ -66,6 +66,9 @@ type TimeGrid struct {
 
 	first Date
 	days  int
+	// stride is how many days a page is from the next, where that is more
+	// than it shows.
+	stride int
 	// second is the zone of a second column of hours, nil for none.
 	second *time.Location
 	// hour is an hour's height at scale 1.
@@ -165,6 +168,16 @@ func (g *TimeGrid) SetDays(first Date, days int) {
 	g.first, g.days = first, days
 	g.cursor.day = first.AddDays(at)
 	g.reload()
+}
+
+// SetStride puts the pages days apart where they show fewer, as weeks
+// without their weekends are; 0 has them follow each other.
+func (g *TimeGrid) SetStride(days int) {
+	if days != g.stride {
+		g.stride = days
+		g.dropSwipe()
+		g.reload()
+	}
 }
 
 // SetSecondZone adds a column of the hours of another zone, or takes it
@@ -534,7 +547,7 @@ func (g *TimeGrid) arrangeLane(open int) {
 
 // laneRect is where the days of span stand in row of the lane.
 func (g *TimeGrid) laneRect(span dateSpan, row int) render.Rect {
-	from, to := g.column(daysBetween(g.first, span.first)), g.column(daysBetween(g.first, span.last))
+	from, to := g.column(g.indexOf(span.first)), g.column(g.indexOf(span.last))
 	h, gap := g.laneRow(), atScale(timeGridGap)
 	return render.Rect{X: from.x + gap, Y: g.laneTop() + row*h, W: max(1, to.x+to.w-from.x-2*gap), H: h - gap}
 }
@@ -638,7 +651,7 @@ func (g *TimeGrid) Paint(cv *render.Canvas) {
 	prev := cv.PushClip(g.daysRect(g.bounds))
 	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
-		g.paintHead(cv, g.first.AddDays(i), render.Rect{X: c.x, Y: g.bounds.Y, W: c.w, H: g.headH})
+		g.paintHead(cv, g.dayOf(i), render.Rect{X: c.x, Y: g.bounds.Y, W: c.w, H: g.headH})
 		cv.FillRect(render.Rect{X: c.x, Y: g.bounds.Y + g.headH, W: hair, H: g.laneH}, th.Border)
 	}
 	cv.PopClip(prev)
