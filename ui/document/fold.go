@@ -1,7 +1,10 @@
 package document
 
 import (
+	"cmp"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -13,42 +16,102 @@ import (
 // foldDuration is how long a section takes to fold or unfold.
 const foldDuration = 180 * time.Millisecond
 
+// Line is a line that stands for a section: the theme icon Icon, "" for
+// none, and its parts.
+type Line struct {
+	Icon  string
+	Parts []LinePart
+	// Name is what it is called when that is not its text.
+	Name string
+}
+
+// LinePart is a piece of a Line. Its text takes the view's class with -fold-
+// and Look, and -fold-text for no Look.
+type LinePart struct {
+	Text, Look string
+	// Gives has the part be cut short first where the line has no room for
+	// all of it.
+	Gives bool
+}
+
+// Text is what the line says, its parts a space apart.
+func (l Line) Text() string {
+	parts := make([]string, len(l.Parts))
+	for i, p := range l.Parts {
+		parts[i] = p.Text
+	}
+	return strings.Join(parts, " ")
+}
+
 // foldRow is the line that stands for a section and folds and unfolds
 // it.
-type foldRow struct{ runs []widget.MarkupRun }
+type foldRow struct{ line Line }
 
 func (c foldRow) estimate(m metrics, _ int, _ float64) int { return m.lineH }
 
 func (c foldRow) paint(*render.Canvas, render.Rect, *widget.Theme, *layout) {}
 
-func (c foldRow) selectionText() string { return runsText(c.runs) }
+func (c foldRow) selectionText() string { return c.line.Text() }
 
 func (c foldRow) parts() []Part { return nil }
 
 func (c foldRow) same(o rowContent) bool {
 	t, ok := o.(foldRow)
-	return ok && textRow{runs: c.runs}.same(textRow{runs: t.runs})
+	return ok && c.line.Icon == t.line.Icon && c.line.Name == t.line.Name && slices.Equal(c.line.Parts, t.line.Parts)
 }
 
-// foldText is the text of a section's line.
-type foldText struct{ bodySize }
+// foldLine is a section's line as it shows: a button with its icon, its parts
+// and a chevron after them, which points down while the section is unfolded.
+type foldLine struct {
+	*widget.Button
+	chevron *widget.Symbol
+}
 
-func (foldText) style(l *widget.RichLabel, class string) { l.AddClass(class + "-fold-text") }
+func (l *foldLine) setFolded(folded bool) {
+	kind, x := widget.SymbolChevronDown, widget.ExpansionExpanded
+	if folded {
+		kind, x = widget.SymbolChevronRight, widget.ExpansionCollapsed
+	}
+	l.chevron.SetKind(kind)
+	l.SetAccessibleExpansion(x)
+}
+
+// foldLineOf is the line of section s.
+func (p *page) foldLineOf(line Line, s *Section) *foldLine {
+	class := p.class + "-fold"
+	inner := widget.NewBox(widget.Row, p.m.markerGap, 0)
+	if line.Icon != "" {
+		icon := widget.NewThemeIcon(line.Icon, int(math.Round(p.px)))
+		icon.AddClass(class + "-icon")
+		inner.AppendAligned(icon, false, widget.AlignCenter)
+	}
+	for _, part := range line.Parts {
+		text := widget.NewLabel(widget.TextFace{Font: p.font, Px: p.px}, part.Text, 0)
+		text.AddClass(class+"-"+cmp.Or(part.Look, "text"), p.class+"-"+s.kind+"-text")
+		if part.Gives {
+			text.SetEllipsize(widget.EllipsizeEnd)
+		}
+		inner.AppendAligned(text, false, widget.AlignCenter)
+	}
+	l := &foldLine{chevron: widget.NewSymbol(widget.SymbolChevronRight, int(math.Round(p.px*0.85)))}
+	l.chevron.AddClass(class + "-chevron")
+	inner.AppendAligned(l.chevron, false, widget.AlignCenter)
+	l.Button = widget.NewButton(inner, 0, 0)
+	l.AddClass(css.Flat, class)
+	l.SetAccessibleName(cmp.Or(line.Name, line.Text()))
+	l.setFolded(p.folded(s))
+	l.OnClick = func() { p.fold(s.name, !p.folded(s)) }
+	return l
+}
 
 func (c foldRow) layout(p *page, l *layout, r row, x0, cw int) {
-	line := p.label(c.runs, foldText{}, row{section: r.section})
-	line.SetWrap(false)
-	line.SetSelectionController(nil)
-	s := r.section
-	l.fold = widget.NewFoldButton(line, p.m.markerGap, p.px, p.folded(s))
+	l.fold = p.foldLineOf(c.line, r.section)
 	b := l.fold.Button
-	b.AddClass(css.Flat, p.class+"-fold")
-	b.SetAccessibleName(runsText(c.runs))
-	b.OnClick = func() { p.fold(s.name, !p.folded(s)) }
 	p.leaveFocus(b)
 	widget.SetParents(p, b)
 	l.height = b.Measure(widget.Column, cw).Nat
-	l.parts = append(l.parts, part{w: b, at: render.Rect{X: x0, W: cw, H: l.height}})
+	w := min(cw, b.Measure(widget.Row, widget.Unknown).Nat)
+	l.parts = append(l.parts, part{w: b, at: render.Rect{X: x0, W: w, H: l.height}})
 	l.a11y = append(l.a11y, b)
 }
 
@@ -167,7 +230,7 @@ func (p *page) fold(name string, on bool) bool {
 		p.slide(name, from, to, on)
 	}
 	if l := p.layouts[from]; l != nil {
-		l.fold.SetFolded(on)
+		l.fold.setFolded(on)
 	}
 	if p.onFold != nil {
 		p.onFold(name, on)

@@ -38,7 +38,10 @@ type metrics struct {
 	charW               float64
 	bodyPx              float64
 	codeFirst, codeLine int
-	cellPad, markerGap  int
+	// codeBar is how much taller a block of code in a language is, which the
+	// bar over it names.
+	codeBar            int
+	cellPad, markerGap int
 	// chip is the ground inline code sets on, 0 for none.
 	chip render.Color
 }
@@ -59,7 +62,7 @@ type layout struct {
 	sel   []selPart
 	fresh bool
 	// fold is a section's line, nil for any other row.
-	fold *widget.FoldButton
+	fold *foldLine
 }
 
 // part is a widget a row shows and where, from the row's left and its
@@ -125,8 +128,8 @@ type page struct {
 
 	space, list *widget.Box
 	text        *widget.RichLabel
-	codeProbes  [2]*widget.Box
-	codeSamples [2]*widget.CodeLines
+	codeProbes  [len(codeSamples)]*widget.Box
+	codeSamples [len(codeSamples)]*widget.CodeLines
 	codeClass   string
 	schemeProbe widget.Widget
 	readScheme  func() (widget.TextScheme, bool)
@@ -187,22 +190,30 @@ func newPage(tf widget.TextFace, class string) *page {
 	p.text = widget.NewRichLabel(tf, "", 0)
 	p.text.AddClass(class + "-paragraph")
 	p.text.SetRuns([]widget.MarkupRun{{Text: "Ag"}})
-	for i := range p.codeProbes {
-		p.codeSamples[i] = widget.NewCodeLines(tf, widget.NewCodeText(sampleLines[:2*i+1], nil))
-		p.codeProbes[i], _ = p.plate(p.codeSamples[i], codeRow{})
-	}
-	for _, w := range []interface{ SetVisible(bool) }{p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1]} {
+	p.probeCode()
+	for _, w := range []interface{ SetVisible(bool) }{p.space, p.list, p.text} {
 		w.SetVisible(false)
 	}
 	p.setKids()
 	return p
 }
 
-// sampleLines are the lines a code block's height is measured over.
-const sampleLines = "0\n0"
+// codeSamples are the blocks a code block's height is measured over: a line,
+// two, and a line in a language.
+var codeSamples = [...]codeRow{{source: "0"}, {source: "0\n0"}, {source: "0", language: "0"}}
+
+// probeCode makes the plates of codeSamples anew.
+func (p *page) probeCode() {
+	for i, c := range codeSamples {
+		p.codeSamples[i] = widget.NewCodeLines(widget.TextFace{Font: p.font, Px: p.px}, widget.NewCodeText(c.source, nil))
+		p.codeProbes[i], _ = p.plate(p.codeSamples[i], c)
+		p.codeProbes[i].SetVisible(false)
+	}
+}
 
 // plate is c's plate holding lines, which take the code class, under the
-// code bar when there is one, whose button it returns.
+// code bar when there is one, whose button it returns: over the lines where c
+// is in no language that the bar would name.
 func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.Button) {
 	if p.codeClass != "" {
 		lines.AddClass(p.codeClass)
@@ -212,12 +223,18 @@ func (p *page) plate(lines *widget.CodeLines, c codeRow) (*widget.Box, *widget.B
 	pad := int(math.Round(p.px / 2))
 	b.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: pad, Left: pad})
 	var button *widget.Button
-	if p.codeBar.Run != nil {
+	switch {
+	case p.codeBar.Run == nil:
+		b.Append(lines, true)
+	case c.language == "":
+		button = p.copyButton(c.source)
+		b.Append(widget.NewOverlay().Append(lines).AppendAligned(button, widget.AlignEnd, widget.AlignStart), true)
+	default:
 		var bar *widget.Box
 		bar, button = p.strip(c.language, c.source)
 		b.Append(bar, false)
+		b.Append(lines, true)
 	}
-	b.Append(lines, true)
 	p.leaveFocus(b, lines)
 	widget.SetParents(p, b)
 	return b, button
@@ -284,6 +301,7 @@ func (p *page) metricsNow() metrics {
 		bodyPx:    p.px,
 		codeFirst: first,
 		codeLine:  p.codeProbes[1].Measure(widget.Column, sampleWidth).Nat - first,
+		codeBar:   p.codeProbes[2].Measure(widget.Column, sampleWidth).Nat - first,
 		cellPad:   int(math.Round(p.px / 4)),
 		markerGap: int(math.Round(p.px / 2)),
 		chip:      p.chip(),
@@ -294,12 +312,18 @@ func (p *page) metricsNow() metrics {
 // indent for each frame it stands in.
 func (m metrics) left(r row) int { return m.indent * len(r.frames) }
 
-// gap is the space before row r.
+// gap is the space before row r, half a block's under the line that a section
+// folds under.
 func (m metrics) gap(r row) int {
-	if r.spaced {
-		return m.spacing
+	switch {
+	case !r.spaced:
+		return 0
+	case r.opens && r.section.apart == ApartTurn:
+		return turnSpace * m.spacing
+	case r.nth == 1 && r.section != nil && r.section.folds():
+		return m.spacing / 2
 	}
-	return 0
+	return m.spacing
 }
 
 // textHeight is how tall runes of text set at scale against the body's
@@ -327,7 +351,11 @@ func (c textRow) estimate(m metrics, runes int, cw float64) int {
 }
 
 func (c codeRow) estimate(m metrics, _ int, _ float64) int {
-	return m.codeFirst + (c.text.Lines()-1)*m.codeLine
+	h := m.codeFirst + (c.text.Lines()-1)*m.codeLine
+	if c.language != "" {
+		h += m.codeBar
+	}
+	return h
 }
 
 func (ruleRow) estimate(m metrics, _ int, _ float64) int { return m.lineH }
@@ -847,7 +875,7 @@ func (p *page) leaveFocus(ws ...focusTaker) {
 // setKids makes the probes and the widgets of the rows placed the page's
 // children.
 func (p *page) setKids() {
-	p.kids = append(p.kids[:0], p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1])
+	p.kids = append(p.kids[:0], p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1], p.codeProbes[2])
 	if p.schemeProbe != nil {
 		p.kids = append(p.kids, p.schemeProbe)
 	}

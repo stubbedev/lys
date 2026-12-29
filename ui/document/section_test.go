@@ -290,6 +290,39 @@ func TestAHuggingSectionStandsAtTheEndAsWideAsItsText(t *testing.T) {
 	}
 }
 
+func TestAReadingWidthHoldsTheMiddleOfTheView(t *testing.T) {
+	hug := NewSection(SectionSpec{Name: "asked", Kind: "asked", Hug: true, Blocks: []Block{para("Hi")}})
+	s := showSections(t, []*Section{said("text", "hello"), hug})
+	whole := s.p.Bounds()
+	s.v.SetReadingWidth(whole.W / 2)
+	s.settle()
+	page := s.p.Bounds()
+	if page.W != whole.W/2 || abs(2*page.X+page.W-2*whole.X-whole.W) > 2 {
+		t.Errorf("the page is at %+v in %+v", page, whole)
+	}
+	if b := s.p.plates["asked"].Bounds(); b.X+b.W != page.X+page.W {
+		t.Errorf("the plate at the end is at %+v in %+v", b, page)
+	}
+	s.v.SetReadingWidth(2 * whole.W)
+	s.settle()
+	if got := s.p.Bounds(); got != whole {
+		t.Errorf("the page is at %+v, and there is room for no more than %+v", got, whole)
+	}
+}
+
+func TestSectionsStandApartAsTheySay(t *testing.T) {
+	gap := func(apart Apart) int {
+		next := NewSection(SectionSpec{Name: "b", Kind: "said", Apart: apart, Blocks: []Block{para("b")}})
+		s := showSections(t, []*Section{said("a", "a"), next})
+		a, b := s.p.plates["a"].Bounds(), s.p.plates["b"].Bounds()
+		return b.Y - a.Y - a.H
+	}
+	none, block, turn := gap(ApartNone), gap(ApartBlock), gap(ApartTurn)
+	if none != 0 || block <= 0 || turn != turnSpace*block {
+		t.Errorf("they stand %d, %d and %d apart", none, block, turn)
+	}
+}
+
 func TestAHuggingSectionIsAsWideAsItsPicture(t *testing.T) {
 	size := image.Pt(120, 60)
 	bare := NewSection(SectionSpec{Name: "bare", Kind: "asked", Hug: true, Blocks: []Block{para("Hi")}})

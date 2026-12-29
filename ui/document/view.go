@@ -23,7 +23,8 @@ import (
 // Its parts style from the stylesheet under the class it is made with:
 // the view carries the class, and its parts the class with -paragraph,
 // -heading and -h1 to -h6 (a heading's font-size overrides its scale),
-// -fold (the line a section folds under) and -fold-text (its text),
+// -fold (the line a section folds under) with -fold-icon, -fold-text (its
+// text, or -fold- and the look of a part of it) and -fold-chevron,
 // -quote (text in a quote, dim), -marker (a list item's bullet or
 // number), -cell and -header (a table's), -code (a code block's plate:
 // its background, padding and radius), -diff (a diff's), -list (its padding-left is the
@@ -31,7 +32,7 @@ import (
 // is the space between blocks).
 type View struct {
 	scroll *widget.Scroll
-	column *widget.Box
+	column *widget.Clamp
 	page   *page
 }
 
@@ -39,8 +40,7 @@ type View struct {
 // styled under class.
 func New(tf widget.TextFace, class string) *View {
 	v := &View{page: newPage(tf, class)}
-	v.column = widget.NewBox(widget.Column, 0, 0)
-	v.column.Append(v.page, true)
+	v.column = widget.NewClamp(0, v.page)
 	v.scroll = widget.NewScroll(v.column)
 	v.scroll.AddClass(class)
 	v.scroll.ShowBars, v.scroll.VerticalOnly, v.scroll.FillY = true, true, true
@@ -123,7 +123,7 @@ func (v *View) SectionAt(at widget.Point) Mark { return v.page.sectionAt(at) }
 // shows.
 func (v *View) KeepFocus() {
 	v.page.keepsFocus = true
-	v.page.leaveFocus(v.page, v.column, v.scroll)
+	v.page.leaveFocus(v.page, v.scroll)
 }
 
 // Place is where in a document a view stands, whatever its size and that of
@@ -151,14 +151,9 @@ func (v *View) OnSectionClick(fn func(Mark)) { v.page.onSection = fn }
 // SetCodeBar puts bar over each block of code. Set it once, before a
 // document shows.
 func (v *View) SetCodeBar(bar CodeBar) {
-	p := v.page
-	p.codeBar = bar
-	for i := range p.codeProbes {
-		p.codeSamples[i] = widget.NewCodeLines(widget.TextFace{Font: p.font, Px: p.px}, widget.NewCodeText(sampleLines[:2*i+1], nil))
-		p.codeProbes[i], _ = p.plate(p.codeSamples[i], codeRow{})
-		p.codeProbes[i].SetVisible(false)
-	}
-	p.setKids()
+	v.page.codeBar = bar
+	v.page.probeCode()
+	v.page.setKids()
 }
 
 // SetDiffWords has diffs name their lines in words.
@@ -194,6 +189,13 @@ func (v *View) SetCodeScheme(probe widget.Widget, read func() (widget.TextScheme
 // the document sets as code does there. Set it once, before a document
 // shows.
 func (v *View) SetCodeClass(class string) { v.page.setCodeClass(class) }
+
+// SetReadingWidth has the document no wider than w pixels, in the middle of a
+// view that is, whose bar then takes no width; 0 has it as wide as the view.
+func (v *View) SetReadingWidth(w int) {
+	v.column.SetMaximum(w)
+	v.scroll.Overlay = w > 0
+}
 
 // SetNaturalWidth is the width the view asks for, in pixels.
 func (v *View) SetNaturalWidth(w int) {

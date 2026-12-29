@@ -107,7 +107,7 @@ func (p *page) atEnd() bool {
 // same reports whether r lays out as o does.
 func (r row) same(o row) bool {
 	if r.section != o.section {
-		if r.section == nil || o.section == nil || r.section.hug || o.section.hug || r.section.name != o.section.name || r.section.kind != o.section.kind || r.section.folded != o.section.folded {
+		if r.section == nil || o.section == nil || r.section.hug || o.section.hug || r.section.name != o.section.name || r.section.kind != o.section.kind || r.section.folded != o.section.folded || r.section.apart != o.section.apart {
 			return false
 		}
 	}

@@ -13,9 +13,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // ProseBlocks lays src, Markdown somebody or something wrote as a message
@@ -26,8 +26,9 @@ func ProseBlocks(src string) []uidoc.Block {
 	return blocks
 }
 
-// NewDocumentView is the view Markdown shows in, its widgets of class.
-func NewDocumentView(font render.Font, class string) *uidoc.View { return newMarkdown(font, class) }
+// NewDocumentView is the view Markdown shows in, set in text, its widgets of
+// class.
+func NewDocumentView(text widget.TextFace, class string) *uidoc.View { return newMarkdown(text, class) }
 
 // ProsePictures are the pictures of messages: those of local files, by an
 // absolute path, one from the home directory (~/) or a file URL, and

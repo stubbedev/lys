@@ -9,6 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 	uidoc "github.com/stubbedev/lys/ui/document"
@@ -58,7 +60,7 @@ func (o *openCalls) has(id conversation.ID) bool {
 // newTranscript is a transcript showing nothing, its code copied by copyCode.
 func newTranscript(d Deps, px func(int) int, spawn func(func()), copyCode func(string)) *chatTranscript {
 	t := &chatTranscript{home: d.Home, Transcript: transcript.New[transcriptShown](transcript.Config{
-		Font: d.Font, Class: "launcher-chat", Px: px, Home: d.Home, Spawn: spawn, Invoke: d.Invoke,
+		Text: widget.TextFace{Font: d.Font, Px: widgets.TextPx(styling.Body, 1)}, Class: "launcher-chat", Px: px, Home: d.Home, Spawn: spawn, Invoke: d.Invoke,
 		Copy: copyCode, CopyName: shelllocale.T("launcher-ai-copy-code"),
 	})}
 	thumb := transcript.PictureHeld * px(chatThumbPx)

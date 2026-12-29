@@ -16,12 +16,14 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
+func line(text string) Line { return Line{Parts: []LinePart{{Text: text}}} }
+
 func called(name string, folded bool, lines int) *Section {
 	bs := make([]Block, lines)
 	for i := range bs {
 		bs[i] = para(name + " line")
 	}
-	return NewSection(SectionSpec{Name: name, Kind: "call", Summary: text("ran " + name), Folded: folded, Blocks: bs})
+	return NewSection(SectionSpec{Name: name, Kind: "call", Summary: line("ran " + name), Folded: folded, Blocks: bs})
 }
 
 func (s *shown) extent() int {
@@ -122,7 +124,7 @@ func TestALongFoldedSectionCostsItsLine(t *testing.T) {
 }
 
 func TestRevealUnfolds(t *testing.T) {
-	call := NewSection(SectionSpec{Name: "tool", Summary: text("ran"), Folded: true, Blocks: []Block{Code{Text: "x"}}})
+	call := NewSection(SectionSpec{Name: "tool", Summary: line("ran"), Folded: true, Blocks: []Block{Code{Text: "x"}}})
 	s := showSections(t, []*Section{said("before", strings.Repeat("word ", 2000)), call})
 	still(t, s)
 	s.settle()
@@ -203,6 +205,23 @@ func TestAllocBudgetFoldedPaint(t *testing.T) {
 	}
 }
 
+func TestASectionsLineIsCalledByItsNameOrItsText(t *testing.T) {
+	parts := []LinePart{{Text: "$", Look: "shell"}, {Text: strings.Repeat("go test ", 60), Look: "command", Gives: true}, {Text: "failed"}}
+	s := showSections(t, []*Section{
+		NewSection(SectionSpec{Name: "text", Kind: "call", Summary: Line{Parts: parts[1:]}, Folded: true, Blocks: []Block{para("a")}}),
+		NewSection(SectionSpec{Name: "name", Kind: "call", Summary: Line{Name: "Run the tests", Parts: parts}, Folded: true, Blocks: []Block{para("a")}}),
+	})
+	for i, want := range []string{parts[1].Text + " failed", "Run the tests"} {
+		b := s.p.layouts[s.p.rowOf([]string{"text", "name"}[i], 0)].fold.Button
+		if got := widget.Describe(b).Name; got != want {
+			t.Errorf("line %d is called %q", i, got)
+		}
+		if b.Bounds().W > s.p.Bounds().W {
+			t.Errorf("line %d is %d wide on a page of %d", i, b.Bounds().W, s.p.Bounds().W)
+		}
+	}
+}
+
 func TestGoldenFold(t *testing.T) {
 	mono, err := render.LoadFont(uifont.Mono)
 	if err != nil {
@@ -214,6 +233,7 @@ func TestGoldenFold(t *testing.T) {
 .doc-said { background-color: @card_bg_color; padding: 10px 12px; border-radius: 8px; }
 .doc-call { padding: 6px 8px; border-radius: 8px; background-color: alpha(@muted_bg_color, 0.6); }
 .doc-code { background-color: @window_bg_color; border-radius: 6px; }
+.doc-fold-code { font-family: monospace; }
 .doc-block { padding-top: 10px; }
 `
 	was := widget.Current()
@@ -229,8 +249,8 @@ func TestGoldenFold(t *testing.T) {
 			widget.SetTheme(shot.th)
 			s := showSections(t, []*Section{
 				said("a", "Rename the flag and run the tests."),
-				NewSection(SectionSpec{Name: "read", Kind: "call", Folded: true, Summary: Inline{{Text: "Read "}, {Text: "cmd/main.go", Style: CodeSpan}}, Blocks: []Block{Code{Text: "package main"}}}),
-				NewSection(SectionSpec{Name: "run", Kind: "call", Summary: Inline{{Text: "Ran "}, {Text: "go test ./...", Style: CodeSpan}}, Blocks: []Block{Code{Text: "ok   lib/diff   0.41s\nok   lib/vt     0.77s"}}}),
+				NewSection(SectionSpec{Name: "read", Kind: "call", Folded: true, Summary: Line{Icon: "folder", Parts: []LinePart{{Text: "Read"}, {Text: "cmd/main.go", Look: "code"}}}, Blocks: []Block{Code{Text: "package main"}}}),
+				NewSection(SectionSpec{Name: "run", Kind: "call", Summary: Line{Parts: []LinePart{{Text: "Ran"}, {Text: "go test ./...", Look: "code"}}}, Blocks: []Block{Code{Text: "ok   lib/diff   0.41s\nok   lib/vt     0.77s"}}}),
 				said("b", "Done: the tests pass."),
 			})
 			still(t, s)

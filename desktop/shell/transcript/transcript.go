@@ -12,8 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
-	"github.com/stubbedev/lys/lib/render"
 	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (
@@ -37,7 +37,7 @@ type Item struct {
 
 // Config is what a Transcript is made of.
 type Config struct {
-	Font render.Font
+	Text widget.TextFace
 	// Class is that of the view's widgets.
 	Class string
 	Px    func(int) int
@@ -68,7 +68,7 @@ type following struct {
 
 // New is a transcript that shows nothing.
 func New[T any](cfg Config) *Transcript[T] {
-	t := &Transcript[T]{View: preview.NewDocumentView(cfg.Font, cfg.Class), cfg: cfg}
+	t := &Transcript[T]{View: preview.NewDocumentView(cfg.Text, cfg.Class), cfg: cfg}
 	h := cfg.Px(pictureH)
 	t.fit = image.Pt(PictureHeld*3*h, PictureHeld*h)
 	t.View.SetPictureLimit(h)

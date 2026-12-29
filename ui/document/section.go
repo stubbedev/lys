@@ -19,16 +19,30 @@ type SectionSpec struct {
 	// Hug makes the section as wide as its text, at the page's end, rather
 	// than as wide as the page.
 	Hug bool
-	// Tight sets it without space from the section before.
-	Tight bool
-	// Summary, unless it is empty, is a line that stands for the section
+	// Apart is how far it stands from the section before.
+	Apart Apart
+	// Summary, unless it has no parts, is a line that stands for the section
 	// and heads it: a press on it folds the blocks away under it, or
 	// unfolds them.
-	Summary Inline
+	Summary Line
 	// Folded starts a section with a Summary folded.
 	Folded bool
 	Blocks []Block
 }
+
+// Apart is the space before a section.
+type Apart uint8
+
+// A section stands a block's space from the one before, right under it, or
+// clear of it as another turn of a conversation does.
+const (
+	ApartBlock Apart = iota
+	ApartNone
+	ApartTurn
+)
+
+// turnSpace is how many blocks' spaces ApartTurn is.
+const turnSpace = 2
 
 // Section is blocks that stand together on a plate of their own and are
 // marked as one, as a message of a conversation is. It is made ready to
@@ -37,14 +51,15 @@ type Section struct {
 	name, kind string
 	hug        bool
 	folded     bool
+	apart      Apart
 	rows       []row
 }
 
 // NewSection makes s ready to show.
 func NewSection(s SectionSpec) *Section {
-	sec := &Section{name: s.Name, kind: s.Kind, hug: s.Hug, folded: s.Folded, rows: Build(s.Blocks).rows}
-	if len(s.Summary) > 0 {
-		line := foldRow{runs: markupRuns(s.Summary, widget.TextStyle{})}
+	sec := &Section{name: s.Name, kind: s.Kind, hug: s.Hug, folded: s.Folded, apart: s.Apart, rows: Build(s.Blocks).rows}
+	if len(s.Summary.Parts) > 0 {
+		line := foldRow{line: s.Summary}
 		if len(sec.rows) > 0 {
 			sec.rows[0].spaced = true
 		}
@@ -54,7 +69,7 @@ func NewSection(s SectionSpec) *Section {
 		sec.rows[i].section, sec.rows[i].nth = sec, i
 	}
 	if n := len(sec.rows); n > 0 {
-		sec.rows[0].opens, sec.rows[0].spaced = true, !s.Tight
+		sec.rows[0].opens, sec.rows[0].spaced = true, s.Apart != ApartNone
 		sec.rows[n-1].closes = true
 	}
 	return sec

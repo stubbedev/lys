@@ -19,7 +19,7 @@ func UnsharedFonts() ([]*render.Typeface, error) {
 	if err != nil {
 		return nil, err
 	}
-	mono, err := unsharedFonts.embedded(uifont.MonoFamily, uifont.Mono)
+	mono, err := EmbeddedMono()
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +57,11 @@ func UnsharedFonts() ([]*render.Typeface, error) {
 		out = append(out, tf.Weighted(int(font.WeightNormal)))
 	}
 	return out, nil
+}
+
+// EmbeddedMono is the fixed-width face that is embedded.
+func EmbeddedMono() (*render.Typeface, error) {
+	return unsharedFonts.embedded(uifont.MonoFamily, uifont.Mono)
 }
 
 var unsharedFonts = fontFiles{parsed: map[fontscan.Location]*font.Font{}}

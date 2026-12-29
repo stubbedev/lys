@@ -38,8 +38,12 @@ func (p *page) onChips(runs []widget.MarkupRun) []widget.MarkupRun {
 
 func isCodeSpan(r widget.MarkupRun) bool { return r.Style.Family == css.Monospace }
 
+// barScale is the size of what a code bar shows against the text's.
+const barScale = 0.85
+
 // CodeBar is the strip over each block of code: its language, and a
-// button showing Icon, named Name, that hands Run the code.
+// button showing Icon, named Name, that hands Run the code. A block in no
+// language has the button alone, in its corner.
 type CodeBar struct {
 	Icon, Name string
 	Run        func(code string)
@@ -48,18 +52,24 @@ type CodeBar struct {
 // strip is the code bar over a block in language, whose button hands on
 // source.
 func (p *page) strip(language, source string) (*widget.Box, *widget.Button) {
-	small := math.Round(p.px * 0.85)
 	b := widget.NewBox(widget.Row, 0, 0)
 	b.AddClass(p.class + "-code-bar")
-	name := widget.NewLabel(widget.TextFace{Font: p.font, Px: small}, language, 0)
+	name := widget.NewLabel(widget.TextFace{Font: p.font, Px: math.Round(p.px * barScale)}, language, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	b.AppendAligned(name, true, widget.AlignCenter)
-	button := widget.NewButton(widget.NewThemeIcon(p.codeBar.Icon, int(small)), int(math.Round(p.px/4)), plateRadius)
+	button := p.copyButton(source)
+	b.AppendAligned(button, false, widget.AlignCenter)
+	p.leaveFocus(b, name)
+	return b, button
+}
+
+// copyButton hands on source.
+func (p *page) copyButton(source string) *widget.Button {
+	button := widget.NewButton(widget.NewThemeIcon(p.codeBar.Icon, int(math.Round(p.px*barScale))), int(math.Round(p.px/4)), plateRadius)
 	button.AddClass(p.class + "-code-button")
 	button.SetAccessibleName(p.codeBar.Name)
 	button.SetTooltip(p.codeBar.Name)
 	button.OnClick = func() { p.codeBar.Run(source) }
-	b.AppendAligned(button, false, widget.AlignCenter)
-	p.leaveFocus(b, name, button)
-	return b, button
+	p.leaveFocus(button)
+	return button
 }
