@@ -325,7 +325,7 @@ func (e *Entry) check() error {
 		}
 	}
 	for _, m := range e.moments() {
-		if name := m.Time.Location().String(); m.Kind == Instant && (name == "" || name == time.Local.String()) {
+		if name := m.Time.Location().String(); m.Kind == Instant && (name == "" || name == localZone) {
 			return refused(fmt.Errorf("%w: %q", ErrUnknownZone, name))
 		}
 	}
@@ -428,9 +428,9 @@ func (e *Entry) written() *contentline.Component {
 		}
 		c.Set(propRelated, related...)
 	}
-	switch {
-	case e.Travel == was.Travel:
-	case e.Travel == 0:
+	switch e.Travel {
+	case was.Travel:
+	case 0:
 		c.Set(propTravel)
 	default:
 		c.Set(propTravel, contentline.Line{Name: propTravel, Value: Span{Clock: e.Travel}.text()}.WithParam(contentline.ParamValue, valueSpan))

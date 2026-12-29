@@ -70,9 +70,9 @@ func (m Moment) Parse(reader *time.Location) (ical.Moment, error) {
 		if m.Zone == "" {
 			return ical.At(at.In(reader)), nil
 		}
-		zone, err := time.LoadLocation(m.Zone)
-		if err != nil || zone == time.Local {
-			return ical.Moment{}, fmt.Errorf("%w: %q", ical.ErrUnknownZone, m.Zone)
+		zone, err := ical.LoadZone(m.Zone)
+		if err != nil {
+			return ical.Moment{}, err
 		}
 		return ical.At(at.In(zone)), nil
 	default:

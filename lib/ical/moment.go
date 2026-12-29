@@ -167,20 +167,32 @@ func (z *zones) zone(id string) *time.Location {
 	return loc
 }
 
+// localZone is the name of time.Local, which names no zone to anyone else.
+const localZone = "Local"
+
+// LoadZone is the tz database's zone of a name, or else ErrUnknownZone.
+func LoadZone(name string) (*time.Location, error) {
+	if name == "" || name == localZone {
+		return nil, fmt.Errorf("%w: %q", ErrUnknownZone, name)
+	}
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnknownZone, err)
+	}
+	return zone, nil
+}
+
 // databaseZone is the tz database's zone of a TZID, which may have before its
 // name whose it is (/citadel.org/20210210_1/Europe/Berlin), nil for none.
-// Local, the process's own, is none.
 func databaseZone(id string) *time.Location {
 	id = strings.Trim(id, "/")
-	for {
-		if id == "" || id == "Local" {
-			return nil
-		}
-		if loc, err := time.LoadLocation(id); err == nil {
+	for id != "" {
+		if loc, err := LoadZone(id); err == nil {
 			return loc
 		}
 		_, id, _ = strings.Cut(id, "/")
 	}
+	return nil
 }
 
 // moment reads a line's value as a time. One in an unknown zone is
