@@ -297,19 +297,19 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	}
 	roots := cfg.cacheRoots(imports)
 	for id, want := range map[string]map[Suite]string{
-		"go-settings-1-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
-		"go-settings-5-race-x86-64":                                         {Race: "go-desktop-race-x86-64"},
-		"go-shell-1-race-shell-4-race-x86-64":                               {Race: "go-desktop-race-x86-64"},
-		"go-desktop-race-x86-64":                                            {Race: "go-lib-2-race-x86-64"},
-		"go-viewer-login-race-power-mail-x86-64":                            {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
-		"go-shell-5-gates-x86-64":                                           {GoGates: "go-desktop-gates-x86-64"},
-		"go-lib-gates-files-x86-64":                                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
-		"go-secrets-settings-gates-x86-64":                                  {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
-		"go-wm-aarch64":                                                     {GoGates: "go-ui-aarch64"},
+		"go-settings-1-race-x86-64":              {Race: "go-desktop-race-x86-64"},
+		"go-settings-5-race-x86-64":              {Race: "go-desktop-race-x86-64"},
+		"go-shell-1-race-shell-4-race-x86-64":    {Race: "go-desktop-race-x86-64"},
+		"go-desktop-race-x86-64":                 {Race: "go-lib-2-race-x86-64"},
+		"go-viewer-login-race-power-mail-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-shell-5-gates-x86-64":                {GoGates: "go-desktop-gates-x86-64"},
+		"go-lib-gates-files-x86-64":              {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-secrets-settings-gates-x86-64":       {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-wm-aarch64":                          {GoGates: "go-ui-aarch64"},
 		"go-lib-polkit-splash-mcp-ctl-accounts-calendar-notes-agents-aarch64": {GoGates: "go-ui-aarch64"},
-		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": {GoGates: "go-ui-aarch64"},
-		"go-shell-aarch64":                                                  {GoGates: "go-ui-aarch64"},
-		"go-mcp-splash-polkit-ctl-accounts-calendar-notes-agents-x86-64":    {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64":   {GoGates: "go-ui-aarch64"},
+		"go-shell-aarch64": {GoGates: "go-ui-aarch64"},
+		"go-mcp-splash-polkit-ctl-accounts-calendar-notes-agents-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 	} {
 		if !maps.Equal(roots[id], want) {
 			t.Errorf("%s rests on the roots %v, want %v", id, roots[id], want)
