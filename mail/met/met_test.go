@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,7 +21,9 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 
 // known is a Store of addresses, told or not, and the Contacts that hear of them.
 type known struct {
-	meets  chan struct{}
+	meets chan struct{}
+
+	mu     sync.Mutex
 	untold []store.Met
 	heard  []string
 	fails  error
@@ -30,15 +33,21 @@ type known struct {
 func (k *known) Meets() <-chan struct{} { return k.meets }
 
 func (k *known) Untold(_ context.Context, limit int) ([]store.Met, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	return slices.Clone(k.untold[:min(limit, len(k.untold))]), nil
 }
 
 func (k *known) Told(_ context.Context, met []store.Met) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	k.untold = k.untold[len(met):]
 	return nil
 }
 
 func (k *known) Meet(_ context.Context, met []contactsapi.Met) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if k.fails != nil {
 		return k.fails
 	}
@@ -46,7 +55,22 @@ func (k *known) Meet(_ context.Context, met []contactsapi.Met) error {
 	return nil
 }
 
+// failing has the Contacts fail with err, nil for not any more.
+func (k *known) failing(err error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.fails = err
+}
+
+func (k *known) log(error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.logged++
+}
+
 func (k *known) add(n int) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	for i := range n {
 		k.untold = append(k.untold, store.Met{ID: int64(i), Name: "N", Addr: fmt.Sprintf("a%d@x", i), Sent: 2, Received: 1})
 	}
@@ -62,7 +86,7 @@ func telling(t *testing.T, do func(*testing.T, *known)) {
 		k := &known{meets: make(chan struct{}, 1)}
 		ctx, stop := context.WithCancel(t.Context())
 		defer func() { stop(); synctest.Wait() }()
-		go Teller{Store: k, Contacts: k, After: time.After, Log: func(error) { k.logged++ }}.Run(ctx)
+		go Teller{Store: k, Contacts: k, After: time.After, Log: k.log}.Run(ctx)
 		synctest.Wait()
 		do(t, k)
 	})
@@ -71,6 +95,8 @@ func telling(t *testing.T, do func(*testing.T, *known)) {
 func (k *known) want(t *testing.T, want ...string) {
 	t.Helper()
 	synctest.Wait()
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !slices.Equal(k.heard, want) {
 		t.Errorf("heard %q, want %q", strings.Join(k.heard, ", "), strings.Join(want, ", "))
 	}
@@ -95,11 +121,11 @@ func TestContactsThatDoNotAnswerAreToldLater(t *testing.T) {
 	}{"broken": {errors.New("broken"), 1}, "not installed": {dbusx.ErrNotRunning, 0}} {
 		t.Run(name, func(t *testing.T) {
 			telling(t, func(t *testing.T, k *known) {
-				k.fails = tt.fails
+				k.failing(tt.fails)
 				k.add(1)
 				time.Sleep(settle)
 				k.want(t)
-				k.fails = nil
+				k.failing(nil)
 				time.Sleep(retry)
 				k.want(t, "1 from a0@x 2/1")
 				if k.logged != tt.logged {
