@@ -76,6 +76,9 @@ type Result struct {
 // Detail is what a tool reports to an interface. What does not apply is
 // empty.
 type Detail struct {
+	// Action is what the call did or would have done, as the user is told; ""
+	// for one that asked for nothing that can be done.
+	Action string `json:"action,omitempty"`
 	// Path is the file it read or changed.
 	Path string `json:"path,omitempty"`
 	// Diff is what it changed, as unified diff text, with how many lines it

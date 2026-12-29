@@ -87,9 +87,10 @@ type (
 		From MessageID `json:"from"`
 	}
 	// ToolOutput is output of a tool that still runs. Text is all there is
-	// from Offset on.
+	// from Offset on. The first tells of its Action alone.
 	ToolOutput struct {
 		Call   CallID `json:"call"`
+		Action string `json:"action,omitempty"`
 		Offset int    `json:"offset"`
 		Text   string `json:"text"`
 	}

@@ -190,7 +190,7 @@ func (t *turn) call(ctx context.Context, c agentsapi.Call) (e endedCall) {
 		return endedCall{result: neverRan(c.ID, agentsapi.StopCancelled)}
 	}
 	var heard overheard
-	out, status, err := t.attempt(ctx, c, &heard)
+	action, out, status, err := t.attempt(ctx, c, &heard)
 	if err != nil {
 		out.Text = strings.TrimSpace(out.Text + "\n" + upper(err.Error()))
 	}
@@ -199,7 +199,7 @@ func (t *turn) call(ctx context.Context, c agentsapi.Call) (e endedCall) {
 		e.result.Status = agentsapi.StatusFailed
 		e.result.Text += "\n" + upper(err.Error())
 	}
-	e.halted, e.result.Detail.Hooks = heard.halted, heard.runs
+	e.halted, e.result.Detail.Hooks, e.result.Detail.Action = heard.halted, heard.runs, action
 	if len(heard.texts) > 0 {
 		e.result.Text += "\n\n" + strings.Join(heard.texts, "\n\n")
 	}
@@ -218,12 +218,13 @@ func upper(text string) string {
 // it takes the denial for no more and no less than it is.
 const afterDenial = "This one call was denied; others may still be allowed, of the same tool too. Go on another way, or say what you could not do."
 
-func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) (tool.Output, agentsapi.Status, error) {
-	failed := func(out tool.Output, err error) (tool.Output, agentsapi.Status, error) {
+// attempt makes a call, whose action is what it does or would have done.
+func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) (action string, out tool.Output, status agentsapi.Status, err error) {
+	failed := func(out tool.Output, err error) (string, tool.Output, agentsapi.Status, error) {
 		if ctx.Err() != nil {
-			return out, agentsapi.StatusCancelled, context.Cause(ctx)
+			return action, out, agentsapi.StatusCancelled, context.Cause(ctx)
 		}
-		return out, agentsapi.StatusFailed, err
+		return action, out, agentsapi.StatusFailed, err
 	}
 	found, err := t.kitOf.Find(c.Tool)
 	if err != nil {
@@ -237,11 +238,13 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	if err != nil {
 		return failed(tool.Output{}, err)
 	}
-	denied := func(err error) (tool.Output, agentsapi.Status, error) {
+	action = plan.Action
+	t.tell(agentsapi.ToolOutput{Call: c.ID, Action: action})
+	denied := func(err error) (string, tool.Output, agentsapi.Status, error) {
 		if ctx.Err() != nil {
 			return failed(tool.Output{}, err)
 		}
-		return tool.Output{}, agentsapi.StatusDenied, fmt.Errorf("this did not run: %w", err)
+		return action, tool.Output{}, agentsapi.StatusDenied, fmt.Errorf("this did not run: %w", err)
 	}
 	if err := heard.before(ctx, t, c, args); err != nil {
 		return denied(err)
@@ -261,7 +264,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 		}
 	}
 	live := t.liveOutput(c.ID)
-	out, err := plan.Run(ctx, live.write)
+	out, err = plan.Run(ctx, live.write)
 	live.end()
 	if hooks := heard.after(ctx, t, c, args, out, err); hooks != nil {
 		heard.texts = append(heard.texts, "The hooks after it did not run: "+hooks.Error())
@@ -269,7 +272,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	if err != nil {
 		return failed(out, err)
 	}
-	return out, agentsapi.StatusOK, nil
+	return action, out, agentsapi.StatusOK, nil
 }
 
 // spill puts a result too long for the model in a file.

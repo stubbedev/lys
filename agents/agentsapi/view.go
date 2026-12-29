@@ -1,6 +1,7 @@
 package agentsapi
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,8 +42,9 @@ type View struct {
 }
 
 // LiveOutput is the end of what a running tool wrote; Offset is where Text
-// begins in all of it.
+// begins in all of it. Action is what it does (Detail.Action).
 type LiveOutput struct {
+	Action string `json:"action"`
 	Offset int    `json:"offset"`
 	Text   string `json:"text"`
 }
@@ -187,8 +189,9 @@ func (v *View) output(w ToolOutput) {
 	}
 	have := v.Output[w.Call]
 	if w.Offset != have.Offset+len(have.Text) {
-		have = LiveOutput{Offset: w.Offset}
+		have = LiveOutput{Action: have.Action, Offset: w.Offset}
 	}
+	have.Action = cmp.Or(w.Action, have.Action)
 	have.Text += w.Text
 	if over := len(have.Text) - MaxLiveOutput; over > 0 {
 		have.Offset, have.Text = have.Offset+over, have.Text[over:]
