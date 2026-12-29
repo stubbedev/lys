@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 const (
@@ -67,7 +69,7 @@ func NewDigest(username string, password Secret, random io.Reader) *Digest {
 
 // Refused implements Authorizer: it remembers the strongest challenge.
 func (d *Digest) Refused(_ context.Context, challenges []string) (bool, error) {
-	asked, err := strongest(parseChallenges(challenges))
+	asked, err := strongest(authchallenge.Parse(challenges))
 	if asked == nil || err != nil {
 		return false, err
 	}
@@ -79,19 +81,19 @@ func (d *Digest) Refused(_ context.Context, challenges []string) (bool, error) {
 
 // strongest is the Digest challenge with the strongest hash, nil when
 // there is no Digest challenge.
-func strongest(challenges []challenge) (*digestChallenge, error) {
+func strongest(challenges []authchallenge.Challenge) (*digestChallenge, error) {
 	var best *digestChallenge
 	rank, offered := len(digestHashes), false
 	for _, c := range challenges {
-		if !strings.EqualFold(c.scheme, schemeDigest) {
+		if !strings.EqualFold(c.Scheme, schemeDigest) {
 			continue
 		}
 		offered = true
-		name, session := strings.CutSuffix(strings.ToUpper(c.params["algorithm"]), sessSuffix)
+		name, session := strings.CutSuffix(strings.ToUpper(c.Params["algorithm"]), sessSuffix)
 		if name == "" {
 			name = "MD5"
 		}
-		qop, stated := c.params["qop"]
+		qop, stated := c.Params["qop"]
 		counted := slices.ContainsFunc(strings.Split(qop, ","), func(q string) bool { return strings.EqualFold(strings.TrimSpace(q), qopAuth) })
 		if stated && !counted {
 			continue
@@ -100,8 +102,8 @@ func strongest(challenges []challenge) (*digestChallenge, error) {
 			if h.name == name {
 				rank = i
 				best = &digestChallenge{
-					realm: c.params["realm"], nonce: c.params["nonce"], opaque: c.params["opaque"],
-					algorithm: c.params["algorithm"], hash: h.make, session: session, counted: counted,
+					realm: c.Params["realm"], nonce: c.Params["nonce"], opaque: c.Params["opaque"],
+					algorithm: c.Params["algorithm"], hash: h.make, session: session, counted: counted,
 				}
 				break
 			}
@@ -191,71 +193,4 @@ func (c *digestChallenge) answer(a digestAnswer) string {
 // quote is s as a quoted string of an HTTP header.
 func quote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
-}
-
-// challenge is one way to sign in that a server offers.
-type challenge struct {
-	scheme string
-	params map[string]string
-}
-
-// parseChallenges reads WWW-Authenticate headers, each of which may hold
-// several challenges (RFC 9110 section 11.6.1).
-func parseChallenges(headers []string) []challenge {
-	var out []challenge
-	for _, h := range headers {
-		for rest := h; ; {
-			rest = strings.TrimLeft(rest, " \t,")
-			word, after := token(rest)
-			if word == "" {
-				break
-			}
-			value, isParam := strings.CutPrefix(strings.TrimLeft(after, " \t"), "=")
-			if !isParam || len(out) == 0 {
-				out = append(out, challenge{scheme: word, params: map[string]string{}})
-				rest = after
-				continue
-			}
-			var text string
-			text, rest = paramValue(strings.TrimLeft(value, " \t"))
-			out[len(out)-1].params[strings.ToLower(word)] = text
-		}
-	}
-	return out
-}
-
-// token splits off the word s begins with.
-func token(s string) (word, rest string) {
-	end := strings.IndexAny(s, " \t,=\"")
-	if end < 0 {
-		end = len(s)
-	}
-	return s[:end], s[end:]
-}
-
-// paramValue splits off the value s begins with, a word or a quoted
-// string.
-func paramValue(s string) (value, rest string) {
-	quoted, ok := strings.CutPrefix(s, `"`)
-	if !ok {
-		end := strings.IndexAny(s, " \t,")
-		if end < 0 {
-			end = len(s)
-		}
-		return s[:end], s[end:]
-	}
-	var b strings.Builder
-	for i := 0; i < len(quoted); i++ {
-		switch c := quoted[i]; c {
-		case '"':
-			return b.String(), quoted[i+1:]
-		case '\\':
-			if i++; i < len(quoted) {
-				b.WriteByte(quoted[i])
-			}
-		default:
-			b.WriteByte(c)
-		}
-	}
-	return b.String(), ""
 }

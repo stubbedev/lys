@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/davfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 // serve is a WebDAV server over a scratch folder, over TLS when tls is
@@ -28,7 +29,7 @@ func serve(t *testing.T, tls bool) (*httptest.Server, vfs.Server) {
 	dav := &webdav.Handler{FileSystem: webdav.Dir(t.TempDir()), LockSystem: webdav.NewMemLS()}
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, ok := r.BasicAuth(); !ok || u != "bob" || p != "pw" {
-			w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
+			w.Header().Set(authchallenge.Header, `Basic realm="test"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

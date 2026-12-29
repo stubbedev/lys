@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 // Authorizer signs requests in to a server.
@@ -103,8 +105,8 @@ func (p *Password) Authorize(req *http.Request) error { return p.current().Autho
 
 // Refused implements Authorizer.
 func (p *Password) Refused(ctx context.Context, challenges []string) (bool, error) {
-	for _, c := range parseChallenges(challenges) {
-		if strings.EqualFold(c.scheme, schemeBasic) {
+	for _, c := range authchallenge.Parse(challenges) {
+		if strings.EqualFold(c.Scheme, schemeBasic) {
 			return p.current().Refused(ctx, challenges)
 		}
 	}

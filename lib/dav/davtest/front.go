@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/dav"
 )
 
@@ -139,7 +140,7 @@ func (f *Front) Serve(w http.ResponseWriter, r *http.Request, auth Auth, do func
 		return
 	}
 	if auth != nil && !auth.Admits(r) {
-		w.Header().Set("WWW-Authenticate", auth.Challenge())
+		w.Header().Set(authchallenge.Header, auth.Challenge())
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}

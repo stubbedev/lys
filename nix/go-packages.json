@@ -261,7 +261,8 @@
   "accounts/discover/discovertest": {
     "imports": [
       "accounts/discover",
-      "accounts/provider"
+      "accounts/provider",
+      "lib/authchallenge"
     ],
     "external": [
       "context",
@@ -8583,7 +8584,8 @@
       "time"
     ],
     "testImports": [
-      "desktop/vfs/vfstest"
+      "desktop/vfs/vfstest",
+      "lib/authchallenge"
     ],
     "testExternal": [
       "crypto/x509",
@@ -9144,6 +9146,18 @@
       "testing"
     ]
   },
+  "lib/authchallenge": {
+    "external": [
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
   "lib/authcode": {
     "imports": [
       "lib/mediatype",
@@ -9450,6 +9464,7 @@
   },
   "lib/dav": {
     "imports": [
+      "lib/authchallenge",
       "lib/contentline",
       "lib/endpoint",
       "lib/fileuri",
@@ -9490,7 +9505,6 @@
       "crypto/rand",
       "encoding/base64",
       "net/http/httptest",
-      "reflect",
       "testing"
     ]
   },
@@ -9524,6 +9538,7 @@
   },
   "lib/dav/davtest": {
     "imports": [
+      "lib/authchallenge",
       "lib/dav"
     ],
     "external": [

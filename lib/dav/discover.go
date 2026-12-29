@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/net/idna"
 
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
@@ -128,7 +129,7 @@ func (d Discovery) Answers(ctx context.Context, u *url.URL) (*url.URL, error) {
 		Method: MethodPropfind, URL: u, Header: http.Header{HeaderDepth: {"0"}},
 		Accept: []int{http.StatusMultiStatus, http.StatusUnauthorized},
 	}, func(resp *http.Response) error {
-		if resp.StatusCode == http.StatusUnauthorized && len(resp.Header.Values("WWW-Authenticate")) == 0 {
+		if resp.StatusCode == http.StatusUnauthorized && len(resp.Header.Values(authchallenge.Header)) == 0 {
 			return statusError(resp)
 		}
 		at = resp.Request.URL

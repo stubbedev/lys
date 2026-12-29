@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -148,7 +149,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*http.Response, error) {
 			return nil, &OriginError{From: r.URL, To: req.URL}
 		case resp.StatusCode == http.StatusUnauthorized && signsIn && !asked:
 			asked = true
-			again, err := c.auth.Refused(ctx, resp.Header.Values("WWW-Authenticate"))
+			again, err := c.auth.Refused(ctx, resp.Header.Values(authchallenge.Header))
 			if err != nil {
 				_ = resp.Body.Close()
 				return nil, fmt.Errorf("%s %s: sign in: %w", req.Method, req.URL.Redacted(), err)

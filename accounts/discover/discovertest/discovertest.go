@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/discover"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 // Answer is what one address of the web answers, 404 for none.
@@ -84,7 +85,7 @@ func (w World) RoundTrip(r *http.Request) (*http.Response, error) {
 		h.Set("Location", a.Location)
 	}
 	if a.Status == http.StatusUnauthorized {
-		h.Set("WWW-Authenticate", "Basic")
+		h.Set(authchallenge.Header, "Basic")
 	}
 	return &http.Response{StatusCode: a.Status, Header: h, Body: io.NopCloser(strings.NewReader(a.Body)), Request: r}, nil
 }

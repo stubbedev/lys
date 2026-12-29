@@ -6,9 +6,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
-	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 // The example of RFC 7616 section 3.9.1, whose cnonce is the only thing
@@ -24,7 +25,7 @@ func TestADigestIsTheOneOfTheRFC(t *testing.T) {
 		"SHA-256": "753927fa0e85d155564e2e272a28d1802ca10daf4496794697cf8db5856cb6c1",
 		"MD5":     "8ca523f5e9506fed4657c9700eebdbec",
 	} {
-		asked, err := strongest(parseChallenges([]string{strings.Replace(header, "ALG", algorithm, 1)}))
+		asked, err := strongest(authchallenge.Parse([]string{strings.Replace(header, "ALG", algorithm, 1)}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +56,7 @@ func TestTheStrongestChallengeIsAnswered(t *testing.T) {
 		{"an unknown algorithm", []string{`Digest realm="r", nonce="5", algorithm=SHA-1`}, "", errDigest},
 		{"an unknown protection", []string{`Digest realm="r", nonce="6", qop="auth-int"`}, "", errDigest},
 	} {
-		got, err := strongest(parseChallenges(tc.headers))
+		got, err := strongest(authchallenge.Parse(tc.headers))
 		nonce := ""
 		if got != nil {
 			nonce = got.nonce
@@ -64,34 +65,6 @@ func TestTheStrongestChallengeIsAnswered(t *testing.T) {
 			t.Errorf("%s: the challenge %q, %v; want %q, %v", tc.name, nonce, err, tc.nonce, tc.err)
 		}
 	}
-}
-
-func TestChallengesAreParsed(t *testing.T) {
-	for in, want := range map[string][]challenge{
-		"":      nil,
-		"Basic": {{"Basic", map[string]string{}}},
-		`Basic realm="a, \"b\"" , Digest nonce = x,qop="auth"`: {
-			{"Basic", map[string]string{"realm": `a, "b"`}}, {"Digest", map[string]string{"nonce": "x", "qop": "auth"}},
-		},
-		`Digest realm="cut`: {{"Digest", map[string]string{"realm": "cut"}}},
-	} {
-		if got := parseChallenges([]string{in}); !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: %v, want %v", in, got, want)
-		}
-	}
-}
-
-func FuzzParseChallenges(f *testing.F) {
-	for _, s := range []string{`Basic realm="a"`, `Digest a=b, c="d\`, "=", `"`, ",,x=,="} {
-		f.Add(s)
-	}
-	f.Fuzz(func(t *testing.T, s string) {
-		for _, c := range parseChallenges([]string{s}) {
-			if c.scheme == "" || c.params == nil {
-				t.Fatalf("%q: %+v", s, c)
-			}
-		}
-	})
 }
 
 // A password goes to a server that asks for a digest once as Basic, over
