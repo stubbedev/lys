@@ -53,7 +53,10 @@ func (f files) search() tool.Tool {
 		if args.Limit < 0 {
 			return tool.Plan{}, errors.New("limit cannot be negative")
 		}
-		s := search{files: f, all: args.Ignored, names: args.Names || args.Pattern == "", limit: min(cmp.Or(args.Limit, defaultHits), maxHits)}
+		s := search{files: f, names: args.Names || args.Pattern == "", limit: min(cmp.Or(args.Limit, defaultHits), maxHits)}
+		if args.Ignored {
+			s.which = gitignore.All
+		}
 		if args.Files != "" {
 			if s.only = gitignore.Parse(args.Files); len(s.only) != 1 {
 				return tool.Plan{}, fmt.Errorf("files: %q is not a pattern of gitignore", args.Files)
@@ -84,7 +87,7 @@ type search struct {
 	files
 	pattern *regexp.Regexp
 	only    gitignore.Patterns
-	all     bool
+	which   gitignore.Which
 	names   bool
 	limit   int
 
@@ -109,10 +112,7 @@ func (s *search) run(ctx context.Context, path string) (string, error) {
 		err = s.file(path)
 	default:
 		s.root = path
-		var tree *gitignore.Tree
-		if tree, err = gitignore.Open(path); err == nil {
-			err = s.walk(ctx, tree, path)
-		}
+		err = gitignore.Walk(ctx, path, s.which, s.file, func(string) { s.unread++ })
 	}
 	if err != nil && !errors.Is(err, errEnough) {
 		return "", err
@@ -127,40 +127,6 @@ func (s *search) run(ctx context.Context, path string) (string, error) {
 		fmt.Fprintf(&s.out, "\n[%s could not be searched: too large, or not to be read.]", count(s.unread, "file"))
 	}
 	return s.out.String(), nil
-}
-
-func (s *search) walk(ctx context.Context, tree *gitignore.Tree, dir string) error {
-	if ctx.Err() != nil {
-		return context.Cause(ctx)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		s.unread++
-		return nil //nolint:nilerr // It is counted among what could not be searched.
-	}
-	for _, e := range entries {
-		path := filepath.Join(dir, e.Name())
-		if e.IsDir() {
-			if e.Name() == gitignore.Dir || !s.all && tree.Ignored(path, true) {
-				continue
-			}
-			below, err := tree.Below(path)
-			if err == nil {
-				err = s.walk(ctx, below, path)
-			}
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		if !e.Type().IsRegular() || !s.all && tree.Ignored(path, false) {
-			continue
-		}
-		if err := s.file(path); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *search) hit(text string) error {
