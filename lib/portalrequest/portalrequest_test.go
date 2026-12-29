@@ -39,7 +39,8 @@ type fakePortal struct {
 	leave, silent bool
 	hold          <-chan struct{}
 	asked         chan []any
-	answering     sync.WaitGroup
+	mu            sync.Mutex
+	answering     sync.WaitGroup // answers start and are waited for under mu
 }
 
 // heldRequest is a Request whose dialog stays up until it is closed.
@@ -53,7 +54,7 @@ func (r heldRequest) Close() *dbus.Error {
 func startPortal(t *testing.T, p *fakePortal) *fakePortal {
 	t.Helper()
 	p.t, p.conn, p.asked = t, dbustest.SessionConn(t), make(chan []any, 1)
-	t.Cleanup(p.answering.Wait)
+	t.Cleanup(p.answered)
 	if err := p.conn.Export(p, Path, "org.freedesktop.portal.Test"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +64,18 @@ func startPortal(t *testing.T, p *fakePortal) *fakePortal {
 	return p
 }
 
+// answered waits for every answer started. An Ask starts its own on the bus's
+// goroutine, which only the socket orders before the call's return.
+func (p *fakePortal) answered() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answering.Wait()
+}
+
 // stop gives up the portal's name before its connection closes, so the
 // next fake owns it at once.
 func (p *fakePortal) stop() {
-	p.answering.Wait()
+	p.answered()
 	if _, err := p.conn.ReleaseName(Name); err != nil {
 		p.t.Error(err)
 	}
@@ -97,6 +106,7 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 	if p.handle != "" {
 		handle = p.handle
 	}
+	p.mu.Lock()
 	p.answering.Go(func() {
 		switch {
 		case p.client != nil && !p.watched(handle):
@@ -112,6 +122,7 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 			}
 		}
 	})
+	p.mu.Unlock()
 	p.asked <- []any{what, token}
 	if p.hold != nil {
 		<-p.hold
