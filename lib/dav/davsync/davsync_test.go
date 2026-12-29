@@ -4,12 +4,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dav/davsync"
 	"github.com/stubbedev/lys/lib/dav/davtest"
@@ -73,79 +70,20 @@ func TestNoChangeIsLostOnAnyKindOfServer(t *testing.T) {
 	}
 }
 
-func engine(t *testing.T, r itemsync.Remote, store itemsync.Store) *itemsync.Engine {
-	t.Helper()
-	e, err := itemsync.New(itemsync.Config{
-		Remote: r, Store: store, Rules: itemsynctest.Rules{}, Events: itemsynctest.Quiet{}, NewID: itemsynctest.Counter("id"),
-		Now: func() time.Time { return time.Unix(0, 0) }, After: time.After, Retry: backoff.Exponential{Initial: 1, Max: 1},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return e
-}
-
 // What was sent when the connection broke is there once, whether the
 // server had done it or not.
 func TestAnAnswerThatIsLostSendsNothingTwice(t *testing.T) {
-	for name, fate := range map[string]davtest.Fate{"after": {Lose: true}, "before": {Drop: true}} {
-		t.Run(name, func(t *testing.T) {
-			s := davtest.Start(t, davtest.Behaviour{Rewrite: rewrite})
-			r, held := remote(t, s)
-			store := itemsynctest.NewStore()
-			e := engine(t, r, store)
-			var cut atomic.Pointer[string]
-			s.Decide(func(req *http.Request) davtest.Fate {
-				if method := cut.Load(); method != nil && req.Method == *method && cut.CompareAndSwap(method, nil) {
-					return fate
-				}
-				return davtest.Fate{}
-			})
-			steps := []struct {
-				method string
-				do     func(itemsync.ID, itemsync.Content) (itemsync.ID, error)
-				want   string
-			}{
-				{http.MethodPut, func(itemsync.ID, itemsync.Content) (itemsync.ID, error) {
-					return e.Create(t.Context(), itemsynctest.Fields{"title": "one"}.Content())
-				}, "title=one"},
-				{http.MethodPut, func(id itemsync.ID, now itemsync.Content) (itemsync.ID, error) {
-					return e.Edit(t.Context(), id, now, itemsynctest.ParseFields(now).With("title", "two").Content())
-				}, "title=two"},
-				{http.MethodDelete, func(id itemsync.ID, now itemsync.Content) (itemsync.ID, error) {
-					return id, e.Delete(t.Context(), id, now)
-				}, ""},
+	itemsynctest.LostAnswers(t, func(t *testing.T) (itemsynctest.World, func(itemsynctest.Write, bool)) {
+		s := davtest.Start(t, davtest.Behaviour{Rewrite: rewrite})
+		r, held := remote(t, s)
+		return itemsynctest.World{Store: itemsynctest.NewStore(), Remote: r, Server: other{held}}, func(on itemsynctest.Write, done bool) {
+			method := http.MethodPut
+			if on == itemsynctest.Deletion {
+				method = http.MethodDelete
 			}
-			var id itemsync.ID
-			for _, step := range steps {
-				records, err := itemsynctest.Records(t.Context(), store)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var now itemsync.Content
-				if known, ok := records[id]; ok {
-					now = *known.Shown()
-				}
-				if id, err = step.do(id, now); err != nil {
-					t.Fatal(err)
-				}
-				cut.Store(&step.method)
-				if err := e.Sync(t.Context()); err == nil {
-					t.Fatal("a sync whose connection broke succeeded")
-				}
-				if err := errors.Join(e.Retry(t.Context()), e.Sync(t.Context())); err != nil {
-					t.Fatal(err)
-				}
-				items := held.Items()
-				if step.want == "" && len(items) == 0 {
-					continue
-				}
-				if len(items) != 1 || !strings.Contains(items[string(id)+".ics"], step.want) {
-					t.Fatalf("the server holds %q, want %q once", items, step.want)
-				}
-			}
-		})
-	}
+			s.Decide(davtest.Once(func(r *http.Request) bool { return r.Method == method }, davtest.Fate{Lose: done, Drop: !done}))
+		}
+	})
 }
 
 func TestWhatTheServerSaysTellsWhetherToTryAgain(t *testing.T) {
@@ -204,7 +142,7 @@ func TestAnUnchangedCTagListsNothing(t *testing.T) {
 	s := davtest.Start(t, davtest.Behaviour{NoSync: true})
 	r, held := remote(t, s)
 	held.Put("a.ics", "title=a\n")
-	e := engine(t, r, itemsynctest.NewStore())
+	e := itemsynctest.Engine(t, r, itemsynctest.NewStore())
 	s.Requests()
 	for _, want := range []int{3, 1, 1} {
 		if err := e.Sync(t.Context()); err != nil {
@@ -225,7 +163,7 @@ func TestADeletionIsNoticedAfterAListingThatWasCutShort(t *testing.T) {
 		held.Put(name+".ics", "title="+name+"\n")
 	}
 	store := itemsynctest.NewStore()
-	e := engine(t, r, store)
+	e := itemsynctest.Engine(t, r, store)
 	if err := e.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}

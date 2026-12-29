@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/contentline"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/restsync"
 )
 
 // Remote is a collection on a DAV server. It implements itemsync.Remote.
@@ -129,24 +129,21 @@ func (r *Remote) one(ctx context.Context, href dav.Href) (*itemsync.Item, error)
 func (r *Remote) Create(ctx context.Context, name itemsync.Name, c itemsync.Content) (itemsync.Item, error) {
 	item := dav.Item{Href: r.href(name), ContentType: r.kind.UploadType(), Data: contentline.Sent(c.Data)}
 	etag, err := r.client.Create(ctx, r.col.URL, item)
-	if errors.Is(err, dav.ErrNotFound) {
-		return itemsync.Item{}, fmt.Errorf("%w: the collection is gone: %w", itemsync.ErrRefused, err)
-	}
-	return r.written(ctx, item, etag, err)
+	return r.written(ctx, item, etag, restsync.Created(err))
 }
 
 // Replace implements itemsync.Remote.
 func (r *Remote) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
 	item := dav.Item{Href: dav.Href(at.Ref), ETag: dav.ETag(at.ETag), ContentType: r.kind.UploadType(), Data: contentline.Sent(c.Data)}
 	etag, err := r.client.Replace(ctx, r.col.URL, item)
-	return r.written(ctx, item, etag, err)
+	return r.written(ctx, item, etag, restsync.Meaning(err))
 }
 
 // written is what the server holds once item was sent and it answered
-// with etag or err.
+// with etag, or failed with err.
 func (r *Remote) written(ctx context.Context, item dav.Item, etag dav.ETag, err error) (itemsync.Item, error) {
 	if err != nil {
-		return itemsync.Item{}, meaning(err)
+		return itemsync.Item{}, err
 	}
 	if etag != "" {
 		return r.item(item.Href, etag, string(item.Data)), nil
@@ -163,30 +160,5 @@ func (r *Remote) written(ctx context.Context, item dav.Item, etag dav.ETag, err 
 
 // Delete implements itemsync.Remote.
 func (r *Remote) Delete(ctx context.Context, at itemsync.Stamp) error {
-	return meaning(r.client.Delete(ctx, r.col.URL, dav.Stamp{Href: dav.Href(at.Ref), ETag: dav.ETag(at.ETag)}))
-}
-
-// meaning is err as itemsync knows it. A status that sending the same
-// again would not change is a refusal, unless the server says when to try
-// again: Google answers 403 to too many requests. Others, a sign-in that
-// ended among them, are not the item's fault.
-func meaning(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, dav.ErrChanged):
-		return fmt.Errorf("%w: %w", itemsync.ErrConflict, err)
-	case errors.Is(err, dav.ErrNotFound):
-		return fmt.Errorf("%w: %w", itemsync.ErrGone, err)
-	}
-	refused, ok := errors.AsType[*dav.StatusError](err)
-	if !ok || refused.Wait > 0 {
-		return err
-	}
-	switch refused.Code {
-	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusRequestEntityTooLarge,
-		http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity, http.StatusInsufficientStorage:
-		return fmt.Errorf("%w: %w", itemsync.ErrRefused, err)
-	}
-	return err
+	return restsync.Meaning(r.client.Delete(ctx, r.col.URL, dav.Stamp{Href: dav.Href(at.Ref), ETag: dav.ETag(at.ETag)}))
 }
