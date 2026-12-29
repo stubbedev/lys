@@ -1373,27 +1373,52 @@ func TestTheFilesOfAHomeFolderAreNotKept(t *testing.T) {
 	})
 }
 
+// keptFiles is how many files are kept.
+func (h *harness) keptFiles() (n int) {
+	_ = filepath.WalkDir(filepath.Join(h.dir, "kept"), func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
 func TestADeletedSessionLeavesNoFiles(t *testing.T) {
 	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
 		h.put(map[string]string{"a": "1"})
 		h.ask("one")
-		count := func() (n int) {
-			_ = filepath.WalkDir(filepath.Join(h.dir, "kept"), func(_ string, d os.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					n++
-				}
-				return nil
-			})
-			return n
-		}
-		if n := count(); n != 2 {
+		if n := h.keptFiles(); n != 2 {
 			t.Errorf("%d files are kept, want the file and the list", n)
 		}
 		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
 			t.Fatal(err)
 		}
 		h.turns.Wait()
-		if n := count(); n != 0 {
+		if n := h.keptFiles(); n != 0 {
+			t.Errorf("%d files are kept", n)
+		}
+	})
+}
+
+// TestADeletionDuringATidyLeavesNoFiles deletes a session while its files are
+// measured, which ends after it.
+func TestADeletionDuringATidyLeavesNoFiles(t *testing.T) {
+	with(t, modeltest.New(modeltest.Say("one")), nil, func(t *testing.T, h *harness) {
+		h.put(map[string]string{"a": "1"})
+		h.ask("one")
+		h.turns.Wait()
+		workspace := h.view().Session.Workspace
+		h.tidying.Lock()
+		if _, err := h.DeleteSession(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		h.mu.Lock()
+		h.kept.bytes[workspace] = 1
+		h.mu.Unlock()
+		h.tidying.Unlock()
+		h.turns.Wait()
+		if n := h.keptFiles(); n != 0 {
 			t.Errorf("%d files are kept", n)
 		}
 	})

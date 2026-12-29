@@ -322,7 +322,7 @@ func (t *turn) goOn(ctx context.Context) error {
 	if err != nil || !gone {
 		return err
 	}
-	t.s.loosen(t.workspace.ID)
+	t.s.tidyLater(t.workspace.ID)
 	undo := t.session().Undo
 	for undo != 0 {
 		latest, err := t.s.deps.Store.Rewind(ctx, t.id, undo)

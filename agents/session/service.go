@@ -366,7 +366,7 @@ func (s *Service) DeleteSession(ctx context.Context, id agentsapi.SessionID) (ag
 		l.mu.Unlock()
 		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)), os.RemoveAll(l.scratch()))
 	}
-	s.loosen(stored.Workspace)
+	s.tidyLater(stored.Workspace)
 	return agentsapi.None{}, errors.Join(errs...)
 }
 

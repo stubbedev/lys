@@ -62,35 +62,32 @@ func (s *Service) checkpointed(id agentsapi.WorkspaceID) {
 	}
 }
 
-// loosen has the files of a workspace deleted that nothing names any more.
-func (s *Service) loosen(id agentsapi.WorkspaceID) {
-	s.mu.Lock()
-	delete(s.kept.bytes, id)
-	s.mu.Unlock()
-	s.tidyLater()
-}
-
-// tidyLater tidies beside what goes on.
-func (s *Service) tidyLater() {
+// tidyLater tidies beside what goes on, and measures loose anew.
+func (s *Service) tidyLater(loose ...agentsapi.WorkspaceID) {
 	if !s.starts() {
 		return
 	}
 	go func() {
 		defer s.turns.Done()
-		if err := s.tidy(s.ctx); err != nil && s.ctx.Err() == nil {
+		if err := s.tidy(s.ctx, loose...); err != nil && s.ctx.Err() == nil {
 			s.deps.Logf("agents: %v", err)
 		}
 	}()
 }
 
 // tidy holds what is kept to its bounds: how many of a project, for how long
-// without it, and how much of all.
-func (s *Service) tidy(ctx context.Context) error {
+// without it, and how much of all. The workspaces in loose may hold files that
+// nothing names. They are marked only here, as a tidy that was going on would
+// mark them as measured again.
+func (s *Service) tidy(ctx context.Context, loose ...agentsapi.WorkspaceID) error {
 	s.tidying.Lock()
 	defer s.tidying.Unlock()
 	s.mu.Lock()
 	s.kept.tidied = s.now()
 	clear(s.kept.added)
+	for _, id := range loose {
+		delete(s.kept.bytes, id)
+	}
 	s.mu.Unlock()
 	places, err := s.deps.Store.Places(ctx)
 	if err != nil {
