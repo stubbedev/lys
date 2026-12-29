@@ -11,11 +11,17 @@ Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/l
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  desktop-file-utils
+Requires:       hicolor-icon-theme
 Requires:       lys-accounts = %{version}
 Recommends:     ca-certificates
+Recommends:     vulkan-loader
+Recommends:     mesa-vulkan-drivers
+Suggests:       lys-calendar
+Suggests:       lys-mail
 
 %description
-lys-contacts keeps the contacts of a lys session and serves them on the session bus as dev.stubbe.lys.Contacts1: an address book of its own, folders of .vcf files and the address books of the accounts on CardDAV servers. It works without the network and syncs once there is one. Cards of one person show as one, and Mail, Calendar and the launcher name and complete people by them.
+lys-contacts keeps the contacts of a lys session and serves them on the session bus as dev.stubbe.lys.Contacts1: an address book of its own, folders of .vcf files and the address books of the accounts on CardDAV servers. It works without the network and syncs once there is one. Cards of one person show as one, and Mail, Calendar and the launcher name and complete people by them. lys-contacts-client is their window: people found as one types, read and changed in place, in groups, imported and exported.
 
 %prep
 %setup -q -n lys-contacts-%{version}-%{_arch}-linux
@@ -26,12 +32,26 @@ lys-contacts keeps the contacts of a lys session and serves them on the session 
 install -D -m 0755 lys-contacts %{buildroot}%{_bindir}/lys-contacts
 install -D -m 0644 lys-contacts.service %{buildroot}%{_userunitdir}/lys-contacts.service
 install -D -m 0644 dev.stubbe.lys.Contacts1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Contacts1.service
+install -D -m 0755 lys-contacts-client %{buildroot}%{_bindir}/lys-contacts-client
+install -D -m 0644 dev.stubbe.lys.contacts.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.contacts.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.contacts.desktop
+install -D -m 0644 lys-contacts-client.service %{buildroot}%{_userunitdir}/lys-contacts-client.service
+install -D -m 0644 dev.stubbe.lys.ContactsClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
+install -D -m 0644 lys-contacts-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-contacts-client.svg
+install -d %{buildroot}%{_datadir}/lys-contacts-client/icons/hicolor/scalable/actions
+install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-contacts-client/icons/hicolor/scalable/actions/
 
 %files
 %license LICENSE copyright
 %{_bindir}/lys-contacts
 %{_userunitdir}/lys-contacts.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.Contacts1.service
+%{_bindir}/lys-contacts-client
+%{_datadir}/applications/dev.stubbe.lys.contacts.desktop
+%{_userunitdir}/lys-contacts-client.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
+%{_datadir}/icons/hicolor/scalable/apps/lys-contacts-client.svg
+%{_datadir}/lys-contacts-client
 
 %changelog
 * @DATE@ @MAINTAINER@ - @VERSION@-1

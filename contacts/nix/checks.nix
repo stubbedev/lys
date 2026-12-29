@@ -49,12 +49,22 @@
       if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-contacts.service; then echo 'lys-contacts.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
       grep -qxF 'Exec=${pkg}/bin/lys-contacts' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service
       grep -qxF 'SystemdService=lys-contacts.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service
+      test -x ${pkg}/bin/lys-contacts-client
+      grep -qxF 'Exec=${pkg}/bin/lys-contacts-client --service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
+      grep -qxF 'SystemdService=lys-contacts-client.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
+      grep -qxF 'ExecStart=${pkg}/bin/lys-contacts-client --service' ${pkg}/lib/systemd/user/lys-contacts-client.service
+      if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-contacts-client.service; then echo 'lys-contacts-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
+      grep -qxF 'Exec=lys-contacts-client %F' ${pkg}/share/applications/dev.stubbe.lys.contacts.desktop
+      test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-contacts-client.svg
+      grep -qxF 'MimeType=text/vcard;' ${pkg}/share/applications/dev.stubbe.lys.contacts.desktop
       touch $out
     '';
 
     checks.hm-module = pkgs.runCommand "lys-contacts-hm-module" {} ''
       ${fail (home.xdg.dataFile."dbus-1/services/dev.stubbe.lys.Contacts1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service") "the activation file is not the package's"}
       ${fail (home.xdg.configFile."systemd/user/lys-contacts.service".source != "${pkg}/lib/systemd/user/lys-contacts.service") "the unit is not the package's"}
+      ${fail (home.xdg.dataFile."dbus-1/services/dev.stubbe.lys.ContactsClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.ContactsClient1.service") "the window's activation file is not the package's"}
+      ${fail (home.xdg.configFile."systemd/user/lys-contacts-client.service".source != "${pkg}/lib/systemd/user/lys-contacts-client.service") "the window's unit is not the package's"}
       ${fail (!lib.elem pkg home.home.packages) "lys-contacts is not in the profile, where lys-accounts looks for it"}
       ${fail (!home.services.lys-accounts.enable) "lys-contacts does not bring lys-accounts"}
       touch $out

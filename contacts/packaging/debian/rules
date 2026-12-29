@@ -17,3 +17,12 @@ override_dh_auto_install:
 	install -D -m 0755 lys-contacts debian/lys-contacts/usr/bin/lys-contacts
 	install -D -m 0644 lys-contacts.service debian/lys-contacts/usr/lib/systemd/user/lys-contacts.service
 	install -D -m 0644 dev.stubbe.lys.Contacts1.service debian/lys-contacts/usr/share/dbus-1/services/dev.stubbe.lys.Contacts1.service
+
+	install -D -m 0755 lys-contacts-client debian/lys-contacts/usr/bin/lys-contacts-client
+	install -D -m 0644 dev.stubbe.lys.contacts.desktop debian/lys-contacts/usr/share/applications/dev.stubbe.lys.contacts.desktop
+	desktop-file-validate debian/lys-contacts/usr/share/applications/dev.stubbe.lys.contacts.desktop
+	install -D -m 0644 lys-contacts-client.service debian/lys-contacts/usr/lib/systemd/user/lys-contacts-client.service
+	install -D -m 0644 dev.stubbe.lys.ContactsClient1.service debian/lys-contacts/usr/share/dbus-1/services/dev.stubbe.lys.ContactsClient1.service
+	install -D -m 0644 lys-contacts-client.svg debian/lys-contacts/usr/share/icons/hicolor/scalable/apps/lys-contacts-client.svg
+	install -d debian/lys-contacts/usr/share/lys-contacts-client/icons/hicolor/scalable/actions
+	install -m 0644 icons/hicolor/scalable/actions/*.svg debian/lys-contacts/usr/share/lys-contacts-client/icons/hicolor/scalable/actions/
