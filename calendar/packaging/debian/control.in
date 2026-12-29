@@ -3,7 +3,8 @@ Section: utils
 Priority: optional
 Maintainer: @MAINTAINER@
 Build-Depends:
- debhelper-compat (= 13)
+ debhelper-compat (= 13),
+ desktop-file-utils
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/stubbedev/lys/tree/main/calendar
@@ -14,11 +15,14 @@ Package: lys-calendar
 Architecture: amd64 arm64
 Depends:
  ${misc:Depends},
+ hicolor-icon-theme,
  lys-accounts (= @VERSION@),
  tzdata
 Recommends:
  ca-certificates,
- dbus-user-session
+ dbus-user-session,
+ libvulkan1,
+ mesa-vulkan-drivers
 Suggests:
  lys-mail
 Description: calendars, todos and reminders of the lys desktop
@@ -27,4 +31,5 @@ Description: calendars, todos and reminders of the lys desktop
  its own, folders of .ics files, calendars on the web and those of the
  accounts on CalDAV servers. It works without the network, syncs once there
  is one, reminds in notifications and sends and answers invitations through
- Mail.
+ Mail. lys-calendar-client is their window: days, weeks, months, the year
+ and the todos, changed in place, printed, imported and exported.

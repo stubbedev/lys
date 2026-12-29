@@ -15,5 +15,6 @@ in {
     environment.systemPackages = [cfg.package];
     services.dbus.packages = [cfg.package];
     systemd.packages = [cfg.package];
+    xdg.mime.defaultApplications = lib.genAttrs ["text/calendar" "x-scheme-handler/webcal"] (_: lib.mkDefault "dev.stubbe.lys.calendar.desktop");
   };
 }

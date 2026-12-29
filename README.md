@@ -29,7 +29,7 @@
 | [`files/`](files) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
 | [`ctl/`](ctl) | Command line of the desktop, for terminals and scripts | `lysctl` |
 | [`accounts/`](accounts) | The accounts of Mail, the calendars, the contacts and the todos: their file, passwords, sign-ins and server discovery, serving Accounts1 | `lys-accounts` |
-| [`calendar/`](calendar) | The events, todos and reminders: their store, sync, invitations and reminders, serving Calendar1 | `lys-calendar` |
+| [`calendar/`](calendar) | The events, todos and reminders: their store, sync, invitations and reminders, serving Calendar1, and the Calendar window | `lys-calendar`, `lys-calendar-client` |
 | [`agents/`](agents) | Coding agents: the service that owns their sessions, models and tools, and a client for scripts | `lys-agents` |
 | [`mail/`](mail) | Mail service (IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |
 | [`polkit/`](polkit) | Polkit authentication agent | `lys-polkit` |

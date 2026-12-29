@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Lys Calendar
+GenericName=Calendar
+Comment=See and plan your events and todos
+Exec=lys-calendar-client %U
+Icon=lys-calendar-client
+Terminal=false
+Categories=Office;Calendar;
+MimeType=text/calendar;x-scheme-handler/webcal;
+Keywords=calendar;event;appointment;todo;task;reminder;lys;
+StartupNotify=true
+StartupWMClass=dev.stubbe.lys.calendar

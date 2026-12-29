@@ -1,0 +1,53 @@
+# See and plan your days
+
+Open **Calendar** from the launcher, or run `lys-calendar-client`. It reopens on
+the view you left.
+
+Press **?** in the window for its list of keys.
+
+## Move around
+
+- **Switch the view:** **1** to **7** are the day, the work week, the week, the
+  month, the year, the agenda and the todos.
+- **Move in time:** **T** is today, **Ctrl+Page Up** and **Ctrl+Page Down** page, and two
+  fingers sideways do the same. The title opens a calendar to pick a day from.
+- **Find something:** **Ctrl+F** searches events and todos. The arrows go through
+  what was found, and **Enter** opens it on its day.
+- **Show and hide calendars:** the boxes in the sidebar. **F9** hides the sidebar.
+
+## Write an event
+
+Press **Ctrl+N**, double-click a free hour, or drag over the hours it takes. Type
+it in words: `Lunch with Ana friday 12:30 at Noma` sets the day, the time and the
+place as you type. **Enter** adds it, **Escape** gives it up.
+
+Click an event to change it where it is. What you change is saved as you leave
+the popover, and **Escape** leaves it as it was. **More…** has every field. Drag
+an event to move it, and its edge to make it longer.
+
+An event that repeats asks once which times you mean, and one with guests
+whether to tell them. **Ctrl+Z** takes back any change.
+
+## Invite people
+
+Type names or addresses under **People**. Their free and busy times show beside
+yours in the day, and **Find a Time** offers the first three that suit everyone.
+
+An invitation you have not answered shows who asks, with **Accept**, **Maybe** and
+**Decline**. **Join** opens the call of an event, and stands out from ten minutes
+before it starts.
+
+## Keep todos
+
+A todo with a day shows on it; click its circle when it is done. In the todos view,
+drag a row to reorder it or onto a day to plan it, and press **Tab** to put it
+under the one above.
+
+## Files, mail and paper
+
+- **Import:** open or drop an `.ics` file, or press **Ctrl+O**. Dropped on a
+  calendar in the sidebar, it goes into that one.
+- **Export:** **Ctrl+E** saves a calendar as an `.ics` file.
+- **Drop a person, a mail or text** on an hour to begin an event with them there.
+- **Follow a calendar on the web:** open its `webcal:` address.
+- **Print:** **Ctrl+P** prints the day, week or month on show.

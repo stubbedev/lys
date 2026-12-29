@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.stubbe.lys.CalendarClient1
+Exec=/usr/bin/lys-calendar-client --service
+SystemdService=lys-calendar-client.service

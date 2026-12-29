@@ -72,3 +72,14 @@ that an undo takes it back, and waits while there is no network.
 
 `EntriesChanged`, `CalendarsChanged`, `RemindersDue` and `RemindersSettled` are its
 signals. Its errors are under `dev.stubbe.lys.Calendar1.Error`.
+
+`dev.stubbe.lys.CalendarClient1` at `/dev/stubbe/lys/CalendarClient`, started by
+D-Bus activation, is the window's:
+
+| Methods | |
+| --- | --- |
+| `OpenDay` | shows the day of a moment, today for none |
+| `OpenEvent`, `OpenTodo` | show an event or a todo, open; `NoSuchEntry` where there is none |
+| `NewEvent` | begins an event from words, a time and people, for the user to add |
+
+Each takes an activation token last, or an empty string.

@@ -95,6 +95,12 @@ var icons = []icon{
 	{part: "mail", app: "mail/resources/lys-mail-client.svg", glyph: `
   <path d="M 64 72 H 192 A 16 16 0 0 1 206 82 L 128 134 L 50 82 A 16 16 0 0 1 64 72 Z" {fill}/>
   <path d="M 48 104 L 128 156 L 208 104 V 172 A 16 16 0 0 1 192 188 H 64 A 16 16 0 0 1 48 172 Z" {fill}/>`},
+	{part: "calendar", app: "calendar/resources/lys-calendar-client.svg", glyph: `
+  <path d="M 92 52 V 84" {line}/>
+  <path d="M 164 52 V 84" {line}/>
+  <rect x="56" y="70" width="144" height="128" rx="18" {fill}/>
+  <rect x="76" y="106" width="104" height="18" rx="6" {cut}/>
+  <rect x="132" y="142" width="36" height="36" rx="8" {cut}/>`},
 	{part: "polkit", glyph: `
   <path d="M 128 54 L 192 78 V 126 C 192 162 166 190 128 206 C 90 190 64 162 64 126 V 78 Z" {fill}/>
   <path d="M 98 128 L 120 150 L 160 108" {cutline}/>`},

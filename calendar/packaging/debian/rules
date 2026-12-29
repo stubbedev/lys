@@ -17,3 +17,12 @@ override_dh_auto_install:
 	install -D -m 0755 lys-calendar debian/lys-calendar/usr/bin/lys-calendar
 	install -D -m 0644 lys-calendar.service debian/lys-calendar/usr/lib/systemd/user/lys-calendar.service
 	install -D -m 0644 dev.stubbe.lys.Calendar1.service debian/lys-calendar/usr/share/dbus-1/services/dev.stubbe.lys.Calendar1.service
+
+	install -D -m 0755 lys-calendar-client debian/lys-calendar/usr/bin/lys-calendar-client
+	install -D -m 0644 dev.stubbe.lys.calendar.desktop debian/lys-calendar/usr/share/applications/dev.stubbe.lys.calendar.desktop
+	desktop-file-validate debian/lys-calendar/usr/share/applications/dev.stubbe.lys.calendar.desktop
+	install -D -m 0644 lys-calendar-client.service debian/lys-calendar/usr/lib/systemd/user/lys-calendar-client.service
+	install -D -m 0644 dev.stubbe.lys.CalendarClient1.service debian/lys-calendar/usr/share/dbus-1/services/dev.stubbe.lys.CalendarClient1.service
+	install -D -m 0644 lys-calendar-client.svg debian/lys-calendar/usr/share/icons/hicolor/scalable/apps/lys-calendar-client.svg
+	install -d debian/lys-calendar/usr/share/lys-calendar-client/icons/hicolor/scalable/actions
+	install -m 0644 icons/hicolor/scalable/actions/*.svg debian/lys-calendar/usr/share/lys-calendar-client/icons/hicolor/scalable/actions/

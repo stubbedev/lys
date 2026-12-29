@@ -261,6 +261,12 @@ const sections = [
     blurb: 'calendars, todos and reminders',
     sidebar: [
       {
+        text: 'Use it',
+        items: [
+          { text: 'See and plan your days', link: '/window' },
+        ],
+      },
+      {
         text: 'Internals',
         collapsed: true,
         items: [

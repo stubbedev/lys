@@ -72,6 +72,7 @@ go install github.com/stubbedev/lys/power/cmd/lys-power@latest
 go install github.com/stubbedev/lys/secrets/cmd/lys-secrets@latest
 go install github.com/stubbedev/lys/accounts/cmd/lys-accounts@latest
 go install github.com/stubbedev/lys/calendar/cmd/lys-calendar@latest
+go install github.com/stubbedev/lys/calendar/cmd/lys-calendar-client@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agentd@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agent@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail@latest

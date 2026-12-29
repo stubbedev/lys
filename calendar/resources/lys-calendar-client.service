@@ -1,0 +1,12 @@
+[Unit]
+Description=lys-calendar-client, the Calendar window, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/calendar
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.CalendarClient1
+ExecStart=/usr/bin/lys-calendar-client --service
+SyslogIdentifier=lys-calendar-client
+Slice=app.slice

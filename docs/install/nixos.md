@@ -41,7 +41,8 @@ On NixOS, `programs.lys.enable` gives:
 - lys-power managing the battery's charge limit and the power profile;
 - lys-secrets as the Secret Service, unlocked when you log in;
 - lys-accounts with the accounts, started on first use;
-- lys-calendar with the calendars, todos and reminders, started on first use;
+- lys-calendar with the calendars, todos and reminders, started on first use,
+  and lys-calendar-client for `.ics` files and `webcal:` addresses;
 - lys-mail as the mail service, with lys-mail-client as the `mailto:` handler;
 - lys-splash in the systemd initrd, with a silent console.
 

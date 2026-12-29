@@ -144,3 +144,6 @@ const (
 
 // MailtoLink is the type by which an app says that it opens mailto: links.
 const MailtoLink = "x-scheme-handler/mailto"
+
+// WebcalLink is the type by which an app says that it opens webcal: links.
+const WebcalLink = "x-scheme-handler/webcal"
