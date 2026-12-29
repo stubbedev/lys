@@ -35,3 +35,15 @@ agents-mcp-call =
     { $arguments }
 agents-mcp-resources = De bronnen van { $server } tonen
 agents-mcp-read = { $uri } van { $server } lezen
+agents-memory-read = De notitie { $id } lezen
+agents-memory-search = In de notities zoeken naar { $query }
+agents-memory-list = De notities tonen
+agents-memory-delete = De notitie { $id } verwijderen
+agents-memory-save =
+    Een notitie bewaren voor latere sessies in dit project:
+    { $title }
+    { $content }
+agents-memory-save-global =
+    Een notitie bewaren voor latere sessies in elk project:
+    { $title }
+    { $content }

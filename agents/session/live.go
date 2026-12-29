@@ -579,7 +579,7 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 	if setup != nil {
 		return *tools, *setup, nil
 	}
-	system, err := l.s.deps.Instructions(l.workspace.Root)
+	system, err := l.s.deps.Instructions(ctx, l.workspace.Root, l.trusted.Load())
 	if err != nil {
 		return tool.Set{}, store.Setup{}, err
 	}

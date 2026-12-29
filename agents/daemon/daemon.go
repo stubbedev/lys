@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/agents/tool/lsp"
 	"github.com/stubbedev/lys/agents/tool/mcpserver"
+	"github.com/stubbedev/lys/agents/tool/memory"
 	"github.com/stubbedev/lys/agents/tool/shell"
 	"github.com/stubbedev/lys/agents/tool/web"
 	"github.com/stubbedev/lys/desktop/config"
@@ -50,9 +51,9 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session. Those of skills and subagents join
 // them here.
-func Kits(env xdg.Env) tool.Kit {
+func Kits(env xdg.Env, notes memory.Store) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport), memory.Kit(notes, time.Now, newID), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -84,9 +85,9 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 	service, err := session.Open(ctx, session.Deps{
 		Store:        stored,
 		Models:       models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:          Kits(env),
+		Kit:          Kits(env, stored),
 		Judge:        approval.NewJudge(func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, env, logger{logf}),
-		Instructions: instructions(env),
+		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
 		Environ:      environ(),
 		Now:          time.Now,
@@ -116,10 +117,18 @@ const idLength = 16
 
 func newID() string { return strings.ToLower(rand.Text()[:idLength]) }
 
-func instructions(env xdg.Env) func(root string) ([]string, error) {
-	return func(root string) ([]string, error) {
+func instructions(env xdg.Env, notes memory.Store) func(ctx context.Context, root string, trusted bool) ([]string, error) {
+	return func(ctx context.Context, root string, trusted bool) ([]string, error) {
 		home, _ := env.Home()
-		return prompt.System(prompt.Facts{Root: root, Home: home, Now: time.Now(), OS: runtime.GOOS, Shell: posixsh.Path})
+		system, err := prompt.System(prompt.Facts{Root: root, Home: home, Now: time.Now(), OS: runtime.GOOS, Shell: posixsh.Path})
+		if err != nil {
+			return nil, err
+		}
+		index, err := memory.Index(ctx, notes, root, trusted)
+		if index != "" {
+			system = append(system, index)
+		}
+		return system, err
 	}
 }
 

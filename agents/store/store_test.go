@@ -452,6 +452,8 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO parts SELECT id, 0, '{}' FROM messages;
 		INSERT INTO deltas SELECT id, 0, 0, 'x' FROM messages WHERE id % 50 = 0;
 		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
+		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+		INSERT INTO memories (id, scope, category, title, content, pinned, updated, uses) SELECT 'm' || i, 'p' || (i % 20), 'user', 'title ' || i, 'x', i % 50 = 0, i, i % 7 FROM n;
 		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
 			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
@@ -466,6 +468,12 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	}{
 		"workspace open":        {workspaceOpenSQL, []any{"a", "/a", 1}, nil},
 		"workspace trust":       {workspaceTrustSQL, []any{1, "w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
+		"memory set":            {memorySetSQL, []any{"x", "p1", "user", "t", "c", 0, 1}, nil},
+		"memory use":            {memoryUseSQL, []any{"m1", "p1"}, []string{"SEARCH memories USING INDEX memories_by_id (id=?)"}},
+		"memory delete":         {memoryDeleteSQL, []any{"m1", "p1"}, []string{"SEARCH memories USING INDEX memories_by_id (id=?)"}},
+		"memories":              {memoriesSQL, []any{"p1", 500}, []string{"SEARCH m USING INDEX memories_by_updated (scope=?)"}},
+		"memories find":         {memoriesFindSQL, []any{`"title"`, "p1", 8}, nil},
+		"memories trim":         {memoriesTrimSQL, []any{"p1", "m1", 500}, nil},
 		"consent set":           {consentSetSQL, []any{"w1", "a", "b"}, nil},
 		"consent":               {consentSQL, []any{"w1", "a"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=? AND what=?)"}},
 		"consents of":           {consentsOfSQL, []any{"w1"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=?)"}},
@@ -560,6 +568,68 @@ func TestPromptsWaitUntilTheyAreSaid(t *testing.T) {
 		t.Error(err)
 	}
 	wait()
+}
+
+func TestMemoriesAreOfTheirScope(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	at := time.UnixMilli(1000).UTC()
+	set := func(m Memory) string {
+		t.Helper()
+		m.Updated = at
+		at = at.Add(time.Second)
+		return must(s.SetMemory(ctx, m))(t)
+	}
+	set(Memory{ID: "g", Category: "user", Title: "Likes tabs", Content: "always"})
+	set(Memory{ID: "a", Scope: "a", Category: "project", Title: "Builds", Content: "with just and nix"})
+	set(Memory{ID: "b", Scope: "b", Category: "project", Title: "Builds", Content: "with make"})
+	if id := set(Memory{ID: "c", Scope: "a", Category: "feedback", Title: "Builds", Content: "with nix alone", Pinned: true}); id != "a" {
+		t.Errorf("the same title is %s", id)
+	}
+	if m := must(s.UseMemory(ctx, "a", "a"))(t); m.Content != "with nix alone" || !m.Pinned || m.Category != "feedback" {
+		t.Errorf("it holds %+v", m)
+	}
+	for _, id := range []string{"b", "none"} {
+		if m, err := s.UseMemory(ctx, id, "a"); err == nil {
+			t.Errorf("another project reads %+v", m)
+		}
+		if _, err := s.DeleteMemory(ctx, id, "a"); err == nil {
+			t.Errorf("another project deletes %s", id)
+		}
+	}
+	for query, want := range map[string]int{"nix": 1, "just": 0, "with": 1, "TABS": 1, `"`: 0} {
+		if found := must(s.FindMemories(ctx, "a", query, 8))(t); len(found) != want {
+			t.Errorf("%s finds %+v", query, found)
+		}
+	}
+	if _, err := s.FindMemories(ctx, "a", " ", 8); err == nil {
+		t.Error("an empty search finds something")
+	}
+	if title := must(s.DeleteMemory(ctx, "a", "a"))(t); title != "Builds" {
+		t.Errorf("%s was deleted", title)
+	}
+	if found := must(s.FindMemories(ctx, "a", "nix", 8))(t); len(found) > 0 {
+		t.Errorf("what was deleted is found: %+v", found)
+	}
+}
+
+func TestTheLeastUsedMemoriesGoFirst(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	set := func(i int, pinned bool) {
+		t.Helper()
+		must(s.SetMemory(ctx, Memory{ID: fmt.Sprint("m", i), Title: strconv.Itoa(i), Updated: time.UnixMilli(int64(i)), Pinned: pinned}))(t)
+	}
+	for i := range MaxMemories {
+		set(i, i == 0)
+	}
+	must(s.UseMemory(ctx, "m1", ""))(t)
+	set(MaxMemories, false)
+	held := must(s.Memories(ctx, ""))(t)
+	if len(held) != MaxMemories || held[0].ID != "m0" || held[1].ID != fmt.Sprint("m", MaxMemories) || held[len(held)-1].ID != "m1" {
+		t.Errorf("%d are held, %s first and %s last", len(held), held[0].ID, held[len(held)-1].ID)
+	}
+	if slices.ContainsFunc(held, func(m Memory) bool { return m.ID == "m2" }) {
+		t.Error("the least used is held")
+	}
 }
 
 func TestConsentIsForAWorkspaceAndADigest(t *testing.T) {

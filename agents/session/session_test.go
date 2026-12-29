@@ -124,8 +124,10 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 			h.host = place.Host
 			return tool.Set{Tools: slices.Clone(h.tools)}, nil
 		},
-		Instructions: func(root string) ([]string, error) { return []string{"work in " + filepath.Base(root)}, nil },
-		Scratch:      filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
+		Instructions: func(_ context.Context, root string, _ bool) ([]string, error) {
+			return []string{"work in " + filepath.Base(root)}, nil
+		},
+		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
 		NewID: func() string { return fmt.Sprintf("id%04d", h.ids.Add(1)) },
 	})
 	if err != nil {

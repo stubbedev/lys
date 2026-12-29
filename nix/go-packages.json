@@ -553,6 +553,7 @@
       "agents/tool/files",
       "agents/tool/lsp",
       "agents/tool/mcpserver",
+      "agents/tool/memory",
       "agents/tool/shell",
       "agents/tool/web",
       "desktop/config",
@@ -625,6 +626,21 @@
     "testExternal": [
       "bufio",
       "strconv",
+      "testing"
+    ]
+  },
+  "agents/internal/secret": {
+    "external": [
+      "cmp",
+      "os",
+      "regexp",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -1011,6 +1027,40 @@
     "testExternal": [
       "net",
       "net/http/httptest",
+      "testing"
+    ]
+  },
+  "agents/tool/memory": {
+    "imports": [
+      "agents/internal/locale",
+      "agents/internal/secret",
+      "agents/store",
+      "agents/tool",
+      "ctl/op",
+      "desktop/i18n",
+      "lib/gitignore",
+      "mcp"
+    ],
+    "external": [
+      "bufio",
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "encoding/json",
       "testing"
     ]
   },

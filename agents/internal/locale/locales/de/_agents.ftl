@@ -35,3 +35,15 @@ agents-mcp-call =
     { $arguments }
 agents-mcp-resources = Die Ressourcen von { $server } auflisten
 agents-mcp-read = { $uri } von { $server } lesen
+agents-memory-read = Die Notiz { $id } lesen
+agents-memory-search = Die Notizen nach { $query } durchsuchen
+agents-memory-list = Die Notizen auflisten
+agents-memory-delete = Die Notiz { $id } löschen
+agents-memory-save =
+    Eine Notiz für spätere Sitzungen in diesem Projekt behalten:
+    { $title }
+    { $content }
+agents-memory-save-global =
+    Eine Notiz für spätere Sitzungen in jedem Projekt behalten:
+    { $title }
+    { $content }

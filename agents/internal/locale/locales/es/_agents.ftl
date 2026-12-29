@@ -35,3 +35,15 @@ agents-mcp-call =
     { $arguments }
 agents-mcp-resources = Listar los recursos de { $server }
 agents-mcp-read = Leer { $uri } de { $server }
+agents-memory-read = Leer la nota { $id }
+agents-memory-search = Buscar { $query } en las notas
+agents-memory-list = Listar las notas
+agents-memory-delete = Eliminar la nota { $id }
+agents-memory-save =
+    Guardar una nota para sesiones posteriores en este proyecto:
+    { $title }
+    { $content }
+agents-memory-save-global =
+    Guardar una nota para sesiones posteriores en todos los proyectos:
+    { $title }
+    { $content }

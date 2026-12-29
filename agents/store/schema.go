@@ -118,4 +118,35 @@ var migrations = []sqlitedb.Migration{
 		PRIMARY KEY (workspace, what)
 	) STRICT, WITHOUT ROWID;
 	`},
+	{Schema: `
+	CREATE TABLE memories (
+		num INTEGER PRIMARY KEY,
+		id TEXT NOT NULL,
+		scope TEXT NOT NULL,
+		category TEXT NOT NULL,
+		title TEXT NOT NULL,
+		content TEXT NOT NULL,
+		pinned INTEGER NOT NULL,
+		updated INTEGER NOT NULL,
+		uses INTEGER NOT NULL
+	) STRICT;
+	CREATE UNIQUE INDEX memories_by_id ON memories (id);
+	CREATE UNIQUE INDEX memories_by_title ON memories (scope, title);
+	CREATE INDEX memories_by_updated ON memories (scope, pinned, updated, num);
+	CREATE INDEX memories_by_uses ON memories (scope, pinned, uses, updated, num);
+
+	CREATE VIRTUAL TABLE memory_texts USING fts5 (
+		title, content, content = '', contentless_delete = 1, tokenize = 'unicode61 remove_diacritics 2'
+	);
+	CREATE TRIGGER memory_texts_insert AFTER INSERT ON memories BEGIN
+		INSERT INTO memory_texts (rowid, title, content) VALUES (NEW.num, NEW.title, NEW.content);
+	END;
+	CREATE TRIGGER memory_texts_update AFTER UPDATE OF title, content ON memories BEGIN
+		DELETE FROM memory_texts WHERE rowid = OLD.num;
+		INSERT INTO memory_texts (rowid, title, content) VALUES (NEW.num, NEW.title, NEW.content);
+	END;
+	CREATE TRIGGER memory_texts_delete AFTER DELETE ON memories BEGIN
+		DELETE FROM memory_texts WHERE rowid = OLD.num;
+	END;
+	`},
 }

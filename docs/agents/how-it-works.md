@@ -59,6 +59,15 @@ problems of a file, for definitions and for uses, and can rename a name everywhe
 A server may run programs that the project names, so it starts only in a trusted
 project, and you are asked before.
 
+## Notes
+
+The model keeps notes for later sessions, of one project or of all. You are asked
+before one is kept or deleted. A session begins with their titles, at most 4,000
+characters of them. Clones of a trusted project share its notes by the address of
+their origin. A scope holds 500 notes; the least used go first. Values of variables
+with names such as `API_TOKEN`, and what looks like a key or a password, are left
+out.
+
 ## What is stored
 
 Sessions, messages, usage and the prompts that wait are in one SQLite database

@@ -44,9 +44,9 @@ type Deps struct {
 	Models Models
 	Kit    tool.Kit
 	Judge  Judge
-	// Instructions are what a new session in the workspace is told at its
+	// Instructions are what a new session in a workspace is told at its
 	// beginning.
-	Instructions func(root string) ([]string, error)
+	Instructions func(ctx context.Context, root string, trusted bool) ([]string, error)
 	// Scratch is a directory for what the tools of the sessions write.
 	Scratch string
 	// Environ is the environment of the commands of a workspace that was
