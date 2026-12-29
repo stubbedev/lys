@@ -219,8 +219,11 @@ func (v *DiffView) SetText(t *DiffText) {
 	at, change := diff.Hunk{}, 0
 	for _, h := range hunks {
 		v.fold(diff.Span{From: at.Old.To, To: h.Old.From}, h.New.From-h.Old.From)
-		v.column.Append(v.header(h), false)
-		v.column.Append(v.block(h, change), false)
+		name := v.linesOf(h)
+		v.column.Append(v.header(h, name), false)
+		lines := v.block(h, change)
+		lines.SetAccessibleName(name)
+		v.column.Append(lines, false)
 		change += len(h.Changes)
 		at = h
 	}
@@ -241,11 +244,13 @@ func (v *DiffView) fold(old diff.Span, by int) {
 		return
 	}
 	same := v.block(diff.Hunk{Old: old, New: diff.Span{From: old.From + by, To: old.To + by}}, 0)
+	unchanged := v.config.Words.Unchanged(old.Len())
+	same.SetAccessibleName(unchanged)
 	lines := NewRevealer(same)
 	lines.SetTransition(RevealSlideDown)
 	lines.SetCollapse(true)
 	same.folded = lines
-	button := NewFoldButton(NewLabel(v.face, v.config.Words.Unchanged(old.Len()), 0), lengths().Px(diffGap), v.face.Px, true)
+	button := NewFoldButton(NewLabel(v.face, unchanged, 0), lengths().Px(diffGap), v.face.Px, true)
 	button.Button.AddClass(css.Flat, diffFoldClass)
 	button.Button.OnClick = func() {
 		show := !lines.Revealed()
@@ -262,15 +267,18 @@ const (
 	diffGap       = 6
 )
 
-// header heads h with the lines it holds, as they stand in the text after,
-// and the function or heading they stand in.
-func (v *DiffView) header(h diff.Hunk) *Box {
+// linesOf names the lines of h, by the text after where it has any.
+func (v *DiffView) linesOf(h diff.Hunk) string {
 	lines, side := h.New, DiffNew
 	if lines.Empty() {
 		lines, side = h.Old, DiffOld
 	}
 	above := v.text.above[side]
-	name := v.config.Words.Lines(above+lines.From+1, above+lines.To)
+	return v.config.Words.Lines(above+lines.From+1, above+lines.To)
+}
+
+// header heads h with name, the lines it holds, and the function or heading they stand in.
+func (v *DiffView) header(h diff.Hunk, name string) *Box {
 	head := NewBox(Row, lengths().Px(diffGap), 0)
 	head.AddClass(diffHunkClass)
 	where := NewLabel(v.face, name, 0)
