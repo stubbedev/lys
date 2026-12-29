@@ -244,9 +244,14 @@ func (v *View) End() bool { return v.scrollTo(v.page.end()) }
 
 func (v *View) offset() int { return v.scroll.AxisRange(widget.Column).Offset }
 
-// leaveFor scrolls to y in place of wherever the view was still to go.
+// leaveFor scrolls to y in place of wherever the view was still to go or to
+// stay.
 func (v *View) leaveFor(y int) bool {
-	v.page.pending, v.page.toEnd = -1, false
+	p := v.page
+	p.pending, p.toEnd = -1, false
+	if p.hold {
+		p.hold, p.anchored = false, false
+	}
 	return v.scrollTo(y)
 }
 
