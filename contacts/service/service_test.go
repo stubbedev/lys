@@ -473,10 +473,12 @@ func TestAnAddressBookIsRemovedAndComesBack(t *testing.T) {
 
 // server is an account's, whose one address book is a remote.
 type server struct {
-	remote   itemsync.Remote
+	remote  itemsync.Remote
+	none    bool
+	grouped bool
+
+	mu       sync.Mutex
 	readOnly bool
-	none     bool
-	grouped  bool
 	name     string
 }
 
@@ -484,14 +486,31 @@ func (s *server) Collections(context.Context) ([]service.Collection, error) {
 	if s.none {
 		return nil, nil
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return []service.Collection{{Place: "p", Name: s.name, ReadOnly: s.readOnly}}, nil
 }
 
 func (s *server) Remote(string) itemsync.Remote { return s.remote }
 
 func (s *server) Rename(_ context.Context, _, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.name = name
 	return nil
+}
+
+func (s *server) called() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.name
+}
+
+// close has the server take no more changes.
+func (s *server) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.readOnly = true
 }
 
 func (s *server) Groups() bool { return s.grouped }
@@ -542,8 +561,8 @@ func TestAnAccountBringsItsAddressBooks(t *testing.T) {
 		}
 		refused[contactsapi.Token](t, dbusx.ErrRefused)(w.RemoveBook(ctx, cloud.ID))
 		must[contactsapi.Token](t)(w.RenameBook(ctx, cloud.ID, "Sky"))
-		if on.name != "Sky" {
-			t.Errorf("the server calls it %s", on.name)
+		if name := on.called(); name != "Sky" {
+			t.Errorf("the server calls it %s", name)
 		}
 
 		id := must[[]contactsapi.Summary](t)(w.Search(ctx, "ada", 1))[0].ID
@@ -558,7 +577,7 @@ func TestAnAccountBringsItsAddressBooks(t *testing.T) {
 			t.Errorf("the picture was fetched %d times", w.fetched)
 		}
 
-		on.readOnly = true
+		on.close()
 		time.Sleep(24 * time.Hour)
 		synctest.Wait()
 		refused[contactsapi.Token](t, contactsapi.ErrReadOnly)(w.DeleteCard(ctx, id))
