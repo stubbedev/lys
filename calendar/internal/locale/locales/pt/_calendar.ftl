@@ -1,0 +1,16 @@
+calendar-mine = Pessoal
+calendar-letter-request = Convite: { $event }
+calendar-letter-update = Alterado: { $event }
+calendar-letter-cancel = Cancelado: { $event }
+calendar-letter-accepted = Aceito: { $event }
+calendar-letter-tentative = Talvez: { $event }
+calendar-letter-declined = Recusado: { $event }
+calendar-text-request = { $from } convida você para “{ $event }”.
+calendar-text-update = { $from } alterou “{ $event }”.
+calendar-text-cancel = { $from } cancelou “{ $event }”.
+calendar-text-accepted = { $from } vai participar de “{ $event }”.
+calendar-text-tentative = { $from } talvez participe de “{ $event }”.
+calendar-text-declined = { $from } não vai participar de “{ $event }”.
+calendar-when = Quando: { $when } ({ $zone })
+calendar-where = Onde: { $where }
+calendar-online = Entrar: { $url }

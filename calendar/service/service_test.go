@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/source"
@@ -833,6 +834,25 @@ func TestACalendarLooksAsItsUserSays(t *testing.T) {
 	})
 }
 
+func TestWordsAreAdded(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		check[calendarapi.Changed](t)(w.QuickEvent(ctx, "", "déjeuner avec Ana lundi 12h30 chez Noma", "fr"))
+		found := check[[]calendarapi.Occurrence](t)(w.Search(ctx, "Ana", 5))
+		if len(found) != 1 || found[0].Location != "Noma" || !found[0].Start.In(w.zone).Equal(w.at(3, 12, 30)) || !found[0].End.In(w.zone).Equal(w.at(3, 13, 30)) {
+			t.Errorf("the event is %+v", found)
+		}
+		check[calendarapi.Changed](t)(w.QuickTodo(ctx, calendarapi.Place{}, "buy milk monday !!!", "en-US"))
+		todos := check[[]calendarapi.Task](t)(w.OpenTodos(ctx, ""))
+		if len(todos) != 1 || todos[0].Todo.Summary != "buy milk" || todos[0].Todo.Priority != 1 || todos[0].Todo.Due != calendarapi.DayOf(w.at(3, 0, 0)) {
+			t.Errorf("the todo is %+v", todos)
+		}
+		if _, err := w.QuickEvent(ctx, "", "tomorrow at 9:00", "en"); refusedAs(err) != dbusx.NameInvalidArgs {
+			t.Errorf("words of no event: %v", err)
+		}
+	})
+}
+
 func TestWhatIsNextAndFound(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
@@ -1034,26 +1054,8 @@ func TestAServerThatTellsGuestsIsLeftToIt(t *testing.T) {
 
 func TestAFolderIsACalendar(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(t.TempDir(), "calendar.db")
-	w := &world{t: t, zone: time.UTC}
-	db, err := store.Open(t.Context(), path, digest.Reader{Zone: w.zone, Me: func(ical.Person) bool { return false }}, time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
 	changed := make(chan struct{}, 1000)
-	s, err := service.New(t.Context(), service.Config{
-		Store: db, Rules: rules{}, Signals: signals{changed}, Mailer: w, HTTP: http.DefaultClient, NewID: itemsynctest.Counter("id"), LocalName: "Mine",
-		Clock: func(func(func())) (service.Clock, error) { return still{}, nil }, Zone: func() (*time.Location, error) { return time.UTC, nil },
-		After: func(time.Duration) <-chan time.Time { return nil }, NeedsSignIn: func(error) bool { return false }, Log: func(err error) { t.Log(err) },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := errors.Join(s.Close(), db.Close()); err != nil {
-			t.Error(err)
-		}
-	}()
+	s := calendartest.New(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), signals{changed})
 	if _, err := s.AddCalendar(t.Context(), calendarapi.NewCalendar{Kind: calendarapi.Folder, Place: filepath.Join(dir, "none")}); err == nil {
 		t.Error("a folder that is not there was added")
 	}
@@ -1101,11 +1103,3 @@ type signals struct{ changed chan struct{} }
 func (s signals) Entries([]calendarapi.CalendarID)   { s.changed <- struct{}{} }
 func (signals) Calendars([]calendarapi.Calendar)     {}
 func (signals) Reminders(calendarapi.RemindersEvent) {}
-
-// still is a clock that never goes off.
-type still struct{}
-
-func (still) Now() time.Time        { return time.Now() }
-func (still) Arm(time.Time, func()) {}
-func (still) Disarm()               {}
-func (still) Close() error          { return nil }

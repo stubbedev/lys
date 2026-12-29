@@ -1,0 +1,16 @@
+calendar-mine = Persoonlijk
+calendar-letter-request = Uitnodiging: { $event }
+calendar-letter-update = Gewijzigd: { $event }
+calendar-letter-cancel = Afgelast: { $event }
+calendar-letter-accepted = Geaccepteerd: { $event }
+calendar-letter-tentative = Misschien: { $event }
+calendar-letter-declined = Afgewezen: { $event }
+calendar-text-request = { $from } nodigt je uit voor ‘{ $event }’.
+calendar-text-update = { $from } heeft ‘{ $event }’ gewijzigd.
+calendar-text-cancel = { $from } heeft ‘{ $event }’ afgelast.
+calendar-text-accepted = { $from } komt naar ‘{ $event }’.
+calendar-text-tentative = { $from } komt misschien naar ‘{ $event }’.
+calendar-text-declined = { $from } komt niet naar ‘{ $event }’.
+calendar-when = Wanneer: { $when } ({ $zone })
+calendar-where = Waar: { $where }
+calendar-online = Deelnemen: { $url }
