@@ -36,8 +36,8 @@ the settings of your account there.
 ## See how it does
 
 Click an account to open it. Each service says when it was last synced, or why
-it could not be. **Sync Now** looks for news right away. An account that needs
-you to sign in again says so, with the button for it.
+it could not be. The arrows beside the address look for news right away. A service
+that the server lets in no more says so, with the button for it.
 
 ```sh
 lysctl account sync home

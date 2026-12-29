@@ -69,3 +69,28 @@ item.card-state .media,
 .settings-page button.ghost.icon:last-child {
   margin-right: -10px;
 }
+
+.online-account-form separator {
+  opacity: 0;
+}
+
+.online-account-problem {
+  margin-left: 48px;
+}
+
+.online-account-form item .media {
+  background-color: var(--border-default);
+}
+
+.online-account-servers {
+  margin-top: var(--space-md);
+}
+
+.settings-page .online-account-parts item .media {
+  background-color: transparent;
+}
+
+.settings-page .online-account-remove .title,
+.settings-page .online-account-remove image {
+  color: var(--fg-muted);
+}

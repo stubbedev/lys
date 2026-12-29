@@ -670,8 +670,8 @@ func TestAnOfferRunsItsActionOncePerClick(t *testing.T) {
 	}{{"card", card.stateParts}, {"inline", inline.stateParts}} {
 		runs := 0
 		c.s.Offer(symbolic.Mouse, "No curve", "Draw", func() { runs++ })
-		if !c.s.action.Visible() || c.s.actionText.Text() != "Draw" {
-			t.Fatalf("%s: the offer shows its action %v reading %q", c.name, c.s.action.Visible(), c.s.actionText.Text())
+		if !c.s.action.Visible() || !slices.Equal(treetest.Labels(c.s.action), []string{"Draw"}) {
+			t.Fatalf("%s: the offer shows its action %v reading %q", c.name, c.s.action.Visible(), treetest.Labels(c.s.action))
 		}
 		c.s.action.OnClick()
 		c.s.action.OnClick()

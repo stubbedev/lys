@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -38,9 +39,6 @@ type onlineAccountForm struct {
 	// gone is set once the dialog of the form closed.
 	gone bool
 }
-
-// responseBack is the response of going back to the step before.
-const responseBack = "back"
 
 func (k *kit) onlineAccountForm() *onlineAccountForm {
 	f := &onlineAccountForm{k: k, rows: widget.NewItemGroup(), messages: k.inlineState()}
@@ -109,12 +107,9 @@ func (p *accountsPanel) ask(what string, f *onlineAccountForm, s dialogSpec, sub
 		}
 	}
 	if f.back != nil {
-		s.actions = []dialogAction{{label: locale.T().Get("settings-accounts-back"), response: responseBack, kind: actionPlain}}
-		s.onResponse = func(r string) {
-			if r == responseBack {
-				answered = true
-				f.back()
-			}
+		s.back = func() {
+			answered = true
+			f.back()
 		}
 	}
 	s.onClosed = func() {
@@ -160,9 +155,9 @@ func (p *accountsPanel) askClient(a accountsapi.Account) {
 	f := p.k.onlineAccountForm()
 	c := f.client(of.Title, of.Guide)
 	p.ask("set the client of a provider", f, dialogSpec{
-		title:       t.Get("settings-accounts-client-title", i18n.Str("provider", of.Title)),
+		title:       t.Get("settings-accounts-sign-in-with", i18n.Str("provider", of.Title)),
 		description: t.Get("settings-accounts-client-about", i18n.Str("provider", of.Title)),
-		focus:       c.id, apply: t.Get("settings-accounts-sign-in-now"),
+		focus:       c.id, apply: t.Get("settings-accounts-sign-in-now"), applyIcon: symbolic.Open,
 	}, func(done func()) {
 		work, problem := c.setting(of.Name)
 		if problem != "" {
@@ -222,7 +217,7 @@ func (p *accountsPanel) askPassword(a accountsapi.Account) {
 	}
 	p.ask("change the password of an account", f, dialogSpec{
 		title: t.Get("settings-accounts-password-title", i18n.Str("name", cmp.Or(a.Name, a.Identity.Address))),
-		focus: password, apply: t.Get("settings-accounts-save"),
+		focus: password, apply: t.Get("settings-accounts-save"), applyIcon: symbolic.Check,
 	}, func(done func()) {
 		typed := []byte(password.Text())
 		if len(typed) == 0 {
@@ -292,9 +287,9 @@ func (p *accountsPanel) askServers(a accountsapi.Account, tried []accountsapi.At
 	for _, proto := range a.Lacking() {
 		fields = append(fields, f.server(proto))
 	}
-	f.messages.Note(t.Get("settings-accounts-not-found", i18n.Str("address", a.Identity.Address)), accountsapi.NotFound(tried))
+	f.messages.Note(notFound(without(a)), accountsapi.NotFound(tried))
 	p.ask("ask for a server", f, dialogSpec{
-		title: t.Get("settings-accounts-server-title"), focus: fields[0].at, apply: t.Get("settings-accounts-save"),
+		title: t.Get("settings-accounts-server-title"), focus: fields[0].at, apply: t.Get("settings-accounts-save"), applyIcon: symbolic.Check,
 	}, func(done func()) {
 		next := a
 		for _, s := range fields {
@@ -306,6 +301,18 @@ func (p *accountsPanel) askServers(a accountsapi.Account, tried []accountsapi.At
 		}
 		p.settle(f, saving(next), done)
 	}, p.load)
+}
+
+// without are the services that a is used for and has no server for.
+func without(a accountsapi.Account) []accountsapi.Service {
+	lacking := a.Lacking()
+	return slices.DeleteFunc(slices.Clone(a.Services), func(s accountsapi.Service) bool {
+		return !slices.ContainsFunc(s.Protocols(), func(p accountsapi.Protocol) bool { return slices.Contains(lacking, p) })
+	})
+}
+
+func notFound(of []accountsapi.Service) string {
+	return locale.T().Get("settings-accounts-not-found", i18n.Str("services", servicesSaid(of)))
 }
 
 // usernameOf is what an account is called on its servers.
@@ -434,7 +441,7 @@ func (p *accountsPanel) editDetails(a accountsapi.Account) {
 	f := p.newDetailsForm(a)
 	p.ask("edit an account", f.onlineAccountForm, dialogSpec{
 		title: t.Get("settings-accounts-details-title", i18n.Str("name", cmp.Or(a.Name, a.Identity.Address))),
-		focus: f.name, apply: t.Get("settings-accounts-save"),
+		focus: f.name, apply: t.Get("settings-accounts-save"), applyIcon: symbolic.Check,
 	}, func(done func()) {
 		next, problem := f.on(a)
 		if problem != "" {

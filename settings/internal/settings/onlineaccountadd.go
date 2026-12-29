@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -21,15 +22,31 @@ type accountKind struct {
 	dav   bool
 }
 
-func accountKinds() []accountKind {
-	t := locale.T()
-	out := make([]accountKind, 0, len(provider.Known)+2)
-	for _, p := range provider.Known {
-		out = append(out, accountKind{title: p.Title, of: p, dav: p.DAVPath != ""})
+// providersFirst is how many of the providers are offered at first.
+const providersFirst = 6
+
+func providerKinds() []accountKind {
+	out := make([]accountKind, len(provider.Known))
+	for i, p := range provider.Known {
+		out[i] = accountKind{title: p.Title, of: p, dav: p.DAVPath != ""}
 	}
-	return append(out,
-		accountKind{title: t.Get("settings-accounts-kind-mail")},
-		accountKind{title: t.Get("settings-accounts-kind-dav"), dav: true})
+	return out
+}
+
+func serverKinds() []accountKind {
+	t := locale.T()
+	return []accountKind{{title: t.Get("settings-accounts-kind-mail")}, {title: t.Get("settings-accounts-kind-dav"), dav: true}}
+}
+
+func (k accountKind) logo() string {
+	switch {
+	case k.of.Logo != "":
+		return k.of.Logo
+	case k.dav:
+		return symbolic.Server
+	default:
+		return symbolic.Mail
+	}
 }
 
 // adding is an account on its way in: what was chosen and typed so far.
@@ -65,15 +82,30 @@ func (a *adding) drop() {
 
 // choose asks what kind of account it is.
 func (a *adding) choose() {
-	f := a.p.k.onlineAccountForm()
+	k := a.p.k
+	f := k.onlineAccountForm()
 	var chosen func(accountKind)
-	var first *settingRow
-	for _, kind := range accountKinds() {
-		row := dialogRow(a.p.k.chevronRow(kind.title, "", "settings-row-open", func() { chosen(kind) }))
-		f.rows.Append(row)
-		first = cmp.Or(first, row)
+	list := func(kinds []accountKind) *widget.Box {
+		box := widget.NewBox(widget.Column, 0, 0)
+		for _, kind := range kinds {
+			row := dialogRow(k.chevronRow(kind.title, "", "settings-row-open", func() { chosen(kind) }))
+			row.SetMedia(k.icon(kind.logo()), widget.MediaTile)
+			box.Append(row, false)
+		}
+		return box
 	}
-	done := a.p.ask("choose the provider of an account", f, dialogSpec{title: locale.T().Get("settings-accounts-add"), focus: first}, nil, a.drop)
+	known := providerKinds()
+	first, rest := list(known[:providersFirst]), list(known[providersFirst:])
+	more := dialogRow(k.row(locale.T().Get("settings-accounts-more-providers"), ""))
+	more.SetMedia(k.icon(symbolic.Ellipsis), widget.MediaTile)
+	k.rowDisclosure(more, false, rest.SetVisible)
+	first.Append(more, false)
+	first.Append(rest, false)
+	f.root.Append(first, false)
+	servers := list(serverKinds())
+	servers.AddClass("online-account-servers")
+	f.root.Append(servers, false)
+	done := a.p.ask("choose the provider of an account", f, dialogSpec{title: locale.T().Get("settings-accounts-add"), focus: first.Children()[0]}, nil, a.drop)
 	chosen = func(kind accountKind) {
 		done()
 		a.kind = kind
@@ -110,7 +142,7 @@ func (a *adding) identify() {
 	}
 	f.back = a.choose
 	a.p.ask("ask for the address of an account", f, dialogSpec{
-		title: a.kind.title, description: about, focus: address, apply: t.Get("settings-accounts-next"),
+		title: a.kind.title, description: about, focus: address, apply: t.Get("settings-accounts-next"), applyIcon: symbolic.ArrowRight,
 	}, func(done func()) {
 		if problem := a.call(trimmed(address)); problem != "" {
 			f.refuse(problem)
@@ -196,7 +228,8 @@ func (a *adding) person() string {
 func (a *adding) look(f *onlineAccountForm, done func()) {
 	address := a.account.Identity.Address
 	f.busy = true
-	f.messages.Loading(locale.T().Get("settings-accounts-looking-for", i18n.Str("address", address)))
+	_, domain, _ := strings.Cut(address, "@")
+	f.messages.Loading(locale.T().Get("settings-accounts-looking-for", i18n.Str("domain", domain)))
 	a.p.find(address, func(found accountsapi.Found, err error) {
 		f.busy = false
 		if f.gone {
@@ -230,7 +263,7 @@ func (a *adding) look(f *onlineAccountForm, done func()) {
 		a.account = a.account.Served(found, accountsapi.Protocols())
 		a.tried = found.Tried
 		for _, s := range accountsapi.Services() {
-			a.account = a.account.Turned(s, s == accountsapi.ServiceMail || len(a.account.Turned(s, true).Lacking()) == len(a.account.Lacking()))
+			a.account = a.account.Turned(s, len(a.account.Turned(s, true).Lacking()) == 0)
 		}
 		f.messages.Clear()
 		done()
@@ -255,7 +288,7 @@ func (a *adding) identifyOnServer() {
 	}
 	f.back = a.choose
 	a.p.ask("ask for the server of an account", f, dialogSpec{
-		title: a.kind.title, focus: server, apply: locale.T().Get("settings-accounts-next"),
+		title: a.kind.title, focus: server, apply: locale.T().Get("settings-accounts-next"), applyIcon: symbolic.ArrowRight,
 	}, func(done func()) {
 		at, err := accountsapi.ParseDAV(trimmed(server), a.kind.of.DAVPath)
 		if err != nil {
@@ -295,6 +328,14 @@ func (a *adding) serves(s accountsapi.Service) bool {
 	}
 }
 
+// foundRow is a service of an account on its way in, with the servers that were
+// not found for it.
+type foundRow struct {
+	service accountsapi.Service
+	row     *settingRow
+	asks    []serverField
+}
+
 // review shows what was found with a switch for each service, asking for the
 // servers of those that are on and have none, then saves the account.
 func (a *adding) review() {
@@ -302,7 +343,7 @@ func (a *adding) review() {
 	f := a.p.k.onlineAccountForm()
 	person := f.text("settings-accounts-person")
 	person.SetText(a.account.Identity.Name)
-	var asked []serverField
+	rows := make([]foundRow, 0, len(accountsapi.Services()))
 	show := func() {}
 	for _, s := range accountsapi.Services() {
 		if !a.serves(s) {
@@ -310,38 +351,65 @@ func (a *adding) review() {
 		}
 		on := widget.NewSwitch(a.account.Uses(s))
 		on.SetAccessibleName(serviceName(s))
-		row := dialogRow(a.p.k.row(serviceName(s), a.at(s)).withControl(on))
-		row.SetMedia(a.p.k.icon(serviceIcon(s)), widget.MediaTile)
-		f.rows.Append(row)
+		found := foundRow{service: s, row: dialogRow(a.p.k.row(serviceName(s), a.at(s)).withControl(on))}
+		found.row.SetMedia(a.p.k.icon(serviceIcon(s)), widget.MediaTile)
+		f.rows.Append(found.row)
+		if a.kind.of.Name == "" && !a.kind.dav {
+			for _, proto := range s.Protocols() {
+				if !a.account.Serves(proto) {
+					found.asks = append(found.asks, f.server(proto))
+				}
+			}
+		}
+		rows = append(rows, found)
 		on.OnChanged = func(on bool) {
 			a.account = a.account.Turned(s, on)
 			show()
 		}
 	}
-	if a.kind.of.Name == "" && !a.kind.dav {
-		for _, proto := range accountsapi.Protocols() {
-			if !a.account.Serves(proto) {
-				asked = append(asked, f.server(proto))
+	// asked are the servers to ask for, each once, under the first service that
+	// needs it.
+	asked := func() []serverField {
+		lacking := a.account.Lacking()
+		var out []serverField
+		for _, r := range rows {
+			for _, s := range r.asks {
+				if at := slices.Index(lacking, s.protocol); at >= 0 && a.account.Uses(r.service) {
+					lacking = slices.Delete(lacking, at, at+1)
+					out = append(out, s)
+				}
 			}
 		}
+		return out
 	}
-	lacking := func(s serverField) bool { return slices.Contains(a.account.Lacking(), s.protocol) }
 	show = func() {
-		for _, s := range asked {
-			s.row.SetVisible(lacking(s))
+		now := asked()
+		for _, r := range rows {
+			asking := false
+			for _, s := range r.asks {
+				asks := slices.Contains(now, s)
+				s.row.SetVisible(asks)
+				asking = asking || asks
+			}
+			if len(r.asks) == 0 {
+				continue
+			}
+			if asking {
+				r.row.SetDescription("")
+				r.row.problemLine().Note(notFound([]accountsapi.Service{r.service}), accountsapi.NotFound(a.tried))
+			} else {
+				r.row.SetDescription(a.at(r.service))
+				r.row.problemLine().Clear()
+			}
 		}
-		if slices.ContainsFunc(asked, lacking) {
-			f.messages.Note(t.Get("settings-accounts-not-found", i18n.Str("address", a.account.Identity.Address)), accountsapi.NotFound(a.tried))
-		} else {
-			f.messages.Clear()
-		}
+		f.messages.Clear()
 	}
 	show()
 	oauth := a.kind.of.OAuth != nil
-	spec := dialogSpec{title: a.account.Identity.Address, description: t.Get("settings-accounts-found"), focus: person, apply: t.Get("settings-accounts-add-confirm")}
+	spec := dialogSpec{title: a.account.Identity.Address, description: t.Get("settings-accounts-found"), focus: person, apply: t.Get("settings-accounts-add"), applyIcon: symbolic.Plus}
 	if oauth {
 		spec.description = t.Get("settings-accounts-found-sign-in", i18n.Str("provider", a.kind.of.Title))
-		spec.apply = t.Get("settings-accounts-sign-in-now")
+		spec.apply, spec.applyIcon = t.Get("settings-accounts-sign-in-with", i18n.Str("provider", a.kind.of.Title)), symbolic.Open
 	}
 	f.back = a.identify
 	a.p.ask("choose what an account is used for", f, spec, func(done func()) {
@@ -351,10 +419,7 @@ func (a *adding) review() {
 			return
 		}
 		next.Identity.Name = trimmed(person)
-		for _, s := range asked {
-			if !lacking(s) {
-				continue
-			}
+		for _, s := range asked() {
 			var problem formProblem
 			if next, problem = s.on(next, ""); problem != "" {
 				f.refuse(problem)
@@ -386,7 +451,7 @@ func (a *adding) at(s accountsapi.Service) string {
 	var hosts []string
 	for _, p := range s.Protocols() {
 		if !a.account.Serves(p) {
-			return locale.T().Get("settings-accounts-nothing-found")
+			return locale.T().Get("settings-accounts-needs-server")
 		}
 		if host := serverHost(a.account, p); !slices.Contains(hosts, host) {
 			hosts = append(hosts, host)

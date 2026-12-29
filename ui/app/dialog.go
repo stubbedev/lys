@@ -23,7 +23,9 @@ import (
 // binds Enter, ButtonRoleCancel binds Escape. Without roles the
 // positional fallbacks apply - first button default, last cancel.
 type DialogButton struct {
-	Label    string
+	Label string
+	// Icon names the icon before the label, none when empty.
+	Icon     string
 	Response string
 	Role     DialogButtonRole
 	// Appearance styles the button (libadwaita's AdwResponseAppearance);
@@ -718,6 +720,12 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 	if face == nil {
 		return dialogFrame{}, ErrNoDialogFace
 	}
+	return dialogCard(DialogBody(face, cfg, respond)), nil
+}
+
+// DialogBody is what the card of a dialog of cfg holds, in face: the header, the
+// content and the buttons, each of which answers respond.
+func DialogBody(face render.Font, cfg DialogConfig, respond func(response string)) *widget.Box {
 	primary := cfg.DefaultResponse
 	if primary == "" {
 		primary = defaultResponse(cfg.Buttons)
@@ -727,7 +735,7 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 	footer.Append(widget.NewSpacer(0, 0), true)
 	for _, b := range cfg.Buttons {
 		resp := b.Response
-		btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, b.Label, 0), 0, 0)
+		btn := widget.NewButton(widget.NewButtonContent(widget.TextFace{Font: face, Px: 14}, b.Icon, b.Label), 0, 0)
 		btn.AddClass(b.Appearance.variant(resp == primary))
 		btn.OnClick = func() { respond(resp) }
 		footer.Append(btn, false)
@@ -753,7 +761,7 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 		content.Append(cfg.Content, true)
 	}
 	content.Append(footer, false)
-	return dialogCard(content), nil
+	return content
 }
 
 // Window returns the dialog's own window, for toasts and popovers

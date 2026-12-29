@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -12,6 +13,9 @@ import (
 
 // responseConfirm is the response of a dialog's affirmative action.
 const responseConfirm = "confirm"
+
+// responseBack is the response of going back to the step before.
+const responseBack = "back"
 
 // errNoWindow is a dialog asked for with no window to open it over.
 var errNoWindow = errors.New("no window to ask in")
@@ -30,6 +34,7 @@ const (
 // dialogAction is a button of a dialog after its Cancel.
 type dialogAction struct {
 	label    string
+	icon     string
 	response string
 	kind     actionKind
 }
@@ -46,8 +51,11 @@ type dialogSpec struct {
 	content, focus widget.Widget
 	actions        []dialogAction
 	// apply labels the affirmative action, responseConfirm; empty for a
-	// dialog without one, which Enter leaves alone.
-	apply string
+	// dialog without one, which Enter leaves alone. applyIcon goes before it.
+	apply, applyIcon string
+	// back goes to the step before this one, on a button in the place of
+	// Cancel. Esc still answers Cancel.
+	back func()
 	// submit, when set, takes the affirmative action in place of closing
 	// the dialog: it gets closeDialog, which it calls once the dialog may
 	// close, and the dialog stays open until then.
@@ -61,18 +69,31 @@ type dialogSpec struct {
 // without one leaves Enter alone rather than answer Cancel.
 func (s dialogSpec) config(closeDialog func()) app.DialogConfig {
 	buttons := make([]app.DialogButton, 0, len(s.actions)+2)
-	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("settings-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain})
+	t := locale.T()
+	if s.back != nil {
+		buttons = append(buttons, app.DialogButton{Label: t.Get("settings-back"), Icon: symbolic.ArrowLeft, Response: responseBack, Appearance: app.AppearancePlain})
+	} else {
+		buttons = append(buttons, app.DialogButton{Label: t.Get("settings-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain})
+	}
 	for _, a := range s.actions {
 		look := app.AppearancePlain
 		if a.kind == actionDestructive {
 			look = app.AppearanceDestructive
 		}
-		buttons = append(buttons, app.DialogButton{Label: a.label, Response: a.response, Appearance: look})
+		buttons = append(buttons, app.DialogButton{Label: a.label, Icon: a.icon, Response: a.response, Appearance: look})
 	}
 	if s.apply != "" {
-		buttons = append(buttons, app.DialogButton{Label: s.apply, Response: responseConfirm, Role: app.ButtonRoleDefault, Appearance: app.AppearanceSuggested})
+		buttons = append(buttons, app.DialogButton{Label: s.apply, Icon: s.applyIcon, Response: responseConfirm, Role: app.ButtonRoleDefault, Appearance: app.AppearanceSuggested})
 	}
-	cfg := app.MessageBoxConfig(s.title, s.description, buttons, s.onResponse)
+	cfg := app.MessageBoxConfig(s.title, s.description, buttons, func(r string) {
+		switch {
+		case r == responseBack:
+			s.back()
+		case s.onResponse != nil:
+			s.onResponse(r)
+		}
+	})
+	cfg.CancelResponse = app.ResponseCancel
 	if s.apply == "" {
 		cfg.DefaultResponse = ""
 	}

@@ -37,22 +37,27 @@ func serviceIcon(s accountsapi.Service) string {
 	}
 }
 
-// serviceState is how a service of a does, but for why it fails.
-func serviceState(a accountsapi.Account, st accountsapi.Status, now time.Time) string {
-	t := locale.T()
-	switch st.State {
-	case accountsapi.StateSyncing:
-		return t.Get("settings-accounts-syncing")
-	case accountsapi.StateSignIn:
-		if providerOf(a).OAuth == nil {
-			return t.Get("settings-accounts-waits-password")
-		}
-		return t.Get("settings-accounts-waits")
+// accountLogo is the icon of an account: that of its provider, or of what it is
+// on a server without one.
+func accountLogo(a accountsapi.Account) string {
+	return accountKind{of: providerOf(a), dav: !a.Uses(accountsapi.ServiceMail) && !a.Serves(accountsapi.IMAP)}.logo()
+}
+
+// serviceState is how a service does, but for why it fails.
+func serviceState(st accountsapi.Status, now time.Time) string {
+	if st.State == accountsapi.StateSyncing {
+		return locale.T().Get("settings-accounts-syncing")
 	}
-	if st.Synced == 0 {
+	return syncedAgo(st.Synced, now)
+}
+
+// syncedAgo is how long before now something was synced at, zero for never.
+func syncedAgo(at int64, now time.Time) string {
+	t := locale.T()
+	if at == 0 {
 		return t.Get("settings-accounts-never-synced")
 	}
-	age := notifyview.RelativeTime(now, time.Unix(st.Synced, 0))
+	age := notifyview.RelativeTime(now, time.Unix(at, 0))
 	return t.Get("settings-accounts-synced-"+ageUnit(age.Unit), i18n.Int("count", age.Count))
 }
 

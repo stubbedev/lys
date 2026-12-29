@@ -1,0 +1,9 @@
+<?lys-format 4?>
+<svg width='16' height='16'
+     xmlns:gpa='https://www.gtk.org/grappa'
+     gpa:version='1'>
+  <path d='M0.00 0.00L0.00 7.61L7.61 7.61L7.61 0.00ZM8.40 0.00L8.40 7.61L16.00 7.61L16.00 0.00ZM0.00 8.40L0.00 16.00L7.61 16.00L7.61 8.40ZM8.40 8.40L8.40 16.00L16.00 16.00L16.00 8.40Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+</svg>

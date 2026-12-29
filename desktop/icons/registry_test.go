@@ -309,6 +309,7 @@ func TestSystemIconPathsAreTheExistingAbsoluteRoots(t *testing.T) {
 
 func TestADroppedSlugIsFetchedFromTheLastReleaseWithIt(t *testing.T) {
 	for slug, url := range map[string]string{
+		"microsoft":        "https://unpkg.com/simple-icons@12.4.0/icons/microsoft.svg",
 		"microsoftoutlook": "https://unpkg.com/simple-icons@12.4.0/icons/microsoftoutlook.svg",
 		"slack":            "https://unpkg.com/simple-icons@15.22.0/icons/slack.svg",
 		"yahoo":            "https://unpkg.com/simple-icons@9.21.0/icons/yahoo.svg",

@@ -68,7 +68,7 @@ var (
 		Description: "Brand and app logos (firefox, spotify, github)",
 		Website:     "https://simpleicons.org",
 		urlPattern:  "https://unpkg.com/simple-icons@{release}/icons/{slug}.svg",
-		pinned:      map[string]string{"microsoftoutlook": "12.4.0", "slack": "15.22.0", "yahoo": "9.21.0"},
+		pinned:      map[string]string{"microsoft": "12.4.0", "microsoftoutlook": "12.4.0", "slack": "15.22.0", "yahoo": "9.21.0"},
 	}
 	Material = Source{
 		DisplayName: "Material Design", CLIName: "material", Prefix: "md",

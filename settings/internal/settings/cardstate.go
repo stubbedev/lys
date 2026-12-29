@@ -57,24 +57,26 @@ type stateParts struct {
 	// reveal opens the detail, offered only while there is one.
 	reveal *disclosure
 	action *widget.Button
-	// actionText is the action button's label.
-	actionText *widget.Label
+	// actionFace is what the action button shows.
+	actionFace *widget.ButtonContent
 	// onAction is the shown state's action, nil while the action button
 	// is hidden.
 	onAction func()
 }
 
-// stateAction is a state's button: its label and what a click runs.
+// stateAction is a state's button: its icon, if any, its label and what a
+// click runs.
 type stateAction struct {
+	icon  string
 	label string
 	run   func()
 }
 
 func (k *kit) stateParts(face stateFace) *stateParts {
-	s := &stateParts{face: face, glyph: k.icon(symbolic.Failed), spinner: widget.NewSpinner(cardStateIconPx), actionText: k.label("")}
+	s := &stateParts{face: face, glyph: k.icon(symbolic.Failed), spinner: widget.NewSpinner(cardStateIconPx)}
 	s.detail = wrapped(k.label("", "card-state-detail", css.Caption, css.DimLabel, css.Monospace))
 	s.reveal = k.chevronDisclosure(false, s.detail.SetVisible)
-	s.action = k.roleButton(roleSecondary, s.actionText, s.runAction)
+	s.action, s.actionFace = k.contentButton(roleSecondary, "", "", s.runAction)
 	return s
 }
 
@@ -268,7 +270,8 @@ func (s *stateParts) show(v stateView) {
 	s.onAction = nil
 	if v.act != nil {
 		s.onAction = v.act.run
-		s.actionText.SetText(v.act.label)
+		s.actionFace.SetIconName(v.act.icon)
+		s.actionFace.SetLabel(v.act.label)
 	}
 	s.action.SetVisible(v.act != nil)
 }

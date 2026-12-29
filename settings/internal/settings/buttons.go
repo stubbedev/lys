@@ -176,6 +176,13 @@ func (k *kit) addButton(tooltipKey string, onClick func()) *widget.Button {
 	return k.glyphButton(roleAdd, tooltipKey, onClick)
 }
 
+// iconTextButton is an action other than the affirmative one, reading text after
+// icon.
+func (k *kit) iconTextButton(icon, text string, onClick func()) *widget.Button {
+	b, _ := k.contentButton(roleSecondary, icon, text, onClick)
+	return b
+}
+
 // listAddButton adds an item to a list, reading the textKey message
 // after the add glyph.
 func (k *kit) listAddButton(textKey string, onClick func()) *widget.Button {

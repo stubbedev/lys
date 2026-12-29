@@ -20,11 +20,11 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 const (
 	onlineAccountsID = "accounts"
-	accountFace      = 36
 	// retellAccounts is how often how long ago the accounts were synced is
 	// told anew.
 	retellAccounts = time.Minute
@@ -263,10 +263,7 @@ func (p *accountsPanel) layRows() {
 	p.rows.Clear()
 	p.rows.Append(p.state.widget())
 	for _, c := range p.cards {
-		p.rows.Append(c.head)
-		for _, r := range c.under {
-			p.rows.Append(r)
-		}
+		p.rows.Append(c.root)
 	}
 	p.rows.Append(p.add.widget())
 	p.add.root.SetVisible(!p.state.kind.failed() && !p.state.kind.loading())
@@ -317,21 +314,23 @@ func providerOf(a accountsapi.Account) provider.Provider {
 	return p
 }
 
-// accountCard is an account's row, and those that show under it once it opens.
+// accountCard is an account's row, and what shows under it once it opens.
 type accountCard struct {
+	onBox
 	p        *accountsPanel
 	account  accountsapi.Account
 	status   []accountsapi.Status
 	head     *settingRow
-	face     *widget.Avatar
+	logo     *widget.Icon
+	warning  *widget.Icon
+	synced   *widget.Label
+	refresh  *widget.Button
 	fold     *disclosure
-	under    []*settingRow
 	services []*serviceRow
 	access   *settingRow
-	said     map[*settingRow]rowSaying
 }
 
-// rowSaying is what a row's problem line says, so that saying it again leaves
+// rowSaying is what the problem line of a row says, so that saying it again leaves
 // open what the user opened.
 type rowSaying struct{ summary, detail string }
 
@@ -340,6 +339,9 @@ type serviceRow struct {
 	service accountsapi.Service
 	row     *settingRow
 	on      *widget.Switch
+	// problem is what is wrong with the service, as wide as the row.
+	problem *inlineState
+	said    rowSaying
 	// looking is set while its server is looked for, which no news of the
 	// accounts undoes.
 	looking bool
@@ -348,42 +350,44 @@ type serviceRow struct {
 func (p *accountsPanel) newCard(a accountsapi.Account) *accountCard {
 	t := locale.T()
 	k := p.k
-	c := &accountCard{p: p, account: a, said: map[*settingRow]rowSaying{}}
+	c := &accountCard{p: p, account: a}
+	c.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{c}}
 	c.head = k.row("", "")
-	c.head.AddClass("online-account")
-	c.face = widget.NewAvatar(k.face, accountFace, "")
-	c.head.SetMedia(c.face, widget.MediaBare)
+	c.logo, c.warning = k.icon(accountLogo(a)), k.icon(symbolic.Failed, css.Error)
+	c.head.SetMedia(c.logo, widget.MediaTile)
+	c.head.AddTitleSuffix(c.warning)
+	c.synced = k.label("", css.Caption, css.DimLabel)
+	c.refresh = k.iconButton(symbolic.RefreshCw, "settings-accounts-sync-now", c.sync)
+	c.head.withActions(c.synced, c.refresh)
+	parts := widget.NewBox(widget.Column, 0, 0)
+	parts.AddClass("online-account-parts")
+	part := func(icon string, row *settingRow) *settingRow {
+		row.SetMedia(k.icon(icon), widget.MediaTile)
+		parts.Append(row, false)
+		return row
+	}
 	for _, s := range accountsapi.Services() {
-		w := &serviceRow{service: s, row: k.row(serviceName(s), ""), on: widget.NewSwitch(false)}
-		w.row.SetMedia(k.icon(serviceIcon(s)), widget.MediaTile)
-		w.row.withControl(w.on)
+		w := &serviceRow{service: s, on: widget.NewSwitch(false), problem: k.inlineState()}
+		w.problem.root.AddClass("online-account-problem")
+		w.row = part(serviceIcon(s), k.row(serviceName(s), "").withControl(w.on))
+		w.row.AddBelow(w.problem.widget())
 		c.services = append(c.services, w)
-		c.under = append(c.under, w.row)
 	}
-	action := func(key string, button *widget.Button) *settingRow {
-		r := k.keyRow(key).withControl(button)
-		c.under = append(c.under, r)
-		return r
-	}
-	action("settings-accounts-sync", k.secondaryButton(t.Get("settings-accounts-sync-now"), c.sync))
 	if providerOf(a).OAuth != nil {
-		c.access = action("settings-accounts-sign-in", k.secondaryButton(t.Get("settings-accounts-sign-in-again"), func() { p.signIn(c.account) }))
+		c.access = part(symbolic.KeyRound, k.keyRow("settings-accounts-sign-in").withControl(
+			k.iconTextButton(symbolic.Open, t.Get("settings-accounts-sign-in-again"), func() { p.signIn(c.account) })))
 	} else {
-		c.access = action("settings-accounts-password", k.secondaryButton(t.Get("settings-accounts-password-change"), func() { p.askPassword(c.account) }))
+		c.access = part(symbolic.KeyRound, k.keyRow("settings-accounts-password").withControl(
+			k.iconTextButton(symbolic.Pencil, t.Get("settings-accounts-password-change"), func() { p.askPassword(c.account) })))
 	}
-	action("settings-accounts-details", k.secondaryButton(t.Get("settings-accounts-details-edit"), func() { p.editDetails(c.account) }))
-	action("settings-accounts-remove", k.destructiveButton(t.Get("settings-accounts-remove-open"), c.askRemove))
-	for _, r := range c.under {
-		r.AddClass("online-account-part")
-	}
-	c.fold = k.rowDisclosure(c.head, false, func(open bool) {
-		for _, r := range c.under {
-			r.SetVisible(open)
-		}
-		if c.fold != nil {
-			c.tell()
-		}
-	})
+	const details = "settings-accounts-details"
+	part(symbolic.Server, k.chevronRow(t.Get(details), description(details), "settings-row-open", func() { p.editDetails(c.account) }))
+	remove := part(symbolic.Delete, k.row(t.Get("settings-accounts-remove"), ""))
+	remove.AddClass("online-account-remove")
+	remove.opens(c.askRemove)
+	c.root.Append(c.head, false)
+	c.root.Append(parts, false)
+	c.fold = k.rowDisclosure(c.head, false, parts.SetVisible)
 	return c
 }
 
@@ -409,8 +413,7 @@ func (c *accountCard) show(a accountsapi.Account, status []accountsapi.Status) {
 	c.account, c.status = a, status
 	name := cmp.Or(a.Name, a.Identity.Address)
 	c.head.SetTitle(name)
-	called, _, _ := strings.Cut(name, "@")
-	c.face.SetName(called)
+	c.logo.SetThemeName(accountLogo(a))
 	var says []string
 	if a.Identity.Address != name {
 		says = append(says, a.Identity.Address)
@@ -429,59 +432,95 @@ func (c *accountCard) show(a accountsapi.Account, status []accountsapi.Status) {
 	c.tell()
 }
 
-// tell says how the account does, as of now.
+// tell says how the account does, as of now: what is wrong where it hits, and
+// at the head only that something is.
 func (c *accountCard) tell() {
-	now := c.p.k.clock.Now()
+	t, now := locale.T(), c.p.k.clock.Now()
+	var wrong []string
+	refused := false
 	for _, w := range c.services {
 		if w.looking {
 			continue
 		}
 		st := c.of(w.service)
-		if !c.account.Uses(w.service) {
-			w.row.SetDescription(locale.T().Get("settings-accounts-service-off"))
-			c.say(w.row, stateView{})
-			continue
+		says, view := serviceState(st, now), stateView{}
+		switch {
+		case !c.account.Uses(w.service):
+			says = t.Get("settings-accounts-service-off")
+			if !c.reaches(w.service) {
+				says = t.Get("settings-accounts-needs-server")
+			}
+		case signedOut(st) && refused:
+			says = t.Get("settings-accounts-waits")
+		case signedOut(st):
+			refused = true
+			says, view = "", c.refusal(st.Error)
+			wrong = append(wrong, view.summary)
+		case failing(st):
+			view = failure(t.Get("settings-accounts-service-failed"), st.Error, nil)
+			wrong = append(wrong, i18n.Detail(serviceName(w.service), view.summary))
 		}
-		w.row.SetDescription(serviceState(c.account, st, now))
-		var view stateView
-		if failing(st) {
-			view = failure(locale.T().Get("settings-accounts-service-failed"), st.Error, nil)
-		}
-		c.say(w.row, view)
+		w.row.SetDescription(says)
+		w.say(view)
 	}
-	c.say(c.head, c.wrong())
+	c.access.SetVisible(!refused)
+	c.warning.SetVisible(len(wrong) > 0)
+	c.warning.SetTooltip(strings.Join(wrong, "\n"))
+	c.warning.SetAccessibleName(strings.Join(wrong, "\n"))
+	c.tellSynced(now)
+}
+
+// tellSynced says when all of the account was last synced, as its service that
+// is the furthest behind was.
+func (c *accountCard) tellSynced(now time.Time) {
+	t := locale.T()
+	syncing := len(c.having(func(st accountsapi.Status) bool { return st.State == accountsapi.StateSyncing })) > 0
+	says := t.Get("settings-accounts-syncing")
+	if !syncing {
+		var oldest int64
+		for _, s := range c.having(func(st accountsapi.Status) bool { return st.Synced != 0 }) {
+			if at := c.of(s).Synced; oldest == 0 || at < oldest {
+				oldest = at
+			}
+		}
+		says = syncedAgo(oldest, now)
+	}
+	used := len(c.account.Services) > 0
+	c.synced.SetText(says)
+	c.synced.SetVisible(used)
+	c.refresh.SetVisible(used)
+	c.refresh.SetEnabled(!syncing)
+	c.refresh.SetTooltip(i18n.Detail(t.Get("settings-accounts-sync-now"), says))
+}
+
+// reaches reports whether the account has where to sync s with.
+func (c *accountCard) reaches(s accountsapi.Service) bool {
+	return providerOf(c.account).Offers(s) || !slices.ContainsFunc(s.Protocols(), func(p accountsapi.Protocol) bool { return !c.account.Serves(p) })
 }
 
 func failure(summary, detail string, act *stateAction) stateView {
 	return stateView{kind: stateError, icon: symbolic.Failed, summary: summary, detail: errors.New(detail), act: act}
 }
 
-// wrong is what is the matter with the account, in words, with what mends it.
-// What is wrong with a service alone is on its own row while that shows.
-func (c *accountCard) wrong() stateView {
+// refusal is that the server lets the account in no more, for reason, with what
+// mends it.
+func (c *accountCard) refusal(reason string) stateView {
 	t := locale.T()
-	if out := c.having(signedOut); len(out) > 0 {
-		reason := c.of(out[0]).Error
-		if p := providerOf(c.account); p.OAuth != nil {
-			return failure(t.Get("settings-accounts-signed-out", i18n.Str("services", servicesSaid(out)), i18n.Str("provider", p.Title)), reason,
-				&stateAction{t.Get("settings-accounts-sign-in-now"), func() { c.p.signIn(c.account) }})
-		}
-		return failure(t.Get("settings-accounts-password-refused", i18n.Str("services", servicesSaid(out))), reason,
-			&stateAction{t.Get("settings-accounts-password-change"), func() { c.p.askPassword(c.account) }})
+	if p := providerOf(c.account); p.OAuth != nil {
+		return failure(t.Get("settings-accounts-signed-out", i18n.Str("provider", p.Title)), reason,
+			&stateAction{symbolic.Open, t.Get("settings-accounts-sign-in-now"), func() { c.p.signIn(c.account) }})
 	}
-	if bad := c.having(failing); len(bad) > 0 && !c.fold.isOpen() {
-		return failure(t.Get("settings-accounts-failed", i18n.Str("services", servicesSaid(bad))), c.of(bad[0]).Error, nil)
-	}
-	return stateView{}
+	return failure(t.Get("settings-accounts-password-refused"), reason,
+		&stateAction{symbolic.Pencil, t.Get("settings-accounts-password-change"), func() { c.p.askPassword(c.account) }})
 }
 
-func (c *accountCard) say(r *settingRow, v stateView) {
+func (w *serviceRow) say(v stateView) {
 	says := rowSaying{v.summary, errText(v.detail)}
-	if c.said[r] == says {
+	if w.said == says {
 		return
 	}
-	c.said[r] = says
-	r.problemLine().show(v)
+	w.said = says
+	w.problem.show(v)
 }
 
 func (c *accountCard) sync() {
@@ -552,8 +591,10 @@ func (c *accountCard) askRemove() {
 	if providerOf(a).OAuth != nil {
 		key = "settings-accounts-remove-signed-in"
 	}
-	err := c.p.k.confirm("remove an account", key, func() {
+	question := confirmSpec(key, func() {
 		c.p.do("settings-accounts-remove-failed", func(ctx context.Context, ctl accountsControl) error { return ctl.Remove(ctx, a.ID) })
 	}, i18n.Str("name", cmp.Or(a.Name, a.Identity.Address)), i18n.Str("services", servicesSaid(a.Services)), i18n.Str("place", accountPlace(a)))
+	question.actions[0].icon = symbolic.Delete
+	_, err := c.p.k.openDialog("remove an account", question)
 	c.p.outcome.Result(locale.T().Get("settings-accounts-remove-failed"), err)
 }

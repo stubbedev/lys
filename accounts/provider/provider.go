@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // Mechanism is how a mail server takes an access token.
@@ -43,6 +44,8 @@ type OAuth struct {
 type Provider struct {
 	Name  string
 	Title string
+	// Logo names its icon, "" for one that has none.
+	Logo string
 	// Domains are the domains of its own addresses, and Exchangers what the
 	// names of its mail exchangers end in, for the addresses of others that it
 	// hosts.
@@ -135,6 +138,7 @@ var Known = Table{
 	{
 		Name:       Google,
 		Title:      "Google",
+		Logo:       symbolic.LogoGoogle,
 		Domains:    []string{"gmail.com", "googlemail.com"},
 		Exchangers: []string{"google.com", "googlemail.com"},
 		OAuth: &OAuth{ //nolint:gosec // Google's public endpoints; no credential is in the table
@@ -160,6 +164,7 @@ var Known = Table{
 	{
 		Name:       Microsoft,
 		Title:      "Microsoft 365",
+		Logo:       symbolic.LogoMicrosoft,
 		Domains:    []string{"outlook.com", "hotmail.com", "live.com", "msn.com"},
 		Exchangers: []string{"mail.protection.outlook.com", "mx.microsoft"},
 		OAuth: &OAuth{ //nolint:gosec // Microsoft's public endpoints; no credential is in the table
@@ -182,6 +187,7 @@ var Known = Table{
 	{
 		Name:       "icloud",
 		Title:      "iCloud",
+		Logo:       symbolic.LogoIcloud,
 		Domains:    []string{"icloud.com", "me.com", "mac.com"},
 		Exchangers: []string{"mail.icloud.com"},
 		IMAP:       tls("imap.mail.me.com", 993),
@@ -193,6 +199,7 @@ var Known = Table{
 	{
 		Name:       "fastmail",
 		Title:      "Fastmail",
+		Logo:       symbolic.LysFastmail,
 		Domains:    []string{"fastmail.com", "fastmail.fm", "fastmail.net", "fastmail.org"},
 		Exchangers: []string{"messagingengine.com"},
 		IMAP:       tls("imap.fastmail.com", 993),
@@ -204,12 +211,14 @@ var Known = Table{
 	{
 		Name:    "nextcloud",
 		Title:   "Nextcloud",
+		Logo:    symbolic.LogoNextcloud,
 		DAVPath: "/remote.php/dav/",
 		Guide:   "https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html",
 	},
 	{
 		Name:       "yahoo",
 		Title:      "Yahoo",
+		Logo:       symbolic.LogoYahoo,
 		Domains:    []string{"yahoo.com", "ymail.com", "rocketmail.com", "yahoo.co.uk", "yahoo.de", "yahoo.es", "yahoo.fr", "yahoo.it"},
 		Exchangers: []string{"yahoodns.net"},
 		IMAP:       tls("imap.mail.yahoo.com", 993),
@@ -221,6 +230,7 @@ var Known = Table{
 	{
 		Name:    "gmx",
 		Title:   "GMX",
+		Logo:    symbolic.LogoGmx,
 		Domains: []string{"gmx.net", "gmx.de", "gmx.at", "gmx.ch"},
 		IMAP:    tls("imap.gmx.net", 993),
 		SMTP:    tls("mail.gmx.net", 465),
@@ -230,6 +240,7 @@ var Known = Table{
 	{
 		Name:    "webde",
 		Title:   "WEB.DE",
+		Logo:    symbolic.LogoWebdotde,
 		Domains: []string{"web.de"},
 		IMAP:    tls("imap.web.de", 993),
 		SMTP:    startTLS("smtp.web.de", 587),
@@ -239,6 +250,7 @@ var Known = Table{
 	{
 		Name:       "mailbox",
 		Title:      "mailbox.org",
+		Logo:       symbolic.LogoMailbox,
 		Domains:    []string{"mailbox.org"},
 		Exchangers: []string{"mailbox.org"},
 		IMAP:       tls("imap.mailbox.org", 993),

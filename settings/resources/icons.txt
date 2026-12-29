@@ -1,6 +1,8 @@
 ld-activity-symbolic
 ld-alert-triangle-symbolic
 ld-app-window-symbolic
+ld-arrow-left-symbolic
+ld-arrow-right-symbolic
 ld-audio-lines-symbolic
 ld-battery-full-symbolic
 ld-battery-symbolic
@@ -10,6 +12,7 @@ ld-bluetooth-symbolic
 ld-calculator-symbolic
 ld-calendar-symbolic
 ld-camera-symbolic
+ld-check-symbolic
 ld-chevron-down-symbolic
 ld-chevron-right-symbolic
 ld-chevron-up-symbolic
@@ -26,6 +29,7 @@ ld-droplet-symbolic
 ld-droplets-symbolic
 ld-ellipsis-symbolic
 ld-ethernet-port-symbolic
+ld-external-link-symbolic
 ld-eye-off-symbolic
 ld-eye-symbolic
 ld-file-text-symbolic
@@ -77,6 +81,7 @@ ld-rocket-symbolic
 ld-rotate-ccw-symbolic
 ld-scale-symbolic
 ld-search-symbolic
+ld-server-symbolic
 ld-settings-symbolic
 ld-shield-check-symbolic
 ld-skip-forward-symbolic
@@ -107,3 +112,12 @@ ld-x-symbolic
 ld-zap-symbolic
 lys-circle-skip-forward-symbolic
 lys-control-center-symbolic
+lys-fastmail-symbolic
+si-gmx-symbolic
+si-google-symbolic
+si-icloud-symbolic
+si-mailbox-symbolic
+si-microsoft-symbolic
+si-nextcloud-symbolic
+si-webdotde-symbolic
+si-yahoo-symbolic

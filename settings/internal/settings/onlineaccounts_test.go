@@ -12,8 +12,10 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/golden"
@@ -45,6 +47,8 @@ type fakeOnlineAccounts struct {
 	synced    []accountsapi.ID
 	signedIn  []accountsapi.ID
 	closed    int
+	// looking runs while servers are looked for.
+	looking func()
 }
 
 func (c *fakeOnlineAccounts) Accounts(context.Context) ([]accountsapi.Account, error) {
@@ -61,6 +65,9 @@ func (c *fakeOnlineAccounts) Changes(context.Context) (<-chan struct{}, func() e
 
 func (c *fakeOnlineAccounts) Discover(_ context.Context, address string) (accountsapi.Found, error) {
 	c.asked = append(c.asked, address)
+	if c.looking != nil {
+		c.looking()
+	}
 	return c.found, c.findErr
 }
 
@@ -152,8 +159,12 @@ type accountsRig struct {
 
 func newAccountsRig(t *testing.T, ctl *fakeOnlineAccounts) *accountsRig {
 	t.Helper()
-	r := &accountsRig{ctl: ctl, k: testKit(t, ""), pickers: &fakePickers{}}
-	r.k.pickers = r.pickers
+	return (&accountsRig{k: testKit(t, ""), pickers: &fakePickers{}}).on(ctl)
+}
+
+// on has the page of r show the accounts of ctl.
+func (r *accountsRig) on(ctl *fakeOnlineAccounts) *accountsRig {
+	r.ctl, r.k.pickers = ctl, r.pickers
 	r.k.onlineAccounts = func() (accountsControl, error) { return ctl, nil }
 	r.k.openURI = func(uri string) error { r.opened = append(r.opened, uri); return nil }
 	r.k.currentAccount = func() (useraccount.Account, error) {
@@ -218,11 +229,11 @@ func worded(key string, args ...i18n.Arg) string {
 	return i18n.Unisolated(locale.T().Get(key, args...))
 }
 
-func problemOf(r *settingRow) string {
-	if r.problem == nil || !r.problem.kind.shown() {
+func problemOf(w *serviceRow) string {
+	if !w.problem.kind.shown() {
 		return ""
 	}
-	return i18n.Unisolated(r.problem.Text())
+	return i18n.Unisolated(w.problem.Text())
 }
 
 func TestAnAccountSaysHowEachOfItsServicesDoes(t *testing.T) {
@@ -242,22 +253,33 @@ func TestAnAccountSaysHowEachOfItsServicesDoes(t *testing.T) {
 		says[i] = i18n.Unisolated(w.row.Description())
 	}
 	count := func(n int64) i18n.Arg { return i18n.Int("count", n) }
-	want := []string{worded("settings-accounts-synced-minutes", count(5)), worded("settings-accounts-synced-hours", count(3)), worded("settings-accounts-service-off"), worded("settings-accounts-service-off")}
+	hours := worded("settings-accounts-synced-hours", count(3))
+	want := []string{worded("settings-accounts-synced-minutes", count(5)), hours, worded("settings-accounts-needs-server"), worded("settings-accounts-service-off")}
 	if !slices.Equal(says, want) {
 		t.Errorf("services say %q, want %q", says, want)
 	}
-	if got := problemOf(work.head); got != worded("settings-accounts-failed", i18n.Str("services", serviceName(accountsapi.ServiceCalendar))) {
-		t.Errorf("the closed row says %q", got)
+	if got := i18n.Unisolated(work.synced.Text()); got != hours {
+		t.Errorf("the account was synced %q, want %q as the service furthest behind", got, hours)
+	}
+	if !work.warning.Visible() || !strings.Contains(widget.Describe(work.warning).Name, serviceName(accountsapi.ServiceCalendar)) {
+		t.Errorf("the closed row warns %v of %q", work.warning.Visible(), widget.Describe(work.warning).Name)
 	}
 	if work.fold.isOpen() || !home.fold.isOpen() {
 		t.Error("only the account to sign in again is to open")
 	}
-	work.fold.setOpen(true)
-	calendar := work.services[1].row
-	if problemOf(work.head) != "" || problemOf(calendar) != worded("settings-accounts-service-failed") || calendar.problem.detail.Text() != "HTTP 503" {
-		t.Errorf("open, the row says %q and the calendar %q", problemOf(work.head), problemOf(calendar))
+	calendar := work.services[1]
+	if problemOf(calendar) != worded("settings-accounts-service-failed") || calendar.problem.detail.Text() != "HTTP 503" || problemOf(work.services[0]) != "" {
+		t.Errorf("the calendar says %q and mail %q", problemOf(calendar), problemOf(work.services[0]))
 	}
-	home.head.problem.runAction()
+	if !work.access.Visible() || home.access.Visible() {
+		t.Error("the way back in is to be offered once: where it is refused, or else on its row")
+	}
+	for i, w := range home.services {
+		if (problemOf(w) != "") != (i == 0) {
+			t.Errorf("%s says %q", w.service, problemOf(w))
+		}
+	}
+	home.services[0].problem.runAction()
 	if !slices.Equal(r.opened, []string{signInPage + "home"}) {
 		t.Errorf("signing in opened %q", r.opened)
 	}
@@ -267,15 +289,16 @@ func TestSayingTheSameFailureAgainLeavesItsReasonOpen(t *testing.T) {
 	r := newAccountsRig(t, &fakeOnlineAccounts{all: []accountsapi.Account{workAccount()}})
 	r.said(accountsapi.ServiceMail, "work", accountsapi.StateSignIn, "NO [AUTHENTICATIONFAILED]", 0)
 	p := newAccountsPanel(r.k)
-	line := p.cards[0].head.problem
+	mail := p.cards[0].services[0]
+	line := mail.problem
 	line.reveal.setOpen(true)
 	p.load()
-	if p.cards[0].head.problem != line || !line.reveal.isOpen() {
+	if mail.problem != line || !line.reveal.isOpen() {
 		t.Error("a tick closed the reason the user opened")
 	}
 	r.ctl.status[0].State = accountsapi.StateConnected
 	p.load()
-	if problemOf(p.cards[0].head) != "" {
+	if problemOf(mail) != "" || p.cards[0].warning.Visible() {
 		t.Error("an account that is well again still says what was wrong")
 	}
 }
@@ -422,7 +445,14 @@ func TestRemovingAnAccountSaysWhatGoesAndWhatStays(t *testing.T) {
 
 func TestSyncNowAsksForTheAccount(t *testing.T) {
 	r := newAccountsRig(t, &fakeOnlineAccounts{all: []accountsapi.Account{workAccount()}})
-	treetest.Button(t, newAccountsPanel(r.k).widget(), worded("settings-accounts-sync-now")).OnClick()
+	r.said(accountsapi.ServiceMail, "work", accountsapi.StateSyncing, "", 0)
+	c := newAccountsPanel(r.k).cards[0]
+	if c.refresh.Enabled() || c.synced.Text() != worded("settings-accounts-syncing") {
+		t.Errorf("an account that syncs says %q and is to be synced again", c.synced.Text())
+	}
+	r.ctl.status = nil
+	c.p.load()
+	c.refresh.OnClick()
 	if !slices.Equal(r.ctl.synced, []accountsapi.ID{"work"}) {
 		t.Errorf("synced %v", r.ctl.synced)
 	}
@@ -483,14 +513,38 @@ func TestServersThatAreNotFoundAreAskedForWithWhatWasTried(t *testing.T) {
 	r.typeInto(t, "settings-accounts-address", "ada@work.example")
 	r.typeInto(t, "settings-accounts-password", "hunter2")
 	r.confirm()
-	r.shows(t, tried[0].String())
 	content := r.dialog(t).Content
-	calendar := fieldNamed(t, content, "settings-accounts-server-caldav")
-	for _, row := range partsIn[*settingRow](content) {
-		if treetest.Contains(row, calendar) && row.Visible() {
-			t.Error("the server of a service that is off is asked for")
+	asked := func() []string {
+		var out []string
+		for _, row := range partsIn[*settingRow](content) {
+			if row.Visible() && len(treetest.All[*widget.Entry](row)) > 0 {
+				out = append(out, row.Title())
+			} else if row.Visible() {
+				out = append(out, "")
+			}
 		}
+		return out
 	}
+	person := worded("settings-accounts-person")
+	if got := asked(); !slices.Equal(got, []string{person, "", "", "", ""}) {
+		t.Errorf("before a service is on it asks for %q", got)
+	}
+	r.confirm()
+	r.shows(t, accountNoService.text())
+	switches := treetest.All[*widget.Switch](content)
+	switches[3].Toggle()
+	if got, want := asked(), []string{person, "", "", "", "", worded("settings-accounts-server-caldav")}; !slices.Equal(got, want) {
+		t.Errorf("for todos it asks for %q, want %q", got, want)
+	}
+	r.shows(t, tried[0].String())
+	r.shows(t, locale.T().Get("settings-accounts-not-found", i18n.Str("services", serviceName(accountsapi.ServiceTodos))))
+	switches[1].Toggle()
+	if got, want := asked(), []string{person, "", "", worded("settings-accounts-server-caldav"), "", ""}; !slices.Equal(got, want) {
+		t.Errorf("for calendars and todos it asks for %q, want %q", got, want)
+	}
+	switches[1].Toggle()
+	switches[3].Toggle()
+	switches[0].Toggle()
 	r.confirm()
 	r.shows(t, accountNoServer.text())
 	r.typeInto(t, "settings-accounts-server-imap", "mail.work.example")
@@ -596,25 +650,22 @@ func TestEverythingAboutAccountsIsFoundOnTheirPage(t *testing.T) {
 	}
 }
 
-func paintDialog(t *testing.T, k *kit, cfg app.DialogConfig, name string) {
+func paintDialog(t *testing.T, r *accountsRig, name string) {
 	t.Helper()
-	const pad = 24
-	card := widget.NewBox(widget.Column, 16, pad)
-	card.AddClass(css.Card)
-	title := k.label(cfg.Title, "title")
-	card.Append(title, false)
-	if cfg.Description != "" {
-		card.Append(wrapped(k.label(cfg.Description, css.DimLabel)), false)
-	}
-	card.Append(cfg.Content, false)
-	width := int(passwordDialogWidth)
-	height := card.Measure(widget.Column, width).Nat
-	card.Arrange(render.Rect{W: width, H: height})
+	cfg := r.dialog(t)
+	box := widget.NewBox(widget.Column, 0, 0)
+	box.AddClass(css.Card)
+	box.Append(app.DialogBody(r.k.face, cfg, func(string) {}), false)
+	conf := r.k.store.svc.Config()
+	apptheme.New(conf).Attach(box)
+	width := int(cfg.Width)
+	height := box.Measure(widget.Column, width).Nat
+	box.Arrange(render.Rect{W: width, H: height})
 	stride := render.Stride(width)
 	data := make([]byte, stride*height)
 	c := render.New(data, stride, width, height)
 	c.Clear(render.Rect{W: width, H: height}, widget.Current().Bg)
-	card.Paint(c)
+	box.Paint(c)
 	golden.Check(t, filepath.Join("testdata", "golden"), name, render.NRGBA(data, stride, width, height), golden.Tolerance{})
 }
 
@@ -630,35 +681,42 @@ func homeAndWork(k *kit) *fakeOnlineAccounts {
 	return r.ctl
 }
 
-func goldenRig(t *testing.T) *accountsRig {
+var appearances = []config.Appearance{config.AppearanceDark, config.AppearanceLight}
+
+func goldenRig(t *testing.T, look config.Appearance) *accountsRig {
 	t.Helper()
 	treetest.BundledIcons(t)
-	return newAccountsRig(t, homeAndWork(testKit(t, "")))
+	k := testKit(t, "styling:\n  appearance: "+string(look)+"\n  palette_base_theme: gruvbox-dark\n")
+	return (&accountsRig{k: k, pickers: &fakePickers{}}).on(homeAndWork(k))
 }
 
 func TestTheAccountsPageMatchesItsGolden(t *testing.T) {
-	for _, width := range []int{windowWidth, narrowWindowWidth} {
-		r := goldenRig(t)
-		win := laidOutPageOf(r.k, onlineAccountsID, width)
-		checkCardGolden(t, win, firstPart[*accountsPanel](t, win.page).rows, width, fmt.Sprintf("accounts-card-%d", width))
+	for _, look := range appearances {
+		for _, width := range []int{windowWidth, narrowWindowWidth} {
+			r := goldenRig(t, look)
+			win := laidOutPageOf(r.k, onlineAccountsID, width)
+			checkCardGolden(t, win, firstPart[*accountsPanel](t, win.page).rows, width, fmt.Sprintf("accounts-card-%s-%d", look, width))
+		}
 	}
 }
 
 func TestTheStepsOfAddingAnAccountMatchTheirGoldens(t *testing.T) {
-	r := goldenRig(t)
-	r.ctl.found = accountsapi.Found{
-		IMAP: accountsapi.Server{Host: "imap.example.org"}, SMTP: accountsapi.Server{Host: "smtp.example.org"},
-		Tried: []accountsapi.Attempt{{Where: "https://example.org/.well-known/caldav"}},
+	for _, look := range appearances {
+		step := func(name string) string { return fmt.Sprintf("accounts-add-%s-%s", name, look) }
+		r := goldenRig(t, look)
+		r.ctl.found = accountsapi.Found{
+			IMAP: accountsapi.Server{Host: "imap.example.org"}, SMTP: accountsapi.Server{Host: "smtp.example.org"},
+			Tried: []accountsapi.Attempt{{Where: "https://example.org/.well-known/caldav"}},
+		}
+		r.ctl.looking = func() { paintDialog(t, r, step("looking")) }
+		newAccountsPanel(r.k).beginAdding()
+		paintDialog(t, r, step("provider"))
+		r.choose(t, worded("settings-accounts-kind-mail"))
+		r.typeInto(t, "settings-accounts-address", "ada@example.org")
+		r.typeInto(t, "settings-accounts-password", "hunter2")
+		paintDialog(t, r, step("address"))
+		r.confirm()
+		treetest.All[*widget.Switch](r.dialog(t).Content)[1].Toggle()
+		paintDialog(t, r, step("found"))
 	}
-	win := laidOutPageOf(r.k, onlineAccountsID, windowWidth)
-	firstPart[*accountsPanel](t, win.page).beginAdding()
-	paintDialog(t, r.k, r.dialog(t), "accounts-add-provider")
-	r.choose(t, worded("settings-accounts-kind-mail"))
-	r.typeInto(t, "settings-accounts-address", "ada@example.org")
-	r.typeInto(t, "settings-accounts-password", "hunter2")
-	paintDialog(t, r.k, r.dialog(t), "accounts-add-address")
-	r.confirm()
-	d := r.dialog(t)
-	treetest.All[*widget.Switch](d.Content)[1].Toggle()
-	paintDialog(t, r.k, d, "accounts-add-found")
 }
