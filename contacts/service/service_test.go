@@ -476,6 +476,7 @@ type server struct {
 	remote   itemsync.Remote
 	readOnly bool
 	none     bool
+	grouped  bool
 	name     string
 }
 
@@ -491,6 +492,32 @@ func (s *server) Remote(string) itemsync.Remote { return s.remote }
 func (s *server) Rename(_ context.Context, _, name string) error {
 	s.name = name
 	return nil
+}
+
+func (s *server) Groups() bool { return s.grouped }
+
+func TestAServerWithoutGroupsGetsNone(t *testing.T) {
+	for _, grouped := range []bool{true, false} {
+		bubble(t, func(t *testing.T, w *world) {
+			ctx := t.Context()
+			there := itemsynctest.NewRemote(false)
+			if err := w.SetAccounts(ctx, []service.Account{{ID: "acc", Server: &server{remote: there, name: "Cloud", grouped: grouped}}}); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			all := must[[]contactsapi.Book](t)(w.Service.Books(ctx))
+			cloud := all[slices.IndexFunc(all, func(b contactsapi.Book) bool { return b.Kind == contactsapi.Online })]
+			if grouped {
+				must[contactsapi.AddedGroup](t)(w.AddGroup(ctx, cloud.ID, "Pals", nil))
+			} else {
+				refused[contactsapi.AddedGroup](t, dbusx.ErrRefused)(w.AddGroup(ctx, cloud.ID, "Pals", nil))
+			}
+			synctest.Wait()
+			if got := len(there.Contents()) == 1; got != grouped {
+				t.Errorf("with groups %v, the server got one: %v", grouped, got)
+			}
+		})
+	}
 }
 
 func TestAnAccountBringsItsAddressBooks(t *testing.T) {

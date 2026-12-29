@@ -32,8 +32,13 @@ changed the same one, both are kept, as two cards.
 | Address books of an account | every 15 minutes |
 
 The passwords and tokens of an account come from
-[lys-accounts](/accounts/how-it-works#who-may-ask). Microsoft 365 has no CardDAV server,
-so its contacts are not synced.
+[lys-accounts](/accounts/how-it-works#who-may-ask).
+
+Address books are read over CardDAV, those of a Microsoft 365 account from Microsoft
+Graph. Each of its folders is an address book, and the contacts in no folder are one
+called as the account is. It has no groups, but categories. A birthday without a year,
+the picture, and numbers and addresses that Microsoft has no place for stay on this
+computer.
 
 ## One person, many cards
 

@@ -39,6 +39,8 @@ type Server interface {
 	Collections(ctx context.Context) ([]Collection, error)
 	Remote(place string) itemsync.Remote
 	Rename(ctx context.Context, place, name string) error
+	// Groups reports a server that has groups.
+	Groups() bool
 }
 
 // Account is an account of the user's that has address books on Server.

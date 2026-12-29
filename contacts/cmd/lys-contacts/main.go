@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/msgraph"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -193,8 +194,12 @@ func run(path string) (err error) {
 		return err
 	}
 	defer release()
+	graph, err := url.Parse(msgraph.Root)
+	if err != nil {
+		return fmt.Errorf("the address of Microsoft Graph: %w", err)
+	}
 	known := online.Accounts{
-		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text,
+		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text, Graph: graph, Now: time.Now,
 	}
 	return accounts.Follow(ctx, accountsapi.Follower{
 		Accounts: func(all []accountsapi.Account) {

@@ -63,6 +63,16 @@ func (s *Service) member(d *draft, c store.Card) (string, error) {
 	return is.UID, nil
 }
 
+// groups reports whether an address book has groups. One whose account is not
+// known yet is taken to.
+func (s *Service) groups(b store.Book) bool {
+	if b.Kind != contactsapi.Online {
+		return true
+	}
+	server, err := s.server(b.Account)
+	return err != nil || server.Groups()
+}
+
 // AddGroup makes a group.
 func (s *Service) AddGroup(ctx context.Context, in contactsapi.BookID, name string, ids []contactsapi.CardID) (contactsapi.AddedGroup, error) {
 	return s.group(ctx, func() (store.GroupKey, undo, error) {
@@ -73,6 +83,9 @@ func (s *Service) AddGroup(ctx context.Context, in contactsapi.BookID, name stri
 		b, err := s.target(ctx, in)
 		if err != nil {
 			return store.GroupKey{}, nil, err
+		}
+		if !s.groups(b) {
+			return store.GroupKey{}, nil, dbusx.ErrRefused.Errorf("%s has no groups: its server knows none", b.Name)
 		}
 		cards, _, err := s.cardsIn(ctx, b.ID, ids)
 		if err != nil {
