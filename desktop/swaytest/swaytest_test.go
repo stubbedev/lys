@@ -6,12 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -21,6 +24,7 @@ func TestAMsgToAStoppedSwayReportsItsStateAndCPU(t *testing.T) {
 	if err := sway.Signal(syscall.SIGSTOP); err != nil {
 		t.Fatal(err)
 	}
+	waittest.UntilSlow(t, func() bool { return stopped(t, sway.Pid) }, "every thread of sway to stop")
 	_, err := msg(os.Getenv(xdg.RuntimeDirEnv), "-t", "get_version")
 	if err == nil {
 		t.Fatal("a stopped sway answered swaymsg")
@@ -50,6 +54,20 @@ func TestAMsgToAStoppedSwayReportsItsStateAndCPU(t *testing.T) {
 			t.Errorf("a thread of the stopped sway is not stopped: %s", strings.TrimSpace(thread[0]))
 		}
 	}
+}
+
+// stopped reports whether every thread of the process is, which each is only
+// once it next runs after the signal.
+func stopped(t *testing.T, pid int) bool {
+	t.Helper()
+	threads, err := filepath.Glob(filepath.Join(procPath(pid, "task"), "*", "stat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(threads) > 0 && !slices.ContainsFunc(threads, func(name string) bool {
+		st, err := procstat.Read(name)
+		return err != nil || st.State != "T"
+	})
 }
 
 func TestASocketThatAcceptsButNeverRepliesIsNotReady(t *testing.T) {
