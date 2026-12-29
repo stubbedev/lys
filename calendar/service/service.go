@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/itemsync/remote"
+	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/itemsync/vdir"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/undolog"
@@ -291,29 +292,30 @@ func (f follower) Conflicted(id calendarapi.CalendarID, kept []keeper.Conflict) 
 	if err != nil {
 		f.s.log(err)
 	}
-	for _, c := range kept {
-		p := store.Problem{Kind: c.Kind, Calendar: id, Item: c.Item, Copy: c.Copy, At: f.s.clock.Now()}
+	problems := make([]sqlstore.Problem, len(kept))
+	for i, c := range kept {
+		problems[i] = sqlstore.Problem{Kind: c.Kind, Collection: string(id), Item: c.Item, Copy: c.Copy, At: f.s.clock.Now()}
 		if at := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Item == c.Item }); at >= 0 {
-			p.Summary = entries[at].Series.Entry.Summary
+			problems[i].Title = entries[at].Series.Entry.Summary
 		}
-		if err := f.s.store.AddProblem(f.s.life, p); err != nil {
-			f.s.log(err)
-		}
+	}
+	if err := f.s.store.Problems().Add(f.s.life, problems...); err != nil {
+		f.s.log(err)
 	}
 	f.s.tellEntries(id)
 }
 
 // Refused implements keeper.Events.
 func (f follower) Refused(id calendarapi.CalendarID, changes []itemsync.Record) error {
-	var refused []store.Problem
+	var refused []sqlstore.Problem
 	for _, r := range changes {
 		content := r.Edit.Content
 		if content == nil && r.Base != nil {
 			content = &r.Base.Content
 		}
-		refused = append(refused, store.Problem{Item: r.ID, Said: r.Edit.Failure, Summary: f.s.summary(content), At: f.s.clock.Now()})
+		refused = append(refused, sqlstore.Problem{Item: r.ID, Said: r.Edit.Failure, Title: f.s.summary(content), At: f.s.clock.Now()})
 	}
-	changed, err := f.s.store.SetRefused(f.s.life, id, refused)
+	changed, err := f.s.store.Problems().SetRefused(f.s.life, string(id), refused)
 	if changed {
 		f.s.tellEntries(id)
 	}

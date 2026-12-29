@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 const (
@@ -70,7 +71,7 @@ func (x index) Written(ctx context.Context, tx *sql.Tx, records []itemsync.Recor
 
 // Dropped implements sqlstore.Index.
 func (x index) Dropped(ctx context.Context, tx *sql.Tx, ids []itemsync.ID) error {
-	names, err := list(ids)
+	names, err := sqlitedb.List(ids)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, itemsDropSQL, x.calendar, names)
 	}
@@ -157,7 +158,7 @@ func (w *writer) write(ctx context.Context, item, calendar int64, data []byte) e
 			return err
 		}
 	}
-	kept, err := list(uids)
+	kept, err := sqlitedb.List(uids)
 	if err != nil {
 		return err
 	}
@@ -189,7 +190,7 @@ func (w *writer) series(ctx context.Context, item, calendar int64, s *digest.Ser
 		alarm, done, s.Entry.Order, s.Entry.Parent).Scan(&id); err != nil {
 		return err
 	}
-	months, err := list(x.Months)
+	months, err := sqlitedb.List(x.Months)
 	if err != nil {
 		return err
 	}
@@ -223,7 +224,7 @@ func (s *Store) SetReader(ctx context.Context, reader digest.Reader) error {
 			data         []byte
 		}
 		var items []item
-		if err := each(ctx, tx, func(rows *sql.Rows) error {
+		if err := sqlitedb.Each(ctx, tx, func(rows *sql.Rows) error {
 			var i item
 			err := rows.Scan(&i.id, &i.calendar, &i.data)
 			items = append(items, i)

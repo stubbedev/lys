@@ -46,7 +46,7 @@ func (shown) Dropped(ctx context.Context, tx *sql.Tx, ids []itemsync.ID) error {
 func database(t testing.TB) *sqlitedb.DB {
 	t.Helper()
 	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{
-		Path: filepath.Join(t.TempDir(), "sync.db"), Migrations: []sqlitedb.Migration{{Schema: Schema}, {Schema: shownSchema}},
+		Path: filepath.Join(t.TempDir(), "sync.db"), Migrations: []sqlitedb.Migration{{Schema: Schema + ProblemsSchema}, {Schema: shownSchema}},
 	})
 	if err != nil {
 		t.Fatal(err)

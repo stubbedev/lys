@@ -146,7 +146,7 @@ func takeOver(ctx context.Context, s *service.Service, db *store.Store) error {
 	if err != nil {
 		return err
 	}
-	a := adopt.Adopter{To: s, Marks: db, Home: home, Now: time.Now, Untitled: locale.T().Get("calendar-reminder")}
+	a := adopt.Adopter{To: s, Marks: db.Marks(), Home: home, Now: time.Now, Untitled: locale.T().Get("calendar-reminder")}
 	var errs []error
 	if dir, ok := xdg.OS.DataDir(identity.Name); ok {
 		errs = append(errs, a.Reminders(ctx, filepath.Join(dir, "reminders.json")))

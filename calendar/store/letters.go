@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 const (
@@ -100,7 +102,7 @@ var errTried = errors.New("a message was sent already")
 // Unsend takes letters out that none of was tried yet, and reports whether it
 // did: all or none.
 func (s *Store) Unsend(ctx context.Context, ids []int64) (bool, error) {
-	names, err := list(ids)
+	names, err := sqlitedb.List(ids)
 	if err != nil {
 		return false, err
 	}
@@ -124,7 +126,7 @@ func (s *Store) Unsend(ctx context.Context, ids []int64) (bool, error) {
 // FailedLetters are those that could not be sent yet.
 func (s *Store) FailedLetters(ctx context.Context, limit int) ([]Letter, error) {
 	var out []Letter
-	err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		l, err := scanLetter(rows)
 		out = append(out, l)
 		return err

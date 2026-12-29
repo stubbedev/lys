@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -16,7 +15,10 @@ import (
 	"github.com/stubbedev/lys/calendar/digest"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -385,79 +387,13 @@ func TestCalendarsComeAndGo(t *testing.T) {
 	}
 }
 
-func TestAProblemIsNotedUntilItIsSettled(t *testing.T) {
+func TestTheEntriesOfItems(t *testing.T) {
 	now := day(1, 0)
 	s := opened(t, &now)
 	write(t, s, "work", record("a", content(entry("1", "VEVENT DTSTART:20260615T100000Z"))), record("b", content(entry("2", "VEVENT DTSTART:20260615T100000Z"))))
-	for _, p := range []Problem{
-		{Kind: calendarapi.Copied, Calendar: "work", Item: "a", Copy: "b", At: day(1, 1)},
-		{Kind: calendarapi.Revived, Calendar: "work", Item: "gone", At: day(1, 2)},
-	} {
-		if err := s.AddProblem(t.Context(), p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	all, err := s.Problems(t.Context(), 10)
-	if err != nil || len(all) != 2 || all[0].Kind != calendarapi.Revived || all[0].Entry != 0 || all[1].Entry == 0 || all[1].CopyEntry == 0 || !all[1].At.Equal(day(1, 1)) {
-		t.Fatalf("problems: %+v, %v", all, err)
-	}
-	if err := s.Settle(t.Context(), all[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	if left, err := s.Problems(t.Context(), 10); err != nil || len(left) != 1 || left[0].ID != all[1].ID {
-		t.Errorf("left: %+v, %v", left, err)
-	}
 	in, err := s.InItems(t.Context(), "work", []itemsync.ID{"b", "none"})
 	if got := uids(t, in, err); got != "2" {
 		t.Errorf("in the item: %s", got)
-	}
-}
-
-func TestWhatAServerRefusesIsAProblemUntilItTakesIt(t *testing.T) {
-	now := day(1, 0)
-	s := opened(t, &now)
-	set := func(want bool, problems ...Problem) {
-		t.Helper()
-		if changed, err := s.SetRefused(t.Context(), "work", problems); err != nil || changed != want {
-			t.Errorf("changed: %v, %v", changed, err)
-		}
-	}
-	list := func() string {
-		t.Helper()
-		all, err := s.Problems(t.Context(), 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, p := range all {
-			out = append(out, string(p.Item)+":"+p.Said)
-		}
-		slices.Sort(out)
-		return strings.Join(out, " ")
-	}
-	set(false)
-	set(true, Problem{Item: "a", Said: "no"}, Problem{Item: "b", Said: "never"})
-	set(false, Problem{Item: "a", Said: "no"}, Problem{Item: "b", Said: "never"})
-	first, err := s.Problems(t.Context(), 1)
-	if err != nil || len(first) != 1 {
-		t.Fatal(first, err)
-	}
-	if p, ok, err := s.Problem(t.Context(), first[0].ID); err != nil || !ok || p.Item != first[0].Item || p.Calendar != "work" || p.Kind != calendarapi.Refused {
-		t.Errorf("one of them: %+v, %v, %v", p, ok, err)
-	}
-	if err := s.AddProblem(t.Context(), Problem{Kind: calendarapi.Copied, Calendar: "work", Item: "a", Said: "copied"}); err != nil {
-		t.Fatal(err)
-	}
-	set(true, Problem{Item: "a", Said: "still no"})
-	if got := list(); got != "a:copied a:still no" {
-		t.Errorf("problems: %s", got)
-	}
-	set(true)
-	if got := list(); got != "a:copied" {
-		t.Errorf("once it was taken: %s", got)
-	}
-	if _, ok, err := s.Problem(t.Context(), 99); ok || err != nil {
-		t.Errorf("one there is none of: %v, %v", ok, err)
 	}
 }
 
@@ -512,21 +448,6 @@ func TestLettersWaitUntilTheyAreSent(t *testing.T) {
 	if l := next("a"); !l.Due.Equal(day(1, 0)) {
 		t.Errorf("again at %v", l.Due)
 	}
-}
-
-func explain(t *testing.T, db *sql.DB, query string, args ...any) string {
-	t.Helper()
-	var lines []string
-	if err := each(t.Context(), db, func(rows *sql.Rows) error {
-		var id, parent, unused int
-		var detail string
-		err := rows.Scan(&id, &parent, &unused, &detail)
-		lines = append(lines, detail)
-		return err
-	}, `EXPLAIN QUERY PLAN `+query, args...); err != nil {
-		t.Fatalf("explain %s: %v", query, err)
-	}
-	return strings.Join(lines, "\n")
 }
 
 func TestEveryQueryUsesItsIndex(t *testing.T) {
@@ -586,18 +507,13 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"reminder of a series", remindedSQL, []any{1}, []string{"reminders USING INDEX reminders_by_series"}},
 		{"items by name", itemsDropSQL, []any{1, `["1"]`}, []string{"items USING COVERING INDEX items_by_name"}},
 		{"entries of items", namedSQL, []any{"work", `["1"]`}, []string{"i USING INDEX items_by_name", "s USING INDEX series_by_item"}},
-		{"first of items", inItemsSQL, []any{"[1]"}, []string{"series USING COVERING INDEX series_by_item"}},
-		{"problems", problemsSQL, []any{5}, []string{"i USING COVERING INDEX items_by_name"}},
-		{"a problem", problemSQL, []any{1}, []string{"p USING INTEGER PRIMARY KEY"}},
-		{"refused no more", refusedLeftSQL, []any{"work", `["1"]`}, []string{"problems USING COVERING INDEX problems_refused"}},
 		{"the next letter", letterNextSQL, nil, []string{"letters USING INDEX letters_by_due"}},
 		{"letters that failed", lettersFailedSQL, []any{5}, []string{"letters USING INDEX letters_failed"}},
 		{"letters again", lettersNowSQL, []any{1}, []string{"letters USING INDEX letters_failed"}},
 		{"letters untold", lettersUntoldSQL, []any{"[1]"}, []string{"letters USING INTEGER PRIMARY KEY"}},
-		{"an adopted folder", adoptedSQL, []any{"/work"}, []string{"adopted USING PRIMARY KEY (folder=?)"}},
 		{"a calendar", calendarRowSQL, []any{"work"}, []string{"calendars USING COVERING INDEX calendars_by_key"}},
 	} {
-		plan := explain(t, s.db.Write, tt.query, tt.args...)
+		plan := sqlitedbtest.Plan(t, s.db.Write, tt.query, tt.args...)
 		for _, want := range tt.want {
 			if !strings.Contains(plan, want) {
 				t.Errorf("%s: no %q in\n%s", tt.name, want, plan)
@@ -635,20 +551,40 @@ func TestAStoreOpensAsItWasLeft(t *testing.T) {
 		if err := s.AddCalendar(ctx, Calendar{ID: "work"}); err == nil {
 			t.Error("two calendars have one ID")
 		}
-		for range 2 {
-			if err := s.SetAdopted(ctx, "/work"); err != nil {
-				t.Fatal(err)
-			}
-		}
 	})
 	reopened(func(ctx context.Context, s *Store) {
 		if all, err := s.Calendars(ctx); err != nil || len(all) != 1 || all[0].Look.Name != "Work" {
 			t.Errorf("there are %v, %v", all, err)
 		}
-		for folder, want := range map[string]bool{"/work": true, "/home": false} {
-			if got, err := s.Adopted(ctx, folder); err != nil || got != want {
-				t.Errorf("%s was adopted: %v, %v, want %v", folder, got, err, want)
-			}
-		}
 	})
+}
+
+func TestProblemsAndFoldersOfTheFirstSchemaAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "calendar.db")
+	old, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: migrations()[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Write.ExecContext(t.Context(), `
+		INSERT INTO calendars (id, key, kind, account, place, name, color, shown, position, events, todos, read_only) VALUES (7, 'work', 'local', '', '', '', '', 1, 1, 1, 1, 0);
+		INSERT INTO sync_collections (id, name) VALUES (3, 'work');
+		INSERT INTO problems VALUES (5, 7, 'rejected', 'a', '', 'Plan', 'no', 1000);
+		INSERT INTO adopted VALUES ('/work');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), path, digest.Reader{Zone: time.UTC, Me: func(ical.Person) bool { return false }}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	want := sqlstore.Problem{ID: 5, Collection: "work", Kind: calendarapi.Refused, Item: "a", Title: "Plan", Said: "no", At: time.Unix(1000, 0)}
+	if got, err := s.Problems().Get(t.Context(), 5); err != nil || got != want {
+		t.Errorf("%+v, %v, want %+v", got, err, want)
+	}
+	if there, err := s.Marks().Marked(t.Context(), "/work"); err != nil || !there {
+		t.Errorf("the folder is not known any more: %v", err)
+	}
 }

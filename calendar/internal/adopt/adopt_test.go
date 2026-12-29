@@ -21,9 +21,9 @@ var now = time.Date(2026, 6, 5, 9, 0, 0, 0, time.UTC)
 
 type marks map[string]bool
 
-func (m marks) Adopted(_ context.Context, folder string) (bool, error) { return m[folder], nil }
+func (m marks) Marked(_ context.Context, folder string) (bool, error) { return m[folder], nil }
 
-func (m marks) SetAdopted(_ context.Context, folder string) error {
+func (m marks) Mark(_ context.Context, folder string) error {
 	m[folder] = true
 	return nil
 }

@@ -35,10 +35,10 @@ type Calendars interface {
 }
 
 // Marks remember which folders were taken over, so that one the user removes
-// stays removed; a store.Store does.
+// stays removed; sqlitedb.Marks do.
 type Marks interface {
-	Adopted(ctx context.Context, folder string) (bool, error)
-	SetAdopted(ctx context.Context, folder string) error
+	Marked(ctx context.Context, folder string) (bool, error)
+	Mark(ctx context.Context, folder string) error
 }
 
 // Adopter takes over what the shell kept.
@@ -110,7 +110,7 @@ func (a Adopter) Folders(ctx context.Context, value any) error {
 }
 
 func (a Adopter) folder(ctx context.Context, f Folder, there []calendarapi.Calendar) error {
-	done, err := a.Marks.Adopted(ctx, f.Path)
+	done, err := a.Marks.Marked(ctx, f.Path)
 	if err != nil || done {
 		return err
 	}
@@ -119,7 +119,7 @@ func (a Adopter) folder(ctx context.Context, f Folder, there []calendarapi.Calen
 			return fmt.Errorf("take over the calendar %s: %w", f.Path, err)
 		}
 	}
-	return a.Marks.SetAdopted(ctx, f.Path)
+	return a.Marks.Mark(ctx, f.Path)
 }
 
 type remindersFile struct {

@@ -123,5 +123,11 @@ func migrations() []sqlitedb.Migration {
 
 	CREATE TABLE adopted (
 		folder TEXT PRIMARY KEY
-	) STRICT, WITHOUT ROWID;`}}
+	) STRICT, WITHOUT ROWID;`}, {Schema: sqlstore.ProblemsSchema + sqlitedb.MarksSchema + `
+	INSERT INTO sync_problems (id, collection, kind, item, copy, title, said, at)
+		SELECT p.id, s.id, p.kind, p.item, p.copy, p.summary, p.said, p.at
+		FROM problems p JOIN calendars c ON c.id = p.calendar JOIN sync_collections s ON s.name = c.key;
+	DROP TABLE problems;
+	INSERT INTO marks SELECT folder FROM adopted;
+	DROP TABLE adopted;`}}
 }

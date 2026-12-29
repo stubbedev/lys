@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/digest"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 const (
@@ -59,7 +60,7 @@ func (s *Store) Remind(ctx context.Context, now time.Time) (due []Reminder, more
 		at     time.Time
 	}
 	var alarms []alarm
-	if err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	if err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		var a alarm
 		var at int64
 		err := rows.Scan(&a.series, &at)
@@ -117,7 +118,7 @@ func (s *Store) Remind(ctx context.Context, now time.Time) (due []Reminder, more
 			}
 			due = append(due, r)
 		}
-		return each(ctx, tx, func(rows *sql.Rows) error {
+		return sqlitedb.Each(ctx, tx, func(rows *sql.Rows) error {
 			r, err := scanReminder(rows)
 			due = append(due, r)
 			return err
@@ -133,7 +134,7 @@ func (s *Store) Remind(ctx context.Context, now time.Time) (due []Reminder, more
 // oldest first.
 func (s *Store) Waiting(ctx context.Context) ([]Reminder, error) {
 	var out []Reminder
-	if err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	if err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		r, err := scanReminder(rows)
 		out = append(out, r)
 		return err
@@ -144,7 +145,7 @@ func (s *Store) Waiting(ctx context.Context) ([]Reminder, error) {
 }
 
 func (s *Store) onReminders(ctx context.Context, what, query string, ids []int64, args ...any) error {
-	names, err := list(ids)
+	names, err := sqlitedb.List(ids)
 	if err == nil {
 		_, err = s.db.Write.ExecContext(ctx, query, append(args, names)...)
 	}

@@ -6,7 +6,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -78,27 +77,9 @@ const (
 		ON CONFLICT (todo) DO UPDATE SET calendar = excluded.calendar`
 )
 
-// each has scan read each row of a query.
-func each(ctx context.Context, db interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}, scan func(*sql.Rows) error, query string, args ...any,
-) error {
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err := scan(rows); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
-}
-
 func (s *Store) calendars(ctx context.Context, query string) ([]Calendar, error) {
 	var out []Calendar
-	err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		var c Calendar
 		err := rows.Scan(&c.ID, &c.Kind, &c.Account, &c.Place, &c.Look.Name, &c.Look.Color, &c.Look.Shown, &c.Look.Order, &c.Holds.Events, &c.Holds.Todos, &c.ReadOnly)
 		out = append(out, c)
@@ -183,7 +164,7 @@ type Usual struct{ Events, Todos calendarapi.CalendarID }
 // Usual is where new entries go.
 func (s *Store) Usual(ctx context.Context) (Usual, error) {
 	var u Usual
-	err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		var todo bool
 		var id calendarapi.CalendarID
 		if err := rows.Scan(&todo, &id); err != nil {
@@ -221,10 +202,4 @@ func (s *Store) Items(ctx context.Context, id calendarapi.CalendarID) (itemsync.
 		return nil, fmt.Errorf("open the calendar %s: %w", id, err)
 	}
 	return items, nil
-}
-
-// list is values as json_each reads them.
-func list[T any](values []T) (string, error) {
-	b, err := json.Marshal(values)
-	return string(b), err
 }

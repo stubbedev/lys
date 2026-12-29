@@ -11,6 +11,8 @@ import (
 	"github.com/stubbedev/lys/calendar/store"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/hexcolor"
+	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/itemsync/vdir"
 )
 
@@ -418,16 +420,53 @@ const maxProblems = 200
 
 // Problems are the changes that did not go as they were made.
 func (s *Service) Problems(ctx context.Context) ([]calendarapi.Problem, error) {
-	kept, err := s.store.Problems(ctx, maxProblems)
+	kept, err := s.store.Problems().Last(ctx, maxProblems)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]calendarapi.Problem, len(kept))
-	for i, p := range kept {
-		out[i] = calendarapi.Problem{ID: p.ID, Kind: p.Kind, Calendar: p.Calendar, Entry: p.Entry, Copy: p.CopyEntry, Summary: p.Summary, Text: p.Said, At: p.At.Unix()}
+	first, err := s.firstOf(ctx, kept)
+	if err != nil {
+		return nil, err
+	}
+	var out []calendarapi.Problem
+	for _, p := range kept {
+		in := calendarapi.CalendarID(p.Collection)
+		if _, shown := s.keeper.Standing(in); !shown {
+			continue
+		}
+		out = append(out, calendarapi.Problem{
+			ID: p.ID, Kind: p.Kind, Calendar: in, Entry: first[itemOf{in, p.Item}], Copy: first[itemOf{in, p.Copy}], Summary: p.Title, Text: p.Said, At: p.At.Unix(),
+		})
 	}
 	unsent, err := s.unsent(ctx)
 	return append(out, unsent...), err
+}
+
+type itemOf struct {
+	in   calendarapi.CalendarID
+	item itemsync.ID
+}
+
+// firstOf are the first entries of the items of problems.
+func (s *Service) firstOf(ctx context.Context, problems []sqlstore.Problem) (map[itemOf]int64, error) {
+	items := map[calendarapi.CalendarID][]itemsync.ID{}
+	for _, p := range problems {
+		in := calendarapi.CalendarID(p.Collection)
+		items[in] = append(items[in], p.Item, p.Copy)
+	}
+	first := map[itemOf]int64{}
+	for in, names := range items {
+		entries, err := s.store.InItems(ctx, in, names)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			if of := (itemOf{in, e.Item}); first[of] == 0 {
+				first[of] = e.ID
+			}
+		}
+	}
+	return first, nil
 }
 
 // Settle is done with a problem.
@@ -436,14 +475,17 @@ func (s *Service) Settle(ctx context.Context, id int64) error {
 	if id < 0 {
 		return s.store.DropLetter(ctx, -id)
 	}
-	p, ok, err := s.store.Problem(ctx, id)
-	if err != nil || !ok {
+	p, err := s.store.Problems().Get(ctx, id)
+	if errors.Is(err, sqlstore.ErrSettled) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if p.Kind == calendarapi.Refused {
-		if err := s.keeper.Discard(ctx, p.Calendar, p.Item); err != nil {
+		if err := s.keeper.Discard(ctx, calendarapi.CalendarID(p.Collection), p.Item); err != nil {
 			return refusal(err)
 		}
 	}
-	return s.store.Settle(ctx, id)
+	return s.store.Problems().Settle(ctx, id)
 }

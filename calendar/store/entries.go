@@ -72,7 +72,7 @@ func (s *Store) entries(ctx context.Context, what, query string, args ...any) ([
 	files := map[int64]file{}
 	zone := s.Reader().Zone
 	var out []Entry
-	err := each(ctx, s.db.Read, func(rows *sql.Rows) error {
+	err := sqlitedb.Each(ctx, s.db.Read, func(rows *sql.Rows) error {
 		var e Entry
 		var uid string
 		var item int64
@@ -110,7 +110,7 @@ func (s *Store) Within(ctx context.Context, kind Kind, from, to time.Time) ([]En
 
 // ByID are the entries of ids that there are.
 func (s *Store) ByID(ctx context.Context, ids ...int64) ([]Entry, error) {
-	names, err := list(ids)
+	names, err := sqlitedb.List(ids)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *Store) ByUID(ctx context.Context, uid string, limit int) ([]Entry, erro
 
 // UIDsIn are the entries of some UIDs in a calendar.
 func (s *Store) UIDsIn(ctx context.Context, uids []string, id calendarapi.CalendarID) ([]Entry, error) {
-	names, err := list(uids)
+	names, err := sqlitedb.List(uids)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (s *Store) InCalendar(ctx context.Context, id calendarapi.CalendarID, after
 
 // Parts are the todos that are parts of those of uids.
 func (s *Store) Parts(ctx context.Context, uids []string, limit int) ([]Entry, error) {
-	names, err := list(uids)
+	names, err := sqlitedb.List(uids)
 	if err != nil {
 		return nil, err
 	}

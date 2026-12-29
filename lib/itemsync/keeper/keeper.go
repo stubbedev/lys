@@ -101,8 +101,9 @@ type open struct {
 
 // New is a Keeper of nothing yet, until Close or the end of life.
 func New[ID ~string](life context.Context, cfg Config[ID]) *Keeper[ID] {
-	life, end := context.WithCancel(life)
-	return &Keeper[ID]{cfg: cfg, life: life, end: end, kept: map[ID]*open{}}
+	k := &Keeper[ID]{cfg: cfg, kept: map[ID]*open{}}
+	k.life, k.end = context.WithCancel(life) //nolint:gosec // Close cancels it
+	return k
 }
 
 // Close stops the syncing.
