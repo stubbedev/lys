@@ -9,9 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -55,6 +59,17 @@ func (p Page) Argv() []string { return []string{Program, PageFlag, p.ID} }
 
 // Argv opens the app on the setting.
 func (s Setting) Argv() []string { return []string{Program, SettingFlag, s.Path} }
+
+// Start runs the app as argv has it, with the activation token that lets its
+// window come to the front, "" for none.
+func Start(argv []string, token string) error {
+	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // the app at one of its pages or settings
+	cmd.Env = append(os.Environ(), xdg.ActivationTokenEnv+"="+token)
+	if err := spawn.New().Detached(cmd, argv[0]); err != nil {
+		return fmt.Errorf("settingspage: start %q: %w", argv, err)
+	}
+	return nil
+}
 
 // ErrNotInstalled is the app missing from the path, which is a choice and not a
 // failure: lys-settings is a package of its own.

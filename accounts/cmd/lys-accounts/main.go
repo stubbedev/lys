@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -29,7 +28,7 @@ import (
 	"github.com/stubbedev/lys/accounts/oauth"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/desktop/opener"
-	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/buspeer"
@@ -142,7 +141,7 @@ func run(programs []string) error {
 		},
 		Finder: discover.Finder{Table: provider.Known, DNS: net.DefaultResolver, HTTP: http.DefaultTransport},
 		Announce: announce.Announcer{
-			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: opener.OpenOnce, Run: start,
+			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: opener.OpenOnce, Run: settingspage.Start,
 		},
 		Gate: gate,
 		Log:  logger,
@@ -160,10 +159,4 @@ func run(programs []string) error {
 	defer release()
 	svc.Follow(ctx, watcher.Changed())
 	return nil
-}
-
-func start(argv []string, token string) error {
-	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // lys-settings at one of its settings
-	cmd.Env = append(os.Environ(), xdg.ActivationTokenEnv+"="+token)
-	return spawn.New().Detached(cmd, argv[0])
 }
