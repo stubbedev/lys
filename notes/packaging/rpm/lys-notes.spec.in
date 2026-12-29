@@ -55,7 +55,7 @@ install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys
 %license LICENSE copyright
 %{_bindir}/lys-notes
 %{_userunitdir}/lys-notes.service
-%{_datadir}/dbus-1/services/dev.stubbe.lys.Calendar1.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Notes1.service
 %{_bindir}/lys-notes-client
 %{_datadir}/applications/dev.stubbe.lys.notes.desktop
 %{_userunitdir}/lys-notes-client.service
