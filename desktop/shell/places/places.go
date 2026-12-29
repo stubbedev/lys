@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -40,6 +41,9 @@ type Row[K comparable] struct {
 	Under bool
 	// Edits has Config.Edit stand in the row.
 	Edits bool
+	// Acts has a button for Config.Menu take the place of what stands at the end
+	// while the pointer is on the row.
+	Acts bool
 }
 
 // Sign is what goes on in a place.
@@ -52,17 +56,14 @@ const (
 	SignNews
 )
 
-// The sizes of the signs, in pixels at scale 1.
-const (
-	busyPx = 14
-	newsPx = 8
-)
+// newsPx is the size of the sign of news, in pixels at scale 1.
+const newsPx = 8
 
 // sign is the widget of s, nil for SignNone.
 func (cfg Config[K]) sign(s Sign) widget.Widget {
 	switch s {
 	case SignBusy:
-		ring := widget.NewSpinner(cfg.Px(busyPx))
+		ring := widget.NewProgressRing(0)
 		ring.AddClass("place-busy")
 		ring.SetSpinning(true)
 		return ring
@@ -91,6 +92,8 @@ type Config[K comparable] struct {
 	Edit func(K) widget.Widget
 	// Menu is what can be done about the place chosen.
 	Menu func(at widget.Widget) []widget.MenuItem
+	// MenuName is what the button for the Menu is called, where a row Acts.
+	MenuName string
 	// Takes is the type a place takes of what is dragged, "" for nothing, and
 	// Drop what is dropped on it.
 	Takes func(k K, mimes []string) string
@@ -261,29 +264,57 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 	name.SetEllipsize(widget.EllipsizeEnd)
 	line.AppendAligned(name, true, widget.AlignCenter)
 	said := r.Title
+	end := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	if r.Count != "" {
 		count := widget.NewLabel(cfg.Face(styling.Caption), r.Count, 0)
 		count.AddClass(css.Caption, cmp.Or(r.Class, css.DimLabel), css.Numeric)
-		line.AppendAligned(count, false, widget.AlignCenter)
+		end.AppendAligned(count, false, widget.AlignCenter)
 	}
 	if r.Said != "" {
 		said += ", " + r.Said
 	}
 	if sign := cfg.sign(r.Sign); sign != nil {
-		line.AppendAligned(sign, false, widget.AlignCenter)
+		end.AppendAligned(sign, false, widget.AlignCenter)
 	}
 	if r.Mark != "" {
 		mark := cfg.Icon(r.Mark)
 		mark.AddClass("place-mark")
 		mark.SetTooltip(r.Why)
-		line.AppendAligned(mark, false, widget.AlignCenter)
+		end.AppendAligned(mark, false, widget.AlignCenter)
 	}
 	if r.Why != "" {
 		line.SetTooltip(r.Why)
 		said += ", " + r.Why
 	}
+	switch {
+	case r.Acts:
+		line.AppendAligned(s.acting(r.Key, end), false, widget.AlignCenter)
+	case len(end.Children()) > 0:
+		line.AppendAligned(end, false, widget.AlignCenter)
+	}
 	line.SetAccessibleName(said)
 	return &placeDrop[K]{Box: line, cfg: &s.cfg, key: r.Key}
+}
+
+// acting is the end of the row of k with the button for its menu, one of which
+// shows.
+func (s *Places[K]) acting(k K, end *widget.Box) widget.Widget {
+	end.AddClass("place-end")
+	more := widget.NewButton(s.cfg.Icon(symbolic.Ellipsis), 0, 0)
+	more.AddClass("place-more", css.Ghost, css.Icon, css.Small)
+	more.SetAccessibleName(s.cfg.MenuName)
+	more.SetTooltip(s.cfg.MenuName)
+	more.SetFocusOnClick(false)
+	more.OnClick = func() {
+		if at, there := s.Index(k); there {
+			s.List.Select(at)
+			widget.OpenMenu(more, more, s.cfg.Face(styling.Body), s.cfg.Menu(more), widget.MenuOptions{Gap: widget.PopoverGap()})
+		}
+	}
+	both := widget.NewOverlay()
+	both.AppendAligned(end, widget.AlignEnd, widget.AlignCenter)
+	both.AppendAligned(more, widget.AlignEnd, widget.AlignCenter)
+	return both
 }
 
 // placeDrop is a row that what it takes is dropped on.

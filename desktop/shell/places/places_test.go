@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -155,7 +156,7 @@ func TestASignSaysWhatGoesOn(t *testing.T) {
 		Menu: func(widget.Widget) []widget.MenuItem { return nil }, Takes: func(string, []string) string { return "" },
 	})
 	s.Become([]Row[string]{{Key: "a", Title: "A"}, {Key: "b", Title: "B", Sign: SignBusy, Why: "Working"}, {Key: "c", Title: "C", Sign: SignNews, Why: "Waits"}})
-	if n := len(treetest.All[*widget.Spinner](s.Root)); n != 1 {
+	if n := len(treetest.All[*widget.ProgressRing](s.Root)); n != 1 {
 		t.Errorf("%d rows are busy", n)
 	}
 	for i, want := range []string{"A", "B, Working", "C, Waits"} {
@@ -163,5 +164,39 @@ func TestASignSaysWhatGoesOn(t *testing.T) {
 		if got := widget.Describe(row).Name; got != want {
 			t.Errorf("row %d is called %q, want %q", i, got, want)
 		}
+	}
+}
+
+// menus is a host that notes the menus that open.
+type menus struct {
+	widget.SurfaceHost
+	opened int
+}
+
+func (m *menus) OpenMenu(widget.Boundser, widget.TextFace, []widget.MenuItem, widget.MenuOptions) {
+	m.opened++
+}
+
+// The menu of a row is about that row, whichever was chosen, and only the rows
+// that have something to do offer it.
+func TestARowOffersItsMenu(t *testing.T) {
+	var shown []string
+	asked := 0
+	s := New(Config[string]{
+		Font: treetest.Font(t), Scale: 1, Name: "Places", Show: func(k string) { shown = append(shown, k) }, Activate: func() {},
+		Menu: func(widget.Widget) []widget.MenuItem { asked++; return nil }, MenuName: "More", Takes: func(string, []string) string { return "" },
+	})
+	s.Become([]Row[string]{{Key: "a", Title: "A", Count: "Mon"}, {Key: "b", Title: "B", Count: "Tue", Acts: true}})
+	s.Mark("a")
+	host := &menus{}
+	widget.SetSurfaceHost(s.Root, host)
+	widget.ArrangeOwn(s.Root, render.Rect{W: 200, H: 200})
+	offered := treetest.WithClass(s.Root, "place-more")
+	if len(offered) != 1 {
+		t.Fatalf("%d rows offer a menu", len(offered))
+	}
+	treetest.Button(t, s.Root, "More").ClickAt(widget.Point{})
+	if asked != 1 || host.opened != 1 || !slices.Equal(shown, []string{"b"}) {
+		t.Errorf("the menu was asked for %d times, with %q chosen", asked, shown)
 	}
 }

@@ -36,7 +36,33 @@
 }
 
 .place-busy {
-  color: var(--accent);
+  min-width: calc(0.875rem * var(--global-scale));
+}
+
+.place-busy trough {
+  min-height: calc(0.125rem * var(--global-scale));
+  background-color: color-mix(in srgb, var(--fg-default) 18%, transparent);
+}
+
+.place-end {
+  min-width: calc(1.25rem * var(--global-scale));
+  justify-content: flex-end;
+}
+
+.place-more {
+  min-width: calc(1.25rem * var(--global-scale));
+  min-height: calc(1.25rem * var(--global-scale));
+  padding: 0;
+  opacity: 0;
+}
+
+.places > row:hover .place-more,
+.place-more:focus {
+  opacity: 1;
+}
+
+.places > row:hover .place-end {
+  opacity: 0;
 }
 
 .pane-toolbar {
