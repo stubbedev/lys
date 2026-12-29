@@ -76,6 +76,8 @@ type commandArgs struct {
 func (s *shell) command() tool.Tool {
 	return tool.Define(tool.Spec{
 		Name: ruleShell, Description: "Run a command. The directory and the exported variables stay for the next one; nothing else of the shell does. " +
+			"The first one starts in the project's folder, so no cd is needed to get there. " +
+			"To look into files take read and search, not cat, head or grep. " +
 			"What it leaves running is ended with it, unless it runs in the background. Long output is cut in the middle and kept whole in a file. " +
 			"Simple commands that only read run without asking the user.",
 	}, func(ctx context.Context, args commandArgs) (tool.Plan, error) {
