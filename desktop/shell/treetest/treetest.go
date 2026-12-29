@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/gobolditalic"
+	"golang.org/x/image/font/gofont/goitalic"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/desktop/icons"
@@ -130,11 +133,34 @@ func Labels(root widget.Widget) []string {
 // with.
 func Font(t *testing.T) render.Font {
 	t.Helper()
-	face, err := render.LoadFont(goregular.TTF)
+	return loaded(t, goregular.TTF)
+}
+
+func loaded(t *testing.T, ttf []byte) *render.Typeface {
+	t.Helper()
+	face, err := render.LoadFont(ttf)
 	if err != nil {
 		t.Fatalf("test font: %v", err)
 	}
 	return face
+}
+
+// Variants are the bold and slanted faces of Font, so that a picture has the
+// same ones whatever fonts are installed.
+func Variants(t *testing.T) widget.VariantFunc {
+	t.Helper()
+	base, bold, italic, both := loaded(t, goregular.TTF), loaded(t, gobold.TTF), loaded(t, goitalic.TTF), loaded(t, gobolditalic.TTF)
+	return func(b, i bool) *render.Typeface {
+		switch {
+		case b && i:
+			return both
+		case b:
+			return bold
+		case i:
+			return italic
+		}
+		return base
+	}
 }
 
 // IconTheme points theme icon lookups at a temp hicolor theme holding

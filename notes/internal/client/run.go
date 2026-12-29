@@ -122,7 +122,7 @@ func Run(start Start) error {
 		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
 	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
-	desk := editing.New(editing.Config{Metrics: look, Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, Log: log.Default()})
+	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, Log: log.Default()})
 	w.small = NewSmallWindows(SmallConfig{
 		Desk:  desk,
 		Open:  func(cfg app.WindowConfig) (Window, error) { return w.open(cfg) },

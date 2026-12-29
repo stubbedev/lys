@@ -7959,6 +7959,9 @@
       "context",
       "errors",
       "fmt",
+      "golang.org/x/image/font/gofont/gobold",
+      "golang.org/x/image/font/gofont/gobolditalic",
+      "golang.org/x/image/font/gofont/goitalic",
       "golang.org/x/image/font/gofont/goregular",
       "golang.org/x/sys/unix",
       "image",
@@ -17539,6 +17542,7 @@
     "testExternal": [
       "slices",
       "strings",
+      "sync",
       "testing",
       "testing/synctest"
     ]
@@ -18295,7 +18299,6 @@
       "notes/digest",
       "notes/internal/client/locale",
       "notes/notesapi",
-      "ui/app",
       "ui/highlight",
       "ui/transfer",
       "ui/widget",

@@ -135,7 +135,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	}
 	look, clock, logger := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}, func() time.Time { return now }, log.New(hs.logged, "", 0)
 	hs.Run(func() {
-		hs.desk = editing.New(editing.Config{Metrics: look, Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, Log: logger})
+		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, Log: logger, Memory: memory,

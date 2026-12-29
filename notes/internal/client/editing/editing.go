@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/highlight"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -63,9 +62,11 @@ type Loop interface {
 // Config is what a Desk is made of.
 type Config struct {
 	widgets.Metrics
-	Notes Notes
-	Loop  Loop
-	Now   func() time.Time
+	// Variants are the bold and slanted faces of Font.
+	Variants widget.VariantFunc
+	Notes    Notes
+	Loop     Loop
+	Now      func() time.Time
 	// ReadFile reads a picture that a note shows or that was dropped on one.
 	ReadFile func(path string) ([]byte, error)
 	Log      *log.Logger
@@ -192,7 +193,7 @@ func (d *Desk) Begin(folder, text string, place Place) *Note {
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n := &Note{desk: d, id: id, place: place, saved: text, title: titleOf(text)}
 	n.Text = widget.NewBlockEditor(d.cfg.Face(styling.Body), 0)
-	n.Text.SetVariants(app.FontVariantsOf(d.cfg.Font))
+	n.Text.SetVariants(d.cfg.Variants)
 	n.Text.SetMarkdown(true)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
