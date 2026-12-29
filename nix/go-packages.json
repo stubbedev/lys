@@ -1739,6 +1739,7 @@
       "lib/ical",
       "lib/itemsync",
       "lib/itemsync/itemsynctest",
+      "lib/itemsync/keeper",
       "lib/third_party/godbus"
     ],
     "external": [
