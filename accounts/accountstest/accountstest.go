@@ -75,7 +75,9 @@ type Service struct {
 	World   discovertest.World
 	Now     func() time.Time
 	// Gate lets everyone do all unless the test replaces it.
-	Gate      accountsbus.Gate
+	Gate accountsbus.Gate
+	// Start finds every program running unless the test replaces it.
+	Start     func(context.Context, accountsapi.Service) error
 	Announced chan Announced
 	Logs      *Logs
 
@@ -88,6 +90,7 @@ func New(t testing.TB, bus *dbustest.Bus, table provider.Table) *Service {
 	dir := t.TempDir()
 	return &Service{
 		Bus: bus, Keyring: credentialtest.New(), HTTP: &http.Client{Timeout: time.Second}, Now: time.Now, Gate: everyone{},
+		Start:     func(context.Context, accountsapi.Service) error { return nil },
 		Store:     accountsfile.Store{Table: table, File: filepath.Join(dir, "lys", accountsfile.FileName), Former: filepath.Join(dir, mailapi.Program, accountsfile.FileName)},
 		Announced: make(chan Announced, 8), Logs: &Logs{},
 	}
@@ -102,6 +105,7 @@ func (s *Service) Serve(t testing.TB) {
 		Finder:   s.World.Finder(provider.Known),
 		Announce: announcer(s.Announced),
 		Gate:     s.Gate,
+		Start:    s.Start,
 		Log:      log.New(s.Logs, "", 0),
 	})
 	release, err := s.running.Serve()

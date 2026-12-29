@@ -11,7 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"strings"
 	"sync"
@@ -62,11 +61,11 @@ func (s servers) or(o servers) servers {
 }
 
 func parseAddress(s string) (mailAddress, error) {
-	parsed, err := mail.ParseAddress(s)
-	if err != nil || parsed.Name != "" {
-		return mailAddress{}, fmt.Errorf("%q: want a bare address", s)
+	whole, err := accountsapi.ParseAddress(s)
+	if err != nil {
+		return mailAddress{}, err
 	}
-	local, domain, _ := strings.CutLast(parsed.Address, "@")
+	local, domain, _ := strings.CutLast(whole, "@")
 	ascii, err := idna.Lookup.ToASCII(domain)
 	if err != nil {
 		return mailAddress{}, fmt.Errorf("%q: the domain: %w", s, err)
@@ -74,7 +73,7 @@ func parseAddress(s string) (mailAddress, error) {
 	if _, ok := hostName(ascii); !ok {
 		return mailAddress{}, fmt.Errorf("%q: %q is no domain", s, domain)
 	}
-	return mailAddress{whole: parsed.Address, local: local, domain: ascii}, nil
+	return mailAddress{whole: whole, local: local, domain: ascii}, nil
 }
 
 // Find is what can be known of address. What fails is among Tried; the error

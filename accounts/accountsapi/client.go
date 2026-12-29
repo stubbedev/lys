@@ -78,6 +78,12 @@ func (c Client) SignIn(ctx context.Context, id ID) (string, error) {
 	return ask[string](ctx, c, "sign in account "+string(id), "SignIn", id)
 }
 
+// Sync has every service of the account look at its server now. Status says how
+// that goes.
+func (c Client) Sync(ctx context.Context, id ID) error {
+	return c.tell(ctx, "sync account "+string(id), "Sync", id)
+}
+
 // Token is a token that s may use now.
 func (c Client) Token(ctx context.Context, id ID, s Service) (Token, error) {
 	return ask[Token](ctx, c, fmt.Sprintf("get a %s token of account %s", s, id), "Token", id, s)
@@ -106,13 +112,33 @@ func (c Client) Report(ctx context.Context, s Status) error {
 	return nil
 }
 
-// Follower is what Follow tells of. Credentials may run beside Accounts.
+// Changes ticks whenever the accounts change or do otherwise than before, until
+// ctx ends or stop is called.
+func (c Client) Changes(ctx context.Context) (ticks <-chan struct{}, stop func() error, err error) {
+	return dbusx.Ticks(ctx, c.conn, dbusx.FromOwner(ServiceAddress.Name), "the accounts", func(tick func()) []dbusx.Route {
+		return []dbusx.Route{
+			dbusx.On(AccountsChanged, ServiceAddress.Path, func(struct{}, dbus.Sequence) error { tick(); return nil }),
+			dbusx.On(StatusChanged, ServiceAddress.Path, func(StatusEvent, dbus.Sequence) error { tick(); return nil }),
+			dbusx.OnOwnerChange(ServiceAddress.Name, func(_, owner string, _ dbus.Sequence) error {
+				if owner != "" {
+					tick()
+				}
+				return nil
+			}),
+		}
+	})
+}
+
+// Follower is what Follow tells of. Credentials and Sync may run beside
+// Accounts.
 type Follower struct {
 	// Accounts takes every account, at the start, after each change and when
 	// lys-accounts was started again.
 	Accounts func([]Account)
 	// Credentials is told of an account that signed in or got a new password.
 	Credentials func(ID)
+	// Sync is told of an account that is to be synced now.
+	Sync func(ID)
 	// Failed is told why the accounts could not be read; the last ones stand.
 	Failed func(error)
 }
@@ -123,6 +149,7 @@ func (c Client) Follow(ctx context.Context, f Follower) error {
 		return []dbusx.Route{
 			dbusx.On(AccountsChanged, ServiceAddress.Path, func(struct{}, dbus.Sequence) error { tick(); return nil }),
 			dbusx.On(CredentialsChanged, ServiceAddress.Path, func(e CredentialsEvent, _ dbus.Sequence) error { f.Credentials(e.Account); return nil }),
+			dbusx.On(SyncAsked, ServiceAddress.Path, func(e SyncEvent, _ dbus.Sequence) error { f.Sync(e.Account); return nil }),
 			dbusx.OnOwnerChange(ServiceAddress.Name, func(_, owner string, _ dbus.Sequence) error {
 				if owner != "" {
 					tick()

@@ -8,6 +8,7 @@ account-label-imap = Server in entrata
 account-label-smtp = Server in uscita
 account-label-caldav = Calendari
 account-label-carddav = Contatti
+account-label-synced = Ultima sincronizzazione
 account-label-client = Id client
 account-label-guide = Guida
 account-param-service = Il servizio
@@ -57,6 +58,11 @@ account-password-kept = password salvata
 ## sign-in
 account-sign-in = Inizia l’accesso a un account in un browser
 account-sign-in-help = Mostra l’indirizzo della pagina su cui accedere. I servizi dell’account si connettono una volta fatto lì; list ne mostra lo stato.
+
+## sync
+account-sync = Sincronizza un account adesso
+account-sync-help = Ritorna appena i servizi dell’account hanno iniziato a cercare, non quando hanno finito; list ne mostra lo stato.
+account-syncing = cerca le modifiche
 
 ## clients
 account-clients = Elenca i client OAuth con cui accedono gli account

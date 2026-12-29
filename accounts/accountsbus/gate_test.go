@@ -150,6 +150,7 @@ func TestAStrangerSeesTheAccountsAndNothingElse(t *testing.T) {
 		"Token":          func() error { _, err := f.client.Token(ctx, "ada", accountsapi.ServiceMail); return err },
 		"RefreshToken":   func() error { _, err := f.client.RefreshToken(ctx, "ada", accountsapi.ServiceMail, "x"); return err },
 		"Save":           func() error { return f.client.Save(ctx, all[1], nil) },
+		"Sync":           func() error { return f.client.Sync(ctx, "ada") },
 		"Remove":         func() error { return f.client.Remove(ctx, "own") },
 		"SetPassword":    func() error { return f.client.SetPassword(ctx, "own", "", []byte("x")) },
 		"SignIn":         func() error { _, err := f.client.SignIn(ctx, "ada"); return err },

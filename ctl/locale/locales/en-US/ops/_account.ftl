@@ -8,6 +8,7 @@ account-label-imap = Incoming server
 account-label-smtp = Outgoing server
 account-label-caldav = Calendars
 account-label-carddav = Contacts
+account-label-synced = Last synced
 account-label-client = Client id
 account-label-guide = Guide
 account-param-service = The service
@@ -57,6 +58,11 @@ account-password-kept = password kept
 ## sign-in
 account-sign-in = Begin to sign in to an account in a browser
 account-sign-in-help = It prints the address of the page to sign in on. The services of the account connect once that is done there; list shows how they do.
+
+## sync
+account-sync = Sync an account now
+account-sync-help = It returns once the services of the account have begun to look, not once they are done; list shows how they do.
+account-syncing = looking for what changed
 
 ## clients
 account-clients = List the OAuth clients that accounts sign in through

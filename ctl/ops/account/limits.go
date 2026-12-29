@@ -56,3 +56,10 @@ func (l limited) SignIn(ctx context.Context, id accountsapi.ID) (string, error) 
 	}
 	return l.keeper.SignIn(ctx, id)
 }
+
+func (l limited) Sync(ctx context.Context, id accountsapi.ID) error {
+	if err := l.require(id); err != nil {
+		return err
+	}
+	return l.keeper.Sync(ctx, id)
+}

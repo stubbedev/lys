@@ -5,10 +5,10 @@ package account
 import (
 	"cmp"
 	"context"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/ctl/dial"
@@ -26,7 +26,7 @@ func noun(on op.Service[keeper]) op.Noun {
 		Area:    op.Apps,
 		Summary: locale.Key("account-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), show(on), add(on), remove(on), use(on), password(on), signIn(on), clients(on), setClient(on)}
+			return []op.Operation{list(on), show(on), add(on), remove(on), use(on), password(on), signIn(on), syncNow(on), clients(on), setClient(on)}
 		},
 	}
 }
@@ -79,6 +79,16 @@ func (a Account) tone() op.Tone {
 	}
 }
 
+// synced is when the service that waits longest was synced, "" while one never
+// was.
+func (a Account) synced() op.Value {
+	if len(a.Services) == 0 {
+		return op.Value{}
+	}
+	oldest := slices.MinFunc(a.Services, func(s, o accountsapi.Status) int { return cmp.Compare(s.Synced, o.Synced) }).Synced
+	return op.If(oldest != 0, op.Time(time.Unix(oldest, 0)))
+}
+
 func (a Account) reason() string {
 	at := slices.IndexFunc(a.Services, func(s accountsapi.Status) bool { return s.Error != "" })
 	if at < 0 {
@@ -100,7 +110,8 @@ func mailServer(s accountsapi.Server) op.Value {
 	return op.If(s.Host != "", op.Text(s.Address()+" "+string(s.Security)))
 }
 
-var servers = op.Fields[Account]{
+var details = op.Fields[Account]{
+	{Label: "account-label-synced", Value: Account.synced},
 	{Label: "account-label-imap", Value: func(a Account) op.Value { return mailServer(a.IMAP) }},
 	{Label: "account-label-smtp", Value: func(a Account) op.Value { return mailServer(a.SMTP) }},
 	{Label: "account-label-caldav", Value: func(a Account) op.Value { return op.Text(a.CalDAV.URL) }},
@@ -168,7 +179,7 @@ func show(on op.Service[keeper]) op.Operation {
 		Summary: locale.Key("account-show"),
 		Params:  func(account *string) []op.Param { return []op.Param{param(on, account)} },
 		Run:     described,
-		View:    slices.Concat(fields, servers).Record,
+		View:    slices.Concat(fields, details).Record,
 	})
 }
 
@@ -248,7 +259,10 @@ func runAdd(ctx context.Context, k keeper, p addParams) (Account, error) {
 	case !signsIn && p.Password == "":
 		return Account{}, op.Fail(op.Misused, "account-error-no-password", locale.Str("flag", "--"+passwordFlag))
 	}
-	if err := k.Save(ctx, withUsername(a, p.Username), []byte(p.Password)); err != nil {
+	if p.Username != "" {
+		a = a.Called(p.Username)
+	}
+	if err := k.Save(ctx, a, []byte(p.Password)); err != nil {
 		return Account{}, err
 	}
 	return described(ctx, k, string(a.ID))
@@ -278,55 +292,17 @@ func serverOf(proto accountsapi.Protocol, address string) (accountsapi.Server, e
 	if address == "" {
 		return accountsapi.Server{}, nil
 	}
-	s := accountsapi.Server{Host: address, Security: accountsapi.TLS}
-	host, port, err := net.SplitHostPort(address)
+	s, err := accountsapi.ParseServer(proto, address)
 	if err != nil {
-		if strings.Contains(address, ":") {
-			return accountsapi.Server{}, op.Fail(op.Misused, "account-error-bad-server", locale.Str("value", strconv.Quote(address)))
-		}
-		return s, nil
-	}
-	n, err := strconv.ParseUint(port, 10, 16)
-	if err != nil || n == 0 || host == "" {
 		return accountsapi.Server{}, op.Fail(op.Misused, "account-error-bad-server", locale.Str("value", strconv.Quote(address)))
 	}
-	s.Host, s.Port = host, uint16(n)
-	if upgraded, ok := accountsapi.DefaultPort(proto, accountsapi.StartTLS); ok && s.Port == upgraded {
-		s.Security = accountsapi.StartTLS
-	}
 	return s, nil
-}
-
-func served(a accountsapi.Account, p accountsapi.Protocol) bool {
-	switch p {
-	case accountsapi.IMAP:
-		return a.Mail.IMAP.Host != ""
-	case accountsapi.SMTP:
-		return a.Mail.SMTP.Host != ""
-	case accountsapi.CalDAV:
-		return a.CalDAV.URL != ""
-	case accountsapi.CardDAV:
-		return a.CardDAV.URL != ""
-	}
-	return false
-}
-
-func lacking(a accountsapi.Account) []accountsapi.Protocol {
-	var out []accountsapi.Protocol
-	for _, s := range a.Services {
-		for _, p := range s.Protocols() {
-			if !served(a, p) && !slices.Contains(out, p) {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
 }
 
 // complete is a with the servers that its services lack, as its address
 // tells them, and the provider of the address when it was asked for.
 func complete(ctx context.Context, k keeper, a accountsapi.Account) (_ accountsapi.Account, provider string, _ error) {
-	need := lacking(a)
+	need := a.Lacking()
 	if len(need) == 0 {
 		return a, "", nil
 	}
@@ -338,40 +314,8 @@ func complete(ctx context.Context, k keeper, a accountsapi.Account) (_ accountsa
 		if slices.Contains(found.Missing, p) {
 			return a, "", notFound(p, a.Identity.Address, found.Tried)
 		}
-		switch p {
-		case accountsapi.IMAP:
-			a.Mail.IMAP = found.IMAP
-		case accountsapi.SMTP:
-			a.Mail.SMTP = found.SMTP
-		case accountsapi.CalDAV:
-			a.CalDAV = found.CalDAV
-		case accountsapi.CardDAV:
-			a.CardDAV = found.CardDAV
-		}
 	}
-	return a, found.Provider, nil
-}
-
-func withUsername(a accountsapi.Account, username string) accountsapi.Account {
-	if username == "" {
-		return a
-	}
-	for _, p := range accountsapi.Protocols() {
-		if !served(a, p) {
-			continue
-		}
-		switch p {
-		case accountsapi.IMAP:
-			a.Mail.IMAP.Username = username
-		case accountsapi.SMTP:
-			a.Mail.SMTP.Username = username
-		case accountsapi.CalDAV:
-			a.CalDAV.Username = username
-		case accountsapi.CardDAV:
-			a.CardDAV.Username = username
-		}
-	}
-	return a
+	return a.Served(found, need), found.Provider, nil
 }
 
 func notFound(p accountsapi.Protocol, address string, tried []accountsapi.Attempt) error {
@@ -429,11 +373,8 @@ func use(on op.Service[keeper]) op.Operation {
 			if used == (p.State == op.On) && p.State != op.Toggle {
 				return described(ctx, k, string(a.ID))
 			}
-			next := a
-			if used {
-				next.Services = slices.DeleteFunc(slices.Clone(next.Services), func(s accountsapi.Service) bool { return s == p.Service })
-			} else {
-				next.Services = append(slices.Clone(next.Services), p.Service)
+			next := a.Turned(p.Service, !used)
+			if !used {
 				if next, _, err = complete(ctx, k, next); err != nil {
 					return Account{}, err
 				}
@@ -502,6 +443,28 @@ func signIn(on op.Service[keeper]) op.Operation {
 			return SigningIn{Account: a.ID, Address: page}, err
 		},
 		View: func(s SigningIn) op.Document { return op.Answer(op.Text(s.Address)) },
+	})
+}
+
+func syncNow(on op.Service[keeper]) op.Operation {
+	return op.New(on, op.Spec[keeper, string, Account]{
+		Verb: "sync", Effect: op.Write,
+		Summary: locale.Key("account-sync"),
+		Help:    locale.Key("account-sync-help"),
+		Params:  func(account *string) []op.Param { return []op.Param{param(on, account)} },
+		Run: func(ctx context.Context, k keeper, name string) (Account, error) {
+			a, err := called(ctx, k, name)
+			if err != nil {
+				return Account{}, err
+			}
+			if err := k.Sync(ctx, a.ID); err != nil {
+				return Account{}, err
+			}
+			return described(ctx, k, string(a.ID))
+		},
+		View: func(a Account) op.Document {
+			return op.Answer(op.Text(a.ID), op.Message(locale.Key("account-syncing")).In(op.Good))
+		},
 	})
 }
 

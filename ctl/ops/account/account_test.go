@@ -22,7 +22,9 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
-func TestLinksOnlyItsClient(t *testing.T) { opstest.RequireLinks(t, "accounts/accountsapi") }
+func TestLinksOnlyItsClient(t *testing.T) {
+	opstest.RequireLinks(t, "accounts/accountsapi", "lib/urischeme")
+}
 
 const (
 	hidden = "hunter2"
@@ -89,6 +91,10 @@ func (f *fakeKeeper) SignIn(_ context.Context, id accountsapi.ID) (string, error
 	return page, f.note("sign in %s", id)
 }
 
+func (f *fakeKeeper) Sync(_ context.Context, id accountsapi.ID) error {
+	return f.note("sync %s", id)
+}
+
 func (f *fakeKeeper) OAuthClients(context.Context) ([]accountsapi.OAuthClient, error) {
 	return []accountsapi.OAuthClient{{Provider: "google", Title: "Google", Guide: "https://guide.example/", ID: "1.apps"}}, nil
 }
@@ -131,6 +137,8 @@ func TestTheCommands(t *testing.T) {
 		{args: []string{"password", "ADA@work.example", "-", "--service", "calendar"}, input: hidden, want: clitest.Outcome{Out: "work\tpassword kept\n"}, did: []string{`password work "calendar" "hunter2"`}},
 		{args: []string{"sign-in", "gmail"}, want: clitest.Outcome{Out: page + "\n"}, did: []string{"sign in gmail"}},
 		{args: []string{"sign-in", "gmail", "--json"}, want: clitest.Outcome{Out: `{"account":"gmail","address":"` + page + `"}` + "\n"}, did: []string{"sign in gmail"}},
+		{args: []string{"sync", "Gmail"}, want: clitest.Outcome{Out: "gmail\tlooking for what changed\n"}, did: []string{"sync gmail"}},
+		{args: []string{"sync", "play"}, want: fails(1, `lysctl account sync: the fake service: no account is called "play"`)},
 		{args: []string{"clients"}, want: clitest.Outcome{Out: "google\t1.apps\thttps://guide.example/\n"}},
 		{args: []string{"set-client", "google", "2.apps", "--secret", "-"}, input: "s", want: clitest.Outcome{Out: "google\t2.apps\n"}, did: []string{`client google 2.apps "s"`}},
 		{args: []string{"use", "work", "mail", "on"}, want: clitest.Outcome{Out: "Account\tWork\nAddress\tada@work.example\nProvider\t\nUsed for\tmail: connected\nID\twork\nError\t\n"}},
@@ -250,7 +258,7 @@ func TestAnAccountPastTheLimitsIsNotThere(t *testing.T) {
 	denied := opstest.Denied{op.Account: {"work"}}
 	for verb, args := range map[string]string{
 		"show": `{"account":"work"}`, "remove": `{"account":"work"}`, "use": `{"account":"work","service":"mail","state":"off"}`,
-		"password": `{"account":"work","password":"x"}`, "sign-in": `{"account":"work"}`,
+		"password": `{"account":"work","password":"x"}`, "sign-in": `{"account":"work"}`, "sync": `{"account":"work"}`,
 	} {
 		f := filled()
 		opstest.Case{Denied: denied, Verb: verb, Args: args, Fails: `the fake service: no account is called "work"`}.Run(t, noun(clitest.Service[keeper](f)))
@@ -264,6 +272,7 @@ func TestAnAccountPastTheLimitsIsNotThere(t *testing.T) {
 	for what, do := range map[string]func() error{
 		"remove":   func() error { return l.Remove(t.Context(), "work") },
 		"password": func() error { return l.SetPassword(t.Context(), "work", "", nil) },
+		"sync":     func() error { return l.Sync(t.Context(), "work") },
 		"sign in":  func() error { _, err := l.SignIn(t.Context(), "work"); return err },
 	} {
 		if do() == nil {

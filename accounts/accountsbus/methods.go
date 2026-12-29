@@ -11,6 +11,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// findTimeout is how long an answer that waits for others may take.
 const findTimeout = dbusx.AnswerTimeout - 5*time.Second
 
 type methods struct{ s *Service }
@@ -95,6 +96,15 @@ func (m methods) SignIn(id string, from dbus.Sender) (string, *dbus.Error) {
 	}
 	page, err := m.s.beginSignIn(accountsapi.ID(id))
 	return page, dbusx.Refuse(err)
+}
+
+func (m methods) Sync(id string, from dbus.Sender) *dbus.Error {
+	if err := m.s.Gate.Manages(string(from)); err != nil {
+		return dbusx.Refuse(err)
+	}
+	ctx, cancel := context.WithTimeout(m.s.life, findTimeout)
+	defer cancel()
+	return dbusx.Refuse(m.s.sync(ctx, accountsapi.ID(id)))
 }
 
 func (m methods) Token(id, service string, from dbus.Sender) (accountsapi.Token, *dbus.Error) {

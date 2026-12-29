@@ -73,11 +73,12 @@ becomes `sign-in`, and one notification offers to sign in again.
 | Method | |
 | --- | --- |
 | `Accounts()` | every account, with its identities, services and servers |
-| `Status()` | for each service in use: account, service, state (`offline`, `syncing`, `connected`, `sign-in`), the reason |
+| `Status()` | for each service in use: account, service, state (`offline`, `syncing`, `connected`, `sign-in`), the reason, and when it was last synced in Unix seconds, 0 for never |
 | `Discover(s address)` | the servers of an address, the protocols (`imap`, `smtp`, `caldav`, `carddav`) to ask for, and what was tried |
 | `Save(account, ay password)` | adds the account, or replaces the one of its id; an empty password keeps the stored one |
 | `Remove(s account)` | forgets the account, its passwords and its sign-in |
 | `SetPassword(s account, s service, ay password)` | stores the account's password, or that of one service |
+| `Sync(s account)` | has every service of the account look for news now, starting the programs that are not running |
 | `Password(s account, s protocol)` | the password for a server |
 | `SignIn(s account)` | begins a sign-in and answers with the page to open |
 | `Token(s account, s service)` | an access token and when it ends, in Unix seconds |
@@ -86,8 +87,8 @@ becomes `sign-in`, and one notification offers to sign in again.
 | `SetOAuthClient(s provider, s id, s secret)` | sets that client |
 | `Report(status)` | how a service does, from the program that runs it, until that leaves the bus |
 
-`AccountsChanged()`, `StatusChanged(a(ssss))` and `CredentialsChanged(s account)`
-are its signals. Its errors are `NoSuchAccount`, `BadAddress`, `Linked`,
+`AccountsChanged()`, `StatusChanged(a(ssssx))`, `CredentialsChanged(s account)` and
+`SyncAsked(s account)` are its signals. Its errors are `NoSuchAccount`, `BadAddress`, `Linked`,
 `BadFile`, `Refused`, `NoClient`, `NoPassword`, `SignIn` and `NotAllowed`, under
 `dev.stubbe.lys.Accounts1.Error`.
 
@@ -100,7 +101,8 @@ rest, `lys-accounts` looks at the executable behind the connection:
 | --- | --- |
 | `lys-mail` | `Password`, `Token` and `RefreshToken` for mail, and `Report` on it |
 | `lys-calendar` | the same for calendar and todos |
-| `lys-settings`, `lysctl`, `lys-mcp` | `Save`, `Remove`, `SetPassword`, `SignIn` and `SetOAuthClient` |
+| `lys-contacts` | the same for contacts |
+| `lys-settings`, `lysctl`, `lys-mcp` | `Save`, `Remove`, `SetPassword`, `SignIn`, `Sync` and `SetOAuthClient` |
 | any other | none of these: it gets `Refused`, which names it, and the log says so once |
 
 The path has to be exactly that of the program beside `lys-accounts`, or in a

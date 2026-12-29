@@ -113,17 +113,19 @@ type follower struct {
 	accounts    chan []accountsapi.Account
 	credentials chan accountsapi.ID
 	failed      chan error
+	sync        chan accountsapi.ID
 }
 
 func (f *fixture) follow(t *testing.T) follower {
 	t.Helper()
-	got := follower{make(chan []accountsapi.Account, 8), make(chan accountsapi.ID, 8), make(chan error, 8)}
+	got := follower{make(chan []accountsapi.Account, 8), make(chan accountsapi.ID, 8), make(chan error, 8), make(chan accountsapi.ID, 8)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
 		done <- f.client.Follow(ctx, accountsapi.Follower{
 			Accounts:    func(all []accountsapi.Account) { got.accounts <- all },
 			Credentials: func(id accountsapi.ID) { got.credentials <- id },
+			Sync:        func(id accountsapi.ID) { got.sync <- id },
 			Failed:      func(err error) { got.failed <- err },
 		})
 	}()
@@ -386,6 +388,41 @@ func own(t *testing.T, f *fixture) accountsapi.Account {
 	return all[at]
 }
 
+func TestSyncingReachesTheServicesAndStartsTheirPrograms(t *testing.T) {
+	f := prepare(t)
+	accountstest.Write(t, f.Store.File, signingIn)
+	missing := errors.New("not installed")
+	var started []accountsapi.Service
+	f.Start = func(_ context.Context, s accountsapi.Service) error {
+		started = append(started, s)
+		if s == accountsapi.ServiceCalendar {
+			return missing
+		}
+		return nil
+	}
+	f.Serve(t)
+	followed := f.follow(t)
+	waittest.For(t, followed.accounts, "the accounts")
+	mail := accountsapi.Status{Account: "ada", Service: accountsapi.ServiceMail, State: accountsapi.StateConnected, Synced: now.Unix()}
+	f.report(t, f.client, mail)
+	if err := f.client.Sync(t.Context(), "ada"); err == nil || !strings.Contains(err.Error(), "calendar") || !strings.Contains(err.Error(), missing.Error()) {
+		t.Errorf("a program that cannot be started: %v", err)
+	}
+	if id := waittest.For(t, followed.sync, "the sync"); id != "ada" || !slices.Equal(started, []accountsapi.Service{accountsapi.ServiceMail, accountsapi.ServiceCalendar}) {
+		t.Errorf("synced %s, started %v", id, started)
+	}
+	mail.State = accountsapi.StateSyncing
+	if st := f.state(t, "ada", accountsapi.ServiceMail); st != mail {
+		t.Errorf("mail is %+v, want %+v", st, mail)
+	}
+	if st := f.state(t, "ada", accountsapi.ServiceCalendar); st.State != accountsapi.StateOffline {
+		t.Errorf("the calendar is %+v", st)
+	}
+	if err := f.client.Sync(t.Context(), "nobody"); !errors.Is(err, accountsapi.ErrNoSuchAccount) {
+		t.Errorf("an account there is none of: %v", err)
+	}
+}
+
 func TestSavingRemovingAndPasswordsReachWhoFollows(t *testing.T) {
 	f := start(t, signingIn)
 	followed := f.follow(t)
@@ -487,11 +524,14 @@ func TestAServiceIsOfflineOnceItsProgramLeft(t *testing.T) {
 	conn := f.Bus.Conn(t)
 	mail := accountsapi.NewClient(conn)
 	f.report(t, mail, accountsapi.Status{Account: "own", Service: accountsapi.ServiceMail, State: accountsapi.StateSyncing})
-	f.report(t, mail, accountsapi.Status{Account: "own", Service: accountsapi.ServiceMail, State: accountsapi.StateConnected})
+	f.report(t, mail, accountsapi.Status{Account: "own", Service: accountsapi.ServiceMail, State: accountsapi.StateConnected, Synced: 100})
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return f.state(t, "own", accountsapi.ServiceMail).State == accountsapi.StateOffline }, "the service to be offline")
+	if st := f.state(t, "own", accountsapi.ServiceMail); st.Synced != 100 {
+		t.Errorf("it forgot when it was synced: %+v", st)
+	}
 }
 
 func TestARefusedPasswordIsSaidOnlyWhenItUsedToWork(t *testing.T) {

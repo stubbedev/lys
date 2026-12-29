@@ -27,6 +27,8 @@ import (
 	"github.com/stubbedev/lys/accounts/internal/locale"
 	"github.com/stubbedev/lys/accounts/oauth"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/authcode"
@@ -36,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -110,6 +113,18 @@ func main() {
 	}
 }
 
+// runs is the program that syncs service.
+func runs(service accountsapi.Service) dbusx.Address {
+	switch service {
+	case accountsapi.ServiceMail:
+		return mailapi.ServiceAddress
+	case accountsapi.ServiceContacts:
+		return contactsapi.ServiceAddress
+	default:
+		return calendarapi.ServiceAddress
+	}
+}
+
 func run(programs []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -144,7 +159,11 @@ func run(programs []string) error {
 			Table: provider.Known, Ask: desktopnotify.NewSender(conn), Begin: accountsapi.NewClient(conn).SignIn, Open: opener.OpenOnce, Run: settingspage.Start,
 		},
 		Gate: gate,
-		Log:  logger,
+		Start: func(ctx context.Context, service accountsapi.Service) error {
+			_, err := dbusx.StartService(ctx, conn, runs(service).Name)
+			return err
+		},
+		Log: logger,
 	})
 	defer svc.Close()
 	watcher, err := store.Watch(accountsfile.DefaultQuiet, report)

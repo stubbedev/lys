@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/mail"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -135,17 +134,17 @@ func signature(s string) error {
 }
 
 func parseIdentity(what string, r rawIdentity) (accountsapi.Identity, error) {
-	addr, err := mail.ParseAddress(r.Address)
-	if err != nil || addr.Name != "" {
-		return accountsapi.Identity{}, fmt.Errorf("%s address %q: want a bare address", what, r.Address)
+	address, err := accountsapi.ParseAddress(r.Address)
+	if err != nil {
+		return accountsapi.Identity{}, fmt.Errorf("%s address %w", what, err)
 	}
 	if strings.ContainsFunc(r.Name, unicode.IsControl) {
-		return accountsapi.Identity{}, fmt.Errorf("%s %s: the name %q holds a control character", what, addr.Address, r.Name)
+		return accountsapi.Identity{}, fmt.Errorf("%s %s: the name %q holds a control character", what, address, r.Name)
 	}
 	if err := signature(r.Signature); err != nil {
-		return accountsapi.Identity{}, fmt.Errorf("%s %s: %w", what, addr.Address, err)
+		return accountsapi.Identity{}, fmt.Errorf("%s %s: %w", what, address, err)
 	}
-	return accountsapi.Identity{Name: r.Name, Address: addr.Address, Signature: r.Signature}, nil
+	return accountsapi.Identity{Name: r.Name, Address: address, Signature: r.Signature}, nil
 }
 
 func parseAliases(primary accountsapi.Identity, raw []rawIdentity) ([]accountsapi.Identity, error) {
@@ -260,22 +259,11 @@ func parseServers(p provider.Provider, r rawAccount, a *accountsapi.Account) err
 		}
 	}
 	for _, s := range a.Services {
-		if !p.Offers(s) && !serves(*a, s) {
+		if !p.Offers(s) && slices.ContainsFunc(s.Protocols(), func(p accountsapi.Protocol) bool { return !a.Serves(p) }) {
 			return fmt.Errorf("nothing to use it for %s with: give the server", s)
 		}
 	}
 	return nil
-}
-
-func serves(a accountsapi.Account, s accountsapi.Service) bool {
-	switch s {
-	case accountsapi.ServiceMail:
-		return a.Mail.IMAP.Host != "" && a.Mail.SMTP.Host != ""
-	case accountsapi.ServiceContacts:
-		return a.CardDAV.URL != ""
-	default:
-		return a.CalDAV.URL != ""
-	}
 }
 
 func parseWatch(raw []string) ([]string, error) {

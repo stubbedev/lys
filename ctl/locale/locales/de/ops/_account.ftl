@@ -8,6 +8,7 @@ account-label-imap = Posteingangsserver
 account-label-smtp = Postausgangsserver
 account-label-caldav = Kalender
 account-label-carddav = Kontakte
+account-label-synced = Zuletzt synchronisiert
 account-label-client = Client-ID
 account-label-guide = Anleitung
 account-param-service = Der Dienst
@@ -57,6 +58,11 @@ account-password-kept = Passwort gespeichert
 ## sign-in
 account-sign-in = Die Anmeldung bei einem Konto im Browser beginnen
 account-sign-in-help = Es gibt die Adresse der Seite aus, auf der Sie sich anmelden. Die Dienste des Kontos verbinden sich, sobald das dort erledigt ist; list zeigt ihren Zustand.
+
+## sync
+account-sync = Ein Konto jetzt synchronisieren
+account-sync-help = Es kehrt zurück, sobald die Dienste des Kontos mit der Suche begonnen haben, nicht erst, wenn sie fertig sind; list zeigt ihren Zustand.
+account-syncing = sucht nach Änderungen
 
 ## clients
 account-clients = Die OAuth-Clients auflisten, über die Konten sich anmelden

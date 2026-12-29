@@ -49,7 +49,9 @@ type Config struct {
 	Finder   discover.Finder
 	Announce Announcer
 	Gate     Gate
-	Log      *log.Logger
+	// Start starts the program that runs a service unless it runs.
+	Start func(ctx context.Context, service accountsapi.Service) error
+	Log   *log.Logger
 }
 
 type statusKey struct {
@@ -60,6 +62,7 @@ type statusKey struct {
 type reported struct {
 	state    accountsapi.State
 	reason   string
+	synced   int64
 	reporter string
 }
 
@@ -133,7 +136,7 @@ func (s *Service) Serve() (release func(), err error) {
 	drop, err := dbusx.Serve(s.conn, dbusx.Service{
 		Name: accountsapi.ServiceAddress.Name, Path: accountsapi.ServiceAddress.Path, Interface: accountsapi.Interface,
 		Methods: methods{s: s},
-		Signals: []dbusx.SignalDecl{accountsapi.AccountsChanged, accountsapi.StatusChanged, accountsapi.CredentialsChanged},
+		Signals: []dbusx.SignalDecl{accountsapi.AccountsChanged, accountsapi.StatusChanged, accountsapi.CredentialsChanged, accountsapi.SyncAsked},
 		Ordered: []string{accountsapi.ReportMethod},
 	})
 	if err != nil {
@@ -361,7 +364,7 @@ func (s *Service) renewed(id accountsapi.ID, l login) {
 	s.calmLocked(id)
 	for k, r := range s.status {
 		if k.account == id && r.state == accountsapi.StateSignIn {
-			s.status[k] = reported{state: accountsapi.StateOffline, reporter: r.reporter}
+			s.status[k] = reported{state: accountsapi.StateOffline, synced: r.synced, reporter: r.reporter}
 		}
 	}
 	s.mu.Unlock()
@@ -434,7 +437,7 @@ func (s *Service) stuck(a accountsapi.Account, services []accountsapi.Service, r
 	s.mu.Lock()
 	for _, service := range services {
 		k := statusKey{a.ID, service}
-		s.status[k] = reported{state: accountsapi.StateSignIn, reason: reason.Error(), reporter: s.status[k].reporter}
+		s.status[k] = reported{state: accountsapi.StateSignIn, reason: reason.Error(), synced: s.status[k].synced, reporter: s.status[k].reporter}
 	}
 	s.mu.Unlock()
 	s.emitStatus()
@@ -499,7 +502,7 @@ func (s *Service) report(reporter string, st accountsapi.Status) error {
 	if !a.Uses(st.Service) {
 		return dbusx.ErrInvalidArgs.Errorf("account %s is not used for %s", st.Account, st.Service)
 	}
-	k, r := statusKey{st.Account, st.Service}, reported{state: st.State, reason: st.Error, reporter: reporter}
+	k, r := statusKey{st.Account, st.Service}, reported{state: st.State, reason: st.Error, synced: st.Synced, reporter: reporter}
 	s.mu.Lock()
 	changed := s.status[k] != r
 	s.status[k] = r
@@ -525,7 +528,7 @@ func (s *Service) left(name string) {
 	changed := false
 	for k, r := range s.status {
 		if r.reporter == name && r.state != accountsapi.StateSignIn {
-			delete(s.status, k)
+			s.status[k] = reported{synced: r.synced}
 			changed = true
 		}
 	}
@@ -543,10 +546,38 @@ func (s *Service) states() []accountsapi.Status {
 	for _, a := range s.file.Accounts {
 		for _, service := range a.Services {
 			r := s.status[statusKey{a.ID, service}]
-			out = append(out, accountsapi.Status{Account: a.ID, Service: service, State: cmp.Or(r.state, accountsapi.StateOffline), Error: r.reason})
+			out = append(out, accountsapi.Status{Account: a.ID, Service: service, State: cmp.Or(r.state, accountsapi.StateOffline), Error: r.reason, Synced: r.synced})
 		}
 	}
 	return out
+}
+
+// sync has the programs of the services of an account sync it, and starts those
+// that do not run, which then do so on their own. The services of a program that
+// cannot be started stay as they are.
+func (s *Service) sync(ctx context.Context, id accountsapi.ID) error {
+	a, err := s.find(id)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	running := slices.DeleteFunc(slices.Clone(a.Services), func(service accountsapi.Service) bool {
+		err := s.Start(ctx, service)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("sync the %s of account %s: %w", service, id, err))
+		}
+		return err != nil
+	})
+	s.mu.Lock()
+	for _, service := range running {
+		k := statusKey{id, service}
+		r := s.status[k]
+		s.status[k] = reported{state: accountsapi.StateSyncing, synced: r.synced, reporter: r.reporter}
+	}
+	s.mu.Unlock()
+	s.emitStatus()
+	errs = append(errs, accountsapi.SyncAsked.Emit(s.conn, accountsapi.ServiceAddress.Path, accountsapi.SyncEvent{Account: id}))
+	return errors.Join(errs...)
 }
 
 func (s *Service) emitStatus() {

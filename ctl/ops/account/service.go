@@ -18,6 +18,7 @@ type keeper interface {
 	Remove(ctx context.Context, id accountsapi.ID) error
 	SetPassword(ctx context.Context, id accountsapi.ID, own accountsapi.Service, password []byte) error
 	SignIn(ctx context.Context, id accountsapi.ID) (page string, err error)
+	Sync(ctx context.Context, id accountsapi.ID) error
 	OAuthClients(ctx context.Context) ([]accountsapi.OAuthClient, error)
 	SetOAuthClient(ctx context.Context, provider, id, secret string) error
 }

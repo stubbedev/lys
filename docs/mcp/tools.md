@@ -22,6 +22,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `account_use` | write | Turn a service of an account on or off. A server that is missing for it is looked for. If the sign-in does not allow the service yet, the next sign-in asks for it. |
 | `account_password` | write | Change the password of an account. |
 | `account_sign_in` | write | Begin to sign in to an account in a browser. It prints the address of the page to sign in on. The services of the account connect once that is done there; list shows how they do. |
+| `account_sync` | write | Sync an account now. It returns once the services of the account have begun to look, not once they are done; list shows how they do. |
 | `account_clients` | read | List the OAuth clients that accounts sign in through. |
 | `account_set_client` | write | Set the OAuth client of a provider. lys has no client of its own. clients shows the guide on getting one. |
 

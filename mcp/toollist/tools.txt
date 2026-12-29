@@ -5,6 +5,7 @@ account_remove
 account_use
 account_password
 account_sign_in
+account_sync
 account_clients
 account_set_client
 app_list

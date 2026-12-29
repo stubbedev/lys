@@ -237,6 +237,9 @@ type Status struct {
 	Service Service `json:"service"`
 	State   State   `json:"state"`
 	Error   string  `json:"error"`
+	// Synced is when the service last had all there was, in Unix seconds, 0
+	// for never.
+	Synced int64 `json:"synced"`
 }
 
 // StatusOf is the one of a service of an account among all.
@@ -329,8 +332,15 @@ type CredentialsEvent struct {
 	Account ID `dbus:"account"`
 }
 
+// SyncEvent asks the programs that run the services of an account to sync it
+// now.
+type SyncEvent struct {
+	Account ID `dbus:"account"`
+}
+
 var (
 	AccountsChanged    = dbusx.NewSignal[struct{}](Interface, "AccountsChanged")
 	StatusChanged      = dbusx.NewSignal[StatusEvent](Interface, "StatusChanged")
 	CredentialsChanged = dbusx.NewSignal[CredentialsEvent](Interface, "CredentialsChanged")
+	SyncAsked          = dbusx.NewSignal[SyncEvent](Interface, "SyncAsked")
 )

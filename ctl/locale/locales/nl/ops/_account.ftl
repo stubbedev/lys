@@ -8,6 +8,7 @@ account-label-imap = Inkomende server
 account-label-smtp = Uitgaande server
 account-label-caldav = Agenda’s
 account-label-carddav = Contacten
+account-label-synced = Laatst gesynchroniseerd
 account-label-client = Client-id
 account-label-guide = Handleiding
 account-param-service = De dienst
@@ -57,6 +58,11 @@ account-password-kept = wachtwoord bewaard
 ## sign-in
 account-sign-in = Beginnen met aanmelden bij een account in een browser
 account-sign-in-help = Het toont het adres van de pagina waarop je je aanmeldt. De diensten van het account maken verbinding zodra dat daar gedaan is; list toont hoe het met ze gaat.
+
+## sync
+account-sync = Een account nu synchroniseren
+account-sync-help = Het keert terug zodra de diensten van het account zijn gaan zoeken, niet pas als ze klaar zijn; list toont hoe het met ze gaat.
+account-syncing = zoekt naar wijzigingen
 
 ## clients
 account-clients = De OAuth-clients tonen waarmee accounts zich aanmelden
