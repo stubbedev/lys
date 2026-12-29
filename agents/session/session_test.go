@@ -1378,3 +1378,80 @@ func TestTheFilesOfTheLatestPromptsAreKept(t *testing.T) {
 		}
 	})
 }
+
+func TestWhatIsOldIsSentShortened(t *testing.T) {
+	// The window leaves 7500 tokens, 30,000 bytes, for a request.
+	picture := agentsapi.File{Name: "a.png", MIME: mediatype.PNG, Data: []byte{1}}
+	big := strings.Repeat("x", 9_000)
+	m := modeltest.New(
+		modeltest.Use(use("c1", "big", "")), modeltest.Say(strings.Repeat("y", longAnswer+1)),
+		modeltest.Use(use("c2", "small", "")), modeltest.Use(use("c3", "big", "")), modeltest.Say("three"), modeltest.Say("four"))
+	m.Tells.Window = 10_000
+	with(t, m, []tool.Tool{does("big", true, 0, func(string) run { return says(big) }), does("small", true, 0, func(string) run { return says("few") })}, func(t *testing.T, h *harness) {
+		h.start()
+		run := agentsapi.RunID("first")
+		if _, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: "one", Files: []agentsapi.File{picture}, Run: run}); err != nil {
+			t.Fatal(err)
+		}
+		h.outcome(run)
+		h.ask("two")
+		h.ask("three")
+		requests := m.Requests()
+		if early := fmt.Sprint(requests[1].Messages); !strings.Contains(early, big) || strings.Contains(early, "no longer shown") {
+			t.Error("what is new is shortened")
+		}
+		last := requests[5].Messages
+		sent := fmt.Sprint(last)
+		for _, want := range []string{"The picture a.png is no longer shown", "This result, 9000 bytes, is no longer shown", "The rest of this answer, 6001 bytes in all", "few"} {
+			if !strings.Contains(sent, want) {
+				t.Errorf("the model is not sent %q", want)
+			}
+		}
+		if n := strings.Count(sent, big); n != 1 {
+			t.Errorf("it is sent %d long results, want the latest", n)
+		}
+		before := requests[4].Messages
+		if !reflect.DeepEqual(last[:len(before)], before) {
+			t.Error("a request does not begin with the one before it, though nothing aged")
+		}
+		if stored := fmt.Sprint(h.view().Messages); strings.Count(stored, big) != 2 || strings.Contains(stored, "no longer shown") {
+			t.Error("what is stored is shortened")
+		}
+	})
+}
+
+func TestASummaryNamesWhatIsOpen(t *testing.T) {
+	reads := fake{tool.Spec{Name: "touch", Repeatable: true}, func(_ context.Context, args string) (tool.Plan, error) {
+		return tool.Plan{Action: "touch", Run: func(context.Context, func(string)) (tool.Output, error) {
+			out := tool.Output{Text: "ok", Detail: agentsapi.Detail{Path: args}}
+			if strings.Contains(args, "changed") {
+				out.Detail.Added = 1
+			}
+			return out, nil
+		}}, nil
+	}}
+	with(t, modeltest.New(modeltest.Use(use("a", "touch", `"/changed"`), use("b", "touch", `"/read"`)), modeltest.Say("one"), modeltest.Say("two")), []tool.Tool{reads}, func(t *testing.T, h *harness) {
+		h.ask("one")
+		if err := h.host.SetTodos(t.Context(), []agentsapi.Todo{{Text: "over", Status: agentsapi.TodoCompleted}, {Text: "to do", Status: agentsapi.TodoPending}}); err != nil {
+			t.Fatal(err)
+		}
+		h.host.JobChanged(agentsapi.Job{ID: "job-1", Command: "serve", Started: time.Now()})
+		h.host.JobChanged(agentsapi.Job{ID: "job-2", Command: "make", Started: time.Now(), Ended: time.Now()})
+		if _, err := h.Compact(t.Context(), agentsapi.Compact{Session: h.id}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		h.ask("two")
+		text := h.model.Requests()[2].Messages[0].Parts[0].(agentsapi.Text).Text
+		for _, want := range []string{"in short", "- to do (pending)", "- job-1: serve", `- "/read"`, `- "/changed" (changed)`} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the summary lacks %q: %s", want, text)
+			}
+		}
+		for _, not := range []string{"over", "job-2"} {
+			if strings.Contains(text, not) {
+				t.Errorf("the summary names %q", not)
+			}
+		}
+	})
+}

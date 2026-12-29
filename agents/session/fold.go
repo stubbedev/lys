@@ -68,11 +68,14 @@ func (t *turn) used() int64 {
 		if m.Kind == agentsapi.KindSummary {
 			break
 		}
+		if m.ID <= t.ageing.at {
+			break
+		}
 		if m.Finish != nil && m.Finish.Usage.Context() > 0 && (t.history[0].Kind != agentsapi.KindSummary || m.ID > t.history[0].ID) {
 			return m.Finish.Usage.Context() + estimate(t.history[i+1:])
 		}
 	}
-	return estimate(t.history) + estimateSetup(t.setup)
+	return estimate(t.shown()) + estimateSetup(t.setup)
 }
 
 func estimateSetup(setup store.Setup) int64 {
@@ -102,7 +105,11 @@ func (t *turn) fitBetween(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if budget == 0 || t.used()*100 <= budget*foldAt {
+	if budget == 0 {
+		return nil
+	}
+	t.age(budget)
+	if t.used()*100 <= budget*foldAt {
 		return nil
 	}
 	cut := t.cutOldest(budget * keepOf / 100)
@@ -119,6 +126,7 @@ func (t *turn) fitWithin(ctx context.Context) error {
 	if err != nil || budget == 0 {
 		return err
 	}
+	t.age(budget)
 	spare := budget * spareOf / 100
 	if budget > smallWindow {
 		spare = spareTokens
@@ -132,12 +140,12 @@ func (t *turn) fitWithin(ctx context.Context) error {
 // cutOldest is where history is cut for at most keep tokens of the latest
 // turns to stay: at a prompt, and at the last one if that alone is longer.
 func (t *turn) cutOldest(keep int64) int {
-	cut := t.asked
+	cut, history := t.asked, t.shown()
 	for i := t.asked - 1; i > 0; i-- {
-		if estimate(t.history[i:]) > keep {
+		if estimate(history[i:]) > keep {
 			break
 		}
-		if t.history[i].Kind == agentsapi.KindPrompt {
+		if history[i].Kind == agentsapi.KindPrompt {
 			cut = i
 		}
 	}
@@ -179,7 +187,7 @@ func (t *turn) fold(ctx context.Context, cut int, instructions string) error {
 	if err != nil {
 		return fmt.Errorf("sum up the session: %w", err)
 	}
-	text := agentsapi.Message{Parts: reply.Parts}.Text()
+	text := agentsapi.Message{Parts: reply.Parts}.Text() + t.open(old)
 	if t.asked < cut && t.words != "" {
 		text += "\n\nThe user's latest message, word for word:\n\n" + t.words
 	}

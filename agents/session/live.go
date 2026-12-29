@@ -54,6 +54,9 @@ type live struct {
 	notes   []string
 	waiting map[agentsapi.AskID]waiting
 	retired bool
+
+	// ageing is of the turn that runs.
+	ageing ageing
 }
 
 var _ tool.Host = (*live)(nil)

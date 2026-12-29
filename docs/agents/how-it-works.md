@@ -68,6 +68,15 @@ their origin. A scope holds 500 notes; the least used go first. Values of variab
 with names such as `API_TOKEN`, and what looks like a key or a password, are left
 out.
 
+## Long sessions
+
+A model takes only so much at once. When half of that is used, long results of old
+calls and old pictures are no longer sent, and long old answers only in part. When
+three quarters are used, the oldest turns are replaced by a summary that the small
+model writes, with the todos that are left, the jobs that run and the files that were
+used last. Both change only what the model is sent: the session shows and stores all
+of it.
+
 ## Going back
 
 The files of a project are kept before each prompt, so that a client can put the
