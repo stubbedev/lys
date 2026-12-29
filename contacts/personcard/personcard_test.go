@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -55,8 +54,8 @@ func newPeople(t *testing.T, style func(*config.StylingConfig)) *people {
 	}
 	p.book.List("Dr. Nora Castellanos", "nora castellanos")
 	p.cards = New(Config{
-		Metrics: widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)},
-		Book:    p.book, Window: p.desk, Host: p, Life: life, Log: log.New(p.log, "", 0),
+		Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
+		Book: p.book, Window: p.desk, Host: p, Life: life, Log: log.New(p.log, "", 0),
 		Write: func(who contactsapi.Mailbox) { p.wrote = append(p.wrote, who) },
 	})
 	return p
