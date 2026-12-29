@@ -1,0 +1,16 @@
+.fade {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.fade.more {
+  opacity: 1;
+}
+
+.fade.top {
+  background-image: linear-gradient(to top, transparent, var(--bg-surface));
+}
+
+.fade.bottom {
+  background-image: linear-gradient(to bottom, transparent, var(--bg-surface));
+}

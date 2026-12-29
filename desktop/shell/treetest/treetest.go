@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/srcroot"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -146,6 +147,31 @@ func loaded(t *testing.T, ttf []byte) *render.Typeface {
 	}
 	return face
 }
+
+// Faces has the families and weights that a stylesheet asks for be ones that do
+// not depend on the fonts installed, for the duration of the test: mono for a
+// family that is fixed in width, and else those of Font.
+func Faces(t *testing.T) {
+	t.Helper()
+	mono, err := fontfiles.EmbeddedMono()
+	if err != nil {
+		t.Fatal(err)
+	}
+	regular, bold := render.Font(loaded(t, goregular.TTF)), render.Font(loaded(t, gobold.TTF))
+	widget.SetFaceResolver(func(family string, weight int) (render.Font, bool) {
+		switch {
+		case strings.Contains(strings.ToLower(family), "mono"):
+			return mono, true
+		case weight >= semibold:
+			return bold, true
+		}
+		return regular, true
+	})
+	t.Cleanup(func() { widget.SetFaceResolver(nil) })
+}
+
+// semibold is the least weight that Faces sets in bold.
+const semibold = 600
 
 // Variants are the bold and slanted faces of Font, so that a picture has the
 // same ones whatever fonts are installed.

@@ -21,6 +21,8 @@
   --radius-default: calc(var(--toolkit-radius) * var(--global-scale));
   --rounding-element: var(--cfg-rounding-element);
   --rounding-container: var(--cfg-rounding-container);
+  --rounding-soft: calc(0.875rem * var(--global-scale));
+  --rounding-floating: calc(1.125rem * var(--global-scale));
   --bar-rounding-element: var(--cfg-bar-rounding-element);
   --bar-rounding-container: var(--cfg-bar-rounding-container);
   --bar-button-rounding-element: var(--cfg-bar-button-rounding-element);
@@ -30,6 +32,7 @@
   --shadow-xs: 0 2px 4px var(--shadow-color);
   --shadow-sm: 0 2px 8px var(--shadow-color);
   --shadow: 0 8px 32px var(--shadow-color);
+  --shadow-floating: 0 6px 24px var(--shadow-color-soft);
   --shadow-lg: 0 12px 48px var(--shadow-color);
   --focus-ring-width: 2px;
   --duration-super-fast: 75ms;

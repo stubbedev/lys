@@ -445,7 +445,7 @@ func (f *Frames) Shot(goldens Goldens, name string) {
 	}
 	img := f.Pixels()
 	if goldens[name] {
-		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
+		defer golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
 	}
 	dir := os.Getenv(ShotDir)
 	if dir == "" {

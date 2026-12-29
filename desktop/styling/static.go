@@ -25,6 +25,8 @@ var sheetOrder = []string{
 	"primitives/dropdown/index.css",
 	"primitives/progress_ring/index.css",
 	"primitives/status-dot/index.css",
+	"primitives/pulse/index.css",
+	"primitives/fade/index.css",
 	"components/bar/container.css",
 	"components/bar_button/base.css",
 	"components/bar_button/block_prefix.css",
