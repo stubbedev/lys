@@ -39,7 +39,7 @@ func TestTheButtonLeadsToWhereTheAccountSignsIn(t *testing.T) {
 		err      error
 	}{
 		"a browser":           {provider: "google", user: user{answer: pressed}, want: []string{"token", page}},
-		"a password":          {user: user{answer: pressed}, want: []string{"token", settingspage.Program, "--setting", "modules.mail.accounts"}},
+		"a password":          {user: user{answer: pressed}, want: []string{"token", settingspage.Program, "--setting", settingspage.AccountsPath}},
 		"closed":              {provider: "google"},
 		"no notifications":    {user: user{err: broken}, err: broken},
 		"no sign-in to begin": {provider: "google", user: user{answer: pressed}, begin: broken, err: broken},
