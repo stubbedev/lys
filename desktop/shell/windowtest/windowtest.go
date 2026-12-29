@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -320,6 +321,9 @@ func (h *Host) Frames(root widget.Widget, width, height int) *Frames {
 	return f
 }
 
+// SetMotion runs the window's animations under m from now on.
+func (f *Frames) SetMotion(m anim.Motion) { f.d.SetMotion(m) }
+
 // Draw draws until nothing the window waits for is still to come.
 func (f *Frames) Draw() {
 	f.h.t.Helper()
@@ -375,6 +379,10 @@ var controls = []widget.Role{
 	widget.RoleSlider, widget.RoleComboBox, widget.RoleRadio, widget.RoleCalendar, widget.RoleList, widget.RoleTabList, widget.RoleSplitter,
 }
 
+// documentText are the roles of what a document holds to be read, which say
+// what they are by their words.
+var documentText = []widget.Role{widget.RoleTextArea, widget.RoleList}
+
 // read visits what is on show below w as a screen reader does.
 func read(w widget.Widget, visit func(widget.Widget)) {
 	if !widget.IsVisible(w) {
@@ -398,8 +406,17 @@ func (h *Host) Named(where string, root widget.Widget) {
 	h.t.Helper()
 	seen := 0
 	h.Run(func() {
+		inDocument := map[widget.Widget]bool{}
+		read(root, func(w widget.Widget) {
+			if widget.RoleOf(w) == widget.RoleDocument {
+				read(w, func(in widget.Widget) { inDocument[in] = true })
+			}
+		})
 		read(root, func(w widget.Widget) {
 			d := widget.Describe(w)
+			if inDocument[w] && slices.Contains(documentText, d.Role) {
+				return
+			}
 			if slices.Contains(controls, d.Role) {
 				seen++
 				if d.Name == "" {
