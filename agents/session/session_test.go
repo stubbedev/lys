@@ -816,7 +816,7 @@ func TestOutputIsShownWhileAToolRuns(t *testing.T) {
 	with(t, modeltest.New(modeltest.Use(use("a", "talks", "")), modeltest.Say("ok")), []tool.Tool{talks}, func(t *testing.T, h *harness) {
 		run := h.prompt("go")
 		time.Sleep(500 * time.Millisecond)
-		if o := h.view().Output["a"]; o != (agentsapi.LiveOutput{Text: "one two "}) {
+		if o := h.view().Output["a"]; o != (agentsapi.LiveOutput{Action: "talks{}", Text: "one two "}) {
 			t.Errorf("shows %+v", o)
 		}
 		time.Sleep(time.Second)

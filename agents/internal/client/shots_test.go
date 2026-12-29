@@ -72,7 +72,10 @@ func TestTheWindowLaysOut(t *testing.T) {
 					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, size.w))
 				}
 				hs.until("the conversation", func() bool { return hs.c.page.talk.shown != nil })
-				hs.Do(func() { hs.c.page.talk.lines.View.SetFolded("2.4", false) })
+				hs.Do(func() {
+					hs.c.page.talk.lines.View.SetFolded("2.4", false)
+					hs.c.page.talk.lines.View.Home()
+				})
 				shot("window")
 				hs.Do(func() { hs.c.page.talk.lines.View.End() })
 				shot("end")

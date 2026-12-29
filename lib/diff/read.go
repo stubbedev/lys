@@ -73,7 +73,7 @@ func readRange(s string) (Span, error) {
 // readLines takes a hunk's lines off patch, old of the text before and now
 // of the one after.
 func readLines(patch string, old, now int) (before, after, rest string, err error) {
-	var texts [2]strings.Builder
+	var texts [2][]byte
 	left := [2]int{old, now}
 	for left[0] > 0 || left[1] > 0 {
 		line, below, _ := strings.Cut(patch, "\n")
@@ -103,9 +103,9 @@ func readLines(patch string, old, now int) (before, after, rest string, err erro
 				return "", "", "", fmt.Errorf("%q is a line too many", line)
 			}
 			left[side]--
-			texts[side].WriteString(text)
+			texts[side] = append(texts[side], text...)
 		}
 		patch = below
 	}
-	return texts[0].String(), texts[1].String(), patch, nil
+	return string(texts[0]), string(texts[1]), patch, nil
 }
