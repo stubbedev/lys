@@ -39,7 +39,7 @@ func (hs *harness) scrollTo(t *testing.T, row int) {
 	for range 4 {
 		hs.do(func() {
 			hs.layout()
-			hs.c.messages.list.Select(min(row, len(hs.c.messages.rows.All())-1))
+			hs.c.messages.choose(min(row, len(hs.c.messages.rows.All())-1))
 			hs.layout()
 		})
 	}

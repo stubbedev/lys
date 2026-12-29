@@ -51,15 +51,18 @@ func twoAccounts(t *testing.T) *fakeMail {
 func TestTheSidebarListsEveryInboxThenEachAccountWithItsFoldersAndUnreadCounts(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
-	want := []string{"All Inboxes 3", "Work 2", "Sent", "Trash", "Lists", "home 1"}
+	want := []string{"All Inboxes 3", "Work Inbox 2", "Sent", "Trash", "Lists", "home Inbox 1"}
 	if got := hs.sideLabels(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar %q, want %q", got, want)
 	}
-	var name string
-	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[5]).(*sideLine).AccessibleName() })
-	if name != "home, Offline, One unread" {
-		t.Errorf("the offline account reads %q", name)
-	}
+	hs.run(func() {
+		reads := hs.sideReads()
+		for _, want := range []string{"home, Offline", "Inbox, One unread", "Work, Hide Folders"} {
+			if !slices.Contains(reads, want) {
+				t.Errorf("a screen reader hears %q, want %q among it", reads, want)
+			}
+		}
+	})
 	if hs.title != "Re: Compilers" {
 		t.Errorf("title %q", hs.title)
 	}
@@ -340,7 +343,7 @@ func TestCountsAndNewMailFollowTheService(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.do(func() { hs.c.CountsChanged(mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 7}) })
-	if got := hs.sideLabels(); got[0] != "All Inboxes 8" || got[1] != "Work 7" {
+	if got := hs.sideLabels(); got[0] != "All Inboxes 8" || got[1] != "Work Inbox 7" {
 		t.Fatalf("after a count changed: %q", got)
 	}
 	before := len(hs.mail.called("Inboxes"))
@@ -457,10 +460,10 @@ func TestF5ChecksEveryAccountOfTheUnifiedInboxAndF6MovesBetweenTheLists(t *testi
 	}
 	hs.showSidebar(t)
 	hs.key(hs.c.messages.list, xkb.KeyF6, 0)
-	if hs.focus != widget.Widget(hs.c.side.list) {
+	if hs.focus != widget.Widget(hs.c.side.List) {
 		t.Fatalf("F6 from the messages focused %T", hs.focus)
 	}
-	hs.key(hs.c.side.list, xkb.KeyF6, 0)
+	hs.key(hs.c.side.List, xkb.KeyF6, 0)
 	if hs.focus != widget.Widget(hs.c.messages.list) {
 		t.Fatalf("F6 from the folders focused %T", hs.focus)
 	}
@@ -567,22 +570,22 @@ func TestNestedFoldersShowUnderTheirParents(t *testing.T) {
 	var got []shown
 	hs.run(func() {
 		for _, r := range hs.c.side.rows[2:] {
-			got = append(got, shown{strings.Join(treetest.Labels(hs.c.side.row(r)), " "), r.depth})
+			got = append(got, shown{hs.c.side.place(r).Title, r.depth})
 		}
 	})
 	want := []shown{
-		{"Drafts", 1},
-		{"Sent", 1},
-		{"Junk", 1},
-		{"Trash", 1},
-		{"Mailspring", 2},
-		{"Snoozed", 3},
-		{"Archive", 1},
-		{"Calendar", 1},
-		{"Birthdays", 2},
-		{"Lists", 1},
-		{"Scheduled", 1},
-		{"Shared/Team", 1},
+		{"Drafts", 0},
+		{"Sent", 0},
+		{"Junk", 0},
+		{"Trash", 0},
+		{"Mailspring", 1},
+		{"Snoozed", 2},
+		{"Archive", 0},
+		{"Calendar", 0},
+		{"Birthdays", 1},
+		{"Lists", 0},
+		{"Scheduled", 0},
+		{"Shared/Team", 0},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sidebar %v, want %v", got, want)
@@ -605,7 +608,7 @@ func TestADotInADovecotFoldersNameNestsOnlyUnderAFolderOfThatDelimiter(t *testin
 	}
 	hs := newHarness(t, f)
 	hs.start()
-	want := []string{"All Inboxes", "home", "Notes", "2026", "v1", "v1.2"}
+	want := []string{"All Inboxes", "home Inbox", "Notes", "2026", "v1", "v1.2"}
 	if got := hs.sideLabels(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar %q, want %q", got, want)
 	}
@@ -624,7 +627,7 @@ func TestAFolderInTheServersOwnNamespaceShowsWithoutIt(t *testing.T) {
 	}
 	hs := newHarness(t, f)
 	hs.start()
-	want := []string{"All Inboxes", "Gmail", "Important", "Starred", "Team]/Notes", "[Old", "[Receipts]"}
+	want := []string{"All Inboxes", "Gmail Inbox", "Important", "Starred", "Team]/Notes", "[Old", "[Receipts]"}
 	if got := hs.sideLabels(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar %q, want %q", got, want)
 	}

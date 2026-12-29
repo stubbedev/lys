@@ -24,13 +24,10 @@ import (
 )
 
 const (
-	threadedIcon = symbolic.ListOrdered
-	flatIcon     = symbolic.List
-	syncIcon     = symbolic.RefreshCw
-	archiveIcon  = symbolic.FileArchive
-	readIcon     = symbolic.Mail
-	flagIcon     = symbolic.Bookmark
-	moveIcon     = symbolic.FolderOpen
+	syncIcon    = symbolic.RefreshCw
+	archiveIcon = symbolic.Archive
+	flagIcon    = symbolic.Flag
+	moveIcon    = symbolic.FolderOpen
 )
 
 type listState uint8
@@ -49,13 +46,15 @@ type messageList struct {
 	list   *widget.List
 	scroll *widget.Overlay
 	empty  *widget.Box
-	toggle *widget.Button
+	// bar is the bar over the list, and picks the one in its place while several
+	// messages are picked.
+	bar, picks *widget.Box
+	// title says what is listed, and counted how many are picked.
+	title, counted *widget.Label
 	// sidebarToggle shows and hides the folders sidebar.
 	sidebarToggle *widget.Button
 	search        *widget.SearchEntry
-	compose       *widget.Button
-	icon          *widget.Icon
-	filters       *filterBar
+	narrow        *narrowing
 	cur           *listing
 	view          View
 	rows          *listrows.Rows[msgRow, rowKey]
@@ -69,58 +68,70 @@ type messageList struct {
 	again      int
 	// following is that the selection follows its row, which nobody picked.
 	following bool
+	// changing is set while the rows become others, which the selection is then
+	// told of once.
+	changing bool
+	// hovered is the row under the pointer, and keyed that the list was last
+	// used by the keyboard.
+	hovered rowID
+	keyed   bool
+	can     offers
+	// aim is the row an action of its own is done to, nil for those selected.
+	aim *msgRow
 }
 
 const notAgain = -1
 
 func newMessageList(c *Client, view View, filter listFilter) *messageList {
-	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain}
-	m.filters = newFilterBar(c, filter, func(f listFilter) {
-		c.remembered.Change(func(r *Remembered) { r.Filter = f })
-		m.reload()
-	})
+	cfg, t := c.cfg, locale.T()
+	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain, can: everyOffer()}
 	m.listRows()
 	m.list.AddClass("mail-messages")
-	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
-	m.list.SetSelectionMode(widget.SelectionBrowse)
-	m.list.OnSelect = m.selected
+	m.list.SetAccessibleName(t.Get("mail-messages"))
+	m.list.SetSelectionMode(widget.SelectionMultiple)
+	m.list.SetModifierClicks(true)
+	m.list.SetRowControls(true)
+	m.list.OnSelectionChanged = func([]int) { m.selected() }
 	m.list.OnActivate = m.activated
-	m.scroll = widgets.ScrolledList(m.list, c.rowMenu(m.list,
-		[]action{showAction, replyAction, replyAllAction, forwardAction},
-		[]action{readAction, flagAction},
-		[]action{moveAction, archiveAction, trashAction, deleteAction},
-	))
+	m.list.OnPointer = m.pointed
+	m.list.DragContent = func([]int) *widget.DragContent { return c.drag() }
+	m.list.SetOnFocusChanged(func(focused bool) {
+		if !focused {
+			m.keyed = false
+			m.offer()
+		}
+	})
+	m.scroll = widgets.ScrolledList(m.list, widget.NewContextMenuFunc(cfg.Font, m.list, m.menu))
 	m.empty = widget.NewBox(widget.Column, 0, 0)
-	m.search = widget.NewSearchEntry(c.cfg.Face(styling.Body), locale.T().Get("mail-search"))
+
+	m.sidebarToggle = keymap.Button(cfg.Metrics, t, c, sidebarAction)
+	m.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
+	m.bar = c.toolbar(m.sidebarToggle, m.title, keymap.Button(cfg.Metrics, t, c, syncAction), keymap.Button(cfg.Metrics, t, c, composeAction))
+	m.picks, m.counted = widget.NewBox(widget.Column, 0, 0), widget.NewLabel(cfg.Face(styling.Title), "", 0)
+	m.picks.SetVisible(false)
+
+	m.search = widget.NewSearchEntry(cfg.Face(styling.Body), t.Get("mail-search"))
 	m.search.AddClass("mail-search")
-	m.search.SetAccessibleName(searchAction.Tooltip(locale.T()))
-	m.search.SetTooltip(searchAction.Tooltip(locale.T()))
+	m.search.SetAccessibleName(searchAction.Tooltip(t))
+	m.search.SetTooltip(searchAction.Tooltip(t))
 	m.search.OnSearchChanged = c.search
-	m.icon = c.cfg.Icon(threadedIcon)
-	m.toggle = c.iconButton(viewAction, m.icon)
-	m.sidebarToggle = c.actionButton(sidebarAction)
-	m.compose = c.actionButton(composeAction)
-	m.compose.SetAccessibleName(composeAction.Title(locale.T()))
-	searchRow := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceSM), 0)
-	searchRow.AddClass("mail-search-row")
-	searchRow.SetPadding(render.Insets{Top: c.cfg.Space(tokens.SpaceSM), Right: c.cfg.Space(tokens.SpaceSM), Bottom: c.cfg.Space(tokens.SpaceXS), Left: c.cfg.Space(tokens.SpaceSM)})
-	searchRow.Append(m.search, true)
-	searchRow.AppendAligned(m.compose, false, widget.AlignCenter)
+	m.narrow = newNarrowing(m, filter)
+	pad := cfg.Space(tokens.SpaceSM)
+	find := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	find.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: cfg.Space(tokens.SpaceXS), Left: pad})
+	find.Append(m.search, true)
+	find.AppendAligned(m.narrow.button, false, widget.AlignCenter)
+
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
-	m.root.SetSizeRequest(c.cfg.Px(listW/2), 0)
-	m.root.Append(c.toolbar(
-		[]*widget.Button{m.sidebarToggle},
-		[]*widget.Button{c.actionButton(archiveAction), c.actionButton(trashAction), c.actionButton(moveAction)},
-		[]*widget.Button{c.actionButton(readAction), c.actionButton(flagAction)},
-		[]*widget.Button{m.toggle, c.actionButton(syncAction)},
-	), false)
-	m.root.Append(searchRow, false)
-	m.root.Append(m.filters.root, false)
-	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
+	m.root.SetSizeRequest(cfg.Px(listW/2), 0)
+	m.root.Append(m.bar, false)
+	m.root.Append(m.picks, false)
+	m.root.Append(find, false)
+	m.root.Append(m.narrow.line, false)
 	m.root.Append(m.scroll, true)
 	m.root.Append(m.empty, true)
-	m.labelToggle()
+	m.narrow.tell()
 	m.settle()
 	return m
 }
@@ -134,17 +145,6 @@ func (m *messageList) listRows() {
 
 func (m *messageList) source() Source { return m.cur.source }
 
-func (m *messageList) labelToggle() {
-	key, icon := "mail-view-flat", flatIcon
-	if m.view == Flat {
-		key, icon = "mail-view-threaded", threadedIcon
-	}
-	m.icon.SetThemeName(icon)
-	tip := keymap.Tip(locale.T().Get(key), viewKeys)
-	m.toggle.SetTooltip(tip)
-	m.toggle.SetAccessibleName(tip)
-}
-
 func (m *messageList) settle() {
 	shows := m.state == listReady && len(m.rows.All()) > 0
 	m.scroll.SetVisible(shows)
@@ -152,29 +152,63 @@ func (m *messageList) settle() {
 	if shows {
 		return
 	}
-	title, detail := m.emptyText()
+	says := m.nothing()
 	m.empty.Clear()
-	m.empty.Append(widgets.EmptyState(m.c.cfg.Face(styling.Body), symbolic.Mail, title, detail), true)
+	page := widgets.EmptyState(m.c.cfg.Face(styling.Body), symbolic.Mail, says.title, says.detail)
+	if says.do != nil {
+		b := widget.NewButton(widget.NewLabel(m.c.cfg.Face(styling.Body), says.offer, 0), 0, 0)
+		b.AddClass(css.Outline, css.Small)
+		b.SetAccessibleName(says.offer)
+		b.OnClick = says.do
+		page.SetChild(b)
+	}
+	m.empty.Append(page, true)
 }
 
-func (m *messageList) emptyText() (title, detail string) {
+// nothing is what stands where the messages would: what is so, what to do about
+// it, and the button that does it, nil for none.
+type nothing struct {
+	title, detail, offer string
+	do                   func()
+}
+
+func (m *messageList) nothing() nothing {
 	t := locale.T()
+	again := func(title, detail string, do func()) nothing {
+		return nothing{t.Get(title), t.Get(detail), t.Get("mail-try-again"), do}
+	}
+	terms, searched := m.source().Terms()
 	switch {
 	case m.state == listLoading:
-		return t.Get("mail-loading"), ""
+		return nothing{title: t.Get("mail-loading")}
 	case m.state == listSyncing:
-		return t.Get("mail-folder-syncing"), t.Get("mail-folder-syncing-detail")
+		return nothing{title: t.Get("mail-folder-syncing"), detail: t.Get("mail-folder-syncing-detail")}
 	case m.state == listFailed:
-		return t.Get("mail-load-failed"), t.Get("mail-load-failed-detail")
+		return again("mail-load-failed", "mail-load-failed-detail", m.reload)
 	case m.state == listUnavailable:
-		return t.Get("mail-unavailable"), t.Get("mail-unavailable-detail")
+		return again("mail-unavailable", "mail-unavailable-detail", m.c.Start)
 	case len(m.c.accounts) == 0:
-		return t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail")
-	case m.filters.cur.on():
-		return t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail")
-	default:
-		return t.Get("mail-empty-folder"), ""
+		return nothing{title: t.Get("mail-no-accounts"), detail: t.Get("mail-no-accounts-detail")}
+	case m.narrow.cur.on():
+		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
+	case searched:
+		return nothing{title: t.Get("mail-search-empty", i18n.Str("terms", terms)), detail: t.Get("mail-search-empty-detail")}
 	}
+	if a, ok := m.unreached(); ok {
+		return nothing{t.Get("mail-empty-folder"), t.Get(accountStates[a.State].empty, i18n.Str("account", accountName(a))), t.Get("mail-try-again"), m.c.sync}
+	}
+	return nothing{title: t.Get("mail-empty-folder"), detail: t.Get("mail-empty-folder-detail")}
+}
+
+// unreached is the first account whose mail is listed that gets no new mail.
+func (m *messageList) unreached() (mailapi.Account, bool) {
+	at := slices.IndexFunc(m.c.accounts, func(a mailapi.Account) bool {
+		return accountStates[a.State].empty != "" && (m.source().Unified() || a.ID == m.source().Account())
+	})
+	if at < 0 {
+		return mailapi.Account{}, false
+	}
+	return m.c.accounts[at], true
 }
 
 func (m *messageList) unavailable() {
@@ -187,13 +221,14 @@ func (m *messageList) load(s Source) {
 	m.cur = newListing(s, m.only())
 	m.loading, m.refreshing, m.again = false, false, notAgain
 	m.state = listLoading
+	m.title.SetText(m.c.titleOf(s))
 	m.rows.Reset(nil)
 	m.settle()
 	m.more()
 }
 
 func (m *messageList) only() mailapi.Filter {
-	return m.filters.cur.at(m.c.cfg.Now().In(m.c.cfg.Zone))
+	return m.narrow.cur.at(m.c.cfg.Now().In(m.c.cfg.Zone))
 }
 
 // refresh brings the first covering messages up to date, a page at least, and
@@ -256,8 +291,8 @@ func (m *messageList) fill(ctx context.Context, top *listing, covering int, thre
 
 func (m *messageList) renewed(top *listing) {
 	var was mailapi.Summary
-	if i := m.list.Selected(); i >= 0 && i < len(m.rows.All()) && m.want == 0 {
-		was, m.want = m.rows.All()[i].Summary, m.rows.All()[i].ID
+	if r, ok := m.rows.At(m.anchor()); ok && m.want == 0 {
+		was, m.want = r.Summary, r.ID
 	}
 	if !m.cur.renew(top) && m.loading {
 		m.gen++
@@ -337,11 +372,31 @@ func (m *messageList) ahead(i int) {
 	}
 }
 
-func (m *messageList) selectedID() int64 {
-	if i := m.list.Selected(); i >= 0 && i < len(m.rows.All()) {
-		return m.rows.All()[i].ID
+// anchor is the row the selection is held by, -1 for none.
+func (m *messageList) anchor() int {
+	rows := m.list.Selection()
+	switch at := m.list.Selected(); {
+	case len(rows) == 0:
+		return -1
+	case slices.Contains(rows, at):
+		return at
 	}
-	return 0
+	return rows[0]
+}
+
+func (m *messageList) several() bool { return len(m.list.Selection()) > 1 }
+
+// one is the only row selected, false for none or several.
+func (m *messageList) one() (msgRow, bool) {
+	if m.several() {
+		return msgRow{}, false
+	}
+	return m.rows.At(m.anchor())
+}
+
+func (m *messageList) selectedID() int64 {
+	r, _ := m.rows.At(m.anchor())
+	return r.ID
 }
 
 func (m *messageList) relist() {
@@ -354,17 +409,33 @@ func (m *messageList) relist() {
 }
 
 // pick selects the row of the message wanted, once it is listed, and the first
-// row where none is.
+// row where none is. Several that are selected stay so.
 func (m *messageList) pick() {
+	if m.several() {
+		m.want = 0
+		return
+	}
 	at := slices.IndexFunc(m.rows.All(), func(r msgRow) bool { return r.ID == m.want })
 	if m.want == 0 && len(m.rows.All()) > 0 {
 		at = 0
 	}
 	if at >= 0 && at < len(m.rows.All()) {
 		m.want = 0
-		if at != m.list.Selected() {
-			m.list.Select(at)
+		if at != m.anchor() {
+			m.choose(at)
 		}
+	}
+}
+
+func (m *messageList) choose(at int) {
+	m.list.Select(at)
+	m.list.RevealRow(at)
+}
+
+// unselect goes back from several messages picked to one of them.
+func (m *messageList) unselect() {
+	if m.several() {
+		m.choose(m.anchor())
 	}
 }
 
@@ -373,7 +444,10 @@ func (m *messageList) show() {
 	for i, r := range rows {
 		rows[i].FromName = m.c.names.Of(r.FromAddr, r.FromName)
 	}
+	m.changing = true
 	m.rows.Become(rows)
+	m.changing = false
+	m.tell()
 	m.settle()
 }
 
@@ -382,32 +456,55 @@ func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
 	m.relist()
 }
 
-func (m *messageList) selected(i int) {
-	if i < 0 || i >= len(m.rows.All()) {
+func (m *messageList) selected() {
+	if m.changing {
 		return
 	}
-	r := m.rows.All()[i]
+	m.tell()
 	m.want = 0
-	if m.following {
-		return
+	r, one := m.one()
+	switch {
+	case m.following:
+	case one:
+		m.c.reader.later(r.ID, r.Subject)
+	default:
+		m.c.reader.stop()
 	}
-	m.c.reader.later(r.ID, r.Subject)
+}
+
+// tell shows what can be done with what is selected now.
+func (m *messageList) tell() {
+	n := len(m.list.Selection())
+	if several := n > 1; several != m.picks.Visible() {
+		m.picks.Clear()
+		if several {
+			m.picks.Append(m.picksBar(), false)
+		}
+		m.picks.SetVisible(several)
+		m.bar.SetVisible(!several)
+	}
+	m.counted.SetText(locale.T().Get("mail-picked", i18n.Int("count", int64(n))))
+	m.offer()
 }
 
 func (m *messageList) away(ids []int64) {
-	at := m.list.Selected()
+	at := 0
+	if rows := m.list.Selection(); len(rows) > 0 {
+		at = rows[0]
+	}
 	m.cur.drop(ids)
 	m.show()
-	if len(m.rows.All()) > 0 {
-		m.list.Select(min(max(at, 0), len(m.rows.All())-1))
+	if n := len(m.rows.All()); n > 0 && len(m.list.Selection()) == 0 {
+		m.choose(min(at, n-1))
 	}
 }
 
+// activated opens the message at i, unless several are selected.
 func (m *messageList) activated(i int) {
-	if i < 0 || i >= len(m.rows.All()) {
+	r, ok := m.rows.At(i)
+	if !ok || m.several() {
 		return
 	}
-	r := m.rows.All()[i]
 	if slices.Contains(r.Flags, mailapi.FlagDraft) {
 		m.c.compose(Resume(r.ID))
 		return
@@ -418,17 +515,13 @@ func (m *messageList) activated(i int) {
 func (m *messageList) flip() {
 	m.view = m.view.flipped()
 	m.c.remembered.Change(func(r *Remembered) { r.View = m.view })
-	m.labelToggle()
+	m.narrow.tell()
 	m.relist()
 }
 
 func (m *messageList) expand(open bool) {
-	i := m.list.Selected()
-	if m.view != Threaded || i < 0 || i >= len(m.rows.All()) {
-		return
-	}
-	r := m.rows.All()[i]
-	if r.child {
+	r, ok := m.one()
+	if m.view != Threaded || !ok || r.child {
 		return
 	}
 	if !open {
@@ -480,7 +573,7 @@ func (m *messageList) when(unix int64) string {
 	return shelllocale.Desktop().Recent(time.Unix(unix, 0).In(m.c.cfg.Zone), m.c.cfg.Now().In(m.c.cfg.Zone))
 }
 
-func (m *messageList) row(r msgRow) widget.Widget {
+func (m *messageList) row(r msgRow) *messageRow {
 	cfg := m.c.cfg
 	who, what, when := sender(r.Summary), subject(r.Subject), m.when(r.Date)
 	unread, flagged := r.unread, slices.Contains(r.Flags, mailapi.FlagFlagged)
@@ -525,15 +618,25 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	snippet := widget.NewLabel(cfg.Face(styling.Caption), r.Snippet, 0)
 	snippet.SetEllipsize(widget.EllipsizeEnd)
 	snippet.AddClass(css.Caption, css.DimLabel)
+	lines := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
+	lines.Append(subj, false)
+	lines.Append(snippet, false)
+	controls := widget.NewBox(widget.Row, 0, 0)
+	controls.SetVisible(false)
+	below := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	below.Append(lines, true)
+	below.AppendAligned(controls, false, widget.AlignCenter)
 	text := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
 	text.Append(top, false)
-	text.Append(subj, false)
-	text.Append(snippet, false)
+	text.Append(below, false)
 	dot := widget.NewBox(widget.Row, 0, 0)
 	dot.SetSizeRequest(cfg.Px(dotPx), cfg.Px(dotPx))
 	if unread {
 		dot.AddClass("status-dot", "info")
 	}
+	mark := widget.NewBox(widget.Row, 0, 0)
+	mark.SetSizeRequest(0, top.Measure(widget.Column, widget.Unknown).Nat)
+	mark.AppendAligned(dot, false, widget.AlignCenter)
 	pad, indent := cfg.Space(tokens.SpaceSM), 0
 	if r.child {
 		indent = cfg.Space(tokens.SpaceLG)
@@ -549,8 +652,10 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	if flagged {
 		box.AddClass("flagged")
 	}
-	box.AppendAligned(dot, false, widget.AlignStart)
+	box.AppendAligned(mark, false, widget.AlignStart)
 	box.Append(text, true)
 	box.SetAccessibleName(joinA11y(parts))
-	return box
+	row := &messageRow{Box: box, m: m, r: r, controls: controls}
+	row.offer(r.rowID() == m.offering())
+	return row
 }

@@ -31,20 +31,20 @@ type sideKind uint8
 
 const (
 	sideUnified sideKind = iota
-	sideAccount
+	sideInbox
 	sideFolder
 )
 
+// sideRow is a place in the sidebar. The inbox of an account is the first of its
+// folders and stays when the others are folded away.
 type sideRow struct {
-	kind      sideKind
-	src       Source
-	account   mailapi.Account
-	folder    mailapi.Folder
-	leaf      string
-	depth     int
-	unread    uint32
-	folded    bool
-	explained bool
+	kind    sideKind
+	src     Source
+	account mailapi.Account
+	folder  mailapi.Folder
+	leaf    string
+	depth   int
+	unread  uint32
 }
 
 type folderRole struct {
@@ -56,7 +56,7 @@ var folderRoles = []folderRole{
 	{mailapi.RoleInbox, symbolic.Mail, "mail-folder-inbox"},
 	{mailapi.RoleDrafts, symbolic.Pencil, "mail-folder-drafts"},
 	{mailapi.RoleSent, symbolic.Send, "mail-folder-sent"},
-	{mailapi.RoleArchive, symbolic.FileArchive, "mail-folder-archive"},
+	{mailapi.RoleArchive, archiveIcon, "mail-folder-archive"},
 	{mailapi.RoleJunk, symbolic.AlertTriangle, "mail-folder-junk"},
 	{mailapi.RoleTrash, symbolic.Delete, "mail-folder-trash"},
 }
@@ -129,13 +129,13 @@ func nest(own []mailapi.Folder) folderTree {
 	return t
 }
 
-func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder, folded, explained map[string]bool) []sideRow {
+func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder, folded map[string]bool) []sideRow {
 	rows := make([]sideRow, 0, 1+len(accounts)*8)
 	rows = append(rows, sideRow{kind: sideUnified, src: Unified()})
 	for _, a := range accounts {
 		tree := nest(folders[a.ID])
 		at := len(rows)
-		rows = append(rows, sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a, folded: folded[a.ID], explained: explained[a.ID]})
+		rows = append(rows, sideRow{kind: sideInbox, src: FolderOf(a.ID, mailapi.Inbox), account: a, folder: mailapi.Folder{Name: mailapi.Inbox, Role: mailapi.RoleInbox}})
 		var add func(f mailapi.Folder, depth int)
 		add = func(f mailapi.Folder, depth int) {
 			if folded[a.ID] {
@@ -152,7 +152,7 @@ func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder, f
 				rows[0].unread += f.Unread
 				continue
 			}
-			add(f, 1)
+			add(f, 0)
 		}
 	}
 	return rows

@@ -44,7 +44,7 @@ const (
 	autosaveDelay = 2 * time.Second
 	sendIcon      = symbolic.Send
 	attachIcon    = symbolic.Paperclip
-	composeIcon   = symbolic.Pencil
+	composeIcon   = symbolic.SquarePen
 	// leastText is the least height the message's text keeps, which
 	// the panes around it give before they shrink it.
 	leastText   = tokens.Rem(8)

@@ -7692,6 +7692,33 @@
       "testing"
     ]
   },
+  "desktop/shell/asking": {
+    "imports": [
+      "desktop/shell/offloop",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "ui/app",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "context",
+      "log",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "testing"
+    ]
+  },
   "desktop/shell/barview": {
     "imports": [
       "desktop/config",
@@ -7780,9 +7807,13 @@
     "imports": [
       "desktop/i18n",
       "desktop/i18n/shelllocale",
+      "desktop/resources/symbolic",
+      "desktop/shell/widgets",
+      "desktop/styling",
       "lib/xkb",
       "ui/app",
-      "ui/widget"
+      "ui/widget",
+      "ui/widget/css"
     ],
     "external": [
       "fmt",
@@ -8023,6 +8054,51 @@
     ],
     "testExternal": [
       "slices",
+      "testing"
+    ]
+  },
+  "desktop/shell/panes": {
+    "imports": [
+      "desktop/i18n",
+      "desktop/shell/keymap",
+      "desktop/shell/remember",
+      "desktop/shell/widgets",
+      "desktop/tokens",
+      "ui/widget"
+    ],
+    "external": [
+      "cmp",
+      "fmt"
+    ],
+    "testImports": [
+      "desktop/i18n/shelllocale",
+      "desktop/shell/treetest",
+      "lib/render",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "desktop/shell/places": {
+    "imports": [
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "lib/render",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "slices"
+    ],
+    "testImports": [
+      "desktop/resources/symbolic",
+      "desktop/shell/treetest",
+      "lib/mediatype",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -17720,6 +17796,7 @@
       "desktop/shell/keymap",
       "desktop/shell/listrows",
       "desktop/shell/offloop",
+      "desktop/shell/places",
       "desktop/shell/preview",
       "desktop/shell/remember",
       "desktop/shell/widgets",
@@ -17779,6 +17856,7 @@
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
+      "lib/golden",
       "lib/gputest",
       "lib/logtest",
       "lib/mediatype",
@@ -18656,9 +18734,12 @@
       "desktop/resources/symbolic",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
+      "desktop/shell/asking",
       "desktop/shell/keymap",
       "desktop/shell/listrows",
       "desktop/shell/offloop",
+      "desktop/shell/panes",
+      "desktop/shell/places",
       "desktop/shell/remember",
       "desktop/shell/undone",
       "desktop/shell/widgets",
@@ -18691,7 +18772,6 @@
       "ui/widget/richtext"
     ],
     "external": [
-      "cmp",
       "context",
       "errors",
       "fmt",

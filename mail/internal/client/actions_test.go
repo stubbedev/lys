@@ -118,15 +118,11 @@ func TestMoveOffersTheAccountsOtherFolders(t *testing.T) {
 	hs := newHarness(t, withArchive(t))
 	hs.start()
 	hs.pickMessage(t, "Kernel")
-	before := len(hs.mail.called("Envelope"))
 	hs.key(nil, 'm', app.ModCtrl)
-	if hs.choice == nil || !slices.Equal(hs.choice.options, []string{"Inbox", "Sent", "Archive", "Trash", "Lists"}) {
+	if hs.choice == nil || !slices.Equal(hs.choice.options, []string{"Sent", "Archive", "Trash", "Lists"}) {
 		t.Fatalf("the choice %+v", hs.choice)
 	}
-	if got := hs.mail.called("Envelope")[before:]; !slices.Equal(got, []string{"Envelope 2"}) {
-		t.Fatalf("the unified inbox looked the account up with %v", got)
-	}
-	hs.do(func() { hs.choice.chose(4) })
+	hs.do(func() { hs.choice.chose(3) })
 	if got := hs.mail.called("Move "); !slices.Equal(got, []string{"Move [2] Lists"}) {
 		t.Fatalf("move calls %v", got)
 	}

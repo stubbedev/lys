@@ -90,15 +90,15 @@ func (p *panes) divider(axis widget.Axis, start, end widget.Widget, size func(*P
 func newPanes(c *Client, sidebar Sidebar) *panes {
 	cfg := c.cfg
 	p := &panes{c: c, room: cfg.room(), sidebar: sidebar}
-	side, list, read := c.side.root, c.messages.root, c.readerSlot
+	side, list, read := c.side.Root, c.messages.root, c.readerSlot
 	floor := widget.NewBox(widget.Column, 0, 0)
 	floor.SetSizeRequest(p.room.reader, 0)
 	floor.Append(read, true)
 	p.overlay = widget.NewBox(widget.Column, 0, 0)
-	p.overlay.AddClass("mail-sidebar-overlay")
+	p.overlay.AddClass("sidebar-pane-overlay")
 	p.overlay.SetSizeRequest(cfg.Px(sidebarW), 0)
 	p.overlay.Append(side, true)
-	p.scrim = widgets.NewScrim("mail-sidebar-scrim", p.close)
+	p.scrim = widgets.NewScrim("sidebar-pane-scrim", p.close)
 	beside := p.divider(widget.Row, list, floor, func(s *Panes) *int { return &s.WideList }, listW)
 	above := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.StackedList }, stackedListH)
 	narrowAbove := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.NarrowList }, stackedListH)
@@ -138,7 +138,7 @@ func (p *panes) sidebarShows(l layout) bool {
 }
 
 func (p *panes) show(l layout) {
-	p.c.side.root.SetVisible(l == narrowLayout || p.sidebar == SidebarShown)
+	p.c.side.Root.SetVisible(l == narrowLayout || p.sidebar == SidebarShown)
 	p.overlay.SetVisible(p.overlaid)
 	p.scrim.SetVisible(p.overlaid)
 	key := "mail-sidebar-show"
@@ -166,7 +166,7 @@ func (p *panes) toggle(focused widget.Widget) {
 	}
 	p.sidebar = p.sidebar.flipped()
 	p.c.remembered.Change(func(r *Remembered) { r.Sidebar = p.sidebar })
-	if p.sidebar == SidebarHidden && focused != nil && widget.DescendsFrom(focused, p.c.side.root) {
+	if p.sidebar == SidebarHidden && focused != nil && widget.DescendsFrom(focused, p.c.side.Root) {
 		p.c.focus(p.c.messages.list)
 	}
 	p.show(l)
@@ -177,7 +177,7 @@ func (p *panes) toggle(focused widget.Widget) {
 func (p *panes) open() {
 	p.overlaid = true
 	p.show(p.showing())
-	p.c.focus(p.c.side.list)
+	p.c.focus(p.c.side.List)
 }
 
 // close closes the sidebar over the list, if it is open, the keyboard

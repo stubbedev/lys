@@ -177,7 +177,7 @@ func TestAFirstStartHidesTheSidebarAndOpensOnAllInboxes(t *testing.T) {
 		t.Fatalf("at 1440 the window is %v", got)
 	}
 	var visible bool
-	hs.run(func() { visible = widget.IsVisible(hs.c.side.root) })
+	hs.run(func() { visible = widget.IsVisible(hs.c.side.Root) })
 	if src := hs.c.messages.source(); src != Unified() || visible {
 		t.Fatalf("a first start opened %+v with the sidebar shown %t; want All Inboxes with it hidden", src, visible)
 	}
@@ -211,7 +211,7 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 	hs.start()
 	shown := func() bool {
 		var on bool
-		hs.run(func() { on = widget.IsVisible(hs.c.side.root) && !hs.c.side.root.Bounds().Empty() })
+		hs.run(func() { on = widget.IsVisible(hs.c.side.Root) && !hs.c.side.Root.Bounds().Empty() })
 		return on
 	}
 	for _, c := range []struct {
@@ -226,11 +226,11 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 		if got := hs.resize(c.w, 900); got != c.seen || !shown() || recalled(t, memory) != SidebarShown {
 			t.Fatalf("at %d the button left the window %v, the sidebar shown %t, remembered %v", c.w, got, shown(), recalled(t, memory))
 		}
-		if sb, lb := hs.bounds(hs.c.side.root), hs.bounds(hs.c.messages.root); sb.X != 0 || lb.X < sb.W {
+		if sb, lb := hs.bounds(hs.c.side.Root), hs.bounds(hs.c.messages.root); sb.X != 0 || lb.X < sb.W {
 			t.Errorf("at %d the sidebar at %+v is not beside the list at %+v", c.w, sb, lb)
 		}
 		hs.sidebarButton(t, "mail-sidebar-hide")
-		hs.key(hs.c.side.list, xkb.KeyF9, 0)
+		hs.key(hs.c.side.List, xkb.KeyF9, 0)
 		if got := hs.resize(c.w, 900); got != c.hidden || shown() || recalled(t, memory) != SidebarHidden {
 			t.Fatalf("at %d F9 left the window %v, the sidebar shown %t, remembered %v", c.w, got, shown(), recalled(t, memory))
 		}
@@ -246,7 +246,7 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 	again.resize(1440, 900)
 	var visible bool
 	again.run(func() {
-		visible = widget.IsVisible(again.c.side.root) && again.c.side.root.Bounds().W == again.c.cfg.Px(sidebarW)
+		visible = widget.IsVisible(again.c.side.Root) && again.c.side.Root.Bounds().W == again.c.cfg.Px(sidebarW)
 	})
 	if !visible {
 		t.Error("after a restart the sidebar shown before is hidden")
@@ -259,7 +259,7 @@ func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t
 	hs.start()
 	overlaid := func() bool {
 		var on bool
-		hs.run(func() { on = widget.IsVisible(hs.c.side.root) && !hs.c.side.root.Bounds().Empty() })
+		hs.run(func() { on = widget.IsVisible(hs.c.side.Root) && !hs.c.side.Root.Bounds().Empty() })
 		return on
 	}
 	if got := hs.resize(600, 900); got != narrowLayout || overlaid() {
@@ -271,14 +271,14 @@ func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t
 	}
 	hs.key(hs.c.messages.list, xkb.KeyF9, 0)
 	hs.resize(600, 900)
-	sb, lb := hs.bounds(hs.c.side.root), hs.bounds(hs.c.messages.root)
+	sb, lb := hs.bounds(hs.c.side.Root), hs.bounds(hs.c.messages.root)
 	if !overlaid() || sb.X != 0 || lb.X != 0 || lb.W != 600 || sb.W >= 600 {
 		t.Fatalf("F9 at 600 shows the sidebar %t at %+v, the list at %+v; want it over the list's leading edge", overlaid(), sb, lb)
 	}
-	if hs.focus != widget.Widget(hs.c.side.list) || recalled(t, memory) != SidebarHidden {
+	if hs.focus != widget.Widget(hs.c.side.List) || recalled(t, memory) != SidebarHidden {
 		t.Errorf("the sidebar opened over the list with the keyboard on %T, remembering %v", hs.focus, recalled(t, memory))
 	}
-	hs.key(hs.c.side.list, xkb.KeyEscape, 0)
+	hs.key(hs.c.side.List, xkb.KeyEscape, 0)
 	if hs.resize(600, 900); overlaid() || hs.focus != widget.Widget(hs.c.messages.list) {
 		t.Fatalf("Escape left the sidebar open %t, the keyboard on %T", overlaid(), hs.focus)
 	}
@@ -291,14 +291,14 @@ func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t
 	if !overlaid() {
 		t.Fatal("moving through the folders closed the sidebar before one was chosen")
 	}
-	hs.key(hs.c.side.list, xkb.KeyReturn, 0)
+	hs.key(hs.c.side.List, xkb.KeyReturn, 0)
 	if hs.resize(600, 900); overlaid() || hs.c.messages.source() != lists {
 		t.Fatalf("choosing %+v left the sidebar open %t, the list on %+v", lists, overlaid(), hs.c.messages.source())
 	}
 
 	hs.key(hs.c.messages.list, xkb.KeyF9, 0)
 	hs.resize(600, 900)
-	sb = hs.bounds(hs.c.side.root)
+	sb = hs.bounds(hs.c.side.Root)
 	hs.do(func() {
 		r := &widget.Router{Root: hs.c.Root()}
 		at := widget.Point{X: sb.X + sb.W + 40, Y: 600}
@@ -342,11 +342,11 @@ func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T)
 			var visible bool
 			var first Remembered
 			hs.run(func() {
-				visible = widget.IsVisible(hs.c.side.root)
-				first = Remembered{View: hs.c.messages.view, Filter: hs.c.messages.filters.cur, Opened: placeOf(hs.c.side.cur), Folded: slices.Sorted(maps.Keys(hs.c.side.folded))}
+				visible = widget.IsVisible(hs.c.side.Root)
+				first = Remembered{View: hs.c.messages.view, Filter: hs.c.messages.narrow.cur, Opened: placeOf(hs.c.side.cur), Folded: slices.Sorted(maps.Keys(hs.c.side.folded))}
 			})
-			if visible || !reflect.DeepEqual(first, Remembered{Opened: placeOf(Unified())}) || len(hs.chosen()) != 0 {
-				t.Errorf("the window starts with the sidebar shown %t, %+v and the filters %q chosen; want it as the first time", visible, first, hs.chosen())
+			if visible || !reflect.DeepEqual(first, Remembered{Opened: placeOf(Unified())}) || hs.c.messages.narrow.line.Visible() {
+				t.Errorf("the window starts with the sidebar shown %t and %+v; want it as the first time, and nothing said to be on", visible, first)
 			}
 			if at, want := hs.dividers()[1].Position(), hs.c.cfg.Px(listW); at != want {
 				t.Errorf("the list divider stands at %d, want %d", at, want)

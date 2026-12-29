@@ -27,7 +27,7 @@ var looks = []look{
 var scales = []config.ScaleFactor{1, 2}
 
 func (hs *harness) panes() map[string]*widget.Box {
-	panes := map[string]*widget.Box{"sidebar": hs.c.side.root, "list": hs.c.messages.root, "reader": hs.c.reader.root}
+	panes := map[string]*widget.Box{"sidebar": hs.c.side.Root, "list": hs.c.messages.root, "reader": hs.c.reader.root}
 	if m := hs.c.composer; m != nil {
 		panes["compose"] = m.root.Box
 	}

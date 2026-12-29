@@ -10,33 +10,12 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-type picked struct {
-	ids     []int64
-	account string
-	folder  string
-}
-
-func (c *Client) picked() (picked, bool) {
-	m := c.messages
-	i := m.list.Selected()
-	if i < 0 || i >= len(m.rows.All()) {
-		return picked{}, false
-	}
-	r := m.rows.All()[i]
-	ids := []int64{r.ID}
-	if m.view == Threaded && r.thread() && !r.child {
-		ids = m.cur.thread(r.Thread)
-	}
-	src := m.source()
-	return picked{ids: ids, account: src.Account(), folder: src.Folder()}, true
-}
-
-func (c *Client) folderRole(account, folder string) mailapi.Role {
-	at := slices.IndexFunc(c.folders[account], func(f mailapi.Folder) bool { return f.Name == folder })
+func (c *Client) folderRole(src Source) mailapi.Role {
+	at := slices.IndexFunc(c.folders[src.Account()], func(f mailapi.Folder) bool { return f.Name == src.Folder() })
 	if at < 0 {
 		return mailapi.RoleNone
 	}
-	return c.folders[account][at].Role
+	return c.folders[src.Account()][at].Role
 }
 
 type undoable struct {
@@ -200,7 +179,7 @@ func (c *Client) trash() {
 	if !ok {
 		return
 	}
-	if c.folderRole(p.account, p.folder) == mailapi.RoleTrash {
+	if c.allIn(p, mailapi.RoleTrash) {
 		c.confirmDelete(p)
 		return
 	}
@@ -236,32 +215,20 @@ func (c *Client) moveTo() {
 	if !ok {
 		return
 	}
-	off(c, func(ctx context.Context) (string, error) {
-		if p.account != "" {
-			return p.account, nil
-		}
-		env, err := c.cfg.Mail.Envelope(ctx, p.ids[0])
-		return env.Account, err
-	}, func(account string, err error) {
-		if err != nil {
-			c.fail(locale.T().Get("mail-action-failed"), err)
-			return
-		}
-		var names, labels []string
-		for _, f := range slices.SortedFunc(slices.Values(c.folders[account]), folderOrder) {
-			if f.Name == p.folder {
-				continue
-			}
-			names, labels = append(names, f.Name), append(labels, folderName(f))
-		}
-		if len(names) == 0 {
-			return
-		}
-		c.cfg.Host.Choose(locale.T().Get("mail-move-title"), labels, func(i int) {
-			c.moveAway(p, func(ctx context.Context, ids []int64) ([]mailapi.Moved, error) {
-				return c.cfg.Mail.Move(ctx, ids, names[i])
-			},
-				"mail-moved")
-		})
-	})
+	to := c.destinations(p)
+	if len(to) == 0 {
+		c.cfg.Host.Toast(locale.T().Get("mail-move-nowhere"), nil)
+		return
+	}
+	labels := make([]string, len(to))
+	for i, f := range to {
+		labels[i] = folderName(f)
+	}
+	c.cfg.Host.Choose(locale.T().Get("mail-move-title"), labels, func(i int) { c.moveInto(p, to[i].Name) })
+}
+
+func (c *Client) moveInto(p picked, folder string) {
+	c.moveAway(p, func(ctx context.Context, ids []int64) ([]mailapi.Moved, error) {
+		return c.cfg.Mail.Move(ctx, ids, folder)
+	}, "mail-moved")
 }

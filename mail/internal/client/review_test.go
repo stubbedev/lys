@@ -125,7 +125,7 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 					if c.want != wideLayout {
 						return
 					}
-					if got, want := hs.c.side.root.Bounds().W, hs.c.cfg.Px(sidebarW); got != want {
+					if got, want := hs.c.side.Root.Bounds().W, hs.c.cfg.Px(sidebarW); got != want {
 						t.Errorf("the sidebar is %d wide after a narrow first layout, want %d", got, want)
 					}
 					if got, want := hs.c.messages.root.Bounds().W, hs.c.cfg.Px(listW); got != want {

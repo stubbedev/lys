@@ -1,12 +1,12 @@
 ld-alert-triangle-symbolic
-ld-bookmark-symbolic
+ld-archive-symbolic
 ld-calendar-symbolic
 ld-chevron-down-symbolic
 ld-chevron-right-symbolic
-ld-clock-symbolic
 ld-cloud-off-symbolic
 ld-corner-down-left-symbolic
 ld-disc-3-symbolic
+ld-ellipsis-symbolic
 ld-external-link-symbolic
 ld-eye-symbolic
 ld-file-archive-symbolic
@@ -23,9 +23,9 @@ ld-file-terminal-symbolic
 ld-file-text-symbolic
 ld-file-type-symbolic
 ld-file-user-symbolic
+ld-flag-symbolic
 ld-folder-open-symbolic
 ld-folder-symbolic
-ld-history-symbolic
 ld-house-symbolic
 ld-image-symbolic
 ld-key-round-symbolic
@@ -34,7 +34,6 @@ ld-link-symbolic
 ld-list-ordered-symbolic
 ld-list-symbolic
 ld-loader-circle-symbolic
-ld-mail-open-symbolic
 ld-mail-symbolic
 ld-panel-left-symbolic
 ld-paperclip-symbolic
@@ -44,6 +43,7 @@ ld-redo-2-symbolic
 ld-refresh-cw-symbolic
 ld-save-symbolic
 ld-send-symbolic
+ld-square-pen-symbolic
 ld-trash-2-symbolic
 ld-type-symbolic
 ld-undo-2-symbolic

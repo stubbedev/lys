@@ -127,8 +127,10 @@ type Client struct {
 	accounts      []mailapi.Account
 	folders       map[string][]mailapi.Folder
 	undos         []*undoable
-	keymap        keymap.Map[*Client]
-	remembered    *remember.Keeper[Remembered]
+	// dragged are the messages being dragged, nil for none.
+	dragged    *picked
+	keymap     keymap.Map[*Client]
+	remembered *remember.Keeper[Remembered]
 }
 
 func New(cfg Config) *Client {
@@ -294,7 +296,14 @@ func (c *Client) show(s Source) {
 func (c *Client) open(s Source) {
 	c.remembered.Change(func(r *Remembered) { r.Opened = placeOf(s) })
 	c.messages.load(s)
-	c.cfg.Host.SetTitle(c.side.title(s))
+	c.cfg.Host.SetTitle(c.titleOf(s))
+}
+
+func (c *Client) titleOf(s Source) string {
+	if terms, ok := s.Terms(); ok {
+		return i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", terms)))
+	}
+	return c.side.title(s)
 }
 
 func (c *Client) AccountsChanged(accounts []mailapi.Account) {
@@ -436,13 +445,19 @@ func (c *Client) composed(text string) {
 		c.cfg.Host.Toast(text, nil)
 	}
 	src := c.messages.source()
-	if role := c.folderRole(src.Account(), src.Folder()); role == mailapi.RoleDrafts || role == mailapi.RoleSent {
+	if role := c.folderRole(src); role == mailapi.RoleDrafts || role == mailapi.RoleSent {
 		c.messages.returned(1)
 	}
 }
 
+// answer writes back to the message picked, or while several are, to the one the
+// reader shows.
 func (c *Client) answer(seed func(id int64) Seed) {
-	if id := c.messages.selectedID(); id != 0 {
+	id := c.messages.selectedID()
+	if c.messages.several() {
+		id = c.reader.current
+	}
+	if id != 0 {
 		c.compose(seed(id))
 	}
 }
@@ -453,5 +468,5 @@ func (c *Client) search(text string) {
 		return
 	}
 	c.messages.load(Search(text))
-	c.cfg.Host.SetTitle(i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", text))))
+	c.cfg.Host.SetTitle(c.titleOf(Search(text)))
 }

@@ -2,8 +2,6 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/keymap"
-	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -11,22 +9,6 @@ import (
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-func (c *Client) rowMenu(list *widget.List, groups ...[]action) *widget.ContextMenu {
-	list.OnPointer = func(row int, e widget.PointerEvent) bool {
-		if e.Button != evdev.BTNRight {
-			return false
-		}
-		if row < 0 {
-			return true
-		}
-		if row != list.Selected() {
-			list.Select(row)
-		}
-		return false
-	}
-	return widget.NewContextMenu(c.cfg.Font, list, keymap.Items(locale.T(), c, list, groups...)...)
-}
 
 func (cfg Config) copy(content transfer.Content) {
 	if err := cfg.Host.Copy(content); err != nil {

@@ -178,7 +178,7 @@ func (f *fakeMail) Page(_ context.Context, account, folder string, only mailapi.
 	case !slices.ContainsFunc(own, func(fo mailapi.Folder) bool { return fo.Name == folder }):
 		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, mailapi.ErrNoFolder)
 	}
-	return pageOf(f.lists[FolderOf(account, folder)], only, after, limit), nil
+	return f.placed(pageOf(f.lists[FolderOf(account, folder)], only, after, limit)), nil
 }
 
 func (f *fakeMail) Inboxes(_ context.Context, only mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
@@ -193,7 +193,7 @@ func (f *fakeMail) Inboxes(_ context.Context, only mailapi.Filter, after mailapi
 			all = append(all, list...)
 		}
 	}
-	return pageOf(all, only, after, limit), nil
+	return f.placed(pageOf(all, only, after, limit)), nil
 }
 
 func (f *fakeMail) Thread(_ context.Context, thread int64, _ uint32) ([]mailapi.Summary, error) {
@@ -202,7 +202,7 @@ func (f *fakeMail) Thread(_ context.Context, thread int64, _ uint32) ([]mailapi.
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.threads[thread]), nil
+	return f.placed(slices.Clone(f.threads[thread])), nil
 }
 
 func (f *fakeMail) file(name, data string) (*os.File, error) {
@@ -508,11 +508,24 @@ func (hs *harness) messageSubjects() []string {
 	return out
 }
 
+// sideLabels are the rows of the sidebar as they read, a heading before the row
+// it stands over.
 func (hs *harness) sideLabels() []string {
 	var out []string
 	hs.run(func() {
-		for _, r := range hs.c.side.rows {
-			out = append(out, strings.Join(treetest.Labels(hs.c.side.row(r)), " "))
+		for _, r := range hs.c.side.List.Children() {
+			out = append(out, strings.Join(treetest.Labels(r), " "))
+		}
+	})
+	return out
+}
+
+// sideReads is what a screen reader hears of the sidebar; call it on the loop.
+func (hs *harness) sideReads() []string {
+	var out []string
+	treetest.Walk(hs.c.side.List, func(w widget.Widget) {
+		if n, ok := w.(interface{ AccessibleName() string }); ok && n.AccessibleName() != "" {
+			out = append(out, n.AccessibleName())
 		}
 	})
 	return out
@@ -525,7 +538,7 @@ func (hs *harness) pickMessage(t *testing.T, subject string) {
 		if at < 0 {
 			t.Fatalf("no message %q among %d rows", subject, len(hs.c.messages.rows.All()))
 		}
-		hs.c.messages.list.Select(at)
+		hs.c.messages.choose(at)
 	})
 }
 
@@ -547,7 +560,7 @@ func (hs *harness) pickSource(t *testing.T, s Source) {
 		if at < 0 {
 			t.Fatalf("no sidebar row for %+v", s)
 		}
-		hs.c.side.list.Select(at)
+		hs.c.side.List.Select(at)
 	})
 }
 
@@ -587,6 +600,17 @@ func (f *fakeMail) locate(id int64) (Source, int, bool) {
 	return Source{}, 0, false
 }
 
+// placed is list with the account and the folder of each message, as the service
+// has them.
+func (f *fakeMail) placed(list []mailapi.Summary) []mailapi.Summary {
+	for i, m := range list {
+		if src, _, ok := f.locate(m.ID); ok {
+			list[i].Account, list[i].Folder = src.Account(), src.Folder()
+		}
+	}
+	return list
+}
+
 func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 	for _, id := range ids {
 		src, at, ok := f.locate(id)
@@ -613,7 +637,7 @@ func (f *fakeMail) Search(_ context.Context, terms string, only mailapi.Filter, 
 		}
 	}
 	slices.SortFunc(all, func(a, b mailapi.Summary) int { return cmp.Compare(b.ID, a.ID) })
-	return all[:min(len(all), int(limit))], nil
+	return f.placed(all[:min(len(all), int(limit))]), nil
 }
 
 func (f *fakeMail) setFlag(ids []int64, flag mailapi.Flag, set bool) error {

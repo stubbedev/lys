@@ -39,7 +39,26 @@ func (hs *harness) showsOwnRows(t *testing.T, when string, list *widget.List, bu
 
 func (hs *harness) showsOwnFolders(t *testing.T, when string) []string {
 	t.Helper()
-	return hs.showsOwnRows(t, when, hs.c.side.list, func(i int) widget.Widget { return hs.c.side.row(hs.c.side.rows[i]) })
+	var want []string
+	hs.run(func() {
+		heading := ""
+		for _, r := range hs.c.side.rows {
+			p := hs.c.side.place(r)
+			reads := p.Title
+			if p.Heading != heading {
+				reads = p.Heading + " " + reads
+				if r.account.State == mailapi.StateFailed {
+					reads = p.Heading + " Failed " + p.Title
+				}
+			}
+			heading = p.Heading
+			want = append(want, reads)
+		}
+	})
+	if shown := hs.sideLabels(); len(shown) == 0 || !slices.Equal(shown, want) {
+		t.Fatalf("%s the sidebar shows %q, want %q", when, shown, want)
+	}
+	return want
 }
 
 func (hs *harness) showsOwnMessages(t *testing.T, when string) []string {
@@ -68,7 +87,7 @@ func TestTheSidebarShowsEachAccountOnceWithItsStateAndFoldersAsTheyComeOnline(t 
 	})
 	hs.do(func() { hs.c.AccountsChanged(online) })
 	got := hs.showsOwnFolders(t, "with the accounts online")
-	want := []string{"All Inboxes", "kontainer", "Sent", "kontainer-notes", "gmail", "Sent", "gmail-notes", "stubbe", "Sent", "stubbe-notes"}
+	want := []string{"All Inboxes", "kontainer Inbox", "Sent", "kontainer-notes", "gmail Inbox", "Sent", "gmail-notes", "stubbe Inbox", "Sent", "stubbe-notes"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("with the accounts online the sidebar shows %q, want %q", got, want)
 	}

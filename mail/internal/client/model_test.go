@@ -12,7 +12,7 @@ func TestSideRowsSumTheInboxesAndOrderFoldersByRole(t *testing.T) {
 	rows := sideRows(accounts, map[string][]mailapi.Folder{
 		"a": {{Name: "Zeta"}, {Name: "Bin", Role: "trash", Unread: 4}, {Name: mailapi.Inbox, Role: "inbox", Unread: 3}, {Name: "Alpha"}, {Name: "Drafts", Role: "drafts"}},
 		"b": {{Name: mailapi.Inbox, Role: "inbox", Unread: 5}},
-	}, nil, nil)
+	}, nil)
 	var got []Source
 	for _, r := range rows {
 		got = append(got, r.src)
@@ -27,7 +27,7 @@ func TestSideRowsSumTheInboxesAndOrderFoldersByRole(t *testing.T) {
 	if rowOf(rows, FolderOf("b", "Nope")) != -1 || rowOf(rows, FolderOf("a", "Bin")) != 3 {
 		t.Fatal("rowOf found the wrong row")
 	}
-	if only := sideRows(nil, nil, nil, nil); len(only) != 1 || !only[0].src.Unified() {
+	if only := sideRows(nil, nil, nil); len(only) != 1 || !only[0].src.Unified() {
 		t.Fatalf("no accounts: %v", only)
 	}
 }
@@ -38,7 +38,7 @@ func TestAFoldedAccountKeepsItsHeaderAndInboxCountButHidesItsFolders(t *testing.
 		"a": {{Name: mailapi.Inbox, Role: "inbox", Unread: 3}, {Name: "Sent", Role: "sent"}},
 		"b": {{Name: mailapi.Inbox, Role: "inbox", Unread: 5}, {Name: "Notes"}},
 	}
-	rows := sideRows(accounts, folders, map[string]bool{"a": true}, nil)
+	rows := sideRows(accounts, folders, map[string]bool{"a": true})
 	var got []Source
 	for _, r := range rows {
 		got = append(got, r.src)
@@ -47,8 +47,8 @@ func TestAFoldedAccountKeepsItsHeaderAndInboxCountButHidesItsFolders(t *testing.
 	if !slices.Equal(got, want) {
 		t.Fatalf("with a folded rows %v, want %v", got, want)
 	}
-	if !rows[1].folded || rows[2].folded || rows[0].unread != 8 || rows[1].unread != 3 {
-		t.Fatalf("folded %v %v, unread %d %d: want a folded with its count kept", rows[1].folded, rows[2].folded, rows[0].unread, rows[1].unread)
+	if rows[0].unread != 8 || rows[1].unread != 3 {
+		t.Fatalf("unread %d %d: want the count of the folded account kept", rows[0].unread, rows[1].unread)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -50,54 +49,50 @@ func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 	}
 }
 
-func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
+func TestEveryIconButtonIsNamedAndNamesItsShortcut(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.key(hs.c.messages.list, xkb.KeyHome, 0)
+	named := func(want ...string) {
+		t.Helper()
+		var got []string
+		hs.run(func() {
+			hs.layout()
+			seen := map[string]string{}
+			for _, b := range treetest.All[*widget.Button](hs.c.messages.root) {
+				icons := treetest.All[*widget.Icon](b)
+				if len(treetest.Labels(b)) > 0 || !widget.IsVisible(b) || len(icons) != 1 {
+					continue
+				}
+				tip := b.TooltipText()
+				if tip == "" || b.AccessibleName() == "" {
+					t.Errorf("a button with the icon %s has the tooltip %q and the name %q", icons[0].Name(), tip, b.AccessibleName())
+				}
+				if other, twice := seen[icons[0].Name()]; twice && other != tip {
+					t.Errorf("the icon %s means %q and %q", icons[0].Name(), other, tip)
+				}
+				seen[icons[0].Name()] = tip
+				got = append(got, tip)
+			}
+		})
+		if !slices.Equal(got, want) {
+			t.Errorf("the buttons are %q, want %q", got, want)
+		}
+	}
+	named("Show the Sidebar (F9)", "Check for New Mail (F5)", "New Message (Ctrl+N)", "Archive (Ctrl+E)", "Move to Trash (Delete)", "More Actions")
+	hs.do(func() { hs.c.messages.list.SelectAll() })
+	named("Select One Message Only", "Archive (Ctrl+E)", "Move to Trash (Delete)", "Move to Folder… (Ctrl+M)", "More Actions")
+}
+
+func TestArchivingWithNothingPickedMovesNothing(t *testing.T) {
 	f := twoAccounts(t)
 	f.lists = map[Source][]mailapi.Summary{}
 	hs := newHarness(t, f)
 	hs.start()
-	hs.run(func() {
-		for _, name := range []string{"Archive (Ctrl+E)", "Move to Trash (Delete)", "Check for New Mail (F5)"} {
-			if b := treetest.Button(t, hs.c.messages.root, name); b.TooltipText() != name {
-				t.Errorf("the %q button's tooltip reads %q", name, b.TooltipText())
-			}
-		}
-		if got := hs.c.messages.toggle.TooltipText(); got != "Show Messages One by One (Ctrl+T)" {
-			t.Errorf("the view toggle reads %q", got)
-		}
-	})
-	hs.do(func() { treetest.Button(t, hs.c.messages.root, "Archive (Ctrl+E)").OnClick() })
+	hs.key(nil, 'e', app.ModCtrl)
 	if got := hs.mail.called("MoveTo"); len(got) != 0 {
 		t.Errorf("Archive with nothing picked moved %v", got)
 	}
-}
-
-func TestNewMessageIsAToolbarIconButtonSetApartFromTheSearchField(t *testing.T) {
-	hs := newHarness(t, twoAccounts(t))
-	hs.start()
-	hs.run(func() {
-		hs.layout()
-		compose := treetest.Button(t, hs.c.messages.root, "New Message")
-		if compose != hs.c.messages.compose {
-			t.Fatal("the button named New Message is not the search row's compose button")
-		}
-		if got := compose.TooltipText(); got != "New Message (Ctrl+N)" {
-			t.Errorf("the New Message button's tooltip reads %q", got)
-		}
-		if got := treetest.Labels(compose); len(got) != 0 {
-			t.Errorf("the New Message button reads %q, want its icon alone", got)
-		}
-		if widget.HasClass(compose, css.SuggestedAction) {
-			t.Error("the New Message button keeps the accent fill of a labelled button")
-		}
-		archive := treetest.Button(t, hs.c.messages.root, "Archive (Ctrl+E)")
-		if got, want := compose.Bounds(), archive.Bounds(); got.W != want.W || got.H != want.H {
-			t.Errorf("the New Message button is %dx%d, want the toolbar's %dx%d", got.W, got.H, want.W, want.H)
-		}
-		search := hs.c.messages.search.Bounds()
-		if got, want := compose.Bounds().X-(search.X+search.W), hs.c.cfg.Space(tokens.SpaceSM); got != want {
-			t.Errorf("New Message sits %dpx right of the search field, want %dpx", got, want)
-		}
-	})
 }
 
 func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {
@@ -109,7 +104,7 @@ func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {
 	var at widget.Point
 	hs.run(func() {
 		hs.layout()
-		b := treetest.WithClass(hs.c.side.list.Children()[1], "mail-account-folder")[0].(widget.Boundser).Bounds()
+		b := treetest.WithClass(hs.c.side.List.Children()[1], "mail-account-fold")[0].(widget.Boundser).Bounds()
 		at = widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	})
 	hs.do(func() {
@@ -117,23 +112,23 @@ func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {
 		p.r.Press(evdev.BTNLeft, at, 0, 0)
 		p.r.Release(evdev.BTNLeft, at, 0)
 	})
-	if got, want := hs.sideLabels(), []string{"All Inboxes 3", "Work 2", "home 1"}; !slices.Equal(got, want) {
+	if got, want := hs.sideLabels(), []string{"All Inboxes 3", "Work Inbox 2", "home Inbox 1"}; !slices.Equal(got, want) {
 		t.Fatalf("folded sidebar %q, want %q", got, want)
 	}
 	if got := hs.c.side.cur; got != FolderOf("work", mailapi.Inbox) {
 		t.Errorf("folding the account away from Lists left %+v open, want its inbox", got)
 	}
-	hs.key(hs.c.side.list, xkb.KeyRight, 0)
+	hs.key(hs.c.side.List, xkb.KeyRight, 0)
 	if got := hs.sideLabels(); len(got) != 6 {
 		t.Fatalf("Right on the folded account shows %q, want its folders back", got)
 	}
-	hs.key(hs.c.side.list, xkb.KeyLeft, 0)
+	hs.key(hs.c.side.List, xkb.KeyLeft, 0)
 	if got := hs.sideLabels(); len(got) != 3 {
 		t.Fatalf("Left on the account shows %q, want it folded", got)
 	}
-	hs.key(hs.c.side.list, xkb.KeyRight, 0)
+	hs.key(hs.c.side.List, xkb.KeyRight, 0)
 	hs.pickSource(t, FolderOf("work", "Sent"))
-	hs.key(hs.c.side.list, xkb.KeyLeft, 0)
+	hs.key(hs.c.side.List, xkb.KeyLeft, 0)
 	if got := hs.sideLabels(); len(got) != 6 || hs.c.side.cur != FolderOf("work", "Sent") {
 		t.Fatalf("Left on a folder folded the sidebar to %q at %+v, want nothing to change", got, hs.c.side.cur)
 	}
@@ -144,29 +139,28 @@ func TestAFailedAccountShowsItsReasonWhenItsStateIsClicked(t *testing.T) {
 	f.accounts[0].State, f.accounts[0].Error = mailapi.StateFailed, "the server refused the password"
 	hs := newHarness(t, f)
 	hs.start()
-	reads := func() string {
-		var out string
-		hs.run(func() { out = strings.Join(treetest.Labels(hs.c.side.row(hs.c.side.rows[1])), " ") })
-		return out
-	}
-	if got := reads(); strings.Contains(got, "refused") {
+	reads := func() string { return hs.sideLabels()[1] }
+	if got := reads(); got != "Work Failed Inbox 2" {
 		t.Fatalf("the failed account reads %q before its state is clicked", got)
 	}
-	var name string
-	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[1]).(*sideLine).AccessibleName() })
-	if i18n.Unisolated(name) != "Work, Failed, the server refused the password, 2 unread" {
+	var trouble []*widget.Button
+	hs.run(func() {
+		for _, b := range treetest.All[*widget.Button](hs.c.side.List) {
+			if b.HasClass("mail-account-trouble") {
+				trouble = append(trouble, b)
+			}
+		}
+	})
+	if len(trouble) != 1 {
+		t.Fatalf("%d accounts say what is the matter, want the failed one and not the offline one", len(trouble))
+	}
+	if name := i18n.Unisolated(trouble[0].AccessibleName()); name != "Work, Failed, the server refused the password" {
 		t.Errorf("the failed account's screen reader name is %q", name)
 	}
-	hs.do(func() { hs.c.side.explain("work") })
+	hs.do(trouble[0].OnClick)
 	if got := reads(); !strings.Contains(got, "the server refused the password") {
 		t.Fatalf("the failed account reads %q once its state is clicked, want the reason", got)
 	}
-	hs.do(func() { hs.c.side.explain("home") })
-	hs.run(func() {
-		if got := treetest.Labels(hs.c.side.row(hs.c.side.rows[len(hs.c.side.rows)-1])); slices.ContainsFunc(got, func(l string) bool { return strings.Contains(l, "refused") }) {
-			t.Errorf("an offline account without a reason reads %q", got)
-		}
-	})
 }
 
 func TestAFailedAccountsReasonShowsInFullAndMovesTheRowsBelow(t *testing.T) {
@@ -178,7 +172,7 @@ func TestAFailedAccountsReasonShowsInFullAndMovesTheRowsBelow(t *testing.T) {
 	rows := func() (out []render.Rect) {
 		hs.run(func() {
 			hs.layout()
-			for _, w := range hs.c.side.list.Children() {
+			for _, w := range hs.c.side.List.Children() {
 				out = append(out, w.(widget.Boundser).Bounds())
 			}
 		})
@@ -191,7 +185,7 @@ func TestAFailedAccountsReasonShowsInFullAndMovesTheRowsBelow(t *testing.T) {
 		t.Fatalf("the rows lie at %v with the reason open, %v without it", open, closed)
 	}
 	hs.run(func() {
-		reasons := treetest.WithClass(hs.c.side.list, "mail-account-reason")
+		reasons := treetest.WithClass(hs.c.side.List, "mail-account-reason")
 		if len(reasons) != 1 {
 			t.Fatalf("%d reasons are on screen, want 1", len(reasons))
 		}
@@ -295,37 +289,31 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 	})
 }
 
-// An account reads as the head of its folders: smaller than a folder,
-// set in the caption heading style, and sat at the foot of its row so
-// a gap parts it from the account above; a folder sits in its row's
-// middle.
-func TestAnAccountRowHeadsItsFoldersWithAGapAboveIt(t *testing.T) {
+// The name of an account is a heading over its folders, smaller than they are
+// and apart from the account above.
+func TestAnAccountHeadsItsFoldersWithAGapAboveIt(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.showSidebar(t)
-	type placed struct {
-		px  float64
-		gap int
-	}
-	place := map[sideKind]placed{}
 	hs.run(func() {
 		hs.layout()
-		for i, w := range hs.c.side.list.Children() {
-			row := hs.c.side.rows[i]
-			name := treetest.All[*widget.Label](w)[0]
-			if want := row.kind == sideAccount; name.HasClass(css.CaptionHeading) != want {
-				t.Errorf("row %q in the caption heading style: %v, want %v", name.Text(), !want, want)
+		headed := 0
+		var folder, above int
+		for _, w := range hs.c.side.List.Children() {
+			names := treetest.All[*widget.Label](w)
+			first, row := names[0], w.(widget.Boundser).Bounds()
+			if !first.HasClass(css.CaptionHeading) {
+				folder = first.Bounds().Y - row.Y
+				continue
 			}
-			top := w.(widget.Boundser).Bounds().Y
-			b := name.Bounds()
-			place[row.kind] = placed{px: name.SizePx(), gap: b.Y - top}
+			headed++
+			above = first.Bounds().Y - row.Y
+			if first.SizePx() >= names[1].SizePx() || names[1].HasClass(css.CaptionHeading) {
+				t.Errorf("%q is %v px over %q at %v px, want it a smaller heading", first.Text(), first.SizePx(), names[1].Text(), names[1].SizePx())
+			}
+		}
+		if headed != 2 || above <= folder {
+			t.Errorf("%d accounts head their folders, a name %d px below its row's top where a folder's is %d", headed, above, folder)
 		}
 	})
-	account, folder := place[sideAccount], place[sideFolder]
-	if account.px >= folder.px {
-		t.Errorf("an account's name is %v px, a folder's %v px; want the account's smaller", account.px, folder.px)
-	}
-	if account.gap <= folder.gap {
-		t.Errorf("an account's name sits %d px below its row's top, a folder's %d px; want the account's lower", account.gap, folder.gap)
-	}
 }

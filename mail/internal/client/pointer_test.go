@@ -32,28 +32,39 @@ func (hs *harness) pointer() *pointer {
 	return p
 }
 
-func (p *pointer) over(t *testing.T, list *widget.List, row int) widget.Point {
+// rows is a list whose rows a test is at.
+type rows interface {
+	widget.Widget
+	Children() []widget.Widget
+	Selected() int
+}
+
+// rowFoot is how far above the foot of a row a pointer is over it, whatever
+// heading the row has.
+const rowFoot = 10
+
+func (p *pointer) over(t *testing.T, list rows, row int) widget.Point {
 	t.Helper()
 	var at widget.Point
 	p.hs.run(func() {
 		p.hs.layout()
-		rows := list.Children()
-		if row >= len(rows) {
-			t.Fatalf("row %d of %d shown", row, len(rows))
+		shown := list.Children()
+		if row >= len(shown) {
+			t.Fatalf("row %d of %d shown", row, len(shown))
 		}
-		b := rows[row].(widget.Boundser).Bounds()
-		at = widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+		b := shown[row].(widget.Boundser).Bounds()
+		at = widget.Point{X: b.X + b.W/2, Y: b.Y + b.H - rowFoot}
 	})
 	return at
 }
 
-func (p *pointer) hover(t *testing.T, list *widget.List, row int) {
+func (p *pointer) hover(t *testing.T, list rows, row int) {
 	t.Helper()
 	at := p.over(t, list, row)
 	p.hs.do(func() { p.r.Move(at) })
 }
 
-func (p *pointer) click(t *testing.T, list *widget.List, row int) {
+func (p *pointer) click(t *testing.T, list rows, row int) {
 	t.Helper()
 	at := p.over(t, list, row)
 	p.hs.do(func() {
@@ -63,7 +74,7 @@ func (p *pointer) click(t *testing.T, list *widget.List, row int) {
 	})
 }
 
-func (p *pointer) key(t *testing.T, list *widget.List, a widget.KeyAction) {
+func (p *pointer) key(t *testing.T, list rows, a widget.KeyAction) {
 	t.Helper()
 	p.hs.do(func() {
 		if err := p.r.SetFocus(list); err != nil {
@@ -80,13 +91,13 @@ func TestHoveringTheSidebarOpensNothingAndAClickOpensTheFolder(t *testing.T) {
 	lists := FolderOf("work", "Lists")
 	at := rowOf(hs.c.side.rows, lists)
 	p := hs.pointer()
-	p.hover(t, hs.c.side.list, at)
+	p.hover(t, hs.c.side.List, at)
 	var src Source
 	hs.run(func() { src = hs.c.messages.source() })
 	if pages := hs.mail.called("Page"); src != Unified() || len(pages) != 0 {
 		t.Fatalf("hovering the Lists folder opened %+v, pages %v", src, pages)
 	}
-	p.click(t, hs.c.side.list, at)
+	p.click(t, hs.c.side.List, at)
 	hs.run(func() { src = hs.c.messages.source() })
 	if src != lists || !slices.Equal(hs.messageSubjects(), []string{"Digest"}) {
 		t.Fatalf("clicking the Lists folder opened %+v showing %q", src, hs.messageSubjects())

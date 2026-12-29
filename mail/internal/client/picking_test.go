@@ -1,0 +1,259 @@
+package client
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// offered are the buttons on the rows in view, by the subject of the row.
+func (hs *harness) offered() map[string][]*widget.Button {
+	out := map[string][]*widget.Button{}
+	hs.run(func() {
+		hs.layout()
+		for _, r := range treetest.All[*messageRow](hs.c.messages.list) {
+			if r.controls.Visible() {
+				out[r.r.Subject] = treetest.All[*widget.Button](r.controls)
+			}
+		}
+	})
+	return out
+}
+
+func (hs *harness) selectRows(rows ...int) {
+	hs.do(func() { hs.c.messages.list.SelectRows(rows...) })
+}
+
+func (hs *harness) selectedSubjects() []string {
+	var out []string
+	hs.run(func() {
+		for _, r := range hs.c.messages.targets() {
+			out = append(out, r.Subject)
+		}
+	})
+	return out
+}
+
+func TestOnlyTheRowUnderThePointerOrWithTheKeyboardOffersWhatIsDoneToIt(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	list := hs.c.messages.list
+	offers := func(when, subject string) {
+		t.Helper()
+		got := hs.offered()
+		if _, on := got[subject]; subject == "" && len(got) != 0 || subject != "" && (!on || len(got) != 1) {
+			t.Errorf("%s the rows that offer something are %v, want %q alone", when, got, subject)
+		}
+	}
+	offers("at the start", "")
+	p := hs.pointer()
+	p.hover(t, list, 1)
+	offers("under the pointer", "Dinner")
+	p.hover(t, list, 2)
+	offers("once the pointer moved on", "Kernel")
+	hs.do(func() { p.r.Move(widget.Point{X: 2, Y: 2}) })
+	offers("once the pointer left", "")
+	hs.key(list, xkb.KeyDown, 0)
+	offers("with the keyboard on it", "Dinner")
+	hs.selectRows(0, 1)
+	offers("with several selected", "")
+}
+
+func TestAButtonOnARowIsForThatRowAndLeavesTheOneSelected(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	shown := len(hs.mail.called("Display"))
+	p := hs.pointer()
+	p.hover(t, hs.c.messages.list, 2)
+	archive := hs.offered()["Kernel"][0]
+	at := hs.bounds(archive)
+	hs.do(func() {
+		over := widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
+		p.r.Move(over)
+		p.r.Press(evdev.BTNLeft, over, 0, 0)
+		p.r.Release(evdev.BTNLeft, over, 0)
+	})
+	if got := hs.mail.called("MoveTo"); !slices.Equal(got, []string{"MoveTo [2] archive"}) {
+		t.Fatalf("the button moved %q", got)
+	}
+	if got := hs.selectedSubjects(); !slices.Equal(got, []string{"Re: Compilers"}) || len(hs.mail.called("Display")) != shown {
+		t.Errorf("after it %q is selected, and %d messages opened", got, len(hs.mail.called("Display"))-shown)
+	}
+	if got := hs.messageSubjects(); slices.Contains(got, "Kernel") {
+		t.Errorf("the message archived is still listed: %q", got)
+	}
+}
+
+func TestMoreActionsOnARowIsItsMenu(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	m := hs.menus()
+	m.p.hover(t, hs.c.messages.list, 2)
+	buttons := hs.offered()["Kernel"]
+	hs.do(buttons[len(buttons)-1].OnClick)
+	if len(m.host.opened) != 1 {
+		t.Fatalf("More Actions opened %d menus", len(m.host.opened))
+	}
+	if got := hs.selectedSubjects(); !slices.Equal(got, []string{"Kernel"}) {
+		t.Errorf("its menu is about %q", got)
+	}
+	var want []menuEntry
+	hs.run(func() { want = entries(hs.c.messages.menu()) })
+	if got := entries(m.host.opened[0]); !slices.Equal(got, want) {
+		t.Errorf("its menu is %v, want that of a right click %v", got, want)
+	}
+}
+
+func TestSeveralMessagesAreSelectedAndActedOnTogether(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.key(nil, 't', app.ModCtrl)
+	shown := len(hs.mail.called("Display"))
+	hs.key(hs.c.messages.list, xkb.KeyHome, 0)
+	hs.key(hs.c.messages.list, xkb.KeyDown, app.ModShift)
+	if got := hs.selectedSubjects(); !slices.Equal(got, []string{"Re: Compilers", "Dinner"}) {
+		t.Fatalf("Shift+Down selects %q", got)
+	}
+	hs.run(func() {
+		if m := hs.c.messages; m.bar.Visible() || !m.picks.Visible() || m.counted.Text() != locale.T().Get("mail-picked", i18n.Int("count", 2)) {
+			t.Errorf("with two selected the bar shows %t, theirs %t and says %q", m.bar.Visible(), m.picks.Visible(), m.counted.Text())
+		}
+	})
+	if got := len(hs.mail.called("Display")) - shown; got != 0 {
+		t.Errorf("selecting a second message opened %d", got)
+	}
+	hs.key(hs.c.messages.list, xkb.KeyReturn, 0)
+	if got := len(hs.mail.called("Display")) - shown; got != 0 {
+		t.Errorf("Enter with several selected opened %d", got)
+	}
+	hs.key(nil, 'k', app.ModCtrl)
+	if got := hs.mail.called("Flag"); !slices.Equal(got, []string{"Flag [3 4] true"}) {
+		t.Fatalf("flagging both asked %q", got)
+	}
+	if got := hs.selectedSubjects(); len(got) != 2 {
+		t.Errorf("after flagging both %q stay selected", got)
+	}
+	hs.key(nil, xkb.KeyDelete, 0)
+	if got := hs.mail.called("MoveTo"); !slices.Equal(got, []string{"MoveTo [3 4] trash"}) {
+		t.Fatalf("deleting both asked %q", got)
+	}
+	hs.run(func() {
+		if m := hs.c.messages; !m.bar.Visible() || m.picks.Visible() || len(m.list.Selection()) != 1 {
+			t.Errorf("once they are gone the bar shows %t, that of several %t, and %d are selected", m.bar.Visible(), m.picks.Visible(), len(m.list.Selection()))
+		}
+	})
+}
+
+func TestEscapeGoesBackToOneMessageAndThenDoesNothing(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.selectRows(1, 2)
+	for range 2 {
+		hs.key(hs.c.messages.list, xkb.KeyEscape, 0)
+		if got := hs.selectedSubjects(); !slices.Equal(got, []string{"Dinner"}) {
+			t.Fatalf("after Escape %q is selected", got)
+		}
+	}
+}
+
+func TestNewMailLeavesSeveralSelected(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.selectRows(1, 2)
+	hs.arrives(summary(900, 900, -1, "Ada", "Engines"))
+	if got := hs.selectedSubjects(); !slices.Equal(got, []string{"Dinner", "Kernel"}) {
+		t.Fatalf("after new mail %q are selected", got)
+	}
+}
+
+func TestMessagesOfAccountsWithNoFolderInCommonMoveNowhere(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.selectRows(1, 2)
+	hs.key(nil, 'm', app.ModCtrl)
+	if hs.choice != nil || len(hs.toasts) == 0 || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-move-nowhere") {
+		t.Fatalf("moving them offers %+v and says %q", hs.choice, hs.toasts)
+	}
+}
+
+func TestMessagesAreDroppedOnTheFoldersOfTheirAccount(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.pickMessage(t, "Kernel")
+	mimes := []string{mediatype.Text}
+	hs.run(func() {
+		if got := hs.c.takes(FolderOf("work", "Lists"), mimes); got != "" {
+			t.Errorf("with nothing dragged a folder takes %q", got)
+		}
+		content := hs.c.messages.list.DragContent(hs.c.messages.list.Selection())
+		for src, want := range map[Source]bool{
+			FolderOf("work", "Lists"):       true,
+			FolderOf("work", mailapi.Inbox): false,
+			FolderOf("home", mailapi.Inbox): false,
+			Unified():                       false,
+		} {
+			if takes := hs.c.takes(src, mimes) != ""; takes != want {
+				t.Errorf("%+v takes the message: %t, want %t", src, takes, want)
+			}
+		}
+		content.OnDone(0)
+		if hs.c.dragged != nil {
+			t.Error("the drag is over and the message is still dragged")
+		}
+		hs.c.messages.list.DragContent(hs.c.messages.list.Selection())
+	})
+	hs.do(func() { hs.c.dropped(FolderOf("work", "Lists")) })
+	if got := hs.mail.called("Move "); !slices.Equal(got, []string{"Move [2] Lists"}) || hs.undo == nil {
+		t.Fatalf("dropping it asked %q", got)
+	}
+}
+
+func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
+	state := func(s mailapi.State) func(*fakeMail) { return func(f *fakeMail) { f.accounts[0].State = s } }
+	for _, tc := range []struct {
+		name   string
+		set    func(*fakeMail)
+		terms  string
+		title  string
+		detail string
+		offer  string
+	}{
+		{"online", state(mailapi.StateOnline), "", "No messages", "Mail that arrives here or is moved here shows in this list.", ""},
+		{"offline", state(mailapi.StateOffline), "", "No messages", "Work is offline, so there may be newer mail. Check the network connection, then try again.", "Try Again"},
+		{"signed out", state(mailapi.StateSignIn), "", "No messages", "Work needs you to sign in before it gets new mail. Sign in under Mail in Settings.", "Try Again"},
+		{"failed", state(mailapi.StateFailed), "", "No messages", "Work cannot get its mail, so there may be newer mail. The sidebar says why.", "Try Again"},
+		{"search", state(mailapi.StateOnline), "submarine", "No messages match “submarine”", "Try fewer words, or other ones.", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := twoAccounts(t)
+			tc.set(f)
+			hs := newHarness(t, f)
+			hs.start()
+			hs.pickSource(t, FolderOf("work", "Trash"))
+			if tc.terms != "" {
+				hs.do(func() { hs.c.search(tc.terms) })
+			}
+			var says nothing
+			hs.run(func() { says = hs.c.messages.nothing() })
+			if i18n.Unisolated(says.title) != tc.title || i18n.Unisolated(says.detail) != tc.detail || says.offer != tc.offer {
+				t.Fatalf("it says %q, %q and offers %q", says.title, says.detail, says.offer)
+			}
+			if says.do == nil {
+				return
+			}
+			hs.do(says.do)
+			if got := hs.mail.called("Sync"); !slices.Equal(got, []string{"Sync work"}) {
+				t.Errorf("trying again asked %q", got)
+			}
+		})
+	}
+}

@@ -49,14 +49,15 @@ func entries(items []widget.MenuItem) []menuEntry {
 	return out
 }
 
-func titled(enabled bool, groups ...[]action) []menuEntry {
+// titled are the entries of actions as they are called now.
+func (hs *harness) titled(enabled bool, groups ...[]action) []menuEntry {
 	var out []menuEntry
 	for i, g := range groups {
 		if i > 0 {
 			out = append(out, menuEntry{menuRule, false})
 		}
 		for _, a := range g {
-			out = append(out, menuEntry{a.Title(locale.T()), enabled})
+			out = append(out, menuEntry{a.TitleNow(locale.T(), hs.c), enabled})
 		}
 	}
 	return out
@@ -98,7 +99,7 @@ func (m *menus) rightClickAt(t *testing.T, at widget.Point) []widget.MenuItem {
 	return m.host.opened[was]
 }
 
-func (m *menus) rightClickRow(t *testing.T, list *widget.List, row int) []widget.MenuItem {
+func (m *menus) rightClickRow(t *testing.T, list rows, row int) []widget.MenuItem {
 	t.Helper()
 	return m.rightClickAt(t, m.p.over(t, list, row))
 }
@@ -119,15 +120,17 @@ func (m *menus) menuKey(t *testing.T, focus widget.Widget) []widget.MenuItem {
 	return m.host.opened[was]
 }
 
-func (m *menus) belowTheRows(t *testing.T, list *widget.List) {
+func (m *menus) belowTheRows(t *testing.T, list rows) {
 	t.Helper()
-	b := m.hs.bounds(list)
+	b := m.hs.bounds(list.(widget.Boundser))
 	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H - 4}
-	var row int
-	m.hs.run(func() { row = list.IndexAt(at) })
-	if row >= 0 {
-		t.Fatalf("the list's last pixel row is on row %d; the test needs empty space below the rows", row)
-	}
+	m.hs.run(func() {
+		for i, row := range list.Children() {
+			if row.(widget.Boundser).Bounds().Contains(at.X, at.Y) {
+				t.Fatalf("the list's last pixel row is on row %d; the test needs empty space below the rows", i)
+			}
+		}
+	})
 	was, selected := len(m.host.opened), m.hs.selected(list)
 	m.hs.do(func() {
 		m.p.r.Move(at)
@@ -139,7 +142,7 @@ func (m *menus) belowTheRows(t *testing.T, list *widget.List) {
 	}
 }
 
-func (hs *harness) selected(list *widget.List) int {
+func (hs *harness) selected(list rows) int {
 	var i int
 	hs.run(func() { i = list.Selected() })
 	return i
@@ -169,15 +172,18 @@ func TestARightClickOnAMessagePicksItAndItsMenuRunsTheToolbarsActionsOnIt(t *tes
 	m := hs.menus()
 	list := hs.c.messages.list
 	items := m.rightClickRow(t, list, 2)
-	if got, want := entries(items), titled(true, messageMenu...); !slices.Equal(got, want) {
+	if got, want := entries(items), hs.titled(true, messageMenu...); !slices.Equal(got, want) {
 		t.Fatalf("a message's menu is %v, want %v", got, want)
 	}
 	if got := hs.selected(list); got != 2 {
 		t.Fatalf("the right click left row %d picked, want 2", got)
 	}
-	hs.pick(t, items, flagAction.Title(locale.T()))
+	hs.pick(t, items, "Flag")
 	if got := hs.mail.called("Flag"); !slices.Equal(got, []string{"Flag [2] true"}) {
 		t.Fatalf("flagging from the menu asked %q", got)
+	}
+	if got := entries(m.rightClickRow(t, list, 2)); !slices.Contains(got, menuEntry{"Remove Flag", true}) || slices.Contains(got, menuEntry{"Flag", true}) {
+		t.Errorf("the menu of a flagged message is %v", got)
 	}
 	items = m.rightClickRow(t, list, 0)
 	hs.pick(t, items, replyAction.Title(locale.T()))
@@ -188,7 +194,7 @@ func TestARightClickOnAMessagePicksItAndItsMenuRunsTheToolbarsActionsOnIt(t *tes
 		t.Fatalf("the reply did not read the message right clicked: %q", hs.mail.called("Envelope"))
 	}
 	m.belowTheRows(t, list)
-	if got := entries(m.menuKey(t, list)); !slices.Equal(got, titled(true, messageMenu...)) {
+	if got := entries(m.menuKey(t, list)); !slices.Equal(got, hs.titled(true, messageMenu...)) {
 		t.Fatalf("the Menu key opened %v", got)
 	}
 }
@@ -207,7 +213,7 @@ func TestAMessageMenuDisablesWhatDoesNotApply(t *testing.T) {
 			t.Errorf("in the archive the entry %q is enabled %t", e.label, e.enabled)
 		}
 	}
-	hs.choose(t, "mail-filter-flagged", true)
+	hs.choose(t, "mail-filter-flagged")
 	if got := hs.messageSubjects(); len(got) != 0 {
 		t.Fatalf("no message is flagged, yet the list shows %q", got)
 	}
@@ -225,10 +231,10 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	hs.start()
 	hs.showSidebar(t)
 	m := hs.menus()
-	side := hs.c.side.list
+	side := hs.c.side.List
 	lists := rowOf(hs.c.side.rows, FolderOf("work", "Lists"))
 	items := m.rightClickRow(t, side, lists)
-	want := []menuEntry{{syncAction.Title(locale.T()), true}, {composeAction.Title(locale.T()), true}, {menuRule, false}, {showFoldersAction.Title(locale.T()), false}, {hideFoldersAction.Title(locale.T()), false}}
+	want := []menuEntry{{syncAction.Title(locale.T()), true}, {composeAction.Title(locale.T()), true}, {menuRule, false}, {showFoldersAction.Title(locale.T()), false}, {hideFoldersAction.Title(locale.T()), true}}
 	if got := entries(items); !slices.Equal(got, want) {
 		t.Fatalf("a folder's menu is %v, want %v", got, want)
 	}
@@ -257,7 +263,6 @@ func TestAFolderOrAccountMenuChecksItForMailAndFoldsTheAccount(t *testing.T) {
 	if got := entries(m.menuKey(t, side)); !slices.Equal(got, want) {
 		t.Fatalf("a folded account's menu is %v, want %v", got, want)
 	}
-	m.belowTheRows(t, side)
 }
 
 func writingTo(who string) string { return locale.T().Get("mail-write-to", i18n.Str("who", who)) }

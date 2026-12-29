@@ -1,27 +1,18 @@
 package client
 
 import (
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
+	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-)
-
-const (
-	unreadIcon     = readIcon
-	seenIcon       = symbolic.MailOpen
-	todayIcon      = symbolic.Clock
-	weekIcon       = symbolic.Calendar
-	olderIcon      = symbolic.History
-	filteringClass = "filtering"
 )
 
 type period uint8
@@ -77,113 +68,127 @@ func (f listFilter) at(now time.Time) mailapi.Filter {
 	return out
 }
 
+// filterChoice is something the list can be narrowed to, or for the first of a
+// kind, not narrowed.
 type filterChoice struct {
-	name, icon string
-	holds      func(f listFilter) bool
-	set        func(f listFilter, on bool) listFilter
+	name  string
+	holds func(f listFilter) bool
+	pick  func(f listFilter) listFilter
 }
 
-func readChoice(name, icon string, state mailapi.ReadState) filterChoice {
+func readChoice(name string, state mailapi.ReadState) filterChoice {
 	return filterChoice{
-		name: name, icon: icon,
+		name:  name,
 		holds: func(f listFilter) bool { return f.Read == readFilter(state) },
-		set: func(f listFilter, on bool) listFilter {
-			f.Read = readFilter(mailapi.ReadAny)
-			if on {
-				f.Read = readFilter(state)
-			}
-			return f
-		},
+		pick:  func(f listFilter) listFilter { f.Read = readFilter(state); return f },
 	}
 }
 
-func periodChoice(name, icon string, p period) filterChoice {
+func periodChoice(name string, p period) filterChoice {
 	return filterChoice{
-		name: name, icon: icon,
+		name:  name,
 		holds: func(f listFilter) bool { return f.Period == p },
-		set: func(f listFilter, on bool) listFilter {
-			f.Period = anyTime
-			if on {
-				f.Period = p
-			}
-			return f
-		},
+		pick:  func(f listFilter) listFilter { f.Period = p; return f },
 	}
 }
 
-var filterGroups = [][]filterChoice{
-	{readChoice("mail-filter-unread", unreadIcon, mailapi.ReadUnread), readChoice("mail-filter-read", seenIcon, mailapi.ReadSeen)},
-	{
-		{"mail-filter-flagged", flagIcon, func(f listFilter) bool { return f.Flagged }, func(f listFilter, on bool) listFilter { f.Flagged = on; return f }},
-		{"mail-filter-attachments", attachIcon, func(f listFilter) bool { return f.Attachments }, func(f listFilter, on bool) listFilter { f.Attachments = on; return f }},
-	},
-	{periodChoice("mail-filter-today", todayIcon, today), periodChoice("mail-filter-week", weekIcon, lastWeek), periodChoice("mail-filter-older", olderIcon, older)},
+// filterGroup are choices of one kind: one of them holds, or each by itself.
+type filterGroup struct {
+	name    string
+	kind    widget.ItemKind
+	choices []filterChoice
 }
 
-var filterChoices = slices.Concat(filterGroups...)
-
-type filterBar struct {
-	root    *widget.Box
-	toggles []*widget.ToggleButton
-	clear   *widget.Button
-	cur     listFilter
-	changed func(f listFilter)
+var filterGroups = []filterGroup{
+	{"read", widget.ItemRadio, []filterChoice{
+		readChoice("mail-filter-all", mailapi.ReadAny), readChoice("mail-filter-unread", mailapi.ReadUnread), readChoice("mail-filter-read", mailapi.ReadSeen),
+	}},
+	{"with", widget.ItemCheck, []filterChoice{
+		{"mail-filter-flagged", func(f listFilter) bool { return f.Flagged }, func(f listFilter) listFilter { f.Flagged = !f.Flagged; return f }},
+		{"mail-filter-attachments", func(f listFilter) bool { return f.Attachments }, func(f listFilter) listFilter { f.Attachments = !f.Attachments; return f }},
+	}},
+	{"period", widget.ItemRadio, []filterChoice{
+		periodChoice("mail-filter-any-time", anyTime), periodChoice("mail-filter-today", today), periodChoice("mail-filter-week", lastWeek), periodChoice("mail-filter-older", older),
+	}},
 }
 
-func newFilterBar(c *Client, cur listFilter, changed func(f listFilter)) *filterBar {
-	cfg := c.cfg
-	b := &filterBar{cur: cur, changed: changed, toggles: make([]*widget.ToggleButton, 0, len(filterChoices))}
-	flow := widget.NewWrapBox(cfg.Space(tokens.SpaceSM), cfg.Space(tokens.Space2XS), widget.JustifyStart)
-	b.root = widget.NewBox(widget.Column, 0, 0)
-	b.root.AddClass("mail-filters")
-	b.root.SetAccessibleName(locale.T().Get("mail-filters"))
-	b.root.SetPadding(render.Insets{Left: cfg.Space(tokens.SpaceSM), Right: cfg.Space(tokens.SpaceSM), Bottom: cfg.Space(tokens.SpaceXS)})
-	b.root.Append(flow, false)
+// words are what f narrows the list to, none for nothing.
+func (f listFilter) words() []string {
+	var out []string
 	for _, g := range filterGroups {
-		group := widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
-		group.AddClass("mail-filter-group")
-		for _, ch := range g {
-			t := b.toggle(cfg, ch)
-			b.toggles = append(b.toggles, t)
-			group.AppendAligned(t, false, widget.AlignCenter)
-		}
-		flow.Append(group)
-	}
-	b.clear = c.actionButton(clearAction)
-	flow.Append(b.clear)
-	b.show()
-	return b
-}
-
-func (b *filterBar) toggle(cfg Config, ch filterChoice) *widget.ToggleButton {
-	t := widget.NewToggleButton(cfg.Icon(ch.icon), 0, 0)
-	t.AddClass(css.Ghost, css.Icon, css.Small, "mail-filter")
-	name := locale.T().Get(ch.name)
-	t.SetTooltip(name)
-	t.SetAccessibleName(name)
-	t.SetActive(ch.holds(b.cur))
-	t.OnToggled = func(on bool) {
-		if on != ch.holds(b.cur) {
-			b.set(ch.set(b.cur, on))
+		for _, ch := range g.choices {
+			if ch.holds(f) && !ch.holds(listFilter{}) {
+				out = append(out, locale.T().Get(ch.name))
+			}
 		}
 	}
-	return t
+	return out
 }
 
-func (b *filterBar) set(f listFilter) {
-	b.cur = f
-	b.show()
-	b.changed(f)
+// narrowing is what the list shows and how, and the menu that changes it.
+type narrowing struct {
+	m      *messageList
+	cur    listFilter
+	button *widget.Button
+	// line says what is on where that is not the usual, and clear ends it.
+	line  *widget.Box
+	says  *widget.Label
+	clear *widget.Button
 }
 
-func (b *filterBar) show() {
-	for i, ch := range filterChoices {
-		b.toggles[i].SetActive(ch.holds(b.cur))
+func newNarrowing(m *messageList, cur listFilter) *narrowing {
+	cfg, t := m.c.cfg, locale.T()
+	n := &narrowing{m: m, cur: cur}
+	content := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	content.AppendAligned(widget.NewLabel(cfg.Face(styling.Body), t.Get("mail-filter"), 0), false, widget.AlignCenter)
+	content.AppendAligned(cfg.Icon(symbolic.ChevronDown), false, widget.AlignCenter)
+	n.button = quietButton(content, filterAction.Tooltip(t), n.open)
+	n.button.AddClass("mail-filter")
+	n.says = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
+	n.says.AddClass(css.Caption, "mail-filter-words")
+	n.says.SetEllipsize(widget.EllipsizeEnd)
+	n.clear = quietButton(widget.NewLabel(cfg.Face(styling.Caption), clearAction.Title(t), 0), clearAction.Tooltip(t), func() { n.set(listFilter{}) })
+	n.line = m.c.strip("mail-filter-line", n.says, n.clear)
+	return n
+}
+
+// menu has every choice, those that hold checked.
+func (n *narrowing) menu() []widget.MenuItem {
+	t := locale.T()
+	var items []widget.MenuItem
+	for _, g := range filterGroups {
+		for _, ch := range g.choices {
+			items = append(items, widget.MenuItem{Label: t.Get(ch.name), Kind: g.kind, Group: g.name, Checked: ch.holds(n.cur), OnClick: func() { n.set(ch.pick(n.cur)) }})
+		}
+		items = append(items, widget.MenuSeparator())
 	}
-	b.clear.SetVisible(b.cur.on())
-	if b.cur.on() {
-		b.root.AddClass(filteringClass)
-	} else {
-		b.root.RemoveClass(filteringClass)
+	return append(items,
+		widget.MenuItem{Label: t.Get("mail-view-threaded"), Kind: widget.ItemCheck, Checked: n.m.view == Threaded, Accel: viewKeys[0].Label(), OnClick: n.m.flip},
+		widget.MenuSeparator(),
+		widget.MenuItem{Label: clearAction.Title(t), Disabled: !n.cur.on(), OnClick: func() { n.set(listFilter{}) }},
+	)
+}
+
+func (n *narrowing) open() { n.m.c.openMenu(n.button, n.menu()) }
+
+func (n *narrowing) set(f listFilter) {
+	if f == n.cur {
+		return
 	}
+	n.cur = f
+	n.m.c.remembered.Change(func(r *Remembered) { r.Filter = f })
+	n.tell()
+	n.m.reload()
+}
+
+// tell says in words what is on.
+func (n *narrowing) tell() {
+	words := n.cur.words()
+	if n.m.view == Flat {
+		words = append(words, locale.T().Get("mail-view-flat-on"))
+	}
+	n.says.SetText(strings.Join(words, " · "))
+	n.line.SetVisible(len(words) > 0)
+	n.clear.SetVisible(n.cur.on())
+	n.button.SetClass("filtering", n.cur.on())
 }

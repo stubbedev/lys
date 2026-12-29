@@ -3,30 +3,44 @@ window.mail-client {
   color: var(--fg-default);
 }
 
-.mail-sidebar {
-  background-color: var(--bg-surface-elevated);
+.mail-sidebar .places > row:selected,
+.mail-messages > row:selected {
+  box-shadow: inset 3px 0 0 0 var(--chosen-mark);
 }
 
-
-.mail-unread-count {
+.mail-account-fold,
+.mail-account-trouble {
   color: var(--fg-muted);
 }
 
 .mail-account-state {
   color: var(--fg-muted);
+  margin: 0 var(--space-xs);
 }
 
-.mail-account-state.failed,
-.mail-account-state.sign-in {
+.mail-account-trouble {
+  justify-content: flex-start;
+  padding: var(--space-2xs) var(--space-sm);
   color: var(--status-error);
+  font-weight: var(--weight-normal);
 }
 
 .mail-account-reason {
-  color: var(--status-error);
+  padding: 0 var(--space-sm) var(--space-xs);
 }
 
-.mail-toolbar {
-  border-bottom: 1px solid var(--border-default);
+.mail-filter {
+  font-weight: var(--weight-normal);
+}
+
+.mail-filter.filtering {
+  background-color: var(--accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--chosen-mark);
+}
+
+.mail-message button {
+  min-height: 0;
+  padding: var(--space-xs);
 }
 
 .mail-message.unread .mail-sender,
@@ -101,8 +115,7 @@ window.mail-client {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.mail-compose-tool:checked,
-.mail-filter:checked {
+.mail-compose-tool:checked {
   background-color: var(--accent-subtle);
   color: var(--accent);
 }
@@ -117,14 +130,4 @@ window.mail-client {
 
 .mail-compose-reveal {
   color: var(--fg-muted);
-}
-
-.mail-sidebar-overlay {
-  border-right: 1px solid var(--border-default);
-  box-shadow: var(--shadow);
-}
-
-.mail-sidebar-scrim {
-  background-color: var(--scrim);
-  opacity: 0.5;
 }

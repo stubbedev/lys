@@ -72,7 +72,7 @@ func TestALongInboxFetchesOnlyThePagesItsViewReaches(t *testing.T) {
 	if got := len(f.called("Page")); got != 1 {
 		t.Fatalf("showing the top of a %d-message inbox fetched %d pages, want 1", longInbox, got)
 	}
-	hs.do(func() { hs.c.messages.list.Select(pageSize - 1) })
+	hs.do(func() { hs.c.messages.choose(pageSize - 1) })
 	hs.do(hs.layout)
 	hs.do(hs.layout)
 	if got := len(f.called("Page")); got != 2 {
