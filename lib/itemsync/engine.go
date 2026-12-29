@@ -54,6 +54,9 @@ type Engine struct {
 	sense   sense
 	syncing chan struct{}
 	kicked  chan struct{}
+	// marked are the items whose mark is to be taken off. A sync alone uses
+	// them.
+	marked map[Ref]bool
 }
 
 // New makes an engine.
@@ -61,7 +64,7 @@ func New(cfg Config) (*Engine, error) {
 	if err := cfg.Retry.Check(); err != nil {
 		return nil, fmt.Errorf("sync: %w", err)
 	}
-	return &Engine{cfg: cfg, sense: senseOf(cfg.Rules, cfg.Remote), syncing: make(chan struct{}, 1), kicked: make(chan struct{}, 1)}, nil
+	return &Engine{cfg: cfg, sense: senseOf(cfg.Rules, cfg.Remote), syncing: make(chan struct{}, 1), kicked: make(chan struct{}, 1), marked: map[Ref]bool{}}, nil
 }
 
 // fresh implements the type fresh.
@@ -145,7 +148,10 @@ func (e *Engine) Sync(ctx context.Context) error {
 	if err := e.pull(ctx); err != nil {
 		return fmt.Errorf("read what changed on the server: %w", err)
 	}
-	return e.push(ctx)
+	if err := e.push(ctx); err != nil {
+		return err
+	}
+	return e.unmark(ctx)
 }
 
 // Edits are the records with a change that the server has not confirmed,
@@ -274,6 +280,9 @@ func (e *Engine) settle(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("look for an item sent before: %w", err)
 		}
+		if item != nil {
+			e.note(item.Ref, item.Marked)
+		}
 		if _, err := e.one(ctx, r.ID, func(r Record) result {
 			if item == nil {
 				return keep(r.unsent())
@@ -395,6 +404,9 @@ func (e *Engine) receive(ctx context.Context, ch Changes, all bool) error {
 		if err := e.store(ctx, items); err != nil {
 			return err
 		}
+	}
+	for _, c := range ch.Changed {
+		e.note(c.Ref, c.Marked)
 	}
 	return e.remove(ctx, ch.Removed)
 }
@@ -524,6 +536,7 @@ func (e *Engine) send(ctx context.Context, id ID) (copies []ID, err error) {
 		case err == nil && item == nil:
 			after = func(r Record) result { return gone(r, e.fresh) }
 		case err == nil:
+			e.note(item.Ref, item.Marked)
 			after = func(r Record) result { return stored(r, *item, e.sense, e.fresh) }
 		case errors.Is(err, ErrRefused):
 			after = func(r Record) result { return keep(r.refused(err)) }
@@ -591,9 +604,9 @@ func (e *Engine) request(ctx context.Context, r Record) (*Item, error) {
 	case r.Base == nil:
 		item, err = e.cfg.Remote.Create(ctx, r.Name, *content)
 	case content == nil:
-		return nil, e.cfg.Remote.Delete(ctx, Stamp{Ref: r.Ref, ETag: r.Base.ETag})
+		return nil, e.cfg.Remote.Delete(ctx, r.stamp())
 	default:
-		item, err = e.cfg.Remote.Replace(ctx, Stamp{Ref: r.Ref, ETag: r.Base.ETag}, *content)
+		item, err = e.cfg.Remote.Replace(ctx, r.stamp(), *content)
 	}
 	if err != nil {
 		return nil, err

@@ -266,8 +266,14 @@ func TestATaskSaysTheSameOnBothSides(t *testing.T) {
 // engine syncs the list of r, whose todos are kept in store.
 func engine(t *testing.T, r itemsync.Remote, store itemsync.Store) *itemsync.Engine {
 	t.Helper()
+	return engineOf(t, "id", r, store)
+}
+
+// engineOf is an engine whose IDs begin with prefix.
+func engineOf(t *testing.T, prefix string, r itemsync.Remote, store itemsync.Store) *itemsync.Engine {
+	t.Helper()
 	e, err := itemsync.New(itemsync.Config{
-		Remote: r, Store: store, Rules: ical.Rules{}, Events: itemsynctest.Quiet{}, NewID: itemsynctest.Counter("id"), Now: always, After: time.After, Retry: itemsynctest.Retry(),
+		Remote: r, Store: store, Rules: ical.Rules{}, Events: itemsynctest.Quiet{}, NewID: itemsynctest.Counter(prefix), Now: always, After: time.After, Retry: itemsynctest.Retry(),
 	})
 	if err != nil {
 		t.Fatal(err)

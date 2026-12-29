@@ -124,7 +124,9 @@ remote := client.Remote(lists[0].ID)
 - Google has no sync token. Changes are read by the time they were made at, and
   everything is looked through once a day, for deletions Google forgot.
 - Google has no place for the name a task was made under, by which it is found
-  after a lost answer. The notes end in characters that show nothing and tell it.
+  after a lost answer. The notes end in characters that show nothing and tell it,
+  until the task is recorded here: the next change takes them away, or else a
+  request of its own in the same sync, 50 tasks at a time.
 - Google does not promise to heed `If-Match`. The version is compared before each
   change, so one made by another client in that moment is lost.
 

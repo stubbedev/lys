@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -210,7 +211,7 @@ func readDue(e *ical.Entry, t task) error {
 	return nil
 }
 
-// Remote is a task list. It implements itemsync.Partial.
+// Remote is a task list. It implements itemsync.Partial and itemsync.Marking.
 type Remote struct {
 	restsync.Items
 
@@ -225,6 +226,14 @@ func (c *Client) Remote(list string) *Remote {
 		Gone: func(value json.RawMessage) bool {
 			t, err := parseTask(value)
 			return err == nil && t.Deleted
+		},
+		Marked: func(value json.RawMessage) bool {
+			t, err := parseTask(value)
+			if err != nil {
+				return false
+			}
+			_, markers := parted(t.Notes)
+			return len(markers) > 0
 		},
 		Shape: resttodo.New(product, c.cfg.Reader, func(t task) ical.Entry {
 			return ical.Entry{UID: t.ID, Stamp: t.Updated, Modified: t.Updated}
@@ -277,7 +286,7 @@ func (r *Remote) Changes(ctx context.Context, since itemsync.Token) (itemsync.Ch
 			return err
 		}
 		item, err := r.Item(held)
-		out.Changed = append(out.Changed, itemsync.Change{Ref: item.Ref, ETag: item.ETag, Content: &item.Content})
+		out.Changed = append(out.Changed, itemsync.Change{Ref: item.Ref, ETag: item.ETag, Content: &item.Content, Marked: item.Marked})
 		return err
 	})
 	out.Next = last.Token()
@@ -310,7 +319,7 @@ func (r *Remote) Create(ctx context.Context, name itemsync.Name, c itemsync.Cont
 	if err != nil {
 		return itemsync.Item{}, err
 	}
-	mark(props, marker(name))
+	props[fieldNotes] = fmt.Sprint(props[fieldNotes], marker(name))
 	made, err := r.Make(ctx, props)
 	if err != nil {
 		return itemsync.Item{}, err
@@ -318,12 +327,53 @@ func (r *Remote) Create(ctx context.Context, name itemsync.Name, c itemsync.Cont
 	return r.Kept(made, c)
 }
 
-// mark puts a marker behind the notes of props.
-func mark(props restsync.Props, marker string) {
-	props[fieldNotes] = fmt.Sprint(props[fieldNotes], marker)
+// abandoned is how long after the last change of a task the marker of another
+// client is taken to be left over. One that made the task without hearing of
+// it looks for the marker until then.
+const abandoned = 30 * 24 * time.Hour
+
+// awaited are the markers of t that another client than the one that made it
+// under name may still look for.
+func (r *Remote) awaited(t task, name itemsync.Name) string {
+	if r.client.cfg.Now().Sub(t.Updated) > abandoned {
+		return ""
+	}
+	_, markers := parted(t.Notes)
+	own := marker(name)
+	return strings.Join(slices.DeleteFunc(markers, func(m string) bool { return m == own }), "")
 }
 
-// Replace implements itemsync.Remote. Notes that change keep their marker.
+// Unmark implements itemsync.Marking.
+func (r *Remote) Unmark(ctx context.Context, at itemsync.Stamp) (itemsync.Item, error) {
+	held, err := r.Held(ctx, at)
+	if err != nil {
+		return itemsync.Item{}, err
+	}
+	now, err := r.write(ctx, held, at.Name, restsync.Props{})
+	if err != nil {
+		return itemsync.Item{}, err
+	}
+	return r.Item(now)
+}
+
+// write gives the task held props, and takes off its markers but for those
+// that are awaited.
+func (r *Remote) write(ctx context.Context, held restsync.Resource, name itemsync.Name, props restsync.Props) (restsync.Resource, error) {
+	t, err := parseTask(held.JSON)
+	if err != nil {
+		return restsync.Resource{}, err
+	}
+	text, _ := parted(t.Notes)
+	if changed, ok := props[fieldNotes]; ok {
+		text = fmt.Sprint(changed)
+	}
+	if notes := text + r.awaited(t, name); notes != t.Notes {
+		props[fieldNotes] = notes
+	}
+	return r.Patch(ctx, held, props)
+}
+
+// Replace implements itemsync.Remote.
 func (r *Remote) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
 	held, err := r.Held(ctx, at)
 	if err != nil {
@@ -333,15 +383,7 @@ func (r *Remote) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Cont
 	if err != nil {
 		return itemsync.Item{}, err
 	}
-	if _, ok := props[fieldNotes]; ok {
-		t, err := parseTask(held.JSON)
-		if err != nil {
-			return itemsync.Item{}, err
-		}
-		_, markers := parted(t.Notes)
-		mark(props, markers)
-	}
-	now, err := r.Patch(ctx, held, props)
+	now, err := r.write(ctx, held, at.Name, props)
 	if err != nil {
 		return itemsync.Item{}, err
 	}

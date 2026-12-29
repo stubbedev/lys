@@ -53,12 +53,16 @@ type Revision struct {
 type Item struct {
 	Ref Ref
 	Revision
+	// Marked is an item that still has the mark of a Marking Remote.
+	Marked bool
 }
 
 // Stamp is the version an item on the server is at.
 type Stamp struct {
 	Ref  Ref
 	ETag ETag
+	// Name is what the item was made under, if it was made here.
+	Name Name
 }
 
 // Change is an item that a server says is new or changed.
@@ -67,6 +71,8 @@ type Change struct {
 	// Content is what it now holds, nil for a server that has to be asked
 	// for it.
 	Content *Content
+	// Marked is as Item has it.
+	Marked bool
 }
 
 // Changes are what changed on a server since a Token.
@@ -139,6 +145,18 @@ type Partial interface {
 	// The server is owed the item where got had it become something else
 	// that the server does not know of, such as the next time of a todo.
 	Whole(kept, got Content) (whole Content, owed bool)
+}
+
+// Marking is a Remote that leaves a mark on an item it makes, by which Find
+// knows it. The mark is there until the engine has the item recorded with its
+// Ref: whatever stops the engine before leaves a mark, and never an item that
+// is made twice. A Remote made around one has to be Marking as well.
+type Marking interface {
+	Remote
+	// Unmark takes the mark off the item at the version at names, with the
+	// errors of Replace, and gives what the server then holds. Replace takes it
+	// off as well. A mark that another client may still look for stays.
+	Unmark(ctx context.Context, at Stamp) (Item, error)
 }
 
 // Store keeps the records of one collection.

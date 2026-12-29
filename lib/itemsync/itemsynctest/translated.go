@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/itemsync/remote"
 )
 
 // Translated is a Remote of items that are not Fields, for a World to sync
@@ -63,6 +64,11 @@ func (t Translated) Create(ctx context.Context, name itemsync.Name, c itemsync.C
 // Replace implements itemsync.Remote.
 func (t Translated) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
 	return t.item(t.Remote.Replace(ctx, at, t.to(c)))
+}
+
+// Unmark implements itemsync.Marking.
+func (t Translated) Unmark(ctx context.Context, at itemsync.Stamp) (itemsync.Item, error) {
+	return t.item(remote.Unmark(ctx, t.Remote, at))
 }
 
 // Delete implements itemsync.Remote.

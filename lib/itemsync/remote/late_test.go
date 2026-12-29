@@ -17,6 +17,31 @@ func (lesser) Whole(kept, got itemsync.Content) (whole itemsync.Content, owed bo
 	return content(kept.Data + "+" + got.Data), true
 }
 
+// marker is a remote whose items have a mark.
+type marker struct{ remote.Local }
+
+func (marker) Unmark(_ context.Context, at itemsync.Stamp) (itemsync.Item, error) {
+	return itemsync.Item{Ref: at.Ref}, nil
+}
+
+func TestALateRemoteTakesMarksOffWhereTheOneItFindsLeavesThem(t *testing.T) {
+	missing := errors.New("no route")
+	for name, tt := range map[string]struct {
+		found     itemsync.Remote
+		err, want error
+	}{
+		"it leaves marks": {marker{}, nil, nil},
+		"it leaves none":  {remote.Local{}, nil, itemsync.ErrRefused},
+		"none is found":   {nil, missing, missing},
+	} {
+		l := remote.NewLate(func(context.Context) (itemsync.Remote, error) { return tt.found, tt.err })
+		got, err := l.Unmark(t.Context(), itemsync.Stamp{Ref: "a"})
+		if !errors.Is(err, tt.want) || (err == nil) != (got.Ref == "a") {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
 func TestALateRemoteHasPlaceForWhatTheOneItFindsHas(t *testing.T) {
 	for name, tt := range map[string]struct {
 		found itemsync.Remote

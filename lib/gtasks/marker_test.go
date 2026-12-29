@@ -1,6 +1,7 @@
 package gtasks
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestNotesWithoutTheirMarkers(t *testing.T) {
 		{"a" + markerEdge + "b" + one, "a" + markerEdge + "b", one},
 		{"a" + strings.TrimSuffix(one, markerEdge), "a" + strings.TrimSuffix(one, markerEdge), ""},
 	} {
-		if text, markers := parted(tc.notes); text != tc.text || markers != tc.markers {
+		if text, markers := parted(tc.notes); text != tc.text || strings.Join(markers, "") != tc.markers {
 			t.Errorf("%q: %q and %q, want %q and %q", tc.notes, text, markers, tc.text, tc.markers)
 		}
 	}
@@ -36,7 +37,7 @@ func FuzzAMarkerIsFoundInAnyNotes(f *testing.F) {
 			return
 		}
 		m := marker(itemsync.Name(name))
-		if again, markers := parted(text + m); again != text || markers != m {
+		if again, markers := parted(text + m); again != text || !slices.Equal(markers, []string{m}) {
 			t.Errorf("%q and %q of %q", again, markers, text+m)
 		}
 	})

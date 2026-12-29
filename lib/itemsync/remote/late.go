@@ -2,14 +2,15 @@ package remote
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/itemsync"
 )
 
 // Late is a collection whose remote is found each time it is asked, so that it
-// can be changed before there is one to be reached. It is itemsync.Partial, as
-// the remote it finds may be.
+// can be changed before there is one to be reached. It is itemsync.Partial
+// and itemsync.Marking, as the remote it finds may be.
 type Late struct {
 	find func(context.Context) (itemsync.Remote, error)
 
@@ -68,6 +69,21 @@ func (l *Late) Create(ctx context.Context, name itemsync.Name, c itemsync.Conten
 // Replace implements itemsync.Remote.
 func (l *Late) Replace(ctx context.Context, at itemsync.Stamp, c itemsync.Content) (itemsync.Item, error) {
 	return late(ctx, l, func(r itemsync.Remote) (itemsync.Item, error) { return r.Replace(ctx, at, c) })
+}
+
+// Unmark implements itemsync.Marking. Only the items of a remote that is one
+// have a mark.
+func (l *Late) Unmark(ctx context.Context, at itemsync.Stamp) (itemsync.Item, error) {
+	return late(ctx, l, func(r itemsync.Remote) (itemsync.Item, error) { return Unmark(ctx, r, at) })
+}
+
+// Unmark has r take the mark off an item, which a Remote that leaves none
+// refuses.
+func Unmark(ctx context.Context, r itemsync.Remote, at itemsync.Stamp) (itemsync.Item, error) {
+	if m, ok := r.(itemsync.Marking); ok {
+		return m.Unmark(ctx, at)
+	}
+	return itemsync.Item{}, fmt.Errorf("%w: the server has no marks", itemsync.ErrRefused)
 }
 
 // Delete implements itemsync.Remote.

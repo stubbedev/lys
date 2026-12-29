@@ -59,6 +59,9 @@ func (r Record) Shown() *Content {
 	return &r.Base.Content
 }
 
+// stamp is the version of an item that the server has.
+func (r Record) stamp() Stamp { return Stamp{Ref: r.Ref, ETag: r.Base.ETag, Name: r.Name} }
+
 // dueIn is how long to wait before e is sent. One that was not tried
 // waits for nothing, wherever the clock was set since.
 func (e Edit) dueIn(now time.Time) time.Duration {

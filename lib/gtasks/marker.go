@@ -10,8 +10,9 @@ import (
 // A task is found by the name it was made under when the answer to its
 // making is lost. Google has no property for that, no ID that a client may
 // choose and no way to make a request twice safely, so the notes end in a
-// marker: characters that take no room and show nothing. A task whose notes
-// another client replaced whole before it was found is made again.
+// marker until the task is recorded with its ID: characters that take no room
+// and show nothing. A task whose notes another client replaced whole before it
+// was found is made again.
 const (
 	markerEdge   = "\u2063"
 	markerDigits = "\u200b\u200c\u200d\u2060"
@@ -40,13 +41,13 @@ func marker(name itemsync.Name) string {
 }
 
 // parted is notes without the markers in it, and those.
-func parted(notes string) (text, markers string) {
-	var out, found strings.Builder
+func parted(notes string) (text string, markers []string) {
+	var out strings.Builder
 	for {
 		before, rest, ok := strings.Cut(notes, markerEdge)
 		out.WriteString(before)
 		if !ok {
-			return out.String(), found.String()
+			return out.String(), markers
 		}
 		inside, after, closed := strings.Cut(rest, markerEdge)
 		if !closed || strings.Trim(inside, markerDigits) != "" {
@@ -54,7 +55,7 @@ func parted(notes string) (text, markers string) {
 			notes = rest
 			continue
 		}
-		found.WriteString(markerEdge + inside + markerEdge)
+		markers = append(markers, markerEdge+inside+markerEdge)
 		notes = after
 	}
 }

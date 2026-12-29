@@ -132,6 +132,9 @@ type Items struct {
 	// Gone reports a resource that the server still answers with though it
 	// is deleted; nil for a server that has none.
 	Gone func(resource json.RawMessage) bool
+	// Marked reports a resource that has the mark of one that was made here;
+	// nil for a server whose resources need none.
+	Marked func(resource json.RawMessage) bool
 }
 
 // Request is a request for u with the header of the items.
@@ -175,7 +178,7 @@ func (i Items) Item(r Resource) (itemsync.Item, error) {
 	if err != nil {
 		return itemsync.Item{}, fmt.Errorf("read the item %s: %w", r.Ref, err)
 	}
-	return itemsync.Item{Ref: r.Ref, ETag: r.ETag, Content: c}, nil
+	return itemsync.Item{Ref: r.Ref, ETag: r.ETag, Content: c, Marked: i.Marked != nil && i.Marked(r.JSON)}, nil
 }
 
 // send sends a request that is answered with a resource.
