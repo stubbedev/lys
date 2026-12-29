@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -118,13 +119,18 @@ func SchemeType(scheme string) string { return "x-scheme-handler/" + strings.ToL
 
 // mimeType is t's mimetype: x-scheme-handler/<scheme> for a URI, with a "+" and
 // its kind for a link to something in an app of lys, which each app opens its
-// own of, and the file's type for a path.
+// own of, and the file's type for a path. A lys: link to nothing is an error:
+// what opens those by their scheme alone asks here.
 func (r Resolver) mimeType(t Target) (string, error) {
 	if t.path == "" {
-		if a, err := link.Parse(t.uri); err == nil {
-			return SchemeType(t.scheme + "+" + string(a.Kind)), nil
+		if t.scheme+":" != urischeme.Lys {
+			return SchemeType(t.scheme), nil
 		}
-		return SchemeType(t.scheme), nil
+		a, err := link.Parse(t.uri)
+		if err != nil {
+			return "", err
+		}
+		return SchemeType(t.scheme + "+" + string(a.Kind)), nil
 	}
 	return r.mime.TypeOfFile(t.path)
 }

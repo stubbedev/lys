@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=lys Link
+Comment=Opens a lys: link with the app it leads to
+Exec=lysctl file open %u
+Icon=insert-link
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+MimeType=x-scheme-handler/lys;
+Categories=Utility;

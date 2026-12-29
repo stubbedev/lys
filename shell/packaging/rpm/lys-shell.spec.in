@@ -67,6 +67,8 @@ install -m 0644 dev.stubbe.lys.vpn-sso-callback.desktop %{buildroot}%{_datadir}/
 desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.vpn-sso-callback.desktop
 install -m 0644 dev.stubbe.lys.launcher-link.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
+install -m 0644 dev.stubbe.lys.link.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.link.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.link.desktop
 
 install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
 
@@ -92,6 +94,7 @@ install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/ico
 %{_datadir}/dbus-1/services/dev.stubbe.lys.*.service
 %{_datadir}/applications/dev.stubbe.lys.vpn-sso-callback.desktop
 %{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
+%{_datadir}/applications/dev.stubbe.lys.link.desktop
 %{_datadir}/icons/hicolor/scalable/actions/*.svg
 
 %changelog

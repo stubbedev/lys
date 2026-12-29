@@ -9,8 +9,10 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/formercommand"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -106,9 +108,10 @@ func TestLysctlTakesEveryDefaultCommandOfTheShell(t *testing.T) {
 }
 
 func TestTheLinkHandlersHandLysctlTheirLinks(t *testing.T) {
-	for scheme, entry := range map[string]string{
-		rowid.Scheme:               "dev.stubbe.lys.launcher-link.desktop",
-		openconnect.CallbackScheme: "dev.stubbe.lys.vpn-sso-callback.desktop",
+	for uri, entry := range map[string]string{
+		rowid.Scheme + "://run/apps/app:x":                 "dev.stubbe.lys.launcher-link.desktop",
+		openconnect.CallbackScheme + "://run/apps/app:x":   "dev.stubbe.lys.vpn-sso-callback.desktop",
+		link.Address{Kind: link.Note, ID: "a.md"}.String(): "dev.stubbe.lys.link.desktop",
 	} {
 		file, err := desktopentry.LoadKeyFile("../../../shell/resources/"+entry, nil)
 		if err != nil {
@@ -116,10 +119,11 @@ func TestTheLinkHandlersHandLysctlTheirLinks(t *testing.T) {
 		}
 		line, _ := file.String(desktopentry.DesktopGroup, "Exec")
 		words, ok := strings.CutSuffix(line, " %u")
-		if err := Check(words + " " + scheme + "://run/apps/app:x"); err != nil || !ok {
+		if err := Check(words + " " + uri); err != nil || !ok {
 			t.Errorf("%s: Exec=%s: %v, want it to take the link", entry, line, err)
 		}
-		if mime, _ := file.String(desktopentry.DesktopGroup, "MimeType"); mime != "x-scheme-handler/"+scheme+";" {
+		scheme, _, _ := strings.Cut(uri, ":")
+		if mime, _ := file.String(desktopentry.DesktopGroup, "MimeType"); mime != opener.SchemeType(scheme)+";" {
 			t.Errorf("%s: MimeType=%s, want the scheme %s", entry, mime, scheme)
 		}
 	}

@@ -179,7 +179,7 @@ func TestNoHandlerNamesTheTargetAndItsType(t *testing.T) {
 	for target, mimeType := range map[string]string{
 		"gopher://example.com": "x-scheme-handler/gopher",
 		"lys:event/1":          "x-scheme-handler/lys+event",
-		"lys:":                 "x-scheme-handler/lys",
+		"lys:":                 "",
 		"/nonexistent-dir":     "",
 	} {
 		tgt, err := ParseTarget(target)
@@ -190,7 +190,7 @@ func TestNoHandlerNamesTheTargetAndItsType(t *testing.T) {
 		var none *NoHandlerError
 		if mimeType == "" {
 			if err == nil || errors.As(err, &none) || !strings.Contains(err.Error(), target) {
-				t.Errorf("a missing file = %v, want the stat error naming it", err)
+				t.Errorf("what leads nowhere = %v, want an error naming it", err)
 			}
 			continue
 		}

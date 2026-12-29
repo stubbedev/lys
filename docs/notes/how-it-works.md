@@ -36,7 +36,9 @@ capitals or not. Moving a note changes no other file.
 
 `lys:note/` and the path is the address for other programs. Its media type is
 `x-scheme-handler/lys+note`, which the window's desktop file declares: other apps
-of lys can so open links to things of their own.
+of lys can so open links to things of their own. A program outside of lys asks for
+whatever opens `lys:` links; `dev.stubbe.lys.link.desktop` of lys-shell answers with
+`lysctl file open`, which hands the link on to the app of its kind.
 
 ## Two edits at once
 
