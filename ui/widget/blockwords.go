@@ -36,39 +36,53 @@ const (
 	BlockWordAlignLeft
 	BlockWordAlignCenter
 	BlockWordAlignRight
+	BlockWordAddBelow
+	BlockWordGrip
+	BlockWordDuplicate
+	BlockWordCopyBlockLink
+	BlockWordMoveUp
+	BlockWordMoveDown
+	BlockWordDelete
 	blockWords
 )
 
 var blockWordKeys = [blockWords]string{
-	BlockWordText:         "Text",
-	BlockWordHeading1:     "Heading 1",
-	BlockWordHeading2:     "Heading 2",
-	BlockWordHeading3:     "Heading 3",
-	BlockWordBullets:      "Bulleted List",
-	BlockWordNumbers:      "Numbered List",
-	BlockWordTasks:        "Checklist",
-	BlockWordQuote:        "Quote",
-	BlockWordCode:         "Code",
-	BlockWordTable:        "Table",
-	BlockWordRule:         "Divider",
-	BlockWordBold:         "Bold",
-	BlockWordItalic:       "Italic",
-	BlockWordStrike:       "Strikethrough",
-	BlockWordMonospace:    "Monospaced",
-	BlockWordLink:         "Link",
-	BlockWordFormat:       "Format",
-	BlockWordTurnInto:     "Turn Into",
-	BlockWordOpenLink:     "Open Link",
-	BlockWordCopyMarkdown: "Copy as Markdown",
-	BlockWordLanguage:     "Language",
-	BlockWordPlainText:    "Plain Text",
-	BlockWordRowBelow:     "Insert Row Below",
-	BlockWordColumnAfter:  "Insert Column After",
-	BlockWordDeleteRow:    "Delete Row",
-	BlockWordDeleteColumn: "Delete Column",
-	BlockWordAlignLeft:    "Align Left",
-	BlockWordAlignCenter:  "Align Center",
-	BlockWordAlignRight:   "Align Right",
+	BlockWordText:          "Text",
+	BlockWordHeading1:      "Heading 1",
+	BlockWordHeading2:      "Heading 2",
+	BlockWordHeading3:      "Heading 3",
+	BlockWordBullets:       "Bulleted List",
+	BlockWordNumbers:       "Numbered List",
+	BlockWordTasks:         "Checklist",
+	BlockWordQuote:         "Quote",
+	BlockWordCode:          "Code",
+	BlockWordTable:         "Table",
+	BlockWordRule:          "Divider",
+	BlockWordBold:          "Bold",
+	BlockWordItalic:        "Italic",
+	BlockWordStrike:        "Strikethrough",
+	BlockWordMonospace:     "Monospaced",
+	BlockWordLink:          "Link",
+	BlockWordFormat:        "Format",
+	BlockWordTurnInto:      "Turn Into",
+	BlockWordOpenLink:      "Open Link",
+	BlockWordCopyMarkdown:  "Copy as Markdown",
+	BlockWordLanguage:      "Language",
+	BlockWordPlainText:     "Plain Text",
+	BlockWordRowBelow:      "Insert Row Below",
+	BlockWordColumnAfter:   "Insert Column After",
+	BlockWordDeleteRow:     "Delete Row",
+	BlockWordDeleteColumn:  "Delete Column",
+	BlockWordAlignLeft:     "Align Left",
+	BlockWordAlignCenter:   "Align Center",
+	BlockWordAlignRight:    "Align Right",
+	BlockWordAddBelow:      "Add Below",
+	BlockWordGrip:          "Drag to Move, Click for Menu",
+	BlockWordDuplicate:     "Duplicate",
+	BlockWordCopyBlockLink: "Copy Link to Block",
+	BlockWordMoveUp:        "Move Up",
+	BlockWordMoveDown:      "Move Down",
+	BlockWordDelete:        "Delete",
 }
 
 // String is the word in the toolkit's own language (Tr).

@@ -35,6 +35,9 @@ func (e *BlockEditor) HoldMods(mods Mods) { e.held = mods }
 // a press on a picture or a rule selects it, and one on a link with Ctrl held
 // opens it.
 func (e *BlockEditor) PressAt(p Point) {
+	if e.pressHandle(p) {
+		return
+	}
 	at := e.posAt(p)
 	if e.held&ModCtrl != 0 && e.openLinkAt(at) {
 		return
@@ -60,7 +63,13 @@ func (e *BlockEditor) openLinkAt(at richtext.Pos) bool {
 }
 
 // PressEnd implements PressEnder: the bar opens over what the press selected.
-func (e *BlockEditor) PressEnd() { e.openBar() }
+func (e *BlockEditor) PressEnd() {
+	if e.handles.pressed != noHandle {
+		e.releaseHandle()
+		return
+	}
+	e.openBar()
+}
 
 // CaretTo puts the caret at the place nearest p, nothing selected.
 func (e *BlockEditor) CaretTo(p Point) {
@@ -77,6 +86,10 @@ func (e *BlockEditor) selectObject(i int) {
 
 // DragMove implements DragMover: the selection runs to the pointer.
 func (e *BlockEditor) DragMove(p Point) {
+	if e.handles.pressed != noHandle {
+		e.dragHandle(p)
+		return
+	}
 	e.hasPref = false
 	e.moveTo(e.posAt(p), e.anchor)
 }
@@ -84,6 +97,9 @@ func (e *BlockEditor) DragMove(p Point) {
 // DoubleClickAt implements DoubleClicker: the word under the pointer is
 // selected.
 func (e *BlockEditor) DoubleClickAt(p Point) {
+	if e.handles.pressed != noHandle {
+		return
+	}
 	at := e.posAt(p)
 	if len(e.runes(at.Block)) == 0 {
 		e.moveTo(at, at)
@@ -116,7 +132,7 @@ func (e *BlockEditor) toggleDone(p *blockPlace) {
 // step of the history, as a text area's do. In an editor of Markdown a rune
 // that completes some formats it, as a step of its own.
 func (e *BlockEditor) InsertRune(r rune) {
-	if !e.editable() {
+	if !e.editable() || e.whole {
 		return
 	}
 	e.clearPreedit()
@@ -262,7 +278,7 @@ func (e *BlockEditor) TakeKey(sym xkb.Keysym, mods Mods) bool {
 		return false
 	}
 	mods, folded := accelHeld(mods), AccelKeysym(sym)
-	if mods == 0 && e.offerKey(sym) {
+	if mods == 0 && e.offerKey(sym) || e.pickedKey(sym, mods) {
 		return true
 	}
 	for _, c := range markChords {
@@ -370,6 +386,10 @@ func (e *BlockEditor) enter(start, end richtext.Pos) {
 		}
 		d, p := e.doc.Below(start.Block)
 		e.edit(d, p)
+		return
+	}
+	if at, ok := e.underTitle(start); ok && start == end {
+		e.moveTo(at, at)
 		return
 	}
 	if start == end && e.markdown {

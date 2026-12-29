@@ -1,0 +1,59 @@
+<?lys-format 4?>
+<svg width='16' height='16'
+     xmlns:gpa='https://www.gtk.org/grappa'
+     gpa:version='1'>
+  <metadata>
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>
+      <path d='M6.67 1.34C7.27 1.88 7.49 2.73 7.22 3.49' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M9.69 5.90C9.69 5.37 9.93 4.84 10.86 4.84C11.61 4.84 12.09 4.49 12.09 3.71C12.10 1.97 13.73 1.33 14.67 1.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M10.00 1.33L10.01 1.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M14.00 10.67L14.01 10.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M14.67 7.84C14.27 7.49 13.75 7.31 13.22 7.34C12.69 7.37 12.19 7.61 11.84 8.01' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M14.67 4.67L14.67 4.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M2.55 10.55L5.42 13.42' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M3.64 7.64L8.31 12.31' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M4.00 2.00L4.01 2.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M4.39 5.64C4.49 5.46 4.67 5.33 4.88 5.29C5.09 5.26 5.30 5.33 5.45 5.48L10.51 10.45C10.68 10.61 10.75 10.84 10.70 11.06C10.65 11.28 10.50 11.46 10.29 11.54L2.20 14.66C1.95 14.76 1.68 14.70 1.49 14.52C1.30 14.33 1.24 14.05 1.33 13.81L4.36 5.72Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+    </svg>
+  </metadata>
+  <path d='M7.11 0.85Q8.43 2.03 7.85 3.71Q7.76 3.97 7.52 4.09Q7.27 4.21 7.01 4.12Q6.75 4.03 6.62 3.78Q6.50 3.53 6.59 3.27Q6.88 2.43 6.22 1.84Q6.02 1.66 6.00 1.38Q5.99 1.10 6.17 0.90Q6.35 0.69 6.63 0.68Q6.91 0.66 7.11 0.85Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M9.02 5.90Q9.02 5.18 9.43 4.73Q9.92 4.17 10.86 4.17Q11.43 4.17 11.43 3.71Q11.43 2.19 12.65 1.33Q13.57 0.67 14.67 0.67Q14.94 0.67 15.14 0.86Q15.33 1.06 15.33 1.33Q15.33 1.61 15.14 1.80Q14.94 2.00 14.67 2.00Q13.99 2.00 13.42 2.41Q12.76 2.88 12.76 3.71Q12.76 5.50 10.86 5.50Q10.35 5.50 10.35 5.90Q10.35 6.18 10.16 6.37Q9.96 6.57 9.69 6.57Q9.41 6.57 9.22 6.37Q9.02 6.18 9.02 5.90Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M10.00 0.67L10.01 0.67Q10.28 0.67 10.48 0.86Q10.67 1.06 10.67 1.33Q10.67 1.61 10.48 1.80Q10.28 2.00 10.01 2.00L10.00 2.00Q9.72 2.00 9.53 1.80Q9.33 1.61 9.33 1.33Q9.33 1.06 9.53 0.86Q9.72 0.67 10.00 0.67Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M14.00 10.00L14.01 10.00Q14.28 10.00 14.48 10.20Q14.67 10.39 14.67 10.67Q14.67 10.94 14.48 11.14Q14.28 11.33 14.01 11.33L14.00 11.33Q13.72 11.33 13.53 11.14Q13.33 10.94 13.33 10.67Q13.33 10.39 13.53 10.20Q13.72 10.00 14.00 10.00Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M14.22 8.34Q13.81 7.97 13.26 8.00Q12.70 8.03 12.34 8.45Q12.15 8.66 11.88 8.67Q11.60 8.69 11.39 8.51Q11.19 8.32 11.17 8.05Q11.15 7.77 11.34 7.57Q12.07 6.74 13.18 6.67Q14.28 6.61 15.11 7.35Q15.32 7.53 15.33 7.81Q15.35 8.08 15.16 8.29Q14.98 8.49 14.70 8.51Q14.43 8.52 14.22 8.34Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M14.67 4.00L14.67 4.00Q14.95 4.00 15.14 4.20Q15.34 4.39 15.34 4.67Q15.34 4.94 15.14 5.14Q14.95 5.33 14.67 5.33L14.67 5.33Q14.39 5.33 14.20 5.14Q14.00 4.94 14.00 4.67Q14.00 4.39 14.20 4.20Q14.39 4.00 14.67 4.00Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M3.02 10.08L5.89 12.95Q6.09 13.14 6.09 13.42Q6.09 13.70 5.89 13.89Q5.70 14.09 5.42 14.09Q5.14 14.09 4.95 13.89L2.08 11.02Q1.89 10.83 1.89 10.55Q1.89 10.28 2.08 10.08Q2.28 9.89 2.55 9.89Q2.83 9.89 3.02 10.08Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M4.11 7.17L8.78 11.84Q8.97 12.03 8.97 12.31Q8.97 12.58 8.78 12.78Q8.58 12.97 8.31 12.97Q8.03 12.97 7.84 12.78L3.17 8.11Q2.97 7.92 2.97 7.64Q2.97 7.37 3.17 7.17Q3.36 6.97 3.64 6.97Q3.92 6.97 4.11 7.17Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M4.00 1.33L4.01 1.33Q4.28 1.33 4.48 1.53Q4.67 1.72 4.67 2.00Q4.67 2.28 4.48 2.47Q4.28 2.67 4.01 2.67L4.00 2.67Q3.72 2.67 3.53 2.47Q3.33 2.28 3.33 2.00Q3.33 1.72 3.53 1.53Q3.72 1.33 4.00 1.33Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M3.80 5.33Q4.12 4.74 4.78 4.64Q5.44 4.53 5.92 5.00L10.98 9.97Q11.50 10.48 11.35 11.19Q11.20 11.90 10.53 12.17L2.44 15.29Q1.63 15.60 1.02 14.99Q0.41 14.38 0.71 13.58L3.74 5.49Q3.74 5.48 3.74 5.47Q3.75 5.46 3.75 5.45L3.79 5.37Q3.79 5.36 3.79 5.35Q3.80 5.34 3.80 5.33ZM4.98 5.95L4.39 5.64L5.00 5.92L4.97 5.99L4.36 5.72L4.98 5.95L1.96 14.04L1.96 14.04L1.96 14.04L10.05 10.92L10.05 10.92L10.05 10.92L10.05 10.92L4.98 5.95L4.98 5.95Q4.98 5.95 4.98 5.95L4.98 5.95Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+</svg>

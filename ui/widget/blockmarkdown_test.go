@@ -461,8 +461,8 @@ func TestTheSlashListShowsTheIconsItIsGiven(t *testing.T) {
 		}
 	}
 	icons := map[Widget]BlockWord{}
-	e.SetIcons(func(w BlockWord) Widget {
-		icon := NewSymbol(SymbolFile, 16)
+	e.SetIcons(func(w BlockWord) *Icon {
+		icon := NewThemeIcon("some", 16)
 		icons[icon] = w
 		return icon
 	})

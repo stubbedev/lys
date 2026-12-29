@@ -282,7 +282,11 @@ func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
 			_, match = FuzzyScore(query, label)
 		}
 		if match {
-			items = append(items, CommandItem{Icon: e.icon(word), Label: label, OnSelect: do})
+			it := CommandItem{Label: label, OnSelect: do}
+			if icon := e.icon(word); icon != nil {
+				it.Icon = icon
+			}
+			items = append(items, it)
 		}
 	}
 	for _, t := range blockTurns {
@@ -356,7 +360,7 @@ const (
 // what is selected is no text.
 func (e *BlockEditor) openBar() {
 	start, end := e.Selection()
-	if !e.markdown || !e.editable() || start == end || start.Block == end.Block && formOf(e.doc.Block(start.Block)) != formText {
+	if !e.markdown || !e.editable() || e.whole || start == end || start.Block == end.Block && formOf(e.doc.Block(start.Block)) != formText {
 		return
 	}
 	e.closeBar()

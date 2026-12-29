@@ -33,8 +33,12 @@ const (
 	blockRingEms    = 1.0 / 8
 	blockGapEms     = 0.7
 	blockItemGapEms = 0.2
-	blockHeadGapEms = 1.1
-	blockRulePadEms = 0.5
+	blockHeadGapEms = 1.6
+	// blockUnderHeadEms is how close text comes under its heading, and
+	// blockTitleGapEms how far it stays from the title of a page.
+	blockUnderHeadEms = 0.4
+	blockTitleGapEms  = 0.9
+	blockRulePadEms   = 0.5
 )
 
 // blockRuleMin is the least width of a quote's bar, a picked picture's ring
@@ -114,6 +118,7 @@ const (
 	formTable
 	formPicture
 	formRule
+	formHint
 )
 
 func formOf(b richtext.Block) blockForm {
@@ -142,6 +147,12 @@ type blockPlace struct {
 	// quoted is how many of the quotes the block lies in the one before it
 	// lies in too.
 	quoted int
+	// title is that the block is the title of the page, and hint what stands in
+	// it while nothing is written there.
+	title bool
+	hint  string
+	// picked is that the block is picked whole.
+	picked bool
 	row    *blockRow
 	// text is the block's text once something asked for it.
 	text []rune
@@ -206,7 +217,11 @@ func (e *BlockEditor) ems(n float64) int { return int(math.Round(e.face.Px * n))
 func (r *blockRow) show(c composing) {
 	b := r.place.block
 	r.showMarker(b)
-	if f := formOf(b); f != r.form {
+	f := formOf(b)
+	if r.place.hint != "" && b.Len() == 0 && !c.on() {
+		f = formHint
+	}
+	if f != r.form {
 		if r.body != nil {
 			r.line.Remove(r.body.widget())
 		}
@@ -291,14 +306,19 @@ func (r *blockRow) newBody(f blockForm) blockBody {
 		return &objectBody{row: r, picture: newBlockPicture(r.e)}
 	case formRule:
 		return &objectBody{row: r, rule: newBlockRule(r.e)}
+	case formHint:
+		return &hintBody{newTextBody(r)}
 	}
-	return newTextBody(r.e)
+	return newTextBody(r)
 }
 
 // Paint draws the row, a bar beside it for each quote it lies in, a ring round
 // a picture selected and a fill under a rule selected.
 func (r *blockRow) Paint(cv *render.Canvas) {
 	object, _ := r.body.(*objectBody)
+	if r.place.picked {
+		r.paintPicked(cv)
+	}
 	if r.picked && object.rule != nil {
 		fill, _ := r.sel.Colors()
 		cv.FillRect(object.drawn(), fill)
@@ -324,9 +344,10 @@ func (r *blockRow) Paint(cv *render.Canvas) {
 type textBody struct {
 	e     *BlockEditor
 	label *RichLabel
+	row   *blockRow
 }
 
-func newTextBody(e *BlockEditor) *textBody { return &textBody{e: e, label: e.newText()} }
+func newTextBody(r *blockRow) *textBody { return &textBody{e: r.e, label: r.e.newText(), row: r} }
 
 // newText is an empty label for text of the document.
 func (e *BlockEditor) newText() *RichLabel {
@@ -341,15 +362,23 @@ func (e *BlockEditor) newText() *RichLabel {
 func (t *textBody) widget() Widget { return t.label }
 
 func (t *textBody) show(b richtext.Block, c composing) {
+	t.label.SetRuns(t.e.runs(b.Spans, t.base(b), c))
+}
+
+// base is how the text of b sets.
+func (t *textBody) base(b richtext.Block) TextStyle {
 	base := TextStyle{}
 	if level := b.Kind.Level(); level > 0 {
 		base = withWeight(TextStyle{Scale: HeadingScale(level)}, weightBold)
+	}
+	if t.row.place.title {
+		base.Scale = blockTitleScale
 	}
 	if b.Quotes > 0 || b.Done {
 		base.Alpha = blockQuoteAlpha
 	}
 	base.Strikethrough = b.Done
-	t.label.SetRuns(t.e.runs(b.Spans, base, c))
+	return base
 }
 
 func (t *textBody) caretAt(at int) (x, top, h int)  { return t.label.caretAt(at) }

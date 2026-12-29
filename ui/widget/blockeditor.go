@@ -35,7 +35,8 @@ type BlockEditor struct {
 	spelling SpellChecker
 	sought   string
 	words    func(BlockWord) string
-	icon     func(BlockWord) Widget
+	icon     func(BlockWord) *Icon
+	page     *BlockPage
 
 	doc           richtext.Doc
 	rev           uint64
@@ -65,6 +66,11 @@ type BlockEditor struct {
 	unspelled   richtext.Pos
 	isUnspelled bool
 	readOnly    bool
+	// whole is that the blocks the selection touches are picked whole.
+	whole bool
+	// shown are the blocks that show as picked.
+	shown   richtext.Blocks
+	handles blockHandles
 	// held are the modifiers held with the press.
 	held Mods
 
@@ -92,6 +98,10 @@ type BlockEditor struct {
 	// OnAskLink asks for the address to link the selection to (SetLink), as
 	// Ctrl+K and the bar over the selection do.
 	OnAskLink func()
+	// OnBlockHovered fires as the handles of a block show, -1 as they go.
+	OnBlockHovered func(i int)
+	// OnCopyBlockLink copies a link to a block; nil offers none.
+	OnCopyBlockLink func(richtext.Block)
 }
 
 // CodeLook is how an editor colours code: Lookup is the highlighter of the
@@ -117,7 +127,7 @@ func (s blockState) same(o blockState) bool {
 // NewBlockEditor returns an empty editor setting its text in tf and
 // color.
 func NewBlockEditor(tf TextFace, color render.Color) *BlockEditor {
-	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, icon: func(BlockWord) Widget { return nil }, images: map[string]image.Image{}}
+	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, icon: func(BlockWord) *Icon { return nil }, handles: blockHandles{at: -1}, images: map[string]image.Image{}}
 	e.body = NewBox(Column, 0, 0)
 	e.body.SetLazy(true)
 	e.initComposite(e, e.body)
@@ -206,9 +216,9 @@ func (e *BlockEditor) SetCode(look CodeLook) {
 // language.
 func (e *BlockEditor) SetWords(words func(BlockWord) string) { e.words = words }
 
-// SetIcons sets what leads the rows of the slash list, by the words they say;
-// nil leads one with nothing.
-func (e *BlockEditor) SetIcons(icon func(BlockWord) Widget) { e.icon = icon }
+// SetIcons sets what leads the rows of the slash list and of the menus, and
+// what the handles show, by the words they say; nil leads one with nothing.
+func (e *BlockEditor) SetIcons(icon func(BlockWord) *Icon) { e.icon = icon }
 
 // Document is the document being edited.
 func (e *BlockEditor) Document() richtext.Doc { return e.doc }
@@ -294,7 +304,7 @@ func (e *BlockEditor) apply(s blockState) {
 	e.caret, e.anchor = s.doc.Clamp(s.caret), s.doc.Clamp(s.anchor)
 	e.doc, e.rev = s.doc, s.rev
 	e.show(s.doc)
-	e.typing, e.hasPref = nil, false
+	e.typing, e.hasPref, e.whole = nil, false, false
 	e.selectionMoved()
 	if changed && e.OnChanged != nil {
 		e.OnChanged()
@@ -396,6 +406,7 @@ func (e *BlockEditor) settle() {
 	var lists []blockList
 	for i, p := range e.places {
 		number, lead := numbers[i], 0
+		title, hint := e.pageLook(i)
 		quoted := 0
 		b := e.doc.Block(i)
 		if i > 0 {
@@ -403,9 +414,16 @@ func (e *BlockEditor) settle() {
 			quoted = min(above.Quotes, b.Quotes)
 			if e.markdown {
 				lead = e.ems(gapBetween(above, b, b.Depth < len(lists) && lists[b.Depth] == listOf(b)))
+				if under, _ := e.pageLook(i - 1); under {
+					lead = e.ems(blockTitleGapEms)
+				}
 			}
 		}
 		lists = append(lists[:min(b.Depth, len(lists))], listOf(b))
+		if p.title != title || p.hint != hint {
+			p.title, p.hint = title, hint
+			e.refill(i)
+		}
 		if p.number == number && p.lead == lead && p.quoted == quoted {
 			continue
 		}
@@ -443,6 +461,8 @@ func gapBetween(above, b richtext.Block, goesOn bool) float64 {
 		return blockHeadGapEms
 	case b.Kind.Item() && (goesOn || above.Kind.Item() && above.Depth < b.Depth):
 		return blockItemGapEms
+	case above.Kind.Level() > 0:
+		return blockUnderHeadEms
 	}
 	return blockGapEms
 }
@@ -531,8 +551,13 @@ func (e *BlockEditor) clearPreedit() {
 }
 
 // moveTo puts the caret at caret and the anchor at anchor.
-func (e *BlockEditor) moveTo(caret, anchor richtext.Pos) {
+func (e *BlockEditor) moveTo(caret, anchor richtext.Pos) { e.stand(caret, anchor, false) }
+
+// stand puts the caret at caret and the anchor at anchor, with whole the blocks
+// from one to the other picked.
+func (e *BlockEditor) stand(caret, anchor richtext.Pos, whole bool) {
 	e.clearPreedit()
+	e.whole = whole
 	e.caret, e.anchor = e.doc.Clamp(caret), e.doc.Clamp(anchor)
 	e.typing = nil
 	e.selectionMoved()
@@ -555,10 +580,12 @@ func (e *BlockEditor) selectionMoved() {
 	}
 }
 
-// markBlocks shows the text from start to end selected, and no other.
+// markBlocks shows the text from start to end selected, and no other, or the
+// blocks picked.
 func (e *BlockEditor) markBlocks(start, end richtext.Pos) {
+	e.markPicked()
 	from, to := start.Block, end.Block
-	if start == end {
+	if start == end || e.whole {
 		from, to = 0, -1
 	}
 	oldFrom, oldTo := e.markFrom, e.markTo
@@ -590,7 +617,7 @@ func (e *BlockEditor) markedIn(i int, start, end richtext.Pos) (from, to int) {
 // markRow shows the selection in the row just built for p.
 func (e *BlockEditor) markRow(p *blockPlace) {
 	i := slices.Index(e.places, p)
-	if start, end := e.Selection(); start != end && i >= start.Block && i <= end.Block {
+	if start, end := e.Selection(); !e.whole && start != end && i >= start.Block && i <= end.Block {
 		p.row.body.mark(e.markedIn(i, start, end))
 	}
 }
@@ -640,7 +667,7 @@ func (e *BlockEditor) caretShown() (x, top, h int, ok bool) {
 // caretRect is the caret's rect, false while nothing has the keyboard
 // or the input method hides it.
 func (e *BlockEditor) caretRect() (render.Rect, bool) {
-	if !e.focused || e.readOnly || e.comp.on() && e.peCur < 0 {
+	if !e.focused || e.readOnly || e.whole || e.comp.on() && e.peCur < 0 {
 		return render.Rect{}, false
 	}
 	x, top, h, ok := e.caretShown()
@@ -657,6 +684,28 @@ func (e *BlockEditor) Paint(cv *render.Canvas) {
 		v := e.style(e)
 		cv.FillRect(rect, e.blink.Ink(caretColor(v, textInk(e.color, v))))
 	}
+	if e.handles.at >= 0 {
+		PaintChild(cv, e.handles.row)
+	}
+	e.paintLanding(cv)
+}
+
+// Children are the blocks and the handles beside one.
+func (e *BlockEditor) Children() []Widget { return e.AppendChildren(nil) }
+
+// AppendChildren appends the blocks and the handles, matching Children.
+func (e *BlockEditor) AppendChildren(buf []Widget) []Widget {
+	if buf = e.composite.AppendChildren(buf); e.handles.at >= 0 {
+		buf = append(buf, e.handles.row)
+	}
+	return buf
+}
+
+func (e *BlockEditor) appendStyleKids(buf []Widget) []Widget {
+	if buf = e.composite.appendStyleKids(buf); e.handles.row != nil {
+		buf = append(buf, e.handles.row)
+	}
+	return buf
 }
 
 // RestartBlink implements CaretBlinker.
@@ -680,6 +729,11 @@ func (e *BlockEditor) repaintCaret() {
 // Arrange lays the blocks out and keeps the caret in view.
 func (e *BlockEditor) Arrange(r render.Rect) {
 	e.composite.Arrange(r)
+	if e.handles.drag != nil {
+		e.aim()
+	} else if e.handles.at >= 0 {
+		e.besideBlock(e.handles.at)
+	}
 	e.revealCaret()
 }
 
@@ -693,9 +747,6 @@ func (e *BlockEditor) HitTest(p Point) Widget {
 	}
 	return e.HitLeaf(e, p)
 }
-
-// CursorName reports the text caret while hovered.
-func (e *BlockEditor) CursorName() string { return cursorText }
 
 // blockAt is the block on show nearest p, up and down, -1 for none.
 func (e *BlockEditor) blockAt(p Point) int {

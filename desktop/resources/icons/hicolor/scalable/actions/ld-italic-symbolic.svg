@@ -1,0 +1,24 @@
+<?lys-format 4?>
+<svg width='16' height='16'
+     xmlns:gpa='https://www.gtk.org/grappa'
+     gpa:version='1'>
+  <metadata>
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>
+      <path d='M12.67 2.67L6.67 2.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M9.33 13.33L3.33 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M10.00 2.67L6.00 13.33' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+    </svg>
+  </metadata>
+  <path d='M12.67 3.33L6.67 3.33Q6.39 3.33 6.20 3.14Q6.00 2.94 6.00 2.67Q6.00 2.39 6.20 2.20Q6.39 2.00 6.67 2.00L12.67 2.00Q12.94 2.00 13.14 2.20Q13.33 2.39 13.33 2.67Q13.33 2.94 13.14 3.14Q12.94 3.33 12.67 3.33Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M9.33 14.00L3.33 14.00Q3.06 14.00 2.86 13.80Q2.67 13.61 2.67 13.33Q2.67 13.06 2.86 12.86Q3.06 12.67 3.33 12.67L9.33 12.67Q9.61 12.67 9.80 12.86Q10.00 13.06 10.00 13.33Q10.00 13.61 9.80 13.80Q9.61 14.00 9.33 14.00Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M10.62 2.90L6.62 13.57Q6.53 13.83 6.28 13.94Q6.02 14.05 5.77 13.96Q5.51 13.86 5.39 13.61Q5.28 13.36 5.38 13.10L9.38 2.43Q9.47 2.17 9.72 2.06Q9.98 1.95 10.23 2.04Q10.49 2.14 10.61 2.39Q10.72 2.64 10.62 2.90Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+</svg>
