@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -98,20 +98,7 @@ func scaled(l look, scale config.ScaleFactor) func(*config.StylingConfig) {
 // inGerman has the window speak German, whose words are long.
 func inGerman(t *testing.T) {
 	t.Helper()
-	de, err := i18n.ParseLangID("de")
-	if err != nil {
-		t.Fatal(err)
-	}
-	german := func(assets i18n.Assets) func() *i18n.Loader {
-		l, err := i18n.Select(assets, []i18n.LangID{de})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return func() *i18n.Loader { return l }
-	}
-	own, shell := locale.T, shelllocale.Desktop
-	t.Cleanup(func() { locale.T, shelllocale.Desktop = own, shell })
-	locale.T, shelllocale.Desktop = german(locale.Assets()), german(shelllocale.Assets())
+	i18ntest.Speak(t, "de", i18ntest.Messages{T: &locale.T, Assets: locale.Assets()}, i18ntest.Messages{T: &shelllocale.Desktop, Assets: shelllocale.Assets()})
 }
 
 // The window lays out at every width, in both schemes and at twice the scale;
