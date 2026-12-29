@@ -524,6 +524,36 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 	return back, nil
 }
 
+// Restore has a note hold again what it did in a version.
+func (s *Service) Restore(ctx context.Context, id notesapi.ID, version int64) (notesapi.Token, error) {
+	return s.change(ctx, func(ctx context.Context) (undolog.Step, error) {
+		id := s.current(id)
+		text, err := s.cfg.History.Text(ctx, id, version)
+		if err != nil {
+			return nil, err
+		}
+		is, err := s.cfg.Folder.Read(id)
+		if err != nil {
+			return nil, fmt.Errorf("restore the note: %w", err)
+		}
+		return s.edit(ctx, id, is, text)
+	})
+}
+
+// edit makes the edit from one text to another, before which a note is always
+// kept.
+func (s *Service) edit(ctx context.Context, id notesapi.ID, from, to []byte) (undolog.Step, error) {
+	w, err := s.cfg.Folder.Write(id, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("restore the note: %w", err)
+	}
+	if w.Was != nil {
+		s.keep(ctx, w.ID, w.Was, 0)
+	}
+	s.written[w.ID] = w.Text
+	return func(ctx context.Context) (undolog.Step, error) { return s.edit(ctx, s.current(w.ID), to, from) }, nil
+}
+
 // change makes a change that can be undone.
 func (s *Service) change(ctx context.Context, do undolog.Step) (notesapi.Token, error) {
 	s.mu.Lock()

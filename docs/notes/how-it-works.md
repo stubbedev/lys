@@ -65,7 +65,7 @@ in the folder, such as `work/plan.md`.
 | `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read`, `Linked`, `LinksTo` | reading |
 | `Create`, `Write`, `Pin`, `Move`, `Delete` | changing them |
 | `CreateFolder`, `RenameFolder`, `DeleteFolder` | changing the folders; a folder is named by its path, such as `work/2026` |
-| `Versions`, `VersionText` | what a note once held |
+| `Versions`, `VersionText`, `Restore` | what a note once held |
 | `Undo` | takes a change back by the token it answered with |
 
 `NotesChanged` names the notes that changed and those that were renamed. The errors are

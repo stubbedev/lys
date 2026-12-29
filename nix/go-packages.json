@@ -19099,7 +19099,8 @@
       "slices",
       "strings",
       "sync",
-      "time"
+      "time",
+      "unicode"
     ],
     "testImports": [
       "desktop/desktopentry",
@@ -19108,6 +19109,7 @@
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
       "desktop/useraccount",
+      "lib/diff",
       "lib/logtest",
       "lib/testhome",
       "notes/notestest"

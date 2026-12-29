@@ -268,6 +268,9 @@ func (b *diffLines) panes() (panes [2]diffPane, n int) {
 	box := b.content()
 	number, mark := b.numberWidth(), int(math.Ceil(markColumns*b.columnWidth()))
 	pane := func(side DiffSide, at render.Rect, numbers int) diffPane {
+		if b.view.config.Unnumbered {
+			numbers = 0
+		}
 		gutter := numbers*number + mark
 		text := gutter + atScale(diffTextPad)
 		return diffPane{side: side, at: at, numbers: numbers, gutter: gutter, text: render.Rect{X: at.X + text, Y: at.Y, W: max(at.W-text, 0), H: at.H}}
@@ -494,12 +497,13 @@ func (p *diffPainter) numbers(cv *render.Canvas, pane diffPane, row diffRow, lin
 		sh := b.faceAt(0).ShapeRunes(digits, b.px())
 		sh.Draw(cv, pane.at.X+(column+1)*width-atScale(gutterPad)-int(math.Round(sh.Advance())), baseline, ink)
 	}
-	if pane.numbers == 1 {
+	switch pane.numbers {
+	case 1:
 		put(0, line.Side, line.Line)
-		return
+	case 2:
+		put(0, DiffOld, row.old)
+		put(1, DiffNew, row.new)
 	}
-	put(0, DiffOld, row.old)
-	put(1, DiffNew, row.new)
 }
 
 // selected are the runes selected of the line in row i, n runes long.

@@ -446,3 +446,36 @@ func TestAnEditOfANoteThatWasMovedMeanwhileIsMadeWhereItIs(t *testing.T) {
 	holds(t, n, "work/a.md", "newer\n")
 	holds(t, n, "home/a.md", "two\n")
 }
+
+func TestAVersionIsRestoredAndThatUndone(t *testing.T) {
+	n := notestest.New(t, now, notestest.Silent{})
+	n.Put("a.md", "one\n")
+	write(t, n, "a.md", "one\n", "two\n")
+	was, err := n.Versions(t.Context(), "a.md")
+	if err != nil || len(was) != 1 {
+		t.Fatalf("%v, %v", was, err)
+	}
+	token, err := n.Restore(t.Context(), "a.md", was[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "a.md", "one\n")
+	if got, want := texts(t, n, "a.md"), []string{"two\n", "one\n"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the versions are %q, want %q", got, want)
+	}
+	if token, err = n.Undo(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "a.md", "two\n")
+	if _, err := n.Undo(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, n, "a.md", "one\n")
+	if _, err := n.Restore(t.Context(), "a.md", 99); !errors.Is(err, notesapi.ErrNoSuchVersion) {
+		t.Errorf("a version that is not there: %v", err)
+	}
+	if _, err := n.Restore(t.Context(), "gone.md", was[0].ID); err == nil {
+		t.Error("a note that is not there was restored")
+	}
+	holds(t, n, "a.md", "one\n")
+}

@@ -54,7 +54,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"versions", "bread"}, clitest.Outcome{Out: "1\t2026-03-04 12:00\t21 B\n"}},
 		{[]string{"restore", "bread", "1"}, clitest.Outcome{Out: "Bread\tbread.md\n"}},
 		{[]string{"read", "bread"}, clitest.Outcome{Out: "# Bread\n\nflour #food\n"}},
-		{[]string{"restore", "bread", "99"}, clitest.Outcome{Status: 1, Err: failed + "restore: the notes service: read a version of a note: read version 99 of bread.md: no such version\n"}},
+		{[]string{"restore", "bread", "99"}, clitest.Outcome{Status: 1, Err: failed + "restore: the notes service: restore a version of a note: read version 99 of bread.md: no such version\n"}},
 		{[]string{"list", "--folder", "gone"}, clitest.Outcome{Err: "There are no notes.\n"}},
 		{[]string{"list", "--folder", "work", "--pinned"}, clitest.Outcome{Status: 2, Err: failed + "list: ask for one of a folder, a tag and the pinned notes\nRun 'lysctl note list --help' for how to use it.\n"}},
 		{[]string{"move", "bread", "work"}, clitest.Outcome{Out: "Bread\twork/bread.md\n"}},

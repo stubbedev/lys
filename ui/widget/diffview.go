@@ -87,6 +87,9 @@ type DiffConfig struct {
 	// wide enough for it (diffSplitColumns), instead of the lines removed
 	// above the ones that came.
 	SideBySide bool
+	// Unnumbered shows no line numbers and heads no hunk with them, for lines
+	// that are not those of a file.
+	Unnumbered bool
 	// Actions are the buttons heading each hunk.
 	Actions []DiffAction
 	// Words say what the view names; the toolkit's own (Tr) where it has
@@ -220,7 +223,9 @@ func (v *DiffView) SetText(t *DiffText) {
 	for _, h := range hunks {
 		v.fold(diff.Span{From: at.Old.To, To: h.Old.From}, h.New.From-h.Old.From)
 		name := v.linesOf(h)
-		v.column.Append(v.header(h, name), false)
+		if !v.config.Unnumbered {
+			v.column.Append(v.header(h, name), false)
+		}
 		lines := v.block(h, change)
 		lines.SetAccessibleName(name)
 		v.column.Append(lines, false)

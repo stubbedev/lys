@@ -120,6 +120,10 @@ func (m methods) VersionText(id notesapi.ID, version int64) ([]byte, *dbus.Error
 	return answer(func(ctx context.Context) ([]byte, error) { return m.s.VersionText(ctx, id, version) })
 }
 
+func (m methods) Restore(id notesapi.ID, version int64) (notesapi.Token, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.Restore(ctx, id, version) })
+}
+
 func (m methods) Undo(t notesapi.Token) (notesapi.Token, *dbus.Error) {
 	return answer(func(ctx context.Context) (notesapi.Token, error) { return m.s.Undo(ctx, t) })
 }

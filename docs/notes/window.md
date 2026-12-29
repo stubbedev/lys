@@ -49,6 +49,12 @@ document, or as Markdown. **More → Export** writes it to a file:
 
 Pictures from outside of the notes folder are left out of a PDF and a web page.
 
+## What a note once said
+
+**More → History**, **Ctrl+Shift+H**, lists what the note held before, with what changed
+since. **Restore** puts a version back; what the note holds now is kept as a version
+too, and **Undo** takes it back. **Escape** closes the history.
+
 ## A quick note over anything
 
 `lysctl note new --small` opens a small window that floats over the others, for a key

@@ -26,6 +26,7 @@ var reasons = []struct {
 	{notesapi.ErrNoSuchFolder, "notes-refused-gone"},
 	{notesapi.ErrPictureThere, "notes-refused-picture"},
 	{notesapi.ErrNoSuchNote, "notes-gone-elsewhere"},
+	{notesapi.ErrNoSuchVersion, "notes-version-gone"},
 }
 
 // reason says why a change was not made.

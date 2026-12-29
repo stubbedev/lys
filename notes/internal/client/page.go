@@ -31,6 +31,8 @@ type page struct {
 	more  *widget.Button
 	body  *widget.Box
 	note  *editing.Note
+	// versions is in the place of the note while it is compared with what it was.
+	versions *versions
 	// coming is the note that is being read, "" for none, and gen counts them.
 	coming notesapi.ID
 	gen    int
@@ -120,12 +122,27 @@ func (p *page) begin(folder, text string) {
 func (p *page) put(n *editing.Note) {
 	p.close()
 	p.note = n
+	p.versions = nil
 	p.body.Clear()
 	p.body.Append(n.Root, true)
 	p.Renamed()
 	if p.keyboard {
 		p.takeKeyboard()
 	}
+}
+
+// compare shows v in the place of the note, or the note again for nil.
+func (p *page) compare(v *versions) {
+	if p.note == nil {
+		return
+	}
+	p.versions = v
+	p.body.Clear()
+	if v != nil {
+		p.body.Append(v.root, true)
+		return
+	}
+	p.body.Append(p.note.Root, true)
 }
 
 // close takes the note off the page, which saves it.
@@ -146,6 +163,7 @@ func (p *page) clear() {
 }
 
 func (p *page) vacate() {
+	p.versions = nil
 	p.keyboard = false
 	p.body.Clear()
 	p.body.Append(widgets.EmptyState(p.c.cfg.Face(styling.Body), symbolic.SquarePen, locale.T().Get("notes-none-open"), locale.T().Get("notes-none-open-detail", i18n.Str("key", newKeys[0].Label()))), true)
@@ -155,7 +173,11 @@ func (p *page) vacate() {
 // is there.
 func (p *page) takeKeyboard() {
 	p.keyboard = p.coming != ""
-	if !p.keyboard && p.note != nil {
+	switch {
+	case p.keyboard || p.note == nil:
+	case p.versions != nil:
+		p.c.focus(p.versions.list)
+	default:
 		p.c.focus(p.note.Text)
 	}
 }
@@ -189,7 +211,7 @@ func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
 func (p *page) menu() []widget.MenuItem {
 	t := locale.T()
 	items := func(groups ...[]action) []widget.MenuItem { return keymap.Items(t, p.c, p.root, groups...) }
-	out := items([]action{smallAction, moveAction, replaceAction})
+	out := items([]action{smallAction, moveAction, versionsAction, replaceAction})
 	out = append(out, widget.MenuSeparator(),
 		widget.MenuItem{Label: t.Get("notes-copy"), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
 		widget.MenuItem{Label: t.Get("notes-export"), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},

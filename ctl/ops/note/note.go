@@ -384,11 +384,11 @@ func restore(on op.Service[keeper]) op.Operation {
 			if err != nil {
 				return Note{}, err
 			}
-			text, err := k.VersionText(ctx, n.id(), p.Version)
-			if err != nil {
+			if _, err := k.Restore(ctx, n.id(), p.Version); err != nil {
 				return Note{}, err
 			}
-			return put(ctx, k, n, text)
+			e, err := k.Entry(ctx, n.id())
+			return describe(e), err
 		},
 		View: Note.line,
 	})

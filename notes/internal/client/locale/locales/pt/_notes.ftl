@@ -53,6 +53,14 @@ notes-export-pdf = PDF
 notes-export-page = Página Web
 notes-export-markdown = Markdown
 
+notes-versions = Histórico
+notes-versions-close = Fechar o histórico
+notes-versions-failed = Não foi possível ler o histórico
+notes-no-versions = Ainda nada foi guardado desta nota
+notes-restore = Restaurar
+notes-restored = Restaurada como estava: { $when }
+notes-version-gone = Esta versão já não existe
+
 notes-use-page-title = Usar o título da página
 notes-linked-from = Ligada a partir de
 notes-open-note = Abrir “{ $title }”

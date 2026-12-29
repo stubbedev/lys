@@ -30,7 +30,9 @@ func inFolder(c *Client, _ widget.Widget) bool {
 // outsideText leaves undoing what was typed to the text it was typed in.
 func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editable(focused) }
 
-func writing(c *Client, _ widget.Widget) bool { return c.page.note != nil }
+func writing(c *Client, _ widget.Widget) bool { return c.page.note != nil && c.page.versions == nil }
+
+func noteOpen(c *Client, _ widget.Widget) bool { return c.page.note != nil }
 
 func inSidebar(c *Client, focused widget.Widget) bool {
 	return focused != nil && widget.DescendsFrom(focused, c.side.Root)
@@ -50,12 +52,13 @@ const (
 )
 
 var (
-	sidebarKeys = []keymap.Chord{keymap.Plain(xkb.KeyF9)}
-	findKeys    = []keymap.Chord{keymap.Ctrl('f')}
-	aloneKeys   = []keymap.Chord{keymap.Shift(xkb.KeyF9)}
-	newKeys     = []keymap.Chord{keymap.Ctrl('n')}
-	pinKeys     = []keymap.Chord{keymap.Ctrl('d')}
-	replaceKeys = []keymap.Chord{keymap.Ctrl('h')}
+	sidebarKeys  = []keymap.Chord{keymap.Plain(xkb.KeyF9)}
+	findKeys     = []keymap.Chord{keymap.Ctrl('f')}
+	aloneKeys    = []keymap.Chord{keymap.Shift(xkb.KeyF9)}
+	newKeys      = []keymap.Chord{keymap.Ctrl('n')}
+	pinKeys      = []keymap.Chord{keymap.Ctrl('d')}
+	replaceKeys  = []keymap.Chord{keymap.Ctrl('h')}
+	versionsKeys = []keymap.Chord{keymap.CtrlShift('h')}
 )
 
 var (
@@ -71,9 +74,16 @@ var (
 	exportPDFAction      = action{Name: "notes-export-pdf", Do: on(func(c *Client) { c.export(pdfFile) }), Applies: writing}
 	exportPageAction     = action{Name: "notes-export-page", Do: on(func(c *Client) { c.export(webPage) }), Applies: writing}
 	exportMarkdownAction = action{Name: "notes-export-markdown", Do: on(func(c *Client) { c.export(markdownFile) }), Applies: writing}
-	deleteAction         = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
-	undoAction           = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
-	redoAction           = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+	versionsAction       = action{Name: "notes-versions", Icon: symbolic.History, Keys: versionsKeys, Do: on((*Client).toggleVersions), Applies: noteOpen, Now: func(c *Client) string {
+		if c.page.versions != nil {
+			return versionsBackAction.Name
+		}
+		return "notes-versions"
+	}}
+	versionsBackAction = action{Name: "notes-versions-close", Icon: symbolic.ChevronLeft, Keys: versionsKeys, Do: on((*Client).leaveVersions)}
+	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
+	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
 	findAction    = action{Name: "notes-find-here", Icon: symbolic.Search, Keys: findKeys, Do: on(func(c *Client) { c.page.note.Find.Open() }), Applies: writing}
 	replaceAction = action{Name: "notes-replace", Icon: symbolic.Replace, Keys: replaceKeys, Do: on(func(c *Client) { c.page.note.Find.OpenReplace() }), Applies: writing}
@@ -86,7 +96,7 @@ var (
 	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleSidebar(at) }}
 	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.ToggleList(at) }}
 	backAction    = action{Name: "notes-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.Back() })}
-	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.CloseSidebar() })}
+	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on((*Client).escape)}
 	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.note == nil) }}
 	syncAction    = action{Name: readAgainName, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).Changed)}
 	helpAction    = action{Name: "notes-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
@@ -99,7 +109,7 @@ var smallKeys = keymap.Map[*editing.Note]{{Name: "notes-keys-find", Actions: []k
 }}}
 
 var keySections = keymap.Map[*Client]{
-	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, smallAction, deleteAction, undoAction, redoAction}},
+	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, versionsAction, smallAction, deleteAction, undoAction, redoAction}},
 	{Name: "notes-keys-find", Actions: []action{searchAction, findAction, replaceAction}},
 	{Name: "notes-keys-folders", Actions: []action{newFolderAction, renameFolderAction, deleteFolderAction}},
 	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, helpAction}},

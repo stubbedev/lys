@@ -33,6 +33,7 @@ type keeper interface {
 	Pin(ctx context.Context, ids []notesapi.ID, pinned bool) (notesapi.Token, error)
 	Versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error)
 	VersionText(ctx context.Context, id notesapi.ID, version int64) ([]byte, error)
+	Restore(ctx context.Context, id notesapi.ID, version int64) (notesapi.Token, error)
 	Changes(ctx context.Context) (<-chan struct{}, func() error, error)
 }
 

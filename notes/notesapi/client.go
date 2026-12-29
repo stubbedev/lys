@@ -168,6 +168,12 @@ func (c Client) VersionText(ctx context.Context, id ID, version int64) ([]byte, 
 	return ask[[]byte](ctx, c, "read a version of a note", "VersionText", id, version)
 }
 
+// Restore has a note hold again what it did in a version. What it holds now is
+// kept as one.
+func (c Client) Restore(ctx context.Context, id ID, version int64) (Token, error) {
+	return ask[Token](ctx, c, "restore a version of a note", "Restore", id, version)
+}
+
 // Undo undoes the change of t.
 func (c Client) Undo(ctx context.Context, t Token) (Token, error) {
 	return ask[Token](ctx, c, "undo a change", "Undo", t)

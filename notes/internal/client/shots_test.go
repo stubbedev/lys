@@ -39,6 +39,7 @@ var goldens = windowtest.Goldens{
 	"slash-dark-100": true, "slash-light-125": true, "slash-dark-200": true,
 	"bar-light-100": true, "bar-dark-125": true, "bar-light-200": true,
 	"links-light-1120": true, "links-light-420": true, "notes-light-125": true, "notes-dark-200": true, "title-light-100": true,
+	"versions-dark-1120": true, "versions-light-420": true,
 	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
 }
 

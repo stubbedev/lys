@@ -39,6 +39,9 @@ type Service interface {
 	CreateFolder(ctx context.Context, folder string) (notesapi.Token, error)
 	RenameFolder(ctx context.Context, from, to string) (notesapi.Token, error)
 	DeleteFolder(ctx context.Context, folder string) (notesapi.Token, error)
+	Versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error)
+	VersionText(ctx context.Context, id notesapi.ID, version int64) ([]byte, error)
+	Restore(ctx context.Context, id notesapi.ID, version int64) (notesapi.Token, error)
 	Undo(ctx context.Context, t notesapi.Token) (notesapi.Token, error)
 }
 
