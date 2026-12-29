@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/url"
 	"os"
 	"slices"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -426,30 +426,21 @@ func (c *Client) sync() {
 // compose writes the message s seeds in a pane below the reader.
 func (c *Client) compose(s Seed) { openComposer(c.cfg, s, c, c.composed) }
 
-// The schemes of the addresses that name a host, and of those that name a
-// phone number.
-var (
-	hostSchemes  = []string{"http", "https", "webcal"}
-	phoneSchemes = []string{"tel", "sms"}
-)
-
 func (c *Client) follow(href string) {
-	u, err := url.Parse(href)
-	switch {
-	case err != nil:
-		c.cfg.Log.Printf("mail: a link to %q: %v", href, err)
-	case u.Scheme == mailto.Scheme:
+	if _, ok := urischeme.Cut(href, urischeme.Mailto); ok {
 		m, err := mailto.Parse(href)
 		if err != nil {
 			c.cfg.Log.Printf("mail: a link to %q: %v", href, err)
 			return
 		}
 		c.compose(NewMessage(m))
-	case slices.Contains(hostSchemes, u.Scheme) && u.Host != "", slices.Contains(phoneSchemes, u.Scheme) && u.Opaque != "":
-		c.cfg.OpenURI(u.String())
-	default:
-		c.cfg.Log.Printf("mail: a link to %q is not to the web, a calendar, a phone or mail", href)
+		return
 	}
+	if !urischeme.FromStranger(href) {
+		c.cfg.Log.Printf("mail: a link to %q is not to the web, a calendar, a phone or mail", href)
+		return
+	}
+	c.cfg.OpenURI(href)
 }
 
 func (c *Client) composed(text string) {

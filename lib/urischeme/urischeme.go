@@ -2,6 +2,7 @@
 package urischeme
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -44,12 +45,24 @@ func Cut(uri, scheme string) (rest string, ok bool) {
 	return uri[len(scheme):], true
 }
 
-// FromStranger reports a link that may open at a click though whoever wrote
-// it is not known, as a model: one to the web or to write a mail, never to a
-// file or a program.
+// FromStranger reports a link that may open at a click though whoever wrote it
+// is not known, as a model, the sender of a mail or of a contact: one to the web
+// or a calendar on a host, to a phone number, or to write a mail, never to a file
+// or a program.
 func FromStranger(link string) bool {
-	return slices.ContainsFunc([]string{HTTP, HTTPS, Mailto}, func(scheme string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	is := func(scheme string) bool {
 		_, ok := Cut(link, scheme)
 		return ok
-	})
+	}
+	switch {
+	case slices.ContainsFunc([]string{HTTP, HTTPS, Webcal}, is):
+		return u.Hostname() != ""
+	case slices.ContainsFunc([]string{Mailto, Tel, SMS}, is):
+		return u.Opaque != ""
+	}
+	return false
 }

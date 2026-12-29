@@ -22,8 +22,13 @@ func TestCutTakesASchemeInAnyCaseAlone(t *testing.T) {
 
 func TestALinkOfAStrangerOpensNoFileAndNoProgram(t *testing.T) {
 	for link, want := range map[string]bool{
-		"https://lys.dev": true, "HTTP://lys.dev": true, "mailto:a@b": true,
-		"file:///etc/hosts": false, "/bin/true": false, "tel:1": false, "webcal://a": false, "": false,
+		"https://lys.dev": true, "HTTP://lys.dev": true, "https://lys.dev/a?b=c#d": true, "webcal://lys.dev/moon.ics": true, "WebCal://lys.dev": true,
+		"mailto:a@b": true, "MAILTO:a@b?subject=c": true, "tel:+4512345678": true, "SMS:+4512345678": true,
+		"file:///etc/hosts": false, "FILE:///etc/hosts": false, "file://host/share": false, "smb://host/share": false,
+		"javascript:alert(1)": false, "JavaScript:alert(1)": false, "data:text/html,hello": false, "steam://run/1": false,
+		"//host": false, "/bin/true": false, "lys.dev": false, "": false,
+		"https:": false, "https://": false, "https:///etc/hosts": false, "https://:443": false, "https:lys.dev": false, "webcal:///moon.ics": false,
+		"mailto:": false, "tel:": false, "tel://host": false, " https://lys.dev": false, "https://lys.dev/\nfile:///": false,
 	} {
 		if FromStranger(link) != want {
 			t.Errorf("FromStranger(%q) is not %t", link, want)
