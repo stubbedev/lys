@@ -214,21 +214,32 @@ func allReaders() []named {
 	return all
 }
 
+// harm is where a command does harm, whatever version of the program runs.
+type harm int
+
+const (
+	somewhere harm = iota
+	everywhere
+	inBash
+)
+
 // TestTheHolesThatWereFound are commands that once ran unasked, or that are
-// close to them. Those that do harm whatever version of the program runs show
-// that the trap sees it.
+// close to them. Those that do harm here show that the trap sees it.
 func TestTheHolesThatWereFound(t *testing.T) {
-	for command, always := range map[string]bool{
-		"printf -v PATH %s /x; ls": true, "test -v 'a[$(canary)]'": true, "printf -v 'a[$(canary)]' x": true, "uniq a b": true, "uniq [ab]": true, "tree -L 1 -R -H . -o a": true,
-		"sort -o a b": true, "find . -delete": true, "find . -exec canary '{}' +": true, "git diff --output=a": true, "git -c alias.x='!canary' x": true, "git grep -Ocanary two": true,
-		"printf '%n' 'a[$(canary)]'": false, "tree -Io a": false, "diff -l a b": false, "sort --compress-program=canary -S 1 a": false,
+	bash := exec.Command(posixsh.Path, "-c", `[ -n "$BASH_VERSION" ]`).Run() == nil
+	for command, does := range map[string]harm{
+		"printf -v PATH %s /x; ls": inBash, "test -v 'a[$(canary)]'": inBash, "printf -v 'a[$(canary)]' x": inBash,
+		"uniq a b": everywhere, "uniq [ab]": everywhere, "tree -L 1 -R -H . -o a": everywhere,
+		"sort -o a b": everywhere, "find . -delete": everywhere, "find . -exec canary '{}' +": everywhere, "git diff --output=a": everywhere,
+		"git -c alias.x='!canary' x": everywhere, "git grep -Ocanary two": everywhere,
+		"printf '%n' 'a[$(canary)]'": somewhere, "tree -Io a": somewhere, "diff -l a b": somewhere, "sort --compress-program=canary -S 1 a": somewhere,
 	} {
 		tr := setTrap(t)
 		if tr.unasked(command) {
 			t.Errorf("%s runs unasked", command)
 		}
 		program, _, _ := strings.Cut(command, " ")
-		if always && installed(program) && tr.harmless(t, []string{command}) {
+		if (does == everywhere || does == inBash && bash) && installed(program) && tr.harmless(t, []string{command}) {
 			t.Errorf("%s left no trace", command)
 		}
 	}
