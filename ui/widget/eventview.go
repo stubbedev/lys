@@ -440,11 +440,11 @@ func (v *eventView) picked() bool { return v.HasState(StateSelected) && !v.HasCl
 func (v *eventView) Paint(cv *render.Canvas) {
 	th := Current()
 	css := v.style(v)
-	ink := eventInkOf(th, v.event.Color, eventLook{v.event.State, v.past, v.picked()})
+	ink := eventInkOf(th, v.deck.ground(), v.event.Color, eventLook{v.event.State, v.past, v.picked()})
 	radii := v.radii(css)
 	if v.overlaid {
 		gap := atScale(1)
-		cv.RoundedRectCorners(render.UniformInsets(gap).Grow(v.bounds), growCorners(radii, gap), th.Bg)
+		cv.RoundedRectCorners(render.UniformInsets(gap).Grow(v.bounds), growCorners(radii, gap), v.deck.ground())
 	}
 	fill := ink.fill
 	if v.form == eventDot || v.form == eventRow {
@@ -513,12 +513,12 @@ func (v *eventView) paintAroundText(cv *render.Canvas, line render.Rect, col ren
 func (v *eventView) bareInk(th *Theme, ink eventInk) (fill render.Color, bare eventInk) {
 	switch {
 	case v.picked() && v.form == eventRow:
-		soft := eventInkOf(th, v.event.Color, eventLook{past: v.past})
+		soft := eventInkOf(th, v.deck.ground(), v.event.Color, eventLook{past: v.past})
 		return soft.fill, soft
 	case v.picked():
 		return ink.fill, ink
 	}
-	bare = eventInkOf(th, v.event.Color, eventLook{EventDeclined, v.past, false})
+	bare = eventInkOf(th, v.deck.ground(), v.event.Color, eventLook{EventDeclined, v.past, false})
 	bare.bar = ink.bar
 	if v.event.State == EventConfirmed && !v.past || v.event.State == EventTentative {
 		bare.title = flattened(th.Text, bare.fill)

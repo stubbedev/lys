@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 // eventDeck is what the event views have in common: the model, how it is
@@ -50,6 +51,13 @@ type EventSource struct {
 	Model EventModel
 	Zone  *time.Location
 	Now   func() time.Time
+}
+
+// ground is what the view's events lie on: its own background, or else the
+// window's.
+func (d *eventDeck) ground() render.Color {
+	th := Current()
+	return flattened(pickc(0, styleOf(d.host), style.PropBackgroundColor, th.Bg), th.Bg)
 }
 
 func (d *eventDeck) init(caller string, tf TextFace, src EventSource, host deckHost) {

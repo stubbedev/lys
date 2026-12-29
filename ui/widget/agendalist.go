@@ -687,7 +687,7 @@ func (d *agendaDay) Measure(axis Axis, forSize int) Sizes {
 func (d *agendaDay) Paint(cv *render.Canvas) {
 	a, th := d.agenda, Current()
 	v := d.style(d)
-	paintBoxBehind(cv, v, d.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, th.Bg))
+	paintBoxBehind(cv, v, d.bounds, radiusOr(v, 0), borderOf(v), pickc(0, v, style.PropBackgroundColor, a.ground()))
 	hair := max(1, atScale(1))
 	cv.FillRect(render.Rect{X: d.bounds.X, Y: d.bounds.Y + d.bounds.H - hair, W: d.bounds.W, H: hair}, th.Border)
 	pad := atScale(rowPadX)

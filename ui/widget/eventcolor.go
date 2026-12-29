@@ -34,9 +34,10 @@ const (
 )
 
 // eventInkOf is the colours of an event of a calendar coloured color on
-// th's background, its text readable (wcagAA) whatever color is.
-func eventInkOf(th *Theme, color render.Color, look eventLook) eventInk {
-	base := render.RGB(th.Bg.R(), th.Bg.G(), th.Bg.B())
+// ground, which th's text is for, its own text readable (wcagAA) whatever
+// color is.
+func eventInkOf(th *Theme, ground, color render.Color, look eventLook) eventInk {
+	base := render.RGB(ground.R(), ground.G(), ground.B())
 	tint := flattened(color, base)
 	if color == 0 || look.state == EventBusy {
 		tint = flattened(th.TextMuted, base)
