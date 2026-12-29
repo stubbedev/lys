@@ -135,6 +135,11 @@ func (c pictureRow) same(o rowContent) bool {
 	return ok && c.image == t.image && c.size == t.size && c.destination == t.destination && slices.Equal(c.text, t.text)
 }
 
+func (c galleryRow) same(o rowContent) bool {
+	t, ok := o.(galleryRow)
+	return ok && slices.EqualFunc(c.pictures, t.pictures, func(a, b pictureRow) bool { return a.same(b) })
+}
+
 func (c sampleRow) same(o rowContent) bool {
 	t, ok := o.(sampleRow)
 	return ok && c.face == t.face && c.px == t.px && c.dim == t.dim && slices.Equal(c.runs, t.runs)

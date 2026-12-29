@@ -160,6 +160,10 @@ func (p *page) hugWidth(s *Section) int {
 			} else {
 				w, _ = p.pictureSize(c.size, most)
 			}
+		case galleryRow:
+			w = p.across(p.gallerySizes(c, most))
+		case actionsRow:
+			w = min(most, p.actionsOf(c.of, s).Measure(widget.Row, widget.Unknown).Nat)
 		}
 		widest = max(widest, w+p.m.left(r))
 	}
@@ -264,7 +268,7 @@ func (p *page) sectionAt(pt widget.Point) Mark {
 		at := min(p.rowAt(pt.Y-p.origin), len(p.rows())-1)
 		mark := Mark{Section: name, Part: WholeSection}
 		for k, part := range p.doc.Parts(name) {
-			if part.row == at && part.Kind != LinkPart && p.partHolds(at, pt) {
+			if part.row == at && part.Kind != LinkPart && p.partHolds(part, pt) {
 				mark.Part = k
 			}
 		}
@@ -273,13 +277,14 @@ func (p *page) sectionAt(pt widget.Point) Mark {
 	return Mark{}
 }
 
-// partHolds reports whether a widget of row i stands at pt.
-func (p *page) partHolds(i int, pt widget.Point) bool {
-	l := p.layouts[i]
-	return l != nil && slices.ContainsFunc(l.parts, func(part part) bool {
-		b, ok := part.w.(interface{ Bounds() render.Rect })
-		return ok && b.Bounds().Contains(pt.X, pt.Y)
-	})
+// partHolds reports whether the widget that shows part stands at pt.
+func (p *page) partHolds(of Part, pt widget.Point) bool {
+	l := p.layouts[of.row]
+	if l == nil || of.nth >= len(l.parts) {
+		return false
+	}
+	b, ok := l.parts[of.nth].w.(interface{ Bounds() render.Rect })
+	return ok && b.Bounds().Contains(pt.X, pt.Y)
 }
 
 // ClickAt tells of a click on a section clear of what it shows.

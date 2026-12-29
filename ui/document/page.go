@@ -55,14 +55,16 @@ type layout struct {
 	parts  []part
 	a11y   []widget.Widget
 	code   *widget.CodeLines
-	diff   *widget.DiffView
+	patch  *widget.Patch
 	plate  *widget.Box
 	// sel are the parts a selection addresses, in reading order, each
 	// with its rune span in the row's text.
 	sel   []selPart
 	fresh bool
-	// fold is a section's line, nil for any other row.
-	fold *foldLine
+	// fold is a section's line, and actions one of Actions, nil for any other
+	// row.
+	fold    *foldLine
+	actions *widget.Box
 }
 
 // part is a widget a row shows and where, from the row's left and its
@@ -157,6 +159,10 @@ type page struct {
 	mark      Mark
 	marked    markedPart
 	onSection func(Mark)
+	// onAction hears of a button of Actions, and pointed is the section the
+	// pointer is over, "" for none.
+	onAction  func(section, id string)
+	pointed   string
 	codeBar   CodeBar
 	diffWords widget.DiffWords
 	chips     bool
@@ -339,9 +345,14 @@ func (m metrics) textHeight(runes int, width, scale float64) int {
 // row's from its fullest cell in its narrowest column.
 func (p *page) estimate(r row, w int) int {
 	_, cw := p.column(r, w)
-	if c, ok := r.content.(pictureRow); ok && c.image != nil {
-		_, h := p.pictureSize(c.size, cw)
-		return p.before(r) + h + p.after(r)
+	switch c := r.content.(type) {
+	case pictureRow:
+		if c.image != nil {
+			_, h := p.pictureSize(c.size, cw)
+			return p.before(r) + h + p.after(r)
+		}
+	case galleryRow:
+		return p.before(r) + tallest(p.gallerySizes(c, cw)) + p.after(r)
 	}
 	return p.before(r) + r.content.estimate(p.m, r.runes, float64(cw)) + p.after(r)
 }
@@ -610,6 +621,7 @@ func (p *page) layoutRow(i int) {
 	x0, cw := p.laidColumn(r)
 	l := &layout{fresh: true}
 	r.content.layout(p, l, r, x0, cw)
+	p.hears(i, l)
 	if r.marker != "" {
 		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, row{section: r.section})
 		mw := mk.Measure(widget.Row, widget.Unknown).Nat
@@ -694,15 +706,21 @@ func (c pictureRow) layout(p *page, l *layout, r row, x0, cw int) {
 		return
 	}
 	w, h := p.pictureSize(c.size, cw)
+	p.addPicture(l, c, render.Rect{X: x0, W: w, H: h})
+}
+
+// addPicture shows c at at in the row laid out.
+func (p *page) addPicture(l *layout, c pictureRow, at render.Rect) {
 	im := widget.NewImage(c.image)
 	im.SetScale(widget.ImageFit)
+	im.AddClass(p.class + "-picture")
 	if c.description != "" {
 		im.SetAccessibleName(c.description)
 	}
 	p.leaveFocus(im)
 	widget.SetParents(p, im)
-	l.height = h
-	l.parts = append(l.parts, part{w: im, at: render.Rect{X: x0, W: w, H: h}})
+	l.height = max(l.height, at.H)
+	l.parts = append(l.parts, part{w: im, at: at})
 	l.a11y = append(l.a11y, im)
 }
 
@@ -827,6 +845,7 @@ func (p *page) place(r render.Rect, view int) {
 		}
 	}
 	p.placePlates(r)
+	p.showActions()
 	p.setKids()
 }
 
@@ -947,7 +966,7 @@ func (p *page) Paint(cv *render.Canvas) {
 		x0, cw := p.laidColumn(p.doc.rows[i])
 		p.doc.rows[i].content.paint(cv, render.Rect{X: r.X + x0, Y: row.Y, W: cw, H: row.H}, th, l)
 		if p.marks(i, PicturePart) {
-			ring := l.parts[0].at
+			ring := l.parts[p.marked.part.nth].at
 			cv.RoundedRect(render.Rect{X: r.X + ring.X - quoteBarPx, Y: row.Y + ring.Y - quoteBarPx, W: ring.W + 2*quoteBarPx, H: ring.H + 2*quoteBarPx}, plateRadius, th.Accent)
 		}
 		for _, pt := range l.parts {
@@ -1018,7 +1037,7 @@ func (p *page) restyleCode() {
 		if c := p.layouts[i].code; c != nil {
 			c.SetScheme(s)
 		}
-		if d := p.layouts[i].diff; d != nil {
+		if d := p.layouts[i].patch; d != nil {
 			d.SetScheme(s)
 		}
 	}

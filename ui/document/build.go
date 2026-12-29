@@ -241,15 +241,17 @@ func (f *flattener) block(b Block, frames []frame, spaced bool) {
 		f.add(codeRow{text: widget.NewCodeText(b.Text, highlighterFor(b)), source: b.Text, language: b.Language}, frames, spaced, 0)
 	case Diff:
 		hl, _ := highlight.Detect(b.Path, "")
-		for i, piece := range b.Pieces {
-			f.add(diffRow{text: widget.NewDiffPiece(piece, hl), path: b.Path, piece: piece}, frames, spaced || i > 0, 0)
-		}
+		f.add(diffRow{text: widget.NewPatchText(hl, b.Pieces), path: b.Path, pieces: b.Pieces, source: b.Patch}, frames, spaced, 0)
 	case Rule:
 		f.add(ruleRow{}, frames, spaced, 0)
 	case Table:
 		f.table(b, frames, spaced)
 	case Picture:
 		f.picture(b, frames, spaced)
+	case Gallery:
+		f.gallery(b, frames, spaced)
+	case Actions:
+		f.add(actionsRow{of: b}, frames, spaced, 0)
 	case Sample:
 		f.sample(b, frames, spaced)
 	}
@@ -490,13 +492,35 @@ func (f *flattener) table(t Table, frames []frame, spaced bool) {
 // italic, as an image's description sets inline, and its pixels at the
 // size their file gives them.
 func (f *flattener) picture(p Picture, frames []frame, spaced bool) {
+	c := pictureOf(p)
+	f.add(c, frames, spaced, utf8.RuneCountInString(c.description))
+}
+
+func pictureOf(p Picture) pictureRow {
 	text := markupRuns(p.Text, widget.TextStyle{Italic: true})
 	size := p.Size
 	if size == (image.Point{}) && p.Image != nil {
 		size = p.Image.Bounds().Size()
 	}
 	description := runesOf(text)
-	f.add(pictureRow{image: p.Image, size: size, text: text, description: description, destination: p.Destination}, frames, spaced, utf8.RuneCountInString(description))
+	return pictureRow{image: p.Image, size: size, text: text, description: description, destination: p.Destination}
+}
+
+// gallery lays pictures out as one row, those without pixels each as one of
+// its own above it.
+func (f *flattener) gallery(g Gallery, frames []frame, spaced bool) {
+	var row galleryRow
+	for _, p := range g.Pictures {
+		if p.Image == nil {
+			f.picture(p, frames, spaced)
+			spaced = true
+			continue
+		}
+		row.pictures = append(row.pictures, pictureOf(p))
+	}
+	if len(row.pictures) > 0 {
+		f.add(row, frames, spaced, 0)
+	}
 }
 
 // sample lays a line of a face's specimen out as one row, in the face

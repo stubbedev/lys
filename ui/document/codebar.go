@@ -65,11 +65,17 @@ func (p *page) strip(language, source string) (*widget.Box, *widget.Button) {
 
 // copyButton hands on source.
 func (p *page) copyButton(source string) *widget.Button {
-	button := widget.NewButton(widget.NewThemeIcon(p.codeBar.Icon, int(math.Round(p.px*barScale))), int(math.Round(p.px/4)), plateRadius)
+	button := p.iconButton(p.codeBar.Icon, p.codeBar.Name, func() { p.codeBar.Run(source) })
 	button.AddClass(p.class + "-code-button")
-	button.SetAccessibleName(p.codeBar.Name)
-	button.SetTooltip(p.codeBar.Name)
-	button.OnClick = func() { p.codeBar.Run(source) }
+	return button
+}
+
+// iconButton is a small button that shows icon and goes by name.
+func (p *page) iconButton(icon, name string, do func()) *widget.Button {
+	button := widget.NewButton(widget.NewThemeIcon(icon, int(math.Round(p.px*barScale))), int(math.Round(p.px/4)), plateRadius)
+	button.SetAccessibleName(name)
+	button.SetTooltip(name)
+	button.OnClick = do
 	p.leaveFocus(button)
 	return button
 }

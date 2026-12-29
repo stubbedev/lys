@@ -74,6 +74,8 @@ func (c pictureRow) selectionText() string {
 	return runsText(c.text)
 }
 
+func (galleryRow) selectionText() string { return "" }
+
 func (c tableRow) selectionText() string {
 	var b strings.Builder
 	for i, cell := range c.cells {

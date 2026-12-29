@@ -27,6 +27,8 @@ type Part struct {
 	Destination string
 	row         int
 	span        span
+	// nth is which of the widgets of its row a picture is.
+	nth int
 }
 
 // Parts are the parts of the section named, in reading order.
@@ -95,6 +97,14 @@ func (c pictureRow) parts() []Part {
 		return linkParts(c.text, 0)
 	}
 	return []Part{{Kind: PicturePart, Text: c.description, Destination: c.destination}}
+}
+
+func (c galleryRow) parts() []Part {
+	out := make([]Part, len(c.pictures))
+	for i, one := range c.pictures {
+		out[i] = Part{Kind: PicturePart, Text: one.description, Destination: one.destination, nth: i}
+	}
+	return out
 }
 
 func (sampleRow) parts() []Part { return nil }

@@ -148,6 +148,17 @@ func (v *View) ScrollBy(dy int) bool { return v.page.scrollTo(v.page.offset() + 
 // in it, that a click landed on without selecting text.
 func (v *View) OnSectionClick(fn func(Mark)) { v.page.onSection = fn }
 
+// OnAction runs with a section and the ID of the button of its Actions that was
+// pressed. Set it before a document shows.
+func (v *View) OnAction(fn func(section, id string)) {
+	v.page.onAction = fn
+	v.page.SetOnHoverWithin(func(on bool) {
+		if !on {
+			v.page.pointAt("")
+		}
+	})
+}
+
 // SetCodeBar puts bar over each block of code. Set it once, before a
 // document shows.
 func (v *View) SetCodeBar(bar CodeBar) {

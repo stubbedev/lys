@@ -81,6 +81,9 @@ type Code struct {
 type Diff struct {
 	Path   string
 	Pieces []diff.Piece
+	// Patch is what the pieces were read from, which is copied as a block of
+	// code is, "" for nothing to copy.
+	Patch string
 }
 
 // Rule is a thematic break, a line across the page.
@@ -117,6 +120,10 @@ type Picture struct {
 	Size        image.Point
 }
 
+// Gallery is pictures side by side, each no larger than it would be alone and
+// all smaller where they do not fit.
+type Gallery struct{ Pictures []Picture }
+
 // Note is a dim line after the document's last block, as a preview's
 // saying only the head of a file shows.
 type Note struct {
@@ -124,6 +131,7 @@ type Note struct {
 }
 
 func (Heading) block()   {}
+func (Gallery) block()   {}
 func (Paragraph) block() {}
 func (Quote) block()     {}
 func (List) block()      {}
