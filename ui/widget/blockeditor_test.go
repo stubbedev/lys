@@ -115,6 +115,7 @@ func TestEnterAndBackspaceInAList(t *testing.T) {
 	if d.Len() != 3 || d.Block(1).Kind != richtext.Numbered || d.Block(2).Kind != richtext.Paragraph {
 		t.Fatalf("the list is %v %v %v", d.Block(0).Kind, d.Block(1).Kind, d.Block(2).Kind)
 	}
+	relayoutEditor(t, e, 300)
 	if got := e.places[1].row.bullet.Text(); got != "2." {
 		t.Errorf("the second item is marked %q, want 2.", got)
 	}
