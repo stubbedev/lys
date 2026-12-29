@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -140,7 +141,7 @@ func TestTheWindowCostsNothingAtRest(t *testing.T) {
 			for range 60 {
 				win.d.Frame(t)
 			}
-			if got := win.d.Frame(t); got.Painted != 0 || got.Arranges > 1 || got.Allocs != 0 {
+			if got := win.d.Frame(t); got.Painted != 0 || got.Arranges > 1 || testbuild.AllocBudgetsHold && got.Allocs != 0 {
 				t.Errorf("%s: at rest a frame paints %d pixels and allocates %d times", viewNames[v.kind], got.Painted, got.Allocs)
 			}
 		})

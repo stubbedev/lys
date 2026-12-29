@@ -1982,6 +1982,7 @@
       "lib/dbustest",
       "lib/golden",
       "lib/logtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
