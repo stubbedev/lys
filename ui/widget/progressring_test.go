@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -85,5 +86,30 @@ func TestProgressRingSetValueNowShowsAtOnce(t *testing.T) {
 	r.SetValue(0.6)
 	if r.cancel == nil || r.shown != 0.3 {
 		t.Errorf("SetValue after SetValueNow shows %v with ease %v, want an ease from 0.3", r.shown, r.cancel != nil)
+	}
+}
+
+// A ring for work of unknown length has an arc go round while it is on
+// screen, and shows its value again after.
+func TestProgressRingSpins(t *testing.T) {
+	c := pinAnimClock(t)
+	r := NewProgressRing(0.5)
+	c.host(t, r)
+	r.SetSpinning(true)
+	if c.scheduled() {
+		t.Error("a ring off the screen turns")
+	}
+	SizeWithin(r, Size{W: 100, H: 100})
+	r.Arrange(render.Rect{W: 32, H: 32})
+	from, length := r.sweep()
+	if !c.scheduled() || !c.step() {
+		t.Fatal("a ring on the screen stands still")
+	}
+	if on, now := r.sweep(); on <= from || now != length {
+		t.Errorf("the arc goes from %v, %v long, to %v, %v long", from, length, on, now)
+	}
+	r.SetSpinning(false)
+	if from, length := r.sweep(); from != 0 || length != 0.5 || r.Spinning() || c.scheduled() {
+		t.Errorf("a ring that stopped shows %v from %v", length, from)
 	}
 }

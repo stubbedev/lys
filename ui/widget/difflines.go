@@ -67,7 +67,7 @@ type diffPart struct{ line, word *stylePart }
 func newDiffLines(v *DiffView, h diff.Hunk, change int) *diffLines {
 	b := &diffLines{view: v, hunk: h, change: change}
 	b.self, b.spanFace, b.inkFor = b, b.schemeFace, b.legibleInk
-	for side, name := range [2]string{DiffOld: "removed", DiffNew: "added"} {
+	for side, name := range [2]string{DiffOld: DiffRemoved, DiffNew: DiffAdded} {
 		part := diffPart{line: &stylePart{}, word: &stylePart{}}
 		part.line.SetElement(name)
 		part.word.SetElement("mark")

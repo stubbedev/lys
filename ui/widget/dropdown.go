@@ -70,6 +70,8 @@ type Dropdown struct {
 
 	// hugs is that it is as wide as what is selected.
 	hugs bool
+	// faceless is that it shows the icon of that without its words.
+	faceless bool
 
 	// OnSelect fires exactly once per selection change, whatever
 	// produced it: a pick in the list or SetSelected. Re-picking the
@@ -295,6 +297,15 @@ func (d *Dropdown) SetHugging(on bool) {
 	}
 }
 
+// SetFaceless has the dropdown show the icon of what is selected without its
+// words, for one with little room. Its rows need icons.
+func (d *Dropdown) SetFaceless(on bool) {
+	if d.faceless != on {
+		d.faceless = on
+		d.InvalidateLayout()
+	}
+}
+
 // Opened reports whether the item list is showing.
 func (d *Dropdown) Opened() bool { return d.popover.opened() }
 
@@ -420,12 +431,20 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 	return d.measureStore(axis, forSize, Sizes{Min: min(least, w), Nat: w})
 }
 
+// faceOf is what the face says for item i.
+func (d *Dropdown) faceOf(i int) string {
+	if d.faceless {
+		return ""
+	}
+	return d.entries[i].face()
+}
+
 // itemWidth is the face's width showing item i whole: the label start,
 // its icon, its label's advance rounded up, so the face's label span
 // holds it unellipsized, and the chevron.
 func (d *Dropdown) itemWidth(i int) int {
 	th := lengths()
-	return th.Px(dropdownLabelX) + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.entries[i].face(), d.sizePx).Advance())) + th.Px(dropdownChevronW)
+	return th.Px(dropdownLabelX) + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.faceOf(i), d.sizePx).Advance())) + th.Px(dropdownChevronW)
 }
 
 // leastWidth is the face's least width: the label start, the icon slot,
@@ -530,7 +549,7 @@ func (d *Dropdown) faceLayout() (ic Widget, lx, end int, label string) {
 	}
 	end = d.bounds.X + d.bounds.W - th.Px(dropdownChevronW)
 	if d.selected >= 0 {
-		label = d.entries[d.selected].face()
+		label = d.faceOf(d.selected)
 	}
 	label = render.EllipsizeText(d.face, label, render.EllipsizeEnd, float64(end-lx), d.sizePx)
 	return ic, lx, end, label

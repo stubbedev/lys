@@ -2,6 +2,7 @@ package widget
 
 import (
 	"math"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
@@ -15,6 +16,10 @@ const (
 	// progressRingStroke is the stroke when the trough's min-height
 	// leaves it unset, at scale 1.
 	progressRingStroke = 4
+	// progressRingPeriod is the time per turn of a spinning ring, whose
+	// arc is progressRingArc of it.
+	progressRingPeriod = 1200 * time.Millisecond
+	progressRingArc    = 0.28
 )
 
 // ProgressRing is a circular determinate progress: the fraction sweeps
@@ -26,13 +31,18 @@ const (
 // track and the fill, the fill the accent (or the accent-color) and the
 // track the fill at a fifth of its opacity unless set. The success,
 // warning and error classes recolor it. A new value eases in over the
-// theme's medium motion.
+// theme's medium motion. For work of unknown length the ring spins: an
+// arc of one length goes round the track, as long as the ring is on
+// screen.
 type ProgressRing struct {
 	node
 	value, shown float64
 	cancel       anim.Cancel
-	trough       meterTrough
-	child        Widget
+	// turn is how far round the spinning arc is, in [0, 1).
+	turn   float64
+	spin   loop
+	trough meterTrough
+	child  Widget
 }
 
 // NewProgressRing returns a ring at value clamped to [0, 1].
@@ -43,6 +53,10 @@ func NewProgressRing(value float64) *ProgressRing {
 	r.trough.fill.SetElement("progress")
 	setParents(r, &r.trough)
 	setParents(&r.trough, &r.trough.fill)
+	r.spin = loop{period: progressRingPeriod, owner: r, step: func(t float64) {
+		r.turn = t
+		r.InvalidateRect(r.trough.bounds)
+	}}
 	return r
 }
 
@@ -88,6 +102,29 @@ func (r *ProgressRing) SetValueNow(v float64) {
 	}
 	r.value, r.shown = v, v
 	r.InvalidateRect(r.trough.bounds)
+}
+
+// Spinning reports whether an arc goes round instead of a value.
+func (r *ProgressRing) Spinning() bool { return r.spin.on }
+
+// SetSpinning has an arc go round the ring, or its value show.
+func (r *ProgressRing) SetSpinning(on bool) {
+	if on == r.spin.on {
+		return
+	}
+	r.spin.set(on)
+	r.InvalidateRect(r.trough.bounds)
+}
+
+func (r *ProgressRing) resumeSeen() { r.spin.sync() }
+
+// sweep is where the fill begins, in turns from twelve o'clock, and how
+// much of the turn it takes.
+func (r *ProgressRing) sweep() (from, length float64) {
+	if r.spin.on {
+		return r.turn, progressRingArc
+	}
+	return 0, r.shown
 }
 
 // SetChild centers w inside the ring; nil removes it.
@@ -143,6 +180,7 @@ func (r *ProgressRing) Arrange(rect render.Rect) {
 	sq := alignRect(inner, Size{W: side, H: side}, AlignCenter, AlignCenter)
 	ArrangeOwn(&r.trough, sq)
 	ArrangeOwn(&r.trough.fill, sq)
+	r.spin.sync()
 	if r.child == nil {
 		return
 	}
@@ -162,7 +200,8 @@ func (r *ProgressRing) Paint(cv *render.Canvas) {
 		track := pickc(0, tv, style.PropBackgroundColor, progressTrack(fill))
 		cx, cy := float64(sq.X)+float64(float64(sq.W)/2), float64(sq.Y)+float64(float64(sq.H)/2)
 		cv.Arc(cx, cy, radius, stroke, 0, 2*math.Pi, track)
-		cv.Arc(cx, cy, radius, stroke, -math.Pi/2, 2*math.Pi*r.shown, fill)
+		from, length := r.sweep()
+		cv.Arc(cx, cy, radius, stroke, float64(2*math.Pi*(from-0.25)), float64(2*math.Pi*length), fill)
 	}
 	if r.child != nil && ownVisible(r.child) {
 		PaintChild(cv, r.child)

@@ -3977,6 +3977,30 @@ func (b *DropdownBuilder) WatchDirection(get func() widget.Direction) *DropdownB
 	return b
 }
 
+// Faceless calls (*widget.Dropdown).SetFaceless.
+func (b *DropdownBuilder) Faceless(on bool) *DropdownBuilder {
+	b.do(func(s *Scope, w *widget.Dropdown) { w.SetFaceless(on) })
+	return b
+}
+
+// WatchFaceless re-applies SetFaceless with get's value after every update.
+func (b *DropdownBuilder) WatchFaceless(get func() bool) *DropdownBuilder {
+	b.watch(func(w *widget.Dropdown) { w.SetFaceless(get()) })
+	return b
+}
+
+// Hugging calls (*widget.Dropdown).SetHugging.
+func (b *DropdownBuilder) Hugging(on bool) *DropdownBuilder {
+	b.do(func(s *Scope, w *widget.Dropdown) { w.SetHugging(on) })
+	return b
+}
+
+// WatchHugging re-applies SetHugging with get's value after every update.
+func (b *DropdownBuilder) WatchHugging(get func() bool) *DropdownBuilder {
+	b.watch(func(w *widget.Dropdown) { w.SetHugging(get()) })
+	return b
+}
+
 // Items calls (*widget.Dropdown).SetItems.
 func (b *DropdownBuilder) Items(items []string, selected int) *DropdownBuilder {
 	b.do(func(s *Scope, w *widget.Dropdown) { w.SetItems(items, selected) })
@@ -4044,6 +4068,30 @@ func (b *DropdownOfBuilder[T]) Direction(dir widget.Direction) *DropdownOfBuilde
 // WatchDirection re-applies SetDirection with get's value after every update.
 func (b *DropdownOfBuilder[T]) WatchDirection(get func() widget.Direction) *DropdownOfBuilder[T] {
 	b.watch(func(w *widget.DropdownOf[T]) { w.SetDirection(get()) })
+	return b
+}
+
+// Faceless calls (*widget.DropdownOf).SetFaceless.
+func (b *DropdownOfBuilder[T]) Faceless(on bool) *DropdownOfBuilder[T] {
+	b.do(func(s *Scope, w *widget.DropdownOf[T]) { w.SetFaceless(on) })
+	return b
+}
+
+// WatchFaceless re-applies SetFaceless with get's value after every update.
+func (b *DropdownOfBuilder[T]) WatchFaceless(get func() bool) *DropdownOfBuilder[T] {
+	b.watch(func(w *widget.DropdownOf[T]) { w.SetFaceless(get()) })
+	return b
+}
+
+// Hugging calls (*widget.DropdownOf).SetHugging.
+func (b *DropdownOfBuilder[T]) Hugging(on bool) *DropdownOfBuilder[T] {
+	b.do(func(s *Scope, w *widget.DropdownOf[T]) { w.SetHugging(on) })
+	return b
+}
+
+// WatchHugging re-applies SetHugging with get's value after every update.
+func (b *DropdownOfBuilder[T]) WatchHugging(get func() bool) *DropdownOfBuilder[T] {
+	b.watch(func(w *widget.DropdownOf[T]) { w.SetHugging(get()) })
 	return b
 }
 
@@ -7571,6 +7619,40 @@ func (b *PanedBuilder) OnMoved(fn func()) *PanedBuilder {
 	return b
 }
 
+// PatchBuilder builds a widget.Patch.
+type PatchBuilder struct {
+	base[*widget.Patch, *PatchBuilder]
+	face render.Font
+	size float64
+}
+
+// Patch builds a widget.Patch with widget.NewPatch.
+func Patch(t *widget.PatchText, c widget.PatchConfig) *PatchBuilder {
+	b := &PatchBuilder{}
+	b.init(b, func(s *Scope) *widget.Patch {
+		return widget.NewPatch(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, t, c)
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *PatchBuilder) Font(tf widget.TextFace) *PatchBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Scheme calls (*widget.Patch).SetScheme.
+func (b *PatchBuilder) Scheme(scheme widget.TextScheme) *PatchBuilder {
+	b.do(func(s *Scope, w *widget.Patch) { w.SetScheme(scheme) })
+	return b
+}
+
+// WatchScheme re-applies SetScheme with get's value after every update.
+func (b *PatchBuilder) WatchScheme(get func() widget.TextScheme) *PatchBuilder {
+	b.watch(func(w *widget.Patch) { w.SetScheme(get()) })
+	return b
+}
+
 // PileBuilder builds a widget.Pile.
 type PileBuilder struct {
 	base[*widget.Pile, *PileBuilder]
@@ -7876,6 +7958,18 @@ func ProgressRing(arg float64) *ProgressRingBuilder {
 // Child calls (*widget.ProgressRing).SetChild.
 func (b *ProgressRingBuilder) Child(child Node) *ProgressRingBuilder {
 	b.do(func(s *Scope, w *widget.ProgressRing) { w.SetChild(build(s, child)) })
+	return b
+}
+
+// Spinning calls (*widget.ProgressRing).SetSpinning.
+func (b *ProgressRingBuilder) Spinning(on bool) *ProgressRingBuilder {
+	b.do(func(s *Scope, w *widget.ProgressRing) { w.SetSpinning(on) })
+	return b
+}
+
+// WatchSpinning re-applies SetSpinning with get's value after every update.
+func (b *ProgressRingBuilder) WatchSpinning(get func() bool) *ProgressRingBuilder {
+	b.watch(func(w *widget.ProgressRing) { w.SetSpinning(get()) })
 	return b
 }
 

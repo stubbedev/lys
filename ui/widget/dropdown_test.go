@@ -543,6 +543,17 @@ func TestAHuggingDropdownIsAsWideAsWhatIsSelected(t *testing.T) {
 	}
 }
 
+func TestAFacelessDropdownShowsItsIconAlone(t *testing.T) {
+	icon := NewDropdownIcon("one", func() Widget { return NewBox(Row, 0, 0) })
+	d, _ := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, []DropdownRow{{Label: "A long name for a choice", Leading: icon}}, 0))
+	whole := d.SelectionWidth()
+	d.SetFaceless(true)
+	ArrangeOwn(d, render.Rect{W: d.Measure(Row, Unknown).Nat, H: 40})
+	if ic, _, _, face := d.faceLayout(); ic == nil || face != "" || d.itemWidth(0) >= whole || d.Selection() != "A long name for a choice" {
+		t.Errorf("it shows %v and %q in %d of %d pixels for %q", ic, face, d.itemWidth(0), whole, d.Selection())
+	}
+}
+
 func TestADropdownRowTellsMoreInTheListAndLessOnTheFace(t *testing.T) {
 	rows := []DropdownRow{{Label: "Low"}, {Label: "High", Detail: "Slow and thorough", Face: "Effort: High"}}
 	d, host := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, rows, 0))

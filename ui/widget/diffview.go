@@ -87,6 +87,9 @@ type DiffConfig struct {
 	// wide enough for it (diffSplitColumns), instead of the lines removed
 	// above the ones that came.
 	SideBySide bool
+	// Headless leaves out the line over each hunk that tells which lines it
+	// holds, and the Actions there.
+	Headless bool
 	// Actions are the buttons heading each hunk.
 	Actions []DiffAction
 	// Words say what the view names; the toolkit's own (Tr) where it has
@@ -103,6 +106,8 @@ type DiffWords struct {
 	Unchanged func(n int) string
 	// Lines names the lines from first to last, counted from one.
 	Lines func(first, last int) string
+	// Counts are how many lines came and how many went, in signs.
+	Counts func(added, removed int) (plus, minus string)
 }
 
 func (w DiffWords) filled() DiffWords {
@@ -117,6 +122,11 @@ func (w DiffWords) filled() DiffWords {
 				return fmt.Sprintf(Tr("Line %d"), first)
 			}
 			return fmt.Sprintf(Tr("Lines %d–%d"), first, last)
+		}
+	}
+	if w.Counts == nil {
+		w.Counts = func(added, removed int) (plus, minus string) {
+			return fmt.Sprintf("+%d", added), fmt.Sprintf("−%d", removed)
 		}
 	}
 	return w
@@ -220,7 +230,9 @@ func (v *DiffView) SetText(t *DiffText) {
 	for _, h := range hunks {
 		v.fold(diff.Span{From: at.Old.To, To: h.Old.From}, h.New.From-h.Old.From)
 		name := v.linesOf(h)
-		v.column.Append(v.header(h, name), false)
+		if !v.config.Headless {
+			v.column.Append(v.header(h, name), false)
+		}
 		lines := v.block(h, change)
 		lines.SetAccessibleName(name)
 		v.column.Append(lines, false)
