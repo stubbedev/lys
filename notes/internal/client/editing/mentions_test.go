@@ -39,7 +39,7 @@ func mentioning(t *testing.T, people People) (*harness, *Note, *window, *service
 		t.Fatal(err)
 	}
 	at := calendarapi.At(now.Add(time.Hour))
-	if _, err := calendar.AddEvent(t.Context(), "", calendarapi.Event{Summary: "Planning", Start: at, End: calendarapi.At(now.Add(2 * time.Hour))}, calendarapi.TellNobody); err != nil {
+	if _, err := calendar.AddEvent(t.Context(), "", calendarapi.Event{Summary: "Planning", Start: at, End: calendarapi.At(now.Add(2 * time.Hour))}, false); err != nil {
 		t.Fatal(err)
 	}
 	n, w := h.open("# Trip\n\nask \n")
@@ -116,7 +116,7 @@ func TestADayIsLinkedAndRemindsWhenWanted(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("for a time it offers %q", labels(got))
 	}
-	n.Text.Insert("Ada ")
+	n.Text.Insert(" Ada ")
 	got[1].OnSelect()
 	tomorrow := now.AddDate(0, 0, 1)
 	if text := n.Text.Document().Markdown(); !strings.Contains(text, "](lys:day/"+tomorrow.Format(time.DateOnly)+")") {

@@ -123,7 +123,7 @@ func (e *BlockEditor) besideBlock(i int) {
 	}
 	e.repaintHandles()
 	h.at = i
-	h.row.Arrange(r)
+	ArrangeOwn(h.row, r)
 	e.repaintHandles()
 	e.tellHovered(i)
 }
@@ -188,10 +188,14 @@ func (e *BlockEditor) HoverMove(p Point) {
 	e.besideBlock(e.blockAt(p))
 	e.besideCell(p)
 	e.overHandle(e.handleAt(p))
+	e.besideLink(p)
 }
 
 // SetHovered implements HoverSetter: the handles go with the pointer.
 func (e *BlockEditor) SetHovered(on bool) {
+	if !on {
+		e.leaveLink()
+	}
 	if !on && e.handles.pressed == noHandle {
 		e.leaveBlock()
 		e.repaintCells()

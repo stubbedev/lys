@@ -35,7 +35,7 @@ func TestALinkWithAnIconIsAChip(t *testing.T) {
 	if in := name[0]; icon.W != 14 || icon.X < in.X || icon.X+icon.W >= in.X+in.W {
 		t.Errorf("the icon is at %v, the chip at %v", icon, in)
 	}
-	for at := range 40 {
+	for at := range len(l.Text()) + 1 {
 		x, top, h := l.caretAt(at)
 		if got := l.RuneAt(Point{X: x, Y: top + h/2}); got != at {
 			t.Errorf("a press where the caret stands before rune %d goes to %d", at, got)

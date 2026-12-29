@@ -77,7 +77,7 @@ func TestBlocksAreCopiedAndTakenOut(t *testing.T) {
 	if got, want := d.Without(Blocks{0, 1}).Markdown(), "- b\n- c\n"; got != want {
 		t.Errorf("without the first:\n%s\nwant:\n%s", got, want)
 	}
-	if got := d.Without(Blocks{0, 3}).Markdown(); got != "" {
-		t.Errorf("without any: %q", got)
+	if got := d.Without(Blocks{0, 3}); got.Len() != 1 || got.Block(0).Kind != Paragraph || got.Block(0).Len() != 0 {
+		t.Errorf("without any it is %q", got.Markdown())
 	}
 }

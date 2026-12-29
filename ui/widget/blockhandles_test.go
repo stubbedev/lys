@@ -98,6 +98,7 @@ func TestAPressOnTheGripPicksTheBlockAndOpensItsMenu(t *testing.T) {
 
 func TestThePlusAddsABlockBelowAndOffersWhatItCanBe(t *testing.T) {
 	e, r, h := handled(t, "one\n\ntwo\n")
+	e.SetCompletions(e.SlashCompletion())
 	at := beside(e, r, 0, plus)
 	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
 	r.Release(evdev.BTNLeft, at, NoInputTime)

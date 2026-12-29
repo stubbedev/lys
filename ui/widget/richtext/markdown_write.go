@@ -80,14 +80,27 @@ func (w *writer) closing(quotes, depth int) []string {
 	return out
 }
 
-// blank is an empty line between the last block and b, in the quotes both stand
-// in. The one before a callout stands in none, which begins a quote anew.
+// blank is an empty line between the last block and b.
 func (w *writer) blank(b Block) string {
-	quotes := min(b.Quotes, w.prev.Quotes)
+	return strings.Repeat(quoteMark, w.shared(b)) + w.newline
+}
+
+// shared is how many quotes the last block and b both stand in: none before a
+// callout, which begins a quote anew.
+func (w *writer) shared(b Block) int {
 	if b.Kind == Callout {
-		quotes = 0
+		return 0
 	}
-	return strings.Repeat(quoteMark, quotes) + w.newline
+	return min(b.Quotes, w.prev.Quotes)
+}
+
+// parts reports whether before, which stood before b and has a blank line, sets
+// it apart from the last block and leaves both in the quotes they share.
+func (w *writer) parts(b Block, before string, beside bool) bool {
+	if beside && b.Quotes == b.written.was.Quotes {
+		return true
+	}
+	return strings.Count(strings.SplitN(before, "\n", blankLines+1)[1], ">") == w.shared(b)
 }
 
 // numbering counts the items of numbered lists as their blocks go by.
@@ -192,7 +205,7 @@ func (w *writer) block(b Block) {
 		w.numbers.at[b.Depth] = m.number
 	}
 	between := ""
-	if closes := w.closing(b.Quotes, b.Depth); len(closes) > 0 || was != nil && was.closed > 0 {
+	if closes := w.closing(b.Quotes, b.Depth); len(closes) > 0 || w.prev != nil && was != nil && was.closed > 0 {
 		between = w.newline + strings.Join(closes, "") + w.blank(b)
 		if beside && same && was.closed == len(closes) {
 			between = was.before
@@ -270,7 +283,7 @@ func (w *writer) between(b Block, text string, beside, same bool) string {
 	if was != nil && was.prev != nil {
 		ends := strings.Count(was.before, "\n")
 		switch {
-		case beside && same && (tight || !w.bare), ends >= blankLines, ends == 1 && tight:
+		case beside && same && (tight || !w.bare), ends >= blankLines && w.parts(b, was.before, beside), ends == 1 && tight:
 			return was.before
 		case ends == 0 && beside && b.Depth == w.prev.Depth+1 && b.Kind != Paragraph:
 			return ""

@@ -38,6 +38,8 @@ type BlockEditor struct {
 	about    func(BlockWord) BlockAbout
 	// contents are the headings the contents lists show.
 	contents []richtext.Headed
+	// hoveredLink is the link the pointer is on, nil for none.
+	hoveredLink *linkAnchor
 	// sliding are the blocks on their way to where they were moved.
 	sliding  []*blockPlace
 	linkIcon func(richtext.Link) *Icon
@@ -106,6 +108,9 @@ type BlockEditor struct {
 	OnAskLink func()
 	// OnBlockHovered fires as the handles of a block show, -1 as they go.
 	OnBlockHovered func(i int)
+	// OnLinkHovered fires as the pointer comes to a link, which is over, and with
+	// no link and nil as it leaves.
+	OnLinkHovered func(l richtext.Link, over Boundser)
 	// OnCopyBlockLink copies a link to a block; nil offers none.
 	OnCopyBlockLink func(richtext.Block)
 }
@@ -311,6 +316,9 @@ func (e *BlockEditor) state() blockState {
 func (e *BlockEditor) apply(s blockState) {
 	changed := s.rev != e.rev
 	e.settleSlides()
+	if changed {
+		e.leaveLink()
+	}
 	e.markBlocks(richtext.Pos{}, richtext.Pos{})
 	e.caret, e.anchor = s.doc.Clamp(s.caret), s.doc.Clamp(s.anchor)
 	e.doc, e.rev = s.doc, s.rev
