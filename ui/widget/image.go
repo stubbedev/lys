@@ -308,10 +308,22 @@ func pictureRequest(nat Size, axis Axis, forSize int) Sizes {
 	return Sizes{Nat: (along*forSize + across/2) / across}
 }
 
-// Paint settles the source if needed, then draws: the placeholder
+// Paint draws the picture within the corners the stylesheet rounds.
+func (im *Image) Paint(cv *render.Canvas) {
+	radii := radiusOr(im.style(im), 0)
+	if radii == (render.Corners{}) {
+		im.draw(cv)
+		return
+	}
+	prev := cv.PushClipRounded(im.bounds, radii)
+	im.draw(cv)
+	cv.PopClipRounded(prev)
+}
+
+// draw settles the source if needed, then draws: the placeholder
 // while an async load is in flight, nothing after a failure, and
 // otherwise the cached resample for the device rect the policy picked.
-func (im *Image) Paint(cv *render.Canvas) {
+func (im *Image) draw(cv *render.Canvas) {
 	box := cv.MapBox(im.bounds)
 	fit, pos := im.placement(cv, box)
 	im.ensureSettled(box, fit)

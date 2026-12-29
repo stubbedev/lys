@@ -873,3 +873,18 @@ func TestAPastedImageDrawsItsOwnPixelsWhereAnotherWasScaled(t *testing.T) {
 		t.Errorf("the pasted image paints %v where it is blue, the raster of the image it replaced", got)
 	}
 }
+
+func TestAStylesheetRoundsTheCornersOfAPicture(t *testing.T) {
+	loadCSS(t, ".round { border-radius: 8px; }")
+	for class, want := range map[string]bool{"round": true, "square": false} {
+		im := NewImage(rampImage(40, 40))
+		im.AddClass(class)
+		im.Arrange(render.Rect{W: 40, H: 40})
+		data := make([]byte, render.Stride(40)*40)
+		im.Paint(render.New(data, render.Stride(40), 40, 40))
+		alpha := func(x, y int) uint8 { return render.ColorFromBytes(data[y*render.Stride(40)+x*4:]).A() }
+		if got := alpha(0, 0) == 0 && alpha(39, 39) == 0; got != want || alpha(20, 20) != 255 || alpha(20, 0) != 255 {
+			t.Errorf("%s: the corners are free of it: %v, want %v", class, got, want)
+		}
+	}
+}
