@@ -48,7 +48,7 @@ func Of(c vcard.Card) Card {
 	if d.Name == "" && len(c.Phones) > 0 {
 		d.Name = c.Phones[0].Value
 	}
-	d.Sort = Plain(d.Name)
+	d.Sort = sortKey(d.Name, c.Name.Prefix)
 	d.Email, d.Phone = first(c.Emails), first(c.Phones)
 	if name := cmpName(c); name != "" {
 		d.Traits = append(d.Traits, Trait{contactsapi.SameName, name})
@@ -61,6 +61,20 @@ func Of(c vcard.Card) Card {
 	}
 	d.words(c)
 	return d
+}
+
+// sortKey is what name is listed by, without the titles that its card says are
+// some: which words are one is not told by the name.
+func sortKey(name, titles string) string {
+	words, titled := strings.Fields(Plain(name)), Words(titles)
+	for len(words) > 1 && len(titled) > 0 {
+		title := Words(words[0])
+		if len(title) == 0 || slices.ContainsFunc(title, func(w string) bool { return !slices.Contains(titled, w) }) {
+			break
+		}
+		words = words[1:]
+	}
+	return strings.Join(words, " ")
 }
 
 func (d *Card) trait(k contactsapi.Likeness, value string) {

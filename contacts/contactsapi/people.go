@@ -25,7 +25,7 @@ type Summary struct {
 	ID   CardID
 	Name string
 	// Sort is what they are listed by: the name in small letters, without
-	// accents.
+	// accents and the titles before it.
 	Sort         string
 	Organization string
 	Email, Phone string

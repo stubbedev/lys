@@ -44,6 +44,25 @@ func TestWhatACardIsFoundBy(t *testing.T) {
 	}
 }
 
+func TestATitleIsNotWhatANameIsListedBy(t *testing.T) {
+	for _, tt := range []struct{ name, parts, want string }{
+		{"Dr. Nora Castellanos", "Castellanos;Nora;;Dr.;", "nora castellanos"},
+		{"Prof. Dr. Nora Castellanos", "Castellanos;Nora;;Prof. Dr.;", "nora castellanos"},
+		{"Prof. Dr. Nora Castellanos", "Castellanos;Nora;;Prof.,Dr.;", "nora castellanos"},
+		{"Dr.-Ing. Nora Castellanos", "Castellanos;Nora;;Dr.-Ing.;", "nora castellanos"},
+		{"", "Castellanos;Nora;;Dr.;", "nora castellanos"},
+		{"Nora Castellanos", "Castellanos;Nora;;Dr.;", "nora castellanos"},
+		{"Dr. Nora Castellanos", "", "dr. nora castellanos"},
+		{"Dr. Nora Castellanos", "Castellanos;Dr. Nora;;;", "dr. nora castellanos"},
+		{"Dr.", ";;;Dr.;", "dr."},
+		{"Castellanos, Dr. Nora", "Castellanos;Nora;;Dr.;", "castellanos, dr. nora"},
+	} {
+		if d := Of(card(t, "FN:"+tt.name, "N:"+tt.parts)); d.Sort != tt.want {
+			t.Errorf("%q of parts %q is listed by %q, want %q", tt.name, tt.parts, d.Sort, tt.want)
+		}
+	}
+}
+
 func TestACardWithoutANameIsCalledByWhatElseItSays(t *testing.T) {
 	for want, lines := range map[string][]string{
 		"a@b.test": {"FN:", "EMAIL:a@b.test"}, "Acme": {"FN:", "ORG:Acme"}, "+45 1": {"FN:", "TEL:+45 1"},
