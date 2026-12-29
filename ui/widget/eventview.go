@@ -85,6 +85,8 @@ type eventView struct {
 	fit   eventFit
 	// check is the circle a task is checked off by, from its box's corner.
 	check render.Rect
+	// alert is the mark of an event something is wrong with, likewise.
+	alert render.Rect
 	// under paints what crosses the piece over its box and under its
 	// text, nil for nothing.
 	under func(cv *render.Canvas, v *eventView)
@@ -204,7 +206,7 @@ func (v *eventView) Arrange(r render.Rect) {
 	}
 	v.fit = fit
 	v.lines, v.cut = v.lines[:0], false
-	v.check = render.Rect{}
+	v.check, v.alert = render.Rect{}, render.Rect{}
 	switch v.form {
 	case eventBlock:
 		v.fitBlock()
@@ -243,14 +245,29 @@ func (v *eventView) title() string {
 }
 
 // lead is where the text starts across: past the bar or the check circle
-// that says which calendar it is, whose place it takes.
+// that says which calendar it is, whose place it takes, and past the mark of
+// what is wrong.
 func (v *eventView) lead(x, lineY, lineH int) int {
+	x = v.leadCheck(x, lineY, lineH)
+	if v.event.Alert == "" {
+		return x
+	}
+	v.alert = markAt(x, lineY, lineH)
+	return x + v.alert.W + atScale(eventPadX)
+}
+
+func (v *eventView) leadCheck(x, lineY, lineH int) int {
 	if v.event.Todo == TodoNone {
 		return x
 	}
+	v.check = markAt(x, lineY, lineH)
+	return x + v.check.W + atScale(eventPadX)
+}
+
+// markAt is a mark in the middle of a line.
+func markAt(x, lineY, lineH int) render.Rect {
 	side := min(atScale(eventCheck), lineH)
-	v.check = render.Rect{X: x, Y: lineY + (lineH-side)/2, W: side, H: side}
-	return x + side + atScale(eventPadX)
+	return render.Rect{X: x, Y: lineY + (lineH-side)/2, W: side, H: side}
 }
 
 // saidIn is when the event is as far as w holds it: its start alone where
@@ -285,7 +302,13 @@ func (v *eventView) fitBlock() {
 		return
 	}
 	y := padY
-	x = v.lead(x, y, lineH)
+	if v.event.Alert != "" && h >= 2*padY+2*lineH+smallH {
+		x = v.leadCheck(x, y, lineH)
+		h -= lineH
+		defer func() { v.alert = markAt(x, y, lineH) }()
+	} else {
+		x = v.lead(x, y, lineH)
+	}
 	room := w - x - padX
 	if room <= 0 {
 		return
@@ -319,12 +342,12 @@ func (v *eventView) fitLine() {
 	x := padX
 	switch {
 	case v.event.Todo != TodoNone:
-		x = v.lead(padX, (h-lineH)/2, lineH)
 	case v.form == eventDot:
 		x = atScale(eventBarW) + atScale(eventDotSize) + atScale(eventBarW)
 	case !v.before:
 		x += atScale(eventBarW)
 	}
+	x = v.lead(x, (h-lineH)/2, lineH)
 	end := w - padX
 	if times, timed := v.when.(EventTimes); timed && !v.before {
 		said := v.deck.clockText(times.Start)
@@ -416,10 +439,17 @@ func hoverOn(held **eventView, v *eventView) {
 }
 
 func hoverTitle(v *eventView, other string) string {
-	if v == nil || !v.cut {
+	switch {
+	case v == nil:
 		return other
+	case v.cut && v.event.Alert != "":
+		return v.title() + ": " + v.event.Alert
+	case v.event.Alert != "":
+		return v.event.Alert
+	case v.cut:
+		return v.title()
 	}
-	return v.title()
+	return other
 }
 
 func hoverAnchor(v *eventView, other render.Rect) render.Rect {
@@ -466,6 +496,7 @@ func (v *eventView) Paint(cv *render.Canvas) {
 		v.under(cv, v)
 	}
 	v.paintCheck(cv, ink)
+	v.paintAlert(cv, th)
 	struck := render.Decoration{}
 	if v.event.State == EventDeclined || v.event.Todo == TodoDone {
 		struck.Lines = render.LineThrough
@@ -501,6 +532,7 @@ func (v *eventView) paintAroundText(cv *render.Canvas, line render.Rect, col ren
 		from = max(from, at.X+at.W+pad)
 	}
 	stop(v.check)
+	stop(v.alert)
 	for _, l := range v.lines {
 		stop(l.box())
 	}
@@ -612,6 +644,23 @@ func (v *eventView) paintCheck(cv *render.Canvas, ink eventInk) {
 	strokeCheck(cv, r.X+r.W/2, r.Y+r.H/2, r.W/4, bestOn(ink.bar))
 }
 
+// paintAlert paints the mark of an event something is wrong with, an
+// exclamation mark that stands out of any calendar's colour.
+func (v *eventView) paintAlert(cv *render.Canvas, th *Theme) {
+	if v.alert.Empty() {
+		return
+	}
+	r := v.alert.Shifted(v.bounds.X, v.bounds.Y)
+	round, fill := render.UniformCorners(r.W/2), th.ErrorColor()
+	ink := bestOn(fill)
+	cv.RoundedRectCorners(r, round, fill)
+	cv.RoundedBorder(r, round, render.UniformInsets(max(1, atScale(1))), ink)
+	w := max(2, r.W/7)
+	x, stem := r.X+(r.W-w)/2, r.H*3/10
+	cv.FillRect(render.Rect{X: x, Y: r.Y + r.H/4, W: w, H: stem}, ink)
+	cv.FillRect(render.Rect{X: x, Y: r.Y + r.H/4 + stem + max(1, w/2), W: w, H: w}, ink)
+}
+
 // ownInk reaches past the box by the gap an inset event keeps from the
 // ones below it.
 func (v *eventView) ownInk() (Widget, render.Insets, bool) {
@@ -649,6 +698,9 @@ func (v *eventView) a11yDescription() string {
 		out += ", " + Tr("declined")
 	case EventBusy:
 		out += ", " + Tr("busy")
+	}
+	if v.event.Alert != "" {
+		out += ", " + v.event.Alert
 	}
 	return out
 }

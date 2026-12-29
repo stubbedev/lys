@@ -65,6 +65,9 @@ type Event struct {
 	Color render.Color
 	State EventState
 	Todo  EventTodo
+	// Alert says what is wrong with the event, empty for nothing: it has a
+	// mark, which says it under the pointer and to a screen reader.
+	Alert string
 	// Fixed keeps the event where it is: no drag and no key moves,
 	// resizes or deletes it.
 	Fixed bool
