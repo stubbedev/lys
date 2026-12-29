@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/listrows"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -261,7 +262,7 @@ func joinA11y(parts []string) string { return strings.Join(parts, ", ") }
 func (s *sidebar) refresh() {
 	old := s.rows
 	s.rows = sideRows(s.c.accounts, s.c.folders, s.folded, s.explained)
-	rowsChanged(s.list, old, s.rows)
+	listrows.Changed(s.list, old, s.rows)
 	at := rowOf(s.rows, s.cur)
 	switch {
 	case at < 0 && s.list.Selected() >= 0:

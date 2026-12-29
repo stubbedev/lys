@@ -216,7 +216,7 @@ func (r *reader) show(id int64, subj string) {
 		r.land(at, o)
 		return
 	}
-	snippet := snippetOf(r.c.messages.rows, id)
+	snippet := snippetOf(r.c.messages.rows.All(), id)
 	off(r.c, func(ctx context.Context) (opened, error) {
 		if kept {
 			return r.layOut(ctx, at, o)

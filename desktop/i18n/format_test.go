@@ -485,3 +485,26 @@ func TestARangeReadsFromOneValueToTheOther(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestDatesReadRelativeToTodayAndThisWeek(t *testing.T) {
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) time.Time { return now.Add(d) }
+	midnight := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	l := shippedLoader(t, "en-US")
+	for _, tc := range []struct {
+		name string
+		t    time.Time
+		want string
+	}{
+		{"this morning", at(-3 * time.Hour), l.Time(at(-3 * time.Hour))},
+		{"just after midnight", midnight, l.Time(midnight)},
+		{"yesterday", at(-24 * time.Hour), l.Weekday(at(-24 * time.Hour))},
+		{"six days ago", at(-6 * 24 * time.Hour), l.Weekday(at(-6 * 24 * time.Hour))},
+		{"a week ago", at(-7 * 24 * time.Hour), l.Date(at(-7 * 24 * time.Hour))},
+		{"tomorrow", at(24 * time.Hour), l.Date(at(24 * time.Hour))},
+	} {
+		if got := l.Recent(tc.t, now); got != tc.want {
+			t.Errorf("%s reads %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

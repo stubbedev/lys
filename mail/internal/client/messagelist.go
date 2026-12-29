@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/listrows"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -58,14 +58,11 @@ type messageList struct {
 	filters       *filterBar
 	cur           *listing
 	view          View
-	rows          []msgRow
-	// listed are the rows the list knows of: rows, or while one listing
-	// becomes another, as many of its changes as the list was told.
-	listed  splitRows
-	state   listState
-	loading bool
-	gen     int
-	want    int64
+	rows          *listrows.Rows[msgRow, rowKey]
+	state         listState
+	loading       bool
+	gen           int
+	want          int64
 	// refreshing is that a refresh runs, and again how many messages the one
 	// asked for meanwhile covers, notAgain for none.
 	refreshing bool
@@ -76,34 +73,13 @@ type messageList struct {
 
 const notAgain = -1
 
-type msgModel struct{ m *messageList }
-
-func (m msgModel) Len() int { return m.m.listed.len() }
-
-func (m msgModel) Row(i int) widget.Widget {
-	m.m.ahead(i)
-	return m.m.row(m.m.listed.at(i))
-}
-
-// splitRows are rows in two runs, the first of tail after the last of head.
-type splitRows struct{ head, tail []msgRow }
-
-func (r splitRows) len() int { return len(r.head) + len(r.tail) }
-
-func (r splitRows) at(i int) msgRow {
-	if i < len(r.head) {
-		return r.head[i]
-	}
-	return r.tail[i-len(r.head)]
-}
-
 func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain}
 	m.filters = newFilterBar(c, filter, func(f listFilter) {
 		c.remembered.Change(func(r *Remembered) { r.Filter = f })
 		m.reload()
 	})
-	m.list = widget.NewList(msgModel{m: m}, 0)
+	m.listRows()
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
 	m.list.SetSelectionMode(widget.SelectionBrowse)
@@ -149,6 +125,13 @@ func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	return m
 }
 
+func (m *messageList) listRows() {
+	m.rows, m.list = listrows.New(rowKeys, func(i int, r msgRow) widget.Widget {
+		m.ahead(i)
+		return m.row(r)
+	})
+}
+
 func (m *messageList) source() Source { return m.cur.source }
 
 func (m *messageList) labelToggle() {
@@ -163,7 +146,7 @@ func (m *messageList) labelToggle() {
 }
 
 func (m *messageList) settle() {
-	shows := m.state == listReady && len(m.rows) > 0
+	shows := m.state == listReady && len(m.rows.All()) > 0
 	m.scroll.SetVisible(shows)
 	m.empty.SetVisible(!shows)
 	if shows {
@@ -202,10 +185,9 @@ func (m *messageList) unavailable() {
 func (m *messageList) load(s Source) {
 	m.gen++
 	m.cur = newListing(s, m.only())
-	m.hold(nil)
 	m.loading, m.refreshing, m.again = false, false, notAgain
 	m.state = listLoading
-	m.list.Reset()
+	m.rows.Reset(nil)
 	m.settle()
 	m.more()
 }
@@ -274,8 +256,8 @@ func (m *messageList) fill(ctx context.Context, top *listing, covering int, thre
 
 func (m *messageList) renewed(top *listing) {
 	var was mailapi.Summary
-	if i := m.list.Selected(); i >= 0 && i < len(m.rows) && m.want == 0 {
-		was, m.want = m.rows[i].Summary, m.rows[i].ID
+	if i := m.list.Selected(); i >= 0 && i < len(m.rows.All()) && m.want == 0 {
+		was, m.want = m.rows.All()[i].Summary, m.rows.All()[i].ID
 	}
 	if !m.cur.renew(top) && m.loading {
 		m.gen++
@@ -283,8 +265,8 @@ func (m *messageList) renewed(top *listing) {
 		defer m.more()
 	}
 	m.show()
-	if at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.Thread == was.Thread }); at >= 0 && m.want == was.ID && !m.lists(was.ID) {
-		m.want = m.rows[at].ID
+	if at := slices.IndexFunc(m.rows.All(), func(r msgRow) bool { return r.Thread == was.Thread }); at >= 0 && m.want == was.ID && !m.lists(was.ID) {
+		m.want = m.rows.All()[at].ID
 	}
 	m.following = true
 	m.pick()
@@ -292,7 +274,7 @@ func (m *messageList) renewed(top *listing) {
 }
 
 func (m *messageList) lists(id int64) bool {
-	return slices.ContainsFunc(m.rows, func(r msgRow) bool { return r.ID == id })
+	return slices.ContainsFunc(m.rows.All(), func(r msgRow) bool { return r.ID == id })
 }
 
 func (m *messageList) reload() {
@@ -350,14 +332,14 @@ func (m *messageList) more() {
 }
 
 func (m *messageList) ahead(i int) {
-	if i >= len(m.rows)-pageAhead {
+	if i >= len(m.rows.All())-pageAhead {
 		m.c.cfg.Host.Invoke(m.more)
 	}
 }
 
 func (m *messageList) selectedID() int64 {
-	if i := m.list.Selected(); i >= 0 && i < len(m.rows) {
-		return m.rows[i].ID
+	if i := m.list.Selected(); i >= 0 && i < len(m.rows.All()) {
+		return m.rows.All()[i].ID
 	}
 	return 0
 }
@@ -374,11 +356,11 @@ func (m *messageList) relist() {
 // pick selects the row of the message wanted, once it is listed, and the first
 // row where none is.
 func (m *messageList) pick() {
-	at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == m.want })
-	if m.want == 0 && len(m.rows) > 0 {
+	at := slices.IndexFunc(m.rows.All(), func(r msgRow) bool { return r.ID == m.want })
+	if m.want == 0 && len(m.rows.All()) > 0 {
 		at = 0
 	}
-	if at >= 0 && at < len(m.rows) {
+	if at >= 0 && at < len(m.rows.All()) {
 		m.want = 0
 		if at != m.list.Selected() {
 			m.list.Select(at)
@@ -391,70 +373,8 @@ func (m *messageList) show() {
 	for i, r := range rows {
 		rows[i].FromName = m.c.names.Of(r.FromAddr, r.FromName)
 	}
-	m.become(rows)
+	m.rows.Become(rows)
 	m.settle()
-}
-
-// become has the list hold now: rows that leave and rows that join are told of
-// one run at a time, so the others keep their widgets, their place in view and
-// their selection.
-func (m *messageList) become(now []msgRow) {
-	was, are := rowKeys(m.rows), rowKeys(now)
-	next := make(map[rowKey]int, len(are))
-	for i, k := range are {
-		next[k] = i
-	}
-	stays := make([]bool, len(now))
-	kept := make([]msgRow, 0, len(was))
-	for i, k := range was {
-		if at, held := next[k]; held {
-			stays[at] = true
-			kept = append(kept, m.rows[i])
-		}
-	}
-	after := len(kept)
-	for end := len(was); end > 0; {
-		start := end - 1
-		if _, held := next[was[start]]; held {
-			after--
-			end = start
-			continue
-		}
-		for start > 0 {
-			if _, held := next[was[start-1]]; held {
-				break
-			}
-			start--
-		}
-		m.listed = splitRows{head: m.rows[:start], tail: kept[after:]}
-		m.list.RowsRemoved(start, end-start)
-		end = start
-	}
-	old := make([]msgRow, 0, max(len(now), len(kept)))
-	for start := 0; start < len(now); {
-		end := start
-		for end < len(now) && !stays[end] {
-			end++
-		}
-		if end > start {
-			old = append(old, now[start:end]...)
-			m.listed = splitRows{head: old, tail: kept}
-			m.list.RowsInserted(start, end-start)
-		}
-		if end < len(now) {
-			old, kept = append(old, kept[0]), kept[1:]
-		}
-		start = end + 1
-	}
-	old = append(old, kept...)
-	m.hold(now)
-	rowsChanged(m.list, old, now)
-}
-
-func (m *messageList) hold(rows []msgRow) { m.rows, m.listed = rows, splitRows{head: rows} }
-
-func rowsChanged[R any](l *widget.List, old, now []R) {
-	l.RowsChanged(func(i int) bool { return i >= len(old) || i >= len(now) || !reflect.DeepEqual(old[i], now[i]) })
 }
 
 func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
@@ -463,10 +383,10 @@ func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
 }
 
 func (m *messageList) selected(i int) {
-	if i < 0 || i >= len(m.rows) {
+	if i < 0 || i >= len(m.rows.All()) {
 		return
 	}
-	r := m.rows[i]
+	r := m.rows.All()[i]
 	m.want = 0
 	if m.following {
 		return
@@ -478,16 +398,16 @@ func (m *messageList) away(ids []int64) {
 	at := m.list.Selected()
 	m.cur.drop(ids)
 	m.show()
-	if len(m.rows) > 0 {
-		m.list.Select(min(max(at, 0), len(m.rows)-1))
+	if len(m.rows.All()) > 0 {
+		m.list.Select(min(max(at, 0), len(m.rows.All())-1))
 	}
 }
 
 func (m *messageList) activated(i int) {
-	if i < 0 || i >= len(m.rows) {
+	if i < 0 || i >= len(m.rows.All()) {
 		return
 	}
-	r := m.rows[i]
+	r := m.rows.All()[i]
 	if slices.Contains(r.Flags, mailapi.FlagDraft) {
 		m.c.compose(Resume(r.ID))
 		return
@@ -504,10 +424,10 @@ func (m *messageList) flip() {
 
 func (m *messageList) expand(open bool) {
 	i := m.list.Selected()
-	if m.view != Threaded || i < 0 || i >= len(m.rows) {
+	if m.view != Threaded || i < 0 || i >= len(m.rows.All()) {
 		return
 	}
-	r := m.rows[i]
+	r := m.rows.All()[i]
 	if r.child {
 		return
 	}
@@ -554,33 +474,10 @@ func subject(s string) string {
 	return s
 }
 
-const (
-	weekDays = 7
-	dotPx    = 8
-)
-
-type days struct{ today, week time.Time }
-
-func daysOf(now time.Time) days {
-	y, mo, d := now.Date()
-	today := time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
-	return days{today: today, week: today.AddDate(0, 0, 1-weekDays)}
-}
-
-func when(t, now time.Time) string {
-	d := daysOf(now)
-	switch {
-	case !t.Before(d.today) && t.Before(d.today.AddDate(0, 0, 1)):
-		return shelllocale.Desktop().Time(t)
-	case !t.Before(d.week) && t.Before(d.today):
-		return shelllocale.Desktop().Weekday(t)
-	default:
-		return shelllocale.Desktop().Date(t)
-	}
-}
+const dotPx = 8
 
 func (m *messageList) when(unix int64) string {
-	return when(time.Unix(unix, 0).In(m.c.cfg.Zone), m.c.cfg.Now().In(m.c.cfg.Zone))
+	return shelllocale.Desktop().Recent(time.Unix(unix, 0).In(m.c.cfg.Zone), m.c.cfg.Now().In(m.c.cfg.Zone))
 }
 
 func (m *messageList) row(r msgRow) widget.Widget {

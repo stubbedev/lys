@@ -1,0 +1,16 @@
+.link-row {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.link-row > entry,
+.link-row > entry:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.link-row > .problem {
+  color: var(--status-error);
+}

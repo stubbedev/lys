@@ -1,13 +1,12 @@
 package client
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
@@ -17,16 +16,9 @@ import (
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
-const (
-	// pictureSide is the longest side a picture in the text is decoded
-	// to, in pixels at scale 1.
-	pictureSide = 1280
-	// maxPicturePixels is the most pixels a picture is decoded from to
-	// show in the text; a larger one shows its name.
-	maxPicturePixels = 64 << 20
-)
-
-var errNotPicture = errors.New("not a picture the text can show")
+// pictureSide is the longest side a picture in the text is decoded
+// to, in pixels at scale 1.
+const pictureSide = 1280
 
 // carriage is what a message written in doc carries of its
 // attachments: doc without the pictures none of them is, the parts of
@@ -198,7 +190,7 @@ func (m *composer) showPixels(a *attached, p richtext.Picture) {
 		if err != nil {
 			return nil, err
 		}
-		return previewPicture(data, side)
+		return render.DecodePreview(data, side)
 	}, func(img image.Image, err error) {
 		if err != nil {
 			m.cfg.Log.Printf("mail: show the picture %s: %v", shown.cid, err)
@@ -208,46 +200,20 @@ func (m *composer) showPixels(a *attached, p richtext.Picture) {
 	})
 }
 
-// previewPicture is the picture data encodes, shrunk to fit side by
-// side; a picture of more than maxPicturePixels is refused undecoded.
-func previewPicture(data []byte, side int) (image.Image, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNotPicture, err)
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPicturePixels {
-		return nil, fmt.Errorf("%w: %dx%d pixels", errNotPicture, cfg.Width, cfg.Height)
-	}
-	img, err := render.DecodeImage(data)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNotPicture, err)
-	}
-	w, h := cfg.Width, cfg.Height
-	if w <= side && h <= side {
-		return img, nil
-	}
-	if w >= h {
-		w, h = side, max(1, h*side/w)
-	} else {
-		w, h = max(1, w*side/h), side
-	}
-	return render.Resample(img, img.Bounds(), w, h), nil
-}
-
 // textDrop is the message's text, scrolled, which keeps its least
 // height and takes files dropped on it: pictures in the text where
 // they fall, other files attached.
 type textDrop struct {
 	*widget.Scroll
-	fileDrop
+	widgets.FileDrop
 }
 
 func (m *composer) newTextDrop() *textDrop {
 	s := widget.NewScroll(m.text)
 	s.VerticalOnly, s.FillX, s.FillY = true, true, true
 	s.SetSizeRequest(0, m.cfg.Space(leastText))
-	return &textDrop{Scroll: s, mark: s, dropped: func(paths []string, at widget.Point) {
+	return &textDrop{Scroll: s, FileDrop: widgets.FileDrop{Mark: s, Class: composeDropping, Dropped: func(paths []string, at widget.Point) {
 		m.text.CaretTo(at)
 		m.placePictures(paths)
-	}}
+	}}}
 }

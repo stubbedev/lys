@@ -501,7 +501,7 @@ func (hs *harness) start() {
 func (hs *harness) messageSubjects() []string {
 	var out []string
 	hs.run(func() {
-		for _, r := range hs.c.messages.rows {
+		for _, r := range hs.c.messages.rows.All() {
 			out = append(out, r.Subject)
 		}
 	})
@@ -521,9 +521,9 @@ func (hs *harness) sideLabels() []string {
 func (hs *harness) pickMessage(t *testing.T, subject string) {
 	t.Helper()
 	hs.do(func() {
-		at := slices.IndexFunc(hs.c.messages.rows, func(r msgRow) bool { return r.Subject == subject })
+		at := slices.IndexFunc(hs.c.messages.rows.All(), func(r msgRow) bool { return r.Subject == subject })
 		if at < 0 {
-			t.Fatalf("no message %q among %d rows", subject, len(hs.c.messages.rows))
+			t.Fatalf("no message %q among %d rows", subject, len(hs.c.messages.rows.All()))
 		}
 		hs.c.messages.list.Select(at)
 	})

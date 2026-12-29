@@ -4,10 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/evdev"
@@ -211,27 +209,6 @@ func TestAFailedAccountsReasonShowsInFullAndMovesTheRowsBelow(t *testing.T) {
 	hs.do(func() { hs.c.side.explain("work") })
 	if again := rows(); !slices.Equal(again, closed) {
 		t.Errorf("with the reason closed again the rows lie at %v, want %v as before", again, closed)
-	}
-}
-
-func TestDatesReadRelativeToTodayAndThisWeek(t *testing.T) {
-	at := func(d time.Duration) time.Time { return now.Add(d) }
-	shell := shelllocale.Desktop()
-	for _, tc := range []struct {
-		name string
-		t    time.Time
-		want string
-	}{
-		{"this morning", at(-3 * time.Hour), shell.Time(at(-3 * time.Hour))},
-		{"just after midnight", time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC), shell.Time(time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC))},
-		{"yesterday", at(-24 * time.Hour), shell.Weekday(at(-24 * time.Hour))},
-		{"six days ago", at(-6 * 24 * time.Hour), shell.Weekday(at(-6 * 24 * time.Hour))},
-		{"a week ago", at(-7 * 24 * time.Hour), shell.Date(at(-7 * 24 * time.Hour))},
-		{"tomorrow", at(24 * time.Hour), shell.Date(at(24 * time.Hour))},
-	} {
-		if got := when(tc.t, now); got != tc.want {
-			t.Errorf("%s reads %q, want %q", tc.name, got, tc.want)
-		}
 	}
 }
 

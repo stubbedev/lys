@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -141,20 +143,20 @@ func TestCtrlKLinksTheTextToAnAddressThatReadsAndNoOther(t *testing.T) {
 	m := writeTo(t, hs, "See the docs\n")
 	hs.do(func() { m.text.Select(8, 12) })
 	hs.composeKey(m, 'k', app.ModCtrl)
-	var row *linkRow
+	var row *widgets.LinkRow
 	hs.run(func() { row = hs.c.composer.format.linkRow })
-	if !hs.visible(row) || hs.focus != widget.Widget(row.entry) {
+	if !hs.visible(row) || hs.focus != widget.Widget(row.Entry) {
 		t.Fatalf("Ctrl+K: the link row shown %t, focus %T", hs.visible(row), hs.focus)
 	}
-	hs.do(func() { row.entry.SetText("not an address") })
-	hs.key(row.entry, xkb.KeyReturn, 0)
+	hs.do(func() { row.Entry.SetText("not an address") })
+	hs.key(row.Entry, xkb.KeyReturn, 0)
 	hs.run(func() {
-		if _, linked := m.text.Link(); linked || row.problem.Text() != locale.T().Get("mail-format-link-invalid") || !row.Visible() {
-			t.Errorf("an address that does not read: linked %t, problem %q, row shown %t", linked, row.problem.Text(), row.Visible())
+		if _, linked := m.text.Link(); linked || row.Problem.Text() != shelllocale.T("blocks-link-invalid") || !row.Visible() {
+			t.Errorf("an address that does not read: linked %t, problem %q, row shown %t", linked, row.Problem.Text(), row.Visible())
 		}
 	})
-	hs.do(func() { row.entry.SetText("example.org/docs") })
-	hs.key(row.entry, xkb.KeyReturn, 0)
+	hs.do(func() { row.Entry.SetText("example.org/docs") })
+	hs.key(row.Entry, xkb.KeyReturn, 0)
 	hs.run(func() {
 		l, linked := m.text.Link()
 		at, _ := m.text.Selection()
@@ -176,9 +178,9 @@ func TestEscInTheLinkRowClosesItAndNotTheMessage(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	m := writeTo(t, hs, "See\n")
 	hs.composeKey(m, 'k', app.ModCtrl)
-	var row *linkRow
+	var row *widgets.LinkRow
 	hs.run(func() { row = hs.c.composer.format.linkRow })
-	hs.key(row.entry, xkb.KeyEscape, 0)
+	hs.key(row.Entry, xkb.KeyEscape, 0)
 	if hs.closed(m) || hs.visible(row) || hs.focus != widget.Widget(m.text) {
 		t.Fatalf("Esc in the link row: message closed %t, row shown %t, focus %T", hs.closed(m), hs.visible(row), hs.focus)
 	}
@@ -204,14 +206,14 @@ func TestUnlinkingTakesTheLinkOffTheText(t *testing.T) {
 		m.text.SetCaret(2)
 	})
 	hs.composeKey(m, 'k', app.ModCtrl)
-	var row *linkRow
+	var row *widgets.LinkRow
 	hs.run(func() {
 		row = hs.c.composer.format.linkRow
-		if row.entry.Text() != "https://example.org" || !row.unlink.Visible() {
-			t.Errorf("the link row over a link reads %q, unlink shown %t", row.entry.Text(), row.unlink.Visible())
+		if row.Entry.Text() != "https://example.org" || !row.Unlink.Visible() {
+			t.Errorf("the link row over a link reads %q, unlink shown %t", row.Entry.Text(), row.Unlink.Visible())
 		}
 	})
-	hs.do(func() { row.unlink.OnClick() })
+	hs.do(func() { row.Unlink.OnClick() })
 	hs.run(func() {
 		if _, linked := m.text.Link(); linked || m.text.Text() != "docs\n\n-- \nAda\nAnalyst\n" {
 			t.Errorf("after unlinking: linked %t, text %q", linked, m.text.Text())

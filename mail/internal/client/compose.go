@@ -17,10 +17,10 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -33,7 +33,6 @@ import (
 	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -316,39 +315,11 @@ type composer struct {
 // files dropped on it are attached.
 type composePane struct {
 	*widget.Box
-	fileDrop
+	widgets.FileDrop
 }
 
 func (*composePane) InterceptKey(_ widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
 	return a == widget.KeyEnter && mods&widget.ModCtrl != 0
-}
-
-// fileDrop takes files dropped on the widget it marks while they are
-// over it.
-type fileDrop struct {
-	mark    interface{ SetClass(name string, on bool) }
-	dropped func(paths []string, at widget.Point)
-}
-
-// DragEnter implements widget.DragEnterer: files are taken, and shown
-// taken while they are over it.
-func (d fileDrop) DragEnter(mimes []string, _ widget.Point) string {
-	if !slices.Contains(mimes, mediatype.URIList) {
-		return ""
-	}
-	d.mark.SetClass(composeDropping, true)
-	return mediatype.URIList
-}
-
-// DragLeave implements widget.DragLeaver.
-func (d fileDrop) DragLeave() { d.mark.SetClass(composeDropping, false) }
-
-// Drop implements widget.Dropper: the files dropped go to dropped.
-func (d fileDrop) Drop(_ string, data []byte, at widget.Point) {
-	d.DragLeave()
-	if paths := transfer.FilePaths(transfer.ParseURIList(data)); len(paths) > 0 {
-		d.dropped(paths, at)
-	}
 }
 
 // composeDropping marks what files are dragged over.
@@ -425,7 +396,7 @@ func (m *composer) want(o optional) {
 // tookEscape reports an Esc a recipient field spent closing its
 // suggestions, or the link row closing.
 func (m *composer) tookEscape() bool {
-	took := m.format.linkRow.tookEscape()
+	took := m.format.linkRow.TookEscape()
 	for _, f := range m.recipients() {
 		took = f.TookEscape() || took
 	}
@@ -499,7 +470,7 @@ func (m *composer) open(p prepared) {
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
 	box := widget.NewBox(widget.Column, 0, 0)
-	m.root = &composePane{Box: box, mark: box, dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}
+	m.root = &composePane{Box: box, FileDrop: widgets.FileDrop{Mark: box, Class: composeDropping, Dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
 	labelChars := 0

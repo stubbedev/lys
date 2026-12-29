@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -63,15 +64,15 @@ func (f listFilter) on() bool { return f != listFilter{} }
 
 func (f listFilter) at(now time.Time) mailapi.Filter {
 	out := mailapi.Filter{Read: mailapi.ReadState(f.Read), Flagged: f.Flagged, Attachments: f.Attachments}
-	d := daysOf(now)
+	midnight, week := i18n.RecentDays(now)
 	switch f.Period {
 	case anyTime:
 	case today:
-		out.Since = d.today.Unix()
+		out.Since = midnight.Unix()
 	case lastWeek:
-		out.Since = d.week.Unix()
+		out.Since = week.Unix()
 	case older:
-		out.Before = d.week.Unix()
+		out.Before = week.Unix()
 	}
 	return out
 }

@@ -19,10 +19,10 @@ type picked struct {
 func (c *Client) picked() (picked, bool) {
 	m := c.messages
 	i := m.list.Selected()
-	if i < 0 || i >= len(m.rows) {
+	if i < 0 || i >= len(m.rows.All()) {
 		return picked{}, false
 	}
-	r := m.rows[i]
+	r := m.rows.All()[i]
 	ids := []int64{r.ID}
 	if m.view == Threaded && r.thread() && !r.child {
 		ids = m.cur.thread(r.Thread)

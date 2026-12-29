@@ -107,10 +107,6 @@ window.mail-client {
   color: var(--accent);
 }
 
-.mail-compose-link-problem {
-  color: var(--status-error);
-}
-
 .mail-compose-dropping {
   background-color: var(--accent-subtle);
 }

@@ -28,7 +28,7 @@ func (hs *harness) selectedRowShows(t *testing.T) {
 	hs.run(func() {
 		hs.layout()
 		l := hs.c.messages.list
-		want := rowReading(hs.c.messages.row(hs.c.messages.rows[l.Selected()]))
+		want := rowReading(hs.c.messages.row(hs.c.messages.rows.All()[l.Selected()]))
 		view := hs.c.messages.root.Bounds()
 		for _, w := range l.Children() {
 			if rowReading(w) != want {

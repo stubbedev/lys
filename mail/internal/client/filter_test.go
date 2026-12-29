@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -177,7 +178,8 @@ func TestFiltersHoldForAFolderAndForASearch(t *testing.T) {
 	hs.choose(t, "mail-filter-today", true)
 	hs.do(func() { hs.c.search("compilers") })
 	calls := hs.mail.called("Search")
-	want := mailapi.Filter{Read: mailapi.ReadUnread, Since: daysOf(now).today.Unix()}
+	midnight, _ := i18n.RecentDays(now)
+	want := mailapi.Filter{Read: mailapi.ReadUnread, Since: midnight.Unix()}
 	if len(calls) != 1 || calls[0] != "Search compilers 0"+filtered(want) {
 		t.Fatalf("search calls %q", calls)
 	}

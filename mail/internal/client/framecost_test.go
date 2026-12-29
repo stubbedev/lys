@@ -43,7 +43,7 @@ func TestMessageListFrameCostReport(t *testing.T) {
 	hs := newHarness(t, bigInbox(t))
 	hs.start()
 	win := newFrameWindow(t, hs, 1280, 800)
-	win.settle(t, "the inbox", func() bool { return len(hs.c.messages.rows) > 0 })
+	win.settle(t, "the inbox", func() bool { return len(hs.c.messages.rows.All()) > 0 })
 	list := hs.c.messages.list
 	t.Log(listFrames(t, hs, win, "toggle read", 40, func(int) { hs.c.toggleRead() }))
 	t.Log(listFrames(t, hs, win, "toggle flag", 40, func(int) { hs.c.toggleFlag() }))

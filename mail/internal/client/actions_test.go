@@ -24,9 +24,9 @@ func (hs *harness) rowOf(subject string) (msgRow, bool) {
 	var out msgRow
 	found := false
 	hs.run(func() {
-		at := slices.IndexFunc(hs.c.messages.rows, func(r msgRow) bool { return r.Subject == subject })
+		at := slices.IndexFunc(hs.c.messages.rows.All(), func(r msgRow) bool { return r.Subject == subject })
 		if at >= 0 {
-			out, found = hs.c.messages.rows[at], true
+			out, found = hs.c.messages.rows.All()[at], true
 		}
 	})
 	return out, found

@@ -44,7 +44,7 @@ func (hs *harness) showsOwnFolders(t *testing.T, when string) []string {
 
 func (hs *harness) showsOwnMessages(t *testing.T, when string) []string {
 	t.Helper()
-	return hs.showsOwnRows(t, when, hs.c.messages.list, func(i int) widget.Widget { return hs.c.messages.row(hs.c.messages.rows[i]) })
+	return hs.showsOwnRows(t, when, hs.c.messages.list, func(i int) widget.Widget { return hs.c.messages.row(hs.c.messages.rows.All()[i]) })
 }
 
 func TestTheSidebarShowsEachAccountOnceWithItsStateAndFoldersAsTheyComeOnline(t *testing.T) {
@@ -106,7 +106,7 @@ func TestAMessageWithAttachmentsIsMarkedOnItsRow(t *testing.T) {
 	hs := newHarness(t, f)
 	hs.start()
 	hs.run(func() {
-		for _, r := range hs.c.messages.rows {
+		for _, r := range hs.c.messages.rows.All() {
 			row := hs.c.messages.row(r)
 			marks := treetest.WithClass(row, "mail-attachments-mark")
 			says := strings.Contains(rowReading(row), "Has attachments")

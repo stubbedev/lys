@@ -332,6 +332,29 @@ func (l *Loader) Time(t time.Time) string { return l.formats().time(t) }
 // "07.11.2026" in de, "7 nov. 2026" in fr, "07/11/2026" in pt (pt-PT).
 func (l *Loader) Date(t time.Time) string { return l.formats().medium.format(t) }
 
+// weekDays is how many days, today with them, go by the name of their weekday.
+const weekDays = 7
+
+// RecentDays are when today began, and the first day of the last week.
+func RecentDays(now time.Time) (today, week time.Time) {
+	y, mo, d := now.Date()
+	today = time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
+	return today, today.AddDate(0, 0, 1-weekDays)
+}
+
+// Recent writes when something was: today by its time, in the last week by the
+// weekday, and else by the date.
+func (l *Loader) Recent(t, now time.Time) string {
+	today, week := RecentDays(now)
+	switch {
+	case !t.Before(today) && t.Before(today.AddDate(0, 0, 1)):
+		return l.Time(t)
+	case !t.Before(week) && t.Before(today):
+		return l.Weekday(t)
+	}
+	return l.Date(t)
+}
+
 // WeekdayDate is t's day in t's location, named by its weekday and the
 // locale's CLDR medium date, joined as the locale's pattern joins them:
 // "Saturday, Nov 7, 2026" in en-US, "Samstag, 07.11.2026" in de,

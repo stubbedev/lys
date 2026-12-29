@@ -73,7 +73,7 @@ func TestTheUnifiedInboxShowsEveryInboxNewestFirstAndThreaded(t *testing.T) {
 	}
 	var count int
 	var unread bool
-	hs.run(func() { count, unread = hs.c.messages.rows[0].count, hs.c.messages.rows[0].unread })
+	hs.run(func() { count, unread = hs.c.messages.rows.All()[0].count, hs.c.messages.rows.All()[0].unread })
 	if count != 2 || !unread {
 		t.Errorf("the conversation row counts %d, unread %v", count, unread)
 	}
@@ -125,7 +125,7 @@ func TestPagesLoadAsTheListNearsItsEndAndVisitEachMessageOnce(t *testing.T) {
 		t.Fatalf("first page %d rows", len(got))
 	}
 	for range 5 {
-		hs.do(func() { msgModel{m: hs.c.messages}.Row(len(hs.c.messages.rows) - 1) })
+		hs.do(func() { hs.c.messages.ahead(len(hs.c.messages.rows.All()) - 1) })
 	}
 	got := hs.messageSubjects()
 	if len(got) != len(all) || len(slices.Compact(slices.Sorted(slices.Values(got)))) != len(all) {

@@ -39,7 +39,7 @@ func (hs *harness) scrollTo(t *testing.T, row int) {
 	for range 4 {
 		hs.do(func() {
 			hs.layout()
-			hs.c.messages.list.Select(min(row, len(hs.c.messages.rows)-1))
+			hs.c.messages.list.Select(min(row, len(hs.c.messages.rows.All())-1))
 			hs.layout()
 		})
 	}
@@ -88,7 +88,7 @@ func TestNewMailAtTheTopOfTheListShows(t *testing.T) {
 	hs.arrives(summary(900, 900, -1, "Ada", "Engines"))
 	rows, _, _ := hs.inView()
 	hs.run(func() {
-		if off := hs.c.messages.list.AxisRange(widget.Column).Offset; off != 0 || rowReading(rows[0]) != rowReading(hs.c.messages.row(hs.c.messages.rows[0])) || hs.c.messages.rows[0].Subject != "Engines" {
+		if off := hs.c.messages.list.AxisRange(widget.Column).Offset; off != 0 || rowReading(rows[0]) != rowReading(hs.c.messages.row(hs.c.messages.rows.All()[0])) || hs.c.messages.rows.All()[0].Subject != "Engines" {
 			t.Errorf("scrolled to %d the list shows %q first", off, rowReading(rows[0]))
 		}
 	})
@@ -139,8 +139,8 @@ func TestAReplyMovesItsThreadUpAndKeepsWhatIsRead(t *testing.T) {
 	hs.arrives(summary(900, 30, -1, "Ada", "Re: Message 30"))
 	hs.run(func() {
 		m := hs.c.messages
-		if at := m.list.Selected(); at != 0 || m.rows[0].Subject != "Re: Message 30" || m.rows[0].count != 2 {
-			t.Errorf("row %d is selected and the first is %q of %d messages", at, m.rows[0].Subject, m.rows[0].count)
+		if at := m.list.Selected(); at != 0 || m.rows.All()[0].Subject != "Re: Message 30" || m.rows.All()[0].count != 2 {
+			t.Errorf("row %d is selected and the first is %q of %d messages", at, m.rows.All()[0].Subject, m.rows.All()[0].count)
 		}
 		if m.lists(30) {
 			t.Error("the message the reply answers keeps a row of its own")
@@ -199,7 +199,7 @@ func TestTheListBecomesAnyOther(t *testing.T) {
 			for _, w := range m.list.Children() {
 				had[rowReading(w)] = w
 			}
-			m.become(slices.Clone(now))
+			m.rows.Become(slices.Clone(now))
 			hs.layout()
 			rows := m.list.Children()
 			first := slices.Index(want, rowReading(rows[0]))
