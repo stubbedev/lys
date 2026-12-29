@@ -200,6 +200,28 @@
       "sync"
     ]
   },
+  "accounts/davlogin": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/provider",
+      "lib/dav"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "io",
+      "net/http",
+      "net/url",
+      "sync"
+    ],
+    "testImports": [
+      "lib/dav/davtest"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "testing"
+    ]
+  },
   "accounts/discover": {
     "imports": [
       "accounts/accountsapi",
@@ -249,6 +271,7 @@
     "imports": [
       "accounts/accountsapi",
       "calendar/calendarapi",
+      "contacts/contactsapi",
       "ctl/identity",
       "desktop/settingspage",
       "lib/buspeer",
@@ -1200,6 +1223,7 @@
     "imports": [
       "lib/dbusx",
       "lib/ical",
+      "lib/itemsync/standing",
       "lib/shellbus",
       "lib/third_party/godbus"
     ],
@@ -1264,6 +1288,7 @@
   "calendar/cmd/lys-calendar": {
     "imports": [
       "accounts/accountsapi",
+      "accounts/davlogin",
       "accounts/provider",
       "calendar/calendarapi",
       "calendar/calendarbus",
@@ -1275,6 +1300,7 @@
       "calendar/internal/online",
       "calendar/service",
       "calendar/store",
+      "contacts/contactsapi",
       "desktop/config",
       "desktop/identity",
       "desktop/opener",
@@ -1301,6 +1327,7 @@
       "os",
       "os/signal",
       "path/filepath",
+      "sync",
       "syscall",
       "time"
     ],
@@ -1411,6 +1438,8 @@
       "calendar/internal/client/clientbus",
       "calendar/internal/client/locale",
       "calendar/quickadd",
+      "contacts/called",
+      "contacts/contactsapi",
       "desktop/appcli",
       "desktop/config",
       "desktop/i18n",
@@ -1472,6 +1501,7 @@
     ],
     "testImports": [
       "calendar/calendartest",
+      "contacts/contactstest",
       "desktop/desktopentry",
       "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
@@ -1557,6 +1587,7 @@
   },
   "calendar/internal/locale": {
     "imports": [
+      "contacts/contactsapi",
       "desktop/i18n"
     ],
     "external": [
@@ -1577,22 +1608,18 @@
   "calendar/internal/online": {
     "imports": [
       "accounts/accountsapi",
-      "accounts/provider",
+      "accounts/davlogin",
       "calendar/calendarapi",
       "calendar/service",
       "calendar/source",
-      "lib/dav",
       "lib/ical"
     ],
     "external": [
-      "context",
-      "errors",
-      "io",
-      "net/http",
-      "net/url",
-      "sync"
+      "context"
     ],
     "testImports": [
+      "accounts/provider",
+      "lib/dav",
       "lib/dav/davtest",
       "lib/itemsync/itemsynctest"
     ],
@@ -1617,10 +1644,10 @@
   "calendar/quickadd": {
     "imports": [
       "calendar/calendarapi",
-      "lib/ical"
+      "lib/ical",
+      "lib/text"
     ],
     "external": [
-      "golang.org/x/text/unicode/norm",
       "slices",
       "strconv",
       "strings",
@@ -1640,11 +1667,15 @@
       "calendar/quickadd",
       "calendar/source",
       "calendar/store",
-      "lib/backoff",
+      "contacts/contactsapi",
       "lib/dbusx",
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
+      "lib/itemsync/keeper",
+      "lib/itemsync/remote",
+      "lib/itemsync/sqlstore",
+      "lib/itemsync/vdir",
       "lib/mediatype",
       "lib/undolog"
     ],
@@ -1676,11 +1707,9 @@
   "calendar/source": {
     "imports": [
       "calendar/calendarapi",
-      "lib/atomicfile",
+      "contacts/contactsapi",
       "lib/dav",
       "lib/dav/davsync",
-      "lib/dirwatch",
-      "lib/filestamp",
       "lib/hexcolor",
       "lib/ical",
       "lib/itemsync",
@@ -1693,21 +1722,13 @@
       "encoding/hex",
       "errors",
       "fmt",
-      "github.com/stubbedev/fsd",
-      "io",
-      "io/fs",
       "net/http",
       "net/url",
-      "os",
-      "path/filepath",
       "slices",
       "strings",
-      "sync",
-      "syscall",
       "time"
     ],
     "testImports": [
-      "lib/backoff",
       "lib/dav/davtest",
       "lib/itemsync/itemsynctest"
     ],
@@ -1728,7 +1749,6 @@
     "external": [
       "context",
       "database/sql",
-      "encoding/json",
       "errors",
       "fmt",
       "log",
@@ -1737,6 +1757,7 @@
     ],
     "testImports": [
       "lib/mediatype",
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -2094,6 +2115,311 @@
       "testing/fstest"
     ]
   },
+  "contacts/called": {
+    "imports": [
+      "contacts/contactsapi",
+      "desktop/shell/offloop",
+      "lib/dbusx"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "log",
+      "maps",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "contacts/cmd/lys-contacts": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/davlogin",
+      "accounts/provider",
+      "contacts/contactsapi",
+      "contacts/contactsbus",
+      "contacts/internal/adopt",
+      "contacts/internal/locale",
+      "contacts/internal/online",
+      "contacts/service",
+      "contacts/store",
+      "desktop/config",
+      "desktop/imagedecode/helped",
+      "lib/buildinfo",
+      "lib/dav",
+      "lib/dbusx",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "crypto/rand",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "log",
+      "net",
+      "net/http",
+      "net/url",
+      "os",
+      "os/signal",
+      "path/filepath",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "contacts/contactsapi": {
+    "imports": [
+      "lib/dbusx",
+      "lib/itemsync/standing",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "contacts/contactsbus": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/service",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "image",
+      "image/png",
+      "maps",
+      "reflect",
+      "slices",
+      "testing",
+      "time"
+    ]
+  },
+  "contacts/contactstest": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/contactsbus",
+      "contacts/service",
+      "contacts/store",
+      "lib/itemsync/itemsynctest",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "image",
+      "image/jpeg",
+      "image/png",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
+  "contacts/digest": {
+    "imports": [
+      "contacts/contactsapi",
+      "lib/text",
+      "lib/vcard"
+    ],
+    "external": [
+      "cmp",
+      "crypto/sha256",
+      "encoding/hex",
+      "slices",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "fmt",
+      "strconv",
+      "testing"
+    ]
+  },
+  "contacts/internal/adopt": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/service",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing",
+      "time"
+    ]
+  },
+  "contacts/internal/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "contacts/internal/locale/locales"
+    ],
+    "testImports": [
+      "desktop/i18n/i18ntest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "contacts/internal/online": {
+    "imports": [
+      "accounts/accountsapi",
+      "accounts/davlogin",
+      "contacts/service",
+      "lib/dav",
+      "lib/dav/davsync",
+      "lib/itemsync"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/dav/davtest",
+      "lib/itemsync/itemsynctest"
+    ],
+    "testExternal": [
+      "crypto/rand",
+      "errors",
+      "testing"
+    ]
+  },
+  "contacts/service": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/digest",
+      "contacts/store",
+      "lib/dbusx",
+      "lib/itemsync",
+      "lib/itemsync/keeper",
+      "lib/itemsync/remote",
+      "lib/itemsync/sqlstore",
+      "lib/itemsync/vdir",
+      "lib/mediatype",
+      "lib/render",
+      "lib/undolog",
+      "lib/urischeme",
+      "lib/vcard"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "image/draw",
+      "image/jpeg",
+      "image/png",
+      "maps",
+      "math",
+      "reflect",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "lib/itemsync/itemsynctest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "contacts/store": {
+    "imports": [
+      "contacts/contactsapi",
+      "contacts/digest",
+      "lib/itemsync",
+      "lib/itemsync/sqlstore",
+      "lib/sqlitedb",
+      "lib/vcard"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "errors",
+      "fmt",
+      "log",
+      "maps",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/mediatype",
+      "lib/sqlitedb/sqlitedbtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "testing"
+    ]
+  },
   "ctl/cli": {
     "imports": [
       "ctl/internal/markdown",
@@ -2350,6 +2676,7 @@
       "ctl/ops/clipboard",
       "ctl/ops/compositor",
       "ctl/ops/config",
+      "ctl/ops/contact",
       "ctl/ops/file",
       "ctl/ops/focus",
       "ctl/ops/icon",
@@ -2791,6 +3118,41 @@
     "testExternal": [
       "path/filepath",
       "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/contact": {
+    "imports": [
+      "contacts/contactsapi",
+      "ctl/dial",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/atomicfile",
+      "lib/itemsync/standing",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "fmt",
+      "os",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "path/filepath",
       "testing"
     ]
   },
@@ -6805,6 +7167,7 @@
       "ui/widget"
     ],
     "external": [
+      "context",
       "errors",
       "fmt",
       "log",
@@ -8799,15 +9162,19 @@
   },
   "lib/dav/davsync": {
     "imports": [
+      "lib/contentline",
       "lib/dav",
-      "lib/itemsync"
+      "lib/itemsync",
+      "lib/itemsync/remote"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
       "net/http",
-      "strings"
+      "net/url",
+      "strings",
+      "sync"
     ],
     "testImports": [
       "lib/backoff",
@@ -10177,15 +10544,58 @@
       "time"
     ]
   },
+  "lib/itemsync/keeper": {
+    "imports": [
+      "lib/backoff",
+      "lib/itemsync",
+      "lib/itemsync/standing"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/itemsync/itemsynctest",
+      "lib/itemsync/remote",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "lib/itemsync/remote": {
+    "imports": [
+      "lib/itemsync"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/itemsync/itemsynctest",
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "lib/itemsync/sqlstore": {
     "imports": [
       "lib/itemsync",
+      "lib/itemsync/standing",
       "lib/sqlitedb"
     ],
     "external": [
       "context",
       "database/sql",
       "encoding/json",
+      "errors",
       "fmt",
       "time"
     ],
@@ -10195,11 +10605,42 @@
       "lib/testbuild"
     ],
     "testExternal": [
-      "errors",
       "path/filepath",
+      "slices",
       "strconv",
       "strings",
       "testing"
+    ]
+  },
+  "lib/itemsync/standing": {},
+  "lib/itemsync/vdir": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/dirwatch",
+      "lib/filestamp",
+      "lib/itemsync"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/fsd",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "syscall"
+    ],
+    "testImports": [
+      "lib/itemsync/itemsynctest",
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing",
+      "time"
     ]
   },
   "lib/iwa": {
@@ -12441,6 +12882,7 @@
     "external": [
       "context",
       "database/sql",
+      "encoding/json",
       "errors",
       "fmt",
       "modernc.org/sqlite",
@@ -12453,6 +12895,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -12577,7 +13020,9 @@
       "container/list",
       "github.com/rivo/uniseg",
       "golang.org/x/text/unicode/bidi",
+      "golang.org/x/text/unicode/norm",
       "slices",
+      "strings",
       "sync",
       "unicode",
       "unicode/utf8"
@@ -12588,7 +13033,6 @@
     "testExternal": [
       "reflect",
       "strconv",
-      "strings",
       "testing"
     ]
   },
@@ -14717,6 +15161,7 @@
       "lib/urischeme"
     ],
     "external": [
+      "bytes",
       "encoding/base64",
       "errors",
       "fmt",
@@ -14727,14 +15172,14 @@
       "slices",
       "strconv",
       "strings",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/mediatype",
       "lib/testbuild"
     ],
     "testExternal": [
-      "bytes",
       "testing"
     ]
   },
@@ -16193,6 +16638,7 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/provider",
+      "contacts/contactsapi",
       "lib/dbusx",
       "lib/publicnet",
       "lib/third_party/godbus",
@@ -16201,6 +16647,7 @@
       "mail/imapsync",
       "mail/mailapi",
       "mail/mailbus",
+      "mail/met",
       "mail/rawcache",
       "mail/remote",
       "mail/store",
@@ -16217,6 +16664,7 @@
       "os",
       "os/signal",
       "path/filepath",
+      "sync",
       "syscall",
       "time"
     ],
@@ -16438,6 +16886,8 @@
   },
   "mail/internal/client": {
     "imports": [
+      "contacts/called",
+      "contacts/contactsapi",
       "desktop/appcli",
       "desktop/config",
       "desktop/dochelper",
@@ -16507,6 +16957,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "contacts/contactstest",
       "desktop/desktopentry",
       "desktop/dochelper/dochelpertest",
       "desktop/i18n/i18ntest",
@@ -16706,6 +17157,28 @@
       "testing"
     ]
   },
+  "mail/met": {
+    "imports": [
+      "contacts/contactsapi",
+      "lib/dbusx",
+      "mail/store"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing",
+      "testing/synctest"
+    ]
+  },
   "mail/rawcache": {
     "imports": [
       "accounts/accountsapi",
@@ -16736,16 +17209,20 @@
   },
   "mail/recipients": {
     "imports": [
+      "contacts/called",
+      "contacts/contactsapi",
       "desktop/shell/offloop",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/tokens",
+      "lib/dbusx",
       "mail/mailapi",
       "mail/mailto",
       "ui/widget",
       "ui/widget/css"
     ],
     "external": [
+      "cmp",
       "context",
       "log",
       "slices",
@@ -16815,9 +17292,7 @@
       "slices",
       "strconv",
       "strings",
-      "time",
-      "unicode",
-      "unicode/utf8"
+      "time"
     ],
     "testImports": [
       "lib/sqlitedb/sqlitedbtest",
@@ -19614,7 +20089,6 @@
       "shell/service/batterysource",
       "shell/service/brightnessipc",
       "shell/service/chargestate",
-      "shell/service/contacts",
       "shell/service/launcher",
       "shell/service/launcher/rowid",
       "shell/service/launcherbus",
@@ -21145,42 +21619,6 @@
       "testing"
     ]
   },
-  "shell/service/contacts": {
-    "imports": [
-      "lib/dav",
-      "lib/endpoint",
-      "lib/vcard",
-      "secrets/client"
-    ],
-    "external": [
-      "bytes",
-      "cmp",
-      "context",
-      "crypto/rand",
-      "errors",
-      "fmt",
-      "io",
-      "io/fs",
-      "net/http",
-      "path/filepath",
-      "slices",
-      "strings",
-      "sync",
-      "time"
-    ],
-    "testImports": [
-      "lib/contentline",
-      "lib/dbustest",
-      "lib/testhome",
-      "secrets/secretstest"
-    ],
-    "testExternal": [
-      "net/http/httptest",
-      "sync/atomic",
-      "testing",
-      "testing/fstest"
-    ]
-  },
   "shell/service/contentindex": {
     "imports": [
       "desktop/dochelper",
@@ -21895,6 +22333,7 @@
       "agents/agentsapi",
       "agents/model",
       "calendar/calendarapi",
+      "contacts/contactsapi",
       "desktop/colorformat",
       "desktop/config",
       "desktop/daytime",
@@ -21946,7 +22385,6 @@
       "shell/internal/clock",
       "shell/service/agenda",
       "shell/service/brightnessipc",
-      "shell/service/contacts",
       "shell/service/contentindex",
       "shell/service/dialogqueueipc",
       "shell/service/dictionary",
@@ -22218,6 +22656,7 @@
   },
   "shell/service/mail": {
     "imports": [
+      "contacts/contactsapi",
       "desktop/config",
       "desktop/feed",
       "desktop/i18n",
@@ -23367,6 +23806,7 @@
   "shell/shell/bar": {
     "imports": [
       "calendar/calendarapi",
+      "contacts/contactsapi",
       "ctl/dial",
       "ctl/identity",
       "ctl/op",
@@ -23504,7 +23944,6 @@
       "shell/service/brightnessipc",
       "shell/service/chargestate",
       "shell/service/clipboardipc",
-      "shell/service/contacts",
       "shell/service/contentindex",
       "shell/service/dialogqueueipc",
       "shell/service/dictionary",

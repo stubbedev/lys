@@ -42,6 +42,10 @@
     - changed-files:
           - any-glob-to-any-file: "calendar/**"
 
+"component:contacts":
+    - changed-files:
+          - any-glob-to-any-file: "contacts/**"
+
 "component:notes":
     - changed-files:
           - any-glob-to-any-file: "notes/**"

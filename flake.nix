@@ -89,6 +89,10 @@
         ./calendar/nix/shell.nix
         ./calendar/nix/modules.nix
         (checks "calendar" ./calendar/nix/checks.nix)
+        ./contacts/nix/package.nix
+        ./contacts/nix/shell.nix
+        ./contacts/nix/modules.nix
+        (checks "contacts" ./contacts/nix/checks.nix)
         ./notes/nix/package.nix
         ./notes/nix/shell.nix
         ./notes/nix/modules.nix

@@ -43,6 +43,7 @@ On NixOS, `programs.lys.enable` gives:
 - lys-accounts with the accounts, started on first use;
 - lys-calendar with the calendars, todos and reminders, started on first use,
   and lys-calendar-client for `.ics` files and `webcal:` addresses;
+- lys-contacts with the contacts, started on first use;
 - lys-mail as the mail service, with lys-mail-client as the `mailto:` handler;
 - lys-splash in the systemd initrd, with a silent console.
 
@@ -79,6 +80,7 @@ Each app's page has its options:
 | lys-splash | NixOS | [Install](/splash/guide/install#nixos) |
 | lys-accounts | NixOS, home-manager | [Running it](/accounts/#running-it) |
 | lys-calendar | NixOS, home-manager | [Running it](/calendar/#running-it) |
+| lys-contacts | NixOS, home-manager | [Running it](/contacts/#running-it) |
 | lys-notes | NixOS, home-manager | [Running it](/notes/#running-it) |
 | lys-agents | NixOS, home-manager | [Running it](/agents/#running-it) |
 | lys-mail | NixOS, home-manager | [Running it](/mail/#running-it) |
@@ -89,9 +91,9 @@ Each app's page has its options:
 
 | Output | What it is |
 | --- | --- |
-| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-accounts`, `lys-calendar`, `lys-notes`, `lys-agents`, `lys-mail`, `lys-splash` |
-| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-accounts, lys-calendar, lys-agents, lys-mail and lys-splash |
-| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files, lys-accounts, lys-calendar, lys-agents and lys-mail |
+| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-accounts`, `lys-calendar`, `lys-contacts`, `lys-notes`, `lys-agents`, `lys-mail`, `lys-splash` |
+| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-accounts, lys-calendar, lys-contacts, lys-agents, lys-mail and lys-splash |
+| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files, lys-accounts, lys-calendar, lys-contacts, lys-agents and lys-mail |
 | `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
 | `overlays.default` | Adds every lys package to `pkgs` |
 

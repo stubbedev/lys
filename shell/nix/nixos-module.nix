@@ -51,6 +51,7 @@ in {
   imports =
     [
       self.nixosModules.lys-calendar
+      self.nixosModules.lys-contacts
       self.nixosModules.lys-notes
       self.nixosModules.lys-ctl
       self.nixosModules.lys-settings
@@ -224,6 +225,7 @@ in {
         environment.systemPackages = [cfg.package];
         programs.lys-ctl.enable = lib.mkDefault true;
         services.lys-calendar.enable = lib.mkDefault true;
+        services.lys-contacts.enable = lib.mkDefault true;
         services.lys-notes.enable = lib.mkDefault true;
         programs.lys-settings = lib.mkIf cfg.settingsApp.enable {
           enable = true;

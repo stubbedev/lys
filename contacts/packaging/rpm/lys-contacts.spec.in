@@ -1,0 +1,38 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-contacts
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Contacts of the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/contacts
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-contacts-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  systemd-rpm-macros
+Requires:       lys-accounts = %{version}
+Recommends:     ca-certificates
+
+%description
+lys-contacts keeps the contacts of a lys session and serves them on the session bus as dev.stubbe.lys.Contacts1: an address book of its own, folders of .vcf files and the address books of the accounts on CardDAV servers. It works without the network and syncs once there is one. Cards of one person show as one, and Mail, Calendar and the launcher name and complete people by them.
+
+%prep
+%setup -q -n lys-contacts-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 lys-contacts %{buildroot}%{_bindir}/lys-contacts
+install -D -m 0644 lys-contacts.service %{buildroot}%{_userunitdir}/lys-contacts.service
+install -D -m 0644 dev.stubbe.lys.Contacts1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Contacts1.service
+
+%files
+%license LICENSE copyright
+%{_bindir}/lys-contacts
+%{_userunitdir}/lys-contacts.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Contacts1.service
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release

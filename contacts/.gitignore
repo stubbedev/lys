@@ -1,0 +1,8 @@
+/lys-contacts
+/dist
+/result
+*.test
+/.direnv
+/debbuild
+/rpmbuild
+/lys-contacts-*-linux.tar.gz

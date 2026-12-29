@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_auto_install:
+	install -D -m 0755 lys-contacts debian/lys-contacts/usr/bin/lys-contacts
+	install -D -m 0644 lys-contacts.service debian/lys-contacts/usr/lib/systemd/user/lys-contacts.service
+	install -D -m 0644 dev.stubbe.lys.Contacts1.service debian/lys-contacts/usr/share/dbus-1/services/dev.stubbe.lys.Contacts1.service

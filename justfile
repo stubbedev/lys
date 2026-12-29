@@ -18,6 +18,7 @@ mod power
 mod secrets
 mod accounts
 mod calendar
+mod contacts
 mod notes
 mod agents
 mod mail

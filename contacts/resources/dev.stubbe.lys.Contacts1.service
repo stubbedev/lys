@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.stubbe.lys.Contacts1
+Exec=/usr/bin/lys-contacts
+SystemdService=lys-contacts.service

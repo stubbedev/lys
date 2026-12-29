@@ -78,6 +78,7 @@
       ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.Mail1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.Mail1.service") "the activation file is not the package's"}
       ${fail (configured.xdg.configFile."systemd/user/graphical-session.target.wants/lys-mail.service".source != "${pkg}/lib/systemd/user/lys-mail.service") "the graphical session does not start the package's unit"}
       ${fail (!bare.services.lys-accounts.enable) "lys-mail runs without lys-accounts"}
+      ${fail (!bare.services.lys-contacts.enable) "lys-mail runs without lys-contacts"}
       ${fail (configured.services.lys-accounts.accounts == [] || !(configured.xdg.configFile ? "lys/accounts.yaml")) "accounts under their former name are not written"}
       ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.MailClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service") "the client's activation file is not the package's"}
       ${fail (configured.xdg.configFile."systemd/user/lys-mail-client.service".source != "${pkg}/lib/systemd/user/lys-mail-client.service") "the client's unit is not the package's"}
@@ -90,6 +91,7 @@
 
     checks.nixos-module = pkgs.runCommand "lys-mail-nixos-module" {} ''
       ${fail (!nixos.services.lys-accounts.enable) "lys-mail runs without lys-accounts"}
+      ${fail (!nixos.services.lys-contacts.enable) "lys-mail runs without lys-contacts"}
       ${fail (!lib.elem pkg nixos.services.dbus.packages) "lys-mail is not in services.dbus.packages"}
       ${fail (!lib.elem pkg nixos.environment.systemPackages) "the client is not in environment.systemPackages"}
       ${fail (!lib.elem pkg nixos.systemd.packages) "lys-mail is not in systemd.packages"}

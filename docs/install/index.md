@@ -38,6 +38,7 @@ another desktop.
 | [Secrets](/secrets/) | `lys-secrets` | Secret Service, unlocked at login | lys-shell's dialogs for prompts |
 | [Accounts](/accounts/) | `lys-accounts` | The accounts of Mail, the calendars, the contacts and the todos | a Secret Service, such as lys-secrets, for passwords |
 | [Calendar](/calendar/) | `lys-calendar` | Calendars, todos and reminders | lys-accounts |
+| [Contacts](/contacts/) | `lys-contacts` | Contacts and address books | lys-accounts |
 | [Notes](/notes/) | `lys-notes` | Notes in plain Markdown files | |
 | [Agents](/agents/) | `lys-agents` | Coding agents, their sessions and tools | a model: a local Ollama or a provider's API key |
 | [Mail](/mail/) | `lys-mail` | Mail service and mail client | lys-accounts |

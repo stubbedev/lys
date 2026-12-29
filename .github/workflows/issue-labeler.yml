@@ -52,6 +52,7 @@ jobs:
                           "Command line (lysctl)": "component:ctl",
                           "Compositor (lys-wm)": "component:wm",
                           "Config, theming and translations the apps share (lys-desktop)": "component:desktop",
+                          "Contacts (lys-contacts)": "component:contacts",
                           "Documentation": "component:docs",
                           "File manager (lys-files)": "component:files",
                           "Login, greeter or lock screen (lys-login)": "component:login",

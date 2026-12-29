@@ -15,6 +15,7 @@ BuildRequires:  desktop-file-utils
 Requires:       hicolor-icon-theme
 Requires:       shared-mime-info
 Requires:       lys-accounts = %{version}
+Requires:       lys-contacts = %{version}
 Recommends:     lys-secrets
 Recommends:     vulkan-loader
 Recommends:     mesa-vulkan-drivers

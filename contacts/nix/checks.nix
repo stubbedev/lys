@@ -1,0 +1,71 @@
+{
+  self,
+  inputs,
+  ...
+}: {
+  perSystem = {
+    lib,
+    pkgs,
+    ...
+  }: let
+    pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-contacts;
+    home =
+      (inputs.home-manager.lib.homeManagerConfiguration {
+        inherit pkgs;
+        modules = [
+          self.homeModules.lys-contacts
+          {
+            home = {
+              username = "u";
+              homeDirectory = "/home/u";
+              stateVersion = "25.11";
+            };
+            services.lys-contacts.enable = true;
+          }
+        ];
+      }).config;
+    nixos =
+      (inputs.nixpkgs.lib.nixosSystem {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        modules = [
+          self.nixosModules.lys-contacts
+          {
+            services.lys-contacts.enable = true;
+            boot.loader.grub.enable = false;
+            fileSystems."/" = {
+              device = "none";
+              fsType = "tmpfs";
+            };
+            system.stateVersion = "25.11";
+          }
+        ];
+      }).config;
+    fail = cond: message: lib.optionalString cond "echo ${lib.escapeShellArg message} >&2; exit 1";
+  in {
+    checks.package = pkgs.runCommand "lys-contacts-package" {} ''
+      test -x ${pkg}/bin/lys-contacts
+      grep -qxF 'ExecStart=${pkg}/bin/lys-contacts' ${pkg}/lib/systemd/user/lys-contacts.service
+      grep -qxF 'BusName=dev.stubbe.lys.Contacts1' ${pkg}/lib/systemd/user/lys-contacts.service
+      if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-contacts.service; then echo 'lys-contacts.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
+      grep -qxF 'Exec=${pkg}/bin/lys-contacts' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service
+      grep -qxF 'SystemdService=lys-contacts.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service
+      touch $out
+    '';
+
+    checks.hm-module = pkgs.runCommand "lys-contacts-hm-module" {} ''
+      ${fail (home.xdg.dataFile."dbus-1/services/dev.stubbe.lys.Contacts1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.Contacts1.service") "the activation file is not the package's"}
+      ${fail (home.xdg.configFile."systemd/user/lys-contacts.service".source != "${pkg}/lib/systemd/user/lys-contacts.service") "the unit is not the package's"}
+      ${fail (!lib.elem pkg home.home.packages) "lys-contacts is not in the profile, where lys-accounts looks for it"}
+      ${fail (!home.services.lys-accounts.enable) "lys-contacts does not bring lys-accounts"}
+      touch $out
+    '';
+
+    checks.nixos-module = pkgs.runCommand "lys-contacts-nixos-module" {} ''
+      ${fail (!lib.elem pkg nixos.services.dbus.packages) "lys-contacts is not in services.dbus.packages"}
+      ${fail (!lib.elem pkg nixos.systemd.packages) "lys-contacts is not in systemd.packages"}
+      ${fail (!lib.elem pkg nixos.environment.systemPackages) "lys-contacts is not in the system profile, where lys-accounts looks for it"}
+      ${fail (!nixos.services.lys-accounts.enable) "lys-contacts does not bring lys-accounts"}
+      touch $out
+    '';
+  };
+}

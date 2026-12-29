@@ -17,7 +17,8 @@ Depends:
  ${misc:Depends},
  hicolor-icon-theme,
  shared-mime-info,
- lys-accounts (= @VERSION@)
+ lys-accounts (= @VERSION@),
+ lys-contacts (= @VERSION@)
 Recommends:
  dbus-user-session,
  libvulkan1,

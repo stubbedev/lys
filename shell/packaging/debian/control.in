@@ -18,6 +18,7 @@ Depends:
  hicolor-icon-theme,
  lys-ctl (= @VERSION@),
  lys-calendar (= @VERSION@),
+ lys-contacts (= @VERSION@),
  lys-notes (= @VERSION@)
 Recommends:
  libvulkan1,

@@ -44,7 +44,7 @@
   "command": {"packages": ["settings/internal/settings", "shell/service/launcher/search"], "reason": "a hole of a command, a call that a script makes and a kind of AI backend"},
   "commit": {"packages": ["wm/cmd/lys-wm"], "reason": "a state of the upgrade of lys-wm and a message to the holder of its session"},
   "connected": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "the state of a service of an account and of the network and Bluetooth icons"},
-  "contacts": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "a service of an account and the search source"},
+  "contacts": {"packages": ["accounts/accountsapi", "calendar/calendarapi", "desktop/config"], "reason": "a service of an account, the calendar of birthdays and the search source"},
   "critical": {"packages": ["ctl/ops/notification", "desktop/config"], "reason": "an urgency threshold, the sounds that Focus lets through, a battery level and the urgency that lysctl sends"},
   "custom": {"packages": ["settings/internal/settings"], "reason": "the page of the custom modules and a schedule of the night light"},
   "data:": {"packages": ["agents/model", "agents/tool/mcpserver"], "reason": "the field of a line of server-sent events, not the scheme of a URI"},

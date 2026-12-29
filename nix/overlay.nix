@@ -12,6 +12,7 @@
       lys-secrets = null;
       lys-accounts = null;
       lys-calendar = null;
+      lys-contacts = null;
       lys-notes = null;
       lys-agents = null;
       lys-mail = null;

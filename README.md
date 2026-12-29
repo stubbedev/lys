@@ -30,6 +30,7 @@
 | [`ctl/`](ctl) | Command line of the desktop, for terminals and scripts | `lysctl` |
 | [`accounts/`](accounts) | The accounts of Mail, the calendars, the contacts and the todos: their file, passwords, sign-ins and server discovery, serving Accounts1 | `lys-accounts` |
 | [`calendar/`](calendar) | The events, todos and reminders: their store, sync, invitations and reminders, serving Calendar1, and the Calendar window | `lys-calendar`, `lys-calendar-client` |
+| [`contacts/`](contacts) | The contacts: their store, sync, search and which cards are one person, serving Contacts1 | `lys-contacts` |
 | [`notes/`](notes) | The notes, plain Markdown files: their index, versions and merging, serving Notes1 | `lys-notes` |
 | [`agents/`](agents) | Coding agents: the service that owns their sessions, models and tools, and a client for scripts | `lys-agents` |
 | [`mail/`](mail) | Mail service (IMAP sync, local store and search, serving Mail1) and mail client | `lys-mail`, `lys-mail-client` |

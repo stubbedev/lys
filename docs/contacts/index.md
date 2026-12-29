@@ -1,0 +1,74 @@
+# Contacts
+
+The people you write to and call, with their addresses, numbers and birthdays.
+Mail, Calendar and the launcher name and complete people by them.
+
+- [How it works](/contacts/how-it-works): sync, which cards are one person, and the D-Bus API
+- [`lysctl contact`](/ctl/reference/contact): every command
+
+```sh
+lysctl contact list
+lysctl contact search ada
+lysctl contact new "Ana Smith" --email ana@example.org --birthday 1990-03-31
+lysctl contact birthdays
+```
+
+## Address books
+
+| Where | How to add it |
+| --- | --- |
+| On this computer | **Personal** is there from the start |
+| On the server of an account | Turn on **Contacts** of the account in Settings, or `contacts` under its [`services`](/accounts/file#calendars-contacts-and-todos) |
+| A folder of `.vcf` files | The folder that `launcher.search.contacts.folder` once named is taken over by itself |
+
+Everything works without the network. A change is sent once the server is there.
+
+## The same person twice
+
+Cards in two address books that agree in the name and in an address or a number show
+as one person. The cards themselves stay as they are, each in its address book. A pair
+that only might be the same person is never joined by itself.
+
+## Where they show
+
+- **Mail** completes recipients from the contacts and from whom you wrote to before,
+  the most written to first. A group is completed too, and stands for its members.
+- **Calendar** names guests by them, and shows birthdays and anniversaries as a
+  calendar of its own, which can be hidden.
+- **The launcher** finds people by [any word of their card](/shell/guide/launcher-files#contacts).
+
+## Move contacts in and out
+
+```sh
+lysctl contact import friends.vcf
+lysctl contact export everyone.vcf
+```
+
+Importing a file twice changes nothing the second time. Every change prints or keeps
+what takes it back: `lysctl contact undo`.
+
+## Running it
+
+lys-contacts comes with the shell, with Mail and with [the whole desktop](/install/).
+The session bus starts it when something first asks for a contact; there is nothing to
+enable. On its own:
+
+::: code-group
+
+```nix [NixOS]
+{
+  imports = [inputs.lys.nixosModules.lys-contacts];
+  services.lys-contacts.enable = true;
+}
+```
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-contacts];
+  services.lys-contacts.enable = true;
+}
+```
+
+:::
+
+`journalctl --user -u lys-contacts` shows its log.

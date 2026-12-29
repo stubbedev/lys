@@ -1,0 +1,17 @@
+Source: lys-contacts
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ ${misc:Depends},
+ lys-accounts (= @VERSION@)
+Recommends:
+ ca-certificates,
+ dbus-user-session
+Description: contacts of the lys desktop
+ lys-contacts keeps the contacts of a lys session and serves them on the
+ session bus as dev.stubbe.lys.Contacts1: an address book of its own, folders
+ of .vcf files and the address books of the accounts on CardDAV servers. It
+ works without the network and syncs once there is one. Cards of one person
+ show as one, and Mail, Calendar and the launcher name and complete people by
+ them.

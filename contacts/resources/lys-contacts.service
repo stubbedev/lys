@@ -1,0 +1,13 @@
+[Unit]
+Description=lys-contacts contacts, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/contacts
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.Contacts1
+ExecStart=/usr/bin/lys-contacts
+Restart=on-failure
+RestartSec=3
+Slice=session.slice
