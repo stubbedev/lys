@@ -531,6 +531,18 @@ func TestDropdownRows(t *testing.T) {
 	}
 }
 
+func TestAHuggingDropdownIsAsWideAsWhatIsSelected(t *testing.T) {
+	d := NewDropdown(TextFace{Font: testFace(t), Px: 13}, []string{"Low", "Quite a long name for a choice"}, 0)
+	wide := func() int { return d.Measure(Row, Unknown).Nat }
+	all := wide()
+	d.SetHugging(true)
+	low := wide()
+	d.SetSelected(1)
+	if high := wide(); low >= all || high != all {
+		t.Errorf("it is %d wide with the short one, %d with the long one, and %d without hugging", low, high, all)
+	}
+}
+
 func TestADropdownRowTellsMoreInTheListAndLessOnTheFace(t *testing.T) {
 	rows := []DropdownRow{{Label: "Low"}, {Label: "High", Detail: "Slow and thorough", Face: "Effort: High"}}
 	d, host := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, rows, 0))

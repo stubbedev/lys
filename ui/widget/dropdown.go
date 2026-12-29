@@ -68,6 +68,9 @@ type Dropdown struct {
 	faceBtn   stylePart
 	faceArrow stylePart
 
+	// hugs is that it is as wide as what is selected.
+	hugs bool
+
 	// OnSelect fires exactly once per selection change, whatever
 	// produced it: a pick in the list or SetSelected. Re-picking the
 	// selected row is not a change and fires nothing.
@@ -275,8 +278,20 @@ func (d *Dropdown) selectIndex(i int) {
 	d.selected = i
 	d.arrangeFace()
 	d.Invalidate()
+	if d.hugs {
+		d.InvalidateLayout()
+	}
 	if d.OnSelect != nil {
 		d.OnSelect(i)
+	}
+}
+
+// SetHugging has the dropdown ask for the width of what is selected rather than
+// that of its widest item, for one that stands in a line of text.
+func (d *Dropdown) SetHugging(on bool) {
+	if d.hugs != on {
+		d.hugs = on
+		d.InvalidateLayout()
 	}
 }
 
@@ -378,7 +393,7 @@ var dropdownLabelX = entryPad.Left
 // dropdown's face paints.
 func newDropdownArrow() *Symbol { return NewSymbol(SymbolChevronDown, atScale(dropdownArrowSize)) }
 
-// Measure wants the widest item, its own icon before it if it has one,
+// Measure wants the widest item, or the one selected where it hugs that, its own icon before it if it has one,
 // plus arrow and padding, and one row height; the closed face keeps its width whatever the selection, so a
 // change never relayouts the surrounding tree. dropdownMinW is the
 // width floor. It needs the label start, the icon slot, an ellipsis and the
@@ -392,6 +407,10 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 		// button's: 36px unstyled, an entry's height.
 		h := max(d.face.Shape("lg", d.sizePx).LineHeight()+atScale(dropdownFacePadY), picki(d.faceBtn.style(&d.faceBtn), style.PropMinHeight, atScale(entryMinHeight)))
 		return d.measureStore(axis, forSize, FixedSizes(h))
+	}
+	if d.hugs && d.selected >= 0 {
+		w := d.itemWidth(d.selected)
+		return d.measureStore(axis, forSize, Sizes{Min: min(d.leastWidth(), w), Nat: w})
 	}
 	w := atScale(dropdownMinW)
 	for i := range d.items {
@@ -450,6 +469,9 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 	fx.pop()
 
 	col := t.Text
+	if bv.Declares(style.PropColor) {
+		col = bv.Color
+	}
 	if !IsEnabled(d) {
 		col = t.DisabledText()
 	}
