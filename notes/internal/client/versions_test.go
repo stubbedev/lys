@@ -209,8 +209,16 @@ func TestANarrowHistoryIsPickedFromAMenu(t *testing.T) {
 	if added, removed := hs.marked(); added != "ten" || removed != "nine" {
 		t.Errorf("it shows %q added and %q removed", added, removed)
 	}
+	if !v.marks.Visible() || v.marks.TooltipText() == "" {
+		t.Error("nothing hides the changes")
+	}
+	hs.Do(func() { v.marks.OnClick() })
+	hs.Settle()
+	if added, removed := hs.marked(); added+removed != "" || v.changes.On() {
+		t.Errorf("hidden it still marks %q and %q", added, removed)
+	}
 	hs.lay(windowWidth, windowHeight)
-	if v.pick.Visible() || !v.title.Visible() {
+	if v.pick.Visible() || v.marks.Visible() || !v.title.Visible() {
 		t.Error("a wide window has the menu")
 	}
 }

@@ -46,10 +46,12 @@ type versions struct {
 	text  *widget.BlockEditor
 	// title names what is on show; pick is in its place where there is no room
 	// for the list.
-	title    *widget.Label
-	pick     *widget.Button
-	picked   *widget.Label
-	changes  *widget.Switch
+	title   *widget.Label
+	pick    *widget.Button
+	picked  *widget.Label
+	changes *widget.Switch
+	// marks is changes where there is no room for its words.
+	marks    *widget.ToggleButton
 	restore  *widget.Button
 	restores *widget.Label
 	// shown counts what was asked for, so that an answer that is late is dropped.
@@ -152,7 +154,16 @@ func (v *versions) newBar() (bar *widget.Box, narrow func(bool)) {
 	v.changes = widget.NewSwitch(true)
 	v.changes.SetAccessibleName(t.Get("notes-show-changes"))
 	v.changes.SetTooltip(t.Get("notes-show-changes"))
-	v.changes.OnChanged = func(bool) { v.show() }
+	v.marks = widget.NewToggleButton(cfg.Icon(symbolic.Highlighter), 0, 0)
+	v.marks.AddClass(css.Ghost, css.Small)
+	v.marks.SetAccessibleName(t.Get("notes-show-changes"))
+	v.marks.SetTooltip(t.Get("notes-show-changes"))
+	v.marks.SetActive(true)
+	v.marks.OnToggled = v.changes.SetOn
+	v.changes.OnChanged = func(on bool) {
+		v.marks.SetActive(on)
+		v.show()
+	}
 
 	v.restores = widget.NewLabel(cfg.Face(styling.Body), t.Get("notes-restore"), 0)
 	restore := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
@@ -175,11 +186,13 @@ func (v *versions) newBar() (bar *widget.Box, narrow func(bool)) {
 	switching.AppendAligned(showing, false, widget.AlignCenter)
 	switching.AppendAligned(v.changes, false, widget.AlignCenter)
 	center(switching, false)
+	center(v.marks, false)
 	center(v.restore, false)
 	return bar, func(small bool) {
 		v.title.SetVisible(!small)
 		v.pick.SetVisible(small)
-		showing.SetVisible(!small)
+		switching.SetVisible(!small)
+		v.marks.SetVisible(small)
 		v.restores.SetVisible(!small)
 	}
 }
