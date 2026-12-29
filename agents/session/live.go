@@ -66,9 +66,13 @@ type live struct {
 	helpers map[agentsapi.SessionID]*helper
 
 	// allowing has room for the one that asks the user about the hooks of
-	// the project, and refused are the digests of those they did not allow.
+	// the project, here or in a session below, and refused are the digests of
+	// those they did not allow, for the one that has allowing of the topmost.
 	allowing chan struct{}
 	refused  []string
+	// consented is what the user let start in a worktree of its own, and by
+	// which digest.
+	consented map[string]string
 
 	// ageing is of the turn that runs.
 	ageing ageing
@@ -117,7 +121,7 @@ func (s *Service) held(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	}
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
-		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, queue: queue, allowing: make(chan struct{}, 1),
+		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, consented: map[string]string{}, queue: queue, allowing: make(chan struct{}, 1),
 		parent: parent, role: stored.Role, crew: newCrew(), helpers: map[agentsapi.SessionID]*helper{},
 	}
 	l.trusted.Store(workspace.Trusted)
@@ -496,6 +500,9 @@ func (l *live) approve(ctx context.Context, a agentsapi.Approval) (agentsapi.Dec
 		return agentsapi.Deny, errors.New("nobody is there to approve it")
 	}
 	a.ID, a.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
+	if !a.Once {
+		a.Covers = l.covers()
+	}
 	decided, top := make(chan agentsapi.Decision, 1), l.top()
 	top.wait(agentsapi.ApprovalAsked{Approval: a}, a.ID, waiting{approval: &a, decided: decided})
 	select {
@@ -600,10 +607,17 @@ func (l *live) Note(text string) {
 	l.notes = append(l.notes, text)
 }
 
-// consents implements tool.Consents for the workspace of a session.
+// consents implements tool.Consents for the workspace of a session. What the
+// user lets start in a worktree of an agent they have not let start in their
+// own files: it holds there, for as long as the service runs.
 type consents struct{ l *live }
 
 func (c consents) Consented(ctx context.Context, to, digest string) (bool, error) {
+	for _, at := range c.l.scopes() {
+		if at.lets(to, digest) {
+			return true, nil
+		}
+	}
 	return c.l.s.deps.Store.Consented(ctx, c.l.workspace.ID, to, digest)
 }
 
@@ -613,7 +627,21 @@ func (c consents) Consent(ctx context.Context, to, digest string) error {
 	if c.l.approvesAll() {
 		return nil
 	}
+	if at := c.l.scope(); at.parent != nil {
+		at.mu.Lock()
+		defer at.mu.Unlock()
+		at.consented[to] = digest
+		return nil
+	}
 	return c.l.s.deps.Store.Consent(context.WithoutCancel(ctx), c.l.workspace.ID, to, digest)
+}
+
+// lets reports what the user let start in the worktree of l.
+func (l *live) lets(to, digest string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	held, ok := l.consented[to]
+	return ok && held == digest
 }
 
 // Blind implements tool.Host.

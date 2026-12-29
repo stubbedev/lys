@@ -44,13 +44,13 @@ func (t *turn) hooked(ctx context.Context, in hook.Input) (hook.Answer, error) {
 // not let them start. They are asked once about what the project has as it
 // is.
 func (t *turn) due(ctx context.Context, in hook.Input) (hook.Due, error) {
-	top := t.top()
+	asking := t.top().allowing
 	select {
-	case top.allowing <- struct{}{}:
+	case asking <- struct{}{}:
 	case <-ctx.Done():
 		return hook.Due{}, context.Cause(ctx)
 	}
-	defer func() { <-top.allowing }()
+	defer func() { <-asking }()
 	due, err := t.s.deps.Hooks.Due(ctx, hook.Place{
 		Root: t.root(), Scratch: t.scratch(), Environ: t.s.environOf(t.workspace.ID), Trusted: t.trusted.Load, Consents: consents{t.live},
 	}, in)
@@ -61,17 +61,18 @@ func (t *turn) due(ctx context.Context, in hook.Input) (hook.Due, error) {
 	if !ok {
 		return due, nil
 	}
-	if slices.Contains(top.refused, due.Digest()) {
+	scopes := t.scopes()
+	if slices.ContainsFunc(scopes, func(l *live) bool { return slices.Contains(l.refused, due.Digest()) }) {
 		return due.Without(), nil
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: top.id, Tool: hook.Tool, Plan: start}, t.approve)
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.scopeIDs(), Tool: hook.Tool, Plan: start}, t.approve)
 	switch {
 	case err == nil:
 		return due, due.Allowed(ctx)
 	case ctx.Err() != nil:
 		return due, context.Cause(ctx)
 	case errors.Is(err, approval.ErrDenied) || t.unattended:
-		top.refused = append(top.refused, due.Digest())
+		scopes[0].refused = append(scopes[0].refused, due.Digest())
 		return due.Without(), nil
 	}
 	return due, err

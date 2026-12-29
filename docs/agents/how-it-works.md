@@ -145,8 +145,8 @@ file of hooks that cannot be read ends the turn, as what it was to refuse would 
 The hooks of a project run once you trust it and allowed them, and you are asked again
 when they, or the files they name, change. When you do not allow them, the session goes
 on without them. A hook of yours that runs a file of the project counts as the
-project's: without trust it gives no answer. In a project you do not trust your hooks start in the directory that the session has for
-its own files.
+project's: without trust it gives no answer. In a project you do not trust your hooks
+start in the directory that the session has for its own files.
 
 ## Agents that help a session
 
@@ -171,12 +171,17 @@ Look for what breaks, not for style.
 `tools` are all that it has, `disallowedTools` what it has not. `model` is `large`, the one
 of the session, `small`, or a provider and a model; one that is not set up is replaced by
 that of the session, which the result says. `skills` are those it begins with. A
-`permissionMode` is ignored.
+`permissionMode` is ignored: a kind cannot say that less is asked about.
 
 An agent never may more than the session that started it: it has no tool which that has
 not, what the rules ask about is asked about, and a session that asks nothing does not make
 one that does ask nothing. You are asked in your own session, where the question names the
-agent. What you allow for the session holds for its agents too.
+agent. What you allow for the session holds for its agents too. When the agent that asks,
+or one above it, has a worktree of its own, it holds only for the agent with that worktree
+and those below it: a yes to what happens in a copy is none for your own files. The
+question says which. So it is with the hooks, servers and programs of the project that you
+let such an agent start, and with a no to its hooks. What you allow for a session, or in a
+worktree, is forgotten when the service ends.
 
 Agents may start agents, which may not. Eight work at a time at each of the two depths, and
 a session has 24 at most that work or wait. When you cancel a session, all below it end.

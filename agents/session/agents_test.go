@@ -15,11 +15,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/mcp"
 )
 
 // plays has each session answer from a script of its own, by the first words
@@ -628,3 +631,171 @@ func TestAnAgentInAWorktree(t *testing.T) {
 		})
 	}
 }
+
+// follow asks text, and has answer decide all that the user is asked until the
+// turn ends.
+func (h *harness) follow(text string, answer func(agentsapi.Approval) agentsapi.Decision) {
+	h.t.Helper()
+	run := h.prompt(text)
+	for {
+		synctest.Wait()
+		v := h.view()
+		if v.Turn == nil {
+			break
+		}
+		if len(v.Approvals) == 0 {
+			continue
+		}
+		a := v.Approvals[0]
+		if _, err := h.AnswerApproval(h.t.Context(), agentsapi.AnswerApproval{Session: h.id, Ask: a.ID, Decision: answer(a)}); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	if o := h.outcome(run); o.Error != nil {
+		h.t.Errorf("it ends as %+v", o)
+	}
+}
+
+// asks is the title of the agent that asks, "" for the session.
+func asks(a agentsapi.Approval) string {
+	if a.By == nil {
+		return ""
+	}
+	return a.By.Title
+}
+
+// TestAnAnswerAboutHooksInAWorktreeStaysThere has an agent and then its
+// session meet the same hook of the project.
+func TestAnAnswerAboutHooksInAWorktreeStaysThere(t *testing.T) {
+	const lead = "Title of lead"
+	for _, tc := range []struct {
+		more     string
+		decision agentsapi.Decision
+		asks     []string
+		// restarted is how often the user is asked after a restart.
+		restarted int
+	}{
+		{"", agentsapi.AllowOnce, []string{lead}, 0},
+		{"", agentsapi.Deny, []string{lead}, 1},
+		{`,"worktree":true`, agentsapi.AllowOnce, []string{lead, ""}, 0},
+		{`,"worktree":true`, agentsapi.Deny, []string{lead, ""}, 1},
+	} {
+		t.Run(fmt.Sprint(tc.decision, tc.more), func(t *testing.T) {
+			echoes := func(id string) modeltest.Answer { return modeltest.Use(use(id, "echo", "")) }
+			m := plays(map[string][]modeltest.Answer{
+				"go":   {modeltest.Use(agent("a", "lead", tc.more)), echoes("b"), modeltest.Say("ok"), echoes("c"), modeltest.Say("ok")},
+				"lead": {echoes("l1"), echoes("l2"), modeltest.Say("ok")},
+			})
+			leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
+				h.scripted(projectsHooks, map[hook.Event]string{hook.PostToolUse: "exit 0"})
+				h.repository()
+				h.start()
+				if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: true}); err != nil {
+					t.Fatal(err)
+				}
+				var asked []string
+				answer := func(a agentsapi.Approval) agentsapi.Decision {
+					if a.Tool != hook.Tool {
+						return agentsapi.AllowOnce
+					}
+					asked = append(asked, asks(a))
+					return tc.decision
+				}
+				h.follow("go", answer)
+				if !slices.Equal(asked, tc.asks) {
+					t.Errorf("there ask %q, want %q", asked, tc.asks)
+				}
+				if err := os.CopyFS(h.crashed, os.DirFS(h.dir)); err != nil {
+					t.Fatal(err)
+				}
+				asked = nil
+				other := &harness{t: t, dir: h.crashed, id: h.id, model: m, tools: h.tools, leads: true, runs: 10}
+				other.Service = other.open(t, h.crashed, models{large: m, small: m})
+				other.follow("more", answer)
+				if len(asked) != tc.restarted {
+					t.Errorf("after a restart there ask %q", asked)
+				}
+			})
+		})
+	}
+}
+
+// TestWhatAnAnswerForTheSessionCovers has an agent and then its session do the
+// same thing, with the judge that the service has.
+func TestWhatAnAnswerForTheSessionCovers(t *testing.T) {
+	makes := func(id string) modeltest.Answer { return modeltest.Use(use(id, "compile", "")) }
+	compile := fake{tool.Spec{Name: "compile"}, func(context.Context, string) (tool.Plan, error) {
+		return tool.Plan{Action: "compile", Claims: []tool.Claim{{Rule: "shell_make", Effect: op.Destructive}}, Run: says("ok")}, nil
+	}}
+	for name, tc := range map[string]struct {
+		worktree bool
+		// first has the session be allowed it before the agent asks.
+		first bool
+		// asks are the titles of those that ask, "" for the session.
+		asks []string
+	}{
+		"an agent in the workspace":         {false, false, []string{"Title of lead"}},
+		"an agent in a worktree of its own": {true, false, []string{"Title of lead", ""}},
+		"the session, before such an agent": {true, true, []string{""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			more := ""
+			if tc.worktree {
+				more = `,"worktree":true`
+			}
+			var steps []modeltest.Answer
+			if tc.first {
+				steps = append(steps, makes("before"))
+			}
+			steps = append(steps, modeltest.Use(agent("a", "lead", more)), makes("after"), modeltest.Say("ok"), makes("again"), modeltest.Say("ok"))
+			m := plays(map[string][]modeltest.Answer{
+				"go": steps, "lead": {makes("l1"), modeltest.Use(agent("b", "work", "")), makes("l2"), modeltest.Say("ok")}, "work": {makes("w"), modeltest.Say("ok")},
+			})
+			leading(t, m, []tool.Tool{compile}, func(t *testing.T, h *harness) {
+				judges := func() Judge { return approval.NewJudge(mcp.DefaultSettings, homeIn(h.dir), logger(t.Logf)) }
+				h.judge = judges()
+				h.repository()
+				h.start()
+				if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: true}); err != nil {
+					t.Fatal(err)
+				}
+				var asked []string
+				follow := func(h *harness, text string) {
+					t.Helper()
+					h.follow(text, func(a agentsapi.Approval) agentsapi.Decision {
+						if a.Tool != "compile" {
+							return agentsapi.AllowOnce
+						}
+						covers := "its agents"
+						if a.By != nil && tc.worktree {
+							covers = "only for the agent “Title of lead” in its worktree " + filepath.Join(h.dir, "work", ".worktrees")
+						}
+						if !strings.Contains(a.Covers, covers) {
+							t.Errorf("the question covers %q, want %q", a.Covers, covers)
+						}
+						asked = append(asked, asks(a))
+						return agentsapi.AllowSession
+					})
+				}
+				follow(h, "go")
+				if !slices.Equal(asked, tc.asks) {
+					t.Errorf("there ask %q, want %q", asked, tc.asks)
+				}
+				if err := os.CopyFS(h.crashed, os.DirFS(h.dir)); err != nil {
+					t.Fatal(err)
+				}
+				asked = nil
+				other := &harness{t: t, dir: h.crashed, id: h.id, model: m, tools: h.tools, leads: true, judge: judges(), runs: 10}
+				other.Service = other.open(t, h.crashed, models{large: m, small: m})
+				follow(other, "more")
+				if len(asked) != 1 {
+					t.Errorf("after a restart there ask %q", asked)
+				}
+			})
+		})
+	}
+}
+
+type logger func(format string, args ...any)
+
+func (l logger) Logf(format string, args ...any) { l(format, args...) }

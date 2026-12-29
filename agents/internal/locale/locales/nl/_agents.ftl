@@ -59,3 +59,5 @@ agents-agent-list = De gestarte agents tonen
 agents-agent-wait = Op de agent { $agent } wachten
 agents-agent-tell = De agent { $agent } iets vertellen
 agents-agent-cancel = De agent { $agent } annuleren
+agents-covers-session = Toegestaan voor de sessie geldt het voor de sessie en haar agents.
+agents-covers-worktree = Toegestaan voor de sessie geldt het alleen voor de agent ‘{ $agent }’ in zijn worktree { $path } en voor de agents die hij start.

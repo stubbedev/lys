@@ -905,6 +905,7 @@
       "agents/approval",
       "agents/checkpoint",
       "agents/hook",
+      "agents/internal/locale",
       "agents/internal/secret",
       "agents/library",
       "agents/model",
@@ -913,6 +914,7 @@
       "agents/tool",
       "agents/worktree",
       "desktop/config",
+      "desktop/i18n",
       "lib/atomicfile"
     ],
     "external": [
@@ -941,7 +943,8 @@
       "ctl/op",
       "lib/mediatype",
       "lib/testhome",
-      "lib/xdg"
+      "lib/xdg",
+      "mcp"
     ],
     "testExternal": [
       "math/rand/v2",

@@ -242,7 +242,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	if err := heard.before(ctx, t, c, args); err != nil {
 		return denied(err)
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Session: t.top().id, ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
+	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.scopeIDs(), ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
 	if err != nil {
 		return denied(err)
 	}

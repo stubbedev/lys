@@ -59,3 +59,5 @@ agents-agent-list = Elenca gli agenti avviati
 agents-agent-wait = Attendi l’agente { $agent }
 agents-agent-tell = Di’ qualcosa all’agente { $agent }
 agents-agent-cancel = Annulla l’agente { $agent }
+agents-covers-session = Se consentito per la sessione, vale per la sessione e i suoi agenti.
+agents-covers-worktree = Se consentito per la sessione, vale solo per l’agente «{ $agent }» nel suo worktree { $path } e per quelli che avvia.

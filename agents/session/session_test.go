@@ -116,11 +116,21 @@ type harness struct {
 	// leads gives the sessions the tools that start others, and makes one that
 	// writes the file "made" where they work.
 	leads, makes bool
+	// judge judges the calls when it is not nil, in place of the one that asks.
+	judge Judge
 }
 
 // homeIn is a user whose home folder is in dir.
 func homeIn(dir string) xdg.Env {
 	return func(name string) string { return map[string]string{"HOME": filepath.Join(dir, "home")}[name] }
+}
+
+// Allow implements Judge.
+func (h *harness) Allow(ctx context.Context, call approval.Call, ask approval.Ask) error {
+	if h.judge != nil {
+		return h.judge.Allow(ctx, call, ask)
+	}
+	return judge{}.Allow(ctx, call, ask)
 }
 
 // open begins a service over the database in dir.
@@ -134,7 +144,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		t.Fatal(err)
 	}
 	s, err := Open(t.Context(), Deps{
-		Store: db, Models: scripted, Judge: judge{}, Library: library.New(homeIn(dir)),
+		Store: db, Models: scripted, Judge: h, Library: library.New(homeIn(dir)),
 		Kit: func(ctx context.Context, place tool.Place) (tool.Set, error) {
 			tools := slices.Clone(h.tools)
 			if h.makes {

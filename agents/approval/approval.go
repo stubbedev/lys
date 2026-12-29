@@ -20,12 +20,14 @@ import (
 
 // Call is a call of a tool that waits to run.
 type Call struct {
-	Session agentsapi.SessionID
-	ID      agentsapi.CallID
-	Tool    string
-	Args    json.RawMessage
-	Public  mcp.Public
-	Plan    tool.Plan
+	// Scopes are the sessions whose allowances hold for it. The first one
+	// takes what the user allows for the session.
+	Scopes []agentsapi.SessionID
+	ID     agentsapi.CallID
+	Tool   string
+	Args   json.RawMessage
+	Public mcp.Public
+	Plan   tool.Plan
 }
 
 // Ask puts an approval, which has no id yet, to the user.
@@ -106,8 +108,12 @@ func (j *Judge) Allow(ctx context.Context, call Call, ask Ask) error {
 			q.rules = append(q.rules, rule)
 		}
 	}
+	chats := make([]*mcp.ChatPermissions, len(call.Scopes))
+	for i, s := range call.Scopes {
+		chats[i] = j.chats.For(string(s))
+	}
 	ctx = context.WithValue(mcp.WithPolicy(ctx, mcp.Policy{
-		Settings: settings, Home: j.home, Client: agentsapi.Program, Chat: j.chats.For(string(call.Session)),
+		Settings: settings, Home: j.home, Client: agentsapi.Program, Chat: chats[0], Outer: chats[1:],
 	}), questionKey{}, q)
 	for _, c := range call.Plan.Claims {
 		_, failure := j.registry.Judge(ctx, mcp.Foreign{

@@ -31,7 +31,7 @@ func judge(t *testing.T, home string, change func(*mcp.Settings)) *Judge {
 }
 
 func call(claims ...tool.Claim) Call {
-	return Call{Session: "s", ID: "c", Tool: "shell", Args: json.RawMessage(`{"command":"x"}`), Plan: tool.Plan{Action: "run x", Claims: claims}}
+	return Call{Scopes: []agentsapi.SessionID{"s"}, ID: "c", Tool: "shell", Args: json.RawMessage(`{"command":"x"}`), Plan: tool.Plan{Action: "run x", Claims: claims}}
 }
 
 func TestACallIsAskedAboutOnceWhateverItClaims(t *testing.T) {
@@ -123,7 +123,7 @@ func TestAnAllowanceOfAProgramIsNotForWhatRunsLater(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := false
-		if err := j.Allow(t.Context(), Call{Session: "s", ID: "c", Tool: "shell", Args: args, Plan: plan}, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
+		if err := j.Allow(t.Context(), Call{Scopes: []agentsapi.SessionID{"s"}, ID: "c", Tool: "shell", Args: args, Plan: plan}, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
 			asked = true
 			return agentsapi.AllowSession, nil
 		}); err != nil || asked != tc.asked {
@@ -136,7 +136,7 @@ func TestAnAllowanceIsOfItsSession(t *testing.T) {
 	j, asked := judge(t, t.TempDir(), nil), 0
 	for _, session := range []agentsapi.SessionID{"a", "a", "b"} {
 		c := call(tool.Claim{Rule: "shell_make", Effect: op.Destructive})
-		c.Session = session
+		c.Scopes = []agentsapi.SessionID{session}
 		if err := j.Allow(t.Context(), c, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
 			asked++
 			return agentsapi.AllowSession, nil
@@ -146,6 +146,33 @@ func TestAnAllowanceIsOfItsSession(t *testing.T) {
 	}
 	if asked != 2 {
 		t.Errorf("asked %d times, want once in each session", asked)
+	}
+}
+
+func TestAnAllowanceHoldsInwardsAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first, then []agentsapi.SessionID
+		asked       int
+	}{
+		"inwards":    {[]agentsapi.SessionID{"outer"}, []agentsapi.SessionID{"inner", "outer"}, 1},
+		"outwards":   {[]agentsapi.SessionID{"inner", "outer"}, []agentsapi.SessionID{"outer"}, 2},
+		"beside it":  {[]agentsapi.SessionID{"inner", "outer"}, []agentsapi.SessionID{"other", "outer"}, 2},
+		"further in": {[]agentsapi.SessionID{"inner", "outer"}, []agentsapi.SessionID{"last", "inner", "outer"}, 1},
+	} {
+		j, asked := judge(t, t.TempDir(), nil), 0
+		for _, scopes := range [][]agentsapi.SessionID{tc.first, tc.then} {
+			c := call(tool.Claim{Rule: "shell_make", Effect: op.Destructive})
+			c.Scopes = scopes
+			if err := j.Allow(t.Context(), c, func(context.Context, agentsapi.Approval) (agentsapi.Decision, error) {
+				asked++
+				return agentsapi.AllowSession, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if asked != tc.asked {
+			t.Errorf("%s: asked %d times, want %d", name, asked, tc.asked)
+		}
 	}
 }
 

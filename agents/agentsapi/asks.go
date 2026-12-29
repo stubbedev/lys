@@ -32,6 +32,9 @@ type Approval struct {
 	Rules []string `json:"rules"`
 	// Once is an approval that AllowSession does not answer.
 	Once bool `json:"once,omitempty"`
+	// Covers tells the user what AllowSession would allow it for, "" when it
+	// does not answer.
+	Covers string `json:"covers,omitempty"`
 	// By is who asks, nil for the session itself.
 	By *Asker `json:"by,omitempty"`
 }

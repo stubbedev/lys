@@ -11,11 +11,13 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/worktree"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 const (
@@ -123,6 +125,47 @@ func (l *live) asker() *agentsapi.Asker {
 	}
 	s := l.session()
 	return &agentsapi.Asker{Session: s.ID, Title: s.Title, Kind: s.Kind}
+}
+
+// scope is the session that an answer for the session is given for when l asks:
+// the nearest one with a worktree of its own, as what is fine in a copy may
+// not be in the files of the user, else the user's.
+func (l *live) scope() *live {
+	for l.parent != nil && l.ownWorktree() == nil {
+		l = l.parent
+	}
+	return l
+}
+
+// scopes are the sessions whose answers hold for l, the nearest one first.
+func (l *live) scopes() []*live {
+	at := l.scope()
+	out := []*live{at}
+	for at.parent != nil {
+		at = at.parent.scope()
+		out = append(out, at)
+	}
+	return out
+}
+
+// scopeIDs are the ids of scopes.
+func (l *live) scopeIDs() []agentsapi.SessionID {
+	scopes := l.scopes()
+	out := make([]agentsapi.SessionID, len(scopes))
+	for i, at := range scopes {
+		out[i] = at.id
+	}
+	return out
+}
+
+// covers tells the user what an answer for the session is given for when l
+// asks.
+func (l *live) covers() string {
+	at := l.scope()
+	if own := at.ownWorktree(); own != nil {
+		return locale.Text("agents-covers-worktree", i18n.Str("agent", at.session().Title), i18n.Str("path", own.Path))
+	}
+	return locale.Text("agents-covers-session")
 }
 
 // approvesAll reports a session that asks nothing. One that another started

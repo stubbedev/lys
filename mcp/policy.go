@@ -161,14 +161,19 @@ type Policy struct {
 	Client string
 	// Chat scopes per-chat grants; nil outside a chat.
 	Chat *ChatPermissions
+	// Outer are the scopes around Chat: what they allow holds in it, and what
+	// is allowed in it does not reach them.
+	Outer []*ChatPermissions
 	// Audit, when set, records every permission decision.
 	Audit *AuditLog
 }
 
-// ChatAllowed reports whether tool was allowed for this chat, where it changes
-// the files at changes, and is not denied by the global settings.
+// ChatAllowed reports whether tool was allowed for this chat, or one around
+// it, where it changes the files at changes, and is not denied by the global
+// settings.
 func (p Policy) ChatAllowed(tool string, changes ...string) bool {
-	return p.Settings.ToolAllowed(tool) && p.Chat.AllowedForChat(tool, changes...)
+	return p.Settings.ToolAllowed(tool) && (p.Chat.AllowedForChat(tool, changes...) ||
+		slices.ContainsFunc(p.Outer, func(c *ChatPermissions) bool { return c.AllowedForChat(tool, changes...) }))
 }
 
 // AuditDecision records one decision.
