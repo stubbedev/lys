@@ -470,7 +470,7 @@ func (m *composer) open(p prepared) {
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
 	box := widget.NewBox(widget.Column, 0, 0)
-	m.root = &composePane{Box: box, FileDrop: widgets.FileDrop{Mark: box, Class: composeDropping, Dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}}
+	m.root = &composePane{Box: box, Mark: box, Class: composeDropping, Dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
 	labelChars := 0

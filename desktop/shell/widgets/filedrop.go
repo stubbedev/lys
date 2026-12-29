@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// FileDrop, in a pane, takes the files dropped on it, and marks the pane with
+// FileDrop takes, in a pane, the files dropped on it, and marks the pane with
 // Class while they are over it.
 type FileDrop struct {
 	Mark    interface{ SetClass(name string, on bool) }

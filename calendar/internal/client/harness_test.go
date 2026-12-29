@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -342,9 +343,6 @@ var goldens = map[string]bool{
 	"todos-dark-1240": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true,
 }
 
-// shotDir names where windows are saved for a person to look at.
-const shotDir = "LYS_TEST_SHOTS"
-
 // frames draws the client in a window.
 type frames struct {
 	hs   *harness
@@ -388,7 +386,7 @@ func saveShot(t *testing.T, img *image.NRGBA, name string) {
 	if goldens[name] {
 		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
 	}
-	dir := os.Getenv(shotDir)
+	dir := os.Getenv(windowtest.ShotDir)
 	if dir == "" {
 		return
 	}

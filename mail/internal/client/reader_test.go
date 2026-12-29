@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -25,10 +26,6 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-// shotDir, when set, is where the reader tests save what the frameWindow
-// showed, for a person to look at.
-const shotDir = "LYS_TEST_SHOTS"
 
 // frameWindow hosts the client in a w x h frameWindow drawn on the CPU.
 type frameWindow struct {
@@ -68,11 +65,11 @@ func (win *frameWindow) settle(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("%s never came", what)
 }
 
-// shot saves what the frameWindow shows as name, when shotDir names a
+// shot saves what the frameWindow shows as name, when windowtest.ShotDir names a
 // directory.
 func (win *frameWindow) shot(t *testing.T, name string, r render.Rect) {
 	t.Helper()
-	if os.Getenv(shotDir) == "" {
+	if os.Getenv(windowtest.ShotDir) == "" {
 		return
 	}
 	var img *image.RGBA
@@ -80,10 +77,10 @@ func (win *frameWindow) shot(t *testing.T, name string, r render.Rect) {
 	saveShot(t, name, img)
 }
 
-// saveShot saves img as name, when shotDir names a directory.
+// saveShot saves img as name, when windowtest.ShotDir names a directory.
 func saveShot(t *testing.T, name string, img image.Image) {
 	t.Helper()
-	dir := os.Getenv(shotDir)
+	dir := os.Getenv(windowtest.ShotDir)
 	if dir == "" {
 		return
 	}

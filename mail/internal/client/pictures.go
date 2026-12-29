@@ -212,8 +212,8 @@ func (m *composer) newTextDrop() *textDrop {
 	s := widget.NewScroll(m.text)
 	s.VerticalOnly, s.FillX, s.FillY = true, true, true
 	s.SetSizeRequest(0, m.cfg.Space(leastText))
-	return &textDrop{Scroll: s, FileDrop: widgets.FileDrop{Mark: s, Class: composeDropping, Dropped: func(paths []string, at widget.Point) {
+	return &textDrop{Scroll: s, Mark: s, Class: composeDropping, Dropped: func(paths []string, at widget.Point) {
 		m.text.CaretTo(at)
 		m.placePictures(paths)
-	}}}
+	}}
 }

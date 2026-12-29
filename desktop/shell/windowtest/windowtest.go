@@ -1,0 +1,417 @@
+// Package windowtest is the window of an app for the tests of what it shows: a
+// loop of its own, what the app asked of the window, and its frames.
+package windowtest
+
+import (
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+// Offer is a toast and what its button does, nil for one without.
+type Offer struct {
+	Text, Label string
+	Do          func()
+}
+
+// Host is a window. What it was asked is read in Run or after Settle.
+type Host struct {
+	Focused  widget.Widget
+	Title    string
+	Offers   []Offer
+	Sheets   [][]widget.ShortcutSection
+	Popovers []*app.PopoverConfig
+	// Opened are the addresses that were.
+	Opened []string
+
+	t     *testing.T
+	sheet *widget.Stylesheet
+	// held has the timers that wait for Elapse, nil where time goes by at once.
+	held []func()
+
+	queue   chan func()
+	mu      sync.Mutex
+	stopped bool
+	drained chan struct{}
+	started atomic.Int64
+	running atomic.Int64
+	work    sync.WaitGroup
+}
+
+// New is a window styled by sheet. As the test ends its loop does, then closed
+// runs, and then what was spawned is waited for.
+func New(t *testing.T, sheet *widget.Stylesheet, closed func()) *Host {
+	t.Helper()
+	h := &Host{t: t, sheet: sheet, queue: make(chan func(), 1024), drained: make(chan struct{})}
+	go func() {
+		defer close(h.drained)
+		for fn := range h.queue {
+			h.Run(fn)
+		}
+	}()
+	t.Cleanup(func() {
+		h.mu.Lock()
+		h.stopped = true
+		close(h.queue)
+		h.mu.Unlock()
+		<-h.drained
+		closed()
+		h.work.Wait()
+	})
+	return h
+}
+
+// Invoke implements offloop.Loop.
+func (h *Host) Invoke(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.stopped {
+		h.queue <- fn
+	}
+}
+
+// Spawn implements offloop.Loop.
+func (h *Host) Spawn(fn func()) {
+	h.started.Add(1)
+	h.running.Add(1)
+	h.work.Go(func() {
+		defer h.running.Add(-1)
+		fn()
+	})
+}
+
+// After runs fn at once, as if the time went by, or holds it for Elapse.
+func (h *Host) After(_ time.Duration, fn func()) func() {
+	var stopped atomic.Bool
+	fire := func() {
+		if !stopped.Load() {
+			fn()
+		}
+	}
+	if h.held != nil {
+		h.held = append(h.held, fire)
+	} else {
+		h.Invoke(fire)
+	}
+	return func() { stopped.Store(true) }
+}
+
+// Hold has the timers wait for Elapse from now on.
+func (h *Host) Hold() { h.Run(func() { h.held = []func(){} }) }
+
+// Elapse has the time that is waited for go by.
+func (h *Host) Elapse() {
+	h.t.Helper()
+	h.Do(func() {
+		fires := h.held
+		h.held = []func(){}
+		for _, fire := range fires {
+			fire()
+		}
+	})
+}
+
+// Focus puts the keyboard on w.
+func (h *Host) Focus(w widget.Widget) error {
+	h.Focused = w
+	return nil
+}
+
+// SetTitle titles the window.
+func (h *Host) SetTitle(title string) { h.Title = title }
+
+// Toast shows what can be undone.
+func (h *Host) Toast(text string, undo func()) { h.Offer(text, "undo", undo) }
+
+// Offer shows a toast with a button.
+func (h *Host) Offer(text, label string, do func()) {
+	h.Offers = append(h.Offers, Offer{Text: text, Label: label, Do: do})
+}
+
+// Shortcuts shows the sheet of the keys.
+func (h *Host) Shortcuts(_ string, sections []widget.ShortcutSection) {
+	h.Sheets = append(h.Sheets, sections)
+}
+
+// Popover opens a popover, which dismiss closes.
+func (h *Host) Popover(cfg app.PopoverConfig) (dismiss func(), err error) {
+	p := &cfg
+	h.Popovers = append(h.Popovers, p)
+	h.style(cfg.Content)
+	return func() {
+		h.Popovers = slices.DeleteFunc(h.Popovers, func(o *app.PopoverConfig) bool { return o == p })
+		if closed := p.OnClosed; closed != nil {
+			p.OnClosed = nil
+			closed()
+		}
+	}, nil
+}
+
+func (h *Host) style(content widget.Widget) {
+	h.t.Helper()
+	styled, ok := content.(interface{ AttachStylesheet(*widget.Stylesheet) })
+	if !ok {
+		h.t.Fatalf("%T takes no stylesheet", content)
+	}
+	styled.AttachStylesheet(h.sheet)
+}
+
+// OpenURI opens an address.
+func (h *Host) OpenURI(uri string) { h.Opened = append(h.Opened, uri) }
+
+// Run runs fn as the loop does.
+func (*Host) Run(fn func()) {
+	treetest.Loop.Lock()
+	defer treetest.Loop.Unlock()
+	fn()
+}
+
+// Settle waits until nothing is on its way.
+func (h *Host) Settle() {
+	h.t.Helper()
+	waittest.Until(h.t, func() bool {
+		started, idle := h.started.Load(), h.running.Load() == 0
+		done := make(chan struct{})
+		h.Invoke(func() { close(done) })
+		<-done
+		return idle && h.started.Load() == started
+	}, "the window to settle")
+}
+
+// Do is Run and then Settle.
+func (h *Host) Do(fn func()) {
+	h.t.Helper()
+	h.Run(fn)
+	h.Settle()
+}
+
+// Said is the last toast.
+func (h *Host) Said() (o Offer) {
+	h.Run(func() {
+		if len(h.Offers) > 0 {
+			o = h.Offers[len(h.Offers)-1]
+		}
+	})
+	return o
+}
+
+// Asked is the popover that is open.
+func (h *Host) Asked() (p *app.PopoverConfig) {
+	h.t.Helper()
+	h.Run(func() {
+		if len(h.Popovers) > 0 {
+			p = h.Popovers[len(h.Popovers)-1]
+		}
+	})
+	if p == nil {
+		h.t.Fatal("no popover is open")
+	}
+	return p
+}
+
+// Surface is what widgets open by themselves over Host's window.
+type Surface struct {
+	// Menu has the items of the menu that is open, nil for none.
+	Menu []widget.MenuItem
+	// Shown is what is in the popovers that are open.
+	Shown []widget.Widget
+	h     *Host
+}
+
+// Surface has the widgets under root open what they do on it.
+func (h *Host) Surface(root widget.Widget) *Surface {
+	s := &Surface{h: h}
+	h.Run(func() { widget.SetSurfaceHost(root, s) })
+	return s
+}
+
+// OpenMenu implements widget.SurfaceHost.
+func (s *Surface) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
+	s.Menu = items
+}
+
+// OpenPopover implements widget.SurfaceHost.
+func (s *Surface) OpenPopover(_ widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
+	s.h.style(content)
+	s.Shown = append(s.Shown, content)
+	return func() {
+		if at := slices.Index(s.Shown, content); at >= 0 {
+			s.Shown = slices.Delete(s.Shown, at, at+1)
+			if opts.OnClosed != nil {
+				opts.OnClosed()
+			}
+		}
+	}
+}
+
+// Focus implements widget.SurfaceHost.
+func (s *Surface) Focus(w widget.Widget) error { return s.h.Focus(w) }
+
+// Choose picks the row of the menu that is open that is called label, which
+// closes it.
+func (s *Surface) Choose(label string) {
+	s.h.t.Helper()
+	s.h.Do(func() {
+		items := s.Menu
+		at := slices.IndexFunc(items, func(i widget.MenuItem) bool { return i.Label == label })
+		if at < 0 {
+			s.h.t.Fatalf("no menu has %q", label)
+		}
+		s.Menu = nil
+		items[at].OnClick()
+	})
+}
+
+// Key presses sym in the window of root with the keyboard on focus, nil for
+// nowhere, and then has onKey hear it as a window does.
+func (h *Host) Key(root, focus widget.Widget, onKey func(r *widget.Router, code uint32, mods app.Mods), sym xkb.Keysym, mods app.Mods) {
+	h.t.Helper()
+	h.Do(func() {
+		r := &widget.Router{Root: root}
+		if focus != nil {
+			if err := r.SetFocus(focus); err != nil {
+				h.t.Fatalf("focus %T: %v", focus, err)
+			}
+		}
+		if a, ok := widget.KeyActionForSym(sym); ok {
+			r.KeyAction(a, widget.Mods(mods))
+		}
+		onKey(r, treetest.Code(sym), mods)
+	})
+}
+
+// ShotDir names the variable with the directory windows are saved in for a
+// person to look at.
+const ShotDir = "LYS_TEST_SHOTS"
+
+// Goldens are the shots that are held to what they were, by their names.
+type Goldens map[string]bool
+
+// Frames draws a tree in a window.
+type Frames struct {
+	h    *Host
+	d    *treetest.Frames
+	size render.Rect
+}
+
+// Frames draws root in a window of w by h.
+func (h *Host) Frames(root widget.Widget, width, height int) *Frames {
+	h.t.Helper()
+	f := &Frames{h: h, d: treetest.NewFrames(treetest.DrawRaster), size: render.Rect{W: width, H: height}}
+	h.Run(func() { f.d.Start(h.t, root, width, height, render.FractionalDenom, render.Color(0xff000000)) })
+	f.Draw()
+	return f
+}
+
+// Draw draws until nothing the window waits for is still to come.
+func (f *Frames) Draw() {
+	f.h.t.Helper()
+	for range 8 {
+		f.h.Run(func() { f.d.Frame(f.h.t) })
+		f.h.Settle()
+	}
+}
+
+// Shot holds what is drawn to its golden where goldens names it, and saves it
+// to be looked at.
+func (f *Frames) Shot(goldens Goldens, name string) {
+	t := f.h.t
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
+	f.h.Run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
+	if goldens[name] {
+		golden.Check(t, filepath.Join("testdata", "golden"), name, img, golden.Tolerance{})
+	}
+	dir := os.Getenv(ShotDir)
+	if dir == "" {
+		return
+	}
+	file, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // where the person at the tests asked for them
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	if err := png.Encode(file, img); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Within holds every word on show under root to lie inside the window.
+func (f *Frames) Within(where string, root widget.Widget) {
+	f.h.t.Helper()
+	f.h.Run(func() {
+		read(root, func(w widget.Widget) {
+			label, ok := w.(*widget.Label)
+			if !ok {
+				return
+			}
+			if b := label.Bounds(); !b.Empty() && (b.X < 0 || b.X+b.W > f.size.W) {
+				f.h.t.Errorf("%s: %q lies at %+v outside of the %d there are", where, label.Text(), b, f.size.W)
+			}
+		})
+	})
+}
+
+// controls are the roles a screen reader stops at, which need a name.
+var controls = []widget.Role{
+	widget.RoleButton, widget.RoleToggleButton, widget.RoleEntry, widget.RoleTextArea, widget.RoleCheckBox, widget.RoleSwitch,
+	widget.RoleSlider, widget.RoleComboBox, widget.RoleRadio, widget.RoleCalendar, widget.RoleList, widget.RoleTabList, widget.RoleSplitter,
+}
+
+// read visits what is on show below w as a screen reader does.
+func read(w widget.Widget, visit func(widget.Widget)) {
+	if !widget.IsVisible(w) {
+		return
+	}
+	visit(w)
+	for _, k := range widget.AppendAccessibleChildren(w, nil) {
+		read(k, visit)
+	}
+}
+
+// unlisted reports the lists of the toolkit and what they put around a line,
+// which have no role in any app yet; the lines themselves are held to theirs.
+func unlisted(w widget.Widget) bool {
+	return strings.HasPrefix(strings.ToLower(fmt.Sprintf("%T", w)), "*widget.list")
+}
+
+// Named holds every control on show under root to have a name, and what the
+// keyboard goes to a role.
+func (h *Host) Named(where string, root widget.Widget) {
+	h.t.Helper()
+	seen := 0
+	h.Run(func() {
+		read(root, func(w widget.Widget) {
+			d := widget.Describe(w)
+			if slices.Contains(controls, d.Role) {
+				seen++
+				if d.Name == "" {
+					h.t.Errorf("%s: %T, a %s, has no name", where, w, d.Role)
+				}
+			}
+			if widget.FirstFocusable(w) == w && !unlisted(w) && d.Role == widget.RoleNone {
+				h.t.Errorf("%s: the keyboard goes to %T, which has no role", where, w)
+			}
+		})
+	})
+	if seen == 0 {
+		h.t.Errorf("%s: nothing to name", where)
+	}
+}
