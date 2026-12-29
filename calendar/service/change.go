@@ -403,7 +403,7 @@ func (s *Service) changed(ctx context.Context, done change, at int, uid string, 
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	out := calendarapi.Changed{Undo: s.undoing.add(u)}
+	out := calendarapi.Changed{Undo: s.undoing.Add(u)}
 	if i := slices.IndexFunc(entries, func(e store.Entry) bool { return e.Series.UID == uid }); i >= 0 {
 		out.Key = keyAt(entries[i], start, s.reader())
 	}

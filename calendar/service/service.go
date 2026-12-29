@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
+	"github.com/stubbedev/lys/lib/undolog"
 )
 
 // Server is where the calendars of an account are.
@@ -118,7 +119,7 @@ type Service struct {
 
 	// changing has room for the one change that is made at a time.
 	changing chan struct{}
-	undoing  journal
+	undoing  undolog.Log[calendarapi.Token]
 
 	mu       sync.Mutex
 	calendar map[calendarapi.CalendarID]*open

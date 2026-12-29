@@ -339,7 +339,7 @@ func (s *Service) SetDone(ctx context.Context, keys []calendarapi.Key, done bool
 	if err != nil {
 		return "", refusal(err)
 	}
-	return s.undoing.add(back), nil
+	return s.undoing.Add(back), nil
 }
 
 // PlaceTodo moves a todo, with its parts, to a place.
@@ -413,5 +413,5 @@ func (s *Service) DeleteTodos(ctx context.Context, keys []calendarapi.Key) (cale
 	if err != nil {
 		return "", refusal(err)
 	}
-	return s.undoing.add(back), nil
+	return s.undoing.Add(back), nil
 }

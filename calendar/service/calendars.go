@@ -100,7 +100,7 @@ func (s *Service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (c
 	if err := s.add(ctx, c); err != nil {
 		return calendarapi.AddedCalendar{}, err
 	}
-	return calendarapi.AddedCalendar{ID: c.ID, Undo: s.undoing.add(func(ctx context.Context) (undo, error) { return s.remove(ctx, c) })}, nil
+	return calendarapi.AddedCalendar{ID: c.ID, Undo: s.undoing.Add(func(ctx context.Context) (undo, error) { return s.remove(ctx, c) })}, nil
 }
 
 func (s *Service) newCalendar(ctx context.Context, n calendarapi.NewCalendar) (store.Calendar, error) {
@@ -232,7 +232,7 @@ func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID)
 	if err != nil {
 		return "", err
 	}
-	token := s.undoing.add(back)
+	token := s.undoing.Add(back)
 	if c.Kind == calendarapi.Online {
 		s.work.Go(func() {
 			select {
@@ -243,7 +243,7 @@ func (s *Service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID)
 					return
 				}
 				defer release()
-				if _, still := s.undoing.take(token); !still {
+				if _, still := s.undoing.Take(token); !still {
 					return
 				}
 				s.keepRemoved(id, false)
@@ -308,7 +308,7 @@ func (s *Service) SetLook(ctx context.Context, id calendarapi.CalendarID, from, 
 	if err != nil {
 		return "", err
 	}
-	return s.undoing.add(back), nil
+	return s.undoing.Add(back), nil
 }
 
 func (s *Service) setLook(ctx context.Context, id calendarapi.CalendarID, from, to calendarapi.Look) (undo, error) {
@@ -380,7 +380,7 @@ func (s *Service) SetDefault(ctx context.Context, id calendarapi.CalendarID, of 
 	if err != nil {
 		return "", err
 	}
-	return s.undoing.add(back), nil
+	return s.undoing.Add(back), nil
 }
 
 func (s *Service) setUsual(ctx context.Context, from, to store.Usual) (undo, error) {

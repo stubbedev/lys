@@ -338,7 +338,7 @@ func (s *Service) DeleteEvent(ctx context.Context, k calendarapi.Key, scope ical
 	if err != nil {
 		return "", refusal(err)
 	}
-	return s.undoing.add(back), nil
+	return s.undoing.Add(back), nil
 }
 
 // MoveEntry moves an entry, with the parts of a todo, to another calendar.

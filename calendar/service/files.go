@@ -76,7 +76,7 @@ func (s *Service) Import(ctx context.Context, to calendarapi.CalendarID, b []byt
 	if err != nil {
 		return calendarapi.Imported{}, refusal(err)
 	}
-	return calendarapi.Imported{Entries: int64(len(parts)), Undo: s.undoing.add(back)}, nil
+	return calendarapi.Imported{Entries: int64(len(parts)), Undo: s.undoing.Add(back)}, nil
 }
 
 // replace has an entry be as whole, a calendar of its UID, has it.
