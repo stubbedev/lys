@@ -101,13 +101,29 @@ func (l *todoList) keep() {
 	l.RowsChanged(func(i int) bool { return !kept[l.v.rows[i].name()] })
 }
 
-// fold has the row of a todo leave, if it is in view.
-func (l *todoList) fold(k calendarapi.Key) {
+// foldAway has the rows of todos leave, those in view.
+func (l *todoList) foldAway(keys []calendarapi.Key) {
 	l.EachRow(func(w widget.Widget) {
-		if r, ok := w.(*taskRow); ok && r.r.task.Key == k {
+		if r, ok := w.(*taskRow); ok && slices.Contains(keys, r.r.task.Key) {
 			r.fold()
 		}
 	})
+}
+
+// check checks a todo off or opens it again. The keyboard goes on from one that
+// was checked off to the next that is open.
+func (l *todoList) check(t calendarapi.Task) {
+	on := l.Selected()
+	l.v.c.setDone(t, t.Done == 0)
+	if t.Done != 0 {
+		return
+	}
+	for i := on + 1; i < len(l.v.rows); i++ {
+		if r, ok := l.at(i); ok && r.task.Done == 0 {
+			l.Select(i)
+			return
+		}
+	}
 }
 
 // chosenRow is the row that is selected, if there is one.
@@ -142,7 +158,7 @@ func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	case some && row.kind == headLine && (a == widget.KeySpace || a == widget.KeyEnter):
 		l.v.fold(row)
 	case ok && a == widget.KeySpace:
-		l.v.c.setDone(r.task, r.task.Done == 0)
+		l.check(r.task)
 	case ok && a == widget.KeyDelete:
 		l.v.c.removeTodo(r.task)
 	case ok && mods&widget.ModAlt != 0 && a == widget.KeyUp:

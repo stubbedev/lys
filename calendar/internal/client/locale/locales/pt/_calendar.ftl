@@ -281,6 +281,7 @@ calendar-todo-choose-day = Escolher um dia…
 calendar-next-week = Próxima semana
 calendar-todo-reopen = Reabrir
 calendar-todo-fold = Recolher ou expandir
+calendar-todo-literal = Manter como texto
 
 calendar-answer-accept = Aceitar
 calendar-answer-decline = Recusar

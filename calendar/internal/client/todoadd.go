@@ -2,10 +2,12 @@ package client
 
 import (
 	"cmp"
+	"maps"
 	"strings"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -21,10 +23,18 @@ type adder struct {
 	*widget.Entry
 	v    *todos
 	root *adderRow
-	said *widget.Label
+	// labels are what was understood, in line or below.
+	line, below, labels *widget.Box
 	// group is what a todo written here is one of, nil for none.
 	group todoGroup
+	// literal are the words that mean nothing else, and chosen is what was
+	// chosen instead of words.
+	literal []string
+	chosen  choices
 }
+
+// labelsBeside is how many labels leave room for what is written beside them.
+const labelsBeside = 3
 
 // adderRow is a field as a row of the list. The row is made once the list lays
 // it out, and only then can the keyboard go there.
@@ -61,7 +71,7 @@ func newAdder(v *todos, group todoGroup, leave func()) *adder {
 	}
 	a.SetAccessibleName(name)
 	a.OnChanged = a.reads
-	a.OnActivate = a.write
+	a.OnActivate = a.commit
 	a.OnEscape = func() bool {
 		if a.Text() == "" {
 			leave()
@@ -70,60 +80,226 @@ func newAdder(v *todos, group todoGroup, leave func()) *adder {
 		}
 		return true
 	}
-	a.said = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
-	a.said.AddClass(css.Caption, "calendar-reading")
-	a.said.SetVisible(false)
-	a.root = &adderRow{group: group, Box: widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)}
+	a.labels = widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	a.root = &adderRow{group: group, Box: widget.NewBox(widget.Column, 0, 0)}
 	gap := cfg.Space(tokens.SpaceSM)
 	plus := cfg.Icon(symbolic.Plus)
 	plus.AddClass(css.DimLabel)
-	line := widget.NewBox(widget.Row, gap, 0)
-	line.AppendAligned(plus, false, widget.AlignCenter)
-	line.AppendAligned(a.Entry, true, widget.AlignCenter)
-	a.root.SetPadding(render.Insets{Left: cfg.Px(gutterW) + gap})
-	a.root.Append(line, false)
-	a.root.Append(a.said, false)
+	a.line = widget.NewBox(widget.Row, gap, 0)
+	a.line.AppendAligned(plus, false, widget.AlignCenter)
+	a.line.AppendAligned(a.Entry, true, widget.AlignCenter)
+	a.below = widget.NewBox(widget.Column, 0, 0)
+	a.below.SetPadding(render.Insets{Left: cfg.Px(iconPx) + gap, Bottom: cfg.Space(tokens.SpaceXS)})
+	a.root.SetPadding(render.Insets{Left: cfg.Px(gutterW) + gap, Right: cfg.Space(tokens.SpaceXS)})
+	a.root.Append(a.line, false)
+	a.root.Append(a.below, false)
+	a.lay()
 	return a
 }
 
-// understand is the todo that words say, and one of the group and the day on
-// show where they do not say otherwise.
-func (a *adder) understand(text string) (t calendarapi.Todo, said bool) {
+// reading is what is understood of the words in a field.
+type reading struct {
+	// todo and list are what the words say, "" for a list they do not name.
+	todo calendarapi.Todo
+	list calendarapi.CalendarID
+	// said are the words that were read, by what they are about.
+	said map[quickadd.Meaning][]quickadd.Said
+}
+
+// choices are what was chosen at the labels of a field in the place of words,
+// whose Meaning of has.
+type choices struct {
+	todo calendarapi.Todo
+	list calendarapi.CalendarID
+	of   map[quickadd.Meaning]bool
+}
+
+// read is what text says, and what was chosen where it does not say otherwise.
+func (a *adder) read(text string) reading {
 	c := a.v.c
-	read := c.cfg.Reader.Read(text, c.cfg.Now().In(c.cfg.Zone))
-	t = read.Todo()
-	said = !t.Due.IsZero() || t.Priority != 0 || t.Rule != "" || t.Location != ""
+	names, ids := c.lists()
+	entry := c.cfg.Reader.Among(names).Literally(a.literal...).Read(text, c.cfg.Now().In(c.cfg.Zone))
+	r := reading{todo: entry.Todo(), list: ids[entry.List], said: map[quickadd.Meaning][]quickadd.Said{}}
+	for _, s := range entry.Said {
+		r.said[s.Meaning] = append(r.said[s.Meaning], s)
+	}
+	chose := func(m quickadd.Meaning) bool { return a.chosen.of[m] && len(r.said[m]) == 0 }
+	if chose(quickadd.OfWhen) {
+		r.todo.Due = a.chosen.todo.Due
+	}
+	if chose(quickadd.OfRepeat) {
+		r.todo.Rule = a.chosen.todo.Rule
+	}
+	if chose(quickadd.OfPriority) {
+		r.todo.Priority = a.chosen.todo.Priority
+	}
+	if chose(quickadd.OfList) {
+		r.list = a.chosen.list
+	}
+	return r
+}
+
+// lists are those that a todo can be added to, by what they are called.
+func (c *Client) lists() (names []string, ids map[string]calendarapi.CalendarID) {
+	ids = map[string]calendarapi.CalendarID{}
+	for _, k := range c.calendars {
+		if _, twice := ids[k.Look.Name]; k.Holds.Todos && (listGroup{k.ID}).takes(c) && !twice {
+			names = append(names, k.Look.Name)
+			ids[k.Look.Name] = k.ID
+		}
+	}
+	return names, ids
+}
+
+// joined is what was read as one of the group and of the day on show, where it
+// does not say otherwise.
+func (a *adder) joined(r reading) (calendarapi.CalendarID, calendarapi.Todo) {
+	c, t, in := a.v.c, r.todo, a.v.filter.list
 	var usual calendarapi.Todo
 	if a.v.filter.scope == todosToday {
 		usual.Due = dayMoment(c.today())
 	}
 	if a.group != nil {
 		usual = a.group.joined(c, usual)
+		in = cmp.Or(a.group.into(), in)
 	}
-	if t.Due.IsZero() {
+	if t.Due.IsZero() && !a.chosen.of[quickadd.OfWhen] {
 		t.Due = usual.Due
 	}
-	t.Priority = cmp.Or(t.Priority, usual.Priority)
-	return t, said
-}
-
-func (a *adder) reads(text string) {
-	t, said := a.understand(text)
-	a.said.SetVisible(said)
-	if said {
-		a.said.SetText(strings.Join(append([]string{title(t.Summary)}, a.v.c.sayTodo(t)...), " · "))
+	if !a.chosen.of[quickadd.OfPriority] {
+		t.Priority = cmp.Or(t.Priority, usual.Priority)
 	}
+	return cmp.Or(r.list, in), t
 }
 
-// write adds the todo that was written.
+// reads shows what is understood as the labels that the todo will have, each of
+// which changes it.
+func (a *adder) reads(text string) {
+	if text == "" {
+		a.literal, a.chosen = nil, choices{}
+	}
+	a.labels.Clear()
+	for _, s := range a.sayings(a.read(text)) {
+		a.labels.AppendAligned(a.v.label(s.remark, func(at *widget.Button) { a.v.c.menuAt(at, s.menu(at)) }), false, widget.AlignCenter)
+	}
+	a.lay()
+}
+
+// saying is something that was understood, and the menu at it that changes it.
+type saying struct {
+	remark
+	menu func(at widget.Boundser) []widget.MenuItem
+}
+
+func (a *adder) sayings(r reading) []saying {
+	c, t := a.v.c, r.todo
+	var out []saying
+	add := func(m quickadd.Meaning, says remark, options func(at widget.Boundser) []widget.MenuItem) {
+		out = append(out, saying{says, func(at widget.Boundser) []widget.MenuItem {
+			items := options(at)
+			if len(r.said[m]) == 0 {
+				return items
+			}
+			if len(items) > 0 {
+				items = append(items, widget.MenuSeparator())
+			}
+			return append(items, widget.MenuItem{Label: locale.T().Get("calendar-todo-literal"), OnClick: func() { a.leave(r.said[m]) }})
+		}})
+	}
+	nothing := func(widget.Boundser) []widget.MenuItem { return nil }
+	if t.Location != "" {
+		add(quickadd.OfPlace, c.placeRemark(t.Location), nothing)
+	}
+	if t.Rule != "" {
+		add(quickadd.OfRepeat, c.ruleRemark(t.Rule), func(widget.Boundser) []widget.MenuItem {
+			return c.rulesMenu(t.Rule, func(rule string) {
+				a.choose(quickadd.OfRepeat, r, func(to *choices) { to.todo.Rule = rule })
+			})
+		})
+	}
+	if l := levelOf(t.Priority); l != levelNone {
+		add(quickadd.OfPriority, c.levelRemark(l), func(widget.Boundser) []widget.MenuItem {
+			return levelsMenu(l, func(g todoGroup) {
+				a.choose(quickadd.OfPriority, r, func(to *choices) { to.todo.Priority = g.joined(c, t).Priority })
+			})
+		})
+	}
+	for _, name := range t.Categories {
+		add(quickadd.OfCategory, remark{icon: c.labelIcon(symbolic.Tag), text: name, name: name, tone: toneQuiet}, nothing)
+	}
+	if r.list != "" {
+		add(quickadd.OfList, c.listRemark(r.list), func(widget.Boundser) []widget.MenuItem {
+			return c.listsMenu(r.list, func(g todoGroup) {
+				a.choose(quickadd.OfList, r, func(to *choices) { to.list = g.into() })
+			})
+		})
+	}
+	if !t.Due.IsZero() {
+		add(quickadd.OfWhen, c.dayRemark(t.Due), func(at widget.Boundser) []widget.MenuItem {
+			return c.daysMenu(t, at, func(g todoGroup) {
+				a.choose(quickadd.OfWhen, r, func(to *choices) { to.todo.Due = g.joined(c, t).Due })
+			})
+		})
+	}
+	return out
+}
+
+// lay has the labels beside what is written where they leave it room, and below
+// it where not.
+func (a *adder) lay() {
+	count := len(a.labels.Children())
+	beside := !a.v.narrow && count <= labelsBeside
+	a.line.Remove(a.labels)
+	a.below.Remove(a.labels)
+	if beside {
+		a.line.AppendAligned(a.labels, false, widget.AlignCenter)
+	} else {
+		a.below.AppendAligned(a.labels, false, widget.AlignStart)
+	}
+	a.labels.SetVisible(count > 0)
+	a.below.SetVisible(!beside && count > 0)
+}
+
+// choose has what set chooses stand for the words about m, which are taken out.
+func (a *adder) choose(m quickadd.Meaning, r reading, set func(*choices)) {
+	written, at := a.Text(), 0
+	var kept strings.Builder
+	for _, s := range r.said[m] {
+		kept.WriteString(written[at:s.From])
+		at = s.To
+	}
+	kept.WriteString(written[at:])
+	of := map[quickadd.Meaning]bool{m: true}
+	maps.Copy(of, a.chosen.of)
+	a.chosen.of = of
+	set(&a.chosen)
+	a.write(strings.Join(strings.Fields(kept.String()), " "))
+}
+
+// leave has the words be part of what the todo is called.
+func (a *adder) leave(said []quickadd.Said) {
+	written := a.Text()
+	for _, s := range said {
+		a.literal = append(a.literal, written[s.From:s.To])
+	}
+	a.write(written)
+}
+
+// write has text in the field, and the keyboard after it.
 func (a *adder) write(text string) {
-	t, _ := a.understand(text)
+	if text == a.Text() {
+		a.reads(text)
+	} else {
+		a.SetText(text)
+	}
+	a.v.c.focus(a.Entry)
+}
+
+// commit adds the todo that was written.
+func (a *adder) commit(text string) {
+	in, t := a.joined(a.read(text))
 	if t.Summary == "" {
 		return
-	}
-	in := a.v.filter.list
-	if a.group != nil {
-		in = cmp.Or(a.group.into(), in)
 	}
 	list, ok := a.v.c.listFor(in)
 	if !ok {

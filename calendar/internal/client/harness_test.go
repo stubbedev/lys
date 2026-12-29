@@ -97,6 +97,8 @@ type harness struct {
 	unprinted error
 	// held has the timers that wait for elapse, nil where time goes by at once.
 	held []func()
+	// after is the clock the timers wait by, if they do.
+	after func(time.Duration, func()) func()
 
 	queue   chan func()
 	mu      sync.Mutex
@@ -202,7 +204,10 @@ func (hs *harness) Spawn(fn func()) {
 }
 
 // After runs fn at once, as if the time went by, or holds it for elapse.
-func (hs *harness) After(_ time.Duration, fn func()) func() {
+func (hs *harness) After(d time.Duration, fn func()) func() {
+	if hs.after != nil {
+		return hs.after(d, fn)
+	}
 	var stopped atomic.Bool
 	fire := func() {
 		if !stopped.Load() {
@@ -378,9 +383,14 @@ func newFramesOf(t *testing.T, hs *harness, root widget.Widget, w, h int) *frame
 func (f *frames) draw(t *testing.T) {
 	t.Helper()
 	for range 8 {
-		f.hs.run(func() { f.d.Frame(t) })
-		f.hs.settle()
+		f.frame(t)
 	}
+}
+
+func (f *frames) frame(t *testing.T) {
+	t.Helper()
+	f.hs.run(func() { f.d.Frame(t) })
+	f.hs.settle()
 }
 
 func (f *frames) shot(t *testing.T, name string) {

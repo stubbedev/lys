@@ -194,6 +194,8 @@ type todos struct {
 	read  bool
 	// leaving are the todos checked off a moment ago, by key.
 	leaving map[calendarapi.Key]calendarapi.Task
+	// lingers ends the wait for them to go, nil before the first.
+	lingers func()
 }
 
 // surroundings are what a row shows that is not the todo's own.
@@ -245,6 +247,10 @@ func newTodos(c *Client) *todos {
 
 func (v *todos) squeeze(narrow bool) {
 	v.narrow = narrow
+	v.add.lay()
+	if v.inline != nil {
+		v.inline.lay()
+	}
 	v.become(v.rows)
 }
 
@@ -359,8 +365,8 @@ func (v *todos) keepLeaving(open []calendarapi.Task) []calendarapi.Task {
 	return open
 }
 
-// checked has a todo that was checked off stay a moment, and then its row fold
-// away.
+// checked has a todo that was checked off stay a moment. Each one more has all
+// of them wait anew, for nothing to move below the pointer meanwhile.
 func (v *todos) checked(t calendarapi.Task) {
 	at := slices.IndexFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == t.Key })
 	if at < 0 {
@@ -371,15 +377,24 @@ func (v *todos) checked(t calendarapi.Task) {
 		delete(v.leaving, t.Key)
 	} else {
 		v.leaving[t.Key] = t
-		after := v.c.cfg.Host.After
-		after(lingering, func() {
-			if v.left(t.Key) {
-				v.list.fold(t.Key)
-				after(foldsAway, func() { v.gone(t.Key) })
-			}
-		})
+		if v.lingers != nil {
+			v.lingers()
+		}
+		v.lingers = v.c.cfg.Host.After(lingering, v.leave)
 	}
 	v.fill()
+}
+
+// leave has the rows of the todos that were checked off fold away.
+func (v *todos) leave() {
+	var going []calendarapi.Key
+	for k := range v.leaving {
+		if v.left(k) {
+			going = append(going, k)
+		}
+	}
+	v.list.foldAway(going)
+	v.c.cfg.Host.After(foldsAway, func() { v.gone(going) })
 }
 
 // left reports whether a todo that was checked off still is.
@@ -388,14 +403,13 @@ func (v *todos) left(k calendarapi.Key) bool {
 	return ok && slices.ContainsFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == k && o.Done != 0 })
 }
 
-// gone takes out a todo that was checked off, unless it is open again.
-func (v *todos) gone(k calendarapi.Key) {
-	left := v.left(k)
-	delete(v.leaving, k)
-	if left {
-		v.tasks = slices.DeleteFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == k })
-		v.fill()
+// gone takes out todos that were checked off, but those open again.
+func (v *todos) gone(keys []calendarapi.Key) {
+	v.tasks = slices.DeleteFunc(v.tasks, func(t calendarapi.Task) bool { return slices.Contains(keys, t.Key) && v.left(t.Key) })
+	for _, k := range keys {
+		delete(v.leaving, k)
 	}
+	v.fill()
 }
 
 func (c *Client) plannedDay(t calendarapi.Todo) widget.Date {
@@ -495,14 +509,20 @@ func (v *todos) arrange() []todoRow {
 		if len(of) == 0 && !empty && !v.adds(g) {
 			continue
 		}
-		out = append(out, v.under(g, len(of), of)...)
+		out = append(out, v.under(g, of)...)
 	}
 	return append(out, v.finished()...)
 }
 
 // under is the heading of a group, and what is below it unless it is folded.
-func (v *todos) under(g todoGroup, count int, of []todoRow) []todoRow {
-	folded := v.folded[g]
+// It counts the todos, not their parts.
+func (v *todos) under(g todoGroup, of []todoRow) []todoRow {
+	folded, count := v.folded[g], 0
+	for _, r := range of {
+		if r.depth == 0 {
+			count++
+		}
+	}
 	out := []todoRow{{kind: headLine, group: g, count: count, folded: folded}}
 	if !folded {
 		out = append(out, v.opened(of)...)
@@ -546,7 +566,7 @@ func (v *todos) finished() []todoRow {
 	if len(done) == 0 {
 		return nil
 	}
-	return v.under(doneGroup{}, len(done), done)
+	return v.under(doneGroup{}, done)
 }
 
 // tree is the todos of the filter, each with its parts below it and the group

@@ -96,7 +96,7 @@ func TestTheGroupsOfTheTodosLayOut(t *testing.T) {
 			win.draw(t)
 			win.shot(t, "todos-days-"+l.name)
 			hs.run(func() {
-				if !v.inline.said.Visible() || v.inline.root.Bounds().Empty() {
+				if !v.inline.labels.Visible() || v.inline.root.Bounds().Empty() {
 					t.Error("the field does not say what it read")
 				}
 			})

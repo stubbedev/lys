@@ -197,6 +197,39 @@ func TestATodoCheckedOffStaysAMoment(t *testing.T) {
 	hs.expect(v, "# Groceries", "Party", "  Cake", "  Candles", "Milk", "Bread")
 }
 
+// Each todo that is checked off has the ones before it wait with it, and the
+// keyboard goes on to the next that is open.
+func TestTodosCheckedOffInARowLeaveTogether(t *testing.T) {
+	hs := newHarness(t, aList(t)).start()
+	hs.run(func() { hs.held = []func(){} })
+	v := hs.todoView(todoFilter{scope: todosAll})
+	press := func(a widget.KeyAction) { hs.do(func() { v.list.KeyAction(a, 0) }) }
+	hs.choose(v, "Cake")
+	press(widget.KeySpace)
+	var first []func()
+	hs.run(func() { first, hs.held = hs.held, []func(){} })
+	press(widget.KeySpace)
+	hs.do(func() {
+		for _, fire := range first {
+			fire()
+		}
+	})
+	hs.do(hs.elapse)
+	hs.expect(v, "# Groceries", "Party", "  ✓ Cake", "  ✓ Candles", "Milk", "Bread")
+	hs.do(hs.elapse)
+	hs.expect(v, "# Groceries", "Party", "Milk", "Bread")
+	press(widget.KeySpace)
+	hs.expect(v, "# Groceries", "Party", "✓ Milk", "Bread")
+	press(widget.KeyUp)
+	press(widget.KeySpace)
+	hs.expect(v, "# Groceries", "Party", "Milk", "Bread")
+	hs.run(func() {
+		if r, _ := v.list.chosenRow(); r.task.Todo.Summary != "Milk" {
+			t.Errorf("the keyboard went on to %q from one that was opened again", r.task.Todo.Summary)
+		}
+	})
+}
+
 func TestATodoThatCouldNotBeCheckedOffIsOpenAgain(t *testing.T) {
 	hs := newHarness(t, aList(t)).start()
 	hs.run(func() { hs.held = []func(){} })
@@ -219,7 +252,7 @@ func TestANewTodoReadsItsWords(t *testing.T) {
 			t.Errorf("the keyboard is on %T", hs.focused)
 		}
 		v.add.SetText("Water the plants tomorrow 9:00")
-		if got := v.add.said.Text(); !v.add.said.Visible() || got != "Water the plants · Tomorrow, 09:00" {
+		if got := understood(v.add); got != "Tomorrow, 09:00" {
 			t.Errorf("reads %q", got)
 		}
 	})

@@ -26,6 +26,9 @@ const (
 
 var levelTones = [...]string{levelNone: toneQuiet, levelHigh: toneLate, levelMedium: toneMedium, levelLow: toneQuiet}
 
+// classOffer is what a row offers where the pointer or the keyboard is.
+const classOffer = "calendar-todo-offer"
+
 const (
 	// iconPx is the size of an icon in a heading and labelIconPx in a label.
 	iconPx      = 16
@@ -77,6 +80,9 @@ func newHeadingRow(v *todos, r todoRow) *headingRow {
 	}
 	fold := cfg.Icon(arrow)
 	fold.AddClass(css.DimLabel)
+	if !r.folded {
+		fold.AddClass(classOffer)
+	}
 	name := r.group.title(c)
 	text := widget.NewLabel(cfg.Face(styling.Body), name, 0)
 	text.AddClass(css.Heading)
@@ -92,7 +98,9 @@ func newHeadingRow(v *todos, r todoRow) *headingRow {
 	h.Append(widget.NewSpacer(0, 0), true)
 	if r.group.takes(c) {
 		adds := i18n.Unisolated(t.Get("calendar-group-add", i18n.Str("group", name)))
-		h.AppendAligned(v.quiet(symbolic.Plus, adds, func(*widget.Button) { v.addTo(r.group) }), false, widget.AlignCenter)
+		plus := v.quiet(symbolic.Plus, adds, func(*widget.Button) { v.addTo(r.group) })
+		plus.AddClass(classOffer)
+		h.AppendAligned(plus, false, widget.AlignCenter)
 	}
 	h.SetAccessibleName(i18n.Unisolated(t.Get("calendar-group-said", i18n.Str("group", name), i18n.Int("count", int64(r.count)))))
 	h.SetAccessibleExpansion(opens)
@@ -156,7 +164,7 @@ func newTaskRow(v *todos, r todoRow) *taskRow {
 	gap := cfg.Space(tokens.SpaceSM)
 	top := widget.NewBox(widget.Row, gap, 0)
 	grip := cfg.Icon(symbolic.GripVertical)
-	grip.AddClass("calendar-todo-offer", css.DimLabel)
+	grip.AddClass(classOffer, css.DimLabel)
 	top.AppendAligned(v.gutter(grip), false, widget.AlignCenter)
 	if r.depth > 0 {
 		top.Append(widget.NewSpacer(r.depth*cfg.Px(todoIndent)-gap, 0), false)
@@ -175,7 +183,7 @@ func newTaskRow(v *todos, r todoRow) *taskRow {
 		v.list.choose(r.name())
 		c.menuAt(at, c.todoMenu(t))
 	})
-	more.AddClass("calendar-todo-offer")
+	more.AddClass(classOffer)
 	top.AppendAligned(more, false, widget.AlignCenter)
 	w.line.Append(top, false)
 
@@ -236,6 +244,7 @@ func (w *taskRow) fold() {
 	w.Clear()
 	away := widget.NewRevealer(w.line)
 	away.SetTransition(widget.RevealSlideDown)
+	away.SetCollapse(true)
 	away.SetDuration(0)
 	away.SetRevealed(true)
 	w.Append(away, false)
@@ -300,13 +309,12 @@ func (v *todos) sentence(r todoRow) string {
 }
 
 // labels are what there is to say of a todo beside its name, but for what its
-// heading says. Each changes what it says.
+// heading says. Each changes what it says. The day is the last, for the days to
+// stand below each other.
 func (v *todos) labels(r todoRow) []widget.Widget {
 	c, t, tells := v.c, r.task, v.tellsOf(r)
 	var out []widget.Widget
-	add := func(icon *widget.Icon, text, name, tone string, do func(at *widget.Button)) {
-		out = append(out, v.label(icon, text, name, tone, do))
-	}
+	add := func(m remark, do func(at *widget.Button)) { out = append(out, v.label(m, do)) }
 	open := func(*widget.Button) { c.openTodo(t) }
 	edits := func(menu func(calendarapi.Task) []widget.MenuItem) func(*widget.Button) {
 		if t.ReadOnly {
@@ -314,60 +322,103 @@ func (v *todos) labels(r todoRow) []widget.Widget {
 		}
 		return func(at *widget.Button) { c.menuAt(at, menu(t)) }
 	}
-	icon := func(name string) *widget.Icon { return widget.NewThemeIcon(name, c.cfg.Px(labelIconPx)) }
 	if wrong := c.problems.saidOf(t.Key); wrong != "" {
-		add(icon(symbolic.Failed), "", wrong, toneLate, func(*widget.Button) { c.problems.open() })
-	}
-	if t.Parts > 0 {
-		add(icon(symbolic.ListChecks), strconv.Itoa(int(t.PartsDone))+"/"+strconv.Itoa(int(t.Parts)), partsSaid(t), toneQuiet, func(*widget.Button) { v.fold(r) })
+		add(remark{icon: c.labelIcon(symbolic.Failed), name: wrong, tone: toneLate}, func(*widget.Button) { c.problems.open() })
 	}
 	if at := t.Todo.Location; at != "" {
-		add(icon(symbolic.MapPin), at, at, toneQuiet, open)
+		add(c.placeRemark(at), open)
+	}
+	if t.Parts > 0 {
+		done := strconv.Itoa(int(t.PartsDone)) + "/" + strconv.Itoa(int(t.Parts))
+		add(remark{icon: c.labelIcon(symbolic.ListChecks), text: done, name: partsSaid(t), tone: toneQuiet}, func(*widget.Button) { v.fold(r) })
 	}
 	if t.Todo.Rule != "" {
-		rule := c.sayRule(t.Todo.Rule)
-		add(icon(symbolic.Repeat), rule, rule, toneQuiet, open)
+		add(c.ruleRemark(t.Todo.Rule).bare(), open)
 	}
 	if l := levelOf(t.Todo.Priority); l != levelNone && !tells.priority {
-		add(icon(symbolic.Flag), "", locale.T().Get(l.message()), levelTones[l], edits(c.priorityMenu))
-	}
-	if at := planned(t.Todo); !at.IsZero() {
-		text, mark, tone := c.sayDue(at), symbolic.Calendar, toneQuiet
-		switch {
-		case v.late(t):
-			tone = toneLate
-		case t.Done == 0 && c.plannedDay(t.Todo) == c.today():
-			tone = toneAccent
-		}
-		if tells.day && at.Kind != calendarapi.Day {
-			text, mark = c.names.clockTime(at.In(c.cfg.Zone)), symbolic.Clock
-		}
-		if !tells.day || at.Kind != calendarapi.Day {
-			add(icon(mark), text, c.sayDue(at), tone, edits(c.dayMenu))
-		}
+		add(c.levelRemark(l).bare(), edits(c.priorityMenu))
 	}
 	if !tells.list {
-		k, _ := c.calendar(t.List)
-		add(c.listIcon(t.List, c.cfg.Px(labelIconPx)), k.Look.Name, k.Look.Name, toneQuiet, edits(c.listMenu))
+		add(c.listRemark(t.List), edits(c.listMenu))
+	}
+	if at := planned(t.Todo); !at.IsZero() {
+		m := c.dayRemark(at)
+		switch {
+		case v.late(t):
+			m.tone = toneLate
+		case t.Done != 0:
+			m.tone = toneQuiet
+		}
+		if tells.day && at.Kind != calendarapi.Day {
+			m.text, m.icon = c.names.clockTime(at.In(c.cfg.Zone)), c.labelIcon(symbolic.Clock)
+		}
+		if !tells.day || at.Kind != calendarapi.Day {
+			add(m, edits(c.dayMenu))
+		}
 	}
 	return out
 }
 
-// label is one thing said of a todo, an icon alone where text is "".
-func (v *todos) label(icon *widget.Icon, text, name, tone string, do func(at *widget.Button)) *widget.Button {
+// remark is one thing said of a todo: an icon and a text, in a tone, and what
+// both are in words.
+type remark struct {
+	icon             *widget.Icon
+	text, name, tone string
+}
+
+// bare is the remark as an icon alone.
+func (m remark) bare() remark {
+	m.text = ""
+	return m
+}
+
+func (c *Client) labelIcon(name string) *widget.Icon {
+	return widget.NewThemeIcon(name, c.cfg.Px(labelIconPx))
+}
+
+func (c *Client) placeRemark(at string) remark {
+	return remark{icon: c.labelIcon(symbolic.MapPin), text: at, name: at, tone: toneQuiet}
+}
+
+func (c *Client) ruleRemark(rule string) remark {
+	said := c.sayRule(rule)
+	return remark{icon: c.labelIcon(symbolic.Repeat), text: said, name: said, tone: toneQuiet}
+}
+
+func (c *Client) levelRemark(l level) remark {
+	said := locale.T().Get(l.message())
+	return remark{icon: c.labelIcon(symbolic.Flag), text: said, name: said, tone: levelTones[l]}
+}
+
+func (c *Client) listRemark(id calendarapi.CalendarID) remark {
+	k, _ := c.calendar(id)
+	return remark{icon: c.listIcon(id, c.cfg.Px(labelIconPx)), text: k.Look.Name, name: k.Look.Name, tone: toneQuiet}
+}
+
+func (c *Client) dayRemark(at calendarapi.Moment) remark {
+	said := c.sayDue(at)
+	m := remark{icon: c.labelIcon(symbolic.Calendar), text: said, name: said, tone: toneQuiet}
+	if widget.DateOf(at.In(c.cfg.Zone)) == c.today() {
+		m.tone = toneAccent
+	}
+	return m
+}
+
+// label is m as a button.
+func (v *todos) label(m remark, do func(at *widget.Button)) *widget.Button {
 	line := widget.NewBox(widget.Row, v.c.cfg.Space(tokens.SpaceXS), 0)
-	line.AppendAligned(icon, false, widget.AlignCenter)
-	if text != "" {
-		says := widget.NewLabel(v.c.cfg.Face(styling.Caption), text, 0)
+	line.AppendAligned(m.icon, false, widget.AlignCenter)
+	if m.text != "" {
+		says := widget.NewLabel(v.c.cfg.Face(styling.Caption), m.text, 0)
 		says.AddClass(css.Caption, css.Numeric)
 		says.SetEllipsize(widget.EllipsizeEnd)
 		says.SetMaxWidthChars(longLabel)
 		line.AppendAligned(says, false, widget.AlignCenter)
 	}
 	b := widget.NewButton(line, 0, 0)
-	b.AddClass("calendar-label", tone)
-	b.SetTooltip(name)
-	b.SetAccessibleName(name)
+	b.AddClass("calendar-label", m.tone)
+	b.SetTooltip(m.name)
+	b.SetAccessibleName(m.name)
 	b.SetFocusOnClick(false)
 	b.OnClick = func() { do(b) }
 	return b

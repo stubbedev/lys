@@ -26,6 +26,7 @@ ld-panel-left-symbolic
 ld-plus-symbolic
 ld-repeat-symbolic
 ld-search-symbolic
+ld-tag-symbolic
 ld-trash-2-symbolic
 ld-user-symbolic
 ld-video-symbolic

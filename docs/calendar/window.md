@@ -41,6 +41,9 @@ before it starts.
 
 A todo with a day shows on it; click its circle when it is done. In the todos view:
 
+- **Write what you mean:** `Call Ana tomorrow 9:00 !high #work` shows as labels what
+  it understood: the day, the priority and the list. Click a label to choose another
+  or to keep its words as text.
 - **Change what a label says:** click the day, the priority or the list of a todo,
   or press **D**, **P** or **L** on it. A right click has everything else.
 - **Group them:** **B**, or the button beside the field, puts them together by list,

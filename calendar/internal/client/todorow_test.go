@@ -7,7 +7,9 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -139,8 +141,8 @@ func TestARowSaysWhatItsHeadingDoesNot(t *testing.T) {
 		{byList, "Prepare the release", "1 of 3 parts done|Every week|Fri, Oct 23, 12:00"},
 		{byList, "Renew the domain", "High priority|Mon, Oct 19"},
 		{byList, "Milk", ""},
-		{byPriority, "Renew the domain", "Mon, Oct 19|Work"},
-		{byDay, "Call the printer", "Tomorrow, 10:30|Work"},
+		{byPriority, "Renew the domain", "Work|Mon, Oct 19"},
+		{byDay, "Call the printer", "Work|Tomorrow, 10:30"},
 		{byDay, "Bread", "Groceries"},
 	} {
 		hs.group(v, c.by)
@@ -341,4 +343,59 @@ func TestTheKeysOfATodoAreForTheListAlone(t *testing.T) {
 			t.Error("Ctrl+Page Down stays")
 		}
 	})
+}
+
+// The row of a todo that was checked off gets lower until it is gone, and those
+// below move up with it; where less motion is asked for it goes at once.
+func TestTheRowOfATodoCheckedOffFoldsAway(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		motion anim.Motion
+	}{{"full", anim.MotionFull}, {"reduced", anim.MotionReduced}, {"none", anim.MotionNone}} {
+		t.Run(c.name, func(t *testing.T) {
+			hs := newHarness(t, aList(t)).start()
+			win := newFrames(t, hs, windowWidth, windowHeight)
+			hs.run(func() {
+				hs.after = win.d.After
+				win.d.SetMotion(c.motion)
+			})
+			v := hs.todoView(todoFilter{scope: todosAll})
+			win.draw(t)
+			hs.choose(v, "Milk")
+			bounds := func(summary string) (at render.Rect, there bool) {
+				hs.run(func() {
+					i := slices.IndexFunc(v.rows, func(r todoRow) bool { return r.task.Todo.Summary == summary })
+					if i >= 0 {
+						at, there = v.list.ItemBounds(i)
+					}
+				})
+				return at, there
+			}
+			whole, _ := bounds("Milk")
+			hs.do(func() { v.list.KeyAction(widget.KeySpace, 0) })
+			frames, between := 0, map[int]bool{}
+			for last := whole.H; ; frames++ {
+				win.frame(t)
+				now, there := bounds("Milk")
+				if !there {
+					break
+				}
+				if next, _ := bounds("Bread"); next.Y != now.Y+now.H {
+					t.Fatalf("the row below is at %d, not at %d", next.Y, now.Y+now.H)
+				}
+				if now.H > last || frames > 400 {
+					t.Fatalf("after %d frames it is %d high, after %d", frames, now.H, last)
+				}
+				if last = now.H; last < whole.H {
+					between[last] = true
+				}
+			}
+			if after, _ := bounds("Bread"); after.Y != whole.Y {
+				t.Errorf("the next row ends at %d, not at %d", after.Y, whole.Y)
+			}
+			if moved := len(between) > 3; moved != c.motion.Travels() || !moved && len(between) > 0 {
+				t.Errorf("it was seen at %d heights on its way", len(between))
+			}
+		})
+	}
 }
