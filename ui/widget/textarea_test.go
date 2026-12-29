@@ -156,3 +156,30 @@ func TestTextAreaTextJoinsOncePerEdit(t *testing.T) {
 		t.Errorf("after SetText Text = %q, want %q", got, "x\ny")
 	}
 }
+
+// An area sets in the family that the stylesheet declares for it, and one that
+// the resolver does not know leaves it the face it was made with.
+func TestTextAreaSetsInItsOwnFamily(t *testing.T) {
+	other, err := render.NewFixtureTypeface()
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetFaceResolver(func(family string, _ int) (render.Font, bool) { return other, family == "Other" })
+	t.Cleanup(func() { SetFaceResolver(nil) })
+	root := NewBox(Column, 0, 0)
+	attachSheet(t, root, NewStylesheet(".other { font-family: Other; } .unknown { font-family: Nobody; }", StylePriorityUser))
+	const text = "Wide words"
+	for class, want := range map[string]render.Font{"other": other, "unknown": entryFace(t), "plain": entryFace(t)} {
+		area := newTextArea(t, text)
+		area.AddClass(class)
+		root.Append(area, false)
+		SizeWithin(root, Size{W: 600, H: 400})
+		px := area.px()
+		if got, of := area.font().Shape(text, px).Advance(), want.Shape(text, px).Advance(); got != of {
+			t.Errorf("%s sets it %v wide, want %v", class, got, of)
+		}
+	}
+	if other.Shape(text, 14).Advance() == entryFace(t).Shape(text, 14).Advance() {
+		t.Fatal("the two faces measure alike: the test proves nothing")
+	}
+}

@@ -1174,9 +1174,18 @@ func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
 // matched, else the constructor's.
 func (t *TextArea) px() float64 { return fontPx(t.style(t), t.sizePx) }
 
-// font is the face the text shapes with: the constructor face styled
+// font is the face the text shapes with: that of the font-family the
+// stylesheet declares for the area itself, else the constructor's, styled
 // by the cascade (letter-spacing, font-variation-settings, tnum).
-func (t *TextArea) font() render.Font { return styledFaceOf(t.face, t.style(t), 0, int(t.px())) }
+func (t *TextArea) font() render.Font {
+	v, face := t.style(t), t.face
+	if v.Declares(style.PropFontFamily) {
+		if f, ok := resolveFace(v.FontFamily, 0, face); ok {
+			face = f
+		}
+	}
+	return styledFaceOf(face, v, 0, int(t.px()))
+}
 
 // textPad is an unstyled area's padding at t's scale.
 func textPad(t *Theme) render.Insets {
