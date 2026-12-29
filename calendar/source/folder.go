@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/dirwatch"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -236,50 +237,9 @@ func (f Folder) Delete(_ context.Context, at itemsync.Stamp) error {
 // Watch calls changed once it watches the folder, and after files of it
 // changed, once for those that did together, until ctx ends.
 func (f Folder) Watch(ctx context.Context, changed func()) error {
-	w, err := fsd.New(fsd.WithBaseDir(f.dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
-	if err != nil {
-		return fmt.Errorf("watch the calendar folder %s: %w", f.dir, err)
+	watched := dirwatch.Folder{Dir: f.dir, Patterns: []string{"*"}, Concerns: func(e fsd.Event) bool { return IsFile(e.Path) }}
+	if err := dirwatch.Watch(ctx, watched, changed); err != nil {
+		return fmt.Errorf("the calendar folder: %w", err)
 	}
-	defer func() { _ = w.Close() }()
-	changed()
-	events, errs := w.Events(), w.Errors()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case e, ok := <-events:
-			if !ok {
-				return fmt.Errorf("watch the calendar folder %s: it ended", f.dir)
-			}
-			if anyFile(e, events) {
-				changed()
-			}
-		case err, ok := <-errs:
-			switch {
-			case !ok:
-				errs = nil
-			case errors.Is(err, fsd.ErrOverflow):
-				changed()
-			default:
-				return fmt.Errorf("watch the calendar folder %s: %w", f.dir, err)
-			}
-		}
-	}
-}
-
-// anyFile takes the events that wait after e, and reports one of a file that a
-// Folder reads among them.
-func anyFile(e fsd.Event, more <-chan fsd.Event) bool {
-	is := IsFile(e.Path)
-	for {
-		select {
-		case e, ok := <-more:
-			if !ok {
-				return is
-			}
-			is = is || IsFile(e.Path)
-		default:
-			return is
-		}
-	}
+	return nil
 }
