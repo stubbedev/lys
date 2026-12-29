@@ -143,6 +143,7 @@ const (
 	LogOut                   = "ld-log-out-symbolic"
 	MailOpen                 = "ld-mail-open-symbolic"
 	Mail                     = "ld-mail-symbolic"
+	MapPin                   = "ld-map-pin-symbolic"
 	MemoryStick              = "ld-memory-stick-symbolic"
 	MessageCircle            = "ld-message-circle-symbolic"
 	MicAnimated              = "ld-mic-animated-symbolic"
