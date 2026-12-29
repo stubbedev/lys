@@ -70,6 +70,10 @@ type weekdayDate struct {
 	weekdays  [7]string
 	separator string
 	date      mediumDate
+	// short is how many letters of a weekday's name its short form keeps,
+	// and shortEnd what ends that.
+	short    int
+	shortEnd string
 }
 
 func formatsFor(catalogue LangID) (localeFormats, error) {
@@ -88,6 +92,7 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
 				separator: ", ",
 				date:      medium,
+				short:     3,
 			},
 		}, nil
 	case "de":
@@ -105,6 +110,7 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"},
 				separator: ", ",
 				date:      medium,
+				short:     2,
 			},
 		}, nil
 	case "es":
@@ -123,6 +129,7 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"},
 				separator: ", ",
 				date:      weekdayMedium,
+				short:     3,
 			},
 		}, nil
 	case "fr":
@@ -139,6 +146,8 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"},
 				separator: " ",
 				date:      medium,
+				short:     3,
+				shortEnd:  ".",
 			},
 		}, nil
 	case "it":
@@ -155,6 +164,7 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"},
 				separator: " ",
 				date:      medium,
+				short:     3,
 			},
 		}, nil
 	case "nl":
@@ -171,6 +181,7 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"},
 				separator: " ",
 				date:      medium,
+				short:     2,
 			},
 		}, nil
 	case "pt":
@@ -188,6 +199,8 @@ func formatsFor(catalogue LangID) (localeFormats, error) {
 				weekdays:  [7]string{"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"},
 				separator: ", ",
 				date:      medium,
+				short:     3,
+				shortEnd:  ".",
 			},
 		}, nil
 	}
@@ -239,6 +252,16 @@ func (f localeFormats) date(t time.Time) string {
 func (m mediumDate) format(t time.Time) string {
 	first, second := m.order.arrange(pad2(t.Day(), m.padDay), m.months[t.Month()-time.January])
 	return first + m.separators[0] + second + m.separators[1] + strconv.Itoa(t.Year())
+}
+
+// withoutYear is the pattern up to its year, with what ends an ordinal.
+func (m mediumDate) withoutYear(t time.Time) string {
+	first, second := m.order.arrange(pad2(t.Day(), m.padDay), m.months[t.Month()-time.January])
+	return strings.TrimRight(first+m.separators[0]+second+m.separators[1], " ,/")
+}
+
+func (w weekdayDate) shortWeekday(t time.Time) string {
+	return string([]rune(w.weekdays[t.Weekday()])[:w.short]) + w.shortEnd
 }
 
 func (w weekdayDate) format(t time.Time) string {
@@ -345,14 +368,30 @@ func RecentDays(now time.Time) (today, week time.Time) {
 // Recent writes when something was: today by its time, in the last week by the
 // weekday, and else by the date.
 func (l *Loader) Recent(t, now time.Time) string {
+	return l.recent(t, now, l.Weekday, l.Date)
+}
+
+// RecentShort is Recent where there is little room: the weekday shortened, and
+// the year only when it is not this one.
+func (l *Loader) RecentShort(t, now time.Time) string {
+	f := l.formats()
+	return l.recent(t, now, f.weekdayDate.shortWeekday, func(t time.Time) string {
+		if t.Year() == now.Year() {
+			return f.medium.withoutYear(t)
+		}
+		return f.medium.format(t)
+	})
+}
+
+func (l *Loader) recent(t, now time.Time, weekday, date func(time.Time) string) string {
 	today, week := RecentDays(now)
 	switch {
 	case !t.Before(today) && t.Before(today.AddDate(0, 0, 1)):
 		return l.Time(t)
 	case !t.Before(week) && t.Before(today):
-		return l.Weekday(t)
+		return weekday(t)
 	}
-	return l.Date(t)
+	return date(t)
 }
 
 // WeekdayDate is t's day in t's location, named by its weekday and the

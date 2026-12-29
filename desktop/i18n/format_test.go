@@ -508,3 +508,26 @@ func TestDatesReadRelativeToTodayAndThisWeek(t *testing.T) {
 		}
 	}
 }
+
+func TestAShortDateLeavesOutTheYearThatItIs(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	for locale, want := range map[string][3]string{
+		"en-US": {"Mon", "Nov 7", "Nov 7, 2025"},
+		"de":    {"Mo", "07.11.", "07.11.2025"},
+		"es":    {"lun", "7 nov", "7 nov 2025"},
+		"fr":    {"lun.", "7 nov.", "7 nov. 2025"},
+		"it":    {"lun", "7 nov", "7 nov 2025"},
+		"nl":    {"ma", "7 nov", "7 nov 2025"},
+		"pt":    {"seg.", "07/11", "07/11/2025"},
+	} {
+		l := shippedLoader(t, locale)
+		if got := l.RecentShort(now, now); got != l.Time(now) {
+			t.Errorf("%s: today reads %q", locale, got)
+		}
+		for i, at := range []time.Time{now.AddDate(0, 0, -2), time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC), time.Date(2025, 11, 7, 9, 0, 0, 0, time.UTC)} {
+			if got := l.RecentShort(at, now); got != want[i] {
+				t.Errorf("%s: %s reads %q, want %q", locale, at.Format(time.DateOnly), got, want[i])
+			}
+		}
+	}
+}
