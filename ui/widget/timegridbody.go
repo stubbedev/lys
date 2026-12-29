@@ -249,6 +249,10 @@ func (b *timeBody) clipDays(cv *render.Canvas) render.Rect {
 // line of its own.
 const halfHours = 72
 
+// nowLabelGap is the least room between the time of now and an hour, which
+// gives way to it.
+const nowLabelGap = 4
+
 func (b *timeBody) paintHours(cv *render.Canvas) {
 	g, th := b.grid, Current()
 	hair := max(1, atScale(1))
@@ -270,7 +274,7 @@ func (b *timeBody) paintHours(cv *render.Canvas) {
 		}
 		for z := range b.labels {
 			label := b.labels[z][h]
-			if today && z == len(b.labels)-1 && max(now-y, y-now) < label.LineHeight() {
+			if today && z == len(b.labels)-1 && b.nowCovers(y, now) {
 				continue
 			}
 			b.paintLabel(cv, label, z, y, col)
@@ -279,6 +283,12 @@ func (b *timeBody) paintHours(cv *render.Canvas) {
 	if today {
 		b.paintLabel(cv, b.now, len(b.labels)-1, now, b.nowInk())
 	}
+}
+
+// nowCovers is whether the time of now, in the middle of now, leaves an hour
+// in the middle of y no line of its own.
+func (b *timeBody) nowCovers(y, now int) bool {
+	return max(now-y, y-now) < b.now.LineHeight()+atScale(nowLabelGap)
 }
 
 // paintLabel writes a time beside the hours, in the middle of y.

@@ -666,6 +666,20 @@ func TestTheLineOfNowFollowsTheClock(t *testing.T) {
 	}
 }
 
+func TestAnHourGivesWayToTheTimeOfNowNextToIt(t *testing.T) {
+	g := newDiaryGrid(t, weekDiary(t), weekDays)
+	arrangeTree(t, g, 1000, 640)
+	line := g.body.now.LineHeight()
+	for _, tc := range []struct {
+		apart int
+		gives bool
+	}{{0, true}, {line, true}, {-line, true}, {line + atScale(nowLabelGap), false}, {-2 * line, false}} {
+		if got := g.body.nowCovers(500+tc.apart, 500); got != tc.gives {
+			t.Errorf("an hour %d px from now gives way: %v, want %v", tc.apart, got, tc.gives)
+		}
+	}
+}
+
 func TestAGridsEventsReachAssistiveTechnology(t *testing.T) {
 	s, g, heard := newGridStage(t, weekDiary(t), 7)
 	kids := AppendAccessibleChildren(g, nil)
