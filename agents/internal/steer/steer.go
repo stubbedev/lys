@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
@@ -64,6 +65,21 @@ func (s Start) Allowed(ctx context.Context) error {
 		return nil
 	}
 	return s.consents.Consent(ctx, s.to, s.Digest)
+}
+
+// Brought is what a project has started together, which the user lets start as
+// Digest has it, by To.
+type Brought struct {
+	To, Digest string
+	Things     []agentsapi.Brought
+}
+
+// Unread is what a project has in a file that cannot be read, which stands in
+// for all that the file has.
+func Unread(to string, thing agentsapi.Brought, why error) (Brought, error) {
+	thing.Problem = why.Error()
+	digest, err := Digest(thing.Problem, nil)
+	return Brought{To: to, Digest: digest, Things: []agentsapi.Brought{thing}}, err
 }
 
 // maxFile is how large a file that is part of a digest may be.

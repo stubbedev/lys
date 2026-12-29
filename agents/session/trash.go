@@ -36,6 +36,11 @@ func (s *Service) RestoreSession(ctx context.Context, id agentsapi.SessionID) (a
 	return back.Session, nil
 }
 
+// DeletedSessions implements agentsapi.Sessions.
+func (s *Service) DeletedSessions(ctx context.Context, _ agentsapi.None) ([]agentsapi.DeletedSession, error) {
+	return s.deps.Store.DeletedSessions(ctx)
+}
+
 // leave ends what goes on in sessions, has remove take them from the store and
 // tells whoever follows them.
 func (s *Service) leave(ctx context.Context, ids []agentsapi.SessionID, remove func() error) error {

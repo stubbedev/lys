@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -21,6 +22,8 @@ const (
 
 	expiredSQL        = `SELECT id, workspace FROM sessions WHERE deleted <= ? ORDER BY deleted, num DESC LIMIT ?`
 	sessionsDeleteSQL = `DELETE FROM sessions WHERE id IN (SELECT value FROM json_each(?))`
+
+	deletedSQL = `SELECT session, deleted FROM sessions WHERE deleted IS NOT NULL AND parent IS NULL ORDER BY deleted DESC, num LIMIT ?`
 
 	// purgedEach is how many sessions one step of a purge takes.
 	purgedEach = 200
@@ -54,6 +57,20 @@ func (s *Store) RestoreSession(ctx context.Context, id agentsapi.SessionID) erro
 		_, err := tx.ExecContext(ctx, sessionRestoreSQL, id, deleted)
 		return err
 	})
+}
+
+// DeletedSessions lists the sessions of the user that can be brought back, the
+// latest deleted first.
+func (s *Store) DeletedSessions(ctx context.Context) ([]agentsapi.DeletedSession, error) {
+	return collect(ctx, s.db.Read, "list the deleted sessions", func(r *sql.Rows) (agentsapi.DeletedSession, error) {
+		var text string
+		var deleted int64
+		if err := r.Scan(&text, &deleted); err != nil {
+			return agentsapi.DeletedSession{}, err
+		}
+		d := agentsapi.DeletedSession{Deleted: millis(deleted)}
+		return d, json.Unmarshal([]byte(text), &d.Session)
+	}, deletedSQL, maxSessions)
 }
 
 // Purged is a session that is gone for good, and the workspace it was of.

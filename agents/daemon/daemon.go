@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/signin"
+	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/agents/prompt"
@@ -37,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/skill"
 	"github.com/stubbedev/lys/agents/tool/subagent"
 	"github.com/stubbedev/lys/agents/tool/web"
+	"github.com/stubbedev/lys/agents/trust"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -106,6 +108,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		}),
 		Library:      library.New(env),
 		Hooks:        hook.New(env),
+		Brought:      func(root string, environ []string) ([]steer.Brought, error) { return trust.Brought(env, root, environ) },
 		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
 		Checkpoints:  filepath.Join(dir, "checkpoints"),

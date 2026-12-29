@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/hook"
+	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
@@ -28,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/peer"
 	"github.com/stubbedev/lys/agents/tool/subagent"
+	"github.com/stubbedev/lys/agents/trust"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -186,7 +188,10 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 		Instructions: func(_ context.Context, in Where, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(in.Root)}, nil
 		},
-		Hooks:       hook.New(homeIn(dir)),
+		Hooks: hook.New(homeIn(dir)),
+		Brought: func(root string, environ []string) ([]steer.Brought, error) {
+			return trust.Brought(homeIn(dir), root, environ)
+		},
 		Environ:     []string{"PATH=" + os.Getenv("PATH")},
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
 		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,

@@ -25,6 +25,47 @@ type OpenWorkspace struct {
 type TrustWorkspace struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Trusted   bool        `json:"trusted"`
+	// Reviewed is the Digest of the Brings that the user was shown, whose hooks
+	// and servers then start unasked. It is refused when the project brings
+	// something else by now. Without one each is still asked about.
+	Reviewed string `json:"reviewed,omitempty"`
+}
+
+// BroughtKind is what a project brings something as.
+type BroughtKind string
+
+// The kinds. A hook and a server are programs that start by themselves, the
+// others are text that agents are told.
+const (
+	BroughtHook    BroughtKind = "project-hook"
+	BroughtServer  BroughtKind = "project-server"
+	BroughtCommand BroughtKind = "project-command"
+	BroughtSkill   BroughtKind = "project-skill"
+	BroughtAgent   BroughtKind = "project-agent"
+)
+
+// Brought is something that a project has the agents run or go by.
+type Brought struct {
+	Kind BroughtKind `json:"kind"`
+	Name string      `json:"name"`
+	// Path is the file that says so.
+	Path string `json:"path"`
+	// Text is what it runs or says, word for word, "" for one too long to tell.
+	Text string `json:"text,omitempty"`
+	// Problem is why it cannot be used, "" when it can.
+	Problem string `json:"problem,omitempty"`
+	// Trusted is that the user trusted it as it is now.
+	Trusted bool `json:"trusted,omitempty"`
+}
+
+// Brings is all that a project has the agents run or go by, whether it is
+// trusted or not.
+type Brings struct {
+	Things []Brought `json:"things,omitempty"`
+	// Digest changes with any of them, and with the files they run.
+	Digest string `json:"digest"`
+	// Trusted is that the project is.
+	Trusted bool `json:"trusted"`
 }
 
 // NewSession is a session to create. What it leaves empty is the config's
@@ -311,6 +352,12 @@ type WithdrawAllowance struct {
 // KeptDeleted is for how long a deleted session can be brought back.
 const KeptDeleted = 30 * 24 * time.Hour
 
+// DeletedSession is a session that can be brought back.
+type DeletedSession struct {
+	Session Session   `json:"session"`
+	Deleted time.Time `json:"deleted"`
+}
+
 // AnswerForm answers a form, one reply to each question, or dismisses it
 // with none.
 type AnswerForm struct {
@@ -343,6 +390,8 @@ type Workspaces interface {
 	// TrustWorkspace sets whether what the project configures may run. One that
 	// is no more trusted loses its allowances too.
 	TrustWorkspace(ctx context.Context, req TrustWorkspace) (Workspace, error)
+	// Brings tells what the project would have run, for the user to trust it.
+	Brings(ctx context.Context, id WorkspaceID) (Brings, error)
 	// Allowances are what the user always allows there, the latest first.
 	Allowances(ctx context.Context, id WorkspaceID) ([]Allowance, error)
 	// WithdrawAllowance has the user asked about it again.
@@ -359,6 +408,9 @@ type Sessions interface {
 	// They are kept for KeptDeleted, in which RestoreSession brings them back.
 	DeleteSession(ctx context.Context, id SessionID) (None, error)
 	RestoreSession(ctx context.Context, id SessionID) (Session, error)
+	// DeletedSessions are the user's that can be brought back, the latest
+	// deleted first.
+	DeletedSessions(ctx context.Context, req None) ([]DeletedSession, error)
 	// Snapshot is the session as it stands, for events to be applied to.
 	Snapshot(ctx context.Context, id SessionID) (View, error)
 	Messages(ctx context.Context, req ListMessages) ([]Message, error)

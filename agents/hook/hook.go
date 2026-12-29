@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -129,7 +130,7 @@ type Due struct {
 	hooks []hook
 	start *steer.Start
 	// theirs are all the hooks of the project, which are allowed at once.
-	theirs []hook
+	theirs theirs
 }
 
 // Tool is what the hooks of a project go by where a tool is named: in an
@@ -155,22 +156,61 @@ func (h Hooks) Due(ctx context.Context, place Place, in Input) (Due, error) {
 	if !place.Trusted() || !slices.ContainsFunc(d.hooks, func(one hook) bool { return one.project }) {
 		return d, nil
 	}
-	start, err := steer.Plan(ctx, place.Consents, Tool, d.digest)
+	start, err := steer.Plan(ctx, place.Consents, Tool, func() (string, error) { return d.theirs.digest(place.Root) })
 	d.start = &start
 	return d, err
 }
 
-// digest is of all hooks of the project and of what decides what they do.
-func (d Due) digest() (string, error) {
-	configs, commands := make([]string, len(d.theirs)), make([][]string, len(d.theirs))
-	for i, h := range d.theirs {
+// theirs are the hooks of a project.
+type theirs []hook
+
+// digest is of all of them and of what decides what they do in the project at
+// root.
+func (t theirs) digest(root string) (string, error) {
+	configs, commands := make([]string, len(t)), make([][]string, len(t))
+	for i, h := range t {
 		data, err := json.Marshal(h.config)
 		if err != nil {
 			return "", err
 		}
 		configs[i], commands[i] = string(h.event)+" "+string(data), h.Command
 	}
-	return steer.Programs(strings.Join(configs, "\n"), d.place.Root, commands...)
+	return steer.Programs(strings.Join(configs, "\n"), root, commands...)
+}
+
+// shown is the hook as the user is asked about it.
+func (h hook) shown() string {
+	when := string(h.event)
+	if h.Matcher != "" {
+		when += " (" + h.Matcher + ")"
+	}
+	return when + ": " + steer.Shown(h.Command)
+}
+
+// Brought are the hooks that the project at root brings, trusted or not, false
+// for none.
+func (h Hooks) Brought(root string, environ []string) (steer.Brought, bool, error) {
+	held, err := all(h.env, Place{Root: root, Environ: environ, Trusted: func() bool { return true }})
+	if err != nil {
+		path := filepath.Join(root, projectFile)
+		if _, missing := os.Lstat(path); missing != nil {
+			return steer.Brought{}, false, err
+		}
+		out, err := steer.Unread(Tool, agentsapi.Brought{Kind: agentsapi.BroughtHook, Name: file, Path: path}, err)
+		return out, err == nil, err
+	}
+	of := theirs(slices.DeleteFunc(held, func(h hook) bool { return !h.project }))
+	if len(of) == 0 {
+		return steer.Brought{}, false, nil
+	}
+	out := steer.Brought{To: Tool, Things: make([]agentsapi.Brought, len(of))}
+	for i, h := range of {
+		out.Things[i] = agentsapi.Brought{Kind: agentsapi.BroughtHook, Name: h.name(), Path: h.from, Text: h.shown()}
+	}
+	if out.Digest, err = of.digest(root); err != nil {
+		out, err = steer.Unread(Tool, out.Things[0], err)
+	}
+	return out, err == nil, err
 }
 
 // None reports that nothing is to run.
@@ -184,10 +224,13 @@ func (d Due) Start() (tool.Plan, bool) {
 	}
 	shown := make([]string, len(d.theirs))
 	for i, h := range d.theirs {
-		shown[i] = string(h.event) + ": " + steer.Shown(h.Command)
+		shown[i] = h.shown()
 	}
 	return tool.Plan{Action: locale.Text("agents-hooks", i18n.Str("commands", strings.Join(shown, "\n"))), Claims: []tool.Claim{d.start.Claim(Tool)}}, true
 }
+
+// Known reports that the user let what the project brings start as it is.
+func (d Due) Known() bool { return d.start == nil || d.start.Known }
 
 // Digest tells what is started by Start from what was before it changed.
 func (d Due) Digest() string {

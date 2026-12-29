@@ -63,6 +63,8 @@ type Deps struct {
 	// agents begin with.
 	Library Library
 	Hooks   Hooks
+	// Brought tells what a project brings for the user to trust it.
+	Brought Brought
 	// Instructions are what a new session in a workspace is told at its
 	// beginning.
 	Instructions func(ctx context.Context, in Where, trusted bool) ([]string, error)
@@ -205,23 +207,6 @@ func (s *Service) environOf(id agentsapi.WorkspaceID) []string {
 // Workspaces implements agentsapi.Workspaces.
 func (s *Service) Workspaces(ctx context.Context, _ agentsapi.None) ([]agentsapi.Workspace, error) {
 	return s.deps.Store.Workspaces(ctx)
-}
-
-// TrustWorkspace implements agentsapi.Workspaces.
-func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error) {
-	w, err := s.deps.Store.TrustWorkspace(ctx, req.Workspace, req.Trusted)
-	if err != nil {
-		return agentsapi.Workspace{}, err
-	}
-	s.deps.Judge.Forget(w.ID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, l := range s.sessions {
-		if l.workspace.ID == w.ID {
-			l.trusted.Store(w.Trusted)
-		}
-	}
-	return w, nil
 }
 
 // Allowances implements agentsapi.Workspaces.

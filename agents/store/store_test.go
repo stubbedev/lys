@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -197,6 +198,9 @@ func TestADeletedSessionIsKeptApart(t *testing.T) {
 	session(t, s, "other")
 	check(t, s.TrashSessions(ctx, []agentsapi.SessionID{"early"}, start))
 	check(t, s.TrashSessions(ctx, must(s.WithDescendants(ctx, "a"))(t), start.Add(time.Hour)))
+	if d := must(s.DeletedSessions(ctx))(t); len(d) != 1 || d[0].Session.ID != "a" || !d[0].Deleted.Equal(start.Add(time.Hour)) {
+		t.Errorf("deleted are %+v", d)
+	}
 	for name, req := range map[string]agentsapi.ListSessions{"all": {}, "of the workspace": {Workspace: "w"}, "by title": {Title: "new"}} {
 		if got := ids(must(s.Sessions(ctx, req))(t)); got != "other" {
 			t.Errorf("%s: listed %q", name, got)
@@ -574,6 +578,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"memories trim":         {memoriesTrimSQL, []any{"p1", "m1", 500}, nil},
 		"consent set":           {consentSetSQL, []any{"w1", "a", "b"}, nil},
 		"consent":               {consentSQL, []any{"w1", "a"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=? AND what=?)"}},
+		"consents set":          {consentsSetSQL, []any{"w1", `{"a":"b"}`}, nil},
+		"consents":              {consentsSQL, []any{"w1", `["a"]`}, []string{"SEARCH consents USING PRIMARY KEY (workspace=? AND what=?)"}},
+		"deleted":               {deletedSQL, []any{10}, []string{"SEARCH sessions USING INDEX sessions_by_deleted (deleted>?)"}},
 		"consents of":           {consentsOfSQL, []any{"w1"}, []string{"SEARCH consents USING PRIMARY KEY (workspace=?)"}},
 		"workspace":             {workspaceSQL, []any{"w1"}, []string{"SEARCH workspaces USING INDEX workspaces_by_id (id=?)"}},
 		"workspaces":            {workspacesSQL, []any{10}, []string{"SCAN workspaces USING INDEX workspaces_by_opened"}},
@@ -769,6 +776,15 @@ func TestConsentIsForAWorkspaceAndADigest(t *testing.T) {
 	must(s.TrustWorkspace(ctx, "a", true))(t)
 	holds("trusted anew", "a", "gopls", "2", false)
 	holds("trusted anew", "b", "gopls", "1", true)
+	must(s.TrustReviewed(ctx, "a", map[string]string{"gopls": "3", "hooks": "4"}))(t)
+	holds("reviewed", "a", "gopls", "3", true)
+	holds("reviewed", "a", "hooks", "4", true)
+	if got := must(s.Consents(ctx, "a", []string{"gopls", "clangd"}))(t); !maps.Equal(got, map[string]string{"gopls": "3"}) {
+		t.Errorf("held are %v", got)
+	}
+	if _, err := s.TrustReviewed(ctx, "gone", nil); !errors.Is(err, agentsapi.ErrNotFound) {
+		t.Errorf("no such workspace: %v", err)
+	}
 }
 
 func TestWhatARewindDroppedComesBackOrGoes(t *testing.T) {

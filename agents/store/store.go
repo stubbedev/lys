@@ -190,6 +190,23 @@ func (s *Store) TrustWorkspace(ctx context.Context, id agentsapi.WorkspaceID, tr
 	return w, err
 }
 
+// TrustReviewed has a workspace trusted, and what the user reviewed of it start
+// as the digests in consents have it.
+func (s *Store) TrustReviewed(ctx context.Context, id agentsapi.WorkspaceID, consents map[string]string) (w agentsapi.Workspace, err error) {
+	list, err := toJSON(consents)
+	if err != nil {
+		return w, fmt.Errorf("trust the workspace: %w", err)
+	}
+	err = s.db.InTx(ctx, "trust the workspace", func(tx *sql.Tx) error {
+		if w, err = scanWorkspace(tx.QueryRowContext(ctx, workspaceTrustSQL, true, id)); err != nil {
+			return notFound(err, "there is no workspace %q", id)
+		}
+		_, err := tx.ExecContext(ctx, consentsSetSQL, id, list)
+		return err
+	})
+	return w, err
+}
+
 // Workspace is the workspace id.
 func (s *Store) Workspace(ctx context.Context, id agentsapi.WorkspaceID) (agentsapi.Workspace, error) {
 	w, err := scanWorkspace(s.db.Read.QueryRowContext(ctx, workspaceSQL, id))
@@ -202,7 +219,10 @@ func (s *Store) Workspaces(ctx context.Context) ([]agentsapi.Workspace, error) {
 }
 
 const (
-	consentSetSQL = `INSERT INTO consents (workspace, what, digest) VALUES (?, ?, ?) ON CONFLICT (workspace, what) DO UPDATE SET digest = excluded.digest`
+	consentSetSQL  = `INSERT INTO consents (workspace, what, digest) VALUES (?, ?, ?) ON CONFLICT (workspace, what) DO UPDATE SET digest = excluded.digest`
+	consentsSetSQL = `INSERT INTO consents (workspace, what, digest) SELECT ?, key, value FROM json_each(?) WHERE true
+		ON CONFLICT (workspace, what) DO UPDATE SET digest = excluded.digest`
+	consentsSQL   = `SELECT what, digest FROM consents WHERE workspace = ? AND what IN (SELECT value FROM json_each(?))`
 	consentSQL    = `SELECT digest FROM consents WHERE workspace = ? AND what = ?`
 	consentsOfSQL = `DELETE FROM consents WHERE workspace = ?`
 )
@@ -224,6 +244,24 @@ func (s *Store) Consented(ctx context.Context, id agentsapi.WorkspaceID, what, d
 		return false, fmt.Errorf("look up whether %s may start: %w", what, err)
 	}
 	return err == nil && held == digest, nil
+}
+
+// Consents are the digests that the user let each of what start as, without
+// those they were not asked about.
+func (s *Store) Consents(ctx context.Context, id agentsapi.WorkspaceID, what []string) (map[string]string, error) {
+	list, err := toJSON(what)
+	if err != nil {
+		return nil, fmt.Errorf("look up what may start: %w", err)
+	}
+	type consent struct{ what, digest string }
+	held, err := collect(ctx, s.db.Read, "look up what may start", func(r *sql.Rows) (c consent, err error) {
+		return c, r.Scan(&c.what, &c.digest)
+	}, consentsSQL, id, list)
+	out := make(map[string]string, len(held))
+	for _, c := range held {
+		out[c.what] = c.digest
+	}
+	return out, err
 }
 
 const (

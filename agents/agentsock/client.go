@@ -117,6 +117,16 @@ func (c *Client) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspac
 	return ask(ctx, c, trustWorkspace, req)
 }
 
+// Brings implements agentsapi.Service.
+func (c *Client) Brings(ctx context.Context, req agentsapi.WorkspaceID) (agentsapi.Brings, error) {
+	return ask(ctx, c, brings, req)
+}
+
+// DeletedSessions implements agentsapi.Service.
+func (c *Client) DeletedSessions(ctx context.Context, req agentsapi.None) ([]agentsapi.DeletedSession, error) {
+	return ask(ctx, c, deletedSessions, req)
+}
+
 // Allowances implements agentsapi.Service.
 func (c *Client) Allowances(ctx context.Context, req agentsapi.WorkspaceID) ([]agentsapi.Allowance, error) {
 	return ask(ctx, c, allowances, req)

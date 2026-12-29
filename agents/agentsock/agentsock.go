@@ -124,9 +124,11 @@ var (
 	openWorkspace     = call[agentsapi.OpenWorkspace, agentsapi.Workspace]{"open-workspace", agentsapi.Service.OpenWorkspace}
 	workspaces        = call[agentsapi.None, []agentsapi.Workspace]{"workspaces", agentsapi.Service.Workspaces}
 	trustWorkspace    = call[agentsapi.TrustWorkspace, agentsapi.Workspace]{"trust-workspace", agentsapi.Service.TrustWorkspace}
+	brings            = call[agentsapi.WorkspaceID, agentsapi.Brings]{"brings", agentsapi.Service.Brings}
 	allowances        = call[agentsapi.WorkspaceID, []agentsapi.Allowance]{"allowances", agentsapi.Service.Allowances}
 	withdrawAllowance = call[agentsapi.WithdrawAllowance, agentsapi.None]{"withdraw-allowance", agentsapi.Service.WithdrawAllowance}
 	restoreSession    = call[agentsapi.SessionID, agentsapi.Session]{"restore-session", agentsapi.Service.RestoreSession}
+	deletedSessions   = call[agentsapi.None, []agentsapi.DeletedSession]{"deleted-sessions", agentsapi.Service.DeletedSessions}
 	createSession     = call[agentsapi.NewSession, agentsapi.Session]{"create-session", agentsapi.Service.CreateSession}
 	sessions          = call[agentsapi.ListSessions, []agentsapi.Session]{"sessions", agentsapi.Service.Sessions}
 	findSession       = call[agentsapi.FindSession, agentsapi.Session]{"find-session", agentsapi.Service.FindSession}
@@ -156,6 +158,7 @@ func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
 		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
+		brings, deletedSessions,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

@@ -648,6 +648,7 @@
       "agents/internal/locale",
       "agents/internal/process",
       "agents/internal/signin",
+      "agents/internal/steer",
       "agents/library",
       "agents/models",
       "agents/prompt",
@@ -664,6 +665,7 @@
       "agents/tool/skill",
       "agents/tool/subagent",
       "agents/tool/web",
+      "agents/trust",
       "desktop/config",
       "lib/authcode",
       "lib/dbusx",
@@ -785,10 +787,12 @@
       "fmt",
       "log",
       "math",
+      "math/big",
       "net/url",
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "time",
@@ -973,6 +977,7 @@
   },
   "agents/internal/steer": {
     "imports": [
+      "agents/agentsapi",
       "agents/tool",
       "agents/tool/files",
       "ctl/op"
@@ -1136,6 +1141,7 @@
       "agents/hook",
       "agents/internal/locale",
       "agents/internal/secret",
+      "agents/internal/steer",
       "agents/library",
       "agents/model",
       "agents/prompt",
@@ -1170,6 +1176,7 @@
       "agents/model/modeltest",
       "agents/tool/peer",
       "agents/tool/subagent",
+      "agents/trust",
       "ctl/op",
       "lib/mediatype",
       "lib/testhome",
@@ -1213,6 +1220,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "maps",
       "reflect",
       "strconv",
       "testing"
@@ -1653,6 +1661,31 @@
       "net/http/httptest",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "agents/trust": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/hook",
+      "agents/internal/steer",
+      "agents/library",
+      "agents/tool/mcpserver",
+      "lib/xdg"
+    ],
+    "external": [
+      "encoding/json",
+      "errors",
+      "path/filepath",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
+      "os",
+      "slices",
+      "testing"
     ]
   },
   "agents/worktree": {

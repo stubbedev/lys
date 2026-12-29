@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -87,6 +89,41 @@ func (s *servers) load() ([]server, error) {
 	return slices.DeleteFunc(named, func(one server) bool { return one.Disabled }), err
 }
 
+// startOf is what the user lets start with a server.
+func startOf(name string) string { return ruleMCP + " " + name }
+
+// Brought are the servers that the project at root brings beside those of the
+// user of env, trusted or not.
+func Brought(env xdg.Env, root string) ([]steer.Brought, error) {
+	path := filepath.Join(root, projectFile)
+	thing := agentsapi.Brought{Kind: agentsapi.BroughtServer, Path: path}
+	named, err := load(env, root, true)
+	if err != nil {
+		if _, missing := os.Lstat(path); missing != nil {
+			return nil, err
+		}
+		thing.Name = projectFile
+		one, err := steer.Unread(ruleMCP, thing, err)
+		return []steer.Brought{one}, err
+	}
+	var out []steer.Brought
+	for _, s := range named {
+		if !s.project || s.Disabled {
+			continue
+		}
+		thing.Name, thing.Text = s.name, s.shown()
+		one := steer.Brought{To: startOf(s.name), Things: []agentsapi.Brought{thing}}
+		var err error
+		if one.Digest, err = s.digest(root); err != nil {
+			if one, err = steer.Unread(one.To, thing, err); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
 // wanted is a server that a call needs.
 type wanted struct {
 	server
@@ -114,7 +151,7 @@ func (s *servers) want(ctx context.Context, name string) (wanted, error) {
 	if !w.project {
 		return w, nil
 	}
-	w.start, err = steer.Plan(ctx, s.place.Consents, ruleMCP+" "+w.name, func() (string, error) { return w.server.digest(s.place.Root) })
+	w.start, err = steer.Plan(ctx, s.place.Consents, startOf(w.name), func() (string, error) { return w.server.digest(s.place.Root) })
 	return w, err
 }
 
