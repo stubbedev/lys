@@ -16,10 +16,13 @@ import (
 )
 
 // Noun is `lysctl note`.
-func Noun(c *dial.Connections) op.Noun { return noun(onNotes1(c)) }
+func Noun(c *dial.Connections) op.Noun { return noun(onNotes1(c), onNotesClient1(c)) }
 
-func noun(on op.Service[keeper]) op.Noun {
+func noun(on op.Service[keeper], in op.Service[shown]) op.Noun {
 	on = op.Within(on, func(k keeper, limits op.Limits) keeper { return limited{keeper: k, limits: limits} })
+	in = op.Within(in, func(s shown, limits op.Limits) shown {
+		return shown{keeper: limited{keeper: s.keeper, limits: limits}, window: s.window}
+	})
 	return op.Noun{
 		Name:    "note",
 		Area:    op.Apps,
@@ -27,7 +30,8 @@ func noun(on op.Service[keeper]) op.Noun {
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), search(on), read(on), add(on), write(on), remove(on), pin(on, true), pin(on, false), move(on), versions(on), restore(on),
-				folders(on), createFolder(on), renameFolder(on), deleteFolder(on), watch(on),
+				folders(on), createFolder(on), renameFolder(on), deleteFolder(on),
+				open(on, in), compose(in), watch(on),
 			}
 		},
 	}

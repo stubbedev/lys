@@ -1,0 +1,489 @@
+package client
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/notes/internal/client/locale"
+	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
+)
+
+func TestTheCataloguesAreComplete(t *testing.T) {
+	i18ntest.CheckAssets(t, locale.Assets(), "notes-untitled")
+}
+
+func TestTheWindowOpensAtTheNoteChangedLast(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.lists("Tea", "Plan", "Bread")
+	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	if hs.Title != "Tea" {
+		t.Errorf("the window is titled %q", hs.Title)
+	}
+	if hs.Focused != widget.Widget(hs.c.list.list) {
+		t.Errorf("the keyboard is on %T", hs.Focused)
+	}
+}
+
+func TestEveryPlaceListsItsNotes(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	for _, c := range []struct {
+		place Place
+		want  []string
+	}{
+		{Place{Kind: PlaceToday}, []string{"Tea", "Plan"}},
+		{Place{Kind: PlacePinned}, []string{"Tea"}},
+		{Place{Kind: PlaceFolder, Name: "work"}, []string{"Plan"}},
+		{Place{Kind: PlaceTag, Name: "salt"}, []string{"Bread"}},
+		{Place{}, []string{"Tea", "Plan", "Bread"}},
+	} {
+		hs.Do(func() {
+			at := slices.IndexFunc(hs.c.side.rows, func(r sideRow) bool { return r.place == c.place })
+			if at < 0 {
+				t.Fatalf("the sidebar has no %+v", c.place)
+			}
+			hs.c.side.list.Select(at)
+		})
+		hs.lists(c.want...)
+		if got := hs.c.list.title.Text(); got != c.place.title() {
+			t.Errorf("the list of %+v is titled %q", c.place, got)
+		}
+	}
+}
+
+func TestAnEmptyPlaceSaysWhatGoesThere(t *testing.T) {
+	hs := newHarness(t, func(*served) {}, setup{})
+	hs.shows("nothing")
+	for kind, want := range map[PlaceKind]string{PlaceAll: "notes-none", PlaceToday: "notes-none-today", PlacePinned: "notes-none-pinned"} {
+		hs.Do(func() { hs.c.show(Place{Kind: kind}) })
+		if got := treetest.Labels(hs.c.list.empty); !slices.Contains(got, locale.T().Get(want)) {
+			t.Errorf("%s says %q", placeNames[kind], got)
+		}
+	}
+	hs.Do(func() { hs.c.show(Place{}) })
+	hs.Do(treetest.Button(t, hs.c.list.empty, locale.T().Get(newName)).OnClick)
+	hs.shows("")
+	hs.searches("zebra")
+	if got := treetest.Labels(hs.c.list.empty); !slices.Contains(got, locale.T().Get("notes-nothing-found")) {
+		t.Errorf("a search for what is not there says %q", got)
+	}
+}
+
+func TestNotesThatCannotBeReadAreAskedForAgain(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.notes.refused = errors.New("away")
+	hs.Do(func() { hs.c.show(Place{Kind: PlacePinned}) })
+	if got := treetest.Labels(hs.c.list.empty); !slices.Contains(got, locale.T().Get("notes-read-failed")) {
+		t.Fatalf("it says %q", got)
+	}
+	hs.notes.refused = nil
+	hs.Do(treetest.Button(t, hs.c.list.empty, locale.T().Get(readAgainName)).OnClick)
+	hs.lists("Tea")
+}
+
+func TestANewNoteIsWrittenInTheFolderThatIsListed(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceFolder, Name: "work"}}})
+	hs.lists("Plan")
+	hs.key('n', app.ModCtrl)
+	if hs.Focused != widget.Widget(hs.c.page.note.Text) {
+		t.Fatalf("the keyboard is on %T", hs.Focused)
+	}
+	hs.lists("Plan")
+	hs.types("Ask Ana")
+	hs.lists("Ask Ana", "Plan")
+	if id := hs.c.page.id(); id.Folder() != "work" {
+		t.Errorf("it is %q", id)
+	}
+	if hs.Title != "Ask Ana" {
+		t.Errorf("the window is titled %q", hs.Title)
+	}
+	if e, ok := hs.c.picked(); !ok || e.ID != hs.c.page.id() {
+		t.Errorf("the list has %v selected", e.ID)
+	}
+}
+
+func TestANoteFromAPlaceThatIsNoFolderGoesToAllNotes(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlacePinned}}})
+	hs.Do(func() { hs.c.Write("") })
+	hs.types("Loose")
+	if id := hs.c.page.id(); id.Folder() != "" {
+		t.Errorf("it is %q", id)
+	}
+	hs.lists("Loose", "Tea", "Plan", "Bread")
+}
+
+func TestAnEditThatWaitsIsSavedAsTheKeyboardLeavesAndAsTheWindowCloses(t *testing.T) {
+	for name, leave := range map[string]func(*Client){"the keyboard leaves": (*Client).Left, "the window closes": (*Client).Close} {
+		t.Run(name, func(t *testing.T) {
+			hs := newHarness(t, three(t), setup{})
+			hs.Hold()
+			hs.types("Iced ")
+			if text, _ := hs.notes.Text("tea.md"); strings.Contains(text, "Iced") {
+				t.Fatal("it did not wait")
+			}
+			hs.Do(func() { leave(hs.c) })
+			if text, _ := hs.notes.Text("tea.md"); !strings.Contains(text, "Iced") {
+				t.Errorf("the file holds %q", text)
+			}
+		})
+	}
+}
+
+func TestADeletedNoteGivesWayToTheNextAndComesBack(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key(xkb.KeyDelete, 0)
+	hs.lists("Plan", "Bread")
+	hs.shows("# Plan\n\nship it\n")
+	if got := hs.Said(); got.Text != locale.T().Get("notes-deleted") {
+		t.Fatalf("it says %q", got.Text)
+	}
+	hs.key('z', app.ModCtrl)
+	hs.lists("Tea", "Plan", "Bread")
+	hs.key('z', app.ModCtrl|app.ModShift)
+	hs.lists("Plan", "Bread")
+	hs.Do(hs.Said().Do)
+	hs.lists("Tea", "Plan", "Bread")
+}
+
+// An edit that is on its way as its note is deleted goes with it.
+func TestAnEditDoesNotBringBackANoteDeletedAfterIt(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Hold()
+	hs.types("Iced ")
+	hs.Do(hs.c.delete)
+	hs.Elapse()
+	if text, there := hs.notes.Text("tea.md"); there {
+		t.Errorf("the file is there and holds %q", text)
+	}
+	hs.key('z', app.ModCtrl)
+	if text, _ := hs.notes.Text("tea.md"); !strings.Contains(text, "Iced") {
+		t.Errorf("undone it holds %q", text)
+	}
+}
+
+func TestANoteThatCannotBeDeletedStays(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.notes.refused = errors.New("away")
+	hs.Do(hs.c.delete)
+	hs.lists("Tea", "Plan", "Bread")
+	got := hs.Said()
+	if got.Text != locale.T().Get("notes-change-failed") {
+		t.Fatalf("it says %q", got.Text)
+	}
+	hs.notes.refused = nil
+	hs.Do(got.Do)
+	hs.lists("Plan", "Bread")
+}
+
+func TestUndoInATextIsOfWhatWasTyped(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(hs.c.togglePin)
+	hs.Do(hs.c.focusNote)
+	hs.types("Iced ")
+	hs.key('z', app.ModCtrl)
+	if e, _ := hs.notes.Entry(t.Context(), "tea.md"); e.Pinned {
+		t.Error("the pin was undone from within the text")
+	}
+}
+
+func TestANoteIsPinnedAndLetGo(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceFolder, Name: "work"}}})
+	pinned := func() bool {
+		e, err := hs.notes.Entry(t.Context(), "work/plan.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Pinned
+	}
+	hs.Do(hs.c.focusNote)
+	for _, want := range []bool{true, false} {
+		hs.key('d', app.ModCtrl)
+		if pinned() != want {
+			t.Errorf("pinned %t, want %t", !want, want)
+		}
+	}
+}
+
+func TestSearchFindsAndLeadsToTheNote(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key('f', app.ModCtrl|app.ModShift)
+	if hs.Focused != widget.Widget(hs.c.list.search) {
+		t.Fatalf("the keyboard is on %T", hs.Focused)
+	}
+	hs.searches("flour")
+	hs.lists("Bread")
+	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	hs.Do(func() {
+		if !hs.c.list.searchKeys.InterceptKey(hs.c.list.search, widget.KeyDown, 0) {
+			t.Error("Down does nothing in the search")
+		}
+	})
+	hs.shows("# Bread\n\nflour, water and #salt\n")
+	if hs.Focused != widget.Widget(hs.c.list.list) {
+		t.Errorf("the keyboard is on %T", hs.Focused)
+	}
+	hs.searches("")
+	hs.lists("Tea", "Plan", "Bread")
+}
+
+func TestFoldersAreMadeRenamedAndDeleted(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceFolder, Name: "work"}}})
+	answer := func(name string) {
+		t.Helper()
+		content := hs.Asked().Content
+		hs.Do(func() {
+			entry := treetest.First[*widget.Entry](t, content)
+			entry.SetText(name)
+			entry.OnActivate(name)
+		})
+	}
+	hs.key('d', app.ModCtrl|app.ModShift)
+	for name, want := range map[string]string{"..": "notes-refused-name", ".secret": "notes-refused-hidden", strings.Repeat("x", 300): "notes-refused-long"} {
+		answer(name)
+		if got := treetest.Labels(hs.Asked().Content); !slices.Contains(got, locale.T().Get(want)) {
+			t.Errorf("%q is answered with %q", name, got)
+		}
+	}
+	answer("2026")
+	if len(hs.Popovers) != 0 {
+		t.Error("it is still asked for")
+	}
+	if got := hs.c.place(); got != (Place{Kind: PlaceFolder, Name: "work/2026"}) {
+		t.Errorf("listed is %+v", got)
+	}
+	hs.Do(func() { hs.c.show(Place{Kind: PlaceFolder, Name: "work"}) })
+	hs.key(xkb.KeyF2, 0)
+	answer("office")
+	hs.lists("Plan")
+	hs.Do(func() { hs.c.page.note.Text.Insert("Big ") })
+	if text, _ := hs.notes.Text("office/plan.md"); !strings.Contains(text, "Big Plan") {
+		t.Errorf("the note that is open is written to %q", text)
+	}
+	hs.Do(hs.c.deleteFolder)
+	hs.lists("Tea", "Bread")
+	if got := hs.c.place(); got != (Place{}) {
+		t.Errorf("listed is %+v, which is gone", got)
+	}
+	hs.Do(hs.Said().Do)
+	hs.lists("Big Plan", "Tea", "Bread")
+}
+
+func TestANoteIsMovedByTheMenuAndByDroppingIt(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key('m', app.ModCtrl)
+	hs.surface.Choose("work")
+	if _, there := hs.notes.Text("work/tea.md"); !there {
+		t.Fatal("it is not in the folder")
+	}
+	if hs.c.page.id() != "work/tea.md" {
+		t.Errorf("open is %q", hs.c.page.id())
+	}
+	hs.Do(func() {
+		all := treetest.All[*placeDrop](hs.c.side.root)
+		if len(all) != 2 {
+			t.Fatalf("%d places take notes", len(all))
+		}
+		if all[0].DragEnter([]string{mediatype.URIList}, widget.Point{}) != "" {
+			t.Error("a file from elsewhere is taken")
+		}
+		if hs.c.list.drag([]int{0}) == nil || all[0].DragEnter([]string{mediatype.URIList}, widget.Point{}) == "" {
+			t.Fatal("a note is not taken")
+		}
+		all[0].Drop("", nil, widget.Point{})
+	})
+	if _, there := hs.notes.Text("tea.md"); !there {
+		t.Error("it is not back")
+	}
+}
+
+func TestANoteBeginsAsATemplate(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(hs.c.makeTemplate)
+	hs.key('n', app.ModCtrl|app.ModShift)
+	hs.surface.Choose(locale.T().Get("notes-meeting-note"))
+	hs.Run(func() {
+		if got := hs.c.page.note.Text.Text(); !strings.Contains(got, "2026") || strings.Contains(got, dateWord) {
+			t.Errorf("it begins as %q", got)
+		}
+	})
+	hs.key('n', app.ModCtrl|app.ModShift)
+	hs.surface.Choose("Tea")
+	hs.shows("---\npinned: true\n---\n# Tea\n\ngreen\n")
+	if hs.c.page.id() != "" {
+		t.Errorf("it is %q before anything was written", hs.c.page.id())
+	}
+}
+
+func TestATemplateIsFilledWithTheTime(t *testing.T) {
+	got := filled("# {date}\n{time} {other}", now)
+	if strings.Contains(got, dateWord) || strings.Contains(got, timeWord) || !strings.HasSuffix(got, " {other}") {
+		t.Errorf("it is %q", got)
+	}
+}
+
+func TestLinksLeadOn(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.notes.written(t, "work/links.md", "[a](plan.md)\n", time.Minute)
+	for _, c := range []struct {
+		to     string
+		opened string
+		id     notesapi.ID
+	}{
+		{to: "https://example.org/a", opened: "https://example.org/a"},
+		{to: "report.pdf", opened: urischeme.File + hs.notes.Dir + "/work/report.pdf"},
+		{to: "plan.md", id: "work/plan.md"},
+		{to: "../bread.md", id: "bread.md"},
+	} {
+		l, err := richtext.LinkTo(c.to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs.Do(func() {
+			hs.Opened = nil
+			hs.c.Open("work/links.md")
+		})
+		hs.Do(func() { hs.c.follow(l, "work/links.md") })
+		want := c.id
+		if want == "" {
+			want = "work/links.md"
+		}
+		if got := strings.Join(hs.Opened, " "); got != c.opened || hs.c.page.id() != want {
+			t.Errorf("%s opens %q and shows %q", c.to, got, hs.c.page.id())
+		}
+	}
+}
+
+func TestANoteThatIsGoneIsSaidSo(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(func() { hs.c.Open("gone.md") })
+	if got := hs.Said(); got.Text != locale.T().Get("notes-gone-elsewhere") {
+		t.Errorf("it says %q", got.Text)
+	}
+}
+
+func TestTheListReadsOnAsItIsScrolled(t *testing.T) {
+	const all = 3 * pageSize
+	hs := newHarness(t, func(s *served) {
+		for i := range all {
+			s.Put(notesapi.ID(strings.Repeat("n", i/50+1)+string(rune('a'+i%50/26))+string(rune('a'+i%26))+".md"), "note\n")
+		}
+	}, setup{})
+	if got := len(hs.listed()); got != pageSize {
+		t.Fatalf("%d notes were read", got)
+	}
+	for range 3 {
+		hs.Do(hs.c.list.more)
+	}
+	if got := len(hs.listed()); got != all || !hs.c.list.done {
+		t.Errorf("%d of %d notes were read, done %t", got, all, hs.c.list.done)
+	}
+}
+
+func TestThePanesFollowTheWidthAndFoldAway(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	shown := func(side, list, page bool) {
+		t.Helper()
+		hs.Run(func() {
+			p := hs.c.panes
+			if p.sidebarShows() != side || p.listShows() != list || p.pageShows() != page {
+				t.Errorf("shown are the sidebar %t, the list %t and the note %t", p.sidebarShows(), p.listShows(), p.pageShows())
+			}
+		})
+	}
+	hs.lay(windowWidth, windowHeight)
+	shown(true, true, true)
+	hs.key(xkb.KeyF9, 0)
+	shown(false, true, true)
+	hs.key(xkb.KeyF9, 0)
+	hs.key(xkb.KeyF9, app.ModShift)
+	shown(false, false, true)
+	if hs.Focused != widget.Widget(hs.c.page.note.Text) {
+		t.Errorf("the keyboard is left on %T", hs.Focused)
+	}
+	hs.key(xkb.KeyF9, app.ModShift)
+	shown(true, true, true)
+	hs.lay(640, windowHeight)
+	shown(false, true, true)
+	hs.key(xkb.KeyF9, 0)
+	shown(true, true, true)
+	hs.key(xkb.KeyEscape, 0)
+	shown(false, true, true)
+	hs.lay(400, windowHeight)
+	shown(false, true, false)
+	hs.Do(func() { hs.c.Open("bread.md") })
+	shown(false, false, true)
+	hs.key(xkb.KeyLeft, app.ModAlt)
+	shown(false, true, false)
+}
+
+func TestTheKeyboardGoesRoundThePanes(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.lay(windowWidth, windowHeight)
+	for _, want := range []widget.Widget{hs.c.page.note.Text, hs.c.side.list, hs.c.list.list} {
+		hs.key(xkb.KeyF6, 0)
+		if hs.Focused != want {
+			t.Fatalf("it is on %T, want %T", hs.Focused, want)
+		}
+	}
+}
+
+func TestTheWindowRemembersItsPlaceAndPanes(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceTag, Name: "salt"}, List: PaneHidden}})
+	hs.lists("Bread")
+	hs.Run(func() {
+		if hs.c.panes.listShows() {
+			t.Error("the list shows")
+		}
+	})
+	if err := (Remembered{Place: Place{Kind: PlaceFolder}}).Valid(); err == nil {
+		t.Error("a folder without a name is remembered")
+	}
+}
+
+func TestKeysListWhatTheyDo(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key('?', 0)
+	if len(hs.Sheets) != 1 || len(hs.Sheets[0]) != len(keySections) {
+		t.Fatalf("the sheet has %d sections", len(hs.Sheets))
+	}
+	hs.Do(hs.c.focusNote)
+	hs.key('?', 0)
+	if len(hs.Sheets) != 1 {
+		t.Error("a question mark in a text shows the keys")
+	}
+	hs.key(xkb.KeyF1, 0)
+	if len(hs.Sheets) != 2 {
+		t.Error("F1 in a text does not show the keys")
+	}
+}
+
+func TestFindingInTheNoteFromTheKeyboard(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(hs.c.focusNote)
+	hs.key('f', app.ModCtrl)
+	if hs.Focused != widget.Widget(hs.c.page.note.Find.Query) {
+		t.Errorf("the keyboard is on %T", hs.Focused)
+	}
+	hs.key('h', app.ModCtrl)
+	if !hs.c.page.note.Find.With.Visible() {
+		t.Error("there is nowhere to say what is to stand there instead")
+	}
+}
+
+func TestTheNoteOpensInASmallWindow(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key('o', app.ModCtrl|app.ModShift)
+	if !slices.Equal(hs.small, []notesapi.ID{"tea.md"}) {
+		t.Errorf("small are %q", hs.small)
+	}
+}

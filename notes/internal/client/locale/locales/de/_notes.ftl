@@ -1,0 +1,122 @@
+notes-title = Notizen
+notes-text = Text der Notiz
+notes-untitled = Unbenannte Notiz
+
+notes-places = Ordner und Schlagwörter
+notes-list = Notizen
+notes-all = Alle Notizen
+notes-today = Heute
+notes-pinned-list = Angeheftet
+notes-folders = Ordner
+notes-tags = Schlagwörter
+notes-top-folder = Kein Ordner
+notes-found = Gefunden
+notes-count =
+    { $count ->
+        [one] { $count } Notiz
+       *[other] { $count } Notizen
+    }
+notes-where = { $folder } · { $when }
+notes-is-pinned = angeheftet
+
+notes-new = Neue Notiz
+notes-new-from-template = Neue Notiz aus Vorlage
+notes-make-template = Als Vorlage sichern
+notes-template-made = „{ $title }“ ist jetzt eine Vorlage
+notes-small-window = In kleinem Fenster öffnen
+notes-pin = Anheften oder lösen
+notes-pinned = Notiz angeheftet
+notes-unpinned = Notiz gelöst
+notes-move = In Ordner verschieben …
+notes-moved = Nach „{ $folder }“ verschoben
+notes-delete = Notiz löschen
+notes-deleted = Notiz in den Papierkorb gelegt
+notes-undo = Rückgängig
+notes-redo = Wiederholen
+notes-undo-gone = Es gibt nichts mehr rückgängig zu machen
+notes-undo-failed = Die Änderung ließ sich nicht rückgängig machen
+notes-more-actions = Mehr
+
+notes-search = Alle Notizen durchsuchen
+notes-find-here = In dieser Notiz suchen
+notes-find-next = Nächster Treffer
+notes-find-previous = Vorheriger Treffer
+notes-find-close = Suche schließen
+notes-find-match = { $match } von { $matches }
+notes-find-none = Nicht gefunden
+notes-replace-with = Ersetzen durch
+notes-replace = Ersetzen
+notes-replace-all = Alle ersetzen
+notes-replaced = { $count ->
+    [one] { $count } ersetzt
+   *[other] { $count } ersetzt
+}
+
+notes-new-folder = Neuer Ordner
+notes-new-folder-in = Neuer Ordner in „{ $folder }“
+notes-rename-folder = Ordner umbenennen
+notes-delete-folder = Ordner löschen
+notes-create = Erstellen
+notes-rename = Umbenennen
+notes-folder-made = Ordner „{ $folder }“ erstellt
+notes-folder-renamed = Ordner in „{ $folder }“ umbenannt
+notes-folder-deleted = Ordner „{ $folder }“ in den Papierkorb gelegt
+notes-refused-name = Ein Ordner kann nicht so heißen
+notes-refused-hidden = Ein Name mit einem Punkt am Anfang würde den Ordner verbergen
+notes-refused-long = Der Name ist zu lang
+notes-refused-exists = Es gibt schon einen mit diesem Namen
+notes-refused-itself = Ein Ordner kann nicht in sich selbst liegen
+notes-refused-gone = Den Ordner gibt es nicht mehr
+notes-refused-picture = In dem Ordner liegt schon ein anderes Bild mit diesem Namen
+
+notes-none = Noch keine Notizen
+notes-none-detail = Was du schreibst, wird hier in einfachen Markdown-Dateien aufbewahrt.
+notes-none-today = Heute noch nichts geschrieben
+notes-none-today-detail = Notizen, die du heute änderst, erscheinen hier.
+notes-none-pinned = Keine angehefteten Notizen
+notes-none-pinned-detail = Hefte eine Notiz mit { $key } an, um sie hier zu finden.
+notes-none-tagged = Keine Notizen mit diesem Schlagwort
+notes-none-tagged-detail = Schreibe #schlagwort irgendwo in eine Notiz, um sie zu verschlagworten.
+notes-none-in-folder = Dieser Ordner ist leer
+notes-none-in-folder-detail = Ziehe Notizen auf den Ordner, um sie hierher zu verschieben.
+notes-nothing-found = Nichts gefunden
+notes-nothing-found-detail = Keine Notiz enthält alle diese Wörter.
+notes-none-open = Keine Notiz geöffnet
+notes-none-open-detail = Wähle eine aus oder beginne mit { $key } eine neue.
+
+notes-not-saved = Noch nicht gesichert; es wird erneut versucht
+notes-gone = Die Notiz ist weg; eine Änderung bringt sie zurück
+notes-gone-elsewhere = Die Notiz gibt es nicht mehr
+notes-both-kept = Auch anderswo geändert: beide bleiben erhalten, und dies ist jetzt eine eigene Notiz
+notes-picture-not-kept = Das Bild ließ sich nicht bei der Notiz ablegen
+notes-read-failed = Die Notizen ließen sich nicht lesen
+notes-read-failed-detail = Sie liegen sicher in ihrem Ordner. Lies sie gleich noch einmal ein.
+notes-change-failed = Die Änderung wurde nicht ausgeführt
+notes-try-again = Erneut versuchen
+notes-cancel = Abbrechen
+notes-close = Schließen
+
+notes-meeting-note = Besprechungsnotiz
+notes-meeting = Besprechung
+notes-meeting-people = Mit:
+notes-meeting-agenda = Tagesordnung
+notes-meeting-notes = Notizen
+notes-meeting-todos = Aufgaben
+
+notes-shortcuts = Tastenkürzel
+notes-keys-notes = Notizen
+notes-keys-find = Suchen
+notes-keys-folders = Ordner
+notes-keys-window = Fenster
+notes-sidebar-toggle = Seitenleiste ein- oder ausblenden
+notes-sidebar-show = Seitenleiste einblenden
+notes-sidebar-hide = Seitenleiste ausblenden
+notes-sidebar-close = Seitenleiste schließen
+notes-sidebar-width = Breite der Seitenleiste
+notes-alone-toggle = Nur die Notiz oder auch die Liste
+notes-list-show = Liste einblenden
+notes-list-hide = Nur die Notiz zeigen
+notes-list-width = Breite der Liste
+notes-back = Zurück zur Liste
+notes-next-pane = Nächster Bereich
+notes-read-again = Notizen neu einlesen

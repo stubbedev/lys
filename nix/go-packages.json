@@ -1645,6 +1645,7 @@
       "desktop/shell/keymap",
       "desktop/shell/offloop",
       "desktop/shell/remember",
+      "desktop/shell/undone",
       "desktop/shell/widgets",
       "desktop/spawn",
       "desktop/strftime",
@@ -1697,6 +1698,7 @@
       "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "lib/dbustest",
       "lib/golden",
       "lib/logtest",
@@ -7549,6 +7551,19 @@
       "testing"
     ]
   },
+  "desktop/shell/listrows": {
+    "imports": [
+      "ui/widget"
+    ],
+    "external": [
+      "reflect"
+    ],
+    "testExternal": [
+      "math/rand/v2",
+      "slices",
+      "testing"
+    ]
+  },
   "desktop/shell/lockclient": {
     "imports": [
       "desktop/config",
@@ -7945,6 +7960,12 @@
       "lib/icons"
     ]
   },
+  "desktop/shell/undone": {
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "desktop/shell/vaultlogin": {
     "imports": [
       "desktop/i18n",
@@ -7964,16 +7985,20 @@
       "desktop/config",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
+      "desktop/resources/symbolic",
       "desktop/styling",
       "desktop/tokens",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
       "lib/urischeme",
       "lib/xcursor",
       "ui/highlight",
+      "ui/transfer",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "errors",
@@ -7982,6 +8007,7 @@
       "log",
       "math",
       "path/filepath",
+      "slices",
       "strconv",
       "strings",
       "sync",
@@ -7990,7 +8016,6 @@
     ],
     "testImports": [
       "desktop/fakeclock",
-      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testbuild",
@@ -8003,8 +8028,32 @@
       "image/color",
       "image/png",
       "os",
-      "slices",
       "testing"
+    ]
+  },
+  "desktop/shell/windowtest": {
+    "imports": [
+      "desktop/shell/treetest",
+      "lib/golden",
+      "lib/render",
+      "lib/waittest",
+      "lib/xkb",
+      "ui/app",
+      "ui/widget"
+    ],
+    "external": [
+      "fmt",
+      "image",
+      "image/draw",
+      "image/png",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "testing",
+      "time"
     ]
   },
   "desktop/shlex": {
@@ -12190,6 +12239,7 @@
       "time"
     ]
   },
+  "lib/nametime": {},
   "lib/networkmanager": {
     "imports": [
       "lib/dbusx",
@@ -17091,6 +17141,7 @@
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/keymap",
+      "desktop/shell/listrows",
       "desktop/shell/offloop",
       "desktop/shell/preview",
       "desktop/shell/remember",
@@ -17102,7 +17153,6 @@
       "lib/dbusx",
       "lib/evdev",
       "lib/intconv",
-      "lib/mediatype",
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -17126,7 +17176,6 @@
       "ui/widget/richtext"
     ],
     "external": [
-      "bytes",
       "cmp",
       "context",
       "crypto/rand",
@@ -17140,7 +17189,6 @@
       "net/url",
       "os",
       "path/filepath",
-      "reflect",
       "slices",
       "strings",
       "time",
@@ -17153,8 +17201,10 @@
       "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "lib/gputest",
       "lib/logtest",
+      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome",
       "lib/urischeme",
@@ -17164,6 +17214,7 @@
       "ui/fontfiles"
     ],
     "testExternal": [
+      "bytes",
       "golang.org/x/sys/unix",
       "image/color",
       "image/draw",
@@ -17172,6 +17223,7 @@
       "math",
       "math/rand/v2",
       "net/mail",
+      "reflect",
       "runtime",
       "strconv",
       "sync",
@@ -17864,6 +17916,28 @@
       "testing"
     ]
   },
+  "notes/cmd/lys-notes-client": {
+    "imports": [
+      "desktop/appcli",
+      "desktop/gcpolicy",
+      "notes/internal/client",
+      "notes/notesapi"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing"
+    ]
+  },
   "notes/digest": {
     "imports": [
       "lib/frontmatter",
@@ -17888,31 +17962,34 @@
       "lib/diff",
       "lib/dirwatch",
       "lib/filestamp",
+      "lib/nametime",
+      "notes/digest",
       "notes/notesapi"
     ],
     "external": [
+      "bytes",
       "context",
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
       "io",
       "io/fs",
+      "maps",
+      "net/url",
       "os",
       "path",
       "path/filepath",
       "slices",
       "strconv",
       "strings",
+      "syscall",
       "time",
       "unicode/utf8"
     ],
     "testImports": [
-      "notes/digest",
       "ui/widget/richtext"
     ],
     "testExternal": [
-      "bytes",
-      "maps",
       "testing"
     ]
   },
@@ -17983,6 +18060,160 @@
       "time"
     ]
   },
+  "notes/internal/client": {
+    "imports": [
+      "desktop/appcli",
+      "desktop/config",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/resources/symbolic",
+      "desktop/shell/apphost",
+      "desktop/shell/apptheme",
+      "desktop/shell/keymap",
+      "desktop/shell/listrows",
+      "desktop/shell/offloop",
+      "desktop/shell/remember",
+      "desktop/shell/undone",
+      "desktop/shell/widgets",
+      "desktop/spawn",
+      "desktop/styling",
+      "desktop/terminal",
+      "desktop/tokens",
+      "lib/dbusx",
+      "lib/evdev",
+      "lib/lru",
+      "lib/render",
+      "lib/wmipc",
+      "lib/xdg",
+      "lib/xkb",
+      "notes/internal/client/clientbus",
+      "notes/internal/client/editing",
+      "notes/internal/client/locale",
+      "notes/notesapi",
+      "shell/shell/keys",
+      "ui/app",
+      "ui/transfer",
+      "ui/widget",
+      "ui/widget/css",
+      "ui/widget/richtext"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "image",
+      "log",
+      "os",
+      "path",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "desktop/desktopentry",
+      "desktop/i18n/i18ntest",
+      "desktop/resources/symbolic/symbolictest",
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "lib/logtest",
+      "lib/mediatype",
+      "lib/testhome",
+      "lib/urischeme",
+      "notes/notestest"
+    ],
+    "testExternal": [
+      "bytes",
+      "image/color",
+      "image/draw",
+      "image/png",
+      "testing"
+    ]
+  },
+  "notes/internal/client/clientbus": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "notes/notestest"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "notes/internal/client/editing": {
+    "imports": [
+      "desktop/i18n",
+      "desktop/resources/symbolic",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "lib/backoff",
+      "lib/diff",
+      "lib/mediatype",
+      "lib/nametime",
+      "lib/render",
+      "notes/digest",
+      "notes/internal/client/locale",
+      "notes/notesapi",
+      "ui/app",
+      "ui/highlight",
+      "ui/transfer",
+      "ui/widget",
+      "ui/widget/css",
+      "ui/widget/richtext"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "image",
+      "log",
+      "maps",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/logtest",
+      "lib/testhome",
+      "notes/notestest"
+    ],
+    "testExternal": [
+      "bytes",
+      "image/png",
+      "os",
+      "testing"
+    ]
+  },
+  "notes/internal/client/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "notes/internal/client/locale/locales"
+    ]
+  },
   "notes/notesapi": {
     "imports": [
       "lib/dbusx",
@@ -17993,7 +18224,11 @@
     "external": [
       "context",
       "fmt",
-      "path"
+      "net/url",
+      "path",
+      "path/filepath",
+      "slices",
+      "strings"
     ]
   },
   "notes/notesbus": {
@@ -18014,7 +18249,6 @@
     ],
     "testExternal": [
       "errors",
-      "os",
       "path/filepath",
       "testing",
       "time"
@@ -18028,6 +18262,7 @@
       "notes/history",
       "notes/index",
       "notes/internal/bin",
+      "notes/internal/client/clientbus",
       "notes/notesapi",
       "notes/notesbus",
       "notes/service"
@@ -18036,6 +18271,9 @@
       "errors",
       "os",
       "path/filepath",
+      "slices",
+      "strings",
+      "sync",
       "testing",
       "time"
     ]
@@ -23240,6 +23478,7 @@
       "lib/intconv",
       "lib/media/mux",
       "lib/media/opus",
+      "lib/nametime",
       "lib/portaldialogs",
       "lib/render",
       "lib/v4l2",
@@ -24195,7 +24434,6 @@
       "shell/shell/launcher",
       "shell/shell/layering",
       "shell/shell/markup",
-      "shell/shell/notewindow",
       "shell/shell/notifyui",
       "shell/shell/osd",
       "shell/shell/popups",
@@ -24809,43 +25047,6 @@
       "weak"
     ]
   },
-  "shell/shell/notewindow": {
-    "imports": [
-      "desktop/i18n/shelllocale",
-      "desktop/shell/widgets",
-      "desktop/styling",
-      "lib/backoff",
-      "lib/diff",
-      "lib/render",
-      "lib/wmipc",
-      "lib/xkb",
-      "notes/digest",
-      "notes/notesapi",
-      "ui/app",
-      "ui/highlight",
-      "ui/widget",
-      "ui/widget/css",
-      "ui/widget/richtext"
-    ],
-    "external": [
-      "context",
-      "errors",
-      "fmt",
-      "log",
-      "slices",
-      "time"
-    ],
-    "testImports": [
-      "lib/testhome",
-      "notes/notestest",
-      "shell/internal/apptest"
-    ],
-    "testExternal": [
-      "os",
-      "path/filepath",
-      "testing"
-    ]
-  },
   "shell/shell/notifyui": {
     "imports": [
       "desktop/config",
@@ -25277,6 +25478,7 @@
       "lib/capture",
       "lib/dbusx",
       "lib/desktopnotify",
+      "lib/nametime",
       "lib/portaldialogs",
       "lib/render",
       "lib/wmipc",
@@ -25984,6 +26186,7 @@
       "math",
       "net",
       "os",
+      "os/signal",
       "path/filepath",
       "reflect",
       "runtime",

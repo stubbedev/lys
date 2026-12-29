@@ -1,0 +1,140 @@
+package client
+
+import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/notes/internal/client/editing"
+	"github.com/stubbedev/lys/notes/internal/client/locale"
+	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+type action = keymap.Action[*Client]
+
+func on(do func(c *Client)) func(c *Client, focused widget.Widget) {
+	return func(c *Client, _ widget.Widget) { do(c) }
+}
+
+func picking(c *Client, _ widget.Widget) bool {
+	_, ok := c.picked()
+	return ok
+}
+
+func inFolder(c *Client, _ widget.Widget) bool {
+	_, ok := c.side.picked()
+	return ok
+}
+
+// outsideText leaves undoing what was typed to the text it was typed in.
+func outsideText(_ *Client, focused widget.Widget) bool { return !widget.Editable(focused) }
+
+func writing(c *Client, _ widget.Widget) bool { return c.page.note != nil }
+
+func inSidebar(c *Client, focused widget.Widget) bool {
+	return focused != nil && widget.DescendsFrom(focused, c.side.root)
+}
+
+func folderHere(c *Client, focused widget.Widget) bool {
+	return inFolder(c, focused) && inSidebar(c, focused)
+}
+
+func noteHere(c *Client, focused widget.Widget) bool {
+	return picking(c, focused) && !inSidebar(c, focused)
+}
+
+const (
+	newName       = "notes-new"
+	readAgainName = "notes-read-again"
+)
+
+var (
+	sidebarKeys = []keymap.Chord{keymap.Plain(xkb.KeyF9)}
+	findKeys    = []keymap.Chord{keymap.Ctrl('f')}
+	aloneKeys   = []keymap.Chord{keymap.Shift(xkb.KeyF9)}
+	newKeys     = []keymap.Chord{keymap.Ctrl('n')}
+	pinKeys     = []keymap.Chord{keymap.Ctrl('d')}
+	replaceKeys = []keymap.Chord{keymap.Ctrl('h')}
+)
+
+var (
+	newAction          = action{Name: newName, Icon: symbolic.SquarePen, Keys: newKeys, Do: on(func(c *Client) { c.Write("") })}
+	templateAction     = action{Name: "notes-new-from-template", Icon: symbolic.FilePlus, Keys: []keymap.Chord{keymap.CtrlShift('n')}, Do: func(c *Client, at widget.Widget) { c.chooseTemplate(at) }}
+	saveTemplateAction = action{Name: "notes-make-template", Do: on((*Client).makeTemplate), Applies: writing}
+	smallAction        = action{Name: "notes-small-window", Icon: symbolic.ExternalLink, Keys: []keymap.Chord{keymap.CtrlShift('o')}, Do: on((*Client).small), Applies: picking}
+	pinAction          = action{Name: "notes-pin", Icon: symbolic.Pin, Keys: pinKeys, Do: on((*Client).togglePin), Applies: picking}
+	moveAction         = action{Name: "notes-move", Icon: symbolic.FolderOpen, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).chooseFolder), Applies: picking}
+	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
+	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
+	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
+
+	findAction    = action{Name: "notes-find-here", Icon: symbolic.Search, Keys: findKeys, Do: on(func(c *Client) { c.page.note.Find.Open() }), Applies: writing}
+	replaceAction = action{Name: "notes-replace", Icon: symbolic.Replace, Keys: replaceKeys, Do: on(func(c *Client) { c.page.note.Find.OpenReplace() }), Applies: writing}
+	searchAction  = action{Name: "notes-search", Icon: symbolic.Search, Keys: []keymap.Chord{keymap.CtrlShift('f')}, Do: on((*Client).search)}
+
+	newFolderAction    = action{Name: "notes-new-folder", Icon: symbolic.FolderPlus, Keys: []keymap.Chord{keymap.CtrlShift('d')}, Do: on((*Client).createFolder)}
+	renameFolderAction = action{Name: "notes-rename-folder", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF2)}, Do: on((*Client).renameFolder), Applies: inFolder}
+	deleteFolderAction = action{Name: "notes-delete-folder", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteFolder), Applies: folderHere}
+
+	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleSidebar(at) }}
+	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.PanelLeft, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleList(at) }}
+	backAction    = action{Name: "notes-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.back() })}
+	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.close() })}
+	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
+	syncAction    = action{Name: readAgainName, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).Changed)}
+	helpAction    = action{Name: "notes-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
+)
+
+// smallKeys are those of a note in a window of its own.
+var smallKeys = keymap.Map[*editing.Note]{{Name: "notes-keys-find", Actions: []keymap.Action[*editing.Note]{
+	{Name: "notes-find-here", Keys: findKeys, Do: func(n *editing.Note, _ widget.Widget) { n.Find.Open() }},
+	{Name: "notes-replace", Keys: replaceKeys, Do: func(n *editing.Note, _ widget.Widget) { n.Find.OpenReplace() }},
+}}}
+
+var keySections = keymap.Map[*Client]{
+	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, smallAction, deleteAction, undoAction, redoAction}},
+	{Name: "notes-keys-find", Actions: []action{searchAction, findAction, replaceAction}},
+	{Name: "notes-keys-folders", Actions: []action{newFolderAction, renameFolderAction, deleteFolderAction}},
+	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, helpAction}},
+}
+
+// OnKey is the window's key hook, which hears a key after the widget with the
+// keyboard did.
+func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
+	return keys.OnKey(c.cfg.KeySym, func(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+		focused := r.Focused()
+		if !widget.Editable(focused) || passesText(sym, mods) {
+			c.keymap.Press(c, focused, sym, mods)
+		}
+	})
+}
+
+// passesText reports a key that types nothing and that a text does nothing by.
+func passesText(sym xkb.Keysym, mods app.Mods) bool {
+	return mods&(app.ModCtrl|app.ModAlt) != 0 || sym >= xkb.KeyF1 && sym <= xkb.KeyF12
+}
+
+func (c *Client) shortcuts() {
+	c.cfg.Host.Shortcuts(locale.T().Get("notes-shortcuts"), c.keymap.Sheet(locale.T()))
+}
+
+// cycleFocus goes from the sidebar to the list, to the note and round.
+func (c *Client) cycleFocus(focused widget.Widget) {
+	switch {
+	case focused != nil && widget.DescendsFrom(focused, c.list.root) && c.page.note != nil && c.panes.pageShows():
+		c.focusNote()
+	case focused != nil && widget.DescendsFrom(focused, c.page.root) && c.panes.sidebarShows():
+		c.focus(c.side.list)
+	case c.panes.listShows():
+		c.focus(c.list.list)
+	default:
+		c.focusNote()
+	}
+}
+
+func (c *Client) search() {
+	c.panes.showList()
+	c.list.search.SelectAll()
+	c.focus(c.list.search)
+}

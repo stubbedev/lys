@@ -216,6 +216,12 @@ note_unpin
 note_move
 note_versions
 note_restore
+note_folders
+note_create_folder
+note_rename_folder
+note_delete_folder
+note_open
+note_new
 notification_list
 notification_show
 notification_status

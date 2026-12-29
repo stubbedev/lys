@@ -1,0 +1,15 @@
+[Unit]
+Description=lys-notes-client, the Notes window, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/notes
+PartOf=graphical-session.target
+# After=lys-notes.service: a session ends its units in the reverse order, and
+# the window saves what was typed last as it stops.
+After=graphical-session.target lys-notes.service
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.NotesClient1
+ExecStart=/usr/bin/lys-notes-client --service
+SyslogIdentifier=lys-notes-client
+TimeoutStopSec=20
+Slice=app.slice

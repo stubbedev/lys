@@ -17,3 +17,12 @@ override_dh_auto_install:
 	install -D -m 0755 lys-notes debian/lys-notes/usr/bin/lys-notes
 	install -D -m 0644 lys-notes.service debian/lys-notes/usr/lib/systemd/user/lys-notes.service
 	install -D -m 0644 dev.stubbe.lys.Notes1.service debian/lys-notes/usr/share/dbus-1/services/dev.stubbe.lys.Notes1.service
+
+	install -D -m 0755 lys-notes-client debian/lys-notes/usr/bin/lys-notes-client
+	install -D -m 0644 dev.stubbe.lys.notes.desktop debian/lys-notes/usr/share/applications/dev.stubbe.lys.notes.desktop
+	desktop-file-validate debian/lys-notes/usr/share/applications/dev.stubbe.lys.notes.desktop
+	install -D -m 0644 lys-notes-client.service debian/lys-notes/usr/lib/systemd/user/lys-notes-client.service
+	install -D -m 0644 dev.stubbe.lys.NotesClient1.service debian/lys-notes/usr/share/dbus-1/services/dev.stubbe.lys.NotesClient1.service
+	install -D -m 0644 lys-notes-client.svg debian/lys-notes/usr/share/icons/hicolor/scalable/apps/lys-notes-client.svg
+	install -d debian/lys-notes/usr/share/lys-notes-client/icons/hicolor/scalable/actions
+	install -m 0644 icons/hicolor/scalable/actions/*.svg debian/lys-notes/usr/share/lys-notes-client/icons/hicolor/scalable/actions/

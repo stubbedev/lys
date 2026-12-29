@@ -1,0 +1,85 @@
+window.notes-client,
+window.notes-small {
+  background-color: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.notes-sidebar {
+  background-color: var(--bg-surface-elevated);
+}
+
+.notes-places {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.notes-places > row {
+  border-radius: var(--rounding-element);
+}
+
+.notes-places-heading {
+  padding: var(--space-md) var(--space-sm) var(--space-xs);
+}
+
+.notes-place.notes-dropping {
+  background-color: var(--accent-subtle);
+  border-radius: var(--rounding-element);
+}
+
+.notes-toolbar {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.notes-title {
+  font-weight: var(--weight-semibold);
+}
+
+.notes-row .notes-pin {
+  color: var(--accent);
+}
+
+.notes-row .notes-in-folder {
+  color: var(--fg-muted);
+}
+
+.notes-thumb {
+  border-radius: var(--rounding-element);
+}
+
+.note-text,
+.note-text:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.notes-small .note-text,
+.notes-small .note-text:focus {
+  padding: var(--space-sm);
+}
+
+.note-dropping {
+  background-color: var(--accent-subtle);
+}
+
+.note-find {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.note-status {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.notes-sidebar-overlay {
+  border-right: 1px solid var(--border-default);
+  box-shadow: var(--shadow);
+}
+
+.notes-sidebar-scrim {
+  background-color: var(--scrim);
+  opacity: 0.5;
+}

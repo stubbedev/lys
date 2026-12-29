@@ -6,6 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/notes/history"
 	"github.com/stubbedev/lys/notes/index"
 	"github.com/stubbedev/lys/notes/internal/bin"
+	"github.com/stubbedev/lys/notes/internal/client/clientbus"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/notes/notesbus"
 	"github.com/stubbedev/lys/notes/service"
@@ -95,6 +99,53 @@ func (n *Notes) open(home string, signals service.Signals) *service.Service {
 		n.t.Fatal(err)
 	}
 	return s
+}
+
+// Window is a Notes window that only writes down what it is asked.
+type Window struct {
+	*Notes
+	mu    sync.Mutex
+	asked []string
+}
+
+// Asked are what the window was, each with the token that came with it.
+func (w *Window) Asked() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.asked)
+}
+
+func (w *Window) ask(what ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.asked = append(w.asked, strings.Join(what, " "))
+}
+
+// Open implements clientbus.Host.
+func (w *Window) Open(id notesapi.ID, token string) { w.ask("open", string(id), token) }
+
+// OpenSmall implements clientbus.Host.
+func (w *Window) OpenSmall(id notesapi.ID, token string) { w.ask("open small", string(id), token) }
+
+// Search implements clientbus.Host.
+func (w *Window) Search(words, token string) { w.ask("search", words, token) }
+
+// Write implements clientbus.Host.
+func (w *Window) Write(token string) { w.ask("write", token) }
+
+// WriteSmall implements clientbus.Host.
+func (w *Window) WriteSmall(token string) { w.ask("write small", token) }
+
+// ServeWindow serves a window over the notes of n on conn until the test ends.
+func ServeWindow(t testing.TB, conn *dbus.Conn, n *Notes) *Window {
+	t.Helper()
+	w := &Window{Notes: n}
+	release, err := clientbus.Serve(conn, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return w
 }
 
 // Serve serves a New service on conn until the test ends.

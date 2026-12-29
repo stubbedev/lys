@@ -2,9 +2,11 @@
 
 note-service = the notes service
 note-summary = The notes and their folders
+note-client-service = the Notes window
 note-param-note = The path of a note in the folder of the notes, or its title
 note-param-folder = The path of a folder in the folder of the notes
 note-param-text = The text in Markdown
+note-param-small = In a small window that floats over the others
 note-label-title = Title
 note-label-note = Note
 note-label-folder = Folder
@@ -14,6 +16,7 @@ note-label-modified = Changed
 note-label-version = Version
 note-label-until = Until
 note-label-size = Size
+note-opened = opened in the Notes window
 note-empty = There are no notes.
 note-error-none-called = no note is called { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = The path it is to have
 
 ## delete-folder
 note-delete-folder = Put a folder of notes in the trash with all that is in it
+
+## open
+note-open = Open a note in the Notes window
+
+## new
+note-new = Begin a note in the Notes window
+note-new-example = begin a quick note, over the other windows
 
 ## watch
 note-watch = Print the notes, now and when they change

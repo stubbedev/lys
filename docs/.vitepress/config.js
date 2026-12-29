@@ -295,6 +295,12 @@ const sections = [
     blurb: 'notes in plain Markdown files',
     sidebar: [
       {
+        text: 'Use it',
+        items: [
+          { text: 'Write and find notes', link: '/window' },
+        ],
+      },
+      {
         text: 'Internals',
         collapsed: true,
         items: [

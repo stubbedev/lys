@@ -71,6 +71,8 @@
     {"file": "calendar/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-calendar, where lys-accounts looks for the programs that may have a token."},
     {"file": "mail/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
     {"file": "mail/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
+    {"file": "notes/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-notes: the service and the window of the notes."},
+    {"file": "notes/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-notes: the service and the window of the notes."},
     {"file": "agents/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-agents: the service and the client for scripts."},
     {"file": "agents/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-agents: the service and the client for scripts."},
     {"file": "ctl/nix/modules.nix", "program": "packages", "class": "own", "reason": "Installs lysctl and, when asked to, a link to it called rofi."},

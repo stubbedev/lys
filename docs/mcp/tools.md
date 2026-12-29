@@ -380,6 +380,12 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `note_move` | write | Move a note to another folder. |
 | `note_versions` | read | List what a note once held. |
 | `note_restore` | write | Give a note the text it once had. What it holds now is kept as a version. |
+| `note_folders` | read | List the folders of the notes. |
+| `note_create_folder` | write | Make a folder for notes. The folder it goes into has to be there. |
+| `note_rename_folder` | write | Rename a folder of notes, or move it into another. The notes in it go with it. |
+| `note_delete_folder` | write | Put a folder of notes in the trash with all that is in it. |
+| `note_open` | write | Open a note in the Notes window. |
+| `note_new` | write | Begin a note in the Notes window. |
 
 ## notification
 

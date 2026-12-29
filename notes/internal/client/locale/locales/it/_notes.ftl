@@ -1,0 +1,122 @@
+notes-title = Note
+notes-text = Testo della nota
+notes-untitled = Nota senza titolo
+
+notes-places = Cartelle ed etichette
+notes-list = Note
+notes-all = Tutte le note
+notes-today = Oggi
+notes-pinned-list = Fissate
+notes-folders = Cartelle
+notes-tags = Etichette
+notes-top-folder = Nessuna cartella
+notes-found = Risultati
+notes-count =
+    { $count ->
+        [one] { $count } nota
+       *[other] { $count } note
+    }
+notes-where = { $folder } · { $when }
+notes-is-pinned = fissata
+
+notes-new = Nuova nota
+notes-new-from-template = Nuova nota da modello
+notes-make-template = Salva come modello
+notes-template-made = “{ $title }” ora è un modello
+notes-small-window = Apri in una finestra piccola
+notes-pin = Fissa o rimuovi
+notes-pinned = Nota fissata
+notes-unpinned = Nota non più fissata
+notes-move = Sposta in una cartella…
+notes-moved = Spostata in “{ $folder }”
+notes-delete = Elimina nota
+notes-deleted = Nota spostata nel cestino
+notes-undo = Annulla
+notes-redo = Ripeti
+notes-undo-gone = Non c’è più nulla da annullare
+notes-undo-failed = Impossibile annullare la modifica
+notes-more-actions = Altro
+
+notes-search = Cerca in tutte le note
+notes-find-here = Cerca in questa nota
+notes-find-next = Risultato successivo
+notes-find-previous = Risultato precedente
+notes-find-close = Chiudi la ricerca
+notes-find-match = { $match } di { $matches }
+notes-find-none = Non trovato
+notes-replace-with = Sostituisci con
+notes-replace = Sostituisci
+notes-replace-all = Sostituisci tutto
+notes-replaced = { $count ->
+    [one] { $count } sostituito
+   *[other] { $count } sostituiti
+}
+
+notes-new-folder = Nuova cartella
+notes-new-folder-in = Nuova cartella in “{ $folder }”
+notes-rename-folder = Rinomina cartella
+notes-delete-folder = Elimina cartella
+notes-create = Crea
+notes-rename = Rinomina
+notes-folder-made = Cartella “{ $folder }” creata
+notes-folder-renamed = Cartella rinominata in “{ $folder }”
+notes-folder-deleted = Cartella “{ $folder }” spostata nel cestino
+notes-refused-name = Una cartella non può chiamarsi così
+notes-refused-hidden = Un nome che inizia con un punto nasconderebbe la cartella
+notes-refused-long = Il nome è troppo lungo
+notes-refused-exists = Ne esiste già una con questo nome
+notes-refused-itself = Una cartella non può stare dentro se stessa
+notes-refused-gone = La cartella non c’è più
+notes-refused-picture = In quella cartella c’è già un’altra immagine con lo stesso nome
+
+notes-none = Ancora nessuna nota
+notes-none-detail = Ciò che scrivi resta qui in semplici file Markdown.
+notes-none-today = Oggi non è stato scritto nulla
+notes-none-today-detail = Qui compaiono le note modificate oggi.
+notes-none-pinned = Nessuna nota fissata
+notes-none-pinned-detail = Fissa una nota con { $key } per ritrovarla qui.
+notes-none-tagged = Nessuna nota con questa etichetta
+notes-none-tagged-detail = Scrivi #etichetta in un punto qualsiasi della nota.
+notes-none-in-folder = Questa cartella è vuota
+notes-none-in-folder-detail = Trascina le note sulla cartella per spostarle qui.
+notes-nothing-found = Nessun risultato
+notes-nothing-found-detail = Nessuna nota contiene tutte queste parole.
+notes-none-open = Nessuna nota aperta
+notes-none-open-detail = Scegline una, o premi { $key } per iniziarne una.
+
+notes-not-saved = Non ancora salvata; si riprova
+notes-gone = La nota non c’è più; una modifica la riporta
+notes-gone-elsewhere = La nota non c’è più
+notes-both-kept = Modificata anche altrove: restano entrambe, e questa ora è una nota a sé
+notes-picture-not-kept = Impossibile conservare l’immagine con la nota
+notes-read-failed = Impossibile leggere le note
+notes-read-failed-detail = Sono al sicuro nella loro cartella. Rileggile tra un momento.
+notes-change-failed = La modifica non è stata fatta
+notes-try-again = Riprova
+notes-cancel = Annulla
+notes-close = Chiudi
+
+notes-meeting-note = Nota di riunione
+notes-meeting = Riunione
+notes-meeting-people = Con:
+notes-meeting-agenda = Ordine del giorno
+notes-meeting-notes = Note
+notes-meeting-todos = Da fare
+
+notes-shortcuts = Scorciatoie da tastiera
+notes-keys-notes = Note
+notes-keys-find = Cerca
+notes-keys-folders = Cartelle
+notes-keys-window = Finestra
+notes-sidebar-toggle = Mostra o nascondi la barra laterale
+notes-sidebar-show = Mostra barra laterale
+notes-sidebar-hide = Nascondi barra laterale
+notes-sidebar-close = Chiudi la barra laterale
+notes-sidebar-width = Larghezza della barra laterale
+notes-alone-toggle = Solo la nota, o anche l’elenco
+notes-list-show = Mostra l’elenco
+notes-list-hide = Mostra solo la nota
+notes-list-width = Larghezza dell’elenco
+notes-back = Torna all’elenco
+notes-next-pane = Riquadro successivo
+notes-read-again = Rileggi le note

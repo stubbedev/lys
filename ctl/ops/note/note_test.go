@@ -124,6 +124,23 @@ func TestANoteAddedIsInItsFolder(t *testing.T) {
 	}
 }
 
+func TestNotesAreOpenedInTheirWindow(t *testing.T) {
+	n, c := serve(t)
+	w := notestest.ServeWindow(t, dbustest.SessionConn(t), n)
+	opened := clitest.Outcome{Out: "opened in the Notes window\n"}
+	for _, args := range []string{"open bread", "open bread --small", "new", "new --small"} {
+		if got := clitest.Run(Noun(c), append([]string{"note"}, strings.Fields(args)...)...); got != opened {
+			t.Errorf("%s: %+v", args, got)
+		}
+	}
+	if got := clitest.Run(Noun(c), "note", "open", "gone"); got.Status != 1 {
+		t.Errorf("a note that is not there: %+v", got)
+	}
+	if got, want := w.Asked(), []string{"open bread.md ", "open small bread.md ", "write ", "write small "}; !slices.Equal(got, want) {
+		t.Errorf("the window was asked %q, want %q", got, want)
+	}
+}
+
 func TestNotesOfOneTitleAreToldApartByTheirPaths(t *testing.T) {
 	n, c := serve(t)
 	n.Put("work/bread.md", "Bread\n")

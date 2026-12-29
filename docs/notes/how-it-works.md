@@ -57,3 +57,12 @@ in the folder, such as `work/plan.md`.
 
 `NotesChanged` names the notes that changed and those that were renamed. The errors are
 under `dev.stubbe.lys.Notes1.Error`.
+
+The [window](/notes/window) is `lys-notes-client`, with `dev.stubbe.lys.NotesClient1` at
+`/dev/stubbe/lys/NotesClient`:
+
+| Methods | |
+| --- | --- |
+| `Open`, `OpenSmall` | show a note in the window, or in a small one of its own |
+| `Write`, `WriteSmall` | begin a note there |
+| `Search` | looks for words in the window |

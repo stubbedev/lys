@@ -11,9 +11,13 @@ Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/l
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  desktop-file-utils
+Requires:       hicolor-icon-theme
+Recommends:     vulkan-loader
+Recommends:     mesa-vulkan-drivers
 
 %description
-lys-notes keeps the notes of a lys session and serves them on the session bus as dev.stubbe.lys.Notes1: plain Markdown files in a folder, which any other program may change too, with an index of their words, tags and folders and the versions they had.
+lys-notes keeps the notes of a lys session and serves them on the session bus as dev.stubbe.lys.Notes1: plain Markdown files in a folder, which any other program may change too, with an index of their words, tags and folders and the versions they had. lys-notes-client is their window: folders, tags and search, an editor of Markdown, quick notes and templates.
 
 %prep
 %setup -q -n lys-notes-%{version}-%{_arch}-linux
@@ -24,12 +28,40 @@ lys-notes keeps the notes of a lys session and serves them on the session bus as
 install -D -m 0755 lys-notes %{buildroot}%{_bindir}/lys-notes
 install -D -m 0644 lys-notes.service %{buildroot}%{_userunitdir}/lys-notes.service
 install -D -m 0644 dev.stubbe.lys.Notes1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Notes1.service
+install -D -m 0755 lys-notes-client %{buildroot}%{_bindir}/lys-notes-client
+install -D -m 0644 dev.stubbe.lys.notes.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
+install -D -m 0644 lys-notes-client.service %{buildroot}%{_userunitdir}/lys-notes-client.service
+install -D -m 0644 dev.stubbe.lys.NotesClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.NotesClient1.service
+install -D -m 0644 lys-notes-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-notes-client.svg
+install -d %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions
+install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions/
 
 %files
 %license LICENSE copyright
 %{_bindir}/lys-notes
 %{_userunitdir}/lys-notes.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.Notes1.service
+%{_bindir}/lys-notes-client
+install -D -m 0644 dev.stubbe.lys.notes.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.notes.desktop
+install -D -m 0644 lys-notes-client.service %{buildroot}%{_userunitdir}/lys-notes-client.service
+install -D -m 0644 dev.stubbe.lys.NotesClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.NotesClient1.service
+install -D -m 0644 lys-notes-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-notes-client.svg
+install -d %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions
+install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-notes-client/icons/hicolor/scalable/actions/
+
+%files
+%license LICENSE copyright
+%{_bindir}/lys-notes
+%{_userunitdir}/lys-notes.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Calendar1.service
+%{_bindir}/lys-notes-client
+%{_datadir}/applications/dev.stubbe.lys.notes.desktop
+%{_userunitdir}/lys-notes-client.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.NotesClient1.service
+%{_datadir}/icons/hicolor/scalable/apps/lys-notes-client.svg
+%{_datadir}/lys-notes-client
 
 %changelog
 * @DATE@ @MAINTAINER@ - @VERSION@-1

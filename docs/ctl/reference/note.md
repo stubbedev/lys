@@ -290,6 +290,130 @@ With `--json` it prints an object:
 | `pinned` | boolean |
 | `modified` | string |
 
+## folders
+
+List the folders of the notes. It changes nothing.
+
+```sh
+lysctl note folders [OPTION]...
+```
+
+With `--json` it prints an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].folder` | string |
+| `[].notes` | integer |
+
+## create-folder
+
+Make a folder for notes. It changes what can be changed back.
+
+```sh
+lysctl note create-folder FOLDER [OPTION]...
+```
+
+The folder it goes into has to be there.
+
+| Argument | Meaning |
+| --- | --- |
+| `FOLDER` | The path of a folder in the folder of the notes |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `folder` | string |
+| `notes` | integer |
+
+## rename-folder
+
+Rename a folder of notes, or move it into another. It changes what can be changed back.
+
+```sh
+lysctl note rename-folder FOLDER TO [OPTION]...
+```
+
+The notes in it go with it.
+
+| Argument | Meaning |
+| --- | --- |
+| `FOLDER` | The path of a folder in the folder of the notes |
+| `TO` | The path it is to have |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `folder` | string |
+| `notes` | integer |
+
+## delete-folder
+
+Put a folder of notes in the trash with all that is in it. It changes what can be changed back.
+
+```sh
+lysctl note delete-folder FOLDER [OPTION]...
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `FOLDER` | The path of a folder in the folder of the notes |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `folder` | string |
+| `notes` | integer |
+
+## open
+
+Open a note in the Notes window. It changes what can be changed back.
+
+```sh
+lysctl note open NOTE [OPTION]...
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `NOTE` | The path of a note in the folder of the notes, or its title |
+
+| Option | Meaning |
+| --- | --- |
+| `--small` | In a small window that floats over the others |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `path` | string |
+| `title` | string |
+| `excerpt` | string, left out when empty |
+| `tags` | array of strings |
+| `pinned` | boolean |
+| `modified` | string |
+
+## new
+
+Begin a note in the Notes window. It changes what can be changed back.
+
+```sh
+lysctl note new [OPTION]...
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--small` | In a small window that floats over the others |
+
+```sh
+# begin a quick note, over the other windows
+lysctl note new --small
+```
+
+With `--json` it prints an empty object.
+
 ## watch
 
 Print the notes, now and when they change. It changes nothing.

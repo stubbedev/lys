@@ -1,0 +1,209 @@
+package client
+
+import (
+	"errors"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/notes/internal/client/editing"
+	"github.com/stubbedev/lys/notes/internal/client/locale"
+	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
+)
+
+// page has the note that is written in: an editing.Place.
+type page struct {
+	c    *Client
+	root *widget.Box
+	// where is the folder the note is in and when it changed.
+	where *widget.Label
+	back  *widget.Button
+	alone *widget.Button
+	pin   *widget.Button
+	more  *widget.Button
+	body  *widget.Box
+	note  *editing.Note
+	// coming is the note that is being read, "" for none, and gen counts them.
+	coming notesapi.ID
+	gen    int
+	// keyboard is that the note gets it as it comes.
+	keyboard bool
+}
+
+func newPage(c *Client) *page {
+	cfg, t := c.cfg, locale.T()
+	p := &page{c: c}
+	p.back, p.alone, p.pin = c.iconButton(backAction), c.iconButton(aloneAction), c.iconButton(pinAction)
+	p.where = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
+	p.where.AddClass(css.Caption, css.DimLabel)
+	p.where.SetEllipsize(widget.EllipsizeEnd)
+	p.where.SetAlignment(render.AlignCenter)
+	bar := c.toolbar()
+	center := func(w widget.Widget) { bar.AppendAligned(w, false, widget.AlignCenter) }
+	center(p.back)
+	center(p.alone)
+	bar.AppendAligned(p.where, true, widget.AlignCenter)
+	center(p.pin)
+	center(c.iconButton(findAction))
+	p.more = widget.NewButton(cfg.Icon(symbolic.Ellipsis), 0, 0)
+	p.more.AddClass(css.Ghost, css.Icon, css.Small)
+	p.more.SetTooltip(t.Get("notes-more-actions"))
+	p.more.SetAccessibleName(t.Get("notes-more-actions"))
+	p.more.OnClick = func() {
+		widget.OpenMenu(p.more, p.more, cfg.Face(styling.Body), keymap.Items(t, c, p.root, moreGroups...), widget.MenuOptions{Gap: widget.PopoverGap()})
+	}
+	center(p.more)
+	p.body = widget.NewBox(widget.Column, 0, 0)
+	p.root = widget.NewBox(widget.Column, 0, 0)
+	p.root.AddClass("notes-page")
+	p.root.Append(bar, false)
+	p.root.Append(p.body, true)
+	p.vacate()
+	return p
+}
+
+// id is the note that is open or comes, "" for none.
+func (p *page) id() notesapi.ID {
+	if p.coming != "" {
+		return p.coming
+	}
+	if p.note != nil {
+		return p.note.ID()
+	}
+	return ""
+}
+
+// vacant reports a page without a note, and without one that comes.
+func (p *page) vacant() bool { return p.note == nil && p.coming == "" }
+
+// open shows a note.
+func (p *page) open(id notesapi.ID) {
+	if id == p.id() {
+		return
+	}
+	p.gen++
+	gen := p.gen
+	p.coming = id
+	p.c.cfg.Desk.Save()
+	p.c.cfg.Desk.Open(id, p, func(n *editing.Note, err error) {
+		if gen != p.gen {
+			if err == nil {
+				n.Close()
+			}
+			return
+		}
+		switch p.coming = ""; {
+		case errors.Is(err, notesapi.ErrNoSuchNote):
+			p.clear()
+			p.c.cfg.Host.Toast(locale.T().Get("notes-gone-elsewhere"), nil)
+			p.c.list.refresh()
+		case err != nil:
+			p.clear()
+			p.c.failed(locale.T().Get("notes-read-failed"), err, func() { p.open(id) })
+		default:
+			p.put(n)
+		}
+	})
+}
+
+// begin is a new note in folder.
+func (p *page) begin(folder, text string) {
+	p.gen++
+	p.coming = ""
+	n := p.c.cfg.Desk.Begin(folder, text, p)
+	n.Text.SetCaret(len(n.Text.Text()))
+	p.put(n)
+	p.c.list.mark()
+}
+
+func (p *page) put(n *editing.Note) {
+	p.close()
+	p.note = n
+	p.body.Clear()
+	p.body.Append(n.Root, true)
+	p.Renamed()
+	if p.keyboard {
+		p.takeKeyboard()
+	}
+}
+
+// close takes the note off the page, which saves it.
+func (p *page) close() {
+	p.gen++
+	p.coming = ""
+	if p.note != nil {
+		p.note.Close()
+		p.note = nil
+	}
+}
+
+// clear shows that no note is open.
+func (p *page) clear() {
+	p.close()
+	p.vacate()
+	p.Renamed()
+}
+
+func (p *page) vacate() {
+	p.keyboard = false
+	p.body.Clear()
+	p.body.Append(widgets.EmptyState(p.c.cfg.Face(styling.Body), symbolic.SquarePen, locale.T().Get("notes-none-open"), locale.T().Get("notes-none-open-detail", i18n.Str("key", newKeys[0].Label()))), true)
+}
+
+// takeKeyboard has the keyboard in the note, or in the one that comes once it
+// is there.
+func (p *page) takeKeyboard() {
+	p.keyboard = p.coming != ""
+	if !p.keyboard && p.note != nil {
+		p.c.focus(p.note.Text)
+	}
+}
+
+// Focus implements editing.Place.
+func (p *page) Focus(w widget.Widget) error { return p.c.cfg.Host.Focus(w) }
+
+// Renamed implements editing.Place: the window goes by the note's title, and
+// tells the folder it is in.
+func (p *page) Renamed() {
+	title, where := locale.T().Get("notes-title"), ""
+	if n := p.note; n != nil {
+		title = n.Title()
+		where = n.Folder()
+		if where == "" {
+			where = locale.T().Get("notes-all")
+		}
+		if e, ok := p.c.list.entry(n.ID()); ok {
+			at := time.Unix(0, e.Modified).In(p.c.cfg.Zone)
+			where = locale.T().Get("notes-where", i18n.Str("folder", where), i18n.Str("when", shelllocale.Desktop().Recent(at, p.c.cfg.now())))
+		}
+	}
+	p.where.SetText(where)
+	p.c.cfg.Host.SetTitle(title)
+}
+
+// Follow implements editing.Place.
+func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
+
+// moreGroups are the actions of the note's menu.
+var moreGroups = [][]action{
+	{smallAction, moveAction, replaceAction},
+	{templateAction, saveTemplateAction},
+	{deleteAction},
+	{newFolderAction, helpAction},
+}
+
+// anchor is the button of the note's actions.
+func (p *page) anchor() widget.Boundser {
+	if p.c.panes.pageShows() {
+		return p.more
+	}
+	return p.c.list.add
+}

@@ -1,0 +1,53 @@
+# Write and find notes
+
+Open **Notes** from the launcher, or run `lys-notes-client`. It reopens on the folder
+you left. There is nothing to save: what you type is in the file half a second later,
+and at once when you leave the window.
+
+Press **F1** in the window for its list of keys.
+
+## Write
+
+**Ctrl+N** begins a note in the folder that is listed. Type `/` for headings, lists,
+tables and the rest, or write Markdown and it takes shape as you go. Select text for
+the bar to make it bold or a link.
+
+- **Pictures:** paste or drop one, and its file is kept beside the note.
+- **Files:** drop one to link to it.
+- **Links:** **Ctrl+K** on a word. A link to another note opens it.
+- **Tags:** write `#tag` anywhere.
+- **Templates:** **Ctrl+Shift+N** begins a note as a meeting note or as one of your
+  templates. **More → Save as Template** makes one, in the folder `Templates`. `{date}`
+  and `{time}` in it become those of the new note.
+
+When the same line was changed by another program meanwhile, both are kept: the
+window goes on with a note of its own.
+
+## A quick note over anything
+
+`lysctl note new --small` opens a small window that floats over the others, for a key
+of your own. **Escape** closes it, and what you wrote is an ordinary note. **Open in a
+Small Window**, **Ctrl+Shift+O**, does the same with one you have.
+
+```yaml
+binds:
+  - {chord: $mod + N, action: exec lysctl note new --small}
+```
+
+## Find
+
+- **In all notes:** **Ctrl+Shift+F**. **Down** goes from the words to what was found.
+- **In this note:** **Ctrl+F**. **Enter** goes to the next match and **Shift+Enter** back.
+- **Replace:** **Ctrl+H** replaces one match or all of them. **Ctrl+Z** takes it back.
+
+## Keep order
+
+- **Folders:** **Ctrl+Shift+D** makes one in the folder that is listed. **F2** renames
+  it and **Delete** puts it in the trash with its notes.
+- **Move a note:** drag it onto a folder, or press **Ctrl+M**.
+- **Pin a note:** **Ctrl+D** has it in **Pinned**, in the sidebar.
+- **Delete a note:** **Delete** in the list. It goes to the trash.
+
+**Ctrl+Z** outside of a text takes back any of these.
+
+**F9** hides the sidebar and **Shift+F9** all but the note.

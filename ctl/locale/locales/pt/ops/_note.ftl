@@ -2,9 +2,11 @@
 
 note-service = o serviço de notas
 note-summary = As notas e as suas pastas
+note-client-service = a janela de Notas
 note-param-note = O caminho de uma nota na pasta das notas, ou o seu título
 note-param-folder = O caminho de uma pasta na pasta das notas
 note-param-text = O texto em Markdown
+note-param-small = Numa janela pequena que flutua sobre as outras
 note-label-title = Título
 note-label-note = Nota
 note-label-folder = Pasta
@@ -14,6 +16,7 @@ note-label-modified = Alterada
 note-label-version = Versão
 note-label-until = Até
 note-label-size = Tamanho
+note-opened = aberta na janela de Notas
 note-empty = Não há notas.
 note-error-none-called = nenhuma nota se chama { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = O caminho que vai ter
 
 ## delete-folder
 note-delete-folder = Pôr no lixo uma pasta de notas com tudo o que contém
+
+## open
+note-open = Abre uma nota na janela de Notas
+
+## new
+note-new = Começa uma nota na janela de Notas
+note-new-example = começar uma nota rápida, sobre as outras janelas
 
 ## watch
 note-watch = Mostrar as notas, agora e quando mudam

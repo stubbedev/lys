@@ -1,0 +1,122 @@
+notes-title = Notities
+notes-text = Tekst van de notitie
+notes-untitled = Naamloze notitie
+
+notes-places = Mappen en labels
+notes-list = Notities
+notes-all = Alle notities
+notes-today = Vandaag
+notes-pinned-list = Vastgezet
+notes-folders = Mappen
+notes-tags = Labels
+notes-top-folder = Geen map
+notes-found = Gevonden
+notes-count =
+    { $count ->
+        [one] { $count } notitie
+       *[other] { $count } notities
+    }
+notes-where = { $folder } · { $when }
+notes-is-pinned = vastgezet
+
+notes-new = Nieuwe notitie
+notes-new-from-template = Nieuwe notitie van sjabloon
+notes-make-template = Bewaren als sjabloon
+notes-template-made = ‘{ $title }’ is nu een sjabloon
+notes-small-window = Openen in een klein venster
+notes-pin = Vastzetten of losmaken
+notes-pinned = Notitie vastgezet
+notes-unpinned = Notitie losgemaakt
+notes-move = Naar map verplaatsen…
+notes-moved = Verplaatst naar ‘{ $folder }’
+notes-delete = Notitie verwijderen
+notes-deleted = Notitie naar de prullenbak verplaatst
+notes-undo = Ongedaan maken
+notes-redo = Opnieuw
+notes-undo-gone = Er is niets meer om ongedaan te maken
+notes-undo-failed = De wijziging kon niet ongedaan worden gemaakt
+notes-more-actions = Meer
+
+notes-search = Alle notities doorzoeken
+notes-find-here = Zoeken in deze notitie
+notes-find-next = Volgende resultaat
+notes-find-previous = Vorige resultaat
+notes-find-close = Zoeken sluiten
+notes-find-match = { $match } van { $matches }
+notes-find-none = Niet gevonden
+notes-replace-with = Vervangen door
+notes-replace = Vervangen
+notes-replace-all = Alles vervangen
+notes-replaced = { $count ->
+    [one] { $count } vervangen
+   *[other] { $count } vervangen
+}
+
+notes-new-folder = Nieuwe map
+notes-new-folder-in = Nieuwe map in ‘{ $folder }’
+notes-rename-folder = Naam van map wijzigen
+notes-delete-folder = Map verwijderen
+notes-create = Maken
+notes-rename = Naam wijzigen
+notes-folder-made = Map ‘{ $folder }’ gemaakt
+notes-folder-renamed = Map heet nu ‘{ $folder }’
+notes-folder-deleted = Map ‘{ $folder }’ naar de prullenbak verplaatst
+notes-refused-name = Een map kan niet zo heten
+notes-refused-hidden = Een naam die met een punt begint, zou de map verbergen
+notes-refused-long = De naam is te lang
+notes-refused-exists = Er is er al een met deze naam
+notes-refused-itself = Een map kan niet in zichzelf
+notes-refused-gone = De map is er niet meer
+notes-refused-picture = In die map staat al een andere afbeelding met dezelfde naam
+
+notes-none = Nog geen notities
+notes-none-detail = Wat je schrijft, blijft hier bewaard als gewone Markdown-bestanden.
+notes-none-today = Vandaag nog niets geschreven
+notes-none-today-detail = Notities die je vandaag wijzigt, staan hier.
+notes-none-pinned = Geen vastgezette notities
+notes-none-pinned-detail = Zet een notitie vast met { $key } om die hier te vinden.
+notes-none-tagged = Geen notities met dit label
+notes-none-tagged-detail = Schrijf ergens in een notitie #label.
+notes-none-in-folder = Deze map is leeg
+notes-none-in-folder-detail = Sleep notities naar de map om ze hierheen te verplaatsen.
+notes-nothing-found = Niets gevonden
+notes-nothing-found-detail = Geen enkele notitie bevat al deze woorden.
+notes-none-open = Er is geen notitie geopend
+notes-none-open-detail = Kies er een, of druk op { $key } om te beginnen.
+
+notes-not-saved = Nog niet bewaard; er wordt opnieuw geprobeerd
+notes-gone = De notitie is weg; een wijziging brengt die terug
+notes-gone-elsewhere = De notitie is er niet meer
+notes-both-kept = Ook elders gewijzigd: beide blijven bewaard en dit is nu een eigen notitie
+notes-picture-not-kept = De afbeelding kon niet bij de notitie worden bewaard
+notes-read-failed = De notities konden niet worden gelezen
+notes-read-failed-detail = Ze staan veilig in hun map. Lees ze zo opnieuw.
+notes-change-failed = De wijziging is niet gemaakt
+notes-try-again = Opnieuw proberen
+notes-cancel = Annuleren
+notes-close = Sluiten
+
+notes-meeting-note = Vergadernotitie
+notes-meeting = Vergadering
+notes-meeting-people = Met:
+notes-meeting-agenda = Agenda
+notes-meeting-notes = Notities
+notes-meeting-todos = Te doen
+
+notes-shortcuts = Sneltoetsen
+notes-keys-notes = Notities
+notes-keys-find = Zoeken
+notes-keys-folders = Mappen
+notes-keys-window = Venster
+notes-sidebar-toggle = Zijbalk tonen of verbergen
+notes-sidebar-show = Zijbalk tonen
+notes-sidebar-hide = Zijbalk verbergen
+notes-sidebar-close = Zijbalk sluiten
+notes-sidebar-width = Breedte van de zijbalk
+notes-alone-toggle = Alleen de notitie, of ook de lijst
+notes-list-show = Lijst tonen
+notes-list-hide = Alleen de notitie tonen
+notes-list-width = Breedte van de lijst
+notes-back = Terug naar de lijst
+notes-next-pane = Volgend paneel
+notes-read-again = Notities opnieuw lezen

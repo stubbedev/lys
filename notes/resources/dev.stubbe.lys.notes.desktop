@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Lys Notes
+GenericName=Notes
+Comment=Write notes and find them again
+Exec=lys-notes-client
+Icon=lys-notes-client
+Terminal=false
+Categories=Office;
+Keywords=note;notes;markdown;write;list;todo;lys;
+StartupNotify=true
+StartupWMClass=dev.stubbe.lys.notes
+Actions=new-note;quick-note;
+
+[Desktop Action new-note]
+Name=New Note
+Exec=lys-notes-client --new
+
+[Desktop Action quick-note]
+Name=Quick Note
+Exec=lys-notes-client --small

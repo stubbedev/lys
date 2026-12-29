@@ -2,9 +2,11 @@
 
 note-service = der Notizdienst
 note-summary = Die Notizen und ihre Ordner
+note-client-service = das Notizfenster
 note-param-note = Der Pfad einer Notiz im Ordner der Notizen oder ihr Titel
 note-param-folder = Der Pfad eines Ordners im Ordner der Notizen
 note-param-text = Der Text in Markdown
+note-param-small = In einem kleinen Fenster, das über den anderen schwebt
 note-label-title = Titel
 note-label-note = Notiz
 note-label-folder = Ordner
@@ -14,6 +16,7 @@ note-label-modified = Geändert
 note-label-version = Version
 note-label-until = Bis
 note-label-size = Größe
+note-opened = im Notizfenster geöffnet
 note-empty = Es gibt keine Notizen.
 note-error-none-called = keine Notiz heißt { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = Der Pfad, den er haben soll
 
 ## delete-folder
 note-delete-folder = Einen Ordner mit Notizen samt Inhalt in den Papierkorb legen
+
+## open
+note-open = Eine Notiz im Notizfenster öffnen
+
+## new
+note-new = Eine Notiz im Notizfenster beginnen
+note-new-example = eine schnelle Notiz über den anderen Fenstern beginnen
 
 ## watch
 note-watch = Die Notizen ausgeben, jetzt und wenn sie sich ändern

@@ -101,6 +101,11 @@ var icons = []icon{
   <rect x="56" y="70" width="144" height="128" rx="18" {fill}/>
   <rect x="76" y="106" width="104" height="18" rx="6" {cut}/>
   <rect x="132" y="142" width="36" height="36" rx="8" {cut}/>`},
+	{part: "notes", app: "notes/resources/lys-notes-client.svg", glyph: `
+  <path d="M 84 52 H 148 L 188 92 V 188 A 16 16 0 0 1 172 204 H 84 A 16 16 0 0 1 68 188 V 68 A 16 16 0 0 1 84 52 Z" {fill}/>
+  <rect x="92" y="100" width="72" height="16" rx="6" {cut}/>
+  <rect x="92" y="132" width="72" height="16" rx="6" {cut}/>
+  <rect x="92" y="164" width="44" height="16" rx="6" {cut}/>`},
 	{part: "polkit", glyph: `
   <path d="M 128 54 L 192 78 V 126 C 192 162 166 190 128 206 C 90 190 64 162 64 126 V 78 Z" {fill}/>
   <path d="M 98 128 L 120 150 L 160 108" {cutline}/>`},

@@ -2,9 +2,11 @@
 
 note-service = le service de notes
 note-summary = Les notes et leurs dossiers
+note-client-service = la fenêtre de Notes
 note-param-note = Le chemin d’une note dans le dossier des notes, ou son titre
 note-param-folder = Le chemin d’un dossier dans celui des notes
 note-param-text = Le texte en Markdown
+note-param-small = Dans une petite fenêtre qui flotte au-dessus des autres
 note-label-title = Titre
 note-label-note = Note
 note-label-folder = Dossier
@@ -14,6 +16,7 @@ note-label-modified = Modifiée
 note-label-version = Version
 note-label-until = Jusqu’au
 note-label-size = Taille
+note-opened = ouverte dans la fenêtre de Notes
 note-empty = Il n’y a aucune note.
 note-error-none-called = aucune note ne s’appelle { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = Le chemin qu’il aura
 
 ## delete-folder
 note-delete-folder = Mettre un dossier de notes à la corbeille avec tout son contenu
+
+## open
+note-open = Ouvrir une note dans la fenêtre de Notes
+
+## new
+note-new = Commencer une note dans la fenêtre de Notes
+note-new-example = commencer une note rapide, au-dessus des autres fenêtres
 
 ## watch
 note-watch = Afficher les notes, maintenant et quand elles changent

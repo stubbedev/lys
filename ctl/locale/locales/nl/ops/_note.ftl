@@ -2,9 +2,11 @@
 
 note-service = de notitieservice
 note-summary = De notities en hun mappen
+note-client-service = het notitievenster
 note-param-note = Het pad van een notitie in de map van de notities, of de titel
 note-param-folder = Het pad van een map in de map met notities
 note-param-text = De tekst in Markdown
+note-param-small = In een klein venster dat boven de andere zweeft
 note-label-title = Titel
 note-label-note = Notitie
 note-label-folder = Map
@@ -14,6 +16,7 @@ note-label-modified = Gewijzigd
 note-label-version = Versie
 note-label-until = Tot
 note-label-size = Grootte
+note-opened = geopend in het notitievenster
 note-empty = Er zijn geen notities.
 note-error-none-called = geen notitie heet { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = Het pad dat ze krijgt
 
 ## delete-folder
 note-delete-folder = Een map met notities en alles wat erin staat in de prullenbak leggen
+
+## open
+note-open = Open een notitie in het notitievenster
+
+## new
+note-new = Begin een notitie in het notitievenster
+note-new-example = begin een snelle notitie, boven de andere vensters
 
 ## watch
 note-watch = De notities tonen, nu en wanneer ze veranderen

@@ -3,11 +3,12 @@
 Your notes, as plain Markdown files in a folder. Nothing but the files is needed to
 read them: any editor or sync program works on them too.
 
+- [Write and find notes](/notes/window): the window
 - [How it works](/notes/how-it-works): files, merging, versions and the D-Bus API
 - [`lysctl note`](/ctl/reference/note): every command
 
-The [launcher](/shell/guide/launcher-files#notes) takes a note down, finds it and
-opens it in a small window. In a terminal:
+**Notes** in the launcher is their window, and the
+[launcher](/shell/guide/launcher-files#notes) itself takes a note down and finds it. In a terminal:
 
 ```sh
 lysctl note add "# Groceries"
@@ -26,7 +27,6 @@ folders below is a note, except hidden ones.
 - `#tag` anywhere in the text, or `tags:` in the front matter, tags a note.
 - `lysctl note pin` writes `pinned: true` into the front matter. A note without
   any setting has no front matter.
-
 - `lysctl note create-folder`, `rename-folder` and `delete-folder` keep the folders.
 
 ## Get something back

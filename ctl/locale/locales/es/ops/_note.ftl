@@ -2,9 +2,11 @@
 
 note-service = el servicio de notas
 note-summary = Las notas y sus carpetas
+note-client-service = la ventana de Notas
 note-param-note = La ruta de una nota en la carpeta de las notas, o su título
 note-param-folder = La ruta de una carpeta dentro de la carpeta de las notas
 note-param-text = El texto en Markdown
+note-param-small = En una ventana pequeña que flota sobre las demás
 note-label-title = Título
 note-label-note = Nota
 note-label-folder = Carpeta
@@ -14,6 +16,7 @@ note-label-modified = Modificada
 note-label-version = Versión
 note-label-until = Hasta
 note-label-size = Tamaño
+note-opened = abierta en la ventana de Notas
 note-empty = No hay notas.
 note-error-none-called = ninguna nota se llama { $name }
 note-error-several-called =
@@ -83,6 +86,13 @@ note-rename-folder-to = La ruta que tendrá
 
 ## delete-folder
 note-delete-folder = Mover una carpeta de notas a la papelera con todo su contenido
+
+## open
+note-open = Abre una nota en la ventana de Notas
+
+## new
+note-new = Empieza una nota en la ventana de Notas
+note-new-example = empezar una nota rápida, sobre las demás ventanas
 
 ## watch
 note-watch = Mostrar las notas, ahora y cuando cambien

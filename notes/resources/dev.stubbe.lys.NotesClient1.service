@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.stubbe.lys.NotesClient1
+Exec=/usr/bin/lys-notes-client --service
+SystemdService=lys-notes-client.service
