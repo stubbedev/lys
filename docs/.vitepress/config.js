@@ -256,6 +256,20 @@ const sections = [
     ],
   },
   {
+    dir: 'calendar',
+    name: 'Calendar',
+    blurb: 'calendars, todos and reminders',
+    sidebar: [
+      {
+        text: 'Internals',
+        collapsed: true,
+        items: [
+          { text: 'How it works', link: '/how-it-works' },
+        ],
+      },
+    ],
+  },
+  {
     dir: 'mail',
     name: 'Mail',
     blurb: 'mail service and client',

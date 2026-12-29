@@ -1,0 +1,124 @@
+# Calendar
+
+Your events, todos and reminders in one place: a calendar on this computer,
+folders of `.ics` files, calendars on the web and those of your accounts. They
+work without the network, and sync once there is one.
+
+- [How it works](/calendar/how-it-works): the store, the sync and the D-Bus API
+- [`lysctl calendar`](/ctl/reference/calendar) and [`lysctl todo`](/ctl/reference/todo): every command
+
+The clock's dropdown shows the days, the [launcher](/shell/guide/launcher-files#calendar)
+finds the coming week, and reminders come as notifications.
+
+## Add a calendar
+
+One calendar, on this computer alone, is always there. Add others with a name and
+where they are:
+
+```sh
+lysctl calendar add Work --folder ~/calendars/work
+lysctl calendar add Holidays --url https://example.org/holidays.ics
+lysctl calendar list
+```
+
+| Kind | What happens |
+| --- | --- |
+| Folder | The `.ics` files in it are shown and written. Edits by other programs, such as vdirsyncer or khal, show at once |
+| Address on the web | It is read now and then, and cannot be changed |
+| Account | Its calendars and todo lists appear by themselves once the [account](/accounts/) is used for them |
+
+```sh
+lysctl account add sam@example.org --service calendar --service todos --password -
+lysctl account use home calendar on
+```
+
+::: warning
+The calendars of an account are synced over CalDAV. A Microsoft 365 account, and
+the todos of a Google account, are not synced yet.
+:::
+
+`lysctl calendar remove Holidays` takes one away. The files of a folder stay; a
+calendar on this computer or of an account is deleted with its events.
+
+## Add an event from words
+
+```sh
+lysctl calendar new lunch with Ana friday 12:30 at Noma
+lysctl calendar new standup every weekday 9:00 --calendar Work
+```
+
+A day, a time, a place and how it repeats are understood in English, German,
+Spanish, French, Italian, Dutch and Portuguese, in the language of your desktop.
+
+```sh
+lysctl calendar events --from today --until today
+lysctl calendar search dentist
+lysctl calendar delete standup --times all
+```
+
+## Todos
+
+```sh
+lysctl todo add buy milk monday
+lysctl todo list
+lysctl todo done "buy milk"
+```
+
+`!`, `!!` and `!!!` say how urgent one is. A todo that repeats goes on to its next
+time when it is done. `remind 17:00 call` in the launcher adds a todo with an
+alarm.
+
+## Reminders
+
+| Button | Does |
+| --- | --- |
+| **Join** | Opens the call of an event |
+| **Snooze** | Asks again after ten minutes |
+| **Done** | Checks a todo off |
+| **Dismiss** | Puts the reminder of an event away |
+
+A reminder that came due while the machine slept or was off is shown when it is
+back, together with the others in one notification.
+
+## Invitations
+
+```sh
+lysctl calendar answer planning accept
+lysctl calendar answer planning maybe --comment "I may be ten minutes late"
+```
+
+The answer goes to the organizer through [Mail](/mail/), and waits until it can be
+sent. When you change or delete an event with guests, they are told too;
+`--tell nobody` deletes one without a word.
+
+## Coming from the shell's calendars
+
+Folders under `modules.clock.calendars` and the reminders of the launcher are
+taken over the first time Calendar starts. Then delete that key: the shell says so
+until you do.
+
+## Running it
+
+lys-calendar comes with the shell and with [the whole desktop](/install/). The
+session bus starts it when something first asks for an event, which the shell does
+as it starts; there is nothing to enable. On its own:
+
+::: code-group
+
+```nix [NixOS]
+{
+  imports = [inputs.lys.nixosModules.lys-calendar];
+  services.lys-calendar.enable = true;
+}
+```
+
+```nix [home-manager]
+{
+  imports = [inputs.lys.homeModules.lys-calendar];
+  services.lys-calendar.enable = true;
+}
+```
+
+:::
+
+`journalctl --user -u lys-calendar` shows its log.

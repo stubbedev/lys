@@ -37,6 +37,7 @@ another desktop.
 | [Power](/power/) | `lys-power` | Adaptive battery charging and power profile switching | none; not beside power-profiles-daemon or tuned-ppd |
 | [Secrets](/secrets/) | `lys-secrets` | Secret Service, unlocked at login | lys-shell's dialogs for prompts |
 | [Accounts](/accounts/) | `lys-accounts` | The accounts of Mail, the calendars, the contacts and the todos | a Secret Service, such as lys-secrets, for passwords |
+| [Calendar](/calendar/) | `lys-calendar` | Calendars, todos and reminders | lys-accounts |
 | [Mail](/mail/) | `lys-mail` | Mail service and mail client | lys-accounts |
 | [Splash](/splash/) | `lys-splash` | Boot splash | a systemd initrd or initramfs-tools |
 

@@ -2,7 +2,7 @@
 
 lys is one Go module, `github.com/stubbedev/lys`, in one repository. Each
 component lives in its own directory (`lib/`, `ui/`, `desktop/`, `wm/`,
-`shell/`, `login/`, `settings/`, `viewer/`, `files/`, `accounts/`, `mail/`, `polkit/`,
+`shell/`, `login/`, `settings/`, `viewer/`, `files/`, `accounts/`, `calendar/`, `mail/`, `polkit/`,
 `power/`, `secrets/`, `splash/`, `ctl/`) with its own justfile, Nix modules and lint
 config. Everything is driven through `just`; CI calls the same recipes.
 

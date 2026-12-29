@@ -99,6 +99,7 @@ rest, `lys-accounts` looks at the executable behind the connection:
 | Program | May |
 | --- | --- |
 | `lys-mail` | `Password`, `Token` and `RefreshToken` for mail, and `Report` on it |
+| `lys-calendar` | the same for calendar and todos |
 | `lys-settings`, `lysctl`, `lys-mcp` | `Save`, `Remove`, `SetPassword`, `SignIn` and `SetOAuthClient` |
 | any other | none of these: it gets `Refused`, which names it, and the log says so once |
 
