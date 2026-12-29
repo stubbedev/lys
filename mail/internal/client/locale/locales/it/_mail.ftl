@@ -133,6 +133,9 @@ mail-trash = Sposta nel cestino
 mail-toggle-read = Segna come letto o non letto
 mail-toggle-flag = Contrassegna o togli il contrassegno
 mail-move = Sposta in una cartella…
+mail-copy-link = Copia link
+mail-link-copied = Link copiato
+mail-no-link = Questo messaggio è stato inviato senza identificativo, quindi non può essere collegato
 mail-more = Altre azioni
 mail-picked = { $count ->
     [one] Uno selezionato

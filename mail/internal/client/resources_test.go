@@ -36,8 +36,8 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	if got := kf.List(desktopentry.DesktopGroup, "Categories"); !slices.Contains(got, "Email") {
 		t.Errorf("Categories= lists %v, want Email among them", got)
 	}
-	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.MailtoLink}) {
-		t.Errorf("MimeType= lists %v, want the mailto: handler alone", got)
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.MailtoLink, mediatype.MessageLink}) {
+		t.Errorf("MimeType= lists %v, want the handlers of mailto: and of links to messages alone", got)
 	}
 }
 

@@ -61,15 +61,8 @@ func (m Mode) args() []string {
 	return nil
 }
 
-func composing(args []string) (mailto.Mail, bool, error) {
-	at := slices.IndexFunc(args, mailto.IsURI)
-	if at < 0 {
-		return mailto.Mail{}, false, nil
-	}
-	m, err := mailto.Parse(args[at])
-	return m, true, err
-}
-
+// Run shows the window until it closes, or has the instance that runs already
+// show its own, and opens uri in it, "" for nothing.
 func Run(mode Mode, uri string) error {
 	var forwarded func(args []string, token string)
 	args := mode.args()
@@ -217,17 +210,17 @@ func (w *window) warmFonts() {
 }
 
 func (w *window) start(mode Mode, inv app.Invocation) error {
-	m, compose, err := composing(inv.Args)
 	switch {
-	case err != nil:
-		return fmt.Errorf("mail: %w", err)
-	case compose:
-		return w.compose(NewMessage(m), inv.Token)
 	case mode == Service || slices.Contains(inv.Args, appcli.ServiceArg):
 		return nil
-	default:
+	case len(inv.Args) == 0:
 		return w.show(func(*Client) {}, inv.Token)
 	}
+	do, err := opening(inv.Args[0])
+	if err != nil {
+		return fmt.Errorf("mail: %w", err)
+	}
+	return w.show(do, inv.Token)
 }
 
 // compose writes the message s seeds in the main window, opened for

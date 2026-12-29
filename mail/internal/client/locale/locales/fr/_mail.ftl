@@ -133,6 +133,9 @@ mail-trash = Mettre à la corbeille
 mail-toggle-read = Marquer comme lu ou non lu
 mail-toggle-flag = Suivre ou ne plus suivre
 mail-move = Déplacer vers un dossier…
+mail-copy-link = Copier le lien
+mail-link-copied = Lien copié
+mail-no-link = Ce message a été envoyé sans identifiant, rien ne peut donc y renvoyer
 mail-more = Autres actions
 mail-picked = { $count ->
     [one] Un sélectionné

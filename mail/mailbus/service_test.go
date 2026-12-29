@@ -498,6 +498,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Search":            "s(ybbxx)xu->a(xxxssssssasb)",
 		"From":              "s(ybbxx)(xx)u->a(xxxssssssasb)",
 		"ByMessageID":       "s->x",
+		"Linked":            "ss->x",
 		"MarkRead":          "axb->",
 		"Archive":           "ax->",
 		"Delete":            "ax->",

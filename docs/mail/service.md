@@ -305,6 +305,7 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `MoveTo(ax ids, s role)` | `a(xs)` | as `Move`, to each account's folder of the role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk`) |
 | `Search(s terms, x before, u limit)` | `a(xxxssssssasb)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
 | `From(s address, (xx) after, u limit)` | `a(xxxssssssasb)` | the messages of every account the address sent, ignoring the case of its ASCII letters, newest first, at most 500, after the cursor as `Page`; an address only named in a message's recipients, subject or text finds nothing, and no address is `org.freedesktop.DBus.Error.InvalidArgs` |
+| `Linked(s account, s message_id)` | `x` | the id of that message in the account, whichever folder it is in now, which `lys:message/` links are opened by; `dev.stubbe.lys.Mail1.Error.NoSuchMessage` when the account holds none |
 | `ByMessageID(s message_id)` | `x` | the id of the message of that Message-ID, with or without its angle brackets, the first stored where several folders hold it; `dev.stubbe.lys.Mail1.Error.NoSuchMessage` when none does, `org.freedesktop.DBus.Error.InvalidArgs` for no Message-ID |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
 | `Archive(ax ids)` | | moves to the archive folder |

@@ -10,11 +10,14 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func (cfg Config) copy(content transfer.Content) {
-	if err := cfg.Host.Copy(content); err != nil {
+// copy puts content on the clipboard, and reports whether it is there.
+func (cfg Config) copy(content transfer.Content) bool {
+	err := cfg.Host.Copy(content)
+	if err != nil {
 		cfg.Log.Printf("mail: copy to the clipboard: %v", err)
 		cfg.Host.Toast(locale.T().Get("mail-copy-failed"), nil)
 	}
+	return err == nil
 }
 
 func (cfg Config) copyAddressItem(a mailapi.Address) widget.MenuItem {

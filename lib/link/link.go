@@ -14,8 +14,11 @@ import (
 // Kind is what an address leads to, in small letters.
 type Kind string
 
-// Note is a note, by its notesapi.ID.
-const Note Kind = "note"
+// The kinds: a note by its notesapi.ID, and a message as a mailapi.Link has it.
+const (
+	Note    Kind = "note"
+	Message Kind = "message"
+)
 
 // Address is what an app calls one of its things.
 type Address struct {

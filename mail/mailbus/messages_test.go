@@ -362,6 +362,34 @@ func TestFromListsASendersMessagesNewestFirstAndPagesAfterACursor(t *testing.T) 
 	}
 }
 
+func TestALinkLeadsToTheMessageOfItsAccountAlone(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	env, err := c.Envelope(ctx, int64(f.ids[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, ok := env.Link()
+	if !ok {
+		t.Fatalf("%+v has no link", env)
+	}
+	if got, err := c.Linked(ctx, l); err != nil || got != env.ID {
+		t.Errorf("%s leads to %d, %v, want %d", l, got, err, env.ID)
+	}
+	for _, tc := range []struct {
+		link mailapi.Link
+		want error
+	}{
+		{mailapi.Link{Account: l.Account, MessageID: "absent@x"}, mailapi.ErrNoSuchMessage},
+		{mailapi.Link{Account: "closed", MessageID: l.MessageID}, mailapi.ErrNoSuchAccount},
+	} {
+		if got, err := c.Linked(ctx, tc.link); !errors.Is(err, tc.want) {
+			t.Errorf("%s leads to %d, %v, want %v", tc.link, got, err, tc.want)
+		}
+	}
+}
+
 func TestByMessageIDNamesTheStoredMessageOfAMessageID(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)

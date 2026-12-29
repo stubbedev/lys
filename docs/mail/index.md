@@ -90,7 +90,7 @@ enable [lys-accounts](/accounts/#running-it), which has the accounts.
 
 ```
 lys-mail [-store FILE] [-cache DIR] [-body-parser PATH]
-lys-mail-client [--service] [MAILTO]
+lys-mail-client [--service] [URI]
 ```
 
 | `lys-mail` option | Default |

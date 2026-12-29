@@ -280,7 +280,7 @@ func composingMail(t *testing.T) *fakeMail {
 	c := f.compose()
 	c.identities = []mailapi.Identity{work, lists, home}
 	c.envelopes[3] = mailapi.Envelope{
-		ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",
+		ID: 3, Account: "work", Folder: mailapi.Inbox, MessageID: "compilers@navy.example", Date: now.Unix(), Subject: "Re: Compilers",
 		From:    mailapi.Address{Name: "Grace", Addr: "grace@navy.example"},
 		To:      []mailapi.Address{{Name: "Ada", Addr: "lists@work.example"}, {Addr: "alan@example.net"}},
 		Cc:      []mailapi.Address{{Addr: "ada@work.example"}, {Addr: "linus@kernel.example"}},

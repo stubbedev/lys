@@ -325,10 +325,14 @@ func (m methods) From(addr string, which mailapi.Filter, after mailapi.Cursor, l
 	return summaries(list), nil
 }
 
+func noMessageID(s string) *dbus.Error {
+	return dbusx.InvalidArgs(fmt.Sprintf("%q is no Message-ID", s))
+}
+
 func (m methods) ByMessageID(messageID string) (int64, *dbus.Error) {
 	id, ok := header.MessageID(messageID)
 	if !ok {
-		return 0, dbusx.InvalidArgs(fmt.Sprintf("%q is no Message-ID", messageID))
+		return 0, noMessageID(messageID)
 	}
 	ctx, cancel := callContext()
 	defer cancel()
@@ -337,4 +341,25 @@ func (m methods) ByMessageID(messageID string) (int64, *dbus.Error) {
 		return 0, failed(err)
 	}
 	return int64(found), nil
+}
+
+func (m methods) Linked(account, messageID string) (int64, *dbus.Error) {
+	id, ok := header.MessageID(messageID)
+	if !ok {
+		return 0, noMessageID(messageID)
+	}
+	e, derr := m.s.find(account)
+	if derr != nil {
+		return 0, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	copies, err := m.s.store.Copies(ctx, e.engine.AccountID(), id)
+	switch {
+	case err != nil:
+		return 0, failed(err)
+	case len(copies) == 0:
+		return 0, failed(fmt.Errorf("account %s: message <%s>: %w", account, id, store.ErrNotFound))
+	}
+	return int64(copies[0].ID), nil
 }

@@ -595,6 +595,25 @@ func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 	})
 }
 
+// Linked finds the messages of the envelopes a test wrote.
+func (f *fakeMail) Linked(_ context.Context, l mailapi.Link) (int64, error) {
+	if err := f.record("Linked %s", l); err != nil {
+		return 0, err
+	}
+	c := f.compose()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.accounts, func(a mailapi.Account) bool { return a.ID == l.Account }) {
+		return 0, mailapi.ErrNoSuchAccount
+	}
+	for id, env := range c.envelopes {
+		if has, ok := env.Link(); ok && has == l {
+			return id, nil
+		}
+	}
+	return 0, mailapi.ErrNoSuchMessage
+}
+
 func (f *fakeMail) locate(id int64) (Source, int, bool) {
 	for src, list := range f.lists {
 		if at := slices.IndexFunc(list, func(m mailapi.Summary) bool { return m.ID == id }); at >= 0 {

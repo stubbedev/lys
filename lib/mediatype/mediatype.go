@@ -163,5 +163,9 @@ const WebcalLink = "x-scheme-handler/webcal"
 // notes.
 const NoteLink = "x-scheme-handler/lys+note"
 
+// MessageLink is the type by which an app says that it opens the lys: links of
+// messages.
+const MessageLink = "x-scheme-handler/lys+message"
+
 // IsImage reports a type of pictures.
 func IsImage(t string) bool { return strings.HasPrefix(t, strings.TrimSuffix(AnyImage, "*")) }

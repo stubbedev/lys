@@ -17634,8 +17634,7 @@
       "desktop/appcli",
       "desktop/gcpolicy",
       "mail/internal/client",
-      "mail/mailapi",
-      "mail/mailto"
+      "mail/mailapi"
     ],
     "external": [
       "fmt",
@@ -17990,7 +17989,9 @@
       "accounts/accountsapi",
       "lib/dbusx",
       "lib/intconv",
-      "lib/third_party/godbus"
+      "lib/link",
+      "lib/third_party/godbus",
+      "mail/header"
     ],
     "external": [
       "context",
@@ -17998,13 +17999,13 @@
       "mime",
       "os",
       "path/filepath",
+      "strings",
       "time"
     ],
     "testExternal": [
       "errors",
       "io",
       "io/fs",
-      "strings",
       "syscall",
       "testing"
     ]
@@ -18793,7 +18794,6 @@
       "lib/evdev",
       "lib/link",
       "lib/lru",
-      "lib/mediatype",
       "lib/pagetitle",
       "lib/render",
       "lib/third_party/godbus",
@@ -18836,6 +18836,7 @@
       "desktop/shell/windowtest",
       "desktop/useraccount",
       "lib/logtest",
+      "lib/mediatype",
       "lib/testhome",
       "notes/notestest"
     ],

@@ -56,6 +56,7 @@ var (
 	readAction        = action{Name: "mail-toggle-read", Keys: []keymap.Chord{keymap.Ctrl('u')}, Do: on((*Client).toggleRead), Applies: picking, Now: marks(mailapi.FlagSeen, "mail-mark-read", "mail-mark-unread")}
 	flagAction        = action{Name: "mail-toggle-flag", Icon: flagIcon, Keys: []keymap.Chord{keymap.Ctrl('k')}, Do: on((*Client).toggleFlag), Applies: picking, Now: marks(mailapi.FlagFlagged, "mail-flag", "mail-unflag")}
 	moveAction        = action{Name: "mail-move", Icon: moveIcon, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).moveTo), Applies: picking}
+	copyLinkAction    = action{Name: "mail-copy-link", Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: pickingOne}
 	undoAction        = action{Name: "mail-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on((*Client).undo)}
 	composeAction     = action{Name: "mail-compose-new", Icon: composeIcon, Keys: []keymap.Chord{keymap.Ctrl('n')}, Do: on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) })}
 	showAction        = action{Name: "mail-show-message", Do: on(func(c *Client) { c.messages.activated(c.messages.anchor()) }), Applies: pickingOne}
@@ -83,7 +84,7 @@ var (
 )
 
 var keySections = keymap.Map[*Client]{
-	{Name: "mail-keys-messages", Actions: []action{archiveAction, trashAction, deleteAction, readAction, flagAction, moveAction, undoAction, selectAllAction, selectAlsoAction}},
+	{Name: "mail-keys-messages", Actions: []action{archiveAction, trashAction, deleteAction, readAction, flagAction, moveAction, copyLinkAction, undoAction, selectAllAction, selectAlsoAction}},
 	{Name: "mail-keys-writing", Actions: []action{composeAction, replyAction, replyAllAction, forwardAction}},
 	{Name: "mail-keys-navigation", Actions: []action{searchAction, filterAction, viewAction, sidebarAction, escapeAction, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
 }

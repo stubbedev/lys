@@ -9,15 +9,15 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/mail/internal/client"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/mailto"
 )
 
 const usage = `Read mail
 
-Usage: lys-mail-client [OPTIONS] [MAILTO]
+Usage: lys-mail-client [OPTIONS] [URI]
 
 Arguments:
-  [MAILTO]  A mailto: URI to write a message to
+  [URI]  A mailto: address to write a message to, or the lys:message/ link
+         of one to show
 
 Options:
       --service  Serve dev.stubbe.lys.MailClient1 and open a window once
@@ -43,7 +43,7 @@ func run(args []string, stdout, stderr io.Writer, show func(mode client.Mode, ur
 		return cmd.Misuse(fmt.Errorf("unexpected argument %q", cmd.Flags.Arg(cmd.Flags.NArg()-1)))
 	case cmd.Flags.NArg() == 1:
 		uri = cmd.Flags.Arg(0)
-		if _, err := mailto.Parse(uri); err != nil {
+		if err := client.Opens(uri); err != nil {
 			return cmd.Misuse(err)
 		}
 	}

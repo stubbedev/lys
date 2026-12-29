@@ -44,6 +44,7 @@ type Mail interface {
 	Source(ctx context.Context, id int64) (*os.File, error)
 	Sync(ctx context.Context, account string) error
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
+	Linked(ctx context.Context, l mailapi.Link) (int64, error)
 	Search(ctx context.Context, terms string, f mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, error)
 	MarkRead(ctx context.Context, ids []int64, read bool) error
 	Flag(ctx context.Context, ids []int64, flagged bool) error
@@ -130,7 +131,9 @@ type Client struct {
 	folders       map[string][]mailapi.Folder
 	undos         []*undoable
 	// dragged are the messages being dragged, nil for none.
-	dragged    *picked
+	dragged *picked
+	// awaited is the link to open once there are accounts, nil for none.
+	awaited    *mailapi.Link
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
 }
@@ -320,6 +323,7 @@ func (c *Client) AccountsChanged(accounts []mailapi.Account) {
 	for _, a := range accounts {
 		c.refreshFolders(a.ID)
 	}
+	c.openAwaited()
 }
 
 func (c *Client) AccountChanged(ev mailapi.AccountEvent) {

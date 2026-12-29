@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"path/filepath"
 
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/link"
-	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
@@ -141,15 +141,11 @@ func (c *Client) copyLink() {
 	if !ok {
 		return
 	}
-	address := editing.AddressOf(e.ID)
-	l, err := richtext.LinkTo(address)
-	if err != nil {
-		c.cfg.Log.Printf("notes: copy the link of the note %s: %v", e.ID, err)
-		return
+	content, err := widgets.LinkContent(editing.Called(e.Title), editing.AddressOf(e.ID))
+	if err == nil {
+		err = c.cfg.Host.Copy(content)
 	}
-	linked, _ := richtext.New().InsertText(richtext.Pos{}, richtext.Pos{}, editing.Called(e.Title), richtext.Style{Link: l})
-	content := transfer.Merge(transfer.Bytes(mediatype.Markdown, []byte(linked.Markdown())), transfer.Text(address))
-	if err := c.cfg.Host.Copy(content); err != nil {
+	if err != nil {
 		c.failed(locale.T().Get("notes-link-not-copied"), err, c.copyLink)
 		return
 	}

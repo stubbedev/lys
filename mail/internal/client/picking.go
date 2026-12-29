@@ -97,7 +97,7 @@ func (m *messageList) offer() {
 // offers are the actions for messages. The list is handed them, as they are what
 // it does themselves.
 type offers struct {
-	open, mark, away                 []action
+	open, mark, share, away          []action
 	archive, trash, purge, move, one action
 }
 
@@ -105,6 +105,7 @@ func everyOffer() offers {
 	return offers{
 		open:    []action{showAction, replyAction, replyAllAction, forwardAction},
 		mark:    []action{readAction, flagAction},
+		share:   []action{copyLinkAction},
 		away:    []action{moveAction, archiveAction, trashAction, deleteAction},
 		archive: archiveAction, trash: trashAction, purge: deleteAction, move: moveAction, one: unselectAction,
 	}
@@ -124,9 +125,9 @@ func (m *messageList) quick() []action {
 
 // menu is everything that can be done with what is selected.
 func (m *messageList) menu() []widget.MenuItem {
-	groups := [][]action{m.can.mark, m.can.away}
-	if !m.several() {
-		groups = append([][]action{m.can.open}, groups...)
+	groups := [][]action{m.can.open, m.can.mark, m.can.share, m.can.away}
+	if m.several() {
+		groups = [][]action{m.can.mark, m.can.away}
 	}
 	return keymap.Items(locale.T(), m.c, m.list, groups...)
 }

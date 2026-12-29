@@ -133,6 +133,9 @@ mail-trash = Move to Trash
 mail-toggle-read = Mark Read or Unread
 mail-toggle-flag = Flag or Unflag
 mail-move = Move to Folder…
+mail-copy-link = Copy Link
+mail-link-copied = Link copied
+mail-no-link = This message was sent without an ID, so nothing can link to it
 mail-more = More Actions
 mail-picked = { $count ->
     [one] One selected

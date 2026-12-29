@@ -100,6 +100,13 @@ how many are picked and what can be done with them. **Escape** goes back to one.
 
 You can also drag messages to a folder of the same account in the sidebar.
 
+## Link to a message
+
+**Ctrl+Shift+L**, or **Copy Link** in the menu of a message, copies a link to it.
+Pasted into a note it is the subject, which opens the message. The link still
+leads to the message once you moved it to another folder. When the message is
+deleted, Mail says that it no longer exists.
+
 ## Write
 
 <Shot name="mail-compose" alt="A message being written under the message shown" />
@@ -227,6 +234,7 @@ xdg-mime default dev.stubbe.lys.mail.desktop x-scheme-handler/mailto
 | Ctrl+U | mark read, or unread when it is read |
 | Ctrl+K | flag, or unflag |
 | Ctrl+M | move to another folder of the account |
+| Ctrl+Shift+L | copy a link to the message |
 | Ctrl+Z | undo the last action |
 | Ctrl+F | search |
 | Ctrl+Shift+F | open the filters |

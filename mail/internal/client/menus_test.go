@@ -164,6 +164,7 @@ func (hs *harness) pick(t *testing.T, items []widget.MenuItem, label string) {
 var messageMenu = [][]action{
 	{showAction, replyAction, replyAllAction, forwardAction},
 	{readAction, flagAction},
+	{copyLinkAction},
 	{moveAction, archiveAction, trashAction, deleteAction},
 }
 
@@ -400,6 +401,7 @@ func TestEveryActionOnAMessageIsReachedByKeyAndByMenu(t *testing.T) {
 			}
 			return strings.Join(hs.choice.options, " ")
 		}},
+		{"Copy Link", "Ctrl+Shift+L", 'l', app.ModCtrl | app.ModShift, func(hs *harness) string { return strings.Join(hs.toasts, " ") }},
 		{"Reply", "Ctrl+R", 'r', app.ModCtrl, wrote},
 		{"Reply All", "Ctrl+Shift+R", 'r', app.ModCtrl | app.ModShift, wrote},
 		{"Forward", "Ctrl+L", 'l', app.ModCtrl, wrote},
