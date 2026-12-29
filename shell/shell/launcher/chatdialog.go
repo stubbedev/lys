@@ -37,7 +37,7 @@ type chatDialog struct {
 	title      *widget.Label
 	provider   *widget.Label
 	context    *widget.Label
-	transcript *transcript
+	transcript *chatTranscript
 	page       *transcriptBox
 	empty      *widget.Box
 	emptyText  *widget.Label
@@ -91,13 +91,13 @@ func newChatDialog(d Deps, px func(int) int, spawn func(func()), p func() *panel
 
 	c.transcript = newTranscript(d, px, spawn, func(code string) { c.copied(code) })
 	c.transcript.changed = c.refresh
-	c.transcript.view.OnSectionClick(c.clicked)
-	c.transcript.view.OnLinkClick(func(destination string) {
+	c.transcript.View.OnSectionClick(c.clicked)
+	c.transcript.View.OnLinkClick(func(destination string) {
 		c.act(conversation.Target{Part: conversation.Link{Address: destination}}, 0)
 	})
 	c.page = &transcriptBox{Box: widget.NewBox(widget.Column, 0, 0), menu: c.menuAt}
 	c.page.SetPadding(render.Insets{Top: px(chatPad), Left: px(chatPad), Right: px(chatPad)})
-	c.page.Append(c.transcript.view.Widget(), true)
+	c.page.Append(c.transcript.View.Widget(), true)
 
 	c.empty = widget.NewBox(widget.Column, px(6), 0)
 	c.empty.AddClass("launcher-chat-empty")
@@ -232,7 +232,7 @@ func (c *chatDialog) refresh() {
 	c.context.SetClass("exceeded", shown.Context.Exceeded())
 	c.editing.SetVisible(shown.Editing != (conversation.ID{}))
 	c.emptyText.SetText(shelllocale.T("launcher-ai-empty-text", i18n.Str("provider", shown.Provider)))
-	loaded := c.transcript.following != nil && shown.Provider != ""
+	loaded := c.transcript.Follows() && shown.Provider != ""
 	c.empty.SetVisible(loaded && len(shown.Items) == 0)
 	c.page.SetVisible(!c.empty.Visible())
 	if _, ok := c.transcript.itemAt(c.mark.Section); c.mark.Section != "" && !ok {

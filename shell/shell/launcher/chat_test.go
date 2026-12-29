@@ -5,10 +5,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +14,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -236,7 +233,7 @@ func TestChatRenders(t *testing.T) {
 	h := openChat(t, fullChat(t)...)
 	h.paint()
 	savePanel(t, h.data, "chat-1-end")
-	if h.dialog().field.Bounds().Empty() || h.dialog().transcript.view.Widget().(*widget.Scroll).Bounds().Empty() {
+	if h.dialog().field.Bounds().Empty() || h.dialog().transcript.View.Widget().(*widget.Scroll).Bounds().Empty() {
 		t.Fatal("the chat shows no field or no transcript")
 	}
 	h.press("Up", "Up")
@@ -246,7 +243,7 @@ func TestChatRenders(t *testing.T) {
 	h.press("Tab")
 	savePanel(t, h.data, "chat-4-code")
 	h.press("Up", "Up", "Return")
-	h.until("the call opened", func() bool { return len(h.dialog().transcript.view.Document().Parts("2.1")) == 2 })
+	h.until("the call opened", func() bool { return len(h.dialog().transcript.View.Document().Parts("2.1")) == 2 })
 	h.paint()
 	savePanel(t, h.data, "chat-5-call")
 	h.press("Escape")
@@ -256,7 +253,7 @@ func TestChatRenders(t *testing.T) {
 		c.Items = append(c.Items, item(7, conversation.Answered{State: conversation.Growing}))
 	})
 	h.until("the growing answer", func() bool { return len(h.dialog().transcript.shown.Items) == 8 })
-	h.dialog().transcript.view.End()
+	h.dialog().transcript.View.End()
 	h.paint()
 	savePanel(t, h.data, "chat-6-growing")
 }
@@ -314,7 +311,7 @@ func TestATallMessageScrollsBeforeTheNextIsSelected(t *testing.T) {
 	tall := strings.Repeat("a line of the answer\n\n", 60)
 	h := openChat(t, item(1, conversation.Asked{Text: "go"}), item(2, conversation.Answered{Text: tall}), item(3, conversation.Asked{Text: "more"}))
 	h.press("Up", "Up")
-	if at, _ := h.dialog().transcript.view.Span("2.0"); at.Top < 0 || at.Bottom <= at.View {
+	if at, _ := h.dialog().transcript.View.Span("2.0"); at.Top < 0 || at.Bottom <= at.View {
 		t.Fatalf("a tall answer selected stands at %+v, want its start", at)
 	}
 	scrolled := 0
@@ -447,14 +444,14 @@ func TestAGrowingAnswerIsFollowedOnlyFromTheEnd(t *testing.T) {
 	}
 	for _, lines := range []int{5, 20, 40, 41} {
 		show(lines)
-		if at, _ := h.dialog().transcript.view.Span("2.0"); at.Bottom > at.View {
+		if at, _ := h.dialog().transcript.View.Span("2.0"); at.Bottom > at.View {
 			t.Errorf("with %d lines the end lies %d below the view", lines, at.Bottom-at.View)
 		}
 	}
 	h.press("Page_Up", "Page_Up")
-	before, _ := h.dialog().transcript.view.Span("2.0")
+	before, _ := h.dialog().transcript.View.Span("2.0")
 	show(60)
-	if after, _ := h.dialog().transcript.view.Span("2.0"); after.Top != before.Top {
+	if after, _ := h.dialog().transcript.View.Span("2.0"); after.Top != before.Top {
 		t.Errorf("reading back, the answer moved from %d to %d as it grew", before.Top, after.Top)
 	}
 	if !h.dialog().spinner.Spinning() {
@@ -467,7 +464,7 @@ func TestAGrowingAnswerIsFollowedOnlyFromTheEnd(t *testing.T) {
 
 func TestAToolCallOpensToWhatItSaid(t *testing.T) {
 	h := openChat(t, fullChat(t)...)
-	parts := func() int { return len(h.dialog().transcript.view.Document().Parts("2.1")) }
+	parts := func() int { return len(h.dialog().transcript.View.Document().Parts("2.1")) }
 	h.dialog().clicked(uidoc.Mark{Section: "2.1", Part: uidoc.WholeSection})
 	h.until("the arguments and the result", func() bool { return parts() == 2 })
 	h.press("Return")
@@ -501,37 +498,6 @@ func TestAPictureOnTheNetworkIsALink(t *testing.T) {
 	h.did()
 }
 
-func TestAskedTextIsAsTypedButForFencedCode(t *testing.T) {
-	text := func(s string) uidoc.Block { return uidoc.Paragraph{Text: uidoc.Inline{{Text: s}}} }
-	for _, c := range []struct {
-		name, text string
-		want       []uidoc.Block
-	}{
-		{"markup stays", "a *b* # c\n- d", []uidoc.Block{text("a *b* # c\n- d")}},
-		{"a fence", "see\n```go\na := 1\n\nb\n```\nok", []uidoc.Block{text("see"), uidoc.Code{Text: "a := 1\n\nb", Language: "go"}, text("ok")}},
-		{"an open fence", "see\n```go\na", []uidoc.Block{text("see\n```go\na")}},
-		{"nothing", "", nil},
-	} {
-		if got := askedBlocks(c.text); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s: %#v, want %#v", c.name, got, c.want)
-		}
-	}
-}
-
-func TestOnlyAnItemThatChangedIsMadeAgain(t *testing.T) {
-	maker := transcriptMaker{pictures: preview.NewProsePictures(preview.Sources{}, "", image.Pt(1, 1))}
-	closed := func(conversation.ID) bool { return false }
-	c := conversation.Conversation{Items: []conversation.Item{item(1, conversation.Asked{Text: "a"}), item(2, conversation.Answered{Text: "b"})}}
-	maker.document(t.Context(), c, closed)
-	first := maps.Clone(maker.made)
-	c.Items = append(slices.Clone(c.Items[:1]), item(2, conversation.Answered{Text: "b c"}))
-	maker.document(t.Context(), c, closed)
-	asked, answered := conversation.ID{Message: 1}, conversation.ID{Message: 2}
-	if maker.made[asked].section != first[asked].section || maker.made[answered].section == first[answered].section {
-		t.Error("the message that stayed was made again, or the one that grew was not")
-	}
-}
-
 func TestAStoredChatShowsInThePreviewPane(t *testing.T) {
 	h := newPanelHarness(t)
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
@@ -549,11 +515,11 @@ func TestAStoredChatShowsInThePreviewPane(t *testing.T) {
 	data := make([]byte, render.Stride(renderW)*renderH)
 	paintPanel(p, data)
 	savePanel(t, data, "chat-7-stored")
-	if pane.chat.view.Scroll().Bounds().Empty() {
+	if pane.chat.View.Scroll().Bounds().Empty() {
 		t.Error("the pane shows no chat")
 	}
 	pane.show(nil, engine.PreviewContent{Text: "text"}, nil)
-	if pane.chat.view.Scroll().Visible() || pane.chat.following != nil {
+	if pane.chat.View.Scroll().Visible() || pane.chat.Follows() {
 		t.Error("the chat stays beside the next row's text")
 	}
 }
@@ -565,11 +531,11 @@ func TestTheMouseSelectsAndOpensActionsWithTheFieldFocused(t *testing.T) {
 	router := h.p.win.(*fakeWindow).router
 	press := func(section string, button uint32) {
 		t.Helper()
-		at, ok := h.dialog().transcript.view.Span(section)
+		at, ok := h.dialog().transcript.View.Span(section)
 		if !ok || at.Top < 0 || at.Bottom > at.View {
 			t.Fatalf("section %s stands at %+v", section, at)
 		}
-		b := h.dialog().transcript.view.Scroll().Bounds()
+		b := h.dialog().transcript.View.Scroll().Bounds()
 		p := widget.Point{X: b.X + b.W - 30, Y: b.Y + at.Bottom - 4}
 		router.Move(p)
 		router.Press(button, p, 0, widget.NoInputTime)
@@ -599,7 +565,7 @@ func TestTheFirstMessageStandsClearOfTheHeader(t *testing.T) {
 	h.press("Control+Home")
 	h.paint()
 	c := h.dialog()
-	if gap := c.transcript.view.Scroll().Bounds().Y - c.page.Bounds().Y; gap != c.px(chatPad) {
+	if gap := c.transcript.View.Scroll().Bounds().Y - c.page.Bounds().Y; gap != c.px(chatPad) {
 		t.Errorf("the first message starts %dpx under the header, want %d", gap, c.px(chatPad))
 	}
 }

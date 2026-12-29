@@ -174,12 +174,18 @@ type attachment struct {
 	img image.Image
 }
 
-// attachments makes what shows of the pictures attached, each once.
-func (m *transcriptMaker) attachments(ctx context.Context, attached []conversation.Attachment) []attachment {
+// attachedPictures makes the pictures attached within thumb pixels, each once.
+type attachedPictures struct {
+	src   preview.Sources
+	thumb image.Point
+	made  []attachment
+}
+
+func (m *attachedPictures) of(ctx context.Context, attached []conversation.Attachment) []attachment {
 	out := make([]attachment, 0, len(attached))
 	for _, a := range attached {
-		if i := slices.IndexFunc(m.attached, func(made attachment) bool { return made.id == a.ID }); i >= 0 {
-			out = append(out, m.attached[i])
+		if i := slices.IndexFunc(m.made, func(made attachment) bool { return made.id == a.ID }); i >= 0 {
+			out = append(out, m.made[i])
 			continue
 		}
 		made := attachment{id: a.ID}
@@ -188,7 +194,7 @@ func (m *transcriptMaker) attachments(ctx context.Context, attached []conversati
 		}
 		out = append(out, made)
 	}
-	m.attached = out
+	m.made = out
 	return out
 }
 

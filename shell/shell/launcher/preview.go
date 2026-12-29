@@ -55,7 +55,7 @@ type previewPane struct {
 	facts   *widget.Box
 	rows    []factRow
 	summary *rowSummary
-	chat    *transcript
+	chat    *chatTranscript
 	font    render.Font
 	// level is the slider a row's level shows in, built the first time a
 	// row has one; setLevel applies what it is dragged to.
@@ -127,7 +127,7 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.box.Append(p.image, true)
 	p.box.Append(p.code, true)
 	p.chat = newTranscript(d, px, spawn, copyTo(d.Copy))
-	p.box.Append(p.chat.view.Widget(), true)
+	p.box.Append(p.chat.View.Widget(), true)
 	p.box.Append(p.lines.box, false)
 	p.box.Append(p.facts, false)
 	p.box.Append(p.summary.box, false)
@@ -155,14 +155,14 @@ func (p *previewPane) showFile(path string, sources preview.Sources) {
 // pictures loaded through sources.
 func (p *previewPane) showChat(ctx context.Context, facts []engine.PreviewFact, chat func() conversation.Conversation, sources preview.Sources) {
 	p.show(facts, engine.PreviewContent{}, nil)
-	p.chat.view.Scroll().SetVisible(true)
+	p.chat.View.Scroll().SetVisible(true)
 	p.chat.follow(ctx, sources, chat, func(func()) func() { return func() {} })
 }
 
 // closeChat lets go of the conversation shown.
 func (p *previewPane) closeChat() {
 	p.chat.leave()
-	p.chat.view.Scroll().SetVisible(false)
+	p.chat.View.Scroll().SetVisible(false)
 }
 
 // show binds a row's facts and loaded content: an image, text, or the

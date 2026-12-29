@@ -53,10 +53,10 @@ var chatKeys = func() map[app.Accel]func(*chatDialog) bool {
 		"Down": down, "Control+n": down,
 		"Tab":            always(func(c *chatDialog) { c.movePart(1) }),
 		"Shift+Tab":      always(func(c *chatDialog) { c.movePart(-1) }),
-		"Page_Up":        always(func(c *chatDialog) { c.transcript.view.PageUp() }),
-		"Page_Down":      always(func(c *chatDialog) { c.transcript.view.PageDown() }),
-		"Control+Home":   always(func(c *chatDialog) { c.transcript.view.Home() }),
-		"Control+End":    always(func(c *chatDialog) { c.transcript.view.End() }),
+		"Page_Up":        always(func(c *chatDialog) { c.transcript.View.PageUp() }),
+		"Page_Down":      always(func(c *chatDialog) { c.transcript.View.PageDown() }),
+		"Control+Home":   always(func(c *chatDialog) { c.transcript.View.Home() }),
+		"Control+End":    always(func(c *chatDialog) { c.transcript.View.End() }),
 		"Home":           whileChosen(func(c *chatDialog) { c.chooseItem(0) }),
 		"End":            whileChosen(func(c *chatDialog) { c.chooseItem(len(c.transcript.shown.Items) - 1) }),
 		"Return":         enter,
@@ -99,9 +99,9 @@ func (c *chatDialog) chosen() bool { return c.mark.Section != "" }
 // choose selects what m marks, the zero Mark nothing.
 func (c *chatDialog) choose(m uidoc.Mark) {
 	c.mark = m
-	c.transcript.view.Mark(m)
+	c.transcript.View.Mark(m)
 	if m.Section != "" {
-		c.transcript.view.Reveal(m)
+		c.transcript.View.Reveal(m)
 	}
 	if p := c.p(); p != nil && p.frame.Chat != nil {
 		p.v.setFooter(p)
@@ -131,7 +131,7 @@ func (c *chatDialog) move(dir int) {
 	case next < 0:
 	case next >= n:
 		c.choose(uidoc.Mark{})
-		c.transcript.view.End()
+		c.transcript.View.End()
 	default:
 		c.chooseItem(next)
 	}
@@ -140,14 +140,14 @@ func (c *chatDialog) move(dir int) {
 // scrollWithin scrolls the selected message a step toward its end that
 // lies past the view in dir, and reports whether there was one.
 func (c *chatDialog) scrollWithin(dir int) bool {
-	at, ok := c.transcript.view.Span(c.mark.Section)
+	at, ok := c.transcript.View.Span(c.mark.Section)
 	switch {
 	case !ok:
 		return false
 	case dir > 0 && at.Bottom > at.View:
-		return c.transcript.view.ScrollBy(min(c.step, at.Bottom-at.View))
+		return c.transcript.View.ScrollBy(min(c.step, at.Bottom-at.View))
 	case dir < 0 && at.Top < 0:
-		return c.transcript.view.ScrollBy(max(-c.step, at.Top))
+		return c.transcript.View.ScrollBy(max(-c.step, at.Top))
 	}
 	return false
 }
@@ -156,7 +156,7 @@ func (c *chatDialog) scrollWithin(dir int) bool {
 // selected; from the field, the last message's first with Tab and the
 // last of all with Shift+Tab.
 func (c *chatDialog) movePart(dir int) {
-	parts := c.transcript.view.Document().PartMarks()
+	parts := c.transcript.View.Document().PartMarks()
 	if len(parts) == 0 {
 		return
 	}
@@ -208,7 +208,7 @@ func (c *chatDialog) act(t conversation.Target, action int) { c.p().eng.ActOnCha
 // submit sends what is written, and shows the end of the conversation,
 // where it lands.
 func (c *chatDialog) submit() {
-	c.transcript.view.End()
+	c.transcript.View.End()
 	c.p().eng.Submit(c.field.Text())
 }
 
@@ -228,7 +228,7 @@ func (c *chatDialog) choosePicture() { c.p().eng.ChoosePicture() }
 func (c *chatDialog) menu() { c.p().eng.ShowChatActions(c.target()) }
 
 func (c *chatDialog) menuAt(at widget.Point) {
-	if m := c.transcript.view.SectionAt(at); m.Section != "" {
+	if m := c.transcript.View.SectionAt(at); m.Section != "" {
 		c.choose(m)
 	}
 	c.menu()
@@ -252,7 +252,7 @@ func (c *chatDialog) copy() bool {
 	if _, ok := c.field.SelectedText(); ok {
 		return false
 	}
-	text, ok := c.transcript.view.SelectedText()
+	text, ok := c.transcript.View.SelectedText()
 	if !ok && c.chosen() {
 		text = c.transcript.shown.Copied(c.target())
 	}
@@ -306,7 +306,7 @@ func (c *chatDialog) escape() {
 // the field.
 func (c *chatDialog) hints(hints []launcherview.FooterHint) []launcherview.FooterHint {
 	add := func(key, does string) { hints = append(hints, launcherview.FooterHint{Key: key, Does: does}) }
-	hasParts := len(c.transcript.view.Document().PartMarks()) > 0
+	hasParts := len(c.transcript.View.Document().PartMarks()) > 0
 	if c.chosen() {
 		if _, ok := c.chosenCall(); ok {
 			add("Enter", shelllocale.T("launcher-footer-details"))
