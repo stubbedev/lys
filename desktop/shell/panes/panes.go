@@ -1,6 +1,7 @@
 // Package panes lays a window out as a sidebar, the list of what is chosen in
 // it, and the page of what is chosen in that: side by side, the sidebar over
-// the other two, or one at a time, by the window's width.
+// the other two, or one at a time, by the window's width. A window may do
+// without the list, with the sidebar beside the page or over it.
 package panes
 
 import (
@@ -56,7 +57,12 @@ type Config struct {
 	Text  *i18n.Loader
 	Names Names
 
+	// List is nil for a window without one, which needs nothing else that is of
+	// the list.
 	Side, List, Page *widget.Box
+	// SidebarWidth is what the sidebar opens with at scale 1, 0 for the width
+	// that a list of places has.
+	SidebarWidth int
 	// SideButton and AloneButton show and hide the sidebar and the list by
 	// their keys, and BackButton goes back from the page.
 	SideButton, AloneButton, BackButton *widget.Button
@@ -97,16 +103,18 @@ func New(cfg Config) *Panes {
 	side, list, page := cfg.Side, cfg.List, cfg.Page
 	side.AddClass("sidebar-pane")
 	side.SetSizeRequest(cfg.Px(leastSidebarW), 0)
-	list.SetSizeRequest(cfg.Px(leastListW), 0)
 	floor := widget.NewBox(widget.Column, 0, 0)
 	floor.SetSizeRequest(cfg.Px(leastPageW), 0)
 	floor.Append(page, true)
-	beside := func(end widget.Widget) *widget.Paned {
+	beside := func(end widget.Widget) widget.Widget {
+		if list == nil {
+			return end
+		}
 		return p.divider(list, end, func(r *Remembered) *int { return &r.ListWidth }, listW, cfg.Names.ListWidth)
 	}
 	p.overlay = widget.NewBox(widget.Column, 0, 0)
 	p.overlay.AddClass("sidebar-pane-overlay")
-	p.overlay.SetSizeRequest(cfg.Px(sidebarW), 0)
+	p.overlay.SetSizeRequest(cfg.Px(p.sidebarW()), 0)
 	p.overlay.Append(side, true)
 	p.scrim = widgets.NewScrim("sidebar-pane-scrim", p.CloseSidebar)
 	over := func(under widget.Widget) *widget.Overlay {
@@ -116,11 +124,17 @@ func New(cfg Config) *Panes {
 		o.AppendAligned(p.overlay, widget.AlignStart, widget.AlignFill)
 		return o
 	}
-	p.adaptive = widget.NewAdaptive(p.choose, []widget.Widget{
-		wideLayout:   p.divider(side, beside(floor), func(r *Remembered) *int { return &r.SidebarWidth }, sidebarW, cfg.Names.SidebarWidth),
+	layouts := []widget.Widget{
+		wideLayout:   p.divider(side, beside(floor), func(r *Remembered) *int { return &r.SidebarWidth }, p.sidebarW(), cfg.Names.SidebarWidth),
 		middleLayout: over(beside(floor)),
-		narrowLayout: over(widget.NewBox(widget.Row, 0, 0).Append(list, true).Append(page, true)),
-	}, side, list, page, floor, p.overlay, p.scrim)
+	}
+	shared := []widget.Widget{side, page, floor, p.overlay, p.scrim}
+	if list != nil {
+		list.SetSizeRequest(cfg.Px(leastListW), 0)
+		layouts = append(layouts, over(widget.NewBox(widget.Row, 0, 0).Append(list, true).Append(page, true)))
+		shared = append(shared, list)
+	}
+	p.adaptive = widget.NewAdaptive(p.choose, layouts, shared...)
 	p.adaptive.SetMinimumWidth(cfg.Px(leastListW))
 	p.show(wideLayout)
 	return p
@@ -129,16 +143,29 @@ func New(cfg Config) *Panes {
 // Root is the panes as they are laid out.
 func (p *Panes) Root() widget.Widget { return p.adaptive }
 
+func (p *Panes) sidebarW() int { return cmp.Or(p.cfg.SidebarWidth, sidebarW) }
+
+// rooms are the least widths at scale 1 of the layouts, the roomiest first,
+// and the layout that there is always room for.
+func (p *Panes) rooms() (rooms []room, always layout) {
+	if p.cfg.List == nil {
+		return []room{{wideLayout, p.sidebarW() + leastPageW}}, middleLayout
+	}
+	return []room{{wideLayout, p.sidebarW() + listW + leastPageW}, {middleLayout, leastListW + leastPageW}}, narrowLayout
+}
+
+type room struct {
+	layout layout
+	need   int
+}
+
 func (p *Panes) showing() layout { return layout(p.adaptive.Showing()) }
 
 // choose lays width out: a layout roomier than the one there is asks for more
 // than it needs, so that a width near where that changes keeps what it has.
 func (p *Panes) choose(showing, width int) int {
-	l := narrowLayout
-	for _, may := range []struct {
-		layout layout
-		need   int
-	}{{wideLayout, sidebarW + listW + leastPageW}, {middleLayout, leastListW + leastPageW}} {
+	rooms, l := p.rooms()
+	for _, may := range rooms {
 		need := p.cfg.Px(may.need)
 		if may.layout < layout(showing) {
 			need += p.cfg.Space(tokens.SpaceXL)
@@ -166,6 +193,9 @@ func (p *Panes) SidebarShows() bool {
 
 // ListShows reports the list on show.
 func (p *Panes) ListShows() bool {
+	if p.cfg.List == nil {
+		return false
+	}
 	if p.showing() == narrowLayout {
 		return p.turned == List
 	}
@@ -179,14 +209,17 @@ func (p *Panes) show(l layout) {
 	cfg, r, narrow := p.cfg, p.cfg.Remembered(), l == narrowLayout
 	list := r.List == PaneShown
 	cfg.Side.SetVisible(l != wideLayout || list && r.Sidebar == PaneShown)
-	cfg.List.SetVisible(narrow && p.turned == List || !narrow && list)
 	cfg.Page.SetVisible(!narrow || p.turned == Page)
-	cfg.BackButton.SetVisible(narrow)
-	cfg.AloneButton.SetVisible(!narrow)
 	p.overlay.SetVisible(p.overlaid)
 	p.scrim.SetVisible(p.overlaid)
-	cfg.Narrowed(narrow)
 	p.name(cfg.SideButton, cfg.SideKeys, p.overlaid || l == wideLayout && r.Sidebar == PaneShown, cfg.Names.SidebarHide, cfg.Names.SidebarShow)
+	if cfg.List == nil {
+		return
+	}
+	cfg.List.SetVisible(narrow && p.turned == List || !narrow && list)
+	cfg.BackButton.SetVisible(narrow)
+	cfg.AloneButton.SetVisible(!narrow)
+	cfg.Narrowed(narrow)
 	p.name(cfg.AloneButton, cfg.AloneKeys, list, cfg.Names.ListHide, cfg.Names.ListShow)
 }
 
@@ -241,9 +274,16 @@ func (p *Panes) ToggleSidebar(focused widget.Widget) {
 	p.leave(focused)
 }
 
+// ShowSidebar brings the sidebar into sight.
+func (p *Panes) ShowSidebar() {
+	if !p.SidebarShows() {
+		p.ToggleSidebar(nil)
+	}
+}
+
 // ToggleList leaves the page alone in the window, or not.
 func (p *Panes) ToggleList(focused widget.Widget) {
-	if p.showing() == narrowLayout {
+	if p.cfg.List == nil || p.showing() == narrowLayout {
 		return
 	}
 	p.overlaid = false
@@ -254,7 +294,7 @@ func (p *Panes) ToggleList(focused widget.Widget) {
 
 // ShowList brings the list into sight.
 func (p *Panes) ShowList() {
-	if p.ListShows() {
+	if p.cfg.List == nil || p.ListShows() {
 		return
 	}
 	if p.showing() == narrowLayout {
@@ -292,7 +332,9 @@ func (p *Panes) CloseSidebar() {
 // Cycle moves the keyboard from the sidebar to the list, to the page unless it
 // is vacant, and round.
 func (p *Panes) Cycle(focused widget.Widget, vacant bool) {
-	in := func(pane *widget.Box) bool { return focused != nil && widget.DescendsFrom(focused, pane) }
+	in := func(pane *widget.Box) bool {
+		return focused != nil && pane != nil && widget.DescendsFrom(focused, pane)
+	}
 	switch {
 	case in(p.cfg.List) && !vacant && p.PageShows():
 		p.cfg.FocusPage()

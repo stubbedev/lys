@@ -3,6 +3,7 @@
 package places
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -15,17 +16,25 @@ import (
 
 // Row is a place of the key K.
 type Row[K comparable] struct {
-	Key   K
+	Key K
+	// Icon stands before the Title, none for "".
 	Icon  string
 	Title string
+	// Quiet is a row that is no place, but does something about them.
+	Quiet bool
 	// Heading stands over the first of the rows next to each other that have it.
 	Heading string
 	// Depth is how deep in others the place is.
 	Depth int
-	// Count is what a badge says, "" for none, and Said the same in words.
+	// Count is what a badge says, "" for none, and Said what is read out after
+	// the Title.
 	Count, Said string
+	// Class is how the badge looks, "" for no more than a count.
+	Class string
 	// Mark is an icon at the end, "" for none, and Why what it says.
 	Mark, Why string
+	// Edits has Config.Edit stand in the row.
+	Edits bool
 }
 
 // Config is what Places are made of.
@@ -39,6 +48,8 @@ type Config[K comparable] struct {
 	// Head is what stands over the rows of a heading, made of the line that has
 	// its words and the key of the first of them; nil for the line alone.
 	Head func(first K, line *widget.Box) widget.Widget
+	// Edit is what the place is written anew with, where a row Edits.
+	Edit func(K) widget.Widget
 	// Menu is what can be done about the place chosen.
 	Menu func(at widget.Widget) []widget.MenuItem
 	// Takes is the type a place takes of what is dragged, "" for nothing, and
@@ -167,6 +178,17 @@ func (s *Places[K]) Mark(k K) bool {
 	return true
 }
 
+// Unmark shows that none of the places is chosen, for a list that may have
+// none.
+func (s *Places[K]) Unmark() {
+	s.telling = true
+	defer func() { s.telling = false }()
+	s.List.UnselectAll()
+}
+
+// Rows are the places as they are listed.
+func (s *Places[K]) Rows() []Row[K] { return s.rows }
+
 // Chosen is where the place that is chosen shows, false for none.
 func (s *Places[K]) Chosen() (widget.Boundser, bool) {
 	at := s.List.RowAt(s.List.Selected())
@@ -179,15 +201,24 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 	line.AddClass("place")
 	pad := cfg.Space(tokens.SpaceXS)
 	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: cfg.Space(tokens.SpaceSM) + r.Depth*cfg.Space(tokens.SpaceMD), Right: cfg.Space(tokens.SpaceSM)})
-	line.AppendAligned(cfg.Icon(r.Icon), false, widget.AlignCenter)
+	if r.Edits {
+		line.AppendAligned(cfg.Edit(r.Key), true, widget.AlignCenter)
+		return line
+	}
+	if r.Icon != "" {
+		line.AppendAligned(cfg.Icon(r.Icon), false, widget.AlignCenter)
+	}
 	name := widget.NewLabel(cfg.Face(styling.Body), r.Title, 0)
+	name.SetClass(css.DimLabel, r.Quiet)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	line.AppendAligned(name, true, widget.AlignCenter)
 	said := r.Title
 	if r.Count != "" {
 		count := widget.NewLabel(cfg.Face(styling.Caption), r.Count, 0)
-		count.AddClass(css.Caption, css.DimLabel, css.Numeric)
+		count.AddClass(css.Caption, cmp.Or(r.Class, css.DimLabel), css.Numeric)
 		line.AppendAligned(count, false, widget.AlignCenter)
+	}
+	if r.Said != "" {
 		said += ", " + r.Said
 	}
 	if r.Mark != "" {

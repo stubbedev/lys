@@ -100,6 +100,41 @@ func TestThePanesAreRememberedAndLeftByTheKeyboard(t *testing.T) {
 	}
 }
 
+func TestAWindowWithoutAListHasTheSidebarBesideThePageOrOverIt(t *testing.T) {
+	w := newWindow(t, Remembered{})
+	cfg := w.cfg
+	cfg.List, cfg.AloneButton, cfg.BackButton, cfg.FocusList, cfg.Narrowed = nil, nil, nil, nil, nil
+	cfg.Side, cfg.Page = widget.NewBox(widget.Column, 0, 0).Append(button(), false), widget.NewBox(widget.Column, 0, 0)
+	cfg.SidebarWidth = 280
+	w.Panes = New(cfg)
+	w.lay(640)
+	w.shows("wide", true, false, true)
+	w.lay(630)
+	w.shows("narrow", false, false, true)
+	w.lay(645)
+	w.shows("hardly wider", false, false, true)
+	w.ShowSidebar()
+	w.shows("with the sidebar over it", true, false, true)
+	if w.focused != "side" {
+		t.Errorf("the keyboard is on %q", w.focused)
+	}
+	w.ToggleList(nil)
+	w.ShowList()
+	w.Back()
+	w.shows("asked for a list", true, false, true)
+	w.CloseSidebar()
+	w.shows("without it", false, false, true)
+	if w.focused != "page" {
+		t.Errorf("the keyboard is on %q", w.focused)
+	}
+	if w.Cycle(w.cfg.Page, false); w.focused != "page" {
+		t.Errorf("from the page alone it goes to the %s", w.focused)
+	}
+	w.lay(900)
+	w.ToggleSidebar(nil)
+	w.shows("hidden", false, false, true)
+}
+
 func TestTheKeyboardGoesRound(t *testing.T) {
 	w := newWindow(t, Remembered{})
 	w.lay(1000)

@@ -106,3 +106,31 @@ func TestAPlaceThatSaysSomethingElseLeavesTheOthersBe(t *testing.T) {
 		t.Errorf("row %d is chosen after it, want that of work", at)
 	}
 }
+
+func TestAPlaceIsWrittenAnewInItsRow(t *testing.T) {
+	edited := ""
+	s := New(Config[string]{
+		Font: treetest.Font(t), Scale: 1, Name: "Places",
+		Show: func(k string) { t.Errorf("%s is shown", k) }, Activate: func() {},
+		Edit: func(k string) widget.Widget {
+			edited = k
+			return widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "entry", 0)
+		},
+		Menu:  func(widget.Widget) []widget.MenuItem { return nil },
+		Takes: func(string, []string) string { return "" },
+	})
+	s.List.SetSelectionMode(widget.SelectionSingle)
+	rows := []Row[string]{{Key: "a", Title: "One", Count: "Works", Class: "works", Said: "at work"}, {Key: "b", Title: "Two"}}
+	s.Become(rows)
+	s.Mark("a")
+	rows = slices.Clone(rows)
+	rows[0].Edits = true
+	s.Become(rows)
+	if got := treetest.Labels(s.Root); edited != "a" || !slices.Equal(got, []string{"entry", "Two"}) {
+		t.Errorf("%q is written, the rows are %q", edited, got)
+	}
+	s.Unmark()
+	if _, chosen := s.Chosen(); chosen {
+		t.Error("one is still chosen")
+	}
+}
