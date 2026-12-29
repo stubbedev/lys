@@ -815,6 +815,25 @@ func TestTheTimeAtAPoint(t *testing.T) {
 	}
 }
 
+func TestAZoomLeavesTheSizeTheGridAsksFor(t *testing.T) {
+	s, g, _ := newGridStage(t, &diary{}, 1)
+	s.frame()
+	want := g.Measure(Column, -1)
+	for name, zoom := range map[string]func(){
+		"by hand": func() { g.SetHourHeight(timeGridHourMax) }, "to the hours of a day": func() { g.ShowHours(7, 19) },
+	} {
+		zoom()
+		s.frame()
+		if g.HourHeight() == timeGridHour {
+			t.Errorf("%s: the grid did not zoom", name)
+		}
+		g.InvalidateLayout()
+		if got := g.Measure(Column, -1); got != want {
+			t.Errorf("%s: the grid asks for %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestTheHoursAskedForFillTheView(t *testing.T) {
 	s, g, _ := newGridStage(t, &diary{}, 1)
 	for _, tc := range []struct{ from, to, first, last int }{{7, 19, 7, 19}, {0, 24, 0, 24}, {22, 40, 21, 24}} {

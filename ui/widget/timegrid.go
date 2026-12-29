@@ -442,8 +442,11 @@ func (g *TimeGrid) revealSpan(span clockSpan) {
 func (g *TimeGrid) dayH() int { return g.offsetOf(dayMinutes) }
 
 // offsetOf is how far down the day minute stands.
-func (g *TimeGrid) offsetOf(minute int) int {
-	return int(float64(lengths().PxF(g.hour)*float64(minute))/hourMinutes + 0.5)
+func (g *TimeGrid) offsetOf(minute int) int { return minutesHigh(g.hour, minute) }
+
+// minutesHigh is how high minutes are where an hour is hour high at scale 1.
+func minutesHigh(hour float64, minutes int) int {
+	return int(float64(lengths().PxF(hour)*float64(minutes))/hourMinutes + 0.5)
 }
 
 // minuteAt is the time of day at y in the tree's coordinates, not
@@ -495,7 +498,8 @@ func (g *TimeGrid) laneHeight(h int) int {
 }
 
 // Measure implements Widget: a day needs a narrow column, and the hours
-// a view of some of them, as they scroll.
+// a view of some of them, as they scroll. It is the same at every zoom, which
+// Arrange may change.
 func (g *TimeGrid) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := g.measureHit(axis, forSize); ok {
 		return sz
@@ -506,7 +510,7 @@ func (g *TimeGrid) Measure(axis Axis, forSize int) Sizes {
 			return Sizes{Min: g.gutter + g.days*atScale(timeGridColMin)/2, Nat: g.gutter + g.days*2*atScale(timeGridColMin)}
 		}
 		least := atScale(timeGridHead) + g.laneRow()
-		return Sizes{Min: least + g.offsetOf(2*hourMinutes), Nat: least + g.offsetOf(9*hourMinutes)}
+		return Sizes{Min: least + minutesHigh(timeGridHour, 2*hourMinutes), Nat: least + minutesHigh(timeGridHour, 9*hourMinutes)}
 	}))
 }
 
