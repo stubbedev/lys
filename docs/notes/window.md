@@ -13,8 +13,10 @@ tables and the rest, or write Markdown and it takes shape as you go. Select text
 the bar to make it bold or a link.
 
 - **Pictures:** paste or drop one, and its file is kept beside the note.
-- **Files:** drop one to link to it.
-- **Links:** **Ctrl+K** on a word. A link to another note opens it.
+- **Files:** drop one to link to it. A link opens only files in the notes folder, and
+  no programs; for any other you are offered to see it in Files.
+- **Links:** **Ctrl+K** on a word. After you paste one, **Tab** puts the title of the
+  page in place of the address; the page is not asked for it before.
 - **Tags:** write `#tag` anywhere.
 - **Templates:** **Ctrl+Shift+N** begins a note as a meeting note or as one of your
   templates. **More → Save as Template** makes one, in the folder `Templates`. `{date}`
@@ -22,6 +24,18 @@ the bar to make it bold or a link.
 
 When the same line was changed by another program meanwhile, both are kept: the
 window goes on with a note of its own.
+
+## Link notes
+
+Type `[[` and a word of the other note, and choose it. **Ctrl** and a press on the link
+opens the note. Under a note are those that link to it.
+
+- **Written by hand:** `[[Groceries]]` is a link to the note of that title or file
+  name. If there is none, opening it begins one.
+- **From anywhere else:** **Copy Link**, **Ctrl+Shift+L**, copies the address of a note,
+  such as `lys:note/work/plan.md`. Programs of the desktop open it in Notes.
+- **Moved notes:** a link still finds a note that went to another folder, by the name of
+  its file.
 
 ## A quick note over anything
 

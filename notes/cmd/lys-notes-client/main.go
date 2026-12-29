@@ -10,6 +10,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
+	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/notes/internal/client"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
@@ -19,7 +21,8 @@ const usage = `Read and write notes
 Usage: lys-notes-client [OPTIONS] [NOTE]
 
 Arguments:
-  [NOTE]  A note to open, by its path in the folder of the notes
+  [NOTE]  A note to open, by its path in the folder of the notes or its
+          lys:note/ link
 
 Options:
       --new      Begin a note
@@ -41,7 +44,11 @@ func run(args []string, stdout, stderr io.Writer, show func(client.Start) error)
 	if status, done := cmd.Parse(args); done {
 		return status
 	}
-	start := client.Start{Wait: *service, New: *begin, Small: *small, Note: notesapi.ID(cmd.Flags.Arg(0))}
+	note, err := noteOf(cmd.Flags.Arg(0))
+	if err != nil {
+		return cmd.Misuse(err)
+	}
+	start := client.Start{Wait: *service, New: *begin, Small: *small, Note: note}
 	if cmd.Flags.NArg() > 1 {
 		return cmd.Misuse(fmt.Errorf("unexpected argument %q", cmd.Flags.Arg(1)))
 	}
@@ -55,4 +62,19 @@ func run(args []string, stdout, stderr io.Writer, show func(client.Start) error)
 		return cmd.Misuse(errors.New("one note or one option at a time"))
 	}
 	return cmd.Report(show(start))
+}
+
+// noteOf is the note an argument names, "" for none.
+func noteOf(arg string) (notesapi.ID, error) {
+	if _, linked := urischeme.Cut(arg, urischeme.Lys); !linked {
+		return notesapi.ID(arg), nil
+	}
+	a, err := link.Parse(arg)
+	if err != nil {
+		return "", err
+	}
+	if a.Kind != link.Note {
+		return "", fmt.Errorf("%q links to no note", arg)
+	}
+	return notesapi.ID(a.ID), nil
 }

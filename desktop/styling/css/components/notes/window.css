@@ -61,6 +61,14 @@ window.notes-small {
   padding: var(--space-sm);
 }
 
+.note-links {
+  padding: var(--space-md) var(--space-lg);
+}
+
+.notes-small .note-links {
+  padding: var(--space-sm);
+}
+
 .note-dropping {
   background-color: var(--accent-subtle);
 }

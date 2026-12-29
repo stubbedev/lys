@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -27,8 +28,7 @@ const callTimeout = 30 * time.Second
 // Service is what the window asks (notesapi.Client).
 type Service interface {
 	editing.Notes
-	List(ctx context.Context, v notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, error)
-	Search(ctx context.Context, words string, limit uint32) ([]notesapi.Entry, error)
+	Linked(ctx context.Context, to notesapi.Link) ([]notesapi.Entry, error)
 	Folders(ctx context.Context) ([]notesapi.Folder, error)
 	Tags(ctx context.Context) ([]notesapi.Tag, error)
 	Entry(ctx context.Context, id notesapi.ID) (notesapi.Entry, error)
@@ -52,6 +52,10 @@ type Host interface {
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	Popover(cfg app.PopoverConfig) (dismiss func(), err error)
 	OpenURI(uri string)
+	// ShowInFiles shows a file in the file manager.
+	ShowInFiles(path string)
+	// Copy puts content on the clipboard.
+	Copy(content transfer.Content) error
 	// Small shows a note in a small window of its own.
 	Small(id notesapi.ID)
 }
@@ -69,8 +73,10 @@ type Config struct {
 	Now    func() time.Time
 	// ReadFile reads the pictures that the list shows.
 	ReadFile func(path string) ([]byte, error)
-	Log      *log.Logger
-	Memory   remember.Memory[Remembered]
+	// IsProgram reports a file that runs or starts something as it is opened.
+	IsProgram func(path string) (bool, error)
+	Log       *log.Logger
+	Memory    remember.Memory[Remembered]
 }
 
 func (cfg Config) now() time.Time { return cfg.Now().In(cfg.Zone) }

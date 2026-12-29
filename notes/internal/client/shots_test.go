@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -37,6 +38,7 @@ var goldens = windowtest.Goldens{
 	"alone-light-1120": true, "wide-light-1120": true, "find-dark-1120": true, "folder-light-100": true,
 	"slash-dark-100": true, "slash-light-125": true, "slash-dark-200": true,
 	"bar-light-100": true, "bar-dark-125": true, "bar-light-200": true,
+	"links-light-1120": true, "links-light-420": true, "notes-light-125": true, "notes-dark-200": true, "title-light-100": true,
 	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
 }
 
@@ -175,6 +177,27 @@ func TestALargePictureFillsTheText(t *testing.T) {
 	win.Shot(goldens, fmt.Sprintf("wide-%s-%d", looks[1].name, windowWidth))
 }
 
+// The notes that link to one are under its text, however many there are.
+func TestWhatLinksToANoteLaysOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	inGerman(t)
+	hs := newHarness(t, func(s *served) {
+		s.written(t, "plan.md", "# Release\n\nAfter the [walk](coast.md), see [[Bread]].\n", time.Hour)
+		s.written(t, "coast.md", "# Walk along the coast\n\nBack in time for the [release](plan.md).\n", 2*time.Hour)
+		s.written(t, "bread.md", "# Bread\n\nFor the [[release]].\n", 3*time.Hour)
+		s.written(t, "work/meeting.md", "# Everything that was said at the meeting in March about the release\n\n[[Release]]\n", 4*time.Hour)
+		s.written(t, "tea.md", "# Tea\n\nOnce the [[release]] is out.\n", 5*time.Hour)
+	}, setup{style: looks[1].style})
+	for _, w := range []int{windowWidth, 420} {
+		win := hs.Frames(hs.c.Root(), w, 700)
+		hs.Do(func() { hs.c.Open("plan.md") })
+		win.Draw()
+		win.Within("links", hs.c.Root())
+		win.Shot(goldens, fmt.Sprintf("links-%s-%d", looks[1].name, w))
+	}
+	hs.Named("a note that others link to", hs.c.page.root)
+}
+
 func TestAnEmptyWindowLaysOut(t *testing.T) {
 	treetest.BundledIcons(t)
 	for _, l := range looks {
@@ -238,6 +261,20 @@ func TestWhatOpensOverANoteLaysOut(t *testing.T) {
 					widget.ArrangeOwn(hs.c.Root(), render.Rect{W: hs.c.cfg.Px(windowWidth), H: hs.c.cfg.Px(windowHeight)})
 					r.Type('/')
 				}))
+				typing := func(text string) widget.Widget {
+					return over(func(e *widget.BlockEditor) {
+						r := &widget.Router{Root: hs.c.Root()}
+						if err := r.SetFocus(e); err != nil {
+							t.Fatal(err)
+						}
+						e.SetCaret(len(e.Text()))
+						for _, c := range text {
+							r.Type(c)
+						}
+					})
+				}
+				shot("notes", typing(" [["))
+				shot("title", over(func(e *widget.BlockEditor) { e.PasteContent(transfer.TextMimes()[0], []byte(soupPage)) }))
 				hs.Do(func() { hs.c.page.more.OnClick() })
 				var menu widget.Widget
 				hs.Run(func() {

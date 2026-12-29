@@ -6,7 +6,7 @@ it over D-Bus, through the `notes/notesapi` package, and read no note file thems
 | File | What it is |
 | --- | --- |
 | `$XDG_DATA_HOME/lys-shell/notes` | The notes; `--folder` names another folder |
-| `$XDG_CACHE_HOME/lys-notes/index.db` | Titles, words, tags and folders. Delete it at any time: it is made again from the files |
+| `$XDG_CACHE_HOME/lys-notes/index.db` | Titles, words, tags, links and folders. Delete it at any time: it is made again from the files |
 | `$XDG_DATA_HOME/lys-notes/versions.db` | What the notes held before they were changed |
 
 ## The files are the truth
@@ -26,6 +26,17 @@ unusual Markdown, front matter, line ends, and bytes that are not UTF-8.
 A folder is made in one that is there. Refused, each with its own error, are a name that
 is taken, one that starts with a dot, one that is too long for the disk, and one that no
 folder can have (empty, `..`, or not UTF-8). A folder cannot be moved into itself.
+
+## Links
+
+A link between notes is plain Markdown, the path from the one to the other:
+`[Plan](../work/plan.md)`. `[[Plan]]` and `[Plan](lys:note/work/plan.md)` work too. Where
+no note is at that path, a link means the notes whose file name or title it has, in
+capitals or not. Moving a note changes no other file.
+
+`lys:note/` and the path is the address for other programs. Its media type is
+`x-scheme-handler/lys+note`, which the window's desktop file declares: other apps
+of lys can so open links to things of their own.
 
 ## Two edits at once
 
@@ -49,7 +60,7 @@ in the folder, such as `work/plan.md`.
 
 | Methods | |
 | --- | --- |
-| `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read` | reading |
+| `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read`, `Linked`, `LinksTo` | reading |
 | `Create`, `Write`, `Pin`, `Move`, `Delete` | changing them |
 | `CreateFolder`, `RenameFolder`, `DeleteFolder` | changing the folders; a folder is named by its path, such as `work/2026` |
 | `Versions`, `VersionText` | what a note once held |

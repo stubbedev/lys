@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -19,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
@@ -338,6 +340,7 @@ func TestATemplateIsFilledWithTheTime(t *testing.T) {
 func TestLinksLeadOn(t *testing.T) {
 	hs := newHarness(t, three(t), setup{})
 	hs.notes.written(t, "work/links.md", "[a](plan.md)\n", time.Minute)
+	hs.notes.file(t, "work/report.pdf", 0o600)
 	for _, c := range []struct {
 		to     string
 		opened string
@@ -347,8 +350,16 @@ func TestLinksLeadOn(t *testing.T) {
 		{to: "report.pdf", opened: urischeme.File + hs.notes.Dir + "/work/report.pdf"},
 		{to: "plan.md", id: "work/plan.md"},
 		{to: "../bread.md", id: "bread.md"},
+		{to: "lys:note/tea.md", id: "tea.md"},
+		{to: "lys:note/gone/tea.md", id: "tea.md"},
+		{to: "lys:event/1", opened: "lys:event/1"},
+		{to: "[[PLAN]]", id: "work/plan.md"},
+		{to: "[[bread]]", id: "bread.md"},
 	} {
 		l, err := richtext.LinkTo(c.to)
+		if name, named := strings.CutPrefix(c.to, "[["); named {
+			l, err = richtext.NoteLink(strings.TrimSuffix(name, "]]"))
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -363,6 +374,151 @@ func TestLinksLeadOn(t *testing.T) {
 		}
 		if got := strings.Join(hs.Opened, " "); got != c.opened || hs.c.page.id() != want {
 			t.Errorf("%s opens %q and shows %q", c.to, got, hs.c.page.id())
+		}
+	}
+}
+
+func TestALinkStartsNothing(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.notes.file(t, "run.pdf", 0o700)
+	hs.notes.file(t, "Free Money.desktop", 0o600)
+	hs.notes.file(t, "fine.pdf", 0o600)
+	outside := filepath.Join(t.TempDir(), "secret.pdf")
+	if err := os.WriteFile(outside, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{"away.pdf": outside, "near.pdf": "fine.pdf", "folder": filepath.Dir(outside)} {
+		if err := os.Symlink(to, filepath.Join(hs.notes.Dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for to, want := range map[string]struct{ says, opens string }{
+		"file:///etc/passwd":       {says: "notes-link-refused"},
+		"FILE:/etc/passwd":         {says: "notes-link-refused"},
+		"javascript:alert(1)":      {says: "notes-link-refused"},
+		"smb://server/share/a.exe": {says: "notes-link-refused"},
+		"steam://run/1":            {says: "notes-link-refused"},
+		"x-app:start":              {says: "notes-link-refused"},
+		useraccount.PasswdPath:     {says: "notes-link-refused"},
+		"//server/share":           {says: "notes-link-refused"},
+		"../../etc/passwd":         {says: "notes-link-refused"},
+		"%2e%2e/%2e%2e/etc/passwd": {says: "notes-link-refused"},
+		"run.pdf":                  {says: "notes-file-program"},
+		"Free%20Money.desktop":     {says: "notes-file-program"},
+		"away.pdf":                 {says: "notes-file-outside"},
+		"folder/secret.pdf":        {says: "notes-file-outside"},
+		"gone.pdf":                 {says: "notes-file-gone"},
+		"near.pdf":                 {opens: urischeme.File + hs.notes.Dir + "/fine.pdf"},
+		"work":                     {opens: urischeme.File + hs.notes.Dir + "/work"},
+		"example.org/a:b":          {says: "notes-link-refused"},
+		"https://example.org/a?b":  {opens: "https://example.org/a?b"},
+		"mailto:ana@example.org":   {opens: "mailto:ana@example.org"},
+	} {
+		l, err := richtext.LinkTo(to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs.Do(func() { hs.Opened, hs.Offers, hs.inFiles = nil, nil, nil })
+		hs.Do(func() { hs.c.follow(l, "tea.md") })
+		if got := strings.Join(hs.Opened, " "); got != want.opens {
+			t.Errorf("%s opens %q, want %q", to, got, want.opens)
+		}
+		if want.says == "" {
+			if len(hs.Offers) != 0 {
+				t.Errorf("%s says %q", to, hs.Offers[0].Text)
+			}
+			continue
+		}
+		said := hs.Said()
+		if said.Text != locale.T().Get(want.says) {
+			t.Errorf("%s says %q, want %s", to, said.Text, want.says)
+		}
+		if there := want.says == "notes-file-program" || want.says == "notes-file-outside"; there != (said.Do != nil) {
+			t.Errorf("%s: it offers to show the file: %t", to, !there)
+		} else if there {
+			hs.Do(said.Do)
+			if len(hs.inFiles) != 1 || filepath.Dir(hs.inFiles[0]) != filepath.Join(hs.notes.Dir, filepath.Dir(to)) {
+				t.Errorf("%s shows %q", to, hs.inFiles)
+			}
+		}
+	}
+}
+
+func TestALinkToNoNoteOrToMoreThanOne(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.notes.written(t, "plan.md", "# Other\n\nplan\n", time.Minute)
+	follow := func(l richtext.Link, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs.Do(func() { hs.c.follow(l, "tea.md") })
+	}
+	follow(richtext.NoteLink("PLAN"))
+	hs.lists("Plan", "Other")
+	follow(richtext.LinkTo("lys:note/none.md"))
+	if got := hs.Said(); got.Text != locale.T().Get("notes-gone-elsewhere") {
+		t.Errorf("a link to a note that is gone says %q", got.Text)
+	}
+	follow(richtext.NoteLink("New idea"))
+	hs.shows("# New idea\n\n")
+	if _, there := hs.notes.Text("New idea.md"); there {
+		t.Error("a note that nobody wrote in is made")
+	}
+}
+
+func TestThePageOfAPastedLinkIsAskedForItsTitleOnlyWhenThatIsWanted(t *testing.T) {
+	const other = "https://example.org/none"
+	hs := newHarness(t, func(s *served) { s.written(t, "tea.md", "Tea\n", time.Hour) }, setup{})
+	hs.lay(windowWidth, windowHeight)
+	text := hs.c.page.note.Text
+	paste := func(address string) {
+		t.Helper()
+		hs.Do(func() {
+			r := &widget.Router{Root: hs.c.Root()}
+			if err := r.SetFocus(text); err != nil {
+				t.Fatal(err)
+			}
+			text.SetCaret(len(text.Text()))
+			text.Insert(" ")
+			text.PasteContent(transfer.TextMimes()[0], []byte(address))
+		})
+	}
+	tab := func() { hs.Do(func() { text.TrapTab(widget.FocusForward) }) }
+	paste(soupPage)
+	if len(hs.pages) != 0 || len(hs.surface.Shown) != 1 {
+		t.Fatalf("pasting asks %q and opens %d lists", hs.pages, len(hs.surface.Shown))
+	}
+	tab()
+	hs.shows("Tea [Leek soup](" + soupPage + ")\n")
+	paste(other)
+	tab()
+	hs.shows("Tea [Leek soup](" + soupPage + ") " + other + "\n")
+	hs.Named("a note whose page tells no title", hs.c.page.root)
+	if want := []string{soupPage, other}; !slices.Equal(hs.pages, want) {
+		t.Errorf("it asked %q, want %q", hs.pages, want)
+	}
+	said := false
+	hs.Run(func() {
+		treetest.Walk(hs.c.page.root, func(w widget.Widget) {
+			if l, ok := w.(*widget.Label); ok && l.Visible() && l.Text() == locale.T().Get("notes-no-page-title") {
+				said = true
+			}
+		})
+	})
+	if !said {
+		t.Error("it does not say that there is no title")
+	}
+}
+
+func TestTheLinkOfANotePastesWithItsTitle(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.Do(func() { hs.c.Open("work/plan.md") })
+	hs.Do(hs.c.list.mark)
+	hs.Do(hs.c.copyLink)
+	for mime, want := range map[string]string{mediatype.Markdown: "[Plan](lys:note/work/plan.md)\n", transfer.TextMimes()[0]: "lys:note/work/plan.md"} {
+		if got, err := hs.Copied.Bytes(mime); err != nil || string(got) != want {
+			t.Errorf("as %s it is %q, %v, want %q", mime, got, err, want)
 		}
 	}
 }

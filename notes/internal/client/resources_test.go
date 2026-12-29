@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
 
@@ -28,7 +29,7 @@ func resource(t *testing.T, name string) *desktopentry.KeyFile {
 func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	kf := resource(t, notesapi.AppID+".desktop")
 	for group, keys := range map[string]map[string]string{
-		desktopentry.DesktopGroup:   {"StartupWMClass": notesapi.AppID, "Icon": notesapi.ClientProgram, "Exec": notesapi.ClientProgram, "Type": "Application"},
+		desktopentry.DesktopGroup:   {"StartupWMClass": notesapi.AppID, "Icon": notesapi.ClientProgram, "Exec": notesapi.ClientProgram + " %u", "Type": "Application"},
 		"Desktop Action new-note":   {"Exec": notesapi.ClientProgram + " " + appcli.NewArg},
 		"Desktop Action quick-note": {"Exec": notesapi.ClientProgram + " " + SmallArg},
 	} {
@@ -37,6 +38,9 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 				t.Errorf("[%s] %s=%q, want %q", group, key, got, want)
 			}
 		}
+	}
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.NoteLink}) {
+		t.Errorf("MimeType= lists %v", got)
 	}
 	if got := kf.List(desktopentry.DesktopGroup, "Actions"); !slices.Equal(got, []string{"new-note", "quick-note"}) {
 		t.Errorf("Actions= lists %v", got)

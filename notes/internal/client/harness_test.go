@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/pagetitle"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -80,6 +82,14 @@ func (s *served) written(t *testing.T, id notesapi.ID, text string, ago time.Dur
 	}
 }
 
+// file puts a file that is no note there.
+func (s *served) file(t *testing.T, name string, perm os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(s.Dir, name), []byte("%PDF-"), perm); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // harness is the client in a window over a real service.
 type harness struct {
 	*windowtest.Host
@@ -91,9 +101,27 @@ type harness struct {
 	logged  *logtest.Log
 	// small are the notes that were shown in a window of their own.
 	small []notesapi.ID
+	// pages are those of the web that were asked for their title.
+	pages []string
+	// inFiles are the files that were shown in the file manager.
+	inFiles []string
 }
 
+func (hs *harness) ShowInFiles(path string) { hs.inFiles = append(hs.inFiles, path) }
+
 func (hs *harness) Small(id notesapi.ID) { hs.small = append(hs.small, id) }
+
+// pageTitle tells the title of a page there is one of.
+func (hs *harness) pageTitle(_ context.Context, address string) (string, error) {
+	hs.Run(func() { hs.pages = append(hs.pages, address) })
+	if address == soupPage {
+		return "Leek soup", nil
+	}
+	return "", pagetitle.ErrNone
+}
+
+// soupPage is the one page of the web that has a title.
+const soupPage = "https://example.org/soup"
 
 // signals has the client follow the notes as the service's signals do.
 type signals struct{ hs *harness }
@@ -135,10 +163,10 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	}
 	look, clock, logger := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}, func() time.Time { return now }, log.New(hs.logged, "", 0)
 	hs.Run(func() {
-		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, Log: logger})
+		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, Log: logger, Memory: memory,
+			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, IsProgram: mime.Load(nil).IsProgram, Log: logger, Memory: memory,
 		})
 	})
 	hs.surface = hs.Surface(hs.c.Root())

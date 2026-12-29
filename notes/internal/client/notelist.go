@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/notes/internal/client/editing"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -402,10 +403,7 @@ func (l *noteList) drag(rows []int) *widget.DragContent {
 
 func (l *noteList) row(e notesapi.Entry) widget.Widget {
 	cfg := l.c.cfg
-	name := e.Title
-	if name == "" {
-		name = locale.T().Get("notes-untitled")
-	}
+	name := editing.Called(e.Title)
 	when := shelllocale.Desktop().Recent(time.Unix(0, e.Modified).In(cfg.Zone), cfg.now())
 	title := widget.NewLabel(cfg.Face(styling.Body), name, 0)
 	title.SetEllipsize(widget.EllipsizeEnd)

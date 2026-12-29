@@ -13,6 +13,7 @@ ld-folder-symbolic
 ld-heading-1-symbolic
 ld-heading-2-symbolic
 ld-heading-3-symbolic
+ld-link-symbolic
 ld-list-checks-symbolic
 ld-list-ordered-symbolic
 ld-list-symbolic

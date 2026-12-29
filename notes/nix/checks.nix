@@ -54,7 +54,7 @@
       grep -qxF 'SystemdService=lys-notes-client.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.NotesClient1.service
       grep -qxF 'ExecStart=${pkg}/bin/lys-notes-client --service' ${pkg}/lib/systemd/user/lys-notes-client.service
       if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-notes-client.service; then echo 'lys-notes-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
-      grep -qxF 'Exec=lys-notes-client' ${pkg}/share/applications/dev.stubbe.lys.notes.desktop
+      grep -qxF 'Exec=lys-notes-client %u' ${pkg}/share/applications/dev.stubbe.lys.notes.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-notes-client.svg
       touch $out
     '';

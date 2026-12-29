@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -41,6 +42,8 @@ type Host struct {
 	Popovers []*app.PopoverConfig
 	// Opened are the addresses that were.
 	Opened []string
+	// Copied is what is on the clipboard.
+	Copied transfer.Content
 
 	t     *testing.T
 	sheet *widget.Stylesheet
@@ -176,6 +179,12 @@ func (h *Host) style(content widget.Widget) {
 
 // OpenURI opens an address.
 func (h *Host) OpenURI(uri string) { h.Opened = append(h.Opened, uri) }
+
+// Copy keeps content as Copied.
+func (h *Host) Copy(content transfer.Content) error {
+	h.Copied = content
+	return nil
+}
 
 // Run runs fn as the loop does.
 func (*Host) Run(fn func()) {

@@ -194,7 +194,7 @@ func (p *page) Follow(l richtext.Link, from notesapi.ID) { p.c.follow(l, from) }
 
 // moreGroups are the actions of the note's menu.
 var moreGroups = [][]action{
-	{smallAction, moveAction, replaceAction},
+	{smallAction, moveAction, copyLinkAction, replaceAction},
 	{templateAction, saveTemplateAction},
 	{deleteAction},
 	{newFolderAction, helpAction},

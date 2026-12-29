@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
@@ -20,6 +22,8 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/pagetitle"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/notes/internal/client/clientbus"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
@@ -32,6 +36,8 @@ import (
 const (
 	fontPx     = 14
 	busTimeout = 5 * time.Second
+	// pageTimeout is how long a page of the web may take to tell its title.
+	pageTimeout = 10 * time.Second
 	// flushTimeout bounds how long the end of the program waits for the notes to
 	// be saved.
 	flushTimeout = 5 * time.Second
@@ -94,7 +100,8 @@ func Run(start Start) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
-	apps := opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
+	types := mime.Load(xdg.OS.DataSearchPath())
+	apps := opener.NewIndex(xdg.OS, types)
 	defer apps.Close()
 	started, err := apptheme.Start(notesapi.ClientProgram, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
@@ -119,7 +126,7 @@ func Run(start Start) error {
 		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
 	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
-	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, Log: log.Default()})
+	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Log: log.Default()})
 	w.small = NewSmallWindows(SmallConfig{
 		Desk:  desk,
 		Open:  func(cfg app.WindowConfig) (Window, error) { return w.open(cfg) },
@@ -127,8 +134,8 @@ func Run(start Start) error {
 		Follow: w.follow,
 	})
 	w.cfg = Config{
-		Metrics: look, Host: windowHost{Host: w.host, w: w}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
-		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, Log: log.Default(), Memory: remember.In[Remembered](state),
+		Metrics: look, Host: windowHost{Host: w.host, w: w, conn: conn}, Service: service, Desk: desk, Sheet: theme.Sheet, KeySym: application.KeySym,
+		Zone: time.Local, Now: time.Now, ReadFile: os.ReadFile, IsProgram: types.IsProgram, Log: log.Default(), Memory: remember.In[Remembered](state),
 	}
 	w.release = application.Hold()
 	defer application.QuitOnSignal()()
@@ -153,6 +160,13 @@ func Run(start Start) error {
 	return errors.Join(app.Ended(application.Run()), w.close())
 }
 
+// pageTitle asks a page of the web for its title.
+func pageTitle(ctx context.Context, address string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
+	defer cancel()
+	return pagetitle.Of(ctx, http.DefaultClient, address)
+}
+
 // window is the application's one window, opened when first asked for, and the
 // small ones beside it.
 type window struct {
@@ -169,7 +183,19 @@ type window struct {
 // windowHost is the window's Host, which opens the small windows too.
 type windowHost struct {
 	*apphost.Host
-	w *window
+	w    *window
+	conn *dbus.Conn
+}
+
+// ShowInFiles implements Host.
+func (h windowHost) ShowInFiles(path string) {
+	h.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), busTimeout)
+		defer cancel()
+		if err := filemanager.ShowItems(ctx, h.conn, []string{path}, ""); err != nil {
+			log.Printf("notes: %v", err)
+		}
+	})
 }
 
 // Small implements Host.
@@ -191,7 +217,7 @@ func (w *window) start(s Start, token string) error {
 	case s.New:
 		return w.show(token, func(c *Client) { c.Write("") })
 	case s.Note != "":
-		return w.show(token, func(c *Client) { c.Open(s.Note) })
+		return w.show(token, func(c *Client) { c.goTo(notesapi.LinkTo(s.Note), "") })
 	default:
 		return w.show(token, func(*Client) {})
 	}

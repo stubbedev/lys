@@ -38,12 +38,17 @@ func retry() backoff.Exponential {
 	return backoff.Exponential{Initial: time.Second, Max: time.Minute}
 }
 
-// pictureNotKept is said until the next edit, whatever is saved meanwhile.
 const pictureNotKept = "notes-picture-not-kept"
+
+// untilEdited are said until the next edit, whatever is saved meanwhile.
+var untilEdited = []string{pictureNotKept, titleNotFound}
 
 // Notes reads and changes the notes (notesapi.Client).
 type Notes interface {
 	Home(ctx context.Context) (string, error)
+	List(ctx context.Context, v notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, error)
+	Search(ctx context.Context, words string, limit uint32) ([]notesapi.Entry, error)
+	LinksTo(ctx context.Context, id notesapi.ID, limit uint32) ([]notesapi.Entry, error)
 	Read(ctx context.Context, id notesapi.ID) ([]byte, error)
 	Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error)
 	Write(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error)
@@ -69,7 +74,9 @@ type Config struct {
 	Now      func() time.Time
 	// ReadFile reads a picture that a note shows or that was dropped on one.
 	ReadFile func(path string) ([]byte, error)
-	Log      *log.Logger
+	// PageTitle asks a page of the web for its title.
+	PageTitle func(ctx context.Context, address string) (string, error)
+	Log       *log.Logger
 }
 
 // Desk has the notes that are open, any of them more than once. Its methods run
@@ -108,7 +115,8 @@ type Note struct {
 	// under it.
 	Root *widget.Box
 
-	desk *Desk
+	desk  *Desk
+	links links
 	// id is "" until there is something to save of a note begun in folder.
 	id     notesapi.ID
 	folder string
@@ -197,19 +205,22 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.SetMarkdown(true)
 	n.Text.SetWords(widgets.BlockWord)
 	n.Text.SetIcons(d.cfg.BlockIcon)
-	n.Text.SetCompletions(n.Text.SlashCompletion())
+	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes})
 	n.Text.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
 	n.Text.SetAccessibleName(locale.T().Get("notes-text"))
 	n.Text.AddClass("note-text")
 	n.Text.OnPictureShown = n.showPicture
 	n.Text.OnPastePicture = n.pastePicture
+	n.Text.OnPasteLink = n.offerTitle
 	n.Text.OnOpenLink = func(l richtext.Link) { n.place.Follow(l, n.id) }
 	n.Text.SetDocument(richtext.ReadMarkdown(string(text)))
 	n.Text.OnChanged = n.changed
 	n.Link = widgets.NewLinkRow(d.cfg.Metrics, n.Text, n.focus)
 	n.Text.OnAskLink = n.Link.Ask
 	n.Find = newFindBar(d.cfg.Metrics, n.Text, n.focus)
-	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth), n.Text))
+	n.links = n.newLinks()
+	written := widget.NewBox(widget.Column, 0, 0).Append(n.Text, true).Append(n.links.root, false)
+	scroll := widget.NewScroll(widget.NewClamp(d.cfg.Px(lineWidth), written))
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
 	n.status = widget.NewLabel(d.cfg.Face(styling.Caption), "", 0)
 	n.status.AddClass(css.Caption, css.Error, "note-status")
@@ -224,6 +235,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Root.Append(pane, true)
 	n.Root.Append(n.status, false)
 	d.open = append(d.open, n)
+	n.readLinks()
 	return n
 }
 
@@ -232,12 +244,7 @@ type dropPane struct {
 	widgets.FileDrop
 }
 
-func titleOf(text []byte) string {
-	if t := digest.Of(text).Title; t != "" {
-		return t
-	}
-	return locale.T().Get("notes-untitled")
-}
+func titleOf(text []byte) string { return Called(digest.Of(text).Title) }
 
 func (n *Note) focus(w widget.Widget) {
 	if err := n.place.Focus(w); err != nil {
@@ -270,6 +277,7 @@ func (d *Desk) Changed(e notesapi.NotesEvent) {
 		if slices.Contains(e.Notes, n.id) {
 			n.reread()
 		}
+		n.readLinks()
 	}
 }
 
@@ -277,6 +285,7 @@ func (d *Desk) Changed(e notesapi.NotesEvent) {
 func (d *Desk) Reread() {
 	for _, n := range d.open {
 		n.reread()
+		n.readLinks()
 	}
 }
 
@@ -349,7 +358,7 @@ func (n *Note) changed() {
 		n.leave()
 		return
 	}
-	if n.said == pictureNotKept {
+	if slices.Contains(untilEdited, n.said) {
 		n.say("")
 	}
 	n.saveAfter(SaveDelay)
@@ -456,7 +465,7 @@ func (n *Note) flush(ctx context.Context) error {
 
 // written goes on from what became of the edit to text.
 func (n *Note) written(text []byte, w notesapi.Written) {
-	if n.said != pictureNotKept {
+	if !slices.Contains(untilEdited, n.said) {
 		n.say("")
 	}
 	renamed := n.id != w.ID

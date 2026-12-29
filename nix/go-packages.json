@@ -6514,6 +6514,7 @@
       "desktop/spawn",
       "lib/fileuri",
       "lib/i18n",
+      "lib/link",
       "lib/xdg"
     ],
     "external": [
@@ -8347,6 +8348,7 @@
       "lib/xkb",
       "ui/anim",
       "ui/app",
+      "ui/transfer",
       "ui/widget"
     ],
     "external": [
@@ -11465,6 +11467,20 @@
       "testing"
     ]
   },
+  "lib/link": {
+    "imports": [
+      "lib/urischeme"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "net/url",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/livedb": {
     "external": [
       "errors",
@@ -12804,6 +12820,26 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/pagetitle": {
+    "imports": [
+      "lib/mediatype"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "golang.org/x/net/html/charset",
+      "io",
+      "net/http",
+      "strings"
+    ],
+    "testExternal": [
+      "net/http/httptest",
       "testing"
     ]
   },
@@ -18462,6 +18498,8 @@
     "imports": [
       "desktop/appcli",
       "desktop/gcpolicy",
+      "lib/link",
+      "lib/urischeme",
       "notes/internal/client",
       "notes/notesapi"
     ],
@@ -18483,6 +18521,8 @@
   "notes/digest": {
     "imports": [
       "lib/frontmatter",
+      "lib/link",
+      "notes/notesapi",
       "ui/widget/richtext"
     ],
     "external": [
@@ -18608,6 +18648,7 @@
     "imports": [
       "desktop/appcli",
       "desktop/config",
+      "desktop/filemanager",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
       "desktop/mime",
@@ -18627,11 +18668,17 @@
       "desktop/tokens",
       "lib/dbusx",
       "lib/evdev",
+      "lib/link",
       "lib/lru",
+      "lib/mediatype",
+      "lib/pagetitle",
       "lib/render",
+      "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/wmipc",
       "lib/xdg",
       "lib/xkb",
+      "notes/digest",
       "notes/internal/client/clientbus",
       "notes/internal/client/editing",
       "notes/internal/client/locale",
@@ -18649,7 +18696,9 @@
       "errors",
       "fmt",
       "image",
+      "io/fs",
       "log",
+      "net/http",
       "os",
       "path",
       "path/filepath",
@@ -18663,10 +18712,9 @@
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
+      "desktop/useraccount",
       "lib/logtest",
-      "lib/mediatype",
       "lib/testhome",
-      "lib/urischeme",
       "notes/notestest"
     ],
     "testExternal": [
@@ -18709,6 +18757,7 @@
       "desktop/tokens",
       "lib/backoff",
       "lib/diff",
+      "lib/link",
       "lib/mediatype",
       "lib/nametime",
       "lib/render",
@@ -18731,7 +18780,8 @@
       "path/filepath",
       "slices",
       "strings",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/logtest",
@@ -18760,6 +18810,7 @@
   "notes/notesapi": {
     "imports": [
       "lib/dbusx",
+      "lib/link",
       "lib/logutil",
       "lib/shellbus",
       "lib/third_party/godbus"
@@ -18772,6 +18823,9 @@
       "path/filepath",
       "slices",
       "strings"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "notes/notesbus": {

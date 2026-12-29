@@ -65,6 +65,7 @@ var (
 	smallAction        = action{Name: "notes-small-window", Icon: symbolic.ExternalLink, Keys: []keymap.Chord{keymap.CtrlShift('o')}, Do: on((*Client).small), Applies: picking}
 	pinAction          = action{Name: "notes-pin", Icon: symbolic.Pin, Keys: pinKeys, Do: on((*Client).togglePin), Applies: picking}
 	moveAction         = action{Name: "notes-move", Icon: symbolic.FolderOpen, Keys: []keymap.Chord{keymap.Ctrl('m')}, Do: on((*Client).chooseFolder), Applies: picking}
+	copyLinkAction     = action{Name: "notes-copy-link", Icon: symbolic.Link, Keys: []keymap.Chord{keymap.CtrlShift('l')}, Do: on((*Client).copyLink), Applies: picking}
 	deleteAction       = action{Name: "notes-delete", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).delete), Applies: noteHere}
 	undoAction         = action{Name: "notes-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
 	redoAction         = action{Name: "notes-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
@@ -93,7 +94,7 @@ var smallKeys = keymap.Map[*editing.Note]{{Name: "notes-keys-find", Actions: []k
 }}}
 
 var keySections = keymap.Map[*Client]{
-	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, smallAction, deleteAction, undoAction, redoAction}},
+	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, smallAction, deleteAction, undoAction, redoAction}},
 	{Name: "notes-keys-find", Actions: []action{searchAction, findAction, replaceAction}},
 	{Name: "notes-keys-folders", Actions: []action{newFolderAction, renameFolderAction, deleteFolderAction}},
 	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, helpAction}},

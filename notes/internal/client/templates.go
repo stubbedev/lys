@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/notes/internal/client/editing"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/ui/widget"
@@ -60,11 +61,7 @@ func (c *Client) chooseTemplate(focused widget.Widget) {
 			if i == 0 {
 				items = append(items, widget.MenuSeparator())
 			}
-			title := e.Title
-			if title == "" {
-				title = locale.T().Get("notes-untitled")
-			}
-			items = append(items, widget.MenuItem{Label: title, OnClick: func() { c.writeFrom(e.ID) }})
+			items = append(items, widget.MenuItem{Label: editing.Called(e.Title), OnClick: func() { c.writeFrom(e.ID) }})
 		}
 		c.menuAt(c.page.anchor(), items)
 	})
