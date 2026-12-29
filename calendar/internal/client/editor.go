@@ -87,6 +87,7 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e.slot = c.book.when(d.event.Start, d.event.End)
 
 	e.name("calendar-new-event", d.event.Summary, e.titled)
+	e.addProblem(d.was.Key)
 	e.addInvitation()
 	e.when = newWhenField(c, x, func() {
 		e.chosen = true

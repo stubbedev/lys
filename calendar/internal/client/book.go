@@ -344,7 +344,7 @@ func (b *book) occurrence(o calendarapi.Occurrence) *item {
 	cal, _ := b.c.calendar(o.Calendar)
 	return newItem(occurrence{o}, widget.Event{
 		ID: occurrenceID(o.Key), When: b.when(o.Start, o.End), Title: o.Summary, Detail: detail,
-		Color: b.color(o.Color), State: eventState(o), Fixed: cal.ReadOnly,
+		Color: b.color(o.Color), State: eventState(o), Fixed: cal.ReadOnly, Alert: b.c.problems.saidOf(o.Key),
 	})
 }
 
@@ -372,7 +372,7 @@ func (b *book) task(t calendarapi.Task) (*item, bool) {
 	list, _ := b.c.calendar(t.List)
 	return newItem(task{t}, widget.Event{
 		ID: taskID(t.Key), When: when, Title: t.Todo.Summary, Color: b.color(list.Look.Color),
-		Todo: todoState(t), Fixed: t.ReadOnly || list.ReadOnly,
+		Todo: todoState(t), Fixed: t.ReadOnly || list.ReadOnly, Alert: b.c.problems.saidOf(t.Key),
 	}), true
 }
 

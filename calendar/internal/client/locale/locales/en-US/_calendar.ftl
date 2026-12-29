@@ -77,6 +77,22 @@ calendar-offline-waiting =
         [one] Offline. { $count } change is sent once you are connected.
        *[other] Offline. { $count } changes are sent once you are connected.
     }
+calendar-problems =
+    { $count ->
+        [one] 1 change needs a look
+       *[other] { $count } changes need a look
+    }
+calendar-problems-show = Show
+calendar-problem-refused = The server did not accept this change.
+calendar-problem-not-deleted = The server did not delete this.
+calendar-problem-unsent = The message about this could not be sent.
+calendar-problem-copied = This was changed in two places. You now have both.
+calendar-problem-revived = This was deleted elsewhere after you changed it. It is back.
+calendar-problem-restored = This was changed elsewhere after you deleted it. It is back.
+calendar-problem-drop = Undo My Change
+calendar-problem-do-not-send = Do Not Send
+calendar-problem-seen = OK
+calendar-problem-dropped = Your change was undone
 calendar-sync-failed = Could not sync the calendars
 calendar-change-failed = Could not save the change
 calendar-undo-changed = It has been changed since and cannot be undone
@@ -197,6 +213,7 @@ calendar-server-tells-organizer = The calendar’s server tells the organizer th
 calendar-no-calendar = There is no calendar to add to
 calendar-read-only = This calendar cannot be changed
 calendar-read-event-failed = Could not read the event
+calendar-read-todo-failed = Could not read the todo
 calendar-event-added = Event added
 calendar-event-changed = Event changed
 calendar-event-moved = Event moved

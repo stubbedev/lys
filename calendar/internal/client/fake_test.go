@@ -25,10 +25,11 @@ type diary struct {
 	calendars []calendarapi.Calendar
 	events    []calendarapi.Details
 	todos     []calendarapi.Task
+	problems  []calendarapi.Problem
 }
 
 func (d diary) clone() diary {
-	return diary{calendars: slices.Clone(d.calendars), events: slices.Clone(d.events), todos: slices.Clone(d.todos)}
+	return diary{calendars: slices.Clone(d.calendars), events: slices.Clone(d.events), todos: slices.Clone(d.todos), problems: slices.Clone(d.problems)}
 }
 
 // fakeCalendar is lys-calendar with everything in memory.
@@ -98,6 +99,46 @@ func (f *fakeCalendar) Undo(_ context.Context, t calendarapi.Token) (calendarapi
 	delete(f.undos, t)
 	f.diary = was
 	return back, nil
+}
+
+func (f *fakeCalendar) Problems(context.Context) ([]calendarapi.Problem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.problems), f.call("Problems")
+}
+
+// settled takes a problem away, and gives it.
+func (f *fakeCalendar) settled(id int64) (was calendarapi.Problem) {
+	f.problems = slices.DeleteFunc(f.problems, func(p calendarapi.Problem) bool {
+		if p.ID == id {
+			was = p
+		}
+		return p.ID == id
+	})
+	return was
+}
+
+func (f *fakeCalendar) Settle(_ context.Context, id int64) (calendarapi.Token, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Settle", id); err != nil {
+		return "", err
+	}
+	undo := f.before()
+	if f.settled(id).Kind != calendarapi.Refused {
+		return "", nil
+	}
+	return undo, nil
+}
+
+func (f *fakeCalendar) Retry(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Retry", id); err != nil {
+		return err
+	}
+	f.settled(id)
+	return nil
 }
 
 func (f *fakeCalendar) Accounts(context.Context) ([]accountsapi.Account, error) {

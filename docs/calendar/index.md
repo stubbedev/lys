@@ -97,6 +97,19 @@ alarm.
 A reminder that came due while the machine slept or was off is shown when it is
 back, together with the others in one notification.
 
+## Changes that did not go through
+
+A server can refuse a change. The event or todo is then marked, and a line below the
+calendar says how many need a look. **Show** lists them with what the server said:
+try one again, or undo your change to have what the server has. The same line says
+when a message to guests could not be sent, and when something was changed both here
+and elsewhere.
+
+```sh
+lysctl calendar problems
+lysctl calendar settle "Weekly review" retry
+```
+
 ## Invitations
 
 ```sh

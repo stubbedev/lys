@@ -90,6 +90,7 @@ type Client struct {
 	sheetForm  fields
 	sheetLeft  bool
 	status     *status
+	problems   *problems
 	history    undone.History[calendarapi.Token]
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
@@ -120,6 +121,7 @@ func New(cfg Config) *Client {
 	c.history = undone.History[calendarapi.Token]{Toast: cfg.Host.Toast, Undo: c.undo}
 	c.book = newBook(c)
 	c.status = newStatus(c)
+	c.problems = &problems{c: c}
 	c.bar = newToolbar(c)
 	c.views = newViews(c)
 	c.side = newSidebar(c)
@@ -171,6 +173,7 @@ func (c *Client) failed(what string, err error, again func()) {
 type opening struct {
 	calendars []calendarapi.Calendar
 	accounts  []accountsapi.Account
+	problems  []calendarapi.Problem
 	// unnamed is why the accounts could not be read, which costs their names
 	// alone.
 	unnamed error
@@ -188,8 +191,12 @@ func (c *Client) readCalendars() {
 		if err != nil {
 			return opening{}, err
 		}
+		problems, err := c.cfg.Service.Problems(ctx)
+		if err != nil {
+			return opening{}, err
+		}
 		accounts, err := c.cfg.Accounts.Accounts(ctx)
-		return opening{calendars: calendars, accounts: accounts, unnamed: err}, nil
+		return opening{calendars: calendars, accounts: accounts, problems: problems, unnamed: err}, nil
 	}, func(o opening, err error) {
 		c.unavailable = err
 		if err != nil {
@@ -203,7 +210,7 @@ func (c *Client) readCalendars() {
 		}
 		c.opened, c.calendars, c.accounts = true, o.calendars, o.accounts
 		c.side.refresh()
-		c.status.refresh()
+		c.problems.show(o.problems)
 		c.book.changed()
 		waiting := c.waiting
 		c.waiting = nil

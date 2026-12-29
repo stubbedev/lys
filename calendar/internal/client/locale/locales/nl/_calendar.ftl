@@ -77,6 +77,22 @@ calendar-offline-waiting =
         [one] Offline. { $count } wijziging wordt verzonden zodra er verbinding is.
        *[other] Offline. { $count } wijzigingen worden verzonden zodra er verbinding is.
     }
+calendar-problems =
+    { $count ->
+        [one] 1 wijziging vraagt je aandacht
+       *[other] { $count } wijzigingen vragen je aandacht
+    }
+calendar-problems-show = Tonen
+calendar-problem-refused = De server heeft deze wijziging niet geaccepteerd.
+calendar-problem-not-deleted = De server heeft dit niet verwijderd.
+calendar-problem-unsent = Het bericht hierover kon niet worden verzonden.
+calendar-problem-copied = Dit is op twee plaatsen gewijzigd. Je hebt nu beide.
+calendar-problem-revived = Dit is elders verwijderd nadat je het had gewijzigd. Het is terug.
+calendar-problem-restored = Dit is elders gewijzigd nadat je het had verwijderd. Het is terug.
+calendar-problem-drop = Mijn wijziging ongedaan maken
+calendar-problem-do-not-send = Niet verzenden
+calendar-problem-seen = OK
+calendar-problem-dropped = Je wijziging is ongedaan gemaakt
 calendar-sync-failed = Kon de agenda’s niet synchroniseren
 calendar-change-failed = Kon de wijziging niet opslaan
 calendar-undo-changed = Het is sindsdien gewijzigd en kan niet ongedaan worden gemaakt
@@ -197,6 +213,7 @@ calendar-server-tells-organizer = De server van de agenda laat de organisator we
 calendar-no-calendar = Er is geen agenda om aan toe te voegen
 calendar-read-only = Deze agenda kan niet worden gewijzigd
 calendar-read-event-failed = Kon de afspraak niet lezen
+calendar-read-todo-failed = Kon de taak niet lezen
 calendar-event-added = Afspraak toegevoegd
 calendar-event-changed = Afspraak gewijzigd
 calendar-event-moved = Afspraak verplaatst

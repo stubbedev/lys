@@ -319,7 +319,7 @@ func TestTheStatusLineSaysOnlyWhatIsWrong(t *testing.T) {
 		t.Errorf("says %q, want %q", says(), want)
 	}
 	f.refuse("Occurrences", nil)
-	hs.do(func() { hs.c.status.again.OnClick() })
+	hs.do(func() { hs.c.status.button.OnClick() })
 	if !strings.HasPrefix(says(), "Offline") {
 		t.Errorf("once it was read it says %q", says())
 	}

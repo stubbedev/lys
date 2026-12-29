@@ -28,6 +28,7 @@ type Events interface {
 
 // Todos is what the views show and change of todos.
 type Todos interface {
+	Todos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
 	TodosWithin(ctx context.Context, from, to time.Time) ([]calendarapi.Task, error)
 	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
 	DoneTodos(ctx context.Context, list calendarapi.CalendarID, before calendarapi.Task, limit uint32) ([]calendarapi.Task, error)
@@ -57,6 +58,13 @@ type Exchange interface {
 	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
 }
 
+// Problems is what the window asks of changes that did not go through.
+type Problems interface {
+	Problems(ctx context.Context) ([]calendarapi.Problem, error)
+	Settle(ctx context.Context, id int64) (calendarapi.Token, error)
+	Retry(ctx context.Context, id int64) error
+}
+
 // History takes changes back.
 type History interface {
 	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
@@ -69,6 +77,7 @@ type Service interface {
 	Todos
 	Invitations
 	Exchange
+	Problems
 	History
 }
 

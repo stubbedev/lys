@@ -36,6 +36,15 @@ window.calendar-client {
   color: var(--status-error);
 }
 
+.calendar-problem {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.calendar-problem-name {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .calendar-status {
   border-top: 1px solid var(--border-subtle);
 }

@@ -113,6 +113,10 @@ func TestThePopoversLayOut(t *testing.T) {
 					v := hs.finder(t)
 					hs.do(func() { v.input.SetText("re") })
 				}},
+				{"problems", func() {
+					hs.changed(func() { f.problems = troubled(t).problems[:2] })
+					hs.problems(t)
+				}},
 				{"asked", func() { hs.do(func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board meeting"), dropPlace{}) }) }},
 			} {
 				c.open()
@@ -182,6 +186,25 @@ func TestTheQuestionsLayOut(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// Something that did not go through is seen in every view, wide and narrow.
+func TestWhatDidNotGoThroughIsMarked(t *testing.T) {
+	treetest.BundledIcons(t)
+	for _, l := range contrasted() {
+		for _, w := range []int{windowWidth, 420} {
+			hs := newHarnessWith(t, troubled(t), setup{style: l.style}).start()
+			win := newFrames(t, hs, w, windowHeight)
+			for _, kind := range []viewKind{weekView, monthView, agendaView, todosView} {
+				hs.do(func() { hs.c.views.open(kind) })
+				if kind == todosView {
+					hs.do(func() { hs.c.showTodos(todoFilter{scope: todosAll}) })
+				}
+				win.draw(t)
+				win.shot(t, fmt.Sprintf("problems-%s-%s-%d", viewNames[kind], l.name, w))
+			}
+		}
 	}
 }
 

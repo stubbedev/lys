@@ -63,6 +63,7 @@ func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
 		e.keep()
 	}
 	e.name("calendar-todo-new", d.todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
+	e.addProblem(d.was.Key)
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
 	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.todo.Rule = rule })
 	rule.show(d.todo.Rule)

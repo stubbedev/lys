@@ -58,6 +58,19 @@ func (c *Client) details(k calendarapi.Key, message string, then func(calendarap
 	})
 }
 
+// todo reads the todo of k.
+func (c *Client) todo(k calendarapi.Key, then func(calendarapi.Task)) {
+	ask(c, func(ctx context.Context) (calendarapi.Task, error) {
+		return one(c.cfg.Service.Todos(ctx, []calendarapi.Key{k}))
+	}, func(t calendarapi.Task, err error) {
+		if err != nil {
+			c.failed(locale.T().Get("calendar-read-todo-failed"), err, func() { c.todo(k, then) })
+			return
+		}
+		then(t)
+	})
+}
+
 // compose begins an event at when, its title in focus.
 func (c *Client) compose(when widget.EventWhen) { c.composeAs(seed{when: when}) }
 

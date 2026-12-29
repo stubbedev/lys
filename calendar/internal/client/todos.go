@@ -559,7 +559,7 @@ func (v *todos) row(r todoRow) widget.Widget {
 	if len(about) > 0 {
 		more := widget.NewLabel(cfg.Face(styling.Caption), strings.Join(about, " · "), 0)
 		more.AddClass(css.Caption, css.DimLabel, css.Numeric)
-		more.SetClass("late", v.late(t))
+		more.SetClass("late", v.late(t) || v.c.problems.saidOf(t.Key) != "")
 		more.SetEllipsize(widget.EllipsizeEnd)
 		text.Append(more, false)
 	}
@@ -583,6 +583,9 @@ func (v *todos) about(r todoRow) []string {
 		said.Start, said.Due = calendarapi.Moment{}, calendarapi.Moment{}
 	}
 	out := v.c.sayTodo(said)
+	if wrong := v.c.problems.saidOf(t.Key); wrong != "" {
+		out = append([]string{wrong}, out...)
+	}
 	if at := planned(t.Todo); sameDay && at.Kind != calendarapi.Day {
 		out = append([]string{v.c.names.clockTime(at.In(v.c.cfg.Zone))}, out...)
 	}

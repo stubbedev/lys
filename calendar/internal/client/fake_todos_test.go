@@ -31,6 +31,15 @@ func (f *fakeCalendar) DoneTodos(_ context.Context, id calendarapi.CalendarID, _
 	return f.list(id, true), f.call("DoneTodos", id)
 }
 
+func (f *fakeCalendar) Todos(_ context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Todos"); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(f.todos), func(t calendarapi.Task) bool { return !slices.Contains(keys, t.Key) }), nil
+}
+
 func (f *fakeCalendar) task(k calendarapi.Key) (int, error) {
 	at := slices.IndexFunc(f.todos, func(t calendarapi.Task) bool { return t.Key == k })
 	if at < 0 {

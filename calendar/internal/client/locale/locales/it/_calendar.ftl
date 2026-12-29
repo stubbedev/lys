@@ -77,6 +77,22 @@ calendar-offline-waiting =
         [one] Non in linea. { $count } modifica sarà inviata al ritorno della connessione.
        *[other] Non in linea. { $count } modifiche saranno inviate al ritorno della connessione.
     }
+calendar-problems =
+    { $count ->
+        [one] 1 modifica richiede attenzione
+       *[other] { $count } modifiche richiedono attenzione
+    }
+calendar-problems-show = Mostra
+calendar-problem-refused = Il server non ha accettato questa modifica.
+calendar-problem-not-deleted = Il server non lo ha eliminato.
+calendar-problem-unsent = Non è stato possibile inviare il messaggio.
+calendar-problem-copied = È stato modificato in due posti. Ora ci sono entrambi.
+calendar-problem-revived = È stato eliminato altrove dopo la tua modifica. È tornato.
+calendar-problem-restored = È stato modificato altrove dopo che lo hai eliminato. È tornato.
+calendar-problem-drop = Annulla la mia modifica
+calendar-problem-do-not-send = Non inviare
+calendar-problem-seen = OK
+calendar-problem-dropped = La tua modifica è stata annullata
 calendar-sync-failed = Impossibile sincronizzare i calendari
 calendar-change-failed = Impossibile salvare la modifica
 calendar-undo-changed = È stato modificato nel frattempo e non si può annullare
@@ -197,6 +213,7 @@ calendar-server-tells-organizer = Il server del calendario avvisa l’organizzat
 calendar-no-calendar = Non c’è un calendario a cui aggiungere
 calendar-read-only = Questo calendario non può essere modificato
 calendar-read-event-failed = Impossibile leggere l’evento
+calendar-read-todo-failed = Impossibile leggere l’attività
 calendar-event-added = Evento aggiunto
 calendar-event-changed = Evento modificato
 calendar-event-moved = Evento spostato
