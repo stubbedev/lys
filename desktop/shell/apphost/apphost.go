@@ -152,6 +152,16 @@ func (h *Host) ChooseFiles(title string, chose func(paths []string)) {
 	}
 }
 
+// SaveFile asks where to write a file, beginning with name.
+func (h *Host) SaveFile(title, name string, chose func(path string)) {
+	if err := h.App.SaveFileDialog(h.Win, app.SaveDialogConfig{Title: title, StartName: name, OnSave: chose}); err != nil {
+		log.Printf("choose where to save %s: %v", name, err)
+	}
+}
+
+// Print prints job; done is told how that went.
+func (h *Host) Print(job app.PrintJob, done func(error)) { h.App.Print(h.Win, job, done) }
+
 // CloseWindow closes the window.
 func (h *Host) CloseWindow() { h.Win.Close() }
 

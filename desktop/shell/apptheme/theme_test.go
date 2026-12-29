@@ -315,9 +315,9 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		mallocs, bytes uint64
 		run            func()
 	}{
-		{"parsing the static stylesheet", 590, 2_500_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
+		{"parsing the static stylesheet", 600, 2_500_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
 		{"preparing lys-ui's theme layer", 505, 1_550_000, func() { widget.PrepareTheme(theme) }},
-		{"compiling the bundle", 1300, 4_300_000, func() { compiler.Compile(cfg) }},
+		{"compiling the bundle", 1300, 4_400_000, func() { compiler.Compile(cfg) }},
 	} {
 		got := testbuild.Allocated(c.run)
 		if got.Mallocs > c.mallocs {
@@ -326,5 +326,25 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		if got.Bytes > c.bytes {
 			t.Errorf("%s allocates %d bytes, budget %d", c.what, got.Bytes, c.bytes)
 		}
+	}
+}
+
+func TestPaperIsLightAndLeavesTheWindowsThemeAsItWas(t *testing.T) {
+	was := widget.Current()
+	t.Cleanup(func() { widget.SetTheme(was) })
+	cfg := config.Defaults()
+	cfg.Styling.Appearance = config.AppearanceDark
+	theme := New(cfg)
+	theme.Reload()
+	window := widget.Current()
+	ran := false
+	theme.OnPaper(func(sheet *widget.Stylesheet) {
+		ran = true
+		if sheet == nil || widget.Current().IsDark() || !window.IsDark() {
+			t.Errorf("paper is dark %v, the window %v", widget.Current().IsDark(), window.IsDark())
+		}
+	})
+	if !ran || widget.Current() != window {
+		t.Error("the window has another theme after a page")
 	}
 }

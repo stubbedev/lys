@@ -53,7 +53,9 @@ type Theme struct {
 	userStamp string
 	// loaded is the bundle Sheet holds; a reload to the same text leaves
 	// every root's style alone.
-	loaded  string
+	loaded string
+	// widgets is the bundle lys-ui's theme is of.
+	widgets CompiledBundle
 	install func(*widget.ParsedStylesheet)
 	parse   func(string) *widget.ParsedStylesheet
 	// ready is the bundle Precompile made ahead of SetConfig.
@@ -97,7 +99,7 @@ func NewWithUserStyles(cfg *config.Config, dir string) *Theme {
 	t.Sheet = widget.NewStylesheet("", Priority)
 	t.install = t.Sheet.LoadParsed
 	t.install(b.parsed)
-	installWidgetTheme(b)
+	t.installWidgets(b)
 	t.userStamp = userStylesStamp(dir)
 	return t
 }
@@ -151,7 +153,29 @@ func (t *Theme) Apply(b CompiledBundle) {
 	}
 	t.loaded = b.css
 	t.install(b.parsed)
+	t.installWidgets(b)
+}
+
+func (t *Theme) installWidgets(b CompiledBundle) {
+	t.widgets = b
 	installWidgetTheme(b)
+}
+
+// OnPaper runs paint, on the loop, with lys-ui's theme and a stylesheet as a
+// printed page has them: the light scheme of high contrast at scale 1, whatever the
+// desktop's is.
+func (t *Theme) OnPaper(paint func(sheet *widget.Stylesheet)) {
+	cfg := config.Defaults()
+	cfg.Styling.Appearance, cfg.Styling.HighContrast = config.AppearanceLight, true
+	paper := &Theme{cfg: cfg, parse: widget.ParseStylesheet}
+	b := paper.Compile(cfg)
+	sheet := widget.NewStylesheet("", Priority)
+	scope := widget.NewBox(widget.Row, 0, 0)
+	scope.AttachStylesheet(sheet)
+	sheet.LoadParsed(b.parsed)
+	installWidgetTheme(b)
+	defer installWidgetTheme(t.widgets)
+	paint(sheet)
 }
 
 // Reload recompiles the bundle into the attached stylesheet and
