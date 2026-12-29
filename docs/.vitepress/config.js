@@ -281,6 +281,12 @@ const sections = [
     blurb: 'the people you write to and call',
     sidebar: [
       {
+        text: 'Use it',
+        items: [
+          { text: 'Find and change contacts', link: '/window' },
+        ],
+      },
+      {
         text: 'Internals',
         collapsed: true,
         items: [

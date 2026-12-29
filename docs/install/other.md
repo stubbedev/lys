@@ -76,6 +76,7 @@ go install github.com/stubbedev/lys/accounts/cmd/lys-accounts@latest
 go install github.com/stubbedev/lys/calendar/cmd/lys-calendar@latest
 go install github.com/stubbedev/lys/calendar/cmd/lys-calendar-client@latest
 go install github.com/stubbedev/lys/contacts/cmd/lys-contacts@latest
+go install github.com/stubbedev/lys/contacts/cmd/lys-contacts-client@latest
 go install github.com/stubbedev/lys/notes/cmd/lys-notes@latest
 go install github.com/stubbedev/lys/notes/cmd/lys-notes-client@latest
 go install github.com/stubbedev/lys/agents/cmd/lys-agentd@latest

@@ -43,7 +43,7 @@ On NixOS, `programs.lys.enable` gives:
 - lys-accounts with the accounts, started on first use;
 - lys-calendar with the calendars, todos and reminders, started on first use,
   and lys-calendar-client for `.ics` files and `webcal:` addresses;
-- lys-contacts with the contacts, started on first use;
+- lys-contacts with the contacts, started on first use, and lys-contacts-client, their window;
 - lys-notes with the notes, started on first use, and lys-notes-client, their window;
 - lys-mail as the mail service, with lys-mail-client as the `mailto:` handler;
 - lys-splash in the systemd initrd, with a silent console.
