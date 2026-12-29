@@ -80,6 +80,7 @@ func (e *BlockEditor) nextOf(at []richtext.Range, start, end richtext.Pos, dir F
 }
 
 func (e *BlockEditor) pick(r richtext.Range) {
+	e.bare(e.doc.Clamp(r.Start).Block)
 	e.moveTo(r.End, r.Start)
 	e.revealPlace()
 }

@@ -53,17 +53,19 @@ const blockElement = "block"
 
 // The classes of a block's row and its parts, for the stylesheet.
 const (
-	blockEditorClass = "blocks"
-	blockMarkerClass = "marker"
-	blockQuoteClass  = "quote"
-	blockCodeClass   = "code"
-	blockTableClass  = "table"
-	blockDoneClass   = "done"
-	blockSourceClass = "source"
-	blockCellClass   = "cell"
-	blockHeaderClass = "header"
-	blockLastClass   = "last"
-	blockFirstClass  = "first"
+	blockEditorClass   = "blocks"
+	blockMarkerClass   = "marker"
+	blockQuoteClass    = "quote"
+	blockCodeClass     = "code"
+	blockTableClass    = "table"
+	blockDoneClass     = "done"
+	blockSourceClass   = "source"
+	blockCellClass     = "cell"
+	blockHeaderClass   = "header"
+	blockLastClass     = "last"
+	blockFirstClass    = "first"
+	blockFoldClass     = "fold"
+	blockContentsClass = "contents"
 )
 
 // composing is what of the caret shows in a block: the text an input method is
@@ -117,7 +119,7 @@ const (
 	formCode
 	formTable
 	formPicture
-	formRule
+	formThing
 	formHint
 )
 
@@ -127,8 +129,8 @@ func formOf(b richtext.Block) blockForm {
 		return formCode
 	case richtext.Table:
 		return formTable
-	case richtext.Rule:
-		return formRule
+	case richtext.Rule, richtext.Callout, richtext.Contents:
+		return formThing
 	}
 	if _, ok := b.Picture(); ok {
 		return formPicture
@@ -147,6 +149,10 @@ type blockPlace struct {
 	// quoted is how many of the quotes the block lies in the one before it
 	// lies in too.
 	quoted int
+	// callout is where it stands in one, and hidden that it does in a fold that
+	// is closed.
+	callout callout
+	hidden  bool
 	// title is that the block is the title of the page, and hint what stands in
 	// it while nothing is written there.
 	title bool
@@ -173,15 +179,18 @@ type blockRow struct {
 	e     *BlockEditor
 	place *blockPlace
 	line  *Box
-	// bullet is the marker of an item, check that of a task.
-	bullet *Label
-	check  *CheckButton
-	marker *Box
-	form   blockForm
-	body   blockBody
-	// picked reports a picture or a rule selected.
+	// bullet is the marker of an item, check that of a task, and fold that of a
+	// fold, which shows chevron.
+	bullet  *Label
+	check   *CheckButton
+	fold    *ToggleButton
+	chevron *Symbol
+	marker  *Box
+	form    blockForm
+	body    blockBody
+	// picked reports a picture or a thing selected.
 	picked bool
-	// sel fills a rule selected.
+	// sel fills a thing selected.
 	sel *TextSelection
 }
 
@@ -249,16 +258,27 @@ func (r *blockRow) settle() {
 	} else if r.marker != nil {
 		r.marker.SetPadding(render.Insets{})
 	}
-	r.line.SetPadding(render.Insets{
+	pad := render.Insets{
 		Top:  p.lead,
 		Left: p.block.Quotes*r.e.ems(blockQuoteEms) + p.block.Depth*r.e.ems(blockIndentEms),
-	})
+	}
+	if p.callout.alert != richtext.NoThing {
+		in := r.e.ems(blockAlertPadEms)
+		pad.Right = in
+		if p.callout.first {
+			pad.Top += in
+		}
+		if p.callout.last {
+			pad.Bottom = in
+		}
+	}
+	r.line.SetPadding(pad)
 }
 
 // showMarker shows what marks b as an item of a list, nothing for a block that
 // is none.
 func (r *blockRow) showMarker(b richtext.Block) {
-	if !b.Kind.Item() {
+	if !b.Kind.Holds() {
 		if r.marker != nil {
 			r.marker.SetVisible(false)
 		}
@@ -272,19 +292,24 @@ func (r *blockRow) showMarker(b richtext.Block) {
 		r.check = NewCheckButton(false)
 		r.check.SetFocusOnClick(false)
 		r.check.OnChanged = func(bool) { r.e.toggleDone(r.place) }
+		r.fold = r.newFoldButton()
 		r.marker = NewBox(Column, 0, 0)
 		r.marker.SetSizeRequest(width, 0)
 		r.marker.Append(r.bullet, false)
 		r.marker.AppendAligned(r.check, false, AlignEnd)
+		r.marker.AppendAligned(r.fold, false, AlignEnd)
 		r.line.InsertAligned(0, r.marker, false, AlignStart)
 	}
 	r.marker.SetVisible(true)
 	task := b.Kind == richtext.Task
-	r.bullet.SetVisible(!task)
+	r.bullet.SetVisible(b.Kind.Item() && !task)
+	r.fold.SetVisible(b.Kind == richtext.Fold)
 	r.check.SetVisible(task)
 	switch b.Kind {
 	case richtext.Bullet:
 		r.bullet.SetText(ListBullets[b.Depth%len(ListBullets)])
+	case richtext.Fold:
+		r.showFold(b)
 	case richtext.Task:
 		r.check.SetAccessibleName(b.Text())
 		if r.check.Checked() != b.Done {
@@ -304,8 +329,8 @@ func (r *blockRow) newBody(f blockForm) blockBody {
 		return newTableBody(r.e)
 	case formPicture:
 		return &objectBody{row: r, picture: newBlockPicture(r.e)}
-	case formRule:
-		return &objectBody{row: r, rule: newBlockRule(r.e)}
+	case formThing:
+		return &objectBody{row: r}
 	case formHint:
 		return &hintBody{newTextBody(r)}
 	}
@@ -316,10 +341,11 @@ func (r *blockRow) newBody(f blockForm) blockBody {
 // a picture selected and a fill under a rule selected.
 func (r *blockRow) Paint(cv *render.Canvas) {
 	object, _ := r.body.(*objectBody)
+	r.paintCallout(cv)
 	if r.place.picked {
 		r.paintPicked(cv)
 	}
-	if r.picked && object.rule != nil {
+	if r.picked && object.picture == nil {
 		fill, _ := r.sel.Colors()
 		cv.FillRect(object.drawn(), fill)
 	}
@@ -328,7 +354,11 @@ func (r *blockRow) Paint(cv *render.Canvas) {
 	if tint, any := changeTint(changeAt(r.place.block)); any && object != nil {
 		cv.FillRect(object.drawn(), tint)
 	}
-	for i := range r.place.block.Quotes {
+	bars := r.place.block.Quotes
+	if r.place.callout.alert != richtext.NoThing {
+		bars--
+	}
+	for i := range bars {
 		top := r.bounds.Y
 		if i >= r.place.quoted {
 			top += r.place.lead
@@ -374,7 +404,7 @@ func (t *textBody) base(b richtext.Block) TextStyle {
 	if t.row.place.title {
 		base.Scale = blockTitleScale
 	}
-	if b.Quotes > 0 || b.Done {
+	if b.Quotes > 0 && t.row.place.callout.alert == richtext.NoThing || b.Done {
 		base.Alpha = blockQuoteAlpha
 	}
 	base.Strikethrough = b.Done
@@ -628,12 +658,25 @@ func splitRunes(rs []rune, sep rune) [][]rune {
 	}
 }
 
-// objectBody is a block of one rune, a picture or a rule: a caret stands
+// objectBody is a block of one rune, a picture or a thing: a caret stands
 // before or after it.
 type objectBody struct {
 	row     *blockRow
 	picture *blockPicture
-	rule    *Box
+	// thing shows what, in box.
+	thing Widget
+	box   *Box
+}
+
+// newThing is what shows t.
+func (e *BlockEditor) newThing(t richtext.Thing) Widget {
+	switch t {
+	case richtext.RuleLine:
+		return newBlockRule(e)
+	case richtext.ContentsList:
+		return newContentsList(e)
+	}
+	return newBlockAlert(e, t)
 }
 
 func newBlockRule(e *BlockEditor) *Box {
@@ -648,13 +691,20 @@ func (o *objectBody) widget() Widget {
 	if o.picture != nil {
 		return o.picture
 	}
-	return o.rule
+	if o.box == nil {
+		o.box = NewBox(Column, 0, 0)
+	}
+	return o.box
 }
 
 func (o *objectBody) show(b richtext.Block, _ composing) {
 	if p, ok := b.Picture(); ok {
 		o.picture.show(p)
+		return
 	}
+	o.thing = o.row.e.newThing(b.Thing())
+	o.box.Clear()
+	o.box.Append(o.thing, false)
 }
 
 // drawn is where the object shows.
@@ -662,7 +712,7 @@ func (o *objectBody) drawn() render.Rect {
 	if o.picture != nil {
 		return o.picture.drawn()
 	}
-	return o.rule.Bounds()
+	return o.box.Bounds()
 }
 
 func (o *objectBody) caretAt(at int) (x, top, h int) {

@@ -41,12 +41,12 @@ func (d Doc) Depths(r Blocks, before int) (least, most int) {
 		return 0, 0
 	}
 	most = bs[above].Depth
-	if bs[above].Kind.Item() {
+	if bs[above].Kind.Holds() {
 		most++
 	}
 	if below < len(bs) && bs[below].Quotes == bs[above].Quotes {
 		least = bs[below].Depth
-		if bs[r.From].Kind.Item() && !bs[below].Kind.Item() {
+		if bs[r.From].Kind.Holds() && !bs[below].Kind.Holds() {
 			least--
 		}
 	}

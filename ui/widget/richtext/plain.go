@@ -65,8 +65,8 @@ func (d Doc) Plain() string {
 			s.WriteString(p.placeholder())
 			b.Spans = nil
 		}
-		if b.Kind == Rule {
-			s.WriteString(plainRule)
+		if t := b.Thing(); t != NoThing {
+			s.WriteString(t.plain())
 			b.Spans = nil
 		}
 		for _, group := range linked(b.Spans) {

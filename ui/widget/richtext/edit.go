@@ -238,11 +238,27 @@ func (d Doc) Break(start, end Pos, style Style) (Doc, Pos) {
 		if out, ok := d.Outdent(start); ok {
 			return out, start
 		}
+	case b.Kind == Fold:
+		return d.breakFold(start)
 	case start.Offset == 0 && b.Kind.Level() > 0:
 		above := Block{Quotes: b.Quotes, Depth: b.Depth}
 		return d.of(nested(slices.Insert(slices.Clone(d.all()), start.Block, above))), Pos{Block: start.Block + 1}
 	}
 	return d.InsertText(start, end, "\n", style)
+}
+
+// breakFold is Enter at p in the line of a fold: what follows p is the first of
+// what stands in it, or a fold after it where it is closed.
+func (d Doc) breakFold(p Pos) (Doc, Pos) {
+	b := d.Block(p.Block)
+	left, right := cut(b.Spans, p.Offset)
+	bs := slices.Clone(d.all())
+	bs[p.Block] = b.with(left)
+	if !b.Open {
+		after := d.Whole(Blocks{From: p.Block, To: p.Block + 1}).To
+		return d.of(nested(slices.Insert(bs, after, Block{Kind: Fold, Quotes: b.Quotes, Depth: b.Depth, Open: true, Spans: right}))), Pos{Block: after}
+	}
+	return d.of(nested(slices.Insert(bs, p.Block+1, Block{Quotes: b.Quotes, Depth: b.Depth + 1, Spans: right}))), Pos{Block: p.Block + 1}
 }
 
 // breakCode is Enter at p in code.
@@ -440,7 +456,7 @@ func (d Doc) SetKind(start, end Pos, k Kind) Doc {
 		out = append(out, first.as(k).with(verbatim([]Span{{Text: bare(chosen)}})))
 	} else {
 		for _, b := range chosen {
-			if _, ok := b.Picture(); ok || b.Kind == Rule {
+			if _, ok := b.Picture(); ok || b.Thing() != NoThing {
 				out = append(out, b)
 				continue
 			}
@@ -532,6 +548,36 @@ func (d Doc) Trimmed() Doc {
 	return Doc{blocks: nested(slices.Clone(bs[from:to]))}
 }
 
+// Alerted puts the blocks from start to end into a quote that is the note a says,
+// or has the one they are in say so. It returns how many blocks more there are
+// before them.
+func (d Doc) Alerted(start, end Pos, a Thing) (Doc, int) {
+	start, end = Order(d.Clamp(start), d.Clamp(end))
+	bs := slices.Clone(d.all())
+	if at, ok := d.AlertOver(start.Block); ok {
+		bs[at] = bs[at].fresh().with(a.block().Spans)
+		return d.of(bs), 0
+	}
+	for i := start.Block; i <= end.Block; i++ {
+		bs[i].Quotes = max(bs[i].Quotes, 1)
+	}
+	head := AlertBlock(a)
+	head.Quotes = bs[start.Block].Quotes
+	return d.of(nested(slices.Insert(bs, start.Block, head))), 1
+}
+
+// AlertOver is the head of the callout that block i is in, false for one in
+// none.
+func (d Doc) AlertOver(i int) (int, bool) {
+	bs := d.all()
+	for at := i; at >= 0 && bs[at].Quotes > 0 && bs[at].Quotes == bs[i].Quotes; at-- {
+		if bs[at].Kind == Callout {
+			return at, true
+		}
+	}
+	return 0, false
+}
+
 // QuotedIn reports whether every block from start to end lies in a quote.
 func (d Doc) QuotedIn(start, end Pos) bool {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
@@ -550,6 +596,9 @@ func (d Doc) ToggleQuote(start, end Pos) Doc {
 		} else {
 			bs[i].Quotes = max(bs[i].Quotes, 1)
 		}
+	}
+	if quoted {
+		bs = slices.DeleteFunc(bs, func(b Block) bool { return b.Kind == Callout && b.Quotes == 0 })
 	}
 	return d.of(nested(bs))
 }
@@ -586,7 +635,7 @@ func (d Doc) Outdent(at Pos) (Doc, bool) {
 		return out, true
 	case b.Depth > 0:
 		return d.Unindent(at, at)
-	case b.Kind != Paragraph && b.Kind != Rule:
+	case b.Kind != Paragraph && b.Thing() == NoThing:
 		return d.SetKind(at, at, Paragraph), true
 	case b.Quotes > 0:
 		return d.ToggleQuote(at, at), true

@@ -263,7 +263,7 @@ func (e *BlockEditor) aim() {
 	b := e.places[i].Bounds()
 	before := i
 	if drag.at.Y >= b.Y+(b.H+e.places[i].lead)/2 {
-		before++
+		before = e.throughHidden(i) + 1
 	}
 	least, most := e.doc.Depths(drag.blocks, before)
 	depth := (drag.at.X - e.body.Bounds().X) / e.ems(blockIndentEms)
@@ -279,7 +279,7 @@ func (e *BlockEditor) landingRect(to richtext.Landing) render.Rect {
 	b, h := e.body.Bounds(), atScale(blockLandingW)
 	y := b.Y
 	if to.Before > 0 {
-		above := e.places[to.Before-1].Bounds()
+		above := e.places[e.shownFrom(to.Before-1, -1)].Bounds()
 		y = above.Y + above.H
 	}
 	if to.Before < len(e.places) {
@@ -365,6 +365,11 @@ func (e *BlockEditor) PickedBlocks() (richtext.Blocks, bool) {
 // pickBlocks picks the blocks from the one at anchor to the one at caret whole,
 // whichever is first.
 func (e *BlockEditor) pickBlocks(anchor, caret int) {
+	if caret < anchor {
+		anchor = e.throughHidden(anchor)
+	} else {
+		caret = e.throughHidden(caret)
+	}
 	from, to := richtext.Pos{Block: anchor}, richtext.Pos{Block: caret, Offset: e.doc.Block(caret).Len()}
 	if caret < anchor {
 		from.Offset, to.Offset = e.doc.Block(anchor).Len(), 0
@@ -425,7 +430,9 @@ func (e *BlockEditor) pickNext(dir int, extend bool) {
 			at = r.To
 		}
 	}
-	at = min(max(at, 0), len(e.places)-1)
+	if at = e.shownFrom(min(max(at, 0), len(e.places)-1), dir); e.places[at].hidden {
+		return
+	}
 	anchor := at
 	if extend {
 		anchor = e.anchor.Block

@@ -27,7 +27,11 @@ func (d Doc) Markdown() string {
 	if d.file == nil && w.prev == nil {
 		return ""
 	}
-	if w.prev != nil && !w.kept && f.tail != "" && !strings.HasPrefix(f.tail, f.newline) {
+	if closes := w.closing(0, 0); len(closes) > 0 || f.closed > 0 {
+		if !w.kept || f.closed != len(closes) {
+			f.tail = f.newline + strings.Join(closes, "")
+		}
+	} else if w.prev != nil && !w.kept && f.tail != "" && !strings.HasPrefix(f.tail, f.newline) {
 		f.tail = f.newline
 	}
 	return w.out.String() + f.tail
@@ -50,6 +54,40 @@ type writer struct {
 	// its own, starts; numbers are the numbers of the lists there.
 	columns []int
 	numbers numbering
+	// folds are the folds the last block stands in and is.
+	folds []openFold
+}
+
+// openFold is a fold that has yet to end: what its lines stand in, and how deep
+// it is itself.
+type openFold struct {
+	prefix        string
+	quotes, depth int
+}
+
+// closing ends the folds that a block in quotes quotes and depth items, the
+// next one, is not in: what their ends are written as, the innermost first.
+func (w *writer) closing(quotes, depth int) []string {
+	var out []string
+	for n := len(w.folds); n > 0; n = len(w.folds) {
+		f := w.folds[n-1]
+		if f.quotes == quotes && f.depth < depth {
+			break
+		}
+		out = append(out, strings.TrimRight(f.prefix, " ")+w.newline+f.prefix+foldEnd+w.newline)
+		w.folds = w.folds[:n-1]
+	}
+	return out
+}
+
+// blank is an empty line between the last block and b, in the quotes both stand
+// in. The one before a callout stands in none, which begins a quote anew.
+func (w *writer) blank(b Block) string {
+	quotes := min(b.Quotes, w.prev.Quotes)
+	if b.Kind == Callout {
+		quotes = 0
+	}
+	return strings.Repeat(quoteMark, quotes) + w.newline
 }
 
 // numbering counts the items of numbered lists as their blocks go by.
@@ -153,14 +191,25 @@ func (w *writer) block(b Block) {
 	if m, ok := markerAt(strings.TrimSpace(marker)); ok && m.kind == Numbered {
 		w.numbers.at[b.Depth] = m.number
 	}
-	between := w.between(b, text, beside, same)
+	between := ""
+	if closes := w.closing(b.Quotes, b.Depth); len(closes) > 0 || was != nil && was.closed > 0 {
+		between = w.newline + strings.Join(closes, "") + w.blank(b)
+		if beside && same && was.closed == len(closes) {
+			between = was.before
+		}
+	} else {
+		between = w.between(b, text, beside, same)
+	}
 	if onItsLine := w.prev != nil && between == ""; !onItsLine && (!stands || was.prev != nil && was.before == "") {
 		text = prefix + text
 	}
 	w.out.WriteString(between)
 	w.out.WriteString(text)
-	if b.Kind.Item() {
+	if b.Kind.Holds() {
 		w.columns = append(w.columns, base+len(marker))
+	}
+	if b.Kind == Fold {
+		w.folds = append(w.folds, openFold{prefix: prefix, quotes: b.Quotes, depth: b.Depth})
 	}
 	w.prev, w.kept, w.blanks = &b, same, 0
 }
@@ -227,10 +276,10 @@ func (w *writer) between(b Block, text string, beside, same bool) string {
 			return ""
 		}
 	}
-	if tight && w.blanks == 0 && b.Kind.Item() && (w.prev.Kind.Item() || w.prev.Depth > 0) {
+	if tight && w.blanks == 0 && (w.prev.Kind == Callout || b.Kind.Item() && (w.prev.Kind.Item() || w.prev.Depth > 0)) {
 		return w.newline
 	}
-	blank := strings.Repeat(quoteMark, min(b.Quotes, w.prev.Quotes)) + w.newline
+	blank := w.blank(b)
 	return w.newline + strings.Repeat(blank, 1+w.blanks)
 }
 
@@ -241,8 +290,10 @@ func (w *writer) tight(b Block, text string) bool {
 	open := prev.Kind == Paragraph || prev.Kind == Table || prev.Kind.Item() && prev.Len() > 0
 	text = strings.TrimLeft(strings.TrimLeft(text, "> "), " ")
 	switch {
-	case prev.Kind == Source:
+	case prev.Kind == Source, prev.Kind == Fold, prev.Kind == Contents, b.Kind == Fold, b.Kind == Callout, b.Kind == Contents:
 		return false
+	case prev.Kind == Callout:
+		return b.Quotes == prev.Quotes
 	case b.Quotes > prev.Quotes:
 		return true
 	case b.Kind.Level() > 0:
@@ -293,6 +344,12 @@ func (b Block) writing(number int) (marker string, lines []string) {
 		return "", strings.Split(b.Text(), "\n")
 	case Rule:
 		return "", []string{"---"}
+	case Contents:
+		return "", []string{contentsMark}
+	case Callout:
+		return "", []string{"[!" + alertNames[b.Thing()] + "]"}
+	case Fold:
+		return "", b.foldLines()
 	case Table:
 		return "", b.tableLines()
 	case Paragraph:

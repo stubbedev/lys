@@ -82,7 +82,18 @@ func (d Doc) Page(title string) string {
 func (d Doc) page(head string) string {
 	w := htmlWriter{}
 	w.s.WriteString("<html>" + head + "<body>")
-	for _, b := range d.all() {
+	headings := map[int]bool{}
+	if slices.ContainsFunc(d.all(), func(b Block) bool { return b.Kind == Contents }) {
+		w.headings = d.Headings()
+		for _, h := range w.headings {
+			headings[h.Block] = true
+		}
+	}
+	for i, b := range d.all() {
+		w.id = ""
+		if headings[i] {
+			w.id = headingID(i)
+		}
 		w.block(b)
 	}
 	w.within(0, 0)
@@ -94,8 +105,28 @@ func (d Doc) page(head string) string {
 type htmlWriter struct {
 	s      strings.Builder
 	quotes int
-	// lists are the elements of the lists open, an item open in each.
-	lists []string
+	// lists are what is open that holds blocks: lists, an item open in each,
+	// and folds.
+	lists []openGroup
+	// headings are those a contents list has, and id what the next block is
+	// found by, "" for nothing.
+	headings []Headed
+	id       string
+}
+
+// openGroup is the element of a list or a fold, and what ends it.
+type openGroup struct{ group, end string }
+
+// headingID is what a page finds the heading block i is by.
+func headingID(i int) string { return "h" + strconv.Itoa(i) }
+
+// contents lists the headings, each a link to it.
+func (w *htmlWriter) contents() {
+	w.s.WriteString("<ul>")
+	for _, h := range w.headings {
+		w.s.WriteString(`<li style="margin-left:` + strconv.Itoa(h.Under) + `em"><a href="#` + headingID(h.Block) + `">` + stdhtml.EscapeString(h.Text) + "</a></li>")
+	}
+	w.s.WriteString("</ul>")
 }
 
 // within leaves the lists past depth, and goes in or out to quotes quotes.
@@ -104,7 +135,7 @@ func (w *htmlWriter) within(quotes, depth int) {
 		depth = 0
 	}
 	for len(w.lists) > depth {
-		w.s.WriteString("</li></" + w.lists[len(w.lists)-1] + ">")
+		w.s.WriteString(w.lists[len(w.lists)-1].end)
 		w.lists = w.lists[:len(w.lists)-1]
 	}
 	for ; w.quotes > quotes; w.quotes-- {
@@ -117,19 +148,29 @@ func (w *htmlWriter) within(quotes, depth int) {
 
 func (w *htmlWriter) block(b Block) {
 	c := containerOf(b.Kind)
+	if b.Kind == Fold {
+		w.within(b.Quotes, b.Depth)
+		tag := foldTag
+		if b.Open {
+			tag = openFoldTag
+		}
+		w.s.WriteString(tag + summaryTag + stdhtml.EscapeString(b.Text()) + summaryEnd)
+		w.lists = append(w.lists, openGroup{end: foldEnd})
+		return
+	}
 	if c.group == "" {
 		w.within(b.Quotes, b.Depth)
 		w.content(b, c.item)
 		return
 	}
 	w.within(b.Quotes, b.Depth+1)
-	if n := len(w.lists); n > b.Depth && w.lists[n-1] != c.group {
+	if n := len(w.lists); n > b.Depth && w.lists[n-1].group != c.group {
 		w.within(b.Quotes, b.Depth)
 	}
 	if len(w.lists) > b.Depth {
 		w.s.WriteString("</li><li>")
 	} else {
-		w.lists = append(w.lists, c.group)
+		w.lists = append(w.lists, openGroup{group: c.group, end: "</li></" + c.group + ">"})
 		w.s.WriteString("<" + c.group)
 		if b.Kind == Numbered && b.Start > 0 {
 			w.s.WriteString(` start="` + strconv.Itoa(b.Start) + `"`)
@@ -151,6 +192,10 @@ func (w *htmlWriter) content(b Block, item string) {
 	switch b.Kind {
 	case Rule:
 		w.s.WriteString("<hr>")
+	case Contents:
+		w.contents()
+	case Callout:
+		w.s.WriteString("<p><b>" + b.Thing().plain() + "</b></p>")
 	case Code, Source:
 		w.s.WriteString("<pre><code")
 		if name, _, _ := strings.Cut(b.Language, " "); name != "" {
@@ -160,7 +205,11 @@ func (w *htmlWriter) content(b Block, item string) {
 	case Table:
 		w.table(b)
 	default:
-		w.s.WriteString("<" + item + ">")
+		w.s.WriteString("<" + item)
+		if w.id != "" {
+			w.s.WriteString(` id="` + w.id + `"`)
+		}
+		w.s.WriteString(">")
 		writeInline(&w.s, b)
 		w.s.WriteString("</" + item + ">")
 	}
@@ -260,7 +309,7 @@ func writeText(s *strings.Builder, line []rune, from, to int) {
 // its blocks (a div or p a paragraph, h1 to h6 a heading, a ul's or ol's
 // items list items, one list in the other, a br a line break, hr a rule,
 // code in a pre code, a table with a row of headers a table, each in the
-// blockquotes it lies in), the marked and linked runs of their text, and
+// blockquotes it lies in, a details a fold), the marked and linked runs of their text, and
 // the pictures an img names by a cid: URL, by its alt text; every other
 // element gives its text, and what holds no text (scripts, styles, other
 // pictures) or hides itself gives nothing.
@@ -352,7 +401,8 @@ var blockElements = map[atom.Atom]bool{
 	atom.Pre: true, atom.Table: true, atom.Tr: true, atom.Section: true, atom.Article: true,
 	atom.Header: true, atom.Footer: true, atom.Address: true, atom.Center: true, atom.Dd: true,
 	atom.Dt: true, atom.Dl: true, atom.Hr: true, atom.Figure: true, atom.Nav: true, atom.Aside: true, atom.Main: true,
-	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
+	atom.Details: true,
+	atom.H1:      true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 }
 
 var headings = map[atom.Atom]int{atom.H1: 1, atom.H2: 2, atom.H3: 3, atom.H4: 4, atom.H5: 5, atom.H6: 6}
@@ -412,6 +462,9 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 			r.whole(b, sc)
 			return
 		}
+	case atom.Details:
+		r.fold(n, sc)
+		return
 	case atom.Table:
 		if b, ok := dataTable(n, sc); ok {
 			r.whole(b, sc)
@@ -432,6 +485,25 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	if n.DataAtom == atom.P {
 		r.gap = true
 	}
+}
+
+// fold reads the details n: its summary a fold, and the rest what stands in it.
+func (r *htmlReader) fold(n *html.Node, sc scope) {
+	head := Block{Kind: Fold, Open: slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "open" })}
+	for c := range n.ChildNodes() {
+		if c.DataAtom == atom.Summary {
+			head.Spans = joined(nil, Span{Text: strings.Join(strings.Fields(textOf(c)), " ")})
+		}
+	}
+	r.whole(head, sc)
+	sc.kind, sc.list = Paragraph, 0
+	sc.lists++
+	for c := range n.ChildNodes() {
+		if c.DataAtom != atom.Summary {
+			r.walk(c, sc)
+		}
+	}
+	r.endLine()
 }
 
 // enter is the scope inside element n, in sc.

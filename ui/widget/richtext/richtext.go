@@ -45,19 +45,19 @@ type Style struct {
 // their lines with a newline instead.
 const LineBreak = '\u2028'
 
-// Span is a run of text in one style, a picture or a rule. Its text holds
-// no newline outside the blocks of many lines; a picture's and a rule's
+// Span is a run of text in one style, a picture or a thing. Its text holds
+// no newline outside the blocks of many lines; a picture's and a thing's
 // is its one rune.
 type Span struct {
 	Text    string
 	Style   Style
 	Picture Picture
-	Rule    bool
+	Thing   Thing
 }
 
 // object reports whether the span is a thing rather than text, which
 // stands on a line of its own.
-func (s Span) object() bool { return s.Rule || !s.Picture.IsZero() }
+func (s Span) object() bool { return s.Thing != NoThing || !s.Picture.IsZero() }
 
 // Kind is what a block is.
 type Kind uint8
@@ -66,7 +66,9 @@ type Kind uint8
 // the next by a tab and each row from the next by a newline, the first
 // row its header. A Source block is Markdown the document holds no form
 // for (HTML, a link's definition, a file's front matter), shown and
-// edited as it is written.
+// edited as it is written. A Fold is a line that hides what stands in it, one
+// Depth deeper, as an item of a list holds it. A Callout is the head of a quote
+// and Contents a list of the headings, which the document writes itself.
 const (
 	Paragraph Kind = iota
 	Heading1
@@ -82,6 +84,9 @@ const (
 	Table
 	Rule
 	Source
+	Fold
+	Callout
+	Contents
 )
 
 // HeadingLevels is how many levels of heading there are.
@@ -100,6 +105,9 @@ func (k Kind) Level() int {
 
 // Item reports whether k is an item of a list.
 func (k Kind) Item() bool { return k == Bullet || k == Numbered || k == Task }
+
+// Holds reports whether blocks can stand in one of kind k.
+func (k Kind) Holds() bool { return k.Item() || k == Fold }
 
 // lines reports whether a block of kind k holds lines of text rather than
 // one, broken by newlines.
@@ -139,6 +147,8 @@ type Block struct {
 	Depth int
 	// Done reports a Task done.
 	Done bool
+	// Open reports a Fold open.
+	Open bool
 	// Start is the number the first item of a Numbered list has, 0 for one.
 	Start int
 	// Language is what follows a Code block's opening fence: the name of
@@ -170,12 +180,16 @@ func (b Block) as(k Kind) Block {
 	if b.Kind == k {
 		return b
 	}
-	return Block{Kind: k, Quotes: b.Quotes, Depth: b.Depth, Spans: b.Spans, written: b.written}
+	spans := b.Spans
+	if k == Fold {
+		spans = flatText(spans)
+	}
+	return Block{Kind: k, Quotes: b.Quotes, Depth: b.Depth, Open: k == Fold, Spans: spans, written: b.written}
 }
 
 // Equal reports whether b and o are the same line.
 func (b Block) Equal(o Block) bool {
-	return b.Kind == o.Kind && b.Quotes == o.Quotes && b.Depth == o.Depth && b.Done == o.Done && b.Start == o.Start &&
+	return b.Kind == o.Kind && b.Quotes == o.Quotes && b.Depth == o.Depth && b.Done == o.Done && b.Open == o.Open && b.Start == o.Start &&
 		b.Language == o.Language && slices.Equal(b.Columns, o.Columns) && slices.Equal(b.Spans, o.Spans)
 }
 
@@ -228,7 +242,7 @@ func (d Doc) of(blocks []Block) Doc { return Doc{blocks: blocks, file: d.file} }
 
 // New is the document of blocks, normalised: a span's newlines split a
 // block of one line, empty runs go, neighbouring runs of one style join,
-// a picture and a rule stand in a block of their own, a table's rows have
+// a picture and a thing stand in a block of their own, a table's rows have
 // a cell a column, a block stands in no more list items than the ones
 // before it make, and no blocks are one empty paragraph.
 func New(blocks ...Block) Doc {
@@ -264,10 +278,13 @@ func nested(blocks []Block) []Block {
 	most := 0
 	for i := range blocks {
 		b := &blocks[i]
+		if b.Kind == Callout {
+			b.Quotes = max(b.Quotes, 1)
+		}
 		if i > 0 && b.Quotes != blocks[i-1].Quotes {
 			most = 0
 		}
-		if b.Depth = min(b.Depth, most); b.Kind.Item() {
+		if b.Depth = min(b.Depth, most); b.Kind.Holds() {
 			most = b.Depth + 1
 		} else {
 			most = b.Depth
@@ -287,7 +304,10 @@ func normal(b Block) []Block {
 		return []Block{b.with(verbatim(b.Spans))}
 	case Table:
 		return []Block{b.squared()}
-	case Rule:
+	case Fold:
+		b.Spans = flatText(b.Spans)
+		return []Block{b}
+	case Rule, Callout, Contents:
 		b = b.as(Paragraph)
 	}
 	var out []Block
@@ -303,8 +323,8 @@ func normal(b Block) []Block {
 	}
 	for _, sp := range b.Spans {
 		switch {
-		case sp.Rule:
-			flush(RuleBlock())
+		case sp.Thing != NoThing:
+			flush(sp.Thing.block())
 		case !sp.Picture.IsZero():
 			flush(PictureBlock(sp.Picture))
 		default:
@@ -338,11 +358,6 @@ func verbatim(spans []Span) []Span {
 		return nil
 	}
 	return []Span{{Text: text}}
-}
-
-// RuleBlock is a rule across the page.
-func RuleBlock() Block {
-	return Block{Kind: Rule, Spans: []Span{{Text: string(objectRune), Rule: true}}}
 }
 
 // place is the place rune at of the text blocks hold, read as one line,

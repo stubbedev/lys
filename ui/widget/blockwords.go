@@ -49,6 +49,15 @@ const (
 	BlockWordLists
 	BlockWordMedia
 	BlockWordMore
+	BlockWordFold
+	BlockWordCallout
+	BlockWordContents
+	BlockWordNoHeadings
+	BlockWordNote
+	BlockWordTip
+	BlockWordImportant
+	BlockWordWarning
+	BlockWordCaution
 	blockWords
 )
 
@@ -92,6 +101,15 @@ var blockWordKeys = [blockWords]string{
 	BlockWordLists:         "Lists",
 	BlockWordMedia:         "Media",
 	BlockWordMore:          "More",
+	BlockWordFold:          "Folding Section",
+	BlockWordCallout:       "Callout",
+	BlockWordContents:      "Table of Contents",
+	BlockWordNoHeadings:    "Headings show here",
+	BlockWordNote:          "Note",
+	BlockWordTip:           "Tip",
+	BlockWordImportant:     "Important",
+	BlockWordWarning:       "Warning",
+	BlockWordCaution:       "Caution",
 }
 
 // String is the word in the toolkit's own language (Tr).
@@ -132,17 +150,17 @@ func ReadBlockAbout(line, names string) BlockAbout {
 }
 
 var blockAbouts = map[BlockWord][2]string{
-	BlockWordText: {"Just start writing", ""},
+	BlockWordText:     {"Just start writing", ""},
 	BlockWordHeading1: {"A large heading", "title"},
 	BlockWordHeading2: {"A heading of a part", "subtitle"},
 	BlockWordHeading3: {"A small heading", ""},
-	BlockWordBullets: {"A simple list", "list, points"},
-	BlockWordNumbers: {"A list that counts", "list, ordered"},
-	BlockWordTasks: {"Things to do, to tick off", "todo, to-do, checkbox"},
-	BlockWordQuote: {"What someone said", "citation"},
-	BlockWordCode: {"Text set as a program", "program, snippet"},
-	BlockWordTable: {"Rows and columns", "grid"},
-	BlockWordRule: {"A line between two parts", "line, separator"},
+	BlockWordBullets:  {"A simple list", "list, points"},
+	BlockWordNumbers:  {"A list that counts", "list, ordered"},
+	BlockWordTasks:    {"Things to do, to tick off", "todo, to-do, checkbox"},
+	BlockWordQuote:    {"What someone said", "citation"},
+	BlockWordCode:     {"Text set as a program", "program, snippet"},
+	BlockWordTable:    {"Rows and columns", "grid"},
+	BlockWordRule:     {"A line between two parts", "line, separator"},
 }
 
 // About tells of the word in the toolkit's own language, the zero BlockAbout of

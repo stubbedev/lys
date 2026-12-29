@@ -36,6 +36,8 @@ type BlockEditor struct {
 	sought   string
 	words    func(BlockWord) string
 	about    func(BlockWord) BlockAbout
+	// contents are the headings the contents lists show.
+	contents []richtext.Headed
 	icon     func(BlockWord) *Icon
 	page     *BlockPage
 
@@ -402,15 +404,19 @@ func (e *BlockEditor) show(d richtext.Doc) {
 		p.block, p.text = d.Block(i), nil
 		e.refill(i)
 	}
+	e.settleContents()
 }
 
 // settle gives each block the number and the distance the ones before it make
 // for it.
 func (e *BlockEditor) settle() {
 	numbers := e.doc.Numbers()
+	hidden := e.doc.Hidden()
 	var lists []blockList
+	var in callout
 	for i, p := range e.places {
 		number, lead := numbers[i], 0
+		in = e.calloutAt(i, in)
 		title, hint := e.pageLook(i)
 		quoted := 0
 		b := e.doc.Block(i)
@@ -425,14 +431,18 @@ func (e *BlockEditor) settle() {
 			}
 		}
 		lists = append(lists[:min(b.Depth, len(lists))], listOf(b))
-		if p.title != title || p.hint != hint {
-			p.title, p.hint = title, hint
+		if p.hidden != hidden[i] {
+			p.hidden = hidden[i]
+			p.SetVisible(!p.hidden)
+		}
+		if p.title != title || p.hint != hint || p.callout.alert != in.alert {
+			p.title, p.hint, p.callout.alert = title, hint, in.alert
 			e.refill(i)
 		}
-		if p.number == number && p.lead == lead && p.quoted == quoted {
+		if p.number == number && p.lead == lead && p.quoted == quoted && p.callout == in {
 			continue
 		}
-		p.number, p.lead, p.quoted = number, lead, quoted
+		p.number, p.lead, p.quoted, p.callout = number, lead, quoted, in
 		if p.row != nil {
 			p.row.settle()
 		}
@@ -446,6 +456,7 @@ const (
 	noList blockList = iota
 	markedList
 	numberedList
+	foldList
 )
 
 func listOf(b richtext.Block) blockList {
@@ -454,6 +465,8 @@ func listOf(b richtext.Block) blockList {
 		return numberedList
 	case richtext.Bullet, richtext.Task:
 		return markedList
+	case richtext.Fold:
+		return foldList
 	}
 	return noList
 }
@@ -464,8 +477,10 @@ func gapBetween(above, b richtext.Block, goesOn bool) float64 {
 	switch {
 	case b.Kind.Level() > 0:
 		return blockHeadGapEms
-	case b.Kind.Item() && (goesOn || above.Kind.Item() && above.Depth < b.Depth):
+	case b.Kind.Holds() && (goesOn || above.Kind.Holds() && above.Depth < b.Depth):
 		return blockItemGapEms
+	case above.Kind == richtext.Callout && above.Quotes == b.Quotes:
+		return blockUnderHeadEms
 	case above.Kind.Level() > 0:
 		return blockUnderHeadEms
 	}
@@ -503,11 +518,11 @@ func (e *BlockEditor) InsertPicture(p richtext.Picture) {
 	e.edit(d, at)
 }
 
-// object reports whether block i is a picture or a rule, one rune that selects
+// object reports whether block i is a picture or a thing, one rune that selects
 // whole.
 func (e *BlockEditor) object(i int) bool {
 	f := formOf(e.places[i].block)
-	return f == formPicture || f == formRule
+	return f == formPicture || f == formThing
 }
 
 // SelectedPicture is the picture the selection is, false where it is
@@ -746,8 +761,16 @@ func (e *BlockEditor) Arrange(r render.Rect) {
 // its own.
 func (e *BlockEditor) HitTest(p Point) Widget {
 	if i := e.blockAt(p); i >= 0 {
-		if r := e.places[i].row; r.check != nil && r.check.Visible() && r.check.Bounds().Contains(p.X, p.Y) {
-			return HitChild(r.check, p)
+		if r := e.places[i].row; r.marker != nil && r.marker.Visible() {
+			for _, w := range [...]interface {
+				Widget
+				Boundser
+				Visible() bool
+			}{r.check, r.fold} {
+				if w.Visible() && w.Bounds().Contains(p.X, p.Y) {
+					return HitChild(w, p)
+				}
+			}
 		}
 	}
 	return e.HitLeaf(e, p)
@@ -757,7 +780,7 @@ func (e *BlockEditor) HitTest(p Point) Widget {
 func (e *BlockEditor) blockAt(p Point) int {
 	last := -1
 	for i, place := range e.places {
-		if place.row == nil {
+		if place.row == nil || place.hidden {
 			continue
 		}
 		last = i

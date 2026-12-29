@@ -25,6 +25,8 @@ type written struct {
 	prev *written
 	// columns are where the text of each list item it stands in starts.
 	columns []int
+	// closed is how many folds end before it.
+	closed int
 	// marker is an item's marker with the space around it, box where a
 	// task's mark is in raw.
 	marker string
@@ -36,7 +38,11 @@ type written struct {
 
 // file is what a document read from Markdown keeps beside its blocks: what
 // follows the last, and how its lines end.
-type file struct{ tail, newline string }
+type file struct {
+	tail, newline string
+	// closed is how many folds end in tail.
+	closed int
+}
 
 // ReadMarkdown is the document Markdown src holds. Everything reads: what
 // the document has no form for is a Source block, or text as it stands.
@@ -59,15 +65,19 @@ func ReadMarkdown(src string) Doc {
 	if len(r.lines) > 0 && strings.HasSuffix(src[:r.lines[0][1]], "\r\n") {
 		f.newline = "\r\n"
 	}
-	f.tail = src[r.end:]
+	f.tail, f.closed = src[r.end:], r.closed
 	if src == "" {
 		return Doc{}
 	}
 	return Doc{blocks: r.blocks, file: f}
 }
 
-// item is a list item a line may stand in: the column its text starts at.
-type item struct{ content int }
+// item is a list item a line may stand in: the column its text starts at. A
+// fold is one whose lines are set in no further than itself.
+type item struct {
+	content int
+	fold    bool
+}
 
 // reader reads the blocks of Markdown, a line at a time.
 type reader struct {
@@ -81,6 +91,8 @@ type reader struct {
 	// quotes and items are what the last block stands in.
 	quotes int
 	items  []item
+	// closed is how many folds ended since the last block.
+	closed int
 	// lead is the lead of the block being read.
 	lead int
 	// kinds are what the last blocks at each depth were.
@@ -200,8 +212,8 @@ func (r *reader) add(b Block, start, last int) {
 
 func (r *reader) addTo(b Block, start, end int) *written {
 	b.Quotes, b.Depth = r.quotes, len(r.items)
-	w := &written{before: r.src[r.end:start], raw: r.src[start:end], prev: r.last, lead: r.lead}
-	r.lead = 0
+	w := &written{before: r.src[r.end:start], raw: r.src[start:end], prev: r.last, lead: r.lead, closed: r.closed}
+	r.lead, r.closed = 0, 0
 	for _, it := range r.items {
 		w.columns = append(w.columns, it.content)
 	}
@@ -265,6 +277,9 @@ func (r *reader) line() {
 	}
 	if quotes != r.quotes {
 		r.quotes, r.items, r.kinds = quotes, nil, nil
+	}
+	if r.unfold(c) {
+		return
 	}
 	base, n := 0, 0
 	for _, it := range r.items {
@@ -337,6 +352,17 @@ func (r *reader) block(c cursor, start, base int) {
 		r.item(c, m, start, base)
 		return
 	}
+	if b, lines, ok := r.fold(c); ok {
+		r.next += lines
+		r.add(b, start, first+lines-1)
+		r.items = append(r.items, item{content: base, fold: true})
+		return
+	}
+	if b, ok := r.thing(s); ok {
+		r.next++
+		r.add(b, start, first)
+		return
+	}
 	switch {
 	case s[0] == '>':
 		r.source(c, start, func(c cursor) bool { return c.blank() || c.trimmed()[0] != '>' })
@@ -362,6 +388,24 @@ func (r *reader) block(c cursor, start, base int) {
 	default:
 		r.paragraph(c, start, nil)
 	}
+}
+
+// thing is the thing the next line, s, stands for: an alert on the first line
+// of a quote, or a contents list that is a paragraph of its own.
+func (r *reader) thing(s string) (Block, bool) {
+	if a, ok := alertOf(s); ok && r.quotes > 0 && len(r.items) == 0 {
+		if r.next > 0 {
+			if c := r.cursor(r.next - 1); c.quote() {
+				return Block{}, false
+			}
+		}
+		return a.block(), true
+	}
+	if !strings.EqualFold(s, contentsMark) {
+		return Block{}, false
+	}
+	c, ok := r.standsAt(r.next + 1)
+	return ContentsBlock(), !ok || c.blank()
 }
 
 // starts reports whether a block that is no paragraph starts at c.
@@ -424,7 +468,7 @@ var htmlElement = regexp.MustCompile(`^</?([A-Za-z][A-Za-z0-9]*)([ \t>/]|$)`)
 // htmlBlock reports whether s starts HTML that runs to a blank line.
 func htmlBlock(s string) bool {
 	m := htmlElement.FindStringSubmatch(s)
-	return m != nil && (blockElements[atom.Lookup([]byte(strings.ToLower(m[1])))] || strings.EqualFold(m[1], "details") || strings.EqualFold(m[1], "summary"))
+	return m != nil && (blockElements[atom.Lookup([]byte(strings.ToLower(m[1])))] || strings.EqualFold(m[1], "summary"))
 }
 
 // until goes to the first line after the next that stands outside or that
@@ -557,7 +601,7 @@ type opened struct {
 func (r *reader) put(o opened, b Block, start, end int) {
 	w := r.addTo(b, start, end)
 	w.marker, w.box = o.marker, o.box
-	r.items = append(r.items, item{o.content})
+	r.items = append(r.items, item{content: o.content})
 }
 
 // item reads the list item at c: its marker and the paragraph it starts
@@ -602,7 +646,7 @@ func (r *reader) item(c cursor, m marker, start, base int) {
 	r.next++
 	if r.next < len(r.lines) {
 		d := r.cursor(r.next)
-		n, quoted := d.inside(r.quotes, append(r.items, item{o.content}))
+		n, quoted := d.inside(r.quotes, append(r.items, item{content: o.content}))
 		if quoted && n > len(r.items) && !d.blank() && !r.starts(d) {
 			o.end, o.holds = lineEnd, r.lines[r.next][0]
 			r.paragraph(d, start, &o)
@@ -617,7 +661,7 @@ func (r *reader) item(c cursor, m marker, start, base int) {
 func (r *reader) paragraph(c cursor, start int, o *opened) {
 	items := r.items
 	if o != nil {
-		items = append(slices.Clip(items), item{o.content})
+		items = append(slices.Clip(items), item{content: o.content})
 	}
 	lines := []string{strings.TrimLeft(c.rest(), " \t")}
 	last := r.next

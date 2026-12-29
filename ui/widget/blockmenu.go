@@ -266,6 +266,7 @@ var blockTurns = [...]blockTurn{
 	{BlockWordBullets, richtext.Bullet, BlockWordLists, "-", []string{"ul"}},
 	{BlockWordNumbers, richtext.Numbered, BlockWordLists, "1.", []string{"ol"}},
 	{BlockWordTasks, richtext.Task, BlockWordLists, "[]", nil},
+	{BlockWordFold, richtext.Fold, BlockWordLists, ">>", nil},
 	{BlockWordCode, richtext.Code, BlockWordMore, "```", nil},
 }
 
@@ -323,6 +324,8 @@ func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
 			e.moveTo(start, start)
 		}
 	})
+	add(blockTurn{word: BlockWordCallout, group: BlockWordText, mark: "[!note]"}, func() { e.makeAlert(richtext.NoteAlert) })
+	add(blockTurn{word: BlockWordContents, group: BlockWordMore, mark: "[toc]"}, func() { e.InsertDocument(richtext.New(richtext.ContentsBlock())) })
 	add(blockTurn{word: BlockWordRule, group: BlockWordMore, mark: "---", keys: []string{"hr"}}, func() { e.InsertDocument(richtext.New(richtext.RuleBlock())) })
 	var found []*ranked
 	for _, word := range slashGroups {
@@ -578,6 +581,9 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 	if l, _, _, ok := e.doc.LinkAt(p); ok && e.OnOpenLink != nil {
 		groups = append(groups, []MenuItem{{Label: e.words(BlockWordOpenLink), OnClick: func() { e.OnOpenLink(l) }}})
 	}
+	if b.Kind == richtext.Contents {
+		groups = append(groups, e.contentsItems())
+	}
 	if e.markdown {
 		groups = append(groups, []MenuItem{e.copyMarkdownItem()})
 	}
@@ -588,7 +594,7 @@ func (e *BlockEditor) menuAt(p richtext.Pos) []MenuItem {
 		case richtext.Code:
 			groups = append(groups, e.languageItems(b, p.Block))
 		}
-		groups = append(groups, []MenuItem{{Label: e.words(BlockWordTurnInto), Items: e.turnItems()}})
+		groups = append(groups, e.alertItems(p.Block), []MenuItem{{Label: e.words(BlockWordTurnInto), Icon: e.icon(BlockWordTurnInto), Items: e.turnItems()}})
 	}
 	var out []MenuItem
 	for _, g := range groups {

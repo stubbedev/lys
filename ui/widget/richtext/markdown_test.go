@@ -177,7 +177,9 @@ func canonical(d Doc) []Block {
 				}
 			}
 			b = b.gridded(rows)
-		case b.Kind.verbatim(), b.Kind == Rule:
+		case b.Kind.verbatim(), b.Thing() != NoThing:
+		case b.Kind == Fold:
+			b.Spans = joined(nil, Span{Text: strings.TrimSpace(b.Text())})
 		default:
 			if _, ok := b.Picture(); !ok {
 				b.Spans = bareLinks(settled(b.Spans))
@@ -214,7 +216,7 @@ func scramble(d Doc, rng *rand.Rand, n int) Doc {
 	for range n {
 		p := pos()
 		q := near(p)
-		switch rng.IntN(13) {
+		switch rng.IntN(16) {
 		case 0, 1, 2:
 			d, _ = d.InsertText(p, p, words[rng.IntN(len(words))], d.TypingStyle(p))
 		case 3:
@@ -239,6 +241,15 @@ func scramble(d Doc, rng *rand.Rand, n int) Doc {
 		case 12:
 			l, _ := NoteLink("Note")
 			d = d.SetLink(p, q, l)
+		case 13:
+			d = d.ToggleKind(p, p, Fold)
+		case 14:
+			d, _ = d.Alerted(p, q, Alerts()[rng.IntN(len(Alerts()))])
+		case 15:
+			r := Blocks{From: p.Block, To: p.Block + 1}
+			if to, ok := d.Step(d.Whole(r), 1); ok {
+				d, _ = d.Move(d.Whole(r), to)
+			}
 		}
 	}
 	return d

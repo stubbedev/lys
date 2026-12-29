@@ -57,6 +57,10 @@ func plainBefore(b Block, at int) (s string, from int) {
 	return last.Text, at - utf8.RuneCountInString(last.Text)
 }
 
+// foldMark, typed at the start of a paragraph with a space after it, makes it a
+// fold.
+const foldMark = ">>"
+
 // typedMarker is the block p is in as marker, typed at its start with a
 // space after it, makes it.
 func (d Doc) typedMarker(p Pos, marker string) (Typed, bool) {
@@ -70,6 +74,8 @@ func (d Doc) typedMarker(p Pos, marker string) (Typed, bool) {
 		case taskBox.MatchString(marker):
 			made = made.as(Task)
 			made.Done = marker != emptyBox
+		case b.Kind == Paragraph && marker == foldMark:
+			made = made.as(Fold)
 		case b.Kind == Bullet:
 			return Typed{}, false
 		case headingLevel(marker) > 0:
@@ -177,6 +183,15 @@ func (d Doc) TypedLine(p Pos) (Typed, bool) {
 	}
 	line = strings.TrimSpace(line)
 	at := Pos{Block: p.Block}
+	if a, ok := alertOf(line); ok {
+		out, _ := d.typedBlocks(p.Block, at, b.fresh().with(nil)).Doc.Alerted(at, at, a)
+		return Typed{Doc: out, At: Pos{Block: p.Block + 1}}, true
+	}
+	if strings.EqualFold(line, contentsMark) {
+		list := ContentsBlock()
+		list.Quotes, list.Depth = b.Quotes, b.Depth
+		return d.typedBlocks(p.Block, Pos{Block: p.Block + 1}, list, b.fresh().with(nil)), true
+	}
 	switch fence := fenceOf(line); {
 	case fence != "":
 		code := b.fresh().as(Code).with(nil)

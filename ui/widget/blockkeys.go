@@ -32,7 +32,7 @@ const (
 func (e *BlockEditor) HoldMods(mods Mods) { e.held = mods }
 
 // PressAt implements PressAter: the caret goes where the press landed,
-// a press on a picture or a rule selects it, and one on a link with Ctrl held
+// a press on a picture or a thing selects it, and one on a link with Ctrl held
 // opens it.
 func (e *BlockEditor) PressAt(p Point) {
 	if e.pressHandle(p) {
@@ -44,6 +44,12 @@ func (e *BlockEditor) PressAt(p Point) {
 	}
 	if e.object(at.Block) {
 		if o, ok := e.places[at.Block].row.body.(*objectBody); ok && o.drawn().Contains(p.X, p.Y) {
+			if c, ok := o.thing.(*contentsList); ok {
+				if h, ok := c.headingAt(p); ok {
+					e.Reveal(richtext.Pos{Block: h.Block})
+					return
+				}
+			}
 			e.selectObject(at.Block)
 			return
 		}
@@ -78,7 +84,7 @@ func (e *BlockEditor) CaretTo(p Point) {
 	e.moveTo(at, at)
 }
 
-// selectObject selects the picture or the rule block i is.
+// selectObject selects the picture or the thing block i is.
 func (e *BlockEditor) selectObject(i int) {
 	e.hasPref = false
 	e.moveTo(richtext.Pos{Block: i, Offset: 1}, richtext.Pos{Block: i})
@@ -193,7 +199,8 @@ func (e *BlockEditor) before(p richtext.Pos, word bool) richtext.Pos {
 		if p.Block == 0 {
 			return p
 		}
-		return richtext.Pos{Block: p.Block - 1, Offset: len(e.runes(p.Block - 1))}
+		above := e.shownFrom(p.Block-1, -1)
+		return richtext.Pos{Block: above, Offset: len(e.runes(above))}
 	}
 	rs := e.runes(p.Block)
 	if word {
@@ -210,7 +217,10 @@ func (e *BlockEditor) after(p richtext.Pos, word bool) richtext.Pos {
 		if p.Block+1 >= len(e.places) {
 			return p
 		}
-		return richtext.Pos{Block: p.Block + 1}
+		if below := e.shownFrom(p.Block+1, 1); !e.places[below].hidden {
+			return richtext.Pos{Block: below}
+		}
+		return p
 	}
 	if word {
 		return richtext.Pos{Block: p.Block, Offset: text.WordEnd(rs, p.Offset)}
@@ -232,7 +242,11 @@ func (e *BlockEditor) vertical(dir int) richtext.Pos {
 	if to, ok := e.places[i].row.body.next(e.caret.Offset, dir, e.prefX); ok {
 		return e.snap(richtext.Pos{Block: i, Offset: to})
 	}
-	i += dir
+	if i += dir; i >= 0 && i < len(e.places) {
+		if i = e.shownFrom(i, dir); e.places[i].hidden {
+			return e.caret
+		}
+	}
 	switch {
 	case i < 0:
 		return richtext.Pos{}
@@ -296,6 +310,9 @@ func (e *BlockEditor) TakeKey(sym xkb.Keysym, mods Mods) bool {
 		e.clearPreedit()
 		e.restyle(e.doc.ToggleDone(e.caret.Block))
 		return true
+	case a == KeyEnter && mods == ModCtrl && e.doc.Block(e.caret.Block).Kind == richtext.Fold:
+		e.toggleFold(e.caret.Block)
+		return true
 	case mods == headingChordMods && folded == '0':
 		e.setKind(richtext.Paragraph)
 		return true
@@ -334,7 +351,7 @@ func (e *BlockEditor) tab(back bool) bool {
 			return false
 		}
 		e.InsertRune('\t')
-	case b.Kind.Item() || b.Depth > 0:
+	case b.Kind.Holds() || b.Depth > 0:
 		shift := e.doc.Indent
 		if back {
 			shift = e.doc.Unindent
@@ -438,7 +455,9 @@ func (e *BlockEditor) KeyAction(a KeyAction, mods Mods) {
 		case start.Offset == 0 && start.Block > 0 && e.object(start.Block-1):
 			e.selectObject(start.Block - 1)
 		default:
-			e.remove(e.before(start, word), start)
+			if from := e.before(start, word); !e.opensInstead(from, start) {
+				e.remove(from, start)
+			}
 		}
 		e.offerAtCaret()
 	case KeyDelete:
@@ -448,7 +467,9 @@ func (e *BlockEditor) KeyAction(a KeyAction, mods Mods) {
 		case start.Offset == len(e.runes(start.Block)) && start.Block+1 < len(e.places) && e.object(start.Block+1):
 			e.selectObject(start.Block + 1)
 		default:
-			e.remove(start, e.after(start, word))
+			if to := e.after(start, word); !e.opensInstead(start, to) {
+				e.remove(start, to)
+			}
 		}
 	case KeyLeft:
 		if start != end && !shift {
