@@ -33,6 +33,8 @@ import (
 type View struct {
 	scroll *widget.Scroll
 	column *widget.Clamp
+	// inside is what the scroll moves without laying out the page again.
+	inside *widget.Box
 	page   *page
 }
 
@@ -40,7 +42,8 @@ type View struct {
 // styled under class.
 func New(tf widget.TextFace, class string) *View {
 	v := &View{page: newPage(tf, class)}
-	v.column = widget.NewClamp(0, v.page)
+	v.inside = widget.NewBox(widget.Column, 0, 0).Append(v.page, true)
+	v.column = widget.NewClamp(0, v.inside)
 	v.scroll = widget.NewScroll(v.column)
 	v.scroll.AddClass(class)
 	v.scroll.ShowBars, v.scroll.VerticalOnly, v.scroll.FillY = true, true, true
@@ -123,7 +126,7 @@ func (v *View) SectionAt(at widget.Point) Mark { return v.page.sectionAt(at) }
 // shows.
 func (v *View) KeepFocus() {
 	v.page.keepsFocus = true
-	v.page.leaveFocus(v.page, v.scroll)
+	v.page.leaveFocus(v.page, v.inside, v.scroll)
 }
 
 // Place is where in a document a view stands, whatever its size and that of
