@@ -43,14 +43,14 @@ func (*window) FindSession(_ context.Context, req agentsapi.FindSession) (agents
 }
 
 func (w *window) Open(id agentsapi.SessionID, token string) {
-	w.was("open "+string(id)+" "+token)
+	w.was("open " + string(id) + " " + token)
 }
 
 func (w *window) OpenProject(root, token string) {
-	w.was("project "+root+" "+token)
+	w.was("project " + root + " " + token)
 }
 
-func (w *window) Begin(token string) { w.was("begin "+token) }
+func (w *window) Begin(token string) { w.was("begin " + token) }
 
 func TestTheWindowIsAskedOverTheBus(t *testing.T) {
 	dbustest.Session(t)
