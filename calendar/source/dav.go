@@ -21,11 +21,13 @@ import (
 )
 
 // Collection is a calendar as a server has it. Place is where, and names it
-// among the server's; Color is "" for none.
+// among the server's; Color is "" for none. Tint is the colour it begins with
+// here, of a server that has one and takes no other.
 type Collection struct {
 	Place    string
 	Name     string
 	Color    string
+	Tint     string
 	Holds    calendarapi.Holds
 	ReadOnly bool
 }

@@ -33,14 +33,20 @@ lysctl account add sam@example.org --service calendar --service todos --password
 lysctl account use home calendar on
 ```
 
-::: warning
-The calendars of a Microsoft 365 account are not synced yet.
-:::
-
 Google keeps only the title, the notes, the day and the check of a todo. The time
 of day, reminders, the priority, how it repeats and the rest stay on this
 computer, also when you change the todo in Google's own apps, and a notification
 says so the first time a list is given one of them.
+
+Microsoft To Do keeps more: also the day a todo is planned for, one reminder, the
+categories, and a priority that is high, normal or low. The time of day, how it
+repeats, the place and the link stay on this computer. A task that you had repeat
+in To Do is one todo here at a time.
+
+A Microsoft 365 calendar keeps the color it was given there for as long as you
+choose none here. Microsoft writes to the guests of an event itself. An event that
+repeats in a way Outlook has no pattern for, such as on two days of the month,
+stays here alone.
 
 `lysctl calendar remove Holidays` takes one away. The files of a folder stay; a
 calendar on this computer or of an account is deleted with its events.

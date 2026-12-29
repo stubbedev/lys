@@ -981,6 +981,8 @@ type server struct {
 	// holds is what its calendars hold, events for nothing.
 	holds calendarapi.Holds
 	lacks []source.Detail
+	// color is that of its calendars, and tint what they begin with.
+	color, tint string
 }
 
 func newServer(under string, holds calendarapi.Holds, names ...string) *server {
@@ -1020,7 +1022,7 @@ func (s *server) Collections(context.Context) ([]source.Collection, error) {
 	defer s.mu.Unlock()
 	var out []source.Collection
 	for place, name := range s.names {
-		out = append(out, source.Collection{Place: place, Name: name, Holds: s.Takes()})
+		out = append(out, source.Collection{Place: place, Name: name, Color: s.color, Tint: s.tint, Holds: s.Takes()})
 	}
 	return out, s.fails
 }

@@ -22,6 +22,43 @@ func (w *world) online() map[string]calendarapi.Calendar {
 	return out
 }
 
+// The colour of a server that takes no other is only what a calendar begins
+// with.
+func TestTheColourOfACalendarIsTheUsersOnAServerThatTakesNone(t *testing.T) {
+	const theirs, mine = "#0a64c8", "#112233"
+	for name, tt := range map[string]struct {
+		color, tint string
+		later       string
+	}{
+		"a server that takes one":  {theirs, "", theirs},
+		"a server that takes none": {"", theirs, mine},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, w *world) {
+				s := newServer("", calendarapi.Holds{}, "Team")
+				s.color, s.tint = tt.color, tt.tint
+				a := w.account(s)
+				if err := w.SetAccounts(t.Context(), a); err != nil {
+					t.Fatal(err)
+				}
+				w.pass(time.Second)
+				c := w.online()["Team"]
+				if c.Look.Color != theirs {
+					t.Errorf("it begins as %s", c.Look.Color)
+				}
+				to := c.Look
+				to.Color = mine
+				check[calendarapi.Token](t)(w.SetLook(t.Context(), c.ID, c.Look, to))
+				w.Credentials(a[0].ID)
+				w.pass(time.Second)
+				if got := w.online()["Team"].Look.Color; got != tt.later {
+					t.Errorf("listed again it is %s, want %s", got, tt.later)
+				}
+			})
+		})
+	}
+}
+
 func TestTheServersOfAnAccountDoNotDependOnEachOther(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()

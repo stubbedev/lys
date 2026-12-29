@@ -13,7 +13,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -42,7 +41,6 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
-	"github.com/stubbedev/lys/lib/gtasks"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -257,13 +255,13 @@ func run(path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, unfollow()) }()
-	tasks, err := url.Parse(gtasks.Root)
+	roots, err := online.Known()
 	if err != nil {
-		return fmt.Errorf("the address of Google Tasks: %w", err)
+		return err
 	}
 	known := online.Accounts{
 		Login: davlogin.Login{Credentials: accounts, Providers: provider.Known, HTTP: web, Resolver: net.DefaultResolver, Random: rand.Reader}, NewID: rand.Text,
-		Tasks: tasks, Zone: zone, Now: time.Now,
+		Roots: roots, Zone: zone, Now: time.Now,
 	}
 	return accounts.Follow(ctx, accountsapi.Follower{
 		Accounts: func(all []accountsapi.Account) {

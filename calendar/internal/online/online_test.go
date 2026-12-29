@@ -18,7 +18,9 @@ import (
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/dav/davtest"
 	"github.com/stubbedev/lys/lib/gtasks/gtaskstest"
+	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
+	"github.com/stubbedev/lys/lib/msgraph/graphtest"
 )
 
 // logins are the credentials of one account, and refreshed counts the tokens
@@ -129,37 +131,49 @@ func (h heard) until(t *testing.T, what string, there func() bool) {
 	}
 }
 
-func TestTheTodosOfGoogleKeepWhatItHasNoPlaceFor(t *testing.T) {
-	ctx, now := t.Context(), time.Date(2026, 6, 5, 9, 0, 0, 0, time.UTC)
-	google, events := gtaskstest.Start(t, gtaskstest.Behaviour{Auth: davtest.Bearer{Token: "good"}}), davtest.Start(t, davtest.Behaviour{})
-	list := google.Add("chores")
-	events.Add(dav.Calendars, "work")
+// front is a provider in memory.
+type front interface{ Client() *http.Client }
+
+// syncing is a service with the calendars that f finds of an account at a
+// provider, and what hears of its changes.
+func syncing(t *testing.T, at front, now time.Time, roots Roots, a accountsapi.Account) (*service.Service, heard) {
+	t.Helper()
 	h := heard{changed: make(chan struct{}, 1)}
 	f := Accounts{
-		Login: davlogin.Login{Credentials: &logins{token: "good"}, Providers: provider.Known, HTTP: &http.Client{Transport: watched{google.Client().Transport, h}}, Random: rand.Reader},
-		NewID: itemsynctest.Counter("id"), Tasks: google.Root(), Zone: func() (*time.Location, error) { return time.UTC, nil }, Now: func() time.Time { return now },
-	}
-	a := f.Of(account(provider.Google, events.URL("/").String(), accountsapi.ServiceTodos))
-	if len(a.Servers) != 1 {
-		t.Fatalf("todos alone are on %d servers", len(a.Servers))
+		Login: davlogin.Login{Credentials: &logins{token: "good"}, Providers: provider.Known, HTTP: &http.Client{Transport: watched{at.Client().Transport, h}}, Random: rand.Reader},
+		NewID: itemsynctest.Counter("id"), Roots: roots, Zone: func() (*time.Location, error) { return time.UTC, nil }, Now: func() time.Time { return now },
 	}
 	s := calendartest.New(t, now, h)
-	if err := s.SetAccounts(ctx, []service.Account{a}); err != nil {
+	if err := s.SetAccounts(t.Context(), []service.Account{f.Of(a)}); err != nil {
 		t.Fatal(err)
 	}
-	var chores calendarapi.CalendarID
-	h.until(t, "the list is there", func() bool {
-		all, err := s.Calendars(ctx)
+	return s, h
+}
+
+// ready waits for a calendar to be synced.
+func (h heard) ready(t *testing.T, s *service.Service, name string) (id calendarapi.CalendarID) {
+	t.Helper()
+	h.until(t, name+" is there", func() bool {
+		all, err := s.Calendars(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, c := range all {
-			if c.Look.Name == "chores" && c.State == calendarapi.Ready {
-				chores = c.ID
+			if c.Look.Name == name && c.State == calendarapi.Ready {
+				id = c.ID
 			}
 		}
-		return chores != ""
+		return id != ""
 	})
+	return id
+}
+
+func TestTheTodosOfGoogleKeepWhatItHasNoPlaceFor(t *testing.T) {
+	ctx, now := t.Context(), time.Date(2026, 6, 5, 9, 0, 0, 0, time.UTC)
+	google := gtaskstest.Start(t, gtaskstest.Behaviour{Auth: davtest.Bearer{Token: "good"}})
+	list := google.Add("chores")
+	s, h := syncing(t, google, now, Roots{Tasks: google.Root()}, account(provider.Google, "https://calendars.example/", accountsapi.ServiceTodos))
+	chores := h.ready(t, s, "chores")
 
 	due := calendarapi.At(now.Add(9 * time.Hour))
 	if _, err := s.AddTodo(ctx, calendarapi.Place{List: chores}, calendarapi.Todo{Summary: "water", Due: due, Priority: 1}); err != nil {
@@ -192,18 +206,89 @@ func TestTheTodosOfGoogleKeepWhatItHasNoPlaceFor(t *testing.T) {
 	})
 }
 
-func TestGoogleHasEventsAndTodosApart(t *testing.T) {
-	f := Accounts{Tasks: &url.URL{Scheme: "https", Host: "tasks.example", Path: "/v1"}}
+func TestTheEventsOfMicrosoftAreSynced(t *testing.T) {
+	ctx, now := t.Context(), time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	graph := graphtest.Start(t, graphtest.Behaviour{Auth: davtest.Bearer{Token: "good"}, Page: 1})
+	held := graph.AddCalendar("work", true)
+	clock := func(at, zone string) graphtest.Props { return graphtest.Props{"dateTime": at, "timeZone": zone} }
+	held.Put("asked", graphtest.Props{
+		"subject": "Lunch", "start": clock("2026-12-03T12:00:00", "Romance Standard Time"), "end": clock("2026-12-03T13:00:00", "Romance Standard Time"),
+		"organizer": graphtest.Props{"emailAddress": graphtest.Props{"address": "bo@example.org"}}, "responseStatus": graphtest.Props{"response": "notResponded"},
+		"attendees": []graphtest.Props{{"type": "required", "emailAddress": graphtest.Props{"address": graphtest.Owner}, "status": graphtest.Props{"response": "none"}}},
+	})
+	held.Put("weekly", graphtest.Props{
+		"subject": "Standup", "start": clock("2026-12-01T10:00:00", "UTC"), "end": clock("2026-12-01T10:15:00", "UTC"),
+		"recurrence": graphtest.Props{
+			"pattern": graphtest.Props{"type": "weekly", "interval": 1, "daysOfWeek": []string{"tuesday"}, "firstDayOfWeek": "monday"},
+			"range":   graphtest.Props{"type": "noEnd", "startDate": "2026-12-01"},
+		},
+	})
+	held.PutInstead("weekly", "2026-12-08", graphtest.Props{"subject": "Long standup"})
+	who := account(provider.Microsoft, "", accountsapi.ServiceCalendar)
+	who.Identity.Address = graphtest.Owner
+	s, h := syncing(t, graph, now, Roots{Graph: graph.Root()}, who)
+	work := h.ready(t, s, "work")
+	events := func() (out []string, at map[string]calendarapi.Occurrence) {
+		t.Helper()
+		all, err := s.Occurrences(ctx, now, now.AddDate(0, 0, 21))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at = map[string]calendarapi.Occurrence{}
+		for _, o := range all {
+			out, at[o.Summary] = append(out, o.Start.In(time.UTC).Format("01-02 15:04 ")+o.Summary), o
+		}
+		return out, at
+	}
+	is := func(what string, want ...string) {
+		t.Helper()
+		h.until(t, what, func() bool { got, _ := events(); return slices.Equal(got, want) })
+	}
+	is("the events are here", "12-01 10:00 Standup", "12-03 11:00 Lunch", "12-08 10:00 Long standup", "12-15 10:00 Standup")
+
+	_, at := events()
+	if lunch := at["Lunch"]; lunch.Answer != ical.AnswerNeeded {
+		t.Errorf("the invitation is %+v", lunch)
+	}
+	if _, err := s.Answer(ctx, at["Lunch"].Key, ical.All, ical.Accepted, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.until(t, "the organizer is answered", func() bool {
+		status, ok := held.Items()["asked"]["responseStatus"].(map[string]any)
+		return ok && status["response"] == "accepted"
+	})
+	start := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
+	if _, err := s.AddEvent(ctx, work, calendarapi.Event{Summary: "Run", Start: calendarapi.At(start), End: calendarapi.At(start.Add(time.Hour))}, false); err != nil {
+		t.Fatal(err)
+	}
+	h.until(t, "Microsoft has the new one", func() bool { return len(held.Items()) == 3 })
+
+	graph.ForgetTokens()
+	held.Put("asked", graphtest.Props{"subject": "Late lunch"})
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is("after a full read each is here once", "12-01 10:00 Standup", "12-03 11:00 Late lunch", "12-04 08:00 Run", "12-08 10:00 Long standup", "12-15 10:00 Standup")
+}
+
+func TestAProviderMayHaveEventsAndTodosApart(t *testing.T) {
+	f := Accounts{Roots: Roots{Tasks: &url.URL{Scheme: "https", Host: "tasks.example", Path: "/v1"}, Graph: &url.URL{Scheme: "https", Host: "graph.example", Path: "/v1.0"}}}
+	events, todos := calendarapi.Holds{Events: true}, calendarapi.Holds{Todos: true}
 	for name, tt := range map[string]struct {
+		provider string
 		services []accountsapi.Service
 		want     []calendarapi.Holds
 	}{
-		"events alone": {[]accountsapi.Service{accountsapi.ServiceCalendar}, []calendarapi.Holds{{Events: true}}},
-		"both":         {[]accountsapi.Service{accountsapi.ServiceCalendar, accountsapi.ServiceTodos}, []calendarapi.Holds{{Todos: true}, {Events: true}}},
-		"neither":      {[]accountsapi.Service{accountsapi.ServiceMail}, nil},
+		"events of Google's":     {provider.Google, []accountsapi.Service{accountsapi.ServiceCalendar}, []calendarapi.Holds{events}},
+		"both of Google's":       {provider.Google, []accountsapi.Service{accountsapi.ServiceCalendar, accountsapi.ServiceTodos}, []calendarapi.Holds{todos, events}},
+		"neither of Google's":    {provider.Google, []accountsapi.Service{accountsapi.ServiceMail}, nil},
+		"events of Microsoft's":  {provider.Microsoft, []accountsapi.Service{accountsapi.ServiceCalendar}, []calendarapi.Holds{events}},
+		"todos of Microsoft's":   {provider.Microsoft, []accountsapi.Service{accountsapi.ServiceTodos}, []calendarapi.Holds{todos}},
+		"both of Microsoft's":    {provider.Microsoft, []accountsapi.Service{accountsapi.ServiceCalendar, accountsapi.ServiceTodos}, []calendarapi.Holds{events, todos}},
+		"neither of Microsoft's": {provider.Microsoft, []accountsapi.Service{accountsapi.ServiceMail}, nil},
 	} {
 		var got []calendarapi.Holds
-		for _, server := range f.Of(account(provider.Google, "https://calendars.example/", tt.services...)).Servers {
+		for _, server := range f.Of(account(tt.provider, "https://calendars.example/", tt.services...)).Servers {
 			got = append(got, server.Takes())
 		}
 		if !slices.Equal(got, tt.want) {

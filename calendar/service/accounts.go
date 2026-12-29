@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -13,14 +14,10 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 )
 
-// having is the first server of the account that has a place, nil for none.
-func (a Account) having(place string) Server {
-	for _, server := range a.Servers {
-		if server.Has(place) {
-			return server
-		}
-	}
-	return nil
+// having is which server of the account has a place, the first that does, -1 for
+// none.
+func (a Account) having(place string) int {
+	return slices.IndexFunc(a.Servers, func(s Server) bool { return s.Has(place) })
 }
 
 // taking is the first server of the account that takes a calendar of the first
@@ -53,11 +50,11 @@ func (s *Service) server(c store.Calendar) (Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	server := a.having(c.Place)
-	if server == nil {
+	at := a.having(c.Place)
+	if at < 0 {
 		return nil, dbusx.ErrUnavailable.Errorf("the account %q has no server for %s", c.Account, c.Look.Name)
 	}
-	return server, nil
+	return a.Servers[at], nil
 }
 
 // lookedFor names the look at one server of an account.
@@ -93,7 +90,7 @@ func (s *Service) SetAccounts(ctx context.Context, accounts []Account) error {
 		return err
 	}
 	for _, c := range slices.Concat(all, removed) {
-		if c.Kind == calendarapi.Online && next[c.Account].having(c.Place) == nil {
+		if c.Kind == calendarapi.Online && next[c.Account].having(c.Place) < 0 {
 			if err := s.forget(ctx, c); err != nil {
 				return err
 			}
@@ -133,8 +130,7 @@ func (s *Service) Credentials(id string) {
 
 // list has the calendars of a server of an account be those it lists.
 func (s *Service) list(ctx context.Context, a Account, of int) error {
-	server := a.Servers[of]
-	listed, err := server.Collections(ctx)
+	listed, err := a.Servers[of].Collections(ctx)
 	if err != nil {
 		return err
 	}
@@ -166,7 +162,7 @@ func (s *Service) list(ctx context.Context, a Account, of int) error {
 		}
 		c := store.Calendar{
 			ID: calendarapi.CalendarID(s.cfg.NewID()), Kind: calendarapi.Online, Account: a.ID, Place: col.Place, Holds: col.Holds, ReadOnly: col.ReadOnly,
-			Look: calendarapi.Look{Name: col.Name, Color: color(col.Color, len(all)), Shown: true, Order: nextOrder(all)},
+			Look: calendarapi.Look{Name: col.Name, Color: color(cmp.Or(col.Color, col.Tint), len(all)), Shown: true, Order: nextOrder(all)},
 		}
 		if err := s.add(ctx, c); err != nil {
 			return err
@@ -174,7 +170,7 @@ func (s *Service) list(ctx context.Context, a Account, of int) error {
 		all = append(all, c)
 	}
 	for _, c := range all {
-		if c.Account != a.ID || c.Kind != calendarapi.Online || a.having(c.Place) != server || slices.ContainsFunc(listed, func(col source.Collection) bool { return col.Place == c.Place }) {
+		if c.Account != a.ID || c.Kind != calendarapi.Online || a.having(c.Place) != of || slices.ContainsFunc(listed, func(col source.Collection) bool { return col.Place == c.Place }) {
 			continue
 		}
 		if at, ok := s.keeper.Standing(c.ID); ok && at.Waiting > 0 {

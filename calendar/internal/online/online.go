@@ -4,6 +4,7 @@ package online
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"sync"
 	"time"
@@ -17,14 +18,34 @@ import (
 	"github.com/stubbedev/lys/lib/dav"
 	"github.com/stubbedev/lys/lib/gtasks"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/msgraph"
 )
+
+// Roots are where the providers keep what is not in CalDAV, or servers that
+// stand in for them.
+type Roots struct {
+	// Tasks is gtasks.Root, and Graph msgraph.Root.
+	Tasks, Graph *url.URL
+}
+
+// Known are the roots of the providers.
+func Known() (Roots, error) {
+	tasks, err := url.Parse(gtasks.Root)
+	if err != nil {
+		return Roots{}, fmt.Errorf("the address of Google Tasks: %w", err)
+	}
+	graph, err := url.Parse(msgraph.Root)
+	if err != nil {
+		return Roots{}, fmt.Errorf("the address of Microsoft Graph: %w", err)
+	}
+	return Roots{Tasks: tasks, Graph: graph}, nil
+}
 
 // Accounts makes a service.Account of an account.
 type Accounts struct {
 	Login davlogin.Login
 	NewID func() string
-	// Tasks is gtasks.Root, or a server that stands in for it.
-	Tasks *url.URL
+	Roots Roots
 	// Zone is the zone the user is in.
 	Zone func() (*time.Location, error)
 	Now  func() time.Time
@@ -38,9 +59,18 @@ func (f Accounts) Of(a accountsapi.Account) service.Account {
 		out.People = append(out.People, ical.Person{Name: i.Name, Address: i.Address})
 	}
 	holds := calendarapi.Holds{Events: a.Uses(accountsapi.ServiceCalendar), Todos: a.Uses(accountsapi.ServiceTodos)}
-	if a.Provider == provider.Google && holds.Todos {
-		out.Servers = append(out.Servers, f.googleTasks(a))
+	switch {
+	case a.Provider == provider.Google && holds.Todos:
+		out.Servers = append(out.Servers, source.NewGoogleTasks(f.Roots.Tasks, f.googleTasks(a)))
 		holds.Todos = false
+	case a.Provider == provider.Microsoft:
+		if holds.Events {
+			out.Servers = append(out.Servers, source.NewMicrosoftCalendars(f.Roots.Graph, f.graph(a, accountsapi.ServiceCalendar)))
+		}
+		if holds.Todos {
+			out.Servers = append(out.Servers, source.NewMicrosoftTasks(f.Roots.Graph, f.graph(a, accountsapi.ServiceTodos)))
+		}
+		return out
 	}
 	if holds != (calendarapi.Holds{}) && a.CalDAV.URL != "" {
 		out.Servers = append(out.Servers, used{source.NewDAV(f.Login.Calendars(a), f.NewID), holds})
@@ -48,20 +78,36 @@ func (f Accounts) Of(a accountsapi.Account) service.Account {
 	return out
 }
 
-// googleTasks are the todos of a, which Google has behind an interface of
-// their own and not in CalDAV.
-func (f Accounts) googleTasks(a accountsapi.Account) service.Server {
-	login := sync.OnceValues(func() (*dav.Client, error) { return f.Login.Service(a, accountsapi.ServiceTodos, f.Tasks) })
-	return source.NewGoogleTasks(f.Tasks, func() (*gtasks.Client, error) {
+// reading is a client that make makes of a login to a service of a at root, for
+// the zone the user is in each time.
+func reading[C any](f Accounts, a accountsapi.Account, of accountsapi.Service, root *url.URL, make func(*dav.Client, *time.Location) (C, error)) func() (C, error) {
+	login := sync.OnceValues(func() (*dav.Client, error) { return f.Login.Service(a, of, root) })
+	return func() (C, error) {
+		var none C
 		client, err := login()
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		zone, err := f.Zone()
 		if err != nil {
-			return nil, err
+			return none, err
 		}
-		return gtasks.New(gtasks.Config{HTTP: client, Root: f.Tasks, Reader: zone, Now: f.Now}), nil
+		return make(client, zone)
+	}
+}
+
+// googleTasks are the todos of a, which Google has behind an interface of
+// their own and not in CalDAV.
+func (f Accounts) googleTasks(a accountsapi.Account) func() (*gtasks.Client, error) {
+	return reading(f, a, accountsapi.ServiceTodos, f.Roots.Tasks, func(client *dav.Client, zone *time.Location) (*gtasks.Client, error) {
+		return gtasks.New(gtasks.Config{HTTP: client, Root: f.Roots.Tasks, Reader: zone, Now: f.Now}), nil
+	})
+}
+
+// graph is a service of a at Microsoft, which has no CalDAV.
+func (f Accounts) graph(a accountsapi.Account, of accountsapi.Service) func() (*msgraph.Client, error) {
+	return reading(f, a, of, f.Roots.Graph, func(client *dav.Client, zone *time.Location) (*msgraph.Client, error) {
+		return msgraph.New(msgraph.Config{HTTP: client, Root: f.Roots.Graph, Reader: zone, Now: f.Now})
 	})
 }
 

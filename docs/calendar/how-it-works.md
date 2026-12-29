@@ -39,6 +39,10 @@ that one that fails leaves the other alone. Google Tasks tells what changed by i
 time; the whole list is read once a day. A todo that repeats is one task there,
 its next time.
 
+The calendars and To Do lists of a Microsoft 365 account come from Microsoft Graph.
+Of the default calendar it tells what changed from 30 days back to 180 days ahead;
+the rest of it is read once a day, and other calendars are read whole each time.
+
 A calendar that cannot be reached is tried again after 10 seconds, then less and
 less often, at most an hour apart. `lysctl calendar sync` looks at all of them
 now. The passwords and tokens of an account come from
