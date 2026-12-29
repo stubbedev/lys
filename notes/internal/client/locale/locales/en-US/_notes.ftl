@@ -1,6 +1,7 @@
 notes-title = Notes
 notes-text = Text of the note
 notes-untitled = Untitled Note
+notes-no-more-text = No more text
 
 notes-places = Folders and tags
 notes-list = Notes

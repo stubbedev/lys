@@ -1,6 +1,7 @@
 notes-title = Notities
 notes-text = Tekst van de notitie
 notes-untitled = Naamloze notitie
+notes-no-more-text = Geen verdere tekst
 
 notes-places = Mappen en labels
 notes-list = Notities

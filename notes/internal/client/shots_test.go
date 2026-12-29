@@ -34,7 +34,7 @@ var looks = []look{
 // goldens are the shots that are held to what they were.
 var goldens = windowtest.Goldens{
 	"window-dark-1120": true, "window-light-1120": true, "window-light-720": true, "list-dark-420": true, "note-light-420": true,
-	"alone-light-1120": true, "find-dark-1120": true, "folder-light-100": true,
+	"alone-light-1120": true, "wide-light-1120": true, "find-dark-1120": true, "folder-light-100": true,
 	"slash-dark-100": true, "slash-light-125": true, "slash-dark-200": true,
 	"bar-light-100": true, "bar-dark-125": true, "bar-light-200": true,
 	"menu-light-100": true, "menu-dark-125": true, "menu-dark-200": true,
@@ -158,6 +158,21 @@ func TestTheWindowLaysOut(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A picture larger than the text is wide takes the whole width of it.
+func TestALargePictureFillsTheText(t *testing.T) {
+	treetest.BundledIcons(t)
+	hs := newHarness(t, func(s *served) {
+		if err := os.WriteFile(filepath.Join(s.Dir, "bay.png"), photo(t, 1600, 640), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.written(t, "bay.md", "# The bay\n\nEarly, before the ferry.\n\n![The bay in the morning](bay.png)\n\nThe tide was out.\n", time.Hour)
+	}, setup{style: looks[1].style})
+	win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
+	hs.Do(func() { hs.c.panes.toggleList(nil) })
+	win.Draw()
+	win.Shot(goldens, fmt.Sprintf("wide-%s-%d", looks[1].name, windowWidth))
 }
 
 func TestAnEmptyWindowLaysOut(t *testing.T) {

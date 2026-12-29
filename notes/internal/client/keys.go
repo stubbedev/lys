@@ -78,7 +78,7 @@ var (
 	deleteFolderAction = action{Name: "notes-delete-folder", Icon: symbolic.Delete, Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}, Do: on((*Client).deleteFolder), Applies: folderHere}
 
 	sidebarAction = action{Name: "notes-sidebar-toggle", Icon: symbolic.PanelLeft, Keys: sidebarKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleSidebar(at) }}
-	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.PanelLeft, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleList(at) }}
+	aloneAction   = action{Name: "notes-alone-toggle", Icon: symbolic.List, Keys: aloneKeys, Do: func(c *Client, at widget.Widget) { c.panes.toggleList(at) }}
 	backAction    = action{Name: "notes-back", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on(func(c *Client) { c.panes.back() })}
 	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.close() })}
 	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.cycleFocus(at) }}

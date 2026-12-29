@@ -97,6 +97,7 @@ func (b *FindBar) OpenReplace() {
 func (b *FindBar) Close() {
 	b.SetVisible(false)
 	b.replace.SetVisible(false)
+	b.text.SetSought("")
 	b.focus(b.text)
 }
 
@@ -107,7 +108,10 @@ func (b *FindBar) Look(query string) {
 	b.Query.SetText(query)
 }
 
-func (b *FindBar) find(dir widget.FindDirection) { b.tell(b.text.Find(b.Query.Text(), dir)) }
+func (b *FindBar) find(dir widget.FindDirection) {
+	b.text.SetSought(b.Query.Text())
+	b.tell(b.text.Find(b.Query.Text(), dir))
+}
 
 func (b *FindBar) tell(which, of int) {
 	text := ""

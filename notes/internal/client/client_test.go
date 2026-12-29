@@ -2,6 +2,9 @@ package client
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
@@ -386,6 +390,94 @@ func TestTheListReadsOnAsItIsScrolled(t *testing.T) {
 	}
 	if got := len(hs.listed()); got != all || !hs.c.list.done {
 		t.Errorf("%d of %d notes were read, done %t", got, all, hs.c.list.done)
+	}
+}
+
+// Rows are as high as what they hold, only those in view are made, and one
+// stays where it is as others of another height come in above and below it.
+func TestTheListScrollsEvenlyThroughRowsOfAnyHeight(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		if err := os.WriteFile(filepath.Join(s.Dir, "p.png"), photo(t, 60, 60), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for i := range pageSize {
+			text := "# Note\n\n" + strings.Repeat("a long line of text ", i%4*10)
+			if i%5 == 0 {
+				text += "\n\n![](p.png)"
+			}
+			s.Put(notesapi.ID(fmt.Sprintf("%02d.md", i)), text)
+		}
+	}, setup{})
+	hs.lay(windowWidth, windowHeight)
+	list := hs.c.list.list
+	heights := map[int]bool{}
+	for _, down := range []bool{true, false} {
+		for range 200 {
+			before := map[int]render.Rect{}
+			var was int
+			hs.Do(func() {
+				for i := range pageSize {
+					if b, in := list.ItemBounds(i); in {
+						before[i], heights[b.H] = b, true
+					}
+				}
+				was = list.AxisRange(widget.Column).Offset
+				step := 37
+				if !down {
+					step = -37
+				}
+				list.SetAxisOffset(widget.Column, was+step)
+			})
+			hs.lay(windowWidth, windowHeight)
+			hs.Run(func() {
+				if n := len(list.Children()); n > 30 {
+					t.Fatalf("%d rows are made", n)
+				}
+				moved, one := 0, false
+				for i, b := range before {
+					now, in := list.ItemBounds(i)
+					if !in {
+						continue
+					}
+					if by := now.Y - b.Y; one && by != moved {
+						t.Fatalf("row %d moved by %d, another by %d", i, by, moved)
+					} else if moved, one = by, true; by > 37 || by < -37 {
+						t.Fatalf("row %d jumps by %d", i, by)
+					}
+				}
+			})
+		}
+	}
+	if len(heights) < 3 {
+		t.Errorf("the rows are %v high", heights)
+	}
+}
+
+func TestANoteWithoutMoreTextSaysSo(t *testing.T) {
+	hs := newHarness(t, func(s *served) {
+		s.written(t, "tea.md", "Tea to try again\n", time.Hour)
+		s.written(t, "bread.md", "Bread\n\nflour\n", 2*time.Hour)
+	}, setup{})
+	hs.lay(windowWidth, windowHeight)
+	var boxes [2]render.Rect
+	hs.Run(func() {
+		for i := range boxes {
+			boxes[i], _ = hs.c.list.list.ItemBounds(i)
+		}
+	})
+	if boxes[0].H == 0 || boxes[0].H != boxes[1].H {
+		t.Errorf("a row without more text is %d high, one of a line %d", boxes[0].H, boxes[1].H)
+	}
+	says := 0
+	hs.Run(func() {
+		for _, text := range treetest.Labels(hs.c.list.list) {
+			if text == locale.T().Get("notes-no-more-text") {
+				says++
+			}
+		}
+	})
+	if says != 1 {
+		t.Errorf("%d rows say that there is no more text", says)
 	}
 }
 

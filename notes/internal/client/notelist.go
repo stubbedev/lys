@@ -55,7 +55,7 @@ type noteList struct {
 	root   *widget.Box
 	list   *widget.List
 	rows   *listrows.Rows[notesapi.Entry, notesapi.ID]
-	scroll *widget.Box
+	scroll *widget.Overlay
 	empty  *widget.Box
 	title  *widget.Label
 	search *widget.SearchEntry
@@ -103,6 +103,7 @@ func newNoteList(c *Client) *noteList {
 		}
 		return l.row(e)
 	})
+	l.list.SetVariedHeights(true)
 	l.list.AddClass("notes-list")
 	l.list.SetAccessibleName(t.Get("notes-list"))
 	l.list.SetSelectionMode(widget.SelectionBrowse)
@@ -422,52 +423,72 @@ func (l *noteList) row(e notesapi.Entry) widget.Widget {
 	date.AddClass(css.Caption, css.DimLabel, css.Numeric)
 	top.AppendAligned(date, false, widget.AlignCenter)
 	said = append(said, when)
-	text := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
-	text.Append(top, false)
-	if excerpt := strings.Join(strings.Fields(e.Excerpt), " "); excerpt != "" {
-		lines := widget.NewLabel(cfg.Face(styling.Caption), excerpt, 0)
-		lines.SetWrap(true)
-		lines.SetMaxLines(excerptLines)
-		lines.SetEllipsize(widget.EllipsizeEnd)
-		lines.AddClass(css.Caption, css.DimLabel)
-		text.Append(lines, false)
+	excerpt := strings.Join(strings.Fields(e.Excerpt), " ")
+	if excerpt == "" {
+		excerpt = locale.T().Get("notes-no-more-text")
 	}
+	lines := widget.NewLabel(cfg.Face(styling.Caption), excerpt, 0)
+	lines.SetWrap(true)
+	lines.SetMaxLines(excerptLines)
+	lines.SetEllipsize(widget.EllipsizeEnd)
+	lines.AddClass(css.Caption, css.DimLabel)
+	text := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
+	text.Append(lines, false)
 	if in := e.ID.Folder(); in != "" && (l.at.words != "" || l.at.place.Kind != PlaceFolder) {
-		folder := widget.NewLabel(cfg.Face(styling.Caption), in, 0)
-		folder.SetEllipsize(widget.EllipsizeEnd)
-		folder.AddClass(css.Caption, "notes-in-folder")
+		name := widget.NewLabel(cfg.Face(styling.Caption), in, 0)
+		name.SetEllipsize(widget.EllipsizeEnd)
+		name.AddClass(css.Caption)
+		folder := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+		folder.AddClass("notes-in-folder")
+		folder.AppendAligned(cfg.Icon(symbolic.Folder), false, widget.AlignCenter)
+		folder.AppendAligned(name, true, widget.AlignCenter)
 		text.Append(folder, false)
 		said = append(said, in)
 	}
-	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
-	line.AddClass("notes-row")
-	pad := cfg.Space(tokens.SpaceSM)
-	line.SetPadding(render.Insets{Top: pad, Right: cfg.Space(tokens.SpaceMD), Bottom: pad, Left: cfg.Space(tokens.SpaceMD)})
-	line.Append(text, true)
-	if img := l.thumb(e); img != nil {
-		picture := widget.NewImage(img)
-		picture.SetScale(widget.ImageCover)
-		picture.SetSizeRequest(cfg.Px(thumbSide), cfg.Px(thumbSide))
-		picture.AddClass("notes-thumb")
-		line.AppendAligned(picture, false, widget.AlignCenter)
+	under := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
+	under.Append(text, true)
+	if picture := l.picture(e); picture != nil {
+		under.AppendAligned(picture, false, widget.AlignStart)
 	}
-	line.SetAccessibleName(strings.Join(said, ", "))
-	return line
+	row := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), cfg.Space(tokens.SpaceSM))
+	row.AddClass("notes-row")
+	row.Append(top, false)
+	row.Append(under, false)
+	row.SetAccessibleName(strings.Join(said, ", "))
+	return row
 }
 
-// thumb is the first picture of a note, nil for none and until it was read.
-func (l *noteList) thumb(e notesapi.Entry) image.Image {
+// picture is the first picture of a note, or its room while it is being read,
+// nil for none.
+func (l *noteList) picture(e notesapi.Entry) widget.Widget {
+	img, reading := l.thumb(e)
+	side := l.c.cfg.Px(thumbSide)
+	switch {
+	case reading:
+		return widget.NewSpacer(side, side)
+	case img == nil:
+		return nil
+	}
+	picture := widget.NewImage(img)
+	picture.SetScale(widget.ImageCover)
+	widgets.Pin(picture, side, side)
+	picture.AddClass("notes-thumb")
+	return picture
+}
+
+// thumb is the first picture of a note, nil for none and while it is being read.
+func (l *noteList) thumb(e notesapi.Entry) (img image.Image, reading bool) {
 	file, beside := e.ID.Beside(e.Picture)
 	if !beside {
-		return nil
+		return nil, false
 	}
 	cfg := l.c.cfg
 	key := thumbKey{path: filepath.Join(strings.TrimSuffix(e.Path, string(e.ID)), file), modified: e.Modified}
 	if img, known := l.thumbs.Get(key); known {
-		return img
+		return img, false
 	}
 	if l.wanted[key] {
-		return nil
+		return nil, true
 	}
 	l.wanted[key] = true
 	ask(l.c, func(context.Context) (image.Image, error) {
@@ -481,16 +502,16 @@ func (l *noteList) thumb(e notesapi.Entry) image.Image {
 		if err != nil {
 			cfg.Log.Printf("notes: the picture %s in the list: %v", key.path, err)
 			l.thumbs.Put(key, nil, 1)
-			return
+		} else {
+			b := img.Bounds()
+			l.thumbs.Put(key, img, 4*b.Dx()*b.Dy())
 		}
-		b := img.Bounds()
-		l.thumbs.Put(key, img, 4*b.Dx()*b.Dy())
 		l.list.RowsChanged(func(i int) bool {
 			at, ok := l.rows.At(i)
 			return ok && at.ID == e.ID
 		})
 	})
-	return nil
+	return nil, true
 }
 
 // anchor is the note that is selected, for a question about it.

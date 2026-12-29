@@ -37,14 +37,16 @@ binds:
 ## Find
 
 - **In all notes:** **Ctrl+Shift+F**. **Down** goes from the words to what was found.
-- **In this note:** **Ctrl+F**. **Enter** goes to the next match and **Shift+Enter** back.
+- **In this note:** **Ctrl+F** marks every match, the one you are at with a frame.
+  **Enter** goes to the next and **Shift+Enter** back.
 - **Replace:** **Ctrl+H** replaces one match or all of them. **Ctrl+Z** takes it back.
 
 ## Keep order
 
 - **Folders:** **Ctrl+Shift+D** makes one in the folder that is listed. **F2** renames
   it and **Delete** puts it in the trash with its notes.
-- **Move a note:** drag it onto a folder, or press **Ctrl+M**.
+- **Move a note:** drag it onto a folder, or press **Ctrl+M**. The pictures beside
+  it go along, and stay as well where another note shows them.
 - **Pin a note:** **Ctrl+D** has it in **Pinned**, in the sidebar.
 - **Delete a note:** **Delete** in the list. It goes to the trash.
 

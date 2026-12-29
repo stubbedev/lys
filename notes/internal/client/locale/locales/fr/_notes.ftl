@@ -1,6 +1,7 @@
 notes-title = Notes
 notes-text = Texte de la note
 notes-untitled = Note sans titre
+notes-no-more-text = Pas d’autre texte
 
 notes-places = Dossiers et étiquettes
 notes-list = Notes
