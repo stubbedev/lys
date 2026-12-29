@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 // diary is what the fake service keeps. A series has a Details for each of its
@@ -35,6 +36,7 @@ func (d diary) clone() diary {
 // fakeCalendar is lys-calendar with everything in memory.
 type fakeCalendar struct {
 	contacts *contactstest.Book
+	desk     contactstest.Desk
 	mu       sync.Mutex
 	diary
 	accounts []accountsapi.Account
@@ -54,6 +56,13 @@ func (f *fakeCalendar) call(name string, args ...any) error {
 	}
 	f.calls = append(f.calls, strings.TrimSpace(name+" "+strings.Join(said, " ")))
 	return f.refused[name]
+}
+
+// Compose implements MailWindow.
+func (f *fakeCalendar) Compose(_ context.Context, m mailapi.NewMessage, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.call("Compose", strings.Join(m.To, ", "))
 }
 
 func (f *fakeCalendar) called(name string) (out []string) {

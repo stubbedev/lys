@@ -16,6 +16,7 @@ ld-link-symbolic
 ld-list-symbolic
 ld-loader-circle-symbolic
 ld-lock-symbolic
+ld-mail-symbolic
 ld-map-pin-symbolic
 ld-panel-left-symbolic
 ld-plus-symbolic

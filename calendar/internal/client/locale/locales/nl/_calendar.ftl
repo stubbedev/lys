@@ -366,3 +366,4 @@ calendar-imported =
     }
 calendar-sidebar-width = Breedte van de zijbalk
 calendar-pick-day = Dag
+calendar-mail-failed = Mail antwoordt niet

@@ -158,6 +158,8 @@ contacts-coming-events = Coming Events
 contacts-notes-naming = Notes That Name Them
 contacts-files-sent = Files They Sent
 contacts-elsewhere-failed = The other app does not answer
+contacts-open-person = Open in Contacts
+contacts-add-person = Add to Contacts
 contacts-no-address = No email address to write to
 
 contacts-create = Create

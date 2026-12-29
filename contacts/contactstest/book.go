@@ -2,6 +2,7 @@ package contactstest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -47,6 +48,11 @@ func (b *Book) Recipients(_ context.Context, words string, limit uint32) ([]cont
 	return out, b.err
 }
 
+// Picture implements faces.Pictures: nobody has one.
+func (b *Book) Picture(context.Context, contactsapi.CardID, uint32) ([]byte, error) {
+	return nil, contactsapi.ErrNoPicture
+}
+
 // ByAddress are the people of addresses.
 func (b *Book) ByAddress(_ context.Context, addresses []string) ([]contactsapi.Known, error) {
 	b.mu.Lock()
@@ -58,4 +64,42 @@ func (b *Book) ByAddress(_ context.Context, addresses []string) ([]contactsapi.K
 		}
 	}
 	return out, b.err
+}
+
+// Desk is a Contacts window, without one, that notes what it is asked to show.
+type Desk struct {
+	mu    sync.Mutex
+	asked []string
+	err   error
+}
+
+// Fail has the window not answer but with err.
+func (d *Desk) Fail(err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.err = err
+}
+
+// Asked is what the window was asked to show so far.
+func (d *Desk) Asked() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.asked)
+}
+
+func (d *Desk) note(what string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.asked = append(d.asked, what)
+	return d.err
+}
+
+// Open implements personcard.Window.
+func (d *Desk) Open(_ context.Context, id contactsapi.CardID, _ string) error {
+	return d.note(fmt.Sprintf("open %s", id))
+}
+
+// New implements personcard.Window.
+func (d *Desk) New(_ context.Context, who contactsapi.Mailbox, _ string) error {
+	return d.note(fmt.Sprintf("new %s %s", who.Name, who.Address))
 }

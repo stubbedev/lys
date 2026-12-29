@@ -446,11 +446,11 @@ func (r *reader) head(env mailapi.Envelope) {
 	}
 	sender := widget.NewLabel(cfg.Face(styling.Body), from, 0)
 	sender.SetEllipsize(widget.EllipsizeEnd)
-	lines.Append(r.addressMenu(sender, []mailapi.Address{env.From}), false)
-	lines.Append(r.addressMenu(r.detail(t.Get("mail-envelope-to", i18n.Str("who", names(env.To)))), env.To), false)
+	lines.AppendAligned(r.people(sender, []mailapi.Address{env.From}), false, widget.AlignStart)
+	lines.AppendAligned(r.people(r.detail(t.Get("mail-envelope-to", i18n.Str("who", names(env.To)))), env.To), false, widget.AlignStart)
 	lines.Append(r.detail(t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", r.accountName(env.Account)))), false)
 	if len(env.Cc) > 0 {
-		lines.Append(r.addressMenu(r.detail(t.Get("mail-header-cc", i18n.Str("who", names(env.Cc)))), env.Cc), false)
+		lines.AppendAligned(r.people(r.detail(t.Get("mail-header-cc", i18n.Str("who", names(env.Cc)))), env.Cc), false, widget.AlignStart)
 	}
 	r.about.Append(lines, true)
 	r.header.SetAccessibleName(t.Get("mail-header-reading", i18n.Str("who", who), i18n.Str("subject", subject(env.Subject)), i18n.Str("when", sentAt(env, cfg.Zone))))

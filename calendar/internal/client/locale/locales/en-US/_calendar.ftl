@@ -366,3 +366,4 @@ calendar-imported =
     }
 calendar-sidebar-width = Width of the Sidebar
 calendar-pick-day = Day
+calendar-mail-failed = Mail does not answer

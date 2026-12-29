@@ -158,6 +158,8 @@ contacts-coming-events = Prossimi eventi
 contacts-notes-naming = Note che nominano questa persona
 contacts-files-sent = File inviati
 contacts-elsewhere-failed = L’altra app non risponde
+contacts-open-person = Apri in Contatti
+contacts-add-person = Aggiungi ai contatti
 contacts-no-address = Nessun indirizzo e-mail
 
 contacts-create = Crea

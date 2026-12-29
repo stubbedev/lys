@@ -135,7 +135,7 @@ func Run(mode Mode, uri string) error {
 	})
 	mail, contacts := mailapi.NewClient(conn), contactsapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
-		Host: h, Mail: mail, Contacts: contacts, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
+		Host: h, Mail: mail, Contacts: contacts, ContactsWindow: contactsapi.NewApp(conn), Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: remember.In[Remembered](state), Random: rand.Reader,
 	}}
 	defer w.close()

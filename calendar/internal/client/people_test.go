@@ -100,6 +100,26 @@ func TestAnAnswerToASeriesAsksInPlaceToWhichTimes(t *testing.T) {
 	}
 }
 
+func TestWhoAsksHasACardOfTheirContact(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).start()
+	e := hs.edit(t, october(20), "Interview: Alan")
+	hs.press(t, e, "\u2068Grace Hopper\u2069 invites you")
+	if got, want := f.desk.Asked(), []string{"new Grace Hopper grace@example.org"}; !slices.Equal(got, want) {
+		t.Errorf("the contacts were asked to %q, want %q", got, want)
+	}
+	grace := contactsapi.Mailbox{Name: "Grace Hopper", Address: "grace@example.org"}
+	hs.do(func() { hs.c.writeTo(grace) })
+	if got, want := f.called("Compose"), []string{"Compose Grace Hopper <grace@example.org>"}; !slices.Equal(got, want) {
+		t.Errorf("the mail was asked to %q, want %q", got, want)
+	}
+	f.refuse("Compose", errDown)
+	hs.do(func() { hs.c.writeTo(grace) })
+	if got := hs.said().text; got != "Mail does not answer" {
+		t.Errorf("it says %q where the mail does not answer", got)
+	}
+}
+
 func TestOnlyWhoIsAskedAnswers(t *testing.T) {
 	hs := newHarness(t, aWeek(t)).start()
 	e := hs.edit(t, october(21), "Demo")

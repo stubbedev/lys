@@ -44,6 +44,7 @@ var sheetOrder = []string{
 	"components/agents/window.css",
 	"components/notes/window.css",
 	"components/contacts/window.css",
+	"components/contacts/person.css",
 	"modules/cava.css",
 	"modules/code_view.css",
 	"modules/launcher.css",

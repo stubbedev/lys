@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/faces"
 	"github.com/stubbedev/lys/contacts/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/panes"
@@ -124,7 +125,7 @@ type Client struct {
 	side       *sidebar
 	list       *people
 	page       *page
-	faces      *faces
+	faces      *faces.Faces
 	panes      *panes.Panes
 	history    undone.History[*step]
 	actions    *actions
@@ -147,7 +148,7 @@ func New(cfg Config) *Client {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.history = undone.History[*step]{Toast: cfg.Host.Toast, Undo: c.undo}
-	c.faces = newFaces(c)
+	c.faces = faces.New(faces.Config{Metrics: cfg.Metrics, Pictures: cfg.Service, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log})
 	c.side = newSidebar(c)
 	c.list = newPeople(c)
 	c.page = newPage(c)

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/contacts/called"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -52,10 +53,14 @@ type Config struct {
 	Service  Service
 	Accounts Accounts
 	Contacts Contacts
-	Sheet    *widget.Stylesheet
-	KeySym   keys.Translator
-	Zone     *time.Location
-	Now      func() time.Time
+	// ContactsWindow and MailWindow are the windows that show the contact of
+	// somebody and write to them.
+	ContactsWindow personcard.Window
+	MailWindow     MailWindow
+	Sheet          *widget.Stylesheet
+	KeySym         keys.Translator
+	Zone           *time.Location
+	Now            func() time.Time
 	// Clock names days and months in the desktop's language.
 	Clock  strftime.Names
 	Region Region
@@ -78,6 +83,7 @@ type Client struct {
 	root      *widget.Box
 	names     names
 	called    *called.Names
+	cards     *personcard.Cards
 	book      *book
 	views     *views
 	side      *sidebar
@@ -117,6 +123,9 @@ func New(cfg Config) *Client {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.called = called.New(called.Config{Book: cfg.Contacts, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log})
+	c.cards = personcard.New(personcard.Config{
+		Metrics: cfg.Metrics, Book: cfg.Contacts, Window: cfg.ContactsWindow, Host: cfg.Host, Life: c.ctx, Log: cfg.Log, Write: c.writeTo,
+	})
 	c.day = c.today()
 	c.history = undone.History[calendarapi.Token]{Toast: cfg.Host.Toast, Undo: c.undo}
 	c.book = newBook(c)

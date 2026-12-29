@@ -158,6 +158,8 @@ contacts-coming-events = Komende afspraken
 contacts-notes-naming = Notities met deze naam
 contacts-files-sent = Verzonden bestanden
 contacts-elsewhere-failed = De andere app antwoordt niet
+contacts-open-person = Openen in Contacten
+contacts-add-person = Toevoegen aan contacten
 contacts-no-address = Geen e-mailadres
 
 contacts-create = Maken

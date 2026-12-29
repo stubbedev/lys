@@ -58,6 +58,7 @@ func TestEveryIconTheClientShowsIsOneItShips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources = append(sources, filepath.Join(repo, "desktop", "shell", "preview", "view.go"), filepath.Join(repo, "desktop", "mime", "mime.go"))
+	sources = append(sources, filepath.Join(repo, "desktop", "shell", "preview", "view.go"), filepath.Join(repo, "desktop", "mime", "mime.go"),
+		filepath.Join(repo, "contacts", "personcard", "personcard.go"))
 	symbolictest.RequireShipped(t, filepath.Join("..", "..", "resources", "icons.txt"), sources...)
 }

@@ -366,3 +366,4 @@ calendar-imported =
     }
 calendar-sidebar-width = Ancho de la barra lateral
 calendar-pick-day = Día
+calendar-mail-failed = Correo no responde

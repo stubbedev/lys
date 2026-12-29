@@ -1009,7 +1009,7 @@
       "race": true
     },
     "calendar": {
-      "depends": ["ui", "accounts", "packaging"],
+      "depends": ["ui", "accounts", "contacts", "packaging"],
       "package": true,
       "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true

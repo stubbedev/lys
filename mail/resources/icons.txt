@@ -47,4 +47,5 @@ ld-square-pen-symbolic
 ld-trash-2-symbolic
 ld-type-symbolic
 ld-undo-2-symbolic
+ld-user-symbolic
 ld-x-symbolic

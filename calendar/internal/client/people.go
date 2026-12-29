@@ -8,13 +8,16 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
-	"github.com/stubbedev/lys/contacts/called"
+	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -32,11 +35,33 @@ const (
 // Contacts are the people the user knows; a contactsapi.Client has them.
 type Contacts interface {
 	recipients.People
-	called.Book
+	personcard.Book
 }
 
 var answerMessages = map[ical.Answer]string{
 	ical.Accepted: "calendar-answer-accepted", ical.Declined: "calendar-answer-declined", ical.Tentative: "calendar-answer-tentative",
+}
+
+// MailWindow is the window of the mail; a mailapi.App asks it.
+type MailWindow interface {
+	Compose(ctx context.Context, m mailapi.NewMessage, token string) error
+}
+
+// writeTo begins a mail to somebody.
+func (c *Client) writeTo(who contactsapi.Mailbox) {
+	offloop.Call(c.ctx, c.cfg.Host, callTimeout, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, c.cfg.MailWindow.Compose(ctx, mailapi.NewMessage{To: []string{mailto.Format([]mailapi.Address{{Name: who.Name, Addr: who.Address}})}}, "")
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			c.cfg.Log.Printf("calendar: %v", err)
+			c.cfg.Host.Toast(locale.T().Get("calendar-mail-failed"), nil)
+		}
+	})
+}
+
+// over is name, which is of p, with their card over it.
+func (c *Client) over(name widget.Widget, p calendarapi.Person) widget.Widget {
+	return c.cards.Over(name, contactsapi.Mailbox{Name: p.Name, Address: p.Address})
 }
 
 func personName(p calendarapi.Person) string {
@@ -390,7 +415,9 @@ func (e *editor) listGuests() {
 		what := widget.NewLabel(e.c.cfg.Face(styling.Caption), note, 0)
 		what.AddClass(css.Caption, css.DimLabel)
 		line := widget.NewBox(widget.Row, e.c.cfg.Space(tokens.SpaceSM), 0)
-		line.AppendAligned(who, true, widget.AlignCenter)
+		name := widget.NewBox(widget.Column, 0, 0)
+		name.AppendAligned(e.c.over(who, p), false, widget.AlignStart)
+		line.AppendAligned(name, true, widget.AlignCenter)
 		line.AppendAligned(what, false, widget.AlignCenter)
 		list.Append(line, false)
 	}

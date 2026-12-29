@@ -157,7 +157,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 		widget.SetMessageCatalog(Words{Clock: clock})
 		hs.c = New(Config{
 			Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
-			Host: hs, Service: s.service, Accounts: fake, Contacts: fake.contacts, Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Host: hs, Service: s.service, Accounts: fake, Contacts: fake.contacts, ContactsWindow: &fake.desk, MailWindow: fake, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region,
 			Reader: quickadd.For("en-US"),
 			Log:    log.New(hs.logged, "", 0), Memory: s.memory,

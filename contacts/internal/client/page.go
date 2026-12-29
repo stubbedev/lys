@@ -312,7 +312,7 @@ func newSeveral(p *page, entries []entry) *several {
 	for _, e := range entries {
 		for _, w := range e.who {
 			if len(names) < facesShown {
-				row.Append(c.faces.of(w, pairFace))
+				row.Append(c.faces.Of(w, pairFace))
 			}
 			names = append(names, personEntry(w).title)
 		}
@@ -425,7 +425,7 @@ func (c *Client) briefCard(who contactsapi.Summary, cards []contactsapi.Card) wi
 	}
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceMD), cfg.Space(tokens.SpaceMD))
 	line.AddClass("contacts-brief")
-	line.AppendAligned(c.faces.of(who, pairFace), false, widget.AlignStart)
+	line.AppendAligned(c.faces.Of(who, pairFace), false, widget.AlignStart)
 	line.AppendAligned(text, true, widget.AlignStart)
 	return line
 }

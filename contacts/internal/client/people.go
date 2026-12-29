@@ -553,7 +553,7 @@ func (l *people) row(i int, e entry) widget.Widget {
 	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: cfg.Space(tokens.SpaceSM), Right: cfg.Space(tokens.SpaceSM)})
 	faces := widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
 	for _, w := range e.who {
-		faces.AppendAligned(l.c.faces.of(w, rowFace), false, widget.AlignCenter)
+		faces.AppendAligned(l.c.faces.Of(w, rowFace), false, widget.AlignCenter)
 	}
 	line.AppendAligned(faces, false, widget.AlignCenter)
 	name := widget.NewLabel(cfg.Face(styling.Body), e.title, 0)

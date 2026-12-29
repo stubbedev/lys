@@ -11,6 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/called"
+	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -86,7 +88,7 @@ type Host interface {
 // Contacts are the people the user knows; a contactsapi.Client has them.
 type Contacts interface {
 	recipients.People
-	called.Book
+	personcard.Book
 }
 
 type Config struct {
@@ -94,8 +96,10 @@ type Config struct {
 	Mail Mail
 	// Contacts are whom to write to, and what the user calls those who write.
 	Contacts Contacts
-	Shelf    *shelf.Shelf
-	Files    LocalFiles
+	// ContactsWindow is the window of the contacts.
+	ContactsWindow personcard.Window
+	Shelf          *shelf.Shelf
+	Files          LocalFiles
 	widgets.Metrics
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator
@@ -117,6 +121,7 @@ type Client struct {
 	cancel   context.CancelFunc
 	root     *widget.Box
 	names    *called.Names
+	cards    *personcard.Cards
 	side     *sidebar
 	messages *messageList
 	reader   *reader
@@ -150,6 +155,10 @@ func New(cfg Config) *Client {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.names = called.New(called.Config{Book: cfg.Contacts, Life: c.ctx, Loop: cfg.Host, Log: cfg.Log, Learned: c.renamed})
+	c.cards = personcard.New(personcard.Config{
+		Metrics: cfg.Metrics, Book: cfg.Contacts, Window: cfg.ContactsWindow, Host: cfg.Host, Life: c.ctx, Log: cfg.Log,
+		Write: func(who contactsapi.Mailbox) { c.writeTo(mailapi.Address{Name: who.Name, Addr: who.Address}) },
+	})
 	remembered := c.remembered.Value()
 	c.side = newSidebar(c, remembered.Folded)
 	c.messages = newMessageList(c, remembered.View, remembered.Filter)

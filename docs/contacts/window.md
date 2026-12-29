@@ -17,6 +17,8 @@ jump through it. **Birthdays** has the next ones first, with the age they turn.
 - **Call**, **Ctrl+L**, opens the number in the app that takes calls.
 - An address opens on the map and a website in the browser. An address of any other kind
   is shown as text alone.
+- Rest the pointer on a name in Mail or Calendar to see who it is, and press it to come
+  to their card here.
 
 Below the card are their recent mails, the events to come and the notes that name
 them, where Mail, Calendar and Notes are there.

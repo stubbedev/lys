@@ -31,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -117,7 +118,7 @@ func Run(mode Mode, open []string) error {
 	service := calendarapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Font: font, Scale: float64(svc.Config().Styling.Scale),
-		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), Contacts: contactsapi.NewClient(conn), Sheet: theme.Sheet, KeySym: application.KeySym,
+		Host: h, Service: service, Accounts: accountsapi.NewClient(conn), Contacts: contactsapi.NewClient(conn), ContactsWindow: contactsapi.NewApp(conn), MailWindow: mailapi.NewApp(conn), Sheet: theme.Sheet, KeySym: application.KeySym,
 		Zone: time.Local, Now: time.Now, Clock: clock,
 		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
 		Reader: quickadd.For(t.Languages()[0].String()),

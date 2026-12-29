@@ -21,7 +21,7 @@ type portrait struct {
 }
 
 func newPortrait(d *card) *portrait {
-	b := widget.NewButton(d.c.faces.of(d.person.Summary, cardFace), 0, 0)
+	b := widget.NewButton(d.c.faces.Of(d.person.Summary, cardFace), 0, 0)
 	b.AddClass(css.Ghost, "contacts-portrait")
 	p := &portrait{Button: b, card: d}
 	if len(d.writable()) == 0 {

@@ -366,3 +366,4 @@ calendar-imported =
     }
 calendar-sidebar-width = Breite der Seitenleiste
 calendar-pick-day = Tag
+calendar-mail-failed = Mail antwortet nicht

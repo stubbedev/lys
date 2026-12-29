@@ -282,6 +282,22 @@ func copiedText(t *testing.T, c transfer.Content) string {
 	return string(b)
 }
 
+func TestWhoAMessageIsOfHasACardOfTheirContact(t *testing.T) {
+	mail := composingMail(t)
+	hs := newHarness(t, mail)
+	hs.start()
+	hs.showMessage(t, "Re: Compilers")
+	var cards []*widget.HoverCard
+	hs.run(func() { cards = treetest.All[*widget.HoverCard](hs.c.reader.header) })
+	if len(cards) != 3 {
+		t.Fatalf("the header has %d names with a card, want 3", len(cards))
+	}
+	hs.do(func() { treetest.First[*widget.Button](t, cards[0]).OnClick() })
+	if got := mail.desk.Asked(); len(got) != 1 || !strings.HasSuffix(got[0], "grace@navy.example") {
+		t.Errorf("the contacts were asked to %q, want for grace@navy.example", got)
+	}
+}
+
 func TestTheReadersAddressesAndAttachmentsOpenMenusOfWhatCanBeDoneWithThem(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()

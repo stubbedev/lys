@@ -1898,6 +1898,7 @@
       "calendar/quickadd",
       "contacts/called",
       "contacts/contactsapi",
+      "contacts/personcard",
       "desktop/appcli",
       "desktop/config",
       "desktop/i18n",
@@ -1933,6 +1934,7 @@
       "lib/xdg",
       "lib/xkb",
       "mail/mailapi",
+      "mail/mailto",
       "mail/recipients",
       "shell/shell/keys",
       "ui/app",
@@ -2669,7 +2671,9 @@
       "contacts/internal/client",
       "desktop/appcli",
       "desktop/argpaths",
-      "desktop/gcpolicy"
+      "desktop/gcpolicy",
+      "lib/link",
+      "lib/urischeme"
     ],
     "external": [
       "errors",
@@ -2785,6 +2789,23 @@
       "testing"
     ]
   },
+  "contacts/faces": {
+    "imports": [
+      "contacts/contactsapi",
+      "desktop/shell/offloop",
+      "desktop/shell/widgets",
+      "lib/dbusx",
+      "lib/lru",
+      "lib/render",
+      "ui/widget"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "image",
+      "log"
+    ]
+  },
   "contacts/internal/adopt": {
     "imports": [
       "contacts/contactsapi",
@@ -2815,6 +2836,7 @@
       "calendar/calendarapi",
       "calendar/meeting",
       "contacts/contactsapi",
+      "contacts/faces",
       "contacts/internal/client/clientbus",
       "contacts/internal/client/locale",
       "desktop/appcli",
@@ -2848,7 +2870,7 @@
       "lib/evdev",
       "lib/filemagic",
       "lib/itemsync/standing",
-      "lib/lru",
+      "lib/link",
       "lib/mediatype",
       "lib/render",
       "lib/urischeme",
@@ -2894,7 +2916,8 @@
       "desktop/shell/windowtest",
       "desktop/styling/material",
       "lib/logtest",
-      "lib/testhome"
+      "lib/testhome",
+      "ui/anim"
     ],
     "testExternal": [
       "bytes",
@@ -2902,6 +2925,7 @@
       "image/color",
       "image/png",
       "io/fs",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -2988,6 +3012,43 @@
       "errors",
       "fmt",
       "strings",
+      "testing"
+    ]
+  },
+  "contacts/personcard": {
+    "imports": [
+      "contacts/called",
+      "contacts/contactsapi",
+      "contacts/faces",
+      "contacts/internal/client/locale",
+      "desktop/i18n",
+      "desktop/resources/symbolic",
+      "desktop/shell/offloop",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "lib/dbusx",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "log",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "contacts/contactstest",
+      "desktop/config",
+      "desktop/shell/apptheme",
+      "desktop/shell/treetest",
+      "desktop/shell/windowtest",
+      "lib/logtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
       "testing"
     ]
   },
@@ -8638,6 +8699,7 @@
       "desktop/shell/treetest",
       "lib/golden",
       "lib/render",
+      "lib/testbuild",
       "lib/waittest",
       "lib/xkb",
       "ui/anim",
@@ -16127,6 +16189,7 @@
   },
   "lib/urischeme": {
     "external": [
+      "net/url",
       "slices",
       "strings"
     ],
@@ -18001,6 +18064,7 @@
       "calendar/calendarapi",
       "contacts/called",
       "contacts/contactsapi",
+      "contacts/personcard",
       "desktop/appcli",
       "desktop/config",
       "desktop/dochelper",
@@ -18031,6 +18095,7 @@
       "lib/mediatype",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/xdg",
       "lib/xkb",
       "mail/answer",
@@ -18062,7 +18127,6 @@
       "io",
       "log",
       "maps",
-      "net/url",
       "os",
       "path/filepath",
       "slices",
@@ -18083,7 +18147,6 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
-      "lib/urischeme",
       "lib/waittest",
       "mail/body/bodytest",
       "shell/shell/filebrowser/browsertest",
