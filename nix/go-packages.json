@@ -4365,7 +4365,8 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/xcursor",
-      "ui/fontfiles"
+      "ui/fontfiles",
+      "ui/transfer"
     ],
     "testExternal": [
       "context",
@@ -6871,6 +6872,8 @@
   "desktop/shell/widgets": {
     "imports": [
       "desktop/config",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale",
       "desktop/styling",
       "lib/fileuri",
       "lib/portaldialogs",
@@ -24695,10 +24698,12 @@
       "ui/app",
       "ui/component",
       "ui/document",
+      "ui/highlight",
       "ui/identity",
       "ui/ui",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "bytes",
@@ -25100,7 +25105,8 @@
       "lib/evdev",
       "lib/golden",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "ui/internal/uifont"
     ],
     "testExternal": [
       "golang.org/x/image/font/gofont/gobold",
@@ -25162,7 +25168,8 @@
     ],
     "testImports": [
       "lib/golden",
-      "lib/testbuild"
+      "lib/testbuild",
+      "ui/internal/uifont"
     ],
     "testExternal": [
       "fmt",
@@ -26288,6 +26295,7 @@
       "html",
       "net/mail",
       "net/url",
+      "regexp",
       "slices",
       "strconv",
       "strings",
@@ -26295,6 +26303,7 @@
       "unicode/utf8"
     ],
     "testExternal": [
+      "math/rand/v2",
       "testing"
     ]
   },
