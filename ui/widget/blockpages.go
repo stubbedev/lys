@@ -33,8 +33,8 @@ func (e *BlockEditor) Pages(size Size) *BlockPages {
 // Len is how many pages there are.
 func (p *BlockPages) Len() int { return len(p.cuts) - 1 }
 
-// Paint draws page i, from 0, with its corner at at.
-func (p *BlockPages) Paint(cv *render.Canvas, i int, at Point) {
+// PaintPage draws page i of p, from 0, with its corner at at.
+func PaintPage(cv *render.Canvas, p *BlockPages, i int, at Point) {
 	prev := cv.PushClip(p.arrange(i, at))
 	defer cv.PopClip(prev)
 	PaintChild(cv, p.e)

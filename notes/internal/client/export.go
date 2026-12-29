@@ -362,7 +362,7 @@ func (c *Client) printed(ctx context.Context, l leaving, path string) (exported,
 			return pages.Len()
 		},
 		Paint: func(cv *render.Canvas, page int, lay app.PageLayout) {
-			c.onPaper(ctx, func(*widget.Stylesheet) { pages.Paint(cv, page, corner(lay)) })
+			c.onPaper(ctx, func(*widget.Stylesheet) { widget.PaintPage(cv, pages, page, corner(lay)) })
 		},
 		Text: func(page int, lay app.PageLayout) (text []widget.PrintedText, links []widget.PrintedLink) {
 			c.onPaper(ctx, func(*widget.Stylesheet) { text, links = pages.Text(page, corner(lay)) })

@@ -54,7 +54,7 @@ func TestEveryLineIsWholeOnOnePage(t *testing.T) {
 			t.Errorf("page %d is %d high", i, h)
 		}
 		data := make([]byte, render.Stride(400)*300)
-		p.Paint(render.New(data, render.Stride(400), 400, 300), i, Point{X: 50, Y: 50})
+		PaintPage(render.New(data, render.Stride(400), 400, 300), p, i, Point{X: 50, Y: 50})
 		inked := false
 		for at, v := range data {
 			if v == 0 {
