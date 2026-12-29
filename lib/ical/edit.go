@@ -528,12 +528,15 @@ func (s *Series) instances() []*Entry {
 
 // retime makes e be from start, as long as the entry is to be.
 func (ch *change) retime(e *Entry, start Moment) {
-	e.Start, e.End = Moment{}, Moment{}
-	if !ch.to.Start.IsZero() {
-		e.Start = start
-	}
-	if !ch.to.End.IsZero() {
-		e.End = ch.to.over(start)
+	switch {
+	case ch.to.Untimed():
+		e.Start, e.End = Moment{}, Moment{}
+	case ch.to.Start.IsZero():
+		e.Start, e.End = Moment{}, start
+	case ch.to.End.IsZero():
+		e.Start, e.End = start, Moment{}
+	default:
+		e.Start, e.End = start, ch.to.over(start)
 	}
 }
 

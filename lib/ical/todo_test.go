@@ -71,6 +71,27 @@ func TestATodoLosesItsTime(t *testing.T) {
 	}
 }
 
+func TestATodoIsDueOnTheDayItIsMovedTo(t *testing.T) {
+	day := func(n int) Moment { return DayOf(time.Date(2026, 6, n, 0, 0, 0, 0, time.UTC)) }
+	for name, was := range map[string]Moment{"a day": day(1), "a time": At(time.Date(2026, 6, 1, 0, 30, 0, 0, location(t, "Europe/Copenhagen")))} {
+		c, e := undatedTodo(t)
+		e.End = was
+		due, err := c.Change(Edit{UID: "u"}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e = due.Calendar.Todos()[0]
+		e.End = day(5)
+		moved, err := due.Calendar.Change(Edit{UID: "u", ID: was}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := moved.Calendar.Todos()[0].End; !got.Equal(day(5)) {
+			t.Errorf("%s is moved to %v, want %v", name, got, day(5))
+		}
+	}
+}
+
 func TestATodoOfNoTimeIsDeleted(t *testing.T) {
 	c, _ := undatedTodo(t)
 	if edited, err := c.Delete(Edit{UID: "u"}); err != nil || edited.Calendar != nil {
