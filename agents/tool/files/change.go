@@ -147,8 +147,9 @@ func (f files) unchanged(ctx context.Context, path string, now content, must boo
 	return nil
 }
 
-// diffContext is how many lines that stayed are shown about each change.
-const diffContext = 3
+// diffContext is how many lines that stayed are kept about each change, most of
+// which show only when they are asked for.
+const diffContext = 25
 
 // put writes a file whole, which the model then has seen, and says what
 // changed, before the notes.
