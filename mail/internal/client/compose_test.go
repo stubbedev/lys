@@ -901,12 +901,12 @@ func TestPeopleAreCalledAsTheContactsDo(t *testing.T) {
 		var in bool
 		hs.run(func() {
 			in = slices.ContainsFunc(treetest.Labels(hs.c.reader.header), func(l string) bool { return strings.Contains(l, who) }) &&
-				slices.ContainsFunc(hs.c.messages.rows, func(r msgRow) bool { return r.FromName == who })
+				slices.ContainsFunc(hs.c.messages.rows.All(), func(r msgRow) bool { return r.FromName == who })
 		})
 		return in
 	}
 	var from string
-	hs.run(func() { from = hs.c.messages.rows[hs.c.messages.list.Selected()].FromAddr })
+	hs.run(func() { from = hs.c.messages.rows.All()[hs.c.messages.list.Selected()].FromAddr })
 	if named("The Admiral") {
 		t.Fatal("a name nobody gave")
 	}
