@@ -1,0 +1,44 @@
+<?lys-format 4?>
+<svg width='16' height='16'
+     xmlns:gpa='https://www.gtk.org/grappa'
+     gpa:version='1'>
+  <metadata>
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>
+      <path d='M9.33 2.67C9.33 2.30 9.63 2.00 10.00 2.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M10.00 6.67C9.63 6.67 9.33 6.37 9.33 6.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M14.00 2.67C14.00 2.30 13.70 2.00 13.33 2.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M14.00 6.00C14.00 6.37 13.70 6.67 13.33 6.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M2.00 4.67L4.00 6.67L6.00 4.67' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M4.00 6.67L4.00 3.33C4.00 2.60 4.60 2.00 5.33 2.00L6.67 2.00' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+      <path d='M2.67 9.33L6.00 9.33C6.37 9.33 6.67 9.63 6.67 10.00L6.67 13.33C6.67 13.70 6.37 14.00 6.00 14.00L2.67 14.00C2.30 14.00 2.00 13.70 2.00 13.33L2.00 10.00C2.00 9.63 2.30 9.33 2.67 9.33Z' fill='none' stroke='rgb(0,0,0)' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='4.00'/>
+    </svg>
+  </metadata>
+  <path d='M8.67 2.67Q8.67 2.11 9.06 1.72Q9.45 1.33 10.00 1.33Q10.28 1.33 10.47 1.53Q10.67 1.72 10.67 2.00Q10.67 2.28 10.47 2.47Q10.28 2.67 10.00 2.67L10.00 2.67Q10.00 2.94 9.80 3.14Q9.61 3.33 9.33 3.33Q9.06 3.33 8.86 3.14Q8.67 2.94 8.67 2.67Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M10.00 7.33Q9.45 7.33 9.06 6.94Q8.67 6.55 8.67 6.00Q8.67 5.72 8.86 5.53Q9.06 5.33 9.33 5.33Q9.61 5.33 9.80 5.53Q10.00 5.72 10.00 6.00L10.00 6.00Q10.28 6.00 10.47 6.20Q10.67 6.39 10.67 6.67Q10.67 6.94 10.47 7.14Q10.28 7.33 10.00 7.33Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M13.33 2.67Q13.33 2.67 13.33 2.67Q13.06 2.67 12.86 2.47Q12.67 2.28 12.67 2.00Q12.67 1.72 12.86 1.53Q13.06 1.33 13.33 1.33Q13.89 1.33 14.28 1.72Q14.67 2.11 14.67 2.67Q14.67 2.94 14.47 3.14Q14.28 3.33 14.00 3.33Q13.72 3.33 13.53 3.14Q13.33 2.94 13.33 2.67Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M14.67 6.00Q14.67 6.55 14.28 6.94Q13.89 7.33 13.33 7.33Q13.06 7.33 12.86 7.14Q12.67 6.94 12.67 6.67Q12.67 6.39 12.86 6.20Q13.06 6.00 13.33 6.00L13.33 6.00Q13.33 5.72 13.53 5.53Q13.72 5.33 14.00 5.33Q14.28 5.33 14.47 5.53Q14.67 5.72 14.67 6.00Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M2.47 4.20L4.47 6.20L4.00 6.67L3.53 6.20L5.53 4.20Q5.72 4.00 6.00 4.00Q6.28 4.00 6.47 4.20Q6.67 4.39 6.67 4.67Q6.67 4.94 6.47 5.14L4.47 7.14Q4.28 7.33 4.00 7.33Q3.72 7.33 3.53 7.14L1.53 5.14Q1.33 4.94 1.33 4.67Q1.33 4.39 1.53 4.20Q1.72 4.00 2.00 4.00Q2.28 4.00 2.47 4.20Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M3.33 6.67L3.33 3.33Q3.33 2.50 3.92 1.92Q4.50 1.33 5.33 1.33L6.67 1.33Q6.94 1.33 7.14 1.53Q7.33 1.72 7.33 2.00Q7.33 2.28 7.14 2.47Q6.94 2.67 6.67 2.67L5.33 2.67Q4.67 2.67 4.67 3.33L4.67 6.67Q4.67 6.94 4.47 7.14Q4.28 7.33 4.00 7.33Q3.72 7.33 3.53 7.14Q3.33 6.94 3.33 6.67Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+  <path d='M2.67 8.67L6.00 8.67Q6.55 8.67 6.94 9.06Q7.33 9.45 7.33 10.00L7.33 13.33Q7.33 13.89 6.94 14.28Q6.55 14.67 6.00 14.67L2.67 14.67Q2.11 14.67 1.72 14.28Q1.33 13.89 1.33 13.33L1.33 10.00Q1.33 9.45 1.72 9.06Q2.11 8.67 2.67 8.67ZM2.67 10.00Q2.67 10.00 2.67 10.00L2.67 13.33L2.67 13.33L6.00 13.33L6.00 13.33L6.00 10.00L6.00 10.00L2.67 10.00Z'
+stroke='none'
+fill='rgb(0,0,0)'
+gpa:fill='foreground'/>
+</svg>

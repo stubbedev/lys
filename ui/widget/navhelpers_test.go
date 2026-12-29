@@ -77,8 +77,10 @@ func TestPaginationRejectsBadPages(t *testing.T) {
 type fakeSurfaceHost struct {
 	menus    [][]MenuItem
 	popovers []Widget
-	opts     []PopoverOptions
-	closed   int
+	// popoverAnchors are what the popovers opened against.
+	popoverAnchors []Boundser
+	opts           []PopoverOptions
+	closed         int
 	// menuOpts are the menus' options; a test runs their OnClosed to
 	// close them.
 	menuOpts []MenuOptions
@@ -90,8 +92,9 @@ type fakeSurfaceHost struct {
 
 func (h *fakeSurfaceHost) Focus(Widget) error { return nil }
 
-func (h *fakeSurfaceHost) OpenPopover(_ Boundser, content Widget, opts PopoverOptions) func() {
+func (h *fakeSurfaceHost) OpenPopover(anchor Boundser, content Widget, opts PopoverOptions) func() {
 	h.popovers = append(h.popovers, content)
+	h.popoverAnchors = append(h.popoverAnchors, anchor)
 	h.opts = append(h.opts, opts)
 	return func() { h.closed++ }
 }

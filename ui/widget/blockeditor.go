@@ -22,7 +22,7 @@ import (
 // handed: how code is coloured (SetCode), which words are misspelled
 // (SetSpelling), what typing a mark such as @ or [[ offers (SetCompletions),
 // the pixels of pictures (OnPictureShown, SetPictureImage) and the words of its
-// menus (SetWords).
+// menus and the icons beside them (SetWords, SetIcons).
 type BlockEditor struct {
 	composite
 	body     *Box
@@ -34,6 +34,7 @@ type BlockEditor struct {
 	code     CodeLook
 	spelling SpellChecker
 	words    func(BlockWord) string
+	icon     func(BlockWord) Widget
 
 	doc           richtext.Doc
 	rev           uint64
@@ -114,7 +115,7 @@ func (s blockState) same(o blockState) bool {
 // NewBlockEditor returns an empty editor setting its text in tf and
 // color.
 func NewBlockEditor(tf TextFace, color render.Color) *BlockEditor {
-	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, images: map[string]image.Image{}}
+	e := &BlockEditor{face: TextFace{Font: requireFace("widget.NewBlockEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, markTo: -1, words: BlockWord.String, icon: func(BlockWord) Widget { return nil }, images: map[string]image.Image{}}
 	e.body = NewBox(Column, 0, 0)
 	e.body.SetLazy(true)
 	e.initComposite(e, e.body)
@@ -202,6 +203,10 @@ func (e *BlockEditor) SetCode(look CodeLook) {
 // SetWords sets the words of the editor's menus and bar, in the reader's
 // language.
 func (e *BlockEditor) SetWords(words func(BlockWord) string) { e.words = words }
+
+// SetIcons sets what leads the rows of the slash list, by the words they say;
+// nil leads one with nothing.
+func (e *BlockEditor) SetIcons(icon func(BlockWord) Widget) { e.icon = icon }
 
 // Document is the document being edited.
 func (e *BlockEditor) Document() richtext.Doc { return e.doc }
@@ -585,18 +590,24 @@ func (e *BlockEditor) markRow(p *blockPlace) {
 	}
 }
 
-// revealCaret scrolls the caret into view, laying its block out first where
-// it is not.
+// revealCaret scrolls the caret into view while there is one.
 func (e *BlockEditor) revealCaret() {
-	if !e.focused {
-		return
+	if e.focused {
+		e.revealPlace()
 	}
+}
+
+// revealPlace scrolls where the caret is into view, laying its block out first
+// where it is not, whatever has the keyboard.
+func (e *BlockEditor) revealPlace() {
 	if p := e.places[e.caret.Block]; p.row == nil {
 		RevealRect(p.Deferred, p.Bounds())
 		return
 	}
 	if r, ok := e.caretRect(); ok {
 		reveal(e, r, false)
+	} else if x, top, h, ok := e.caretShown(); ok {
+		reveal(e, render.Rect{X: x, Y: top, W: atScale(blockRuleMin), H: h}, false)
 	}
 }
 

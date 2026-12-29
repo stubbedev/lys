@@ -315,6 +315,79 @@ func TestTheBarStandsOverAPointersSelectionAndFormatsIt(t *testing.T) {
 	}
 }
 
+func TestTheBarAndTheListGoWithTheTextAsItScrolls(t *testing.T) {
+	const viewH = 120
+	for name, open := range map[string]func(*BlockEditor, *Router){
+		"the bar": func(e *BlockEditor, _ *Router) {
+			putCaret(t, e, "line 3", false)
+			e.Select(e.doc.Offset(e.caret), e.doc.Offset(e.caret)+4)
+			e.openBar()
+		},
+		"the list": func(e *BlockEditor, r *Router) {
+			putCaret(t, e, "line 3", true)
+			typeText(r, " /")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, r, host := markdownEditor(t, strings.Repeat("a line\n\n", 3)+"line 3\n\n"+strings.Repeat("a line\n\n", 30))
+			e.SetCompletions(BlockCompletion{Trigger: "/", Find: e.SlashCommands})
+			scroll := NewScroll(e)
+			scroll.VerticalOnly, scroll.FillX = true, true
+			lay := func(y int) render.Rect {
+				scroll.SetOffset(0, y)
+				arrangeStill(t, scroll, editorW, viewH)
+				return host.popoverAnchors[0].Bounds()
+			}
+			SetSurfaceHost(scroll, host)
+			arrangeStill(t, scroll, editorW, viewH)
+			open(e, r)
+			if len(host.popoverAnchors) != 1 {
+				t.Fatalf("%d popovers", len(host.popoverAnchors))
+			}
+			at := lay(0)
+			if at.Empty() {
+				t.Fatal("it hangs from nothing")
+			}
+			if got := lay(10); got != at.Shifted(0, -10) {
+				t.Errorf("scrolled by 10 it is at %v, was at %v", got, at)
+			}
+			if got := lay(at.Y + 3*viewH); got.Y != 0 || got.X != at.X {
+				t.Errorf("above what shows it is at %v, want the top edge", got)
+			}
+			if got := lay(0); got != at {
+				t.Errorf("scrolled back it is at %v, was at %v", got, at)
+			}
+			if host.closed != 0 {
+				t.Error("scrolling closed it")
+			}
+		})
+	}
+}
+
+func TestTheSlashListShowsTheIconsItIsGiven(t *testing.T) {
+	e, _, _ := markdownEditor(t, "")
+	for _, it := range e.SlashCommands("")[0].Items {
+		if it.Icon != nil {
+			t.Errorf("%q has an icon nobody gave", it.Label)
+		}
+	}
+	icons := map[Widget]BlockWord{}
+	e.SetIcons(func(w BlockWord) Widget {
+		icon := NewSymbol(SymbolFile, 16)
+		icons[icon] = w
+		return icon
+	})
+	items := e.SlashCommands("")[0].Items
+	for _, it := range items {
+		if word, there := icons[it.Icon]; !there || word.String() != it.Label {
+			t.Errorf("%q is led by the icon of %q", it.Label, word)
+		}
+	}
+	if len(icons) != len(items) {
+		t.Errorf("%d icons for %d rows", len(icons), len(items))
+	}
+}
+
 type fakeSpelling struct{}
 
 func (fakeSpelling) Misspelled(text string) []RuneRange {

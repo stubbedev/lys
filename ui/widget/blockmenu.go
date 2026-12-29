@@ -43,11 +43,37 @@ type blockOffer struct {
 
 func (o *blockOffer) open() bool { return o.list != nil }
 
-// caretAnchor is a place in the text a popover hangs from.
-type caretAnchor render.Rect
+// textAnchor is a place in the text a popover hangs from, and goes with as
+// the text is scrolled or laid out anew: at the edge of what shows once the
+// place is scrolled past it.
+type textAnchor struct {
+	e  *BlockEditor
+	at richtext.Pos
+	// last is where it was when it was last laid out.
+	last render.Rect
+}
+
+// anchorAt is the anchor at p, false where p is not laid out.
+func (e *BlockEditor) anchorAt(p richtext.Pos) (*textAnchor, bool) {
+	a := &textAnchor{e: e, at: p}
+	return a, a.place()
+}
+
+func (a *textAnchor) place() bool {
+	r := a.e.places[a.at.Block].row
+	if r == nil {
+		return false
+	}
+	x, top, h := r.body.caretAt(a.at.Offset)
+	a.last = render.Rect{X: x, Y: top, W: atScale(blockRuleMin), H: h}
+	return true
+}
 
 // Bounds implements Boundser.
-func (a caretAnchor) Bounds() render.Rect { return render.Rect(a) }
+func (a *textAnchor) Bounds() render.Rect {
+	a.place()
+	return withinView(a.e, a.last)
+}
 
 // triggerAt is the completion whose trigger stands last before the caret, where
 // it stands and what follows it, false for none.
@@ -104,13 +130,13 @@ func (e *BlockEditor) offerAtCaret() {
 		return
 	}
 	e.closeOffer()
-	x, top, h, ok := e.caretShown()
+	anchor, ok := e.anchorAt(from)
 	if !ok {
 		return
 	}
 	list := NewCommandList(e.face, groups...)
 	e.offer.list, e.offer.from = list, from
-	e.offer.end = OpenPopover(e, caretAnchor{X: x, Y: top, W: atScale(blockRuleMin), H: h}, list, PopoverOptions{
+	e.offer.end = OpenPopover(e, anchor, list, PopoverOptions{
 		NoGrab: true, Align: PopoverStart, Gap: PopoverGap(),
 		OnClosed: func() {
 			if e.offer.list == list {
@@ -201,7 +227,7 @@ func (e *BlockEditor) SlashCommands(query string) []CommandGroup {
 			_, match = FuzzyScore(query, label)
 		}
 		if match {
-			items = append(items, CommandItem{Label: label, OnSelect: do})
+			items = append(items, CommandItem{Icon: e.icon(word), Label: label, OnSelect: do})
 		}
 	}
 	for _, t := range blockTurns {
@@ -279,14 +305,13 @@ func (e *BlockEditor) openBar() {
 		return
 	}
 	e.closeBar()
-	r := e.places[start.Block].row
-	if r == nil {
+	anchor, ok := e.anchorAt(start)
+	if !ok {
 		return
 	}
-	x, top, h := r.body.caretAt(start.Offset)
 	content := e.newBar()
 	e.bar.start, e.bar.end = start, end
-	e.bar.close = OpenPopover(e, caretAnchor{X: x, Y: top, W: atScale(blockRuleMin), H: h}, content, PopoverOptions{
+	e.bar.close = OpenPopover(e, anchor, content, PopoverOptions{
 		NoGrab: true, Side: PopoverAbove, Align: PopoverStart, Gap: PopoverGap(),
 		OnClosed: func() { e.bar.close = nil },
 	})

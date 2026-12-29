@@ -72,6 +72,17 @@ func boundsOf(w Widget) render.Rect {
 	return render.Rect{}
 }
 
+// withinView is r moved the least way into what the Scrolls above w show.
+func withinView(w Widget, r render.Rect) render.Rect {
+	for p := parentOf(w); p != nil; p = parentOf(p) {
+		if s, ok := asScroll(p); ok {
+			r.X -= revealAxis(r.X, r.W, s.view.X, s.viewW)
+			r.Y -= revealAxis(r.Y, r.H, s.view.Y, s.viewH)
+		}
+	}
+	return r
+}
+
 func (s *Scroll) scrollNode() *Scroll { return s }
 
 func asScroll(w Widget) (*Scroll, bool) {

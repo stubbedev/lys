@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -40,3 +41,21 @@ var blockWords = map[widget.BlockWord]string{
 // BlockWord is a word of a widget.BlockEditor in the desktop's language: what
 // its SetWords takes.
 func BlockWord(w widget.BlockWord) string { return shelllocale.T(blockWords[w]) }
+
+var blockIcons = map[widget.BlockWord]string{
+	widget.BlockWordText:     symbolic.Pilcrow,
+	widget.BlockWordHeading1: symbolic.Heading1,
+	widget.BlockWordHeading2: symbolic.Heading2,
+	widget.BlockWordHeading3: symbolic.Heading3,
+	widget.BlockWordBullets:  symbolic.List,
+	widget.BlockWordNumbers:  symbolic.ListOrdered,
+	widget.BlockWordTasks:    symbolic.ListChecks,
+	widget.BlockWordQuote:    symbolic.Quote,
+	widget.BlockWordCode:     symbolic.Code,
+	widget.BlockWordTable:    symbolic.Table,
+	widget.BlockWordRule:     symbolic.Minus,
+}
+
+// BlockIcon is what leads a row of the slash list of a widget.BlockEditor: what
+// its SetIcons takes.
+func (m Metrics) BlockIcon(w widget.BlockWord) widget.Widget { return m.Icon(blockIcons[w]) }
