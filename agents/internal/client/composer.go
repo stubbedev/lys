@@ -46,6 +46,7 @@ type composer struct {
 	halt    *widget.Button
 	send    *widget.Button
 	trust   *trusting
+	goal    *goalLine
 	spent   *spent
 	// over is what else is told over the field, unless something is asked.
 	over *widget.Box
@@ -75,7 +76,7 @@ func newComposer(c *Client) *composer {
 	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
 	scroll.SetMaxContentHeight(cfg.Px(fieldH))
 	w.offers, w.files, w.choice = newOffers(w), newAttached(w), newChoice(w)
-	w.trust, w.spent = newTrusting(c), newSpent(c)
+	w.trust, w.goal, w.spent = newTrusting(c), newGoalLine(c), newSpent(c)
 
 	w.problem = c.paragraph(styling.Caption, "", css.Caption, css.Error)
 	w.problem.SetVisible(false)
@@ -113,6 +114,7 @@ func newComposer(c *Client) *composer {
 
 	w.over = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
 	w.over.Append(w.trust.root, false)
+	w.over.Append(w.goal.root, false)
 	w.over.Append(w.queue, false)
 	w.root = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceSM), 0)
 	w.root.Append(w.over, false)
@@ -197,6 +199,7 @@ func (w *composer) refresh(now *agentsapi.View) {
 	w.shown = now
 	w.weigh()
 	w.trust.show(now)
+	w.goal.show(now.Session.Goal)
 	w.spent.show(now)
 	w.choice.show(now.Session)
 	w.showQueue()

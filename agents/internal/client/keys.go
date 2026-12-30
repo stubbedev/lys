@@ -39,6 +39,8 @@ var (
 	// which the key does in the list alone.
 	deleteAnyAction = action{Name: "agents-delete", Do: on((*Client).deleteOpen), Applies: inSession}
 	allowedAction   = action{Name: "agents-allowed", Do: on((*Client).showAllowed), Applies: inProject}
+	goalAction      = action{Name: "agents-goal", Icon: symbolic.Pencil, Keys: []keymap.Chord{keymap.Ctrl('g')}, Do: on((*Client).askGoal), Applies: inSession}
+	clearGoalAction = action{Name: "agents-goal-clear", Icon: symbolic.X, Do: on((*Client).clearGoal), Applies: aimed}
 	backAction      = action{Name: "agents-go-back", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft)}, Do: on((*Client).chooseBack), Applies: rested}
 	forthAction     = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
 	foldAction      = action{Name: "agents-fold-project", Do: on((*Client).foldChosen), Applies: chosenProject}
@@ -66,7 +68,7 @@ var (
 // sessionActions are what can be done about a session, copyActions about the copy
 // it works in, and projectActions about its project.
 var (
-	sessionActions = [][]action{{renameAction, deleteAnyAction}, {backAction, forthAction}, {helpAction}}
+	sessionActions = [][]action{{goalAction}, {renameAction, deleteAnyAction}, {backAction, forthAction}, {helpAction}}
 	copyActions    = [][]action{{bringAction, openCopyAction}, {dropAction}}
 	projectActions = [][]action{{newAction}, {allowedAction, reviewAction}}
 )
@@ -76,7 +78,7 @@ var addActions = []action{filesAction, mentionAction, commandAction}
 
 var keySections = keymap.Map[*Client]{
 	{Name: "agents-keys-sessions", Actions: []action{newAction, projectAction, searchAction, nextAction, previousAction, renameAction, deleteAction, backAction, undoAction, redoAction}},
-	{Name: "agents-keys-write", Actions: []action{sendAction, lineAction, filesAction, stopAction, answerAction}},
+	{Name: "agents-keys-write", Actions: []action{sendAction, lineAction, filesAction, goalAction, stopAction, answerAction}},
 	{Name: "agents-keys-window", Actions: []action{sidebarAction, closeAction, paneAction, helpAction}},
 }
 
@@ -112,6 +114,12 @@ func rested(c *Client, _ widget.Widget) bool {
 func wentBack(c *Client, _ widget.Widget) bool {
 	shown := c.page.talk.shown
 	return shown != nil && desk.WentBack(shown)
+}
+
+// aimed reports a session that has a goal.
+func aimed(c *Client, _ widget.Widget) bool {
+	shown := c.page.talk.shown
+	return shown != nil && shown.Session.Goal != nil
 }
 
 func asked(c *Client, _ widget.Widget) bool { return c.page.talk.asks.shown != nil }

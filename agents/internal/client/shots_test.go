@@ -197,6 +197,12 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 				drop, _ := hs.c.dropCard(hs.c.page.talk.shown.Session, heldCopy())
 				hs.c.popover(hs.c.page.copy, drop, nil)
 			})
+			hs.service.Change("s1", func(one *agentsapi.Session) {
+				one.Goal = agentsapi.Goal{Text: "Uploads go on when a deploy cuts them off, and a test shows it", State: agentsapi.GoalOpen}.Judged(agentsapi.GoalOpen, "The upload is tried again, but no test cuts one off.")
+			})
+			hs.until("the goal", func() bool { return w.goal.root.Visible() })
+			window("goal-line")
+			card("goal", 360, hs.c.askGoal)
 			hs.Do(hs.c.openTrash)
 			window("trash")
 		})

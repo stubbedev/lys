@@ -29,6 +29,7 @@ const (
 type Service interface {
 	agentsapi.Watched
 	agentsapi.Copies
+	agentsapi.Goals
 	agentsapi.Asks
 	agentsapi.Attention
 	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)

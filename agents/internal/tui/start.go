@@ -202,6 +202,14 @@ func (c *Client) foot() (lines []string, at int) {
 	case !c.fresh():
 		add(indented(quiet.Render(short(plain(c.seen.Pulse(c.cfg.Now())), wide))))
 	}
+	if c.seen != nil && c.seen.Session.Goal != nil && c.ask == nil {
+		goal := *c.seen.Session.Goal
+		add(indented(short(plain(oneLine(desk.GoalLine(goal))), wide)))
+		for _, line := range wrapped(plain(desk.GoalStands(goal)), wide) {
+			add(indented(quiet.Render(line)))
+		}
+		add("")
+	}
 	if c.seen != nil && len(c.seen.Queue) > 0 && c.ask == nil {
 		message := "agents-queued"
 		if c.seen.Turn == nil {

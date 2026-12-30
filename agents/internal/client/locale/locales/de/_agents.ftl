@@ -361,3 +361,24 @@ agents-copied = Kopiert
 agents-scroll = Blättern
 agents-models-failed = Die Modelle konnten nicht geladen werden
 agents-question-of = Frage { $nth } von { $count }
+agents-goal = Ziel …
+agents-goal-clear = Ziel entfernen
+agents-goal-ask = Was soll diese Sitzung erreichen?
+agents-goal-means = Der Agent arbeitet, bis das erreicht ist. Jedes Mal, wenn er fertig ist, prüft ein Modell das Ziel, bis zu { $count }-mal nach Ihrer letzten Nachricht, und sagt, was fehlt.
+agents-goal-set = Ziel setzen
+agents-goal-not-set = Das Ziel konnte nicht gesetzt werden
+agents-goal-not-cleared = Das Ziel konnte nicht entfernt werden
+agents-goal-line = Ziel: { $goal }
+agents-goal-open = Noch nicht erreicht
+agents-goal-met = Erreicht
+agents-goal-asks = Angehalten: Sie werden gebraucht
+agents-goal-cancelled = Von Ihnen angehalten
+agents-goal-failed = Durch einen Fehler angehalten
+agents-goal-spent = Angehalten: immer noch nicht erreicht
+agents-goal-unjudged = Angehalten: Das Ziel konnte nicht geprüft werden
+agents-goal-resumes = Mit Ihrer nächsten Nachricht geht es weiter.
+agents-goal-rounds = { $count ->
+    [one] einmal geprüft
+   *[other] { $count }-mal geprüft
+}
+agents-judging = Prüft das Ziel

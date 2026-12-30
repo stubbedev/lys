@@ -352,3 +352,24 @@ agents-copied = Copiato
 agents-scroll = Scorri
 agents-models-failed = Impossibile caricare i modelli
 agents-question-of = Domanda { $nth } di { $count }
+agents-goal = Obiettivo…
+agents-goal-clear = Togli l’obiettivo
+agents-goal-ask = Che cosa deve raggiungere questa sessione?
+agents-goal-means = L’agente lavora finché non è raggiunto. Ogni volta che ha finito, un modello controlla l’obiettivo, fino a { $count } volte dopo il tuo ultimo messaggio, e dice che cosa manca.
+agents-goal-set = Imposta l’obiettivo
+agents-goal-not-set = Impossibile impostare l’obiettivo
+agents-goal-not-cleared = Impossibile togliere l’obiettivo
+agents-goal-line = Obiettivo: { $goal }
+agents-goal-open = Non ancora raggiunto
+agents-goal-met = Raggiunto
+agents-goal-asks = Fermo: ha bisogno di te
+agents-goal-cancelled = Fermato da te
+agents-goal-failed = Fermato da un errore
+agents-goal-spent = Fermo: ancora non raggiunto
+agents-goal-unjudged = Fermo: impossibile controllare l’obiettivo
+agents-goal-resumes = Con il tuo prossimo messaggio continua.
+agents-goal-rounds = { $count ->
+    [one] controllato una volta
+   *[other] controllato { $count } volte
+}
+agents-judging = Controlla l’obiettivo

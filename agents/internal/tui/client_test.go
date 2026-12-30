@@ -695,6 +695,16 @@ func TestTheActionsOfTheKeyboard(t *testing.T) {
 			h.press(enter)
 		}, func(h *harness) bool { return session(h).Title == "Tooltips" }},
 		"undone": {func(h *harness) { choose(h, "rename"); h.write("!"); h.press(enter, undo) }, func(h *harness) bool { return session(h).Title == "Rounding of the tooltip at 125 %" }},
+		"goal": {func(h *harness) { choose(h, "goal"); h.write("Tests pass"); h.press(enter) }, func(h *harness) bool {
+			return session(h).Goal != nil && session(h).Goal.Text == "Tests pass" && strings.Contains(h.text(), "Goal: Tests pass")
+		}},
+		"no goal": {func(h *harness) {
+			choose(h, "goal")
+			h.write("x")
+			h.press(enter)
+			choose(h, "clear goal")
+		}, func(h *harness) bool { return session(h).Goal == nil && !strings.Contains(h.text(), "Goal: ") }},
+		"goal left": {func(h *harness) { choose(h, "goal"); h.write("x"); h.press(escape) }, func(h *harness) bool { return session(h).Goal == nil }},
 		"delete": {func(h *harness) { choose(h, "delete") }, func(h *harness) bool {
 			return session(h).ID == talked && h.service.Views[talked].Deleted && h.c.session != talked
 		}},

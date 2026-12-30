@@ -67,6 +67,8 @@ func goesOn(v *agentsapi.View) string {
 		return t.Get("agents-retrying", i18n.Str("why", v.Turn.Retry.Reason))
 	case agentsapi.PhaseFolding:
 		return t.Get("agents-folding")
+	case agentsapi.PhaseJudging:
+		return t.Get("agents-judging")
 	case agentsapi.PhaseRewinding, agentsapi.PhaseTools, agentsapi.PhaseAnswering:
 	}
 	return t.Get("agents-works")

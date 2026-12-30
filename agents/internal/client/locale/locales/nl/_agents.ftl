@@ -361,3 +361,24 @@ agents-copied = Gekopieerd
 agents-scroll = Schuiven
 agents-models-failed = Kan de modellen niet laden
 agents-question-of = Vraag { $nth } van { $count }
+agents-goal = Doel…
+agents-goal-clear = Doel wissen
+agents-goal-ask = Wat moet deze sessie bereiken?
+agents-goal-means = De agent werkt tot dit is bereikt. Telkens als hij klaar is, controleert een model het doel, tot { $count } keer na uw laatste bericht, en zegt wat er ontbreekt.
+agents-goal-set = Doel instellen
+agents-goal-not-set = Kan het doel niet instellen
+agents-goal-not-cleared = Kan het doel niet wissen
+agents-goal-line = Doel: { $goal }
+agents-goal-open = Nog niet bereikt
+agents-goal-met = Bereikt
+agents-goal-asks = Gestopt: u bent nodig
+agents-goal-cancelled = Door u gestopt
+agents-goal-failed = Gestopt door een fout
+agents-goal-spent = Gestopt: nog steeds niet bereikt
+agents-goal-unjudged = Gestopt: het doel kon niet worden gecontroleerd
+agents-goal-resumes = Met uw volgende bericht gaat het verder.
+agents-goal-rounds = { $count ->
+    [one] één keer gecontroleerd
+   *[other] { $count } keer gecontroleerd
+}
+agents-judging = Controleert het doel

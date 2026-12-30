@@ -361,3 +361,24 @@ agents-copied = Copied
 agents-scroll = Scroll
 agents-models-failed = Could not load the models
 agents-question-of = Question { $nth } of { $count }
+agents-goal = Goal…
+agents-goal-clear = Clear Goal
+agents-goal-ask = What should this session reach?
+agents-goal-means = The agent works until this is reached. Each time it is done, a model checks the goal, up to { $count } times after your last message, and says what is missing.
+agents-goal-set = Set Goal
+agents-goal-not-set = Could not set the goal
+agents-goal-not-cleared = Could not clear the goal
+agents-goal-line = Goal: { $goal }
+agents-goal-open = Not reached yet
+agents-goal-met = Reached
+agents-goal-asks = Stopped: it needs you
+agents-goal-cancelled = Stopped by you
+agents-goal-failed = Stopped by an error
+agents-goal-spent = Stopped: still not reached
+agents-goal-unjudged = Stopped: the goal could not be checked
+agents-goal-resumes = Your next message has it go on.
+agents-goal-rounds = { $count ->
+    [one] checked once
+   *[other] checked { $count } times
+}
+agents-judging = Checking the goal

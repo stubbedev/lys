@@ -4,6 +4,7 @@ ld-bookmark-symbolic
 ld-bot-symbolic
 ld-check-symbolic
 ld-chevron-down-symbolic
+ld-circle-pause-symbolic
 ld-code-symbolic
 ld-copy-symbolic
 ld-ellipsis-symbolic
@@ -25,6 +26,7 @@ ld-shield-check-symbolic
 ld-shield-symbolic
 ld-square-pen-symbolic
 ld-square-terminal-symbolic
+ld-target-symbolic
 ld-trash-2-symbolic
 ld-undo-2-symbolic
 ld-x-symbolic

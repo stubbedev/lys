@@ -47,6 +47,10 @@ func (c *Client) actions() []action {
 	}
 	out = append(out, action{"agents-model", "ctrl+l", c.chooseModel}, action{"agents-effort", "", c.chooseEffort}, action{"agents-approvals", "", c.chooseApprovals})
 	out = append(out, action{"agents-editor", "ctrl+g", c.edit})
+	out = append(out, action{"agents-goal", "", c.askGoal})
+	if s.Goal != nil {
+		out = append(out, action{"agents-goal-clear", "", c.clearGoal})
+	}
 	if c.fresh() {
 		if c.start.branches.Copies {
 			out = append(out, action{"agents-place", "", c.choosePlace})
@@ -224,6 +228,35 @@ func (c *Client) choosePlace() tea.Cmd {
 	return c.among("agents-place", at, []row{
 		{label: t.Get("agents-place-project", i18n.Str("project", c.projects.NameOf(s))), detail: t.Get("agents-place-project-detail"), do: in(agentsapi.Place{})},
 		{label: t.Get("agents-place-copy"), detail: t.Get("agents-place-copy-detail"), do: from},
+	})
+}
+
+// askGoal asks what the session is to reach.
+func (c *Client) askGoal() tea.Cmd {
+	t, id, was := locale.T(), c.session, ""
+	if goal := c.seen.Session.Goal; goal != nil {
+		was = goal.Text
+	}
+	c.chooser = &chooser{title: t.Get("agents-goal-ask"), says: []string{desk.GoalMeans()}, query: was, takes: func(text string) tea.Cmd {
+		return call(c, func(ctx context.Context) (agentsapi.Accepted, error) {
+			return c.cfg.Service.SetGoal(ctx, agentsapi.SetGoal{Session: id, Text: text})
+		}, func(_ agentsapi.Accepted, err error) tea.Cmd {
+			if err != nil {
+				return c.failed("agents-goal-not-set", err)
+			}
+			return nil
+		})
+	}}
+	return nil
+}
+
+func (c *Client) clearGoal() tea.Cmd {
+	id := c.session
+	return call(c, func(ctx context.Context) (agentsapi.None, error) { return c.cfg.Service.ClearGoal(ctx, id) }, func(_ agentsapi.None, err error) tea.Cmd {
+		if err != nil {
+			return c.failed("agents-goal-not-cleared", err)
+		}
+		return nil
 	})
 }
 

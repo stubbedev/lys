@@ -233,7 +233,8 @@ button.agents-round {
 .agents-place,
 .agents-search,
 .agents-search:focus,
-.agents-trust {
+.agents-trust,
+.agents-goal {
   padding: var(--space-xs) var(--space-sm);
 }
 
