@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/contentline"
 )
 
@@ -51,7 +52,7 @@ func Sign(r *http.Request, body []byte, keys Keys, scope Scope, now time.Time) {
 	for _, part := range []string{day, scope.Region, scope.Service, termination, strings.Join([]string{algorithm, moment, within, digest([]byte(canonical))}, "\n")} {
 		key = mac(key, part)
 	}
-	r.Header.Set("Authorization", algorithm+" Credential="+keys.ID+"/"+within+", SignedHeaders="+names+", Signature="+hex.EncodeToString(key))
+	r.Header.Set(authchallenge.Answer, algorithm+" Credential="+keys.ID+"/"+within+", SignedHeaders="+names+", Signature="+hex.EncodeToString(key))
 }
 
 func mac(key []byte, text string) []byte {

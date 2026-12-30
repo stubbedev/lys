@@ -200,6 +200,9 @@ func awsKeys(key string) (sigv4.Keys, bool) {
 }
 
 func (w bedrock) authorize(r *http.Request, body []byte, key string) error {
+	if authorized(r) {
+		return nil
+	}
 	keys, signs := awsKeys(key)
 	if !signs {
 		return bearer(r, key)

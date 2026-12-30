@@ -103,8 +103,8 @@ type anthropicRequest struct {
 func (anthropic) path() string { return "/v1/messages" }
 
 func (anthropic) authorize(r *http.Request, _ []byte, key string) error {
-	r.Header.Set("x-api-key", key)
-	r.Header.Set("anthropic-version", anthropicVersion)
+	addHeader(r, "x-api-key", key)
+	addHeader(r, "anthropic-version", anthropicVersion)
 	return nil
 }
 

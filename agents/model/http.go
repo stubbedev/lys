@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/endpoint"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -48,8 +49,8 @@ type Options struct {
 type wire interface {
 	// path is where requests go, under the provider's base URL.
 	path() string
-	// authorize sets the headers of r that the format needs, key being "" for a
-	// provider without one.
+	// authorize adds the headers that the format needs to r, which has all others
+	// and keeps those of the config. Key is "" for a provider without one.
 	authorize(r *http.Request, body []byte, key string) error
 	// request is the body that asks req.
 	request(req Request) (any, error)
@@ -308,9 +309,6 @@ func (h *HTTP) do(ctx context.Context, method, address string, body []byte, sess
 	if body != nil {
 		req.Header.Set("Content-Type", mediatype.JSON)
 	}
-	if err := h.wire.authorize(req, body, key); err != nil {
-		return nil, err
-	}
 	if session != "" {
 		for _, name := range sessionHeaders {
 			req.Header.Set(name, sessionKey(session))
@@ -318,6 +316,9 @@ func (h *HTTP) do(ctx context.Context, method, address string, body []byte, sess
 	}
 	for k, v := range configured {
 		req.Header.Set(k, v)
+	}
+	if err := h.wire.authorize(req, body, key); err != nil {
+		return nil, err
 	}
 	resp, err := doHeard(h.http, req, h.silence)
 	if err != nil {
@@ -355,8 +356,21 @@ func (h *HTTP) apiKey(ctx context.Context) (string, error) {
 }
 
 func bearer(r *http.Request, key string) error {
-	r.Header.Set("Authorization", "Bearer "+key)
+	addHeader(r, authchallenge.Answer, "Bearer "+key)
 	return nil
+}
+
+// authorized reports whether the config authorizes r itself.
+func authorized(r *http.Request) bool {
+	_, set := r.Header[authchallenge.Answer]
+	return set
+}
+
+// addHeader sets a header that the config does not.
+func addHeader(r *http.Request, name, value string) {
+	if _, set := r.Header[http.CanonicalHeaderKey(name)]; !set {
+		r.Header.Set(name, value)
+	}
 }
 
 // spread is a user message taken apart: what the formats place apart.

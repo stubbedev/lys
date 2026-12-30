@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model/internal/eventstream"
 	"github.com/stubbedev/lys/agents/model/internal/eventstream/eventstreamtest"
+	"github.com/stubbedev/lys/agents/model/internal/sigv4"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -158,12 +159,8 @@ func TestEachKeyIsSentItsOwnWay(t *testing.T) {
 				sent = r.Header
 				return says(500, ""), nil
 			})
-			if w, ok := h.wire.(bedrock); ok {
-				w.now = func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
-				h.wire = w
-			}
-			if err := h.wire.authorize(&http.Request{Header: http.Header{}, URL: mustParse(t, "https://x.example/")}, nil, tc.key); err != nil {
-				t.Fatal(err)
+			if _, ok := h.wire.(bedrock); ok {
+				signAt(h, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 			}
 			h.key = keyOf(tc.key)
 			if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
@@ -364,5 +361,64 @@ func TestGeminiTellsOfItsModel(t *testing.T) {
 	want := Info{Window: 1000, MaxOutput: 100, Thinking: ThinkingAdaptive, Efforts: geminiEfforts}
 	if got, err := h.Info(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("told %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func signAt(h *HTTP, at time.Time) {
+	w := h.wire.(bedrock)
+	w.now = func() time.Time { return at }
+	h.wire = w
+}
+
+func TestTheHeadersOfTheConfigAreSigned(t *testing.T) {
+	const key = "AKIDEXAMPLEEXAMPLE:secret"
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	cfg := inFrankfurt
+	cfg.Headers = map[string]string{"x-amz-custom": "a  b", "X-Title": "lys"}
+	h := provider(t, cfg, "m", func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		got := r.Header.Get("Authorization")
+		if !strings.Contains(got, "SignedHeaders=content-type;host;x-amz-custom;x-amz-date,") {
+			t.Errorf("authorized with %q", got)
+		}
+		keys, _ := awsKeys(key)
+		again := r.Clone(t.Context())
+		sigv4.Sign(again, body, keys, sigv4.Scope{Region: string(cfg.Region), Service: "bedrock"}, at)
+		if want := again.Header.Get("Authorization"); got != want || r.Header.Get("X-Title") != "lys" {
+			t.Errorf("what is sent has the signature %q, want %q", got, want)
+		}
+		return says(500, ""), nil
+	})
+	h.key = keyOf(key)
+	signAt(h, at)
+	if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
+		t.Error("a refusal is an answer")
+	}
+}
+
+func TestAConfigThatAuthorizesItselfIsLeftAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cfg    config.LauncherAIProvider
+		header string
+	}{
+		"Bedrock":   {inFrankfurt, "Authorization"},
+		"a server":  {wires["chat"].cfg, "Authorization"},
+		"Anthropic": {wires["anthropic"].cfg, "X-Api-Key"},
+		"Gemini":    {wires["gemini"].cfg, "X-Goog-Api-Key"},
+	} {
+		tc.cfg.Headers = map[string]string{strings.ToLower(tc.header): "its own"}
+		h := provider(t, tc.cfg, "m", func(r *http.Request) (*http.Response, error) {
+			if got := r.Header.Values(tc.header); !slices.Equal(got, []string{"its own"}) || r.Header.Get("X-Amz-Date") != "" {
+				t.Errorf("%s: sent %q", name, got)
+			}
+			return says(500, ""), nil
+		})
+		h.key = keyOf("AKIDEXAMPLEEXAMPLE:secret")
+		if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
+			t.Errorf("%s: a refusal is an answer", name)
+		}
 	}
 }

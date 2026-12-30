@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -1012,15 +1011,6 @@ func conversationOf(h *HTTP, reply Reply) any {
 
 func keyOf(key string) func(context.Context) (string, error) {
 	return func(context.Context) (string, error) { return key, nil }
-}
-
-func mustParse(t *testing.T, address string) *url.URL {
-	t.Helper()
-	u, err := url.Parse(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return u
 }
 
 // blanks is white space without an end.

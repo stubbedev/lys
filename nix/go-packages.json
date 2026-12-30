@@ -1226,6 +1226,7 @@
       "agents/model/internal/eventstream",
       "agents/model/internal/sigv4",
       "desktop/config",
+      "lib/authchallenge",
       "lib/backoff",
       "lib/endpoint",
       "lib/mediatype",
@@ -1339,6 +1340,7 @@
   },
   "agents/model/internal/sigv4": {
     "imports": [
+      "lib/authchallenge",
       "lib/contentline"
     ],
     "external": [

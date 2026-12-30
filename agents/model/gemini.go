@@ -77,7 +77,7 @@ type geminiRequest struct {
 func (gemini) path() string { return "/interactions?alt=sse" }
 
 func (gemini) authorize(r *http.Request, _ []byte, key string) error {
-	r.Header.Set("x-goog-api-key", key)
+	addHeader(r, "x-goog-api-key", key)
 	return nil
 }
 
