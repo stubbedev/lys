@@ -409,6 +409,10 @@ func (h host) xkb() xkbLists {
 
 var soundExtensions = []string{".oga", ".ogg", ".wav"}
 
+// speakerTestPrefix starts the names of the sounds that a theme has to test each
+// speaker with, which tell nobody of anything.
+const speakerTestPrefix = "audio-channel-"
+
 func (h host) soundNames() []choice {
 	var out []choice
 	for _, data := range h.env.DataSearchPath() {
@@ -416,9 +420,9 @@ func (h host) soundNames() []choice {
 		for _, theme := range h.entries(themes) {
 			for _, e := range h.entries(filepath.Join(themes, theme.Name(), "stereo")) {
 				ext := filepath.Ext(e.Name())
-				if slices.Contains(soundExtensions, ext) {
-					name := strings.TrimSuffix(e.Name(), ext)
-					out = append(out, choice{value: name, label: name})
+				name := strings.TrimSuffix(e.Name(), ext)
+				if slices.Contains(soundExtensions, ext) && !strings.HasPrefix(name, speakerTestPrefix) {
+					out = append(out, choice{value: name, label: soundLabel(name)})
 				}
 			}
 		}

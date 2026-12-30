@@ -116,6 +116,15 @@ func (r *settingRow) activates(entry func() widget.MenuItem) {
 	r.SetOnActivate(func() { entry().Run()() })
 }
 
+// chosenBy leads the row with radio, which a click on the row checks too.
+func (r *settingRow) chosenBy(radio *widget.CheckButton) *settingRow {
+	r.SetMedia(radio, widget.MediaBare)
+	r.activates(func() widget.MenuItem {
+		return widget.MenuItem{Label: r.Title(), Kind: widget.ItemRadio, Checked: radio.Checked(), OnClick: func() { radio.SetChecked(true) }}
+	})
+	return r
+}
+
 func (r *settingRow) opens(open func()) {
 	r.activates(func() widget.MenuItem {
 		return widget.MenuItem{Label: locale.T().Get("settings-row-open"), OnClick: open}

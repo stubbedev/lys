@@ -222,8 +222,10 @@ func TestTheSoundNamesComeFromEverySoundThemesStereoDirectory(t *testing.T) {
 	put(t, filepath.Join(system, "sounds/freedesktop/stereo/message-new-instant.oga"), "")
 	put(t, filepath.Join(home, ".local/share/sounds/mine/stereo/bell.wav"), "")
 	put(t, filepath.Join(system, "sounds/freedesktop/stereo/index.theme"), "")
+	put(t, filepath.Join(system, "sounds/freedesktop/stereo/audio-channel-front-left.oga"), "")
+	put(t, filepath.Join(system, "sounds/freedesktop/stereo/alarm-clock-elapsed.oga"), "")
 	got := h.soundNames()
-	if len(got) != 2 || got[0].value != "bell" || got[1].value != "message-new-instant" {
+	if want := []choice{{value: "alarm-clock-elapsed", label: "Alarm Clock"}, {value: "bell", label: "Bell"}, {value: "message-new-instant", label: "New Message"}}; !slices.Equal(got, want) {
 		t.Fatalf("sound names %+v", got)
 	}
 }

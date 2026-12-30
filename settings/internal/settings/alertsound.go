@@ -108,9 +108,17 @@ func (e *alertSoundList) label(name string) string {
 	return soundLabel(name)
 }
 
-// soundLabel is a sound theme's name for a sound as words: its dashes
-// and underscores spaces, its first letter upper case.
+// soundNameMessage starts the messages that name the sounds of the freedesktop
+// sound theme, each ending in the name the theme has for it.
+const soundNameMessage = "settings-sound-name-"
+
+// soundLabel is what a sound is called: a sound of the freedesktop theme by its
+// message, another by its theme's name as words, its dashes and underscores
+// spaces, its first letter upper case.
 func soundLabel(name string) string {
+	if t := locale.T(); t.Has(soundNameMessage + name) {
+		return t.Get(soundNameMessage + name)
+	}
 	words := strings.Map(func(r rune) rune {
 		if r == '-' || r == '_' {
 			return ' '
@@ -160,11 +168,7 @@ func (e *alertSoundList) build(names []string) {
 			play.SetAccessibleName(locale.T().Get("settings-sound-alert-play") + ": " + label)
 			row.withControl(play)
 		}
-		row.SetMedia(radio, widget.MediaBare)
-		row.activates(func() widget.MenuItem {
-			return widget.MenuItem{Label: label, Kind: widget.ItemRadio, Checked: radio.Checked(), OnClick: func() { radio.SetChecked(true) }}
-		})
-		e.rows.Append(row)
+		e.rows.Append(row.chosenBy(radio))
 		e.sounds = append(e.sounds, alertSound{name: name, radio: radio, play: play})
 	}
 	if len(e.sounds) == 0 {
