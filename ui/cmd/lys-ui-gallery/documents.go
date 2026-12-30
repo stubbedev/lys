@@ -79,7 +79,7 @@ func (transcript) Build(s *ui.Scope) widget.Widget {
 	ran := func(name, command, output string, folded bool) *document.Section {
 		return document.NewSection(document.SectionSpec{
 			Name: name, Kind: "step", Folded: folded,
-			Summary: document.Inline{{Text: "Ran "}, {Text: command, Style: document.CodeSpan}},
+			Summary: document.Line{Parts: []document.LinePart{{Text: "Ran"}, {Text: command}}},
 			Blocks:  []document.Block{document.Code{Text: output}},
 		})
 	}
