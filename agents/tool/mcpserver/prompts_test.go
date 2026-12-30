@@ -13,7 +13,7 @@ import (
 func TestThePromptsOfTheServers(t *testing.T) {
 	u := newUser(t)
 	u.trusted = true
-	u.open(`"travel":{"command":"serve"},"gone":{"command":"nothere"}`, `"theirs":{"command":"./own"}`)
+	u.open(`"travel":{"command":["serve"]},"gone":{"command":["nothere"]}`, `"theirs":{"command":"./own"}`)
 	all, err := u.set.Commands(t.Context())
 	if err != nil {
 		t.Fatal(err)

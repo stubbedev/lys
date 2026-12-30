@@ -32,7 +32,7 @@ func TestAServerThatWantsASignIn(t *testing.T) {
 	for kind, behind := range map[transport]http.Handler{overHTTP: &site{}, overSSE: st} {
 		s := signintest.Start(t, behind)
 		u := newUser(t)
-		mine := fmt.Sprintf(`"web":{"type":%q,"url":%q}`, kind, s.Address())
+		mine := fmt.Sprintf(`"web":{"transport":%q,"url":%q}`, kind, s.Address())
 		u.open(mine, "")
 		var asked []agentsapi.Question
 		u.signsIn(&asked)
@@ -64,7 +64,7 @@ func TestAServerThatWantsASignIn(t *testing.T) {
 func TestASignInThatDoesNotHappen(t *testing.T) {
 	s := signintest.Start(t, &site{})
 	u := newUser(t)
-	u.open(fmt.Sprintf(`"web":{"url":%q},"keyed":{"url":%q,"headers":{"authorization":"Bearer x"}},"ours":{"url":%q,"oauth":{"clientId":"${NONE}"}}`, s.Address(), s.Address(), s.Address()), "")
+	u.open(fmt.Sprintf(`"web":{"url":%q},"keyed":{"url":%q,"headers":{"authorization":"Bearer x"}},"ours":{"url":%q,"oauth":{"client-id":"${NONE}"}}`, s.Address(), s.Address(), s.Address()), "")
 	u.host.asks = func(context.Context, []agentsapi.Question) ([]agentsapi.Reply, bool, error) {
 		return []agentsapi.Reply{chose(agentsapi.ChoiceNo)}, true, nil
 	}

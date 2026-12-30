@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 func (h *harness) brings() agentsapi.Brings {
@@ -29,7 +29,7 @@ func TestAReviewedProjectIsTrustedAsItWasShown(t *testing.T) {
 	with(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
 		in, ran := h.view().Session.Workspace, filepath.Join(h.dir, "ran")
 		script := func(more string) {
-			h.scripted(projectsHooks, map[hook.Event]string{hook.Stop: "echo >> " + ran + more})
+			h.projectsHooks(map[config.AgentHookEvent]string{config.AgentHookStop: "echo >> " + ran + more})
 		}
 		runs := func(when string, want int) {
 			t.Helper()

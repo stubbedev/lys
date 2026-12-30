@@ -65,12 +65,12 @@ type logger struct{ logf Logf }
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session.
-func Kits(env xdg.Env, notes memory.Store, search func() config.AgentSearchConfig, key web.Key, keyring credential.Keyring) tool.Kit {
+func Kits(env xdg.Env, settings *config.Service, notes memory.Store, key web.Key, keyring credential.Keyring) tool.Kit {
 	all := files.New(env)
 	signer := signin.New(signin.Effects{Keyring: keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages {
 		return authcode.Pages{Done: locale.Text("agents-page-done"), Refused: locale.Text("agents-page-refused"), Stale: locale.Text("agents-page-stale")}
 	}})
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, search, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, key), lsp.Kit(lsp.OwnOf(settings), env, all, process.StartServer), mcpserver.Kit(mcpserver.OwnOf(settings), process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -116,13 +116,15 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 				Approvals: agentsapi.Approvals(c.Approvals), Effort: agentsapi.EffortOf(c.Effort), Small: agentsapi.EffortOf(c.SmallEffort), MaxOutput: int(c.MaxOutput),
 			}
 		},
-		Kit: Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{bus}),
+		Kit: Kits(env, settings, stored, keys.read, keyring{bus}),
 		Judge: approval.NewJudge(approval.Deps{
 			Settings: func() mcp.Settings { return mcp.SettingsOf(settings) }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),
-		Library:      library.New(env),
-		Hooks:        hook.New(env),
-		Brought:      func(root string, environ []string) ([]steer.Brought, error) { return trust.Brought(env, root, environ) },
+		Library: library.New(env),
+		Hooks:   hook.New(hook.OwnOf(settings)),
+		Brought: func(root string, environ []string) ([]steer.Brought, error) {
+			return trust.Brought(env, trust.OwnOf(settings), root, environ)
+		},
 		Instructions: instructions(env, stored),
 		Scratch:      filepath.Join(dir, "scratch"),
 		Checkpoints:  filepath.Join(dir, "checkpoints"),

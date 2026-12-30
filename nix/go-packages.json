@@ -421,6 +421,7 @@
   },
   "agents/agentsapi": {
     "imports": [
+      "agents/identity",
       "desktop/config",
       "lib/mediatype",
       "lib/urischeme",
@@ -762,8 +763,8 @@
       "agents/internal/programs",
       "agents/internal/steer",
       "agents/tool",
-      "desktop/i18n",
-      "lib/xdg"
+      "desktop/config",
+      "desktop/i18n"
     ],
     "external": [
       "context",
@@ -781,6 +782,7 @@
     ],
     "testImports": [
       "agents/tool/tooltest",
+      "desktop/config/configtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -788,6 +790,7 @@
       "testing"
     ]
   },
+  "agents/identity": {},
   "agents/internal/announce": {
     "imports": [
       "agents/agentsapi",
@@ -1474,11 +1477,13 @@
     ],
     "testImports": [
       "agents/model/modeltest",
+      "agents/tool/mcpserver",
       "agents/tool/peer",
       "agents/tool/shell",
       "agents/tool/subagent",
       "agents/trust",
       "ctl/op",
+      "desktop/config/configtest",
       "lib/mediatype",
       "lib/testhome",
       "lib/xdg",
@@ -1661,6 +1666,7 @@
     "testImports": [
       "agents/tool/tooltest",
       "ctl/op",
+      "desktop/config/configtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -1688,7 +1694,6 @@
       "lib/jsonrpc",
       "lib/jsontype",
       "lib/mediatype",
-      "lib/xdg",
       "mcp"
     ],
     "external": [
@@ -1722,6 +1727,7 @@
       "accounts/credential/credentialtest",
       "agents/internal/signin/signintest",
       "agents/tool/tooltest",
+      "desktop/config/configtest",
       "lib/authcode",
       "lib/testhome"
     ],
@@ -1980,6 +1986,7 @@
       "agents/internal/steer",
       "agents/library",
       "agents/tool/mcpserver",
+      "desktop/config",
       "lib/xdg"
     ],
     "external": [
@@ -1989,6 +1996,7 @@
       "strings"
     ],
     "testImports": [
+      "desktop/config/configtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -5758,6 +5766,7 @@
   },
   "desktop/config": {
     "imports": [
+      "agents/identity",
       "desktop/boundcommand",
       "desktop/configfile",
       "desktop/daytime",
@@ -5848,7 +5857,14 @@
   },
   "desktop/config/configtest": {
     "imports": [
-      "desktop/config"
+      "desktop/config",
+      "desktop/configfile",
+      "desktop/identity"
+    ],
+    "external": [
+      "os",
+      "path/filepath",
+      "testing"
     ]
   },
   "desktop/config/internal/schemadoc": {
@@ -19527,6 +19543,7 @@
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/mail",
+      "desktop/config/configtest",
       "desktop/configfile",
       "desktop/identity",
       "desktop/service/bluetooth",

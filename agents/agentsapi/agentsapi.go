@@ -14,12 +14,13 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/stubbedev/lys/agents/identity"
 	"github.com/stubbedev/lys/desktop/config"
 )
 
 // The programs of the component.
 const (
-	Program       = "lys-agents"
+	Program       = identity.Name
 	DaemonProgram = "lys-agentd"
 	CLIProgram    = "lys-agent"
 )

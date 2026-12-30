@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -44,7 +45,7 @@ func (p project) write(name, text string) {
 func (p project) brings() []steer.Brought {
 	p.Helper()
 	env := xdg.Env(func(name string) string { return map[string]string{"HOME": p.home}[name] })
-	out, err := Brought(env, p.root, []string{"PATH=/bin"})
+	out, err := Brought(env, OwnOf(configtest.Main(p.T, "")), p.root, []string{"PATH=/bin"})
 	if err != nil {
 		p.Fatal(err)
 	}

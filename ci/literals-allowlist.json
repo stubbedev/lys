@@ -96,7 +96,7 @@
   "high": {"packages": ["desktop/config", "ui/widget"], "reason": "three icons, a level of a level bar and how much a model thinks"},
   "horizontal": {"packages": ["ctl/ops/window"], "reason": "how a group of windows lies and how a tray item is scrolled"},
   "html": {"packages": ["agents/tool/web", "lib/msgraph"], "reason": "the form an agent wants a page in, and that of a body of Microsoft's"},
-  "http": {"packages": ["agents/tool/mcpserver", "agents/tool/web"], "reason": "how a server of MCP is reached in its configuration, and the scheme of an address without its colon"},
+  "http": {"packages": ["agents/tool/web"], "reason": "the scheme of an address without its colon"},
   "hybrid-sleep": {"packages": ["desktop/config", "lib/logind/logindtest"], "reason": "the sleep action and the call that a test's logind notes"},
   "icon": {"packages": ["desktop/config", "lib/wmipc", "notes/digest", "ui/widget/css"], "reason": "how a button shows, a CSS class, a key of a note's front matter, and a request and an event of lys-wm"},
   "idle": {"packages": ["agents/tool", "desktop/config", "desktop/service/pulse", "shell/service/recorderipc"], "reason": "an agent's session, the bell's icon, a sound device and the recorder"},

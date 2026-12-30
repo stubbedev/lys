@@ -15,16 +15,28 @@ import (
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 )
 
-// scripted writes the hooks at path: for each event a script of the shell.
-func (h *harness) scripted(path string, scripts map[hook.Event]string) {
+// hooks sets the hooks of the user: for each event a script of the shell.
+func (h *harness) hooks(scripts map[config.AgentHookEvent]string) {
+	h.t.Helper()
+	var all []string
+	for event, script := range scripts {
+		all = append(all, fmt.Sprintf(`{event: %s, name: h, command: [/bin/sh, -c, %q]}`, event, script))
+	}
+	h.settings.Store(configtest.Main(h.t, "agents: {hooks: ["+strings.Join(all, ", ")+"]}"))
+}
+
+// projectsHooks writes the hooks of the project, as hooks does the user's.
+func (h *harness) projectsHooks(scripts map[config.AgentHookEvent]string) {
 	h.t.Helper()
 	var all []string
 	for event, script := range scripts {
 		all = append(all, fmt.Sprintf(`%q: [{"name": "h", "command": ["/bin/sh", "-c", %q]}]`, event, script))
 	}
-	path = filepath.Join(h.dir, path)
+	path := filepath.Join(h.dir, "work/.agents/hooks.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		h.t.Fatal(err)
 	}
@@ -33,17 +45,12 @@ func (h *harness) scripted(path string, scripts map[hook.Event]string) {
 	}
 }
 
-const (
-	usersHooks    = "home/.config/lys-agents/hooks.json"
-	projectsHooks = "work/.agents/hooks.json"
-)
-
 func TestAHookRefusesACallBeforeAnybodyIsAsked(t *testing.T) {
 	ran := 0
 	acts := does("act", false, 1, func(string) run { ran++; return says("acted") })
 	m := modeltest.New(modeltest.Use(use("a", "act", `{"n":1}`)), modeltest.Say("ok"))
 	with(t, m, []tool.Tool{acts}, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{hook.PreToolUse: `grep -q '"n":1' && { echo not today >&2; exit 2; }`})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPreToolUse: `grep -q '"n":1' && { echo not today >&2; exit 2; }`})
 		h.ask("go")
 		h.shows("prompt:go | answer:+a | results:a=denied | answer:ok")
 		r := h.view().Messages[2].Parts[0].(agentsapi.Result)
@@ -57,9 +64,9 @@ func TestAHookThatAllowsStillLeavesTheQuestion(t *testing.T) {
 	acts := does("act", false, 1, func(string) run { return says("acted") })
 	m := modeltest.New(modeltest.Use(use("a", "act", "")), modeltest.Say("ok"))
 	with(t, m, []tool.Tool{acts}, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{
-			hook.PreToolUse:  `echo '{"decision":"allow","context":"mind the gap"}'`,
-			hook.PostToolUse: `grep -q '"content":"acted"' && { echo that was bad >&2; exit 2; }`,
+		h.hooks(map[config.AgentHookEvent]string{
+			config.AgentHookPreToolUse:  `echo '{"decision":"allow","context":"mind the gap"}'`,
+			config.AgentHookPostToolUse: `grep -q '"content":"acted"' && { echo that was bad >&2; exit 2; }`,
 		})
 		run := h.prompt("go")
 		synctest.Wait()
@@ -84,9 +91,9 @@ func TestHooksBesidePrompts(t *testing.T) {
 		return modeltest.Say(strconv.Itoa(len(last.Parts[0].(agentsapi.Text).Text)))
 	})
 	with(t, m, nil, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{
-			hook.SessionStart:     `echo '{"context":"welcome"}'`,
-			hook.UserPromptSubmit: `in=$(cat); case $in in *bad*) echo mind your words >&2; exit 2;; *stop*) exit 49;; *) echo '{"context":"noted"}';; esac`,
+		h.hooks(map[config.AgentHookEvent]string{
+			config.AgentHookSessionStart:     `echo '{"context":"welcome"}'`,
+			config.AgentHookUserPromptSubmit: `in=$(cat); case $in in *bad*) echo mind your words >&2; exit 2;; *stop*) exit 49;; *) echo '{"context":"noted"}';; esac`,
 		})
 		if o := h.ask("good"); o.Error != nil || len(o.Hooks) != 2 {
 			t.Errorf("a prompt ends as %+v", o)
@@ -109,7 +116,7 @@ func TestHooksBesidePrompts(t *testing.T) {
 func TestAHookHasTheModelGoOnButNotForever(t *testing.T) {
 	m := modeltest.Func(sayOK)
 	with(t, m, nil, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{hook.Stop: `echo the tests fail >&2; exit 2`})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookStop: `echo the tests fail >&2; exit 2`})
 		o := h.ask("go")
 		if o.Error != nil || len(m.Requests()) != 1+maxHeldBack || len(o.Hooks) != 1+maxHeldBack {
 			t.Errorf("it asked the model %d times and ended as %+v", len(m.Requests()), o)
@@ -123,7 +130,7 @@ func TestAHookHasTheModelGoOnButNotForever(t *testing.T) {
 func TestAHookEndsTheTurnAfterACall(t *testing.T) {
 	m := modeltest.New(modeltest.Use(use("a", "echo", "1"), use("b", "echo", "2")))
 	with(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{hook.PostToolUse: `exit 49`})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPostToolUse: `exit 49`})
 		if o := h.ask("go"); o.Error == nil || o.Error.Code != agentsapi.CodeHook {
 			t.Errorf("it ends as %+v", o)
 		}
@@ -142,7 +149,7 @@ func TestTheHooksOfAProjectAreAskedAboutOnce(t *testing.T) {
 			return modeltest.Say("ok")
 		})
 		with(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
-			h.scripted(projectsHooks, map[hook.Event]string{hook.PreToolUse: "exit 2"})
+			h.projectsHooks(map[config.AgentHookEvent]string{config.AgentHookPreToolUse: "exit 2"})
 			h.ask("without trust")
 			if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: true}); err != nil {
 				t.Fatal(err)
@@ -196,22 +203,22 @@ func TestAHookThatFailsRefusesOnlyWhatItGuards(t *testing.T) {
 			messages := h.view().Messages
 			return messages[len(messages)-2].Parts[0].(agentsapi.Result)
 		}
-		names := filepath.Join(h.dir, usersHooks) + " names it, and it gave no answer: it ended with status 1"
-		h.scripted(usersHooks, map[hook.Event]string{hook.PreToolUse: "exit 1"})
+		const names = config.AgentHooksPath + " names it, and it gave no answer: it ended with status 1"
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPreToolUse: "exit 1"})
 		h.ask("one")
 		if r := result(); r.Status != agentsapi.StatusDenied || !strings.Contains(r.Text, "the hook h: "+names) || len(r.Detail.Hooks) != 1 || !strings.HasPrefix(r.Detail.Hooks[0].Text, names) {
 			t.Errorf("before a call it gives %+v", r)
 		}
-		h.scripted(usersHooks, map[hook.Event]string{hook.PostToolUse: "exit 1"})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPostToolUse: "exit 1"})
 		h.ask("two")
 		if r := result(); r.Status != agentsapi.StatusOK || r.Text != "echo 1" || len(r.Detail.Hooks) != 1 || r.Detail.Hooks[0].Outcome != agentsapi.HookFailed {
 			t.Errorf("after a call it gives %+v", r)
 		}
-		h.scripted(usersHooks, map[hook.Event]string{hook.UserPromptSubmit: "exit 1"})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookUserPromptSubmit: "exit 1"})
 		if o := h.ask("three"); o.Error == nil || o.Error.Code != agentsapi.CodeHook || !strings.Contains(o.Error.Message, names) || len(o.Hooks) != 1 {
 			t.Errorf("before a prompt it gives %+v", o)
 		}
-		h.scripted(usersHooks, nil)
+		h.hooks(nil)
 		h.ask("four")
 		if r := result(); r.Status != agentsapi.StatusOK {
 			t.Errorf("once it is gone the call gives %+v", r)
@@ -221,8 +228,8 @@ func TestAHookThatFailsRefusesOnlyWhatItGuards(t *testing.T) {
 
 func TestHooksThatCannotBeReadEndTheTurn(t *testing.T) {
 	with(t, modeltest.Func(sayOK), nil, func(t *testing.T, h *harness) {
-		h.scripted(usersHooks, map[hook.Event]string{"Never": ""})
-		if o := h.ask("go"); o.Error == nil || !strings.Contains(o.Error.Message, `no event "Never"`) {
+		h.hooks(map[config.AgentHookEvent]string{"Never": ""})
+		if o := h.ask("go"); o.Error == nil || !strings.Contains(o.Error.Message, "read your hooks") {
 			t.Errorf("it ends as %+v", o)
 		}
 	})
@@ -245,9 +252,9 @@ func TestHooksAroundASummary(t *testing.T) {
 				t.Errorf("it ends as %+v", last)
 			}
 		}
-		h.scripted(usersHooks, map[hook.Event]string{hook.PreCompact: `grep -q '"trigger":"manual"' && exit 2`})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPreCompact: `grep -q '"trigger":"manual"' && exit 2`})
 		compact(agentsapi.CodeHook)
-		h.scripted(usersHooks, map[hook.Event]string{hook.PostCompact: `echo '{"context":"read it anew"}'`})
+		h.hooks(map[config.AgentHookEvent]string{config.AgentHookPostCompact: `echo '{"context":"read it anew"}'`})
 		compact("")
 		h.ask("two")
 		h.shows("prompt:one | answer:ok | summary:in short | note:The hook h says: read it anew | prompt:two | answer:ok")

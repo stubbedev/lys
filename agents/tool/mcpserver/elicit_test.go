@@ -212,7 +212,7 @@ func (c curious) Request(ctx context.Context, method string, params json.RawMess
 func (u *user) curious() *string {
 	wants := new(string)
 	u.handler = func(p *program) jsonrpc.Handler { return curious{p: p, wants: wants} }
-	u.open(`"s":{"command":"serve"}`, "")
+	u.open(`"s":{"command":["serve"]}`, "")
 	return wants
 }
 
@@ -261,7 +261,7 @@ func TestACallThatHangsEnds(t *testing.T) {
 		hang := make(chan struct{})
 		t.Cleanup(func() { close(hang) })
 		u.handler = func(*program) jsonrpc.Handler { return hanging{until: hang} }
-		u.open(`"s":{"command":"serve"}`, "")
+		u.open(`"s":{"command":["serve"]}`, "")
 		if _, got := u.do("mcp_call", callArgs{Server: "s", Tool: "ask"}); !strings.Contains(got, "did not answer in 10m0s") {
 			t.Errorf("it ends with %q", got)
 		}

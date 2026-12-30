@@ -21,44 +21,21 @@ import (
 	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// Event is a moment hooks run at.
-type Event string
-
-// The moments.
-const (
-	// PreToolUse is before a call is approved, and PostToolUse once it ran.
-	PreToolUse  Event = "PreToolUse"
-	PostToolUse Event = "PostToolUse"
-	// UserPromptSubmit is before the model is told a prompt, and SessionStart
-	// before the first of a session.
-	UserPromptSubmit Event = "UserPromptSubmit"
-	SessionStart     Event = "SessionStart"
-	// Stop is when the model has given its last answer to a prompt.
-	Stop Event = "Stop"
-	// SubagentStop is that of an agent which a session started.
-	SubagentStop Event = "SubagentStop"
-	// PreCompact and PostCompact are before and after the conversation is
-	// summed up.
-	PreCompact  Event = "PreCompact"
-	PostCompact Event = "PostCompact"
-)
-
-// Events are all moments.
-func Events() []Event {
-	return []Event{PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, Stop, SubagentStop, PreCompact, PostCompact}
-}
-
-// matches reports an event whose hooks may be for some tools, or some kinds
+// matched reports an event whose hooks may be for some tools, or some kinds
 // of agent, alone.
-func (e Event) matches() bool { return e == PreToolUse || e == PostToolUse || e == SubagentStop }
+func matched(e config.AgentHookEvent) bool {
+	return e == config.AgentHookPreToolUse || e == config.AgentHookPostToolUse || e == config.AgentHookSubagentStop
+}
 
 // guards reports an event that a hook is asked before: one that gives no
 // answer refuses what it is about, which would pass unseen otherwise.
-func (e Event) guards() bool { return e == PreToolUse || e == UserPromptSubmit }
+func guards(e config.AgentHookEvent) bool {
+	return e == config.AgentHookPreToolUse || e == config.AgentHookUserPromptSubmit
+}
 
 // Trigger is why a conversation is summed up.
 type Trigger string
@@ -72,9 +49,9 @@ const (
 // Input is what a hook reads, as one JSON object. What does not apply to its
 // event is empty.
 type Input struct {
-	Event   Event               `json:"event"`
-	Session agentsapi.SessionID `json:"session_id"`
-	Dir     string              `json:"cwd"`
+	Event   config.AgentHookEvent `json:"event"`
+	Session agentsapi.SessionID   `json:"session_id"`
+	Dir     string                `json:"cwd"`
 	// Kind is the kind of agent it is when another session started it.
 	Kind   string          `json:"agent_type,omitempty"`
 	Tool   string          `json:"tool_name,omitempty"`
@@ -94,7 +71,7 @@ type Response struct {
 
 // about is the name that a matcher is held against.
 func (in Input) about() string {
-	if in.Event == SubagentStop {
+	if in.Event == config.AgentHookSubagentStop {
 		return in.Kind
 	}
 	return in.Tool
@@ -108,11 +85,19 @@ type Place struct {
 	Consents      tool.Consents
 }
 
-// Hooks are those of the user of env and of the projects they trust.
-type Hooks struct{ env xdg.Env }
+// Own reads the hooks of the user, an error when not all of them are known.
+type Own func() ([]config.AgentHook, error)
 
-// New are the hooks of the user of env.
-func New(env xdg.Env) Hooks { return Hooks{env} }
+// OwnOf reads them from settings.
+func OwnOf(settings *config.Service) Own {
+	return config.Whole(settings, config.AgentHooksPath, func(c *config.Config) []config.AgentHook { return c.Agents.Hooks })
+}
+
+// Hooks are those of the user and of the projects they trust.
+type Hooks struct{ own Own }
+
+// New are the hooks of the user who has own.
+func New(own Own) Hooks { return Hooks{own} }
 
 // Due are the hooks that are to run now.
 type Due struct {
@@ -131,7 +116,7 @@ const Tool = "hooks"
 // Due are the hooks for what in tells of.
 func (h Hooks) Due(ctx context.Context, place Place, in Input) (Due, error) {
 	d := Due{place: place, input: in}
-	held, err := all(h.env, place)
+	held, err := all(h.own, place)
 	if err != nil {
 		return d, err
 	}
@@ -160,7 +145,7 @@ type theirs []hook
 func (t theirs) digest(root string) (string, error) {
 	configs, commands := make([]string, len(t)), make([][]string, len(t))
 	for i, h := range t {
-		data, err := json.Marshal(h.config)
+		data, err := json.Marshal(h.entry)
 		if err != nil {
 			return "", err
 		}
@@ -181,13 +166,13 @@ func (h hook) shown() string {
 // Brought are the hooks that the project at root brings, trusted or not, false
 // for none.
 func (h Hooks) Brought(root string, environ []string) (steer.Brought, bool, error) {
-	held, err := all(h.env, Place{Root: root, Environ: environ, Trusted: func() bool { return true }})
+	held, err := all(h.own, Place{Root: root, Environ: environ, Trusted: func() bool { return true }})
 	if err != nil {
 		path := filepath.Join(root, projectFile)
 		if _, missing := os.Lstat(path); missing != nil {
 			return steer.Brought{}, false, err
 		}
-		out, err := steer.Unread(Tool, agentsapi.Brought{Kind: agentsapi.BroughtHook, Name: file, Path: path}, err)
+		out, err := steer.Unread(Tool, agentsapi.Brought{Kind: agentsapi.BroughtHook, Name: filepath.Base(projectFile), Path: path}, err)
 		return out, err == nil, err
 	}
 	of := theirs(slices.DeleteFunc(held, func(h hook) bool { return !h.project }))
@@ -281,7 +266,7 @@ func (a *Answer) add(h hook, s said) {
 	switch {
 	case s.failed != nil:
 		run.Outcome, run.Text = agentsapi.HookFailed, s.failed.Error()
-		if h.event.guards() {
+		if guards(h.event) {
 			run.Text = fmt.Sprintf("%s names it, and it gave no answer: %v", h.from, s.failed)
 			a.refuse(run)
 		}

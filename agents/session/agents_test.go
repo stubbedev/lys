@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -547,11 +548,11 @@ func TestTheHooksOfAnAgent(t *testing.T) {
 	})
 	leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
 		seen := filepath.Join(h.dir, "seen")
-		h.scripted(usersHooks, map[hook.Event]string{
-			hook.PreToolUse:       `grep -q '"tool_name":"echo".*"agent_type":"general"\|"agent_type":"general".*"tool_name":"echo"' && { echo no >&2; exit 2; }; exit 0`,
-			hook.UserPromptSubmit: "echo prompt >> " + seen,
-			hook.Stop:             "echo stop >> " + seen,
-			hook.SubagentStop:     "if [ -e " + seen + ".once ]; then exit 0; fi; echo > " + seen + ".once; echo go on >&2; exit 2",
+		h.hooks(map[config.AgentHookEvent]string{
+			config.AgentHookPreToolUse:       `grep -q '"tool_name":"echo".*"agent_type":"general"\|"agent_type":"general".*"tool_name":"echo"' && { echo no >&2; exit 2; }; exit 0`,
+			config.AgentHookUserPromptSubmit: "echo prompt >> " + seen,
+			config.AgentHookStop:             "echo stop >> " + seen,
+			config.AgentHookSubagentStop:     "if [ -e " + seen + ".once ]; then exit 0; fi; echo > " + seen + ".once; echo go on >&2; exit 2",
 		})
 		h.ask("go")
 		if r := h.viewOf(h.agents(h.id)[0].ID).Messages[2].Parts[0].(agentsapi.Result); r.Status != agentsapi.StatusDenied {
@@ -693,7 +694,7 @@ func TestAnAnswerAboutHooksInAWorktreeStaysThere(t *testing.T) {
 				"lead": {echoes("l1"), echoes("l2"), modeltest.Say("ok")},
 			})
 			leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
-				h.scripted(projectsHooks, map[hook.Event]string{hook.PostToolUse: "exit 0"})
+				h.projectsHooks(map[config.AgentHookEvent]string{config.AgentHookPostToolUse: "exit 0"})
 				h.repository()
 				h.start()
 				if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: h.view().Session.Workspace, Trusted: true}); err != nil {

@@ -20,15 +20,15 @@ import (
 	"github.com/stubbedev/lys/accounts/credential/credentialtest"
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -128,15 +128,16 @@ func (answers) Notified(string, json.RawMessage) {}
 
 type user struct {
 	*testing.T
-	root, config string
-	bin          string
-	trusted      bool
-	consents     tooltest.Consents
-	host         *host
-	started      []*program
-	set          tool.Set
-	keyring      *credentialtest.Keyring
-	signer       *signin.Signer
+	root     string
+	settings *config.Service
+	bin      string
+	trusted  bool
+	consents tooltest.Consents
+	host     *host
+	started  []*program
+	set      tool.Set
+	keyring  *credentialtest.Keyring
+	signer   *signin.Signer
 	// handler answers for the programs, those of answers when it is nil.
 	handler func(p *program) jsonrpc.Handler
 }
@@ -147,7 +148,7 @@ func newUser(t *testing.T) *user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &user{T: t, root: filepath.Join(top, "w"), config: filepath.Join(top, "config", agentsapi.Program, userFile), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}, keyring: credentialtest.New()}
+	u := &user{T: t, root: filepath.Join(top, "w"), settings: configtest.Main(t, ""), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}, keyring: credentialtest.New()}
 	u.signer = signin.New(signin.Effects{Keyring: u.keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages { return authcode.Pages{} }})
 	u.write(filepath.Join(u.bin, "serve"), "")
 	u.write(filepath.Join(u.root, "own"), "1")
@@ -169,19 +170,17 @@ func (u *user) write(path, text string) {
 	}
 }
 
-// open begins a session with the servers that the files name.
+// open begins a session with mine, entries of a flow map of YAML, and the
+// servers that the file of the project names.
 func (u *user) open(mine, projects string) {
 	u.Helper()
 	if mine != "" {
-		u.write(u.config, `{"mcpServers":{`+mine+`}}`)
+		u.settings = configtest.Main(u.T, "agents: {mcp-servers: {"+mine+"}}")
 	}
 	if projects != "" {
 		u.write(filepath.Join(u.root, projectFile), `{"mcpServers":{`+projects+`}}`)
 	}
-	env := func(name string) string {
-		return map[string]string{"HOME": filepath.Dir(u.root), xdg.ConfigHomeEnv: filepath.Dir(filepath.Dir(u.config))}[name]
-	}
-	set, err := Kit(env, u.start, http.DefaultTransport, u.signer)(u.Context(), tool.Place{
+	set, err := Kit(OwnOf(u.settings), u.start, http.DefaultTransport, u.signer)(u.Context(), tool.Place{
 		Root: u.root, Scratch: filepath.Join(filepath.Dir(u.root), "scratch"), Host: u.host, Consents: u.consents, Trusted: func() bool { return u.trusted },
 		Environ: []string{"PATH=" + u.bin, "TOKEN=hunter2", "OTHER=secret"},
 	})
@@ -262,15 +261,15 @@ func TestToolsAreThereOnlyWithServers(t *testing.T) {
 	if len(u.set.Tools) > 0 {
 		t.Error("a project that is not trusted has a server")
 	}
-	u.open(`"off":{"command":"serve","disabled":true}`, "")
+	u.open(`"off":{"command":["serve"],"enabled":false}`, "")
 	if len(u.set.Tools) > 0 {
 		t.Error("a server that is off is offered")
 	}
-	u.open(`"a b":{"command":"serve"}`, "")
+	u.open(`"a b":{"command":["serve"]}`, "")
 	if len(u.set.Tools) > 0 || len(u.host.notes) != 1 || !strings.Contains(u.host.notes[0], `"a b" is no name`) {
 		t.Errorf("a name no rule can hold: %v", u.host.notes)
 	}
-	u.open(`"a_b":{"command":"serve"},"a-b":{"command":"serve"}`, "")
+	u.open(`"a_b":{"command":["serve"]},"a-b":{"command":["serve"]}`, "")
 	if len(u.host.notes) != 2 || !strings.Contains(u.host.notes[1], "the same to a rule") {
 		t.Errorf("two names that are one rule: %v", u.host.notes)
 	}
@@ -278,7 +277,7 @@ func TestToolsAreThereOnlyWithServers(t *testing.T) {
 
 func TestAServerOfTheUser(t *testing.T) {
 	u := newUser(t)
-	u.open(`"my_own":{"command":"serve","args":["--token=${TOKEN}","${NONE:-else}"],"env":{"KEY":"${TOKEN}"},"disabledTools":["hidden"]}`, "")
+	u.open(`"my_own":{"command":["serve","--token=${TOKEN}","${NONE:-else}"],"env":{"KEY":"${TOKEN}"},"without-tools":["hidden"]}`, "")
 	plan, err := u.plan("mcp_tools", listArgs{Server: "my_own"})
 	if err != nil || rules(plan) != "" {
 		t.Errorf("listing claims %q, %v", rules(plan), err)
@@ -342,7 +341,7 @@ func TestAServerOfTheProjectIsAskedAboutAsItIs(t *testing.T) {
 	u := newUser(t)
 	u.trusted = true
 	const theirs = `"theirs":{"command":"./own","args":["${TOKEN}"]}`
-	u.open(`"mine":{"command":"serve"}`, theirs+`,"mine":{"command":"./own"}`)
+	u.open(`"mine":{"command":["serve"]}`, theirs+`,"mine":{"command":"./own"}`)
 	const first = "mcp_theirs asked each time"
 	look := listArgs{Server: "theirs"}
 	asked := func(want string) {
@@ -403,9 +402,10 @@ func TestAServerOfTheProjectIsAskedAboutAsItIs(t *testing.T) {
 
 func TestWhatDoesNotStart(t *testing.T) {
 	u := newUser(t)
-	u.open(`"gone":{"command":"nothere"},"empty":{},"unset":{"command":"serve","args":["${NONE}"]},"inside":{"command":"`+u.root+`/own"},"old":{"type":"ws","url":"http://a"},"file":{"url":"file:///etc/passwd"}`, "")
+	u.trusted = true
+	u.open(`"gone":{"command":["nothere"]},"empty":{},"unset":{"command":["serve","${NONE}"]},"inside":{"command":["`+u.root+`/own"]},"file":{"url":"file:///etc/passwd"}`, `"old":{"type":"ws","url":"http://a"}`)
 	for name, want := range map[string]string{
-		"gone": "not found", "empty": "no command", "unset": "variable NONE is not set", "inside": "part of the project", "old": `type "ws" is not supported`, "file": "no http or https address",
+		"gone": "not found", "empty": "no command", "unset": "variable NONE is not set", "old": `type "ws" is not supported`, "file": "no http or https address",
 	} {
 		if _, got := u.do("mcp_tools", listArgs{Server: name}); !strings.Contains(got, "start the MCP server "+name) || !strings.Contains(got, want) {
 			t.Errorf("%s gives %q, want %q", name, got, want)
@@ -421,7 +421,7 @@ func TestWhatDoesNotStart(t *testing.T) {
 
 func TestAServerThatEndedStartsAnew(t *testing.T) {
 	u := newUser(t)
-	u.open(`"a":{"command":"serve"}`, "")
+	u.open(`"a":{"command":["serve"]}`, "")
 	call := callArgs{Server: "a", Tool: "echo", Arguments: json.RawMessage("{}")}
 	u.do("mcp_call", call)
 	_ = u.started[0].Close()
@@ -558,18 +558,54 @@ func FuzzEvents(f *testing.F) {
 	})
 }
 
-func TestTheNixModuleWritesServers(t *testing.T) {
-	data, err := os.ReadFile("../../nix/testdata/mcp.json")
+func TestTheServersOfTheConfiguration(t *testing.T) {
+	named, err := load(OwnOf(configtest.Main(t, `
+agents:
+  mcp-servers:
+    tickets:
+      command: [/opt/tickets-mcp, --read-only]
+      env: {TOKEN: "${TICKETS_TOKEN}"}
+      timeout-seconds: 60
+      only-tools: [search, read]
+      without-tools: [read]
+    wiki:
+      url: https://wiki.example/mcp
+      headers: {X-Team: docs}
+      oauth: {client-id: lys, client-secret: "${WIKI_SECRET}", issuer: https://login.example, callback-port: 8123}
+    events:
+      url: https://events.example/mcp
+      transport: sse
+    off: {command: [x], enabled: false}
+`)), t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var held struct {
-		Servers map[string]config `json:"mcpServers"`
+	want := map[string]entry{
+		"tickets": {Type: overPipes, Command: "/opt/tickets-mcp", Args: []string{"--read-only"}, Env: map[string]string{"TOKEN": "${TICKETS_TOKEN}"}, Timeout: 60, Only: []string{"search", "read"}, Without: []string{"read"}},
+		"wiki":    {Type: overHTTP, URL: "https://wiki.example/mcp", Headers: map[string]string{"X-Team": "docs"}, OAuth: oauth{ID: "lys", Secret: "${WIKI_SECRET}", Issuer: "https://login.example", Port: 8123}, Timeout: 30},
+		"events":  {Type: overSSE, URL: "https://events.example/mcp", Timeout: 30},
+		"off":     {Type: overPipes, Command: "x", Timeout: 30, Disabled: true},
 	}
-	if err := programs.Strict(data, &held); err != nil {
-		t.Fatal(err)
+	if len(named) != len(want) {
+		t.Fatalf("there are %+v", named)
 	}
-	if held.Servers["tickets"].Timeout != 60 || held.Servers["wiki"].OAuth.Port != 8123 {
-		t.Errorf("it writes %+v", held.Servers)
+	for _, s := range named {
+		if got := s.entry; s.project || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want[s.name]) {
+			t.Errorf("%s is %+v, want %+v", s.name, got, want[s.name])
+		}
+	}
+}
+
+func TestServersThatCannotBeAreAnError(t *testing.T) {
+	for servers, want := range map[string]string{
+		`{a: {command: [a], url: "http://a"}}`:  "read agents.mcp-servers.a: it has a command and a url",
+		`{a: {command: a b}}`:                   "read agents.mcp-servers of the configuration",
+		`{a: {command: [a], args: [b]}}`:        "read agents.mcp-servers of the configuration",
+		`{a: {url: "http://a", transport: ws}}`: "read agents.mcp-servers of the configuration",
+		`{a b: {command: [a]}}`:                 "is no name",
+	} {
+		if _, err := load(OwnOf(configtest.Main(t, "agents: {mcp-servers: "+servers+"}")), t.TempDir(), false); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s gives %v, want %s", servers, err, want)
+		}
 	}
 }

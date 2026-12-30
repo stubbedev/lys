@@ -29,7 +29,6 @@ import (
 	desktopconfig "github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/jsonrpc"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -48,12 +47,12 @@ const (
 // toolName is a name a rule can hold: nothing in it is a wildcard.
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$`)
 
-// Kit makes the tools for the user of env. There are none in a session that
+// Kit makes the tools for the user who has own. There are none in a session that
 // begins without a server. Servers are started by start and reached over
 // over, and signer signs in with those that want it.
-func Kit(env xdg.Env, start process.Starter, over http.RoundTripper, signer *signin.Signer) tool.Kit {
+func Kit(own Own, start process.Starter, over http.RoundTripper, signer *signin.Signer) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{env: env, place: place, dialer: dialer{start, over, place.Host, signer}, running: map[string]*client{}, failed: map[string]string{}}
+		s := &servers{own: own, place: place, dialer: dialer{start, over, place.Host, signer}, running: map[string]*client{}, failed: map[string]string{}}
 		named, err := s.load()
 		if err != nil {
 			place.Host.Note("The MCP servers cannot be used: " + err.Error())
@@ -72,7 +71,7 @@ func Kit(env xdg.Env, start process.Starter, over http.RoundTripper, signer *sig
 
 // servers are the MCP servers of a session.
 type servers struct {
-	env   xdg.Env
+	own   Own
 	place tool.Place
 	dialer
 
@@ -84,7 +83,7 @@ type servers struct {
 }
 
 func (s *servers) load() ([]server, error) {
-	named, err := load(s.env, s.place.Root, s.place.Trusted())
+	named, err := load(s.own, s.place.Root, s.place.Trusted())
 	return slices.DeleteFunc(named, func(one server) bool { return one.Disabled }), err
 }
 
@@ -92,11 +91,11 @@ func (s *servers) load() ([]server, error) {
 func startOf(name string) string { return ruleMCP + " " + name }
 
 // Brought are the servers that the project at root brings beside those of the
-// user of env, trusted or not.
-func Brought(env xdg.Env, root string) ([]steer.Brought, error) {
+// user who has own, trusted or not.
+func Brought(own Own, root string) ([]steer.Brought, error) {
 	path := filepath.Join(root, projectFile)
 	thing := agentsapi.Brought{Kind: agentsapi.BroughtServer, Path: path}
-	named, err := load(env, root, true)
+	named, err := load(own, root, true)
 	if err != nil {
 		if _, missing := os.Lstat(path); missing != nil {
 			return nil, err

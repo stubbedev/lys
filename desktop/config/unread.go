@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	agentsidentity "github.com/stubbedev/lys/agents/identity"
 	"github.com/stubbedev/lys/desktop/configfile"
 	mcpidentity "github.com/stubbedev/lys/mcp/identity"
 )
@@ -19,6 +20,9 @@ type movedFile struct{ program, name, path string }
 // setting is dropped without a word.
 var movedFiles = []movedFile{
 	{mcpidentity.Name, configfile.Main, MCPPath},
+	{agentsidentity.Name, "mcp.json", AgentMCPServersPath},
+	{agentsidentity.Name, "hooks.json", AgentHooksPath},
+	{agentsidentity.Name, "lsp.json", AgentLanguageServersPath},
 }
 
 // of is where the file is for the config in dir.
@@ -68,6 +72,18 @@ func (s *Service) Unread(path string) error {
 		}
 	}
 	return errors.Join(problems...)
+}
+
+// Whole reads the part of the config at path that at picks out, an error while
+// something the user's files set there is not in effect.
+func Whole[T any](s *Service, path string, at func(*Config) T) func() (T, error) {
+	return func() (T, error) {
+		held := at(s.Config())
+		if err := s.Unread(path); err != nil {
+			return held, fmt.Errorf("read %s of the configuration: %w", path, err)
+		}
+		return held, nil
+	}
 }
 
 func atOrUnder(path, section string) bool {

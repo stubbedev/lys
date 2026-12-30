@@ -51,6 +51,86 @@ How much a model thinks before it answers.
 | `"xhigh"` | Very much, for long work. |
 | `"max"` | As much as it can. |
 
+## AgentHook {#agent-hook}
+
+A program that runs at a moment of a session, and may refuse what is about
+to happen.
+
+| Field | Description |
+|---|---|
+| `event` | When it runs. |
+| `command` | The program and its arguments, no line for a shell. |
+| `matcher` | A regular expression for the whole name of the tool, or of the kind of agent for `SubagentStop`. Empty for each. |
+| `name` | What it is called. Empty for the name of its program. |
+| `timeout-seconds` | How many seconds it may take, 600 at most. |
+
+## AgentHookEvent {#agent-hook-event}
+
+A moment of a session.
+
+| Value | Meaning |
+|---|---|
+| `"PreToolUse"` | Before a call is approved. Refusing denies it. |
+| `"PostToolUse"` | After a call. Refusing tells the model the reason. |
+| `"UserPromptSubmit"` | Before the model is told a prompt. Refusing ends the turn. |
+| `"SessionStart"` | Before the first prompt of a session. |
+| `"Stop"` | When the model has given its last answer to a prompt. Refusing has it go on. |
+| `"SubagentStop"` | When an agent that a session started is done. Refusing has it go on. |
+| `"PreCompact"` | Before the conversation is summed up. Refusing prevents a summary that you asked for. |
+| `"PostCompact"` | After the conversation is summed up. |
+
+## AgentLanguageServer {#agent-language-server}
+
+A language server. Of one that lys knows, what is left out stays as it is
+known.
+
+| Field | Description |
+|---|---|
+| `command` | The program and its arguments. |
+| `languages` | The id of the language, by the ending or the whole name of a file. |
+| `roots` | Files at the top of a project of it. |
+| `options` | What it is sent as it starts, its `initializationOptions`. |
+| `settings` | Its settings, by their sections. |
+
+## AgentMCPOAuth {#agent-m-c-p-o-auth}
+
+The program that you registered with whoever signs in for a server.
+
+| Field | Description |
+|---|---|
+| `client-id` | The id of the program. |
+| `client-secret` | Its secret. Write it as `${NAME}`. |
+| `issuer` | Who it is registered with, where the server does not say. |
+| `callback-port` | The port on this machine that it was registered with. Zero for any. |
+
+## AgentMCPServer {#agent-m-c-p-server}
+
+A server of MCP whose tools the agents have: a program that is started, or
+one on the web. `${NAME}` in it is a variable of the environment, and
+`${NAME:-text}` one with a default.
+
+| Field | Description |
+|---|---|
+| `enabled` | Whether the agents have it. Off also leaves out the server of this name that a project brings. |
+| `command` | The program and its arguments, of a server that is started. |
+| `env` | Variables that the program gets beside the common ones. |
+| `url` | The address of a server on the web. |
+| `transport` | How a server on the web is spoken with. |
+| `headers` | Headers that a server on the web is sent. |
+| `oauth` | For a server on the web that lets no program register itself. |
+| `only-tools` | The only tools of it that are offered. Empty for all. |
+| `without-tools` | Tools of it that are not offered. |
+| `timeout-seconds` | How many seconds it may take to begin. |
+
+## AgentMCPTransport {#agent-m-c-p-transport}
+
+How a server of MCP on the web is spoken with.
+
+| Value | Meaning |
+|---|---|
+| `"http"` | As the protocol has it today (default). |
+| `"sse"` | As older servers do, with events sent by the server. |
+
 ## AgentNotifications {#agent-notifications}
 
 When the agents notify you.
@@ -80,6 +160,10 @@ Who searches the web for the agents.
 | `"brave"` | Brave Search, with an API key. |
 | `"tavily"` | Tavily, with an API key. |
 | `"searxng"` | A SearXNG of your own, at `url`. |
+
+## AgentServerValues {#agent-server-values}
+
+See the schema for valid values.
 
 ## AnimationMS {#animation-m-s}
 

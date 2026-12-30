@@ -17,12 +17,13 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 )
 
@@ -149,6 +150,7 @@ type project struct {
 	refuses   error
 	set       tool.Set
 	files     *files.Files
+	settings  *config.Service
 }
 
 func newProject(t *testing.T, held map[string]string) *project {
@@ -164,6 +166,7 @@ func newProject(t *testing.T, held map[string]string) *project {
 	for name, text := range held {
 		p.write(name, text)
 	}
+	p.names("{}")
 	if err := os.MkdirAll(p.bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +183,7 @@ func (p *project) open(environ []string) {
 	p.Helper()
 	env := func(name string) string { return map[string]string{"HOME": filepath.Dir(p.root)}[name] }
 	p.files = files.New(env)
-	set, err := tool.Join(p.files.Kit, Kit(env, p.files, p.start))(p.Context(), tool.Place{
+	set, err := tool.Join(p.files.Kit, Kit(func() (map[string]config.AgentLanguageServer, error) { return OwnOf(p.settings)() }, env, p.files, p.start))(p.Context(), tool.Place{
 		Root: p.root, Host: p.host, Consents: p.consents, Environ: environ, Trusted: func() bool { return p.trusted },
 	})
 	if err != nil {
@@ -376,11 +379,10 @@ func TestWhatIsRefused(t *testing.T) {
 	}
 }
 
-// names writes the file of the user's own servers, which is outside of the
-// project.
-func (p *project) names(text string) {
+// names sets the servers of the user, a flow map of YAML.
+func (p *project) names(servers string) {
 	p.Helper()
-	p.write("../.config/"+agentsapi.Program+"/"+userFile, text)
+	p.settings = configtest.Main(p.T, "agents: {language-servers: "+servers+"}")
 }
 
 // installs is a program outside of the project.
@@ -402,9 +404,9 @@ func TestAServerOfTheUser(t *testing.T) {
 			t.Fatal(err)
 		}
 		named := func(on bool) {
-			p.names(fmt.Sprintf(`{"servers": {
+			p.names(fmt.Sprintf(`{
 				"php": {"command": [%q, "--stdio"], "languages": {".php": "php"}, "roots": ["composer.json", ".git"], "options": {"licence": 1}, "settings": {"x": {"on": %t}}},
-				"gopls": {"command": [%q]}}}`, php, on, mine))
+				"gopls": {"command": [%q]}}`, php, on, mine))
 		}
 		named(true)
 		look := args{Action: actionProblems, Path: "sub/a.PHP"}
@@ -452,19 +454,20 @@ func TestServersThatCannotBe(t *testing.T) {
 	defer p.close()
 	p.installs("node")
 	for text, want := range map[string]string{
-		`{`:                                      "lsp.json: unexpected EOF",
-		`{"server": {}}`:                         "unknown field",
-		`{"servers": {"a*": {}}}`:                "no name",
-		`{"servers": {"a": {"command": ["a"]}}}`: "a: it reads no languages",
-		`{"servers": {"a": {"languages": {".a": "a"}}}}`:                                                                      "a: it has no command",
-		`{"servers": {"gopls": {"command": []}}}`:                                                                             "gopls: it has no command",
-		`{"servers": {"gopls": {"command": ["./gopls"]}}}`:                                                                    "from the root of the file system",
-		`{"servers": {"a": {"command": ["a"], "languages": {".a": ""}}}}`:                                                     "no ending",
-		`{"servers": {"a": {"command": ["a"], "languages": {"b/c": "a"}}}}`:                                                   "no ending",
-		`{"servers": {"a": {"command": ["a"], "languages": {".a": "a"}, "roots": ["../b"]}}}`:                                 "no file in a project",
-		`{"servers": {"a": {"command": ["a"], "languages": {".x": "x"}}, "b": {"command": ["b"], "languages": {".X": "x"}}}}`: "both a and b read .x",
-		fmt.Sprintf(`{"servers": {"gopls": {"command": [%q, "server.js"]}}}`, filepath.Join(filepath.Dir(p.root), "node")):    "server.js is part of the project",
-		fmt.Sprintf(`{"servers": {"gopls": {"command": [%q]}}}`, p.path("server.js")):                                         "gopls is not installed",
+		`[]`:                                  "read your language servers: read agents.language-servers",
+		`{"a": {"roof": 1}}`:                  "unknown field",
+		`{"a": {"command": "a b"}}`:           "sequence",
+		`{"a*": {}}`:                          "no name",
+		`{"a": {"command": ["a"]}}`:           "a: it reads no languages",
+		`{"a": {"languages": {".a": "a"}}}`:   "a: it has no command",
+		`{"gopls": {"command": []}}`:          "gopls: it has no command",
+		`{"gopls": {"command": ["./gopls"]}}`: "from the root of the file system",
+		`{"a": {"command": ["a"], "languages": {".a": ""}}}`:                                                     "no ending",
+		`{"a": {"command": ["a"], "languages": {"b/c": "a"}}}`:                                                   "no ending",
+		`{"a": {"command": ["a"], "languages": {".a": "a"}, "roots": ["../b"]}}`:                                 "no file in a project",
+		`{"a": {"command": ["a"], "languages": {".x": "x"}}, "b": {"command": ["b"], "languages": {".X": "x"}}}`: "both a and b of agents.language-servers read .x",
+		fmt.Sprintf(`{"gopls": {"command": [%q, "server.js"]}}`, filepath.Join(filepath.Dir(p.root), "node")):    "server.js is part of the project",
+		fmt.Sprintf(`{"gopls": {"command": [%q]}}`, p.path("server.js")):                                         "gopls is not installed",
 	} {
 		p.names(text)
 		if got := p.ask(args{Action: actionProblems, Path: "a.go"}); !strings.HasPrefix(got, "error") || !strings.Contains(got, want) {
@@ -477,7 +480,7 @@ func TestServersThatCannotBe(t *testing.T) {
 }
 
 func TestAProjectNamesNoServer(t *testing.T) {
-	p := newProject(t, map[string]string{"x.php": "", ".agents/" + userFile: `{"servers": {"php": {"command": ["sh"], "languages": {".php": "php"}}}}`})
+	p := newProject(t, map[string]string{"x.php": "", ".agents/lsp.json": `{"servers": {"php": {"command": ["sh"], "languages": {".php": "php"}}}}`})
 	defer p.close()
 	if got := p.ask(args{Action: actionProblems, Path: "x.php"}); !strings.Contains(got, "no language server is known") {
 		t.Error(got)
@@ -682,15 +685,4 @@ func FuzzApplied(f *testing.F) {
 			t.Errorf("%q became %q", text, out)
 		}
 	})
-}
-
-func TestTheNixModuleWritesServers(t *testing.T) {
-	data, err := os.ReadFile("../../nix/testdata/lsp.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	own, err := parse(data)
-	if err != nil || len(own) != 2 || own[0].name != "biome" || own[0].settings == nil || !slices.Equal(own[1].command, []string{"/opt/tsc", "--lsp", "--stdio"}) {
-		t.Errorf("it writes %+v, %v", own, err)
-	}
 }

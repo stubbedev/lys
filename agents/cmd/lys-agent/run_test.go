@@ -250,7 +250,7 @@ func TestTheSettingSaysWhatAScriptMay(t *testing.T) {
 	}
 	m.holds("b.txt", "yes\n")
 
-	m = boot(t, script(), never, "mcp:\n  deny:\n    tools: [\"agent_shell_*\"]\n")
+	m = boot(t, script(), never, "mcp:\n  deny-tools: [\"agent_shell_*\"]\n")
 	if got := m.agent(t.Context(), "", "run", "-approve-all", "change it"); got.code != exitOK || !strings.Contains(got.stderr, "< denied: ") {
 		t.Error(got)
 	}

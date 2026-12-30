@@ -30,10 +30,13 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/tool/mcpserver"
 	"github.com/stubbedev/lys/agents/tool/peer"
 	"github.com/stubbedev/lys/agents/tool/subagent"
 	"github.com/stubbedev/lys/agents/trust"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -148,6 +151,16 @@ type harness struct {
 	kit tool.Kit
 	// logged is what the service logged.
 	logged logged
+	// settings are the configuration of the user.
+	settings atomic.Pointer[config.Service]
+}
+
+// own is what the settings name as they are now.
+func (h *harness) own() trust.Own {
+	return trust.Own{
+		Hooks:   func() ([]config.AgentHook, error) { return hook.OwnOf(h.settings.Load())() },
+		Servers: mcpserver.OwnOf(h.settings.Load()),
+	}
 }
 
 type logged struct {
@@ -199,6 +212,8 @@ func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.settings.CompareAndSwap(nil, configtest.Main(t, ""))
+	own := h.own()
 	s, err := Open(t.Context(), Deps{
 		Store: db, Models: scripted, Judge: h, Library: library.New(homeIn(dir)),
 		Defaults: func() Defaults {
@@ -235,9 +250,9 @@ func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 		Instructions: func(_ context.Context, in Where, _ bool) ([]string, error) {
 			return []string{"work in " + filepath.Base(in.Root)}, nil
 		},
-		Hooks: hook.New(homeIn(dir)),
+		Hooks: hook.New(own.Hooks),
 		Brought: func(root string, environ []string) ([]steer.Brought, error) {
-			return trust.Brought(homeIn(dir), root, environ)
+			return trust.Brought(homeIn(dir), own, root, environ)
 		},
 		Environ:     []string{"PATH=" + os.Getenv("PATH")},
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,

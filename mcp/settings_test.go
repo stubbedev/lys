@@ -1,37 +1,19 @@
 package mcp
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/configfile"
 	own "github.com/stubbedev/lys/mcp/identity"
 )
 
-// saved is the configuration that files are, by their names in the folder of
-// all configurations.
-func saved(t *testing.T, files map[string]string) *config.Service {
-	t.Helper()
-	home := t.TempDir()
-	for name, text := range files {
-		path := filepath.Join(home, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return config.Load(filepath.Join(home, shellDir), config.DiscardDiagnostics)
-}
-
 func savedSettings(t *testing.T, text string) Settings {
 	t.Helper()
-	return SettingsOf(saved(t, map[string]string{shellDir + "/" + configfile.Main: text}))
+	return SettingsOf(configtest.Main(t, text))
 }
 
 func TestTheRulesAreThoseOfTheConfiguration(t *testing.T) {
@@ -46,7 +28,7 @@ func TestTheRulesAreThoseOfTheConfiguration(t *testing.T) {
 		"an import":             {map[string]string{main: "imports: [rules.yaml]\n", shellDir + "/rules.yaml": "mcp:\n  deny-tools: [mail_send]\n"}, []string{"mail_send"}, config.DefaultsMCP().Confirm},
 		"changes over the file": {map[string]string{main: "mcp:\n  deny-tools: [mail_send]\n  confirm: [mail_list]\n", runtime: "mcp:\n  confirm: []\n"}, []string{"mail_send"}, []string{}},
 	} {
-		s := SettingsOf(saved(t, tc.files))
+		s := SettingsOf(configtest.Saved(t, tc.files))
 		if s.Unread != nil || !slices.Equal(s.DenyTools, tc.denied) || !slices.Equal(s.Confirm, tc.confirm) {
 			t.Errorf("%s: %+v", name, s)
 		}
@@ -73,7 +55,7 @@ func TestRulesThatAreNotInEffectMakeEveryCallAsk(t *testing.T) {
 		"the former file of the program": {map[string]string{own.Name + "/" + configfile.Main: "mcp:\n  deny: {groups: [secret]}\n"}, own.Name},
 	} {
 		tc.files[shellDir+"/colors.yaml"] = ""
-		s := SettingsOf(saved(t, tc.files))
+		s := SettingsOf(configtest.Saved(t, tc.files))
 		if s.Unread == nil || !strings.Contains(s.Unread.Error(), tc.names) || !s.NeedsConfirm("mail_list") {
 			t.Errorf("%s: %v, want every tool to ask because of %s", name, s.Unread, tc.names)
 		}

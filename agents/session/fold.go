@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 const (
@@ -189,7 +190,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 		return agentsapi.Errorf(agentsapi.CodeTooLarge, "the session holds nothing that could be summed up")
 	}
 	t.phase(agentsapi.PhaseFolding, nil)
-	said, err := t.aside(ctx, hook.Input{Event: hook.PreCompact, Trigger: why})
+	said, err := t.aside(ctx, hook.Input{Event: config.AgentHookPreCompact, Trigger: why})
 	if err != nil {
 		return err
 	}
@@ -220,7 +221,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 		return err
 	}
 	t.charge(m.Finish.Spending)
-	_, err = t.beside(ctx, hook.Input{Event: hook.PostCompact, Trigger: why, Message: text})
+	_, err = t.beside(ctx, hook.Input{Event: config.AgentHookPostCompact, Trigger: why, Message: text})
 	return err
 }
 

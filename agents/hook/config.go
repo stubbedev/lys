@@ -10,28 +10,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
-	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 const (
-	// file, below the user's configuration, and projectFile, in a project,
-	// name the hooks.
-	file        = "hooks.json"
-	projectFile = ".agents/" + file
+	// projectFile names the hooks of a project.
+	projectFile = ".agents/hooks.json"
 
-	// maxHooks is how many hooks one file may name.
+	// maxHooks is how many hooks a project, or the user, may name.
 	maxHooks = 64
 
 	defaultPatience = 30
 	maxPatience     = 600
 )
 
-// config is a hook as its file has it.
-type config struct {
+// entry is a hook as the file of a project has it.
+type entry struct {
 	Name string `json:"name,omitempty"`
 	// Matcher is a regular expression that the whole name of the tool, or of
 	// the kind of subagent, has to match.
@@ -42,12 +39,12 @@ type config struct {
 	Timeout int `json:"timeout,omitempty"`
 }
 
-// hook is one that a file names.
+// hook is one that the user or a project names.
 type hook struct {
-	config
-	event Event
+	entry
+	event config.AgentHookEvent
 	only  *regexp.Regexp
-	// from is the file that names it.
+	// from is where it is named.
 	from string
 	// project is one that the project brings, or that runs something of it.
 	project bool
@@ -62,7 +59,7 @@ func (h hook) name() string {
 
 func (h hook) patience() time.Duration { return time.Duration(h.Timeout) * time.Second }
 
-// load are the hooks in the file at path. One that cannot be read is an
+// load are the hooks in the file of a project at path. One that cannot be read is an
 // error: what it was to refuse would pass otherwise.
 func load(path string) ([]hook, error) {
 	data, err := programs.Read(path)
@@ -84,7 +81,7 @@ func load(path string) ([]hook, error) {
 
 func parse(data []byte) ([]hook, error) {
 	var held struct {
-		Hooks map[string][]config `json:"hooks"`
+		Hooks map[string][]entry `json:"hooks"`
 	}
 	if err := programs.Strict(data, &held); err != nil {
 		return nil, err
@@ -92,9 +89,9 @@ func parse(data []byte) ([]hook, error) {
 	var out []hook
 	for _, name := range slices.Sorted(maps.Keys(held.Hooks)) {
 		all := held.Hooks[name]
-		event := Event(name)
-		if !slices.Contains(Events(), event) {
-			return nil, fmt.Errorf("there is no event %q; the events are %v", name, Events())
+		event := config.AgentHookEvent(name)
+		if !slices.Contains(config.AgentHookEvents(), event) {
+			return nil, fmt.Errorf("there is no event %q; the events are %v", name, config.AgentHookEvents())
 		}
 		for i, c := range all {
 			h, err := c.hook(event)
@@ -104,22 +101,29 @@ func parse(data []byte) ([]hook, error) {
 			out = append(out, h)
 		}
 	}
-	if len(out) > maxHooks {
-		return nil, fmt.Errorf("it names %d hooks, more than %d", len(out), maxHooks)
+	if err := few(len(out)); err != nil {
+		return nil, err
 	}
 	slices.SortStableFunc(out, func(a, b hook) int { return strings.Compare(string(a.event), string(b.event)) })
 	return out, nil
 }
 
-func (c config) hook(event Event) (hook, error) {
-	h := hook{config: c, event: event}
+func few(hooks int) error {
+	if hooks > maxHooks {
+		return fmt.Errorf("it names %d hooks, more than %d", hooks, maxHooks)
+	}
+	return nil
+}
+
+func (c entry) hook(event config.AgentHookEvent) (hook, error) {
+	h := hook{entry: c, event: event}
 	if err := programs.CheckCommand(c.Command); err != nil {
 		return h, err
 	}
 	switch {
 	case c.Timeout < 0 || c.Timeout > maxPatience:
 		return h, fmt.Errorf("its timeout is not between 1 and %d seconds", maxPatience)
-	case c.Matcher != "" && !event.matches():
+	case c.Matcher != "" && !matched(event):
 		return h, errors.New("nothing of this event is matched")
 	}
 	if h.Timeout == 0 {
@@ -132,25 +136,39 @@ func (c config) hook(event Event) (hook, error) {
 	return h, err
 }
 
-// all are the hooks of the user of env and, where the project is trusted, its
-// own, in the order their files have.
-func all(env xdg.Env, place Place) ([]hook, error) {
-	var out []hook
-	if dir, ok := env.ConfigDir(agentsapi.Program); ok {
-		path := filepath.Join(dir, file)
-		own, err := load(path)
+// users are the hooks that the user named.
+func users(own Own, place Place) ([]hook, error) {
+	named, err := own()
+	if err == nil {
+		err = few(len(named))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read your hooks: %w", err)
+	}
+	out := make([]hook, len(named))
+	for i, n := range named {
+		h, err := entry{Name: n.Name, Matcher: n.Matcher, Command: n.Command, Timeout: int(n.TimeoutSeconds)}.hook(n.Event)
+		if err == nil {
+			err = programs.CheckOwn(n.Command)
+		}
+		if err == nil {
+			h.project, err = h.ofProject(place)
+		}
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read %s[%d]: %w", config.AgentHooksPath, i, err)
 		}
-		for _, h := range own {
-			if err := programs.CheckOwn(h.Command); err != nil {
-				return nil, fmt.Errorf("read the hooks in %s: %s: %w", path, h.name(), err)
-			}
-			if h.project, err = h.ofProject(place); err != nil {
-				return nil, err
-			}
-			out = append(out, h)
-		}
+		h.from = config.AgentHooksPath
+		out[i] = h
+	}
+	return out, nil
+}
+
+// all are the hooks of the user and, where the project is trusted, its own, in
+// the order they are named in.
+func all(own Own, place Place) ([]hook, error) {
+	out, err := users(own, place)
+	if err != nil {
+		return nil, err
 	}
 	if !place.Trusted() {
 		return out, nil

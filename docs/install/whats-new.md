@@ -19,6 +19,30 @@ mcp:
 - **`~/.config/lys-mcp/config.yaml`** and `LYS_MCP_CONFIG` are not read any more. Delete the file once its rules are moved.
 - **home-manager:** `programs.lys-mcp.settings` is `programs.lys-shell.settings.mcp`.
 
+Your own hooks and servers of the agents are in the same file. Agents refuse to work past hooks they cannot read, so move yours first:
+
+```yaml
+agents:
+  mcp-servers:            # was lys-agents/mcp.json
+    tickets:
+      command: [tickets-mcp, --read-only]   # was command and args
+      timeout-seconds: 60                   # was timeout
+      enabled: false                        # was disabled: true
+      only-tools: [search]                  # was enabledTools
+      without-tools: [delete]               # was disabledTools
+    wiki:
+      url: https://wiki.example/mcp
+      transport: sse                        # was type
+      oauth: { client-id: lys, callback-port: 8123 }   # was clientId, callbackPort
+  hooks:                  # was lys-agents/hooks.json, by event
+    - { event: Stop, command: [tests-pass], timeout-seconds: 10 }
+  language-servers:       # was servers of lys-agents/lsp.json
+    gopls: { command: [my-gopls] }
+```
+
+- Delete the three files in `~/.config/lys-agents` once they are moved. Skills, commands and agents stay there, and so do a project's own files.
+- **home-manager:** `services.lys-agents.hooks`, `mcpServers` and `languageServers` are `hooks`, `mcp-servers` and `language-servers` of `programs.lys-shell.settings.agents`.
+
 ## From 0.5.6
 
 **NixOS and home-manager:** update as always.

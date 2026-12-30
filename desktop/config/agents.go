@@ -2,6 +2,9 @@ package config
 
 import "github.com/stubbedev/lys/secrets/client"
 
+// AgentsPath is the path of the agents section.
+const AgentsPath = "agents"
+
 // AgentsConfig is the agents section: what a new session of the coding agents
 // begins with, which each session can change.
 //
@@ -31,6 +34,14 @@ type AgentsConfig struct {
 	Notifications AgentNotifications `cfg:"notifications"`
 	// Who searches the web for the agents.
 	Search AgentSearchConfig `cfg:"search"`
+	// Servers of MCP whose tools the agents have, by their names.
+	MCPServers map[string]AgentMCPServer `cfg:"mcp-servers"`
+	// Programs that run at moments of a session and may refuse what is about to
+	// happen.
+	Hooks []AgentHook `cfg:"hooks"`
+	// Language servers beside those that lys knows, or in place of the one of
+	// the same name.
+	LanguageServers map[string]AgentLanguageServer `cfg:"language-servers"`
 }
 
 // DefaultsAgents returns the schema defaults.
@@ -38,6 +49,7 @@ func DefaultsAgents() AgentsConfig {
 	return AgentsConfig{
 		Effort: AgentEffortDefault, SmallEffort: AgentEffortDefault,
 		Approvals: AgentApprovalsRules, Notifications: AgentNotificationsAlways, Search: AgentSearchConfig{Provider: AgentSearchOff},
+		MCPServers: map[string]AgentMCPServer{}, Hooks: []AgentHook{}, LanguageServers: map[string]AgentLanguageServer{},
 	}
 }
 

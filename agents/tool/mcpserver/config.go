@@ -14,21 +14,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/authchallenge"
-	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
-	// userFile, below the user's configuration, and projectFile, at the top
-	// of a project, name the servers.
-	userFile    = "mcp.json"
+	// projectFile, at the top of a project, names its servers.
 	projectFile = ".mcp.json"
-	// maxServers is how many servers one file may name.
+	// maxServers is how many servers a project, or the user, may name.
 	maxServers = 64
 )
 
@@ -36,13 +33,13 @@ type transport string
 
 const (
 	overPipes transport = "stdio"
-	overHTTP  transport = "http"
+	overHTTP  transport = transport(config.AgentMCPHTTP)
 	// overSSE is what servers spoke over HTTP before that.
-	overSSE transport = "sse"
+	overSSE transport = transport(config.AgentMCPSSE)
 )
 
-// config is a server as its file has it.
-type config struct {
+// entry is a server as the file of a project has it.
+type entry struct {
 	Type    transport         `json:"type,omitempty"`
 	Command string            `json:"command,omitempty"`
 	Args    []string          `json:"args,omitempty"`
@@ -67,27 +64,45 @@ type oauth struct {
 	Port uint16 `json:"callbackPort,omitempty"`
 }
 
-// server is a server that a file names.
+// server is one that the user or a project names.
 type server struct {
 	name string
-	config
+	entry
 	// project is one that the project names, not the user.
 	project bool
 }
 
-// load are the servers of the user of env, and with project those that the
-// project at root names. A name of the user's is not taken by a project.
-func load(env xdg.Env, root string, project bool) ([]server, error) {
+// Own reads the servers of the user by their names, an error when not all of
+// them are known.
+type Own func() (map[string]config.AgentMCPServer, error)
+
+// OwnOf reads them from settings.
+func OwnOf(settings *config.Service) Own {
+	return config.Whole(settings, config.AgentMCPServersPath, func(c *config.Config) map[string]config.AgentMCPServer { return c.Agents.MCPServers })
+}
+
+// load are the servers of the user who has own, and with project those that
+// the project at root names. A name of the user's is not taken by a project.
+func load(own Own, root string, project bool) ([]server, error) {
 	named := map[string]server{}
 	if project {
-		if err := read(named, filepath.Join(root, projectFile), true); err != nil {
+		if err := read(named, filepath.Join(root, projectFile)); err != nil {
 			return nil, err
 		}
 	}
-	if dir, ok := env.ConfigDir(agentsapi.Program); ok {
-		if err := read(named, filepath.Join(dir, userFile), false); err != nil {
-			return nil, err
+	users, err := own()
+	if err == nil {
+		err = few(len(users))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read your MCP servers: %w", err)
+	}
+	for name, c := range users {
+		e, err := entryOf(c)
+		if err := errors.Join(programs.CheckName(name), err); err != nil {
+			return nil, fmt.Errorf("read %s.%s: %w", config.AgentMCPServersPath, name, err)
 		}
+		named[name] = server{name: name, entry: e}
 	}
 	byRule := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
@@ -100,19 +115,46 @@ func load(env xdg.Env, root string, project bool) ([]server, error) {
 	return slices.SortedFunc(maps.Values(named), func(a, b server) int { return cmp.Compare(a.name, b.name) }), nil
 }
 
-func read(into map[string]server, path string, project bool) error {
+// entryOf is c as the file of a project would have it.
+func entryOf(c config.AgentMCPServer) (entry, error) {
+	e := entry{
+		Env: c.Env, URL: c.URL, Headers: c.Headers, OAuth: oauth{ID: c.OAuth.ClientID, Secret: c.OAuth.ClientSecret, Issuer: c.OAuth.Issuer, Port: c.OAuth.CallbackPort},
+		Timeout: int(c.TimeoutSeconds), Disabled: !c.Enabled, Only: c.OnlyTools, Without: c.WithoutTools,
+	}
+	if len(c.Command) > 0 {
+		e.Command, e.Args = c.Command[0], c.Command[1:]
+	}
+	switch {
+	case e.Command != "" && c.URL != "":
+		return e, errors.New("it has a command and a url; a server has one of them")
+	case c.URL != "":
+		e.Type = transport(c.Transport)
+	default:
+		e.Type = overPipes
+	}
+	return e, nil
+}
+
+func few(servers int) error {
+	if servers > maxServers {
+		return fmt.Errorf("it names %d servers, more than %d", servers, maxServers)
+	}
+	return nil
+}
+
+func read(into map[string]server, path string) error {
 	data, err := programs.Read(path)
 	if data == nil && err == nil {
 		return nil
 	}
 	var held struct {
-		Servers map[string]config `json:"mcpServers"`
+		Servers map[string]entry `json:"mcpServers"`
 	}
 	if err == nil {
 		err = json.Unmarshal(data, &held)
 	}
-	if err == nil && len(held.Servers) > maxServers {
-		err = fmt.Errorf("it names %d servers, more than %d", len(held.Servers), maxServers)
+	if err == nil {
+		err = few(len(held.Servers))
 	}
 	if err != nil {
 		return fmt.Errorf("read the MCP servers in %s: %w", path, err)
@@ -121,7 +163,7 @@ func read(into map[string]server, path string, project bool) error {
 		if err := programs.CheckName(name); err != nil {
 			return fmt.Errorf("read the MCP servers in %s: %w", path, err)
 		}
-		into[name] = server{name: name, config: c, project: project}
+		into[name] = server{name: name, entry: c, project: true}
 	}
 	return nil
 }
@@ -175,7 +217,7 @@ func (s server) shown() string {
 // digest is of the server s and of what the project at root has that decides
 // what it does.
 func (s server) digest(root string) (string, error) {
-	data, err := json.Marshal(s.config)
+	data, err := json.Marshal(s.entry)
 	if err != nil {
 		return "", err
 	}

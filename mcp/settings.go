@@ -28,6 +28,9 @@ func SettingsOf(saved *config.Service) Settings {
 	return Settings{MCPConfig: rules, Unread: errors.Join(saved.Unread(config.MCPPath), rules.Check())}
 }
 
+// policySections are what decides on what an assistant or an agent may do.
+var policySections = []string{config.MCPPath, config.AgentsPath}
+
 // outlastsChat reports a call that lets a client do more than the user allowed
 // it: one that changes a setting of the policy, or puts a command in the
 // settings that lys runs later.
@@ -47,7 +50,7 @@ func outlastsChat(tool string, args json.RawMessage) bool {
 		return true
 	}
 	top, _, _ := strings.Cut(setting.Path, ".")
-	if named, err := config.DefaultSetting(top); err != nil || named.Path() == config.MCPPath {
+	if named, err := config.DefaultSetting(top); err != nil || slices.Contains(policySections, named.Path()) {
 		return true
 	}
 	if tool == "config_reset" {

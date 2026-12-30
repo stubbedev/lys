@@ -1,16 +1,17 @@
 # Extend the agents
 
-Your own files are in `~/.config/lys-agents`. A project's are used once you
-[trust it](/agents/permissions#trust-a-project).
+Your own servers and hooks are in `~/.config/lys-shell/config.yaml`, under
+[`agents`](/shell/config/agents), and your texts in `~/.config/lys-agents`. A project's are
+used once you [trust it](/agents/permissions#trust-a-project).
 
 | To add | Yours | A project's |
 | --- | --- | --- |
-| [MCP servers](#mcp-servers) | `mcp.json` | `.mcp.json` |
+| [MCP servers](#mcp-servers) | `agents.mcp-servers` | `.mcp.json` |
 | [Skills](#skills) | `skills/<name>/SKILL.md` | `.agents/skills/<name>/SKILL.md` |
 | [Commands](#commands) | `commands/<name>.md` | `.agents/commands/<name>.md` |
 | [Agents](#agents) | `agents/<name>.md` | `.agents/agents/<name>.md` |
-| [Hooks](#hooks) | `hooks.json` | `.agents/hooks.json` |
-| [Language servers](#language-servers) | `lsp.json` | |
+| [Hooks](#hooks) | `agents.hooks` | `.agents/hooks.json` |
+| [Language servers](#language-servers) | `agents.language-servers` | |
 
 Skills, commands and agents are also read from `~/.agents`, `~/.claude` and the project's
 `.claude`. Of two skills with one name, yours counts. Commands are told apart as
@@ -24,18 +25,21 @@ deeper down are read when the agent first works there. At most 32 KiB of a file 
 
 ## MCP servers
 
-```json
-{
-  "mcpServers": {
-    "tickets": { "command": "tickets-mcp", "args": ["--read-only"], "env": { "TOKEN": "${TICKETS_TOKEN}" } },
-    "wiki": { "type": "http", "url": "https://wiki.example/mcp", "headers": { "Authorization": "Bearer ${WIKI_TOKEN}" } }
-  }
-}
+```yaml
+agents:
+  mcp-servers:
+    tickets:
+      command: [tickets-mcp, --read-only]
+      env: { TOKEN: "${TICKETS_TOKEN}" }
+    wiki:
+      url: https://wiki.example/mcp
+      headers: { Authorization: "Bearer ${WIKI_TOKEN}" }
 ```
 
 - `${NAME}` is a variable of the environment, `${NAME:-text}` one with a default. A command
   gets only the common variables and those in `env`.
-- A server with the older transport has the type `sse`.
+- A server with the older transport has `transport: sse`.
+- `enabled: false` leaves one out, also one that a project brings.
 - Rules name a tool as `agent_mcp_tickets_search`.
 - The prompts of a server are commands, such as `mcp:tickets:triage`.
 
@@ -43,14 +47,28 @@ A server on the web that wants a sign-in opens its page after you agree. The sig
 in your keyring and sent to that server alone. When programs cannot register themselves,
 register one with a redirect to `http://127.0.0.1:<port>/` and name it:
 
-```json
-"wiki": {
-  "url": "https://wiki.example/mcp",
-  "oauth": { "clientId": "lys", "clientSecret": "${WIKI_SECRET}", "callbackPort": 8123, "issuer": "https://login.example" }
-}
+```yaml
+agents:
+  mcp-servers:
+    wiki:
+      url: https://wiki.example/mcp
+      oauth:
+        client-id: lys
+        client-secret: "${WIKI_SECRET}"   # these three only if yours has them
+        callback-port: 8123
+        issuer: https://login.example
 ```
 
-Only `clientId` is required there.
+A project's `.mcp.json` has the format that other programs read too:
+
+```json
+{
+  "mcpServers": {
+    "tickets": { "command": "tickets-mcp", "args": ["--read-only"], "env": { "TOKEN": "${TICKETS_TOKEN}" } },
+    "wiki": { "type": "http", "url": "https://wiki.example/mcp" }
+  }
+}
+```
 
 ## Web search
 
@@ -145,18 +163,31 @@ session has at most 24.
 A hook is a program that runs at a moment of a session and may refuse what is about to
 happen:
 
-```json
-{
-  "hooks": {
-    "PreToolUse": [{"name": "no-lockfile", "matcher": "edit|write", "command": ["/opt/hooks/check", "--strict"], "timeout": 10}],
-    "Stop": [{"command": ["/opt/hooks/tests-pass"]}]
-  }
-}
+```yaml
+agents:
+  hooks:
+    - event: PreToolUse
+      name: no-lockfile
+      matcher: edit|write
+      command: [/opt/hooks/check, --strict]
+      timeout-seconds: 10
+    - event: Stop
+      command: [/opt/hooks/tests-pass]
 ```
 
 `command` is a program and its arguments, not a shell line. `matcher` is a regular
-expression for the whole name of the tool. `timeout` is 30 seconds unless you say otherwise,
+expression for the whole name of the tool. `timeout-seconds` is 30 unless you say otherwise,
 600 at most.
+
+A project's are in `.agents/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "command": ["./tests-pass"], "timeout": 60 }]
+  }
+}
+```
 
 | Event | When | Refusing it |
 | --- | --- | --- |
@@ -181,7 +212,7 @@ It answers by its exit status:
 
 ::: warning
 A hook that is missing, times out or fails in another way denies the call at `PreToolUse` and
-ends the turn at `UserPromptSubmit`. The message names the hook and its file.
+ends the turn at `UserPromptSubmit`. The message names the hook and where it is set.
 :::
 
 ## Language servers
@@ -193,18 +224,16 @@ and you are asked first.
 
 Add another, or change one of these:
 
-```json
-{
-  "servers": {
-    "biome": {
-      "command": ["/opt/biome/bin/biome", "lsp-proxy"],
-      "languages": { ".json": "json", ".css": "css" },
-      "roots": ["biome.json", ".git"],
-      "settings": { "biome": { "requireConfiguration": true } }
-    },
-    "typescript-language-server": { "command": ["tsc", "--lsp", "--stdio"] }
-  }
-}
+```yaml
+agents:
+  language-servers:
+    biome:
+      command: [/opt/biome/bin/biome, lsp-proxy]
+      languages: { .json: json, .css: css }
+      roots: [biome.json, .git]
+      settings: { biome: { requireConfiguration: true } }
+    typescript-language-server:
+      command: [tsc, --lsp, --stdio]
 ```
 
 | Key | What it is |
@@ -217,17 +246,15 @@ Add another, or change one of these:
 
 ## With home-manager
 
-The module writes the files of hooks, MCP servers and language servers:
-
 ```nix
-services.lys-agents = {
-  hooks.PreToolUse = [
-    { matcher = "edit|write"; command = ["${pkgs.my-check}/bin/check" "--strict"]; timeout = 10; }
+programs.lys-shell.settings.agents = {
+  hooks = [
+    { event = "PreToolUse"; matcher = "edit|write"; command = ["${pkgs.my-check}/bin/check" "--strict"]; }
   ];
-  mcpServers.wiki = { url = "https://wiki.example/mcp"; headers.Authorization = "Bearer \${WIKI_TOKEN}"; };
-  languageServers.typescript-language-server.command = ["${pkgs.typescript}/bin/tsc" "--lsp" "--stdio"];
+  mcp-servers.wiki = { url = "https://wiki.example/mcp"; headers.Authorization = "Bearer \${WIKI_TOKEN}"; };
+  language-servers.typescript-language-server.command = ["${pkgs.typescript}/bin/tsc" "--lsp" "--stdio"];
 };
 ```
 
-These files are readable by everybody on the machine: name a secret as `\${NAME}`, never
+This file is readable by everybody on the machine: name a secret as `\${NAME}`, never
 write it there.

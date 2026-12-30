@@ -92,6 +92,251 @@
         }
       ]
     },
+    "AgentHook": {
+      "description": "A program that runs at a moment of a session, and may refuse what is about\nto happen.",
+      "properties": {
+        "command": {
+          "default": [],
+          "description": "The program and its arguments, no line for a shell.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "event": {
+          "$ref": "#/$defs/AgentHookEvent",
+          "default": "",
+          "description": "When it runs."
+        },
+        "matcher": {
+          "default": "",
+          "description": "A regular expression for the whole name of the tool, or of the kind of\nagent for `SubagentStop`. Empty for each.",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "What it is called. Empty for the name of its program.",
+          "type": "string"
+        },
+        "timeout-seconds": {
+          "default": 30,
+          "description": "How many seconds it may take, 600 at most.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "AgentHookEvent": {
+      "description": "A moment of a session.",
+      "oneOf": [
+        {
+          "const": "PreToolUse",
+          "description": "Before a call is approved. Refusing denies it.",
+          "type": "string"
+        },
+        {
+          "const": "PostToolUse",
+          "description": "After a call. Refusing tells the model the reason.",
+          "type": "string"
+        },
+        {
+          "const": "UserPromptSubmit",
+          "description": "Before the model is told a prompt. Refusing ends the turn.",
+          "type": "string"
+        },
+        {
+          "const": "SessionStart",
+          "description": "Before the first prompt of a session.",
+          "type": "string"
+        },
+        {
+          "const": "Stop",
+          "description": "When the model has given its last answer to a prompt. Refusing has it go\non.",
+          "type": "string"
+        },
+        {
+          "const": "SubagentStop",
+          "description": "When an agent that a session started is done. Refusing has it go on.",
+          "type": "string"
+        },
+        {
+          "const": "PreCompact",
+          "description": "Before the conversation is summed up. Refusing prevents a summary that\nyou asked for.",
+          "type": "string"
+        },
+        {
+          "const": "PostCompact",
+          "description": "After the conversation is summed up.",
+          "type": "string"
+        }
+      ]
+    },
+    "AgentLanguageServer": {
+      "description": "A language server. Of one that lys knows, what is left out stays as it is\nknown.",
+      "properties": {
+        "command": {
+          "default": [],
+          "description": "The program and its arguments.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "languages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "The id of the language, by the ending or the whole name of a file.",
+          "type": "object"
+        },
+        "options": {
+          "$ref": "#/$defs/AgentServerValues",
+          "default": {},
+          "description": "What it is sent as it starts, its `initializationOptions`."
+        },
+        "roots": {
+          "default": [],
+          "description": "Files at the top of a project of it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/AgentServerValues",
+          "default": {},
+          "description": "Its settings, by their sections."
+        }
+      },
+      "type": "object"
+    },
+    "AgentMCPOAuth": {
+      "description": "The program that you registered with whoever signs in for a server.",
+      "properties": {
+        "callback-port": {
+          "default": 0,
+          "description": "The port on this machine that it was registered with. Zero for any.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "client-id": {
+          "default": "",
+          "description": "The id of the program.",
+          "type": "string"
+        },
+        "client-secret": {
+          "default": "",
+          "description": "Its secret. Write it as `${NAME}`.",
+          "type": "string"
+        },
+        "issuer": {
+          "default": "",
+          "description": "Who it is registered with, where the server does not say.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "AgentMCPServer": {
+      "description": "A server of MCP whose tools the agents have: a program that is started, or\none on the web. `${NAME}` in it is a variable of the environment, and\n`${NAME:-text}` one with a default.",
+      "properties": {
+        "command": {
+          "default": [],
+          "description": "The program and its arguments, of a server that is started.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Whether the agents have it. Off also leaves out the server of this name\nthat a project brings.",
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Variables that the program gets beside the common ones.",
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Headers that a server on the web is sent.",
+          "type": "object"
+        },
+        "oauth": {
+          "$ref": "#/$defs/AgentMCPOAuth",
+          "default": {
+            "callback-port": 0,
+            "client-id": "",
+            "client-secret": "",
+            "issuer": ""
+          },
+          "description": "For a server on the web that lets no program register itself."
+        },
+        "only-tools": {
+          "default": [],
+          "description": "The only tools of it that are offered. Empty for all.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "timeout-seconds": {
+          "default": 30,
+          "description": "How many seconds it may take to begin.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "transport": {
+          "$ref": "#/$defs/AgentMCPTransport",
+          "default": "http",
+          "description": "How a server on the web is spoken with."
+        },
+        "url": {
+          "default": "",
+          "description": "The address of a server on the web.",
+          "type": "string"
+        },
+        "without-tools": {
+          "default": [],
+          "description": "Tools of it that are not offered.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "AgentMCPTransport": {
+      "description": "How a server of MCP on the web is spoken with.",
+      "oneOf": [
+        {
+          "const": "http",
+          "description": "As the protocol has it today (default).",
+          "type": "string"
+        },
+        {
+          "const": "sse",
+          "description": "As older servers do, with events sent by the server.",
+          "type": "string"
+        }
+      ]
+    },
     "AgentNotifications": {
       "description": "When the agents notify you.",
       "oneOf": [
@@ -153,6 +398,9 @@
         }
       ]
     },
+    "AgentServerValues": {
+      "type": "object"
+    },
     "AgentsConfig": {
       "description": "The coding agents.",
       "properties": {
@@ -166,10 +414,25 @@
           "default": "default",
           "description": "How much the model of a new session thinks. A model that is known not\nto take the effort goes by its own."
         },
+        "hooks": {
+          "$ref": "#/$defs/Array_of_AgentHook",
+          "default": [],
+          "description": "Programs that run at moments of a session and may refuse what is about to\nhappen."
+        },
+        "language-servers": {
+          "$ref": "#/$defs/Map_of_AgentLanguageServer",
+          "default": {},
+          "description": "Language servers beside those that lys knows, or in place of the one of\nthe same name."
+        },
         "max-output": {
           "$ref": "#/$defs/uint32",
           "default": 0,
           "description": "Most tokens of one answer, with what the model thinks before it. Zero\nfor 32000, or as many as the model gives."
+        },
+        "mcp-servers": {
+          "$ref": "#/$defs/Map_of_AgentMCPServer",
+          "default": {},
+          "description": "Servers of MCP whose tools the agents have, by their names."
         },
         "model": {
           "$ref": "#/$defs/string",
@@ -699,6 +962,12 @@
           "type": "string"
         }
       ]
+    },
+    "Array_of_AgentHook": {
+      "items": {
+        "$ref": "#/$defs/AgentHook"
+      },
+      "type": "array"
     },
     "Array_of_BarLayout": {
       "items": {
@@ -7167,6 +7436,18 @@
         }
       ]
     },
+    "Map_of_AgentLanguageServer": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentLanguageServer"
+      },
+      "type": "object"
+    },
+    "Map_of_AgentMCPServer": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentMCPServer"
+      },
+      "type": "object"
+    },
     "Map_of_NapLevel": {
       "additionalProperties": {
         "$ref": "#/$defs/NapLevel"
@@ -13299,7 +13580,10 @@
       "default": {
         "approvals": "rules",
         "effort": "default",
+        "hooks": [],
+        "language-servers": {},
         "max-output": 0,
+        "mcp-servers": {},
         "model": "",
         "notifications": "always",
         "search": {

@@ -26,50 +26,7 @@
         ];
       }).config;
     home = homeWith {};
-    named = homeWith {
-      hooks.PreToolUse = [
-        {
-          name = "no-lockfile";
-          matcher = "edit|write";
-          command = ["/opt/check" "--strict"];
-          timeout = 10;
-        }
-      ];
-      hooks.Stop = [{command = ["tests-pass"];}];
-      mcpServers = {
-        tickets = {
-          command = "/opt/tickets-mcp";
-          args = ["--read-only"];
-          env.TOKEN = "\${TICKETS_TOKEN}";
-          timeout = 60;
-          disabled = false;
-          enabledTools = ["search" "read"];
-          disabledTools = ["read"];
-        };
-        wiki = {
-          type = "http";
-          url = "https://wiki.example/mcp";
-          headers.X-Team = "docs";
-          oauth = {
-            clientId = "lys";
-            clientSecret = "\${WIKI_SECRET}";
-            issuer = "https://login.example";
-            callbackPort = 8123;
-          };
-        };
-      };
-      languageServers = {
-        biome = {
-          command = ["/opt/biome" "lsp-proxy"];
-          languages.".json" = "json";
-          roots = ["biome.json" ".git"];
-          options.trace = null;
-          settings.biome.requireConfiguration = true;
-        };
-        typescript-language-server.command = ["/opt/tsc" "--lsp" "--stdio"];
-      };
-    };
-    programFiles = ["hooks" "mcp" "lsp"];
+    refused = settings: !(builtins.tryEval (homeWith settings).home.packages).success;
     nixos =
       (inputs.nixpkgs.lib.nixosSystem {
         inherit (pkgs.stdenv.hostPlatform) system;
@@ -101,17 +58,15 @@
       touch $out
     '';
 
-    checks.hm-module = pkgs.runCommand "lys-agents-hm-module" {nativeBuildInputs = [pkgs.jq];} ''
+    checks.hm-module = pkgs.runCommand "lys-agents-hm-module" {} ''
       ${fail (home.xdg.configFile."systemd/user/lys-agentd.service".source != "${units}/lys-agentd.service") "the service is not the package's"}
       ${fail (home.xdg.configFile."systemd/user/sockets.target.wants/lys-agentd.socket".source != "${units}/lys-agentd.socket") "nothing listens on the socket"}
       ${fail (home.xdg.configFile."systemd/user/lys-agents.service".source != "${units}/lys-agents.service") "the window's unit is not the package's"}
       ${fail (home.xdg.dataFile."dbus-1/services/dev.stubbe.lys.AgentsClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.AgentsClient1.service") "the window's activation file is not the package's"}
       ${fail (!lib.elem pkg home.home.packages) "lys-agent is not installed"}
-      ${lib.concatMapStringsSep "\n" (name: ''
-          ${fail (home.xdg.configFile ? "lys-agents/${name}.json") "${name}.json is written although it names nothing"}
-          diff <(jq -S . ${./testdata + "/${name}.json"}) <(jq -S . ${named.xdg.configFile."lys-agents/${name}.json".source})
-        '')
-        programFiles}
+      ${fail (!refused {hooks.Stop = [{command = ["a"];}];}) "hooks is taken although nothing reads it"}
+      ${fail (!refused {mcpServers.a.command = "a";}) "mcpServers is taken although nothing reads it"}
+      ${fail (!refused {languageServers.a.command = ["a"];}) "languageServers is taken although nothing reads it"}
       touch $out
     '';
 

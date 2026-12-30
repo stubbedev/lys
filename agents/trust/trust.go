@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/tool/mcpserver"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -26,18 +27,29 @@ const (
 	maxTold = 1 << 20
 )
 
+// Own is what the user has of what a project may bring too.
+type Own struct {
+	Hooks   hook.Own
+	Servers mcpserver.Own
+}
+
+// OwnOf reads it from settings.
+func OwnOf(settings *config.Service) Own {
+	return Own{hook.OwnOf(settings), mcpserver.OwnOf(settings)}
+}
+
 // Brought is what the project at root brings, whose commands run with environ,
-// beside what the user of env has.
-func Brought(env xdg.Env, root string, environ []string) ([]steer.Brought, error) {
+// beside what the user of env has by themselves.
+func Brought(env xdg.Env, own Own, root string, environ []string) ([]steer.Brought, error) {
 	var out []steer.Brought
-	hooks, some, err := hook.New(env).Brought(root, environ)
+	hooks, some, err := hook.New(own.Hooks).Brought(root, environ)
 	if err != nil {
 		return nil, err
 	}
 	if some {
 		out = append(out, hooks)
 	}
-	servers, err := mcpserver.Brought(env, root)
+	servers, err := mcpserver.Brought(own.Servers, root)
 	if err != nil {
 		return nil, err
 	}

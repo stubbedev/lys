@@ -138,7 +138,7 @@ func walkCommands(v reflect.Value, path string, as execution, yield func(command
 	switch t.Kind() {
 	case reflect.String:
 		return as == never || v.String() == "" || yield(command{path: path, text: v.String(), as: as, value: v})
-	case reflect.Pointer:
+	case reflect.Pointer, reflect.Interface:
 		return v.IsNil() || walkCommands(v.Elem(), path, as, yield)
 	case reflect.Slice:
 		for i := range v.Len() {

@@ -57,11 +57,12 @@ type args struct {
 	Name   string `json:"new_name,omitempty" doc:"The name that rename gives the symbol."`
 }
 
-// Kit makes the tool for the user of env, whose renames change all through
+// Kit makes the tool for the user of env, who has own. Its renames change all
+// through
 // all. Servers are started by start.
-func Kit(env xdg.Env, all *files.Files, start process.Starter) tool.Kit {
+func Kit(own Own, env xdg.Env, all *files.Files, start process.Starter) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{env: env, place: place, bounds: files.NewBounds(place, env), files: all, start: start, running: map[key]*client{}}
+		s := &servers{own: own, place: place, bounds: files.NewBounds(place, env), files: all, start: start, running: map[key]*client{}}
 		return tool.Set{Tools: []tool.Tool{s.tool()}, Closers: []io.Closer{s}, Wrote: []func(string){s.wrote}}, nil
 	}
 }
@@ -71,7 +72,7 @@ type key struct{ name, root string }
 
 // servers are the language servers of a session.
 type servers struct {
-	env    xdg.Env
+	own    Own
 	place  tool.Place
 	bounds files.Bounds
 	files  *files.Files
@@ -149,7 +150,7 @@ func (s *servers) plan(ctx context.Context, a args) (tool.Plan, error) {
 func (s *servers) shown(path string) string { return files.Shown(s.place.Root, path) }
 
 func (s *servers) want(ctx context.Context, path string) (wanted, error) {
-	kinds, err := load(s.env)
+	kinds, err := load(s.own)
 	if err != nil {
 		return wanted{}, err
 	}

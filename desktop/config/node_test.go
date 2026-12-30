@@ -232,7 +232,7 @@ func TestEveryFieldNamedForASecretIsToldByItsTag(t *testing.T) {
 		}
 	}
 	walk(typeOf[Config]())
-	if secrets != 4 {
-		t.Errorf("%d fields hold a secret, want 4", secrets)
+	if secrets != 7 {
+		t.Errorf("%d fields hold a secret, want 7", secrets)
 	}
 }

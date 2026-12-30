@@ -21,6 +21,9 @@ The coding agents.
 | `approvals` | [`AgentApprovals`](/shell/config/types#agent-approvals) | `"rules"` | When a new session asks before it acts. |
 | `notifications` | [`AgentNotifications`](/shell/config/types#agent-notifications) | `"always"` | When you are told of a session that is not on screen in the window or the terminal you type in. |
 | `search` | [`AgentSearchConfig`](/shell/config/types#agent-search-config) | `{...}` | Who searches the web for the agents. |
+| `mcp-servers` | map of [`AgentMCPServer`](/shell/config/types#agent-m-c-p-server) | `{}` | Servers of MCP whose tools the agents have, by their names. |
+| `hooks` | array of [`AgentHook`](/shell/config/types#agent-hook) | `[]` | Programs that run at moments of a session and may refuse what is about to happen. |
+| `language-servers` | map of [`AgentLanguageServer`](/shell/config/types#agent-language-server) | `{}` | Language servers beside those that lys knows, or in place of the one of the same name. |
 
 ## Default configuration
 
@@ -36,6 +39,9 @@ agents:
   search:
     provider: off
     url: ""
+  mcp-servers: {}
+  hooks: []
+  language-servers: {}
 ```
 
 

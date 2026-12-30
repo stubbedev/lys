@@ -1,4 +1,5 @@
-// Package configtest reads what code under test asks of the config.
+// Package configtest gives tests a config as its files have it, and reads what
+// code under test asks of it.
 package configtest
 
 import "github.com/stubbedev/lys/desktop/config"

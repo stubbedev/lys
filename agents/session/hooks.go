@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 // Hooks are the programs that the user, or a project they trust, has run at
@@ -111,7 +112,7 @@ func (t *turn) hear(ctx context.Context, w agentsapi.Waiting) error {
 		return errors.Join(t.takeNotes(), t.say(w))
 	}
 	if len(t.history) == 0 {
-		if _, err := t.beside(ctx, hook.Input{Event: hook.SessionStart}); err != nil {
+		if _, err := t.beside(ctx, hook.Input{Event: config.AgentHookSessionStart}); err != nil {
 			return err
 		}
 	}
@@ -121,7 +122,7 @@ func (t *turn) hear(ctx context.Context, w agentsapi.Waiting) error {
 	if err := t.takeUpGoal(ctx); err != nil {
 		return err
 	}
-	said, err := t.beside(ctx, hook.Input{Event: hook.UserPromptSubmit, Prompt: w.Text})
+	said, err := t.beside(ctx, hook.Input{Event: config.AgentHookUserPromptSubmit, Prompt: w.Text})
 	if err != nil {
 		return err
 	}
@@ -145,9 +146,9 @@ func (t *turn) hasMore(ctx context.Context) (bool, error) {
 
 // heldBack reports that a hook has the model go on though it was done.
 func (t *turn) heldBack(ctx context.Context, message string) (bool, error) {
-	event := hook.Stop
+	event := config.AgentHookStop
 	if t.parent != nil {
-		event = hook.SubagentStop
+		event = config.AgentHookSubagentStop
 	}
 	said, err := t.beside(ctx, hook.Input{Event: event, Message: message})
 	if err != nil || said.Refused == "" || t.holds >= maxHeldBack {
@@ -174,7 +175,7 @@ func (o *overheard) add(said hook.Answer) {
 
 // before runs the hooks before a call; its error is why the call may not run.
 func (o *overheard) before(ctx context.Context, t *turn, c agentsapi.Call, args []byte) error {
-	said, err := t.hooked(ctx, hook.Input{Event: hook.PreToolUse, Tool: c.Tool, Args: args})
+	said, err := t.hooked(ctx, hook.Input{Event: config.AgentHookPreToolUse, Tool: c.Tool, Args: args})
 	o.add(said)
 	switch {
 	case err != nil:
@@ -197,7 +198,7 @@ func (o *overheard) after(ctx context.Context, t *turn, c agentsapi.Call, args [
 	if failed != nil {
 		gave.Content = strings.TrimSpace(gave.Content + "\n" + failed.Error())
 	}
-	said, err := t.hooked(ctx, hook.Input{Event: hook.PostToolUse, Tool: c.Tool, Args: args, Gave: gave})
+	said, err := t.hooked(ctx, hook.Input{Event: config.AgentHookPostToolUse, Tool: c.Tool, Args: args, Gave: gave})
 	o.add(said)
 	if said.Refused != "" {
 		o.texts = append(o.texts, "The hook "+said.Refused)

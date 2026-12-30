@@ -116,7 +116,7 @@ func TestAServerOfTheOlderTransport(t *testing.T) {
 	server := httptest.NewServer(s)
 	t.Cleanup(server.Close)
 	u := newUser(t)
-	u.open(`"old":{"type":"sse","url":"`+server.URL+`/a/sse","headers":{"Authorization":"Bearer ${TOKEN}"}}`, "")
+	u.open(`"old":{"transport":"sse","url":"`+server.URL+`/a/sse","headers":{"Authorization":"Bearer ${TOKEN}"}}`, "")
 	call := callArgs{Server: "old", Tool: "echo", Arguments: json.RawMessage(`{"a":1}`)}
 	if _, got := u.do("mcp_call", call); got != `{"a":1}` {
 		t.Fatalf("it gives %q", got)
@@ -149,7 +149,7 @@ func TestWhereMessagesMayGo(t *testing.T) {
 	} {
 		server := httptest.NewServer(newStation(first))
 		u := newUser(t)
-		u.open(`"old":{"type":"sse","url":"`+server.URL+`"}`, "")
+		u.open(`"old":{"transport":"sse","url":"`+server.URL+`"}`, "")
 		if _, got := u.do("mcp_tools", listArgs{Server: "old"}); !strings.Contains(got, want) {
 			t.Errorf("%q gives %q, want %q", first, got, want)
 		}
@@ -158,7 +158,7 @@ func TestWhereMessagesMayGo(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "{}") }))
 	t.Cleanup(server.Close)
 	u := newUser(t)
-	u.open(`"old":{"type":"sse","url":"`+server.URL+`"}`, "")
+	u.open(`"old":{"transport":"sse","url":"`+server.URL+`"}`, "")
 	if _, got := u.do("mcp_tools", listArgs{Server: "old"}); !strings.Contains(got, "no stream of events") {
 		t.Errorf("a server without a stream gives %q", got)
 	}
