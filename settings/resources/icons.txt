@@ -9,6 +9,7 @@ ld-battery-symbolic
 ld-bell-off-symbolic
 ld-bell-symbolic
 ld-bluetooth-symbolic
+ld-book-user-symbolic
 ld-calculator-symbolic
 ld-calendar-symbolic
 ld-camera-symbolic

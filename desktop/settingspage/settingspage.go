@@ -38,6 +38,9 @@ const PrivacyID = "privacy"
 // CalendarsPath is the setting that holds the calendars.
 const CalendarsPath = "calendar.all"
 
+// ContactsPath is the setting of the address book that new contacts go to.
+const ContactsPath = "contacts.new"
+
 // AccountsPath is the setting that holds the accounts and their passwords.
 const AccountsPath = "accounts.all"
 

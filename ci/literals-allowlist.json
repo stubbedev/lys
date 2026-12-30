@@ -50,7 +50,7 @@
   "commit": {"packages": ["wm/cmd/lys-wm"], "reason": "a state of the upgrade of lys-wm and a message to the holder of its session"},
   "completed": {"packages": ["lib/gtasks"], "reason": "the status of a task of Google's and of a todo of an agent"},
   "connected": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "the state of a service of an account and of the network and Bluetooth icons"},
-  "contacts": {"packages": ["accounts/accountsapi", "calendar/calendarapi", "desktop/config", "lib/msgraph"], "reason": "a service of an account, the calendar of birthdays, the search source and a path of Microsoft Graph"},
+  "contacts": {"packages": ["accounts/accountsapi", "calendar/calendarapi", "desktop/config", "lib/msgraph", "settings/internal/settings"], "reason": "a service of an account, the calendar of birthdays, the search source, a path of Microsoft Graph and the page of Settings"},
   "critical": {"packages": ["ctl/ops/notification", "desktop/config"], "reason": "an urgency threshold, the sounds that Focus lets through, a battery level and the urgency that lysctl sends"},
   "custom": {"packages": ["settings/internal/settings"], "reason": "the page of the custom modules and a schedule of the night light"},
   "data:": {"packages": ["agents/model"], "reason": "the field of a line of server-sent events, not the scheme of a URI"},

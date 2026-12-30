@@ -969,10 +969,11 @@ func TestNoTwoActionsShareAnIcon(t *testing.T) {
 	}
 }
 
-func TestTheAccountsAreAKeyAway(t *testing.T) {
+func TestSettingsAndAccountsOpenTheirPages(t *testing.T) {
 	hs := newHarness(t, few, setup{})
 	hs.key(',', app.ModCtrl)
-	if want := []settingspage.Setting{{Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
+	hs.c.actions.accounts.Run(hs.c, nil)
+	if want := []settingspage.Setting{{Path: settingspage.ContactsPath}, {Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
 		t.Errorf("it opened %+v, want %+v", hs.settings, want)
 	}
 }

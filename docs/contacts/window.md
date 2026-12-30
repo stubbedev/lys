@@ -57,6 +57,7 @@ click on the address book below the card.
 - **Link:** **… → Copy Link** copies the address of a person, such as
   `lys:contact/…`. A note or any other program opens them by it.
 
-**Ctrl+,** opens your accounts in Settings.
+**Ctrl+,** opens the [Contacts page of Settings](/settings/guide/pages), where you choose
+the address book that new contacts go to.
 
 **F9** hides the sidebar and **Shift+F9** all but the card.

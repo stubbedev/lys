@@ -94,7 +94,7 @@ func (p *calendarPanel) said() string {
 func TestEveryCalendarSaysWhereItIsFrom(t *testing.T) {
 	p := calendarPanelOf(t, someCalendars())
 	want := []string{
-		"Personal: " + worded("settings-calendar-local"),
+		"Personal: " + worded("settings-kept-here"),
 		"Team: Work",
 		"Shopping: " + worded("settings-calendar-list") + " · ada@gmail.com",
 		"Holidays: holidays.example",
@@ -231,19 +231,28 @@ func TestWithSoundsOffRemindersHaveNoneToChoose(t *testing.T) {
 }
 
 func TestTheCalendarPageMatchesItsGolden(t *testing.T) {
+	checkPageGolden(t, calendarPageID, func(k *kit) {
+		k.calendar = func() (calendarControl, error) { return someCalendars(), nil }
+	})
+}
+
+// checkPageGolden holds a page, down to its last link, to its picture dark and
+// light, at the window's width and the narrow one.
+func checkPageGolden(t *testing.T, page string, set func(*kit)) {
+	t.Helper()
 	treetest.BundledIcons(t)
 	for _, look := range appearances {
 		for _, width := range []int{windowWidth, narrowWindowWidth} {
 			k := testKit(t, "styling:\n  appearance: "+string(look)+"\n  palette_base_theme: gruvbox-dark\n")
-			k.calendar = func() (calendarControl, error) { return someCalendars(), nil }
-			win := laidOutPageOf(k, calendarPageID, width)
+			set(k)
+			win := laidOutPageOf(k, page, width)
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
-			page := win.page.Bounds()
+			area := win.page.Bounds()
 			links := partsIn[*pageLinkRow](win.page)
 			foot := links[len(links)-1].root.Bounds()
-			page.H = foot.Y + 2*foot.H - page.Y
-			checkAreaGolden(t, win, page, width, fmt.Sprintf("calendar-%s-%d", look, width))
+			area.H = foot.Y + 2*foot.H - area.Y
+			checkAreaGolden(t, win, area, width, fmt.Sprintf("%s-%s-%d", page, look, width))
 		}
 	}
 }

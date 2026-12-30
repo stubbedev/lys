@@ -1,9 +1,7 @@
 package settings
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"net/url"
 	"slices"
 
@@ -13,8 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
-	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -37,22 +33,15 @@ type calendarControl interface {
 
 type calendarConnection struct {
 	calendarapi.Client
-	accounts accountsapi.Client
-	conn     *dbus.Conn
+	accountsLink
 }
-
-func (c calendarConnection) Accounts(ctx context.Context) ([]accountsapi.Account, error) {
-	return c.accounts.Accounts(ctx)
-}
-
-func (c calendarConnection) Close() error { return c.conn.Close() }
 
 func openCalendar() (calendarControl, error) {
-	conn, err := dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
+	link, err := linkAccounts()
 	if err != nil {
-		return nil, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, err
 	}
-	return calendarConnection{calendarapi.NewClient(conn), accountsapi.NewClient(conn), conn}, nil
+	return calendarConnection{calendarapi.NewClient(link.conn), link}, nil
 }
 
 func calendarPage(*config.Config) pageSpec {
@@ -274,7 +263,7 @@ func calendarPlace(c calendarapi.Calendar, accounts []accountsapi.Account) strin
 	var place string
 	switch c.Kind {
 	case calendarapi.Local:
-		place = t.Get("settings-calendar-local")
+		place = t.Get("settings-kept-here")
 	case calendarapi.Contacts:
 		place = t.Get("settings-calendar-contacts")
 	case calendarapi.Subscription:
@@ -285,9 +274,7 @@ func calendarPlace(c calendarapi.Calendar, accounts []accountsapi.Account) strin
 	case calendarapi.Folder:
 		place = c.Place
 	case calendarapi.Online:
-		if at := slices.IndexFunc(accounts, func(a accountsapi.Account) bool { return string(a.ID) == c.Account }); at >= 0 {
-			place = cmp.Or(accounts[at].Name, accounts[at].Identity.Address)
-		}
+		place = accountCalled(accounts, c.Account)
 	}
 	if !c.Holds.Events {
 		return i18n.Detail(t.Get("settings-calendar-list"), place)

@@ -96,7 +96,9 @@ type kit struct {
 	// onlineAccounts opens lys-accounts, for the Accounts page.
 	onlineAccounts func() (accountsControl, error)
 	// calendar opens lys-calendar, for the Calendar page.
-	calendar   func() (calendarControl, error)
+	calendar func() (calendarControl, error)
+	// contacts opens lys-contacts, for the Contacts page.
+	contacts   func() (contactsControl, error)
 	dnd        func() (dndControl, error)
 	nightlight func() (nightlightControl, error)
 	// nightLocation is the time zone's place the night light follows

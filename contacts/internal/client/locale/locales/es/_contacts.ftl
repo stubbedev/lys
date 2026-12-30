@@ -190,6 +190,7 @@ contacts-export-failed = No se pudo guardar el archivo
 contacts-sync = Actualizar ahora
 contacts-sync-failed = No se pudieron actualizar las libretas
 contacts-accounts = Cuentas…
+contacts-settings = Ajustes…
 contacts-settings-failed = No se pudieron abrir los Ajustes
 
 contacts-change-failed = No se pudo hacer el cambio

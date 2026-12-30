@@ -144,6 +144,7 @@ func Run(page, setting string) error {
 		mailAccounts:      openMailAccounts,
 		onlineAccounts:    openOnlineAccounts,
 		calendar:          openCalendar,
+		contacts:          openContacts,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,
 		fontFile:          app.FontFile,

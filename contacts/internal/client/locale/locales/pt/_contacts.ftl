@@ -190,6 +190,7 @@ contacts-export-failed = Não foi possível salvar o arquivo
 contacts-sync = Atualizar agora
 contacts-sync-failed = Não foi possível atualizar os catálogos
 contacts-accounts = Contas…
+contacts-settings = Definições…
 contacts-settings-failed = Não foi possível abrir as Definições
 
 contacts-change-failed = Não foi possível fazer a alteração

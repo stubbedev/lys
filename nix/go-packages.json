@@ -21514,6 +21514,7 @@
       "accounts/accountsapi",
       "accounts/provider",
       "calendar/calendarapi",
+      "contacts/contactsapi",
       "desktop/boundcommand",
       "desktop/config",
       "desktop/daytime",

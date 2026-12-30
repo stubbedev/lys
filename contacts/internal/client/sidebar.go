@@ -155,7 +155,7 @@ func newSidebar(c *Client) *sidebar {
 		Activate: func() { c.panes.CloseSidebar() },
 		Menu: func(at widget.Widget) []widget.MenuItem {
 			return keymap.Items(locale.T(), c, at, []action{c.actions.newGroup, c.actions.renameGroup, c.actions.deleteGroup},
-				[]action{c.actions.newBook, c.actions.addFolder, c.actions.renameBook, c.actions.usual, c.actions.removeBook}, []action{c.actions.importFiles, c.actions.exportPlace}, []action{c.actions.accounts})
+				[]action{c.actions.newBook, c.actions.addFolder, c.actions.renameBook, c.actions.usual, c.actions.removeBook}, []action{c.actions.importFiles, c.actions.exportPlace}, []action{c.actions.accounts, c.actions.settings})
 		},
 		Takes: s.takes,
 		Drop:  s.drop,

@@ -87,8 +87,9 @@ func somethingHere(c *Client, focused widget.Widget) bool {
 	return picking(c, focused)
 }
 
-func (c *Client) openAccounts() {
-	c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath})
+// settingsAt opens Settings at a setting.
+func settingsAt(path string) func(*Client, widget.Widget) {
+	return on(func(c *Client) { c.cfg.Host.OpenSetting(settingspage.Setting{Path: path}) })
 }
 
 // deleteHere deletes the people that are picked, or with the keyboard in the
@@ -146,6 +147,7 @@ type actions struct {
 	pane         action
 	sync         action
 	accounts     action
+	settings     action
 	help         action
 
 	// people are done with those picked in the list, and person with the one on
@@ -193,7 +195,8 @@ func newActions() *actions {
 		close:    action{Name: "contacts-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on(func(c *Client) { c.panes.CloseSidebar() })},
 		pane:     action{Name: "contacts-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.vacant()) }},
 		sync:     action{Name: "contacts-sync", Icon: symbolic.RefreshCw, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).sync)},
-		accounts: action{Name: "contacts-accounts", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on((*Client).openAccounts)},
+		accounts: action{Name: "contacts-accounts", Do: settingsAt(settingspage.AccountsPath)},
+		settings: action{Name: "contacts-settings", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: settingsAt(settingspage.ContactsPath)},
 		help:     action{Name: "contacts-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)},
 	}
 	a.people = [][]action{{a.write, a.invite}, {a.chooseGroups, a.copy, a.export}, {a.join, a.delete}}
@@ -209,7 +212,7 @@ func newActions() *actions {
 		}},
 		{Name: "contacts-keys-find", Actions: []action{a.search, a.next, a.previous}},
 		{Name: "contacts-keys-share", Actions: []action{a.importFiles, a.export, a.copy, a.shareCode}},
-		{Name: "contacts-keys-window", Actions: []action{a.newGroup, a.sidebar, a.alone, a.back, a.close, a.pane, a.sync, a.accounts, a.help}},
+		{Name: "contacts-keys-window", Actions: []action{a.newGroup, a.sidebar, a.alone, a.back, a.close, a.pane, a.sync, a.settings, a.accounts, a.help}},
 	}
 	return a
 }
