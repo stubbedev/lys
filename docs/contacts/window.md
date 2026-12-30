@@ -52,8 +52,10 @@ click on the address book below the card.
 
 - **Import:** **Ctrl+O**, or drop a `.vcf` file on the window.
 - **Export:** **Ctrl+S** saves those who are selected.
-- **Share:** drag someone to another window, copy them with **Ctrl+Shift+C**, or show
-  their QR code with **Ctrl+Shift+Q**. A picture of such a code is imported as well.
+- **Share:** drag someone into a note to mention them, onto **To** of a message or the
+  guests of an event to add them, or to any other window. Copy them with
+  **Ctrl+Shift+C**, or show their QR code with **Ctrl+Shift+Q**. A picture of such a
+  code is imported as well.
 - **Link:** **… → Copy Link** copies the address of a person, such as
   `lys:contact/…`. A note or any other program opens them by it.
 

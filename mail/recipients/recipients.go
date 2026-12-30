@@ -11,13 +11,17 @@ import (
 
 	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -39,8 +43,12 @@ type Words struct {
 	Remove func(who string) string
 }
 
+// Dropping is the class of a field that people are held over.
+const Dropping = "mail-compose-dropping"
+
 // People finds whom to write to or invite; a contactsapi.Client does.
 type People interface {
+	Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error)
 	Recipients(ctx context.Context, words string, limit uint32) ([]contactsapi.Recipient, error)
 }
 
@@ -66,13 +74,17 @@ type Config struct {
 	Changed func()
 	// Picked hears, unless it is nil, that the chips are others.
 	Picked func()
+	// Toast says what became of people dropped on the field.
+	Toast func(text string, undo func())
+	// Files takes the files dropped on the field, nil for none.
+	Files func(paths []string)
 }
 
 // Field is a list of addresses: one chosen or typed to its end is a chip, the
 // one being typed is the input, and the addresses there are that match it are
 // suggested below the field.
 type Field struct {
-	Root  *widget.FlowBox
+	Root  *Area
 	Input *Input
 
 	cfg    Config
@@ -85,6 +97,21 @@ type Field struct {
 	ateEscape bool
 	// splitting guards the input against its own edit.
 	splitting bool
+}
+
+// Area is the field with the links to people that are dropped on it.
+type Area struct {
+	*widget.FlowBox
+	widgets.FileDrop
+}
+
+// DragEnter implements widget.DragEnterer: what is a file as well as a link, as
+// a message is, is the file, unless it is people.
+func (a *Area) DragEnter(mimes []string, p widget.Point) string {
+	if a.Dropped != nil && slices.Contains(mimes, mediatype.URIList) && !slices.Contains(mimes, mediatype.VCard) {
+		mimes = []string{mediatype.URIList}
+	}
+	return a.FileDrop.DragEnter(mimes, p)
 }
 
 // Input is where an address is typed: it moves through the suggestions
@@ -107,7 +134,11 @@ func (in *Input) Suggesting() bool { return in.field.list != nil }
 // New is a field with seed chosen.
 func New(cfg Config, seed []mailapi.Address) *Field {
 	f := &Field{cfg: cfg}
-	f.Root = widget.NewWrapBox(cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceXS), widget.JustifyStart)
+	chips := widget.NewWrapBox(cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceXS), widget.JustifyStart)
+	f.Root = &Area{chips, widgets.FileDrop{Mark: chips, Class: Dropping, Linked: f.linked}}
+	if cfg.Files != nil {
+		f.Root.Dropped = func(paths []string, _ widget.Point) { cfg.Files(paths) }
+	}
 	f.Root.SetSelectionMode(widget.SelectionNone)
 	f.Root.AddClass("mail-recipients")
 	f.Input = &Input{Entry: widget.NewEntry(cfg.Face(styling.Body), 0), field: f}
@@ -218,6 +249,55 @@ func (f *Field) take(done []mailapi.Address, rest string) {
 	f.picked()
 }
 
+// linked takes the people that links lead to: of a contact the address they are
+// written to first, and who a mailto: link is to.
+func (f *Field) linked(links []transfer.Link, _ widget.Point) {
+	var ids []contactsapi.CardID
+	for _, l := range links {
+		if a, err := link.Parse(l.Address); err == nil && a.Kind == link.Contact {
+			ids = append(ids, contactsapi.CardID(a.ID))
+		} else if m, err := mailto.Parse(l.Address); err == nil {
+			f.join(m.To)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	offloop.Call(f.cfg.Life, f.cfg.Loop, dbusx.AnswerTimeout, func(ctx context.Context) ([]contactsapi.Person, error) {
+		return f.cfg.People.Persons(ctx, ids)
+	}, func(found []contactsapi.Person, err error) {
+		if err != nil {
+			f.cfg.Log.Printf("the addresses of %d people: %v", len(ids), err)
+			f.cfg.Toast(personcard.Unanswered(), nil)
+			return
+		}
+		var to []mailapi.Address
+		for _, p := range found {
+			if p.Email != "" {
+				to = append(to, mailapi.Address{Name: p.Name, Addr: p.Email})
+			}
+		}
+		f.join(to)
+		if len(to) < len(ids) {
+			f.cfg.Toast(personcard.NoAddress(), nil)
+		}
+	})
+}
+
+// join makes chips of those in to that the field has not, and leaves what is
+// being typed.
+func (f *Field) join(to []mailapi.Address) {
+	to = slices.DeleteFunc(slices.Clone(to), func(a mailapi.Address) bool { return f.has(a.Addr) })
+	if len(to) > 0 {
+		f.take(to, f.Input.Text())
+		f.cfg.Changed()
+	}
+}
+
+func (f *Field) has(address string) bool {
+	return slices.ContainsFunc(f.chosen, func(c mailapi.Address) bool { return strings.EqualFold(c.Addr, address) })
+}
+
 func (f *Field) picked() {
 	if f.cfg.Picked != nil {
 		f.cfg.Picked()
@@ -308,7 +388,7 @@ func (f *Field) unchosen(found []contactsapi.Recipient) []contactsapi.Recipient 
 	out := make([]contactsapi.Recipient, 0, len(found))
 	for _, r := range found {
 		r.To = slices.DeleteFunc(slices.Clone(r.To), func(m contactsapi.Mailbox) bool {
-			return slices.ContainsFunc(f.chosen, func(c mailapi.Address) bool { return strings.EqualFold(c.Addr, m.Address) })
+			return f.has(m.Address)
 		})
 		if len(r.To) > 0 {
 			out = append(out, r)

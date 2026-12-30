@@ -18374,6 +18374,7 @@
       "desktop/shell/windowtest",
       "lib/golden",
       "lib/gputest",
+      "lib/link",
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
@@ -18625,13 +18626,17 @@
     "imports": [
       "contacts/called",
       "contacts/contactsapi",
+      "contacts/personcard",
       "desktop/shell/offloop",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/tokens",
       "lib/dbusx",
+      "lib/link",
+      "lib/mediatype",
       "mail/mailapi",
       "mail/mailto",
+      "ui/transfer",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -25741,6 +25746,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "contacts/contactstest",
       "desktop/boundcommand",
       "desktop/config/configtest",
       "desktop/configfile",

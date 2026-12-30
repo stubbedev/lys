@@ -322,9 +322,6 @@ func (*composePane) InterceptKey(_ widget.Widget, a widget.KeyAction, mods widge
 	return a == widget.KeyEnter && mods&widget.ModCtrl != 0
 }
 
-// composeDropping marks what files are dragged over.
-const composeDropping = "mail-compose-dropping"
-
 // dirty reports edits no draft holds yet.
 func (m *composer) dirty() bool { return m.edits != m.saved }
 
@@ -430,6 +427,8 @@ func (m *composer) recipientField(name string, seed []mailapi.Address) *recipien
 		Menu:    func(a mailapi.Address) []widget.MenuItem { return []widget.MenuItem{m.cfg.copyAddressItem(a)} },
 		Label:   answer.DisplayName,
 		Changed: m.mark,
+		Toast:   m.cfg.Host.Toast,
+		Files:   m.attachPaths,
 	}, seed)
 }
 
@@ -470,7 +469,7 @@ func (m *composer) open(p prepared) {
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
 	box := widget.NewBox(widget.Column, 0, 0)
-	m.root = &composePane{Box: box, Mark: box, Class: composeDropping, Dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}
+	m.root = &composePane{Box: box, Mark: box, Class: recipients.Dropping, Dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
 	labelChars := 0

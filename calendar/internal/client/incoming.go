@@ -284,7 +284,7 @@ func seedOfLinks(links []transfer.Link) seed {
 }
 
 // dropped are the kinds of data the window takes, the most telling first.
-var dropped = append([]string{mediatype.TitledLink, mediatype.Calendar, mediatype.Mail, mediatype.VCard, mediatype.URIList}, transfer.TextMimes()...)
+var dropped = append([]string{mediatype.VCard, mediatype.TitledLink, mediatype.Calendar, mediatype.Mail, mediatype.URIList}, transfer.TextMimes()...)
 
 // takeDrop takes in data dropped on the window; words are read as those of a
 // new event are.

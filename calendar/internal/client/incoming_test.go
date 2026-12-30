@@ -136,13 +136,14 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 	message := []byte("From: Bea Smith <bea@example.org>\r\nSubject: =?utf-8?q?Caf=C3=A9_plans?=\r\n\r\nHello\r\n")
 	for _, tc := range []struct {
 		name, kind string
+		offered    []string
 		data       []byte
 		title      string
 		guests     []string
 	}{
-		{"a person", mediatype.VCard, card, "", []string{bea}},
-		{"a mail", mediatype.Mail, message, "Café plans", []string{bea}},
-		{"words", mediatype.Text, []byte("Lunch\nwith Ana"), "Lunch with Ana", nil},
+		{"a person", mediatype.VCard, []string{mediatype.TitledLink, mediatype.URIList, mediatype.VCard, mediatype.Text}, card, "", []string{bea}},
+		{"a mail", mediatype.Mail, []string{mediatype.Mail}, message, "Café plans", []string{bea}},
+		{"words", mediatype.Text, []string{mediatype.Text}, []byte("Lunch\nwith Ana"), "Lunch with Ana", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hs := newHarness(t, aWeek(t)).startUnused()
@@ -150,7 +151,7 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 				widget.ArrangeOwn(hs.c.Root(), windowBounds)
 				at := hs.c.views.root.Bounds()
 				d := treetest.All[*viewDrop](hs.c.Root())[0]
-				if got := d.DragEnter([]string{mediatype.PNG, tc.kind}, widget.Point{}); got != tc.kind {
+				if got := d.DragEnter(append([]string{mediatype.PNG}, tc.offered...), widget.Point{}); got != tc.kind {
 					t.Errorf("it takes %q", got)
 				}
 				d.Drop(tc.kind, tc.data, widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})

@@ -608,13 +608,14 @@ func TestADroppedLinkIsWrittenWithItsTitle(t *testing.T) {
 	}
 	pane.Drop(mediatype.TitledLink, transfer.EncodeLinks([]transfer.Link{
 		{Title: "Dinner [on] Friday", Address: "lys:message/work/a@x"},
+		{Title: "Ada Lovelace", Address: "lys:contact/b7/ada"},
 		{Title: "Kernel"},
 		{Title: "Harmless", Address: "javascript:alert(1)"},
 		{Title: "the report.pdf", Address: "file:///srv/the%20report.pdf"},
 	}), widget.Point{X: 5, Y: 5})
 	h.rest()
 	got, _ := h.Text(note)
-	for _, want := range []string{"](lys:message/work/a@x)", "Dinner", "Kernel", "Harmless", "[the report.pdf](file:///srv/the%20report.pdf)"} {
+	for _, want := range []string{"](lys:message/work/a@x)", "[Ada Lovelace](lys:contact/b7/ada)", "Dinner", "Kernel", "Harmless", "[the report.pdf](file:///srv/the%20report.pdf)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the note holds %q, want %s", got, want)
 		}

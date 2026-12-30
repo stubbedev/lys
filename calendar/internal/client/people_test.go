@@ -10,7 +10,10 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/lib/link"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -163,6 +166,18 @@ func TestInvitingToAnEventThereIsAsksWhetherToTell(t *testing.T) {
 	if got := f.called("ChangeEvent"); !slices.Equal(got, []string{"ChangeEvent all guests Write the report"}) {
 		t.Errorf("asked %q", got)
 	}
+}
+
+func TestAPersonDroppedOnTheGuestsIsInvited(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	e := hs.edit(t, october(21), "Write the report")
+	dragged := transfer.EncodeLinks([]transfer.Link{{Title: "Bea Smith", Address: link.Address{Kind: link.Contact, ID: bea}.String()}})
+	hs.do(func() { e.guests.field.Root.Drop(mediatype.TitledLink, dragged, widget.Point{}) })
+	hs.run(func() {
+		if got := addressesOf(e.event.Guests); len(got) != 1 || got[0].Addr != bea {
+			t.Errorf("the guests are %v", got)
+		}
+	})
 }
 
 func TestWhatIsNoAddressIsNotInvited(t *testing.T) {

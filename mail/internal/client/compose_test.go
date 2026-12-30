@@ -17,9 +17,11 @@ import (
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -647,8 +649,8 @@ func TestFilesDroppedOnTheMessageAreAttached(t *testing.T) {
 		if got := pane.DragEnter([]string{mediatype.UTF8Text}, widget.Point{}); got != "" {
 			t.Errorf("text over the message is taken as %q", got)
 		}
-		if got := pane.DragEnter([]string{mediatype.UTF8Text, mediatype.URIList}, widget.Point{}); got != mediatype.URIList || !pane.HasClass(composeDropping) {
-			t.Errorf("files over the message: taken as %q, shown %t", got, pane.HasClass(composeDropping))
+		if got := pane.DragEnter([]string{mediatype.UTF8Text, mediatype.URIList}, widget.Point{}); got != mediatype.URIList || !pane.HasClass(recipients.Dropping) {
+			t.Errorf("files over the message: taken as %q, shown %t", got, pane.HasClass(recipients.Dropping))
 		}
 	})
 	hs.do(func() { pane.Drop(mediatype.URIList, []byte("https://example.org/plan.txt\r\n"), widget.Point{}) })
@@ -656,8 +658,8 @@ func TestFilesDroppedOnTheMessageAreAttached(t *testing.T) {
 		t.Fatalf("a dropped web address attached %q", got)
 	}
 	hs.do(func() { pane.Drop(mediatype.URIList, []byte(transfer.FileURI(path)+"\r\n"), widget.Point{}) })
-	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") || pane.HasClass(composeDropping) {
-		t.Fatalf("dropped a file: attached %q, still shown taking %t", got, pane.HasClass(composeDropping))
+	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") || pane.HasClass(recipients.Dropping) {
+		t.Fatalf("dropped a file: attached %q, still shown taking %t", got, pane.HasClass(recipients.Dropping))
 	}
 }
 
@@ -897,6 +899,57 @@ func TestAGroupIsOfferedWithWhomItHasAndWrittenToAsEachOfThem(t *testing.T) {
 	hs.do(func() { m.to.Input.SetText("eng") })
 	if got, want := hs.suggested(), []string{"Engineers ada@example.org"}; !slices.Equal(got, want) {
 		t.Fatalf("suggested %q, want those of it not chosen yet, %q", got, want)
+	}
+}
+
+func TestPeopleDraggedToAFieldAreWrittenTo(t *testing.T) {
+	mail := amongContacts(t)
+	hs := newHarness(t, mail)
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	contact := func(name, id string) transfer.Link {
+		return transfer.Link{Title: name, Address: link.Address{Kind: link.Contact, ID: id}.String()}
+	}
+	hs.do(func() { m.to.Input.SetText("gr") })
+	drop := func(links ...transfer.Link) {
+		t.Helper()
+		hs.do(func() {
+			if got := m.to.Root.DragEnter([]string{mediatype.TitledLink, mediatype.URIList, mediatype.VCard, mediatype.Text}, widget.Point{}); got != mediatype.TitledLink || !m.to.Root.HasClass(recipients.Dropping) {
+				t.Errorf("people over the field: taken as %q, shown %t", got, m.to.Root.HasClass(recipients.Dropping))
+			}
+			m.to.Root.Drop(mediatype.TitledLink, transfer.EncodeLinks(links), widget.Point{})
+		})
+	}
+	drop(contact("Grace Hopper", "grace@navy.example"), transfer.Link{Title: "Ada", Address: "mailto:ada@example.org"})
+	want := []string{"ada@example.org", "Grace Hopper"}
+	if got := hs.chips(m.to); !slices.Equal(got, want) || m.to.Input.Text() != "gr" {
+		t.Errorf("chips %q with %q typed, want %q and what was typed", got, m.to.Input.Text(), want)
+	}
+	drop(contact("Grace Hopper", "grace@navy.example"), contact("Gone", "gone"), transfer.Link{Title: "A page", Address: "https://example.org"})
+	if got := hs.chips(m.to); !slices.Equal(got, want) || m.to.Root.HasClass(recipients.Dropping) {
+		t.Errorf("chips %q, want nobody twice and nobody of what leads to none: %q", got, want)
+	}
+	if want := []string{personcard.NoAddress()}; !slices.Equal(hs.toasts, want) {
+		t.Errorf("of somebody without an address it says %q, want %q", hs.toasts, want)
+	}
+	mail.contacts.Hold(nil, errors.New("no answer"))
+	drop(contact("Greta", "greta@example.org"))
+	if got := hs.chips(m.to); !slices.Equal(got, want) || hs.toasts[len(hs.toasts)-1] != personcard.Unanswered() {
+		t.Errorf("without an answer the chips are %q and it says %q", got, hs.toasts)
+	}
+	path := filepath.Join(t.TempDir(), "plan.txt")
+	if err := os.WriteFile(path, []byte("the plan\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hs.run(func() {
+		if got := m.to.Root.DragEnter([]string{mediatype.TitledLink, mediatype.URIList}, widget.Point{}); got != mediatype.URIList {
+			t.Errorf("a message over the field is taken as %q, want the file it is", got)
+		}
+	})
+	hs.do(func() { m.to.Root.Drop(mediatype.URIList, []byte(transfer.FileURI(path)+"\r\n"), widget.Point{}) })
+	if got := hs.attachedNames(m); len(got) != 1 {
+		t.Errorf("a file dropped on the field attached %q", got)
 	}
 }
 

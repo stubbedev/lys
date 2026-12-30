@@ -118,6 +118,7 @@ func (e *editor) addGuests() {
 		Label:   e.guestLabel,
 		Changed: g.show,
 		Picked:  g.changed,
+		Toast:   cfg.Host.Toast,
 	}, addressesOf(e.event.Guests))
 	g.field.Input.SetPlaceholder(name)
 	g.field.Input.OnActivate = func(string) { e.save() }

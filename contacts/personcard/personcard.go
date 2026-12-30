@@ -164,6 +164,9 @@ func (c *Cards) ask(do func(ctx context.Context) error) {
 // Unanswered says that the window of the contacts does not answer.
 func Unanswered() string { return locale.T().Get("contacts-elsewhere-failed") }
 
+// NoAddress says that there is nothing to write to somebody at.
+func NoAddress() string { return locale.T().Get("contacts-no-address") }
+
 // card is what stands over a name.
 type card struct {
 	*widget.Box

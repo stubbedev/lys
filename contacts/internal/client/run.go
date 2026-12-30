@@ -58,7 +58,7 @@ func (s Start) args() []string {
 	case s.New:
 		return []string{appcli.NewArg}
 	case s.Person != "":
-		return []string{link.Address{Kind: link.Contact, ID: string(s.Person)}.String()}
+		return []string{addressOf(s.Person).String()}
 	default:
 		return s.Files
 	}

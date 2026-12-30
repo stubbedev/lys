@@ -134,13 +134,20 @@ func (c *Client) saveTo(path string, read func(ctx context.Context) ([]byte, err
 	})
 }
 
-// shared is people as others take them, which are only read once somebody does:
-// a file, their cards, and the addresses to write to.
+// addressOf is the link that leads to a person.
+func addressOf(id contactsapi.CardID) link.Address {
+	return link.Address{Kind: link.Contact, ID: string(id)}
+}
+
+// shared is people as others take them: links to them, the addresses to write
+// to, and a file and their cards, which are only read once somebody takes them.
 func (c *Client) shared(who []contactsapi.Summary) transfer.Content {
 	ids := make([]contactsapi.CardID, len(who))
+	links := make([]transfer.Link, len(who))
 	var to []string
 	for i, s := range who {
 		ids[i] = s.ID
+		links[i] = transfer.Link{Title: s.Name, Address: addressOf(s.ID).String()}
 		if s.Email != "" {
 			to = append(to, mailbox(s.Name, s.Email))
 		}
@@ -152,10 +159,14 @@ func (c *Client) shared(who []contactsapi.Summary) transfer.Content {
 	file := fileName(name)
 	text := strings.Join(to, ", ")
 	return transfer.Content{
-		Mimes: append([]string{mediatype.URIList, mediatype.VCard}, transfer.TextMimes()...),
+		Mimes: append([]string{mediatype.TitledLink, mediatype.URIList, mediatype.VCard}, transfer.TextMimes()...),
 		Write: func(mime string, w io.Writer) error {
 			if transfer.IsTextMime(mime) {
 				_, err := io.WriteString(w, text)
+				return err
+			}
+			if mime == mediatype.TitledLink {
+				_, err := w.Write(transfer.EncodeLinks(links))
 				return err
 			}
 			ctx, cancel := context.WithTimeout(c.ctx, callTimeout)
@@ -213,7 +224,7 @@ func (c *Client) copyLink() {
 	if d == nil {
 		return
 	}
-	address := link.Address{Kind: link.Contact, ID: string(d.person.ID)}
+	address := addressOf(d.person.ID)
 	if err := c.cfg.Host.Copy(transfer.Text(address.String())); err != nil {
 		c.failed(locale.T().Get("contacts-copy-failed"), err, c.copyLink)
 		return

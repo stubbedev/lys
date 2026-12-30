@@ -620,7 +620,13 @@ func TestPeopleAreDraggedOntoAGroupAndToOtherPrograms(t *testing.T) {
 	}
 	hs.Do(hs.c.Changed)
 	var drag *widget.DragContent
-	hs.Run(func() { drag = hs.c.list.drag([]int{1}) })
+	var ben contactsapi.Summary
+	hs.Run(func() {
+		drag = hs.c.list.drag([]int{1})
+		if e, any := hs.c.list.rows.At(1); any {
+			ben = e.who[0]
+		}
+	})
 	if len(hs.c.dragged) != 1 {
 		t.Fatalf("%q are dragged", hs.c.dragged)
 	}
@@ -639,6 +645,10 @@ func TestPeopleAreDraggedOntoAGroupAndToOtherPrograms(t *testing.T) {
 		if err != nil || !strings.Contains(string(data), want) {
 			t.Errorf("as %s it is %q, %v", mime, data, err)
 		}
+	}
+	titled, err := drag.Bytes(mediatype.TitledLink)
+	if want := []transfer.Link{{Title: "Ben Okafor", Address: addressOf(ben.ID).String()}}; err != nil || !slices.Equal(transfer.ParseLinks(titled), want) {
+		t.Errorf("as links it is %q, %v, want %q", transfer.ParseLinks(titled), err, want)
 	}
 	if !bytes.Contains(hs.disk["/run/Ben Okafor.vcf"], []byte("ben@example.org")) {
 		t.Error("the file that was dragged has nobody in it")
