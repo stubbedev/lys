@@ -17,11 +17,14 @@ import (
 // toolbar names the days on show and has the buttons to other days and views.
 type toolbar struct {
 	c     *Client
-	root  *widget.BreakpointBin
+	root  *widget.Adaptive
 	side  *widget.Button
 	text  *widget.Label
 	week  *widget.Label
 	title *widget.Button
+	// longest is never on show: it is as wide as the longest title of a month,
+	// so that what gives way stays the same from month to month.
+	longest *widget.Label
 	// kinds are the views to choose from, and kind the same in little room.
 	kinds *widget.ToggleGroup
 	kind  *widget.Dropdown
@@ -32,20 +35,10 @@ type toolbar struct {
 	pages  *widget.Box
 	search *widget.Button
 	add    *widget.Button
-	// below has the widths of those the toolbar is narrower than.
-	below map[int]bool
+	more   *widget.Button
 	// picking is set while the view is told to the choices rather than by.
 	picking bool
 }
-
-// The widths, at scale 1, that the toolbar has room for more from: for the
-// views in a row, for the number of the week beside them, and for it beside
-// the list the views are chosen from in less.
-const (
-	roomForViews        = 940
-	roomForViewsAndWeek = 1070
-	roomForListAndWeek  = 680
-)
 
 func (c *Client) iconButton(a action) *widget.Button {
 	return keymap.Button(c.cfg.Metrics, locale.T(), c, a)
@@ -62,6 +55,10 @@ func newToolbar(c *Client) *toolbar {
 	b.title.AddClass(css.Ghost, css.Small, "calendar-title-button")
 	b.title.SetTooltip(dateAction.Tooltip(t))
 	b.title.OnClick = func() { dateAction.Run(c, b.title) }
+	b.longest = widget.NewLabel(cfg.Face(styling.Title), "", 0)
+	b.longest.AddClass("calendar-title")
+	b.longest.SetReservedTexts(c.names.months(c.today().Year)...)
+	b.longest.SetVisible(false)
 	b.week = widget.NewLabel(cfg.Face(styling.Caption), "", 0)
 	b.week.AddClass(css.Caption, css.DimLabel, css.Numeric)
 
@@ -103,6 +100,7 @@ func newToolbar(c *Client) *toolbar {
 	center := func(w widget.Widget) { bar.AppendAligned(w, false, widget.AlignCenter) }
 	center(b.side)
 	center(b.title)
+	center(b.longest)
 	center(b.layouts)
 	center(b.week)
 	bar.Append(widget.NewSpacer(0, 0), true)
@@ -117,22 +115,47 @@ func newToolbar(c *Client) *toolbar {
 	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
-	center(keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("calendar-more-actions"), keymap.ItemsAt(t, c, moreGroups...)))
+	b.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("calendar-more-actions"), keymap.ItemsAt(t, c, moreGroups...))
+	center(b.more)
 
-	b.root = widget.NewBreakpointBin(bar)
-	b.below = map[int]bool{}
-	for _, room := range []int{roomForViews, roomForViewsAndWeek, roomForListAndWeek} {
-		b.root.Add(widget.Breakpoint{Max: cfg.Px(room), Apply: func() { b.fit(room, true) }, Unapply: func() { b.fit(room, false) }})
-	}
+	b.root = widget.NewAdaptive(func(_, width int) int {
+		b.fit(width)
+		return 0
+	}, []widget.Widget{bar})
+	b.root.SetMinimumWidth(cfg.Px(leastViewW))
 	return b
 }
 
-func (b *toolbar) fit(room int, below bool) {
-	b.below[room] = below
-	listed := b.below[roomForViews]
-	b.kinds.SetVisible(!listed)
-	b.kind.SetVisible(listed)
-	b.week.SetVisible(!b.below[roomForListAndWeek] && (listed || !b.below[roomForViewsAndWeek]))
+// fit has what there is no room for in width give way: the number of the week,
+// then the names of the views, and the title last.
+func (b *toolbar) fit(width int) {
+	named := b.needs(b.kinds) <= width
+	b.kinds.SetVisible(named)
+	b.kind.SetVisible(!named)
+	views := widget.Widget(b.kinds)
+	if !named {
+		views = b.kind
+	}
+	b.week.SetVisible(b.needs(views, b.week) <= width)
+}
+
+// needs is the width at which the toolbar holds choices whole, beside what it
+// always has.
+func (b *toolbar) needs(choices ...widget.Widget) int {
+	shown := append(choices, b.side, b.title, b.search, b.add, b.more)
+	if b.layouts.Visible() {
+		shown = append(shown, b.layouts)
+	}
+	if b.pages.Visible() {
+		shown = append(shown, b.pages)
+	}
+	space := b.c.cfg.Space(tokens.SpaceSM)
+	natural := func(w widget.Widget) int { return w.Measure(widget.Row, widget.Unknown).Nat }
+	need := 2*space + len(shown)*space + max(0, natural(b.longest)-natural(b.text))
+	for _, w := range shown {
+		need += natural(w)
+	}
+	return need
 }
 
 func (b *toolbar) picked(i int) {

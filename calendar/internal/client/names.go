@@ -50,6 +50,15 @@ func (n names) longDate(d widget.Date) string { return n.date("calendar-long-dat
 
 func (n names) month(d widget.Date) string { return n.date("calendar-month", d) }
 
+// months are the names of those of year.
+func (n names) months(year int) []string {
+	out := make([]string, yearLong)
+	for i := range out {
+		out[i] = n.month(widget.Date{Year: year, Month: time.January + time.Month(i), Day: 1})
+	}
+	return out
+}
+
 // span names the months of the days first to last.
 func (n names) span(first, last widget.Date) string {
 	if first.FirstOfMonth() == last.FirstOfMonth() {
