@@ -34,7 +34,7 @@ When a new session of the agents asks.
 |---|---|
 | `"rules"` | Before commands, and before changes that the rules of `mcp.confirm` name (default). |
 | `"edits"` | Before commands alone, never before it changes files in the project. |
-| `"never"` | Never: it runs any command and changes any file that you can. What `mcp.deny` names stays denied, hooks can still refuse, and a project is still trusted by you alone. |
+| `"never"` | Never: it runs any command and changes any file that you can. What `mcp` denies stays denied, hooks can still refuse, and a project is still trusted by you alone. |
 
 ## AgentEffort {#agent-effort}
 
@@ -1379,40 +1379,6 @@ loginctl lock-session
 | `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever succeeds first unlocks, and a fingerprint that does not match counts as a failed attempt. Nothing changes without fprintd or an enrolled finger. |
 | `show-switch-user` | Offer "Switch user" under the password when the machine has more than one account. This session keeps running, locked. |
 | `next-event` | What the lock screen says of the next event of the day. Whoever passes your screen reads it, so it is off. The title of a private event never shows. |
-
-## MCPDenyConfig {#m-c-p-deny-config}
-
-Denied groups and tools.
-
-| Field | Description |
-|---|---|
-| `groups` | Denied group names or `group.*` patterns. |
-| `tools` | Denied tool names, or `noun_*` or `group.*` for all of a group. |
-
-## MCPFilesConfig {#m-c-p-files-config}
-
-File paths kept invisible to the server.
-
-| Field | Description |
-|---|---|
-| `paths` | Denied paths or patterns, with `~/` expanded. |
-
-## MCPListDeny {#m-c-p-list-deny}
-
-Names kept off the server.
-
-| Field | Description |
-|---|---|
-| `deny` | Denied names or `name.*` patterns. |
-
-## MCPMailConfig {#m-c-p-mail-config}
-
-Mail accounts and folders kept invisible to the server.
-
-| Field | Description |
-|---|---|
-| `accounts` | Denied account ids or patterns. |
-| `folders` | Denied folder names or patterns. |
 
 ## MailAccount {#mail-account}
 

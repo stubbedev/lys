@@ -1,8 +1,25 @@
 # What's new
 
-What to do when you update from 0.5.6.
+What to do when you update.
 
-## Update
+## From 0.6.0
+
+The rules for assistants are flat now, and only in `~/.config/lys-shell/config.yaml`. Until you have moved them, every call of an assistant asks:
+
+```yaml
+mcp:
+  deny-tools: [secret_*, mail_delete]   # was deny.groups: [secret] and deny.tools
+  deny-apps: [org.gnome.Terminal]       # was apps.deny
+  deny-paths: [~/.ssh]                  # was files.paths.deny
+  deny-mail-accounts: [private]         # was mail.accounts.deny
+  deny-mail-folders: [Spam]             # was mail.folders.deny
+```
+
+- **Groups:** `power` also denied `session_*`, and `network` also `wifi_*` and `vpn_*`. Name them if you want that.
+- **`~/.config/lys-mcp/config.yaml`** and `LYS_MCP_CONFIG` are not read any more. Delete the file once its rules are moved.
+- **home-manager:** `programs.lys-mcp.settings` is `programs.lys-shell.settings.mcp`.
+
+## From 0.5.6
 
 **NixOS and home-manager:** update as always.
 

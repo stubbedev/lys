@@ -69,7 +69,7 @@ func repeated(t *testing.T, log *logged, audit *AuditLog) string {
 	return strings.Join(log.lines, "\n") + string(entries)
 }
 
-func confirming(patterns ...string) Settings { return Settings{Confirm: &patterns} }
+func confirming(patterns ...string) Settings { return Settings{Confirm: patterns} }
 
 func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
 	tools := map[string]bool{}
@@ -244,7 +244,7 @@ func TestEveryOperationGoesThroughThePolicy(t *testing.T) {
 		{"by default", confirming(), func(t Tool) bool { return t.Effect == op.Destructive }},
 		{"when all are to ask", confirming("*"), func(Tool) bool { return true }},
 		{"with a rule for a tool that is gone", confirming("tray.invoke_menu"), func(Tool) bool { return true }},
-		{"with rules that cannot be read", Settings{Confirm: &[]string{}, Unread: errors.New("broken")}, func(Tool) bool { return true }},
+		{"with rules that cannot be read", Settings{Confirm: []string{}, Unread: errors.New("broken")}, func(Tool) bool { return true }},
 	} {
 		for _, allow := range []bool{true, false} {
 			conf := &fakeConfirmer{allow: allow}
@@ -388,13 +388,13 @@ func TestADeniedOperationIsNoTool(t *testing.T) {
 	groups := answering(func(context.Context) (Result, error) { ran++; return Result{}, nil })
 	for _, tool := range toolsOf(groups) {
 		noun, _, _ := strings.Cut(tool.Name, "_")
-		for _, deny := range []DenySettings{{Tools: []string{tool.Name}}, {Tools: []string{noun + "_*"}}, {Groups: []string{noun}}} {
+		for _, deny := range []string{tool.Name, noun + "_*"} {
 			settings := confirming()
-			settings.Deny = deny
+			settings.DenyTools = []string{deny}
 			reg := NewRegistry(groups, settings, &fakeConfirmer{allow: true}, nil)
 			listed := slices.ContainsFunc(reg.Tools(), func(other Tool) bool { return other.Name == tool.Name })
 			if _, _, err := reg.Call(t.Context(), tool.Name, nil); !errors.Is(err, ErrUnknownTool) || listed || ran != 0 {
-				t.Errorf("%s under %+v: %v, listed %t, ran %d times", tool.Name, deny, err, listed, ran)
+				t.Errorf("%s under %s: %v, listed %t, ran %d times", tool.Name, deny, err, listed, ran)
 			}
 		}
 	}
@@ -556,7 +556,7 @@ func TestAFileOfAnOperationFollowsThePathRules(t *testing.T) {
 	for file, denied := range map[string]bool{"/private/key": true, "/public/key": false} {
 		var ran []string
 		settings := confirming()
-		settings.Files.Paths.Deny = []string{"/private"}
+		settings.DenyPaths = []string{"/private"}
 		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), settings, nil, nil)
 		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: settings}), "vault_unlock_now", json.RawMessage(`{"name":"a","key_file":"`+file+`"}`))
 		if (outcome == OutcomeDenied) != denied || (err != nil) != denied || (len(ran) == 0) != denied {
@@ -628,9 +628,9 @@ func TestAChangeThatOutlastsTheChatAsksEachTime(t *testing.T) {
 	}{
 		{"config_set", `{"path":"mcp.confirm","value":"[]"}`, true},
 		{"config_set", `{"path":"mcp","value":"{confirm: []}"}`, true},
-		{"config_set", `{"path":"mcp.deny.tools","value":"[]"}`, true},
+		{"config_set", `{"path":"mcp.deny-tools","value":"[]"}`, true},
 		{"config_set", `{"path":"","value":"{mcp: {confirm: []}}"}`, true},
-		{"config_reset", `{"path":"mcp.apps.deny"}`, true},
+		{"config_reset", `{"path":"mcp.deny-apps"}`, true},
 		{"config_reset_all", `{}`, true},
 		{"config_set", `{"path":"launcher.terminal","value":"reboot"}`, true},
 		{"config_set", `{"path":"modules.audio.left-click","value":"reboot"}`, true},
@@ -810,10 +810,10 @@ func TestARuleForNoToolMakesEveryCallAsk(t *testing.T) {
 		change func(*Settings)
 		rule   string
 	}{
-		"a denied tool that is gone":     {func(s *Settings) { s.Deny.Tools = []string{"mail_gone"} }, `"mail_gone"`},
-		"a denied group that is gone":    {func(s *Settings) { s.Deny.Groups = []string{"tray"} }, `"tray"`},
-		"a confirmed tool that is gone":  {func(s *Settings) { s.Confirm = &[]string{"tray.*"} }, `"tray.*"`},
-		"rules for what there is":        {func(s *Settings) { s.Deny.Tools = []string{"mail_send", "vault_*"} }, ""},
+		"a denied tool that is gone":     {func(s *Settings) { s.DenyTools = []string{"mail_gone"} }, `"mail_gone"`},
+		"a denied group that is gone":    {func(s *Settings) { s.DenyTools = []string{"tray_*"} }, `"tray_*"`},
+		"a confirmed tool that is gone":  {func(s *Settings) { s.Confirm = []string{"tray.*"} }, `"tray.*"`},
+		"rules for what there is":        {func(s *Settings) { s.DenyTools = []string{"mail_send", "vault_*"} }, ""},
 		"the default rules, saved again": {func(s *Settings) { *s = DefaultSettings() }, ""},
 	} {
 		var ran []string

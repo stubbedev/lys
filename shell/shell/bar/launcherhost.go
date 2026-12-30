@@ -63,6 +63,8 @@ type launcherShell struct {
 	session *dbus.Conn
 	// system is the shell's system bus, nil without one.
 	system *dbus.Conn
+	// rules are the user's for what a chat may do.
+	rules func() mcp.Settings
 }
 
 // launcherHost is the launcher started in process: stop closes the
@@ -159,7 +161,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		outputs:    &launcherOutputs{compositor: ctx.Compositor, wm: ctx.WM}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home, token: tokensOf(application),
 		layouts:    newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
-		aiRegistry: launcherAIRegistry(sh, ctx.Getenv), aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
+		aiRegistry: launcherAIRegistry(sh, ctx.Getenv), aiRules: sh.rules, aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
 	}
 	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
@@ -347,7 +349,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.App != nil {
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
-		tools := newLauncherAITools(extras.aiRegistry, func() mcp.Settings { return launcherAISettings(current().MCP, ctx.Getenv) }, extras.home)
+		tools := newLauncherAITools(extras.aiRegistry, extras.aiRules, extras.home)
 		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: tools, Judge: tools}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
@@ -407,6 +409,7 @@ type panelExtras struct {
 	home           string
 	layouts        *launcherLayouts
 	aiRegistry     func() *mcp.Registry
+	aiRules        func() mcp.Settings
 	aiChats        search.AIChatStore
 	aiSecrets      client.Keyring
 }

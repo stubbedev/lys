@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -15,76 +14,74 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func mcpListControl(t *testing.T, k *kit, path string) *listEditor[string] {
+func anyStrings(v any) []string {
+	var out []string
+	switch listed := v.(type) {
+	case []string:
+		return listed
+	case []any:
+		for _, item := range listed {
+			out = append(out, item.(string))
+		}
+	}
+	return out
+}
+
+func mcpChoices(t *testing.T, k *kit, path string) *choiceListEditor[string] {
 	t.Helper()
-	c, ok := partAt[*listEditor[string]](fieldControl(k, k.store, pageRow(t, mcpPageID, path)).widget())
+	c, ok := partAt[*choiceListEditor[string]](fieldControl(k, k.store, pageRow(t, mcpPageID, path)).widget())
 	if !ok {
-		t.Fatalf("%s is not edited as a list", path)
+		t.Fatalf("%s is not chosen from a list", path)
 	}
 	return c
 }
 
-func TestMCPPageListsReadOnlyToolsAndEveryPolicyList(t *testing.T) {
-	layout := layout(config.Defaults(), bothParts)
-	p, ok := pageByID(layout, mcpPageID)
+func (c *choiceListEditor[E]) offered(t *testing.T) []string {
+	t.Helper()
+	c.end.add.ClickAt(widget.Point{})
+	if c.picker == nil {
+		t.Fatal("nothing is offered")
+	}
+	return treetest.Labels(c.k.pickers.(*fakePickers).content)
+}
+
+func TestTheMCPPageHasARowForEveryRule(t *testing.T) {
+	p, ok := pageByID(layout(config.Defaults(), bothParts), mcpPageID)
 	if !ok {
 		t.Fatal("no mcp page in the navigation")
 	}
-	var paths []string
+	var rows []string
 	for _, sec := range p.sections {
 		for _, r := range sec.flatRows() {
-			paths = append(paths, r.path)
+			rows = append(rows, r.path)
 		}
 	}
-	for _, want := range []string{mcpDenyGroups, mcpDenyTools, mcpMailAccounts, mcpMailFolders, mcpFilesPaths, mcpAppsDeny, mcpConfirmPath} {
-		if !slices.Contains(paths, want) {
-			t.Errorf("mcp page has no row for %s", want)
-		}
-	}
-	k := testKit(t, "")
-	labels := treetest.Labels(mcpToolsPreview(k))
-	for _, group := range toollist.Groups() {
-		if !slices.Contains(labels, group.Name) || !slices.Contains(labels, strings.Join(group.Tools, ", ")) {
-			t.Errorf("the read-only tools list has not %s with its tools: %q", group.Name, labels)
+	for _, path := range config.LeafPaths() {
+		if strings.HasPrefix(path, config.MCPPath+".") && !slices.Contains(rows, path) {
+			t.Errorf("no row for %s", path)
 		}
 	}
 }
 
-// TestMCPEditsRoundTripToTheRuntimeConfig edits every policy list through
-// the page's controls and checks runtime.yaml holds the values.
-func TestMCPEditsRoundTripToTheRuntimeConfig(t *testing.T) {
+func TestADeniedToolIsChosenAndSaved(t *testing.T) {
 	k := testKit(t, "")
-	for path, value := range map[string]string{
-		mcpDenyGroups:   "power.*",
-		mcpDenyTools:    "mail_delete",
-		mcpMailAccounts: "private",
-		mcpMailFolders:  "Spam",
-		mcpFilesPaths:   "~/.ssh",
-		mcpAppsDeny:     "org.gnome.Terminal",
-		mcpConfirmPath:  "file_trash",
-	} {
-		c := mcpListControl(t, k, path)
-		c.addValue(value)
-		stored := mcpStoredStrings(k.store.value(path))
-		if !slices.Contains(stored, value) {
-			t.Errorf("%s stored %v, want %q", path, stored, value)
+	k.pickers = &fakePickers{}
+	for _, path := range []string{mcpDenyTools, mcpConfirmPath} {
+		if got := mcpChoices(t, k, path).offered(t); !slices.Contains(got, "mail_archive") {
+			t.Errorf("%s offers %q", path, got)
 		}
-		got, ok := runtimeValue(t, k, path)
-		if !ok {
-			t.Errorf("%s is absent from runtime.yaml", path)
-			continue
-		}
-		if !slices.Contains(mcpStoredStrings(got), value) {
-			t.Errorf("runtime.yaml %s = %v, want %q", path, got, value)
-		}
+	}
+	mcpChoices(t, k, mcpDenyTools).addValue("mail_delete")
+	if got, ok := runtimeValue(t, k, mcpDenyTools); !ok || !slices.Equal(anyStrings(got), []string{"mail_delete"}) {
+		t.Errorf("saved %v", got)
 	}
 }
 
-func TestMCPConfirmOffersEveryToolAndAPatternForEveryGroup(t *testing.T) {
-	var offered []string
-	for _, ch := range mcpConfirmChoices() {
-		offered = append(offered, ch.value)
-		if err := config.ValidateMCPPattern("confirm", ch.value); err != nil {
+func TestTheToolsToChooseAreRules(t *testing.T) {
+	var got []string
+	for _, ch := range mcpToolChoices() {
+		got = append(got, ch.value)
+		if err := config.MCPTool.Check(ch.value); err != nil {
 			t.Error(err)
 		}
 	}
@@ -92,79 +89,74 @@ func TestMCPConfirmOffersEveryToolAndAPatternForEveryGroup(t *testing.T) {
 	for _, group := range toollist.Groups() {
 		want = append(append(want, group.Name+"_*"), group.Tools...)
 	}
-	slices.Sort(offered)
-	slices.Sort(want)
-	if !slices.Equal(offered, want) {
-		t.Errorf("the picker offers %q, want %q", offered, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("to choose are %q, want %q", got, want)
 	}
 }
 
-func TestMCPPatternValidationRefusesInvalidEntries(t *testing.T) {
+func TestADeniedFolderIsChosenUnlessNoRuleCanNameIt(t *testing.T) {
 	k := testKit(t, "")
-	row := pageRow(t, mcpPageID, mcpDenyTools)
-	if problem := row.vet(context.Background(), k, []any{"power.*", "mail_delete"}); problem.err != nil {
-		t.Fatalf("valid patterns refused: %+v", problem)
+	f := &fakePickers{}
+	k.pickers = f
+	c, ok := partAt[*listEditor[string]](fieldControl(k, k.store, pageRow(t, mcpPageID, mcpDenyPaths)).widget())
+	if !ok {
+		t.Fatal("the folders are no list")
 	}
-	problem := row.vet(context.Background(), k, []any{"mail.*.delete"})
-	if problem.err == nil {
-		t.Fatal("an invalid tool pattern was accepted")
+	c.end.add.ClickAt(widget.Point{})
+	if f.folderFn == nil {
+		t.Fatal("no folder is asked for")
 	}
-	if want := locale.T().Get("settings-mcp-invalid-entry", i18n.Str("entry", "mail.*.delete")); problem.summary != want {
-		t.Errorf("problem summary = %q, want %q", problem.summary, want)
+	f.folderFn("/home/me/Secret")
+	if got := k.store.value(mcpDenyPaths); !slices.Equal(anyStrings(got), []string{"/home/me/Secret"}) {
+		t.Errorf("saved %v", got)
 	}
-	pathRow := pageRow(t, mcpPageID, mcpFilesPaths)
-	if problem := pathRow.vet(context.Background(), k, []any{"~/.ssh/"}); problem.err != nil {
-		t.Errorf("a path was refused: %+v", problem)
+	vet := pageRow(t, mcpPageID, mcpDenyPaths).vet
+	if problem := vet(t.Context(), k, []any{"~/.ssh/"}); problem.err != nil {
+		t.Errorf("a path is refused: %+v", problem)
 	}
-	if problem := pathRow.vet(context.Background(), k, []any{"~/.ssh*"}); problem.err == nil {
-		t.Error("a wildcard path was accepted")
+	problem := vet(t.Context(), k, []any{"~/.ssh*"})
+	if problem.err == nil || problem.summary != locale.T().Get("settings-mcp-invalid-entry", i18n.Str("entry", "~/.ssh*")) {
+		t.Errorf("a wildcard: %+v", problem)
 	}
 }
 
-func TestMCPPathAndAppPickersAddEntries(t *testing.T) {
+func TestADeniedAppIsChosenFromThoseInstalled(t *testing.T) {
 	dockAppsFixture(t)
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	paths := mcpListControl(t, k, mcpFilesPaths)
-	paths.end.add.ClickAt(widget.Point{})
-	if f.folderFn == nil {
-		t.Fatal("the path picker did not open the folder dialog")
+	c, ok := partAt[*appIDStrip](fieldControl(k, k.store, pageRow(t, mcpPageID, mcpDenyApps)).widget())
+	if !ok {
+		t.Fatal("the apps are no strip")
 	}
-	f.folderFn("/home/me/Secret")
-	if got := mcpStoredStrings(k.store.value(mcpFilesPaths)); !slices.Equal(got, []string{"/home/me/Secret"}) {
-		t.Errorf("path picker stored %v", got)
-	}
-
-	apps := mcpListControl(t, k, mcpAppsDeny)
-	apps.end.add.ClickAt(widget.Point{})
+	c.add.ClickAt(widget.Point{})
 	if f.content == nil {
-		t.Fatal("the app picker did not open")
+		t.Fatal("no app is offered")
 	}
 	if got := treetest.Labels(f.content); !slices.Contains(got, "Firefox") {
-		t.Errorf("app picker offers %q", got)
+		t.Errorf("offered are %q", got)
 	}
 }
 
-func TestMCPMailPickersOfferAccountsAndFolders(t *testing.T) {
+func TestDeniedAccountsAndFoldersAreThoseOfMail(t *testing.T) {
 	k := mailKit(t, accountsapi.Account{ID: "work-mail", Name: "Work Mail", Services: []accountsapi.Service{accountsapi.ServiceMail}})
-	f := &fakePickers{}
-	k.pickers = f
-	accounts := mcpListControl(t, k, mcpMailAccounts)
-	accounts.end.add.ClickAt(widget.Point{})
-	if f.content == nil {
-		t.Fatal("the account picker did not open")
+	k.pickers = &fakePickers{}
+	if got := mcpChoices(t, k, mcpDenyAccounts).offered(t); !slices.Contains(got, "Work Mail") {
+		t.Errorf("the accounts are %q", got)
 	}
-	if labels := treetest.Labels(f.content); !slices.Contains(labels, "Work Mail") {
-		t.Errorf("account picker offers %q", labels)
+	if got := mcpChoices(t, k, mcpDenyFolders).offered(t); !slices.Contains(got, "INBOX") || !slices.Contains(got, "Lists") {
+		t.Errorf("the folders are %q", got)
 	}
-	folders := mcpListControl(t, k, mcpMailFolders)
-	f.content = nil
-	folders.end.add.ClickAt(widget.Point{})
-	if f.content == nil {
-		t.Fatal("the folder picker did not open")
-	}
-	if labels := treetest.Labels(f.content); !slices.Contains(labels, "INBOX") || !slices.Contains(labels, "Lists") {
-		t.Errorf("folder picker offers %q", labels)
-	}
+}
+
+func TestMCPPageGolden(t *testing.T) {
+	checkPageGoldenAs(t, "mcp", mcpPageID, func(k *kit) {
+		for path, value := range map[string]any{
+			mcpDenyTools: []any{"secret_*", "mail_delete"}, mcpDenyPaths: []any{"~/.ssh"}, mcpDenyAccounts: []any{"private"},
+		} {
+			if err := k.store.set(path, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}, func(*window) {})
 }

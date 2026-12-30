@@ -31,7 +31,7 @@ An editor with a YAML language server completes and checks the keys; see [Editor
 | [`launcher`](/shell/config/launcher) | Application launcher / dmenu (rofi replacement). |
 | [`login`](/shell/config/login) | Login screen: the greeter and the lock screen, one screen in two modes. |
 | [`mail-account`](/shell/config/mail-account) | One lys-mail account the mail module counts, by the id lys-mail's accounts file gives it. |
-| [`mcp`](/shell/config/mcp) | What an AI assistant may do through MCP: the groups and tools denied, and the tools that ask first. |
+| [`mcp`](/shell/config/mcp) | What an AI assistant may do through MCP: what is kept off it, and the tools that ask first. |
 | [`notes`](/shell/config/notes) | The Notes application. |
 | [`osd`](/shell/config/osd) | On-screen display overlay for transient events like volume and brightness. |
 | [`passwords`](/shell/config/passwords) | The Passwords page over the keyring. |

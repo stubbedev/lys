@@ -10,7 +10,7 @@ import (
 
 func TestPerChatAllowChatCannotOverrideGlobalDeny(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Deny.Groups = []string{"secret"}
+	settings.DenyTools = []string{"secret_*"}
 	audit := NewAuditLog()
 	chat := NewChatPermissions("chat-1")
 	p := Policy{Settings: settings, Chat: chat, Audit: audit}

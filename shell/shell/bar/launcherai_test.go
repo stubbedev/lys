@@ -19,22 +19,19 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-	mcpidentity "github.com/stubbedev/lys/mcp/identity"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
-// saveRules saves document as lys-mcp's own config.
-func saveRules(t *testing.T, document string) {
+// savedRules are the rules of a user whose configuration is document.
+func savedRules(t *testing.T, document string) func() mcp.Settings {
 	t.Helper()
-	dir := filepath.Join(filepath.Dir(isolateConfigDir(t)), mcpidentity.Name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, configfile.Main), []byte(document), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return chatRules(config.Load(dir, config.DiscardDiagnostics))
 }
 
 // chatUser answers every question with a decision.
@@ -64,18 +61,16 @@ func aiShellOn(t *testing.T, bus *dbustest.Bus, user *chatUser) (*dbus.Conn, *id
 	return conn, state
 }
 
-func aiTools(conn *dbus.Conn) launcherAITools {
-	settings := func() mcp.Settings { return launcherAISettings(config.DefaultsMCP(), os.Getenv) }
-	return newLauncherAITools(launcherAIRegistry(launcherShell{session: conn}, os.Getenv), settings, "")
+func aiTools(conn *dbus.Conn, rules func() mcp.Settings) launcherAITools {
+	return newLauncherAITools(launcherAIRegistry(launcherShell{session: conn}, os.Getenv), rules, "")
 }
 
 func inAIChat(t *testing.T, id string) context.Context { return search.WithAIChatID(t.Context(), id) }
 
 func TestAChatsToolsRunOnTheShellsOwnConnection(t *testing.T) {
-	saveRules(t, "mcp:\n  confirm: []\n")
 	user := &chatUser{decision: dialogqueueipc.Deny}
 	conn, state := aiShell(t, user)
-	tools := aiTools(conn)
+	tools := aiTools(conn, savedRules(t, "mcp:\n  confirm: []\n"))
 	if text, err := tools.Call(inAIChat(t, "one"), "idle_on", nil); err != nil || !state.Active() {
 		t.Errorf("keep the desktop awake: %q, %v; awake %t", text, err, state.Active())
 	}
@@ -102,7 +97,7 @@ func TestAChatsToolsAreRefused(t *testing.T) {
 		"that the shell must not":  {conn, "shell_restart", "", mcp.OutcomeError, mcp.ErrUnknownTool},
 		"that are no tools at all": {conn, "bash", "", mcp.OutcomeError, mcp.ErrUnknownTool},
 	} {
-		_, err := aiTools(tc.session).Call(inAIChat(t, "one"), tc.tool, json.RawMessage(tc.args))
+		_, err := aiTools(tc.session, mcp.DefaultSettings).Call(inAIChat(t, "one"), tc.tool, json.RawMessage(tc.args))
 		failure, ok := errors.AsType[*mcp.ToolFailure](err)
 		if !ok || failure.Outcome != tc.outcome || (tc.is != nil && !errors.Is(err, tc.is)) {
 			t.Errorf("%s: %v", name, err)
@@ -112,17 +107,17 @@ func TestAChatsToolsAreRefused(t *testing.T) {
 
 func TestAChatFollowsTheRulesAsTheyAreSaved(t *testing.T) {
 	conn, _ := aiShell(t, &chatUser{decision: dialogqueueipc.Deny})
-	tools := aiTools(conn)
+	rules := savedRules(t, "mcp:\n  confirm: []\n")
+	tools := aiTools(conn, func() mcp.Settings { return rules() })
 	offers := func(name string) bool {
 		return slices.ContainsFunc(tools.Groups(t.Context()), func(group search.AIToolGroup) bool {
 			return slices.ContainsFunc(group.Tools, func(tool search.AITool) bool { return tool.Name == name && group.Summary != "" })
 		})
 	}
-	saveRules(t, "mcp:\n  confirm: []\n")
 	if !offers("idle_on") {
 		t.Error("idle_on is not offered")
 	}
-	saveRules(t, "mcp:\n  confirm: []\n  deny:\n    groups: [idle]\n")
+	rules = savedRules(t, "mcp:\n  confirm: []\n  deny-tools: [idle_*]\n")
 	if offers("idle_on") || !offers("audio_status") {
 		t.Error("a denied group is offered, or another one is not")
 	}
@@ -146,9 +141,8 @@ func TestABackendsCallsAreJudgedByTheRulesOfItsChat(t *testing.T) {
 		"a rule":         {"mcp:\n  confirm: [bash, files.write]\n", []string{"one", "another"}},
 		"outdated rules": {"mcp:\n  confirm: [files.write]\n", []string{"one", "another"}},
 	} {
-		saveRules(t, tc.rules)
 		user.asked.Store(nil)
-		tools := aiTools(conn)
+		tools := aiTools(conn, savedRules(t, tc.rules))
 		for _, chat := range []string{"one", "one", "another"} {
 			if decision, err := tools.Judge(inAIChat(t, chat), call); err != nil || decision == dialogqueueipc.Deny {
 				t.Errorf("%s: %s, %v", name, decision, err)
@@ -168,21 +162,16 @@ func TestABackendsCallsAreJudgedByTheRulesOfItsChat(t *testing.T) {
 }
 
 func TestTheRulesOfAChat(t *testing.T) {
-	cfg := config.DefaultsMCP()
-	cfg.Deny.Tools = []string{"file_delete"}
 	for name, tc := range map[string]struct {
-		document      string
+		rules         func() mcp.Settings
 		denied, asked []string
 	}{
-		"none are saved":          {denied: []string{"file_delete"}, asked: []string{"secret_get", "mail_send"}},
-		"those of a file":         {document: "mcp:\n  deny:\n    groups: [secret]\n  confirm: []\n", denied: []string{"secret_get"}},
-		"a file that is no rules": {document: "mcp: [not a mapping]\n", denied: []string{"file_delete"}, asked: []string{"file_delete", "secret_get", "mail_send", "file_list"}},
+		"without a configuration": {rules: chatRules(nil), asked: []string{"secret_get", "mail_send"}},
+		"none are saved":          {rules: savedRules(t, ""), asked: []string{"secret_get", "mail_send"}},
+		"saved ones":              {rules: savedRules(t, "mcp:\n  deny-tools: [secret_*]\n  confirm: []\n"), denied: []string{"secret_get"}},
+		"what is no rules":        {rules: savedRules(t, "mcp: [not a mapping]\n"), asked: []string{"file_delete", "secret_get", "mail_send", "file_list"}},
 	} {
-		isolateConfigDir(t)
-		if tc.document != "" {
-			saveRules(t, tc.document)
-		}
-		settings := launcherAISettings(cfg, os.Getenv)
+		settings := tc.rules()
 		for _, tool := range []string{"file_delete", "secret_get", "mail_send", "file_list"} {
 			if got := !settings.ToolAllowed(tool); got != slices.Contains(tc.denied, tool) {
 				t.Errorf("%s: %s is denied: %t", name, tool, got)
@@ -208,7 +197,7 @@ func TestTheShellOpensNoConnectionForAChat(t *testing.T) {
 		return list
 	}
 	before := names()
-	tools := aiTools(conn)
+	tools := aiTools(conn, mcp.DefaultSettings)
 	for _, group := range tools.Groups(t.Context()) {
 		for _, tool := range group.Tools {
 			if strings.HasSuffix(tool.Name, "_list") || strings.HasSuffix(tool.Name, "_status") {

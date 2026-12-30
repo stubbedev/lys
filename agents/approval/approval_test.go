@@ -80,10 +80,10 @@ func TestACallIsAskedAboutOnceWhateverItClaims(t *testing.T) {
 		"for the session":  {claims: []tool.Claim{runs("make"), runs("git")}, answer: agentsapi.AllowAlways, asked: [2]int{1, 1}, rules: []string{"agent_shell_make", "agent_shell_git"}},
 		"denied":           {claims: []tool.Claim{runs("make")}, answer: agentsapi.Deny, asked: [2]int{1, 2}, rules: []string{"agent_shell_make"}, denied: "the user denied it"},
 		"what is unclear":  {claims: []tool.Claim{unclear}, answer: agentsapi.AllowOnce, asked: [2]int{1, 2}},
-		"a rule against":   {claims: []tool.Claim{runs("git")}, change: func(s *mcp.Settings) { s.Deny.Tools = []string{"agent_shell_git"} }, denied: "denied by a rule of the user"},
-		"a rule to ask":    {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { *s.Confirm = append(*s.Confirm, "agent_shell_*") }, answer: agentsapi.AllowOnce, asked: [2]int{1, 2}, rules: []string{"agent_shell_ls"}},
-		"a file kept off":  {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { s.Files.Paths.Deny = []string{"~/a"} }, denied: "denied by a rule of the user"},
-		"a rule for tools": {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { s.Deny.Groups = []string{"mail"} }},
+		"a rule against":   {claims: []tool.Claim{runs("git")}, change: func(s *mcp.Settings) { s.DenyTools = []string{"agent_shell_git"} }, denied: "denied by a rule of the user"},
+		"a rule to ask":    {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { s.Confirm = append(s.Confirm, "agent_shell_*") }, answer: agentsapi.AllowOnce, asked: [2]int{1, 2}, rules: []string{"agent_shell_ls"}},
+		"a file kept off":  {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { s.DenyPaths = []string{"~/a"} }, denied: "denied by a rule of the user"},
+		"a rule for tools": {claims: []tool.Claim{reads}, change: func(s *mcp.Settings) { s.DenyTools = []string{"mail_*"} }},
 	} {
 		j, asked := judge(t, home, tc.change), 0
 		var last agentsapi.Approval
@@ -372,11 +372,11 @@ func TestWhatStandsIsNotAskedAbout(t *testing.T) {
 		"beside the folder":     {claims: []tool.Claim{writes(filepath.Join(home, "a"), false)}, folders: []string{root}, asked: 1},
 		"what is asked anyway":  {claims: []tool.Claim{writes(filepath.Join(root, "a"), true)}, folders: []string{root}, asked: 1},
 		"with a program":        {claims: []tool.Claim{writes(filepath.Join(root, "a"), false), {Rule: "shell_make", Effect: op.Destructive}}, folders: []string{root}, asked: 1},
-		"a rule of the user":    {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.Deny.Tools = []string{"agent_write"} }, denied: true},
-		"a file they keep back": {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.Files.Paths.Deny = []string{"~/work/a"} }, denied: true},
+		"a rule of the user":    {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.DenyTools = []string{"agent_write"} }, denied: true},
+		"a file they keep back": {claims: []tool.Claim{writes(filepath.Join(root, "a"), false)}, folders: []string{root}, change: func(s *mcp.Settings) { s.DenyPaths = []string{"~/work/a"} }, denied: true},
 	} {
 		j := judge(t, home, func(s *mcp.Settings) {
-			*s.Confirm = append(*s.Confirm, "agent_write")
+			s.Confirm = append(s.Confirm, "agent_write")
 			if tc.change != nil {
 				tc.change(s)
 			}

@@ -13,10 +13,14 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
+
+// shellDir is the folder that the settings are in.
+const shellDir = identity.Name
 
 // person is a home folder whose config.yaml the home manager links to a store.
 type person struct{ home, config, stored string }
@@ -28,14 +32,16 @@ func newPerson(t *testing.T) person {
 	t.Setenv("HOME", home)
 	t.Setenv(xdg.ConfigHomeEnv, p.config)
 	t.Setenv(xdg.DataHomeEnv, filepath.Join(home, ".local/share"))
-	t.Setenv(explicitFile, filepath.Join(home, "explicit.yaml"))
-	for _, path := range []string{p.stored, p.own(shellDir, "icons/a.svg"), p.own(ownDir, "x"), p.at("notes.txt"), p.at("from/" + configfile.Runtime), p.at("from/" + shellDir + "/x")} {
+	for _, path := range []string{p.stored, p.own(shellDir, "icons/a.svg"), p.at("imported.yaml"), p.at("notes.txt"), p.at("from/" + configfile.Runtime), p.at("from/" + shellDir + "/x")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.WriteFile(p.stored, []byte(p.settings()), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	for at, to := range map[string]string{
 		p.own(shellDir, configfile.Main): p.stored,
@@ -49,6 +55,9 @@ func newPerson(t *testing.T) person {
 	}
 	return p
 }
+
+// settings is what the main file holds.
+func (p person) settings() string { return "imports: [" + p.at("imported.yaml") + "]\n" }
 
 func (p person) at(name string) string           { return filepath.Join(p.home, name) }
 func (p person) own(program, name string) string { return filepath.Join(p.config, program, name) }
@@ -78,8 +87,7 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 		{"the saved settings", "file_write", write(p.own(shellDir, configfile.Runtime)), true},
 		{"the linked settings", "file_write", write(p.own(shellDir, configfile.Main)), true},
 		{"where they are linked to", "file_write", write(p.stored), true},
-		{"the named settings", "file_write", write(p.at("explicit.yaml")), true},
-		{"a new file of its own", "file_write", write(p.own(ownDir, "a/b.yaml")), true},
+		{"settings that are imported", "file_write", write(p.at("imported.yaml")), true},
 		{"a way round", "file_write", write(p.config + "/other/../" + shellDir + "/./" + configfile.Runtime), true},
 		{"a linked folder", "file_write", write(p.at("linked/" + configfile.Runtime)), true},
 		{"a link", "file_write", write(p.at("alias.yaml")), true},
@@ -95,8 +103,7 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 
 		{"reading the settings", "file_read", read(p.own(shellDir, configfile.Main)), true},
 		{"reading where they are linked to", "file_read", read(p.stored), true},
-		{"reading the named settings", "file_read", read(p.at("explicit.yaml")), true},
-		{"reading a file of its own", "file_read", read(p.own(ownDir, "x")), true},
+		{"reading settings that are imported", "file_read", read(p.at("imported.yaml")), true},
 		{"reading by a way round", "file_read", read(p.at("from/../linked/./" + configfile.Main)), true},
 		{"reading by a link", "file_read", read(p.at("alias.yaml")), true},
 		{"reading by URI", "file_read", read(urischeme.File + p.config + "/%6cys-shell/" + configfile.Main), true},
@@ -107,7 +114,7 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 		{"reading another file", "file_read", read(p.at("notes.txt")), false},
 		{"reading a file beside", "file_read", read(p.own(shellDir, "icons/a.svg")), false},
 		{"a link that is replaced", "file_write", write(p.at("from/nowhere.yaml")), false},
-		{"a file that starts the same", "file_write", write(p.at("from/" + ownDir)), false},
+		{"a file that starts the same", "file_write", write(p.at("from/lys")), false},
 		{"another copy", "file_copy", put(p.at("notes.txt"), p.at("from")), false},
 		{"another move", "file_move", put(p.at("from/"+shellDir), p.at("store")), false},
 	} {
@@ -127,7 +134,7 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 			if !strings.HasSuffix(confirmer.act, tc.tool+" "+string(args)) {
 				t.Errorf("the dialog shows %q, want all of the call", confirmer.act)
 			}
-			if text, err := os.ReadFile(p.stored); err != nil || string(text) != "old" {
+			if text, err := os.ReadFile(p.stored); err != nil || string(text) != p.settings() {
 				t.Errorf("the refused call left %q, %v", text, err)
 			}
 			if strings.Contains(repeated(t, log, audit), "deny nothing") {

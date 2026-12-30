@@ -42,17 +42,17 @@ func TestACallThatAnotherProgramMakesIsJudgedByTheRules(t *testing.T) {
 		"a tool of its own":                   {tool: "bash", args: `{"command":"ls"}`, settings: confirming()},
 		"a tool of its own with a rule":       {tool: "bash", args: `{"command":"ls"}`, settings: confirming("bash"), asked: true, says: `bash {"command":"ls"}`},
 		"a rule for no tool":                  {tool: "bash", args: `{}`, settings: confirming("files.write"), asked: true, says: `"files.write"`},
-		"a denied tool that is gone":          {tool: "bash", args: `{}`, settings: denied(func(s *Settings) { s.Deny.Tools = []string{"files.write"} }), asked: true, says: `"files.write"`},
+		"a denied tool that is gone":          {tool: "bash", args: `{}`, settings: denied(func(s *Settings) { s.DenyTools = []string{"files.write"} }), asked: true, says: `"files.write"`},
 		"rules that cannot be read":           {tool: "bash", args: `{}`, settings: unread, asked: true, says: "no yaml"},
-		"a denied tool":                       {tool: "app_start", args: `{"app":"foot"}`, settings: denied(func(s *Settings) { s.Deny.Tools = []string{"app_start"} }), refused: "denied by policy"},
-		"a tool of a denied group":            {tool: "app_start", args: `{"app":"foot"}`, settings: denied(func(s *Settings) { s.Deny.Groups = []string{"app"} }), refused: "denied by policy"},
-		"a denied file":                       {tool: "file_read", args: `{"location":"/srv/taxes/a"}`, settings: denied(func(s *Settings) { s.Files.Paths.Deny = []string{"/srv/taxes"} }), refused: "unknown path: /srv/taxes/a"},
-		"another file":                        {tool: "file_read", args: `{"location":"/srv/a"}`, settings: denied(func(s *Settings) { s.Files.Paths.Deny = []string{"/srv/taxes"} })},
+		"a denied tool":                       {tool: "app_start", args: `{"app":"foot"}`, settings: denied(func(s *Settings) { s.DenyTools = []string{"app_start"} }), refused: "denied by policy"},
+		"a tool of a denied group":            {tool: "app_start", args: `{"app":"foot"}`, settings: denied(func(s *Settings) { s.DenyTools = []string{"app_*"} }), refused: "denied by policy"},
+		"a denied file":                       {tool: "file_read", args: `{"location":"/srv/taxes/a"}`, settings: denied(func(s *Settings) { s.DenyPaths = []string{"/srv/taxes"} }), refused: "unknown path: /srv/taxes/a"},
+		"another file":                        {tool: "file_read", args: `{"location":"/srv/a"}`, settings: denied(func(s *Settings) { s.DenyPaths = []string{"/srv/taxes"} })},
 		"a destructive tool":                  {tool: "app_run", args: `{"command":["ls"]}`, settings: confirming(), asked: true, says: "app_run"},
 		"the policy itself":                   {tool: "config_set", args: `{"path":"mcp.confirm","value":"[]"}`, settings: confirming(), asked: true, says: "mcp.confirm"},
 		"the name of a tool here":             {tool: "file_read", args: `{"file_path":"/tmp/a"}`, settings: confirming(), asked: true, says: `{"file_path":"/tmp/a"}`},
 		"a call that amounts to another":      {tool: rowTool, args: `{"row":"system/system:shutdown"}`, settings: confirming(), asked: true},
-		"one that amounts to a denied one":    {tool: rowTool, args: `{"row":"system/system:shutdown"}`, settings: denied(func(s *Settings) { s.Deny.Tools = []string{"session_shutdown"} }), refused: "unknown launcher row: system/system:shutdown"},
+		"one that amounts to a denied one":    {tool: rowTool, args: `{"row":"system/system:shutdown"}`, settings: denied(func(s *Settings) { s.DenyTools = []string{"session_shutdown"} }), refused: "unknown launcher row: system/system:shutdown"},
 		"control characters are not repeated": {tool: "bash", args: "{\"a\":\"\u202e\"}", settings: confirming("bash"), asked: true, says: "bash {"},
 	} {
 		for decision, allows := range map[dialogqueueipc.Decision]bool{dialogqueueipc.AllowOnce: true, dialogqueueipc.Deny: false} {
@@ -188,7 +188,7 @@ func TestWhatAProgramTellsOfItsCallIsHeeded(t *testing.T) {
 	getenv := func(name string) string { return map[string]string{"HOME": home}[name] }
 	project := filepath.Join(home, "src", "a.go")
 	denied := confirming()
-	denied.Files.Paths.Deny = []string{"~/src"}
+	denied.DenyPaths = []string{"~/src"}
 	for name, tc := range map[string]struct {
 		call     Foreign
 		settings Settings

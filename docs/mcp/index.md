@@ -35,35 +35,30 @@ The tools are the operations of [`lysctl`](/ctl/): `lysctl tray list` and the to
 ## Decide what it may do
 
 Edit the rules on the **MCP** page of [Settings](/settings/), or in the `mcp:` section of
-`~/.config/lys-shell/config.yaml`. Without Shell, the same section goes in
-`~/.config/lys-mcp/config.yaml`. A change applies at once.
+`~/.config/lys-shell/config.yaml`, also where Shell is not installed. A change applies at once.
 
 Keep it away from passwords, a mail account and some folders:
 
 ```yaml
 mcp:
-  deny:
-    groups: [secret, vault]
-  mail:
-    accounts: {deny: [private]}
-    folders: {deny: ["[Gmail]/Spam"]}
-  files:
-    paths: {deny: [~/.ssh, ~/.gnupg, ~/Documents/taxes]}
+  deny-tools: [secret_*, vault_*]
+  deny-paths: [~/.ssh, ~/.gnupg, ~/Documents/taxes]
+  deny-mail-accounts: [private]
+  deny-mail-folders: ["[Gmail]/Spam"]
 ```
 
 Keep it out of an app, its windows and what it plays:
 
 ```yaml
 mcp:
-  apps: {deny: [org.gnome.Terminal]}
+  deny-apps: [org.gnome.Terminal]
 ```
 
 Allow it to read, but not to change your network or run commands:
 
 ```yaml
 mcp:
-  deny:
-    tools: [app_run, wifi_connect, vpn_connect]
+  deny-tools: [app_run, wifi_connect, vpn_connect]
 ```
 
 What is denied is not listed, and calling it fails as unknown. [`mcp`](/shell/config/mcp) has
@@ -73,8 +68,8 @@ every key.
 | --- | --- |
 | `mail_send` | One tool |
 | `tray_*` | The tools of a noun |
-| `power` or `power.*`, under `groups` | A group. `power` includes `session`; `network` includes `wifi` and `vpn` |
-| `~/Documents/taxes`, under `files` | The folder and all in it, also through a link. No wildcards |
+| `org.gnome.*`, under `deny-apps` | The apps whose id begins so |
+| `~/Documents/taxes`, under `deny-paths` | The folder and all in it, also through a link. No wildcards |
 
 ## Have it ask first
 
@@ -92,8 +87,8 @@ entries of it that you want.
 The same with home-manager:
 
 ```nix
-programs.lys-mcp.settings = {
-  deny.groups = ["secret" "vault"];
+programs.lys-shell.settings.mcp = {
+  deny-tools = ["secret_*" "vault_*"];
   confirm = ["mail_send" "mail_delete" "file_trash" "session_*" "wifi_*"];
 };
 ```
@@ -127,7 +122,7 @@ notification or a sound stream.
 
 | You see | Do this |
 | --- | --- |
-| Every call asks | A rule names no tool there is, or a config file cannot be read. The dialog and the log say which |
+| Every call asks | A rule names no tool there is, a key is wrong, or a config file cannot be read. The dialog and the log say which |
 | A call fails with "unknown" | It is denied by a rule |
 | A call that asks is denied at once | [Shell](/shell/) is not running, so nobody can be asked |
 | A result is cut | Text ends at 256 KiB. Ask for a part with `offset` and `length`, or save the file |

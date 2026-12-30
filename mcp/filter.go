@@ -73,18 +73,16 @@ func (r *Registry) SetSettings(settings Settings) {
 
 func (r *Registry) rebuildLocked() {
 	r.tools = map[string]Tool{}
-	var groups, tools []string
+	var tools []string
 	for _, g := range r.groups {
-		groups = append(groups, g.Name)
-		allowed := r.settings.GroupAllowed(g.Name)
 		for _, t := range g.Tools {
 			tools = append(tools, t.Name)
-			if allowed && r.settings.ToolAllowed(t.Name) {
+			if r.settings.ToolAllowed(t.Name) {
 				r.tools[t.Name] = t
 			}
 		}
 	}
-	r.unheeded = r.settings.unheeded(groups, tools)
+	r.unheeded = r.settings.unheeded(tools)
 }
 
 // Groups is the groups with a tool that the rules allow, and those tools.

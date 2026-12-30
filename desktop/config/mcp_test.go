@@ -1,45 +1,60 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
-func TestMCPConfigDefaultsAndDecode(t *testing.T) {
-	def := DefaultsMCP()
-	if len(def.Confirm) == 0 || len(def.Deny.Groups) != 0 || len(def.Mail.Folders.Deny) != 0 || len(def.Files.Paths.Deny) != 0 {
-		t.Fatalf("defaults = %+v", def)
-	}
+func TestTheMCPSection(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	body := "mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail_delete]\n  mail:\n    accounts:\n      deny: [private]\n    folders:\n      deny: [Spam]\n  files:\n    paths:\n      deny: [~/.ssh]\n  apps:\n    deny: [org.gnome.Terminal]\n  confirm: []\n"
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
+	writeFile(t, dir, "config.yaml", `mcp:
+  deny-tools: [secret_*, mail_delete]
+  deny-apps: [org.gnome.Terminal]
+  deny-paths: [~/.ssh]
+  deny-mail-accounts: [private]
+  deny-mail-folders: [Spam]
+  confirm: []
+`)
+	want := MCPConfig{
+		DenyTools: []string{"secret_*", "mail_delete"}, DenyApps: []string{"org.gnome.Terminal"}, DenyPaths: []string{"~/.ssh"},
+		DenyMailAccounts: []string{"private"}, DenyMailFolders: []string{"Spam"}, Confirm: []string{},
 	}
-	cfg, err := LoadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	if got := Load(dir, DiscardDiagnostics).Config().MCP; !reflect.DeepEqual(got, want) {
+		t.Errorf("read %+v, want %+v", got, want)
 	}
-	if got := cfg.MCP.Deny.Groups; len(got) != 1 || got[0] != "secrets" {
-		t.Fatalf("deny groups = %v", got)
+}
+
+func TestHowAnMCPRuleIsWritten(t *testing.T) {
+	for rule, entries := range map[MCPRule]struct{ right, wrong []string }{
+		MCPTool:        {[]string{"mail_delete", "tray_*", "*"}, []string{"", "has space", "power.*", "mail_**", "_*", "tr*y_*", " mail_send"}},
+		MCPApp:         {[]string{"org.gnome.Terminal", "org.gnome.*", "*"}, []string{"org.gnome.*x", "a b"}},
+		MCPMailAccount: {[]string{"private", "work.*", "*"}, []string{"bad account"}},
+		MCPMailFolder:  {[]string{"Spam", "[Gmail]/All Mail", "Archive.*", "*"}, []string{"line\nbreak", ""}},
+		MCPFile:        {[]string{"~/.ssh", "/home/me/taxes", "relative/path", "~/My Files"}, []string{"*", "*.ssh", "~/sec*ret"}},
+	} {
+		for _, entry := range entries.right {
+			if err := rule.Check(entry); err != nil {
+				t.Errorf("%d %q: %v", rule, entry, err)
+			}
+		}
+		for _, entry := range entries.wrong {
+			if err := rule.Check(entry); err == nil {
+				t.Errorf("%d %q was accepted", rule, entry)
+			}
+		}
 	}
-	if got := cfg.MCP.Deny.Tools; len(got) != 1 || got[0] != "mail_delete" {
-		t.Fatalf("deny tools = %v", got)
+}
+
+func TestEveryListOfMCPRulesIsChecked(t *testing.T) {
+	if err := DefaultsMCP().Check(); err != nil {
+		t.Fatalf("the defaults: %v", err)
 	}
-	if got := cfg.MCP.Mail.Accounts.Deny; len(got) != 1 || got[0] != "private" {
-		t.Fatalf("mail accounts = %v", got)
-	}
-	if got := cfg.MCP.Mail.Folders.Deny; len(got) != 1 || got[0] != "Spam" {
-		t.Fatalf("mail folders = %v", got)
-	}
-	if got := cfg.MCP.Files.Paths.Deny; len(got) != 1 || got[0] != "~/.ssh" {
-		t.Fatalf("file paths = %v", got)
-	}
-	if got := cfg.MCP.Apps.Deny; len(got) != 1 || got[0] != "org.gnome.Terminal" {
-		t.Fatalf("apps = %v", got)
-	}
-	if len(cfg.MCP.Confirm) != 0 {
-		t.Fatalf("confirm = %v, want empty", cfg.MCP.Confirm)
+	for _, f := range fieldsOf(typeOf[MCPConfig]()) {
+		cfg := DefaultsMCP()
+		reflect.ValueOf(&cfg).Elem().FieldByIndex(f.index).Set(reflect.ValueOf([]string{"bad\n"}))
+		if err := cfg.Check(); err == nil || !strings.Contains(err.Error(), "mcp."+f.key) {
+			t.Errorf("%s: %v", f.key, err)
+		}
 	}
 }

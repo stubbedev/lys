@@ -71,8 +71,6 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"LoginGreeterConfig":        "settings-login-greeter",
 		"LoginLockConfig":           "settings-login-lock",
 		"MCPConfig":                 "settings-mcp",
-		"MCPDenyConfig":             "settings-mcp-deny",
-		"MCPListDeny":               "settings-mcp-list",
 		"MailConfig":                "settings-modules-mail",
 		"MediaConfig":               "settings-modules-media",
 		"NetstatConfig":             "settings-modules-netstat",

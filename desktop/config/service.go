@@ -44,6 +44,7 @@ type Service struct {
 	unsaved      unsaved
 	session      sessionMotion
 	motionWarned *bool
+	unread       unreadFiles
 
 	secretsMu   sync.Mutex
 	secretsSubs map[int]func()
@@ -62,6 +63,8 @@ type layers struct {
 	// refused is what runtime.yaml holds that is not in effect. None is at
 	// a path that staged has a leaf at or under.
 	refused []refusal
+	// configRefused is what the config file holds that is not in effect.
+	configRefused []refusal
 	// configSet is the leaves the config file set, canonical paths.
 	configSet *table
 }
@@ -108,13 +111,17 @@ func Load(dir string, sink DiagnosticSink) *Service {
 	tree, err := loadTree(s.MainPath())
 	if err != nil {
 		log.Printf("config: using defaults, %s failed:\n%v", filepath.Base(s.MainPath()), err)
-		tree = nil
+		tree, s.unread.main = nil, err
 	}
 	overrides, err := readRuntime(s.runtimePath)
 	if err != nil {
 		log.Printf("config: runtime.yaml failed:\n%v", err)
+		s.unread.runtime = err
 	} else {
 		s.taken = &overrides
+	}
+	for _, m := range movedFilesIn(dir) {
+		sink(m.diagnostic(dir))
 	}
 	cur := build(tree, overrides.tree, nil, sink)
 	s.cur.Store(&cur)
@@ -262,7 +269,7 @@ func build(configTree, runtimeTree any, warn *table, sink DiagnosticSink) layers
 	ca.applyContainer(valueOf(cfg), migrated, "")
 	ra := &layerApply{kind: runtimeLayer, sink: sink, staged: newTable()}
 	ra.applyContainer(valueOf(cfg), runtimeTree, "")
-	return layers{cfg: cfg, tree: configTree, staged: ra.staged, refused: ra.refused, configSet: ca.staged}
+	return layers{cfg: cfg, tree: configTree, staged: ra.staged, refused: ra.refused, configRefused: ca.refused, configSet: ca.staged}
 }
 
 // overlay is runtime.yaml: its content, and what that parses to, nil for
@@ -381,7 +388,7 @@ func (a *layerApply) changeError(path string) error {
 		case r.err != nil:
 			return r.err
 		case r.removed != nil:
-			removed = r.removed.setError(r.path)
+			removed = r.why()
 		default:
 			if _, known := canonicalPath(path); known {
 				path = r.path
@@ -645,10 +652,12 @@ func (s *Service) reloadMain() error {
 		s.disk.Lock()
 		defer s.disk.Unlock()
 		tree, err := loadTree(s.MainPath())
+		s.setUnread(&s.unread.main, err)
 		if err != nil {
 			return err
 		}
 		overrides, unread := readRuntime(s.runtimePath)
+		s.setUnread(&s.unread.runtime, unread)
 		if err := s.publish(report, func(cur layers) (layers, error) {
 			if unread != nil {
 				overrides.tree = toPlain(cur.overrides())
@@ -672,6 +681,7 @@ func (s *Service) reloadRuntime() error {
 		s.disk.Lock()
 		defer s.disk.Unlock()
 		overrides, err := readRuntime(s.runtimePath)
+		s.setUnread(&s.unread.runtime, err)
 		if err != nil {
 			return fmt.Errorf("keeping the runtime overrides: %w", err)
 		}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"slices"
 	"sync"
 	"time"
 
@@ -106,23 +105,10 @@ func (t launcherAITools) Judge(ctx context.Context, call search.AIChatToolCall) 
 	return decision, nil
 }
 
-// launcherAISettings is the saved rules, and those of the shell's own config
-// where none are saved or they cannot be read.
-func launcherAISettings(cfg config.MCPConfig, getenv func(string) string) mcp.Settings {
-	settings, base := mcp.LoadSettings(getenv)
-	if base != "" && settings.Unread == nil {
-		return settings
+// chatRules are the user's in the configuration, the default ones without it.
+func chatRules(saved *config.Service) func() mcp.Settings {
+	if saved == nil {
+		return mcp.DefaultSettings
 	}
-	confirm := slices.Clone(cfg.Confirm)
-	return mcp.Settings{
-		Deny: mcp.DenySettings{Groups: slices.Clone(cfg.Deny.Groups), Tools: slices.Clone(cfg.Deny.Tools)},
-		Mail: mcp.MailSettings{
-			Accounts: mcp.ListDeny{Deny: slices.Clone(cfg.Mail.Accounts.Deny)},
-			Folders:  mcp.ListDeny{Deny: slices.Clone(cfg.Mail.Folders.Deny)},
-		},
-		Files:   mcp.FilesSettings{Paths: mcp.ListDeny{Deny: slices.Clone(cfg.Files.Paths.Deny)}},
-		Apps:    mcp.ListDeny{Deny: slices.Clone(cfg.Apps.Deny)},
-		Confirm: &confirm,
-		Unread:  settings.Unread,
-	}
+	return func() mcp.Settings { return mcp.SettingsOf(saved) }
 }

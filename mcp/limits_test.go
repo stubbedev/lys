@@ -117,13 +117,13 @@ func TestTheRulesAreTheLimitsOfAnOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var settings Settings
-	settings.Mail.Accounts.Deny = []string{"private"}
-	settings.Mail.Folders.Deny = []string{"Spam"}
-	settings.Apps.Deny = []string{"org.gnome.*"}
-	settings.Files.Paths.Deny = []string{"~/taxes"}
+	settings.DenyMailAccounts = []string{"private"}
+	settings.DenyMailFolders = []string{"Spam"}
+	settings.DenyApps = []string{"org.gnome.*"}
+	settings.DenyPaths = []string{"~/taxes"}
 	limits := Policy{Settings: settings, Home: home}.Limits()
 	everything := settings
-	everything.Files.Paths.Deny = []string{"/"}
+	everything.DenyPaths = []string{"/"}
 	for _, tc := range []struct {
 		scope  op.Scope
 		name   string
@@ -178,7 +178,7 @@ func TestAnOperationRunsWithinTheRulesOfItsCall(t *testing.T) {
 	} {
 		limited = nil
 		settings := confirming()
-		settings.Apps.Deny = tc.deny
+		settings.DenyApps = tc.deny
 		result, _, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: settings}), "shelf_list", nil)
 		text, jsonErr := op.JSON(result.Data)
 		if err != nil || jsonErr != nil || string(text) != tc.want || len(limited) != tc.limited {

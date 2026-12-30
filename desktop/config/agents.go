@@ -83,7 +83,7 @@ const (
 	// Before commands alone, never before it changes files in the project.
 	AgentApprovalsEdits AgentApprovals = "edits"
 	// Never: it runs any command and changes any file that you can. What
-	// `mcp.deny` names stays denied, hooks can still refuse, and a project is
+	// `mcp` denies stays denied, hooks can still refuse, and a project is
 	// still trusted by you alone.
 	AgentApprovalsNever AgentApprovals = "never"
 )

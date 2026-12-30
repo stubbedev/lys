@@ -55,6 +55,13 @@ var plainChoices = choiceShape[string]{
 	reorder: true,
 }
 
+// unorderedChoices is plainChoices for a list whose order means nothing.
+var unorderedChoices = func() choiceShape[string] {
+	shape := plainChoices
+	shape.reorder = false
+	return shape
+}()
+
 var namedChoices = choiceShape[pair]{
 	key: func(p pair) string { return p[0] },
 	item: func(k *kit, o choice, p pair, changed func() error) listItem[pair] {

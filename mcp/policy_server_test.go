@@ -13,7 +13,7 @@ import (
 
 func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Confirm = &[]string{"mail_send"}
+	settings.Confirm = []string{"mail_send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	calls := 0
 	tool := testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
@@ -82,7 +82,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 
 func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Confirm = &[]string{"mail_send"}
+	settings.Confirm = []string{"mail_send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	tool := testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Text: "sent"}, nil
@@ -100,7 +100,7 @@ func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	if !chats.For("chat-1").AllowedForChat("mail_send") {
 		t.Fatal("the chat grant was not remembered")
 	}
-	settings.Deny.Tools = append(settings.Deny.Tools, "mail_send")
+	settings.DenyTools = append(settings.DenyTools, "mail_send")
 	reg.SetSettings(settings)
 	if res, rerr := srv.dispatch(context.Background(), &jsonrpc.Message{Method: "tools/call", Params: params}); rerr == nil || rerr.Code != jsonrpc.CodeInvalidParams {
 		t.Fatalf("call after reload = %+v, %+v, want an unknown-tool error", res, rerr)

@@ -118,7 +118,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		},
 		Kit: Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{bus}),
 		Judge: approval.NewJudge(approval.Deps{
-			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
+			Settings: func() mcp.Settings { return mcp.SettingsOf(settings) }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),
 		Library:      library.New(env),
 		Hooks:        hook.New(env),

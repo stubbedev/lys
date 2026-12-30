@@ -65,7 +65,7 @@ func TestEveryDefaultRuleIsForATool(t *testing.T) {
 			tools = append(tools, tool.Name)
 		}
 	}
-	for _, rule := range mcp.DefaultSettings().ConfirmPatterns() {
+	for _, rule := range mcp.DefaultSettings().Confirm {
 		if !slices.Contains(tools, rule) {
 			t.Errorf("%s asks by default and is no tool", rule)
 		}

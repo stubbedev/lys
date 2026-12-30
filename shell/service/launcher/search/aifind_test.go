@@ -167,7 +167,7 @@ func TestAGroupTellsAllOfItsTools(t *testing.T) {
 
 func TestADeniedToolIsNotFound(t *testing.T) {
 	rules := mcp.DefaultSettings()
-	rules.Deny = mcp.DenySettings{Groups: []string{"secret"}, Tools: []string{"audio_mute"}}
+	rules.DenyTools = []string{"secret_*", "audio_mute"}
 	box := aiToolbox{groups: desktopTools(rules).groups, added: []string{"audio_mute", "secret_get", "audio_volume"}}
 	if got := toolNames(box.offered()); !slices.Equal(got, []string{findToolName, addToolName, "audio_volume"}) {
 		t.Errorf("offered %q", got)

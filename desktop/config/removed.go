@@ -45,6 +45,9 @@ const cavaDrawsNoContainer = "removed: the visualizer draws its bars alone, with
 
 const vpnMarksTheLink = "removed: a VPN draws a lock into the connection icon, put in its -vpn and -vpn-connecting states, instead of an icon beside it"
 
+// denialsAreFlat is why the nested denials left the mcp section.
+const denialsAreFlat = "what an assistant may not use is a list for each kind, straight under mcp"
+
 // removedKeys are, by section path, the keys the section no longer
 // reads. Setting one is an error diagnostic naming where it went, so a
 // setting is never dropped without a word.
@@ -53,6 +56,12 @@ var removedKeys = lazy.Value[map[string][]removedKey]{Make: func() map[string][]
 		"modules":      removedModuleSections(),
 		"launcher":     {{"preview-cmd", previewsAreLys, "delete launcher.preview-cmd: pictures, documents and videos are thumbnailed by lys's own decoders"}},
 		launcherSearch: {{formerContacts, "the contacts moved to lys-contacts, which adds launcher.search.contacts.folder as it starts", "delete launcher.search.contacts; Settings adds the CardDAV server of an address book as an account"}},
+		MCPPath: {
+			{"deny", denialsAreFlat, "mcp.deny-tools, with secret_* for the group secret; power denied session_* too, and network wifi_* and vpn_*"},
+			{"mail", denialsAreFlat, "mcp.deny-mail-accounts and mcp.deny-mail-folders"},
+			{"files", denialsAreFlat, "mcp.deny-paths"},
+			{"apps", denialsAreFlat, "mcp.deny-apps"},
+		},
 		"modules.dashboard": {
 			{"dropdown-lock-command", dashboardRunsThePowerMenu, "modules.power.lock-command"},
 			{"dropdown-logout-command", dashboardRunsThePowerMenu, "modules.power.logout-command"},

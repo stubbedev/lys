@@ -5790,6 +5790,7 @@
       "lib/wmipc",
       "lib/xdg",
       "mail/mailapi",
+      "mcp/identity",
       "power/profile",
       "secrets/client"
     ],
@@ -19479,10 +19480,8 @@
       "ctl/locale",
       "ctl/op",
       "desktop/config",
-      "desktop/configfile",
       "desktop/desktopentry",
       "desktop/i18n",
-      "desktop/identity",
       "desktop/imagedecode",
       "lib/exif",
       "lib/jsonrpc",
@@ -19504,13 +19503,10 @@
       "encoding/json",
       "errors",
       "fmt",
-      "github.com/stubbedev/fsd",
-      "go.yaml.in/yaml/v3",
       "image",
       "image/jpeg",
       "image/png",
       "io",
-      "maps",
       "math",
       "net/http",
       "net/url",
@@ -19531,6 +19527,8 @@
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/mail",
+      "desktop/configfile",
+      "desktop/identity",
       "desktop/service/bluetooth",
       "desktop/service/bluetooth/bluetoothtest",
       "lib/dbustest",
@@ -19544,6 +19542,7 @@
     ],
     "testExternal": [
       "image/color",
+      "maps",
       "math/rand/v2",
       "regexp",
       "syscall",
@@ -19555,6 +19554,7 @@
     "imports": [
       "ctl/dial",
       "ctl/ops",
+      "desktop/config",
       "mcp"
     ],
     "external": [
@@ -19563,8 +19563,7 @@
       "fmt",
       "log",
       "os",
-      "sync",
-      "time"
+      "reflect"
     ],
     "testImports": [
       "desktop/service/lyswm/lyswmtest",
@@ -26533,7 +26532,6 @@
       "lib/waittest",
       "lib/wallclock/wallclocktest",
       "lib/wltest",
-      "mcp/identity",
       "secrets/secretstest",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",

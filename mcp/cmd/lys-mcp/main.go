@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sync"
-	"time"
+	"reflect"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -31,7 +31,14 @@ func main() {
 		os.Exit(2)
 	}
 	l := log.New(os.Stderr, "lys-mcp: ", log.LstdFlags)
-	settings, _ := mcp.LoadSettings(os.Getenv)
+	saved, err := config.Open(os.Getenv)
+	if saved == nil {
+		l.Fatalf("read the configuration of lys: %v", err)
+	}
+	defer saved.Close()
+	if err != nil {
+		l.Printf("changes of the configuration are not seen: %v", err)
+	}
 	connections := dial.New()
 	defer func() { _ = connections.Close() }()
 	sessionBus, err := connections.SessionBus(context.Background())
@@ -42,29 +49,25 @@ func main() {
 	if sessionBus != nil {
 		confirmer = mcp.NewDBusConfirmer(sessionBus)
 	}
-	reg := mcp.NewRegistry(mcp.NounGroups(ops.Nouns(connections), os.Getenv), settings, confirmer, logger{l})
+	reg := mcp.NewRegistry(mcp.NounGroups(ops.Nouns(connections), os.Getenv), mcp.SettingsOf(saved), confirmer, logger{l})
 	home := os.Getenv("HOME")
 	chats := mcp.NewChatScopes()
 	audit := mcp.NewAuditLog()
 	audit.SetLogger(logger{l})
-	var mu sync.RWMutex
-	cur := settings
-	policy := func(chatID string) mcp.Policy {
-		mu.RLock()
-		defer mu.RUnlock()
-		return mcp.Policy{Settings: cur, Home: home, Chat: chats.For(chatID), Audit: audit}
-	}
-	srv := mcp.NewServer(reg, policy)
-	if paths := mcp.SettingsWatchPaths(os.Getenv); len(paths) > 0 {
-		go mcp.WatchSettings(context.Background(), logger{l}, paths, 500*time.Millisecond, func() {
-			next, _ := mcp.LoadSettings(os.Getenv)
-			mu.Lock()
-			cur = next
-			mu.Unlock()
-			reg.SetSettings(next)
-			srv.NotifyToolsChanged()
-		})
-	}
+	srv := mcp.NewServer(reg, func(chatID string) mcp.Policy {
+		settings := mcp.SettingsOf(saved)
+		reg.SetSettings(settings)
+		return mcp.Policy{Settings: settings, Home: home, Chat: chats.For(chatID), Audit: audit}
+	})
+	shown := saved.Config()
+	defer saved.Subscribe(shown, func(now *config.Config) {
+		before := shown
+		if shown = now; reflect.DeepEqual(before.MCP, now.MCP) {
+			return
+		}
+		reg.SetSettings(mcp.SettingsOf(saved))
+		srv.NotifyToolsChanged()
+	})()
 	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		l.Printf("serve: %v", err)
 		os.Exit(1)

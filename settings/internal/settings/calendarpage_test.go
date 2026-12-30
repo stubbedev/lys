@@ -271,9 +271,10 @@ func checkPageGoldenAs(t *testing.T, name, page string, set func(*kit), use func
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
 			area := win.page.Bounds()
-			links := partsIn[*pageLinkRow](win.page)
-			foot := links[len(links)-1].root.Bounds()
-			area.H = foot.Y + 2*foot.H - area.Y
+			if links := partsIn[*pageLinkRow](win.page); len(links) > 0 {
+				foot := links[len(links)-1].root.Bounds()
+				area.H = foot.Y + 2*foot.H - area.Y
+			}
 			checkAreaGolden(t, win, area, width, fmt.Sprintf("%s-%s-%d", name, look, width))
 		}
 	}

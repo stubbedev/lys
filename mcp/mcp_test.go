@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -42,8 +41,7 @@ func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (dialo
 
 func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Deny.Groups = []string{"secret"}
-	settings.Deny.Tools = []string{"mail_delete", "power_*"}
+	settings.DenyTools = []string{"mail_delete", "power_*", "secret_*"}
 	reg := NewRegistry([]Group{
 		testGroup("mail", "mail_list", "mail_delete"),
 		testGroup("secret", "secret_get"),
@@ -57,23 +55,6 @@ func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 		_, _, err := reg.Call(context.Background(), name, nil)
 		if !errors.Is(err, ErrUnknownTool) {
 			t.Errorf("%s err = %v, want unknown tool", name, err)
-		}
-	}
-}
-
-func TestDenyingAGroupDeniesTheGroupsThatArePartOfIt(t *testing.T) {
-	tools := []string{"network_status", "power_status", "session_reboot", "tray_list", "vpn_connect", "wifi_forget"}
-	for rule, denied := range map[string][]string{
-		"power":   {"power_status", "session_reboot"},
-		"power.*": {"power_status", "session_reboot"},
-		"session": {"session_reboot"},
-		"network": {"network_status", "vpn_connect", "wifi_forget"},
-		"wifi":    {"wifi_forget"},
-		"tray":    {"tray_list"},
-	} {
-		s := Settings{Deny: DenySettings{Groups: []string{rule}}}
-		if got := slices.DeleteFunc(slices.Clone(tools), s.ToolAllowed); !slices.Equal(got, denied) {
-			t.Errorf("denying %s denies %q, want %q", rule, got, denied)
 		}
 	}
 }
@@ -101,8 +82,7 @@ func TestConfirmAllowDenyTimeoutNoShellAndEmptyList(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := DefaultSettings()
-			c := tc.confirm
-			settings.Confirm = &c
+			settings.Confirm = tc.confirm
 			var called bool
 			g := testGroupWith("mail", testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
 				called = true
@@ -135,7 +115,7 @@ func TestSettingsChangeUpdatesTools(t *testing.T) {
 		t.Fatal("initial tools")
 	}
 	s := DefaultSettings()
-	s.Deny.Groups = []string{"mail"}
+	s.DenyTools = []string{"mail_*"}
 	reg.SetSettings(s)
 	if len(reg.Tools()) != 0 {
 		t.Fatal("denied group still listed")
@@ -153,7 +133,7 @@ func contains(s, sub string) bool {
 
 func TestAScopeIsCheckedAsTheToolReadsItsArguments(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Apps.Deny = []string{"Slack"}
+	settings.DenyApps = []string{"Slack"}
 	var launched []string
 	scoped := testTool("app_start", op.Write, func(_ context.Context, raw json.RawMessage) (Result, error) {
 		var a struct {
@@ -201,11 +181,11 @@ func testTool(name string, effect op.Effect, run func(context.Context, json.RawM
 }
 
 func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
-	s := savedSettings(t, "mcp:\n  deny:\n    groups: [secret]\n    tools: [mail_delete]\n  confirm: []\n")
+	s := savedSettings(t, "mcp:\n  deny-tools: [secret_*, mail_delete]\n  confirm: []\n")
 	if s.Unread != nil {
 		t.Fatal(s.Unread)
 	}
-	if s.GroupAllowed("secret") || s.ToolAllowed("mail_delete") || len(s.ConfirmPatterns()) != 0 {
+	if s.ToolAllowed("secret_get") || s.ToolAllowed("mail_delete") || len(s.Confirm) != 0 {
 		t.Fatalf("decoded wrong: %+v", s)
 	}
 	if !s.ToolAllowed("mail_send") {
@@ -221,7 +201,7 @@ func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := Policy{Settings: DefaultSettings(), Home: home}
-	p.Settings.Files.Paths.Deny = []string{"~/.ssh"}
+	p.Settings.DenyPaths = []string{"~/.ssh"}
 	if p.Limits()(op.Path, link+"/id_rsa") {
 		t.Fatal("symlink to denied path was allowed")
 	}
@@ -229,7 +209,7 @@ func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
 
 func TestConfirmationTimesOutWithoutACallerDeadline(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Confirm = &[]string{"mail_send"}
+	settings.Confirm = []string{"mail_send"}
 	called := false
 	g := testGroupWith("mail", testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
 		called = true

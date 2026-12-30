@@ -226,14 +226,14 @@ func (p Policy) AccountAllowed(account string) bool {
 	if account == "" {
 		return true
 	}
-	return !matchAny(account, p.Settings.Mail.Accounts.Deny)
+	return !matchAny(account, p.Settings.DenyMailAccounts)
 }
 
 func (p Policy) FolderAllowed(folder string) bool {
 	if folder == "" {
 		return true
 	}
-	return !matchAny(folder, p.Settings.Mail.Folders.Deny)
+	return !matchAny(folder, p.Settings.DenyMailFolders)
 }
 
 // AppAllowed reports whether no rule denies the app. An app is found by an
@@ -243,7 +243,7 @@ func (p Policy) AppAllowed(app string) bool {
 		return true
 	}
 	app = strings.ToLower(app)
-	return !slices.ContainsFunc(p.Settings.Apps.Deny, func(rule string) bool { return matchPattern(app, strings.ToLower(rule)) })
+	return !slices.ContainsFunc(p.Settings.DenyApps, func(rule string) bool { return matchPattern(app, strings.ToLower(rule)) })
 }
 
 func expandHome(path, home string) string {
@@ -294,8 +294,8 @@ func within(path, denied string) bool {
 
 // deniedPaths is where the files are that the rules keep off.
 func (p Policy) deniedPaths() []string {
-	denied := make([]string, len(p.Settings.Files.Paths.Deny))
-	for i, rule := range p.Settings.Files.Paths.Deny {
+	denied := make([]string, len(p.Settings.DenyPaths))
+	for i, rule := range p.Settings.DenyPaths {
 		denied[i] = resolvePhysical(rule, p.Home)
 	}
 	return denied
@@ -330,7 +330,7 @@ func (p Policy) Limits() op.Limits {
 // keepsOff reports whether a rule keeps anything off the operations.
 func (p Policy) keepsOff() bool {
 	s := p.Settings
-	return len(s.Mail.Accounts.Deny)+len(s.Mail.Folders.Deny)+len(s.Files.Paths.Deny)+len(s.Apps.Deny) > 0
+	return len(s.DenyMailAccounts)+len(s.DenyMailFolders)+len(s.DenyPaths)+len(s.DenyApps) > 0
 }
 
 type policyKey struct{}

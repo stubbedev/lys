@@ -41,14 +41,14 @@ func denying(change func(*Settings)) Settings {
 }
 
 func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
-	noPower := denying(func(s *Settings) { s.Deny.Groups = []string{"power"} })
-	noSession := denying(func(s *Settings) { s.Deny.Groups = []string{"session"} })
-	noReboot := denying(func(s *Settings) { s.Deny.Tools = []string{"session_reboot"} })
-	noApps := denying(func(s *Settings) { s.Deny.Groups = []string{"app"} })
-	noSlack := denying(func(s *Settings) { s.Apps.Deny = []string{"slack"} })
-	noRun := denying(func(s *Settings) { s.Deny.Tools = []string{commandTool} })
-	askSlack := denying(func(s *Settings) { s.Apps.Deny, s.Confirm = []string{"slack"}, &[]string{rowTool, startTool} })
-	askApps := denying(func(s *Settings) { s.Confirm = &[]string{startTool} })
+	noPower := denying(func(s *Settings) { s.DenyTools = []string{"power_*", "session_*"} })
+	noSession := denying(func(s *Settings) { s.DenyTools = []string{"session_*"} })
+	noReboot := denying(func(s *Settings) { s.DenyTools = []string{"session_reboot"} })
+	noApps := denying(func(s *Settings) { s.DenyTools = []string{"app_*"} })
+	noSlack := denying(func(s *Settings) { s.DenyApps = []string{"slack"} })
+	noRun := denying(func(s *Settings) { s.DenyTools = []string{commandTool} })
+	askSlack := denying(func(s *Settings) { s.DenyApps, s.Confirm = []string{"slack"}, []string{rowTool, startTool} })
+	askApps := denying(func(s *Settings) { s.Confirm = []string{startTool} })
 	defaults := DefaultSettings()
 	for name, tc := range map[string]struct {
 		row      string
@@ -127,8 +127,8 @@ func TestEveryRouteIsToATool(t *testing.T) {
 
 func TestARowThatMayNotRunIsPastTheLimits(t *testing.T) {
 	limits := Policy{Settings: denying(func(s *Settings) {
-		s.Deny.Tools = []string{"session_shutdown", commandTool}
-		s.Apps.Deny = []string{"Firefox"}
+		s.DenyTools = []string{"session_shutdown", commandTool}
+		s.DenyApps = []string{"Firefox"}
 	})}.Limits()
 	for row, within := range map[string]bool{
 		"apps/app:firefox.desktop":  false,

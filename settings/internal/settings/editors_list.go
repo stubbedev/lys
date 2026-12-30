@@ -51,9 +51,6 @@ type listSpec[E comparable] struct {
 	// before each write, given the stored items they were edited from;
 	// rows it changes are rebuilt.
 	settle func(stored, listed []E) []E
-	// extra, when set, sits beside the add button: another way to add an
-	// item, through add.
-	extra func(k *kit, add func(E)) widget.Widget
 }
 
 // slot is the list at at, its items as the spec reads and writes them.
@@ -102,10 +99,6 @@ func newListEditor[E comparable](k *kit, s slot[[]E], spec listSpec[E]) *listEdi
 	c.root.Append(c.rows, false)
 	// A new row writes only when it changes the stored value: a blank
 	// list item does, a map's keyless pair encodes away and does not.
-	var beside []widget.Widget
-	if spec.extra != nil {
-		beside = append(beside, spec.extra(k, c.addValue))
-	}
 	c.end = k.listEnd(c.root.Box, "", spec.addKey, func() {
 		if spec.pick != nil {
 			c.pickNew()
@@ -116,7 +109,7 @@ func newListEditor[E comparable](k *kit, s slot[[]E], spec listSpec[E]) *listEdi
 		if !c.shows(c.slot.shown()) {
 			c.addDraft()
 		}
-	}, beside...)
+	})
 	c.rebuild(c.slot.shown())
 	return c
 }

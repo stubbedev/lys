@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,8 +65,43 @@ func readTree(path string) (any, error) {
 	if err != nil {
 		return nil, &LoadError{msg: "cannot resolve path", err: err}
 	}
-	var chain []string
-	return loadMerged(canonical, path, &chain)
+	return loadMerged(canonical, path, &reading{})
+}
+
+// reading is one load of a config file with its imports, all by their
+// canonical paths.
+type reading struct {
+	// chain are the files being read, each imported by the one before.
+	chain []string
+	// files are all that were read.
+	files []string
+}
+
+func (r *reading) enter(path string) error {
+	if err := detectCycle(r.chain, path); err != nil {
+		return err
+	}
+	r.chain, r.files = append(r.chain, path), append(r.files, path)
+	return nil
+}
+
+func (r *reading) leave() { r.chain = r.chain[:len(r.chain)-1] }
+
+// Files are the files that the config in dir is read from: the main file,
+// runtime.yaml, and what the main file imports, as far as the imports can be
+// followed.
+func Files(dir string) []string {
+	main := DiscoverMain(dir)
+	files := []string{main, RuntimeOverlayPath(main)}
+	canonical, err := resolveFile(main)
+	if err != nil {
+		return files
+	}
+	var r reading
+	if _, err := loadMerged(canonical, main, &r); err != nil {
+		log.Printf("config: not every import of %s is known: %v", main, err)
+	}
+	return append(files, r.files...)
 }
 
 // resolveFile is path with its symlinks resolved, made absolute.
@@ -103,26 +139,21 @@ func createDefaultConfigFile(path string) error {
 
 // loadMerged loads the main file; importBase is the path imports
 // resolve against (the path as given, not its symlink target).
-func loadMerged(path, importBase string, chain *[]string) (any, error) {
-	if err := detectCycle(*chain, path); err != nil {
+func loadMerged(path, importBase string, r *reading) (any, error) {
+	if err := r.enter(path); err != nil {
 		return nil, err
 	}
-	*chain = append(*chain, path)
+	defer r.leave()
 	data, err := os.ReadFile(path) //nolint:gosec // a config path resolved by discovery or an import
 	if err != nil {
 		return nil, &LoadError{msg: "cannot read file", err: err}
 	}
-	merged, err := mergeWithImports(data, path, importBase, chain)
-	if err != nil {
-		return nil, err
-	}
-	*chain = (*chain)[:len(*chain)-1]
-	return merged, nil
+	return mergeWithImports(data, path, importBase, r)
 }
 
 // mergeWithImports parses one file, loads its imports, then merges the
 // file itself on top.
-func mergeWithImports(data []byte, path, importBase string, chain *[]string) (any, error) {
+func mergeWithImports(data []byte, path, importBase string, r *reading) (any, error) {
 	main, err := parseYAML(data)
 	if err != nil {
 		return nil, &LoadError{msg: fmt.Sprintf("%s: %v", path, err), err: err}
@@ -144,7 +175,7 @@ func mergeWithImports(data []byte, path, importBase string, chain *[]string) (an
 				err: &LoadError{msg: "cannot resolve path", err: err},
 			}
 		}
-		tree, err := loadImport(canonical, chain)
+		tree, err := loadImport(canonical, r)
 		if err != nil {
 			return nil, err
 		}
@@ -153,12 +184,11 @@ func mergeWithImports(data []byte, path, importBase string, chain *[]string) (an
 	return mergeAll(imported, main), nil
 }
 
-func loadImport(path string, chain *[]string) (any, error) {
-	if err := detectCycle(*chain, path); err != nil {
+func loadImport(path string, r *reading) (any, error) {
+	if err := r.enter(path); err != nil {
 		return nil, err
 	}
-	*chain = append(*chain, path)
-	defer func() { *chain = (*chain)[:len(*chain)-1] }()
+	defer r.leave()
 	data, err := os.ReadFile(path) //nolint:gosec // an import path from the user's own config
 	if err != nil {
 		return nil, &LoadError{
@@ -166,7 +196,7 @@ func loadImport(path string, chain *[]string) (any, error) {
 			err: &LoadError{msg: "cannot read file", err: err},
 		}
 	}
-	return mergeWithImports(data, path, path, chain)
+	return mergeWithImports(data, path, path, r)
 }
 
 // detectCycle errors when path is already on the import chain, naming

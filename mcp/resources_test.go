@@ -96,8 +96,8 @@ func TestAResourceIsUnderTheRulesOfItsTool(t *testing.T) {
 		calls    int
 		err      string
 	}{
-		"a tool that is denied":  {denying(func(s *Settings) { s.Deny.Tools = []string{"mail_list"} }), false, 0, ErrNotFound.Error()},
-		"a group that is denied": {denying(func(s *Settings) { s.Deny.Groups = []string{"mail"} }), false, 0, ErrNotFound.Error()},
+		"a tool that is denied":  {denying(func(s *Settings) { s.DenyTools = []string{"mail_list"} }), false, 0, ErrNotFound.Error()},
+		"a group that is denied": {denying(func(s *Settings) { s.DenyTools = []string{"mail_*"} }), false, 0, ErrNotFound.Error()},
 		"a user who says no":     {confirming("mail_list"), true, 1, "denied by user"},
 	} {
 		var ran []string
@@ -154,8 +154,8 @@ func TestResourcesAreNotListedWhenThatWouldAskOrFails(t *testing.T) {
 		ran      int
 	}{
 		"it asks":      {confirming("mail_*"), page, 0},
-		"it is denied": {denying(func(s *Settings) { s.Deny.Tools = []string{foldersTool} }), page, 0},
-		"an old rule":  {denying(func(s *Settings) { s.Deny.Tools = []string{"mail.folders"} }), page, 0},
+		"it is denied": {denying(func(s *Settings) { s.DenyTools = []string{foldersTool} }), page, 0},
+		"an old rule":  {denying(func(s *Settings) { s.DenyTools = []string{"mail.folders"} }), page, 0},
 		"it fails":     {confirming(), errors.New("no mail"), 1},
 	} {
 		var ran []string

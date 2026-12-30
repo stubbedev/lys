@@ -5,30 +5,18 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/ctl/op"
-	"github.com/stubbedev/lys/desktop/configfile"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// settingsIn is the files of a config directory that settings are read from.
-func settingsIn(dir string) []string {
-	return []string{filepath.Join(dir, configfile.Main), filepath.Join(dir, configfile.Runtime)}
-}
-
 // ownFiles is what a client changes the policy by, or what lys runs, and what
-// the secrets in the settings are in: the files the settings are in, whichever
-// of them is read now, and all of lys-mcp's own directory.
+// the secrets in the settings are in: the files the settings are read from.
 func ownFiles(getenv func(string) string) []string {
-	var own []string
-	if explicit := getenv(explicitFile); explicit != "" {
-		own = append(own, explicit)
+	dir, err := config.Dir(getenv)
+	if err != nil {
+		return nil
 	}
-	if dir, ok := xdg.Env(getenv).ConfigDir(ownDir); ok {
-		own = append(own, dir)
-	}
-	if dir, ok := xdg.Env(getenv).ConfigDir(shellDir); ok {
-		own = append(own, settingsIn(dir)...)
-	}
-	return own
+	return config.Files(dir)
 }
 
 // placesOf is where the file at path is, and where the link leads that it may
