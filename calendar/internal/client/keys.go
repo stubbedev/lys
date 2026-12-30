@@ -73,7 +73,7 @@ var (
 	setDayAction      = action{Name: "calendar-todo-set-day", Keys: []keymap.Chord{keymap.Plain('d')}}
 	setPriorityAction = action{Name: "calendar-todo-set-priority", Keys: []keymap.Chord{keymap.Plain('p')}}
 	setListAction     = action{Name: "calendar-todo-set-list", Keys: []keymap.Chord{keymap.Plain('l')}}
-	groupAction       = action{Name: "calendar-group", Icon: symbolic.Layers, Keys: []keymap.Chord{keymap.Plain('b')}}
+	groupAction       = action{Name: "calendar-arrange", Icon: symbolic.ListFilter, Keys: []keymap.Chord{keymap.Plain('b')}}
 	layoutAction      = action{
 		Name: "calendar-todo-layout", Keys: []keymap.Chord{keymap.Plain('v')},
 		Do: on(func(c *Client) { c.views.todos.layOut(asBoard - c.views.todos.layout()) }), Applies: inTodos,

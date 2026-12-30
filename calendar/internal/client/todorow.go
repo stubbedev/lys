@@ -388,6 +388,8 @@ func (v *todos) labels(r todoRow) []widget.Widget {
 type remark struct {
 	icon             *widget.Icon
 	text, name, tone string
+	// drops is whether a click takes away what it says, which a cross shows.
+	drops bool
 }
 
 // bare is the remark as an icon alone.
@@ -414,6 +416,10 @@ func (c *Client) levelRemark(l level) remark {
 	return remark{icon: c.labelIcon(symbolic.Flag), text: said, name: said, tone: levelTones[l]}
 }
 
+func (c *Client) tagRemark(tag string) remark {
+	return remark{icon: c.labelIcon(symbolic.Tag), text: tag, name: tag, tone: toneQuiet}
+}
+
 func (c *Client) listRemark(id calendarapi.CalendarID) remark {
 	k, _ := c.calendar(id)
 	return remark{icon: c.listIcon(id, c.cfg.Px(labelIconPx)), text: k.Look.Name, name: k.Look.Name, tone: toneQuiet}
@@ -438,6 +444,9 @@ func (v *todos) label(m remark, do func(at *widget.Button)) *widget.Button {
 		says.SetEllipsize(widget.EllipsizeEnd)
 		says.SetMaxWidthChars(longLabel)
 		line.AppendAligned(says, false, widget.AlignCenter)
+	}
+	if m.drops {
+		line.AppendAligned(v.c.labelIcon(symbolic.Close), false, widget.AlignCenter)
 	}
 	b := widget.NewButton(line, 0, 0)
 	b.AddClass("calendar-label", m.tone)

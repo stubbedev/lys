@@ -1951,7 +1951,8 @@
       "ui/app",
       "ui/transfer",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "cmp",

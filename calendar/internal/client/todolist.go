@@ -116,7 +116,7 @@ func (l *todoList) menu() *widget.ContextMenu {
 		i := l.IndexAt(at)
 		r, ok := l.at(i)
 		if !ok {
-			return l.v.groupMenu()
+			return l.v.arrangeMenu()
 		}
 		l.Select(i)
 		return l.v.c.todoMenu(r.task)
@@ -267,7 +267,7 @@ func (l *todoList) TrapTab(dir widget.FocusDirection) bool {
 // todo can be put after another.
 func (v *todos) ordered() bool {
 	by := v.grouping()
-	return !v.byTheDay() && (by == byList || by == byNothing)
+	return v.sorting() == asPlaced && !v.byTheDay() && (by == byList || by == byNothing)
 }
 
 // like are the todos beside t: of its list and its parent, in order.

@@ -49,9 +49,9 @@ A todo with a day shows on it; click its circle when it is done. In the todos vi
 - **Open one:** click it, or press **Enter**, for its page at the right: its day,
   reminder, repeat, priority, list and link, a note where **/** has headings, lists
   and more, and its parts. What you write is kept as you go. **Esc** goes back.
-- **Group them:** **B**, or the button beside the field, puts them together by list,
-  day or priority. Each view keeps its own choice. The **+** of a group adds there,
-  and its name folds it.
+- **Group, sort and filter them:** **B**, or the button beside the field. What you
+  filter by shows as labels; click one to drop it. Each view keeps its own choice.
+  The **+** of a group adds there, and its name folds it.
 - **Lay them out as a board:** **V**, or the switch beside the title, gives each
   group a column. Drag a card, or press **Alt+Left** and **Alt+Right**, to have it
   say what the column does.

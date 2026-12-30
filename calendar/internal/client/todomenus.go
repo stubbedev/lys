@@ -1,8 +1,6 @@
 package client
 
 import (
-	"maps"
-
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -101,7 +99,7 @@ func (c *Client) todoMenu(t calendarapi.Task) []widget.MenuItem {
 }
 
 // arranging opens how the todos on show are arranged.
-func (v *todos) arranging() { v.c.menuAt(v.grouper, v.groupMenu()) }
+func (v *todos) arranging() { v.c.menuAt(v.grouper, v.arrangeMenu()) }
 
 // groupMenu is what the todos on show can stand together by.
 func (v *todos) groupMenu() []widget.MenuItem {
@@ -115,12 +113,7 @@ func (v *todos) groupMenu() []widget.MenuItem {
 // group has the todos of the scope on show stand together by g from now on.
 func (v *todos) group(g grouping) {
 	scope := v.filter.scope
-	v.c.remembered.Change(func(r *Remembered) {
-		chosen := map[todoScope]grouping{scope: g}
-		maps.Copy(chosen, r.Groups)
-		chosen[scope] = g
-		r.Groups = chosen
-	})
+	v.c.remembered.Change(func(r *Remembered) { r.Groups = chosenFor(r.Groups, scope, g) })
 	v.inline = nil
 	v.fill()
 }

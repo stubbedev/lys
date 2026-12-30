@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -183,12 +182,14 @@ type todos struct {
 	shown *widget.CheckButton
 	// grouper opens what the todos can stand together by.
 	grouper *widget.Button
-	empty   *widget.StatusPage
-	scroll  *widget.Box
-	filter  todoFilter
-	tasks   []calendarapi.Task
-	done    []calendarapi.Task
-	rows    []todoRow
+	// sieved are labels of what the todos on show are chosen by.
+	sieved *widget.FlowBox
+	empty  *emptyView
+	scroll *widget.Box
+	filter todoFilter
+	tasks  []calendarapi.Task
+	done   []calendarapi.Task
+	rows   []todoRow
 	// drawn is what the rows on show were drawn by, besides themselves.
 	drawn surroundings
 	// narrow is whether the labels of a todo stand below its name.
@@ -239,8 +240,12 @@ func newTodos(c *Client) *todos {
 	v.grouper.SetTooltip(groupAction.Tooltip(t))
 	line.AppendAligned(v.grouper, false, widget.AlignCenter)
 	head.Append(line, false)
+	v.sieved = wrapped(cfg)
+	sieved := widget.NewBox(widget.Column, 0, 0)
+	sieved.SetPadding(render.Insets{Left: cfg.Px(gutterW) + cfg.Space(tokens.SpaceSM)})
+	head.Append(sieved.Append(v.sieved, false), false)
 	head.AppendAligned(v.shown, false, widget.AlignStart)
-	v.empty = widgets.EmptyState(cfg.Face(styling.Body), symbolic.Check, t.Get("calendar-todos-none"), t.Get("calendar-todos-none-why"))
+	v.empty = newEmptyView(c)
 	body := widget.NewBox(widget.Column, 0, 0)
 	body.Append(head, false)
 	v.scroll = widget.NewBox(widget.Column, 0, 0)
@@ -479,8 +484,10 @@ func (v *todos) fill() {
 	v.shown.SetChecked(of.Look.Shown)
 	rows := v.arrange()
 	nothing := v.read && !slices.ContainsFunc(rows, func(r todoRow) bool { return r.kind != headLine || r.count > 0 })
-	boarded, empty := v.layout() == asBoard, nothing && v.filter.scope != todosUpcoming
+	boarded, empty := v.layout() == asBoard, nothing && (v.filter.scope != todosUpcoming || !v.sieve().open())
 	v.empty.SetVisible(empty)
+	v.empty.show(v.emptiness())
+	v.showSieve()
 	v.scroll.SetVisible(!empty && !boarded)
 	v.board.root.SetVisible(!empty && boarded)
 	v.add.lay()
@@ -602,7 +609,7 @@ func (v *todos) finished() []todoRow {
 
 func (v *todos) finishedRows() []todoRow {
 	var done []todoRow
-	for _, t := range v.done {
+	for _, t := range v.sifted(v.done) {
 		if _, stays := v.leaving[t.Key]; !stays {
 			done = append(done, todoRow{task: t, group: doneGroup{}})
 		}
@@ -620,21 +627,8 @@ func (v *todos) tree() []todoRow {
 			tasks = append(tasks, t)
 		}
 	}
-	if v.grouping() == byDay || v.byTheDay() {
-		zone := v.c.cfg.Zone
-		slices.SortStableFunc(tasks, func(a, b calendarapi.Task) int {
-			from, to := planned(a.Todo), planned(b.Todo)
-			switch {
-			case from.IsZero() && to.IsZero():
-				return 0
-			case from.IsZero():
-				return 1
-			case to.IsZero():
-				return -1
-			}
-			return from.In(zone).Compare(to.In(zone))
-		})
-	}
+	tasks = v.sifted(tasks)
+	v.sorted(tasks)
 	rows := treeOf(tasks, func(part, whole calendarapi.Task) bool {
 		return v.loose(part) || v.groupOf(part) == v.groupOf(whole)
 	})
@@ -773,11 +767,18 @@ const (
 // The priorities of RFC 5545, section 3.8.1.9.
 var levelPriorities = [...]int64{levelNone: 0, levelHigh: 1, levelMedium: 5, levelLow: 9}
 
-var levelMessages = [...]string{
-	levelNone: "calendar-priority-none", levelHigh: "calendar-priority-high", levelMedium: "calendar-priority-medium", levelLow: "calendar-priority-low",
+// levelNames are what the levels are remembered by.
+var levelNames = []string{levelNone: "none", levelHigh: "high", levelMedium: "medium", levelLow: "low"}
+
+// MarshalText implements encoding.TextMarshaler.
+func (l level) MarshalText() ([]byte, error) { return remember.Text(l, levelNames, "a priority") }
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (l *level) UnmarshalText(text []byte) error {
+	return remember.Parse(text, levelNames, "a priority", l)
 }
 
-func (l level) message() string { return levelMessages[l] }
+func (l level) message() string { return "calendar-priority-" + levelNames[l] }
 
 func levelOf(priority int64) level {
 	switch {

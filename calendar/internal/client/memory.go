@@ -57,6 +57,9 @@ type Remembered struct {
 	Groups map[todoScope]grouping `json:"todo_groups,omitempty"`
 	// Layouts is how the todos of a scope are laid out, where the user chose.
 	Layouts map[todoScope]todoLayout `json:"todo_layouts,omitempty"`
+	// Sorts is their order, and Sieves which of them show.
+	Sorts  map[todoScope]sorting `json:"todo_sorts,omitempty"`
+	Sieves map[todoScope]sieve   `json:"todo_filters,omitempty"`
 }
 
 // Valid implements remember.File's check.

@@ -239,7 +239,7 @@ func (a *adder) sayings(r reading) []saying {
 		})
 	}
 	for _, name := range t.Categories {
-		add(quickadd.OfCategory, remark{icon: c.labelIcon(symbolic.Tag), text: name, name: name, tone: toneQuiet}, nothing)
+		add(quickadd.OfCategory, c.tagRemark(name), nothing)
 	}
 	if r.list != "" {
 		add(quickadd.OfList, c.listRemark(r.list), func(widget.Boundser) []widget.MenuItem {
