@@ -1021,6 +1021,42 @@
       "testing"
     ]
   },
+  "agents/internal/tui": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/client/locale",
+      "agents/internal/desk",
+      "desktop/i18n",
+      "desktop/i18n/shelllocale"
+    ],
+    "external": [
+      "charm.land/bubbles/v2/key",
+      "charm.land/bubbles/v2/textarea",
+      "charm.land/bubbletea/v2",
+      "charm.land/lipgloss/v2",
+      "context",
+      "github.com/charmbracelet/x/ansi",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "desktop/shell/windowtest",
+      "lib/render",
+      "lib/testhome",
+      "ui/fontfiles"
+    ],
+    "testExternal": [
+      "errors",
+      "github.com/charmbracelet/ultraviolet",
+      "image",
+      "image/color",
+      "image/png",
+      "os",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "agents/library": {
     "imports": [
       "agents/agentsapi",
