@@ -35,6 +35,10 @@ func TestTheArgumentsAskForOneThing(t *testing.T) {
 	}
 }
 
+func TestTheServiceEndsQuietlyWhileItConnects(t *testing.T) {
+	dbusxtest.EndsWhileItConnects(t, func() error { return run(nil) })
+}
+
 func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
 	dbusxtest.EndsWithTheBus(t, accountsapi.ServiceAddress.Name, func() error { return run(nil) })
 }

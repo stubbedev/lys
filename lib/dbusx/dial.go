@@ -2,6 +2,7 @@ package dbusx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -37,6 +38,15 @@ func DialSystem(ctx context.Context, timeout time.Duration) (*dbus.Conn, error) 
 // system bus, bounded the same way.
 func DialSession(ctx context.Context, timeout time.Duration) (*dbus.Conn, error) {
 	return dial(ctx, timeout, "session", dbus.ConnectSessionBus)
+}
+
+// Unasked is err, but nil where ctx was cancelled and err is of that: a program
+// that is told to end while it connects did not fail to.
+func Unasked(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
 }
 
 func dial(ctx context.Context, timeout time.Duration, bus string, connect func(...dbus.ConnOption) (*dbus.Conn, error)) (*dbus.Conn, error) {

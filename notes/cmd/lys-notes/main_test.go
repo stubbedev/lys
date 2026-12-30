@@ -64,6 +64,10 @@ func TestTheUsualFolderIsTheOneTheLauncherHad(t *testing.T) {
 	}
 }
 
+func TestTheServiceEndsQuietlyWhileItConnects(t *testing.T) {
+	dbusxtest.EndsWhileItConnects(t, func() error { return run("") })
+}
+
 func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
 	dbusxtest.EndsWithTheBus(t, notesapi.ServiceAddress.Name, func() error { return run("") })
 }

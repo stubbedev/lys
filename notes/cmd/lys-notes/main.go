@@ -124,13 +124,13 @@ func run(given string) (err error) {
 	report := func(err error) { logger.Printf("%s: %v", notesapi.Program, err) }
 	conn, err := dbusx.DialSession(ctx, busTimeout)
 	if err != nil {
-		return fmt.Errorf("connect to the session bus: %w", err)
+		return dbusx.Unasked(ctx, err)
 	}
 	defer func() { _ = conn.Close() }()
 	defer context.AfterFunc(conn.Context(), stop)()
 	taken, err := dbusx.HasOwner(ctx, conn, notesapi.ServiceAddress.Name)
 	if err != nil {
-		return err
+		return dbusx.Unasked(ctx, err)
 	}
 	if taken {
 		return fmt.Errorf("serve %s: %w", notesapi.ServiceAddress.Name, dbusx.ErrNameTaken)

@@ -10571,7 +10571,6 @@
       "golang.org/x/sys/unix",
       "io/fs",
       "log",
-      "net",
       "path/filepath",
       "runtime",
       "sync/atomic",
@@ -10583,6 +10582,7 @@
     "imports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/sockdir",
       "lib/third_party/godbus",
       "lib/waittest"
     ],
@@ -10592,10 +10592,14 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "net",
+      "os",
+      "path/filepath",
       "slices",
       "strings",
       "sync",
       "sync/atomic",
+      "syscall",
       "testing",
       "time"
     ]

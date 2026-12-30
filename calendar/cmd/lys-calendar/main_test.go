@@ -34,6 +34,10 @@ func TestTheArgumentsAskForOneThing(t *testing.T) {
 	}
 }
 
+func TestTheServiceEndsQuietlyWhileItConnects(t *testing.T) {
+	dbusxtest.EndsWhileItConnects(t, func() error { return run(filepath.Join(t.TempDir(), "calendar.db")) })
+}
+
 func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
 	dbusxtest.EndsWithTheBus(t, calendarapi.ServiceAddress.Name, func() error { return run(filepath.Join(t.TempDir(), "calendar.db")) })
 }

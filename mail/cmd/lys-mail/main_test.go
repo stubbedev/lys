@@ -63,13 +63,22 @@ func TestASecondServiceStaysOffOnlyWhileTheFirstServes(t *testing.T) {
 	}
 }
 
+func TestTheServiceEndsQuietlyWhileItConnects(t *testing.T) {
+	dbusxtest.EndsWhileItConnects(t, serving(t))
+}
+
 func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dbusxtest.EndsWithTheBus(t, mailapi.ServiceAddress.Name, serving(t))
+}
+
+func serving(t *testing.T) func() error {
+	t.Helper()
 	dir := t.TempDir()
 	parser := filepath.Join(dir, body.Program)
 	if err := os.Symlink(posixsh.Path, parser); err != nil {
 		t.Fatal(err)
 	}
-	dbusxtest.EndsWithTheBus(t, mailapi.ServiceAddress.Name, func() error {
+	return func() error {
 		return run(options{store: filepath.Join(dir, "mail.db"), cache: filepath.Join(dir, "messages"), parser: parser})
-	})
+	}
 }

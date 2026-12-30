@@ -3,7 +3,6 @@ package dbusx_test
 import (
 	"context"
 	"errors"
-	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -35,17 +35,6 @@ func eachBus(t *testing.T, test func(t *testing.T, bus dialedBus)) {
 	for _, bus := range dialedBuses {
 		t.Run(bus.name, func(t *testing.T) { test(t, bus) })
 	}
-}
-
-func (b dialedBus) silent(t *testing.T) {
-	t.Helper()
-	sock := filepath.Join(sockdir.Dir(t), "silent")
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	t.Setenv(b.env, "unix:path="+sock)
 }
 
 func (b dialedBus) connect(t *testing.T, ctx context.Context, timeout time.Duration) (*dbus.Conn, error) {
@@ -83,7 +72,7 @@ func TestADialedConnectionOutlivesTheDial(t *testing.T) {
 
 func TestADialGivesUpOnASilentBusAfterItsTimeout(t *testing.T) {
 	eachBus(t, func(t *testing.T, bus dialedBus) {
-		bus.silent(t)
+		dbusxtest.SilentBus(t, bus.env)
 		conn, err := bus.connect(t, context.Background(), 20*time.Millisecond)
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("the dial of a bus that never answers = %v, %v; want its timeout", conn, err)
@@ -93,7 +82,7 @@ func TestADialGivesUpOnASilentBusAfterItsTimeout(t *testing.T) {
 
 func TestADialGivesUpWithItsContext(t *testing.T) {
 	eachBus(t, func(t *testing.T, bus dialedBus) {
-		bus.silent(t)
+		dbusxtest.SilentBus(t, bus.env)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		conn, err := bus.connect(t, ctx, dialTimeout)

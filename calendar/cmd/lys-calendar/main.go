@@ -219,12 +219,12 @@ func run(path string) (err error) {
 	}
 	conn, err := dbusx.DialSession(ctx, busTimeout)
 	if err != nil {
-		return fmt.Errorf("connect to the session bus: %w", err)
+		return dbusx.Unasked(ctx, err)
 	}
 	defer func() { _ = conn.Close() }()
 	taken, err := dbusx.HasOwner(ctx, conn, calendarapi.ServiceAddress.Name)
 	if err != nil {
-		return err
+		return dbusx.Unasked(ctx, err)
 	}
 	if taken {
 		return fmt.Errorf("serve %s: %w", calendarapi.ServiceAddress.Name, dbusx.ErrNameTaken)

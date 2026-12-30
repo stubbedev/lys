@@ -140,7 +140,7 @@ func run(programs []string) error {
 	}
 	conn, err := dbusx.DialSession(ctx, busTimeout)
 	if err != nil {
-		return fmt.Errorf("connect to the session bus: %w", err)
+		return dbusx.Unasked(ctx, err)
 	}
 	defer func() { _ = conn.Close() }()
 	defer context.AfterFunc(conn.Context(), stop)()
