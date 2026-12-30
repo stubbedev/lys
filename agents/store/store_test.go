@@ -339,7 +339,7 @@ func TestAnAnswerIsReadAsItWasStreamed(t *testing.T) {
 	apply(set(1, agentsapi.Call{ID: "c", Tool: "read"}), grown(1, 0, `{"a":`))
 	apply(grown(1, 5, `1}`), set(0, agentsapi.Text{Text: "Größer"}))
 
-	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Input: 5, Output: 2}, Cost: 9, Priced: 7}, Took: time.Second}
+	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Input: 5, Output: 2, Cost: 9, Priced: 7}, Took: time.Second}
 	m.Model, m.Sent = agentsapi.ModelRef{Provider: "p", Model: "m"}, &model.Sent{Origin: "o", Content: json.RawMessage(`[1]`)}
 	one.Cost, one.Updated = 9, start.Add(time.Hour)
 	check(t, s.Finish(t.Context(), one, m))

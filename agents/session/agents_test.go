@@ -106,7 +106,7 @@ func TestAnAgentAnswersTheSessionThatStartedIt(t *testing.T) {
 	m := plays(map[string][]modeltest.Answer{
 		"go": {modeltest.Use(agent("a", "look", "")), modeltest.Say("ok")}, "look": {found},
 	})
-	m.Tells.Price = &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollar}}
+	m.Tells.Price = &agentsapi.Price{Input: agentsapi.Dollar}
 	leading(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
 		if o := h.ask("go"); o.Error != nil || o.Usage != (agentsapi.Usage{}) {
 			t.Errorf("it ends as %+v", o)

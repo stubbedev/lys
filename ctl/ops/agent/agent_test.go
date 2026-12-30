@@ -68,7 +68,7 @@ func (f *fake) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error
 	return []agentsapi.Model{
 		{
 			Ref: agentsapi.ModelRef{Provider: "p", Model: "large"}, Default: true, Window: 200_000, MaxOutput: 32_000,
-			Price: &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollars(2.5), Output: agentsapi.Dollars(10)}},
+			Price: &agentsapi.Price{Input: agentsapi.Dollars(2.5), Output: agentsapi.Dollars(10)},
 		},
 		{Ref: agentsapi.ModelRef{Provider: "p", Model: "own"}, Small: true, Blind: true},
 	}, nil
@@ -80,7 +80,7 @@ func filled() *fake {
 	return &fake{
 		all: []agentsapi.Session{
 			{ID: "abc", Workspace: "w1", Title: "Mend the build", Model: ref, Updated: changed},
-			{ID: "xyz", Workspace: "w2", Title: "A new page", Model: ref, Updated: changed, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Input: 100}}},
+			{ID: "xyz", Workspace: "w2", Title: "A new page", Model: ref, Updated: changed, Spending: agentsapi.Spending{Input: 100}},
 		},
 		said: []agentsapi.Message{
 			{ID: 1, Kind: agentsapi.KindPrompt, Created: changed, Parts: agentsapi.Parts{agentsapi.File{Name: "log.txt"}, agentsapi.Text{Text: "Why does it fail?"}}},

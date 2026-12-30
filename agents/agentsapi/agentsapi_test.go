@@ -210,8 +210,8 @@ func TestErrorsAreToldApartByTheirCode(t *testing.T) {
 
 func TestUsageIsPricedByKind(t *testing.T) {
 	price := &Price{
-		Rates: Rates{Input: 5 * Dollar, Output: 25 * Dollar, CacheRead: Dollar / 2, CacheWrite: 6*Dollar + Dollar/4},
-		Above: []RatesAbove{{Tokens: 11_400, Rates: Rates{Input: 10 * Dollar}}, {Tokens: 20_000, Rates: Rates{Input: 20 * Dollar}}},
+		Input: 5 * Dollar, Output: 25 * Dollar, CacheRead: Dollar / 2, CacheWrite: 6*Dollar + Dollar/4,
+		Above: []RatesAbove{{Tokens: 11_400, Input: 10 * Dollar}, {Tokens: 20_000, Input: 20 * Dollar}},
 	}
 	u := Usage{Input: 1000, Output: 200, CacheRead: 10_000, CacheWrite: 400, Reasoning: 100}
 	more, most := u, u

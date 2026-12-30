@@ -350,7 +350,7 @@ func TestATurnRunsItsToolsUntilTheModelIsDone(t *testing.T) {
 	last := modeltest.Say("Done.")
 	last.Usage = usage
 	m := modeltest.New(first, last)
-	m.Tells.Price = &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollar}}
+	m.Tells.Price = &agentsapi.Price{Input: agentsapi.Dollar}
 	tools := []tool.Tool{
 		echo(),
 		fake{tool.Spec{Name: "broken"}, func(_ context.Context, args string) (tool.Plan, error) {

@@ -274,10 +274,8 @@ func (a *announcer) failed(err error) {
 func (a *announcer) question(s agentsapi.Session, says string) desktopnotify.Question {
 	open := locale.T().Get("agents-open")
 	return desktopnotify.Question{
-		Notice: desktopnotify.Notice{
-			AppName: locale.T().Get("agents-title"), DesktopEntry: agentsapp.AppID, Icon: agentsapi.Program,
-			Summary: desk.Title(s), Body: pango.Escape(says),
-		},
+		AppName: locale.T().Get("agents-title"), DesktopEntry: agentsapp.AppID, Icon: agentsapi.Program,
+		Summary: desk.Title(s), Body: pango.Escape(says),
 		Actions: []desktopnotify.Action{{Key: notifymodel.DefaultActionID, Label: open}, {Key: openKey, Label: open}},
 		Looks:   map[string]fdnotify.ActionLook{openKey: {Icon: symbolic.MessageCircle}},
 	}

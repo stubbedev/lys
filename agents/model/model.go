@@ -142,10 +142,10 @@ func (info Info) configured(listed config.LauncherAIModel) Info {
 	}
 	if p := listed.Price; p != nil {
 		read, write := p.Cached()
-		info.Price = &agentsapi.Price{Rates: agentsapi.Rates{
+		info.Price = &agentsapi.Price{
 			Input: agentsapi.Dollars(p.Input), Output: agentsapi.Dollars(p.Output),
 			CacheRead: agentsapi.Dollars(read), CacheWrite: agentsapi.Dollars(write),
-		}}
+		}
 	}
 	return info
 }

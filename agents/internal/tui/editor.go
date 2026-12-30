@@ -23,7 +23,7 @@ func EditorOf(getenv func(string) string) Editor {
 	for _, name := range []string{"VISUAL", "EDITOR"} {
 		if command := strings.TrimSpace(getenv(name)); command != "" {
 			return func(path string, then func(error) tea.Msg) tea.Cmd {
-				return tea.ExecProcess(exec.Command("sh", "-c", command+` "$1"`, name, path), then)
+				return tea.ExecProcess(exec.Command("sh", "-c", command+` "$1"`, name, path), then) //nolint:gosec // The command is the user's own, of their environment.
 			}
 		}
 	}

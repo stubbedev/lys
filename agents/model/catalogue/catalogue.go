@@ -121,27 +121,27 @@ func offered(address string) iter.Seq[string] {
 
 // Line is m as the snapshot has it.
 func (m Model) Line() string {
-	can := ""
+	var can strings.Builder
 	for _, one := range []struct {
 		does bool
 		sign string
 	}{{m.Sees, seesSign}, {m.Calls, callsSign}, {m.Thinks, thinksSign}} {
 		if one.does {
-			can += one.sign
+			can.WriteString(one.sign)
 		}
 	}
 	efforts := make([]string, len(m.Efforts))
 	for i, e := range m.Efforts {
 		efforts[i] = string(e)
 	}
-	price := ""
+	var price strings.Builder
 	if m.Price != nil {
-		price = written(m.Price.Rates)
+		price.WriteString(written(m.Price.Rates))
 		for _, a := range m.Price.Above {
-			price += fmt.Sprintf(";%d:%s", a.Tokens, written(a.Rates))
+			fmt.Fprintf(&price, ";%d:%s", a.Tokens, written(a.Rates))
 		}
 	}
-	return strings.Join([]string{m.ID, strconv.Itoa(m.Window), strconv.Itoa(m.MaxOutput), can, strings.Join(efforts, ","), price}, "\t")
+	return strings.Join([]string{m.ID, strconv.Itoa(m.Window), strconv.Itoa(m.MaxOutput), can.String(), strings.Join(efforts, ","), price.String()}, "\t")
 }
 
 func written(r agentsapi.Rates) string {

@@ -30,7 +30,7 @@ func TestInstructionsOfAFolderAreToldOnceItIsTouched(t *testing.T) {
 			t.Fatal(err)
 		}
 		told := func() (count int) {
-			messages, err := h.Service.deps.Store.History(t.Context(), h.id)
+			messages, err := h.deps.Store.History(t.Context(), h.id)
 			if err != nil {
 				t.Fatal(err)
 			}

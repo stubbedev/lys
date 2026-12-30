@@ -15,7 +15,7 @@ func TestTheSnapshotIsReadWhole(t *testing.T) {
 		line = strings.TrimSuffix(line, "\n")
 		if addresses, ok := strings.CutPrefix(line, AddressMark); ok {
 			offers++
-			for _, a := range strings.Fields(addresses) {
+			for _, a := range strings.FieldsSeq(addresses) {
 				if Address(a) != a {
 					t.Errorf("%q is looked up as %q", a, Address(a))
 				}

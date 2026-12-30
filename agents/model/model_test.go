@@ -610,7 +610,7 @@ func TestWhatIsKnownOfAModel(t *testing.T) {
 		return p
 	}
 	listed := config.LauncherAIModel{ID: m.ID, ContextLimit: 5, Capabilities: []string{"tools"}, Price: &config.LauncherAIModelPrice{Input: 1, Output: 2, CacheRead: new(0.1)}}
-	price := &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollar, Output: 2 * agentsapi.Dollar, CacheRead: agentsapi.Dollar / 10, CacheWrite: agentsapi.Dollar}}
+	price := &agentsapi.Price{Input: agentsapi.Dollar, Output: 2 * agentsapi.Dollar, CacheRead: agentsapi.Dollar / 10, CacheWrite: agentsapi.Dollar}
 	unknown := config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: "https://nowhere.example/v1"}
 	for name, tc := range map[string]struct {
 		cfg   config.LauncherAIProvider
