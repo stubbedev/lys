@@ -333,6 +333,7 @@ func (surf *surface) openLayer() {
 		ExclusiveZone: -1,
 		Keyboard:      app.KeyboardNone,
 		Namespace:     layers.Wallpaper.Name(),
+		Title:         layers.Wallpaper.Title(),
 		Root:          surf.view,
 		Background:    backdrop,
 		Prepare:       surf.view.prepare,

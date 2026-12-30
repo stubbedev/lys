@@ -99,6 +99,7 @@ func run() error {
 		Height:     480,
 		Keyboard:   app.KeyboardExclusive,
 		Namespace:  "lys-ui-launcher",
+		Title:      "lys-ui-launcher",
 		Root:       body,
 		Background: render.RGBA(0x1E, 0x1E, 0x2E, 235),
 	}); err != nil {

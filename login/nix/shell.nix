@@ -24,6 +24,7 @@
         GOTOOLCHAIN = "local";
         LYS_DIST_GO = "${self'.packages.dist-go}/bin/go";
       }
-      // gpuDrivers.testEnv);
+      // gpuDrivers.testEnv
+      // self.lib.atspiEnv pkgs);
   };
 }

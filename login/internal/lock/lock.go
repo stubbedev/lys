@@ -476,6 +476,7 @@ func (s *Screen) buildFace(*app.Output) app.LockSurface {
 		focus = f.prompt.FocusTarget()
 	}
 	return app.LockSurface{
+		Title:      shelllocale.T("lock-screen"),
 		Root:       surface.Root,
 		Background: blackout,
 		Focus:      focus,

@@ -241,6 +241,7 @@ func (u *shotUI) working(cancel func()) func() {
 			Margin:    app.Margins{Top: sizes.margin},
 			Keyboard:  app.KeyboardExclusive,
 			Namespace: layers.ScreenshotReading.Name(),
+			Title:     layers.ScreenshotReading.Title(),
 			Root:      box,
 			OnKey:     keys.OnEscape(u.app.KeySym, cancel),
 		})

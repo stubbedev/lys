@@ -289,6 +289,7 @@ func openNetPromptSurface(ctx ModuleContext, agent secretAgent, req secrets.Requ
 		Layer:          app.LayerOverlay,
 		Keyboard:       app.KeyboardExclusive,
 		Namespace:      layers.NetworkPrompt.Name(),
+		Title:          layers.NetworkPrompt.Title(),
 		Root:           root,
 		OwnMotion:      true,
 		BackgroundBlur: ctx.Config.Styling.SurfaceOpacity(ctx.Config.Bar.DropdownOpacity) < 100,

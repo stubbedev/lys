@@ -113,6 +113,7 @@ func (t *Thumbnail) Show(s Shot, out *app.Output, cfg config.ScreenshotConfig) e
 		Margin:    margins(anchor),
 		Keyboard:  app.KeyboardOnDemand,
 		Namespace: layers.ScreenshotThumbnail.Name(),
+		Title:     layers.ScreenshotThumbnail.Title(),
 		Root:      f.view,
 		OnKey: keys.OnKey(t.d.KeySym, func(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
 			switch {

@@ -1,3 +1,4 @@
+lock-screen = Vergrendelscherm
 lock-incorrect = Onjuist wachtwoord
 lock-failed-attempts = { $count ->
     [one] Onjuist wachtwoord — { $count } mislukte poging

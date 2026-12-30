@@ -1,3 +1,4 @@
+lock-screen = Schermata di blocco
 lock-incorrect = Password errata
 lock-failed-attempts = { $count ->
     [one] Password errata: { $count } tentativo fallito

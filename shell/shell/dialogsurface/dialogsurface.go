@@ -58,14 +58,14 @@ func (s Surface) String() string {
 type Spec struct {
 	// Caller is the request: its parent window and modality.
 	Caller portaldialogs.Caller
-	// Title names the dialog's window.
+	// Title names the dialog, on either surface.
 	Title string
 	// Root builds the dialog's tree for the surface it shows on. It
 	// runs again, for the overlay, when a window dialog moves there.
 	Root func(Surface) widget.Widget
-	// Layer is the dialog as an overlay, its Root left nil: Root fills
-	// it. A window dialog takes its input hooks other than OnResize,
-	// and its Namespace as its app id.
+	// Layer is the dialog as an overlay, its Root and its Title left
+	// empty: Root and Title fill them. A window dialog takes its input
+	// hooks other than OnResize, and its Namespace as its app id.
 	Layer app.LayerConfig
 	// Window sizes the dialog as a window.
 	Window WindowSize
@@ -106,6 +106,7 @@ func ParentHandle(parentWindow string) (string, bool) {
 // for the overlay.
 func (s Spec) LayerConfig() app.LayerConfig {
 	cfg := s.Layer
+	cfg.Title = s.Title
 	cfg.Root = s.Root(OnOverlay)
 	return cfg
 }

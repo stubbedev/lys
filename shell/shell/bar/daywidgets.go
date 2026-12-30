@@ -208,6 +208,7 @@ func (h *dayWidgetsHost) open(output *app.Output, cfg config.WallpaperWidgetsCon
 		Margin:         place.margin,
 		Keyboard:       app.KeyboardNone,
 		Namespace:      layers.WallpaperWidgets.On(output.Name),
+		Title:          layers.WallpaperWidgets.Title(),
 		Root:           w.root,
 		BackgroundBlur: place.blurred,
 		OnResize: func(width, height int) {

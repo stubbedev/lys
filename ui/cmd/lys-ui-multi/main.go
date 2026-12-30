@@ -89,6 +89,7 @@ func newBarConfig(tf *render.Typeface, out *app.Output, spawn func()) app.LayerC
 		Height:        28,
 		ExclusiveZone: 28,
 		Namespace:     "lys-ui-multi-bar",
+		Title:         "lys-ui-multi-bar",
 		Root:          row,
 		Background:    widget.Current().Surface,
 	}

@@ -198,6 +198,7 @@ func SurfaceOn(out *app.Output, surface layers.Surface, root widget.Widget, onKe
 		ExclusiveZone: -1,
 		Keyboard:      app.KeyboardExclusive,
 		Namespace:     surface.Name(),
+		Title:         surface.Title(),
 		Root:          root,
 		OwnMotion:     true,
 		OnKey:         onKey,

@@ -111,6 +111,7 @@ func run() error {
 		ExclusiveZone: barHeight,
 		Keyboard:      app.KeyboardNone,
 		Namespace:     "lys-ui-bar",
+		Title:         "lys-ui-bar",
 		Background:    bgColor,
 		OnResize:      func(w, h int) { log.Printf("lys-ui-bar: mapped at %dx%d", w, h) },
 	}, b)

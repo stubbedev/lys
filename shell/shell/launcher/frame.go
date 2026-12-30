@@ -77,6 +77,7 @@ func (f *panelFrame) layer(output *app.Output, translucent bool, in panelInput) 
 		ExclusiveZone:  -1,
 		Keyboard:       app.KeyboardExclusive,
 		Namespace:      layers.Launcher.Name(),
+		Title:          layers.Launcher.Title(),
 		Root:           f.root,
 		Output:         output,
 		OwnMotion:      true,

@@ -825,6 +825,7 @@ func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 		Anchor:         layering.ScreenAnchors(cfg.PopupPosition),
 		Margin:         popupMargins(cfg, scale),
 		Namespace:      layers.NotificationPopup.Name(),
+		Title:          layers.NotificationPopup.Title(),
 		Keyboard:       app.KeyboardOnDemand,
 		Root:           p.host,
 		BackgroundBlur: p.cfg.Styling.Translucent(),

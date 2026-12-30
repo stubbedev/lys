@@ -8458,6 +8458,9 @@
     ]
   },
   "desktop/shell/layers": {
+    "imports": [
+      "desktop/i18n/shelllocale"
+    ],
     "external": [
       "regexp"
     ],
@@ -17278,13 +17281,16 @@
       "syscall"
     ],
     "testImports": [
+      "desktop/i18n/shelllocale",
       "desktop/swaytest",
       "lib/logind",
       "lib/logind/logindtest",
       "lib/testhome",
+      "lib/vinput/vinputtest",
       "lib/waittest",
       "lib/wldisplay",
-      "lib/xcursor"
+      "lib/xcursor",
+      "ui/atspitest"
     ],
     "testExternal": [
       "bufio",
@@ -17645,6 +17651,7 @@
       "desktop/resources",
       "desktop/resources/symbolic",
       "desktop/shell/apptheme",
+      "desktop/shell/layers",
       "desktop/shell/lockview",
       "desktop/shell/reveal",
       "desktop/shell/widgets",

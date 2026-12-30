@@ -1,3 +1,4 @@
+lock-screen = Écran de verrouillage
 lock-incorrect = Mot de passe incorrect
 lock-failed-attempts = { $count ->
     [one] Mot de passe incorrect — { $count } tentative échouée

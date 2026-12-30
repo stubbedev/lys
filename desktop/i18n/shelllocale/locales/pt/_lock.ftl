@@ -1,3 +1,4 @@
+lock-screen = Ecrã de bloqueio
 lock-incorrect = Palavra-passe incorreta
 lock-failed-attempts = { $count ->
     [one] Palavra-passe incorreta — { $count } tentativa falhada

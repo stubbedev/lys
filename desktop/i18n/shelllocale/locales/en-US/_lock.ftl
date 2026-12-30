@@ -1,3 +1,4 @@
+lock-screen = Lock screen
 lock-incorrect = Incorrect password
 lock-failed-attempts = { $count ->
     [one] Incorrect password — { $count } failed attempt

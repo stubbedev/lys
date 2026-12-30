@@ -1131,6 +1131,7 @@ func barConfigFor(ctx ModuleContext, layout config.BarLayout, output *app.Output
 		Layer:     layering.For(ctx.Config.General, ctx.Config.Bar.Layer),
 		Exclusive: barExclusive(ctx.Config.Bar, layout),
 		Namespace: layers.Bar.On(output.Name),
+		Title:     layers.Bar.Title(),
 	}
 }
 

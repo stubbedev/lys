@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/greeterlocale"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -709,6 +710,7 @@ func (s *screen) coverOn(out *app.Output, font render.Font, sheet *widget.Styles
 		Anchor:     app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
 		Keyboard:   app.KeyboardNone,
 		Namespace:  "lys-greeter-cover",
+		Title:      layers.Wallpaper.Title(),
 		Background: render.RGB(0, 0, 0),
 		OwnMotion:  true,
 		Root:       s.cover(font, sheet),

@@ -58,6 +58,7 @@ func run(mode string, level float64, timeout time.Duration) error {
 		Height:     48,
 		Keyboard:   app.KeyboardOnDemand,
 		Namespace:  "lys-ui-osd",
+		Title:      "lys-ui-osd",
 		Root:       body,
 		Background: render.RGBA(0x1E, 0x1E, 0x2E, 235),
 	})

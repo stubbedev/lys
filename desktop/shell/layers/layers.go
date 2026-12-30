@@ -2,7 +2,11 @@
 // compositor's layer rules match them by namespace.
 package layers
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+)
 
 // Surface is a layer surface lys-shell maps under one namespace.
 type Surface string
@@ -17,6 +21,8 @@ type Kind interface {
 	Name() string
 	// Pattern is the regular expression matching every namespace of it.
 	Pattern() string
+	// Title is what the user calls the surface, in the desktop's language.
+	Title() string
 }
 
 // The surfaces lys-shell maps.
@@ -50,11 +56,21 @@ var All = []Kind{
 // Name is the surface's namespace.
 func (s Surface) Name() string { return string(s) }
 
+// Title is what the user calls the surface.
+func (s Surface) Title() string { return titled(s) }
+
 // Pattern matches the surface's namespace exactly.
 func (s Surface) Pattern() string { return "^" + regexp.QuoteMeta(string(s)) + "$" }
 
 // Name is the namespaces' prefix.
 func (s OutputSurface) Name() string { return string(s) }
+
+// Title is what the user calls the surface, on whichever output.
+func (s OutputSurface) Title() string { return titled(s) }
+
+func titled(k Kind) string { return shelllocale.T(titleKey(k)) }
+
+func titleKey(k Kind) string { return "surface-" + k.Name() }
 
 // On is the namespace of the surface on the output named output.
 func (s OutputSurface) On(output string) string { return string(s) + "-" + output }

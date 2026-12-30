@@ -225,6 +225,7 @@ func (o *Osd) open(output *app.Output) bool {
 		Margin:         p.margin,
 		Keyboard:       app.KeyboardNone,
 		Namespace:      layers.OSD.Name(),
+		Title:          layers.OSD.Title(),
 		Root:           f.view.Root(),
 		BackgroundBlur: o.cfg.Styling.Translucent(),
 	})

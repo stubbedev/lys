@@ -1,3 +1,4 @@
+lock-screen = Sperrbildschirm
 lock-incorrect = Falsches Passwort
 lock-failed-attempts = { $count ->
     [one] Falsches Passwort – { $count } Fehlversuch

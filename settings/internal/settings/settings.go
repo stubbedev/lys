@@ -390,6 +390,7 @@ func (o outputOverlays) open(name string, content widget.Widget, at overlayPlace
 	o.theme.Attach(root)
 	layer, err := o.app.NewLayer(app.LayerConfig{
 		Output: o.outputs[i], Layer: app.LayerOverlay, Namespace: "lys-settings-displays",
+		Title:  locale.T().Get("settings-nav-displays"),
 		Anchor: anchor, Margin: margins, Keyboard: keys, Root: root, Background: o.theme.RenderPalette().Surface,
 	})
 	if err != nil {

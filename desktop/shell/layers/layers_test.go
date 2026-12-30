@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestEverySurfaceHasATitleOfItsOwn(t *testing.T) {
+	seen := map[string]Kind{}
+	for _, k := range All {
+		title := k.Title()
+		if title == titleKey(k) {
+			t.Errorf("%s has no title", k.Name())
+		}
+		if other, taken := seen[title]; taken {
+			t.Errorf("%s and %s are both called %q", k.Name(), other.Name(), title)
+		}
+		seen[title] = k
+	}
+}
+
 func TestEachSurfacesPatternMatchesItsOwnNamespacesAlone(t *testing.T) {
 	namespaces := map[Kind][]string{}
 	for _, k := range All {

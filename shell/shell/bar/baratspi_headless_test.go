@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/ui/atspitest"
@@ -88,7 +89,7 @@ func readEveryModuleOverAtSpi(t *testing.T, loc string) {
 	shown := map[config.BarModule]bool{}
 	var clock *barButton
 	expected := func() (exact map[string]int, titled []string) {
-		exact = map[string]int{}
+		exact = map[string]int{layers.Bar.Title(): 1}
 		doOn(h.app, func() {
 			for i, m := range built {
 				if len(items[i].(*widget.Box).Children()) == 0 {

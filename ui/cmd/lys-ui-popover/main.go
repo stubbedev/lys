@@ -74,6 +74,7 @@ func run() error {
 		Width:      democlient.PopoverWidth,
 		Height:     democlient.PopoverHeight,
 		Namespace:  "lys-ui-popover",
+		Title:      "lys-ui-popover",
 		Root:       root,
 		Background: t.Bg,
 		OnClosed:   func() { app.Trace("demo", "closed") },

@@ -117,6 +117,7 @@ func run() error {
 		ExclusiveZone: panelWidth,
 		Keyboard:      app.KeyboardOnDemand,
 		Namespace:     "lys-ui-panel",
+		Title:         "lys-ui-panel",
 		Background:    bgColor,
 		OnResize:      func(w, h int) { log.Printf("lys-ui-panel: mapped at %dx%d", w, h) },
 	}, p); err != nil {

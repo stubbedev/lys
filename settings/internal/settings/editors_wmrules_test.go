@@ -144,7 +144,7 @@ func TestFurtherConditionsShowWhenARuleHasOne(t *testing.T) {
 func TestALayerRuleNamesTheShellSurfaceItAppliesTo(t *testing.T) {
 	k := lysWMKit(t, "layer_rules:\n  - {namespace: '^lys-shell-bar-', blur: true}\n  - {namespace: '^my-panel$'}\n")
 	c := cardListFor(t, k, k.wm, wmRules(layerRules))
-	if got, want := c.cards[0].title.Text(), locale.T().Get("wm-layer-lys-shell-bar"); got != want {
+	if got, want := c.cards[0].title.Text(), layers.Bar.Title(); got != want {
 		t.Errorf("a rule over the bar is titled %q, want %q", got, want)
 	}
 	if got := c.cards[1].title.Text(); got != "^my-panel$" {
@@ -156,11 +156,6 @@ func TestALayerRuleNamesTheShellSurfaceItAppliesTo(t *testing.T) {
 	choices := layerChoices()
 	if len(choices) != len(layers.All) || choices[0].value != layers.Bar.Pattern() {
 		t.Fatalf("the surfaces offered are %v", choices)
-	}
-	for _, ch := range choices {
-		if strings.HasPrefix(ch.label, "wm-layer-") {
-			t.Errorf("the surface %s has no name", ch.value)
-		}
 	}
 	_, effects := openRule(t, c, 1)
 	if slices.ContainsFunc(effects.offered(), func(ch choice) bool { return ch.value == namespaceKey }) {

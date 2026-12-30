@@ -648,6 +648,7 @@ func (h *dockHost) open(output *app.Output, cfg config.DockConfig) (surfaceLayer
 		Anchor:    dockSideOf(cfg.Edge).anchor,
 		Keyboard:  app.KeyboardNone,
 		Namespace: layers.Dock.On(output.Name),
+		Title:     layers.Dock.Title(),
 		Root:      w.root,
 		OnResize:  func(int, int) { w.reserve() },
 	})

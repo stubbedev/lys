@@ -131,14 +131,11 @@ var layerRules = ruleKind{
 	title: func(item map[string]any, number int, _ installedApps) string {
 		pattern := valueText(item[namespaceKey])
 		if s, ok := layerOfPattern(pattern); ok {
-			return layerLabel(s)
+			return s.Title()
 		}
 		return wmCardTitle(item, number, []string{namespaceKey}, nil)
 	},
 }
-
-// layerLabel names a surface lys-shell maps.
-func layerLabel(s layers.Kind) string { return locale.T().Get("wm-layer-" + s.Name()) }
 
 func layerOfPattern(pattern string) (layers.Kind, bool) {
 	i := slices.IndexFunc(layers.All, func(s layers.Kind) bool { return s.Pattern() == pattern })
@@ -153,7 +150,7 @@ func layerOfPattern(pattern string) (layers.Kind, bool) {
 func layerChoices() []choice {
 	out := make([]choice, len(layers.All))
 	for i, s := range layers.All {
-		out[i] = choice{value: s.Pattern(), label: layerLabel(s)}
+		out[i] = choice{value: s.Pattern(), label: s.Title()}
 	}
 	return out
 }

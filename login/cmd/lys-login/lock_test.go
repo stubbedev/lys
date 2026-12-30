@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -13,13 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/ui/atspitest"
 )
 
 // TestMain lets the test binary be lys-login: the tests re-exec it with
@@ -171,6 +175,48 @@ func TestLockReportsTheLockHoldsTheSessionAndExitsOnUnlock(t *testing.T) {
 
 	defer unlockUntil(t, fake)()
 	if code := first.exit(t); code != 0 {
+		t.Errorf("after logind's Unlock = exit %d, want 0", code)
+	}
+}
+
+// A screen reader is told that it is in the lock screen, by name: it leaves out
+// the focus in a window that does not say that it is active.
+func TestAScreenReaderIsInTheLockScreen(t *testing.T) {
+	swaytest.Start(t)
+	core := atspitest.Start(t)
+	core.Enable(t)
+	fake := logindtest.StartUnit(t, logindtest.Config{Display: displaySession})
+	seat, err := vinputtest.Dial(os.Getenv(wldisplay.Env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(seat.Close)
+	p := startLock(t)
+	p.lockedLine(t)
+	var read []string
+	waittest.UntilShowingSlow(t, func() bool {
+		app, there, err := core.ApplicationOf(t.Context(), p.cmd.Process.Pid)
+		if err != nil || !there {
+			return false
+		}
+		frames, err := app.Children()
+		if err != nil {
+			return false
+		}
+		read = nil
+		for _, frame := range frames {
+			role, roleErr := frame.Role()
+			name, nameErr := frame.Name()
+			active, stateErr := frame.Active()
+			if errors.Join(roleErr, nameErr, stateErr) != nil {
+				return false
+			}
+			read = append(read, fmt.Sprintf("%s %q active %t", role, name, active))
+		}
+		return slices.Equal(read, []string{fmt.Sprintf("frame %q active true", shelllocale.T("lock-screen"))})
+	}, "the lock screen to be the active frame", func() string { return fmt.Sprintf("a screen reader finds %q", read) })
+	defer unlockUntil(t, fake)()
+	if code := p.exit(t); code != 0 {
 		t.Errorf("after logind's Unlock = exit %d, want 0", code)
 	}
 }

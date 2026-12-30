@@ -178,6 +178,7 @@ func (m *Menu) open(cfg *config.Config, shown []Action, focus int) {
 		ExclusiveZone:  -1,
 		Keyboard:       app.KeyboardExclusive,
 		Namespace:      layers.PowerMenu.Name(),
+		Title:          layers.PowerMenu.Title(),
 		Root:           root,
 		BackgroundBlur: cfg.Styling.Translucent(),
 		KeyCapture: func(a app.Accel) bool {

@@ -1,3 +1,4 @@
+lock-screen = Pantalla de bloqueo
 lock-incorrect = Contraseña incorrecta
 lock-failed-attempts = { $count ->
     [one] Contraseña incorrecta — { $count } intento fallido
