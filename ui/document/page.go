@@ -526,10 +526,21 @@ func (p *page) end() int {
 	if p.width >= 0 {
 		p.layOutEnd(view + overscan(view))
 	}
-	p.measured = p.heights.total()
-	p.InvalidateLayout()
+	p.extend()
 	p.pending, p.toEnd = max(0, p.measured-view), true
 	return p.pending
+}
+
+// extend has the next frame arrange the page, whose height table changed. One
+// as tall as it was owes no more pixels than the rows laid out anew.
+func (p *page) extend() {
+	total := p.heights.total()
+	if total == p.measured {
+		widget.Rearrange(p)
+		return
+	}
+	p.measured = total
+	p.InvalidateLayout()
 }
 
 // overscan is how far past the view rows are laid out.

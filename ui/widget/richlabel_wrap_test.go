@@ -264,3 +264,24 @@ func TestALineBreakStartsARow(t *testing.T) {
 		}
 	}
 }
+
+// A wrapping label's least width is its widest letter's, read without laying
+// a row out for each.
+func TestRichLabelLeastWidthLaysNoRowsOut(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	text := strings.Repeat("the quick brown fox jumps ", 20)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, text, 0)
+	l.SetWrap(true)
+	want := 0.0
+	rows, _ := l.wrapSpans(1)
+	for _, row := range rows {
+		line, _, _ := l.shapeOne(row)
+		want = max(want, line.advance)
+	}
+	if got := l.widestCluster(); got != want {
+		t.Errorf("the least width is %v, want that of the widest of the %d rows, %v", got, len(rows), want)
+	}
+	if got := testbuild.AllocsPerRun(20, func() { l.measureText(Row, Unknown) }); got > 4 {
+		t.Errorf("the least width of %d letters takes %v allocations, want 4 at most", len(text), got)
+	}
+}

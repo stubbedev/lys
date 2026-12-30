@@ -7,12 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -328,15 +326,10 @@ func (v *conversation) lay() {
 
 func (v *conversation) follow(ctx context.Context, held *heldView) {
 	v.root.SetVisible(true)
-	when := func(at time.Time) string {
-		if at.IsZero() {
-			return ""
-		}
-		return shelllocale.Desktop().Recent(at.In(v.c.cfg.Zone), v.c.cfg.now())
-	}
+	made := lines{opens: held.opens, now: v.c.cfg.now}
 	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (desk.Seen, []transcript.Item) {
 		now := held.Now()
-		return now, items(&now, held.opens, when)
+		return now, made.items(&now)
 	}, held.Watch, func(now desk.Seen) {
 		if now.Deleted {
 			v.c.close(now.Session.ID)

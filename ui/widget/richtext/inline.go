@@ -43,6 +43,9 @@ func tagMark(name string) Marks {
 type piece struct {
 	text  string
 	style Style
+	// end is where text ends in what is read, 0 for one that is not as it
+	// stands there.
+	end int
 	// delim is the delimiter a run of n is of, whole of them as written.
 	delim            byte
 	n, whole         int
@@ -69,29 +72,79 @@ type inlineReader struct {
 // readInline is Markdown text as runs. Newlines in it are spaces, or line
 // breaks where two spaces or a backslash come before.
 func readInline(src string) []Span {
-	r := inlineReader{src: src}
+	var room [inlineRoom]piece
+	r := inlineReader{src: src, pieces: room[:0]}
 	for r.at < len(src) {
 		r.step()
 	}
 	r.emphasis(0)
-	var out []Span
+	n := 0
 	for _, p := range r.pieces {
 		if p.delim != 0 {
-			p.text = strings.Repeat(string(p.delim), p.n)
+			p.text, p.end = src[p.end-p.whole:p.end-p.whole+p.n], p.end-p.whole+p.n
 		}
-		out = joined(out, Span{Text: p.text, Style: p.style})
+		switch {
+		case p.text == "":
+		case n > 0 && r.pieces[n-1].style == p.style:
+			last := &r.pieces[n-1]
+			last.text, last.end = r.joined(*last, p)
+		default:
+			r.pieces[n] = p
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	out := make([]Span, n)
+	for i, p := range r.pieces[:n] {
+		out[i] = Span{Text: p.text, Style: p.style}
 	}
 	return out
 }
 
+// inlineRoom is how many pieces of a block are read before there has
+// to be room made for more.
+const inlineRoom = 16
+
 func (r *inlineReader) text(s string) {
-	if n := len(r.pieces); n > 0 {
-		if last := &r.pieces[n-1]; last.delim == 0 && last.tag == "" && !last.bracket && last.style == (Style{}) {
-			last.text += s
-			return
-		}
+	if last := r.plain(); last != nil {
+		last.text += s
+		last.end = 0
+		return
 	}
 	r.pieces = append(r.pieces, piece{text: s})
+}
+
+// verbatim reads the next n bytes as the text they are.
+func (r *inlineReader) verbatim(n int) {
+	from := r.at
+	r.at += n
+	read := piece{text: r.src[from:r.at], end: r.at}
+	if last := r.plain(); last != nil {
+		last.text, last.end = r.joined(*last, read)
+		return
+	}
+	r.pieces = append(r.pieces, read)
+}
+
+// joined is the text of p with that of next after it, and where it ends in
+// what is read: no copy where the two stand there as one.
+func (r *inlineReader) joined(p, next piece) (string, int) {
+	if start := next.end - len(next.text); next.end > 0 && p.end == start && start > 0 {
+		return r.src[start-len(p.text) : next.end], next.end
+	}
+	return p.text + next.text, 0
+}
+
+// plain is the last piece where it is text without a style, nil for another.
+func (r *inlineReader) plain() *piece {
+	if n := len(r.pieces); n > 0 {
+		if last := &r.pieces[n-1]; last.delim == 0 && last.tag == "" && !last.bracket && last.style == (Style{}) {
+			return last
+		}
+	}
+	return nil
 }
 
 // special are the bytes that may start something other than text.
@@ -151,8 +204,7 @@ func (r *inlineReader) step() {
 	if n == 0 {
 		n = len(rest)
 	}
-	r.text(rest[:n])
-	r.at += n
+	r.verbatim(n)
 }
 
 func punctuation(c byte) bool {
@@ -221,8 +273,7 @@ func (r *inlineReader) codeSpan(rest string) {
 		}
 		r.noFence[n] = true
 	}
-	r.text(rest[:n])
-	r.at += n
+	r.verbatim(n)
 }
 
 // delimiters reads a run of the delimiters of emphasis or strikethrough,
@@ -237,7 +288,7 @@ func (r *inlineReader) delimiters(rest string) {
 	start, end := r.at == 0, len(rest) == n
 	left := !space(after, end) && (!mark(after, end) || space(before, start) || mark(before, start))
 	right := !space(before, start) && (!mark(before, start) || space(after, end) || mark(after, end))
-	p := piece{delim: c, n: n, whole: n, opens: left, closes: right}
+	p := piece{delim: c, end: r.at + n, n: n, whole: n, opens: left, closes: right}
 	switch c {
 	case '_':
 		p.opens = left && (!right || mark(before, start))

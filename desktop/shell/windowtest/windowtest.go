@@ -67,6 +67,8 @@ type Host struct {
 	drained chan struct{}
 	started atomic.Int64
 	running atomic.Int64
+	// spawned is how much was to run beside the loop so far.
+	spawned atomic.Int64
 	work    sync.WaitGroup
 }
 
@@ -111,6 +113,7 @@ func (h *Host) enqueue(fn func()) {
 func (h *Host) Spawn(fn func()) {
 	h.started.Add(1)
 	h.running.Add(1)
+	h.spawned.Add(1)
 	h.work.Go(func() {
 		defer h.running.Add(-1)
 		fn()

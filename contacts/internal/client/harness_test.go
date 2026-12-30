@@ -60,8 +60,17 @@ type served struct {
 }
 
 func (s *served) AllPeople(ctx context.Context, f contactsapi.Filter) ([]contactsapi.Summary, error) {
-	page, err := s.People(ctx, f, contactsapi.Cursor{}, contactsapi.MaxPeople)
-	return page.People, errors.Join(err, s.unread)
+	var out []contactsapi.Summary
+	for at := (contactsapi.Cursor{}); ; {
+		page, err := s.People(ctx, f, at, contactsapi.MaxPeople)
+		if err := errors.Join(err, s.unread); err != nil {
+			return nil, err
+		}
+		out = append(out, page.People...)
+		if at = page.Next; at == (contactsapi.Cursor{}) {
+			return out, nil
+		}
+	}
 }
 
 func (s *served) Find(ctx context.Context, words string, limit uint32) (contactsapi.Found, error) {

@@ -300,7 +300,8 @@ func mustHighContrast(t *testing.T) *colors.Palette {
 // reaches keeping one value per longhand a var-free declaration sets
 // (3.42 MB, 3.14 MB and 6.86 MB with a whole Values per declaration),
 // the token slice reserved once rather than grown (3.05 MB, 1.74 MB and
-// 5.08 MB when it grew).
+// 5.08 MB when it grew) and lexing a rule at a time (2.77 MB and 4.40 MB for
+// the first and the last with the tokens of the whole sheet at once).
 func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	cfg := config.Defaults()
@@ -316,9 +317,9 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		mallocs, bytes uint64
 		run            func()
 	}{
-		{"parsing the static stylesheet", 440, 2_950_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
-		{"preparing lys-ui's theme layer", 505, 1_550_000, func() { widget.PrepareTheme(theme) }},
-		{"compiling the bundle", 1130, 4_770_000, func() { compiler.Compile(cfg) }},
+		{"parsing the static stylesheet", 440, 1_700_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
+		{"preparing lys-ui's theme layer", 505, 1_050_000, func() { widget.PrepareTheme(theme) }},
+		{"compiling the bundle", 1130, 3_010_000, func() { compiler.Compile(cfg) }},
 	} {
 		got := testbuild.Allocated(c.run)
 		if got.Mallocs > c.mallocs {

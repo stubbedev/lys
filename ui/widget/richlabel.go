@@ -345,6 +345,9 @@ func (l *RichLabel) retext() {
 
 // spansText is the spans' joined text and its rune count.
 func spansText(spans []MarkupRun) (string, int) {
+	if len(spans) == 1 {
+		return spans[0].Text, utf8.RuneCountInString(spans[0].Text)
+	}
 	var sb strings.Builder
 	for _, r := range spans {
 		sb.WriteString(r.Text)
@@ -374,7 +377,6 @@ func (l *RichLabel) shapeOne(spans []MarkupRun) (*richLine, float64, float64) {
 	for i, r := range spans {
 		spanStart[i+1] = spanStart[i] + utf8.RuneCountInString(r.Text)
 	}
-	rs := []rune(line)
 	asc, desc, adv := 0.0, 0.0, 0.0
 	for _, br := range text.BidiRuns(line, l.dir) {
 		dir := DirectionLTR
@@ -392,7 +394,10 @@ func (l *RichLabel) shapeOne(spans []MarkupRun) (*richLine, float64, float64) {
 			}
 			face := l.faceFor(spans[k].Style)
 			px := l.runPx(spans[k].Style)
-			piece := string(rs[lo:hi])
+			piece := spans[k].Text
+			if at := spanStart[k]; lo > at || hi < spanStart[k+1] {
+				piece = string([]rune(piece)[lo-at : hi-at])
+			}
 			settleFaces(face, piece)
 			sh := face.ShapeDir(piece, px, dir)
 			l.noteShaped(sh)
@@ -815,18 +820,27 @@ func (l *RichLabel) measureText(axis Axis, forSize int) Sizes {
 		ell := l.faceFor(TextStyle{}).Shape(render.Ellipsis, l.shapedPx).Advance()
 		req.Min = min(int(math.Ceil(ell)), req.Nat)
 	case l.wrap && l.text != "":
-		widest := 0.0
-		rows, _ := l.wrapSpans(1)
-		for _, tok := range rows {
-			line, _, _ := l.shapeOne(tok)
-			widest = math.Max(widest, line.advance)
-		}
-		req.Min = min(int(math.Ceil(widest)), req.Nat)
+		req.Min = min(int(math.Ceil(l.widestCluster())), req.Nat)
 	}
 	if c := l.widthCap(); c > 0 && req.Min < req.Nat {
 		req.Nat = max(min(req.Nat, c), req.Min)
 	}
 	return req
+}
+
+// widestCluster is how wide the widest row is where every grapheme cluster
+// has one of its own: the least a wrapping text can be laid out in.
+func (l *RichLabel) widestCluster() float64 {
+	widest := 0.0
+	for _, span := range l.runs {
+		face, px, extra := l.faceFor(span.Style), l.runPx(span.Style), chipExtra(span.Style)
+		for cluster := range text.Clusters(span.Text) {
+			if cluster = strings.TrimRight(cluster, rowEndRunes); cluster != "" {
+				widest = math.Max(widest, face.Shape(cluster, px).Advance()+extra)
+			}
+		}
+	}
+	return widest
 }
 
 // lineBox is a row's height and its baseline's depth below the row's

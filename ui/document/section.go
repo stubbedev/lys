@@ -167,11 +167,16 @@ func (p *page) hugWidth(s *Section) int {
 		}
 		widest = max(widest, w+p.m.left(r))
 	}
+	p.hugged(s, widest)
+	return widest
+}
+
+// hugged holds w as the width of the hugging section s.
+func (p *page) hugged(s *Section, w int) {
 	if p.hugs == nil {
 		p.hugs = map[*Section]int{}
 	}
-	p.hugs[s] = widest
-	return widest
+	p.hugs[s] = w
 }
 
 // insetProbe is a plate of a kind of section, whose padding is read from

@@ -279,7 +279,7 @@ func (d *Desk) scrolled(text widget.Widget) widget.Widget {
 
 // lay puts a note that holds text on the desk.
 func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
-	of := digest.Of(text)
+	of := digest.NameOf(text)
 	front, body := digest.Apart(string(text))
 	n := &Note{desk: d, id: id, place: place, saved: text, front: front, title: Called(of.Title), offered: map[string]struct{}{}}
 	n.Text = NewText(d.cfg.Metrics, d.cfg.Variants)
@@ -580,7 +580,7 @@ func (n *Note) written(text []byte, w notesapi.Written) {
 // retitle takes the title and the icon from text, and tells of it and of another
 // ID.
 func (n *Note) retitle(text []byte, renamed bool) {
-	of := digest.Of(text)
+	of := digest.NameOf(text)
 	title := Called(of.Title)
 	if of.Icon != n.head.shows {
 		n.showIcon(of.Icon)

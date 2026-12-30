@@ -66,9 +66,6 @@ func (v *View) Outcome(run RunID) (Outcome, bool) {
 func (v *View) Clone() View {
 	c := *v
 	c.Messages = slices.Clone(v.Messages)
-	for i := range c.Messages {
-		c.Messages[i].Parts = slices.Clone(c.Messages[i].Parts)
-	}
 	c.Outcomes = slices.Clone(v.Outcomes)
 	c.Queue = slices.Clone(v.Queue)
 	c.Approvals = slices.Clone(v.Approvals)
@@ -145,7 +142,9 @@ func (v *View) apply(what What) error {
 	return nil
 }
 
-// change looks from the end, where the messages that change are.
+// change looks from the end, where the messages that change are. do gives the
+// message other parts and never sets one of those it has, which copies of the
+// view hold too.
 func (v *View) change(id MessageID, do func(*Message) error) error {
 	for i := range slices.Backward(v.Messages) {
 		if v.Messages[i].ID == id {
@@ -162,9 +161,9 @@ func (v *View) setPart(w PartSet) error {
 	return v.change(w.Message, func(m *Message) error {
 		switch {
 		case w.Index >= 0 && w.Index < len(m.Parts):
-			m.Parts[w.Index] = w.Part
+			m.Parts = m.Parts.with(w.Index, w.Part)
 		case w.Index == len(m.Parts):
-			m.Parts = append(m.Parts, w.Part)
+			m.Parts = append(slices.Clip(m.Parts), w.Part)
 		default:
 			return fmt.Errorf("part %d of a message with %d", w.Index, len(m.Parts))
 		}
@@ -180,8 +179,21 @@ func (m *Message) grow(w PartGrown) error {
 	if err != nil {
 		return err
 	}
-	m.Parts[w.Index] = grown
+	m.Parts = m.Parts.with(w.Index, grown)
 	return nil
+}
+
+// with is ps with p at i.
+func (ps Parts) with(i int, p Part) Parts {
+	out := slices.Clone(ps)
+	out[i] = p
+	return out
+}
+
+// Stands reports whether m is as was, the same message in an earlier copy of
+// its view.
+func (m Message) Stands(was Message) bool {
+	return m.ID == was.ID && m.Finish == was.Finish && len(m.Parts) == len(was.Parts) && (len(m.Parts) == 0 || &m.Parts[0] == &was.Parts[0])
 }
 
 func (v *View) output(w ToolOutput) {
