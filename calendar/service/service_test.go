@@ -1127,6 +1127,41 @@ func TestWordsThatAreAddedRemindAsUsual(t *testing.T) {
 	})
 }
 
+func TestWhatEachTurnFindsIsInItsOwnOrder(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		for i, name := range []string{"Gartenplanung", "planung", "planung zwei"} {
+			w.add(w.event(name, 10-i, 9))
+		}
+		done := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "planung lesen"}, calendarapi.RemindAsGiven))
+		check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "Reiseplanung"}, calendarapi.RemindAsGiven))
+		check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "planung schreiben"}, calendarapi.RemindAsGiven))
+		if _, err := w.SetDone(ctx, []calendarapi.Key{done.Key}, true); err != nil {
+			t.Fatal(err)
+		}
+		for words, instead := range map[string]string{"planung": "", "plannug": "planung", "zebra": ""} {
+			found := check[calendarapi.Found](t)(w.Find(ctx, words, 9))
+			var got []string
+			for _, o := range found.Events {
+				got = append(got, o.Summary)
+			}
+			for _, task := range found.Todos {
+				got = append(got, task.Todo.Summary)
+			}
+			want := []string{"planung zwei", "planung", "Gartenplanung", "planung schreiben", "planung lesen", "Reiseplanung"}
+			switch words {
+			case "plannug":
+				want = []string{"planung zwei", "planung", "planung schreiben", "planung lesen"}
+			case "zebra":
+				want = nil
+			}
+			if !slices.Equal(got, want) || found.Instead != instead {
+				t.Errorf("%q finds %q with %q instead, want %q with %q", words, got, found.Instead, want, instead)
+			}
+		}
+	})
+}
+
 func TestWhatIsNextAndFound(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()

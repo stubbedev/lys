@@ -86,8 +86,12 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"Next":        func() error { _, found, err := c.Next(ctx, from); return errors.Join(err, mustBe(found)) },
 		"ByUID":       func() error { return holds(c.ByUID(ctx, details[0].UID)) },
 		"Search":      func() error { return holds(c.Search(ctx, "pla", 5)) },
-		"QuickEvent":  func() error { _, err := c.QuickEvent(ctx, "", "tea at 15:00", "en"); return err },
-		"QuickTodo":   func() error { _, err := c.QuickTodo(ctx, calendarapi.Place{}, "tea", "en"); return err },
+		"Find": func() error {
+			found, err := c.Find(ctx, "xplan", 5)
+			return holds(found.Events, errors.Join(err, mustBe(found.Instead != "")))
+		},
+		"QuickEvent": func() error { _, err := c.QuickEvent(ctx, "", "tea at 15:00", "en"); return err },
+		"QuickTodo":  func() error { _, err := c.QuickTodo(ctx, calendarapi.Place{}, "tea", "en"); return err },
 		"ChangeEvent": func() error {
 			_, err := c.ChangeEvent(ctx, added.Key, calendarapi.All, was, was, calendarapi.TellGuests)
 			return err

@@ -80,7 +80,7 @@ An event that is imported or moved to such a server is kept from its guests.
 | Methods | |
 | --- | --- |
 | `Calendars`, `AddCalendar`, `SetLook`, `RemoveCalendar`, `SetDefault`, `Sync` | the calendars |
-| `Occurrences`, `Next`, `Details`, `ByUID`, `Search`, `Busy` | reading events, at most 366 days at once |
+| `Occurrences`, `Next`, `Details`, `ByUID`, `Search`, `Find`, `Busy` | reading events, at most 366 days at once |
 | `AddEvent`, `QuickEvent`, `ChangeEvent`, `MoveEntry`, `DeleteEvent` | changing them: one time of a series, that and later ones, or all |
 | `Invitation`, `Receive`, `AnswerMessage`, `Answer`, `Unanswered` | invitations |
 | `OpenTodos`, `DoneTodos`, `TodosWithin`, `Todos`, `SearchTodos`, `AssignedTodos` | reading todos |

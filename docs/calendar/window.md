@@ -15,7 +15,8 @@ Press **?** in the window for its list of keys.
   fingers sideways do the same. The title, or **G**, opens a calendar to pick a day from.
   In a narrow window the week shows three days, and pages by three.
 - **Find something:** **Ctrl+F** searches events and todos by the beginnings of
-  words. `"words in quotes"` stand together and `-word` leaves out. The arrows go through
+  words. `"words in quotes"` stand together and `-word` leaves out. A mistyped
+  word finds the one closest to it, and a line says so. The arrows go through
   what was found, and **Enter** opens it on its day.
 - **Show and hide calendars:** the boxes in the sidebar. **F9** hides the sidebar, and
   **Ctrl+H** the events you declined.

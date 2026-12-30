@@ -134,5 +134,5 @@ func migrations() []sqlitedb.Migration {
 	ALTER TABLE calendars ADD COLUMN teller TEXT NOT NULL DEFAULT '` + string(calendarapi.Asked) + `';`}, {Schema: `
 	ALTER TABLE series ADD COLUMN asks INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE series ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
-	CREATE INDEX series_untold ON series (id) WHERE asks > told;`}, {Schema: textsearch.Reindex("words", "summary", "location", "rest")}}
+	CREATE INDEX series_untold ON series (id) WHERE asks > told;`}, {Schema: textsearch.Reindex("words", "summary", "location", "rest")}, {Schema: textsearch.KeepVocabulary("words")}}
 }

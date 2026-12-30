@@ -16,11 +16,13 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 // Store is the calendars and what they hold.
 type Store struct {
 	db     *sqlitedb.DB
+	words  *textsearch.Vocabulary
 	now    func() time.Time
 	reader atomic.Pointer[digest.Reader]
 }
@@ -36,13 +38,16 @@ func Open(ctx context.Context, path string, reader digest.Reader, now func() tim
 }
 
 func over(db *sqlitedb.DB, reader digest.Reader, now func() time.Time) *Store {
-	s := &Store{db: db, now: now}
+	s := &Store{db: db, words: textsearch.NewVocabulary(db.Read, "words"), now: now}
 	s.reader.Store(&reader)
 	return s
 }
 
 // Close closes the store.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.words.Close()
+	return s.db.Close()
+}
 
 // Reader is who the calendars are read by.
 func (s *Store) Reader() digest.Reader { return *s.reader.Load() }

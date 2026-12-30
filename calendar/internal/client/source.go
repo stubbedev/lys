@@ -56,8 +56,7 @@ type Exchange interface {
 	Import(ctx context.Context, to calendarapi.CalendarID, file []byte) (calendarapi.Imported, error)
 	Export(ctx context.Context, id calendarapi.CalendarID) ([]byte, error)
 	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error)
-	Search(ctx context.Context, words string, limit uint32) ([]calendarapi.Occurrence, error)
-	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
+	Find(ctx context.Context, words string, limit uint32) (calendarapi.Found, error)
 }
 
 // Problems is what the window asks of changes that did not go through.

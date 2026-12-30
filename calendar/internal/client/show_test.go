@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/link"
@@ -158,15 +159,15 @@ func TestEventsAndTodosAreFoundByTheirWords(t *testing.T) {
 	v := hs.finder(t)
 	hs.do(func() { v.input.SetText("re") })
 	hs.run(func() {
-		if len(v.found.events) == 0 || len(v.found.todos) == 0 || v.list.Len() != v.found.len() || v.list.Selected() != 0 {
-			t.Fatalf("found %d and lists %d", v.found.len(), v.list.Len())
+		if len(v.found.Events) == 0 || len(v.found.Todos) == 0 || v.list.Len() != len(v.found.Events)+len(v.found.Todos) || v.list.Selected() != 0 {
+			t.Fatalf("found %+v and lists %d", v.found, v.list.Len())
 		}
 		if v.InterceptKey(v.input, widget.KeyLeft, 0) || !v.InterceptKey(v.input, widget.KeyDown, 0) || v.list.Selected() != 1 {
 			t.Error("the arrows do not go through what was found")
 		}
 		v.InterceptKey(v.input, widget.KeyUp, 0)
 	})
-	want := v.found.events[0]
+	want := v.found.Events[0]
 	hs.do(func() { v.InterceptKey(v.input, widget.KeyEnter, 0) })
 	if e := hs.editing(t); e.was.Key != want.Key || hs.c.day != hs.c.dayOf(want.Start) {
 		t.Errorf("%v is open on %v", e.was.Key, hs.c.day)
@@ -186,12 +187,31 @@ func TestASearchThatFindsNothingOrFailsSaysSo(t *testing.T) {
 	if v.none.Visible() {
 		t.Error("nothing was looked for, and it is said there is none")
 	}
-	f.refuse("Search", errDown)
+	f.refuse("Find", errDown)
 	hs.do(func() { v.input.SetText("demo") })
-	f.refuse("Search", nil)
+	f.refuse("Find", nil)
 	hs.do(hs.said().do)
 	if v.list.Len() == 0 {
 		t.Error("tried again it finds nothing")
+	}
+}
+
+func TestAMistypedSearchSaysWhatItLookedFor(t *testing.T) {
+	f := aWeek(t)
+	f.meant = map[string]string{"dmeo": "demo"}
+	hs := newHarness(t, f).start()
+	hs.do(hs.c.find)
+	v := hs.finder(t)
+	hs.do(func() { v.input.SetText("dmeo") })
+	if line := treetest.Labels(v.instead); v.list.Len() == 0 || !v.instead.Visible() || !slices.Equal(line, []string{shelllocale.InsteadOf("demo")}) {
+		t.Errorf("it lists %d and says %q", v.list.Len(), line)
+	}
+	for _, typed := range []string{"demo", ""} {
+		hs.do(func() { v.input.SetText("dmeo") })
+		hs.do(func() { v.input.SetText(typed) })
+		if v.instead.Visible() {
+			t.Errorf("for %q it says %q", typed, treetest.Labels(v.instead))
+		}
 	}
 }
 

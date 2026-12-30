@@ -147,6 +147,10 @@ func (m methods) Search(words string, limit uint32) ([]calendarapi.Occurrence, *
 	return dbusx.Answer(func(ctx context.Context) ([]calendarapi.Occurrence, error) { return m.s.Search(ctx, words, limit) })
 }
 
+func (m methods) Find(words string, limit uint32) (calendarapi.Found, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) (calendarapi.Found, error) { return m.s.Find(ctx, words, limit) })
+}
+
 func (m methods) AddEvent(to calendarapi.CalendarID, e calendarapi.Event, t calendarapi.Tell) (calendarapi.Changed, *dbus.Error) {
 	return told(calendarapi.All, t, func(ctx context.Context, _ ical.Scope, tell bool) (calendarapi.Changed, error) {
 		return m.s.AddEvent(ctx, to, e, tell)

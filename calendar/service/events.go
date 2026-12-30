@@ -218,6 +218,33 @@ func (s *Service) Search(ctx context.Context, words string, limit uint32) ([]cal
 	if err != nil {
 		return nil, err
 	}
+	return s.byTime(ctx, found)
+}
+
+// Find finds events and todos by their words and goes on as store.Find does:
+// what each turn found is in the order of Search and SearchTodos.
+func (s *Service) Find(ctx context.Context, words string, limit uint32) (calendarapi.Found, error) {
+	turns, instead, err := s.store.Find(ctx, words, checkLimit(limit))
+	if err != nil {
+		return calendarapi.Found{}, err
+	}
+	out := calendarapi.Found{Instead: instead}
+	for _, turn := range turns {
+		events, err := s.byTime(ctx, turn.Events)
+		if err != nil {
+			return calendarapi.Found{}, err
+		}
+		todos, err := s.toBeDoneFirst(ctx, turn.Todos)
+		if err != nil {
+			return calendarapi.Found{}, err
+		}
+		out.Events, out.Todos = append(out.Events, events...), append(out.Todos, todos...)
+	}
+	return out, nil
+}
+
+// byTime are the next times of events, those to come first and then the last.
+func (s *Service) byTime(ctx context.Context, found []store.Entry) ([]calendarapi.Occurrence, error) {
 	now, zone := s.clock.Now(), s.reader().Zone
 	var next, past []timed
 	for _, e := range found {

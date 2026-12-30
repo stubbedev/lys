@@ -221,6 +221,22 @@ func (c Client) Search(ctx context.Context, words string, limit uint32) ([]Occur
 	return ask[[]Occurrence](ctx, c, fmt.Sprintf("search the events for %q", words), "Search", words, limit)
 }
 
+// Found is what Find found.
+type Found struct {
+	Events []Occurrence
+	Todos  []Task
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string
+}
+
+// Find is Search and SearchTodos for what a person types: where they find too
+// little it takes a word that no entry has for a mistyped one, and then for a
+// part of others. Limit is how many of each there are at most.
+func (c Client) Find(ctx context.Context, words string, limit uint32) (Found, error) {
+	return ask[Found](ctx, c, fmt.Sprintf("find events and todos by %q", words), "Find", words, limit)
+}
+
 // AddEvent adds an event to a calendar, "" for the usual one.
 func (c Client) AddEvent(ctx context.Context, to CalendarID, e Event, tell Tell) (Changed, error) {
 	return ask[Changed](ctx, c, "add the event "+e.Summary, "AddEvent", to, e, tell)

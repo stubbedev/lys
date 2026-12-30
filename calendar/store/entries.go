@@ -215,7 +215,42 @@ func (s *Store) Told(ctx context.Context, ids []int64) error {
 // Search are the entries of a kind that words, a textsearch.Query of
 // beginnings, find, the last added first.
 func (s *Store) Search(ctx context.Context, kind Kind, words string, limit int) ([]Entry, error) {
-	return s.entries(ctx, "search the calendars", searchSQL, textsearch.Parse(words, textsearch.EachBegins).Match(), bool(kind), limit)
+	return s.search(ctx, kind, textsearch.Parse(words, textsearch.EachBegins), limit)
+}
+
+func (s *Store) search(ctx context.Context, kind Kind, q textsearch.Query, limit int) ([]Entry, error) {
+	return s.entries(ctx, "search the calendars", searchSQL, q.Match(), bool(kind), limit)
+}
+
+// Turn is what one turn of a textsearch.Search found, the last added first.
+type Turn struct{ Events, Todos []Entry }
+
+// Find is Search for events and todos that goes on where that finds too little,
+// limit of each at most. It tells what was searched for instead of words, ""
+// for nothing else.
+func (s *Store) Find(ctx context.Context, words string, limit int) (turns []Turn, instead string, err error) {
+	look := s.words.Search(words, textsearch.EachBegins)
+	events, todos := 0, 0
+	for {
+		var turn Turn
+		if turn.Events, err = s.search(ctx, Events, look.Query(), limit-events); err != nil {
+			return nil, "", err
+		}
+		if turn.Todos, err = s.search(ctx, Todos, look.Query(), limit-todos); err != nil {
+			return nil, "", err
+		}
+		turns = append(turns, turn)
+		events, todos = events+len(turn.Events), todos+len(turn.Todos)
+		if events == limit && todos == limit {
+			break
+		}
+		if more, err := look.Loosen(ctx, events+todos > 0); err != nil {
+			return nil, "", fmt.Errorf("find events and todos by %q: %w", words, err)
+		} else if !more {
+			break
+		}
+	}
+	return turns, look.Reach().Instead, nil
 }
 
 // ToDo are the todos of a list that are not done, in its order, or of every

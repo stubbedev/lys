@@ -131,7 +131,14 @@ func (s *Service) PartsOf(ctx context.Context, k calendarapi.Key) ([]calendarapi
 // SearchTodos finds todos by their words, those to be done first.
 func (s *Service) SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error) {
 	found, err := s.store.Search(ctx, store.Todos, words, checkLimit(limit))
-	out, err := s.tasks(ctx, found, err)
+	if err != nil {
+		return nil, err
+	}
+	return s.toBeDoneFirst(ctx, found)
+}
+
+func (s *Service) toBeDoneFirst(ctx context.Context, found []store.Entry) ([]calendarapi.Task, error) {
+	out, err := s.tasks(ctx, found, nil)
 	slices.SortStableFunc(out, func(a, b calendarapi.Task) int {
 		switch {
 		case (a.Done == 0) == (b.Done == 0):

@@ -45,6 +45,8 @@ type fakeCalendar struct {
 	undos    map[calendarapi.Token]diary
 	// refused has the calls that fail, by name.
 	refused map[string]error
+	// meant has what is searched for instead of words.
+	meant map[string]string
 	// busy is when people are, by their address; of others it is not known.
 	busy  map[string][]calendarapi.Taken
 	calls []string
@@ -441,28 +443,24 @@ func (f *fakeCalendar) ByUID(_ context.Context, uid string) ([]calendarapi.Key, 
 	return out, f.call("ByUID", uid)
 }
 
-func (f *fakeCalendar) Search(_ context.Context, words string, _ uint32) ([]calendarapi.Occurrence, error) {
+func (f *fakeCalendar) Find(_ context.Context, words string, _ uint32) (calendarapi.Found, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []calendarapi.Occurrence
+	out := calendarapi.Found{Instead: f.meant[words]}
+	has := func(text string) bool {
+		return strings.Contains(strings.ToLower(text), strings.ToLower(cmp.Or(out.Instead, words)))
+	}
 	for _, d := range f.events {
-		if strings.Contains(strings.ToLower(d.Event.Summary), strings.ToLower(words)) {
-			out = append(out, f.occurrence(d))
+		if has(d.Event.Summary) {
+			out.Events = append(out.Events, f.occurrence(d))
 		}
 	}
-	return out, f.call("Search", words)
-}
-
-func (f *fakeCalendar) SearchTodos(_ context.Context, words string, _ uint32) ([]calendarapi.Task, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []calendarapi.Task
 	for _, t := range f.todos {
-		if strings.Contains(strings.ToLower(t.Todo.Summary), strings.ToLower(words)) {
-			out = append(out, t)
+		if has(t.Todo.Summary) {
+			out.Todos = append(out.Todos, t)
 		}
 	}
-	return out, f.call("SearchTodos", words)
+	return out, f.call("Find", words)
 }
 
 func taken(from, to calendarapi.Moment) calendarapi.Taken {

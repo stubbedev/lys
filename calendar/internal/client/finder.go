@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/app"
@@ -20,14 +21,6 @@ const (
 	finderH     = 420
 )
 
-// found is what the words looked for are in.
-type found struct {
-	events []calendarapi.Occurrence
-	todos  []calendarapi.Task
-}
-
-func (f found) len() int { return len(f.events) + len(f.todos) }
-
 // finder looks for events and todos by their words. The keyboard stays in what
 // is typed; the arrows go through what was found.
 type finder struct {
@@ -36,9 +29,11 @@ type finder struct {
 	input *widget.Entry
 	list  *widget.ListBox
 	none  *widget.Label
+	// instead tells what was looked for where that is not what was typed.
+	instead *widgets.Instead
 	// asked is what was last looked for, and found what there was.
 	asked string
-	found found
+	found calendarapi.Found
 	close func()
 }
 
@@ -62,7 +57,9 @@ func (c *Client) find() {
 	f.none = widget.NewLabel(cfg.Face(styling.Body), t.Get("calendar-find-none"), 0)
 	f.none.AddClass(css.DimLabel, "calendar-find-none")
 	f.none.SetVisible(false)
+	f.instead = widgets.NewInstead(cfg.Metrics)
 	f.Append(f.input, false)
+	f.Append(f.instead, false)
 	f.Append(scroll, false)
 	f.Append(f.none, false)
 	f.close = c.popover(app.PopoverConfig{Anchor: c.bar.search, Content: f, Focus: f.input, Align: app.PopoverEnd, OnClosed: func() { f.asked = "" }})
@@ -93,18 +90,13 @@ func (f *finder) look(text string) {
 	}
 	f.asked = words
 	if words == "" {
-		f.show(found{})
+		f.show(calendarapi.Found{})
 		return
 	}
 	service := f.c.cfg.Service
-	ask(f.c, func(ctx context.Context) (found, error) {
-		events, err := service.Search(ctx, words, foundOfEach)
-		if err != nil {
-			return found{}, err
-		}
-		todos, err := service.SearchTodos(ctx, words, foundOfEach)
-		return found{events: events, todos: todos}, err
-	}, func(got found, err error) {
+	ask(f.c, func(ctx context.Context) (calendarapi.Found, error) {
+		return service.Find(ctx, words, foundOfEach)
+	}, func(got calendarapi.Found, err error) {
 		if words != f.asked {
 			return
 		}
@@ -117,16 +109,17 @@ func (f *finder) look(text string) {
 	})
 }
 
-func (f *finder) show(got found) {
+func (f *finder) show(got calendarapi.Found) {
 	f.found = got
+	f.instead.Tell(got.Instead)
 	for f.list.Len() > 0 {
 		f.list.RemoveAt(0)
 	}
 	book := f.c.book
-	for _, o := range got.events {
+	for _, o := range got.Events {
 		f.list.Append(f.row(title(o.Summary), f.c.words.When(book.when(o.Start, o.End)), f.c.dot(book.color(o.Color))))
 	}
-	for _, t := range got.todos {
+	for _, t := range got.Todos {
 		list, _ := f.c.calendar(t.List)
 		at := list.Look.Name
 		if i, ok := book.task(t); ok {
@@ -138,10 +131,10 @@ func (f *finder) show(got found) {
 		check.SetAccessibleName(title(t.Todo.Summary))
 		f.list.Append(f.row(title(t.Todo.Summary), at, check))
 	}
-	if got.len() > 0 {
+	if f.list.Len() > 0 {
 		f.list.Select(0)
 	}
-	f.none.SetVisible(got.len() == 0 && f.asked != "")
+	f.none.SetVisible(f.list.Len() == 0 && f.asked != "")
 }
 
 func (f *finder) row(name, when string, mark widget.Widget) widget.Widget {
@@ -160,14 +153,14 @@ func (f *finder) row(name, when string, mark widget.Widget) widget.Widget {
 }
 
 func (f *finder) open(i int) {
-	if i < 0 || i >= f.found.len() {
+	if i < 0 || i >= f.list.Len() {
 		return
 	}
 	got := f.found
 	f.close()
-	if n := len(got.events); i >= n {
-		f.c.ShowTodo(got.todos[i-n])
+	if n := len(got.Events); i >= n {
+		f.c.ShowTodo(got.Todos[i-n])
 		return
 	}
-	f.c.details(got.events[i].Key, "calendar-read-event-failed", f.c.showInViews)
+	f.c.details(got.Events[i].Key, "calendar-read-event-failed", f.c.showInViews)
 }
