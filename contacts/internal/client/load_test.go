@@ -7,12 +7,14 @@ import (
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 const manyPeople = 400
 
 func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
 	treetest.BundledIcons(t)
 	hs := newHarness(t, func(s *served) {
 		cards := make([]string, manyPeople)

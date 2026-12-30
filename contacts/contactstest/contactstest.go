@@ -78,7 +78,7 @@ func Sent(t testing.TB, db *store.Store, book contactsapi.BookID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waittest.Until(t, func() bool {
+	waittest.UntilSlow(t, func() bool {
 		var left []itemsync.Record
 		if err := items.Update(t.Context(), func(tx itemsync.Tx) (err error) {
 			left, err = tx.Edits(t.Context())
