@@ -62,7 +62,7 @@ in the folder, such as `work/plan.md`.
 
 | Methods | |
 | --- | --- |
-| `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read`, `Linked`, `LinksTo` | reading |
+| `Home`, `List`, `Search`, `Find`, `Folders`, `Tags`, `Entry`, `Read`, `Linked`, `LinksTo` | reading |
 | `MoveHome` | takes the notes to another folder that has no file of the same names, or leaves all of them |
 | `Create`, `Write`, `Pin`, `Move`, `Delete` | changing them |
 | `CreateFolder`, `RenameFolder`, `DeleteFolder` | changing the folders; a folder is named by its path, such as `work/2026` |

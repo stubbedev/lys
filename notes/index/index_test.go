@@ -329,3 +329,27 @@ func TestAnOlderIndexFindsEveryNoteStill(t *testing.T) {
 		}
 	}
 }
+
+func TestFindGoesOnWhereThereIsTooLittle(t *testing.T) {
+	x := filled(t)
+	apply(t, x, Change{Put: []Note{note("f.md", 5, "# Reise\n\nmit der Sparkassenbank")}})
+	for _, tc := range []struct {
+		words, want, instead string
+		limit                int
+	}{
+		{"bank", "a.md in/d.md f.md", "", 9},
+		{"bank", "a.md in/d.md", "", 2},
+		{"bnak", "a.md in/d.md", "bank", 9},
+		{"kassen", "f.md", "", 9},
+		{"zebra", "", "", 9},
+		{"", "", "", 9},
+	} {
+		found, err := x.Find(t.Context(), tc.words, tc.limit)
+		if err != nil || ids(found.Entries) != tc.want || found.Instead != tc.instead {
+			t.Errorf("%q finds %q with %q instead, %v, want %q with %q", tc.words, ids(found.Entries), found.Instead, err, tc.want, tc.instead)
+		}
+	}
+	if found, err := x.Search(t.Context(), "bnak", 9); err != nil || len(found) > 0 {
+		t.Errorf("a search as typed finds %q, %v", ids(found), err)
+	}
+}

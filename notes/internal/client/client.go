@@ -32,6 +32,7 @@ const callTimeout = 30 * time.Second
 // Service is what the window asks (notesapi.Client).
 type Service interface {
 	editing.Notes
+	Find(ctx context.Context, words string, limit uint32) (notesapi.Found, error)
 	Linked(ctx context.Context, to notesapi.Link) ([]notesapi.Entry, error)
 	Folders(ctx context.Context) ([]notesapi.Folder, error)
 	Tags(ctx context.Context) ([]notesapi.Tag, error)

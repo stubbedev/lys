@@ -63,6 +63,7 @@ type noteList struct {
 	search *widget.SearchEntry
 	// searchKeys is around search.
 	searchKeys *searchField
+	instead    *widgets.Instead
 	side       *widget.Button
 	add        *widget.Button
 
@@ -149,10 +150,12 @@ func newNoteList(c *Client) *noteList {
 	l.searchKeys = &searchField{Box: widget.NewBox(widget.Row, 0, 0).Append(l.search, true), l: l}
 	pad := cfg.Space(tokens.SpaceSM)
 	l.searchKeys.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: cfg.Space(tokens.SpaceXS), Left: pad})
+	l.instead = widgets.NewInstead(cfg.Metrics)
 	l.root = widget.NewBox(widget.Column, 0, 0)
 	l.root.AddClass("notes-list-pane")
 	l.root.Append(bar, false)
 	l.root.Append(l.searchKeys, false)
+	l.root.Append(l.instead, false)
 	l.root.Append(l.scroll, true)
 	l.root.Append(l.empty, true)
 	l.settle()
@@ -201,6 +204,8 @@ func (l *noteList) ask(q query) {
 	title := q.place.title()
 	if q.words != "" {
 		title = locale.T().Get("notes-found")
+	} else {
+		l.instead.Tell("")
 	}
 	l.title.SetText(title)
 	l.settle()
@@ -216,24 +221,24 @@ func (l *noteList) refresh() {
 	covering := max(pageSize, len(l.rows.All()))
 	l.reading = true
 	gen, q, service, now := l.gen, l.at, l.c.cfg.Service, l.c.cfg.now()
-	ask(l.c, func(ctx context.Context) (page []notesapi.Entry, err error) {
+	ask(l.c, func(ctx context.Context) (notesapi.Found, error) {
 		if q.words != "" {
-			return service.Search(ctx, q.words, foundLimit)
+			return service.Find(ctx, q.words, foundLimit)
 		}
 		var all []notesapi.Entry
 		for after := (notesapi.Place{}); len(all) < covering; after = all[len(all)-1].Place() {
 			want := min(covering-len(all), notesapi.MaxEntries)
 			some, err := service.List(ctx, q.place.view(now), after, uint32(want)) //nolint:gosec // from 1 to notesapi.MaxEntries
 			if err != nil {
-				return nil, err
+				return notesapi.Found{}, err
 			}
 			all = append(all, some...)
 			if len(some) < want {
 				break
 			}
 		}
-		return all, nil
-	}, func(entries []notesapi.Entry, err error) {
+		return notesapi.Found{Entries: all}, nil
+	}, func(found notesapi.Found, err error) {
 		if gen != l.gen {
 			return
 		}
@@ -243,8 +248,9 @@ func (l *noteList) refresh() {
 			l.settle()
 			return
 		}
-		l.read, l.done = true, q.words != "" || len(entries) < covering
-		l.become(entries)
+		l.read, l.done = true, q.words != "" || len(found.Entries) < covering
+		l.instead.Tell(found.Instead)
+		l.become(found.Entries)
 		if l.again {
 			l.again = false
 			l.refresh()

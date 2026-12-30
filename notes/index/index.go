@@ -76,7 +76,7 @@ func migrations() []sqlitedb.Migration {
 		PRIMARY KEY (known, target, note)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX links_by_note ON links (note);
-	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, {Schema: textsearch.Reindex("words", "title", "body")}}
+	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, {Schema: textsearch.Reindex("words", "title", "body")}, {Schema: textsearch.KeepVocabulary("words")}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says
@@ -84,9 +84,14 @@ func migrations() []sqlitedb.Migration {
 const readAnew = `DELETE FROM notes`
 
 // Index is the notes as they are listed and found.
-type Index struct{ db *sqlitedb.DB }
+type Index struct {
+	db    *sqlitedb.DB
+	words *textsearch.Vocabulary
+}
 
-func over(db *sqlitedb.DB) *Index { return &Index{db} }
+func over(db *sqlitedb.DB) *Index {
+	return &Index{db: db, words: textsearch.NewVocabulary(db.Read, "words")}
+}
 
 // Open opens the index at path. One that cannot be read is made anew, and
 // empty.
@@ -116,7 +121,10 @@ func remove(path string) error {
 }
 
 // Close closes the index.
-func (x *Index) Close() error { return x.db.Close() }
+func (x *Index) Close() error {
+	x.words.Close()
+	return x.db.Close()
+}
 
 // Note is a note to index: its file's stamp and time, and what was read.
 type Note struct {
@@ -367,7 +375,22 @@ func (x *Index) List(ctx context.Context, v notesapi.View, after notesapi.Place,
 // Search is the notes that words, a textsearch.Query of beginnings, find, the
 // ones that are more about them first.
 func (x *Index) Search(ctx context.Context, words string, limit int) ([]notesapi.Entry, error) {
-	return x.entries(ctx, "search the notes", searchSQL, textsearch.Parse(words, textsearch.EachBegins).Match(), limit)
+	return x.search(ctx, textsearch.Parse(words, textsearch.EachBegins), limit)
+}
+
+// Find is Search that goes on, as a textsearch.Search does, where that finds
+// too little.
+func (x *Index) Find(ctx context.Context, words string, limit int) (notesapi.Found, error) {
+	s := x.words.Search(words, textsearch.EachBegins)
+	entries, err := textsearch.All(ctx, s, limit, func(q textsearch.Query, limit int) ([]notesapi.Entry, error) { return x.search(ctx, q, limit) })
+	if err != nil {
+		return notesapi.Found{}, fmt.Errorf("find notes by %q: %w", words, err)
+	}
+	return notesapi.Found{Entries: entries, Instead: s.Reach().Instead}, nil
+}
+
+func (x *Index) search(ctx context.Context, q textsearch.Query, limit int) ([]notesapi.Entry, error) {
+	return x.entries(ctx, "search the notes", searchSQL, q.Match(), limit)
 }
 
 // Linked are the notes a link may mean: the one that has its ID, or else all

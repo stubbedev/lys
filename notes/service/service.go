@@ -431,6 +431,13 @@ func (s *Service) Search(ctx context.Context, words string, limit uint32) ([]not
 	return s.at(s.cfg.Index.Search(ctx, words, limited(limit)))
 }
 
+// Find is Search that goes on as the index's does where that finds too little.
+func (s *Service) Find(ctx context.Context, words string, limit uint32) (notesapi.Found, error) {
+	found, err := s.cfg.Index.Find(ctx, words, limited(limit))
+	found.Entries, err = s.at(found.Entries, err)
+	return found, err
+}
+
 // Folders are the folders in the folder of the notes.
 func (s *Service) Folders(ctx context.Context) ([]notesapi.Folder, error) {
 	return s.cfg.Index.Folders(ctx)

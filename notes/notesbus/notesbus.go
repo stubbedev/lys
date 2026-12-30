@@ -63,6 +63,10 @@ func (m methods) Search(words string, limit uint32) ([]notesapi.Entry, *dbus.Err
 	return answer(func(ctx context.Context) ([]notesapi.Entry, error) { return m.s.Search(ctx, words, limit) })
 }
 
+func (m methods) Find(words string, limit uint32) (notesapi.Found, *dbus.Error) {
+	return answer(func(ctx context.Context) (notesapi.Found, error) { return m.s.Find(ctx, words, limit) })
+}
+
 func (m methods) Folders() ([]notesapi.Folder, *dbus.Error) { return answer(m.s.Folders) }
 
 func (m methods) Tags() ([]notesapi.Tag, *dbus.Error) { return answer(m.s.Tags) }

@@ -57,6 +57,20 @@ func (c Client) Search(ctx context.Context, words string, limit uint32) ([]Entry
 	return ask[[]Entry](ctx, c, "search the notes", "Search", words, limit)
 }
 
+// Found is what Find found.
+type Found struct {
+	Entries []Entry
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string
+}
+
+// Find is Search for what a person types: where that finds too little it takes
+// a word that no note has for a mistyped one, and then for a part of others.
+func (c Client) Find(ctx context.Context, words string, limit uint32) (Found, error) {
+	return ask[Found](ctx, c, "find notes", "Find", words, limit)
+}
+
 // Folders are the folders in the folder of the notes, by their paths.
 func (c Client) Folders(ctx context.Context) ([]Folder, error) {
 	return ask[[]Folder](ctx, c, "read the folders of the notes", "Folders")

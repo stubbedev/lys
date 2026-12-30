@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -243,6 +244,23 @@ func TestSearchFindsAndLeadsToTheNote(t *testing.T) {
 	}
 	hs.searches("")
 	hs.lists("Tea", "Plan", "Bread")
+}
+
+func TestAMistypedSearchSaysWhatItFound(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	line := hs.c.list.instead
+	hs.searches("fluor")
+	hs.lists("Bread")
+	if got := treetest.Labels(line); !line.Visible() || !slices.Equal(got, []string{shelllocale.InsteadOf("flour")}) {
+		t.Errorf("it says %q", got)
+	}
+	for _, words := range []string{"flour", ""} {
+		hs.searches("fluor")
+		hs.searches(words)
+		if line.Visible() {
+			t.Errorf("for %q it says %q", words, treetest.Labels(line))
+		}
+	}
 }
 
 func TestFoldersAreMadeRenamedAndDeleted(t *testing.T) {
