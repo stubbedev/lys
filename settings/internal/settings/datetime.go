@@ -26,16 +26,15 @@ const (
 	timedateName    = "org.freedesktop.timedate1"
 	timedatePath    = dbus.ObjectPath("/org/freedesktop/timedate1")
 	clockFormatPath = "modules.clock.format"
+	// calendarLinkDetail says what the Calendar page has.
+	calendarLinkDetail = "settings-link-calendar-detail"
 )
 
 func dateTimePage(*config.Config) pageSpec {
 	return pageSpec{
 		id: dateTimeID, navKey: "settings-nav-date-time", icon: symbolic.Clock,
-		header: "settings-page-date-time",
-		lead:   dateTimeLead,
-		sections: []sectionSpec{
-			{title: "settings-section-date-calendar", rows: []rowSpec{field("modules.clock.calendar-weekday-start", weekStartRow, weekFollowsRegion)}},
-		},
+		header:  "settings-page-date-time",
+		lead:    dateTimeLead,
 		related: linksTo(dateTimeLinks...),
 		panel: []panelSetting{
 			{"date-time.automatic", "settings-date-ntp", "settings-section-date-system"},
@@ -104,7 +103,7 @@ func weekGrid(cv *render.Canvas, r render.Rect, firstDay int) {
 	}
 }
 
-var dateTimeLinks = []pageLink{{string(config.ModuleWorldClock), "settings-date-link-world-clock-detail"}}
+var dateTimeLinks = []pageLink{{calendarPageID, calendarLinkDetail}, {string(config.ModuleWorldClock), "settings-date-link-world-clock-detail"}}
 
 func hourCycleRow(k *kit, fail func(error), changed func()) *settingRow {
 	t := locale.T()

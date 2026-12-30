@@ -69,6 +69,10 @@ type NotificationConfig struct {
 	// Sound theme name a notification without its own sound plays, and
 	// what a sound the theme lacks falls back to.
 	SoundDefault string `cfg:"sound-default"`
+	// Sound theme name a reminder of lys-calendar plays, also while only
+	// critical notifications do. Empty has reminders sound as any other
+	// notification does.
+	SoundReminders string `cfg:"sound-reminders"`
 	// App-name or desktop-entry globs whose notifications never play a
 	// sound.
 	SoundMuteApps []string `cfg:"sound-mute-apps"`
@@ -179,6 +183,7 @@ func DefaultsNotification() NotificationConfig {
 		Dnd:                DefaultsNotificationDnd(),
 		Sounds:             NotificationSoundsCritical,
 		SoundDefault:       "message-new-instant",
+		SoundReminders:     "",
 		SoundMuteApps:      []string{},
 		SoundVolume:        100,
 		IconSource:         IconSourceAutomatic,
@@ -393,5 +398,5 @@ func (c NotificationConfig) SoundPolicy() soundpolicy.Policy {
 		NotificationSoundsCritical: soundpolicy.Critical,
 		NotificationSoundsAll:      soundpolicy.All,
 	}
-	return soundpolicy.Policy{Mode: modes[c.Sounds], Default: c.SoundDefault, MuteApps: c.SoundMuteApps, Volume: float64(c.SoundVolume) / 100}
+	return soundpolicy.Policy{Mode: modes[c.Sounds], Default: c.SoundDefault, Reminder: c.SoundReminders, MuteApps: c.SoundMuteApps, Volume: float64(c.SoundVolume) / 100}
 }

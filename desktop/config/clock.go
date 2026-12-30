@@ -114,7 +114,7 @@ type ClockConfig struct {
 	ScrollDown ClickAction `cfg:"scroll-down"`
 	// Show seconds in the calendar dropdown clock display.
 	DropdownShowSeconds bool `cfg:"dropdown-show-seconds"`
-	// First day of the week in the calendar dropdown.
+	// First day of the week in the calendar dropdown and in lys-calendar.
 	CalendarWeekdayStart WeekStart `cfg:"calendar-weekday-start"`
 }
 

@@ -1879,7 +1879,8 @@
       "calendar/service",
       "calendar/source",
       "desktop/i18n",
-      "lib/desktopnotify"
+      "lib/desktopnotify",
+      "lib/fdnotify"
     ],
     "external": [
       "context",
@@ -21411,6 +21412,7 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/provider",
+      "calendar/calendarapi",
       "desktop/boundcommand",
       "desktop/config",
       "desktop/daytime",

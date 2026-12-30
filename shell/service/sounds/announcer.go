@@ -109,8 +109,9 @@ func (a *Announcer) load(path string) (native.Sample, error) {
 }
 
 func (a *Announcer) sound(policy soundpolicy.Policy, n *notifications.Notification) (path, event string, ok bool) {
+	reminder := policy.Reminder != "" && n.Category == fdnotify.ReminderCategory
 	switch {
-	case policy.Mode == soundpolicy.Off, policy.Mode == soundpolicy.Critical && n.Urgency != fdnotify.UrgencyCritical:
+	case policy.Mode == soundpolicy.Off, policy.Mode == soundpolicy.Critical && n.Urgency != fdnotify.UrgencyCritical && !reminder:
 		return "", "", false
 	case n.SuppressSound, !a.svc.Audible(n), a.muted():
 		return "", "", false
@@ -120,10 +121,13 @@ func (a *Announcer) sound(policy soundpolicy.Policy, n *notifications.Notificati
 			return "", "", false
 		}
 	}
-	if n.SoundFile != "" {
+	if n.SoundFile != "" && !reminder {
 		return n.SoundFile, n.SoundName, true
 	}
 	name := n.SoundName
+	if reminder {
+		name = policy.Reminder
+	}
 	if name == "" {
 		name = policy.Default
 	}

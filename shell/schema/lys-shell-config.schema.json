@@ -2182,7 +2182,7 @@
         "calendar-weekday-start": {
           "$ref": "#/$defs/WeekStart",
           "default": "auto",
-          "description": "First day of the week in the calendar dropdown."
+          "description": "First day of the week in the calendar dropdown and in lys-calendar."
         },
         "dropdown-show-seconds": {
           "$ref": "#/$defs/boolean",
@@ -7763,6 +7763,7 @@
             "scroll-up": "",
             "sound-default": "message-new-instant",
             "sound-mute-apps": [],
+            "sound-reminders": "",
             "sound-volume": 100,
             "sounds": "critical",
             "thresholds": [],
@@ -8898,6 +8899,11 @@
           "$ref": "#/$defs/Array_of_string",
           "default": [],
           "description": "App-name or desktop-entry globs whose notifications never play a\nsound."
+        },
+        "sound-reminders": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Sound theme name a reminder of lys-calendar plays, also while only\ncritical notifications do. Empty has reminders sound as any other\nnotification does."
         },
         "sound-volume": {
           "$ref": "#/$defs/Percentage",
@@ -13727,6 +13733,7 @@
           "scroll-up": "",
           "sound-default": "message-new-instant",
           "sound-mute-apps": [],
+          "sound-reminders": "",
           "sound-volume": 100,
           "sounds": "critical",
           "thresholds": [],

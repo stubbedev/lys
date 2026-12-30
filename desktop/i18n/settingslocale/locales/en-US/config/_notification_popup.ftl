@@ -63,6 +63,8 @@ settings-modules-notifications-sounds = Sounds
 
 settings-modules-notifications-sound-default = Default Sound
     .description = The sound a notification without its own sound plays
+settings-modules-notifications-sound-reminders = Reminder Sound
+    .description = The sound an event or a todo reminds with
 
 settings-modules-notifications-sound-mute-apps = Silent Apps
     .description = App-name globs whose notifications never play a sound

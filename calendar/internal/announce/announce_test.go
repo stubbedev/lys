@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/locale"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -176,6 +177,9 @@ func TestLateRemindersAreGatheredAndOthersAreNot(t *testing.T) {
 				d := &desk{}
 				d.announcer(ctx).Reminders(calendarapi.RemindersEvent{Reminders: many, Late: c.late})
 				synctest.Wait()
+				if slices.ContainsFunc(d.asked, func(q desktopnotify.Question) bool { return q.Category != fdnotify.ReminderCategory }) {
+					t.Error("a reminder is not told as one, so it has not the sound of one")
+				}
 				if len(d.asked) != c.asked {
 					t.Errorf("%d notifications, want %d", len(d.asked), c.asked)
 				}

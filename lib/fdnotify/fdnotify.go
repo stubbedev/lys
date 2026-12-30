@@ -59,6 +59,7 @@ var (
 const (
 	UrgencyHint   = "urgency"
 	ImagePathHint = "image-path"
+	CategoryHint  = "category"
 	// ProgressHint is no hint of the specification: what the daemons that
 	// draw a progress bar take its percentage from.
 	ProgressHint = "value"
@@ -69,6 +70,10 @@ const (
 // pressed on it, however late and after any restart, is answered from the
 // reference rather than by a sender still waiting for it.
 const RefHint = "x-lys-ref"
+
+// ReminderCategory is the category of a notification that reminds of an event
+// or a todo.
+const ReminderCategory = "x-lys.reminder"
 
 // Urgency is the specification's urgency, low to critical; the zero one is
 // normal, what a notification without UrgencyHint has.

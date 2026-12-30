@@ -51,6 +51,7 @@ type hints struct {
 	replyPlaceholder string
 	purposes         map[string]string
 	ref              string
+	category         string
 	soundFile        string
 	soundName        string
 	suppressSound    bool
@@ -76,6 +77,7 @@ func decodeHints(raw *vardict.Dict, cache func(ImageData) (string, bool)) hints 
 		suppressSound:    vardict.Value[bool](raw, "suppress-sound"),
 		purposes:         vardict.Value[map[string]string](raw, ActionPurposesHint),
 		ref:              vardict.Value[string](raw, fdnotify.RefHint),
+		category:         vardict.Value[string](raw, fdnotify.CategoryHint),
 	}
 	if urgency, ok := vardict.Lookup[byte](raw, fdnotify.UrgencyHint); ok {
 		h.urgency = fdnotify.UrgencyFromByte(urgency)

@@ -78,6 +78,8 @@ func shotFakes(t *testing.T, k *kit) {
 	k.nightlight = func() (nightlightControl, error) { return nl, nil }
 	online := homeAndWork(k)
 	k.onlineAccounts = func() (accountsControl, error) { return online, nil }
+	calendars := someCalendars()
+	k.calendar = func() (calendarControl, error) { return calendars, nil }
 }
 
 // TestShots screenshots every page of the real window on a headless

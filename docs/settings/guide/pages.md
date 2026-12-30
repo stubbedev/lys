@@ -17,6 +17,7 @@ lys-settings --page wm-outputs
 | Users | `users` | Your name, picture, password and fingerprints; for administrators, the other accounts |
 | Default Apps | `default-apps` | The app per category and file type, and the terminal |
 | Login Items | `login-items` | What starts when you log in |
+| Calendar | `calendar` | Where new events and todos go, which calendars show and in what color, the first day of the week, the sound of reminders |
 | Launcher | `launcher` | Its look, size and place |
 | Launcher Modes | `launcher-modes` | Its modes, contacts, scripts and Focus profiles |
 | Search Sources | `launcher-sources` | What a search looks in, and in which order |

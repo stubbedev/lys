@@ -35,6 +35,9 @@ const (
 // reminder. The portal's reminder opens it.
 const PrivacyID = "privacy"
 
+// CalendarsPath is the setting that holds the calendars.
+const CalendarsPath = "calendar.all"
+
 // AccountsPath is the setting that holds the accounts and their passwords.
 const AccountsPath = "accounts.all"
 

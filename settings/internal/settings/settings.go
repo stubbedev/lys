@@ -143,6 +143,7 @@ func Run(page, setting string) error {
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
 		mailAccounts:      openMailAccounts,
 		onlineAccounts:    openOnlineAccounts,
+		calendar:          openCalendar,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,
 		fontFile:          app.FontFile,

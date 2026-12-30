@@ -20,10 +20,18 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func soundNameRow(r *rowSpec) {
-	r.fullWidth = true
-	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
-		return newAlertSoundList(k, slotOf[string](s), k.lists[listSoundNames])
+func soundNameRow(r *rowSpec) { alertSoundRow("")(r) }
+
+func reminderSoundRow(r *rowSpec) { alertSoundRow("settings-calendar-sound-as-others")(r) }
+
+// alertSoundRow chooses a sound of the theme, after none of its own where
+// unset is the message that says what that means.
+func alertSoundRow(unset string) rowOpt {
+	return func(r *rowSpec) {
+		r.fullWidth = true
+		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
+			return newAlertSoundList(k, slotOf[string](s), k.lists[listSoundNames], unset)
+		}
 	}
 }
 
@@ -45,9 +53,11 @@ type alertSound struct {
 
 type alertSoundList struct {
 	onBox
-	k       *kit
-	slot    slot[string]
-	list    lister
+	k    *kit
+	slot slot[string]
+	list lister
+	// unset is the message of the choice of no sound, "" for no such choice.
+	unset   string
 	rows    *widget.ItemGroup
 	sounds  []alertSound
 	state   *cardState
@@ -55,8 +65,8 @@ type alertSoundList struct {
 	syncing bool
 }
 
-func newAlertSoundList(k *kit, s slot[string], list lister) *alertSoundList {
-	e := &alertSoundList{k: k, slot: s, list: list}
+func newAlertSoundList(k *kit, s slot[string], list lister, unset string) *alertSoundList {
+	e := &alertSoundList{k: k, slot: s, list: list, unset: unset}
 	e.root = rootBox{widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), owned{e}}
 	e.root.AddClass("alert-sound-list")
 	e.rows = widget.NewItemGroup()
@@ -67,7 +77,7 @@ func newAlertSoundList(k *kit, s slot[string], list lister) *alertSoundList {
 	e.problem = k.inlineState()
 	e.root.Append(scroll, false)
 	e.root.Append(e.problem.widget(), false)
-	e.build(alertSoundNames(list(), s.shown()))
+	e.build(e.names(s.shown()))
 	e.refresh()
 	return e
 }
@@ -81,6 +91,21 @@ func alertSoundNames(listed []choice, current string) []string {
 		names = append([]string{current}, names...)
 	}
 	return names
+}
+
+func (e *alertSoundList) names(current string) []string {
+	names := alertSoundNames(e.list(), current)
+	if e.unset != "" {
+		return append([]string{""}, names...)
+	}
+	return names
+}
+
+func (e *alertSoundList) label(name string) string {
+	if name == "" {
+		return locale.T().Get(e.unset)
+	}
+	return soundLabel(name)
 }
 
 // soundLabel is a sound theme's name for a sound as words: its dashes
@@ -101,7 +126,7 @@ func soundLabel(name string) string {
 
 func (e *alertSoundList) refresh() {
 	current := e.slot.shown()
-	names := alertSoundNames(e.list(), current)
+	names := e.names(current)
 	if !slices.EqualFunc(names, e.sounds, func(n string, s alertSound) bool { return n == s.name }) {
 		e.build(names)
 	}
@@ -117,7 +142,7 @@ func (e *alertSoundList) build(names []string) {
 	e.rows.Append(e.state.widget())
 	e.sounds = e.sounds[:0]
 	for _, name := range names {
-		label := soundLabel(name)
+		label := e.label(name)
 		radio := widget.NewCheckButton(false)
 		radio.SetAccessibleName(label)
 		if len(e.sounds) > 0 {
@@ -128,9 +153,13 @@ func (e *alertSoundList) build(names []string) {
 				e.choose(name)
 			}
 		}
-		play := e.k.iconButton(symbolic.Play, "settings-sound-alert-play", func() { e.preview(name) })
-		play.SetAccessibleName(locale.T().Get("settings-sound-alert-play") + ": " + label)
-		row := e.k.row(label, "").withControl(play)
+		row := e.k.row(label, "")
+		var play *widget.Button
+		if name != "" {
+			play = e.k.iconButton(symbolic.Play, "settings-sound-alert-play", func() { e.preview(name) })
+			play.SetAccessibleName(locale.T().Get("settings-sound-alert-play") + ": " + label)
+			row.withControl(play)
+		}
 		row.SetMedia(radio, widget.MediaBare)
 		row.activates(func() widget.MenuItem {
 			return widget.MenuItem{Label: label, Kind: widget.ItemRadio, Checked: radio.Checked(), OnClick: func() { radio.SetChecked(true) }}

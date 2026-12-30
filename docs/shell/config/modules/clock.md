@@ -29,7 +29,7 @@ bar:
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
 | `label-show` | bool | `true` | Display text label. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
-| `calendar-weekday-start` | [`WeekStart`](/shell/config/types#week-start) | `"auto"` | First day of the week in the calendar dropdown. |
+| `calendar-weekday-start` | [`WeekStart`](/shell/config/types#week-start) | `"auto"` | First day of the week in the calendar dropdown and in lys-calendar. |
 
 ::: details More about `format`
 

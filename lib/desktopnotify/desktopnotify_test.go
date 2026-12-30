@@ -40,6 +40,7 @@ func TestANoticeCarriesOnlyTheHintsItHas(t *testing.T) {
 		"icon":     {Notice{Icon: "/tmp/shot.png"}, map[string]any{fdnotify.ImagePathHint: "/tmp/shot.png"}},
 		"low":      {Notice{Urgency: fdnotify.UrgencyLow}, map[string]any{fdnotify.UrgencyHint: byte(0)}},
 		"critical": {Notice{Urgency: fdnotify.UrgencyCritical}, map[string]any{fdnotify.UrgencyHint: byte(2)}},
+		"reminder": {Notice{Category: fdnotify.ReminderCategory}, map[string]any{fdnotify.CategoryHint: "x-lys.reminder"}},
 		"about":    {Notice{Ref: "lys-mail:message:7"}, map[string]any{fdnotify.RefHint: "lys-mail:message:7"}},
 	} {
 		if err := sender.Send(context.Background(), c.notice); err != nil {

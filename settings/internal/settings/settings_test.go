@@ -104,6 +104,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		i2c:               func() i2cAccess { return i2cAccess{} },
 		hibernation:       func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") },
 		onlineAccounts:    func() (accountsControl, error) { return nil, errors.New("no lys-accounts in the tests") },
+		calendar:          func() (calendarControl, error) { return nil, errors.New("no lys-calendar in the tests") },
 		mailAccounts:      func() (mailControl, func(), error) { return nil, nil, errors.New("no lys-mail in the tests") },
 		copySecret:        func(string) error { return errors.New("no clipboard in the tests") },
 		copyText:          func(string) error { return errors.New("no clipboard in the tests") },

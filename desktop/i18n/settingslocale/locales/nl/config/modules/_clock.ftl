@@ -53,7 +53,7 @@ settings-modules-clock-dropdown-show-seconds = Seconden tonen
     .description = Seconden tonen in de klokweergave van het agenda-uitklapmenu
 
 settings-modules-clock-calendar-weekday-start = Begin van de week in agenda
-    .description = Eerste dag van de week in het agenda-uitklapmenu
+    .description = Eerste dag van de week in Agenda en het agenda-uitklapmenu
 
 enum-week-start-auto = Volgens de regio
 enum-week-start-monday = Maandag

@@ -363,10 +363,15 @@ func checkCardGolden(t *testing.T, win *window, holding widget.Widget, width int
 	if card.Empty() || card.Y+card.H > cardShotH {
 		t.Fatalf("%s: the card holding %T lies at %v", name, holding, card)
 	}
+	checkAreaGolden(t, win, card, width, name)
+}
+
+func checkAreaGolden(t *testing.T, win *window, area render.Rect, width int, name string) {
+	t.Helper()
 	stride := render.Stride(width)
 	data := make([]byte, stride*cardShotH)
 	win.root.Paint(render.New(data, stride, width, cardShotH))
-	shot := render.NRGBA(data[card.Y*stride+card.X*4:], stride, card.W, card.H)
+	shot := render.NRGBA(data[area.Y*stride+area.X*4:], stride, area.W, area.H)
 	golden.Check(t, filepath.Join("testdata", "golden"), name, shot, golden.Tolerance{})
 }
 

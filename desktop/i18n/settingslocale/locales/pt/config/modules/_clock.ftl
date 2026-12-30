@@ -53,7 +53,7 @@ settings-modules-clock-dropdown-show-seconds = Mostrar segundos
     .description = Mostrar segundos no relógio do menu pendente do calendário
 
 settings-modules-clock-calendar-weekday-start = Início da semana no calendário
-    .description = Primeiro dia da semana no menu pendente do calendário
+    .description = Primeiro dia da semana no Calendário e no menu pendente do calendário
 
 enum-week-start-auto = Conforme a região
 enum-week-start-monday = Segunda-feira

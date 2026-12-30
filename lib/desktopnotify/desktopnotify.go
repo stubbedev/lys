@@ -24,15 +24,17 @@ func NewSender(conn *dbus.Conn) *Sender { return &Sender{conn: conn} }
 // Notice is what one notification says: the application it comes
 // from, its summary and body, its icon, a themed icon name or an
 // absolute path, its urgency, and Ref, what it is about as lys-shell's
-// notification daemon answers its actions from ("" for nothing). A
+// notification daemon answers its actions from ("" for nothing), and its Category, such as
+// fdnotify.ReminderCategory ("" for none). A
 // critical one stays up until dismissed and passes do-not-disturb.
 type Notice struct {
-	AppName string
-	Summary string
-	Body    string
-	Icon    string
-	Urgency fdnotify.Urgency
-	Ref     string
+	AppName  string
+	Summary  string
+	Body     string
+	Icon     string
+	Urgency  fdnotify.Urgency
+	Ref      string
+	Category string
 }
 
 // message is n as the daemon receives it, its icon also in the
@@ -45,6 +47,9 @@ func (n Notice) message() fdnotify.Message {
 	}
 	if n.Ref != "" {
 		hints[fdnotify.RefHint] = dbus.MakeVariant(n.Ref)
+	}
+	if n.Category != "" {
+		hints[fdnotify.CategoryHint] = dbus.MakeVariant(n.Category)
 	}
 	if n.Urgency != fdnotify.UrgencyNormal {
 		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(n.Urgency.Byte())

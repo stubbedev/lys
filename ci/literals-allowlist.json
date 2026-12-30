@@ -32,7 +32,7 @@
   "body": {"packages": ["lib/msgraph"], "reason": "a part of a mail, and the property of an event of Microsoft's that says what it is about"},
   "bottom": {"packages": ["desktop/config", "lib/wmipc"], "reason": "an edge of the screen or of a window, and a layer of lys-wm"},
   "busy": {"packages": ["agents/agentsapi", "lib/msgraph", "settings/internal/accounts", "shell/service/launcheripc"], "reason": "an error of the accounts helper, a reply of the launcher, an error of the agents and how an event of Microsoft's shows"},
-  "calendar": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "a service of an account, the bar's dropdown and the search source"},
+  "calendar": {"packages": ["accounts/accountsapi", "desktop/config", "settings/internal/settings"], "reason": "a service of an account, the bar's dropdown, the search source and the page of Settings"},
   "calendars": {"packages": ["desktop/config", "lib/msgraph"], "reason": "the setting that lys-calendar took over and a path of Microsoft Graph"},
   "cancel": {"packages": ["agents/tool/mcpserver", "agents/tool/subagent", "login/internal/dm"], "reason": "a dialog's response, a call to the login daemon, an action on an agent that a session leads and what became of a question of an MCP server"},
   "cancelled": {"packages": ["agents/agentsapi", "shell/service/launcheripc"], "reason": "a reply of the launcher, and why an agent's answer or tool call ended"},

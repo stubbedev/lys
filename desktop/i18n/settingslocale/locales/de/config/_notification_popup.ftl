@@ -63,6 +63,8 @@ settings-modules-notifications-sounds = Töne
 
 settings-modules-notifications-sound-default = Standardton
     .description = Der Ton, den eine Benachrichtigung ohne eigenen Ton abspielt
+settings-modules-notifications-sound-reminders = Erinnerungston
+    .description = Der Ton, mit dem ein Termin oder eine Aufgabe erinnert
 
 settings-modules-notifications-sound-mute-apps = Stumme Apps
     .description = Glob-Muster für App-Namen, deren Benachrichtigungen nie einen Ton abspielen

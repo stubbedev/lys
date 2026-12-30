@@ -57,6 +57,8 @@ settings-modules-notifications-sounds = Sons
 
 settings-modules-notifications-sound-default = Som predefinido
     .description = O som que uma notificação sem som próprio toca
+settings-modules-notifications-sound-reminders = Som dos lembretes
+    .description = O som com que um evento ou uma tarefa lembra
 
 settings-modules-notifications-sound-mute-apps = Aplicações silenciosas
     .description = Globs de nomes de aplicações cujas notificações nunca tocam um som

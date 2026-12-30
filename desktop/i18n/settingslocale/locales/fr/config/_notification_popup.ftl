@@ -63,6 +63,8 @@ settings-modules-notifications-sounds = Sons
 
 settings-modules-notifications-sound-default = Son par défaut
     .description = Le son joué par une notification sans son propre son
+settings-modules-notifications-sound-reminders = Son des rappels
+    .description = Le son du rappel d’un événement ou d’une tâche
 
 settings-modules-notifications-sound-mute-apps = Applications muettes
     .description = Motifs de noms d'applications dont les notifications ne jouent jamais de son

@@ -63,6 +63,8 @@ settings-modules-notifications-sounds = Suoni
 
 settings-modules-notifications-sound-default = Suono predefinito
     .description = Il suono riprodotto da una notifica senza un proprio suono
+settings-modules-notifications-sound-reminders = Suono dei promemoria
+    .description = Il suono con cui un evento o un’attività avvisa
 
 settings-modules-notifications-sound-mute-apps = App silenziose
     .description = Glob dei nomi delle app le cui notifiche non riproducono mai un suono

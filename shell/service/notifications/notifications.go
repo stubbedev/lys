@@ -112,6 +112,8 @@ type Notification struct {
 	SuppressSound bool
 	// Ref is the RefHint, "" without one.
 	Ref string
+	// Category is the category hint.
+	Category string
 	// Sender is the unique bus name of the connection that sent it, ""
 	// for one that came over no bus or was read back from the store: a
 	// unique name names one connection for the bus's lifetime only.
@@ -594,6 +596,7 @@ func (s *Service) Receive(r Request) uint32 {
 		SoundName:        h.soundName,
 		SuppressSound:    h.suppressSound,
 		Ref:              h.ref,
+		Category:         h.category,
 		Sender:           r.Sender,
 	}
 	if r.ExpireTimeout > 0 {

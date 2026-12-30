@@ -63,7 +63,7 @@ var moduleLinks = map[config.BarModule][]pageLink{
 	config.ModuleBattery:       {{powerPageID, "settings-module-link-power-detail"}},
 	config.ModuleBluetooth:     {{bluetoothPageID, "settings-module-link-bluetooth-detail"}},
 	config.ModuleBrightness:    {{displaysID, "settings-module-link-brightness-detail"}},
-	config.ModuleClock:         {{dateTimeID, "settings-module-link-date-time-detail"}},
+	config.ModuleClock:         {{dateTimeID, "settings-module-link-date-time-detail"}, {calendarPageID, calendarLinkDetail}},
 	config.ModuleDashboard:     {thresholdsLink},
 	config.ModuleFocus:         {{"launcher-modes", "settings-module-link-focus-profiles-detail"}},
 	config.ModuleIdleInhibit:   {{"idle", "settings-module-link-idle-detail"}},

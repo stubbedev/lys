@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/sounds/soundpolicy"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
@@ -139,6 +140,38 @@ func TestCriticalModeSoundsOnlyCriticalOnes(t *testing.T) {
 	r.notify("battery", h("urgency", byte(2)))
 	if n := len(r.srv.Plays()); n != 1 {
 		t.Fatal("off still played")
+	}
+}
+
+func TestAReminderHasItsOwnSound(t *testing.T) {
+	reminder := h("category", fdnotify.ReminderCategory)
+	for name, c := range map[string]struct {
+		policy soundpolicy.Policy
+		hints  map[string]dbus.Variant
+		want   string
+	}{
+		"among critical ones":      {soundpolicy.Policy{Mode: soundpolicy.Critical, Reminder: "dialog-warning"}, reminder, "dialog-warning"},
+		"among all":                {soundpolicy.Policy{Mode: soundpolicy.All, Default: "message-new-instant", Reminder: "dialog-warning"}, reminder, "dialog-warning"},
+		"none chosen, among all":   {soundpolicy.Policy{Mode: soundpolicy.All, Default: "message-new-instant"}, reminder, "message-new-instant"},
+		"none chosen, critical":    {soundpolicy.Policy{Mode: soundpolicy.Critical, Default: "message-new-instant"}, reminder, ""},
+		"sounds off":               {soundpolicy.Policy{Mode: soundpolicy.Off, Reminder: "dialog-warning"}, reminder, ""},
+		"calendar muted":           {soundpolicy.Policy{Mode: soundpolicy.All, Reminder: "dialog-warning", MuteApps: []string{"planner"}}, reminder, ""},
+		"something of no reminder": {soundpolicy.Policy{Mode: soundpolicy.Critical, Reminder: "dialog-warning"}, h("category", "im.received"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, c.policy)
+			r.notify("planner", c.hints)
+			plays := r.srv.Plays()
+			if c.want == "" {
+				if len(plays) != 0 {
+					t.Errorf("played %+v, want nothing", plays)
+				}
+				return
+			}
+			if len(plays) != 1 || !strings.HasSuffix(plays[0].Name, "/"+c.want+".oga") {
+				t.Errorf("played %+v, want %s", plays, c.want)
+			}
+		})
 	}
 }
 

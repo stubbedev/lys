@@ -35,7 +35,7 @@ func TestAFieldFollowingTheRegionSaysWhatItResolvesTo(t *testing.T) {
 	if clock.hint.Text() != tr.Get("settings-region-follows-12h") {
 		t.Errorf("the clock reads %q", clock.hint.Text())
 	}
-	week := regionRow(t, k, dateTimeID, "modules.clock.calendar-weekday-start")
+	week := regionRow(t, k, calendarPageID, calendarWeekStartPath)
 	day, err := k.host.timeLocale().Format("%A", aSunday)
 	if err != nil {
 		t.Fatal(err)

@@ -669,29 +669,29 @@ func TestTheClockCardSaysADateItCannotFormatInTheAppsWords(t *testing.T) {
 	}
 }
 
-func TestTheWeekStartLivesOnDateAndTimeBesideAWorldClockLink(t *testing.T) {
-	if err := checkSetting(bothParts, dateTimeID, "modules.clock.calendar-weekday-start"); err != nil {
+func TestTheWeekStartLivesOnCalendarWhichDateAndTimeLinksTo(t *testing.T) {
+	if err := checkSetting(bothParts, calendarPageID, calendarWeekStartPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkSetting(bothParts, "clock", "modules.clock.calendar-weekday-start"); err == nil {
+	if err := checkSetting(bothParts, "clock", calendarWeekStartPath); err == nil {
 		t.Error("the week start is still on the Clock page")
 	}
 	k := testKit(t, "")
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	related := dateTimePage(nil).relatedGroups()
-	if opened := relatedOpens(k, related); !slices.Equal(opened, []string{"world-clock"}) {
+	if opened := relatedOpens(k, related); !slices.Equal(opened, []string{calendarPageID, "world-clock"}) {
 		t.Errorf("the related links opened %q", opened)
 	}
 	k.nav = nil
 	if _, ok := relatedSection(k, related); ok {
-		t.Error("without a World Clock page the page still has related links")
+		t.Error("without a page to link to the page still has related links")
 	}
 }
 
 func weekStartCards(t *testing.T, yaml string) (*kit, *choiceCards) {
 	t.Helper()
 	k := testKit(t, yaml)
-	h, ok := partAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget())
+	h, ok := partAt[*regionHint](fieldControl(k, k.store, pageRow(t, calendarPageID, calendarWeekStartPath)).widget())
 	if !ok {
 		t.Fatal("the week start says nothing of the region")
 	}
@@ -719,7 +719,7 @@ func TestTheWeekStartFollowsTheRegionOrIsMondaySundayOrSaturdayByCard(t *testing
 		t.Errorf("Monday's card reads %q, not its name", label)
 	}
 	c.cards[1].PressAt(widget.Point{})
-	if v := k.store.value("modules.clock.calendar-weekday-start"); v != "monday" || c.current != "monday" {
+	if v := k.store.value(calendarWeekStartPath); v != "monday" || c.current != "monday" {
 		t.Fatalf("stored %v, chosen %q", v, c.current)
 	}
 }
@@ -729,7 +729,7 @@ func TestAHandEditedWeekStartGetsItsOwnCard(t *testing.T) {
 	if got := cardValues(c); !slices.Equal(got, []string{"auto", "monday", "sunday", "saturday", "tuesday"}) || c.current != "tuesday" {
 		t.Fatalf("cards %q with %q chosen", got, c.current)
 	}
-	if v := k.store.value("modules.clock.calendar-weekday-start"); v != "tuesday" {
+	if v := k.store.value(calendarWeekStartPath); v != "tuesday" {
 		t.Fatalf("a hand-edited week start was rewritten to %v", v)
 	}
 }

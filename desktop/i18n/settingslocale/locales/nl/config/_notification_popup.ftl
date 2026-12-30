@@ -57,6 +57,8 @@ settings-modules-notifications-sounds = Geluiden
 
 settings-modules-notifications-sound-default = Standaardgeluid
     .description = Het geluid dat een melding zonder eigen geluid afspeelt
+settings-modules-notifications-sound-reminders = Herinneringsgeluid
+    .description = Het geluid waarmee een afspraak of taak herinnert
 
 settings-modules-notifications-sound-mute-apps = Stille toepassingen
     .description = Globs van toepassingsnamen waarvan de meldingen nooit een geluid afspelen

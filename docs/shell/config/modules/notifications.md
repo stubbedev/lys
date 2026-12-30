@@ -39,6 +39,7 @@ bar:
 | `dnd` | [`NotificationDndConfig`](/shell/config/types#notification-dnd-config) | `{...}` | Do-not-disturb rules: critical and allowed apps through, a schedule, and turning it on while sharing the screen or in fullscreen. |
 | `sounds` | [`NotificationSounds`](/shell/config/types#notification-sounds) | `"critical"` | Which notifications play a sound: `off`, `critical` (urgent ones only), or `all`. Sounds stay silent in do-not-disturb, while the screen is shared or recorded, and while the default output is muted. |
 | `sound-default` | string | `"message-new-instant"` | Sound theme name a notification without its own sound plays, and what a sound the theme lacks falls back to. |
+| `sound-reminders` | string | `""` | Sound theme name a reminder of lys-calendar plays, also while only critical notifications do. Empty has reminders sound as any other notification does. |
 | `sound-mute-apps` | array of string | `[]` | App-name or desktop-entry globs whose notifications never play a sound. |
 | `sound-volume` | [`Percentage`](/shell/config/types#percentage) | `100` | Volume of notification sounds, as a percentage of the sound as recorded. |
 | `icon-source` | [`IconSource`](/shell/config/types#icon-source) | `"automatic"` | How notification icons are resolved. |
@@ -168,6 +169,7 @@ modules:
       while-fullscreen: false
     sounds: critical
     sound-default: message-new-instant
+    sound-reminders: ""
     sound-mute-apps: []
     sound-volume: 100
     icon-source: automatic

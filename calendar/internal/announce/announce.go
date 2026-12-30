@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/fdnotify"
 )
 
 const (
@@ -165,7 +166,7 @@ func (a *Announcer) question(reminders []calendarapi.Reminder) (desktopnotify.Qu
 	button := func(key string) desktopnotify.Action {
 		return desktopnotify.Action{Key: key, Label: t.Get("calendar-" + key)}
 	}
-	q := desktopnotify.Question{AppName: calendarapi.Program, Icon: icon, Timeout: -1}
+	q := desktopnotify.Question{AppName: calendarapi.Program, Icon: icon, Category: fdnotify.ReminderCategory, Timeout: -1}
 	if len(reminders) > 1 {
 		q.Summary = t.Get("calendar-late", i18n.Int("count", int64(len(reminders))))
 		var lines []string

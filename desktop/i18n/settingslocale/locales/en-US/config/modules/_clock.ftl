@@ -57,7 +57,7 @@ settings-modules-clock-dropdown-show-seconds = Show Seconds
     .description = Show seconds in the calendar dropdown clock display
 
 settings-modules-clock-calendar-weekday-start = Calendar Week Start
-    .description = First day of the week in the calendar dropdown
+    .description = First day of the week in Calendar and the calendar dropdown
 
 ## WeekStart variants
 enum-week-start-auto = Follow region

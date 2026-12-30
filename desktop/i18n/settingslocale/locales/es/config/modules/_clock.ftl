@@ -57,7 +57,7 @@ settings-modules-clock-dropdown-show-seconds = Mostrar los segundos
     .description = Muestra los segundos en el reloj del desplegable del calendario
 
 settings-modules-clock-calendar-weekday-start = Inicio de la semana del calendario
-    .description = Primer día de la semana en el desplegable del calendario
+    .description = Primer día de la semana en Calendario y en el desplegable del calendario
 
 ## WeekStart variants
 enum-week-start-auto = Según la región

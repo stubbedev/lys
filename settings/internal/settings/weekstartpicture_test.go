@@ -41,7 +41,7 @@ func TestFollowRegionsWeekPictureIsTheRegionsWeek(t *testing.T) {
 	}{{time.Monday, "monday"}, {time.Sunday, "sunday"}, {time.Saturday, "saturday"}} {
 		k := testKit(t, "")
 		k.region = func() (region.Prefs, error) { return region.Prefs{WeekStart: day.weekday}, nil }
-		h := mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget())
+		h := mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, calendarPageID, calendarWeekStartPath)).widget())
 		c := mustPartAt[*choiceCards](h.inner.widget())
 		if !bytes.Equal(weekPicture(t, c, "auto"), weekPicture(t, c, day.value)) {
 			t.Errorf("a region starting its weeks on %s draws Follow region unlike %s", day.weekday, day.value)
@@ -49,7 +49,7 @@ func TestFollowRegionsWeekPictureIsTheRegionsWeek(t *testing.T) {
 	}
 	k := testKit(t, "")
 	k.region = func() (region.Prefs, error) { return region.Prefs{}, errors.New("no locale archive") }
-	c := mustPartAt[*choiceCards](mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, dateTimeID, "modules.clock.calendar-weekday-start")).widget()).inner.widget())
+	c := mustPartAt[*choiceCards](mustPartAt[*regionHint](fieldControl(k, k.store, pageRow(t, calendarPageID, calendarWeekStartPath)).widget()).inner.widget())
 	if weekPicture(t, c, "auto") != nil {
 		t.Error("an unreadable region still draws a week for Follow region")
 	}
@@ -62,10 +62,10 @@ func TestFollowRegionsWeekPictureIsTheRegionsWeek(t *testing.T) {
 // as every picture choice does, one line of them, not two lines in a
 // column beside the text.
 func TestTheWeekStartPicturesSpanTheCard(t *testing.T) {
-	win := laidOutPage(t, "", dateTimeID, 1000)
+	win := laidOutPage(t, "", calendarPageID, 1000)
 	cards := partsIn[*choiceCards](win.page)
 	if len(cards) != 1 {
-		t.Fatalf("%d picture choices on Date & Time", len(cards))
+		t.Fatalf("%d picture choices on Calendar", len(cards))
 	}
 	row := partsIn[*fieldRow](win.page)[0]
 	title := treetest.LabelReading(t, row.widget(), row.root.Title())

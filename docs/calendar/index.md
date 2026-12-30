@@ -97,6 +97,10 @@ alarm.
 A reminder that came due while the machine slept or was off is shown when it is
 back, together with the others in one notification.
 
+Reminders sound as other notifications do, which by default is not at all. Choose a
+sound of their own on the [Calendar page of Settings](/settings/guide/pages): it
+plays unless Do Not Disturb is on or the sounds of notifications are off.
+
 ## Changes that did not go through
 
 A server can refuse a change. The event or todo is then marked, and a line below the
