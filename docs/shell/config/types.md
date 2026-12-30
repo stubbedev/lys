@@ -1125,7 +1125,7 @@ A source of rows in the search panel.
 | `"screenshot-text"` | From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed. |
 | `"contacts"` | People of lys-contacts and those mail was with: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
-| `"calendar"` | The calendars of lys-calendar: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed. |
+| `"calendar"` | The calendars of lys-calendar: an Agenda of the coming days, their events by title, location and attendees, and `event lunch with Ana friday 12:30` for a new one. Events join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"weather"` | `weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests. |
 | `"world-clock"` | `time` shows the zones the world clock's format names. |
@@ -2147,15 +2147,17 @@ A widget on the wallpaper.
 |---|---|
 | `"agenda"` | The events of today that are not over. |
 | `"todos"` | The todos for today and those that are late. |
+| `"note"` | The note chosen for the wallpaper. |
 
 ## WallpaperWidgetsConfig {#wallpaper-widgets-config}
 
 Your day on the wallpaper, under the windows: a click checks a todo off,
-joins a call or opens Calendar.
+joins a call, or opens Calendar or the note.
 
 | Field | Description |
 |---|---|
 | `show` | The widgets that show, the first one on top. Empty shows none. |
+| `note` | The note that the `note` widget shows, as Notes names its file. Choose it in the launcher (Show on Wallpaper) or in Settings; the widget shows nothing until then. |
 | `position` | Where on the screen they lie. |
 | `monitors` | Outputs that show them, by connector name (e.g. `"DP-1"`), or `"*"` for every output. |
 

@@ -66,6 +66,7 @@ wallpaper:
   monitors: []
   widgets:
     show: []
+    note: ""
     position: top-right
     monitors:
       - '*'
