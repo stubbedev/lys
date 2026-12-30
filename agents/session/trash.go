@@ -98,6 +98,7 @@ func (s *Service) expire(ctx context.Context) ([]agentsapi.WorkspaceID, error) {
 		ids := make([]agentsapi.SessionID, len(old))
 		for i, p := range old {
 			ids[i], of = p.Session, append(of, p.Workspace)
+			s.leaveCopy(ctx, p)
 		}
 		if err := s.purge(ctx, ids); err != nil {
 			return of, fmt.Errorf("purge deleted sessions: %w", err)

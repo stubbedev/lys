@@ -37,7 +37,7 @@ func (s *Service) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsa
 	if _, kept, err := s.deps.Store.Checkpoint(ctx, req.Prompt); err != nil || !kept {
 		return agentsapi.Past{}, err
 	}
-	k, err := s.keeper(ctx, l.workspace)
+	k, err := s.keeper(ctx, l.place())
 	if err != nil {
 		return agentsapi.Past{}, err
 	}
@@ -46,7 +46,7 @@ func (s *Service) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsa
 	if err != nil || !kept {
 		return agentsapi.Past{}, err
 	}
-	changes, err := k.Changes(ctx, l.workspace.Root, files, k.secret())
+	changes, err := k.Changes(ctx, l.root(), files, k.secret())
 	if err != nil {
 		return agentsapi.Past{}, err
 	}
@@ -57,7 +57,7 @@ func (s *Service) LookBack(ctx context.Context, req agentsapi.LookBack) (agentsa
 func (l *live) past(ctx context.Context, changes []checkpoint.Change) (agentsapi.Past, error) {
 	contents := make([]store.Content, len(changes))
 	for i, c := range changes {
-		contents[i] = store.Content{Path: filepath.Join(l.workspace.Root, c.Path), Digest: c.Holds}
+		contents[i] = store.Content{Path: filepath.Join(l.root(), c.Path), Digest: c.Holds}
 	}
 	own, err := l.s.deps.Store.Written(ctx, l.id, contents)
 	if err != nil {
@@ -91,38 +91,45 @@ func (s *Service) UndoRewind(ctx context.Context, req agentsapi.UndoRewind) (age
 	return s.rewinds(ctx, req.Session, func(ctx context.Context, t *turn) (agentsapi.Rewound, error) { return t.undo(ctx, req.Rewind) })
 }
 
-// rewinds runs do as a turn of its own, so that no other begins before it
-// ended. It goes on when ctx ends.
+// rewinds runs do as a turn that rewinds.
 func (s *Service) rewinds(ctx context.Context, id agentsapi.SessionID, do func(ctx context.Context, t *turn) (agentsapi.Rewound, error)) (agentsapi.Rewound, error) {
+	return alone(ctx, s, id, func(ctx context.Context, t *turn) (agentsapi.Rewound, error) {
+		t.phase(agentsapi.PhaseRewinding, nil)
+		return do(ctx, t)
+	})
+}
+
+// alone runs do as a turn of the session of its own, so that no other begins
+// before it ended. It goes on when ctx ends.
+func alone[T any](ctx context.Context, s *Service, id agentsapi.SessionID, do func(ctx context.Context, t *turn) (T, error)) (T, error) {
+	var none, out T
 	l, err := s.load(ctx, id)
 	if err != nil {
-		return agentsapi.Rewound{}, err
+		return none, err
 	}
-	var out agentsapi.Rewound
 	var failed error
-	t, err := l.beginRewind(func(ctx context.Context, t *turn) error {
-		t.phase(agentsapi.PhaseRewinding, nil)
+	t, err := l.beginAlone(func(ctx context.Context, t *turn) error {
 		out, failed = do(context.WithoutCancel(ctx), t)
-		return failed
+		return nil
 	})
 	if err != nil {
-		return agentsapi.Rewound{}, err
+		return none, err
 	}
 	select {
 	case <-t.ended:
 	case <-ctx.Done():
-		return agentsapi.Rewound{}, context.Cause(ctx)
+		return none, context.Cause(ctx)
 	}
 	switch {
 	case failed != nil:
-		return agentsapi.Rewound{}, turnError(failed)
+		return none, turnError(failed)
 	case t.outcome.Error != nil:
-		return agentsapi.Rewound{}, t.outcome.Error
+		return none, t.outcome.Error
 	}
 	return out, nil
 }
 
-func (l *live) beginRewind(do func(ctx context.Context, t *turn) error) (*turn, error) {
+func (l *live) beginAlone(do func(ctx context.Context, t *turn) error) (*turn, error) {
 	if err := l.ledByUser(); err != nil {
 		return nil, err
 	}
@@ -130,11 +137,11 @@ func (l *live) beginRewind(do func(ctx context.Context, t *turn) error) (*turn, 
 	defer l.mu.Unlock()
 	switch {
 	case len(l.working()) > 0:
-		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "agents of the session are at work; rewind it when they have ended")
+		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "agents of the session are at work; wait until they have ended")
 	case l.turn != nil:
-		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "the session is at work; rewind it when the turn has ended")
+		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "the session is at work; wait until the turn has ended")
 	case len(l.queue) > 0:
-		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "prompts wait in the session; clear them before you rewind it")
+		return nil, agentsapi.Errorf(agentsapi.CodeBusy, "prompts wait in the session; clear them first")
 	}
 	err := l.begin(agentsapi.RunID(l.s.deps.NewID()), do)
 	return l.turn, err
@@ -222,7 +229,7 @@ func (t *turn) restore(ctx context.Context, restored agentsapi.Restores, find fu
 	if _, err := find(); err != nil {
 		return agentsapi.Rewound{}, err
 	}
-	k, err := t.s.keeper(ctx, t.workspace)
+	k, err := t.s.keeper(ctx, t.place())
 	if err != nil {
 		return agentsapi.Rewound{}, fmt.Errorf("no file was put back: %w", err)
 	}
@@ -233,7 +240,7 @@ func (t *turn) restore(ctx context.Context, restored agentsapi.Restores, find fu
 		return agentsapi.Rewound{}, err
 	}
 	var undo agentsapi.RewindID
-	now, err := k.take(ctx, t.workspace.Root)
+	now, err := k.take(ctx, t.root())
 	if err == nil {
 		undo, err = t.remember(ctx, store.Rewind{Restored: restored, Files: now})
 	}
@@ -244,7 +251,7 @@ func (t *turn) restore(ctx context.Context, restored agentsapi.Restores, find fu
 		return agentsapi.Rewound{}, fmt.Errorf("no file was put back, as what is there now could not be kept first: %w", err)
 	}
 	t.s.checkpointed(t.workspace.ID)
-	did, err := k.Restore(ctx, t.workspace.Root, files, now)
+	did, err := k.Restore(ctx, t.root(), files, now)
 	if err != nil {
 		if len(did.Changed) > 0 {
 			t.Note(fmt.Sprintf("The user began to put files of the project back to an earlier state, which failed after %d of them. Read a file again before you rely on what you know of it.", len(did.Changed)))
@@ -268,12 +275,12 @@ func (l *live) remember(ctx context.Context, r store.Rewind) (agentsapi.RewindID
 	return next.Undo, nil
 }
 
-// works is another session with a turn in the workspace of l, "" for none.
+// works is another session with a turn where l works, "" for none.
 func (s *Service) works(l *live) agentsapi.SessionID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, other := range s.sessions {
-		if other != l && other.workspace.ID == l.workspace.ID && other.busy() {
+		if other != l && other.root() == l.root() && other.busy() {
 			return id
 		}
 	}

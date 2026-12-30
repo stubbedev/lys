@@ -137,6 +137,31 @@ func (c *Client) WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAl
 	return ask(ctx, c, withdrawAllowance, req)
 }
 
+// Branches implements agentsapi.Service.
+func (c *Client) Branches(ctx context.Context, req agentsapi.WorkspaceID) (agentsapi.Branches, error) {
+	return ask(ctx, c, branches, req)
+}
+
+// LookAtCopy implements agentsapi.Service.
+func (c *Client) LookAtCopy(ctx context.Context, req agentsapi.SessionID) (agentsapi.Copy, error) {
+	return ask(ctx, c, lookAtCopy, req)
+}
+
+// BringOver implements agentsapi.Service.
+func (c *Client) BringOver(ctx context.Context, req agentsapi.SessionID) (agentsapi.BroughtOver, error) {
+	return ask(ctx, c, bringOver, req)
+}
+
+// TakeBack implements agentsapi.Service.
+func (c *Client) TakeBack(ctx context.Context, req agentsapi.TakeBack) (agentsapi.None, error) {
+	return ask(ctx, c, takeBack, req)
+}
+
+// DropCopy implements agentsapi.Service.
+func (c *Client) DropCopy(ctx context.Context, req agentsapi.DropCopy) (agentsapi.Session, error) {
+	return ask(ctx, c, dropCopy, req)
+}
+
 // CreateSession implements agentsapi.Service.
 func (c *Client) CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error) {
 	return ask(ctx, c, createSession, req)

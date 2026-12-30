@@ -768,6 +768,7 @@
       "desktop/tokens",
       "lib/dbusx",
       "lib/diff",
+      "lib/fileuri",
       "lib/gitignore",
       "lib/mediatype",
       "lib/render",
@@ -798,6 +799,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "time",
       "unicode",
       "unicode/utf8"
@@ -1698,7 +1700,10 @@
       "lib/posixlocale"
     ],
     "external": [
+      "cmp",
       "context",
+      "crypto/sha256",
+      "encoding/hex",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",

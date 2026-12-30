@@ -194,6 +194,8 @@ type Session struct {
 	Parent SessionID `json:"parent,omitempty"`
 	// Kind is the kind of agent it is when another session started it.
 	Kind string `json:"kind,omitempty"`
+	// Place is where the user wants it to work, until its first prompt.
+	Place Place `json:"place,omitzero"`
 	// Worktree is the one it works in, nil for the workspace itself.
 	Worktree *Worktree `json:"worktree,omitempty"`
 	Title    string    `json:"title"`
@@ -221,7 +223,17 @@ type Session struct {
 	Updated time.Time `json:"updated"`
 }
 
-// Worktree is a git worktree that was made for an agent.
+// Place is where a session is to work.
+type Place struct {
+	// Copy is a git worktree of its own, rather than the workspace itself.
+	Copy bool `json:"copy,omitempty"`
+	// From is the branch that the copy begins with, "" for the files of the
+	// workspace as they are, with what is not committed.
+	From string `json:"from,omitempty"`
+}
+
+// Worktree is a git worktree that was made for an agent, or as the copy of a
+// project for a session of the user.
 type Worktree struct {
 	Path string `json:"path"`
 	// Root is where in it the agent works.
@@ -231,6 +243,9 @@ type Worktree struct {
 	// given, which holds what was not committed too.
 	Base  string `json:"base"`
 	Start string `json:"start"`
+	// Brought is the tree of the files that were last brought over to the
+	// workspace, "" for none.
+	Brought string `json:"brought,omitempty"`
 }
 
 // RewindID names a rewind of a session.

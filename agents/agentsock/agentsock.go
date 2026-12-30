@@ -138,6 +138,11 @@ var (
 	messages          = call[agentsapi.ListMessages, []agentsapi.Message]{"messages", agentsapi.Service.Messages}
 	activity          = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
 	models            = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
+	branches          = call[agentsapi.WorkspaceID, agentsapi.Branches]{"branches", agentsapi.Service.Branches}
+	lookAtCopy        = call[agentsapi.SessionID, agentsapi.Copy]{"look-at-copy", agentsapi.Service.LookAtCopy}
+	bringOver         = call[agentsapi.SessionID, agentsapi.BroughtOver]{"bring-over", agentsapi.Service.BringOver}
+	takeBack          = call[agentsapi.TakeBack, agentsapi.None]{"take-back", agentsapi.Service.TakeBack}
+	dropCopy          = call[agentsapi.DropCopy, agentsapi.Session]{"drop-copy", agentsapi.Service.DropCopy}
 	prompt            = call[agentsapi.Prompt, agentsapi.Accepted]{"prompt", agentsapi.Service.Prompt}
 	cancel            = call[agentsapi.SessionID, []agentsapi.Waiting]{"cancel", agentsapi.Service.Cancel}
 	clearQueue        = call[agentsapi.SessionID, []agentsapi.Waiting]{"clear-queue", agentsapi.Service.ClearQueue}
@@ -158,7 +163,7 @@ func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
 		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
-		brings, deletedSessions,
+		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

@@ -53,6 +53,8 @@ type live struct {
 
 	// equipping is held while the tools are made, so that they are made once.
 	equipping sync.Mutex
+	// settling is held while the copy it is to work in is made.
+	settling sync.Mutex
 
 	mu      sync.Mutex
 	view    agentsapi.View
@@ -671,7 +673,7 @@ func (c consents) Consent(ctx context.Context, to, digest string) error {
 	if c.l.approvesAll() {
 		return nil
 	}
-	if at := c.l.scope(); at.parent != nil {
+	if at := c.l.scope(); at.ownWorktree() != nil {
 		at.mu.Lock()
 		defer at.mu.Unlock()
 		at.consented[to] = digest
@@ -769,16 +771,16 @@ func (l *live) kit(ctx context.Context) (tool.Set, store.Setup, error) {
 			made.Repeatable = append(made.Repeatable, spec.Name)
 		}
 	}
-	return tools, made, l.setSetup(ctx, made)
+	return tools, made, l.setSetup(ctx, &made)
 }
 
-func (l *live) setSetup(ctx context.Context, setup store.Setup) error {
+func (l *live) setSetup(ctx context.Context, setup *store.Setup) error {
 	if err := l.s.deps.Store.SetSetup(ctx, l.id, setup); err != nil {
 		return err
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.setup = &setup
+	l.setup = setup
 	return nil
 }
 

@@ -1,6 +1,7 @@
-// Package worktree gives a subagent a worktree of its own of a git
-// repository, with what is not committed in the one it is made from. It takes
-// away only a worktree that nothing was done in.
+// Package worktree gives a subagent, or a session of the user, a worktree of
+// its own of a git repository, with what is not committed in the one it is made
+// from. It takes away only a worktree that nothing was done in, or that holds
+// just what the user said may go.
 package worktree
 
 import (
@@ -68,19 +69,32 @@ func (f failure) Error() string {
 // in runs git in dir and returns what it wrote. No hook runs, and no program
 // that watches the files.
 func (g Git) in(ctx context.Context, dir string, args ...string) (string, error) {
-	program, err := process.Find("git", dir, g.environ)
+	return g.fed(ctx, dir, "", args...)
+}
+
+// fed is in with an input.
+func (g Git) fed(ctx context.Context, dir, input string, args ...string) (string, error) {
+	ended, err := g.run(ctx, dir, input, args...)
+	if err == nil && ended.Exit != 0 {
+		err = failure{args, ended.Exit, ended.Said}
+	}
 	if err != nil {
 		return "", err
 	}
-	all := append([]string{"-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false"}, args...)
-	ended, err := process.Run(ctx, process.Command{Path: program, Args: all, Dir: dir, Env: g.environ}, nil, maxOutput)
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w", args[0], err)
-	}
-	if ended.Exit != 0 {
-		return "", failure{args, ended.Exit, ended.Said}
-	}
 	return string(ended.Out), nil
+}
+
+func (g Git) run(ctx context.Context, dir, input string, args ...string) (process.Ended, error) {
+	program, err := process.Find("git", dir, g.environ)
+	if err != nil {
+		return process.Ended{}, err
+	}
+	all := append([]string{"-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false"}, args...)
+	ended, err := process.Run(ctx, process.Command{Path: program, Args: all, Dir: dir, Env: g.environ}, []byte(input), maxOutput)
+	if err != nil {
+		return ended, fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return ended, nil
 }
 
 // line is what git writes as one line.
@@ -92,6 +106,9 @@ func (g Git) line(ctx context.Context, dir string, args ...string) (string, erro
 func names(out string) []string {
 	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 })
 }
+
+// errNoCommit is a repository that a worktree cannot be made of.
+var errNoCommit = errors.New("the repository has no commit yet")
 
 // repository is where a worktree is made from.
 type repository struct {
@@ -115,7 +132,7 @@ func (g Git) repository(ctx context.Context, dir string) (repository, error) {
 		r.main = filepath.Dir(common)
 	}
 	if r.head, err = g.line(ctx, dir, "rev-parse", "--quiet", "--verify", "HEAD^{commit}"); err != nil {
-		return r, errors.New("the repository has no commit yet")
+		return r, errNoCommit
 	}
 	return r, nil
 }
@@ -124,32 +141,48 @@ func (g Git) repository(ctx context.Context, dir string) (repository, error) {
 // branch of its own, and returns it with where root is in it. Either there is
 // a whole one or none.
 func (g Git) Make(ctx context.Context, root, name string) (w agentsapi.Worktree, err error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("it took longer than %v", patience))
-	defer cancel()
-	defer func() {
-		if err != nil {
-			err = fmt.Errorf("make a worktree of %s: %w", root, err)
-		}
-	}()
+	ctx, done := limited(ctx, &err, "make a worktree of %s", root)
+	defer done()
 	r, err := g.repository(ctx, root)
 	if err != nil {
 		return w, err
 	}
+	return g.make(ctx, r, root, name, "")
+}
+
+// begins is the commit and the files that a worktree begins with: those of a
+// branch, or for "" those there are.
+func (g Git) begins(ctx context.Context, r repository, from string) (base, start string, err error) {
+	if from == "" {
+		if err := g.loose(ctx, r.top); err != nil {
+			return "", "", err
+		}
+		start, err = g.files(ctx, r.top)
+		return r.head, start, err
+	}
+	if base, err = g.tip(ctx, r.main, from); err == nil && base == "" {
+		err = fmt.Errorf("there is no branch %s", from)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	start, err = g.line(ctx, r.main, "rev-parse", base+"^{tree}")
+	return base, start, err
+}
+
+func (g Git) make(ctx context.Context, r repository, root, name, from string) (w agentsapi.Worktree, err error) {
 	below, err := filepath.Rel(r.top, root)
 	if err != nil {
 		return w, err
 	}
-	if err := g.loose(ctx, r.top); err != nil {
-		return w, err
-	}
-	start, err := g.files(ctx, r.top)
+	base, start, err := g.begins(ctx, r, from)
 	if err != nil {
 		return w, err
 	}
 	if err := g.room(ctx, r.main); err != nil {
 		return w, err
 	}
-	w = agentsapi.Worktree{Path: filepath.Join(r.main, folder, name), Branch: branches + name, Base: r.head, Start: start}
+	w = agentsapi.Worktree{Path: filepath.Join(r.main, folder, name), Branch: branches + name, Base: base, Start: start}
 	w.Root = filepath.Join(w.Path, below)
 	if _, err := os.Lstat(w.Path); !errors.Is(err, fs.ErrNotExist) {
 		return w, fmt.Errorf("%s is there already", w.Path)
@@ -186,7 +219,7 @@ func (g Git) fill(ctx context.Context, w agentsapi.Worktree) error {
 
 // forget deletes the branch of w while nothing was committed to it.
 func (g Git) forget(ctx context.Context, main string, w agentsapi.Worktree) error {
-	_, err := g.in(ctx, main, "update-ref", "-d", "refs/heads/"+w.Branch, w.Base)
+	_, err := g.in(ctx, main, "update-ref", "-d", heads+w.Branch, w.Base)
 	return err
 }
 
@@ -232,40 +265,50 @@ const linkMode = "160000 "
 // files is the tree of the files in the worktree at top as they are, but
 // those that git ignores. It changes no index.
 func (g Git) files(ctx context.Context, top string) (string, error) {
+	var tree string
+	err := g.apart(ctx, top, func(g Git) error {
+		if _, err := g.in(ctx, top, "add", "--all", "--", ".", outside); err != nil {
+			return err
+		}
+		staged, err := g.in(ctx, top, "ls-files", "-z", "--stage")
+		if err != nil {
+			return err
+		}
+		for entry := range strings.SplitSeq(staged, "\x00") {
+			if _, name, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(entry, linkMode) {
+				return nested(name)
+			}
+		}
+		tree, err = g.line(ctx, top, "write-tree")
+		return err
+	})
+	return tree, err
+}
+
+// apart has do work with a copy of the index of the worktree at top.
+func (g Git) apart(ctx context.Context, top string, do func(Git) error) error {
 	if err := os.MkdirAll(g.scratch, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	dir, err := os.MkdirTemp(g.scratch, "index-")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	index := filepath.Join(dir, "index")
 	own, err := g.line(ctx, top, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
-		return "", err
+		return err
 	}
 	held, err := os.ReadFile(own)
 	if err == nil {
 		err = os.WriteFile(index, held, 0o600) //nolint:gosec // The directory was made here.
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+		return err
 	}
 	g.environ = append(slices.Clone(g.environ), "GIT_INDEX_FILE="+index)
-	if _, err := g.in(ctx, top, "add", "--all", "--", ".", outside); err != nil {
-		return "", err
-	}
-	staged, err := g.in(ctx, top, "ls-files", "-z", "--stage")
-	if err != nil {
-		return "", err
-	}
-	for entry := range strings.SplitSeq(staged, "\x00") {
-		if _, name, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(entry, linkMode) {
-			return "", nested(name)
-		}
-	}
-	return g.line(ctx, top, "write-tree")
+	return do(g)
 }
 
 // room makes the folder for the worktrees, which git is to ignore.
@@ -308,19 +351,11 @@ type Left struct {
 // Finish looks at what was done in a worktree, and takes away one that holds
 // nothing but what it was made with.
 func (g Git) Finish(ctx context.Context, w agentsapi.Worktree) (left Left, err error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, patience, fmt.Errorf("it took longer than %v", patience))
-	defer cancel()
-	defer func() {
-		if err != nil {
-			err = fmt.Errorf("look at the worktree %s, which is kept: %w", w.Path, err)
-		}
-	}()
-	r, err := g.repository(ctx, w.Path)
+	ctx, done := limited(ctx, &err, "look at the worktree %s, which is kept", w.Path)
+	defer done()
+	r, err := g.own(ctx, w)
 	if err != nil {
 		return left, err
-	}
-	if r.top != w.Path {
-		return left, fmt.Errorf("it belongs to %s now", r.top)
 	}
 	now, err := g.files(ctx, w.Path)
 	if err != nil {
@@ -331,7 +366,7 @@ func (g Git) Finish(ctx context.Context, w agentsapi.Worktree) (left Left, err e
 		return left, err
 	}
 	left.Ignored = ignored != ""
-	branch, err := g.line(ctx, w.Path, "for-each-ref", "--format=%(objectname)", "refs/heads/"+w.Branch)
+	branch, err := g.tip(ctx, w.Path, w.Branch)
 	if err != nil {
 		return left, err
 	}

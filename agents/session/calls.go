@@ -172,7 +172,7 @@ func (t *turn) introduce(ctx context.Context, results store.Message) error {
 	}
 	t.setup = setup
 	ctx = context.WithoutCancel(ctx)
-	return errors.Join(t.s.deps.Store.Introduce(ctx, results.ID, results.Introduced), t.setSetup(ctx, setup))
+	return errors.Join(t.s.deps.Store.Introduce(ctx, results.ID, results.Introduced), t.setSetup(ctx, &setup))
 }
 
 // call runs one call. Whatever happens, it has a result.

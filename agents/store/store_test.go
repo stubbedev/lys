@@ -123,7 +123,7 @@ func TestASessionIsStoredWithItsSetup(t *testing.T) {
 		t.Errorf("read %+v", got)
 	}
 	setup := Setup{System: []string{"be brief"}, Tools: []model.Tool{{Name: "read", Schema: map[string]any{"type": "object"}}}, Repeatable: []string{"read"}}
-	check(t, s.SetSetup(t.Context(), "one", setup))
+	check(t, s.SetSetup(t.Context(), "one", &setup))
 	one.Title, one.Named, one.Todos = "Renamed", true, []agentsapi.Todo{{Text: "x", Status: agentsapi.TodoPending}}
 	check(t, s.SetSession(t.Context(), one))
 	if got := must(s.Session(t.Context(), "one"))(t); !reflect.DeepEqual(got, Session{Session: one, Unattended: true, Setup: &setup}) {

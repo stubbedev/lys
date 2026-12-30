@@ -93,11 +93,18 @@ func (l *live) root() string {
 	return l.workspace.Root
 }
 
-// ownWorktree is the worktree that was made for l, nil when it works where
-// the session that started it does.
+// place is the workspace with the files that the session works on.
+func (l *live) place() agentsapi.Workspace {
+	w := l.workspace
+	w.Root = l.root()
+	return w
+}
+
+// ownWorktree is the worktree that was made for l, nil when it works in the
+// workspace, or where the session that started it does.
 func (l *live) ownWorktree() *agentsapi.Worktree {
 	w := l.session().Worktree
-	if w == nil || l.parent == nil || l.parent.root() == w.Root {
+	if w == nil || l.parent != nil && l.parent.root() == w.Root {
 		return nil
 	}
 	return w
@@ -153,17 +160,20 @@ func (l *live) scopes() []*live {
 }
 
 // allowedBy are the scopes for whose allowances the judge looks: of the user's
-// session that is their project. What the user allowed l is not allowed another
+// session that is their project, after the copy of it. What the user allowed l is not allowed another
 // session whose word it goes by: that has a scope of its own.
 func (l *live) allowedBy() []approval.Scope {
 	scopes := l.scopes()
 	if peer := l.heeding(); peer != nil {
 		return []approval.Scope{approval.OfPeer(scopes[0].id, peer.Session)}
 	}
-	out := make([]approval.Scope, len(scopes))
-	for i, at := range scopes {
-		if out[i] = approval.OfSession(at.id); at.parent == nil {
-			out[i] = approval.OfProject(l.workspace.ID)
+	var out []approval.Scope
+	for _, at := range scopes {
+		if at.ownWorktree() != nil {
+			out = append(out, approval.OfSession(at.id))
+		}
+		if at.parent == nil {
+			out = append(out, approval.OfProject(l.workspace.ID))
 		}
 	}
 	return out
@@ -176,7 +186,11 @@ func (l *live) covers() (agentsapi.Extent, string) {
 	if peer := l.heeding(); peer != nil {
 		return agentsapi.ExtentPeer, locale.Text("agents-covers-peer", i18n.Str("title", peer.Title))
 	}
-	if own := at.ownWorktree(); own != nil {
+	own := at.ownWorktree()
+	switch {
+	case own != nil && at.parent == nil:
+		return agentsapi.ExtentCopy, locale.Text("agents-covers-copy", i18n.Str("path", own.Path))
+	case own != nil:
 		return agentsapi.ExtentAgent, locale.Text("agents-covers-worktree", i18n.Str("agent", at.session().Title), i18n.Str("path", own.Path))
 	}
 	return agentsapi.ExtentProject, locale.Text("agents-covers-project", i18n.Str("path", l.workspace.Root))

@@ -323,9 +323,10 @@ func (s *Store) SetSession(ctx context.Context, session agentsapi.Session) error
 	return nil
 }
 
-// SetSetup stores what the requests of a session begin with.
-func (s *Store) SetSetup(ctx context.Context, id agentsapi.SessionID, setup Setup) error {
-	text, err := toJSON(setup)
+// SetSetup stores what the requests of a session begin with, nil for what is
+// made anew.
+func (s *Store) SetSetup(ctx context.Context, id agentsapi.SessionID, setup *Setup) error {
+	text, err := optional(setup, setup != nil)
 	if err == nil {
 		_, err = s.db.Write.ExecContext(ctx, setupSetSQL, text, id)
 	}

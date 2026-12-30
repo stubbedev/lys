@@ -131,7 +131,7 @@ func (t *turn) keep(ctx context.Context, id agentsapi.MessageID) {
 		err := t.contained(func() error {
 			ctx, cancel := context.WithTimeout(ctx, maxKeeping)
 			defer cancel()
-			return t.s.keepFiles(ctx, t.workspace, id)
+			return t.s.keepFiles(ctx, t.place(), id)
 		})
 		if err != nil && !errors.Is(err, errPersonal) && ctx.Err() == nil {
 			t.s.deps.Logf("agents: session %s: %v", t.id, err)

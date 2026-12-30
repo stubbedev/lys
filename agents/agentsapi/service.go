@@ -84,6 +84,63 @@ type NewSession struct {
 	Unattended bool `json:"unattended,omitempty"`
 }
 
+// Branches are those of the repository a workspace is in.
+type Branches struct {
+	// Copies is that copies can be made: it is in a repository that has a
+	// commit.
+	Copies bool `json:"copies"`
+	// Current is the one that is checked out, "" for none.
+	Current string `json:"current,omitempty"`
+	// Names are the branches, the latest committed to first.
+	Names []string `json:"names,omitempty"`
+}
+
+// Copy is what is only in the copy of a project.
+type Copy struct {
+	// Gone is that somebody else deleted its folder.
+	Gone bool `json:"gone,omitempty"`
+	// Files are those that were changed in it and are not the same in the
+	// project, and Commits those on no other branch, the latest first.
+	Files   []string `json:"files,omitempty"`
+	Commits []string `json:"commits,omitempty"`
+	// Ignored are files that git ignores, as what was built there.
+	Ignored []string `json:"ignored,omitempty"`
+	// Digest changes with any of it.
+	Digest string `json:"digest"`
+}
+
+// Holds reports whether anything is only there.
+func (c Copy) Holds() bool { return len(c.Files)+len(c.Commits)+len(c.Ignored) > 0 }
+
+// BroughtOver is what came to a workspace from the copy of a session.
+type BroughtOver struct {
+	// Files are those that changed.
+	Files []string `json:"files,omitempty"`
+	// Clashes are those that were changed in both so that they do not go
+	// together. Then nothing was changed.
+	Clashes []string `json:"clashes,omitempty"`
+	Undo    TakeBack `json:"undo,omitzero"`
+}
+
+// TakeBack undoes that changes were brought over. It is part of the answer to
+// BringOver.
+type TakeBack struct {
+	Session SessionID `json:"session"`
+	// Before and After are the trees of the files of the workspace, and
+	// Brought is what was brought over before.
+	Before  string `json:"before"`
+	After   string `json:"after"`
+	Brought string `json:"brought,omitempty"`
+}
+
+// DropCopy deletes the copy of a session.
+type DropCopy struct {
+	Session SessionID `json:"session"`
+	// Digest is that of the Copy that the user has seen. One that holds
+	// something else by now stays.
+	Digest string `json:"digest"`
+}
+
 // ListSessions asks for sessions, the latest changed first, or with a Title
 // the latest created.
 type ListSessions struct {
@@ -114,6 +171,8 @@ type ChangeSession struct {
 	Small     *ModelRef  `json:"small,omitempty"`
 	Effort    *Effort    `json:"effort,omitempty"`
 	Approvals *Approvals `json:"approvals,omitempty"`
+	// Place is refused once something was said in the session.
+	Place *Place `json:"place,omitempty"`
 }
 
 // ListMessages asks for the messages before one, in order.
@@ -420,6 +479,24 @@ type Sessions interface {
 	Models(ctx context.Context, req None) ([]Model, error)
 }
 
+// Copies are the git worktrees that sessions of the user work in. Of a
+// session, its turn has to have ended.
+type Copies interface {
+	// Branches are what a copy of a workspace can begin with.
+	Branches(ctx context.Context, id WorkspaceID) (Branches, error)
+	// LookAtCopy tells what would be lost with the copy of a session.
+	LookAtCopy(ctx context.Context, id SessionID) (Copy, error)
+	// BringOver changes the files of the workspace as they were changed in the
+	// copy since it was made or last brought over. It commits nothing, and
+	// changes all of them or none.
+	BringOver(ctx context.Context, id SessionID) (BroughtOver, error)
+	// TakeBack undoes it, unless the files changed since.
+	TakeBack(ctx context.Context, req TakeBack) (None, error)
+	// DropCopy deletes a copy with its branch, after which the session works
+	// in the workspace itself.
+	DropCopy(ctx context.Context, req DropCopy) (Session, error)
+}
+
 // Turns runs them. A turn goes on when whoever asked for it is gone.
 type Turns interface {
 	// Prompt begins a turn, or waits for the one that runs. What waited when
@@ -484,6 +561,7 @@ type Events interface {
 type Service interface {
 	Workspaces
 	Sessions
+	Copies
 	Turns
 	Commands
 	Rewinds

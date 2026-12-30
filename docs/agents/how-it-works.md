@@ -224,6 +224,24 @@ that the repository configures. A worktree in which nothing was changed, committ
 is removed with its branch when the agent ends. Any other stays, and the result says where.
 There is none of a repository that holds other ones, or that has no commit.
 
+## Copies of a project
+
+A session [in a copy](/agents/window#begin) works in a git worktree too, in `.worktrees` of
+the repository, on a branch `agent/copy-…`. Files that git ignores are not in it, so what
+was installed or built has to be made again there. What you always allow for the project
+holds in the copy; what you allow in the copy holds only for that session, until the
+service ends.
+
+Bringing changes over merges what changed since the copy was made, or since you last did so,
+into your files. It leaves your branch, your commits and what you have staged alone.
+
+A copy is thrown away only as you last saw it: if it changed since, you are asked again.
+When a deleted session goes for good after 30 days, its copy goes with it only if all it
+holds is in the project or on another branch.
+
+A project you do not trust gets no copy when the settings of the repository itself name
+programs that git would run for it, such as filters.
+
 ## Sessions that tell each other something
 
 A session can list your other sessions in the same project and tell one something with the

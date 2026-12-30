@@ -60,11 +60,12 @@ type Grant struct {
 type Extent string
 
 // The extents. What a project is allowed is kept. What an agent in a worktree
-// of its own is, or a session at the word of another, is so while the service
-// runs.
+// of its own is, a session in a copy, or a session at the word of another, is so
+// while the service runs.
 const (
 	ExtentProject Extent = "every-session"
 	ExtentAgent   Extent = "own-worktree"
+	ExtentCopy    Extent = "session-copy"
 	ExtentPeer    Extent = "word-of-peer"
 )
 

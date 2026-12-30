@@ -20,7 +20,7 @@ const (
 			UNION ALL SELECT s.id FROM under u JOIN sessions s ON s.parent = u.id AND +s.deleted = ?2
 		) UPDATE sessions SET deleted = NULL WHERE id IN (SELECT id FROM under)`
 
-	expiredSQL        = `SELECT id, workspace FROM sessions WHERE deleted <= ? ORDER BY deleted, num DESC LIMIT ?`
+	expiredSQL        = `SELECT id, workspace, session FROM sessions WHERE deleted <= ? ORDER BY deleted, num DESC LIMIT ?`
 	sessionsDeleteSQL = `DELETE FROM sessions WHERE id IN (SELECT value FROM json_each(?))`
 
 	deletedSQL = `SELECT session, deleted FROM sessions WHERE deleted IS NOT NULL AND parent IS NULL ORDER BY deleted DESC, num LIMIT ?`
@@ -77,13 +77,26 @@ func (s *Store) DeletedSessions(ctx context.Context) ([]agentsapi.DeletedSession
 type Purged struct {
 	Session   agentsapi.SessionID
 	Workspace agentsapi.WorkspaceID
+	// Copy is the copy of the project that a session of the user worked in,
+	// nil for none.
+	Copy *agentsapi.Worktree
 }
 
 // Expired are some of the sessions that were deleted by then, each after those
 // that it started, none when there are none.
 func (s *Store) Expired(ctx context.Context, by time.Time) ([]Purged, error) {
-	return collect(ctx, s.db.Read, "list the sessions that were deleted long ago", func(r *sql.Rows) (p Purged, err error) {
-		return p, r.Scan(&p.Session, &p.Workspace)
+	return collect(ctx, s.db.Read, "list the sessions that were deleted long ago", func(r *sql.Rows) (Purged, error) {
+		var p Purged
+		var text []byte
+		if err := r.Scan(&p.Session, &p.Workspace, &text); err != nil {
+			return p, err
+		}
+		var session agentsapi.Session
+		err := json.Unmarshal(text, &session)
+		if session.Parent == "" {
+			p.Copy = session.Worktree
+		}
+		return p, err
 	}, expiredSQL, by.UnixMilli(), purgedEach)
 }
 

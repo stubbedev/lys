@@ -326,6 +326,12 @@ func (s *Service) ChangeSession(ctx context.Context, req agentsapi.ChangeSession
 	set(&next.Model, req.Model)
 	set(&next.Small, req.Small)
 	set(&next.Approvals, req.Approvals)
+	if req.Place != nil {
+		if err := l.placed(); err != nil {
+			return agentsapi.Session{}, err
+		}
+		next.Place = *req.Place
+	}
 	switch {
 	case req.Effort != nil:
 		next.Effort = *req.Effort
@@ -427,7 +433,11 @@ func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.A
 	if err := l.ledByUser(); err != nil {
 		return agentsapi.Accepted{}, err
 	}
-	return l.prompt(context.WithoutCancel(ctx), req)
+	ctx = context.WithoutCancel(ctx)
+	if err := l.settle(ctx); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	return l.prompt(ctx, req)
 }
 
 // projectOf is the workspace id as the library reads it.
@@ -478,6 +488,9 @@ func (s *Service) RunCommand(ctx context.Context, req agentsapi.RunCommand) (age
 		return agentsapi.Accepted{}, err
 	}
 	if err := l.ledByUser(); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	if err := l.settle(context.WithoutCancel(ctx)); err != nil {
 		return agentsapi.Accepted{}, err
 	}
 	said, err := l.say(ctx, req)

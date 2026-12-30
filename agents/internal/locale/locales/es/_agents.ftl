@@ -85,6 +85,7 @@ agents-agent-tell = Decir algo al agente { $agent }
 agents-agent-cancel = Cancelar el agente { $agent }
 agents-covers-project = En todas las sesiones del proyecto { $path }, hasta que lo retire.
 agents-covers-worktree = Solo para el agente «{ $agent }» en su worktree { $path } y para los que inicie.
+agents-covers-copy = Solo para esta sesión, en su copia { $path }.
 agents-covers-peer = Solo para lo que la sesión «{ $title }» le haga hacer.
 agents-always-in = { $what }, en { $folders } y las carpetas que contiene
 agents-always-rule = Todo lo que entra en la regla { $rule }
