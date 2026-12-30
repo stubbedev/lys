@@ -20,10 +20,10 @@ import (
 
 // ProseBlocks lays src, Markdown somebody or something wrote as a message
 // rather than as a file, out as blocks: a line of dashes that begins it is
-// a rule, not front matter.
+// a rule, not front matter, and lines end where they were ended.
 func ProseBlocks(src string) []uidoc.Block {
-	blocks, _ := bodyBlocks(src, false)
-	return blocks
+	m := mdMapper{src: []byte(src), wrap: "\n"}
+	return m.body(false)
 }
 
 // NewDocumentView is the view Markdown shows in, set in text, its widgets of

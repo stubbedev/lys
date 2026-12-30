@@ -79,3 +79,26 @@ func TestProseBeginsWithARuleRatherThanFrontMatter(t *testing.T) {
 		t.Errorf("a message laid out as %#v", blocks)
 	}
 }
+
+func TestAMessageKeepsItsLines(t *testing.T) {
+	const src = "one\n*two*\n\n- a\n  b\n"
+	for name, c := range map[string]struct {
+		blocks []uidoc.Block
+		want   []string
+	}{
+		"a message": {ProseBlocks(src), []string{"one\ntwo", "a\nb"}},
+		"a file":    {fileBlocks(src), []string{"one two", "a b"}},
+	} {
+		item := c.blocks[1].(uidoc.List).Items[0].Blocks[0]
+		for i, block := range []uidoc.Block{c.blocks[0], item} {
+			if got := block.(uidoc.Paragraph).Text.Text(); got != c.want[i] {
+				t.Errorf("%s has %q, want %q", name, got, c.want[i])
+			}
+		}
+	}
+}
+
+func fileBlocks(src string) []uidoc.Block {
+	blocks, _ := markdownBlocks(src, false)
+	return blocks
+}

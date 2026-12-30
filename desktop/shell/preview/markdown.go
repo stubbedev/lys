@@ -68,14 +68,15 @@ func markdownBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []strin
 		blocks = append(blocks, uidoc.Code{Text: yaml, Language: "yaml"})
 		src = rest
 	}
-	body, unknown := bodyBlocks(src, cut)
+	m := mdMapper{src: []byte(src), wrap: " "}
+	body := m.body(cut)
+	unknown = m.unknown
 	return append(blocks, body...), unknown
 }
 
-// bodyBlocks is markdownBlocks for a text without front matter, its last
-// line whole.
-func bodyBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []string) {
-	m := mdMapper{src: []byte(src)}
+// body is markdownBlocks for a text without front matter, its last line
+// whole.
+func (m *mdMapper) body(cut bool) (blocks []uidoc.Block) {
 	root := markdownParser.Parse(text.NewReader(m.src))
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		if cut && n.NextSibling() == nil && !closedBlock(n, m.src) {
@@ -83,7 +84,7 @@ func bodyBlocks(src string, cut bool) (blocks []uidoc.Block, unknown []string) {
 		}
 		blocks = m.appendBlock(blocks, n)
 	}
-	return blocks, m.unknown
+	return blocks
 }
 
 // closedBlock reports whether n, the last block of src, a text cut at a
@@ -152,7 +153,9 @@ func fenceClosed(pos int, src []byte) bool {
 // mdMapper maps goldmark's tree over src onto document blocks, noting
 // the node kinds it does not know.
 type mdMapper struct {
-	src     []byte
+	src []byte
+	// wrap is what the end of a line inside a paragraph becomes.
+	wrap    string
 	unknown []string
 }
 
@@ -273,7 +276,7 @@ func (m *mdMapper) inline(n gast.Node) uidoc.Inline {
 
 // appendInline appends the runs of n's children in style st, standing
 // for target: text with its escapes and references resolved, a soft
-// break a space and a hard one a newline.
+// break m.wrap and a hard one a newline.
 func (m *mdMapper) appendInline(out uidoc.Inline, n gast.Node, st uidoc.Style, target uidoc.Target) uidoc.Inline {
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		switch c := c.(type) {
@@ -288,7 +291,7 @@ func (m *mdMapper) appendInline(out uidoc.Inline, n gast.Node, st uidoc.Style, t
 			case c.HardLineBreak():
 				out = appendRun(out, "\n", st, target)
 			case c.SoftLineBreak():
-				out = appendRun(out, " ", st, target)
+				out = appendRun(out, m.wrap, st, target)
 			}
 		case *gast.String:
 			out = appendRun(out, string(c.Value), st, target)
