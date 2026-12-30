@@ -344,7 +344,7 @@ button.agents-round {
 
 .agents-square {
   background-color: var(--accent);
-  border-radius: 2px;
+  border-radius: calc(0.125rem * var(--global-scale));
 }
 
 .agents-answer.suggested-action image {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/todofield"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -293,3 +294,37 @@ func TestThePageLaysOut(t *testing.T) {
 const framesToArrive = 40
 
 func insideAcross(b, in render.Rect) bool { return b.X >= in.X && b.X+b.W <= in.X+in.W }
+
+// What is fixed in size grows with the scale of the interface.
+func TestThePageOfATodoScales(t *testing.T) {
+	heights := func(scale config.ScaleFactor) map[string][]int {
+		hs := newHarnessWith(t, released(t), setup{style: func(s *config.StylingConfig) { s.Scale = scale }}).start()
+		hs.opensRelease(t)
+		out := map[string][]int{}
+		hs.run(func() {
+			widget.ArrangeOwn(hs.c.Root(), render.Rect{W: int(scale) * windowWidth, H: int(scale) * windowHeight})
+			for _, w := range treetest.All[widget.Widget](hs.c.Root()) {
+				for _, class := range []string{"calendar-field-icon", "calendar-field-row", "calendar-label"} {
+					if b, ok := w.(widget.Boundser); ok && widget.HasClass(w, class) && !b.Bounds().Empty() {
+						out[class] = append(out[class], b.Bounds().H)
+					}
+				}
+			}
+		})
+		return out
+	}
+	once, twice := heights(1), heights(2)
+	if len(once["calendar-field-icon"]) == 0 {
+		t.Fatal("the page shows no field")
+	}
+	for class, at := range once {
+		if len(twice[class]) != len(at) {
+			t.Fatalf("%d %s at scale 1 and %d at 2", len(at), class, len(twice[class]))
+		}
+		for i, h := range at {
+			if got := twice[class][i]; got < 2*h-2 || got > 2*h+2 {
+				t.Errorf("%s %d is %d high at scale 1 and %d at 2", class, i, h, got)
+			}
+		}
+	}
+}
