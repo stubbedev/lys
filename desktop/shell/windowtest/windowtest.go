@@ -388,20 +388,25 @@ func (f *Frames) Over(popover *Frames, anchor widget.Boundser) {
 // Frames draws root in a window of w by h.
 func (h *Host) Frames(root widget.Widget, width, height int) *Frames {
 	h.t.Helper()
+	return h.frames(root, width, height, anim.MotionFull)
+}
+
+// StillFrames is Frames without animations, for a shot of what is at rest.
+func (h *Host) StillFrames(root widget.Widget, width, height int) *Frames {
+	h.t.Helper()
+	return h.frames(root, width, height, anim.MotionNone)
+}
+
+func (h *Host) frames(root widget.Widget, width, height int, motion anim.Motion) *Frames {
+	h.t.Helper()
 	f := &Frames{h: h, root: root, size: render.Rect{W: width, H: height}}
 	if !testbuild.Race {
 		f.d = treetest.NewFrames(treetest.DrawRaster)
+		f.d.SetMotion(motion)
 		h.Run(func() { f.d.Start(h.t, root, width, height, render.FractionalDenom, render.Color(0xff000000)) })
 	}
 	f.Draw()
 	return f
-}
-
-// SetMotion runs the window's animations under m from now on.
-func (f *Frames) SetMotion(m anim.Motion) {
-	if f.d != nil {
-		f.d.SetMotion(m)
-	}
 }
 
 // Draw draws until nothing the window waits for is still to come.

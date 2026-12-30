@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -106,8 +105,7 @@ func TestQuestionsAndTheFieldLayOut(t *testing.T) {
 			for _, size := range []struct{ w, h int }{{windowWidth, windowHeight}, {480, 700}} {
 				t.Run(fmt.Sprintf("%s-%s-%d", name, l.name, size.w), func(t *testing.T) {
 					hs := newHarness(t, asking(what), setup{style: l.style, memory: Remembered{Session: "l1"}})
-					win := hs.Frames(hs.c.Root(), size.w, size.h)
-					win.SetMotion(anim.MotionNone)
+					win := hs.StillFrames(hs.c.Root(), size.w, size.h)
 					hs.shows("l1")
 					hs.Do(hs.c.page.takeKeyboard)
 					if what == nil {
@@ -148,8 +146,7 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 				s.happens("w2", agentsapi.SessionDeleted{})
 				s.happens("d1", agentsapi.SessionDeleted{})
 			}, setup{style: l.style, memory: Remembered{Session: "s1"}})
-			win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
-			win.SetMotion(anim.MotionNone)
+			win := hs.StillFrames(hs.c.Root(), windowWidth, windowHeight)
 			hs.shows("s1")
 			w := hs.composer()
 			hs.until("the line over the field", func() bool { return w.trust.root.Visible() })
@@ -205,8 +202,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 		}{{windowWidth, windowHeight, 1}, {480, 700, 1}, {2 * windowWidth, 2 * windowHeight, 2}} {
 			t.Run(fmt.Sprintf("%s-%d", l.name, size.w), func(t *testing.T) {
 				hs := newHarness(t, asking(nil), setup{style: scaled(l, size.scale), memory: Remembered{Session: "l1"}})
-				win := hs.Frames(hs.c.Root(), size.w, size.h)
-				win.SetMotion(anim.MotionNone)
+				win := hs.StillFrames(hs.c.Root(), size.w, size.h)
 				shot := func(name string) {
 					t.Helper()
 					win.Draw()

@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -119,8 +118,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 		}{{windowWidth, windowHeight, 1}, {720, 700, 1}, {420, 700, 1}, {2 * windowWidth, 2 * windowHeight, 2}} {
 			t.Run(fmt.Sprintf("%s-%d", l.name, size.w), func(t *testing.T) {
 				hs := newHarness(t, village(t), setup{style: scaled(l, size.scale), around: noras()})
-				win := hs.Frames(hs.c.Root(), size.w, size.h)
-				win.SetMotion(anim.MotionNone)
+				win := hs.StillFrames(hs.c.Root(), size.w, size.h)
 				shot := func(name string) {
 					t.Helper()
 					win.Draw()
@@ -157,8 +155,7 @@ func TestAnEmptyWindowLaysOut(t *testing.T) {
 	treetest.BundledIcons(t)
 	for _, l := range looks {
 		hs := newHarness(t, func(*served) {}, setup{style: l.style})
-		win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
-		win.SetMotion(anim.MotionNone)
+		win := hs.StillFrames(hs.c.Root(), windowWidth, windowHeight)
 		win.Within("empty", hs.c.Root())
 		win.Shot(goldens, "empty-"+l.name)
 	}
@@ -172,8 +169,7 @@ func TestWhatOneTypesInLaysOut(t *testing.T) {
 		for _, scale := range []config.ScaleFactor{1, 1.25, 2} {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
 				hs := newHarness(t, village(t), setup{style: scaled(l, scale), around: noras()})
-				win := hs.Frames(hs.c.Root(), hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
-				win.SetMotion(anim.MotionNone)
+				win := hs.StillFrames(hs.c.Root(), hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
 				shot := func(name string) {
 					t.Helper()
 					win.Draw()
@@ -206,8 +202,7 @@ func TestWhatOneTypesInLaysOut(t *testing.T) {
 						w = under.Measure(widget.Row, widget.Unknown).Nat
 						h = under.Measure(widget.Column, w).Nat
 					})
-					win := hs.Frames(under, w, h)
-					win.SetMotion(anim.MotionNone)
+					win := hs.StillFrames(under, w, h)
 					win.Within(name, content)
 					win.Shot(goldens, fmt.Sprintf("%s-%s-%d", name, l.name, int(scale*100)))
 				}
@@ -242,8 +237,7 @@ func TestTheLetterOfTheListIsMarkedByItsInk(t *testing.T) {
 		root.AttachStylesheet(sheet)
 		root.Append(l.root, true)
 	})
-	win := h.Frames(root, 40, 200)
-	win.SetMotion(anim.MotionNone)
+	win := h.StillFrames(root, 40, 200)
 	for marked, r := range rows {
 		h.Do(func() { l.mark(r.section) })
 		win.Draw()
