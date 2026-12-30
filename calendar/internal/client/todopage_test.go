@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -245,7 +246,7 @@ func TestThePageLaysOut(t *testing.T) {
 			for i := range f.todos {
 				if f.todos[i].UID == "release" {
 					f.todos[i].Todo.URL = "lys:note/Work/Release.md"
-					f.todos[i].Todo.Priority = levelPriorities[levelHigh]
+					f.todos[i].Todo.Priority = todofield.High.Priority(0)
 					f.todos[i].Todo.Description = "What goes out **on Friday**:\n\n- the board of the todos\n- the page of a todo\n\n> Ask Grace first."
 				}
 			}

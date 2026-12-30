@@ -474,7 +474,7 @@ func (f *fakeCalendar) TodosWithin(_ context.Context, from, to time.Time) ([]cal
 	}
 	var out []calendarapi.Task
 	for _, t := range f.todos {
-		at := planned(t.Todo)
+		at := t.Todo.Planned()
 		if !at.IsZero() && within(at, calendarapi.At(at.In(zone).Add(time.Minute)), from, to) {
 			out = append(out, t)
 		}

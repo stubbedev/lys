@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -278,7 +279,7 @@ func newCard(l *todoList, r todoRow) *taskRow {
 		card.Append(note, false)
 	}
 	if said := v.labels(r); len(said) > 0 {
-		labels := wrapped(cfg)
+		labels := todofield.NewLabels(cfg.Metrics)
 		for _, s := range said {
 			labels.Append(s)
 		}
@@ -295,10 +296,4 @@ func centred(w widget.Widget, line int) *widget.Box {
 	box.SetPadding(render.Insets{Top: max(0, line-w.Measure(widget.Column, widget.Unknown).Nat) / 2})
 	box.Append(w, false)
 	return box
-}
-
-// wrapped is a box for labels, which go on below where the line ends.
-func wrapped(cfg Config) *widget.FlowBox {
-	gap := cfg.Space(tokens.SpaceXS)
-	return widget.NewWrapBox(gap, gap, widget.JustifyStart)
 }

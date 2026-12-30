@@ -642,7 +642,7 @@ func TestHowItRepeatsInWords(t *testing.T) {
 		"FREQ=MONTHLY;BYMONTHDAY=21": "Every month on day 21", "FREQ=MONTHLY;BYMONTHDAY=1,15": "Repeats its own way", "FREQ=YEARLY;BYDAY=2TU": "Repeats its own way", "FREQ=HOURLY": "Repeats its own way", "nonsense": "Repeats its own way",
 	} {
 		hs.run(func() {
-			if got := hs.c.sayRule(rule); got != want {
+			if got := hs.c.words.Rule(rule); got != want {
 				t.Errorf("%q reads %q, want %q", rule, got, want)
 			}
 		})

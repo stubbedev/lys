@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -131,7 +132,7 @@ func TestACardSaysWhatItsColumnDoes(t *testing.T) {
 		{"no day", byDay, spanNever, "", true, func(t calendarapi.Task) bool { return t.Todo.Due.IsZero() }},
 		{"the days that went by", byDay, spanLate, "", false, func(t calendarapi.Task) bool { return t.Todo.Due == onDay(21) }},
 		{"its own", byDay, dayGroup{october(21)}, "", false, func(t calendarapi.Task) bool { return t.Todo.Due == onDay(21) }},
-		{"a priority", byPriority, levelGroup{levelMedium}, "", true, func(t calendarapi.Task) bool { return levelOf(t.Todo.Priority) == levelMedium }},
+		{"a priority", byPriority, levelGroup{todofield.Medium}, "", true, func(t calendarapi.Task) bool { return todofield.LevelOf(t.Todo.Priority) == todofield.Medium }},
 		{"a list", byList, listGroup{groceries}, "", true, func(t calendarapi.Task) bool { return t.List == groceries }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -244,7 +245,7 @@ func TestATodoIsAddedInAColumn(t *testing.T) {
 			t.Errorf("the keyboard is on %T", hs.focused)
 		}
 	})
-	hs.do(func() { v.inline.OnActivate("Eggs !high") })
+	hs.do(func() { v.inline.write("Eggs !high") })
 	if got := hs.cards(v)[2]; got != "Tomorrow 3: Eggs, Bread, Call the printer" {
 		t.Errorf("the column is %q", got)
 	}

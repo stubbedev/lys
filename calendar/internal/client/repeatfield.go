@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -37,8 +38,6 @@ const (
 	// told to end.
 	usualTimes  = 10
 	usualMonths = 3
-	// lastOf is the last of a weekday in a month, as a rule counts them.
-	lastOf = -1
 )
 
 // repeatField is how something repeats: one of the usual ways, or one put
@@ -131,8 +130,8 @@ func (r *repeatField) row() { r.f.row(symbolic.Repeat, "calendar-event-repeat", 
 func (r *repeatField) show(rule string) {
 	defer r.f.fills()()
 	var chosen int
-	r.rules, chosen = r.f.c.rules(rule)
-	r.usual.SetItems(append(mapped(r.rules, r.f.c.sayRule), locale.T().Get("calendar-repeat-choose")), chosen)
+	r.rules, chosen = r.f.c.words.Rules(rule)
+	r.usual.SetItems(append(mapped(r.rules, r.f.c.words.Rule), locale.T().Get("calendar-repeat-choose")), chosen)
 	r.custom.SetVisible(false)
 	if parsed, err := ical.ParseRule(rule, r.f.c.cfg.Zone); err == nil {
 		r.rule = parsed
@@ -147,7 +146,7 @@ func (r *repeatField) choose(i int) {
 		r.taken(r.rules[i])
 		return
 	}
-	if _, ok := repeatMessages[r.rule.Every]; !ok {
+	if !wording.Worded(r.rule.Every) {
 		r.rule = ical.Repeat(ical.Weekly)
 	}
 	r.custom.SetVisible(true)
@@ -203,7 +202,7 @@ func monthly(d widget.Date) []ical.Rule {
 	nth := (d.Day-1)/weekLong + 1
 	weekday.ByDay = []ical.WeekdayNum{{Nth: nth, Day: d.Weekday()}}
 	last := ical.Repeat(ical.Monthly)
-	last.ByDay = []ical.WeekdayNum{{Nth: lastOf, Day: d.Weekday()}}
+	last.ByDay = []ical.WeekdayNum{{Nth: wording.LastOf, Day: d.Weekday()}}
 	switch {
 	case d.AddDays(weekLong).Month == d.Month:
 		return []ical.Rule{number, weekday}
@@ -246,7 +245,7 @@ func (r *repeatField) fill() {
 			at, r.months = len(r.months), append(r.months, r.rule)
 		}
 		r.month.SetItems(mapped(r.months, func(m ical.Rule) string {
-			if said, ok := c.sayDays(m); ok {
+			if said, ok := c.words.DayOfMonth(m); ok {
 				return said
 			}
 			return t.Get("calendar-repeat-custom")
@@ -259,7 +258,7 @@ func (r *repeatField) fill() {
 		r.times.SetValue(float64(r.rule.Count))
 	case !r.rule.Until.IsZero():
 		ends = endsOn
-		r.on.SetText(c.shortDate(widget.DateOf(r.rule.Until.In(c.cfg.Zone))))
+		r.on.SetText(c.words.Date(widget.DateOf(r.rule.Until.In(c.cfg.Zone))))
 	}
 	r.ends.SetItems([]string{t.Get("calendar-repeat-never"), t.Get("calendar-repeat-end-on"), t.Get("calendar-repeat-end-after", i18n.Int("count", int64(r.rule.Count)))}, ends)
 	r.until.SetVisible(ends == endsOn)

@@ -7,29 +7,13 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
-
-// planAt is t planned for at, or for no time where that is none: a todo of one
-// date is due on it, and one with a start keeps its end from coming before.
-func planAt(t calendarapi.Todo, at calendarapi.Moment) calendarapi.Todo {
-	switch {
-	case at.IsZero():
-		t.Start, t.Due = at, at
-	case t.Start.IsZero():
-		t.Due = at
-	default:
-		t.Start = at
-		if !t.Due.IsZero() && t.Due.Seconds < at.Seconds {
-			t.Due = at
-		}
-	}
-	return t
-}
 
 // todoDraft is a todo being written: as it was, with an Entry of 0 for one there
 // is none of yet, and as it is to be.
@@ -76,17 +60,14 @@ func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 	e.addProblem(d.was.Key)
 	e.addLink(d.todo.URL)
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
-	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.edit(func() { e.todo.Rule = rule }) })
+	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.todo.Planned()) }, func(rule string) { e.edit(func() { e.todo.Rule = rule }) })
 	rule.show(d.todo.Rule)
 	rule.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.edit(func() { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) }) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
-	var names []string
-	for l := levelNone; l <= levelLow; l++ {
-		names = append(names, locale.T().Get(l.message()))
-	}
-	urgent := e.choice("calendar-todo-priority", func(i int) { e.edit(func() { e.todo.Priority = levelPriorities[i] }) })
-	urgent.SetItems(names, int(levelOf(d.todo.Priority)))
+	levels := todofield.Levels[:]
+	urgent := e.choice("calendar-todo-priority", func(i int) { e.edit(func() { e.todo.Priority = levels[i].Priority(e.todo.Priority) }) })
+	urgent.SetItems(mapped(levels, todofield.Level.Said), slices.Index(levels, todofield.LevelOf(d.todo.Priority)))
 	e.row(symbolic.Flag, "calendar-todo-priority", urgent)
 	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, d.list, func(id calendarapi.CalendarID) { e.edit(func() { e.list = id }) })
 	e.row(symbolic.List, "calendar-todo-list", lists)
@@ -147,7 +128,7 @@ func (e *todoEditor) when() widget.Widget {
 		switch {
 		case e.filling || on.IsZero():
 		case said:
-			e.plan(momentLike(timeOn(on, at, c.cfg.Zone), planned(e.was.Todo)))
+			e.plan(e.was.Todo.Planned().At(timeOn(on, at, c.cfg.Zone)))
 		default:
 			e.plan(dayMoment(on))
 		}
@@ -170,23 +151,14 @@ func (e *todoEditor) when() widget.Widget {
 }
 
 func (e *todoEditor) planOn(d widget.Date) {
-	e.plan(onDayOf(e.todo, d, e.c))
+	e.plan(e.todo.Planned().OnDay(d.Time(), e.c.cfg.Zone))
 	e.fill()
-}
-
-// onDayOf is the moment on day d at the time that t has, if it has one.
-func onDayOf(t calendarapi.Todo, d widget.Date, c *Client) calendarapi.Moment {
-	at := planned(t)
-	if at.IsZero() || at.Kind == calendarapi.Day {
-		return dayMoment(d)
-	}
-	return momentLike(timeOn(d, timeOf(at.In(c.cfg.Zone)), c.cfg.Zone), at)
 }
 
 func (e *todoEditor) plan(at calendarapi.Moment) {
 	e.edit(func() {
 		days := e.wholeDays()
-		e.todo = planAt(e.todo, at)
+		e.todo = e.todo.PlannedAt(at)
 		if days != e.wholeDays() {
 			e.todo.Alarms = nil
 			e.fillAlarms()
@@ -195,7 +167,7 @@ func (e *todoEditor) plan(at calendarapi.Moment) {
 }
 
 func (e *todoEditor) wholeDays() bool {
-	return planned(e.todo).Kind != calendarapi.Instant && planned(e.todo).Kind != calendarapi.Floating
+	return e.todo.Planned().Kind != calendarapi.Instant && e.todo.Planned().Kind != calendarapi.Floating
 }
 
 func (e *todoEditor) fillAlarms() {
@@ -205,11 +177,11 @@ func (e *todoEditor) fillAlarms() {
 
 func (e *todoEditor) fill() {
 	e.fillAlarms()
-	at := planned(e.todo)
+	at := e.todo.Planned()
 	defer e.fills()()
 	text, clock := locale.T().Get("calendar-todo-no-day"), ""
 	if !at.IsZero() {
-		text = e.c.shortDate(e.c.plannedDay(e.todo))
+		text = e.c.words.Date(e.c.plannedDay(e.todo))
 		if !e.wholeDays() {
 			clock = e.c.names.clockTime(at.In(e.c.cfg.Zone))
 		}

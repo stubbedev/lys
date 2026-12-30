@@ -25,6 +25,31 @@ type Todo struct {
 	Percent int64
 }
 
+// Planned is when t is on the calendar: when it is planned, or else due.
+func (t Todo) Planned() Moment {
+	if !t.Start.IsZero() {
+		return t.Start
+	}
+	return t.Due
+}
+
+// PlannedAt is t planned for at, or for no time where that is none: a todo of one
+// date is due on it, and one with a start keeps its end from coming before.
+func (t Todo) PlannedAt(at Moment) Todo {
+	switch {
+	case at.IsZero():
+		t.Start, t.Due = at, at
+	case t.Start.IsZero():
+		t.Due = at
+	default:
+		t.Start = at
+		if !t.Due.IsZero() && t.Due.Seconds < at.Seconds {
+			t.Due = at
+		}
+	}
+	return t
+}
+
 // Task is a todo as its list has it. One that repeats is its first time that
 // is not done.
 type Task struct {
@@ -50,6 +75,17 @@ type Place struct {
 	List   CalendarID
 	Parent string
 	After  int64
+}
+
+// EndOf is the place after every todo of list among tasks.
+func EndOf(list CalendarID, tasks []Task) Place {
+	at := Place{List: list}
+	for _, t := range tasks {
+		if t.List == list && t.Parent == "" {
+			at.After = t.Key.Entry
+		}
+	}
+	return at
 }
 
 // Reach is how far a delete goes. Deleting a todo that was assigned to the user

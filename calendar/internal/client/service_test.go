@@ -23,7 +23,7 @@ func TestTodosAreWrittenNestedAndCheckedOffInTheService(t *testing.T) {
 	hs := newServed(t)
 	v := hs.todoView(todoFilter{scope: todosAll})
 	for _, words := range []string{"Party", "Cake", "Milk tomorrow 9:00"} {
-		hs.do(func() { v.add.OnActivate(words) })
+		hs.do(func() { v.add.write(words) })
 	}
 	all := []string{"# " + calendartest.Name, "Party", "Cake", "Milk"}
 	hs.expect(v, all...)

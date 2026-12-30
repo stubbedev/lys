@@ -187,7 +187,7 @@ func (e *editor) titled(text string) {
 		parts = append(parts, read.Location)
 	}
 	if read.Rule != "" {
-		parts = append(parts, e.c.sayRule(read.Rule))
+		parts = append(parts, e.c.words.Rule(read.Rule))
 	}
 	e.read(parts...)
 }

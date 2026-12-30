@@ -75,9 +75,9 @@ func (c *Client) planTodo(t calendarapi.Task, d widget.Date) {
 
 // rescheduleTodo has t be when the views say it was dragged to.
 func (c *Client) rescheduleTodo(t calendarapi.Task, when widget.EventWhen) {
-	was := planned(t.Todo)
+	was := t.Todo.Planned()
 	at, _ := moments(when, was, was)
-	c.changeTodo(t, planAt(t.Todo, at), func() {})
+	c.changeTodo(t, t.Todo.PlannedAt(at), func() {})
 }
 
 func (c *Client) placeTodo(t calendarapi.Task, to calendarapi.Place) {

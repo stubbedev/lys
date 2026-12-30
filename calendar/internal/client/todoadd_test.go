@@ -6,25 +6,33 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 // understood are the names of the labels of a field.
 func understood(a *adder) string {
 	var out []string
-	for i := range a.labels.Len() {
-		out = append(out, widget.Describe(a.labels.ChildAt(i).Child()).Name)
+	for i := range a.Labels.Len() {
+		out = append(out, widget.Describe(a.Labels.ChildAt(i).Child()).Name)
 	}
 	return strings.Join(out, "|")
+}
+
+// write has text in the field and presses Enter.
+func (a *adder) write(text string) {
+	a.SetText(text)
+	a.OnActivate(text)
 }
 
 // menuOf is the menu of the label of a field called name.
 func (hs *harness) menuOf(a *adder, name string) (items []widget.MenuItem) {
 	hs.t.Helper()
 	hs.run(func() {
-		for _, s := range a.sayings(a.read(a.Text())) {
-			if s.name == name {
-				items = s.menu(a)
+		for i := range a.Labels.Len() {
+			if label := a.Labels.ChildAt(i).Child().(*widget.Button); widget.Describe(label).Name == name {
+				items = menutest.Opened(hs.t, a.v.root, label.OnClick)
 			}
 		}
 	})
@@ -85,7 +93,7 @@ func TestTheLabelsOfTheFieldChangeWhatIsAdded(t *testing.T) {
 		},
 		{
 			"High priority", "Low priority", "Call Ana tomorrow 9:00 #work", "Low priority|Work|Tomorrow, 09:00",
-			func(t calendarapi.Task) bool { return levelOf(t.Todo.Priority) == levelLow },
+			func(t calendarapi.Task) bool { return todofield.LevelOf(t.Todo.Priority) == todofield.Low },
 		},
 		{
 			"Work", "Groceries", "Call Ana tomorrow 9:00 !high", "High priority|Groceries|Tomorrow, 09:00",

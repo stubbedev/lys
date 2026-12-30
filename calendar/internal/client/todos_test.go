@@ -261,8 +261,8 @@ func TestANewTodoReadsItsWords(t *testing.T) {
 		if v.add.Text() != "" {
 			t.Errorf("the words %q are still there", v.add.Text())
 		}
-		v.add.OnActivate("Tidy up")
-		v.add.OnActivate("  ")
+		v.add.write("Tidy up")
+		v.add.write("  ")
 	})
 	hs.expect(v, "Tidy up")
 	if got := hs.fake.called("AddTodo"); !slices.Equal(got, []string{"AddTodo work-todos Water the plants", "AddTodo work-todos Tidy up"}) {
@@ -402,7 +402,7 @@ func TestATodoIsEditedOnItsPage(t *testing.T) {
 	})
 	hs.expect(v, "Party", "  Cake", "  Candles", "Oat milk", "Bread")
 	hs.run(func() {
-		if got := hs.c.sayDue(planned(v.rows[3].task.Todo)); got != "Sat, Oct 24, 09:15" {
+		if got := hs.c.words.Moment(v.rows[3].task.Todo.Planned()); got != "Sat, Oct 24, 09:15" {
 			t.Errorf("due %q", got)
 		}
 	})

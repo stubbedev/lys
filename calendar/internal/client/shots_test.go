@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
@@ -33,7 +34,7 @@ func contrasted() []look {
 
 // busy adds todos of every kind there is to f.
 func busy(f *fakeCalendar) *fakeCalendar {
-	f.todo(workTodos, "Renew the domain", due(onDay(19)), func(t *calendarapi.Task) { t.Todo.Priority = levelPriorities[levelHigh] })
+	f.todo(workTodos, "Renew the domain", due(onDay(19)), func(t *calendarapi.Task) { t.Todo.Priority = todofield.High.Priority(0) })
 	f.todo(workTodos, "Prepare the release", due(at(23, 12, 0)), func(t *calendarapi.Task) { t.UID, t.Todo.Rule = "release", "FREQ=WEEKLY" })
 	f.todo(workTodos, "Write the notes", partOf("release"))
 	f.todo(workTodos, "Ask Grace for the numbers", partOf("release"), func(t *calendarapi.Task) { t.Todo.Description = "Those of the last quarter, not the forecast" })
@@ -97,7 +98,7 @@ func TestTheGroupsOfTheTodosLayOut(t *testing.T) {
 			win.draw(t)
 			win.shot(t, "todos-days-"+l.name)
 			hs.run(func() {
-				if !v.inline.labels.Visible() || v.inline.root.Bounds().Empty() {
+				if !v.inline.Labels.Visible() || v.inline.root.Bounds().Empty() {
 					t.Error("the field does not say what it read")
 				}
 			})

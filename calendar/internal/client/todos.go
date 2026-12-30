@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -240,7 +241,7 @@ func newTodos(c *Client) *todos {
 	v.grouper.SetTooltip(groupAction.Tooltip(t))
 	line.AppendAligned(v.grouper, false, widget.AlignCenter)
 	head.Append(line, false)
-	v.sieved = wrapped(cfg)
+	v.sieved = todofield.NewLabels(cfg.Metrics)
 	sieved := widget.NewBox(widget.Column, 0, 0)
 	sieved.SetPadding(render.Insets{Left: cfg.Px(gutterW) + cfg.Space(tokens.SpaceSM)})
 	head.Append(sieved.Append(v.sieved, false), false)
@@ -470,7 +471,7 @@ func (v *todos) gone(keys []calendarapi.Key) {
 }
 
 func (c *Client) plannedDay(t calendarapi.Todo) widget.Date {
-	at := planned(t)
+	at := t.Planned()
 	if at.IsZero() {
 		return widget.Date{}
 	}
@@ -687,34 +688,19 @@ func (c *Client) longDay(d widget.Date) string {
 // sayTodo is what is said of a todo beside its name.
 func (c *Client) sayTodo(t calendarapi.Todo) []string {
 	var out []string
-	if at := planned(t); !at.IsZero() {
-		out = append(out, c.sayDue(at))
+	if at := t.Planned(); !at.IsZero() {
+		out = append(out, c.words.Moment(at))
 	}
 	if t.Location != "" {
 		out = append(out, t.Location)
 	}
 	if t.Rule != "" {
-		out = append(out, c.sayRule(t.Rule))
+		out = append(out, c.words.Rule(t.Rule))
 	}
-	if l := levelOf(t.Priority); l != levelNone {
-		out = append(out, locale.T().Get(l.message()))
+	if l := todofield.LevelOf(t.Priority); l != todofield.None {
+		out = append(out, l.Said())
 	}
 	return out
-}
-
-func (c *Client) sayDue(at calendarapi.Moment) string {
-	t := at.In(c.cfg.Zone)
-	day, now := widget.DateOf(t), c.today()
-	text := c.shortDate(day)
-	for off, message := range map[int]string{-1: "calendar-yesterday", 0: "calendar-today", 1: "calendar-tomorrow"} {
-		if day == now.AddDays(off) {
-			text = locale.T().Get(message)
-		}
-	}
-	if at.Kind != calendarapi.Day {
-		text += ", " + c.names.clockTime(t)
-	}
-	return text
 }
 
 // listFor is the list that new todos of list go to, the usual one for "". Where
@@ -732,16 +718,10 @@ func (c *Client) listFor(list calendarapi.CalendarID) (calendarapi.CalendarID, b
 
 // endOf is the place after every todo of list that is on show.
 func (c *Client) endOf(list calendarapi.CalendarID) calendarapi.Place {
-	at := calendarapi.Place{List: list}
 	if c.views.todos == nil {
-		return at
+		return calendarapi.Place{List: list}
 	}
-	for _, o := range c.views.todos.tasks {
-		if o.List == list && o.Parent == "" {
-			at.After = o.Key.Entry
-		}
-	}
-	return at
+	return calendarapi.EndOf(list, c.views.todos.tasks)
 }
 
 // usualList is the one new todos go to.
@@ -752,43 +732,4 @@ func (c *Client) usualList() (calendarapi.CalendarID, bool) {
 func (v *todos) late(t calendarapi.Task) bool {
 	day := v.c.plannedDay(t.Todo)
 	return t.Done == 0 && !day.IsZero() && day.Before(v.c.today())
-}
-
-// level is how urgent a todo is, as it is chosen.
-type level uint8
-
-const (
-	levelNone level = iota
-	levelHigh
-	levelMedium
-	levelLow
-)
-
-// The priorities of RFC 5545, section 3.8.1.9.
-var levelPriorities = [...]int64{levelNone: 0, levelHigh: 1, levelMedium: 5, levelLow: 9}
-
-// levelNames are what the levels are remembered by.
-var levelNames = []string{levelNone: "none", levelHigh: "high", levelMedium: "medium", levelLow: "low"}
-
-// MarshalText implements encoding.TextMarshaler.
-func (l level) MarshalText() ([]byte, error) { return remember.Text(l, levelNames, "a priority") }
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (l *level) UnmarshalText(text []byte) error {
-	return remember.Parse(text, levelNames, "a priority", l)
-}
-
-func (l level) message() string { return "calendar-priority-" + levelNames[l] }
-
-func levelOf(priority int64) level {
-	switch {
-	case priority == 0:
-		return levelNone
-	case priority < levelPriorities[levelMedium]:
-		return levelHigh
-	case priority == levelPriorities[levelMedium]:
-		return levelMedium
-	default:
-		return levelLow
-	}
 }

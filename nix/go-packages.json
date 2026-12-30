@@ -1942,6 +1942,8 @@
       "calendar/internal/client/clientbus",
       "calendar/internal/client/locale",
       "calendar/quickadd",
+      "calendar/todofield",
+      "calendar/wording",
       "contacts/called",
       "contacts/contactsapi",
       "contacts/personcard",
@@ -2023,7 +2025,8 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
-      "ui/anim"
+      "ui/anim",
+      "ui/menutest"
     ],
     "testExternal": [
       "bytes",
@@ -2301,6 +2304,43 @@
       "strconv",
       "strings",
       "testing"
+    ]
+  },
+  "calendar/todofield": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/internal/client/locale",
+      "calendar/quickadd",
+      "calendar/wording",
+      "desktop/resources/symbolic",
+      "desktop/shell/remember",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/tokens",
+      "lib/render",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "maps",
+      "strings"
+    ]
+  },
+  "calendar/wording": {
+    "imports": [
+      "calendar/calendarapi",
+      "calendar/internal/client/locale",
+      "desktop/i18n",
+      "desktop/strftime",
+      "lib/ical",
+      "ui/widget"
+    ],
+    "external": [
+      "cmp",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
     ]
   },
   "ci/affected": {
@@ -25421,6 +25461,9 @@
   "shell/shell/bar": {
     "imports": [
       "calendar/calendarapi",
+      "calendar/quickadd",
+      "calendar/todofield",
+      "calendar/wording",
       "contacts/contactsapi",
       "contacts/personcard",
       "ctl/dial",
@@ -25491,6 +25534,7 @@
       "desktop/strftime",
       "desktop/styling",
       "desktop/terminal",
+      "desktop/tokens",
       "desktop/tzdb",
       "desktop/useraccount",
       "desktop/vfs",
@@ -25688,6 +25732,7 @@
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/notifications/notifypolicy",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "desktop/styling/material",
       "desktop/swaytest",
       "desktop/vfs/mtpfs/mtpfstest",

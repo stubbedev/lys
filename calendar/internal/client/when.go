@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/app"
@@ -85,23 +84,13 @@ func timeOf(t time.Time) widget.TimeOfDay {
 
 func dayMoment(d widget.Date) calendarapi.Moment { return calendarapi.DayOf(midnight(d, time.UTC)) }
 
-// momentLike is t kept as like is: what floats goes on floating, and an
-// instant stays in its zone.
-func momentLike(t time.Time, like calendarapi.Moment) calendarapi.Moment {
-	if like.Kind == calendarapi.Floating {
-		_, offset := t.Zone()
-		return calendarapi.Moment{Kind: calendarapi.Floating, Seconds: t.Unix() + int64(offset)}
-	}
-	return calendarapi.Moment{Kind: calendarapi.Instant, Seconds: t.Unix(), Zone: like.Zone}
-}
-
 // moments are the start and the end of when, kept as start and end were.
 func moments(when widget.EventWhen, start, end calendarapi.Moment) (from, to calendarapi.Moment) {
 	switch w := when.(type) {
 	case widget.EventDays:
 		return dayMoment(w.First), dayMoment(w.Last.AddDays(1))
 	case widget.EventTimes:
-		return momentLike(w.Start, start), momentLike(w.End, end)
+		return start.At(w.Start), end.At(w.End)
 	default:
 		panic("calendar: an event at no time")
 	}
@@ -297,8 +286,8 @@ func (f *whenField) show(when widget.EventWhen) {
 	f.when = when
 	first, last := daysOf(when)
 	times, timed := when.(widget.EventTimes)
-	f.fromDay.SetText(f.c.shortDate(first))
-	f.toDay.SetText(f.c.shortDate(last))
+	f.fromDay.SetText(f.c.words.Date(first))
+	f.toDay.SetText(f.c.words.Date(last))
 	f.allDay.SetOn(!timed)
 	for _, w := range []*widget.Entry{f.starts, f.ends} {
 		w.SetVisible(timed)
@@ -329,21 +318,10 @@ func (c *Client) nextHour(d widget.Date) time.Time {
 	return timeOn(d, widget.TimeOfDay{Hour: min(now.Hour()+1, dayHours-1)}, c.cfg.Zone)
 }
 
-// shortDate is a day in few words, with its year where that is not this one.
-func (c *Client) shortDate(d widget.Date) string {
-	message := "calendar-short-date"
-	if d.Year != c.today().Year {
-		message = "calendar-short-date-year"
-	}
-	return i18n.Unisolated(locale.T().Get(message,
-		i18n.Str("weekday", c.names.WeekdayName(d.Weekday())), i18n.Str("day", strconv.Itoa(d.Day)),
-		i18n.Str("month", c.names.ShortMonthName(d.Month)), i18n.Str("year", strconv.Itoa(d.Year))))
-}
-
 // sayWhen is when in one line.
 func (c *Client) sayWhen(when widget.EventWhen) string {
 	first, last := daysOf(when)
-	from, to := c.shortDate(first), c.shortDate(last)
+	from, to := c.words.Date(first), c.words.Date(last)
 	if w, ok := when.(widget.EventTimes); ok {
 		from += ", " + c.names.clockTime(w.Start)
 		end := c.names.clockTime(w.End)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -167,7 +168,7 @@ func TestTheMenusOfATodoChangeIt(t *testing.T) {
 		{[]string{"Set Day", "Tomorrow"}, func(t calendarapi.Task) bool { return t.Todo.Due == onDay(22) }},
 		{[]string{"Set Day", "Next Week"}, func(t calendarapi.Task) bool { return t.Todo.Due == onDay(26) }},
 		{[]string{"Set Day", "No day"}, func(t calendarapi.Task) bool { return t.Todo.Due.IsZero() }},
-		{[]string{"Set Priority", "Medium priority"}, func(t calendarapi.Task) bool { return t.Todo.Priority == levelPriorities[levelMedium] }},
+		{[]string{"Set Priority", "Medium priority"}, func(t calendarapi.Task) bool { return t.Todo.Priority == todofield.Medium.Priority(0) }},
 		{[]string{"Move to List", "Groceries"}, func(t calendarapi.Task) bool { return t.List == groceries }},
 		{[]string{"Check Off"}, func(t calendarapi.Task) bool { return t.Done != 0 }},
 	} {
@@ -217,7 +218,7 @@ func TestATodoIsAddedInAGroup(t *testing.T) {
 		{"a list", byList, listGroup{groceries}, "Eggs", func(t calendarapi.Task) bool { return t.List == groceries && t.Todo.Due.IsZero() }},
 		{"a day", byDay, dayGroup{october(22)}, "Eggs", func(t calendarapi.Task) bool { return t.Todo.Due == onDay(22) }},
 		{"a day that the words are not of", byDay, dayGroup{october(22)}, "Eggs friday", func(t calendarapi.Task) bool { return t.Todo.Due == onDay(23) }},
-		{"a priority", byPriority, levelGroup{levelHigh}, "Eggs", func(t calendarapi.Task) bool { return levelOf(t.Todo.Priority) == levelHigh }},
+		{"a priority", byPriority, levelGroup{todofield.High}, "Eggs", func(t calendarapi.Task) bool { return todofield.LevelOf(t.Todo.Priority) == todofield.High }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := busy(aWeek(t))
@@ -233,7 +234,7 @@ func TestATodoIsAddedInAGroup(t *testing.T) {
 					t.Errorf("the keyboard is on %T", hs.focused)
 				}
 			})
-			hs.do(func() { v.inline.OnActivate(c.text) })
+			hs.do(func() { v.inline.write(c.text) })
 			added := f.todos[slices.IndexFunc(f.todos, func(t calendarapi.Task) bool { return t.Todo.Summary == "Eggs" })]
 			if !c.want(added) {
 				t.Errorf("added %+v", added)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
@@ -46,7 +47,7 @@ func (s sorting) message() string { return "calendar-sort-" + sortingNames[s] }
 // sieve lets through the todos that have one of the priorities, are in one of
 // the lists and have one of the tags; none of a kind lets all through.
 type sieve struct {
-	Priorities []level                  `json:"priorities,omitempty"`
+	Priorities []todofield.Level        `json:"priorities,omitempty"`
 	Lists      []calendarapi.CalendarID `json:"lists,omitempty"`
 	Tags       []string                 `json:"tags,omitempty"`
 }
@@ -54,7 +55,7 @@ type sieve struct {
 func (s sieve) open() bool { return len(s.Priorities)+len(s.Lists)+len(s.Tags) == 0 }
 
 func (s sieve) lets(t calendarapi.Task) bool {
-	return (len(s.Priorities) == 0 || slices.Contains(s.Priorities, levelOf(t.Todo.Priority))) &&
+	return (len(s.Priorities) == 0 || slices.Contains(s.Priorities, todofield.LevelOf(t.Todo.Priority))) &&
 		(len(s.Lists) == 0 || slices.Contains(s.Lists, t.List)) &&
 		(len(s.Tags) == 0 || slices.ContainsFunc(t.Todo.Categories, func(tag string) bool { return slices.Contains(s.Tags, tag) }))
 }
@@ -132,10 +133,10 @@ func (v *todos) sorted(tasks []calendarapi.Task) {
 }
 
 // urgency is less for what is more urgent, and the most for what says nothing.
-func urgency(t calendarapi.Task) level { return levelOf(t.Todo.Priority) - 1 }
+func urgency(t calendarapi.Task) todofield.Level { return todofield.LevelOf(t.Todo.Priority) - 1 }
 
 func (v *todos) sooner(a, b calendarapi.Task) int {
-	from, to := planned(a.Todo), planned(b.Todo)
+	from, to := a.Todo.Planned(), b.Todo.Planned()
 	switch {
 	case from.IsZero() && to.IsZero():
 		return 0
@@ -153,7 +154,7 @@ func (v *todos) arrangeMenu() []widget.MenuItem {
 	words, icon := locale.T(), v.c.cfg.Icon
 	var sorts []widget.MenuItem
 	for s := asPlaced; s <= alphabetic; s++ {
-		sorts = append(sorts, option(words.Get(s.message()), v.sorting() == s, func() { v.sort(s) }))
+		sorts = append(sorts, todofield.Option(nil, words.Get(s.message()), v.sorting() == s, func() { v.sort(s) }))
 	}
 	out := []widget.MenuItem{
 		{Label: words.Get("calendar-group"), Icon: icon(symbolic.Layers), Items: v.groupMenu()},
@@ -165,10 +166,10 @@ func (v *todos) arrangeMenu() []widget.MenuItem {
 		return widget.MenuItem{Label: label, Kind: widget.ItemCheck, Checked: on, OnClick: func() { v.sift(to) }}
 	}
 	var levels, lists, tags []widget.MenuItem
-	for _, l := range []level{levelHigh, levelMedium, levelLow, levelNone} {
+	for _, l := range todofield.Levels {
 		to := by
 		to.Priorities = toggled(by.Priorities, l)
-		levels = append(levels, check(words.Get(l.message()), slices.Contains(by.Priorities, l), to))
+		levels = append(levels, check(l.Said(), slices.Contains(by.Priorities, l), to))
 	}
 	for _, k := range v.c.calendars {
 		if k.Holds.Todos && k.Look.Shown {
@@ -210,15 +211,15 @@ func (v *todos) tags() []string {
 func (v *todos) showSieve() {
 	by, c := v.sieve(), v.c
 	v.sieved.Clear()
-	add := func(m remark, without sieve) {
-		m.name = i18n.Unisolated(locale.T().Get("calendar-sift-drop", i18n.Str("filter", m.name)))
-		m.drops = true
-		v.sieved.Append(v.label(m, func(*widget.Button) { v.sift(without) }))
+	add := func(m todofield.Remark, without sieve) {
+		m.Name = i18n.Unisolated(locale.T().Get("calendar-sift-drop", i18n.Str("filter", m.Name)))
+		m.Drops = true
+		v.sieved.Append(todofield.NewLabel(c.cfg.Metrics, m, func(*widget.Button) { v.sift(without) }))
 	}
 	for _, l := range by.Priorities {
 		to := by
 		to.Priorities = toggled(by.Priorities, l)
-		add(c.levelRemark(l), to)
+		add(todofield.LevelRemark(l), to)
 	}
 	for _, id := range by.Lists {
 		to := by
@@ -228,7 +229,7 @@ func (v *todos) showSieve() {
 	for _, tag := range by.Tags {
 		to := by
 		to.Tags = toggled(by.Tags, tag)
-		add(c.tagRemark(tag), to)
+		add(todofield.TagRemark(tag), to)
 	}
 	v.sieved.SetVisible(!by.open())
 }

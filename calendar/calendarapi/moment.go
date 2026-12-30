@@ -92,3 +92,22 @@ func (m Moment) In(zone *time.Location) time.Time {
 		return ical.Moment{Time: at.UTC(), Kind: ical.Floating}.In(zone)
 	}
 }
+
+// At is t kept as m is: what floats goes on floating, and an instant stays in
+// its zone.
+func (m Moment) At(t time.Time) Moment {
+	if m.Kind == Floating {
+		_, offset := t.Zone()
+		return Moment{Kind: Floating, Seconds: t.Unix() + int64(offset)}
+	}
+	return Moment{Kind: Instant, Seconds: t.Unix(), Zone: m.Zone}
+}
+
+// OnDay is m on the date of day, at the time that it has in zone if it has one.
+func (m Moment) OnDay(day time.Time, zone *time.Location) Moment {
+	if m.IsZero() || m.Kind == Day {
+		return DayOf(day)
+	}
+	at := m.In(zone)
+	return m.At(time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), 0, 0, zone))
+}

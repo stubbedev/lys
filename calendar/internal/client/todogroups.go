@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/ui/widget"
@@ -101,7 +102,7 @@ func (dayGroup) tells() told { return told{day: true} }
 func (dayGroup) takes(*Client) bool { return true }
 
 func (g dayGroup) joined(c *Client, t calendarapi.Todo) calendarapi.Todo {
-	return planAt(t, onDayOf(t, g.day, c))
+	return c.field.Moved(t, g.day)
 }
 
 func (dayGroup) into() calendarapi.CalendarID { return "" }
@@ -135,7 +136,7 @@ func (spanGroup) tells() told { return told{} }
 
 // takes is false for the days that went by and for a week that has no more.
 func (g spanGroup) takes(c *Client) bool {
-	return g != spanLate && (g != spanWeek || c.weekEnd().Compare(c.today().AddDays(1)) > 0)
+	return g != spanLate && (g != spanWeek || c.words.WeekEnd().Compare(c.today().AddDays(1)) > 0)
 }
 
 func (g spanGroup) joined(c *Client, t calendarapi.Todo) calendarapi.Todo {
@@ -144,22 +145,19 @@ func (g spanGroup) joined(c *Client, t calendarapi.Todo) calendarapi.Todo {
 	}
 	switch g {
 	case spanWeek:
-		return planAt(t, onDayOf(t, c.weekEnd(), c))
+		return c.field.Moved(t, c.words.WeekEnd())
 	case spanLater:
-		return planAt(t, onDayOf(t, c.nextWeek(), c))
+		return c.field.Moved(t, c.nextWeek())
 	default:
-		return planAt(t, calendarapi.Moment{})
+		return t.PlannedAt(calendarapi.Moment{})
 	}
 }
 
 func (spanGroup) into() calendarapi.CalendarID { return "" }
 
-// weekEnd is the last day of the week it is.
-func (c *Client) weekEnd() widget.Date { return c.today().WeekStart(c.names.weekStart).AddDays(6) }
-
 // nextWeek is the first day of the week to come that is not tomorrow.
 func (c *Client) nextWeek() widget.Date {
-	next := c.weekEnd().AddDays(1)
+	next := c.words.WeekEnd().AddDays(1)
 	if next == c.today().AddDays(1) {
 		return next.AddDays(1)
 	}
@@ -176,7 +174,7 @@ func (c *Client) spanOf(day widget.Date) todoGroup {
 		return spanLate
 	case day.Compare(today.AddDays(1)) <= 0:
 		return dayGroup{day}
-	case day.Compare(c.weekEnd()) <= 0:
+	case day.Compare(c.words.WeekEnd()) <= 0:
 		return spanWeek
 	default:
 		return spanLater
@@ -184,14 +182,12 @@ func (c *Client) spanOf(day widget.Date) todoGroup {
 }
 
 // levelGroup are the todos as urgent as each other.
-type levelGroup struct{ level level }
+type levelGroup struct{ level todofield.Level }
 
-func (g levelGroup) title(*Client) string { return locale.T().Get(g.level.message()) }
+func (g levelGroup) title(*Client) string { return g.level.Said() }
 
 func (g levelGroup) icon(c *Client) *widget.Icon {
-	icon := c.cfg.Icon(symbolic.Flag)
-	icon.AddClass(levelTones[g.level])
-	return icon
+	return g.level.Icon(c.cfg.Metrics)
 }
 
 func (levelGroup) tells() told { return told{priority: true} }
@@ -199,9 +195,7 @@ func (levelGroup) tells() told { return told{priority: true} }
 func (levelGroup) takes(*Client) bool { return true }
 
 func (g levelGroup) joined(_ *Client, t calendarapi.Todo) calendarapi.Todo {
-	if levelOf(t.Priority) != g.level {
-		t.Priority = levelPriorities[g.level]
-	}
+	t.Priority = g.level.Priority(t.Priority)
 	return t
 }
 
@@ -232,7 +226,7 @@ func (c *Client) regroup(t calendarapi.Task, g todoGroup) {
 		c.placeTodo(t, c.endOf(to))
 		return
 	}
-	if to := g.joined(c, t.Todo); planned(to) != planned(t.Todo) || to.Priority != t.Todo.Priority {
+	if to := g.joined(c, t.Todo); to.Planned() != t.Todo.Planned() || to.Priority != t.Todo.Priority {
 		c.changeTodo(t, to, func() {})
 	}
 }
@@ -243,7 +237,7 @@ func (v *todos) groupOf(t calendarapi.Task) todoGroup {
 	case byList:
 		return listGroup{t.List}
 	case byPriority:
-		return levelGroup{levelOf(t.Todo.Priority)}
+		return levelGroup{todofield.LevelOf(t.Todo.Priority)}
 	case byDay:
 		day := v.c.plannedDay(t.Todo)
 		if v.filter.scope == todosUpcoming && !day.IsZero() {
@@ -273,7 +267,7 @@ func (v *todos) loose(t calendarapi.Task) bool {
 	case spanGroup:
 		return g == spanNever
 	case levelGroup:
-		return g.level == levelNone
+		return g.level == todofield.None
 	default:
 		return false
 	}
@@ -291,7 +285,7 @@ func (v *todos) groups(rows []todoRow) []todoGroup {
 		}
 		return out
 	case byPriority:
-		return []todoGroup{levelGroup{levelHigh}, levelGroup{levelMedium}, levelGroup{levelLow}, levelGroup{levelNone}}
+		return mapped(todofield.Levels[:], func(l todofield.Level) todoGroup { return levelGroup{l} })
 	case byDay:
 		if v.filter.scope == todosUpcoming {
 			return v.upcomingDays(rows)

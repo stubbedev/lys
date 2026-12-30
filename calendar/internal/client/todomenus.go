@@ -3,6 +3,7 @@ package client
 import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -11,70 +12,23 @@ func (c *Client) menuAt(at widget.Boundser, items []widget.MenuItem) {
 	widget.OpenMenu(c.views.todos.root, at, c.cfg.Face(styling.Body), items, widget.MenuOptions{Gap: widget.PopoverGap()})
 }
 
-// option is an entry of a menu that has one of several.
-func option(label string, chosen bool, do func()) widget.MenuItem {
-	return widget.MenuItem{Label: label, Kind: widget.ItemRadio, Checked: chosen, OnClick: do}
-}
-
 // dayMenu puts t off to another day.
 func (c *Client) dayMenu(t calendarapi.Task) []widget.MenuItem {
-	return c.daysMenu(t.Todo, c.anchor(taskID(t.Key)), func(g todoGroup) { c.regroup(t, g) })
-}
-
-// daysMenu has the days a todo is put off to most, and every other below at.
-func (c *Client) daysMenu(t calendarapi.Todo, at widget.Boundser, to func(todoGroup)) []widget.MenuItem {
-	words, today, on := locale.T(), c.today(), c.plannedDay(t)
-	day := func(message string, day widget.Date) widget.MenuItem {
-		return option(words.Get(message), day == on, func() { to(dayGroup{day}) })
-	}
-	from := on
-	if from.IsZero() {
-		from = today
-	}
-	return []widget.MenuItem{
-		day("calendar-today", today), day("calendar-tomorrow", today.AddDays(1)), day("calendar-next-week", c.weekEnd().AddDays(1)),
-		{Label: words.Get("calendar-todo-choose-day"), OnClick: func() {
-			c.chooseDay(at, from, func(day widget.Date) { to(dayGroup{day}) })
-		}},
-		widget.MenuSeparator(),
-		option(words.Get("calendar-todo-no-day"), on.IsZero(), func() { to(spanNever) }),
-	}
+	return c.field.DaysMenu(t.Todo, c.anchor(taskID(t.Key)), func(day widget.Date) {
+		if day.IsZero() {
+			c.regroup(t, spanNever)
+		} else {
+			c.regroup(t, dayGroup{day})
+		}
+	})
 }
 
 func (c *Client) priorityMenu(t calendarapi.Task) []widget.MenuItem {
-	return levelsMenu(levelOf(t.Todo.Priority), func(g todoGroup) { c.regroup(t, g) })
-}
-
-func levelsMenu(is level, to func(todoGroup)) []widget.MenuItem {
-	var out []widget.MenuItem
-	for _, l := range []level{levelHigh, levelMedium, levelLow, levelNone} {
-		out = append(out, option(locale.T().Get(l.message()), l == is, func() { to(levelGroup{l}) }))
-	}
-	return out
+	return c.field.LevelsMenu(todofield.LevelOf(t.Todo.Priority), func(l todofield.Level) { c.regroup(t, levelGroup{l}) })
 }
 
 func (c *Client) listMenu(t calendarapi.Task) []widget.MenuItem {
-	return c.listsMenu(t.List, func(g todoGroup) { c.regroup(t, g) })
-}
-
-func (c *Client) listsMenu(is calendarapi.CalendarID, to func(todoGroup)) []widget.MenuItem {
-	var out []widget.MenuItem
-	for _, k := range c.calendars {
-		if g := (listGroup{k.ID}); k.Holds.Todos && g.takes(c) {
-			out = append(out, option(k.Look.Name, k.ID == is, func() { to(g) }))
-		}
-	}
-	return out
-}
-
-// rulesMenu has the usual ways to repeat.
-func (c *Client) rulesMenu(is string, to func(rule string)) []widget.MenuItem {
-	rules, chosen := c.rules(is)
-	out := make([]widget.MenuItem, len(rules))
-	for i, rule := range rules {
-		out[i] = option(c.sayRule(rule), i == chosen, func() { to(rule) })
-	}
-	return out
+	return c.field.ListsMenu(t.List, func(id calendarapi.CalendarID) { c.regroup(t, listGroup{id}) })
 }
 
 // todoMenu is everything that can be done with a todo.
@@ -105,7 +59,7 @@ func (v *todos) arranging() { v.c.menuAt(v.grouper, v.arrangeMenu()) }
 func (v *todos) groupMenu() []widget.MenuItem {
 	var out []widget.MenuItem
 	for _, g := range groupings(v.filter.scope, v.layout()) {
-		out = append(out, option(locale.T().Get(g.message()), v.grouping() == g, func() { v.group(g) }))
+		out = append(out, todofield.Option(nil, locale.T().Get(g.message()), v.grouping() == g, func() { v.group(g) }))
 	}
 	return out
 }

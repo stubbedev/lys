@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -21,19 +22,15 @@ import (
 const (
 	toneAccent = css.Accent
 	toneLate   = css.Error
-	toneMedium = css.Warning
 	toneQuiet  = css.DimLabel
 )
-
-var levelTones = [...]string{levelNone: toneQuiet, levelHigh: toneLate, levelMedium: toneMedium, levelLow: toneQuiet}
 
 // classOffer is what a row offers where the pointer or the keyboard is.
 const classOffer = "calendar-todo-offer"
 
 const (
-	// iconPx is the size of an icon in a heading and labelIconPx in a label.
-	iconPx      = 16
-	labelIconPx = 13
+	// iconPx is the size of an icon in a heading.
+	iconPx = 16
 	// gutterW is the room left of a todo and of a heading, for the grip and
 	// for the arrow that folds.
 	gutterW = 20
@@ -41,8 +38,6 @@ const (
 	todoRowH = 34
 	// offerW is the room of what a row offers right of it.
 	offerW = 28
-	// longLabel is how many characters a label has room for.
-	longLabel = 24
 )
 
 // rowWidget is what the list shows a row with.
@@ -338,7 +333,9 @@ func (v *todos) sentence(r todoRow) string {
 func (v *todos) labels(r todoRow) []widget.Widget {
 	c, t, tells := v.c, r.task, v.tellsOf(r)
 	var out []widget.Widget
-	add := func(m remark, do func(at *widget.Button)) { out = append(out, v.label(m, do)) }
+	add := func(m todofield.Remark, do func(at *widget.Button)) {
+		out = append(out, todofield.NewLabel(c.cfg.Metrics, m, do))
+	}
 	open := func(*widget.Button) { c.openTodo(t) }
 	edits := func(menu func(calendarapi.Task) []widget.MenuItem) func(*widget.Button) {
 		if t.ReadOnly {
@@ -347,34 +344,34 @@ func (v *todos) labels(r todoRow) []widget.Widget {
 		return func(at *widget.Button) { c.menuAt(at, menu(t)) }
 	}
 	if wrong := c.problems.saidOf(t.Key); wrong != "" {
-		add(remark{icon: c.labelIcon(symbolic.Failed), name: wrong, tone: toneLate}, func(*widget.Button) { c.problems.open() })
+		add(todofield.Remark{Icon: symbolic.Failed, Name: wrong, Tone: toneLate}, func(*widget.Button) { c.problems.open() })
 	}
 	if at := t.Todo.Location; at != "" {
-		add(c.placeRemark(at), open)
+		add(todofield.PlaceRemark(at), open)
 	}
 	if t.Parts > 0 {
 		done := strconv.Itoa(int(t.PartsDone)) + "/" + strconv.Itoa(int(t.Parts))
-		add(remark{icon: c.labelIcon(symbolic.ListChecks), text: done, name: partsSaid(t), tone: toneQuiet}, func(*widget.Button) { v.fold(r) })
+		add(todofield.Remark{Icon: symbolic.ListChecks, Text: done, Name: partsSaid(t), Tone: toneQuiet}, func(*widget.Button) { v.fold(r) })
 	}
 	if t.Todo.Rule != "" {
-		add(c.ruleRemark(t.Todo.Rule).bare(), open)
+		add(c.field.RuleRemark(t.Todo.Rule).Bare(), open)
 	}
-	if l := levelOf(t.Todo.Priority); l != levelNone && !tells.priority {
-		add(c.levelRemark(l).bare(), edits(c.priorityMenu))
+	if l := todofield.LevelOf(t.Todo.Priority); l != todofield.None && !tells.priority {
+		add(todofield.LevelRemark(l).Bare(), edits(c.priorityMenu))
 	}
 	if !tells.list {
 		add(c.listRemark(t.List), edits(c.listMenu))
 	}
-	if at := planned(t.Todo); !at.IsZero() {
-		m := c.dayRemark(at)
+	if at := t.Todo.Planned(); !at.IsZero() {
+		m := c.field.DayRemark(at)
 		switch {
 		case v.late(t):
-			m.tone = toneLate
+			m.Tone = toneLate
 		case t.Done != 0:
-			m.tone = toneQuiet
+			m.Tone = toneQuiet
 		}
 		if tells.day && at.Kind != calendarapi.Day {
-			m.text, m.icon = c.names.clockTime(at.In(c.cfg.Zone)), c.labelIcon(symbolic.Clock)
+			m.Text, m.Icon = c.names.clockTime(at.In(c.cfg.Zone)), symbolic.Clock
 		}
 		if !tells.day || at.Kind != calendarapi.Day {
 			add(m, edits(c.dayMenu))
@@ -383,78 +380,9 @@ func (v *todos) labels(r todoRow) []widget.Widget {
 	return out
 }
 
-// remark is one thing said of a todo: an icon and a text, in a tone, and what
-// both are in words.
-type remark struct {
-	icon             *widget.Icon
-	text, name, tone string
-	// drops is whether a click takes away what it says, which a cross shows.
-	drops bool
-}
-
-// bare is the remark as an icon alone.
-func (m remark) bare() remark {
-	m.text = ""
-	return m
-}
-
-func (c *Client) labelIcon(name string) *widget.Icon {
-	return widget.NewThemeIcon(name, c.cfg.Px(labelIconPx))
-}
-
-func (c *Client) placeRemark(at string) remark {
-	return remark{icon: c.labelIcon(symbolic.MapPin), text: at, name: at, tone: toneQuiet}
-}
-
-func (c *Client) ruleRemark(rule string) remark {
-	said := c.sayRule(rule)
-	return remark{icon: c.labelIcon(symbolic.Repeat), text: said, name: said, tone: toneQuiet}
-}
-
-func (c *Client) levelRemark(l level) remark {
-	said := locale.T().Get(l.message())
-	return remark{icon: c.labelIcon(symbolic.Flag), text: said, name: said, tone: levelTones[l]}
-}
-
-func (c *Client) tagRemark(tag string) remark {
-	return remark{icon: c.labelIcon(symbolic.Tag), text: tag, name: tag, tone: toneQuiet}
-}
-
-func (c *Client) listRemark(id calendarapi.CalendarID) remark {
+func (c *Client) listRemark(id calendarapi.CalendarID) todofield.Remark {
 	k, _ := c.calendar(id)
-	return remark{icon: c.listIcon(id, c.cfg.Px(labelIconPx)), text: k.Look.Name, name: k.Look.Name, tone: toneQuiet}
-}
-
-func (c *Client) dayRemark(at calendarapi.Moment) remark {
-	said := c.sayDue(at)
-	m := remark{icon: c.labelIcon(symbolic.Calendar), text: said, name: said, tone: toneQuiet}
-	if widget.DateOf(at.In(c.cfg.Zone)) == c.today() {
-		m.tone = toneAccent
-	}
-	return m
-}
-
-// label is m as a button.
-func (v *todos) label(m remark, do func(at *widget.Button)) *widget.Button {
-	line := widget.NewBox(widget.Row, v.c.cfg.Space(tokens.SpaceXS), 0)
-	line.AppendAligned(m.icon, false, widget.AlignCenter)
-	if m.text != "" {
-		says := widget.NewLabel(v.c.cfg.Face(styling.Caption), m.text, 0)
-		says.AddClass(css.Caption, css.Numeric)
-		says.SetEllipsize(widget.EllipsizeEnd)
-		says.SetMaxWidthChars(longLabel)
-		line.AppendAligned(says, false, widget.AlignCenter)
-	}
-	if m.drops {
-		line.AppendAligned(v.c.labelIcon(symbolic.Close), false, widget.AlignCenter)
-	}
-	b := widget.NewButton(line, 0, 0)
-	b.AddClass("calendar-label", m.tone)
-	b.SetTooltip(m.name)
-	b.SetAccessibleName(m.name)
-	b.SetFocusOnClick(false)
-	b.OnClick = func() { do(b) }
-	return b
+	return todofield.ListRemark(k.Look.Name, c.book.color(k.Look.Color))
 }
 
 // listIcon is a list in its colour.

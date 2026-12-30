@@ -283,7 +283,7 @@ func TestARepetitionIsPutTogether(t *testing.T) {
 				if e.event.Rule != want.String() {
 					t.Errorf("it is %q, want %q", e.event.Rule, want)
 				}
-				if got := hs.c.sayRule(e.event.Rule); got != tc.says {
+				if got := hs.c.words.Rule(e.event.Rule); got != tc.says {
 					t.Errorf("reads %q, want %q", got, tc.says)
 				}
 			})
@@ -301,7 +301,7 @@ func TestTheDaysOfAMonthToRepeatOn(t *testing.T) {
 		var got []string
 		hs.run(func() {
 			for _, r := range monthly(october(day)) {
-				said, _ := hs.c.sayDays(r)
+				said, _ := hs.c.words.DayOfMonth(r)
 				got = append(got, said)
 			}
 		})

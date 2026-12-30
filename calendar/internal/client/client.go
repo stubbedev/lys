@@ -13,6 +13,8 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/calendar/todofield"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -22,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/undone"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -81,11 +84,15 @@ type Config struct {
 
 // Client is the content of the window.
 type Client struct {
-	cfg       Config
-	ctx       context.Context
-	cancel    context.CancelFunc
-	root      *widget.Box
-	names     names
+	cfg    Config
+	ctx    context.Context
+	cancel context.CancelFunc
+	root   *widget.Box
+	names  names
+	// words are how days and rules are said, and field what todos are written
+	// with.
+	words     wording.Words
+	field     todofield.Config
 	called    *called.Names
 	cards     *personcard.Cards
 	book      *book
@@ -132,6 +139,12 @@ func New(cfg Config) *Client {
 	c.cards = personcard.New(personcard.Config{
 		Metrics: cfg.Metrics, Book: cfg.Contacts, Window: cfg.ContactsWindow, Host: cfg.Host, Life: c.ctx, Log: cfg.Log, Write: c.writeTo,
 	})
+	c.words = wording.Words{Names: cfg.Clock, WeekStart: cfg.Region.WeekStart, TwelveHour: cfg.Region.TwelveHour, Zone: cfg.Zone, Now: cfg.Now}
+	c.field = todofield.Config{
+		Metrics: cfg.Metrics, Words: c.words, Reader: cfg.Reader, Lists: c.lists,
+		Color: func(k calendarapi.Calendar) render.Color { return c.book.color(k.Look.Color) },
+		Menu:  c.menuAt, ChooseDay: c.chooseDay, Focus: c.focus,
+	}
 	c.day = c.today()
 	c.history = undone.History[calendarapi.Token]{Toast: cfg.Host.Toast, Undo: c.undo}
 	c.book = newBook(c)
@@ -162,7 +175,7 @@ func (c *Client) Close() {
 	c.remembered.Flush()
 }
 
-func (c *Client) today() widget.Date { return widget.DateOf(c.cfg.Now().In(c.cfg.Zone)) }
+func (c *Client) today() widget.Date { return c.words.Today() }
 
 func (c *Client) source() widget.EventSource {
 	return widget.EventSource{Model: c.book, Zone: c.cfg.Zone, Now: c.cfg.Now}

@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func urgent(l level) func(*calendarapi.Task) {
-	return func(t *calendarapi.Task) { t.Todo.Priority = levelPriorities[l] }
+func urgent(l todofield.Level) func(*calendarapi.Task) {
+	return func(t *calendarapi.Task) { t.Todo.Priority = l.Priority(0) }
 }
 
 func tagged(tags ...string) func(*calendarapi.Task) {
@@ -20,11 +21,11 @@ func tagged(tags ...string) func(*calendarapi.Task) {
 func aMixedList(t *testing.T) *fakeCalendar {
 	f := aWeek(t)
 	f.todos = nil
-	f.todo(groceries, "Milk", due(onDay(24)), urgent(levelLow))
+	f.todo(groceries, "Milk", due(onDay(24)), urgent(todofield.Low))
 	f.todo(groceries, "apples", tagged("fruit"))
-	f.todo(groceries, "Bread", due(onDay(22)), urgent(levelHigh), func(t *calendarapi.Task) { t.UID = "bread" })
+	f.todo(groceries, "Bread", due(onDay(22)), urgent(todofield.High), func(t *calendarapi.Task) { t.UID = "bread" })
 	f.todo(groceries, "Yeast", partOf("bread"))
-	f.todo(workTodos, "Call Ana", urgent(levelHigh), tagged("phone", "ana"))
+	f.todo(workTodos, "Call Ana", urgent(todofield.High), tagged("phone", "ana"))
 	return f
 }
 
@@ -59,12 +60,12 @@ func TestTheSieveLetsThroughWhatIsChosen(t *testing.T) {
 		want []string
 	}{
 		{"all", sieve{}, []string{"Milk", "apples", "Bread", "  Yeast", "Call Ana"}},
-		{"a priority with the parts", sieve{Priorities: []level{levelHigh}}, []string{"Bread", "  Yeast", "Call Ana"}},
-		{"one of two priorities", sieve{Priorities: []level{levelHigh, levelLow}}, []string{"Milk", "Bread", "  Yeast", "Call Ana"}},
+		{"a priority with the parts", sieve{Priorities: []todofield.Level{todofield.High}}, []string{"Bread", "  Yeast", "Call Ana"}},
+		{"one of two priorities", sieve{Priorities: []todofield.Level{todofield.High, todofield.Low}}, []string{"Milk", "Bread", "  Yeast", "Call Ana"}},
 		{"a list", sieve{Lists: []calendarapi.CalendarID{workTodos}}, []string{"Call Ana"}},
 		{"a tag", sieve{Tags: []string{"fruit", "gone"}}, []string{"apples"}},
-		{"both of two kinds", sieve{Priorities: []level{levelHigh}, Lists: []calendarapi.CalendarID{groceries}}, []string{"Bread", "  Yeast"}},
-		{"nothing", sieve{Priorities: []level{levelMedium}}, nil},
+		{"both of two kinds", sieve{Priorities: []todofield.Level{todofield.High}, Lists: []calendarapi.CalendarID{groceries}}, []string{"Bread", "  Yeast"}},
+		{"nothing", sieve{Priorities: []todofield.Level{todofield.Medium}}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			hs := newHarness(t, aMixedList(t)).start()
@@ -118,14 +119,14 @@ func TestALabelOfTheSieveIsDropped(t *testing.T) {
 func TestWhatIsChosenOfTheTodosIsRemembered(t *testing.T) {
 	want := Remembered{
 		Sorts:  map[todoScope]sorting{todosAll: alphabetic},
-		Sieves: map[todoScope]sieve{todosAll: {Priorities: []level{levelHigh, levelNone}, Tags: []string{"ana"}}},
+		Sieves: map[todoScope]sieve{todosAll: {Priorities: []todofield.Level{todofield.High, todofield.None}, Tags: []string{"ana"}}},
 	}
 	f := remembering(t, want)
 	got, err := f.Recall()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if by := got.Sieves[todosAll]; got.Sorts[todosAll] != alphabetic || !slices.Equal(by.Priorities, []level{levelHigh, levelNone}) || !slices.Equal(by.Tags, []string{"ana"}) {
+	if by := got.Sieves[todosAll]; got.Sorts[todosAll] != alphabetic || !slices.Equal(by.Priorities, []todofield.Level{todofield.High, todofield.None}) || !slices.Equal(by.Tags, []string{"ana"}) {
 		t.Errorf("remembered %+v", got)
 	}
 }
@@ -139,7 +140,7 @@ func TestAnEmptyViewSaysWhy(t *testing.T) {
 	}{
 		{"today", todoFilter{scope: todosToday}, sieve{}, doneForToday},
 		{"all", todoFilter{scope: todosAll}, sieve{}, nothingToDo},
-		{"sifted", todoFilter{scope: todosToday}, sieve{Priorities: []level{levelLow}}, nothingThrough},
+		{"sifted", todoFilter{scope: todosToday}, sieve{Priorities: []todofield.Level{todofield.Low}}, nothingThrough},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := aWeek(t)
@@ -165,7 +166,9 @@ func TestTheSieveLaysOut(t *testing.T) {
 			hs := newHarnessWith(t, busy(aWeek(t)), setup{style: l.style}).start()
 			win := newFrames(t, hs, 1240, windowHeight)
 			v := hs.todoView(todoFilter{scope: todosAll})
-			hs.do(func() { v.sift(sieve{Priorities: []level{levelHigh}, Lists: []calendarapi.CalendarID{workTodos}}) })
+			hs.do(func() {
+				v.sift(sieve{Priorities: []todofield.Level{todofield.High}, Lists: []calendarapi.CalendarID{workTodos}})
+			})
 			win.draw(t)
 			win.shot(t, "todos-sieve-"+l.name)
 		})

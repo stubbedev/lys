@@ -1,4 +1,4 @@
-package client
+package wording
 
 import (
 	"cmp"
@@ -37,9 +37,9 @@ var usualRules = []string{
 	everyOther(ical.Weekly).String(), ical.Repeat(ical.Monthly).String(), ical.Repeat(ical.Yearly).String(),
 }
 
-// rules are the ways to choose from for something that repeats by rule.
-func (c *Client) rules(rule string) (choices []string, chosen int) {
-	parsed, err := ical.ParseRule(rule, c.cfg.Zone)
+// Rules are the ways to choose from for something that repeats by rule.
+func (w Words) Rules(rule string) (choices []string, chosen int) {
+	parsed, err := ical.ParseRule(rule, w.Zone)
 	if err == nil {
 		rule = parsed.String()
 	}
@@ -49,15 +49,24 @@ func (c *Client) rules(rule string) (choices []string, chosen int) {
 	return append(slices.Clone(usualRules), rule), len(usualRules)
 }
 
+// LastOf is the last of a weekday in a month, as a rule counts them.
+const LastOf = -1
+
+// Worded reports whether there are words for what repeats every f.
+func Worded(f ical.Frequency) bool {
+	_, ok := repeatMessages[f]
+	return ok
+}
+
 // nthNames are what the messages call the weeks of a month.
-var nthNames = map[int]string{1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", lastOf: "last"}
+var nthNames = map[int]string{1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", LastOf: "last"}
 
 // nthMessages are for the days whose names some languages count as another
 // gender.
 var nthMessages = map[time.Weekday]string{time.Saturday: "calendar-repeat-nth-saturday", time.Sunday: "calendar-repeat-nth-sunday"}
 
-// sayDays is the one day of a month that r is on, false for another rule.
-func (c *Client) sayDays(r ical.Rule) (string, bool) {
+// DayOfMonth is the one day of a month that r is on, false for another rule.
+func (w Words) DayOfMonth(r ical.Rule) (string, bool) {
 	t := locale.T()
 	switch {
 	case r.Every != ical.Monthly:
@@ -66,20 +75,20 @@ func (c *Client) sayDays(r ical.Rule) (string, bool) {
 	case len(r.ByDay) == 1 && len(r.ByMonthDay) == 0:
 		on := r.ByDay[0]
 		if nth, ok := nthNames[on.Nth]; ok {
-			return i18n.Unisolated(t.Get(cmp.Or(nthMessages[on.Day], "calendar-repeat-nth-weekday"), i18n.Str("nth", nth), i18n.Str("weekday", c.names.LongWeekdayName(on.Day)))), true
+			return i18n.Unisolated(t.Get(cmp.Or(nthMessages[on.Day], "calendar-repeat-nth-weekday"), i18n.Str("nth", nth), i18n.Str("weekday", w.Names.Weekdays[on.Day]))), true
 		}
 	}
 	return "", false
 }
 
-// sayRule is how something repeats, in words: what it leaves out of a rule
+// Rule is how something repeats, in words: what it leaves out of a rule
 // that is too much for them is that it is made by hand.
-func (c *Client) sayRule(rule string) string {
+func (w Words) Rule(rule string) string {
 	t := locale.T()
 	if rule == "" {
 		return t.Get("calendar-repeat-none")
 	}
-	r, err := ical.ParseRule(rule, c.cfg.Zone)
+	r, err := ical.ParseRule(rule, w.Zone)
 	message, ok := repeatMessages[r.Every]
 	if err != nil || !ok {
 		return t.Get("calendar-repeat-custom")
@@ -93,7 +102,7 @@ func (c *Client) sayRule(rule string) string {
 		bare.ByDay, bare.ByMonthDay = nil, nil
 		plain := ical.Repeat(r.Every)
 		plain.Interval, plain.WeekStart = r.Interval, r.WeekStart
-		ofMonth, once := c.sayDays(r)
+		ofMonth, once := w.DayOfMonth(r)
 		if !bare.Equal(plain) || !once && (len(r.ByMonthDay) > 0 || slices.ContainsFunc(r.ByDay, func(d ical.WeekdayNum) bool { return d.Nth != 0 })) {
 			return t.Get("calendar-repeat-custom")
 		}
@@ -102,7 +111,7 @@ func (c *Client) sayRule(rule string) string {
 		} else if len(r.ByDay) > 0 {
 			days := make([]string, len(r.ByDay))
 			for i, d := range r.ByDay {
-				days[i] = c.names.WeekdayName(d.Day)
+				days[i] = w.Names.ShortWeekdays[d.Day]
 			}
 			text = t.Get("calendar-repeat-on", i18n.Str("every", text), i18n.Str("days", strings.Join(days, ", ")))
 		}
@@ -111,7 +120,7 @@ func (c *Client) sayRule(rule string) string {
 	case r.Count > 0:
 		text = t.Get("calendar-repeat-times", i18n.Str("every", text), i18n.Int("count", int64(r.Count)))
 	case !r.Until.IsZero():
-		text = t.Get("calendar-repeat-until", i18n.Str("every", text), i18n.Str("date", c.shortDate(widget.DateOf(r.Until.In(c.cfg.Zone)))))
+		text = t.Get("calendar-repeat-until", i18n.Str("every", text), i18n.Str("date", w.Date(widget.DateOf(r.Until.In(w.Zone)))))
 	}
 	return i18n.Unisolated(text)
 }

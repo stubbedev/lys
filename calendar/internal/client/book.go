@@ -348,16 +348,8 @@ func (b *book) occurrence(o calendarapi.Occurrence) *item {
 	})
 }
 
-// planned is when a todo is on the calendar: when it is planned, or else due.
-func planned(t calendarapi.Todo) calendarapi.Moment {
-	if !t.Start.IsZero() {
-		return t.Start
-	}
-	return t.Due
-}
-
 func (b *book) task(t calendarapi.Task) (*item, bool) {
-	at := planned(t.Todo)
+	at := t.Todo.Planned()
 	if at.IsZero() {
 		return nil, false
 	}
