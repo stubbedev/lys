@@ -61,11 +61,12 @@ func newPanes(c *Client) *panes {
 
 func (p *panes) showing() layout { return layout(p.adaptive.Showing()) }
 
-// choose lays width out; a width near where that changes keeps the layout it
-// has.
+// choose lays width out: the sidebar gives way before the buttons of the
+// toolbar do. A width near where that changes keeps the layout it has.
 func (p *panes) choose(showing, width int) int {
 	cfg := p.c.cfg
-	need := cfg.Px(sidebarW + leastViewW + leastViewW/2)
+	divider := cfg.Space(tokens.SpaceSM)
+	need := cfg.Px(sidebarW) + divider + p.c.bar.whole()
 	if layout(showing) == narrowLayout {
 		need += cfg.Space(tokens.SpaceXL)
 	}

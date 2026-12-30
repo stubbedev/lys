@@ -6,5 +6,5 @@ const (
 	leastSidebarW             = 220
 	popoverW                  = 372
 	sheetW                    = 440
-	leastViewW                = 340
+	leastViewW                = 420
 )

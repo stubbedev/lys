@@ -36,6 +36,8 @@ type toolbar struct {
 	search *widget.Button
 	add    *widget.Button
 	more   *widget.Button
+	// away are the actions of what there is no room for, which the menu has.
+	away [][]action
 	// picking is set while the view is told to the choices rather than by.
 	picking bool
 }
@@ -115,7 +117,7 @@ func newToolbar(c *Client) *toolbar {
 	center(b.search)
 	b.add = c.iconButton(newAction)
 	center(b.add)
-	b.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("calendar-more-actions"), keymap.ItemsAt(t, c, moreGroups...))
+	b.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("calendar-more-actions"), b.menu)
 	center(b.more)
 
 	b.root = widget.NewAdaptive(func(_, width int) int {
@@ -126,36 +128,81 @@ func newToolbar(c *Client) *toolbar {
 	return b
 }
 
-// fit has what there is no room for in width give way: the number of the week,
-// then the names of the views, and the title last.
-func (b *toolbar) fit(width int) {
-	named := b.needs(b.kinds) <= width
-	b.kinds.SetVisible(named)
-	b.kind.SetVisible(!named)
-	views := widget.Widget(b.kinds)
-	if !named {
-		views = b.kind
-	}
-	b.week.SetVisible(b.needs(views, b.week) <= width)
+// menu is what the more button opens: what the toolbar has no room for, and
+// what it never has.
+func (b *toolbar) menu(at *widget.Button) []widget.MenuItem {
+	return keymap.Items(locale.T(), b.c, at, slices.Concat(b.away, moreGroups)...)
 }
 
-// needs is the width at which the toolbar holds choices whole, beside what it
-// always has.
-func (b *toolbar) needs(choices ...widget.Widget) int {
-	shown := append(choices, b.side, b.title, b.search, b.add, b.more)
-	if b.layouts.Visible() {
-		shown = append(shown, b.layouts)
+// part is what the toolbar has beside its title, and the actions that the menu
+// has in its place.
+type part struct {
+	of interface {
+		widget.Widget
+		SetVisible(visible bool)
 	}
-	if b.pages.Visible() {
-		shown = append(shown, b.pages)
+	actions []action
+}
+
+// parts are what gives way to the title, the last first.
+func (b *toolbar) parts() []part {
+	turning := part{b.pages, []action{todayAction, previousAction, nextAction}}
+	if b.c.views.kind == todosView {
+		turning = part{b.layouts, []action{layoutAction}}
 	}
+	return []part{
+		{b.add, []action{newAction}},
+		turning,
+		{b.kind, viewActions()},
+		{b.search, []action{findAction}},
+	}
+}
+
+func natural(w widget.Widget) int { return w.Measure(widget.Row, widget.Unknown).Nat }
+
+// titled is the width of the title with what never gives way. The longest month
+// counts for any.
+func (b *toolbar) titled() int {
 	space := b.c.cfg.Space(tokens.SpaceSM)
-	natural := func(w widget.Widget) int { return w.Measure(widget.Row, widget.Unknown).Nat }
-	need := 2*space + len(shown)*space + max(0, natural(b.longest)-natural(b.text))
-	for _, w := range shown {
-		need += natural(w)
+	title := natural(b.title) + max(0, natural(b.longest)-natural(b.text))
+	return natural(b.side) + title + natural(b.more) + 5*space
+}
+
+// room is the width of w and the space before it.
+func (b *toolbar) room(w widget.Widget) int { return natural(w) + b.c.cfg.Space(tokens.SpaceSM) }
+
+// whole is the width at which only the number of the week and the names of the
+// views have given way.
+func (b *toolbar) whole() int {
+	need := b.titled()
+	for _, p := range b.parts() {
+		need += b.room(p.of)
 	}
 	return need
+}
+
+// fit has what there is no room for in width give way: the number of the week,
+// then the names of the views to the list of them, then the search, that
+// list and the other buttons to the menu. The title is always whole.
+func (b *toolbar) fit(width int) {
+	spare := width - b.whole()
+	names := b.room(b.kinds) - b.room(b.kind)
+	named := names <= spare
+	if named {
+		spare -= names
+	}
+	b.kinds.SetVisible(named)
+	b.week.SetVisible(b.room(b.week) <= spare)
+	left, fits := width-b.titled(), true
+	b.away = nil
+	for _, p := range b.parts() {
+		left -= b.room(p.of)
+		fits = fits && left >= 0
+		if !fits {
+			b.away = append(b.away, p.actions)
+		}
+		p.of.SetVisible(fits && (!named || p.of != b.kind))
+	}
 }
 
 func (b *toolbar) picked(i int) {
