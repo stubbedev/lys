@@ -156,12 +156,7 @@ func (a *Agents) question(s agentsapi.Session) *Question {
 	}
 	first := asked[0]
 	q := &Question{Approval: first, Asks: a.projects.AskedAbout(s, first, a.d.Home), By: desk.AskedBy(first.By, first.Peer)}
-	switch d := first.Detail; {
-	case d.Command != "":
-		q.Does, q.In = d.Command, desk.InFolder(d.Dir, a.d.Home)
-	case d.Path == "":
-		q.Does = first.Action
-	}
+	q.Does, q.In, _ = desk.Does(first, a.d.Home)
 	return q
 }
 
