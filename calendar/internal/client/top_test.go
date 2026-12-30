@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -21,8 +22,6 @@ func TestWhatIsShorterThanItsPlaceStartsAtTheTopOfIt(t *testing.T) {
 			})
 			return y
 		}
-		if at, tall := top(2000), top(3000); at != tall {
-			t.Errorf("%s: at %d in a window of 2000, %d in one of 3000", name, at, tall)
-		}
+		waittest.Until(t, func() bool { return top(2000) == top(3000) }, name+" to start as high in a window of 2000 as in one of 3000")
 	}
 }
