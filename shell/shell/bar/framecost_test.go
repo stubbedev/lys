@@ -11,8 +11,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// frameDropdowns are the dropdowns the frame cost report and gate open:
-// the calendar, quick settings and audio.
+// frameDropdowns are the dropdowns the frame cost report and gate open.
 var frameDropdowns = []struct {
 	name  config.Dropdown
 	build func(ModuleContext) widget.Widget
@@ -20,6 +19,8 @@ var frameDropdowns = []struct {
 	{config.DropdownCalendar, calendarDropdown},
 	{config.DropdownDashboard, dashboardDropdown},
 	{config.DropdownAudio, audioDropdown},
+	{config.DropdownTodos, todosDropdown},
+	{config.DropdownAgents, agentsDropdown},
 }
 
 // frameDropdown is a dropdown's popover as the registry opens it, the
