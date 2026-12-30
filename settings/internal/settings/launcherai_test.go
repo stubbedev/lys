@@ -237,7 +237,11 @@ func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T)
 	}))
 	defer srv.Close()
 	p := config.LauncherAIProvider{Type: config.ProviderAnthropic, BaseURL: srv.URL, Headers: map[string]string{"X-Title": "lys"}}
-	models, err := fetchAIProviderModels(context.Background(), k, "claude", p, time.Second)
+	ask := func(id string) ([]string, error) {
+		r := aiProviderModels(p, k.storedAIProviderKey(id), time.Second)
+		return r.models, r.err
+	}
+	models, err := ask("claude")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,17 +254,17 @@ func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T)
 	const variable = "LYS_SETTINGS_TEST_TITLE"
 	p.Headers["X-Title"] = "$" + variable
 	gotTitle = ""
-	_, err = fetchAIProviderModels(context.Background(), k, "claude", p, time.Second)
+	_, err = ask("claude")
 	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); !ok || unset.Header != "X-Title" || unset.Variable != variable || gotTitle != "" {
 		t.Errorf("a header whose variable is not set: got %v and sent %q", err, gotTitle)
 	}
 	t.Setenv(variable, "from the environment")
-	if _, err := fetchAIProviderModels(context.Background(), k, "claude", p, time.Second); err != nil || gotTitle != "from the environment" {
+	if _, err := ask("claude"); err != nil || gotTitle != "from the environment" {
 		t.Errorf("a header that names a variable: got %v and sent %q", err, gotTitle)
 	}
 	// A missing key is reported precisely, without making a request.
 	p.BaseURL = "http://127.0.0.1:1"
-	if _, err := fetchAIProviderModels(context.Background(), k, "other", p, time.Second); !errors.Is(err, client.ErrNoPassword) {
+	if _, err := ask("other"); !errors.Is(err, client.ErrNoPassword) {
 		t.Errorf("missing key error = %v, want ErrNoPassword", err)
 	}
 }
@@ -278,7 +282,11 @@ func TestTheProviderTestListsOllamaModelsWithoutAKeyAndReportsHTTPErrors(t *test
 	}))
 	defer srv.Close()
 	p := config.LauncherAIProvider{Type: config.ProviderOllama, BaseURL: srv.URL}
-	models, err := fetchAIProviderModels(context.Background(), k, "local", p, time.Second)
+	ask := func(id string) ([]string, error) {
+		r := aiProviderModels(p, k.storedAIProviderKey(id), time.Second)
+		return r.models, r.err
+	}
+	models, err := ask("local")
 	if err != nil || !slices.Equal(models, []string{"llama3.2"}) {
 		t.Fatalf("ollama models = %v, %v", models, err)
 	}
@@ -286,7 +294,7 @@ func TestTheProviderTestListsOllamaModelsWithoutAKeyAndReportsHTTPErrors(t *test
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not allowed", http.StatusUnauthorized)
 	})
-	if _, err := fetchAIProviderModels(context.Background(), k, "local", p, time.Second); err == nil || !strings.Contains(err.Error(), "401") {
+	if _, err := ask("local"); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Errorf("401 error = %v", err)
 	}
 }
@@ -377,4 +385,80 @@ func TestAPriceNeedsItsNumbers(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAProviderOfBedrockIsPickedByItsRegion(t *testing.T) {
+	k := testKit(t, "")
+	a := aiProvidersControl(t, k)
+	f := newAIProviderForm(a, "", nil)
+	if f.inRegion.Visible() {
+		t.Error("another provider is asked for its region")
+	}
+	f.id.SetText("aws")
+	choose(f.kind, slices.Index(f.kinds, config.ProviderBedrock))
+	if !f.inRegion.Visible() {
+		t.Error("its region cannot be picked")
+	}
+	f.submit(func() { t.Error("it is saved without a region") })
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-provider-invalid")) {
+		t.Errorf("without a region it says %q", f.messages.Text())
+	}
+	choose(f.region, 1+slices.Index(config.BedrockRegions(), "eu-north-1"))
+	if known := catalogue.At(f.known().BaseURLOrDefault()); len(known) == 0 {
+		t.Error("nothing is known of its models")
+	}
+	closed := false
+	f.submit(func() { closed = true })
+	a.refresh()
+	p := a.slot.shown()["aws"]
+	if !closed || p.Type != config.ProviderBedrock || p.Region != "eu-north-1" {
+		t.Fatalf("saved %+v, %q", p, f.messages.Text())
+	}
+	edit := newAIProviderForm(a, "aws", &p)
+	if !edit.inRegion.Visible() || edit.regionValue() != "eu-north-1" {
+		t.Errorf("it is edited in %q", edit.regionValue())
+	}
+	choose(edit.kind, slices.Index(edit.kinds, config.ProviderGemini))
+	if got := edit.known(); got.Region != "" || got.BaseURLOrDefault() != config.ProviderGemini.DefaultBaseURL() || edit.inRegion.Visible() {
+		t.Errorf("as another provider it is %+v", got)
+	}
+}
+
+func TestTheModelsOfferedAreThoseThatTheProviderLists(t *testing.T) {
+	got := listedAIModels([]string{"new", "b", "a"}, []catalogue.Model{{ID: "a", Window: 1}, {ID: "b", Window: 2}, {ID: "retired", Window: 3}})
+	if want := []catalogue.Model{{ID: "b", Window: 2}, {ID: "a", Window: 1}, {ID: "new"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("offered %+v, want %+v", got, want)
+	}
+
+	var key string
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key = r.Header.Get("Authorization")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+	f := newAIProviderForm(aiProvidersControl(t, testKit(t, "")), "", nil)
+	choose(f.kind, slices.Index(f.kinds, config.ProviderOpenAICompat))
+	f.baseURL.SetText(srv.URL)
+	f.offerModels()
+	if key != "" || len(f.entries) != 1 {
+		t.Errorf("without a key it is asked with %q, and %d models are filled in", key, len(f.entries))
+	}
+	f.key.SetText("typed")
+	f.offerModels()
+	if key != "Bearer typed" || len(f.entries) != 2 || f.messages.Text() != "" || f.busy {
+		t.Errorf("asked with %q, %d models filled in, %q", key, len(f.entries), f.messages.Text())
+	}
+	status = http.StatusForbidden
+	f.offerModels()
+	if len(f.entries) != 3 || !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-models-failed")) || f.busy {
+		t.Errorf("refused, %d models are filled in and it says %q", len(f.entries), f.messages.Text())
+	}
+}
+
+// choose picks the option at i as a click on it does.
+func choose(p *choicePick, i int) {
+	p.show(i)
+	p.OnSelect(i)
 }

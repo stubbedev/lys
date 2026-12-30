@@ -10,7 +10,7 @@ Type a question into the [launcher](/shell/guide/launcher) and press `Tab` to as
 
 ## Set it up {#ai}
 
-Open **AI** in [Settings](/settings/), press **Add Provider** and enter its key. Turn on **Discover Models** and press **Test** to fill in the models it has.
+Open **AI** in [Settings](/settings/), press **Add Provider** and enter its key. **Add Model** then asks the provider which models it has and lets you pick one; to have them all, turn on **Discover Models** and press **Test**.
 
 <Shot name="settings-ai" alt="The AI page of Settings with one provider" />
 
@@ -56,6 +56,31 @@ launcher:
             - id: gpt-4o-mini
 ```
 
+```yaml [Gemini]
+launcher:
+  search:
+    ai:
+      provider: gemini
+      providers:
+        gemini:
+          type: gemini
+          models:
+            - id: gemini-3.5-flash
+```
+
+```yaml [Amazon Bedrock]
+launcher:
+  search:
+    ai:
+      provider: aws
+      providers:
+        aws:
+          type: bedrock
+          region: eu-north-1
+          models:
+            - id: eu.anthropic.claude-sonnet-5-5
+```
+
 ```yaml [Another server]
 launcher:
   search:
@@ -80,12 +105,17 @@ secret-tool store --label='lys-shell AI: claude' \
 
 `claude` at the end is the provider's name in your config.
 
+For Amazon Bedrock the key is an API key of Bedrock, or an access key of AWS written as `ID:secret`, or `ID:secret:token` for one that expires. Profiles of the AWS command line are not read. Many models of Bedrock are asked by an inference profile, whose id begins with a part of the world, as `eu.`; **Add Model** lists those of your region.
+
+GitHub Copilot cannot be added: GitHub has no interface to its models for other programs than those it made an agreement with.
+
 ### Options of a provider
 
 | Key | Meaning |
 | --- | --- |
-| `type` | `anthropic`, `openai`, `openai-compat` or `ollama` |
-| `base-url` | The server. It has a default for every type but `openai-compat`. `http://` is taken only for a server on this machine |
+| `type` | `anthropic`, `openai`, `gemini`, `bedrock`, `openai-compat` or `ollama` |
+| `region` | The AWS region that Bedrock is asked in, which `bedrock` needs and no other type has |
+| `base-url` | The server. It has a default for every type but `openai-compat`; that of `bedrock` follows from its `region`. `http://` is taken only for a server on this machine |
 | `models` | Each with an `id`, and if you like a `context-limit` in tokens and `capabilities` (`tools`, `vision`, `reasoning`). lys knows both for most models, and what they cost; a `price` says it for another, in US dollars for a million tokens: `input`, `output`, `cache-read`, `cache-write` |
 | `default-model` | The model asked first; else the first listed |
 | `discover-models` | Have **Test** in Settings add the models the provider has |

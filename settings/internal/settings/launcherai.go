@@ -2,14 +2,10 @@ package settings
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,8 +32,6 @@ const (
 	launcherAITimeoutPath     = "launcher.search.ai.timeout-seconds"
 	launcherAICommandsPath    = "launcher.search.ai.commands"
 	launcherAIModelUseLimit   = 12
-	aiProviderTestTimeout     = 15 * time.Second
-	aiProviderMaxReplyBytes   = 1 << 20
 	aiProviderKeyInputTimeout = 20 * time.Second
 )
 
@@ -209,10 +203,7 @@ func (a *aiProviders) test(id string, p config.LauncherAIProvider) {
 	}
 	a.outcome.Loading(locale.T().Get("settings-launcher-ai-testing"))
 	timeout := a.k.aiProviderTimeout(p)
-	async(a.k, func() aiModelsResult {
-		models, err := fetchAIProviderModels(context.Background(), a.k, id, p, timeout)
-		return aiModelsResult{models: models, err: err}
-	}, func(r aiModelsResult) {
+	async(a.k, func() aiModelsResult { return aiProviderModels(p, a.k.storedAIProviderKey(id), timeout) }, func(r aiModelsResult) {
 		if r.err != nil {
 			a.outcome.Error(locale.T().Get("settings-launcher-ai-test-failed"), r.err, nil)
 			return
@@ -367,6 +358,8 @@ type aiProviderForm struct {
 	id       *widget.Entry
 	kind     *choicePick
 	kinds    []config.LauncherProviderType
+	region   *choicePick
+	inRegion *settingRow
 	baseURL  *widget.Entry
 	headers  *widget.TextArea
 	discover *widget.Switch
@@ -378,6 +371,7 @@ type aiProviderForm struct {
 	recent   *widget.Entry
 	timeout  *widget.Entry
 	key      *widget.Entry
+	keyRow   *settingRow
 	addBtn   *widget.Button
 	testBtn  *widget.Button
 	messages *inlineState
@@ -418,6 +412,19 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.kind = newDropdownPick(k, kindLabels, selected)
 	f.kind.SetAccessibleName(t.Get("settings-launcher-ai-provider-type"))
 	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-provider-type"), ""), f.kind))
+
+	regions := []string{t.Get("settings-launcher-ai-region-none")}
+	for _, r := range config.BedrockRegions() {
+		regions = append(regions, string(r))
+	}
+	selected = 0
+	if p != nil {
+		selected = max(0, slices.Index(regions, string(p.Region)))
+	}
+	f.region = newDropdownPick(k, regions, selected)
+	f.region.SetAccessibleName(t.Get("settings-launcher-ai-region"))
+	f.inRegion = dialogField(k.row(t.Get("settings-launcher-ai-region"), ""), f.region)
+	rows.Append(f.inRegion)
 
 	base := ""
 	if p != nil {
@@ -483,12 +490,11 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.timeout.SetPlaceholder("60")
 
 	rows2 := widget.NewItemGroup()
-	key, keyRow := k.apiKeyField()
+	f.key, f.keyRow = k.apiKeyField()
 	if editing != "" {
-		key.SetPlaceholder(t.Get("settings-launcher-ai-api-key-kept"))
+		f.key.SetPlaceholder(t.Get("settings-launcher-ai-api-key-kept"))
 	}
-	rows2.Append(keyRow)
-	f.key = key
+	rows2.Append(f.keyRow)
 	f.root.Append(rows2, false)
 
 	f.testBtn = k.secondaryButton(t.Get("settings-launcher-ai-test"), f.test)
@@ -505,14 +511,47 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 		}
 	}
 	f.syncDefaultChoices()
-	f.kind.OnSelect = func(int) { f.showKnown() }
+	f.showKind()
+	f.kind.OnSelect = func(int) {
+		f.showKind()
+		f.showKnown()
+	}
+	f.region.OnSelect = func(int) { f.showKnown() }
 	f.baseURL.OnChanged = func(string) { f.showKnown() }
 	return f
 }
 
 // known is the provider as far as it says whose models are meant.
 func (f *aiProviderForm) known() config.LauncherAIProvider {
-	return config.LauncherAIProvider{Type: f.kindValue(), BaseURL: f.baseURL.Text()}
+	return config.LauncherAIProvider{Type: f.kindValue(), Region: f.regionValue(), BaseURL: strings.TrimSpace(f.baseURL.Text())}
+}
+
+// showKind shows what only some types of provider are asked for.
+func (f *aiProviderForm) showKind() {
+	bedrock := f.kindValue() == config.ProviderBedrock
+	f.inRegion.SetVisible(bedrock)
+	hint := ""
+	if bedrock {
+		hint = locale.T().Get("settings-launcher-ai-api-key-bedrock")
+	}
+	f.keyRow.SetDescription(hint)
+}
+
+// regionValue is the region picked for a provider that has one.
+func (f *aiProviderForm) regionValue() config.BedrockRegion {
+	i := f.region.Selected() - 1
+	if regions := config.BedrockRegions(); f.kindValue() == config.ProviderBedrock && i >= 0 && i < len(regions) {
+		return regions[i]
+	}
+	return ""
+}
+
+// apiKey is the key typed into the form, else the one stored for id.
+func (f *aiProviderForm) apiKey(id string) apiKeySource {
+	if typed := f.key.Text(); typed != "" {
+		return func(context.Context) (string, error) { return typed, nil }
+	}
+	return f.k.storedAIProviderKey(id)
 }
 
 func (f *aiProviderForm) showKnown() {
@@ -521,12 +560,74 @@ func (f *aiProviderForm) showKnown() {
 	}
 }
 
-// offerModels has one of the models that the provider is known to have added, or
-// another, of which there is nothing to choose where none are known.
+// offerModels asks the provider for its models and has one of them added. Those
+// that lys knows of are offered where the provider cannot be asked yet, or does
+// not say.
 func (f *aiProviderForm) offerModels() {
+	if f.busy {
+		return
+	}
+	p := f.known()
+	known := catalogue.At(p.BaseURLOrDefault())
+	if p.BaseURLOrDefault() == "" || p.Type.NeedsKey() && f.key.Text() == "" && f.editing == "" {
+		f.offer(known)
+		return
+	}
+	headers, err := parseAIHeaders(f.headers.Text())
+	if err != nil {
+		f.showProblem("settings-launcher-ai-bad-headers", err)
+		return
+	}
+	p.Headers, p.HTTP1Only = headers, f.http1.On()
+	t := locale.T()
+	f.wait(t.Get("settings-launcher-ai-models-asked"))
+	key, timeout := f.apiKey(f.editing), f.k.aiProviderTimeout(p)
+	async(f.k, func() aiModelsResult { return aiProviderModels(p, key, timeout) }, func(r aiModelsResult) {
+		f.waited()
+		if r.err != nil {
+			f.messages.Error(t.Get("settings-launcher-ai-models-failed"), r.err, nil)
+			f.offer(known)
+			return
+		}
+		f.messages.Clear()
+		f.offer(listedAIModels(r.models, known))
+	})
+}
+
+// wait has the form take nothing up until waited, and say why.
+func (f *aiProviderForm) wait(why string) {
+	f.busy = true
+	f.testBtn.SetEnabled(false)
+	f.addBtn.SetEnabled(false)
+	f.messages.Loading(why)
+}
+
+func (f *aiProviderForm) waited() {
+	f.busy = false
+	f.testBtn.SetEnabled(true)
+	f.addBtn.SetEnabled(true)
+}
+
+// listedAIModels are the models that a provider lists, with what is known of
+// them, and those that nothing is known of last.
+func listedAIModels(ids []string, known []catalogue.Model) []catalogue.Model {
+	var out, unknown []catalogue.Model
+	for _, id := range ids {
+		if i := slices.IndexFunc(known, func(m catalogue.Model) bool { return m.ID == id }); i >= 0 {
+			out = append(out, known[i])
+		} else {
+			unknown = append(unknown, catalogue.Model{ID: id})
+		}
+	}
+	return append(out, unknown...)
+}
+
+// offer has one of models added, or another, of which there is nothing to choose
+// where there are none.
+func (f *aiProviderForm) offer(models []catalogue.Model) {
 	t := locale.T()
 	offered := []choice{{label: t.Get("settings-launcher-ai-model-other")}}
-	for _, m := range catalogue.At(f.known().BaseURLOrDefault()) {
+	for _, m := range models {
 		if !slices.ContainsFunc(f.entries, func(e *aiModelEntry) bool { return strings.TrimSpace(e.id.Text()) == m.ID }) {
 			offered = append(offered, choice{value: m.ID, label: m.ID, group: aiModelFacts(m)})
 		}
@@ -720,6 +821,7 @@ func (f *aiProviderForm) input() (string, config.LauncherAIProvider, formProblem
 	}
 	p := config.LauncherAIProvider{
 		Type:           f.kindValue(),
+		Region:         f.regionValue(),
 		BaseURL:        strings.TrimSpace(f.baseURL.Text()),
 		Headers:        headers,
 		DiscoverModels: f.discover.On(),
@@ -754,16 +856,11 @@ func (f *aiProviderForm) test() {
 		return
 	}
 	t := locale.T()
-	f.busy = true
-	f.testBtn.SetEnabled(false)
-	f.messages.Loading(t.Get("settings-launcher-ai-testing"))
+	f.wait(t.Get("settings-launcher-ai-testing"))
 	timeout := f.k.aiProviderTimeout(p)
-	async(f.k, func() aiModelsResult {
-		models, err := fetchAIProviderModels(context.Background(), f.k, id, p, timeout)
-		return aiModelsResult{models: models, err: err}
-	}, func(r aiModelsResult) {
-		f.busy = false
-		f.testBtn.SetEnabled(true)
+	key := f.apiKey(id)
+	async(f.k, func() aiModelsResult { return aiProviderModels(p, key, timeout) }, func(r aiModelsResult) {
+		f.waited()
 		if r.err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-test-failed"), r.err, nil)
 			return
@@ -792,15 +889,12 @@ func (f *aiProviderForm) submit(closeDialog func()) {
 		}
 		return
 	}
-	f.busy = true
-	f.testBtn.SetEnabled(false)
-	f.messages.Loading(t.Get("settings-launcher-ai-saving"))
+	f.wait(t.Get("settings-launcher-ai-saving"))
 	async(f.k, func() error {
 		defer clear(key)
 		return f.k.storeAPIKey(aiProviderKey(id), key)
 	}, func(err error) {
-		f.busy = false
-		f.testBtn.SetEnabled(true)
+		f.waited()
 		if err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-key-save-failed"), err, nil)
 			return
@@ -850,113 +944,26 @@ func formatAIHeaders(headers map[string]string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// fetchAIProviderModels asks the provider for its model list, testing its
-// address, headers and Secret Service API key. It never includes the key in
-// an error.
-func fetchAIProviderModels(ctx context.Context, k *kit, id string, p config.LauncherAIProvider, timeout time.Duration) ([]string, error) {
-	if !slices.Contains(config.LauncherProviderTypes(), p.Type) {
-		return nil, fmt.Errorf("provider %q: unknown type %q", id, p.Type)
-	}
-	base := strings.TrimRight(p.BaseURLOrDefault(), "/")
-	if base == "" {
-		return nil, fmt.Errorf("provider %q: no base URL configured", id)
-	}
-	var target string
-	switch p.Type {
-	case config.ProviderAnthropic:
-		target = base + "/v1/models"
-	case config.ProviderOpenAI, config.ProviderOpenAICompat:
-		target = base + "/models"
-	case config.ProviderOllama:
-		target = base + "/api/tags"
-	}
-	if timeout <= 0 {
-		timeout = aiProviderTestTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	var key string
-	if p.Type.NeedsKey() {
+// apiKeySource reads the API key of a provider.
+type apiKeySource func(context.Context) (string, error)
+
+// storedAIProviderKey is the key that the Secret Service keeps for a provider.
+func (k *kit) storedAIProviderKey(id string) apiKeySource {
+	return func(ctx context.Context) (string, error) {
 		kr, release, err := k.keyring(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("provider %q: cannot open the Secret Service: %w", id, err)
+			return "", fmt.Errorf("provider %q: cannot open the Secret Service: %w", id, err)
 		}
-		key, err = config.LookupAIProviderKey(ctx, kr, id)
-		release()
-		if err != nil {
-			return nil, err
-		}
+		defer release()
+		return config.LookupAIProviderKey(ctx, kr, id)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, err
-	}
-	headers, err := p.RequestHeaders()
-	if err != nil {
-		return nil, fmt.Errorf("provider %q: %w", id, err)
-	}
-	for name, value := range headers {
-		req.Header.Set(name, value)
-	}
-	switch p.Type {
-	case config.ProviderAnthropic:
-		req.Header.Set("x-api-key", key)
-		req.Header.Set("anthropic-version", "2023-06-01")
-	case config.ProviderOpenAI, config.ProviderOpenAICompat:
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	client := &http.Client{Timeout: timeout}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, aiProviderMaxReplyBytes))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := strings.TrimSpace(string(body))
-		if msg == "" {
-			msg = http.StatusText(resp.StatusCode)
-		}
-		return nil, fmt.Errorf("provider %q answered %d: %s", id, resp.StatusCode, msg)
-	}
-	var ids []string
-	switch p.Type {
-	case config.ProviderAnthropic, config.ProviderOpenAI, config.ProviderOpenAICompat:
-		var parsed struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal(body, &parsed); err != nil {
-			return nil, fmt.Errorf("provider %q: read the model list: %w", id, err)
-		}
-		for _, m := range parsed.Data {
-			ids = append(ids, m.ID)
-		}
-	case config.ProviderOllama:
-		var parsed struct {
-			Models []struct {
-				Name string `json:"name"`
-			} `json:"models"`
-		}
-		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&parsed); err != nil {
-			return nil, fmt.Errorf("provider %q: read the model list: %w", id, err)
-		}
-		for _, m := range parsed.Models {
-			ids = append(ids, m.Name)
-		}
-	}
-	out := make([]string, 0, len(ids))
-	seen := map[string]bool{}
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id != "" && !seen[id] {
-			seen[id] = true
-			out = append(out, id)
-		}
-	}
-	return out, nil
+}
+
+// aiProviderModels asks the provider for its model list, testing its address,
+// headers and API key.
+func aiProviderModels(p config.LauncherAIProvider, key apiKeySource, timeout time.Duration) aiModelsResult {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	models, err := model.Models(ctx, p, model.Options{Key: key, Silence: timeout})
+	return aiModelsResult{models: models, err: err}
 }

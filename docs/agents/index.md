@@ -13,7 +13,8 @@ files, run commands and keep every session.
 
 The agents use the providers of the launcher: add one on the **AI** page of
 [Settings](/settings/) or in the config, as [AI chat](/shell/guide/launcher-ai#ai)
-says. A key of a provider is read from the [Secret Service](/secrets/). A model
+says: Claude, OpenAI, Gemini, Amazon Bedrock, any server that speaks as OpenAI does, or
+Ollama. A key of a provider is read from the [Secret Service](/secrets/). A model
 in Ollama needs none.
 
 A new session asks the model of the launcher, and writes titles and summaries with it.
