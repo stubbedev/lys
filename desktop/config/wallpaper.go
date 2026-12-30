@@ -65,10 +65,14 @@ type WallpaperConfig struct {
 // WallpaperWidgetsConfig is the `wallpaper.widgets` section.
 //
 // Your day on the wallpaper, under the windows: a click checks a todo off,
-// joins a call or opens Calendar.
+// joins a call, or opens Calendar or the note.
 type WallpaperWidgetsConfig struct {
 	// The widgets that show, the first one on top. Empty shows none.
 	Show []WallpaperWidget `cfg:"show"`
+	// The note that the `note` widget shows, as Notes names its file. Choose it
+	// in the launcher (Show on Wallpaper) or in Settings; the widget shows
+	// nothing until then.
+	Note string `cfg:"note"`
 	// Where on the screen they lie.
 	Position ScreenPosition `cfg:"position"`
 	// Outputs that show them, by connector name (e.g. `"DP-1"`), or `"*"` for
@@ -76,9 +80,32 @@ type WallpaperWidgetsConfig struct {
 	Monitors []string `cfg:"monitors"`
 }
 
+// The paths of WallpaperWidgetsConfig.Show and Note.
+const (
+	WallpaperWidgetsPath    = "wallpaper.widgets.show"
+	WallpaperWidgetNotePath = "wallpaper.widgets.note"
+)
+
+// Shown are the widgets that have something to show: a note only once one was
+// chosen.
+func (c WallpaperWidgetsConfig) Shown() []WallpaperWidget {
+	if c.Note != "" {
+		return c.Show
+	}
+	return slices.DeleteFunc(slices.Clone(c.Show), func(w WallpaperWidget) bool { return w == WallpaperNote })
+}
+
+// NoteShown is the note on the wallpaper, "" for none.
+func (c WallpaperWidgetsConfig) NoteShown() string {
+	if slices.Contains(c.Show, WallpaperNote) {
+		return c.Note
+	}
+	return ""
+}
+
 // ShowsOn reports whether widgets show on the output named connector.
 func (c WallpaperWidgetsConfig) ShowsOn(connector string) bool {
-	return len(c.Show) > 0 && namesMonitor(c.Monitors, connector)
+	return len(c.Shown()) > 0 && namesMonitor(c.Monitors, connector)
 }
 
 // WallpaperWidget is a widget of the wallpaper.
@@ -92,9 +119,13 @@ const (
 	WallpaperAgenda WallpaperWidget = "agenda"
 	// The todos for today and those that are late.
 	WallpaperTodos WallpaperWidget = "todos"
+	// The note chosen for the wallpaper.
+	WallpaperNote WallpaperWidget = "note"
 )
 
-func (WallpaperWidget) variants() []string { return names(WallpaperAgenda, WallpaperTodos) }
+func (WallpaperWidget) variants() []string {
+	return names(WallpaperAgenda, WallpaperTodos, WallpaperNote)
+}
 
 // DefaultsWallpaper returns the schema defaults.
 func DefaultsWallpaper() WallpaperConfig {

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/agenda"
+	"github.com/stubbedev/lys/shell/service/wallnote"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -33,16 +34,20 @@ const (
 )
 
 // today is what the widgets on the wallpaper show: the events of today that are
-// not over, and the open todos.
+// not over, the open todos and the note that was chosen.
 type today struct {
 	calendarDay
 	open  []calendarapi.Task
 	lists []calendarapi.Calendar
+	note  wallnote.Note
 }
 
 func todayOf(ctx ModuleContext) today {
 	now := ctx.Clock.Now()
 	shown := today{near: -1, now: now}
+	if ctx.WallNote != nil {
+		shown.note = ctx.WallNote.Note()
+	}
 	if ctx.Calendar == nil {
 		return shown
 	}
@@ -56,7 +61,7 @@ func todayOf(ctx ModuleContext) today {
 }
 
 func (d today) same(o today) bool {
-	return d.calendarDay.same(o.calendarDay) && reflect.DeepEqual(d.lists, o.lists) && slices.EqualFunc(d.todos, o.todos, func(a, b calendarapi.Task) bool {
+	return d.note == o.note && d.calendarDay.same(o.calendarDay) && reflect.DeepEqual(d.lists, o.lists) && slices.EqualFunc(d.todos, o.todos, func(a, b calendarapi.Task) bool {
 		return agenda.Late(a, d.now) == agenda.Late(b, o.now)
 	})
 }
@@ -93,16 +98,18 @@ func (w *dayWidgets) show(d today) {
 			w.Append(w.agendaCard(d), false)
 		case config.WallpaperTodos:
 			w.Append(w.todosCard(d), false)
+		case config.WallpaperNote:
+			w.Append(w.noteCard(d.note), false)
 		}
 	}
 }
 
-func (w *dayWidgets) card(icon, title string, rows []widget.Widget) widget.Widget {
+func (w *dayWidgets) card(icon, title string, rows []widget.Widget, actions ...widget.Widget) widget.Widget {
 	content := dropdownContent()
 	content.Append(dropdownGroup(rows...), false)
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass("day-widget")
-	card.Append(dropdownHeader(w.rows.font, icon, title), false)
+	card.Append(dropdownHeader(w.rows.font, icon, title, actions...), false)
 	card.Append(content, false)
 	return card
 }
@@ -164,6 +171,10 @@ func (w *dayWatch) follow() error {
 			if err := follow(life, spawn, fire, pace); err != nil {
 				return err
 			}
+			if ctx.WallNote != nil {
+				changes, stop := ctx.WallNote.Changes()
+				spawn(func() { fireOnTicks(life, changes, stop, fire) })
+			}
 			spawn(fire)
 			return nil
 		},
@@ -196,7 +207,7 @@ type dayWidgetsHost struct {
 func (h *dayWidgetsHost) open(output *app.Output, cfg config.WallpaperWidgetsConfig) (surfaceLayer[config.WallpaperWidgetsConfig], error) {
 	ctx := h.rt.ctx
 	place := placeOf(ctx.Config, cfg)
-	w := &dayWidgetsWindow{host: h, output: output, root: widget.NewBox(widget.Column, 0, 0), anchor: place.anchor}
+	w := &dayWidgetsWindow{host: h, output: output, root: widget.NewBox(widget.Column, 0, 0), place: place, room: int(output.LogicalH)}
 	if ctx.Theme != nil {
 		ctx.Theme.Attach(w.root)
 	}
@@ -221,21 +232,31 @@ func (h *dayWidgetsHost) open(output *app.Output, cfg config.WallpaperWidgetsCon
 		return nil, err
 	}
 	w.layer = layer
+	if w.unwatch, err = h.app.WatchUsable(output, func(s widget.Size) {
+		w.room = s.H
+		w.fit()
+	}); err != nil {
+		w.Close()
+		return nil, err
+	}
 	return w, nil
 }
 
 // dayWidgetsPlace is where the config has the widgets, and whether what is behind
 // them is blurred.
 type dayWidgetsPlace struct {
-	anchor  app.Anchor
-	margin  app.Margins
+	anchor app.Anchor
+	margin app.Margins
+	// inset is how far they stay from the edges of the screen.
+	inset   int
 	blurred bool
 }
 
 func placeOf(cfg *config.Config, widgets config.WallpaperWidgetsConfig) dayWidgetsPlace {
 	anchor := layering.ScreenAnchors(widgets.Position)
+	inset := int32(dayWidgetsMarginRem * styling.RemBase * float64(cfg.Styling.Scale))
 	return dayWidgetsPlace{
-		anchor: anchor, margin: layering.Margins(anchor, int32(dayWidgetsMarginRem*styling.RemBase*float64(cfg.Styling.Scale))),
+		anchor: anchor, margin: layering.Margins(anchor, inset), inset: int(inset),
 		blurred: cfg.Styling.SurfaceOpacity(cfg.Bar.DropdownOpacity) < 100,
 	}
 }
@@ -246,8 +267,14 @@ type dayWidgetsWindow struct {
 	output *app.Output
 	layer  *app.LayerWindow
 	root   *widget.Box
-	anchor app.Anchor
+	place  dayWidgetsPlace
 	watch  *dayWatch
+	scroll *widget.Scroll
+	// room is how high the output is beside its bars, 0 while that is not known,
+	// and unwatch ends the
+	// following of it.
+	room    int
+	unwatch func()
 	// area is where lys-wm has the layer, empty while that is not known, and size
 	// how large it is.
 	area wmipc.Rect
@@ -260,15 +287,34 @@ type dayWidgetsWindow struct {
 func (w *dayWidgetsWindow) build(cfg config.WallpaperWidgetsConfig) {
 	ctx := w.host.rt.ctx
 	ctx.Connector = w.output.Name
-	w.watch = &dayWatch{widgets: newDayWidgets(ctx, cfg.Show, func() today { return todayOf(ctx) }), covered: w.covered}
+	w.watch = &dayWatch{widgets: newDayWidgets(ctx, cfg.Shown(), func() today { return todayOf(ctx) }), covered: w.covered}
 	w.root.Clear()
-	w.root.Append(w.watch.widgets, false)
+	w.scroll = wallScroll(w.watch.widgets)
+	w.fit()
+	w.root.Append(w.scroll, false)
 	w.watch.widgets.show(w.watch.widgets.read())
 	w.watch.attend()
 	w.unhear = func() {}
 	if ctx.Tasks != nil {
 		w.unhear = ctx.Tasks.subscribeGeometry(w.look)
 	}
+}
+
+// fit has the widgets end within the room of the output, past which they scroll.
+func (w *dayWidgetsWindow) fit() {
+	most := 0
+	if w.room > 0 {
+		most = max(1, w.room-2*w.place.inset)
+	}
+	w.scroll.SetMaxContentHeight(most)
+}
+
+// wallScroll is what the widgets scroll in where they are higher than the screen.
+func wallScroll(widgets *dayWidgets) *widget.Scroll {
+	s := widget.NewScroll(widgets)
+	s.VerticalOnly, s.PropagateNaturalWidth, s.PropagateNaturalHeight = true, true, true
+	s.ShowBars, s.Overlay = true, true
+	return s
 }
 
 // leave stops following the day and the windows.
@@ -329,7 +375,7 @@ func (w *dayWidgetsWindow) locate() {
 		returnToLoop(ctx, func() {
 			w.asking = false
 			if at >= 0 {
-				w.area = cornered(all[at].Rect, w.anchor, w.size)
+				w.area = cornered(all[at].Rect, w.place.anchor, w.size)
 				w.watch.attend()
 			}
 		})
@@ -345,7 +391,7 @@ func (w *dayWidgetsWindow) Rebuild(cfg config.WallpaperWidgetsConfig) error {
 	}
 	w.layer.SetBackgroundBlur(place.blurred)
 	w.leave()
-	w.anchor, w.area = place.anchor, wmipc.Rect{}
+	w.place, w.area = place, wmipc.Rect{}
 	w.build(cfg)
 	w.locate()
 	return nil
@@ -353,6 +399,9 @@ func (w *dayWidgetsWindow) Rebuild(cfg config.WallpaperWidgetsConfig) error {
 
 func (w *dayWidgetsWindow) Close() {
 	w.leave()
+	if w.unwatch != nil {
+		w.unwatch()
+	}
 	w.layer.Close()
 }
 

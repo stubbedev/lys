@@ -62,6 +62,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/notes/notesapi"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/batterysource"
@@ -70,6 +71,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/nightlightipc"
@@ -710,6 +712,15 @@ func (s *shellStart) mount() {
 			return themes
 		}
 	}
+	s.down.add(startWallNote(&baseCtx, s.session))
+	chooseWallNote := func(cfg *config.Config) {
+		if baseCtx.WallNote != nil {
+			baseCtx.WallNote.Choose(notesapi.ID(cfg.Wallpaper.Widgets.NoteShown()))
+		}
+	}
+	chooseWallNote(cfg)
+	var launcherHost launcherHost
+	baseCtx.RunRow = func(id rowid.ID) { launcherHost.run(id) }
 	baseCtx.Toast = func(label, icon string) {
 		if o := osdRef.Load(); o != nil {
 			o.Show(osdview.Toast(label, icon))
@@ -991,6 +1002,7 @@ func (s *shellStart) mount() {
 			}
 			s.weatherSvc.Configure(weatherSettings(next.Weather))
 			s.configureMeetings(next)
+			chooseWallNote(next)
 			if s.wall != nil {
 				s.wall.SetConfig(next)
 			}
@@ -1081,7 +1093,7 @@ func (s *shellStart) mount() {
 	if s.wall != nil && baseCtx.WriteConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.WriteConfig, application.Invoke), baseCtx.MIME)
 	}
-	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session, system: s.system})
+	launcherHost = startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session, system: s.system})
 	s.down.add(launcherHost.stop)
 	if conn := s.session; conn != nil {
 		s.down.export(conn, "launcher", func(conn *dbus.Conn) (func(), error) { return launcherbus.Export(conn, launcherHost.served) })

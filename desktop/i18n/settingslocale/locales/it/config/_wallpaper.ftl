@@ -50,6 +50,9 @@ enum-cycling-mode-shuffle = Casuale
 settings-wallpaper-widgets-show = Widget
     .description = La tua giornata sullo sfondo, sotto le finestre
 
+settings-wallpaper-widgets-note = Nota
+    .description = La nota mostrata dal widget Nota
+
 settings-wallpaper-widgets-position = Posizione
     .description = Dove si trovano i widget sullo schermo
 
@@ -58,3 +61,4 @@ settings-wallpaper-widgets-monitors = Monitor
 
 enum-wallpaper-widget-agenda = Agenda
 enum-wallpaper-widget-todos = Attività
+enum-wallpaper-widget-note = Nota

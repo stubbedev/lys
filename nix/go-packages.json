@@ -22222,6 +22222,7 @@
       "shell/service/launcher",
       "shell/service/launcher/rowid",
       "shell/service/launcherbus",
+      "shell/service/launcheripc",
       "shell/service/nightlight",
       "shell/service/nightlightipc",
       "shell/service/notificationsipc",
@@ -25873,6 +25874,41 @@
       "testing"
     ]
   },
+  "shell/service/wallnote": {
+    "imports": [
+      "desktop/feed",
+      "notes/digest",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/waittest",
+      "shell/service/wallnote/wallnotetest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "shell/service/wallnote/wallnotetest": {
+    "imports": [
+      "lib/waittest",
+      "notes/notesapi",
+      "notes/notestest",
+      "shell/service/wallnote"
+    ],
+    "external": [
+      "context",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
   "shell/service/wallpaper": {
     "imports": [
       "desktop/feed",
@@ -26075,6 +26111,7 @@
       "desktop/shell/lockclient",
       "desktop/shell/notifyview",
       "desktop/shell/osdview",
+      "desktop/shell/preview",
       "desktop/shell/reveal",
       "desktop/shell/vaultlogin",
       "desktop/shell/widgets",
@@ -26099,6 +26136,7 @@
       "lib/icons/iconname",
       "lib/intconv",
       "lib/kernfs",
+      "lib/link",
       "lib/logind",
       "lib/logutil",
       "lib/mediatype",
@@ -26208,6 +26246,7 @@
       "shell/service/undoing",
       "shell/service/userunits",
       "shell/service/vpnipc",
+      "shell/service/wallnote",
       "shell/service/weather",
       "shell/service/widgetipc",
       "shell/shell/colorpicker",
@@ -26231,6 +26270,7 @@
       "shell/shell/shotthumb",
       "shell/shell/wallpaper",
       "ui/app",
+      "ui/document",
       "ui/gtksettings",
       "ui/transfer",
       "ui/widget",
@@ -26322,6 +26362,7 @@
       "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",
       "shell/service/undoing/undoingtest",
+      "shell/service/wallnote/wallnotetest",
       "ui/anim",
       "ui/atspitest",
       "ui/identity",

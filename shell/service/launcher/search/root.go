@@ -136,6 +136,8 @@ type Deps struct {
 	// NoteWindows opens a note in a floating window of its own; nil
 	// offers no Open Note Window.
 	NoteWindows NoteWindows
+	// NoteWall has a note on the wallpaper; nil offers none.
+	NoteWall NoteWall
 	// LayoutKeeper saves the layout of lys-wm's workspaces and restores
 	// it; nil offers neither, as every compositor but lys-wm does.
 	LayoutKeeper LayoutKeeper
@@ -302,7 +304,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchAgents, NewAgentAnswer(*d.Agents), NewAgents(*d.Agents))
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
-		r.add(config.SearchNotes, NewNoteAnswer(d.Notes, d.Env.Undo), NewNotes(d.Notes, d.Env, d.NoteWindows))
+		r.add(config.SearchNotes, NewNoteAnswer(d.Notes, d.Env.Undo), NewNotes(d.Notes, d.Env, d.NoteWindows, d.NoteWall))
 	}
 	aiDeps := d.AI
 	aiDeps.Selection = d.Selection

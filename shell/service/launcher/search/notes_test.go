@@ -76,7 +76,7 @@ func TestNotesListNewNoteThenEachNoteLaidOutInThePreview(t *testing.T) {
 	store := newNoteStore(t)
 	store.Put("Groceries.md", "# Groceries\n- milk\n- bread #shop")
 	saved, text := noteStored(t, store)
-	p := NewNotes(store, Env{}, nil)
+	p := NewNotes(store, Env{}, nil, nil)
 	rows := loaded(t, p)
 	if got, want := answerTitles(rows), []string{shelllocale.T("launcher-note-new"), "Groceries"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
@@ -109,7 +109,7 @@ func (p pagedNotes) List(_ context.Context, _ notesapi.View, after notesapi.Plac
 
 func TestEveryNoteIsListedHoweverManyThereAre(t *testing.T) {
 	for _, n := range []int{0, 1, notesapi.MaxEntries, 2*notesapi.MaxEntries + 1} {
-		if rows := loaded(t, NewNotes(pagedNotes{n: n}, Env{}, nil)); len(rows) != n+1 {
+		if rows := loaded(t, NewNotes(pagedNotes{n: n}, Env{}, nil, nil)); len(rows) != n+1 {
 			t.Errorf("%d rows of %d notes, want them and New Note", len(rows), n)
 		}
 	}
@@ -117,7 +117,7 @@ func TestEveryNoteIsListedHoweverManyThereAre(t *testing.T) {
 
 func TestNewNoteTakesTheTextTypedAndSavesItOnEnter(t *testing.T) {
 	store := newNoteStore(t)
-	p := NewNotes(store, Env{Undo: new(undoingtest.Offers).Offer}, nil)
+	p := NewNotes(store, Env{Undo: new(undoingtest.Offers).Offer}, nil, nil)
 	push, ok := p.Actions(loaded(t, p)[0])[0].Run(context.Background()).(Push)
 	if !ok || push.Level.Submit == nil {
 		t.Fatalf("New Note gave %#v, want a level taking the text", push)
@@ -135,7 +135,7 @@ func TestANoteGoneSinceItWasListedIsSaidSo(t *testing.T) {
 	store := newNoteStore(t)
 	store.Put("note.md", "gone soon")
 	windows := &fakeNoteWindows{store: store}
-	p := NewNotes(store, Env{Open: func(string) error { t.Error("a note gone was opened"); return nil }}, windows)
+	p := NewNotes(store, Env{Open: func(string) error { t.Error("a note gone was opened"); return nil }}, windows, nil)
 	row := loaded(t, p)[1]
 	if err := os.Remove(filepath.Join(store.Dir, "note.md")); err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 	store := newNoteStore(t)
 	store.Put("note.md", "# Groceries")
 	windows := &fakeNoteWindows{store: store}
-	p := NewNotes(store, Env{}, windows)
+	p := NewNotes(store, Env{}, windows, nil)
 	actions := p.Actions(loaded(t, p)[1])
 	if actions[0].Title != shelllocale.T("launcher-action-open-note-window") {
 		t.Fatalf("the first action is %q, want Open Note Window", actions[0].Title)
@@ -192,7 +192,7 @@ func TestOpenNoteWindowShowsTheNoteInAWindowOfItsOwnAndClosesThePanel(t *testing
 func TestWithoutNoteWindowsNoRowOffersOpenNoteWindow(t *testing.T) {
 	store := newNoteStore(t)
 	store.Put("note.md", "plain")
-	p := NewNotes(store, Env{}, nil)
+	p := NewNotes(store, Env{}, nil, nil)
 	for _, a := range p.Actions(loaded(t, p)[1]) {
 		if a.Title == shelllocale.T("launcher-action-open-note-window") {
 			t.Error("a shell without note windows offered Open Note Window")
@@ -204,7 +204,7 @@ func TestDeletePutsTheNoteInTheTrashAndReloads(t *testing.T) {
 	store := newNoteStore(t)
 	store.Put("note.md", "old")
 	var offers undoingtest.Offers
-	p := NewNotes(store, Env{Undo: offers.Offer}, nil)
+	p := NewNotes(store, Env{Undo: offers.Offer}, nil, nil)
 	del := actionTitled(t, p.Actions(loaded(t, p)[1]), shelllocale.T("launcher-action-delete-note"))
 	if del.Key != ActionKeyDelete {
 		t.Error("Delete is not on Ctrl+Backspace")
@@ -237,7 +237,7 @@ func (noNotes) List(context.Context, notesapi.View, notesapi.Place, uint32) ([]n
 }
 
 func TestNotesThatCannotBeReadOfferOnlyNewNote(t *testing.T) {
-	rows := loaded(t, NewNotes(noNotes{}, Env{}, nil))
+	rows := loaded(t, NewNotes(noNotes{}, Env{}, nil, nil))
 	if got := answerTitles(rows); !slices.Equal(got, []string{shelllocale.T("launcher-note-new")}) {
 		t.Errorf("rows %q, want New Note alone", got)
 	}

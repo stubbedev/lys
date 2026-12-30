@@ -182,6 +182,36 @@ func excerpt(blocks []block, title string) string {
 	return strings.Join(out, "\n")
 }
 
+// Following is the Markdown of a note that comes after its title: without the
+// front matter, and without the line that the note is called by, unless that is
+// one of a list, a quote, code or a table, which would lack it.
+func Following(note string) string {
+	var says settings
+	if err := frontmatter.Read(note, &says); err != nil {
+		says = settings{}
+	}
+	_, text, _ := frontmatter.Cut(note)
+	if line(says.Title) != "" {
+		return text
+	}
+	begun := strings.TrimLeftFunc(text, unicode.IsSpace)
+	first, rest, _ := strings.Cut(begun, "\n")
+	d := richtext.ReadMarkdown(first)
+	if d.Len() != 1 || firstLine(first) == "" {
+		return text
+	}
+	if b := d.Block(0); b.Quotes > 0 || b.Kind != richtext.Paragraph && b.Kind.Level() == 0 {
+		return text
+	}
+	if under, after, _ := strings.Cut(rest, "\n"); underline.MatchString(under) {
+		rest = after
+	}
+	return strings.TrimLeft(rest, "\r\n")
+}
+
+// underline is what makes a heading of the line above it.
+var underline = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t\r]*$`)
+
 // firstLine is the text of the first line that has any.
 func firstLine(text string) string {
 	for l := range strings.Lines(text) {

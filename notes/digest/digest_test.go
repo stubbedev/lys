@@ -140,3 +140,24 @@ func TestTagsStandWhereTheyAreWritten(t *testing.T) {
 		t.Errorf("the tags are %q, want %q", got, want)
 	}
 }
+
+func TestWhatFollowsTheTitle(t *testing.T) {
+	for note, want := range map[string]string{
+		"":                                     "",
+		"# Cabin":                              "",
+		"# Cabin\n\nWax the skis\n":            "Wax the skis\n",
+		"\n\nCabin\nWax the skis":              "Wax the skis",
+		"Cabin\n=====\nWax the skis":           "Wax the skis",
+		"---\npinned: true\n---\n# Cabin\nWax": "Wax",
+		"---\ntitle: Cabin\n---\n# Skis\nWax":  "# Skis\nWax",
+		"- milk\n- bread":                      "- milk\n- bread",
+		"- [ ] milk\n- [x] bread":              "- [ ] milk\n- [x] bread",
+		"> milk\n\nbread":                      "> milk\n\nbread",
+		"```go\nmain()\n```":                   "```go\nmain()\n```",
+		"![](hut.png)\nCabin":                  "![](hut.png)\nCabin",
+	} {
+		if got := Following(note); got != want {
+			t.Errorf("after the title of %q comes %q, want %q", note, got, want)
+		}
+	}
+}

@@ -164,7 +164,10 @@ func TestTheWidgetsLayOutOnTheWallpaper(t *testing.T) {
 	wallpapershell.PaintBuiltin(paper)
 	for name, appearance := range map[string]config.Appearance{"dark": config.AppearanceDark, "light": config.AppearanceLight} {
 		ctx := pictured(t, appearance)
-		shown := onLoopOf(ctx, func() *dayWidgets { return widgetsOf(ctx, config.WallpaperAgenda, config.WallpaperTodos) })
+		withNote(t, &ctx, "Packing.md", packing)
+		shown := onLoopOf(ctx, func() *dayWidgets {
+			return widgetsOf(ctx, config.WallpaperAgenda, config.WallpaperTodos, config.WallpaperNote)
+		})
 		doOnLoopOf(ctx, func() {
 			root := widget.NewBox(widget.Column, 0, 24)
 			root.Append(shown, false)

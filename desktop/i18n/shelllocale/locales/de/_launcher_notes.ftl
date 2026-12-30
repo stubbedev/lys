@@ -7,3 +7,7 @@ launcher-note-placeholder = Notiz in Markdown schreiben
 launcher-note-gone = „{ $note }“ ist nicht mehr da
 launcher-action-delete-note = Notiz löschen
 launcher-action-open-note-window = Notizfenster öffnen
+launcher-note-wallpaper = Notiz auf dem Hintergrundbild zeigen
+launcher-note-wallpaper-placeholder = Notizen durchsuchen
+launcher-action-note-on-wallpaper = Auf dem Hintergrundbild zeigen
+launcher-action-note-off-wallpaper = Vom Hintergrundbild nehmen

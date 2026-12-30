@@ -35,6 +35,10 @@ const (
 	SystemShutdown   = "system:shutdown"
 )
 
+// NoteOnWallpaper is the entry's ID of SearchNotes that has a note chosen for the
+// wallpaper.
+const NoteOnWallpaper = "note-wallpaper"
+
 // Scheme is the URL scheme of a link that runs a row.
 const Scheme = "lys-launcher"
 

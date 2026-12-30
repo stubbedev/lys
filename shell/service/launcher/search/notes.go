@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/undoing"
 )
 
@@ -30,6 +31,14 @@ type NoteStore interface {
 // returns once it has, notesapi.ErrNoSuchNote for a note no longer there.
 type NoteWindows interface {
 	Show(ctx context.Context, id notesapi.ID) error
+}
+
+// NoteWall is the note on the wallpaper.
+type NoteWall interface {
+	// Shown is the note that is there, "" for none.
+	Shown() notesapi.ID
+	Put(ctx context.Context, id notesapi.ID) error
+	TakeOff(ctx context.Context) error
 }
 
 // noteWord starts a note: `note call the bank`.
@@ -96,25 +105,31 @@ func saveNote(ctx context.Context, store NoteStore, undo undoing.Offer, text str
 
 // Notes lists the notes from two typed letters, found by how they begin and
 // laid out in the preview, with New Note to write one: Open Note Window
-// where the shell has note windows, Open, Copy Text, Copy Link and Delete. It reads
+// where the shell has note windows, Open, Copy Text, Copy Link, Show on Wallpaper
+// and Delete. It reads
 // the notes once as the panel opens.
 type Notes struct {
 	store   NoteStore
 	env     Env
 	windows NoteWindows
+	wall    NoteWall
 }
 
 // NewNotes lists store's notes, opened through env, and in windows of
-// their own through windows (nil offers none).
-func NewNotes(store NoteStore, env Env, windows NoteWindows) *Notes {
-	return &Notes{store: store, env: env, windows: windows}
+// their own through windows (nil offers none), and puts them on wall (nil
+// offers it not).
+func NewNotes(store NoteStore, env Env, windows NoteWindows, wall NoteWall) *Notes {
+	return &Notes{store: store, env: env, windows: windows, wall: wall}
 }
 
 // Spec implements Provider.
 func (*Notes) Spec() Spec { return Spec{Section: SectionNotes, MinQuery: 2} }
 
-// noteCommand is the New Note row's data.
-type noteCommand struct{}
+// noteCommand is the data of a row that begins something with a note.
+type noteCommand struct {
+	title string
+	level func() *Level
+}
 
 // all are the notes, the last changed first.
 func (n *Notes) all(ctx context.Context) ([]notesapi.Entry, error) {
@@ -128,21 +143,84 @@ func (n *Notes) all(ctx context.Context) ([]notesapi.Entry, error) {
 	}
 }
 
-// Load implements Loader: New Note, then each note; no notes when they cannot
-// be read, which is logged.
-func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
-	newRow := Entry{
+// commands are the rows that begin something: New Note, and Show a Note on the
+// Wallpaper.
+func (n *Notes) commands() []Entry {
+	rows := []Entry{{
 		ID: "note-new", Learn: "note-new", Title: shelllocale.T("launcher-note-new"), Keywords: shelllocale.T("launcher-note-keywords"),
-		Icon: iconNote, Data: noteCommand{},
+		Icon: iconNote, Data: noteCommand{title: shelllocale.T("launcher-note-new"), level: n.newNoteLevel},
+	}}
+	if n.wall == nil {
+		return rows
 	}
+	title := shelllocale.T("launcher-note-wallpaper")
+	return append(rows, Entry{
+		ID: rowid.NoteOnWallpaper, Learn: rowid.NoteOnWallpaper, Title: title, Icon: launcher.IconName(symbolic.Image), Data: noteCommand{title: title, level: n.wallLevel},
+	})
+}
+
+// wallLevel lists the notes, to put one on the wallpaper.
+func (n *Notes) wallLevel() *Level {
+	return &Level{Title: shelllocale.T("launcher-note-wallpaper"), Placeholder: shelllocale.T("launcher-note-wallpaper-placeholder"), Providers: []Provider{wallNotes{n}}}
+}
+
+// wallNotes are the notes to choose the one on the wallpaper from.
+type wallNotes struct{ notes *Notes }
+
+// Spec implements Provider.
+func (wallNotes) Spec() Spec { return Spec{Section: SectionNotes} }
+
+// Load implements Loader.
+func (w wallNotes) Load(ctx context.Context, publish func([]Entry)) {
+	publish(w.notes.rows(ctx))
+}
+
+// Actions implements Provider: Show on Wallpaper.
+func (w wallNotes) Actions(e Entry) []Action {
+	note, ok := e.Data.(notesapi.Entry)
+	if !ok {
+		return nil
+	}
+	return []Action{w.notes.putOnWall(note)}
+}
+
+func (n *Notes) putOnWall(note notesapi.Entry) Action {
+	title := shelllocale.T("launcher-action-note-on-wallpaper")
+	return n.held(note, Action{Title: title, Icon: symbolic.Image, Run: func(ctx context.Context) Outcome {
+		if err := n.wall.Put(ctx, note.ID); err != nil {
+			return failed(title, err)
+		}
+		return Close{}
+	}})
+}
+
+// wallAction puts note on the wallpaper, or takes it off.
+func (n *Notes) wallAction(note notesapi.Entry) Action {
+	if n.wall.Shown() != note.ID {
+		return n.putOnWall(note)
+	}
+	title := shelllocale.T("launcher-action-note-off-wallpaper")
+	return Action{Title: title, Icon: symbolic.Image, Run: func(ctx context.Context) Outcome {
+		if err := n.wall.TakeOff(ctx); err != nil {
+			return failed(title, err)
+		}
+		return Close{}
+	}}
+}
+
+// Load implements Loader: the commands, then each note.
+func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
+	publish(append(n.commands(), n.rows(ctx)...))
+}
+
+// rows are the notes; none when they cannot be read, which is logged.
+func (n *Notes) rows(ctx context.Context) []Entry {
 	list, err := n.all(ctx)
 	if err != nil {
 		logRead(ctx, "the notes", err)
-		publish([]Entry{newRow})
-		return
+		return nil
 	}
-	entries := make([]Entry, 0, len(list)+1)
-	entries = append(entries, newRow)
+	entries := make([]Entry, 0, len(list))
 	shell := shelllocale.Desktop()
 	for _, note := range list {
 		id := "note:" + note.Path
@@ -155,16 +233,14 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 			Icon:     iconNote, Preview: launcher.Preview{Path: note.Path}, LargeType: largeType(strings.TrimSpace(note.Title + "\n" + note.Excerpt)), Data: note,
 		})
 	}
-	publish(entries)
+	return entries
 }
 
 // Actions implements Provider.
 func (n *Notes) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case noteCommand:
-		return []Action{{Title: shelllocale.T("launcher-note-new"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
-			return Push{Level: n.newNoteLevel()}
-		}}}
+		return []Action{{Title: d.title, Icon: symbolic.FileText, Run: func(context.Context) Outcome { return Push{Level: d.level()} }}}
 	case notesapi.Entry:
 		return n.noteActions(d)
 	}
@@ -201,7 +277,7 @@ func (n *Notes) held(note notesapi.Entry, a Action) Action {
 }
 
 func (n *Notes) noteActions(note notesapi.Entry) []Action {
-	actions := make([]Action, 0, 5)
+	actions := make([]Action, 0, 6)
 	if n.windows != nil {
 		actions = append(actions, Action{Title: shelllocale.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
 			if err := n.windows.Show(ctx, note.ID); err != nil {
@@ -210,7 +286,7 @@ func (n *Notes) noteActions(note notesapi.Entry) []Action {
 			return Close{}
 		}})
 	}
-	return append(actions,
+	actions = append(actions,
 		n.held(note, Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return n.env.open(note.Title, note.Path)
 		}}),
@@ -222,13 +298,16 @@ func (n *Notes) noteActions(note notesapi.Entry) []Action {
 			return Copy{Text: string(text)}
 		}},
 		n.held(note, linkAction(link.Address{Kind: link.Note, ID: string(note.ID)})),
-		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
-			deleted, err := n.store.Delete(ctx, []notesapi.ID{note.ID})
-			if err != nil {
-				return noteFailed(note, err)
-			}
-			n.env.Undo(shelllocale.T("undo-deleted", i18n.Str("what", note.Title)), undoing.By(deleted, n.store.Undo))
-			return Reload{}
-		}},
 	)
+	if n.wall != nil {
+		actions = append(actions, n.wallAction(note))
+	}
+	return append(actions, Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
+		deleted, err := n.store.Delete(ctx, []notesapi.ID{note.ID})
+		if err != nil {
+			return noteFailed(note, err)
+		}
+		n.env.Undo(shelllocale.T("undo-deleted", i18n.Str("what", note.Title)), undoing.By(deleted, n.store.Undo))
+		return Reload{}
+	}})
 }

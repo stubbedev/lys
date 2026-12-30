@@ -51,6 +51,9 @@ settings-wallpaper-cycling-options = Options de rotation
 settings-wallpaper-widgets-show = Widgets
     .description = Votre journée sur le fond d’écran, sous les fenêtres
 
+settings-wallpaper-widgets-note = Note
+    .description = La note que montre le widget Note
+
 settings-wallpaper-widgets-position = Position
     .description = L’endroit de l’écran où se trouvent les widgets
 
@@ -59,3 +62,4 @@ settings-wallpaper-widgets-monitors = Écrans
 
 enum-wallpaper-widget-agenda = Agenda
 enum-wallpaper-widget-todos = Tâches
+enum-wallpaper-widget-note = Note

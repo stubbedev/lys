@@ -150,7 +150,10 @@ type kit struct {
 	clearHistory func() error
 	// previewPicker opens lys-shell's share picker for nobody.
 	previewPicker func() error
-	checkPAM      func(ctx context.Context, service string) error
+	// chooseWallpaperNote has lys-shell's launcher ask which note lies on the
+	// wallpaper, until one was chosen or the user left.
+	chooseWallNote func() error
+	checkPAM       func(ctx context.Context, service string) error
 	// readAccounts reads the user accounts; changeAccount makes a change
 	// to them through lys-users.
 	readAccounts  func() (accounts.Database, error)

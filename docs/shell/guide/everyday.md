@@ -200,6 +200,8 @@ wallpaper:
 
 A click checks a todo off, joins a call, or opens the entry in Calendar.
 
+One of your notes can lie there too. Search the launcher for `Show a Note on the Wallpaper` and pick one, or press `Ctrl+K` on any note for **Show on Wallpaper** and, later, **Take off Wallpaper**. It shows what the note says now, and a click opens it. If the note is deleted, the widget says so and offers to choose another. Nothing of it shows on the lock screen.
+
 ## Paste something you copied earlier
 
 Type `Clipboard History` in the launcher, or bind:

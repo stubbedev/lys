@@ -96,6 +96,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		showToast:         func(widgetipc.Toast) error { return errors.New("no lys-shell in the tests") },
 		clearHistory:      func() error { return errors.New("no lys-shell in the tests") },
 		previewPicker:     func() error { return errors.New("no lys-shell in the tests") },
+		chooseWallNote:    func() error { return errors.New("no lys-shell in the tests") },
 		checkPAM:          func(context.Context, string) error { return errors.New("no lys-login in the tests") },
 		readAccounts:      func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") },
 		currentAccount:    fakeCurrentAccount(t),

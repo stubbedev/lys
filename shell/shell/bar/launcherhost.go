@@ -283,6 +283,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
 		if extras.notes != nil {
 			d.Notes, d.NoteWindows = extras.notes.store, extras.notes.windows
+			if ctx.WriteConfig != nil {
+				d.NoteWall = noteWall{current: current, write: ctx.WriteConfig}
+			}
 		}
 		if extras.layouts != nil {
 			d.LayoutKeeper = extras.layouts.keeper(ctx.WM, layouts.DesktopLauncher{

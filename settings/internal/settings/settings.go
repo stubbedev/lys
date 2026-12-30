@@ -130,6 +130,7 @@ func Run(page, setting string) error {
 		showToast:         func(toast widgetipc.Toast) error { return showToastOver(dialSessionBus, toast) },
 		clearHistory:      func() error { return clearHistoryOver(dialSessionBus) },
 		previewPicker:     func() error { return previewSharePicker(dialSessionBus) },
+		chooseWallNote:    chooseWallpaperNote,
 		checkPAM:          checkPAMService,
 		readAccounts:      accounts.ReadDatabase,
 		changeAccount:     changeAccountOver(dialSystemBus),

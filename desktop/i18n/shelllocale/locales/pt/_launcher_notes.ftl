@@ -7,3 +7,7 @@ launcher-note-placeholder = Escreva uma nota em Markdown
 launcher-note-gone = «{ $note }» já não existe
 launcher-action-delete-note = Eliminar nota
 launcher-action-open-note-window = Abrir janela da nota
+launcher-note-wallpaper = Mostrar uma nota no fundo
+launcher-note-wallpaper-placeholder = Procurar nas suas notas
+launcher-action-note-on-wallpaper = Mostrar no fundo
+launcher-action-note-off-wallpaper = Tirar do fundo

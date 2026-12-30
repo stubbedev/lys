@@ -39,6 +39,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/mail"
@@ -53,6 +54,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/undoing"
 	"github.com/stubbedev/lys/shell/service/userunits"
+	"github.com/stubbedev/lys/shell/service/wallnote"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -205,6 +207,12 @@ type ModuleContext struct {
 	// Tasks is the window list the minimized-windows modules and the docks
 	// share; nil when the compositor offers no foreign-toplevel list.
 	Tasks *taskHub
+	// WallNote is the note on the wallpaper, nil without the session bus, and
+	// NoteWindow opens it.
+	WallNote   *wallnote.Board
+	NoteWindow smallWindows
+	// RunRow runs a row of the launcher, on the loop.
+	RunRow func(rowid.ID)
 	// WriteConfig changes runtime overrides; nil without a config service.
 	// Modules write through changeConfig, which brings done back onto the
 	// loop.

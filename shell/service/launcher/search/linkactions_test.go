@@ -16,7 +16,7 @@ func TestWhatIsFoundHasAnAddress(t *testing.T) {
 	open := NewTodos(todos.deps(), nil, clockOf(todosNow), unlisted(t))
 	store := newNoteStore(t)
 	store.Put("trips/plan b.md", "# Plan B")
-	notes := NewNotes(store, Env{}, nil)
+	notes := NewNotes(store, Env{}, nil, nil)
 	people := contactsOf(newFakeBook(), nil)
 	for want, offered := range map[string][]Action{
 		"lys:event/standup":          events.Actions(eventRow(t, events, "Standup")),
