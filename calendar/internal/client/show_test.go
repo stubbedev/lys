@@ -27,7 +27,7 @@ func TestWhatOthersAskForWaitsForTheCalendars(t *testing.T) {
 	if hs.c.day == october(29) {
 		t.Error("it moved before there is anything to show")
 	}
-	hs.start()
+	hs.startUnused()
 	if hs.c.day != october(29) {
 		t.Errorf("it is at %v", hs.c.day)
 	}
@@ -35,10 +35,10 @@ func TestWhatOthersAskForWaitsForTheCalendars(t *testing.T) {
 
 func TestOthersOpenAnEventATodoAndANewEvent(t *testing.T) {
 	f := busy(aWeek(t))
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	d := f.events[0]
 	hs.do(func() { hs.c.ShowEvent(d) })
-	if e := hs.editing(t); e.title.Text() != d.Event.Summary || hs.c.day != hs.c.dayOf(d.Event.Start) {
+	if e := inSheet[*editor](t, hs); e.title.Text() != d.Event.Summary || hs.c.day != hs.c.dayOf(d.Event.Start) {
 		t.Errorf("%q is open on %v", e.title.Text(), hs.c.day)
 	}
 	hs.do(func() { hs.c.ShowTodo(f.todos[0]) })
@@ -48,7 +48,7 @@ func TestOthersOpenAnEventATodoAndANewEvent(t *testing.T) {
 	hs.do(func() {
 		hs.c.Begin(calendarapi.Draft{Words: "Lunch", Start: at(28, 12, 0), People: []calendarapi.Person{{Address: bea}}})
 	})
-	e := hs.editing(t)
+	e := inSheet[*editor](t, hs)
 	hs.run(func() {
 		got := e.event
 		if got.Summary != "Lunch" || got.Start.Seconds != at(28, 12, 0).Seconds || got.End.Seconds != at(28, 13, 0).Seconds || len(got.Guests) != 1 {
@@ -62,8 +62,8 @@ func TestLinksOpenAnEventAndATodo(t *testing.T) {
 	f.events[0].UID, f.todos[0].UID = "dinner@example.org", "tickets/1"
 	hs := newHarness(t, f)
 	hs.do(func() { hs.c.Open([]string{link.Address{Kind: link.Event, ID: f.events[0].UID}.String()}) })
-	hs.start()
-	if e := hs.editing(t); e.title.Text() != f.events[0].Event.Summary {
+	hs.startUnused()
+	if e := inSheet[*editor](t, hs); e.title.Text() != f.events[0].Event.Summary {
 		t.Errorf("%q is open", e.title.Text())
 	}
 	hs.do(func() { hs.c.Open([]string{link.Address{Kind: link.Todo, ID: f.todos[0].UID}.String()}) })
@@ -74,7 +74,7 @@ func TestLinksOpenAnEventAndATodo(t *testing.T) {
 }
 
 func TestALinkOpensADay(t *testing.T) {
-	hs := newHarness(t, busy(aWeek(t))).start()
+	hs := newHarness(t, busy(aWeek(t))).startUnused()
 	day := now.AddDate(0, 0, 40)
 	hs.do(func() { hs.c.Open([]string{link.DayOf(day).String()}) })
 	if got := hs.c.day; got != widget.DateOf(day) {
@@ -88,7 +88,7 @@ func TestALinkOpensADay(t *testing.T) {
 func TestALinkToWhatIsGoneSaysSo(t *testing.T) {
 	f := busy(aWeek(t))
 	f.events[0].UID = "dinner"
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	for address, want := range map[string]string{
 		"lys:event/gone":  "calendar-event-gone",
 		"lys:todo/gone":   "calendar-todo-gone",
@@ -103,16 +103,16 @@ func TestALinkToWhatIsGoneSaysSo(t *testing.T) {
 	hs.do(func() { hs.c.Open([]string{"lys:event/dinner"}) })
 	f.refuse("ByUID", nil)
 	hs.do(hs.said().do)
-	if e := hs.editing(t); e.title.Text() != f.events[0].Event.Summary {
+	if e := inSheet[*editor](t, hs); e.title.Text() != f.events[0].Event.Summary {
 		t.Errorf("tried again %q is open", e.title.Text())
 	}
 }
 
 func TestOthersBeginAnEventAndATodoAboutAMessage(t *testing.T) {
-	hs := newHarness(t, aWeek(t)).start()
+	hs := newHarness(t, aWeek(t)).startUnused()
 	const said = "Lunch friday 12:30?"
 	hs.do(func() { hs.c.Begin(calendarapi.Draft{Title: said, Link: aboutDinner}) })
-	e := hs.editing(t)
+	e := inSheet[*editor](t, hs)
 	hs.run(func() {
 		if got := e.event; got.Summary != said || got.URL != aboutDinner || got.Start.Seconds == at(23, 12, 30).Seconds {
 			t.Errorf("the event begins %+v", got)
@@ -120,12 +120,26 @@ func TestOthersBeginAnEventAndATodoAboutAMessage(t *testing.T) {
 	})
 	hs.do(e.leave)
 	hs.do(func() { hs.c.BeginTodo(calendarapi.TodoDraft{Title: said, Link: aboutDinner}) })
-	todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	todo := inSheet[*todoEditor](t, hs)
 	hs.run(func() {
 		if got := todo.todo; got.Summary != said || got.URL != aboutDinner || !got.Due.IsZero() {
 			t.Errorf("the todo begins %+v", got)
 		}
 	})
+}
+
+// What was being written in the sheet is kept as another thing opens there.
+func TestWhatOthersOpenKeepsWhatWasWritten(t *testing.T) {
+	f := aWeek(t)
+	hs := newHarness(t, f).startUnused()
+	hs.do(func() { hs.c.Begin(calendarapi.Draft{Title: "Lunch"}) })
+	hs.do(func() { hs.c.ShowEvent(f.events[0]) })
+	if got := inSheet[*editor](t, hs).title.Text(); got != f.events[0].Event.Summary {
+		t.Errorf("%q is open", got)
+	}
+	if got := f.called("AddEvent"); len(got) != 1 {
+		t.Errorf("it added %q", got)
+	}
 }
 
 func (hs *harness) finder(t *testing.T) *finder {

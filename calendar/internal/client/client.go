@@ -96,8 +96,9 @@ type Client struct {
 	sheet     *widget.Sheet
 	sheetBody *leaver
 	sheetFoot *leaver
-	// sheetForm is what the sheet has, kept once it closes unless sheetLeft.
-	sheetForm  fields
+	// sheetHas is what the sheet shows, nil for nothing, and sheetLeft that it
+	// closes without keeping what was written.
+	sheetHas   *sheeted
 	sheetLeft  bool
 	status     *status
 	problems   *problems

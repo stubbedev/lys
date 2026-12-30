@@ -262,6 +262,9 @@ func (hs *harness) Shortcuts(_ string, sections []widget.ShortcutSection) {
 
 func (hs *harness) Popover(cfg app.PopoverConfig) (func(), error) {
 	hs.Needs("Popover")
+	if err := hs.Grab(); err != nil {
+		return nil, err
+	}
 	p := &cfg
 	hs.popovers = append(hs.popovers, p)
 	cfg.Content.(interface{ AttachStylesheet(*widget.Stylesheet) }).AttachStylesheet(hs.c.cfg.Sheet)
@@ -322,9 +325,17 @@ func (hs *harness) do(fn func()) {
 	hs.settle()
 }
 
+// start opens the window and has the user be in it.
 func (hs *harness) start() *harness {
-	hs.Open()
 	hs.t.Helper()
+	hs.Use()
+	return hs.startUnused()
+}
+
+// startUnused opens the window for what others ask of it, with the user elsewhere.
+func (hs *harness) startUnused() *harness {
+	hs.t.Helper()
+	hs.Open()
 	hs.do(hs.c.Start)
 	return hs
 }
@@ -377,7 +388,7 @@ func october(day int) widget.Date { return widget.Date{Year: 2026, Month: time.O
 // goldens are the shots that are held to what they were.
 var goldens = map[string]bool{
 	"week-dark-1240": true, "week-light-1240": true, "week-dark-620": true, "month-light-1240": true,
-	"todos-dark-1240": true, "todos-page-dark": true, "todos-board-day-dark": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true, "popover-todo-new-light": true,
+	"todos-dark-1240": true, "todos-page-dark": true, "todos-board-day-dark": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true, "sheet-event-dark": true, "sheet-todo-new-light": true,
 	"problems-week-light-1240": true, "popover-problems-dark": true,
 	"question-originals-dark": true, "question-originals-light": true, "question-originals-contrast": true, "question-guests-light": true,
 }

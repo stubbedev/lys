@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -134,11 +135,6 @@ func TestThePopoversLayOut(t *testing.T) {
 					hs.run(func() { e.repeat.choose(len(e.repeat.rules)) })
 				}},
 				{"todo", func() { hs.do(func() { hs.c.openTodo(f.todos[1]) }) }},
-				{"todo-new", func() {
-					hs.do(func() {
-						hs.c.composeTodo(groceries, calendarapi.Todo{Summary: "Answer Bea about dinner on Friday", URL: aboutDinner})
-					})
-				}},
 				{"found", func() {
 					hs.do(hs.c.find)
 					v := hs.finder(t)
@@ -148,7 +144,6 @@ func TestThePopoversLayOut(t *testing.T) {
 					hs.changed(func() { f.problems = troubled(t).problems[:2] })
 					hs.problems(t)
 				}},
-				{"asked", func() { hs.do(func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board meeting"), dropPlace{}) }) }},
 			} {
 				c.open()
 				card := hs.popover(t).Content
@@ -166,6 +161,46 @@ func TestThePopoversLayOut(t *testing.T) {
 					for _, label := range treetest.All[*widget.Label](card) {
 						if b := label.Bounds(); label.Visible() && (b.X < 0 || b.X+b.W > win.size.W || b.Y+b.H > win.size.H) {
 							t.Errorf("%s: %q lies at %+v outside of it", c.name, label.Text(), b)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+// What others open stands beside the views, in a window that nobody pressed
+// anything in.
+func TestWhatOthersOpenLaysOut(t *testing.T) {
+	treetest.BundledIcons(t)
+	const tall = 1200
+	for _, l := range looks {
+		t.Run(l.name, func(t *testing.T) {
+			f := aWeek(t)
+			hs := newHarnessWith(t, f, setup{style: l.style}).startUnused()
+			win := newFrames(t, hs, windowWidth, tall)
+			win.d.SetMotion(anim.MotionNone)
+			for _, c := range []struct {
+				name string
+				open func()
+			}{
+				{"event", func() { hs.c.ShowEvent(f.events[0]) }},
+				{"new", func() { hs.c.Begin(calendarapi.Draft{Words: "Lunch with Bea friday 12:30 at Noma"}) }},
+				{"todo-new", func() {
+					hs.c.BeginTodo(calendarapi.TodoDraft{Title: "Answer Bea about dinner on Friday", Link: aboutDinner})
+				}},
+				{"asked", func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board meeting"), dropPlace{}) }},
+			} {
+				hs.do(c.open)
+				win.draw(t)
+				win.shot(t, "sheet-"+c.name+"-"+l.name)
+				hs.run(func() {
+					if !hs.c.sheet.Open() || len(hs.popovers) != 0 {
+						t.Errorf("%s: the sheet is open: %v, and %d popovers", c.name, hs.c.sheet.Open(), len(hs.popovers))
+					}
+					for _, label := range treetest.All[*widget.Label](hs.c.sheetBody) {
+						if b := label.Bounds(); label.Visible() && !b.Empty() && b.X+b.W > windowWidth {
+							t.Errorf("%s: %q lies at %+v outside of the window", c.name, label.Text(), b)
 						}
 					}
 				})

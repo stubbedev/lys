@@ -92,7 +92,7 @@ func (c *Client) take(name string, data []byte, at dropPlace) {
 	case vcard.Is(data):
 		cards, err := vcard.Read(data)
 		if err == nil {
-			c.composeAs(seed{when: at.when, guests: guestsOfCards(cards)})
+			c.begin(seed{when: at.when, guests: guestsOfCards(cards)})
 			return
 		}
 		c.cfg.Log.Printf("calendar: the cards of %s: %v", name, err)
@@ -262,7 +262,7 @@ func (c *Client) beginAt(s seed, at dropPlace) {
 		return
 	}
 	s.when = at.when
-	c.composeAs(s)
+	c.begin(s)
 }
 
 // todoOf is the todo that s begins.

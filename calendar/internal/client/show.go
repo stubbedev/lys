@@ -26,12 +26,19 @@ func (c *Client) ShowDay(day calendarapi.Moment) {
 	c.whenOpened(func() { c.goTo(c.dayOf(day)) })
 }
 
-// ShowEvent shows an event on its day, open.
+// ShowEvent shows an event on its day, open in the sheet.
 func (c *Client) ShowEvent(d calendarapi.Details) {
 	c.whenOpened(func() {
 		c.goTo(c.dayOf(d.Event.Start))
-		c.openEditor(newDraft(d), c.anchor(occurrenceID(d.Key)))
+		c.openSheet(newDraft(d))
 	})
+}
+
+// showInViews shows an event that the user went to in the window on its day,
+// open beside itself.
+func (c *Client) showInViews(d calendarapi.Details) {
+	c.goTo(c.dayOf(d.Event.Start))
+	c.openEditor(newDraft(d), c.anchor(occurrenceID(d.Key)))
 }
 
 // ShowTodo shows a todo in its list, open.
@@ -54,7 +61,7 @@ func (c *Client) Begin(d calendarapi.Draft) {
 			s.when = c.book.when(d.Start, end)
 			c.goTo(c.dayOf(d.Start))
 		}
-		c.composeAs(s)
+		c.begin(s)
 	})
 }
 

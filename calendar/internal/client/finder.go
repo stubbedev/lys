@@ -169,5 +169,5 @@ func (f *finder) open(i int) {
 		f.c.ShowTodo(got.todos[i-n])
 		return
 	}
-	f.c.details(got.events[i].Key, "calendar-read-event-failed", f.c.ShowEvent)
+	f.c.details(got.events[i].Key, "calendar-read-event-failed", f.c.showInViews)
 }

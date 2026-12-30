@@ -34,6 +34,8 @@ type draft struct {
 	was      calendarapi.Details
 	calendar calendarapi.CalendarID
 	event    calendarapi.Event
+	// words are read into a new event as if they were typed, once.
+	words string
 }
 
 func newDraft(d calendarapi.Details) draft {
@@ -120,6 +122,10 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e.fill()
 	if d.was.ReadOnly {
 		e.lock()
+	}
+	if e.words != "" {
+		e.title.SetText(e.words)
+		e.words = ""
 	}
 	return e
 }

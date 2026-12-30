@@ -38,7 +38,7 @@ func (hs *harness) lastChoice(t *testing.T) (c choice) {
 
 func TestAFileIsAddedToTheCalendarChosenAndTakenBackByUndo(t *testing.T) {
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	hs.disk.held["/tmp/trip.ics"], hs.files = calendarFile("", "Trip"), []string{"/tmp/trip.ics"}
 	hs.do(hs.c.importFiles)
 	asked := hs.lastChoice(t)
@@ -59,7 +59,7 @@ func TestAFileIsAddedToTheCalendarChosenAndTakenBackByUndo(t *testing.T) {
 
 func TestAFileDroppedOnACalendarGoesIntoIt(t *testing.T) {
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	d := &calendarDrop{widget.NewBox(widget.Row, 0, 0), hs.c, teamCalendar}
 	if got := d.DragEnter([]string{mediatype.Text, mediatype.Calendar}, widget.Point{}); got != mediatype.Calendar {
 		t.Errorf("it takes %q", got)
@@ -74,7 +74,7 @@ func TestAFileDroppedOnACalendarGoesIntoIt(t *testing.T) {
 }
 
 func TestAFileThatCannotBeTakenInSaysSo(t *testing.T) {
-	hs := newHarness(t, aWeek(t)).start()
+	hs := newHarness(t, aWeek(t)).startUnused()
 	for _, tc := range []struct {
 		name string
 		data []byte
@@ -101,9 +101,9 @@ func TestAFileThatCannotBeTakenInSaysSo(t *testing.T) {
 
 func TestAnInvitationInAFileIsAnsweredThere(t *testing.T) {
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	hs.do(func() { hs.c.take("invite.ics", calendarFile("REQUEST", "Board"), dropPlace{}) })
-	card := hs.popover(t).Content
+	card := hs.c.sheetBody
 	hs.run(func() {
 		if labels := treetest.Labels(card); !slices.Contains(labels, "Board") || !slices.Contains(labels, "\u2068Grace Hopper\u2069 invites you") {
 			t.Errorf("it says %q", labels)
@@ -120,7 +120,7 @@ func TestAnInvitationInAFileIsAnsweredThere(t *testing.T) {
 
 func TestWhatOthersSendAboutAnEventIsHandedOn(t *testing.T) {
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	cancel := calendarFile("CANCEL", "Board")
 	hs.do(func() { hs.c.take("cancel.ics", cancel, dropPlace{}) })
 	known := hs.said().text
@@ -145,7 +145,7 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 		{"words", mediatype.Text, []byte("Lunch\nwith Ana"), "Lunch with Ana", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			hs := newHarness(t, aWeek(t)).start()
+			hs := newHarness(t, aWeek(t)).startUnused()
 			hs.do(func() {
 				widget.ArrangeOwn(hs.c.Root(), windowBounds)
 				at := hs.c.views.root.Bounds()
@@ -155,7 +155,7 @@ func TestWhatIsDroppedOnADayBeginsAnEventThere(t *testing.T) {
 				}
 				d.Drop(tc.kind, tc.data, widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
 			})
-			e := hs.editing(t)
+			e := inSheet[*editor](t, hs)
 			hs.run(func() {
 				var guests []string
 				for _, g := range e.event.Guests {
@@ -188,7 +188,7 @@ func TestALinkDroppedBeginsAnEventOrATodoThatOpensIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := aWeek(t)
-			hs := newHarness(t, f).start()
+			hs := newHarness(t, f).startUnused()
 			check := func(what string, e *form, title, url, note string) {
 				t.Helper()
 				if title != tc.title || url != tc.url || note != tc.note {
@@ -211,7 +211,7 @@ func TestALinkDroppedBeginsAnEventOrATodoThatOpensIt(t *testing.T) {
 				}
 				d.Drop(mediatype.TitledLink, tc.data, widget.Point{})
 			})
-			event := hs.editing(t)
+			event := inSheet[*editor](t, hs)
 			hs.run(func() { check("the event", &event.form, event.event.Summary, event.event.URL, event.event.Description) })
 			hs.do(event.leave)
 			hs.do(func() {
@@ -229,7 +229,7 @@ func TestALinkDroppedBeginsAnEventOrATodoThatOpensIt(t *testing.T) {
 				}
 				on.Drop(mediatype.TitledLink, tc.data, widget.Point{})
 			})
-			todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+			todo := inSheet[*todoEditor](t, hs)
 			hs.run(func() { check("the todo", &todo.form, todo.todo.Summary, todo.todo.URL, todo.todo.Description) })
 			hs.do(todo.save)
 			if !slices.ContainsFunc(f.todos, func(k calendarapi.Task) bool {
@@ -252,9 +252,9 @@ func TestATodoThatIsGivenUpOrHasNoNameIsNotAdded(t *testing.T) {
 		},
 	} {
 		f := aWeek(t)
-		hs := newHarness(t, f).start()
+		hs := newHarness(t, f).startUnused()
 		hs.do(func() { hs.c.composeTodo(groceries, calendarapi.Todo{Summary: "Pay"}) })
-		end(hs, treetest.First[*todoEditor](t, hs.popover(t).Content))
+		end(hs, inSheet[*todoEditor](t, hs))
 		if got := f.called("AddTodo"); len(got) != 0 {
 			t.Errorf("%s: it asked %q", name, got)
 		}
@@ -264,7 +264,7 @@ func TestATodoThatIsGivenUpOrHasNoNameIsNotAdded(t *testing.T) {
 func TestATodoWithoutAListToGoToSaysSo(t *testing.T) {
 	f := aWeek(t)
 	f.calendars = slices.DeleteFunc(f.calendars, func(k calendarapi.Calendar) bool { return k.Holds.Todos })
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	hs.do(func() { hs.c.composeTodo("", calendarapi.Todo{Summary: "Pay"}) })
 	if got := hs.said().text; got != locale.T().Get("calendar-no-list") || len(hs.popovers) != 0 {
 		t.Errorf("it opens %d and says %q", len(hs.popovers), got)
@@ -273,7 +273,7 @@ func TestATodoWithoutAListToGoToSaysSo(t *testing.T) {
 
 func TestACalendarIsSavedToAFile(t *testing.T) {
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	hs.do(hs.c.exportCalendar)
 	asked := hs.lastChoice(t)
 	k := f.calendars[0]
@@ -292,7 +292,7 @@ func TestACalendarIsSavedToAFile(t *testing.T) {
 func TestACalendarOnTheWebIsFollowedOnlyOnceAgreedTo(t *testing.T) {
 	const feed = "webcal://example.org/holidays.ics"
 	f := aWeek(t)
-	hs := newHarness(t, f).start()
+	hs := newHarness(t, f).startUnused()
 	hs.do(func() { hs.c.Open([]string{feed}) })
 	if len(f.called("AddCalendar")) != 0 {
 		t.Fatal("followed without asking")

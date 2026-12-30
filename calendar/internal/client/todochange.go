@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -24,14 +23,15 @@ func (c *Client) openTodoEditor(d todoDraft) {
 	c.openFields(func(leave func()) fields { return newTodoEditor(c, d, brief, leave) }, c.anchor(taskID(d.was.Key)))
 }
 
-// composeTodo begins a todo as t in list, the usual one for "".
+// composeTodo begins a todo as t in list, the usual one for "", that something
+// outside of the window asks for.
 func (c *Client) composeTodo(list calendarapi.CalendarID, t calendarapi.Todo) {
 	list, ok := c.listFor(list)
 	if !ok {
 		return
 	}
 	d := newTodoDraft(calendarapi.Task{List: list, Todo: t})
-	c.openFields(func(leave func()) fields { return newTodoEditor(c, d, brief, leave) }, c.beside(render.Rect{}, false))
+	c.slideInForm("calendar-todo", newTodoEditor(c, d, whole, c.sheetBody.leave))
 }
 
 func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo) {

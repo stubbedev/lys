@@ -53,6 +53,17 @@ func (hs *harness) editing(t *testing.T) *editor {
 	return treetest.First[*editor](t, hs.popover(t).Content)
 }
 
+// inSheet is the form E in the sheet, which has to be open.
+func inSheet[E widget.Widget](t *testing.T, hs *harness) E {
+	t.Helper()
+	hs.run(func() {
+		if !hs.c.sheet.Open() {
+			t.Fatal("no sheet is open")
+		}
+	})
+	return treetest.First[E](t, hs.c.sheetBody)
+}
+
 func (hs *harness) edit(t *testing.T, day widget.Date, title string) *editor {
 	t.Helper()
 	id := hs.find(t, day, title).ID

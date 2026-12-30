@@ -72,7 +72,7 @@ func (c *Client) todo(k calendarapi.Key, then func(calendarapi.Task)) {
 }
 
 // compose begins an event at when, its title in focus.
-func (c *Client) compose(when widget.EventWhen) { c.composeAs(seed{when: when}) }
+func (c *Client) compose(when widget.EventWhen) { c.composeAs(seed{when: when}, c.openNew) }
 
 // seed is what a new event begins with.
 type seed struct {
@@ -85,7 +85,16 @@ type seed struct {
 	guests     []calendarapi.Guest
 }
 
-func (c *Client) composeAs(s seed) {
+// begin begins an event that something outside of the window asks for.
+func (c *Client) begin(s seed) { c.composeAs(s, c.openSheet) }
+
+// openNew shows a new event beside where it is in the views.
+func (c *Client) openNew(d draft) {
+	c.openEditor(d, c.beside(c.views.shown.draft(c.book.when(d.event.Start, d.event.End))))
+}
+
+// composeAs begins an event as s and has open show it.
+func (c *Client) composeAs(s seed, open func(d draft)) {
 	calendar, ok := c.usualCalendar()
 	if !ok {
 		c.cfg.Host.Toast(locale.T().Get("calendar-no-calendar"), nil)
@@ -99,17 +108,13 @@ func (c *Client) composeAs(s seed) {
 		s.when = widget.EventTimes{Start: start, End: start.Add(usualLength)}
 	}
 	d.Event.Start, d.Event.End = moments(s.when, d.Event.Start, d.Event.End)
-	c.openFields(func(leave func()) fields {
-		e := newEditor(c, newDraft(d), brief, leave)
-		if s.words != "" {
-			e.title.SetText(s.words)
-		}
-		return e
-	}, c.beside(c.views.shown.draft(s.when)))
+	begun := newDraft(d)
+	begun.words = s.words
+	open(begun)
 }
 
 // composeHere begins an event on the day the window is at, at the next hour.
-func (c *Client) composeHere() { c.composeAs(seed{}) }
+func (c *Client) composeHere() { c.composeAs(seed{}, c.openNew) }
 
 // usualCalendar is the one new events go to.
 func (c *Client) usualCalendar() (calendarapi.CalendarID, bool) {
@@ -187,35 +192,72 @@ func (c *Client) newSheet() {
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
 	c.sheet = widget.NewSheet(c.panes.adaptive, scroll, widget.SheetRight)
 	c.sheet.SetWidth(cfg.Px(sheetW))
-	c.sheet.SetHeader(cfg.Font, locale.T().Get("calendar-event"), "")
 	c.sheet.SetFooter(c.sheetFoot)
 	c.sheet.OnClosed = func() {
-		e := c.sheetForm
-		if e == nil {
+		if c.sheetHas == nil {
 			return
 		}
-		c.sheetForm = nil
-		c.sheetBody.Clear()
-		c.sheetFoot.Clear()
-		c.closed(e)
+		c.emptySheet()
 		c.focus(c.views.shown.focus())
-		if !c.sheetLeft {
-			e.keep()
-		}
 	}
 }
 
-// openSheet shows all of an event beside the views. Closing it keeps what was
-// written.
-func (c *Client) openSheet(d draft) {
-	e := newEditor(c, d, whole, c.sheetBody.leave)
-	c.sheetForm, c.sheetLeft = e, false
+// emptySheet has the sheet show nothing.
+func (c *Client) emptySheet() {
+	had, left := c.sheetHas, c.sheetLeft
+	c.sheetHas = nil
 	c.sheetBody.Clear()
-	c.sheetBody.Append(e, false)
 	c.sheetFoot.Clear()
-	c.sheetFoot.Append(e.buttons(), false)
+	if had != nil {
+		had.closed(left)
+	}
+}
+
+// sheeted is what the sheet shows.
+type sheeted struct {
+	// name is the message of what it is.
+	name  string
+	body  widget.Widget
+	first widget.Widget
+	// foot is what stays below body as that scrolls, nil for nothing.
+	foot *widget.Box
+	// closed is told once it is gone, and whether it was left as it was.
+	closed func(left bool)
+}
+
+// slideIn shows s beside the views, in place of what the sheet has. Unlike a
+// popover it needs no press or key before it, so it is for what is asked for
+// from outside of the window.
+func (c *Client) slideIn(s sheeted) {
+	c.emptySheet()
+	c.sheetHas, c.sheetLeft = &s, false
+	c.sheet.SetHeader(c.cfg.Font, locale.T().Get(s.name), "")
+	c.sheetBody.Append(s.body, false)
+	if s.foot != nil {
+		c.sheetFoot.Append(s.foot, false)
+	}
 	c.sheet.SetOpen(true)
-	c.focus(e.first())
+	c.focus(s.first)
+}
+
+// slideInForm is slideIn for the form e of name. Closing it keeps what was
+// written.
+func (c *Client) slideInForm(name string, e fields) {
+	c.slideIn(sheeted{name: name, body: e, first: e.first(), foot: e.buttons(), closed: func(left bool) {
+		c.closed(e)
+		if !left {
+			e.keep()
+		}
+	}})
+}
+
+// openSheet shows all of an event beside the views, a new one in them too.
+func (c *Client) openSheet(d draft) {
+	c.emptySheet()
+	if d.fresh() {
+		c.views.shown.draft(c.book.when(d.event.Start, d.event.End))
+	}
+	c.slideInForm("calendar-event", newEditor(c, d, whole, c.sheetBody.leave))
 }
 
 // first is the field an editor begins in.

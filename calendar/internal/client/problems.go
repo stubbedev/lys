@@ -121,7 +121,7 @@ func (p *problems) name(o calendarapi.Problem) widget.Widget {
 			p.c.todo(o.Entry, p.c.ShowTodo)
 			return
 		}
-		p.c.details(o.Entry, "calendar-read-event-failed", p.c.ShowEvent)
+		p.c.details(o.Entry, "calendar-read-event-failed", p.c.showInViews)
 	}
 	return b
 }

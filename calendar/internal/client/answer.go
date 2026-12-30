@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/ical"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -153,20 +152,16 @@ func (c *Client) showInvitation(inv calendarapi.Invitation, message []byte) {
 	name.AddClass("calendar-invitation-title")
 	at := widget.NewLabel(cfg.Face(styling.Body), c.sayWhen(when), 0)
 	at.AddClass(css.DimLabel, "calendar-invitation-title")
-	var dismiss func()
 	a := newAsking(c, inv.Event.Organizer, func(r reply) {
-		dismiss()
+		c.sheetBody.leave()
 		c.answerMessage(message, r)
 	})
 	a.mark(ical.AnswerNeeded)
-	card := c.card("calendar-event-popover", name)
-	card.SetSizeRequest(cfg.Px(popoverW), 0)
+	card := c.card("calendar-editor", name)
 	card.Append(at, false)
 	card.Append(a, false)
-	dismiss = c.popover(app.PopoverConfig{
-		Anchor: c.beside(c.views.shown.draft(when)), Gravity: app.GravityRight, Content: card, Focus: a.buttons[0],
-		OnClosed: func() { c.views.shown.draft(nil) },
-	})
+	c.slideIn(sheeted{name: "calendar-event", body: card, first: a.buttons[0], closed: func(bool) { c.views.shown.draft(nil) }})
+	c.views.shown.draft(when)
 }
 
 func (c *Client) answerMessage(message []byte, r reply) {
