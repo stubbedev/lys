@@ -237,24 +237,38 @@ func TestThePageTakesThePlaceOfTheTodosWhereItIsTight(t *testing.T) {
 	})
 }
 
+// released is a week with the todos of every kind, of which a release has all
+// that the page of a todo shows.
+func released(t *testing.T) *fakeCalendar {
+	t.Helper()
+	f := busy(aWeek(t))
+	f.todo(workTodos, "Print the notes", partOf("release"), func(t *calendarapi.Task) { t.Done = 1 })
+	for i := range f.todos {
+		if f.todos[i].UID == "release" {
+			f.todos[i].Todo.URL = "lys:note/Work/Release.md"
+			f.todos[i].Todo.Priority = todofield.High.Priority(0)
+			f.todos[i].Todo.Description = "What goes out **on Friday**:\n\n- the board of the todos\n- the page of a todo\n\n> Ask Grace first."
+		}
+	}
+	return f
+}
+
+// opensRelease has the release on its page, beside all todos.
+func (hs *harness) opensRelease(t *testing.T) *todos {
+	t.Helper()
+	v := hs.todoView(todoFilter{scope: todosAll})
+	hs.choose(v, "Prepare the release")
+	hs.do(func() { hs.c.openTodo(v.rows[v.list.Selected()].task) })
+	return v
+}
+
 func TestThePageLaysOut(t *testing.T) {
 	treetest.BundledIcons(t)
 	for _, l := range looks {
 		t.Run(l.name, func(t *testing.T) {
-			f := busy(aWeek(t))
-			f.todo(workTodos, "Print the notes", partOf("release"), func(t *calendarapi.Task) { t.Done = 1 })
-			for i := range f.todos {
-				if f.todos[i].UID == "release" {
-					f.todos[i].Todo.URL = "lys:note/Work/Release.md"
-					f.todos[i].Todo.Priority = todofield.High.Priority(0)
-					f.todos[i].Todo.Description = "What goes out **on Friday**:\n\n- the board of the todos\n- the page of a todo\n\n> Ask Grace first."
-				}
-			}
-			hs := newHarnessWith(t, f, setup{style: l.style}).start()
+			hs := newHarnessWith(t, released(t), setup{style: l.style}).start()
 			win := newFrames(t, hs, 1240, windowHeight)
-			v := hs.todoView(todoFilter{scope: todosAll})
-			hs.choose(v, "Prepare the release")
-			hs.do(func() { hs.c.openTodo(v.rows[v.list.Selected()].task) })
+			v := hs.opensRelease(t)
 			for range framesToArrive {
 				win.frame(t)
 			}

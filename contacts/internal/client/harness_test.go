@@ -363,7 +363,9 @@ func (s *signals) People([]contactsapi.BookID) { s.follow() }
 func (s *signals) Books([]contactsapi.Book)    { s.follow() }
 
 type setup struct {
-	style  func(*config.StylingConfig)
+	style func(*config.StylingConfig)
+	// faces are what text is drawn in, those of treetest for none.
+	faces  widget.VariantFunc
 	memory Remembered
 	around *others
 }
@@ -374,6 +376,9 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	conf.Animations.Enabled = false
 	if s.style != nil {
 		s.style(&conf.Styling)
+	}
+	if s.faces == nil {
+		s.faces = treetest.Variants(t)
 	}
 	theme := apptheme.New(conf)
 	if s.around == nil {
@@ -390,7 +395,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	}
 	hs.Run(func() {
 		hs.c = New(Config{
-			Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
+			Font: s.faces(false, false), Scale: float64(conf.Styling.Scale),
 			Host: hs, Service: hs.contacts, Around: hs.around.around(), Files: hs.disk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Clock: barview.ClockNames(shelllocale.Desktop()), Zone: time.UTC, Now: func() time.Time { return now },
 			Log: log.New(hs.logged, "", 0), Memory: memory,

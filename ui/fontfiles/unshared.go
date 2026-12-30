@@ -15,7 +15,7 @@ import (
 
 // UnsharedFonts builds the UI and generic faces for a helper process that shares nothing with the shell.
 func UnsharedFonts() ([]*render.Typeface, error) {
-	geist, err := unsharedFonts.embedded(uifont.Family, uifont.Sans)
+	geist, err := EmbeddedSans()
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +57,11 @@ func UnsharedFonts() ([]*render.Typeface, error) {
 		out = append(out, tf.Weighted(int(font.WeightNormal)))
 	}
 	return out, nil
+}
+
+// EmbeddedSans is the face of the UI that is embedded, in every weight.
+func EmbeddedSans() (*render.Typeface, error) {
+	return unsharedFonts.embedded(uifont.Family, uifont.Sans)
 }
 
 // EmbeddedMono is the fixed-width face that is embedded.

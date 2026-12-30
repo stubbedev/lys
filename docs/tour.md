@@ -89,6 +89,16 @@ a provider or a model on your own machine.
 
 <Shot name="mail-compose" alt="Writing a mail under the message that is read" />
 
+[Calendar](/calendar/) has your events, todos and reminders.
+
+<Shot name="calendar" alt="A week of events and todos, with the calendars and lists in the sidebar" themed />
+
+<Shot name="calendar-todos" alt="The todos in three lists, and one of them open on its page" themed />
+
+[Contacts](/contacts/) has the people that Mail and Calendar name.
+
+<Shot name="contacts" alt="The people in a list beside the card of one of them" themed />
+
 ## Settings
 
 [Settings](/settings/) changes all of it in one window. The bar is laid out by

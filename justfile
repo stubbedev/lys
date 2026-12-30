@@ -41,6 +41,11 @@ app-icons:
 docshots *scenes:
     ci/docshots/run.sh docs/public/shots "$@"
 
+# Draw the manual's pictures of the Calendar and Contacts windows again, from
+# their tests.
+windowshots:
+    ci/docshots/windows.sh docs/public/shots
+
 # Run component recipes in the component's dev shell, as CI does:
 # `just in wm plain race`, `just in wm pace-gate vulkan`.
 in component +args:

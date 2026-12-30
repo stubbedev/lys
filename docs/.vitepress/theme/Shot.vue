@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
 
-defineProps<{ name: string; alt: string }>()
+const props = defineProps<{ name: string; alt: string; themed?: boolean }>()
+const shots = props.themed
+  ? [
+      { name: props.name, look: 'shot-dark' },
+      { name: `${props.name}-light`, look: 'shot-light' },
+    ]
+  : [{ name: props.name, look: '' }]
 </script>
 
 <template>
-  <a class="shot" :href="withBase(`/shots/${name}.webp`)" target="_blank" rel="noreferrer">
-    <img :src="withBase(`/shots/${name}.webp`)" :alt="alt" loading="lazy" />
+  <a
+    v-for="shot in shots"
+    :key="shot.name"
+    :class="['shot', shot.look]"
+    :href="withBase(`/shots/${shot.name}.webp`)"
+    target="_blank"
+    rel="noreferrer"
+  >
+    <img :src="withBase(`/shots/${shot.name}.webp`)" :alt="alt" loading="lazy" />
   </a>
 </template>

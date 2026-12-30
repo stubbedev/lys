@@ -4,6 +4,8 @@ Your events, todos and reminders in one place: a calendar on this computer,
 folders of `.ics` files, calendars on the web and those of your accounts. They
 work without the network, and sync once there is one.
 
+<Shot name="calendar" alt="A week of events and todos, with the calendars and lists in the sidebar" themed />
+
 - [See and plan your days](/calendar/window): the window, and what its keys do
 - [How it works](/calendar/how-it-works): the store, the sync and the D-Bus API
 - [`lysctl calendar`](/ctl/reference/calendar) and [`lysctl todo`](/ctl/reference/todo): every command

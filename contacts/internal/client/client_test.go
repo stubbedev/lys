@@ -462,7 +462,7 @@ func TestATitledPersonIsUnderTheLetterOfTheirName(t *testing.T) {
 
 // Who is opened from elsewhere is in view in the list too.
 func TestWhoIsOpenedIsInViewInTheList(t *testing.T) {
-	hs := newHarness(t, village(t), setup{})
+	hs := newHarness(t, village(t, photo), setup{})
 	for _, name := range []string{nora, "Adam Brook"} {
 		hs.opens(name)
 		hs.lay(windowWidth, windowHeight)

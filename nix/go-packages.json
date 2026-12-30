@@ -2040,7 +2040,6 @@
     "testExternal": [
       "bytes",
       "image",
-      "image/draw",
       "image/png",
       "sync",
       "sync/atomic",
@@ -8792,6 +8791,7 @@
       "lib/render",
       "lib/srcroot",
       "lib/testbuild",
+      "lib/third_party/typesetting/font",
       "lib/waittest",
       "lib/xdg",
       "lib/xkb",
@@ -8907,6 +8907,7 @@
   },
   "desktop/shell/windowtest": {
     "imports": [
+      "desktop/config",
       "desktop/shell/treetest",
       "lib/golden",
       "lib/render",

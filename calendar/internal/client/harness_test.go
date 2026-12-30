@@ -2,7 +2,6 @@ package client
 
 import (
 	"image"
-	"image/draw"
 	"image/png"
 	"log"
 	"os"
@@ -111,7 +110,9 @@ type harness struct {
 }
 
 type setup struct {
-	style  func(*config.StylingConfig)
+	style func(*config.StylingConfig)
+	// faces are what text is drawn in, those of treetest for none.
+	faces  widget.VariantFunc
 	region Region
 	// options are those of the settings, their defaults for nil.
 	options func(*config.CalendarConfig)
@@ -142,6 +143,9 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 	if s.region == (Region{}) {
 		s.region = Region{WeekStart: time.Monday}
 	}
+	if s.faces == nil {
+		s.faces = treetest.Variants(t)
+	}
 	if s.service == nil {
 		s.service = fake
 	}
@@ -166,8 +170,8 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 	hs.run(func() {
 		widget.SetMessageCatalog(Words{Clock: clock})
 		hs.c = New(Config{
-			Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
-			Variants: treetest.Variants(t), Host: hs, Service: s.service, Accounts: fake, Contacts: fake.contacts, ContactsWindow: &fake.desk, MailWindow: fake, Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Font: s.faces(false, false), Scale: float64(conf.Styling.Scale),
+			Variants: s.faces, Host: hs, Service: s.service, Accounts: fake, Contacts: fake.contacts, ContactsWindow: &fake.desk, MailWindow: fake, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region, Options: conf.Calendar,
 			Reader: quickadd.For("en-US"),
 			Log:    log.New(hs.logged, "", 0), Memory: s.memory,
@@ -419,6 +423,13 @@ func newFramesOf(t *testing.T, hs *harness, root widget.Widget, w, h int) *frame
 	return f
 }
 
+// scale moves the window to an output of device scale num/120.
+func (f *frames) scale(t *testing.T, num int) {
+	t.Helper()
+	f.hs.run(func() { f.d.SetScale(num) })
+	f.draw(t)
+}
+
 // draw draws until nothing the client reads is still to come.
 func (f *frames) draw(t *testing.T) {
 	t.Helper()
@@ -438,10 +449,9 @@ func (f *frames) shot(t *testing.T, name string) {
 	saveShot(t, f.picture(t), name)
 }
 
-func (f *frames) picture(t *testing.T) *image.NRGBA {
+func (f *frames) picture(t *testing.T) (img *image.NRGBA) {
 	t.Helper()
-	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
-	f.hs.run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
+	f.hs.run(func() { img = windowtest.Shown(t, f.d, f.size) })
 	return img
 }
 

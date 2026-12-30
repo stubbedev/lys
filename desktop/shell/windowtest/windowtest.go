@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/render"
@@ -381,6 +382,24 @@ func (h *Host) Key(root, focus widget.Widget, onKey func(r *widget.Router, code 
 // person to look at.
 const ShotDir = "LYS_TEST_SHOTS"
 
+// ManualScale is that of the output on which the manual shows a window.
+const ManualScale = 2 * render.FractionalDenom
+
+// ForTheManual has do draw a window for the manual, dark and light. name is what
+// the picture in this theme of what the manual calls so is saved as.
+func ForTheManual(t *testing.T, do func(t *testing.T, name func(string) string, style func(*config.StylingConfig))) {
+	for _, theme := range []struct {
+		appearance config.Appearance
+		suffix     string
+	}{{config.AppearanceDark, ""}, {config.AppearanceLight, "-light"}} {
+		t.Run(string(theme.appearance), func(t *testing.T) {
+			do(t, func(name string) string { return name + theme.suffix }, func(s *config.StylingConfig) {
+				s.Appearance, s.PaletteBaseTheme = theme.appearance, "catppuccin-mocha"
+			})
+		})
+	}
+}
+
 // Goldens are the shots that are held to what they were, by their names.
 type Goldens map[string]bool
 
@@ -454,6 +473,15 @@ func (f *Frames) frame() {
 		return
 	}
 	f.d.Frame(f.h.t)
+}
+
+// SetScale moves the window to an output of device scale num/120.
+func (f *Frames) SetScale(num int) {
+	f.h.t.Helper()
+	if f.d != nil {
+		f.h.Run(func() { f.d.SetScale(num) })
+	}
+	f.Draw()
 }
 
 // Pixels is what is drawn. A test of them skips where nothing is.

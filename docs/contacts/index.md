@@ -3,6 +3,8 @@
 The people you write to and call, with their addresses, numbers and birthdays.
 Mail, Calendar and the launcher name and complete people by them.
 
+<Shot name="contacts" alt="The people in a list beside the card of one of them" themed />
+
 - [Find and change contacts](/contacts/window): the Contacts window
 - [How it works](/contacts/how-it-works): sync, which cards are one person, and the D-Bus API
 - [`lysctl contact`](/ctl/reference/contact): every command

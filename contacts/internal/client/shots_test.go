@@ -53,14 +53,17 @@ var goldens = windowtest.Goldens{
 	"form-light-100": true, "form-dark-125": true, "menu-light-100": true, "code-dark-100": true,
 }
 
+// painter paints somebody w by h, in one color over another.
+type painter func(t *testing.T, w, h int, over, under color.NRGBA) []byte
+
 // village is an address book of someone who knows some people.
-func village(t *testing.T) func(*served) {
+func village(t *testing.T, picture painter) func(*served) {
 	faces := []struct{ over, under color.NRGBA }{
 		{color.NRGBA{0x7a, 0xa8, 0xc4, 0xff}, color.NRGBA{0xe8, 0xc3, 0x9e, 0xff}},
 		{color.NRGBA{0xb5, 0xc9, 0x8a, 0xff}, color.NRGBA{0x8a, 0x5a, 0x44, 0xff}},
 	}
 	pictured := func(i int) string {
-		return "PHOTO;ENCODING=b;TYPE=PNG:" + base64.StdEncoding.EncodeToString(photo(t, 400, 400, faces[i].over, faces[i].under))
+		return "PHOTO;ENCODING=b;TYPE=PNG:" + base64.StdEncoding.EncodeToString(picture(t, 400, 400, faces[i].over, faces[i].under))
 	}
 	return func(s *served) {
 		few(s)
@@ -117,7 +120,7 @@ func TestTheWindowLaysOut(t *testing.T) {
 			scale config.ScaleFactor
 		}{{windowWidth, windowHeight, 1}, {720, 700, 1}, {420, 700, 1}, {2 * windowWidth, 2 * windowHeight, 2}} {
 			t.Run(fmt.Sprintf("%s-%d", l.name, size.w), func(t *testing.T) {
-				hs := newHarness(t, village(t), setup{style: scaled(l, size.scale), around: noras()})
+				hs := newHarness(t, village(t, photo), setup{style: scaled(l, size.scale), around: noras()})
 				win := hs.StillFrames(hs.c.Root(), size.w, size.h)
 				shot := func(name string) {
 					t.Helper()
@@ -168,7 +171,7 @@ func TestWhatOneTypesInLaysOut(t *testing.T) {
 	for _, l := range looks {
 		for _, scale := range []config.ScaleFactor{1, 1.25, 2} {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
-				hs := newHarness(t, village(t), setup{style: scaled(l, scale), around: noras()})
+				hs := newHarness(t, village(t, photo), setup{style: scaled(l, scale), around: noras()})
 				win := hs.StillFrames(hs.c.Root(), hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
 				shot := func(name string) {
 					t.Helper()
@@ -281,7 +284,7 @@ func alike(a, b color.NRGBA) bool {
 
 func TestEveryControlIsNamedForAScreenReader(t *testing.T) {
 	treetest.BundledIcons(t)
-	hs := newHarness(t, village(t), setup{around: noras()})
+	hs := newHarness(t, village(t, photo), setup{around: noras()})
 	for _, w := range []int{windowWidth, 720, 420} {
 		hs.lay(w, windowHeight)
 		hs.opens(nora)

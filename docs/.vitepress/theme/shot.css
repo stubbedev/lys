@@ -11,6 +11,11 @@
   border-radius: 10px;
 }
 
+.dark .shot-light,
+html:not(.dark) .shot-dark {
+  display: none;
+}
+
 .VPHero .image-src[src*='/shots/'] {
   max-width: 320px;
   border: 1px solid var(--vp-c-divider);

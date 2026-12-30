@@ -3,6 +3,8 @@
 Open **Calendar** from the launcher, or run `lys-calendar-client`. It reopens on
 the view you left.
 
+<Shot name="calendar" alt="A week of events and todos, with the calendars and lists in the sidebar" themed />
+
 Press **?** in the window for its list of keys.
 
 ## Move around
@@ -10,10 +12,11 @@ Press **?** in the window for its list of keys.
 - **Switch the view:** **1** to **7** are the day, the work week, the week, the
   month, the year, the agenda and the todos.
 - **Move in time:** **T** is today, **Ctrl+Page Up** and **Ctrl+Page Down** page, and two
-  fingers sideways do the same. The title opens a calendar to pick a day from.
+  fingers sideways do the same. The title, or **G**, opens a calendar to pick a day from.
 - **Find something:** **Ctrl+F** searches events and todos. The arrows go through
   what was found, and **Enter** opens it on its day.
-- **Show and hide calendars:** the boxes in the sidebar. **F9** hides the sidebar.
+- **Show and hide calendars:** the boxes in the sidebar. **F9** hides the sidebar, and
+  **Ctrl+H** the events you declined.
 
 ## Write an event
 
@@ -30,9 +33,9 @@ whether to tell them. **Ctrl+Z** takes back any change.
 
 ## Invite people
 
-Type names or addresses under **People**. Their free and busy times show beside
-yours in the day, and **Find a Time** offers the first three in your work hours that
-suit everyone.
+Type names or addresses under **People**, or drop people from Contacts there. Their
+free and busy times show beside yours in the day, and **Find a Time** offers the first
+three in your work hours that suit everyone.
 
 An invitation you have not answered shows who asks, with **Accept**, **Maybe** and
 **Decline**. **Join** opens the call of an event, and stands out from ten minutes
@@ -40,7 +43,10 @@ before it starts.
 
 ## Keep todos
 
-A todo with a day shows on it; click its circle when it is done. In the todos view:
+<Shot name="calendar-todos" alt="The todos in three lists, and one of them open on its page" themed />
+
+A todo with a day shows on it; click its circle when it is done. **Ctrl+Shift+N**
+writes a new one from any view. In the todos view:
 
 - **Write what you mean:** `Call Ana tomorrow 9:00 !high #work` shows as labels what
   it understood: the day, the priority and the list. Click a label to choose another

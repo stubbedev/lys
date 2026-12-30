@@ -3,6 +3,8 @@
 Open **Contacts** from the launcher, or run `lys-contacts-client`. A `.vcf` file opened
 in Files shows its people there too, before any of them is added.
 
+<Shot name="contacts" alt="The people in a list beside the card of one of them" themed />
+
 Press **F1** in the window for its list of keys.
 
 ## Find someone
@@ -14,11 +16,12 @@ jump through it. **Birthdays** has the next ones first, with the age they turn.
 ## What one does with a person
 
 - **Write**, **Ctrl+M**, begins a mail and **Invite**, **Ctrl+Shift+M**, an event.
-- **Call**, **Ctrl+L**, opens the number in the app that takes calls.
+- **Call**, **Ctrl+L**, opens the number in the app that takes calls, and **Video**,
+  **Ctrl+Shift+L**, the link to their video call where the card has one.
 - An address opens on the map and a website in the browser. An address of any other kind
   is shown as text alone.
-- Rest the pointer on a name in Mail or Calendar to see who it is, and press it to come
-  to their card here.
+- Rest the pointer on a name in Mail, Calendar, Notes or the launcher to see who it is,
+  and come to their card here from there.
 
 Below the card are their recent mails, the events to come and the notes that name
 them, where Mail, Calendar and Notes are there.
@@ -45,7 +48,7 @@ groups. A group is written to like a person, and Mail completes it.
 
 One person with cards in several address books is one entry, and each detail says which
 of them it is from. **Possible Duplicates** has the pairs that only might be the same.
-**Join** makes them one entry and **Keep Apart** never asks again. To separate them,
+**Join**, **Ctrl+J**, makes them one entry and **Keep Apart** never asks again. To separate them,
 click on the address book below the card.
 
 ## Move contacts in and out

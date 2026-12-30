@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/srcroot"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
@@ -154,19 +155,47 @@ func loaded(t *testing.T, ttf []byte) *render.Typeface {
 // family that is fixed in width, and else those of Font.
 func Faces(t *testing.T) {
 	t.Helper()
+	regular, bold := loaded(t, goregular.TTF), loaded(t, gobold.TTF)
+	resolveFaces(t, func(weight int) (render.Font, bool) {
+		if weight >= semibold {
+			return bold, true
+		}
+		return regular, true
+	})
+}
+
+// ShippedFaces has a window be drawn in the faces lys ships, for the duration
+// of the test, and gives their variants: what a picture for the manual shows.
+func ShippedFaces(t *testing.T) widget.VariantFunc {
+	t.Helper()
+	sans, err := fontfiles.EmbeddedSans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bold := sans.Weighted(int(font.WeightBold))
+	// The text itself is in sans, which has every weight.
+	resolveFaces(t, func(int) (render.Font, bool) { return nil, false })
+	return func(b, _ bool) *render.Typeface {
+		if b {
+			return bold
+		}
+		return sans
+	}
+}
+
+// resolveFaces has text be drawn in the mono face lys ships where its family is
+// fixed in width, and else in what sans has for its weight, until the test ends.
+func resolveFaces(t *testing.T, sans func(weight int) (render.Font, bool)) {
+	t.Helper()
 	mono, err := fontfiles.EmbeddedMono()
 	if err != nil {
 		t.Fatal(err)
 	}
-	regular, bold := render.Font(loaded(t, goregular.TTF)), render.Font(loaded(t, gobold.TTF))
 	widget.SetFaceResolver(func(family string, weight int) (render.Font, bool) {
-		switch {
-		case strings.Contains(strings.ToLower(family), "mono"):
+		if strings.Contains(strings.ToLower(family), "mono") {
 			return mono, true
-		case weight >= semibold:
-			return bold, true
 		}
-		return regular, true
+		return sans(weight)
 	})
 	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 }
