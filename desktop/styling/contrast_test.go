@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -38,7 +39,7 @@ func TestHighContrastPalettesMeetWCAGAAOnEverySurface(t *testing.T) {
 		config.TokenBgOverlay, config.TokenBgHover, config.TokenBgActive, config.TokenBgSelected,
 	}
 	for _, lightness := range []tokens.Lightness{tokens.Light, tokens.Dark} {
-		p, err := PaletteFromHex(HighContrastPalette(lightness))
+		p, err := colors.PaletteFromHex(HighContrastPalette(lightness))
 		if err != nil {
 			t.Fatal(err)
 		}

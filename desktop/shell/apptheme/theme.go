@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -42,7 +43,7 @@ type Theme struct {
 	styles   string
 	Sheet    *widget.Stylesheet
 	palette  config.Palette
-	rendered *styling.Palette
+	rendered *colors.Palette
 	// scope keeps Sheet attached from the first reload on: lys-ui
 	// installs a stylesheet loaded with no attachment process-wide, so
 	// a reload before any root took the bundle, or after every root
@@ -81,7 +82,7 @@ type CompiledBundle struct {
 	css         string
 	parsed      *widget.ParsedStylesheet
 	palette     config.Palette
-	rendered    *styling.Palette
+	rendered    *colors.Palette
 	widgetTheme *widget.PreparedTheme
 	contrast    bool
 }
@@ -228,7 +229,7 @@ func (t *Theme) Precompile(cfg *config.Config) {
 
 // RenderPalette is the resolved palette as render colors, for the
 // surfaces the stylesheet does not reach (OSD, popups, dropdowns).
-func (t *Theme) RenderPalette() *styling.Palette { return t.rendered }
+func (t *Theme) RenderPalette() *colors.Palette { return t.rendered }
 
 // FollowDesktopFontSize makes 1rem what it is in a GTK app on this
 // desktop - the desktop font's size, GTK's "Sans 10" without one - now

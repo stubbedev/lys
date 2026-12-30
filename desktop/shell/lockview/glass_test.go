@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/memory-go"
 	"golang.org/x/image/font/gofont/gobold"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -92,7 +93,7 @@ func bundleCSS(t *testing.T) string {
 	t.Helper()
 	cfg := config.Defaults()
 	palette := cfg.Styling.ActivePalette()
-	theme, err := styling.PaletteFromHex(palette)
+	theme, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -25,7 +24,7 @@ func paletteColors(p config.Palette) ([]render.Color, error) {
 	hexes := config.PaletteHexes(p)
 	out := make([]render.Color, len(hexes))
 	for i, hex := range hexes {
-		col, ok := styling.ParseHex(hex)
+		col, ok := render.ParseHex(hex)
 		if !ok {
 			return nil, fmt.Errorf("the palette's %s %q is no hex color", config.PaletteKeys[i], hex)
 		}

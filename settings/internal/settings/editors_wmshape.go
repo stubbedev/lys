@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -317,9 +316,9 @@ func (c *borderEditor) pickColour(k *kit, anchor widget.Widget, choose func(stri
 	p := widget.NewSwatchPicker(widget.TextFace{Font: k.face, Px: k.textPx()}, widget.DefaultSwatches(), current)
 	p.SetCustom(shown)
 	var closePicker func()
-	p.OnEdited = func(col render.Color) { choose(styling.HexRGBA(col)) }
+	p.OnEdited = func(col render.Color) { choose(render.FormatHex(col)) }
 	p.OnPicked = func(col render.Color) {
-		choose(styling.HexRGBA(col))
+		choose(render.FormatHex(col))
 		closePicker()
 	}
 	closePicker = k.pickers.popover(anchor, p, p)

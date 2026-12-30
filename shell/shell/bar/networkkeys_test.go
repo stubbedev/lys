@@ -5,10 +5,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
@@ -50,7 +50,7 @@ func openNetKeys(t *testing.T) *netKeys {
 		agent: &fakeAgent{},
 		wifi:  &fakeWifiCtl{aps: []network.AccessPoint{netAP("home", 80, network.SecurityWPA2, "/ap/1")}},
 	}
-	full := computeStyle(cfg, styling.Default())
+	full := computeStyle(cfg, colors.Default())
 	apptest.On(a, func() error {
 		root := widget.NewBox(widget.Row, 0, 0)
 		ctx.Theme.Attach(root)

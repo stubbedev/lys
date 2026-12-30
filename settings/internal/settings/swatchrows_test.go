@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -61,7 +61,7 @@ func TestARowsColourReadsItsHex(t *testing.T) {
 			continue
 		}
 		checked++
-		if want := styling.HexRGBA(c.button.root.Color()); c.hex.Text() != want || !shown(c.hex) || !treetest.Contains(r.widget(), c.hex) {
+		if want := render.FormatHex(c.button.root.Color()); c.hex.Text() != want || !shown(c.hex) || !treetest.Contains(r.widget(), c.hex) {
 			t.Errorf("%s shows %q for %s", r.path, c.hex.Text(), want)
 		}
 	}

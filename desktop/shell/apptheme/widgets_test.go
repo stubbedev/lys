@@ -3,6 +3,7 @@ package apptheme
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/styling/material"
@@ -15,7 +16,7 @@ import (
 // roles, so its widgets and named colors match the stylesheet.
 func TestWidgetThemeIsThePalette(t *testing.T) {
 	cfg := config.Defaults()
-	p := styling.Default()
+	p := colors.Default()
 	th := WidgetTheme(p, cfg)
 	token := func(tok config.CssToken) widget.Color {
 		c, _ := p.Token(tok)
@@ -60,7 +61,7 @@ func TestWidgetThemeIsThePalette(t *testing.T) {
 // it: at scale 1 every layout length is lys-ui's own, at scale 2 twice
 // it.
 func TestWidgetThemeIsAtTheStylingScale(t *testing.T) {
-	p := styling.Default()
+	p := colors.Default()
 	cfg := config.Defaults()
 	base := widget.DarkTheme()
 	for _, scale := range []config.ScaleFactor{1, 2} {
@@ -88,7 +89,7 @@ func TestWidgetThemeIsAtTheStylingScale(t *testing.T) {
 // colors, a dark one the dark.
 func TestWidgetThemeBaseFollowsTheBackground(t *testing.T) {
 	cfg := config.Defaults()
-	dark := styling.Default()
+	dark := colors.Default()
 	if got := WidgetTheme(dark, cfg).ShadowColor; got != widget.DarkTheme().ShadowColor {
 		t.Errorf("dark palette shadow %#08x, want the dark theme's", uint32(got))
 	}
@@ -190,7 +191,7 @@ func TestChecksStandOutInEveryTheme(t *testing.T) {
 	cfg := config.Defaults()
 	argb := func(c widget.Color) material.ARGB { return material.RGB(c.R(), c.G(), c.B()) }
 	for _, theme := range config.BuiltinThemes() {
-		p, err := styling.PaletteFromHex(theme.Palette)
+		p, err := colors.PaletteFromHex(theme.Palette)
 		if err != nil {
 			t.Fatal(err)
 		}

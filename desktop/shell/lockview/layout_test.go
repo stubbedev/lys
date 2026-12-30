@@ -3,6 +3,7 @@ package lockview
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -15,7 +16,7 @@ func styledSurface(t *testing.T, mode Mode, next func()) *Surface {
 	t.Helper()
 	cfg := config.Defaults()
 	palette := cfg.Styling.ActivePalette()
-	theme, err := styling.PaletteFromHex(palette)
+	theme, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}

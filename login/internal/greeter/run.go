@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/logging"
@@ -343,13 +344,13 @@ func Stylesheet(cfg *config.Config) *widget.Stylesheet {
 	return widget.NewStylesheet(styling.BundleCSS(cfg, palette, p), apptheme.Priority)
 }
 
-func resolvePalette(configured config.Palette) (config.Palette, *styling.Palette, error) {
-	p, err := styling.PaletteFromHex(configured)
+func resolvePalette(configured config.Palette) (config.Palette, *colors.Palette, error) {
+	p, err := colors.PaletteFromHex(configured)
 	if err == nil {
 		return configured, p, nil
 	}
 	fallback := tokens.LysShell()
-	p, fallbackErr := styling.PaletteFromHex(fallback)
+	p, fallbackErr := colors.PaletteFromHex(fallback)
 	if fallbackErr != nil {
 		panic(fmt.Sprintf("greeter: the default lys-shell palette: %v", fallbackErr))
 	}

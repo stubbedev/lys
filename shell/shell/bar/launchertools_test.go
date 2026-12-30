@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/colorformat"
-	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestTheLauncherMeasuresColorsAgainstThePalettesBackground(t *testing.T) {
-	bg := themeBackground(&barStyle{palette: &styling.Palette{Bg: render.RGB(0x1e, 0x1e, 0x2e)}})
+	bg := themeBackground(&barStyle{palette: &colors.Palette{Bg: render.RGB(0x1e, 0x1e, 0x2e)}})
 	if bg == nil {
 		t.Fatal("a style offers no background")
 	}

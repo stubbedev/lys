@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
@@ -177,7 +177,7 @@ func TestCwsPaintsTheConfiguredColors(t *testing.T) {
 	ctx := styledContext(t, cfg)
 	ctx.Connector = "DP-1"
 	palette := ctx.Theme.RenderPalette()
-	resolve := func(cv config.ColorValue) render.Color { c, _ := styling.ResolveColor(cv, palette); return c }
+	resolve := func(cv config.ColorValue) render.Color { c, _ := colors.Resolve(cv, palette); return c }
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	wcfg.HideTrailingEmpty = false
 	wcfg.EmptyColor = config.TokenYellow.Color()
@@ -218,7 +218,7 @@ func TestCwsUnderlinesTheActiveWorkspace(t *testing.T) {
 	active.Active = true
 	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: wcfg}, newFakeCws([]barview.Workspace{active}, nil))
 	bar, size := cwsBar(t, ctx, m)
-	accent, _ := styling.ResolveColor(wcfg.ActiveColor, palette)
+	accent, _ := colors.Resolve(wcfg.ActiveColor, palette)
 	widget.SizeWithin(bar, availSize(size.W, size.H))
 	bar.Arrange(render.Rect{W: size.W, H: size.H})
 	data := make([]byte, render.Stride(size.W)*size.H)
@@ -301,7 +301,7 @@ func TestCwsSegmentsCenterInASideBar(t *testing.T) {
 	if d := (seg.X + seg.W/2) - (box.X + box.W/2); d < -1 || d > 1 || seg.W != seg.H {
 		t.Errorf("segment %v in the row %v: want a circle centered across the row", seg, box)
 	}
-	occupied, _ := styling.ResolveColor(wcfg.OccupiedColor, palette)
+	occupied, _ := colors.Resolve(wcfg.OccupiedColor, palette)
 	left, right := seg.X+seg.W, seg.X
 	for y := seg.Y; y < seg.Y+seg.H; y++ {
 		for x := seg.X; x < seg.X+seg.W; x++ {
@@ -407,7 +407,7 @@ func TestCwsUrgentPulseFadesTheSegment(t *testing.T) {
 	urgent := occupiedWS(1, 1, "DP-1")
 	urgent.Urgent = true
 	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: wcfg}, newFakeCws([]barview.Workspace{urgent}, nil))
-	occupied, _ := styling.ResolveColor(wcfg.OccupiedColor, palette)
+	occupied, _ := colors.Resolve(wcfg.OccupiedColor, palette)
 	bar, size := cwsBar(t, ctx, m)
 	if has, _ := paintCwsBar(m, bar, size); has(0, occupied) {
 		t.Error("pulse on: the label paints at full strength")
@@ -515,7 +515,7 @@ func TestCwsSwitchMovesTheLabelColors(t *testing.T) {
 	ctx := styledContext(t, cfg)
 	ctx.Connector = "DP-1"
 	palette := ctx.Theme.RenderPalette()
-	resolve := func(cv config.ColorValue) render.Color { c, _ := styling.ResolveColor(cv, palette); return c }
+	resolve := func(cv config.ColorValue) render.Color { c, _ := colors.Resolve(cv, palette); return c }
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	one, two := occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")
 	one.Active = true

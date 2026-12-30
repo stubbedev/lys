@@ -1,6 +1,7 @@
 package styling
 
 import (
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -38,14 +39,14 @@ func HighContrastPalette(lightness tokens.Lightness) config.Palette {
 // configured palette and an unparsable palette the compiled Default;
 // either failure is returned for the caller to log, and the palette is
 // always usable.
-func ShellPalette(s config.StylingConfig) (config.Palette, *Palette, error) {
+func ShellPalette(s config.StylingConfig) (config.Palette, *colors.Palette, error) {
 	hex, resolveErr := ResolvePalette(s.ActivePalette(), s)
 	if s.HighContrast {
 		hex = HighContrastPalette(s.Appearance.Resolve(lightnessOf(hex.Bg)))
 	}
-	p, err := PaletteFromHex(hex)
+	p, err := colors.PaletteFromHex(hex)
 	if err != nil {
-		return hex, Default(), err
+		return hex, colors.Default(), err
 	}
 	p.HighContrast = s.HighContrast
 	return hex, p, resolveErr

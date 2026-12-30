@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -27,7 +28,7 @@ func codeOn(t *testing.T, cfg *config.Config, text, name string, w, h int) (*wid
 	return root, c
 }
 
-func paletteOf(t *testing.T, cfg *config.Config) *styling.Palette {
+func paletteOf(t *testing.T, cfg *config.Config) *colors.Palette {
 	t.Helper()
 	p, err := styling.ConfigPalette(cfg.Styling)
 	if err != nil {

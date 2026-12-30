@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/ui/app"
@@ -123,7 +123,7 @@ func TestDropdownToggleChoosesTheConnector(t *testing.T) {
 func TestDashboardModuleRegistersItsButton(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
-	full := computeStyle(cfg, styling.Default())
+	full := computeStyle(cfg, colors.Default())
 	ctx.Connector = "DP-1"
 	ctx.Dropdowns = newDropdownRegistry(nil, ctx, &full)
 	row := widget.NewBox(widget.Row, 0, 0)
@@ -151,7 +151,7 @@ func TestDashboardModuleRegistersItsButton(t *testing.T) {
 func TestABarsAnchorsGoWithIt(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
-	full := computeStyle(cfg, styling.Default())
+	full := computeStyle(cfg, colors.Default())
 	r := newDropdownRegistry(nil, ctx, &full)
 	r.setAnchor(config.ModuleNetwork, "DP-1", widget.NewBox(widget.Row, 0, 0))
 	r.setAnchor(config.ModuleNetwork, "DP-2", widget.NewBox(widget.Row, 0, 0))

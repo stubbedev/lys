@@ -6,12 +6,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/desktop/styling"
 )
 
 func TestBluetoothLabel(t *testing.T) {
@@ -49,7 +49,7 @@ func btState(connected ...string) bluetooth.State {
 // not.
 func TestBluetoothModuleLabel(t *testing.T) {
 	cfg := config.Defaults()
-	style := computeStyle(cfg, styling.Default()).forModules()
+	style := computeStyle(cfg, colors.Default()).forModules()
 	source := newFakeBluetooth(btState("Headset"))
 	m := &bluetoothModule{
 		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
@@ -79,7 +79,7 @@ func TestBluetoothModuleLabel(t *testing.T) {
 // widget shows at each.
 func bluetoothIconNames(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	source := newFakeBluetooth(btState("Headset"))
 	m := &bluetoothModule{ctx: headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), source: source}
 	m.icon = barview.Icon(cfg.Bluetooth.Icon())

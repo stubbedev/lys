@@ -6,7 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -30,7 +30,7 @@ func TestTheThemePagePreviewsTheDraftsPalette(t *testing.T) {
 		t.Errorf("the default palette previews %v, want %v", got, want)
 	}
 	set(t, k, p, "styling.palette.primary", "#ff0000")
-	red, _ := styling.ParseHex("#ff0000")
+	red, _ := render.ParseHex("#ff0000")
 	if got := previewedDesktop(t, p).colors[slices.Index(config.PaletteKeys[:], "primary")]; got != red {
 		t.Errorf("primary #ff0000 previews %#08x", got)
 	}

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -711,7 +712,7 @@ func (m *systrayModule) updateIcon(e *trayEntry, look trayLook) {
 	}
 	var tint render.Color
 	if o, ok := cfg.Override(e.item.ID, e.item.Title); ok && o.Color != nil && !look.attention {
-		tint, _ = styling.ResolveColor(*o.Color, m.ctx.Style.palette)
+		tint, _ = colors.Resolve(*o.Color, m.ctx.Style.palette)
 	}
 	e.icon.SetTint(tint)
 }

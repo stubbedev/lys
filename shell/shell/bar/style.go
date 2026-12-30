@@ -1,9 +1,9 @@
 package bar
 
 import (
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -14,7 +14,7 @@ import (
 // buttons, tray items, task entries and dock entries included; nothing
 // here re-derives its cascade.
 type barStyle struct {
-	palette *styling.Palette
+	palette *colors.Palette
 
 	// fg is the default ink. Bar modules get a copy with fg zero (unset,
 	// so the stylesheet's --bar-btn-label-color applies).
@@ -32,8 +32,8 @@ func (s barStyle) forModules() barStyle {
 // computeStyle resolves the Go-painted surfaces' parameters: sizes in
 // pixels (rem base times bar scale, pixels literal) and colors through
 // the token table.
-func computeStyle(cfg *config.Config, palette *styling.Palette) barStyle {
-	fg, _ := styling.ResolveColor(config.TokenFgDefault.Color(), palette)
+func computeStyle(cfg *config.Config, palette *colors.Palette) barStyle {
+	fg, _ := colors.Resolve(config.TokenFgDefault.Color(), palette)
 	return barStyle{
 		palette: palette,
 		fg:      fg,

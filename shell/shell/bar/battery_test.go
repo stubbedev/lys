@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/upower"
@@ -180,7 +180,7 @@ func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 	cfg.Bar.Layout = []config.BarLayout{{Monitor: "*"}}
 
 	source := newFakeBattery(powersupply.Device{Percentage: 75, State: powersupply.StateDischarging, IsPresent: true})
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source})
 	// App is required by the module; Invoke is what the subscription
 	// pumps through. Build with a nil App is refused, so run the module
@@ -230,7 +230,7 @@ func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 func batteryIconNames(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
 	source := newFakeBattery(powersupply.Device{Percentage: 75, State: powersupply.StateDischarging, IsPresent: true})
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source})
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
@@ -275,7 +275,7 @@ func TestBatteryStateIcon(t *testing.T) {
 func TestBatteryAbsentBatteryShowsNA(t *testing.T) {
 	cfg := config.Defaults()
 	source := newFakeBattery(powersupply.Device{})
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	m := &battery{ctx: headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source}), source: source}
 	m.btn = newBarButton(m.ctx, m.icon, "")
 	if err := readAndApply(m.source.Read, m.apply); err != nil {
@@ -350,7 +350,7 @@ func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
 	fake.Add(t, upowertest.LinePowerPath, upowertest.LinePower(true))
 
 	source := batterysource.New(bus.Conn(t))
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source})
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
@@ -372,7 +372,7 @@ func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
 func TestABusWithoutUPowerShowsAnUnavailableBattery(t *testing.T) {
 	cfg := config.Defaults()
 	source := batterysource.New(dbustest.Start(t).Conn(t))
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source})
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())

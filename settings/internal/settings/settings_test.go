@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fakeclock"
@@ -1013,7 +1014,7 @@ func TestColorEditorWritesThePickersPick(t *testing.T) {
 		t.Fatalf("the picker offers %d swatches, want the %d presets", len(swatches), len(widget.DefaultSwatches()))
 	}
 	click(host.opened[0], swatches[4].(*widget.Button))
-	if want := styling.HexRGBA(widget.DefaultSwatches()[4]); k.store.value("login.background-color") != want || host.closed != 1 {
+	if want := render.FormatHex(widget.DefaultSwatches()[4]); k.store.value("login.background-color") != want || host.closed != 1 {
 		t.Errorf("a swatch pick wrote %v (closed %d), want %s and the picker closed", k.store.value("login.background-color"), host.closed, want)
 	}
 	click(root, &c.root)
@@ -2551,7 +2552,7 @@ func TestColorEditorShowsItsColor(t *testing.T) {
 	slot := widget.NewBox(widget.Row, 0, 0)
 	slot.Append(c.widget(), false)
 	cfg := config.Defaults()
-	slot.AttachStylesheet(widget.NewStylesheet(styling.BundleCSS(cfg, cfg.Styling.ActivePalette(), styling.Default()), 200))
+	slot.AttachStylesheet(widget.NewStylesheet(styling.BundleCSS(cfg, cfg.Styling.ActivePalette(), colors.Default()), 200))
 	sz := widget.SizeWithin(slot, widget.Size{W: 200, H: 100})
 	slot.Arrange(render.Rect{W: sz.W, H: sz.H})
 	b := c.root.Bounds()

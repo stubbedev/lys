@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -112,17 +113,17 @@ func TestFormatF32IsShortestPlainDecimal(t *testing.T) {
 }
 
 func TestPaletteFromHex(t *testing.T) {
-	p, err := PaletteFromHex(config.Palette{
+	p, err := colors.PaletteFromHex(config.Palette{
 		Bg: "#11111b", Surface: "#181825", Elevated: "#1e1e2e", Fg: "#cdd6f4", FgMuted: "#bac2de",
 		Primary: "#b4befe", Red: "#f38ba8", Yellow: "#f9e2af", Green: "#a6e3a1", Blue: "#74c7ec",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *p != *Default() {
+	if *p != *colors.Default() {
 		t.Errorf("catppuccin-mocha hex = %+v, want the Default palette", p)
 	}
-	short, err := PaletteFromHex(config.Palette{
+	short, err := colors.PaletteFromHex(config.Palette{
 		Bg: "#abc", Surface: "#abcd", Elevated: "#000", Fg: "#fff", FgMuted: "#fff",
 		Primary: "#fff", Red: "#fff", Yellow: "#fff", Green: "#fff", Blue: "#fff",
 	})
@@ -140,7 +141,7 @@ func TestPaletteFromHex(t *testing.T) {
 			Bg: "#000", Surface: "#000", Elevated: "#000", Fg: "#000", FgMuted: "#000",
 			Primary: "#000", Red: "#000", Yellow: "#000", Green: "#000", Blue: bad,
 		}
-		if _, err := PaletteFromHex(p); err == nil || !strings.Contains(err.Error(), "blue") {
+		if _, err := colors.PaletteFromHex(p); err == nil || !strings.Contains(err.Error(), "blue") {
 			t.Errorf("blue %q: err = %v, want an error naming the slot", bad, err)
 		}
 	}
@@ -149,7 +150,7 @@ func TestPaletteFromHex(t *testing.T) {
 func TestConfigPalette(t *testing.T) {
 	t.Setenv(xdg.CacheHomeEnv, t.TempDir())
 	s := config.DefaultsStyling()
-	configured, err := PaletteFromHex(s.ActivePalette())
+	configured, err := colors.PaletteFromHex(s.ActivePalette())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ func TestConfigPalette(t *testing.T) {
 // TokensCSS declares every config token as Palette.Token resolves it,
 // translucent ones with their alpha, and nothing else.
 func TestTokensCSSIsTheTokenTable(t *testing.T) {
-	p := Default()
+	p := colors.Default()
 	css := TokensCSS(p)
 	for _, tok := range config.CssTokens() {
 		c, _ := p.Token(tok)
@@ -192,7 +193,7 @@ func TestTokensCSSIsTheTokenTable(t *testing.T) {
 // drift.
 func TestBundleTokensPaintTheTokenColor(t *testing.T) {
 	cfg := config.Defaults()
-	p := Default()
+	p := colors.Default()
 	px := paintProbe(t, BundleCSS(cfg, cfg.Styling.ActivePalette(), p), "var(--bg-overlay)")
 	got := render.RGB(px[0], px[1], px[2])
 	if want, _ := p.Token(config.TokenBgOverlay); got != want {
@@ -207,9 +208,9 @@ func TestNotificationCSSTintsTheCardColor(t *testing.T) {
 	palette := cfg.Styling.ActivePalette()
 	paint := func(opacity config.Percentage) [4]byte {
 		cfg.Notification.PopupOpacity = opacity
-		return paintProbe(t, BundleCSS(cfg, palette, Default()), "var(--notification-popup-surface)")
+		return paintProbe(t, BundleCSS(cfg, palette, colors.Default()), "var(--notification-popup-surface)")
 	}
-	elevated, err := PaletteFromHex(palette)
+	elevated, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}

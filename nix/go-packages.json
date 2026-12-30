@@ -2121,8 +2121,9 @@
   "calendar/internal/adopt": {
     "imports": [
       "calendar/calendarapi",
+      "desktop/colors",
       "desktop/config",
-      "desktop/styling",
+      "lib/render",
       "lib/xdg"
     ],
     "external": [
@@ -5657,6 +5658,22 @@
       "testing"
     ]
   },
+  "desktop/colors": {
+    "imports": [
+      "desktop/config",
+      "lib/render"
+    ],
+    "external": [
+      "fmt",
+      "math"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "desktop/config": {
     "imports": [
       "desktop/boundcommand",
@@ -8363,6 +8380,7 @@
   },
   "desktop/shell/apptheme": {
     "imports": [
+      "desktop/colors",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/icons",
@@ -8724,6 +8742,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/colors",
       "desktop/i18n/i18ntest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
@@ -9175,6 +9194,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/colors",
       "desktop/fakeclock",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
@@ -9320,6 +9340,7 @@
   },
   "desktop/styling": {
     "imports": [
+      "desktop/colors",
       "desktop/config",
       "desktop/service/wallpaper/extract",
       "desktop/tokens",
@@ -17880,6 +17901,7 @@
   },
   "login/internal/greeter": {
     "imports": [
+      "desktop/colors",
       "desktop/config",
       "desktop/geo",
       "desktop/i18n/greeterlocale",
@@ -22157,6 +22179,7 @@
       "calendar/calendarapi",
       "contacts/contactsapi",
       "desktop/boundcommand",
+      "desktop/colors",
       "desktop/config",
       "desktop/daytime",
       "desktop/desktopentry",
@@ -23259,6 +23282,7 @@
   },
   "shell/portal": {
     "imports": [
+      "desktop/colors",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/drmconn",
@@ -26108,6 +26132,7 @@
       "ctl/op",
       "ctl/ops",
       "desktop/colorformat",
+      "desktop/colors",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
@@ -26835,6 +26860,7 @@
       "calendar/quickadd",
       "calendar/wording",
       "contacts/contactstest",
+      "desktop/colors",
       "desktop/desktopentry",
       "desktop/icons",
       "desktop/mime/mimetest",
@@ -27952,6 +27978,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/colors",
       "desktop/config",
       "desktop/shell/widgets",
       "desktop/styling",

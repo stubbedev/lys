@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	analyzer "github.com/stubbedev/lys/shell/cava"
 	"github.com/stubbedev/lys/ui/widget"
@@ -266,7 +266,7 @@ func (m *cavaModule) button() *barButton { return m.btn }
 
 // resolveModuleColor resolves a module color value against the palette.
 func resolveModuleColor(ctx ModuleContext, cv config.ColorValue) render.Color {
-	color, ok := styling.ResolveColor(cv, ctx.Style.palette)
+	color, ok := colors.Resolve(cv, ctx.Style.palette)
 	if !ok {
 		return render.Color(0)
 	}

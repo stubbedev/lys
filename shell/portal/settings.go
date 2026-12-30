@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -324,7 +325,7 @@ func resolvedPalette(s config.StylingConfig) config.Palette {
 	if err != nil {
 		log.Printf("settings: %v", err)
 	}
-	if _, err := styling.PaletteFromHex(p); err != nil {
+	if _, err := colors.PaletteFromHex(p); err != nil {
 		log.Printf("settings: %v", err)
 		return configured
 	}

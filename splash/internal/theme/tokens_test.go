@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/splashframe"
@@ -16,7 +17,7 @@ import (
 
 func TestTheSplashDrawsWithTheGreetersTokens(t *testing.T) {
 	t.Parallel()
-	greeter, err := styling.PaletteFromHex(config.Defaults().Styling.ActivePalette())
+	greeter, err := colors.PaletteFromHex(config.Defaults().Styling.ActivePalette())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,11 +46,11 @@ func TestTheSplashDrawsWithTheGreetersTokens(t *testing.T) {
 		t.Errorf("the splash's background is %#08x, want black for the firmware's logo", uint32(d.Background))
 	}
 	r := renderer(t, d, nil)
-	fill := styling.ColorMix(greeter.Fg, d.Background, int(tokens.FieldFill))
+	fill := colors.Mix(greeter.Fg, d.Background, int(tokens.FieldFill))
 	if got := r.fieldFill(); got != fill {
 		t.Errorf("the splash's field is %#08x, the greeter's over black %#08x", uint32(got), uint32(fill))
 	}
-	if got, want := r.fieldBorder(), styling.ColorMix(greeter.Fg, fill, int(tokens.FieldBorder)); got != want {
+	if got, want := r.fieldBorder(), colors.Mix(greeter.Fg, fill, int(tokens.FieldBorder)); got != want {
 		t.Errorf("the splash's field ring is %#08x, the greeter's over black %#08x", uint32(got), uint32(want))
 	}
 	for _, scale := range []int{1, 2} {

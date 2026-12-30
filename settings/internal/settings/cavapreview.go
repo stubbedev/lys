@@ -3,10 +3,10 @@ package settings
 import (
 	"fmt"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -36,9 +36,9 @@ func drawCavaOnScreen(k *kit, cfg *config.Config, _ render.Font) widget.Widget {
 // cavaSampleSpectrum is the visualizer cfg draws, painted in its color
 // from p, holding the sample levels; in the peaks style the bars have
 // just fallen, so their caps show.
-func cavaSampleSpectrum(cfg *config.Config, p styling.Palette) (*cavaview.Spectrum, error) {
+func cavaSampleSpectrum(cfg *config.Config, p colors.Palette) (*cavaview.Spectrum, error) {
 	bars, _ := cavaview.Bars(cfg.Cava)
-	color, ok := styling.ResolveColor(cfg.Cava.Color, &p)
+	color, ok := colors.Resolve(cfg.Cava.Color, &p)
 	if !ok {
 		return nil, fmt.Errorf("the visualizer's color %s does not resolve", cfg.Cava.Color.ToCSS())
 	}

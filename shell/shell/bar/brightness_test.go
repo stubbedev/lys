@@ -10,13 +10,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/brightness"
 )
@@ -40,7 +40,7 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 		brightness.Device{Brightness: 4000, Max: 10000},
 		brightness.Device{Brightness: 6000, Max: 10000},
 	)
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	m := &brightnessModule{
 		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
 		source: source,
@@ -71,7 +71,7 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 func TestBrightnessNoDevicesShowsDashes(t *testing.T) {
 	cfg := config.Defaults()
 	source := backlighttest.NewSource()
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	m := &brightnessModule{
 		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
 		source: source,

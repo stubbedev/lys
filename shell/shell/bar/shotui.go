@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/layers"
@@ -222,7 +223,7 @@ func markupPalette(s config.StylingConfig) []render.Color {
 	p, err := styling.ConfigPalette(s)
 	if err != nil {
 		log.Printf("screenshot: markup palette: %v", err)
-		p = styling.Default()
+		p = colors.Default()
 	}
 	return []render.Color{p.Red, p.Yellow, p.Green, p.Blue, p.Primary, p.Fg, p.Bg}
 }

@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/service/network"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -41,7 +41,7 @@ func (f *fakeNetworkSource) Subscribe(context.Context) (<-chan struct{}, func() 
 
 func newTestNetworkModule(t *testing.T, cfg *config.Config, snap network.Snapshot) *networkModule {
 	t.Helper()
-	style := computeStyle(cfg, styling.Default()).forModules()
+	style := computeStyle(cfg, colors.Default()).forModules()
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style})
 	return newNetworkModule(ctx, &fakeNetworkSource{snap: snap, ticks: make(chan struct{}, 2)})
 }

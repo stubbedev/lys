@@ -13,8 +13,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -88,11 +89,11 @@ func hexOf(value any) string {
 	if err != nil || color.IsAuto() || color.Kind == config.ColorTransparent {
 		return ""
 	}
-	rgba, ok := styling.ResolveColor(color, styling.Default())
+	rgba, ok := colors.Resolve(color, colors.Default())
 	if !ok {
 		return ""
 	}
-	return styling.HexRGBA(rgba)
+	return render.FormatHex(rgba)
 }
 
 // Folders adds the calendars that the shell's configuration still names, those

@@ -7,10 +7,10 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -65,7 +65,7 @@ type dropdownRegistry struct {
 
 type dropdownLook struct {
 	style   barStyle
-	palette styling.Palette
+	palette colors.Palette
 }
 
 func lookOf(style *barStyle) dropdownLook {

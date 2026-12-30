@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -281,9 +282,9 @@ func TestHighContrastReachesTheWidgetThemeAndTheBundle(t *testing.T) {
 	}
 }
 
-func mustHighContrast(t *testing.T) *styling.Palette {
+func mustHighContrast(t *testing.T) *colors.Palette {
 	t.Helper()
-	p, err := styling.PaletteFromHex(styling.HighContrastPalette(tokens.Dark))
+	p, err := colors.PaletteFromHex(styling.HighContrastPalette(tokens.Dark))
 	if err != nil {
 		t.Fatal(err)
 	}

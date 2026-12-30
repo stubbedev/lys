@@ -3,6 +3,7 @@ package styling
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,7 +27,7 @@ func cardInk(t *testing.T, sheet *widget.Stylesheet, classes ...string) render.I
 // one.
 func TestQuickLooksWindowCastsNoShadowOfItsOwn(t *testing.T) {
 	cfg := config.Defaults()
-	sheet := widget.NewStylesheet(BundleCSS(cfg, cfg.Styling.ActivePalette(), Default()), 200)
+	sheet := widget.NewStylesheet(BundleCSS(cfg, cfg.Styling.ActivePalette(), colors.Default()), 200)
 	if menu := cardInk(t, sheet, "power-menu-surface"); menu.Bottom == 0 {
 		t.Fatal("the power menu casts no shadow")
 	}

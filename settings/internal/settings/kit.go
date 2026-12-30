@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -217,7 +218,7 @@ func asyncAlways[T any](k *kit, work func() T, done func(T)) {
 // palette is the render palette the stored styling resolves to, the
 // colors the token swatches show; a provider that fails is logged and
 // leaves the configured palette.
-func (k *kit) palette() styling.Palette {
+func (k *kit) palette() colors.Palette {
 	p, err := styling.ConfigPalette(k.store.svc.Config().Styling)
 	if err != nil {
 		log.Printf("settings: palette: %v", err)

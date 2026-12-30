@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -1040,7 +1041,7 @@ func TestMessageLineKeepsItsPadding(t *testing.T) {
 	h.loop.pump()
 	v := h.s.cur.views
 	cfg := config.Defaults()
-	v.root.AttachStylesheet(widget.NewStylesheet(styling.BundleCSS(cfg, cfg.Styling.ActivePalette(), styling.Default()), 200))
+	v.root.AttachStylesheet(widget.NewStylesheet(styling.BundleCSS(cfg, cfg.Styling.ActivePalette(), colors.Default()), 200))
 	layout(v.root, 600, 400)
 	bare := widget.NewRichLabel(widget.TextFace{Font: h.s.d.Font, Px: launcherview.FontPx()}, v.Message.Markup(), 0)
 	natural := widget.SizeWithinAsChild(bare, widget.Size{W: 600, H: 400})

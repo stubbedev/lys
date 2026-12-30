@@ -7,8 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -115,7 +115,7 @@ func wmColorEditor(k *kit, s slot[string], unsettable bool) *swatchPicker {
 
 // shellColorNames are lys-shell's colour keywords, auto and transparent,
 // and its palette tokens under their groups, each in p's colour.
-func shellColorNames(p styling.Palette) (keywords, named []swatchName) {
+func shellColorNames(p colors.Palette) (keywords, named []swatchName) {
 	t := locale.T()
 	keywords = []swatchName{
 		{value: config.ColorAutoName, label: t.Get("settings-color-auto")},
@@ -190,7 +190,7 @@ func (c *swatchPicker) rows(stored string) []swatchName {
 		out = append(out, swatchName{value: stored, label: stored})
 	}
 	custom := swatchName{value: colorCustom, label: locale.T().Get("settings-color-custom")}
-	if col, ok := styling.ParseHex(stored); ok {
+	if col, ok := render.ParseHex(stored); ok {
 		custom.color, custom.swatch = col, true
 	}
 	out = append(out, custom)

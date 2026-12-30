@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -258,7 +258,7 @@ func testBitwardenHost(v bwVault, cfg *config.Config, copies *[]copied) *bitward
 func bitwardenTestView(t *testing.T, v *fakeVault, cfg *config.Config) (*bitwardenView, *[]copied) {
 	t.Helper()
 	copies := &[]copied{}
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, copies)})
 	view := openView(t, ctx, bitwardenDropdown).(*bitwardenView)
 	doOnLoopOf(ctx, func() {
@@ -316,7 +316,7 @@ func TestBitwardenLabel(t *testing.T) {
 func TestBitwardenModuleIcon(t *testing.T) {
 	cfg := config.Defaults()
 	v := &fakeVault{status: vault.Status{State: vault.StateLocked}}
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, &[]copied{})})
 	t.Cleanup(ctx.gen.retire)
 	mod, err := newBitwarden(ctx)
@@ -649,7 +649,7 @@ func TestBitwardenInitialFocus(t *testing.T) {
 	if got := open.dropdownFocus(); got != widget.Widget(open.search) {
 		t.Errorf("open focuses %T", got)
 	}
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	broken := openView(t, headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), bitwardenDropdown).(*bitwardenView)
 	if got := broken.dropdownFocus(); got != nil {
 		t.Errorf("no vault focuses %T", got)

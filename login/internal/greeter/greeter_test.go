@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -253,7 +253,7 @@ func TestStylesheetInstallsTheWidgetTheme(t *testing.T) {
 	t.Cleanup(func() { widget.SetTheme(nil) })
 	cfg := config.Defaults()
 	Stylesheet(cfg)
-	p, err := styling.PaletteFromHex(cfg.Styling.ActivePalette())
+	p, err := colors.PaletteFromHex(cfg.Styling.ActivePalette())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,14 +268,14 @@ func TestStylesheetOnAMalformedPaletteLogsItAndShowsTheTokenDefault(t *testing.T
 	cfg := config.Defaults()
 	cfg.Styling.Palette.Bg = config.HexColor{}
 	Stylesheet(cfg)
-	want, err := styling.PaletteFromHex(tokens.LysShell())
+	want, err := colors.PaletteFromHex(tokens.LysShell())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := widget.Current(); got.Bg != want.Bg || got.Accent != want.Primary {
 		t.Errorf("theme bg %v accent %v, want the token default's %v %v", got.Bg, got.Accent, want.Bg, want.Primary)
 	}
-	if mocha := styling.Default(); widget.Current().Accent == mocha.Primary {
+	if mocha := colors.Default(); widget.Current().Accent == mocha.Primary {
 		t.Error("the greeter fell back to catppuccin-mocha")
 	}
 	if !strings.Contains(logs.String(), "palette bg") {
@@ -300,7 +300,7 @@ func TestResolvePalette(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "palette red") || !strings.Contains(err.Error(), `got "red"`) {
 		t.Fatalf("a malformed palette: err %v, want one naming the red slot and its value", err)
 	}
-	want, werr := styling.PaletteFromHex(tokens.LysShell())
+	want, werr := colors.PaletteFromHex(tokens.LysShell())
 	if werr != nil {
 		t.Fatal(werr)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
@@ -195,7 +196,7 @@ func TestCwsIndicatorPaintsTheCircleInTheActiveColor(t *testing.T) {
 	ctx := cwsDropContext(t, config.LocationTop, 1)
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	palette := ctx.Theme.RenderPalette()
-	accent, _ := styling.ResolveColor(wcfg.ActiveColor, palette)
+	accent, _ := colors.Resolve(wcfg.ActiveColor, palette)
 	m, _, bar, size := cwsDropModule(t, ctx, wcfg, threeWorkspaces(1))
 	data := paintCwsPixels(bar, size)
 	seg := m.strip.Segments().Segment(1).Bounds()
@@ -261,7 +262,7 @@ func TestCwsSwitchStartsTheIndicatorTravelling(t *testing.T) {
 func TestCwsNoIndicatorWhenNothingIsActive(t *testing.T) {
 	ctx := cwsDropContext(t, config.LocationTop, 1)
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
-	accent, _ := styling.ResolveColor(wcfg.ActiveColor, ctx.Theme.RenderPalette())
+	accent, _ := colors.Resolve(wcfg.ActiveColor, ctx.Theme.RenderPalette())
 	m, f, bar, size := cwsDropModule(t, ctx, wcfg, []barview.Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")})
 	assertNone := func(when string) {
 		t.Helper()
@@ -365,7 +366,7 @@ func TestCwsWorkspaceMapTintsTheIndicator(t *testing.T) {
 	if err := readAndApply(m.read, m.apply); err != nil {
 		t.Fatal(err)
 	}
-	accent, _ := styling.ResolveColor(wcfg.ActiveColor, ctx.Theme.RenderPalette())
+	accent, _ := colors.Resolve(wcfg.ActiveColor, ctx.Theme.RenderPalette())
 	data = paintCwsPixels(bar, size)
 	seg = m.strip.Segments().Segment(1).Bounds()
 	if got := pixelAt(data, size.W, seg.X+2, seg.Y+seg.H/2); got != accent {
@@ -376,7 +377,7 @@ func TestCwsWorkspaceMapTintsTheIndicator(t *testing.T) {
 func TestCwsUrgentPulseFadesTheActiveIndicator(t *testing.T) {
 	ctx := cwsDropContext(t, config.LocationTop, 1)
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
-	accent, _ := styling.ResolveColor(wcfg.ActiveColor, ctx.Theme.RenderPalette())
+	accent, _ := colors.Resolve(wcfg.ActiveColor, ctx.Theme.RenderPalette())
 	ws := activeWS(1)
 	ws.Urgent = true
 	m, _, bar, size := cwsDropModule(t, ctx, wcfg, []barview.Workspace{ws})
@@ -416,7 +417,7 @@ func TestCwsUnderlineTravelsAsTheIndicator(t *testing.T) {
 			ctx := cwsDropContext(t, location, 1)
 			wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 			wcfg.ActiveIndicator = config.ActiveUnderline
-			accent, _ := styling.ResolveColor(wcfg.ActiveColor, ctx.Theme.RenderPalette())
+			accent, _ := colors.Resolve(wcfg.ActiveColor, ctx.Theme.RenderPalette())
 			m, f, bar, size := cwsDropModule(t, ctx, wcfg, threeWorkspaces(0))
 			clock := hostOnClock(t, ctx, bar)
 			mark := func(r render.Rect) (x, y int) {

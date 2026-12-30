@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/app"
@@ -354,7 +353,7 @@ func newHexColorEditor(k *kit, s slot[string]) *hexColorEditor {
 
 func (c *hexColorEditor) refresh() {
 	c.button.refresh()
-	c.hex.SetText(styling.HexRGBA(c.button.root.Color()))
+	c.hex.SetText(render.FormatHex(c.button.root.Color()))
 }
 
 // colorButton is the editor before it read its value: the color-value
@@ -362,7 +361,7 @@ func (c *hexColorEditor) refresh() {
 func colorButton(k *kit, s slot[string]) *colorEditor {
 	c := &colorEditor{slot: s}
 	c.root = rootColorButton{widget.NewColorButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), owned{c}}
-	c.root.OnColorSet = func(col render.Color) { c.slot.commit(c, styling.HexRGBA(col)) }
+	c.root.OnColorSet = func(col render.Color) { c.slot.commit(c, render.FormatHex(col)) }
 	return c
 }
 
@@ -370,7 +369,7 @@ func colorButton(k *kit, s slot[string]) *colorEditor {
 // button keeps what it showed.
 func (c *colorEditor) refresh() {
 	s := c.slot.shown()
-	col, ok := styling.ParseHex(s)
+	col, ok := render.ParseHex(s)
 	if !ok {
 		c.slot.unread(fmt.Errorf("%q is no hex color", s))
 		return

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -226,7 +227,7 @@ func TestThePromptSitsOnTheBackgroundWithNoCard(t *testing.T) {
 	p := newPrompt(Options{Font: treetest.Font(t), ShowClock: true}, func(string) {})
 	cfg := config.Defaults()
 	palette := cfg.Styling.ActivePalette()
-	theme, err := styling.PaletteFromHex(palette)
+	theme, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}

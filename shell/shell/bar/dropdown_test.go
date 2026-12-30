@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -129,7 +129,7 @@ func (fakeHost) HostSurface() *wl.Surface { return nil }
 func TestDropdownBuildersGetTheFullStyle(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	full := computeStyle(cfg, styling.Default())
+	full := computeStyle(cfg, colors.Default())
 	r := newDropdownRegistry(nil, ctx, &full)
 	if r.ctx.Style.fg == 0 || r.ctx.Style != &full {
 		t.Fatalf("builders see fg %08x, want the full style's %08x", uint32(r.ctx.Style.fg), uint32(full.fg))

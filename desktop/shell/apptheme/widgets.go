@@ -3,6 +3,7 @@ package apptheme
 import (
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
@@ -18,7 +19,7 @@ import (
 // lys-ui length, and the animation switch. What the palette does not
 // cover (chart series, shadows) comes from lys-ui's dark or light
 // theme, whichever the background is.
-func WidgetTheme(p *styling.Palette, cfg *config.Config) *widget.Theme {
+func WidgetTheme(p *colors.Palette, cfg *config.Config) *widget.Theme {
 	token := func(t config.CssToken) widget.Color {
 		c, _ := p.Token(t)
 		return c
@@ -71,7 +72,7 @@ var plainButtons sync.Once
 
 // InstallWidgetTheme installs WidgetTheme(p, cfg) and, the first time,
 // the shell's theme-level button rule.
-func InstallWidgetTheme(p *styling.Palette, cfg *config.Config) {
+func InstallWidgetTheme(p *colors.Palette, cfg *config.Config) {
 	installPreparedWidgetTheme(widget.PrepareTheme(WidgetTheme(p, cfg)))
 }
 

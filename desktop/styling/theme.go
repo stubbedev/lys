@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -106,39 +107,9 @@ func NotificationCSS(p config.Palette, n config.NotificationConfig, s config.Sty
 	return ":root {\n    --notification-popup-surface: " + hexToRGBA(p.Elevated, float32(s.SurfaceOpacity(n.PopupOpacity))/100) + ";\n}"
 }
 
-// PaletteFromHex converts a resolved hex palette to the render-color
-// Palette the Go painters consume. A provider can hand back any string,
-// so an unparsable color is an error naming the slot.
-func PaletteFromHex(p config.Palette) (*Palette, error) {
-	out := &Palette{}
-	for _, slot := range []struct {
-		name string
-		hex  string
-		dst  *render.Color
-	}{
-		{"bg", p.Bg, &out.Bg},
-		{"surface", p.Surface, &out.Surface},
-		{"elevated", p.Elevated, &out.Elevated},
-		{"fg", p.Fg, &out.Fg},
-		{"fg-muted", p.FgMuted, &out.FgMuted},
-		{"primary", p.Primary, &out.Primary},
-		{"red", p.Red, &out.Red},
-		{"yellow", p.Yellow, &out.Yellow},
-		{"green", p.Green, &out.Green},
-		{"blue", p.Blue, &out.Blue},
-	} {
-		if _, err := config.ParseHexColor(slot.hex); err != nil {
-			return nil, fmt.Errorf("styling: palette %s: %w", slot.name, err)
-		}
-		c, _ := render.ParseHex(slot.hex) // validated above
-		*slot.dst = c
-	}
-	return out, nil
-}
-
 // ConfigPalette is the render palette the styling config resolves to
 // (ShellPalette).
-func ConfigPalette(s config.StylingConfig) (*Palette, error) {
+func ConfigPalette(s config.StylingConfig) (*colors.Palette, error) {
 	_, p, err := ShellPalette(s)
 	return p, err
 }
@@ -147,7 +118,7 @@ func ConfigPalette(s config.StylingConfig) (*Palette, error) {
 // as the color Palette.Token resolves for p: the Go table is the one
 // definition the stylesheet, lys-ui's theme and the settings swatches
 // all read.
-func TokensCSS(p *Palette) string {
+func TokensCSS(p *colors.Palette) string {
 	var b strings.Builder
 	b.WriteString(":root {\n")
 	for _, tok := range config.CssTokens() {
@@ -174,6 +145,6 @@ func cssColor(c render.Color) string {
 // rules, the palette and config block for palette, the tokens resolved
 // from p, the same palette as render colors, the type scale, and the
 // spacing, radii and field.
-func BundleCSS(cfg *config.Config, palette config.Palette, p *Palette) string {
+func BundleCSS(cfg *config.Config, palette config.Palette, p *colors.Palette) string {
 	return StaticCSS() + "\n" + ThemeCSS(palette, cfg.General, cfg.Bar, cfg.Styling) + "\n" + NotificationCSS(palette, cfg.Notification, cfg.Styling) + "\n" + TokensCSS(p) + "\n" + TypeScaleCSS() + "\n" + MetricsCSS()
 }

@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -18,7 +19,7 @@ import (
 func TestADialogsTitleStandsAboveItsContent(t *testing.T) {
 	cfg := config.Defaults()
 	palette := cfg.Styling.ActivePalette()
-	p, err := PaletteFromHex(palette)
+	p, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}

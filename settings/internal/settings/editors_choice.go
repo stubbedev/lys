@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -839,7 +838,7 @@ func wmPalette(k *kit) map[string]render.Color {
 	own := slotAt[map[string]any](k.wm, palettePath).shown()
 	add := func(names map[string]any) {
 		for name, v := range names {
-			if c, ok := styling.ParseHex(valueText(v)); ok {
+			if c, ok := render.ParseHex(valueText(v)); ok {
 				out[name] = c
 			}
 		}
@@ -856,7 +855,7 @@ func wmPalette(k *kit) map[string]render.Color {
 // wmColorRGB is the colour a lys-wm colour value names: a hex, or a name
 // of the palette.
 func wmColorRGB(k *kit, value string) (render.Color, bool) {
-	if c, ok := styling.ParseHex(value); ok {
+	if c, ok := render.ParseHex(value); ok {
 		return c, true
 	}
 	c, ok := wmPalette(k)[value]

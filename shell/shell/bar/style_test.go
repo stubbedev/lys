@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -34,12 +35,12 @@ func testStyle(t *testing.T, mutate func(b *config.BarConfig)) barStyle {
 	if mutate != nil {
 		mutate(&cfg.Bar)
 	}
-	return computeStyle(cfg, styling.Default())
+	return computeStyle(cfg, colors.Default())
 }
 
 func TestComputeStyleDefaults(t *testing.T) {
 	s := testStyle(t, nil)
-	palette := styling.Default()
+	palette := colors.Default()
 	if s.fg != palette.Fg {
 		t.Errorf("fg = %#08x, want fg-default", s.fg)
 	}
@@ -69,7 +70,7 @@ func isolateConfigDir(t *testing.T) string {
 // goroutines have all returned before the next test runs.
 func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	t.Helper()
-	style := computeStyle(cfg, styling.Default()).forModules()
+	style := computeStyle(cfg, colors.Default()).forModules()
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -18,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -134,7 +134,7 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 	ctx.Notifications = notifytest.NewService(t)
 	ctx.Notifications.SetDND(false)
 	ctx.Pulse = &fakePulseSource{dev: pulse.Device{Description: "Speakers", Volume: pct(40)}, ticks: make(chan struct{}, 2)}
-	full := computeStyle(cfg, styling.Default())
+	full := computeStyle(cfg, colors.Default())
 	apptest.On(a, func() error {
 		root := widget.NewBox(widget.Row, 0, 0)
 		ctx.Theme.Attach(root)

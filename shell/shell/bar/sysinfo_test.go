@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
@@ -66,7 +66,7 @@ func TestStorageAutoSizesAreTheShellLocalesByteSize(t *testing.T) {
 func TestSysinfoThresholdColors(t *testing.T) {
 	cfg := config.Defaults()
 	cv := config.TokenStatusError.Color()
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	cfg.Thresholds.CPU = []config.ThresholdEntry{{Above: ptrF(90), LabelColor: &cv, IconColor: &cv}}
 	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style})
 	c := cfg.CPU

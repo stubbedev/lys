@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -211,7 +211,7 @@ func TestBitwardenGeneratorIconsAreBundled(t *testing.T) {
 
 func TestBitwardenGeneratorNeedsTheHost(t *testing.T) {
 	cfg := config.Defaults()
-	style := computeStyle(cfg, styling.Default())
+	style := computeStyle(cfg, colors.Default())
 	broken := openView(t, headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), bitwardenDropdown).(*bitwardenView)
 	if broken.genBtn.Visible() {
 		t.Error("the generator is offered without a vault host")

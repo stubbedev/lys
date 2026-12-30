@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/lazy"
@@ -80,13 +81,13 @@ func paintProbe(t *testing.T, bundle, value string) [4]byte {
 func TestFieldTokensPaintTheFieldMix(t *testing.T) {
 	cfg := config.Defaults()
 	palette := cfg.Styling.ActivePalette()
-	p, err := PaletteFromHex(palette)
+	p, err := colors.PaletteFromHex(palette)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bundle := BundleCSS(cfg, palette, p)
 	for name, pct := range map[string]tokens.Percent{"--field-fill": tokens.FieldFill, "--field-border": tokens.FieldBorder} {
-		want := ColorMix(p.Fg, 0, int(pct))
+		want := colors.Mix(p.Fg, 0, int(pct))
 		if got := paintProbe(t, bundle, "var("+name+")"); got != [4]byte{want.R(), want.G(), want.B(), uint8(uint32(want) >> 24)} {
 			t.Errorf("var(%s) paints %v, want the text color at %d%% %#08x", name, got, pct, uint32(want))
 		}

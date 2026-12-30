@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/desktop/colors"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -678,7 +679,7 @@ func (s *shellStart) mount() {
 	apptheme.ReportMissingIcons(cfg, config.StderrDiagnostics)
 	// rt is what the bars are built from; a config reload or a new
 	// palette re-derives it and rebuilds them.
-	rt := &barRuntime{theme: theme, palette: new(styling.Palette)}
+	rt := &barRuntime{theme: theme, palette: new(colors.Palette)}
 	if err := rt.derive(cfg); err != nil {
 		s.fail(err)
 		return
@@ -1190,7 +1191,7 @@ type barRuntime struct {
 	// palette is the one resolved palette every Go-painted surface
 	// (OSD, popups, lock, capture) holds; derive updates it in place,
 	// on the loop.
-	palette *styling.Palette
+	palette *colors.Palette
 	// style is the dropdowns'; moduleStyle is the modules', which
 	// leave their normal ink to the stylesheet (--bar-btn-label-color):
 	// a zero fg is "unset" to lys-ui, so only a module's deliberate state
