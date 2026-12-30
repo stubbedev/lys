@@ -1002,7 +1002,7 @@ func TestWhatASessionWroteIsItsOwn(t *testing.T) {
 
 func TestAnOlderStoreFindsEveryTitleAndMemoryStill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.db")
-	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations, `prefix = '1'`)})
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations, `, instance)`)})
 	check(t, err)
 	s := over(db)
 	session(t, s, "one", func(x *Session) { x.Title = "Größe messen" })

@@ -76,7 +76,7 @@ func migrations() []sqlitedb.Migration {
 		PRIMARY KEY (known, target, note)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX links_by_note ON links (note);
-	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, {Schema: textsearch.Reindex("words", "title", "body")}, {Schema: textsearch.KeepVocabulary("words")}}
+	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, textsearch.Reindex(textsearch.Texts{Table: "words", Columns: []string{"title", "body"}}), {Schema: textsearch.KeepVocabulary("words")}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says

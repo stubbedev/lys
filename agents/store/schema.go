@@ -215,6 +215,9 @@ var migrations = []sqlitedb.Migration{
 	`},
 	{Schema: `UPDATE sessions SET session = json_set(session, '$.approvals', 'never') WHERE session ->> '$.approvals' = 'all';`},
 	{Schema: `ALTER TABLE usage ADD COLUMN priced INTEGER NOT NULL DEFAULT 0;`},
-	{Schema: textsearch.Reindex("session_titles", "title") + textsearch.Reindex("memory_texts", "title", "content")},
+	textsearch.Reindex(
+		textsearch.Texts{Table: "session_titles", Columns: []string{"title"}},
+		textsearch.Texts{Table: "memory_texts", Columns: []string{"title", "content"}},
+	),
 	{Schema: textsearch.KeepVocabulary("session_titles")},
 }

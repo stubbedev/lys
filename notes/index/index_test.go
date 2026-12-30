@@ -307,7 +307,7 @@ func TestAnIndexOfAnotherDigestIsReadAnew(t *testing.T) {
 
 func TestAnOlderIndexFindsEveryNoteStill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "index.db")
-	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `prefix = '1'`)})
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `, instance)`)})
 	if err != nil {
 		t.Fatal(err)
 	}
