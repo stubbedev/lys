@@ -339,7 +339,7 @@ func TestAnAnswerIsReadAsItWasStreamed(t *testing.T) {
 	apply(set(1, agentsapi.Call{ID: "c", Tool: "read"}), grown(1, 0, `{"a":`))
 	apply(grown(1, 5, `1}`), set(0, agentsapi.Text{Text: "Größer"}))
 
-	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Input: 5, Output: 2, Cost: 9, Priced: 7}, Took: time.Second}
+	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Input: 5, Output: 2}, Cost: 9, Priced: 7, Took: time.Second}
 	m.Model, m.Sent = agentsapi.ModelRef{Provider: "p", Model: "m"}, &model.Sent{Origin: "o", Content: json.RawMessage(`[1]`)}
 	one.Cost, one.Updated = 9, start.Add(time.Hour)
 	check(t, s.Finish(t.Context(), one, m))
@@ -670,7 +670,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"prompts drop":          {promptsDropSQL, []any{"s1", list}, []string{"SEARCH prompts USING COVERING INDEX sqlite_autoindex_prompts_1 (session=? AND place=?)"}},
 		"seen set":              {seenSetSQL, []any{"s1", "f", "1"}, nil},
 		"seen":                  {seenSQL, []any{"s1", "f"}, []string{"SEARCH seen USING PRIMARY KEY (session=? AND path=?)"}},
-		"usage add":             {usageAddSQL, []any{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, nil},
+		"usage add":             {usageAddSQL, []any{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, nil},
 		"usage":                 {usageSQL, []any{1, 2, 10}, []string{"SEARCH usage USING INDEX usage_by_time (at>? AND at<?)"}},
 		"message add":           {messageAddSQL, []any{"s1", "answer", "", "", 1, nil, nil, nil, 0, 1}, nil},
 		"message finish":        {messageFinishSQL, []any{"{}", nil, 0, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},

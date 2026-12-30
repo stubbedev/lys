@@ -80,7 +80,7 @@ func filled() *fake {
 	return &fake{
 		all: []agentsapi.Session{
 			{ID: "abc", Workspace: "w1", Title: "Mend the build", Model: ref, Updated: changed},
-			{ID: "xyz", Workspace: "w2", Title: "A new page", Model: ref, Updated: changed, Spending: agentsapi.Spending{Input: 100}},
+			{ID: "xyz", Workspace: "w2", Title: "A new page", Model: ref, Updated: changed, Usage: agentsapi.Usage{Input: 100}},
 		},
 		said: []agentsapi.Message{
 			{ID: 1, Kind: agentsapi.KindPrompt, Created: changed, Parts: agentsapi.Parts{agentsapi.File{Name: "log.txt"}, agentsapi.Text{Text: "Why does it fail?"}}},
