@@ -40,6 +40,8 @@ ctl-man-synopsis = Sinopsis
 ctl-effect-read = No cambia nada.
 ctl-effect-write = Cambia lo que se puede volver a cambiar.
 ctl-effect-destructive = Lo que hace no se puede deshacer.
+ctl-effect-undoes = La orden que muestra lo deshace.
+ctl-effect-undoes-sometimes = Lo que hace no se puede deshacer, salvo que muestre la orden que lo deshace.
 ctl-effect-confirms = Puede preguntar antes; { $flag } responde que sí.
 ctl-content-help = Se muestra byte a byte. En JSON es texto, o datos en base64 cuando no es texto UTF-8.
 

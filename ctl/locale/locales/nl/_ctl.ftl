@@ -40,6 +40,8 @@ ctl-man-synopsis = Overzicht
 ctl-effect-read = Het verandert niets.
 ctl-effect-write = Het verandert wat terug te draaien is.
 ctl-effect-destructive = Wat het doet, kan niet ongedaan worden gemaakt.
+ctl-effect-undoes = De getoonde opdracht draait het terug.
+ctl-effect-undoes-sometimes = Wat het doet, kan niet ongedaan worden gemaakt, tenzij het de opdracht toont die het terugdraait.
 ctl-effect-confirms = Het kan eerst vragen; { $flag } antwoordt ja.
 ctl-content-help = Het wordt byte voor byte getoond. In JSON is het tekst, of base64-gegevens als het geen UTF-8-tekst is.
 

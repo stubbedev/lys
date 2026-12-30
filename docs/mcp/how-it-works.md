@@ -35,7 +35,7 @@ already holds is not looked at.
 `secret_get`, `vault_get`, `window_close`, `bluetooth_discoverable`, `bluetooth_trust`,
 `idle_on`, `idle_toggle` and `idle_duration`, which keep the session from locking, and
 `widget_toast`, which speaks in the name of the shell. A destructive tool, which loses or
-sends something for good, asks whether it is listed or not, and so does one whose
+sends something, asks whether it is listed or not, and so does one whose
 operation has a question of its own; `confirm: []` removes the confirmation of the
 others.
 A call that asks runs only after the user presses Allow on a shell dialog showing

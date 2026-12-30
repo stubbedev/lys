@@ -70,9 +70,13 @@ func (s *session) referencePage(noun op.Noun, operations []documented) []byte {
 // effect is what running o does to the desktop, in a sentence.
 func (s *session) effect(o op.Operation) string {
 	text := s.say(map[op.Effect]locale.Key{
-		op.Read:        "ctl-effect-read",
-		op.Write:       "ctl-effect-write",
-		op.Destructive: "ctl-effect-destructive",
+		op.Read:  "ctl-effect-read",
+		op.Write: "ctl-effect-write",
+		op.Destructive: map[op.Undoes]locale.Key{
+			op.Never:     "ctl-effect-destructive",
+			op.Sometimes: "ctl-effect-undoes-sometimes",
+			op.Always:    "ctl-effect-undoes",
+		}[o.Undoes()],
 	}[o.Effect])
 	if o.Confirms {
 		text += " " + s.say("ctl-effect-confirms", locale.Str("flag", markdown.Code(yesFlag)))

@@ -25,6 +25,42 @@ func TestTheReferenceOfAProgram(t *testing.T) {
 	}
 }
 
+type (
+	undone  struct{}
+	perhaps struct{}
+)
+
+func (undone) Undoes() op.Undoes  { return op.Always }
+func (perhaps) Undoes() op.Undoes { return op.Sometimes }
+
+func answering[R any](verb string, effect op.Effect) op.Operation {
+	return op.New(clitest.Service(0), op.Spec[int, op.None, R]{
+		Verb: verb, Summary: locale.Verbatim("Do " + verb), Effect: effect,
+		Run:  func(context.Context, int, op.None) (r R, err error) { return r, nil },
+		View: func(R) op.Document { return nil },
+	})
+}
+
+func TestTheReferenceSaysWhatCanBeUndone(t *testing.T) {
+	noun := op.Noun{Name: "deed", Summary: locale.Verbatim("Deeds"), Area: op.Apps, Declare: func() []op.Operation {
+		return []op.Operation{
+			answering[leaf]("lose", op.Destructive), answering[undone]("delete", op.Destructive),
+			answering[perhaps]("settle", op.Destructive), answering[undone]("change", op.Write),
+		}
+	}}
+	page := string(cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{noun}, Words: fruitWords()}, "/")["deed.md"])
+	for _, want := range []string{
+		"\nDo lose. What it does cannot be undone.\n",
+		"\nDo delete. The command it prints takes it back.\n",
+		"\nDo settle. What it does cannot be undone, unless it prints the command that takes it back.\n",
+		"\nDo change. It changes what can be changed back.\n",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q:\n%s", want, page)
+		}
+	}
+}
+
 type branch struct {
 	Leaves   map[string][]leaf `json:"leaves"`
 	Branches []branch          `json:"branches"`

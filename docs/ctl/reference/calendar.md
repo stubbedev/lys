@@ -85,7 +85,7 @@ With `--json` it prints an object:
 
 ## remove
 
-Remove a calendar. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+Remove a calendar. The command it prints takes it back. It may ask first, and `--yes` answers yes.
 
 ```sh
 lysctl calendar remove CALENDAR [OPTION]...
@@ -370,7 +370,7 @@ With `--json` it prints an object:
 
 ## answer
 
-Answer an invitation. What it does cannot be undone.
+Answer an invitation. The command it prints takes it back.
 
 ```sh
 lysctl calendar answer EVENT REPLY [OPTION]...
@@ -411,7 +411,7 @@ With `--json` it prints an object:
 
 ## delete
 
-Delete an event of the next 31 days. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+Delete an event of the next 31 days. The command it prints takes it back. It may ask first, and `--yes` answers yes.
 
 ```sh
 lysctl calendar delete EVENT [OPTION]...
@@ -459,7 +459,7 @@ With `--json` it prints an array of objects:
 
 ## settle
 
-Settle a change that did not go through. What it does cannot be undone.
+Settle a change that did not go through. What it does cannot be undone, unless it prints the command that takes it back.
 
 ```sh
 lysctl calendar settle PROBLEM HOW [OPTION]...

@@ -40,6 +40,8 @@ ctl-man-synopsis = Synopsis
 ctl-effect-read = Ne change rien.
 ctl-effect-write = Change ce qui peut être rétabli.
 ctl-effect-destructive = Ce qu’elle fait ne peut pas être annulé.
+ctl-effect-undoes = La commande affichée l’annule.
+ctl-effect-undoes-sometimes = Ce qu’elle fait ne peut pas être annulé, sauf si elle affiche la commande qui l’annule.
 ctl-effect-confirms = Elle peut demander d’abord ; { $flag } répond oui.
 ctl-content-help = Il est affiché octet par octet. En JSON, c’est du texte, ou des données base64 quand ce n’est pas du texte UTF-8.
 

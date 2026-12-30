@@ -61,7 +61,7 @@ contact-new-book = Het adresboek om aan toe te voegen, het gebruikelijke als er 
 
 ## delete
 contact-delete = Een contact verwijderen
-contact-delete-help = Alle kaarten van het contact worden verwijderd, ook op de server van een account. De opdracht die ze terughaalt, wordt getoond.
+contact-delete-help = Alle kaarten van het contact worden verwijderd, ook op de server van een account.
 contact-delete-confirm = { $name } verwijderen?
 contact-deleted = Verwijderd
 

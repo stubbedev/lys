@@ -61,7 +61,7 @@ contact-new-book = La libreta a la que añadir, la habitual si no se indica
 
 ## delete
 contact-delete = Eliminar un contacto
-contact-delete-help = Se eliminan todas las tarjetas del contacto, también en el servidor de una cuenta. Muestra la orden que las recupera.
+contact-delete-help = Se eliminan todas las tarjetas del contacto, también en el servidor de una cuenta.
 contact-delete-confirm = ¿Eliminar { $name }?
 contact-deleted = Eliminado
 

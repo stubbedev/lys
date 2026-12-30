@@ -61,7 +61,7 @@ contact-new-book = O livro onde adicionar, o habitual se não for indicado
 
 ## delete
 contact-delete = Eliminar um contacto
-contact-delete-help = Todos os cartões do contacto são eliminados, também no servidor de uma conta. Mostra o comando que os traz de volta.
+contact-delete-help = Todos os cartões do contacto são eliminados, também no servidor de uma conta.
 contact-delete-confirm = Eliminar { $name }?
 contact-deleted = Eliminado
 

@@ -200,7 +200,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `contact_show` | read | Show a contact in full. |
 | `contact_birthdays` | read | List the birthdays and anniversaries, the next one first. |
 | `contact_new` | write | Add a contact. |
-| `contact_delete` | destructive | Delete a contact. All cards of the contact are deleted, on the server of an account too. It prints the command that brings them back. |
+| `contact_delete` | destructive | Delete a contact. All cards of the contact are deleted, on the server of an account too. |
 | `contact_undo` | write | Take a change back. A change can be taken back once, and for as long as lys-contacts runs. |
 | `contact_import` | write | Add the contacts of a .vcf file. One that is there already becomes as the file has it. |
 | `contact_export` | write | Write contacts to a .vcf file. |

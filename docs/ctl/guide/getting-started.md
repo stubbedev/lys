@@ -119,7 +119,7 @@ zsh also needs the directory in its `fpath`, in `~/.zshrc` before `compinit`:
 
 ## Answer questions and give passwords
 
-What cannot be undone asks first, on a terminal:
+What deletes, sends or ends something asks first, on a terminal:
 
 ```sh
 lysctl wifi forget "Cafe Guest"

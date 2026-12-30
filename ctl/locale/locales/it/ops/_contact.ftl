@@ -61,7 +61,7 @@ contact-new-book = La rubrica a cui aggiungere, la solita se non indicata
 
 ## delete
 contact-delete = Eliminare un contatto
-contact-delete-help = Tutte le schede del contatto vengono eliminate, anche sul server di un account. Mostra il comando che le riporta.
+contact-delete-help = Tutte le schede del contatto vengono eliminate, anche sul server di un account.
 contact-delete-confirm = Eliminare { $name }?
 contact-deleted = Eliminato
 

@@ -40,6 +40,8 @@ ctl-man-synopsis = Übersicht
 ctl-effect-read = Es ändert nichts.
 ctl-effect-write = Es ändert, was sich zurückändern lässt.
 ctl-effect-destructive = Was es tut, lässt sich nicht rückgängig machen.
+ctl-effect-undoes = Der ausgegebene Befehl macht es rückgängig.
+ctl-effect-undoes-sometimes = Was es tut, lässt sich nicht rückgängig machen, es sei denn, es gibt den Befehl dafür aus.
 ctl-effect-confirms = Es fragt unter Umständen zuerst nach; { $flag } antwortet mit Ja.
 ctl-content-help = Es wird Byte für Byte ausgegeben. In JSON ist es Text oder Base64-Daten, wenn es kein UTF-8-Text ist.
 

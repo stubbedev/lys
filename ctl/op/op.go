@@ -25,14 +25,28 @@ const (
 	Read Effect = iota + 1
 	// Write changes state in a way that can be undone or redone.
 	Write
-	// Destructive loses data, reaches the outside world for good or ends
-	// the session: deleting, sending, running commands, powering off.
+	// Destructive loses data, reaches the outside world or ends the session:
+	// deleting, sending, running commands, powering off. Some of it can be
+	// taken back, which Undoes says.
 	Destructive
 )
 
 func (e Effect) String() string {
 	return [...]string{Read: "read", Write: "write", Destructive: "destructive"}[e]
 }
+
+// Undoes says when the result of an operation tells how to take back what it did.
+type Undoes uint8
+
+// When a result tells it.
+const (
+	Never Undoes = iota
+	Sometimes
+	Always
+)
+
+// Undoer is a result that tells how to take back what the operation did.
+type Undoer interface{ Undoes() Undoes }
 
 // Area is the part of the desktop a noun belongs to, which the help and
 // the reference group the nouns by.
@@ -182,6 +196,14 @@ type Operation struct {
 
 // Path is the operation's name: its noun, then its verb.
 func (o Operation) Path() []string { return []string{o.noun, o.Verb} }
+
+// Undoes says when the result tells how to take back what the operation did.
+func (o Operation) Undoes() Undoes {
+	if u, ok := reflect.TypeAssert[Undoer](reflect.Zero(o.Returns)); ok {
+		return u.Undoes()
+	}
+	return Never
+}
 
 // Call prepares one run of the operation: its parameters, waiting for
 // their values.

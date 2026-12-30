@@ -61,7 +61,7 @@ contact-new-book = Le carnet où ajouter, l’habituel si rien n’est indiqué
 
 ## delete
 contact-delete = Supprimer un contact
-contact-delete-help = Toutes les fiches du contact sont supprimées, sur le serveur d’un compte aussi. La commande qui les ramène est affichée.
+contact-delete-help = Toutes les fiches du contact sont supprimées, sur le serveur d’un compte aussi.
 contact-delete-confirm = Supprimer { $name } ?
 contact-deleted = Supprimé
 

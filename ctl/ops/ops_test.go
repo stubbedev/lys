@@ -77,6 +77,17 @@ func TestEveryNounIsDeclaredInFull(t *testing.T) {
 	}
 }
 
+func TestAResultThatHoldsAnUndoSaysSo(t *testing.T) {
+	for _, noun := range Nouns(dial.New()) {
+		for _, operation := range noun.Operations() {
+			holds := slices.ContainsFunc(op.ShapeOf(operation.Returns).Members, func(m op.Member) bool { return m.Name == "undo" })
+			if says := operation.Undoes() != op.Never; says != holds {
+				t.Errorf("%s: its result holds an undo: %t, and says so: %t", strings.Join(operation.Path(), " "), holds, says)
+			}
+		}
+	}
+}
+
 func TestAnAreaIsNamed(t *testing.T) {
 	for _, area := range op.Areas() {
 		if area.Title().In(locale.English()) == "" {

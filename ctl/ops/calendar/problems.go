@@ -99,7 +99,13 @@ type settleParams struct {
 // change was given up.
 type Settled struct{ *calendars.Change }
 
+// Undoes implements op.Undoer.
+func (Settled) Undoes() op.Undoes { return op.Sometimes }
+
 func settled(back calendarapi.Token, err error) (Settled, error) {
+	if back == "" {
+		return Settled{}, err
+	}
 	return Settled{&calendars.Change{Undo: back}}, err
 }
 

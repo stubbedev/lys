@@ -61,7 +61,7 @@ contact-new-book = Das Adressbuch dafür, das übliche, wenn nicht angegeben
 
 ## delete
 contact-delete = Einen Kontakt löschen
-contact-delete-help = Alle Karten des Kontakts werden gelöscht, auch auf dem Server eines Kontos. Der Befehl, der sie zurückholt, wird ausgegeben.
+contact-delete-help = Alle Karten des Kontakts werden gelöscht, auch auf dem Server eines Kontos.
 contact-delete-confirm = { $name } löschen?
 contact-deleted = Gelöscht
 

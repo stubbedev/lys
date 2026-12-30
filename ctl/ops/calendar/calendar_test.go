@@ -103,9 +103,12 @@ func (f *fakeAgenda) Delete(_ context.Context, e Event, times calendarapi.Scope,
 	return change, f.do("delete", e.UID, e.Start.Day(), times, tell)
 }
 
+// refused is the problem that settling changes something of.
+const refused = 1
+
 func (f *fakeAgenda) Problems(context.Context) ([]calendarapi.Problem, error) {
 	return []calendarapi.Problem{
-		{ID: 1, Kind: calendarapi.Refused, Calendar: "work", Summary: "Retro", Text: "too long", At: at(4, 9, 0).Unix()},
+		{ID: refused, Kind: calendarapi.Refused, Calendar: "work", Summary: "Retro", Text: "too long", At: at(4, 9, 0).Unix()},
 		{ID: -2, Kind: calendarapi.Unsent, Calendar: "home", Summary: "Trip", Text: "no mail", At: at(4, 9, 0).Unix()},
 		{ID: 3, Kind: calendarapi.Copied, Calendar: "work", Summary: "Standup", At: at(4, 9, 0).Unix()},
 		{ID: 4, Kind: calendarapi.Revived, Calendar: "work", Summary: "Standup", At: at(4, 9, 0).Unix()},
@@ -113,6 +116,9 @@ func (f *fakeAgenda) Problems(context.Context) ([]calendarapi.Problem, error) {
 }
 
 func (f *fakeAgenda) Settle(_ context.Context, id int64) (calendarapi.Token, error) {
+	if id != refused {
+		return "", f.do("settle", id)
+	}
 	return change, f.do("settle", id)
 }
 
@@ -193,8 +199,8 @@ func TestCommands(t *testing.T) {
 			"Standup\tWork\tThis was deleted elsewhere after it was changed here, and is back.\t\n"}},
 		{args: []string{"settle", "retro", "retry"}, did: "retry 1"},
 		{args: []string{"settle", "retro", "give-up"}, did: "settle 1", want: clitest.Outcome{Out: undoRow}},
-		{args: []string{"settle", "trip", "give-up"}, did: "settle -2", want: clitest.Outcome{Out: undoRow}},
-		{args: []string{"settle", "3", "give-up"}, did: "settle 3", want: clitest.Outcome{Out: undoRow}},
+		{args: []string{"settle", "trip", "give-up"}, did: "settle -2"},
+		{args: []string{"settle", "3", "give-up"}, did: "settle 3"},
 		{args: []string{"settle", "3", "retry"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: there is nothing to send again of \"3\"; give it up\n"}},
 		{args: []string{"settle", "standup", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: 2 changes to \"standup\" did not go through; name one by its id\n"}},
 		{args: []string{"settle", "gone", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: no change to \"gone\" waits to be settled\n"}},

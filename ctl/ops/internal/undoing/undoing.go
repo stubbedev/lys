@@ -17,6 +17,9 @@ type Change[Token ~string] struct {
 	Undo Token `json:"undo"`
 }
 
+// Undoes implements op.Undoer.
+func (Change[Token]) Undoes() op.Undoes { return op.Always }
+
 // By says how the change is taken back with the undo operation of noun.
 func (c Change[Token]) By(noun string) op.Line {
 	return op.Line{op.Message(locale.Key("ctl-to-undo")), op.Text("lysctl " + noun + " " + verb + " " + string(c.Undo)).In(op.Muted)}

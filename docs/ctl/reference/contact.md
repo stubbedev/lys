@@ -183,13 +183,13 @@ With `--json` it prints an object:
 
 ## delete
 
-Delete a contact. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+Delete a contact. The command it prints takes it back. It may ask first, and `--yes` answers yes.
 
 ```sh
 lysctl contact delete CONTACT [OPTION]...
 ```
 
-All cards of the contact are deleted, on the server of an account too. It prints the command that brings them back.
+All cards of the contact are deleted, on the server of an account too.
 
 | Argument | Meaning |
 | --- | --- |

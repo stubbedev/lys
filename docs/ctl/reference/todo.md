@@ -176,7 +176,7 @@ With `--json` it prints an object:
 
 ## delete
 
-Delete a todo and its parts. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+Delete a todo and its parts. The command it prints takes it back. It may ask first, and `--yes` answers yes.
 
 ```sh
 lysctl todo delete TODO [OPTION]...

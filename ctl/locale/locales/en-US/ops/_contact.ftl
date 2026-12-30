@@ -61,7 +61,7 @@ contact-new-book = The address book to add to, the usual one unless given
 
 ## delete
 contact-delete = Delete a contact
-contact-delete-help = All cards of the contact are deleted, on the server of an account too. It prints the command that brings them back.
+contact-delete-help = All cards of the contact are deleted, on the server of an account too.
 contact-delete-confirm = Delete { $name }?
 contact-deleted = Deleted
 
