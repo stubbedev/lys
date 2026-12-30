@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -383,4 +384,20 @@ func TestEntryWrappersDescribeTheirText(t *testing.T) {
 	if st := Describe(NewLabel(TextFace{Font: face, Px: 14}, "plain", 0)); st.Text != "plain" || st.Editable {
 		t.Errorf("label: text %q editable %v, want its text and not editable", st.Text, st.Editable)
 	}
+}
+
+func TestWhatIsHiddenIsNotRead(t *testing.T) {
+	first, second := NewSpacer(1, 1), NewSpacer(1, 1)
+	box := NewBox(Column, 0, 0).Append(first, false).Append(second, false)
+	reads := func(want ...Widget) {
+		t.Helper()
+		if got := AppendAccessibleChildren(box, []Widget{box}); !slices.Equal(got, append([]Widget{box}, want...)) {
+			t.Errorf("%d are read, want %d after what the buffer had", len(got)-1, len(want))
+		}
+	}
+	reads(first, second)
+	first.SetVisible(false)
+	reads(second)
+	first.SetVisible(true)
+	reads(first, second)
 }
