@@ -55,6 +55,7 @@ var sheetOrder = []string{
 	"modules/notification_popup/content.css",
 	"modules/notification_popup/index.css",
 	"modules/osd/index.css",
+	"modules/day_widgets.css",
 	"modules/dock.css",
 	"modules/treeman_dropdown/index.css",
 	"modules/workspaces.css",

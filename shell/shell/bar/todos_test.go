@@ -121,17 +121,17 @@ func TestTheTodosDropdownAddsForToday(t *testing.T) {
 
 func TestALongGroupEndsInTheWayToTheRest(t *testing.T) {
 	var many []calendarapi.Task
-	for i := range int64(maxTodoRows + 3) {
+	for i := range int64(maxDayRows + 3) {
 		many = append(many, todoAt(i+1, "Todo", calendarapi.Moment{}))
 	}
 	ctx, v := openTodos(t, many)
 	doOnLoopOf(ctx, func() {
-		if got := len(treetest.All[*widget.CheckButton](v.groups)); got != maxTodoRows {
-			t.Errorf("%d rows, want %d", got, maxTodoRows)
+		if got := len(treetest.All[*widget.CheckButton](v.groups)); got != maxDayRows {
+			t.Errorf("%d rows, want %d", got, maxDayRows)
 		}
 		treetest.WithClass(v.groups, "todos-more")[0].(*widget.Button).OnClick()
 	})
-	if got := <-ctx.CalendarWindow.(*fakeCalendarWindow).asked; got.Entry != maxTodoRows+1 {
+	if got := <-ctx.CalendarWindow.(*fakeCalendarWindow).asked; got.Entry != maxDayRows+1 {
 		t.Errorf("it opened %d, want the first that is not listed", got.Entry)
 	}
 }

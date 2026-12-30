@@ -298,6 +298,8 @@ func themeProviderIs(provider config.ThemeProvider) func(store) bool {
 	return valueIs("styling.theme-provider", string(provider))
 }
 
+const wallpaperWidgetsPath = "wallpaper.widgets.show"
+
 func wallpaperPage(*config.Config) pageSpec {
 	return pageSpec{id: "wallpaper", navKey: "settings-nav-wallpaper", icon: symbolic.Image, header: "settings-page-wallpaper", sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{field("wallpaper.wallpaper", wallpaperGridRow), field("wallpaper.fit-mode", pictureChoice(fitPictures)), field("wallpaper.picker-directories", folderList), field("wallpaper.oled-dim")}},
@@ -310,6 +312,11 @@ func wallpaperPage(*config.Config) pageSpec {
 			),
 		}},
 		{title: "settings-section-display", rows: []rowSpec{field("wallpaper.monitors", monitorWallpaperRow, func(r *rowSpec) { r.fullWidth = true })}},
+		{title: "settings-section-wallpaper-widgets", rows: []rowSpec{
+			field(wallpaperWidgetsPath, enumList),
+			field("wallpaper.widgets.position", screenPosition, shownWhen(wallpaperWidgetsPath, holdsItems)),
+			field("wallpaper.widgets.monitors", monitorSetRow, shownWhen(wallpaperWidgetsPath, holdsItems)),
+		}},
 	}, animates: "animations.wallpaper"}
 }
 

@@ -236,7 +236,7 @@ func TestAWallpaperThatCannotBeReadBackTurnsBuiltin(t *testing.T) {
 			spoil(h)
 			logs := logtest.Capture(t)
 			builtin := image.NewRGBA(image.Rectangle{Max: size})
-			paintBuiltin(builtin)
+			PaintBuiltin(builtin)
 			h.wantBack(builtin.Pix)
 			if !strings.Contains(logs.String(), "showing the built-in wallpaper for "+h.path("a.png")) {
 				t.Errorf("logged %q", logs.String())

@@ -2,7 +2,6 @@ package bar
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -123,7 +122,7 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	content.Append(v.calendar(), false)
 	v.agendaRule = widget.NewSeparator(widget.Horizontal)
-	v.agenda = newCalendarAgenda(newTodoRows(ctx, font, px, v.popdown))
+	v.agenda = newCalendarAgenda(newCalendarRows(ctx, font, px, v.popdown))
 	v.stopped = v.agenda.forget
 	content.Append(v.agendaRule, false)
 	content.Append(v.agenda, false)
@@ -335,8 +334,7 @@ func (v *calendarView) showAgenda() {
 	now, todos := v.ctx.Clock.Now(), v.ctx.Calendar.Todos()
 	d := calendarDay{events: v.day(day), now: now}
 	d.todos = agenda.OnDay(v.agenda.kept(todos.Open), time.Date(day.Year, day.Month, day.Day, 0, 0, 0, 0, now.Location()), now)
-	lead := time.Duration(v.ctx.Config.Clock.NextEventMinutes) * time.Minute
-	d.near = slices.IndexFunc(d.events, func(e agenda.Event) bool { return e.Call.URL != "" && e.Near(now, lead) })
+	d.near = nearCall(v.ctx.Config, d.events, now)
 	v.agenda.show(d, todos)
 }
 

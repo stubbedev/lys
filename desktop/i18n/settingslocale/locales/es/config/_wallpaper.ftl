@@ -44,3 +44,17 @@ enum-fit-mode-stretch = Estirar
 ## CyclingMode variants
 enum-cycling-mode-sequential = Secuencial
 enum-cycling-mode-shuffle = Aleatorio
+
+## Widgets
+
+settings-wallpaper-widgets-show = Widgets
+    .description = Su día sobre el fondo de pantalla, debajo de las ventanas
+
+settings-wallpaper-widgets-position = Posición
+    .description = En qué parte de la pantalla están los widgets
+
+settings-wallpaper-widgets-monitors = Monitores
+    .description = Los monitores cuyo fondo tiene los widgets
+
+enum-wallpaper-widget-agenda = Agenda
+enum-wallpaper-widget-todos = Tareas

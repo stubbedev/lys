@@ -17,6 +17,7 @@ Wallpaper rendering, cycling, and per-monitor overrides.
 | `fit-mode` | [`FitMode`](/shell/config/types#fit-mode) | `"fill"` | How the wallpaper is scaled to the screen. Per-monitor entries in `wallpaper.monitors` override this. |
 | `picker-directories` | array of string | `[]` | Directories the wallpaper picker (`lysctl launcher -show wallpaper`) lists images from. Empty lists the cycling directory and the `Wallpapers` folder of `XDG_PICTURES_DIR`. |
 | `oled-dim` | bool | `false` | Darken the wallpaper on OLED screens while the machine runs on its battery, where dark pixels draw less power. A screen counts as OLED when lys-wm reads so from its EDID; elsewhere the wallpaper is left as it is. |
+| `widgets` | [`WallpaperWidgetsConfig`](/shell/config/types#wallpaper-widgets-config) | `{...}` | What lies on the wallpaper, under the windows. |
 
 ## Cycling
 
@@ -63,6 +64,11 @@ wallpaper:
   picker-directories: []
   oled-dim: false
   monitors: []
+  widgets:
+    show: []
+    position: top-right
+    monitors:
+      - '*'
 ```
 
 

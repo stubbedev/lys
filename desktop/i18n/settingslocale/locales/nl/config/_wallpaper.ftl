@@ -35,3 +35,17 @@ enum-fit-mode-stretch = Uitrekken
 
 enum-cycling-mode-sequential = Op volgorde
 enum-cycling-mode-shuffle = Willekeurig
+
+## Widgets
+
+settings-wallpaper-widgets-show = Widgets
+    .description = Uw dag op de achtergrond, onder de vensters
+
+settings-wallpaper-widgets-position = Positie
+    .description = Waar op het scherm de widgets liggen
+
+settings-wallpaper-widgets-monitors = Beeldschermen
+    .description = De beeldschermen waarvan de achtergrond de widgets heeft
+
+enum-wallpaper-widget-agenda = Agenda
+enum-wallpaper-widget-todos = Taken

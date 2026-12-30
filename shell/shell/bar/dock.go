@@ -147,9 +147,32 @@ func dockArea(edge config.DockEdge, out wmipc.Rect, size widget.Size) wmipc.Rect
 
 // covered reports whether a window shown on output overlaps area.
 func covered(windows []wmipc.Window, output string, area wmipc.Rect) bool {
-	return slices.ContainsFunc(windows, func(w wmipc.Window) bool {
-		return w.Output == output && w.Stack != nil && !w.Minimized && overlap(w.Rect, area)
-	})
+	return slices.ContainsFunc(windows, func(w wmipc.Window) bool { return showsOn(w, output) && overlap(w.Rect, area) })
+}
+
+// hidden reports whether the windows shown on output leave nothing of area in
+// view.
+func hidden(windows []wmipc.Window, output string, area wmipc.Rect) bool {
+	left := []render.Rect{renderRect(area)}
+	for _, w := range windows {
+		if !showsOn(w, output) {
+			continue
+		}
+		var after []render.Rect
+		for _, piece := range left {
+			after = piece.AppendSubtract(after, renderRect(w.Rect))
+		}
+		left = after
+	}
+	return len(left) == 0
+}
+
+func renderRect(r wmipc.Rect) render.Rect {
+	return render.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
+}
+
+func showsOn(w wmipc.Window, output string) bool {
+	return w.Output == output && w.Stack != nil && !w.Minimized
 }
 
 func overlap(a, b wmipc.Rect) bool {

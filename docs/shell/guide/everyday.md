@@ -183,6 +183,17 @@ wallpaper:
 
 The **Wallpaper** page of Settings has the same. `lysctl wallpaper set FILE` shows a picture until the shell ends or its config changes. To take the desktop's colors from the picture, see [Themes](/shell/guide/themes#take-the-colors-from-the-wallpaper).
 
+The wallpaper can also have your day on it, under the windows: the events of today that are not over, and the todos. Pick them under **Widgets** on Settings' Wallpaper page, or:
+
+```yaml
+wallpaper:
+  widgets:
+    show: [agenda, todos]
+    position: top-right
+```
+
+A click checks a todo off, joins a call, or opens the entry in Calendar.
+
 ## Paste something you copied earlier
 
 Type `Clipboard History` in the launcher, or bind:

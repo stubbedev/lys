@@ -1,0 +1,8 @@
+.day-widget {
+  background: var(--dropdown-surface);
+  border-radius: var(--radius-xl);
+}
+
+.blur-unavailable .day-widget {
+  background: var(--bg-elevated);
+}

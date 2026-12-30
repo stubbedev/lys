@@ -58,7 +58,43 @@ type WallpaperConfig struct {
 	//       fit-mode: fit
 	// ```
 	Monitors []MonitorWallpaperConfig `cfg:"monitors"`
+	// What lies on the wallpaper, under the windows.
+	Widgets WallpaperWidgetsConfig `cfg:"widgets"`
 }
+
+// WallpaperWidgetsConfig is the `wallpaper.widgets` section.
+//
+// Your day on the wallpaper, under the windows: a click checks a todo off,
+// joins a call or opens Calendar.
+type WallpaperWidgetsConfig struct {
+	// The widgets that show, the first one on top. Empty shows none.
+	Show []WallpaperWidget `cfg:"show"`
+	// Where on the screen they lie.
+	Position ScreenPosition `cfg:"position"`
+	// Outputs that show them, by connector name (e.g. `"DP-1"`), or `"*"` for
+	// every output.
+	Monitors []string `cfg:"monitors"`
+}
+
+// ShowsOn reports whether widgets show on the output named connector.
+func (c WallpaperWidgetsConfig) ShowsOn(connector string) bool {
+	return len(c.Show) > 0 && namesMonitor(c.Monitors, connector)
+}
+
+// WallpaperWidget is a widget of the wallpaper.
+//
+// A widget on the wallpaper.
+type WallpaperWidget string
+
+// The values of WallpaperWidget.
+const (
+	// The events of today that are not over.
+	WallpaperAgenda WallpaperWidget = "agenda"
+	// The todos for today and those that are late.
+	WallpaperTodos WallpaperWidget = "todos"
+)
+
+func (WallpaperWidget) variants() []string { return names(WallpaperAgenda, WallpaperTodos) }
 
 // DefaultsWallpaper returns the schema defaults.
 func DefaultsWallpaper() WallpaperConfig {
@@ -68,6 +104,7 @@ func DefaultsWallpaper() WallpaperConfig {
 		CyclingIntervalMins: CyclingIntervalDefault,
 		PickerDirectories:   []string{},
 		Monitors:            []MonitorWallpaperConfig{},
+		Widgets:             WallpaperWidgetsConfig{Show: []WallpaperWidget{}, Position: ScreenTopRight, Monitors: []string{"*"}},
 	}
 }
 

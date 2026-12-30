@@ -880,9 +880,11 @@ func (s *shellStart) mount() {
 	barDaemon := baripc.NewDaemon(barControl{app: application, bars: bars, rt: rt, focused: focused})
 	bars.publishTo(barDaemon.SetOutputs)
 	docks := newSurfaceSet((&dockHost{app: application, rt: rt, after: loopAfter(application)}).open, awaitWallpaper)
+	onWallpaper := newSurfaceSet((&dayWidgetsHost{app: application, rt: rt}).open, awaitWallpaper)
 	s.down.add(func() {
 		bars.close()
 		docks.close()
+		onWallpaper.close()
 		rt.ctx.Dropdowns.release()
 		rt.ctx.gen.retire()
 	})
@@ -920,6 +922,9 @@ func (s *shellStart) mount() {
 	s.down.add(docks.followOutputs(sess, func(connector string) (config.DockConfig, bool) {
 		return dockFor(current.Load(), connector)
 	}, func(*app.Output) {}))
+	s.down.add(onWallpaper.followOutputs(sess, func(connector string) (config.WallpaperWidgetsConfig, bool) {
+		return dayWidgetsFor(current.Load(), connector)
+	}, func(*app.Output) {}))
 	// restyle re-derives the palette, styles, and font from cfg and
 	// rebuilds the bars from them (the Rust modules re-render from their
 	// property watches, and the CSS watcher recompiles the bundle).
@@ -930,6 +935,7 @@ func (s *shellStart) mount() {
 		rt.mount(application, cfg)
 		bars.reload(func(connector string) (config.BarLayout, bool) { return barview.LayoutFor(cfg, connector) })
 		docks.reload(func(connector string) (config.DockConfig, bool) { return dockFor(cfg, connector) })
+		onWallpaper.reload(func(connector string) (config.WallpaperWidgetsConfig, bool) { return dayWidgetsFor(cfg, connector) })
 	}
 	// A service that starts after the shell (or restarts) brings its
 	// modules back: its client starts if it could not before, and the

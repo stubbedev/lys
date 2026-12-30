@@ -1,6 +1,10 @@
 package config
 
-import "github.com/stubbedev/lys/desktop/resources/symbolic"
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 // DockEdge is the screen edge the dock sits on.
 //
@@ -84,13 +88,10 @@ func DefaultsDock() DockConfig {
 
 // ShowsOn reports whether the dock shows on the output named connector.
 func (c DockConfig) ShowsOn(connector string) bool {
-	if !c.Enabled {
-		return false
-	}
-	for _, m := range c.Monitors {
-		if m == "*" || m == connector {
-			return true
-		}
-	}
-	return false
+	return c.Enabled && namesMonitor(c.Monitors, connector)
+}
+
+// namesMonitor reports whether monitors, "*" for all of them, has connector.
+func namesMonitor(monitors []string, connector string) bool {
+	return slices.Contains(monitors, "*") || slices.Contains(monitors, connector)
 }

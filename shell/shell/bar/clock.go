@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/ui/widget"
@@ -55,18 +56,14 @@ func (c *clock) show(s clockShown) {
 func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[clockShown] {
 	cfg, store, wall := ctx.Config.Clock, ctx.Calendar, ctx.Clock
 	lead := time.Duration(cfg.NextEventMinutes) * time.Minute
+	told := store
+	if lead == 0 && !strings.Contains(cfg.Format.String(), barview.NextEventPlaceholder) {
+		told = nil
+	}
 	return samplerSpec[clockShown]{
-		key:   configKey(config.ModuleClock, ctx.Config),
-		pause: pauseLocked,
-		source: func(life context.Context, spawn func(func()), fire func(), _ func(time.Duration) time.Duration) error {
-			if store != nil && (lead > 0 || strings.Contains(cfg.Format.String(), barview.NextEventPlaceholder)) {
-				changes, stop := store.Changes()
-				spawn(func() { fireOnTicks(life, changes, stop, fire) })
-			}
-			changes, stop := wall.Changes()
-			spawn(func() { fireOnTicks(life, changes, stop, fire) })
-			return walltimer.Start(life, spawn, resolution, fire)
-		},
+		key:    configKey(config.ModuleClock, ctx.Config),
+		pause:  pauseLocked,
+		source: wallSource(told, wall, resolution),
 		sample: func() (clockShown, bool) {
 			now := wall.Now()
 			shown := clockShown{text: clockLabel(cfg, store, now, shellClockNames())}
@@ -76,6 +73,20 @@ func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[clock
 			return shown, true
 		},
 		same: func(a, b clockShown) bool { return a == b },
+	}
+}
+
+// wallSource fires at every resolution of wall, as it changes, and with the
+// events of store, nil for none.
+func wallSource(store *agenda.Agenda, wall timeclock.Changing, resolution time.Duration) pollSource {
+	return func(life context.Context, spawn func(func()), fire func(), _ func(time.Duration) time.Duration) error {
+		if store != nil {
+			changes, stop := store.Changes()
+			spawn(func() { fireOnTicks(life, changes, stop, fire) })
+		}
+		changes, stop := wall.Changes()
+		spawn(func() { fireOnTicks(life, changes, stop, fire) })
+		return walltimer.Start(life, spawn, resolution, fire)
 	}
 }
 

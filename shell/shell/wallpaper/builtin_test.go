@@ -13,7 +13,7 @@ import (
 func paintedBuiltin(t testing.TB, w, h int) *image.RGBA {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	paintBuiltin(img)
+	PaintBuiltin(img)
 	return img
 }
 
@@ -92,6 +92,6 @@ func BenchmarkBuiltinWallpaper1080p(b *testing.B) {
 	img := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
 	b.ReportAllocs()
 	for b.Loop() {
-		paintBuiltin(img)
+		PaintBuiltin(img)
 	}
 }

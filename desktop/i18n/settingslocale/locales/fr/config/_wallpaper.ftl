@@ -45,3 +45,17 @@ settings-wallpaper-fit-mode = Mise à l'échelle
     .description = Manière d'adapter le fond d'écran à l'écran (remplir, ajuster, centrer, étirer)
 settings-wallpaper-cycling-options = Options de rotation
     .description = Ordre, intervalle et comportement multi-moniteurs pendant la rotation
+
+## Widgets
+
+settings-wallpaper-widgets-show = Widgets
+    .description = Votre journée sur le fond d’écran, sous les fenêtres
+
+settings-wallpaper-widgets-position = Position
+    .description = L’endroit de l’écran où se trouvent les widgets
+
+settings-wallpaper-widgets-monitors = Écrans
+    .description = Les écrans dont le fond porte les widgets
+
+enum-wallpaper-widget-agenda = Agenda
+enum-wallpaper-widget-todos = Tâches

@@ -2066,6 +2066,26 @@ Whether a VPN marks the network module's icon.
 | `"auto"` | Mark the connection icon while a VPN connects or is connected. |
 | `"never"` | Never mark it; the dropdown still lists VPNs. |
 
+## WallpaperWidget {#wallpaper-widget}
+
+A widget on the wallpaper.
+
+| Value | Meaning |
+|---|---|
+| `"agenda"` | The events of today that are not over. |
+| `"todos"` | The todos for today and those that are late. |
+
+## WallpaperWidgetsConfig {#wallpaper-widgets-config}
+
+Your day on the wallpaper, under the windows: a click checks a todo off,
+joins a call or opens Calendar.
+
+| Field | Description |
+|---|---|
+| `show` | The widgets that show, the first one on top. Empty shows none. |
+| `position` | Where on the screen they lie. |
+| `monitors` | Outputs that show them, by connector name (e.g. `"DP-1"`), or `"*"` for every output. |
+
 ## WallustBackend {#wallust-backend}
 
 Wallust image sampling backend.

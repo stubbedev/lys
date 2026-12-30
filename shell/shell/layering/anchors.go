@@ -29,3 +29,17 @@ func Anchors(h, v widget.Align) app.Anchor {
 
 // ScreenAnchors are the edges a surface at p on its output takes.
 func ScreenAnchors(p config.ScreenPosition) app.Anchor { return Anchors(widgets.Placement(p)) }
+
+// Margins insets a surface by margin from each edge that it is anchored at.
+func Margins(anchor app.Anchor, margin int32) app.Margins {
+	var out app.Margins
+	for _, edge := range []struct {
+		at    app.Anchor
+		inset *int32
+	}{{app.AnchorTop, &out.Top}, {app.AnchorBottom, &out.Bottom}, {app.AnchorLeft, &out.Left}, {app.AnchorRight, &out.Right}} {
+		if anchor&edge.at != 0 {
+			*edge.inset = margin
+		}
+	}
+	return out
+}

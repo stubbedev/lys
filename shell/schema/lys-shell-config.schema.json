@@ -552,6 +552,12 @@
       },
       "type": "array"
     },
+    "Array_of_WallpaperWidget": {
+      "items": {
+        "$ref": "#/$defs/WallpaperWidget"
+      },
+      "type": "array"
+    },
     "Array_of_string": {
       "items": {
         "type": "string"
@@ -11892,6 +11898,55 @@
           "$ref": "#/$defs/string",
           "default": "",
           "description": "A single image file to use as the wallpaper on all monitors. Leave empty\nto use cycling and/or per-monitor overrides instead; a monitor none of\nthem gives an image shows the built-in wallpaper."
+        },
+        "widgets": {
+          "$ref": "#/$defs/WallpaperWidgetsConfig",
+          "default": {
+            "monitors": [
+              "*"
+            ],
+            "position": "top-right",
+            "show": []
+          },
+          "description": "What lies on the wallpaper, under the windows."
+        }
+      },
+      "type": "object"
+    },
+    "WallpaperWidget": {
+      "description": "A widget on the wallpaper.",
+      "oneOf": [
+        {
+          "const": "agenda",
+          "description": "The events of today that are not over.",
+          "type": "string"
+        },
+        {
+          "const": "todos",
+          "description": "The todos for today and those that are late.",
+          "type": "string"
+        }
+      ]
+    },
+    "WallpaperWidgetsConfig": {
+      "description": "Your day on the wallpaper, under the windows: a click checks a todo off,\njoins a call or opens Calendar.",
+      "properties": {
+        "monitors": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [
+            "*"
+          ],
+          "description": "Outputs that show them, by connector name (e.g. `\"DP-1\"`), or `\"*\"` for\nevery output."
+        },
+        "position": {
+          "$ref": "#/$defs/ScreenPosition",
+          "default": "top-right",
+          "description": "Where on the screen they lie."
+        },
+        "show": {
+          "$ref": "#/$defs/Array_of_WallpaperWidget",
+          "default": [],
+          "description": "The widgets that show, the first one on top. Empty shows none."
         }
       },
       "type": "object"
@@ -14597,7 +14652,14 @@
         "monitors": [],
         "oled-dim": false,
         "picker-directories": [],
-        "wallpaper": ""
+        "wallpaper": "",
+        "widgets": {
+          "monitors": [
+            "*"
+          ],
+          "position": "top-right",
+          "show": []
+        }
       },
       "description": "Wallpaper service settings."
     }

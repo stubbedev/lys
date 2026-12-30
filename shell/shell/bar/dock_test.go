@@ -265,6 +265,31 @@ func TestTheDockAreaAndWhatCoversIt(t *testing.T) {
 	}
 }
 
+func TestTheWindowsHideWhatTheyCoverTogether(t *testing.T) {
+	top := 0
+	area := wmipc.Rect{X: 100, Y: 100, Width: 300, Height: 400}
+	left, right := wmipc.Rect{Width: 250, Height: 800}, wmipc.Rect{X: 250, Width: 400, Height: 800}
+	shows := func(r wmipc.Rect) wmipc.Window { return wmipc.Window{Output: "DP-1", Rect: r, Stack: &top} }
+	minimized, elsewhere := shows(right), shows(right)
+	minimized.Minimized, elsewhere.Output = true, "DP-2"
+	for name, c := range map[string]struct {
+		windows []wmipc.Window
+		want    bool
+	}{
+		"no window":                {nil, false},
+		"one over a part":          {[]wmipc.Window{shows(left)}, false},
+		"two side by side":         {[]wmipc.Window{shows(left), shows(right)}, true},
+		"one of them minimized":    {[]wmipc.Window{shows(left), minimized}, false},
+		"one on another monitor":   {[]wmipc.Window{shows(left), elsewhere}, false},
+		"one on another workspace": {[]wmipc.Window{shows(left), {Output: "DP-1", Rect: right}}, false},
+		"one over all of it":       {[]wmipc.Window{shows(area)}, true},
+	} {
+		if got := hidden(c.windows, "DP-1", area); got != c.want {
+			t.Errorf("%s: hidden %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 // A pinned app is found through its desktop entry off the loop, takes
 // the entry's name and icon, and a click on it runs the entry's Exec.
 // The private session bus keeps the launched process away from the

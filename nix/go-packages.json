@@ -8414,6 +8414,7 @@
       "desktop/rastercache",
       "desktop/resources/symbolic",
       "desktop/shell/widgets",
+      "desktop/strftime",
       "desktop/styling",
       "lib/intconv",
       "lib/logind",
@@ -8445,6 +8446,7 @@
     "testImports": [
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "lib/srcroot",
       "lib/testbuild",
       "lib/testhome",
@@ -9025,6 +9027,7 @@
   "desktop/strftime": {
     "external": [
       "fmt",
+      "slices",
       "strconv",
       "strings",
       "time"
@@ -17745,6 +17748,7 @@
   },
   "login/internal/lock": {
     "imports": [
+      "calendar/calendarapi",
       "desktop/config",
       "desktop/i18n",
       "desktop/i18n/shelllocale",
@@ -17757,6 +17761,7 @@
       "desktop/shell/lockclient",
       "desktop/shell/lockview",
       "desktop/shell/reveal",
+      "desktop/strftime",
       "desktop/useraccount",
       "lib/dbusx",
       "lib/fileuri",
@@ -17800,12 +17805,14 @@
       "time"
     ],
     "testImports": [
+      "calendar/calendartest",
       "desktop/identity",
       "desktop/imagedecode/imagedecodetest",
       "desktop/rastercache",
       "desktop/shell/treetest",
       "lib/dbustest",
       "lib/exif",
+      "lib/ical",
       "lib/logtest",
       "lib/mpris2",
       "lib/mpris2/mpristest",
@@ -23000,6 +23007,7 @@
       "desktop/i18n/shelllocale",
       "desktop/resources/symbolic",
       "lib/ical",
+      "lib/render",
       "shell/internal/clock"
     ],
     "external": [
@@ -23579,6 +23587,7 @@
       "shell/service/notifications"
     ],
     "external": [
+      "context",
       "encoding/json",
       "errors",
       "fmt",
@@ -23595,7 +23604,8 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "shell/service/focusipc": {
@@ -23793,6 +23803,7 @@
       "desktop/terminal",
       "desktop/thumbnail",
       "lib/dbusx",
+      "lib/render",
       "lib/sqlitedb",
       "lib/xdg",
       "shell/service/launcher/conversation"
@@ -24067,6 +24078,7 @@
       "agents/agentsapi",
       "agents/model",
       "calendar/calendarapi",
+      "calendar/quickadd",
       "contacts/contactsapi",
       "desktop/colorformat",
       "desktop/config",
@@ -24103,6 +24115,7 @@
       "lib/mediatype",
       "lib/peercred",
       "lib/recentfiles",
+      "lib/render",
       "lib/sqlitedb",
       "lib/third_party/gomath",
       "lib/urischeme",
@@ -24207,6 +24220,7 @@
       "desktop/shell/treetest",
       "desktop/terminal",
       "lib/fdtest",
+      "lib/ical",
       "lib/logtest",
       "lib/statusnotifier",
       "lib/testbuild",
@@ -26266,6 +26280,9 @@
       "time"
     ],
     "testImports": [
+      "calendar/calendarapi",
+      "calendar/quickadd",
+      "calendar/wording",
       "contacts/contactstest",
       "desktop/desktopentry",
       "desktop/icons",
@@ -26274,6 +26291,7 @@
       "desktop/service/clipboard",
       "desktop/service/clipboard/historybudget",
       "desktop/shell/apptheme",
+      "desktop/shell/barview",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/capture",
@@ -26289,6 +26307,7 @@
       "mail/mailapi",
       "shell/internal/apptest",
       "shell/internal/keytest",
+      "shell/service/agenda",
       "shell/service/mail",
       "ui/menutest"
     ],

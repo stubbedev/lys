@@ -176,9 +176,7 @@ func windowsOn(hub *taskHub, output string, area wmipc.Rect) (overlapping, fulls
 	if !ok {
 		return false, false, false
 	}
-	full := slices.ContainsFunc(windows, func(w wmipc.Window) bool {
-		return w.Output == output && w.Stack != nil && !w.Minimized && w.Fullscreen
-	})
+	full := slices.ContainsFunc(windows, func(w wmipc.Window) bool { return showsOn(w, output) && w.Fullscreen })
 	return covered(windows, output, area), full, true
 }
 

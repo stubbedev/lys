@@ -65,9 +65,9 @@ func ditherAt(x, y int) float64 {
 	return (float64(h&0xffff) - float64(h>>16)) / 65535
 }
 
-// paintBuiltin draws the wallpaper into img, opaque. Blending happens in
+// PaintBuiltin draws the shell's own wallpaper into img, opaque. Blending happens in
 // linear light, so the glows do not muddy where they meet.
-func paintBuiltin(img *image.RGBA) {
+func PaintBuiltin(img *image.RGBA) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	tables := make([]float64, len(builtinGlows)*(w+h)+encodeLevels)
 	for i, g := range builtinGlows {
@@ -112,6 +112,6 @@ func builtinRaster(mem *memory.Shared, box target) (*raster, error) {
 	if err != nil {
 		return nil, err
 	}
-	paintBuiltin(dst)
+	PaintBuiltin(dst)
 	return &raster{image: render.NewStillImage(dst), scale: scale, pix: pix}, nil
 }

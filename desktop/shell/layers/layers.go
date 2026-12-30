@@ -24,6 +24,7 @@ const (
 	Bar                 OutputSurface = "lys-shell-bar"
 	Dock                OutputSurface = "lys-shell-dock"
 	Wallpaper           Surface       = "lys-shell-wallpaper"
+	WallpaperWidgets    OutputSurface = "lys-shell-wallpaper-widgets"
 	Launcher            Surface       = "lys-shell-launcher"
 	NotificationPopup   Surface       = "lys-shell-notification-popup"
 	OSD                 Surface       = "lys-shell-osd"
@@ -42,7 +43,7 @@ const (
 
 // All are the surfaces lys-shell maps, the panels first.
 var All = []Kind{
-	Bar, Dock, Wallpaper, Launcher, NotificationPopup, OSD, PowerMenu, PortalDialog, NetworkPrompt, FileChooser, Print,
+	Bar, Dock, Wallpaper, WallpaperWidgets, Launcher, NotificationPopup, OSD, PowerMenu, PortalDialog, NetworkPrompt, FileChooser, Print,
 	SharePicker, ScreenshotReading, ScreenshotThumbnail, ColorPicker, RegionOverlay, WindowPick,
 }
 

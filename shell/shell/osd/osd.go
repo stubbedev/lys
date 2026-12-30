@@ -243,21 +243,7 @@ func (o *Osd) open(output *app.Output) bool {
 // styling scale, truncated toward zero) on each anchored edge.
 func margins(cfg *config.Config) app.Margins {
 	m := int32(cfg.Osd.Margin.ResolvePx(config.OsdMarginBaseRem*styling.RemBase, float64(cfg.Styling.Scale)))
-	a := layering.ScreenAnchors(cfg.Osd.Position)
-	var out app.Margins
-	if a&app.AnchorTop != 0 {
-		out.Top = m
-	}
-	if a&app.AnchorBottom != 0 {
-		out.Bottom = m
-	}
-	if a&app.AnchorLeft != 0 {
-		out.Left = m
-	}
-	if a&app.AnchorRight != 0 {
-		out.Right = m
-	}
-	return out
+	return layering.Margins(layering.ScreenAnchors(cfg.Osd.Position), m)
 }
 
 func (o *Osd) build() *face {
