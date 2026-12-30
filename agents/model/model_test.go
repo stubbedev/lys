@@ -720,7 +720,7 @@ func TestEveryFormatCarriesAConversation(t *testing.T) {
 			`{"role":"user","content":[{"toolResult":{"toolUseId":"c1","content":[{"image":{"format":"png","source":{"bytes":"UE5H"}}},{"text":"a picture"}],"status":"success"}},` +
 			`{"toolResult":{"toolUseId":"c2","content":[{"text":"bad arguments"}],"status":"error"}},{"text":"and?"},{"cachePoint":{"type":"default"}}]}],` +
 			`"toolConfig":{"tools":[{"toolSpec":{"name":"read","description":"Reads.","inputSchema":{"json":{"type":"object"}}}},{"cachePoint":{"type":"default"}}]},` +
-			`"outputConfig":{"effort":"high"},"additionalModelRequestFields":{"thinking":{"type":"adaptive","display":"summarized"}}}`,
+			`"additionalModelRequestFields":{"output_config":{"effort":"high"},"thinking":{"type":"adaptive","display":"summarized"}}}`,
 	} {
 		w := wires[name]
 		h := provider(t, w.cfg, w.model, nil)

@@ -202,6 +202,8 @@ func TestTheModelsOfBedrockAreAskedAsTheirFamilyWants(t *testing.T) {
 		"anthropic.claude-opus-4-5-20251101-v1:0":      `{"messages":[` + asked + `,` + rich + `,` + mark + `]}],` + tool + `,` + mark + `]},` + budget + `}`,
 		"us.amazon.nova-2-lite-v1:0": `{"messages":[` + asked + `,` + rich + `,` + mark + `]}],` + tool + `]},"inferenceConfig":{"maxTokens":4000},` +
 			`"additionalModelRequestFields":{"reasoningConfig":{"type":"enabled","maxReasoningEffort":"high"}}}`,
+		"global.anthropic.claude-opus-5-5": `{"messages":[` + asked + `,` + rich + `,` + mark + `]}],` + tool + `,` + mark + `]},"inferenceConfig":{"maxTokens":4000},` +
+			`"additionalModelRequestFields":{"output_config":{"effort":"high"},"thinking":{"type":"adaptive","display":"summarized"}}}`,
 		"openai.gpt-oss-120b-1:0": `{"messages":[` + asked + `,{"role":"user","content":[{"toolResult":{"toolUseId":"c","content":[{"text":"(the pictures of this result are in the next message)"}]}},` + image + `]}],` +
 			tool + `]},"inferenceConfig":{"maxTokens":4000},"outputConfig":{"effort":"high"}}`,
 	} {

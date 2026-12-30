@@ -32,13 +32,22 @@ type family struct {
 	// thinking is how a model is told to think, and efforts those it takes.
 	thinking Thinking
 	efforts  []agentsapi.Effort
-	// reasoningConfig is that the effort goes in Nova's own field.
-	reasoningConfig bool
+	effortIn effortField
 	// richResults is that the result of a call may hold pictures and say that it
 	// failed.
 	richResults bool
 	cache       cachePoints
 }
+
+// effortField is where a request has the effort.
+type effortField int
+
+const (
+	// effortOfConverse is the field of the API itself.
+	effortOfConverse effortField = iota
+	effortOfClaude
+	effortOfNova
+)
 
 // cachePoints are what a request may mark the end of, for the next to begin with
 // it at a lower price.
@@ -57,9 +66,9 @@ var families = []family{
 	{named: regexp.MustCompile(`anthropic\.claude-(3-7-|(opus|sonnet)-4(-1)?-\d{8}|sonnet-4-5-)`), thinking: ThinkingBudget, efforts: noEfforts, richResults: true},
 	{named: regexp.MustCompile(`anthropic\.claude-(opus|haiku)-4-5-`), thinking: ThinkingBudget, efforts: noEfforts, richResults: true, cache: cacheAll},
 	{named: regexp.MustCompile(`anthropic\.claude-(3-|v\d|instant)`), efforts: noEfforts, richResults: true},
-	{named: regexp.MustCompile(`anthropic\.claude-`), thinking: ThinkingAdaptive, efforts: converseEfforts, richResults: true, cache: cacheAll},
-	{named: regexp.MustCompile(`amazon\.nova-2-lite-`), efforts: novaEfforts, reasoningConfig: true, richResults: true, cache: cacheNova},
-	{named: regexp.MustCompile(`amazon\.nova-2-`), efforts: novaEfforts, reasoningConfig: true, richResults: true},
+	{named: regexp.MustCompile(`anthropic\.claude-`), thinking: ThinkingAdaptive, efforts: converseEfforts, effortIn: effortOfClaude, richResults: true, cache: cacheAll},
+	{named: regexp.MustCompile(`amazon\.nova-2-lite-`), efforts: novaEfforts, effortIn: effortOfNova, richResults: true, cache: cacheNova},
+	{named: regexp.MustCompile(`amazon\.nova-2-`), efforts: novaEfforts, effortIn: effortOfNova, richResults: true},
 	{named: regexp.MustCompile(`amazon\.nova-(micro|lite|pro)-`), efforts: noEfforts, richResults: true, cache: cacheNova},
 	{named: regexp.MustCompile(`amazon\.nova-`), efforts: noEfforts, richResults: true},
 	{named: regexp.MustCompile(`amazon\.ergo-`), efforts: converseEfforts, cache: cachePoints{system: true, tools: true}},
@@ -159,6 +168,7 @@ type novaReasoning struct {
 
 // converseFields are those of the models themselves.
 type converseFields struct {
+	Output    *anthropicOutput   `json:"output_config,omitempty"`
 	Thinking  *anthropicThinking `json:"thinking,omitempty"`
 	Reasoning *novaReasoning     `json:"reasoningConfig,omitempty"`
 }
@@ -278,12 +288,16 @@ func (w bedrock) request(req Request) (any, error) {
 		out.Inference.Max = DefaultMaxOutput
 	}
 	out.Fields.Thinking = anthropicThinks(req.Thinking, out.Inference.Max)
-	switch {
-	case req.Effort == agentsapi.EffortDefault:
-	case w.family.reasoningConfig:
-		out.Fields.Reasoning = &novaReasoning{Type: thinkingOn, Effort: req.Effort}
-	default:
+	if req.Effort == agentsapi.EffortDefault {
+		return out, nil
+	}
+	switch w.family.effortIn {
+	case effortOfConverse:
 		out.Output = &converseOutput{Effort: req.Effort}
+	case effortOfClaude:
+		out.Fields.Output = &anthropicOutput{Effort: req.Effort}
+	case effortOfNova:
+		out.Fields.Reasoning = &novaReasoning{Type: thinkingOn, Effort: req.Effort}
 	}
 	return out, nil
 }
