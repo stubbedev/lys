@@ -35,6 +35,26 @@ When a new session of the agents asks.
 | `"rules"` | Before commands, and before changes that the rules of `mcp.confirm` name (default). |
 | `"edits"` | Before commands alone, never before it changes files in the project. |
 
+## AgentSearchConfig {#agent-search-config}
+
+Who searches the web for the agents.
+
+| Field | Description |
+|---|---|
+| `provider` | Provider that searches. You are asked before what an agent looks for is sent to it. Its API key is kept in the Secret Service. |
+| `url` | Address of your own SearXNG, for `searxng`. It has to answer with JSON: `search.formats` in its settings. |
+
+## AgentSearchProvider {#agent-search-provider}
+
+Who searches the web for the agents.
+
+| Value | Meaning |
+|---|---|
+| `"off"` | The agents cannot search the web (default). |
+| `"brave"` | Brave Search, with an API key. |
+| `"tavily"` | Tavily, with an API key. |
+| `"searxng"` | A SearXNG of your own, at `url`. |
+
 ## AnimationMS {#animation-m-s}
 
 Animation duration in milliseconds, clamped to 0-10000.
@@ -1809,6 +1829,12 @@ String.
 ## Secret {#secret}
 
 A secret, or `$NAME` to read it from the environment.
+
+String.
+
+## ServiceURL {#service-u-r-l}
+
+The address of a service: https, or http on this machine. Empty for none.
 
 String.
 

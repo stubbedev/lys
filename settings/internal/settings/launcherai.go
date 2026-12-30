@@ -191,7 +191,7 @@ func (a *aiProviders) remove(id string) {
 	}
 	a.outcome.Clear()
 	a.show()
-	async(a.k, func() error { return a.k.deleteAIProviderKey(id) }, func(err error) {
+	async(a.k, func() error { return a.k.deleteAPIKey(aiProviderKey(id)) }, func(err error) {
 		if err != nil {
 			a.outcome.Error(locale.T().Get("settings-launcher-ai-key-remove-failed"), err, nil)
 		}
@@ -411,12 +411,12 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.timeout = text("settings-launcher-ai-timeout", timeout)
 	f.timeout.SetPlaceholder("60")
 
-	key := k.passwordEntry("settings-launcher-ai-api-key")
+	rows2 := widget.NewItemGroup()
+	key, keyRow := k.apiKeyField()
 	if editing != "" {
 		key.SetPlaceholder(t.Get("settings-launcher-ai-api-key-kept"))
 	}
-	rows2 := widget.NewItemGroup()
-	rows2.Append(dialogField(k.row(t.Get("settings-launcher-ai-api-key"), ""), key).withTrailing(k.revealButton(key)))
+	rows2.Append(keyRow)
 	f.key = key
 	f.root.Append(rows2, false)
 
@@ -655,7 +655,7 @@ func (f *aiProviderForm) submit(closeDialog func()) {
 	f.messages.Loading(t.Get("settings-launcher-ai-saving"))
 	async(f.k, func() error {
 		defer clear(key)
-		return f.k.storeAIProviderKey(id, key)
+		return f.k.storeAPIKey(aiProviderKey(id), key)
 	}, func(err error) {
 		f.busy = false
 		f.testBtn.SetEnabled(true)
@@ -706,28 +706,6 @@ func formatAIHeaders(headers map[string]string) string {
 		b.WriteByte('\n')
 	}
 	return strings.TrimRight(b.String(), "\n")
-}
-
-func (k *kit) storeAIProviderKey(id string, key []byte) error {
-	ctx, cancel := context.WithTimeout(context.Background(), aiProviderKeyInputTimeout)
-	defer cancel()
-	c, release, err := k.keyring(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return c.Store(ctx, config.AIProviderKeyLabel(id), config.AIProviderKeyAttributes(id), key)
-}
-
-func (k *kit) deleteAIProviderKey(id string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), aiProviderKeyInputTimeout)
-	defer cancel()
-	c, release, err := k.keyring(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return c.Delete(ctx, config.AIProviderKeyAttributes(id))
 }
 
 // fetchAIProviderModels asks the provider for its model list, testing its

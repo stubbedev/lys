@@ -87,6 +87,12 @@ func (c *Client) search(ctx context.Context, attrs map[string]string) (unlocked,
 	return unlocked, locked, nil
 }
 
+// Holds reports whether an item has attrs, without reading or unlocking it.
+func (c *Client) Holds(ctx context.Context, attrs map[string]string) (bool, error) {
+	unlocked, locked, err := c.search(ctx, attrs)
+	return len(unlocked)+len(locked) > 0, err
+}
+
 func (c *Client) unlock(ctx context.Context, item dbus.ObjectPath) error {
 	var done []dbus.ObjectPath
 	var prompt dbus.ObjectPath

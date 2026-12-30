@@ -97,6 +97,7 @@ func hasAIProvider(s store) bool { return len(s.svc.Config().Launcher.Search.AI.
 
 func agentsPage(*config.Config) pageSpec {
 	const (
+		searches = "agents.search.provider"
 		models   = "settings-section-agents-models"
 		projects = "settings-section-agents-projects"
 	)
@@ -118,6 +119,19 @@ func agentsPage(*config.Config) pageSpec {
 			{
 				title: "settings-section-agents-ask", rows: fields("agents.approvals"),
 			},
+			{
+				title: "settings-section-agents-search", rows: []rowSpec{
+					field(searches),
+					field("agents.search.url", hinted(func() string { return "https://search.example.org" }), shownWhen(searches, searching(config.AgentSearchProvider.NeedsURL))),
+					{
+						path: searches, key: "settings-agents-search-key", action: true,
+						shownWhen: rowCondition{path: searches, holds: searching(config.AgentSearchProvider.NeedsKey)},
+						editor: func(k *kit, s valuePlace, _ config.FieldMeta) control {
+							return newSearchKey(k, slotOf[string](s))
+						},
+					},
+				},
+			},
 		},
 		footer:  func(k *kit) widget.Widget { return newAgentProjects(k).widget() },
 		related: linksTo(pageLink{mcpPageID, "settings-agents-link-rules"}),
@@ -126,6 +140,11 @@ func agentsPage(*config.Config) pageSpec {
 			{"agents.allowed", "settings-agents-allowed", projects},
 		},
 	}
+}
+
+// searching holds for a provider that searches the web and has the need.
+func searching(needs func(config.AgentSearchProvider) bool) condition {
+	return holding(func(p string) bool { return needs(config.AgentSearchProvider(p)) })
 }
 
 // agentModelRow chooses among the models of the AI providers; none is the

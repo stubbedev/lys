@@ -223,7 +223,7 @@ func TestParsingAndFormattingAIHeaders(t *testing.T) {
 
 func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T) {
 	k, _ := keyringKit(t)
-	if err := k.storeAIProviderKey("claude", []byte("sk-ant")); err != nil {
+	if err := k.storeAPIKey(aiProviderKey("claude"), []byte("sk-ant")); err != nil {
 		t.Fatal(err)
 	}
 	var gotPath, gotKey, gotTitle string

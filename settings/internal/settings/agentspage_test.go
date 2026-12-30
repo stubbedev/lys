@@ -102,6 +102,15 @@ func TestTheAgentsPageMatchesItsGolden(t *testing.T) {
 		p.opened["engine"], p.opened["notes"] = true, true
 		p.load()
 	})
+	keyring, _ := keyringKit(t)
+	if err := keyring.storeAPIKey(agentSearchKey(config.AgentSearchBrave), []byte("key")); err != nil {
+		t.Fatal(err)
+	}
+	checkPageGoldenAs(t, "agents-search", agentsPageID, func(k *kit) {
+		set(k)
+		k.keyring = keyring.keyring
+		choosesSearch(t, k, config.AgentSearchBrave)
+	}, func(*window) {})
 	checkPageGoldenAs(t, "agents-new", agentsPageID, func(k *kit) {
 		k.agents = func() (agentsControl, error) { return &fakeAgents{}, nil }
 	}, func(*window) {})

@@ -62,12 +62,12 @@ type logger struct{ logf Logf }
 func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 
 // Kits are the tools of every session.
-func Kits(env xdg.Env, notes memory.Store, key web.Key, keyring credential.Keyring) tool.Kit {
+func Kits(env xdg.Env, notes memory.Store, search func() config.AgentSearchConfig, key web.Key, keyring credential.Keyring) tool.Kit {
 	all := files.New(env)
 	signer := signin.New(signin.Effects{Keyring: keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages {
 		return authcode.Pages{Done: locale.Text("agents-page-done"), Refused: locale.Text("agents-page-refused"), Stale: locale.Text("agents-page-stale")}
 	}})
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, env, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, search, key), lsp.Kit(env, all, process.StartServer), mcpserver.Kit(env, process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 // Run serves the sessions of the user of env until ctx ends. The commands of
@@ -107,7 +107,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 			return models.Settings{AI: c.Launcher.Search.AI, Agents: c.Agents}
 		}, keys.lookup),
 		Approvals: func() agentsapi.Approvals { return agentsapi.Approvals(settings.Config().Agents.Approvals) },
-		Kit:       Kits(env, stored, keys.read, keyring{keys}),
+		Kit:       Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{keys}),
 		Judge: approval.NewJudge(approval.Deps{
 			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),

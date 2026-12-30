@@ -8,42 +8,51 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 const contents = `{"results":[{"title":"One &amp; two","url":"https://a.example/1","content":"Some\n words"},{"title":"Three","url":"https://a.example/3","content":""}]}`
 
+func by(p config.AgentSearchProvider, at string) config.AgentSearchConfig {
+	url, err := config.ParseServiceURL(at)
+	if err != nil {
+		panic(err)
+	}
+	return config.AgentSearchConfig{Provider: p, URL: url}
+}
+
 func TestSearching(t *testing.T) {
 	const listed = "1. One & two\n   https://a.example/1\n   Some words\n2. Three\n   https://a.example/3\n"
 	for name, tc := range map[string]struct {
-		file   string
+		by     config.AgentSearchConfig
 		args   searchArgs
 		answer string
 		// sent is the request, and want what the model gets.
 		sent, want, rule string
 	}{
 		"with Brave": {
-			`{"providers":[{"type":"brave"},{"type":"tavily"}]}`,
+			by(config.AgentSearchBrave, ""),
 			searchArgs{Query: " a  b&c "},
 			`{"web":{"results":[{"title":"One &amp; two","url":"https://a.example/1","description":"Some\n words"},{"title":"Three","url":"https://a.example/3"}]}}`,
 			"GET /res/v1/web/search?count=10&q=a+b%26c&text_decorations=false [dev.stubbe.lys.Agents.Search/brave] [] ", listed, "web_search_api.search.brave.com",
 		},
-		"with Tavily, by name": {
-			`{"providers":[{"type":"brave"},{"type":"tavily","name":"t"}]}`,
-			searchArgs{Query: "a", Most: 5, Provider: "t"},
+		"with Tavily": {
+			by(config.AgentSearchTavily, "https://unused.example"),
+			searchArgs{Query: "a", Most: 5},
 			contents,
-			`POST /search [] [Bearer dev.stubbe.lys.Agents.Search/t] {"max_results":5,"query":"a"}`, listed, "web_search_api.tavily.com",
+			`POST /search [] [Bearer dev.stubbe.lys.Agents.Search/tavily] {"max_results":5,"query":"a"}`, listed, "web_search_api.tavily.com",
 		},
 		"with a service at home": {
-			`{"providers":[{"type":"searxng","url":"https://search.example/web/"}]}`,
+			by(config.AgentSearchSearXNG, "https://search.example/web/"),
 			searchArgs{Query: "a", Most: 1},
 			contents,
 			"GET /web/search?format=json&q=a [] [] ", "1. One & two\n   https://a.example/1\n   Some words\n", "web_search_search.example",
 		},
-		"for nothing there is": {`{"providers":[{"type":"brave"}]}`, searchArgs{Query: "a", Most: 1}, `{}`, "GET /res/v1/web/search?count=1&q=a&text_decorations=false [dev.stubbe.lys.Agents.Search/brave] [] ", "Nothing was found.", "web_search_api.search.brave.com"},
+		"for nothing there is": {by(config.AgentSearchBrave, ""), searchArgs{Query: "a", Most: 1}, `{}`, "GET /res/v1/web/search?count=1&q=a&text_decorations=false [dev.stubbe.lys.Agents.Search/brave] [] ", "Nothing was found.", "web_search_api.search.brave.com"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sent := ""
-			b := searching(t, tc.file, false, func(w http.ResponseWriter, r *http.Request) {
+			b := searching(t, tc.by, false, func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
 				sent = fmt.Sprintf("%s %s %v %v %s", r.Method, r.URL, r.Header["X-Subscription-Token"], r.Header["Authorization"], body)
 				fmt.Fprint(w, tc.answer)
@@ -68,9 +77,10 @@ func TestSearching(t *testing.T) {
 
 func TestWhatIsNotSearched(t *testing.T) {
 	reached := func(http.ResponseWriter, *http.Request) { t.Error("it was reached") }
-	b := searching(t, `{"providers":[{"type":"brave","name":"poor"}]}`, false, reached)
+	b := searching(t, by(config.AgentSearchBrave, ""), false, reached)
+	b.poor = true
 	for want, args := range map[string]searchArgs{
-		"is empty": {Query: " "}, "characters long": {Query: strings.Repeat("a", maxQuery+1)}, "from 1 to 20": {Query: "a", Most: 21}, `no search provider "x"`: {Query: "a", Provider: "x"},
+		"is empty": {Query: " "}, "characters long": {Query: strings.Repeat("a", maxQuery+1)}, "from 1 to 20": {Query: "a", Most: 21},
 	} {
 		if _, err := b.planned("web_search", args); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%.50q: %v, want %q", args.Query, err, want)
@@ -80,45 +90,47 @@ func TestWhatIsNotSearched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plan.Run(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "the API key of the search provider poor") {
+	if _, err := plan.Run(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "the API key of Brave Search") {
 		t.Errorf("without a key: %v", err)
 	}
 
-	b = searching(t, `{"providers":[{"type":"brave"}]}`, false, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>") })
+	b = searching(t, by(config.AgentSearchBrave, ""), false, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>") })
 	if plan, err = b.planned("web_search", searchArgs{Query: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := plan.Run(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "read the answer of api.search.brave.com") {
 		t.Errorf("an answer that is none: %v", err)
 	}
-	b.write(`{}`)
+	b.by = config.DefaultsAgents().Search
 	if _, err := b.planned("web_search", searchArgs{Query: "a"}); err == nil {
 		t.Error("a provider that is gone is asked")
 	}
 }
 
-func TestProvidersThatCannotBeUsed(t *testing.T) {
-	for file, want := range map[string]string{
-		"": "", `{}`: "", `{"providers":[]}`: "",
-		`{`:                                  "search.json",
-		`{"provider":[]}`:                    "unknown field",
-		`{"providers":[{"type":"none"}]}`:    `no type "none"`,
-		`{"providers":[{"type":"searxng"}]}`: "needs the url",
-		`{"providers":[{"type":"brave","url":"https://x.example"}]}`:  "no url of its own",
-		`{"providers":[{"type":"searxng","url":"http://x.example"}]}`: "needs https",
-		`{"providers":[{"type":"searxng","url":"ftp://x.example"}]}`:  "no http or https",
-		`{"providers":[{"type":"brave"},{"type":"brave"}]}`:           "has its name",
+func TestTheWebIsSearchedByWhomTheUserChose(t *testing.T) {
+	for name, tc := range map[string]struct {
+		by    config.AgentSearchConfig
+		tools int
+		note  string
+	}{
+		"nobody":                 {config.DefaultsAgents().Search, 1, ""},
+		"SearXNG without where":  {by(config.AgentSearchSearXNG, ""), 1, "the address of your SearXNG is missing"},
+		"SearXNG on the machine": {by(config.AgentSearchSearXNG, "http://localhost:8080"), 2, ""},
+		"an unknown one":         {by("none", ""), 1, `no search provider "none"`},
 	} {
-		b := searching(t, file, false, nil)
-		if len(b.tools.Tools) != 1 {
-			t.Errorf("%s has the web searched", file)
-		}
-		if notes := strings.Join(b.notes, ""); (want == "") != (notes == "") || !strings.Contains(notes, want) {
-			t.Errorf("%s is told of as %q", file, notes)
+		b := searching(t, tc.by, false, nil)
+		if notes := strings.Join(b.notes, ""); len(b.tools.Tools) != tc.tools || (tc.note == "") != (notes == "") || !strings.Contains(notes, tc.note) {
+			t.Errorf("%s: %d tools, told %q", name, len(b.tools.Tools), notes)
 		}
 	}
-	if b := searching(t, `{"providers":[{"type":"searxng","url":"http://localhost:8080"}]}`, false, nil); len(b.tools.Tools) != 2 || len(b.notes) > 0 {
-		t.Errorf("a service on the user's machine is not used: %v", b.notes)
+}
+
+func TestEveryProviderIsSpoken(t *testing.T) {
+	for _, p := range []config.AgentSearchProvider{config.AgentSearchBrave, config.AgentSearchTavily, config.AgentSearchSearXNG} {
+		speaks, ok := kinds[p]
+		if !ok || speaks.name == "" || (speaks.at == "") != p.NeedsURL() {
+			t.Errorf("%s is spoken as %+v", p, speaks)
+		}
 	}
 }
 

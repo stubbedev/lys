@@ -1615,15 +1615,14 @@
       "agents/tool",
       "agents/tool/files",
       "ctl/op",
+      "desktop/config",
       "desktop/i18n",
       "lib/atomicfile",
       "lib/filemagic",
       "lib/htmlnode",
       "lib/mediatype",
       "lib/publicnet",
-      "lib/retryafter",
-      "lib/xdg",
-      "secrets/client"
+      "lib/retryafter"
     ],
     "external": [
       "bytes",
@@ -1638,7 +1637,6 @@
       "golang.org/x/net/idna",
       "html",
       "io",
-      "io/fs",
       "mime",
       "net",
       "net/http",
@@ -1657,7 +1655,8 @@
     ],
     "testImports": [
       "lib/testhome",
-      "lib/urischeme"
+      "lib/urischeme",
+      "secrets/client"
     ],
     "testExternal": [
       "net/http/httptest",
@@ -5465,6 +5464,7 @@
       "lib/render",
       "lib/testbuild",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "login/program"
     ],

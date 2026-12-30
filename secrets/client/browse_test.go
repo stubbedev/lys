@@ -161,6 +161,21 @@ func TestAnUnlockedItemIsDescribed(t *testing.T) {
 	}
 }
 
+func TestWhetherAnItemIsHeldIsSaidWithoutItsSecret(t *testing.T) {
+	c, srv := browseRig(t)
+	for _, lock := range []func(){func() {}, srv.Lock} {
+		lock()
+		for service, want := range map[string]bool{"github": true, "gitlab": false} {
+			if got, err := c.Holds(t.Context(), map[string]string{"service": service}); err != nil || got != want {
+				t.Errorf("a token of %s: got %v, %v", service, got, err)
+			}
+		}
+	}
+	if srv.Asked() != 0 {
+		t.Error("the user was asked to unlock it")
+	}
+}
+
 func labels(t *testing.T, c *client.Client) []string {
 	t.Helper()
 	browsed, err := c.Browse(t.Context())

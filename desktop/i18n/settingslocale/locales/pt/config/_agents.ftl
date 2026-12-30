@@ -11,3 +11,14 @@ settings-agents-approvals = Novas sessões
 
 enum-agent-approvals-rules = Perguntar antes
 enum-agent-approvals-edits = Editar livremente
+
+settings-agents-search-provider = Motor de pesquisa
+    .description = O Brave Search e o Tavily precisam de uma chave de API, o SearXNG é o seu
+
+settings-agents-search-url = Endereço
+    .description = Onde está o seu SearXNG; tem de responder com JSON
+
+enum-agent-search-provider-off = Desligado
+enum-agent-search-provider-brave = Brave Search
+enum-agent-search-provider-tavily = Tavily
+enum-agent-search-provider-searxng = SearXNG

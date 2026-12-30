@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -433,7 +432,7 @@ const AIProviderKeySchema = "dev.stubbe.lys.Launcher.AI"
 // the provider with id is kept under. The key itself is never stored in the
 // config.
 func AIProviderKeyAttributes(id string) map[string]string {
-	return map[string]string{"xdg:schema": AIProviderKeySchema, "provider": id}
+	return map[string]string{client.SchemaAttribute: AIProviderKeySchema, "provider": id}
 }
 
 // AIProviderKeyLabel is the label Settings stores a provider's key under.
@@ -625,14 +624,8 @@ func (p LauncherAIProvider) Validate(id string) error {
 		add("provider %q: unknown type %q (expected `anthropic`, `openai`, `openai-compat` or `ollama`)", id, p.Type)
 	}
 	if base := strings.TrimSpace(p.BaseURL); base != "" {
-		u, err := url.Parse(base)
-		switch {
-		case err != nil || u.Scheme == "" || u.Host == "":
-			add("provider %q: base URL %q is not an absolute URL", id, p.BaseURL)
-		case u.Scheme != "http" && u.Scheme != "https":
-			add("provider %q: base URL %q must use http or https", id, p.BaseURL)
-		case u.Scheme == "http" && !isLocalHost(u.Hostname()):
-			add("provider %q: base URL %q uses http for a host that is not this machine", id, p.BaseURL)
+		if _, err := ParseServiceURL(base); err != nil {
+			add("provider %q: base URL %w", id, err)
 		}
 	} else if p.Type == ProviderOpenAICompat {
 		add("provider %q: type `openai-compat` needs a base URL", id)
@@ -744,14 +737,6 @@ func (c LauncherAIConfig) Validate() error {
 		}
 	}
 	return joinErrors(problems)
-}
-
-func isLocalHost(host string) bool {
-	switch strings.ToLower(host) {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	}
-	return false
 }
 
 // joinErrors joins problems without pulling in errors.Join's wrapping when

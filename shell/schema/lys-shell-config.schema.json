@@ -42,6 +42,47 @@
         }
       ]
     },
+    "AgentSearchConfig": {
+      "description": "Who searches the web for the agents.",
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/AgentSearchProvider",
+          "default": "off",
+          "description": "Provider that searches. You are asked before what an agent looks for is\nsent to it. Its API key is kept in the Secret Service."
+        },
+        "url": {
+          "$ref": "#/$defs/ServiceURL",
+          "default": "",
+          "description": "Address of your own SearXNG, for `searxng`. It has to answer with JSON:\n`search.formats` in its settings."
+        }
+      },
+      "type": "object"
+    },
+    "AgentSearchProvider": {
+      "description": "Who searches the web for the agents.",
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "The agents cannot search the web (default).",
+          "type": "string"
+        },
+        {
+          "const": "brave",
+          "description": "Brave Search, with an API key.",
+          "type": "string"
+        },
+        {
+          "const": "tavily",
+          "description": "Tavily, with an API key.",
+          "type": "string"
+        },
+        {
+          "const": "searxng",
+          "description": "A SearXNG of your own, at `url`.",
+          "type": "string"
+        }
+      ]
+    },
     "AgentsConfig": {
       "description": "The coding agents.",
       "properties": {
@@ -54,6 +95,14 @@
           "$ref": "#/$defs/string",
           "default": "",
           "description": "Model that a new session asks, as `provider/model`, of a provider in\n`launcher.search.ai.providers`. Empty for the one that the launcher asks."
+        },
+        "search": {
+          "$ref": "#/$defs/AgentSearchConfig",
+          "default": {
+            "provider": "off",
+            "url": ""
+          },
+          "description": "Who searches the web for the agents."
         },
         "small-model": {
           "$ref": "#/$defs/string",
@@ -10543,6 +10592,10 @@
       },
       "type": "object"
     },
+    "ServiceURL": {
+      "description": "The address of a service: https, or http on this machine. Empty for none.",
+      "type": "string"
+    },
     "SessionAction": {
       "description": "One action the dashboard session actions",
       "oneOf": [
@@ -12981,6 +13034,10 @@
       "default": {
         "approvals": "rules",
         "model": "",
+        "search": {
+          "provider": "off",
+          "url": ""
+        },
         "small-model": ""
       },
       "description": "The coding agents."

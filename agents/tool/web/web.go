@@ -32,13 +32,13 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/lib/retryafter"
-	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -86,17 +86,17 @@ func Net(allow publicnet.Policy) *http.Transport {
 }
 
 // Kit makes the tools, which ask through network. There is one to search with when
-// the user of env has set up a provider, whose API key read gives.
-func Kit(network Network, env xdg.Env, read Key) tool.Kit {
+// the user chose who does, whose API key read gives.
+func Kit(network Network, by func() config.AgentSearchConfig, read Key) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
 		w := web{network: network, place: place}
 		out := tool.Set{Tools: []tool.Tool{w.fetch()}}
-		set, err := providers(env)
+		who, ok, err := chosen(by())
 		if err != nil {
 			place.Host.Note("The web cannot be searched: " + err.Error())
 		}
-		if len(set) > 0 {
-			out.Tools = append(out.Tools, search{w, env, read}.tool(set))
+		if ok {
+			out.Tools = append(out.Tools, search{w, by, read}.tool(who))
 		}
 		return out, nil
 	}

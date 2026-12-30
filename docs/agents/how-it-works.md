@@ -60,32 +60,24 @@ at most 20 seconds.
 
 ## Searching the web
 
-The model can search the web once you say with whom, in
-`$XDG_CONFIG_HOME/lys-agents/search.json`. Nobody is asked otherwise.
+The model can search the web once you choose with whom, under **Web Search** on the
+**Agents** page of [Settings](/settings/) or in
+[`agents.search`](/shell/config/agents). Nobody is asked otherwise.
 
-```json
-{
-  "providers": [
-    {"type": "brave"},
-    {"type": "searxng", "name": "home", "url": "https://search.example.org"}
-  ]
-}
-```
-
-| Type | What it needs |
+| Provider | What it needs |
 | --- | --- |
 | `brave` | an API key of Brave Search |
 | `tavily` | an API key of Tavily |
-| `searxng` | the `url` of an instance that answers with JSON (`search.formats` in its settings) |
+| `searxng` | the `url` of your instance, which has to answer with JSON (`search.formats` in its settings). It is reached with https, or with http on this machine |
 
-The first one is the usual one. `name` is its type unless given. A key is kept in the
-Secret Service by the name of the provider. This reads it from the terminal and stores it:
+Settings keeps a key in the [Secret Service](/secrets/). This does the same from the
+terminal:
 
 ```sh
 lysctl secret set "Brave Search" - -a xdg:schema=dev.stubbe.lys.Agents.Search -a provider=brave
 ```
 
-You are asked before the first search with each provider, as for a new host, and are shown
+You are asked before the first search with a provider, as for a new host, and are shown
 what is searched for. A page that was found is fetched like any other.
 
 ## Language servers

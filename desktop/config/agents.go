@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/secrets/client"
+
 // AgentsConfig is the agents section: what a new session of the coding agents
 // begins with, which each session can change.
 //
@@ -14,10 +16,14 @@ type AgentsConfig struct {
 	SmallModel string `cfg:"small-model"`
 	// When a new session asks before it acts.
 	Approvals AgentApprovals `cfg:"approvals"`
+	// Who searches the web for the agents.
+	Search AgentSearchConfig `cfg:"search"`
 }
 
 // DefaultsAgents returns the schema defaults.
-func DefaultsAgents() AgentsConfig { return AgentsConfig{Approvals: AgentApprovalsRules} }
+func DefaultsAgents() AgentsConfig {
+	return AgentsConfig{Approvals: AgentApprovalsRules, Search: AgentSearchConfig{Provider: AgentSearchOff}}
+}
 
 // AgentApprovals is part of the agents section's configuration.
 //
@@ -34,3 +40,56 @@ const (
 )
 
 func (AgentApprovals) variants() []string { return names(AgentApprovalsRules, AgentApprovalsEdits) }
+
+// AgentSearchConfig is part of the agents section's configuration.
+//
+// Who searches the web for the agents.
+type AgentSearchConfig struct {
+	// Provider that searches. You are asked before what an agent looks for is
+	// sent to it. Its API key is kept in the Secret Service.
+	Provider AgentSearchProvider `cfg:"provider"`
+	// Address of your own SearXNG, for `searxng`. It has to answer with JSON:
+	// `search.formats` in its settings.
+	URL ServiceURL `cfg:"url"`
+}
+
+// AgentSearchProvider is part of the agents section's configuration.
+//
+// Who searches the web for the agents.
+type AgentSearchProvider string
+
+// AgentSearchProvider values.
+const (
+	// The agents cannot search the web (default).
+	AgentSearchOff AgentSearchProvider = "off"
+	// Brave Search, with an API key.
+	AgentSearchBrave AgentSearchProvider = "brave"
+	// Tavily, with an API key.
+	AgentSearchTavily AgentSearchProvider = "tavily"
+	// A SearXNG of your own, at `url`.
+	AgentSearchSearXNG AgentSearchProvider = "searxng"
+)
+
+func (AgentSearchProvider) variants() []string {
+	return names(AgentSearchOff, AgentSearchBrave, AgentSearchTavily, AgentSearchSearXNG)
+}
+
+// NeedsKey reports whether the provider answers only with an API key.
+func (p AgentSearchProvider) NeedsKey() bool { return p == AgentSearchBrave || p == AgentSearchTavily }
+
+// NeedsURL reports whether the user names where the provider is.
+func (p AgentSearchProvider) NeedsURL() bool { return p == AgentSearchSearXNG }
+
+// AgentSearchKeySchema is the Secret Service schema the API keys of the search
+// providers are kept under.
+const AgentSearchKeySchema = "dev.stubbe.lys.Agents.Search"
+
+// AgentSearchKeyAttributes are the Secret Service attributes the API key of a
+// search provider is kept under. The key itself is never stored in the config.
+func AgentSearchKeyAttributes(p AgentSearchProvider) map[string]string {
+	return map[string]string{client.SchemaAttribute: AgentSearchKeySchema, "provider": string(p)}
+}
+
+// AgentSearchKeyLabel is the label Settings stores a search provider's key
+// under.
+func AgentSearchKeyLabel(p AgentSearchProvider) string { return "lys-agents search: " + string(p) }

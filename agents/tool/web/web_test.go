@@ -9,20 +9,18 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/publicnet"
 	"github.com/stubbedev/lys/lib/retryafter"
 	"github.com/stubbedev/lys/lib/urischeme"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -51,36 +49,21 @@ type browser struct {
 	tools   tool.Set
 	scratch string
 	asked   []string
-	config  string
-	notes   []string
-}
-
-func (b *browser) write(file string) {
-	b.Helper()
-	if err := os.MkdirAll(filepath.Dir(b.config), 0o700); err != nil {
-		b.Fatal(err)
-	}
-	if err := os.WriteFile(b.config, []byte(file), 0o600); err != nil {
-		b.Fatal(err)
-	}
+	// poor is a user without API keys, and by who searches.
+	poor  bool
+	by    config.AgentSearchConfig
+	notes []string
 }
 
 func open(t *testing.T, blind bool, handler http.HandlerFunc) *browser {
 	t.Helper()
-	return searching(t, "", blind, handler)
+	return searching(t, config.DefaultsAgents().Search, blind, handler)
 }
 
-// searching is a browser of a user whose search providers are as the file
-// says, "" for none.
-func searching(t *testing.T, file string, blind bool, handler http.HandlerFunc) *browser {
+// searching is a browser of a user who has the web searched by someone.
+func searching(t *testing.T, by config.AgentSearchConfig, blind bool, handler http.HandlerFunc) *browser {
 	t.Helper()
-	b := &browser{T: t, scratch: t.TempDir()}
-	config := t.TempDir()
-	env := func(name string) string { return map[string]string{xdg.ConfigHomeEnv: config}[name] }
-	if file != "" {
-		b.config = filepath.Join(config, agentsapi.Program, searchFile)
-		b.write(file)
-	}
+	b := &browser{T: t, scratch: t.TempDir(), by: by}
 	network := func(allow publicnet.Policy) *http.Transport {
 		dial := func(_ context.Context, _, address string) (net.Conn, error) {
 			name, _, err := net.SplitHostPort(address)
@@ -104,11 +87,11 @@ func searching(t *testing.T, file string, blind bool, handler http.HandlerFunc) 
 		}
 		return &http.Transport{DialContext: dial, DialTLSContext: dial, DisableKeepAlives: true}
 	}
-	set, err := Kit(network, env, func(_ context.Context, attrs map[string]string) (string, error) {
-		if attrs[nameAttribute] == "poor" {
+	set, err := Kit(network, func() config.AgentSearchConfig { return b.by }, func(_ context.Context, attrs map[string]string) (string, error) {
+		if b.poor {
 			return "", client.ErrNoPassword
 		}
-		return attrs[client.SchemaAttribute] + "/" + attrs[nameAttribute], nil
+		return attrs[client.SchemaAttribute] + "/" + attrs["provider"], nil
 	})(t.Context(), tool.Place{Scratch: b.scratch, Host: host{blind: blind, notes: &b.notes}})
 	if err != nil {
 		t.Fatal(err)
