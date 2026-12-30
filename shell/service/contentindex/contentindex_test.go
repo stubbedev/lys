@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/livedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -107,7 +108,7 @@ func openTestIndex(t *testing.T, cfg Config) testIndex {
 
 func (ix testIndex) paths(t *testing.T, kind Kind, query string) []string {
 	t.Helper()
-	hits, err := ix.Search(context.Background(), kind, ParseQuery(query), 50)
+	hits, err := ix.Search(context.Background(), kind, typed(query), 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +303,7 @@ func TestADirectoryOutsideTheRootsIsNotRead(t *testing.T) {
 
 func TestLinesMarkWhereAWordStarts(t *testing.T) {
 	text := "Invoice 7\nnothing here\nthe reinvoiced line\n\nan INVOICE and an invoices run"
-	got := ParseQuery("invoice").Lines(text)
+	got := lines(typed("invoice"), text)
 	want := []launcher.PreviewLine{
 		{Number: 1, Text: "Invoice 7", Marks: []launcher.PreviewMark{{From: 0, To: 7}}},
 		{Number: 5, Text: "an INVOICE and an invoices run", Marks: []launcher.PreviewMark{{From: 3, To: 10}, {From: 18, To: 25}}},
@@ -310,13 +311,12 @@ func TestLinesMarkWhereAWordStarts(t *testing.T) {
 	if !linesEqual(got, want) {
 		t.Errorf("lines %+v, want %+v", got, want)
 	}
-	if got := ParseQuery("absent").Lines(text); len(got) != 0 {
+	if got := lines(typed("absent"), text); len(got) != 0 {
 		t.Errorf("an absent word marks %+v", got)
 	}
-	if !ParseQuery(` -- "" `).Empty() {
-		t.Error("punctuation alone is a query")
-	}
 }
+
+func typed(text string) textsearch.Query { return textsearch.Parse(text, textsearch.EachBegins) }
 
 func linesEqual(a, b []launcher.PreviewLine) bool {
 	return slices.EqualFunc(a, b, func(x, y launcher.PreviewLine) bool {
@@ -326,7 +326,7 @@ func linesEqual(a, b []launcher.PreviewLine) bool {
 
 func TestALongLineIsCutAroundItsMatch(t *testing.T) {
 	line := strings.Repeat("ä", 200) + " invoice" + strings.Repeat("b", 400)
-	got := ParseQuery("invoice").Lines(line)
+	got := lines(typed("invoice"), line)
 	if len(got) != 1 {
 		t.Fatalf("lines %+v", got)
 	}
@@ -336,12 +336,6 @@ func TestALongLineIsCutAroundItsMatch(t *testing.T) {
 	}
 	if len(l.Marks) != 1 || l.Text[l.Marks[0].From:l.Marks[0].To] != "invoice" {
 		t.Errorf("the mark %v no longer covers the match in %q", l.Marks, l.Text)
-	}
-}
-
-func TestAQueryIsQuotedForFTS(t *testing.T) {
-	if got, want := ParseQuery(`say "hi" -x`).match(), `"say"* """hi"""* "-x"*`; got != want {
-		t.Errorf("match %s, want %s", got, want)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -671,14 +672,10 @@ func (s *Store) Search(ctx context.Context, terms string, f Filter, before Messa
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
-	q, err := sqlitedb.MatchWords(terms)
-	if err != nil {
-		return nil, fmt.Errorf("search %q: %w", terms, err)
-	}
 	if before <= 0 {
 		before = MessageID(1<<63 - 1)
 	}
-	query, args := listQuery(searchSQL, []any{q, before}, f, nil, searchOrder, limit)
+	query, args := listQuery(searchSQL, []any{textsearch.Parse(terms, textsearch.LastBegins).Match(), before}, f, nil, searchOrder, limit)
 	return s.summaries(ctx, fmt.Sprintf("search %q with %+v", terms, f), query, args...)
 }
 

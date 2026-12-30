@@ -60,6 +60,9 @@ lysctl mail save 4711
 **Ctrl+F** searches the sender, the subject and the text of every account's mail,
 newest first. Clear the field to go back to the folder.
 
+A message has to have every word, the last of which may be half typed.
+`"words in quotes"` stand together, and `-word` leaves out the messages with it.
+
 ```sh
 lysctl mail search birch hut
 ```

@@ -4,6 +4,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 func migrations() []sqlitedb.Migration {
@@ -78,7 +79,7 @@ func migrations() []sqlitedb.Migration {
 	CREATE VIRTUAL TABLE words USING fts5 (
 		summary, location, rest,
 		content = '', contentless_delete = 1,
-		tokenize = 'unicode61 remove_diacritics 2'
+		` + textsearch.Option + `
 	);
 	CREATE TRIGGER series_words_delete AFTER DELETE ON series
 	BEGIN

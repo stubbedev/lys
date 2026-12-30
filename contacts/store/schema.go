@@ -4,6 +4,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 const (
@@ -97,7 +98,7 @@ func migrations() []sqlitedb.Migration {
 	CREATE VIRTUAL TABLE card_words USING fts5 (
 		names, rest,
 		content = '', contentless_delete = 1,
-		tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3'
+		` + textsearch.Option + `, prefix = '1 2 3'
 	);
 	CREATE TRIGGER cards_words_delete AFTER DELETE ON cards
 	BEGIN

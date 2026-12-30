@@ -92,7 +92,7 @@ mail-list-example-3 = die Nachrichten nach der auflisten, mit der eine Liste end
 
 ## search
 mail-search = Die Nachrichten mit bestimmten Wörtern auflisten, die neuesten zuerst
-mail-search-help = Jedes Wort muss vollständig in der Nachricht vorkommen.
+mail-search-help = Jedes Wort muss in der Nachricht vorkommen, das letzte darf nur der Anfang eines Wortes sein. „Wörter in Anführungszeichen“ stehen zusammen, und -Wort lässt Nachrichten weg, die es enthalten.
 mail-search-words = Wonach gesucht wird
 mail-search-empty = Keine Nachricht enthält das.
 

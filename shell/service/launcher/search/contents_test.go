@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -26,14 +27,14 @@ type fakeContents struct {
 	lines    []launcher.PreviewLine
 }
 
-func (f *fakeContents) Search(_ context.Context, kind contentindex.Kind, _ contentindex.Query, _ int) ([]contentindex.Hit, error) {
+func (f *fakeContents) Search(_ context.Context, kind contentindex.Kind, _ textsearch.Query, _ int) ([]contentindex.Hit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, kind)
 	return f.hits[kind], f.err
 }
 
-func (f *fakeContents) Lines(context.Context, int64, contentindex.Query) ([]launcher.PreviewLine, error) {
+func (f *fakeContents) Lines(context.Context, int64, textsearch.Query) ([]launcher.PreviewLine, error) {
 	return f.lines, nil
 }
 

@@ -1,6 +1,9 @@
 package store
 
-import "github.com/stubbedev/lys/lib/sqlitedb"
+import (
+	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
+)
 
 var migrations = []sqlitedb.Migration{
 	{Schema: `
@@ -33,7 +36,7 @@ var migrations = []sqlitedb.Migration{
 	CREATE INDEX sessions_by_parent ON sessions (parent) WHERE parent IS NOT NULL;
 
 	CREATE VIRTUAL TABLE session_titles USING fts5 (
-		title, content = '', contentless_delete = 1, tokenize = 'unicode61 remove_diacritics 2'
+		title, content = '', contentless_delete = 1, ` + textsearch.Option + `
 	);
 	CREATE TRIGGER session_titles_insert AFTER INSERT ON sessions WHEN NEW.parent IS NULL BEGIN
 		INSERT INTO session_titles (rowid, title) VALUES (NEW.num, NEW.title);
@@ -136,7 +139,7 @@ var migrations = []sqlitedb.Migration{
 	CREATE INDEX memories_by_uses ON memories (scope, pinned, uses, updated, num);
 
 	CREATE VIRTUAL TABLE memory_texts USING fts5 (
-		title, content, content = '', contentless_delete = 1, tokenize = 'unicode61 remove_diacritics 2'
+		title, content, content = '', contentless_delete = 1, ` + textsearch.Option + `
 	);
 	CREATE TRIGGER memory_texts_insert AFTER INSERT ON memories BEGIN
 		INSERT INTO memory_texts (rowid, title, content) VALUES (NEW.num, NEW.title, NEW.content);

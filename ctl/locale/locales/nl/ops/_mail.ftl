@@ -92,7 +92,7 @@ mail-list-example-3 = de berichten tonen na het bericht waarmee een lijst eindig
 
 ## search
 mail-search = De berichten tonen die bepaalde woorden bevatten, nieuwste eerst
-mail-search-help = Elk woord moet in zijn geheel in het bericht staan.
+mail-search-help = Elk woord moet in het bericht staan; het laatste mag alleen het begin van een woord zijn. “Woorden tussen aanhalingstekens” staan bij elkaar, en -woord laat berichten weg waar het in staat.
 mail-search-words = Waarnaar gezocht wordt
 mail-search-empty = Geen bericht bevat dat.
 

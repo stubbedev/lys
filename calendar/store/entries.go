@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 // Entry is an event or a todo as its calendar holds it.
@@ -211,14 +212,10 @@ func (s *Store) Told(ctx context.Context, ids []int64) error {
 	return nil
 }
 
-// Search are the entries of a kind with words that begin as those given do,
-// the last added first.
+// Search are the entries of a kind that words, a textsearch.Query of
+// beginnings, find, the last added first.
 func (s *Store) Search(ctx context.Context, kind Kind, words string, limit int) ([]Entry, error) {
-	query := sqlitedb.MatchBeginnings(words)
-	if query == "" {
-		return nil, nil
-	}
-	return s.entries(ctx, "search the calendars", searchSQL, query, bool(kind), limit)
+	return s.entries(ctx, "search the calendars", searchSQL, textsearch.Parse(words, textsearch.EachBegins).Match(), bool(kind), limit)
 }
 
 // ToDo are the todos of a list that are not done, in its order, or of every

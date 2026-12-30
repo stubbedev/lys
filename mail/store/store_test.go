@@ -263,6 +263,16 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 		{"absent", nil},
 		{`numbers" OR "hopper`, nil},
 		{"NEAR(numbers", nil},
+		{"quart", ids[:1]},
+		{"num attached", nil},
+		{`"are attached"`, ids[:1]},
+		{`"attached are"`, nil},
+		{"body -numbers", nil},
+		{"meeting -numbers", ids[1:]},
+		{"meeting -cafe", nil},
+		{"-cafe", nil},
+		{"   ", nil},
+		{`"`, nil},
 	} {
 		got, err := s.Search(ctx, tc.terms, Filter{}, 0, 10)
 		if err != nil {
@@ -275,9 +285,6 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 		if !slices.Equal(gotIDs, tc.want) {
 			t.Errorf("search %q: %v, want %v", tc.terms, gotIDs, tc.want)
 		}
-	}
-	if _, err := s.Search(ctx, "   ", Filter{}, 0, 10); err == nil {
-		t.Error("an empty search was served")
 	}
 	if err := s.RemoveUIDs(ctx, f.ID, []UID{1}); err != nil {
 		t.Fatal(err)

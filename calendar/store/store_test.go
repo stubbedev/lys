@@ -162,7 +162,7 @@ func TestWordsAreSearched(t *testing.T) {
 		record("a", content(entry("noma", "VEVENT DTSTART:20260615T100000Z SUMMARY:Lunch LOCATION:Noma ATTENDEE;CN=Zoë:mailto:z@example.com"))),
 		record("b", content(entry("milk", "VTODO SUMMARY:Lunchbox"))),
 	)
-	for words, want := range map[string]string{"lun": "noma", "nom LUNCH": "noma", "zoe": "noma", "dinner": "", "  ": "", `"no`: "noma", "z@example.com": "noma"} {
+	for words, want := range map[string]string{"lun": "noma", "nom LUNCH": "noma", "zoe": "noma", "dinner": "", "  ": "", `"no`: "noma", "z@example.com": "noma", "lunch -noma": "", "lunch -milk": "noma", `"lunch noma"`: ""} {
 		entries, err := s.Search(t.Context(), Events, words, 10)
 		if got := uids(t, entries, err); got != want {
 			t.Errorf("%q finds %q, want %q", words, got, want)

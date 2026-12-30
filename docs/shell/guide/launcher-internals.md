@@ -63,7 +63,7 @@ The text of files and screenshots is read in the background, on a thread at the 
 - A file created, rewritten or deleted is read again or forgotten, through the file index's watches. That is why each of `content-roots` must be in `file-roots`.
 - Hidden folders, the names a `.hidden` file lists and `file-exclude` are never read.
 - PDFs, office documents and e-books are read by the same confined `lys-docthumb` process that Quick Look uses, never by the shell itself.
-- Every word typed matches the start of a word. The pane shows up to twelve lines that match.
+- Every word typed matches the start of a word, `"words in quotes"` stand together and `-word` leaves out. The pane shows up to twelve lines that match.
 
 ## Previews
 

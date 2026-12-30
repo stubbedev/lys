@@ -1432,6 +1432,7 @@
       "agents/library",
       "agents/model",
       "lib/sqlitedb",
+      "lib/textsearch",
       "lib/xdg"
     ],
     "external": [
@@ -1672,6 +1673,7 @@
       "ctl/op",
       "desktop/i18n",
       "lib/gitignore",
+      "lib/textsearch",
       "mcp"
     ],
     "external": [
@@ -2538,7 +2540,8 @@
       "lib/ical",
       "lib/itemsync",
       "lib/itemsync/sqlstore",
-      "lib/sqlitedb"
+      "lib/sqlitedb",
+      "lib/textsearch"
     ],
     "external": [
       "context",
@@ -3472,6 +3475,7 @@
       "lib/itemsync",
       "lib/itemsync/sqlstore",
       "lib/sqlitedb",
+      "lib/textsearch",
       "lib/vcard"
     ],
     "external": [
@@ -14619,14 +14623,14 @@
       "modernc.org/sqlite",
       "net/url",
       "os",
-      "path/filepath",
-      "strings"
+      "path/filepath"
     ],
     "testImports": [
       "lib/testbuild"
     ],
     "testExternal": [
       "slices",
+      "strings",
       "testing"
     ]
   },
@@ -14768,6 +14772,25 @@
     ],
     "testExternal": [
       "reflect",
+      "strconv",
+      "testing"
+    ]
+  },
+  "lib/textsearch": {
+    "external": [
+      "golang.org/x/text/unicode/norm",
+      "slices",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/sqlitedb",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "database/sql",
+      "path/filepath",
       "strconv",
       "testing"
     ]
@@ -19064,6 +19087,7 @@
   "mail/store": {
     "imports": [
       "lib/sqlitedb",
+      "lib/textsearch",
       "mail/envelope",
       "mail/mailapi"
     ],
@@ -19601,6 +19625,7 @@
   "notes/index": {
     "imports": [
       "lib/sqlitedb",
+      "lib/textsearch",
       "notes/digest",
       "notes/notesapi"
     ],
@@ -23798,6 +23823,7 @@
       "lib/livedb",
       "lib/mediatype",
       "lib/sqlitedb",
+      "lib/textsearch",
       "lib/xdg",
       "shell/service/fileindex",
       "shell/service/launcher"
@@ -23821,7 +23847,6 @@
       "strconv",
       "strings",
       "sync",
-      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -24542,6 +24567,7 @@
       "lib/recentfiles",
       "lib/render",
       "lib/sqlitedb",
+      "lib/textsearch",
       "lib/third_party/gomath",
       "lib/urischeme",
       "lib/wallclock",

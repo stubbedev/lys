@@ -14,7 +14,8 @@ Press **?** in the window for its list of keys.
 - **Move in time:** **T** is today, **Ctrl+Page Up** and **Ctrl+Page Down** page, and two
   fingers sideways do the same. The title, or **G**, opens a calendar to pick a day from.
   In a narrow window the week shows three days, and pages by three.
-- **Find something:** **Ctrl+F** searches events and todos. The arrows go through
+- **Find something:** **Ctrl+F** searches events and todos by the beginnings of
+  words. `"words in quotes"` stand together and `-word` leaves out. The arrows go through
   what was found, and **Enter** opens it on its day.
 - **Show and hide calendars:** the boxes in the sidebar. **F9** hides the sidebar, and
   **Ctrl+H** the events you declined.

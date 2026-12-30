@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 // Memory is something a session keeps for later ones.
@@ -95,12 +94,8 @@ func (s *Store) Memories(ctx context.Context, scope string) ([]Memory, error) {
 	return collect(ctx, s.db.Read, "list the memories", func(r *sql.Rows) (Memory, error) { return scanMemory(r) }, memoriesSQL, scope, MaxMemories)
 }
 
-// FindMemories are the memories of all projects and of scope that hold the
-// words of query, the best first, without their contents.
-func (s *Store) FindMemories(ctx context.Context, scope, query string, most int) ([]Memory, error) {
-	words, err := sqlitedb.MatchWords(query)
-	if err != nil {
-		return nil, agentsapi.Errorf(agentsapi.CodeInvalid, "search the memories: %v", err)
-	}
-	return collect(ctx, s.db.Read, "search the memories", func(r *sql.Rows) (Memory, error) { return scanMemory(r) }, memoriesFindSQL, words, scope, most)
+// FindMemories are the memories of all projects and of scope that query finds,
+// the best first, without their contents.
+func (s *Store) FindMemories(ctx context.Context, scope string, query textsearch.Query, most int) ([]Memory, error) {
+	return collect(ctx, s.db.Read, "search the memories", func(r *sql.Rows) (Memory, error) { return scanMemory(r) }, memoriesFindSQL, query.Match(), scope, most)
 }

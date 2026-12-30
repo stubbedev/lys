@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -39,7 +40,7 @@ type Store interface {
 	UseMemory(ctx context.Context, id, scope string) (store.Memory, error)
 	DeleteMemory(ctx context.Context, id, scope string) (title string, err error)
 	Memories(ctx context.Context, scope string) ([]store.Memory, error)
-	FindMemories(ctx context.Context, scope, query string, most int) ([]store.Memory, error)
+	FindMemories(ctx context.Context, scope string, query textsearch.Query, most int) ([]store.Memory, error)
 }
 
 type action string
@@ -109,8 +110,12 @@ func (m memory) plan(_ context.Context, a args) (tool.Plan, error) {
 			return fmt.Sprintf("%s\n(%s, %s)\n\n%s", held.Title, held.Category, held.Updated.Format(time.DateOnly), held.Content), err
 		}, i18n.Str("id", a.ID)), nil
 	case actionSearch:
+		query := textsearch.Parse(a.Query, textsearch.LastBegins)
+		if query.Empty() {
+			return tool.Plan{}, errors.New("an empty search: it needs a word to look for")
+		}
 		return reads("agents-memory-search", func(ctx context.Context) (string, error) {
-			found, err := m.store.FindMemories(ctx, project, a.Query, maxFound)
+			found, err := m.store.FindMemories(ctx, project, query, maxFound)
 			return listed(found, "No note has these words."), err
 		}, i18n.Str("query", a.Query)), nil
 	case actionList:
@@ -185,7 +190,7 @@ func (m memory) save(a args, project string) (tool.Plan, error) {
 			if inTitle || inContent {
 				text += " What looked like a secret was left out."
 			}
-			like, err := m.store.FindMemories(ctx, project, note.Title, maxFound)
+			like, err := m.store.FindMemories(ctx, project, textsearch.Words(note.Title), maxFound)
 			like = slices.DeleteFunc(like, func(other store.Memory) bool { return other.ID == id })
 			if err == nil && len(like) > 0 {
 				text += " These are like it; delete what it makes needless:\n" + listed(like, "")

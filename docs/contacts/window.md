@@ -10,8 +10,9 @@ Press **F1** in the window for its list of keys.
 ## Find someone
 
 Type in the list, or press **Ctrl+F**: names, companies, addresses, numbers and
-initials are all found. The letters beside the list, or **Alt+Up** and **Alt+Down**,
-jump through it. **Birthdays** has the next ones first, with the age they turn.
+initials are all found, by their beginnings. `-word` leaves out who has it. The
+letters beside the list, or **Alt+Up** and **Alt+Down**, jump through it.
+**Birthdays** has the next ones first, with the age they turn.
 
 ## What one does with a person
 

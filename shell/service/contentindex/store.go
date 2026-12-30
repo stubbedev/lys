@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 // The store's batches: the most rows one DELETE removes, so a large
@@ -35,7 +36,7 @@ var migrations = []sqlitedb.Migration{
 	CREATE VIRTUAL TABLE document_text USING fts5 (
 		body,
 		prefix = '2 3',
-		tokenize = 'unicode61 remove_diacritics 2'
+		` + textsearch.Option + `
 	);
 
 	CREATE TABLE totals (
@@ -277,13 +278,13 @@ type Hit struct {
 
 // Search is up to limit documents of kind whose text matches q, best
 // first.
-func (s *Store) Search(ctx context.Context, kind Kind, q Query, limit int) ([]Hit, error) {
+func (s *Store) Search(ctx context.Context, kind Kind, q textsearch.Query, limit int) ([]Hit, error) {
 	if q.Empty() {
 		return nil, nil
 	}
-	rows, err := s.db.Read.QueryContext(ctx, searchSQL, q.match(), kind, limit)
+	rows, err := s.db.Read.QueryContext(ctx, searchSQL, q.Match(), kind, limit)
 	if err != nil {
-		return nil, fmt.Errorf("search the content index for %q: %w", q.match(), err)
+		return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Hit
@@ -291,12 +292,12 @@ func (s *Store) Search(ctx context.Context, kind Kind, q Query, limit int) ([]Hi
 		var id int64
 		var folder, name string
 		if err := rows.Scan(&id, &folder, &name); err != nil {
-			return nil, fmt.Errorf("search the content index for %q: %w", q.match(), err)
+			return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
 		}
 		out = append(out, Hit{ID: id, Path: filepath.Join(folder, name)})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("search the content index for %q: %w", q.match(), err)
+		return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
 	}
 	return out, nil
 }

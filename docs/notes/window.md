@@ -111,6 +111,8 @@ binds:
 ## Find
 
 - **In all notes:** **Ctrl+Shift+F**. **Down** goes from the words to what was found.
+  The beginning of a word finds it, `"words in quotes"` stand together and `-word` leaves
+  out the notes with it.
 - **In this note:** **Ctrl+F** marks every match, the one you are at with a frame.
   **Enter** goes to the next and **Shift+Enter** back.
 - **Replace:** **Ctrl+H** replaces one match or all of them. **Ctrl+Z** takes it back.

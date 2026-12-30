@@ -190,7 +190,7 @@ List the messages that hold some words, newest first. It changes nothing.
 lysctl mail search WORDS... [OPTION]...
 ```
 
-Every word must be in the message, in whole.
+Every word must be in the message; the last may be only the beginning of one. "Words in quotes" stand together, and -word leaves out the messages that have it.
 
 | Argument | Meaning |
 | --- | --- |

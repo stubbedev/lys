@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -14,8 +15,8 @@ import (
 // ContentIndex is the text of the files under the content roots and of
 // the screenshots (*contentindex.Index).
 type ContentIndex interface {
-	Search(ctx context.Context, kind contentindex.Kind, q contentindex.Query, limit int) ([]contentindex.Hit, error)
-	Lines(ctx context.Context, id int64, q contentindex.Query) ([]launcher.PreviewLine, error)
+	Search(ctx context.Context, kind contentindex.Kind, q textsearch.Query, limit int) ([]contentindex.Hit, error)
+	Lines(ctx context.Context, id int64, q textsearch.Query) ([]launcher.PreviewLine, error)
 }
 
 // contentRows bounds what one content search shows.
@@ -54,7 +55,7 @@ func (c *Contents) Spec() Spec { return c.spec }
 // Query implements Querier: the documents whose text holds every word of
 // query, best first; an index that cannot be read shows none, logged.
 func (c *Contents) Query(ctx context.Context, query string, publish func([]Entry)) {
-	q := contentindex.ParseQuery(query)
+	q := textsearch.Parse(query, textsearch.EachBegins)
 	if q.Empty() {
 		return
 	}

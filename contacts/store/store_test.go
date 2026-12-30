@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 func opened(t *testing.T) *Store {
@@ -207,6 +208,7 @@ func TestSearchFindsAnyFieldTheNamesFirst(t *testing.T) {
 	for typed, want := range map[string]string{
 		"soren": "Søren Kierkegård, Bo Berg", "sk": "Sara Kjær, Søren Kierkegård", "s": "Sara Kjær, Søren Kierkegård, Bo Berg", "kier sør": "Søren Kierkegård",
 		"3456": "Søren Kierkegård", "12 34 56": "Søren Kierkegård", "x.test": "Sara Kjær, Søren Kierkegård", "zz": "", "": "", `"*(`: "",
+		"soren -bo": "Søren Kierkegård", "soren -sk": "Bo Berg", `"soren kier"`: "", `"soren kierkegard"`: "Søren Kierkegård",
 	} {
 		got, err := s.Search(t.Context(), digest.Query(typed), 10)
 		if err != nil || names(got) != want {
@@ -424,7 +426,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"categories", categoriesSQL, nil, []string{"k USING PRIMARY KEY (book=?)"}, true},
 		{"groups of people", inGroupsSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING INDEX cards_by_person", "g USING INDEX cards_in_book (book=? AND is_group=?)", "m USING PRIMARY KEY (card=? AND uid=?)"}, true},
 		{"categories of people", inCategoriesSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING COVERING INDEX cards_by_person", "t USING COVERING INDEX categories_by_card"}, true},
-		{"search", searchSQL, []any{inNames(`"p"*`), `"p"*`, 5}, []string{"card_words VIRTUAL TABLE INDEX", "c USING INTEGER PRIMARY KEY"}, true},
+		{"search", searchSQL, []any{inNames(textsearch.Parse("p", textsearch.EachBegins)), `"p"*`, 5}, []string{"card_words VIRTUAL TABLE INDEX", "c USING INTEGER PRIMARY KEY"}, true},
 		{"people", personsSQL, []any{`["1"]`}, []string{"k USING INDEX cards_by_key", "c USING INDEX cards_by_person"}, true},
 		{"cards", cardsSQL, []any{`["1"]`}, []string{"c USING INDEX cards_by_key"}, true},
 		{"cards of items", cardsInItemSQL, []any{"work", `["1"]`}, []string{"i USING INDEX items_by_name", "c USING INDEX cards_by_item"}, true},

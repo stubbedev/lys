@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/digest"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 const (
@@ -145,7 +146,7 @@ type ranked struct {
 // Recipients are at most limit people, others whom mail is with and groups that
 // words fit, a digest.Query, or, for none, those whom most mail is with.
 func (s *Store) Recipients(ctx context.Context, words string, limit int) ([]contactsapi.Recipient, error) {
-	match := sqlitedb.MatchBeginnings(words)
+	query := textsearch.Parse(words, textsearch.EachBegins)
 	stranger := func(rows *sql.Rows, r *ranked) error {
 		r.To = make([]contactsapi.Mailbox, 1)
 		err := rows.Scan(&r.Name, &r.To[0].Address, &r.sent, &r.received)
@@ -164,9 +165,9 @@ func (s *Store) Recipients(ctx context.Context, words string, limit int) ([]cont
 		args  []any
 	}
 	reads := [...]read{{person, cardsTopSQL, []any{limit}}, {stranger, metTopSQL, []any{limit}}}
-	if match != "" {
+	if !query.Empty() {
 		reads = [...]read{
-			{person, cardsFindSQL, []any{match, words, words + last, limit}},
+			{person, cardsFindSQL, []any{query.Match(), words, words + last, limit}},
 			{stranger, metFindSQL, []any{beginning(words, prefixLetters), words, words + last, limit * maxWords}},
 		}
 	}
@@ -194,8 +195,8 @@ func (s *Store) Recipients(ctx context.Context, words string, limit int) ([]cont
 		return int(b.received - a.received)
 	})
 	out := make([]contactsapi.Recipient, 0, limit)
-	if match != "" {
-		groups, err := s.groupsFor(ctx, match, limit)
+	if !query.Empty() {
+		groups, err := s.groupsFor(ctx, query, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -217,12 +218,12 @@ func (s *Store) Recipients(ctx context.Context, words string, limit int) ([]cont
 // maxGroups is how many groups are offered at once, each of which is read whole.
 const maxGroups = 3
 
-// groupsFor are the groups whose name fits match, with whom to write to.
-func (s *Store) groupsFor(ctx context.Context, match string, limit int) ([]contactsapi.Recipient, error) {
+// groupsFor are the groups whose name fits query, with whom to write to.
+func (s *Store) groupsFor(ctx context.Context, query textsearch.Query, limit int) ([]contactsapi.Recipient, error) {
 	found, err := sqlitedb.All(ctx, s.db.Read, func(rows *sql.Rows, r *contactsapi.Recipient) error { return rows.Scan(&r.ID, &r.Name) },
-		groupsFindSQL, inNames(match), min(limit, maxGroups))
+		groupsFindSQL, inNames(query), min(limit, maxGroups))
 	if err != nil {
-		return nil, fmt.Errorf("the groups for %s: %w", match, err)
+		return nil, fmt.Errorf("the groups for %s: %w", inNames(query), err)
 	}
 	var out []contactsapi.Recipient
 	for _, r := range found {

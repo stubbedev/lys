@@ -93,7 +93,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | [`i18n`](/lib/system#i18n) | gettext catalogs in pure Go |
 | [`glibclocale`](/lib/system#glibclocale) | glibc's compiled locale data and strftime in pure Go |
 | `vaultserver` | A validated Bitwarden server address |
-| [`backoff`, `clib`, `endpoint`, `intconv`, `atomicfile`, `assetfile`, `fileuri`, `hexcolor`, `diff`, `vt`, `filemagic`, `posixsh`, `livedb`, `sqlitedb`, `xdg`, `peercred`, `peergone`, `parallel`, `lru`, `procstat`, `procwait`, `kernfile`, `debug`, `logutil`, `testbuild`, `timerfd`, `wallclock`](/lib/system#small-helpers) | Shared helpers |
+| [`backoff`, `clib`, `endpoint`, `intconv`, `atomicfile`, `assetfile`, `fileuri`, `hexcolor`, `diff`, `vt`, `filemagic`, `posixsh`, `livedb`, `sqlitedb`, `textsearch`, `xdg`, `peercred`, `peergone`, `parallel`, `lru`, `procstat`, `procwait`, `kernfile`, `debug`, `logutil`, `testbuild`, `timerfd`, `wallclock`](/lib/system#small-helpers) | Shared helpers |
 
 ### Calendars and address books
 

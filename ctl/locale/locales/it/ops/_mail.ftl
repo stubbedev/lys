@@ -92,7 +92,7 @@ mail-list-example-3 = elenca i messaggi che seguono l’ultimo di un elenco
 
 ## search
 mail-search = Elenca i messaggi che contengono certe parole, dal più recente
-mail-search-help = Ogni parola deve comparire per intero nel messaggio.
+mail-search-help = Ogni parola deve comparire nel messaggio; l’ultima può essere solo l’inizio di una parola. Le “parole tra virgolette” stanno insieme, e -parola esclude i messaggi che la contengono.
 mail-search-words = Cosa cercare
 mail-search-empty = Nessun messaggio lo contiene.
 

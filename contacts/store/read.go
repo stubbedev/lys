@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/contacts/digest"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 const (
@@ -191,19 +192,16 @@ func (s *Store) Memberships(ctx context.Context, ids []contactsapi.CardID) ([]co
 // Search are at most limit people whom the words of a digest.Query fit, those
 // whom it names before others.
 func (s *Store) Search(ctx context.Context, words string, limit int) ([]contactsapi.Summary, error) {
-	match := sqlitedb.MatchBeginnings(words)
-	if match == "" {
-		return nil, nil
-	}
-	out, err := sqlitedb.All(ctx, s.db.Read, scanSummary, searchSQL, inNames(match), match, limit)
+	query := textsearch.Parse(words, textsearch.EachBegins)
+	out, err := sqlitedb.All(ctx, s.db.Read, scanSummary, searchSQL, inNames(query), query.Match(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("search the people for %q: %w", words, err)
 	}
 	return out, nil
 }
 
-// inNames is match of names alone.
-func inNames(match string) string { return `names : (` + match + `)` }
+// inNames is query as it finds names alone.
+func inNames(query textsearch.Query) string { return query.MatchIn("names") }
 
 // Card is a card and the item it is in. Person is the card its person is named
 // by, and Nth where in the item's file it is.

@@ -95,6 +95,7 @@ func TestSearchFindsTheBeginningsOfWords(t *testing.T) {
 	x := filled(t)
 	for words, want := range map[string]string{
 		"bank": "a.md in/d.md", "cafe": "in/c.md b.md", "CAFÉ": "in/c.md b.md", "the ba": "a.md", "ank": "", "": "", `"`: "", "NOT bank": "in/d.md", "OR": "",
+		`"the bank"`: "a.md", `"bank the"`: "", "bank -the": "in/d.md", "-bank": "",
 	} {
 		if got, err := x.Search(t.Context(), words, 9); err != nil || ids(got) != want {
 			t.Errorf("%q finds %q, %v, want %q", words, ids(got), err, want)

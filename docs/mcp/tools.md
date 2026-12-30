@@ -306,7 +306,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `mail_identities` | read | List the addresses that mail is sent from. |
 | `mail_sync` | write | Look for new mail now. It returns once the accounts have begun to look, not once the mail is there. |
 | `mail_list` | read | List the newest messages of the inboxes, or of a folder. |
-| `mail_search` | read | List the messages that hold some words, newest first. Every word must be in the message, in whole. |
+| `mail_search` | read | List the messages that hold some words, newest first. Every word must be in the message; the last may be only the beginning of one. "Words in quotes" stand together, and -word leaves out the messages that have it. |
 | `mail_thread` | read | List the messages of the conversation a message is in. The first 100 are listed. |
 | `mail_show` | read | Print a message. It is printed as text, also when it was sent as a web page. An unread message stays unread. |
 | `mail_envelope` | read | Print who sent a message, to whom, when and about what. |

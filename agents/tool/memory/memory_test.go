@@ -84,6 +84,8 @@ func TestNotesAreKeptForTheirProject(t *testing.T) {
 		{two, args{Action: actionDelete, ID: "n1"}, `error: delete a memory: there is no memory "n1"`},
 		{one, args{Action: actionDelete, ID: "n4"}, "Deleted: nix"},
 		{one, args{Action: actionList}, "n1: Build with nix (feedback, project)\nn3: Likes tabs (user, global)"},
+		{two, args{Action: actionSave, Title: "Likes -tabs", Content: "always"}, "Saved as n5. These are like it; delete what it makes needless:\nn3: Likes tabs (user, global)"},
+		{two, args{Action: actionSave, Title: "★", Content: "a star"}, "Saved as n6."},
 	} {
 		if got := n.do(step.root, step.args); got != step.want {
 			t.Errorf("%+v gives %q, want %q", step.args, got, step.want)
@@ -138,6 +140,7 @@ func TestWhatIsNoNote(t *testing.T) {
 		`category "x"`:    {Action: actionSave, Title: "x", Content: "x", Category: "x"},
 		`scope "x"`:       {Action: actionSave, Title: "x", Content: "x", Scope: "x"},
 		"no action":       {Action: "forget"},
+		"needs a word to": {Action: actionSearch, Query: ` - "`},
 		"an empty search": {Action: actionSearch},
 	} {
 		if got := n.do(root, a); !strings.HasPrefix(got, "error") || !strings.Contains(got, want) {

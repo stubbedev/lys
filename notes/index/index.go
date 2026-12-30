@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
@@ -53,7 +54,7 @@ func migrations() []sqlitedb.Migration {
 	CREATE VIRTUAL TABLE words USING fts5 (
 		title, body,
 		content = '', contentless_delete = 1,
-		tokenize = 'unicode61 remove_diacritics 2'
+		` + textsearch.Option + `
 	);
 	CREATE TRIGGER notes_words_delete AFTER DELETE ON notes
 	BEGIN
@@ -361,14 +362,10 @@ func (x *Index) List(ctx context.Context, v notesapi.View, after notesapi.Place,
 	return x.entries(ctx, "list the notes", view.query, args...)
 }
 
-// Search is the notes with words that begin as those given do, the ones that
-// are more about them first.
+// Search is the notes that words, a textsearch.Query of beginnings, find, the
+// ones that are more about them first.
 func (x *Index) Search(ctx context.Context, words string, limit int) ([]notesapi.Entry, error) {
-	query := sqlitedb.MatchBeginnings(words)
-	if query == "" {
-		return []notesapi.Entry{}, nil
-	}
-	return x.entries(ctx, "search the notes", searchSQL, query, limit)
+	return x.entries(ctx, "search the notes", searchSQL, textsearch.Parse(words, textsearch.EachBegins).Match(), limit)
 }
 
 // Linked are the notes a link may mean: the one that has its ID, or else all

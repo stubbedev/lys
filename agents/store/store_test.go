@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -768,18 +769,15 @@ func TestMemoriesAreOfTheirScope(t *testing.T) {
 			t.Errorf("another project deletes %s", id)
 		}
 	}
-	for query, want := range map[string]int{"nix": 1, "just": 0, "with": 1, "TABS": 1, `"`: 0} {
-		if found := must(s.FindMemories(ctx, "a", query, 8))(t); len(found) != want {
+	for query, want := range map[string]int{"nix": 1, "just": 0, "with": 1, "TABS": 1, "ma": 0, "ni": 1, `"`: 0, " ": 0} {
+		if found := must(s.FindMemories(ctx, "a", textsearch.Parse(query, textsearch.LastBegins), 8))(t); len(found) != want {
 			t.Errorf("%s finds %+v", query, found)
 		}
-	}
-	if _, err := s.FindMemories(ctx, "a", " ", 8); err == nil {
-		t.Error("an empty search finds something")
 	}
 	if title := must(s.DeleteMemory(ctx, "a", "a"))(t); title != "Builds" {
 		t.Errorf("%s was deleted", title)
 	}
-	if found := must(s.FindMemories(ctx, "a", "nix", 8))(t); len(found) > 0 {
+	if found := must(s.FindMemories(ctx, "a", textsearch.Words("nix"), 8))(t); len(found) > 0 {
 		t.Errorf("what was deleted is found: %+v", found)
 	}
 }

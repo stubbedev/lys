@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -417,11 +418,7 @@ func (s *Store) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]age
 		}
 		return sessionsIn(ctx, s.db.Read, what, sessionsOfParentSQL, req.Parent, num, limit)
 	case strings.TrimSpace(req.Title) != "":
-		words, err := sqlitedb.MatchWords(req.Title)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", what, err)
-		}
-		return sessionsIn(ctx, s.db.Read, what, sessionsByTitleSQL, words+"*", num, req.Workspace, req.Workspace, limit)
+		return sessionsIn(ctx, s.db.Read, what, sessionsByTitleSQL, textsearch.Parse(req.Title, textsearch.LastBegins).Match(), num, req.Workspace, req.Workspace, limit)
 	case req.Workspace != "":
 		return sessionsIn(ctx, s.db.Read, what, sessionsOfWorkspaceSQL, req.Workspace, updated, num, limit)
 	}

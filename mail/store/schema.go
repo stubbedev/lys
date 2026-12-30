@@ -1,6 +1,9 @@
 package store
 
-import "github.com/stubbedev/lys/lib/sqlitedb"
+import (
+	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
+)
 
 var migrations = []sqlitedb.Migration{
 	{Schema: `CREATE TABLE accounts (
@@ -61,7 +64,7 @@ var migrations = []sqlitedb.Migration{
 	CREATE VIRTUAL TABLE message_text USING fts5 (
 		sender, subject, body,
 		content = '', contentless_delete = 1,
-		tokenize = 'unicode61 remove_diacritics 2'
+		` + textsearch.Option + `
 	);
 
 	CREATE TRIGGER messages_unread_insert AFTER INSERT ON messages WHEN NEW.seen = 0

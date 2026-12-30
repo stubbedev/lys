@@ -53,17 +53,17 @@ func TestPutReplacesTextAndTheTotalFollows(t *testing.T) {
 	if err := s.Put(ctx, Files, "/docs", "a.md", Stamp{Mtime: 2, Size: 6}, "second receipt"); err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := s.Search(ctx, Files, ParseQuery("invoice"), 10); err != nil || len(hits) != 0 {
+	if hits, err := s.Search(ctx, Files, typed("invoice"), 10); err != nil || len(hits) != 0 {
 		t.Errorf("the replaced text still matches: %v, %v", hits, err)
 	}
-	hits, err := s.Search(ctx, Files, ParseQuery("rece"), 10)
+	hits, err := s.Search(ctx, Files, typed("rece"), 10)
 	if err != nil || len(hits) != 1 || hits[0].Path != "/docs/a.md" {
 		t.Fatalf("a word's start finds %v, %v", hits, err)
 	}
 	if total, err := s.Total(ctx); err != nil || total != int64(len("second receipt")) {
 		t.Errorf("total %d (%v)", total, err)
 	}
-	if hits, _ := s.Search(ctx, Shots, ParseQuery("receipt"), 10); len(hits) != 0 {
+	if hits, _ := s.Search(ctx, Shots, typed("receipt"), 10); len(hits) != 0 {
 		t.Errorf("a file's text matched a screenshot search: %v", hits)
 	}
 	if err := s.DropTree(ctx, Files, "/docs"); err != nil {
@@ -181,7 +181,7 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 		{"drop", dropSQL, []any{`[1,2]`}, []string{"SEARCH documents USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"drop folder", dropFolderSQL, []any{Files, "/home/u/d7", dropBatch}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder=?)"}},
 		{"drop under", dropUnderSQL, []any{Files, "/home/u/", "/home/u0", dropBatch}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder>? AND folder<?)"}},
-		{"search", searchSQL, []any{ParseQuery("invoice 12").match(), Files, 20}, []string{"SCAN document_text VIRTUAL TABLE INDEX", "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"search", searchSQL, []any{typed("invoice 12").Match(), Files, 20}, []string{"SCAN document_text VIRTUAL TABLE INDEX", "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"total trigger", `UPDATE totals SET bytes = bytes + 1 WHERE id = 1`, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
 	} {
 		plan := sqlitedbtest.Plan(t, s.db.Write, tc.query, tc.args...)
