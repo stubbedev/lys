@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/pty"
 	"github.com/stubbedev/lys/lib/vtconsole"
 )
 
@@ -26,38 +27,13 @@ type Capture struct {
 // pseudo-terminal. It needs CAP_SYS_ADMIN, and fails while another process
 // holds the console redirected.
 func CaptureConsole(p Paths) (*Capture, error) {
-	ptmx := filepath.Join(p.Dev, "ptmx")
-	fd, err := unix.Open(ptmx, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	terminal, err := pty.Open(filepath.Join(p.Dev, filepath.Base(pty.Device)))
 	if err != nil {
-		return nil, fmt.Errorf("console: open %s: %w", ptmx, err)
+		return nil, fmt.Errorf("console: %w", err)
 	}
-	master := os.NewFile(uintptr(fd), ptmx)
-	c, err := redirect(master, filepath.Join(p.Dev, "console"))
-	if err != nil {
-		return nil, errors.Join(err, master.Close())
-	}
-	return c, nil
-}
-
-func redirect(master *os.File, console string) (*Capture, error) {
-	var peer int
-	err := vtconsole.Terminal{File: master}.Control(func(fd int) error {
-		if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
-			return fmt.Errorf("unlock: %w", err)
-		}
-		r, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), unix.TIOCGPTPEER, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC)
-		if errno != 0 {
-			return errno
-		}
-		peer = int(r)
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("console: open the peer of %s: %w", master.Name(), err)
-	}
-	c := &Capture{master: master, peer: os.NewFile(uintptr(peer), master.Name()+" peer"), console: console}
-	if err := unix.IoctlSetInt(peer, unix.TIOCCONS, 0); err != nil {
-		return nil, errors.Join(fmt.Errorf("console: redirect %s into %s: %w", console, master.Name(), err), c.peer.Close())
+	c := &Capture{master: terminal.Person, peer: terminal.Program, console: filepath.Join(p.Dev, "console")}
+	if err := (vtconsole.Terminal{File: c.peer}).Control(func(fd int) error { return unix.IoctlSetInt(fd, unix.TIOCCONS, 0) }); err != nil {
+		return nil, errors.Join(fmt.Errorf("console: redirect %s into %s: %w", c.console, c.master.Name(), err), terminal.Close())
 	}
 	return c, nil
 }
