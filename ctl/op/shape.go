@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/jsontype"
+	"github.com/stubbedev/lys/lib/typeschema"
 )
 
 // Any is the type of a value whose JSON its Go type does not tell.
@@ -81,7 +82,7 @@ func (s shapes) of(t reflect.Type) *Shape {
 }
 
 func valuesOf(t reflect.Type) []string {
-	if enumerated, ok := reflect.TypeAssert[Enumerated](reflect.New(t)); ok {
+	if enumerated, ok := reflect.TypeAssert[typeschema.Enumerated](reflect.New(t)); ok {
 		return enumerated.Values()
 	}
 	return nil

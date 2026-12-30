@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gtext "github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/typeschema"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -498,7 +499,7 @@ func objectSchema(t reflect.Type, path string, notes map[string]annotation) *sch
 
 func Schema() []byte {
 	root := schemaFor(reflect.TypeFor[rawConfig](), "", annotations())
-	root.Schema = "https://json-schema.org/draft/2020-12/schema"
+	root.Schema = typeschema.Dialect
 	root.ID = "https://github.com/stubbedev/lys/blob/main/wm/schema/lys-wm-config.schema.json"
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)

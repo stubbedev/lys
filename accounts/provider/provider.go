@@ -281,14 +281,17 @@ func (t Table) Lookup(name string) (Provider, bool) {
 	return t.first(func(p Provider) bool { return p.Name == name })
 }
 
-// Names is every name, as an error lists them.
-func (t Table) Names() string {
+// Names is every name.
+func (t Table) Names() []string {
 	names := make([]string, len(t))
 	for i, p := range t {
 		names[i] = p.Name
 	}
-	return strings.Join(names, ", ")
+	return names
 }
+
+// NameList is every name, as an error lists them.
+func (t Table) NameList() string { return strings.Join(t.Names(), ", ") }
 
 // SigningIn is the providers one signs in to in a browser.
 func (t Table) SigningIn() Table {

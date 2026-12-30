@@ -1,9 +1,7 @@
 package config
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -81,31 +79,8 @@ func EnsureSchemaCurrent(dir, current string) error {
 		return fmt.Errorf("create the config dir %s: %w", dir, err)
 	}
 	schemaPath := SchemaPath(dir)
-	if holds(schemaPath, current) {
-		return nil
-	}
-	if err := atomicfile.WriteFile(schemaPath, []byte(current), 0o644); err != nil {
+	if err := atomicfile.Keep(schemaPath, current, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", schemaPath, err)
 	}
 	return nil
-}
-
-func holds(path, want string) bool {
-	f, err := os.Open(path) //nolint:gosec // schema.json in the config dir
-	if err != nil {
-		return false
-	}
-	defer func() { _ = f.Close() }()
-	var buf [8 << 10]byte
-	rest := want
-	for {
-		n, err := f.Read(buf[:])
-		if n > len(rest) || string(buf[:n]) != rest[:n] {
-			return false
-		}
-		rest = rest[n:]
-		if err != nil {
-			return errors.Is(err, io.EOF) && rest == ""
-		}
-	}
 }

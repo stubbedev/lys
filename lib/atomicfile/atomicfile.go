@@ -129,6 +129,34 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	return replace(path, permOnly(perm), keepRename, writeData(data))
 }
 
+// Keep is WriteFile for a file that mostly holds data already, which it then
+// leaves alone.
+func Keep(path, data string, perm os.FileMode) error {
+	if holds(path, data) {
+		return nil
+	}
+	return WriteFile(path, []byte(data), perm)
+}
+
+func holds(path, want string) bool {
+	f, err := os.Open(path) //nolint:gosec // the path the caller asked for
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	var buf [8 << 10]byte
+	for {
+		n, err := f.Read(buf[:])
+		if n > len(want) || string(buf[:n]) != want[:n] {
+			return false
+		}
+		want = want[n:]
+		if err != nil {
+			return errors.Is(err, io.EOF) && want == ""
+		}
+	}
+}
+
 // WriteFileDurable is WriteFile for data the caller reports as stored,
 // which must outlive a power cut: the directory is synced after the
 // rename, so the replacement is on disk when it returns. A failure of

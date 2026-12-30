@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/lib/jsontype"
+	"github.com/stubbedev/lys/lib/typeschema"
 )
 
 // Candidate is one completion of a parameter.
@@ -24,10 +25,6 @@ type Candidate struct {
 	Value string
 	Help  locale.Text
 }
-
-// Enumerated is a type whose values are few and known. A parameter of
-// such a type takes no other.
-type Enumerated interface{ Values() []string }
 
 // Param is one parameter of an operation, bound to the field that takes
 // its value.
@@ -64,9 +61,9 @@ type Param struct {
 }
 
 // Arg is a required argument. T is a string, boolean, number, duration,
-// File, Secret, encoding.TextUnmarshaler or Enumerated string type, a slice
-// of one, which takes every argument that is left, or a pointer to one,
-// which stays nil when the argument is not given.
+// File, Secret, encoding.TextUnmarshaler or typeschema.Enumerated string type,
+// a slice of one, which takes every argument that is left, or a pointer to
+// one, which stays nil when the argument is not given.
 func Arg[T any](name string, into *T, help locale.Text) Param {
 	p := param(name, into, help)
 	p.Positional, p.Required = true, true
@@ -154,7 +151,7 @@ func param(name string, into any, help locale.Text) Param {
 	}
 	zero := reflect.New(scalar).Interface()
 	p.Type = typeOf(name, zero)
-	if enumerated, ok := zero.(Enumerated); ok {
+	if enumerated, ok := zero.(typeschema.Enumerated); ok {
 		p.Values = enumerated.Values()
 	}
 	_, p.Files = zero.(*File)

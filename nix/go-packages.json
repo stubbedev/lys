@@ -76,11 +76,13 @@
       "accounts/provider",
       "lib/atomicfile",
       "lib/intconv",
+      "lib/typeschema",
       "lib/xdg",
       "mail/mailapi"
     ],
     "external": [
       "bytes",
+      "encoding/json",
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
@@ -88,11 +90,14 @@
       "io",
       "io/fs",
       "maps",
+      "math",
       "net/netip",
       "net/url",
       "os",
       "path/filepath",
+      "reflect",
       "slices",
+      "strconv",
       "strings",
       "time",
       "unicode",
@@ -347,6 +352,15 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "accounts/internal/tools/schema": {
+    "imports": [
+      "accounts/accountsfile"
+    ],
+    "external": [
+      "fmt",
+      "os"
     ]
   },
   "accounts/oauth": {
@@ -1537,7 +1551,7 @@
       "agents/library",
       "agents/model",
       "ctl/op",
-      "lib/jsontype",
+      "lib/typeschema",
       "mcp"
     ],
     "external": [
@@ -3802,7 +3816,8 @@
     "imports": [
       "ctl/locale",
       "desktop/i18n",
-      "lib/jsontype"
+      "lib/jsontype",
+      "lib/typeschema"
     ],
     "external": [
       "bytes",
@@ -5797,6 +5812,7 @@
       "lib/lazy",
       "lib/logind",
       "lib/nixstore",
+      "lib/typeschema",
       "lib/vaultserver",
       "lib/wallclock",
       "lib/wmipc",
@@ -16786,6 +16802,21 @@
       "os",
       "testing",
       "time"
+    ]
+  },
+  "lib/typeschema": {
+    "imports": [
+      "lib/jsontype"
+    ],
+    "external": [
+      "encoding/json",
+      "fmt",
+      "reflect",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/uaccess": {
@@ -30862,6 +30893,7 @@
       "lib/icontheme",
       "lib/logind",
       "lib/render",
+      "lib/typeschema",
       "lib/wldisplay",
       "lib/wmipc",
       "lib/wmipc/wmschema",

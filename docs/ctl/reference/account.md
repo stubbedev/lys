@@ -32,12 +32,12 @@ With `--json` it prints an array of objects:
 | `[].imap` | object |
 | `[].imap.host` | string |
 | `[].imap.port` | integer |
-| `[].imap.security` | string |
+| `[].imap.security` | string (tls, starttls) |
 | `[].imap.username` | string |
 | `[].smtp` | object |
 | `[].smtp.host` | string |
 | `[].smtp.port` | integer |
-| `[].smtp.security` | string |
+| `[].smtp.security` | string (tls, starttls) |
 | `[].smtp.username` | string |
 | `[].caldav` | object |
 | `[].caldav.url` | string |
@@ -79,12 +79,12 @@ With `--json` it prints an object:
 | `imap` | object |
 | `imap.host` | string |
 | `imap.port` | integer |
-| `imap.security` | string |
+| `imap.security` | string (tls, starttls) |
 | `imap.username` | string |
 | `smtp` | object |
 | `smtp.host` | string |
 | `smtp.port` | integer |
-| `smtp.security` | string |
+| `smtp.security` | string (tls, starttls) |
 | `smtp.username` | string |
 | `caldav` | object |
 | `caldav.url` | string |
@@ -145,12 +145,12 @@ With `--json` it prints an object:
 | `imap` | object |
 | `imap.host` | string |
 | `imap.port` | integer |
-| `imap.security` | string |
+| `imap.security` | string (tls, starttls) |
 | `imap.username` | string |
 | `smtp` | object |
 | `smtp.host` | string |
 | `smtp.port` | integer |
-| `smtp.security` | string |
+| `smtp.security` | string (tls, starttls) |
 | `smtp.username` | string |
 | `caldav` | object |
 | `caldav.url` | string |
@@ -218,12 +218,12 @@ With `--json` it prints an object:
 | `imap` | object |
 | `imap.host` | string |
 | `imap.port` | integer |
-| `imap.security` | string |
+| `imap.security` | string (tls, starttls) |
 | `imap.username` | string |
 | `smtp` | object |
 | `smtp.host` | string |
 | `smtp.port` | integer |
-| `smtp.security` | string |
+| `smtp.security` | string (tls, starttls) |
 | `smtp.username` | string |
 | `caldav` | object |
 | `caldav.url` | string |
@@ -312,12 +312,12 @@ With `--json` it prints an object:
 | `imap` | object |
 | `imap.host` | string |
 | `imap.port` | integer |
-| `imap.security` | string |
+| `imap.security` | string (tls, starttls) |
 | `imap.username` | string |
 | `smtp` | object |
 | `smtp.host` | string |
 | `smtp.port` | integer |
-| `smtp.security` | string |
+| `smtp.security` | string (tls, starttls) |
 | `smtp.username` | string |
 | `caldav` | object |
 | `caldav.url` | string |
@@ -398,12 +398,12 @@ With `--json` it prints for each value, on a line of its own, an array of object
 | `[].imap` | object |
 | `[].imap.host` | string |
 | `[].imap.port` | integer |
-| `[].imap.security` | string |
+| `[].imap.security` | string (tls, starttls) |
 | `[].imap.username` | string |
 | `[].smtp` | object |
 | `[].smtp.host` | string |
 | `[].smtp.port` | integer |
-| `[].smtp.security` | string |
+| `[].smtp.security` | string (tls, starttls) |
 | `[].smtp.username` | string |
 | `[].caldav` | object |
 | `[].caldav.url` | string |

@@ -32,6 +32,9 @@ const maxID = 63
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
+// Pattern is what an id matches.
+func (ID) Pattern() string { return idPattern.String() }
+
 func ParseID(s string) (ID, error) {
 	if !idPattern.MatchString(s) {
 		return "", fmt.Errorf("account id %q: want lower-case letters, digits and dashes, starting with a letter or digit, at most %d", s, maxID)

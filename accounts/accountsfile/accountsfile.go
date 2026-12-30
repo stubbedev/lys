@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/provider"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/typeschema"
 )
 
 const (
@@ -32,7 +33,8 @@ const (
 	DefaultInitialFetch = 500
 	MaxInitialFetch     = 50_000
 	DefaultPoll         = 15 * time.Minute
-	MinPoll             = time.Minute
+	// MaxPoll is a week.
+	MaxPoll = 7 * 24 * time.Hour
 )
 
 // Config is what the file holds.
@@ -41,79 +43,36 @@ type Config struct {
 	Accounts     []accountsapi.Account
 }
 
-type rawServer struct {
-	Host     string `yaml:"host,omitempty"`
-	Port     int    `yaml:"port,omitempty"`
-	Security string `yaml:"security,omitempty"`
-	Username string `yaml:"username,omitempty"`
-}
-
-type rawIdentity struct {
-	Name      string `yaml:"name,omitempty"`
-	Address   string `yaml:"address"`
-	Signature string `yaml:"signature,omitempty"`
-}
-
-type rawDAV struct {
-	URL      string `yaml:"url,omitempty"`
-	Username string `yaml:"username,omitempty"`
-}
-
-type rawAccount struct {
-	ID           string        `yaml:"id"`
-	Name         string        `yaml:"name,omitempty"`
-	Identity     rawIdentity   `yaml:"identity"`
-	Aliases      []rawIdentity `yaml:"aliases,omitempty"`
-	Provider     string        `yaml:"provider,omitempty"`
-	OAuth        string        `yaml:"oauth,omitempty"`
-	Services     *[]string     `yaml:"services,omitempty"`
-	IMAP         rawServer     `yaml:"imap,omitempty"`
-	SMTP         rawServer     `yaml:"smtp,omitempty"`
-	CalDAV       rawDAV        `yaml:"caldav,omitempty"`
-	CardDAV      rawDAV        `yaml:"carddav,omitempty"`
-	Watch        []string      `yaml:"watch,omitempty"`
-	Hide         []string      `yaml:"hide,omitempty"`
-	Archive      string        `yaml:"archive,omitempty"`
-	Trash        string        `yaml:"trash,omitempty"`
-	Sent         string        `yaml:"sent,omitempty"`
-	Drafts       string        `yaml:"drafts,omitempty"`
-	InitialFetch *uint32       `yaml:"initial-fetch,omitempty"`
-	Poll         string        `yaml:"poll,omitempty"`
-}
-
-type rawClient struct {
-	ID     string `yaml:"client-id"`
-	Secret string `yaml:"client-secret,omitempty"`
-}
-
-type rawConfig struct {
-	OAuthClients map[string]rawClient `yaml:"oauth-clients,omitempty"`
-	Accounts     *[]rawAccount        `yaml:"accounts"`
-}
-
 func parseServer(p accountsapi.Protocol, r rawServer, username string) (accountsapi.Server, error) {
 	if r.Host == "" || strings.ContainsFunc(r.Host, func(c rune) bool { return c <= ' ' || c == '/' || c == 0x7f }) {
 		return accountsapi.Server{}, fmt.Errorf("%s host %q: want a host name or address", p, r.Host)
 	}
-	sec := accountsapi.Security(r.Security)
-	if r.Security == "" {
+	sec := r.Security
+	if sec == "" {
 		sec = accountsapi.TLS
 	}
-	port, ok := accountsapi.DefaultPort(p, sec)
+	number, ok := accountsapi.DefaultPort(p, sec)
 	if !ok {
 		return accountsapi.Server{}, fmt.Errorf("%s security %q: want %s", p, r.Security, accountsapi.SecurityNames())
 	}
 	if r.Port != 0 {
-		exact, err := intconv.Exact[uint16](r.Port)
-		if err != nil || exact == 0 {
-			return accountsapi.Server{}, fmt.Errorf("%s port %d: want 1 to 65535", p, r.Port)
+		if err := within(string(p)+" port", int(r.Port), r.Port); err != nil {
+			return accountsapi.Server{}, err
 		}
-		port = exact
+		number = intconv.Must[uint16](r.Port)
 	}
 	if r.Username != "" {
 		username = r.Username
 	}
-	return accountsapi.Server{Host: r.Host, Port: port, Security: sec, Username: username}, nil
+	return accountsapi.Server{Host: r.Host, Port: number, Security: sec, Username: username}, nil
+}
+
+// within refuses an n that the type of has no room for.
+func within(what string, n int, of typeschema.Bounded) error {
+	if least, greatest := of.Bounds(); n < least || n > greatest {
+		return fmt.Errorf("%s %d: want %d to %d", what, n, least, greatest)
+	}
+	return nil
 }
 
 func folderName(what, name string) error {
@@ -184,13 +143,13 @@ func loopback(host string) bool {
 	return host == "localhost" || err == nil && addr.IsLoopback()
 }
 
-func parseServices(raw *[]string) ([]accountsapi.Service, error) {
+func parseServices(raw *[]accountsapi.Service) ([]accountsapi.Service, error) {
 	if raw == nil {
 		return []accountsapi.Service{accountsapi.ServiceMail}, nil
 	}
 	in := map[accountsapi.Service]bool{}
 	for _, r := range *raw {
-		s, err := accountsapi.ParseService(r)
+		s, err := accountsapi.ParseService(string(r))
 		if err != nil {
 			return nil, err
 		}
@@ -202,20 +161,13 @@ func parseServices(raw *[]string) ([]accountsapi.Service, error) {
 	return slices.DeleteFunc(accountsapi.Services(), func(s accountsapi.Service) bool { return !in[s] }), nil
 }
 
-func parseProvider(table provider.Table, r rawAccount) (provider.Provider, error) {
-	name, from := r.Provider, table
-	if r.OAuth != "" {
-		if r.Provider != "" {
-			return provider.Provider{}, errors.New("both provider and oauth: oauth is the former name of provider")
-		}
-		name, from = r.OAuth, table.SigningIn()
-	}
+func parseProvider(table provider.Table, name providerName) (provider.Provider, error) {
 	if name == "" {
 		return provider.Provider{}, nil
 	}
-	p, ok := from.Lookup(name)
+	p, ok := table.Lookup(string(name))
 	if !ok {
-		return provider.Provider{}, fmt.Errorf("provider %q: want %s", name, from.Names())
+		return provider.Provider{}, fmt.Errorf("provider %q: want %s", name, table.NameList())
 	}
 	return p, nil
 }
@@ -317,21 +269,22 @@ func parseMail(r rawAccount) (accountsapi.MailSettings, error) {
 		}
 	}
 	if r.InitialFetch != nil {
-		if *r.InitialFetch < 1 || *r.InitialFetch > MaxInitialFetch {
-			return m, fmt.Errorf("initial-fetch %d: want 1 to %d", *r.InitialFetch, MaxInitialFetch)
+		if err := within("initial-fetch", int(*r.InitialFetch), *r.InitialFetch); err != nil {
+			return m, err
 		}
-		m.InitialFetch = *r.InitialFetch
+		m.InitialFetch = intconv.Must[uint32](*r.InitialFetch)
 	}
-	if r.Poll != "" {
-		if m.Poll, err = time.ParseDuration(r.Poll); err != nil || m.Poll < MinPoll {
-			return m, fmt.Errorf("poll %q: want a duration of at least %v", r.Poll, MinPoll)
+	if r.PollMinutes != nil {
+		if err := within("poll-minutes", int(*r.PollMinutes), *r.PollMinutes); err != nil {
+			return m, err
 		}
+		m.Poll = time.Duration(*r.PollMinutes) * time.Minute
 	}
 	return m, nil
 }
 
 func parseAccount(table provider.Table, r rawAccount) (accountsapi.Account, error) {
-	id, err := accountsapi.ParseID(r.ID)
+	id, err := accountsapi.ParseID(string(r.ID))
 	if err != nil {
 		return accountsapi.Account{}, err
 	}
@@ -347,7 +300,7 @@ func parseAccount(table provider.Table, r rawAccount) (accountsapi.Account, erro
 }
 
 func parseSettings(table provider.Table, r rawAccount) (accountsapi.Account, error) {
-	p, err := parseProvider(table, r)
+	p, err := parseProvider(table, r.Provider)
 	if err != nil {
 		return accountsapi.Account{}, err
 	}
@@ -367,30 +320,29 @@ func parseSettings(table provider.Table, r rawAccount) (accountsapi.Account, err
 	return a, parseServers(p, r, &a)
 }
 
-func parseClients(table provider.Table, raw map[string]rawClient) (map[string]provider.Client, error) {
+func parseClients(table provider.Table, raw map[signInName]rawClient) (map[string]provider.Client, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
 	clients := make(map[string]provider.Client, len(raw))
 	signingIn := table.SigningIn()
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
-		if _, ok := signingIn.Lookup(name); !ok {
-			return nil, fmt.Errorf("oauth-clients: %q: want %s", name, signingIn.Names())
+		if _, ok := signingIn.Lookup(string(name)); !ok {
+			return nil, fmt.Errorf("oauth-clients: %q: want %s", name, signingIn.NameList())
 		}
 		c := raw[name]
 		if strings.TrimSpace(c.ID) == "" || c.ID != strings.TrimSpace(c.ID) {
 			return nil, fmt.Errorf("oauth-clients: %s: client-id %q: want the id of the client registered there", name, c.ID)
 		}
-		clients[name] = provider.Client{ID: c.ID, Secret: c.Secret}
+		clients[string(name)] = provider.Client{ID: c.ID, Secret: c.Secret}
 	}
 	return clients, nil
 }
 
 var errNoAccountList = errors.New("no accounts list: write accounts: [] for no accounts")
 
-// Parse reads the file. It is also how Mail alone wrote it, before the
-// accounts were anyone else's: an account without services is used for mail,
-// and oauth names its provider.
+// Parse reads the file. An account without services is used for mail, as all
+// were while the accounts were Mail's.
 func Parse(table provider.Table, data []byte) (Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -420,7 +372,7 @@ func Parse(table provider.Table, data []byte) (Config, error) {
 }
 
 func rawServerOf(s accountsapi.Server) rawServer {
-	return rawServer{Host: s.Host, Port: int(s.Port), Security: string(s.Security), Username: s.Username}
+	return rawServer{Host: s.Host, Port: port(s.Port), Security: s.Security, Username: s.Username}
 }
 
 func rawIdentities(list []accountsapi.Identity) []rawIdentity {
@@ -436,12 +388,9 @@ func rawIdentities(list []accountsapi.Identity) []rawIdentity {
 
 func rawAccountOf(table provider.Table, a accountsapi.Account) rawAccount {
 	p, _ := table.Lookup(a.Provider)
-	services := make([]string, len(a.Services))
-	for i, s := range a.Services {
-		services[i] = string(s)
-	}
+	services := append([]accountsapi.Service{}, a.Services...)
 	r := rawAccount{
-		ID: string(a.ID), Name: a.Name, Provider: a.Provider, Services: &services,
+		ID: a.ID, Name: a.Name, Provider: providerName(a.Provider), Services: &services,
 		Identity: rawIdentity(a.Identity), Aliases: rawIdentities(a.Aliases),
 		IMAP: givenServer(p.Server(accountsapi.IMAP), a.Mail.IMAP, a.Identity.Address), SMTP: givenServer(p.Server(accountsapi.SMTP), a.Mail.SMTP, a.Identity.Address),
 		CalDAV: givenDAV(p.CalDAV, a.CalDAV, a.Identity.Address), CardDAV: givenDAV(p.CardDAV, a.CardDAV, a.Identity.Address),
@@ -450,10 +399,10 @@ func rawAccountOf(table provider.Table, a accountsapi.Account) rawAccount {
 		Hide:  a.Mail.Hide,
 	}
 	if a.Mail.InitialFetch != 0 {
-		r.InitialFetch = &a.Mail.InitialFetch
+		r.InitialFetch = new(fetchCount(a.Mail.InitialFetch))
 	}
 	if a.Mail.Poll != 0 {
-		r.Poll = a.Mail.Poll.String()
+		r.PollMinutes = new(minutesOf(a.Mail.Poll))
 	}
 	return r
 }
@@ -478,13 +427,13 @@ func givenDAV(known string, d accountsapi.DAV, address string) rawDAV {
 	return rawDAV(d)
 }
 
-func rawClientsOf(clients map[string]provider.Client) map[string]rawClient {
+func rawClientsOf(clients map[string]provider.Client) map[signInName]rawClient {
 	if len(clients) == 0 {
 		return nil
 	}
-	out := make(map[string]rawClient, len(clients))
+	out := make(map[signInName]rawClient, len(clients))
 	for name, c := range clients {
-		out[name] = rawClient(c)
+		out[signInName(name)] = rawClient(c)
 	}
 	return out
 }
@@ -511,5 +460,5 @@ func Encode(table provider.Table, cfg Config) ([]byte, error) {
 	if data, err = yaml.Marshal(raw); err != nil {
 		return nil, fmt.Errorf("write the accounts: %w", err)
 	}
-	return data, nil
+	return append([]byte(schemaLine), data...), nil
 }

@@ -131,7 +131,7 @@ func (m methods) SetOAuthClient(name, id, secret string, from dbus.Sender) *dbus
 	}
 	signingIn := m.s.Store.Table.SigningIn()
 	if _, ok := signingIn.Lookup(name); !ok {
-		return dbusx.InvalidArgs("provider " + name + ": want " + signingIn.Names())
+		return dbusx.InvalidArgs("provider " + name + ": want " + signingIn.NameList())
 	}
 	id, secret = strings.TrimSpace(id), strings.TrimSpace(secret)
 	if id == "" {

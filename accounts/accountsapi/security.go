@@ -13,6 +13,9 @@ const (
 
 func Securities() []Security { return []Security{TLS, StartTLS} }
 
+// Values are the securities by name.
+func (Security) Values() []string { return names(Securities()) }
+
 func SecurityNames() string { return strings.Join(names(Securities()), " or ") }
 
 var defaultPorts = map[Protocol]map[Security]uint16{

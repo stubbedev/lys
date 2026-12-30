@@ -84,7 +84,7 @@ func (s Store) Adopt() (moved bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	link, err := s.formerLink()
+	link, err := linkTo(s.Former)
 	if err != nil {
 		return false, err
 	}
@@ -110,9 +110,9 @@ func (s Store) Adopt() (moved bool, err error) {
 	return true, s.linkFormer()
 }
 
-// formerLink is what of the former path is a link, "" for nothing.
-func (s Store) formerLink() (string, error) {
-	for _, p := range [...]string{s.Former, filepath.Dir(s.Former)} {
+// linkTo is what of path is a link, the file or its directory, "" for nothing.
+func linkTo(path string) (string, error) {
+	for _, p := range [...]string{path, filepath.Dir(path)} {
 		link, err := linked(p)
 		if err != nil {
 			return "", err
@@ -148,21 +148,33 @@ func (s Store) linkFormer() error {
 	return atomicfile.Symlink(target, s.Former)
 }
 
-// Load reads the file. One that is not there is accountsapi.ErrNoFile, which is
-// not the same as a file without accounts.
+// read is the file in use as it stands. One that is not there is
+// accountsapi.ErrNoFile, which is not the same as a file without accounts.
+func (s Store) read() (path string, data []byte, err error) {
+	if path, err = s.Path(); err != nil {
+		return "", nil, err
+	}
+	data, err = os.ReadFile(path) //nolint:gosec // the user's own accounts file
+	if err != nil {
+		if found, lookErr := there(path); lookErr == nil && !found {
+			return "", nil, accountsapi.ErrNoFile.Errorf("%s is not there; only a file that is read adds or removes accounts", path)
+		}
+		return "", nil, fmt.Errorf("read the accounts: %w", err)
+	}
+	return path, data, nil
+}
+
+// Load reads the file, one with former keys as RenameKeys would write it.
 func (s Store) Load() (Config, error) {
-	path, err := s.Path()
+	path, data, err := s.read()
 	if err != nil {
 		return Config{}, err
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // the user's own accounts file
+	current, _, err := rename(data)
 	if err != nil {
-		if found, lookErr := there(path); lookErr == nil && !found {
-			return Config{}, accountsapi.ErrNoFile.Errorf("%s is not there; only a file that is read adds or removes accounts", path)
-		}
-		return Config{}, fmt.Errorf("read the accounts: %w", err)
+		return Config{}, accountsapi.ErrBadFile.Errorf("%s: %v", path, err)
 	}
-	cfg, err := Parse(s.Table, data)
+	cfg, err := Parse(s.Table, current)
 	if err != nil {
 		return Config{}, accountsapi.ErrBadFile.Errorf("%s: %v", path, err)
 	}

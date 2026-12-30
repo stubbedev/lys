@@ -34,7 +34,7 @@ accounts:
     sent: Sent Items
     drafts: Entwürfe
     initial-fetch: 200
-    poll: 5m
+    poll-minutes: 5
   - id: home
     identity: {address: me@home.example}
     imap: {host: mail.home.example, port: 1993}
@@ -100,7 +100,9 @@ func TestParseRefusesWhatIsWrong(t *testing.T) {
 		"empty hide":       "accounts:\n  - id: a\n    hide: ['']\n    " + base,
 		"hidden inbox":     "accounts:\n  - id: a\n    hide: [Inbox]\n    " + base,
 		"fetch":            "accounts:\n  - id: a\n    initial-fetch: 0\n    " + base,
-		"short poll":       "accounts:\n  - id: a\n    poll: 1s\n    " + base,
+		"no minutes":       "accounts:\n  - id: a\n    poll-minutes: 0\n    " + base,
+		"long poll":        "accounts:\n  - id: a\n    poll-minutes: 10081\n    " + base,
+		"a former key":     "accounts:\n  - id: a\n    poll: 5m\n    " + base,
 		"bad trash":        "accounts:\n  - id: a\n    trash: \"a\\nb\"\n    " + base,
 		"bad drafts":       "accounts:\n  - id: a\n    drafts: \"a\\rb\"\n    " + base,
 		"not yaml":         "accounts: [",
@@ -227,13 +229,13 @@ oauth-clients:
 accounts:
   - id: gmail
     identity: {address: ada@gmail.example}
-    oauth: google
+    provider: google
   - id: office
     identity: {address: ada@office.example}
-    oauth: microsoft
+    provider: microsoft
   - id: own
     identity: {address: ada@own.example}
-    oauth: google
+    provider: google
     imap: {host: imap.own.example, port: 1993}
     smtp: {host: smtp.own.example, security: starttls}
 `
@@ -281,10 +283,10 @@ func parseOne(t *testing.T, account string) accountsapi.Account {
 func TestAnAccountIsUsedForTheServicesItNames(t *testing.T) {
 	const own = "imap: {host: h}, smtp: {host: h}"
 	for account, want := range map[string][]accountsapi.Service{
-		own:                           onlyMail,
-		"services: [], " + own:        {},
-		"services: [mail], " + own:    onlyMail,
-		"services: [], oauth: google": {},
+		own:                              onlyMail,
+		"services: [], " + own:           {},
+		"services: [mail], " + own:       onlyMail,
+		"services: [], provider: google": {},
 		"services: [todos, mail, calendar, contacts], provider: google":                                   accountsapi.Services(),
 		"services: [todos, calendar], provider: microsoft":                                                {accountsapi.ServiceCalendar, accountsapi.ServiceTodos},
 		"services: [contacts], carddav: {url: 'https://dav.x.example/'}":                                  {accountsapi.ServiceContacts},
@@ -315,9 +317,7 @@ func TestParseRefusesAServiceItCannotReach(t *testing.T) {
 		"services: [calendar], caldav: {url: 'http://dav.x.example/'}":      "https",
 		"services: [calendar], caldav: {url: 'https://a:b@dav.x.example/'}": "https",
 		"services: [calendar], caldav: {username: a}":                       "caldav url",
-		"provider: google, oauth: google":                                   "former name",
-		"provider: example":                                                 "want google",
-		"oauth: fastmail":                                                   "want google, microsoft",
+		"provider: example": "want google",
 	} {
 		_, err := Parse(provider.Known, []byte("accounts:\n  - {id: a, identity: {address: a@x.example}, "+account+"}\n"))
 		if err == nil || !strings.Contains(err.Error(), says) || !strings.Contains(err.Error(), "account a") {
@@ -339,7 +339,7 @@ func TestAnAccountOfAKnownProviderIsWrittenWithoutItsServers(t *testing.T) {
 }
 
 func TestParseReadsAnAccountWhoseClientIsNotSet(t *testing.T) {
-	if a := parseOne(t, "oauth: google"); a.Provider != "google" {
+	if a := parseOne(t, "provider: google"); a.Provider != "google" {
 		t.Fatalf("provider %q", a.Provider)
 	}
 	for name, doc := range map[string]string{

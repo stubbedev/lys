@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/jsontype"
+	"github.com/stubbedev/lys/lib/typeschema"
 )
 
 // Typed is a tool whose arguments are an Args.
@@ -27,7 +27,7 @@ var _ Tool = Typed[struct{}]{}
 // of the values of its tag enum when it has one, and required unless it is
 // omitempty. A json.RawMessage is any object. The schema in spec is made from them.
 func Define[Args any](spec Spec, plan func(ctx context.Context, args Args) (Plan, error)) Typed[Args] {
-	schema, required := objectOf(reflect.TypeFor[Args]())
+	schema, required := typeschema.Object(reflect.TypeFor[Args](), "json")
 	spec.Schema = schema
 	return Typed[Args]{spec: spec, required: required, plan: plan}
 }
@@ -42,46 +42,6 @@ func (t Typed[Args]) Plan(ctx context.Context, data json.RawMessage) (Plan, erro
 		return Plan{}, fmt.Errorf("the arguments of %s: %w", t.spec.Name, err)
 	}
 	return t.plan(ctx, args)
-}
-
-func schemaOf(t reflect.Type) map[string]any {
-	if t == reflect.TypeFor[json.RawMessage]() {
-		return map[string]any{"type": jsontype.Object}
-	}
-	switch t.Kind() {
-	case reflect.String:
-		return map[string]any{"type": jsontype.String}
-	case reflect.Bool:
-		return map[string]any{"type": jsontype.Boolean}
-	case reflect.Int:
-		return map[string]any{"type": jsontype.Integer}
-	case reflect.Slice:
-		return map[string]any{"type": jsontype.Array, "items": schemaOf(t.Elem())}
-	case reflect.Struct:
-		schema, _ := objectOf(t)
-		return schema
-	}
-	panic(fmt.Sprintf("no schema for an argument of type %s", t))
-}
-
-func objectOf(t reflect.Type) (schema map[string]any, required []string) {
-	properties := map[string]any{}
-	required = []string{}
-	for f := range t.Fields() {
-		name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
-		p := schemaOf(f.Type)
-		if doc := f.Tag.Get("doc"); doc != "" {
-			p["description"] = doc
-		}
-		if enum := f.Tag.Get("enum"); enum != "" {
-			p["enum"] = strings.Split(enum, ",")
-		}
-		properties[name] = p
-		if options != "omitempty" {
-			required = append(required, name)
-		}
-	}
-	return map[string]any{"type": jsontype.Object, "properties": properties, "required": required, "additionalProperties": false}, required
 }
 
 func read[Args any](data json.RawMessage, required []string) (Args, error) {

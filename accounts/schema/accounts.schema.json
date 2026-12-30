@@ -1,0 +1,273 @@
+{
+  "$id": "https://github.com/stubbedev/lys/blob/main/accounts/schema/accounts.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "accounts": {
+      "description": "Your accounts; the first one is what new messages are from.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "description": "Other addresses you send as.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "description": "The address messages are from.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The name messages are from.",
+                  "type": "string"
+                },
+                "signature": {
+                  "description": "The text under each message.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "archive": {
+            "description": "The folder Archive moves a message to; the server's when left out.",
+            "type": "string"
+          },
+          "caldav": {
+            "additionalProperties": false,
+            "description": "The server of the calendars and todos.",
+            "properties": {
+              "url": {
+                "description": "An https address; the provider's when left out.",
+                "type": "string"
+              },
+              "username": {
+                "description": "The name to log in with; the identity's address when left out.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "carddav": {
+            "additionalProperties": false,
+            "description": "The server of the contacts.",
+            "properties": {
+              "url": {
+                "description": "An https address; the provider's when left out.",
+                "type": "string"
+              },
+              "username": {
+                "description": "The name to log in with; the identity's address when left out.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "drafts": {
+            "description": "The folder of drafts; the server's when left out.",
+            "type": "string"
+          },
+          "hide": {
+            "description": "Folders that are not shown, counted or synced.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "What the account is known by, unlike that of any other.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "identity": {
+            "additionalProperties": false,
+            "description": "Who you are.",
+            "properties": {
+              "address": {
+                "description": "The address messages are from.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The name messages are from.",
+                "type": "string"
+              },
+              "signature": {
+                "description": "The text under each message.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "type": "object"
+          },
+          "imap": {
+            "additionalProperties": false,
+            "description": "The server mail is read from.",
+            "properties": {
+              "host": {
+                "description": "The server's name or address; the provider's when left out.",
+                "type": "string"
+              },
+              "port": {
+                "description": "The usual port of the server and its security when left out.",
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "security": {
+                "description": "How the connection is encrypted, tls when left out.",
+                "enum": [
+                  "tls",
+                  "starttls"
+                ],
+                "type": "string"
+              },
+              "username": {
+                "description": "The name to log in with; the identity's address when left out.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "initial-fetch": {
+            "default": 500,
+            "description": "The newest messages of each folder that the first sync gets.",
+            "maximum": 50000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name shown; the id when left out.",
+            "type": "string"
+          },
+          "poll-minutes": {
+            "default": 15,
+            "description": "The minutes between two syncs of the folders that are not watched.",
+            "maximum": 10080,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "provider": {
+            "description": "Whose servers the account is on.",
+            "enum": [
+              "google",
+              "microsoft",
+              "icloud",
+              "fastmail",
+              "nextcloud",
+              "yahoo",
+              "gmx",
+              "webde",
+              "mailbox",
+              "posteo"
+            ],
+            "type": "string"
+          },
+          "sent": {
+            "description": "The folder of sent messages; the server's when left out.",
+            "type": "string"
+          },
+          "services": {
+            "description": "What the account is used for, mail when left out.",
+            "items": {
+              "enum": [
+                "mail",
+                "calendar",
+                "contacts",
+                "todos"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "smtp": {
+            "additionalProperties": false,
+            "description": "The server mail is sent through.",
+            "properties": {
+              "host": {
+                "description": "The server's name or address; the provider's when left out.",
+                "type": "string"
+              },
+              "port": {
+                "description": "The usual port of the server and its security when left out.",
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "security": {
+                "description": "How the connection is encrypted, tls when left out.",
+                "enum": [
+                  "tls",
+                  "starttls"
+                ],
+                "type": "string"
+              },
+              "username": {
+                "description": "The name to log in with; the identity's address when left out.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "trash": {
+            "description": "The folder of deleted messages; the server's when left out.",
+            "type": "string"
+          },
+          "watch": {
+            "description": "Folders synced at once, as the inbox is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "identity"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "oauth-clients": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "client-id": {
+            "description": "The id of the client you registered with the provider.",
+            "type": "string"
+          },
+          "client-secret": {
+            "description": "The secret the provider gave it, if any.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client-id"
+        ],
+        "type": "object"
+      },
+      "description": "Your own OAuth client at each provider you sign in to in a browser.",
+      "propertyNames": {
+        "enum": [
+          "google",
+          "microsoft"
+        ]
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "accounts"
+  ],
+  "type": "object"
+}

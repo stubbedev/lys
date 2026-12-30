@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/jsontype"
+	"github.com/stubbedev/lys/lib/typeschema"
 )
 
 // schemaProvider is implemented by leaf types with a hand-written
@@ -158,7 +159,7 @@ func generateSchema(describe Describe) Schema {
 // it refers to.
 func (g *schemaGen) document(t reflect.Type) Schema {
 	schema := g.structSchema(t)
-	schema.Dialect = "https://json-schema.org/draft/2020-12/schema"
+	schema.Dialect = typeschema.Dialect
 	schema.Title = schemaName(t)
 	schema.Defs = g.defs
 	return schema

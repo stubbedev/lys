@@ -62,8 +62,8 @@ func TestTheTableIsWhole(t *testing.T) {
 
 func TestEverySignInCanAskForEveryService(t *testing.T) {
 	signingIn := Known.SigningIn()
-	if signingIn.Names() != "google, microsoft" {
-		t.Fatalf("signing in: %s", signingIn.Names())
+	if signingIn.NameList() != "google, microsoft" {
+		t.Fatalf("signing in: %s", signingIn.NameList())
 	}
 	for _, p := range signingIn {
 		https(t, p.Name, p.OAuth.AuthURL)

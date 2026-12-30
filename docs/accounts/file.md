@@ -39,6 +39,14 @@ services.lys-accounts.accounts = [
 This uses TLS on ports 993 and 465 and logs in with the address. Then
 [store the password](/accounts/#passwords).
 
+An editor with a [YAML language server](/shell/guide/editing-config#editor-setup) checks
+and completes the file when it begins with this line. lys keeps the schema beside the
+file, and [in the repository](https://github.com/stubbedev/lys/blob/main/accounts/schema/accounts.schema.json):
+
+```yaml
+# yaml-language-server: $schema=./accounts.schema.json
+```
+
 ::: tip
 A file that is a link, as home-manager makes it, is read but never written:
 change the accounts where the link is made. Passwords and sign-ins are not in
@@ -181,7 +189,7 @@ accounts:
     watch: [Lists]             # new mail here arrives at once, as in the inbox
     hide: [Calendar, Contacts] # not shown, not counted and not synced
     archive: Archive/2026      # where Archive moves a message
-    poll: 5m                   # how often the other folders are checked
+    poll-minutes: 5            # how often the other folders are checked
 ```
 
 The archive, trash, sent and drafts folders are found on the server; name one
@@ -210,7 +218,7 @@ only when the server marks none, or to use another.
 | `hide` | none | Folders left out of the client and the shell; `INBOX` cannot be hidden |
 | `archive`, `trash`, `sent`, `drafts` | the server's folder of that role | The folder to use |
 | `initial-fetch` | `500` | Newest messages fetched per folder on the first sync, 1 to 50000 |
-| `poll` | `15m` | How often the other folders are synced, at least `1m` |
+| `poll-minutes` | `15` | Minutes between two syncs of the other folders, 1 to 10080 |
 
 `oauth-clients.<provider>` beside `accounts` takes the `client-id` and
 `client-secret` of [your own OAuth client](/accounts/#signing-in-with-google-or-microsoft-365).

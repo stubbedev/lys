@@ -43,6 +43,15 @@ agents:
 - Delete the three files in `~/.config/lys-agents` once they are moved. Skills, commands and agents stay there, and so do a project's own files.
 - **home-manager:** `services.lys-agents.hooks`, `mcpServers` and `languageServers` are `hooks`, `mcp-servers` and `language-servers` of `programs.lys-shell.settings.agents`.
 
+Two keys of an account have new names in `~/.config/lys/accounts.yaml`. The file is rewritten by itself; change them yourself where it is a link, as home-manager makes it:
+
+```yaml
+accounts:
+  - id: home
+    poll-minutes: 5     # was poll: 5m
+    provider: google    # was oauth: google
+```
+
 Some commands have the names that their neighbours have. Those in the configs of the shell and the compositor are rewritten by themselves; change your scripts, and the names in `mcp.deny-tools` and `mcp.confirm`:
 
 | Before | Now |

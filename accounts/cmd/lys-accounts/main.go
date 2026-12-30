@@ -167,6 +167,9 @@ func run(programs []string) error {
 		Log: logger,
 	})
 	defer svc.Close()
+	if err := store.KeepSchema(); err != nil {
+		report(err)
+	}
 	watcher, err := store.Watch(accountsfile.DefaultQuiet, report)
 	if err != nil {
 		return err

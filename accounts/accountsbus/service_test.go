@@ -41,7 +41,7 @@ accounts:
   - id: ada
     identity: {address: ada@example.org}
     services: [mail, calendar]
-    oauth: test
+    provider: test
     imap: {host: imap.example.org}
     smtp: {host: smtp.example.org}
   - id: own
@@ -522,6 +522,20 @@ func TestAMistakeInTheFileIsSaidAndTheAccountsStand(t *testing.T) {
 	}
 	accountstest.Write(t, f.Store.File, signingIn)
 	waittest.For(t, followed.accounts, "the mended accounts")
+}
+
+func TestAFormerKeyIsRenamedInTheFileAndTold(t *testing.T) {
+	f := prepare(t)
+	accountstest.Write(t, f.Store.File, strings.Replace(signingIn, "    provider: test\n", "    provider: test\n    poll: 5m\n", 1))
+	f.Serve(t)
+	f.FollowFile(t)
+	waittest.Until(t, func() bool { return strings.Contains(f.Logs.String(), "poll-minutes: 5, was poll: 5m") }, "word of the former key")
+	if data, err := os.ReadFile(f.Store.File); err != nil || !strings.Contains(string(data), "    poll-minutes: 5\n") {
+		t.Errorf("the file holds %v\n%s", err, data)
+	}
+	if all, err := f.client.Accounts(t.Context()); err != nil || len(all) != 2 || all[0].Mail.Poll != 5*time.Minute {
+		t.Errorf("accounts %+v, %v", all, err)
+	}
 }
 
 func imapAccount(id accountsapi.ID) accountsapi.Account {

@@ -12,6 +12,11 @@ default:
 # session bus.
 check: vet lint test race build
 
+# Write the published JSON schema of the accounts file, which a test holds to
+# the parser.
+schema:
+    go run ./internal/tools/schema > schema/accounts.schema.json
+
 # Static analysis of every package with go vet.
 vet:
     go vet ./...

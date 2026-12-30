@@ -731,7 +731,8 @@ func TestTodaysSetupRunsOnAfterTheUpdateWithNothingToDo(t *testing.T) {
 	if w := all[0]; w.Identity.Signature != "The Countess" || len(w.Aliases) != 1 || w.Mail.Sent != "Sent Items" || !w.Mail.Watches("Lists") || w.Mail.InitialFetch != 200 || w.Mail.Poll != 5*time.Minute {
 		t.Errorf("work after the update %+v", w)
 	}
-	if data, err := os.ReadFile(accounts.Store.File); err != nil || string(data) != file {
+	now := strings.NewReplacer("oauth: test", "provider: test", "poll: 5m0s", "poll-minutes: 5", "poll: 15m0s", "poll-minutes: 15").Replace(file)
+	if data, err := os.ReadFile(accounts.Store.File); err != nil || string(data) != now {
 		t.Errorf("the moved file %q, %v", data, err)
 	}
 	if exchanges, refreshes := auth.Counts(); exchanges != 0 || refreshes != 0 {

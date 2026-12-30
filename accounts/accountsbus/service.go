@@ -189,12 +189,19 @@ func (s *Service) reload() {
 	if _, err := s.Store.Adopt(); err != nil && !errors.Is(err, accountsapi.ErrLinked) {
 		s.log(err)
 	}
-	s.read()
+	if !s.read() {
+		return
+	}
+	renamed, err := s.Store.RenameKeys()
+	s.log(err)
+	for _, r := range renamed {
+		s.Log.Printf("%s: %s: %s", accountsapi.Program, s.Store.File, r)
+	}
 }
 
 // read takes what the file says now for the accounts. One with a mistake, or
-// that is gone, leaves those there were to be used.
-func (s *Service) read() {
+// that is gone, leaves those there were to be used and is reported as false.
+func (s *Service) read() bool {
 	file, err := s.Store.Load()
 	s.log(err)
 	s.mu.Lock()
@@ -209,6 +216,7 @@ func (s *Service) read() {
 	if changed {
 		s.log(accountsapi.AccountsChanged.Emit(s.conn, accountsapi.ServiceAddress.Path, struct{}{}))
 	}
+	return err == nil
 }
 
 func (s *Service) pruneLocked() {
