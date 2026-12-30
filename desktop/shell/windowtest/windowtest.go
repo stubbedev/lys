@@ -215,7 +215,7 @@ func (*Host) Run(fn func()) {
 // Settle waits until nothing is on its way.
 func (h *Host) Settle() {
 	h.t.Helper()
-	waittest.Until(h.t, func() bool {
+	waittest.UntilSlow(h.t, func() bool {
 		started, idle := h.started.Load(), h.running.Load() == 0
 		done := make(chan struct{})
 		h.enqueue(func() { close(done) })

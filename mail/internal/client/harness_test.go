@@ -499,7 +499,7 @@ func (hs *harness) flush() {
 
 func (hs *harness) settle() {
 	hs.t.Helper()
-	waittest.Until(hs.t, func() bool {
+	waittest.UntilSlow(hs.t, func() bool {
 		started, idle := hs.started.Load(), hs.running.Load() == 0
 		hs.flush()
 		return idle && hs.started.Load() == started

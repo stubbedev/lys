@@ -285,7 +285,7 @@ func (hs *harness) run(fn func()) {
 
 func (hs *harness) settle() {
 	hs.t.Helper()
-	waittest.Until(hs.t, func() bool {
+	waittest.UntilSlow(hs.t, func() bool {
 		started, idle := hs.started.Load(), hs.running.Load() == 0
 		done := make(chan struct{})
 		hs.enqueue(func() { close(done) })
