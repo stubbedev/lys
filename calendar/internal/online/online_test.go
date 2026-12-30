@@ -176,7 +176,7 @@ func TestTheTodosOfGoogleKeepWhatItHasNoPlaceFor(t *testing.T) {
 	chores := h.ready(t, s, "chores")
 
 	due := calendarapi.At(now.Add(9 * time.Hour))
-	if _, err := s.AddTodo(ctx, calendarapi.Place{List: chores}, calendarapi.Todo{Summary: "water", Due: due, Priority: 1}); err != nil {
+	if _, err := s.AddTodo(ctx, calendarapi.Place{List: chores}, calendarapi.Todo{Summary: "water", Due: due, Priority: 1}, calendarapi.RemindAsGiven); err != nil {
 		t.Fatal(err)
 	}
 	var id string

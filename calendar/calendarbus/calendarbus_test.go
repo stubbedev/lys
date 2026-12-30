@@ -49,7 +49,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	todo, err := c.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "milk", Due: calendarapi.DayOf(now)})
+	todo, err := c.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "milk", Due: calendarapi.DayOf(now)}, calendarapi.RemindAsGiven)
 	if err != nil {
 		t.Fatal(err)
 	}

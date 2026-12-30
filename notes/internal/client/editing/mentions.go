@@ -201,7 +201,7 @@ func (n *Note) about() string {
 func (n *Note) remind(what string, at calendarapi.Moment) {
 	todo := calendarapi.Todo{Summary: what, Due: at, URL: AddressOf(n.id), Alarms: []calendarapi.Alarm{{At: at}}}
 	ask(n.desk, func(ctx context.Context) (calendarapi.Changed, error) {
-		return n.desk.cfg.Calendar.AddTodo(ctx, calendarapi.Place{}, todo)
+		return n.desk.cfg.Calendar.AddTodo(ctx, calendarapi.Place{}, todo, calendarapi.RemindAsGiven)
 	}, func(made calendarapi.Changed, err error) {
 		if err != nil {
 			n.desk.cfg.Log.Printf("notes: %v", err)

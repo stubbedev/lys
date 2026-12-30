@@ -27,6 +27,7 @@ var march10 = time.Date(2027, time.March, 10, 8, 50, 0, 0, time.Local)
 type addCall struct {
 	at calendarapi.Place
 	t  calendarapi.Todo
+	r  calendarapi.Remind
 }
 
 type doneCall struct {
@@ -46,8 +47,8 @@ func (f *fakeCalendarTodos) SetDone(_ context.Context, keys []calendarapi.Key, d
 	return "", f.err
 }
 
-func (f *fakeCalendarTodos) AddTodo(_ context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error) {
-	f.added <- addCall{at, t}
+func (f *fakeCalendarTodos) AddTodo(_ context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
+	f.added <- addCall{at, t, r}
 	return calendarapi.Changed{}, f.err
 }
 
@@ -246,6 +247,9 @@ func TestTheFieldAddsATodoToTheDayOnShow(t *testing.T) {
 			got := waittest.For(t, d.todos.added, "the todo")
 			if got.at != c.at || got.t.Summary != c.summary || !got.t.Due.In(time.Local).Equal(c.due.In(time.Local)) || got.t.Due.Kind != c.due.Kind {
 				t.Errorf("added %+v, want %q at %+v on %+v", got, c.summary, c.at, c.due)
+			}
+			if got.r != calendarapi.RemindUsually || len(got.t.Alarms) != 0 {
+				t.Errorf("it reminds %q %+v, want the usual reminders", got.r, got.t.Alarms)
 			}
 			waittest.Until(t, func() bool { return onLoopOf(d.ctx, func() int { return d.cal.Selection().Day }) == c.shows }, "its day to be on show")
 		})

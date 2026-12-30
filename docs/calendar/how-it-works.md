@@ -93,6 +93,9 @@ An event that is imported or moved to such a server is kept from its guests.
 `EntriesChanged`, `CalendarsChanged`, `RemindersDue` and `RemindersSettled` are its
 signals. Its errors are under `dev.stubbe.lys.Calendar1.Error`.
 
+`AddTodo` takes where the reminders of the todo are from: `usually` for those the user
+chose for new todos, as `QuickTodo` does, and `as-given` for those it brings, or none.
+
 `DeleteTodos`, `PlaceTodo` and `RemoveCalendar` take a reach, `own` or
 `originals`. With `own` they answer `Assigned` and change nothing when a todo that
 was assigned in a document or a chat would lose its original.

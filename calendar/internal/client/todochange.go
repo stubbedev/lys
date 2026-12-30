@@ -35,10 +35,10 @@ func (c *Client) composeTodo(list calendarapi.CalendarID, t calendarapi.Todo) {
 	c.slideInForm("calendar-todo", newTodoEditor(c, d, whole, c.sheetBody.leave))
 }
 
-func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.AddTodo(ctx, at, t) },
+func (c *Client) addTodo(at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) {
+	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.AddTodo(ctx, at, t, r) },
 		func(done calendarapi.Changed, err error) {
-			c.settled("calendar-todo-added", done.Undo, err, func() { c.addTodo(at, t) })
+			c.settled("calendar-todo-added", done.Undo, err, func() { c.addTodo(at, t, r) })
 		})
 }
 

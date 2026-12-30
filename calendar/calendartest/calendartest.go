@@ -69,6 +69,12 @@ func (noMail) Send(context.Context, service.Letter) error { return errors.New("a
 // closed when the test ends.
 func New(t testing.TB, now time.Time, signals service.Signals) *service.Service {
 	t.Helper()
+	return NewWith(t, now, signals, config.DefaultsCalendar())
+}
+
+// NewWith is a New service of a user who chose settings.
+func NewWith(t testing.TB, now time.Time, signals service.Signals, settings config.CalendarConfig) *service.Service {
+	t.Helper()
 	clock := Clock{now}
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "calendar.db"),
 		digest.Reader{Zone: now.Location(), Me: func(ical.Person) bool { return false }}, clock.Now)
@@ -81,7 +87,7 @@ func New(t testing.TB, now time.Time, signals service.Signals) *service.Service 
 		After: func(time.Duration) <-chan time.Time { return nil }, NewID: itemsynctest.Counter("id"),
 		NeedsSignIn: func(error) bool { return false }, Log: func(err error) { t.Log(err) },
 		Stands:   func(string, service.Use, keeper.Standing) {},
-		Settings: func() (config.CalendarConfig, error) { return config.DefaultsCalendar(), nil },
+		Settings: func() (config.CalendarConfig, error) { return settings, nil },
 		Lacks:    func(calendar string, details []source.Detail) { t.Log(calendar, "has no place for", details) },
 	})
 	if err != nil {

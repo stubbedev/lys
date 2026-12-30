@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
 )
 
 // list are the todos of id, or of every list that is shown.
@@ -76,11 +77,14 @@ func (f *fakeCalendar) put(t calendarapi.Task, to calendarapi.Place) {
 	f.todos = slices.Insert(f.todos, at, t)
 }
 
-func (f *fakeCalendar) AddTodo(_ context.Context, to calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error) {
+func (f *fakeCalendar) AddTodo(_ context.Context, to calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.call("AddTodo", to.List, t.Summary); err != nil {
 		return calendarapi.Changed{}, err
+	}
+	if r == calendarapi.RemindUsually {
+		t.Alarms = reminding.For(f.usual, t.Planned())
 	}
 	undo := f.before()
 	f.todo(to.List, t.Summary, func(added *calendarapi.Task) { added.Todo = t })

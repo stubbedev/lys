@@ -31,7 +31,7 @@ type Calendars interface {
 	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error)
 	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
-	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
+	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 }
 
 // Marks remember which folders were taken over, so that one the user removes
@@ -165,7 +165,7 @@ func (a Adopter) Reminders(ctx context.Context, path string) error {
 			at = now.Add(soon)
 		}
 		todo.Alarms = []calendarapi.Alarm{{At: calendarapi.At(at.UTC())}}
-		if _, err := a.To.AddTodo(ctx, calendarapi.Place{}, todo); err != nil {
+		if _, err := a.To.AddTodo(ctx, calendarapi.Place{}, todo, calendarapi.RemindAsGiven); err != nil {
 			return fmt.Errorf("take over the reminder %q: %w", todo.Summary, err)
 		}
 	}

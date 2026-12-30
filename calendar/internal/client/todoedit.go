@@ -233,7 +233,7 @@ func (e *todoEditor) keep() {
 		return
 	case e.fresh():
 		if e.todo.Summary != "" {
-			e.c.addTodo(e.c.endOf(e.list), e.todo)
+			e.c.addTodo(e.c.endOf(e.list), e.todo, calendarapi.RemindAsGiven)
 		}
 		return
 	}

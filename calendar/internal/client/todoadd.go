@@ -111,9 +111,7 @@ func (a *adder) joined() (calendarapi.CalendarID, calendarapi.Todo) {
 		usual = a.group.joined(c, usual)
 		in = cmp.Or(a.group.into(), in)
 	}
-	t := a.Or(usual)
-	t.Alarms = c.newTodoAlarms(t.Planned())
-	return cmp.Or(a.Read().List, in), t
+	return cmp.Or(a.Read().List, in), a.Or(usual)
 }
 
 // lay has the labels beside what is written where they leave it room, and below
@@ -152,7 +150,7 @@ func (a *adder) commit() {
 	}
 	if a.page != nil {
 		a.SetText("")
-		a.v.c.addTodo(a.page.partAt(), t)
+		a.v.c.addTodo(a.page.partAt(), t, calendarapi.RemindUsually)
 		return
 	}
 	list, ok := a.v.c.listFor(in)
@@ -160,7 +158,7 @@ func (a *adder) commit() {
 		return
 	}
 	a.SetText("")
-	a.v.c.addTodo(a.v.c.endOf(list), t)
+	a.v.c.addTodo(a.v.c.endOf(list), t, calendarapi.RemindUsually)
 }
 
 // addTo opens the field of a group and has the keyboard there.

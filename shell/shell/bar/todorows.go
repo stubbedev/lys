@@ -18,7 +18,7 @@ const calTodoClass = "cal-todo"
 // calendarTodos is what adds todos and checks them off; a calendarapi.Client does.
 type calendarTodos interface {
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
-	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
+	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 }
 
 // calendarWords say when things are as the shell's clock does.

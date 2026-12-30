@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/digest"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/calendar/store"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/ical"
@@ -144,8 +145,13 @@ func (s *Service) SearchTodos(ctx context.Context, words string, limit uint32) (
 	return out, err
 }
 
-// AddTodo adds a todo to a place.
-func (s *Service) AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error) {
+// AddTodo adds a todo to a place, with the reminders that r says.
+func (s *Service) AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
+	alarms, err := s.alarmsOf(t, r)
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	t.Alarms = alarms
 	release, err := s.turns.Begin(ctx)
 	if err != nil {
 		return calendarapi.Changed{}, err
@@ -171,6 +177,22 @@ func (s *Service) AddTodo(ctx context.Context, at calendarapi.Place, t calendara
 	}
 	d.add(in.ID, file, false)
 	return s.make(ctx, d.done(), len(d.steps)-1, made.UID, made.Start)
+}
+
+// alarmsOf are the reminders that t begins with.
+func (s *Service) alarmsOf(t calendarapi.Todo, r calendarapi.Remind) ([]calendarapi.Alarm, error) {
+	usually, err := r.Parse()
+	if err != nil || !usually {
+		return t.Alarms, err
+	}
+	if len(t.Alarms) > 0 {
+		return nil, dbusx.ErrInvalidArgs.Errorf("the todo %q brings reminders and is to have the usual ones", t.Summary)
+	}
+	settings, err := s.cfg.Settings()
+	if err != nil {
+		return nil, err
+	}
+	return reminding.For(settings.TodoReminder, t.Planned()), nil
 }
 
 // apart is how far todos are from another when they are ordered anew, so that

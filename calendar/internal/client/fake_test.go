@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -47,6 +48,8 @@ type fakeCalendar struct {
 	// busy is when people are, by their address; of others it is not known.
 	busy  map[string][]calendarapi.Taken
 	calls []string
+	// usual is what new todos remind by.
+	usual config.CalendarReminder
 }
 
 func (f *fakeCalendar) call(name string, args ...any) error {
@@ -583,6 +586,7 @@ const (
 
 func newFake() *fakeCalendar {
 	return &fakeCalendar{
+		usual:    config.CalendarReminderNone,
 		contacts: contactstest.NewBook(contactsapi.Mailbox{Name: "Bea Smith", Address: bea}, contactsapi.Mailbox{Name: "Alan Turing", Address: "alan@example.net"}),
 		next:     100, undos: map[calendarapi.Token]diary{}, refused: map[string]error{},
 	}

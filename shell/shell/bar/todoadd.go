@@ -101,7 +101,7 @@ func (a *todoAdd) add() {
 	at := calendarapi.EndOf(list, ctx.Calendar.Todos().Open)
 	a.field.SetText("")
 	serviceWrite(ctx, func(life context.Context) error {
-		_, err := ctx.CalendarTodos.AddTodo(life, at, t)
+		_, err := ctx.CalendarTodos.AddTodo(life, at, t, calendarapi.RemindUsually)
 		return err
 	}, func(err error) {
 		if err == nil {

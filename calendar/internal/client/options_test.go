@@ -146,7 +146,8 @@ func TestNewTodosRemindAsUsual(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := aWeek(t)
-			hs := newHarnessWith(t, f, setup{options: func(o *config.CalendarConfig) { o.TodoReminder = c.is }}).start()
+			f.usual = c.is
+			hs := newHarness(t, f).start()
 			v := hs.todoView(todoFilter{scope: todosAll})
 			for text, want := range c.want {
 				hs.do(func() { v.add.SetText(text) })

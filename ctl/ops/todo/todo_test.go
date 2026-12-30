@@ -43,7 +43,7 @@ func serve(t *testing.T) (*service.Service, *dial.Connections) {
 func put(t *testing.T, s *service.Service, summary string) {
 	t.Helper()
 	due := calendarapi.DayOf(time.Date(2026, time.March, 6, 0, 0, 0, 0, time.UTC))
-	if _, err := s.AddTodo(t.Context(), calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due}); err != nil {
+	if _, err := s.AddTodo(t.Context(), calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due}, calendarapi.RemindAsGiven); err != nil {
 		t.Fatal(err)
 	}
 }

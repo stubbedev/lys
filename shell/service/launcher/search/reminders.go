@@ -17,7 +17,7 @@ import (
 // Reminders is lys-calendar's todos, a reminder being one with an alarm when
 // it is due (calendarapi.Client).
 type Reminders interface {
-	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
+	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
 	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
 }
@@ -156,7 +156,7 @@ func (a *ReminderAnswer) Actions(e Entry) []Action {
 			summary = shelllocale.T("launcher-timer-kind-reminder")
 		}
 		due := calendarapi.At(d.at)
-		if _, err := a.reminders.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due, Alarms: []calendarapi.Alarm{{At: due}}}); err != nil {
+		if _, err := a.reminders.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due, Alarms: []calendarapi.Alarm{{At: due}}}, calendarapi.RemindAsGiven); err != nil {
 			return Failed{Summary: shelllocale.T("launcher-reminder-not-added"), Err: err}
 		}
 		return Close{}

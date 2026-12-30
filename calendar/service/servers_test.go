@@ -174,7 +174,7 @@ func TestWhatAListLacksIsToldOnce(t *testing.T) {
 		w.pass(time.Second)
 		add := func(list string, todo calendarapi.Todo) {
 			t.Helper()
-			check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{List: w.online()[list].ID}, todo))
+			check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{List: w.online()[list].ID}, todo, calendarapi.RemindAsGiven))
 		}
 		told := func(what string, want ...string) {
 			t.Helper()

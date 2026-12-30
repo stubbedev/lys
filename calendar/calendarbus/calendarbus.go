@@ -251,8 +251,8 @@ func (m methods) SearchTodos(words string, limit uint32) ([]calendarapi.Task, *d
 	return dbusx.Answer(func(ctx context.Context) ([]calendarapi.Task, error) { return m.s.SearchTodos(ctx, words, limit) })
 }
 
-func (m methods) AddTodo(at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, *dbus.Error) {
-	return dbusx.Answer(func(ctx context.Context) (calendarapi.Changed, error) { return m.s.AddTodo(ctx, at, t) })
+func (m methods) AddTodo(at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) (calendarapi.Changed, error) { return m.s.AddTodo(ctx, at, t, r) })
 }
 
 func (m methods) QuickTodo(at calendarapi.Place, words, locale string) (calendarapi.Changed, *dbus.Error) {

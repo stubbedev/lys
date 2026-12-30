@@ -19430,6 +19430,7 @@
     "testImports": [
       "calendar/calendartest",
       "calendar/service",
+      "desktop/config",
       "desktop/shell/treetest",
       "lib/logtest",
       "lib/testhome",

@@ -121,6 +121,29 @@ func (r Reach) Parse() (originals bool, err error) {
 	}
 }
 
+// Remind is where the reminders of a new todo are from.
+type Remind string
+
+const (
+	// RemindUsually is for a todo that nobody was asked the reminders of: it has
+	// those that the user chose for every new one, and brings none.
+	RemindUsually Remind = "usually"
+	// RemindAsGiven is for one that has those it brings, or none at all.
+	RemindAsGiven Remind = "as-given"
+)
+
+// Parse reports whether the usual reminders are to be added.
+func (r Remind) Parse() (usually bool, err error) {
+	switch r {
+	case RemindUsually:
+		return true, nil
+	case RemindAsGiven:
+		return false, nil
+	default:
+		return false, dbusx.ErrInvalidArgs.Errorf("the reminders %q: want %s or %s", r, RemindUsually, RemindAsGiven)
+	}
+}
+
 // OpenTodos are the todos of a list that are not done, in its order; of every
 // list that is shown for "".
 func (c Client) OpenTodos(ctx context.Context, list CalendarID) ([]Task, error) {
@@ -158,8 +181,8 @@ func (c Client) SearchTodos(ctx context.Context, words string, limit uint32) ([]
 }
 
 // AddTodo adds a todo, to the usual list for a Place of none.
-func (c Client) AddTodo(ctx context.Context, at Place, t Todo) (Changed, error) {
-	return ask[Changed](ctx, c, "add the todo "+t.Summary, "AddTodo", at, t)
+func (c Client) AddTodo(ctx context.Context, at Place, t Todo, r Remind) (Changed, error) {
+	return ask[Changed](ctx, c, "add the todo "+t.Summary, "AddTodo", at, t, r)
 }
 
 // ChangeTodo changes what to has other than from, which is what the todo was

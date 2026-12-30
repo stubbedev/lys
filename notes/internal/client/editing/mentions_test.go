@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -32,10 +33,12 @@ func (a ada) Search(_ context.Context, words string, _ uint32) ([]contactsapi.Su
 func mentioning(t *testing.T, people People) (*harness, *Note, *window, *service.Service) {
 	t.Helper()
 	h := newHarness(t)
-	calendar := calendartest.New(t, now, calendartest.Silent{})
+	settings := config.DefaultsCalendar()
+	settings.TodoReminder = config.CalendarReminder1Hour
+	calendar := calendartest.NewWith(t, now, calendartest.Silent{}, settings)
 	h.desk.cfg.Calendar, h.desk.cfg.People, h.desk.cfg.Reader = calendar, people, quickadd.For("en")
 	h.Put("work/plan.md", "# Plan\n")
-	if _, err := calendar.AddTodo(t.Context(), calendarapi.Place{}, calendarapi.Todo{Summary: "plant a tree"}); err != nil {
+	if _, err := calendar.AddTodo(t.Context(), calendarapi.Place{}, calendarapi.Todo{Summary: "plant a tree"}, calendarapi.RemindAsGiven); err != nil {
 		t.Fatal(err)
 	}
 	at := calendarapi.At(now.Add(time.Hour))
@@ -131,7 +134,7 @@ func TestADayIsLinkedAndRemindsWhenWanted(t *testing.T) {
 		t.Fatalf("there is no todo of it among %+v", tasks)
 	}
 	due := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 9, 0, 0, 0, now.Location())
-	if todo := tasks[i].Todo; todo.Due.Seconds != due.Unix() || len(todo.Alarms) != 1 || todo.URL != AddressOf(note) {
+	if todo := tasks[i].Todo; todo.Due.Seconds != due.Unix() || !slices.Equal(todo.Alarms, []calendarapi.Alarm{{At: todo.Due}}) || todo.URL != AddressOf(note) {
 		t.Errorf("it is %+v", todo)
 	}
 	w.undo()

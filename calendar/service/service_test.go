@@ -864,7 +864,7 @@ func TestTodosAreOrderedPartedAndCheckedOff(t *testing.T) {
 			for _, m := range more {
 				m(&todo)
 			}
-			made := check[calendarapi.Changed](t)(w.AddTodo(ctx, at, todo))
+			made := check[calendarapi.Changed](t)(w.AddTodo(ctx, at, todo, calendarapi.RemindAsGiven))
 			return check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{made.Key}))[0]
 		}
 		a := add("a", calendarapi.Place{})
@@ -927,7 +927,7 @@ func TestTodosAreOrderedPartedAndCheckedOff(t *testing.T) {
 func TestATodoThatRepeatsGoesOnToItsNextTime(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
-		made := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "water", Due: calendarapi.At(w.at(3, 18, 0)), Rule: "FREQ=DAILY;COUNT=2"}))
+		made := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "water", Due: calendarapi.At(w.at(3, 18, 0)), Rule: "FREQ=DAILY;COUNT=2"}, calendarapi.RemindAsGiven))
 		one := func() calendarapi.Task {
 			t.Helper()
 			all := check[[]calendarapi.Task](t)(w.OpenTodos(ctx, ""))
@@ -938,7 +938,7 @@ func TestATodoThatRepeatsGoesOnToItsNextTime(t *testing.T) {
 			return all[at]
 		}
 		first := one()
-		check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{Parent: first.UID}, calendarapi.Todo{Summary: "fetch the can"}))
+		check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{Parent: first.UID}, calendarapi.Todo{Summary: "fetch the can"}, calendarapi.RemindAsGiven))
 		check[calendarapi.Token](t)(w.SetDone(ctx, []calendarapi.Key{made.Key}, true))
 		second := one()
 		if second.Todo.Due.In(w.zone).Day() != 4 || second.Done != 0 {
@@ -961,11 +961,11 @@ func TestATodoThatRepeatsGoesOnToItsNextTime(t *testing.T) {
 func TestThePartsOfATodoAreThoseOfItsListDoneOrNot(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
-		party := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "Party"}))
+		party := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "Party"}, calendarapi.RemindAsGiven))
 		whole := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{party.Key}))[0]
 		at := calendarapi.Place{List: whole.List, Parent: whole.UID}
-		cake := check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Cake"}))
-		check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Candles"}))
+		cake := check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Cake"}, calendarapi.RemindAsGiven))
+		check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Candles"}, calendarapi.RemindAsGiven))
 		check[calendarapi.Token](t)(w.SetDone(ctx, []calendarapi.Key{cake.Key}, true))
 		parts := check[[]calendarapi.Task](t)(w.PartsOf(ctx, party.Key))
 		if len(parts) != 2 || parts[0].Todo.Summary != "Cake" || parts[0].Done == 0 || parts[1].Done != 0 {
@@ -1034,7 +1034,7 @@ func TestACalendarLooksAsItsUserSays(t *testing.T) {
 			t.Errorf("events go to a list: %v", err)
 		}
 		check[calendarapi.Token](t)(w.SetDefault(ctx, other.ID, calendarapi.Holds{Todos: true}))
-		made := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "x"}))
+		made := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "x"}, calendarapi.RemindAsGiven))
 		if at := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{made.Key})); at[0].List != other.ID {
 			t.Errorf("a todo went to %s", at[0].List)
 		}
@@ -1089,9 +1089,19 @@ func TestWordsThatAreAddedRemindAsUsual(t *testing.T) {
 			}
 		}
 		chosen := calendarapi.Todo{Summary: "without", Due: calendarapi.At(w.at(3, 9, 0))}
-		added := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, chosen))
+		added := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, chosen, calendarapi.RemindAsGiven))
 		if todo := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{added.Key}))[0].Todo; len(todo.Alarms) != 0 {
 			t.Errorf("a todo that was given no reminder reminds %+v", todo.Alarms)
+		}
+		usual := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, chosen, calendarapi.RemindUsually))
+		if todo := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{usual.Key}))[0].Todo; !slices.Equal(todo.Alarms, []calendarapi.Alarm{reminding.Before(24 * time.Hour)}) {
+			t.Errorf("a todo nobody was asked the reminders of reminds %+v", todo.Alarms)
+		}
+		chosen.Alarms = []calendarapi.Alarm{{At: chosen.Due}}
+		for _, r := range []calendarapi.Remind{calendarapi.RemindUsually, "", "never"} {
+			if _, err := w.AddTodo(ctx, calendarapi.Place{}, chosen, r); refusedAs(err) != dbusx.NameInvalidArgs {
+				t.Errorf("with reminders of its own and %q: %v", r, err)
+			}
 		}
 	})
 }

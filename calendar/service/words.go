@@ -44,11 +44,5 @@ func (s *Service) QuickTodo(ctx context.Context, to calendarapi.Place, words, lo
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	settings, err := s.cfg.Settings()
-	if err != nil {
-		return calendarapi.Changed{}, err
-	}
-	todo := e.Todo()
-	todo.Alarms = reminding.For(settings.TodoReminder, todo.Due)
-	return s.AddTodo(ctx, to, todo)
+	return s.AddTodo(ctx, to, e.Todo(), calendarapi.RemindUsually)
 }

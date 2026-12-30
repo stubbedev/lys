@@ -114,8 +114,8 @@ func TestTheTodosDropdownAddsForToday(t *testing.T) {
 		v.add.field.SetText("Water the plants")
 		v.add.add()
 	})
-	if got := <-ctx.CalendarTodos.(*fakeCalendarTodos).added; got.t.Summary != "Water the plants" || got.t.Due != dayOfMarch(10) {
-		t.Errorf("added %+v, want it for today", got.t)
+	if got := <-ctx.CalendarTodos.(*fakeCalendarTodos).added; got.t.Summary != "Water the plants" || got.t.Due != dayOfMarch(10) || got.r != calendarapi.RemindUsually {
+		t.Errorf("added %+v, want it for today with the usual reminders", got)
 	}
 }
 

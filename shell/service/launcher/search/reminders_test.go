@@ -16,12 +16,13 @@ import (
 type fakeReminders struct {
 	open    []calendarapi.Task
 	added   []calendarapi.Todo
+	reminds []calendarapi.Remind
 	deleted []calendarapi.Key
 	err     error
 }
 
-func (f *fakeReminders) AddTodo(_ context.Context, _ calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error) {
-	f.added = append(f.added, t)
+func (f *fakeReminders) AddTodo(_ context.Context, _ calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
+	f.added, f.reminds = append(f.added, t), append(f.reminds, r)
 	return calendarapi.Changed{}, f.err
 }
 
@@ -60,6 +61,9 @@ func TestAReminderIsATodoWithAnAlarmWhenItIsDue(t *testing.T) {
 		at := calendarapi.At(want.at)
 		if len(f.added) != 1 || f.added[0].Summary != want.label || f.added[0].Due != at || !slices.Equal(f.added[0].Alarms, []calendarapi.Alarm{{At: at}}) {
 			t.Errorf("%q added %+v, want %q at %v", query, f.added, want.label, want.at)
+		}
+		if !slices.Equal(f.reminds, []calendarapi.Remind{calendarapi.RemindAsGiven}) {
+			t.Errorf("%q reminds %q, want at its own time alone", query, f.reminds)
 		}
 	}
 }

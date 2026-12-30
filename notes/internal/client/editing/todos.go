@@ -19,7 +19,7 @@ const todoNotAdded = "notes-todo-not-added"
 
 // Todos are the todos of the calendar (calendarapi.Client).
 type Todos interface {
-	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo) (calendarapi.Changed, error)
+	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 	Todos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
 	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
 	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
@@ -82,7 +82,7 @@ func (n *Note) addTodo() {
 		undo calendarapi.Token
 	}
 	ask(n.desk, func(ctx context.Context) (added, error) {
-		made, err := n.desk.cfg.Calendar.AddTodo(ctx, calendarapi.Place{}, t)
+		made, err := n.desk.cfg.Calendar.AddTodo(ctx, calendarapi.Place{}, t, calendarapi.RemindUsually)
 		if err != nil {
 			return added{}, err
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/calendar/service"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
@@ -83,6 +84,29 @@ func TestAnItemWithADateIsOfferedAsATodo(t *testing.T) {
 	}
 }
 
+func TestAnItemRemindsAsNewTodosDo(t *testing.T) {
+	for _, c := range []struct {
+		is   config.CalendarReminder
+		want []calendarapi.Alarm
+	}{
+		{config.CalendarReminderNone, nil},
+		{config.CalendarReminder1Hour, []calendarapi.Alarm{{Seconds: -3600}}},
+	} {
+		t.Run(string(c.is), func(t *testing.T) {
+			settings := config.DefaultsCalendar()
+			settings.TodoReminder = c.is
+			calendar := calendartest.NewWith(t, now, calendartest.Silent{}, settings)
+			hs, _ := trying(t, setup{calendar: calendar})
+			hs.types(" on Friday at 5pm")
+			hs.Do(func() { hs.c.page.note.AddTodo() })
+			hs.Settle()
+			if tasks := open(t, calendar); len(tasks) != 1 || !slices.Equal(tasks[0].Todo.Alarms, c.want) {
+				t.Errorf("the todos are %+v, want one that reminds %+v", tasks, c.want)
+			}
+		})
+	}
+}
+
 func TestAnItemIsOfferedOnce(t *testing.T) {
 	hs, r := trying(t, setup{calendar: calendartest.New(t, now, calendartest.Silent{})})
 	hs.types(" on Friday")
@@ -139,7 +163,7 @@ func TestWithoutACalendarNothingIsOffered(t *testing.T) {
 
 type noCalendar struct{ *service.Service }
 
-func (noCalendar) AddTodo(context.Context, calendarapi.Place, calendarapi.Todo) (calendarapi.Changed, error) {
+func (noCalendar) AddTodo(context.Context, calendarapi.Place, calendarapi.Todo, calendarapi.Remind) (calendarapi.Changed, error) {
 	return calendarapi.Changed{}, errors.New("away")
 }
 
