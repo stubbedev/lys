@@ -180,10 +180,10 @@ func TestFiltersHoldForAFolderAndForASearch(t *testing.T) {
 	}
 	hs.choose(t, "mail-filter-today")
 	hs.do(func() { hs.c.search("compilers") })
-	calls := hs.mail.called("Search")
+	calls := hs.mail.called("Find")
 	midnight, _ := i18n.RecentDays(now)
 	want := mailapi.Filter{Read: mailapi.ReadUnread, Since: midnight.Unix()}
-	if len(calls) != 1 || calls[0] != "Search compilers 0"+filtered(want) {
+	if len(calls) != 1 || calls[0] != "Find compilers 0"+filtered(want) {
 		t.Fatalf("search calls %q", calls)
 	}
 }

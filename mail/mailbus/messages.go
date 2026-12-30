@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/memfd"
+	"github.com/stubbedev/lys/lib/textsearch"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/header"
@@ -285,23 +286,42 @@ func (m methods) MoveTo(ids []int64, role string) ([]mailapi.Moved, *dbus.Error)
 }
 
 func (m methods) Search(terms string, which mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	return searched(terms, which, limit, func(ctx context.Context, only store.Filter, limit int) ([]mailapi.Summary, error) {
+		list, err := m.s.store.Search(ctx, terms, only, store.MessageID(before), limit)
+		return summaries(list), err
+	})
+}
+
+func (m methods) Find(terms string, which mailapi.Filter, at mailapi.Place, limit uint32) (mailapi.Found, *dbus.Error) {
+	return searched(terms, which, limit, func(ctx context.Context, only store.Filter, limit int) (mailapi.Found, error) {
+		found, err := m.s.store.Find(ctx, terms, only, store.Place{Before: store.MessageID(at.Before), Reach: textsearch.Reach{Instead: at.Instead, Holding: at.Holding}}, limit)
+		reach := found.Next.Reach
+		return mailapi.Found{
+			Messages: summaries(found.Messages), Parts: uint32(found.Parts), //nolint:gosec // no more than limit
+			Next: mailapi.Place{Before: int64(found.Next.Before), Instead: reach.Instead, Holding: reach.Holding},
+		}, err
+	})
+}
+
+// searched answers a search for terms with what do finds.
+func searched[T any](terms string, which mailapi.Filter, limit uint32, do func(ctx context.Context, only store.Filter, limit int) (T, error)) (out T, derr *dbus.Error) {
 	if derr := pageLimit(limit); derr != nil {
-		return nil, derr
+		return out, derr
 	}
 	if strings.TrimSpace(terms) == "" {
-		return nil, dbusx.InvalidArgs("an empty search")
+		return out, dbusx.InvalidArgs("an empty search")
 	}
 	only, derr := filter(which)
 	if derr != nil {
-		return nil, derr
+		return out, derr
 	}
 	ctx, cancel := callContext()
 	defer cancel()
-	list, err := m.s.store.Search(ctx, terms, only, store.MessageID(before), int(limit))
+	found, err := do(ctx, only, int(limit))
 	if err != nil {
-		return nil, failed(err)
+		return out, failed(err)
 	}
-	return summaries(list), nil
+	return found, nil
 }
 
 func (m methods) From(addr string, which mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {

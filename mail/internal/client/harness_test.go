@@ -67,6 +67,7 @@ type fakeMail struct {
 	threads       map[int64][]mailapi.Summary
 	shown         map[int64]shownMail
 	parts         map[string]string
+	meant         map[string]string
 	failing       map[int64]error
 	failingRemote error
 	err           error
@@ -686,22 +687,27 @@ func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 	return nil
 }
 
-func (f *fakeMail) Search(_ context.Context, terms string, only mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, error) {
-	if err := f.record("Search %s %d%s", terms, before, filtered(only)); err != nil {
-		return nil, err
+func (f *fakeMail) Find(_ context.Context, terms string, only mailapi.Filter, at mailapi.Place, limit uint32) (mailapi.Found, error) {
+	if err := f.record("Find %s %d%s", terms, at.Before, filtered(only)); err != nil {
+		return mailapi.Found{}, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	next := mailapi.Place{Instead: f.meant[terms]}
 	var all []mailapi.Summary
 	for _, list := range f.lists {
 		for _, m := range list {
-			if strings.Contains(strings.ToLower(m.Subject), strings.ToLower(terms)) && (before == 0 || m.ID < before) && passes(only, m) {
+			if strings.Contains(strings.ToLower(m.Subject), strings.ToLower(cmp.Or(next.Instead, terms))) && (at.Before == 0 || m.ID < at.Before) && passes(only, m) {
 				all = append(all, m)
 			}
 		}
 	}
 	slices.SortFunc(all, func(a, b mailapi.Summary) int { return cmp.Compare(b.ID, a.ID) })
-	return f.placed(all[:min(len(all), int(limit))]), nil
+	all = f.placed(all[:min(len(all), int(limit))])
+	if len(all) > 0 {
+		next.Before = all[len(all)-1].ID
+	}
+	return mailapi.Found{Messages: all, Next: next}, nil
 }
 
 func (f *fakeMail) setFlag(ids []int64, flag mailapi.Flag, set bool) error {

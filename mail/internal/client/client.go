@@ -48,7 +48,7 @@ type Mail interface {
 	Sync(ctx context.Context, account string) error
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Linked(ctx context.Context, l mailapi.Link) (int64, error)
-	Search(ctx context.Context, terms string, f mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, error)
+	Find(ctx context.Context, terms string, f mailapi.Filter, at mailapi.Place, limit uint32) (mailapi.Found, error)
 	MarkRead(ctx context.Context, ids []int64, read bool) error
 	Flag(ctx context.Context, ids []int64, flagged bool) error
 	Move(ctx context.Context, ids []int64, folder string) ([]mailapi.Moved, error)

@@ -2,6 +2,7 @@ package client
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -16,22 +17,19 @@ const (
 func seen(m mailapi.Summary) bool { return slices.Contains(m.Flags, mailapi.FlagSeen) }
 
 type listing struct {
-	source   Source
-	only     mailapi.Filter
-	items    []mailapi.Summary
+	source Source
+	only   mailapi.Filter
+	items  []mailapi.Summary
+	// parts are those of items that a search found only by a part of a word, and
+	// next is where it goes on.
+	parts    map[int64]bool
+	next     mailapi.Place
 	done     bool
 	expanded map[int64][]mailapi.Summary
 }
 
 func newListing(s Source, only mailapi.Filter) *listing {
-	return &listing{source: s, only: only, expanded: map[int64][]mailapi.Summary{}}
-}
-
-func (l *listing) before() int64 {
-	if len(l.items) == 0 {
-		return 0
-	}
-	return l.items[len(l.items)-1].ID
+	return &listing{source: s, only: only, parts: map[int64]bool{}, expanded: map[int64][]mailapi.Summary{}}
 }
 
 func (l *listing) cursor() mailapi.Cursor {
@@ -41,14 +39,20 @@ func (l *listing) cursor() mailapi.Cursor {
 	return mailapi.After(l.items[len(l.items)-1])
 }
 
-func (l *listing) add(page []mailapi.Summary) {
-	l.items = append(l.items, page...)
-	l.done = len(page) < pageSize
+func (l *listing) add(page mailapi.Found) {
+	for _, m := range page.Messages[len(page.Messages)-int(page.Parts):] {
+		l.parts[m.ID] = true
+	}
+	l.items, l.next = append(l.items, page.Messages...), page.Next
+	l.done = len(page.Messages) < pageSize
 }
 
 // follows reports whether a comes after b in the listing.
 func (l *listing) follows(a, b mailapi.Summary) bool {
 	if _, searched := l.source.Terms(); searched {
+		if l.parts[a.ID] != l.parts[b.ID] {
+			return l.parts[a.ID]
+		}
 		return a.ID < b.ID
 	}
 	return cmp.Or(cmp.Compare(a.Date, b.Date), cmp.Compare(a.ID, b.ID)) < 0
@@ -63,16 +67,17 @@ func (l *listing) renew(top *listing) bool {
 			l.expanded[thread] = list
 		}
 	}
-	end := l.cursor()
-	items, done := top.items, top.done
-	if !done {
+	end, instead := l.cursor(), l.next.Instead
+	items, done, next := top.items, top.done, top.next
+	maps.Copy(l.parts, top.parts)
+	if !done && next.Instead == instead {
 		last := items[len(items)-1]
 		if at := slices.IndexFunc(l.items, func(m mailapi.Summary) bool { return l.follows(m, last) }); at > 0 {
-			items, done = append(items, l.items[at:]...), l.done
+			items, done, next = append(items, l.items[at:]...), l.done, l.next
 		}
 	}
-	l.items, l.done = items, done
-	return l.cursor() == end
+	l.items, l.done, l.next = items, done, next
+	return l.cursor() == end && next.Instead == instead
 }
 
 type msgRow struct {

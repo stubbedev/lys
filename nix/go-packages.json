@@ -18879,6 +18879,7 @@
       "accounts/provider",
       "lib/dbusx",
       "lib/memfd",
+      "lib/textsearch",
       "lib/third_party/godbus",
       "mail/bearer",
       "mail/body",

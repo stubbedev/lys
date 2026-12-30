@@ -54,7 +54,7 @@ func TestAFoldedAccountKeepsItsHeaderAndInboxCountButHidesItsFolders(t *testing.
 
 func TestAListingGroupsByThreadInTheOrderOfItsNewestMessage(t *testing.T) {
 	l := newListing(Unified(), mailapi.Filter{})
-	l.add([]mailapi.Summary{summary(9, 1, 0, "A", "a3", "seen"), summary(8, 2, 1, "B", "b2"), summary(7, 1, 2, "A", "a2"), summary(6, 3, 3, "C", "c1", "seen")})
+	l.add(mailapi.Found{Messages: []mailapi.Summary{summary(9, 1, 0, "A", "a3", "seen"), summary(8, 2, 1, "B", "b2"), summary(7, 1, 2, "A", "a2"), summary(6, 3, 3, "C", "c1", "seen")}})
 	if !l.done || l.cursor() != (mailapi.Cursor{Date: now.Add(-3 * 3600e9).Unix(), ID: 6}) {
 		t.Fatalf("done %v cursor %+v", l.done, l.cursor())
 	}
@@ -72,8 +72,52 @@ func TestAListingGroupsByThreadInTheOrderOfItsNewestMessage(t *testing.T) {
 	}
 	full := newListing(Unified(), mailapi.Filter{})
 	page := make([]mailapi.Summary, pageSize)
-	full.add(page)
+	full.add(mailapi.Found{Messages: page})
 	if full.done {
 		t.Fatal("a full page ended the listing")
+	}
+}
+
+func TestASearchBroughtUpToDateKeepsItsPartsLast(t *testing.T) {
+	page := func(parts int, instead string, ids ...int64) mailapi.Found {
+		out := mailapi.Found{Parts: uint32(parts), Next: mailapi.Place{Instead: instead}}
+		for _, id := range ids {
+			out.Messages = append(out.Messages, summary(id, id, 0, "A", "a"))
+			out.Next.Before = id
+		}
+		return out
+	}
+	many := func(from, n int64) []int64 {
+		out := make([]int64, n)
+		for i := range out {
+			out[i] = from - int64(i)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		held []mailapi.Found
+		top  mailapi.Found
+		want []int64
+		next int64
+		same bool
+	}{
+		"one more that has what was typed": {[]mailapi.Found{page(0, "", many(300, 100)...), page(2, "", 200, 199, 950, 150)}, page(0, "", many(301, 100)...), append(many(301, 103), 950, 150), 150, true},
+		"one more within the parts":        {[]mailapi.Found{page(98, "", append([]int64{9, 8}, many(400, 98)...)...), page(1, "", 7)}, page(99, "", append([]int64{9}, many(401, 99)...)...), append(append([]int64{9}, many(401, 99)...), 7), 7, true},
+		"another word meant":               {[]mailapi.Found{page(0, "recipe", many(300, 100)...), page(0, "recipe", 5)}, page(0, "", many(301, 100)...), many(301, 100), 202, false},
+	} {
+		l := newListing(Search("a"), mailapi.Filter{})
+		for _, p := range tc.held {
+			l.add(p)
+		}
+		top := newListing(Search("a"), mailapi.Filter{})
+		top.add(tc.top)
+		same := l.renew(top)
+		got := make([]int64, len(l.items))
+		for i, m := range l.items {
+			got[i] = m.ID
+		}
+		if !slices.Equal(got, tc.want) || l.next.Before != tc.next || same != tc.same {
+			t.Errorf("%s: %v up to %d (%v), want %v up to %d (%v)", name, got, l.next.Before, same, tc.want, tc.next, tc.same)
+		}
 	}
 }

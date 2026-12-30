@@ -100,6 +100,7 @@ const (
 
 type Store struct {
 	db    *sqlitedb.DB
+	words *textsearch.Vocabulary
 	meets chan struct{}
 }
 
@@ -113,9 +114,14 @@ func OpenDriver(driver, path string) (*Store, error) {
 	return over(db), nil
 }
 
-func over(db *sqlitedb.DB) *Store { return &Store{db: db, meets: make(chan struct{}, 1)} }
+func over(db *sqlitedb.DB) *Store {
+	return &Store{db: db, words: textsearch.NewVocabulary(db.Read, "message_text"), meets: make(chan struct{}, 1)}
+}
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.words.Close()
+	return s.db.Close()
+}
 
 func (s *Store) EnsureAccount(ctx context.Context, name string) (AccountID, error) {
 	if _, err := s.db.Write.ExecContext(ctx, accountAddSQL, name); err != nil {
@@ -674,11 +680,66 @@ func (s *Store) Search(ctx context.Context, terms string, f Filter, before Messa
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
+	return s.search(ctx, textsearch.Parse(terms, textsearch.LastBegins), f, before, limit)
+}
+
+func (s *Store) search(ctx context.Context, q textsearch.Query, f Filter, before MessageID, limit int) ([]Summary, error) {
 	if before <= 0 {
 		before = MessageID(1<<63 - 1)
 	}
-	query, args := listQuery(searchSQL, []any{textsearch.Parse(terms, textsearch.LastBegins).Match(), before}, f, nil, searchOrder, limit)
-	return s.summaries(ctx, fmt.Sprintf("search %q with %+v", terms, f), query, args...)
+	query, args := listQuery(searchSQL, []any{q.Match(), before}, f, nil, searchOrder, limit)
+	return s.summaries(ctx, fmt.Sprintf("search %s with %+v", q.Match(), f), query, args...)
+}
+
+// Place is where a page of Find ends: before a message of those the search was
+// at. The zero Place is before the first page.
+type Place struct {
+	Before MessageID
+	Reach  textsearch.Reach
+}
+
+// Found is a page of Find. The last Parts of its messages have what was typed
+// only within their words. Each message is on one page, and one that comes
+// meanwhile takes the place of none.
+type Found struct {
+	Messages []Summary
+	Parts    int
+	Next     Place
+}
+
+// Find is Search that goes on, as a textsearch.Search does, where that finds
+// too little: the last to come first, and those with only a part of a word
+// after all others.
+func (s *Store) Find(ctx context.Context, terms string, f Filter, at Place, limit int) (Found, error) {
+	if err := checkLimit(limit); err != nil {
+		return Found{}, err
+	}
+	look := s.words.Resume(terms, textsearch.LastBegins, at.Reach)
+	out, before, begun := Found{}, at.Before, at.Before > 0
+	for {
+		some, err := s.search(ctx, look.Query(), f, before, limit-len(out.Messages))
+		if err != nil {
+			return Found{}, err
+		}
+		out.Messages = append(out.Messages, some...)
+		if len(look.Reach().Holding) > 0 {
+			out.Parts += len(some)
+		}
+		if len(some) > 0 {
+			before, begun = some[len(some)-1].ID, true
+		}
+		if len(out.Messages) == limit {
+			break
+		}
+		if more, err := look.Loosen(ctx, begun); err != nil {
+			return Found{}, fmt.Errorf("find mail by %q: %w", terms, err)
+		} else if !more {
+			break
+		}
+		before = 0
+	}
+	out.Next = Place{Before: before, Reach: look.Reach()}
+	return out, nil
 }
 
 func (s *Store) From(ctx context.Context, addr string, f Filter, after *Cursor, limit int) ([]Summary, error) {

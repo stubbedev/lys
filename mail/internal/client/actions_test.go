@@ -3,14 +3,18 @@ package client
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func withArchive(t *testing.T) *fakeMail {
@@ -146,12 +150,61 @@ func TestSearchListsWhatTheStoreFindsAndClearingGoesBack(t *testing.T) {
 	if got := hs.messageSubjects(); !slices.Equal(got, []string{"Re: Compilers"}) || hs.title != i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", "compilers"))) {
 		t.Fatalf("search shows %q, titled %q", got, hs.title)
 	}
-	if got := hs.mail.called("Search"); !slices.Equal(got, []string{"Search compilers 0"}) {
+	if got := hs.mail.called("Find"); !slices.Equal(got, []string{"Find compilers 0"}) {
 		t.Fatalf("search calls %v", got)
 	}
 	hs.do(func() { hs.c.search("") })
 	if got := hs.messageSubjects(); len(got) != 3 || hs.title != "All Inboxes" {
 		t.Fatalf("after clearing the search: %q, titled %q", got, hs.title)
+	}
+}
+
+func TestAMistypedSearchSaysWhatItSearchedFor(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.mail.set(func() {
+		hs.mail.meant = map[string]string{"comiplers": "compilers"}
+		for _, list := range hs.mail.lists {
+			for _, m := range list {
+				hs.mail.shown[m.ID] = shownMail{raw: "Subject: " + m.Subject + "\r\nContent-Type: text/plain\r\n\r\nHello\r\n"}
+			}
+		}
+	})
+	onLoop := func(fn func()) {
+		hs.Invoke(fn)
+		hs.settle()
+	}
+	said := func() (line string, heard []widget.Announcement) {
+		onLoop(func() {
+			if hs.c.messages.instead.Visible() {
+				line = strings.Join(treetest.Labels(hs.c.messages.instead), " ")
+			}
+			heard = widget.TakeAnnouncements(nil)
+		})
+		return line, heard
+	}
+	onLoop(func() { widget.SetAnnouncementsHeard(true) })
+	defer onLoop(func() { widget.SetAnnouncementsHeard(false) })
+	hs.do(func() { hs.c.search("comiplers") })
+	want := shelllocale.InsteadOf("compilers")
+	line, heard := said()
+	if line != want || !slices.ContainsFunc(heard, func(a widget.Announcement) bool { return a.Text == want }) {
+		t.Errorf("the line is %q and what is heard %+v, want %q", line, heard, want)
+	}
+	if title := i18n.Unisolated(locale.T().Get("mail-search-title", i18n.Str("terms", "comiplers"))); hs.title != title || !slices.Equal(hs.messageSubjects(), []string{"Re: Compilers"}) {
+		t.Errorf("titled %q it lists %q, want what was typed as the title", hs.title, hs.messageSubjects())
+	}
+	if labels := hs.readerLabels(); len(labels) > 0 {
+		t.Errorf("the message found is not shown: %q", labels)
+	}
+	hs.do(func() { hs.c.search("compilers") })
+	if line, _ := said(); line != "" {
+		t.Errorf("what was typed is found and the line says %q", line)
+	}
+	hs.do(func() { hs.c.search("comiplers") })
+	hs.do(func() { hs.c.search("") })
+	if line, _ := said(); line != "" {
+		t.Errorf("without a search the line says %q", line)
 	}
 }
 

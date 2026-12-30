@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -923,7 +924,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	addresses := slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return strings.Contains(m.Schema, "CREATE TABLE addresses") })
-	for _, q := range []string{`DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
+	for _, q := range []string{`DROP TABLE message_text_vocabulary`, `DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.db.Write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -943,7 +944,8 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 
 // beforeTold takes a store back to what the contacts taking over its addresses
 // found.
-const beforeTold = `DROP TRIGGER addresses_change;
+const beforeTold = `DROP TABLE message_text_vocabulary;
+	DROP TRIGGER addresses_change;
 	DROP INDEX addresses_untold;
 	ALTER TABLE addresses DROP COLUMN told;
 	CREATE TABLE address_keys (address INTEGER) STRICT;
@@ -1296,5 +1298,81 @@ func TestAnOlderStoreFindsEveryMessageStill(t *testing.T) {
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestThePagesOfASearchNeitherRepeatNorSkipAMessage(t *testing.T) {
+	for _, tc := range []struct {
+		name, terms, comes string
+		texts              []string
+		want               string
+		instead            string
+	}{
+		{"what was typed, then parts", "ferien", "ferien osterferien", []string{"sommerferien", "ferien", "ferien und sommerferien", "winterferien", "suppe", "ferienhaus"}, "6 3 2 | 4 1", ""},
+		{"parts alone", "ferien", "ferien osterferien", []string{"sommerferien", "winterferien", "sommerferien winterferien"}, "| 3 2 1", ""},
+		{"what was meant, then parts", "recpie", "recpie ourrecpies", []string{"recipe", "myrecpies", "recipe myrecpies", "recipes", "recital"}, "4 3 1 | 2", "recipe"},
+		{"what was typed alone", "recipe", "recipe", []string{"recipe", "recipes", "soup"}, "2 1 |", ""},
+	} {
+		for limit := 1; limit < 5; limit++ {
+			for _, come := range []bool{false, true} {
+				s := openStore(t)
+				f := folderOf(t, s, "work", "INBOX")
+				old := map[MessageID]int{}
+				for i, text := range tc.texts {
+					m := message(UID(i+1), 0, "")
+					m.Text = text
+					old[add(t, s, f, m)[0]] = i + 1
+				}
+				var whole, parts []string
+				at, instead, uid := Place{}, "", len(tc.texts)
+				for range 20 {
+					page, err := s.Find(t.Context(), tc.terms, Filter{}, at, limit)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for i, m := range page.Messages {
+						if n := old[m.ID]; n == 0 {
+							continue
+						} else if i < len(page.Messages)-page.Parts {
+							whole = append(whole, strconv.Itoa(n))
+						} else {
+							parts = append(parts, strconv.Itoa(n))
+						}
+					}
+					at, instead = page.Next, page.Next.Reach.Instead
+					if len(page.Messages) < limit {
+						break
+					}
+					if come {
+						uid++
+						m := message(UID(uid), 0, "")
+						m.Text = tc.comes
+						add(t, s, f, m)
+					}
+				}
+				got := strings.TrimSpace(strings.Join(whole, " ") + " | " + strings.Join(parts, " "))
+				if got != tc.want || instead != tc.instead {
+					t.Errorf("%s, %d at a time, mail coming %v: %q with %q instead, want %q with %q", tc.name, limit, come, got, instead, tc.want, tc.instead)
+				}
+			}
+		}
+	}
+}
+
+func TestFindHoldsToItsFilterAndItsLimit(t *testing.T) {
+	s := openStore(t)
+	f := folderOf(t, s, "work", "INBOX")
+	seen, unread := message(1, FlagSeen, ""), message(2, 0, "")
+	seen.Text, unread.Text = "sommerferien", "ferien"
+	add(t, s, f, seen, unread)
+	found, err := s.Find(t.Context(), "ferien", Filter{Read: mailapi.ReadSeen}, Place{}, 9)
+	if err != nil || len(found.Messages) != 1 || found.Messages[0].Snippet != seen.Snippet || found.Parts != 1 {
+		t.Errorf("what is read is %+v, %v", found, err)
+	}
+	if _, err := s.Find(t.Context(), "ferien", Filter{}, Place{}, 0); err == nil {
+		t.Error("a page of none was read")
+	}
+	if found, err := s.Find(t.Context(), `"`, Filter{}, Place{}, 9); err != nil || len(found.Messages) != 0 {
+		t.Errorf("no word finds %+v, %v", found, err)
 	}
 }

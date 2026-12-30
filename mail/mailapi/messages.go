@@ -143,6 +143,31 @@ func (c Client) Search(ctx context.Context, terms string, f Filter, before int64
 	return ask[[]Summary](ctx, c, fmt.Sprintf("search %q with %+v before message %d", terms, f, before), "Search", terms, f, before, limit)
 }
 
+// Place is where a page of Find ends, the zero Place before the first. It is
+// what the page before said, and nobody else makes one.
+type Place struct {
+	Before int64
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string
+	Holding [][]string
+}
+
+// Found is a page of Find.
+type Found struct {
+	Messages []Summary
+	// Parts is how many of the last of them have what was typed only within
+	// their words. They are after all others, newest first as those are.
+	Parts uint32
+	Next  Place
+}
+
+// Find is Search for what a person types: where that finds too little it takes
+// a word that no message has for a mistyped one, and then for a part of others.
+func (c Client) Find(ctx context.Context, terms string, f Filter, at Place, limit uint32) (Found, error) {
+	return ask[Found](ctx, c, fmt.Sprintf("find %q with %+v from %+v", terms, f, at), "Find", terms, f, at, limit)
+}
+
 func (c Client) From(ctx context.Context, addr string, f Filter, after Cursor, limit uint32) ([]Summary, error) {
 	return ask[[]Summary](ctx, c, fmt.Sprintf("a page of %d from %s with %+v after %+v", limit, addr, f, after), "From", addr, f, after, limit)
 }

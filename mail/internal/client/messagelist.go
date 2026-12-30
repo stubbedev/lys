@@ -55,6 +55,7 @@ type messageList struct {
 	// sidebarToggle shows and hides the folders sidebar.
 	sidebarToggle *widget.Button
 	search        *widget.SearchEntry
+	instead       *widgets.Instead
 	narrow        *narrowing
 	cur           *listing
 	view          View
@@ -123,12 +124,14 @@ func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	find.Append(m.search, true)
 	find.AppendAligned(m.narrow.button, false, widget.AlignCenter)
 
+	m.instead = widgets.NewInstead(cfg.Metrics)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(cfg.Px(listW/2), 0)
 	m.root.Append(m.bar, false)
 	m.root.Append(m.picks, false)
 	m.root.Append(find, false)
+	m.root.Append(m.instead, false)
 	m.root.Append(m.narrow.line, false)
 	m.root.Append(m.scroll, true)
 	m.root.Append(m.empty, true)
@@ -150,6 +153,9 @@ func (m *messageList) settle() {
 	shows := m.state == listReady && len(m.rows.All()) > 0
 	m.scroll.SetVisible(shows)
 	m.empty.SetVisible(!shows)
+	if _, searched := m.source().Terms(); !searched || m.state != listLoading {
+		m.instead.Tell(m.cur.next.Instead)
+	}
 	if shows {
 		return
 	}
@@ -329,15 +335,17 @@ func (m *messageList) reveal(id int64) { m.want = id }
 
 func (m *messageList) syncing() bool { return m.state == listSyncing }
 
-func (m *messageList) fetch(ctx context.Context, l *listing) ([]mailapi.Summary, error) {
+func (m *messageList) fetch(ctx context.Context, l *listing) (page mailapi.Found, err error) {
 	mail := m.c.cfg.Mail
 	if terms, ok := l.source.Terms(); ok {
-		return mail.Search(ctx, terms, l.only, l.before(), pageSize)
+		return mail.Find(ctx, terms, l.only, l.next, pageSize)
 	}
 	if l.source.Unified() {
-		return mail.Inboxes(ctx, l.only, l.cursor(), pageSize)
+		page.Messages, err = mail.Inboxes(ctx, l.only, l.cursor(), pageSize)
+	} else {
+		page.Messages, err = mail.Page(ctx, l.source.Account(), l.source.Folder(), l.only, l.cursor(), pageSize)
 	}
-	return mail.Page(ctx, l.source.Account(), l.source.Folder(), l.only, l.cursor(), pageSize)
+	return page, err
 }
 
 func (m *messageList) more() {
@@ -346,8 +354,8 @@ func (m *messageList) more() {
 	}
 	m.loading = true
 	gen, l := m.gen, m.cur
-	off(m.c, func(ctx context.Context) ([]mailapi.Summary, error) { return m.fetch(ctx, l) },
-		func(page []mailapi.Summary, err error) {
+	off(m.c, func(ctx context.Context) (mailapi.Found, error) { return m.fetch(ctx, l) },
+		func(page mailapi.Found, err error) {
 			if gen != m.gen {
 				return
 			}

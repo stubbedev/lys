@@ -63,6 +63,10 @@ newest first. Clear the field to go back to the folder.
 A message has to have every word, the last of which may be half typed.
 `"words in quotes"` stand together, and `-word` leaves out the messages with it.
 
+From four letters on, messages with the word inside a longer one come last, and a word
+that no message has is taken for a mistyped one. A line under the field then says what
+the search was for instead. `lysctl mail search` finds the words as they are typed.
+
 ```sh
 lysctl mail search birch hut
 ```
