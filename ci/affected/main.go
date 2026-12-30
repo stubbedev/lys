@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,13 +21,13 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Getenv); err != nil {
+	if err := run(os.Args[1:], os.Stdout, os.Getenv, ghAPI); err != nil {
 		fmt.Fprintln(os.Stderr, "affected:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout io.Writer, getenv func(string) string) error {
+func run(args []string, stdout io.Writer, getenv func(string) string, api func(path string) ([]byte, error)) error {
 	flags := flag.NewFlagSet("affected", flag.ContinueOnError)
 	base := flags.String("base", "", "the commit the change is measured from")
 	all := flags.Bool("all", false, "plan every component")
@@ -37,6 +38,9 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	repository := flags.String("repository", "", "with -github, the repository the run belongs to, as owner/name")
 	headRepository := flags.String("head-repository", "", "with -github, the repository the run's commit comes from, as owner/name: a pull request's head repository, the run's own otherwise")
 	cacheToken := flags.Bool("cache-token", false, "with -github, whether the run has XILO_TOKEN, the binary cache's push token")
+	sincePassed := flags.Bool("since-passed", false, "with -github, for a push to the default branch: plan what changed since the last commit a whole run passed on, without what passed in a run since and has not changed")
+	workflow := flags.String("workflow", "", "with -since-passed, the file name of the workflow whose runs count")
+	runID := flags.Int64("run-id", 0, "with -since-passed, the id of this run, which does not count")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -62,6 +66,12 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 			return fmt.Errorf("%q is no repository such as stubbedev/lys", repo)
 		}
 	}
+	if *sincePassed != (*workflow != "") || *sincePassed != (*runID != 0) {
+		return errors.New("-since-passed, -workflow and -run-id go together")
+	}
+	if *sincePassed && (!*github || *cacheRef != *defaultRef || *all || *base != "") {
+		return errors.New("-since-passed plans a push to the default branch alone: it needs -github and a -cache-ref that is the -default-ref, and takes neither -all nor -base")
+	}
 	root, _, err := srcroot.Module(".")
 	if err != nil {
 		return err
@@ -74,13 +84,34 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	if *gates != "" {
 		return writeGates(stdout, cfg, Runner(*gates), flags.Args())
 	}
+	from := *base
+	var h history
+	var last standing
+	if *sincePassed {
+		h = pushHistory(root, *repository, *workflow, *defaultRef, *runID, api, stdout)
+		last = h.standing()
+		from = last.green
+	}
 	var names, changed []string
 	if *all {
 		names, changed = allAffected(cfg.Components)
-	} else if names, changed, err = choose(root, tree, cfg.Components, *base); err != nil {
+	} else if names, changed, err = choose(root, tree, cfg.Components, from); err != nil {
 		return err
 	}
-	p := plan(cfg, names, changed)
+	p := plan(cfg, names, changed, nil)
+	spared := []unit{}
+	if len(p.units()) > 0 && len(last.later) > 0 {
+		done := h.passed(last.later, func(commit string) (Plan, error) {
+			names, changed, err := choose(root, tree, cfg.Components, commit)
+			return plan(cfg, names, changed, nil), err
+		})
+		whole := p.units()
+		p = plan(cfg, names, changed, done)
+		spared = without(whole, p.units())
+		for _, u := range spared {
+			fmt.Fprintf(stdout, "not run again, passed in a run since %s: %s\n", cmp.Or(last.green, "the first"), u)
+		}
+	}
 	if !*github {
 		return writeText(stdout, p)
 	}
@@ -109,7 +140,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 		return err
 	}
 	p.Jobs = withCaches(p.Jobs, c)
-	return writeGitHub(getenv("GITHUB_OUTPUT"), p, joined(cfg.packageJobs(p.Packages)), c, push)
+	return writeGitHub(getenv("GITHUB_OUTPUT"), workflowPlan{Plan: p, packageJobs: joined(cfg.packageJobs(p.Packages)), passedBefore: spared, caches: c, push: push})
 }
 
 // joined is each job's components as the one input package.yml takes.
@@ -119,6 +150,25 @@ func joined(jobs [][]string) []string {
 		out[i] = strings.Join(job, " ")
 	}
 	return out
+}
+
+// pushHistory is what the runs of workflow show of a push to ref.
+func pushHistory(root, repository, workflow, ref string, run int64, api func(path string) ([]byte, error), log io.Writer) history {
+	name := strings.TrimPrefix(ref, "refs/heads/")
+	runs := actions{repository: repository, workflow: workflow, get: api}
+	return history{
+		branch: branch{repository: repository, name: name},
+		run:    run,
+		runs:   func() ([]pastRun, error) { return runs.runs(name) },
+		jobs:   runs.jobs,
+		inHead: func(commit string) (bool, error) { return inHead(root, commit) },
+		log:    log,
+	}
+}
+
+// without is all but what of holds.
+func without(all, of []unit) []unit {
+	return slices.DeleteFunc(slices.Clone(all), func(u unit) bool { return slices.Contains(of, u) })
 }
 
 func fullRef(ref string) bool {
@@ -369,7 +419,16 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(path string, p Plan, packageJobs []string, c CachePlan, push bool) error {
+// workflowPlan is what the jobs of the workflow read of the plan job.
+type workflowPlan struct {
+	Plan
+	packageJobs  []string
+	passedBefore []unit
+	caches       CachePlan
+	push         bool
+}
+
+func writeGitHub(path string, p workflowPlan) error {
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
 	}
@@ -377,7 +436,7 @@ func writeGitHub(path string, p Plan, packageJobs []string, c CachePlan, push bo
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", packageJobs}, {"package-cache-root", c.PackageRoot}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
+	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.packageJobs}, {"passed-before", p.passedBefore}, {"package-cache-root", p.caches.PackageRoot}, {"push-cache", p.push}, {"save-caches", p.caches.Save}, {"stale-caches", p.caches.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

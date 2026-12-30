@@ -74,17 +74,7 @@ jobs:
           caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF" -repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}")
           case "$EVENT" in
             pull_request) go run ./ci/affected "${caches[@]}" -head-repository "$PR_HEAD_REPOSITORY" -base "$PR_BASE" ;;
-            push)
-              passed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=50" --jq '.workflow_runs[].head_sha')
-              scope=(-all)
-              for sha in $passed; do
-                if git merge-base --is-ancestor "$sha" HEAD; then
-                  scope=(-base "$sha")
-                  break
-                fi
-              done
-              go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" "${scope[@]}"
-              ;;
+            push) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -since-passed -workflow ci.yml -run-id "$GITHUB_RUN_ID" ;;
             *) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -all ;;
           esac
       - id: modules
@@ -120,8 +110,9 @@ jobs:
           COMPONENTS: ${{ steps.plan.outputs.components }}
           PACKAGES: ${{ steps.plan.outputs.packages }}
           PUSH_CACHE: ${{ steps.plan.outputs.push-cache }}
+          PASSED_BEFORE: ${{ steps.plan.outputs.passed-before }}
         run: |
-          printf 'Components: %s\n\nPackages: %s\n\nPushes to the binary cache: %s\n' "$COMPONENTS" "$PACKAGES" "$PUSH_CACHE" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Components: %s\n\nPackages: %s\n\nPushes to the binary cache: %s\n\nPassed in a run since the last green one, unchanged since, and not run again: %s\n' "$COMPONENTS" "$PACKAGES" "$PUSH_CACHE" "$PASSED_BEFORE" >> "$GITHUB_STEP_SUMMARY"
 
   caches:
     needs: plan

@@ -490,7 +490,7 @@ func TestAComponentJobBorrowsTheCacheOfAGoJob(t *testing.T) {
 		}
 	}
 	borrowed := 0
-	for _, m := range withCaches(plan(cfg, []string{"ui"}, everything).Jobs, c) {
+	for _, m := range withCaches(plan(cfg, []string{"ui"}, everything, nil).Jobs, c) {
 		if !m.GoCacheBorrowed {
 			continue
 		}
@@ -542,7 +542,7 @@ func TestNoCacheIsStaleWhenThereAreNone(t *testing.T) {
 }
 
 func TestTheFallbackTheBaseAndTheRootsJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
-	p := plan(testConfig, []string{"lib", "ui"}, nil)
+	p := plan(testConfig, []string{"lib", "ui"}, nil, nil)
 	jobs := withCaches(p.Jobs, CachePlan{
 		Fallbacks: map[string]string{"go-ui-3-x86-64": "go-Linux-X64-go-ui-4-x86-64-1-1"},
 		Bases:     map[string]string{"go-lib-gates-x86-64": "go-ui-3-x86-64"},
@@ -643,7 +643,7 @@ func planForGitHub(t *testing.T, ref, headRepository string, token bool) (map[st
 		t.Fatal(err)
 	}
 	args := []string{"-github", "-all", "-caches", caches, "-cache-ref", ref, "-default-ref", mainRef, "-repository", ownRepository, "-head-repository", headRepository, "-cache-token=" + strconv.FormatBool(token)}
-	if err := run(args, io.Discard, func(k string) string { return map[string]string{"GITHUB_OUTPUT": output}[k] }); err != nil {
+	if err := run(args, io.Discard, func(k string) string { return map[string]string{"GITHUB_OUTPUT": output}[k] }, noAPI); err != nil {
 		return nil, err
 	}
 	data, err := os.ReadFile(output)
@@ -742,7 +742,7 @@ func TestThePlanForGitHubWithoutGITHUB_OUTPUTSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"-github", "-all", "-caches", caches, "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", ownRepository, "-head-repository", ownRepository, "-cache-token"}
-	if err := run(args, io.Discard, noEnv); err == nil || !strings.Contains(err.Error(), "GITHUB_OUTPUT is not set") {
+	if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "GITHUB_OUTPUT is not set") {
 		t.Errorf("run(%v) without GITHUB_OUTPUT = %v, want it refused naming GITHUB_OUTPUT", args, err)
 	}
 }
@@ -762,19 +762,19 @@ func TestThePlanForGitHubNeedsTheCachesBothFullRefsAndBothRepositories(t *testin
 		{"-repository", ownRepository},
 		{"-cache-token=false"},
 	} {
-		if err := run(args, io.Discard, noEnv); err == nil || !strings.Contains(err.Error(), "go together") {
+		if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "go together") {
 			t.Errorf("run(%v) = %v, want the flags refused together", args, err)
 		}
 	}
 	for _, refs := range [][2]string{{"main", mainRef}, {mainRef, "main"}, {mainRef, "refs/heads/"}, {"refs//main", mainRef}, {"refs/heads", mainRef}} {
 		args := []string{"-github", "-caches", "c.json", "-cache-ref", refs[0], "-default-ref", refs[1], "-repository", ownRepository, "-head-repository", ownRepository, "-cache-token"}
-		if err := run(args, io.Discard, noEnv); err == nil || !strings.Contains(err.Error(), "is no full ref") {
+		if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "is no full ref") {
 			t.Errorf("run(%v) = %v, want the ref refused", args, err)
 		}
 	}
 	for _, repos := range [][2]string{{"", ownRepository}, {ownRepository, ""}, {"stubbedev", ownRepository}, {ownRepository, "/lys"}, {"stubbedev/", ownRepository}, {ownRepository, "a/b/c"}} {
 		args := []string{"-github", "-caches", "c.json", "-cache-ref", mainRef, "-default-ref", mainRef, "-repository", repos[0], "-head-repository", repos[1], "-cache-token"}
-		if err := run(args, io.Discard, noEnv); err == nil || !strings.Contains(err.Error(), "is no repository") {
+		if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "is no repository") {
 			t.Errorf("run(%v) = %v, want the repository refused", args, err)
 		}
 	}

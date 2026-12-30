@@ -233,6 +233,17 @@ A push to `main` takes the files changed since the last commit a full run passed
 on, not since the push before it: what a failed run or one a later push
 cancelled has not shown to work is planned again, so a green run speaks for the
 whole commit, which `just release-patch` goes by.
+Of that work it leaves out what passed in a run since: a job of a run at commit
+`s`, green or not, stands when the plan of what changed since `s` does not hold
+it (`-since-passed`, `ci/affected/passed.go`). A Go job counts by target and a
+shared build or package job by component, so a job that is part of a red run
+still spares the targets that nothing touched since. Only a job that ended in
+success counts, and only one of a push to `main` of this repository: a pull
+request's run stands for nothing. The caches, dev shells and builds that what
+is left needs run with it. The plan reads the ten newest such runs
+(`maxRunsRead`), and what it cannot read runs again, with a warning on the run.
+The plan's summary lists what it left out. The weekly run, a manual run and a
+pull request leave out nothing.
 A change to the shared files (`go.mod`, the flake, `nix/`, `ci/`, the root
 justfile, the CI workflow and its setup action) plans every component, as do
 the weekly scheduled run and a manual one, with one exception: the repository

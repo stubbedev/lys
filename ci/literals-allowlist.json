@@ -191,6 +191,7 @@
   "status": {"packages": ["shell/shell/bar"], "reason": "a slot of a row in the Bluetooth dropdown and a group of the bar"},
   "stop": {"packages": ["agents/tool/shell", "files/internal/files"], "reason": "an action on a job of an agent and an answer to a question of the file manager"},
   "submap": {"packages": ["desktop/service/hyprland", "lib/wmipc"], "reason": "an event of Hyprland, and an action, a request and an event of lys-wm"},
+  "success": {"packages": ["ci/affected"], "reason": "a CSS class, and how GitHub says a job ended"},
   "suspend": {"packages": ["desktop/config", "lib/logind/logindtest", "settings/internal/settings"], "reason": "the session action, the sleep action, an idle stage and the call that a test's logind notes"},
   "suspend-then-hibernate": {"packages": ["desktop/config", "lib/logind/logindtest"], "reason": "the sleep action and the call that a test's logind notes"},
   "symbols": {"packages": ["agents/tool/lsp"], "reason": "the characters of a password, and what an agent asks of a language server"},

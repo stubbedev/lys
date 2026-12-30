@@ -200,7 +200,7 @@ func TestTheGoPackageIndexLeavesTheRestOfItsDirectoryShared(t *testing.T) {
 }
 
 func TestAGoJobRunsItsAffectedTargetsAndOffTheRaceRunnerOnlyTheirGoGates(t *testing.T) {
-	p := plan(testConfig, []string{"lib", "ui"}, everything)
+	p := plan(testConfig, []string{"lib", "ui"}, everything, nil)
 	want := []Matrix{
 		{ID: "ui-gpu-x86-64", Name: "ui / GPU (x86_64)", Runner: "ubuntu-latest", Run: "just in ui gpu"},
 		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates ui:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates ui:gates", UserNS: true},
@@ -214,7 +214,7 @@ func TestAGoJobRunsItsAffectedTargetsAndOffTheRaceRunnerOnlyTheirGoGates(t *test
 }
 
 func TestAGoJobKeepsItsIDAndCacheWhenOnlyPartOfItIsAffected(t *testing.T) {
-	p := plan(testConfig, []string{"lib"}, everything)
+	p := plan(testConfig, []string{"lib"}, everything, nil)
 	want := []Matrix{
 		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates", UserNS: true},
 		{ID: "go-ui-1-ui-2-lib-race-x86-64", Name: "Go lib:race (x86_64)", Runner: "ubuntu-latest", Run: "just gates lib:race", UserNS: true},
@@ -232,7 +232,7 @@ func TestTheJobStageListsComponentJobsThenAArch64sGoJobsThenX86_64s(t *testing.T
 	lib.Jobs = []Job{{Name: "GPU", Runners: []Runner{AArch64, X86_64}, Run: "just in lib gpu"}}
 	cfg.Components["lib"] = lib
 	var got []string
-	for _, m := range plan(cfg, []string{"lib", "repository", "ui"}, everything).Jobs {
+	for _, m := range plan(cfg, []string{"lib", "repository", "ui"}, everything, nil).Jobs {
 		got = append(got, m.Name)
 	}
 	want := []string{
@@ -262,7 +262,7 @@ func TestEachComponentWithVMChecksRunsThemAndItsJobsAfterTheBuildInALaneOfItsOwn
 	wm := cfg.Components["wm"]
 	wm.Jobs = []Job{{Name: "image", Runners: []Runner{X86_64}, Run: "just wm::image", AfterBuild: true}}
 	cfg.Components["wm"] = wm
-	p := plan(cfg, []string{"login", "ui", "wm"}, everything)
+	p := plan(cfg, []string{"login", "ui", "wm"}, everything, nil)
 	if !slices.Equal(p.Packages, []string{"login", "wm"}) {
 		t.Errorf("packages %v, want login and wm", p.Packages)
 	}
@@ -296,15 +296,15 @@ func TestEachComponentWithVMChecksRunsThemAndItsJobsAfterTheBuildInALaneOfItsOwn
 }
 
 func TestTheDevShellsBuildPerRunnerForItsGoSuitesAndPackages(t *testing.T) {
-	p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, everything)
+	p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, everything, nil)
 	want := []Matrix{
-		{ID: "shells-lib-login-ui-wm-x86-64", Name: "dev shells (x86_64)", Runner: "ubuntu-latest", Run: "just build-shells lib login ui wm"},
+		{ID: "shells-lib-login-ui-x86-64", Name: "dev shells (x86_64)", Runner: "ubuntu-latest", Run: "just build-shells lib login ui"},
 		{ID: "shells-lib-ui-aarch64", Name: "dev shells (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-shells lib ui"},
 	}
 	if !slices.Equal(p.Shells, want) {
 		t.Fatalf("shells\n%+v\nwant\n%+v", p.Shells, want)
 	}
-	if p := plan(testConfig, []string{"login"}, everything); len(p.Shells) != 0 {
+	if p := plan(testConfig, []string{"login"}, nil, nil); len(p.Shells) != 0 {
 		t.Fatalf("login runs only a VM job, yet the plan builds the dev shells %+v", p.Shells)
 	}
 }
@@ -312,7 +312,7 @@ func TestTheDevShellsBuildPerRunnerForItsGoSuitesAndPackages(t *testing.T) {
 // The Go build caches build before anything on a runner that compiles Go
 // starts, and not on one where the plan only runs VM jobs.
 func TestTheGoBuildCachesBuildPerRunnerThatCompilesGo(t *testing.T) {
-	p := plan(testConfig, []string{"lib", "ui", "wm"}, everything)
+	p := plan(testConfig, []string{"lib", "ui", "wm"}, everything, nil)
 	want := []Matrix{
 		{ID: "caches-x86-64", Name: "Go build caches (x86_64)", Runner: "ubuntu-latest", Run: "just build-caches", Timeout: 9},
 		{ID: "caches-aarch64", Name: "Go build caches (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-caches", Timeout: 9},
@@ -320,7 +320,7 @@ func TestTheGoBuildCachesBuildPerRunnerThatCompilesGo(t *testing.T) {
 	if !slices.Equal(p.Caches, want) {
 		t.Fatalf("caches\n%+v\nwant\n%+v", p.Caches, want)
 	}
-	if p := plan(testConfig, []string{"polkit"}, everything); len(p.Caches) != 0 {
+	if p := plan(testConfig, []string{"polkit"}, everything, nil); len(p.Caches) != 0 {
 		t.Fatalf("polkit has no gate, job or VM check, yet the plan builds the Go build caches %+v", p.Caches)
 	}
 }
@@ -376,7 +376,7 @@ func TestNoStaticGateRunsOnAArch64(t *testing.T) {
 			t.Errorf("%s's tests run in no Go job on aarch64, where its x86_64 job runs only the race suite", name)
 		}
 	}
-	p := plan(cfg, []string{"wm"}, []string{"wm/internal/session/power.go"})
+	p := plan(cfg, []string{"wm"}, []string{"wm/internal/session/power.go"}, nil)
 	if !slices.ContainsFunc(p.Jobs, func(m Matrix) bool { return AArch64.runs(m) && m.Run == "just gates wm:gates" }) {
 		t.Errorf("a change to wm's Go code plans no Go job for it on aarch64, its gates %+v", p.Jobs)
 	}
@@ -413,7 +413,7 @@ func TestValidateRefusesAJobAfterABuildOnARunnerWithoutThatBuild(t *testing.T) {
 }
 
 func TestComponentsWithVMChecksBuildInTheirLanesAndTheRestTogether(t *testing.T) {
-	p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, everything)
+	p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, everything, nil)
 	want := []Matrix{
 		{ID: "build-lib-ui-x86-64", Name: "lib ui (x86_64)", Runner: "ubuntu-latest", Run: "just build-stage lib ui"},
 		{ID: "build-lib-ui-aarch64", Name: "lib ui (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-stage lib ui"},
@@ -439,7 +439,7 @@ func TestMoreComponentsThanOneSharedBuildTakesAreSplitEvenly(t *testing.T) {
 		}
 		names := slices.Sorted(maps.Keys(cfg.Components))
 		var built []string
-		builds := plan(cfg, names, everything).Builds
+		builds := plan(cfg, names, everything, nil).Builds
 		for _, b := range builds {
 			part := strings.Fields(strings.TrimPrefix(b.Run, "just build-stage "))
 			if len(part) > maxShared || len(part) < tc.components/tc.builds {
@@ -455,7 +455,7 @@ func TestMoreComponentsThanOneSharedBuildTakesAreSplitEvenly(t *testing.T) {
 }
 
 func TestAComponentWithNothingToBuildHasNoBuild(t *testing.T) {
-	p := plan(testConfig, []string{"polkit", "repository"}, everything)
+	p := plan(testConfig, []string{"polkit", "repository"}, everything, nil)
 	if len(p.Builds) != 0 || len(p.Lanes) != 0 {
 		t.Fatalf("polkit and repository have no Go suites or VM checks, yet the plan builds %+v and %+v", p.Builds, p.Lanes)
 	}
@@ -471,7 +471,7 @@ func TestAComponentWithChecksAloneBuildsThemInTheSharedBuildOfItsRunners(t *test
 	if err := validate(cfg); err != nil {
 		t.Fatalf("validate refused a component with checks alone: %v", err)
 	}
-	p := plan(cfg, []string{"lib", "modules"}, everything)
+	p := plan(cfg, []string{"lib", "modules"}, everything, nil)
 	want := []Matrix{
 		{ID: "build-lib-modules-x86-64", Name: "lib modules (x86_64)", Runner: "ubuntu-latest", Run: "just build-stage lib modules"},
 		{ID: "build-lib-aarch64", Name: "lib (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-stage lib"},
@@ -479,7 +479,7 @@ func TestAComponentWithChecksAloneBuildsThemInTheSharedBuildOfItsRunners(t *test
 	if !slices.Equal(p.Builds, want) {
 		t.Fatalf("builds\n%+v\nwant\n%+v", p.Builds, want)
 	}
-	if p := plan(cfg, []string{"modules"}, everything); len(p.Jobs) != 0 || len(p.Shells) != 0 {
+	if p := plan(cfg, []string{"modules"}, everything, nil); len(p.Jobs) != 0 || len(p.Shells) != 0 {
 		t.Fatalf("modules has only checks, yet the plan runs %+v and builds the dev shells %+v", p.Jobs, p.Shells)
 	}
 }
@@ -506,7 +506,7 @@ func TestTheRepositorysModuleChecksBuildInABuildStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := affected(cfg.Components, nil, []string{"nix/module-checks.nix"}, nil)
-	p := plan(cfg, names, []string{"nix/module-checks.nix"})
+	p := plan(cfg, names, []string{"nix/module-checks.nix"}, nil)
 	if !slices.ContainsFunc(p.Builds, func(m Matrix) bool {
 		return X86_64.runs(m) && slices.Contains(strings.Fields(m.Run), "modules")
 	}) {
@@ -515,13 +515,13 @@ func TestTheRepositorysModuleChecksBuildInABuildStage(t *testing.T) {
 }
 
 func TestAPlanWithoutJobsBuildsNothing(t *testing.T) {
-	if p := plan(testConfig, []string{"polkit"}, everything); len(p.Builds) != 0 || len(p.Jobs) != 0 {
+	if p := plan(testConfig, []string{"polkit"}, everything, nil); len(p.Builds) != 0 || len(p.Jobs) != 0 {
 		t.Fatalf("polkit has no jobs, yet the plan builds %+v and runs %+v", p.Builds, p.Jobs)
 	}
 }
 
 func TestAnEmptyPlanIsEmptyListsNotNull(t *testing.T) {
-	p := plan(testConfig, nil, everything)
+	p := plan(testConfig, nil, everything, nil)
 	if p.Jobs == nil || p.Packages == nil || p.Builds == nil || p.Shells == nil || p.Lanes == nil {
 		t.Fatalf("an empty plan has nil lists, which GitHub reads as null: %+v", p)
 	}
@@ -634,7 +634,7 @@ func TestTheStaticGatesOfAComponentWithShardsRunInAPartOfTheirOwn(t *testing.T) 
 		}
 	}
 	var runs []string
-	for _, m := range plan(staticConfig, []string{"a", "b", "c"}, everything).Jobs {
+	for _, m := range plan(staticConfig, []string{"a", "b", "c"}, everything, nil).Jobs {
 		runs = append(runs, m.Name+": "+m.Run)
 	}
 	want := []string{
@@ -701,7 +701,7 @@ func TestAPartThatRunsNoGateOnARunnerIsNeitherNamedNorNeeded(t *testing.T) {
 		t.Errorf("a's race suite runs in parts %v on x86_64, want 1 and 2", got)
 	}
 	var runs []string
-	for _, m := range plan(cfg, []string{"a", "b", "c"}, everything).Jobs {
+	for _, m := range plan(cfg, []string{"a", "b", "c"}, everything, nil).Jobs {
 		if X86_64.runs(m) {
 			runs = append(runs, m.Run)
 		}
@@ -1109,7 +1109,7 @@ func TestAComponentIsPackagedOnlyWhenAChangeTouchesWhatItsPackagesAreBuiltFrom(t
 		{[]string{"go.mod"}, []string{"login", "wm"}},
 		{[]string{"ui/packaging/debian/control"}, []string{}},
 	} {
-		p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, tc.changed)
+		p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, tc.changed, nil)
 		if !slices.Equal(p.Packages, tc.want) {
 			t.Errorf("a change to %v packages %v, want %v", tc.changed, p.Packages, tc.want)
 		}
@@ -1135,13 +1135,13 @@ func TestTheRepositorysPackageJobsRunForAPackagingInputOrARunOfEveryComponent(t 
 	if len(packaged) < 2 {
 		t.Fatalf("ci/components.json packages %v, want the components whose archives a run builds", packaged)
 	}
-	if got := plan(cfg, names, everything).Packages; !slices.Equal(got, packaged) {
+	if got := plan(cfg, names, everything, nil).Packages; !slices.Equal(got, packaged) {
 		t.Errorf("a run of every component packages %v, want %v, through the go.mod change it makes", got, packaged)
 	}
-	if got := plan(cfg, names, []string{"packaging/justfile"}).Packages; !slices.Equal(got, packaged) {
+	if got := plan(cfg, names, []string{"packaging/justfile"}, nil).Packages; !slices.Equal(got, packaged) {
 		t.Errorf("a change to packaging/ packages %v, want every packaged component %v", got, packaged)
 	}
-	if got := plan(cfg, names, []string{"wm/internal/session/power.go"}).Packages; len(got) != 0 {
+	if got := plan(cfg, names, []string{"wm/internal/session/power.go"}, nil).Packages; len(got) != 0 {
 		t.Errorf("a change to wm's Go code packages %v, want nothing", got)
 	}
 }
@@ -1174,7 +1174,7 @@ func TestTheChecksOfAJobAreBuiltWheneverItRuns(t *testing.T) {
 	cfg.Components = maps.Clone(testComponents)
 	cfg.Components["packaging"] = Component{Checks: []Runner{X86_64}, Jobs: []Job{{Name: "format", Runners: []Runner{X86_64}, Run: "just checks packaging-format", Covers: []string{"wm"}}}}
 	builds := func(name string, names ...string) bool {
-		return slices.ContainsFunc(plan(cfg, names, everything).Builds, func(m Matrix) bool {
+		return slices.ContainsFunc(plan(cfg, names, everything, nil).Builds, func(m Matrix) bool {
 			return slices.Contains(strings.Fields(m.Run), name)
 		})
 	}
@@ -1203,14 +1203,14 @@ func TestAJobRunsForTheComponentsItCovers(t *testing.T) {
 		}
 		return n
 	}
-	p := plan(cfg, []string{"login", "wm"}, everything)
+	p := plan(cfg, []string{"login", "wm"}, everything, nil)
 	if got := gpu(p); got != 1 {
 		t.Errorf("a change to wm and login ran ui's GPU job %d times, want once", got)
 	}
 	if !slices.ContainsFunc(p.Shells, func(m Matrix) bool { return slices.Contains(strings.Fields(m.Run), "ui") }) {
 		t.Errorf("shells %+v, want ui's built for its job", p.Shells)
 	}
-	if got := gpu(plan(cfg, []string{"lib"}, everything)); got != 0 {
+	if got := gpu(plan(cfg, []string{"lib"}, everything, nil)); got != 0 {
 		t.Errorf("a change to lib alone ran ui's GPU job %d times, want none", got)
 	}
 }
@@ -1244,7 +1244,7 @@ func TestAJobOfAComponentWithoutADevShellBuildsTheShellsItNames(t *testing.T) {
 	if err := validate(cfg); err != nil {
 		t.Fatalf("validate refused a job running in another component's dev shell: %v", err)
 	}
-	p := plan(cfg, []string{"wm"}, everything)
+	p := plan(cfg, []string{"wm"}, everything, nil)
 	if !slices.ContainsFunc(p.Shells, func(m Matrix) bool { return m.Run == "just build-shells lib wm" }) {
 		t.Errorf("shells %+v, want lib's built for packaging's job and wm's own", p.Shells)
 	}
@@ -1312,7 +1312,7 @@ func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
 		"c/packaging/x": {"c"},
 		"f/packaging/x": {"a", "b", "f"},
 	} {
-		if got := plan(cfg, []string{"a", "b", "c", "d", "f"}, []string{file}).Packages; !slices.Equal(got, want) {
+		if got := plan(cfg, []string{"a", "b", "c", "d", "f"}, []string{file}, nil).Packages; !slices.Equal(got, want) {
 			t.Errorf("a change to %s packages %v, want %v", file, got, want)
 		}
 	}
@@ -1346,7 +1346,7 @@ func TestTheRepositorysPackageJobsBuildEveryPackageOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	packages := plan(cfg, slices.Sorted(maps.Keys(cfg.Components)), everything).Packages
+	packages := plan(cfg, slices.Sorted(maps.Keys(cfg.Components)), everything, nil).Packages
 	jobs := cfg.packageJobs(packages)
 	if got := slices.Sorted(slices.Values(slices.Concat(jobs...))); !slices.Equal(got, packages) {
 		t.Errorf("the package jobs build %v, want %v", got, packages)
@@ -1407,7 +1407,7 @@ func TestTheShellIsPackagedAgainForAChangeToLysctlsPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, changed := []string{"ctl", "shell", "wm"}, []string{"ctl/packaging/debian/control.in"}
-	if got := plan(cfg, names, changed).Packages; !slices.Equal(got, []string{"ctl", "shell"}) {
+	if got := plan(cfg, names, changed, nil).Packages; !slices.Equal(got, []string{"ctl", "shell"}) {
 		t.Errorf("a change to %v packages %v, want ctl and the shell, whose package needs it", changed, got)
 	}
 }
@@ -1434,7 +1434,7 @@ func TestTheRepositorysPackagesRebuildForTheBinariesTheyShip(t *testing.T) {
 		{"desktop/opener/opener.go", []string{}},
 		{"shell/cmd/xdg-open-helper/main.go", []string{}},
 	} {
-		if got := plan(cfg, names, []string{tc.changed}).Packages; !slices.Equal(got, tc.want) {
+		if got := plan(cfg, names, []string{tc.changed}, nil).Packages; !slices.Equal(got, tc.want) {
 			t.Errorf("a change to %s packages %v, want %v", tc.changed, got, tc.want)
 		}
 	}

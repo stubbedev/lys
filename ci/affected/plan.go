@@ -933,37 +933,75 @@ func (cfg Config) packageJobs(names []string) [][]string {
 	return jobs
 }
 
-func plan(cfg Config, names, changed []string) Plan {
+// packageShell is the component whose dev shell a package job builds every
+// archive in, package.yml's first one.
+func packageShell(job []string) string { return job[0] }
+
+// plan is the work of a change to the files changed that affects the components
+// names, without what done holds. What only feeds other work stays with it: a
+// lane's build with its jobs, a component's shared build with its further jobs
+// and a dev shell with every job that runs in it.
+func plan(cfg Config, names, changed []string, done passed) Plan {
 	p := Plan{Components: names, Caches: []Matrix{}, Shells: []Matrix{}, Builds: []Matrix{}, Jobs: []Matrix{}, Lanes: []Lane{}, Packages: []string{}}
+	shells := map[Runner][]string{}
 	for _, name := range names {
-		c := cfg.Components[name]
-		if cfg.packaged(name, changed) {
+		if cfg.packaged(name, changed) && !done.holds(name, packageRunner, packageStage) {
 			p.Packages = append(p.Packages, name)
 		}
-		if l, ok := lane(name, c); ok {
-			p.Lanes = append(p.Lanes, l)
+		if l, ok := lane(name, cfg.Components[name]); ok {
+			built := done[unit(shown(l.Build.Name, name, buildStage))]
+			l.Jobs = slices.DeleteFunc(l.Jobs, func(m Matrix) bool { return done[unit(shown(m.Name, name, laneRunStage))] })
+			if !built || len(l.Jobs) > 0 {
+				p.Lanes = append(p.Lanes, l)
+			}
 		}
 	}
+	for _, job := range cfg.packageJobs(p.Packages) {
+		shells[packageRunner] = append(shells[packageRunner], packageShell(job))
+	}
+	further := map[Runner][]string{}
 	for _, r := range runners {
 		for _, name := range cfg.jobComponents(names) {
-			for _, j := range cfg.Components[name].Jobs {
-				if !j.AfterBuild && slices.Contains(j.Runners, r) && j.runsFor(name, names) {
-					p.Jobs = append(p.Jobs, componentJob(name, j, r))
+			c := cfg.Components[name]
+			for _, j := range c.Jobs {
+				if j.AfterBuild || !slices.Contains(j.Runners, r) || !j.runsFor(name, names) {
+					continue
+				}
+				m := componentJob(name, j, r)
+				if done[unit(shown(m.Name, jobStage))] {
+					continue
+				}
+				p.Jobs = append(p.Jobs, m)
+				further[r] = append(further[r], name)
+				shells[r] = append(shells[r], j.Shells...)
+				if c.devShell() {
+					shells[r] = append(shells[r], name)
 				}
 			}
 		}
 	}
 	for _, r := range goJobRunners {
 		for _, job := range cfg.GoJobs[r] {
-			if m, ok := goJob(job, names, r); ok {
-				p.Jobs = append(p.Jobs, m)
+			left := slices.DeleteFunc(slices.Clone(job), func(t Target) bool {
+				return !slices.Contains(names, t.Component) || done.holds(goJobName+t.on(r).String(), r, jobStage)
+			})
+			if len(left) == 0 {
+				continue
+			}
+			p.Jobs = append(p.Jobs, goJob(job, left, r))
+			for _, t := range left {
+				shells[r] = append(shells[r], t.Component)
 			}
 		}
 	}
 	for _, r := range runners {
-		p.Builds = append(p.Builds, cfg.sharedBuilds(names, r)...)
-		if s, ok := cfg.shells(p, names, r); ok {
-			p.Shells = append(p.Shells, s)
+		built := func(name string) bool {
+			return done.holds(name, r, buildStage) && !slices.Contains(further[r], name)
+		}
+		p.Builds = append(p.Builds, sharedBuilds(slices.DeleteFunc(cfg.sharedComponents(names, r), built), r)...)
+		if len(shells[r]) > 0 {
+			slices.Sort(shells[r])
+			p.Shells = append(p.Shells, shellBuild(slices.Compact(shells[r]), r))
 		}
 		if c, ok := caches(p, r); ok {
 			p.Caches = append(p.Caches, c)
@@ -1013,60 +1051,22 @@ func componentJob(name string, j Job, r Runner) Matrix {
 	return m
 }
 
-func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
-	if !slices.ContainsFunc(p.Jobs, r.runs) {
-		return Matrix{}, false
-	}
-	var shells []string
-	add := func(more ...string) {
-		for _, name := range more {
-			if !slices.Contains(shells, name) {
-				shells = append(shells, name)
-			}
-		}
-	}
-	for _, name := range cfg.jobComponents(names) {
-		c := cfg.Components[name]
-		runs := false
-		for _, j := range c.Jobs {
-			if !slices.Contains(j.Runners, r) || !j.runsFor(name, names) {
-				continue
-			}
-			runs = true
-			add(j.Shells...)
-		}
-		affected := slices.Contains(names, name)
-		ships := r == packageRunner && slices.Contains(p.Packages, name)
-		if !runs && !affected {
-			continue
-		}
-		if affected && len(cfg.suites(c, r)) == 0 && !ships {
-			continue
-		}
-		if c.devShell() {
-			add(name)
-		}
-	}
-	if len(shells) == 0 {
-		return Matrix{}, false
-	}
-	slices.Sort(shells)
-	return matrix("shells "+strings.Join(shells, " "), "dev shells", r, "just build-shells "+strings.Join(shells, " ")), true
+func shellBuild(components []string, r Runner) Matrix {
+	named := strings.Join(components, " ")
+	return matrix("shells "+named, "dev shells", r, "just build-shells "+named)
 }
 
-func goJob(job []Target, names []string, r Runner) (Matrix, bool) {
-	var run []string
-	for _, t := range job {
-		if slices.Contains(names, t.Component) {
-			run = append(run, t.on(r).String())
-		}
+// goJob runs the targets left of job, under the id of the whole job, whose Go
+// build cache it keeps.
+func goJob(job, left []Target, r Runner) Matrix {
+	run := make([]string, len(left))
+	for i, t := range left {
+		run[i] = t.on(r).String()
 	}
-	if len(run) == 0 {
-		return Matrix{}, false
-	}
-	m := matrix(goJobKey(job), "Go "+strings.Join(run, " "), r, "just gates "+strings.Join(run, " "))
+	targets := strings.Join(run, " ")
+	m := matrix(goJobKey(job), goJobName+targets, r, "just gates "+targets)
 	m.UserNS = true
-	return m, true
+	return m
 }
 
 // goJobPrefix begins the id of every Go job, and of no component's own job.
@@ -1089,11 +1089,11 @@ func goJobID(job []Target, r Runner) string {
 // took 4m48s on aarch64, of the six minutes a build has.
 const maxShared = 8
 
-// sharedBuilds build the packages and checks of the components names on r
-// outside the lanes, and the checks of a component whose job runs for one it
-// covers: the job only substitutes what a build pushed. Neighbours go to
-// different builds, which keeps those as large as each other.
-func (cfg Config) sharedBuilds(names []string, r Runner) []Matrix {
+// sharedComponents are the components a change affecting names builds on r
+// outside the lanes: each affected one with Go suites or checks there, and one
+// whose job runs for a component it covers, whose checks the job only
+// substitutes.
+func (cfg Config) sharedComponents(names []string, r Runner) []string {
 	var shared []string
 	for _, name := range cfg.jobComponents(names) {
 		c := cfg.Components[name]
@@ -1102,8 +1102,14 @@ func (cfg Config) sharedBuilds(names []string, r Runner) []Matrix {
 			shared = append(shared, name)
 		}
 	}
-	parts := make([][]string, (len(shared)+maxShared-1)/maxShared)
-	for i, name := range shared {
+	return shared
+}
+
+// sharedBuilds build the packages and checks of components on r. Neighbours go
+// to different builds, which keeps those as large as each other.
+func sharedBuilds(components []string, r Runner) []Matrix {
+	parts := make([][]string, (len(components)+maxShared-1)/maxShared)
+	for i, name := range components {
 		parts[i%len(parts)] = append(parts[i%len(parts)], name)
 	}
 	builds := make([]Matrix, len(parts))
@@ -1120,11 +1126,14 @@ func build(components, vms []string, r Runner) Matrix {
 func matrix(id, name string, r Runner, run string) Matrix {
 	return Matrix{
 		ID:     matrixID(id, r),
-		Name:   fmt.Sprintf("%s (%s)", name, r),
+		Name:   onRunner(name, r),
 		Runner: r.label(),
 		Run:    run,
 	}
 }
+
+// onRunner is the name GitHub shows for a job that does name on r.
+func onRunner(name string, r Runner) string { return fmt.Sprintf("%s (%s)", name, r) }
 
 func matrixID(id string, r Runner) string {
 	return slug(id + "-" + string(r))
