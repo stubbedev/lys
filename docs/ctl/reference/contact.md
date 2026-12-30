@@ -179,6 +179,7 @@ With `--json` it prints an object:
 | `addresses[].label` | string, left out when empty |
 | `birthday` | string, left out when empty |
 | `note` | string, left out when empty |
+| `undo` | string |
 
 ## delete
 
@@ -220,7 +221,11 @@ A change can be taken back once, and for as long as lys-contacts runs.
 | --- | --- |
 | `CHANGE` | What the change printed |
 
-With `--json` it prints an empty object.
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `undo` | string |
 
 ## import
 

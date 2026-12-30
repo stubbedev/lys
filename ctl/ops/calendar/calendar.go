@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/calendars"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/ctl/ops/internal/undoing"
 	"github.com/stubbedev/lys/lib/ical"
 )
 
@@ -31,7 +32,7 @@ func noun(on op.Service[agenda]) op.Noun {
 				list(on), add(on), remove(on), sync(on),
 				events(on), search(on), show(on), next(on), join(on), watch(on),
 				create(on), answer(on), deleteEvent(on),
-				problems(on), settle(on),
+				problems(on), settle(on), undoing.Operation(on, calendarapi.Program, agenda.Undo, calendars.TakenBack),
 			}
 		},
 	}
@@ -170,8 +171,10 @@ func (e Event) when() string {
 	}
 }
 
-func (e Event) answer() op.Document {
-	return op.Answer(op.Text(e.when()), op.Text(e.Summary), op.Text(e.Location).In(op.Muted))
+func (e Event) answer() op.Document { return op.Document{e.line()} }
+
+func (e Event) line() op.Line {
+	return op.Line{op.Text(e.when()), op.Text(e.Summary), op.Text(e.Location).In(op.Muted)}
 }
 
 func eventFields() op.Fields[Event] {

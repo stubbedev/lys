@@ -24,15 +24,15 @@ func (l limited) Calendars(ctx context.Context) ([]calendarapi.Calendar, error) 
 	return calendars.Within(all, l.limits), err
 }
 
-func (l limited) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error) {
+func (l limited) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error) {
 	if n.Kind == calendarapi.Folder {
 		if err := l.limits.Require(op.Path, n.Place); err != nil {
-			return "", err
+			return calendarapi.AddedCalendar{}, err
 		}
 	}
 	if n.Kind == calendarapi.Online {
 		if err := l.limits.Require(op.Account, n.Account); err != nil {
-			return "", err
+			return calendarapi.AddedCalendar{}, err
 		}
 	}
 	return l.agenda.AddCalendar(ctx, n)

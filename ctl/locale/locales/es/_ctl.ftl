@@ -121,6 +121,10 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } aplicaciones se llaman { $name }; indique una por su id
     }
+ctl-to-undo = para deshacer:
+ctl-undo = Deshacer un cambio
+ctl-undo-help = Un cambio puede deshacerse una vez, mientras { $program } esté en marcha.
+ctl-undo-change = Lo que mostró el cambio
 ctl-param-account = El nombre, la dirección o el id de una cuenta
 ctl-error-no-account-called = ninguna cuenta se llama { $name }
 ctl-error-several-accounts-called =

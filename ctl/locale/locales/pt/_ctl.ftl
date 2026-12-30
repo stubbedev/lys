@@ -121,6 +121,10 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } aplicações chamam-se { $name }; indique uma pelo seu id
     }
+ctl-to-undo = para anular:
+ctl-undo = Anular uma alteração
+ctl-undo-help = Uma alteração pode ser anulada uma vez, enquanto o { $program } estiver em execução.
+ctl-undo-change = O que a alteração mostrou
 ctl-param-account = O nome, o endereço ou o id de uma conta
 ctl-error-no-account-called = nenhuma conta se chama { $name }
 ctl-error-several-accounts-called =

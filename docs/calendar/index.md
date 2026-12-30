@@ -73,6 +73,17 @@ lysctl calendar search dentist
 lysctl calendar delete standup --times all
 ```
 
+## Take a change back
+
+What `lysctl calendar` and `lysctl todo` change, they say how to take back:
+
+```sh
+lysctl calendar delete dentist
+Dentist  Removed  to undo:  lysctl calendar undo 8217
+```
+
+It works once, until lys-calendar stops or the event or todo is changed again.
+
 ## Todos
 
 ```sh

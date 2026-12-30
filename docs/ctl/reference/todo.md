@@ -110,6 +110,7 @@ With `--json` it prints an object:
 | `assigned` | string, left out when empty |
 | `original` | string, left out when empty |
 | `done` | string or null |
+| `undo` | string |
 
 ## done
 
@@ -140,6 +141,7 @@ With `--json` it prints an object:
 | `assigned` | string, left out when empty |
 | `original` | string, left out when empty |
 | `done` | string or null |
+| `undo` | string |
 
 ## reopen
 
@@ -170,6 +172,7 @@ With `--json` it prints an object:
 | `assigned` | string, left out when empty |
 | `original` | string, left out when empty |
 | `done` | string or null |
+| `undo` | string |
 
 ## delete
 
@@ -207,6 +210,7 @@ With `--json` it prints an object:
 | `assigned` | string, left out when empty |
 | `original` | string, left out when empty |
 | `done` | string or null |
+| `undo` | string |
 
 ## watch
 

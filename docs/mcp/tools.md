@@ -118,6 +118,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `calendar_delete` | destructive | Delete an event of the next 31 days. Of an event that repeats, its next time alone is deleted unless other times are given. |
 | `calendar_problems` | read | List the changes that did not go through. A server can refuse a change, and a message to guests can fail. Events and todos are both listed. |
 | `calendar_settle` | destructive | Settle a change that did not go through. The event or todo is as the server has it once its change is given up, and a message is not sent. |
+| `calendar_undo` | write | Take a change back. A change can be taken back once, and for as long as lys-calendar runs. |
 
 ## capture
 

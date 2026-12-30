@@ -51,21 +51,22 @@ func put(t *testing.T, s *service.Service, summary string) {
 func TestCommands(t *testing.T) {
 	_, c := serve(t)
 	const home, breadRow = calendartest.Name, "bread\t2026-03-06\t" + calendartest.Name
+	undo := func(change string) string { return "\tto undo:\tlysctl calendar undo " + change + "\n" }
 	for _, tc := range []struct {
 		args string
 		want clitest.Outcome
 	}{
 		{"list", clitest.Outcome{Out: breadRow + "\t\n"}},
-		{"add buy milk 2026-03-09", clitest.Outcome{Out: "buy milk\t2026-03-09\t" + home + "\n"}},
-		{"add pay --list " + home, clitest.Outcome{Out: "pay\t" + home + "\n"}},
+		{"add buy milk 2026-03-09", clitest.Outcome{Out: "buy milk\t2026-03-09\t" + home + undo("1")}},
+		{"add pay --list " + home, clitest.Outcome{Out: "pay\t" + home + undo("2")}},
 		{"add pay --list gone", clitest.Outcome{Status: 1, Err: "lysctl todo add: the calendar service: no calendar is called \"gone\"\n"}},
 		{"search brea", clitest.Outcome{Out: breadRow + "\t\n"}},
 		{"search butter", clitest.Outcome{Err: "No todo has these words.\n"}},
-		{"done BREAD", clitest.Outcome{Out: breadRow + "\n"}},
+		{"done BREAD", clitest.Outcome{Out: breadRow + undo("3")}},
 		{"done bread", clitest.Outcome{Status: 1, Err: "lysctl todo done: the calendar service: no todo is called \"bread\"\n"}},
 		{"list --done --list " + home, clitest.Outcome{Out: breadRow + "\t2026-03-04 12:00\n"}},
-		{"reopen bread", clitest.Outcome{Out: breadRow + "\n"}},
-		{"delete bread --yes", clitest.Outcome{Out: breadRow + "\n"}},
+		{"reopen bread", clitest.Outcome{Out: breadRow + undo("4")}},
+		{"delete bread --yes", clitest.Outcome{Out: breadRow + undo("5")}},
 		{"reopen bread", clitest.Outcome{Status: 1, Err: "lysctl todo reopen: the calendar service: no todo is called \"bread\"\n"}},
 	} {
 		if got := clitest.Run(Noun(c), append([]string{"todo"}, strings.Fields(tc.args)...)...); got != tc.want {

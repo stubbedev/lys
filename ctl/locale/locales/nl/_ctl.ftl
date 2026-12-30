@@ -121,6 +121,10 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } apps heten { $name }; noem er een bij zijn id
     }
+ctl-to-undo = ongedaan maken met:
+ctl-undo = Een wijziging ongedaan maken
+ctl-undo-help = Een wijziging kan één keer ongedaan worden gemaakt, zolang { $program } draait.
+ctl-undo-change = Wat de wijziging toonde
 ctl-param-account = De naam, het adres of de id van een account
 ctl-error-no-account-called = geen account heet { $name }
 ctl-error-several-accounts-called =

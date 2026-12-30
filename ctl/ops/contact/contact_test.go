@@ -106,7 +106,7 @@ func TestContactsAreListedFoundAndShown(t *testing.T) {
 
 func TestAContactIsAddedDeletedAndBroughtBack(t *testing.T) {
 	c := open(t)
-	c.want("Name\tBea Smith\nOrganisation\t\nTitle\t\nEmail\tbea@example.org, b@example.org\nPhone\t123\nLink\t\nAddress\t\nBirthday\t--02-29\nNote\t\n",
+	c.want("Name\tBea Smith\nOrganisation\t\nTitle\t\nEmail\tbea@example.org, b@example.org\nPhone\t123\nLink\t\nAddress\t\nBirthday\t--02-29\nNote\t\nto undo:\tlysctl contact undo 3\n",
 		"new", "Bea Smith", "--email", "bea@example.org", "--email", "b@example.org", "--phone", "123", "--birthday", "--02-29")
 	c.fails("is not a day such as", "new", "Carl", "--birthday", "soon")
 	c.fails(`no address book is called "Work"`, "new", "Carl", "--book", "Work")
@@ -117,11 +117,13 @@ func TestAContactIsAddedDeletedAndBroughtBack(t *testing.T) {
 		t.Fatalf("delete: %+v", gone)
 	}
 	c.want(adaRow+sams, "list")
-	c.want("", "undo", token)
+	c.want("to undo:\tlysctl contact undo 5\n", "undo", token)
 	if got := c.run("show", "Bea Smith"); got.Status != 0 {
 		t.Errorf("brought back: %+v", got)
 	}
 	c.fails("nothing to undo", "undo", token)
+	c.want("to undo:\tlysctl contact undo 6\n", "undo", "5")
+	c.want(adaRow+sams, "list")
 }
 
 func TestContactsGoToAFileAndComeFromOne(t *testing.T) {

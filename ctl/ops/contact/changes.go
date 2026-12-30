@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/ctl/ops/internal/undoing"
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
@@ -86,7 +87,7 @@ func (p createParams) contact() contactsapi.Contact {
 }
 
 func create(on op.Service[people]) op.Operation {
-	return op.New(on, op.Spec[people, createParams, Contact]{
+	return op.New(on, op.Spec[people, createParams, Added]{
 		Verb: "new", Effect: op.Write,
 		Summary:  locale.Key("contact-new"),
 		Examples: []op.Example{{Args: `"Ana Smith" --email ana@example.org --birthday 1990-03-31`, Does: locale.Key("contact-new-example")}},
@@ -101,33 +102,42 @@ func create(on op.Service[people]) op.Operation {
 				bookParam(on, &p.Book, "contact-new-book"),
 			}
 		},
-		Run: func(ctx context.Context, p people, params createParams) (Contact, error) {
+		Run: func(ctx context.Context, p people, params createParams) (Added, error) {
 			to, err := target(ctx, p, params.Book)
 			if err != nil {
-				return Contact{}, err
+				return Added{}, err
 			}
 			made, err := p.AddContact(ctx, to, params.contact())
 			if err != nil {
-				return Contact{}, err
+				return Added{}, err
 			}
-			return called(ctx, p, string(made.Card))
+			c, err := called(ctx, p, string(made.Card))
+			return Added{c, undoing.Change[contactsapi.Token]{Undo: made.Undo}}, err
 		},
-		View: Contact.details,
+		View: Added.view,
 	})
 }
 
-// Changed is what was changed, and how that is taken back.
+func takenBack(c undoing.Change[contactsapi.Token]) op.Line { return c.By("contact") }
+
+// Added is a contact that is new.
+type Added struct {
+	Contact
+	undoing.Change[contactsapi.Token]
+}
+
+func (a Added) view() op.Document { return append(a.details(), takenBack(a.Change)) }
+
+// Changed is what was changed.
 type Changed struct {
 	Name string `json:"name,omitempty"`
 	// Contacts is how many contacts it was.
 	Contacts int64 `json:"contacts"`
-	// Undo is what `lysctl contact undo` takes the change back by, for as long
-	// as lys-contacts runs.
-	Undo contactsapi.Token `json:"undo"`
+	undoing.Change[contactsapi.Token]
 }
 
 func (c Changed) view(what locale.Key) op.Document {
-	return op.Answer(op.Text(c.Name), op.Message(locale.Say(what, locale.Int("count", c.Contacts))), op.Text("lysctl contact undo "+c.Undo).In(op.Muted))
+	return op.Answer(append(op.Line{op.Text(c.Name), op.Message(locale.Say(what, locale.Int("count", c.Contacts)))}, takenBack(c.Change)...)...)
 }
 
 func remove(on op.Service[people]) op.Operation {
@@ -148,22 +158,6 @@ func remove(on op.Service[people]) op.Operation {
 			return Changed{Name: c.Name, Contacts: 1, Undo: back}, err
 		},
 		View: func(c Changed) op.Document { return c.view("contact-deleted") },
-	})
-}
-
-func undo(on op.Service[people]) op.Operation {
-	return op.New(on, op.Spec[people, string, op.None]{
-		Verb: "undo", Effect: op.Write,
-		Summary: locale.Key("contact-undo"),
-		Help:    locale.Key("contact-undo-help"),
-		Params: func(token *string) []op.Param {
-			return []op.Param{op.Arg("change", token, locale.Key("contact-undo-change"))}
-		},
-		Run: func(ctx context.Context, p people, token string) (op.None, error) {
-			_, err := p.Undo(ctx, contactsapi.Token(token))
-			return op.None{}, err
-		},
-		View: op.Done,
 	})
 }
 

@@ -95,8 +95,23 @@ type settleParams struct {
 	How     Settling
 }
 
+// Settled is what was done about a problem, with what takes it back where the
+// change was given up.
+type Settled struct{ *calendars.Change }
+
+func settled(back calendarapi.Token, err error) (Settled, error) {
+	return Settled{&calendars.Change{Undo: back}}, err
+}
+
+func (s Settled) view() op.Document {
+	if s.Change == nil {
+		return nil
+	}
+	return op.Document{calendars.TakenBack(*s.Change)}
+}
+
 func settle(on op.Service[agenda]) op.Operation {
-	return op.New(on, op.Spec[agenda, settleParams, op.None]{
+	return op.New(on, op.Spec[agenda, settleParams, Settled]{
 		Verb: "settle", Effect: op.Destructive,
 		Summary: locale.Key("calendar-settle"),
 		Help:    locale.Key("calendar-settle-help"),
@@ -108,22 +123,22 @@ func settle(on op.Service[agenda]) op.Operation {
 				op.Arg("how", &p.How, locale.Key("calendar-settle-how")),
 			}
 		},
-		Run: func(ctx context.Context, a agenda, p settleParams) (op.None, error) {
+		Run: func(ctx context.Context, a agenda, p settleParams) (Settled, error) {
 			all, err := listProblems(ctx, a)
 			if err != nil {
-				return op.None{}, err
+				return Settled{}, err
 			}
 			of, err := named.One(named.Kind{NoneCalled: "calendar-error-no-problem", SeveralCalled: "calendar-error-several-problems"}, all, p.Problem, Problem.called)
 			switch {
 			case err != nil:
-				return op.None{}, err
+				return Settled{}, err
 			case p.How == giveUp:
-				return op.None{}, a.Settle(ctx, of.ID)
+				return settled(a.Settle(ctx, of.ID))
 			case !of.retries:
-				return op.None{}, op.Fail(op.Failed, "calendar-error-no-retry", named.Quoted(p.Problem))
+				return Settled{}, op.Fail(op.Failed, "calendar-error-no-retry", named.Quoted(p.Problem))
 			}
-			return op.None{}, a.Retry(ctx, of.ID)
+			return Settled{}, a.Retry(ctx, of.ID)
 		},
-		View: op.Done,
+		View: Settled.view,
 	})
 }

@@ -45,8 +45,13 @@ lysctl contact import friends.vcf
 lysctl contact export everyone.vcf
 ```
 
-Importing a file twice changes nothing the second time. Every change prints or keeps
-what takes it back: `lysctl contact undo`.
+Importing a file twice changes nothing the second time.
+
+## Take a change back
+
+`lysctl contact new`, `delete` and `import` print the command that takes the change
+back, such as `lysctl contact undo 8217`. It works once, until lys-contacts stops or
+the contact is changed again.
 
 ## Running it
 

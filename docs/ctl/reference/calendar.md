@@ -81,6 +81,7 @@ With `--json` it prints an object:
 | `state` | string |
 | `error` | string, left out when empty |
 | `waiting` | integer |
+| `undo` | string |
 
 ## remove
 
@@ -106,6 +107,7 @@ With `--json` it prints an object:
 | JSON | Holds |
 | --- | --- |
 | `name` | string |
+| `undo` | string |
 
 ## sync
 
@@ -364,6 +366,7 @@ With `--json` it prints an object:
 | `calendar` | string |
 | `color` | string, left out when empty |
 | `answer` | string, left out when empty |
+| `undo` | string |
 
 ## answer
 
@@ -404,6 +407,7 @@ With `--json` it prints an object:
 | `calendar` | string |
 | `color` | string, left out when empty |
 | `answer` | string, left out when empty |
+| `undo` | string |
 
 ## delete
 
@@ -430,6 +434,7 @@ With `--json` it prints an object:
 | JSON | Holds |
 | --- | --- |
 | `name` | string |
+| `undo` | string |
 
 ## problems
 
@@ -467,6 +472,30 @@ The event or todo is as the server has it once its change is given up, and a mes
 | `PROBLEM` | The name of the event or todo, or the id of the problem |
 | `HOW` | What to do: send it again, or give it up (retry, give-up) |
 
-With `--json` it prints an empty object.
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `undo` | string, left out when empty |
+
+## undo
+
+Take a change back. It changes what can be changed back.
+
+```sh
+lysctl calendar undo CHANGE [OPTION]...
+```
+
+A change can be taken back once, and for as long as lys-calendar runs.
+
+| Argument | Meaning |
+| --- | --- |
+| `CHANGE` | What the change printed |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `undo` | string |
 
 </div>

@@ -12,8 +12,15 @@ import (
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/ctl/ops/internal/undoing"
 	"github.com/stubbedev/lys/desktop/i18n"
 )
+
+// Change is what takes a change of a calendar, an event or a todo back.
+type Change = undoing.Change[calendarapi.Token]
+
+// TakenBack says how c is, a todo's too.
+func TakenBack(c Change) op.Line { return c.By("calendar") }
 
 // Service is lys-calendar, as a message names it.
 func Service() dial.Identity {

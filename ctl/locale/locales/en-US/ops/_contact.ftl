@@ -63,12 +63,7 @@ contact-new-book = The address book to add to, the usual one unless given
 contact-delete = Delete a contact
 contact-delete-help = All cards of the contact are deleted, on the server of an account too. It prints the command that brings them back.
 contact-delete-confirm = Delete { $name }?
-contact-deleted = Deleted; to undo:
-
-## undo
-contact-undo = Take a change back
-contact-undo-help = A change can be taken back once, and for as long as lys-contacts runs.
-contact-undo-change = What the change printed
+contact-deleted = Deleted
 
 ## import
 contact-import = Add the contacts of a .vcf file
@@ -76,8 +71,8 @@ contact-import-help = One that is there already becomes as the file has it.
 contact-import-file = The .vcf file
 contact-imported =
     { $count ->
-        [one] { $count } contact added; to undo:
-       *[other] { $count } contacts added; to undo:
+        [one] { $count } contact added
+       *[other] { $count } contacts added
     }
 
 ## export

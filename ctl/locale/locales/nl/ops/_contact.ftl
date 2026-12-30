@@ -63,12 +63,7 @@ contact-new-book = Het adresboek om aan toe te voegen, het gebruikelijke als er 
 contact-delete = Een contact verwijderen
 contact-delete-help = Alle kaarten van het contact worden verwijderd, ook op de server van een account. De opdracht die ze terughaalt, wordt getoond.
 contact-delete-confirm = { $name } verwijderen?
-contact-deleted = Verwijderd; ongedaan maken met:
-
-## undo
-contact-undo = Een wijziging ongedaan maken
-contact-undo-help = Een wijziging kan één keer ongedaan worden gemaakt, zolang lys-contacts draait.
-contact-undo-change = Wat de wijziging toonde
+contact-deleted = Verwijderd
 
 ## import
 contact-import = De contacten van een .vcf-bestand toevoegen
@@ -76,8 +71,8 @@ contact-import-help = Een contact dat er al is, wordt zoals het bestand het heef
 contact-import-file = Het .vcf-bestand
 contact-imported =
     { $count ->
-        [one] { $count } contact toegevoegd; ongedaan maken met:
-       *[other] { $count } contacten toegevoegd; ongedaan maken met:
+        [one] { $count } contact toegevoegd
+       *[other] { $count } contacten toegevoegd
     }
 
 ## export

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/ctl/ops/internal/undoing"
 	"github.com/stubbedev/lys/lib/itemsync/standing"
 )
 
@@ -28,7 +29,7 @@ func noun(on op.Service[people], now func() time.Time) op.Noun {
 		Summary: locale.Key("contact-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
-				list(on), search(on), show(on), birthdays(on, now), create(on), remove(on), undo(on), importFile(on), exportFile(on), books(on), sync(on),
+				list(on), search(on), show(on), birthdays(on, now), create(on), remove(on), undoing.Operation(on, contactsapi.Program, people.Undo, takenBack), importFile(on), exportFile(on), books(on), sync(on),
 			}
 		},
 	}

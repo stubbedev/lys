@@ -59,6 +59,7 @@ calendar_answer
 calendar_delete
 calendar_problems
 calendar_settle
+calendar_undo
 capture_output
 capture_window
 capture_screen

@@ -82,8 +82,14 @@ func (t Todo) due() string {
 
 func (t Todo) called(name string) bool { return strings.EqualFold(t.Summary, name) || t.UID == name }
 
-func (t Todo) line() op.Document {
-	return op.Answer(op.Text(t.Summary), op.Text(t.due()), op.Text(t.List).In(op.Muted))
+// Changed is a todo that is new, another than before or gone.
+type Changed struct {
+	Todo
+	calendars.Change
+}
+
+func (c Changed) line() op.Document {
+	return op.Answer(append(op.Line{op.Text(c.Summary), op.Text(c.due()), op.Text(c.List).In(op.Muted)}, calendars.TakenBack(c.Change)...)...)
 }
 
 func fields() op.Fields[Todo] {
@@ -200,7 +206,7 @@ type addParams struct {
 }
 
 func add(on op.Service[keeper]) op.Operation {
-	return op.New(on, op.Spec[keeper, addParams, Todo]{
+	return op.New(on, op.Spec[keeper, addParams, Changed]{
 		Verb: "add", Effect: op.Write,
 		Summary:  locale.Key("todo-add"),
 		Help:     locale.Key("todo-add-help"),
@@ -211,29 +217,29 @@ func add(on op.Service[keeper]) op.Operation {
 				listParam(on, &p.List, "todo-add-list"),
 			}
 		},
-		Run: func(ctx context.Context, k keeper, p addParams) (Todo, error) {
+		Run: func(ctx context.Context, k keeper, p addParams) (Changed, error) {
 			all, err := k.Calendars(ctx)
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			to, err := calendars.Target(all, p.List, func(c calendarapi.Calendar) bool { return c.ForTodos })
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			added, err := k.QuickTodo(ctx, calendarapi.Place{List: to.ID}, strings.Join(p.Words, " "), calendars.Language())
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			tasks, err := k.Todos(ctx, []calendarapi.Key{added.Key})
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			if len(tasks) == 0 {
-				return Todo{}, calendarapi.ErrNoSuchEntry
+				return Changed{}, calendarapi.ErrNoSuchEntry
 			}
-			return describe(tasks[0], calendars.Names(all)), nil
+			return Changed{describe(tasks[0], calendars.Names(all)), calendars.Change{Undo: added.Undo}}, nil
 		},
-		View: Todo.line,
+		View: Changed.line,
 	})
 }
 
@@ -252,23 +258,23 @@ func check(on op.Service[keeper], to bool) op.Operation {
 	if !to {
 		verb, summary, from = "reopen", "todo-reopen", done
 	}
-	return op.New(on, op.Spec[keeper, string, Todo]{
+	return op.New(on, op.Spec[keeper, string, Changed]{
 		Verb: verb, Effect: op.Write,
 		Summary: summary,
 		Params:  func(name *string) []op.Param { return []op.Param{todoParam(on, name, from)} },
-		Run: func(ctx context.Context, k keeper, name string) (Todo, error) {
+		Run: func(ctx context.Context, k keeper, name string) (Changed, error) {
 			all, err := from(ctx, k)
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			t, err := one(all, name)
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
-			_, err = k.SetDone(ctx, []calendarapi.Key{t.key}, to)
-			return t, err
+			back, err := k.SetDone(ctx, []calendarapi.Key{t.key}, to)
+			return Changed{t, calendars.Change{Undo: back}}, err
 		},
-		View: Todo.line,
+		View: Changed.line,
 	})
 }
 
@@ -278,7 +284,7 @@ type deleteParams struct {
 }
 
 func remove(on op.Service[keeper]) op.Operation {
-	return op.New(on, op.Spec[keeper, deleteParams, Todo]{
+	return op.New(on, op.Spec[keeper, deleteParams, Changed]{
 		Verb: "delete", Effect: op.Destructive,
 		Summary: locale.Key("todo-delete"),
 		Help:    locale.Key("todo-delete-help"),
@@ -291,19 +297,19 @@ func remove(on op.Service[keeper]) op.Operation {
 			}
 			return locale.Say("todo-delete-confirm", named.Quoted(p.Todo))
 		},
-		Run: func(ctx context.Context, k keeper, p deleteParams) (Todo, error) {
+		Run: func(ctx context.Context, k keeper, p deleteParams) (Changed, error) {
 			all, err := open(ctx, k)
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
 			t, err := one(all, p.Todo)
 			if err != nil {
-				return Todo{}, err
+				return Changed{}, err
 			}
-			_, err = k.DeleteTodos(ctx, []calendarapi.Key{t.key}, calendarapi.ReachOf(p.Originals))
-			return t, err
+			back, err := k.DeleteTodos(ctx, []calendarapi.Key{t.key}, calendarapi.ReachOf(p.Originals))
+			return Changed{t, calendars.Change{Undo: back}}, err
 		},
-		View: Todo.line,
+		View: Changed.line,
 	})
 }
 

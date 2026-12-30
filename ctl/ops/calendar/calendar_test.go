@@ -32,6 +32,9 @@ func at(day, hour, minute int) time.Time {
 	return time.Date(2026, time.March, day, hour, minute, 0, 0, time.UTC)
 }
 
+// change is what takes back each change of a fakeAgenda.
+const change = "7"
+
 // fakeAgenda is a week of events, seen on the 4th at noon.
 type fakeAgenda struct {
 	events  []Event
@@ -70,12 +73,12 @@ func (f *fakeAgenda) do(what ...any) error {
 	return f.failure
 }
 
-func (f *fakeAgenda) AddCalendar(_ context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error) {
-	return "home", f.do("add", n.Kind, n.Name, n.Place+n.Account)
+func (f *fakeAgenda) AddCalendar(_ context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error) {
+	return calendarapi.AddedCalendar{ID: "home", Undo: change}, f.do("add", n.Kind, n.Name, n.Place+n.Account)
 }
 
-func (f *fakeAgenda) RemoveCalendar(_ context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error {
-	return f.do("remove", id, r)
+func (f *fakeAgenda) RemoveCalendar(_ context.Context, id calendarapi.CalendarID, r calendarapi.Reach) (calendarapi.Token, error) {
+	return change, f.do("remove", id, r)
 }
 
 func (f *fakeAgenda) Sync(context.Context) error { return f.do("sync") }
@@ -88,16 +91,16 @@ func (f *fakeAgenda) Full(_ context.Context, events []Event) ([]Event, error) {
 	return events, f.failure
 }
 
-func (f *fakeAgenda) New(_ context.Context, to calendarapi.Calendar, words string) (Event, error) {
-	return f.events[2], f.do("new", to.ID, words)
+func (f *fakeAgenda) New(_ context.Context, to calendarapi.Calendar, words string) (Changed, error) {
+	return Changed{f.events[2], calendars.Change{Undo: change}}, f.do("new", to.ID, words)
 }
 
-func (f *fakeAgenda) Answer(_ context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error) {
-	return e, f.do("answer", e.UID, e.Start.Day(), times, a, comment)
+func (f *fakeAgenda) Answer(_ context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Changed, error) {
+	return Changed{e, calendars.Change{Undo: change}}, f.do("answer", e.UID, e.Start.Day(), times, a, comment)
 }
 
-func (f *fakeAgenda) Delete(_ context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error {
-	return f.do("delete", e.UID, e.Start.Day(), times, tell)
+func (f *fakeAgenda) Delete(_ context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) (calendarapi.Token, error) {
+	return change, f.do("delete", e.UID, e.Start.Day(), times, tell)
 }
 
 func (f *fakeAgenda) Problems(context.Context) ([]calendarapi.Problem, error) {
@@ -109,7 +112,13 @@ func (f *fakeAgenda) Problems(context.Context) ([]calendarapi.Problem, error) {
 	}, f.failure
 }
 
-func (f *fakeAgenda) Settle(_ context.Context, id int64) error { return f.do("settle", id) }
+func (f *fakeAgenda) Settle(_ context.Context, id int64) (calendarapi.Token, error) {
+	return change, f.do("settle", id)
+}
+
+func (f *fakeAgenda) Undo(_ context.Context, of calendarapi.Token) (calendarapi.Token, error) {
+	return change, f.do("undo", of)
+}
 
 func (f *fakeAgenda) Retry(_ context.Context, id int64) error { return f.do("retry", id) }
 
@@ -142,6 +151,8 @@ const (
 	againRow   = "2026-03-05 11:50 – 12:10\tStandup\t\tWork\n"
 	retroRow   = "2026-03-06 23:00 – 2026-03-07 01:00\tRetro\t\tWork\n"
 
+	undoRow = "to undo:\tlysctl calendar undo " + change + "\n"
+
 	homeRecord    = "Calendar\tHome\nKind\tics-folder\nKept in\t/cal/home\nState\tup-to-date\nError\t\n"
 	dentistRecord = "When\t2026-03-04 15:00\nEvent\tDentist\nLocation\t\nCalendar\tHome\nCall\t\nLink\t\nAttendees\t\nDescription\t\n"
 
@@ -164,29 +175,35 @@ func TestCommands(t *testing.T) {
 	}{
 		{args: []string{"list"}, want: clitest.Outcome{Out: "Work\tserver\tann\toffline\tno route\nHome\tics-folder\t/cal/home\tup-to-date\t\n"}},
 		{args: []string{"list", "--json"}, want: clitest.Outcome{Out: `[{"id":"work","name":"Work","color":"#ff0000","kind":"server","account":"ann","events":true,"todos":true,"read_only":false,"state":"offline","error":"no route","waiting":2},` + homeJSON + "]\n"}},
-		{args: []string{"add", "Home", "--folder", "/cal/home"}, did: "add ics-folder Home /cal/home", want: clitest.Outcome{Out: homeRecord}},
-		{args: []string{"add", "Home"}, did: "add local Home", want: clitest.Outcome{Out: homeRecord}},
+		{args: []string{"add", "Home", "--folder", "/cal/home"}, did: "add ics-folder Home /cal/home", want: clitest.Outcome{Out: homeRecord + undoRow}},
+		{args: []string{"add", "Home"}, did: "add local Home", want: clitest.Outcome{Out: homeRecord + undoRow}},
 		{args: []string{"add", "Home", "--url", "https://a", "--account", "ann"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar add: a calendar is in one place: give a folder, an address or an account" + misused("add")}},
-		{args: []string{"remove", "work", "--yes"}, did: "remove work own", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
-		{args: []string{"remove", "work", "--originals", "--yes"}, did: "remove work originals", want: clitest.Outcome{Out: "Work\tRemoved\n"}},
+		{args: []string{"remove", "work", "--yes"}, did: "remove work own", want: clitest.Outcome{Out: "Work\tRemoved\t" + undoRow}},
+		{args: []string{"remove", "work", "--originals", "--yes"}, did: "remove work originals", want: clitest.Outcome{Out: "Work\tRemoved\t" + undoRow}},
 		{args: []string{"sync"}, did: "sync"},
 		{args: []string{"search", "den", "tist"}, did: "search den tist", want: clitest.Outcome{Out: dentistRow + againRow + retroRow}},
-		{args: []string{"new", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord}},
-		{args: []string{"new", "lunch", "--calendar", "work"}, did: "new work lunch", want: clitest.Outcome{Out: dentistRecord}},
-		{args: []string{"answer", "standup", "maybe", "--comment", "late"}, asked: coming, did: "answer standup 4 all TENTATIVE late", want: clitest.Outcome{Out: "2026-03-04 11:50 – 12:10\tStandup\tRoom 1\n"}},
-		{args: []string{"delete", "standup", "--yes"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: "Standup\tRemoved\n"}},
-		{args: []string{"delete", "retro", "--times", "later", "--tell", "nobody", "--yes"}, asked: coming, did: "delete retro 6 later nobody", want: clitest.Outcome{Out: "Retro\tRemoved\n"}},
+		{args: []string{"new", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord + undoRow}},
+		{args: []string{"new", "lunch", "--calendar", "work"}, did: "new work lunch", want: clitest.Outcome{Out: dentistRecord + undoRow}},
+		{args: []string{"answer", "standup", "maybe", "--comment", "late"}, asked: coming, did: "answer standup 4 all TENTATIVE late", want: clitest.Outcome{Out: "2026-03-04 11:50 – 12:10\tStandup\tRoom 1\t" + undoRow}},
+		{args: []string{"delete", "standup", "--yes"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: "Standup\tRemoved\t" + undoRow}},
+		{args: []string{"delete", "retro", "--times", "later", "--tell", "nobody", "--yes"}, asked: coming, did: "delete retro 6 later nobody", want: clitest.Outcome{Out: "Retro\tRemoved\t" + undoRow}},
 		{args: []string{"problems"}, want: clitest.Outcome{Out: "Retro\tWork\tThe server did not accept this change.\ttoo long\n" +
 			"Trip\tHome\tThe message about this could not be sent.\tno mail\n" +
 			"Standup\tWork\tThis was changed in two places, and both are kept.\t\n" +
 			"Standup\tWork\tThis was deleted elsewhere after it was changed here, and is back.\t\n"}},
 		{args: []string{"settle", "retro", "retry"}, did: "retry 1"},
-		{args: []string{"settle", "retro", "give-up"}, did: "settle 1"},
-		{args: []string{"settle", "trip", "give-up"}, did: "settle -2"},
-		{args: []string{"settle", "3", "give-up"}, did: "settle 3"},
+		{args: []string{"settle", "retro", "give-up"}, did: "settle 1", want: clitest.Outcome{Out: undoRow}},
+		{args: []string{"settle", "trip", "give-up"}, did: "settle -2", want: clitest.Outcome{Out: undoRow}},
+		{args: []string{"settle", "3", "give-up"}, did: "settle 3", want: clitest.Outcome{Out: undoRow}},
 		{args: []string{"settle", "3", "retry"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: there is nothing to send again of \"3\"; give it up\n"}},
 		{args: []string{"settle", "standup", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: 2 changes to \"standup\" did not go through; name one by its id\n"}},
 		{args: []string{"settle", "gone", "give-up"}, want: clitest.Outcome{Status: 1, Err: "lysctl calendar settle: the fake service: no change to \"gone\" waits to be settled\n"}},
+
+		{args: []string{"settle", "retro", "retry", "--json"}, did: "retry 1", want: clitest.Outcome{Out: "{}\n"}},
+		{args: []string{"settle", "retro", "give-up", "--json"}, did: "settle 1", want: clitest.Outcome{Out: `{"undo":"7"}` + "\n"}},
+		{args: []string{"delete", "standup", "--yes", "--json"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: `{"name":"Standup","undo":"7"}` + "\n"}},
+		{args: []string{"undo", "5"}, did: "undo 5", want: clitest.Outcome{Out: undoRow}},
+		{args: []string{"undo"}, want: clitest.Outcome{Status: 2, Err: "lysctl calendar undo: CHANGE is missing" + misused("undo")}},
 
 		{args: []string{"events"}, want: clitest.Outcome{Out: all}, asked: "04T12:00 11T12:00"},
 		{args: []string{"events", "--from", "today", "--until", "today"}, want: clitest.Outcome{Out: all}, asked: "04T00:00 05T00:00"},
@@ -259,7 +276,7 @@ func TestNothingIsAddedWhereNoCalendarTakesIt(t *testing.T) {
 }
 
 func TestFailuresAreReported(t *testing.T) {
-	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes", "problems", "settle retro retry"} {
+	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes", "problems", "settle retro retry", "settle retro give-up", "undo 5"} {
 		f := newFakeAgenda()
 		f.failure = errors.New("the disk is full")
 		if got := f.on(clitest.Console{}, strings.Fields(args)...); got.Status != 1 || !strings.HasSuffix(got.Err, "the disk is full\n") {

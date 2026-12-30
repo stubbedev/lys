@@ -121,6 +121,10 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } Apps heißen { $name }; nennen Sie eine davon bei ihrer ID
     }
+ctl-to-undo = rückgängig mit:
+ctl-undo = Eine Änderung zurücknehmen
+ctl-undo-help = Eine Änderung kann einmal zurückgenommen werden, solange { $program } läuft.
+ctl-undo-change = Was die Änderung ausgegeben hat
 ctl-param-account = Der Name, die Adresse oder die ID eines Kontos
 ctl-error-no-account-called = kein Konto heißt { $name }
 ctl-error-several-accounts-called =

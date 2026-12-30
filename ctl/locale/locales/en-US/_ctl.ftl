@@ -121,6 +121,10 @@ ctl-error-several-apps-called =
     { $count ->
        *[other] { $count } apps are called { $name }; name one of them by its id
     }
+ctl-to-undo = to undo:
+ctl-undo = Take a change back
+ctl-undo-help = A change can be taken back once, and for as long as { $program } runs.
+ctl-undo-change = What the change printed
 ctl-param-account = The name, the address or the id of an account
 ctl-error-no-account-called = no account is called { $name }
 ctl-error-several-accounts-called =

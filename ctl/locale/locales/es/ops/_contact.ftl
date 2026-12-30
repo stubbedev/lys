@@ -63,12 +63,7 @@ contact-new-book = La libreta a la que añadir, la habitual si no se indica
 contact-delete = Eliminar un contacto
 contact-delete-help = Se eliminan todas las tarjetas del contacto, también en el servidor de una cuenta. Muestra la orden que las recupera.
 contact-delete-confirm = ¿Eliminar { $name }?
-contact-deleted = Eliminado; para deshacer:
-
-## undo
-contact-undo = Deshacer un cambio
-contact-undo-help = Un cambio puede deshacerse una vez, mientras lys-contacts esté en marcha.
-contact-undo-change = Lo que mostró el cambio
+contact-deleted = Eliminado
 
 ## import
 contact-import = Añadir los contactos de un archivo .vcf
@@ -76,8 +71,8 @@ contact-import-help = El que ya existe queda como lo tiene el archivo.
 contact-import-file = El archivo .vcf
 contact-imported =
     { $count ->
-        [one] { $count } contacto añadido; para deshacer:
-       *[other] { $count } contactos añadidos; para deshacer:
+        [one] { $count } contacto añadido
+       *[other] { $count } contactos añadidos
     }
 
 ## export

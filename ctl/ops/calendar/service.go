@@ -22,8 +22,8 @@ import (
 type agenda interface {
 	Now() time.Time
 	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
-	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error)
-	RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error
+	AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error)
+	RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) (calendarapi.Token, error)
 	Sync(ctx context.Context) error
 	// Between is every occurrence overlapping [from, until), by start, without
 	// its description, link and attendees.
@@ -31,13 +31,14 @@ type agenda interface {
 	Search(ctx context.Context, words string) ([]Event, error)
 	// Full is events with all they have, without those that are gone.
 	Full(ctx context.Context, events []Event) ([]Event, error)
-	New(ctx context.Context, to calendarapi.Calendar, words string) (Event, error)
-	Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error)
-	Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error
+	New(ctx context.Context, to calendarapi.Calendar, words string) (Changed, error)
+	Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Changed, error)
+	Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) (calendarapi.Token, error)
 	// Problems are the changes that did not go through.
 	Problems(ctx context.Context) ([]calendarapi.Problem, error)
-	Settle(ctx context.Context, id int64) error
+	Settle(ctx context.Context, id int64) (calendarapi.Token, error)
 	Retry(ctx context.Context, id int64) error
+	Undo(ctx context.Context, change calendarapi.Token) (calendarapi.Token, error)
 	// Follow is the event that starts next, now and whenever it is another,
 	// until ctx ends.
 	Follow(ctx context.Context) iter.Seq2[Next, error]
@@ -61,14 +62,12 @@ func (s service) Calendars(ctx context.Context) ([]calendarapi.Calendar, error) 
 	return s.client.Calendars(ctx)
 }
 
-func (s service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.CalendarID, error) {
-	added, err := s.client.AddCalendar(ctx, n)
-	return added.ID, err
+func (s service) AddCalendar(ctx context.Context, n calendarapi.NewCalendar) (calendarapi.AddedCalendar, error) {
+	return s.client.AddCalendar(ctx, n)
 }
 
-func (s service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) error {
-	_, err := s.client.RemoveCalendar(ctx, id, r)
-	return err
+func (s service) RemoveCalendar(ctx context.Context, id calendarapi.CalendarID, r calendarapi.Reach) (calendarapi.Token, error) {
+	return s.client.RemoveCalendar(ctx, id, r)
 }
 
 func (s service) Sync(ctx context.Context) error { return s.client.Sync(ctx) }
@@ -138,12 +137,13 @@ func (e Event) with(d calendarapi.Details) Event {
 	return e
 }
 
-func (s service) New(ctx context.Context, to calendarapi.Calendar, words string) (Event, error) {
+func (s service) New(ctx context.Context, to calendarapi.Calendar, words string) (Changed, error) {
 	added, err := s.client.QuickEvent(ctx, to.ID, words, calendars.Language())
 	if err != nil {
-		return Event{}, err
+		return Changed{}, err
 	}
-	return s.event(ctx, added.Key, to.Look)
+	e, err := s.event(ctx, added.Key, to.Look)
+	return Changed{e, calendars.Change{Undo: added.Undo}}, err
 }
 
 // event is the one of k, in the calendar of a look.
@@ -163,24 +163,26 @@ func (s service) event(ctx context.Context, k calendarapi.Key, look calendarapi.
 	}.with(d), nil
 }
 
-func (s service) Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Event, error) {
+func (s service) Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Changed, error) {
 	changed, err := s.client.Answer(ctx, e.key, times, a, comment)
 	e.key, e.Answer = changed.Key, a
-	return e, err
+	return Changed{e, calendars.Change{Undo: changed.Undo}}, err
 }
 
-func (s service) Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) error {
-	_, err := s.client.DeleteEvent(ctx, e.key, times, tell)
-	return err
+func (s service) Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) (calendarapi.Token, error) {
+	return s.client.DeleteEvent(ctx, e.key, times, tell)
 }
 
 func (s service) Problems(ctx context.Context) ([]calendarapi.Problem, error) {
 	return s.client.Problems(ctx)
 }
 
-func (s service) Settle(ctx context.Context, id int64) error {
-	_, err := s.client.Settle(ctx, id)
-	return err
+func (s service) Settle(ctx context.Context, id int64) (calendarapi.Token, error) {
+	return s.client.Settle(ctx, id)
+}
+
+func (s service) Undo(ctx context.Context, change calendarapi.Token) (calendarapi.Token, error) {
+	return s.client.Undo(ctx, change)
 }
 
 func (s service) Retry(ctx context.Context, id int64) error { return s.client.Retry(ctx, id) }

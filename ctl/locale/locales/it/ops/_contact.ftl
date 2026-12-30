@@ -63,12 +63,7 @@ contact-new-book = La rubrica a cui aggiungere, la solita se non indicata
 contact-delete = Eliminare un contatto
 contact-delete-help = Tutte le schede del contatto vengono eliminate, anche sul server di un account. Mostra il comando che le riporta.
 contact-delete-confirm = Eliminare { $name }?
-contact-deleted = Eliminato; per annullare:
-
-## undo
-contact-undo = Annullare una modifica
-contact-undo-help = Una modifica si può annullare una volta, finché lys-contacts è in esecuzione.
-contact-undo-change = Ciò che la modifica ha mostrato
+contact-deleted = Eliminato
 
 ## import
 contact-import = Aggiungere i contatti di un file .vcf
@@ -76,8 +71,8 @@ contact-import-help = Quello che c’è già diventa come lo ha il file.
 contact-import-file = Il file .vcf
 contact-imported =
     { $count ->
-        [one] { $count } contatto aggiunto; per annullare:
-       *[other] { $count } contatti aggiunti; per annullare:
+        [one] { $count } contatto aggiunto
+       *[other] { $count } contatti aggiunti
     }
 
 ## export

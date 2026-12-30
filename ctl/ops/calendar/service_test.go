@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 // startCalendars serves an empty calendar on the session bus of the test.
@@ -60,9 +61,9 @@ func TestTheServiceOverCalendar1(t *testing.T) {
 	}{
 		{[]string{"list"}, home + "\tlocal\t\tup-to-date\t\n"},
 		{[]string{"events", "--from", "2026-03-04", "--until", "2026-03-04", "--calendar", home}, "2026-03-04 15:00 – 16:00\tStandup\t\t" + home + "\n"},
-		{[]string{"new", "lunch", "2026-03-05", "12:30", "--calendar", home}, "When\t2026-03-05 12:30 – 13:30\nEvent\tlunch\nLocation\t\nCalendar\t" + home + "\nCall\t\nLink\t\nAttendees\t\nDescription\t\n"},
-		{[]string{"add", "Other"}, "Calendar\tOther\nKind\tlocal\nKept in\t\nState\tup-to-date\nError\t\n"},
-		{[]string{"remove", "Other", "--yes"}, "Other\tRemoved\n"},
+		{[]string{"new", "lunch", "2026-03-05", "12:30", "--calendar", home}, "When\t2026-03-05 12:30 – 13:30\nEvent\tlunch\nLocation\t\nCalendar\t" + home + "\nCall\t\nLink\t\nAttendees\t\nDescription\t\nto undo:\tlysctl calendar undo 2\n"},
+		{[]string{"add", "Other"}, "Calendar\tOther\nKind\tlocal\nKept in\t\nState\tup-to-date\nError\t\nto undo:\tlysctl calendar undo 3\n"},
+		{[]string{"remove", "Other", "--yes"}, "Other\tRemoved\tto undo:\tlysctl calendar undo 4\n"},
 		{[]string{"sync"}, ""},
 	} {
 		if got := run(tc.args...); got != tc.want {
@@ -123,4 +124,60 @@ func TestWithoutTheService(t *testing.T) {
 			t.Errorf("%s: %+v", verb, got)
 		}
 	}
+}
+
+func TestAChangeIsTakenBackByWhatItPrinted(t *testing.T) {
+	dbustest.Session(t)
+	served := startCalendars(t)
+	meeting(t, served, "Planning", time.Now().Add(time.Hour))
+	connections := connect(t)
+	run := func(args ...string) clitest.Outcome {
+		return clitest.Run(Noun(connections), append([]string{"calendar"}, args...)...)
+	}
+	changed := func(args ...string) string {
+		t.Helper()
+		got := run(args...)
+		_, change, ok := strings.Cut(got.Out, "lysctl calendar undo ")
+		if got.Status != 0 || !ok {
+			t.Fatalf("%q: %+v", args, got)
+		}
+		return strings.TrimSpace(change)
+	}
+	planned := func(want bool) {
+		t.Helper()
+		if got := run("show", "planning"); (got.Status == 0) != want {
+			t.Errorf("there is a planning: want %t, got %+v", want, got)
+		}
+	}
+	refused := func(change, why string) {
+		t.Helper()
+		if got := run("undo", change); got.Status != 1 || !strings.HasSuffix(got.Err, why+"\n") {
+			t.Errorf("undo %s: got %+v, want it refused with %q", change, got, why)
+		}
+	}
+
+	deleted := changed("delete", "planning", "--yes")
+	planned(false)
+	again := changed("undo", deleted)
+	planned(true)
+	refused(deleted, "nothing to undo")
+	changed("undo", again)
+	planned(false)
+	refused("none", "nothing to undo")
+
+	added := changed("new", "review", "tomorrow", "12:30")
+	found, err := served.Search(t.Context(), "review", 1)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("found %+v, %v", found, err)
+	}
+	read, err := served.Details(t.Context(), []calendarapi.Key{found[0].Key})
+	if err != nil || len(read) != 1 {
+		t.Fatalf("read %+v, %v", read, err)
+	}
+	elsewhere := read[0].Event
+	elsewhere.Location = "Room 1"
+	if _, err := served.ChangeEvent(t.Context(), found[0].Key, ical.All, read[0].Event, elsewhere, false); err != nil {
+		t.Fatal(err)
+	}
+	refused(added, "it has been changed since")
 }

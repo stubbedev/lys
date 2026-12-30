@@ -61,8 +61,18 @@ func (p addParams) calendar() (calendarapi.NewCalendar, error) {
 	return n, nil
 }
 
+// Added is a calendar that is new.
+type Added struct {
+	Calendar
+	calendars.Change
+}
+
+func (a Added) view() op.Document {
+	return append(calendarFields.Record(a.Calendar), calendars.TakenBack(a.Change))
+}
+
 func add(on op.Service[agenda]) op.Operation {
-	return op.New(on, op.Spec[agenda, addParams, Calendar]{
+	return op.New(on, op.Spec[agenda, addParams, Added]{
 		Verb: "add", Effect: op.Write,
 		Summary: locale.Key("calendar-add"),
 		Help:    locale.Key("calendar-add-help"),
@@ -85,29 +95,30 @@ func add(on op.Service[agenda]) op.Operation {
 			folder := []string{string(p.Folder)}
 			return op.Files{Reads: folder, Changes: folder}, nil
 		},
-		Run: func(ctx context.Context, a agenda, p addParams) (Calendar, error) {
+		Run: func(ctx context.Context, a agenda, p addParams) (Added, error) {
 			n, err := p.calendar()
 			if err != nil {
-				return Calendar{}, err
+				return Added{}, err
 			}
-			id, err := a.AddCalendar(ctx, n)
+			added, err := a.AddCalendar(ctx, n)
 			if err != nil {
-				return Calendar{}, err
+				return Added{}, err
 			}
-			c, err := calendarCalled(ctx, a, string(id))
-			return describe(c), err
+			c, err := calendarCalled(ctx, a, string(added.ID))
+			return Added{describe(c), calendars.Change{Undo: added.Undo}}, err
 		},
-		View: calendarFields.Record,
+		View: Added.view,
 	})
 }
 
 // Removed is what is not there any more.
 type Removed struct {
 	Name string `json:"name"`
+	calendars.Change
 }
 
 func (r Removed) view() op.Document {
-	return op.Answer(op.Text(r.Name), op.Message(locale.Key("calendar-removed")))
+	return op.Answer(append(op.Line{op.Text(r.Name), op.Message(locale.Key("calendar-removed"))}, calendars.TakenBack(r.Change)...)...)
 }
 
 type removeParams struct {
@@ -137,7 +148,8 @@ func remove(on op.Service[agenda]) op.Operation {
 			if err != nil {
 				return Removed{}, err
 			}
-			return Removed{Name: c.Look.Name}, a.RemoveCalendar(ctx, c.ID, calendarapi.ReachOf(p.Originals))
+			back, err := a.RemoveCalendar(ctx, c.ID, calendarapi.ReachOf(p.Originals))
+			return Removed{Name: c.Look.Name, Undo: back}, err
 		},
 		View: Removed.view,
 	})
@@ -157,8 +169,14 @@ type createParams struct {
 	Calendar string
 }
 
+// Changed is an event that is new or another than before.
+type Changed struct {
+	Event
+	calendars.Change
+}
+
 func create(on op.Service[agenda]) op.Operation {
-	return op.New(on, op.Spec[agenda, createParams, Event]{
+	return op.New(on, op.Spec[agenda, createParams, Changed]{
 		Verb: "new", Effect: op.Write,
 		Summary:  locale.Key("calendar-new"),
 		Help:     locale.Key("calendar-new-help"),
@@ -169,18 +187,18 @@ func create(on op.Service[agenda]) op.Operation {
 				completing(on, op.Flag("calendar", &p.Calendar, locale.Key("calendar-new-calendar"))),
 			}
 		},
-		Run: func(ctx context.Context, a agenda, p createParams) (Event, error) {
+		Run: func(ctx context.Context, a agenda, p createParams) (Changed, error) {
 			all, err := a.Calendars(ctx)
 			if err != nil {
-				return Event{}, err
+				return Changed{}, err
 			}
 			to, err := calendars.Target(all, p.Calendar, func(c calendarapi.Calendar) bool { return c.ForEvents })
 			if err != nil {
-				return Event{}, err
+				return Changed{}, err
 			}
 			return a.New(ctx, to, strings.Join(p.Words, " "))
 		},
-		View: Event.details,
+		View: func(c Changed) op.Document { return append(c.details(), calendars.TakenBack(c.Change)) },
 	})
 }
 
@@ -222,7 +240,7 @@ func eventCalled(ctx context.Context, a agenda, name string) (Event, error) {
 }
 
 func answer(on op.Service[agenda]) op.Operation {
-	return op.New(on, op.Spec[agenda, answerParams, Event]{
+	return op.New(on, op.Spec[agenda, answerParams, Changed]{
 		Verb: "answer", Effect: op.Destructive,
 		Summary: locale.Key("calendar-answer"),
 		Help:    locale.Key("calendar-answer-help"),
@@ -235,14 +253,14 @@ func answer(on op.Service[agenda]) op.Operation {
 				timesParam(&p.Times),
 			}
 		},
-		Run: func(ctx context.Context, a agenda, p answerParams) (Event, error) {
+		Run: func(ctx context.Context, a agenda, p answerParams) (Changed, error) {
 			e, err := eventCalled(ctx, a, p.Event)
 			if err != nil {
-				return Event{}, err
+				return Changed{}, err
 			}
 			return a.Answer(ctx, e, p.Times, p.Reply.answer(), p.Comment)
 		},
-		View: Event.answer,
+		View: func(c Changed) op.Document { return op.Document{append(c.line(), calendars.TakenBack(c.Change)...)} },
 	})
 }
 
@@ -271,7 +289,8 @@ func deleteEvent(on op.Service[agenda]) op.Operation {
 			if err != nil {
 				return Removed{}, err
 			}
-			return Removed{Name: e.Summary}, a.Delete(ctx, e, p.Times, p.Guests)
+			back, err := a.Delete(ctx, e, p.Times, p.Guests)
+			return Removed{Name: e.Summary, Undo: back}, err
 		},
 		View: Removed.view,
 	})

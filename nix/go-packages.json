@@ -3787,6 +3787,7 @@
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/launch",
       "ctl/ops/internal/named",
+      "ctl/ops/internal/undoing",
       "lib/ical",
       "lib/third_party/godbus",
       "lib/wallclock"
@@ -3967,6 +3968,7 @@
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
+      "ctl/ops/internal/undoing",
       "lib/atomicfile",
       "lib/itemsync/standing",
       "lib/third_party/godbus"
@@ -4222,6 +4224,7 @@
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
+      "ctl/ops/internal/undoing",
       "desktop/i18n"
     ],
     "external": [
@@ -4332,6 +4335,15 @@
     ]
   },
   "ctl/ops/internal/switched": {
+    "imports": [
+      "ctl/locale",
+      "ctl/op"
+    ],
+    "external": [
+      "context"
+    ]
+  },
+  "ctl/ops/internal/undoing": {
     "imports": [
       "ctl/locale",
       "ctl/op"
