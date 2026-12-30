@@ -31,10 +31,10 @@ fmt-check:
     golangci-lint fmt --diff
 
 # Run the apps' services and windows on a headless lys-wm with a bus and homes
-# of their own. It starts a compositor: on a machine with a desktop session, run
-# it as `just session::docker`.
+# of their own. The tests skip unless LYS_TEST_HEADLESS is set, as it is in CI
+# and in `just session::docker`, which keeps them away from a desktop session.
 headless:
-    LYS_SESSION_TEST=1 ../scripts/test.sh -timeout 7m
+    ../scripts/test.sh -timeout 7m
 
 # Keep pictures of the windows in shots/ while they run.
 shots:

@@ -21416,6 +21416,7 @@
       "lib/threadprio",
       "lib/vinput/vinputtest",
       "lib/waittest",
+      "lib/wltest",
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",

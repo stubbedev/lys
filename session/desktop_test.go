@@ -29,8 +29,6 @@ import (
 )
 
 const (
-	// wantedEnv is set by the recipe, away from the desktop session.
-	wantedEnv = "LYS_SESSION_TEST"
 	// shotsEnv names the directory the pictures of the windows go to.
 	shotsEnv = "LYS_SESSION_SHOTS"
 	// stillFrames is how often what a picture shows is the same in a row, by when

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
 
@@ -59,9 +60,7 @@ const (
 )
 
 func TestTheAppsInOneSession(t *testing.T) {
-	if os.Getenv(wantedEnv) == "" {
-		t.Skip("set by the recipe headless, which `just session::docker` runs away from the desktop session")
-	}
+	wltest.Headless(t)
 	d := start(t)
 	all := map[string][]made{}
 	for _, a := range apps {
