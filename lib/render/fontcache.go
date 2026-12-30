@@ -32,12 +32,14 @@ type fontCaches struct {
 // cacheID is a font's identity in the caches' keys.
 type cacheID = weak.Pointer[fontCaches]
 
-// newFontCaches is the caches' part of font, a new Typeface or Chain:
-// once font is unreachable, its entries leave every cache.
-func newFontCaches[F Typeface | Chain](font *F) *fontCaches {
+// newFontCaches is the caches' part of a new Typeface or Chain: once
+// it is unreachable, as its font is, the font's entries leave every
+// cache. The cleanup is its own and not the font's, so that the
+// identity of a font whose entries are dropped gives nothing any more.
+func newFontCaches() *fontCaches {
 	c := &fontCaches{pinned: map[*ShapedText]struct{}{}}
 	c.id = weak.Make(c)
-	runtime.AddCleanup(font, forgetFont, c.id)
+	runtime.AddCleanup(c, forgetFont, c.id)
 	return c
 }
 
@@ -48,10 +50,17 @@ func (c *fontCaches) pin(s *ShapedText) {
 }
 
 // unpin lets the cache entry of the font id go: its line, s, lives on
-// only where a caller still holds it.
+// only where a caller still holds it. The line of a collected font is
+// not looked at: a weak pointer read while the collector marks keeps
+// what it points to, and with a line the bytes of its faces, alive for
+// another collection.
 func unpin(id cacheID, s weak.Pointer[ShapedText]) {
-	c, l := id.Value(), s.Value()
-	if c == nil || l == nil {
+	c := id.Value()
+	if c == nil {
+		return
+	}
+	l := s.Value()
+	if l == nil {
 		return
 	}
 	c.mu.Lock()

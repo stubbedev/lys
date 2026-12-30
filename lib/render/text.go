@@ -211,7 +211,7 @@ func (t *Typeface) twin(derive func(c *Typeface)) *Typeface {
 	c.tabular, c.oblique, c.featured = nil, nil, nil
 	c.strikePpem, c.strikeRead, c.bitmaps = 0, false, nil
 	derive(&c)
-	c.cache = newFontCaches(&c)
+	c.cache = newFontCaches()
 	return &c
 }
 
@@ -279,7 +279,7 @@ func NewTypeface(face *font.Face) (*Typeface, error) {
 
 func newTypeface(face *font.Face) *Typeface {
 	t := &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}
-	t.cache = newFontCaches(t)
+	t.cache = newFontCaches()
 	return t
 }
 
@@ -1333,7 +1333,7 @@ func NewChain(primary *Typeface, fallback ...*Typeface) *Chain {
 		panic("render.NewChain: nil primary")
 	}
 	c := &Chain{faces: slices.Insert(chainFaces(fallback), 0, primary), picks: map[string]*Typeface{}}
-	c.cache = newFontCaches(c)
+	c.cache = newFontCaches()
 	return c
 }
 
@@ -1408,7 +1408,7 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	n := *c
 	n.picks = map[string]*Typeface{}
 	n.variants = nil
-	n.cache = newFontCaches(&n)
+	n.cache = newFontCaches()
 	derive(&n)
 	if c.fallback != nil {
 		n.fallback = newFallbackFaces(&n)
