@@ -3,7 +3,9 @@ package remember
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -84,7 +86,7 @@ type Keeper[T any] struct {
 // read. After runs a function on the window's loop once d went by.
 func Recalled[T any](memory Memory[T], after func(d time.Duration, fn func()) (stop func()), to *log.Logger) *Keeper[T] {
 	v, err := memory.Recall()
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		to.Printf("the window opens as it did the first time: %v", err)
 	}
 	return &Keeper[T]{memory: memory, after: after, log: to, value: v}

@@ -324,7 +324,7 @@ func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T)
 		name, why string
 		write     func(path string) error
 	}{
-		{"missing", "no such file or directory", func(string) error { return nil }},
+		{"missing", "", func(string) error { return nil }},
 		{"not JSON", "unexpected end of JSON input", func(path string) error { return os.WriteFile(path, []byte("{"), remember.FileMode) }},
 		{"no such period", `"tomorrow"`, func(path string) error {
 			return os.WriteFile(path, []byte(`{"sidebar":"shown","filter":{"period":"tomorrow"}}`), remember.FileMode)
@@ -352,6 +352,12 @@ func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T)
 				t.Errorf("the list divider stands at %d, want %d", at, want)
 			}
 			logged := hs.logged.String()
+			if c.why == "" {
+				if logged != "" {
+					t.Errorf("logged %q of a first start", logged)
+				}
+				return
+			}
 			for _, want := range []string{"the window opens as it did the first time", memory.Path, c.why} {
 				if !strings.Contains(logged, want) {
 					t.Errorf("logged %q, want %q in it", logged, want)

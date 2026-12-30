@@ -94,3 +94,28 @@ func TestANameReadsBackAndAnotherIsRefused(t *testing.T) {
 		t.Error("a value without a name was written")
 	}
 }
+
+func TestOnlyAMemoryThatIsThereAndCannotBeReadIsLogged(t *testing.T) {
+	never := func(time.Duration, func()) func() { return func() {} }
+	for name, c := range map[string]struct {
+		data   string
+		logged bool
+	}{
+		"the first start": {"", false},
+		"a broken file":   {"{", true},
+	} {
+		f := In[width](t.TempDir())
+		if c.data != "" {
+			if err := os.WriteFile(f.Path, []byte(c.data), FileMode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var logged strings.Builder
+		if k := Recalled(f, never, log.New(&logged, "", 0)); k.Value() != (width{}) {
+			t.Errorf("%s: remembers %+v", name, k.Value())
+		}
+		if (logged.Len() > 0) != c.logged {
+			t.Errorf("%s: logged %q", name, logged.String())
+		}
+	}
+}
