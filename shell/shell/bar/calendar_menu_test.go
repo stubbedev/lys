@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -27,17 +29,35 @@ func callAndReview() []calendarapi.Occurrence {
 type calendarCommandsView struct {
 	*calendarView
 	opened, copied, toasts []string
+	window                 *fakeCalendarWindow
+}
+
+// fakeCalendarWindow records what Calendar was asked to show.
+type fakeCalendarWindow struct {
+	asked chan calendarapi.Key
+	err   error
+}
+
+func (w *fakeCalendarWindow) OpenEvent(_ context.Context, k calendarapi.Key, _ string) error {
+	w.asked <- k
+	return w.err
+}
+
+func (w *fakeCalendarWindow) OpenTodo(_ context.Context, k calendarapi.Key, _ string) error {
+	w.asked <- k
+	return w.err
 }
 
 func openCalendarCommands(t *testing.T, openErr, copyErr error) *calendarCommandsView {
 	t.Helper()
 	_, store := calendarOf(t, callAndReview()...)
-	c := &calendarCommandsView{}
+	c := &calendarCommandsView{window: &fakeCalendarWindow{asked: make(chan calendarapi.Key, 1)}}
 	ctx := calendarContext(t, store)
 	ctx.OpenTarget = func(target, _ string) error {
 		c.opened = append(c.opened, target)
 		return openErr
 	}
+	ctx.CalendarWindow = c.window
 	ctx.CopyText = func(text string) error {
 		c.copied = append(c.copied, text)
 		return copyErr
@@ -81,10 +101,13 @@ func (c *calendarCommandsView) choose(t *testing.T, items []widget.MenuItem, lab
 
 func TestAnEventsContextMenuOffersWhatAppliesToIt(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
-	want := []string{shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), shelllocale.T("calendar-event-copy-link")}
+	want := []string{shelllocale.T("calendar-event-open"), shelllocale.T("calendar-event-join", i18n.Str("service", "Jitsi Meet")), shelllocale.T("calendar-event-copy-link")}
 	rows := c.eventButtons()
-	if len(rows) != 1 {
-		t.Fatalf("%d events offer something, want the call alone", len(rows))
+	if len(rows) != 2 {
+		t.Fatalf("%d events, want the call and the review", len(rows))
+	}
+	if got := menutest.Labels(c.rightClick(t, rows[1])); !slices.Equal(got, want[:1]) {
+		t.Errorf("an event without a call offers %q, want %q", got, want[:1])
 	}
 	for name, open := range map[string]func(t *testing.T) []widget.MenuItem{
 		"a right click": func(t *testing.T) []widget.MenuItem { return c.rightClick(t, rows[0]) },
@@ -118,13 +141,21 @@ func TestAnEventsMenuEntriesRunTheirCommands(t *testing.T) {
 	}
 }
 
-func TestClickingACallJoinsIt(t *testing.T) {
+func TestAnEventOpensInCalendarAndItsButtonJoinsTheCall(t *testing.T) {
 	c := openCalendarCommands(t, nil, nil)
 	rows := c.eventButtons()
 	c.rightClick(t, rows[0])
 	doOnLoopOf(c.ctx, func() { clickCenter(&widget.Router{Root: c}, rows[0], evdev.BTNLeft) })
+	if got := waittest.For(t, c.window.asked, "Calendar"); got != callAndReview()[0].Key || len(c.opened) != 0 {
+		t.Errorf("a click showed %v and opened %q", got, c.opened)
+	}
+	joins := onHeadlessLoop(c.ctx.loop, func() []widget.Widget { return treetest.WithClass(c.agenda, calEventJoinClass) })
+	if len(joins) != 1 {
+		t.Fatalf("%d events are to be joined, want the call alone", len(joins))
+	}
+	doOnLoopOf(c.ctx, func() { clickCenter(&widget.Router{Root: c}, joins[0].(widget.Boundser), evdev.BTNLeft) })
 	if want := []string{calendarCallLink}; !slices.Equal(c.opened, want) {
-		t.Errorf("a click opened %q, want %q", c.opened, want)
+		t.Errorf("the button opened %q, want %q", c.opened, want)
 	}
 }
 

@@ -2,6 +2,7 @@ package bar
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/agenda"
-	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -103,6 +103,10 @@ type calendarView struct {
 	timeRow                       *widget.Box
 	agenda                        *calendarAgenda
 	agendaRule                    *widget.Separator
+	add                           *calendarAdd
+	// toToday goes back to today, and is there while another day is picked or
+	// another month on show.
+	toToday *widget.Button
 
 	today widget.Date
 
@@ -116,15 +120,19 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "calendar-dropdown")
-	v.Append(dropdownHeader(font, symbolic.CalendarClock, shelllocale.T("dropdown-calendar-title")), false)
+	v.toToday = dropdownButton(v.label(shelllocale.T("cal-today"), styling.Body), v.goToToday, css.Ghost, css.Small, "cal-today-btn")
+	v.Append(dropdownHeader(font, symbolic.CalendarClock, shelllocale.T("dropdown-calendar-title"), v.toToday), false)
 	content := dropdownContent()
 	content.Append(v.hero(), false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	content.Append(v.calendar(), false)
 	v.agendaRule = widget.NewSeparator(widget.Horizontal)
-	v.agenda = newCalendarAgenda(font, px, v.run)
+	v.agenda = newCalendarAgenda(ctx, font, px, eventOpener{ctx: ctx, leave: v.popdown})
+	v.stopped = v.agenda.forget
 	content.Append(v.agendaRule, false)
 	content.Append(v.agenda, false)
+	v.add = newCalendarAdd(v)
+	content.Append(v.add, false)
 	v.Append(content, false)
 	return v
 }
@@ -171,31 +179,30 @@ func (v *calendarView) hero() widget.Widget {
 	return col
 }
 
-// calendar is the Calendar component: the Today button over lys-ui's
-// month grid, which carries the month title and its navigation. Today
-// opens picked, so it wears the accent until another day is picked.
+// calendar is lys-ui's month grid, which carries the month title and its
+// navigation. Today opens picked, so it wears the accent until another day is
+// picked.
 func (v *calendarView) calendar() widget.Widget {
 	col := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	col.AddClass("cal-section")
-	header := widget.NewBox(widget.Row, 0, 0)
-	header.AddClass("cal-header")
-	today := dropdownButton(v.label(shelllocale.T("cal-today"), styling.Body), v.goToToday, css.Ghost, css.Small, "cal-today-btn")
-	header.Append(widget.NewSpacer(0, 0), true)
-	header.Append(today, false)
-	col.Append(header, false)
 	v.today = widget.DateOf(v.ctx.Clock.Now())
 	v.cal = widget.NewCalendar(widget.TextFace{Font: v.font, Px: v.px}, v.today, v.today)
 	v.names = calendarNames{weekStart: v.ctx.Config.Clock.CalendarWeekdayStart.Weekday(v.ctx.Region.WeekStart)}
 	v.cal.SetNames(v.names)
-	v.cal.OnMonth = func(widget.Date) { v.markMonth() }
-	v.cal.OnSelect = func(widget.Date) { v.showAgenda() }
+	v.cal.OnMonth = func(widget.Date) { v.markMonth(); v.offerToday() }
+	v.cal.OnSelect = func(widget.Date) { v.showAgenda(); v.offerToday() }
 	v.cal.Detail = v.dayDetail
+	v.offerToday()
 	col.Append(v.cal, false)
 	return col
 }
 
 // goToToday goes back to this month, today picked.
 func (v *calendarView) goToToday() { v.cal.Select(v.today) }
+
+func (v *calendarView) offerToday() {
+	v.toToday.SetVisible(v.picked() != v.today || v.cal.Shown() != v.today.FirstOfMonth())
+}
 
 // tick refreshes the hero's fields and, across midnight, today.
 func (v *calendarView) tick() {
@@ -220,11 +227,14 @@ func (v *calendarView) tick() {
 	if today := widget.DateOf(now); today != v.today {
 		v.today = today
 		v.cal.SetToday(today)
+		v.offerToday()
 	}
+	v.showAgenda()
 }
 
 func (v *calendarView) follow(life context.Context) {
 	v.tick()
+	v.add.follow()
 	v.refreshEvents()
 	if v.ctx.App == nil {
 		return
@@ -275,6 +285,7 @@ func (v *calendarView) refreshEvents() {
 	shown := v.hasEvents()
 	v.agenda.SetVisible(shown)
 	v.agendaRule.SetVisible(shown)
+	v.add.SetVisible(shown && len(v.add.lists()) > 0)
 	v.markMonth()
 	v.showAgenda()
 }
@@ -298,38 +309,32 @@ func (v *calendarView) markMonth() {
 			v.cal.MarkDay(widget.Date{Year: first.Year, Month: first.Month, Day: d})
 		}
 	}
+	for _, t := range v.ctx.Calendar.Todos().Open {
+		if at := t.Todo.Planned(); !at.IsZero() {
+			v.cal.MarkDay(widget.DateOf(at.In(v.ctx.Clock.Now().Location())))
+		}
+	}
+}
+
+// picked is the day on show, today where none is.
+func (v *calendarView) picked() widget.Date {
+	if day := v.cal.Selection(); !day.IsZero() {
+		return day
+	}
+	return v.today
 }
 
 func (v *calendarView) showAgenda() {
 	if !v.hasEvents() {
 		return
 	}
-	day := v.cal.Selection()
-	if day.IsZero() {
-		day = v.today
-	}
-	v.agenda.show(v.day(day), shellClock(v.ctx.Config), shellClockNames())
+	day := v.picked()
+	now, todos := v.ctx.Clock.Now(), v.ctx.Calendar.Todos()
+	d := calendarDay{events: v.day(day), now: now}
+	d.todos = v.agenda.todosOn(todos.Open, time.Date(day.Year, day.Month, day.Day, 0, 0, 0, 0, now.Location()), now)
+	lead := time.Duration(v.ctx.Config.Clock.NextEventMinutes) * time.Minute
+	d.near = slices.IndexFunc(d.events, func(e agenda.Event) bool { return e.Call.URL != "" && e.Near(now, lead) })
+	v.agenda.show(d, todos)
 }
 
 func (v *calendarView) dayDetail(d widget.Date) string { return dayDetail(v.day(d)) }
-
-// run runs an event's command: a copy at once, an open off the loop
-// with a token from the press, the dropdown closed; each toasts why it
-// failed.
-func (v *calendarView) run(c agenda.Command) {
-	switch c.Effect {
-	case agenda.CopyTarget:
-		if err := v.ctx.CopyText(c.Target); err != nil {
-			toastFailure(v.ctx.Toast, "calendar", shelllocale.T("dropdown-calendar-copy-failed"), err)
-		}
-	case agenda.OpenTarget:
-		v.popdown()
-		notifyui.WithActivationToken(notifyui.Minter(v.ctx.App), func(token string) {
-			mountOffLoop(v.ctx, func() {
-				if err := v.ctx.OpenTarget(c.Target, token); err != nil {
-					returnToLoop(v.ctx, func() { toastFailure(v.ctx.Toast, "calendar", shelllocale.T("dropdown-calendar-open-failed"), err) })
-				}
-			})
-		})
-	}
-}

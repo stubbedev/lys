@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -495,6 +496,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	events, stopEvents := startAgenda(s.session, s.ctx.Clock)
 	s.ctx.Calendar = events
+	if s.session != nil {
+		s.ctx.CalendarWindow, s.ctx.CalendarTodos = calendarapi.NewApp(s.session), calendarapi.NewClient(s.session)
+	}
 	s.down.add(stopEvents)
 	if found, err := lyrics.Open(xdg.OS); err == nil {
 		s.ctx.Lyrics = found

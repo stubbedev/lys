@@ -1,6 +1,12 @@
 dropdown-calendar-title = Agenda
 dropdown-calendar-all-day = Hele dag
-dropdown-calendar-no-events = Geen afspraken
+dropdown-calendar-nothing = Niets op deze dag
+dropdown-calendar-late = Te laat
+dropdown-calendar-add = Taak toevoegen
+dropdown-calendar-add-failed = De taak kon niet worden toegevoegd
+dropdown-calendar-added = Toegevoegd zonder dag
+dropdown-calendar-todo-failed = De taak kon niet worden gewijzigd
+dropdown-calendar-window-failed = Agenda kon niet worden geopend
 dropdown-calendar-open-failed = De afspraak kon niet worden geopend
 dropdown-calendar-copy-failed = De link kon niet worden gekopieerd
 

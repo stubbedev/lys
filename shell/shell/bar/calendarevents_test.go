@@ -24,6 +24,7 @@ import (
 type calendarEvents struct {
 	mu     sync.Mutex
 	events []calendarapi.Occurrence
+	todos  []calendarapi.Task
 	ticks  chan struct{}
 }
 
@@ -33,6 +34,16 @@ func (c *calendarEvents) Occurrences(_ context.Context, from, to time.Time) ([]c
 	return slices.DeleteFunc(slices.Clone(c.events), func(o calendarapi.Occurrence) bool {
 		return !ical.Overlaps(o.Start.In(time.Local), o.End.In(time.Local), from, to)
 	}), nil
+}
+
+func (c *calendarEvents) OpenTodos(context.Context, calendarapi.CalendarID) ([]calendarapi.Task, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.todos), nil
+}
+
+func (*calendarEvents) Calendars(context.Context) ([]calendarapi.Calendar, error) {
+	return []calendarapi.Calendar{{ID: "work", Look: calendarapi.Look{Name: "Work", Color: "#3584e4"}, Holds: calendarapi.Holds{Todos: true}}}, nil
 }
 
 func (c *calendarEvents) Changes(context.Context) (<-chan struct{}, func() error, error) {
@@ -51,7 +62,7 @@ func (c *calendarEvents) set(events ...calendarapi.Occurrence) {
 func eventOn(summary string, day int, start, end time.Duration) calendarapi.Occurrence {
 	midnight := time.Date(2027, time.March, day, 0, 0, 0, 0, time.Local)
 	return calendarapi.Occurrence{
-		UID: summary, Summary: summary, Location: "Room 2", Color: "#3584e4",
+		Key: calendarapi.Key{Entry: midnight.Add(start).Unix()}, UID: summary, Summary: summary, Location: "Room 2", Color: "#3584e4",
 		Start: calendarapi.At(midnight.Add(start)), End: calendarapi.At(midnight.Add(end)),
 	}
 }
@@ -74,7 +85,11 @@ func calendarFixture(t *testing.T) (*calendarEvents, *agenda.Agenda) {
 // calendarOf is an agenda of events that has read March 2027.
 func calendarOf(t *testing.T, events ...calendarapi.Occurrence) (*calendarEvents, *agenda.Agenda) {
 	t.Helper()
-	source := &calendarEvents{events: events, ticks: make(chan struct{})}
+	return agendaOf(t, &calendarEvents{events: events, ticks: make(chan struct{})})
+}
+
+func agendaOf(t *testing.T, source *calendarEvents) (*calendarEvents, *agenda.Agenda) {
+	t.Helper()
 	a := agenda.Follow(source, fakeWallAt(time.Date(2027, time.March, 1, 0, 0, 0, 0, time.Local)), func(err error) { t.Error(err) })
 	t.Cleanup(a.Close)
 	awaitAgenda(t, a)
@@ -123,7 +138,7 @@ func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {
 
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10}) })
 	labels := treetest.Labels(v.agenda)
-	want := []string{"09:00 – 09:15", "Standup", "Room 2", "14:00 – 15:00", "Review", "Room 2"}
+	want := []string{"Standup", "09:00 – 09:15 · Room 2", "Review", "14:00 – 15:00 · Room 2"}
 	if !slices.Equal(labels, want) {
 		t.Errorf("agenda for March 10 = %q, want %q", labels, want)
 	}
@@ -132,11 +147,11 @@ func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {
 	}
 
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 23}) })
-	if labels := treetest.Labels(v.agenda); len(labels) != 3 || labels[0] != shelllocale.T("dropdown-calendar-all-day") || labels[1] != "Offsite" {
+	if labels := treetest.Labels(v.agenda); !slices.Equal(labels, []string{"Offsite", shelllocale.T("dropdown-calendar-all-day") + " · Room 2"}) {
 		t.Errorf("agenda for March 23 = %q, want the all-day offsite", labels)
 	}
 	doOnLoopOf(v.ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 11}) })
-	if labels := treetest.Labels(v.agenda); !slices.Equal(labels, []string{shelllocale.T("dropdown-calendar-no-events")}) {
+	if labels := treetest.Labels(v.agenda); !slices.Equal(labels, []string{shelllocale.T("dropdown-calendar-nothing")}) {
 		t.Errorf("agenda for an empty day = %q", labels)
 	}
 

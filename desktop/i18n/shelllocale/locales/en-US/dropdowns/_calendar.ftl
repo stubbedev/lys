@@ -2,7 +2,13 @@
 
 dropdown-calendar-title = Calendar
 dropdown-calendar-all-day = All day
-dropdown-calendar-no-events = No events
+dropdown-calendar-nothing = Nothing on this day
+dropdown-calendar-late = Overdue
+dropdown-calendar-add = Add a todo
+dropdown-calendar-add-failed = The todo could not be added
+dropdown-calendar-added = Added without a day
+dropdown-calendar-todo-failed = The todo could not be changed
+dropdown-calendar-window-failed = Calendar could not be opened
 dropdown-calendar-open-failed = The event could not be opened
 dropdown-calendar-copy-failed = The link could not be copied
 

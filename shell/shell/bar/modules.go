@@ -124,6 +124,11 @@ type ModuleContext struct {
 	// Calendar is the events the calendar dropdown and the clock show; nil
 	// without a session bus.
 	Calendar *agenda.Agenda
+	// CalendarWindow shows what is in the calendars; nil without a session
+	// bus.
+	CalendarWindow calendarWindow
+	// CalendarTodos adds todos and checks them off; nil without a session bus.
+	CalendarTodos calendarTodos
 	// UserUnits is the session's systemd user manager, nil without a
 	// session bus.
 	UserUnits *userunits.Client

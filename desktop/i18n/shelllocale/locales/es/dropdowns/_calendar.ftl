@@ -2,7 +2,13 @@
 
 dropdown-calendar-title = Calendario
 dropdown-calendar-all-day = Todo el día
-dropdown-calendar-no-events = No hay eventos
+dropdown-calendar-nothing = Nada este día
+dropdown-calendar-late = Atrasada
+dropdown-calendar-add = Añadir una tarea
+dropdown-calendar-add-failed = No se pudo añadir la tarea
+dropdown-calendar-added = Añadida sin día
+dropdown-calendar-todo-failed = No se pudo cambiar la tarea
+dropdown-calendar-window-failed = No se pudo abrir Calendario
 dropdown-calendar-open-failed = No se pudo abrir el evento
 dropdown-calendar-copy-failed = No se pudo copiar el enlace
 

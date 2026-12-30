@@ -60,9 +60,18 @@ func TestCalendarViewNavigatesAndSelects(t *testing.T) {
 		t.Error("12h without seconds: the AM/PM shows and the seconds hide")
 	}
 	doOnLoopOf(ctx, func() {
+		if v.toToday.Visible() {
+			t.Error("Today is offered on today")
+		}
 		v.cal.ShowMonth(today.AddMonths(2))
+		if !v.toToday.Visible() {
+			t.Error("Today is not offered on another month")
+		}
 		v.cal.Select(today.AddMonths(2))
-		v.goToToday()
+		v.toToday.OnClick()
+		if v.toToday.Visible() {
+			t.Error("Today is still offered on today")
+		}
 	})
 	if v.cal.Shown() != today.FirstOfMonth() || v.cal.Selection() != today {
 		t.Errorf("Today left %v picking %v, want today's month and today", v.cal.Shown(), v.cal.Selection())
@@ -91,7 +100,7 @@ func TestCalendarTodayFollowsTheClock(t *testing.T) {
 	}
 }
 
-// The section is the Today button over lys-ui's Calendar, which owns
+// The section is lys-ui's Calendar, which owns
 // the month title, the navigation and the grid: no hand-built grid.
 func TestCalendarSectionIsTheLysUICalendar(t *testing.T) {
 	v := openView(t, newTestContext(t, config.Defaults()), calendarDropdown).(*calendarView)
@@ -111,7 +120,7 @@ func TestCalendarSectionIsTheLysUICalendar(t *testing.T) {
 			t.Errorf("the hand-built %s survived", gone)
 		}
 	}
-	today := findButton(section, "cal-today-btn")
+	today := findButton(v, "cal-today-btn")
 	if today == nil || !today.HasClass(css.Ghost) || !today.HasClass(css.Small) {
 		t.Error("the Today button is not a small ghost button")
 	}
