@@ -184,3 +184,19 @@ systemctl --user enable --now lys-agentd.socket
 ```
 
 :::
+
+The home-manager module writes your [hooks](/agents/how-it-works#hooks), servers of
+[MCP](#servers-of-mcp) and [language servers](/agents/how-it-works#language-servers) too:
+
+```nix
+services.lys-agents = {
+  hooks.PreToolUse = [
+    { matcher = "edit|write"; command = ["${pkgs.my-check}/bin/check" "--strict"]; timeout = 10; }
+  ];
+  mcpServers.wiki = { url = "https://wiki.example/mcp"; headers.Authorization = "Bearer \${WIKI_TOKEN}"; };
+  languageServers.typescript-language-server.command = ["${pkgs.typescript}/bin/tsc" "--lsp" "--stdio"];
+};
+```
+
+What stands there is readable by everybody on the machine, so name a secret as
+`\${NAME}` and not the secret itself.

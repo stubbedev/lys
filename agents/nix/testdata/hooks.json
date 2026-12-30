@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "name": "no-lockfile",
+        "matcher": "edit|write",
+        "command": [
+          "/opt/check",
+          "--strict"
+        ],
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "command": [
+          "tests-pass"
+        ]
+      }
+    ]
+  }
+}

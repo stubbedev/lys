@@ -1,0 +1,32 @@
+{
+  "servers": {
+    "biome": {
+      "command": [
+        "/opt/biome",
+        "lsp-proxy"
+      ],
+      "languages": {
+        ".json": "json"
+      },
+      "roots": [
+        "biome.json",
+        ".git"
+      ],
+      "options": {
+        "trace": null
+      },
+      "settings": {
+        "biome": {
+          "requireConfiguration": true
+        }
+      }
+    },
+    "typescript-language-server": {
+      "command": [
+        "/opt/tsc",
+        "--lsp",
+        "--stdio"
+      ]
+    }
+  }
+}

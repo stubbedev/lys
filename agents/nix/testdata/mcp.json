@@ -1,0 +1,35 @@
+{
+  "mcpServers": {
+    "tickets": {
+      "command": "/opt/tickets-mcp",
+      "args": [
+        "--read-only"
+      ],
+      "env": {
+        "TOKEN": "${TICKETS_TOKEN}"
+      },
+      "timeout": 60,
+      "disabled": false,
+      "enabledTools": [
+        "search",
+        "read"
+      ],
+      "disabledTools": [
+        "read"
+      ]
+    },
+    "wiki": {
+      "type": "http",
+      "url": "https://wiki.example/mcp",
+      "headers": {
+        "X-Team": "docs"
+      },
+      "oauth": {
+        "clientId": "lys",
+        "clientSecret": "${WIKI_SECRET}",
+        "issuer": "https://login.example",
+        "callbackPort": 8123
+      }
+    }
+  }
+}

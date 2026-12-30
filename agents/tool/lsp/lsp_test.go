@@ -683,3 +683,14 @@ func FuzzApplied(f *testing.F) {
 		}
 	})
 }
+
+func TestTheNixModuleWritesServers(t *testing.T) {
+	data, err := os.ReadFile("../../nix/testdata/lsp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := parse(data)
+	if err != nil || len(own) != 2 || own[0].name != "biome" || own[0].settings == nil || !slices.Equal(own[1].command, []string{"/opt/tsc", "--lsp", "--stdio"}) {
+		t.Errorf("it writes %+v, %v", own, err)
+	}
+}

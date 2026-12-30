@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/accounts/credential/credentialtest"
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/tooltest"
@@ -555,4 +556,20 @@ func FuzzEvents(f *testing.F) {
 		}
 		t.Error("it never ends")
 	})
+}
+
+func TestTheNixModuleWritesServers(t *testing.T) {
+	data, err := os.ReadFile("../../nix/testdata/mcp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held struct {
+		Servers map[string]config `json:"mcpServers"`
+	}
+	if err := programs.Strict(data, &held); err != nil {
+		t.Fatal(err)
+	}
+	if held.Servers["tickets"].Timeout != 60 || held.Servers["wiki"].OAuth.Port != 8123 {
+		t.Errorf("it writes %+v", held.Servers)
+	}
 }

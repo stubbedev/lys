@@ -347,3 +347,18 @@ func FuzzHooks(f *testing.F) {
 		}
 	})
 }
+
+func TestTheNixModuleWritesHooks(t *testing.T) {
+	data, err := os.ReadFile("../nix/hook-events.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []Event
+	if err := json.Unmarshal(data, &events); err != nil || !slices.Equal(events, Events()) {
+		t.Errorf("the module knows the events %v, %v, want %v", events, err, Events())
+	}
+	hooks, err := load("../nix/testdata/hooks.json")
+	if err != nil || len(hooks) != 2 || hooks[0].Name != "no-lockfile" || hooks[0].Timeout != 10 || hooks[1].event != Stop {
+		t.Errorf("it writes %+v, %v", hooks, err)
+	}
+}
