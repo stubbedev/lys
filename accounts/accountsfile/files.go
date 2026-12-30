@@ -148,6 +148,8 @@ func (s Store) linkFormer() error {
 	return atomicfile.Symlink(target, s.Former)
 }
 
+// Load reads the file. One that is not there is accountsapi.ErrNoFile, which is
+// not the same as a file without accounts.
 func (s Store) Load() (Config, error) {
 	path, err := s.Path()
 	if err != nil {
@@ -156,7 +158,7 @@ func (s Store) Load() (Config, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // the user's own accounts file
 	if err != nil {
 		if found, lookErr := there(path); lookErr == nil && !found {
-			return Config{}, nil
+			return Config{}, accountsapi.ErrNoFile.Errorf("%s is not there; only a file that is read adds or removes accounts", path)
 		}
 		return Config{}, fmt.Errorf("read the accounts: %w", err)
 	}

@@ -192,8 +192,8 @@ func (s *Service) reload() {
 	s.read()
 }
 
-// read takes what the file says now for the accounts. One with a mistake
-// leaves those there were to be used.
+// read takes what the file says now for the accounts. One with a mistake, or
+// that is gone, leaves those there were to be used.
 func (s *Service) read() {
 	file, err := s.Store.Load()
 	s.log(err)
@@ -252,9 +252,21 @@ func (s *Service) find(id accountsapi.ID) (accountsapi.Account, error) {
 	return a, nil
 }
 
+// standing is a copy of what the last file that was read said.
+func (s *Service) standing() accountsfile.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return accountsfile.Config{Accounts: slices.Clone(s.file.Accounts), OAuthClients: s.file.OAuthClients}
+}
+
+// list is the accounts in use. Those whose file is gone are, until a file says
+// otherwise.
 func (s *Service) list() ([]accountsapi.Account, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.file.Accounts) > 0 && errors.Is(s.mistake, accountsapi.ErrNoFile) {
+		return s.file.Accounts, nil
+	}
 	return s.file.Accounts, s.mistake
 }
 
@@ -264,6 +276,9 @@ func (s *Service) change(edit func(*accountsfile.Config) error, credentials func
 	s.writing.Lock()
 	defer s.writing.Unlock()
 	file, err := s.Store.Load()
+	if errors.Is(err, accountsapi.ErrNoFile) {
+		file, err = s.standing(), nil
+	}
 	if err != nil {
 		return err
 	}

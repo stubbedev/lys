@@ -227,8 +227,10 @@ fixed.
 journalctl --user -u lys-accounts.service -e
 ```
 
-No file at all means no accounts, and so does `accounts: []`. A file without an
-`accounts` list is a mistake.
+`accounts: []` means no accounts. A file without an `accounts` list is a
+mistake. Only a file that is read removes an account: while the file is gone or
+cannot be read, its accounts go on until `lys-accounts` ends, their mail,
+calendars and contacts stay on this computer, and the log says why.
 
 ## A file from before
 

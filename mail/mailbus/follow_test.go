@@ -359,6 +359,52 @@ func TestAnAccountsFileWithAMistakeKeepsTheRunningAccounts(t *testing.T) {
 	}
 }
 
+// unread are the ways an accounts file is there no more to be read.
+var unread = map[string]func(t *testing.T, path string){
+	"gone": func(*testing.T, string) {},
+	"unreadable": func(t *testing.T, path string) {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	},
+}
+
+func TestAnAccountsFileThatIsGoneOrUnreadableDeletesNoMail(t *testing.T) {
+	for name, lose := range unread {
+		t.Run(name, func(t *testing.T) {
+			a := imaptest.Start(t)
+			f := startRunning(t, a, testAccount("a", a))
+			seen := a.Accepted()
+			if err := os.Remove(f.accounts.Store.File); err != nil {
+				t.Fatal(err)
+			}
+			lose(t, f.accounts.Store.File)
+			waittest.UntilShowing(t, func() bool { return strings.Contains(f.accounts.Logs.String(), f.accounts.Store.File) }, "the file missed", f.accounts.Logs.String)
+			untouched(t, "a file that is "+name, a, seen)
+			if got := f.stored(t); !slices.Equal(got, []string{"a"}) {
+				t.Errorf("the store holds %v", got)
+			}
+		})
+		t.Run(name+" when the session starts", func(t *testing.T) {
+			f := startServiceWith(t, accountstest.New(t, dbustest.Start(t), provider.Known))
+			if _, err := f.store.EnsureAccount(t.Context(), "a"); err != nil {
+				t.Fatal(err)
+			}
+			lose(t, f.accounts.Store.File)
+			f.follow(t)
+			waittest.UntilShowing(t, func() bool { return f.logs.has("keeping the 0 running accounts") }, "the file missed", f.logs.String)
+			if got := f.stored(t); !slices.Equal(got, []string{"a"}) {
+				t.Errorf("the store holds %v", got)
+			}
+			if name != "gone" {
+				return
+			}
+			f.write(t)
+			waittest.Until(t, func() bool { return len(f.stored(t)) == 0 }, "the account of a file without accounts to go")
+		})
+	}
+}
+
 func TestAnAccountThatIsNotUsedForMailIsLeftAlone(t *testing.T) {
 	a := imaptest.Start(t)
 	f := startFollowing(t, a)

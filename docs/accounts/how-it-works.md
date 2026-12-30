@@ -89,8 +89,10 @@ becomes `sign-in`, and one notification offers to sign in again.
 
 `AccountsChanged()`, `StatusChanged(a(ssssx))`, `CredentialsChanged(s account)` and
 `SyncAsked(s account)` are its signals. Its errors are `NoSuchAccount`, `BadAddress`, `Linked`,
-`BadFile`, `Refused`, `NoClient`, `NoPassword`, `SignIn` and `NotAllowed`, under
-`dev.stubbe.lys.Accounts1.Error`.
+`BadFile`, `NoFile`, `Refused`, `NoClient`, `NoPassword`, `SignIn` and
+`NotAllowed`, under `dev.stubbe.lys.Accounts1.Error`. `Accounts()` fails with
+`NoFile` where there is no accounts file, which a program must not take for
+every account being removed.
 
 ## Who may ask
 

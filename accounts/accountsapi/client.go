@@ -2,6 +2,7 @@ package accountsapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -36,7 +37,18 @@ func (c Client) tell(ctx context.Context, what, method string, args ...any) erro
 	return nil
 }
 
+// Accounts lists the accounts, none while there is no accounts file.
 func (c Client) Accounts(ctx context.Context) ([]Account, error) {
+	all, err := c.accountsOfFile(ctx)
+	if errors.Is(err, ErrNoFile) {
+		return nil, nil
+	}
+	return all, err
+}
+
+// accountsOfFile is Accounts that fails with ErrNoFile where there is no file
+// that says so.
+func (c Client) accountsOfFile(ctx context.Context) ([]Account, error) {
 	return ask[[]Account](ctx, c, "list the accounts", "Accounts")
 }
 
@@ -140,6 +152,8 @@ type Follower struct {
 	// Sync is told of an account that is to be synced now.
 	Sync func(ID)
 	// Failed is told why the accounts could not be read; the last ones stand.
+	// A file that is not there is such a failure: only one that is read says
+	// that an account was removed.
 	Failed func(error)
 }
 
@@ -162,7 +176,7 @@ func (c Client) Follow(ctx context.Context, f Follower) error {
 		return fmt.Errorf("follow the accounts: %w", err)
 	}
 	for {
-		all, err := c.Accounts(ctx)
+		all, err := c.accountsOfFile(ctx)
 		switch {
 		case ctx.Err() != nil:
 		case err != nil:

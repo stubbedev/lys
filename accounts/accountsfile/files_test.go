@@ -97,11 +97,15 @@ func TestAMoveThatWasCutShortIsFinished(t *testing.T) {
 	wantAccounts(t, s, 2)
 }
 
-func TestNothingToMoveIsNoAccounts(t *testing.T) {
+func TestAFileThatIsNotThereIsNotAFileWithoutAccounts(t *testing.T) {
 	s := storeIn(t, t.TempDir())
 	if moved, err := s.Adopt(); moved || err != nil {
 		t.Fatalf("moved %t, %v", moved, err)
 	}
+	if _, err := s.Load(); !errors.Is(err, accountsapi.ErrNoFile) || !strings.Contains(err.Error(), s.File) {
+		t.Fatalf("no file: %v, want ErrNoFile that names %s", err, s.File)
+	}
+	write(t, s.File, "accounts: []\n")
 	wantAccounts(t, s, 0)
 }
 

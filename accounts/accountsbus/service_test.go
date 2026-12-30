@@ -524,6 +524,58 @@ func TestAMistakeInTheFileIsSaidAndTheAccountsStand(t *testing.T) {
 	waittest.For(t, followed.accounts, "the mended accounts")
 }
 
+func imapAccount(id accountsapi.ID) accountsapi.Account {
+	return accountsapi.Account{
+		ID: id, Identity: accountsapi.Identity{Address: "ada@example.org"}, Services: []accountsapi.Service{accountsapi.ServiceMail},
+		Mail: accountsapi.MailSettings{IMAP: accountsapi.Server{Host: "imap.example.org"}, SMTP: accountsapi.Server{Host: "smtp.example.org"}},
+	}
+}
+
+func TestTheAccountsStandWhileTheirFileIsGone(t *testing.T) {
+	f := start(t, signingIn)
+	f.FollowFile(t)
+	followed := f.follow(t)
+	waittest.For(t, followed.accounts, "the accounts")
+	if err := os.Remove(f.Store.File); err != nil {
+		t.Fatal(err)
+	}
+	if all := waittest.For(t, followed.accounts, "the accounts without a file"); len(all) != 2 {
+		t.Errorf("a file that went left %+v", all)
+	}
+	if !strings.Contains(f.Logs.String(), f.Store.File+" is not there") {
+		t.Errorf("logged %q", f.Logs)
+	}
+	if err := f.client.Save(t.Context(), imapAccount("new"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := f.Store.Load(); err != nil || len(cfg.Accounts) != 3 {
+		t.Errorf("saving an account wrote %+v, %v", cfg.Accounts, err)
+	}
+	accountstest.Write(t, f.Store.File, "accounts: []\n")
+	waittest.Until(t, func() bool { return len(waittest.For(t, followed.accounts, "a file without accounts")) == 0 }, "no accounts")
+}
+
+func TestNoFileIsNoAccountsToAskForAndNoneRemoved(t *testing.T) {
+	f := prepare(t)
+	f.Serve(t)
+	if all, err := f.client.Accounts(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("accounts %+v, %v", all, err)
+	}
+	followed := f.follow(t)
+	if err := waittest.For(t, followed.failed, "that there is no file"); !errors.Is(err, accountsapi.ErrNoFile) {
+		t.Errorf("a follower heard %v", err)
+	}
+	if len(followed.accounts) != 0 {
+		t.Errorf("a follower heard of the accounts %+v", <-followed.accounts)
+	}
+	if err := f.client.Save(t.Context(), imapAccount("new"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if all := waittest.For(t, followed.accounts, "the first account"); len(all) != 1 {
+		t.Errorf("accounts %+v", all)
+	}
+}
+
 func TestAServiceIsOfflineOnceItsProgramLeft(t *testing.T) {
 	f := start(t, signingIn)
 	if st := f.state(t, "own", accountsapi.ServiceMail); st.State != accountsapi.StateOffline {
