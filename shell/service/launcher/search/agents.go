@@ -3,6 +3,7 @@ package search
 import (
 	"cmp"
 	"context"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,7 +98,8 @@ func (*agentProjects) Spec() Spec { return Spec{Section: SectionNone} }
 func (p *agentProjects) Load(ctx context.Context, publish func([]Entry)) {
 	projects, err := p.agents.Starter.Workspaces(ctx, agentsapi.None{})
 	if err != nil {
-		publish([]Entry{{ID: "agent-failed", Title: shelllocale.T("launcher-agent-failed"), Alert: err.Error()}})
+		log.Printf("launcher: agents: %v", err)
+		publish([]Entry{{ID: "agent-failed", Title: shelllocale.T("launcher-agent-failed")}})
 		return
 	}
 	slices.SortStableFunc(projects, func(a, b agentsapi.Workspace) int { return cmp.Compare(b.Opened.UnixNano(), a.Opened.UnixNano()) })

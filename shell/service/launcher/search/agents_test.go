@@ -123,7 +123,7 @@ func TestASessionThatDoesNotBeginSaysSo(t *testing.T) {
 
 func TestProjectsThatCannotBeListedSaySo(t *testing.T) {
 	p, rows := projectsFor(t, &fakeAgents{broken: map[string]error{"list": errors.New("lost")}}, "agent Water the beds")
-	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-agent-failed") || rows[0].Alert != "lost" {
+	if len(rows) != 1 || rows[0].Title != shelllocale.T("launcher-agent-failed") {
 		t.Errorf("rows %+v", rows)
 	}
 	if acts := p.Actions(rows[0]); acts != nil {
