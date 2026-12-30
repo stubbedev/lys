@@ -17,8 +17,7 @@ import (
 // standard Dialog, with the recent-files list (XDG recently-used.xbel,
 // shared with the desktop) and a validating ok button that keeps the
 // dialog open until the choice is valid; the picker is portal-free by
-// design, a portal backend can later ride the same DirSource seam, and
-// the decision is recorded in docs/application-model.md.
+// design, a portal backend can later ride the same DirSource seam.
 type FileDialogConfig struct {
 	// Title names the dialog window; empty gets a mode default.
 	Title string

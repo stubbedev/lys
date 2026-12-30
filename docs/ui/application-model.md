@@ -1,116 +1,196 @@
 # Application model
 
-Many windows in one process, on one connection and one loop.
-
-## Pieces
-
-| Type | Is |
-| --- | --- |
-| `app.Application` | One per process. Owns the loop, key repeat and the window list. `Quit` ends the loop; `Run` returns `ErrClosed` after `Quit` or when the last window closes, and closes the application. `Close` does the same for an application that never ran: it stops the font warm-up, the watchers and `OnStop` hooks, its animation clock (what its widgets launch later never runs), the desktop settings monitor and its session bus connection, the notifier, the portal sessions and the GPU renderer, and takes out the hooks `NewApplication` installed for the widgets (image loads, stylesheet hot reload, the error bell, the video and GPU surfaces), leaving alone those a later application installed in their place. |
-| `app.Window` | An `xdg_toplevel` from a `WindowConfig`. `SetCloseRequest` can veto the compositor's close request; `Close` always closes. |
-| `app.LayerWindow` | A `zwlr_layer_surface_v1` from a `LayerConfig`: layer, anchors, margins, exclusive zone, keyboard interactivity, namespace. It closes when the compositor closes it or its output goes away. Without layer shell, `NewLayer` fails with `ErrLayerShellUnavailable`. |
-
-Every window has its own dirty flag, buffer pool, frame callback and
-tooltip state. Pointer input routes by surface; keyboard input goes to
-the window with keyboard focus. A closed window is reaped and its
-`OnClosed` hook runs. Bars are ordinary layer windows, one per output.
-
-| relm4 / GTK | lys-ui |
-| --- | --- |
-| `RelmApp`, `gtk::Application` | `app.Application`: construct, hook, `Run`; no `startup`/`activate` split |
-| `ApplicationWindow` | `app.Window` from a `WindowConfig` |
-| gtk4-layer-shell | `app.LayerWindow` from a `LayerConfig` |
-| `close-request` | `Window.SetCloseRequest`; return false to veto |
-| `gtk::Application::quit` | `Application.Quit`; ignores vetoes |
-| GApplication single instance | `app.ClaimInstance` |
-| `FileDialog` | `Application.OpenFileDialog` and friends |
-| `UriLauncher`, `FileLauncher` | `Application.OpenURL`, `OpenPath`: the desktop's own opener first when it hands one (`WithOpener`), else and for what it finds no app for the OpenURI portal, with an activation token; a refusal or failure reaches the caller's `done` |
-| `scale-factor` | per-window scale, following `preferred_scale` live |
-
-The component layer is in [Components](components.md); the full
-capability map is [Completeness](completeness.md).
-
-## Outputs and scale
-
-`Session.Outputs()` lists the current outputs. `Session.OnOutputAdded`
-fires for outputs that appear later; `Session.OnOutputRemoved` fires
-when one goes away, and a layer surface pinned to it gets its closed
-event (`OnClosed`).
-
-`LayerConfig` with zero `Scale` uses the output's integer scale. With
-`wp_viewporter` and `wp_fractional_scale_manager_v1`, the compositor's
-`preferred_scale` overrides it live and buffers resize in place.
-
-A layer surface whose content is not always in memory sets
-`LayerConfig.Prepare`: it runs on the loop before each frame and reports
-whether what the frame paints is there. While it is not, the surface keeps
-the frame it shows, or stays unmapped before its first, and other windows
-draw on. Bring the content off the loop and hand it over through
-`Application.Invoke`, which draws the owed frame.
-
-## Compositor disconnects
-
-A lost connection surfaces as `*wlsession.DisconnectError`, matched by
-`errors.Is(err, app.ErrDisconnected)`, with a reason:
-
-| Cause | Reason |
-| --- | --- |
-| EOF or a dead-socket errno (EPIPE, ECONNRESET, ENOTCONN, EBADF, ...) on read or write | `DisconnectConnectionLost` |
-| a fatal `wl_display.error` | `DisconnectProtocol` |
-| anything else | not a disconnect; returned as is |
-
-`Application.OnDisconnect` fires on the loop, at most once per
-connection, before teardown, with `DisconnectedEvent{Reason, Err,
-Reconnecting}`. Then `Run` releases every window, closes the session
-(arena, fd, display), stops the invoke queues and returns the error.
-
-The expected handling is a clean exit with `app.DisconnectExitCode`
-(75, EX_TEMPFAIL), which systemd `Restart=on-failure` restarts:
+One `app.Application` runs every window of a process on one connection and
+one loop.
 
 ```go
-if errors.Is(err, app.ErrDisconnected) {
-	os.Exit(app.DisconnectExitCode)
+application := app.NewApplication(sess)
+defer application.Close()
+
+win, err := application.NewWindow(app.WindowConfig{
+	Title: "Notes", AppID: "dev.example.notes", Width: 800, Height: 600, Root: root,
+})
+if err != nil {
+	return err
+}
+win.SetCloseRequest(func() bool { return saved() }) // false keeps the window open
+
+if err := application.Run(); !errors.Is(err, app.ErrClosed) {
+	return err
 }
 ```
 
-### Reconnect
+`Run` returns `ErrClosed` after `Quit` or when the last window closes.
 
-`Application.SetReconnect(&app.ReconnectOptions{...})` rebuilds instead
-of exiting when the connection was lost without a protocol error and
-every window came from `NewWindow`, `NewLayer` or a dialog. Otherwise
-`Run` returns the error.
+| relm4 / GTK | lys-ui |
+| --- | --- |
+| `RelmApp`, `gtk::Application` | `app.Application`: construct, hook, `Run` |
+| `ApplicationWindow` | `app.Window` from a `WindowConfig` |
+| gtk4-layer-shell | `app.LayerWindow` from a `LayerConfig` |
+| `close-request` | `Window.SetCloseRequest` |
+| `gtk::Application::quit` | `Application.Quit`, which ignores vetoes |
 
-1. `OnDisconnect` fires with `Reconnecting` true. Windows are set
-   aside, popovers close (their `OnClosed` fires), and the old session
-   is torn down.
-2. `Run` dials again (`ReconnectOptions.Connect`, default
-   `wlsession.Connect`), backing off from 50 ms to 1 s, for
-   `ReconnectOptions.Timeout` (default 10 s).
-3. Every window reopens on the same `*Window` or `*LayerWindow` handle
-   with its title, size, limits, maximized and fullscreen state, layer
-   anchor, margin, zone, layer, keyboard mode, content type, opacity and
-   output (matched by xdg-output name). Transient parents, dialog
-   modality, window icons, toasts and keyboard focus are restored.
-   Widget trees, queues, timers and accelerators are untouched.
-   `ReconnectOptions.OnReconnected` then runs on the loop.
+## Layer surfaces
 
-Lost on reconnect: clipboard contents, drags, popovers, tooltips,
-session locks, idle inhibitors and watches, pointer constraints. Read
-the current session from `Application.Session`; key handlers use
-`Application.KeySym`.
+Bars, docks and overlays are layer windows, one per output:
+
+```go
+for _, output := range sess.Outputs() {
+	if _, err := application.NewLayer(app.LayerConfig{
+		Output:        output,
+		Layer:         app.LayerTop,
+		Anchor:        app.AnchorTop | app.AnchorLeft | app.AnchorRight,
+		Height:        32,
+		ExclusiveZone: 32,
+		Namespace:     "example-bar",
+		Root:          bar(output),
+	}); err != nil {
+		return err
+	}
+}
+```
+
+- Without layer shell `NewLayer` fails with `ErrLayerShellUnavailable`.
+- `Session.OnOutputAdded` and `OnOutputRemoved` follow outputs; a layer window
+  closes with its output.
+- `LayerConfig.Prepare` runs before each frame. While it returns false the
+  surface keeps its last frame.
+- The scale follows the output, fractional scales included, unless `Scale` is
+  set.
+
+## Dialogs
+
+| Call | Shows |
+| --- | --- |
+| `NewDialog(parent, cfg)` | any content with buttons |
+| `MessageBox` | a message with buttons |
+| `PromptDialog` | one text entry |
+| `ProgressDialog`, `BusyDialog` | work going on |
+| `AdaptiveDialog` | a dialog over a wide window, a bottom sheet in a narrow one |
+| `ColorChooserDialog`, `FontChooserDialog`, `CalendarDialog` | a chooser |
+| `PreferencesDialog`, `ShortcutsDialog`, `AboutDialog` | the standard windows |
+
+```go
+err := application.PromptDialog(win, app.PromptConfig{
+	Title: "Rename", Message: "New name", Initial: "notes.md",
+	OnText: func(name string) { rename(name) },
+})
+```
+
+### Files
+
+`OpenFileDialog`, `OpenFilesDialog`, `OpenFolderDialog` and `SaveFileDialog`
+show lys-ui's own picker, without a portal:
+
+```go
+err := application.OpenFileDialog(win, app.FileDialogConfig{
+	Filters: []widget.FileFilter{{Name: "Images", Patterns: []string{"*.png", "*.jpg"}}},
+	Recents: true,
+	OnOpen:  func(paths []string) { open(paths[0]) },
+})
+```
+
+Saving over a file asks first unless `SkipOverwriteConfirm` is set.
+`Recents` shares the desktop's `recently-used.xbel`.
+
+## Popovers and toasts
+
+```go
+popover, err := application.OpenPopover(win, app.PopoverConfig{Anchor: button, Content: list})
+
+_, err = application.ShowToast("Copied", 3*time.Second, nil)
+
+application.Notify("Backup done", "12 files copied", app.NotifyOptions{Icon: "emblem-ok"})
+```
+
+## Clipboard and drag and drop
+
+```go
+clip := application.Clipboard()
+err := clip.WriteText("hello")
+err = clip.Write(transfer.Merge(transfer.HTML("<b>hi</b>", "hi"), transfer.Files(path)))
+err = clip.WriteExpiring(transfer.Text(password), 30*time.Second)
+
+clip.ReadText(func(text string, err error) { entry.SetText(text) }) // on the loop
+```
+
+| Builder | Offers |
+| --- | --- |
+| `transfer.Text` | plain text |
+| `transfer.Image` | PNG, and JPEG on white |
+| `transfer.Files`, `transfer.URIs` | `text/uri-list` and plain text |
+| `transfer.HTML` | HTML with a plain-text fallback |
+| `transfer.Merge` | several of these |
+
+- Payloads are capped at 16 MiB, 8 transfers at a time.
+  `Application.SetTransferErrorHandler` hears failures.
+- A widget takes pasted images or files as a `widget.ContentPaster`.
+
+A drag is a `transfer.Drag`, returned by a
+[`widget.DragSource`](input-model.md#drag-and-drop):
+
+```go
+return &widget.DragContent{
+	Content: transfer.Files(path),
+	Actions: transfer.ActionCopy | transfer.ActionMove,
+	OnDone: func(done transfer.Action) {
+		if done == transfer.ActionMove {
+			remove(path)
+		}
+	},
+}
+```
+
+A destination picks among the actions with `widget.DropActionChooser`.
+`Application.CancelDrag` cancels.
+
+## Title bar
+
+Windows ask the compositor for its decorations. For your own, put a
+`HeaderBar` in the tree and attach it:
+
+```go
+header := widget.NewHeaderBar(face)
+header.SetTitle("Notes")
+application.AttachHeader(win, header)
+```
+
+Dragging the header moves the window and a double press maximizes it.
+`widget.MenuBar` and `widget.ActionBar` are the other bars.
+
+| `Window` method | Does |
+| --- | --- |
+| `SetTitle`, `Minimize`, `ToggleMaximize` | what the controls call |
+| `BeginMove`, `BeginResize(edge)` | start a move or resize from the current press |
+| `FullscreenOn(output)` | fullscreen on one output |
+| `SetTransientFor(parent)` | keeps the window above its parent |
+| `RequestAttention` | marks the window urgent |
+
+## Settings
+
+Typed values, saved to `settings.json` in the app's config directory:
+
+```go
+var darkMode = app.Key[bool]{Name: "dark-mode", Default: false}
+
+settings, err := app.NewSettings(application, "dev.example.notes")
+if err != nil {
+	return err
+}
+darkMode.Set(settings, true)
+darkMode.Subscribe(settings, func(on bool) { apply(on) })
+```
 
 ## Single instance
 
-`app.ClaimInstance` makes the first process for an AppID the primary,
-listening on a unix socket under `XDG_RUNTIME_DIR`. Later processes
-forward argv, `--open` paths, working directory and activation token,
-then exit without connecting.
+`app.ClaimInstance` makes the first process the primary. Later ones forward
+their arguments and exit:
 
 ```go
 ins, primary, err := app.ClaimInstance(app.InstanceConfig{
-	AppID:         "dev.example.app",
-	OnCommandLine: func(args []string, cwd string) { ... },
-	OnOpen:        func(paths []string, cwd string) { ... },
+	AppID:         "dev.example.notes",
+	OnCommandLine: func(args []string, cwd string) { present() },
+	OnOpen:        func(paths []string, cwd string) { open(paths[0]) }, // --open paths
 }, app.OSInvocation(os.Args[1:]))
 if err != nil {
 	return err
@@ -123,111 +203,30 @@ application := app.NewApplication(sess)
 ins.Bind(application)
 ```
 
-- Hooks run on the loop. Invocations that arrive before `Bind` are
-  buffered.
-- An invocation with paths fires `OnOpen` only, else `OnCommandLine`.
-- An `XDG_ACTIVATION_TOKEN` from the launcher is used after the hooks to
-  focus the application.
-- A stale socket from a crashed primary is reclaimed. Two simultaneous
-  launches resolve to one primary.
-- `AllowMultipleInstances` disables the guard.
+## Compositor restarts
 
-`cmd/lys-ui-messages` is the example: a second run toasts in the
-first's windows and exits.
+`Run` returns `app.ErrDisconnected` when the connection is lost. Exit with
+`app.DisconnectExitCode` (75), so systemd's `Restart=on-failure` starts the
+app again:
 
-## File dialogs
+```go
+if errors.Is(err, app.ErrDisconnected) {
+	os.Exit(app.DisconnectExitCode)
+}
+```
 
-`Application.OpenFileDialog`, `OpenFilesDialog`, `OpenFolderDialog` and
-`SaveFileDialog` show `widget.FileChooser`, a pure-Go picker (no
-portal), in a standard dialog:
+Or stay alive and have the windows rebuilt on the new session:
 
-- a places row (Up, Home, Filesystem, and Recent when recents are on),
-  the listing, pattern filters, and a name row when saving;
-- OK stays refused until the choice is valid
-  (`DialogConfig.ValidateResponse`);
-- saving over an existing file asks first, unless
-  `SkipOverwriteConfirm`;
-- the result arrives once, on the loop, in `OnOpen` or `OnSave`.
+```go
+application.SetReconnect(&app.ReconnectOptions{
+	Timeout:       10 * time.Second,
+	OnReconnected: func() { refresh() },
+})
+```
 
-`FileChooser.SetSource` swaps the listing backend (`DirSource`).
-Recents are the XDG `recently-used.xbel`, shared with other desktop
-apps and written atomically. An environment where neither
-`XDG_DATA_HOME` nor `HOME` is an absolute path keeps no list.
-
-## Clipboard and drag and drop
-
-All transfers use `transfer.Content`: the MIME types offered, best
-first, each with a writer. Builders:
-
-| Builder | Offers |
-| --- | --- |
-| `Text` | plain text |
-| `Image` | PNG, plus a JPEG flattened onto white |
-| `Files`, `URIs` | `text/uri-list` and the URIs as plain text |
-| `HTML` | HTML with a plain-text fallback |
-| `Merge` | several of the above |
-
-`Application.Clipboard()`:
-
-- writes with `Write`, `WriteText`, `WriteImage`, `WritePrimary`, and
-  `WriteExpiring` (clears the selection after a TTL if still owned);
-- reads with `Read(prefs, done)`, `ReadText`, `ReadImageBytes`,
-  `ReadURIs`, `ReadHTML` and `ReadPrimary`; `Offers` tests for a MIME
-  type.
-
-Reads take a callback: the transfer runs off the loop and `done` runs
-on the loop. A ctrl+v result lands in the widget focused at the press;
-a drop lands in the widget under it. Writers run off the loop and must
-not touch widgets. At most 8 transfers run at once; payloads are capped
-at 16 MiB. Failed transfers (oversize, stalled, broken pipe) reach
-`Application.SetTransferErrorHandler`; an empty clipboard is not an
-error.
-
-A drag is a `transfer.Drag` (`widget.DragContent`):
-
-- content plus the offered actions (copy by default; a row reorder
-  offers move);
-- `OnFeedback` reports the destination's acceptance and the negotiated
-  action;
-- `OnDone` reports the final action: `ActionMove` means delete the
-  source data, `ActionNone` means cancelled.
-
-A drop target chooses among offered actions with
-`widget.DropActionChooser`; an "ask" drop uses that choice (no drop
-menu). Escape cancels the app's own drag when the compositor delivers
-the key; `Application.CancelDrag` cancels from code.
-
-A non-text paste target implements `widget.ContentPaster`;
-`widget.Image` pastes images that way. A middle-click paste over a
-read-only text widget is refused with the error bell.
-
-## Window chrome
-
-| Widget | Role |
-| --- | --- |
-| `widget.HeaderBar` | client-side title bar: title, subtitle, start and end packs, `WindowControls` |
-| `widget.MenuBar` | in-window menu bar opening menu popovers |
-| `widget.ActionBar` | bottom bar |
-
-A press on the header's background starts `xdg_toplevel.move` (any
-widget can implement `WindowMover`); a double press toggles maximize.
-`Application.AttachHeader(win, bar)` wires the controls and double press
-to the window.
-
-Decorations: lys-ui asks for server-side decoration when the compositor
-offers xdg-decoration. A `HeaderBar` in the tree is the opt-in to
-client-side chrome; without one, windows are undecorated. Minimize and
-maximize buttons hide when the compositor's `wm_capabilities` excludes
-them.
-
-`Window` requests:
-
-| Method | Does |
-| --- | --- |
-| `SetTitle`, `Minimize`, `ToggleMaximize` | the runtime setters the controls call |
-| `BeginMove`, `BeginResize(edge)` | start the compositor's grab from the current press |
-| `FullscreenOn(output)` | fullscreen on one output |
-| `SetTransientFor(parent)` (or `WindowConfig.Parent`) | keep the window above its parent |
-| `RequestAttention` | an xdg-activation request without user interaction; compositors mark the window urgent |
-
-Each activation request uses its own token.
+- Kept: windows with their state, widget trees, timers, accelerators, toasts.
+- Lost: clipboard contents, drags, popovers, session locks, idle inhibitors
+  and pointer constraints.
+- A protocol error, or a window not made by the application, still ends
+  `Run`.
+- Read the session from `Application.Session` each time; it changes.

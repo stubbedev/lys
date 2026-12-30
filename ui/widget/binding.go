@@ -15,7 +15,7 @@ import (
 // finishes, so a subscriber writing back cannot recurse.
 //
 // Like every widget mutation, Get/Set/Subscribe belong on the loop
-// goroutine (docs/threading.md); they are sampled by the off-loop hook.
+// goroutine (docs/ui/threading.md); they are sampled by the off-loop hook.
 type Binding[T any] struct {
 	mu        sync.Mutex
 	val       T

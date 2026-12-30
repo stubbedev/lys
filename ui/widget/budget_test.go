@@ -1,8 +1,7 @@
-// The allocation budgets (#77): hard ceilings derived from the measured
-// baseline in bench/baseline.md, gated here so a regression fails `just
-// check`. Each budget carries 1.2x headroom over the baseline number,
-// not invented room: a fix that lowers the baseline should tighten it
-// here in the same commit.
+// The allocation budgets (#77): hard ceilings over what the benchmarks
+// measure, gated here so a regression fails `just check`. Each budget
+// carries 1.2x headroom, not invented room: a fix that lowers the
+// measured number should tighten it here in the same commit.
 package widget
 
 import (
@@ -14,9 +13,8 @@ import (
 
 // TestAllocBudgetGalleryFrame pins the steady frame: one full
 // measure+arrange+damage+paint pass over the showcase gallery. The
-// baseline measured 24 allocs/op (bench/baseline.md); after the #120
-// sweep the frame measures 1 alloc/op (the harness's own rect append),
-// so the budget is ceil(1*1.2).
+// frame measures 1 alloc/op (the harness's own rect append), so the
+// budget is ceil(1*1.2).
 func TestAllocBudgetGalleryFrame(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	show := buildShowcase(t)

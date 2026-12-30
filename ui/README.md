@@ -5,11 +5,9 @@
 <h1 align="center">lys-ui</h1>
 
 <p align="center">
-  The widget toolkit of <a href="../README.md">lys</a>, for Wayland, in pure Go (no cgo): a
-  <a href="https://relm4.org">relm4</a>-style component framework with typed
-  messages, GTK4/libadwaita-class widgets, xdg-shell and layer-shell
-  windows, a GTK-flavoured CSS engine and an event loop that idles at
-  0% CPU.
+  The widget toolkit of <a href="../README.md">lys</a>, for Wayland, in pure Go (no cgo):
+  components with typed messages as in <a href="https://relm4.org">relm4</a>, the
+  widgets of GTK 4 and libadwaita, layer-shell surfaces and GTK-flavoured CSS.
 </p>
 
 <p align="center">

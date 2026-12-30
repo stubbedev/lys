@@ -8,7 +8,7 @@ import (
 )
 
 // The loop-goroutine guard samples lys-ui's threading contract (see
-// docs/threading.md): widget state belongs to the event-loop
+// docs/ui/threading.md): widget state belongs to the event-loop
 // goroutine, and every other goroutine reaches the tree only through
 // app.Invoke. The guard is a debugging aid, not a lock. Run arms it on
 // the loop goroutine; the sampled mutation entry points below call

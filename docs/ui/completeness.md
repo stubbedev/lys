@@ -1,144 +1,133 @@
 # Completeness
 
-What lys-ui supports, mapped to relm4, GTK4 and libadwaita. Gaps are
-listed at the end; [Non-goals](architecture.md#non-goals) are out of
-scope.
+What lys-ui has for each part of relm4, GTK 4 and libadwaita. The
+[gaps](#known-gaps) are at the end; [non-goals](architecture.md#non-goals) are
+out of scope.
+
+```go
+ui.Column(
+	ui.Label("Volume"),                                     // gtk::Label
+	ui.Slider(0, 100, 1, 40).OnChanged(setVolume),          // gtk::Scale
+	ui.Button(ui.Label("Done"), 12, 6).AddClass(css.SuggestedAction), // gtk::Button
+).Spacing(12)
+```
 
 ## Framework
 
-Details: [Application model](application-model.md),
-[Components](components.md), [Threading](threading.md),
-[Inspector](inspector.md).
-
 | relm4 / GTK | lys-ui |
 | --- | --- |
-| `relm4::Application`, `ApplicationWindow` | `app.Application` (one loop for every window), `app.Window`, `app.LayerWindow` |
-| main-thread contract, `glib::timeout_add` | one loop goroutine; `Application.Invoke`, `Every`; the off-loop mutation guard |
-| `Component`, `Controller`, `RelmApp::run`, dialog components | `component.Component[In, Out]`, `Context`, `Controller` (`Forward`, `ForwardTo`, `Detach`), `component.Run`/`Window`/`Layer`/`Dialog`/`Popover`; headless tests with `componenttest.Loop` |
-| `view!`, `#[name]`, `#[watch]` setters, `#[relm4::widget_template]` | `ui`: a generated typed builder per widget (setters, `Watch*`, hooks, `Bind*`, adders), `Ref`, `Column`/`Row`, `If`, `Match`, `Each`, `Use`; templates are functions; `ui.Mount`/`ui.Build` |
-| `Command`, `oneshot_command`, `spawn_command`, `AsyncComponent` | `Context.Oneshot`, `Spawn`, `Context()` (cancelled at shutdown); `Loader` (loading view, `Load` off the loop, held input); `Context.Await`/`Busy` for awaiting updates |
-| `FactoryVecDeque`, `FactoryHashMap`, `FactoryComponent`, `AsyncFactoryComponent`, `DynamicIndex`, `FactoryView`, `FixedPosition` | `component.Factory[C, In, Out]` of item components with in-place edits (async items through `Loader`), `KeyedFactory[K, ...]`, `Index`, `BoxView`/`FlowBoxView`/`StackView`/`NotebookView`/`GridView`/`FixedView`/`ListBoxView` |
-| `Worker`, `detach_worker` | `component.Worker[In, Out]` on its own goroutine, `LaunchWorker` (top-level or owned by a component), `WorkerController` |
-| `tracker::track`, `#[watch]`, `#[track]` | `Context.Tracked` (`*Tracked[T]`, cleared after each refresh), `Context.Watch`, `Context.Track` |
-| `MessageBroker`, `SharedState`, `Reducer` | `app.Stream[Msg]`, `app.SharedState[T]`, `app.Reducer[S, M]` |
-| relm4 `binding` module | `widget.Binding[T]` + the widget `Bind*` connectors |
-| GApplication single instance, `command-line`, `open` | `app.ClaimInstance` + `InstanceConfig` hooks |
-| GSettings | `app.NewSettings` + typed `Key[T]`, persisted atomically |
-| gettext (`gettext`, `ngettext`, `pgettext`, catalogs, locales) | `i18n`: pure-Go `.mo`/`.po` parsing, Plural-Forms, contexts, `Locales()`, `Load`/`LoadSystem`; `widget.SetMessageCatalog`, `Tr`, `TrN`, `TrCtx` for built-in and app strings |
-| `RelmAction`, `RelmActionGroup`, `menu!`, `set_accels_for_action` | typed `widget.Action`, `ParamAction[P]` and `StateAction[S]` (`Toggle`, `Target`); `ActionItem`/`CheckItem`/`RadioItem` menu rows; `BindAction` on buttons and toggles; `AddAccel` (chords) and subtree-scoped `AddScopedAccel` |
-| library logging | injectable `*slog.Logger` (`app.SetLogger`), silent by default |
-| GTK inspector | `LYS_UI_INSPECT=1`, `Application.SetInspect` (what each frame cost, picking a widget), `widget.DumpTree` |
+| `Application`, `ApplicationWindow` | `app.Application`, `app.Window`, `app.LayerWindow` |
+| `glib::timeout_add` | `Application.Every`, `Invoke` |
+| `Component`, `Controller`, `RelmApp::run` | `component.Component[In, Out]`, `Context`, `Controller`, `component.Run` |
+| `view!`, `#[watch]`, `#[track]`, `#[name]` | `ui` builders with `Watch*`, `Track`, `Ref`, `If`, `Match`, `Each` |
+| `widget_template` | a function that returns a `ui.Node` |
+| `Command`, `oneshot_command`, `AsyncComponent` | `Context.Oneshot`, `Spawn`, `Await`, `Loader` |
+| `FactoryVecDeque`, `FactoryHashMap` | `component.Factory`, `KeyedFactory` |
+| `Worker` | `component.Worker[In, Out]` |
+| `tracker::track` | `Context.Tracked` |
+| `MessageBroker`, `SharedState`, `Reducer` | `app.Stream`, `app.SharedState`, `app.Reducer` |
+| `binding` | `widget.Binding[T]` and the widgets' `Bind*` |
+| Single instance, `command-line`, `open` | `app.ClaimInstance` |
+| GSettings | `app.NewSettings` with `app.Key[T]` |
+| gettext | lys-lib's `i18n`; `widget.SetMessageCatalog`, `Tr`, `TrN`, `TrCtx` |
+| `RelmAction`, `menu!`, accelerators | `widget.Action`, `ParamAction`, `StateAction`, `AddAccel`, `AddScopedAccel` |
+| GTK inspector | [Inspector](inspector.md) |
 
 ## Widgets
 
-Screenshots: [Widgets](widgets.md).
+[Widgets](widgets.md) has pictures. Where both columns would name the same
+widget, one row lists them.
 
-| relm4 / GTK / adw | lys-ui |
+| GTK / libadwaita | lys-ui |
 | --- | --- |
-| Label, styled text | `Label` (UAX #14 wrap, start/middle/end ellipsize), `RichLabel` (markup, links) |
-| Button, ToggleButton, CheckButton, Switch, radio groups | `Button` (any child), `ToggleButton`, `CheckButton`, `Switch`; toggles and checks join radio groups |
-| Scale, ProgressBar, LevelBar, SpinButton | `Slider`, `ProgressBar`, `ProgressRing` (circular, with a centred child), `LevelBar`, `SpinButton` |
-| Entry, PasswordEntry, SearchEntry, EditableLabel | `Entry` (selection, clipboard, IME, `EchoPassword`/`EchoNone`), `SearchEntry`, `SearchBar`, `ComboEntry` + completion, `EditableLabel` |
-| undo/redo | bounded coalescing stack shared by `Entry` and `TextArea` |
-| TextView, SourceView | `TextArea` (soft wrap, Tab trap), code view (line numbers, highlighters, auto-indent); `highlight`: TOML, Go, JSON, YAML, Markdown, Adwaita schemes |
-| a document of blocks (Notion, GNOME Notes) | `BlockEditor` over `ui/widget/richtext`, which reads and writes Markdown: headings, nested lists, tasks, tables, code, quotes, pictures, rules; typed Markdown formats, a bar over the selection, completion for `/`, `@` or any mark, spelling and code colours by injection |
-| a diff view (Meld, GitHub) | `DiffView` over `lib/diff`: stacked or side by side, folded context, changed words, actions per hunk |
-| a transcript whose steps open (`<details>`) | `ui/document` sections with a `Summary`: a line that folds the rest, by pointer or keyboard, kept over an `Update` |
-| VTE's Terminal | `TerminalView` over `lib/vt`: `Write` or `Attach` a stream, scrollback, selection, mouse modes, links; it starts no program itself |
-| DropDown, ComboBox | `Dropdown`, `DropdownOf[T]`, `NewDropdownRows` (icons, headers); type-ahead |
-| widget layout properties (`hexpand`, `vexpand`, `halign`, `valign`, `margin-*`, `set_size_request`, `max-width`/`max-height`) | `SetHExpand`/`SetVExpand` (propagated like GTK's computed expand), `SetHAlign`/`SetVAlign`, `SetMargin`, `SetSizeRequest` and `SetMaximumSize` (clipping what overflows) on every widget, honored by the containers |
-| Box, CenterBox, Stack, Overlay, ScrolledWindow | `Box`, `CenterBox`, `Stack` (transitions), `Overlay`, `Scroll` (kinetic, `RevealRect`, smooth scrolling, snap, overscroll chaining), `Scrollbar` |
-| Grid, FlowBox, adw WrapBox, Fixed | `Grid` (spans, squeeze to the children's minimums), `FlowBox`, `NewWrapBox`, `Fixed` (children at explicit (x, y) logical pixels, natural size, union measurement) |
-| Paned, Frame, AspectFrame, Revealer, Expander, SizeGroup | the same names |
-| Notebook | `Notebook`: close hook, reorder by drag, overflow scrolling |
-| adw ToolbarView | `ToolbarView`: top and bottom bar stacks, sliding reveal, flat/raised/raised-border styles, content extending under the bars |
-| adw TabView, TabBar, TabOverview | `TabView` (pages with title, icon, loading, indicator, attention, pinned; close veto; transfer between views), `TabBar` (select, close, drag to reorder or move to another window's bar), `TabOverview` (thumbnail grid); `Application.AttachTabView` binds ctrl+Tab, ctrl+PageUp/Down, alt+1..9 |
-| ListView, GridView, ColumnView, TreeExpander, `TypedListView`/`TypedGridView`, ListBox | virtualized `List` (none/single/browse/multiple selection, rubber band; rows of one height or, with `SetVariedHeights`, each of its own, measured as they come into view while the row under the top edge stays put; `RowsInserted`/`RowsRemoved` keep what is read in place), virtualized `GridView` (min/max columns, 2D keyboard motion, `gridview` > `child`), `ColumnView[T]` (sort, filter stack), `FlatTree[T]`; typed `TypedList[T]`/`TypedGrid[T]` over `TypedItems[T]` (widget recycling: Setup once, Bind per item, Unbind; `InsertSorted`; filter stack; typed selection), non-virtual `ListBox` (selection modes, activation, keyboard navigation, filter/sort/header functions, placeholder) |
-| PopoverMenu, PopoverMenuBar | `Menu` (check/radio, submenus, mnemonics, accels), `MenuBar` |
-| adw WindowTitle, adaptive AdwDialog | `WindowTitle` (title and subtitle pair); `Application.AdaptiveDialog`: a parented dialog over a wide parent, a bottom sheet inside a narrow one (or forced either way), with the dialog card, responses and cancel-on-dismiss |
-| HeaderBar, WindowControls, ActionBar | the same names; `Application.AttachHeader` |
-| Popover | `app.Popover`, anchored to any widget, on toplevels and layer surfaces; resizable by its free edge (`PopoverConfig.Resize`) |
-| Dialog, MessageDialog, AlertDialog | `app.Dialog`, `MessageBox`, `PromptDialog`, `ProgressDialog`, `BusyDialog`; modality through xdg-dialog-v1 |
-| FileDialog | `Application.OpenFileDialog`, `OpenFilesDialog`, `OpenFolderDialog`, `SaveFileDialog` (pure-Go picker, XDG recents); relm4-components' `OpenButton` is `Application.NewOpenButton` (label, filters, folder mode, recent-files dropdown over the shared store) |
-| ColorDialogButton, FontDialogButton, Inscription | `ColorButton` (opens a `SwatchPicker` popover of `ColorSwatch` presets, a custom row and the full `ColorChooser` in place) and `FontButton` (`Application.AttachFontButton` opens the chooser); `BindColor`/`BindFont`; `Inscription` (sized by character and line counts) |
-| ColorDialog, FontDialog, Calendar, EmojiChooser | `ColorChooserDialog`, `FontChooserDialog`, `CalendarDialog`, `EmojiChooser` |
-| GNOME Calendar's week, month and agenda views | `TimeGrid` (days by the clock, a lane of whole days, a second time zone, zoom, a swipe to other days), `MonthGrid` (weeks scrolling without end), `AgendaList` (sticky day names, scrolling without end) over an `EventModel`; the views draw, move, copy and resize events and ask the owner through `EventIntents` and `EventEdits` |
-| adw AboutDialog | `Application.AboutDialog` |
-| ShortcutsWindow | `ShortcutsView` + `Application.ShortcutsDialog` from the accelerator registry |
-| ShortcutRecorder (GNOME Settings "Set Shortcut", KKeySequenceWidget) | `ShortcutRecorder`: keycaps at rest, records through `KeyRecorder` ahead of key capture and accelerators, live modifier preview, `Validate` |
-| adw Toast | `Toast` + `Application.ShowToast` (stacking, action, hover pause) |
-| Tooltip | `SetTooltip` and `SetTooltipMarkup` on any widget; `Application.SetTooltipOptions` for every window |
-| GLArea | `widget.GPUArea`: application-rendered dmabufs (zero copy, async import checked against the advertised formats) or CPU images, on a subsurface below the window, paced by `OnFrame` |
-| Video, MediaControls, MediaStream, MediaFile | `widget.Video` (fit policies, controls on hover or pause, autoplay, YUV frames on a subsurface of their own where the compositor imports YUV dmabufs), `widget.MediaControls`, `media.Stream` (play, pause, seek, loop, volume, mute, audio-clocked sync); sources: animated images, YUV4MPEG2 in pure Go, MP4, Matroska/WebM, Ogg, AVI, MPEG-TS, MPEG-PS, FLV, ASF, raw DV and FLAC files demuxed in process, H.264, H.265, AV1 and VP9 decoded through Vulkan Video on the GPU the windows draw with and drawn on a subsurface (no CPU fallback: a device without a decoder for the codec fails the stream with an error naming the codec and why), VP8, Theora, MPEG-4 Part 2, H.263, DV, MPEG-1, MPEG-2, VC-1, Windows Media Video 7 and 8, MS-MPEG-4, VP6, Flash Screen Video, ProRes and Motion JPEG decoded in pure Go, AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3, Windows Media Audio, Speex and Nellymoser decoded in pure Go; files of sound alone play under their embedded cover art (MP4, FLAC, Ogg, MP3 and Matroska attachments) or a neutral placeholder; sound through the PulseAudio protocol. |
-| Spinner, Separator, Image, Icon | `Spinner`, `NewSeparator`, `Image` (fit/cover, async decode, PNG/JPEG/GIF/WebP, animated GIF/APNG), `Icon` (theme, file, SVG, symbolic tint, bundled Lucide fallback) |
-| DrawingArea, GestureStylus | `DrawingArea` (`OnDraw`, `OnStylus`); relm4 DrawHandler as `DrawSurface`: a retained backing canvas (incremental `Draw`, damage limited to the touched rect, resize keeps content, rescale reallocates and calls `OnResize`) |
-| adw PreferencesDialog | `widget.PreferencesView` (page switcher, search over every searchable row's title and subtitle with jump-to-row results, subpages) in `Application.PreferencesDialog` with `AddToast` |
-| adw PreferencesPage/Group, ActionRow family | `PreferencesPage`, `PreferencesGroup`, `ActionRow`, `SwitchRow`, `SpinRow`, `ComboRow`, `EntryRow`, `ButtonRow`, `ExpanderRow` |
-| adw NavigationView, NavigationSplitView, OverlaySplitView, Carousel, ViewSwitcher, StackSwitcher, Clamp, BreakpointBin | the same names; one breakpoint engine |
-| adw Banner, BottomSheet, StatusPage, Avatar, SplitButton, ButtonContent, ToggleGroup | the same names |
-| drag and drop | `DragSource`/`DragEnterer` per widget, action negotiation, cross-window |
-| GestureClick, EventControllerScroll | `SetOnPointer` (any button, click count, modifiers) and `SetOnScroll` (steps, modifiers) on every widget; `List.OnPointer`/`OnScroll` with the row |
-| modern components (no GTK counterpart) | `Accordion`, `Alert`, `Badge`, `Breadcrumb`, `Chart`, `Combobox`, `DataTable`, `DatePicker`, `Form`, `HoverCard`, `InputOTP`, `Pagination`, `Sidebar` |
-| shell parts (no GTK counterpart) | `Bar` (start, center and end zones along an edge, turning with `SetEdge`), `BarButton`, `BarSeparator`, `SegmentIndicator`, `app.NewBar`; `FloatingPanel` (drag, resize, confinement, input-region pass-through via `InputRegioner`); `Card`; `Chip` and the drag-reorderable `ChipBox` |
-| RTL/bidi | UAX #9 in every text path; `Direction` on text widgets, menus, dropdowns and Box; a right-to-left menu mirrors its rows and opens its submenus to the left |
+| Label | `Label`, `RichLabel` (markup, links), `Inscription` |
+| Button, ToggleButton, CheckButton, Switch | the same names; radio groups through `CheckButton` and `ToggleButton` |
+| Scale, ProgressBar, LevelBar, SpinButton | `Slider`, `ProgressBar`, `ProgressRing`, `LevelBar`, `SpinButton` |
+| Entry, PasswordEntry, SearchEntry | `Entry` (`EchoPassword`), `SearchEntry`, `SearchBar`, `ComboEntry`, `EditableLabel` |
+| TextView, SourceView | `TextArea`, with line numbers and lys-lib's `highlight` |
+| DropDown, ComboBox | `Dropdown`, `DropdownOf[T]` |
+| Box, CenterBox, Stack, Overlay, Grid, FlowBox, Fixed | the same names, and `NewWrapBox` |
+| ScrolledWindow, Paned, Frame, AspectFrame | `Scroll`, `Scrollbar`, `Paned`, `Frame`, `AspectFrame` |
+| Revealer, Expander, SizeGroup, Notebook | the same names |
+| ListView, GridView, ColumnView, TreeExpander | virtualized `List`, `GridView`, `TypedList[T]`, `TypedGrid[T]`, `ColumnView[T]`, `FlatTree[T]` |
+| ListBox | `ListBox` |
+| PopoverMenu, PopoverMenuBar | `Menu`, `MenuBar` |
+| HeaderBar, WindowControls, ActionBar | the same names |
+| Popover, Tooltip | `app.Popover`, `SetTooltip`, `SetTooltipMarkup` |
+| Dialog, AlertDialog, FileDialog | [dialogs](application-model.md#dialogs) |
+| ColorDialogButton, FontDialogButton, EmojiChooser | `ColorButton`, `FontButton`, `Application.EmojiChooser` |
+| GLArea, DrawingArea, GestureStylus | `GPUArea`, `DrawingArea`, `DrawSurface` |
+| Video, MediaControls | `Video`, `MediaControls` over `media.Stream` |
+| Image, Icon, Spinner, Separator | the same names; `ImageView` zooms |
+| adw NavigationView, NavigationSplitView, OverlaySplitView, Carousel, Clamp, BreakpointBin | the same names |
+| adw ViewSwitcher, StackSwitcher, ToggleGroup, SplitButton, ButtonContent | the same names |
+| adw ToolbarView, TabView, TabBar, TabOverview, WindowTitle | the same names |
+| adw PreferencesPage, PreferencesGroup, ActionRow and the other rows | the same names, and `PreferencesView` |
+| adw Banner, BottomSheet, StatusPage, Avatar, Toast | the same names; `Application.ShowToast` |
+| ShortcutsWindow | `ShortcutsView`, `ShortcutRecorder` |
 
-## Text, rendering and theming
+Without a GTK counterpart:
 
-Details: [Architecture](architecture.md), [CSS](css.md), [Appearance](appearance.md), [Icons](icons.md), [Accessibility](a11y.md).
+| For | lys-ui |
+| --- | --- |
+| Forms and data | `Accordion`, `Alert`, `Badge`, `Breadcrumb`, `Chart`, `Combobox`, `DataTable`, `DatePicker`, `Form`, `HoverCard`, `InputOTP`, `Pagination`, `Sidebar` |
+| Calendars | `TimeGrid`, `MonthGrid`, `AgendaList` over an `EventModel` |
+| Documents | `BlockEditor` (Markdown), package `document`, `DiffView` |
+| Terminals | `TerminalView` over lys-lib's `vt` |
+| Shells | `Bar`, `BarButton`, `SegmentIndicator`, `FloatingPanel`, `Card`, `Chip`, `ChipBox` |
+
+Every widget takes `SetHExpand`, `SetVExpand`, `SetHAlign`, `SetVAlign`,
+`SetMargin`, `SetSizeRequest` and `SetMaximumSize`.
+
+### Media formats
+
+`media.OpenFile` plays these without an external program:
+
+| | Formats |
+| --- | --- |
+| Containers | MP4, Matroska, WebM, Ogg, AVI, MPEG-TS, MPEG-PS, FLV, ASF, DV, FLAC, YUV4MPEG2 |
+| Video on the GPU only | H.264, H.265, AV1, VP9 |
+| Video on the CPU | VP8, Theora, MPEG-1, MPEG-2, MPEG-4 Part 2, H.263, DV, VC-1, WMV 7 and 8, MS-MPEG-4, VP6, Flash Screen Video, ProRes, Motion JPEG |
+| Sound | AAC-LC, Opus, Vorbis, FLAC, MP3, MP2, AC-3, WMA, Speex, Nellymoser |
+
+A GPU without a decoder for the codec fails the stream with an error that
+names the codec.
+
+## Text and theming
 
 | Area | lys-ui |
 | --- | --- |
-| rendering | premultiplied ARGB8888, signed-distance AA, damage-clipped repaint, gradients (linear, radial, conic, repeating) |
-| GPU rendering | a Vulkan renderer into dmabufs through lys-lib's `gpu`, chosen by `LYS_UI_RENDERER` (`auto`, `gpu`, `cpu`), on the CPU where it cannot open |
-| fonts | system lookup (`app.Font`, `FontWeighted`, `FontFamilies`), per-rune fallback chains, color emoji (CBDT/sbix, COLRv0/v1, OT-SVG), variable fonts |
-| theming | typed `Theme` palette with copying `With*`, dark/light/high-contrast presets, WCAG guard |
-| CSS | GTK-flavoured stylesheets above the palette: selectors, `@define-color`, transitions, `@keyframes`, flexbox, grid, effects; files at chosen priorities (`AddStylesheetFile`), hot-reloaded through inotify |
-| glass surfaces | the `css.Glass`, `css.LiquidGlass` and `css.Frosted` style classes, and `css.BlurBehind`, the glass of a window the compositor blurs behind; behind-window and behind-popover blur through ext_background_effect_v1 (`WindowConfig`, `LayerConfig` and `PopoverConfig.BackgroundBlur`) |
-| GTK settings | `gtksettings`: GTK 4's settings.ini |
-| desktop settings | lys-lib's `portalsettings`: the appearance, icon theme and font xdg-desktop-portal publishes, followed live, for programs that draw without an `app.Application` |
-| icon themes | freedesktop spec in pure Go, live icon-theme following; lys-lib's `icontheme` for programs that draw icons without widgets |
-| accessibility | semantic roles, keyboard-first guarantee, in-process AT-SPI bridge |
-| animation (`adw::TimedAnimation`, `SpringAnimation`) | `anim`: tweens, easing curves, springs, Sequence/Parallel/Delay timelines, reduced motion |
+| Rendering | CPU or [Vulkan](architecture.md#renderer) |
+| Fonts | system lookup, per-character fallback, variable fonts, colour emoji |
+| Right-to-left text | in every text path; menus mirror |
+| Theming | [`Theme`](architecture.md#theming) and [CSS](css.md) |
+| Glass | the `css.Glass`, `css.LiquidGlass`, `css.Frosted` and `css.BlurBehind` classes; `BackgroundBlur` on windows, layers and popovers |
+| Animation | `anim`: tweens, springs, timelines, [reduced motion](appearance.md#reduced-motion) |
 
 ## Protocols and platform
 
-Details: [Application model](application-model.md), [Input model](input-model.md).
-
 | Area | lys-ui |
 | --- | --- |
-| windows | xdg-shell toplevels (close veto, resize edges, min/max, maximize, fullscreen per output, transient parents, move/resize grabs), wlr-layer-shell surfaces |
-| decorations | xdg-decoration when the compositor decorates; `HeaderBar` is the explicit client-side opt-in |
-| window icons | xdg-toplevel-icon-v1 |
-| surface hints | content type, live opacity (alpha-modifier), error bell, `wm_capabilities` |
-| keyboard | the compositor's xkb keymap, synthesized repeat |
-| IME | zwp_text_input_v3 into Entry and TextArea, popovers included |
-| pointer, cursors | cursor-shape-v1 with xcursor fallback, pointer constraints, relative motion |
-| touch, gestures, tablets | wl_touch with pointer emulation, pointer-gestures, tablet-v2 stylus samples |
-| fractional scale | wp_viewporter + wp_fractional_scale_v1, live rescale; integer fallback |
-| clipboard | wl_data_device + primary selection; text, images, URIs, HTML |
-| clipboard managers | ext-data-control-v1, wlr-data-control fallback |
-| taskbars, launchers | wlr-foreign-toplevel-management, xdg-activation, `OpenURL`/`OpenPath` (the OpenURI portal); xdg-foreign v2 exports every toplevel so portal dialogs parent to it |
-| idle | idle inhibit, ext-idle-notify-v1 (`OnIdle`) |
-| shortcuts | keyboard-shortcuts-inhibit, GlobalShortcuts portal, xx_hotkey_v1 client-chosen hotkeys |
-| printing (GtkPrintDialog, GtkPrintOperation) | `Application.Print` through the Print portal, `ExportPDF`; pages painted as rasters into a PDF by `pdf` |
-| session, background | Inhibit portal (`Inhibit`, `OnSessionStateChange` with query-end), Background portal (`RequestBackground`, `SetBackgroundStatus`) |
-| lock screens | ext-session-lock-v1 (`LockSession`, every output, hotplug) |
-| notifications | `Application.Notify` with actions |
-| screen capture | `capture`: wlr-screencopy, ext-image-copy-capture, Hyprland toplevel export, dmabuf import |
-| file watching | `WatchFiles`, `WatchTrees` on the loop |
-| compositor restarts | typed disconnect, clean exit code 75, optional reconnect with rebuild |
-| system appearance (`adw::StyleManager`) | `Application.ColorScheme`, `Accent`, `Contrast` with loop-delivered `On*Change` hooks; types in `appearance` |
+| Windows | xdg-shell, wlr-layer-shell, xdg-decoration, xdg-toplevel-icon |
+| Scale | fractional, with an integer fallback |
+| Input | text-input-v3, cursor-shape, pointer constraints, touch, gestures, tablet tools |
+| Clipboard | clipboard, primary selection, data-control for clipboard managers |
+| Taskbars | foreign-toplevel management, xdg-activation |
+| Lock screens | `Application.LockSession` |
+| Idle | `Application.OnIdle`, `Inhibit` |
+| Shortcuts | `RegisterGlobalShortcut` through the portal |
+| Links and files | `OpenURL`, `OpenPath`, `WatchFiles`, `WatchTrees` |
+| Printing | `Application.Print`, `ExportPDF` |
+| Background | `RequestBackground`, `SetBackgroundStatus` |
+| Notifications | `Application.Notify` |
+| Screen capture | lys-lib's `capture` |
+| Accessibility | [AT-SPI](a11y.md) |
+
+lys-ui is tested on Sway and Hyprland.
 
 ## Known gaps
 
-- The AT-SPI bridge has no Selection or Table interfaces and reports no
-  text attributes ([Accessibility](a11y.md#limits)).
+- [Accessibility](a11y.md#limits): no Selection or Table interfaces, no text
+  attributes.
 - Tablet pads are not bound.
-- CSS limits are listed per section in [CSS](css.md).
-
-## Tested compositors
-
-lys-ui is tested on Sway and Hyprland. Sway runs the full
-compositor-in-the-loop suite (`internal/headlesstest`). Hyprland runs
-the same suite except the reconnect test, which needs a compositor
-restart; the compositor-kill test runs last, on its own.
+- [CSS](css.md) lists its limits per section.

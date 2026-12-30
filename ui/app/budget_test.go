@@ -1,8 +1,7 @@
-// The allocation budgets (#77): hard ceilings derived from the measured
-// baseline in bench/baseline.md, gated here so a regression fails `just
-// check`. Each budget carries 1.2x headroom over the baseline number,
-// not invented room: a fix that lowers the baseline should tighten it
-// here in the same commit.
+// The allocation budgets (#77): hard ceilings over what the benchmarks
+// measure, gated here so a regression fails `just check`. Each budget
+// carries 1.2x headroom, not invented room: a fix that lowers the
+// measured number should tighten it here in the same commit.
 package app
 
 import (
@@ -39,10 +38,7 @@ func idleBudgetApp(tb testing.TB, opts ...Option) *Application {
 // TestAllocBudgetIdleLoopTick pins the parked loop's steady tick: an
 // idle pass over one wired window — pump, repeat check, tooltip state,
 // window bookkeeping, wake computation, one dispatch — must allocate
-// nothing. The strace baseline (bench/baseline.md) shows the real loop
-// parks at zero syscalls when idle; this is its in-process
-// counterpart. The baseline measured 0 allocs/tick, so the budget
-// stays at 0.
+// nothing, so the budget is 0.
 func TestAllocBudgetIdleLoopTick(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	a := idleBudgetApp(t)

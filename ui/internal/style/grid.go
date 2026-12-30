@@ -81,7 +81,7 @@ const (
 // value other than none: the tracks before an auto-fill or auto-fit
 // repetition (all of them without one), the repeated run, and the tracks
 // after it. Integer repetitions expand at parse time. Subgrid marks
-// `subgrid`, which carries no tracks (docs/ui/css.md's grid deferrals).
+// `subgrid`, which carries no tracks (docs/ui/css.md, "Layout limits").
 type TrackList struct {
 	Subgrid bool
 	Head    TrackRun

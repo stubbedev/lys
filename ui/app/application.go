@@ -1,6 +1,6 @@
 // Application runs many windows — toplevels and layer surfaces — on one
 // session and one parked event loop. It is lys-ui's counterpart of
-// relm4's Application/Window model (see docs/application-model.md): the
+// relm4's Application/Window model (see docs/ui/application-model.md): the
 // process owns one connection, windows are created declaratively, and
 // every window joins the same parked loop with its own dirty state,
 // frame pacing, and tooltip bookkeeping.
@@ -338,7 +338,7 @@ func (a *Application) bindLoopHooks() []func() {
 	return []func(){
 		// What the widgets ask for off the loop (images, icons, stylesheet
 		// files) answers through the loop queue, the only sanctioned bridge
-		// (docs/threading.md).
+		// (docs/ui/threading.md).
 		widget.SetInvoker(a.Invoke),
 		// Rejected input (a key into a read-only field, a value that does
 		// not parse) rings the system bell for the widget's window.
@@ -489,7 +489,8 @@ type WindowConfig struct {
 	// Background fills the frame before the tree paints. An alpha of
 	// 255 sets wl_surface.set_opaque_region automatically; an alpha
 	// below 255 leaves the surface translucent for compositor blur
-	// (panels: alpha 200-235 - docs/ui/architecture.md, rule 13).
+	// (panels: alpha 200-235 - docs/ui/architecture.md, "Background
+	// and opacity").
 	Background render.Color
 	// Opaque forces the opaque region even though Background is
 	// translucent; see app.Config.Opaque.
@@ -614,7 +615,8 @@ type LayerConfig struct {
 	// Background fills the frame before the tree paints. An alpha of
 	// 255 sets wl_surface.set_opaque_region automatically; an alpha
 	// below 255 leaves the surface translucent for compositor blur
-	// (panels: alpha 200-235 - docs/ui/architecture.md, rule 13).
+	// (panels: alpha 200-235 - docs/ui/architecture.md, "Background
+	// and opacity").
 	Background render.Color
 	// Opaque forces the opaque region even though Background is
 	// translucent; see app.Config.Opaque.
@@ -949,7 +951,7 @@ func (a *Application) teardown() {
 // window has closed with no session lock held (a lock keeps the loop
 // alive with nothing mapped). It returns ErrClosed in both cases. Run's
 // goroutine is the event-loop goroutine of the threading contract
-// (docs/threading.md): widget and callback work happens here, and
+// (docs/ui/threading.md): widget and callback work happens here, and
 // other goroutines reach it only through Invoke and Every. Run marks
 // the goroutine for the off-loop debug hook, binds the application's
 // widget hooks to it (bindLoopHooks), pumps the queued work at

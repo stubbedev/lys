@@ -4,7 +4,7 @@ layout: home
 hero:
   name: UI
   text: Wayland apps in pure Go
-  tagline: A component framework with typed messages, GTK4- and libadwaita-class widgets, a modern component set, a GTK-flavoured CSS engine, and an event loop that idles at 0% CPU. No cgo.
+  tagline: Components with typed messages, the widgets of GTK 4 and libadwaita, and GTK-flavoured CSS. No cgo.
   image:
     src: /lys-ui.svg
     alt: lys-ui
@@ -21,11 +21,15 @@ hero:
 
 features:
   - title: Components
-    details: A relm4-style framework. Each component is a model with typed input and output messages, built with typed view builders.
-  - title: Modern components
-    details: Accordions to sidebars, data tables to date pickers, in a dark and a light palette, restyled by an application stylesheet.
+    details: A model with typed input and output messages and a view of typed builders, as in relm4.
+    link: /ui/components
+  - title: Styling
+    details: GTK-flavoured CSS with flexbox, grid, transitions and hot reload, over a dark and a light palette.
+    link: /ui/css
   - title: The desktop
     details: xdg-shell and layer-shell windows, session lock, portals, clipboard, drag and drop, screen capture and AT-SPI accessibility.
-  - title: Tested on real compositors
-    details: The compositor-in-the-loop suite runs on a private headless sway and on Hyprland in a NixOS VM.
+    link: /ui/application-model
+  - title: Inspector
+    details: The widget tree, what each frame cost and a picker, drawn over the running app.
+    link: /ui/inspector
 ---

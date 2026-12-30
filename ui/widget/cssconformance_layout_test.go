@@ -920,7 +920,7 @@ var confExceptionsLayout = []confException{
 		tree:   nBox("#g", nBox("#s", nLeaf("#a", 10, 10), nLeaf("#b", 10, 10))),
 		want:   []confCheck{wantRect("a", 0, 0, 150, 10), wantRect("b", 0, 10, 150, 10)},
 		reason: "a subgrid's items size its parent's tracks, and the widget tree measures and arranges each child Box as one widget",
-		doc:    "- `subgrid`: `grid-template-columns`/`grid-template-rows: subgrid`",
+		doc:    "`grid-template-columns`/`grid-template-rows: subgrid` parses and lays out as `none`",
 	},
 	{
 		name: "display inline is an atomic inline box",
@@ -952,7 +952,7 @@ var confExceptionsLayout = []confException{
 		tree:   nBox("#c", nBox("#a", nBox("#k")), nBox("#b")),
 		want:   []confCheck{wantPixel(25, 25, layBlue), wantHit(25, 25, "b")},
 		reason: "stacking contexts are per container: a widget paints in its parent's pass",
-		doc:    "- Stacking contexts are per container: `z-index` orders a widget",
+		doc:    "Stacking contexts are per container: `z-index` orders a widget",
 	},
 	{
 		name: "absolute flex child's static position is the content start",
@@ -963,7 +963,7 @@ var confExceptionsLayout = []confException{
 		tree:   nBox("#c", nLeaf("#p", 10, 10)),
 		want:   []confCheck{wantRect("p", 0, 0, 50, 50)},
 		reason: "the flex pass does not align out-of-flow children as sole flex items",
-		doc:    "- The static position of an absolute child of a flex container is the",
+		doc:    "The static position of an absolute child of a flex container is the",
 	},
 	{
 		name:   "min() mixing a percentage with a length is invalid",

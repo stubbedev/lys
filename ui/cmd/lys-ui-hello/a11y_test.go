@@ -7,7 +7,7 @@ import (
 )
 
 // The keyboard-first accessibility guarantee over the real showcase
-// tree (see docs/a11y.md): Tab reaches every interactive control in
+// tree (see docs/ui/a11y.md): Tab reaches every interactive control in
 // paint order, Enter or Space activates whatever is focused, and the
 // text area's Tab trap still lets ctrl+Tab and shift+Tab escape - so
 // the whole showcase is usable without a pointer.

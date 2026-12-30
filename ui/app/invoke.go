@@ -9,7 +9,7 @@ import (
 )
 
 // This file is the bridge between goroutines and the loop goroutine,
-// the toolkit half of the threading contract in docs/threading.md:
+// the toolkit half of the threading contract in docs/ui/threading.md:
 //
 //   - Invoke(fn) queues fn for the loop goroutine and kicks the parked
 //     loop with one coalesced wake, so a background goroutine can move
@@ -153,7 +153,7 @@ type loopTimer struct {
 
 // Invoke schedules fn to run on the event-loop goroutine: the only
 // sanctioned way for another goroutine to touch widgets or any other
-// loop-owned state (docs/threading.md). The call itself is safe from
+// loop-owned state (docs/ui/threading.md). The call itself is safe from
 // any goroutine; it queues fn and wakes the parked loop, which runs it
 // at the top of its next pass with the same guarantees as an event
 // callback.

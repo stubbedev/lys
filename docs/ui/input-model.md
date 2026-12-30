@@ -1,216 +1,145 @@
 # Input model
 
-Input semantics follow GTK's event controllers and seat grabs.
+Widgets take pointer, keyboard, touch and tablet input through callbacks and
+small interfaces. Semantics follow GTK's event controllers.
 
-## Event flow
-
-    compositor
-      |  wl_pointer / wl_keyboard / wl_data_device events
-      v
-    wlsession.Session                 Step and Roundtrip are the only
-      |  routed per surface           readers of the connection
-      v
-    wlsession.SurfacePointerHandler   one per surface
-    wlsession.SurfaceDropHandler      one per surface
-      v
-    app (window or popup input)
-      v
-    widget.Router                     hover, grab, click, drag, focus, scroll
-      v
-    widget callbacks                  OnClick, OnChanged, InsertRune, ...
-
-Every pointer event goes to the handler registered for its surface
-(`Session.SetSurfaceInput`). Keyboard input is seat-wide: it goes to
-the window holding keyboard focus.
+```go
+card.SetOnPointer(func(e widget.PointerEvent) bool { return handle(e) }) // true takes the event
+card.SetOnScroll(func(e widget.ScrollEvent) bool { return zoom(e) })
+if err := application.AddAccel("ctrl+s", save); err != nil {
+	return err
+}
+```
 
 ## Pointer
 
-- `wl_pointer.enter` sets pointer focus; enter, motion, button and axis
-  events go to that surface in its logical coordinates.
-- Tooltips have an empty input region and never receive input.
-- A button press opens an implicit grab on the focus surface: motion,
-  further buttons and axis events stay there until a release, so a drag
-  keeps feeding the widget it started on. The compositor's popup grab
-  handles a menu's click-away dismissal. A click-away popover takes no
-  grab: on lys-wm a press watch (`lys_escape_v1` version 2) closes it on a
-  press elsewhere and leaves that press, and every scroll, to the window
-  under the pointer; elsewhere invisible catcher surfaces hear the press
-  and swallow it. It holds the keyboard only while a press left an input
-  focused, and Escape reaches it through the escape arm either way.
-- A click is a press and release on the same widget (`Clicker`). A
-  second click within 400 ms on a `DoubleClicker` is a double-click.
-- A drag is motion while pressed (`DragMover`), with no threshold.
-- A primary press moves keyboard focus to the widget unless it set
+- `SetOnPointer` (any button, click count, modifiers) and `SetOnScroll` work
+  on every widget.
+- A press grabs the pointer until its release, so a drag keeps feeding the
+  widget it started on.
+- A click is a press and a release on the same widget; a second within 400 ms
+  is a double click.
+- A primary press moves the focus to the widget, unless it set
   `SetFocusOnClick(false)`.
-- `SetOnPointer` (any button, click count, modifiers) and `SetOnScroll`
-  (steps, modifiers) work on every widget.
-
-## Hit testing
-
-- `HitTest` returns the deepest widget containing the point.
-- `Overlay` returns its last (topmost) child containing the point.
-- A container returns itself for points in its padding.
+- `HitTest` returns the deepest widget under the point; an `Overlay` its
+  topmost child.
 
 ## Keyboard
 
-- Text goes to the focused widget (`RuneHandler`). Editing keys map to
-  `KeyAction`s through `widget.KeyActionForSym`. ctrl+c/x/v/a act on the
-  focused widget's selection.
-- Escape and other app keys go through accelerators or
-  `WindowConfig.OnKey`.
-- Key repeat is synthesized from the compositor's rate and delay.
-- Tab and shift+Tab move focus (`Router.Tab` with `FocusForward` or
-  `FocusBackward`). A focused `widget.TabTrapper` is asked first, with
-  the direction, and keeps the focus when it takes the press: a
-  `TextArea` indents on Tab and lets shift+Tab move focus, and a
-  message body steps through its links both ways. A `BlockEditor` nests
-  a list item, or goes to a table's next cell.
-- A focused `widget.KeyTaker`, as a `TerminalView` or a `BlockEditor`
-  is, reads each press before the edits, Tab and the accelerators. What
-  it takes goes no further.
-- The Menu key opens a widget's context menu at its center, or where its
-  `widget.ContextMenuPointer` says: a `BlockEditor`'s at the caret.
-- shift+click and shift+arrows extend a selection in `Entry` and
-  `TextArea`.
+| Key | Does |
+| --- | --- |
+| Tab, shift+Tab | move the focus; a `widget.TabTrapper` is asked first |
+| ctrl+c, ctrl+x, ctrl+v, ctrl+a | act on the focused widget's selection |
+| shift+click, shift+arrows | extend the selection in `Entry` and `TextArea` |
+| Menu | opens the context menu |
+
+```go
+func (e *editor) TakeKey(sym xkb.Keysym, mods widget.Mods) bool { // widget.KeyTaker
+	return e.vim.Handle(sym, mods)
+}
+```
+
+Bind other keys with `AddAccel`, `AddScopedAccel` or `WindowConfig.OnKey`. A
+focused `widget.KeyTaker`, such as `TerminalView`, reads each press before
+all of these.
 
 ## Disabled and read-only
 
-- `SetEnabled(false)` makes a widget inert: no hover, press, drag,
-  wheel or keys, and traversal skips it. A press on it is swallowed and
-  does not move focus.
-- Disabling a container disables its subtree by query
-  (`widget.IsEnabled`); each widget keeps its own flag.
-- If the focused widget becomes disabled, the next key moves focus to
-  the next focusable widget.
-- Read-only text (`SetReadOnly`) blocks typing, paste, drop,
-  composition, cut, undo/redo and Tab indentation. Selection, copy,
-  caret motion and panning work. The undo history is kept.
+| | `SetEnabled(false)` | `SetReadOnly(true)` |
+| --- | --- | --- |
+| On | every widget, with its subtree | `Entry`, `TextArea`, `BlockEditor` |
+| Blocks | pointer, wheel, keys, focus | typing, paste, drop, composition, cut, undo |
+| Leaves | the press swallowed | selection, copy, caret, scrolling, `SetText` |
 
-## Tree mutation
+## Changing the tree
 
 `Box.Remove`, `RemoveAt`, `Clear`, `InsertAt`, `Stack.Remove`,
-`Scroll.SetChild`, `Grid.Remove` and `Notebook.CloseTab` mutate the
-tree. Each one invalidates layout, unlinks the removed widget (it can be
-added elsewhere), and updates every window router: hover clears, an
-active press cancels without a click, the drop target clears, and focus
-inside the removed subtree moves to the next focusable widget.
-`Children()` returns a snapshot, so walks survive mutation from
-callbacks.
+`Scroll.SetChild`, `Grid.Remove` and `Notebook.CloseTab` are safe from any
+callback. A removed widget can be added elsewhere; a press on it is cancelled
+and its focus moves to the next focusable widget.
 
 ## Drag and drop
 
-Drag and drop runs beside the clipboard on the same data device; drag
-offers and selection offers are tracked separately.
+| Interface | Role |
+| --- | --- |
+| `widget.DragSource` | the MIME types offered, best first, and a writer for them; a drag starts after 8 px |
+| `widget.DragEnterer` | the MIME type a destination accepts, or `""` |
+| `widget.DragOverSetter` | highlights the destination |
+| `widget.Dropper` | receives the MIME type, the bytes and the point |
 
-- **Source.** `widget.DragSource` declares MIME types, best first, and a
-  provider that writes one on demand. A press plus 8 logical px of
-  motion starts the drag with a snapshot of the widget as the icon. The
-  press does not produce a click.
-- **Destination.** The router bubbles from the deepest widget to the
-  nearest `DragEnterer`, which returns the MIME type it accepts or "" to
-  reject. `DragOverSetter` shows the highlight for accepted drags.
-  Moving between targets inside one surface retargets.
-- **Payload.** A drop inside the same process skips the wire. Other
-  drops read through the offer pipe and send `finish` on data-device
-  version 3 or later.
-- **Serials.** Apps never pass serials. Requests that need one use the
-  latest input serial (`Session.InputSerial`).
-- **Version.** `wl_data_device_manager` binds up to version 3
-  (`Session.DataDeviceVersion`). Actions and `finish` need version 3.
+```go
+type swatch struct {
+	*widget.Button
+	name string
+}
 
-See [Application model](application-model.md#clipboard-and-drag-and-drop)
-for content, actions and errors.
+func (s swatch) DragContent() *widget.DragContent {
+	return &widget.DragContent{Content: transfer.Text(s.name)}
+}
+```
 
-## Text wrapping
-
-`TextArea` soft-wraps by default. Painting, vertical motion, click
-mapping and Home/End use visual rows; Left/Right and edits use logical
-positions, which `Text()` reports. An unbreakable token wider than the
-view wraps per rune.
+[Application model](application-model.md#clipboard-and-drag-and-drop) has the
+content builders and actions.
 
 ## Input methods
 
-With `zwp_text_input_manager_v3`, the focused `Entry` or `TextArea`
-drives the input method:
-
-- Focus sends enable with up to 4000 bytes of surrounding text
-  (excluding composing text) and the caret rectangle; other focus sends
-  disable.
-- Local edits send `set_text_change_cause: other`.
-- On `done`, deletes, commits and preedit apply in protocol order. A
-  stale serial still applies the commit.
-- Composing text is display-only: `Text()` and `OnChanged` change only
-  on commit. It shows at the caret with an accent underline. Backspace
-  trims it; any other edit or caret move drops it. Composing over a
-  selection removes the selection.
-
-Without the protocol, text input calls do nothing.
+`Entry` and `TextArea` work with input methods on compositors that offer
+`zwp_text_input_manager_v3`. Composing text shows underlined at the caret;
+`Text()` and `OnChanged` change only when it is committed.
 
 ## Cursors
 
-`Session.SetCursor` takes CSS names (`text`, `pointer`, `ns-resize`),
-`resize_*` names and classic xcursor names. With cursor-shape-v1 the
-compositor draws the cursor; otherwise, for the hidden cursor, and for
-names the protocol lacks, the xcursor theme is used.
+A widget's cursor is a CSS name (`text`, `pointer`, `ns-resize`), set with
+`SetCursorName` or the [`cursor` property](css.md#interaction). The compositor
+draws it where it offers cursor-shape-v1, else the xcursor theme is used.
 `LYS_UI_NO_CURSOR_SHAPE=1` forces the theme.
 
-## Pointer lock and confinement
+## Pointer lock
+
+```go
+lock, err := application.LockPointer(window, app.ConstraintPersistent)
+if err != nil {
+	return err
+}
+defer lock.Release()
+```
 
 | Call | Does |
 | --- | --- |
-| `Application.LockPointer(host, persistent)` | locks the pointer over the host |
-| `Application.ConfinePointer(host, region, persistent)` | keeps it inside logical rects of the host |
-| `Application.OnRelativeMotion(host, fn)` | delivers accelerated and raw deltas while over the host |
+| `LockPointer(host, lifetime)` | holds the pointer in place over the host |
+| `ConfinePointer(host, region, lifetime)` | keeps it inside rects of the host |
+| `OnRelativeMotion(host, fn)` | delivers accelerated and raw deltas |
+| `PointerConstraint.SetCursorHint` | where the cursor reappears |
 
-Both return a `*PointerConstraint`. The compositor activates it while
-the pointer is over the host (`OnActive`). A one-shot constraint ends at
-its first deactivation; a persistent one reactivates. A host holds one
-constraint; closing the host releases it. `SetCursorHint` sets where
-the cursor reappears.
-
-The compositor offers no escape key. An app that locks the pointer must
-release it itself (`PointerConstraint.Release`, usually on Escape) and
-should release on focus loss.
+`ConstraintOneshot` ends at its first deactivation. No key frees a locked
+pointer: release it yourself on Escape and when the focus leaves.
 
 ## Touch, gestures and tablets
 
-- Each touch contact routes to the surface it went down on, with its
-  own implicit grab. `wl_touch.cancel` ends all contacts.
-- One contact emulates the pointer (`TouchPointer`): down presses,
-  motion drags, lift releases (a tap clicks), then the pointer leaves.
-- A contact held within 8 px for 500 ms offers `GestureLongPress` up
-  the tree; a claimer cancels the press.
-- A second contact cancels the press. `GesturePinch` (scale and
-  rotation) goes to a widget that claims it; otherwise two fingers
-  scroll, ending in a kinetic glide.
-- Touchpad swipe, pinch and hold (pointer-gestures v1–v3) arrive as
-  `Gesture` events. `Router.Gesture` offers a Begin to the widget under
-  the point and its ancestors; the first `GestureHandler` to claim keeps
-  the gesture. `Carousel` claims swipes.
-- Tablet tools (zwp_tablet_v2; pads are not bound) act as a pointer:
-  in range hovers, the tip presses. Each frame also delivers a `Stylus`
-  sample (pressure and distance 0..1, tilt and rotation in degrees, tip
-  state, changed button) to the first `StylusHandler` up the tree: the
-  pressed widget during a stroke, else the hovered one.
-  `widget.DrawingArea` takes them.
+| Input | Reaches |
+| --- | --- |
+| One finger | the widget as a pointer; a tap clicks |
+| A hold of 500 ms | `GestureLongPress` |
+| Two fingers | `GesturePinch` where a widget claims it, else scrolling |
+| Touchpad swipe, pinch, hold | the first `widget.GestureHandler` up the tree that claims it |
+| Pen | the pointer, plus pressure, tilt and distance to a `widget.StylusHandler` such as `DrawingArea` |
 
-Losing a seat capability drops its object and routing state; regaining
-it creates a fresh one.
+Tablet pads are not bound.
 
-## Debug traces and logging
+## Logging
 
-lys-lib's `debug` package (build tag `lysdebug`, categories in
-`LYS_DEBUG`) traces input, routing and frame pacing; `app.Trace` adds
-app events to the same timeline. Without the tag, traces compile out.
+The library logs nothing until you install a logger:
 
-The library logs nothing unless the app installs a logger with
-`app.SetLogger` (nil discards):
+```go
+app.SetLogger(slog.Default())
+```
 
 | Level | For |
 | --- | --- |
 | Error | terminal conditions, such as a fatal protocol error |
-| Warn | degraded but running: a failed optional bind, a theme below WCAG AA |
-| Info | no GPU renderer opened |
-| Debug | protocol details: missing optional globals, capability changes |
+| Warn | degraded but running: a failed optional bind, a stylesheet problem, a theme below WCAG AA |
+| Info | no GPU renderer |
+| Debug | missing optional protocols, capability changes |
 
-Nothing logs per frame or per key.
+A build with the `lysdebug` tag traces the categories named in `LYS_DEBUG`,
+such as `LYS_DEBUG=input,frame`.

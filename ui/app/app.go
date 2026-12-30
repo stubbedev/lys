@@ -6,7 +6,7 @@
 // Threading: all widget and callback work runs on the loop goroutine;
 // other goroutines reach the loop only through Application.Invoke and
 // Application.Every. The contract and the relm4 mapping are in
-// docs/threading.md.
+// docs/ui/threading.md.
 package app
 
 import (

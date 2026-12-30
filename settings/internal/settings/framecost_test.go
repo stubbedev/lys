@@ -1500,8 +1500,7 @@ func pageOps(t *testing.T, d *frames, win *window) int {
 // click too quick for the rest on its row to build it ahead, and as the
 // first switch in a new window once it settled, at the owner's laptop
 // size and at 1920x1080, on the CPU renderer and on Vulkan when
-// LYS_TEST_GPU names a device (the numbers
-// ui/bench/baseline.md records), under the collector setting lys-settings
+// LYS_TEST_GPU names a device, under the collector setting lys-settings
 // runs with (gcpolicy), whose cycles the frames share the CPU with. It
 // runs only when LYS_FRAMECOST is set: the times are for reading, not
 // for gating.

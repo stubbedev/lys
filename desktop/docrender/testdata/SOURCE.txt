@@ -1,6 +1,6 @@
 The documents docrender, lys-docthumb and the thumbnailer are tested on.
-They are the small, freely licensed files of the #392 renderer evaluation
-corpus (docs/desktop/index.md, "Document thumbnails", says where the whole
+They are the small, freely licensed files of the renderer evaluation
+corpus (docs/desktop/index.md, "Checking the renderer", says where the whole
 corpus lives and how to run it as a regression suite), plus two files made
 for these tests.
 

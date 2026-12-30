@@ -6,12 +6,11 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 )
 
-// The CSS benchmarks (docs/ui/css.md, "Performance envelope"): full-tree
+// The CSS benchmarks: full-tree
 // match+compute over the showcase gallery, the single-widget restyle a
 // class toggle costs, and the steady-frame paint with a stylesheet
 // loaded — which must not move against BenchmarkShowcasePaint, the
-// no-stylesheet counterpart. The budgets are bench/baseline.md's, with
-// zero steady-state style allocations.
+// no-stylesheet counterpart, with zero steady-state style allocations.
 
 // galleryCSS is the benchmark stylesheet, the design doc's standard
 // shape: ~25 rules over element/class/id/state selectors, descendant

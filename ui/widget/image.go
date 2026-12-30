@@ -91,7 +91,7 @@ var memSourceSeq atomic.Uint64
 //     paint their placeholder color (transparent by default), and the
 //     result lands back on the loop goroutine that painted through its
 //     invoker - Application.Invoke, the only sanctioned bridge (see
-//     docs/threading.md). OnLoaded then fires exactly once for that
+//     docs/ui/threading.md). OnLoaded then fires exactly once for that
 //     load, success or failure; check Err when it fires. Sources
 //     settle synchronously on a goroutine with no invoker (no
 //     application loop), and still fire OnLoaded - inline, on the

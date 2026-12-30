@@ -1,89 +1,49 @@
 # Development
 
 ```sh
-nix develop        # pinned Go, gopls, golangci-lint, just, sway; CGO_ENABLED=0
-just demo          # the lys-ui-hello showcase
+nix develop .#ui      # Go, golangci-lint, just and sway
+just gates ui         # vet, lint, tests, build and race suite, as CI runs them
+just ui::demo         # the showcase window
 ```
 
-## Gates
-
-
-```sh
-just fmt-check     # gofumpt and gci formatting
-just check         # go vet, golangci-lint, go test, build
-just race          # the suite under the race detector
-just gpu           # the GPU renderer's tests on lavapipe
-just headless      # the compositor-in-the-loop suite on a private headless sway
-just atspi         # the AT-SPI bridge on a private accessibility bus
-just atspi-verify  # the bridge against real at-spi2-core
-just demos-package # the demos and the headless clients as Nix builds them
-```
-
-The same compositor-in-the-loop suite runs against Hyprland in
-`just checks shell-hyprland-vms` (needs KVM): one NixOS VM boot that tests the
-shell on Hyprland, then hands the outputs to a Hyprland of the suite's own.
-
-`just docker <recipe>` runs a recipe in a container that sees only the
-dev shell's store paths, the checkout, its own Go caches, `/dev/kvm` and
-the GPU render and driver nodes. It has no DRM card nodes, host runtime
-dir, session bus or display socket. `just docker race 16g` raises its
-memory cap.
+Recipes run from anywhere with `just ui::<recipe>`, or in `ui/` as
+`just <recipe>`:
 
 | Recipe | Does |
 | --- | --- |
-| `just bench` | runs the benchmarks ([bench/baseline.md](https://github.com/stubbedev/lys/blob/main/ui/bench/baseline.md) has the method and the allocation budgets the tests enforce) |
-| `just goldens` | regenerates the golden-image snapshots |
-| `just gallery` | opens the gallery |
-| `just docshots ../docs/public/ui-widgets` | screenshots every widget for the [widgets page](../widgets); without the argument the shots go to `ui/docs/public/components`, which the site does not read |
+| `fmt` | formats the sources |
+| `gallery` | opens every widget in one window |
+| `goldens` | rewrites the golden pictures after a visual change; review the diff |
+| `gpu` | draws the goldens on the GPU renderer, with Mesa's CPU driver |
+| `atspi`, `atspi-verify` | the accessibility bridge, on a private bus |
+| `headless` | the suite that drives real windows in a private sway |
+| `bench` | the benchmarks |
+| `demos-package` | the demos as Nix builds them |
+| `docshots` | screenshots for the [widgets page](../widgets) |
+| `docker <recipe>` | a recipe in a container that cannot reach your desktop |
 
-## Test isolation
+`just checks shell-hyprland-vms` runs the headless suite on Hyprland, in a
+virtual machine (needs KVM).
 
-A package whose tests build applications or dial a bus runs under
-lys-lib's `testhome` (`TestMain` calls `testhome.Run`): `HOME` and the
-XDG directories point at a scratch directory, the session bus, the
-system bus and the sound server at sockets in it that nothing serves,
-and every variable naming a compositor or display is unset. A test that
-needs a bus, a compositor or a sound server starts its own (`dbustest`,
-`wltest`, `pulsetest`). Each such package has a test calling
-`testhome.RequireNoHostSession`, which fails when the process could
-reach the session of whoever runs it.
+## Packages
 
-A recipe that boots a session for the tests (`just headless`, the
-Hyprland VM gate) names it: `LYS_TEST_SESSION` is that session's
-runtime directory. The session then stays in place, and the guard holds
-the runtime directory, the buses, the sound server and the display to
-exactly that directory or the scratch home, wherever it lies. In the VM
-it is `/run/user/1000`, which on a developer's machine would be the
-desktop's; only the name tells the two apart.
+| Directory | Holds |
+| --- | --- |
+| `app` | session, windows, loop, dialogs, desktop services |
+| `component` | the component framework |
+| `ui` | typed builders, generated from `widget` with `go generate ./ui` |
+| `widget` | the widgets, theme and CSS layer |
+| `internal/style` | the CSS parser and cascade |
+| `internal/wlsession` | the Wayland session |
+| `internal/atspi` | the accessibility bridge |
+| `internal/headlesstest` | the compositor suite |
 
-Tests in package `app` build applications with `NewTestApplication`,
-which closes them when the test ends; a test there calling
-`NewApplication` itself fails `TestEveryTestApplicationIsBuiltToBeClosed`.
+## Writing tests
 
-## Dependencies
-
-Pure Go, no cgo. Besides [lys-lib](/lib/), lys-ui imports
-[stubbedev/memory-go](https://github.com/stubbedev/memory-go),
-[golang.org/x/image](https://pkg.go.dev/golang.org/x/image) and
-[golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys).
-
-lys-lib adds
-[ebitengine/purego](https://github.com/ebitengine/purego),
-[kettek/apng](https://github.com/kettek/apng),
-[rivo/uniseg](https://github.com/rivo/uniseg),
-[golang.org/x/net](https://pkg.go.dev/golang.org/x/net) and
-[golang.org/x/text](https://pkg.go.dev/golang.org/x/text). Its
-`third_party` directory holds patched copies of
-[neurlang/wayland](https://github.com/neurlang/wayland),
-[godbus/dbus](https://github.com/godbus/dbus),
-[go-text/typesetting](https://github.com/go-text/typesetting),
-[srwiley/oksvg](https://github.com/srwiley/oksvg),
-[srwiley/rasterx](https://github.com/srwiley/rasterx),
-`golang.org/x/image/vector`, the portable parts of Go's `math`, and the
-Vulkan bindings of [gogpu/wgpu](https://github.com/gogpu/wgpu).
-
-Found at runtime:
-
-- `libvulkan`, opened through purego by the GPU renderer. Without it,
-  windows draw on the CPU, and `media.OpenFile`'s video, which decodes
-  on the renderer's Vulkan video queue, does not play.
+- A package whose tests build applications calls `testhome.Run` from
+  `TestMain`, which hides your session, buses and display.
+- Start a bus, compositor or sound server with `dbustest`, `wltest` or
+  `pulsetest`.
+- In package `app`, build applications with `NewTestApplication`.
+- The GPU renderer opens `libvulkan` at run time; without it windows draw on
+  the CPU.

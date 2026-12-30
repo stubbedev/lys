@@ -1,6 +1,6 @@
 // The per-frame paint pipeline for a popup surface, driven by the
 // application loop: a surface never dispatches itself (see
-// docs/threading.md: one event-loop goroutine owns the connection).
+// docs/ui/threading.md: one event-loop goroutine owns the connection).
 package popup
 
 import (

@@ -10,17 +10,14 @@ They are the reference the transform reproduces byte for byte:
 
 `TestToSymbolicMatchesGoldens` holds the transform to both.
 
-The inputs are a sample of the four icon sets lys-shell installs from
-(Simple Icons `si-`, CC0; Lucide `ld-`, ISC; Tabler outline `tb-` and
-filled `tbf-`, MIT; Material Symbols outlined `md-`, Apache-2.0), of
-Adwaita's symbolic icons (`adwaita-`, CC-BY-SA-3.0/LGPL-3.0), and
-hand-written `edge-` cases for what the sets rarely exercise: broken
-XML with and without a recoverable `d`, CSS, `use`/`symbol`, nested
-`svg`, every join and cap, dashes, units, clips, masks, filters,
-markers (orientations, units, view boxes, paint order), and so on;
-and `edge-xml-` cases for the XML layer (roxmltree): every error it
-reports, entities (markup, loops, attribute normalization),
-namespaces, and the text `<style>` is read from.
+| Inputs | Source | Licence |
+| --- | --- | --- |
+| `si-` | Simple Icons | CC0 |
+| `ld-` | Lucide | ISC |
+| `tb-`, `tbf-` | Tabler, outline and filled | MIT |
+| `md-` | Material Symbols, outlined | Apache-2.0 |
+| `adwaita-` | Adwaita's symbolic icons | CC-BY-SA-3.0/LGPL-3.0 |
+| `edge-`, `edge-xml-` | written for lys: rare SVG features, and the XML layer | MIT |
 
-A change to the transform's output is a behavior change: review the
-diff of the affected goldens and update them in the same commit.
+A change to the transform's output is a behavior change: review the diff of
+the affected goldens and update them in the same commit.

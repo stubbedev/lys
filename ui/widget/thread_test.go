@@ -11,7 +11,7 @@ import (
 )
 
 // TestOffLoopMutationTripsHook enforces the threading contract's
-// detection half (docs/threading.md): with the guard armed on the
+// detection half (docs/ui/threading.md): with the guard armed on the
 // goroutine playing the loop, mutations on that goroutine are silent,
 // and the same mutations from any other goroutine fire the off-loop
 // hook. This is the test that fails when a callback touches widgets
