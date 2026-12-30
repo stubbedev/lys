@@ -58,6 +58,7 @@ var migrations = []sqlitedb.Migration{
 		UPDATE totals SET bytes = bytes - OLD.bytes WHERE id = 1;
 		DELETE FROM document_text WHERE rowid = OLD.id;
 	END;`},
+	{Schema: textsearch.KeepVocabulary("document_text")},
 }
 
 const (
@@ -89,7 +90,10 @@ const (
 // its text was read at and how many bytes of text it holds, and that
 // text in an FTS5 table. It writes through one connection and reads
 // through a few.
-type Store struct{ db *sqlitedb.DB }
+type Store struct {
+	db    *sqlitedb.DB
+	words *textsearch.Vocabulary
+}
 
 // OpenStore opens the index at path, creating it or bringing its schema
 // up to date.
@@ -98,11 +102,14 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("content index: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, words: textsearch.NewVocabulary(db.Read, "document_text")}, nil
 }
 
 // Close closes the index.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.words.Close()
+	return s.db.Close()
+}
 
 // Doc is a document the index holds: where it is, and the
 // modification time and size its text was read at.
@@ -274,17 +281,37 @@ func (s *Store) dropAll(ctx context.Context, query string, args ...any) error {
 type Hit struct {
 	ID   int64
 	Path string
+	// By is what its text matched.
+	By textsearch.Query
 }
 
-// Search is up to limit documents of kind whose text matches q, best
-// first.
-func (s *Store) Search(ctx context.Context, kind Kind, q textsearch.Query, limit int) ([]Hit, error) {
+// Found is what a search found.
+type Found struct {
+	Hits []Hit
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string
+}
+
+// Search is up to limit documents of kind that typed finds, best first, going
+// on as a textsearch.Search does where that is too little.
+func (s *Store) Search(ctx context.Context, kind Kind, typed string, limit int) (Found, error) {
+	look := s.words.Search(typed, textsearch.EachBegins)
+	hits, err := textsearch.All(ctx, look, limit, func(q textsearch.Query, limit int) ([]Hit, error) { return s.matching(ctx, kind, q, limit) })
+	if err != nil {
+		return Found{}, fmt.Errorf("search the content index for %q: %w", typed, err)
+	}
+	return Found{Hits: hits, Instead: look.Reach().Instead}, nil
+}
+
+// matching is up to limit documents of kind whose text matches q, best first.
+func (s *Store) matching(ctx context.Context, kind Kind, q textsearch.Query, limit int) ([]Hit, error) {
 	if q.Empty() {
 		return nil, nil
 	}
 	rows, err := s.db.Read.QueryContext(ctx, searchSQL, q.Match(), kind, limit)
 	if err != nil {
-		return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Hit
@@ -292,14 +319,11 @@ func (s *Store) Search(ctx context.Context, kind Kind, q textsearch.Query, limit
 		var id int64
 		var folder, name string
 		if err := rows.Scan(&id, &folder, &name); err != nil {
-			return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
+			return nil, err
 		}
-		out = append(out, Hit{ID: id, Path: filepath.Join(folder, name)})
+		out = append(out, Hit{ID: id, Path: filepath.Join(folder, name), By: q})
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("search the content index for %q: %w", q.Match(), err)
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // Text is the text the index holds of the document id, "" for none.

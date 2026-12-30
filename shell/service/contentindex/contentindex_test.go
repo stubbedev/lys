@@ -108,12 +108,12 @@ func openTestIndex(t *testing.T, cfg Config) testIndex {
 
 func (ix testIndex) paths(t *testing.T, kind Kind, query string) []string {
 	t.Helper()
-	hits, err := ix.Search(context.Background(), kind, typed(query), 50)
+	found, err := ix.Search(context.Background(), kind, query, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := make([]string, len(hits))
-	for i, h := range hits {
+	out := make([]string, len(found.Hits))
+	for i, h := range found.Hits {
 		out[i] = h.Path
 	}
 	slices.Sort(out)

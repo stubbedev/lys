@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/contentindex"
@@ -15,8 +16,8 @@ import (
 // ContentIndex is the text of the files under the content roots and of
 // the screenshots (*contentindex.Index).
 type ContentIndex interface {
-	Search(ctx context.Context, kind contentindex.Kind, q textsearch.Query, limit int) ([]contentindex.Hit, error)
-	Lines(ctx context.Context, id int64, q textsearch.Query) ([]launcher.PreviewLine, error)
+	Search(ctx context.Context, kind contentindex.Kind, typed string, limit int) (contentindex.Found, error)
+	Lines(ctx context.Context, h contentindex.Hit) ([]launcher.PreviewLine, error)
 }
 
 // contentRows bounds what one content search shows.
@@ -55,11 +56,10 @@ func (c *Contents) Spec() Spec { return c.spec }
 // Query implements Querier: the documents whose text holds every word of
 // query, best first; an index that cannot be read shows none, logged.
 func (c *Contents) Query(ctx context.Context, query string, publish func([]Entry)) {
-	q := textsearch.Parse(query, textsearch.EachBegins)
-	if q.Empty() {
+	if textsearch.Parse(query, textsearch.EachBegins).Empty() {
 		return
 	}
-	hits, err := c.index.Search(ctx, c.kind, q, contentRows)
+	found, err := c.index.Search(ctx, c.kind, query, contentRows)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Printf("launcher: content search: %v", err)
@@ -69,16 +69,19 @@ func (c *Contents) Query(ctx context.Context, query string, publish func([]Entry
 	if ctx.Err() != nil {
 		return
 	}
-	entries := make([]Entry, len(hits))
-	data := make([]fileData, len(hits))
+	note := ""
+	if found.Instead != "" {
+		note = shelllocale.InsteadOf(found.Instead)
+	}
+	entries := make([]Entry, len(found.Hits))
+	data := make([]fileData, len(found.Hits))
 	icons := map[string]launcher.Icon{}
-	for i, h := range hits {
+	for i, h := range found.Hits {
 		data[i] = fileData{path: h.Path}
 		e := c.files.entry(&data[i], fileRow{title: filepath.Base(h.Path), shown: xdg.CollapseHome(filepath.Dir(h.Path), c.files.cfg.Home)}, icons)
 		e.ID = "content:" + strconv.FormatInt(h.ID, 10)
 		if c.files.cfg.Previews {
-			id := h.ID
-			e.Preview = launcher.Preview{Lines: func(ctx context.Context) ([]launcher.PreviewLine, error) { return c.index.Lines(ctx, id, q) }}
+			e.Preview = launcher.Preview{Note: note, Lines: func(ctx context.Context) ([]launcher.PreviewLine, error) { return c.index.Lines(ctx, h) }}
 		}
 		entries[i] = e
 	}

@@ -27,7 +27,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/livedb"
-	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -594,18 +593,17 @@ func clip(text string) string {
 	return text
 }
 
-// Search is up to limit documents of kind whose text holds every word
-// of q, best first.
-func (ix *Index) Search(ctx context.Context, kind Kind, q textsearch.Query, limit int) ([]Hit, error) {
-	return ix.store.Search(ctx, kind, q, limit)
+// Search is up to limit documents of kind that typed finds, best first.
+func (ix *Index) Search(ctx context.Context, kind Kind, typed string, limit int) (Found, error) {
+	return ix.store.Search(ctx, kind, typed, limit)
 }
 
-// Lines are the lines of the document id that hold a word of q, its
-// matches marked.
-func (ix *Index) Lines(ctx context.Context, id int64, q textsearch.Query) ([]launcher.PreviewLine, error) {
-	text, err := ix.store.Text(ctx, id)
+// Lines are the lines of the document of a hit that hold what found it,
+// marked.
+func (ix *Index) Lines(ctx context.Context, h Hit) ([]launcher.PreviewLine, error) {
+	text, err := ix.store.Text(ctx, h.ID)
 	if err != nil {
 		return nil, err
 	}
-	return lines(q, text), nil
+	return lines(h.By, text), nil
 }

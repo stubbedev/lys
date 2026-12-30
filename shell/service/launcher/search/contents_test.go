@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
-	"github.com/stubbedev/lys/lib/textsearch"
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -22,19 +21,20 @@ import (
 type fakeContents struct {
 	mu       sync.Mutex
 	hits     map[contentindex.Kind][]contentindex.Hit
+	instead  string
 	err      error
 	searches []contentindex.Kind
 	lines    []launcher.PreviewLine
 }
 
-func (f *fakeContents) Search(_ context.Context, kind contentindex.Kind, _ textsearch.Query, _ int) ([]contentindex.Hit, error) {
+func (f *fakeContents) Search(_ context.Context, kind contentindex.Kind, _ string, _ int) (contentindex.Found, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, kind)
-	return f.hits[kind], f.err
+	return contentindex.Found{Hits: f.hits[kind], Instead: f.instead}, f.err
 }
 
-func (f *fakeContents) Lines(context.Context, int64, textsearch.Query) ([]launcher.PreviewLine, error) {
+func (f *fakeContents) Lines(context.Context, contentindex.Hit) ([]launcher.PreviewLine, error) {
 	return f.lines, nil
 }
 
@@ -81,6 +81,19 @@ func TestAContentMatchIsAFileRowShowingItsMatchedLines(t *testing.T) {
 	}
 	if got := f.asked(); !slices.Equal(got, []contentindex.Kind{contentindex.Files}) {
 		t.Errorf("searched %v, want the files' text", got)
+	}
+}
+
+func TestWhatWasSearchedForInsteadIsSaidOverTheLines(t *testing.T) {
+	f := &fakeContents{hits: map[contentindex.Kind][]contentindex.Hit{contentindex.Files: {{ID: 1, Path: "/d/a.md"}}}}
+	for _, instead := range []string{"", "invoice"} {
+		want := ""
+		if f.instead = instead; instead != "" {
+			want = shelllocale.InsteadOf(instead)
+		}
+		if rows := queried(NewFileContents(Env{}, FilesConfig{Previews: true}, f), "inovice"); len(rows) != 1 || rows[0].Preview.Note != want {
+			t.Errorf("with %q instead the rows are %+v, want the note %q", instead, rows, want)
+		}
 	}
 }
 

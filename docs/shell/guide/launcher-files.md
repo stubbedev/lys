@@ -37,7 +37,7 @@ launcher:
 
 Each folder must be one of `file-roots` or inside one. In Settings it is **Folders Searched by Their Text** on the **Launcher Modes** page.
 
-Then type three letters or more of a word in the file: text and Markdown, source code, PDFs, office documents and e-books are found, and the pane shows the lines that match.
+Then type three letters or more of a word in the file: text and Markdown, source code, PDFs, office documents and e-books are found, and the pane shows the lines that match. From four letters on a part of a word finds them too, and a mistyped word finds the one closest to it, which the pane then says.
 
 Screenshots are found by the text in them without any setup: type `/shots invoice`. Text in Latin script is read, once for each screenshot. Leave `screenshot-text` out of [`launcher.search.providers`](/shell/guide/launcher-sources) to turn that off.
 

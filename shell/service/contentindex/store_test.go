@@ -3,11 +3,13 @@ package contentindex
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 func openStore(t *testing.T) *Store {
@@ -53,18 +55,19 @@ func TestPutReplacesTextAndTheTotalFollows(t *testing.T) {
 	if err := s.Put(ctx, Files, "/docs", "a.md", Stamp{Mtime: 2, Size: 6}, "second receipt"); err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := s.Search(ctx, Files, typed("invoice"), 10); err != nil || len(hits) != 0 {
-		t.Errorf("the replaced text still matches: %v, %v", hits, err)
+	if found, err := s.Search(ctx, Files, "invoice", 10); err != nil || len(found.Hits) != 0 {
+		t.Errorf("the replaced text still matches: %v, %v", found, err)
 	}
-	hits, err := s.Search(ctx, Files, typed("rece"), 10)
+	found, err := s.Search(ctx, Files, "rece", 10)
+	hits := found.Hits
 	if err != nil || len(hits) != 1 || hits[0].Path != "/docs/a.md" {
 		t.Fatalf("a word's start finds %v, %v", hits, err)
 	}
 	if total, err := s.Total(ctx); err != nil || total != int64(len("second receipt")) {
 		t.Errorf("total %d (%v)", total, err)
 	}
-	if hits, _ := s.Search(ctx, Shots, typed("receipt"), 10); len(hits) != 0 {
-		t.Errorf("a file's text matched a screenshot search: %v", hits)
+	if found, _ := s.Search(ctx, Shots, "receipt", 10); len(found.Hits) != 0 {
+		t.Errorf("a file's text matched a screenshot search: %v", found)
 	}
 	if err := s.DropTree(ctx, Files, "/docs"); err != nil {
 		t.Fatal(err)
@@ -200,5 +203,34 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 				t.Errorf("%s plan scans a table:\n%s", tc.name, plan)
 			}
 		}
+	}
+}
+
+func TestWhatIsFoundByAMistypedWordOrAPartIsMarkedByIt(t *testing.T) {
+	ctx, s := t.Context(), openStore(t)
+	for name, text := range map[string]string{"a.md": "the invoice", "b.md": "Sommerferien"} {
+		if err := s.Put(ctx, Files, "/docs", name, Stamp{Mtime: 1, Size: 5}, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for typed, want := range map[string]struct {
+		instead string
+		mark    launcher.PreviewMark
+	}{"inovice": {"invoice", launcher.PreviewMark{From: 4, To: 11}}, "ferien": {"", launcher.PreviewMark{From: 6, To: 12}}} {
+		found, err := s.Search(ctx, Files, typed, 10)
+		if err != nil || len(found.Hits) != 1 || found.Instead != want.instead {
+			t.Errorf("%q finds %+v, %v", typed, found, err)
+			continue
+		}
+		text, err := s.Text(ctx, found.Hits[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lines(found.Hits[0].By, text); len(got) != 1 || !slices.Equal(got[0].Marks, []launcher.PreviewMark{want.mark}) {
+			t.Errorf("%q marks %+v, want %+v", typed, got, want.mark)
+		}
+	}
+	if found, err := s.Search(ctx, Shots, "inovice", 10); err != nil || len(found.Hits) > 0 || found.Instead != "" {
+		t.Errorf("of another kind it finds %+v, %v", found, err)
 	}
 }
