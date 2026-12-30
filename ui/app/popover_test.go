@@ -380,6 +380,30 @@ func TestHoldsFocusIsTheChainsSurfaces(t *testing.T) {
 	}
 }
 
+// The window a popover hangs from keeps its keys while a widget's popover
+// without the grab is open: what is typed beside a completion list is the
+// editor's.
+func TestTheHostKeepsItsKeysBesideAWidgetsPopover(t *testing.T) {
+	host := &fakeHost{}
+	for _, tt := range []struct {
+		name string
+		opts widget.PopoverOptions
+		keys bool
+	}{
+		{"grabbing", widget.PopoverOptions{}, true},
+		{"no grab", widget.PopoverOptions{NoGrab: true}, false},
+	} {
+		d := dismissalOf(tt.opts)
+		p := &Popover{host: host, noGrab: d != PopoverGrabs, passive: d == PopoverPassive}
+		if got := p.hasKeys(host.HostSurface()); got != tt.keys {
+			t.Errorf("%s: takes the keys of its focused window = %v, want %v", tt.name, got, tt.keys)
+		}
+	}
+	if sticky := (&Popover{host: host, noGrab: true}); !sticky.hasKeys(host.HostSurface()) {
+		t.Error("a sticky popover left the keys with its focused layer")
+	}
+}
+
 // keyPopover hands keys to a grabbing popover whatever the focus, and to
 // one without the grab only while it holds focus.
 func TestKeyPopoverSkipsAnUnfocusedNoGrabPopover(t *testing.T) {

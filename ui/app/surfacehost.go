@@ -94,7 +94,7 @@ func (a *Application) reportPopup(err error) {
 // dismissalOf is the dismissal a widget's popover asks for.
 func dismissalOf(opts widget.PopoverOptions) PopoverDismissal {
 	if opts.NoGrab {
-		return PopoverSticky
+		return PopoverPassive
 	}
 	return PopoverGrabs
 }

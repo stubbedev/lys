@@ -372,6 +372,12 @@ func (p *Popover) Close() {
 // on its way out.
 func (p *Popover) taking() bool { return !p.Closed() && !p.exiting }
 
+// hasKeys reports whether the popover takes the keys while the compositor
+// focuses the surface focus.
+func (p *Popover) hasKeys(focus *wl.Surface) bool {
+	return !p.noGrab || !p.passive && p.holdsFocus(focus)
+}
+
 // holdsFocus reports whether s, the compositor's keyboard focus, is one
 // of the popover's surfaces or its chain's host. A compositor may focus
 // either after a click into a popup of an on-demand layer.
@@ -1381,13 +1387,14 @@ func (op *openPopover) taking() bool {
 // keyPopover is the popover holding the keyboard: the newest one still
 // taking input that has it. A grabbing popover has it whatever the
 // seat says; one without the grab only while the compositor focuses it,
-// so a window of this client keeps its keys beside an open dropdown.
+// so a window of this client keeps its keys beside an open dropdown; a
+// passive one never.
 func (a *Application) keyPopover() *openPopover {
 	for _, op := range slices.Backward(a.openPopovers) {
 		if !op.taking() {
 			continue
 		}
-		if !op.popover.noGrab || op.popover.holdsFocus(a.keyboardFocus()) {
+		if op.popover.hasKeys(a.keyboardFocus()) {
 			return op
 		}
 	}
