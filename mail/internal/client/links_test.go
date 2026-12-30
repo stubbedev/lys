@@ -140,6 +140,9 @@ func TestALinkOpenedBeforeThereAreAccountsWaitsForThem(t *testing.T) {
 	hs := newHarness(t, f)
 	hs.start()
 	hs.open(t, compilersLink)
+	if got, said := hs.readerLabels(), hs.logged.String(); slices.Contains(got, locale.T().Get("mail-message-gone")) || said != "" {
+		t.Errorf("while there are no accounts the reader says %q and the log %q", got, said)
+	}
 	f.set(func() { f.accounts = accounts })
 	hs.do(func() { hs.c.AccountsChanged(accounts) })
 	if got := hs.showing(); got != 3 {

@@ -44,6 +44,7 @@ func (c *Client) OpenLink(l mailapi.Link) {
 		noAccount := errors.Is(err, mailapi.ErrNoSuchAccount)
 		if noAccount && len(c.accounts) == 0 {
 			c.awaited = &l
+			return
 		}
 		switch {
 		case noAccount, errors.Is(err, mailapi.ErrNoSuchMessage):
