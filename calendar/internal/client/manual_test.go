@@ -8,13 +8,11 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 )
 
-const manualWidth = 1360
-
 func TestTheManualShowsTheWindow(t *testing.T) {
 	treetest.BundledIcons(t)
 	windowtest.ForTheManual(t, func(t *testing.T, name func(string) string, style func(*config.StylingConfig)) {
 		hs := newHarnessWith(t, released(t), setup{style: style, faces: treetest.ShippedFaces(t)}).start()
-		win := newFrames(t, hs, manualWidth, windowHeight)
+		win := newFrames(t, hs, windowWidth, windowHeight)
 		win.scale(t, windowtest.ManualScale)
 		win.shot(t, name("calendar"))
 		hs.opensRelease(t)
