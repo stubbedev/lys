@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/undoing"
@@ -134,7 +135,7 @@ func (a *TodoAnswer) Actions(e Entry) []Action {
 }
 
 // Todos lists the open todos from two typed letters, the late ones first, with
-// Check Off, Show in Calendar and Delete, and Add Todo to write one.
+// Check Off, Show in Calendar, Copy Link and Delete, and Add Todo to write one.
 type Todos struct {
 	todos  TodoDeps
 	undo   undoing.Offer
@@ -259,8 +260,9 @@ func (l *Todos) writing() *Level {
 
 func (l *Todos) taskActions(t calendarapi.Task) []Action {
 	show := showInCalendar(t.Todo.Summary, func(ctx context.Context) error { return l.todos.Windows.ShowTodo(ctx, t.Key) })
+	address := linkAction(link.Address{Kind: link.Todo, ID: t.UID})
 	if t.ReadOnly {
-		return []Action{show}
+		return []Action{show, address}
 	}
 	changed := func(failed, done string, change func(ctx context.Context) (calendarapi.Token, error)) func(ctx context.Context) Outcome {
 		return func(ctx context.Context) Outcome {
@@ -274,7 +276,7 @@ func (l *Todos) taskActions(t calendarapi.Task) []Action {
 	}
 	actions := []Action{{Title: shelllocale.T("launcher-action-check-off-todo"), Icon: symbolic.Check, Run: changed("launcher-todo-not-checked", "undo-checked-off", func(ctx context.Context) (calendarapi.Token, error) {
 		return l.todos.Store.SetDone(ctx, []calendarapi.Key{t.Key}, true)
-	})}, show}
+	})}, show, address}
 	if t.Assigned.From == "" {
 		actions = append(actions, Action{Title: shelllocale.T("launcher-action-delete-todo"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: changed("launcher-todo-not-deleted", "undo-deleted", func(ctx context.Context) (calendarapi.Token, error) {
 			return l.todos.Store.DeleteTodos(ctx, []calendarapi.Key{t.Key}, calendarapi.Own)

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -176,13 +177,13 @@ func personFacts(c person) []launcher.PreviewFact {
 
 // Actions implements Provider: with mail, writing to each address and
 // the person's mail; then opening one with a card in Contacts, and copying each
-// address and phone number. Each checks the person is still in the book first.
+// address and phone number and the link to them. Each checks the person is still in the book first.
 func (p Contacts) Actions(e Entry) []Action {
 	c, ok := e.Data.(person)
 	if !ok {
 		return nil
 	}
-	actions := make([]Action, 0, 2*len(c.emails)+len(c.phones)+2)
+	actions := make([]Action, 0, 2*len(c.emails)+len(c.phones)+3)
 	if p.mail != nil && len(c.emails) > 0 {
 		for _, addr := range c.emails {
 			title := eachTitle(c.emails, addr, "launcher-mail-compose", "launcher-contact-compose-to", "address")
@@ -203,6 +204,9 @@ func (p Contacts) Actions(e Entry) []Action {
 	}
 	for _, phone := range c.phones {
 		actions = append(actions, copyAction(eachTitle(c.phones, phone, "launcher-action-copy-phone", "launcher-contact-copy", "value"), phone))
+	}
+	if c.id != "" {
+		actions = append(actions, linkAction(link.Address{Kind: link.Contact, ID: string(c.id)}))
 	}
 	for i := range actions {
 		actions[i] = p.held(c, actions[i])

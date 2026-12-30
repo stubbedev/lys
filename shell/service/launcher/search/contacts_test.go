@@ -167,7 +167,7 @@ func TestWithoutMailAContactCanBeOpenedAndCopied(t *testing.T) {
 	for i, a := range actions {
 		got[i] = a.Title
 	}
-	if want := []string{personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}; !slices.Equal(got, want) {
+	if want := []string{personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone"), shelllocale.T("launcher-action-copy-link")}; !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
 	closes(t, actions[0].Run(t.Context()))
@@ -192,7 +192,7 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 	for i, a := range grace {
 		got[i] = a.Title
 	}
-	want := []string{shelllocale.T("launcher-mail-compose"), shelllocale.T("launcher-action-show-mail-from"), personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}
+	want := []string{shelllocale.T("launcher-mail-compose"), shelllocale.T("launcher-action-show-mail-from"), personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone"), shelllocale.T("launcher-action-copy-link")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}

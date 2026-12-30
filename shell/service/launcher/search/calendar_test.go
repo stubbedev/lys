@@ -181,7 +181,7 @@ func TestAnEventsActionsJoinCopyAndWrite(t *testing.T) {
 	actions := p.Actions(standup)
 	join := shelllocale.T("calendar-event-join", i18n.Str("service", "Google Meet"))
 	show := shelllocale.T("launcher-action-show-in-calendar")
-	want := []string{join, show, shelllocale.T("calendar-event-copy-link"), shelllocale.T("launcher-action-email-attendees")}
+	want := []string{join, show, shelllocale.T("calendar-event-copy-link"), shelllocale.T("launcher-action-copy-link"), shelllocale.T("launcher-action-email-attendees")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -196,7 +196,7 @@ func TestAnEventsActionsJoinCopyAndWrite(t *testing.T) {
 	if want := []calendarapi.Key{standup.Data.(calendarEvent).Key}; !slices.Equal(cal.shown, want) {
 		t.Errorf("shown %v, want %v", cal.shown, want)
 	}
-	runEnding(t, actions[3].Run(context.Background()))
+	runEnding(t, actions[4].Run(context.Background()))
 	if got := f.noted(); !slices.Equal(got, []string{`compose ["Ann Lee <ann@example.org>" "bob@example.org"] [] tok`}) {
 		t.Errorf("mail %q", got)
 	}
@@ -205,7 +205,7 @@ func TestAnEventsActionsJoinCopyAndWrite(t *testing.T) {
 func TestAnEventWithoutACallOrMailIsOnlyShown(t *testing.T) {
 	now := calendarNow(t)
 	p := NewCalendar(shownIn(calendarFixture(now)), Env{}, nil, func() time.Time { return now }, unlisted(t))
-	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{shelllocale.T("launcher-action-show-in-calendar")}) {
+	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{shelllocale.T("launcher-action-show-in-calendar"), shelllocale.T("launcher-action-copy-link")}) {
 		t.Errorf("actions %q", got)
 	}
 	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, shelllocale.T("launcher-action-email-attendees")) {

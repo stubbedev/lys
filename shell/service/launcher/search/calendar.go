@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/agenda"
@@ -264,8 +265,8 @@ func (*CalendarSource) Suggests(e *Entry) bool {
 
 // Actions implements Provider: Show Agenda on the Agenda row; New Event asks for
 // its words; on an
-// event Show in Calendar, Join and Copy Link when it has a call, and Email
-// Attendees.
+// event Show in Calendar, Join and Copy Call Link when it has a call, Copy Link, and
+// Email Attendees.
 func (c *CalendarSource) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case comingEvents:
@@ -305,16 +306,17 @@ func (l *agendaLevel) Load(_ context.Context, publish func([]Entry)) { publish(l
 func (l *agendaLevel) Actions(e Entry) []Action { return l.c.Actions(e) }
 
 // eventActions are ev's agenda.Commands, Show in Calendar after the first of
-// them, then Email Attendees.
+// them, then Copy Link and Email Attendees.
 func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 	commands := agenda.Commands(ev.Call)
-	out := make([]Action, 0, len(commands)+2)
+	out := make([]Action, 0, len(commands)+3)
 	for _, cmd := range commands {
 		out = append(out, c.held(ev, c.commandAction(cmd)))
 	}
 	out = slices.Insert(out, min(1, len(out)), c.held(ev, showInCalendar(ev.Summary, func(ctx context.Context) error {
 		return c.calendar.Windows.ShowEvent(ctx, ev.Key)
 	})))
+	out = append(out, c.held(ev, linkAction(link.Address{Kind: link.Event, ID: ev.UID})))
 	if c.mail != nil && len(ev.guests) > 0 {
 		to := make([]string, len(ev.guests))
 		for i, g := range ev.guests {

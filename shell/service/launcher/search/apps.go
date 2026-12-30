@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
@@ -151,6 +152,11 @@ func (a *Apps) Actions(e Entry) []Action {
 		}})
 	}
 	return append(out, copyAction(shelllocale.T("launcher-action-copy-name"), app.DisplayName()))
+}
+
+// linkAction copies the address that opens a, in lys or from any program.
+func linkAction(a link.Address) Action {
+	return copyAction(shelllocale.T("launcher-action-copy-link"), a.String())
 }
 
 // copyAction copies text and closes.

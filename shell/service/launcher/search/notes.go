@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/undoing"
@@ -95,7 +96,7 @@ func saveNote(ctx context.Context, store NoteStore, undo undoing.Offer, text str
 
 // Notes lists the notes from two typed letters, found by how they begin and
 // laid out in the preview, with New Note to write one: Open Note Window
-// where the shell has note windows, Open, Copy Text and Delete. It reads
+// where the shell has note windows, Open, Copy Text, Copy Link and Delete. It reads
 // the notes once as the panel opens.
 type Notes struct {
 	store   NoteStore
@@ -187,8 +188,20 @@ func noteFailed(note notesapi.Entry, err error) Outcome {
 	return failed(note.Title, err)
 }
 
+// held is a, run only while note is still there.
+func (n *Notes) held(note notesapi.Entry, a Action) Action {
+	run := a.Run
+	a.Run = func(ctx context.Context) Outcome {
+		if _, err := n.store.Read(ctx, note.ID); err != nil {
+			return noteFailed(note, err)
+		}
+		return run(ctx)
+	}
+	return a
+}
+
 func (n *Notes) noteActions(note notesapi.Entry) []Action {
-	actions := make([]Action, 0, 4)
+	actions := make([]Action, 0, 5)
 	if n.windows != nil {
 		actions = append(actions, Action{Title: shelllocale.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
 			if err := n.windows.Show(ctx, note.ID); err != nil {
@@ -198,12 +211,9 @@ func (n *Notes) noteActions(note notesapi.Entry) []Action {
 		}})
 	}
 	return append(actions,
-		Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(ctx context.Context) Outcome {
-			if _, err := n.store.Read(ctx, note.ID); err != nil {
-				return noteFailed(note, err)
-			}
+		n.held(note, Action{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return n.env.open(note.Title, note.Path)
-		}},
+		}}),
 		Action{Title: shelllocale.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			text, err := n.store.Read(ctx, note.ID)
 			if err != nil {
@@ -211,6 +221,7 @@ func (n *Notes) noteActions(note notesapi.Entry) []Action {
 			}
 			return Copy{Text: string(text)}
 		}},
+		n.held(note, linkAction(link.Address{Kind: link.Note, ID: string(note.ID)})),
 		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
 			deleted, err := n.store.Delete(ctx, []notesapi.ID{note.ID})
 			if err != nil {

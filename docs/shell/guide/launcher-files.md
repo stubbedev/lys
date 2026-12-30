@@ -115,7 +115,7 @@ Type the name of a git repository in your `file-roots`. `Enter` opens a terminal
 
 Type `note call the bank about the card` to save a note, or **New Note** to write one. Later, type any word in it to find it.
 
-**Open Note Window** opens it in a [small window](/notes/window#a-quick-note-over-anything) of Notes that stays on top on every workspace and saves as you type. `Ctrl+K` also has **Open** in your Markdown app, **Copy Text** and **Delete Note** (`Ctrl+Backspace`).
+**Open Note Window** opens it in a [small window](/notes/window#a-quick-note-over-anything) of Notes that stays on top on every workspace and saves as you type. `Ctrl+K` also has **Open** in your Markdown app, **Copy Text**, **Copy Link** and **Delete Note** (`Ctrl+Backspace`).
 
 | Key in the note window | Does |
 | --- | --- |
@@ -156,7 +156,7 @@ Remote pictures in a message are never loaded in the launcher.
 
 ## Contacts
 
-Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Open in Contacts**, **Copy Address** and **Copy Phone**.
+Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Open in Contacts**, **Copy Address**, **Copy Phone** and **Copy Link**.
 
 Rest the pointer on a person, or press `Shift+Space`, for their card, with buttons to write to them and to open them in Contacts.
 
@@ -177,6 +177,7 @@ Words of an open todo, its place or its tags find it:
 | --- | --- |
 | **Check Off** | Marks it as done |
 | **Show in Calendar** | Shows it in its list |
+| **Copy Link** | Copies a `lys:` link to it |
 | **Delete Todo** (`Ctrl+Backspace`) | Deletes it. One that was assigned to you elsewhere is deleted in Calendar |
 
 What you add, check off or delete here can be taken back: **Undo** stays at the bottom of the screen for a few seconds, and for as long as the pointer is on it. Notes, reminders and mail have it too.
@@ -201,7 +202,8 @@ On an event:
 | --- | --- |
 | **Join on Google Meet** (or Microsoft Teams, Zoom, Jitsi Meet) | Opens the call |
 | **Show in Calendar** | Shows it on its day |
-| **Copy Link** | Copies the call's link |
+| **Copy Call Link** | Copies the call's link |
+| **Copy Link** | Copies a `lys:` link to the event, for a note, a mail or a chat: opened on this machine, it shows the event |
 | **Email Attendees** | Writes to them, when [Mail](/mail/) runs |
 
 `lysctl calendar join` opens the call that is on or comes next, which makes a good key.

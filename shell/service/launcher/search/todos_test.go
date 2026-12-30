@@ -291,14 +291,14 @@ func TestATodoIsCheckedOffShownAndDeleted(t *testing.T) {
 	f := someTodos()
 	l, rows := todoRowsOf(t, f)
 	actions := l.Actions(rows[1])
-	if got, want := actionTitles(actions), []string{shelllocale.T("launcher-action-check-off-todo"), shelllocale.T("launcher-action-show-in-calendar"), shelllocale.T("launcher-action-delete-todo")}; !slices.Equal(got, want) {
+	if got, want := actionTitles(actions), []string{shelllocale.T("launcher-action-check-off-todo"), shelllocale.T("launcher-action-show-in-calendar"), shelllocale.T("launcher-action-copy-link"), shelllocale.T("launcher-action-delete-todo")}; !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
 	if _, ok := actions[0].Run(t.Context()).(Reload); !ok {
 		t.Error("the list stays as it was")
 	}
 	closes(t, actions[1].Run(t.Context()))
-	if _, ok := actions[2].Run(t.Context()).(Reload); !ok {
+	if _, ok := actions[3].Run(t.Context()).(Reload); !ok {
 		t.Error("the list stays as it was")
 	}
 	rent := []calendarapi.Key{{Entry: 3}}
@@ -307,7 +307,7 @@ func TestATodoIsCheckedOffShownAndDeleted(t *testing.T) {
 	}
 	f.err = calendarapi.ErrNoSuchEntry
 	name := i18n.Str("todo", "Pay the rent")
-	for i, summary := range map[int]string{0: shelllocale.T("launcher-todo-not-checked", name), 2: shelllocale.T("launcher-todo-not-deleted", name)} {
+	for i, summary := range map[int]string{0: shelllocale.T("launcher-todo-not-checked", name), 3: shelllocale.T("launcher-todo-not-deleted", name)} {
 		if o, ok := actions[i].Run(t.Context()).(Failed); !ok || o.Summary != summary || !errors.Is(o.Err, f.err) {
 			t.Errorf("%s of a todo that is gone: %#v", actions[i].Title, o)
 		}
@@ -350,8 +350,8 @@ func TestATodoOffersOnlyWhatItsListAllows(t *testing.T) {
 	f.Open = f.Open[:2]
 	f.Open[0].Assigned.From, f.Open[1].ReadOnly = ical.OriginDocument, true
 	l, rows := todoRowsOf(t, f)
-	show := shelllocale.T("launcher-action-show-in-calendar")
-	for title, want := range map[string][]string{"Water the plants": {shelllocale.T("launcher-action-check-off-todo"), show}, "Book the train": {show}} {
+	show, address := shelllocale.T("launcher-action-show-in-calendar"), shelllocale.T("launcher-action-copy-link")
+	for title, want := range map[string][]string{"Water the plants": {shelllocale.T("launcher-action-check-off-todo"), show, address}, "Book the train": {show, address}} {
 		i := slices.IndexFunc(rows, func(e Entry) bool { return e.Title == title })
 		if got := actionTitles(l.Actions(rows[i])); !slices.Equal(got, want) {
 			t.Errorf("%s offers %q, want %q", title, got, want)

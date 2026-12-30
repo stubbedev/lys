@@ -34,6 +34,7 @@ launcher-action-run-in-terminal = Ejecutar en un terminal
 launcher-action-type = Insertar
 launcher-action-copy = Copiar
 launcher-action-paste = Pegar
+launcher-action-copy-link = Copiar enlace
 launcher-action-copy-url = Copiar URL
 launcher-action-copy-name = Copiar nombre
 launcher-action-copy-code-point = Copiar punto de código

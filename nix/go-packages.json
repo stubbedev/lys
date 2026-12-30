@@ -24375,6 +24375,7 @@
       "lib/i18n",
       "lib/intconv",
       "lib/kernfs",
+      "lib/link",
       "lib/livedb",
       "lib/logutil",
       "lib/mediatype",
