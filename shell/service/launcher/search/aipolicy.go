@@ -1,9 +1,6 @@
 package search
 
-import (
-	"context"
-	"fmt"
-)
+import "context"
 
 type aiChatIDKey struct{}
 
@@ -19,8 +16,4 @@ func WithAIChatID(ctx context.Context, chatID string) context.Context {
 func AIChatIDFromContext(ctx context.Context) string {
 	id, _ := ctx.Value(aiChatIDKey{}).(string)
 	return id
-}
-
-func backendFailure(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", errAIBackendFailed, fmt.Sprintf(format, args...))
 }

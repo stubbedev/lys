@@ -719,7 +719,7 @@ func TestAModelKeepsAHiddenResultWhileItsChatIsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range kept.Messages {
-		if m.given != "" {
+		if m.private != "" {
 			t.Errorf("the store handed out the hidden result: %+v", m)
 		}
 	}
@@ -765,7 +765,7 @@ func TestWhatAModelIsSentForAStoredResult(t *testing.T) {
 		"public":                      {public: true, result: AIChatMessage{Status: aiToolStatusOK, Content: "42"}, want: "42"},
 		"hidden":                      {result: AIChatMessage{Status: aiToolStatusOK, Content: hidden}, want: aiResultNotKept},
 		"hidden, of an older version": {result: AIChatMessage{Content: hidden}, want: aiResultNotKept},
-		"hidden, in the open chat":    {result: AIChatMessage{Status: aiToolStatusOK, Content: hidden, given: "42"}, want: "42"},
+		"hidden, in the open chat":    {result: AIChatMessage{Status: aiToolStatusOK, Content: hidden, private: "42"}, want: "42"},
 		"failed":                      {result: AIChatMessage{Status: aiToolStatusFail, Content: "denied"}, want: "denied"},
 		"empty":                       {result: AIChatMessage{Status: aiToolStatusOK}},
 	} {

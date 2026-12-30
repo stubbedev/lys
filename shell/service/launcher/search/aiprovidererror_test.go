@@ -1,10 +1,16 @@
 package search
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -142,5 +148,95 @@ func TestASavedCommandShowsWhatCameBeforeItsAnswerEndedEarly(t *testing.T) {
 	}
 	if answer, err := s.result(t.Context()); err == nil || answer != "" || provider.callCount() != 1 {
 		t.Errorf("hands on %q, %v after %d calls, want nothing of an answer that is not whole", answer, err, provider.callCount())
+	}
+}
+
+// TestOnlyTheOpenChatRepeatsWhatAnErrorQuotes has a provider and a backend
+// quote a private tool result in the error they answer with.
+func TestOnlyTheOpenChatRepeatsWhatAnErrorQuotes(t *testing.T) {
+	const private = "s3cr3t level 42"
+	refusal := func(status int) error {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"cannot read: `+private+`"}}`)
+		}))
+		defer srv.Close()
+		client, err := newModelProvider(config.LauncherAIProvider{Name: "it", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "m"}, 0, func(context.Context) (string, error) { return "k", nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.stream(t.Context(), []AIMessage{{Role: "user", Content: "hi"}}, nil, nil)
+		return err
+	}
+	for name, c := range map[string]struct {
+		err    error
+		logged string
+	}{
+		"a refusal":      {refusal(http.StatusBadRequest), "anthropic: 400 Bad Request (invalid_request_error)"},
+		"a refused key":  {refusal(http.StatusUnauthorized), "anthropic: 401 Unauthorized (invalid_request_error)"},
+		"in the stream":  {&model.Error{Provider: "openai", Kind: "server_error", Said: private}, "openai: an error in the stream (server_error)"},
+		"in its kind":    {&model.Error{Provider: "openai", Status: 400, Kind: private, Said: private}, "openai: 400 Bad Request"},
+		"a chat backend": {&backendError{what: "it reported an error", quoted: private, reported: true}, "it reported an error"},
+		"wrapped":        {fmt.Errorf("ask: %w", &model.Error{Provider: "ollama", Status: 500, Said: private, Body: private}), "ollama: 500 Internal Server Error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logged strings.Builder
+			out := log.Writer()
+			log.SetOutput(&logged)
+			t.Cleanup(func() { log.SetOutput(out) })
+			provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, _ func(string)) (AIMessage, error) {
+				if call == 0 {
+					return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "power_status", Arguments: json.RawMessage(`{}`)}}}, nil
+				}
+				return AIMessage{}, c.err
+			}}
+			root := t.TempDir()
+			store := NewAIChatStore(filepath.Join(root, aiChatLegacyName), aiNow)
+			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: &fakeAITools{tools: []AITool{{Name: "power_status"}}, result: private}})
+			chat := chatOf(ai.Ask("how full is it?").(Push).Level)
+			turnShown(chat)
+
+			items := chat.Conversation().Items
+			if last, ok := items[len(items)-1].Body.(conversation.Failed); !ok || !strings.Contains(last.Reason, private) {
+				t.Errorf("the open chat ends with %+v, want what the provider said", items[len(items)-1].Body)
+			}
+			saved, err := os.ReadFile(filepath.Join(root, aiChatDirName, chatFileName(chat.chat.ID)))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			command := &aiCommandSession{ai: ai, command: "sum up", prompt: "sum up", provider: ai.defaultProvider()}
+			var preview string
+			if err := command.generate(t.Context(), func(text string) { preview = text }); !errors.Is(err, c.err) || !strings.Contains(preview, private) {
+				t.Errorf("the saved command shows %q, %v; want what the provider said", preview, err)
+			}
+			actions := (&aiCommandLevel{}).Actions(Entry{Data: aiCommandAnswerRow{s: command}})
+			failed, ok := actions[0].Run(t.Context()).(Failed)
+			if !ok {
+				t.Fatal("the action of a command without an answer did not fail")
+			}
+
+			for where, text := range map[string]string{"the log": logged.String(), "the file": string(saved), "the logged action": failed.Err.Error()} {
+				if strings.Contains(text, private) {
+					t.Errorf("%s holds the private result: %s", where, text)
+				}
+			}
+			if strings.Count(logged.String(), c.logged) != 2 || !strings.Contains(failed.Err.Error(), c.logged) {
+				t.Errorf("the log says %q and of the action %q, want %q", logged.String(), failed.Err, c.logged)
+			}
+		})
+	}
+}
+
+func TestAnUnreadableAnswerIsLoggedWithoutItsValue(t *testing.T) {
+	var into struct {
+		Level string `json:"level"`
+	}
+	err := json.Unmarshal([]byte(`{"level":4242}`), &into)
+	if err == nil {
+		t.Fatal("a number was read as a string")
+	}
+	if got := loggableAI(fmt.Errorf("read: %w", err)); strings.Contains(got.Error(), "4242") || !strings.Contains(got.Error(), "level") || !errors.Is(got, err) {
+		t.Errorf("logged as %v", got)
 	}
 }

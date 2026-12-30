@@ -1008,6 +1008,21 @@ func TestTitles(t *testing.T) {
 	}
 }
 
+func TestATitleThatFailsIsLoggedWithoutThePrompt(t *testing.T) {
+	with(t, modeltest.New(modeltest.Say("ok")), nil, func(t *testing.T, h *harness) {
+		const private = "my private plan"
+		var logged []string
+		h.deps.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+		h.deps.Models = models{large: h.model, small: modeltest.New(modeltest.Answer{Err: &model.Error{Provider: "openai", Status: 400, Kind: "invalid_prompt", Said: private, Body: private}})}
+		h.session.Title = ""
+		h.ask(private)
+		synctest.Wait()
+		if len(logged) != 1 || strings.Contains(logged[0], private) || !strings.Contains(logged[0], "openai: 400 Bad Request (invalid_prompt)") {
+			t.Errorf("logged %q, want the provider, the status and the kind", logged)
+		}
+	})
+}
+
 func TestWhatIsRefused(t *testing.T) {
 	with(t, modeltest.New(), nil, func(t *testing.T, h *harness) {
 		id := h.start()

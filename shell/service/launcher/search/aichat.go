@@ -71,10 +71,11 @@ type AIChatMessage struct {
 	Stopped bool     `json:"stopped,omitempty"`
 	// Pictures are the paths of the pictures sent with the message.
 	Pictures []string `json:"pictures,omitempty"`
-	// given is the result of a call as the model was given it, where Content
-	// may not repeat it. Only the open chat that made the call has it, whose
-	// provider stays the same: no store keeps it.
-	given string
+	// private is the result of a call as the model was given it, or why a
+	// turn failed as the chat shows it, where Content may not repeat it. Only
+	// the open chat that it came to has it, whose provider stays the same: no
+	// store keeps it.
+	private string
 }
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
@@ -373,8 +374,8 @@ func chatMessages(chat AIChat) []AIMessage {
 		}
 		content := m.Content
 		switch {
-		case m.given != "":
-			content = m.given
+		case m.private != "":
+			content = m.private
 		case results.hides(m):
 			content = aiResultNotKept
 		}
@@ -502,7 +503,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 				output = toolOutputForDisplay(c, text)
 				modelResult = boundedText(text, aiToolOutputMax)
 				if !c.Public.Result {
-					steps[idx].given = modelResult
+					steps[idx].private = modelResult
 				}
 			}
 			steps[idx].Status = status
@@ -525,6 +526,9 @@ func aiFailedBecause(why string) string {
 func aiErrorText(err error) string {
 	if refused, ok := errors.AsType[*model.Error](err); ok {
 		return refusalShown(refused)
+	}
+	if reported, ok := errors.AsType[*backendError](err); ok {
+		return reported.shown()
 	}
 	if unset, ok := errors.AsType[*config.UnsetHeaderError](err); ok {
 		return aiRequestFailed("launcher-ai-header-unset", i18n.Str("header", unset.Header), i18n.Str("variable", string(unset.Variable)))

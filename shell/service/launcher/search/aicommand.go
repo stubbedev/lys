@@ -390,7 +390,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 
 // failedText is what came of the answer before err, and why it ended.
 func (s *aiCommandSession) failedText(came string, err error) string {
-	log.Printf("launcher: AI command %q: %v", s.command, err)
+	log.Printf("launcher: AI command %q: %v", s.command, loggableAI(err))
 	return strings.TrimSpace(came + "\n\n" + aiErrorText(err))
 }
 
@@ -438,7 +438,7 @@ func (*aiCommandLevel) Actions(e Entry) []Action {
 	}
 	s := d.s
 	failure := func(err error) Outcome {
-		return Failed{Summary: shelllocale.T("launcher-ai-request-failed"), Err: err}
+		return Failed{Summary: shelllocale.T("launcher-ai-request-failed"), Err: loggableAI(err)}
 	}
 	return []Action{
 		{Title: shelllocale.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {

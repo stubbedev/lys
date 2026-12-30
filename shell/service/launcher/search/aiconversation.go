@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -59,7 +60,7 @@ func itemsOf(messages []AIChatMessage) []conversation.Item {
 		case "user":
 			add(id, conversation.Asked{Text: m.Content, Pictures: m.Pictures})
 		case "error":
-			add(id, conversation.Failed{Reason: m.Content})
+			add(id, conversation.Failed{Reason: cmp.Or(m.private, m.Content)})
 		case "tool":
 			made, ok := calls[m.ToolCallID]
 			if !ok {

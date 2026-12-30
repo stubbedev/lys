@@ -328,7 +328,7 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 	results := publicResults{}
 	for i := range chat.Messages {
 		m := &chat.Messages[i]
-		m.given = ""
+		m.private = ""
 		if results.hides(*m) {
 			redacted := shelllocale.T("launcher-ai-tool-redacted")
 			if m.Content != redacted {

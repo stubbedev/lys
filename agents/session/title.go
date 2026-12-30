@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/store"
 )
@@ -46,7 +47,7 @@ func (t *turn) entitle(text string) {
 			reply, info, err := t.s.quick(t.s.ctx, session.Small, []string{prompt.Title}, text, false)
 			if err != nil {
 				if t.s.ctx.Err() == nil {
-					t.s.deps.Logf("agents: name the session %s: %v", t.id, err)
+					t.s.deps.Logf("agents: name the session %s: %v", t.id, model.Loggable(err))
 				}
 				return nil
 			}

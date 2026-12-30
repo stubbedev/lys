@@ -139,6 +139,7 @@ Each chat is a JSON file in `$XDG_DATA_HOME/lys-shell/launcher-ai-chats/`, named
 - Exports go to `exports/<title>-<id>.md` in the same folder, with the title, provider, model, timestamps and messages.
 - Of a tool call, the file and an export hold what the transcript shows. A chat from a version that did not say what may be shown is kept without any.
 - A result that the transcript does not repeat still goes to the model for as long as the chat stays open. Once the chat is opened again, the model is told that the call succeeded and that its result was not kept.
+- What a provider said of an error shows while the chat stays open. The file and the log name the provider, the status and the kind of the error, since the text can quote the conversation.
 - The former single file `launcher-ai-chats.json` is split into one file per chat on first read, and removed.
 - A chat is found by its title, its messages and the names of its tools, up to 64 KiB of text.
 

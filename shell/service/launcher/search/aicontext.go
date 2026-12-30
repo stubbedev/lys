@@ -67,7 +67,7 @@ func (p *aiProviderEntry) learnContext(ctx context.Context) {
 	tokens, err := teller.contextWindow(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("launcher: AI provider %q does not tell the context limit of %s: %v", p.name, p.model, err)
+			log.Printf("launcher: AI provider %q does not tell the context limit of %s: %v", p.name, p.model, loggableAI(err))
 		}
 		return
 	}
