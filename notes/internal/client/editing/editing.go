@@ -286,7 +286,8 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.SetAbout(widgets.BlockAbout)
 	n.Text.SetIcons(d.cfg.BlockIcon)
 	n.Text.SetHandles(true)
-	n.Text.SetPage(widget.BlockPage{Title: locale.T().Get("notes-untitled"), Empty: locale.T().Get("notes-write-here")})
+	n.Text.SetPage(widget.BlockPage{Title: locale.T().Get("notes-untitled")})
+	n.Text.SetPlaceholder(locale.T().Get("notes-write-here"))
 	n.Text.OnCopyBlockLink = func(b richtext.Block) { n.place.CopyBlockLink(b.Text()) }
 	n.Text.SetCompletions(n.Text.SlashCompletion(), widget.BlockCompletion{Trigger: noteTrigger, Find: n.offerNotes}, widget.BlockCompletion{Trigger: mentionTrigger, Find: n.offerMentions})
 	n.Text.SetLinkIcons(func(l richtext.Link) *widget.Icon { return d.linkIcon(l, n.id) })

@@ -50,6 +50,8 @@ type BlockEditor struct {
 	linkIcon func(richtext.Link) *Icon
 	icon     func(BlockWord) *Icon
 	page     *BlockPage
+	// placeholder stands where nothing is written.
+	placeholder string
 
 	doc           richtext.Doc
 	rev           uint64

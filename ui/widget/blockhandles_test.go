@@ -197,21 +197,28 @@ func TestWithoutHandlesEscapeAndArrowsAreTheWindows(t *testing.T) {
 }
 
 func TestAPageSaysWhatGoesWhere(t *testing.T) {
-	page := BlockPage{Title: "Untitled", Empty: "Write"}
+	titled := &BlockPage{Title: "Untitled"}
 	for _, tc := range []struct {
 		name   string
+		page   *BlockPage
 		blocks []richtext.Block
 		hints  []string
 	}{
-		{"a new page", []richtext.Block{{Kind: richtext.Heading1}, {}}, []string{"Untitled", "Write"}},
-		{"one with a title", []richtext.Block{{Kind: richtext.Heading1, Spans: []richtext.Span{{Text: "Plan"}}}, {}}, []string{"Untitled", "Write"}},
-		{"one that says something", []richtext.Block{{Kind: richtext.Heading1}, {Spans: []richtext.Span{{Text: "a"}}}}, []string{"Untitled", ""}},
-		{"one with more lines", []richtext.Block{{Kind: richtext.Heading1}, {}, {}}, []string{"Untitled", "", ""}},
-		{"one without a title", []richtext.Block{{}}, []string{"Write"}},
-		{"text without a title", []richtext.Block{{Kind: richtext.Bullet}}, []string{""}},
+		{"a new page", titled, []richtext.Block{{Kind: richtext.Heading1}, {}}, []string{"Untitled", "Write"}},
+		{"one with a title", titled, []richtext.Block{{Kind: richtext.Heading1, Spans: []richtext.Span{{Text: "Plan"}}}, {}}, []string{"Untitled", "Write"}},
+		{"one that says something", titled, []richtext.Block{{Kind: richtext.Heading1}, {Spans: []richtext.Span{{Text: "a"}}}}, []string{"Untitled", ""}},
+		{"one with more lines", titled, []richtext.Block{{Kind: richtext.Heading1}, {}, {}}, []string{"Untitled", "", ""}},
+		{"one without a title", titled, []richtext.Block{{}}, []string{"Write"}},
+		{"text without a title", titled, []richtext.Block{{Kind: richtext.Bullet}}, []string{""}},
+		{"what is no page", nil, []richtext.Block{{}}, []string{"Write"}},
+		{"what is no page and says something", nil, []richtext.Block{{Spans: []richtext.Span{{Text: "a"}}}}, []string{""}},
+		{"a heading that is no title", nil, []richtext.Block{{Kind: richtext.Heading1}, {}}, []string{"", ""}},
 	} {
 		e, _, _ := markdownEditor(t, "")
-		e.SetPage(page)
+		if tc.page != nil {
+			e.SetPage(*tc.page)
+		}
+		e.SetPlaceholder("Write")
 		e.SetDocument(richtext.New(tc.blocks...))
 		arrangeTree(t, e, 400, 400)
 		for i, want := range tc.hints {
@@ -227,7 +234,7 @@ func TestAPageSaysWhatGoesWhere(t *testing.T) {
 
 func TestEnterInTheTitleGoesToTheLineUnderIt(t *testing.T) {
 	e, r, _ := markdownEditor(t, "")
-	e.SetPage(BlockPage{Title: "Untitled", Empty: "Write"})
+	e.SetPage(BlockPage{Title: "Untitled"})
 	e.SetDocument(richtext.New(richtext.Block{Kind: richtext.Heading1}, richtext.Block{}))
 	arrangeTree(t, e, 400, 400)
 	for _, c := range "Plan" {

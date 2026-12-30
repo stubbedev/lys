@@ -1315,6 +1315,18 @@ func (b *BlockEditorBuilder) PictureImage(p richtext.Picture, img image.Image) *
 	return b
 }
 
+// Placeholder calls (*widget.BlockEditor).SetPlaceholder.
+func (b *BlockEditorBuilder) Placeholder(text string) *BlockEditorBuilder {
+	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetPlaceholder(text) })
+	return b
+}
+
+// WatchPlaceholder re-applies SetPlaceholder with get's value after every update.
+func (b *BlockEditorBuilder) WatchPlaceholder(get func() string) *BlockEditorBuilder {
+	b.watch(func(w *widget.BlockEditor) { w.SetPlaceholder(get()) })
+	return b
+}
+
 // ReadOnly calls (*widget.BlockEditor).SetReadOnly.
 func (b *BlockEditorBuilder) ReadOnly(on bool) *BlockEditorBuilder {
 	b.do(func(s *Scope, w *widget.BlockEditor) { w.SetReadOnly(on) })

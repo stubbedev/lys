@@ -185,12 +185,13 @@ func (e *form) addNote(text string, tall int, take func(string)) {
 // addBlocks is a note that is Markdown, laid out as it reads. What nobody writes
 // in stays the text it was.
 func (e *form) addBlocks(text string, take func(string)) {
-	cfg := e.c.cfg
+	cfg, name := e.c.cfg, locale.T().Get("calendar-event-note")
 	e.blocks = widget.NewBlockEditor(cfg.Face(styling.Body), 0)
 	// As a small window of Notes has them.
 	e.AddClass("notes-small")
 	e.blocks.AddClass("note-text")
-	e.blocks.SetAccessibleName(locale.T().Get("calendar-event-note"))
+	e.blocks.SetAccessibleName(name)
+	e.blocks.SetPlaceholder(name)
 	e.blocks.SetVariants(cfg.Variants)
 	e.blocks.SetMarkdown(true)
 	e.blocks.SetWords(widgets.BlockWord)

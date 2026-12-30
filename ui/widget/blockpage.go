@@ -8,9 +8,8 @@ const blockTitleScale = 2.1
 // BlockPage makes an editor a page: a first heading of the first level is its
 // title.
 type BlockPage struct {
-	// Title stands in an empty title, and Empty where nothing is written under
-	// it.
-	Title, Empty string
+	// Title stands in an empty title.
+	Title string
 }
 
 // SetPage makes the editor a page.
@@ -19,18 +18,25 @@ func (e *BlockEditor) SetPage(p BlockPage) {
 	e.settle()
 }
 
-// pageLook is whether block i is the title of the page, and what stands in it
+// SetPlaceholder sets what stands in the document, or under the title of a page,
 // while nothing is written there.
+func (e *BlockEditor) SetPlaceholder(s string) {
+	e.placeholder = s
+	e.settle()
+}
+
+// pageLook is whether block i is the title of a page, and what stands in it while
+// nothing is written there.
 func (e *BlockEditor) pageLook(i int) (title bool, hint string) {
-	if e.page == nil || i > 1 {
+	if i > 1 {
 		return false, ""
 	}
-	titled := e.doc.Block(0).Kind == richtext.Heading1
+	titled := e.page != nil && e.doc.Block(0).Kind == richtext.Heading1
 	switch empty := e.doc.Block(i); {
 	case i == 0 && titled:
 		return true, e.page.Title
 	case e.doc.Len() == i+1 && titled == (i == 1) && empty.Equal(richtext.Block{}):
-		return false, e.page.Empty
+		return false, e.placeholder
 	}
 	return false, ""
 }
