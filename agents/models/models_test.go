@@ -25,7 +25,7 @@ func TestList(t *testing.T) {
 		{Name: "c", Type: config.ProviderOllama},
 	}}
 	want := []agentsapi.Model{
-		{Ref: agentsapi.ModelRef{Provider: "a", Model: "x/y"}},
+		{Ref: agentsapi.ModelRef{Provider: "a", Model: "x/y"}, Price: &agentsapi.Price{}},
 		{Ref: agentsapi.ModelRef{Provider: "b", Model: "one"}},
 		{Ref: agentsapi.ModelRef{Provider: "b", Model: "two"}, Default: true},
 		{Ref: agentsapi.ModelRef{Provider: "b", Model: "three"}},
