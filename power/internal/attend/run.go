@@ -53,7 +53,10 @@ func serve(ctx context.Context, bus *dbus.Conn, check attention.Check, serving f
 	}
 	defer release()
 	serving()
-	<-ctx.Done()
+	select {
+	case <-ctx.Done():
+	case <-bus.Context().Done():
+	}
 	return nil
 }
 

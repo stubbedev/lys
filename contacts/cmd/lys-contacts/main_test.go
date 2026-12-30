@@ -1,8 +1,11 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -29,4 +32,8 @@ func TestTheArgumentsAskForOneThing(t *testing.T) {
 			t.Errorf("%q: %v, %q, %v", c.args, got, path, err)
 		}
 	}
+}
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dbusxtest.EndsWithTheBus(t, contactsapi.ServiceAddress.Name, func() error { return run(filepath.Join(t.TempDir(), "contacts.db")) })
 }

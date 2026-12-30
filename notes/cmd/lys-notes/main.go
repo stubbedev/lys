@@ -126,6 +126,7 @@ func run(given string) (err error) {
 		return fmt.Errorf("connect to the session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
+	defer context.AfterFunc(conn.Context(), stop)()
 	taken, err := dbusx.HasOwner(ctx, conn, notesapi.ServiceAddress.Name)
 	if err != nil {
 		return err

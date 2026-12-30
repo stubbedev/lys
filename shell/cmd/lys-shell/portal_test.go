@@ -1,11 +1,13 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -77,4 +79,10 @@ func TestPortalBackendRefusesAnOwnedName(t *testing.T) {
 			t.Errorf("%v: code %d stdout %q stderr %q", args, code, stdout, stderr)
 		}
 	}
+}
+
+func TestThePortalBackendEndsWithTheSessionBus(t *testing.T) {
+	t.Setenv(wmipc.SocketEnv, "")
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
+	dbusxtest.EndsWithTheBus(t, portal.BusName, func() error { return servePortal(io.Discard, io.Discard) })
 }

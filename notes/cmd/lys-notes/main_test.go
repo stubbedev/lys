@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -61,4 +62,8 @@ func TestTheUsualFolderIsTheOneTheLauncherHad(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, "away")); err == nil {
 		t.Error("a folder that was chosen was made")
 	}
+}
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dbusxtest.EndsWithTheBus(t, notesapi.ServiceAddress.Name, func() error { return run("") })
 }

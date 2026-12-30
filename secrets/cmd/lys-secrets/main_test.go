@@ -509,3 +509,8 @@ func TestTheSSHAgentListsTheKeysOfDotSSH(t *testing.T) {
 		t.Errorf("ssh-add -l = %q, %v", out, err)
 	}
 }
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	setup(t)
+	dbusxtest.EndsWithTheBus(t, secretbus.BusName, func() error { return start(t, "").cmd.Wait() })
+}

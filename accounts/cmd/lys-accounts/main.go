@@ -143,6 +143,7 @@ func run(programs []string) error {
 		return fmt.Errorf("connect to the session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
+	defer context.AfterFunc(conn.Context(), stop)()
 	gate, err := access.New(buspeer.New(buspeer.FromBus(conn), kernfs.Proc, report), append(programs, filepath.Dir(own)), report)
 	if err != nil {
 		return err

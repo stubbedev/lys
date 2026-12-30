@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 )
 
@@ -31,4 +33,8 @@ func TestTheArgumentsAskForOneThing(t *testing.T) {
 			t.Errorf("%q: %v, %q, %v", c.args, got, programs, err)
 		}
 	}
+}
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dbusxtest.EndsWithTheBus(t, accountsapi.ServiceAddress.Name, func() error { return run(nil) })
 }

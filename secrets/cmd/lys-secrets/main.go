@@ -160,6 +160,7 @@ func run(o options) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	defer context.AfterFunc(conn.Context(), stop)()
 
 	var secrets atomic.Pointer[service.Service]
 	bw, release, err := serveVault(ctx, conn, filepath.Join(state, "bitwarden"), o.vault, func() {

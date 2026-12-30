@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -58,4 +60,15 @@ func TestASecondServiceStaysOffOnlyWhileTheFirstServes(t *testing.T) {
 	if err := stayOff(ctx, second, logger); !dbusx.Unowned(err) || logs.Len() != 0 {
 		t.Fatalf("once the service let go of its name: %v, logged %q", err, logs.String())
 	}
+}
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dir := t.TempDir()
+	parser := filepath.Join(dir, body.Program)
+	if err := os.Symlink("/bin/sh", parser); err != nil {
+		t.Fatal(err)
+	}
+	dbusxtest.EndsWithTheBus(t, mailapi.ServiceAddress.Name, func() error {
+		return run(options{store: filepath.Join(dir, "mail.db"), cache: filepath.Join(dir, "messages"), parser: parser})
+	})
 }

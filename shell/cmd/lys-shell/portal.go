@@ -23,8 +23,8 @@ import (
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
-// servePortal serves the portal backend until SIGTERM or SIGINT, then clears
-// the live sessions.
+// servePortal serves the portal backend until SIGTERM, SIGINT or the end of the
+// session bus, then clears the live sessions.
 func servePortal(_, stderr io.Writer) error {
 	gcpolicy.Apply(gcpolicy.Resident)
 	cfg, err := config.Open(os.Getenv)
@@ -42,6 +42,7 @@ func servePortal(_, stderr io.Writer) error {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	defer context.AfterFunc(conn.Context(), cancel)()
 	wm := wmclient.Session(os.Getenv)
 	if stopFollow, err := lyswm.FollowReducedMotion(ctx, wm, cfg.SetSessionReducedMotion, cfg.ClearSessionReducedMotion); err != nil {
 		_, _ = fmt.Fprintf(stderr, "portal: lys-wm reduced motion unavailable: %v\n", err)

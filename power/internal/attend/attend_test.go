@@ -16,9 +16,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/attention"
+	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/facecam"
 )
 
@@ -224,4 +226,10 @@ func TestFindCamerasWithoutACameraFails(t *testing.T) {
 	if _, err := FindCameras(t.TempDir(), fakeDevices{}); !errors.Is(err, facecam.ErrNone) {
 		t.Errorf("no camera: %v, want facecam.ErrNone", err)
 	}
+}
+
+func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
+	dbusxtest.EndsWithTheBus(t, attention.ServiceName, func() error {
+		return Run(t.Context(), config.Paths{DevDir: t.TempDir()}, slog.New(slog.DiscardHandler))
+	})
 }
