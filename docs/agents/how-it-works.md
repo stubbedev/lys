@@ -47,6 +47,22 @@ Of what a command writes, the first 6,000 bytes and the last 128 KiB are held in
 memory, up to 64 MiB are kept in a file, and the model reads at most 30,000 bytes
 at once. The memory and time of the command itself are not limited.
 
+### Programs that ask
+
+The model can run a command on a terminal, for a program that asks something, and type into
+it. Typing is approved as the command is, and beside that by a permission of its own for
+this command in this folder.
+
+While a program does not show what is typed, the model cannot type. You are asked instead,
+with the command and the last line it wrote. What you answer goes to the program. It is
+not stored or logged, and is left out of what the program writes after that when it has
+four bytes or more. The question goes when the program shows again what is typed, or ends.
+In a session that nobody answers, the program gets nothing.
+
+Programs that edit their line themselves do not show what is typed either, as `python3`
+and other interpreters do: you are asked there too. Press **Skip**; the model has to run
+them another way.
+
 ## Instructions of a project
 
 A session begins with `AGENTS.md` and `CLAUDE.md` of the project, with their `.local.md`

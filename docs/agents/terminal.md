@@ -49,6 +49,9 @@ A question stands where the field is. **1** allows the call once, **2** or **Esc
 it, and **3** allows from now on what is listed under it. When you have begun to write,
 your keys go on writing: press **Tab** to answer first.
 
+A password that a program asks for is typed there too. It does not show, and the agent
+never sees it. **Esc** gives none.
+
 [Notifications](/agents/window#when-you-are-elsewhere) tell you of a session while you are in
 another window. The terminal has to say where the keyboard is, as most do; in tmux
 `set -g focus-events on` lets it.

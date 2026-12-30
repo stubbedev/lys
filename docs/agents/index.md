@@ -83,7 +83,7 @@ agents:
 ```
 
 `effort` and `small-effort` are `default`, `none`, `minimal`, `low`, `medium`, `high`,
-`xhigh` or `max`. The small one is for titles and summaries, and for agents that have the
+`xhigh` or `max`. The small one is for titles, summaries and [goals](/agents/how-it-works#goals), and for agents that have the
 small model. A model that is known not to take an effort goes by its own. `max-output` is how many
 tokens an answer has at most, with what the model thinks before it: 32000 unless you say
 otherwise.
