@@ -176,7 +176,7 @@ func TestOnlyTheOpenChatRepeatsWhatAnErrorQuotes(t *testing.T) {
 		"a refused key":  {refusal(http.StatusUnauthorized), "anthropic: 401 Unauthorized (invalid_request_error)"},
 		"in the stream":  {&model.Error{Provider: "openai", Kind: "server_error", Said: private}, "openai: an error in the stream (server_error)"},
 		"in its kind":    {&model.Error{Provider: "openai", Status: 400, Kind: private, Said: private}, "openai: 400 Bad Request"},
-		"a chat backend": {&backendError{what: "it reported an error", quoted: private, reported: true}, "it reported an error"},
+		"a chat backend": {&backendError{what: "it reported an error", said: private}, "it reported an error"},
 		"wrapped":        {fmt.Errorf("ask: %w", &model.Error{Provider: "ollama", Status: 500, Said: private, Body: private}), "ollama: 500 Internal Server Error"},
 	} {
 		t.Run(name, func(t *testing.T) {

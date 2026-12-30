@@ -26,14 +26,18 @@ func saidShown(said string) string {
 // backendError is a chat backend that failed.
 type backendError struct {
 	what string
-	// quoted is from what the backend wrote, which can be of the
-	// conversation.
-	quoted string
-	// reported is a backend that said itself that it failed.
-	reported bool
+	// said is why it failed in the words of a backend that said so itself, and
+	// cause what else is known. Either can quote the conversation.
+	said  string
+	cause error
 }
 
-func (e *backendError) Error() string { return e.loggable().Error() + ": " + e.quoted }
+func (e *backendError) Error() string {
+	if e.cause != nil {
+		return fmt.Sprintf("%v: %v", e.loggable(), e.cause)
+	}
+	return fmt.Sprintf("%v: %s", e.loggable(), e.said)
+}
 
 func (e *backendError) Unwrap() error { return errAIBackendFailed }
 
@@ -42,7 +46,7 @@ func (e *backendError) loggable() error { return fmt.Errorf("%w: %s", errAIBacke
 // shown is what a chat says of e.
 func (e *backendError) shown() string {
 	text := aiRequestFailed("launcher-ai-backend-failed")
-	if said := saidShown(e.quoted); e.reported && said != "" {
+	if said := saidShown(e.said); said != "" {
 		text += ": " + said
 	}
 	return text
@@ -62,9 +66,9 @@ func loggableAI(err error) error {
 func failedTurn(err error) AIChatMessage {
 	m := AIChatMessage{Role: "error", Content: aiErrorText(err)}
 	if refused, ok := errors.AsType[*model.Error](err); ok && refused.Said != "" {
-		m.private, m.Content = m.Content, refusalShown(&model.Error{Status: refused.Status, Said: loggableAI(refused).Error()})
+		m.private, m.Content = m.Content, refusalShown(&model.Error{Status: refused.Status, Said: refused.Label()})
 	}
-	if failed, ok := errors.AsType[*backendError](err); ok && failed.reported {
+	if failed, ok := errors.AsType[*backendError](err); ok && failed.said != "" {
 		m.private, m.Content = m.Content, (&backendError{}).shown()
 	}
 	return m

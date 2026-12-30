@@ -338,7 +338,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 			}
 			var ev externalEvent
 			if err := json.Unmarshal(line.data, &ev); err != nil {
-				return ChatResult{}, &backendError{what: "invalid event", quoted: err.Error()}
+				return ChatResult{}, &backendError{what: "invalid event", cause: err}
 			}
 			if ev.Session != "" {
 				s.setSessionID(ev.Session)
@@ -402,9 +402,9 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 			case "done":
 				return finish()
 			case "error":
-				return ChatResult{}, &backendError{what: "it reported an error", quoted: ev.Message, reported: true}
+				return ChatResult{}, &backendError{what: "it reported an error", said: ev.Message}
 			default:
-				return ChatResult{}, &backendError{what: "unknown event", quoted: ev.Type}
+				return ChatResult{}, &backendError{what: "unknown event", cause: fmt.Errorf("its type is %q", ev.Type)}
 			}
 		}
 	}
