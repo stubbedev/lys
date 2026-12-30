@@ -106,6 +106,7 @@ ld-presentation-symbolic
 ld-puzzle-symbolic
 ld-quote-symbolic
 ld-redo-2-symbolic
+ld-refresh-cw-symbolic
 ld-repeat-symbolic
 ld-replace-symbolic
 ld-rocket-symbolic

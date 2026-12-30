@@ -348,25 +348,23 @@ func (l *noteList) settle() {
 	}
 	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), placeLooks[l.at.place.Kind].icon, title, detail)
 	if next != nil {
-		b := widget.NewButton(widget.NewLabel(l.c.cfg.Face(styling.Body), locale.T().Get(next.name), 0), 0, 0)
-		b.OnClick = func() { next.do(l.c) }
-		state.SetChild(b)
+		state.SetChild(widgets.WordedButton(l.c.cfg.Face(styling.Body), next.icon, locale.T().Get(next.name), func() { next.do(l.c) }))
 	}
 	l.empty.Append(state, true)
 }
 
 // step is what there is to do about an empty list.
 type step struct {
-	name string
-	do   func(*Client)
+	name, icon string
+	do         func(*Client)
 }
 
 // says is what an empty list does, and what there is to do about it.
 func (l *noteList) says() (title, detail string, next *step) {
-	t, write := locale.T(), &step{name: newName, do: func(c *Client) { c.Write("") }}
+	t, write := locale.T(), &step{name: newName, icon: symbolic.SquarePen, do: func(c *Client) { c.Write("") }}
 	switch {
 	case l.unread != nil:
-		return t.Get("notes-read-failed"), t.Get("notes-read-failed-detail"), &step{name: readAgainName, do: (*Client).Changed}
+		return t.Get("notes-read-failed"), t.Get("notes-read-failed-detail"), &step{name: readAgainName, icon: symbolic.RefreshCw, do: (*Client).Changed}
 	case !l.read:
 		return "", "", nil
 	case l.at.words != "":
