@@ -118,6 +118,9 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 				t.Errorf("it says %q", got)
 			}
 			hs.types("three")
+			hs.service.cleared = func() {
+				hs.until("the empty queue", func() bool { return len(hs.c.page.talk.shown.Queue) == 0 })
+			}
 			back(hs)
 			hs.until("what waited", func() bool { return hs.composer().field.Text() == "one\n\ntwo\n\nthree" })
 			hs.Run(func() {

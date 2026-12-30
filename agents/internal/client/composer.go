@@ -79,10 +79,8 @@ type composer struct {
 	// known.
 	shown   *agentsapi.View
 	session agentsapi.SessionID
-	// drafts are what was written in the sessions that were left, and waiting
-	// what was sent with files, which the service does not give back.
+	// drafts are what was written in the sessions that were left.
 	drafts  map[agentsapi.SessionID]draft
-	waiting map[agentsapi.SessionID][]draft
 	sending bool
 	// moves is that what is written goes along to the session that is turned to.
 	moves bool
@@ -90,7 +88,7 @@ type composer struct {
 
 func newComposer(c *Client) *composer {
 	t, cfg := locale.T(), c.cfg
-	w := &composer{c: c, drafts: map[agentsapi.SessionID]draft{}, waiting: map[agentsapi.SessionID][]draft{}}
+	w := &composer{c: c, drafts: map[agentsapi.SessionID]draft{}}
 	w.field = &field{Field: &attach.Field{TextArea: widget.NewTextArea(cfg.Face(styling.Body), 0), Take: w.take}, w: w}
 	w.field.AddClass("agents-field")
 	w.field.SetAccessibleName(t.Get("agents-field"))
@@ -243,7 +241,6 @@ func (w *composer) showQueue() {
 	w.queue.Clear()
 	w.queue.SetVisible(len(w.shown.Queue) > 0)
 	if len(w.shown.Queue) == 0 {
-		delete(w.waiting, w.session)
 		return
 	}
 	head := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
@@ -314,7 +311,7 @@ func (w *composer) deliver(d draft) {
 			return service.RunCommand(ctx, run)
 		}
 		return service.Prompt(ctx, agentsapi.Prompt{Session: id, Text: d.text, Files: d.files})
-	}, func(as agentsapi.Accepted, err error) {
+	}, func(_ agentsapi.Accepted, err error) {
 		w.sending = false
 		if err != nil {
 			w.c.cfg.Log.Printf("agents: %v", err)
@@ -322,10 +319,6 @@ func (w *composer) deliver(d draft) {
 			if id == w.session {
 				w.tell(whyNotSent(err))
 			}
-			return
-		}
-		if as.Queued && len(d.files) > 0 {
-			w.waiting[id] = append(w.waiting[id], d)
 		}
 	})
 }
@@ -355,25 +348,19 @@ func (w *composer) takeBack() {
 	w.unqueue("agents-take-back-failed", w.c.cfg.Service.ClearQueue, w.takeBack)
 }
 
-func (w *composer) unqueue(failed string, do func(context.Context, agentsapi.SessionID) ([]agentsapi.Queued, error), again func()) {
+func (w *composer) unqueue(failed string, do func(context.Context, agentsapi.SessionID) ([]agentsapi.Waiting, error), again func()) {
 	id := w.session
-	ask(w.c, func(ctx context.Context) ([]agentsapi.Queued, error) { return do(ctx, id) }, func(queued []agentsapi.Queued, err error) {
+	ask(w.c, func(ctx context.Context) ([]agentsapi.Waiting, error) { return do(ctx, id) }, func(queued []agentsapi.Waiting, err error) {
 		if err != nil {
 			w.c.failed(failed, err, again)
 			return
 		}
 		var back draft
 		for _, q := range queued {
-			if q.From != nil {
-				continue
+			if q.From == nil {
+				back = back.before(draft{text: q.Text, files: q.Files})
 			}
-			one := draft{text: q.Text}
-			if i := slices.IndexFunc(w.waiting[id], func(d draft) bool { return d.text == q.Text }); i >= 0 {
-				one.files = w.waiting[id][i].files
-			}
-			back = back.before(one)
 		}
-		delete(w.waiting, id)
 		if !back.empty() {
 			w.putBack(id, back)
 		}

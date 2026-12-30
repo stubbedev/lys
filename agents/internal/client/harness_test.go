@@ -76,7 +76,12 @@ type served struct {
 	ran     []agentsapi.RunCommand
 	decided []agentsapi.AnswerApproval
 	replied []agentsapi.AnswerForm
+	// cleared runs before what waited is given back, nil for nothing.
+	cleared func()
 }
+
+// firstOrder is that of the first prompt the window sends.
+const firstOrder = 1000
 
 func newServed() *served {
 	return &served{earlier: map[agentsapi.SessionID][]agentsapi.Message{}, views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
@@ -385,7 +390,7 @@ func (s *served) Prompt(_ context.Context, req agentsapi.Prompt) (agentsapi.Acce
 	}
 	s.said = append(s.said, req)
 	v := s.views[req.Session]
-	runs, queue, id := v.Turn != nil, slices.Clone(v.Queue), agentsapi.MessageID(1000+len(s.said))
+	runs, queue, id := v.Turn != nil, slices.Clone(v.Queue), agentsapi.MessageID(firstOrder+len(s.said)-1)
 	s.mu.Unlock()
 	if runs {
 		s.happens(req.Session, agentsapi.QueueChanged{Queue: append(queue, agentsapi.Queued{Order: int64(id), Text: req.Text})})
@@ -395,17 +400,23 @@ func (s *served) Prompt(_ context.Context, req agentsapi.Prompt) (agentsapi.Acce
 	return agentsapi.Accepted{}, nil
 }
 
-func (s *served) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (s *served) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	queued, err := s.ClearQueue(ctx, id)
 	s.happens(id, ends)
 	return queued, err
 }
 
-func (s *served) ClearQueue(_ context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (s *served) ClearQueue(_ context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	s.mu.Lock()
-	queued := slices.Clone(s.views[id].Queue)
+	queued := make([]agentsapi.Waiting, len(s.views[id].Queue))
+	for i, q := range s.views[id].Queue {
+		queued[i] = agentsapi.Waiting{Queued: q, Files: s.said[q.Order-firstOrder].Files}
+	}
 	s.mu.Unlock()
 	s.happens(id, agentsapi.QueueChanged{})
+	if s.cleared != nil {
+		s.cleared()
+	}
 	return queued, nil
 }
 

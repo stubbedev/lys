@@ -650,15 +650,15 @@ func TestPromptsWaitUntilTheyAreSaid(t *testing.T) {
 	s := fresh(t)
 	session(t, s, "s1")
 	session(t, s, "s2")
-	first := Waiting{Order: 1, Text: "one", Run: "r"}
-	second := Waiting{Order: 2, Files: []agentsapi.File{{Name: "a", MIME: mediatype.Text, Data: []byte("x")}}}
-	third := Waiting{Order: 3, Text: "three", From: &agentsapi.Peer{Session: "s2", Title: "Two", Nth: 2}}
-	for _, w := range []Waiting{third, first, second} {
+	first := agentsapi.Waiting{Order: 1, Text: "one", Run: "r"}
+	second := agentsapi.Waiting{Order: 2, Files: []agentsapi.File{{Name: "a", MIME: mediatype.Text, Data: []byte("x")}}}
+	third := agentsapi.Waiting{Order: 3, Text: "three", From: &agentsapi.Peer{Session: "s2", Title: "Two", Nth: 2}}
+	for _, w := range []agentsapi.Waiting{third, first, second} {
 		if err := s.AddPrompt(t.Context(), "s1", w); err != nil {
 			t.Fatal(err)
 		}
 	}
-	wait := func(want ...Waiting) {
+	wait := func(want ...agentsapi.Waiting) {
 		t.Helper()
 		if got, err := s.Prompts(t.Context(), "s1"); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("there wait %+v, %v", got, err)

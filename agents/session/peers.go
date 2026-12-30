@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 )
 
@@ -35,7 +34,7 @@ func (e *exchange) next() (int, error) {
 
 // begins notes whose word the turn that answers w goes by. The caller holds
 // l.mu.
-func (l *live) begins(w store.Waiting) {
+func (l *live) begins(w agentsapi.Waiting) {
 	if l.parent != nil {
 		return
 	}
@@ -163,7 +162,7 @@ func (l *live) overhear(ctx context.Context, from agentsapi.Peer, of *exchange, 
 			return err
 		}
 	}
-	w := store.Waiting{Order: l.order + 1, Text: text, Run: agentsapi.RunID(l.s.deps.NewID()), From: &from}
+	w := agentsapi.Waiting{Order: l.order + 1, Text: text, Run: agentsapi.RunID(l.s.deps.NewID()), From: &from}
 	l.exchanges[w.Order] = of
 	if _, err := l.accept(ctx, w); err != nil {
 		delete(l.exchanges, w.Order)

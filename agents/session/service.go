@@ -478,7 +478,7 @@ func (s *Service) RunCommand(ctx context.Context, req agentsapi.RunCommand) (age
 }
 
 // Cancel implements agentsapi.Turns.
-func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	l, err := s.load(ctx, id)
 	if err != nil {
 		return nil, err
@@ -487,7 +487,7 @@ func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsa
 }
 
 // ClearQueue implements agentsapi.Turns.
-func (s *Service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (s *Service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	l, err := s.load(ctx, id)
 	if err != nil {
 		return nil, err

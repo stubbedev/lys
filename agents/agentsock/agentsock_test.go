@@ -152,14 +152,17 @@ func TestAServiceThatDoesNotRunIsToldApart(t *testing.T) {
 	}
 }
 
+// of is a request of a client that speaks protocol.
+func of(protocol int, rest string) string { return fmt.Sprintf(`{"protocol":%d,%s}`, protocol, rest) }
+
 func TestWhatIsNoRequestIsRefused(t *testing.T) {
 	path := serve(t, service{})
 	for line, code := range map[string]agentsapi.Code{
-		`{"protocol":2,"method":"models","params":{}}`: agentsapi.CodeVersion,
-		`{"protocol":1,"method":"fly","params":{}}`:    agentsapi.CodeInvalid,
-		`{"protocol":1,"method":"prompt","params":7}`:  agentsapi.CodeInvalid,
-		`{"protocol":1,"method":"prompt"}`:             agentsapi.CodeInvalid,
-		`{"protocol":1,"method":"follow","params":[]}`: agentsapi.CodeInvalid,
+		of(Protocol+1, `"method":"models","params":{}`): agentsapi.CodeVersion,
+		of(Protocol, `"method":"fly","params":{}`):      agentsapi.CodeInvalid,
+		of(Protocol, `"method":"prompt","params":7`):    agentsapi.CodeInvalid,
+		of(Protocol, `"method":"prompt"`):               agentsapi.CodeInvalid,
+		of(Protocol, `"method":"follow","params":[]`):   agentsapi.CodeInvalid,
 		`hello`: agentsapi.CodeInvalid,
 	} {
 		conn, err := net.Dial("unix", path)
@@ -196,8 +199,8 @@ func TestEveryMethodOfTheServiceIsServedAndAsked(t *testing.T) {
 }
 
 func FuzzRequest(f *testing.F) {
-	f.Add(`{"protocol":1,"method":"follow","params":{"topic":"s","after":{"life":"l","seq":3}}}`)
-	f.Add(`{"protocol":1,"method":"prompt","params":{"files":[{"data":"AAA="}]}}`)
+	f.Add(of(Protocol, `"method":"follow","params":{"topic":"s","after":{"life":"l","seq":3}}`))
+	f.Add(of(Protocol, `"method":"prompt","params":{"files":[{"data":"AAA="}]}`))
 	f.Add("{}\n{}")
 	known := service{
 		prompt: func(context.Context, agentsapi.Prompt) (agentsapi.Accepted, error) { return agentsapi.Accepted{}, nil },

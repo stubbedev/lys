@@ -428,9 +428,9 @@ type Turns interface {
 	Prompt(ctx context.Context, req Prompt) (Accepted, error)
 	// Cancel ends the turn that runs and drops the prompts queued so far,
 	// which it returns.
-	Cancel(ctx context.Context, id SessionID) ([]Queued, error)
+	Cancel(ctx context.Context, id SessionID) ([]Waiting, error)
 	// ClearQueue drops the prompts that wait, which it returns.
-	ClearQueue(ctx context.Context, id SessionID) ([]Queued, error)
+	ClearQueue(ctx context.Context, id SessionID) ([]Waiting, error)
 	Compact(ctx context.Context, req Compact) (None, error)
 	StopJob(ctx context.Context, req StopJob) (None, error)
 }

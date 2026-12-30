@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
-	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 )
 
@@ -169,7 +168,7 @@ func TestWhoCannotBeTold(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			l.begins(store.Waiting{})
+			l.begins(agentsapi.Waiting{})
 			return peers{l}
 		}
 		made := func(change func(*agentsapi.NewSession)) agentsapi.SessionID {
@@ -229,7 +228,7 @@ func TestWhoCannotBeTold(t *testing.T) {
 
 		// What a former service left waiting counts on from where it was.
 		late := from()
-		late.l.begins(store.Waiting{From: &agentsapi.Peer{Nth: maxExchange}})
+		late.l.begins(agentsapi.Waiting{From: &agentsapi.Peer{Nth: maxExchange}})
 		if err := late.Tell(t.Context(), b.id, "hello"); err == nil || !strings.Contains(err.Error(), "tell the user") {
 			t.Errorf("after as many as there may be: %v", err)
 		}

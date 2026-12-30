@@ -338,6 +338,13 @@ type Queued struct {
 	From *Peer `json:"from,omitempty"`
 }
 
+// Waiting is a queued prompt with its files, which the queue that is shown
+// leaves out.
+type Waiting struct {
+	Queued
+	Files []File `json:"files,omitempty"`
+}
+
 // Turn is a turn that runs.
 type Turn struct {
 	Run     RunID     `json:"run"`

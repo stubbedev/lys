@@ -25,7 +25,7 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 1
+const Protocol = 2
 
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or a
@@ -139,8 +139,8 @@ var (
 	activity          = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
 	models            = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
 	prompt            = call[agentsapi.Prompt, agentsapi.Accepted]{"prompt", agentsapi.Service.Prompt}
-	cancel            = call[agentsapi.SessionID, []agentsapi.Queued]{"cancel", agentsapi.Service.Cancel}
-	clearQueue        = call[agentsapi.SessionID, []agentsapi.Queued]{"clear-queue", agentsapi.Service.ClearQueue}
+	cancel            = call[agentsapi.SessionID, []agentsapi.Waiting]{"cancel", agentsapi.Service.Cancel}
+	clearQueue        = call[agentsapi.SessionID, []agentsapi.Waiting]{"clear-queue", agentsapi.Service.ClearQueue}
 	compact           = call[agentsapi.Compact, agentsapi.None]{"compact", agentsapi.Service.Compact}
 	commands          = call[agentsapi.WorkspaceID, []agentsapi.Command]{"commands", agentsapi.Service.Commands}
 	prompts           = call[agentsapi.SessionID, []agentsapi.Command]{"prompts", agentsapi.Service.Prompts}

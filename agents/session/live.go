@@ -31,7 +31,7 @@ const maxIdle = 32
 const idleFor = time.Minute
 
 // joins reports a prompt that is folded into the turn that runs.
-func joins(w store.Waiting) bool { return w.Run == "" }
+func joins(w agentsapi.Waiting) bool { return w.Run == "" }
 
 // live is a session that something goes on in or that is followed.
 type live struct {
@@ -59,7 +59,7 @@ type live struct {
 	setup   *store.Setup
 	tools   *tool.Set
 	turn    *turn
-	queue   []store.Waiting
+	queue   []agentsapi.Waiting
 	order   int64
 	notes   []string
 	waiting map[agentsapi.AskID]waiting
@@ -306,11 +306,11 @@ func (l *live) waits() []agentsapi.Queued {
 func (l *live) tellQueue() { l.emit(agentsapi.QueueChanged{Queue: l.waits()}) }
 
 // clearQueue drops the prompts that wait. The caller holds l.mu.
-func (l *live) clearQueue(ctx context.Context) ([]agentsapi.Queued, error) {
+func (l *live) clearQueue(ctx context.Context) ([]agentsapi.Waiting, error) {
 	if len(l.queue) == 0 {
 		return nil, nil
 	}
-	dropped := l.waits()
+	dropped := l.queue
 	orders := make([]int64, len(dropped))
 	for i, q := range dropped {
 		orders[i] = q.Order
@@ -330,7 +330,7 @@ func (l *live) knows(run agentsapi.RunID) (a agentsapi.Accepted, ok bool) {
 	if l.turn != nil && l.turn.run == run {
 		return agentsapi.Accepted{Run: run}, true
 	}
-	if slices.ContainsFunc(l.queue, func(w store.Waiting) bool { return w.Run == run }) {
+	if slices.ContainsFunc(l.queue, func(w agentsapi.Waiting) bool { return w.Run == run }) {
 		return agentsapi.Accepted{Run: run, Queued: true}, true
 	}
 	_, ok = l.view.Outcome(run)
@@ -356,13 +356,13 @@ func (l *live) prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Acce
 			return agentsapi.Accepted{Run: l.running()}, err
 		}
 	}
-	w := store.Waiting{Order: l.order + 1, Text: req.Text, Run: req.Run, Files: req.Files}
+	w := agentsapi.Waiting{Order: l.order + 1, Text: req.Text, Run: req.Run, Files: req.Files}
 	return l.accept(ctx, w)
 }
 
 // accept stores a prompt and begins its turn, or has it wait. The caller holds
 // l.mu.
-func (l *live) accept(ctx context.Context, w store.Waiting) (agentsapi.Accepted, error) {
+func (l *live) accept(ctx context.Context, w agentsapi.Waiting) (agentsapi.Accepted, error) {
 	if joins(w) && (l.turn == nil || l.turn.stopped()) {
 		w.Run = agentsapi.RunID(l.s.deps.NewID())
 	}
@@ -407,11 +407,11 @@ func (l *live) next() error {
 
 // joining takes the prompts that are folded into the turn, as one; nil for
 // none.
-func (t *turn) joining() *store.Waiting {
+func (t *turn) joining() *agentsapi.Waiting {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var one *store.Waiting
-	var rest []store.Waiting
+	var one *agentsapi.Waiting
+	var rest []agentsapi.Waiting
 	for _, w := range t.queue {
 		if !joins(w) {
 			rest = append(rest, w)
@@ -433,7 +433,7 @@ func (t *turn) joining() *store.Waiting {
 }
 
 // converse begins the turn that answers w. The caller holds l.mu.
-func (l *live) converse(w store.Waiting) error {
+func (l *live) converse(w agentsapi.Waiting) error {
 	l.begins(w)
 	return l.begin(w.Run, func(ctx context.Context, t *turn) error {
 		t.taken = []int64{w.Order}

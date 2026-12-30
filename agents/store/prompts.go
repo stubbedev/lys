@@ -15,15 +15,9 @@ const (
 	promptsDropSQL = `DELETE FROM prompts WHERE session = ? AND place IN (SELECT value FROM json_each(?))`
 )
 
-// Waiting is a prompt that is no message of its session yet.
-type Waiting struct {
-	agentsapi.Queued
-	Files []agentsapi.File
-}
-
 // AddPrompt stores a prompt that waits, so that one the service took outlasts
 // it.
-func (s *Store) AddPrompt(ctx context.Context, session agentsapi.SessionID, w Waiting) error {
+func (s *Store) AddPrompt(ctx context.Context, session agentsapi.SessionID, w agentsapi.Waiting) error {
 	files, err := optional(w.Files, len(w.Files) > 0)
 	var peer sql.NullString
 	if err == nil {
@@ -39,8 +33,8 @@ func (s *Store) AddPrompt(ctx context.Context, session agentsapi.SessionID, w Wa
 }
 
 // Prompts are the prompts of a session that wait, in their order.
-func (s *Store) Prompts(ctx context.Context, session agentsapi.SessionID) ([]Waiting, error) {
-	return collect(ctx, s.db.Read, "read the prompts that wait", func(r *sql.Rows) (w Waiting, err error) {
+func (s *Store) Prompts(ctx context.Context, session agentsapi.SessionID) ([]agentsapi.Waiting, error) {
+	return collect(ctx, s.db.Read, "read the prompts that wait", func(r *sql.Rows) (w agentsapi.Waiting, err error) {
 		var files, peer sql.NullString
 		if err := r.Scan(&w.Order, &w.Run, &w.Text, &files, &peer); err != nil {
 			return w, err

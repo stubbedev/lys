@@ -437,8 +437,12 @@ func TestPromptsThatWereDroppedStayDropped(t *testing.T) {
 	with(t, m, tools, func(t *testing.T, h *harness) {
 		h.prompt("begin")
 		synctest.Wait()
-		h.prompt("next")
-		if dropped, err := h.Cancel(t.Context(), h.id); err != nil || len(dropped) != 1 {
+		file := agentsapi.File{Name: "a.txt", MIME: mediatype.Text, Data: []byte("x")}
+		if _, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: "next", Files: []agentsapi.File{file}}); err != nil {
+			t.Fatal(err)
+		}
+		dropped, err := h.Cancel(t.Context(), h.id)
+		if err != nil || len(dropped) != 1 || !reflect.DeepEqual(dropped[0].Files, []agentsapi.File{file}) {
 			t.Fatalf("dropped %+v, %v", dropped, err)
 		}
 		synctest.Wait()

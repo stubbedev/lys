@@ -193,12 +193,12 @@ func (c *Client) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Ac
 }
 
 // Cancel implements agentsapi.Service.
-func (c *Client) Cancel(ctx context.Context, req agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (c *Client) Cancel(ctx context.Context, req agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	return ask(ctx, c, cancel, req)
 }
 
 // ClearQueue implements agentsapi.Service.
-func (c *Client) ClearQueue(ctx context.Context, req agentsapi.SessionID) ([]agentsapi.Queued, error) {
+func (c *Client) ClearQueue(ctx context.Context, req agentsapi.SessionID) ([]agentsapi.Waiting, error) {
 	return ask(ctx, c, clearQueue, req)
 }
 

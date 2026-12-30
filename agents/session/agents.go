@@ -443,7 +443,7 @@ func (l *live) work(ctx context.Context, child *live, h *helper, text string) (a
 
 // cancel ends the turn and all that the session started, and drops the
 // prompts that wait.
-func (l *live) cancel(ctx context.Context) ([]agentsapi.Queued, error) {
+func (l *live) cancel(ctx context.Context) ([]agentsapi.Waiting, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.turn != nil {

@@ -120,7 +120,7 @@ func message(kind agentsapi.Kind, parts ...agentsapi.Part) store.Message {
 	return store.Message{Kind: kind, Parts: parts}
 }
 
-func (t *turn) say(w store.Waiting) error {
+func (t *turn) say(w agentsapi.Waiting) error {
 	var parts agentsapi.Parts
 	for _, f := range w.Files {
 		parts = append(parts, f)
@@ -171,7 +171,7 @@ func (t *turn) ready(ctx context.Context) error {
 // maxLengths is how often an answer that reached its length is gone on with.
 const maxLengths = 3
 
-func (t *turn) converse(ctx context.Context, w store.Waiting) error {
+func (t *turn) converse(ctx context.Context, w agentsapi.Waiting) error {
 	if err := t.ready(ctx); err != nil {
 		return err
 	}

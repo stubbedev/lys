@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
-	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
 )
 
@@ -107,7 +106,7 @@ func halted(why string) error {
 
 // hear takes a prompt that no hook refuses into the session, after what the
 // model has to be told. What another session says is no prompt of the user.
-func (t *turn) hear(ctx context.Context, w store.Waiting) error {
+func (t *turn) hear(ctx context.Context, w agentsapi.Waiting) error {
 	if t.parent != nil {
 		return errors.Join(t.takeNotes(), t.say(w))
 	}
