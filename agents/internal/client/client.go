@@ -396,7 +396,7 @@ func (c *Client) Begin() {
 }
 
 // begin begins a session in a project. One that nothing was said in yet does
-// for it, and asks as a new one would.
+// for it.
 func (c *Client) begin(in agentsapi.WorkspaceID) {
 	var blank agentsapi.SessionID
 	if p := c.projects.Of(in); p != nil {
@@ -412,10 +412,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) {
 		}
 	}
 	ask(c, func(ctx context.Context) (agentsapi.Session, error) {
-		if blank != "" {
-			return c.cfg.Service.ChangeSession(ctx, agentsapi.ChangeSession{Session: blank, Approvals: new(agentsapi.Approvals)})
-		}
-		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
+		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in, Blank: blank})
 	}, func(s agentsapi.Session, err error) {
 		if err != nil {
 			c.page.talk.composer.moves = false

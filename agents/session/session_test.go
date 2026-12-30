@@ -141,6 +141,8 @@ type harness struct {
 	judge Judge
 	// approvals is when a new session asks, "" for by the rules.
 	approvals agentsapi.Approvals
+	defaults  Defaults
+	small     *modeltest.Model
 }
 
 // homeIn is a user whose home folder is in dir.
@@ -177,7 +179,11 @@ func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 	}
 	s, err := Open(t.Context(), Deps{
 		Store: db, Models: scripted, Judge: h, Library: library.New(homeIn(dir)),
-		Approvals: func() agentsapi.Approvals { return cmp.Or(h.approvals, agentsapi.ApproveByRules) },
+		Defaults: func() Defaults {
+			d := h.defaults
+			d.Approvals = cmp.Or(h.approvals, agentsapi.ApproveByRules)
+			return d
+		},
 		Kit: func(ctx context.Context, place tool.Place) (tool.Set, error) {
 			tools := slices.Clone(h.tools)
 			if h.makes {
@@ -230,7 +236,8 @@ func with(t *testing.T, m *modeltest.Model, tools []tool.Tool, test func(t *test
 	dir, crashed := t.TempDir(), t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		h := &harness{t: t, dir: dir, crashed: crashed, model: m, tools: tools, session: agentsapi.NewSession{Title: "Named"}}
-		h.Service = h.open(t, dir, models{large: m, small: modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("in short") })})
+		h.small = modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("in short") })
+		h.Service = h.open(t, dir, models{large: m, small: h.small})
 		test(t, h)
 	})
 }
@@ -1782,8 +1789,77 @@ func TestANewSessionBeginsWithWhatTheUserChose(t *testing.T) {
 			return s.Approvals
 		}
 		h.approvals = agentsapi.ApproveAll
-		if kept, own, again := h.view().Session.Approvals, change(agentsapi.ApproveEdits), change(""); kept != agentsapi.ApproveByRules || own != agentsapi.ApproveEdits || again != agentsapi.ApproveAll {
-			t.Errorf("a session that exists has %q, then %q, and the default is %q", kept, own, again)
+		if kept, own := h.view().Session.Approvals, change(agentsapi.ApproveEdits); kept != agentsapi.ApproveByRules || own != agentsapi.ApproveEdits {
+			t.Errorf("a session that exists has %q, then %q", kept, own)
 		}
 	})
+}
+
+func TestABlankSessionBecomesTheNewOne(t *testing.T) {
+	with(t, modeltest.New(modeltest.Say("ok")), nil, func(t *testing.T, h *harness) {
+		h.start()
+		begin := func(in agentsapi.WorkspaceID) agentsapi.Session {
+			t.Helper()
+			s, err := h.CreateSession(t.Context(), agentsapi.NewSession{Workspace: in, Blank: h.id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		effort := agentsapi.EffortHigh
+		if _, err := h.ChangeSession(t.Context(), agentsapi.ChangeSession{Session: h.id, Effort: &effort, Place: &agentsapi.Place{Copy: true}}); err != nil {
+			t.Fatal(err)
+		}
+		h.approvals, h.defaults.Effort = agentsapi.ApproveAll, agentsapi.EffortLow
+		if s := begin(h.session.Workspace); s.ID != h.id || s.Approvals != agentsapi.ApproveAll || s.Effort != agentsapi.EffortLow || s.Place != (agentsapi.Place{}) {
+			t.Errorf("it begins as %+v", s)
+		}
+		other, err := h.OpenWorkspace(t.Context(), agentsapi.OpenWorkspace{Root: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := begin(other.ID); s.ID == h.id || s.Workspace != other.ID {
+			t.Errorf("in another project it is %+v", s)
+		}
+		h.ask("go")
+		if s := begin(h.session.Workspace); s.ID == h.id {
+			t.Error("a session that something was said in begins anew")
+		}
+	})
+}
+
+func TestEffortAndLengthAreTheOnesTheUserChose(t *testing.T) {
+	for chosen, want := range map[agentsapi.Effort]agentsapi.Effort{agentsapi.EffortHigh: agentsapi.EffortHigh, agentsapi.EffortMedium: agentsapi.EffortDefault} {
+		m := modeltest.New(modeltest.Say("ok"))
+		with(t, m, nil, func(t *testing.T, h *harness) {
+			h.defaults, h.session.Title = Defaults{Effort: chosen, Small: agentsapi.EffortLow, MaxOutput: 5_000}, ""
+			h.ask("go")
+			synctest.Wait()
+			for name, asked := range map[agentsapi.Effort]*modeltest.Model{want: m, agentsapi.EffortLow: h.small} {
+				if all := asked.Requests(); len(all) != 1 || all[0].Effort != name || all[0].MaxOutput != 5_000 {
+					t.Errorf("with %q chosen a model is asked %+v, want effort %q", chosen, all, name)
+				}
+			}
+		})
+	}
+}
+
+func TestWhatAModelTakes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		info   model.Info
+		most   int
+		output int
+		effort agentsapi.Effort
+	}{
+		"nothing is known":        {output: model.DefaultMaxOutput, effort: agentsapi.EffortLow},
+		"more than usual":         {most: 64_000, output: 64_000, effort: agentsapi.EffortLow},
+		"more than it gives":      {info: model.Info{MaxOutput: 8_000}, most: 64_000, output: 8_000, effort: agentsapi.EffortLow},
+		"more than there is room": {info: model.Info{Window: 40_000}, most: 64_000, output: 10_000, effort: agentsapi.EffortLow},
+		"no effort":               {info: model.Info{Efforts: []agentsapi.Effort{}}, output: model.DefaultMaxOutput},
+		"another effort":          {info: model.Info{Efforts: []agentsapi.Effort{agentsapi.EffortHigh}}, output: model.DefaultMaxOutput},
+	} {
+		if output, effort := reserved(tc.info, tc.most), taken(tc.info, agentsapi.EffortLow); output != tc.output || effort != tc.effort {
+			t.Errorf("%s: %d tokens with effort %q", name, output, effort)
+		}
+	}
 }

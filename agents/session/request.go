@@ -16,7 +16,7 @@ type modelTool = model.Tool
 func (t *turn) request(session agentsapi.Session, info model.Info) model.Request {
 	return model.Request{
 		System: t.setup.System, Tools: t.setup.Tools, Messages: conversation(t.shown()),
-		MaxOutput: reserved(info), Effort: session.Effort, Thinking: info.Thinking, Session: string(t.id),
+		MaxOutput: reserved(info, t.s.deps.Defaults().MaxOutput), Effort: taken(info, session.Effort), Thinking: info.Thinking, Session: string(t.id),
 	}
 }
 

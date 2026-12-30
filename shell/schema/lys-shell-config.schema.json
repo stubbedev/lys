@@ -47,6 +47,51 @@
         }
       ]
     },
+    "AgentEffort": {
+      "description": "How much a model thinks before it answers.",
+      "oneOf": [
+        {
+          "const": "default",
+          "description": "What the model does on its own (default).",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Not at all.",
+          "type": "string"
+        },
+        {
+          "const": "minimal",
+          "description": "As little as it can.",
+          "type": "string"
+        },
+        {
+          "const": "low",
+          "description": "Little, for tasks that are clear.",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "Some, for most work.",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "Much, for hard problems.",
+          "type": "string"
+        },
+        {
+          "const": "xhigh",
+          "description": "Very much, for long work.",
+          "type": "string"
+        },
+        {
+          "const": "max",
+          "description": "As much as it can.",
+          "type": "string"
+        }
+      ]
+    },
     "AgentSearchConfig": {
       "description": "Who searches the web for the agents.",
       "properties": {
@@ -96,6 +141,16 @@
           "default": "rules",
           "description": "When a new session asks before it acts."
         },
+        "effort": {
+          "$ref": "#/$defs/AgentEffort",
+          "default": "default",
+          "description": "How much the model of a new session thinks. A model that is known not\nto take the effort goes by its own."
+        },
+        "max-output": {
+          "$ref": "#/$defs/uint32",
+          "default": 0,
+          "description": "Most tokens of one answer, with what the model thinks before it. Zero for\n32000. A model that gives fewer gives as many as it can, and at least three\nquarters of what it holds are left for the conversation."
+        },
         "model": {
           "$ref": "#/$defs/string",
           "default": "",
@@ -108,6 +163,11 @@
             "url": ""
           },
           "description": "Who searches the web for the agents."
+        },
+        "small-effort": {
+          "$ref": "#/$defs/AgentEffort",
+          "default": "default",
+          "description": "How much the small model thinks, for titles and summaries and in the\nagents that have it. A model that is known not to take the effort goes by\nits own."
         },
         "small-model": {
           "$ref": "#/$defs/string",
@@ -13172,11 +13232,14 @@
       "$ref": "#/$defs/AgentsConfig",
       "default": {
         "approvals": "rules",
+        "effort": "default",
+        "max-output": 0,
         "model": "",
         "search": {
           "provider": "off",
           "url": ""
         },
+        "small-effort": "default",
         "small-model": ""
       },
       "description": "The coding agents."

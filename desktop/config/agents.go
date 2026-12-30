@@ -14,6 +14,17 @@ type AgentsConfig struct {
 	// look things up for them, as `provider/model`. A small one is faster and
 	// costs less. Empty for the model of the session.
 	SmallModel string `cfg:"small-model"`
+	// How much the model of a new session thinks. A model that is known not
+	// to take the effort goes by its own.
+	Effort AgentEffort `cfg:"effort"`
+	// How much the small model thinks, for titles and summaries and in the
+	// agents that have it. A model that is known not to take the effort goes by
+	// its own.
+	SmallEffort AgentEffort `cfg:"small-effort"`
+	// Most tokens of one answer, with what the model thinks before it. Zero for
+	// 32000. A model that gives fewer gives as many as it can, and at least three
+	// quarters of what it holds are left for the conversation.
+	MaxOutput uint32 `cfg:"max-output"`
 	// When a new session asks before it acts.
 	Approvals AgentApprovals `cfg:"approvals"`
 	// Who searches the web for the agents.
@@ -22,7 +33,39 @@ type AgentsConfig struct {
 
 // DefaultsAgents returns the schema defaults.
 func DefaultsAgents() AgentsConfig {
-	return AgentsConfig{Approvals: AgentApprovalsRules, Search: AgentSearchConfig{Provider: AgentSearchOff}}
+	return AgentsConfig{
+		Effort: AgentEffortDefault, SmallEffort: AgentEffortDefault,
+		Approvals: AgentApprovalsRules, Search: AgentSearchConfig{Provider: AgentSearchOff},
+	}
+}
+
+// AgentEffort is part of the agents section's configuration.
+//
+// How much a model thinks before it answers.
+type AgentEffort string
+
+// AgentEffort values.
+const (
+	// What the model does on its own (default).
+	AgentEffortDefault AgentEffort = "default"
+	// Not at all.
+	AgentEffortNone AgentEffort = "none"
+	// As little as it can.
+	AgentEffortMinimal AgentEffort = "minimal"
+	// Little, for tasks that are clear.
+	AgentEffortLow AgentEffort = "low"
+	// Some, for most work.
+	AgentEffortMedium AgentEffort = "medium"
+	// Much, for hard problems.
+	AgentEffortHigh AgentEffort = "high"
+	// Very much, for long work.
+	AgentEffortXHigh AgentEffort = "xhigh"
+	// As much as it can.
+	AgentEffortMax AgentEffort = "max"
+)
+
+func (AgentEffort) variants() []string {
+	return names(AgentEffortDefault, AgentEffortNone, AgentEffortMinimal, AgentEffortLow, AgentEffortMedium, AgentEffortHigh, AgentEffortXHigh, AgentEffortMax)
 }
 
 // AgentApprovals is part of the agents section's configuration.

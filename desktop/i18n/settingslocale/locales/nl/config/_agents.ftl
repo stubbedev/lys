@@ -6,6 +6,24 @@ settings-agents-model = Model
 settings-agents-small-model = Klein model
     .description = Schrijft titels en samenvattingen en zoekt dingen op; een klein model is sneller en kost minder
 
+settings-agents-effort = Inspanning
+    .description = Hoeveel het model in een nieuwe sessie nadenkt. Meer duurt langer en kost meer.
+
+settings-agents-small-effort = Inspanning van het kleine model
+    .description = Voor titels en samenvattingen, en in agenten die het hebben
+
+settings-agents-max-output = Langste antwoord
+    .description = In tokens, met wat het model ervoor denkt. Nul gebruikt 32.000.
+
+enum-agent-effort-default = Standaard
+enum-agent-effort-none = Geen
+enum-agent-effort-minimal = Minimaal
+enum-agent-effort-low = Laag
+enum-agent-effort-medium = Gemiddeld
+enum-agent-effort-high = Hoog
+enum-agent-effort-xhigh = Zeer hoog
+enum-agent-effort-max = Maximaal
+
 settings-agents-approvals = Nieuwe sessies
     .description = ‘Vrij bewerken’ vraagt nog steeds vóór opdrachten en vóór wijzigingen in .git. ‘Nooit vragen’ vraagt helemaal niets.
 

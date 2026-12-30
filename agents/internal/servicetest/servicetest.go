@@ -228,8 +228,11 @@ func (s *Service) opened(root string) agentsapi.Workspace {
 func (s *Service) CreateSession(_ context.Context, req agentsapi.NewSession) (agentsapi.Session, error) {
 	s.Mu.Lock()
 	refused := s.Refused
-	s.Begun++
-	id := agentsapi.SessionID(fmt.Sprint("new", s.Begun))
+	id := req.Blank
+	if id == "" {
+		s.Begun++
+		id = agentsapi.SessionID(fmt.Sprint("new", s.Begun))
+	}
 	s.Mu.Unlock()
 	if refused != nil {
 		return agentsapi.Session{}, refused
@@ -289,7 +292,7 @@ func (s *Service) ChangeSession(_ context.Context, req agentsapi.ChangeSession) 
 			one.Effort = *req.Effort
 		}
 		if req.Approvals != nil {
-			one.Approvals = cmp.Or(*req.Approvals, s.Approvals)
+			one.Approvals = *req.Approvals
 		}
 		if req.Place != nil {
 			one.Place = *req.Place

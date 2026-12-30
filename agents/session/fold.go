@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,9 +34,10 @@ const (
 	outputShare = 4
 )
 
-// reserved is how long an answer of the model may be.
-func reserved(info model.Info) int {
-	most := model.DefaultMaxOutput
+// reserved is how long an answer of the model may be, when the user lets it
+// have most tokens, 0 for as many as lys does.
+func reserved(info model.Info, most int) int {
+	most = cmp.Or(most, model.DefaultMaxOutput)
 	if info.MaxOutput > 0 {
 		most = min(most, info.MaxOutput)
 	}
@@ -45,21 +47,30 @@ func reserved(info model.Info) int {
 	return most
 }
 
-// budgetOf is how many tokens a request to the model may hold, 0 for
-// unknown.
-func budgetOf(info model.Info) int64 {
+// taken is effort when the model takes it, and else what it does on its own.
+func taken(info model.Info, effort agentsapi.Effort) agentsapi.Effort {
+	if info.Efforts != nil && !slices.Contains(info.Efforts, effort) {
+		return agentsapi.EffortDefault
+	}
+	return effort
+}
+
+// budgetOf is how many tokens a request to the model may hold beside an answer
+// of most tokens, 0 for unknown.
+func budgetOf(info model.Info, most int) int64 {
 	if info.Window == 0 {
 		return 0
 	}
-	return int64(min(info.Window-reserved(info), maxBudget))
+	return int64(min(info.Window-reserved(info, most), maxBudget))
 }
 
 // setWindow records how many tokens the session's model takes.
 func (t *turn) setWindow(info model.Info) error {
-	if t.session().Window == budgetOf(info) {
+	window := budgetOf(info, t.s.deps.Defaults().MaxOutput)
+	if t.session().Window == window {
 		return nil
 	}
-	return t.change(context.WithoutCancel(t.ctx), func(s *agentsapi.Session) { s.Window = budgetOf(info) })
+	return t.change(context.WithoutCancel(t.ctx), func(s *agentsapi.Session) { s.Window = window })
 }
 
 // used is about how many tokens the next request holds: what the provider
@@ -96,7 +107,7 @@ func (t *turn) budget(ctx context.Context) (int64, error) {
 		_, info, err = t.s.open(ctx, t.session().Model)
 		return err
 	}, func(r agentsapi.Retry) { t.phase(agentsapi.PhaseRetrying, &r) })
-	return budgetOf(info), err
+	return budgetOf(info, t.s.deps.Defaults().MaxOutput), err
 }
 
 // fitBetween folds the oldest turns when the session has become long. The
@@ -269,13 +280,17 @@ func (s *Service) quick(ctx context.Context, ref agentsapi.ModelRef, system []st
 			return err
 		}
 		info = told
-		if room := budgetOf(info) * bytesPerToken * foldAt / 100; room > 0 && int64(len(text)) > room {
+		defaults := s.deps.Defaults()
+		if room := budgetOf(info, defaults.MaxOutput) * bytesPerToken * foldAt / 100; room > 0 && int64(len(text)) > room {
 			if whole {
 				return errNoRoom
 			}
 			text = "[The beginning is left out.]\n" + strings.ToValidUTF8(text[int64(len(text))-room:], "")
 		}
-		reply, err = client.Stream(ctx, model.Request{System: system, Messages: []model.Message{told2user(text)}, MaxOutput: reserved(info), Thinking: info.Thinking}, model.Discard{})
+		reply, err = client.Stream(ctx, model.Request{
+			System: system, Messages: []model.Message{told2user(text)},
+			MaxOutput: reserved(info, defaults.MaxOutput), Effort: taken(info, defaults.Small), Thinking: info.Thinking,
+		}, model.Discard{})
 		if err == nil && strings.TrimSpace(agentsapi.Message{Parts: reply.Parts}.Text()) == "" {
 			return fmt.Errorf("the model answered nothing (%s)", reply.Stop)
 		}

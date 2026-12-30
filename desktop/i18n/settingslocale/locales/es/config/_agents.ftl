@@ -6,6 +6,24 @@ settings-agents-model = Modelo
 settings-agents-small-model = Modelo pequeño
     .description = Escribe títulos y resúmenes y busca cosas; uno pequeño es más rápido y cuesta menos
 
+settings-agents-effort = Esfuerzo
+    .description = Cuánto piensa el modelo en una sesión nueva. Más tarda más y cuesta más.
+
+settings-agents-small-effort = Esfuerzo del modelo pequeño
+    .description = Para títulos y resúmenes, y en los agentes que lo usan
+
+settings-agents-max-output = Respuesta más larga
+    .description = En tokens, con lo que el modelo piensa antes. Cero usa 32 000.
+
+enum-agent-effort-default = Predeterminado
+enum-agent-effort-none = Ninguno
+enum-agent-effort-minimal = Mínimo
+enum-agent-effort-low = Bajo
+enum-agent-effort-medium = Medio
+enum-agent-effort-high = Alto
+enum-agent-effort-xhigh = Muy alto
+enum-agent-effort-max = Máximo
+
 settings-agents-approvals = Sesiones nuevas
     .description = «Editar libremente» sigue preguntando antes de los comandos y de los cambios en .git. «No preguntar nunca» no pregunta nada.
 

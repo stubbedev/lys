@@ -36,6 +36,21 @@ When a new session of the agents asks.
 | `"edits"` | Before commands alone, never before it changes files in the project. |
 | `"never"` | Never: it runs any command and changes any file that you can. What `mcp.deny` names stays denied, hooks can still refuse, and a project is still trusted by you alone. |
 
+## AgentEffort {#agent-effort}
+
+How much a model thinks before it answers.
+
+| Value | Meaning |
+|---|---|
+| `"default"` | What the model does on its own (default). |
+| `"none"` | Not at all. |
+| `"minimal"` | As little as it can. |
+| `"low"` | Little, for tasks that are clear. |
+| `"medium"` | Some, for most work. |
+| `"high"` | Much, for hard problems. |
+| `"xhigh"` | Very much, for long work. |
+| `"max"` | As much as it can. |
+
 ## AgentSearchConfig {#agent-search-config}
 
 Who searches the web for the agents.

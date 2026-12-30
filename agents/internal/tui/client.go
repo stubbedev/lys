@@ -259,7 +259,7 @@ func (c *Client) openProject(root string) tea.Cmd {
 }
 
 // begin begins a session in a project. One that nothing was said in yet does
-// for it, and asks as a new one would.
+// for it.
 func (c *Client) begin(in agentsapi.WorkspaceID) tea.Cmd {
 	var blank agentsapi.SessionID
 	if p := c.projects.Of(in); p != nil {
@@ -272,10 +272,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) tea.Cmd {
 	}
 	approvals := c.cfg.Approvals
 	return call(c, func(ctx context.Context) (agentsapi.Session, error) {
-		if blank != "" {
-			return c.cfg.Service.ChangeSession(ctx, agentsapi.ChangeSession{Session: blank, Approvals: &approvals})
-		}
-		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in, Approvals: approvals})
+		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in, Blank: blank, Approvals: approvals})
 	}, func(s agentsapi.Session, err error) tea.Cmd {
 		if err != nil {
 			return c.failed("agents-begin-failed", err)

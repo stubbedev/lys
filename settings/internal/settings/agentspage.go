@@ -93,6 +93,9 @@ func openAgents() (agentsControl, error) {
 	return agentsConnection{agentsock.NewClient(path)}, nil
 }
 
+// maxAnswer is the longest answer that can be chosen, in tokens.
+const maxAnswer = 1_000_000
+
 func hasAIProvider(s store) bool { return len(s.svc.Config().Launcher.Search.AI.ProviderIDs()) > 0 }
 
 func agentsPage(*config.Config) pageSpec {
@@ -108,7 +111,10 @@ func agentsPage(*config.Config) pageSpec {
 			{
 				title: models, when: hasAIProvider, rows: []rowSpec{
 					field("agents.model", agentModelRow("settings-agents-model-launcher")),
+					field("agents.effort"),
 					field("agents.small-model", agentModelRow("settings-agents-model-session")),
+					field("agents.small-effort"),
+					field("agents.max-output", spin(wholeSpin(0, maxAnswer))),
 				},
 				links: []pageLink{{launcherAIPageID, "settings-agents-link-providers"}},
 			},

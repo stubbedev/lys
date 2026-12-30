@@ -5,6 +5,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,14 +53,25 @@ type Library interface {
 // Where is where a session works: in a workspace, or for it in a worktree.
 type Where struct{ Workspace, Root string }
 
+// Defaults are what the user chose for sessions that do not say.
+type Defaults struct {
+	Approvals agentsapi.Approvals
+	// Effort is that of the model of a new session, Small that of the small
+	// one, for what a session asks it.
+	Effort, Small agentsapi.Effort
+	// MaxOutput is how many tokens an answer has at most, 0 for
+	// model.DefaultMaxOutput.
+	MaxOutput int
+}
+
 // Deps is what the service works with.
 type Deps struct {
 	Store  *store.Store
 	Models Models
 	Kit    tool.Kit
 	Judge  Judge
-	// Approvals is when a new session asks that does not say.
-	Approvals func() agentsapi.Approvals
+	// Defaults are what a session that does not say goes by.
+	Defaults func() Defaults
 	// Library has the commands that the user may run, and the skills that
 	// agents begin with.
 	Library Library
@@ -280,16 +292,25 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	if err := s.known(req.Small, agentsapi.EffortDefault); err != nil {
 		return none, err
 	}
-	approvals, err := s.approvals(req.Approvals)
-	if err != nil {
-		return none, err
+	defaults := s.deps.Defaults()
+	req.Approvals = cmp.Or(req.Approvals, defaults.Approvals)
+	if !req.Approvals.Known() {
+		return none, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", req.Approvals)
+	}
+	if req.Effort == agentsapi.EffortDefault && s.known(req.Model, defaults.Effort) == nil {
+		req.Effort = defaults.Effort
 	}
 	now := s.now()
 	session := agentsapi.Session{
 		ID: agentsapi.SessionID(s.deps.NewID()), Workspace: req.Workspace, Title: strings.TrimSpace(req.Title), Model: req.Model, Small: req.Small,
-		Effort: req.Effort, Approvals: approvals, Created: now, Updated: now,
+		Effort: req.Effort, Approvals: req.Approvals, Created: now, Updated: now,
 	}
 	session.Named = session.Title != ""
+	if req.Blank != "" && !req.Unattended {
+		if renewed, ok, err := s.renew(ctx, req.Blank, session); ok || err != nil {
+			return renewed, err
+		}
+	}
 	if err := s.deps.Store.AddSession(ctx, store.Session{Session: session, Unattended: req.Unattended}); err != nil {
 		return none, err
 	}
@@ -297,16 +318,23 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	return session, nil
 }
 
-// approvals are those that a session is to have, the config's when it wants
-// none.
-func (s *Service) approvals(want agentsapi.Approvals) (agentsapi.Approvals, error) {
-	if want == "" {
-		return s.deps.Approvals(), nil
+// renew has the session id begin anew as next, and reports false for one that
+// is not blank any more, or not of the user in the same workspace.
+func (s *Service) renew(ctx context.Context, id agentsapi.SessionID, next agentsapi.Session) (agentsapi.Session, bool, error) {
+	l, err := s.load(ctx, id)
+	if errors.Is(err, agentsapi.ErrNotFound) {
+		return next, false, nil
 	}
-	if !want.Known() {
-		return "", agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", want)
+	if err != nil {
+		return next, false, err
 	}
-	return want, nil
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.parent != nil || l.unattended || l.workspace.ID != next.Workspace || !l.blank() {
+		return next, false, nil
+	}
+	next.ID, next.Created = l.id, l.view.Session.Created
+	return next, true, l.setSession(ctx, next)
 }
 
 // Sessions implements agentsapi.Sessions.
@@ -328,12 +356,8 @@ func (s *Service) ChangeSession(ctx context.Context, req agentsapi.ChangeSession
 	if req.Title != nil && strings.TrimSpace(*req.Title) == "" {
 		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "a title cannot be empty")
 	}
-	if req.Approvals != nil {
-		approvals, err := s.approvals(*req.Approvals)
-		if err != nil {
-			return agentsapi.Session{}, err
-		}
-		req.Approvals = &approvals
+	if req.Approvals != nil && !req.Approvals.Known() {
+		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", *req.Approvals)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

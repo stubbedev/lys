@@ -72,8 +72,11 @@ type Brings struct {
 // default.
 type NewSession struct {
 	Workspace WorkspaceID `json:"workspace"`
-	Title     string      `json:"title,omitempty"`
-	Model     ModelRef    `json:"model,omitzero"`
+	// Blank is a session of the workspace that becomes the new one, unless
+	// something was said in it by now or it is gone, "" for none.
+	Blank SessionID `json:"blank,omitempty"`
+	Title string    `json:"title,omitempty"`
+	Model ModelRef  `json:"model,omitzero"`
 	// Small is the model that writes titles and summaries, Model when none
 	// is named.
 	Small     ModelRef  `json:"small,omitzero"`
@@ -166,11 +169,10 @@ type FindSession struct {
 type ChangeSession struct {
 	Session SessionID `json:"session"`
 	// Title names the session, and keeps the name.
-	Title  *string   `json:"title,omitempty"`
-	Model  *ModelRef `json:"model,omitempty"`
-	Small  *ModelRef `json:"small,omitempty"`
-	Effort *Effort   `json:"effort,omitempty"`
-	// Approvals that are empty are the config's default, as of a NewSession.
+	Title     *string    `json:"title,omitempty"`
+	Model     *ModelRef  `json:"model,omitempty"`
+	Small     *ModelRef  `json:"small,omitempty"`
+	Effort    *Effort    `json:"effort,omitempty"`
 	Approvals *Approvals `json:"approvals,omitempty"`
 	// Place is refused once something was said in the session.
 	Place *Place `json:"place,omitempty"`

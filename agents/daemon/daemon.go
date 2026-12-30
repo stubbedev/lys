@@ -106,8 +106,13 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 			c := settings.Config()
 			return models.Settings{AI: c.Launcher.Search.AI, Agents: c.Agents}
 		}, keys.lookup),
-		Approvals: func() agentsapi.Approvals { return agentsapi.Approvals(settings.Config().Agents.Approvals) },
-		Kit:       Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{keys}),
+		Defaults: func() session.Defaults {
+			c := settings.Config().Agents
+			return session.Defaults{
+				Approvals: agentsapi.Approvals(c.Approvals), Effort: agentsapi.EffortOf(c.Effort), Small: agentsapi.EffortOf(c.SmallEffort), MaxOutput: int(c.MaxOutput),
+			}
+		},
+		Kit: Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{keys}),
 		Judge: approval.NewJudge(approval.Deps{
 			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),

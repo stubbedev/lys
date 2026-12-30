@@ -24,10 +24,15 @@ func (l *live) placed() error {
 	if err := l.ledByUser(); err != nil {
 		return err
 	}
-	if l.turn != nil || len(l.queue) > 0 || len(l.view.Messages) > 0 || l.view.Session.Worktree != nil {
+	if !l.blank() {
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "where the session %s works is settled, as something was said in it", l.id)
 	}
 	return nil
+}
+
+// blank reports a session in which nothing was said yet. The caller holds l.mu.
+func (l *live) blank() bool {
+	return l.turn == nil && len(l.queue) == 0 && len(l.view.Messages) == 0 && l.view.Session.Worktree == nil
 }
 
 // settle makes the copy that the session is to work in, when it has none yet.

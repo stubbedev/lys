@@ -64,14 +64,27 @@ before a change of a file in the project, whatever `confirm` says, and **Never A
 nothing. What `deny` names stays denied in both, and Edit Freely still asks before a
 change of what git keeps in `.git`.
 
+## What a session begins with
+
 What a new session begins with is on the **Agents** page of Settings, or in the config:
 
 <Shot name="settings-agents" alt="The Agents page of Settings: the models, and new sessions that never ask" themed />
 
 ```yaml
 agents:
+  model: claude/claude-opus-5-6
+  effort: medium
+  small-model: claude/claude-haiku-5-5
+  small-effort: low
+  max-output: 64000
   approvals: never
 ```
+
+`effort` and `small-effort` are `default`, `none`, `minimal`, `low`, `medium`, `high`,
+`xhigh` or `max`. The small one is for titles and summaries, and for agents that have the
+small model. A model that is known not to take an effort goes by its own. `max-output` is how many
+tokens an answer has at most, with what the model thinks before it: 32000 unless you say
+otherwise.
 
 | `approvals` | A new session begins with |
 | --- | --- |
@@ -79,7 +92,7 @@ agents:
 | `edits` | **Edit Freely** |
 | `never` | **Never Ask** |
 
-It holds for sessions of the window, the terminal, the launcher, the bar and scripts, and
+The setting holds for sessions of the window, the terminal, the launcher, the bar and scripts, and
 for the agents they start. Sessions that exist keep what they have. Hooks run with
 `never` too and can refuse a call, and whether a project is [trusted](#trust-a-project)
 stays a question of its own.

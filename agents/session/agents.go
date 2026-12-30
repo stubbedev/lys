@@ -322,6 +322,9 @@ func (s *Service) chosen(parent agentsapi.Session, kind library.Agent) (ref agen
 		effort = cmp.Or(effort, parent.Effort)
 	case library.ModelSmall:
 		ref = parent.Small
+		if small := s.deps.Defaults().Small; effort == agentsapi.EffortDefault && s.known(ref, small) == nil {
+			effort = small
+		}
 	default:
 		provider, name, _ := config.SplitAIModelRef(string(kind.Model))
 		ref = agentsapi.ModelRef{Provider: provider, Model: name}

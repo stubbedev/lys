@@ -84,14 +84,22 @@ type Effort string
 // The efforts, from the least. EffortDefault leaves it to the provider.
 const (
 	EffortDefault Effort = ""
-	EffortNone    Effort = "none"
-	EffortMinimal Effort = "minimal"
-	EffortLow     Effort = "low"
-	EffortMedium  Effort = "medium"
-	EffortHigh    Effort = "high"
-	EffortXHigh   Effort = "xhigh"
-	EffortMax     Effort = "max"
+	EffortNone           = Effort(config.AgentEffortNone)
+	EffortMinimal        = Effort(config.AgentEffortMinimal)
+	EffortLow            = Effort(config.AgentEffortLow)
+	EffortMedium         = Effort(config.AgentEffortMedium)
+	EffortHigh           = Effort(config.AgentEffortHigh)
+	EffortXHigh          = Effort(config.AgentEffortXHigh)
+	EffortMax            = Effort(config.AgentEffortMax)
 )
+
+// EffortOf is the effort that the config names.
+func EffortOf(e config.AgentEffort) Effort {
+	if e == config.AgentEffortDefault {
+		return EffortDefault
+	}
+	return Effort(e)
+}
 
 // Efforts are every effort a user may ask for, from the least.
 func Efforts() []Effort {
