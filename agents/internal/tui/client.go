@@ -30,6 +30,7 @@ type Service interface {
 	agentsapi.Watched
 	agentsapi.Copies
 	agentsapi.Asks
+	agentsapi.Attention
 	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
 	OpenWorkspace(ctx context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error)
 	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
@@ -94,6 +95,10 @@ type Client struct {
 	held    *desk.Held
 	seen    *desk.Seen
 	leave   context.CancelFunc
+	// away is that the keyboard is not in the terminal, and unattend ends that
+	// the service knows the session is before the user.
+	away     bool
+	unattend context.CancelFunc
 
 	start start
 	talk  talk
@@ -113,7 +118,7 @@ type Client struct {
 
 // New is a client for the project in cfg.Dir, which works until ctx ends.
 func New(ctx context.Context, cfg Config) *Client {
-	c := &Client{cfg: cfg, ctx: ctx, news: make(chan happened), code: strong.Render}
+	c := &Client{cfg: cfg, ctx: ctx, news: make(chan happened), code: strong.Render, unattend: func() {}}
 	c.field = newPrompt(c)
 	c.talk = talk{c: c, opened: map[string]bool{}}
 	return c
@@ -329,7 +334,26 @@ func (c *Client) open(id agentsapi.SessionID) tea.Cmd {
 			return true
 		})
 		return nil
-	}, c.start.read(c, id))
+	}, c.start.read(c, id), c.attend())
+}
+
+// attend has the service know the session that is before the user now. A
+// terminal that never tells where the keyboard is counts as one that has it.
+func (c *Client) attend() tea.Cmd {
+	c.unattend()
+	id := c.session
+	if c.away || id == "" {
+		return nil
+	}
+	var ctx context.Context
+	ctx, c.unattend = context.WithCancel(c.ctx)
+	return func() tea.Msg {
+		persist(ctx, func(func()) error {
+			_, err := c.cfg.Service.Attend(ctx, id)
+			return err
+		}, func(err error) bool { return !errors.Is(err, agentsapi.ErrNotFound) })
+		return nil
+	}
 }
 
 // gone leaves a session that is no more for a new one.
@@ -427,6 +451,12 @@ func (c *Client) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, nil
 	case tea.KeyPressMsg:
 		return c, c.pressed(msg)
+	case tea.FocusMsg:
+		c.away = false
+		return c, c.attend()
+	case tea.BlurMsg:
+		c.away = true
+		return c, c.attend()
 	case tea.PasteMsg:
 		return c, c.pasted(msg.Content)
 	}

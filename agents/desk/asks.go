@@ -61,6 +61,19 @@ func (p *Projects) AskedAbout(s agentsapi.Session, a agentsapi.Approval, home st
 	return t.Get("agents-ask-do")
 }
 
+// Does is what a call that asks would do, all of it, for an answer where the
+// session is not shown: a command, with the folder it runs in, or what it does
+// in words. A change to a file is not ok, as only the session shows it.
+func Does(a agentsapi.Approval, home string) (does, in string, ok bool) {
+	switch d := a.Detail; {
+	case d.Path != "" || d.Diff != "":
+		return "", "", false
+	case d.Command != "":
+		return d.Command, InFolder(d.Dir, home), true
+	}
+	return a.Action, "", a.Action != ""
+}
+
 // InFolder says in which folder a command runs.
 func InFolder(dir, home string) string {
 	return locale.T().Get("agents-ask-folder", i18n.Str("folder", xdg.CollapseHome(dir, home)))

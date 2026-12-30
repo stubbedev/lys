@@ -36,6 +36,10 @@ A question stands where the field is. **1** allows the call once, **2** or **Esc
 it, and **3** allows from now on what is listed under it. When you have begun to write,
 your keys go on writing: press **Tab** to answer first.
 
+[Notifications](/agents/window#when-you-are-elsewhere) tell you of a session while you are in
+another window. The terminal has to say where the keyboard is, as most do; in tmux
+`set -g focus-events on` lets it.
+
 ## Colors
 
 The client takes the colors of your terminal, light or dark. With `NO_COLOR` set it uses

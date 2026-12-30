@@ -25,7 +25,7 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 5
+const Protocol = 6
 
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or all
@@ -157,6 +157,7 @@ var (
 	undoRewind        = call[agentsapi.UndoRewind, agentsapi.Rewound]{"undo-rewind", agentsapi.Service.UndoRewind}
 	stopJob           = call[agentsapi.StopJob, agentsapi.None]{"stop-job", agentsapi.Service.StopJob}
 	answerApproval    = call[agentsapi.AnswerApproval, agentsapi.None]{"answer-approval", agentsapi.Service.AnswerApproval}
+	attend            = call[agentsapi.SessionID, agentsapi.None]{"attend", agentsapi.Service.Attend}
 	answerForm        = call[agentsapi.AnswerForm, agentsapi.None]{"answer-form", agentsapi.Service.AnswerForm}
 )
 
@@ -164,7 +165,7 @@ func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
 		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
-		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy,
+		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}
 	byName := make(map[string]server, len(all))
 	for _, m := range all {

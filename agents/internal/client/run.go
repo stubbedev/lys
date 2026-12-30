@@ -196,7 +196,7 @@ func (w *window) show(token string, do func(*Client)) error {
 		c := New(w.cfg)
 		win, err := w.app.NewWindow(app.WindowConfig{
 			Title: locale.T().Get("agents-title"), AppID: agentsapp.AppID, Width: windowWidth, Height: windowHeight,
-			Background: w.theme.RenderPalette().Surface, Root: c.Root(), OnKey: c.OnKey(),
+			Background: w.theme.RenderPalette().Surface, Root: c.Root(), OnKey: c.OnKey(), OnActive: c.Active,
 			OnClosed: func() {
 				c.Close()
 				w.client, w.host.Win = nil, nil

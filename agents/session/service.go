@@ -107,6 +107,7 @@ type Service struct {
 	end   context.CancelCauseFunc
 	turns sync.WaitGroup
 	all   *topic
+	seen  attention
 
 	// starting guards that no turn begins once Close waits for them.
 	starting sync.Mutex
@@ -434,9 +435,14 @@ func (s *Service) Activity(context.Context, agentsapi.None) (agentsapi.Activity,
 	held := slices.Collect(maps.Values(s.sessions))
 	s.mu.Unlock()
 	for _, l := range held {
-		if doing := l.doing(); doing.Works || len(doing.Asks) > 0 {
+		if doing := l.doing(); !doing.Nothing() {
 			all.Sessions[l.id] = doing
 		}
+	}
+	for _, id := range s.seen.sessions() {
+		doing := all.Sessions[id]
+		doing.Attended = true
+		all.Sessions[id] = doing
 	}
 	return all, nil
 }

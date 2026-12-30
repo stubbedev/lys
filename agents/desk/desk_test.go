@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -48,4 +49,53 @@ func TestWhatIsOfferedDependsOnTheWord(t *testing.T) {
 			t.Errorf("%q at %d,%d: %+v, %v", tc.text, tc.line, tc.col, got, ok)
 		}
 	}
+}
+
+func TestOnlyTheSessionShowsAChangeOfAFile(t *testing.T) {
+	const home = "/home/user"
+	for name, tc := range map[string]struct {
+		asked    agentsapi.Approval
+		does, in string
+		ok       bool
+	}{
+		"a command": {agentsapi.Approval{Action: "Run it", Detail: agentsapi.Detail{Command: "ls\npwd", Dir: home + "/lys"}}, "ls\npwd", "In ~/lys", true},
+		"in words":  {agentsapi.Approval{Action: "Fetch a page"}, "Fetch a page", "", true},
+		"a change":  {agentsapi.Approval{Action: "Edit a.go", Detail: agentsapi.Detail{Path: "/a.go"}}, "", "", false},
+		"of many":   {agentsapi.Approval{Action: "Rename it", Detail: agentsapi.Detail{Diff: "@@"}}, "", "", false},
+		"nothing":   {agentsapi.Approval{}, "", "", false},
+	} {
+		does, in, ok := Does(tc.asked, home)
+		if does != tc.does || i18n.Unisolated(in) != tc.in || ok != tc.ok {
+			t.Errorf("%s: %q, %q, %v", name, does, in, ok)
+		}
+	}
+}
+
+func TestTheOpeningOfAnAnswerIsPlainText(t *testing.T) {
+	for answer, want := range map[string]string{
+		"":                                "",
+		"Done.":                           "Done.",
+		"# Done\n\nAll of it.":            "Done",
+		"It **works**\nwith `go test`.":   "It works with go test.",
+		"```\ngo test\n```\n\nIt passes.": "It passes.",
+		"- [one](https://lys.dev) &amp; <https://lys.dev>\n- two": "one & https://lys.dev",
+		"a \\* b":        "a * b",
+		"```\ncode\n```": "",
+	} {
+		if got := Opening(answer); got != want {
+			t.Errorf("%q opens with %q, want %q", answer, got, want)
+		}
+	}
+}
+
+func FuzzAnOpeningIsOneLine(f *testing.F) {
+	f.Add("# a\n\n- b &#10; c")
+	f.Fuzz(func(t *testing.T, answer string) {
+		if len(answer) > 1<<12 {
+			return
+		}
+		if got := Opening(answer); strings.ContainsAny(got, "\n\r") {
+			t.Errorf("%q opens with %q", answer, got)
+		}
+	})
 }

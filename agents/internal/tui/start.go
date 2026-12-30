@@ -134,7 +134,7 @@ func (c *Client) inside() int { return max(1, c.column()-2*side) }
 
 // View implements tea.Model.
 func (c *Client) View() tea.View {
-	v := tea.View{AltScreen: true}
+	v := tea.View{AltScreen: true, ReportFocus: true}
 	if c.size.Width == 0 {
 		return v
 	}

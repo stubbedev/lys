@@ -889,3 +889,26 @@ func FuzzProseIsNoWiderThanItMay(f *testing.F) {
 		}
 	})
 }
+
+func TestTheServiceKnowsWhatTheUserHasBeforeThem(t *testing.T) {
+	run(t, editing, 100, 40, func(h *harness) {
+		for _, step := range []struct {
+			msg  tea.Msg
+			want bool
+		}{{nil, true}, {tea.BlurMsg{}, false}, {tea.FocusMsg{}, true}} {
+			if step.msg != nil {
+				h.send(step.msg)
+			}
+			now, err := h.service.Activity(t.Context(), agentsapi.None{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := now.Sessions[talked].Attended; got != step.want {
+				t.Errorf("after %T it is attended: %v", step.msg, got)
+			}
+		}
+		if !h.c.View().ReportFocus {
+			t.Error("the terminal is not asked where the keyboard is")
+		}
+	})
+}

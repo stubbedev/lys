@@ -11,8 +11,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
 
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/lib/diff"
 )
 
@@ -219,11 +219,8 @@ func (p page) inline(n ast.Node) string {
 	return out.String()
 }
 
-// resolved is text with its escapes and references resolved. What a reference
-// stands for is as foreign as the text.
-func resolved(src []byte) string {
-	return plain(string(util.ResolveNumericReferences(util.ResolveEntityNames(util.UnescapePunctuations(src)))))
-}
+// resolved is text with its escapes and references resolved.
+func resolved(src []byte) string { return plain(string(desk.Resolved(src))) }
 
 // patch are the lines of a difference with their numbers. A long line goes on
 // under itself, so that nothing of it is hidden.

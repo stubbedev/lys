@@ -70,6 +70,7 @@ type Service interface {
 	agentsapi.Copies
 	agentsapi.Rewinds
 	agentsapi.Asks
+	agentsapi.Attention
 }
 
 // Host is the window the client is shown in.
@@ -138,6 +139,10 @@ type Client struct {
 	readings int
 	// trash is that the deleted sessions are shown rather than a session.
 	trash bool
+	// active is that the window has the keyboard, and unattend ends that the
+	// service knows the session is before the user.
+	active   bool
+	unattend context.CancelFunc
 }
 
 // New is a client that shows nothing until Start.
@@ -145,7 +150,7 @@ func New(cfg Config) *Client {
 	if cfg.Scale <= 0 {
 		panic(fmt.Sprintf("agents: a client at scale %v", cfg.Scale))
 	}
-	c := &Client{cfg: cfg, keymap: keySections, closeCard: func() {}}
+	c := &Client{cfg: cfg, keymap: keySections, closeCard: func() {}, unattend: func() {}}
 	c.cfg.Pictures.Own = c.picture
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
@@ -202,7 +207,29 @@ func (c *Client) failed(what string, err error, again func()) {
 func (c *Client) Start() {
 	c.focus(c.side.List)
 	c.page.show(c.open())
+	c.attend()
 	c.follow()
+}
+
+// Active is that the window has the keyboard, or no more.
+func (c *Client) Active(on bool) {
+	c.active = on
+	c.attend()
+}
+
+// attend has the service know the session that is before the user now.
+func (c *Client) attend() {
+	c.unattend()
+	id := c.open()
+	if !c.active || id == "" {
+		return
+	}
+	var ctx context.Context
+	ctx, c.unattend = context.WithCancel(c.ctx)
+	c.persist(ctx, func(func()) error {
+		_, err := c.cfg.Service.Attend(ctx, id)
+		return err
+	}, func(err error) bool { return !errors.Is(err, agentsapi.ErrNotFound) })
 }
 
 // open is the session that is shown, "" for none.
@@ -349,6 +376,7 @@ func (c *Client) Open(id agentsapi.SessionID) {
 	if id != c.open() {
 		c.remembered.Change(func(r *Remembered) { r.Session = id })
 		c.page.show(id)
+		c.attend()
 	}
 	c.side.mark()
 	c.page.refresh()

@@ -112,6 +112,11 @@ type (
 	AskClosed struct {
 		Ask AskID `json:"ask"`
 	}
+	// AttentionChanged is a session that came before the eyes of the user, or
+	// went from them (Attention). AllSessions alone tells of it.
+	AttentionChanged struct {
+		Attended bool `json:"attended"`
+	}
 	// JobChanged is a background job that began or ended.
 	JobChanged struct {
 		Job Job `json:"job"`
@@ -140,6 +145,7 @@ const (
 	eventApprovalAsked    = "approval-asked"
 	eventFormAsked        = "form-asked"
 	eventAskClosed        = "ask-closed"
+	eventAttentionChanged = "attention-changed"
 	eventJobChanged       = "job-changed"
 	eventWorkspaceChanged = "workspace-changed"
 )
@@ -193,6 +199,9 @@ func (FormAsked) EventKind() string { return eventFormAsked }
 func (AskClosed) EventKind() string { return eventAskClosed }
 
 // EventKind implements What.
+func (AttentionChanged) EventKind() string { return eventAttentionChanged }
+
+// EventKind implements What.
 func (JobChanged) EventKind() string { return eventJobChanged }
 
 // EventKind implements What.
@@ -222,7 +231,8 @@ var whatVariants = variants[What]{
 	eventMessagesDropped: decodeWhat[MessagesDropped],
 	eventToolOutput:      decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
 	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventAskClosed: decodeWhat[AskClosed],
-	eventJobChanged: decodeWhat[JobChanged], eventWorkspaceChanged: decodeWhat[WorkspaceChanged],
+	eventAttentionChanged: decodeWhat[AttentionChanged],
+	eventJobChanged:       decodeWhat[JobChanged], eventWorkspaceChanged: decodeWhat[WorkspaceChanged],
 }
 
 type eventJSON struct {

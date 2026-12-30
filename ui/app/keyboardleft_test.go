@@ -1,10 +1,13 @@
 package app
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestAWindowHearsTheKeyboardLeaveIt(t *testing.T) {
@@ -29,5 +32,35 @@ func TestAWindowHearsTheKeyboardLeaveIt(t *testing.T) {
 		if left != step.want {
 			t.Errorf("step %d: the keyboard left it %d times, want %d", i, left, step.want)
 		}
+	}
+}
+
+func TestAWindowHearsThatItIsActive(t *testing.T) {
+	s, windows := keyboardStage(t)
+	var told []string
+	for _, name := range []string{"Mail", "Letter"} {
+		windows[name].cfg.onActive = func(active bool) { told = append(told, fmt.Sprint(name, " ", active)) }
+	}
+	s.enter(windows["Mail"])
+	s.openMenu(t, widget.MenuItem{Label: "Open", OnClick: func() {}})
+	s.leave()
+	s.enter(windows["Mail"])
+	if want := []string{"Mail true"}; !slices.Equal(told, want) {
+		t.Errorf("with a menu open it heard %q, want %q", told, want)
+	}
+}
+
+func TestOneWindowIsActiveAtATime(t *testing.T) {
+	s, windows := keyboardStage(t)
+	var told []string
+	for _, name := range []string{"Mail", "Letter"} {
+		windows[name].cfg.onActive = func(active bool) { told = append(told, fmt.Sprint(name, " ", active)) }
+	}
+	s.enter(windows["Mail"])
+	s.enter(windows["Mail"])
+	s.enter(windows["Letter"])
+	s.leave()
+	if want := []string{"Mail true", "Mail false", "Letter true", "Letter false"}; !slices.Equal(told, want) {
+		t.Errorf("they heard %q, want %q", told, want)
 	}
 }

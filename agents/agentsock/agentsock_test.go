@@ -24,6 +24,11 @@ type service struct {
 	prompt func(context.Context, agentsapi.Prompt) (agentsapi.Accepted, error)
 	clear  func(context.Context, agentsapi.SessionID) ([]agentsapi.Waiting, error)
 	follow func(context.Context, agentsapi.Follow, func(agentsapi.Event) error) error
+	attend func(context.Context, agentsapi.SessionID) (agentsapi.None, error)
+}
+
+func (s service) Attend(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	return s.attend(ctx, id)
 }
 
 func (s service) Prompt(ctx context.Context, p agentsapi.Prompt) (agentsapi.Accepted, error) {
@@ -245,4 +250,28 @@ func FuzzRequest(f *testing.F) {
 		_ = client.Close()
 		<-done
 	})
+}
+
+func TestASessionIsAttendedUntilTheClientGoes(t *testing.T) {
+	began, ended := make(chan agentsapi.SessionID, 1), make(chan struct{})
+	c := NewClient(serve(t, service{attend: func(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+		began <- id
+		<-ctx.Done()
+		close(ended)
+		return agentsapi.None{}, ctx.Err()
+	}}))
+	ctx, stop := context.WithCancel(t.Context())
+	left := make(chan error, 1)
+	go func() {
+		_, err := c.Attend(ctx, "one")
+		left <- err
+	}()
+	if id := <-began; id != "one" {
+		t.Errorf("%q is attended", id)
+	}
+	stop()
+	<-ended
+	if err := <-left; !errors.Is(err, context.Canceled) {
+		t.Errorf("the client left with %v", err)
+	}
 }

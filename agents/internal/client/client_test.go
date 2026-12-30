@@ -456,3 +456,29 @@ func TestEveryKeyIsOnTheSheetOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestTheServiceKnowsWhatTheUserHasBeforeThem(t *testing.T) {
+	hs := newHarness(t, two, setup{memory: Remembered{Session: "s1"}})
+	attended := func(what string, want ...agentsapi.SessionID) {
+		t.Helper()
+		hs.until(what, func() bool {
+			now, err := hs.service.Activity(t.Context(), agentsapi.None{})
+			var got []agentsapi.SessionID
+			for id, doing := range now.Sessions {
+				if doing.Attended {
+					got = append(got, id)
+				}
+			}
+			return err == nil && slices.Equal(got, want)
+		})
+	}
+	attended("none before the window has the keyboard")
+	hs.Run(func() { hs.c.Active(true) })
+	attended("the session that shows", "s1")
+	hs.Run(func() { hs.c.Open("s2") })
+	attended("another one", "s2")
+	hs.Run(hs.c.openTrash)
+	attended("none among the deleted sessions")
+	hs.Run(func() { hs.c.Open("s2"); hs.c.Active(false) })
+	attended("none without the keyboard")
+}

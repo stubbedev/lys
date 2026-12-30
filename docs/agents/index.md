@@ -78,6 +78,7 @@ agents:
   small-effort: low
   max-output: 64000
   approvals: never
+  notifications: questions
 ```
 
 `effort` and `small-effort` are `default`, `none`, `minimal`, `low`, `medium`, `high`,
@@ -96,6 +97,9 @@ The setting holds for sessions of the window, the terminal, the launcher, the ba
 for the agents they start. Sessions that exist keep what they have. Hooks run with
 `never` too and can refuse a call, and whether a project is [trusted](#trust-a-project)
 stays a question of its own.
+
+`notifications` is `always`, `questions` for sessions that wait for you alone, or `never`:
+see [When you are elsewhere](/agents/window#when-you-are-elsewhere).
 
 ## Trust a project
 

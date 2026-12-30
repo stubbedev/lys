@@ -18,6 +18,7 @@ var everyWhat = []What{
 	Following{},
 	SessionChanged{Session: Session{ID: "s", Title: "A title", Approvals: ApproveByRules, Todos: []Todo{{Text: "one", Status: TodoPending}}}},
 	SessionDeleted{},
+	AttentionChanged{Attended: true},
 	TurnChanged{Turn: Turn{Run: "r", Phase: PhaseRetrying, Retry: &Retry{Attempt: 1, Most: 3, Reason: "overloaded"}}},
 	TurnEnded{Outcome: Outcome{Run: "r", Error: Errorf(CodeModel, "no")}},
 	MessageAdded{Message: Message{ID: 1, Kind: KindPeer, Parts: Parts{Said{By: Peer{Session: "s", Title: "S", Nth: 1}, Text: "hi"}}}},

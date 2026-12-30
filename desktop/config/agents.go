@@ -27,6 +27,9 @@ type AgentsConfig struct {
 	MaxOutput uint32 `cfg:"max-output"`
 	// When a new session asks before it acts.
 	Approvals AgentApprovals `cfg:"approvals"`
+	// When you are told of a session that is not on screen in the window or the
+	// terminal you type in.
+	Notifications AgentNotifications `cfg:"notifications"`
 	// Who searches the web for the agents.
 	Search AgentSearchConfig `cfg:"search"`
 }
@@ -35,7 +38,7 @@ type AgentsConfig struct {
 func DefaultsAgents() AgentsConfig {
 	return AgentsConfig{
 		Effort: AgentEffortDefault, SmallEffort: AgentEffortDefault,
-		Approvals: AgentApprovalsRules, Search: AgentSearchConfig{Provider: AgentSearchOff},
+		Approvals: AgentApprovalsRules, Notifications: AgentNotificationsAlways, Search: AgentSearchConfig{Provider: AgentSearchOff},
 	}
 }
 
@@ -88,6 +91,25 @@ const (
 
 func (AgentApprovals) variants() []string {
 	return names(AgentApprovalsRules, AgentApprovalsEdits, AgentApprovalsNever)
+}
+
+// AgentNotifications is part of the agents section's configuration.
+//
+// When the agents notify you.
+type AgentNotifications string
+
+// AgentNotifications values.
+const (
+	// When a session is done, failed or waits for you (default).
+	AgentNotificationsAlways AgentNotifications = "always"
+	// Only when a session waits for you.
+	AgentNotificationsQuestions AgentNotifications = "questions"
+	// Never.
+	AgentNotificationsNever AgentNotifications = "never"
+)
+
+func (AgentNotifications) variants() []string {
+	return names(AgentNotificationsAlways, AgentNotificationsQuestions, AgentNotificationsNever)
 }
 
 // AgentSearchConfig is part of the agents section's configuration.

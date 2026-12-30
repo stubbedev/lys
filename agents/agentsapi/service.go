@@ -564,6 +564,14 @@ type Asks interface {
 	AnswerForm(ctx context.Context, req AnswerForm) (None, error)
 }
 
+// Attention is what the user has before them, which nobody has to tell them of
+// elsewhere.
+type Attention interface {
+	// Attend tells that a client shows the session where the user is: in the
+	// window that has the keyboard. It lasts until ctx ends, and returns why.
+	Attend(ctx context.Context, id SessionID) (None, error)
+}
+
 // Events tells what happens.
 type Events interface {
 	// Follow hands deliver each event of the topic after the cursor, in
@@ -581,5 +589,6 @@ type Service interface {
 	Commands
 	Rewinds
 	Asks
+	Attention
 	Events
 }

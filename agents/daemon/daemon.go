@@ -16,9 +16,11 @@ import (
 
 	"github.com/stubbedev/lys/accounts/credential"
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/agentsapp"
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
+	"github.com/stubbedev/lys/agents/internal/announce"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/signin"
@@ -43,6 +45,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/authcode"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/posixsh"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/usersock"
@@ -94,8 +97,9 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		return fmt.Errorf("read the configuration of lys: %w", err)
 	}
 	defer settings.Close()
-	keys := &keys{ctx: ctx}
-	defer func() { err = errors.Join(err, keys.close()) }()
+	bus := &bus{ctx: ctx}
+	defer func() { err = errors.Join(err, bus.close()) }()
+	keys := keys{bus}
 	home, ok := env.Home()
 	if !ok {
 		return errors.New("find the home folder: HOME is not set")
@@ -112,7 +116,7 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 				Approvals: agentsapi.Approvals(c.Approvals), Effort: agentsapi.EffortOf(c.Effort), Small: agentsapi.EffortOf(c.SmallEffort), MaxOutput: int(c.MaxOutput),
 			}
 		},
-		Kit: Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{keys}),
+		Kit: Kits(env, stored, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, keys.read, keyring{bus}),
 		Judge: approval.NewJudge(approval.Deps{
 			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),
@@ -133,8 +137,41 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		return err
 	}
 	defer func() { err = errors.Join(err, service.Close()) }()
+	telling, stop := context.WithCancel(ctx)
+	var tells sync.WaitGroup
+	defer tells.Wait()
+	defer stop()
+	tells.Go(func() {
+		if err := announce.Run(telling, announce.Config{
+			Sessions: service, Ask: desktop{bus}, Open: desktop{bus}.open, Home: home, Now: time.Now,
+			Tells:  func() config.AgentNotifications { return settings.Config().Agents.Notifications },
+			Failed: func(err error) { logf("agents: notify: %v", err) },
+		}); telling.Err() == nil {
+			logf("agents: notifications: %v", err)
+		}
+	})
 	agentsock.NewServer(service, logf).Serve(ctx, ln)
 	return nil
+}
+
+// desktop is where the user is told of a session, and where they look at it.
+type desktop struct{ bus *bus }
+
+// AskWhile implements announce.Asker.
+func (d desktop) AskWhile(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
+	conn, err := d.bus.connect()
+	if err != nil {
+		return desktopnotify.Answer{}, err
+	}
+	return desktopnotify.NewSender(conn).AskWhile(ctx, q)
+}
+
+func (d desktop) open(ctx context.Context, id agentsapi.SessionID, token string) error {
+	conn, err := d.bus.connect()
+	if err != nil {
+		return err
+	}
+	return agentsapp.Open(ctx, dbusx.NewRemote(conn, agentsapp.Address), id, token)
 }
 
 func listen(env xdg.Env, logf Logf) (*usersock.Listener, error) {
@@ -167,17 +204,20 @@ func instructions(env xdg.Env, notes memory.Store) func(ctx context.Context, in 
 	}
 }
 
-// keys reads the API keys from the Secret Service. It connects when the first
-// one is asked for, as a local model needs none.
-type keys struct {
+// bus is the session bus. It is connected to when something first needs it, as
+// the sessions do not.
+type bus struct {
 	ctx context.Context
 
 	mu   sync.Mutex
 	conn *dbus.Conn
 }
 
-func (k *keys) lookup(ctx context.Context, provider string) (string, error) {
-	conn, err := k.connect()
+// keys reads the API keys from the Secret Service.
+type keys struct{ bus *bus }
+
+func (k keys) lookup(ctx context.Context, provider string) (string, error) {
+	conn, err := k.bus.connect()
 	if err != nil {
 		return "", err
 	}
@@ -185,8 +225,8 @@ func (k *keys) lookup(ctx context.Context, provider string) (string, error) {
 }
 
 // read is the secret with attrs.
-func (k *keys) read(ctx context.Context, attrs map[string]string) (string, error) {
-	conn, err := k.connect()
+func (k keys) read(ctx context.Context, attrs map[string]string) (string, error) {
+	conn, err := k.bus.connect()
 	if err != nil {
 		return "", err
 	}
@@ -196,10 +236,10 @@ func (k *keys) read(ctx context.Context, attrs map[string]string) (string, error
 }
 
 // keyring is the Secret Service as a keyring.
-type keyring struct{ keys *keys }
+type keyring struct{ bus *bus }
 
 func (k keyring) Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error) {
-	conn, err := k.keys.connect()
+	conn, err := k.bus.connect()
 	if err != nil {
 		return nil, false, err
 	}
@@ -207,7 +247,7 @@ func (k keyring) Lookup(ctx context.Context, attrs map[string]string) (value []b
 }
 
 func (k keyring) Store(ctx context.Context, label string, attrs map[string]string, value []byte) error {
-	conn, err := k.keys.connect()
+	conn, err := k.bus.connect()
 	if err != nil {
 		return err
 	}
@@ -215,32 +255,32 @@ func (k keyring) Store(ctx context.Context, label string, attrs map[string]strin
 }
 
 func (k keyring) Delete(ctx context.Context, attrs map[string]string) error {
-	conn, err := k.keys.connect()
+	conn, err := k.bus.connect()
 	if err != nil {
 		return err
 	}
 	return client.NewKeychain(conn).Delete(ctx, attrs)
 }
 
-func (k *keys) connect() (*dbus.Conn, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.conn != nil && k.conn.Connected() {
-		return k.conn, nil
+func (b *bus) connect() (*dbus.Conn, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn != nil && b.conn.Connected() {
+		return b.conn, nil
 	}
-	conn, err := dbusx.DialSession(k.ctx, busTimeout)
+	conn, err := dbusx.DialSession(b.ctx, busTimeout)
 	if err != nil {
-		return nil, fmt.Errorf("reach the Secret Service: %w", err)
+		return nil, fmt.Errorf("connect to the session bus: %w", err)
 	}
-	k.conn = conn
+	b.conn = conn
 	return conn, nil
 }
 
-func (k *keys) close() error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.conn == nil {
+func (b *bus) close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn == nil {
 		return nil
 	}
-	return k.conn.Close()
+	return b.conn.Close()
 }

@@ -125,6 +125,7 @@ func agentsPage(*config.Config) pageSpec {
 			{
 				title: "settings-section-agents-ask", rows: []rowSpec{
 					field("agents.approvals", warned(string(config.AgentApprovalsNever), "settings-agents-never-ask")),
+					field("agents.notifications"),
 				},
 			},
 			{

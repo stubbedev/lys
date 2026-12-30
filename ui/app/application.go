@@ -538,6 +538,9 @@ type WindowConfig struct {
 	// OnKeyboardLeft runs on the loop goroutine when the keyboard goes from
 	// the window to another surface or to none.
 	OnKeyboardLeft func()
+	// OnActive runs on the loop goroutine when the window gets the keyboard,
+	// itself or through a popover over it, and when it has it no more.
+	OnActive func(active bool)
 	// OnKey receives every key press routed to this window, after
 	// widget routing, for app-level keybindings.
 	OnKey func(r *widget.Router, keycode uint32, mods wlsession.Mods)
@@ -704,6 +707,7 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		onClosed:    cfg.OnClosed,
 
 		onKeyboardLeft: cfg.OnKeyboardLeft,
+		onActive:       cfg.OnActive,
 	}, w.kind)
 	if err != nil {
 		return nil, err
@@ -1594,6 +1598,15 @@ func (a *Application) keyboardFocusMoved() {
 			w.oweSpare()
 		case surface == left && w.cfg.onKeyboardLeft != nil:
 			w.cfg.onKeyboardLeft()
+		}
+	}
+	active := a.activeWindow()
+	for _, w := range slices.Clone(a.windows) {
+		if is := w == active; is != w.toldActive {
+			w.toldActive = is
+			if w.cfg.onActive != nil {
+				w.cfg.onActive(is)
+			}
 		}
 	}
 }

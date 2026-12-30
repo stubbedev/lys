@@ -73,6 +73,8 @@ type hostWindow struct {
 	// accessible is the surface as assistive technologies read it, nil until one
 	// does.
 	accessible *windowFrame
+	// toldActive is that the window has the keyboard.
+	toldActive bool
 	// styleRoot is the tree the window styles — the widget marked as
 	// its style root — for the per-window media viewport.
 	styleRoot widget.Widget
@@ -262,6 +264,9 @@ type windowHooks struct {
 	onClosed    func()
 	// onKeyboardLeft is WindowConfig.OnKeyboardLeft.
 	onKeyboardLeft func()
+	// onActive is WindowConfig.OnActive, and hostWindow.toldActive what it was
+	// told last.
+	onActive func(active bool)
 }
 
 // opaqueFor reports whether a window may promise an opaque surface:

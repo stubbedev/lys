@@ -80,6 +80,18 @@ project. **Ask Again** takes it back.
 A server may have you sign in on a page. The button names its host, and it opens only when
 you press it.
 
+## When you are elsewhere
+
+A notification tells you when a session is done, failed or waits for you, unless you have
+it before you in a window or terminal with the keyboard. **Open** shows it. A question
+whether something may run is answered in the notification when all of it stands there,
+with its folder; a longer one, a form and a change of a file are answered in the session.
+Each session has one notification, which goes when you look at the session or answer
+elsewhere. Do Not Disturb and Focus hold for them as for those of any app.
+
+**Notifications** on the **Agents** page of Settings limits them to questions or turns them
+off. What `lys-agent run` begins on its own tells you nothing: its command does when it ends.
+
 ## Go back
 
 Point at a message to copy it, or to go back to before it. **Alt+Left** lists what you

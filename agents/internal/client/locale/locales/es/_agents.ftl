@@ -4,6 +4,7 @@ agents-untitled = Sesión nueva
 agents-works = Trabajando
 agents-waits = Le espera
 agents-failed = Falló
+agents-finished = Terminado
 agents-new = Sesión nueva
 agents-new-in = Sesión nueva en { $project }
 agents-open-project = Abrir un proyecto…

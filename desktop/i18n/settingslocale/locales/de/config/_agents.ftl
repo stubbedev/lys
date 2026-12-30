@@ -31,6 +31,13 @@ enum-agent-approvals-rules = Erst fragen
 enum-agent-approvals-edits = Frei bearbeiten
 enum-agent-approvals-never = Nie fragen
 
+settings-agents-notifications = Mitteilungen
+    .description = Zu Sitzungen, die nicht dort zu sehen sind, wo Sie gerade tippen
+
+enum-agent-notifications-always = Immer
+enum-agent-notifications-questions = Wenn eine Frage wartet
+enum-agent-notifications-never = Nie
+
 settings-agents-search-provider = Suchanbieter
     .description = Brave Search und Tavily brauchen einen API-Schlüssel, SearXNG ist Ihr eigenes
 

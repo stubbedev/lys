@@ -18,12 +18,16 @@ const (
 	StateFailed
 )
 
-// Doing is what goes on in a session: whether a turn runs, and what waits for
-// the user.
+// Doing is what goes on in a session: whether a turn runs, what waits for the
+// user, and whether they have it before them.
 type Doing struct {
-	Works bool    `json:"works,omitempty"`
-	Asks  []AskID `json:"asks,omitempty"`
+	Works    bool    `json:"works,omitempty"`
+	Asks     []AskID `json:"asks,omitempty"`
+	Attended bool    `json:"attended,omitempty"`
 }
+
+// Nothing reports that nothing goes on.
+func (d Doing) Nothing() bool { return !d.Works && len(d.Asks) == 0 && !d.Attended }
 
 // Activity is what goes on in the sessions at a cursor of AllSessions. It has
 // none in which nothing does.
@@ -63,10 +67,12 @@ func (a *Activity) Apply(e Event) {
 		doing.Asks = with(doing.Asks, w.Form.ID)
 	case AskClosed:
 		doing.Asks = slices.DeleteFunc(slices.Clone(doing.Asks), func(id AskID) bool { return id == w.Ask })
+	case AttentionChanged:
+		doing.Attended = w.Attended
 	default:
 		return
 	}
-	if !doing.Works && len(doing.Asks) == 0 {
+	if doing.Nothing() {
 		delete(a.Sessions, e.Session)
 		return
 	}

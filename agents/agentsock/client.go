@@ -282,6 +282,11 @@ func (c *Client) AnswerApproval(ctx context.Context, req agentsapi.AnswerApprova
 	return ask(ctx, c, answerApproval, req)
 }
 
+// Attend implements agentsapi.Service.
+func (c *Client) Attend(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	return ask(ctx, c, attend, id)
+}
+
 // AnswerForm implements agentsapi.Service.
 func (c *Client) AnswerForm(ctx context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
 	return ask(ctx, c, answerForm, req)

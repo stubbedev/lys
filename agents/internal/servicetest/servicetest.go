@@ -531,6 +531,20 @@ func (s *Service) AnswerApproval(_ context.Context, req agentsapi.AnswerApproval
 	return agentsapi.None{}, refused
 }
 
+// Attend implements agentsapi.Service.
+func (s *Service) Attend(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	s.attention(id, true)
+	defer s.attention(id, false)
+	<-ctx.Done()
+	return agentsapi.None{}, ctx.Err()
+}
+
+func (s *Service) attention(id agentsapi.SessionID, on bool) {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	s.Doing.Apply(s.publish(agentsapi.AllSessions, id, agentsapi.AttentionChanged{Attended: on}))
+}
+
 func (s *Service) AnswerForm(_ context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
 	s.Mu.Lock()
 	s.Replied = append(s.Replied, req)
