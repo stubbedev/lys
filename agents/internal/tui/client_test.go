@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -634,7 +635,7 @@ func TestTheFileOfAPastedPathGoesAlong(t *testing.T) {
 		text  string
 		files int
 	}{
-		drawn: {"", 1}, "'" + drawn + "'": {"", 1}, strings.ReplaceAll(drawn, " ", `\ `): {"", 1}, "file://" + strings.ReplaceAll(drawn, " ", "%20"): {"", 1},
+		drawn: {"", 1}, "'" + drawn + "'": {"", 1}, strings.ReplaceAll(drawn, " ", `\ `): {"", 1}, urischeme.File + strings.ReplaceAll(drawn, " ", "%20"): {"", 1},
 		filepath.Join(dir, "none"): {filepath.Join(dir, "none"), 0}, "/ is the root": {"/ is the root", 0}, dir: {dir + " ", 0},
 	} {
 		run(t, said, 100, 44, func(h *harness) {

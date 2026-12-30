@@ -92,7 +92,7 @@ func TestAnswersAndErrorsCrossTheSocket(t *testing.T) {
 }
 
 func TestAllThatMayWaitCrossesTheSocketAtOnce(t *testing.T) {
-	full := agentsapi.Waiting{Files: []agentsapi.File{{Name: "a.txt", MIME: "text/plain", Data: make([]byte, agentsapi.MaxWaiting/4*3-3<<10)}}}
+	full := agentsapi.Waiting{Files: []agentsapi.File{{Name: "a.txt", MIME: mediatype.Text, Data: make([]byte, agentsapi.MaxWaiting/4*3-3<<10)}}}
 	size, err := full.Size()
 	if err != nil {
 		t.Fatal(err)
