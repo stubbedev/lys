@@ -557,87 +557,89 @@ func (l *RichLabel) reflow(w int) {
 	l.fitW = w
 }
 
-// wrapSpans breaks the spans into rows of at most w pixels: greedy
-// over the text's line-break opportunities (UAX #14, as a plain label
-// breaks), the spaces after a word riding with it and dropped at a
-// break. A word wider than a row breaks between grapheme clusters, as
-// Pango's word wrap falls back to, so nothing runs past the label.
-// A line break in the text (richtext.LineBreak) ends its row, and starts an
-// empty one at the text's end.
-// starts are the rows' first rune offsets in the text.
+// wrapSpans breaks the spans into rows of at most w pixels, as text.Wrapper
+// breaks a line: a word in several styles is one word. A line break in the
+// text (richtext.LineBreak) ends its row, and starts an empty one at the
+// text's end. starts are the rows' first rune offsets in the text.
 func (l *RichLabel) wrapSpans(w int) (rows [][]MarkupRun, starts []int) {
-	lineW := 0.0
-	pos := 0
-	broken := false
-	var row []MarkupRun
-	flush := func() {
-		rows = append(rows, trimRowEnd(row))
-		row, lineW = nil, 0
+	if l.runes == 0 {
+		return [][]MarkupRun{l.runs}, []int{0}
 	}
-	add := func(s string, st TextStyle, adv float64) {
-		if len(row) == 0 {
-			starts = append(starts, pos)
+	line := []rune(l.text)
+	room := l.spanRoom(len(line), float64(w))
+	var wrap text.Wrapper
+	starts = append(starts, 0)
+	for from := 0; from < len(line); {
+		to, next := len(line), len(line)
+		if i := slices.Index(line[from:], richtext.LineBreak); i >= 0 {
+			to, next = from+i, from+i+1
 		}
-		pos += utf8.RuneCountInString(s)
-		broken = strings.HasSuffix(s, string(richtext.LineBreak))
-		if n := len(row); n > 0 && row[n-1].Style == st {
-			row[n-1].Text += s
-		} else {
-			row = append(row, MarkupRun{Text: s, Style: st})
+		first := len(starts)
+		starts = wrap.AppendBreaks(starts, line[from:to], func(a, b int) bool { return room.fits(from+a, from+b) })
+		for i := first; i < len(starts); i++ {
+			starts[i] += from
 		}
-		lineW += adv
-		if broken {
-			flush()
+		if next > to {
+			starts = append(starts, next)
 		}
+		from = next
 	}
+	rows = make([][]MarkupRun, len(starts))
+	row, from := 0, 0
 	for _, span := range l.runs {
-		face, px := l.faceFor(span.Style), l.runPx(span.Style)
-		extra := chipExtra(span.Style)
-		room := float64(w) - extra
-		advance := func(s string) float64 { return face.Shape(s, px).Advance() }
-		for _, seg := range text.LineSegments(span.Text) {
-			word := strings.TrimRight(seg, rowEndRunes)
-			wordW := advance(word)
-			if lineW+wordW > room && len(row) > 0 {
-				flush()
+		to := from + utf8.RuneCountInString(span.Text)
+		for from < to {
+			for row+1 < len(starts) && starts[row+1] <= from {
+				row++
 			}
-			if wordW <= room {
-				add(seg, span.Style, advance(strings.TrimSuffix(seg, string(richtext.LineBreak)))+extra)
-				continue
+			end := to
+			if row+1 < len(starts) {
+				end = min(to, starts[row+1])
 			}
-			// One segmentation and one shaping of the word give every
-			// cluster's boundary and x, so the word splits into a piece
-			// per row in a single pass.
-			rs := []rune(seg)
-			sh := face.Shape(seg, px)
-			starts := text.ClusterStarts(rs)
-			from := 0
-			width := func(a, b int) float64 { return math.Abs(sh.CaretX(b) - sh.CaretX(a)) }
-			for k := 1; k < len(starts); {
-				i, j := starts[k-1], starts[k]
-				if lineW+width(from, j) > room && (len(row) > 0 || i > from) {
-					if i > from {
-						add(string(rs[from:i]), span.Style, width(from, i)+extra)
-					}
-					flush()
-					from = i
-					continue
-				}
-				k++
-			}
-			add(string(rs[from:]), span.Style, width(from, len(rs))+extra)
+			rows[row] = append(rows[row], MarkupRun{Text: string(line[from:end]), Style: span.Style})
+			from = end
 		}
 	}
-	switch {
-	case len(row) > 0:
-		rows = append(rows, trimRowEnd(row))
-	case broken:
-		rows, starts = append(rows, nil), append(starts, pos)
-	}
-	if rows == nil {
-		rows, starts = [][]MarkupRun{l.runs}, []int{0}
+	for i := range rows {
+		rows[i] = trimRowEnd(rows[i])
 	}
 	return rows, starts
+}
+
+// spanRoom tells what fits a row of a text in several styles.
+type spanRoom struct {
+	// ends are what the runes before each index take.
+	ends  render.Advances
+	chips []chipSpan
+	width float64
+}
+
+// chipSpan is what a chip adds to every row that holds some of its runes.
+type chipSpan struct {
+	start, end int
+	extra      float64
+}
+
+func (l *RichLabel) spanRoom(runes int, width float64) spanRoom {
+	r := spanRoom{ends: make(render.Advances, 1, runes+1), width: width}
+	for _, span := range l.runs {
+		start, n := len(r.ends)-1, utf8.RuneCountInString(span.Text)
+		r.ends = l.faceFor(span.Style).Shape(span.Text, l.runPx(span.Style)).AppendAdvances(r.ends, n)
+		if extra := chipExtra(span.Style); extra > 0 {
+			r.chips = append(r.chips, chipSpan{start, start + n, extra})
+		}
+	}
+	return r
+}
+
+func (r spanRoom) fits(a, b int) bool {
+	wide := r.ends.Between(a, b)
+	for _, c := range r.chips {
+		if a < c.end && c.start < b {
+			wide += c.extra
+		}
+	}
+	return wide <= r.width
 }
 
 // rowEndRunes are the runes a break swallows.

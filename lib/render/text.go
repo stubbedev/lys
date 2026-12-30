@@ -1142,22 +1142,32 @@ func runeOffset(s string, i int) int {
 	return off
 }
 
-// logicalEnds is, for each i in 0..n, the advance of the glyphs whose
-// clusters start at a rune before i, in the line's logical order: the
-// width of runes [a, b) of the line is ends[b] - ends[a] whatever the
-// direction of their runs.
-func (s *ShapedText) logicalEnds(n int) []fixed.Int26_6 {
-	ends := make([]fixed.Int26_6, n+1)
+// Advances are, for each i in 0..n, the advance of the glyphs whose
+// clusters start at a rune before i, in the line's logical order.
+type Advances []fixed.Int26_6
+
+// Between is the width of the runes [a, b), whatever the direction of
+// their runs.
+func (e Advances) Between(a, b int) float64 { return f64(e[b] - e[a]) }
+
+// AppendAdvances appends to before, the advances of what comes before the
+// line or none, those of its first n runes.
+func (s *ShapedText) AppendAdvances(before Advances, n int) Advances {
+	if len(before) == 0 {
+		before = make(Advances, 1, n+1)
+	}
+	from := len(before)
+	ends := append(before, make(Advances, n)...)
 	for i := range s.runs {
 		r := &s.runs[i]
 		for j := range r.out.Glyphs {
 			g := &r.out.Glyphs[j]
 			if ti := r.start + g.TextIndex(); ti < n {
-				ends[ti+1] += g.Advance
+				ends[from+ti] += g.Advance
 			}
 		}
 	}
-	for i := 1; i <= n; i++ {
+	for i := from; i < len(ends); i++ {
 		ends[i] += ends[i-1]
 	}
 	return ends
@@ -1641,33 +1651,30 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 	if len(runes) == 0 {
 		return []string{""}
 	}
-	f := &rowFill{runes: runes, ends: s.Shape(line, px).logicalEnds(len(runes)), o: o, first: first, width: width}
-	if f.fits(skipRowSpaces(runes, 0, o), len(runes)) {
+	lead := skipSpaces(runes, o)
+	f := &rowRoom{runes: runes, ends: s.Shape(line, px).AppendAdvances(nil, len(runes)), spaces: o.Spaces, lead: lead, first: first, width: width}
+	if f.fits(lead, len(runes)) {
 		return []string{unwrapped(line, o)}
 	}
-	if o.Break == WrapWordBreakAll || o.Anywhere {
-		return f.graphemes()
+	if o.graphemes() {
+		fill := text.RowFill{}
+		for end := 0; end < len(runes); {
+			end = text.NextCluster(runes, end)
+			if o.Spaces == SpacesBreak || end == len(runes) || runes[end] != ' ' {
+				fill.Step(runes, end, f.fits)
+			}
+		}
+		return rowTexts(runes, 0, fill.Breaks, o)
 	}
 	var seg segmenter.Segmenter
 	if err := seg.InitWithString(line); err != nil {
 		return []string{line} // invalid UTF-8: one overflowing line, never a failure
 	}
-	start, cur := skipRowSpaces(runes, 0, o), 0
-	step := func(end int) {
-		if cur > start && !f.fits(start, end) {
-			f.emit(start, cur)
-			start = skipRowSpaces(runes, cur, o)
-		}
-		if o.BreakWords {
-			start = f.splitWord(start, end)
-		}
-		cur = end
-	}
+	fill := text.RowFill{Start: lead, SplitWords: o.BreakWords}
 	for it := seg.LineIterator(); it.Next(); {
 		l := it.Line()
 		end := l.Offset + len(l.Text)
 		if o.Break == WrapWordKeepAll && end < len(runes) && !keepAllOK(runes, end) {
-			cur = end
 			continue
 		}
 		if o.Spaces == SpacesBreak {
@@ -1676,18 +1683,12 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 				word--
 			}
 			for sp := word + 1; sp < end; sp++ {
-				step(sp)
+				fill.Step(runes, sp, f.fits)
 			}
 		}
-		step(end)
+		fill.Step(runes, end, f.fits)
 	}
-	if cur > start {
-		f.emit(start, cur)
-	}
-	if len(f.lines) == 0 {
-		return []string{""} // whitespace only: an empty row, not a disappearance
-	}
-	return f.lines
+	return rowTexts(runes, lead, fill.Breaks, o)
 }
 
 // unwrapped is the one row wrapSoft fills from line when nothing
@@ -1696,7 +1697,7 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 // invalid UTF-8 as it is, and both drop the trailing spaces unless
 // spaces are preserved.
 func unwrapped(line string, o WrapOptions) string {
-	graphemes, valid := o.Break == WrapWordBreakAll || o.Anywhere, utf8.ValidString(line)
+	graphemes, valid := o.graphemes(), utf8.ValidString(line)
 	switch {
 	case !valid && graphemes:
 		runes := []rune(line)

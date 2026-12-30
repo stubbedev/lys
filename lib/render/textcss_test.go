@@ -7,6 +7,7 @@ package render
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,6 +91,12 @@ func TestWrapOptions(t *testing.T) {
 			if f.Shape(r, 12).Advance() > 40.5 {
 				t.Errorf("row %q overflows", r)
 			}
+		}
+	})
+	t.Run("keep-all keeps a run of ideographs whole", func(t *testing.T) {
+		rows := WrapTextOpts(f, "日本語 日本語", f.ShapeRune('日', 12).Advance()*2, 12, WrapOptions{Break: WrapWordKeepAll})
+		if want := []string{"日本語", "日本語"}; !slices.Equal(rows, want) {
+			t.Errorf("rows = %q, want %q", rows, want)
 		}
 	})
 	t.Run("keep-all keeps the words whole", func(t *testing.T) {

@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,5 +72,32 @@ func TestRichLabelLastLineStartsWhereItShould(t *testing.T) {
 	}
 	if !strings.HasPrefix(merged.String(), "three four five") {
 		t.Errorf("the last line carries on from %q, want three four five", merged.String())
+	}
+}
+
+// A word in two styles is one word: a break stood before the second style.
+func TestRichLabelKeepsAWordOfTwoStylesWhole(t *testing.T) {
+	face := TextFace{Font: goldenFace(t), Px: 14}
+	for name, tc := range map[string]struct {
+		markup, fits string
+		rows         []string
+	}{
+		"a style inside a word":   {"one un<b>believ</b>able two", "one unbelieva", []string{"one", "unbelievable", "two"}},
+		"a mark after a style":    {"one <b>three</b>, two", "one three", []string{"one", "three,", "two"}},
+		"a space inside a style":  {"one<b> two</b>", "one t", []string{"one", "two"}},
+		"a word wider than a row": {"mmm<b>mmm</b>mm", "mmmm", []string{"mmmm", "mmmm"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := NewRichLabel(face, tc.markup, 0)
+			l.SetWrap(true)
+			rows, _ := l.wrapSpans(int(math.Ceil(face.Font.Shape(tc.fits, face.Px).Advance())))
+			got := make([]string, len(rows))
+			for i, row := range rows {
+				got[i], _ = spansText(row)
+			}
+			if !slices.Equal(got, tc.rows) {
+				t.Errorf("the rows are %q, want %q", got, tc.rows)
+			}
+		})
 	}
 }

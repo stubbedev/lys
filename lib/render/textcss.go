@@ -6,7 +6,6 @@ import (
 
 	"golang.org/x/image/math/fixed"
 
-	"github.com/stubbedev/lys/lib/text"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/shaping"
 )
@@ -223,97 +222,55 @@ func rowText(runes []rune, a, b int, o WrapOptions) string {
 	return row
 }
 
-// skipRowSpaces steps past the spaces a collapsed break leaves at the
-// head of the continuation row.
-func skipRowSpaces(runes []rune, from int, o WrapOptions) int {
-	if o.Spaces.preserved() {
-		return from
+// rowTexts closes the rows of runes: the first begins at lead, and each
+// of the others at a break.
+func rowTexts(runes []rune, lead int, breaks []int, o WrapOptions) []string {
+	rows := make([]string, 0, len(breaks)+1)
+	for _, at := range breaks {
+		rows = append(rows, rowText(runes, lead, at, o))
+		lead = at
 	}
-	for from < len(runes) && runes[from] == ' ' {
-		from++
-	}
-	return from
+	return append(rows, rowText(runes, lead, len(runes), o))
 }
 
-// rowFill is the greedy row filler over one hard line: the rows it
-// closed so far and the widths they fill, the first row narrower by
-// the text indent.
-type rowFill struct {
-	runes []rune
-	// ends is the line's logicalEnds: what runes before each index take.
-	ends         []fixed.Int26_6
-	o            WrapOptions
+// skipSpaces is where a line's text begins past the spaces that collapse
+// away at its head.
+func skipSpaces(runes []rune, o WrapOptions) int {
+	at := 0
+	for !o.Spaces.preserved() && at < len(runes) && runes[at] == ' ' {
+		at++
+	}
+	return at
+}
+
+// graphemes reports whether a row may end at every grapheme cluster:
+// word-break break-all and line-break anywhere.
+func (o WrapOptions) graphemes() bool { return o.Break == WrapWordBreakAll || o.Anywhere }
+
+// rowRoom tells what fits the rows of one hard line, the first, which
+// begins at lead, narrower by the text indent.
+type rowRoom struct {
+	runes        []rune
+	ends         Advances
+	spaces       SpacesMode
+	lead         int
 	first, width float64
-	lines        []string
 }
 
-// rowWidth is the width the row being filled may take.
-func (f *rowFill) rowWidth() float64 {
-	if len(f.lines) == 0 {
-		return f.first
-	}
-	return f.width
-}
-
-// fits reports whether runes[a:b] fit the row being filled. Trailing
+// fits reports whether runes[a:b] fit the row that begins at a. Trailing
 // spaces hang (or collapse away) and never push a row over, except
 // under break-spaces, where they take their advance.
-func (f *rowFill) fits(a, b int) bool {
-	if f.o.Spaces != SpacesBreak {
+func (f *rowRoom) fits(a, b int) bool {
+	if f.spaces != SpacesBreak {
 		for b > a && f.runes[b-1] == ' ' {
 			b--
 		}
 	}
-	return f64(f.ends[b]-f.ends[a]) <= f.rowWidth()
-}
-
-// emit closes the row runes[a:b].
-func (f *rowFill) emit(a, b int) { f.lines = append(f.lines, rowText(f.runes, a, b, f.o)) }
-
-// splitWord breaks the overflowing run runes[start:end) between
-// grapheme clusters, each row taking as many clusters as fit and at
-// least one, and returns where the remainder that fits begins.
-func (f *rowFill) splitWord(start, end int) int {
-	for !f.fits(start, end) {
-		k := text.NextCluster(f.runes, start)
-		for k < end {
-			j := text.NextCluster(f.runes, k)
-			if !f.fits(start, j) {
-				break
-			}
-			k = j
-		}
-		if k >= end {
-			return start
-		}
-		f.emit(start, k)
-		start = k
+	width := f.width
+	if a <= f.lead {
+		width = f.first
 	}
-	return start
-}
-
-// graphemes fills the rows breaking at every grapheme cluster
-// boundary: word-break break-all and line-break anywhere.
-func (f *rowFill) graphemes() []string {
-	runes := f.runes
-	start, end := 0, 0
-	for i := 0; i < len(runes); {
-		j := text.NextCluster(runes, i)
-		if end > start && !f.fits(start, j) {
-			f.emit(start, end)
-			start = skipRowSpaces(runes, end, f.o)
-			if start >= len(runes) {
-				return f.lines
-			}
-			i, end = start, start
-			continue
-		}
-		i, end = j, j
-	}
-	if end > start || len(f.lines) == 0 {
-		f.emit(start, end)
-	}
-	return f.lines
+	return f.ends.Between(a, b) <= width
 }
 
 // keepAllOK reports whether the UAX #14 opportunity at rune index end

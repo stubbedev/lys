@@ -123,6 +123,7 @@ func (t *TextArea) CharExtents(offset int) (render.Rect, bool) {
 	if p.col < row.endCol {
 		x1 = base + int(sh.CaretX(col+1)+0.5)
 	}
+	x0, x1 = t.inRow(x0), t.inRow(x1)
 	if x1 < x0 {
 		x0, x1 = x1, x0
 	}

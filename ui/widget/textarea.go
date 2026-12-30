@@ -32,7 +32,7 @@ type TextArea struct {
 	lines   [][]rune
 	cursor  pos
 	anchor  pos
-	prefX   float64 // preferred visual column for vertical motion
+	prefX   int // where in the row vertical motion keeps to
 	hasPref bool
 
 	// MaxWidth caps the natural width Measure reports when not
@@ -86,6 +86,10 @@ type TextArea struct {
 	rows      []visualRow
 	rowsWidth int
 	rowsValid bool
+	// wrapper breaks the lines, and ends are the advances of the one it
+	// breaks; both keep their storage.
+	wrapper text.Wrapper
+	ends    []float64
 
 	// text is GtkTextView's text node (`textview > text`), with its
 	// selection child.
@@ -742,10 +746,9 @@ func (t *TextArea) lineWidth(l int, tf TextFace) float64 {
 }
 
 // lineBreaks returns the columns line l's rows after its first start
-// at, wrapped into availW. A row always keeps at least one rune, so an
-// unbreakable token wider than the viewport wraps one rune at a time
-// instead of disappearing. A line no wider than availW has none, read
-// off its width without a walk.
+// at, wrapped into availW as text.Wrapper does. A row always keeps at
+// least one character, so nothing disappears. A line no wider than availW
+// has none, read off its width without a walk.
 func (t *TextArea) lineBreaks(l, availW int, tf TextFace) []int {
 	f, px := tf.Font, tf.Px
 	m := &t.perLine[l].metrics
@@ -756,16 +759,14 @@ func (t *TextArea) lineBreaks(l, availW int, tf TextFace) []int {
 	limit := float64(availW)
 	if t.lineWidth(l, tf) > limit {
 		t.lineLayouts++
-		start, x := 0, 0.0
-		for i, r := range t.displayLine(l) {
-			adv := f.ShapeRune(r, px).Advance()
-			if i > start && x+adv > limit {
-				m.breaks = append(m.breaks, i)
-				start = i
-				x = 0
-			}
-			x += adv
+		line := t.displayLine(l)
+		x := 0.0
+		t.ends = append(t.ends[:0], x)
+		for _, r := range line {
+			x += f.ShapeRune(r, px).Advance()
+			t.ends = append(t.ends, x)
 		}
+		m.breaks = t.wrapper.AppendBreaks(m.breaks, line, func(start, end int) bool { return t.ends[end]-t.ends[start] <= limit })
 	}
 	m.wrapW, m.wrapped = availW, true
 	return m.breaks
@@ -785,6 +786,31 @@ func (t *TextArea) rowOf(col pos) int {
 		row = i
 	}
 	return row
+}
+
+// wraps reports whether row ri ends where its line goes on.
+func (t *TextArea) wraps(ri int) bool {
+	return ri+1 < len(t.rows) && t.rows[ri+1].line == t.rows[ri].line
+}
+
+// lastOn is the last column whose caret stands on row ri: one before the
+// break, which is the start of the next row.
+func (t *TextArea) lastOn(ri int) int {
+	r := t.rows[ri]
+	if !t.wraps(ri) {
+		return r.endCol
+	}
+	return text.PrevCluster(t.displayLine(r.line), r.endCol)
+}
+
+// rowEnd is the column at the end of row ri, before the space that the row
+// breaks at.
+func (t *TextArea) rowEnd(ri int) int {
+	r := t.rows[ri]
+	if t.wraps(ri) && text.Hangs(t.displayLine(r.line)[r.endCol-1]) {
+		return t.lastOn(ri)
+	}
+	return r.endCol
 }
 
 // insert is the insert primitive: it drops the composing display and
@@ -931,19 +957,15 @@ func (t *TextArea) moveVertical(dline int, extend bool) {
 		t.cursor, t.anchor = start, start
 	}
 	c := t.clamp(t.cursor)
+	t.ensureRows(t.wrapWidth())
+	left := t.textRect().X
 	if !t.hasPref {
-		t.prefX = t.shapeLine(t.lines[c.line]).CaretX(c.col)
+		t.prefX = t.caretX(c.line, c.col) - left + t.linePan(c.line)
 		t.hasPref = true
 	}
-	if t.wrap {
-		t.ensureRows(t.wrapWidth())
-		row := max(min(t.rowOf(c)+dline, len(t.rows)-1), 0)
-		r := t.rows[row]
-		t.cursor = pos{r.line, r.startCol + t.caretIn(r, t.prefX)}
-	} else {
-		nl := max(min(c.line+dline, len(t.lines)-1), 0)
-		t.cursor = pos{nl, t.colForX(nl, t.prefX)}
-	}
+	row := max(min(t.rowOf(c)+dline, len(t.rows)-1), 0)
+	l := t.rows[row].line
+	t.cursor = pos{l, min(t.colAt(row, left+t.prefX-t.linePan(l)), t.lastOn(row))}
 	t.cursor.col = text.SnapCluster(t.lines[t.cursor.line], t.cursor.col)
 	if !extend {
 		t.anchor = t.cursor
@@ -1059,7 +1081,17 @@ func (t *TextArea) caretX(l, col int) int {
 	t.ensureRows(t.wrapWidth())
 	ri := t.rowOf(pos{l, min(max(col, 0), len(t.lines[l]))})
 	sh, x := t.rowLayout(ri)
-	return x + int(sh.CaretX(col-t.rows[ri].startCol)+0.5)
+	return t.inRow(x + int(sh.CaretX(col-t.rows[ri].startCol)+0.5))
+}
+
+// inRow is x, or the edge past which the spaces at the end of a wrapped
+// row hang.
+func (t *TextArea) inRow(x int) int {
+	if !t.wrap {
+		return x
+	}
+	c := t.textRect()
+	return max(min(x, c.X+c.W), c.X)
 }
 
 // rowLayout is visual row ri shaped, with the screen x its caret
@@ -1113,20 +1145,10 @@ func (t *TextArea) setPan(l, x int) {
 	t.perLine[l].pan = t.clampPan(l, x)
 }
 
-// caretIn maps a visual x offset to a column within the rune range of
-// one visual row, returning a row-relative column.
-func (t *TextArea) caretIn(r visualRow, x float64) int {
-	line := t.lines[r.line]
-	k := t.font().ShapeRunes(line[r.startCol:r.endCol], t.px()).CaretAt(x)
-	return min(k, r.endCol-r.startCol)
-}
-
-// colForX maps a visual x offset within line l to a rune column.
-func (t *TextArea) colForX(l int, x float64) int {
-	if l < 0 || l >= len(t.lines) {
-		return 0
-	}
-	return t.font().ShapeRunes(t.lines[l], t.px()).CaretAt(x)
+// colAt is the column on row ri whose caret stands nearest the screen x.
+func (t *TextArea) colAt(ri, x int) int {
+	sh, left := t.rowLayout(ri)
+	return t.rows[ri].startCol + sh.CaretAt(float64(x-left))
 }
 
 // Measure reports the widest line by the line count, or, when wrapping
@@ -1306,7 +1328,7 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 		// selection — one band per visual run, so a span crossing
 		// directions highlights disjoint pieces.
 		var bands [][2]float64
-		if active {
+		if active && start.line <= r.line && r.line <= end.line {
 			from, to := r.startCol, r.endCol
 			if r.line == start.line {
 				from = max(from, start.col)
@@ -1482,15 +1504,8 @@ func (t *TextArea) posAt(p Point) pos {
 	t.ensureRows(t.wrapWidth())
 	c := t.textRect()
 	row := max(min((p.Y-c.Y)/lineH, len(t.rows)-1), 0)
-	r := t.rows[row]
-	x := float64(p.X - c.X + t.linePan(r.line))
-	var col int
-	if !t.wrap {
-		col = t.colForX(r.line, x)
-	} else {
-		col = r.startCol + t.caretIn(r, x)
-	}
-	return pos{line: r.line, col: text.SnapCluster(t.lines[r.line], col)}
+	l := t.rows[row].line
+	return pos{line: l, col: text.SnapCluster(t.displayLine(l), min(t.colAt(row, p.X), t.rowEnd(row)))}
 }
 
 // ClickAt places the cursor (and anchor) at the clicked position,
@@ -1686,7 +1701,7 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 	case KeyEnd:
 		if t.wrap {
 			t.ensureRows(t.wrapWidth())
-			t.cursor.col = t.rows[t.rowOf(t.clamp(t.cursor))].endCol
+			t.cursor.col = t.rowEnd(t.rowOf(t.clamp(t.cursor)))
 		} else {
 			t.cursor.col = len(t.lines[t.clamp(t.cursor).line])
 		}
