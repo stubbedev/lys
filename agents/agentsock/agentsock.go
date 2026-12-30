@@ -30,7 +30,7 @@ const Protocol = 3
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or a
 	// page of messages with their pictures.
-	maxLine = 96 << 20
+	maxLine = agentsapi.MaxWaiting + 16<<20
 	// stallTimeout is how long a peer may take none of what it is sent.
 	stallTimeout = 10 * time.Second
 	// requestTimeout is how long a client may take to send its request.

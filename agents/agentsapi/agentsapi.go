@@ -5,6 +5,9 @@
 package agentsapi
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -391,6 +394,25 @@ type Queued struct {
 type Waiting struct {
 	Queued
 	Files []File `json:"files,omitempty"`
+}
+
+// MaxWaiting is how many bytes the prompts that wait in a session may take as
+// they are sent: whoever takes them back gets all of them at once.
+const MaxWaiting = 80 << 20
+
+// Size is how many bytes w takes as it is sent.
+func (w Waiting) Size() (int, error) {
+	files, size := slices.Clone(w.Files), 0
+	for i := range files {
+		size += base64.StdEncoding.EncodedLen(len(files[i].Data))
+		files[i].Data = []byte{}
+	}
+	w.Files = files
+	rest, err := json.Marshal(w)
+	if err != nil {
+		return 0, fmt.Errorf("size the prompt %d: %w", w.Order, err)
+	}
+	return size + len(rest), nil
 }
 
 // Turn is a turn that runs.

@@ -22,11 +22,16 @@ import (
 type service struct {
 	agentsapi.Service
 	prompt func(context.Context, agentsapi.Prompt) (agentsapi.Accepted, error)
+	clear  func(context.Context, agentsapi.SessionID) ([]agentsapi.Waiting, error)
 	follow func(context.Context, agentsapi.Follow, func(agentsapi.Event) error) error
 }
 
 func (s service) Prompt(ctx context.Context, p agentsapi.Prompt) (agentsapi.Accepted, error) {
 	return s.prompt(ctx, p)
+}
+
+func (s service) ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
+	return s.clear(ctx, id)
 }
 
 func (s service) Follow(ctx context.Context, f agentsapi.Follow, deliver func(agentsapi.Event) error) error {
@@ -83,6 +88,22 @@ func TestAnswersAndErrorsCrossTheSocket(t *testing.T) {
 		if e, ok := errors.AsType[*agentsapi.Error](err); !ok || e.Code != want.code || !strings.Contains(e.Message, want.text) {
 			t.Errorf("%s: %v", session, err)
 		}
+	}
+}
+
+func TestAllThatMayWaitCrossesTheSocketAtOnce(t *testing.T) {
+	full := agentsapi.Waiting{Files: []agentsapi.File{{Name: "a.txt", MIME: "text/plain", Data: make([]byte, agentsapi.MaxWaiting/4*3-3<<10)}}}
+	size, err := full.Size()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full.Text = strings.Repeat("a", agentsapi.MaxWaiting-size)
+	c := NewClient(serve(t, service{clear: func(context.Context, agentsapi.SessionID) ([]agentsapi.Waiting, error) {
+		return []agentsapi.Waiting{full}, nil
+	}}))
+	got, err := c.ClearQueue(t.Context(), "s")
+	if err != nil || !reflect.DeepEqual(got, []agentsapi.Waiting{full}) {
+		t.Errorf("%d come back, %v", len(got), err)
 	}
 }
 

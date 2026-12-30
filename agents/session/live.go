@@ -368,6 +368,11 @@ func (l *live) accept(ctx context.Context, w agentsapi.Waiting) (agentsapi.Accep
 	if joins(w) && (l.turn == nil || l.turn.stopped()) {
 		w.Run = agentsapi.RunID(l.s.deps.NewID())
 	}
+	if l.turn != nil {
+		if err := l.fits(w); err != nil {
+			return agentsapi.Accepted{}, err
+		}
+	}
 	if err := l.s.deps.Store.AddPrompt(ctx, l.id, w); err != nil {
 		return agentsapi.Accepted{}, err
 	}
@@ -381,6 +386,23 @@ func (l *live) accept(ctx context.Context, w agentsapi.Waiting) (agentsapi.Accep
 		return agentsapi.Accepted{Run: l.turn.run, Queued: true}, nil
 	}
 	return agentsapi.Accepted{Run: w.Run, Queued: true}, nil
+}
+
+// fits refuses a prompt that would have more wait than can be taken back at
+// once. The caller holds l.mu.
+func (l *live) fits(w agentsapi.Waiting) error {
+	total := 0
+	for _, one := range append(slices.Clone(l.queue), w) {
+		size, err := one.Size()
+		if err != nil {
+			return err
+		}
+		total += size
+	}
+	if total > agentsapi.MaxWaiting {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "the prompts that wait would take %d MiB with this one, more than %d; send it when some of them were answered", (total+1<<20-1)>>20, agentsapi.MaxWaiting>>20)
+	}
+	return nil
 }
 
 // running is the run of the turn there is, "" for none. The caller holds

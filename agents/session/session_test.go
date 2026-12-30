@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -470,6 +471,47 @@ func TestPromptsThatWereDroppedStayDropped(t *testing.T) {
 			t.Errorf("%+v waits though it was dropped", v.Queue)
 		}
 	})
+}
+
+func TestWhatWaitsIsNoMoreThanCanBeTakenBackAtOnce(t *testing.T) {
+	large := agentsapi.File{Name: "a.txt", MIME: mediatype.Text, Data: bytes.Repeat([]byte("a"), agentsapi.MaxFile)}
+	files := slices.Repeat([]agentsapi.File{large}, agentsapi.MaxFiles)
+	for name, c := range map[string]struct {
+		over    int
+		refused bool
+	}{"at the bound": {0, false}, "a byte above": {1, true}} {
+		t.Run(name, func(t *testing.T) {
+			m := modeltest.New(modeltest.Use(use("a", "slow", "")), modeltest.Say("one"))
+			tools := []tool.Tool{does("slow", true, 0, func(string) run { return waits(time.Minute, "ok") })}
+			with(t, m, tools, func(t *testing.T, h *harness) {
+				h.prompt("begin")
+				synctest.Wait()
+				if _, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Files: files}); err != nil {
+					t.Fatal(err)
+				}
+				size := func(w agentsapi.Waiting) int {
+					n, err := w.Size()
+					if err != nil {
+						t.Fatal(err)
+					}
+					return n
+				}
+				last := h.view().Queue[0].Order
+				left := agentsapi.MaxWaiting - size(agentsapi.Waiting{Order: last, Files: files}) - size(agentsapi.Waiting{Order: last + 1})
+				_, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Text: strings.Repeat("b", left+c.over)})
+				if e, ok := errors.AsType[*agentsapi.Error](err); ok != c.refused || (ok && e.Code != agentsapi.CodeInvalid) || (!ok && err != nil) {
+					t.Fatalf("it is answered %v", err)
+				}
+				want := 2
+				if c.refused {
+					want = 1
+				}
+				if dropped, err := h.ClearQueue(t.Context(), h.id); err != nil || len(dropped) != want || len(dropped[0].Files) != len(files) {
+					t.Errorf("%d come back, %v", len(dropped), err)
+				}
+			})
+		})
+	}
 }
 
 // TestPromptsOutlastTheService ends the service, and kills it, while one
