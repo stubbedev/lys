@@ -117,7 +117,8 @@ The apps share your people, your days and your links:
 - **A todo into a note:** drag it from Calendar. The note links to it, as it does to
   people, days and mails: Nora, the electrician and Thursday in the picture above.
 - **The next meeting:** it shows beside the [clock](/shell/guide/everyday#see-the-day) before it
-  starts. A click joins its call.
+  starts. A click joins its call. The
+  [lock screen](/login/guide/lock-screen#show-the-next-event) can show it too, if you ask for it.
 
 ## Settings
 
