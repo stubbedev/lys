@@ -2,6 +2,7 @@ package adopt
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -142,6 +143,94 @@ func TestTheRemindersOfTheShellAreTodosOnce(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s: the file is still there: %v", round, err)
 		}
+	}
+}
+
+func TestATodoThatIsDoneStaysDoneWhenAShellThatStillRunsWritesTheFileAgain(t *testing.T) {
+	const bank = `{"label":"call bank","at":"2026-06-05T13:00:00.5+02:00"}`
+	a, s := adopter(t, t.TempDir())
+	if err := a.Reminders(t.Context(), write(t, `{"version":1,"reminders":[`+bank+`]}`)); err != nil {
+		t.Fatal(err)
+	}
+	open, err := s.OpenTodos(t.Context(), "")
+	if err != nil || len(open) != 1 {
+		t.Fatalf("there are %+v, %v", open, err)
+	}
+	if _, err := s.SetDone(t.Context(), []calendarapi.Key{open[0].Key}, true); err != nil {
+		t.Fatal(err)
+	}
+	const later = `{"label":"call bank","at":"2026-06-05T14:00:00+02:00"}`
+	if err := a.Reminders(t.Context(), write(t, `{"version":1,"reminders":[`+bank+`,`+later+`]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := todos(t, s), []string{"call bank 2026-06-05 12:00:00 12:00:00"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+var errNoRoom = errors.New("no room")
+
+// fails is a step that fails the nth time, counted from 1.
+type fails struct{ nth, seen int }
+
+func (f *fails) step() error {
+	f.seen++
+	if f.seen == f.nth {
+		return errNoRoom
+	}
+	return nil
+}
+
+type fullCalendars struct {
+	*service.Service
+	*fails
+}
+
+func (f fullCalendars) AddTodo(ctx context.Context, at calendarapi.Place, todo calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
+	if err := f.step(); err != nil {
+		return calendarapi.Changed{}, err
+	}
+	return f.Service.AddTodo(ctx, at, todo, r)
+}
+
+type fullMarks struct {
+	marks
+	*fails
+}
+
+func (f fullMarks) Mark(ctx context.Context, what string) error {
+	if err := f.step(); err != nil {
+		return err
+	}
+	return f.marks.Mark(ctx, what)
+}
+
+func TestRemindersThatAreTakenOverHalfwayAreFinishedNextTime(t *testing.T) {
+	const text = `{"version":1,"reminders":[
+		{"label":"first","at":"2026-06-05T11:00:00Z"},{"label":"second","at":"2026-06-05T12:00:00Z"}]}`
+	want := []string{"first 2026-06-05 11:00:00 11:00:00", "second 2026-06-05 12:00:00 12:00:00"}
+	for name, breaks := range map[string]func(a *Adopter, s *service.Service){
+		"adding the second":      func(a *Adopter, s *service.Service) { a.To = fullCalendars{s, &fails{nth: 2}} },
+		"remembering the first":  func(a *Adopter, _ *service.Service) { a.Marks = fullMarks{marks{}, &fails{nth: 1}} },
+		"remembering the second": func(a *Adopter, _ *service.Service) { a.Marks = fullMarks{marks{}, &fails{nth: 2}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, s := adopter(t, t.TempDir())
+			breaks(&a, s)
+			path := write(t, text)
+			if err := a.Reminders(t.Context(), path); !errors.Is(err, errNoRoom) {
+				t.Fatalf("said %v", err)
+			}
+			if left, err := os.ReadFile(path); err != nil || string(left) != text {
+				t.Fatalf("the file became %q, %v", left, err)
+			}
+			if err := a.Reminders(t.Context(), path); err != nil {
+				t.Fatal(err)
+			}
+			if got := todos(t, s); !slices.Equal(got, want) {
+				t.Errorf("%q, want %q", got, want)
+			}
+		})
 	}
 }
 

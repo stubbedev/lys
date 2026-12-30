@@ -34,11 +34,12 @@ type Calendars interface {
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 }
 
-// Marks remember which folders were taken over, so that one the user removes
-// stays removed; sqlitedb.Marks do.
+// Marks remember which folders and reminders were taken over, so that a
+// calendar the user removes and a todo that is done do not come back;
+// sqlitedb.Marks do.
 type Marks interface {
-	Marked(ctx context.Context, folder string) (bool, error)
-	Mark(ctx context.Context, folder string) error
+	Marked(ctx context.Context, what string) (bool, error)
+	Mark(ctx context.Context, what string) error
 }
 
 // Adopter takes over what the shell kept.
@@ -122,15 +123,24 @@ func (a Adopter) folder(ctx context.Context, f Folder, there []calendarapi.Calen
 	return a.Marks.Mark(ctx, f.Path)
 }
 
-type remindersFile struct {
-	Version   int `json:"version"`
-	Reminders []struct {
-		Label string    `json:"label"`
-		At    time.Time `json:"at"`
-	} `json:"reminders"`
+type reminder struct {
+	Label string    `json:"label"`
+	At    time.Time `json:"at"`
 }
 
-// Reminders adds the reminders of the file at path as todos and deletes it.
+// mark is what Marks know the reminder by. It is no path of a folder.
+func (r reminder) mark() string {
+	return "reminder " + r.At.UTC().Format(time.RFC3339Nano) + " " + r.Label
+}
+
+type remindersFile struct {
+	Version   int        `json:"version"`
+	Reminders []reminder `json:"reminders"`
+}
+
+// Reminders adds the reminders of the file at path as todos and deletes it. A
+// shell from before that still runs writes the file again, with those that were
+// taken over in it: each is added once.
 func (a Adopter) Reminders(ctx context.Context, path string) error {
 	data, err := os.ReadFile(path) //nolint:gosec // the shell's file in its data directory
 	if errors.Is(err, fs.ErrNotExist) {
@@ -151,15 +161,28 @@ func (a Adopter) Reminders(ctx context.Context, path string) error {
 		return err
 	}
 	for _, r := range file.Reminders {
-		todo := calendarapi.Todo{Summary: r.Label, Due: calendarapi.At(r.At.UTC())}
-		if todo.Summary == "" {
-			todo.Summary = a.Untitled
+		if err := a.reminder(ctx, r, there); err != nil {
+			return err
 		}
-		if slices.ContainsFunc(there, func(t calendarapi.Task) bool {
-			return t.Todo.Summary == todo.Summary && t.Todo.Due.In(time.UTC).Equal(r.At.Truncate(time.Second))
-		}) {
-			continue
-		}
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("delete the reminders of the shell, which are todos now: %w", err)
+	}
+	return nil
+}
+
+func (a Adopter) reminder(ctx context.Context, r reminder, there []calendarapi.Task) error {
+	done, err := a.Marks.Marked(ctx, r.mark())
+	if err != nil || done {
+		return err
+	}
+	todo := calendarapi.Todo{Summary: r.Label, Due: calendarapi.At(r.At.UTC())}
+	if todo.Summary == "" {
+		todo.Summary = a.Untitled
+	}
+	if !slices.ContainsFunc(there, func(t calendarapi.Task) bool {
+		return t.Todo.Summary == todo.Summary && t.Todo.Due.In(time.UTC).Equal(r.At.Truncate(time.Second))
+	}) {
 		at := r.At
 		if now := a.Now(); !at.After(now) {
 			at = now.Add(soon)
@@ -169,8 +192,5 @@ func (a Adopter) Reminders(ctx context.Context, path string) error {
 			return fmt.Errorf("take over the reminder %q: %w", todo.Summary, err)
 		}
 	}
-	if err := os.Remove(path); err != nil {
-		return fmt.Errorf("delete the reminders of the shell, which are todos now: %w", err)
-	}
-	return nil
+	return a.Marks.Mark(ctx, r.mark())
 }
