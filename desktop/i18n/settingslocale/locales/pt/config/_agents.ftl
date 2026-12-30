@@ -4,13 +4,13 @@ settings-agents-model = Modelo
     .description = A que recorre uma nova sessão
 
 settings-agents-small-model = Modelo pequeno
-    .description = Escreve títulos e resumos e procura coisas; um pequeno é mais rápido e custa menos
+    .description = Escreve títulos e resumos, avalia objetivos e procura coisas; um pequeno é mais rápido e custa menos
 
 settings-agents-effort = Esforço
     .description = Quanto o modelo pensa numa nova sessão. Mais demora mais e custa mais.
 
 settings-agents-small-effort = Esforço do modelo pequeno
-    .description = Para títulos e resumos, e nos agentes que o usam
+    .description = Para títulos, resumos e objetivos, e nos agentes que o usam
 
 settings-agents-max-output = Resposta mais longa
     .description = Em tokens, com o que o modelo pensa antes. Zero usa 32 000.

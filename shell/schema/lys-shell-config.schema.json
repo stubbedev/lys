@@ -192,12 +192,12 @@
         "small-effort": {
           "$ref": "#/$defs/AgentEffort",
           "default": "default",
-          "description": "How much the small model thinks, for titles and summaries and in the\nagents that have it. A model that is known not to take the effort goes by\nits own."
+          "description": "How much the small model thinks, for titles, summaries and goals and in\nthe agents that have it. A model that is known not to take the effort goes by\nits own."
         },
         "small-model": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Model for the titles and summaries of sessions and for the agents that\nlook things up for them, as `provider/model`. A small one is faster and\ncosts less. Empty for the model of the session."
+          "description": "Model for the titles and summaries of sessions, for judging their goals\nand for the agents that look things up for them, as `provider/model`. A\nsmall one is faster and costs less. Empty for the model of the session."
         }
       },
       "type": "object"

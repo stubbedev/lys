@@ -4,13 +4,13 @@ settings-agents-model = Modèle
     .description = Ce qu’une nouvelle session interroge
 
 settings-agents-small-model = Petit modèle
-    .description = Écrit les titres et les résumés et fait les recherches ; un petit est plus rapide et coûte moins
+    .description = Écrit les titres et les résumés, évalue les objectifs et fait les recherches ; un petit est plus rapide et coûte moins
 
 settings-agents-effort = Effort
     .description = Combien le modèle réfléchit dans une nouvelle session. Davantage prend plus de temps et coûte plus cher.
 
 settings-agents-small-effort = Effort du petit modèle
-    .description = Pour les titres et les résumés, et dans les agents qui l’utilisent
+    .description = Pour les titres, les résumés et les objectifs, et dans les agents qui l’utilisent
 
 settings-agents-max-output = Réponse la plus longue
     .description = En jetons, avec ce que le modèle pense avant. Zéro utilise 32 000.

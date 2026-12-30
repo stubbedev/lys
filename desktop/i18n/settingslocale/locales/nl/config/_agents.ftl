@@ -4,13 +4,13 @@ settings-agents-model = Model
     .description = Wat een nieuwe sessie vraagt
 
 settings-agents-small-model = Klein model
-    .description = Schrijft titels en samenvattingen en zoekt dingen op; een klein model is sneller en kost minder
+    .description = Schrijft titels en samenvattingen, beoordeelt doelen en zoekt dingen op; een klein model is sneller en kost minder
 
 settings-agents-effort = Inspanning
     .description = Hoeveel het model in een nieuwe sessie nadenkt. Meer duurt langer en kost meer.
 
 settings-agents-small-effort = Inspanning van het kleine model
-    .description = Voor titels en samenvattingen, en in agenten die het hebben
+    .description = Voor titels, samenvattingen en doelen, en in agenten die het hebben
 
 settings-agents-max-output = Langste antwoord
     .description = In tokens, met wat het model ervoor denkt. Nul gebruikt 32.000.

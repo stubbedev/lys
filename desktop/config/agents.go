@@ -10,15 +10,15 @@ type AgentsConfig struct {
 	// Model that a new session asks, as `provider/model`, of a provider in
 	// `launcher.search.ai.providers`. Empty for the one that the launcher asks.
 	Model string `cfg:"model"`
-	// Model for the titles and summaries of sessions and for the agents that
-	// look things up for them, as `provider/model`. A small one is faster and
-	// costs less. Empty for the model of the session.
+	// Model for the titles and summaries of sessions, for judging their goals
+	// and for the agents that look things up for them, as `provider/model`. A
+	// small one is faster and costs less. Empty for the model of the session.
 	SmallModel string `cfg:"small-model"`
 	// How much the model of a new session thinks. A model that is known not
 	// to take the effort goes by its own.
 	Effort AgentEffort `cfg:"effort"`
-	// How much the small model thinks, for titles and summaries and in the
-	// agents that have it. A model that is known not to take the effort goes by
+	// How much the small model thinks, for titles, summaries and goals and in
+	// the agents that have it. A model that is known not to take the effort goes by
 	// its own.
 	SmallEffort AgentEffort `cfg:"small-effort"`
 	// Most tokens of one answer, with what the model thinks before it. Zero for

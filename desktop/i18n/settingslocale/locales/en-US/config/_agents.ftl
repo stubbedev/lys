@@ -4,13 +4,13 @@ settings-agents-model = Model
     .description = What a new session asks
 
 settings-agents-small-model = Small Model
-    .description = Writes titles and summaries and looks things up; a small one is faster and costs less
+    .description = Writes titles and summaries, judges goals and looks things up; a small one is faster and costs less
 
 settings-agents-effort = Effort
     .description = How much the model thinks in a new session. More takes longer and costs more.
 
 settings-agents-small-effort = Effort of the Small Model
-    .description = For titles and summaries, and in agents that have it
+    .description = For titles, summaries and goals, and in agents that have it
 
 settings-agents-max-output = Longest Answer
     .description = In tokens, with what the model thinks before it. Zero uses 32,000.
