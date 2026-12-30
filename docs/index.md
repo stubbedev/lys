@@ -60,6 +60,26 @@ features:
     link: /mail/
     icon:
       src: /lys-mail.svg
+  - title: Calendar
+    details: Your events, todos and reminders in one window, on this computer and from your accounts.
+    link: /calendar/
+    icon:
+      src: /lys-calendar.svg
+  - title: Contacts
+    details: The people you write to and call, named and completed in Mail, Calendar and the launcher.
+    link: /contacts/
+    icon:
+      src: /lys-contacts.svg
+  - title: Notes
+    details: Your notes as plain Markdown files, with links, versions and a place in the launcher.
+    link: /notes/
+    icon:
+      src: /lys-notes.svg
+  - title: Agents
+    details: Coding agents that read and change a project with a language model, and ask first for what you have not allowed.
+    link: /agents/
+    icon:
+      src: /lys-agents.svg
   - title: Polkit
     details: Asks for your password or fingerprint when an app needs admin rights.
     link: /polkit/
