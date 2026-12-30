@@ -80,15 +80,19 @@ func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading st
 	heading = c.projects.AskedAbout(now.Session, a, c.cfg.Home)
 	switch {
 	case d.Command != "":
-		return heading, []widget.Widget{
-			widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0).
-				Append(c.command(d.Command), false).
-				Append(c.paragraph(styling.Caption, desk.InFolder(d.Dir, c.cfg.Home), css.Caption, css.DimLabel), false),
-		}
+		return heading, []widget.Widget{k.runsIn(d.Command, d.Dir)}
 	case d.Path != "":
 		return heading, []widget.Widget{c.bounded(c.difference(c.projects.Short(now.Session, d.Path, c.cfg.Home), d), askedH)}
 	}
 	return heading, []widget.Widget{k.c.exact(a.Action)}
+}
+
+// runsIn is a command with the folder it runs in.
+func (k *asks) runsIn(command, dir string) widget.Widget {
+	c := k.c
+	return widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0).
+		Append(c.command(command), false).
+		Append(c.paragraph(styling.Caption, desk.InFolder(dir, c.cfg.Home), css.Caption, css.DimLabel), false)
 }
 
 // command is a command of a shell in its colors.

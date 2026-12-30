@@ -78,6 +78,9 @@ const (
 	// onList is the sessions to go on with, or what was said.
 	onList
 	onAsk
+	// onNothing is where the rest of a password goes that a program no longer
+	// asks for.
+	onNothing
 )
 
 // happened is something to be done on the loop.
@@ -517,6 +520,8 @@ func (c *Client) pressed(k tea.KeyPressMsg) tea.Cmd {
 			return c.start.pressed(c, k)
 		}
 		return c.talk.pressed(k)
+	case onNothing:
+		return nil
 	case onField:
 	}
 	return c.field.pressed(k)
@@ -531,8 +536,10 @@ func (c *Client) writes(k tea.KeyPressMsg) tea.Cmd {
 // turnFocus goes from the field to the question, on to what was said and back.
 func (c *Client) turnFocus() {
 	switch {
-	case c.focus == onField && c.ask != nil:
+	case (c.focus == onField || c.focus == onNothing) && c.ask != nil:
 		c.focus = onAsk
+	case c.focus == onNothing:
+		c.focus = onField
 	case c.focus != onList && c.listed() > 0:
 		c.focus = onList
 		if c.fresh() {

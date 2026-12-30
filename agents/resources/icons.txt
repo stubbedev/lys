@@ -13,6 +13,8 @@ ld-folder-open-symbolic
 ld-folder-symbolic
 ld-git-branch-symbolic
 ld-globe-symbolic
+ld-key-round-symbolic
+ld-keyboard-symbolic
 ld-lightbulb-symbolic
 ld-list-checks-symbolic
 ld-message-circle-symbolic

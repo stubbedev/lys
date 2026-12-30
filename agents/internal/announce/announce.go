@@ -140,7 +140,7 @@ func (a *announcer) happened(e agentsapi.Event) error {
 		}
 	case agentsapi.TurnEnded:
 		a.ended(id, what.Outcome)
-	case agentsapi.ApprovalAsked, agentsapi.FormAsked:
+	case agentsapi.ApprovalAsked, agentsapi.FormAsked, agentsapi.SecretAsked:
 		a.asks(id)
 	case agentsapi.AskClosed:
 		if told && ask == what.Ask {
@@ -206,7 +206,7 @@ func (a *announcer) asks(id agentsapi.SessionID) {
 	if !ok {
 		return
 	}
-	if ask, told := a.told(id); told && ask != "" && waits(&v, ask) {
+	if ask, told := a.told(id); told && ask != "" && slices.Contains(v.Asked(), ask) {
 		return
 	}
 	switch {
@@ -219,12 +219,11 @@ func (a *announcer) asks(id agentsapi.SessionID) {
 			says = f.Questions[0].Question
 		}
 		a.show(id, f.ID, a.waiting(v.Session, shortened(lines(append([]string{says}, desk.AskedBy(f.By, nil)...)...))), nil)
+	case len(v.Secrets) > 0:
+		s := v.Secrets[0]
+		says := append([]string{locale.T().Get("agents-ask-password"), s.Command, desk.InFolder(s.Dir, a.cfg.Home)}, desk.AskedBy(s.By, nil)...)
+		a.show(id, s.ID, a.waiting(v.Session, shortened(i18n.Unisolated(lines(says...)))), nil)
 	}
-}
-
-func waits(v *agentsapi.View, ask agentsapi.AskID) bool {
-	return slices.ContainsFunc(v.Approvals, func(p agentsapi.Approval) bool { return p.ID == ask }) ||
-		slices.ContainsFunc(v.Forms, func(f agentsapi.Form) bool { return f.ID == ask })
 }
 
 // approval asks whether a call may run. It is answered in the notification

@@ -10,6 +10,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -28,9 +29,12 @@ type card struct {
 	id       agentsapi.AskID
 	approval *agentsapi.Approval
 	form     *agentsapi.Form
+	secret   *agentsapi.Secret
 	// settled is that the card has stood long enough to be answered, and
 	// sending that it was.
 	settled, sending bool
+	// sent is that an answer was taken.
+	sent bool
 	// body is what is asked about, off how many of its lines are over those
 	// that show, and shows how many do.
 	body       []string
@@ -41,6 +45,9 @@ type card struct {
 	replies []agentsapi.Reply
 	chosen  map[int]bool
 	entry   *textarea.Model
+	// hidden is where a password is written, nil for a question without one.
+	// What is typed for it goes nowhere else.
+	hidden *textinput.Model
 }
 
 // answer is what one key says to a question.
@@ -55,12 +62,16 @@ type answer struct {
 // still asked stays, whatever else is.
 func (c *Client) asks() tea.Cmd {
 	v := c.seen
-	if c.ask != nil && (slices.ContainsFunc(v.Approvals, func(a agentsapi.Approval) bool { return a.ID == c.ask.id }) ||
-		slices.ContainsFunc(v.Forms, func(f agentsapi.Form) bool { return f.ID == c.ask.id })) {
+	if c.ask != nil && slices.Contains(v.Asked(), c.ask.id) {
 		return nil
 	}
+	former := c.ask
 	c.ask = nil
-	if c.focus == onAsk {
+	switch {
+	case c.focus != onAsk:
+	case former.secret != nil && !former.sending && !former.sent:
+		c.focus = onNothing
+	default:
 		c.focus = onField
 	}
 	var next *card
@@ -70,6 +81,8 @@ func (c *Client) asks() tea.Cmd {
 	case len(v.Forms) > 0:
 		next = &card{c: c, id: v.Forms[0].ID, form: &v.Forms[0]}
 		next.turn()
+	case len(v.Secrets) > 0:
+		next = &card{c: c, id: v.Secrets[0].ID, secret: &v.Secrets[0], hidden: newHidden(c.inside())}
 	default:
 		return nil
 	}
@@ -101,6 +114,9 @@ func (a *card) turn() {
 // answers are what the numbers say.
 func (a *card) answers() []answer {
 	t := locale.T()
+	if a.secret != nil {
+		return nil
+	}
 	if a.approval != nil {
 		decide := func(d agentsapi.Decision) func() tea.Cmd { return func() tea.Cmd { return a.decide(d) } }
 		out := []answer{
@@ -163,6 +179,11 @@ func (a *card) sendForm(req agentsapi.AnswerForm) tea.Cmd {
 	return a.send(func(ctx context.Context) (agentsapi.None, error) { return a.c.cfg.Service.AnswerForm(ctx, req) })
 }
 
+func (a *card) sendSecret(req agentsapi.AnswerSecret) tea.Cmd {
+	req.Session, req.Ask = a.c.session, a.id
+	return a.send(func(ctx context.Context) (agentsapi.None, error) { return a.c.cfg.Service.AnswerSecret(ctx, req) })
+}
+
 // send sends an answer. Somebody else may have been first, whose answer then
 // counts.
 func (a *card) send(do func(context.Context) (agentsapi.None, error)) tea.Cmd {
@@ -175,6 +196,7 @@ func (a *card) send(do func(context.Context) (agentsapi.None, error)) tea.Cmd {
 		if err != nil && !errors.Is(err, agentsapi.ErrAnswered) {
 			return a.c.failed("agents-answer-failed", err)
 		}
+		a.sent = true
 		return nil
 	})
 }
@@ -186,9 +208,30 @@ func (a *card) write(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// writeHidden has msg change the password that is written.
+func (a *card) writeHidden(msg tea.Msg) tea.Cmd {
+	entry, cmd := a.hidden.Update(msg)
+	a.hidden = &entry
+	return cmd
+}
+
+func (a *card) secretPressed(k tea.KeyPressMsg) tea.Cmd {
+	switch pressed := k.String(); {
+	case !a.settled || a.sending:
+		return nil
+	case pressed == "esc":
+		return a.sendSecret(agentsapi.AnswerSecret{Dismissed: true})
+	case pressed == "enter":
+		return a.sendSecret(agentsapi.AnswerSecret{Password: agentsapi.Password(a.hidden.Value())})
+	}
+	return a.writeHidden(k)
+}
+
 func (c *Client) askPressed(k tea.KeyPressMsg) tea.Cmd {
 	a, pressed := c.ask, k.String()
 	switch {
+	case a.secret != nil:
+		return a.secretPressed(k)
 	case !a.settled:
 		if k.Text != "" && a.entry == nil {
 			return c.writes(k)
@@ -240,6 +283,9 @@ func (a *card) heading() (question string, by []string) {
 	if a.approval != nil {
 		return a.c.projects.AskedAbout(a.c.seen.Session, *a.approval, a.c.cfg.Home), desk.AskedBy(a.approval.By, a.approval.Peer)
 	}
+	if a.secret != nil {
+		return locale.T().Get("agents-ask-password"), desk.AskedBy(a.secret.By, nil)
+	}
 	q, by := a.question(), desk.AskedBy(a.form.By, nil)
 	if all := len(a.form.Questions); all > 1 {
 		t := locale.T()
@@ -250,6 +296,9 @@ func (a *card) heading() (question string, by []string) {
 
 // about are the lines of what is asked about.
 func (a *card) about(wide int) []string {
+	if a.secret != nil {
+		return a.runsIn(a.secret.Command, a.secret.Dir, wide)
+	}
 	if a.approval == nil {
 		q := a.question()
 		var out []string
@@ -264,15 +313,20 @@ func (a *card) about(wide int) []string {
 	d := a.approval.Detail
 	switch {
 	case d.Command != "":
-		out := before("  ", wrapped(plain(d.Command), wide-2))
-		out[0] = quiet.Render("$ ") + strings.TrimPrefix(out[0], "  ")
-		return append(out, painted(quiet, wrapped(plain(desk.InFolder(d.Dir, a.c.cfg.Home)), wide))...)
+		return a.runsIn(d.Command, d.Dir, wide)
 	case d.Path != "" && d.Diff != "":
 		return patch(d.Diff, wide)
 	case d.Path != "":
 		return painted(quiet, wrapped(desk.NoDifference(d), wide))
 	}
 	return wrapped(plain(a.approval.Action), wide)
+}
+
+// runsIn is a command with the folder it runs in.
+func (a *card) runsIn(command, dir string, wide int) []string {
+	out := before("  ", wrapped(plain(command), wide-2))
+	out[0] = quiet.Render("$ ") + strings.TrimPrefix(out[0], "  ")
+	return append(out, painted(quiet, wrapped(plain(desk.InFolder(dir, a.c.cfg.Home)), wide))...)
 }
 
 // view is the card in a frame, with the line in it on which its answer is
@@ -301,6 +355,14 @@ func (a *card) view(c *Client) (text string, entry int) {
 	if a.entry != nil {
 		entry = len(lines)
 		lines = append(lines, strings.Split(a.entry.View(), "\n")...)
+	}
+	if a.secret != nil {
+		if a.secret.Prompt != "" {
+			lines = append(lines, wrapped(plain(a.secret.Prompt), wide)...)
+		}
+		entry = len(lines)
+		lines = append(lines, a.hidden.View())
+		lines = append(lines, painted(quiet, wrapped(locale.T().Get("agents-ask-password-about"), wide))...)
 	}
 	for i, one := range a.answers() {
 		number := strconv.Itoa((i + 1) % 10)
@@ -332,6 +394,10 @@ func (a *card) view(c *Client) (text string, entry int) {
 func (a *card) hints() []hint {
 	var out []hint
 	refuse := "agents-deny"
+	if a.secret != nil {
+		refuse = "agents-no-answer"
+		out = append(out, hint{"Enter", "agents-answer"})
+	}
 	if a.form != nil {
 		refuse = "agents-no-answer"
 		if kind := a.question().Kind; kind == agentsapi.QuestionText || kind == agentsapi.QuestionMultiple {
@@ -343,6 +409,16 @@ func (a *card) hints() []hint {
 		out = append(out, hint{"Up/Down", "agents-scroll"})
 	}
 	return out
+}
+
+// newHidden is where a password is written.
+func newHidden(wide int) *textinput.Model {
+	entry := textinput.New()
+	entry.Prompt, entry.EchoMode = "", textinput.EchoPassword
+	entry.SetWidth(wide - 1)
+	entry.SetVirtualCursor(false)
+	entry.Focus()
+	return &entry
 }
 
 // newArea is where text is written, from fewest rows on.

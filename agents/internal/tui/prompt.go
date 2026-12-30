@@ -275,6 +275,15 @@ func (c *Client) pasted(text string) tea.Cmd {
 	if c.ask != nil && c.ask.entry != nil && c.focus == onAsk {
 		return c.ask.write(tea.PasteMsg{Content: text})
 	}
+	if c.focus == onNothing {
+		return nil
+	}
+	if c.ask != nil && c.ask.secret != nil && c.focus == onAsk {
+		if !c.ask.settled {
+			return nil
+		}
+		return c.ask.writeHidden(tea.PasteMsg{Content: strings.TrimRight(text, "\r\n")})
+	}
 	c.focus = onField
 	path, ok := pathOf(text)
 	if !ok || c.seen == nil {

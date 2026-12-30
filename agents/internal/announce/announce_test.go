@@ -238,6 +238,8 @@ func TestAQuestionStandsUntilItIsAnswered(t *testing.T) {
 		s.shows("all answered")
 		s.happens(one, agentsapi.FormAsked{Form: agentsapi.Form{ID: "f", Questions: []agentsapi.Question{{Question: "Which port?"}}}})
 		s.shows("a form", "Mend the tests: Which port? [Open]")
+		s.happens(one, agentsapi.AskClosed{Ask: "f"}, agentsapi.SecretAsked{Secret: agentsapi.Secret{ID: "p", Command: "sudo ls", Dir: "/lys", Prompt: "Password:"}})
+		s.shows("a password", "Mend the tests: A program asks for a password | sudo ls | In /lys [Open]")
 		s.happens(one, agentsapi.SessionDeleted{})
 		s.shows("deleted")
 	})

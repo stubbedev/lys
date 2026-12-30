@@ -186,6 +186,8 @@ func (c *Client) cursor() *tea.Cursor {
 		return c.field.area.Cursor()
 	case c.focus == onAsk && c.ask.entry != nil:
 		return c.ask.entry.Cursor()
+	case c.focus == onAsk && c.ask.hidden != nil:
+		return c.ask.hidden.Cursor()
 	}
 	return nil
 }
@@ -285,6 +287,8 @@ func (c *Client) hints() string {
 		pairs = c.finder.hints(c)
 	case c.focus == onAsk:
 		pairs = append(c.ask.hints(), hint{"Tab", "agents-keys-write"})
+	case c.focus == onNothing:
+		pairs = []hint{{"Tab", "agents-keys-write"}}
 	case c.focus == onList && c.fresh():
 		pairs = []hint{{"Enter", "agents-open"}, {"Tab", "agents-keys-write"}}
 	case c.focus == onList:

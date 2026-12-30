@@ -43,6 +43,9 @@ type card struct {
 	// ready reports whether the answers can be given, nil for always.
 	ready func() bool
 	send  *widget.Button
+	// hidden is where a password is typed, nil for a question without one. What
+	// is typed for it goes nowhere else.
+	hidden *widget.Entry
 	// holds is what in the card has the keyboard, nil when nothing has.
 	holds widget.Widget
 }
@@ -77,8 +80,15 @@ func (a *askCard) InterceptKey(target widget.Widget, key widget.KeyAction, mods 
 }
 
 // InsertRune implements widget.RuneHandler: what is typed is meant for the
-// field, which comes back for it.
+// field, which comes back for it, unless a password is asked for.
 func (a *askCard) InsertRune(r rune) {
+	if of := a.k.shown; of != nil && of.hidden != nil {
+		if a.k.settled && !a.k.sending {
+			of.hidden.InsertRune(r)
+			a.k.c.focus(of.hidden)
+		}
+		return
+	}
 	if unicode.IsSpace(r) {
 		return
 	}
@@ -120,25 +130,23 @@ func (k *asks) show(now *agentsapi.View) {
 		k.c.whenRead(func() { k.show(k.c.page.talk.shown) })
 		return
 	}
-	waiting := len(now.Approvals) + len(now.Forms)
-	if waiting == 0 {
+	waiting := now.Asked()
+	if len(waiting) == 0 {
 		k.turnTo(nil)
 		return
 	}
-	if k.shown == nil || !k.asked(now) {
-		if len(now.Approvals) > 0 {
+	if k.shown == nil || !slices.Contains(waiting, k.shown.id) {
+		switch {
+		case len(now.Approvals) > 0:
 			k.turnTo(k.approvalCard(now, now.Approvals[0]))
-		} else {
+		case len(now.Forms) > 0:
 			k.turnTo(k.formCard(now.Session.ID, now.Forms[0]))
+		default:
+			k.turnTo(k.secretCard(now.Session.ID, now.Secrets[0]))
 		}
 	}
-	k.more.SetText(locale.T().Get("agents-more-asked", i18n.Int("count", int64(waiting-1))))
-	k.more.SetVisible(waiting > 1)
-}
-
-func (k *asks) asked(now *agentsapi.View) bool {
-	return slices.ContainsFunc(now.Approvals, func(a agentsapi.Approval) bool { return a.ID == k.shown.id }) ||
-		slices.ContainsFunc(now.Forms, func(f agentsapi.Form) bool { return f.ID == k.shown.id })
+	k.more.SetText(locale.T().Get("agents-more-asked", i18n.Int("count", int64(len(waiting)-1))))
+	k.more.SetVisible(len(waiting) > 1)
 }
 
 func (k *asks) turnTo(next *card) {
@@ -150,6 +158,10 @@ func (k *asks) turnTo(next *card) {
 		k.settle = nil
 	}
 	held := k.holds()
+	if held && k.shown.hidden != nil && !k.sending {
+		k.c.focus(nil)
+		held = false
+	}
 	k.shown, k.settled, k.sending = next, false, false
 	k.root.Clear()
 	k.root.SetVisible(next != nil)
@@ -176,6 +188,9 @@ func (k *asks) turnTo(next *card) {
 		if k.shown == next {
 			k.settled = true
 			k.enable()
+			if next.hidden != nil && next.holds == widget.Widget(next.root) {
+				k.takeKeyboard()
+			}
 		}
 	})
 }
@@ -225,7 +240,11 @@ func (k *asks) enable() {
 
 // takeKeyboard has the keyboard in the question.
 func (k *asks) takeKeyboard() {
-	if k.shown != nil {
+	switch {
+	case k.shown == nil:
+	case k.shown.hidden != nil && k.settled && !k.sending:
+		k.c.focus(k.shown.hidden)
+	default:
 		k.c.focus(k.shown.root)
 	}
 }
