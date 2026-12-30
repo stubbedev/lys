@@ -40,11 +40,16 @@ func SkippedDir(name string) bool {
 	return name == "testdata" || name == "vendor" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
 
+const below = "/..."
+
+// Below is the pattern of the package in dir and those below it.
+func Below(dir string) string { return dir + below }
+
 // Subtree is the directory of a package pattern, and whether the pattern
 // matches the packages below it too, as those the go tool takes that end in
 // /... do.
 func Subtree(pattern string) (dir string, recursive bool) {
-	return strings.CutSuffix(pattern, "/...")
+	return strings.CutSuffix(pattern, below)
 }
 
 // Matches is whether pattern matches the package in the directory dir.

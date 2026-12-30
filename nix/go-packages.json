@@ -2693,6 +2693,7 @@
       "ci/internal/gograph",
       "ci/internal/justfile",
       "ci/internal/manifest",
+      "ci/internal/nix",
       "lib/srcroot"
     ],
     "external": [

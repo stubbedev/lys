@@ -255,21 +255,34 @@ directories and their importers, since those entries decide what their Nix
 packages build from. A regeneration that changes no component's entry plans
 only the repository job.
 
-A change that only tests see, a `_test.go` file, a `testdata` directory or a
-package only tests import, plans its component and the components whose tests
-compile or read it, but nothing that depends on those
-(`ci/affected/tests.go`). Likewise a component whose tests alone import a
-changed one is planned without what depends on it. Who that is comes from
-the test imports in `nix/go-packages.json` and from the paths the sources name:
-one that leads out of a Go file's directory (`"../../ui/media/testdata"` or
-`filepath.Join("..", "..", "ui", ...)`), and `../` and `testdata` paths in Nix
-files. Test data that a shipped package embeds or a Nix file takes, and the tests
-of a package in some derivation's `goTests`, count as shipped, since any VM
-check may run them. A package that reads from the repository's root, through
-`lib/srcroot` or a path that ends there, is listed in `root-readers` of
-`ci/components.json` with the test data of other components it reads, `[]` for
-none. The plan and the tests of `ci/affected` fail on one that is missing or
-no longer does, and on a `goTests` that names no package.
+How far a change goes depends on what it is (`ci/affected/links.go`):
+
+- A Go source written by hand is followed by package. It plans the components
+  with a package that imports the changed one, directly or not, then the ones
+  that name one of those in `depends` or take its Nix package or module, and so
+  on. Components that only import or run it in their tests, or run its program
+  in a check, are planned without what depends on them.
+- A `_test.go` file, a `testdata` directory or a package only tests import plans
+  its component and the ones whose tests compile or read it, and no more. So
+  does a Nix file that only checks import, with the components whose checks do.
+- Anything else of a component (embedded files, resources, message catalogues,
+  generated or cgo sources, other Nix files, a deleted file) plans every component
+  that imports any package of it, and so on. So do test data that ships or that
+  a Nix file takes, and the tests of a package in some derivation's `goTests`,
+  since any VM check may run them.
+
+The links come from `nix/go-packages.json`, from the paths and programs the
+sources name (`"../../ui/media/testdata"`, `filepath.Join("..", "..", "ui", ...)`,
+`"./wm/cmd/lys-wm"`), from the `dist` recipes, and from the Nix files that
+`flake.nix` gives each component (`ci/affected/nixlinks.go`). A package that
+reads from the repository's root, through `lib/srcroot` or a path that ends
+there, is listed in `root-readers` of `ci/components.json` with the files of
+other components it reads, `[]` for none. `["."]` is a test that holds the
+sources or imports of every component to a rule: the packaging component's
+source rules job runs it by name for a change to any of them. The plan fails on
+a reader that is missing or no longer reads, on such a test that the job does
+not run, on a `goTests` that names no package, and on a Nix file that takes the
+flake's packages in a form it does not read.
 
 The weekly `flake-lock-update` workflow never commits to `main` unchecked.
 It runs `nix flake update`, pushes the new `flake.lock` to the

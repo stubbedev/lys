@@ -14,6 +14,9 @@ import (
 	"strings"
 )
 
+// FlakeFile is the flake, which names every Nix file it is made of.
+const FlakeFile = "flake.nix"
+
 type byteKind uint8
 
 const (

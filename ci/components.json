@@ -29,11 +29,11 @@
       "checks": ["x86_64"],
       "jobs": [
         {
-          "name": "licences, literals and lysctl reference",
+          "name": "licences, literals, lysctl reference and source rules",
           "runners": ["x86_64"],
-          "run": "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
+          "run": "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check && go test -run \"^(TestNoTweenStandsInForATimer|TestNothingRunsAWidgetOutsideTheBracket|TestEveryContainerAppendsItsChildren|TestNothingOutsideDbusxEmitsPropertiesChanged|TestDrawingLinksNoLegacyCharset|TestEveryGUICommandAppliesThePolicy|TestOnlyTheHelperLinksTheConfinedDecoders)$\" ./ui/anim ./ui/widget ./lib/dbusx ./lib/render ./desktop/gcpolicy ./desktop/imagedecode/confined'",
           "shells": ["lib"],
-          "covers": ["accounts", "agents", "calendar", "contacts", "ctl", "desktop", "files", "lib", "login", "mail", "mcp", "notes", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+          "covers": ["accounts", "agents", "calendar", "contacts", "ctl", "desktop", "files", "lib", "login", "mail", "mcp", "notes", "polkit", "power", "secrets", "session", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
     },
@@ -1192,27 +1192,30 @@
     "aarch64": ["ui:gates"]
   },
   "root-readers": {
-    "calendar/internal/client": [],
+    "calendar/internal/client": ["contacts/personcard/personcard.go", "desktop/shell/keymap/button.go"],
     "ctl/ops": [],
     "ctl/reference": [],
-    "desktop/ocr": [],
-    "desktop/resources/symbolic/symbolictest": [],
+    "desktop/gcpolicy": ["."],
+    "desktop/imagedecode/confined": ["."],
+    "desktop/ocr": ["ui/internal/uifont"],
+    "desktop/resources/symbolic/symbolictest": ["lib/icons/stock"],
     "desktop/shell/lockview": [],
     "desktop/shell/treetest": [],
-    "files/internal/files": [],
+    "files/internal/files": ["desktop/mime/mime.go", "desktop/shell/preview/view.go", "shell/shell/filebrowser"],
     "lib/buildtest": [],
-    "lib/dbusx": [],
+    "lib/dbusx": ["."],
+    "lib/render": ["."],
     "lib/third_party": [],
-    "mail/internal/client": [],
+    "mail/internal/client": ["contacts/personcard/personcard.go", "desktop/mime/mime.go", "desktop/shell/preview/view.go"],
     "session": [],
     "shell/cmd/xdg-open": [],
     "shell/internal/configdocs": [],
-    "shell/internal/iconscheck": [],
+    "shell/internal/iconscheck": ["desktop"],
     "shell/internal/tools/configref": [],
-    "ui/anim": [],
+    "ui/anim": ["."],
     "ui/internal/headlesstest": [],
-    "ui/widget": [],
-    "viewer/internal/viewer": [],
+    "ui/widget": ["."],
+    "viewer/internal/viewer": ["desktop/mime/mime.go", "desktop/shell/preview/view.go"],
     "wm/internal/scanner": [],
     "wm/internal/testenv": []
   },

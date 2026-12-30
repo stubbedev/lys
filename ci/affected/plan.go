@@ -154,8 +154,9 @@ type Config struct {
 	PackageInputs []string `json:"package-inputs"`
 	// RootReaders are the Go packages outside ci that find the repository's
 	// root and read files there that their imports do not name, each with the
-	// test files of other components it reads: a change to those runs its
-	// component.
+	// files of other components it reads: a change to those runs its component.
+	// One that scans the whole module, ".", is run by a job covering every
+	// component instead.
 	RootReaders map[string][]string `json:"root-readers"`
 	// IssueAreas are the issue forms' areas, which ci/issueforms reads
 	// and checks; the plan takes nothing from them.
@@ -840,12 +841,13 @@ func componentOfDir(dir string) string {
 }
 
 // packageChange are the package directories whose entries of the Go package
-// graph changed: in what they build from, or in their tests alone.
-type packageChange struct{ built, tested []string }
+// graph changed: in their tests alone, in the packages they import, or in more.
+type packageChange struct{ tested, imported, built []string }
 
 // changedGoPackages compares two versions of the graph at path. An import from
-// outside the standard library counts as built from even where only a test has
-// it, since nix/go.nix compiles those for every package.
+// outside the standard library counts as more even where only a test has it,
+// since nix/go.nix compiles those for every package, and so does an embedded
+// file and a package that is gone.
 func changedGoPackages(path string, old, current []byte) (packageChange, error) {
 	before, err := gograph.Parse(path+" at the base", old)
 	if err != nil {
@@ -855,26 +857,24 @@ func changedGoPackages(path string, old, current []byte) (packageChange, error) 
 	if err != nil {
 		return packageChange{}, err
 	}
-	built := func(p gograph.Package) gograph.Package {
-		p.TestImports, p.TestEmbeds = nil, nil
-		p.TestExternal = slices.DeleteFunc(slices.Clone(p.TestExternal), func(imported string) bool {
+	outside := func(p gograph.Package) []string {
+		return slices.DeleteFunc(slices.Concat(p.External, p.TestExternal), func(imported string) bool {
 			host, _, _ := strings.Cut(imported, "/")
 			return !strings.Contains(host, ".")
 		})
-		if len(p.TestExternal) == 0 {
-			p.TestExternal = nil
-		}
-		return p
 	}
 	var c packageChange
 	for _, dir := range slices.Sorted(maps.Keys(after)) {
-		was, ok := before[dir]
+		was, known := before[dir]
+		is := after[dir]
 		switch {
-		case ok && reflect.DeepEqual(was, after[dir]):
-		case ok && reflect.DeepEqual(built(was), built(after[dir])):
+		case known && reflect.DeepEqual(was, is):
+		case !slices.Equal(was.Embeds, is.Embeds) || !slices.Equal(outside(was), outside(is)):
+			c.built = append(c.built, dir)
+		case known && slices.Equal(was.Imports, is.Imports) && slices.Equal(was.External, is.External):
 			c.tested = append(c.tested, dir)
 		default:
-			c.built = append(c.built, dir)
+			c.imported = append(c.imported, dir)
 		}
 	}
 	for _, dir := range slices.Sorted(maps.Keys(before)) {

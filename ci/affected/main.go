@@ -73,7 +73,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	if *sincePassed && (*cacheRef != *defaultRef || *all || *base != "") {
 		return errors.New("-since-passed plans a push to the default branch alone: it needs a -cache-ref that is the -default-ref, and takes neither -all nor -base")
 	}
-	root, _, err := srcroot.Module(".")
+	root, module, err := srcroot.Module(".")
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 		last = h.standing()
 		from = last.green
 	}
-	choose := newChooser(root, tree, cfg)
+	choose := newChooser(root, module, tree, cfg)
 	var names, changed []string
 	if *all {
 		names, changed = allAffected(cfg.Components)
@@ -238,8 +238,8 @@ type chooser struct {
 	links      func() (links, error)
 }
 
-func newChooser(root string, tree fs.FS, cfg Config) chooser {
-	return chooser{root: root, components: cfg.Components, links: sync.OnceValues(func() (links, error) { return readLinks(tree, cfg) })}
+func newChooser(root, module string, tree fs.FS, cfg Config) chooser {
+	return chooser{root: root, components: cfg.Components, links: sync.OnceValues(func() (links, error) { return readLinks(tree, module, cfg) })}
 }
 
 // since is the components a change since base affects and the files it
@@ -261,7 +261,11 @@ func (c chooser) since(base string) (names, changed []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return l.affected(c.components, l.split(c.components, changed, goPackages)), changed, nil
+	split, err := l.split(c.components, changed, goPackages)
+	if err != nil {
+		return nil, nil, err
+	}
+	return l.affected(c.components, split), changed, nil
 }
 
 func goPackagesChangedSince(root string, components map[string]Component, base string, changed []string) (packageChange, error) {
@@ -291,7 +295,9 @@ func goPackagesChangedSince(root string, components map[string]Component, base s
 		if err != nil {
 			return packageChange{}, err
 		}
-		all.built, all.tested = append(all.built, c.built...), append(all.tested, c.tested...)
+		all.built = append(all.built, c.built...)
+		all.imported = append(all.imported, c.imported...)
+		all.tested = append(all.tested, c.tested...)
 	}
 	return all, nil
 }

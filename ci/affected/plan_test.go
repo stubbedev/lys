@@ -149,7 +149,7 @@ func goPackagesAffected(t *testing.T, before, after string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return affected(testComponents, testImports, []string{"nix/go-packages.json"}, dirs.built)
+	return affected(testComponents, testImports, []string{"nix/go-packages.json"}, slices.Concat(dirs.built, dirs.imported))
 }
 
 func TestAGoPackageIndexChangeToAComponentsEntryAffectsItAndWhatDependsOnIt(t *testing.T) {

@@ -10,8 +10,6 @@ import (
 	"github.com/stubbedev/lys/ci/internal/nix"
 )
 
-const flakeFile = "flake.nix"
-
 var relativeNix = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./'-])(\.\.?/[A-Za-z0-9_./-]+\.nix)\b`)
 
 var checkImport = regexp.MustCompile(`\(\s*checks\s+"[^"]*"\s+(\./[A-Za-z0-9_./-]+\.nix)\s*\)`)
@@ -44,8 +42,8 @@ func definesDevShells(f *nix.File) bool {
 
 func runtimeNix(fsys fs.FS) ([]*nix.File, error) {
 	var files []*nix.File
-	seen := map[string]bool{flakeFile: true}
-	queue := []string{flakeFile}
+	seen := map[string]bool{nix.FlakeFile: true}
+	queue := []string{nix.FlakeFile}
 	for len(queue) > 0 {
 		file := queue[0]
 		queue = queue[1:]
@@ -53,7 +51,7 @@ func runtimeNix(fsys fs.FS) ([]*nix.File, error) {
 		if err != nil {
 			return nil, err
 		}
-		if file != flakeFile && definesDevShells(f) {
+		if file != nix.FlakeFile && definesDevShells(f) {
 			continue
 		}
 		files = append(files, f)
