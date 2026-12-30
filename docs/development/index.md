@@ -729,7 +729,7 @@ first runners. The jobs on the builds:
      pays only when the job's entry shrinks by at least half the root:
      x86_64 names `desktop:gates`, which nearly every gates job imports,
      `desktop:race`, which the race-only jobs importing desktop restore
-     before `lib:race` (desktop's race job itself rests on `lib:race`), and
+     before `lib:race` (desktop's own race jobs rest on `lib:race`), and
      `lib:race`, which every race job imports. The race jobs move 3 to
      228 MiB fewer per run (settings/4+5 and shell/1+3, the eight-minute
      ones, the most), the gates jobs 4 to 124 MiB fewer, but for wm's

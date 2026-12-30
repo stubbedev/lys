@@ -90,7 +90,8 @@
     },
     "desktop": {
       "gates": ["vet", "lint", "no-fused", "test", "build"],
-      "race": true
+      "race": true,
+      "shards": [["./htmlview", "./ocr"]]
     },
     "wm": {
       "depends": ["ui", "ctl", "packaging"],
@@ -1124,7 +1125,8 @@
       ["ui/3:gates"],
       ["shell/1:race", "shell/4:race"],
       ["viewer", "login:race", "power", "mail"],
-      ["desktop:race"],
+      ["desktop/1:race"],
+      ["desktop/2:race"],
       ["ui/2:race"],
       ["secrets", "settings:gates"],
       ["shell/2:race"],
