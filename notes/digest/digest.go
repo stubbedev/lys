@@ -125,23 +125,52 @@ func (t *tags) UnmarshalYAML(node *yaml.Node) error {
 	return node.Decode((*[]string)(t))
 }
 
-// Of reads a note. Front matter that is no YAML, or says something else than a
-// note does, says nothing: it is for whoever wrote it.
-func Of(note []byte) Digest {
+// Name is what a note is called, "" for nothing, and its icon: all of a digest
+// that is read without reading the whole note.
+type Name struct {
+	Title, Icon string
+}
+
+// NameOf reads what a note is called.
+func NameOf(note []byte) Name {
+	says, text := read(note)
+	title, _ := says.title(text)
+	return says.name(title)
+}
+
+// read is note in two: what it says of itself, and the rest. Front matter that
+// is no YAML, or says something else than a note does, says nothing: it is for
+// whoever wrote it.
+func read(note []byte) (settings, string) {
 	text := strings.ToValidUTF8(string(note), string(unicode.ReplacementChar))
 	var says settings
 	if err := frontmatter.Read(text, &says); err != nil {
 		says = settings{}
 	}
 	_, text, _ = frontmatter.Cut(text)
-	c := collect(richtext.ReadMarkdown(text))
-	d := Digest{Title: cut(line(says.Title), maxTitle), Picture: c.firstPicture(), Pinned: says.Pinned, Icon: cut(line(says.Icon), maxIcon), Links: c.links}
-	if d.Title == "" {
-		title := firstLine(text)
-		d.Title, d.Excerpt = cut(title, maxTitle), excerpt(c.blocks, title)
-	} else {
-		d.Excerpt = excerpt(c.blocks, "")
+	return says, text
+}
+
+// title is the title of a note that says says, and then text, and begun the
+// same where it is what the text begins with.
+func (says settings) title(text string) (title, begun string) {
+	if title = line(says.Title); title == "" {
+		begun = firstLine(text)
+		title = begun
 	}
+	return title, begun
+}
+
+func (says settings) name(title string) Name {
+	return Name{Title: cut(title, maxTitle), Icon: cut(line(says.Icon), maxIcon)}
+}
+
+// Of reads a note.
+func Of(note []byte) Digest {
+	says, text := read(note)
+	title, begun := says.title(text)
+	name, c := says.name(title), collect(richtext.ReadMarkdown(text))
+	d := Digest{Title: name.Title, Excerpt: excerpt(c.blocks, begun), Picture: c.firstPicture(), Pinned: says.Pinned, Icon: name.Icon, Links: c.links}
 	d.Excerpt = cut(d.Excerpt, maxExcerpt)
 	d.Words = strings.TrimSpace(says.Title + "\n" + strings.Join(says.Tags, " ") + "\n" + c.all.String())
 	for _, tag := range slices.Concat(says.Tags, c.tags) {

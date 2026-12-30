@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
 
@@ -159,5 +160,32 @@ func TestWhatFollowsTheTitle(t *testing.T) {
 		if got := Following(note); got != want {
 			t.Errorf("after the title of %q comes %q, want %q", note, got, want)
 		}
+	}
+}
+
+func TestANoteIsNamedAsItsDigestSays(t *testing.T) {
+	for _, note := range []string{
+		"",
+		"# Plans\n\nand more",
+		"---\ntitle: Set\nicon: \"🌱\"\n---\n\n# Written",
+		"---\nicon: star\n---\n\nfirst *line*\nsecond",
+		"---\ntitle: [no\n---\ntext",
+		strings.Repeat("a long title ", 100),
+	} {
+		is := Of([]byte(note))
+		if got, want := NameOf([]byte(note)), (Name{Title: is.Title, Icon: is.Icon}); got != want {
+			t.Errorf("NameOf(%.40q) = %+v, want %+v", note, got, want)
+		}
+	}
+}
+
+func TestNamingANoteDoesNotReadItWhole(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	name := func(paragraphs int) float64 {
+		note := []byte("# Plans\n\n" + strings.Repeat("some *words* and more\n\n", paragraphs))
+		return testbuild.AllocsPerRun(20, func() { NameOf(note) })
+	}
+	if one, many := name(1), name(1000); many > one {
+		t.Errorf("a note of 1000 paragraphs takes %v allocations to name, and one of 1 %v", many, one)
 	}
 }
