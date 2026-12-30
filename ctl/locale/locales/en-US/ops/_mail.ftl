@@ -92,7 +92,7 @@ mail-list-example-3 = list the messages after the one that a list ended with
 
 ## search
 mail-search = List the messages that hold some words, newest first
-mail-search-help = Every word must be in the message; the last may be only the beginning of one. "Words in quotes" stand together, and -word leaves out the messages that have it.
+mail-search-help = Every word must be in the message; the last may be only the beginning of one. "Words in quotes" stand together, and a minus sign before a word leaves out the messages that have it.
 mail-search-words = What to look for
 mail-search-empty = No message holds that.
 
