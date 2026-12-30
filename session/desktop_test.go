@@ -156,6 +156,16 @@ func (d *desktop) install(root string) {
 	}
 }
 
+// called is what the desktop entry of a calls it.
+func (d *desktop) called(a app) string {
+	d.t.Helper()
+	entry, ok := desktopentry.FindApp(desktopentry.ApplicationDirs(xdg.OS), desktopentry.FileID(a.id), nil)
+	if !ok {
+		d.t.Fatalf("%s has no desktop entry", a.component)
+	}
+	return entry.DisplayName()
+}
+
 // services are the ones the apps' packages have the bus start.
 func (d *desktop) services(root string) []dbustest.Service {
 	d.t.Helper()

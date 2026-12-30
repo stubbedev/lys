@@ -74,7 +74,7 @@ func TestTheAppsInOneSession(t *testing.T) {
 			if w.Title == "" {
 				t.Error("the window has no title")
 			}
-			w.named()
+			w.readable()
 			d.picture(a.component + "-empty")
 			if out, err := exec.CommandContext(t.Context(), a.window).CombinedOutput(); err != nil {
 				t.Fatalf("start %s again: %v\n%s", a.window, err, out)
@@ -83,7 +83,8 @@ func TestTheAppsInOneSession(t *testing.T) {
 				t.Errorf("a second start opened the window %d beside %d", again.ID, w.ID)
 			}
 			all[a.component] = a.write(w)
-			w.named()
+			w.readable()
+			w.selection()
 			d.picture(a.component)
 			w.close()
 		})
