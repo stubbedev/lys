@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,11 +12,11 @@ import (
 )
 
 // watched ticks as f changes, the first time once it is watched.
-func watched(t *testing.T, f Folder) <-chan struct{} {
+func watched(t *testing.T, f Folder) <-chan []string {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
-	changed, done := make(chan struct{}, 100), make(chan error, 1)
-	go func() { done <- Watch(ctx, f, func() { changed <- struct{}{} }) }()
+	changed, done := make(chan []string, 100), make(chan error, 1)
+	go func() { done <- Watch(ctx, f, func(files []string) { changed <- files }) }()
 	t.Cleanup(func() {
 		stop()
 		if err := <-done; err != nil {
@@ -63,7 +64,33 @@ func TestWatchTellsOfWhatConcernsTheFolder(t *testing.T) {
 func TestWatchFailsWithoutAFolder(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
-	if err := Watch(ctx, Folder{Dir: "", Patterns: []string{"["}, Concerns: func(fsd.Event) bool { return true }}, func() {}); err == nil {
+	if err := Watch(ctx, Folder{Dir: "", Patterns: []string{"["}, Concerns: func(fsd.Event) bool { return true }}, func([]string) {}); err == nil {
 		t.Error("a pattern that is none was watched")
+	}
+}
+
+func TestWatchNamesTheFilesThatWereWrittenAlone(t *testing.T) {
+	dir := t.TempDir()
+	changed := watched(t, Folder{Dir: dir, Patterns: []string{"**"}, Concerns: func(fsd.Event) bool { return true }})
+	write(t, filepath.Join(dir, "a"))
+	for range 2 {
+		write(t, filepath.Join(dir, "a"))
+		if files := <-changed; !slices.Equal(files, []string{"a"}) {
+			t.Fatalf("a file that was written is told as %q", files)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "a")); err != nil {
+		t.Fatal(err)
+	}
+	for files := range changed {
+		if len(files) == 0 {
+			break
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "in"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if files := <-changed; len(files) != 0 {
+		t.Errorf("a new folder is told as the files %q", files)
 	}
 }

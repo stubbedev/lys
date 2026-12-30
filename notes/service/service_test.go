@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/notes/notestest"
@@ -916,5 +918,34 @@ func TestAFileThatChangesAsTheNotesMoveIsNotLost(t *testing.T) {
 	}
 	if got := tree(t, from); !maps.Equal(got, map[string]string{"a.md": "from elsewhere"}) {
 		t.Errorf("%q stayed", got)
+	}
+}
+
+func TestAnEditCostsTheSameWhateverElseThereIs(t *testing.T) {
+	const others = 400
+	cost := func(files int) float64 {
+		n := notestest.New(t, now, notestest.Silent{})
+		n.Put("a.md", "0")
+		for i := range files {
+			if err := os.WriteFile(filepath.Join(n.Dir, fmt.Sprintf("n%d.md", i)), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := n.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		at := 0
+		allocs := testbuild.AllocsPerRun(10, func() {
+			write(t, n, "a.md", strconv.Itoa(at), strconv.Itoa(at+1))
+			at++
+		})
+		if found, err := n.Search(t.Context(), strconv.Itoa(at), 5); err != nil || len(found) != 1 {
+			t.Errorf("after %d edits the last is found as %v, %v", at, found, err)
+		}
+		return allocs
+	}
+	alone, among := cost(0), cost(others)
+	if among > alone+others/2 {
+		t.Errorf("an edit takes %v allocations alone and %v among %d notes", alone, among, others)
 	}
 }

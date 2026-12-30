@@ -255,15 +255,17 @@ func TestMove(t *testing.T) {
 func TestWatchTellsOfNotesAndFolders(t *testing.T) {
 	f := opened(t)
 	ctx, stop := context.WithCancel(t.Context())
-	changed, done := make(chan struct{}, 100), make(chan error, 1)
-	go func() { done <- f.Watch(ctx, func() { changed <- struct{}{} }) }()
+	changed, done := make(chan []notesapi.ID, 100), make(chan error, 1)
+	go func() { done <- f.Watch(ctx, func(ids []notesapi.ID) { changed <- ids }) }()
 	<-changed
 	if err := os.Mkdir(filepath.Join(f.dir, "in"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	<-changed
 	put(t, f.Path("in/a.md"), "x")
-	<-changed
+	if ids := <-changed; !slices.Equal(ids, []notesapi.ID{"in/a.md"}) {
+		t.Errorf("a note that was written is told as %q", ids)
+	}
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)

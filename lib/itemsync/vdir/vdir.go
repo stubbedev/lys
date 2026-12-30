@@ -249,5 +249,5 @@ func (f Folder) Delete(_ context.Context, at itemsync.Stamp) error {
 // changed, once for those that did together, until ctx ends.
 func (f Folder) Watch(ctx context.Context, changed func()) error {
 	watched := dirwatch.Folder{Dir: f.dir, Patterns: []string{"*"}, Concerns: func(e fsd.Event) bool { return f.files.Are(e.Path) }}
-	return dirwatch.Watch(ctx, watched, changed)
+	return dirwatch.Watch(ctx, watched, func([]string) { changed() })
 }

@@ -173,7 +173,7 @@ func (f Folder) Scan(ctx context.Context) (Listing, error) {
 		case err != nil:
 			out.Unread = errors.Join(out.Unread, err)
 		case info.Mode().IsRegular():
-			out.Files[notesapi.ID(name)] = File{Stamp: filestamp.Of(info), Modified: info.ModTime()}
+			out.Files[notesapi.ID(name)] = fileOf(info)
 		}
 		return nil
 	})
@@ -184,14 +184,40 @@ func (f Folder) Scan(ctx context.Context) (Listing, error) {
 	return out, nil
 }
 
+// Look is Scan of some notes alone, false where one of them is not a file that
+// can be looked at.
+func (f Folder) Look(ids []notesapi.ID) (map[notesapi.ID]File, bool) {
+	out := make(map[notesapi.ID]File, len(ids))
+	for _, id := range ids {
+		info, err := os.Stat(f.Path(id))
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, false
+		}
+		out[id] = fileOf(info)
+	}
+	return out, true
+}
+
+func fileOf(info fs.FileInfo) File {
+	return File{Stamp: filestamp.Of(info), Modified: info.ModTime()}
+}
+
 // Watch calls changed once it watches the folder, and after notes or folders
-// of it changed, until ctx ends.
-func (f Folder) Watch(ctx context.Context, changed func()) error {
+// of it changed, until ctx ends. ids are the notes where only those were
+// written, and none where all of the folder is to be looked at.
+func (f Folder) Watch(ctx context.Context, changed func(ids []notesapi.ID)) error {
 	watched := dirwatch.Folder{
 		Dir: f.dir, Patterns: []string{"**"}, Excluded: []string{"**/.*", "**/.*/**"},
 		Concerns: func(e fsd.Event) bool { return e.IsDir || isNote(filepath.Base(e.Path)) },
 	}
-	if err := dirwatch.Watch(ctx, watched, changed); err != nil {
+	tell := func(files []string) {
+		ids := make([]notesapi.ID, len(files))
+		for i, name := range files {
+			ids[i] = notesapi.ID(name)
+		}
+		changed(ids)
+	}
+	if err := dirwatch.Watch(ctx, watched, tell); err != nil {
 		return fmt.Errorf("the notes: %w", err)
 	}
 	return nil

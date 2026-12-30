@@ -153,9 +153,9 @@ func (s *Service) followAt(ctx context.Context, at *place) {
 		}
 	}()
 	for failures := 1; ; failures++ {
-		err := at.Watch(ctx, func() {
+		err := at.Watch(ctx, func(ids []notesapi.ID) {
 			failures = 1
-			if err := s.Refresh(ctx); err != nil && ctx.Err() == nil {
+			if err := s.refreshed(ctx, ids); err != nil && ctx.Err() == nil {
 				s.cfg.Log(err)
 			}
 		})
@@ -273,6 +273,68 @@ func (s *Service) Refresh(ctx context.Context) error {
 	return s.refresh(ctx)
 }
 
+// refreshed is Refresh after ids alone were written, or anything for none.
+func (s *Service) refreshed(ctx context.Context, ids []notesapi.ID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refreshThese(ctx, ids)
+}
+
+// refreshThese is refresh of some notes alone where it can be: a note that is
+// new may be one that moved, and one that is gone may have.
+func (s *Service) refreshThese(ctx context.Context, ids []notesapi.ID) error {
+	files, there := s.here.Load().Look(ids)
+	if len(ids) == 0 || !there {
+		return s.refresh(ctx)
+	}
+	var changed []notesapi.ID
+	for id, file := range files {
+		switch s.known[id] {
+		case "":
+			return s.refresh(ctx)
+		case file.Stamp:
+		default:
+			changed = append(changed, id)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	slices.Sort(changed)
+	var event notesapi.NotesEvent
+	unread, err := s.take(ctx, changed, files, &event)
+	if err != nil {
+		return err
+	}
+	if len(event.Notes) > 0 {
+		s.cfg.Signals.Notes(event)
+	}
+	if unread != nil {
+		return s.refresh(ctx)
+	}
+	return nil
+}
+
+// take has the index hold what notes hold now, and event tell of them. unread
+// is of those that cannot be read.
+func (s *Service) take(ctx context.Context, changed []notesapi.ID, files map[notesapi.ID]folder.File, event *notesapi.NotesEvent) (unread, err error) {
+	for _, id := range changed {
+		delete(s.moved, id)
+	}
+	for ids := range slices.Chunk(changed, batch) {
+		read, failed := s.read(ctx, ids, files)
+		unread = errors.Join(unread, failed)
+		if err := s.cfg.Index.Apply(ctx, index.Change{Put: read}); err != nil {
+			return nil, err
+		}
+		for _, n := range read {
+			s.known[n.ID] = n.Stamp
+			event.Notes = append(event.Notes, n.ID)
+		}
+	}
+	return unread, nil
+}
+
 func (s *Service) refresh(ctx context.Context) error {
 	now, err := s.here.Load().Scan(ctx)
 	if err != nil {
@@ -306,9 +368,6 @@ func (s *Service) refresh(ctx context.Context) error {
 	if err := s.follow(ctx, event.Moved); err != nil {
 		return err
 	}
-	for _, id := range changed {
-		delete(s.moved, id)
-	}
 	first := index.Change{Gone: gone}
 	if otherFolders {
 		first.Folders = append([]string{}, now.Folders...)
@@ -322,20 +381,12 @@ func (s *Service) refresh(ctx context.Context) error {
 	if otherFolders {
 		s.folders = first.Folders
 	}
-	unread := now.Unread
 	event.Notes = gone
-	for ids := range slices.Chunk(changed, batch) {
-		read, err := s.read(ctx, ids, now.Files)
-		unread = errors.Join(unread, err)
-		if err := s.cfg.Index.Apply(ctx, index.Change{Put: read}); err != nil {
-			return err
-		}
-		for _, n := range read {
-			s.known[n.ID] = n.Stamp
-			event.Notes = append(event.Notes, n.ID)
-		}
+	unread, err := s.take(ctx, changed, now.Files, &event)
+	if err != nil {
+		return err
 	}
-	s.tellUnread(unread)
+	s.tellUnread(errors.Join(now.Unread, unread))
 	if len(event.Notes) > 0 || otherFolders {
 		s.cfg.Signals.Notes(event)
 	}
@@ -524,7 +575,11 @@ func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (n
 		s.keep(ctx, w.ID, was(w), apart)
 	}
 	s.wrote(w.ID, w.Text)
-	s.catchUp(ctx)
+	written := []notesapi.ID{w.ID}
+	if w.Beside != "" {
+		written = append(written, w.Beside)
+	}
+	s.catchUp(ctx, written...)
 	return out, nil
 }
 
@@ -572,10 +627,10 @@ func (s *Service) current(id notesapi.ID) notesapi.ID {
 	}
 }
 
-// catchUp is refresh after a change made here, which stands whether or not the
-// index can be told.
-func (s *Service) catchUp(ctx context.Context) {
-	if err := s.refresh(ctx); err != nil {
+// catchUp is refreshThese after a change made here, which stands whether or not
+// the index can be told.
+func (s *Service) catchUp(ctx context.Context, written ...notesapi.ID) {
+	if err := s.refreshThese(ctx, written); err != nil {
 		s.cfg.Log(err)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 
 	"github.com/stubbedev/fsd"
 )
@@ -20,14 +22,16 @@ type Folder struct {
 }
 
 // Watch calls changed once it watches f, and after what concerns it came,
-// went or was written, once for what did together, until ctx ends.
-func Watch(ctx context.Context, f Folder, changed func()) error {
+// went or was written, once for what did together, until ctx ends. files are
+// the paths in Dir of what was written where nothing else happened, and none where
+// all of the folder is to be looked at.
+func Watch(ctx context.Context, f Folder, changed func(files []string)) error {
 	w, err := fsd.New(fsd.WithBaseDir(f.Dir), fsd.WithPaths(f.Patterns...), fsd.WithExclude(f.Excluded...), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return fmt.Errorf("watch %s: %w", f.Dir, err)
 	}
 	defer func() { _ = w.Close() }()
-	changed()
+	changed(nil)
 	events, errs := w.Events(), w.Errors()
 	for {
 		select {
@@ -37,15 +41,15 @@ func Watch(ctx context.Context, f Folder, changed func()) error {
 			if !ok {
 				return fmt.Errorf("watch %s: it ended", f.Dir)
 			}
-			if f.concerned(e, events) {
-				changed()
+			if files, concerned := f.concerned(e, events); concerned {
+				changed(files)
 			}
 		case err, ok := <-errs:
 			switch {
 			case !ok:
 				errs = nil
 			case errors.Is(err, fsd.ErrOverflow):
-				changed()
+				changed(nil)
 			default:
 				return fmt.Errorf("watch %s: %w", f.Dir, err)
 			}
@@ -53,19 +57,29 @@ func Watch(ctx context.Context, f Folder, changed func()) error {
 	}
 }
 
-// concerned takes the events that wait after e, and reports one among them
-// that concerns the folder.
-func (f Folder) concerned(e fsd.Event, more <-chan fsd.Event) bool {
-	is := f.Concerns(e)
+// concerned takes the events that wait after e, and reports whether any among
+// them concerns the folder. files is as Watch has it.
+func (f Folder) concerned(e fsd.Event, more <-chan fsd.Event) (files []string, is bool) {
+	all := false
 	for {
-		select {
-		case e, ok := <-more:
-			if !ok {
-				return is
-			}
-			is = is || f.Concerns(e)
-		default:
-			return is
+		if f.Concerns(e) {
+			is = true
+			name, err := filepath.Rel(f.Dir, e.Path)
+			all = all || err != nil || e.IsDir || e.Kind == fsd.Delete
+			files = append(files, name)
 		}
+		select {
+		case next, ok := <-more:
+			if ok {
+				e = next
+				continue
+			}
+		default:
+		}
+		if all {
+			return nil, true
+		}
+		slices.Sort(files)
+		return slices.Compact(files), is
 	}
 }
