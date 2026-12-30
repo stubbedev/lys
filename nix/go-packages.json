@@ -965,6 +965,10 @@
     ]
   },
   "agents/internal/process": {
+    "imports": [
+      "agents/internal/secret",
+      "lib/pty"
+    ],
     "external": [
       "bytes",
       "context",
@@ -1147,6 +1151,7 @@
     "external": [
       "charm.land/bubbles/v2/key",
       "charm.land/bubbles/v2/textarea",
+      "charm.land/bubbles/v2/textinput",
       "charm.land/bubbletea/v2",
       "charm.land/lipgloss/v2",
       "cmp",
@@ -1470,6 +1475,7 @@
     "testImports": [
       "agents/model/modeltest",
       "agents/tool/peer",
+      "agents/tool/shell",
       "agents/tool/subagent",
       "agents/trust",
       "ctl/op",
@@ -1798,6 +1804,7 @@
       "desktop/config",
       "desktop/i18n",
       "lib/posixsh",
+      "lib/vt",
       "lib/xdg"
     ],
     "external": [
@@ -1818,9 +1825,11 @@
       "strings",
       "sync",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/internal/secret",
       "agents/tool/tooltest",
       "lib/testhome"
     ],
@@ -14309,11 +14318,29 @@
       "testing"
     ]
   },
+  "lib/pty": {
+    "imports": [
+      "lib/vtconsole"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "os"
+    ],
+    "testExternal": [
+      "io",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/ptytest": {
+    "imports": [
+      "lib/pty"
+    ],
     "external": [
       "golang.org/x/sys/unix",
       "os",
-      "strconv",
       "testing"
     ],
     "testExternal": [
@@ -27826,6 +27853,7 @@
   "splash/internal/console": {
     "imports": [
       "lib/kernfs",
+      "lib/pty",
       "lib/vtconsole",
       "splash/internal/theme"
     ],
