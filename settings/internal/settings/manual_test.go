@@ -59,8 +59,8 @@ func manualUsers(t *testing.T, k *kit) {
 
 func manualMCP(t *testing.T, k *kit) {
 	for path, v := range map[string]any{
-		mcpDenyGroups: []any{"secret", "vault"}, mcpDenyTools: []any{"app_run", "vpn_connect"},
-		mcpFilesPaths: []any{"~/.ssh", "~/Documents/taxes"},
+		mcpDenyTools: []any{"secret_*", "vault_*", "app_run", "vpn_connect"},
+		mcpDenyPaths: []any{"~/.ssh", "~/Documents/taxes"},
 	} {
 		if err := k.store.set(path, v); err != nil {
 			t.Fatal(err)
