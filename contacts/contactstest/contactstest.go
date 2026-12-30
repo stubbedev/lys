@@ -18,8 +18,10 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsbus"
 	"github.com/stubbedev/lys/contacts/service"
 	"github.com/stubbedev/lys/contacts/store"
+	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // Name is what the address book that is there from the start is called.
@@ -41,6 +43,13 @@ func Decode(data []byte) (image.Image, error) {
 // test ends.
 func New(t testing.TB, now time.Time, signals service.Signals) *service.Service {
 	t.Helper()
+	s, _ := Stored(t, now, signals)
+	return s
+}
+
+// Stored is a New service and the store under it.
+func Stored(t testing.TB, now time.Time, signals service.Signals) (*service.Service, *store.Store) {
+	t.Helper()
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "contacts.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +68,26 @@ func New(t testing.TB, now time.Time, signals service.Signals) *service.Service 
 			t.Error(err)
 		}
 	})
-	return s
+	return s, db
+}
+
+// Sent waits until a book has no change left to send.
+func Sent(t testing.TB, db *store.Store, book contactsapi.BookID) {
+	t.Helper()
+	items, err := db.Items(t.Context(), book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool {
+		var left []itemsync.Record
+		if err := items.Update(t.Context(), func(tx itemsync.Tx) (err error) {
+			left, err = tx.Edits(t.Context())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return len(left) == 0
+	}, "every change is sent")
 }
 
 // Serve serves a New service on conn until the test ends.

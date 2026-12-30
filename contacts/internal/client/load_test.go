@@ -20,9 +20,7 @@ func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
 			cards[i] = lines(fmt.Sprintf("UID:u%d", i), fmt.Sprintf("FN:%c Person %d", 'A'+i%26, i), fmt.Sprintf("N:Person %d;%c;;;", i, 'A'+i%26), fmt.Sprintf("EMAIL:p%d@example.org", i), fmt.Sprintf("TEL;TYPE=CELL:+351 912 %06d", i), "ORG:Harbour Office", "NOTE:Met in Porto")
 		}
 		s.holds(contactstest.Name, cards...)
-		if err := s.Service.Sync(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		contactstest.Sent(t, s.store, s.book(contactstest.Name))
 	}, setup{})
 	m := hs.Meter(hs.c.Root(), windowWidth, windowHeight)
 	m.HoldOpening(t, windowWidth, windowHeight, func() (widget.Widget, func()) {

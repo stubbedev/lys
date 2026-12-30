@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
 	"github.com/stubbedev/lys/contacts/service"
+	"github.com/stubbedev/lys/contacts/store"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -50,7 +51,8 @@ var now = time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
 // told to.
 type served struct {
 	*service.Service
-	t *testing.T
+	t     *testing.T
+	store *store.Store
 	// refused fails every change, and unread every list.
 	refused, unread error
 	// before runs once before the next change of a contact, as if another were
@@ -394,7 +396,8 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	}
 	hs := &harness{t: t, logged: &logtest.Log{}, around: s.around, disk: disk{}}
 	follows := &signals{}
-	hs.contacts = &served{Service: contactstest.New(t, now, follows), t: t}
+	held, under := contactstest.Stored(t, now, follows)
+	hs.contacts = &served{Service: held, t: t, store: under}
 	fill(hs.contacts)
 	hs.Host = windowtest.New(t, theme.Sheet, func() { hs.c.Close() })
 	memory := remember.In[Remembered](t.TempDir())
