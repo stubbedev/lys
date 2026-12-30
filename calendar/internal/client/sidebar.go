@@ -58,7 +58,7 @@ func newSidebar(c *Client) *sidebar {
 	pad := cfg.Space(tokens.SpaceSM)
 	s.rows.SetPadding(render.Insets{Left: pad, Right: pad, Bottom: pad})
 	scroll := widget.NewScroll(s.rows)
-	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
 	month := widget.NewBox(widget.Column, 0, pad)
 	month.AddClass("calendar-month")
 	month.AppendAligned(&dayDrop{Box: widget.NewBox(widget.Column, 0, 0).Append(s.month, false), side: s}, false, widget.AlignCenter)

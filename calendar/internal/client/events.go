@@ -184,7 +184,7 @@ func (c *Client) newSheet() {
 	}
 	c.sheetBody, c.sheetFoot = &leaver{widget.NewBox(widget.Column, 0, 0), leave}, &leaver{widget.NewBox(widget.Column, 0, 0), leave}
 	scroll := widget.NewScroll(c.sheetBody)
-	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY, scroll.ShowBars, scroll.Overlay = true, true, true, true, true
 	c.sheet = widget.NewSheet(c.panes.adaptive, scroll, widget.SheetRight)
 	c.sheet.SetWidth(cfg.Px(sheetW))
 	c.sheet.SetHeader(cfg.Font, locale.T().Get("calendar-event"), "")
