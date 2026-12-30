@@ -18,6 +18,7 @@
 package text
 
 import (
+	"iter"
 	"unicode"
 	"unicode/utf8"
 
@@ -32,15 +33,26 @@ import (
 // takes these boundaries once, where NextCluster segments rs per call.
 func ClusterStarts(rs []rune) []int {
 	starts := make([]int, 1, len(rs)+1)
-	s := string(rs)
-	state := -1
-	for i := 0; len(s) > 0; {
-		var cluster string
-		cluster, s, _, state = uniseg.FirstGraphemeClusterInString(s, state)
+	i := 0
+	for cluster := range Clusters(string(rs)) {
 		i += utf8.RuneCountInString(cluster)
 		starts = append(starts, i)
 	}
 	return starts
+}
+
+// Clusters are the grapheme clusters of s, in one pass and none copied.
+func Clusters(s string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		state := -1
+		for rest := s; len(rest) > 0; {
+			var cluster string
+			cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+			if !yield(cluster) {
+				return
+			}
+		}
+	}
 }
 
 // ClusterRun returns the [start, end) rune span of the grapheme cluster
