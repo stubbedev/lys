@@ -40,7 +40,7 @@ window-icon-size = The edge in pixels it is wanted at: the image closest to it i
 
 ## focus
 window-focus = Focus a window
-window-focus-help = A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.
+window-focus-help = Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.
 window-focus-example-1 = focus window 7
 window-focus-example-2 = focus the window to the left
 window-focus-example-3 = go back to the window focused before

@@ -7,10 +7,8 @@ package config
 // `lysctl bar dashboard` opens or closes it from a compositor bind, on
 // the focused monitor or the one named.
 //
-// While it holds the keyboard, the arrow keys move between its controls,
-// Home and End go to the first and the last, Return or Space press the
-// focused one, Escape closes it, and on a slider Left and Right change the
-// value while Up and Down leave it.
+// The arrow keys move between its controls, Return or Space presses one,
+// Escape closes it, and Left and Right change a slider.
 type DashboardConfig struct {
 	// Override the auto-detected distro icon.
 	IconOverride string `cfg:"icon-override"`

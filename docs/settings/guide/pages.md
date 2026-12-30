@@ -117,35 +117,41 @@ These act at once on the system, not on a config file.
 | OSD | **Show OSD** shows a volume toast; each preset's **Show** names the `lysctl widget toast --preset` line that does the same |
 | Displays | [Tries a layout](/settings/guide/window-manager#arrange-your-displays) before it keeps it |
 
-[What each page talks to](/settings/guide/how-it-works#system-pages) is under How it
-works.
+::: details What each page needs
+
+| Page | Needs |
+| --- | --- |
+| Users | The `lys-users` service. Changing other accounts takes an administrator's password; fingerprints take fprintd |
+| Wi-Fi & Network | NetworkManager |
+| Battery & Power Mode | [lys-power](/power/) |
+| Bluetooth | BlueZ |
+| Date & Time, Language & Region | systemd-timedated and systemd-localed |
+| Sound | PipeWire's PulseAudio server, or PulseAudio |
+| Passwords | A Secret Service, such as [lys-secrets](/secrets/) |
+| Privacy | xdg-desktop-portal |
+| Login & Lock Screen | [lys-login](/login/) as the display manager |
+| Displays | A compositor with wlr-output-management |
+:::
+
+::: details When you remove a user
+Removing an account with its home folder removes its mail in `/var/mail` too. The files in
+`/etc` are backed up first, beside themselves with a trailing `-`, as `/etc/passwd-`.
+:::
 
 ## Pages or rows that are missing
 
 - With only the shell or only the window manager installed, the other's rows are hidden,
   and a page left with nothing to show is gone, in search too.
-- A row that has no effect right now is greyed out or hidden: the dock's rows while the
-  dock is off, or the night light's schedule while it has none. Search for a hidden row
-  lands on the row that hides it.
-- **External monitors** on the Brightness page cannot be turned on while no monitor can
-  be reached. The line beneath it says why: the `i2c-dev` module is not loaded, or you are
-  not in the `i2c` group.
+- A row that has no effect is greyed out or hidden, as the dock's rows while the dock is
+  off. Searching for a hidden row lands on the row that hides it.
+- **External monitors** on the Brightness page needs the `i2c-dev` module loaded, and you
+  in the `i2c` group. The line beneath it says which is missing.
 - "No fingerprint reader found" greys out the hands on the Users page.
 
 ::: details How some controls work
-- **Times** are picked from common durations. **Custom…** takes any other, in the unit
-  beside it. Where 0 means something it has its own chip, such as **Never** or
-  **Immediately**.
-- **Displays** are chosen, never typed. One that is not connected is kept, and named,
-  until you remove it.
-- **Lists of fixed choices** show each once. Where the order counts, each has a switch and
-  moves up or down; where it does not, they are chips to toggle.
-- **Keyboard Input** gives layouts short names. The layouts set up are listed by their full
-  name, any other can be added from a list, and a name for a layout no longer set up stays
-  until you remove it.
-- **The CPU temperature alarm** on the Dashboard page is a bar with two stops from 0 to
-  150 °C, for warning and error. The dashboard's usage and battery colors come from Warning
-  Levels.
-- **Cava** picks style and direction from drawings, the frequencies as one range, and the
-  framerate as 30, 60, 120, 144 or a custom rate. Smoothing is under **Advanced**.
+- **Times** are picked from common durations. **Custom…** takes any other.
+- **Displays** are chosen from a list. One that is not connected stays until you remove it.
+- **Lists where the order counts** have a switch for each item, which moves up or down.
+- **The CPU temperature alarm** on the Dashboard page has two stops, for warning and error.
+  The dashboard's other colors come from Warning Levels.
 :::

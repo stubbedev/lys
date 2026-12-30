@@ -46,9 +46,11 @@ another desktop.
 
 ## Releases
 
-Every app is released together under one version. Each `vX.Y.Z` tag on
-[stubbedev/lys](https://github.com/stubbedev/lys/releases) has a
-tarball of every app for x86_64 and aarch64, and Debian packages and RPMs of all
-but Polkit and Splash. There is no
-apt or dnf repository, so packages do not update themselves. The Nix flake
+Every app has the same version. A [release](https://github.com/stubbedev/lys/releases) has,
+for x86_64 and aarch64:
+
+- a tarball of every app;
+- a `.deb` and a `.rpm` of every app but Polkit and Splash.
+
+There is no apt or dnf repository, so packages do not update themselves. The Nix flake
 builds from source.

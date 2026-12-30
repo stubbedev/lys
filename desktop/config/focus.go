@@ -20,9 +20,9 @@ type FocusConfig struct {
 	// - `"{{ minutes }}m"` - "25m"
 	// - `"{{ profile }} · {{ minutes }}m"` - "Deep Work · 25m"
 	Format string `cfg:"format"`
-	// Begin a Focus session with an event of your calendars that says you are
-	// busy, and end it with the event. An event of a whole day, one marked
-	// free, and one you have not accepted begin none.
+	// Begin a Focus session with an event that says you are busy, and end it
+	// with the event. Whole-day events, free ones and those you have not
+	// accepted begin none.
 	DuringMeetings bool `cfg:"during-meetings"`
 	// The Focus profile of those sessions, by its name in
 	// `launcher.search.focus-profiles`. Left out, the first one.

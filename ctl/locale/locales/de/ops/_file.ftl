@@ -86,7 +86,7 @@ file-list-example-2 = mit dem Passwort aus einer Datei anmelden
 
 ## read
 file-read = Eine Datei ausgeben, auch auf einem Server oder Telefon
-file-read-help = cat tut dasselbe für eine Datei auf diesem Rechner. { ctl-content-help } Von einer Datei über { $mebibytes } MiB wird ein Teil gelesen, den ein Versatz und eine Länge bestimmen; copy nimmt sie ganz. { file-location-help }
+file-read-help = { ctl-content-help } Von einer Datei über { $mebibytes } MiB wird ein Teil gelesen, den ein Versatz und eine Länge bestimmen; copy nimmt sie ganz. { file-location-help }
 file-read-location = Die zu lesende Datei
 file-read-offset = Wie viele Bytes übersprungen werden
 file-read-length = Wie viele Bytes höchstens gelesen werden, sonst alle übrigen

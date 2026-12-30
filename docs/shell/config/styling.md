@@ -17,7 +17,7 @@ Theme, palette, and rounding tokens applied shell-wide. Changes recompile the st
 | `rounding` | [`RoundingLevel`](/shell/config/types#rounding-level) | `"default"` | Corner rounding for dropdowns, popovers, and dialogs. |
 | `icon-weight` | [`IconWeight`](/shell/config/types#icon-weight) | `"regular"` | How heavy the strokes of symbolic icons are drawn, in the shell and every lys app. |
 | `appearance` | [`Appearance`](/shell/config/types#appearance) | `"auto"` | Light/dark appearance mode. `Auto` follows each provider / the configured palette; `Light`/`Dark` force the mode (static palettes swap to their built-in light/dark variant when one exists). |
-| `high-contrast` | bool | `false` | High contrast: the shell's own surfaces switch to a high-contrast palette with solid borders and visible focus rings, turn opaque, a module's custom label color yields to its palette default, and apps are asked for it through the desktop portal's `contrast` preference. |
+| `high-contrast` | bool | `false` | High contrast: a high-contrast palette, solid borders, visible focus rings and no transparency, in the shell and in apps that follow the portal's `contrast`. |
 | `reduce-transparency` | bool | `false` | Reduce transparency: every shell surface is opaque and asks for no background blur, whatever its own opacity setting says. High contrast implies it. |
 | `theming-monitor` | [`Monitor`](/shell/config/types#monitor) | `""` | Monitor whose wallpaper drives color extraction. Empty uses the first available. |
 | `palette_base_theme` | string | `""` | Currently active theme preset name, and/or the base for the palette when the palette has been modified. Persisted backing state for the theme selector; not a labeled setting of its own. |

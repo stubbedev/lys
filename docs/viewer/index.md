@@ -105,12 +105,16 @@ In every view:
 
 | Kind | Types |
 | --- | --- |
-| Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, TIFF, BMP, Photoshop, camera raw files and more |
-| Videos | MP4, QuickTime, Matroska, WebM, AVI, MPEG, Windows Media and more |
-| Music | MP3, AAC, FLAC, Ogg, Opus, WAV and more, with cover, title and artist |
-| Documents | PDF, EPUB, Kindle, Word, Excel, PowerPoint, OpenDocument, Pages, Numbers, Keynote and more |
+| Pictures | PNG, JPEG, GIF, WebP, AVIF, HEIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, ICNS, TGA, QOI, PCX, SGI, Netpbm, farbfeld |
+| HDR pictures and textures | Radiance HDR, OpenEXR, DDS, KTX, ASTC |
+| Drawings | Photoshop, EPS, WMF, EMF, X bitmaps and pixmaps |
+| Camera raw | Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic, Pentax, Samsung, Sigma, Hasselblad, Phase One, DNG |
+| Videos | MP4, M4V, QuickTime, 3GP, Matroska, WebM, Ogg, AVI, MPEG (MPG, VOB, TS, M2TS), Flash Video, Windows Media, raw DV |
+| Music | MP3, MP2, AAC, Apple Lossless, FLAC, Ogg (Vorbis, Opus, FLAC, Speex), Matroska, WebM, WAV, AIFF, CAF, Windows Media Audio |
+| Documents | PDF, EPUB, Kindle (MOBI, AZW3), FictionBook, CHM, RTF, Word, Excel, PowerPoint, OpenDocument, Pages, Numbers, Keynote |
 
-[Every type](/viewer/how-it-works#every-type) is on its own page.
+Hidden files, folders and files of any other type are passed over when it steps through a
+folder. A document protected with a password is not shown.
 
 ## Running it
 

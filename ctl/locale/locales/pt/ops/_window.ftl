@@ -40,7 +40,7 @@ window-icon-size = O lado pretendido em píxeis: é mostrada a imagem mais próx
 
 ## focus
 window-focus = Dar o foco a uma janela
-window-focus-help = Uma janela noutra área de trabalho é mostrada lá, e uma minimizada regressa. Além de um ID, WINDOW pode ser left, right, up ou down, last para a janela que teve o foco antes, urgent para uma que pede atenção, floating ou tiled para as janelas desse tipo na área de trabalho, ou parent e child para o grupo em redor da janela com o foco e de volta.
+window-focus-help = Além de um ID, WINDOW pode ser left, right, up ou down, last para a janela que teve o foco antes, urgent para uma que pede atenção, floating ou tiled para as janelas desse tipo na área de trabalho, ou parent e child para o grupo em redor da janela com o foco e de volta.
 window-focus-example-1 = dar o foco à janela 7
 window-focus-example-2 = dar o foco à janela da esquerda
 window-focus-example-3 = voltar à janela que teve o foco antes

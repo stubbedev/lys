@@ -123,12 +123,8 @@ An auto-hiding bar never reserves space.
 
 ::: details More about `dropdown-autohide`
 
-Esc closes an open dropdown too. On lys-wm it does so beside the
-dropdown, with the keys still on the focused window, and the window
-sees neither the press nor the release, unless a bind on bare Esc, a
-window inhibiting shortcuts, an exclusive layer or a grab has the key.
-Elsewhere Esc reaches a dropdown only after a click into it, as keys
-stay with the focused window until then.
+Esc closes an open dropdown. Outside lys-wm it does so only after a
+click into the dropdown.
 
 :::
 

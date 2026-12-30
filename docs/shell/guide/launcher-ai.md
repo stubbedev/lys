@@ -105,9 +105,12 @@ secret-tool store --label='lys-shell AI: claude' \
 
 `claude` at the end is the provider's name in your config.
 
-For Amazon Bedrock the key is an API key of Bedrock, or an access key of AWS written as `ID:secret`, or `ID:secret:token` for one that expires. Profiles of the AWS command line are not read. Many models of Bedrock are asked by an inference profile, whose id begins with a part of the world, as `eu.`; **Add Model** lists those of your region.
+For Amazon Bedrock the key is one of:
 
-GitHub Copilot cannot be added: GitHub has no interface to its models for other programs than those it made an agreement with.
+- an API key of Bedrock;
+- an access key of AWS as `ID:secret`, or `ID:secret:token` for one that expires. Profiles of the AWS command line are not read.
+
+Many models of Bedrock have an id that begins with a part of the world, as `eu.`; **Add Model** lists those of your region. GitHub Copilot cannot be added.
 
 ### Options of a provider
 
@@ -115,15 +118,28 @@ GitHub Copilot cannot be added: GitHub has no interface to its models for other 
 | --- | --- |
 | `type` | `anthropic`, `openai`, `gemini`, `bedrock`, `openai-compat` or `ollama` |
 | `region` | The AWS region that Bedrock is asked in, which `bedrock` needs and no other type has |
-| `base-url` | The server. It has a default for every type but `openai-compat`; that of `bedrock` follows from its `region`. `http://` is taken only for a server on this machine |
-| `models` | Each with an `id`, and if you like a `context-limit` in tokens and `capabilities` (`tools`, `vision`, `reasoning`). lys knows both for most models, and what they cost; a `price` says it for another, in US dollars for a million tokens: `input`, `output`, `cache-read`, `cache-write` |
+| `base-url` | The server. It has a default for every type but `openai-compat`; that of `ollama` is `http://127.0.0.1:11434`. `http://` is taken only for a server on this machine |
+| `models` | [The models](#options-of-a-model) |
 | `default-model` | The model asked first; else the first listed |
 | `discover-models` | Have **Test** in Settings add the models the provider has |
 | `headers` | Extra headers. A value that is `$NAME` alone is read from that [environment variable](/shell/guide/editing-config#keep-secrets-out-of-the-config) |
 | `timeout-seconds` | How long the provider may be silent before the request fails, 60 by default. An answer being written goes on as long as it takes |
 | `http1-only` | Speak HTTP/1.1 and never HTTP/2, off by default. Set it when a gateway answers long requests with 413 |
 
+An `openai` provider speaks the Responses API, and Chat Completions when `base-url` is a server of your own.
+
 With several providers, `provider` names the one asked by default and `default-model` a model as `provider/model`. [`launcher.search.ai`](/shell/config/types#launcher-a-i-config) has every key.
+
+### Options of a model
+
+lys knows these for most models. Set them for another:
+
+| Key | Meaning |
+| --- | --- |
+| `id` | The model's id at the provider. Required |
+| `context-limit` | How many tokens a chat may take |
+| `capabilities` | Any of `tools`, `vision` and `reasoning` |
+| `price` | US dollars for a million tokens: `input`, `output`, `cache-read`, `cache-write` |
 
 ## Ask something
 
@@ -163,9 +179,9 @@ Click a message or go to it with `Up`, and press `Ctrl+K`:
 Paste it, drop it on the chat, or press `Ctrl+O`. Pictures wait above the field and go with the next message, which needs no text.
 
 ::: details Details
-- A picture is sent as a new PNG or JPEG of at most 1568 pixels on its longest side, without what the file told besides, such as where a photo was taken.
-- A model whose `capabilities` are listed without `vision` takes none, and neither does an [external chat](#chat-through-another-program). The chat says so. A model with no capabilities listed is sent them.
-- A picture in an answer shows when it is a file of yours, by its whole path, or part of the message. One on the network is never fetched, because its address could carry what was said; it shows as a link. A link opens only to the web or a mail.
+- A picture is sent at most 1568 pixels long, without its metadata, such as where a photo was taken.
+- A model whose `capabilities` are listed without `vision` takes none, and neither does an [external chat](#chat-through-another-program).
+- A picture on the network in an answer is never fetched; it shows as a link.
 :::
 
 ## Go back to a chat
@@ -226,7 +242,7 @@ mcp:
   confirm: [mail_send, file_trash, session_*]
 ```
 
-What is denied is absent: the model cannot find it, and a call to it fails as unknown. The rules are those of [MCP](/mcp/), and apply at once. While they name no tool at all, every tool asks.
+The model cannot find what is denied. The rules are those of [MCP](/mcp/), and apply at once. While they name no tool at all, every tool asks. **Always for this chat** never goes over the deny list.
 
 ## Chat through another program
 
@@ -249,19 +265,55 @@ launcher:
 | `command` | A program started with `args`, over its input and output |
 | `socket` | A Unix `socket` |
 
-Nothing is started or connected until a chat sends a message, and the program keeps its own settings and keys. [How it works](/shell/guide/launcher-internals#external-chat-backends) has the protocol.
+Nothing is started or connected until a chat sends a message, and the program keeps its own settings and keys.
+
+### The protocol
+
+Each message is one JSON object on a line. The launcher sends a turn, without `session` for a new conversation:
+
+```json
+{"type":"turn","id":1,"session":"<id>","prompt":"..."}
+```
+
+The program answers with events:
+
+| Event | Means |
+| --- | --- |
+| `{"type":"text","text":"..."}` | More of the answer |
+| `{"type":"tool_call","id":"c1","name":"...","arguments":{...}}` | May I call this tool? |
+| `{"type":"tool_result","id":"c1","name":"...","content":"...","status":"ok"}` | What it gave |
+| `{"type":"done","session":"<id>"}` | The turn is over |
+| `{"type":"error","message":"..."}` | The turn failed |
+
+Any event may name the session as `session` or `session_id`; the next turn sends it back. Each `tool_call` waits for a decision, `allow-once`, `allow-chat` or `deny`, by the same rules as the shell's own tools:
+
+```json
+{"type":"tool_decision","id":"c1","allow":true,"decision":"allow-once","reason":"..."}
+```
+
+Arguments and results of tools are masked in the chat, its file and the audit log. To show some, add `"public":{"arguments":["path"],"result":true}` to the `tool_call`.
 
 ## What is sent, and when
 
 - Nothing while you type or look through the list. A request goes out when you send a message or run a saved prompt.
 - A chat sends what you wrote in it, the pictures attached and the results of tools the model asked for. The selection and the clipboard go only with a saved prompt that uses them.
-- Chats, keys and tool results otherwise stay on this machine. [Where chats are kept](/shell/guide/launcher-internals#ai-chats) says how.
+- Chats, keys and tool results otherwise stay on this machine. Each chat is a JSON file in `$XDG_DATA_HOME/lys-shell/launcher-ai-chats/`, and exports go to `exports/` in it.
 
 ## When it fails
 
-The chat says what the provider found wrong, keeps what came of the answer, and lets you go on. A failed request is not sent along with the next one.
+The chat says what the provider found wrong, keeps what came of the answer, and lets you go on. **Try Again** repeats the request.
 
-The header of a chat shows how much of the model's memory it uses. When a chat grows too long, its oldest messages are sent as a summary, and the header says how many. If one message alone is too long, nothing is sent and the chat says so. A `context-limit` on the model sets the size. Without one, Anthropic is asked for it, and elsewhere it is the one that lys knows for the model at this address, or 8192 tokens.
+### When a chat grows long
+
+The header of a chat shows how much of the model's memory it uses. When it is full, the oldest messages are sent as a summary, and the header says how many. The saved chat keeps them all.
+
+A model whose size neither lys nor its provider knows counts as 8192 tokens. Give it a `context-limit`:
+
+```yaml
+models:
+  - id: my-model
+    context-limit: 128000
+```
 
 ## The selection
 
@@ -288,9 +340,8 @@ To add a script of yours, give it an argument of the kind `selection` as its fir
 ```
 
 ::: details Details
-- What is read is the primary selection, the text selected last anywhere, once as the menu opens. When its window offers files as a `text/uri-list`, as Files does, those are taken; a list without a local file falls back to the text.
-- Each action needs its [source](/shell/guide/launcher-sources): no web search without `web`, no **Translate** without `translate` and a server, no **Define** without `dictionary`, no note without `notes`, no mail without `mail`. Without `selection` the menu says so and reads nothing.
-- A file moved or deleted by the time an action runs says so.
+- What is read is the primary selection, the text or files selected last anywhere, once as the menu opens.
+- Each action needs its [source](/shell/guide/launcher-sources): **Translate** needs `translate` and a server, **Define** needs `dictionary`. Without `selection` the menu reads nothing.
 :::
 
 ## Collect files and act on them

@@ -91,9 +91,8 @@ Serialises as `uint32`.
 
 ## AnimationType {#animation-type}
 
-Enter/exit transition style for transient surfaces (OSD, toasts,
-notifications). Driven per frame by the custom revealer
-(`GskTransform` + opacity).
+How a surface that comes and goes enters or leaves: the OSD, toasts,
+notifications.
 
 | Value | Meaning |
 |---|---|
@@ -116,9 +115,8 @@ notifications). Driven per frame by the custom revealer
 
 ## AnimationType2 {#animation-type2}
 
-Enter/exit transition style for transient surfaces (OSD, toasts,
-notifications). Driven per frame by the custom revealer
-(`GskTransform` + opacity).
+How a surface that comes and goes enters or leaves: the OSD, toasts,
+notifications.
 
 | Value | Meaning |
 |---|---|
@@ -241,7 +239,7 @@ Three shapes are accepted, all interchangeable in the same list:
 - A module with a CSS class for per-instance styling: `{module: clock, class: primary}`
 - A named group that wraps several modules in a shared container, addressable by CSS ID
 
-Only a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.
+The modules of a group share one box and sit closer together. The default layout has `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` in a group named `status`.
 
 ### Examples
 
@@ -258,7 +256,7 @@ bar:
         - clock
         - {module: clock, class: secondary}
 
-      # Named group (renders inside a GTK container with CSS ID `#status`)
+      # Named group (CSS ID `#status`)
       right:
         - {name: status, modules: [battery, network, audio]}
 
@@ -621,16 +619,14 @@ Screen edge the dock sits on.
 
 Size override for a dropdown foldout panel.
 
-Each field is optional: when unset the dropdown keeps its built-in default
-width (scaled by the global scale) and the height of its content. The
-width is a [`Size`]: a scale multiplier of the built-in base (e.g. `1.5`)
-or an absolute pixel length (e.g. `"480px"`). The height is a pixel
-length only.
+Left out, the dropdown has its built-in width and the height of its
+content. The width is a [`Size`]: a multiplier (`1.5`) or pixels
+(`"480px"`). The height is pixels only.
 
 | Field | Description |
 |---|---|
 | `width` | Panel width override. Unset uses the built-in default width. |
-| `height` | Panel height cap in pixels (e.g. `"400px"`): the height a panel grows to before its lists scroll. Shorter content keeps the panel at its own height. Unset grows the panel to its content, up to the monitor. A multiplier is an error: the height has no built-in base to scale. |
+| `height` | Most height of a panel, in pixels (`"400px"`), before its lists scroll. Left out, a panel grows up to the monitor's height. |
 
 ## DynamicLauncherConfig {#dynamic-launcher-config}
 
@@ -872,17 +868,15 @@ not charged for by the token.
 
 ## LauncherAIProvider {#launcher-a-i-provider}
 
-One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.
-Its API key is no part of the config: it is kept in the Secret Service
-under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No
-config text but the `$NAME` of a header is expanded.
+One AI provider to ask, under its id in `launcher.search.ai.providers`.
+Its API key is kept in the Secret Service, not here.
 
 | Field | Description |
 |---|---|
 | `type` | Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
 | `base-url` | Base URL of the endpoint; empty uses the type's default, that of the `region` for `bedrock`. `openai-compat` has none and needs one. |
 | `region` | AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no other type has any. |
-| `headers` | Extra HTTP headers sent with every request. A value of `$NAME` alone is read from that environment variable, as `.*.env` files in the config directory set it. Any other is sent as written, and hidden where an API key is. |
+| `headers` | Extra HTTP headers sent with every request. A value that is `$NAME` alone is read from that environment variable or a `.env` file. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
 | `default-model` | Default model id for this provider; empty uses the first. |
@@ -926,7 +920,7 @@ combi mode settings.
 |---|---|
 | `modes` | Modes merged into the combined list. |
 | `display-format` | Row template. |
-| `files` | Find files by name in the combined list (`!files` alone), from an index of `search.file-roots` the shell keeps up to date, recently used files first. Off leaves them out even when `modes` names `files`. |
+| `files` | Find files by name in the combined list (`!files` alone), in `search.file-roots`, the recently used first. Off leaves them out even when `modes` names `files`. |
 
 ## LauncherDrunConfig {#launcher-drun-config}
 
@@ -1102,7 +1096,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `fallbacks` | What the list ends with to search elsewhere, in this order: every one when nothing else matches or the query is long, else the first. |
 | `file-roots` | Directories the file index walks (`~` allowed), for the search panel and combi's file search. Empty indexes the home directory. |
 | `file-exclude` | Directory names the file index skips, on top of hidden ones, those a folder's `.hidden` file lists and the built-in list (`node_modules`, `vendor`, `target`, ...). |
-| `content-roots` | Directories, each one of `file-roots` or inside one (`~` allowed), whose text files, Markdown, PDFs and office documents are also found by their text (`file-contents`). Reading them reads every file, so none is read unless named here. |
+| `content-roots` | Directories whose files are also found by their text (`file-contents`), each one of `file-roots` or inside one. None is read unless named here. |
 | `commands-dir` | Directory of script commands. Empty uses `launcher/commands` in the config directory. |
 | `currency-rates` | Fetch the European Central Bank's daily reference rates (at most once a day, cached) for currency answers such as `100 usd in eur`. |
 | `previews` | Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes. |
@@ -1125,14 +1119,14 @@ A source of rows in the search panel.
 | `"apps"` | Desktop entries, with their actions. |
 | `"focused-app"` | What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first. |
 | `"windows"` | Open windows to jump to, move, float, fullscreen, minimize and restore. |
-| `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps. |
+| `"window-positions"` | Put the focused window on a half, quarter or third, center or maximize it, or move it to the next display. On lys-wm, also Save Layout and Restore Layout. |
 | `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
 | `"files"` | Recent files and the file index. |
 | `"file-contents"` | From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview. |
 | `"screenshot-text"` | From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed. |
 | `"contacts"` | People of lys-contacts and those mail was with: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
-| `"calendar"` | The calendars of lys-calendar: an Agenda of the coming days, their events by title, location and attendees, and `event lunch with Ana friday 12:30` for a new one. Events join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed. |
+| `"calendar"` | The events of the coming days by title, location and attendees, and `event lunch with Ana friday 12:30` for a new one. A call about to start is suggested before anything is typed. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"weather"` | `weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests. |
 | `"world-clock"` | `time` shows the zones the world clock's format names. |
@@ -1142,7 +1136,7 @@ A source of rows in the search panel.
 | `"keybindings"` | The compositor's keybindings, found by chord or action: Enter runs the action. |
 | `"settings"` | Pages of lys-settings. |
 | `"clipboard"` | The clipboard history. |
-| `"clipboard-actions"` | The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp. |
+| `"clipboard-actions"` | What to do with the newest clipboard entry, before anything is typed: open a link or a path, write to an address, call a number, or convert a color or a date. |
 | `"emoji"` | The emoji table. |
 | `"characters"` | Every character Unicode names: arrows, maths, currency signs, box drawing. |
 | `"vault"` | The Bitwarden vault. |
@@ -1160,7 +1154,7 @@ A source of rows in the search panel.
 | `"caffeinate"` | Keeping the screen awake through the idle-inhibit module's inhibitor: on, off, `for 30m` or `until 17:00`. |
 | `"brightness"` | `bright 60` and `bright` for the focused output's brightness, and the keyboard backlight's levels. |
 | `"night-light"` | The night light on or off, and `night 4000k` for its temperature. |
-| `"displays"` | From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept. |
+| `"displays"` | Each display, with Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary. A change reverts unless you keep it. |
 | `"appearance"` | Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them. |
 | `"power"` | lys-power's power profiles, Charge to Full Once and the charge limit. |
 | `"battery"` | The battery's charge, time left, health and the apps using the most energy, and the last sleep's report. |
@@ -1215,11 +1209,13 @@ A skin tone for person and hand emoji.
 
 ## LauncherSnippet {#launcher-snippet}
 
-A piece of text in the search panel. Its text may hold placeholders,
-filled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,
-`{date:%Y-%m-%d}` (strftime, local zone) with an offset such as
-`{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and
-`{argument:name}`, asked for in turn.
+A text to paste by name. Its placeholders are `{clipboard}`, `{date}`,
+`{time}`, `{uuid}`, `{cursor}` and `{argument:name}`, which asks for one.
+A date takes a format and an offset:
+
+```yaml
+launcher: {search: {snippets: [{name: Due, keyword: due, text: "{argument:name}: due {date:%Y-%m-%d +14d}{cursor}"}]}}
+```
 
 | Field | Description |
 |---|---|
@@ -1357,30 +1353,32 @@ Greeter mode: the login screen before login, as the display manager.
 | `cursor-theme` | Xcursor theme used on the login screen (empty = system default). |
 | `cursor-size` | Logical cursor size on the login screen. Scaled automatically per display, so HiDPI outputs get a matching high-resolution cursor. |
 | `screen-reader` | Screen reader the accessibility menu and Super+Alt+S start: a program on the PATH or an absolute path. Its row is hidden when it is not installed. |
-| `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever comes first logs in. Turn it off to log in with the password alone, which also opens the login keyring. Nothing changes without fprintd or an enrolled finger. |
+| `fingerprint` | Log in with an enrolled fingerprint or the password, whichever comes first. A password also opens the login keyring; a fingerprint does not. |
 
 ## LoginLockConfig {#login-lock-config}
 
 Lock mode: the login screen locking the session via `ext-session-lock-v1`.
 
-When `enabled`, the session locks in response to the logind `Lock` signal
-(`loginctl lock-session`), `lysctl session lock`, or the `Lock` method
-of `dev.stubbe.lys.Shell1`. The lock surface grabs all input and survives
-client crashes (the compositor shows a solid color), unlike a layer-shell overlay.
+The session locks on any of these:
+
+```sh
+lysctl session lock
+loginctl lock-session
+```
 
 | Field | Description |
 |---|---|
 | `enabled` | Let lys-shell handle session locking. When off, an external locker (e.g. hyprlock) is responsible: `lysctl session lock` is refused, and logind's `Lock` signal and `lock-on-start` start no lock screen. |
-| `external-confirms` | With `enabled` off: the external locker sets logind's `LockedHint` once it has locked. `idle.lock-before-sleep` then holds a sleep until it has, five seconds at most. With a locker that does not set the hint, leave this off, or every sleep waits those five seconds. |
-| `lock-on-start` | Lock the session as soon as the shell starts. For autologin setups (e.g. greetd with no password at boot) where the lock screen is the access gate: the session comes up locked and requires the password before use. Off by default — a normal login has already authenticated. |
+| `external-confirms` | With `enabled` off: your locker sets logind's `LockedHint` once it has locked, and `idle.lock-before-sleep` waits for it, five seconds at most. Leave this off for a locker that does not. |
+| `lock-on-start` | Lock the session as soon as the shell starts, for a machine that logs in by itself. |
 | `grace-period-ms` | Grace window after locking during which the screen unlocks without a password (milliseconds, `0` = always require the password). |
-| `blank-timeout-ms` | Black out the lock screen after this idle time (milliseconds, `0` = never). This is a visual blank that hides the clock/prompt and dismisses on any key; true display power-off (DPMS) is left to your idle daemon. |
-| `pam-service` | PAM service name used to authenticate the unlock. The default, `lys-shell`, is the service lys-login's packages install and its NixOS module declares; name another `/etc/pam.d` entry to use that instead. |
+| `blank-timeout-ms` | Black out the lock screen after this idle time, in milliseconds. 0 for never. Any key brings it back. To turn the display off, use `idle.screen-off`. |
+| `pam-service` | PAM service that checks the password of the unlock. The default, `lys-shell`, is the service lys-login's packages install and its NixOS module declares; name another `/etc/pam.d` entry to use that instead. |
 | `show-media` | Show the track a media player is playing, with play/pause and next, under the clock. Only a player's local cover art is shown. |
 | `show-battery` | Show the battery's charge in the top right corner. Absent on a machine without a battery. |
 | `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever succeeds first unlocks, and a fingerprint that does not match counts as a failed attempt. Nothing changes without fprintd or an enrolled finger. |
-| `show-switch-user` | Offer "Switch user" under the password when the machine has more than one account to log in to: lys-login's display manager starts a greeter on a free VT and keeps this session running, locked. |
-| `next-event` | What the lock screen says of the next event of your calendars, under the clock on the day it is on. Whoever passes your screen reads it, so it is off. A private event never has its title shown. |
+| `show-switch-user` | Offer "Switch user" under the password when the machine has more than one account. This session keeps running, locked. |
+| `next-event` | What the lock screen says of the next event of the day. Whoever passes your screen reads it, so it is off. The title of a private event never shows. |
 
 ## MCPDenyConfig {#m-c-p-deny-config}
 
@@ -1439,7 +1437,7 @@ modules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}
 
 ## MailProvider {#mail-provider}
 
-Mail provider, used to pick a default brand icon for an account.
+Mail provider, which picks the default brand icon for an account.
 
 | Value | Meaning |
 |---|---|
@@ -1569,7 +1567,7 @@ it on by itself. Notifications held back still reach the history.
 |---|---|
 | `allow-critical` | Critical notifications (a low battery, a failed backup, an alarm) pop up even in do-not-disturb. |
 | `allow-apps` | App-name or desktop-entry globs whose notifications pop up even in do-not-disturb. Supports `*` and `?`. |
-| `schedule` | Windows of the week do-not-disturb turns itself on in, in the local time zone. A window whose `to` is not after its `from` runs past midnight into the next day. Toggling do-not-disturb by hand inside a window overrides it until the window ends. |
+| `schedule` | When do-not-disturb turns itself on, in the local time zone. A window whose `to` is not after its `from` ends the next day. Switching it by hand holds until the window ends. |
 | `while-sharing` | Turn do-not-disturb on while the screen is shared or recorded. |
 | `while-fullscreen` | Turn do-not-disturb on while a window is fullscreen. |
 
@@ -1772,13 +1770,13 @@ Container format / codec preset for recordings.
 
 ## RecorderReplayConfig {#recorder-replay-config}
 
-The instant replay: while armed it captures an output and keeps the
-last `seconds` of encoded video and audio in memory, cut on keyframes,
-so `lysctl capture save-replay` writes what just happened to a file
-in the output directory without stopping. Memory grows with the
-encoded bitrate times `seconds`, and the recorder dropdown shows it.
-Controllable from the CLI: `lysctl capture replay on|off` and
-`lysctl capture save-replay`.
+Keep the last `seconds` of the screen in memory, and save them when
+something happened:
+
+```sh
+lysctl capture replay on
+lysctl capture save-replay
+```
 
 | Field | Description |
 |---|---|
@@ -2071,10 +2069,12 @@ String.
 
 A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 
-A preset captures a toast's text and icon so it can be fired by name. The
-label/icon can still be overridden per invocation, and runtime-only fields
-(`--percentage`, `--duration`, `--class`) are supplied at invoke time, not
-stored on the preset. Duration always follows the OSD config.
+A toast you can show by name. The command can replace its text and icon:
+
+```sh
+lysctl widget toast --preset saved
+lysctl widget toast "Saved twice" --preset saved --icon ld-check-symbolic
+```
 
 ### Example
 

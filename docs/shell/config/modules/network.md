@@ -9,12 +9,10 @@ outline: [2, 3]
 
 Network connection status with a dropdown for switching connections.
 
-Each icon is also put in the state it stands for: a Wi-Fi icon in
-`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,
-`high` or `full`, a wired icon in `connected`, `acquiring` or
-`disconnected`, and a VPN icon in `connected` or `connecting`. The
-defaults are one animated icon for each that declares its states, so
-a change animates; an icon without states ignores them.
+The defaults are animated icons with a state for each condition:
+`disabled`, `offline`, `acquiring`, `zero`, `low`, `high` and `full` for
+Wi-Fi, `connected`, `acquiring` and `disconnected` for wired. An icon
+without states shows as it is.
 
 A link NetworkManager reports as carrying nothing shows
 `no-internet-icon`, and one that asks for a sign-in, a captive
@@ -59,11 +57,10 @@ The signal percentage maps to the icons in equal steps: with three,
 
 ::: details More about `vpn-show`
 
-`auto` puts the connection icon in its VPN state while a VPN
-connects or is connected: a signal level or the wired link with
-`-vpn` (connected) or `-vpn-connecting` added, as `full-vpn`. The
-bundled icons draw a lock into the glyph there; an icon without
-states shows as it is.
+`auto` draws a lock into the connection icon while a VPN connects or
+is connected. An icon of your own needs the states with `-vpn` and
+`-vpn-connecting` added, as `full-vpn`; without them it shows as it
+is.
 
 :::
 

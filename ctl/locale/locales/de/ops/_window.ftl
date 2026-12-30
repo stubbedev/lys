@@ -40,7 +40,7 @@ window-icon-size = Die gewünschte Kantenlänge in Pixeln: Das Bild, das ihr am 
 
 ## focus
 window-focus = Ein Fenster fokussieren
-window-focus-help = Ein Fenster auf einer anderen Arbeitsfläche wird dort gezeigt, ein minimiertes kehrt zurück. Statt einer ID ist WINDOW left, right, up oder down, last für das zuvor fokussierte Fenster, urgent für eines, das Aufmerksamkeit verlangt, floating oder tiled für die Fenster dieser Art auf der Arbeitsfläche, oder parent und child für die Gruppe um das fokussierte Fenster und zurück.
+window-focus-help = Statt einer ID ist WINDOW left, right, up oder down, last für das zuvor fokussierte Fenster, urgent für eines, das Aufmerksamkeit verlangt, floating oder tiled für die Fenster dieser Art auf der Arbeitsfläche, oder parent und child für die Gruppe um das fokussierte Fenster und zurück.
 window-focus-example-1 = Fenster 7 fokussieren
 window-focus-example-2 = das Fenster links fokussieren
 window-focus-example-3 = zum zuvor fokussierten Fenster zurückkehren

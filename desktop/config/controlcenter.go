@@ -8,12 +8,9 @@ import "slices"
 // sound controls gathered in one panel, as macOS's Control Center gathers
 // them.
 //
-// Tiles switch Wi-Fi, Bluetooth, airplane mode and Do Not Disturb; the
-// network tile shows the wired link while it is the one in use. A tile
-// hides while its device is absent. Clicking a tile's round icon switches
-// it, and clicking the rest of a tile, or a slider's title, opens that
-// section's full dropdown in the panel's place, with a back button to
-// return.
+// A click on a tile's round icon switches Wi-Fi, Bluetooth, airplane mode or
+// Do Not Disturb. A click on the rest of the tile, or on a slider's title,
+// opens its full dropdown. A tile hides while its device is absent.
 type ControlCenterConfig struct {
 	// Icon name to display, put in the `closed` state and, while the
 	// control center is open, the `open` state.

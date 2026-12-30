@@ -48,7 +48,7 @@ bar:
 | `popup-position` | [`ScreenPosition`](/shell/config/types#screen-position) | `"top-right"` | Screen position for popup notifications. |
 | `popup-max-visible` | u32 | `5` | Maximum number of popups visible at once. |
 | `popup-stacking-order` | [`StackingOrder`](/shell/config/types#stacking-order) | `"newest-first"` | Order in which popups stack on screen. |
-| `popup-stack` | [`PopupStack`](/shell/config/types#popup-stack) | `"per-app"` | Which popups collapse into one stack: the newest card in front, up to two older ones peeking out behind it, and a count of the rest. Hovering a stack fans it out into a list. |
+| `popup-stack` | [`PopupStack`](/shell/config/types#popup-stack) | `"per-app"` | Which popups collapse into one stack. Hovering a stack fans it out into a list. |
 | `popup-duration` | u32 | `5000` | Maximum popup display duration in milliseconds. |
 | `popup-hover-pause` | bool | `true` | Pause popup auto-dismiss timer on hover. |
 | `popup-margin-x` | [`Size`](/shell/config/types#size) | `0` | Horizontal margin from screen edges. Accepts a scale multiplier or pixels (e.g. `"12px"`). |

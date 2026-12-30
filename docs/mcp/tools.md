@@ -217,7 +217,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `file_open` | write | Open files or links with the app for them. app default tells which app that is, and app openers which others there are. |
 | `file_reveal` | write | Show files selected in the file manager. |
 | `file_list` | read | List a folder, on a server or a phone too. ls does the same for a folder on this computer. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere. |
-| `file_read` | read | Print a file, on a server or a phone too. cat does the same for a file on this computer. It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text. Of a file longer than 32 MiB a part is read, which an offset and a length name; copy takes all of it. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere. |
+| `file_read` | read | Print a file, on a server or a phone too. It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text. Of a file longer than 32 MiB a part is read, which an offset and a length name; copy takes all of it. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere. |
 | `file_write` | destructive | Write a text to a file. It takes the place of all that the file held, at once: whoever reads the file gets the old text or the new one. The folders it needs are made. |
 | `file_copy` | destructive | Copy files to or from a server, a phone or a drive. cp does the same between two folders of this computer. Nothing that is there is written over unless what exists is to be replaced. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere. |
 | `file_move` | destructive | Move files to or from a server, a phone or a drive. mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless what exists is to be replaced. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere. |
@@ -604,7 +604,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `window_list` | read | List the windows, oldest first, and mark the focused one. |
 | `window_show` | read | Show a window. |
 | `window_icon` | read | Print the icon a window gave itself, as a PNG. |
-| `window_focus` | write | Focus a window. A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back. |
+| `window_focus` | write | Focus a window. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back. |
 | `window_close` | write | Ask a window to close. |
 | `window_minimize` | write | Hide a window with its dialogs. |
 | `window_restore` | write | Bring a minimized window back and focus it. |

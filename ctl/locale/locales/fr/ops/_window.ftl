@@ -40,7 +40,7 @@ window-icon-size = La taille de côté souhaitée en pixels : l’image la plus
 
 ## focus
 window-focus = Donner le focus à une fenêtre
-window-focus-help = Une fenêtre sur un autre espace de travail y est affichée, et une fenêtre réduite revient. Outre un ID, WINDOW peut être left, right, up ou down, last pour la fenêtre qui avait le focus avant, urgent pour une fenêtre qui demande l’attention, floating ou tiled pour les fenêtres de ce type sur l’espace de travail, ou parent et child pour le groupe autour de la fenêtre active et le retour.
+window-focus-help = Outre un ID, WINDOW peut être left, right, up ou down, last pour la fenêtre qui avait le focus avant, urgent pour une fenêtre qui demande l’attention, floating ou tiled pour les fenêtres de ce type sur l’espace de travail, ou parent et child pour le groupe autour de la fenêtre active et le retour.
 window-focus-example-1 = donner le focus à la fenêtre 7
 window-focus-example-2 = donner le focus à la fenêtre de gauche
 window-focus-example-3 = revenir à la fenêtre qui avait le focus avant

@@ -86,7 +86,7 @@ file-list-example-2 = accedi con la password contenuta in un file
 
 ## read
 file-read = Stampa un file, anche su un server o un telefono
-file-read-help = cat fa lo stesso per un file di questo computer. { ctl-content-help } Di un file più lungo di { $mebibytes } MiB viene letta una parte, indicata da uno scostamento e da una lunghezza; copy lo prende tutto. { file-location-help }
+file-read-help = { ctl-content-help } Di un file più lungo di { $mebibytes } MiB viene letta una parte, indicata da uno scostamento e da una lunghezza; copy lo prende tutto. { file-location-help }
 file-read-location = Il file da leggere
 file-read-offset = Quanti byte saltare
 file-read-length = Il numero massimo di byte da leggere, altrimenti tutto ciò che resta

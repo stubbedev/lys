@@ -14,11 +14,10 @@ import (
 // Click the bar button to capture a region, output, or window. Controllable
 // from the CLI: `lysctl capture region|output|window`.
 //
-// After a capture a thumbnail floats in a screen corner: click it to mark
-// the image up (crop, arrow, rectangle, ellipse, freehand, text,
-// highlighter, numbered markers and pixelation, with undo and redo; Enter
-// saves over the file and copies it, Ctrl+S saves a copy elsewhere), drag
-// it into an app, or delete the capture with its close button.
+// After a capture a thumbnail floats in a screen corner. Click it to crop,
+// draw, write or pixelate: Enter saves over the file and copies it, Ctrl+S
+// saves a copy elsewhere. Drag it into an app, or close it to delete the
+// capture.
 //
 // `lysctl capture text` copies the text in a dragged region (Latin
 // script, drawn in the UI's fonts or the installed default ones) and
@@ -29,19 +28,16 @@ type ScreenshotConfig struct {
 	Icon string `cfg:"icon"`
 	// Output directory for screenshots. Empty uses the XDG Pictures directory.
 	OutputDirectory string `cfg:"output-directory,type=Directory"`
-	// Saved file name, formatted with `chrono`/`strftime` specifiers.
-	// `{counter}` numbers the files 1, 2, 3 and on, one past the highest
-	// number already saved under the same name; a name without it gets
-	// -2, -3 and on when it is taken.
+	// File name, with `strftime` specifiers. `{counter}` numbers the files
+	// 1, 2, 3 and on; a name without it gets -2, -3 and on when it is taken.
 	FilenameFormat ScreenshotFilename `cfg:"filename-format"`
 	// Copy the captured image to the clipboard.
 	CopyToClipboard bool `cfg:"copy-to-clipboard"`
 	// Show a desktop notification after capturing. With the thumbnail
 	// disabled it carries Edit, Open folder and Delete buttons.
 	Notify bool `cfg:"notify"`
-	// How long, in milliseconds, the floating thumbnail stays after a
-	// capture; hovering it pauses the countdown. Click it to annotate, drag
-	// it into an app, or delete the capture from it. Set to 0 to disable.
+	// How long the thumbnail stays after a capture, in milliseconds.
+	// Hovering it pauses the countdown. 0 shows none.
 	ThumbnailMs uint32 `cfg:"thumbnail-ms"`
 	// Screen corner the floating thumbnail sits in.
 	ThumbnailPosition ScreenshotCorner `cfg:"thumbnail-position"`

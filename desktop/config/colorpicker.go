@@ -7,10 +7,8 @@ import "slices"
 //
 // Color picker settings.
 type ColorPickerConfig struct {
-	// The format the picker's readout starts in, and the one a pick is
-	// copied and printed in. Tab in the picker cycles the readout through
-	// the formats; the one shown at the click is used, and kept for the
-	// next pick.
+	// The format a pick is copied and printed in. Tab in the picker changes
+	// it, and the picker keeps the last one used.
 	Format ColorFormat `cfg:"format"`
 }
 

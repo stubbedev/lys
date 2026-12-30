@@ -164,7 +164,7 @@ Focus a window. It changes what can be changed back.
 lysctl window focus WINDOW [OPTION]...
 ```
 
-A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.
+Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.
 
 | Argument | Meaning |
 | --- | --- |

@@ -68,7 +68,11 @@ lysctl session lock
 ```
 
 ::: details On Hyprland
-The lock runs as its own process and survives a restart of the shell. If it dies while the session is locked, the shell starts it again, which Hyprland allows only with `hl.config({ misc = { allow_session_lock_restore = true } })`.
+The shell can start a lock screen that crashed again only with:
+
+```lua
+hl.config({ misc = { allow_session_lock_restore = true } })
+```
 :::
 
 ## Runtime dependencies

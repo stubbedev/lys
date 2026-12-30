@@ -26,7 +26,7 @@ bar:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `format` | string | `"{{ minutes }}m"` | Format string for the label. |
-| `during-meetings` | bool | `false` | Begin a Focus session with an event of your calendars that says you are busy, and end it with the event. An event of a whole day, one marked free, and one you have not accepted begin none. |
+| `during-meetings` | bool | `false` | Begin a Focus session with an event that says you are busy, and end it with the event. Whole-day events, free ones and those you have not accepted begin none. |
 | `meeting-profile` | string or null | `null` | The Focus profile of those sessions, by its name in `launcher.search.focus-profiles`. Left out, the first one. |
 | `icon-name` | string | `"ld-shield-check-symbolic"` | Symbolic icon name. |
 | `border-show` | bool | `false` | Display border around button. |

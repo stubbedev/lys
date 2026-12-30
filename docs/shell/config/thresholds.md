@@ -10,13 +10,8 @@ outline: [2, 3]
 Warning levels of CPU, RAM, disk and battery, shared by their bar
 modules and the dashboard.
 
-Each resource is a list of thresholds over its percentage. Entries are
-checked in order; the last matching entry wins for each color slot.
-The bar module recolors its button with the slots; the dashboard's
-gauge for the resource takes the first color an entry sets, in the
-order icon, label, button background, icon background, border, and
-its battery card colors its icon with `icon-color` and its text with
-`label-color`.
+Each resource is a list of thresholds over its percentage. The last one
+that matches sets the color, in the bar and in the dashboard.
 
 ## Example
 

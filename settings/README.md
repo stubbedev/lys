@@ -12,13 +12,11 @@
   <a href="https://stubbedev.github.io/lys/settings/">Documentation</a>
 </p>
 
-One window for the settings of
-[lys-shell](../shell),
-[lys-wm](../wm) and the system services they run on.
-Config changes are written as runtime overrides to each project's `runtime.yaml`,
-over the `config.yaml` you declare, which the app never writes. lys-wm checks every
-change before it is written and reloads it after. A config that Home Manager links
-into the Nix store stays editable.
+One window for the settings of [lys-shell](../shell), [lys-wm](../wm) and the system.
+Changes go to each project's `runtime.yaml`, over your own `config.yaml`, which the app only
+reads.
+
+![Settings on its Theme page](../docs/public/shots/settings-theme.webp)
 
 ## Install
 

@@ -32,12 +32,9 @@ func (e DockEdge) IsVertical() bool { return e != DockEdgeBottom }
 //
 // A dock of pinned apps and open windows, on its own surface beside the bar.
 //
-// Pinned apps launch on click. Open windows show under their app's icon
-// with a running indicator, dimmed while all of them are minimized; a click
-// focuses the app's window, bringing a minimized one back, and cycles
-// through its windows. Windows minimize into their dock icon. Works on any
-// compositor with the wlr foreign-toplevel protocol; hiding when a window
-// covers the dock needs lys-wm.
+// Pinned apps launch on a click. Open windows show under their app's icon; a
+// click focuses the window, and cycles through several. Works on any
+// compositor with the wlr foreign-toplevel protocol.
 type DockConfig struct {
 	// Show the dock.
 	Enabled bool `cfg:"enabled"`
@@ -48,10 +45,9 @@ type DockConfig struct {
 	Edge DockEdge `cfg:"edge"`
 	// Size of each app's icon. Accepts a scale multiplier or pixels (e.g. `"48px"`).
 	IconSize Size `cfg:"icon-size"`
-	// Hide the dock while a window covers it, revealing it when the
-	// pointer reaches its edge. When on, the dock reserves no space. Seeing
-	// which windows cover it needs lys-wm; elsewhere the dock shows only
-	// while the pointer is on it.
+	// Hide the dock while a window covers it, until the pointer reaches its
+	// edge. Outside lys-wm the dock then shows only while the pointer is on
+	// it.
 	AutoHide bool `cfg:"auto-hide"`
 	// How long an auto-hiding dock stays after the pointer leaves it, or
 	// after a window comes to cover it, before it hides (milliseconds).

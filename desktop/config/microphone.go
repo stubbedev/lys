@@ -9,11 +9,10 @@ import (
 //
 // The microphone's volume and mute, and a capture indicator.
 //
-// The button shows the default input's mute state, and its volume beside
-// it. While an app records the microphone its icon takes the capture
-// color; while an app holds a camera open or shares the screen, an icon
-// for each shows in the capture color. Its dropdown is the audio
-// dropdown, which lists every app capturing with a button that stops it.
+// The button shows whether the microphone is muted, and its volume. While an
+// app records, holds a camera open or shares the screen, an icon in the
+// capture color says so. The audio dropdown lists each app that captures,
+// with a button that stops it.
 type MicrophoneConfig struct {
 	// Microphone icon shown while the input is live (unmuted); it is put
 	// in the state `on`, and an icon without states ignores it.

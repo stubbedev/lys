@@ -31,7 +31,7 @@ features:
     link: /settings/guide/getting-started#undo-a-change
   - title: Checked before it is written
     details: A change the window manager refuses leaves the session as it was and says why.
-    link: /settings/guide/how-it-works#what-a-change-to-the-window-manager-does
+    link: /settings/guide/window-manager#when-a-change-is-refused
 ---
 
 <Shot name="settings-theme" alt="Settings on its Theme page" />

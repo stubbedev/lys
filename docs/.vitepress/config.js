@@ -71,10 +71,9 @@ const sections = [
       { text: 'Top-level sections', collapsed: true, items: generatedPages('shell', 'config/', ['index', 'types']) },
       { text: 'Bar modules', collapsed: true, items: generatedPages('shell', 'config/modules/') },
       {
-        text: 'Internals',
+        text: 'Reference',
         collapsed: true,
         items: [
-          { text: 'How the launcher works', link: '/guide/launcher-internals' },
           { text: 'D-Bus interfaces', link: '/guide/dbus' },
         ],
       },
@@ -118,9 +117,6 @@ const sections = [
         text: 'Internals',
         collapsed: true,
         items: [
-          { text: 'Scope', link: '/guide/scope' },
-          { text: 'Architecture', link: '/architecture' },
-          { text: 'Frame pacing', link: '/frame-pacing' },
           { text: 'Development', link: '/guide/contributing' },
         ],
       },
@@ -177,8 +173,6 @@ const sections = [
         text: 'Internals',
         collapsed: true,
         items: [
-          { text: 'How it works', link: '/reference/architecture' },
-          { text: 'The lock screen inside', link: '/reference/lock-screen' },
           { text: 'Development', link: '/reference/development' },
         ],
       },
@@ -202,7 +196,6 @@ const sections = [
         text: 'Internals',
         collapsed: true,
         items: [
-          { text: 'How it works', link: '/guide/how-it-works' },
           { text: 'Development', link: '/guide/development' },
         ],
       },
@@ -212,29 +205,13 @@ const sections = [
     dir: 'viewer',
     name: 'Viewer',
     blurb: 'pictures, videos, documents',
-    sidebar: [
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
-        ],
-      },
-    ],
+    sidebar: [],
   },
   {
     dir: 'files',
     name: 'Files',
     blurb: 'file manager',
-    sidebar: [
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
-        ],
-      },
-    ],
+    sidebar: [],
   },
   {
     dir: 'accounts',
@@ -245,13 +222,6 @@ const sections = [
         text: 'Guide',
         items: [
           { text: 'The accounts file', link: '/file' },
-        ],
-      },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
         ],
       },
     ],
@@ -267,13 +237,6 @@ const sections = [
           { text: 'See and plan your days', link: '/window' },
         ],
       },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
-        ],
-      },
     ],
   },
   {
@@ -285,13 +248,6 @@ const sections = [
         text: 'Use it',
         items: [
           { text: 'Find and change contacts', link: '/window' },
-        ],
-      },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
         ],
       },
     ],
@@ -307,13 +263,6 @@ const sections = [
           { text: 'Write and find notes', link: '/window' },
         ],
       },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
-        ],
-      },
     ],
   },
   {
@@ -325,13 +274,9 @@ const sections = [
         text: 'Use it',
         items: [
           { text: 'Work with agents', link: '/window' },
-        ],
-      },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
+          { text: 'Agents in a terminal', link: '/terminal' },
+          { text: 'What agents may do', link: '/permissions' },
+          { text: 'Extend the agents', link: '/extend' },
         ],
       },
     ],
@@ -345,13 +290,6 @@ const sections = [
         text: 'Guide',
         items: [
           { text: 'Read and write mail', link: '/client' },
-        ],
-      },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/service' },
         ],
       },
     ],
@@ -373,7 +311,6 @@ const sections = [
         collapsed: true,
         items: [
           { text: 'Configuration', link: '/guide/configuration' },
-          { text: 'How it works', link: '/guide/how-it-works' },
           { text: 'Development', link: '/guide/development' },
         ],
       },
@@ -391,13 +328,6 @@ const sections = [
           { text: 'Automatic brightness', link: '/brightness' },
         ],
       },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
-        ],
-      },
     ],
   },
   {
@@ -412,14 +342,13 @@ const sections = [
           { text: 'SSH and GnuPG', link: '/guide/ssh-and-gnupg' },
           { text: 'Bitwarden', link: '/guide/bitwarden' },
           { text: 'Options', link: '/guide/configuration' },
+          { text: 'How secrets are protected', link: '/guide/security' },
         ],
       },
       {
         text: 'Internals',
         collapsed: true,
         items: [
-          { text: 'How secrets are protected', link: '/guide/security' },
-          { text: 'How it works', link: '/guide/how-it-works' },
           { text: 'Development', link: '/guide/development' },
         ],
       },
@@ -443,7 +372,6 @@ const sections = [
         collapsed: true,
         items: [
           { text: 'Command line', link: '/guide/command-line' },
-          { text: 'How it works', link: '/guide/how-it-works' },
           { text: 'Development', link: '/guide/development' },
         ],
       },
@@ -458,13 +386,6 @@ const sections = [
         text: 'Reference',
         items: [
           { text: 'Tools', link: '/tools' },
-        ],
-      },
-      {
-        text: 'Internals',
-        collapsed: true,
-        items: [
-          { text: 'How it works', link: '/how-it-works' },
         ],
       },
     ],

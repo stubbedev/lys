@@ -60,5 +60,5 @@ At startup and on every reload the log names each missing icon and the command t
 ::: details Where icons are looked up
 In `~/.local/share/lys-shell/icons/` (`$XDG_DATA_HOME`), then `lys-shell/icons` under each entry of `$XDG_DATA_DIRS`, then `/usr/share/lys-shell/icons`.
 
-`sync` takes an icon the shell bundles from the bundle, offline, and any other from its CDN. The animated module icons exist only in the bundle. lys's own icons (`lys-`) are published nowhere else. A brand that the latest release of Simple Icons dropped installs from the last release that had it.
+`sync` takes a bundled icon from the bundle, offline, and any other from its CDN.
 :::

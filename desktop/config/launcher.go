@@ -56,11 +56,9 @@ type LauncherConfig struct {
 	DisplayNames map[string]string `cfg:"display-names"`
 	// Custom script modes: name → executable (rofi `name:script`).
 	Scripts map[string]string `cfg:"scripts,program"`
-	// Keybinding overrides: action (rofi `kb-` name without the prefix,
-	// e.g. `accept`, `cancel`, `mode-next`, `custom-1`, or lys's own
-	// `quick-look`, Shift+Space by default, which previews the selected
-	// row, and opens the card of a person) → comma-separated key list
-	// (e.g. `"Control+Tab,F3"`). Unset actions keep rofi's defaults.
+	// Keys of an action, as a list with commas (`accept:
+	// "Return,KP_Enter"`). The actions are rofi's `kb-` names without the
+	// prefix, and `quick-look`. Left out, an action keeps rofi's keys.
 	Keybindings map[string]string `cfg:"keybindings"`
 	// Mouse binding overrides: action (rofi's `me-`/`ml-` name, prefix
 	// included, e.g. `me-accept-entry`, `ml-row-down`) → comma-separated
@@ -72,11 +70,6 @@ type LauncherConfig struct {
 	Font string `cfg:"font"`
 	// Named looks selectable per invocation with `-style <name>`: name →
 	// the CSS applied for that session, on top of `[styling]`.
-	//
-	// CSS rather than a second copy of the display keys: a preset exists to
-	// say "this invocation looks different", and there is no list of the
-	// ways someone might want that. `-style compact` then costs one config
-	// entry instead of a schema change.
 	Styles map[string]string `cfg:"styles"`
 	// Launch history / frecency.
 	History LauncherHistoryConfig `cfg:"history"`
@@ -260,10 +253,9 @@ type LauncherCombiConfig struct {
 	Modes []string `cfg:"modes"`
 	// Row template.
 	DisplayFormat string `cfg:"display-format"`
-	// Find files by name in the combined list (`!files` alone), from an
-	// index of `search.file-roots` the shell keeps up to date, recently
-	// used files first. Off leaves them out even when `modes` names
-	// `files`.
+	// Find files by name in the combined list (`!files` alone), in
+	// `search.file-roots`, the recently used first. Off leaves them out
+	// even when `modes` names `files`.
 	Files bool `cfg:"files"`
 }
 
@@ -287,10 +279,9 @@ type LauncherSearchConfig struct {
 	// folder's `.hidden` file lists and the built-in list (`node_modules`,
 	// `vendor`, `target`, ...).
 	FileExclude []string `cfg:"file-exclude"`
-	// Directories, each one of `file-roots` or inside one (`~` allowed),
-	// whose text files, Markdown, PDFs and office documents are also
-	// found by their text (`file-contents`). Reading them reads every
-	// file, so none is read unless named here.
+	// Directories whose files are also found by their text
+	// (`file-contents`), each one of `file-roots` or inside one. None is
+	// read unless named here.
 	ContentRoots []string `cfg:"content-roots"`
 	// Directory of script commands. Empty uses `launcher/commands` in the
 	// config directory.
@@ -394,11 +385,13 @@ type LauncherFocusProfile struct {
 
 // LauncherSnippet is a [launcher] schema type.
 //
-// A piece of text in the search panel. Its text may hold placeholders,
-// filled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,
-// `{date:%Y-%m-%d}` (strftime, local zone) with an offset such as
-// `{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and
-// `{argument:name}`, asked for in turn.
+// A text to paste by name. Its placeholders are `{clipboard}`, `{date}`,
+// `{time}`, `{uuid}`, `{cursor}` and `{argument:name}`, which asks for one.
+// A date takes a format and an offset:
+//
+// ```yaml
+// launcher: {search: {snippets: [{name: Due, keyword: due, text: "{argument:name}: due {date:%Y-%m-%d +14d}{cursor}"}]}}
+// ```
 type LauncherSnippet struct {
 	// Name shown and searched.
 	Name string `cfg:"name"`
@@ -421,7 +414,9 @@ const (
 	SearchApps LauncherSearchProvider = "apps"
 	// Open windows to jump to, move, float, fullscreen, minimize and restore.
 	SearchWindows LauncherSearchProvider = "windows"
-	// Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps.
+	// Put the focused window on a half, quarter or third, center or maximize
+	// it, or move it to the next display. On lys-wm, also Save Layout and
+	// Restore Layout.
 	SearchWindowPositions LauncherSearchProvider = "window-positions"
 	// What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first.
 	SearchFocusedApp LauncherSearchProvider = "focused-app"
@@ -441,7 +436,9 @@ const (
 	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
 	SearchMail LauncherSearchProvider = "mail"
-	// The calendars of lys-calendar: an Agenda of the coming days, their events by title, location and attendees, and `event lunch with Ana friday 12:30` for a new one. Events join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed.
+	// The events of the coming days by title, location and attendees, and
+	// `event lunch with Ana friday 12:30` for a new one. A call about to
+	// start is suggested before anything is typed.
 	SearchCalendar LauncherSearchProvider = "calendar"
 	// Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.
 	SearchCalculator LauncherSearchProvider = "calculator"
@@ -457,7 +454,9 @@ const (
 	SearchSettings LauncherSearchProvider = "settings"
 	// The clipboard history.
 	SearchClipboard LauncherSearchProvider = "clipboard"
-	// The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp.
+	// What to do with the newest clipboard entry, before anything is typed:
+	// open a link or a path, write to an address, call a number, or convert
+	// a color or a date.
 	SearchClipboardActions LauncherSearchProvider = "clipboard-actions"
 	// The emoji table.
 	SearchEmoji LauncherSearchProvider = "emoji"
@@ -483,7 +482,8 @@ const (
 	SearchBrightness LauncherSearchProvider = "brightness"
 	// The night light on or off, and `night 4000k` for its temperature.
 	SearchNightLight LauncherSearchProvider = "night-light"
-	// From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept.
+	// Each display, with Scale…, Rotate…, Turn Off or On, and on lys-wm
+	// Mirror to… and Make Primary. A change reverts unless you keep it.
 	SearchDisplays LauncherSearchProvider = "displays"
 	// Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them.
 	SearchAppearance LauncherSearchProvider = "appearance"

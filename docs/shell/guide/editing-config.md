@@ -124,13 +124,12 @@ A key takes the first value found in `runtime.yaml`, then `config.yaml`, then th
 
 ::: details How runtime.yaml is written
 - `set` reads the value as YAML (`true`, `5`, `[a, b]`, `{module: clock}`); a key that holds text takes it as it is.
-- Programs that change settings at the same time keep each other's changes; of two to the same key the later one stays. They take turns through `runtime.yaml.lock`, which stays in the directory.
 - A `runtime.yaml` that cannot be read or parsed is never written over: a change fails with the reason until the file is fixed or every override is reset.
 :::
 
 ## Commands that lysctl took over
 
-Older configs name commands the shell no longer has, such as `lys-shell screenshot region`, which is now `lysctl capture region`. [Former commands](/ctl/reference/former-commands) lists what each became.
+A config may name a command that `lysctl` took over, such as `lys-shell screenshot region` for `lysctl capture region`. [Former commands](/ctl/reference/former-commands) lists what each became.
 
 | Where the old command is | What happens |
 | --- | --- |

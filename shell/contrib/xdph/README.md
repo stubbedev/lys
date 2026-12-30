@@ -1,91 +1,42 @@
-# xdg-desktop-portal-hyprland integration
+# lys-shell's picker in xdg-desktop-portal-hyprland
 
-lys-shell ships the screencast picker that the Hyprland portal (XDPH) shows when an
-app asks to screen-share. The picker is the running shell's own layer-shell
-surface, driven over D-Bus — no separate process or repo.
+Let xdg-desktop-portal-hyprland (XDPH) show lys-shell's picker when an app shares the
+screen. You need this only if you keep XDPH;
+[lys-shell's own portal](../portal/README.md) has the picker already.
 
-## Wiring the picker
-
-XDPH execs its `custom_picker_binary` through `/bin/sh`, sets
-`XDPH_WINDOW_SHARING_LIST`, and reads the chosen source from the binary's
-stdout. Point it at the `lys-shell portal share-picker` subcommand:
-
-`~/.config/hypr/xdph.conf`:
+In `~/.config/hypr/xdph.conf`:
 
 ```ini
 screencopy {
-  custom_picker_binary = lys-shell portal share-picker
+  custom_picker_binary = /usr/bin/lys-shell portal share-picker
 }
 ```
 
-Use an absolute path if `lys-shell` is not on XDPH's `PATH` (it usually is not under
-systemd):
+Give the absolute path: XDPH's `PATH` under systemd seldom has `lys-shell`. To have "Allow a
+restore token" checked beforehand, add `--allow-token`.
 
-```ini
-screencopy {
-  custom_picker_binary = /run/current-system/sw/bin/lys-shell portal share-picker
-}
-```
+## Share a single monitor without asking
 
-The stub forwards the request to the shell's `dev.stubbe.lys.SharePicker1`
-interface on the bus name `dev.stubbe.lys.Shell1`, the shell pops up the picker
-surface, and the selection is printed back as the `[SELECTION].../...` line XDPH
-expects. Pass `--allow-token` to pre-check the
-restore-token box:
+An app such as Chrome asks which screen to share, and the picker asks again. Two ways to
+skip the second question:
 
-```ini
-custom_picker_binary = lys-shell portal share-picker --allow-token
-```
-
-D-Bus starts a shell that is not running. When it cannot, the stub exits with an
-error and XDPH falls back to its own behaviour.
-
-## Removing the second prompt for "share whole monitor" (Chrome)
-
-When you pick **Entire screen** in Chrome, Chrome's in-page chooser only selects
-the *source type*; the portal still runs the picker so you can choose *which*
-output. With a single monitor that second step is pure friction.
-
-Two layers remove it:
-
-1. **Restore tokens (no patch).** Tick "Allow a restore token" the first time.
-   Chrome stores it per-origin and XDPH replays the prior selection without
-   prompting on later shares. First share still prompts.
-
-2. **`auto-select-single-monitor.patch` (XDPH fork).** XDPH currently *ignores*
-   the `types` field the client sends with `SelectSources`, so it can never
-   tell that the request was monitor-only. The patch reads `types` and, when a
-   new config option is enabled, auto-selects the sole output for monitor-only
-   requests — skipping the picker entirely on the first share too.
-
-   ```ini
-   screencopy {
-     auto_select_single_monitor = true
-   }
-   ```
-
-   Caveat: this only fires when the client requests **monitors but not
-   windows**. Modern Chrome narrows `types` to the chosen surface, so "Entire
-   screen" qualifies; older clients that always request `MONITOR | WINDOW` will
-   still prompt (no regression — the patch just does nothing for them). It also
-   only fires with exactly one output; multi-monitor setups always prompt so
-   you can pick which screen.
-
-### Applying the patch with Nix
-
-Overlay XDPH with the patch:
+- **Restore tokens:** check "Allow a restore token" once. Later shares of that site do not
+  ask.
+- **The patch** `auto-select-single-monitor.patch`, for XDPH 1.3.12: with one monitor, a
+  request for monitors alone shares it at once.
 
 ```nix
 nixpkgs.overlays = [
   (final: prev: {
     xdg-desktop-portal-hyprland = prev.xdg-desktop-portal-hyprland.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [
-        ./contrib/xdph/auto-select-single-monitor.patch
-      ];
+      patches = (old.patches or [ ]) ++ [ ./contrib/xdph/auto-select-single-monitor.patch ];
     });
   })
 ];
 ```
 
-The patch is generated against XDPH `v1.3.12`. Re-cut it from this directory's
-diff if you track a newer tag.
+```ini
+screencopy {
+  auto_select_single_monitor = true
+}
+```

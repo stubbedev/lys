@@ -24,7 +24,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lysctl launcher -show search"))
 
 :::
 
-The same key closes it. The shell must be running. The launcher opens on the monitor in use, or always on the one you name in `launcher.monitor`.
+The same key closes it, as does a click outside. It opens on the monitor in use, or always on the one you name in `launcher.monitor`.
 
 ## Things to type
 
@@ -72,8 +72,6 @@ The same key closes it. The shell must be running. The launcher opens on the mon
 | `Backspace` in an empty field | Remove the source searched, or go back one level |
 | `Esc` | Go back one level, then close |
 
-A click outside closes the launcher too.
-
 ## Do more with a result
 
 `Enter` does the obvious thing. `Ctrl+K` lists the rest, and you can type to search in it: open a file with another app, reveal it, move a window to another workspace, copy an address.
@@ -93,17 +91,15 @@ Start with `/` and the first letters of a source, then a space:
 | `/tabs` | Browser tabs |
 | `/shots invoice` | The text in your screenshots |
 
-The source shows in the field, and `Backspace` in the empty field removes it. An empty field then lists everything the source has.
+The source shows in the field, and `Backspace` in the empty field removes it. An empty field lists everything the source has. `Ctrl+1` … `Ctrl+9` go to the first nine sources that have a list.
 
-::: details Which source a word names
-The word is the start of a source's [name](/shell/guide/launcher-sources), of a part of it after a hyphen (`/tabs` for `browser-tabs`), or of an alias (`/shots` for `screenshot-text`). The first in the order of `launcher.search.providers` wins. A path such as `/etc/hosts`, with no space after its first word, is still a path.
-
-A source's own first word narrows to it too and stays in the field: `ws 3`, `vol 40`, `weather berlin`, `note …` or `>command`. `Ctrl+1` … `Ctrl+9` go to the first nine sources that have rows of their own; the calculator and the others that only answer a query have none. A source that asks something beyond the shell, such as mail, still waits for its letters.
-:::
+- The word is the start of a source's [name](/shell/guide/launcher-sources), or of a part of it after a hyphen. The first in the order of `launcher.search.providers` wins.
+- A path such as `/etc/hosts`, with no space after it, is still a path.
+- Some sources have a word of their own that does the same: `ws 3`, `vol 40`, `weather berlin`, `note …`.
 
 ## Look at a file without opening it
 
-Rest on a row and a pane beside the list shows it: a picture, the text of a file, a snippet, a copied image, or the window itself. `Shift+Space` opens Quick Look, which shows it large. The arrows go on to the next row, `Space` or `Esc` closes it, and **Open** opens the file in its app.
+Rest on a row and a pane beside the list shows it. `Shift+Space` opens Quick Look, which shows it large: the arrows go on to the next row, `Space` or `Esc` closes it, and **Open** opens the file in its app.
 
 To do without the pane and Quick Look:
 
@@ -117,12 +113,12 @@ launcher:
 
 | Row | Preview |
 | --- | --- |
-| File | An image, the text of a text file, or a thumbnail |
+| File | An image, highlighted code, Markdown laid out, a CSV or TSV file as a table, a font as a specimen, else a thumbnail |
 | Snippet | Its text |
 | Clipboard entry | The text, an image with its type and size, a copied file, or the type and size |
 | Window | A capture of the window with its title, app and workspace |
 
-Code is highlighted in the theme's colors. Markdown is laid out, CSV and TSV files show as tables, and fonts as a specimen. In Quick Look, drag over a Markdown text to select it and press `Ctrl+C` to copy. [How previews are drawn](/shell/guide/launcher-internals#previews) has the formats.
+In Quick Look, drag over a Markdown text to select it and press `Ctrl+C` to copy. Pictures on the network are never fetched, neither for Markdown nor for a mail.
 
 ## Put your favourites first
 
@@ -131,9 +127,9 @@ Press `Ctrl+K` on a row and pick:
 - **Add to Favourites** to list it before you type anything. **Move Up in Favourites**, **Move Down in Favourites** and **Remove from Favourites** keep them in order.
 - **Set Alias…** to give it a word. Typing the whole word puts the row first. **Remove Alias** drops it.
 
-They are kept in [`launcher.search`](/shell/config/types#launcher-search-config) as `favourites` and `aliases`. One whose row is gone, because the app was uninstalled or the source turned off, lists nothing.
+They are kept in [`launcher.search`](/shell/config/types#launcher-search-config) as `favourites` and `aliases`.
 
-The launcher also learns by itself: if you keep picking Firefox after `f`, then `f` finds Firefox. When it knows a short word that finds a row and no other, the row shows it (“ff”).
+The launcher also learns by itself: if you keep picking Firefox after `f`, then `f` finds Firefox. A row shows the short word that finds it and no other (“ff”).
 
 ## Run a result with a key
 
@@ -142,14 +138,14 @@ The launcher also learns by itself: if you keep picking Firefox after `f`, then 
 
 **Change Hotkey…** changes it, and removing it in Settings drops the bind.
 
-From a script or another compositor's bind, run the row by its name:
+From a script or another compositor's bind, run the row by its name, `<source>/<row>`:
 
 ```sh
 lysctl launcher search firefox -n 1
 lysctl launcher run apps/app:firefox.desktop
 ```
 
-The row's first action runs without the launcher showing. If it asks for something more, the launcher opens on that question. A link `lys-launcher://run/<source>/<row>` does the same from anywhere a link opens.
+The row's first action runs without the launcher showing. If it asks for something more, the launcher opens on that question. A link `lys-launcher://run/<source>/<row>` does the same; escape a `/` or a space in the row as `%2F` and `%20`.
 
 ## Search the web or something else
 
@@ -195,17 +191,23 @@ launcher:
 
 ## What it suggests before you type
 
-- **Current app**: what the window in front offers. Its own actions (**New Window**, **New Private Window**), the entries of its tray menu, and the window's actions (**Move to Workspace…**, **Move to Display…**, **Toggle Floating**, **Toggle Fullscreen**, **Minimize**, **Close Window**, **Copy Title**). What you use with an app comes first the next time it is in front.
+- **Current app**: what the window in front offers. Its own actions (**New Window**, **New Private Window**), the entries of its tray menu, and those of the window (**Move to Workspace…**, **Minimize**, **Close Window**).
 - **What you just copied**: **Open Copied Link**, **Write to …** an address, **Call …** a number, **Open …** a path, or **Convert Copied Value** for a color, a date or a timestamp.
 - Your favourites, a call about to start, and then what you use most.
-
-Both kinds of suggestion are found by typing two letters too.
 
 ## Turn sources off
 
 The **Search Sources** page of Settings has a switch for each source and sets their order. In the config, [`launcher.search.providers`](/shell/guide/launcher-sources) lists the ones to search.
 
 To have the launcher learn nothing, set `launcher.history.enable: false`. `lysctl launcher clear` forgets what it learned so far.
+
+## Where it keeps things
+
+| What | Where |
+| --- | --- |
+| What you picked, and the last hundred answers of the calculator | `$XDG_STATE_HOME/lys-shell/` |
+| Notes, pinned clipboard entries and AI chats | `notes/`, `clipboard-pinned/` and `launcher-ai-chats/` in `$XDG_DATA_HOME/lys-shell/` |
+| Exchange rates, and the text of the files and screenshots it searches | `$XDG_CACHE_HOME/lys-shell/` |
 
 ## Change how it looks
 
@@ -229,7 +231,7 @@ launcher:
   terminal: foot
 ```
 
-Without it the launcher takes `$TERMINAL`, else the first it finds of ghostty, foot, kitty, alacritty, wezterm, gnome-terminal, konsole and xterm. With none it says so and runs nothing.
+Without it the launcher takes `$TERMINAL`, else the first it finds of ghostty, foot, kitty, alacritty, wezterm, gnome-terminal, konsole and xterm.
 
 ## Open one thing directly
 

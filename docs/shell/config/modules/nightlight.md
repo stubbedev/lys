@@ -58,12 +58,13 @@ bar:
 
 ::: details More about `temperature`
 
-The night light card in the brightness dropdown sets it, from 1000K to
-6600K in steps of 100K, next to a switch that turns the filter on and
-off as the module's toggle does. The card and the module show the same
-night light, which runs whether or not the bar shows the module. A
-strength or toggle the display refuses shows its error in the card and
-the module's tooltip.
+The night light card in the brightness dropdown sets the warmth, from
+1000K to 6600K, and turns it on and off. The night light runs whether
+or not the bar shows the module.
+
+```sh
+lysctl output night-light toggle
+```
 
 :::
 
@@ -73,11 +74,9 @@ Transitions are centered on civil dawn and dusk (sun 6 degrees below the
 horizon), or on the custom hours' start and end. During polar day or
 night the sun's schedule keeps the filter off or on.
 
-The location is `location`: a pinned place, or with `"auto"` the place
-of the system time zone (`$TZ`, else the zone `/etc/localtime` links
-to) in the tz database's `zone.tab`. A zone the database places nowhere,
-such as `UTC` or `Etc/GMT+1`, needs a pinned place. Without a usable
-location the schedule does not run; the tooltip and the log say why.
+`location: auto` takes the place of the system time zone. A zone
+without a place, such as `UTC`, needs one of yours; without it the
+schedule does not run, and the tooltip says why.
 
 A manual click cancels a running transition, applies at once, and holds
 until the next transition begins.

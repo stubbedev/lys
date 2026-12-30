@@ -29,7 +29,7 @@ modules:
 The **Custom** page of Settings, under the bar items, makes one without a file. Every field is in [`modules.custom`](/shell/config/modules/custom).
 
 ::: details How the command runs
-It runs through `sh -c`. What it writes to stderr is dropped, and it is killed after 30 seconds.
+It runs through `sh -c` and is killed after 30 seconds. What it writes to stderr is dropped.
 :::
 
 ## Make a button

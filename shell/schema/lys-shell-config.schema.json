@@ -169,7 +169,7 @@
         "max-output": {
           "$ref": "#/$defs/uint32",
           "default": 0,
-          "description": "Most tokens of one answer, with what the model thinks before it. Zero for\n32000. A model that gives fewer gives as many as it can, and at least three\nquarters of what it holds are left for the conversation."
+          "description": "Most tokens of one answer, with what the model thinks before it. Zero\nfor 32000, or as many as the model gives."
         },
         "model": {
           "$ref": "#/$defs/string",
@@ -197,7 +197,7 @@
         "small-model": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Model for the titles and summaries of sessions, for judging their goals\nand for the agents that look things up for them, as `provider/model`. A\nsmall one is faster and costs less. Empty for the model of the session."
+          "description": "Model for titles, summaries and other small jobs, as `provider/model`.\nA small one is faster and costs less. Empty for the model of the\nsession."
         }
       },
       "type": "object"
@@ -315,7 +315,7 @@
       "type": "integer"
     },
     "AnimationType": {
-      "description": "Enter/exit transition style for transient surfaces (OSD, toasts,\nnotifications). Driven per frame by the custom revealer\n(`GskTransform` + opacity).",
+      "description": "How a surface that comes and goes enters or leaves: the OSD, toasts,\nnotifications.",
       "oneOf": [
         {
           "const": "none",
@@ -400,7 +400,7 @@
       ]
     },
     "AnimationType2": {
-      "description": "Enter/exit transition style for transient surfaces (OSD, toasts,\nnotifications). Driven per frame by the custom revealer\n(`GskTransform` + opacity).",
+      "description": "How a surface that comes and goes enters or leaves: the OSD, toasts,\nnotifications.",
       "oneOf": [
         {
           "const": "none",
@@ -505,7 +505,7 @@
             "exit": null,
             "exit-duration": 0
           },
-          "description": "Per-surface override for bar widget dropdown foldouts. Left out, both\ndurations are 0 whatever `duration` says: they open and close at\nonce, and one that grows while open takes its new size at once. Set,\na duration it leaves out is the global one."
+          "description": "Animation of dropdowns. Left out, they open and close at once,\nwhatever `duration` says. Set, a duration it leaves out is the global\none."
         },
         "duration": {
           "$ref": "#/$defs/AnimationMS",
@@ -585,7 +585,7 @@
             "exit": null,
             "exit-duration": 0
           },
-          "description": "Per-surface override for menus, context menus, the lists of\ndropdown inputs and window previews. Left out, both durations are 0\nwhatever `duration` says: they open in the frame of the click and\nclose at once. Set, a duration it leaves out is the global one; a menu\nthat moves starts already showing. `fade` only fades, `lift` grows the menu\nabout its center as it fades, and any other transition grows it\nout of what it opened from and back into it."
+          "description": "Animation of menus and window previews. Left out, they open and close\nat once, whatever `duration` says. Set, a duration it leaves out is\nthe global one."
         },
         "notifications": {
           "$ref": "#/$defs/SurfaceAnimation",
@@ -595,7 +595,7 @@
             "exit": null,
             "exit-duration": null
           },
-          "description": "Per-surface override for notification popup cards. Enter defaults\nto `slide-left`, which moves a card in from the right edge at its\nfull width instead of growing it into place: the popups hang off\nthe right of the screen. `exit` stays the global lift."
+          "description": "Animation of notification popups. They come in with `slide-left` and\nleave with the global `exit`."
         },
         "osd": {
           "$ref": "#/$defs/SurfaceAnimation",
@@ -630,7 +630,7 @@
         "reduced-motion": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Replace motion with fades in the shell and, through the portal's\nreduced-motion setting, in apps: surfaces fade instead of sliding,\nswinging or bouncing, and looping indicators stop. Under lys-wm this\nkey has no effect and says so: lys-wm's `animations.reduced_motion`\nowns the setting for the whole desktop."
+          "description": "Replace motion with fades in the shell and in apps. Under lys-wm this\nkey has no effect: set lys-wm's `animations.reduced_motion`."
         },
         "share-picker": {
           "$ref": "#/$defs/SurfaceAnimation",
@@ -650,7 +650,7 @@
         "ui-duration": {
           "$ref": "#/$defs/AnimationMS",
           "default": 250,
-          "description": "Base duration in ms for general UI micro-transitions (hover, focus, and\ncolor fades) driven by the CSS `--duration-*` token family. Fast,\nnormal, and slow speeds are derived from this. `enabled: false` zeroes\nthem for an instant UI."
+          "description": "Duration of small transitions (hover, focus and colors), in\nmilliseconds. `enabled: false` turns them off."
         },
         "wallpaper": {
           "$ref": "#/$defs/SurfaceAnimation",
@@ -1289,7 +1289,7 @@
         "dropdown-autohide": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Close dropdown when clicking outside it.\n\nEsc closes an open dropdown too. On lys-wm it does so beside the\ndropdown, with the keys still on the focused window, and the window\nsees neither the press nor the release, unless a bind on bare Esc, a\nwindow inhibiting shortcuts, an exclusive layer or a grab has the key.\nElsewhere Esc reaches a dropdown only after a click into it, as keys\nstay with the focused window until then."
+          "description": "Close dropdown when clicking outside it.\n\nEsc closes an open dropdown. Outside lys-wm it does so only after a\nclick into the dropdown."
         },
         "dropdown-freeze-label": {
           "$ref": "#/$defs/boolean",
@@ -1443,7 +1443,7 @@
           "description": "A named group of modules with shared visual container."
         }
       ],
-      "description": "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nOnly a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Modules listed on their own keep their own boxes, status modules too\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
+      "description": "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe modules of a group share one box and sit closer together. The default layout has `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` in a group named `status`.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Modules listed on their own keep their own boxes, status modules too\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
     },
     "BarLayout": {
       "description": "Layout configuration for a bar on a specific monitor.\n\n## Examples\n\n```yaml\n# Single modules\nbar:\n  layout:\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n\n    # Module with custom CSS class for per-instance styling\n    - monitor: DP-1\n      left:\n        - {module: clock, class: primary-clock}\n        - clock\n      center: [media]\n\n    # Grouped modules (share a visual container, CSS-targetable by name)\n    - monitor: DP-2\n      left:\n        - {name: status, modules: [battery, network]}\n\n    # Groups can also contain classed modules\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n\n    # Modules listed on their own keep their own boxes, status modules too\n    - monitor: DP-4\n      right: [brightness, battery, audio]\n\n    # Inherit from another layout\n    - monitor: \"*\"\n      left: [dashboard]\n      center: [clock]\n      right: [systray]\n    - monitor: HDMI-1\n      extends: \"*\"\n      right: [audio, systray]  # Override just this section\n\n    # Hide bar on a specific monitor\n    - monitor: HDMI-2\n      show: false\n```\n\nOnly a group the layout names shares one box and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing.",
@@ -1578,7 +1578,7 @@
       "description": "Bar module name. Built-in modules or custom modules with a `custom-<id>` pattern."
     },
     "BatteryConfig": {
-      "description": "Battery level, charging state, and a dropdown with the batteries of\nperipherals UPower reports (wireless mice, keyboards, controllers, pens)\nand power-profile controls. Low and critical battery levels send critical\nnotifications whether or not the module is placed.\n\nThe battery is UPower's sample of the kernel's `/sys/class/power_supply`.\nIts warning levels are UPower's too, and `upower.conf` sets them\n(`PercentageLow`, `PercentageCritical` and `PercentageAction`, 10, 5 and 2\nby default); no key here changes when a battery warns. The dropdown's gauge\nand percentage are painted by those levels as well: yellow at\n`PercentageLow`, red at `PercentageCritical` or `PercentageAction`, with no\npercentage of their own.",
+      "description": "Battery level, charging state, and a dropdown with the batteries of\nperipherals UPower reports (wireless mice, keyboards, controllers, pens)\nand power-profile controls. Low and critical battery levels send critical\nnotifications whether or not the module is placed.\n\nUPower decides when the battery warns, and at which levels the dropdown\nturns yellow and red. Set them in `/etc/UPower/UPower.conf`:\n\n```ini\n[UPower]\nPercentageLow=10\nPercentageCritical=5\nPercentageAction=2\n```",
       "properties": {
         "alert-icon": {
           "$ref": "#/$defs/string",
@@ -1678,7 +1678,7 @@
         "notify-low": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Send a critical notification when the battery, or a peripheral UPower\nreports such as a wireless mouse, enters the low or critical warning\nlevel.\n\nThe levels are UPower's, which `upower.conf` sets: `PercentageLow`,\n`PercentageCritical` and `PercentageAction`, 10, 5 and 2 by default, on\nbattery. Each level notifies once; plugging in and unplugging again\nre-arms them.\n\nThe Low Power offer is not one of those levels: it comes at 20% on battery,\nas iOS offers it, before `PercentageLow` warns, so there is still charge to\nsave by accepting it. It has a button that turns power-saver on, once until\nthe next unplug, and never while power-saver is already on."
+          "description": "Send a critical notification when the battery, or a peripheral UPower\nreports such as a wireless mouse, enters the low or critical warning\nlevel.\n\nThe levels are UPower's, which `upower.conf` sets: `PercentageLow`,\n`PercentageCritical` and `PercentageAction`, 10, 5 and 2 by default, on\nbattery. Each level notifies once; plugging in and unplugging again\nre-arms them.\n\nAt 20% on battery, a notification offers to turn power-saver on until\nthe next unplug."
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1731,7 +1731,7 @@
       "type": "string"
     },
     "BitwardenConfig": {
-      "description": "Bitwarden vault: the bar shows whether it is locked; the dropdown logs\nin, unlocks, searches the vault and copies an item's username,\npassword or one-time code.\n\nThe vault lives in lys-secrets (`dev.stubbe.lys.Vault1`), the one\nprocess holding its keys; the shell shows it and copies from it. The\nidle lock and the sync interval are lys-secrets' settings\n(`--vault-lock-after`, `--vault-sync-interval`). lys-secrets keeps the\nsession's credential in the keyring, so a restart of the shell or of\nlys-secrets leaves the vault locked, and the master password alone\nopens it again. Copied secrets are marked so clipboard managers, the\nshell's own history included, do not keep them.\n\nThe launcher's `vault` mode (`lysctl launcher -show vault`) searches\nthe open vault from anywhere: Enter copies an item's password (or its\nfirst field), Shift+Enter lists its fields to pick one. A locked vault\nasks for the master password in the launcher's masked input, and a\nprotected item asks again before a secret is copied.\n\nThe dropdown's generator (its header's shuffle button) lists the\n`generator-passwords` and `generator-passphrases` presets; picking one\ncopies a new password or passphrase, made in the shell, as a secret.\nPassphrases draw from the EFF large wordlist (CC BY 3.0 US, by the\nElectronic Frontier Foundation).\n\nThe dropdown's Sends (its header's paper plane) lists the vault's\nBitwarden Sends, deletes them, and creates a text Send deleted after\nan hour, a day, a week or 31 days, optionally limited in opens and\nbehind a password; its link, which carries the Send's key, is copied\nas a secret.",
+      "description": "Bitwarden vault: the bar shows whether it is locked; the dropdown logs\nin, unlocks, searches the vault and copies an item's username,\npassword or one-time code.\n\nThe vault stays open in lys-secrets, which locks it after\n`--vault-lock-after` and syncs it every `--vault-sync-interval`. The\nclipboard history does not keep what you copy from it.\n\n```sh\nlysctl launcher -show vault    # search the open vault\nlysctl vault lock\nlysctl vault sync\n```\n\nIn the launcher, Enter copies an item's password, or its first field, and\nShift+Enter lists its fields. A protected item asks for the master\npassword again.\n\nThe dropdown's shuffle button makes a password or passphrase from the\n`generator-passwords` and `generator-passphrases` presets and copies it.\nPassphrases draw from the EFF large wordlist (CC BY 3.0 US, by the\nElectronic Frontier Foundation).\n\nThe dropdown's paper plane lists your Bitwarden Sends, and creates a text\nSend that is deleted after an hour, a day, a week or 31 days.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -1859,12 +1859,12 @@
         "network-folder": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Vault folder whose logins answer NetworkManager's requests for\nWi-Fi, 802.1X and VPN secrets while the vault is open, before the\nshell asks. The one login named exactly like the connection\nprofile answers: its password for the password, PSK or secret,\nits username for the username, and a custom field of a key's name\nfor that key (`pin`, `domain`, `private-key-password`). A login\nbehind the master-password reprompt never answers, and secrets\nNetworkManager rejected are asked for again. Empty answers nothing\nfrom the vault. A password (and username) typed into the shell's\nprompt is offered for saving here, as a login named like the\nprofile, once the connection came up with it."
+          "description": "Vault folder whose logins answer for Wi-Fi, 802.1X and VPN passwords\nwhile the vault is open. A login is named exactly like its connection,\nand does not ask for the master password again. Empty turns this off."
         },
         "portal-folder": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Vault folder apps' Secret portal master secrets are kept in: the\nkey each sandboxed app's saved passwords are encrypted with, which\nthen survives a reinstall and is the same on every computer. Each\napp's key is put there on its first use with the vault open, after\nyou allow it; the keyring keeps a copy, so the app still opens\nwhile the vault is locked. Empty keeps the keys in the keyring only."
+          "description": "Vault folder for the keys that sandboxed apps' saved passwords are\nencrypted with, so they survive a reinstall and are the same on every\ncomputer. Each app asks you first. Empty keeps the keys in the keyring\nonly."
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
@@ -1894,7 +1894,7 @@
         "unlock-with-session": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Unlock a locked vault with the password that unlocks the lock\nscreen, once per unlock and never retried. Only useful when the\nmaster password is the login password; each wrong guess costs\nlys-secrets a full key derivation."
+          "description": "Unlock the vault with the password that unlocks the lock screen.\nUseful only when the master password is the login password."
         }
       },
       "type": "object"
@@ -1970,7 +1970,7 @@
       "type": "string"
     },
     "BluetoothConfig": {
-      "description": "Bluetooth connection status with a dropdown for pairing and managing devices.\n\nEach icon is also put in the state it stands for: `disabled`,\n`disconnected`, `connected` or `searching`. The default is one\nanimated icon that declares them, so a change animates; an icon\nwithout states ignores them.",
+      "description": "Bluetooth connection status with a dropdown for pairing and managing devices.\n\nThe default is one animated icon with the states `disabled`,\n`disconnected`, `connected` and `searching`. An icon without states\nshows as it is.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -2242,7 +2242,7 @@
         "todo-reminder": {
           "$ref": "#/$defs/CalendarReminder",
           "default": "none",
-          "description": "When new todos with a day remind you, unless you choose otherwise for\none. Those without a time do at 9 in the morning, of the day itself or of\nthe day so many days before."
+          "description": "When new todos with a day remind you, unless you choose otherwise for\none. Those without a time do at 9 in the morning."
         },
         "week-numbers": {
           "$ref": "#/$defs/boolean",
@@ -2548,7 +2548,7 @@
         "history-mib": {
           "$ref": "#/$defs/ClipboardMiB",
           "default": 64,
-          "description": "Most memory the history keeps, in MiB, across every entry that is\nnot pinned. The oldest entries are forgotten to make room for a\nnew one. The budget is never less than the largest single entry\nkept."
+          "description": "Most memory the history keeps, in MiB, without the pinned entries. The\noldest are forgotten first."
         },
         "persist": {
           "$ref": "#/$defs/boolean",
@@ -2716,7 +2716,7 @@
         "format": {
           "$ref": "#/$defs/ColorFormat",
           "default": "hex",
-          "description": "The format the picker's readout starts in, and the one a pick is\ncopied and printed in. Tab in the picker cycles the readout through\nthe formats; the one shown at the click is used, and kept for the\nnext pick."
+          "description": "The format a pick is copied and printed in. Tab in the picker changes\nit, and the picker keeps the last one used."
         }
       },
       "type": "object"
@@ -2910,7 +2910,7 @@
       "type": "string"
     },
     "ControlCenterConfig": {
-      "description": "Icon-only button that opens the control center: the connectivity and\nsound controls gathered in one panel, as macOS's Control Center gathers\nthem.\n\nTiles switch Wi-Fi, Bluetooth, airplane mode and Do Not Disturb; the\nnetwork tile shows the wired link while it is the one in use. A tile\nhides while its device is absent. Clicking a tile's round icon switches\nit, and clicking the rest of a tile, or a slider's title, opens that\nsection's full dropdown in the panel's place, with a back button to\nreturn.",
+      "description": "Icon-only button that opens the control center: the connectivity and\nsound controls gathered in one panel, as macOS's Control Center gathers\nthem.\n\nA click on a tile's round icon switches Wi-Fi, Bluetooth, airplane mode or\nDo Not Disturb. A click on the rest of the tile, or on a slider's title,\nopens its full dropdown. A tile hides while its device is absent.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -3183,7 +3183,7 @@
             "$ref": "#/$defs/StateColors"
           },
           "default": null,
-          "description": "Map of per-state color overrides keyed by the `alt` field value.\n\nMirrors `icon-map`: the `alt` value from JSON output is looked up in\nthis map and the colors set for that state override the module's\nstatic colors, letting a single widget cycle its colors alongside its\nicon as its state changes. Use `\"default\"` as a fallback key. Any\ncolor left unset for the matched state falls back to the module's\nstatic color of the same name.\n\n## Example\n\n```yaml\nicon-map: {muted: ld-volume-x-symbolic}\ncolor-map:\n  muted: {icon-color: red}\n  default: {icon-color: green}\n\n# Output: {\"percentage\": 50, \"alt\": \"muted\"}\n# Result: muted icon rendered in red\n```",
+          "description": "Map of per-state color overrides keyed by the `alt` field value.\n\nThe colors for each `alt` value of the JSON output. `default` is for\nevery other value, and a color left out stays the module's.\n\n```yaml\ncolor-map:\n  muted: {icon-color: red}\n  default: {icon-color: green}\n```\n\n## Example\n\n```yaml\nicon-map: {muted: ld-volume-x-symbolic}\ncolor-map:\n  muted: {icon-color: red}\n  default: {icon-color: green}\n\n# Output: {\"percentage\": 50, \"alt\": \"muted\"}\n# Result: muted icon rendered in red\n```",
           "type": [
             "object",
             "null"
@@ -3371,7 +3371,7 @@
       ]
     },
     "DashboardConfig": {
-      "description": "Quick-access button with a distro icon; opens the dashboard dropdown.\n\n`lysctl bar dashboard` opens or closes it from a compositor bind, on\nthe focused monitor or the one named.\n\nWhile it holds the keyboard, the arrow keys move between its controls,\nHome and End go to the first and the last, Return or Space press the\nfocused one, Escape closes it, and on a slider Left and Right change the\nvalue while Up and Down leave it.",
+      "description": "Quick-access button with a distro icon; opens the dashboard dropdown.\n\n`lysctl bar dashboard` opens or closes it from a compositor bind, on\nthe focused monitor or the one named.\n\nThe arrow keys move between its controls, Return or Space presses one,\nEscape closes it, and Left and Right change a slider.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -3501,12 +3501,12 @@
       "type": "object"
     },
     "DockConfig": {
-      "description": "A dock of pinned apps and open windows, on its own surface beside the bar.\n\nPinned apps launch on click. Open windows show under their app's icon\nwith a running indicator, dimmed while all of them are minimized; a click\nfocuses the app's window, bringing a minimized one back, and cycles\nthrough its windows. Windows minimize into their dock icon. Works on any\ncompositor with the wlr foreign-toplevel protocol; hiding when a window\ncovers the dock needs lys-wm.",
+      "description": "A dock of pinned apps and open windows, on its own surface beside the bar.\n\nPinned apps launch on a click. Open windows show under their app's icon; a\nclick focuses the window, and cycles through several. Works on any\ncompositor with the wlr foreign-toplevel protocol.",
       "properties": {
         "auto-hide": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Hide the dock while a window covers it, revealing it when the\npointer reaches its edge. When on, the dock reserves no space. Seeing\nwhich windows cover it needs lys-wm; elsewhere the dock shows only\nwhile the pointer is on it."
+          "description": "Hide the dock while a window covers it, until the pointer reaches its\nedge. Outside lys-wm the dock then shows only while the pointer is on\nit."
         },
         "auto-hide-delay-ms": {
           "$ref": "#/$defs/uint32",
@@ -3590,7 +3590,7 @@
       "type": "object"
     },
     "DropdownSize": {
-      "description": "Size override for a dropdown foldout panel.\n\nEach field is optional: when unset the dropdown keeps its built-in default\nwidth (scaled by the global scale) and the height of its content. The\nwidth is a [`Size`]: a scale multiplier of the built-in base (e.g. `1.5`)\nor an absolute pixel length (e.g. `\"480px\"`). The height is a pixel\nlength only.",
+      "description": "Size override for a dropdown foldout panel.\n\nLeft out, the dropdown has its built-in width and the height of its\ncontent. The width is a [`Size`]: a multiplier (`1.5`) or pixels\n(`\"480px\"`). The height is pixels only.",
       "properties": {
         "height": {
           "anyOf": [
@@ -3602,7 +3602,7 @@
             }
           ],
           "default": null,
-          "description": "Panel height cap in pixels (e.g. `\"400px\"`): the height a panel grows\nto before its lists scroll. Shorter content keeps the panel at its own\nheight. Unset grows the panel to its content, up to the monitor. A\nmultiplier is an error: the height has no built-in base to scale."
+          "description": "Most height of a panel, in pixels (`\"400px\"`), before its lists\nscroll. Left out, a panel grows up to the monitor's height."
         },
         "width": {
           "anyOf": [
@@ -3620,7 +3620,7 @@
       "type": "object"
     },
     "DropdownsConfig": {
-      "description": "Per-dropdown foldout panel sizing.\n\nEach field overrides the size of one bar widget dropdown. Unset fields keep\nthe built-in default (scaled by the global scale). Dragging an open\ndropdown's edge away from the bar, or either corner of it, resizes the\ndropdown and saves its width and height here in pixels, as a runtime\noverride.",
+      "description": "Per-dropdown foldout panel sizing.\n\nThe size of each dropdown. Dragging an open dropdown's edge or corner\nsaves its size here, in pixels.",
       "properties": {
         "agents": {
           "$ref": "#/$defs/DropdownSize",
@@ -3850,7 +3850,7 @@
         "during-meetings": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Begin a Focus session with an event of your calendars that says you are\nbusy, and end it with the event. An event of a whole day, one marked\nfree, and one you have not accepted begin none."
+          "description": "Begin a Focus session with an event that says you are busy, and end it\nwith the event. Whole-day events, free ones and those you have not\naccepted begin none."
         },
         "format": {
           "$ref": "#/$defs/string",
@@ -4085,12 +4085,12 @@
       ]
     },
     "IdleConfig": {
-      "description": "Built-in idle policy: keyboard backlight off, dim, lock, screens off,\nsuspend, lock before sleep.\n\nEach stage runs after the session has been idle for its timeout, with\nseparate timeouts on AC and on battery.\n\nIdle inhibitors hold every stage: a video or game holding the\ncompositor's idle inhibitor, the idle-inhibit module's toggle, a\nsandboxed app through the portal, and apps calling\n`org.freedesktop.ScreenSaver.Inhibit`. Turn `enable` off to leave idle to\nswayidle or hypridle instead.",
+      "description": "Built-in idle policy: keyboard backlight off, dim, lock, screens off,\nsuspend, lock before sleep.\n\nEach stage runs after the session has been idle for its timeout, with\nseparate timeouts on AC and on battery.\n\nA video, a game, an app that asks for it and the `idle-inhibit` module\nhold every stage. Set `enable: false` to leave idle to swayidle or\nhypridle.",
       "properties": {
         "attention": {
           "$ref": "#/$defs/IdleAttention",
           "default": "off",
-          "description": "Look through the camera for a face turned to the screen before\ndimming, through lys-power's attention check. A face postpones the\ndim one dim interval, three times at most without input, and the\nstages after the dim wait with it; nobody there dims at once. Off,\nthe camera is never used for it. The check is one capture of under\na second, the infrared camera first; its frames are reduced to\npresent or absent in memory and never kept, written or sent, and it\nnever runs while the session is locked or another app uses the\ncamera, when the dim happens as without it."
+          "description": "Look through the camera for a face before dimming. A face postpones\nthe dim, three times at most. The picture is never kept or sent, and\nthe camera is left alone while the session is locked or an app uses it."
         },
         "dim": {
           "$ref": "#/$defs/IdleTimeouts",
@@ -4116,7 +4116,7 @@
             "ac": "never",
             "battery": "1m"
           },
-          "description": "Idle time before every keyboard backlight (`*::kbd_backlight`) turns\noff. The next key press or other input turns it back on at its level.\nWhile lys-power's automatic brightness finds the room bright, the\nkeyboard backlight stays off whatever the input."
+          "description": "Idle time before the keyboard backlight turns off. The next input\nturns it back on. It stays off while lys-power's automatic brightness\nfinds the room bright."
         },
         "lock": {
           "$ref": "#/$defs/IdleTimeouts",
@@ -4129,7 +4129,7 @@
         "lock-before-sleep": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Lock the session before the system sleeps (a lid close, a suspend\nfrom any program), and hold the sleep until the lock screen is up, so\nthe machine always wakes locked. With `login.lock.enabled` off the\nlock is still asked for, but the sleep is held only for an external\nlocker that `login.lock.external-confirms` says answers."
+          "description": "Lock the session before the system sleeps, and hold the sleep until\nthe lock screen is up. With another locker, set\n`login.lock.external-confirms` if it tells logind that it locked."
         },
         "screen-off": {
           "$ref": "#/$defs/IdleTimeouts",
@@ -4753,7 +4753,7 @@
       "type": "object"
     },
     "LauncherAIProvider": {
-      "description": "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No\nconfig text but the `$NAME` of a header is expanded.",
+      "description": "One AI provider to ask, under its id in `launcher.search.ai.providers`.\nIts API key is kept in the Secret Service, not here.",
       "properties": {
         "base-url": {
           "default": "",
@@ -4775,7 +4775,7 @@
             "type": "string"
           },
           "default": {},
-          "description": "Extra HTTP headers sent with every request. A value of `$NAME` alone is\nread from that environment variable, as `.*.env` files in the config\ndirectory set it. Any other is sent as written, and hidden where an API\nkey is.",
+          "description": "Extra HTTP headers sent with every request. A value that is `$NAME`\nalone is read from that environment variable or a `.env` file.",
           "type": "object"
         },
         "http1-only": {
@@ -4895,7 +4895,7 @@
         "files": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Find files by name in the combined list (`!files` alone), from an\nindex of `search.file-roots` the shell keeps up to date, recently\nused files first. Off leaves them out even when `modes` names\n`files`."
+          "description": "Find files by name in the combined list (`!files` alone), in\n`search.file-roots`, the recently used first. Off leaves them out\neven when `modes` names `files`."
         },
         "modes": {
           "$ref": "#/$defs/Array_of_string",
@@ -5012,7 +5012,7 @@
         "keybindings": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Keybinding overrides: action (rofi `kb-` name without the prefix,\ne.g. `accept`, `cancel`, `mode-next`, `custom-1`, or lys's own\n`quick-look`, Shift+Space by default, which previews the selected\nrow, and opens the card of a person) → comma-separated key list\n(e.g. `\"Control+Tab,F3\"`). Unset actions keep rofi's defaults."
+          "description": "Keys of an action, as a list with commas (`accept:\n\"Return,KP_Enter\"`). The actions are rofi's `kb-` names without the\nprefix, and `quick-look`. Left out, an action keeps rofi's keys."
         },
         "lines": {
           "$ref": "#/$defs/uint32",
@@ -5223,7 +5223,7 @@
         "styles": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Named looks selectable per invocation with `-style <name>`: name →\nthe CSS applied for that session, on top of `[styling]`.\n\nCSS rather than a second copy of the display keys: a preset exists to\nsay \"this invocation looks different\", and there is no list of the\nways someone might want that. `-style compact` then costs one config\nentry instead of a schema change."
+          "description": "Named looks selectable per invocation with `-style <name>`: name →\nthe CSS applied for that session, on top of `[styling]`."
         },
         "terminal": {
           "$ref": "#/$defs/Program",
@@ -5756,7 +5756,7 @@
         "content-roots": {
           "$ref": "#/$defs/Array_of_string",
           "default": [],
-          "description": "Directories, each one of `file-roots` or inside one (`~` allowed),\nwhose text files, Markdown, PDFs and office documents are also\nfound by their text (`file-contents`). Reading them reads every\nfile, so none is read unless named here."
+          "description": "Directories whose files are also found by their text\n(`file-contents`), each one of `file-roots` or inside one. None is\nread unless named here."
         },
         "currency-rates": {
           "$ref": "#/$defs/boolean",
@@ -5940,7 +5940,7 @@
         },
         {
           "const": "window-positions",
-          "description": "Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps.",
+          "description": "Put the focused window on a half, quarter or third, center or maximize\nit, or move it to the next display. On lys-wm, also Save Layout and\nRestore Layout.",
           "type": "string"
         },
         {
@@ -5975,7 +5975,7 @@
         },
         {
           "const": "calendar",
-          "description": "The calendars of lys-calendar: an Agenda of the coming days, their events by title, location and attendees, and `event lunch with Ana friday 12:30` for a new one. Events join their calls, copy their links or write to their attendees. A call about to start is suggested before anything is typed.",
+          "description": "The events of the coming days by title, location and attendees, and\n`event lunch with Ana friday 12:30` for a new one. A call about to\nstart is suggested before anything is typed.",
           "type": "string"
         },
         {
@@ -6025,7 +6025,7 @@
         },
         {
           "const": "clipboard-actions",
-          "description": "The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp.",
+          "description": "What to do with the newest clipboard entry, before anything is typed:\nopen a link or a path, write to an address, call a number, or convert\na color or a date.",
           "type": "string"
         },
         {
@@ -6115,7 +6115,7 @@
         },
         {
           "const": "displays",
-          "description": "From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept.",
+          "description": "Each display, with Scale…, Rotate…, Turn Off or On, and on lys-wm\nMirror to… and Make Primary. A change reverts unless you keep it.",
           "type": "string"
         },
         {
@@ -6346,7 +6346,7 @@
       ]
     },
     "LauncherSnippet": {
-      "description": "A piece of text in the search panel. Its text may hold placeholders,\nfilled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,\n`{date:%Y-%m-%d}` (strftime, local zone) with an offset such as\n`{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and\n`{argument:name}`, asked for in turn.",
+      "description": "A text to paste by name. Its placeholders are `{clipboard}`, `{date}`,\n`{time}`, `{uuid}`, `{cursor}` and `{argument:name}`, which asks for one.\nA date takes a format and an offset:\n\n```yaml\nlauncher: {search: {snippets: [{name: Due, keyword: due, text: \"{argument:name}: due {date:%Y-%m-%d +14d}{cursor}\"}]}}\n```",
       "properties": {
         "folder": {
           "default": "",
@@ -6774,7 +6774,7 @@
         "fingerprint": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Accept an enrolled fingerprint (fprintd) alongside the password:\nwhichever comes first logs in. Turn it off to log in with the\npassword alone, which also opens the login keyring. Nothing changes\nwithout fprintd or an enrolled finger."
+          "description": "Log in with an enrolled fingerprint or the password, whichever comes\nfirst. A password also opens the login keyring; a fingerprint does\nnot."
         },
         "match-cursor": {
           "$ref": "#/$defs/boolean",
@@ -6800,12 +6800,12 @@
       "type": "object"
     },
     "LoginLockConfig": {
-      "description": "Lock mode: the login screen locking the session via `ext-session-lock-v1`.\n\nWhen `enabled`, the session locks in response to the logind `Lock` signal\n(`loginctl lock-session`), `lysctl session lock`, or the `Lock` method\nof `dev.stubbe.lys.Shell1`. The lock surface grabs all input and survives\nclient crashes (the compositor shows a solid color), unlike a layer-shell overlay.",
+      "description": "Lock mode: the login screen locking the session via `ext-session-lock-v1`.\n\nThe session locks on any of these:\n\n```sh\nlysctl session lock\nloginctl lock-session\n```",
       "properties": {
         "blank-timeout-ms": {
           "$ref": "#/$defs/uint32",
           "default": 0,
-          "description": "Black out the lock screen after this idle time (milliseconds, `0` =\nnever). This is a visual blank that hides the clock/prompt and dismisses\non any key; true display power-off (DPMS) is left to your idle daemon."
+          "description": "Black out the lock screen after this idle time, in milliseconds. 0 for\nnever. Any key brings it back. To turn the display off, use\n`idle.screen-off`."
         },
         "enabled": {
           "$ref": "#/$defs/boolean",
@@ -6815,7 +6815,7 @@
         "external-confirms": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "With `enabled` off: the external locker sets logind's `LockedHint` once\nit has locked. `idle.lock-before-sleep` then holds a sleep until it has,\nfive seconds at most. With a locker that does not set the hint, leave\nthis off, or every sleep waits those five seconds."
+          "description": "With `enabled` off: your locker sets logind's `LockedHint` once it has\nlocked, and `idle.lock-before-sleep` waits for it, five seconds at\nmost. Leave this off for a locker that does not."
         },
         "fingerprint": {
           "$ref": "#/$defs/boolean",
@@ -6830,17 +6830,17 @@
         "lock-on-start": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Lock the session as soon as the shell starts. For autologin setups\n(e.g. greetd with no password at boot) where the lock screen is the\naccess gate: the session comes up locked and requires the password\nbefore use. Off by default — a normal login has already authenticated."
+          "description": "Lock the session as soon as the shell starts, for a machine that logs\nin by itself."
         },
         "next-event": {
           "$ref": "#/$defs/LockEvent",
           "default": "nothing",
-          "description": "What the lock screen says of the next event of your calendars, under the\nclock on the day it is on. Whoever passes your screen reads it, so it is\noff. A private event never has its title shown."
+          "description": "What the lock screen says of the next event of the day. Whoever passes\nyour screen reads it, so it is off. The title of a private event never\nshows."
         },
         "pam-service": {
           "$ref": "#/$defs/PamService",
           "default": "lys-shell",
-          "description": "PAM service name used to authenticate the unlock. The default,\n`lys-shell`, is the service lys-login's packages install and its NixOS\nmodule declares; name another `/etc/pam.d` entry to use that instead."
+          "description": "PAM service that checks the password of the unlock. The default,\n`lys-shell`, is the service lys-login's packages install and its NixOS\nmodule declares; name another `/etc/pam.d` entry to use that instead."
         },
         "show-battery": {
           "$ref": "#/$defs/boolean",
@@ -6855,13 +6855,13 @@
         "show-switch-user": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Offer \"Switch user\" under the password when the machine has more than\none account to log in to: lys-login's display manager starts a greeter\non a free VT and keeps this session running, locked."
+          "description": "Offer \"Switch user\" under the password when the machine has more than\none account. This session keeps running, locked."
         }
       },
       "type": "object"
     },
     "MCPConfig": {
-      "description": "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running. The Settings MCP page\nedits these values as runtime overrides; a running lys-mcp server\nreloads them and emits tools/list_changed.",
+      "description": "What an AI assistant may do through MCP: the groups and tools denied, and\nthe tools that ask first.",
       "properties": {
         "apps": {
           "$ref": "#/$defs/MCPListDeny",
@@ -7106,7 +7106,7 @@
         "notify": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Fire a desktop notification when the unread count\nrises — i.e. new mail arrives in a counted folder. One notification per\nnewly-arrived message (capped per burst), showing its sender and\nsubject, with its account's icon. Clicking it opens the message in\nlys-mail; its actions mark it read or archive it."
+          "description": "Notify you of each new message, with its sender and subject. A click\nopens it, and buttons mark it read or archive it."
         },
         "notify-body": {
           "$ref": "#/$defs/string",
@@ -7199,7 +7199,7 @@
       "type": "object"
     },
     "MailProvider": {
-      "description": "Mail provider, used to pick a default brand icon for an account.",
+      "description": "Mail provider, which picks the default brand icon for an account.",
       "oneOf": [
         {
           "const": "generic",
@@ -7403,7 +7403,7 @@
         "lyrics": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Show synced lyrics for the playing track in the media dropdown, fetched from\nLRCLIB (lrclib.net). Off by default: the artist, title, album and length of\nevery track played go to that third party. Results, misses included, are\ncached under $XDG_CACHE_HOME/lys-shell/lyrics."
+          "description": "Show synced lyrics in the media dropdown. Off by default: they come\nfrom LRCLIB (lrclib.net), which gets the artist, title, album and\nlength of every track you play."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -7479,7 +7479,7 @@
       ]
     },
     "MicrophoneConfig": {
-      "description": "The microphone's volume and mute, and a capture indicator.\n\nThe button shows the default input's mute state, and its volume beside\nit. While an app records the microphone its icon takes the capture\ncolor; while an app holds a camera open or shares the screen, an icon\nfor each shows in the capture color. Its dropdown is the audio\ndropdown, which lists every app capturing with a button that stops it.",
+      "description": "The microphone's volume and mute, and a capture indicator.\n\nThe button shows whether the microphone is muted, and its volume. While an\napp records, holds a camera open or shares the screen, an icon in the\ncapture color says so. The audio dropdown lists each app that captures,\nwith a button that stops it.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -7603,7 +7603,7 @@
       "type": "object"
     },
     "MinimizedWindowsConfig": {
-      "description": "Minimized windows, like a dock.\n\nLists each minimized window as its app's icon, in the order the windows\nwere minimized, with the window title as tooltip. A click restores and\nfocuses the window, a middle click closes it, and a right click offers\nboth. Windows minimize into their icon and come back out of it. Works\non any compositor with the wlr foreign-toplevel protocol, lys-wm among\nthem.",
+      "description": "Minimized windows, like a dock.\n\nShows each minimized window as its app's icon. A click brings the window\nback, a middle click closes it, and a right click offers both. Works on\nany compositor with the wlr foreign-toplevel protocol.",
       "properties": {
         "icon": {
           "$ref": "#/$defs/string",
@@ -8926,7 +8926,7 @@
       "type": "object"
     },
     "NetworkConfig": {
-      "description": "Network connection status with a dropdown for switching connections.\n\nEach icon is also put in the state it stands for: a Wi-Fi icon in\n`disabled`, `offline`, `acquiring` or the signal's `zero`, `low`,\n`high` or `full`, a wired icon in `connected`, `acquiring` or\n`disconnected`, and a VPN icon in `connected` or `connecting`. The\ndefaults are one animated icon for each that declares its states, so\na change animates; an icon without states ignores them.\n\nA link NetworkManager reports as carrying nothing shows\n`no-internet-icon`, and one that asks for a sign-in, a captive\nportal, shows `sign-in-icon`.",
+      "description": "Network connection status with a dropdown for switching connections.\n\nThe defaults are animated icons with a state for each condition:\n`disabled`, `offline`, `acquiring`, `zero`, `low`, `high` and `full` for\nWi-Fi, `connected`, `acquiring` and `disconnected` for wired. An icon\nwithout states shows as it is.\n\nA link NetworkManager reports as carrying nothing shows\n`no-internet-icon`, and one that asks for a sign-in, a captive\nportal, shows `sign-in-icon`.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -9016,7 +9016,7 @@
         "vpn-show": {
           "$ref": "#/$defs/VpnShow",
           "default": "auto",
-          "description": "Whether a VPN marks the Wi-Fi/wired icon.\n\n`auto` puts the connection icon in its VPN state while a VPN\nconnects or is connected: a signal level or the wired link with\n`-vpn` (connected) or `-vpn-connecting` added, as `full-vpn`. The\nbundled icons draw a lock into the glyph there; an icon without\nstates shows as it is."
+          "description": "Whether a VPN marks the Wi-Fi/wired icon.\n\n`auto` draws a lock into the connection icon while a VPN connects or\nis connected. An icon of your own needs the states with `-vpn` and\n`-vpn-connecting` added, as `full-vpn`; without them it shows as it\nis."
         },
         "wifi-acquiring-icon": {
           "$ref": "#/$defs/string",
@@ -9069,7 +9069,7 @@
         "auto-schedule": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Automatically ease the filter on and off on `schedule`: at dusk and\ndawn, following the sun at the machine's location, or at the custom\nhours.\n\nTransitions are centered on civil dawn and dusk (sun 6 degrees below the\nhorizon), or on the custom hours' start and end. During polar day or\nnight the sun's schedule keeps the filter off or on.\n\nThe location is `location`: a pinned place, or with `\"auto\"` the place\nof the system time zone (`$TZ`, else the zone `/etc/localtime` links\nto) in the tz database's `zone.tab`. A zone the database places nowhere,\nsuch as `UTC` or `Etc/GMT+1`, needs a pinned place. Without a usable\nlocation the schedule does not run; the tooltip and the log say why.\n\nA manual click cancels a running transition, applies at once, and holds\nuntil the next transition begins."
+          "description": "Automatically ease the filter on and off on `schedule`: at dusk and\ndawn, following the sun at the machine's location, or at the custom\nhours.\n\nTransitions are centered on civil dawn and dusk (sun 6 degrees below the\nhorizon), or on the custom hours' start and end. During polar day or\nnight the sun's schedule keeps the filter off or on.\n\n`location: auto` takes the place of the system time zone. A zone\nwithout a place, such as `UTC`, needs one of yours; without it the\nschedule does not run, and the tooltip says why.\n\nA manual click cancels a running transition, applies at once, and holds\nuntil the next transition begins."
         },
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -9214,7 +9214,7 @@
         "temperature": {
           "$ref": "#/$defs/uint32",
           "default": 5000,
-          "description": "Color temperature in Kelvin when filter is enabled. Range: 1000-20000.\n\nThe night light card in the brightness dropdown sets it, from 1000K to\n6600K in steps of 100K, next to a switch that turns the filter on and\noff as the module's toggle does. The card and the module show the same\nnight light, which runs whether or not the bar shows the module. A\nstrength or toggle the display refuses shows its error in the card and\nthe module's tooltip."
+          "description": "Color temperature in Kelvin when filter is enabled. Range: 1000-20000.\n\nThe night light card in the brightness dropdown sets the warmth, from\n1000K to 6600K, and turns it on and off. The night light runs whether\nor not the bar shows the module.\n\n```sh\nlysctl output night-light toggle\n```"
         },
         "tooltip": {
           "$ref": "#/$defs/boolean",
@@ -9280,7 +9280,7 @@
         "folder": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Folder the notes are in, as a whole path or one that starts with `~/`. It\nhas to be there. Empty for `$XDG_DATA_HOME/lys-shell/notes`. A change here\nleaves the notes where they are; Settings can move them along."
+          "description": "Folder of the notes: a whole path, or one from `~/`, that exists.\nEmpty for `$XDG_DATA_HOME/lys-shell/notes`. A change here moves no\nnotes; Settings can move them along."
         }
       },
       "type": "object"
@@ -9457,7 +9457,7 @@
         "popup-stack": {
           "$ref": "#/$defs/PopupStack",
           "default": "per-app",
-          "description": "Which popups collapse into one stack: the newest card in front, up\nto two older ones peeking out behind it, and a count of the rest.\nHovering a stack fans it out into a list."
+          "description": "Which popups collapse into one stack. Hovering a stack fans it out\ninto a list."
         },
         "popup-stacking-order": {
           "$ref": "#/$defs/StackingOrder",
@@ -9538,7 +9538,7 @@
         "schedule": {
           "$ref": "#/$defs/Array_of_DndWindow",
           "default": [],
-          "description": "Windows of the week do-not-disturb turns itself on in, in the local\ntime zone. A window whose `to` is not after its `from` runs past\nmidnight into the next day. Toggling do-not-disturb by hand inside a\nwindow overrides it until the window ends.\n\n```yaml\nschedule:\n  - {days: [mon, tue, wed, thu, fri], from: \"22:00\", to: \"07:00\"}\n```"
+          "description": "When do-not-disturb turns itself on, in the local time zone. A window\nwhose `to` is not after its `from` ends the next day. Switching it by\nhand holds until the window ends.\n\n```yaml\nschedule:\n  - {days: [mon, tue, wed, thu, fri], from: \"22:00\", to: \"07:00\"}\n```"
         },
         "while-fullscreen": {
           "$ref": "#/$defs/boolean",
@@ -9664,7 +9664,7 @@
         "enabled": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Show OSD overlays for volume, brightness, keyboard layout switches, and lock keys (Caps, Num and Scroll Lock need read access to /dev/input, the input group, except on lys-wm, which reports them over its IPC)."
+          "description": "Show the OSD for volume, brightness, keyboard layout and lock keys.\nLock keys need read access to `/dev/input` (the `input` group), except\non lys-wm."
         },
         "layer": {
           "$ref": "#/$defs/Layer",
@@ -10096,7 +10096,7 @@
         "suspend-command": {
           "$ref": "#/$defs/Command",
           "default": ":suspend",
-          "description": "What the power menu's Suspend button runs. The default `:suspend`\nasks logind to sleep the way `idle.suspend-action` says, `auto`\nincluded, as the idle policy's suspend does; any other string is a\nshell command line."
+          "description": "What the power menu's Suspend button runs. The default `:suspend`\nsleeps the way `idle.suspend-action` says; any other text is a shell\ncommand."
         }
       },
       "type": "object"
@@ -10594,7 +10594,7 @@
       ]
     },
     "RecorderReplayConfig": {
-      "description": "The instant replay: while armed it captures an output and keeps the\nlast `seconds` of encoded video and audio in memory, cut on keyframes,\nso `lysctl capture save-replay` writes what just happened to a file\nin the output directory without stopping. Memory grows with the\nencoded bitrate times `seconds`, and the recorder dropdown shows it.\nControllable from the CLI: `lysctl capture replay on|off` and\n`lysctl capture save-replay`.",
+      "description": "Keep the last `seconds` of the screen in memory, and save them when\nsomething happened:\n\n```sh\nlysctl capture replay on\nlysctl capture save-replay\n```",
       "properties": {
         "enable": {
           "$ref": "#/$defs/boolean",
@@ -10742,7 +10742,7 @@
       ]
     },
     "ScreenshotConfig": {
-      "description": "Screenshot capture button.\n\nClick the bar button to capture a region, output, or window. Controllable\nfrom the CLI: `lysctl capture region|output|window`.\n\nAfter a capture a thumbnail floats in a screen corner: click it to mark\nthe image up (crop, arrow, rectangle, ellipse, freehand, text,\nhighlighter, numbered markers and pixelation, with undo and redo; Enter\nsaves over the file and copies it, Ctrl+S saves a copy elsewhere), drag\nit into an app, or delete the capture with its close button.\n\n`lysctl capture text` copies the text in a dragged region (Latin\nscript, drawn in the UI's fonts or the installed default ones) and\n`lysctl capture qr` decodes the QR code in one; neither saves a\nfile.",
+      "description": "Screenshot capture button.\n\nClick the bar button to capture a region, output, or window. Controllable\nfrom the CLI: `lysctl capture region|output|window`.\n\nAfter a capture a thumbnail floats in a screen corner. Click it to crop,\ndraw, write or pixelate: Enter saves over the file and copies it, Ctrl+S\nsaves a copy elsewhere. Drag it into an app, or close it to delete the\ncapture.\n\n`lysctl capture text` copies the text in a dragged region (Latin\nscript, drawn in the UI's fonts or the installed default ones) and\n`lysctl capture qr` decodes the QR code in one; neither saves a\nfile.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -10767,7 +10767,7 @@
         "filename-format": {
           "$ref": "#/$defs/ScreenshotFilename",
           "default": "Screenshot_%Y-%m-%d_%H-%M-%S.png",
-          "description": "Saved file name, formatted with `chrono`/`strftime` specifiers.\n`{counter}` numbers the files 1, 2, 3 and on, one past the highest\nnumber already saved under the same name; a name without it gets\n-2, -3 and on when it is taken."
+          "description": "File name, with `strftime` specifiers. `{counter}` numbers the files\n1, 2, 3 and on; a name without it gets -2, -3 and on when it is taken."
         },
         "icon": {
           "$ref": "#/$defs/string",
@@ -10847,7 +10847,7 @@
         "thumbnail-ms": {
           "$ref": "#/$defs/uint32",
           "default": 5000,
-          "description": "How long, in milliseconds, the floating thumbnail stays after a\ncapture; hovering it pauses the countdown. Click it to annotate, drag\nit into an app, or delete the capture from it. Set to 0 to disable."
+          "description": "How long the thumbnail stays after a capture, in milliseconds.\nHovering it pauses the countdown. 0 shows none."
         },
         "thumbnail-position": {
           "$ref": "#/$defs/ScreenshotCorner",
@@ -11407,7 +11407,7 @@
         "high-contrast": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "High contrast: the shell's own surfaces switch to a high-contrast\npalette with solid borders and visible focus rings, turn opaque, a\nmodule's custom label color yields to its palette default, and\napps are asked for it through the desktop portal's `contrast`\npreference."
+          "description": "High contrast: a high-contrast palette, solid borders, visible focus\nrings and no transparency, in the shell and in apps that follow the\nportal's `contrast`."
         },
         "icon-weight": {
           "$ref": "#/$defs/IconWeight",
@@ -11755,7 +11755,7 @@
       "type": "object"
     },
     "ThresholdsConfig": {
-      "description": "Warning levels of CPU, RAM, disk and battery, shared by their bar\nmodules and the dashboard.\n\nEach resource is a list of thresholds over its percentage. Entries are\nchecked in order; the last matching entry wins for each color slot.\nThe bar module recolors its button with the slots; the dashboard's\ngauge for the resource takes the first color an entry sets, in the\norder icon, label, button background, icon background, border, and\nits battery card colors its icon with `icon-color` and its text with\n`label-color`.\n\n## Example\n\n```yaml\nthresholds: {cpu: [{above: 70, icon-color: status-warning}, {above: 90, icon-color: status-error}]}\n```",
+      "description": "Warning levels of CPU, RAM, disk and battery, shared by their bar\nmodules and the dashboard.\n\nEach resource is a list of thresholds over its percentage. The last one\nthat matches sets the color, in the bar and in the dashboard.\n\n## Example\n\n```yaml\nthresholds: {cpu: [{above: 70, icon-color: status-warning}, {above: 90, icon-color: status-error}]}\n```",
       "properties": {
         "battery": {
           "$ref": "#/$defs/Array_of_ThresholdEntry",
@@ -11881,7 +11881,7 @@
       "type": "string"
     },
     "ToastPreset": {
-      "description": "A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.\n\nA preset captures a toast's text and icon so it can be fired by name. The\nlabel/icon can still be overridden per invocation, and runtime-only fields\n(`--percentage`, `--duration`, `--class`) are supplied at invoke time, not\nstored on the preset. Duration always follows the OSD config.\n\n## Example\n\n```yaml\nosd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}\n\n# Fire it: lysctl widget toast --preset saved\n# With a progress bar: lysctl widget toast --preset saved --percentage 80\n```",
+      "description": "A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.\n\nA toast you can show by name. The command can replace its text and icon:\n\n```sh\nlysctl widget toast --preset saved\nlysctl widget toast \"Saved twice\" --preset saved --icon ld-check-symbolic\n```\n\n## Example\n\n```yaml\nosd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}\n\n# Fire it: lysctl widget toast --preset saved\n# With a progress bar: lysctl widget toast --preset saved --percentage 80\n```",
       "properties": {
         "icon": {
           "default": null,
@@ -12301,7 +12301,7 @@
         "oled-dim": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Darken the wallpaper on OLED screens while the machine runs on its\nbattery, where dark pixels draw less power. A screen counts as OLED\nwhen lys-wm reads so from its EDID; elsewhere the wallpaper is left\nas it is."
+          "description": "Darken the wallpaper on OLED screens while the machine runs on its\nbattery. Needs lys-wm."
         },
         "picker-directories": {
           "$ref": "#/$defs/Array_of_string",

@@ -115,7 +115,6 @@ An unknown setting, or a `--page` that does not hold the `--setting`, exits with
 | The shell's | `~/.config/lys-shell/runtime.yaml` |
 | The window manager's | `~/.config/lys-wm/runtime.yaml` |
 
-Both are overrides over the `config.yaml` beside them, which Settings only reads. That
-is why it works with a config home-manager writes; see
-[Home Manager and Nix](/settings/guide/window-manager#home-manager-and-nix). The shell's
-pages work without the shell running.
+Both go over the `config.yaml` beside them, which Settings only reads. A config that
+home-manager writes works too; see
+[Home Manager and Nix](/settings/guide/window-manager#home-manager-and-nix).

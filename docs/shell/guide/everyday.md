@@ -8,7 +8,7 @@ The things you do with the shell many times a day. Each works from the bar or th
 
 ## Open a dropdown
 
-Click a module in the bar: the network shows the networks in range, the clock its calendar, the speaker its volume. `Esc` or a click outside closes the dropdown. A right click often does something of its own, such as the weather on the clock.
+Click a module in the bar. `Esc` or a click outside closes its dropdown. A right click often does something of its own, such as the weather on the clock.
 
 <Shot name="dropdown-network" alt="The network dropdown: the connection in use and the networks in range" />
 
@@ -18,25 +18,32 @@ The dashboard gathers the switches used most. Open it with `SUPER + A` on lys-wm
 lysctl bar dashboard
 ```
 
-In the dashboard the arrow keys move between the controls, `Enter` or `Space` presses one, and `Left` and `Right` change a slider.
+The arrow keys move between its controls, `Enter` or `Space` presses one, and `Left` and `Right` change a slider.
 
 ## See the day
 
-Before an event starts it shows beside the clock: click it to join its call, or to open it in [Calendar](/calendar/) when it has none. Settings has how long before, under **Clock**.
-
-Click the clock for the month. Pick a day to see its events and todos: click one to open it in Calendar, its camera to join the call, or its circle to check it off. The field below adds a todo to that day. Write it as in [Calendar](/calendar/#todos), such as `Call Ana friday 9:00 !high #work`, and click a label to change what it understood.
+Click the clock for the month, and pick a day to see its events and todos.
 
 <Shot name="dropdown-clock" alt="The clock's dropdown with the month, and the events and todos of the day" themed />
 
-The `todos` module counts what is overdue or for today, and its dropdown has every open todo, to check off or to add to. **Undo** at the bottom of the screen takes back what you checked off. It hides while there is nothing to do; add it under **Bar**.
+| To | Do |
+| --- | --- |
+| Open an event or a todo in [Calendar](/calendar/) | Click it |
+| Join a call | Click the event's camera |
+| Check a todo off | Click its circle. **Undo** at the bottom of the screen takes it back |
+| Add a todo to that day | Type it in the field below, as `Call Ana friday 9:00 !high #work` ([how to write one](/calendar/#todos)) |
+
+The next event shows beside the clock before it starts; a click joins its call, or opens it. **Clock** in Settings has how long before.
+
+The `todos` module counts what is overdue or for today, and hides while there is nothing. Its dropdown has every open todo. Add it under **Bar** in Settings.
 
 <Shot name="dropdown-todos" alt="The todos that are late, for today and for later, each with a circle to check it off" themed />
 
 ## See what your agents do
 
-The `agents` module says how many sessions of your [agents](/agents/) work. It stands out when one waits for you, and is not there until you have used Agents once. Add it under **Bar**.
+The `agents` module says how many sessions of your [agents](/agents/) work, and stands out when one waits for you. Add it under **Bar**; it shows once you have used Agents.
 
-Its dropdown lists the sessions that wait, those that work and the last others. Click one to open it. A command that asks for permission shows whole, with **Allow Once** and **Deny**. One question shows at a time, and one that has just come takes no answer for a moment, so that a click meant for the one before does not answer it. A change to a file, or a form to fill in, opens in Agents.
+Its dropdown lists the sessions; click one to open it. A command that asks for permission has **Allow Once** and **Deny** there. A change to a file, or a form to fill in, opens in Agents.
 
 <Shot name="dropdown-agents" alt="A session that asks whether it may run a command, one at work and two others" themed />
 
@@ -67,7 +74,7 @@ lysctl notification dnd --until 45m
 
 In the launcher, `dnd 1h` and `dnd until 17:00` do the same.
 
-To have it come on by itself, use **Notifications** in Settings or the config. Critical notifications come through unless you turn that off, and do not disturb is on while you share or record the screen.
+It comes on by itself while you share or record the screen. For other times, use **Notifications** in Settings or the config:
 
 ```yaml
 modules:
@@ -79,7 +86,7 @@ modules:
       while-fullscreen: true
 ```
 
-To hide the distracting apps as well, start a [Focus session](/shell/guide/launcher-desktop#focus).
+Critical notifications come through unless you turn that off. To hide the distracting apps as well, start a [Focus session](/shell/guide/launcher-desktop#focus).
 
 ## Move or shorten popups
 
@@ -105,7 +112,7 @@ lysctl capture window    # the focused window
 lysctl capture screen    # all monitors side by side
 ```
 
-The picture goes to your Pictures folder and to the clipboard. A thumbnail stays in the corner for a moment: click it to crop, draw, write or pixelate, drag it into an app, or close it to delete the picture.
+The picture goes to your Pictures folder and to the clipboard. Click the thumbnail in the corner to crop, draw, write or pixelate, drag it into an app, or close it to delete the picture.
 
 Bind the keys you want, on lys-wm for example:
 
@@ -152,8 +159,6 @@ lysctl capture save-replay
 
 Type `Choose Wallpaper` in the launcher, or run:
 
-<Shot name="settings-wallpaper" alt="The Wallpaper page of Settings" />
-
 ```sh
 lysctl launcher -show wallpaper
 ```
@@ -193,9 +198,13 @@ wallpaper:
 
 :::
 
+<Shot name="settings-wallpaper" alt="The Wallpaper page of Settings" />
+
 The **Wallpaper** page of Settings has the same. `lysctl wallpaper set FILE` shows a picture until the shell ends or its config changes. To take the desktop's colors from the picture, see [Themes](/shell/guide/themes#take-the-colors-from-the-wallpaper).
 
-The wallpaper can also have your day on it, under the windows: the events of today that are not over, and the todos. Pick them under **Widgets** on Settings' Wallpaper page, or:
+### Put your day and a note on it
+
+Pick the events of today and your todos under **Widgets** on Settings' Wallpaper page, or:
 
 ```yaml
 wallpaper:
@@ -206,7 +215,7 @@ wallpaper:
 
 A click checks a todo off, joins a call, or opens the entry in Calendar.
 
-One of your notes can lie there too. Search the launcher for `Show a Note on the Wallpaper` and pick one, or press `Ctrl+K` on any note for **Show on Wallpaper** and, later, **Take off Wallpaper**. It shows what the note says now, and a click opens it. If the note is deleted, the widget says so and offers to choose another. Nothing of it shows on the lock screen.
+For a note, press `Ctrl+K` on one in the launcher and pick **Show on Wallpaper**, later **Take off Wallpaper**. A click on it opens the note. Nothing of this shows on the lock screen.
 
 <Shot name="wallpaper-widgets-day" alt="The events of the day, the todos and a packing list on the wallpaper" themed />
 
@@ -291,20 +300,20 @@ To leave a button out of the menu, turn it off, as `modules.power.show-suspend: 
 
 ## Switch off every radio
 
-The airplane switch in the dashboard and the control center turns off Wi-Fi, Bluetooth, mobile data and every other radio that sends. GPS and FM receivers stay on. It survives a restart of the shell and of the machine.
+The airplane switch in the dashboard and the control center turns off Wi-Fi, Bluetooth, mobile data and every other radio that sends, also after a reboot. GPS and FM receivers stay on.
+
+```sh
+lysctl network airplane toggle
+```
 
 ::: details The switch goes back by itself
-The shell writes to `/dev/rfkill`, which logind allows for the user of the active local session. A session logind does not know as one, such as one started outside a display manager or over SSH, is refused: the switch says so and shows the radios as they are.
+The shell needs to write to `/dev/rfkill`, which logind allows in an active local session. A session started outside a display manager or over SSH is refused.
 
-Register the session with logind (`pam_systemd`), or give your user access with a udev rule and membership of the group it names:
+Register the session with logind (`pam_systemd`), or add your user to the group of a udev rule:
 
 ```
 KERNEL=="rfkill", GROUP="rfkill", MODE="0664"
 ```
-:::
-
-::: details When the switch counts as on
-The block is the kernel's soft block on WLAN, Bluetooth, UWB, WiMAX, WWAN and NFC, which `systemd-rfkill` restores after a reboot. The switch is on only while every one of those radios is soft-blocked. One that only a hardware switch blocks does not count.
 :::
 
 ## Add a dock

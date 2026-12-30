@@ -10,7 +10,7 @@ outline: [2]
 Every config file lives at `~/.config/lys-shell/config.yaml`. Each page below covers one section. Every field has a default; start with an empty file and add only what you want to change.
 
 ::: tip
-Editor intellisense via JSON Schema. Install the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) for VSCode or `yaml-language-server` for Neovim, Helix, or Zed. The schema is written to `~/.config/lys-shell/schema.json` on startup, and the config file lys-shell creates starts with the `# yaml-language-server: $schema=./schema.json` modeline that points the server at it.
+An editor with a YAML language server completes and checks the keys; see [Editor setup](/shell/guide/editing-config#editor-setup).
 :::
 
 ## Top-level sections
@@ -31,7 +31,7 @@ Editor intellisense via JSON Schema. Install the [YAML extension](https://market
 | [`launcher`](/shell/config/launcher) | Application launcher / dmenu (rofi replacement). |
 | [`login`](/shell/config/login) | Login screen: the greeter and the lock screen, one screen in two modes. |
 | [`mail-account`](/shell/config/mail-account) | One lys-mail account the mail module counts, by the id lys-mail's accounts file gives it. |
-| [`mcp`](/shell/config/mcp) | MCP server access policy: denied groups and tools, per-area denies, and the tools that ask the shell before running. The Settings MCP page edits these values as runtime overrides; a running lys-mcp server reloads them and emits tools/list_changed. |
+| [`mcp`](/shell/config/mcp) | What an AI assistant may do through MCP: the groups and tools denied, and the tools that ask first. |
 | [`notes`](/shell/config/notes) | The Notes application. |
 | [`osd`](/shell/config/osd) | On-screen display overlay for transient events like volume and brightness. |
 | [`passwords`](/shell/config/passwords) | The Passwords page over the keyring. |

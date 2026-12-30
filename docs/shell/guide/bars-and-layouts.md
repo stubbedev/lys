@@ -74,7 +74,7 @@ bar:
 | `auto-hide` | Overrides `bar.auto-hide` on this monitor |
 
 ::: details Which entry a monitor gets
-A monitor uses the entry with its connector name, else the `"*"` entry; with neither it has no bar. An entry with `extends` takes every section it leaves empty, and `auto-hide` if unset, from its parent. Parents may extend others; a cycle or a missing parent ends the search. The full type is [`BarLayout`](/shell/config/types#bar-layout).
+A monitor uses the entry with its connector name, else the `"*"` entry; with neither it has no bar. An entry with `extends` takes every section it leaves empty from its parent, which may extend another. The full type is [`BarLayout`](/shell/config/types#bar-layout).
 :::
 
 ## Group modules
@@ -126,5 +126,5 @@ Every module takes `left-click`, `right-click`, `middle-click`, `scroll-up` and 
 The dropdowns are `audio`, `background-apps`, `battery`, `bitwarden`, `bluetooth`, `brightness`, `calendar`, `control-center`, `dashboard`, `mail`, `media`, `network`, `notification`, `recorder`, `treeman` and `weather`.
 
 ::: tip
-The shell runs `lysctl audio mute toggle` and `lysctl audio volume` (`50`, `+5` or `-10`), with or without `--input`, by itself without starting a program, so they are quick enough to scroll with.
+`lysctl audio mute toggle` and `lysctl audio volume` run without starting a program, so they are quick enough to scroll with.
 :::

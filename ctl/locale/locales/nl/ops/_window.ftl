@@ -40,7 +40,7 @@ window-icon-size = De gewenste zijde in pixels: de afbeelding die daar het dicht
 
 ## focus
 window-focus = Een venster de focus geven
-window-focus-help = Een venster op een ander werkblad wordt daar getoond, en een geminimaliseerd venster komt terug. Behalve een ID is WINDOW left, right, up of down, last voor het venster dat eerder de focus had, urgent voor een venster dat aandacht vraagt, floating of tiled voor de vensters van die soort op het werkblad, of parent en child voor de groep rond het venster met de focus en terug.
+window-focus-help = Behalve een ID is WINDOW left, right, up of down, last voor het venster dat eerder de focus had, urgent voor een venster dat aandacht vraagt, floating of tiled voor de vensters van die soort op het werkblad, of parent en child voor de groep rond het venster met de focus en terug.
 window-focus-example-1 = venster 7 de focus geven
 window-focus-example-2 = het venster links de focus geven
 window-focus-example-3 = teruggaan naar het venster dat eerder de focus had

@@ -11,10 +11,9 @@ busctl --user --auto-start=no call dev.stubbe.lys.Shell1 /dev/stubbe/lys/Widget 
 
 Every interface is under the one name `dev.stubbe.lys.Shell1`, which the shell takes once all of them are up.
 
-- D-Bus starts the shell for a call to that name. To ask a shell that may not be running, pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus).
-- Without an owner of the name the shell is not running. An unknown object means it runs with that feature off.
+- D-Bus starts the shell for a call to that name. To only ask a shell that runs, pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus).
+- An unknown object means the shell runs with that feature off.
 - An output, profile, widget or preset the shell does not have is refused with `dev.stubbe.lys.Error.NotFound`.
-- The application id `dev.stubbe.lys.shell` is another name, held by the one shell of the session from the moment it starts.
 
 ## The objects
 

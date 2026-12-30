@@ -20,11 +20,9 @@ type StylingConfig struct {
 	// palette; `Light`/`Dark` force the mode (static palettes swap to their
 	// built-in light/dark variant when one exists).
 	Appearance Appearance `cfg:"appearance"`
-	// High contrast: the shell's own surfaces switch to a high-contrast
-	// palette with solid borders and visible focus rings, turn opaque, a
-	// module's custom label color yields to its palette default, and
-	// apps are asked for it through the desktop portal's `contrast`
-	// preference.
+	// High contrast: a high-contrast palette, solid borders, visible focus
+	// rings and no transparency, in the shell and in apps that follow the
+	// portal's `contrast`.
 	HighContrast bool `cfg:"high-contrast"`
 	// Reduce transparency: every shell surface is opaque and asks for no
 	// background blur, whatever its own opacity setting says. High contrast

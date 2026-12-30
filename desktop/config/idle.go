@@ -18,31 +18,22 @@ import (
 // Each stage runs after the session has been idle for its timeout, with
 // separate timeouts on AC and on battery.
 //
-// Idle inhibitors hold every stage: a video or game holding the
-// compositor's idle inhibitor, the idle-inhibit module's toggle, a
-// sandboxed app through the portal, and apps calling
-// `org.freedesktop.ScreenSaver.Inhibit`. Turn `enable` off to leave idle to
-// swayidle or hypridle instead.
+// A video, a game, an app that asks for it and the `idle-inhibit` module
+// hold every stage. Set `enable: false` to leave idle to swayidle or
+// hypridle.
 type IdleConfig struct {
 	// Run the built-in idle policy. Turn it off when swayidle or hypridle
 	// handles idle, so the two do not both act.
 	Enable bool `cfg:"enable"`
-	// Idle time before every keyboard backlight (`*::kbd_backlight`) turns
-	// off. The next key press or other input turns it back on at its level.
-	// While lys-power's automatic brightness finds the room bright, the
-	// keyboard backlight stays off whatever the input.
+	// Idle time before the keyboard backlight turns off. The next input
+	// turns it back on. It stays off while lys-power's automatic brightness
+	// finds the room bright.
 	KeyboardBacklight IdleTimeouts `cfg:"keyboard-backlight"`
 	// Idle time before the backlights dim.
 	Dim IdleTimeouts `cfg:"dim"`
-	// Look through the camera for a face turned to the screen before
-	// dimming, through lys-power's attention check. A face postpones the
-	// dim one dim interval, three times at most without input, and the
-	// stages after the dim wait with it; nobody there dims at once. Off,
-	// the camera is never used for it. The check is one capture of under
-	// a second, the infrared camera first; its frames are reduced to
-	// present or absent in memory and never kept, written or sent, and it
-	// never runs while the session is locked or another app uses the
-	// camera, when the dim happens as without it.
+	// Look through the camera for a face before dimming. A face postpones
+	// the dim, three times at most. The picture is never kept or sent, and
+	// the camera is left alone while the session is locked or an app uses it.
 	Attention IdleAttention `cfg:"attention"`
 	// Share of its level, in percent, a dimmed backlight keeps. Input
 	// restores the exact level it had.
@@ -58,11 +49,9 @@ type IdleConfig struct {
 	// menu's Suspend and lys-wm's lid close, which follows a change at
 	// once unless lys-wm's `lid_action` names another sleep.
 	SuspendAction SleepAction `cfg:"suspend-action"`
-	// Lock the session before the system sleeps (a lid close, a suspend
-	// from any program), and hold the sleep until the lock screen is up, so
-	// the machine always wakes locked. With `login.lock.enabled` off the
-	// lock is still asked for, but the sleep is held only for an external
-	// locker that `login.lock.external-confirms` says answers.
+	// Lock the session before the system sleeps, and hold the sleep until
+	// the lock screen is up. With another locker, set
+	// `login.lock.external-confirms` if it tells logind that it locked.
 	LockBeforeSleep bool `cfg:"lock-before-sleep"`
 }
 

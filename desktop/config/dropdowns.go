@@ -6,11 +6,8 @@ import "math"
 //
 // Per-dropdown foldout panel sizing.
 //
-// Each field overrides the size of one bar widget dropdown. Unset fields keep
-// the built-in default (scaled by the global scale). Dragging an open
-// dropdown's edge away from the bar, or either corner of it, resizes the
-// dropdown and saves its width and height here in pixels, as a runtime
-// override.
+// The size of each dropdown. Dragging an open dropdown's edge or corner
+// saves its size here, in pixels.
 type DropdownsConfig struct {
 	// Agents dropdown panel size.
 	Agents DropdownSize `cfg:"agents"`
@@ -130,18 +127,14 @@ func (d DropdownsConfig) Size(name Dropdown) (DropdownSize, bool) {
 //
 // Size override for a dropdown foldout panel.
 //
-// Each field is optional: when unset the dropdown keeps its built-in default
-// width (scaled by the global scale) and the height of its content. The
-// width is a [`Size`]: a scale multiplier of the built-in base (e.g. `1.5`)
-// or an absolute pixel length (e.g. `"480px"`). The height is a pixel
-// length only.
+// Left out, the dropdown has its built-in width and the height of its
+// content. The width is a [`Size`]: a multiplier (`1.5`) or pixels
+// (`"480px"`). The height is pixels only.
 type DropdownSize struct {
 	// Panel width override. Unset uses the built-in default width.
 	Width *Size `cfg:"width"`
-	// Panel height cap in pixels (e.g. `"400px"`): the height a panel grows
-	// to before its lists scroll. Shorter content keeps the panel at its own
-	// height. Unset grows the panel to its content, up to the monitor. A
-	// multiplier is an error: the height has no built-in base to scale.
+	// Most height of a panel, in pixels (`"400px"`), before its lists
+	// scroll. Left out, a panel grows up to the monitor's height.
 	Height *PixelLength `cfg:"height"`
 }
 

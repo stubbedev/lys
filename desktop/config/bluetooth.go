@@ -4,10 +4,9 @@ package config
 //
 // Bluetooth connection status with a dropdown for pairing and managing devices.
 //
-// Each icon is also put in the state it stands for: `disabled`,
-// `disconnected`, `connected` or `searching`. The default is one
-// animated icon that declares them, so a change animates; an icon
-// without states ignores them.
+// The default is one animated icon with the states `disabled`,
+// `disconnected`, `connected` and `searching`. An icon without states
+// shows as it is.
 type BluetoothConfig struct {
 	// Icon when Bluetooth is disabled or unavailable.
 	DisabledIcon string `cfg:"disabled-icon"`

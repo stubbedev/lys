@@ -118,17 +118,23 @@ What each key does is in the window manager's [config reference](/wm/config).
 | Keyboard Shortcuts | `wm-binds` | `binds` and `submaps` in one table, app shortcuts |
 | Displays | `wm-outputs` | Output layout, `primary_output`, `color_management`, `tearing`, `gpu` |
 | Rules & Session | `wm-session` | `rules`, `env`, `xwayland`, `palette` |
-
-`lid_action` sits on the Idle page, beside the idle times it shares its sleeps
-with, while lys-wm is installed. Its default, Same as Sleep, makes the lid
-sleep the way the page's Sleep choice (`idle.suspend-action`) says, and
-
-`lid_action` is on Idle & Power.
+| Idle & Power | `idle` | `lid_action` |
 
 ## When a change is refused
 
-The row goes back to the last accepted value and shows the window manager's message. A
-shortcut, rule, display or gesture it refuses stays on the page as a draft that is not
-saved, with the reason; the reset button discards it.
-[What a change does](/settings/guide/how-it-works#what-a-change-to-the-window-manager-does)
-explains the checks and their limits.
+The window manager checks each change before it is written. One it refuses leaves the
+file and the session as they were, and the page shows its message. A shortcut, rule,
+display or gesture stays as a draft with the reason; the reset button discards it.
+
+| The page says | Do |
+| --- | --- |
+| lys-wm's config cannot be changed here | Make `runtime.yaml` a file you can write, or delete it |
+| lys-wm's config cannot be read | Fix the line it names, or delete the file |
+| No lys-wm is running here | Nothing: the next session reads the change |
+
+A value that is a YAML anchor or alias is changed by hand.
+
+::: warning
+A list, such as `binds`, `rules` or `outputs`, is written whole. After one change in
+Settings, later edits to that list in `config.yaml` do nothing until you reset it.
+:::

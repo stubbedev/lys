@@ -44,10 +44,8 @@ type LauncherAIConfig struct {
 
 // LauncherAIProvider is a [launcher] schema type.
 //
-// One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.
-// Its API key is no part of the config: it is kept in the Secret Service
-// under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No
-// config text but the `$NAME` of a header is expanded.
+// One AI provider to ask, under its id in `launcher.search.ai.providers`.
+// Its API key is kept in the Secret Service, not here.
 type LauncherAIProvider struct {
 	// Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock
 	// (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local
@@ -59,10 +57,8 @@ type LauncherAIProvider struct {
 	// AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no
 	// other type has any.
 	Region BedrockRegion `cfg:"region"`
-	// Extra HTTP headers sent with every request. A value of `$NAME` alone is
-	// read from that environment variable, as `.*.env` files in the config
-	// directory set it. Any other is sent as written, and hidden where an API
-	// key is.
+	// Extra HTTP headers sent with every request. A value that is `$NAME`
+	// alone is read from that environment variable or a `.env` file.
 	Headers map[string]string `cfg:"headers,secret"`
 	// Discover the provider's models when models are listed.
 	DiscoverModels bool `cfg:"discover-models"`

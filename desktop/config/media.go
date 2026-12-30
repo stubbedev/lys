@@ -55,10 +55,9 @@ type MediaConfig struct {
 	//     player-priority: ["*spotify*", "*firefox*"]
 	// ```
 	PlayerPriority []string `cfg:"player-priority"`
-	// Show synced lyrics for the playing track in the media dropdown, fetched from
-	// LRCLIB (lrclib.net). Off by default: the artist, title, album and length of
-	// every track played go to that third party. Results, misses included, are
-	// cached under $XDG_CACHE_HOME/lys-shell/lyrics.
+	// Show synced lyrics in the media dropdown. Off by default: they come
+	// from LRCLIB (lrclib.net), which gets the artist, title, album and
+	// length of every track you play.
 	Lyrics bool `cfg:"lyrics"`
 	// Format string for the label.
 	//

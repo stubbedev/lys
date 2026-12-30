@@ -50,7 +50,5 @@ The app loads its icons from `../share/lys-settings/icons` relative to its binar
 
 ## Versions
 
-lys-settings knows the lys-shell keys of the release it comes with. lys-wm's
-rules are read at run time from the `lys-wm` on `PATH`: a key that lys-wm does
-not know is refused with its message, and a lys-wm that cannot report its schema
-or built-in config leaves its pages showing the error.
+Keep lys-settings and lys-shell on the same release. The window manager's pages ask the
+`lys-wm` on `PATH` for its keys, so they fit whichever version that is.

@@ -11,32 +11,27 @@ Bitwarden vault: the bar shows whether it is locked; the dropdown logs
 in, unlocks, searches the vault and copies an item's username,
 password or one-time code.
 
-The vault lives in lys-secrets (`dev.stubbe.lys.Vault1`), the one
-process holding its keys; the shell shows it and copies from it. The
-idle lock and the sync interval are lys-secrets' settings
-(`--vault-lock-after`, `--vault-sync-interval`). lys-secrets keeps the
-session's credential in the keyring, so a restart of the shell or of
-lys-secrets leaves the vault locked, and the master password alone
-opens it again. Copied secrets are marked so clipboard managers, the
-shell's own history included, do not keep them.
+The vault stays open in lys-secrets, which locks it after
+`--vault-lock-after` and syncs it every `--vault-sync-interval`. The
+clipboard history does not keep what you copy from it.
 
-The launcher's `vault` mode (`lysctl launcher -show vault`) searches
-the open vault from anywhere: Enter copies an item's password (or its
-first field), Shift+Enter lists its fields to pick one. A locked vault
-asks for the master password in the launcher's masked input, and a
-protected item asks again before a secret is copied.
+```sh
+lysctl launcher -show vault    # search the open vault
+lysctl vault lock
+lysctl vault sync
+```
 
-The dropdown's generator (its header's shuffle button) lists the
-`generator-passwords` and `generator-passphrases` presets; picking one
-copies a new password or passphrase, made in the shell, as a secret.
+In the launcher, Enter copies an item's password, or its first field, and
+Shift+Enter lists its fields. A protected item asks for the master
+password again.
+
+The dropdown's shuffle button makes a password or passphrase from the
+`generator-passwords` and `generator-passphrases` presets and copies it.
 Passphrases draw from the EFF large wordlist (CC BY 3.0 US, by the
 Electronic Frontier Foundation).
 
-The dropdown's Sends (its header's paper plane) lists the vault's
-Bitwarden Sends, deletes them, and creates a text Send deleted after
-an hour, a day, a week or 31 days, optionally limited in opens and
-behind a password; its link, which carries the Send's key, is copied
-as a secret.
+The dropdown's paper plane lists your Bitwarden Sends, and creates a text
+Send that is deleted after an hour, a day, a week or 31 days.
 
 Add it to your layout with `bitwarden`:
 
@@ -54,10 +49,10 @@ bar:
 | `server` | [`BitwardenServer`](/shell/config/types#bitwarden-server) | `"bitwarden.com"` | Server the login form logs in to. A logged-in account keeps the server it logged in to. |
 | `email` | string | `""` | Email the login form starts with. |
 | `lock-with-session` | bool | `true` | Lock the vault when the session locks. |
-| `unlock-with-session` | bool | `false` | Unlock a locked vault with the password that unlocks the lock screen, once per unlock and never retried. Only useful when the master password is the login password; each wrong guess costs lys-secrets a full key derivation. |
+| `unlock-with-session` | bool | `false` | Unlock the vault with the password that unlocks the lock screen. Useful only when the master password is the login password. |
 | `clipboard-clear` | u32 | `30` | Clear a copied secret from the clipboard after this many seconds, unless something else was copied since. 0 leaves it there. |
-| `network-folder` | string | `""` | Vault folder whose logins answer NetworkManager's requests for Wi-Fi, 802.1X and VPN secrets while the vault is open, before the shell asks. The one login named exactly like the connection profile answers: its password for the password, PSK or secret, its username for the username, and a custom field of a key's name for that key (`pin`, `domain`, `private-key-password`). A login behind the master-password reprompt never answers, and secrets NetworkManager rejected are asked for again. Empty answers nothing from the vault. A password (and username) typed into the shell's prompt is offered for saving here, as a login named like the profile, once the connection came up with it. |
-| `portal-folder` | string | `""` | Vault folder apps' Secret portal master secrets are kept in: the key each sandboxed app's saved passwords are encrypted with, which then survives a reinstall and is the same on every computer. Each app's key is put there on its first use with the vault open, after you allow it; the keyring keeps a copy, so the app still opens while the vault is locked. Empty keeps the keys in the keyring only. |
+| `network-folder` | string | `""` | Vault folder whose logins answer for Wi-Fi, 802.1X and VPN passwords while the vault is open. A login is named exactly like its connection, and does not ask for the master password again. Empty turns this off. |
+| `portal-folder` | string | `""` | Vault folder for the keys that sandboxed apps' saved passwords are encrypted with, so they survive a reinstall and are the same on every computer. Each app asks you first. Empty keeps the keys in the keyring only. |
 | `format` | string | `"{{ count }}"` | Format string for the label. |
 | `icon-locked` | string | `"ld-lock-symbolic"` | Icon while the vault is locked or logged out. |
 | `icon-unlocked` | string | `"ld-lock-open-symbolic"` | Icon while the vault is open. |

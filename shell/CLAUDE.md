@@ -18,32 +18,25 @@ just shell::lys-wm-vm       # the shell on lys-wm in a NixOS VM (KVM): desktop-v
 just shell::clockwatch-vm   # on a real kernel in the shared system VM (KVM): the clock-jump watcher over clock steps and a suspend, and a lib/timerfd deadline that passes in a suspend
 ```
 
-After a `go.mod` change, or the first import of a module package nothing
-imported before (only imported packages are vendored), refresh the
-`vendorHash`es with `just vendor-hash` at the repository root.
+After a `go.mod` change, or the first import of a package of another module, run
+`just vendor-hash` at the repository root.
 
 ## Tests define behavior
 
-Every feature and every bug fix lands with tests, and each behavior gets both
-assertions:
+Every feature and every bug fix lands with tests, in `_test.go` files next to the code:
 
-- **positive** — the behavior holds when it should (the session stays open, the
-  flag is parsed, the row is emitted).
-- **negative** — it does *not* hold when it should not, and the failure mode is
-  the defined one (the socket closes only on exit, a bad value errors instead of
-  silently defaulting, the ignored flag is ignored).
+- **positive:** the behavior holds when it should;
+- **negative:** it does not hold when it should not, and the failure is the defined one.
 
-A fix without a test that fails before it is not a fix. Prove the test catches
-the regression by reverting the change and watching it fail.
+A fix without a test that fails before it is not a fix. Revert the change and watch the test
+fail.
 
-Tests live in `_test.go` files next to the code they cover. Contracts across
-processes run the real binary or a private bus (see
-`cmd/lys-shell/launcher_session_test.go` for the launcher socket lifetime,
-`lib/dbustest` for private session buses, and `portal/frontend_test.go`
-for the real xdg-desktop-portal frontend in front of the backend). The CLI's
-help, errors and completions are pinned byte for byte by the goldens under
-`cmd/lys-shell/testdata/cli`; a deliberate CLI change edits them in the same
-commit.
+| To test | Use |
+| --- | --- |
+| A contract between processes | The real binary, as `cmd/lys-shell/launcher_session_test.go` |
+| A D-Bus service | A private bus of `lib/dbustest` |
+| The portal | The real frontend, as `portal/frontend_test.go` |
+| Help, errors and completions of the command line | The goldens in `cmd/lys-shell/testdata/cli`, edited in the same commit |
 
 A package whose tests dial a bus, connect to a compositor or a sound server,
 or build applications runs them away from the session of whoever runs them,
@@ -56,7 +49,4 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 ```
 
-A test binary an isolated test starts again keeps the environment its parent
-gave it. A recipe that boots a session for the tests names it with
-`LYS_TEST_SESSION=<its runtime directory>`; none here does: every test starts
-the bus, compositor and sound server it needs.
+Every test starts the bus, compositor and sound server it needs.

@@ -173,12 +173,14 @@ When exceeded, label is truncated with ellipsis. Set to `0` to disable.
 
 ::: details More about `color-map`
 
-Mirrors `icon-map`: the `alt` value from JSON output is looked up in
-this map and the colors set for that state override the module's
-static colors, letting a single widget cycle its colors alongside its
-icon as its state changes. Use `"default"` as a fallback key. Any
-color left unset for the matched state falls back to the module's
-static color of the same name.
+The colors for each `alt` value of the JSON output. `default` is for
+every other value, and a color left out stays the module's.
+
+```yaml
+color-map:
+  muted: {icon-color: red}
+  default: {icon-color: green}
+```
 
 #### Example
 

@@ -52,8 +52,14 @@ In home-manager, it gives lys-wm with its session as `wayland.systemd.target`,
 lys-shell bound to it, lys-polkit as the session's polkit agent, lys-mail, and
 lys-viewer and lys-files as the [default applications](#default-applications).
 
-Each part is set with `mkDefault`, so the app's own option turns it off:
-`boot.lys-splash.enable = false;` keeps everything else.
+Turn a part off with its own option:
+
+```nix
+{
+  programs.lys.enable = true;
+  boot.lys-splash.enable = false;
+}
+```
 
 ### A root erased at boot
 
@@ -95,18 +101,13 @@ Each app's page has its options:
 | `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-accounts`, `lys-calendar`, `lys-contacts`, `lys-notes`, `lys-agents`, `lys-mail`, `lys-splash` |
 | `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-accounts, lys-calendar, lys-contacts, lys-notes, lys-agents, lys-mail and lys-splash |
 | `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files, lys-accounts, lys-calendar, lys-contacts, lys-notes, lys-agents and lys-mail |
-| `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
+| `nixosModules.lys`, `homeModules.lys` | [The whole desktop](#the-whole-desktop) |
 | `overlays.default` | Adds every lys package to `pkgs` |
-
-Every module can be imported any number of times, from any number of files.
 
 ## Default applications
 
-`homeModules.lys-viewer` and `homeModules.lys-files` install the app and can
-make it the default for every MIME type its desktop entry declares: pictures,
-videos and documents for lys-viewer, `inode/directory` for lys-files. The type
-list is read from the installed desktop entry, so a type the app learns is
-picked up with the package.
+Make lys-viewer the default for every picture, video and document it opens, and lys-files
+for folders:
 
 ```nix
 home-manager.users.alice = {
@@ -128,10 +129,12 @@ home-manager.users.alice = {
 | `programs.lys-<app>.package` | package | the flake's lys-viewer or lys-files | Package whose binary and desktop entry are used |
 | `programs.lys-<app>.defaultApplication` | bool | `false` | Writes `mimeapps.list` naming the app's desktop entry the default for each type it declares; needs `enable` |
 
-`xdg-mime query default image/png` then answers `dev.stubbe.lys.viewer.desktop`,
-and `xdg-mime query default inode/directory` answers
-`dev.stubbe.lys.files.desktop`. Types set in `xdg.mimeApps.defaultApplications`
-keep their place ahead of the app.
+Types set in `xdg.mimeApps.defaultApplications` go before the app. To check:
+
+```sh
+xdg-mime query default image/png          # dev.stubbe.lys.viewer.desktop
+xdg-mime query default inode/directory    # dev.stubbe.lys.files.desktop
+```
 
 ## Only some of the apps
 

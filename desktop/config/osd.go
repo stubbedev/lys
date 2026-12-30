@@ -4,7 +4,9 @@ package config
 //
 // On-screen display overlay for transient events like volume and brightness.
 type OsdConfig struct {
-	// Show OSD overlays for volume, brightness, keyboard layout switches, and lock keys (Caps, Num and Scroll Lock need read access to /dev/input, the input group, except on lys-wm, which reports them over its IPC).
+	// Show the OSD for volume, brightness, keyboard layout and lock keys.
+	// Lock keys need read access to `/dev/input` (the `input` group), except
+	// on lys-wm.
 	Enabled bool `cfg:"enabled"`
 	// Screen anchor position.
 	Position ScreenPosition `cfg:"position"`
@@ -83,10 +85,12 @@ func (OsdTextAlign) variants() []string {
 //
 // A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 //
-// A preset captures a toast's text and icon so it can be fired by name. The
-// label/icon can still be overridden per invocation, and runtime-only fields
-// (`--percentage`, `--duration`, `--class`) are supplied at invoke time, not
-// stored on the preset. Duration always follows the OSD config.
+// A toast you can show by name. The command can replace its text and icon:
+//
+// ```sh
+// lysctl widget toast --preset saved
+// lysctl widget toast "Saved twice" --preset saved --icon ld-check-symbolic
+// ```
 //
 // ## Example
 //

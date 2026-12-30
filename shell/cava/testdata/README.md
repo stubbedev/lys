@@ -1,6 +1,5 @@
 # cavacore traces
 
-`oracle_mono.txt` and `oracle_stereo.txt` are the bars upstream cava's
-`cavacore.c` computes for a rising chirp (the signal `oracle_test.go`
-regenerates), captured with a small C driver. `TestExecuteMatchesTheCOracle` holds the Go translation to them
-frame for frame.
+`oracle_mono.txt` and `oracle_stereo.txt` are the bars that upstream cava's `cavacore.c`
+computes for the rising chirp of `oracle_test.go`, captured with a small C driver.
+`TestExecuteMatchesTheCOracle` compares the Go translation with them.

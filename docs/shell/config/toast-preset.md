@@ -9,10 +9,12 @@ outline: [2, 3]
 
 A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 
-A preset captures a toast's text and icon so it can be fired by name. The
-label/icon can still be overridden per invocation, and runtime-only fields
-(`--percentage`, `--duration`, `--class`) are supplied at invoke time, not
-stored on the preset. Duration always follows the OSD config.
+A toast you can show by name. The command can replace its text and icon:
+
+```sh
+lysctl widget toast --preset saved
+lysctl widget toast "Saved twice" --preset saved --icon ld-check-symbolic
+```
 
 ## Example
 

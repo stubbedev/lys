@@ -56,7 +56,16 @@ Type a word for an emoji, or open the grid with **Emoji Picker** or `lysctl laun
 
 `Ctrl+K` on a person or a hand lists the skin tones. The one you pick becomes the default, which is `launcher.emoji.skin-tone`.
 
-For arrows, currency signs and any other character Unicode names, type three letters or open `lysctl launcher -show unicode`. `right arrow` finds →, `U+2192` finds it by its code point, and a character you paste finds its name. Invisible ones such as `nbsp` are there too. `Ctrl+K` copies the character, its code point or its HTML entity.
+For arrows, currency signs and any other character Unicode names, type three letters or open `lysctl launcher -show unicode`:
+
+| Type | Finds |
+| --- | --- |
+| `right arrow` | → |
+| `U+2192` | The same, by its code point |
+| A character you paste | Its name |
+| `nbsp` | An invisible one |
+
+`Ctrl+K` copies the character, its code point or its HTML entity.
 
 ## Snippets
 
@@ -84,8 +93,7 @@ launcher:
 
 ::: details Details
 - A brace that opens no placeholder stays, so code keeps its braces. A placeholder written wrongly (`{date:%Q}`) is logged, and the snippet says it cannot be filled.
-- The text is typed through a virtual keyboard, lines and tabs included.
-- Snippets do not expand as you type their keyword in other windows. That needs the shell to be the seat's input method, which lys-wm grants one client at a time.
+- Snippets do not expand as you type their keyword in other windows.
 :::
 
 ## Developer and text tools
@@ -167,7 +175,7 @@ Verification codes show while the vault is open. The [`bitwarden`](/shell/config
 What you copy here is marked secret: the clipboard history does not keep it, and it is cleared after the vault's `clipboard-clear`, a code when it expires.
 
 ::: details Details
-- The logins are those of the Secret Service's login collection, of lys-secrets or gnome-keyring. A password is read only as you copy it, after its owner's own prompt when the collection is locked. A service that is not running is not started, and lists nothing.
+- The logins are those of the Secret Service's login collection, of lys-secrets or gnome-keyring, while it runs. When it is locked, it asks before a password is copied.
 - A vault item with the master password reprompt asks for it first.
 - No secret is shown in a row, the pane or Large Type, or logged, or remembered beyond the item's id.
 :::

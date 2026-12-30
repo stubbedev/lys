@@ -29,7 +29,7 @@ bar:
 | `format` | string | `"{{ count }}"` | Format string for the label. |
 | `accounts` | array of [`MailAccount`](/shell/config/types#mail-account) | `[]` | The lys-mail accounts counted, each with its folders and icon, in the order the dropdown lists them. Empty counts the INBOX of every account lys-mail serves, under the module icon. |
 | `hide-when-zero` | bool | `true` | Hide the module entirely while the count is zero. |
-| `notify` | bool | `false` | Fire a desktop notification when the unread count rises — i.e. new mail arrives in a counted folder. One notification per newly-arrived message (capped per burst), showing its sender and subject, with its account's icon. Clicking it opens the message in lys-mail; its actions mark it read or archive it. |
+| `notify` | bool | `false` | Notify you of each new message, with its sender and subject. A click opens it, and buttons mark it read or archive it. |
 | `notify-summary` | string | `"{{ sender }}"` | Notification summary when new mail arrives. |
 | `notify-body` | string | `"{{ subject }}"` | Notification body when new mail arrives. |
 | `quick-look-marks-read` | bool | `false` | Mark an unread message read when Quick Look shows it. Off, a message peeked at in Quick Look stays unread, since peeking is not reading it in lys-mail. |

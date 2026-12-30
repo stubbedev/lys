@@ -82,7 +82,16 @@ A right click offers more:
 | **Browse Contents** | look inside in a tab of its own and copy out what you need, without extracting it |
 
 An archive with a password asks for it.
-[Which archives it reads](/files/how-it-works#archives) lists the formats.
+
+| Kind | Formats it opens |
+| --- | --- |
+| Archives | zip, tar, 7z, RAR 3 to 5, cpio, ar and Debian packages, RPM, ISO 9660 images |
+| Compressed files | gzip, bzip2, xz, lzma, zstd, lzip, lz4, brotli, Unix compress |
+
+- One split in volumes, as `name.7z.001`, opens from any of its volumes.
+- A file that is only compressed, as `notes.txt.gz`, becomes `notes.txt` beside it.
+- An archive that would write outside its folder, or unpack to more than the free space, is
+  refused.
 
 ## Compress files
 
@@ -106,7 +115,11 @@ file, or after the folder when several are selected.
    kept in the keyring.
 
 A file you open from a server is saved back there each time you save it, as long as
-the window stays open.
+the window stays open. When it changed on the server meanwhile, Files asks which version
+to keep.
+
+`sftp://` trusts the hosts in `~/.ssh/known_hosts` and tries the SSH agent before a
+password.
 
 ## Open a phone or a camera
 
@@ -203,5 +216,6 @@ sudo mkdir -p /usr/local/share/lys-files
 sudo cp -r icons /usr/local/share/lys-files/
 ```
 
-[What a package installs](/files/how-it-works#installed-files) says why each file
-goes where it does.
+`lys-files` looks for `lys-docthumb`, which reads documents for previews, beside its
+binary and in `../libexec/lys-files/`. The udev rule runs `/usr/lib/udev/lys-mtp-probe`, so
+that path is fixed.

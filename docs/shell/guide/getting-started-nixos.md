@@ -54,9 +54,18 @@ You can still change things in Settings: it writes `runtime.yaml` beside the lin
 
 ## Show your mail in the bar
 
-Put `mail` in the layout and import `homeModules.lys-mail`, and this module turns `services.lys-mail.enable` on. Add the accounts in Settings, under Accounts, or with `services.lys-accounts.accounts`, not both: Settings does not write over the file home-manager links. Passwords go to the Secret Service, never into the config.
+Put `mail` in the layout and import `homeModules.lys-mail`; `homeModules.lys` imports it already. This module then turns `services.lys-mail.enable` on.
 
-`homeModules.lys` imports the mail service and turns it on whatever the layout.
+```nix
+{
+  imports = [ inputs.lys.homeModules.lys-shell inputs.lys.homeModules.lys-mail ];
+  programs.lys-shell.settings.bar.layout = [
+    { monitor = "*"; center = [ "clock" ]; right = [ "mail" "systray" ]; }
+  ];
+}
+```
+
+Add the accounts in Settings or with `services.lys-accounts.accounts`, not both. Passwords go to the Secret Service, never into the config.
 
 ## Set up the lock screen
 
@@ -116,19 +125,15 @@ From a terminal or a script, use `lysctl vpn connect NAME`, `lysctl vpn status` 
 After a file changes, run `systemctl restart lys-shell-vpn-profiles`.
 
 ::: details What a file may hold
-Each path is absolute and outside the Nix store. The file holds the value alone on one line; one trailing newline is dropped. The value must be what `gateway` or `username` accepts: not empty, one line, no surrounding whitespace.
+Each path is absolute and outside the Nix store. The file holds the value alone on one line, without surrounding whitespace.
 
-The `lys-shell-vpn-profiles` service reads the files as root each time it runs. A file that is missing, unreadable or holds anything else fails the service, with the path and never the value in the journal. That profile keeps whatever it had; the others are still written and loaded.
+A file that is missing, unreadable or holds anything else fails the `lys-shell-vpn-profiles` service, and the journal names the path. That profile stays as it was; the others are written.
 :::
 
-::: details How profiles are kept
-Each profile is a system NetworkManager keyfile, `/etc/NetworkManager/system-connections/lys-shell-vpn-<attribute>.nmconnection`, owned by root with mode 0600. NetworkManager's openconnect plugin brings up system profiles only, so this is a NixOS option and not a home-manager one. The module adds the plugin to `networking.networkmanager.plugins`.
+::: details When you edit a declared profile
+A profile edited in the dropdown or with `nmcli` stays as edited; delete it to have the declaration written again. Removing a declaration removes its profile unless it was edited.
 
-The keyfile holds what the dropdown's own form writes: the secret flags that make NetworkManager ask the shell on every connect, a persistent tunnel that survives a change of network, and no autoconnect.
-
-The service writes a profile when it is missing or still exactly what it last wrote. One edited since, in the dropdown or with `nmcli`, stays as edited; delete it to have the declaration written again. Removing a declaration removes its profile unless it was edited.
-
-The attribute name alone fixes the profile's UUID, which keys the shell's sign-in cache, so changing `name` or moving the gateway keeps the cache.
+Each profile is `/etc/NetworkManager/system-connections/lys-shell-vpn-<attribute>.nmconnection`, readable by root alone. It does not connect by itself.
 :::
 
 ## Converting settings to Nix

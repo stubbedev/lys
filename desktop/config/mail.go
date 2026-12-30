@@ -7,7 +7,7 @@ import (
 
 // MailProvider is part of the mail module's configuration.
 //
-// Mail provider, used to pick a default brand icon for an account.
+// Mail provider, which picks the default brand icon for an account.
 type MailProvider string
 
 // MailProvider values.
@@ -84,11 +84,8 @@ type MailConfig struct {
 	Accounts []MailAccount `cfg:"accounts"`
 	// Hide the module entirely while the count is zero.
 	HideWhenZero bool `cfg:"hide-when-zero"`
-	// Fire a desktop notification when the unread count
-	// rises — i.e. new mail arrives in a counted folder. One notification per
-	// newly-arrived message (capped per burst), showing its sender and
-	// subject, with its account's icon. Clicking it opens the message in
-	// lys-mail; its actions mark it read or archive it.
+	// Notify you of each new message, with its sender and subject. A click
+	// opens it, and buttons mark it read or archive it.
 	Notify bool `cfg:"notify"`
 	// Notification summary when new mail arrives.
 	NotifySummary string `cfg:"notify-summary"`

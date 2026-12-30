@@ -62,7 +62,7 @@ func indexPage(sections []config.DocSection) string {
 	var b strings.Builder
 	b.WriteString("---\ntitle: Config reference\noutline: [2]\n---\n\n<div v-pre>\n\n# Config reference\n\n")
 	b.WriteString("Every config file lives at `~/.config/lys-shell/config.yaml`. Each page below covers one section. Every field has a default; start with an empty file and add only what you want to change.\n\n")
-	b.WriteString("::: tip\nEditor intellisense via JSON Schema. Install the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) for VSCode or `yaml-language-server` for Neovim, Helix, or Zed. The schema is written to `~/.config/lys-shell/schema.json` on startup, and the config file lys-shell creates starts with the `# yaml-language-server: $schema=./schema.json` modeline that points the server at it.\n:::\n\n")
+	b.WriteString("::: tip\nAn editor with a YAML language server completes and checks the keys; see [Editor setup](/shell/guide/editing-config#editor-setup).\n:::\n\n")
 	b.WriteString("## Top-level sections\n\n| Section | What it controls |\n|---|---|\n")
 	for _, sec := range sections {
 		if sec.LayoutID == "" {

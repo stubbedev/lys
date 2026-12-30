@@ -86,7 +86,7 @@ file-list-example-2 = se connecter avec le mot de passe contenu dans un fichier
 
 ## read
 file-read = Afficher un fichier, y compris sur un serveur ou un téléphone
-file-read-help = cat fait de même pour un fichier de cet ordinateur. { ctl-content-help } D’un fichier de plus de { $mebibytes } Mio, une partie est lue, désignée par un décalage et une longueur ; copy le prend en entier. { file-location-help }
+file-read-help = { ctl-content-help } D’un fichier de plus de { $mebibytes } Mio, une partie est lue, désignée par un décalage et une longueur ; copy le prend en entier. { file-location-help }
 file-read-location = Le fichier à lire
 file-read-offset = Le nombre d’octets à sauter
 file-read-length = Le nombre maximal d’octets à lire, tout ce qui reste sinon

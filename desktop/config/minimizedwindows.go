@@ -27,12 +27,9 @@ const TaskIconBaseRem = 1.3
 //
 // Minimized windows, like a dock.
 //
-// Lists each minimized window as its app's icon, in the order the windows
-// were minimized, with the window title as tooltip. A click restores and
-// focuses the window, a middle click closes it, and a right click offers
-// both. Windows minimize into their icon and come back out of it. Works
-// on any compositor with the wlr foreign-toplevel protocol, lys-wm among
-// them.
+// Shows each minimized window as its app's icon. A click brings the window
+// back, a middle click closes it, and a right click offers both. Works on
+// any compositor with the wlr foreign-toplevel protocol.
 type MinimizedWindowsConfig struct {
 	// Icon for a window whose app has no desktop entry icon, and the
 	// module's own icon while nothing is minimized under show-when-empty.

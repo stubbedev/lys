@@ -21,10 +21,9 @@ type NotificationDndConfig struct {
 	//
 	// Examples: `["org.gnome.Calendar", "*alarm*"]`
 	AllowApps []string `cfg:"allow-apps"`
-	// Windows of the week do-not-disturb turns itself on in, in the local
-	// time zone. A window whose `to` is not after its `from` runs past
-	// midnight into the next day. Toggling do-not-disturb by hand inside a
-	// window overrides it until the window ends.
+	// When do-not-disturb turns itself on, in the local time zone. A window
+	// whose `to` is not after its `from` ends the next day. Switching it by
+	// hand holds until the window ends.
 	//
 	// ```yaml
 	// schedule:

@@ -130,8 +130,8 @@ A list script that fails, or prints something else than such JSON, shows one row
 
 ::: details Limits and environment
 - Scripts are run with their arguments as they are, never through a shell. `LYS_SCRIPT_CALL` says why it runs: `command`, `list`, `inline` or `action`.
-- A run whose output is read is ended after 30 seconds, and when the launcher closes or the query changes, with everything it started. More than 1 MiB of output is refused.
-- A list script runs at once for an empty field, else when you have stopped typing for a quarter of a second. It may print 200 rows, lines of 1 KiB and previews of 64 KiB. Unknown fields are refused.
+- A run whose output is read ends after 30 seconds, and when the launcher closes or the query changes. More than 1 MiB of output is refused.
+- A list script runs when you stop typing. It may print 200 rows, lines of 1 KiB and previews of 64 KiB. Unknown fields are refused.
 :::
 
 ## rofi mode

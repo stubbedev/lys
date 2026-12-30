@@ -1,15 +1,15 @@
 # AGENTS.md
 
-lys-files is the lys desktop's file manager and its default app for folders
-(`resources/dev.stubbe.lys.files.desktop`, `MimeType=inode/directory;`): a
-window of tabs, each a browse of the shell's file browser
-(`shell/shell/filebrowser`), with the file operations of `desktop/fileops`
-behind its context menu, keys, the clipboard and drag and drop, a panel of the
-operations running, the conflict dialog and undo. It serves
-`org.freedesktop.FileManager1` on the session bus, started by D-Bus activation
-(`resources/org.freedesktop.FileManager1.service`, `lys-files --service`), so
-"show in folder" in other apps opens it. A second launch hands its paths to the
-running one (`ui/app`'s single instance).
+lys-files is the file manager and the default app for folders. `docs/files/index.md` is its
+manual.
+
+| Path | Holds |
+| --- | --- |
+| `cmd/lys-files` | The program, with one instance for all launches |
+| `internal/files` | The window of tabs, the operations, the conflict dialog and undo |
+| `internal/filemanager1` | `org.freedesktop.FileManager1`, for "show in folder" in other apps |
+| `internal/locale` | The messages |
+| `resources` | The desktop entry, the D-Bus activation file and the icons |
 
 ## Gates
 

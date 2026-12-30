@@ -50,33 +50,32 @@ type LoginConfig struct {
 //
 // Lock mode: the login screen locking the session via `ext-session-lock-v1`.
 //
-// When `enabled`, the session locks in response to the logind `Lock` signal
-// (`loginctl lock-session`), `lysctl session lock`, or the `Lock` method
-// of `dev.stubbe.lys.Shell1`. The lock surface grabs all input and survives
-// client crashes (the compositor shows a solid color), unlike a layer-shell overlay.
+// The session locks on any of these:
+//
+// ```sh
+// lysctl session lock
+// loginctl lock-session
+// ```
 type LoginLockConfig struct {
 	// Let lys-shell handle session locking. When off, an external locker
 	// (e.g. hyprlock) is responsible: `lysctl session lock` is refused, and logind's
 	// `Lock` signal and `lock-on-start` start no lock screen.
 	Enabled bool `cfg:"enabled"`
-	// With `enabled` off: the external locker sets logind's `LockedHint` once
-	// it has locked. `idle.lock-before-sleep` then holds a sleep until it has,
-	// five seconds at most. With a locker that does not set the hint, leave
-	// this off, or every sleep waits those five seconds.
+	// With `enabled` off: your locker sets logind's `LockedHint` once it has
+	// locked, and `idle.lock-before-sleep` waits for it, five seconds at
+	// most. Leave this off for a locker that does not.
 	ExternalConfirms bool `cfg:"external-confirms"`
-	// Lock the session as soon as the shell starts. For autologin setups
-	// (e.g. greetd with no password at boot) where the lock screen is the
-	// access gate: the session comes up locked and requires the password
-	// before use. Off by default — a normal login has already authenticated.
+	// Lock the session as soon as the shell starts, for a machine that logs
+	// in by itself.
 	LockOnStart bool `cfg:"lock-on-start"`
 	// Grace window after locking during which the screen unlocks without a
 	// password (milliseconds, `0` = always require the password).
 	GracePeriodMS uint32 `cfg:"grace-period-ms"`
-	// Black out the lock screen after this idle time (milliseconds, `0` =
-	// never). This is a visual blank that hides the clock/prompt and dismisses
-	// on any key; true display power-off (DPMS) is left to your idle daemon.
+	// Black out the lock screen after this idle time, in milliseconds. 0 for
+	// never. Any key brings it back. To turn the display off, use
+	// `idle.screen-off`.
 	BlankTimeoutMS uint32 `cfg:"blank-timeout-ms"`
-	// PAM service name used to authenticate the unlock. The default,
+	// PAM service that checks the password of the unlock. The default,
 	// `lys-shell`, is the service lys-login's packages install and its NixOS
 	// module declares; name another `/etc/pam.d` entry to use that instead.
 	PamService string `cfg:"pam-service,type=PamService"`
@@ -92,12 +91,11 @@ type LoginLockConfig struct {
 	// an enrolled finger.
 	Fingerprint bool `cfg:"fingerprint"`
 	// Offer "Switch user" under the password when the machine has more than
-	// one account to log in to: lys-login's display manager starts a greeter
-	// on a free VT and keeps this session running, locked.
+	// one account. This session keeps running, locked.
 	ShowSwitchUser bool `cfg:"show-switch-user"`
-	// What the lock screen says of the next event of your calendars, under the
-	// clock on the day it is on. Whoever passes your screen reads it, so it is
-	// off. A private event never has its title shown.
+	// What the lock screen says of the next event of the day. Whoever passes
+	// your screen reads it, so it is off. The title of a private event never
+	// shows.
 	NextEvent LockEvent `cfg:"next-event"`
 }
 
@@ -141,10 +139,9 @@ type LoginGreeterConfig struct {
 	// program on the PATH or an absolute path. Its row is hidden when it
 	// is not installed.
 	ScreenReader string `cfg:"screen-reader,type=Program"`
-	// Accept an enrolled fingerprint (fprintd) alongside the password:
-	// whichever comes first logs in. Turn it off to log in with the
-	// password alone, which also opens the login keyring. Nothing changes
-	// without fprintd or an enrolled finger.
+	// Log in with an enrolled fingerprint or the password, whichever comes
+	// first. A password also opens the login keyring; a fingerprint does
+	// not.
 	Fingerprint bool `cfg:"fingerprint"`
 }
 

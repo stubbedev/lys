@@ -22,10 +22,6 @@ To move a window you are not in, select it and press `Ctrl+K`:
 
 **Move to Workspace…** lists the other workspaces, and a typed number goes to one that is not open yet. You stay where you are.
 
-::: details Which workspaces are listed
-The open ones of lys-wm, Hyprland, Sway and Niri, by number or name, with their monitor and how many windows they hold. The one you are on is left out, and so is an empty one unless you name it.
-:::
-
 ## Window positions
 
 On lys-wm, type where the focused window should go:
@@ -37,20 +33,22 @@ On lys-wm, type where the focused window should go:
 - **Restore Position**, which undoes it
 
 ::: details What happens to a tiled window
-A tiled window moves in its layout where lys-wm has a move for it: the halves move it, **Center** centers its column, and **Almost Maximize** and **Maximize** maximize it. The quarters and thirds float it, and **Restore Position** puts it back in the layout. A floating window is placed inside the gaps with lys-wm's [`place`](/wm/actions). Other compositors have no way to move a window to a part of the monitor.
+- The halves move it in its layout, and **Center** centers its column.
+- **Almost Maximize** and **Maximize** maximize it.
+- The quarters and thirds float it, and **Restore Position** puts it back in the layout.
 :::
 
 ### Bring back a set of windows
 
 On lys-wm, arrange the windows of a project, then type **Save Layout**. **Restore Layout** later puts them back: running windows move into place, and apps that are missing are opened.
 
-One layout is kept, and saving again replaces it. [How it works](/shell/guide/launcher-internals#window-layouts) says what is recorded.
+One layout is kept, and saving again replaces it. Windows of a monitor that is gone go to the primary one. The footer says what was left out, such as a window that names no app.
 
 ## Keybindings
 
 Forgot a key? Type what it does, or type the key to see what it does. `Enter` runs it, and **Copy Chord** copies the keys.
 
-lys-wm lists every bind and submap. Hyprland lists the binds of a configuration without Lua, mouse drags left out. Sway and Niri tell no other program their binds.
+This works on lys-wm, and on Hyprland with a configuration without Lua.
 
 ## Audio, keyboard and staying awake
 
@@ -69,9 +67,9 @@ lys-wm lists every bind and submap. Hyprland lists the binds of a configuration 
 A length is hours and minutes (`2h`, `45m`, `1h30m`). A time is on the 24-hour clock, the next time it comes round.
 
 ::: details Details
-- Staying awake uses the same switch as the [`idle-inhibit`](/shell/config/modules/idle-inhibit) module and leaves the module's own duration alone.
+- Staying awake uses the same switch as the [`idle-inhibit`](/shell/config/modules/idle-inhibit) module.
 - After `dnd 1h`, do not disturb is again what its rules and your own switch say.
-- lys-wm and Mango give no list of keyboard layouts to other programs. Hyprland does not say which one is active, so it lists all of them.
+- lys-wm and Mango give no list of keyboard layouts to other programs.
 :::
 
 ## Brightness, night light and appearance
@@ -129,11 +127,11 @@ A Wi-Fi password goes to NetworkManager and is never logged. The public address 
 
 ### Search your notifications
 
-Type words of a notification you remember. `Enter` opens what it is about and dismisses it, as a click does. `Ctrl+K` has its buttons, **Copy Text** and **Dismiss** (`Ctrl+Backspace`), and **Clear All Notifications** empties the history. An app that has closed since can no longer answer.
+Type words of a notification you remember. `Enter` opens what it is about and dismisses it, as a click does. `Ctrl+K` has its buttons, **Copy Text** and **Dismiss** (`Ctrl+Backspace`). **Clear All Notifications** empties the history.
 
 ### Use a tray menu
 
-The entries of every tray menu are listed as `App › Submenu › Entry`, so `mute` may find your chat app's own switch. A checkbox shows **On** or **Off** and switches without closing the launcher. Each tray icon is a row too, with **Activate** and **Secondary Activate**.
+The entries of every tray menu are listed as `App › Submenu › Entry`, so `mute` may find your chat app's own switch. Each tray icon is a row too, with **Activate** and **Secondary Activate**.
 
 ## Focus
 
@@ -169,13 +167,13 @@ modules:
     meeting-profile: Deep Work
 ```
 
-Whole-day events, events marked free and invitations you have not accepted begin none. A session you started yourself is left as it is, and one you end stays ended for the rest of that meeting.
+Whole-day events, events marked free and invitations you have not accepted begin none. One you end stays ended for the rest of that meeting.
 
 ::: details What happens during a session
 - Notifications show only from the allowed apps and people. A person is matched against the notification's title, where chat apps put the sender.
 - Windows of blocked apps are minimized, and again when they open or come back.
-- Starting a blocked app from the launcher or the [dock](/shell/config/dock) says that Focus blocks it and for how long. One started from a terminal or by the current app's actions still starts, its windows minimized as they open.
-- At the end the windows come back, and do not disturb is what its rules and your own choice say. A restart of the shell does not end the session.
+- Starting a blocked app from the launcher or the [dock](/shell/config/dock) says that Focus blocks it and for how long. One started from a terminal still starts, minimized.
+- At the end the windows come back. A restart of the shell does not end the session.
 - Apps are named by app id or desktop id, and `*` stands for any characters.
 :::
 
@@ -189,9 +187,9 @@ Whole-day events, events marked free and invitations you have not accepted begin
 | `remind 45m stretch` | Reminds you in 45 minutes |
 | `remind tomorrow 9:00 call bank` | Also `today`, or a weekday, as `fri` |
 
-A reminder is a [todo](/calendar/#todos) with an alarm, so it is on your list too. Its notification has **Done** and **Snooze**, which asks again after ten minutes. Type two letters to see what is running, and **Cancel** (`Ctrl+Backspace`) to stop it. Reminders to come are among [your todos](/shell/guide/launcher-files#todos).
+A reminder is a [todo](/calendar/#todos) with an alarm, so it is on your list too. Its notification has **Done** and **Snooze**, which asks again after ten minutes. Type two letters to see what is running, and **Cancel** (`Ctrl+Backspace`) to stop it.
 
-Reminders survive a restart. One that came due while the machine slept or was off is shown at once. Timers and stopwatches last as long as the shell runs.
+Reminders survive a restart, and one missed while the machine slept is shown at once. Timers and stopwatches end with the shell.
 
 ## User services
 

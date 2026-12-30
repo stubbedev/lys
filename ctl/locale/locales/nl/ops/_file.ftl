@@ -86,7 +86,7 @@ file-list-example-2 = aanmelden met het wachtwoord uit een bestand
 
 ## read
 file-read = Een bestand tonen, ook op een server of een telefoon
-file-read-help = cat doet hetzelfde voor een bestand op deze computer. { ctl-content-help } Van een bestand langer dan { $mebibytes } MiB wordt een deel gelezen, dat een offset en een lengte aanwijzen; copy neemt het helemaal. { file-location-help }
+file-read-help = { ctl-content-help } Van een bestand langer dan { $mebibytes } MiB wordt een deel gelezen, dat een offset en een lengte aanwijzen; copy neemt het helemaal. { file-location-help }
 file-read-location = Het bestand om te lezen
 file-read-offset = Hoeveel bytes over te slaan
 file-read-length = Het hoogste aantal bytes om te lezen, anders alles wat over is

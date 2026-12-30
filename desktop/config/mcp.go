@@ -11,10 +11,8 @@ const MCPNounSeparator = "_"
 // MCPConfig is the mcp section: what the lys-mcp server may expose and
 // what it asks before acting.
 //
-// MCP server access policy: denied groups and tools, per-area denies,
-// and the tools that ask the shell before running. The Settings MCP page
-// edits these values as runtime overrides; a running lys-mcp server
-// reloads them and emits tools/list_changed.
+// What an AI assistant may do through MCP: the groups and tools denied, and
+// the tools that ask first.
 type MCPConfig struct {
 	// Denied groups and tools.
 	Deny MCPDenyConfig `cfg:"deny"`

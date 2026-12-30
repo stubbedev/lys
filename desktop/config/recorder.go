@@ -166,13 +166,13 @@ const ReplayOutputFocused = "focused"
 
 // RecorderReplayConfig is modules.recorder.replay.
 //
-// The instant replay: while armed it captures an output and keeps the
-// last `seconds` of encoded video and audio in memory, cut on keyframes,
-// so `lysctl capture save-replay` writes what just happened to a file
-// in the output directory without stopping. Memory grows with the
-// encoded bitrate times `seconds`, and the recorder dropdown shows it.
-// Controllable from the CLI: `lysctl capture replay on|off` and
-// `lysctl capture save-replay`.
+// Keep the last `seconds` of the screen in memory, and save them when
+// something happened:
+//
+// ```sh
+// lysctl capture replay on
+// lysctl capture save-replay
+// ```
 type RecorderReplayConfig struct {
 	// Arm the instant replay at start and whenever this is switched on.
 	Enable bool `cfg:"enable"`

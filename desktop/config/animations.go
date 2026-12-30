@@ -14,11 +14,8 @@ type AnimationsConfig struct {
 	// Enable enter/exit animations (OSD, toasts, notifications) and
 	// icon-change crossfades. When disabled, surfaces appear instantly.
 	Enabled bool `cfg:"enabled"`
-	// Replace motion with fades in the shell and, through the portal's
-	// reduced-motion setting, in apps: surfaces fade instead of sliding,
-	// swinging or bouncing, and looping indicators stop. Under lys-wm this
-	// key has no effect and says so: lys-wm's `animations.reduced_motion`
-	// owns the setting for the whole desktop.
+	// Replace motion with fades in the shell and in apps. Under lys-wm this
+	// key has no effect: set lys-wm's `animations.reduced_motion`.
 	ReducedMotion bool `cfg:"reduced-motion"`
 	// Animation duration in milliseconds.
 	Duration AnimationMS `cfg:"duration"`
@@ -38,26 +35,21 @@ type AnimationsConfig struct {
 	// the page/stack crossfades inside dropdowns. `enabled: false` removes
 	// them entirely.
 	InteractionDuration AnimationMS `cfg:"interaction-duration"`
-	// Base duration in ms for general UI micro-transitions (hover, focus, and
-	// color fades) driven by the CSS `--duration-*` token family. Fast,
-	// normal, and slow speeds are derived from this. `enabled: false` zeroes
-	// them for an instant UI.
+	// Duration of small transitions (hover, focus and colors), in
+	// milliseconds. `enabled: false` turns them off.
 	UIDuration AnimationMS `cfg:"ui-duration"`
 	// Run looping status indicators: spinners, network/bluetooth scan
 	// animations, the recording pulse, and the clock blink. Disable (or set
 	// `enabled: false`) for a fully static UI.
 	Indicators bool `cfg:"indicators"`
-	// Per-surface override for notification popup cards. Enter defaults
-	// to `slide-left`, which moves a card in from the right edge at its
-	// full width instead of growing it into place: the popups hang off
-	// the right of the screen. `exit` stays the global lift.
+	// Animation of notification popups. They come in with `slide-left` and
+	// leave with the global `exit`.
 	Notifications SurfaceAnimation `cfg:"notifications"`
 	// Per-surface override for the OSD (volume/brightness/toggle/toast).
 	Osd SurfaceAnimation `cfg:"osd"`
-	// Per-surface override for bar widget dropdown foldouts. Left out, both
-	// durations are 0 whatever `duration` says: they open and close at
-	// once, and one that grows while open takes its new size at once. Set,
-	// a duration it leaves out is the global one.
+	// Animation of dropdowns. Left out, they open and close at once,
+	// whatever `duration` says. Set, a duration it leaves out is the global
+	// one.
 	Dropdown SurfaceAnimation `cfg:"dropdown"`
 	// Per-surface override for the screen-share picker overlay.
 	SharePicker SurfaceAnimation `cfg:"share-picker"`
@@ -76,13 +68,9 @@ type AnimationsConfig struct {
 	Lock SurfaceAnimation `cfg:"lock"`
 	// Per-surface override for the application launcher.
 	Launcher SurfaceAnimation `cfg:"launcher"`
-	// Per-surface override for menus, context menus, the lists of
-	// dropdown inputs and window previews. Left out, both durations are 0
-	// whatever `duration` says: they open in the frame of the click and
-	// close at once. Set, a duration it leaves out is the global one; a menu
-	// that moves starts already showing. `fade` only fades, `lift` grows the menu
-	// about its center as it fades, and any other transition grows it
-	// out of what it opened from and back into it.
+	// Animation of menus and window previews. Left out, they open and close
+	// at once, whatever `duration` says. Set, a duration it leaves out is
+	// the global one.
 	Menu SurfaceAnimation `cfg:"menu"`
 
 	// session is the compositor's say over reduced motion
@@ -292,9 +280,8 @@ func (a AnimationsConfig) CSSOverrides() string {
 // AnimationType is a transition style
 // (crates/wayle-config/src/schemas/animations/types.rs).
 //
-// Enter/exit transition style for transient surfaces (OSD, toasts,
-// notifications). Driven per frame by the custom revealer
-// (`GskTransform` + opacity).
+// How a surface that comes and goes enters or leaves: the OSD, toasts,
+// notifications.
 type AnimationType string
 
 // Transition styles.

@@ -31,8 +31,7 @@ type CalendarConfig struct {
 	// many days before.
 	EventReminder CalendarReminder `cfg:"event-reminder"`
 	// When new todos with a day remind you, unless you choose otherwise for
-	// one. Those without a time do at 9 in the morning, of the day itself or of
-	// the day so many days before.
+	// one. Those without a time do at 9 in the morning.
 	TodoReminder CalendarReminder `cfg:"todo-reminder"`
 }
 

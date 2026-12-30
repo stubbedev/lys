@@ -63,5 +63,5 @@ The built-in rules are in [`desktop/styling/css`](https://github.com/stubbedev/l
 Empty the file, and the built-in look is back.
 
 ::: details What the CSS can do
-The dialect is lys-ui's, which follows [GTK4 CSS](https://docs.gtk.org/gtk4/css-overview.html). Nesting (`&`) works; `@import` does not. The file is made with a starter comment on the first run. `styles/index.scss` is not read, and the log says so while one exists.
+The dialect follows [GTK4 CSS](https://docs.gtk.org/gtk4/css-overview.html). Nesting (`&`) works; `@import` does not, and neither does SCSS.
 :::

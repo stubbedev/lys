@@ -99,9 +99,8 @@ type NotificationConfig struct {
 	PopupMaxVisible uint32 `cfg:"popup-max-visible"`
 	// Order in which popups stack on screen.
 	PopupStackingOrder StackingOrder `cfg:"popup-stacking-order"`
-	// Which popups collapse into one stack: the newest card in front, up
-	// to two older ones peeking out behind it, and a count of the rest.
-	// Hovering a stack fans it out into a list.
+	// Which popups collapse into one stack. Hovering a stack fans it out
+	// into a list.
 	PopupStack PopupStack `cfg:"popup-stack"`
 	// Maximum popup display duration in milliseconds.
 	//

@@ -12,13 +12,15 @@ peripherals UPower reports (wireless mice, keyboards, controllers, pens)
 and power-profile controls. Low and critical battery levels send critical
 notifications whether or not the module is placed.
 
-The battery is UPower's sample of the kernel's `/sys/class/power_supply`.
-Its warning levels are UPower's too, and `upower.conf` sets them
-(`PercentageLow`, `PercentageCritical` and `PercentageAction`, 10, 5 and 2
-by default); no key here changes when a battery warns. The dropdown's gauge
-and percentage are painted by those levels as well: yellow at
-`PercentageLow`, red at `PercentageCritical` or `PercentageAction`, with no
-percentage of their own.
+UPower decides when the battery warns, and at which levels the dropdown
+turns yellow and red. Set them in `/etc/UPower/UPower.conf`:
+
+```ini
+[UPower]
+PercentageLow=10
+PercentageCritical=5
+PercentageAction=2
+```
 
 Add it to your layout with `battery`:
 
@@ -77,10 +79,8 @@ The levels are UPower's, which `upower.conf` sets: `PercentageLow`,
 battery. Each level notifies once; plugging in and unplugging again
 re-arms them.
 
-The Low Power offer is not one of those levels: it comes at 20% on battery,
-as iOS offers it, before `PercentageLow` warns, so there is still charge to
-save by accepting it. It has a button that turns power-saver on, once until
-the next unplug, and never while power-saver is already on.
+At 20% on battery, a notification offers to turn power-saver on until
+the next unplug.
 
 :::
 

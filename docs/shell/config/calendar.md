@@ -18,7 +18,7 @@ The Calendar application.
 | `second-time-zone` | [`TimeZone`](/shell/config/types#time-zone) | `""` | A second time zone, such as `America/New_York`, whose hours stand beside your own in the day and week views. Empty for none. |
 | `week-numbers` | bool | `false` | Number the weeks in the month view and in the small months. |
 | `event-reminder` | [`CalendarReminder`](/shell/config/types#calendar-reminder) | `"none"` | When new events remind you, unless you choose otherwise for one. Those of whole days do at 9 in the morning, of the day itself or of the day so many days before. |
-| `todo-reminder` | [`CalendarReminder`](/shell/config/types#calendar-reminder) | `"none"` | When new todos with a day remind you, unless you choose otherwise for one. Those without a time do at 9 in the morning, of the day itself or of the day so many days before. |
+| `todo-reminder` | [`CalendarReminder`](/shell/config/types#calendar-reminder) | `"none"` | When new todos with a day remind you, unless you choose otherwise for one. Those without a time do at 9 in the morning. |
 
 ## Default configuration
 

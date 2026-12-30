@@ -12,10 +12,8 @@ import (
 //
 // Clipboard history settings.
 type ClipboardConfig struct {
-	// Most memory the history keeps, in MiB, across every entry that is
-	// not pinned. The oldest entries are forgotten to make room for a
-	// new one. The budget is never less than the largest single entry
-	// kept.
+	// Most memory the history keeps, in MiB, without the pinned entries. The
+	// oldest are forgotten first.
 	HistoryMiB ClipboardMiB `cfg:"history-mib"`
 	// Most the pinned entries hold, in MiB. Pinned entries are listed
 	// first, kept in `$XDG_DATA_HOME/lys-shell/clipboard-pinned/` across

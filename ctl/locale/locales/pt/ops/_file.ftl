@@ -86,7 +86,7 @@ file-list-example-2 = iniciar sessão com a palavra-passe de um ficheiro
 
 ## read
 file-read = Mostrar um ficheiro, também num servidor ou num telemóvel
-file-read-help = cat faz o mesmo para um ficheiro deste computador. { ctl-content-help } De um ficheiro com mais de { $mebibytes } MiB é lida uma parte, indicada por um deslocamento e um tamanho; copy leva-o inteiro. { file-location-help }
+file-read-help = { ctl-content-help } De um ficheiro com mais de { $mebibytes } MiB é lida uma parte, indicada por um deslocamento e um tamanho; copy leva-o inteiro. { file-location-help }
 file-read-location = O ficheiro a ler
 file-read-offset = Quantos bytes saltar
 file-read-length = O máximo de bytes a ler; se não for indicado, tudo o que resta
