@@ -1247,6 +1247,16 @@ Number in `[0, 1000]`.
 
 Serialises as `uint32`.
 
+## LockEvent {#lock-event}
+
+What the lock screen says of the next event.
+
+| Value | Meaning |
+|---|---|
+| `"nothing"` | No event. |
+| `"time"` | When it starts, and no more. |
+| `"time-and-title"` | When it starts and its title. |
+
 ## LockdownConfig {#lockdown-config}
 
 Features no app may use while set.
@@ -1296,6 +1306,7 @@ client crashes (the compositor shows a solid color), unlike a layer-shell overla
 | `show-battery` | Show the battery's charge in the top right corner. Absent on a machine without a battery. |
 | `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever succeeds first unlocks, and a fingerprint that does not match counts as a failed attempt. Nothing changes without fprintd or an enrolled finger. |
 | `show-switch-user` | Offer "Switch user" under the password when the machine has more than one account to log in to: lys-login's display manager starts a greeter on a free VT and keeps this session running, locked. |
+| `next-event` | What the lock screen says of the next event of your calendars, under the clock on the day it is on. Whoever passes your screen reads it, so it is off. A private event never has its title shown. |
 
 ## MCPDenyConfig {#m-c-p-deny-config}
 

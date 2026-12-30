@@ -77,7 +77,7 @@ func nextEventText(store *agenda.Agenda, now time.Time, clock clockTimes, names 
 
 func clockLabel(cfg config.ClockConfig, store *agenda.Agenda, now time.Time, names strftime.Names) string {
 	return barview.ClockLabel(cfg, now, names, func() string {
-		return nextEventText(store, now, clockTimesOf(cfg.Format.String()), names)
+		return nextEventText(store, now, clockTimesOf(cfg.Format), names)
 	})
 }
 

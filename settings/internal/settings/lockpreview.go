@@ -26,7 +26,12 @@ const (
 
 var lockPreviewMoment = time.Date(2026, time.March, 14, 9, 41, 0, 0, time.UTC)
 
-const lockPreviewBatteryPercent = 80
+const (
+	lockPreviewBatteryPercent = 80
+	// lockPreviewEventIn is how long after the moment of the preview its event
+	// is.
+	lockPreviewEventIn = 49 * time.Minute
+)
 
 var lockPreviewModes = [...]struct {
 	mode  lockview.Mode
@@ -120,6 +125,10 @@ func lockPreviewSpec(spec *lockview.Spec, cfg *config.Config, font render.Font) 
 	case lockview.Lock:
 		l := cfg.Login.Lock
 		spec.Identity = lockview.NewAccountTile(font, lockPreviewAccounts()[0]).Root
+		event := lockview.NewEventLine(font)
+		sample := lockview.Event{Start: lockPreviewMoment.Add(lockPreviewEventIn), Title: locale.T().Get("settings-lock-preview-event")}
+		event.Set(sample.Text(l.NextEvent, cfg.Login.ClockFormat, lockPreviewMoment))
+		spec.Lock.Event = event.Root
 		if l.ShowMedia {
 			media := lockview.NewMediaRow(font, func() {}, func() {})
 			media.Set(lockPreviewTrack(), true)

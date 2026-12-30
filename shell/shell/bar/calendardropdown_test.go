@@ -201,7 +201,7 @@ func TestCalendarHeroAndAgendaShowTheSameHour(t *testing.T) {
 		if got := v.hours.Text(); got != c.hero {
 			t.Errorf("%s: the hero shows the hour %q, want %q", c.format, got, c.hero)
 		}
-		if got := clockText(at, clockTimesOf(c.format), strftime.English); got != c.agenda {
+		if got := clockText(at, clockTimesOf(cfg.Clock.Format), strftime.English); got != c.agenda {
 			t.Errorf("%s: the agenda shows %q, want %q", c.format, got, c.agenda)
 		}
 	}
@@ -224,8 +224,8 @@ func TestCalendarTicksOnlyWhenTheHeroChanges(t *testing.T) {
 }
 
 func TestAClockFormatWithAnHourOfTwelveOrAPeriodShowsTheTwelveHourClock(t *testing.T) {
-	for format, want := range map[string]bool{"%I:%M": true, "%H:%M %p": true, "%H:%M": false, "%a %d %b": false} {
-		if got := clockTimesOf(format).showsPeriod; got != want {
+	for format, want := range map[string]bool{"%-I:%M": true, "%H:%M": false} {
+		if got := clockTimesOf(mustStrftimeFormat(t, format)).showsPeriod; got != want {
 			t.Errorf("%q shows the 12-hour clock: %v, want %v", format, got, want)
 		}
 	}

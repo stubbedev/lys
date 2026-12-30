@@ -1493,6 +1493,7 @@ settings-lock-preview-greeter = Anmeldebildschirm
 settings-lock-preview-second-account = Sam
 settings-lock-preview-track = Evening Tide
 settings-lock-preview-artist = Harbour Lights
+settings-lock-preview-event = Entwurfsbesprechung
 settings-cava-preview = Vorschau des Visualisierers
 settings-theme-preview = Vorschau des Designs
 settings-theme-preview-generated = Der Design-Anbieter erzeugt diese Farben beim Ausführen aus dem Hintergrundbild, daher gibt es hier keine Palette zur Vorschau

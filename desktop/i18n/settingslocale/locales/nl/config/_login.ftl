@@ -54,6 +54,8 @@ settings-login-lock-fingerprint = Vingerafdruk
 
 settings-login-lock-show-switch-user = Gebruiker wisselen tonen
     .description = "Gebruiker wisselen" aanbieden op het vergrendelscherm als de machine meer dan één account heeft
+settings-login-lock-next-event = Volgende afspraak
+    .description = Wat het vergrendelscherm zegt over de volgende afspraak op de dag zelf. Iedereen die langs uw scherm loopt kan het lezen; een privéafspraak toont nooit haar titel
 
 settings-login-greeter-show-user-list = Gebruikerslijst tonen
     .description = Klikbare avatars van de aanmeldgebruikers van de machine boven het gebruikersnaamveld tonen
@@ -76,6 +78,9 @@ settings-login-greeter-cursor-size = Cursorgrootte
 settings-login-greeter-screen-reader = Schermlezer
     .description = Schermlezer die het toegankelijkheidsmenu van het aanmeldscherm en Super+Alt+S starten; verborgen als hij niet is geïnstalleerd
 
+enum-lock-event-nothing = Niets
+enum-lock-event-time = Alleen de tijd
+enum-lock-event-time-and-title = Tijd en titel
 enum-lock-background-color = Kleur
 enum-lock-background-image = Afbeelding
 enum-lock-background-wallpaper = Achtergrond

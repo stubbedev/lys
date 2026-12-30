@@ -69,10 +69,15 @@ func halves(w, h int) *image.RGBA {
 // reading text.
 func glassSurface(t *testing.T, src image.Image, opaque bool, text string) *Surface {
 	t.Helper()
+	return glassSurfaceWith(t, src, opaque, text, LockRows{})
+}
+
+func glassSurfaceWith(t *testing.T, src image.Image, opaque bool, text string, rows LockRows) *Surface {
+	t.Helper()
 	var mem memory.Shared
 	bg := newBackdrop(t, &mem, src, 0, image.Pt(shotW*2, shotH*2))
 	s := Build(Spec{
-		Mode: Lock, Config: config.Defaults().Login, Font: treetest.Font(t), Backdrop: &bg, Opaque: opaque,
+		Mode: Lock, Config: config.Defaults().Login, Font: treetest.Font(t), Backdrop: &bg, Opaque: opaque, Lock: rows,
 		Sheet:    widget.NewStylesheet(bundleCSS(t), apptheme.Priority),
 		OnSubmit: func(string) {},
 	})

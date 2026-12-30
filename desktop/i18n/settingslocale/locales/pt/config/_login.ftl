@@ -54,6 +54,8 @@ settings-login-lock-fingerprint = Impressão digital
 
 settings-login-lock-show-switch-user = Mostrar Mudar de utilizador
     .description = Oferecer "Mudar de utilizador" no ecrã de bloqueio quando a máquina tem mais de uma conta
+settings-login-lock-next-event = Próximo evento
+    .description = O que o ecrã de bloqueio diz do próximo evento no dia em que acontece. Qualquer pessoa que passe pelo seu ecrã pode lê-lo; um evento privado nunca mostra o título
 
 settings-login-greeter-show-user-list = Mostrar lista de utilizadores
     .description = Mostrar avatares clicáveis dos utilizadores da máquina acima do campo do nome de utilizador
@@ -76,6 +78,9 @@ settings-login-greeter-cursor-size = Tamanho do cursor
 settings-login-greeter-screen-reader = Leitor de ecrã
     .description = Leitor de ecrã que o menu de acessibilidade do ecrã de início de sessão e Super+Alt+S iniciam; oculto quando não está instalado
 
+enum-lock-event-nothing = Nada
+enum-lock-event-time = Só a hora
+enum-lock-event-time-and-title = Hora e título
 enum-lock-background-color = Cor
 enum-lock-background-image = Imagem
 enum-lock-background-wallpaper = Imagem de fundo

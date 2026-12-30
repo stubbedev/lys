@@ -59,6 +59,9 @@ settings-login-lock-fingerprint = Fingerabdruck
 settings-login-lock-show-switch-user = Benutzerwechsel anzeigen
     .description = „Benutzer wechseln“ auf dem Sperrbildschirm anbieten, wenn der Rechner mehr als ein Konto hat
 
+settings-login-lock-next-event = Nächster Termin
+    .description = Was der Sperrbildschirm am Tag des nächsten Termins über ihn sagt. Jeder, der an Ihrem Bildschirm vorbeikommt, kann es lesen; ein privater Termin zeigt nie seinen Titel
+
 settings-login-greeter-show-user-list = Benutzerliste anzeigen
     .description = Anklickbare Avatare der Anmeldebenutzer des Rechners über dem Benutzernamenfeld anzeigen
 
@@ -79,6 +82,11 @@ settings-login-greeter-cursor-size = Zeigergröße
 
 settings-login-greeter-screen-reader = Bildschirmleser
     .description = Bildschirmleser, den das Barrierefreiheitsmenü des Anmeldebildschirms und Super+Alt+S starten; ausgeblendet, wenn nicht installiert
+
+## LockEvent variants
+enum-lock-event-nothing = Nichts
+enum-lock-event-time = Nur die Uhrzeit
+enum-lock-event-time-and-title = Uhrzeit und Titel
 
 ## LockBackground variants
 enum-lock-background-color = Farbe

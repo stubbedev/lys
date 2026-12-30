@@ -87,7 +87,8 @@ type Options struct {
 	// bottom of the screen under all of it (the greeter's power
 	// buttons). Any may be nil.
 	Identity, Extra, Footer widget.Widget
-	Status, Corner          widget.Widget
+	// Event and Status go under the clock, Corner in the corner.
+	Event, Status, Corner widget.Widget
 	// Password is the secret entry's placeholder, CapsLock the caps
 	// lock warning's text.
 	Password, CapsLock string
@@ -209,6 +210,9 @@ func newPrompt(o Options, onSubmit func(string)) *Prompt {
 		clock.AppendAligned(shown, false, widget.AlignCenter)
 	} else {
 		clock.AppendAligned(p.Clock, false, widget.AlignCenter)
+	}
+	if o.Event != nil {
+		clock.AppendAligned(o.Event, false, widget.AlignCenter)
 	}
 	if o.Status != nil {
 		clock.AppendAligned(o.Status, false, widget.AlignCenter)

@@ -202,3 +202,17 @@ func TestMustCompilePanicsOnAnUnsupportedSpecifier(t *testing.T) {
 	}()
 	MustCompile("%Q")
 }
+
+func TestAFormatWithAnHourOfTwelveOrAPeriodIsOfATwelveHourClock(t *testing.T) {
+	for format, want := range map[string]bool{"%I:%M": true, "%-I:%M": true, "%H:%M %p": true, "%H:%M": false, "%a %d %b": false, "%%I": false} {
+		if got := MustCompile(format).TwelveHour(); got != want {
+			t.Errorf("%q is of a 12-hour clock: %v, want %v", format, got, want)
+		}
+	}
+	at := time.Date(2026, time.March, 4, 15, 7, 0, 0, time.UTC)
+	for twelve, want := range map[bool]string{true: "3:07 PM", false: "15:07"} {
+		if got := HourAndMinute(twelve).Format(at); got != want {
+			t.Errorf("on a 12-hour clock %v: %q, want %q", twelve, got, want)
+		}
+	}
+}

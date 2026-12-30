@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -278,6 +279,21 @@ func TestTheLockPreviewShowsTheRowsItsDraftTurnsOn(t *testing.T) {
 	}
 	if shownWithClass(t, preview, "lock-secret") {
 		t.Error("the fingerprint mode previews the password entry instead of the reader")
+	}
+
+	if shownWithClass(t, preview, "lock-event") {
+		t.Error("the default lock preview shows the next event")
+	}
+	for shown, title := range map[config.LockEvent]bool{config.LockEventTime: false, config.LockEventTitle: true} {
+		set(t, k, p, "login.lock.next-event", string(shown))
+		preview, _ = previewedLock(t, p)
+		event := treetest.WithClass(preview.widget(), "lock-event")
+		if len(event) != 1 || !shownWithClass(t, preview, "lock-event") {
+			t.Fatalf("%s previews no event", shown)
+		}
+		if said := strings.Join(treetest.Labels(event[0]), " "); strings.Contains(said, tr.Get("settings-lock-preview-event")) != title {
+			t.Errorf("%s previews %q", shown, said)
+		}
 	}
 
 	for _, c := range []struct{ key, class string }{

@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -55,25 +54,21 @@ type clockTimes struct {
 
 var (
 	clock12h = clockTimes{
-		hour: strftime.MustCompile("%-I"), time: strftime.MustCompile("%-I:%M %p"),
+		hour: strftime.MustCompile("%-I"), time: strftime.HourAndMinute(true),
 		forecastHour: strftime.MustCompile("%-I %p"), showsPeriod: true,
 	}
 	clock24h = clockTimes{
-		hour: strftime.MustCompile("%H"), time: strftime.MustCompile("%H:%M"),
-		forecastHour: strftime.MustCompile("%H:%M"),
+		hour: strftime.MustCompile("%H"), time: strftime.HourAndMinute(false),
+		forecastHour: strftime.HourAndMinute(false),
 	}
 	minuteLayout = strftime.MustCompile("%M")
 	secondLayout = strftime.MustCompile("%S")
 	periodLayout = strftime.MustCompile("%p")
 )
 
-// clockTimesOf is the clock a strftime clock format shows: the 12-hour
-// one when the format uses %I or %p.
-func clockTimesOf(format string) clockTimes {
-	if strings.Contains(format, "%I") || strings.Contains(format, "%p") {
-		return clock12h
-	}
-	return clock24h
+// clockTimesOf is the clock that a clock format shows.
+func clockTimesOf(format config.StrftimeFormat) clockTimes {
+	return clockTimesFor(format.Layout().TwelveHour())
 }
 
 // clockTimesFor is the 12-hour clock where twelveHour says so, else the
@@ -86,7 +81,7 @@ func clockTimesFor(twelveHour bool) clockTimes {
 }
 
 // shellClock is the clock the shell's clock format shows.
-func shellClock(cfg *config.Config) clockTimes { return clockTimesOf(cfg.Clock.Format.String()) }
+func shellClock(cfg *config.Config) clockTimes { return clockTimesOf(cfg.Clock.Format) }
 
 // calendarView is the calendar dropdown: the clock hero over the month
 // grid, ticking every second while open.
@@ -209,7 +204,7 @@ func (v *calendarView) offerToday() {
 func (v *calendarView) tick() {
 	now := v.ctx.Clock.Now()
 	clock := v.ctx.Config.Clock
-	times := clockTimesOf(clock.Format.String())
+	times := clockTimesOf(clock.Format)
 	names := shellClockNames()
 	v.hours.SetText(times.hour.FormatIn(now, names))
 	v.minutes.SetText(minuteLayout.FormatIn(now, names))

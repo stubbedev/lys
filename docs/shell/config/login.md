@@ -53,6 +53,7 @@ login:
     show-battery: true
     fingerprint: true
     show-switch-user: true
+    next-event: nothing
   greeter:
     show-user-list: true
     show-power-buttons: true

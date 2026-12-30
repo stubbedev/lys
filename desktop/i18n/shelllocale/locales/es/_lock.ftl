@@ -15,4 +15,5 @@ lock-media-pause = Pausar
 lock-media-next = Pista siguiente
 lock-battery = { $percent }%
 lock-battery-charging = Cargando
+lock-next-event = Próximo evento a las { $time }
 lock-switch-user = Cambiar de usuario

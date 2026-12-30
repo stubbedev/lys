@@ -24,11 +24,11 @@ type GreeterRows struct {
 	Session, Power widget.Widget
 }
 
-// LockRows are the rows only the lock screen shows: the media row under
-// the clock, the battery chip in the corner and the switch-user footer.
+// LockRows are the rows only the lock screen shows: the next event and the
+// media row under the clock, the battery chip in the corner and the switch-user footer.
 // Any may be nil.
 type LockRows struct {
-	Status, Corner, Footer widget.Widget
+	Event, Status, Corner, Footer widget.Widget
 }
 
 // Spec is one login screen surface.
@@ -88,7 +88,7 @@ func Build(s Spec) *Surface {
 		o.Extra, o.Footer = s.Greeter.Session, s.Greeter.Power
 	case Lock:
 		o.Password, o.CapsLock = shelllocale.T("lock-password"), shelllocale.T("lock-caps-lock")
-		o.Status, o.Corner, o.Footer = s.Lock.Status, s.Lock.Corner, s.Lock.Footer
+		o.Event, o.Status, o.Corner, o.Footer = s.Lock.Event, s.Lock.Status, s.Lock.Corner, s.Lock.Footer
 	}
 	bg := Background(s.Backdrop, HexFill(s.Config.Background.Color))
 	if s.Backdrop != nil && !s.Opaque {

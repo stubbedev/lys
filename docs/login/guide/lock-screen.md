@@ -46,6 +46,20 @@ login:
 The [login screen](/login/guide/configuration) has the background and clock keys;
 the lock screen reads the same ones from your own config.
 
+## Show the next event
+
+**Next Event** on Settings' lock screen page, or:
+
+```yaml
+login:
+  lock:
+    next-event: time
+```
+
+`time` says when it starts, `time-and-title` also what it is called. It shows on
+the day of the event, until it starts. An event marked private never shows its
+title, and guests, notes and todos never show at all.
+
 ## Unlock without a password just after locking
 
 ```yaml
@@ -106,6 +120,8 @@ Leave `external-confirms` out if the locker does not set logind's `LockedHint`.
 
 - Clock and date.
 - The track that plays, with play/pause and next. Only local cover art is drawn.
+- The next event of [Calendar](/calendar/), if you ask for it. It is off, because
+  everybody who passes your screen can read it.
 - Battery charge, on machines with a battery.
 - The keyboard layout, when there are several; click it or use the compositor's
   layout keys to switch.
@@ -126,6 +142,7 @@ Leave `external-confirms` out if the locker does not set logind's `LockedHint`.
 | `login.lock.show-battery` | bool | `true` | Show the battery. |
 | `login.lock.fingerprint` | bool | `true` | Use fprintd. |
 | `login.lock.show-switch-user` | bool | `true` | Offer Switch User. |
+| `login.lock.next-event` | string | `nothing` | `time` or `time-and-title`: what to say of the next event. |
 | `login.max-attempts` | uint | `0` | Block input after this many failures; the session stays locked. `0` is unlimited. |
 | `login.show-failed-attempts` | bool | `true` | Show the failure count. |
 

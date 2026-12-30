@@ -155,6 +155,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		},
 		SetLockedHint:    hints.set,
 		Media:            newSessionMedia(watches, cfg.Media),
+		Events:           newSessionEvents(watches, time.Now),
 		Battery:          watches.battery(dialSystemBus),
 		Fingerprint:      watches.fingerprint(auth.CurrentUsername()),
 		OnKeyboardLayout: a.OnKeyboardLayout,

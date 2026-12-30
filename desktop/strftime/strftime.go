@@ -5,6 +5,7 @@ package strftime
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,26 @@ func (l *Layout) Resolution() time.Duration {
 		}
 	}
 	return time.Minute
+}
+
+// TwelveHour reports whether the format shows the hours of a 12-hour clock or
+// the period of one.
+func (l *Layout) TwelveHour() bool {
+	return slices.ContainsFunc(specs(l.src), func(spec byte) bool { return spec == 'I' || spec == 'p' })
+}
+
+var (
+	twelveHourTime     = MustCompile("%-I:%M %p")
+	twentyFourHourTime = MustCompile("%H:%M")
+)
+
+// HourAndMinute is a time of day on a 12-hour or a 24-hour clock: "3:07 PM" or
+// "15:07".
+func HourAndMinute(twelveHour bool) *Layout {
+	if twelveHour {
+		return twelveHourTime
+	}
+	return twentyFourHourTime
 }
 
 // String returns the source format.

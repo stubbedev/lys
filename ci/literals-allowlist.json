@@ -1,4 +1,5 @@
 {
+  "time": {"packages": ["shell/service/launcher/search"], "reason": "what is typed for the world clock, and how much the lock screen says of an event"},
   "card": {"packages": ["ui/widget/richtext"], "reason": "the title in Markdown of a link that shows as a card, and a style class"},
   "pinned": {"packages": ["notes/digest"], "reason": "a key of a note's front matter, and a view of the notes"},
   "todos": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "a service of an account, and the bar module with its dropdown"},

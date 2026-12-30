@@ -59,6 +59,9 @@ settings-login-lock-fingerprint = Fingerprint
 settings-login-lock-show-switch-user = Show Switch User
     .description = Offer "Switch user" on the lock screen when the machine has more than one account
 
+settings-login-lock-next-event = Next Event
+    .description = What the lock screen says of the next event on the day it is on. Everyone who passes your screen can read it; a private event never shows its title
+
 settings-login-greeter-show-user-list = Show User List
     .description = Show clickable avatars for the machine's login users above the username field
 
@@ -79,6 +82,11 @@ settings-login-greeter-cursor-size = Cursor Size
 
 settings-login-greeter-screen-reader = Screen Reader
     .description = Screen reader the greeter's accessibility menu and Super+Alt+S start; hidden when not installed
+
+## LockEvent variants
+enum-lock-event-nothing = Nothing
+enum-lock-event-time = Only the Time
+enum-lock-event-time-and-title = Time and Title
 
 ## LockBackground variants
 enum-lock-background-color = Color

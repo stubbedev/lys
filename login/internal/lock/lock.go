@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
+	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
@@ -98,6 +99,7 @@ type Deps struct {
 	// ended by the compositor; nil for nothing.
 	OnEnded          func()
 	Media            mediaSource
+	Events           eventSource
 	Battery          func(onChange func(lockview.BatteryLevel, bool)) (stop func())
 	Fingerprint      func(onResult func(fprint.Result)) (stop func())
 	OnKeyboardLayout func(fn func(app.KeyboardLayout)) (stop func())
@@ -134,6 +136,7 @@ type face struct {
 	scrim   *widget.Box
 	media   *lockview.MediaRow
 	battery *lockview.BatteryChip
+	event   *lockview.EventLine
 }
 
 // Screen is the lock screen component. Every method runs on the event
@@ -189,6 +192,9 @@ type Screen struct {
 	mediaOK   bool
 	battery   lockview.BatteryLevel
 	batteryOK bool
+	event     lockview.Event
+	eventOK   bool
+	eventText string
 	blank     Timer
 	blankDue  time.Time
 	clock     *loginscreen.ClockTicker
@@ -217,6 +223,9 @@ func New(cfg *config.Config, account string, font render.Font, sheet *widget.Sty
 	var shown []func(time.Time) string
 	if s.cfg.ShowClock {
 		shown = append(shown, s.cfg.ClockFormat.Layout().Format, s.cfg.DateFormat.Layout().Format)
+	}
+	if s.showEvent() {
+		shown = append(shown, strftime.HourAndMinute(false).Format)
 	}
 	s.clock = loginscreen.NewClockTicker(d.Wall, s.refreshClock, shown...)
 	s.layouts = loginscreen.NewKeyboardLayouts(loginscreen.LayoutDeps{
@@ -279,6 +288,10 @@ func (s *Screen) Lock() error {
 func (s *Screen) showMedia() bool   { return s.cfg.Lock.ShowMedia && s.d.Media != nil }
 func (s *Screen) showBattery() bool { return s.cfg.Lock.ShowBattery && s.d.Battery != nil }
 
+func (s *Screen) showEvent() bool {
+	return s.cfg.Lock.NextEvent != config.LockEventNothing && s.d.Events != nil
+}
+
 func (s *Screen) startWatches() {
 	if s.watching {
 		return
@@ -295,6 +308,9 @@ func (s *Screen) startWatches() {
 	}
 	if s.showBattery() {
 		s.stops = append(s.stops, s.d.Battery(s.setBattery))
+	}
+	if s.showEvent() {
+		s.stops = append(s.stops, s.d.Events.Watch(s.setEvent))
 	}
 	s.startFingerprint()
 }
@@ -410,6 +426,11 @@ func (s *Screen) buildFace(*app.Output) app.LockSurface {
 	}
 	if s.d.Fingerprint != nil && s.cfg.Lock.Fingerprint {
 		spec.Fingerprint = lockview.NewFingerprint(s.choosePassword)
+	}
+	if s.showEvent() {
+		f.event = lockview.NewEventLine(s.font)
+		f.event.Set(s.eventText)
+		spec.Lock.Event = f.event.Root
 	}
 	if s.showMedia() {
 		f.media = lockview.NewMediaRow(s.font, s.playPause, s.nextTrack)
@@ -819,6 +840,31 @@ func (s *Screen) setMedia(np nowPlaying, ok bool) {
 	}
 }
 
+func (s *Screen) setEvent(e lockview.Event, ok bool) {
+	s.event, s.eventOK = e, ok
+	s.refreshEvent()
+}
+
+// refreshEvent says what there is to say of the event now, and asks for the one
+// after it once it has begun.
+func (s *Screen) refreshEvent() {
+	now, text := s.d.Now(), ""
+	if s.eventOK {
+		text = s.event.Text(s.cfg.Lock.NextEvent, s.cfg.ClockFormat, now)
+		if !s.event.Start.After(now) {
+			s.eventOK = false
+			s.d.Events.Again()
+		}
+	}
+	if text == s.eventText {
+		return
+	}
+	s.eventText = text
+	for _, f := range s.faces {
+		f.event.Set(text)
+	}
+}
+
 func (s *Screen) playPause() {
 	if s.mediaOK {
 		s.d.Media.PlayPause(s.media.bus)
@@ -854,6 +900,7 @@ func (s *Screen) refreshClock() {
 	for _, f := range s.faces {
 		f.prompt.SetTime(s.clockText, s.dateText)
 	}
+	s.refreshEvent()
 }
 
 func (s *Screen) stopTimers() {

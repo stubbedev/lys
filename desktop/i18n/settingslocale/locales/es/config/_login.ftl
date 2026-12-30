@@ -59,6 +59,9 @@ settings-login-lock-fingerprint = Huella dactilar
 settings-login-lock-show-switch-user = Mostrar Cambiar de usuario
     .description = Ofrece "Cambiar de usuario" en la pantalla de bloqueo cuando el equipo tiene más de una cuenta
 
+settings-login-lock-next-event = Próximo evento
+    .description = Lo que la pantalla de bloqueo dice del próximo evento el día en que es. Lo puede leer cualquiera que pase por delante; un evento privado nunca muestra su título
+
 settings-login-greeter-show-user-list = Mostrar la lista de usuarios
     .description = Muestra avatares pulsables de los usuarios del equipo encima del campo de nombre de usuario
 
@@ -79,6 +82,11 @@ settings-login-greeter-cursor-size = Tamaño del cursor
 
 settings-login-greeter-screen-reader = Lector de pantalla
     .description = Lector de pantalla que inician el menú de accesibilidad de la pantalla de inicio de sesión y Super+Alt+S; oculto si no está instalado
+
+## LockEvent variants
+enum-lock-event-nothing = Nada
+enum-lock-event-time = Solo la hora
+enum-lock-event-time-and-title = Hora y título
 
 ## LockBackground variants
 enum-lock-background-color = Color

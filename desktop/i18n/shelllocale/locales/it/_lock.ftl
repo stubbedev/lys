@@ -15,4 +15,5 @@ lock-media-pause = Pausa
 lock-media-next = Traccia successiva
 lock-battery = { $percent }%
 lock-battery-charging = In carica
+lock-next-event = Prossimo evento alle { $time }
 lock-switch-user = Cambia utente

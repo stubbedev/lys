@@ -59,6 +59,9 @@ settings-login-lock-fingerprint = Impronta digitale
 settings-login-lock-show-switch-user = Mostra Cambia utente
     .description = Offre «Cambia utente» nella schermata di blocco quando il computer ha più di un account
 
+settings-login-lock-next-event = Prossimo evento
+    .description = Che cosa dice la schermata di blocco del prossimo evento nel giorno in cui si tiene. Può leggerlo chiunque passi davanti allo schermo; un evento privato non mostra mai il titolo
+
 settings-login-greeter-show-user-list = Mostra l'elenco utenti
     .description = Mostra gli avatar cliccabili degli utenti del computer sopra il campo del nome utente
 
@@ -79,6 +82,11 @@ settings-login-greeter-cursor-size = Dimensione del cursore
 
 settings-login-greeter-screen-reader = Lettore dello schermo
     .description = Lettore dello schermo avviato dal menu accessibilità della schermata di accesso e da Super+Alt+S; nascosto se non installato
+
+## LockEvent variants
+enum-lock-event-nothing = Niente
+enum-lock-event-time = Solo l’ora
+enum-lock-event-time-and-title = Ora e titolo
 
 ## LockBackground variants
 enum-lock-background-color = Colore

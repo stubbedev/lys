@@ -30,6 +30,11 @@
   text-shadow: none;
 }
 
+.lock-window .lock-event {
+  margin-bottom: calc(40px * var(--global-scale));
+  color: color-mix(in srgb, var(--palette-fg) 92%, transparent);
+}
+
 .lock-window .lock-credentials {
   -lys-layout-motion: smooth;
 }
@@ -124,6 +129,7 @@
     text-shadow: none;
   }
   .lock-window .lock-date,
+  .lock-window .lock-event,
   .lock-window .lock-clock,
   .lock-window .lock-account-name,
   .lock-window .lock-power .lock-power-name,

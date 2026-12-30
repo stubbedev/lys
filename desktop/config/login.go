@@ -95,6 +95,29 @@ type LoginLockConfig struct {
 	// one account to log in to: lys-login's display manager starts a greeter
 	// on a free VT and keeps this session running, locked.
 	ShowSwitchUser bool `cfg:"show-switch-user"`
+	// What the lock screen says of the next event of your calendars, under the
+	// clock on the day it is on. Whoever passes your screen reads it, so it is
+	// off. A private event never has its title shown.
+	NextEvent LockEvent `cfg:"next-event"`
+}
+
+// LockEvent is what the lock screen says of the next event.
+//
+// What the lock screen says of the next event.
+type LockEvent string
+
+// The values of LockEvent.
+const (
+	// No event.
+	LockEventNothing LockEvent = "nothing"
+	// When it starts, and no more.
+	LockEventTime LockEvent = "time"
+	// When it starts and its title.
+	LockEventTitle LockEvent = "time-and-title"
+)
+
+func (LockEvent) variants() []string {
+	return names(LockEventNothing, LockEventTime, LockEventTitle)
 }
 
 // LoginGreeterConfig is login.greeter.
@@ -133,7 +156,7 @@ func DefaultsLogin() LoginConfig {
 		ClockFormat:        mustStrftime("%H:%M"),
 		DateFormat:         mustStrftime("%A, %B %-d"),
 		ShowFailedAttempts: true,
-		Lock:               LoginLockConfig{Enabled: true, PamService: identity.Name, ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true},
+		Lock:               LoginLockConfig{Enabled: true, PamService: identity.Name, ShowMedia: true, ShowBattery: true, Fingerprint: true, ShowSwitchUser: true, NextEvent: LockEventNothing},
 		Greeter:            LoginGreeterConfig{ShowUserList: true, ShowPowerButtons: true, MatchCursor: true, CursorSize: 24, ScreenReader: "orca", Fingerprint: true},
 	}
 }

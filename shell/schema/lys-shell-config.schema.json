@@ -6234,6 +6234,26 @@
         },
         "disable-camera": {
           "$ref": "#/$defs/boolean",
+    "LockEvent": {
+      "description": "What the lock screen says of the next event.",
+      "oneOf": [
+        {
+          "const": "nothing",
+          "description": "No event.",
+          "type": "string"
+        },
+        {
+          "const": "time",
+          "description": "When it starts, and no more.",
+          "type": "string"
+        },
+        {
+          "const": "time-and-title",
+          "description": "When it starts and its title.",
+          "type": "string"
+        }
+      ]
+    },
           "default": false,
           "description": "Refuse camera access."
         },
@@ -6330,6 +6350,7 @@
         "max-attempts": {
           "$ref": "#/$defs/uint32",
           "default": 0,
+            "next-event": "nothing",
           "description": "Lock screen only. Maximum failed password attempts before further\ninput is blocked\n(`0` = unlimited). A locked session stays locked regardless."
         },
         "show-clock": {
@@ -6428,6 +6449,11 @@
           "$ref": "#/$defs/boolean",
           "default": true,
           "description": "Show the battery's charge in the top right corner. Absent on a\nmachine without a battery."
+        },
+        "next-event": {
+          "$ref": "#/$defs/LockEvent",
+          "default": "nothing",
+          "description": "What the lock screen says of the next event of your calendars, under the\nclock on the day it is on. Whoever passes your screen reads it, so it is\noff. A private event never has its title shown."
         },
         "show-media": {
           "$ref": "#/$defs/boolean",
@@ -13428,6 +13454,7 @@
           "deny": []
         },
         "confirm": [
+          "next-event": "nothing",
           "mail_send",
           "mail_delete",
           "network_proxy",
