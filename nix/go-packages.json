@@ -9217,6 +9217,7 @@
       "golang.org/x/image/font/gofont/goregular",
       "log/slog",
       "path",
+      "regexp",
       "slices",
       "testing",
       "testing/fstest"

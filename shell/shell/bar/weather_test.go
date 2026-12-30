@@ -23,15 +23,15 @@ func TestTheWorldClockButtonShowsAFailedFormatAndClearsIt(t *testing.T) {
 	m := &worldClockModule{btn: newBarButton(newTestContext(t, config.Defaults()), nil, "")}
 	failure := shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))
 	m.show(worldClockShown{failure: failure})
-	if got, want := m.btn.Label().Text(), shelllocale.T("bar-module-failed"); got != want || !m.btn.HasClass(barview.FailedClass) {
-		t.Errorf("a failed format shows %q (failed %v), want %q marked failed", got, m.btn.HasClass(barview.FailedClass), want)
+	if got, want := m.btn.Label().Text(), shelllocale.T("bar-module-failed"); got != want || m.btn.Look() != barview.Failed {
+		t.Errorf("a failed format shows %q (failed %v), want %q marked failed", got, m.btn.Look(), want)
 	}
 	if tip := m.btn.TooltipText(); !strings.Contains(tip, failure) {
 		t.Errorf("the tooltip %q does not say %q", tip, failure)
 	}
 	m.show(worldClockShown{text: "14:05"})
-	if got := m.btn.Label().Text(); got != "14:05" || m.btn.HasClass(barview.FailedClass) || strings.Contains(m.btn.TooltipText(), failure) {
-		t.Errorf("a render after the failure shows %q, failed %v, tooltip %q", got, m.btn.HasClass(barview.FailedClass), m.btn.TooltipText())
+	if got := m.btn.Label().Text(); got != "14:05" || m.btn.Look() == barview.Failed || strings.Contains(m.btn.TooltipText(), failure) {
+		t.Errorf("a render after the failure shows %q, failed %v, tooltip %q", got, m.btn.Look(), m.btn.TooltipText())
 	}
 }
 

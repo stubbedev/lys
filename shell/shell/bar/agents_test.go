@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -291,13 +292,13 @@ func TestTheAgentsModuleSaysWhatGoesOn(t *testing.T) {
 		used, runs   bool
 		label, about string
 		visible      bool
-		class        string
+		state        barview.Look
 	}{
-		"one waits":        {busyAgents(), true, true, "1", "One waits for you · 2 are working", true, agentsWaitingClass},
-		"some work":        {workingAgents(), true, true, "3", "3 are working", true, ""},
-		"nothing goes on":  {busyAgents(), true, false, "", "Nothing is going on", true, agentsIdleClass},
-		"never used":       {busyAgents(), false, false, "", "Nothing is going on", false, agentsIdleClass},
-		"used just before": {workingAgents(), false, true, "3", "3 are working", true, ""},
+		"one waits":        {busyAgents(), true, true, "1", "One waits for you · 2 are working", true, barview.Waiting},
+		"some work":        {workingAgents(), true, true, "3", "3 are working", true, barview.Plain},
+		"nothing goes on":  {busyAgents(), true, false, "", "Nothing is going on", true, barview.Idle},
+		"never used":       {busyAgents(), false, false, "", "Nothing is going on", false, barview.Idle},
+		"used just before": {workingAgents(), false, true, "3", "3 are working", true, barview.Plain},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := newTestContext(t, config.Defaults())
@@ -313,10 +314,8 @@ func TestTheAgentsModuleSaysWhatGoesOn(t *testing.T) {
 				if m.btn.Text() != c.label || m.btn.Detail() != c.about || row.Visible() != c.visible {
 					t.Errorf("it shows %q, says %q and is there: %v; want %q, %q, %v", m.btn.Text(), m.btn.Detail(), row.Visible(), c.label, c.about, c.visible)
 				}
-				for _, class := range []string{agentsWaitingClass, agentsIdleClass} {
-					if got := row.HasClass(class); got != (class == c.class) {
-						t.Errorf("it has %s: %v", class, got)
-					}
+				if got := m.btn.Look(); got != c.state {
+					t.Errorf("it looks %v, want %v", got, c.state)
 				}
 			})
 		})

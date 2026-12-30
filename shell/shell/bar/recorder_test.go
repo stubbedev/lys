@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -62,9 +63,8 @@ func TestRecorderIconPriority(t *testing.T) {
 	}
 }
 
-// The pre-capture delay puts recorder-preparing on the module root and
-// takes it off once capture starts; the label keeps label-color.
-func TestRecorderPreparingClass(t *testing.T) {
+// The pre-capture delay has the module look so until capture starts; the label keeps label-color.
+func TestTheRecorderLooksPreparing(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Recorder.OutputDirectory = t.TempDir()
 	ctx := newTestContext(t, cfg)
@@ -81,25 +81,25 @@ func TestRecorderPreparingClass(t *testing.T) {
 	m := module.(*recorderModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
-	if onHeadlessLoop(ctx.loop, func() bool { return widget.HasClass(chrome, "recorder-preparing") }) {
+	if onHeadlessLoop(ctx.loop, func() bool { return m.btn.Look() == barview.Preparing }) {
 		t.Fatal("idle module is preparing")
 	}
 	// The gate holds the session open: the recorder stays preparing.
 	ctx.Recorder.Start()
-	waitHeadless(t, ctx.loop, "the preparing class", func() bool { return widget.HasClass(chrome, "recorder-preparing") })
+	waitHeadless(t, ctx.loop, "the preparing look", func() bool { return m.btn.Look() == barview.Preparing })
 	if ink := onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Label().Color() == 0 }); !ink {
 		t.Error("preparing pinned the label ink")
 	}
 	close(gate)
-	waitHeadless(t, ctx.loop, "the class gone once recording", func() bool {
-		return ctx.Recorder.Snapshot().Active && !widget.HasClass(chrome, "recorder-preparing")
+	waitHeadless(t, ctx.loop, "the look gone once recording", func() bool {
+		return ctx.Recorder.Snapshot().Active && m.btn.Look() == barview.Plain
 	})
 	ctx.Recorder.Stop()
 	waitHeadless(t, ctx.loop, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })
 }
 
 // A start that fails (a GPU without a video encoder) leaves the idle
-// module tinted by recorder-failed with the failure's summary as its
+// module looking failed with the failure's summary as its
 // tooltip, never the error's own text; a new start takes both away.
 func TestRecorderFailedState(t *testing.T) {
 	cfg := config.Defaults()
@@ -119,17 +119,17 @@ func TestRecorderFailedState(t *testing.T) {
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	failed := func() bool {
-		return widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == shelllocale.T("recorder-toast-failed")
+		return m.btn.Look() == barview.Failed && m.btn.Detail() == shelllocale.T("recorder-toast-failed")
 	}
 	if onHeadlessLoop(ctx.loop, failed) || onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Detail() != "" }) {
 		t.Fatal("a fresh module shows a failure")
 	}
 	ctx.Recorder.Start()
-	waitHeadless(t, ctx.loop, "the failed class and its reason", failed)
+	waitHeadless(t, ctx.loop, "the failed look and its reason", failed)
 	engine.StartErr = nil
 	ctx.Recorder.Start()
 	waitHeadless(t, ctx.loop, "the failure cleared by recording", func() bool {
-		return ctx.Recorder.Snapshot().Active && !widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == ""
+		return ctx.Recorder.Snapshot().Active && m.btn.Look() == barview.Plain && m.btn.Detail() == ""
 	})
 	ctx.Recorder.Stop()
 	waitHeadless(t, ctx.loop, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })

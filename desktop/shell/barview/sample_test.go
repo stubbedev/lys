@@ -231,8 +231,8 @@ func TestTheWorldClockAndCustomModulesPreviewTheirFormats(t *testing.T) {
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleWorldClock}, {Module: config.CustomModule("temp")}}}
 	bar := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM}.Bar(layout)
 	clock := sampleButton(t, bar, "world-clock")
-	if got := clock.Label().Text(); got != "TYO 18:41" || clock.HasClass(FailedClass) {
-		t.Errorf("the world clock previews %q (failed %v), want the sample time in Tokyo", got, clock.HasClass(FailedClass))
+	if got := clock.Label().Text(); got != "TYO 18:41" || clock.Look() == Failed {
+		t.Errorf("the world clock previews %q (failed %v), want the sample time in Tokyo", got, clock.Look() == Failed)
 	}
 	if got := sampleButton(t, bar, "custom-temp").Label().Text(); got != "72°C" {
 		t.Errorf("the custom module previews %q, want its format over the sample output", got)
@@ -244,8 +244,8 @@ func TestAWorldClockFormatThatCannotRenderPreviewsAsTheFailedModule(t *testing.T
 	cfg.WorldClock.Format = "{{ tz('Mars/Olympus', '%H') }}"
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleWorldClock}}}
 	clock := sampleButton(t, Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM}.Bar(layout), "world-clock")
-	if !clock.HasClass(FailedClass) || !strings.Contains(clock.TooltipText(), shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))) {
-		t.Errorf("an unknown zone previews failed %v with tooltip %q", clock.HasClass(FailedClass), clock.TooltipText())
+	if clock.Look() != Failed || !strings.Contains(clock.TooltipText(), shelllocale.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))) {
+		t.Errorf("an unknown zone previews failed %v with tooltip %q", clock.Look() == Failed, clock.TooltipText())
 	}
 }
 

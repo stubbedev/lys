@@ -154,7 +154,7 @@ func mailStateLabel(format string, st mail.State) string {
 
 // mailModule is the module: the shared service's unread total on a bar
 // button, the module root hidden at zero under hide-when-zero. A count
-// that could not be read shows as unknown, marks the module mail-failed
+// that could not be read shows as unknown, marks the module failed
 // and keeps it shown.
 type mailModule struct {
 	ctx    ModuleContext
@@ -209,11 +209,11 @@ func (m *mailModule) apply(st mail.State) {
 // showChrome hides the module root at zero under hide-when-zero, never
 // while a count failed.
 func (m *mailModule) showChrome() {
+	failed := m.state.Err != nil
+	m.btn.SetLook(barview.Failed.When(failed))
 	if m.chrome == nil {
 		return
 	}
-	failed := m.state.Err != nil
-	setClass(m.chrome, mailFailedClass, failed)
 	m.chrome.SetVisible(failed || m.state.Total > 0 || !m.ctx.Config.Mail.HideWhenZero)
 }
 

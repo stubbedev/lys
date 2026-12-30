@@ -427,7 +427,7 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 	defer mm.Stop()
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(mm.ctx.loop, func() bool { mm.setChrome(chrome); return true })
-	if !onHeadlessLoop(ctx.loop, func() bool { return chrome.Visible() && widget.HasClass(chrome, mailFailedClass) }) {
+	if !onHeadlessLoop(ctx.loop, func() bool { return chrome.Visible() && mm.btn.Look() == barview.Failed }) {
 		t.Error("a failed count is hidden by hide-when-zero or unmarked")
 	}
 	if got := mm.btn.Label().Text(); got != mailUnknownCount {
@@ -439,7 +439,7 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 
 	onHeadlessLoop(mm.ctx.loop, func() bool { mm.apply(mail.State{}); return true })
 	if onHeadlessLoop(mm.ctx.loop, func() bool {
-		return chrome.Visible() || widget.HasClass(chrome, mailFailedClass) || mm.btn.Detail() != ""
+		return chrome.Visible() || mm.btn.Look() != barview.Plain || mm.btn.Detail() != ""
 	}) {
 		t.Error("a read zero after the failure stays shown or marked")
 	}

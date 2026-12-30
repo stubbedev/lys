@@ -78,18 +78,17 @@ func (m *nightlightModule) render() {
 	if m.icon != nil {
 		m.icon.SetThemeName(icon.Name)
 	}
-	refusal, noLocation := "", ""
+	look, detail := barview.Plain, ""
 	switch {
 	case m.svc.unavailable != nil:
-		refusal = shelllocale.T("bar-nightlight-unavailable")
+		look, detail = barview.Failed, shelllocale.T("bar-nightlight-unavailable")
 	case m.svc.refused != nil:
-		refusal = m.svc.refusal()
+		look, detail = barview.Failed, m.svc.refusal()
 	case m.svc.noLocation() != nil:
-		noLocation = shelllocale.T("bar-nightlight-no-location")
+		look, detail = barview.Warning, shelllocale.T("bar-nightlight-no-location")
 	}
-	setClass(m.chrome, "nightlight-refused", refusal != "")
-	setClass(m.chrome, "nightlight-no-location", noLocation != "")
-	m.btn.SetDescription(refusal + noLocation)
+	m.btn.SetLook(look)
+	m.btn.SetDescription(detail)
 }
 
 func (m *nightlightModule) RunAction(action config.ClickAction) {

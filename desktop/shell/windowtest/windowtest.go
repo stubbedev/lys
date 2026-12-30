@@ -503,7 +503,7 @@ func Shown(t testing.TB, d *treetest.Frames, r render.Rect) *image.NRGBA {
 	t.Helper()
 	shown := d.Shown(t, r)
 	img := image.NewNRGBA(shown.Bounds())
-	draw.Draw(img, img.Bounds(), shown, image.Point{}, draw.Src)
+	draw.Draw(img, img.Bounds(), shown, shown.Bounds().Min, draw.Src)
 	return img
 }
 

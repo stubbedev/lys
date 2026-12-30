@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
@@ -580,7 +581,7 @@ func TestNightlightWithoutALocationDoesNotFollowASun(t *testing.T) {
 	if tip := m.btn.Detail(); tip != shelllocale.T("bar-nightlight-no-location") || strings.Contains(tip, failure.Error()) {
 		t.Errorf("tooltip = %q, want the summary without the error", tip)
 	}
-	if !widget.HasClass(chrome, "nightlight-no-location") || widget.HasClass(chrome, "nightlight-refused") {
+	if m.btn.Look() != barview.Warning {
 		t.Error("the module does not show the no-location state")
 	}
 	if !strings.Contains(logs.String(), failure.Error()) {
@@ -595,7 +596,7 @@ func TestNightlightWithoutALocationDoesNotFollowASun(t *testing.T) {
 	if !fake.running {
 		t.Error("the first fix did not start the schedule")
 	}
-	if m.btn.Detail() != "" || widget.HasClass(chrome, "nightlight-no-location") {
+	if m.btn.Detail() != "" || m.btn.Look() != barview.Plain {
 		t.Error("the fix did not clear the no-location state")
 	}
 }
@@ -608,7 +609,7 @@ func TestNightlightHidesTheNoLocationStateWithTheScheduleOff(t *testing.T) {
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	m.setChrome(chrome)
 	m.svc.lookupFailed(errors.New("tz: down"))
-	if m.btn.Detail() != "" || widget.HasClass(chrome, "nightlight-no-location") {
+	if m.btn.Detail() != "" || m.btn.Look() != barview.Plain {
 		t.Error("the no-location state shows with the schedule off")
 	}
 }
@@ -644,7 +645,7 @@ func TestNightlightKeepsItsLocationThroughAFailedLookup(t *testing.T) {
 	m.setChrome(chrome)
 	m.svc.setLocation(mustLocation(t, 55.6, 12.5))
 	m.svc.lookupFailed(errors.New("tz: down"))
-	if widget.HasClass(chrome, "nightlight-no-location") {
+	if m.btn.Look() != barview.Plain {
 		t.Error("a failed refresh hid the location the schedule follows")
 	}
 	fake.clock = sunsetDay
@@ -1130,7 +1131,7 @@ func TestNightlightShowsARefusal(t *testing.T) {
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	m.setChrome(chrome)
 	m.svc.toggle()
-	if m.btn.Detail() != "" || widget.HasClass(chrome, "nightlight-refused") {
+	if m.btn.Detail() != "" || m.btn.Look() != barview.Plain {
 		t.Fatal("a clean apply shows a refusal")
 	}
 	refusal := &nightlight.RefusedError{Protocol: "zwlr_gamma_control_manager_v1", Output: "DP-1"}
@@ -1139,14 +1140,14 @@ func TestNightlightShowsARefusal(t *testing.T) {
 	if got, want := m.btn.Detail(), shelllocale.T("bar-nightlight-refused"); got != want {
 		t.Errorf("tooltip = %q, want %q", got, want)
 	}
-	if !widget.HasClass(chrome, "nightlight-refused") {
-		t.Error("no nightlight-refused class")
+	if m.btn.Look() != barview.Failed {
+		t.Error("a refusal does not look failed")
 	}
 	if m.icon.Name() != cfg.Nightlight.IconOff || m.btn.Label().Text() != "Off" {
 		t.Errorf("refused shows icon %q label %q, want the off state", m.icon.Name(), m.btn.Label().Text())
 	}
 	m.svc.toggle()
-	if m.btn.Detail() != "" || widget.HasClass(chrome, "nightlight-refused") {
+	if m.btn.Detail() != "" || m.btn.Look() != barview.Plain {
 		t.Error("turning the filter off kept the refusal")
 	}
 }
@@ -1307,7 +1308,7 @@ func TestNightlightCustomHoursNeedNoLocation(t *testing.T) {
 		t.Error("the custom hours armed no timer without a location")
 	}
 	m.svc.lookupFailed(errors.New("tz: down"))
-	if m.btn.Detail() != "" || widget.HasClass(chrome, "nightlight-no-location") {
+	if m.btn.Detail() != "" || m.btn.Look() != barview.Plain {
 		t.Error("the custom hours show the no-location state")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/ui/widget"
@@ -232,9 +233,9 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketUp}, cfg.Treeman.IconPreparing, config.TreemanActivity{Preparing: true}, []string{"preparing"}},
 		{[]treeman.Bucket{treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{TearingDown: true}, []string{"tearing-down"}},
 		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{TearingDown: true, Preparing: true}, []string{"tearing-down", "preparing"}},
-		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true}, []string{"failed"}},
-		{[]treeman.Bucket{treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true}, []string{"failed", "tearing-down"}},
-		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true, Preparing: true}, []string{"failed", "tearing-down", "preparing"}},
+		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true}, nil},
+		{[]treeman.Bucket{treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true}, []string{"tearing-down"}},
+		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true, Preparing: true}, []string{"tearing-down", "preparing"}},
 		{[]treeman.Bucket{treeman.BucketStable}, cfg.Treeman.IconName, config.TreemanActivity{}, nil},
 		{[]treeman.Bucket{treeman.BucketStable, "sideways"}, cfg.Treeman.IconName, config.TreemanActivity{}, []string{"unknown"}},
 	} {
@@ -247,7 +248,10 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 		if got := treemanDisplay(cfg.Treeman, status).activity; got != tc.activity {
 			t.Errorf("%v: activity %+v, want %+v", tc.buckets, got, tc.activity)
 		}
-		for _, class := range []string{"preparing", "tearing-down", "failed", "unknown"} {
+		if failed := tm.btn.Look() == barview.Failed; failed != tc.activity.Failed {
+			t.Errorf("%v: looks failed %v", tc.buckets, failed)
+		}
+		for _, class := range []string{"preparing", "tearing-down", "unknown"} {
 			if want := slices.Contains(tc.on, class); widget.HasClass(chrome, class) != want {
 				t.Errorf("%v: .%s on %v, want %v (classes %v)", tc.buckets, class, !want, want, chrome.Classes())
 			}
@@ -256,7 +260,7 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 
 	src.status = &treeman.Status{}
 	tm.refresh()
-	if !chrome.Visible() || widget.HasClass(chrome, "failed") {
+	if !chrome.Visible() || tm.btn.Look() == barview.Failed {
 		t.Errorf("empty without hide-if-empty: visible %v classes %v", chrome.Visible(), chrome.Classes())
 	}
 	cfg.Treeman.HideIfEmpty = true

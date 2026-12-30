@@ -49,6 +49,7 @@ type Button struct {
 	title     string
 	detail    string
 	failure   string
+	look      Look
 
 	cfg        *config.Config
 	button     config.ButtonConfig
@@ -231,17 +232,10 @@ func (b *Button) Thresholds() config.ThresholdColors { return b.thresholds }
 // stands in for; empty clears it.
 func (b *Button) SetFailure(message string) {
 	b.failure = message
-	if message == "" {
-		b.RemoveClass(FailedClass)
-	} else {
-		b.AddClass(FailedClass)
-	}
+	b.showLook()
 	b.showLabel()
 	b.describe()
 }
-
-// FailedClass marks a module's button while it fails.
-const FailedClass = "failed"
 
 func (b *Button) describe() {
 	detail := b.detail

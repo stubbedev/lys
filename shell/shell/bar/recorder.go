@@ -84,14 +84,18 @@ func (m *recorderModule) refresh() {
 	if setter := m.icon; setter != nil {
 		setter.SetThemeName(recorderIconName(cfg, snap))
 	}
-	// The pre-capture delay pulses the icon through the module root's
-	// recorder-preparing class.
-	setClass(m.chrome, "recorder-preparing", snap.Preparing)
 	setClass(m.chrome, "recorder-replay", snap.Replay == recorder.ReplayArmed)
 	// A failed start or a recording that died stays visible until the
-	// next start: recorder-failed tints the icon, the tooltip says it failed.
+	// next start.
 	failed := recorderFailure(snap)
-	setClass(m.chrome, "recorder-failed", failed != "")
+	switch {
+	case failed != "":
+		m.btn.SetLook(barview.Failed)
+	case snap.Preparing:
+		m.btn.SetLook(barview.Preparing)
+	default:
+		m.btn.SetLook(barview.Plain)
+	}
 	m.btn.SetDescription(failed)
 }
 

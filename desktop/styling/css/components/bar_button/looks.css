@@ -1,0 +1,39 @@
+@keyframes bar-button-prepare {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+
+button.bar-button.idle .bar-button-icon {
+  color: var(--fg-muted);
+}
+
+button.bar-button.stale .bar-button-icon,
+button.bar-button.stale .bar-button-label {
+  opacity: 0.6;
+}
+
+button.bar-button.preparing .bar-button-icon {
+  color: var(--accent);
+  animation: bar-button-prepare var(--cfg-anim-pulse, 0.6s) ease-in-out infinite alternate;
+}
+
+button.bar-button.waiting {
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+button.bar-button.waiting .bar-button-icon,
+button.bar-button.waiting .bar-button-label {
+  color: var(--accent);
+}
+
+button.bar-button.warning .bar-button-icon {
+  color: var(--status-warning);
+}
+
+button.bar-button.failed .bar-button-icon,
+button.bar-button.failed .bar-button-label {
+  color: var(--status-error);
+}

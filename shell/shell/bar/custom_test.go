@@ -218,7 +218,7 @@ func TestACustomCommandThatTimesOutMarksTheButtonFailedUntilTheNextOutput(t *tes
 	m := newTestCustom(t, def)
 	m.deliver("hi")
 	waitForText(t, m.ctx.loop, m.btn.Label(), "hi")
-	if onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.HasClass(barview.FailedClass) }) {
+	if onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Look() == barview.Failed }) {
 		t.Fatal("a module with output shows failed")
 	}
 
@@ -229,14 +229,14 @@ func TestACustomCommandThatTimesOutMarksTheButtonFailedUntilTheNextOutput(t *tes
 		t.Fatalf("a timed out command gave %+v (%v), want the failure %q", s, ok, want)
 	}
 	m.take(s)
-	waitHeadless(t, m.ctx.loop, "the failed mark", func() bool { return m.btn.HasClass(barview.FailedClass) })
+	waitHeadless(t, m.ctx.loop, "the failed mark", func() bool { return m.btn.Look() == barview.Failed })
 	label, tip := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), onHeadlessLoop(m.ctx.loop, m.btn.TooltipText)
 	if label != "hi" || !strings.Contains(tip, s.failure) {
 		t.Errorf("a failed module shows %q with tooltip %q, want the last output and the failure", label, tip)
 	}
 
 	m.take(customSample{output: "hi"})
-	waitHeadless(t, m.ctx.loop, "the failed mark to go", func() bool { return !m.btn.HasClass(barview.FailedClass) })
+	waitHeadless(t, m.ctx.loop, "the failed mark to go", func() bool { return m.btn.Look() != barview.Failed })
 	if tip := onHeadlessLoop(m.ctx.loop, m.btn.TooltipText); strings.Contains(tip, s.failure) {
 		t.Errorf("the tooltip %q still says the failure once the command gave output", tip)
 	}
@@ -259,12 +259,12 @@ func TestAFailedCustomModuleShowsThoughHideIfEmptyHidesItsOutput(t *testing.T) {
 	}
 	failure := shelllocale.T("bar-custom-command-failed")
 	m.take(customSample{failure: failure})
-	waitHeadless(t, m.ctx.loop, "the failed button shown", func() bool { return m.btn.Visible() && m.btn.HasClass(barview.FailedClass) })
+	waitHeadless(t, m.ctx.loop, "the failed button shown", func() bool { return m.btn.Visible() && m.btn.Look() == barview.Failed })
 	if got, want := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), shelllocale.T("bar-module-failed"); got != want {
 		t.Errorf("a failed module without output shows %q, want %q", got, want)
 	}
 	m.take(customSample{})
-	waitHeadless(t, m.ctx.loop, "the empty output hidden again", func() bool { return !m.btn.Visible() && !m.btn.HasClass(barview.FailedClass) })
+	waitHeadless(t, m.ctx.loop, "the empty output hidden again", func() bool { return !m.btn.Visible() && m.btn.Look() != barview.Failed })
 }
 
 func TestCustomHideIfEmptyHidesTheButton(t *testing.T) {

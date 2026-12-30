@@ -171,13 +171,13 @@ func newWeather(ctx ModuleContext) (Module, error) {
 // render is the weather watcher: without data the configured icon
 // stays and the label keeps its last text; with data the label is the
 // format and the icon the condition's. A failed refresh over held data
-// marks the module weather-stale and says why in its tooltip.
+// marks the module stale and says why in its tooltip.
 func (m *weatherModule) render() {
 	cfg := m.ctx.Config.Weather
 	w := m.svc.Weather()
 	st := m.svc.Status()
 	stale := weatherStale(st, w)
-	setClass(m.chrome, weatherStaleClass, stale)
+	m.btn.SetLook(barview.Stale.When(stale))
 	if w == nil {
 		m.setIcon(cfg.IconName)
 		m.btn.SetDescription(weatherFailure(st))
@@ -192,8 +192,6 @@ func (m *weatherModule) render() {
 	}
 	m.btn.SetDescription(detail)
 }
-
-const weatherStaleClass = "weather-stale"
 
 func weatherStale(st weather.Status, w *weather.Weather) bool {
 	return st.Kind == weather.Failed && w != nil

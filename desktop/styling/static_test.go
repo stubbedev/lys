@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -126,10 +127,8 @@ func TestStaticCSSParsesClean(t *testing.T) {
 }
 
 // The treeman icon draws its own motion in every state, so no rule
-// animates the bar's treeman icon on top of it; a failure still tints
-// it with the error color.
+// animates the bar's treeman icon on top of it.
 func TestTreemanIconCarriesNoStylesheetAnimation(t *testing.T) {
-	var failedTint bool
 	for rule := range strings.SplitSeq(StaticCSS(), "}") {
 		selector, body, ok := strings.Cut(rule, "{")
 		if !ok || !strings.Contains(selector, ".treeman") {
@@ -138,12 +137,6 @@ func TestTreemanIconCarriesNoStylesheetAnimation(t *testing.T) {
 		if strings.Contains(body, "animation") {
 			t.Errorf("rule %q animates the treeman icon:%s", strings.TrimSpace(selector), body)
 		}
-		if strings.Contains(selector, ".treeman.failed") && strings.Contains(body, "--status-error") {
-			failedTint = true
-		}
-	}
-	if !failedTint {
-		t.Error("no rule tints a failed treeman icon with --status-error")
 	}
 }
 
@@ -170,3 +163,26 @@ func (r *warnRecorder) Handle(_ context.Context, rec slog.Record) error {
 
 func (r *warnRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
 func (r *warnRecorder) WithGroup(string) slog.Handler      { return r }
+
+// A module's rule for the button of the bar loses to the button's own, as those of
+// mail and the recorder did, so its looks are all in one place.
+func TestOnlyTheButtonsOwnSheetsStyleTheButtonOfTheBar(t *testing.T) {
+	const own = "components/bar_button/"
+	button := regexp.MustCompile(`\.bar-button\b`)
+	styled := 0
+	for _, name := range sheetOrder {
+		text, err := sheets.ReadFile("css/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch found := button.FindAll(text, -1); {
+		case strings.HasPrefix(name, own):
+			styled += len(found)
+		case len(found) > 0:
+			t.Errorf("%s has %d selectors of the button of the bar, which belong in %s", name, len(found), own)
+		}
+	}
+	if styled == 0 {
+		t.Errorf("the sheets in %s name no button", own)
+	}
+}

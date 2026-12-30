@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/render"
@@ -703,7 +704,7 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 	wm := m.(*weatherModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(wm.ctx.loop, func() bool { wm.setChrome(chrome); return true })
-	stale := func() bool { return widget.HasClass(chrome, weatherStaleClass) }
+	stale := func() bool { return wm.btn.Look() == barview.Stale }
 	if onHeadlessLoop(ctx.loop, stale) || onHeadlessLoop(wm.ctx.loop, func() bool { return wm.btn.Detail() != "" }) {
 		t.Fatal("a current reading is marked stale")
 	}
@@ -712,14 +713,14 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 	svc.Refresh()
 	reason := shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi"))
 	want := shelllocale.T("weather-stale", i18n.Str("reading", "11°C"), i18n.Str("reason", reason))
-	waitHeadless(t, wm.ctx.loop, "the stale class and its reason", func() bool { return stale() && wm.btn.Detail() == want })
+	waitHeadless(t, wm.ctx.loop, "the stale look and its reason", func() bool { return stale() && wm.btn.Detail() == want })
 	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Label().Text() }); got != "11°C" {
 		t.Errorf("the stale label = %q, want the held 11°C", got)
 	}
 
 	script.set(rainyWeather(), nil)
 	svc.Refresh()
-	waitHeadless(t, wm.ctx.loop, "the stale class cleared", func() bool { return !stale() && wm.btn.Detail() == "" })
+	waitHeadless(t, wm.ctx.loop, "the stale look cleared", func() bool { return !stale() && wm.btn.Detail() == "" })
 }
 
 func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
@@ -737,7 +738,7 @@ func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
 	wm := m.(*weatherModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
 	onHeadlessLoop(wm.ctx.loop, func() bool { wm.setChrome(chrome); return true })
-	if onHeadlessLoop(ctx.loop, func() bool { return widget.HasClass(chrome, weatherStaleClass) }) {
+	if onHeadlessLoop(ctx.loop, func() bool { return wm.btn.Look() == barview.Stale }) {
 		t.Error("a module with no reading is marked stale")
 	}
 	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Detail() }); got != shelllocale.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {

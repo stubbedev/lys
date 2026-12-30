@@ -77,7 +77,7 @@
   "exec": {"packages": ["desktop/config", "settings/internal/wmconfig"], "reason": "a field of a desktop entry and an action of a key binding"},
   "exit": {"packages": ["agents/tool/lsp"], "reason": "the method that ends a language server, and what the programs of a test are told"},
   "exited": {"packages": ["wm/internal/spawn"], "reason": "an event of a program that lys-wm runs and a message to the holder of its session"},
-  "failed": {"packages": ["agents/agentsapi", "desktop/config", "desktop/shell/barview", "login/internal/dm", "mail/mailapi", "settings/internal/accounts", "shell/service/launcher/search", "shell/service/treeman", "shell/service/userunits"], "reason": "a worktree's icon and the state of a mail account, a unit, a tool call, an agent's tool call and a login"},
+  "failed": {"packages": ["agents/agentsapi", "desktop/config", "login/internal/dm", "mail/mailapi", "settings/internal/accounts", "shell/service/launcher/search", "shell/service/treeman", "shell/service/userunits"], "reason": "a worktree's icon and the state of a mail account, a unit, a tool call, an agent's tool call and a login"},
   "files": {"packages": ["agents/agentsapi", "desktop/config", "shell/service/clipboardipc"], "reason": "the launcher mode, the search source, the fallback and a kind of clipboard entry, and what a session puts back"},
   "fingerprint": {"packages": ["login/internal/auth", "login/internal/dm"], "reason": "a kind of message of greetd and an event of the login daemon"},
   "flagged": {"packages": ["ctl/ops/mail", "mail/mailapi"], "reason": "what lysctl marks a message as and a flag of a message"},

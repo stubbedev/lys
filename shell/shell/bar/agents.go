@@ -60,13 +60,6 @@ func startAgents(ctx *ModuleContext, conn *dbus.Conn) func() {
 
 var errAgentsNoService = errors.New("agents: requires lys-agentd, which needs the session bus")
 
-const (
-	// agentsWaitingClass is on the module while a session waits for the user, and
-	// agentsIdleClass while nothing goes on.
-	agentsWaitingClass = "agents-waiting"
-	agentsIdleClass    = "agents-idle"
-)
-
 // agentsModule says how many sessions of the agents work, or wait for the user.
 type agentsModule struct {
 	ctx    ModuleContext
@@ -91,7 +84,19 @@ func (m *agentsModule) render() {
 	m.board = m.ctx.Agents.Board()
 	m.btn.SetLabel(jinja.RenderOr(m.ctx.Config.AgentsModule.Format, barview.AgentsVars(len(m.board.Waiting), len(m.board.Working))))
 	m.btn.SetDescription(agentsSummary(m.board))
+	m.btn.SetLook(agentsLook(m.board))
 	m.showChrome()
+}
+
+func agentsLook(b agents.Board) barview.Look {
+	switch {
+	case len(b.Waiting) > 0:
+		return barview.Waiting
+	case len(b.Working) > 0:
+		return barview.Plain
+	default:
+		return barview.Idle
+	}
 }
 
 // agentsSummary is what goes on in b, in words.
@@ -113,8 +118,6 @@ func (m *agentsModule) showChrome() {
 	if m.chrome == nil {
 		return
 	}
-	setClass(m.chrome, agentsWaitingClass, len(m.board.Waiting) > 0)
-	setClass(m.chrome, agentsIdleClass, len(m.board.Waiting)+len(m.board.Working) == 0)
 	m.chrome.SetVisible(m.board.Used)
 }
 

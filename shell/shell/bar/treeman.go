@@ -99,12 +99,12 @@ func (m *treemanModule) refresh() {
 // show puts the classes and visibility on the module root.
 func (m *treemanModule) show(v treemanButton) {
 	m.view = v
+	m.btn.SetLook(barview.Failed.When(v.activity.Failed))
 	if m.chrome == nil {
 		return
 	}
 	m.chrome.SetVisible(v.visible)
 	setClass(m.chrome, "tearing-down", v.activity.TearingDown)
-	setClass(m.chrome, "failed", v.activity.Failed)
 	setClass(m.chrome, "preparing", v.activity.Preparing)
 	setClass(m.chrome, "unknown", v.unknown)
 }
