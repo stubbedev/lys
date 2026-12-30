@@ -48,7 +48,7 @@ var plainChoices = choiceShape[string]{
 	key: func(v string) string { return v },
 	item: func(k *kit, o choice, _ string, _ func() error) listItem[string] {
 		c := &choiceItem{value: o.value}
-		c.root = rootBox{choiceRow(k, o), owned{c}}
+		c.root = rootBox{captionedChoice(k, o), owned{c}}
 		return c
 	},
 	picked:  func(value string) string { return value },

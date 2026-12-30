@@ -190,10 +190,13 @@ func (c *listEditor[E]) rebuild(values []E) {
 
 // fit shows the empty line while there is no row, hides the add button
 // once the list is full, and enables each row's arrows only toward a row
-// they can swap with.
+// they can swap with. An empty list that nothing can be added to is
+// disabled.
 func (c *listEditor[E]) fit() {
 	c.end.show(len(c.items))
-	c.end.add.SetVisible(c.spec.full == nil || !c.spec.full(c.values()))
+	takes := c.spec.full == nil || !c.spec.full(c.values())
+	c.end.add.SetVisible(takes)
+	c.root.SetEnabled(takes || len(c.items) > 0)
 	for i, a := range c.arrows {
 		a[0].SetEnabled(i > 0)
 		a[1].SetEnabled(i < len(c.arrows)-1)
@@ -221,7 +224,7 @@ func (c *listEditor[E]) appendRow(v E) {
 	item := c.spec.item(c.k, v, c.draft)
 	row := gapBox(widget.Row)
 	row.AddClass(c.spec.rowClass)
-	row.Append(item.widget(), true)
+	row.AppendAligned(item.widget(), true, widget.AlignCenter)
 	if c.spec.reorder {
 		up, down := c.k.moveButtons(func(by int) { c.move(item, by) })
 		c.arrows = append(c.arrows, [2]*widget.Button{up, down})

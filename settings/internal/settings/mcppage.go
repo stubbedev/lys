@@ -55,12 +55,9 @@ func mcpToolChoices() []choice {
 	t := locale.T()
 	out := []choice{{value: "*", label: t.Get("settings-mcp-every-tool")}}
 	for _, g := range toollist.Groups() {
-		out = append(out, choice{
-			value: g.Name + config.MCPNounSeparator + "*",
-			label: t.Get("settings-mcp-tools-of", i18n.Str("noun", g.Name)), group: g.Name,
-		})
+		out = append(out, choice{value: g.Name + config.MCPNounSeparator + "*", label: t.Get("settings-mcp-tools-of", i18n.Str("noun", g.Name))})
 		for _, tool := range g.Tools {
-			out = append(out, choice{value: tool, label: tool, group: g.Name})
+			out = append(out, choice{value: tool, label: tool})
 		}
 	}
 	return out

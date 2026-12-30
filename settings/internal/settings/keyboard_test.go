@@ -54,7 +54,7 @@ func tabReachesEveryControl(w *window) pageCheck {
 			}
 		}
 		for i, row := range w.page.rows {
-			if hidden[row.widget()] || !row.root.Visible() || !widget.IsEnabled(row.widget()) {
+			if hidden[row.widget()] || !row.root.Visible() || !widget.IsEnabled(row.ctl.widget()) {
 				continue
 			}
 			reached := false

@@ -82,3 +82,29 @@ func TestAppCategoriesArePickedFromTheMainOnesAndTheInstalledApps(t *testing.T) 
 		t.Errorf("stored %v", got)
 	}
 }
+
+func TestAnEmptyListWithNothingToAddIsDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		offered []choice
+		held    []any
+		enabled bool
+	}{
+		{"nothing to choose", nil, nil, false},
+		{"something to choose", []choice{{value: "a", label: "a"}}, nil, true},
+		{"all chosen", []choice{{value: "a", label: "a"}}, []any{"a"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := testKit(t, "")
+			if tc.held != nil {
+				if err := k.store.set(mcpDenyAccounts, tc.held); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := newChoiceListEditor(k, unorderedChoices.slot(k.store.place(mcpDenyAccounts)), func() []choice { return tc.offered }, unorderedChoices)
+			if got := widget.IsEnabled(c.widget()); got != tc.enabled {
+				t.Errorf("enabled is %t, want %t", got, tc.enabled)
+			}
+		})
+	}
+}
