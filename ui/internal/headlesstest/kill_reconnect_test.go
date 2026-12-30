@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/ui/clienttest"
 )
 
@@ -77,7 +78,7 @@ func TestHeadlessReconnectRebuildsWindows(t *testing.T) {
 	// Keyboard input reaches the rebuilt window on the new session: a
 	// fresh seat (the old one died with the compositor) taps p, the
 	// handler reads the new window's state through the live session.
-	code, _, err := KeyFor('p')
+	code, _, err := vinputtest.KeyFor('p')
 	if err != nil {
 		t.Fatal(err)
 	}

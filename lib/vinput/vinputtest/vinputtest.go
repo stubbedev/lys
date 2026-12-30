@@ -1,4 +1,6 @@
-package headlesstest
+// Package vinputtest is the seat of tests that drive programs on a private
+// headless compositor: a pointer and a keyboard that click, drag and type.
+package vinputtest
 
 import (
 	_ "embed"
@@ -27,10 +29,10 @@ const (
 	pressDelay  = 60 * time.Millisecond
 )
 
-// VirtualInput is a connected synthetic-seat client over a
+// Input is a connected synthetic-seat client over a
 // vinput.Device. One instance per test keeps focus, grab and keymap
 // state from bleeding between tests.
-type VirtualInput struct {
+type Input struct {
 	dev *vinput.Device
 }
 
@@ -42,7 +44,7 @@ type VirtualInput struct {
 // raw and modifiers are pushed explicitly through
 // zwp_virtual_keyboard_v1.modifiers - the client under test decodes
 // keycodes with its own US fallback either way.
-func Dial(display string) (*VirtualInput, error) {
+func Dial(display string) (*Input, error) {
 	return dial(display, true)
 }
 
@@ -50,37 +52,37 @@ func Dial(display string) (*VirtualInput, error) {
 // shape of a seat whose input devices are pointers only. Widgets that
 // open surfaces on hover (tooltips, popups) must survive and behave
 // there exactly as with a keyboard present.
-func DialPointerOnly(display string) (*VirtualInput, error) {
+func DialPointerOnly(display string) (*Input, error) {
 	return dial(display, false)
 }
 
-func dial(display string, keyboard bool) (*VirtualInput, error) {
+func dial(display string, keyboard bool) (*Input, error) {
 	dev, err := vinput.Dial(display, vinput.Options{Keyboard: keyboard, FallbackKeymap: []byte(usKeymap)})
 	if err != nil {
 		return nil, err
 	}
-	return &VirtualInput{dev: dev}, nil
+	return &Input{dev: dev}, nil
 }
 
 // DialKeymap connects with a keyboard that uploads keymap, the way wtype and
 // other virtual keyboards number keys their own way.
-func DialKeymap(display, keymap string) (*VirtualInput, error) {
+func DialKeymap(display, keymap string) (*Input, error) {
 	dev, err := vinput.Dial(display, vinput.Options{Keyboard: true, Keymap: []byte(keymap)})
 	if err != nil {
 		return nil, err
 	}
-	return &VirtualInput{dev: dev}, nil
+	return &Input{dev: dev}, nil
 }
 
-func (v *VirtualInput) roundtrip() error { return v.dev.Roundtrip() }
+func (v *Input) roundtrip() error { return v.dev.Roundtrip() }
 
-func (v *VirtualInput) settle() {
+func (v *Input) settle() {
 	_ = v.roundtrip()
 	time.Sleep(settleDelay)
 }
 
 // MoveTo moves the pointer to compositor coordinates (x, y).
-func (v *VirtualInput) MoveTo(x, y int) error {
+func (v *Input) MoveTo(x, y int) error {
 	w, h := v.dev.OutputSize()
 	if x < 0 || y < 0 || x > int(w) || y > int(h) {
 		return fmt.Errorf("move to (%d,%d): outside the %dx%d output", x, y, w, h)
@@ -93,7 +95,7 @@ func (v *VirtualInput) MoveTo(x, y int) error {
 }
 
 // press presses or releases button and waits for the compositor.
-func (v *VirtualInput) press(button uint32, pressed bool) error {
+func (v *Input) press(button uint32, pressed bool) error {
 	if err := v.dev.Button(button, pressed); err != nil {
 		return err
 	}
@@ -107,7 +109,7 @@ func (v *VirtualInput) press(button uint32, pressed bool) error {
 // spot the last attempt left the pointer on - and a compositor that
 // sends no enter for a surface appearing under a resting cursor then
 // leaves the press with no surface at all.
-func (v *VirtualInput) MoveOnto(x, y int) error {
+func (v *Input) MoveOnto(x, y int) error {
 	if err := v.MoveTo(x+1, y); err != nil {
 		return err
 	}
@@ -116,7 +118,7 @@ func (v *VirtualInput) MoveOnto(x, y int) error {
 
 // ClickAt presses and releases button at (x, y), arriving there with
 // motion (MoveOnto).
-func (v *VirtualInput) ClickAt(x, y int, button uint32) error {
+func (v *Input) ClickAt(x, y int, button uint32) error {
 	if err := v.MoveOnto(x, y); err != nil {
 		return err
 	}
@@ -135,7 +137,7 @@ func (v *VirtualInput) ClickAt(x, y int, button uint32) error {
 // (MoveOnto), then both press/release pairs back to back with a single
 // roundtrip, so the pair stays inside any double-click interval however
 // slow the compositor's roundtrips are.
-func (v *VirtualInput) DoubleClickAt(x, y int, button uint32) error {
+func (v *Input) DoubleClickAt(x, y int, button uint32) error {
 	if err := v.MoveOnto(x, y); err != nil {
 		return err
 	}
@@ -157,7 +159,7 @@ func (v *VirtualInput) DoubleClickAt(x, y int, button uint32) error {
 // DragTo presses at (x0, y0), moves in steps to (x1, y1), and
 // releases there: the gesture drag-driven widgets need (a plain click
 // neither moves a slider nor drags a scrollbar).
-func (v *VirtualInput) DragTo(x0, y0, x1, y1 int, steps int) error {
+func (v *Input) DragTo(x0, y0, x1, y1 int, steps int) error {
 	if err := v.MoveTo(x0, y0); err != nil {
 		return err
 	}
@@ -180,7 +182,7 @@ func (v *VirtualInput) DragTo(x0, y0, x1, y1 int, steps int) error {
 
 // ScrollAt sends a wheel tick at (x, y); dy is in wayland axis units,
 // positive down.
-func (v *VirtualInput) ScrollAt(x, y int, dy float64) error {
+func (v *Input) ScrollAt(x, y int, dy float64) error {
 	if err := v.MoveTo(x, y); err != nil {
 		return err
 	}
@@ -193,7 +195,7 @@ func (v *VirtualInput) ScrollAt(x, y int, dy float64) error {
 
 // FingerScrollAt scrolls by dy at (x, y) as a touchpad does: finger
 // frames carrying dy, then the frame that lifts the fingers.
-func (v *VirtualInput) FingerScrollAt(x, y int, dy float64) error {
+func (v *Input) FingerScrollAt(x, y int, dy float64) error {
 	if err := v.MoveTo(x, y); err != nil {
 		return err
 	}
@@ -208,7 +210,7 @@ func (v *VirtualInput) FingerScrollAt(x, y int, dy float64) error {
 }
 
 // Tap presses and releases one key.
-func (v *VirtualInput) Tap(code uint32) error {
+func (v *Input) Tap(code uint32) error {
 	// Press and release go out together and settle with one roundtrip:
 	// a roundtrip between them measures the compositor's speed, and on
 	// a slow one (the software-rendered Hyprland VM, ~0.5-2s) that hold
@@ -227,7 +229,7 @@ func (v *VirtualInput) Tap(code uint32) error {
 // TypeText types s: lowercase letters, digits and spaces. Anything
 // else is a harness bug (a test asking for a key the table does not
 // know), so it errors instead of guessing.
-func (v *VirtualInput) TypeText(s string) error {
+func (v *Input) TypeText(s string) error {
 	for _, r := range s {
 		code, shift, err := KeyFor(r)
 		if err != nil {
@@ -253,7 +255,7 @@ func (v *VirtualInput) TypeText(s string) error {
 // mods pushes an explicit modifier state: on a seat without a keymap
 // the compositor cannot derive modifiers from key presses, so the
 // virtual keyboard protocol lets us declare them.
-func (v *VirtualInput) mods(depressed xkb.ModMask) error {
+func (v *Input) mods(depressed xkb.ModMask) error {
 	if err := v.dev.Modifiers(uint32(depressed), 0, 0, 0); err != nil {
 		return err
 	}
@@ -262,8 +264,16 @@ func (v *VirtualInput) mods(depressed xkb.ModMask) error {
 
 // Combo holds the ctrl modifier, taps key, releases it: ctrl+c and
 // friends.
-func (v *VirtualInput) Combo(code uint32) error {
-	if err := v.mods(xkb.ModControl); err != nil {
+func (v *Input) Combo(code uint32) error { return v.held(xkb.ModControl, code) }
+
+// Shift is Combo with shift in the place of ctrl.
+func (v *Input) Shift(code uint32) error { return v.held(xkb.ModShift, code) }
+
+// ComboShift is Combo with shift held too.
+func (v *Input) ComboShift(code uint32) error { return v.held(xkb.ModControl|xkb.ModShift, code) }
+
+func (v *Input) held(depressed xkb.ModMask, code uint32) error {
+	if err := v.mods(depressed); err != nil {
 		return err
 	}
 	if err := v.Tap(code); err != nil {
@@ -277,4 +287,4 @@ func (v *VirtualInput) Combo(code uint32) error {
 }
 
 // Close destroys the virtual devices and disconnects.
-func (v *VirtualInput) Close() { v.dev.Close() }
+func (v *Input) Close() { v.dev.Close() }

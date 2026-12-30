@@ -9,10 +9,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/internal/headlesstest"
 	"github.com/stubbedev/lys/ui/internal/headlesstest/inproc"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -127,7 +127,7 @@ func TestHeadlessPopoverResizesFromItsFreeCorner(t *testing.T) {
 		}
 		return nil
 	})
-	in, err := headlesstest.Dial(os.Getenv(wldisplay.Env))
+	in, err := vinputtest.Dial(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}

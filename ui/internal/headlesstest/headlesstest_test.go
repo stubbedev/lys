@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/ui/democlient"
 )
 
@@ -226,7 +227,7 @@ func TestComponentDirFindsTheUIDirectory(t *testing.T) {
 func TestKeyForCoversEverythingTheSuiteTypes(t *testing.T) {
 	typed := "abc" + "hi" + " " // TypeText inputs across the suite
 	for _, r := range typed {
-		code, shift, err := KeyFor(r)
+		code, shift, err := vinputtest.KeyFor(r)
 		if err != nil {
 			t.Errorf("KeyFor(%q): %v", r, err)
 		}
@@ -237,7 +238,7 @@ func TestKeyForCoversEverythingTheSuiteTypes(t *testing.T) {
 			t.Errorf("KeyFor(%q) = 0", r)
 		}
 	}
-	if _, _, err := KeyFor('~'); err == nil {
+	if _, _, err := vinputtest.KeyFor('~'); err == nil {
 		t.Error("unknown rune did not error")
 	}
 }

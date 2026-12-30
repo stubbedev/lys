@@ -1,4 +1,4 @@
-package headlesstest
+package vinputtest
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 
 // KeyFor maps a rune to the evdev key code that produces it under the
 // US layout the test keymap carries, plus whether shift must be held.
-// The table covers exactly what the suite types; an unmapped rune is a
+// The table covers exactly what the tests type; an unmapped rune is a
 // harness bug and errors instead of silently typing the wrong key.
 func KeyFor(r rune) (code uint32, shift bool, err error) {
 	if c, ok := runeKeys[r]; ok {
@@ -17,10 +17,10 @@ func KeyFor(r rune) (code uint32, shift bool, err error) {
 	if c, ok := shiftedKeys[r]; ok {
 		return c, true, nil
 	}
-	return 0, false, fmt.Errorf("headlesstest: no key code for %q; extend the table in keymap.go", r)
+	return 0, false, fmt.Errorf("vinputtest: no key code for %q; extend the table in keymap.go", r)
 }
 
-// runeKeys holds the unshifted keys the suite uses.
+// runeKeys holds the unshifted keys the tests use.
 var runeKeys = map[rune]uint32{
 	' ':  evdev.KeySpace,
 	'1':  evdev.Key1,
@@ -71,7 +71,7 @@ var runeKeys = map[rune]uint32{
 	'/':  evdev.KeySlash,
 }
 
-// shiftedKeys holds the shifted keys the suite uses.
+// shiftedKeys holds the shifted keys the tests use.
 var shiftedKeys = map[rune]uint32{
 	'!': evdev.Key1,
 	'@': evdev.Key2,

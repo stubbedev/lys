@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/ui/clienttest"
 	"github.com/stubbedev/lys/ui/democlient"
 )
@@ -14,7 +15,7 @@ import (
 // startDropdownBesideWindow runs lys-ui-popover beside a focused
 // showcase window: its input, its traces, and the centre of the button
 // opening the dropdown.
-func startDropdownBesideWindow(t *testing.T) (window *LogWatcher, in *VirtualInput, drop *LogWatcher, x, y int) {
+func startDropdownBesideWindow(t *testing.T) (window *LogWatcher, in *vinputtest.Input, drop *LogWatcher, x, y int) {
 	t.Helper()
 	requireEnv(t)
 	_, window, _ = startShowcase(t)

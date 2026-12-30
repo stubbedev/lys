@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/internal/headlesstest"
 	"github.com/stubbedev/lys/ui/internal/headlesstest/inproc"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -72,7 +72,7 @@ func TestHeadlessBarWalksItsControlsByKeyboard(t *testing.T) {
 		}
 		return nil
 	})
-	kb, err := headlesstest.Dial("")
+	kb, err := vinputtest.Dial("")
 	if err != nil {
 		t.Fatal(err)
 	}

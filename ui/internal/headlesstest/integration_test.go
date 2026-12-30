@@ -9,9 +9,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/vinput/vinputtest"
 	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wltest"
-	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/clienttest"
 	"github.com/stubbedev/lys/ui/democlient"
 )
@@ -139,9 +139,9 @@ func parseCenter(msg string) (string, [2]int, error) {
 }
 
 // newInput connects a synthetic seat to the test compositor.
-func newInput(t *testing.T) *VirtualInput {
+func newInput(t *testing.T) *vinputtest.Input {
 	t.Helper()
-	v, err := Dial(os.Getenv(wldisplay.Env))
+	v, err := vinputtest.Dial(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,9 +150,9 @@ func newInput(t *testing.T) *VirtualInput {
 }
 
 // newPointerOnlyInput connects a synthetic seat with no keyboard.
-func newPointerOnlyInput(t *testing.T) *VirtualInput {
+func newPointerOnlyInput(t *testing.T) *vinputtest.Input {
 	t.Helper()
-	v, err := DialPointerOnly(os.Getenv(wldisplay.Env))
+	v, err := vinputtest.DialPointerOnly(os.Getenv(wldisplay.Env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func newPointerOnlyInput(t *testing.T) *VirtualInput {
 // regression. A few short attempts beat one long wait - the same trade
 // tapUntil makes for keys. A lost press leaves no trace, so a retry is
 // honest: the effect shows up exactly once, on the attempt that lands.
-func clickUntil(w *LogWatcher, in *VirtualInput, category string, x, y int, button uint32, want string) error {
+func clickUntil(w *LogWatcher, in *vinputtest.Input, category string, x, y int, button uint32, want string) error {
 	for range 3 {
 		mark := w.Mark()
 		if err := in.ClickAt(x, y, button); err != nil {
@@ -255,7 +255,7 @@ func waitKeyboard(t *testing.T, w *LogWatcher) {
 // traced since mark: w.Mark() for what the hover itself must cause, 0
 // for state the client may have reached before, the window mapping
 // under a pointer already resting on the spot.
-func hoverUntil(w *LogWatcher, in *VirtualInput, mark int, category string, x, y int, want string) error {
+func hoverUntil(w *LogWatcher, in *vinputtest.Input, mark int, category string, x, y int, want string) error {
 	for range 3 {
 		if err := in.MoveOnto(x, y); err != nil {
 			return fmt.Errorf("move: %w", err)
@@ -741,11 +741,11 @@ func TestHeadlessWindowStates(t *testing.T) {
 	requireEnv(t)
 	c, w := startStatesClient(t)
 	exited := c.Exited()
-	var in *VirtualInput
+	var in *vinputtest.Input
 	tap := func(rs ...rune) {
 		t.Helper()
 		for _, r := range rs {
-			code, _, err := KeyFor(r)
+			code, _, err := vinputtest.KeyFor(r)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -918,14 +918,8 @@ func TestHeadlessListMultiSelect(t *testing.T) {
 	}
 
 	// shift+Down extends the anchor range.
-	if err := in.mods(xkb.ModShift); err != nil {
-		t.Fatalf("shift: %v", err)
-	}
-	if err := in.Tap(evdev.KeyDown); err != nil {
+	if err := in.Shift(evdev.KeyDown); err != nil {
 		t.Fatalf("shift+down: %v", err)
-	}
-	if err := in.mods(0); err != nil {
-		t.Fatalf("shift release: %v", err)
 	}
 	if _, err := w.Wait("demo", "selection [2,3]", traceTimeout); err != nil {
 		t.Errorf("shift+down never extended the anchor range: %v", err)
@@ -1233,7 +1227,7 @@ func TestHeadlessNestedMenuPopover(t *testing.T) {
 // The wheel rests over the left column, where nothing consumes the
 // axis before the root scroll. A lost tick is retried; each tick is one
 // wheel step, so the offset moves in small increments both ways.
-func revealShowcase(t *testing.T, w *LogWatcher, in *VirtualInput, centers map[string][2]int, names ...string) int {
+func revealShowcase(t *testing.T, w *LogWatcher, in *vinputtest.Input, centers map[string][2]int, names ...string) int {
 	t.Helper()
 	deep, shallow := 0, 1<<30
 	for _, name := range names {
@@ -1357,7 +1351,7 @@ func TestHeadlessSixthPassListBoxAndFixed(t *testing.T) {
 // typedSelect clicks the typed list until a selection trace lands and
 // returns the index the selected item's name carries, so a test can
 // tell recycled rows apart by what they were rebound to.
-func typedSelect(t *testing.T, w *LogWatcher, in *VirtualInput, x, y int) int {
+func typedSelect(t *testing.T, w *LogWatcher, in *vinputtest.Input, x, y int) int {
 	t.Helper()
 	for attempt := range 3 {
 		mark := w.Mark()
@@ -1690,7 +1684,7 @@ xkb_symbols "(unnamed)" {
 func TestHeadlessVirtualKeyboardKeymapWithIncludes(t *testing.T) {
 	requireEnv(t)
 	c, w, _ := startShowcase(t)
-	in, err := DialKeymap(os.Getenv(wldisplay.Env), wtypeStyleKeymap)
+	in, err := vinputtest.DialKeymap(os.Getenv(wldisplay.Env), wtypeStyleKeymap)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
