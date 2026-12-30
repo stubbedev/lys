@@ -27,3 +27,7 @@ var Desktop = i18n.Lazy(Assets())
 
 // T formats a shell message.
 func T(id string, args ...i18n.Arg) string { return Desktop().Get(id, args...) }
+
+// InsteadOf says that words were searched for, where nothing has what was
+// typed.
+func InsteadOf(words string) string { return T("search-instead", i18n.Str("terms", words)) }
