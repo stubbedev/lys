@@ -37,7 +37,7 @@ lysctl notification list
 lysctl notification clear
 ```
 
-Popups from one app stack up; hover the stack to fan it out. The buttons on a popup are the app's own.
+Popups from one app stack up; hover the stack to fan it out. The buttons on a popup are the app's own; one with an arrow opens its choices.
 
 <Shot name="notification-buttons" alt="A notification with the buttons Restart and Later" />
 

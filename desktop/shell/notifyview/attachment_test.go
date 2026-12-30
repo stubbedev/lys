@@ -47,7 +47,7 @@ func TestALookButtonLooksAtTheAttachment(t *testing.T) {
 		var looked []string
 		opened := 0
 		h := Handlers{
-			Close: func() {}, Action: func(int) {}, Reply: func(string) {}, ReplyFocus: func(bool) {}, Link: func(string) {},
+			Close: func() {}, Buttons: Buttons{}, Reply: func(string) {}, ReplyFocus: func(bool) {}, Link: func(string) {},
 			Icons: widgets.NewFileIcons(func(func()) {}),
 			Open:  func() { opened++ },
 		}

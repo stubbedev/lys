@@ -96,6 +96,8 @@ func TestBodyMarkup(t *testing.T) {
 		"NixOS Package & Module":        "NixOS Package &amp; Module",
 		"<b>unclosed":                   "&lt;b&gt;unclosed",
 		"plain":                         "plain",
+		"<b>one</b>\ntwo":               "<b>one</b>\u2028two",
+		"a & b\nc":                      "a &amp; b\u2028c",
 		"":                              "",
 	} {
 		if got := BodyMarkup(in); got != want {

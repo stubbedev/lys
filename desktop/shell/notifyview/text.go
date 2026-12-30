@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // AppLabel is the name a notification goes by on screen. notify-send and
@@ -26,8 +27,9 @@ const notifySendName = "notify-send"
 
 // BodyMarkup is the sanitized body: markup
 // lys-ui's parser accepts passes through with its tags intact, anything
-// else escapes to the literal characters.
+// else escapes to the literal characters. A newline breaks the line.
 func BodyMarkup(body string) string {
+	body = strings.ReplaceAll(body, "\n", string(richtext.LineBreak))
 	if _, ok := widget.ParseMarkup(body); ok {
 		return body
 	}

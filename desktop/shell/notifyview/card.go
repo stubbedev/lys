@@ -8,7 +8,7 @@
 package notifyview
 
 import (
-	"slices"
+	"reflect"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -26,6 +26,8 @@ import (
 )
 
 const (
+	cardClass = "notification-popup"
+
 	cardMaxWidthChars = 40
 	// BodyLines clamps a resting card's body; a full card shows all of
 	// it.
@@ -37,13 +39,6 @@ const (
 
 // Width is a card's width at the styling scale.
 func Width(scale float64) int { return int(cardWidthPx * scale) }
-
-// Action is a button a card draws: its label, and the purpose that
-// styles it (PurposeClass).
-type Action struct {
-	Label   string
-	Purpose string
-}
 
 // Reply is a card's inline-reply field; an empty placeholder shows the
 // card's own.
@@ -81,8 +76,8 @@ type Env struct {
 type Handlers struct {
 	// Close is the close button.
 	Close func()
-	// Action is the press of Content.Actions[i].
-	Action func(i int)
+	// Buttons are what the buttons of Content.Actions do.
+	Buttons Buttons
 	// Open is a click anywhere the card's buttons do not take; nil
 	// leaves the card unclickable.
 	Open func()
@@ -198,7 +193,7 @@ func NewCard(env Env, c Content, h Handlers) *Card {
 		k.Reply = k.replyEntry(*c.Reply)
 		k.content.Append(k.Reply, false)
 	}
-	k.Actions = k.actionRows(c.Actions)
+	k.Actions = ActionRows(widget.TextFace{Font: font, Px: k.px}, c.Actions, h.Buttons, cardClass)
 	k.content.Append(k.Actions, false)
 	k.syncContentVisible()
 	k.Root.Append(k.content, false)
@@ -221,7 +216,7 @@ func Preview(env Env, c Content, icons *widgets.FileIcons) *widget.Box {
 	none := func() {}
 	k := NewCard(env, c, Handlers{
 		Close:      none,
-		Action:     func(int) {},
+		Buttons:    Buttons{Press: func(string) {}, Choosing: func(bool) {}},
 		Reply:      func(string) {},
 		ReplyFocus: func(bool) {},
 		Link:       func(string) {},
@@ -262,8 +257,8 @@ func (k *Card) Update(c Content) {
 		k.Root.RemoveClass(UrgencyClass(old.Urgency))
 		k.Root.AddClass(UrgencyClass(c.Urgency))
 	}
-	if !slices.Equal(old.Actions, c.Actions) {
-		rows := k.actionRows(c.Actions)
+	if !reflect.DeepEqual(old.Actions, c.Actions) {
+		rows := ActionRows(widget.TextFace{Font: k.font, Px: k.px}, c.Actions, k.handlers.Buttons, cardClass)
 		k.content.Remove(k.Actions)
 		k.content.Append(rows, false)
 		k.Actions = rows
@@ -282,33 +277,6 @@ func setProgress(bar *widget.ProgressBar, p notifymodel.Progress) {
 
 func (k *Card) syncContentVisible() {
 	k.content.SetVisible(k.Summary.Visible() || k.Body.Visible() || k.Progress.Visible() || k.Reply != nil || len(k.Actions.Children()) > 0)
-}
-
-// actionRows lays out the actions as lys-ui's small outline buttons,
-// ActionsPerRow to a row, each row homogeneous so its buttons split its
-// width evenly.
-func (k *Card) actionRows(actions []Action) *widget.Box {
-	gap := widget.Current().Spacing / 2
-	box := widget.NewBox(widget.Column, gap, 0)
-	box.AddClass("notification-popup-actions")
-	for start := 0; start < len(actions); start += ActionsPerRow {
-		row := widget.NewBox(widget.Row, gap, 0)
-		row.AddClass("notification-popup-action-row")
-		row.SetHomogeneous(true)
-		for i := start; i < min(start+ActionsPerRow, len(actions)); i++ {
-			label := widget.NewLabel(widget.TextFace{Font: k.font, Px: k.px}, actions[i].Label, 0)
-			label.SetAlignment(render.AlignCenter)
-			b := widget.NewButton(label, 0, 0)
-			b.AddClass("notification-popup-action-btn", css.Outline, css.Small)
-			if class := PurposeClass(actions[i].Purpose); class != "" {
-				b.AddClass(class)
-			}
-			b.OnClick = func() { k.handlers.Action(i) }
-			row.Append(b, true)
-		}
-		box.Append(row, false)
-	}
-	return box
 }
 
 // replyEntry is the inline-reply field: Enter sends a non-empty reply,

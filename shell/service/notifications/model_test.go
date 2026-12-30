@@ -24,7 +24,7 @@ func TestParseActions(t *testing.T) {
 	}
 	got := ParseActions([]string{"reply", "Reply", "delete", "Delete", "odd"})
 	want := []Action{{ID: "reply", Label: "Reply"}, {ID: "delete", Label: "Delete"}, {ID: "odd", Label: "odd"}}
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("= %v, want %v", got, want)
 	}
 }
@@ -96,6 +96,32 @@ func TestAMistypedHintIsReportedAndTheNotificationShown(t *testing.T) {
 	}
 	if got := logged.String(); strings.Contains(got, "desktop-entry") {
 		t.Errorf("a well-typed hint was reported: %q", got)
+	}
+}
+
+func TestTheLooksOfButtonsAreTheirs(t *testing.T) {
+	logged := logtest.Capture(t)
+	s := newTestService(t)
+	choices := []fdnotify.Action{{Key: "snooze-5", Label: "In 5 minutes"}}
+	s.Receive(Request{AppName: "calendar", Summary: "Lunch", Actions: []string{"snooze", "Snooze", "done", "Done", "plain", "Plain"}, Hints: map[string]dbus.Variant{
+		fdnotify.ActionLooksHint: dbus.MakeVariant(map[string]fdnotify.ActionLook{"snooze": {Icon: "clock-symbolic", Choices: choices}, "done": {Icon: "/tmp/check.png"}}),
+	}})
+	n := s.Popups()[0]
+	want := []Action{
+		{ID: "snooze", Label: "Snooze", Icon: "clock-symbolic", Choices: choices},
+		{ID: "done", Label: "Done"},
+		{ID: "plain", Label: "Plain"},
+	}
+	if !reflect.DeepEqual(n.Actions, want) {
+		t.Errorf("the buttons are %+v, want %+v", n.Actions, want)
+	}
+	if !strings.Contains(logged.String(), "/tmp/check.png") {
+		t.Errorf("the log %q does not name the icon that is a file", logged.String())
+	}
+	for id, offered := range map[string]bool{"snooze": true, "snooze-5": true, "snooze-10": false} {
+		if n.offers(id) != offered {
+			t.Errorf("offers %q: %t, want %t", id, !offered, offered)
+		}
 	}
 }
 

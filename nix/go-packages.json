@@ -1914,12 +1914,18 @@
       "calendar/service",
       "calendar/source",
       "desktop/i18n",
+      "desktop/resources/symbolic",
+      "desktop/service/notifications/notifymodel",
       "lib/desktopnotify",
-      "lib/fdnotify"
+      "lib/fdnotify",
+      "lib/ical"
     ],
     "external": [
+      "cmp",
       "context",
+      "errors",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "time"
@@ -1929,7 +1935,6 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "errors",
       "fmt",
       "testing",
       "testing/synctest"
@@ -8437,12 +8442,14 @@
       "lib/xcursor",
       "ui/app",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "fmt",
       "log",
       "path/filepath",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -8454,7 +8461,8 @@
       "desktop/shell/treetest",
       "lib/evdev",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "ui/menutest"
     ],
     "testExternal": [
       "testing"
@@ -10472,6 +10480,7 @@
     ],
     "testExternal": [
       "errors",
+      "reflect",
       "slices",
       "testing"
     ]
@@ -24502,6 +24511,7 @@
       "lib/dbusx",
       "lib/fdnotify",
       "lib/fileuri",
+      "lib/icons/iconname",
       "lib/intconv",
       "lib/sqlitedb",
       "lib/third_party/godbus",
@@ -26395,10 +26405,13 @@
       "time"
     ],
     "testImports": [
+      "calendar/calendarapi",
       "desktop/fakeclock",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "lib/evdev",
       "lib/fdnotify",
       "lib/intconv",

@@ -7,11 +7,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -102,9 +104,9 @@ func TestAPreviewsAgeEndsWhereItsBodyDoes(t *testing.T) {
 }
 
 func TestACardShowsAnUpdateInPlace(t *testing.T) {
-	var pressed []int
+	var pressed []string
 	k := NewCard(Env{Config: config.Defaults(), Font: treetest.Font(t), Now: cardNow}, sampleContent(), Handlers{
-		Close: func() {}, Action: func(i int) { pressed = append(pressed, i) }, Icons: widgets.NewFileIcons(func(fn func()) { fn() }),
+		Close: func() {}, Buttons: Buttons{Press: func(id string) { pressed = append(pressed, id) }}, Icons: widgets.NewFileIcons(func(fn func()) { fn() }),
 	})
 	if k.Actions.Visible() || len(k.Actions.Children()) != 0 || k.Progress.Visible() {
 		t.Fatal("a card without actions or progress shows them")
@@ -113,7 +115,7 @@ func TestACardShowsAnUpdateInPlace(t *testing.T) {
 	next.Summary = "Bye"
 	next.Urgency = fdnotify.UrgencyCritical
 	next.Progress = notifymodel.NewProgress(40)
-	next.Actions = []Action{{Label: "Open"}, {Label: "Archive"}}
+	next.Actions = []Action{{ID: "open", Label: "Open"}, {ID: "archive", Label: "Archive"}}
 	k.Update(next)
 	if k.Summary.Text() != "Bye" || !k.Root.HasClass("critical") || k.Root.HasClass("normal") {
 		t.Errorf("the update reads %q with classes %v", k.Summary.Text(), k.Root.Classes())
@@ -126,7 +128,33 @@ func TestACardShowsAnUpdateInPlace(t *testing.T) {
 		t.Fatalf("the update shows %d action buttons, want 2", len(buttons))
 	}
 	buttons[1].OnClick()
-	if !slices.Equal(pressed, []int{1}) {
+	if !slices.Equal(pressed, []string{"archive"}) {
 		t.Errorf("pressing the second button acted on %v", pressed)
+	}
+}
+
+func TestAButtonWithChoicesOpensThem(t *testing.T) {
+	var heard []string
+	b := ActionButton(widget.TextFace{Font: treetest.Font(t), Px: 13}, Action{
+		ID: "snooze", Label: "Snooze",
+		Icon: symbolic.Timer, Choices: []fdnotify.Action{{Key: "snooze-5", Label: "In 5 minutes"}, {Key: "snooze-60", Label: "In 1 hour"}},
+	}, Buttons{
+		Press: func(id string) { heard = append(heard, id) },
+		Choosing: func(on bool) {
+			if on {
+				heard = append(heard, "opened")
+			}
+		},
+	})
+	items := menutest.Opened(t, b, func() { b.OnClick() })
+	if got := menutest.Labels(items); !slices.Equal(got, []string{"In 5 minutes", "In 1 hour"}) {
+		t.Fatalf("the choices are %q", got)
+	}
+	menutest.Choose(t, items, "In 1 hour")
+	if !slices.Equal(heard, []string{"opened", "snooze-60"}) {
+		t.Errorf("heard %q", heard)
+	}
+	if name := widget.Describe(b).Name; name != "Snooze" {
+		t.Errorf("the button is named %q", name)
 	}
 }

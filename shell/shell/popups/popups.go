@@ -86,6 +86,9 @@ type Popups struct {
 	// since it last moved: what the scroll brought under the pointer
 	// takes its hover at its next motion, not before.
 	hoverHeld bool
+	// choosing is whether a menu of a button's choices is open, and
+	// leftChoosing that the pointer left the surface meanwhile.
+	choosing, leftChoosing bool
 	// cards are the live popups by id; stacks are every stack on
 	// screen top to bottom, those whose cards are all still playing
 	// their exit included.
@@ -447,7 +450,7 @@ func pileChildren(p *widget.Pile) notifyui.Children {
 // enters another stack. While the list scrolled under a resting
 // pointer neither counts (hoverHeld).
 func (p *Popups) hoverStack(st *stack, on bool) {
-	if !on || st.hovered || p.hoverHeld {
+	if !on || st.hovered || p.hoverHeld || p.choosing {
 		return
 	}
 	for _, other := range p.stacks {
@@ -466,6 +469,25 @@ func (p *Popups) leaveSurface() {
 		if st.hovered {
 			p.setHovered(st, false)
 		}
+	}
+}
+
+// choose has the stacks stay as they are, and the countdown of the popup id
+// stand still, while a menu of its choices is open, which the pointer leaves the
+// surface for.
+func (p *Popups) choose(id uint32, on bool) {
+	left := p.leftChoosing
+	p.choosing, p.leftChoosing = on, false
+	if on {
+		p.svc.InhibitPopup(id)
+		return
+	}
+	if !p.cfg.Notification.PopupHoverPause {
+		p.svc.ReleasePopup(id)
+	}
+	p.hoverHeld = !left
+	if left {
+		p.leaveSurface()
 	}
 }
 
@@ -564,9 +586,9 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 		DismissLabel: shelllocale.T("notification-popup-close"),
 	}
 	h := notifyview.Handlers{
-		Close:  cmd.Dismiss,
-		Action: func(i int) { cmd.Action(notifyui.VisibleActions(c.shown)[i].ID) },
-		Reply:  func(text string) { p.change(func() { p.svc.Reply(id, text) }) },
+		Close:   cmd.Dismiss,
+		Buttons: notifyview.Buttons{Press: cmd.Action, Choosing: func(on bool) { p.choose(id, on) }},
+		Reply:   func(text string) { p.change(func() { p.svc.Reply(id, text) }) },
 		ReplyFocus: func(focused bool) {
 			if focused {
 				p.svc.InhibitPopup(id)
@@ -599,11 +621,6 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 // content is what n's card shows: its icon by icon-source, and its
 // buttons and reply field from its actions.
 func (p *Popups) content(n *notifications.Notification) notifyview.Content {
-	actions := notifyui.VisibleActions(n)
-	buttons := make([]notifyview.Action, len(actions))
-	for i, a := range actions {
-		buttons[i] = notifyview.Action{Label: a.Label, Purpose: a.Purpose}
-	}
 	var reply *notifyview.Reply
 	if n.OffersReply() {
 		reply = &notifyview.Reply{Placeholder: n.ReplyPlaceholder}
@@ -617,7 +634,7 @@ func (p *Popups) content(n *notifications.Notification) notifyview.Content {
 		Summary:    n.Summary,
 		Body:       n.Body,
 		Progress:   n.Progress,
-		Actions:    buttons,
+		Actions:    notifyui.VisibleActions(n),
 		Reply:      reply,
 		Attachment: notifyview.Attachment(icon, n.ImagePath),
 	}
@@ -842,7 +859,10 @@ func (p *Popups) newHost() (host, list *widget.Box) {
 	}
 	host.Append(p.scroll, false)
 	host.SetOnHoverWithin(func(on bool) {
-		if !on {
+		switch {
+		case p.choosing:
+			p.leftChoosing = !on
+		case !on:
 			p.leaveSurface()
 		}
 	})

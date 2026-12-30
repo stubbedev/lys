@@ -78,11 +78,11 @@ func mappedIcon(appName string) notifyview.Icon {
 // VisibleActions are the actions a card draws as buttons: all but the
 // default one, which the card itself invokes on a click, and the inline
 // reply, which it draws as a reply field.
-func VisibleActions(n *notifications.Notification) []notifications.Action {
-	var out []notifications.Action
+func VisibleActions(n *notifications.Notification) []notifyview.Action {
+	var out []notifyview.Action
 	for _, a := range n.Actions {
 		if a.ID != notifymodel.DefaultActionID && a.ID != notifymodel.InlineReplyActionID {
-			out = append(out, a)
+			out = append(out, notifyview.Action(a))
 		}
 	}
 	return out
@@ -107,8 +107,11 @@ func Menu(n *notifications.Notification, c Commands) []widget.MenuItem {
 	opens := n.OffersDefault()
 	items := []widget.MenuItem{{Label: shelllocale.T("notification-open"), OnClick: c.Open, Disabled: !opens}}
 	for _, a := range VisibleActions(n) {
-		id := a.ID
-		items = append(items, widget.MenuItem{Label: a.Label, OnClick: func() { c.Action(id) }})
+		item := widget.MenuItem{Label: a.Label, Items: notifyview.ChoiceItems(a, c.Action)}
+		if len(item.Items) == 0 {
+			item.OnClick = func() { c.Action(a.ID) }
+		}
+		items = append(items, item)
 	}
 	return append(items,
 		widget.MenuItem{Label: shelllocale.T("notification-look"), OnClick: c.Look, Disabled: c.Look == nil},

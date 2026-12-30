@@ -145,7 +145,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 		t.Error("the default action did not mark the row")
 	}
 	actions := findByClass(item, "notification-dropdown-item-actions").(*widget.Box)
-	if rows := actions.Children(); len(rows) != 1 || len(rows[0].(*widget.Grid).Children()) != 1 {
+	if rows := actions.Children(); len(rows) != 1 || len(rows[0].(*widget.Box).Children()) != 1 {
 		t.Errorf("action rows = %v, want one row with Reply", rows)
 	}
 	pop := &fakePopover{}
@@ -377,9 +377,8 @@ func TestNotificationItemCursor(t *testing.T) {
 	if widget.CursorNameOf(plain.main) != "" {
 		t.Error("an item without a default action asks for the pointer")
 	}
-	row := treetest.First[*widget.Grid](t, chat)
-	if !row.ColumnHomogeneous() || len(row.Children()) != 1 {
-		t.Errorf("the action row = homogeneous %v, %d buttons; want Reply alone", row.ColumnHomogeneous(), len(row.Children()))
+	if rows := treetest.WithClass(chat, "notification-dropdown-item-action-row"); len(rows) != 1 || len(rows[0].(*widget.Box).Children()) != 1 {
+		t.Errorf("%d rows of actions; want Reply alone", len(rows))
 	}
 }
 

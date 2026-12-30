@@ -653,26 +653,7 @@ func (it *notifItem) actionRows() widget.Widget {
 		return nil
 	}
 	v := it.view
-	gap := widget.Current().Spacing / 2
-	box := widget.NewBox(widget.Column, gap, 0)
-	box.AddClass("notification-dropdown-item-actions")
-	for chunk := range slices.Chunk(visible, notifyview.ActionsPerRow) {
-		// The homogeneous row: a column-homogeneous grid gives every
-		// button the widest button's width, gtk Box homogeneous's
-		// equal shares.
-		row := widget.NewGrid(gap, 0)
-		row.SetColumnHomogeneous(true)
-		row.AddClass("notification-dropdown-item-action-row")
-		for i, a := range chunk {
-			label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, a.Label, 0)
-			label.SetAlignment(render.AlignCenter)
-			key := a.ID
-			btn := dropdownButton(label, func() { it.invoke(key) }, "notification-dropdown-item-action-btn", css.Outline, css.Small)
-			row.Attach(btn, i, 0, 1, 1)
-		}
-		box.Append(row, false)
-	}
-	return box
+	return notifyview.ActionRows(widget.TextFace{Font: v.font, Px: v.px}, visible, notifyview.Buttons{Press: it.invoke, Choosing: func(bool) {}}, "notification-dropdown-item")
 }
 
 // invoke runs an action with a token from the press and dismisses the

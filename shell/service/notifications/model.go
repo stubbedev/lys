@@ -7,17 +7,19 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vardict"
 )
 
 // Action is one notification action: the id ActionInvoked reports, its
-// label, and what the button does when the
-// sender said (ActionPurposesHint), which styles it.
+// label, what the button does when the sender said (ActionPurposesHint),
+// which styles it, and how it looks (fdnotify.ActionLooksHint).
 type Action struct {
 	ID      string
 	Label   string
 	Purpose string
+	fdnotify.ActionLook
 }
 
 // ActionPurposesHint is lys-shell's a{ss} hint from action id to the
@@ -50,6 +52,7 @@ type hints struct {
 	stackTag         string
 	replyPlaceholder string
 	purposes         map[string]string
+	looks            map[string]fdnotify.ActionLook
 	ref              string
 	category         string
 	soundFile        string
@@ -76,6 +79,7 @@ func decodeHints(raw *vardict.Dict, cache func(ImageData) (string, bool)) hints 
 		soundName:        vardict.Value[string](raw, "sound-name"),
 		suppressSound:    vardict.Value[bool](raw, "suppress-sound"),
 		purposes:         vardict.Value[map[string]string](raw, ActionPurposesHint),
+		looks:            looksHint(raw),
 		ref:              vardict.Value[string](raw, fdnotify.RefHint),
 		category:         vardict.Value[string](raw, fdnotify.CategoryHint),
 	}
@@ -100,6 +104,19 @@ func decodeHints(raw *vardict.Dict, cache func(ImageData) (string, bool)) hints 
 		break
 	}
 	return h
+}
+
+// looksHint is how the buttons look, without the icons that are not symbolic.
+func looksHint(raw *vardict.Dict) map[string]fdnotify.ActionLook {
+	looks := vardict.Value[map[string]fdnotify.ActionLook](raw, fdnotify.ActionLooksHint)
+	for id, look := range looks {
+		if look.Icon != "" && !iconname.IsSymbolic(look.Icon) {
+			raw.Refuse(fdnotify.ActionLooksHint, fmt.Errorf("the icon %q of %q is not symbolic", look.Icon, id))
+			look.Icon = ""
+			looks[id] = look
+		}
+	}
+	return looks
 }
 
 // ImageData is the spec's (iiibiiay) image struct.
@@ -183,10 +200,10 @@ func soundFilePath(hint string) string {
 	return filepath.Clean(path)
 }
 
-// withPurposes is actions with the purposes the hint gave their ids.
-func withPurposes(actions []Action, purposes map[string]string) []Action {
+// hinted is actions with what the hints say of their ids.
+func (h hints) hinted(actions []Action) []Action {
 	for i := range actions {
-		actions[i].Purpose = purposes[actions[i].ID]
+		actions[i].Purpose, actions[i].ActionLook = h.purposes[actions[i].ID], h.looks[actions[i].ID]
 	}
 	return actions
 }

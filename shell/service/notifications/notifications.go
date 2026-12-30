@@ -121,7 +121,9 @@ type Notification struct {
 }
 
 func (n *Notification) offers(id string) bool {
-	return slices.ContainsFunc(n.Actions, func(a Action) bool { return a.ID == id })
+	return slices.ContainsFunc(n.Actions, func(a Action) bool {
+		return a.ID == id || slices.ContainsFunc(a.Choices, func(c fdnotify.Action) bool { return c.Key == id })
+	})
 }
 
 // OffersReply is whether the sender takes an inline reply.
@@ -580,7 +582,7 @@ func (s *Service) Receive(r Request) uint32 {
 		AppIcon:          r.AppIcon,
 		Summary:          r.Summary,
 		Body:             r.Body,
-		Actions:          withPurposes(ParseActions(r.Actions), h.purposes),
+		Actions:          h.hinted(ParseActions(r.Actions)),
 		ExpireMS:         r.ExpireTimeout,
 		Added:            s.stampLocked(),
 		Urgency:          h.urgency,

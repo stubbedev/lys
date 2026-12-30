@@ -76,7 +76,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	if n.ID != id || n.AppName != "mail" || n.AppIcon != "mail-icon" || n.Summary != "Subject" || n.Body != "Body" || n.ExpireMS != 5000 {
 		t.Errorf("fields = %+v", n)
 	}
-	if len(n.Actions) != 2 || n.Actions[1] != (Action{ID: "reply", Label: "Reply"}) {
+	if len(n.Actions) != 2 || !reflect.DeepEqual(n.Actions[1], Action{ID: "reply", Label: "Reply"}) {
 		t.Errorf("actions = %v", n.Actions)
 	}
 	// The inline pixels win over image-path, as cached by Notify; the
