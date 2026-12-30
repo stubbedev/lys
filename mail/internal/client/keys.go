@@ -68,7 +68,7 @@ var (
 	forwardAction     = action{Name: "mail-forward", Icon: forwardIcon, Keys: []keymap.Chord{keymap.Ctrl('l')}, Do: on(func(c *Client) { c.answer(Forward) }), Applies: pickingOne}
 	searchAction      = action{Name: "mail-search", Keys: []keymap.Chord{keymap.Ctrl('f')}, Do: on(func(c *Client) { c.focus(c.messages.search) })}
 	filterAction      = action{Name: "mail-filters-focus", Keys: []keymap.Chord{keymap.CtrlShift('f')}, Do: on(func(c *Client) { c.messages.narrow.open() })}
-	clearAction       = action{Name: "mail-filters-clear"}
+	clearAction       = action{Name: "mail-filters-clear", Icon: symbolic.X}
 	selectAllAction   = action{Name: "mail-select-all", Keys: []keymap.Chord{keymap.Ctrl('a')}}
 	selectAlsoAction  = action{Name: "mail-select-also", Keys: []keymap.Chord{keymap.Ctrl(xkb.KeySpace)}}
 	unselectAction    = action{Name: "mail-select-none", Icon: symbolic.Close, Do: on(func(c *Client) { c.messages.unselect() })}

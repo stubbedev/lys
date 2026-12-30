@@ -43,6 +43,7 @@ ld-redo-2-symbolic
 ld-refresh-cw-symbolic
 ld-save-symbolic
 ld-send-symbolic
+ld-settings-symbolic
 ld-square-pen-symbolic
 ld-trash-2-symbolic
 ld-type-symbolic

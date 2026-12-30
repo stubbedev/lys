@@ -153,11 +153,8 @@ func (r *reader) face() widget.TextFace {
 	return r.c.cfg.Face(styling.Body)
 }
 
-func (r *reader) button(key string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewLabel(r.face(), locale.T().Get(key), 0), 0, 0)
-	b.SetAccessibleName(locale.T().Get(key))
-	b.OnClick = do
-	return b
+func (r *reader) button(icon, key string, do func()) *widget.Button {
+	return widgets.WordedButton(r.face(), icon, locale.T().Get(key), do)
 }
 
 type clamped struct {
@@ -366,8 +363,8 @@ func (r *reader) failed(err error) {
 	}
 	id := r.current
 	buttons := widget.NewBox(widget.Row, r.c.cfg.Space(tokens.SpaceSM), 0)
-	buttons.Append(r.button("mail-try-again", func() { r.show(id, r.subject) }), false)
-	buttons.Append(r.button("mail-open-raw", func() { r.openRaw(id) }), false)
+	buttons.Append(r.button(syncIcon, "mail-try-again", func() { r.show(id, r.subject) }), false)
+	buttons.Append(r.button(symbolic.FileText, "mail-open-raw", func() { r.openRaw(id) }), false)
 	details.AppendAligned(buttons, false, widget.AlignCenter)
 	page.SetChild(details)
 	r.failure.Append(page, true)

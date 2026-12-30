@@ -24,10 +24,11 @@ import (
 )
 
 const (
-	syncIcon    = symbolic.RefreshCw
-	archiveIcon = symbolic.Archive
-	flagIcon    = symbolic.Flag
-	moveIcon    = symbolic.FolderOpen
+	syncIcon     = symbolic.RefreshCw
+	settingsIcon = symbolic.Settings
+	archiveIcon  = symbolic.Archive
+	flagIcon     = symbolic.Flag
+	moveIcon     = symbolic.FolderOpen
 )
 
 type listState uint8
@@ -156,10 +157,8 @@ func (m *messageList) settle() {
 	m.empty.Clear()
 	page := widgets.EmptyState(m.c.cfg.Face(styling.Body), symbolic.Mail, says.title, says.detail)
 	if says.do != nil {
-		b := widget.NewButton(widget.NewLabel(m.c.cfg.Face(styling.Body), says.offer, 0), 0, 0)
+		b := widgets.WordedButton(m.c.cfg.Face(styling.Body), says.icon, says.offer, says.do)
 		b.AddClass(css.Outline, css.Small)
-		b.SetAccessibleName(says.offer)
-		b.OnClick = says.do
 		page.SetChild(b)
 	}
 	m.empty.Append(page, true)
@@ -168,14 +167,15 @@ func (m *messageList) settle() {
 // nothing is what stands where the messages would: what is so, what to do about
 // it, and the button that does it, nil for none.
 type nothing struct {
-	title, detail, offer string
-	do                   func()
+	title, detail string
+	icon, offer   string
+	do            func()
 }
 
 func (m *messageList) nothing() nothing {
 	t := locale.T()
 	again := func(title, detail string, do func()) nothing {
-		return nothing{t.Get(title), t.Get(detail), t.Get("mail-try-again"), do}
+		return nothing{t.Get(title), t.Get(detail), syncIcon, t.Get("mail-try-again"), do}
 	}
 	terms, searched := m.source().Terms()
 	switch {
@@ -188,17 +188,17 @@ func (m *messageList) nothing() nothing {
 	case m.state == listUnavailable:
 		return again("mail-unavailable", "mail-unavailable-detail", m.c.Start)
 	case len(m.c.accounts) == 0:
-		return nothing{t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), t.Get("mail-open-settings"), m.c.openAccounts}
+		return nothing{t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), settingsIcon, t.Get("mail-open-settings"), m.c.openAccounts}
 	case m.narrow.cur.on():
-		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
+		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Icon, clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
 	case searched:
 		return nothing{title: t.Get("mail-search-empty", i18n.Str("terms", terms)), detail: t.Get("mail-search-empty-detail")}
 	}
 	if a, ok := m.unreached(); ok {
 		state := accountStates[a.State]
-		says := nothing{t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), t.Get("mail-try-again"), m.c.sync}
+		says := nothing{t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), syncIcon, t.Get("mail-try-again"), m.c.sync}
 		if state.signs {
-			says.offer, says.do = t.Get("mail-open-settings"), m.c.openAccounts
+			says.icon, says.offer, says.do = settingsIcon, t.Get("mail-open-settings"), m.c.openAccounts
 		}
 		return says
 	}

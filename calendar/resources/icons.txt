@@ -28,6 +28,7 @@ ld-mail-symbolic
 ld-map-pin-symbolic
 ld-panel-left-symbolic
 ld-plus-symbolic
+ld-refresh-cw-symbolic
 ld-repeat-symbolic
 ld-search-symbolic
 ld-tag-symbolic

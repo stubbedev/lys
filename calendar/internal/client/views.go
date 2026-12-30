@@ -84,9 +84,8 @@ func newViews(c *Client) *views {
 	v := &views{c: c, held: map[viewKind]view{}, stack: widget.NewStack()}
 	t := locale.T()
 	v.nothing = widgets.EmptyState(c.cfg.Face(styling.Body), symbolic.CalendarClock, t.Get("calendar-unavailable"), t.Get("calendar-unavailable-why"))
-	again := widget.NewButton(widget.NewLabel(c.cfg.Face(styling.Body), t.Get("calendar-try-again"), 0), 0, 0)
+	again := widgets.WordedButton(c.cfg.Face(styling.Body), symbolic.RefreshCw, t.Get("calendar-try-again"), c.readCalendars)
 	again.AddClass(css.SuggestedAction)
-	again.OnClick = c.readCalendars
 	v.nothing.SetChild(again)
 	v.nothing.SetVisible(false)
 	v.root = widget.NewBox(widget.Column, 0, 0)
