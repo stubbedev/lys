@@ -69,10 +69,7 @@ func todosDropdown(ctx ModuleContext) widget.Widget {
 
 func (v *todosView) follow(life context.Context) {
 	v.add.follow()
-	v.refresh()
-	if v.ctx.App != nil {
-		followAgenda(v.ctx, life, v.refresh)
-	}
+	followAgenda(v.ctx, life, v.refresh)
 }
 
 // refresh lists the todos, and leaves the rows that are there alone where they are

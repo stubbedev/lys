@@ -26,13 +26,15 @@ func startAgenda(conn *dbus.Conn, clk timeclock.Changing) (*agenda.Agenda, func(
 	return events, events.Close
 }
 
-// followAgenda has refresh run on the loop when the calendars change, until life
-// ends.
+// followAgenda runs refresh, and again on the loop when the calendars change since,
+// until life ends.
 func followAgenda(ctx ModuleContext, life context.Context, refresh func()) {
-	if ctx.Calendar == nil {
+	if ctx.Calendar == nil || ctx.App == nil {
+		refresh()
 		return
 	}
 	changes, stop := ctx.Calendar.Changes()
+	refresh()
 	ctx.Go(func() {
 		defer stop()
 		for {

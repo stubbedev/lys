@@ -27,8 +27,8 @@ func newTodos(ctx ModuleContext) (Module, error) {
 	}
 	m := &todosModule{ctx: ctx}
 	m.btn = newBarButton(ctx, barview.Icon(ctx.Config.Todos.Icon()), "")
-	m.render()
 	changes, stop := ctx.Calendar.Changes()
+	m.render()
 	follow(ctx, changes, stop, func(struct{}) { m.render() })
 	return m, nil
 }

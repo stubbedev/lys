@@ -230,11 +230,10 @@ func (v *calendarView) tick() {
 func (v *calendarView) follow(life context.Context) {
 	v.tick()
 	v.add.follow()
-	v.refreshEvents()
+	followAgenda(v.ctx, life, v.refreshEvents)
 	if v.ctx.App == nil {
 		return
 	}
-	followAgenda(v.ctx, life, v.refreshEvents)
 	seconds := v.ctx.Config.Clock.DropdownShowSeconds
 	v.ctx.Go(func() {
 		timer := time.NewTimer(calendarTickDelay(v.ctx.Clock.Now(), seconds))
