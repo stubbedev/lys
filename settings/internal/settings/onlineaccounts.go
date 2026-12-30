@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"time"
@@ -29,9 +28,6 @@ const (
 	// told anew.
 	retellAccounts = time.Minute
 )
-
-// errNoAccounts is work asked for before lys-accounts was reached.
-var errNoAccounts = errors.New("lys-accounts was not reached")
 
 // accountsControl is what the page asks of lys-accounts.
 type accountsControl interface {
@@ -87,17 +83,15 @@ func onlineAccountsPage(*config.Config) pageSpec {
 // account is used for and to what can be done with it.
 type accountsPanel struct {
 	onBox
-	k        *kit
-	ctl      accountsControl
-	unfollow func() error
-	rows     *widget.ItemGroup
-	state    *cardState
-	add      *insetRow
-	outcome  *inlineState
-	cards    []*accountCard
-	all      []accountsapi.Account
-	shown    bool
-	closed   bool
+	k       *kit
+	live    followed[accountsControl]
+	rows    *widget.ItemGroup
+	state   *cardState
+	add     *insetRow
+	outcome *inlineState
+	cards   []*accountCard
+	all     []accountsapi.Account
+	shown   bool
 	// opening is the account whose row opens once it is listed.
 	opening   accountsapi.ID
 	stopClock func() bool
@@ -113,74 +107,23 @@ func newAccountsPanel(k *kit) *accountsPanel {
 	p.state.Loading(locale.T().Get("settings-accounts-reading"))
 	p.layRows()
 	p.open()
+	p.retellLater()
 	return p
 }
 
-type accountsOpen struct {
-	ctl      accountsControl
-	ticks    <-chan struct{}
-	unfollow func() error
-	err      error
-}
-
-func (o accountsOpen) close() error {
-	var err error
-	if o.unfollow != nil {
-		err = o.unfollow()
-	}
-	if o.ctl != nil {
-		err = errors.Join(err, o.ctl.Close())
-	}
-	return err
-}
-
 func (p *accountsPanel) open() {
-	asyncAlways(p.k, func() accountsOpen {
-		ctl, err := p.k.onlineAccounts()
-		if err != nil {
-			return accountsOpen{err: err}
-		}
-		ticks, stop, err := ctl.Changes(context.Background())
-		o := accountsOpen{ctl: ctl, ticks: ticks, unfollow: stop, err: err}
-		if err != nil {
-			o.err = errors.Join(err, o.close())
-		}
-		return o
-	}, func(o accountsOpen) {
-		if o.err != nil {
-			p.show(accountsRead{err: o.err})
-			return
-		}
-		p.ctl, p.unfollow = o.ctl, o.unfollow
-		if p.closed {
-			p.close()
-			return
-		}
-		followTicks(p.k, o.ticks, p.load)
-		p.load()
-		p.retellLater()
-	})
+	p.live.open(p.k, p.k.onlineAccounts, p.load, func(err error) { p.show(accountsRead{}, err) })
 }
 
 func (p *accountsPanel) close() {
-	p.closed = true
-	if p.stopClock != nil {
-		p.stopClock()
-	}
-	ctl, unfollow := p.ctl, p.unfollow
-	p.ctl, p.unfollow = nil, nil
-	if ctl == nil {
-		return
-	}
-	if err := (accountsOpen{ctl: ctl, unfollow: unfollow}).close(); err != nil {
-		log.Printf("settings: stop following the accounts: %v", err)
-	}
+	p.stopClock()
+	p.live.close()
 }
 
 func (p *accountsPanel) retellLater() {
 	p.stopClock = p.k.clock.AfterFunc(retellAccounts, func() {
 		p.k.invoke(func() {
-			if p.closed {
+			if p.live.closed {
 				return
 			}
 			for _, c := range p.cards {
@@ -194,37 +137,28 @@ func (p *accountsPanel) retellLater() {
 type accountsRead struct {
 	all    []accountsapi.Account
 	status []accountsapi.Status
-	err    error
 }
 
 func (p *accountsPanel) load() {
-	if p.closed {
-		return
-	}
-	ctl := p.ctl
-	async(p.k, func() accountsRead {
-		r, err := callWithin(dbusx.AnswerTimeout, func(ctx context.Context) (accountsRead, error) {
-			all, err := ctl.Accounts(ctx)
-			if err != nil {
-				return accountsRead{}, err
-			}
-			status, err := ctl.Status(ctx)
-			return accountsRead{all: all, status: status}, err
-		})
-		r.err = err
-		return r
+	ask(p.k, &p.live, func(ctx context.Context, ctl accountsControl) (accountsRead, error) {
+		all, err := ctl.Accounts(ctx)
+		if err != nil {
+			return accountsRead{}, err
+		}
+		status, err := ctl.Status(ctx)
+		return accountsRead{all: all, status: status}, err
 	}, p.show)
 }
 
-func (p *accountsPanel) show(r accountsRead) {
+func (p *accountsPanel) show(r accountsRead, err error) {
 	t := locale.T()
-	if r.err != nil {
+	if err != nil {
 		retry := p.load
-		if p.ctl == nil {
+		if p.live.at == nil {
 			retry = p.open
 		}
 		p.all, p.cards = nil, nil
-		p.state.Error(t.Get("settings-accounts-unread"), r.err, retry)
+		p.state.Error(t.Get("settings-accounts-unread"), err, retry)
 		p.layRows()
 		return
 	}
@@ -271,13 +205,9 @@ func (p *accountsPanel) layRows() {
 
 // act does work with the accounts, then done with what came of it.
 func (p *accountsPanel) act(work func(context.Context, accountsControl) error, done func(error)) {
-	ctl := p.ctl
-	async(p.k, func() error {
-		if ctl == nil {
-			return errNoAccounts
-		}
-		return doWithin(dbusx.AnswerTimeout, func(ctx context.Context) error { return work(ctx, ctl) })
-	}, done)
+	ask(p.k, &p.live, func(ctx context.Context, ctl accountsControl) (struct{}, error) {
+		return struct{}{}, work(ctx, ctl)
+	}, func(_ struct{}, err error) { done(err) })
 }
 
 // do is act for what only has to be said when it fails, as the message key.
@@ -291,9 +221,8 @@ func (p *accountsPanel) do(key string, work func(context.Context, accountsContro
 // signIn opens the page an account is signed in on, asking first for the client
 // it is done through when there is none.
 func (p *accountsPanel) signIn(a accountsapi.Account) {
-	ctl := p.ctl
-	async(p.k, func() error {
-		page, err := callWithin(dbusx.AnswerTimeout, func(ctx context.Context) (string, error) { return ctl.SignIn(ctx, a.ID) })
+	p.act(func(ctx context.Context, ctl accountsControl) error {
+		page, err := ctl.SignIn(ctx, a.ID)
 		if err != nil {
 			return err
 		}
@@ -576,12 +505,9 @@ func saving(a accountsapi.Account) func(context.Context, accountsControl) error 
 }
 
 func (p *accountsPanel) find(address string, done func(accountsapi.Found, error)) {
-	var found accountsapi.Found
-	p.act(func(ctx context.Context, ctl accountsControl) error {
-		var err error
-		found, err = ctl.Discover(ctx, address)
-		return err
-	}, func(err error) { done(found, err) })
+	ask(p.k, &p.live, func(ctx context.Context, ctl accountsControl) (accountsapi.Found, error) {
+		return ctl.Discover(ctx, address)
+	}, done)
 }
 
 // askRemove says what goes with the account and what stays before it is removed.
