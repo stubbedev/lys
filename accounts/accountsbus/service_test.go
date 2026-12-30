@@ -392,9 +392,9 @@ func TestSyncingReachesTheServicesAndStartsTheirPrograms(t *testing.T) {
 	f := prepare(t)
 	accountstest.Write(t, f.Store.File, signingIn)
 	missing := errors.New("not installed")
-	var started []accountsapi.Service
+	starts := make(chan accountsapi.Service, len(accountsapi.Services()))
 	f.Start = func(_ context.Context, s accountsapi.Service) error {
-		started = append(started, s)
+		starts <- s
 		if s == accountsapi.ServiceCalendar {
 			return missing
 		}
@@ -408,8 +408,16 @@ func TestSyncingReachesTheServicesAndStartsTheirPrograms(t *testing.T) {
 	if err := f.client.Sync(t.Context(), "ada"); err == nil || !strings.Contains(err.Error(), "calendar") || !strings.Contains(err.Error(), missing.Error()) {
 		t.Errorf("a program that cannot be started: %v", err)
 	}
-	if id := waittest.For(t, followed.sync, "the sync"); id != "ada" || !slices.Equal(started, []accountsapi.Service{accountsapi.ServiceMail, accountsapi.ServiceCalendar}) {
-		t.Errorf("synced %s, started %v", id, started)
+	if id := waittest.For(t, followed.sync, "the sync"); id != "ada" {
+		t.Errorf("synced %s", id)
+	}
+	for _, want := range []accountsapi.Service{accountsapi.ServiceMail, accountsapi.ServiceCalendar} {
+		if got := waittest.For(t, starts, "a start"); got != want {
+			t.Errorf("started %s, want %s", got, want)
+		}
+	}
+	if len(starts) != 0 {
+		t.Errorf("started %d programs more", len(starts))
 	}
 	mail.State = accountsapi.StateSyncing
 	if st := f.state(t, "ada", accountsapi.ServiceMail); st != mail {
