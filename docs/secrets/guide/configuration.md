@@ -20,9 +20,12 @@ Under `services.lys-secrets`, for both the NixOS and home-manager module:
 | `vault.syncInterval` | `30` (minutes) | `--vault-sync-interval` |
 | `vault.collectionFolder` | `""` | `--vault-collection-folder` |
 
-A NixOS or home-manager switch leaves a running Secrets alone, so unlocked
-collections stay unlocked; a changed build or setting starts with the next
-graphical session. `systemctl --user restart lys-secrets` still restarts it.
+A NixOS or home-manager switch leaves a running Secrets alone, so open keyrings stay open. To
+apply a change before the next login, which locks them:
+
+```sh
+systemctl --user restart lys-secrets
+```
 
 ## Flags
 
@@ -37,22 +40,17 @@ lys-secrets pinentry        # or pinentry-lys; see SSH and GnuPG
 | `--collection-lock-after D` | `0` | Lock a collection after no secret was read from it and nothing in it changed for `D`; `0` never |
 | `--collection-lock-on-screen-lock` | off | Lock every collection when logind reports the session locked |
 | `--confirm-foreign-reads` | off | Ask before a program reads an item another program stored; see [Confirming reads](/secrets/guide/security#confirming-reads) |
-| `--ssh-agent` | off | Serve an SSH agent on `$XDG_RUNTIME_DIR/lys-secrets/ssh`; see [SSH agent](/secrets/guide/how-it-works#ssh-agent) |
+| `--ssh-agent` | off | Serve an SSH agent on `$XDG_RUNTIME_DIR/lys-secrets/ssh`; see [SSH and GnuPG](/secrets/guide/ssh-and-gnupg) |
 | `--vault-lock-after D` | `15m` | Lock the vault after no field was read for `D`; `0` never |
 | `--vault-sync-interval D` | `30m` | Sync the open vault this often; `0` only on unlock and on request |
 | `--vault-collection-folder NAME` | empty | Show this vault folder's logins as the read-only `bitwarden` collection; empty shows none |
 
-- Durations use Go syntax (`90s`, `1h30m`). Negative values are refused. Idle locks
-  and the sync interval count suspended time: one that passes during a suspend acts on resume.
-- `--unlock-fd` reads the whole descriptor and drops one trailing newline. An
-  empty password or one over 4096 bytes is a startup error. A password that does
-  not open `login` is logged and leaves it locked.
-- `--collection-lock-on-screen-lock` watches the logind session's `Lock` signal
-  and `LockedHint` on the system bus. If logind is unreachable, this is logged
-  and the service keeps running. The vault is not affected; the shell locks that
-  one, with `modules.bitwarden.lock-with-session`.
-- `--vault-collection-folder` refuses to start if a keyring collection with id
-  `bitwarden` exists, naming the file to rename.
+- Durations are written as `90s` or `1h30m`. One that passes during a suspend acts on resume.
+- `--unlock-fd` reads the whole descriptor and drops one trailing newline. An empty password,
+  or one over 4096 bytes, is an error.
+- `--collection-lock-on-screen-lock` leaves the vault alone. Shell locks that one, with
+  [`modules.bitwarden.lock-with-session`](/secrets/guide/bitwarden#choose-when-it-locks).
+- `--vault-collection-folder` refuses to start while a keyring named `bitwarden` exists.
 
 ### Flags for the packaged unit
 
@@ -75,9 +73,6 @@ systemctl --user restart lys-secrets
 ```
 
 ## Files
-
-`$XDG_DATA_HOME` and `$XDG_STATE_HOME` default to their usual places under
-`$HOME`. `$XDG_RUNTIME_DIR` must be an absolute path, or Secrets exits.
 
 | Path | Contents |
 | --- | --- |

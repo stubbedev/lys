@@ -219,30 +219,13 @@ and still not shown.
 
 ## When the file has a mistake
 
-A mistake is logged with the line and the key at fault, and `lysctl account
-list` says it too. The accounts from before it stay in use until the file is
-fixed.
+The accounts from before a mistake stay in use until the file is fixed. Both of these name
+the line and the key at fault:
 
 ```sh
+lysctl account list
 journalctl --user -u lys-accounts.service -e
 ```
 
-`accounts: []` means no accounts. A file without an `accounts` list is a
-mistake. Only a file that is read removes an account: while the file is gone or
-cannot be read, its accounts go on until `lys-accounts` ends, their mail,
-calendars and contacts stay on this computer, and the log says why.
-
-## A file from before
-
-Mail kept its accounts in `~/.config/lys-mail/accounts.yaml`. That file moves to
-`~/.config/lys/accounts.yaml` by itself, unchanged, the first time an account is
-used, and every password and sign-in goes on working. A link stays in its
-former place, for a Mail from before the update that still runs. `oauth: google`
-still means `provider: google`.
-
-A file that is a link stays where it is and is read there, and the log says so.
-home-manager's module writes the new place once `services.lys-accounts` or
-`services.lys-mail` is updated: `services.lys-mail.accounts` and
-`.oauthClients` are now `services.lys-accounts.accounts` and `.oauthClients`,
-and the former names still work. The module writes the former place as well, for
-the same reason as the link above.
+`accounts: []` means no accounts. A file without an `accounts` list is a mistake. A file that
+is gone or cannot be read removes no account.

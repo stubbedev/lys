@@ -8,18 +8,15 @@
   <a href="https://stubbedev.github.io/lys/power/">Documentation</a>
 </p>
 
-A battery kept plugged in at 100% wears out fast. While the laptop is on AC,
-lys-power holds the charge at a limit you choose (80% unless you pick 85, 90,
-95 or 100%), learns when the charger usually comes out, and charges to 100% in
-the two hours before that moment or before a calendar event away from the desk.
-It also
-sets the power profile itself, the ACPI platform profile and the CPUs' energy
-preference, on every AC edge: `performance` on AC, `power-saver` on battery,
-and refuses to run beside power-profiles-daemon or `tuned-ppd`.
-On battery it powers down idle devices, as macOS does: PCI runtime power
-management, USB autosuspend (never for keyboards, mice or audio), Wi-Fi power
-save, PCIe ASPM, SATA link power and audio power save. Optionally, as a user service, it sets the screen brightness from an ambient
-light sensor or short camera captures that are never kept or sent anywhere.
+lys-power is a system service for laptops. It:
+
+- holds the charge at 80% while plugged in, or at 85, 90, 95 or 100%, and charges to full in
+  the two hours before you usually unplug;
+- sets the power profile: `performance` plugged in, `power-saver` on battery;
+- powers down idle devices on battery, but never keyboards, mice or USB audio;
+- sets the screen brightness from the light in the room, as an optional user service.
+
+It refuses to run beside power-profiles-daemon or `tuned-ppd`.
 
 ## Install
 
@@ -50,6 +47,5 @@ lysctl power energy     # what each app costs in power, CPU, wakeups and GPU tim
 lysctl power devices    # what powers each idle device down, and why
 ```
 
-It runs as the `lys-power` system service, as root, since the charge
-thresholds in `/sys/class/power_supply` are root's to write. The
-[manual](https://stubbedev.github.io/lys/power/) describes the policy.
+The service runs as root, which the charge thresholds in `/sys/class/power_supply` need. The
+[manual](https://stubbedev.github.io/lys/power/) has every setting.

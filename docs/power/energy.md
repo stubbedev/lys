@@ -44,9 +44,8 @@ lysctl power paused   # what is picked, and what is paused now
 lysctl power resume   # run it all until the next unplug
 ```
 
-Units the session or the system needs cannot be chosen: systemd's own, D-Bus,
-logins and sessions, lys, audio, networking, polkit, UPower, the power profiles,
-the portals and the apps of your session.
+Units that the session or the system needs cannot be chosen, such as D-Bus, audio, networking,
+lys itself and the apps of your session.
 
 ## Find out why the battery drained in sleep
 
@@ -101,9 +100,9 @@ controller's own event line. On NixOS:
 services.lys-power.maskEmbeddedControllerGpe = true;
 ```
 
-It puts `acpi_mask_gpe=0x6E` on the kernel command line, and is off by default
-because it makes reads from the controller slower.
-[How it works](/power/how-it-works#wake-sources) says when it is the right switch.
+It puts `acpi_mask_gpe=0x6E` on the kernel command line, and is off by default because it makes
+reads from the controller slower. Turn it on only when sleeps end after
+about three seconds.
 :::
 
 ## Idle devices
@@ -138,6 +137,5 @@ Environment="LYS_POWER_DEVICE_DENY=usb:046d:c52b pci:8086:a840"
 
 :::
 
-While TLP, `auto-cpufreq` or `tuned` runs, Power leaves the devices to it. A value
-you set by hand stays until the next plug or unplug.
-[How it works](/power/how-it-works#device-power) lists every knob.
+While TLP, `auto-cpufreq` or `tuned` runs, Power leaves the devices to it. A value you set by
+hand stays until the next plug or unplug.

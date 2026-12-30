@@ -62,13 +62,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now lys-secrets
 ```
 
-::: details More about the archive
-It holds the static binary, licence, unit and D-Bus activation files. The unit and
-activation files expect `/usr/bin/lys-secrets`. The unit may go in
-`~/.config/systemd/user/` instead, and the activation files where the packages'
-go, above. There is no `pinentry-lys` link; use `lys-secrets pinentry` or create
-the link.
-:::
+The unit expects `/usr/bin/lys-secrets`. For GnuPG, use `lys-secrets pinentry` as the pinentry.
 
 ## Check it
 
@@ -94,9 +88,8 @@ With another login manager, the keyring asks for its password when an app first
 needs it.
 
 ::: details An app saved something before the first login through Login
-Secrets then asks for a new password and creates a separate default keyring. Your
-session password does not open that one, and a later `login` keyring does not
-take over as the default.
+Secrets then asks for a new password and creates a separate default keyring. Your session
+password does not open that one, and it stays the default.
 :::
 
 ## See, add and delete passwords
@@ -118,6 +111,9 @@ secret-tool store --label='An example' app example
 secret-tool lookup app example
 secret-tool clear app example
 ```
+
+Browsers, git (`git-credential-libsecret`) and python-secretstorage need no setup. Flatpak apps
+go through the Secret portal.
 
 ## Change your password
 
@@ -157,11 +153,26 @@ With Login, unlocking the screen opens it again.
 
 ## Ask before a program reads another's password
 
-By default any program you run can read every password in an open keyring. With
-`collections.confirmForeignReads = true;` (`--confirm-foreign-reads`), Secrets
-asks before a program reads what another one stored. See
-[Confirming reads](/secrets/guide/security#confirming-reads) for what that does
-and does not stop.
+By default any program you run can read every password in an open keyring. To be asked before
+a program reads what another one stored:
+
+::: code-group
+
+```nix [NixOS, home-manager]
+services.lys-secrets.collections.confirmForeignReads = true;
+```
+
+```ini [Packages]
+# systemctl --user edit lys-secrets; keep every flag you use on the last line
+[Service]
+ExecStart=
+ExecStart=/usr/bin/lys-secrets --confirm-foreign-reads
+```
+
+:::
+
+[Confirming reads](/secrets/guide/security#confirming-reads) says what that stops and what it
+does not.
 
 ## Next
 
@@ -172,8 +183,8 @@ and does not stop.
 ## What it needs
 
 - A D-Bus session bus and a systemd user session.
-- No other owner of `org.freedesktop.secrets`; see
-  [Bus names](/secrets/guide/how-it-works#bus-names).
+- No other owner of `org.freedesktop.secrets`, such as gnome-keyring. While there is one,
+  Secrets serves the Bitwarden vault alone, without the SSH agent.
 - [Shell](/shell/) for the password dialogs. Without it a prompt fails, is
   logged, and the app sees it as dismissed. Unlocking through Login needs no
   dialog.

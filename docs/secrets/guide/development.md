@@ -1,41 +1,19 @@
 # Development
 
-## Go packages
+```sh
+nix develop .#secrets                 # Go, linters, dbus and the clients tested against
+just in secrets check                 # vet, lint, test, race, build
+just checks secrets-package secrets-hm-module secrets-nixos-module
+```
 
-| Package | Contents | Used by |
-| --- | --- | --- |
-| `vault` | `dev.stubbe.lys.Vault1` contract, daemon and client | Shell's vault widget, launcher mode and network agent |
-| `client` | Secret Service client: lookup, store, delete, browse collections and items, `ChangeLock`; plain (`Open`) or DH (`OpenEncrypted`) session | Shell's Secret portal, Settings' passwords page, the vault's session store |
-| `control` | Unlock socket client (`Unlock`, `Rekey`) and server | Login |
-| `transport` | The `plain` and DH secret transports | `client`, the service |
-| `secretbus` | The Secret Service's D-Bus interfaces, events and signals | `client`, the service |
-| `secretstest` | The real Secret Service on a test bus, with scripted password prompts | Consumers' tests |
-
-Everything else is under `internal/`.
-
-## Recipes
-
-| Recipe | Effect |
+| Package | Contents |
 | --- | --- |
-| `just check` | `vet`, `lint`, `test`, `race`, `build` in order |
-| `just vet` | `go vet ./...` |
-| `just lint` | `golangci-lint fmt --diff` and `golangci-lint run` (`.golangci.yml`) |
-| `just test` | `go test -shuffle=on ./...` |
-| `just race` | Tests under the race detector |
-| `just build` | Compile every package |
-| `just dist` | Static, stripped release binary in `dist/` |
-| `just fmt` | Format all Go sources |
+| `client` | Secret Service client: look up, store, delete and browse |
+| `vault` | The `dev.stubbe.lys.Vault1` contract, daemon and client |
+| `control` | The unlock socket that Login uses |
+| `transport`, `secretbus` | The transports and D-Bus interfaces of the Secret Service |
+| `secretstest` | The real service on a test bus, with scripted prompts |
+| `internal/` | The keyring files, prompts, SSH agent, pinentry and Bitwarden client |
 
-`nix develop .#secrets` provides the pinned Go toolchain, the lint
-tools, dbus for the tests' private buses, and the clients tested against
-(secret-tool, python-secretstorage, Chromium, git's libsecret helper).
-
-`just checks secrets-package secrets-hm-module secrets-nixos-module`
-builds the package and evaluates both modules. D-Bus activation under
-dbus-broker (`nix/tests/activation-vm.nix`) is a scenario of the shared NixOS
-VM `just checks desktop-vms-system`. Repository-wide recipes, the Nix layout, CI and releases are in [Developing lys](/development/).
-
-## Releases
-
-Secrets is released with every other lys app, under one version
-([Releases](/install/#releases)).
+The tests run the service against `secret-tool`, python-secretstorage, Chromium and git's
+libsecret helper. [Developing lys](/development/) has the rest.

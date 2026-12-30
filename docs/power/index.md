@@ -6,14 +6,11 @@ when you unplug, and shows what drains it.
 - [Battery use and sleep](/power/energy): what each app uses, and why the battery
   drained overnight.
 - [Automatic brightness](/power/brightness): follow the light in the room.
-- [How it works](/power/how-it-works): the rules, the kernel files and the D-Bus
-  interfaces.
 
 ## Protect the battery
 
-A battery kept at 100% wears out fast. While plugged in, Power holds it at
-**80%** and charges to 100% in the two hours before you usually unplug, so you
-still leave with a full battery.
+A battery kept at 100% wears out fast. While plugged in, Power holds it at **80%** and charges
+to 100% in the two hours before you usually unplug.
 
 Pick another limit on Settings' **Battery & Power Mode** page, in the battery
 dropdown, or with:
@@ -22,8 +19,11 @@ dropdown, or with:
 lysctl power limit 85   # 80, 85, 90, 95 or 100
 ```
 
-100 turns the limit off. After a few days it has learned
-when you unplug. A calendar event with a location counts as a time to leave too.
+- 100 turns the limit off.
+- Charging starts again 5 points under the limit, so 80% stays between 75% and 80%.
+- A calendar event with a location counts as a time to leave.
+- Power learns when you unplug from your last 60 unplugs, those of the same weekday first. It
+  needs three before it charges to full by itself.
 
 ## Charge to full now
 
@@ -52,6 +52,8 @@ Your choice stays until you next plug in or unplug.
 | `power-saver` | The longest time on battery; the display is a little dimmer |
 | `balanced` | Everyday work |
 | `performance` | The most speed |
+
+Over ssh, changing the limit or the profile needs an administrator's password.
 
 ## See how things are
 
@@ -102,9 +104,12 @@ idle:
 Each works without the other, so a desktop computer still gets profiles.
 
 ::: warning One power manager at a time
-`lys-power` does not start beside power-profiles-daemon or Fedora's `tuned-ppd`,
-which set the same knobs. Turn them off first, and TLP or any other tool that sets
-the battery's charge thresholds.
+`lys-power` does not start beside power-profiles-daemon or Fedora's `tuned-ppd`. Turn them off
+first, and TLP or any other tool that sets the battery's charge thresholds:
+
+```sh
+sudo systemctl disable --now tuned-ppd   # or power-profiles-daemon, tlp
+```
 :::
 
 ## NixOS
@@ -129,18 +134,8 @@ the battery's charge thresholds.
 | `services.lys-power.maskEmbeddedControllerGpe` | `false` | Stop the embedded controller from [ending every sleep](/power/energy#stop-things-from-waking-the-laptop). |
 | `services.lys-power.usbWake` | `"keep"` | `"battery"` keeps [removable USB devices](/power/energy#stop-things-from-waking-the-laptop) from waking the machine on battery. |
 
-::: details What the module sets up
-The module installs `lys-power`, its system unit, wanted by `graphical.target`,
-and the tmpfiles rule that creates `/run/battery-charge`. It enables UPower, and
-`security.polkit` with `mkDefault`, and refuses to evaluate beside
-`services.power-profiles-daemon` or `services.tuned.ppdSupport`.
-
-`autoBrightness.enable` installs the package's user unit
-`lys-power-brightness.service` and has it wanted by `graphical-session.target`;
-it works with or without `enable`. Either option also puts the user unit and the
-session bus activation file of the look before dimming in place; the check starts
-only once Shell's `idle.attention` is on.
-:::
+The module refuses to evaluate beside `services.power-profiles-daemon` or
+`services.tuned.ppdSupport`. It enables UPower and polkit.
 
 ## Other distributions
 
@@ -152,15 +147,6 @@ on:
 sudo systemctl enable --now lys-power
 systemctl --user enable --now lys-power-brightness   # automatic brightness, optional
 ```
-
-::: details What the packages install
-`/usr/bin/lys-power`, the systemd-sleep hook
-`/usr/lib/systemd/system-sleep/lys-power`, the unit `lys-power.service`, the user
-units `lys-power-brightness.service` and `lys-power-attention.service` with its
-session bus activation file `dev.stubbe.lys.Attention1.service`, the tmpfiles rule
-`lys-power.conf`, the system bus policy `dev.stubbe.lys.Power1.conf` and the
-polkit actions of `dev.stubbe.lys.power.policy`. They enable nothing.
-:::
 
 ::: details From the tarball
 `lys-power-<version>-<arch>-linux.tar.gz` holds the same files. Install:
@@ -178,10 +164,18 @@ polkit actions of `dev.stubbe.lys.power.policy`. They enable nothing.
 Then run `sudo systemd-tmpfiles --create lys-power.conf` and enable the unit.
 :::
 
-::: details Coming from adaptive-power-manager
-Disable `adaptive-power-manager.service` before enabling `lys-power`: two services
-writing the same thresholds work against each other. On its first start with no
-unplug history, `lys-power` copies the history from
-`/var/lib/adaptive-power-manager/unplugs`, or else that of the older bash policy
-from `/var/lib/power-source/unplugs`.
-:::
+## When something is wrong
+
+```sh
+systemctl status lys-power
+journalctl -u lys-power -b
+```
+
+| You see | It means |
+| --- | --- |
+| The service does not start | Another power manager runs; the log names it |
+| No charge limit | The battery has no charge threshold; see [what your machine needs](#what-your-machine-needs) |
+| Some devices are not powered down | `lysctl power devices` says why for each |
+
+The limit, the profile, your unplug times, the last sleeps and what you paused are in
+`/var/lib/lys-power`. Nothing of it leaves the computer.

@@ -3,21 +3,17 @@
 One account serves Mail, the calendars, the contacts and the todos. Add it once,
 by its address.
 
-- [The accounts file](/accounts/file): examples to copy, signatures, folders, every key
-- [How it works](/accounts/how-it-works): the search for servers, the sign-ins and the D-Bus API
+[The accounts file](/accounts/file) has examples to copy, signatures, folders and every key.
 
 ## Add an account
 
 Press **Add Account** on the **Accounts** page of [Settings](/settings/):
 
-1. Choose who the account is with. **Another Mail Address** is for every other
-   provider and for a domain of your own, **Calendar and Contacts Server** for a
-   CalDAV and CardDAV server without mail.
+1. Choose who the account is with. **Another Mail Address** is for every other provider and
+   for a domain of your own, **Calendar and Contacts Server** for a CalDAV and CardDAV server
+   without mail.
 2. Type your address and the password. The servers are looked for.
-3. Switch on what you use it for: mail, calendar, contacts, todos. Only a server
-   that was not found is asked for, with what was tried.
-
-**Accounts…** in Mail and in Calendar opens the same page, as does **Ctrl+,**.
+3. Switch on what you use it for: mail, calendar, contacts, todos.
 
 From a terminal, `-` asks for the password:
 
@@ -26,18 +22,29 @@ lysctl account add sam@example.org --service mail --service calendar --password 
 lysctl account list
 ```
 
-`--imap`, `--smtp`, `--caldav` and `--carddav` name a server yourself.
+When a server is not found, name it:
 
-::: tip
-iCloud, Fastmail and Yahoo want an app password instead of your own. Make one in
-the settings of your account there.
+```sh
+lysctl account add sam@example.org --service mail --password - \
+  --imap imap.example.org --smtp smtp.example.org
+```
+
+`--caldav` and `--carddav` take an `https` address.
+
+::: tip App passwords
+iCloud, Fastmail and Yahoo want an app password instead of your own. Make one in the settings
+of your account there: [iCloud](https://support.apple.com/102654),
+[Fastmail](https://www.fastmail.help/hc/en-us/articles/360058752854),
+[Yahoo](https://help.yahoo.com/kb/SLN15241.html).
 :::
+
+Servers are found through your provider's domain, its DNS records and Mozilla's directory,
+which is told only the domain. Only encrypted servers are used.
 
 ## See how it does
 
-Click an account to open it. Each service says when it was last synced, or why
-it could not be. The arrows beside the address look for news right away. A service
-that the server lets in no more says so, with the button for it.
+Click an account to see when each service was last synced, or why it could not be. The arrows
+beside the address sync right away.
 
 ```sh
 lysctl account sync home
@@ -58,36 +65,45 @@ when `lysctl account list` says `sign-in`.
 
 ## Remove an account
 
-**Remove** takes the account off this computer: its password or sign-in, what was
-synced of it, and changes that were not sent yet. Everything on the server stays.
+**Remove** takes the account off this computer: its password or sign-in, what was synced of
+it, and changes that were not sent yet. Everything on the server stays.
+
+```sh
+lysctl account remove home
+```
 
 ## Passwords
 
-Passwords are never in the file or in a log. They live in the desktop's keyring
-([Secrets](/secrets/), or any other Secret Service). An account has one
-password, and a service can have its own:
+Passwords are in the desktop's keyring ([Secrets](/secrets/), or any other Secret Service),
+never in a file or a log. An account has one password, and a service can have its own:
 
 ```sh
 lysctl account password home -
 lysctl account password home - --service calendar
 ```
 
-What uses the account connects again as soon as the password is there. When a
-password or a sign-in stops working, one notification says so, whatever number
-of services use the account.
+When a password or a sign-in stops working, one notification says so.
 
 ## Signing in with Google or Microsoft 365
 
-These accounts sign in in your browser instead of with a password. An address
-is all the account needs, but each provider wants an OAuth client that you
-registered: lys ships none.
+These accounts sign in in your browser instead of with a password. Each provider wants an
+OAuth client that you register yourself: lys ships none.
 
 1. Register a client and note its id:
 
-   | Provider | What to register |
-   | --- | --- |
-   | Google | A Google Cloud OAuth client of type *Desktop app*, with the scopes of what you use: `https://mail.google.com/`, and for calendars, contacts and todos `https://www.googleapis.com/auth/calendar`, `…/auth/carddav` and `…/auth/tasks`. For todos, enable the Google Tasks API in its project. It has a client secret too |
-   | Microsoft 365 | A Microsoft Entra app registration for *Mobile and desktop applications*, with the redirect URI `http://localhost`, the delegated permissions `offline_access`, for mail `IMAP.AccessAsUser.All` and `SMTP.Send`, and for calendars, contacts and todos `Calendars.ReadWrite`, `Contacts.ReadWrite` and `Tasks.ReadWrite`, and public client flows allowed. It has no secret |
+   | | Google | Microsoft 365 |
+   | --- | --- | --- |
+   | Register | A Google Cloud OAuth client of type *Desktop app* | A Microsoft Entra app for *Mobile and desktop applications* |
+   | Redirect URI | none to enter | `http://localhost` |
+   | Client secret | yes | none; allow public client flows |
+   | Always | | `offline_access` |
+   | Mail | `https://mail.google.com/` | `IMAP.AccessAsUser.All`, `SMTP.Send` |
+   | Calendar | `https://www.googleapis.com/auth/calendar` | `Calendars.ReadWrite` |
+   | Contacts | `https://www.googleapis.com/auth/carddav` | `Contacts.ReadWrite` |
+   | Todos | `https://www.googleapis.com/auth/tasks` | `Tasks.ReadWrite` |
+
+   Add the scopes (Google) or delegated permissions (Microsoft) of the services you use. For
+   Google todos, also enable the Google Tasks API in the project.
 
 2. Tell lys the client. The secret is asked for:
 
@@ -138,15 +154,28 @@ that it needs signing in and stays offline until you do.
 
 ## Which programs get them
 
-Passwords and sign-ins are given to the programs of lys that use the account, and
-to no other. [Who may ask](/accounts/how-it-works#who-may-ask) says what that
-stops and what it does not.
+| Program | May |
+| --- | --- |
+| Mail, Calendar, Contacts | Get the password or sign-in of the services they use |
+| Settings, `lysctl`, `lys-mcp` | Add, change and remove accounts, but not read a password |
+| Any other | List the accounts and see how they do |
+
+::: warning
+This does not stop a malicious program that runs as you. It can start or alter one of these
+programs, or run `lysctl` to point an account at another server.
+:::
+
+`lys-accounts` knows a program by its path. When it refuses one after an update, start that
+program again:
+
+```sh
+systemctl --user restart lys-mail
+```
 
 ## Running it
 
-lys-accounts comes with [the whole desktop](/install/) and with Mail. The session
-bus starts it when something first asks for an account; there is nothing to
-enable.
+lys-accounts comes with [the whole desktop](/install/) and with Mail, and starts by itself.
+On its own:
 
 ::: code-group
 

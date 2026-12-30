@@ -77,6 +77,3 @@ use, or the picture too dark, the screen dims as it would without the look.
 - When another app uses the camera, Power leaves it alone.
 - The camera's light comes on whenever it looks, and Shell's camera indicator
   names `lys-power`.
-
-[How it works](/power/how-it-works#automatic-brightness) has the measuring, the
-levels and the face detector.

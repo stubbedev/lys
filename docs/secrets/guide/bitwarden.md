@@ -110,11 +110,13 @@ secret-tool lookup username sam
 ```
 
 It works while the vault is open. Any program you run can then read those logins
-without asking. [The `bitwarden` collection](/secrets/guide/how-it-works#the-bitwarden-collection)
-lists what an item shows.
+without asking.
+
+An item has the attributes `name`, `username`, `uri`, `folder`, `bitwarden:id` and
+`xdg:schema`. Logins without a password, or behind a master password reprompt, are left out.
 
 ## Sign out
 
-**Sign Out** on Settings' **Bitwarden** page. Bitwarden's servers cannot
-revoke the session that was signed out; if it may have leaked, use "Deauthorize
-sessions" on Bitwarden's site. [More about that](/secrets/guide/security#bitwarden-vault).
+Press **Sign Out** on Settings' **Bitwarden** page. Bitwarden's servers cannot revoke the
+session; if it may have leaked, use "Deauthorize sessions" on Bitwarden's site.
+[More about that](/secrets/guide/security#bitwarden-vault).

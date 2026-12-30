@@ -7,244 +7,117 @@
 | A program you run, keyring locked | Yes |
 | A program you run, keyring open | No |
 
-To get more: a strong login password, [lock when idle](/secrets/guide/getting-started#lock-it-when-you-step-away),
-and [ask before foreign reads](#confirming-reads).
+To get more:
 
-Secrets protects locked collections, files read by someone else, and secrets
-from other users. It does not protect an unlocked collection from programs running
-as you. [Confirming reads](#confirming-reads) slows careless exfiltration; it does
-not stop a determined program.
+- use a strong login password;
+- [lock the keyring when you step away](/secrets/guide/getting-started#lock-it-when-you-step-away);
+- [ask before a program reads another's password](#confirming-reads).
+
+```nix
+services.lys-secrets.collections = {
+  lockOnScreenLock = true;
+  lockAfter = 30; # minutes
+  confirmForeignReads = true;
+};
+```
 
 ## At rest
 
-Each collection is `$XDG_DATA_HOME/lys-secrets/<id>.keyring`, mode 0600, in a 0700
-directory. Writes go to a temporary file that is synced and renamed over the
-original.
+Each keyring is one file, `~/.local/share/lys-secrets/<id>.keyring`, that only you can read.
 
-The key is Argon2id (3 passes, 64 MiB, 4 threads) over the password with a random
-16-byte salt per collection. The body is XChaCha20-Poly1305 with a fresh nonce.
-
-| Part | Contents | Readable without the password |
-| --- | --- | --- |
-| Header | Magic, Argon2id parameters, salt, key check (an AEAD tag over nothing) | Yes |
-| Item index | Each item's numeric id and one SHA-256 hash per attribute | Yes |
-| Body | Collection label and times; each item's label, attributes, content type, secret and times | No |
-
-Header and index are authenticated with the body.
-
-| Event | Result |
+| Part | Protected with |
 | --- | --- |
-| Wrong password | Reported as wrong; the dialog asks again |
-| Body or index modified | Logged as a modified file; no retry; stays locked |
-| Argon2id parameters, salt or key check modified | Indistinguishable from a wrong password |
+| Key | Argon2id over your password: 3 passes, 64 MiB, 4 threads, a random 16-byte salt |
+| Labels, attributes, secrets, times | XChaCha20-Poly1305 |
+| Item count, item ids, a hash of each attribute | Not encrypted, but a change is detected |
 
-The key check costs an attacker the same Argon2id derivation as testing against the
-body, so it reveals nothing new. Files in the format without a key check (magic
-version 1) still open; any modification reads as a wrong password, and the first
-unlock rewrites them with a key check.
-
-Without the password, a file reveals:
-
-- **Item count**, attributes per item, and approximate content size.
-- **Guessable attribute values.** Index hashes are unkeyed, unsalted SHA-256 of
-  name and value, so `username` = `ada` can be tested offline and matched across
-  items and files. Keep secrets out of attributes.
-- **The collection id**, derived from its label, in the file name and the
-  unencrypted `aliases.json`.
-
-A collection is only as strong as its password; no hardware key or key file is
-mixed in. Changing the password re-encrypts with a fresh salt, but an older copy of
-the file still opens with the old password.
+- **Attributes can be guessed.** Their hashes have no salt, so someone with the file can test
+  whether `username` is `ada`. Keep secrets out of attributes.
+- **The name of the keyring** is in the file name and in `aliases.json`.
+- **An older copy** of the file still opens with the old password after you change it.
+- **A file that was tampered with** stays locked, and the log says so.
 
 ## While unlocked
 
-- The collection key is in its own anonymous mapping outside the Go heap,
-  excluded from core dumps, zeroed on lock, and `mlock`ed where `RLIMIT_MEMLOCK`
-  allows. If it does not, this is logged once with the limit; raise
-  `LimitMEMLOCK=` or use encrypted or no swap. Each key takes one page.
-- The 64 MiB an Argon2id derivation works in is mapped for that derivation alone,
-  excluded from core dumps but not `mlock`ed, and zeroed and unmapped as soon as the
-  key is out.
-- Each secret stays encrypted under that key in memory, bound to its item, and is
-  decrypted only for the request reading it; the buffer is then cleared.
-- The process sets itself non-dumpable at start and refuses to run otherwise. This
-  blocks core dumps and same-user ptrace, not root.
+- Keys are kept in memory that is not swapped out, and are wiped on lock. When the limit for
+  locked memory is too low, the log says so: raise `LimitMEMLOCK=` or encrypt your swap.
+- Each secret stays encrypted in memory until a program asks for it.
+- Core dumps and debugging by your other programs are blocked. Root is not.
+- Labels and attributes, and passwords typed in a dialog, can stay in memory after a lock.
+- A keyring stays open under a locked screen unless you
+  [say otherwise](/secrets/guide/getting-started#lock-it-when-you-step-away).
 
-Limits:
+## What a program can do
 
-- Labels and attribute values are plain Go strings while unlocked; locking drops
-  them without overwriting.
-- Values sent to clients pass through D-Bus library buffers, and dialog passwords
-  arrive as Go strings; neither is cleared.
-- Collections stay unlocked, including under a locked screen, unless an
-  [idle or screen lock](/secrets/guide/how-it-works#locking) is enabled. Locking does not
-  revoke what a client already read.
+Any program on your session bus can do this without asking you:
 
-## On the bus
+| | Keyring open | Keyring locked |
+| --- | --- | --- |
+| Read secrets | Yes, unless [reads are confirmed](#confirming-reads) | No |
+| List items | Yes | Paths only |
+| Search by an attribute's value | Yes | Yes |
+| Change or delete items, or the whole keyring | Yes | No |
 
-The Secret Service API has no caller check. Any program on your session bus can,
-without a prompt:
-
-- Read every secret in an unlocked collection (unless
-  [reads are confirmed](#confirming-reads)), and in `bitwarden` while the vault is
-  open.
-- List a locked collection's item paths and search it by attribute value.
-- Change or delete items in an unlocked collection.
-- **Delete an unlocked collection**, file included. Keep backups.
-- Lock anything, and move aliases between unlocked collections.
-
-Changing, deleting or re-aliasing a locked collection or its items fails with
-`org.freedesktop.Secret.Error.IsLocked`, so the client must unlock first.
-`CreateItem` on a locked collection instead returns the unlock prompt and stores the
-item once it succeeds. Because `default` cannot move off a locked collection, a
-client cannot redirect new secrets away from a locked `login` to a collection it can
-read.
-
-Secrets are only returned over a session the caller opened; its sessions close when
-it leaves the bus.
+Keep a backup of `~/.local/share/lys-secrets`. Sandboxed apps should use the Secret portal
+instead.
 
 ### Confirming reads
 
-With `--confirm-foreign-reads`, each item records its owners (programs that stored
-or changed it, and programs always allowed) inside the encrypted body. A
-non-owner sees the item as locked: searches list it as locked and reads return
-nothing. Its `Unlock` prompt shows a dialog naming the program, its path, the item,
-its collection and its owners:
+With `collections.confirmForeignReads` (`--confirm-foreign-reads`), a program that did not
+store an item has to ask you to read it. The dialog names the program, its path and the item:
 
 | Answer | Effect |
 | --- | --- |
-| **Deny** | Prompt dismissed; nothing read |
-| **Allow** | That bus connection may read the item until it disconnects or the collection locks |
-| **Always allow** | The program becomes an owner and reads unasked, across restarts |
+| **Deny** | Nothing is read |
+| **Allow** | The program may read the item until it disconnects or the keyring locks |
+| **Always allow** | The program may read it from then on, across restarts |
 
-A program is identified by `/proc/<pid>/exe`, or by app id from `.flatpak-info` for
-Flatpak apps. When the bus provides a pidfd (dbus-broker), the process is checked to
-still be alive after identification, so a reused pid cannot impersonate. An
-unidentifiable program can only be allowed per connection. An item with no owners
-is claimed by its first reader without a dialog, and this is logged.
+It stops a careless program, not a determined one:
 
-Limits:
+- Every script that one interpreter runs counts as one program: allowing `python3` allows all
+  of them.
+- A program running as you can alter one that is allowed.
+- An allowed program can pass a secret on. `lys-accounts` gives the passwords of your accounts
+  to [Mail, Calendar and Contacts](/accounts/#which-programs-get-them) alone.
+- An item without a known owner goes to its first reader without a dialog.
+- Labels and attributes stay readable, and the `bitwarden` keyring is not covered.
 
-- An interpreter is one program: allowing `python3` allows every Python script.
-- A program running as you can attach to or replace an allowed program.
-- A program that is allowed can pass a secret on. `lys-accounts` reads the
-  passwords and sign-ins of your accounts for Mail and gives them to
-  [the programs of lys that use them](/accounts/how-it-works#who-may-ask) alone.
-  It does not stop a program running as you from driving one of those.
-- Labels and attributes remain readable by any client.
-- The `bitwarden` collection is not covered.
-- With the flag off, reads are not checked, but stores still record owners.
+## Login password
 
-Sandboxed apps should use the Secret portal; one with direct access to
-`org.freedesktop.secrets` is an ordinary client.
+[Login](/login/) hands your password to Secrets over a socket that only you can open. Any
+program running as you can try passwords there, each at the cost of one key derivation.
+Passwords typed in a dialog cross your session bus.
 
-### Transports
+## SSH and GnuPG
 
-| Algorithm | Effect |
-| --- | --- |
-| `plain` | Secret sent as is |
-| `dh-ietf1024-sha256-aes128-cbc-pkcs7` | AES-128-CBC under an HKDF-SHA256 key from an unauthenticated 1024-bit Diffie-Hellman exchange; fresh IV per secret |
+- Any program running as you can sign with a key the agent lists, as with every SSH agent.
+  Have a dialog confirm each use:
 
-The client chooses. Neither is a security boundary: DH keeps secrets out of bus
-logs but authenticates nobody.
+  ```sh
+  ssh-add -c ~/keys/production
+  ```
 
-### Passwords on the bus
-
-- Dialog passwords travel in the clear from the owner of
-  `dev.stubbe.lys.Shell1`, the shell, to Secrets; nothing else about that owner is
-  checked. The client that triggered the prompt never sees the password.
-- The Bitwarden master password travels on `Login`, `LoginAPIKey`, `Unlock` and a
-  reprompted `Field`.
-
-## Unlock socket
-
-Login sends the login password over `$XDG_RUNTIME_DIR/lys-secrets/control`, not
-D-Bus. The socket is in a 0700 directory and refuses peers whose `SO_PEERCRED` uid
-differs. Any program running as you can connect and try passwords at one Argon2id
-derivation each, with no other limit.
-
-A password that does not open `login` is held in locked memory only while the
-previous-password dialog is open. Any same-user program can trigger that dialog but
-cannot read `login` through it. A re-key request needs the current (or already new)
-password of `login`.
-
-## SSH agent
-
-The agent socket, `$XDG_RUNTIME_DIR/lys-secrets/ssh`, shares the 0700 directory and
-`SO_PEERCRED` check. Any program running as you can sign with any listed key, as
-with every agent; use `ssh-add -c` for per-signature confirmation.
-
-Decrypted keys live in locked memory like collection keys. Ed25519 keys sign
-directly from there with Secrets' own signing code, keeping derived secrets in
-locked memory or on the stack. Limits:
-
-- RSA and ECDSA keys are stored as PKCS #8 in locked memory and parsed onto the Go
-  heap for each signature; their private numbers are zeroed afterwards, Go's
-  internal copies are not.
-- Decrypting a key file, or receiving a key from `ssh-add`, passes it through the
-  SSH library's heap buffers once.
-- Typed passphrases cross the session bus from the dialog host and arrive as Go
-  strings.
-
-## GnuPG pinentry
-
-`pinentry-lys` is non-dumpable. The passphrase sent to gpg-agent is written from
-buffers cleared afterwards and never logged. It crosses the session bus from the
-dialog host, and a remembered one crosses it from the Secret Service over a plain
-session on each use.
+- Opened keys are kept in locked memory. RSA and ECDSA keys are copied outside of it for each
+  signature.
+- Passphrases cross your session bus and are never logged.
 
 ## Bitwarden vault
 
-**On disk:** `$XDG_STATE_HOME/lys-secrets/bitwarden` is 0700, its files 0600. It
-holds `device-id` and `session.json` (server, email, OAuth client id). No refresh
-token, API key, master password, key or item.
-
-**In the keyring:** the renewing credential is one item in the default collection
-with schema `dev.stubbe.lys.Vault.Session` and server and email as attributes. It is
-the refresh token, or the API key's client secret for API-key logins. Anyone who
-reads it from an unlocked collection can get tokens and the server's copy of your
-vault, still encrypted under your master password. The first unlock after a restart
-reads it, prompting for the collection's password if locked.
-
-**Logout** deletes the file and keyring item, then asks the server to revoke the
-refresh token (RFC 7009), regardless of the answer:
-
-| Server answer | `Logout` returns |
+| What | Where |
 | --- | --- |
-| 200 | Success |
-| 404, 405, 501, or 400 `unsupported_token_type` | `RevocationUnsupported` |
-| Anything else, or no answer | `SessionNotRevoked`, with the reason |
+| Master password | Never stored, and never sent to the server: only a hash of the key made from it is |
+| Server, email, client id | `~/.local/state/lys-secrets/bitwarden/session.json` |
+| Refresh token or API key | Your default keyring |
+| Vault keys and items | Memory only, until the vault locks |
 
-**Bitwarden's and Vaultwarden's servers have no revocation endpoint**, so logout
-returns `RevocationUnsupported` (logged once) and the refresh token stays valid
-until it expires or you use Bitwarden's "Deauthorize sessions", which logs out every
-device and which Secrets never does for you. Do that if the token may have
-leaked. API-key sessions have no refresh token; the API key works until rotated.
+- Whoever reads the token from an open keyring can download your vault, still encrypted under
+  the master password.
+- A program running as you can read the fields of an open vault. Items with a master password
+  reprompt ask for it first.
+- The memory of an open vault is not locked, so it can reach your swap.
+- Servers are reached over `https://`; `http://` works for `localhost` alone.
+- A server that asks for a weak key derivation is refused.
 
-**In memory:** vault keys and decrypted items are on the Go heap, not `mlock`ed,
-protected from dumps only by the process being non-dumpable. Locking zeroes the key
-bytes and drops the access token and items; items are Go strings and are not
-overwritten, and the collector may have copied keys before zeroing.
-
-**Access:** every `dev.stubbe.lys.Vault1` call checks the caller runs as your uid.
-That excludes other users, not your own programs.
-
-- `Items` carries no secret.
-- `Field` returns one value at a time. Secret fields of a reprompt item require the
-  master password, checked locally; usernames and emails do not.
-- `NetworkLogin` returns username, password and all custom fields without a prompt,
-  but refuses reprompt items, items not fully decrypted, and names matching more
-  than one login.
-- The [`bitwarden` collection](/secrets/guide/how-it-works#the-bitwarden-collection) has no
-  uid check (see [On the bus](#on-the-bus)) and omits reprompt items.
-
-**Server:** the master password is never sent, only a hash derived from the master
-key. KDF settings from the server below Bitwarden's floors are refused: PBKDF2 under
-5000 iterations, Argon2id under 2 iterations, 16 MiB or 1 thread. Authenticated
-items are verified with HMAC-SHA256 before decryption.
-
-Requests use Go's standard TLS verification and a 30-second timeout. Self-hosted
-URLs must be `https://`; `http://` is accepted only for `localhost` and loopback
-addresses, and redirects to plain HTTP elsewhere are refused. A saved session for a
-server that fails this rule is deleted at start and the vault starts logged out with
-the reason as its status.
+**Signing out does not revoke the session.** Bitwarden's and Vaultwarden's servers have no way
+to do so. If a token may have leaked, use "Deauthorize sessions" on Bitwarden's site; an API
+key works until you rotate it.

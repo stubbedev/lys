@@ -1,14 +1,14 @@
 # Agents in a terminal
 
 Run `lys-agent` in the folder of a project. It shows the same sessions as the
-[window](/agents/window), also over ssh and without a desktop. Work goes on when you
-close it with **Ctrl+C**.
+[window](/agents/window), also over ssh and without a desktop. Work goes on when you close
+it with **Ctrl+C**.
 
 <Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" themed />
 
-It begins with a field for a new session, and lists your latest ones below it. The last
-line always names the keys that do something where you are, and **Ctrl+P** finds every
-other action by its name.
+The last line names the keys that work where you are. **Ctrl+P** finds every other action by
+its name, such as **Goal…** to have a session work until something is
+[reached](/agents/window#set-a-goal).
 
 | Key | What it does |
 | --- | --- |
@@ -21,41 +21,35 @@ other action by its name.
 | **Ctrl+S**, **Ctrl+O** | Finds another session, another project |
 | **Ctrl+L** | Chooses the model |
 | **F2** | Renames the session |
-| **Ctrl+G** | Opens what you write in your editor, `$VISUAL` or `$EDITOR` |
-| **Ctrl+F** | Finds text in the conversation |
+| **Ctrl+G** | Opens what you write in `$VISUAL` or `$EDITOR` |
+| **Ctrl+F** | Finds text in the conversation; **Up** and **Down** step through it |
 | **Ctrl+R** | Goes back to before something you said |
 | **Ctrl+Z** | Undoes the last change |
 | **Ctrl+C** | Clears what you wrote, or closes the client |
 
-In the conversation **Up** and **Down** go from one thing to the next, **Enter** opens the
-steps of a tool, its output or a difference, and **Ctrl+Y** copies it.
+In the conversation **Up** and **Down** go from one thing to the next, **Enter** opens it
+and **Ctrl+Y** copies it. Paste the path of a picture to send it along. `@` and `/` work as
+in the window.
 
-**Ctrl+F** begins with the latest place that has the text. **Up** or **Enter** goes to
-earlier ones, **Down** to later ones, and steps and output open where they hide it.
-**Esc** leaves you at the one that shows.
+## Answer a question
 
-Going back first tells what happens to the files and what cannot be undone. Choose the
-conversation, the files or both. Your message is in the field again.
+| Key | What it does |
+| --- | --- |
+| **1** | Allows the call once |
+| **2** or **Esc** | Denies it |
+| **3** | Allows what is listed under it from now on |
+| **Tab** | Goes to the question when you have begun to write |
 
-Paste the path of a picture to send the picture along. `@` and `/` work as they do in the
-window.
+A password that a program asks for is typed there too. It does not show, and the agent never
+sees it. **Esc** gives none. **Ctrl+T**, where it is offered, says that it is no password, so
+that the agent types.
 
-**Goal…** under **Ctrl+P** has the session work until something is
-[reached](/agents/window#set-a-goal).
+For [notifications](/agents/window#when-you-are-elsewhere) the terminal has to report its
+focus. In tmux:
 
-## When it asks
-
-A question stands where the field is. **1** allows the call once, **2** or **Esc** denies
-it, and **3** allows from now on what is listed under it. When you have begun to write,
-your keys go on writing: press **Tab** to answer first.
-
-A password that a program asks for is typed there too. It does not show, and the agent
-never sees it. **Esc** gives none, and **Ctrl+T**, where it is offered, says that no
-password is asked for, so that the agent types.
-
-[Notifications](/agents/window#when-you-are-elsewhere) tell you of a session while you are in
-another window. The terminal has to say where the keyboard is, as most do; in tmux
-`set -g focus-events on` lets it.
+```sh
+set -g focus-events on
+```
 
 ## Sessions and models from a command line
 
@@ -67,13 +61,11 @@ lys-agent sessions delete 3kq           # the window brings it back for 30 days
 lys-agent models                        # with their context and what they cost
 ```
 
-With `--json` each answers for programs. [`lysctl agent`](/ctl/reference/agent) does the
-same.
+`--json` prints each for programs. [`lysctl agent`](/ctl/reference/agent) does the same, and
+[`lys-agent run`](/agents/#ask-from-a-script) asks from a script.
 
-## Colors
+## Limits
 
-The client takes the colors of your terminal, light or dark. With `NO_COLOR` set it uses
-none, and nothing is told by color alone. Code is colored within its sixteen colors.
-
-These need the window: trusting a project, taking back what you allowed, and restoring a
-deleted session.
+- The client uses the sixteen colors of your terminal, and none with `NO_COLOR` set.
+- Trusting a project, taking back what you allowed and restoring a deleted session need the
+  window.

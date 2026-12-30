@@ -7,7 +7,6 @@ the bar and as a notification, and the launcher finds messages.
 
 - [Read and write mail](/mail/client): read, search, file, write, attach, and every key
 - [Accounts](/accounts/): adding one, passwords, Google and Microsoft 365
-- [How it works](/mail/service): the sync, the store and the D-Bus API
 
 ## Get started
 
@@ -57,11 +56,43 @@ lysctl mail watch                            # print each message that arrives
 
 [`lysctl mail`](/ctl/reference/mail) has every command.
 
+## What is stored, and what is fetched
+
+- **Stored:** accounts, folders, message headers, the beginning of each text and a search
+  index, in `~/.local/share/lys-mail/mail.db`. Whole messages are in
+  `~/.cache/lys-mail/messages`, 256 MiB at most.
+- **Passwords:** in your keyring, never in these files. See
+  [Accounts](/accounts/#passwords).
+- **Active content:** scripts, frames, embedded objects and `javascript:` links are taken out
+  of every message.
+- **Pictures from the internet are fetched when you open a message**, so its sender can learn
+  that you did. No cookies are sent, and addresses in your own network are never asked.
+- **Encryption:** servers are reached over TLS only. An encrypted message is not decrypted,
+  and a signature is not checked; a line over the message says so.
+- **Bcc** is in the draft, never in the message sent.
+
+A message is synced at once in the inbox and in the folders you
+[`watch`](/accounts/file#choose-which-folders-show-and-sync-at-once), and every 15 minutes
+elsewhere.
+
+## When something is wrong
+
+| You see | Do this |
+| --- | --- |
+| An account needs signing in | Open **Accounts…** and give the password or sign in again |
+| An account stays offline | Press **F5**, or `lysctl mail sync`. It stops trying by itself after 20 attempts |
+| A folder is missing | It is under [`hide`](/accounts/file#every-key), or the server marks it as holding no messages |
+
+The service and the client have a log each:
+
+```sh
+journalctl --user -u lys-mail
+journalctl --user -t lys-mail-client
+```
+
 ## Running it
 
-The package holds two programs: the service `lys-mail`, which syncs and sends,
-and the client `lys-mail-client`, the window. The service starts with the
-graphical session, or when something first asks for mail.
+Mail comes with [the whole desktop](/install/). On its own:
 
 ::: code-group
 
@@ -85,26 +116,11 @@ systemctl --user enable --now lys-mail.service
 
 :::
 
-Both Nix modules make Mail the app for `mailto:` links unless another is set, and
-enable [lys-accounts](/accounts/#running-it), which has the accounts.
-
-```
-lys-mail [-store FILE] [-cache DIR] [-body-parser PATH]
-lys-mail-client [--service] [URI]
-```
+Both Nix modules make Mail the app for `mailto:` links unless another is set, and enable
+[lys-accounts](/accounts/#running-it).
 
 | `lys-mail` option | Default |
 | --- | --- |
-| `-store` | `$XDG_DATA_HOME/lys-mail/mail.db` |
-| `-cache` | `$XDG_CACHE_HOME/lys-mail/messages` |
-| `-body-parser` | the `lys-mail-body` installed beside `lys-mail` |
-
-A second `lys-mail-client` raises the one running. The client's log is in the
-journal under its own name:
-
-```sh
-journalctl --user -t lys-mail-client
-```
-
-[What the package installs](/mail/service#programs-and-units) lists the units
-and activation files.
+| `-store FILE` | `$XDG_DATA_HOME/lys-mail/mail.db` |
+| `-cache DIR` | `$XDG_CACHE_HOME/lys-mail/messages` |
+| `-body-parser PATH` | the `lys-mail-body` installed beside `lys-mail` |

@@ -6,7 +6,6 @@ Mail, Calendar and the launcher name and complete people by them.
 <Shot name="contacts" alt="The people in a list beside the card of one of them" themed />
 
 - [Find and change contacts](/contacts/window): the Contacts window
-- [How it works](/contacts/how-it-works): sync, which cards are one person, and the D-Bus API
 - [`lysctl contact`](/ctl/reference/contact): every command
 
 ```sh
@@ -14,6 +13,7 @@ lysctl contact list
 lysctl contact search ada
 lysctl contact new "Ana Smith" --email ana@example.org --birthday 1990-03-31
 lysctl contact birthdays
+lysctl contact books
 ```
 
 ## Address books
@@ -22,9 +22,15 @@ lysctl contact birthdays
 | --- | --- |
 | On this computer | **Personal** is there from the start |
 | On the server of an account | Turn on **Contacts** of the account in Settings, or `contacts` under its [`services`](/accounts/file#calendars-contacts-and-todos) |
-| A folder of `.vcf` files | The folder that `launcher.search.contacts.folder` once named is taken over by itself |
+| A folder of `.vcf` files | **Add a Folder of .vcf Files…** in the Contacts window |
 
-Everything works without the network. A change is sent once the server is there.
+Contacts work without the network, and those of an account sync every 15 minutes. Passwords
+are in your [keyring](/accounts/#passwords); the contacts are in
+`~/.local/share/lys-contacts/contacts.db`.
+
+Microsoft 365 has no groups, but categories. A birthday without a year, the picture, and
+numbers and addresses it has no place for stay on this computer. When a contact was changed
+here and elsewhere in the same field, both are kept, as two cards.
 
 ## The same person twice
 
@@ -57,9 +63,8 @@ the contact is changed again.
 
 ## Running it
 
-lys-contacts comes with the shell, with Mail and with [the whole desktop](/install/).
-The session bus starts it when something first asks for a contact; there is nothing to
-enable. On its own:
+lys-contacts comes with the shell, with Mail and with [the whole desktop](/install/), and
+starts by itself. On its own:
 
 ::: code-group
 

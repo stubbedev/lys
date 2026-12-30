@@ -67,9 +67,11 @@ After editing the file by hand, run `gpgconf --kill gpg-agent`.
 The dialog offers **Remember in the login keyring** when gpg-agent allows it;
 untick it to forget a passphrase. A wrong one is asked again with the reason.
 
-## Behind it
+## What locks and what is kept
 
-[How it works](/secrets/guide/how-it-works#ssh-agent) has the protocol, the stored
-items and what locking does.
-[How secrets are protected](/secrets/guide/security#ssh-agent) says how keys are
-held in memory.
+- Passphrases you let it remember are items of the `login` keyring. Those that gnome-keyring
+  stored for GnuPG are found when they are there.
+- Locking the `login` keyring closes the keys of `~/.ssh`. Keys added with `ssh-add` stay until
+  they are removed or expire.
+- [How secrets are protected](/secrets/guide/security#ssh-and-gnupg) says which programs can use
+  a key.
