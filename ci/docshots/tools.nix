@@ -22,6 +22,7 @@ pkgs.buildEnv {
     pkgs.neovim
     pkgs.noto-fonts-color-emoji
     pkgs.shared-mime-info
+    pkgs.wl-clipboard
     pkgs.wtype
     pkgs.xkeyboard_config
   ];

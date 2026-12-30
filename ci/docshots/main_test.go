@@ -67,3 +67,22 @@ func TestRunRefusesWrongArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRefusesWhatItDoesNotKnow(t *testing.T) {
+	for _, c := range []struct {
+		name, args, want string
+	}{
+		{"nothing", "", usage},
+		{"an unknown verb", "poke 1 2 3 4", usage},
+		{"a click with the numbers of a drag", "click 1 2 3 4 5 6", usage},
+		{"a drag with the numbers of a click", "drag 1 2 3 4", usage},
+		{"a position that is no number", "move left 2 3 4", "read the position"},
+		{"a time that is no number", "switch long", "read how long to hold the key"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if err := run(strings.Fields(c.args)); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("run says %v, want %q", err, c.want)
+			}
+		})
+	}
+}

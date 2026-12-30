@@ -19,9 +19,15 @@ until_ok() {
     return 1
 }
 
-# shot NAME SECONDS [X,Y WxH] waits for the scene to settle and takes it.
+# shot NAME SECONDS [X,Y WxH] waits for the scene to settle and takes it. An
+# output nobody looks at draws only when it is captured, and what the window
+# manager draws itself comes some frames later, so the first are thrown away.
 shot() {
     sleep "$2"
+    for _ in 1 2 3; do
+        grim -o DOCS /dev/null
+        sleep 0.2
+    done
     if [ $# -eq 3 ]; then
         grim -g "$3" "/out/$1.png"
     else
@@ -30,6 +36,7 @@ shot() {
 }
 
 click() { docshots click "$1" "$2" "$width" "$height"; }
+drag() { docshots drag "$1" "$2" "$3" "$4" "$width" "$height"; }
 park() { docshots move "$((width - 2))" "$((height - 2))" "$width" "$height"; }
 
 launch() {
@@ -50,6 +57,34 @@ close_all() {
     done
     until_ok no_windows
 }
+
+# nested runs a desktop of its own in a window that fills the one captured, for
+# what a capture leaves out and for keys, which only a real keyboard may press.
+# $1 is one more line for its output. The capturing goes on, for a window that is
+# not seen gets no frames.
+nested() {
+    kill "$shell"
+    lysctl output scale DOCS 1 >/dev/null
+    cat >"$HOME/nested.yaml" <<END
+outputs:
+  - match: "*"
+    scale: $scale
+    ${1:-}
+binds:
+  - {chord: ALT + Tab, action: switcher next}
+END
+    launch lys-wm lys-wm --backend nested --renderer soft --config "$HOME/nested.yaml"
+    lysctl window fullscreen on >/dev/null
+    LYS_WM_SOCKET=$(find "$XDG_RUNTIME_DIR/lys-wm" -type s ! -path "$LYS_WM_SOCKET")
+    park
+    while grim -o DOCS -t ppm /dev/null; do sleep 0.02; done &
+    export WAYLAND_DISPLAY=wayland-1
+    lys-shell shell >/out/logs/nested.log 2>&1 &
+    until_ok eval "lysctl bar list | grep -q ."
+}
+
+# outside runs a command on the desktop around the nested one.
+outside() { WAYLAND_DISPLAY=wayland-0 "$@"; }
 
 mkdir -p /out/logs
 dbus-daemon --config-file=/etc/bus.conf --address="$DBUS_SYSTEM_BUS_ADDRESS" --fork --nopidfile
@@ -74,6 +109,7 @@ lysctl icon setup >/dev/null
 exec 3< <(printf sesame)
 lys-secrets -unlock-fd 3 >/out/logs/secrets.log 2>&1 &
 lys-shell shell >/out/logs/shell.log 2>&1 &
+shell=$!
 until_ok eval "lysctl bar list | grep -q ."
 until_ok grep -q "login collection was" /out/logs/secrets.log
 lys-accounts >/out/logs/accounts.log 2>&1 &

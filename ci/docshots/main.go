@@ -1,5 +1,5 @@
 // Command docshots is what the manual's pictures need besides the apps: an
-// IMAP server that serves a folder of messages, and a pointer.
+// IMAP server that serves a folder of messages, a pointer and a keyboard.
 package main
 
 import (
@@ -31,7 +31,22 @@ import (
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver/imapmemserver"
 )
 
-const usage = "usage: docshots imap ADDRESS USER PASSWORD MESSAGES CERTIFICATE | docshots click|move X Y WIDTH HEIGHT"
+const usage = "usage: docshots imap ADDRESS USER PASSWORD MESSAGES CERTIFICATE | docshots click|move X Y WIDTH HEIGHT | docshots drag X Y X Y WIDTH HEIGHT | docshots switch SECONDS"
+
+// pointing is what the pointer is to do.
+type pointing int
+
+const (
+	pointClick pointing = iota
+	pointMove
+	pointDrag
+)
+
+// pointings are the verbs of the pointer, and how many numbers each takes.
+var pointings = map[string]struct {
+	verb    pointing
+	numbers int
+}{"click": {pointClick, 4}, "move": {pointMove, 4}, "drag": {pointDrag, 6}}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -41,17 +56,29 @@ func main() {
 }
 
 func run(args []string) error {
-	switch {
-	case len(args) == 6 && args[0] == "imap":
+	if len(args) == 6 && args[0] == "imap" {
 		return serveMail(args[1], imapmemserver.NewUser(args[2], args[3]), args[4], args[5])
-	case len(args) == 5 && (args[0] == "click" || args[0] == "move"):
-		return point(args[0] == "click", args[1:])
+	}
+	if len(args) == 2 && args[0] == "switch" {
+		held, err := time.ParseDuration(args[1] + "s")
+		if err != nil {
+			return fmt.Errorf("read how long to hold the key: %w", err)
+		}
+		return switchWindows(held)
+	}
+	if len(args) > 0 {
+		if p, ok := pointings[args[0]]; ok && len(args)-1 == p.numbers {
+			return point(p.verb, args[1:])
+		}
 	}
 	return errors.New(usage)
 }
 
-func point(click bool, args []string) error {
-	var at [4]uint32
+// point moves the pointer to X Y, and has it do what verb says: press there,
+// or press and let go at a second X Y. The last two of args are the size of the
+// screen.
+func point(verb pointing, args []string) error {
+	at := make([]uint32, len(args))
 	for i, arg := range args {
 		n, err := strconv.ParseUint(arg, 10, 32)
 		if err != nil {
@@ -64,17 +91,60 @@ func point(click bool, args []string) error {
 		return fmt.Errorf("make a pointer: %w", err)
 	}
 	defer pointer.Close()
-	if err := pointer.MotionAbsolute(at[0], at[1], at[2], at[3]); err != nil {
+	width, height := at[len(at)-2], at[len(at)-1]
+	if err := pointer.MotionAbsolute(at[0], at[1], width, height); err != nil {
 		return fmt.Errorf("move the pointer: %w", err)
 	}
-	if click {
-		for _, down := range []bool{true, false} {
-			if err := pointer.Button(evdev.BTNLeft, down); err != nil {
-				return fmt.Errorf("press the pointer's button: %w", err)
-			}
+	if verb == pointMove {
+		return pointer.Roundtrip()
+	}
+	if err := pointer.Button(evdev.BTNLeft, true); err != nil {
+		return fmt.Errorf("press the pointer's button: %w", err)
+	}
+	if verb == pointDrag {
+		if err := pull(pointer, [4]uint32(at[:4]), width, height); err != nil {
+			return err
 		}
 	}
+	if err := pointer.Button(evdev.BTNLeft, false); err != nil {
+		return fmt.Errorf("let go of the pointer's button: %w", err)
+	}
 	return pointer.Roundtrip()
+}
+
+// pull moves the pressed pointer along way in steps, as a hand does.
+func pull(pointer *vinput.Device, way [4]uint32, width, height uint32) error {
+	const steps = 20
+	for i := uint32(1); i <= steps; i++ {
+		x, y := (way[0]*(steps-i)+way[2]*i)/steps, (way[1]*(steps-i)+way[3]*i)/steps
+		if err := pointer.MotionAbsolute(x, y, width, height); err != nil {
+			return fmt.Errorf("drag the pointer: %w", err)
+		}
+		if err := pointer.Roundtrip(); err != nil {
+			return fmt.Errorf("drag the pointer: %w", err)
+		}
+	}
+	return nil
+}
+
+// switchWindows taps Tab with Alt down, and lets go of Alt after held.
+func switchWindows(held time.Duration) error {
+	keyboard, err := vinput.Dial("", vinput.Options{Keyboard: true})
+	if err != nil {
+		return fmt.Errorf("make a keyboard: %w", err)
+	}
+	defer keyboard.Close()
+	press := func(code uint32, down bool) error {
+		if err := keyboard.Key(code, down); err != nil {
+			return fmt.Errorf("press key %d: %w", code, err)
+		}
+		return keyboard.Roundtrip()
+	}
+	if err := errors.Join(press(evdev.KeyLeftAlt, true), press(evdev.KeyTab, true), press(evdev.KeyTab, false)); err != nil {
+		return err
+	}
+	time.Sleep(held)
+	return press(evdev.KeyLeftAlt, false)
 }
 
 func serveMail(address string, user *imapmemserver.User, messages, certificate string) error {
