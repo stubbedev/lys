@@ -140,6 +140,8 @@ The first of these that names one:
 The accessibility button beside the power buttons opens a menu. <kbd>Tab</kbd>
 reaches it, <kbd>Space</kbd> or <kbd>Enter</kbd> toggles an option.
 
+<Shot name="login-accessibility" alt="The menu over the button, with a switch each for large text, high contrast, sticky keys and slow keys" />
+
 | Option | Effect |
 | --- | --- |
 | Screen reader | Starts `login.greeter.screen-reader` and serves the login screen over AT-SPI. <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> toggles it. Hidden if the program is missing. |

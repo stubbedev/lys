@@ -37,6 +37,8 @@ The tools are the operations of [`lysctl`](/ctl/): `lysctl tray list` and the to
 Edit the rules on the **MCP** page of [Settings](/settings/), or in the `mcp:` section of
 `~/.config/lys-shell/config.yaml`, also where Shell is not installed. A change applies at once.
 
+<Shot name="settings-mcp" alt="The MCP page of Settings with two groups and two tools that are denied" themed />
+
 Keep it away from passwords, a mail account and some folders:
 
 ```yaml

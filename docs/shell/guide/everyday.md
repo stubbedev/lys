@@ -114,6 +114,8 @@ lysctl capture screen    # all monitors side by side
 
 The picture goes to your Pictures folder and to the clipboard. Click the thumbnail in the corner to crop, draw, write or pixelate, drag it into an app, or close it to delete the picture.
 
+<Shot name="shell-markup" alt="A screenshot with an arrow and a circle drawn on it, under a row of tools, colors and widths" />
+
 Bind the keys you want, on lys-wm for example:
 
 ```yaml
@@ -154,6 +156,14 @@ modules:
 ```sh
 lysctl capture save-replay
 ```
+
+## Share your screen
+
+When a call or a recorder wants your screen, pick a window, a monitor or a region:
+
+<Shot name="dialog-share" alt="The share dialog with a card for each open window" />
+
+[`share-picker`](/shell/config/share-picker) sets its size and the page it opens on.
 
 ## Change the wallpaper
 
@@ -324,6 +334,8 @@ dock:
   pinned: [firefox, dev.stubbe.lys.files]
   auto-hide: true
 ```
+
+<Shot name="shell-dock" alt="The dock at the foot of the screen: five apps, a dot under the two that are open" />
 
 Pinned apps start on a click, and open windows show under their app's icon. The **Dock** page of Settings picks the apps from a list; [`dock`](/shell/config/dock) has every key.
 

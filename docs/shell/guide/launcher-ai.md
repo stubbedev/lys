@@ -323,6 +323,8 @@ Select text or files anywhere and open a menu of what to do with them. Bind it t
 lysctl launcher -show selection
 ```
 
+<Shot name="launcher-selection" alt="The launcher with a selected sentence in its field and what can be done with it below" />
+
 | Selected | Offers |
 | --- | --- |
 | Text | A web search, **Copy Transformed…** (the [text tools](/shell/guide/launcher-answers#developer-and-text-tools)), **Translate**, **Define** for a single word, **Save Note**, **Send by Mail**, your scripts that take a selection, **Copy** |

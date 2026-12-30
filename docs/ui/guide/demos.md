@@ -6,6 +6,8 @@ Each demo is a command under `ui/cmd`:
 go run ./ui/cmd/lys-ui-gallery
 ```
 
+<Shot name="ui-demo" alt="lys-ui-settings: a page of rows with a text field, a number and a switch" />
+
 | Command | What it shows |
 | --- | --- |
 | `lys-ui-hello` | core widgets, a context menu, tooltips, Tab focus, drag-to-move |

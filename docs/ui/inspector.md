@@ -8,6 +8,8 @@ nothing while off.
 LYS_UI_INSPECT=1 go run ./ui/cmd/lys-ui-gallery
 ```
 
+<Shot name="ui-inspector" alt="An app with an outline and a name around each widget, one of them selected, and its measures in the panel" />
+
 `Application.SetInspect(on)` and `ToggleInspect()` do it from code. It needs
 `wl_subcompositor`.
 

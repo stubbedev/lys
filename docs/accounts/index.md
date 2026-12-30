@@ -43,6 +43,8 @@ which is told only the domain. Only encrypted servers are used.
 
 ## See how it does
 
+<Shot name="settings-accounts" alt="The Accounts page of Settings: two accounts, when each was synced, and Add Account" themed />
+
 Click an account to see when each service was last synced, or why it could not be. The arrows
 beside the address sync right away.
 

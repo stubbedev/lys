@@ -22,7 +22,7 @@ page of Settings.
 
 ## Set what a new session begins with
 
-<Shot name="settings-agents" alt="The Agents page of Settings: the models, and new sessions that never ask" themed />
+<Shot name="settings-agents" alt="The Agents page of Settings: the models of a new session and how much they think" themed />
 
 ```yaml
 # ~/.config/lys-shell/config.yaml

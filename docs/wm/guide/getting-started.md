@@ -96,6 +96,8 @@ lysctl compositor reload
   `config.yaml`. `lys-wm --effective-config` shows which file each key comes from.
 :::
 
+<Shot name="wm-notice" alt="A red notice along the top: the config was rejected, with the file, the line and what is wrong" />
+
 [Config](/wm/config) lists every key.
 
 ## Do it from a terminal

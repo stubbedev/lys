@@ -12,7 +12,9 @@ when you unplug, and shows what drains it.
 A battery kept at 100% wears out fast. While plugged in, Power holds it at **80%** and charges
 to 100% in the two hours before you usually unplug.
 
-Pick another limit on Settings' **Battery & Power Mode** page, in the battery
+<Shot name="settings-battery" alt="The Battery &amp; Power Mode page of Settings: the charge, the health, the charge limit and the power mode" themed />
+
+Pick another limit here, on Settings' **Battery & Power Mode** page, in the battery
 dropdown, or with:
 
 ```sh
@@ -32,6 +34,8 @@ Before a trip, press **Charge to Full Now** in the battery dropdown, or:
 ```sh
 lysctl power full
 ```
+
+<Shot name="dropdown-battery" alt="The battery dropdown: held at 80%, Charge to Full Now, the apps that use the most and the power profile" themed />
 
 The limit comes back when you unplug.
 

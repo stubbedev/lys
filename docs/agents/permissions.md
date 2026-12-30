@@ -51,6 +51,8 @@ of them is used until you trust it.
 2. **Trust This Project** takes it as you saw it. You are asked again when any of it changes.
 3. Begin a new session: one that runs keeps the servers it began with.
 
+<Shot name="agents-review" alt="The review of a project: a hook, an MCP server and a command word for word, and the button that trusts them" themed />
+
 **What the Project Brings…** in the menu of a session has **Stop Trusting**. The **Agents**
 page of Settings lists every project you trust or always allow something in, and takes
 either back.

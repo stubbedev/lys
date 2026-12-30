@@ -74,6 +74,8 @@ titlebars:
   buttons: [minimize, maximize, close]
 ```
 
+<Shot name="wm-titlebar" alt="A floating terminal with its title and three round buttons on top" />
+
 Apps that draw a title bar of their own keep it.
 
 ## Recolour the whole screen

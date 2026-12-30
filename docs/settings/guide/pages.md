@@ -101,6 +101,8 @@ itself has a page, a **Related** link at its foot opens it. Every option is in t
 
 These act at once on the system, not on a config file.
 
+<Shot name="settings-users" alt="The Users page: your picture and name, your password, and the other users" themed />
+
 | Page | What else it does |
 | --- | --- |
 | Users | Changing your password also re-keys the keyring. Administrators add users with a first password, change another's name, type or password, and remove them, keeping or deleting their home folder |

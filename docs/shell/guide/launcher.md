@@ -91,6 +91,8 @@ Start with `/` and the first letters of a source, then a space:
 | `/tabs` | Browser tabs |
 | `/shots invoice` | The text in your screenshots |
 
+<Shot name="launcher-source" alt="The launcher with Files in its field, the pictures found and a preview of one" />
+
 The source shows in the field, and `Backspace` in the empty field removes it. An empty field lists everything the source has. `Ctrl+1` … `Ctrl+9` go to the first nine sources that have a list.
 
 - The word is the start of a source's [name](/shell/guide/launcher-sources), or of a part of it after a hyphen. The first in the order of `launcher.search.providers` wins.

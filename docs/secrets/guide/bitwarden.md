@@ -20,6 +20,8 @@ holds its keys.
 
    Keep the modules you already have in `right`.
 
+<Shot name="settings-bitwarden" alt="The Bitwarden page of Settings, signed in with the vault open" themed />
+
 For your own server, set its address first; it must be `https://`:
 
 ```yaml
@@ -33,6 +35,8 @@ After a restart only the master password is asked for. The vault opens online
 only, since every unlock syncs first.
 
 ## Copy a password
+
+<Shot name="dropdown-bitwarden" alt="The vault in the bar: a search field and five items, each with buttons to copy from it" themed />
 
 - **In the bar**: click the vault, search, and copy the username, password or
   one-time code.

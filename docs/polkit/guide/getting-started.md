@@ -27,6 +27,8 @@ systemctl --user status lys-polkit
 
 ## Answer the dialog
 
+<Shot name="dialog-authenticate" alt="The dialog: what is asked for, the program and its command line, who answers, and the password field" />
+
 It shows what is asked for, and the details name the program, its command line and
 who started it. Type your password, or touch the fingerprint reader when PAM is set
 up for one. A wrong password asks again.

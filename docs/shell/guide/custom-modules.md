@@ -26,6 +26,8 @@ modules:
       icon-name: ld-thermometer-symbolic
 ```
 
+<Shot name="bar-custom" alt="The end of the bar with two custom modules: the space used on a disk and a temperature" />
+
 The **Custom** page of Settings, under the bar items, makes one without a file. Every field is in [`modules.custom`](/shell/config/modules/custom).
 
 ::: details How the command runs

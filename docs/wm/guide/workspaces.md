@@ -59,6 +59,8 @@ Tap `ALT + Tab` to go back to the last window. Hold `ALT` to see them all, from
 every workspace, and press `Tab` until the right one is selected; `Escape`
 cancels.
 
+<Shot name="wm-switcher" alt="Three windows in a row over the desktop, the second one selected with its title under it" />
+
 ```sh
 lysctl window focus last
 lysctl window focus urgent      # the one asking for attention
@@ -67,6 +69,9 @@ lysctl window focus urgent      # the one asking for attention
 ## Have a terminal drop down
 
 A scratchpad is a set of windows that shows over your work and hides again.
+
+<Shot name="wm-scratchpad" alt="A terminal in the middle of the screen, over two windows that are dimmed" />
+
 This one opens a terminal the first time:
 
 ```yaml

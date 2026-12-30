@@ -3,6 +3,8 @@
 A shader recolours everything a display shows: grayscale, a warm tint, sharper
 text. It is a small program that runs over the finished image.
 
+<Shot name="wm-grayscale" alt="The bar, a file manager and an editor in shades of gray" />
+
 For a warm screen in the evening you need none: `lysctl output night-light on`.
 
 ## Turn the screen grayscale
