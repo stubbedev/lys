@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -60,14 +61,14 @@ func TestAPeerIsTheProgramItsProcessRuns(t *testing.T) {
 		want  Peer
 		why   string
 	}{
-		"a program":       {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42))}, want: Peer{"/usr/bin/git", 42}},
-		"a Flatpak":       {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(43))}, want: Peer{"flatpak:org.gnome.Fractal", 43}},
-		"a bad Flatpak":   {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(44))}, want: Peer{"", 44}, why: "names no application"},
-		"no process":      {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(45))}, want: Peer{"", 45}, why: "process 45"},
-		"no pid":          {why: "names no process"},
-		"left the bus":    {err: errors.New("no such name"), why: "no such name"},
-		"an ended pidfd":  {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42)), dbusx.CredentialPIDFD: dbus.MakeVariant(ended(t))}, want: Peer{"", 42}, why: "ended while it was named"},
-		"a running pidfd": {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42)), dbusx.CredentialPIDFD: dbus.MakeVariant(pidfdOf(t, os.Getpid()))}, want: Peer{"/usr/bin/git", 42}},
+		"a program":        {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42))}, want: Peer{Program: "/usr/bin/git", PID: 42}},
+		"a Flatpak":        {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(43))}, want: Peer{Program: "flatpak:org.gnome.Fractal", PID: 43}},
+		"a bad Flatpak":    {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(44))}, want: Peer{Program: "", PID: 44}, why: "names no application"},
+		"no process":       {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(45))}, want: Peer{Program: "", PID: 45}, why: "process 45"},
+		"no pid":           {why: "names no process"},
+		"a bus that fails": {err: errors.New("no answer"), why: "no answer"},
+		"an ended pidfd":   {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42)), dbusx.CredentialPIDFD: dbus.MakeVariant(ended(t))}, want: Peer{Program: "", PID: 42}, why: "ended while it was named"},
+		"a running pidfd":  {creds: map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(uint32(42)), dbusx.CredentialPIDFD: dbus.MakeVariant(pidfdOf(t, os.Getpid()))}, want: Peer{Program: "/usr/bin/git", PID: 42}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := 0
@@ -124,7 +125,28 @@ func TestTheBusNamesTheProcessOfAPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := peers.Identify(peer.Names()[0]), (Peer{Program(exe), uint32(os.Getpid())}); got != want {
+	if got, want := peers.Identify(peer.Names()[0]), (Peer{Program: Program(exe), PID: uint32(os.Getpid())}); got != want {
 		t.Errorf("identified %+v, want %+v", got, want)
+	}
+}
+
+func TestAPeerThatLeftTheBusIsNoFailureAndIsNotKept(t *testing.T) {
+	bus := dbustest.Start(t)
+	gone := bus.Conn(t)
+	name := gone.Names()[0]
+	if err := gone.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn := bus.Conn(t)
+	waittest.Until(t, func() bool {
+		_, err := dbusx.Credentials(t.Context(), conn, name)
+		return dbusx.Unowned(err)
+	}, "the bus to see it leave")
+	peers := New(FromBus(conn), kernfs.Proc, func(err error) { t.Error(err) })
+	if got, want := peers.Identify(name), (Peer{Left: true}); got != want {
+		t.Errorf("identified %+v, want %+v", got, want)
+	}
+	if len(peers.known) != 0 {
+		t.Errorf("kept %v", peers.known)
 	}
 }

@@ -123,7 +123,11 @@ func (p *Programs) Manages(sender string) error {
 }
 
 func (p *Programs) allow(sender, what string, may func(use) bool) error {
-	program := p.peers.Identify(sender).Program
+	peer := p.peers.Identify(sender)
+	if peer.Left {
+		return accountsapi.ErrRefused.Errorf("a program that left the bus may not %s", what)
+	}
+	program := peer.Program
 	if program == "" {
 		p.peers.Forget(sender)
 		return p.refuse(program, accountsapi.ErrRefused.Errorf("a program that cannot be identified may not %s", what))

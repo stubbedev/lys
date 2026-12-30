@@ -169,6 +169,24 @@ func TestAProgramIsLookedUpAgainWhenItCouldNotBeIdentified(t *testing.T) {
 	}
 }
 
+// departed is the bus after everybody left it.
+type departed struct{ peers }
+
+func (departed) Identify(string) buspeer.Peer { return buspeer.Peer{Left: true} }
+
+func TestAProgramThatLeftIsRefusedWithoutALine(t *testing.T) {
+	p, err := New(departed{}, []string{directory(t)}, func(err error) { t.Errorf("logged %v", err) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Runs(":1.7", accountsapi.ServiceMail); !errors.Is(err, accountsapi.ErrRefused) {
+		t.Errorf("acts for mail: %v", err)
+	}
+	if err := p.Manages(":1.7"); !errors.Is(err, accountsapi.ErrRefused) {
+		t.Errorf("changes accounts: %v", err)
+	}
+}
+
 func TestAWrappedProgramIsWhereNixpkgsMovesIt(t *testing.T) {
 	if got := wrapped("/nix/store/x/bin/lys"); got != "/nix/store/x/bin/.lys-wrapped" {
 		t.Errorf("wrapped is %q", got)

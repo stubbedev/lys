@@ -10552,7 +10552,8 @@
     "testImports": [
       "lib/dbustest",
       "lib/kernfs",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "os/exec",

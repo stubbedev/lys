@@ -31,10 +31,12 @@ const flatpakPrefix = "flatpak:"
 type Program string
 
 // Peer is who a bus connection is: the program it runs, "" when that could
-// not be told, and its process.
+// not be told, and its process. One that left the bus before it was looked up
+// is only that.
 type Peer struct {
 	Program Program
 	PID     uint32
+	Left    bool
 }
 
 // Credentials is what the bus knows of the process behind a unique name. The
@@ -75,6 +77,9 @@ func (p *Peers) Identify(sender string) Peer {
 		return peer
 	}
 	peer, err := p.lookUp(sender)
+	if dbusx.Unowned(err) {
+		return Peer{Left: true}
+	}
 	if err != nil {
 		p.failed(fmt.Errorf("identify the program behind %s: %w", sender, err))
 	}
