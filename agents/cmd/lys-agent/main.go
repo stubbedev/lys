@@ -1,4 +1,5 @@
-// lys-agent asks the coding agents from a command line.
+// lys-agent is the client of the coding agents in a terminal, and asks them
+// from a command line.
 package main
 
 import (
@@ -10,9 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
+	"github.com/stubbedev/lys/agents/internal/tui"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -36,6 +41,8 @@ type invocation struct {
 	// service is what connect answered, once there is something to ask.
 	service agentsapi.Service
 	newRun  func() agentsapi.RunID
+	// terminal is the client that shows in the terminal, nil without one.
+	terminal func(ctx context.Context, service agentsapi.Service) error
 }
 
 func main() {
@@ -57,10 +64,26 @@ func start(ctx context.Context) (int, error) {
 	at := invocation{
 		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, connect: connect, newRun: newRun,
 	}
+	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+		at.terminal = func(ctx context.Context, service agentsapi.Service) error { return inTerminal(ctx, service, dir) }
+	}
 	if info, err := os.Stdin.Stat(); err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeNamedPipe != 0) {
 		at.stdin = os.Stdin
 	}
 	return at.command(ctx, os.Args[1:])
+}
+
+func isTerminal(f *os.File) bool {
+	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
+	return err == nil
+}
+
+func inTerminal(ctx context.Context, service agentsapi.Service, dir string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	return tui.Run(ctx, tui.Config{Service: service, Dir: dir, Home: home, Environ: os.Environ, Zone: time.Local, Now: time.Now})
 }
 
 func connect() (agentsapi.Service, error) {
@@ -71,13 +94,25 @@ func connect() (agentsapi.Service, error) {
 	return agentsock.NewClient(path), nil
 }
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` run [options] [prompt] | --version | --help
+const usage = `Usage: ` + agentsapi.CLIProgram + ` [run [options] [prompt] | --version | --help]
+
+Without arguments it is the client in the terminal, for the project in the
+folder it is started in.
 
   run    ask once, with what stands on the standard input, and print the answer
 `
 
 func (at invocation) command(ctx context.Context, args []string) (int, error) {
 	switch {
+	case len(args) == 0 && at.terminal != nil:
+		service, err := at.connect()
+		if err == nil {
+			err = at.terminal(ctx, service)
+		}
+		if err != nil {
+			return exitFailed, err
+		}
+		return exitOK, nil
 	case len(args) == 0:
 		fmt.Fprint(at.stderr, usage)
 		return exitUsage, nil

@@ -27,6 +27,7 @@
     "github.com/charmbracelet/x/ansi": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/charmbracelet/x/term": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/charmbracelet/x/termios": {"spdx": "MIT", "texts": ["LICENSE"]},
+    "github.com/charmbracelet/x/windows": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/clipperhouse/displaywidth": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/clipperhouse/uax29/v2": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/dustin/go-humanize": {"spdx": "MIT", "texts": ["LICENSE"]},

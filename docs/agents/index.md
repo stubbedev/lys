@@ -1,9 +1,10 @@
 # Agents
 
 Coding agents work on a project with a language model: they read and change its
-files, run commands and keep every session. The terminal client is not finished yet.
+files, run commands and keep every session.
 
 - [Work with agents](/agents/window): the window
+- [Agents in a terminal](/agents/terminal): the same sessions, also over ssh
 - [How it works](/agents/how-it-works): the service, what is asked about, what is stored
 
 ## Choose a model

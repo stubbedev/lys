@@ -1,317 +1,314 @@
-// Package tui is the client of the agents in a terminal.
 package tui
 
 import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
-	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/agents/desk"
+	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 )
 
-const (
-	callTimeout = 30 * time.Second
-	// widest is how many columns the page takes, side how far what it holds
-	// stands in from the edge of the field: a border and inset. The field grows
-	// to tallest rows.
-	widest  = 88
-	inset   = 2
-	side    = 1 + inset
-	tallest = 10
-	// recentSessions is how many sessions there are to go on with.
-	recentSessions = 5
-	between        = "   "
-	mark           = "› "
-)
+// recentSessions is how many sessions there are to go on with.
+const recentSessions = 5
 
-// Service is what the first screen asks (agentsapi.Service).
-type Service interface {
-	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
-	OpenWorkspace(ctx context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error)
-	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
-	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
-	Branches(ctx context.Context, id agentsapi.WorkspaceID) (agentsapi.Branches, error)
-}
-
-// Config is what the client works with.
-type Config struct {
-	Service Service
-	// Dir is the folder of the project, and Environ what its commands get.
-	Dir     string
-	Environ func() []string
-	Zone    *time.Location
-	Now     func() time.Time
-}
-
-// Sent is a prompt for a session that begins with it, and Opened a session to
-// go on with. The first screen ends with one of them.
-type (
-	Sent struct {
-		Session agentsapi.SessionID
-		Text    string
-	}
-	Opened struct{ Session agentsapi.SessionID }
-)
-
-// began is what the first screen reads.
-type began struct {
-	workspaces []agentsapi.Workspace
-	sessions   []agentsapi.Session
-	session    agentsapi.Session
-	branches   agentsapi.Branches
-	err        error
-}
-
-// Start is the first screen: a session in which nothing was said, and those to
-// go on with.
-type Start struct {
-	cfg      Config
-	field    textarea.Model
-	projects desk.Projects
-	session  agentsapi.Session
+// start is what shows of a session in which nothing was said: where it works,
+// and the sessions to go on with instead.
+type start struct {
 	branches agentsapi.Branches
-	recent   []agentsapi.Session
-	// chosen is which of recent has the keyboard, -1 for the field.
+	// chosen is which of the sessions the keyboard is on.
 	chosen int
-	failed error
-	size   tea.WindowSizeMsg
 }
 
-// NewStart is the first screen for the project in cfg.Dir.
-func NewStart(cfg Config) Start {
-	field := textarea.New()
-	field.Prompt, field.ShowLineNumbers = "", false
-	field.DynamicHeight, field.MinHeight, field.MaxHeight = true, 2, tallest
-	field.MaxContentHeight = 1 << 16
-	field.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("shift+enter", "ctrl+j"))
-	field.SetVirtualCursor(false)
-	plain := textarea.StyleState{Placeholder: quiet, Selection: lipgloss.NewStyle().Reverse(true)}
-	field.SetStyles(textarea.Styles{Focused: plain, Blurred: plain})
-	field.Focus()
-	return Start{cfg: cfg, field: field, chosen: -1}
-}
-
-// Init implements tea.Model.
-func (m Start) Init() tea.Cmd {
-	cfg := m.cfg
-	return func() tea.Msg {
-		ctx, stop := context.WithTimeout(context.Background(), callTimeout)
-		defer stop()
-		return read(ctx, cfg)
+// read reads what the session id may begin with.
+func (*start) read(c *Client, id agentsapi.SessionID) tea.Cmd {
+	s, ok := c.projects.Session(id)
+	if !ok || !desk.Blank(s) {
+		return nil
 	}
-}
-
-func read(ctx context.Context, cfg Config) (b began) {
-	fail := func(err error) began { return began{err: err} }
-	in, err := cfg.Service.OpenWorkspace(ctx, agentsapi.OpenWorkspace{Root: cfg.Dir, Env: cfg.Environ()})
-	if err != nil {
-		return fail(err)
-	}
-	if b.workspaces, err = cfg.Service.Workspaces(ctx, agentsapi.None{}); err != nil {
-		return fail(err)
-	}
-	if b.sessions, err = cfg.Service.Sessions(ctx, agentsapi.ListSessions{Limit: desk.ReadSessions}); err != nil {
-		return fail(err)
-	}
-	if b.branches, err = cfg.Service.Branches(ctx, in.ID); err != nil {
-		return fail(err)
-	}
-	if i := slices.IndexFunc(b.sessions, func(s agentsapi.Session) bool { return s.Workspace == in.ID && desk.Blank(s) }); i >= 0 {
-		b.session = b.sessions[i]
-		return b
-	}
-	if b.session, err = cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in.ID}); err != nil {
-		return fail(err)
-	}
-	return b
-}
-
-// Update implements tea.Model.
-func (m Start) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.size = msg
-		m.field.SetWidth(m.column() - 2*side)
-		return m, nil
-	case began:
-		if m.failed = msg.err; msg.err != nil {
-			return m, nil
+	return call(c, func(ctx context.Context) (agentsapi.Branches, error) { return c.cfg.Service.Branches(ctx, s.Workspace) }, func(b agentsapi.Branches, err error) tea.Cmd {
+		switch {
+		case err != nil:
+			return c.failed("agents-read-failed", err)
+		case id == c.session:
+			c.start.branches = b
 		}
-		m.projects.Become(msg.workspaces, msg.sessions, len(msg.sessions) < desk.ReadSessions)
-		m.session, m.branches = msg.session, msg.branches
-		m.recent = m.projects.Recent(m.session.ID, recentSessions)
-		m.field.Placeholder = locale.T().Get("agents-field-new", i18n.Str("project", m.project(m.session)))
-		return m, nil
-	case tea.KeyPressMsg:
-		var done bool
-		if m, cmd, done = m.pressed(msg); done {
-			return m, cmd
-		}
-	}
-	m.field, cmd = m.field.Update(msg)
-	return m, cmd
+		return nil
+	})
 }
 
-// pressed does what a key is for on the page, false for one of the field.
-func (m Start) pressed(k tea.KeyPressMsg) (Start, tea.Cmd, bool) {
-	inField := m.chosen < 0
+func (c *Client) recent() []agentsapi.Session { return c.projects.Recent(c.session, recentSessions) }
+
+func (s *start) pressed(c *Client, k tea.KeyPressMsg) tea.Cmd {
+	recent := c.recent()
 	switch k.String() {
-	case "ctrl+c":
-		return m, tea.Quit, true
-	case "tab":
-		if inField {
-			return m.choose(0), nil, true
-		}
-		return m.choose(-1), nil, true
 	case "down":
-		if !inField || m.field.Line() == m.field.LineCount()-1 {
-			return m.choose(min(m.chosen+1, len(m.recent)-1)), nil, true
-		}
+		s.chosen = min(s.chosen+1, len(recent)-1)
 	case "up":
-		if !inField {
-			return m.choose(m.chosen - 1), nil, true
+		if s.chosen--; s.chosen < 0 {
+			c.focus = onField
 		}
 	case "enter":
-		if !inField {
-			id := m.recent[m.chosen].ID
-			return m, func() tea.Msg { return Opened{id} }, true
+		if s.chosen < len(recent) {
+			return c.open(recent[s.chosen].ID)
 		}
-		if sent := (Sent{m.session.ID, m.field.Value()}); strings.TrimSpace(sent.Text) != "" && sent.Session != "" {
-			return m, func() tea.Msg { return sent }, true
+	default:
+		if k.Text != "" {
+			return c.writes(k)
 		}
-		return m, nil, true
 	}
-	if !inField && k.Text != "" {
-		return m.choose(-1), nil, false
-	}
-	return m, nil, !inField
+	return nil
 }
 
-// choose gives the keyboard to one of the recent sessions, or to the field.
-func (m Start) choose(i int) Start {
-	if i >= len(m.recent) {
-		return m
+// view are the lines of the page, over which the field stands from the line
+// field on.
+func (s *start) view(c *Client, foot []string) (page []string, field int) {
+	t, wide := locale.T(), c.column()
+	name := ""
+	if c.seen != nil {
+		name = c.projects.NameOf(c.seen.Session)
 	}
-	if m.chosen = i; i < 0 {
-		m.field.Focus()
-	} else {
-		m.field.Blur()
+	if name != "" {
+		page = append(page, lipgloss.PlaceHorizontal(wide, lipgloss.Center, strong.Render(t.Get("agents-new-ask", i18n.Str("project", name)))))
 	}
-	return m
+	page = append(page, "")
+	field = len(page)
+	page = append(page, foot...)
+	page = append(page, "", indented(s.places(c, name)), "")
+	recent := c.recent()
+	if len(recent) > 0 {
+		page = append(page, indented(quiet.Render(t.Get("agents-recent"))))
+	}
+	for i, one := range recent {
+		page = append(page, c.sessionRow(one, c.focus == onList && i == s.chosen))
+	}
+	above := max(0, (c.size.Height-1-len(page))/2)
+	return append(slices.Repeat([]string{""}, above), page...), above + field
 }
 
-func (m Start) project(s agentsapi.Session) string {
-	if in := m.projects.Of(s.Workspace); in != nil {
-		return m.projects.Name(in)
+// places say where the session works.
+func (s *start) places(c *Client, name string) string {
+	t := locale.T()
+	if !s.branches.Copies || c.seen == nil {
+		return quiet.Render(name)
 	}
-	return ""
+	place, from := t.Get("agents-place-project", i18n.Str("project", name)), s.branches.Current
+	if to := c.seen.Session.Place; to.Copy {
+		place = t.Get("agents-place-copy")
+		if to.From != "" {
+			from = to.From
+		}
+	}
+	return quiet.Render(joined(place, plain(from)))
 }
 
-func (m Start) column() int { return max(1, min(widest, m.size.Width-2)) }
+// about tells of a session in a list: its project, and what it is at or when it
+// was worked in.
+func (c *Client) about(s agentsapi.Session) string {
+	when := shelllocale.Desktop().RecentShort(s.Updated.In(c.cfg.Zone), c.cfg.Now())
+	if state, ok := desk.StateMessages[c.projects.StateOf(s)]; ok {
+		when = locale.T().Get(state)
+	}
+	return joined(c.projects.NameOf(s), when)
+}
+
+func (c *Client) sessionRow(s agentsapi.Session, chosen bool) string {
+	wide := c.inside()
+	end := quiet.Render(c.about(s))
+	title := short(oneLine(desk.Title(s)), wide-lipgloss.Width(end)-len(between))
+	if chosen {
+		title = strong.Render(title)
+	}
+	return listed(spread(title, end, wide), chosen)
+}
+
+// column is how wide the page is, and inside what is in a frame on it.
+func (c *Client) column() int { return max(1, min(widest, c.size.Width-2)) }
+func (c *Client) inside() int { return max(1, c.column()-2*side) }
 
 // View implements tea.Model.
-func (m Start) View() tea.View {
-	if m.size.Width == 0 {
-		return tea.View{AltScreen: true}
+func (c *Client) View() tea.View {
+	v := tea.View{AltScreen: true}
+	if c.size.Width == 0 {
+		return v
 	}
-	t, wide := locale.T(), m.column()
-	left := strings.Repeat(" ", (m.size.Width-wide)/2)
-	name := m.project(m.session)
+	foot, fieldAt := c.foot()
 	var page []string
-	add := func(lines ...string) {
-		for _, line := range lines {
-			page = append(page, left+line)
+	var at int
+	if c.fresh() && c.ask == nil && c.chooser == nil {
+		page, at = c.start.view(c, foot)
+	} else {
+		page = c.talk.view(c.size.Height - 1 - len(foot))
+		at = len(page)
+		page = append(page, foot...)
+	}
+	rows := c.size.Height - 1
+	if over := len(page) - rows; over > 0 {
+		cut := 0
+		if at > 0 && !c.fresh() {
+			cut = over
 		}
+		page = page[cut : cut+max(0, rows)]
+		at -= cut
 	}
-	add(lipgloss.PlaceHorizontal(wide, lipgloss.Center, strong.Render(t.Get("agents-new-ask", i18n.Str("project", name)))), "")
-	fieldAt := len(page) + 1
-	add(strings.Split(m.framed(wide), "\n")...)
-	if m.failed != nil {
-		add(indented(wrong.Render(ansi.Truncate(m.failed.Error(), wide-2*side, "…"))))
+	page = append(page, slices.Repeat([]string{""}, max(0, rows-len(page)))...)
+	page = append(page, indented(c.hints()))
+	left := strings.Repeat(" ", max(0, c.size.Width-c.column())/2)
+	for i, line := range page {
+		page[i] = short(left+line, c.size.Width)
 	}
-	add("", indented(m.places(name)), "")
-	if len(m.recent) > 0 {
-		add(indented(quiet.Render(t.Get("agents-recent"))))
+	v.SetContent(i18n.Unisolated(strings.Join(page[:min(len(page), c.size.Height)], "\n")))
+	if c.seen != nil {
+		v.WindowTitle = oneLine(desk.Title(c.seen.Session))
 	}
-	for i, s := range m.recent {
-		add(m.row(s, i == m.chosen, wide))
-	}
-	above := max(0, (m.size.Height-1-len(page))/2)
-	page = append(slices.Repeat([]string{""}, above), page...)
-	page = append(page, slices.Repeat([]string{""}, max(0, m.size.Height-1-len(page)))...)
-	page = append(page[:max(0, m.size.Height-1)], left+indented(m.hints()))
-
-	v := tea.NewView(strings.Join(page, "\n"))
-	v.AltScreen, v.WindowTitle = true, name
-	if at := m.field.Cursor(); at != nil {
-		at.X += len(left) + side
-		at.Y += above + fieldAt
-		v.Cursor = at
+	if cursor := c.cursor(); cursor != nil && fieldAt >= 0 {
+		cursor.X += len(left) + side
+		cursor.Y += at + fieldAt
+		if cursor.Y >= 0 && cursor.Y < rows {
+			v.Cursor = cursor
+		}
 	}
 	return v
 }
 
-// framed is the field with what holds for the prompt below it, in a frame.
-func (m Start) framed(wide int) string {
-	t, inside := locale.T(), wide-2*side
-	model := joined(m.session.Model.Name(), t.Get(desk.EffortMessages[m.session.Effort]))
-	approvals := t.Get(desk.ApprovalMessages[m.session.Approvals])
-	line := spread(quiet.Render(approvals), quiet.Render(model), inside)
-	edge := frame
-	if m.chosen < 0 {
-		edge = edge.BorderForeground(accent)
+// cursor is where in its frame is written, nil where nothing is.
+func (c *Client) cursor() *tea.Cursor {
+	switch {
+	case c.chooser != nil:
+		return nil
+	case c.focus == onField:
+		return c.field.area.Cursor()
+	case c.focus == onAsk && c.ask.entry != nil:
+		return c.ask.entry.Cursor()
 	}
-	return edge.Width(wide).Render(m.field.View() + "\n\n" + line)
+	return nil
 }
 
-// places say where the session works.
-func (m Start) places(name string) string {
-	t := locale.T()
-	if !m.branches.Copies {
-		return quiet.Render(name)
+// foot is what stands under what was said, or under the greeting, and the line
+// in it from which on something is written, -1 for none.
+func (c *Client) foot() (lines []string, at int) {
+	t, wide := locale.T(), c.inside()
+	at = -1
+	add := func(more ...string) { lines = append(lines, more...) }
+	switch {
+	case c.projects.Away:
+		add(indented(quiet.Render(short(t.Get("agents-lost"), wide))))
+	case !c.fresh():
+		add(indented(quiet.Render(short(plain(c.seen.Pulse(c.cfg.Now())), wide))))
 	}
-	place := t.Get("agents-place-project", i18n.Str("project", name))
-	from := m.branches.Current
-	if m.session.Place.Copy {
-		place = t.Get("agents-place-copy")
-		if m.session.Place.From != "" {
-			from = m.session.Place.From
+	if c.seen != nil && len(c.seen.Queue) > 0 && c.ask == nil {
+		message := "agents-queued"
+		if c.seen.Turn == nil {
+			message = "agents-queued-still"
+		}
+		add(indented(quiet.Render(short(t.Get(message), wide))))
+		for _, q := range c.seen.Queue {
+			add(indented(short(plain(desk.QueuedLine(q)), wide)))
+		}
+		add("")
+	}
+	block := func(text string) { add(strings.Split(text, "\n")...) }
+	switch {
+	case c.chooser != nil:
+		block(c.chooser.view(c))
+	default:
+		if c.ask != nil {
+			text, entry := c.ask.view(c)
+			if c.focus == onAsk && entry >= 0 {
+				at = len(lines) + 1 + entry
+			}
+			block(text)
+		}
+		if c.ask == nil || c.focus == onField || !c.field.draft().Empty() {
+			add(c.field.offered()...)
+			if c.focus == onField {
+				at = len(lines) + 1
+			}
+			block(c.field.view())
 		}
 	}
-	return quiet.Render(joined(place, from))
+	switch {
+	case c.problem != "":
+		for _, line := range wrapped(plain(c.problem), wide) {
+			add(indented(wrong.Render(line)))
+		}
+	case c.notice != "":
+		add(indented(short(plain(c.notice), wide)))
+	}
+	return lines, at
 }
 
-func (m Start) row(s agentsapi.Session, chosen bool, wide int) string {
-	when := shelllocale.Desktop().RecentShort(s.Updated.In(m.cfg.Zone), m.cfg.Now())
-	end := quiet.Render(joined(m.project(s), when))
-	title := ansi.Truncate(desk.Title(s), max(1, wide-2*side-lipgloss.Width(end)-len(between)), "…")
-	if !chosen {
-		return indented(spread(title, end, wide-2*side))
+// hint is a key and what it does.
+type hint struct{ key, message string }
+
+func (h hint) said() string {
+	if h.key == "" {
+		return ""
 	}
-	return strings.Repeat(" ", side-lipgloss.Width(mark)) + marked.Render(mark) + spread(strong.Render(title), end, wide-2*side)
+	return h.key + " " + quiet.Render(locale.T().Get(h.message))
 }
 
-func (m Start) hints() string {
-	t := locale.T()
-	pairs := [][2]string{{"Enter", "agents-send"}, {"Shift+Enter", "agents-new-line"}, {"Tab", "agents-recent"}, {"Ctrl+C", "agents-close"}}
-	if m.chosen >= 0 {
-		pairs = [][2]string{{"Enter", "agents-open"}, {"Tab", "agents-keys-write"}, {"Ctrl+C", "agents-close"}}
+// hints are what the keys do where the keyboard is, as many as there is room
+// for beside the one that leads to all the others.
+func (c *Client) hints() string {
+	more, quit := hint{"Ctrl+P", "agents-more-actions"}, hint{"Ctrl+C", "agents-close"}
+	pairs := []hint{{"Enter", "agents-send"}}
+	if !c.field.draft().Empty() {
+		quit.message = "agents-clear"
+		pairs, quit = append(pairs, quit), hint{}
 	}
-	hints := make([]string, len(pairs))
-	for i, p := range pairs {
-		hints[i] = p[0] + " " + quiet.Render(t.Get(p[1]))
+	if c.ask != nil {
+		pairs = append(pairs, hint{"Tab", "agents-to-ask"})
 	}
-	return ansi.Truncate(strings.Join(hints, between), m.column()-2*side, "…")
+	pairs = append(pairs, hint{"Shift+Enter", "agents-new-line"})
+	works := c.seen != nil && c.seen.Works()
+	switch {
+	case c.chooser != nil:
+		pairs, more = []hint{{"Enter", "agents-choose"}, {"Esc", "agents-cancel"}}, hint{}
+	case c.focus == onAsk:
+		pairs = append(c.ask.hints(), hint{"Tab", "agents-keys-write"})
+	case c.focus == onList && c.fresh():
+		pairs = []hint{{"Enter", "agents-open"}, {"Tab", "agents-keys-write"}}
+	case c.focus == onList:
+		pairs = append(c.talk.hints(), hint{"Tab", "agents-keys-write"})
+	case len(c.field.offers) > 0:
+		pairs = []hint{{"Enter", "agents-choose"}, {"Esc", "agents-close"}}
+	case c.fresh():
+		if c.listed() > 0 {
+			pairs = append(pairs, hint{"Tab", "agents-recent"})
+		}
+	default:
+		if works {
+			pairs = append(pairs, hint{"Esc", "agents-stop"})
+		}
+		if len(c.seen.Queue) > 0 {
+			pairs = append(pairs, hint{"Up", "agents-take-back"})
+		}
+		if c.ask == nil {
+			pairs = append(pairs, hint{"Tab", "agents-conversation"})
+		}
+	}
+	if c.undo != nil && c.notice != "" {
+		pairs = append([]hint{{"Ctrl+Z", "agents-undo"}}, pairs...)
+	}
+	line := ""
+	room := c.inside() - lipgloss.Width(more.said()) - len(between)
+	for _, h := range pairs {
+		next := joined(line, h.said())
+		if lipgloss.Width(next) > room {
+			break
+		}
+		line = next
+	}
+	line = joined(line, more.said())
+	if all := joined(line, quit.said()); lipgloss.Width(all) <= c.inside() {
+		return all
+	}
+	return line
 }

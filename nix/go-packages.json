@@ -422,6 +422,7 @@
   "agents/agentsapi": {
     "imports": [
       "desktop/config",
+      "lib/mediatype",
       "lib/urischeme",
       "shell/service/dialogqueueipc"
     ],
@@ -441,7 +442,6 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/mediatype",
       "lib/testhome"
     ],
     "testExternal": [
@@ -556,6 +556,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/agentsock",
+      "agents/internal/tui",
       "desktop/config",
       "lib/buildinfo",
       "lib/xdg"
@@ -567,6 +568,7 @@
       "errors",
       "flag",
       "fmt",
+      "golang.org/x/sys/unix",
       "io",
       "os",
       "os/signal",
@@ -700,6 +702,35 @@
       "testing"
     ]
   },
+  "agents/desk": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/client/locale",
+      "desktop/i18n",
+      "desktop/resources/symbolic",
+      "lib/gitignore",
+      "lib/text",
+      "lib/xdg"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "agents/hook": {
     "imports": [
       "agents/agentsapi",
@@ -741,9 +772,9 @@
       "agents/agentsapi",
       "agents/agentsapp",
       "agents/agentsock",
+      "agents/desk",
       "agents/internal/client/clientbus",
       "agents/internal/client/locale",
-      "agents/desk",
       "desktop/appcli",
       "desktop/config",
       "desktop/htmlview",
@@ -771,7 +802,6 @@
       "lib/dbusx",
       "lib/diff",
       "lib/fileuri",
-      "lib/gitignore",
       "lib/mediatype",
       "lib/render",
       "lib/urischeme",
@@ -807,6 +837,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/internal/servicetest",
       "desktop/desktopentry",
       "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
@@ -820,7 +851,6 @@
       "bytes",
       "image/color",
       "image/png",
-      "maps",
       "testing"
     ]
   },
@@ -858,19 +888,6 @@
     ],
     "embeds": [
       "agents/internal/client/locale/locales"
-    ]
-  },
-  "agents/desk": {
-    "imports": [
-      "agents/agentsapi",
-      "agents/internal/client/locale"
-    ],
-    "external": [
-      "cmp",
-      "path/filepath",
-      "slices",
-      "strings",
-      "unicode"
     ]
   },
   "agents/internal/locale": {
@@ -931,6 +948,21 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "agents/internal/servicetest": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "fmt",
+      "maps",
+      "slices",
+      "strings",
+      "sync",
+      "time"
     ]
   },
   "agents/internal/signin": {
@@ -1024,37 +1056,59 @@
   "agents/internal/tui": {
     "imports": [
       "agents/agentsapi",
-      "agents/internal/client/locale",
       "agents/desk",
+      "agents/internal/client/locale",
       "desktop/i18n",
-      "desktop/i18n/shelllocale"
+      "desktop/i18n/shelllocale",
+      "lib/diff",
+      "lib/fileuri",
+      "lib/text",
+      "lib/urischeme",
+      "lib/xdg"
     ],
     "external": [
       "charm.land/bubbles/v2/key",
       "charm.land/bubbles/v2/textarea",
       "charm.land/bubbletea/v2",
       "charm.land/lipgloss/v2",
+      "cmp",
       "context",
+      "errors",
+      "fmt",
       "github.com/charmbracelet/x/ansi",
+      "github.com/yuin/goldmark",
+      "github.com/yuin/goldmark/ast",
+      "github.com/yuin/goldmark/extension",
+      "github.com/yuin/goldmark/extension/ast",
+      "github.com/yuin/goldmark/text",
+      "github.com/yuin/goldmark/util",
+      "net/http",
+      "os",
+      "path/filepath",
       "slices",
+      "strconv",
       "strings",
-      "time"
+      "sync/atomic",
+      "time",
+      "unicode"
     ],
     "testImports": [
+      "agents/internal/servicetest",
       "desktop/shell/windowtest",
+      "lib/mediatype",
       "lib/render",
       "lib/testhome",
       "ui/fontfiles"
     ],
     "testExternal": [
-      "errors",
       "github.com/charmbracelet/ultraviolet",
       "image",
       "image/color",
       "image/png",
-      "os",
-      "path/filepath",
-      "testing"
+      "reflect",
+      "regexp",
+      "testing",
+      "testing/synctest"
     ]
   },
   "agents/library": {
@@ -1337,7 +1391,6 @@
       "agents/agentsapi",
       "agents/checkpoint",
       "agents/internal/locale",
-      "agents/model",
       "agents/tool",
       "ctl/op",
       "desktop/i18n",
@@ -1665,7 +1718,6 @@
     "imports": [
       "agents/agentsapi",
       "agents/internal/locale",
-      "agents/model",
       "agents/tool",
       "agents/tool/files",
       "ctl/op",
@@ -14493,6 +14545,7 @@
       "lib/third_party/typesetting/segmenter"
     ],
     "external": [
+      "cmp",
       "container/list",
       "github.com/rivo/uniseg",
       "golang.org/x/text/unicode/bidi",
@@ -21878,6 +21931,7 @@
       "lib/render",
       "lib/shellbus",
       "lib/systemd1",
+      "lib/text",
       "lib/third_party/godbus",
       "lib/upower",
       "lib/wallclock",

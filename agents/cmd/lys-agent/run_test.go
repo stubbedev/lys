@@ -322,3 +322,32 @@ func TestWhatNeedsNoService(t *testing.T) {
 		}
 	}
 }
+
+func TestWithoutArgumentsATerminalHasItsClient(t *testing.T) {
+	for name, tc := range map[string]struct {
+		terminal bool
+		failed   error
+		args     []string
+		shows    int
+		code     int
+	}{
+		"in a terminal": {terminal: true, shows: 1, code: exitOK},
+		"it fails":      {terminal: true, failed: errors.New("no screen"), shows: 1, code: exitFailed},
+		"in a pipe":     {code: exitUsage},
+		"with a word":   {terminal: true, args: []string{"--version"}, code: exitOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			shown := 0
+			at := invocation{stdout: io.Discard, stderr: io.Discard, connect: func() (agentsapi.Service, error) { return nil, nil }}
+			if tc.terminal {
+				at.terminal = func(context.Context, agentsapi.Service) error {
+					shown++
+					return tc.failed
+				}
+			}
+			if code, err := at.command(t.Context(), tc.args); code != tc.code || !errors.Is(err, tc.failed) || shown != tc.shows {
+				t.Errorf("it ends with %d, %v and showed the client %d times", code, err, shown)
+			}
+		})
+	}
+}

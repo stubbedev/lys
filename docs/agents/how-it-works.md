@@ -9,7 +9,7 @@ The package installs:
 | File | What it does |
 | --- | --- |
 | `lys-agentd` | The service |
-| `lys-agent` | Asks once, for scripts |
+| `lys-agent` | The client in a terminal, which also asks once for scripts |
 | `lys-agentd.socket` | The systemd user unit that listens on `$XDG_RUNTIME_DIR/lys-agents/service.sock` |
 | `lys-agentd.service` | The unit the socket starts |
 
