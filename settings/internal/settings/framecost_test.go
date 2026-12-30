@@ -136,7 +136,12 @@ func (d *frames) frame(t *testing.T) frameStat {
 // size, the pointer over its page, settled on page.
 func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, page string) (*frames, *window) {
 	t.Helper()
-	k := testKit(t, "")
+	return frameWindowOf(t, testKit(t, ""), mode, size, page)
+}
+
+// frameWindowOf is frameWindow over the kit k.
+func frameWindowOf(t *testing.T, k *kit, mode treetest.DrawMode, size treetest.ReportSize, page string) (*frames, *window) {
+	t.Helper()
 	cfg := k.store.svc.Config()
 	d := &frames{Frames: treetest.NewFrames(mode)}
 	k.background, k.invoke = d.background, d.post

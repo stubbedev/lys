@@ -4,6 +4,8 @@ Run `lys-agent` in the folder of a project. It shows the same sessions as the
 [window](/agents/window), also over ssh and without a desktop. Work goes on when you
 close it with **Ctrl+C**.
 
+<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" themed />
+
 It begins with a field for a new session, and lists your latest ones below it. The last
 line always names the keys that do something where you are, and **Ctrl+P** finds every
 other action by its name.

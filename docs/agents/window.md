@@ -3,6 +3,8 @@
 Open **Agents** from the launcher, or run `lys-agents` with the folder of a project. It
 reopens on the session you left, where you left it. Work goes on when you close the window.
 
+<Shot name="agents" alt="A session that found why the wind is wrong, and asks whether it may run the tests and commit" themed />
+
 Press **F1** in the window for its list of keys.
 
 ## Begin

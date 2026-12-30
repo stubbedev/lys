@@ -82,6 +82,8 @@ func (hs *harness) Copy(content transfer.Content) error {
 type setup struct {
 	style  func(*config.StylingConfig)
 	memory Remembered
+	// faces are what text is drawn in, those of treetest for none.
+	faces widget.VariantFunc
 }
 
 func newHarness(t *testing.T, fill func(*servicetest.Service), s setup) *harness {
@@ -91,6 +93,9 @@ func newHarness(t *testing.T, fill func(*servicetest.Service), s setup) *harness
 	if s.style != nil {
 		s.style(&conf.Styling)
 	}
+	if s.faces == nil {
+		s.faces = treetest.Variants(t)
+	}
 	theme := apptheme.New(conf)
 	hs := &harness{t: t, logged: &logtest.Log{}, service: servicetest.New()}
 	fill(hs.service)
@@ -99,7 +104,7 @@ func newHarness(t *testing.T, fill func(*servicetest.Service), s setup) *harness
 	if err := memory.Keep(s.memory); err != nil {
 		t.Fatal(err)
 	}
-	look := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}
+	look := widgets.Metrics{Font: s.faces(false, false), Scale: float64(conf.Styling.Scale)}
 	hs.Run(func() {
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.service, Sheet: theme.Sheet, KeySym: treetest.KeySym,

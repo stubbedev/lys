@@ -106,6 +106,12 @@ a provider or a model on your own machine.
 [Agents](/agents/) has coding agents work on a project, and asks you before they do what
 you have not allowed.
 
+<Shot name="agents" alt="A session that found why the wind is wrong, and asks whether it may run the tests and commit" themed />
+
+It has the same sessions in a [terminal](/agents/terminal).
+
+<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" themed />
+
 ### Together
 
 The apps share your people, your days and your links:
@@ -115,7 +121,7 @@ The apps share your people, your days and your links:
 - **Who wrote this:** rest the pointer on a name in a mail for their card from
   [Contacts](/contacts/window#what-one-does-with-a-person).
 - **A todo into a note:** drag it from Calendar. The note links to it, as it does to
-  people, days and mails: Nora, the electrician and Thursday in the picture above.
+  people, days and mails: Nora, the electrician and Thursday in the picture of Notes.
 - **The next meeting:** it shows beside the [clock](/shell/guide/everyday#see-the-day) before it
   starts. A click joins its call. The
   [lock screen](/login/guide/lock-screen#show-the-next-event) can show it too, if you ask for it.

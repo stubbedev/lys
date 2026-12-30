@@ -3,6 +3,8 @@
 Coding agents work on a project with a language model: they read and change its
 files, run commands and keep every session.
 
+<Shot name="agents" alt="A session that found why the wind is wrong, and asks whether it may run the tests and commit" themed />
+
 - [Work with agents](/agents/window): the window
 - [Agents in a terminal](/agents/terminal): the same sessions, also over ssh
 - [How it works](/agents/how-it-works): the service, what is asked about, what is stored
@@ -63,6 +65,8 @@ nothing. What `deny` names stays denied in both, and Edit Freely still asks befo
 change of what git keeps in `.git`.
 
 What a new session begins with is on the **Agents** page of Settings, or in the config:
+
+<Shot name="settings-agents" alt="The Agents page of Settings: the models, and new sessions that never ask" themed />
 
 ```yaml
 agents:

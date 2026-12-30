@@ -37,7 +37,7 @@ const (
 	lys  = home + "/lys"
 	site = home + "/site"
 	// talked is the session of editing.
-	talked = agentsapi.SessionID("l1")
+	talked = servicetest.Knots
 )
 
 var now = servicetest.Now
