@@ -7,7 +7,6 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "lys-docs-theme": "github:stubbedev/lys-docs-theme#semver:^0.1.2",
     "vitepress": "^1.6.3"
   },
   "overrides": {

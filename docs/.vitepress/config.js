@@ -585,7 +585,6 @@ export default defineConfig({
   srcExclude: ['node_modules/**'],
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/lys/lys.svg' }]],
   markdown: { theme: { light: 'github-light', dark: 'tokyo-night' } },
-  vite: { ssr: { noExternal: ['lys-docs-theme'] } },
   themeConfig: {
     logo: '/lys.svg',
     nav: [
