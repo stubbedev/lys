@@ -36,3 +36,7 @@ const (
 
 // CoordWindow asks for coordinates within the window (AtspiCoordType).
 const CoordWindow uint32 = 1
+
+// StateSelected is the state of what is of its container's selection
+// (AtspiStateType).
+const StateSelected uint32 = 23

@@ -9,11 +9,14 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/internal/atspi"
 	"github.com/stubbedev/lys/ui/internal/worker"
@@ -163,17 +166,81 @@ func (a *Application) ServeAccessibility(opts A11YOptions, done func(error)) {
 	}, done)
 }
 
+// WithAccessibleName has assistive technologies call the application what name
+// returns, as its desktop entry does, rather than by its program. Only a bridge
+// that serves asks for it, on a goroutine of its own.
+func WithAccessibleName(name func() string) Option {
+	return func(a *Application) { a.accessibleName = name }
+}
+
+// AccessibleName implements atspi.Scene.
+func (a *Application) AccessibleName() string {
+	if a.accessibleName == nil {
+		return filepath.Base(os.Args[0])
+	}
+	return a.accessibleName()
+}
+
+// windowFrame is a window as assistive technologies read it: no widget of its
+// tree, but what holds it, called by the window's title.
+type windowFrame struct {
+	widget.Base
+	root widget.Widget
+}
+
+// Role implements widget.Roleer.
+func (*windowFrame) Role() widget.Role { return widget.RoleFrame }
+
+// AppendAccessibleChildren implements widget.AccessibleParent.
+func (f *windowFrame) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, f.root)
+}
+
+// Bounds are those of the window's tree.
+func (f *windowFrame) Bounds() render.Rect {
+	if b, ok := f.root.(widget.Boundser); ok {
+		return b.Bounds()
+	}
+	return render.Rect{}
+}
+
+// HitTest finds nothing, Measure asks for nothing, Arrange keeps nothing and
+// Paint paints nothing: the frame stands in no tree.
+func (*windowFrame) HitTest(widget.Point) widget.Widget { return nil }
+
+func (*windowFrame) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
+
+func (*windowFrame) Arrange(render.Rect) {}
+
+func (*windowFrame) Paint(*render.Canvas) {}
+
+// accessibleRoot is what assistive technologies read of w's surface: a window's
+// frame, made when one first reads it, and the tree of any other.
+func (w *hostWindow) accessibleRoot() widget.Widget {
+	if w.win == nil {
+		return w.router.Root
+	}
+	if w.win.frame == nil {
+		w.win.frame = &windowFrame{}
+		if w.win.win != nil {
+			w.win.frame.SetAccessibleName(w.win.win.Title())
+		}
+	}
+	w.win.frame.root = w.router.Root
+	return w.win.frame
+}
+
 // WatchA11y implements atspi.Scene.
 func (a *Application) WatchA11y() (changed <-chan struct{}, stop func()) { return widget.WatchA11y() }
 
-// AppendRoots implements atspi.Scene: the window roots in window order,
+// AppendRoots implements atspi.Scene: the windows in their order,
 // then each open popover over its window or the popover it is nested in,
 // from when the compositor placed it until it starts to go. Only ever
 // called on the loop goroutine (from inside Invoke), where the window
 // list and the routers are consistent.
 func (a *Application) AppendRoots(buf []atspi.Root) []atspi.Root {
 	for _, w := range a.windows {
-		buf = append(buf, atspi.Root{Widget: w.router.Root})
+		buf = append(buf, atspi.Root{Widget: w.accessibleRoot()})
 	}
 	for _, op := range a.openPopovers {
 		if !op.placed || !op.taking() {
@@ -196,7 +263,7 @@ func (a *Application) rootUnder(op *openPopover) widget.Widget {
 		return nil
 	}
 	if hw := a.hostWindowOf(op.host); hw != nil {
-		return hw.router.Root
+		return hw.accessibleRoot()
 	}
 	return nil
 }

@@ -1723,6 +1723,41 @@ func (l *List) focusGroup() {}
 // model.
 func (r *listRow) modelPosition() (int, int) { return r.idx + 1, r.list.model.len() }
 
+// AccessibleFocus implements AccessibleFocuser: the row the keys act on, nil
+// while that is none or off screen.
+func (l *List) AccessibleFocus() Widget {
+	if r := l.rows[l.at()]; r != nil {
+		return r
+	}
+	return nil
+}
+
+// AccessibleFocus implements AccessibleFocuser: the list's, whose keys a
+// focused row takes.
+func (r *listRow) AccessibleFocus() Widget { return r.list.AccessibleFocus() }
+
+// Role implements Roleer.
+func (*listRow) Role() Role { return RoleListItem }
+
+func (r *listRow) a11yContent(st A11yState) A11yState {
+	return itemContent(st, r.row, r.list.mode)
+}
+
+// AccessibleItem implements AccessibleItem.
+func (r *listRow) AccessibleItem() (position, of int) { return r.modelPosition() }
+
+// AppendAccessibleChildren implements AccessibleParent.
+func (r *listRow) AppendAccessibleChildren(buf []Widget) []Widget {
+	return appendItemChildren(buf, r.row)
+}
+
+// AccessibleActivate implements AccessibleActivator: a click on the row, with
+// no modifier held.
+func (r *listRow) AccessibleActivate() {
+	r.list.pressMods = 0
+	r.list.rowClick(r, Point{X: r.bounds.X + r.bounds.W/2, Y: r.bounds.Y + r.bounds.H/2})
+}
+
 // Children is the row widget, which the proxy lays out in its content
 // box: the walks reach it through the proxy, the damage walk taking
 // what changed inside a row rather than the whole row.

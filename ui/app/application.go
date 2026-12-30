@@ -165,6 +165,8 @@ type Application struct {
 	// a11y runs the AT-SPI bridge; a11yMode is SetAccessibility's choice.
 	a11y     a11yRunner
 	a11yMode A11yMode
+	// accessibleName is WithAccessibleName's, nil for the program's name.
+	accessibleName func() string
 	// sessionBus is WithSessionBus's connection, nil to dial our own.
 	sessionBus *dbus.Conn
 	// reconnect is SetReconnect's policy (nil: clean exit);
@@ -1636,6 +1638,9 @@ type Window struct {
 	kind    surfx.Kind
 	opacity surfaceOpacity
 	outputs *surfaceOutputs
+	// frame is the window as assistive technologies read it, nil until one
+	// does.
+	frame *windowFrame
 }
 
 // Close closes the window from the client side; the close-request veto

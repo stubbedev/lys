@@ -165,6 +165,14 @@ func (s *selection) Selection() []int {
 // when the set is empty. Selection reports the whole set.
 func (s *selection) Selected() int { return s.sel }
 
+// at is the item the keys act on, -1 for none.
+func (s *selection) at() int {
+	if s.mode == SelectionMultiple {
+		return s.cursor
+	}
+	return s.sel
+}
+
 // Select moves the selection to item i (clamped, -1 clears). In
 // multiple mode it collapses the set to the one item (-1 clears it);
 // in none mode it does nothing.
@@ -424,10 +432,7 @@ func (s *selection) key(a KeyAction, mods Mods, nav func(from int, a KeyAction) 
 	}
 	multiple := s.mode == SelectionMultiple
 	ctrl, shift := mods&ModCtrl != 0, mods&ModShift != 0
-	from := s.sel
-	if multiple {
-		from = s.cursor
-	}
+	from := s.at()
 	var target int
 	switch a {
 	case KeyEnter:

@@ -684,5 +684,75 @@ func (r *ListBoxRow) AppendChildren(buf []Widget) []Widget {
 	return append(buf, r.header, r.child)
 }
 
+// Role implements Roleer.
+func (*ListBox) Role() Role { return RoleList }
+
+// AppendAccessibleChildren implements AccessibleParent: the rows that show in
+// the order they do, each after the header over it, or the placeholder.
+func (l *ListBox) AppendAccessibleChildren(buf []Widget) []Widget {
+	for _, i := range l.order {
+		r := l.rows[i]
+		if !ownVisible(r) {
+			continue
+		}
+		if r.header != nil && ownVisible(r.header) {
+			buf = append(buf, r.header)
+		}
+		buf = append(buf, r)
+	}
+	if l.placeholderShown() {
+		buf = append(buf, l.ph)
+	}
+	return buf
+}
+
+// AccessibleFocus implements AccessibleFocuser: the row the keys act on, nil
+// while that is none.
+func (l *ListBox) AccessibleFocus() Widget { return l.item(l.at()) }
+
+// AccessibleFocus implements AccessibleFocuser: the list's, whose keys a
+// focused row takes.
+func (r *ListBoxRow) AccessibleFocus() Widget { return r.box.AccessibleFocus() }
+
+// Role implements Roleer.
+func (*ListBoxRow) Role() Role { return RoleListItem }
+
+func (r *ListBoxRow) a11yContent(st A11yState) A11yState {
+	mode := SelectionNone
+	if r.box != nil {
+		mode = r.box.mode
+	}
+	if !r.selectable {
+		mode = SelectionNone
+	}
+	return itemContent(st, r.child, mode)
+}
+
+// AccessibleItem implements AccessibleItem: the row among those that show.
+func (r *ListBoxRow) AccessibleItem() (position, of int) {
+	if r.box == nil {
+		return 0, 0
+	}
+	for _, i := range r.box.order {
+		other := r.box.rows[i]
+		if !ownVisible(other) {
+			continue
+		}
+		of++
+		if other == r {
+			position = of
+		}
+	}
+	return position, of
+}
+
+// AppendAccessibleChildren implements AccessibleParent.
+func (r *ListBoxRow) AppendAccessibleChildren(buf []Widget) []Widget {
+	return appendItemChildren(buf, r.child)
+}
+
+// AccessibleActivate implements AccessibleActivator: a click on the row.
+func (r *ListBoxRow) AccessibleActivate() { r.box.rowClick(r.Index()) }
+
 // CursorName asks for no shape of its own: only part of it is clickable.
 func (*ListBoxRow) CursorName() string { return "" }

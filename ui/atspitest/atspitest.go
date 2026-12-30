@@ -254,6 +254,25 @@ func (a Accessible) Text() (string, error) {
 	return text, nil
 }
 
+// Attributes are the accessible's attributes, as "posinset" and "setsize" of an
+// item of a list.
+func (a Accessible) Attributes() (map[string]string, error) {
+	var out map[string]string
+	if err := a.Object().Call(proto.IfaceAccessible+".GetAttributes", 0).Store(&out); err != nil {
+		return nil, fmt.Errorf("atspitest: the attributes of %s %s: %w", a.Bus, a.Path, err)
+	}
+	return out, nil
+}
+
+// Selected reports whether the accessible is of its container's selection.
+func (a Accessible) Selected() (bool, error) {
+	var states []uint32
+	if err := a.Object().Call(proto.IfaceAccessible+".GetState", 0).Store(&states); err != nil {
+		return false, fmt.Errorf("atspitest: the states of %s %s: %w", a.Bus, a.Path, err)
+	}
+	return states[proto.StateSelected/32]&(1<<(proto.StateSelected%32)) != 0, nil
+}
+
 // Children are the accessible's children in order.
 func (a Accessible) Children() ([]Accessible, error) {
 	var refs []struct {

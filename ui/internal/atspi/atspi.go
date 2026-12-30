@@ -61,6 +61,7 @@ const (
 	roleParagraph    uint32 = 73
 	rolePasswordText uint32 = 40
 	roleTerminal     uint32 = 60
+	roleFrame        uint32 = 23
 	roleHeading      uint32 = 83
 	roleDocumentText uint32 = 94
 	roleMenu         uint32 = 33
@@ -95,7 +96,7 @@ const (
 	stateMultiLine  uint32 = 17
 	statePressed    uint32 = 20
 	stateSelectable uint32 = 22
-	stateSelected   uint32 = 23
+	stateSelected          = proto.StateSelected
 	stateSensitive  uint32 = 24
 	stateShowing    uint32 = 25
 	stateSingleLine uint32 = 26
@@ -146,6 +147,7 @@ var atspiRoles = [...]atspiRoleInfo{
 	widget.RoleSeparator:     {roleSeparator, "separator"},
 	widget.RolePasswordText:  {rolePasswordText, "password text"},
 	widget.RoleTerminal:      {roleTerminal, "terminal"},
+	widget.RoleFrame:         {roleFrame, "frame"},
 }
 
 // atspiRoleOf is r's AT-SPI role: its table entry, FILLER for RoleNone.
@@ -180,6 +182,9 @@ type Root struct {
 // are only ever called inside Invoke — on the loop goroutine, where the
 // widget tree and its routers are consistent.
 type Scene interface {
+	// AccessibleName is what the user calls the application, which tells it
+	// from the others that run. Serve asks for it once, off the loop.
+	AccessibleName() string
 	// AppendRoots appends the roots to buf, windows in window order and
 	// the popovers over a root oldest first.
 	AppendRoots(buf []Root) []Root
@@ -257,6 +262,8 @@ type Bridge struct {
 	// appID is the Id the registry set on the Application interface
 	// (its Embed handshake); zero until then.
 	appID int32
+	// app is what the application root says of itself: its name.
+	app widget.A11yState
 	// desktop is the registry's desktop as its Embed answered, the parent
 	// ATs walk up to from the application root.
 	desktop objRef
@@ -412,11 +419,13 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 // newBridge is the bridge over scene before it has a bus, watching the
 // scene already so that no change between a pass and the next is missed.
 func newBridge(scene Scene, opts Options) *Bridge {
+	app := widget.A11yState{Name: scene.AccessibleName()}
 	b := &Bridge{
 		scene:    scene,
 		interval: opts.Interval,
 		ids:      make(map[widget.Widget]int32),
-		cur:      &tree{root: &anode{spot: rootSpot}, nodes: map[int32]*anode{}},
+		app:      app,
+		cur:      &tree{root: &anode{spot: rootSpot, st: app}, nodes: map[int32]*anode{}},
 		desktop:  desktopRef,
 		stop:     make(chan struct{}),
 		calls:    make(chan func()),
@@ -649,7 +658,7 @@ func (b *Bridge) build() *tree {
 	b.buildOver(nil, spot{}, tr)
 	clear(b.roots)
 	b.roots = b.roots[:0]
-	tr.root = b.place(tr, nil, 0, rootSpot, widget.A11yState{}, mark)
+	tr.root = b.place(tr, nil, 0, rootSpot, b.app, mark)
 	if f := b.scene.Focused(); f != nil {
 		if id, ok := b.ids[f]; ok {
 			tr.focus = id
@@ -729,6 +738,9 @@ func (b *Bridge) place(tr *tree, w widget.Widget, id int32, at spot, st widget.A
 	n := tr.newNode()
 	n.id, n.spot, n.st, n.w = id, at, st, w
 	n.ifaces = ifacesForRole(st.Role)
+	if _, acts := w.(widget.AccessibleActivator); acts {
+		n.ifaces |= ifAction
+	}
 	n.children = append(n.children, kids...)
 	tr.nodes[id] = n
 	return n

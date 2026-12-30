@@ -32,6 +32,9 @@ func (w *Window) SetTitle(title string) {
 	if w.win != nil {
 		w.win.SetTitle(title)
 	}
+	if w.frame != nil {
+		w.frame.SetAccessibleName(title)
+	}
 }
 
 // Minimize asks the compositor to minimize the window; a hint

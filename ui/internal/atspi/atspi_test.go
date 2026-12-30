@@ -70,6 +70,10 @@ func (s *testScene) AppendRoots(buf []Root) []Root {
 	return append(buf, s.popovers...)
 }
 
+const testApp = "Test App"
+
+func (*testScene) AccessibleName() string { return testApp }
+
 func (s *testScene) Focused() widget.Widget {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -332,6 +336,9 @@ func TestRegistrationAndEmbed(t *testing.T) {
 	}
 	if got, ok := props["ChildCount"]; !ok || got.Value() != any(int32(1)) {
 		t.Errorf("root ChildCount = %v, want 1 window", props["ChildCount"])
+	}
+	if got := props["Name"]; got.Value() != any(testApp) {
+		t.Errorf("the application is called %v, want %q", got, testApp)
 	}
 	if got, ok := props["Parent"]; !ok || got.Value() == nil {
 		t.Error("root Parent property missing")

@@ -81,6 +81,8 @@ const (
 	// RoleTerminal is a terminal: the text on its screen, and the
 	// cursor in it.
 	RoleTerminal
+	// RoleFrame is a window, named by its title.
+	RoleFrame
 )
 
 // String returns the lowercase role name.
@@ -154,6 +156,8 @@ func (r Role) String() string {
 		return "terminal"
 	case RolePasswordText:
 		return "password-text"
+	case RoleFrame:
+		return "frame"
 	default:
 		return "none"
 	}
@@ -262,6 +266,12 @@ type AccessibleLeveler interface {
 	AccessibleLevel() int
 }
 
+// AccessibleItem is an item of a list that knows its place in it: which one it
+// is, from 1 on, and how many there are.
+type AccessibleItem interface {
+	AccessibleItem() (position, of int)
+}
+
 // AccessibleParent is a widget whose children, as assistive technology
 // reads them, are not the children of its tree: a view that paints its
 // content itself and stands up the structure it shows (a document's
@@ -296,8 +306,8 @@ type AccessibleActivator interface {
 // and shows which of them its keys act on: a menu's highlighted row, a
 // pick list's.
 type AccessibleFocuser interface {
-	// AccessibleFocus is that entry, or the widget itself while its keys
-	// act on none.
+	// AccessibleFocus is that entry, or the widget itself or nil while its
+	// keys act on none.
 	AccessibleFocus() Widget
 }
 
@@ -305,7 +315,9 @@ type AccessibleFocuser interface {
 // w holds the keyboard: the entry w shows its keys act on, else w.
 func AccessibleFocusOf(w Widget) Widget {
 	if f, ok := w.(AccessibleFocuser); ok {
-		return f.AccessibleFocus()
+		if entry := f.AccessibleFocus(); entry != nil {
+			return entry
+		}
 	}
 	return w
 }
@@ -355,8 +367,13 @@ type A11yState struct {
 	Checked bool
 	// Pressed is a ToggleButton's active state.
 	Pressed bool
-	// Selected is whether a pick list's keys act on the option.
-	Selected bool
+	// Selected is whether the widget is of the selection it can be in, as
+	// a list's rows, and whether a pick list's keys act on the option;
+	// Selectable is whether it is an item that can be.
+	Selected, Selectable bool
+	// Position is which of a list's items one is, from 1 on, and SetSize
+	// how many the list has, those off screen too; 0 for anything else.
+	Position, SetSize int
 	// Expansion is a disclosure trigger's state.
 	Expansion Expansion
 	// Level is a heading's level, 1 to 6; 0 for anything else.
@@ -397,6 +414,7 @@ func Describe(w Widget) A11yState {
 	n := nodeOf(w)
 	if n != nil {
 		st.Expansion = n.expansion()
+		st.Selected = n.HasState(StateSelected)
 	}
 	if n != nil && n.accName != "" {
 		st.Name = n.accName
@@ -420,6 +438,9 @@ func Describe(w Widget) A11yState {
 	}
 	if l, ok := w.(AccessibleLeveler); ok {
 		st.Level = l.AccessibleLevel()
+	}
+	if i, ok := w.(AccessibleItem); ok {
+		st.Position, st.SetSize = i.AccessibleItem()
 	}
 	if c, ok := w.(a11yContenter); ok {
 		st = c.a11yContent(st)

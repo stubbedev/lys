@@ -32,7 +32,7 @@ func TestTheOptionTheKeysActOnIsSelected(t *testing.T) {
 	}
 	list := func(selected bool) *tree {
 		return &tree{nodes: map[int32]*anode{
-			1: {id: 1, st: widget.A11yState{Role: widget.RoleOption, Enabled: true, Selected: selected}},
+			1: {id: 1, st: widget.A11yState{Role: widget.RoleOption, Enabled: true, Selectable: true, Selected: selected}},
 		}, changed: []int32{1}}
 	}
 	b := &Bridge{}

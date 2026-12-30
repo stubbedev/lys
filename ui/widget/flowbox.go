@@ -586,6 +586,81 @@ func (c *FlowBoxChild) focusable() bool { return c.box.focusable() }
 // SelectAll is the box's (ctrl+a on a focused child).
 func (c *FlowBoxChild) SelectAll() { c.box.SelectAll() }
 
+// Role implements Roleer: the children of a box one can select in are the
+// items of a list, and those of any other are laid out and no more.
+func (f *FlowBox) Role() Role {
+	if f.mode == SelectionNone {
+		return RoleNone
+	}
+	return RoleList
+}
+
+// AppendAccessibleChildren implements AccessibleParent: the children that take
+// a slot.
+func (f *FlowBox) AppendAccessibleChildren(buf []Widget) []Widget {
+	for _, c := range f.kids {
+		if c.shown() {
+			buf = append(buf, c)
+		}
+	}
+	return buf
+}
+
+// AccessibleFocus implements AccessibleFocuser: the child the keys act on, nil
+// while that is none.
+func (f *FlowBox) AccessibleFocus() Widget { return f.item(f.at()) }
+
+// AccessibleFocus implements AccessibleFocuser: the box's, whose keys a
+// focused child takes.
+func (c *FlowBoxChild) AccessibleFocus() Widget { return c.box.AccessibleFocus() }
+
+// Role implements Roleer.
+func (c *FlowBoxChild) Role() Role {
+	if c.box == nil || c.box.mode == SelectionNone {
+		return RoleNone
+	}
+	return RoleListItem
+}
+
+func (c *FlowBoxChild) a11yContent(st A11yState) A11yState {
+	if st.Role == RoleNone {
+		return st
+	}
+	return itemContent(st, c.child, c.box.mode)
+}
+
+// AccessibleItem implements AccessibleItem: the child among those that take a
+// slot.
+func (c *FlowBoxChild) AccessibleItem() (position, of int) {
+	if c.Role() == RoleNone {
+		return 0, 0
+	}
+	for _, other := range c.box.kids {
+		if !other.shown() {
+			continue
+		}
+		of++
+		if other == c {
+			position = of
+		}
+	}
+	return position, of
+}
+
+// AppendAccessibleChildren implements AccessibleParent.
+func (c *FlowBoxChild) AppendAccessibleChildren(buf []Widget) []Widget {
+	if c.Role() == RoleNone && ownVisible(c.child) {
+		return append(buf, c.child)
+	}
+	return appendItemChildren(buf, c.child)
+}
+
+// AccessibleActivate implements AccessibleActivator: a click on the child.
+func (c *FlowBoxChild) AccessibleActivate() {
+	c.box.moved = false
+	c.box.childClick(c.Index())
+}
+
 // Children is the wrapped widget.
 func (c *FlowBoxChild) Children() []Widget { return c.AppendChildren(nil) }
 

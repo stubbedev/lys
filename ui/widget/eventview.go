@@ -706,7 +706,6 @@ func (v *eventView) a11yDescription() string {
 }
 
 func (v *eventView) a11yContent(st A11yState) A11yState {
-	st.Selected = v.HasState(StateSelected)
 	st.Checked = v.event.Todo == TodoDone
 	return st
 }

@@ -103,12 +103,17 @@ func (r *commandRow) ClickAt(Point) {
 // Role implements Roleer.
 func (r *commandRow) Role() Role { return RoleOption }
 
+// AccessibleItem implements AccessibleItem.
+func (r *commandRow) AccessibleItem() (position, of int) {
+	return slices.Index(r.c.shown, r) + 1, len(r.c.shown)
+}
+
 func (r *commandRow) a11yName() string { return r.item.Label }
 
 func (r *commandRow) a11yDescription() string { return r.item.Detail }
 
 func (r *commandRow) a11yContent(st A11yState) A11yState {
-	st.Selected = r.HasState(StateSelected)
+	st.Selectable = true
 	st.Checked = r.item.Check == CommandChecked
 	return st
 }

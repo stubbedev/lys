@@ -40,11 +40,18 @@ func (b *Bridge) node(id int32) *anode {
 	return &c
 }
 
-// attributesOf is the object's AT-SPI attributes: a heading's level.
+// attributesOf is the object's AT-SPI attributes: a heading's level, and
+// which of how many an item of a list is, named as ARIA names them.
 func (b *Bridge) attributesOf(id int32) map[string]string {
 	attrs := map[string]string{}
-	if n := b.node(id); n != nil && n.st.Level > 0 {
-		attrs["level"] = strconv.Itoa(n.st.Level)
+	n := b.node(id)
+	if n == nil {
+		return attrs
+	}
+	for name, value := range map[string]int{"level": n.st.Level, "posinset": n.st.Position, "setsize": n.st.SetSize} {
+		if value > 0 {
+			attrs[name] = strconv.Itoa(value)
+		}
 	}
 	return attrs
 }
@@ -161,7 +168,7 @@ func (b *Bridge) statesOf(tr *tree, id int32) []uint32 {
 	if n.st.Pressed {
 		states = append(states, statePressed)
 	}
-	if n.st.Role == widget.RoleOption {
+	if n.st.Selectable {
 		states = append(states, stateSelectable)
 	}
 	if n.st.Selected {
@@ -217,17 +224,12 @@ func ifacesOf(n *anode) []string {
 	return out
 }
 
-// nameOf is a node's accessible name; the application root's is the
-// toolkit's.
+// nameOf is a node's accessible name.
 func nameOf(n *anode) string {
-	switch {
-	case n == nil:
+	if n == nil {
 		return ""
-	case n.id == 0:
-		return identity.Name
-	default:
-		return n.st.Name
 	}
+	return n.st.Name
 }
 
 // descriptionOf is a node's accessible description; the application
