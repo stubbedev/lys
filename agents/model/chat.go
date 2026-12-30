@@ -3,6 +3,9 @@ package model
 import (
 	"encoding/json"
 	"io"
+	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -18,7 +21,10 @@ const (
 )
 
 // chat is OpenAI's Chat Completions, as OpenAI-compatible servers speak it.
-type chat struct{ model, origin string }
+type chat struct {
+	model, origin string
+	vendor        vendor
+}
 
 type chatFunction struct {
 	Name        string         `json:"name"`
@@ -58,8 +64,11 @@ type chatMessage struct {
 	ToolCalls  []chatCall       `json:"tool_calls,omitempty"`
 	ToolCallID agentsapi.CallID `json:"tool_call_id,omitempty"`
 	Name       string           `json:"name,omitempty"`
-	// Reasoning goes back to the servers that sent it, even empty.
-	Reasoning *string `json:"reasoning_content,omitempty"`
+	// ReasoningContent goes back to the servers that sent it, even empty, and so
+	// do the details, as which OpenRouter and Vercel send what is signed.
+	ReasoningContent *string   `json:"reasoning_content,omitempty"`
+	Reasoning        string    `json:"reasoning,omitempty"`
+	Details          []started `json:"reasoning_details,omitempty"`
 }
 
 type chatStream struct {
@@ -74,11 +83,28 @@ type chatRequest struct {
 	Tools    []chatTool       `json:"tools,omitempty"`
 	Max      int              `json:"max_tokens,omitempty"`
 	Effort   agentsapi.Effort `json:"reasoning_effort,omitempty"`
+	// The rest is what single vendors ask for in place of the effort or with it.
+	Reasoning      *chatReasoning `json:"reasoning,omitempty"`
+	Thinking       *chatThinking  `json:"thinking,omitempty"`
+	EnableThinking *bool          `json:"enable_thinking,omitempty"`
+}
+
+type chatReasoning struct {
+	Effort  agentsapi.Effort `json:"effort,omitempty"`
+	Enabled *bool            `json:"enabled,omitempty"`
+}
+
+type chatThinking struct {
+	Type string `json:"type"`
+	// Clear drops the thoughts of earlier answers.
+	Clear *bool `json:"clear_thinking,omitempty"`
 }
 
 func (chat) path() string { return "/chat/completions" }
 
-func (chat) headers(key string) map[string]string { return bearer(key) }
+func (chat) authorize(r *http.Request, _ []byte, key string) error { return bearer(r, key) }
+
+func (chat) models(get getter) ([]string, error) { return dataIDs(openAIModels, get) }
 
 func chatTools(tools []Tool) []chatTool {
 	out := make([]chatTool, len(tools))
@@ -155,20 +181,62 @@ func (w chat) messages(req Request) []any {
 }
 
 func (w chat) request(req Request) (any, error) {
-	return chatRequest{
+	out := chatRequest{
 		Model: w.model, Stream: true, Options: chatStream{Usage: true}, Messages: w.messages(req), Tools: chatTools(req.Tools),
 		Max: req.MaxOutput, Effort: req.Effort,
-	}, nil
+	}
+	if w.vendor.think != nil {
+		w.vendor.think(&out, slices.ContainsFunc(req.Messages, func(m Message) bool { _, sent := m.sentBack(w.origin); return sent }))
+	}
+	return out, nil
+}
+
+// chatSaid is the content of a piece of an answer: text, or as Mistral writes
+// it while a model thinks, chunks of what it thinks and says.
+type chatSaid struct {
+	text, thought, signature string
+	// chunked is that the thought came in chunks, as which it goes back.
+	chunked bool
+}
+
+// chatThought is a chunk of what Mistral's models think.
+type chatThought struct {
+	Type      string     `json:"type"`
+	Thinking  []chatPart `json:"thinking"`
+	Signature string     `json:"signature,omitempty"`
+}
+
+func (s *chatSaid) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, &s.text) == nil {
+		return nil
+	}
+	var chunks []struct {
+		chatThought
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(data, &chunks); err != nil {
+		return err
+	}
+	for _, c := range chunks {
+		s.text += c.Text
+		s.signature += c.Signature
+		s.chunked = s.chunked || c.Type == blockThinking
+		for _, thought := range c.Thinking {
+			s.thought += thought.Text
+		}
+	}
+	return nil
 }
 
 type chatEvent struct {
 	Choices []struct {
 		Delta struct {
-			Content string `json:"content"`
+			Content chatSaid `json:"content"`
 			// The servers that send what the model thought name it so, or so.
-			ReasoningContent *string `json:"reasoning_content"`
-			Reasoning        string  `json:"reasoning"`
-			Refusal          string  `json:"refusal"`
+			ReasoningContent *string   `json:"reasoning_content"`
+			Reasoning        string    `json:"reasoning"`
+			Details          []started `json:"reasoning_details"`
+			Refusal          string    `json:"refusal"`
 			ToolCalls        []struct {
 				Index    int              `json:"index"`
 				ID       agentsapi.CallID `json:"id"`
@@ -211,14 +279,18 @@ type chatAnswer struct {
 	// numbers none gives each an id of its own.
 	calls    map[int]*piece
 	finish   string
-	replayed bool
 	declined bool
+	// contentNamed is that the thought came as "reasoning_content", and chunked
+	// that it came within the content.
+	contentNamed, chunked bool
+	signature             strings.Builder
+	details               []*chatDetail
 }
 
 func (w chat) read(stream io.Reader, a *answer) (*Sent, error) {
 	c := &chatAnswer{answer: a, calls: map[int]*piece{}}
 	err := eachLine(stream, eventData, func(data []byte) error {
-		if string(data) == "[DONE]" {
+		if string(data) == streamDone {
 			return errWhole
 		}
 		var ev chatEvent
@@ -251,29 +323,108 @@ func (w chat) read(stream io.Reader, a *answer) (*Sent, error) {
 		stop = agentsapi.StopDone
 	}
 	a.stop = stop
-	if !c.replayed || abnormal {
+	if abnormal {
 		return nil, nil
 	}
+	return w.sent(c)
+}
+
+// sent is the answer as it goes back when the server is to see what was thought,
+// nil when it is not.
+func (w chat) sent(c *chatAnswer) (*Sent, error) {
 	m := Message{Role: RoleAssistant}
 	var thought string
-	for _, p := range a.parts {
+	for _, p := range c.parts {
 		if r, ok := p.part.(agentsapi.Reasoning); ok {
 			thought = r.Text
 			continue
 		}
 		m.Parts = append(m.Parts, p.part)
 	}
-	return newSent(w.origin, chatMessage{
-		Role: string(RoleAssistant), Content: chatContent(agentsapi.Message{Parts: m.Parts}.Text(), nil), ToolCalls: chatCalls(m.calls()), Reasoning: &thought,
-	})
+	text := agentsapi.Message{Parts: m.Parts}.Text()
+	back := chatMessage{Role: string(RoleAssistant), Content: chatContent(text, nil), ToolCalls: chatCalls(m.calls())}
+	switch {
+	case c.contentNamed:
+		back.ReasoningContent = &thought
+	case len(c.details) > 0:
+		for _, d := range c.details {
+			detail, err := d.sentBack()
+			if err != nil {
+				return nil, err
+			}
+			back.Details = append(back.Details, detail)
+		}
+	case c.chunked:
+		chunks := []any{chatThought{Type: blockThinking, Thinking: []chatPart{{Type: blockText, Text: thought}}, Signature: c.signature.String()}}
+		if text != "" {
+			chunks = append(chunks, chatPart{Type: blockText, Text: text})
+		}
+		back.Content = chunks
+	case thought != "" && w.vendor.takesReasoning:
+		back.Reasoning = thought
+	default:
+		return nil, nil
+	}
+	return newSent(w.origin, back)
+}
+
+// chatDetail is a piece of what was thought: what it began with, and the field
+// of it that grows, "" for none.
+type chatDetail struct {
+	whole started
+	grows string
+	text  strings.Builder
+}
+
+// addDetail adds a piece of what was thought, which goes on the one before it
+// when that is of the same kind and place.
+func (c *chatAnswer) addDetail(d started) {
+	grows := ""
+	for _, name := range []string{"text", "summary"} {
+		if d[name] != nil {
+			grows = name
+		}
+	}
+	if last := len(c.details) - 1; last >= 0 && grows != "" && c.details[last].goesOn(d, grows) {
+		have := c.details[last]
+		have.text.WriteString(d.field(grows))
+		for key, value := range d {
+			if string(value) != "null" {
+				have.whole[key] = value
+			}
+		}
+		return
+	}
+	added := &chatDetail{whole: d, grows: grows}
+	added.text.WriteString(d.field(grows))
+	c.details = append(c.details, added)
+}
+
+func (d *chatDetail) goesOn(next started, grows string) bool {
+	return d.grows == grows && d.whole.field("type") == next.field("type") && string(d.whole["index"]) == string(next["index"])
+}
+
+// sentBack is the piece with all that it grew to.
+func (d *chatDetail) sentBack() (started, error) {
+	if d.grows == "" {
+		return d.whole, nil
+	}
+	text, err := json.Marshal(d.text.String())
+	d.whole[d.grows] = text
+	return d.whole, err
 }
 
 func (c *chatAnswer) take(ev chatEvent) {
 	for _, choice := range ev.Choices {
 		d := choice.Delta
-		thought := d.Reasoning
+		thought := d.Reasoning + d.Content.thought
 		if d.ReasoningContent != nil {
-			c.replayed, thought = true, *d.ReasoningContent
+			c.contentNamed, thought = true, *d.ReasoningContent
+		}
+		c.chunked = c.chunked || d.Content.chunked
+		c.signature.WriteString(d.Content.signature)
+		for _, detail := range d.Details {
+			c.addDetail(detail)
 		}
 		if thought != "" {
 			if c.thought == nil {
@@ -281,7 +432,7 @@ func (c *chatAnswer) take(ev chatEvent) {
 			}
 			c.grow(c.thought, thought)
 		}
-		text := d.Content + d.Refusal
+		text := d.Content.text + d.Refusal
 		if c.thought != nil && (text != "" || len(d.ToolCalls) > 0) {
 			c.end(c.thought)
 		}

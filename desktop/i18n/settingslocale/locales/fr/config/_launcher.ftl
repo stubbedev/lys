@@ -461,6 +461,8 @@ settings-launcher-ai-model-price-cache-write = Écrit dans le cache
 
 enum-launcher-provider-type-anthropic = Anthropic
 enum-launcher-provider-type-openai = OpenAI
+enum-launcher-provider-type-gemini = Google Gemini
+enum-launcher-provider-type-bedrock = Amazon Bedrock
 enum-launcher-provider-type-openai-compat = Compatible OpenAI
 enum-launcher-provider-type-ollama = Ollama
 enum-launcher-backend-kind-command = Commande

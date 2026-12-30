@@ -142,7 +142,7 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	provider := defs["LauncherAIProvider"].(map[string]any)
 	pprops := provider["properties"].(map[string]any)
-	for _, key := range []string{"type", "base-url", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds", "http1-only"} {
+	for _, key := range []string{"type", "base-url", "region", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds", "http1-only"} {
 		if _, ok := pprops[key]; !ok {
 			t.Errorf("LauncherAIProvider lacks %q", key)
 		}
@@ -159,7 +159,7 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	enum := defs["LauncherProviderType"].(map[string]any)
 	raw, _ := json.Marshal(enum)
-	for _, want := range []string{`"anthropic"`, `"openai"`, `"openai-compat"`, `"ollama"`} {
+	for _, want := range []string{`"anthropic"`, `"openai"`, `"gemini"`, `"bedrock"`, `"openai-compat"`, `"ollama"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("provider type schema %s lacks %s", raw, want)
 		}
@@ -248,6 +248,9 @@ func TestAIProviderValidationRefusesBadConfigurations(t *testing.T) {
 		"unknown type":     {"x", LauncherAIProvider{Type: "mystery"}},
 		"bad url":          {"x", LauncherAIProvider{Type: ProviderOpenAI, BaseURL: "://bad"}},
 		"non-local http":   {"x", LauncherAIProvider{Type: ProviderOpenAI, BaseURL: "http://example.org/v1"}},
+		"no region":        {"x", LauncherAIProvider{Type: ProviderBedrock}},
+		"unknown region":   {"x", LauncherAIProvider{Type: ProviderBedrock, Region: "moon-1"}},
+		"needless region":  {"x", LauncherAIProvider{Type: ProviderOpenAI, Region: "eu-north-1"}},
 		"compat needs url": {"x", LauncherAIProvider{Type: ProviderOpenAICompat}},
 		"bad header name":  {"x", LauncherAIProvider{Type: ProviderOllama, Headers: map[string]string{"Bad Name": "x"}}},
 		"newline header":   {"x", LauncherAIProvider{Type: ProviderOllama, Headers: map[string]string{"X-Test": "a\nb"}}},
@@ -338,5 +341,29 @@ func TestAIProviderKeyIsLookedUpByIdInTheSecretService(t *testing.T) {
 	}
 	if _, err := LookupAIProviderKey(context.Background(), kr, " "); err == nil {
 		t.Error("an empty provider id was accepted")
+	}
+}
+
+func TestAProviderOfBedrockAnswersInItsRegion(t *testing.T) {
+	p, ok := loadAIConfig(t, `launcher:
+  search:
+    ai:
+      providers:
+        aws:
+          type: bedrock
+          region: eu-north-1
+`).Launcher.Search.AI.ProviderByID("aws")
+	if !ok || p.Region != "eu-north-1" || p.Validate("aws") != nil {
+		t.Fatalf("it is %+v, %v", p, p.Validate("aws"))
+	}
+	if got := p.BaseURLOrDefault(); got != "https://bedrock-runtime.eu-north-1.amazonaws.com" {
+		t.Errorf("it answers at %q", got)
+	}
+	if written, _ := p.MarshalConfig().(map[string]any); written["region"] != "eu-north-1" {
+		t.Errorf("it is written as %v", written)
+	}
+	p.BaseURL = "https://gateway.example"
+	if got := p.BaseURLOrDefault(); got != p.BaseURL {
+		t.Errorf("behind a gateway it answers at %q", got)
 	}
 }

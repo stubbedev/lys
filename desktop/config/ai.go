@@ -49,12 +49,16 @@ type LauncherAIConfig struct {
 // under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No
 // config text but the `$NAME` of a header is expanded.
 type LauncherAIProvider struct {
-	// Type: `anthropic`, `openai`, an OpenAI-compatible endpoint
-	// (`openai-compat`) or local Ollama (`ollama`).
+	// Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock
+	// (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local
+	// Ollama (`ollama`).
 	Type LauncherProviderType `cfg:"type"`
-	// Base URL of the endpoint; empty uses the type's default, except
-	// `openai-compat`, which needs one.
+	// Base URL of the endpoint; empty uses the type's default, that of the
+	// `region` for `bedrock`. `openai-compat` has none and needs one.
 	BaseURL string `cfg:"base-url"`
+	// AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no
+	// other type has any.
+	Region BedrockRegion `cfg:"region"`
 	// Extra HTTP headers sent with every request. A value of `$NAME` alone is
 	// read from that environment variable, as `.*.env` files in the config
 	// directory set it. Any other is sent as written, and hidden where an API
@@ -210,6 +214,9 @@ func (p LauncherAIProvider) MarshalConfig() any {
 	if p.BaseURL != "" {
 		out["base-url"] = p.BaseURL
 	}
+	if p.Region != "" {
+		out["region"] = string(p.Region)
+	}
 	if len(p.Headers) > 0 {
 		headers := make(map[string]any, len(p.Headers))
 		for k, v := range p.Headers {
@@ -354,6 +361,10 @@ const (
 	ProviderOpenAI LauncherProviderType = "openai"
 	// An OpenAI-compatible Chat Completions endpoint.
 	ProviderOpenAICompat LauncherProviderType = "openai-compat"
+	// Google's Gemini Interactions API.
+	ProviderGemini LauncherProviderType = "gemini"
+	// Amazon Bedrock's Converse API.
+	ProviderBedrock LauncherProviderType = "bedrock"
 	// A local Ollama server.
 	ProviderOllama LauncherProviderType = "ollama"
 )
@@ -370,17 +381,19 @@ func (LauncherProviderType) variants() []string {
 
 // LauncherProviderTypes are every protocol, in schema order.
 func LauncherProviderTypes() []LauncherProviderType {
-	return []LauncherProviderType{ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama}
+	return []LauncherProviderType{ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderBedrock, ProviderOpenAICompat, ProviderOllama}
 }
 
 // DefaultBaseURL is where the protocol's own service answers, "" for one
-// with no service of its own.
+// with no service of its own, or with one in each region.
 func (t LauncherProviderType) DefaultBaseURL() string {
 	switch t {
 	case ProviderAnthropic:
 		return "https://api.anthropic.com"
 	case ProviderOpenAI:
 		return "https://api.openai.com/v1"
+	case ProviderGemini:
+		return "https://generativelanguage.googleapis.com/v1"
 	case ProviderOllama:
 		return "http://127.0.0.1:11434"
 	}
@@ -390,7 +403,7 @@ func (t LauncherProviderType) DefaultBaseURL() string {
 // NeedsKey reports whether a request in the protocol carries an API key.
 func (t LauncherProviderType) NeedsKey() bool {
 	switch t {
-	case ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat:
+	case ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderGemini, ProviderBedrock:
 		return true
 	}
 	return false
@@ -602,12 +615,17 @@ func (p LauncherAIProvider) DefaultModelID() string {
 	return ""
 }
 
-// BaseURLOrDefault is the provider's base URL, else its type's default.
+// BaseURLOrDefault is the provider's base URL, else that of its region or its
+// type's default, "" when it has none.
 func (p LauncherAIProvider) BaseURLOrDefault() string {
-	if base := strings.TrimSpace(p.BaseURL); base != "" {
+	if base := cmp.Or(strings.TrimSpace(p.BaseURL), strings.TrimSpace(p.URL)); base != "" {
 		return base
 	}
-	return p.Type.DefaultBaseURL()
+	kind := p.Protocol()
+	if kind == ProviderBedrock && p.Region != "" {
+		return p.Region.RuntimeURL()
+	}
+	return kind.DefaultBaseURL()
 }
 
 // AIModelRef joins a provider id and a model id into the `provider/model`
@@ -675,7 +693,17 @@ func (p LauncherAIProvider) Validate(id string) error {
 	case p.Type == "":
 		add("provider %q: type is missing", id)
 	default:
-		add("provider %q: unknown type %q (expected `anthropic`, `openai`, `openai-compat` or `ollama`)", id, p.Type)
+		add("provider %q: unknown type %q, %s", id, p.Type, expectedOneOf(p.Type.variants()))
+	}
+	switch {
+	case p.Type != ProviderBedrock:
+		if p.Region != "" {
+			add("provider %q: type `%s` has no region", id, p.Type)
+		}
+	case p.Region == "":
+		add("provider %q: type `bedrock` needs a region", id)
+	case !slices.Contains(BedrockRegions(), p.Region):
+		add("provider %q: unknown region %q, %s", id, p.Region, expectedOneOf(names(BedrockRegions()...)))
 	}
 	if base := strings.TrimSpace(p.BaseURL); base != "" {
 		if _, err := ParseServiceURL(base); err != nil {

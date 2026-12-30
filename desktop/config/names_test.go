@@ -33,7 +33,7 @@ func TestTheNamesAConfigSpells(t *testing.T) {
 	if want := []string{"drun", "run", "window", "windowcd", "ssh", "filebrowser", "recursivebrowser", "files", "keys", "calc", "clipboard", "emoji", "vault", "combi"}; !slices.Equal(LauncherBuiltinModes, want) {
 		t.Errorf("the launcher's modes are %q, want %q", LauncherBuiltinModes, want)
 	}
-	if got, want := names(LauncherProviderTypes()...), []string{"anthropic", "openai", "openai-compat", "ollama"}; !slices.Equal(got, want) {
+	if got, want := names(LauncherProviderTypes()...), []string{"anthropic", "openai", "gemini", "bedrock", "openai-compat", "ollama"}; !slices.Equal(got, want) {
 		t.Errorf("the provider types are %q, want %q", got, want)
 	}
 }
@@ -67,6 +67,8 @@ func TestAProviderKnowsItsServiceAndItsKey(t *testing.T) {
 	}{
 		{LauncherAIProvider{Type: " Anthropic "}, ProviderAnthropic, "https://api.anthropic.com", true},
 		{LauncherAIProvider{Kind: "OpenAI"}, ProviderOpenAI, "https://api.openai.com/v1", true},
+		{LauncherAIProvider{Type: ProviderGemini}, ProviderGemini, "https://generativelanguage.googleapis.com/v1", true},
+		{LauncherAIProvider{Type: ProviderBedrock}, ProviderBedrock, "", true},
 		{LauncherAIProvider{Type: ProviderOpenAICompat, Kind: ProviderOllama}, ProviderOpenAICompat, "", true},
 		{LauncherAIProvider{Type: ProviderOllama}, ProviderOllama, "http://127.0.0.1:11434", false},
 		{LauncherAIProvider{Type: "none such"}, "none such", "", false},

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -68,7 +69,9 @@ type responsesRequest struct {
 
 func (responses) path() string { return "/responses" }
 
-func (responses) headers(key string) map[string]string { return bearer(key) }
+func (responses) authorize(r *http.Request, _ []byte, key string) error { return bearer(r, key) }
+
+func (responses) models(get getter) ([]string, error) { return dataIDs(openAIModels, get) }
 
 // thoughtless are the families that do not reason and refuse to be asked
 // how.
@@ -126,12 +129,8 @@ func (w responses) input(messages []Message) []any {
 func (w responses) answered(m Message) []any {
 	var out []any
 	if raw, ok := m.sentBack(w.origin); ok {
-		var items []json.RawMessage
-		if json.Unmarshal(raw, &items) == nil {
-			for _, item := range items {
-				out = append(out, item)
-			}
-			return out
+		if items, err := elements(raw); err == nil {
+			return items
 		}
 	}
 	if text := (agentsapi.Message{Parts: m.Parts}).Text(); text != "" {

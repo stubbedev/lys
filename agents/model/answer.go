@@ -155,6 +155,9 @@ func eachLine(stream io.Reader, data func(line []byte) []byte, each func(data []
 	return nil
 }
 
+// streamDone is the event after the last of an answer.
+const streamDone = "[DONE]"
+
 func never() bool { return false }
 
 // eventData is the data that a line of a stream of server-sent events has,
@@ -168,3 +171,16 @@ func eventData(line []byte) []byte {
 }
 
 func wholeLine(line []byte) []byte { return line }
+
+// started is what a piece of an answer began with, all of which goes back to who
+// wrote it.
+type started map[string]json.RawMessage
+
+// field is a text in s, "" for none.
+func (s started) field(name string) string {
+	var text string
+	if json.Unmarshal(s[name], &text) != nil {
+		return ""
+	}
+	return text
+}

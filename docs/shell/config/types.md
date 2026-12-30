@@ -348,6 +348,10 @@ One of: `"agents"`, `"audio"`, `"background-apps"`, `"battery"`, `"bitwarden"`, 
 
 String matching `^custom-[a-z0-9-]+$`.
 
+## BedrockRegion {#bedrock-region}
+
+One of: `"us-east-1"`, `"us-east-2"`, `"us-west-2"`, `"ca-central-1"`, `"sa-east-1"`, `"eu-central-1"`, `"eu-central-2"`, `"eu-north-1"`, `"eu-south-1"`, `"eu-south-2"`, `"eu-west-1"`, `"eu-west-2"`, `"eu-west-3"`, `"ap-northeast-1"`, `"ap-northeast-2"`, `"ap-northeast-3"`, `"ap-south-1"`, `"ap-south-2"`, `"ap-southeast-1"`, `"ap-southeast-2"`, `"us-gov-east-1"`, `"us-gov-west-1"`.
+
 ## BitwardenPassphrasePreset {#bitwarden-passphrase-preset}
 
 A passphrase of words from the EFF large wordlist the Bitwarden
@@ -875,8 +879,9 @@ config text but the `$NAME` of a header is expanded.
 
 | Field | Description |
 |---|---|
-| `type` | Type: `anthropic`, `openai`, an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
-| `base-url` | Base URL of the endpoint; empty uses the type's default, except `openai-compat`, which needs one. |
+| `type` | Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
+| `base-url` | Base URL of the endpoint; empty uses the type's default, that of the `region` for `bedrock`. `openai-compat` has none and needs one. |
+| `region` | AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no other type has any. |
 | `headers` | Extra HTTP headers sent with every request. A value of `$NAME` alone is read from that environment variable, as `.*.env` files in the config directory set it. Any other is sent as written, and hidden where an API key is. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
@@ -1059,6 +1064,8 @@ The protocol an AI provider speaks.
 |---|---|
 | `"anthropic"` | Anthropic's Messages API. |
 | `"openai"` | OpenAI's Responses API; its Chat Completions API at a base-url of your own. |
+| `"gemini"` | Google's Gemini Interactions API. |
+| `"bedrock"` | Amazon Bedrock's Converse API. |
 | `"openai-compat"` | An OpenAI-compatible Chat Completions endpoint. |
 | `"ollama"` | A local Ollama server. |
 

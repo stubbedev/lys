@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -101,9 +102,13 @@ type anthropicRequest struct {
 
 func (anthropic) path() string { return "/v1/messages" }
 
-func (anthropic) headers(key string) map[string]string {
-	return map[string]string{"x-api-key": key, "anthropic-version": anthropicVersion}
+func (anthropic) authorize(r *http.Request, _ []byte, key string) error {
+	r.Header.Set("x-api-key", key)
+	r.Header.Set("anthropic-version", anthropicVersion)
+	return nil
 }
+
+func (anthropic) models(get getter) ([]string, error) { return dataIDs("/v1/models", get) }
 
 func (w anthropic) infoPath() string { return "/v1/models/" + url.PathEscape(w.model) }
 
@@ -174,18 +179,25 @@ func (w anthropic) request(req Request) (any, error) {
 			Name: t.Name, Description: t.Description, InputSchema: t.Schema, DeferLoading: referred[t.Name], Eager: w.own,
 		})
 	}
-	switch req.Thinking {
-	case ThinkingAdaptive:
-		out.Thinking = &anthropicThinking{Type: string(ThinkingAdaptive), Display: "summarized"}
-	case ThinkingBudget:
-		if budget := min(anthropicBudget, out.MaxTokens/2); budget >= minAnthropicBudget {
-			out.Thinking = &anthropicThinking{Type: "enabled", Budget: budget}
-		}
-	}
+	out.Thinking = anthropicThinks(req.Thinking, out.MaxTokens)
 	if req.Effort != agentsapi.EffortDefault {
 		out.Output = &anthropicOutput{Effort: req.Effort}
 	}
 	return out, nil
+}
+
+// anthropicThinks is how a model of Anthropic is told to think within an answer
+// of at most maxTokens, nil for not at all.
+func anthropicThinks(how Thinking, maxTokens int) *anthropicThinking {
+	switch how {
+	case ThinkingAdaptive:
+		return &anthropicThinking{Type: string(ThinkingAdaptive), Display: "summarized"}
+	case ThinkingBudget:
+		if budget := min(anthropicBudget, maxTokens/2); budget >= minAnthropicBudget {
+			return &anthropicThinking{Type: thinkingOn, Budget: budget}
+		}
+	}
+	return nil
 }
 
 // refersToTools reports a model that is shown a tool by a reference in a
@@ -303,9 +315,9 @@ func anthropicResult(r agentsapi.Result, introduced []string, referred map[strin
 }
 
 type anthropicEvent struct {
-	Type    string                     `json:"type"`
-	Index   int                        `json:"index"`
-	Content map[string]json.RawMessage `json:"content_block"`
+	Type    string  `json:"type"`
+	Index   int     `json:"index"`
+	Content started `json:"content_block"`
 	Message struct {
 		Usage anthropicUsage `json:"usage"`
 	} `json:"message"`
@@ -353,7 +365,7 @@ func (u anthropicUsage) into(total *agentsapi.Usage) {
 // anthropicPiece is a block of an answer: what it began with, and the part
 // that shows it, nil for one that shows as nothing.
 type anthropicPiece struct {
-	start     map[string]json.RawMessage
+	start     started
 	piece     *piece
 	signature strings.Builder
 }
@@ -429,28 +441,19 @@ func (w anthropic) read(stream io.Reader, a *answer) (*Sent, error) {
 	return newSent(w.origin, content)
 }
 
-func beginAnthropic(a *answer, start map[string]json.RawMessage) *anthropicPiece {
+func beginAnthropic(a *answer, start started) *anthropicPiece {
 	b := &anthropicPiece{start: start}
-	switch b.field("type") {
+	switch b.start.field("type") {
 	case blockText:
 		b.piece = a.begin(agentsapi.Text{})
-		a.grow(b.piece, b.field(blockText))
+		a.grow(b.piece, b.start.field(blockText))
 	case blockThinking:
 		b.piece = a.begin(agentsapi.Reasoning{})
-		a.grow(b.piece, b.field(blockThinking))
+		a.grow(b.piece, b.start.field(blockThinking))
 	case blockToolUse:
-		b.piece = a.begin(agentsapi.Call{ID: agentsapi.CallID(b.field("id")), Tool: b.field("name")})
+		b.piece = a.begin(agentsapi.Call{ID: agentsapi.CallID(b.start.field("id")), Tool: b.start.field("name")})
 	}
 	return b
-}
-
-// field is a text that the block began with, "" for none.
-func (b *anthropicPiece) field(name string) string {
-	var text string
-	if json.Unmarshal(b.start[name], &text) != nil {
-		return ""
-	}
-	return text
 }
 
 // sentBack is the whole block, as the model has to get it back, nil for one
@@ -461,14 +464,14 @@ func (b *anthropicPiece) sentBack() map[string]any {
 	for name, value := range b.start {
 		whole[name] = value
 	}
-	switch b.field("type") {
+	switch b.start.field("type") {
 	case blockText:
 		if strings.TrimSpace(b.piece.text.String()) == "" {
 			return nil
 		}
 		whole[blockText] = b.piece.text.String()
 	case blockThinking:
-		signature := b.field("signature") + b.signature.String()
+		signature := b.start.field("signature") + b.signature.String()
 		if signature == "" {
 			return nil
 		}

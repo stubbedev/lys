@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model/catalogue"
+	"github.com/stubbedev/lys/agents/model/internal/eventstream/eventstreamtest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -69,11 +71,36 @@ var wires = map[string]struct {
 	cfg   config.LauncherAIProvider
 	model string
 	path  string
+	// ends is in the line after which the answer lacks nothing any more, "" for
+	// its last.
+	ends string
+	// carried is a recorded answer as it comes over the network, nil for as it is
+	// written down.
+	carried func(stream string) string
 }{
-	"anthropic": {config.LauncherAIProvider{Type: config.ProviderAnthropic}, "claude-test", "/v1/messages"},
-	"responses": {config.LauncherAIProvider{Type: config.ProviderOpenAI}, "gpt-9", "/v1/responses"},
-	"chat":      {config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: "http://127.0.0.1:1/v1"}, "m", "/v1/chat/completions"},
-	"ollama":    {config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 9000}}}, "m", "/api/chat"},
+	"anthropic": {config.LauncherAIProvider{Type: config.ProviderAnthropic}, "claude-test", "/v1/messages", "", nil},
+	"responses": {config.LauncherAIProvider{Type: config.ProviderOpenAI}, "gpt-9", "/v1/responses", "", nil},
+	"chat":      {config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: "http://127.0.0.1:1/v1"}, "m", "/v1/chat/completions", "finish_reason", nil},
+	"ollama":    {config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 9000}}}, "m", "/api/chat", "", nil},
+	"gemini":    {config.LauncherAIProvider{Type: config.ProviderGemini}, "gemini-test", "/v1/interactions", "", nil},
+	"bedrock":   {config.LauncherAIProvider{Type: config.ProviderBedrock, Region: "eu-north-1"}, "eu.anthropic.claude-test", "/model/eu.anthropic.claude-test/converse-stream", "messageStop", converseEvents},
+}
+
+// converseEvents are the events of lines, each its kind and its payload.
+func converseEvents(lines string) string {
+	var out strings.Builder
+	for line := range strings.Lines(lines) {
+		kind, payload, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		out.Write(eventstreamtest.Event(kind, payload))
+	}
+	return out.String()
+}
+
+func carriedBy(wire, stream string) string {
+	if carried := wires[wire].carried; carried != nil {
+		return carried(stream)
+	}
+	return stream
 }
 
 // heard follows an answer as an interface does.
@@ -347,6 +374,50 @@ data: [DONE]
 			sent: `{"role":"assistant","content":"Yes","reasoning_content":"Hm"}`,
 		},
 		{
+			name: "a thought in chunks, as Mistral writes it",
+			stream: `data: {"choices":[{"delta":{"role":"assistant","content":""}}]}
+
+data: {"choices":[{"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"H"}]}]}}]}
+
+data: {"choices":[{"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"m"}],"signature":"sig"},{"type":"text","text":"Y"}]}}]}
+
+data: {"choices":[{"delta":{"content":"es"}}]}
+
+data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}
+
+data: [DONE]
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "Hm"}, agentsapi.Text{Text: "Yes"}}, Stop: agentsapi.StopDone},
+			sent: `{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"Hm"}],"signature":"sig"},{"type":"text","text":"Yes"}]}`,
+		},
+		{
+			name: "a thought in details, as OpenRouter writes it",
+			stream: `data: {"choices":[{"delta":{"reasoning":"H","reasoning_details":[{"type":"reasoning.text","text":"H","signature":null,"index":0}]}}]}
+
+data: {"choices":[{"delta":{"reasoning":"m","reasoning_details":[{"type":"reasoning.text","text":"m","index":0},{"type":"reasoning.encrypted","data":"c2Vh","index":1}]}}]}
+
+data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"","signature":"sig","index":0},{"type":"reasoning.summary","summary":"So","index":2}]}}]}
+
+data: {"choices":[{"delta":{"content":"Yes"}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "Hm"}, agentsapi.Text{Text: "Yes"}}, Stop: agentsapi.StopDone},
+			sent: `{"role":"assistant","content":"Yes","reasoning_details":[{"index":0,"signature":null,"text":"Hm","type":"reasoning.text"},{"data":"c2Vh","index":1,"type":"reasoning.encrypted"},{"index":0,"signature":"sig","text":"","type":"reasoning.text"},{"index":2,"summary":"So","type":"reasoning.summary"}]}`,
+		},
+		{
+			name: "a thought that nobody wants back",
+			stream: `data: {"choices":[{"delta":{"reasoning":"Hm"}}]}
+
+data: {"choices":[{"delta":{"content":"Yes"},"finish_reason":"stop"}]}
+
+data: [DONE]
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "Hm"}, agentsapi.Text{Text: "Yes"}}, Stop: agentsapi.StopDone},
+		},
+		{
 			name: "cut off within a call",
 			stream: `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read","arguments":"{\"p"}}]}}]}
 
@@ -355,6 +426,141 @@ data: {"choices":[{"delta":{},"finish_reason":"length"}]}
 data: [DONE]
 `,
 			want: Reply{Parts: agentsapi.Parts{agentsapi.Call{ID: "c1", Tool: "read", Args: `{"p`, Incomplete: true}}, Stop: agentsapi.StopLength},
+		},
+	},
+	"gemini": {
+		{
+			name: "thought, text and two calls",
+			stream: `event: interaction.created
+data: {"interaction":{"id":"","status":"in_progress","object":"interaction"},"event_type":"interaction.created"}
+
+data: {"interaction_id":"","status":"in_progress","event_type":"interaction.status_update"}
+
+data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+data: {"index":0,"delta":{"content":{"text":"Hm","type":"text"},"type":"thought_summary"},"event_type":"step.delta"}
+
+data: {"index":0,"delta":{"signature":"sig","type":"thought_signature"},"event_type":"step.delta"}
+
+data: {"index":0,"event_type":"step.stop"}
+
+data: {"index":1,"step":{"content":[{"text":"Look","type":"text"}],"type":"model_output"},"event_type":"step.start"}
+
+data: {"index":1,"delta":{"text":"ing","type":"text"},"event_type":"step.delta"}
+
+data: {"index":1,"event_type":"step.stop"}
+
+data: {"index":2,"step":{"id":"c1","signature":"own","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+data: {"index":2,"delta":{"arguments":"{\"path\":","type":"arguments_delta"},"event_type":"step.delta"}
+
+data: {"index":2,"delta":{"arguments":"\"a\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+data: {"index":2,"event_type":"step.stop"}
+
+data: {"index":3,"step":{"id":"c2","type":"function_call","name":"list","arguments":{}},"event_type":"step.start"}
+
+data: {"index":3,"event_type":"step.stop"}
+
+data: {"event_type":"a.new.event","delta":{"text":"ignored"}}
+
+data: {"interaction":{"status":"requires_action","usage":{"total_input_tokens":100,"total_cached_tokens":80,"total_output_tokens":14,"total_thought_tokens":6}},"event_type":"interaction.completed"}
+`,
+			want: Reply{
+				Parts: agentsapi.Parts{
+					agentsapi.Reasoning{Text: "Hm"},
+					agentsapi.Text{Text: "Looking"},
+					agentsapi.Call{ID: "c1", Tool: "read", Args: `{"path":"a"}`},
+					agentsapi.Call{ID: "c2", Tool: "list", Args: `{}`},
+				},
+				Stop: agentsapi.StopTools, Usage: agentsapi.Usage{Input: 20, CacheRead: 80, Output: 20, Reasoning: 6},
+			},
+			sent: `[{"signature":"sig","summary":[{"type":"text","text":"Hm"}],"type":"thought"},{"content":[{"type":"text","text":"Looking"}],"type":"model_output"},{"arguments":{"path":"a"},"id":"c1","name":"read","signature":"own","type":"function_call"},{"arguments":{},"id":"c2","name":"list","type":"function_call"}]`,
+		},
+		{
+			name: "a thought that is signed and not told",
+			stream: `data: {"index":0,"step":{"type":"thought","signature":"si"},"event_type":"step.start"}
+
+data: {"index":0,"delta":{"signature":"g","type":"thought_signature"},"event_type":"step.delta"}
+
+data: {"index":1,"step":{"type":"model_output"},"event_type":"step.start"}
+
+data: {"index":1,"delta":{"text":"Yes","type":"text"},"event_type":"step.delta"}
+
+data: {"interaction":{"status":"completed"},"event_type":"interaction.completed"}
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Text{Text: "Yes"}}, Stop: agentsapi.StopDone},
+			sent: `[{"signature":"sig","type":"thought"},{"content":[{"type":"text","text":"Yes"}],"type":"model_output"}]`,
+		},
+		{
+			name: "cut off within a call",
+			stream: `data: {"index":0,"step":{"id":"c1","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+data: {"index":0,"delta":{"arguments":"{\"pa","type":"arguments_delta"},"event_type":"step.delta"}
+
+data: {"interaction":{"status":"incomplete"},"event_type":"interaction.completed"}
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Call{ID: "c1", Tool: "read", Args: `{"pa`, Incomplete: true}}, Stop: agentsapi.StopLength},
+		},
+		{
+			name: "held back",
+			stream: `data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+data: {"index":0,"delta":{"text":"Once","type":"text"},"event_type":"step.delta"}
+
+data: {"error":{"message":"Blocked.","code":"safety"},"event_type":"error"}
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Text{Text: "Once"}}, Stop: agentsapi.StopDeclined},
+		},
+	},
+	"bedrock": {
+		{
+			name: "thought, text and two calls",
+			stream: `messageStart {"role":"assistant"}
+contentBlockDelta {"contentBlockIndex":0,"delta":{"reasoningContent":{"text":"Hm"}}}
+contentBlockDelta {"contentBlockIndex":0,"delta":{"reasoningContent":{"signature":"sig"}}}
+contentBlockStop {"contentBlockIndex":0}
+contentBlockDelta {"contentBlockIndex":1,"delta":{"reasoningContent":{"redactedContent":"c2VhbGVk"}}}
+contentBlockStop {"contentBlockIndex":1}
+contentBlockDelta {"contentBlockIndex":2,"delta":{"text":"Look"},"p":"abcd"}
+contentBlockDelta {"contentBlockIndex":2,"delta":{"text":"ing"}}
+contentBlockStop {"contentBlockIndex":2}
+contentBlockStart {"contentBlockIndex":3,"start":{"toolUse":{"toolUseId":"t1","name":"read"}}}
+contentBlockDelta {"contentBlockIndex":3,"delta":{"toolUse":{"input":"{\"path\":"}}}
+contentBlockDelta {"contentBlockIndex":3,"delta":{"toolUse":{"input":"\"a\"}"}}}
+contentBlockStop {"contentBlockIndex":3}
+contentBlockStart {"contentBlockIndex":4,"start":{"toolUse":{"toolUseId":"t2","name":"list"}}}
+contentBlockStop {"contentBlockIndex":4}
+aNewEvent {"delta":{"text":"ignored"}}
+messageStop {"stopReason":"tool_use"}
+metadata {"usage":{"inputTokens":5,"outputTokens":30,"totalTokens":53,"cacheReadInputTokens":11,"cacheWriteInputTokens":7},"metrics":{"latencyMs":1}}
+`,
+			want: Reply{
+				Parts: agentsapi.Parts{
+					agentsapi.Reasoning{Text: "Hm"},
+					agentsapi.Text{Text: "Looking"},
+					agentsapi.Call{ID: "t1", Tool: "read", Args: `{"path":"a"}`},
+					agentsapi.Call{ID: "t2", Tool: "list", Args: `{}`},
+				},
+				Stop: agentsapi.StopTools, Usage: agentsapi.Usage{Input: 5, CacheWrite: 7, CacheRead: 11, Output: 30},
+			},
+			sent: `[{"reasoningContent":{"reasoningText":{"text":"Hm","signature":"sig"}}},{"reasoningContent":{"redactedContent":"c2VhbGVk"}},{"text":"Looking"},{"toolUse":{"toolUseId":"t1","name":"read","input":{"path":"a"}}},{"toolUse":{"toolUseId":"t2","name":"list","input":{}}}]`,
+		},
+		{
+			name: "cut off within a call, with a thought that nobody signed",
+			stream: `contentBlockDelta {"contentBlockIndex":0,"delta":{"reasoningContent":{"text":"Hm"}}}
+contentBlockStart {"contentBlockIndex":1,"start":{"toolUse":{"toolUseId":"t1","name":"read"}}}
+contentBlockDelta {"contentBlockIndex":1,"delta":{"toolUse":{"input":"{\"pa"}}}
+messageStop {"stopReason":"max_tokens"}
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "Hm"}, agentsapi.Call{ID: "t1", Tool: "read", Args: `{"pa`, Incomplete: true}}, Stop: agentsapi.StopLength},
+			sent: `[{"toolUse":{"toolUseId":"t1","name":"read","input":{}}}]`,
+		},
+		{
+			name: "held back",
+			stream: `messageStop {"stopReason":"guardrail_intervened"}
+`,
+			want: Reply{Stop: agentsapi.StopDeclined},
 		},
 	},
 	"ollama": {
@@ -394,7 +600,7 @@ func TestRecordedStreamsAreRead(t *testing.T) {
 					if r.URL.Path != w.path {
 						t.Errorf("asked %s", r.URL)
 					}
-					return says(200, tc.stream), nil
+					return says(200, carriedBy(name, tc.stream)), nil
 				})
 				var live heard
 				got, err := h.Stream(t.Context(), Request{}, &live)
@@ -431,11 +637,11 @@ func TestAStreamCutOffAnywhereIsAnErrorToRetry(t *testing.T) {
 				last--
 			}
 			for cut := range last {
-				if name == "chat" && strings.Contains(strings.Join(lines[:cut], ""), "finish_reason") {
+				if w.ends != "" && strings.Contains(strings.Join(lines[:cut], ""), w.ends) {
 					break
 				}
 				h := provider(t, w.cfg, w.model, func(*http.Request) (*http.Response, error) {
-					return says(200, strings.Join(lines[:cut], "")), nil
+					return says(200, carriedBy(name, strings.Join(lines[:cut], ""))), nil
 				})
 				_, err := h.Stream(t.Context(), Request{}, Discard{})
 				if _, again := Retryable(err); !errors.Is(err, ErrTruncated) || !again {
@@ -499,15 +705,32 @@ func TestEveryFormatCarriesAConversation(t *testing.T) {
 			`{"role":"assistant","content":"","tool_calls":[{"function":{"name":"read","arguments":{"path":"a"}}},{"function":{"name":"write","arguments":{}}}]},` +
 			`{"role":"tool","content":"a picture","tool_name":"read","images":["UE5H"]},{"role":"tool","content":"bad arguments","tool_name":"write"},{"role":"user","content":"and?"}],` +
 			`"tools":[{"type":"function","function":{"name":"read","description":"Reads.","parameters":{"type":"object"}}}],"think":"high","options":{"num_ctx":9000}}`,
+		"gemini": `{"model":"gemini-test","stream":true,"store":false,"system_instruction":"one\n\ntwo","input":[` +
+			`{"type":"user_input","content":[{"type":"image","mime_type":"image/png","data":"UE5H"},{"type":"text","text":"File n.txt:\n\nnote\n\nlook"}]},` +
+			`{"type":"model_output","content":[{"type":"text","text":"gone"}]},{"kept":true},` +
+			`{"type":"function_call","id":"c1","name":"read","arguments":{"path":"a"}},{"type":"function_call","id":"c2","name":"write","arguments":{}},` +
+			`{"type":"function_result","call_id":"c1","name":"read","result":[{"type":"image","mime_type":"image/png","data":"UE5H"},{"type":"text","text":"a picture"}]},` +
+			`{"type":"function_result","call_id":"c2","name":"write","result":[{"type":"text","text":"bad arguments"}],"is_error":true},` +
+			`{"type":"user_input","content":[{"type":"text","text":"and?"}]}],` +
+			`"tools":[{"type":"function","name":"read","description":"Reads.","parameters":{"type":"object"}}],` +
+			`"generation_config":{"thinking_level":"high","thinking_summaries":"auto"}}`,
+		"bedrock": `{"system":[{"text":"one"},{"text":"two"},{"cachePoint":{"type":"default"}}],"messages":[` +
+			`{"role":"user","content":[{"image":{"format":"png","source":{"bytes":"UE5H"}}},{"text":"File n.txt:\n\nnote\n\nlook"}]},` +
+			`{"role":"assistant","content":[{"text":"gone"},{"kept":true},{"toolUse":{"toolUseId":"c1","name":"read","input":{"path":"a"}}},{"toolUse":{"toolUseId":"c2","name":"write","input":{}}}]},` +
+			`{"role":"user","content":[{"toolResult":{"toolUseId":"c1","content":[{"image":{"format":"png","source":{"bytes":"UE5H"}}},{"text":"a picture"}],"status":"success"}},` +
+			`{"toolResult":{"toolUseId":"c2","content":[{"text":"bad arguments"}],"status":"error"}},{"text":"and?"},{"cachePoint":{"type":"default"}}]}],` +
+			`"toolConfig":{"tools":[{"toolSpec":{"name":"read","description":"Reads.","inputSchema":{"json":{"type":"object"}}}},{"cachePoint":{"type":"default"}}]},` +
+			`"outputConfig":{"effort":"high"},"additionalModelRequestFields":{"thinking":{"type":"adaptive","display":"summarized"}}}`,
 	} {
 		w := wires[name]
 		h := provider(t, w.cfg, w.model, nil)
-		_, err := h.wire.read(strings.NewReader(streams[name][0].stream), &answer{sink: Discard{}})
+		_, err := h.wire.read(strings.NewReader(carriedBy(name, streams[name][0].stream)), &answer{sink: Discard{}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		origin := map[string]string{
 			"anthropic": "anthropic api.anthropic.com", "responses": "openai api.openai.com gpt-9", "chat": "openai-compat 127.0.0.1:1 m", "ollama": "ollama 127.0.0.1:11434 m",
+			"gemini": "gemini generativelanguage.googleapis.com", "bedrock": "bedrock bedrock-runtime.eu-north-1.amazonaws.com eu.anthropic.claude-test",
 		}[name]
 		body, err := h.wire.request(Request{
 			System: []string{"one", "two"}, Messages: conversation(origin), Tools: tools, Effort: agentsapi.EffortHigh, Thinking: ThinkingAdaptive, Session: "s",
@@ -635,8 +858,9 @@ func TestWhatIsKnownOfAModel(t *testing.T) {
 
 func TestAProviderThatCannotBeAskedIsRefused(t *testing.T) {
 	for name, cfg := range map[string]config.LauncherAIProvider{
-		"an unknown kind":     {Type: "gemini"},
+		"an unknown kind":     {Type: "none such"},
 		"no address":          {Type: config.ProviderOpenAICompat},
+		"no region":           {Type: config.ProviderBedrock},
 		"an address in clear": {Type: config.ProviderAnthropic, BaseURL: "http://models.example"},
 	} {
 		if _, err := New(cfg, "m", Options{Key: testKey}); err == nil {
@@ -761,7 +985,7 @@ func FuzzStream(f *testing.F) {
 		if !ok {
 			return
 		}
-		h, err := New(w.cfg, w.model, Options{Key: testKey, Transport: carrier(func(*http.Request) (*http.Response, error) { return says(200, stream), nil })})
+		h, err := New(w.cfg, w.model, Options{Key: testKey, Transport: carrier(func(*http.Request) (*http.Response, error) { return says(200, carriedBy(name, stream)), nil })})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -784,4 +1008,27 @@ func FuzzStream(f *testing.F) {
 func conversationOf(h *HTTP, reply Reply) any {
 	body, _ := h.wire.request(Request{Messages: []Message{{Role: RoleAssistant, Parts: reply.Parts, Sent: reply.Sent}}})
 	return body
+}
+
+func keyOf(key string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return key, nil }
+}
+
+func mustParse(t *testing.T, address string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// blanks is white space without an end.
+type blanks struct{}
+
+func (blanks) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = ' '
+	}
+	return len(p), nil
 }

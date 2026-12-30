@@ -1,6 +1,10 @@
 package modeltest
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/stubbedev/lys/agents/model/internal/eventstream/eventstreamtest"
+)
 
 // Events is a stream of server-sent events with data.
 func Events(data ...string) string {
@@ -26,3 +30,6 @@ func AnthropicText(pieces ...string) string {
 	}
 	return Events(append(data, `{"type":"content_block_stop","index":0}`)...)
 }
+
+// ConverseEvent is an event in an answer of Amazon Bedrock.
+func ConverseEvent(kind, payload string) string { return string(eventstreamtest.Event(kind, payload)) }

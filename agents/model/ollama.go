@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -52,7 +53,27 @@ type ollamaRequest struct {
 
 func (ollama) path() string { return "/api/chat" }
 
-func (ollama) headers(string) map[string]string { return nil }
+func (ollama) authorize(*http.Request, []byte, string) error { return nil }
+
+func (ollama) models(get getter) ([]string, error) {
+	body, err := get("/api/tags")
+	if err != nil {
+		return nil, err
+	}
+	var listed struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(listed.Models))
+	for i, m := range listed.Models {
+		out[i] = m.Name
+	}
+	return out, nil
+}
 
 func imagesOf(files []agentsapi.File) [][]byte {
 	out := make([][]byte, len(files))

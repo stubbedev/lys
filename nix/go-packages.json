@@ -1223,6 +1223,8 @@
     "imports": [
       "agents/agentsapi",
       "agents/model/catalogue",
+      "agents/model/internal/eventstream",
+      "agents/model/internal/sigv4",
       "desktop/config",
       "lib/backoff",
       "lib/endpoint",
@@ -1255,6 +1257,7 @@
       "time"
     ],
     "testImports": [
+      "agents/model/internal/eventstream/eventstreamtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -1306,10 +1309,62 @@
       "testing"
     ]
   },
+  "agents/model/internal/eventstream": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "hash/crc32",
+      "io"
+    ],
+    "testImports": [
+      "agents/model/internal/eventstream/eventstreamtest"
+    ],
+    "testExternal": [
+      "bytes",
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/model/internal/eventstream/eventstreamtest": {
+    "imports": [
+      "agents/model/internal/eventstream"
+    ],
+    "external": [
+      "encoding/binary",
+      "hash/crc32",
+      "maps",
+      "slices"
+    ]
+  },
+  "agents/model/internal/sigv4": {
+    "imports": [
+      "lib/contentline"
+    ],
+    "external": [
+      "cmp",
+      "crypto/hmac",
+      "crypto/sha256",
+      "encoding/hex",
+      "fmt",
+      "net/http",
+      "net/url",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/mediatype"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "agents/model/modeltest": {
     "imports": [
       "agents/agentsapi",
-      "agents/model"
+      "agents/model",
+      "agents/model/internal/eventstream/eventstreamtest"
     ],
     "external": [
       "context",
@@ -22338,7 +22393,6 @@
       "crypto/rand",
       "embed",
       "encoding/binary",
-      "encoding/json",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
@@ -22354,7 +22408,6 @@
       "log",
       "maps",
       "math",
-      "net/http",
       "net/url",
       "os",
       "os/exec",
@@ -22426,6 +22479,7 @@
       "ui/transfer"
     ],
     "testExternal": [
+      "encoding/json",
       "go/ast",
       "go/parser",
       "go/token",
@@ -22435,6 +22489,7 @@
       "golang.org/x/sys/unix",
       "image/color",
       "net",
+      "net/http",
       "net/http/httptest",
       "path",
       "runtime",

@@ -213,6 +213,8 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 		{config.ProviderAnthropic, `{"content":[{"source":{"data":"` + data + `","media_type":"image/png","type":"base64"},"type":"image"},{"text":"look","type":"text"}],"role":"user"}`},
 		{config.ProviderOpenAI, `{"content":[{"text":"look","type":"text"},{"image_url":{"url":"data:image/png;base64,` + data + `"},"type":"image_url"}],"role":"user"}`},
 		{config.ProviderOpenAICompat, `{"content":[{"text":"look","type":"text"},{"image_url":{"url":"data:image/png;base64,` + data + `"},"type":"image_url"}],"role":"user"}`},
+		{config.ProviderGemini, `{"content":[{"data":"` + data + `","mime_type":"image/png","type":"image"},{"text":"look","type":"text"}],"type":"user_input"}`},
+		{config.ProviderBedrock, `{"content":[{"image":{"format":"png","source":{"bytes":"` + data + `"}}},{"text":"look"}],"role":"user"}`},
 		{config.ProviderOllama, `{"content":"look","images":["` + data + `"],"role":"user"}`},
 	} {
 		t.Run(string(c.kind), func(t *testing.T) {
@@ -220,6 +222,7 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				var body struct {
 					Messages []map[string]any `json:"messages"`
+					Input    []map[string]any `json:"input"`
 				}
 				raw, err := io.ReadAll(r.Body)
 				if err == nil {
@@ -228,7 +231,7 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 				if err != nil {
 					t.Error(err)
 				}
-				for _, m := range body.Messages {
+				for _, m := range append(body.Messages, body.Input...) {
 					out, err := json.Marshal(m)
 					if err != nil {
 						t.Error(err)

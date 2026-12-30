@@ -75,6 +75,8 @@ func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 		config.ProviderAnthropic:    modeltest.AnthropicText("Hi") + modeltest.AnthropicEnd("end_turn"),
 		config.ProviderOpenAI:       "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n",
 		config.ProviderOpenAICompat: "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n",
+		config.ProviderGemini:       "data: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"Hi\"}]}}\n\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\"}}\n",
+		config.ProviderBedrock:      modeltest.ConverseEvent("contentBlockDelta", `{"delta":{"text":"Hi"}}`) + modeltest.ConverseEvent("messageStop", `{"stopReason":"end_turn"}`),
 		config.ProviderOllama:       "{\"message\":{\"content\":\"Hi\"},\"done\":true}\n",
 	} {
 		var body []byte
@@ -87,9 +89,13 @@ func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 		})
 		turnShown(chatOf(ai.Ask("hello").(Push).Level))
 		srv.Close()
-		var request struct{ Tools []json.RawMessage }
-		if err := json.Unmarshal(body, &request); err != nil || len(request.Tools) != 2 || len(body) > most {
-			t.Errorf("%s got %d tools in %d bytes, %v; want 2 in at most %d", kind, len(request.Tools), len(body), err, most)
+		var request struct {
+			Tools      []json.RawMessage
+			ToolConfig struct{ Tools []json.RawMessage }
+		}
+		err := json.Unmarshal(body, &request)
+		if tools := len(request.Tools) + len(request.ToolConfig.Tools); err != nil || tools != 2 || len(body) > most {
+			t.Errorf("%s got %d tools in %d bytes, %v; want 2 in at most %d", kind, tools, len(body), err, most)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 // Package model asks language models for answers: one streaming interface
-// over Anthropic's Messages, OpenAI's Responses and Chat Completions, and
-// Ollama. It knows nothing of sessions, tools or approvals, only of what a
+// over Anthropic's Messages, OpenAI's Responses and Chat Completions, Google's
+// Interactions, the Converse of Amazon Bedrock, and Ollama. It knows nothing of sessions, tools or approvals, only of what a
 // request holds and of what comes back.
 package model
 
@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model/catalogue"
@@ -122,14 +123,36 @@ type Reply struct {
 // the config says, else the catalogue.
 func Known(cfg config.LauncherAIProvider, id string) Info {
 	var info Info
+	thinks := false
 	if m, ok := catalogue.Find(cfg.BaseURLOrDefault(), id); ok {
 		info = Info{Window: m.Window, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Blind: !m.Sees, Price: m.Price}
+		thinks = m.Thinks
 	}
-	if info.Price == nil && cfg.Protocol() == config.ProviderOllama {
-		info.Price = &agentsapi.Price{}
+	switch cfg.Protocol() {
+	case config.ProviderOllama:
+		if info.Price == nil {
+			info.Price = &agentsapi.Price{}
+		}
+	case config.ProviderGemini:
+		info.Efforts = among(info.Efforts, geminiEfforts)
+		if thinks {
+			info.Thinking = ThinkingAdaptive
+		}
+	case config.ProviderBedrock:
+		of := familyOf(id)
+		info.Efforts, info.Thinking = among(info.Efforts, of.efforts), of.thinking
 	}
 	listed, _ := cfg.ModelByID(id)
 	return info.configured(listed)
+}
+
+// among are the efforts that the API takes too, all of those when the model's are
+// unknown.
+func among(known, api []agentsapi.Effort) []agentsapi.Effort {
+	if known == nil {
+		return api
+	}
+	return slices.DeleteFunc(slices.Clone(known), func(e agentsapi.Effort) bool { return !slices.Contains(api, e) })
 }
 
 // configured is info with what the config says of the model, which wins.
@@ -153,6 +176,7 @@ func (info Info) configured(listed config.LauncherAIModel) Info {
 // told is info with what the provider told of the model itself.
 func (info Info) told(by Info) Info {
 	info.Window, info.MaxOutput = cmp.Or(by.Window, info.Window), cmp.Or(by.MaxOutput, info.MaxOutput)
+	info.Thinking = cmp.Or(by.Thinking, info.Thinking)
 	if by.Efforts != nil {
 		info.Efforts, info.Thinking, info.Blind = by.Efforts, by.Thinking, by.Blind
 	}

@@ -104,8 +104,12 @@ Firefox, LibreWolf, Zen, Floorp and Waterfox are read from their profiles' `sess
 | --- | --- | --- |
 | `anthropic` | The Messages streaming API | `https://api.anthropic.com` |
 | `openai` | Responses, streaming, at `<base-url>/responses`; Chat Completions at `<base-url>/chat/completions` when `base-url` is not the default | `https://api.openai.com/v1` |
+| `gemini` | The Interactions streaming API, with nothing kept at Google, at `<base-url>/interactions` | `https://generativelanguage.googleapis.com/v1` |
+| `bedrock` | ConverseStream, at `<base-url>/model/<id>/converse-stream`, signed for an access key of AWS | `https://bedrock-runtime.<region>.amazonaws.com` |
 | `openai-compat` | Chat Completions, streaming, at `<base-url>/chat/completions` | none |
 | `ollama` | `<base-url>/api/chat` | `http://127.0.0.1:11434` |
+
+How much a model thinks is asked of OpenRouter, Together, DeepSeek, Z.ai and Alibaba Cloud the way each documents it, known by the host of `base-url`, and as `reasoning_effort` of any other server.
 
 A key is read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`. No config text is expanded but a header value that is `$NAME` alone; when that variable is not set, the request fails and names both.
 
@@ -113,7 +117,7 @@ An older config with `providers` as a list (`name`, `kind`, `url`, `model`) is m
 
 ### Context budget
 
-A chat may take the model's context limit less room for the answer; a picture counts as 1600 tokens. Without a `context-limit`, Anthropic is asked for its model's limit once before a chat's first request, and for any other provider the limit comes from the [catalogue](/agents/how-it-works#what-a-model-costs) that lys carries, or is 8192 tokens.
+A chat may take the model's context limit less room for the answer; a picture counts as 1600 tokens. Without a `context-limit`, Anthropic and Gemini are asked for their model's limit once before a chat's first request, and for any other provider the limit comes from the [catalogue](/agents/how-it-works#what-a-model-costs) that lys carries, or is 8192 tokens.
 
 When a request would be larger, the oldest messages are replaced, for that request, by a short `[Earlier conversation summary]`. The newest message and the two most recent tool calls with their results are kept. The saved chat keeps every message. A session that an external backend resumes is managed by that backend.
 

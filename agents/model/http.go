@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ const (
 	infoTimeout  = 10 * time.Second
 	maxErrorBody = 8 << 10
 	maxInfoBody  = 1 << 20
+	maxListBody  = 16 << 20
 	pingAfter    = 15 * time.Second
 )
 
@@ -46,15 +48,20 @@ type Options struct {
 type wire interface {
 	// path is where requests go, under the provider's base URL.
 	path() string
-	// headers are those the format needs, key being "" for a provider
-	// without one.
-	headers(key string) map[string]string
+	// authorize sets the headers of r that the format needs, key being "" for a
+	// provider without one.
+	authorize(r *http.Request, body []byte, key string) error
 	// request is the body that asks req.
 	request(req Request) (any, error)
 	// read gathers the answer in stream into a, and returns what of it goes
 	// back to the provider, nil for its parts.
 	read(stream io.Reader, a *answer) (*Sent, error)
+	// models are the ids of what the provider offers.
+	models(get getter) ([]string, error)
 }
+
+// getter asks for what is at a path under where a provider lists its models.
+type getter func(path string) ([]byte, error)
 
 // teller is a wire with a request that tells of the model.
 type teller interface {
@@ -66,7 +73,9 @@ type teller interface {
 type HTTP struct {
 	kind config.LauncherProviderType
 	base string
-	wire wire
+	// lists is the base of the addresses where the models are listed.
+	lists string
+	wire  wire
 	// configured are the headers the config adds, read for each request.
 	configured func() (map[string]string, error)
 	known      Info
@@ -95,20 +104,19 @@ func protocols(cfg config.LauncherAIProvider) *http.Protocols {
 
 // New asks model of the provider that cfg describes.
 func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) {
-	kind := cfg.Protocol()
 	if model == "" {
 		return nil, errors.New("no model configured")
 	}
+	return open(cfg, model, o)
+}
+
+// open is the client of a provider, whose model may be "" to ask for no answer.
+func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) {
+	kind := cfg.Protocol()
 	if !slices.Contains(config.LauncherProviderTypes(), kind) {
 		return nil, fmt.Errorf("unknown provider kind %q", cfg.Kind)
 	}
-	address := strings.TrimSpace(cfg.BaseURL)
-	if address == "" {
-		address = strings.TrimSpace(cfg.URL)
-	}
-	if address == "" {
-		address = kind.DefaultBaseURL()
-	}
+	address := cfg.BaseURLOrDefault()
 	if address == "" {
 		return nil, fmt.Errorf("%s needs a base URL", kind)
 	}
@@ -130,6 +138,7 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 		kind: kind, base: strings.TrimRight(base.String(), "/"), configured: cfg.RequestHeaders, known: Known(cfg, model), listed: listed,
 		http: &http.Client{Transport: o.Transport}, silence: o.Silence, key: o.Key,
 	}
+	h.lists = h.base
 	origin := string(kind) + " " + base.Host
 	own := h.base == kind.DefaultBaseURL()
 	switch kind {
@@ -141,8 +150,15 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 		if own {
 			h.wire = responses{model: model, origin: origin + " " + model}
 		} else {
-			h.wire = chat{model: model, origin: origin + " " + model}
+			h.wire = chat{model: model, origin: origin + " " + model, vendor: vendorAt(base.Hostname())}
 		}
+	case config.ProviderGemini:
+		h.wire = gemini{model: model, origin: origin}
+	case config.ProviderBedrock:
+		if h.base == cfg.Region.RuntimeURL() {
+			h.lists = cfg.Region.ControlURL()
+		}
+		h.wire = bedrock{model: model, origin: origin + " " + model, region: cfg.Region, family: familyOf(model), now: time.Now}
 	}
 	return h, nil
 }
@@ -157,7 +173,7 @@ func (h *HTTP) Stream(ctx context.Context, req Request, sink Sink) (Reply, error
 	if err != nil {
 		return Reply{}, err
 	}
-	resp, err := h.do(ctx, http.MethodPost, h.wire.path(), data, req.Session)
+	resp, err := h.do(ctx, http.MethodPost, h.base+h.wire.path(), data, req.Session)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -182,15 +198,10 @@ func (h *HTTP) Info(ctx context.Context) (Info, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, infoTimeout)
 	defer cancel()
-	resp, err := h.do(ctx, http.MethodGet, t.infoPath(), nil, "")
+	body, err := h.get(ctx, h.base+t.infoPath(), maxInfoBody)
 	if refused, ok := errors.AsType[*Error](err); ok && refused.Status == http.StatusNotFound {
 		return h.known, nil
 	}
-	if err != nil {
-		return Info{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxInfoBody))
 	if err != nil {
 		return Info{}, err
 	}
@@ -201,7 +212,87 @@ func (h *HTTP) Info(ctx context.Context) (Info, error) {
 	return h.known.told(told).configured(h.listed), nil
 }
 
-func (h *HTTP) do(ctx context.Context, method, path string, body []byte, session string) (*http.Response, error) {
+// Models are the ids of the models that the provider of cfg lists, each once.
+func Models(ctx context.Context, cfg config.LauncherAIProvider, o Options) ([]string, error) {
+	h, err := open(cfg, "", o)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := h.wire.models(func(path string) ([]byte, error) { return h.get(ctx, h.lists+path, maxListBody) })
+	if err != nil {
+		return nil, fmt.Errorf("list the models of %s: %w", h.kind, err)
+	}
+	var out []string
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (h *HTTP) get(ctx context.Context, address string, most int64) ([]byte, error) {
+	resp, err := h.do(ctx, http.MethodGet, address, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > most {
+		return nil, fmt.Errorf("%s answered more than %d bytes", h.kind, most)
+	}
+	return body, nil
+}
+
+const (
+	openAIModels = "/models"
+	// maxPages bounds a list of models that never ends.
+	maxPages = 50
+)
+
+// dataIDs are the ids in the list at path as OpenAI and Anthropic write it.
+func dataIDs(path string, get getter) ([]string, error) {
+	body, err := get(path)
+	if err != nil {
+		return nil, err
+	}
+	var listed struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(listed.Data))
+	for i, m := range listed.Data {
+		out[i] = m.ID
+	}
+	return out, nil
+}
+
+// eachPage hands read every page of the list at path, which has a query, until
+// one names no next. The name of the next goes with the parameter token.
+func eachPage(path, token string, get getter, read func(body []byte) (next string, err error)) error {
+	at := path
+	for range maxPages {
+		body, err := get(at)
+		if err != nil {
+			return err
+		}
+		next, err := read(body)
+		if err != nil || next == "" {
+			return err
+		}
+		at = path + "&" + token + "=" + url.QueryEscape(next)
+	}
+	return fmt.Errorf("the list has more than %d pages", maxPages)
+}
+
+func (h *HTTP) do(ctx context.Context, method, address string, body []byte, session string) (*http.Response, error) {
 	key, err := h.apiKey(ctx)
 	if err != nil {
 		return nil, err
@@ -210,15 +301,15 @@ func (h *HTTP) do(ctx context.Context, method, path string, body []byte, session
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, h.base+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", mediatype.JSON)
 	}
-	for k, v := range h.wire.headers(key) {
-		req.Header.Set(k, v)
+	if err := h.wire.authorize(req, body, key); err != nil {
+		return nil, err
 	}
 	if session != "" {
 		for _, name := range sessionHeaders {
@@ -263,7 +354,10 @@ func (h *HTTP) apiKey(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-func bearer(key string) map[string]string { return map[string]string{"Authorization": "Bearer " + key} }
+func bearer(r *http.Request, key string) error {
+	r.Header.Set("Authorization", "Bearer "+key)
+	return nil
+}
 
 // spread is a user message taken apart: what the formats place apart.
 type spread struct {
@@ -332,4 +426,17 @@ func newSent(origin string, content any) (*Sent, error) {
 		return nil, fmt.Errorf("keep the answer as it was written: %w", err)
 	}
 	return &Sent{Origin: origin, Content: data}, nil
+}
+
+// elements are those of the array raw, to go among others.
+func elements(raw json.RawMessage) ([]any, error) {
+	var all []json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, fmt.Errorf("read an answer as it was written: %w", err)
+	}
+	out := make([]any, len(all))
+	for i, one := range all {
+		out[i] = one
+	}
+	return out, nil
 }

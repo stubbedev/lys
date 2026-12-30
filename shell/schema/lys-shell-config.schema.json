@@ -1703,6 +1703,33 @@
       },
       "type": "object"
     },
+    "BedrockRegion": {
+      "enum": [
+        "us-east-1",
+        "us-east-2",
+        "us-west-2",
+        "ca-central-1",
+        "sa-east-1",
+        "eu-central-1",
+        "eu-central-2",
+        "eu-north-1",
+        "eu-south-1",
+        "eu-south-2",
+        "eu-west-1",
+        "eu-west-2",
+        "eu-west-3",
+        "ap-northeast-1",
+        "ap-northeast-2",
+        "ap-northeast-3",
+        "ap-south-1",
+        "ap-south-2",
+        "ap-southeast-1",
+        "ap-southeast-2",
+        "us-gov-east-1",
+        "us-gov-west-1"
+      ],
+      "type": "string"
+    },
     "BitwardenConfig": {
       "description": "Bitwarden vault: the bar shows whether it is locked; the dropdown logs\nin, unlocks, searches the vault and copies an item's username,\npassword or one-time code.\n\nThe vault lives in lys-secrets (`dev.stubbe.lys.Vault1`), the one\nprocess holding its keys; the shell shows it and copies from it. The\nidle lock and the sync interval are lys-secrets' settings\n(`--vault-lock-after`, `--vault-sync-interval`). lys-secrets keeps the\nsession's credential in the keyring, so a restart of the shell or of\nlys-secrets leaves the vault locked, and the master password alone\nopens it again. Copied secrets are marked so clipboard managers, the\nshell's own history included, do not keep them.\n\nThe launcher's `vault` mode (`lysctl launcher -show vault`) searches\nthe open vault from anywhere: Enter copies an item's password (or its\nfirst field), Shift+Enter lists its fields to pick one. A locked vault\nasks for the master password in the launcher's masked input, and a\nprotected item asks again before a secret is copied.\n\nThe dropdown's generator (its header's shuffle button) lists the\n`generator-passwords` and `generator-passphrases` presets; picking one\ncopies a new password or passphrase, made in the shell, as a secret.\nPassphrases draw from the EFF large wordlist (CC BY 3.0 US, by the\nElectronic Frontier Foundation).\n\nThe dropdown's Sends (its header's paper plane) lists the vault's\nBitwarden Sends, deletes them, and creates a text Send deleted after\nan hour, a day, a week or 31 days, optionally limited in opens and\nbehind a password; its link, which carries the Send's key, is copied\nas a secret.",
       "properties": {
@@ -4730,7 +4757,7 @@
       "properties": {
         "base-url": {
           "default": "",
-          "description": "Base URL of the endpoint; empty uses the type's default, except\n`openai-compat`, which needs one.",
+          "description": "Base URL of the endpoint; empty uses the type's default, that of the\n`region` for `bedrock`. `openai-compat` has none and needs one.",
           "type": "string"
         },
         "default-model": {
@@ -4772,6 +4799,11 @@
           },
           "type": "array"
         },
+        "region": {
+          "$ref": "#/$defs/BedrockRegion",
+          "default": "",
+          "description": "AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no\nother type has any."
+        },
         "timeout-seconds": {
           "default": 0,
           "description": "How many seconds this provider may send nothing before a request to\nit fails; zero uses the shared timeout.",
@@ -4782,7 +4814,7 @@
         "type": {
           "$ref": "#/$defs/LauncherProviderType",
           "default": "",
-          "description": "Type: `anthropic`, `openai`, an OpenAI-compatible endpoint\n(`openai-compat`) or local Ollama (`ollama`)."
+          "description": "Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock\n(`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local\nOllama (`ollama`)."
         }
       },
       "type": "object"
@@ -5593,6 +5625,16 @@
         {
           "const": "openai",
           "description": "OpenAI's Responses API; its Chat Completions API at a base-url of\nyour own.",
+          "type": "string"
+        },
+        {
+          "const": "gemini",
+          "description": "Google's Gemini Interactions API.",
+          "type": "string"
+        },
+        {
+          "const": "bedrock",
+          "description": "Amazon Bedrock's Converse API.",
           "type": "string"
         },
         {

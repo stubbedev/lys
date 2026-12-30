@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -106,7 +107,24 @@ func refusal(provider string, resp *http.Response, body []byte) *Error {
 	if json.Unmarshal(body, &answer) == nil {
 		e.Said, e.Kind = answer.Error.message, answer.Error.kind
 	}
+	if e.Said == "" && e.Kind == "" {
+		e.Said, e.Kind = bareError(resp.Header, body)
+	}
 	return e
+}
+
+// bareError is an error that is the whole answer, as AWS and Mistral write it.
+// AWS names its kind in a header, before a ":" and what follows it.
+func bareError(h http.Header, body []byte) (message, kind string) {
+	var bare struct {
+		Message string `json:"message"`
+		Type    string `json:"type"`
+	}
+	if json.Unmarshal(body, &bare) != nil {
+		bare.Message, bare.Type = "", ""
+	}
+	named, _, _ := strings.Cut(h.Get("X-Amzn-Errortype"), ":")
+	return bare.Message, cmp.Or(named, bare.Type)
 }
 
 // inStream is the error of an event in a stream; Stream says whose it is.
@@ -144,10 +162,13 @@ func retryableStatus(status int) bool {
 
 // spentKinds are errors that look like too many requests and stay until
 // someone pays.
-var spentKinds = []string{"enforced_spend_limit_reached", "insufficient_quota", "billing_error"}
+var spentKinds = []string{"enforced_spend_limit_reached", "insufficient_quota", "billing_error", "quota_exceeded", "payment_required"}
 
 // passingKinds are what the errors in a stream that pass are named with.
-var passingKinds = []string{"overloaded", "rate_limit", "api_error", "server_error", "timeout", "unavailable", schemaFailed}
+var passingKinds = []string{
+	"overloaded", "rate_limit", "api_error", "server_error", "timeout", "unavailable", schemaFailed,
+	"too_many_requests", "deadline_exceeded", "malformed_", "unexpected_tool_call", "throttling", "serviceUnavailable", "internalServer", "modelStreamError",
+}
 
 // Retryable reports an error after which the same request may succeed, and
 // how long the provider wants to be left alone, 0 for no word of it.
