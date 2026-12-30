@@ -150,9 +150,9 @@ func (b *toolbar) menu(at *widget.Button) []widget.MenuItem {
 	return keymap.Items(locale.T(), b.c, at, slices.Concat(b.away, moreGroups)...)
 }
 
-// part is what the toolbar has beside its title, and the actions that the menu
+// toolbarPart is what the toolbar has beside its title, and the actions that the menu
 // has in its place.
-type part struct {
+type toolbarPart struct {
 	of interface {
 		widget.Widget
 		SetVisible(visible bool)
@@ -161,12 +161,12 @@ type part struct {
 }
 
 // parts are what gives way to the title, the last first.
-func (b *toolbar) parts() []part {
-	turning := part{b.pages, []action{todayAction, previousAction, nextAction}}
+func (b *toolbar) parts() []toolbarPart {
+	turning := toolbarPart{b.pages, []action{todayAction, previousAction, nextAction}}
 	if b.c.views.kind == todosView {
-		turning = part{b.layouts, []action{layoutAction}}
+		turning = toolbarPart{b.layouts, []action{layoutAction}}
 	}
-	return []part{
+	return []toolbarPart{
 		{b.add, []action{newAction}},
 		turning,
 		{b.kind, viewActions()},
