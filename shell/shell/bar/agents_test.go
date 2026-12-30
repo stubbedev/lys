@@ -402,17 +402,7 @@ func TestTheAgentsDropdownLaysOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := pictured(t, appearance)
 			ctx.Agents = followed(t, busyAgents(), true, true)
-			f := buildFrameDropdown(t, ctx, treetest.DrawRaster, render.FractionalDenom, config.DropdownAgents, agentsDropdown)
-			f.openUntil(t, func() {})
-			f.settle(t, 8)
-			doOnLoopOf(ctx, func() {
-				size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
-				f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
-			})
-			f.settle(t, 8)
-			doOnLoopOf(ctx, func() {
-				windowtest.Goldens{}.Keep(t, windowtest.Shown(t, f.d, f.host.Bounds()), "shell-agents-"+name)
-			})
+			drawnDropdown(t, ctx, render.FractionalDenom, config.DropdownAgents, agentsDropdown, asItOpens).kept(t, "shell-agents-"+name)
 		})
 	}
 }

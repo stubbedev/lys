@@ -26,13 +26,19 @@ Before an event starts it shows beside the clock: click it to join its call, or 
 
 Click the clock for the month. Pick a day to see its events and todos: click one to open it in Calendar, its camera to join the call, or its circle to check it off. The field below adds a todo to that day. Write it as in [Calendar](/calendar/#todos), such as `Call Ana friday 9:00 !high #work`, and click a label to change what it understood.
 
+<Shot name="dropdown-clock" alt="The clock's dropdown with the month, and the events and todos of the day" themed />
+
 The `todos` module counts what is overdue or for today, and its dropdown has every open todo, to check off or to add to. **Undo** at the bottom of the screen takes back what you checked off. It hides while there is nothing to do; add it under **Bar**.
+
+<Shot name="dropdown-todos" alt="The todos that are late, for today and for later, each with a circle to check it off" themed />
 
 ## See what your agents do
 
 The `agents` module says how many sessions of your [agents](/agents/) work. It stands out when one waits for you, and is not there until you have used Agents once. Add it under **Bar**.
 
 Its dropdown lists the sessions that wait, those that work and the last others. Click one to open it. A command that asks for permission shows whole, with **Allow Once** and **Deny**. One question shows at a time, and one that has just come takes no answer for a moment, so that a click meant for the one before does not answer it. A change to a file, or a form to fill in, opens in Agents.
+
+<Shot name="dropdown-agents" alt="A session that asks whether it may run a command, one at work and two others" themed />
 
 ## Read notifications you missed
 
@@ -201,6 +207,8 @@ wallpaper:
 A click checks a todo off, joins a call, or opens the entry in Calendar.
 
 One of your notes can lie there too. Search the launcher for `Show a Note on the Wallpaper` and pick one, or press `Ctrl+K` on any note for **Show on Wallpaper** and, later, **Take off Wallpaper**. It shows what the note says now, and a click opens it. If the note is deleted, the widget says so and offers to choose another. Nothing of it shows on the lock screen.
+
+<Shot name="wallpaper-widgets-day" alt="The events of the day, the todos and a packing list on the wallpaper" themed />
 
 ## Paste something you copied earlier
 

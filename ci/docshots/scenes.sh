@@ -55,7 +55,6 @@ scene_dropdowns() {
     done <<END
 bluetooth 1285 960,0 480x320
 network 1323 960,0 480x660
-clock 720 480,0 480x620
 END
     click 1406 32
     shot shell-power-menu 1.5

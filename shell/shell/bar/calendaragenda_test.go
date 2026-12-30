@@ -373,7 +373,13 @@ func TestTheEventBesideTheClockJoinsItsCallOrOpensInCalendar(t *testing.T) {
 // marchStore is an agenda that has read its todos.
 func marchStore(t *testing.T) *agenda.Agenda {
 	t.Helper()
-	_, store := agendaOf(t, &calendarEvents{events: callAndReview(), todos: marchTodos(), ticks: make(chan struct{})})
+	return storeWith(t, callAndReview(), marchTodos())
+}
+
+// storeWith has events and todos, all of them read.
+func storeWith(t *testing.T, events []calendarapi.Occurrence, todos []calendarapi.Task) *agenda.Agenda {
+	t.Helper()
+	_, store := agendaOf(t, &calendarEvents{events: events, todos: todos, ticks: make(chan struct{})})
 	changes, stop := store.Changes()
 	defer stop()
 	for len(store.Todos().Open) == 0 {
@@ -398,6 +404,30 @@ func pictured(t *testing.T, appearance config.Appearance) ModuleContext {
 	return ctx
 }
 
+// drawnDropdown is a dropdown as large as what it has, once it lies still. set
+// changes it first.
+func drawnDropdown(t *testing.T, ctx ModuleContext, scale int, name config.Dropdown, build func(ModuleContext) widget.Widget, set func(view widget.Widget)) *frameDropdown {
+	t.Helper()
+	f := buildFrameDropdown(t, ctx, treetest.DrawRaster, scale, name, build)
+	f.openUntil(t, func() {})
+	doOnLoopOf(ctx, func() { set(f.view) })
+	f.settle(t, 8)
+	doOnLoopOf(ctx, func() {
+		size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
+		f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
+	})
+	f.settle(t, 8)
+	return f
+}
+
+// kept saves what f shows for a person to look at.
+func (f *frameDropdown) kept(t *testing.T, name string) {
+	t.Helper()
+	doOnLoopOf(f.ctx, func() { windowtest.Goldens{}.Keep(t, windowtest.Shown(t, f.d, f.host.Bounds()), name) })
+}
+
+func asItOpens(widget.Widget) {}
+
 func TestTheCalendarDropdownLaysOut(t *testing.T) {
 	for _, c := range []struct {
 		name       string
@@ -413,19 +443,12 @@ func TestTheCalendarDropdownLaysOut(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := pictured(t, c.appearance)
-			f := buildFrameDropdown(t, ctx, treetest.DrawRaster, render.FractionalDenom, config.DropdownCalendar, calendarDropdown)
-			f.openUntil(t, func() {})
-			v := f.view.(*calendarView)
-			doOnLoopOf(ctx, func() {
+			f := drawnDropdown(t, ctx, render.FractionalDenom, config.DropdownCalendar, calendarDropdown, func(view widget.Widget) {
+				v := view.(*calendarView)
 				v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: c.day})
 				v.add.field.SetText(c.add)
 			})
-			f.settle(t, 8)
-			doOnLoopOf(ctx, func() {
-				size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
-				f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
-			})
-			f.settle(t, 8)
+			v := f.view.(*calendarView)
 			doOnLoopOf(ctx, func() {
 				if got := len(v.agenda.Children()); got != c.groups {
 					t.Errorf("the day has %d groups, want %d", got, c.groups)
@@ -436,8 +459,8 @@ func TestTheCalendarDropdownLaysOut(t *testing.T) {
 						t.Errorf("the day lies at %+v in %+v", b, card)
 					}
 				}
-				windowtest.Goldens{}.Keep(t, windowtest.Shown(t, f.d, f.host.Bounds()), "shell-calendar-"+c.name)
 			})
+			f.kept(t, "shell-calendar-"+c.name)
 		})
 	}
 }

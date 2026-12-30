@@ -45,7 +45,7 @@ its dropdown.
 
 <Shot name="dropdown-network" alt="The network dropdown: the connection in use and the networks in range" />
 
-<Shot name="dropdown-clock" alt="The clock's dropdown with the calendar of the month" />
+<Shot name="dropdown-clock" alt="The clock's dropdown with the month, and the events and todos of the day" themed />
 
 <Shot name="dropdown-bluetooth" alt="The Bluetooth dropdown: the devices that are connected and paired" />
 

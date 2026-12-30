@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -150,14 +149,7 @@ func TestTheTodosDropdownLaysOut(t *testing.T) {
 	for name, appearance := range map[string]config.Appearance{"dark": config.AppearanceDark, "light": config.AppearanceLight} {
 		t.Run(name, func(t *testing.T) {
 			ctx := pictured(t, appearance)
-			f := buildFrameDropdown(t, ctx, treetest.DrawRaster, render.FractionalDenom, config.DropdownTodos, todosDropdown)
-			f.openUntil(t, func() {})
-			f.settle(t, 8)
-			doOnLoopOf(ctx, func() {
-				size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
-				f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
-			})
-			f.settle(t, 8)
+			f := drawnDropdown(t, ctx, render.FractionalDenom, config.DropdownTodos, todosDropdown, asItOpens)
 			doOnLoopOf(ctx, func() {
 				v := f.view.(*todosView)
 				card := f.content.(widget.Boundser).Bounds()
@@ -166,8 +158,8 @@ func TestTheTodosDropdownLaysOut(t *testing.T) {
 						t.Errorf("a part lies at %+v in %+v", b, card)
 					}
 				}
-				windowtest.Goldens{}.Keep(t, windowtest.Shown(t, f.d, f.host.Bounds()), "shell-todos-"+name)
 			})
+			f.kept(t, "shell-todos-"+name)
 		})
 	}
 }

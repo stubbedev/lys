@@ -158,27 +158,37 @@ func TestTheWidgetsShowOnTheMonitorsTheyAreFor(t *testing.T) {
 	}
 }
 
-func TestTheWidgetsLayOutOnTheWallpaper(t *testing.T) {
-	const monitorW, monitorH = 1440, 810
-	paper := image.NewRGBA(image.Rect(0, 0, monitorW, monitorH))
+// drawnOnWallpaper has the widgets show in the corner of a monitor of size, and
+// saves that as name. check looks at them first.
+func drawnOnWallpaper(t *testing.T, ctx ModuleContext, size image.Point, scale int, name string, check func(w *dayWidgets)) {
+	t.Helper()
+	paper := image.NewRGBA(image.Rect(0, 0, size.X*scale/render.FractionalDenom, size.Y*scale/render.FractionalDenom))
 	wallpapershell.PaintBuiltin(paper)
+	shown := onLoopOf(ctx, func() *dayWidgets {
+		return widgetsOf(ctx, config.WallpaperAgenda, config.WallpaperTodos, config.WallpaperNote)
+	})
+	doOnLoopOf(ctx, func() {
+		root := widget.NewBox(widget.Column, 0, 24)
+		root.Append(shown, false)
+		wall := widget.NewImage(paper)
+		wall.SetSizeRequest(size.X, size.Y)
+		monitor := widget.NewOverlay().Append(wall).AppendAligned(root, widget.AlignEnd, widget.AlignStart)
+		ctx.Theme.Attach(monitor)
+		d := treetest.NewFrames(treetest.DrawRaster)
+		d.Start(t, monitor, size.X, size.Y, scale, render.Color(0xff000000))
+		d.Settle(t, 8)
+		windowtest.Goldens{}.Keep(t, windowtest.Shown(t, d, monitor.Bounds()), name)
+		check(shown)
+	})
+}
+
+func TestTheWidgetsLayOutOnTheWallpaper(t *testing.T) {
 	for name, appearance := range map[string]config.Appearance{"dark": config.AppearanceDark, "light": config.AppearanceLight} {
 		ctx := pictured(t, appearance)
 		withNote(t, &ctx, "Packing.md", packing)
-		shown := onLoopOf(ctx, func() *dayWidgets {
-			return widgetsOf(ctx, config.WallpaperAgenda, config.WallpaperTodos, config.WallpaperNote)
-		})
-		doOnLoopOf(ctx, func() {
-			root := widget.NewBox(widget.Column, 0, 24)
-			root.Append(shown, false)
-			monitor := widget.NewOverlay().Append(widget.NewImage(paper)).AppendAligned(root, widget.AlignEnd, widget.AlignStart)
-			ctx.Theme.Attach(monitor)
-			d := treetest.NewFrames(treetest.DrawRaster)
-			d.Start(t, monitor, monitorW, monitorH, render.FractionalDenom, render.Color(0xff000000))
-			d.Settle(t, 8)
-			windowtest.Goldens{}.Keep(t, windowtest.Shown(t, d, monitor.Bounds()), "wallpaper-widgets-"+name)
+		drawnOnWallpaper(t, ctx, image.Pt(1440, 900), render.FractionalDenom, "wallpaper-widgets-"+name, func(shown *dayWidgets) {
 			card := shown.Bounds()
-			for _, label := range treetest.All[*widget.Label](root) {
+			for _, label := range treetest.All[*widget.Label](shown) {
 				if b := label.Bounds(); !b.Empty() && (b.X < card.X || b.X+b.W > card.X+card.W) {
 					t.Errorf("%s: %q lies at %+v outside of the widgets", name, label.Text(), b)
 				}
