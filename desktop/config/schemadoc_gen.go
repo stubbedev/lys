@@ -977,6 +977,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherSearchProvider=text-transforms", "Case, JSON and line transforms of the query or the clipboard's newest text."},
 	{"LauncherSearchProvider=timers", "`timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart."},
 	{"LauncherSearchProvider=timestamps", "A Unix time or an ISO date, each shown as the other in UTC and the local zone."},
+	{"LauncherSearchProvider=todos", "Your open todos, found by their words: Enter checks one off, and `todo call the bank tomorrow 9:00` adds one."},
 	{"LauncherSearchProvider=translate", "`tr de hello` translates through the `translate` server, the text sent only on Enter."},
 	{"LauncherSearchProvider=trash", "Empty Trash, asking first, and Open Trash."},
 	{"LauncherSearchProvider=tray", "Tray apps' menu entries, `App › Submenu › Entry`, and each tray item's Activate and Secondary Activate."},

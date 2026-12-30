@@ -537,6 +537,8 @@ const (
 	SearchSelection LauncherSearchProvider = "selection"
 	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.
 	SearchNotes LauncherSearchProvider = "notes"
+	// Your open todos, found by their words: Enter checks one off, and `todo call the bank tomorrow 9:00` adds one.
+	SearchTodos LauncherSearchProvider = "todos"
 	// Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early.
 	SearchFocus LauncherSearchProvider = "focus"
 	// The calculator's answers copied or pasted, to copy again or calculate on.
@@ -777,7 +779,7 @@ var searchProviders = []LauncherSearchProvider{
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchDisplays, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
-	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchAI, SearchAICommands, SearchSelection, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
+	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchAI, SearchAICommands, SearchSelection, SearchTimers, SearchTodos, SearchNotes, SearchFocus, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 

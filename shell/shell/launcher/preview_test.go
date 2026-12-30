@@ -141,7 +141,7 @@ func TestThePaneRebindsItsWidgetsForAnotherRow(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 2, 1))
 	facts := []engine.PreviewFact{{Label: "Row", Value: "1"}}
 	shown := testbuild.AllocsPerRun(50, func() {
-		v.pane.show(facts, engine.PreviewContent{Image: img}, nil)
+		v.pane.show(engine.Preview{Facts: facts}, engine.PreviewContent{Image: img}, nil)
 	})
 	if shown > 0 {
 		t.Errorf("rebinding the same row allocates %.0f times", shown)

@@ -155,7 +155,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, sysinfo.SampleSpan)},
 		outputs:    &launcherOutputs{compositor: ctx.Compositor, wm: ctx.WM}, displayChanges: search.NewDisplayChanges(ui.clock),
-		content: &launcherContent{}, home: ui.home,
+		content: &launcherContent{}, home: ui.home, token: tokensOf(application),
 		layouts:    newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
 		aiRegistry: launcherAIRegistry(sh, ctx.Getenv), aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
 	}
@@ -312,6 +312,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Trash = extras.trash
 		if ctx.Calendar != nil && ctx.Calendar.Available() {
 			d.Calendar, d.Reminders = extras.calendars, extras.calendars
+			d.Todos = launcherTodos(ctx, extras.calendars, extras.token)
 		}
 		d.SwitchUser, d.Machine = extras.switchUser, extras.machine
 		d.WorldZones = func() []*time.Location { return worldClockZones(cfg.WorldClock.Format, extras.now()) }
@@ -379,6 +380,7 @@ type panelExtras struct {
 	timers         *timers.Service
 	// calendars is lys-calendar, asked only where there is a session bus.
 	calendars    calendarapi.Client
+	token        tokenMinter
 	calculations search.CalculatorHistory
 	// notes are nil without a session bus.
 	notes          *launcherNotes

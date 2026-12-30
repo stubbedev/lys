@@ -274,10 +274,13 @@ func TestTheWordsThatWereReadAreKnown(t *testing.T) {
 
 func TestAWordNamesAList(t *testing.T) {
 	now := time.Date(2026, 6, 2, 10, 0, 0, 0, zone(t))
-	r := For("en").Among([]string{"Work", "Home Office", "Café"})
+	list := func(id calendarapi.CalendarID, name string) calendarapi.Calendar {
+		return calendarapi.Calendar{ID: id, Look: calendarapi.Look{Name: name}}
+	}
+	r := For("en").Among([]calendarapi.Calendar{list("w", "Work"), list("h", "Home Office"), list("c", "Café"), list("w2", "work")})
 	for text, want := range map[string]string{
-		"x #work": "Work []", "x #HomeOffice #urgent": "Home Office [urgent]", "x #home-office": "Home Office []",
-		"x #cafe #work": "Café [work]", "x #home": " [home]", "x work": " []", `x "#work"`: " []", "x #": " []",
+		"x #work": "w []", "x #HomeOffice #urgent": "h [urgent]", "x #home-office": "h []",
+		"x #cafe #work": "c [work]", "x #home": " [home]", "x work": " []", `x "#work"`: " []", "x #": " []",
 	} {
 		if e := r.Read(text, now); fmt.Sprintf("%s %v", e.List, e.Categories) != want {
 			t.Errorf("%q names %q and %q, want %q", text, e.List, e.Categories, want)

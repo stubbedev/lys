@@ -201,6 +201,7 @@ launcher:
       - ai-commands
       - selection
       - timers
+      - todos
       - notes
       - focus
       - calculator-history

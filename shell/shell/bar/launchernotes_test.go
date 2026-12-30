@@ -22,7 +22,7 @@ func (o *openedNotes) OpenSmall(_ context.Context, id notesapi.ID, token string)
 
 func TestANoteOpensInASmallWindowByATokenOfThePress(t *testing.T) {
 	var opened openedNotes
-	n := noteWindows{window: &opened, token: func(then func(string)) { then("minted") }}
+	n := noteWindows{window: &opened, token: awaitToken(func(then func(string)) { then("minted") })}
 	if err := n.Show(t.Context(), "kept.md"); err != nil {
 		t.Errorf("showing a note: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestShowingANoteStopsWaitingWhenTheSessionEnds(t *testing.T) {
 	var opened openedNotes
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := (noteWindows{window: &opened, token: func(func(string)) {}}).Show(ctx, "kept.md"); !errors.Is(err, context.Canceled) || len(opened) != 0 {
+	if err := (noteWindows{window: &opened, token: awaitToken(func(func(string)) {})}).Show(ctx, "kept.md"); !errors.Is(err, context.Canceled) || len(opened) != 0 {
 		t.Errorf("a session that ended waiting: %v, opened %q", err, opened)
 	}
 }

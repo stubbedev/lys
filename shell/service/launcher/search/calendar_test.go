@@ -100,7 +100,7 @@ func TestTheCalendarListsTheComingDaysEventsByTitleLocationAndAttendee(t *testin
 	if want := when + " · Work · Room 4"; row.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", row.Subtitle, want)
 	}
-	if row.Preview.Text != "Agenda\nJoin: https://meet.google.com/abc-defg-hij." || len(row.Preview.Facts) != 5 {
+	if row.Preview.Note != "Agenda\nJoin: https://meet.google.com/abc-defg-hij." || len(row.Preview.Facts) != 5 {
 		t.Errorf("preview %+v", row.Preview)
 	}
 	for _, q := range []string{"main st", "ann lee", "bob@example"} {

@@ -335,6 +335,7 @@ enum-launcher-search-provider-dictionary = Dictionnaire
 enum-launcher-search-provider-translate = Traduction
 enum-launcher-search-provider-selection = Actions sur la sélection
 enum-launcher-search-provider-timers = Minuteurs et rappels
+enum-launcher-search-provider-todos = Tâches
 enum-launcher-search-provider-notes = Notes
 enum-launcher-search-provider-calculator-history = Historique de la calculatrice
 enum-launcher-search-provider-media = Commandes multimédia

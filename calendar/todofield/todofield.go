@@ -90,18 +90,12 @@ func New(cfg Config, name string, add func(), leave func() bool) *Field {
 
 // Read is what is written, and what was chosen where it does not say otherwise.
 func (f *Field) Read() Reading {
-	var names []string
-	ids := map[string]calendarapi.CalendarID{}
+	var lists []calendarapi.Calendar
 	if !f.Unlisted {
-		for _, k := range f.cfg.Lists() {
-			if _, twice := ids[k.Look.Name]; !twice {
-				names = append(names, k.Look.Name)
-				ids[k.Look.Name] = k.ID
-			}
-		}
+		lists = f.cfg.Lists()
 	}
-	entry := f.cfg.Reader.Among(names).Literally(f.literal...).Read(f.Text(), f.cfg.Words.Now().In(f.cfg.Words.Zone))
-	r := Reading{Todo: entry.Todo(), List: ids[entry.List], said: map[quickadd.Meaning][]quickadd.Said{}}
+	entry := f.cfg.Reader.Among(lists).Literally(f.literal...).Read(f.Text(), f.cfg.Words.Now().In(f.cfg.Words.Zone))
+	r := Reading{Todo: entry.Todo(), List: entry.List, said: map[quickadd.Meaning][]quickadd.Said{}}
 	for _, s := range entry.Said {
 		r.said[s.Meaning] = append(r.said[s.Meaning], s)
 	}

@@ -1,6 +1,9 @@
 package launcherview
 
-import "github.com/stubbedev/lys/ui/widget"
+import (
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+)
 
 // AsyncIcon is a fixed-size slot for an icon that may not be decoded yet.
 // The slot is its size from the start, so an icon landing moves nothing,
@@ -11,6 +14,7 @@ type AsyncIcon struct {
 	size int
 	// name is what the slot should show, shown what it does.
 	name, shown string
+	tint        render.Color
 }
 
 // NewAsyncIcon is an empty slot size pixels square, of class.
@@ -39,11 +43,20 @@ func (a *AsyncIcon) Show(name string) {
 	a.shown = name
 	if a.icon == nil {
 		a.icon = widget.NewThemeIconFallback(name, a.size)
+		a.icon.SetTint(a.tint)
 		a.Slot.Append(a.icon, false)
 		return
 	}
 	a.icon.SetThemeName(name)
 	a.icon.SetVisible(true)
+}
+
+// SetTint is the color a symbolic icon has in the slot, 0 for that of the text.
+func (a *AsyncIcon) SetTint(tint render.Color) {
+	a.tint = tint
+	if a.icon != nil {
+		a.icon.SetTint(tint)
+	}
 }
 
 // Blank shows nothing in the slot, keeping its size.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
@@ -124,7 +125,7 @@ func (v *panelViews) bind(p *panel, spawn, invoke func(func())) {
 	v.ql.close()
 	v.people.close()
 	v.pane.box.SetVisible(false)
-	v.pane.show(nil, engine.PreviewContent{}, nil)
+	v.pane.show(engine.Preview{}, engine.PreviewContent{}, nil)
 	v.motion.reset(v.baseW, v.fieldH())
 }
 
@@ -298,16 +299,15 @@ func (v *panelViews) setFooter(p *panel) {
 // to show it shows what the row says of itself, so the pane is never
 // blank while a row is selected.
 func (v *panelViews) showPreview(c engine.PreviewContent, err error, entry *search.Entry) {
-	var facts []engine.PreviewFact
-	var level *engine.PreviewLevel
+	var says engine.Preview
 	if entry != nil {
-		facts, level = entry.Preview.Facts, entry.Preview.Level
+		says = entry.Preview
 	}
-	shown := v.pane.show(facts, c, err)
-	if v.pane.showLevel(level) || shown || entry == nil {
+	shown := v.pane.show(says, c, err)
+	if v.pane.showLevel(says.Level) || shown || entry == nil {
 		return
 	}
-	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon, v.types), glyph: entry.Glyph, title: entry.Title, subtitle: entry.Subtitle})
+	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon, v.types), tint: entry.Tint, glyph: entry.Glyph, title: entry.Title, subtitle: i18n.Detail(entry.Alert, entry.Subtitle)})
 }
 
 // searchList is the virtualized result list: a fixed height per row kind,
@@ -632,6 +632,7 @@ type searchRow struct {
 	// positions and markup are the highlight's memory.
 	positions []int
 	markup    []byte
+	alert     *widget.Label
 	subtitle  *widget.Label
 	hint      *widget.Label
 	header    *widget.Label
@@ -655,6 +656,9 @@ func newSearchRow(l *searchList) *searchRow {
 	r.title.SetVariants(l.variants)
 	r.title.SetEllipsize(widget.EllipsizeEnd)
 	r.AppendAligned(r.title, false, widget.AlignCenter)
+	r.alert = widget.NewLabel(widget.TextFace{Font: l.font, Px: launcherview.SmallPx()}, "", 0)
+	r.alert.AddClass(css.Error)
+	r.AppendAligned(r.alert, false, widget.AlignCenter)
 	r.subtitle = widget.NewLabel(widget.TextFace{Font: l.font, Px: launcherview.SmallPx()}, "", 0)
 	r.subtitle.AddClass("launcher-search-row-subtitle", css.DimLabel)
 	r.subtitle.SetEllipsize(widget.EllipsizeEnd)
@@ -704,6 +708,7 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	r.icon.Slot.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph == "")
 	r.glyph.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph != "")
 	r.title.SetVisible(!isHeader)
+	r.alert.SetVisible(!isHeader && row.Entry.Alert != "")
 	r.subtitle.SetVisible(!isHeader)
 	r.hint.SetVisible(!isHeader)
 	if isHeader {
@@ -716,6 +721,7 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	if string(r.markup) != r.title.Markup() {
 		r.title.SetMarkup(string(r.markup))
 	}
+	r.alert.SetText(e.Alert)
 	r.subtitle.SetText(e.Subtitle)
 	hint := e.Hint
 	if hint == "" {
@@ -732,6 +738,7 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 		r.glyph.SetText(e.Glyph)
 		return
 	}
+	r.icon.SetTint(e.Tint)
 	r.l.bindAsync(r.icon, iconSource(e.Icon, r.l.types))
 }
 

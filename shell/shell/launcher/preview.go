@@ -31,7 +31,10 @@ const (
 	heroIconSize = 72
 	// previewPad is the pane's padding, and previewTextH the height a
 	// file's text shows in, in logical pixels at scale 1.
-	previewPad   = 12
+	previewPad = 12
+	factDotPx  = 8
+	// noteLines is how much of a note shows.
+	noteLines    = 6
 	previewTextH = 260
 )
 
@@ -48,6 +51,8 @@ const previewSettle = 40 * time.Millisecond
 // is built once; showing another row rebinds its widgets.
 type previewPane struct {
 	box     *paneBox
+	title   *widget.Label
+	note    *widget.Label
 	file    *preview.View
 	image   *widget.Image
 	code    *widgets.CodeView
@@ -66,6 +71,8 @@ type previewPane struct {
 	sources atomic.Pointer[preview.Sources]
 	// shown is the picture the image widget holds.
 	shown image.Image
+	// dotPx is the size of a fact's color.
+	dotPx int
 	// width is the pane's width in pixels at the session's scale.
 	width int
 }
@@ -89,7 +96,10 @@ func (b *paneBox) Measure(axis widget.Axis, forSize int) widget.Sizes {
 type factRow struct {
 	box   *widget.Box
 	label *widget.Label
-	value *widget.Label
+	// color is filled with that of what value names.
+	color  *widget.Box
+	filled render.Color
+	value  *widget.Label
 }
 
 // newPreviewPane is the preview beside the list, in d's font and typing
@@ -98,7 +108,7 @@ type factRow struct {
 func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	font, invoke := d.Font, d.Invoke
 	p := &previewPane{
-		box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth),
+		box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth), dotPx: px(factDotPx),
 		loop: widgets.Loop{Invoke: invoke, Clock: paneClock{now: d.Now, after: d.After}},
 	}
 	p.box.AddClass("launcher-preview")
@@ -123,6 +133,14 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.facts = widget.NewBox(widget.Column, px(4), 0)
 	p.facts.AddClass("launcher-preview-facts")
 	p.summary = newRowSummary(font, px)
+	p.title = newPaneTitle(font)
+	p.box.Append(p.title, false)
+	p.note = widget.NewLabel(widget.TextFace{Font: font, Px: launcherview.SmallPx()}, "", 0)
+	p.note.SetWrap(true)
+	p.note.SetEllipsize(widget.EllipsizeEnd)
+	p.note.SetMaxLines(noteLines)
+	p.note.SetMargin(render.Insets{Top: px(4), Bottom: px(8)})
+	p.box.Append(p.note, false)
 	p.box.Append(p.file.Root(), false)
 	p.box.Append(p.image, true)
 	p.box.Append(p.code, true)
@@ -131,7 +149,7 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.box.Append(p.lines.box, false)
 	p.box.Append(p.facts, false)
 	p.box.Append(p.summary.box, false)
-	p.show(nil, engine.PreviewContent{}, nil)
+	p.show(engine.Preview{}, engine.PreviewContent{}, nil)
 	p.box.SetVisible(false)
 	return p
 }
@@ -142,6 +160,7 @@ func (p *previewPane) showFile(path string, sources preview.Sources) {
 	p.sources.Store(&sources)
 	p.closeChat()
 	p.showLevel(nil)
+	p.showHead("", "")
 	p.image.SetVisible(false)
 	p.code.SetVisible(false)
 	p.lines.show(nil)
@@ -154,7 +173,7 @@ func (p *previewPane) showFile(path string, sources preview.Sources) {
 // showChat shows the conversation chat makes, with facts under it, its
 // pictures loaded through sources.
 func (p *previewPane) showChat(ctx context.Context, facts []engine.PreviewFact, chat func() conversation.Conversation, sources preview.Sources) {
-	p.show(facts, engine.PreviewContent{}, nil)
+	p.show(engine.Preview{Facts: facts}, engine.PreviewContent{}, nil)
 	p.chat.View.Scroll().SetVisible(true)
 	p.chat.follow(ctx, sources, chat, func(func()) func() { return func() {} })
 }
@@ -165,10 +184,10 @@ func (p *previewPane) closeChat() {
 	p.chat.View.Scroll().SetVisible(false)
 }
 
-// show binds a row's facts and loaded content: an image, text, or the
+// show binds what says says of a row, its title, note and facts, and its loaded content: an image, text, or the
 // lines of a document that matched; err shows the facts alone. It reports whether the pane shows anything, so the caller can
 // fall back to the row's summary.
-func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, err error) bool {
+func (p *previewPane) show(says engine.Preview, c engine.PreviewContent, err error) bool {
 	if p.file.Root().Visible() {
 		p.file.Close()
 		p.file.Root().SetVisible(false)
@@ -180,6 +199,7 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 	if err == nil {
 		img, text, lines = c.Image, c.Text, c.Lines
 	}
+	p.showHead(says.Title, says.Note)
 	p.image.SetVisible(img != nil)
 	if img != nil && img != p.shown {
 		p.shown = img
@@ -190,10 +210,10 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 		p.code.SetText(text, "")
 	}
 	shown := p.lines.show(lines)
-	p.showFacts(facts)
+	p.showFacts(says.Facts)
 	p.showLevel(nil)
 	p.summary.box.SetVisible(false)
-	return img != nil || text != "" || shown || len(facts) > 0
+	return img != nil || text != "" || shown || says.Note != "" || len(says.Facts) > 0
 }
 
 // showLevel shows level as a slider under the facts, or hides the slider
@@ -242,6 +262,13 @@ func (c paneClock) AfterFunc(d time.Duration, fn func()) func() bool {
 	}
 }
 
+func (p *previewPane) showHead(title, note string) {
+	p.title.SetText(title)
+	p.title.SetVisible(title != "")
+	p.note.SetText(note)
+	p.note.SetVisible(note != "")
+}
+
 // showFacts binds facts to the pooled rows, growing the pool only past
 // the most facts any row had.
 func (p *previewPane) showFacts(facts []engine.PreviewFact) {
@@ -252,16 +279,27 @@ func (p *previewPane) showFacts(facts []engine.PreviewFact) {
 		r.value = widget.NewLabel(widget.TextFace{Font: p.font, Px: launcherview.SmallPx()}, "", 0)
 		r.value.AddClass("launcher-preview-fact-value")
 		r.value.SetWrap(true)
+		r.color = widget.NewBox(widget.Row, 0, 0)
+		r.color.AddClass("launcher-preview-fact-color")
+		r.color.SetSizeRequest(p.dotPx, p.dotPx)
 		r.box.AppendAligned(r.label, false, widget.AlignStart)
+		r.box.AppendAligned(r.color, false, widget.AlignCenter)
 		r.box.Append(r.value, true)
 		p.facts.Append(r.box, false)
 		p.rows = append(p.rows, r)
 	}
-	for i, r := range p.rows {
+	for i := range p.rows {
+		r := &p.rows[i]
 		r.box.SetVisible(i < len(facts))
 		if i < len(facts) {
 			r.label.SetText(facts[i].Label)
 			r.value.SetText(facts[i].Value)
+			r.value.SetClass(css.Error, facts[i].Alert)
+			r.color.SetVisible(facts[i].Color != 0)
+			if c := facts[i].Color; c != 0 && c != r.filled {
+				r.filled = c
+				r.color.SetInlineStyle("background-color: " + widgets.HexColor(c) + ";")
+			}
 		}
 	}
 	p.facts.SetVisible(len(facts) > 0)
@@ -269,7 +307,7 @@ func (p *previewPane) showFacts(facts []engine.PreviewFact) {
 
 // showSummary shows what a row says of itself, in place of content.
 func (p *previewPane) showSummary(bind func(*launcherview.AsyncIcon, string), says rowSays) {
-	p.show(nil, engine.PreviewContent{}, nil)
+	p.show(engine.Preview{}, engine.PreviewContent{}, nil)
 	p.summary.box.SetVisible(true)
 	p.summary.show(bind, says)
 }
@@ -277,6 +315,7 @@ func (p *previewPane) showSummary(bind func(*launcherview.AsyncIcon, string), sa
 // rowSays is what a row says of itself: the icon or the glyph it is
 // pictured by, its title and its subtitle.
 type rowSays struct {
+	tint                         render.Color
 	icon, glyph, title, subtitle string
 }
 
@@ -290,6 +329,14 @@ type rowSummary struct {
 	subtitle *widget.Label
 }
 
+// newPaneTitle is the name of what the pane shows.
+func newPaneTitle(font render.Font) *widget.Label {
+	l := widget.NewLabel(widget.TextFace{Font: font, Px: math.Round(launcherview.FontPx() * 1.15)}, "", 0)
+	l.AddClass("launcher-preview-title")
+	l.SetWrap(true)
+	return l
+}
+
 func newRowSummary(font render.Font, px func(int) int) *rowSummary {
 	s := &rowSummary{box: widget.NewBox(widget.Column, px(8), 0)}
 	s.box.AddClass("launcher-preview-summary")
@@ -298,9 +345,7 @@ func newRowSummary(font render.Font, px func(int) int) *rowSummary {
 	s.box.AppendAligned(s.icon.Slot, false, widget.AlignCenter)
 	s.glyph = widget.NewLabel(widget.TextFace{Font: font, Px: float64(px(heroIconSize)) * launcherview.GlyphFontFactor}, "", 0)
 	s.box.AppendAligned(s.glyph, false, widget.AlignCenter)
-	s.title = widget.NewLabel(widget.TextFace{Font: font, Px: math.Round(launcherview.FontPx() * 1.15)}, "", 0)
-	s.title.AddClass("launcher-preview-title")
-	s.title.SetWrap(true)
+	s.title = newPaneTitle(font)
 	s.title.SetAlignment(render.AlignCenter)
 	s.box.Append(s.title, false)
 	s.subtitle = widget.NewLabel(widget.TextFace{Font: font, Px: launcherview.SmallPx()}, "", 0)
@@ -316,6 +361,7 @@ func (s *rowSummary) show(bind func(*launcherview.AsyncIcon, string), says rowSa
 	s.glyph.SetText(says.glyph)
 	s.icon.Slot.SetVisible(says.glyph == "")
 	if says.glyph == "" {
+		s.icon.SetTint(says.tint)
 		bind(s.icon, says.icon)
 	}
 	s.title.SetText(says.title)

@@ -112,7 +112,7 @@ func TestTheTodosAreReadAsTheyAreAskedForAndAgainAfterAChange(t *testing.T) {
 		if got := read(); !slices.Equal(got, []string{"milk"}) || r.s.askedTodos != 1 {
 			t.Errorf("%q after %d questions", got, r.s.askedTodos)
 		}
-		if got := r.Todos(); got.Color("work") != "#3584e4" || got.Color("events") != "" || len(got.Lists) != 1 {
+		if got := r.Todos(); got.Color("work") != 0xff3584e4 || got.Color("events") != 0 || len(got.Lists) != 1 {
 			t.Errorf("the lists are %+v", got.Lists)
 		}
 		r.s.todos = nil

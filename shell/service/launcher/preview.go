@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
 
@@ -20,6 +21,10 @@ var ErrNoPreview = errors.New("launcher: nothing to preview")
 // Preview is what a row shows in the side pane. The zero Preview is
 // none.
 type Preview struct {
+	// Title heads the pane, "" for what its row already names well enough.
+	Title string
+	// Note is what a person wrote of it: its first lines show under Title.
+	Note string
 	// Path is a file, which the pane shows through package preview as
 	// Quick Look does; LoadPreview loads the rest.
 	Path string
@@ -98,11 +103,17 @@ type PreviewPerson struct {
 }
 
 // PreviewFact is one labelled line of a preview.
-type PreviewFact struct{ Label, Value string }
+type PreviewFact struct {
+	Label, Value string
+	// Color is that of the thing Value names, 0 for none.
+	Color render.Color
+	// Alert has Value in the color of an error.
+	Alert bool
+}
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil || p.Stream != nil || p.Chat != nil
+	return p.Note != "" || p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil || p.Stream != nil || p.Chat != nil
 }
 
 // PreviewContent is a loaded preview: an image, text, or the lines of

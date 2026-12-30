@@ -644,7 +644,7 @@ func (s *Surface) schedulePreview() {
 	ctx := a.preview.start(a.ctx)
 	if !ok {
 		a.previewing = nil
-		a.views.pane.show(nil, engine.PreviewContent{}, nil)
+		a.views.pane.show(engine.Preview{}, engine.PreviewContent{}, nil)
 		s.closeQuickLook()
 		return
 	}
@@ -684,11 +684,11 @@ func (s *Surface) onPreview(p enginePreview) {
 		s.showQuickLook(p)
 	}
 	if !p.ok {
-		a.views.pane.show(nil, engine.PreviewContent{}, nil)
+		a.views.pane.show(engine.Preview{}, engine.PreviewContent{}, nil)
 		return
 	}
 	a.preview.fetch(req.ctx, a.views.pane, p.preview, func(c engine.PreviewContent, err error) {
-		a.views.pane.show(p.preview.Facts, c, err)
+		a.views.pane.show(p.preview, c, err)
 		s.resize()
 	})
 }

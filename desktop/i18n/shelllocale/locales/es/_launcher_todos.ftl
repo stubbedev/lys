@@ -1,0 +1,16 @@
+launcher-section-todos = Tareas
+launcher-todo-add = Añadir una tarea
+launcher-todo-keywords = tarea todo pendiente hacer
+launcher-todo-placeholder = Llamar al banco mañana 9:00
+launcher-todo-not-added = No se añadió la tarea
+launcher-todo-not-checked = «{ $todo }» no se marcó como hecha
+launcher-todo-not-deleted = «{ $todo }» no se eliminó
+launcher-todo-fact-repeats = Se repite
+launcher-todo-fact-list = Lista
+launcher-todo-fact-priority = Prioridad
+launcher-todo-fact-tags = Etiquetas
+launcher-todo-fact-parts = Partes
+launcher-todo-parts = { $done } de { $all } hechas
+launcher-action-check-off-todo = Marcar como hecha
+launcher-action-show-in-calendar = Mostrar en Calendario
+launcher-action-delete-todo = Eliminar tarea

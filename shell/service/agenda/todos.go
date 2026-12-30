@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // Todos are the todos that are open, in the order of their lists.
@@ -15,14 +16,39 @@ type Todos struct {
 	Lists []calendarapi.Calendar
 }
 
-// Color is the color of a list, "" for one that is gone.
-func (t Todos) Color(list calendarapi.CalendarID) string {
+// Color is the color of a list, 0 for one that is gone or has none.
+func (t Todos) Color(list calendarapi.CalendarID) render.Color { return ColorOf(t.look(list)) }
+
+// ColorOf is the color of look, 0 for one without.
+func ColorOf(look calendarapi.Look) render.Color {
+	c, ok := render.ParseHex(look.Color)
+	if !ok {
+		return 0
+	}
+	return c
+}
+
+// Name is what a list is called, "" for one that is gone.
+func (t Todos) Name(list calendarapi.CalendarID) string { return t.look(list).Name }
+
+func (t Todos) look(list calendarapi.CalendarID) calendarapi.Look {
 	for _, l := range t.Lists {
 		if l.ID == list {
-			return l.Look.Color
+			return l.Look
 		}
 	}
-	return ""
+	return calendarapi.Look{}
+}
+
+// Writable are the lists that a todo can be added to.
+func (t Todos) Writable() []calendarapi.Calendar {
+	var out []calendarapi.Calendar
+	for _, l := range t.Lists {
+		if !l.ReadOnly {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // Late reports whether t was planned for a day before the one of now.
@@ -60,6 +86,10 @@ type Plan struct {
 
 // Due is how many are to be done by the end of today.
 func (p Plan) Due() int { return len(p.Late) + len(p.Today) }
+
+// All are the todos of every day: the late ones, those of today, those to come
+// and those for no day.
+func (p Plan) All() []calendarapi.Task { return slices.Concat(p.Late, p.Today, p.Coming, p.Anytime) }
 
 // PlanOf is tasks by when they are for, at now.
 func PlanOf(tasks []calendarapi.Task, now time.Time) Plan {

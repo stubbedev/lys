@@ -1,0 +1,16 @@
+launcher-section-todos = Todos
+launcher-todo-add = Add Todo
+launcher-todo-keywords = todo to-do task reminder
+launcher-todo-placeholder = Call the bank tomorrow 9:00
+launcher-todo-not-added = The todo was not added
+launcher-todo-not-checked = “{ $todo }” was not checked off
+launcher-todo-not-deleted = “{ $todo }” was not deleted
+launcher-todo-fact-repeats = Repeats
+launcher-todo-fact-list = List
+launcher-todo-fact-priority = Priority
+launcher-todo-fact-tags = Tags
+launcher-todo-fact-parts = Parts
+launcher-todo-parts = { $done } of { $all } done
+launcher-action-check-off-todo = Check Off
+launcher-action-show-in-calendar = Show in Calendar
+launcher-action-delete-todo = Delete Todo

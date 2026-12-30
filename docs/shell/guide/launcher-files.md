@@ -167,6 +167,18 @@ The people are those of Lys Contacts and those [Mail](/mail/) was with; a group 
 - An address book on a CardDAV server comes with its account: add the server on the **Accounts** page of Settings.
 :::
 
+## Todos
+
+Type `todo call the bank tomorrow 9:00` to add a todo. What it understood shows under the row, in the words of [Calendar's own field](/calendar/#todos): a day, a time, how it repeats, `!!!` to `!` for how urgent it is, and `#work` for a list or a tag. **Add Todo** asks for the words by themselves.
+
+Words of an open todo, its place or its tags find it:
+
+| Action | Does |
+| --- | --- |
+| **Check Off** | Marks it as done |
+| **Show in Calendar** | Shows it in its list |
+| **Delete Todo** (`Ctrl+Backspace`) | Deletes it. One that was assigned to you elsewhere is deleted in Calendar |
+
 ## Calendar
 
 Type words of an event, a place or a person to find it in the coming week, or **Agenda** to see the whole week. A call about to start is suggested before you type.

@@ -518,7 +518,7 @@ func TestAStoredChatShowsInThePreviewPane(t *testing.T) {
 	if pane.chat.View.Scroll().Bounds().Empty() {
 		t.Error("the pane shows no chat")
 	}
-	pane.show(nil, engine.PreviewContent{Text: "text"}, nil)
+	pane.show(engine.Preview{}, engine.PreviewContent{Text: "text"}, nil)
 	if pane.chat.View.Scroll().Visible() || pane.chat.Follows() {
 		t.Error("the chat stays beside the next row's text")
 	}

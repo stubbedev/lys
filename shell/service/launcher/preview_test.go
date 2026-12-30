@@ -68,7 +68,7 @@ func TestPreviewOfTextBytesThatAreNotTextIsNothing(t *testing.T) {
 }
 
 func TestFactsAloneHaveNothingToLoad(t *testing.T) {
-	if _, err := LoadPreview(ctx, Preview{Facts: []PreviewFact{{"a", "b"}}}); !errors.Is(err, ErrNoPreview) {
+	if _, err := LoadPreview(ctx, Preview{Facts: []PreviewFact{{Label: "a", Value: "b"}}}); !errors.Is(err, ErrNoPreview) {
 		t.Errorf("facts: %v", err)
 	}
 	if _, err := LoadPreview(ctx, Preview{}); !errors.Is(err, ErrNoPreview) {

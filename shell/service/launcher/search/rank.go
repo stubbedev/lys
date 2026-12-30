@@ -167,7 +167,7 @@ func (r ranked) entry() *Entry {
 	return &r.corpus.entries[r.index]
 }
 
-// better orders candidates: score, then the shorter title (a closer
+// better orders candidates: score, then their own order, then the shorter title (a closer
 // match of the same letters), then the title, then the id, so equal
 // scores order the same on every run.
 func better(a, b ranked) int {
@@ -175,6 +175,9 @@ func better(a, b ranked) int {
 		return cmp.Compare(b.score, a.score)
 	}
 	ea, eb := a.entry(), b.entry()
+	if c := cmp.Compare(ea.Order, eb.Order); c != 0 {
+		return c
+	}
 	if c := cmp.Compare(len(ea.Title), len(eb.Title)); c != 0 {
 		return c
 	}

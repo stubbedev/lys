@@ -44,6 +44,7 @@ The order counts: `Ctrl+1` … `Ctrl+9` and `/` go by it.
 | `notes` | `note …`, or words in a note | [Notes](/shell/guide/launcher-files#notes) |
 | `contacts` | A name, address or number | [People](/shell/guide/launcher-files#contacts) |
 | `mail` | Three letters, `Unread Mail`, `Compose Mail`, or an address | [Mail](/shell/guide/launcher-files#mail) |
+| `todos` | `todo …`, or words of a todo | [Your todos](/shell/guide/launcher-files#todos) |
 | `calendar` | Words of an event, or `Agenda` | [The coming week](/shell/guide/launcher-files#calendar) |
 
 ## The clipboard and the web

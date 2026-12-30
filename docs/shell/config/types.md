@@ -1113,6 +1113,7 @@ A source of rows in the search panel.
 | `"ai-commands"` | Saved AI commands, run on the selection or the clipboard and optionally given an argument. |
 | `"selection"` | What `lysctl launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
+| `"todos"` | Your open todos, found by their words: Enter checks one off, and `todo call the bank tomorrow 9:00` adds one. |
 | `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place. |
 | `"focus"` | Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early. |
 | `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |

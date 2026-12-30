@@ -4789,6 +4789,7 @@
               "ai-commands",
               "selection",
               "timers",
+              "todos",
               "notes",
               "focus",
               "calculator-history",
@@ -5481,6 +5482,7 @@
             "ai-commands",
             "selection",
             "timers",
+            "todos",
             "notes",
             "focus",
             "calculator-history",
@@ -5852,6 +5854,11 @@
         {
           "const": "timers",
           "description": "`timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart.",
+          "type": "string"
+        },
+        {
+          "const": "todos",
+          "description": "Your open todos, found by their words: Enter checks one off, and `todo call the bank tomorrow 9:00` adds one.",
           "type": "string"
         },
         {
@@ -13329,6 +13336,7 @@
             "ai-commands",
             "selection",
             "timers",
+            "todos",
             "notes",
             "focus",
             "calculator-history",

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -23,6 +24,11 @@ type todoAdd struct {
 	cfg   todoAddConfig
 	field *todofield.Field
 	zone  string
+}
+
+// todoReader reads the words of a todo in the desktop's language.
+func todoReader() quickadd.Reader {
+	return quickadd.For(shelllocale.Desktop().Languages()[0].String())
 }
 
 type todoAddConfig struct {
@@ -52,9 +58,9 @@ func (a *todoAdd) follow() {
 	a.field = todofield.New(todofield.Config{
 		Metrics: metrics,
 		Words:   words,
-		Reader:  quickadd.For(shelllocale.Desktop().Languages()[0].String()),
+		Reader:  todoReader(),
 		Lists:   a.lists,
-		Color:   func(l calendarapi.Calendar) render.Color { return listColor(l.Look.Color) },
+		Color:   func(l calendarapi.Calendar) render.Color { return agenda.ColorOf(l.Look) },
 		Menu: func(at widget.Boundser, items []widget.MenuItem) {
 			widget.OpenMenu(a, at, metrics.Face(styling.Body), items, widget.MenuOptions{Gap: widget.PopoverGap()})
 		},
@@ -82,13 +88,7 @@ func (a *todoAdd) lists() []calendarapi.Calendar {
 	if a.cfg.ctx.Calendar == nil {
 		return nil
 	}
-	var out []calendarapi.Calendar
-	for _, l := range a.cfg.ctx.Calendar.Todos().Lists {
-		if !l.ReadOnly {
-			out = append(out, l)
-		}
-	}
-	return out
+	return a.cfg.ctx.Calendar.Todos().Writable()
 }
 
 // add adds what is written, and puts the words back where that fails.

@@ -27,7 +27,7 @@ type Entry struct {
 	Priority int64
 	// List is the one of Reader.Among that was named after a #, "" for none, and
 	// Categories are the other words that began with one.
-	List       string
+	List       calendarapi.CalendarID
 	Categories []string
 	// Said are the words that all but the summary was read from, in order.
 	Said []Said
@@ -84,16 +84,18 @@ type Reader struct {
 	// literal are the phrases that say nothing but themselves.
 	literal []string
 	// lists are the lists by their names without what is no letter or digit.
-	lists map[string]string
+	lists map[string]calendarapi.CalendarID
 }
 
 // Among is the reader that knows lists by what they are called, which a word
-// after a # may name: #homeoffice is Home Office.
-func (r Reader) Among(lists []string) Reader {
-	r.lists = make(map[string]string, len(lists))
-	for _, name := range lists {
-		if key := letters(name); key != "" {
-			r.lists[key] = name
+// after a # may name: #homeoffice is Home Office. Of two called the same it is the
+// first.
+func (r Reader) Among(lists []calendarapi.Calendar) Reader {
+	r.lists = make(map[string]calendarapi.CalendarID, len(lists))
+	for _, list := range lists {
+		key := letters(list.Look.Name)
+		if _, taken := r.lists[key]; key != "" && !taken {
+			r.lists[key] = list.ID
 		}
 	}
 	return r
@@ -409,7 +411,7 @@ type parser struct {
 	until      time.Time
 	wholeDay   bool
 	priority   int64
-	list       string
+	list       calendarapi.CalendarID
 	categories []string
 	said       []Said
 }

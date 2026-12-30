@@ -113,6 +113,8 @@ type Deps struct {
 	Timers Timers
 	// Reminders keeps the reminders; nil offers none.
 	Reminders Reminders
+	// Todos are the todos; nil offers none.
+	Todos *TodoDeps
 	// Spellers are the spelling dictionaries; nil offers no spelling.
 	Spellers Spellers
 	// Definitions are the offline dictionaries; nil offers no
@@ -284,8 +286,15 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchTimers) && d.Timers != nil {
 		r.add(config.SearchTimers, NewTimerAnswer(d.Timers), NewRunningTimers(d.Timers, d.Now))
 	}
+	todos := has(config.SearchTodos) && d.Todos != nil
 	if has(config.SearchTimers) && d.Reminders != nil {
-		r.add(config.SearchTimers, NewReminderAnswer(d.Reminders, d.Now), NewComingReminders(d.Reminders, d.Now, logutil.Logged("launcher")))
+		r.add(config.SearchTimers, NewReminderAnswer(d.Reminders, d.Now))
+		if !todos {
+			r.add(config.SearchTimers, NewComingReminders(d.Reminders, d.Now, logutil.Logged("launcher")))
+		}
+	}
+	if todos {
+		r.add(config.SearchTodos, NewTodoAnswer(*d.Todos, d.Now), NewTodos(*d.Todos, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
 		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env, d.NoteWindows))

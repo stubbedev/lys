@@ -335,6 +335,7 @@ enum-launcher-search-provider-dictionary = Woordenboek
 enum-launcher-search-provider-translate = Vertaling
 enum-launcher-search-provider-selection = Acties voor de selectie
 enum-launcher-search-provider-timers = Timers en herinneringen
+enum-launcher-search-provider-todos = Taken
 enum-launcher-search-provider-notes = Notities
 enum-launcher-search-provider-calculator-history = Rekenmachinegeschiedenis
 enum-launcher-search-provider-media = Mediabediening

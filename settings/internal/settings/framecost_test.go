@@ -517,7 +517,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		{"wm-keyboard", 249, 196, 0, 196, 464, 290},
 		{"wm-windows", 339, 225, 0, 190, 419, 892},
 		{"launcher-modes", 416, 335, 0, 335, 676, 842},
-		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
+		{"launcher-sources", 619, 559, 0, 558, 1123, 633},
 		{"wm-binds", 552, 327, 0, 327, 682, 1563},
 		{"launcher", 417, 226, 0, 220, 464, 1894},
 	} {

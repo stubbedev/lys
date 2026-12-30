@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -425,6 +426,10 @@ func (l *Loader) DateTime(t time.Time) string {
 // Detail is the line that tells more of what a title names: its parts, set
 // apart, without the empty ones.
 func Detail(parts ...string) string {
+	said := func(part string) bool { return part != "" }
+	if i := slices.IndexFunc(parts, said); i >= 0 && !slices.ContainsFunc(parts[i+1:], said) {
+		return parts[i]
+	}
 	var line strings.Builder
 	for _, part := range parts {
 		if part == "" {

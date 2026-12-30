@@ -76,27 +76,18 @@ func unchecked(tasks []calendarapi.Task) []calendarapi.Task {
 	return out
 }
 
-// listColor is the color of a list, 0 for one without.
-func listColor(css string) render.Color {
-	c, ok := styling.ParseHex(css)
-	if !ok {
-		return 0
-	}
-	return c
-}
-
 // todoTime is when a todo is, in words that have the class tone.
 type todoTime struct{ text, tone string }
 
 // row is t, of a list with color.
-func (r *todoRows) row(t calendarapi.Task, color string, when todoTime) widget.Widget {
+func (r *todoRows) row(t calendarapi.Task, color render.Color, when todoTime) widget.Widget {
 	th := widget.Current()
 	row := widget.NewBox(widget.Row, th.Spacing, 0)
 	row.AddClass("calendar-todo", calTodoClass)
 	row.SetClass("done", t.Done != 0)
 	check := widget.NewCheckButton(t.Done != 0)
 	check.AddClass("calendar-todo-check")
-	check.SetColor(listColor(color))
+	check.SetColor(color)
 	check.SetAccessibleName(t.Todo.Summary)
 	check.SetEnabled(!t.ReadOnly)
 	check.OnChanged = func(on bool) { r.check(t, row, check, on) }

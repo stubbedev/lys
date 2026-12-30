@@ -73,6 +73,9 @@ row:hover > .launcher-search-row,
 .launcher-preview-title {
   font-weight: 600;
 }
+.launcher-preview-fact-color {
+  border-radius: 9999px;
+}
 .launcher-search-footer {
   border-top: 1px solid color-mix(in srgb, var(--fg-default) 10%, transparent);
 }

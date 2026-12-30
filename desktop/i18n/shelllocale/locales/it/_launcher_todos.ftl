@@ -1,0 +1,16 @@
+launcher-section-todos = Attività
+launcher-todo-add = Aggiungi un’attività
+launcher-todo-keywords = attività todo da fare compito
+launcher-todo-placeholder = Chiamare la banca domani 9:00
+launcher-todo-not-added = L’attività non è stata aggiunta
+launcher-todo-not-checked = “{ $todo }” non è stata completata
+launcher-todo-not-deleted = “{ $todo }” non è stata eliminata
+launcher-todo-fact-repeats = Si ripete
+launcher-todo-fact-list = Elenco
+launcher-todo-fact-priority = Priorità
+launcher-todo-fact-tags = Etichette
+launcher-todo-fact-parts = Parti
+launcher-todo-parts = { $done } di { $all } completate
+launcher-action-check-off-todo = Segna come completata
+launcher-action-show-in-calendar = Mostra in Calendario
+launcher-action-delete-todo = Elimina attività

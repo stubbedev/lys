@@ -1,0 +1,16 @@
+launcher-section-todos = Taken
+launcher-todo-add = Taak toevoegen
+launcher-todo-keywords = taak todo to-do doen
+launcher-todo-placeholder = De bank bellen morgen 9:00
+launcher-todo-not-added = De taak is niet toegevoegd
+launcher-todo-not-checked = ‘{ $todo }’ is niet afgevinkt
+launcher-todo-not-deleted = ‘{ $todo }’ is niet verwijderd
+launcher-todo-fact-repeats = Herhaling
+launcher-todo-fact-list = Lijst
+launcher-todo-fact-priority = Prioriteit
+launcher-todo-fact-tags = Labels
+launcher-todo-fact-parts = Onderdelen
+launcher-todo-parts = { $done } van { $all } klaar
+launcher-action-check-off-todo = Afvinken
+launcher-action-show-in-calendar = Tonen in Agenda
+launcher-action-delete-todo = Taak verwijderen

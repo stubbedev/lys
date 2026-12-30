@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
@@ -45,6 +46,7 @@ const (
 	SectionNotifications
 	SectionTray
 	SectionTimers
+	SectionTodos
 	SectionNotes
 	SectionCalendar
 	SectionDrives
@@ -80,7 +82,7 @@ var sectionKeys = [sectionCount]string{
 	SectionWindows: "launcher-section-windows", SectionFocusedApp: "launcher-section-focused-app", SectionPositions: "launcher-section-positions", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
 	SectionAudio: "launcher-section-audio", SectionDisplays: "launcher-section-displays", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
 	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
-	SectionTimers: "launcher-section-timers", SectionNotes: "launcher-section-notes", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
+	SectionTimers: "launcher-section-timers", SectionTodos: "launcher-section-todos", SectionNotes: "launcher-section-notes", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
 	SectionCaptures: "launcher-section-captures", SectionServices: "launcher-section-services", SectionAI: "launcher-section-ai", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionContents: "launcher-section-contents", SectionScreenshotText: "launcher-section-screenshot-text", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
@@ -91,7 +93,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionFocusedApp: 6, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionDisplays: 5, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionFocusedApp: 6, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionDisplays: 5, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionTodos: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionContents: 6, SectionScreenshotText: 4, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 	SectionAI:        5,
 	SectionPasswords: 5, SectionTabs: 6,
@@ -143,6 +145,11 @@ type Entry struct {
 	// Icon leads the row; Glyph leads it instead when set (an emoji).
 	Icon  launcher.Icon
 	Glyph string
+	// Tint is the color of a symbolic Icon, 0 for that of the text.
+	Tint render.Color
+	// Alert is what is wrong with it, before the subtitle in the color of an
+	// error.
+	Alert string
 	// Completion is what Tab puts in the search field ("" opens the
 	// actions panel instead).
 	Completion string
@@ -151,6 +158,8 @@ type Entry struct {
 	// Rank is added to the row's score: a recent file over one merely
 	// indexed.
 	Rank int
+	// Order is its place among rows that match equally, the lowest first.
+	Order int
 	// Preview is the row's side pane.
 	Preview launcher.Preview
 	// LargeType is the text Large Type (Ctrl+L) shows across the screen,

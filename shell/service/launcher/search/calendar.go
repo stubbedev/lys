@@ -182,7 +182,7 @@ func eventEntry(ev calendarEvent, now time.Time) Entry {
 	}
 	return Entry{
 		ID: "calendar:" + ev.UID + "@" + strconv.FormatInt(ev.Start.Unix(), 10), Title: title, Subtitle: i18n.Detail(when, ev.calendar, ev.Location),
-		Keywords: keywords.String(), Icon: icon, Preview: eventPreview(ev, when), Data: ev,
+		Keywords: keywords.String(), Icon: icon, Preview: eventPreview(ev, title, when), Data: ev,
 	}
 }
 
@@ -215,24 +215,30 @@ func civilDays(from, t time.Time) int {
 	return int(time.Date(ty, tm, td, 0, 0, 0, 0, time.UTC).Sub(time.Date(fy, fm, fd, 0, 0, 0, 0, time.UTC)).Hours() / 24)
 }
 
-// eventPreview describes ev in the side pane: when, its calendar, where,
-// its call, who comes, and its description.
-func eventPreview(ev calendarEvent, when string) launcher.Preview {
-	facts := []launcher.PreviewFact{{Label: shelllocale.T("launcher-calendar-fact-when"), Value: when}}
-	add := func(key, value string) {
-		if value != "" {
-			facts = append(facts, launcher.PreviewFact{Label: shelllocale.T(key), Value: value})
-		}
+// previewFacts are the facts of a preview that there is something to say of.
+type previewFacts []launcher.PreviewFact
+
+// add adds value under the message label, nothing for "".
+func (f *previewFacts) add(label, value string) {
+	if value != "" {
+		*f = append(*f, launcher.PreviewFact{Label: shelllocale.T(label), Value: value})
 	}
-	add("launcher-calendar-fact-calendar", ev.calendar)
-	add("launcher-calendar-fact-location", ev.Location)
-	add("launcher-calendar-fact-call", ev.Call.Service)
+}
+
+// eventPreview describes ev in the side pane: its title, when, its calendar, where,
+// its call, who comes, and its description.
+func eventPreview(ev calendarEvent, title, when string) launcher.Preview {
+	var facts previewFacts
+	facts.add("launcher-calendar-fact-when", when)
+	facts.add("launcher-calendar-fact-calendar", ev.calendar)
+	facts.add("launcher-calendar-fact-location", ev.Location)
+	facts.add("launcher-calendar-fact-call", ev.Call.Service)
 	names := make([]string, len(ev.guests))
 	for i, g := range ev.guests {
 		names[i] = guestName(g)
 	}
-	add("launcher-calendar-fact-attendees", strings.Join(names, ", "))
-	return launcher.Preview{Facts: facts, Text: ev.description}
+	facts.add("launcher-calendar-fact-attendees", strings.Join(names, ", "))
+	return launcher.Preview{Title: title, Note: ev.description, Facts: facts}
 }
 
 // Suggests implements Suggester: a call about to start, or just started.
