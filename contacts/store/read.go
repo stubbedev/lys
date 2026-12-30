@@ -27,14 +27,14 @@ const (
 		ORDER BY c.sort, c.id LIMIT ?`
 
 	// membersSQL and categorySQL read a whole group, which people put together.
-	membersOfSQL = `SELECT DISTINCT c.person FROM cards g JOIN members m ON m.card = g.id JOIN cards c ON c.book = g.book AND c.uid = m.uid
+	membersOfSQL = `SELECT DISTINCT c.person FROM cards g CROSS JOIN members m ON m.card = g.id CROSS JOIN cards c INDEXED BY cards_by_uid ON c.book = g.book AND c.uid = m.uid
 		WHERE g.key = ? AND g.is_group = 1 AND c.is_group = 0`
 	categoryOfSQL = `SELECT DISTINCT c.person FROM categories k JOIN cards c ON c.id = k.card
 		WHERE k.book = (SELECT id FROM books WHERE key = ?) AND k.name = ?`
 	groupPageSQL = `SELECT ` + summaryColumns + `, p.sort, p.id FROM json_each(?) j CROSS JOIN cards p ON p.id = j.value
 		WHERE (p.sort, p.id) > (?, ?) ORDER BY p.sort, p.id LIMIT ?`
 
-	groupsSQL = `SELECT b.key, b.read_only, g.key, g.name, (SELECT count(DISTINCT c.person) FROM members m JOIN cards c ON c.book = g.book AND c.uid = m.uid WHERE m.card = g.id AND c.is_group = 0)
+	groupsSQL = `SELECT b.key, b.read_only, g.key, g.name, (SELECT count(DISTINCT c.person) FROM members m CROSS JOIN cards c INDEXED BY cards_by_uid ON c.book = g.book AND c.uid = m.uid WHERE m.card = g.id AND c.is_group = 0)
 		FROM books b CROSS JOIN cards g ON g.book = b.id AND g.is_group = 1 ORDER BY b.id, g.sort, g.id`
 	categoriesSQL = `SELECT b.key, b.read_only, '', k.name, count(DISTINCT c.person)
 		FROM books b CROSS JOIN categories k ON k.book = b.id CROSS JOIN cards c ON c.id = k.card GROUP BY b.id, k.name ORDER BY b.id, k.name`

@@ -400,9 +400,6 @@ func TestPageRefusesABadSize(t *testing.T) {
 func TestHotQueriesUseTheirIndexes(t *testing.T) {
 	st, _ := openTestStore(t)
 	seedRows(t, st.db.Write, 2000, 1, time.Now())
-	if _, err := st.db.Write.Exec(`ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		name, query string
 		args        []any

@@ -239,9 +239,6 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		folders = append(folders, fmt.Sprintf("folder%d", i))
 	}
 	apply(t, x, Change{Put: notes, Folders: folders})
-	if _, err := x.db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
 	const tagsOf = "SEARCH t USING COVERING INDEX tags_by_note (note=?)"
 	for name, tt := range map[string]struct {
 		query string

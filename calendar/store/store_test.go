@@ -537,9 +537,6 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		}
 		write(t, s, []calendarapi.CalendarID{"work", "home"}[batch%2], records...)
 	}
-	if _, err := s.db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
 	month := digest.Month(now)
 	for _, tt := range []struct {
 		name, query string

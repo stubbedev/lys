@@ -14,9 +14,12 @@ import (
 const (
 	ofCards = ` WHERE c.id IN (SELECT value FROM json_each(?))`
 
-	samePersonSQL = `SELECT DISTINCT o.id FROM cards c JOIN cards o ON o.person = c.person` + ofCards + ` AND c.is_group = 0 ORDER BY o.id`
-	sameNameSQL   = `SELECT DISTINCT o.card FROM cards c JOIN traits t ON t.card = c.id AND t.kind = ` + sameName + `
-		JOIN traits o ON o.kind = t.kind AND o.value = t.value` + ofCards
+	// A card that was just written has no person, 0, which it does not share
+	// with the others that were.
+	samePersonSQL = `SELECT DISTINCT o.id FROM cards c JOIN cards o ON o.person = c.person` + ofCards + ` AND c.is_group = 0 AND c.person != 0 ORDER BY o.id`
+	// SQLite would begin with every name there is.
+	sameNameSQL = `SELECT DISTINCT o.card FROM traits t CROSS JOIN traits o ON o.kind = t.kind AND o.value = t.value
+		WHERE t.card IN (SELECT value FROM json_each(?)) AND t.kind = ` + sameName
 	linkedSQL = `SELECT o.id FROM cards c JOIN links l ON l.a = c.key JOIN cards o ON o.key = l.b` + ofCards + ` AND l.together = 1
 		UNION SELECT o.id FROM cards c JOIN links l ON l.b = c.key JOIN cards o ON o.key = l.a` + ofCards + ` AND l.together = 1`
 

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/contacts/digest"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/textsearch"
@@ -393,9 +394,32 @@ func TestOneBookIsTheUsualOne(t *testing.T) {
 	}
 }
 
+func TestCardsThatAreNobodysYetAreNotTheSamePersons(t *testing.T) {
+	s := opened(t)
+	write(t, s, "home", map[itemsync.ID]string{"1": vcf(ada), "2": vcf("FN:Grace Hopper")})
+	write(t, s, "work", map[itemsync.ID]string{"3": vcf(ada)})
+	same := func() []int64 {
+		t.Helper()
+		ids, err := sqlitedb.All(t.Context(), s.db.Write, sqlitedb.Column[int64], samePersonSQL, `[1]`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	if got := same(); len(got) != 2 {
+		t.Errorf("a person of two cards has %v", got)
+	}
+	if _, err := s.db.Write.ExecContext(t.Context(), `UPDATE cards SET person = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if got := same(); len(got) != 0 {
+		t.Errorf("a card that was just written is looked at with all others that were, %v", got)
+	}
+}
+
 func TestEveryQueryUsesItsIndex(t *testing.T) {
 	if testbuild.Race {
-		t.Skip("filling the address books takes minutes under the race detector, and the plans share nothing between goroutines")
+		t.Skip("filling the address books takes long under the race detector, and the plans share nothing between goroutines")
 	}
 	s := opened(t)
 	for batch := range 4 {
@@ -406,9 +430,6 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		}
 		items["g"+itemsync.ID(strconv.Itoa(batch))] = vcf("FN:G|X-ADDRESSBOOKSERVER-KIND:group|X-ADDRESSBOOKSERVER-MEMBER:u1")
 		write(t, s, []contactsapi.BookID{"work", "home"}[batch%2], items)
-	}
-	if _, err := s.db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
-		t.Fatal(err)
 	}
 	const sorts = "USE TEMP B-TREE FOR ORDER BY"
 	for _, tt := range []struct {

@@ -606,8 +606,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO allowances (id, workspace, rule, folders, says) SELECT 'a' || num, 'w' || (num % 20 + 1), 'r' || num, 'null', 's' FROM sessions WHERE num <= 5000;
 		UPDATE sessions SET deleted = num WHERE num % 50 = 7;
 		INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took)
-			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;
-		ANALYZE;`)
+			SELECT id, session, 'p', 'm', 1, 1, 1, 1, 1, 1, 1 FROM messages;`)
 		return err
 	}())
 	const list = `[1,2]`

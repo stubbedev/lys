@@ -144,9 +144,6 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 	if err := s.Update(t.Context(), func(tx itemsync.Tx) error { return tx.Write(t.Context(), records) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Write.ExecContext(t.Context(), `ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		query string
 		args  []any

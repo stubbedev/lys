@@ -51,7 +51,7 @@ const (
 	byUIDSQL      = entryFrom + ` WHERE s.uid = ?` + there + ` ORDER BY s.id LIMIT ?`
 	byUIDsSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?))` + there
 	inCalendarSQL = entryColumns + ` FROM series s INDEXED BY series_by_calendar` + entryJoins + ` WHERE s.calendar = (SELECT id FROM calendars WHERE key = ?) AND s.id > ? ORDER BY s.id LIMIT ?`
-	uidsInSQL     = entryFrom + ` WHERE s.uid IN (SELECT value FROM json_each(?)) AND c.key = ? ORDER BY s.id`
+	uidsInSQL     = entryColumns + ` FROM series s INDEXED BY series_by_uid` + entryJoins + ` WHERE s.uid IN (SELECT value FROM json_each(?)) AND c.key = ? ORDER BY s.id`
 	partsSQL      = entryFrom + ` WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?))` + there + ` ORDER BY s.id LIMIT ?`
 	partCountsSQL = `SELECT c.key, s.parent, COUNT(*), SUM(s.done > 0) FROM series s JOIN calendars c ON c.id = s.calendar
 		WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?)) AND s.todo = 1` + there + ` GROUP BY s.parent, c.key`

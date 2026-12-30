@@ -164,9 +164,6 @@ func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
 	if _, err := s.db.Write.Exec(`INSERT INTO document_text (rowid, body) SELECT id, 'invoice number ' || id || ' due' FROM documents`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Write.Exec(`ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		name, query string
 		args        []any
