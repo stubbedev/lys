@@ -24286,7 +24286,6 @@
       "cmp",
       "context",
       "crypto/md5",
-      "crypto/rand",
       "crypto/sha1",
       "crypto/sha256",
       "crypto/sha512",
@@ -24353,6 +24352,7 @@
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [
+      "crypto/rand",
       "go/ast",
       "go/parser",
       "go/token",
