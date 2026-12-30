@@ -183,6 +183,7 @@ func docSpecs() []docSpec {
 		m("separator", docStandard, func(c *Config) any { return &c.Separator }),
 		m("storage", bar, func(c *Config) any { return &c.Storage }),
 		m("systray", docStandard, func(c *Config) any { return &c.Systray }),
+		m("todos", bar, func(c *Config) any { return &c.Todos }),
 		m("treeman", bar, func(c *Config) any { return &c.Treeman }),
 		m("weather", bar, func(c *Config) any { return &c.Weather }),
 		m("window-title", bar, func(c *Config) any { return &c.WindowTitle }),

@@ -111,6 +111,7 @@ bar-module-ram = Arbeitsspeicher
 bar-module-recorder = Bildschirmaufnahme
 bar-module-screenshot = Bildschirmfoto
 bar-module-storage = Speicherplatz
+bar-module-todos = Aufgaben
 bar-module-treeman = Worktrees
 bar-module-weather = Wetter
 bar-module-window-title = Fenstertitel

@@ -1750,7 +1750,7 @@ func TestModulePagesFollowTheModuleOrder(t *testing.T) {
 		"audio", "background-apps", "battery", "bitwarden", "bluetooth", "brightness", "cava", "clock", "control-center", "cpu", "custom", "dashboard", focusSessionID,
 		"nightlight", "idle-inhibit", "keybind-mode", "keyboard-input", "mail", "media", "microphone", "minimized-windows",
 		"netstat", "network", notificationBellID, "power", "power-profiles", "ram", "recorder", "screenshot",
-		"separator", "storage", "systray", "treeman", "weather", "window-title", "workspaces", "world-clock",
+		"separator", "storage", "systray", "todos", "treeman", "weather", "window-title", "workspaces", "world-clock",
 	}
 	if !slices.Equal(ids, want) {
 		t.Errorf("module pages\n%v\nwant (modules::factories, unported pages aside)\n%v", ids, want)

@@ -112,6 +112,7 @@ bar-module-ram = Memoria
 bar-module-recorder = Registratore dello schermo
 bar-module-screenshot = Schermata
 bar-module-storage = Archiviazione
+bar-module-todos = Attività
 bar-module-treeman = Worktree
 bar-module-weather = Meteo
 bar-module-window-title = Titolo della finestra

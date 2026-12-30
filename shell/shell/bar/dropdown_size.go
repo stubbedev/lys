@@ -25,6 +25,7 @@ var dropdownWidths = map[config.Dropdown]float64{
 	config.DropdownNetwork:       382,
 	config.DropdownNotification:  425,
 	config.DropdownRecorder:      360,
+	config.DropdownTodos:         360,
 	config.DropdownTreeman:       440,
 	config.DropdownWeather:       395,
 }

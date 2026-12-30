@@ -84,6 +84,7 @@ var formatFields = lazy.Value[map[string]formatField]{Make: func() map[string]fo
 		"KeybindModeConfig.Format":   jinjaFormat(ph("mode", "default")),
 		"KeyboardInputConfig.Format": jinjaFormat(ph("layout", "English (US)"), ph("alias", "EN")),
 		"MailConfig.Format":          jinjaFormat(ph("count", "3")),
+		"TodosConfig.Format":         jinjaFormat(ph("count", "3"), ph("late", "1")),
 		"MailConfig.NotifySummary":   mailNotification,
 		"MailConfig.NotifyBody":      mailNotification,
 		"MediaConfig.Format": jinjaFormat(

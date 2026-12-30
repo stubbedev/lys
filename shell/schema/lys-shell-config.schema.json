@@ -1274,6 +1274,7 @@
             "separator",
             "storage",
             "systray",
+            "todos",
             "treeman",
             "weather",
             "window-title",
@@ -3308,6 +3309,14 @@
             "width": null
           },
           "description": "Notification dropdown panel size."
+        },
+        "todos": {
+          "$ref": "#/$defs/DropdownSize",
+          "default": {
+            "height": null,
+            "width": null
+          },
+          "description": "Todos dropdown panel size."
         },
         "treeman": {
           "$ref": "#/$defs/DropdownSize",
@@ -7973,6 +7982,30 @@
           },
           "description": "System tray module."
         },
+        "todos": {
+          "$ref": "#/$defs/TodosConfig",
+          "default": {
+            "border-color": "green",
+            "border-show": false,
+            "button-bg-color": "bg-surface-elevated",
+            "format": "{{ count }}",
+            "hide-when-zero": true,
+            "icon-bg-color": "bg-surface-elevated",
+            "icon-color": "auto",
+            "icon-name": "ld-list-checks-symbolic",
+            "icon-show": true,
+            "label-color": "auto",
+            "label-max-length": 0,
+            "label-show": true,
+            "left-click": "dropdown:todos",
+            "middle-click": "",
+            "right-click": "",
+            "scroll-down": "",
+            "scroll-up": "",
+            "tooltip": true
+          },
+          "description": "Todos of Calendar module."
+        },
         "treeman": {
           "$ref": "#/$defs/TreemanConfig",
           "default": {
@@ -11307,6 +11340,116 @@
       ],
       "type": "object"
     },
+    "TodosConfig": {
+      "description": "How many todos are overdue or for today, with every open one in a dropdown.",
+      "properties": {
+        "border-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "green",
+          "description": "Border color token."
+        },
+        "border-show": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Display border around button."
+        },
+        "button-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Button background color token."
+        },
+        "format": {
+          "$ref": "#/$defs/string",
+          "default": "{{ count }}",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ count }}` - Todos that are overdue or for today\n- `{{ late }}` - Todos that are overdue\n\n## Examples\n\n- `\"{{ count }}\"` - \"3\"\n- `\"{{ count }}{% if late %} ({{ late }} late){% endif %}\"` - \"3 (1 late)\"",
+          "x-placeholders": [
+            {
+              "description": "Todos that are overdue or for today",
+              "name": "count",
+              "sample": "3",
+              "token": "{{ count }}"
+            },
+            {
+              "description": "Todos that are overdue",
+              "name": "late",
+              "sample": "1",
+              "token": "{{ late }}"
+            }
+          ]
+        },
+        "hide-when-zero": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Hide the module while no todo is overdue or for today."
+        },
+        "icon-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Icon container background color token."
+        },
+        "icon-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Icon foreground color. Auto selects based on variant for contrast."
+        },
+        "icon-name": {
+          "$ref": "#/$defs/string",
+          "default": "ld-list-checks-symbolic",
+          "description": "Symbolic icon name."
+        },
+        "icon-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display module icon."
+        },
+        "label-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Label text color token."
+        },
+        "label-max-length": {
+          "$ref": "#/$defs/uint32",
+          "default": 0,
+          "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
+        },
+        "label-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display text label."
+        },
+        "left-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "dropdown:todos",
+          "description": "Action on left click. Opens the todos dropdown by default."
+        },
+        "middle-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on middle click."
+        },
+        "right-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on right click."
+        },
+        "scroll-down": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll down."
+        },
+        "scroll-up": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll up."
+        },
+        "tooltip": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Show the module's state in a tooltip on hover."
+        }
+      },
+      "type": "object"
+    },
     "TrayItemOverride": {
       "description": "Custom icon and color override for tray items matching a pattern.",
       "properties": {
@@ -12837,6 +12980,10 @@
           "height": null,
           "width": null
         },
+        "todos": {
+          "height": null,
+          "width": null
+        },
         "treeman": {
           "height": null,
           "width": null
@@ -13909,6 +14056,26 @@
           "icon-scale": 1.0,
           "item-gap": 0.25,
           "overrides": []
+        },
+        "todos": {
+          "border-color": "green",
+          "border-show": false,
+          "button-bg-color": "bg-surface-elevated",
+          "format": "{{ count }}",
+          "hide-when-zero": true,
+          "icon-bg-color": "bg-surface-elevated",
+          "icon-color": "auto",
+          "icon-name": "ld-list-checks-symbolic",
+          "icon-show": true,
+          "label-color": "auto",
+          "label-max-length": 0,
+          "label-show": true,
+          "left-click": "dropdown:todos",
+          "middle-click": "",
+          "right-click": "",
+          "scroll-down": "",
+          "scroll-up": "",
+          "tooltip": true
         },
         "treeman": {
           "border-color": "border-accent",

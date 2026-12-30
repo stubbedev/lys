@@ -34,6 +34,9 @@ settings-dropdowns-network = Netwerk
 settings-dropdowns-notification = Melding
     .description = Grootte van het meldingsuitklappaneel (overschrijving van breedte/hoogte)
 
+settings-dropdowns-todos = Taken
+    .description = Grootte van het takenuitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
+
 settings-dropdowns-treeman = Treeman
     .description = Grootte van het Treeman-uitklappaneel (overschrijving van breedte/hoogte)
 

@@ -77,6 +77,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 | [`separator`](/shell/config/modules/separator) | A vertical rule between bar modules. |
 | [`storage`](/shell/config/modules/storage) | Disk usage for a mount point. |
 | [`systray`](/shell/config/modules/systray) | System tray icons via the StatusNotifierItem protocol. |
+| [`todos`](/shell/config/modules/todos) | How many todos are overdue or for today, with every open one in a dropdown. |
 | [`treeman`](/shell/config/modules/treeman) | treeman worktree health across all registered repos, in a dropdown. |
 | [`weather`](/shell/config/modules/weather) | Current conditions with hourly and daily forecasts in a dropdown. |
 | [`window-title`](/shell/config/modules/window-title) | Active window title with optional app-icon prefix. |

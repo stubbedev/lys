@@ -89,6 +89,7 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"StorageConfig":             "settings-modules-storage",
 		"StylingConfig":             "settings-styling",
 		"SystrayConfig":             "settings-modules-systray",
+		"TodosConfig":               "settings-modules-todos",
 		"TreemanConfig":             "settings-modules-treeman",
 		"UserSessionConfig":         "settings-modules-dashboard-user-session",
 		"WallpaperConfig":           "settings-wallpaper",

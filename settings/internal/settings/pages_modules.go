@@ -46,6 +46,7 @@ func modulePages(cfg *config.Config, installed parts) []pageSpec {
 		separatorPage(cfg),
 		storagePage(cfg),
 		systrayPage(cfg),
+		todosPage(cfg),
 		treemanPage(cfg),
 		weatherPage(cfg),
 		windowTitlePage(cfg),
@@ -69,6 +70,7 @@ var moduleLinks = map[config.BarModule][]pageLink{
 	config.ModuleIdleInhibit:   {{"idle", "settings-module-link-idle-detail"}},
 	config.ModuleKeybindMode:   {{wmBindsID, "settings-module-link-binds-detail"}},
 	config.ModuleKeyboardInput: {{"wm-keyboard", "settings-module-link-input-detail"}},
+	config.ModuleTodos:         {{calendarPageID, calendarLinkDetail}},
 	config.ModuleNightlight:    {{displaysID, "settings-module-link-nightlight-detail"}},
 }
 
@@ -100,6 +102,7 @@ var dropdownModules = map[config.Dropdown]config.BarModule{
 	config.DropdownMedia:         config.ModuleMedia,
 	config.DropdownNetwork:       config.ModuleNetwork,
 	config.DropdownNotification:  config.ModuleNotifications,
+	config.DropdownTodos:         config.ModuleTodos,
 	config.DropdownTreeman:       config.ModuleTreeman,
 	config.DropdownWeather:       config.ModuleWeather,
 }
@@ -151,7 +154,7 @@ func barItemGroups() []barItemGroup {
 		{"settings-nav-bar-items-media", symbolic.Music, []config.BarModule{config.ModuleCava, config.ModuleMedia, config.ModuleRecorder, config.ModuleScreenshot}},
 		{"settings-nav-bar-items-productivity", "", []config.BarModule{
 			config.ModuleBitwarden, config.ModuleClock, config.CustomModule(""), config.ModuleFocus, config.ModuleMail,
-			config.ModuleSeparator, config.ModuleTreeman, config.ModuleWeather, config.ModuleWorldClock,
+			config.ModuleSeparator, config.ModuleTodos, config.ModuleTreeman, config.ModuleWeather, config.ModuleWorldClock,
 		}},
 		{"settings-nav-bar-items-windows", symbolic.Layers, []config.BarModule{config.ModuleMinimizedWindows, config.ModuleWindowTitle, config.ModuleWorkspaces}},
 	}
@@ -565,6 +568,14 @@ func storagePage(*config.Config) pageSpec {
 			field(m + ".format"),
 		}}},
 		icons: iconPerState(m + ".icon-name"),
+	})
+}
+
+func todosPage(*config.Config) pageSpec {
+	const m = "modules.todos"
+	return barItemPage(config.ModuleTodos, pageSpec{navKey: "settings-nav-todos", icon: config.TodosIcon, header: "settings-page-todos"}, barItemParts{
+		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m + ".hide-when-zero")}}},
+		icons:    iconPerState(m + ".icon-name"),
 	})
 }
 

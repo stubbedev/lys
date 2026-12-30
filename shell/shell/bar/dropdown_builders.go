@@ -23,6 +23,7 @@ func dropdownBuilders() map[config.Dropdown]func(ctx ModuleContext) widget.Widge
 		config.DropdownTreeman:        treemanDropdown,
 		config.DropdownMail:           mailDropdown,
 		config.DropdownBitwarden:      bitwardenDropdown,
+		config.DropdownTodos:          todosDropdown,
 		config.DropdownWeather:        weatherDropdown,
 		config.DropdownDashboard:      dashboardDropdown,
 		config.DropdownControlCenter:  controlCenterDropdown,

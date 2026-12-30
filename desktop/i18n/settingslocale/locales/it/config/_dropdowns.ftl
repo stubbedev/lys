@@ -34,6 +34,9 @@ settings-dropdowns-network = Rete
 settings-dropdowns-notification = Notifiche
     .description = Dimensione del menu a discesa Notifiche (larghezza/altezza)
 
+settings-dropdowns-todos = Attività
+    .description = Dimensioni del pannello delle attività (larghezza personalizzata; l'altezza si adatta al contenuto)
+
 settings-dropdowns-treeman = Treeman
     .description = Dimensione del menu a discesa Treeman (larghezza/altezza)
 

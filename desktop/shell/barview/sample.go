@@ -79,6 +79,10 @@ func FocusVars(profile string, minutes int64) map[string]any {
 	return map[string]any{"profile": profile, "minutes": minutes}
 }
 
+// TodosVars are todos's format variables: the todos that are to be done by the end
+// of today, and how many of them are late.
+func TodosVars(count, late int) map[string]any { return map[string]any{"count": count, "late": late} }
+
 // KeyboardLayoutVars are keyboard-input's format variables on layout:
 // the layout and its alias, the layout itself while aliases gives it
 // none.
@@ -217,6 +221,7 @@ var moduleFormats = map[config.BarModule]func(*config.Config) string{
 	config.ModuleRAM:           func(c *config.Config) string { return c.RAM.Format },
 	config.ModuleRecorder:      func(c *config.Config) string { return c.Recorder.Format },
 	config.ModuleStorage:       func(c *config.Config) string { return c.Storage.Format },
+	config.ModuleTodos:         func(c *config.Config) string { return c.Todos.Format },
 	config.ModuleTreeman:       func(c *config.Config) string { return c.Treeman.Format },
 	config.ModuleWeather:       func(c *config.Config) string { return c.Weather.Format },
 	config.ModuleWindowTitle:   func(c *config.Config) string { return c.WindowTitle.Format },

@@ -36,6 +36,8 @@ type DropdownsConfig struct {
 	Network DropdownSize `cfg:"network"`
 	// Notification dropdown panel size.
 	Notification DropdownSize `cfg:"notification"`
+	// Todos dropdown panel size.
+	Todos DropdownSize `cfg:"todos"`
 	// Treeman dropdown panel size.
 	Treeman DropdownSize `cfg:"treeman"`
 	// Weather dropdown panel size.
@@ -62,6 +64,7 @@ const (
 	DropdownNetwork        Dropdown = "network"
 	DropdownNotification   Dropdown = "notification"
 	DropdownRecorder       Dropdown = "recorder"
+	DropdownTodos          Dropdown = "todos"
 	DropdownTreeman        Dropdown = "treeman"
 	DropdownWeather        Dropdown = "weather"
 )
@@ -108,6 +111,8 @@ func (d DropdownsConfig) Size(name Dropdown) (DropdownSize, bool) {
 		return d.Network, true
 	case DropdownNotification:
 		return d.Notification, true
+	case DropdownTodos:
+		return d.Todos, true
 	case DropdownTreeman:
 		return d.Treeman, true
 	case DropdownWeather:

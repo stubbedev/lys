@@ -1,0 +1,173 @@
+package bar
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+)
+
+func todosContext(t *testing.T, todos []calendarapi.Task) ModuleContext {
+	t.Helper()
+	source := &calendarEvents{events: callAndReview(), todos: todos, ticks: make(chan struct{})}
+	_, store := agendaOf(t, source)
+	ctx := calendarContext(t, store)
+	ctx.Clock = fakeWallAt(march10)
+	ctx.CalendarWindow = &fakeCalendarWindow{asked: make(chan calendarapi.Key, 1)}
+	ctx.CalendarTodos = &fakeCalendarTodos{calls: make(chan doneCall, 1), added: make(chan addCall, 1)}
+	return ctx
+}
+
+func TestTheTodosModuleCountsWhatIsDueToday(t *testing.T) {
+	later := []calendarapi.Task{todoAt(4, "Bread", dayOfMarch(11)), todoAt(5, "Read a book", calendarapi.Moment{})}
+	for name, c := range map[string]struct {
+		todos        []calendarapi.Task
+		hides        bool
+		label, about string
+		visible      bool
+	}{
+		"some due":       {marchTodos(), true, "3 (1)", "One overdue · 2 for today", true},
+		"none due":       {later, true, "0", "Nothing to do today", false},
+		"none due, kept": {later, false, "0", "Nothing to do today", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := todosContext(t, c.todos)
+			ctx.Config.Todos.HideWhenZero = c.hides
+			ctx.Config.Todos.Format = "{{ count }}{% if late %} ({{ late }}){% endif %}"
+			module, err := createOnHeadlessLoop(config.ModuleTodos, ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := module.(*todosModule)
+			row := widget.NewBox(widget.Row, 0, 0)
+			doOnLoopOf(ctx, func() { m.setChrome(row) })
+			waitHeadless(t, ctx.loop, "the count", func() bool { return m.btn.Text() == c.label && row.Visible() == c.visible })
+			doOnLoopOf(ctx, func() {
+				if got := m.btn.Detail(); got != c.about {
+					t.Errorf("it says %q, want %q", got, c.about)
+				}
+			})
+		})
+	}
+}
+
+func TestTheTodosModuleNeedsTheCalendars(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	if _, err := newTodos(ctx); err == nil {
+		t.Error("a module without calendars was made")
+	}
+}
+
+func words(root widget.Widget) string { return strings.Join(treetest.Labels(root), "|") }
+
+func openTodos(t *testing.T, todos []calendarapi.Task) (ModuleContext, *todosView) {
+	t.Helper()
+	ctx := todosContext(t, todos)
+	v := openView(t, ctx, todosDropdown).(*todosView)
+	waitHeadless(t, ctx.loop, "the todos", func() bool {
+		v.refresh()
+		return len(v.shown.plan.Late)+len(v.shown.plan.Today)+len(v.shown.plan.Coming)+len(v.shown.plan.Anytime) == len(todos)
+	})
+	return ctx, v
+}
+
+func TestTheTodosDropdownListsThemByWhenTheyAreFor(t *testing.T) {
+	ctx, v := openTodos(t, marchTodos())
+	doOnLoopOf(ctx, func() {
+		var groups []string
+		for _, g := range v.groups.Children() {
+			groups = append(groups, treetest.Labels(g)[0])
+		}
+		if want := []string{"Overdue", "Today", "Coming up", "Any time"}; !slices.Equal(groups, want) {
+			t.Errorf("the groups are %q, want %q", groups, want)
+		}
+		if got := words(v.groups); !strings.Contains(got, "Send the invoice|Call the printer|17:30|Coming up|Bread|Tomorrow|Any time|Read a book") {
+			t.Errorf("the todos are %q", got)
+		}
+	})
+}
+
+func TestATodoCheckedOffInTheTodosDropdownStaysUntilItCloses(t *testing.T) {
+	ctx, v := openTodos(t, marchTodos())
+	doOnLoopOf(ctx, func() { treetest.All[*widget.CheckButton](v.groups)[0].OnChanged(true) })
+	if got := <-ctx.CalendarTodos.(*fakeCalendarTodos).calls; got.key.Entry != 2 || !got.done {
+		t.Errorf("checked off %+v, want the overdue one", got)
+	}
+	doOnLoopOf(ctx, func() {
+		v.refresh()
+		if !strings.Contains(words(v.groups), "Renew the domain") {
+			t.Error("it went at once")
+		}
+	})
+}
+
+func TestTheTodosDropdownAddsForToday(t *testing.T) {
+	ctx, v := openTodos(t, marchTodos())
+	doOnLoopOf(ctx, func() {
+		v.add.field.SetText("Water the plants")
+		v.add.add()
+	})
+	if got := <-ctx.CalendarTodos.(*fakeCalendarTodos).added; got.t.Summary != "Water the plants" || got.t.Due != dayOfMarch(10) {
+		t.Errorf("added %+v, want it for today", got.t)
+	}
+}
+
+func TestALongGroupEndsInTheWayToTheRest(t *testing.T) {
+	var many []calendarapi.Task
+	for i := range int64(maxTodoRows + 3) {
+		many = append(many, todoAt(i+1, "Todo", calendarapi.Moment{}))
+	}
+	ctx, v := openTodos(t, many)
+	doOnLoopOf(ctx, func() {
+		if got := len(treetest.All[*widget.CheckButton](v.groups)); got != maxTodoRows {
+			t.Errorf("%d rows, want %d", got, maxTodoRows)
+		}
+		treetest.WithClass(v.groups, "todos-more")[0].(*widget.Button).OnClick()
+	})
+	if got := <-ctx.CalendarWindow.(*fakeCalendarWindow).asked; got.Entry != maxTodoRows+1 {
+		t.Errorf("it opened %d, want the first that is not listed", got.Entry)
+	}
+}
+
+func TestWithoutTodosTheDropdownSaysSo(t *testing.T) {
+	ctx := todosContext(t, nil)
+	v := openView(t, ctx, todosDropdown).(*todosView)
+	doOnLoopOf(ctx, func() {
+		if got := v.pages.Visible(); got != noTodosPage || !strings.Contains(words(v), shelllocale.T("dropdown-todos-empty-title")) {
+			t.Errorf("it shows %q: %q", got, words(v))
+		}
+	})
+}
+
+func TestTheTodosDropdownLaysOut(t *testing.T) {
+	for name, appearance := range map[string]config.Appearance{"dark": config.AppearanceDark, "light": config.AppearanceLight} {
+		t.Run(name, func(t *testing.T) {
+			ctx := pictured(t, appearance)
+			f := buildFrameDropdown(t, ctx, treetest.DrawRaster, render.FractionalDenom, config.DropdownTodos, todosDropdown)
+			f.openUntil(t, func() {})
+			f.settle(t, 8)
+			doOnLoopOf(ctx, func() {
+				size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
+				f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
+			})
+			f.settle(t, 8)
+			doOnLoopOf(ctx, func() {
+				v := f.view.(*todosView)
+				card := f.content.(widget.Boundser).Bounds()
+				for _, l := range []widget.Boundser{v.groups, v.add} {
+					if b := l.Bounds(); b.Empty() || b.Intersect(card) != b {
+						t.Errorf("a part lies at %+v in %+v", b, card)
+					}
+				}
+				windowtest.Goldens{}.Keep(t, windowtest.Shown(t, f.d, f.host.Bounds()), "shell-todos-"+name)
+			})
+		})
+	}
+}

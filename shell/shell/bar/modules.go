@@ -451,6 +451,7 @@ func builtinFactories() map[config.BarModule]Factory {
 		config.ModulePowerProfiles:    newPowerProfiles,
 		config.ModuleNightlight:       newNightlight,
 		config.ModuleIdleInhibit:      newIdleInhibit,
+		config.ModuleTodos:            newTodos,
 		config.ModuleTreeman:          newTreeman,
 		config.ModuleNotifications:    newNotification,
 		config.ModuleRecorder:         newRecorder,

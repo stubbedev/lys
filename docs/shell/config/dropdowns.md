@@ -31,6 +31,7 @@ override.
 | `media` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Media dropdown panel size. |
 | `network` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Network dropdown panel size. |
 | `notification` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Notification dropdown panel size. |
+| `todos` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Todos dropdown panel size. |
 | `treeman` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Treeman dropdown panel size. |
 | `weather` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Weather dropdown panel size. |
 

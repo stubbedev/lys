@@ -202,6 +202,7 @@ const (
 	ModuleSeparator        BarModule = "separator"
 	ModuleStorage          BarModule = "storage"
 	ModuleSystray          BarModule = "systray"
+	ModuleTodos            BarModule = "todos"
 	ModuleTreeman          BarModule = "treeman"
 	ModuleWeather          BarModule = "weather"
 	ModuleWindowTitle      BarModule = "window-title"
@@ -218,7 +219,7 @@ var BuiltinModules = []BarModule{
 	ModuleNetwork, ModuleNightlight, ModuleNotifications, ModulePower,
 	ModulePowerProfiles, ModuleRAM, ModuleRecorder, ModuleScreenshot,
 	ModuleSeparator, ModuleStorage, ModuleSystray,
-	ModuleTreeman, ModuleWeather,
+	ModuleTodos, ModuleTreeman, ModuleWeather,
 	ModuleWindowTitle, ModuleWorkspaces, ModuleWorldClock,
 }
 

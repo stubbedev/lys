@@ -1,6 +1,7 @@
 {
   "card": {"packages": ["ui/widget/richtext"], "reason": "the title in Markdown of a link that shows as a card, and a style class"},
   "pinned": {"packages": ["notes/digest"], "reason": "a key of a note's front matter, and a view of the notes"},
+  "todos": {"packages": ["accounts/accountsapi", "desktop/config"], "reason": "a service of an account, and the bar module with its dropdown"},
   "todo": {"packages": ["lib/msgraph"], "reason": "a part of a path of Microsoft Graph, and the kind of a lys: link"},
   "2006-01-02T15:04:05": {"packages": ["desktop/fileops", "lib/msgraph"], "reason": "the time in a file of the trash and that of an event of Microsoft's"},
   "Local": {"packages": ["lib/ical"], "reason": "the zone that Go names itself, which an iCalendar file may not, and the zone of a world clock"},

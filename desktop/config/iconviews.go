@@ -31,6 +31,9 @@ func (c BluetoothConfig) Icon() IconConfig {
 // Icon is the focus module's icon.
 func (c FocusConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
 
+// Icon is the todos module's icon.
+func (c TodosConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
+
 // Icon is the keybind-mode icon.
 func (c KeybindModeConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
 
@@ -213,6 +216,7 @@ func (c *Config) ModuleIcon(m BarModule) (IconConfig, bool) {
 		ModuleRecorder:       c.Recorder.Icon,
 		ModuleScreenshot:     c.Screenshot.IconView,
 		ModuleStorage:        c.Storage.Icon,
+		ModuleTodos:          c.Todos.Icon,
 		ModuleTreeman:        c.Treeman.Icon,
 		ModuleWeather:        c.Weather.Icon,
 		ModuleWindowTitle:    c.WindowTitle.Icon,

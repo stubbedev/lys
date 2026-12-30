@@ -34,6 +34,7 @@ modules.screenshot	Screenshot capture module.
 modules.storage	Storage usage module.
 modules.separator	Separator module.
 modules.systray	System tray module.
+modules.todos	Todos of Calendar module.
 modules.treeman	treeman worktree health module.
 modules.weather	Weather display module.
 modules.workspaces	Workspace switcher module, on whichever compositor runs.

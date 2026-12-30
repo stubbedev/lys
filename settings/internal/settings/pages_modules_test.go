@@ -124,7 +124,7 @@ func TestDeviceLikeModulePagesLinkToTheirDevicePages(t *testing.T) {
 	for module, want := range map[string][]string{
 		"audio": {soundID, barPageID}, "microphone": {soundID}, "battery": {powerPageID, barPageID}, "bluetooth": {bluetoothPageID, barPageID}, "clock": {dateTimeID, calendarPageID, barPageID},
 		"idle-inhibit": {"idle"}, "keybind-mode": {"wm-binds"}, focusSessionID: {"launcher-modes"}, "keyboard-input": {"wm-keyboard"},
-		"brightness": {displaysID, barPageID}, "nightlight": {displaysID}, "media": {barPageID},
+		"brightness": {displaysID, barPageID}, "nightlight": {displaysID}, "media": {barPageID}, "todos": {calendarPageID, barPageID},
 	} {
 		p, ok := pageByID(k.nav, module)
 		if !ok {
