@@ -365,6 +365,14 @@ func (d *desktop) windows(a app) []wmipc.Window {
 	return out
 }
 
+// runs fails unless the program of the window w of a runs.
+func (d *desktop) runs(a app, w wmipc.Window) {
+	d.t.Helper()
+	if _, there := d.running()[int(w.PID)]; !there {
+		d.t.Fatalf("%s ended, and the programs said %q", a.component, d.said())
+	}
+}
+
 // opened waits for the one window of a.
 func (d *desktop) opened(a app) *window {
 	d.t.Helper()
@@ -380,10 +388,10 @@ func (d *desktop) opened(a app) *window {
 	waittest.UntilSlow(d.t, func() bool {
 		root, there, err := d.reader.ApplicationOf(d.t.Context(), int(w.PID))
 		if err != nil {
-			d.t.Fatal(err)
+			d.runs(a, w.Window)
 		}
 		w.root = root
-		return there
+		return err == nil && there
 	}, a.component+" to serve screen readers")
 	return w
 }

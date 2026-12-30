@@ -100,7 +100,7 @@ func letterIsDraggedOntoADay(d *desktop, letterAt link.Address) {
 	calendar.click("combo box", "View")
 	calendar.click(anything, "Month")
 	calendar.find("frame", time.Now().Month().String())
-	from := mail.at(mail.find(anything, letterSender))
+	from := mail.at(anything, letterSender)
 	views := calendar.bounds()
 	to := views.Min.Add(views.Max).Div(2)
 	if err := d.seat.DragTo(from.X, from.Y, to.X, to.Y, dragSteps); err != nil {

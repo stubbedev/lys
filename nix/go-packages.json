@@ -21455,7 +21455,6 @@
       "lib/buildtest",
       "lib/capture",
       "lib/dbustest",
-      "lib/dbusx",
       "lib/evdev",
       "lib/link",
       "lib/srcroot",

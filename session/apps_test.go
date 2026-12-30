@@ -299,8 +299,8 @@ func todoIsDraggedIntoANote(d *desktop, dragged link.Address) {
 	notes.combo(evdev.KeyN)
 	notes.find("text frame", "Text of the note")
 	calendar := d.begin("calendar")
-	from := calendar.at(calendar.find(anything, todo))
-	to := notes.at(notes.find("text frame", "Text of the note"))
+	from := calendar.at(anything, todo)
+	to := notes.at("text frame", "Text of the note")
 	if err := d.seat.DragTo(from.X, from.Y, to.X, to.Y, dragSteps); err != nil {
 		d.t.Fatal(err)
 	}

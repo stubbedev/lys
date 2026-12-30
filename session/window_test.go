@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -124,11 +123,10 @@ func within(nodes []node, i int) []node {
 func (w *window) readable() {
 	w.d.t.Helper()
 	var nodes []node
-	waittest.UntilShowingSlow(w.d.t, func() bool {
-		var err error
-		nodes, err = w.nodes()
+	w.reads(func(now []node) (bool, error) {
+		nodes = now
 		open := w.d.windows(w.app)
-		return err == nil && len(open) == 1 && len(nodes) > 1 && nodes[1].role == "frame" && nodes[1].name == open[0].Title
+		return len(open) == 1 && len(nodes) > 1 && nodes[1].role == "frame" && nodes[1].name == open[0].Title, nil
 	}, "the window of "+w.app.component+" to be a frame of its title", func() string { return fmt.Sprintf("%+v\n%s", w.d.windows(w.app), w.tree()) })
 	if want := w.d.called(w.app); nodes[0].role != "application" || nodes[0].name != want {
 		w.d.t.Errorf("%s is the %s %q, want the application %q", w.app.component, nodes[0].role, nodes[0].name, want)
@@ -164,56 +162,62 @@ func (w *window) item(n node, in []node) string {
 // selection waits until a list says which of its items is selected.
 func (w *window) selection() {
 	w.d.t.Helper()
-	waittest.UntilShowingSlow(w.d.t, func() bool {
-		nodes, err := w.nodes()
-		return err == nil && slices.ContainsFunc(nodes, func(n node) bool { return n.selected })
+	w.reads(func(nodes []node) (bool, error) {
+		return slices.ContainsFunc(nodes, func(n node) bool { return n.selected }), nil
 	}, "a selected item in a list of "+w.app.component, w.tree)
 }
 
 // anything is the role that find takes for a thing of any.
 const anything = ""
 
-// find waits for the thing of role whose name begins with name.
-func (w *window) find(role, name string) node {
+// reads reads the window until cond holds of what is in it. What cannot be read
+// went while the window changed, and is read again, unless its program ended.
+func (w *window) reads(cond func(nodes []node) (bool, error), what string, state func() string) {
 	w.d.t.Helper()
-	var found node
 	waittest.UntilShowingSlow(w.d.t, func() bool {
 		nodes, err := w.nodes()
-		if dbusx.Gone(err) {
-			w.d.t.Fatalf("%s ended, and the programs said %q", w.app.component, w.d.said())
+		holds := false
+		if err == nil {
+			holds, err = cond(nodes)
 		}
-		for _, n := range nodes {
-			if (role == anything || n.role == role) && strings.HasPrefix(n.name, name) {
-				found = n
-				return true
-			}
+		if err != nil {
+			w.d.runs(w.app, w.Window)
 		}
-		return false
-	}, fmt.Sprintf("the %s %q in %s", role, name, w.app.component), w.tree)
-	return found
+		return err == nil && holds
+	}, what, state)
 }
 
-// at is where the middle of n is on the output, once the window has laid out what
-// is in it for the size it has now.
-func (w *window) at(n node) image.Point {
+// finds is where in nodes the thing of role is whose name begins with name, -1
+// for nowhere.
+func finds(nodes []node, role, name string) int {
+	return slices.IndexFunc(nodes, func(n node) bool { return (role == anything || n.role == role) && strings.HasPrefix(n.name, name) })
+}
+
+// find waits for the thing of role whose name begins with name.
+func (w *window) find(role, name string) {
 	w.d.t.Helper()
-	var frame, bounds image.Rectangle
-	waittest.UntilShowingSlow(w.d.t, func() bool {
-		nodes, err := w.nodes()
-		if err != nil || len(nodes) < 2 {
-			return false
+	w.reads(func(nodes []node) (bool, error) { return finds(nodes, role, name) >= 0, nil }, fmt.Sprintf("the %s %q in %s", role, name, w.app.component), w.tree)
+}
+
+// at is where the middle of the thing of role whose name begins with name is on
+// the output, once the window has laid out what is in it for the size it has.
+func (w *window) at(role, name string) image.Point {
+	w.d.t.Helper()
+	var frame, bounds, thing image.Rectangle
+	w.reads(func(nodes []node) (bool, error) {
+		i := finds(nodes, role, name)
+		if i < 1 {
+			return false, nil
 		}
+		var err error
 		if frame, err = nodes[1].Extents(); err != nil {
-			w.d.t.Fatal(err)
+			return false, err
 		}
 		bounds = w.bounds()
-		return frame.Size() == bounds.Size()
-	}, w.app.component+" to be laid out", func() string { return fmt.Sprintf("the frame is %v in the window %v", frame, bounds) })
-	r, err := n.Extents()
-	if err != nil {
-		w.d.t.Fatal(err)
-	}
-	return bounds.Min.Add(r.Min.Add(r.Max).Div(2))
+		thing, err = nodes[i].Extents()
+		return frame.Size() == bounds.Size(), err
+	}, fmt.Sprintf("the %s %q laid out in %s", role, name, w.app.component), func() string { return fmt.Sprintf("the frame is %v in the window %v\n%s", frame, bounds, w.tree()) })
+	return bounds.Min.Add(thing.Min.Add(thing.Max).Div(2))
 }
 
 // bounds is where the window is on the output now.
@@ -231,7 +235,7 @@ func (w *window) bounds() image.Rectangle {
 // click presses the thing of role whose name begins with name.
 func (w *window) click(role, name string) {
 	w.d.t.Helper()
-	p := w.at(w.find(role, name))
+	p := w.at(role, name)
 	if err := w.d.seat.ClickAt(p.X, p.Y, evdev.BTNLeft); err != nil {
 		w.d.t.Fatal(err)
 	}
