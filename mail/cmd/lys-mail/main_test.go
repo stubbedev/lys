@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/posixsh"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/body"
@@ -65,7 +66,7 @@ func TestASecondServiceStaysOffOnlyWhileTheFirstServes(t *testing.T) {
 func TestTheServiceEndsWithTheSessionBus(t *testing.T) {
 	dir := t.TempDir()
 	parser := filepath.Join(dir, body.Program)
-	if err := os.Symlink("/bin/sh", parser); err != nil {
+	if err := os.Symlink(posixsh.Path, parser); err != nil {
 		t.Fatal(err)
 	}
 	dbusxtest.EndsWithTheBus(t, mailapi.ServiceAddress.Name, func() error {

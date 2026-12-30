@@ -173,6 +173,7 @@
       "time"
     ],
     "testImports": [
+      "lib/dbusx/dbusxtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -1799,6 +1800,7 @@
       "time"
     ],
     "testImports": [
+      "lib/dbusx/dbusxtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -2676,6 +2678,7 @@
       "time"
     ],
     "testImports": [
+      "lib/dbusx/dbusxtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -10354,7 +10357,8 @@
       "strings",
       "sync",
       "sync/atomic",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "lib/debug": {
@@ -17962,6 +17966,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/posixsh",
       "lib/testhome"
     ],
     "testExternal": [
@@ -18967,6 +18972,7 @@
       "time"
     ],
     "testImports": [
+      "lib/dbusx/dbusxtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -19906,6 +19912,7 @@
       "sync"
     ],
     "testImports": [
+      "lib/dbusx/dbusxtest",
       "lib/kernfs",
       "lib/v4l2"
     ],
@@ -28032,6 +28039,7 @@
       "image",
       "maps",
       "net",
+      "reflect",
       "runtime",
       "testing",
       "testing/synctest"
