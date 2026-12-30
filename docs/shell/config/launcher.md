@@ -202,6 +202,7 @@ launcher:
       - selection
       - timers
       - todos
+      - agents
       - notes
       - focus
       - calculator-history

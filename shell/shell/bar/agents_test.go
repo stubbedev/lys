@@ -329,6 +329,39 @@ func TestTheAgentsModuleNeedsTheirService(t *testing.T) {
 	}
 }
 
+func TestTheLauncherHasTheSessionsOfWhoUsedAgents(t *testing.T) {
+	window := fakeAgentsWindow{asked: make(chan agentsapi.SessionID, 1)}
+	refused := errors.New("refused")
+	for name, c := range map[string]struct {
+		used, listed bool
+		token        error
+	}{
+		"used": {true, true, nil}, "never used": {false, false, nil}, "no token": {true, true, refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := ModuleContext{Agents: followed(t, busyAgents(), c.used, false), AgentsWindow: window}
+			d := launcherAgents(ctx, "", func(context.Context) (string, error) { return "", c.token })
+			if (d != nil) != c.listed {
+				t.Fatalf("the launcher has them: %v, want %v", d != nil, c.listed)
+			}
+			if d == nil {
+				return
+			}
+			if err := d.Windows.ShowSession(t.Context(), "beds"); !errors.Is(err, c.token) {
+				t.Fatalf("it ended with %v, want %v", err, c.token)
+			}
+			if c.token == nil {
+				if got := <-window.asked; got != "beds" {
+					t.Errorf("it opened %q", got)
+				}
+			}
+		})
+	}
+	if launcherAgents(ModuleContext{}, "", nil) != nil {
+		t.Error("without a session bus the launcher has sessions")
+	}
+}
+
 func TestTheAgentsModuleInItsStates(t *testing.T) {
 	const width = 320
 	ctx := pictured(t, config.AppearanceDark)

@@ -37,6 +37,7 @@ The same key closes it. The shell must be running. The launcher opens on the mon
 | `vol 40` | The [volume](/shell/guide/launcher-desktop#audio-keyboard-and-staying-awake) at 40 percent |
 | `timer 10m tea` | A [timer](/shell/guide/launcher-desktop#timers-and-reminders) |
 | `todo call the bank friday` | A [todo](/shell/guide/launcher-files#todos) |
+| `agent fix the failing test` | A session of an [agent](/shell/guide/launcher-files#agents) |
 | `note call the bank` | A [note](/shell/guide/launcher-files#notes) |
 | `emoji` | The emoji picker |
 | `lock`, `sleep`, `restart` | The session |

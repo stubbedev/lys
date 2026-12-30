@@ -1,0 +1,192 @@
+package search
+
+import (
+	"cmp"
+	"context"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/service/agents"
+	"github.com/stubbedev/lys/shell/service/launcher"
+)
+
+// AgentStarter begins sessions; an agentsock.Client does.
+type AgentStarter interface {
+	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
+	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
+	Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error)
+}
+
+// AgentWindows shows a session in Agents.
+type AgentWindows interface {
+	ShowSession(ctx context.Context, id agentsapi.SessionID) error
+}
+
+// AgentDeps are what the sessions of the agents are listed, begun and shown with.
+type AgentDeps struct {
+	// Board is what goes on now, with no session while the service does not run.
+	Board   func() agents.Board
+	Starter AgentStarter
+	Windows AgentWindows
+	Home    string
+}
+
+// agentWord starts a session: `agent water the plants`.
+const agentWord = "agent "
+
+var iconAgent launcher.Icon = launcher.IconName(symbolic.Bot)
+
+// AgentAnswer answers words with asking an agent for what they say.
+type AgentAnswer struct {
+	agents AgentDeps
+	// word is what starts a request, "" where every text is one.
+	word string
+}
+
+// NewAgentAnswer answers `agent …`.
+func NewAgentAnswer(d AgentDeps) *AgentAnswer { return &AgentAnswer{agents: d, word: agentWord} }
+
+// Spec implements Provider.
+func (*AgentAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
+
+func (a *AgentAnswer) prefixes() []string { return []string{strings.TrimSpace(a.word)} }
+
+// agentRequest is what an agent is asked, an answer's data.
+type agentRequest string
+
+// Answer implements Answerer.
+func (a *AgentAnswer) Answer(query string) []Entry {
+	text, ok := typedArg(query, a.word)
+	if !ok || text == "" {
+		return nil
+	}
+	return []Entry{{ID: "agent-ask", Title: shelllocale.T("launcher-agent-ask"), Subtitle: text, Icon: iconAgent, Data: agentRequest(text)}}
+}
+
+// Actions implements Provider: a project is chosen for it next.
+func (a *AgentAnswer) Actions(e Entry) []Action {
+	text, ok := e.Data.(agentRequest)
+	if !ok {
+		return nil
+	}
+	return []Action{{Title: shelllocale.T("launcher-agent-choose"), Icon: symbolic.Folder, Run: func(context.Context) Outcome {
+		return Push{Level: &Level{
+			Title: string(text), Placeholder: shelllocale.T("launcher-agent-project-placeholder"),
+			Providers: []Provider{&agentProjects{agents: a.agents, text: string(text)}},
+		}}
+	}}}
+}
+
+// agentProjects are the projects to begin a session in, the one opened last first.
+type agentProjects struct {
+	agents AgentDeps
+	text   string
+}
+
+// Spec implements Provider.
+func (*agentProjects) Spec() Spec { return Spec{Section: SectionNone} }
+
+// Load implements Loader.
+func (p *agentProjects) Load(ctx context.Context, publish func([]Entry)) {
+	projects, err := p.agents.Starter.Workspaces(ctx, agentsapi.None{})
+	if err != nil {
+		publish([]Entry{{ID: "agent-failed", Title: shelllocale.T("launcher-agent-failed"), Alert: err.Error()}})
+		return
+	}
+	slices.SortStableFunc(projects, func(a, b agentsapi.Workspace) int { return cmp.Compare(b.Opened.UnixNano(), a.Opened.UnixNano()) })
+	entries := make([]Entry, len(projects))
+	for i, w := range projects {
+		entries[i] = Entry{
+			ID: string(w.ID), Title: filepath.Base(w.Root), Subtitle: xdg.CollapseHome(filepath.Dir(w.Root), p.agents.Home), SubtitleFit: launchermatch.FitFolder,
+			Icon: iconFolder, Order: i, Data: w,
+		}
+	}
+	publish(entries)
+}
+
+// Actions implements Provider: the session begins and comes to the front.
+func (p *agentProjects) Actions(e Entry) []Action {
+	w, ok := e.Data.(agentsapi.Workspace)
+	if !ok {
+		return nil
+	}
+	return []Action{{Title: shelllocale.T("launcher-agent-begin"), Icon: symbolic.Bot, Run: func(ctx context.Context) Outcome {
+		if err := p.begin(ctx, w.ID); err != nil {
+			return Failed{Summary: shelllocale.T("launcher-agent-not-begun"), Err: err}
+		}
+		return Close{}
+	}}}
+}
+
+func (p *agentProjects) begin(ctx context.Context, in agentsapi.WorkspaceID) error {
+	s, err := p.agents.Starter.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
+	if err != nil {
+		return err
+	}
+	if _, err := p.agents.Starter.Prompt(ctx, agentsapi.Prompt{Session: s.ID, Text: p.text}); err != nil {
+		return err
+	}
+	return p.agents.Windows.ShowSession(ctx, s.ID)
+}
+
+// Agents lists the sessions of the agents from two typed letters, those that wait
+// for the user first, and Ask an Agent to begin one.
+type Agents struct{ agents AgentDeps }
+
+// NewAgents lists the sessions.
+func NewAgents(d AgentDeps) *Agents { return &Agents{agents: d} }
+
+// Spec implements Provider.
+func (*Agents) Spec() Spec { return Spec{Section: SectionAgents, MinQuery: 2} }
+
+// agentCommand is the Ask an Agent row's data.
+type agentCommand struct{}
+
+// Load implements Loader.
+func (l *Agents) Load(_ context.Context, publish func([]Entry)) {
+	keywords := shelllocale.T("launcher-agent-keywords")
+	entries := []Entry{{ID: "agent-new", Learn: "agent-new", Title: shelllocale.T("launcher-agent-ask"), Keywords: keywords, Icon: iconAgent, Data: agentCommand{}}}
+	board := l.agents.Board()
+	for _, s := range slices.Concat(board.Waiting, board.Working, board.Recent) {
+		e := Entry{ID: "agent:" + string(s.ID), Learn: "agent:" + string(s.ID), Title: s.Title, Subtitle: s.Project, Keywords: keywords, Icon: iconAgent, Order: len(entries), Data: s.ID}
+		switch s.State {
+		case agentsapi.StateWaits:
+			e.Subtitle = i18n.Detail(shelllocale.T("dropdown-agents-waiting"), s.Project)
+		case agentsapi.StateWorks:
+			e.Subtitle = i18n.Detail(shelllocale.T("dropdown-agents-working"), s.Project)
+		case agentsapi.StateFailed:
+			e.Alert = shelllocale.T("agents-failed")
+		case agentsapi.StateIdle:
+		}
+		entries = append(entries, e)
+	}
+	publish(entries)
+}
+
+// Actions implements Provider.
+func (l *Agents) Actions(e Entry) []Action {
+	switch d := e.Data.(type) {
+	case agentCommand:
+		return []Action{{Title: shelllocale.T("launcher-agent-ask"), Icon: symbolic.Bot, Run: func(context.Context) Outcome {
+			return Push{Level: &Level{
+				Title: shelllocale.T("launcher-agent-ask"), Placeholder: shelllocale.T("launcher-agent-placeholder"),
+				Providers: []Provider{&AgentAnswer{agents: l.agents}},
+			}}
+		}}}
+	case agentsapi.SessionID:
+		return []Action{{Title: shelllocale.T("launcher-agent-open"), Icon: symbolic.Bot, Run: func(ctx context.Context) Outcome {
+			if err := l.agents.Windows.ShowSession(ctx, d); err != nil {
+				return failed(e.Title, err)
+			}
+			return Close{}
+		}}}
+	}
+	return nil
+}

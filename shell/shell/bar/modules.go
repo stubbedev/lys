@@ -39,6 +39,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/mtp"
@@ -134,6 +135,8 @@ type ModuleContext struct {
 	Agents *agents.Agents
 	// AgentsWindow is the window of Agents; nil without a session bus.
 	AgentsWindow agentsWindow
+	// AgentsStarter begins sessions of the agents; nil without a session bus.
+	AgentsStarter search.AgentStarter
 	// UserUnits is the session's systemd user manager, nil without a
 	// session bus.
 	UserUnits *userunits.Client

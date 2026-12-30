@@ -1,0 +1,10 @@
+launcher-section-agents = Agenti
+launcher-agent-ask = Chiedi a un agente…
+launcher-agent-keywords = agente sessione ia
+launcher-agent-placeholder = Che cosa deve fare?
+launcher-agent-choose = Scegli un progetto
+launcher-agent-project-placeholder = In quale progetto?
+launcher-agent-failed = Impossibile elencare i progetti
+launcher-agent-begin = Inizia la sessione
+launcher-agent-not-begun = La sessione non è iniziata
+launcher-agent-open = Apri la sessione

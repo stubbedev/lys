@@ -347,6 +347,7 @@ enum-launcher-search-provider-dictionary = Dictionary
 enum-launcher-search-provider-translate = Translation
 enum-launcher-search-provider-selection = Selection Actions
 enum-launcher-search-provider-timers = Timers and Reminders
+enum-launcher-search-provider-agents = Agents
 enum-launcher-search-provider-todos = Todos
 enum-launcher-search-provider-notes = Notes
 enum-launcher-search-provider-calculator-history = Calculator History

@@ -316,6 +316,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Calendar, d.Reminders = &search.CalendarDeps{Events: extras.calendars, Windows: windows}, extras.calendars
 			d.Todos = launcherTodos(ctx, extras.calendars, windows)
 		}
+		d.Agents = launcherAgents(ctx, extras.home, extras.token)
 		d.SwitchUser, d.Machine = extras.switchUser, extras.machine
 		d.WorldZones = func() []*time.Location { return worldClockZones(cfg.WorldClock.Format, extras.now()) }
 		if ctx.Weather != nil && ctx.Forecasts != nil {

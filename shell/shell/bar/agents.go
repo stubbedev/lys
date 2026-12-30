@@ -53,6 +53,7 @@ func startAgents(ctx *ModuleContext, conn *dbus.Conn) func() {
 	ctx.Agents = agents.Follow(agents.Deps{
 		Service: client, Runs: agents.UnitRuns(conn, failed), Used: agents.EverUsed(xdg.OS, failed), Failed: failed, Home: home,
 	})
+	ctx.AgentsStarter = client
 	ctx.AgentsWindow = agentsApp{dbusx.NewRemote(conn, agentsapp.Address)}
 	return ctx.Agents.Close
 }

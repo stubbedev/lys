@@ -1,0 +1,10 @@
+launcher-section-agents = Agents
+launcher-agent-ask = Ask an Agent…
+launcher-agent-keywords = agent session ai
+launcher-agent-placeholder = What shall it do?
+launcher-agent-choose = Choose a Project
+launcher-agent-project-placeholder = In which project?
+launcher-agent-failed = Could not list the projects
+launcher-agent-begin = Begin Session
+launcher-agent-not-begun = The session did not begin
+launcher-agent-open = Open Session

@@ -1,0 +1,10 @@
+launcher-section-agents = Agenten
+launcher-agent-ask = Einen Agenten fragen …
+launcher-agent-keywords = agent sitzung ki
+launcher-agent-placeholder = Was soll er tun?
+launcher-agent-choose = Projekt wählen
+launcher-agent-project-placeholder = In welchem Projekt?
+launcher-agent-failed = Die Projekte konnten nicht aufgelistet werden
+launcher-agent-begin = Sitzung beginnen
+launcher-agent-not-begun = Die Sitzung hat nicht begonnen
+launcher-agent-open = Sitzung öffnen

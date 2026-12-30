@@ -6079,6 +6079,11 @@
           "type": "string"
         },
         {
+          "const": "agents",
+          "description": "The sessions of your agents, found by their title and project: Enter opens one, and `agent water the plants` begins one.",
+          "type": "string"
+        },
+        {
           "const": "notes",
           "description": "Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.",
           "type": "string"

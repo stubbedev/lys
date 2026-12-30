@@ -507,7 +507,8 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // answers its three questions again. The widgets built were counted again
 // on 2026-12-30, once a state built the button of its action for the first
 // action it offers, and the whole of bar once the todos and the agents were among
-// its modules and its dropdowns. A change that lowers one tightens
+// its modules and its dropdowns, as launcher-sources once the agents were a
+// source. A change that lowers one tightens
 // its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
@@ -522,7 +523,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		{"wm-keyboard", 249, 196, 0, 196, 464, 290},
 		{"wm-windows", 339, 225, 0, 190, 419, 892},
 		{"launcher-modes", 416, 335, 0, 335, 676, 842},
-		{"launcher-sources", 619, 559, 0, 558, 1123, 633},
+		{"launcher-sources", 626, 566, 0, 565, 1137, 640},
 		{"wm-binds", 552, 327, 0, 327, 682, 1563},
 		{"launcher", 417, 226, 0, 220, 464, 1894},
 	} {

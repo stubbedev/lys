@@ -179,6 +179,12 @@ Words of an open todo, its place or its tags find it:
 | **Show in Calendar** | Shows it in its list |
 | **Delete Todo** (`Ctrl+Backspace`) | Deletes it. One that was assigned to you elsewhere is deleted in Calendar |
 
+## Agents
+
+Type `agent fix the failing test` and pick a project to begin a session of your [agents](/agents/) there. **Ask an Agent…** asks for the words by themselves.
+
+Two letters of its title or its project find a session, those that wait for you first. `Enter` opens it. Sessions are listed while the agents' service runs, which the launcher does not start only to look; both are offered once you have used Agents.
+
 ## Calendar
 
 Type words of an event, a place or a person to find it in the coming week, or **Agenda** to see the whole week. A call about to start is suggested before you type.

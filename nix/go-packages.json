@@ -24311,6 +24311,7 @@
       "secrets/vault",
       "shell/internal/clock",
       "shell/service/agenda",
+      "shell/service/agents",
       "shell/service/brightnessipc",
       "shell/service/contentindex",
       "shell/service/dialogqueueipc",
@@ -24404,6 +24405,7 @@
       "lib/testbuild",
       "lib/waittest",
       "notes/notestest",
+      "shell/service/agents/agentstest",
       "shell/service/fileindex/fileindextest",
       "shell/service/idleinhibit",
       "shell/service/launcher/launchertest"
@@ -26465,6 +26467,7 @@
       "time"
     ],
     "testImports": [
+      "agents/agentsapi",
       "calendar/calendarapi",
       "calendar/quickadd",
       "calendar/wording",
@@ -26492,6 +26495,7 @@
       "shell/internal/apptest",
       "shell/internal/keytest",
       "shell/service/agenda",
+      "shell/service/agents",
       "shell/service/mail",
       "ui/menutest"
     ],

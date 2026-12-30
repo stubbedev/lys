@@ -954,6 +954,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherSearchConfig.WebEngine", "Web search fallback: the engine's name, shown on the row."},
 	{"LauncherSearchConfig.WebURL", "Web search fallback: the URL, with `{query}` where the search goes."},
 	{"LauncherSearchProvider", "A source of rows in the search panel."},
+	{"LauncherSearchProvider=agents", "The sessions of your agents, found by their title and project: Enter opens one, and `agent water the plants` begins one."},
 	{"LauncherSearchProvider=ai", "AI chats, searchable by their text, each opened to continue or deleted."},
 	{"LauncherSearchProvider=ai-commands", "Saved AI commands, run on the selection or the clipboard and optionally given an argument."},
 	{"LauncherSearchProvider=appearance", "Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them."},
