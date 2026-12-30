@@ -1,59 +1,49 @@
 # Development
 
-How to build and test the window manager. [How the repository is
-built](/development/) covers what every part shares.
-
-[`AGENTS.md`](https://github.com/stubbedev/lys/blob/main/wm/AGENTS.md)
-describes how work is picked and landed; [Architecture](/wm/architecture) the
-design every change builds on. Work is tracked in the
-[issues](https://github.com/stubbedev/lys/issues), grouped by
-[milestone](https://github.com/stubbedev/lys/milestones).
-
-## Development environment
+How to build and test the window manager. [Developing lys](/development/) covers
+what every component shares, and
+[`wm/AGENTS.md`](https://github.com/stubbedev/lys/blob/main/wm/AGENTS.md) the
+rules for changes.
 
 ```sh
-nix develop    # or direnv: use flake
+nix develop .#wm
+go run ./wm/cmd/lys-wm         # a window of your Wayland session
+just wm::docker gates          # vet, lint, tests, race suite, pacing gate
+just wm::docker hardware       # the GPU tests, on the GPU of this machine
+just checks wm-vms-desktop     # the NixOS module in a VM, which needs KVM
 ```
 
-The dev shell (`nix/shell.nix`) provides the Go toolchain, gopls,
-golangci-lint, govulncheck and just, with `CGO_ENABLED=0` and
-`GOTOOLCHAIN=local`.
+## Packages
 
-## Gates
+| Under `wm/` | Holds |
+| --- | --- |
+| `cmd/lys-wm`, `cmd/lys-wm-pace` | The compositor; the frame pacing measurement |
+| `internal/compositor` | Outputs, input and drawing, joined to the layout |
+| `internal/wm`, `anim`, `binds`, `config` | Layout, animation, keys and config, without I/O |
+| `internal/server`, `wire`, `protocol` | Wayland connections and the generated bindings |
+| `internal/backend`, `render`, `gpu` | DRM, nested and headless outputs; Vulkan and software drawing |
+| `internal/session`, `xwayland`, `ipc` | logind and libinput; X11 programs; the socket |
+| `internal/harness` | Tests against a running headless compositor |
 
-From the repository root:
+[Actions](/wm/actions) is generated: edit `wm/internal/wm/actionparse.go`, then
+run `go test ./wm/internal/wm -update`.
+
+## Measure frame pacing {#frame-pacing}
+
+`lys-wm-pace` plays every animation and reports how each frame reached the screen:
 
 ```sh
-just wm::docker gates    # format, vet, lint, tests, build, govulncheck, race detector, pacing gate
-just packages lys-wm     # the package, with its tests
+just wm::docker pace                                   # headless, on the GPU
+just wm::pace drm vulkan 30 "-scenarios move,genie"    # from a text console
 ```
 
-Tests run in a container (`just wm::docker <recipe>`) or a NixOS VM, never
-against the host's desktop session. `just --list wm` shows every recipe.
+Times are p50, p95, p99 and worst, in milliseconds. `late` frames missed the
+vblank they aimed at, `skipped` counts the vblanks lost, `dropped` frames never
+showed.
 
-## Flake checks
+`just wm::pace-gate` compares counts of work, never times, with
+`cmd/lys-wm-pace/baseline.json`. After a change that is meant to cost more, run
+`just wm::pace-baseline-software` and `just wm::docker pace-baseline`.
 
-```sh
-just checks wm-module        # evaluate the NixOS module
-just checks wm-vms-desktop   # the module in a VM on the drm backend (needs KVM)
-```
-
-The other `wm-vms-*` checks cover several GPUs, vkms, everyday clients, screen
-sharing and the tests that need a seat. The XEmbed tray is driven beside `lys-shell`
-in `desktop-vms-session`: a GtkStatusIcon shown, clicked and removed through its
-tray. [`ci.yml`](https://github.com/stubbedev/lys/blob/main/.github/workflows/ci.yml)
-runs them. [Frame pacing](/wm/frame-pacing) covers `lys-wm-pace` and its gate.
-
-## This site
-
-The window manager's pages are the `docs/wm/` section of the
-[lys manual](/), built from the repository's `docs/` directory.
-[Actions](/wm/actions) is generated from `wm.Actions`: edit the action
-summaries in `wm/internal/wm/actionparse.go` and run
-`go test ./wm/internal/wm -update` from the repository root.
-
-```sh
-cd docs
-npm ci
-npm run dev
-```
+`lys-wm --frame-trace <file>` records the same data from a session: a JSON header,
+then one line per frame.

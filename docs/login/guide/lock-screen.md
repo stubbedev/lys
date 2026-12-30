@@ -146,5 +146,4 @@ Leave `external-confirms` out if the locker does not set logind's `LockedHint`.
 | `login.max-attempts` | uint | `0` | Block input after this many failures; the session stays locked. `0` is unlimited. |
 | `login.show-failed-attempts` | bool | `true` | Show the failure count. |
 
-[How the lock screen works](/login/reference/lock-screen) covers the process
-behind it.
+[`lys-login lock`](/login/reference/cli#lys-login-lock) is the process behind it.

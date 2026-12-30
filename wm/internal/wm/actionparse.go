@@ -170,12 +170,12 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "move", Args: "<left|right|up|down>",
-		Summary: "Move the focused window, hy3 style; at the workspace edge it crosses to the neighbouring output's workspace, entering its tree at the near edge, and focus follows. A floating window steps by `floating.step` pixels inside the usable area, and from its edge crosses to the neighbouring output.",
+		Summary: "Move the focused window; at the workspace's edge it goes to the neighbouring output, and focus follows. A floating window steps by `floating.step` pixels.",
 		parse:   directional(func(d Direction) Action { return MoveAction{Dir: d} }),
 	},
 	{
 		Name: "workspace", Args: workspaceTargets,
-		Summary: "Show workspace n, or the one a workspace rule names, on its bound output when a rule binds it; the n-th open workspace after or before the current one, of every output (e) or of the focused output (m); the lowest free number, opened on the focused output (empty); or the one the output showed before it.",
+		Summary: "Show workspace n or the named one; the n-th open one after or before the current, of every output (e) or the focused one (m); the lowest free number (empty); or the one shown before (previous).",
 		parse:   parseWorkspaceAction,
 	},
 	{
@@ -205,7 +205,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "scratchpad", Args: "<toggle <name>|hide>",
-		Summary: "Show the named scratchpad over the focused output, above its workspace and dimming it, or hide it when it shows there; one shown elsewhere moves here. A scratchpad holds windows like a workspace that no number reaches. Toggling one that is empty runs its `exec` from `scratchpads`, and the window that opens lands in it. hide hides the one over the focused output.",
+		Summary: "Show the named scratchpad over the focused output, or hide it there. An empty one runs its `exec` from `scratchpads`. hide hides the one that shows.",
 		parse:   parseScratchpad,
 	},
 	{
@@ -235,7 +235,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "overview", Args: "[toggle|show|hide] [workspace|output|app]",
-		Summary: "Open or close the overview on every output, under a strip of each output's workspaces: the windows of the workspace shown (workspace, the default), every window of the output grouped by workspace (output), or the focused window's app across every workspace and output, on the focused output (app). Without a mode, toggle.",
+		Summary: "Open or close the overview: the windows of the workspace shown (workspace, the default), of all the output's workspaces (output), or of the focused window's app everywhere (app). toggle unless told.",
 		parse:   parseOverview,
 	},
 	{
@@ -368,7 +368,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "summon", Args: "<app_id> <command>",
-		Summary: "Bring the window whose `app_id` matches the pattern, the one used last when several do, to the workspace the focused output shows and focus it, in one step: a minimized window comes back, a pinned one stays pinned. With no such window, run the command as exec does. The pattern is a Go (RE2) regular expression without spaces, unanchored like a rule's `app_id`: `summon ^dev\\.stubbe\\.mail$ ghostty --class=dev.stubbe.mail -e nvim -c Email`.",
+		Summary: "Bring the window whose `app_id` matches the pattern to the focused workspace and focus it, or run the command when there is none. The pattern is a Go (RE2) regular expression without spaces: `summon ^spotify$ spotify`.",
 		parse:   parseSummon,
 	},
 	{
@@ -395,7 +395,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "setlayout", Args: "<tree|scroll>",
-		Summary: "Turn the focused workspace into a tree of splits and tab groups, or into a scrollable strip of columns: each top-level child becomes a column, keeping its share of the width, and nested groups flatten into the column's stack; back, the columns become a horizontal split. Every window and the focus stay.",
+		Summary: "Turn the focused workspace into a tree of splits and tab groups, or into a scrollable strip of columns. Every window and the focus stay.",
 		parse:   parseSetLayout,
 	},
 	{
@@ -425,7 +425,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "changegroup", Args: "<h|v|tab|toggletab|opposite>",
-		Summary: "Change the layout of the focused group, or of the group around the focused window, keeping its ratios. toggletab switches between tabs and the split it had before, h for a group made as tabs; opposite turns h into v and back.",
+		Summary: "Change the layout of the focused group, or of the group around the focused window. toggletab switches between tabs and the split before; opposite turns h into v and back.",
 		parse:   parseChangeGroup,
 	},
 	{
@@ -435,7 +435,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name:    "focusparent",
-		Summary: "Focus the group around the focused window or group, drawn with the active border, so move, swap, moveout, kill, togglefloating and movetoworkspace act on all of it; keyboard input still goes to the window inside.",
+		Summary: "Focus the group around the focused window or group, so move, swap, moveout, kill, togglefloating and movetoworkspace act on all of it.",
 		parse:   bare(FocusParentAction{}),
 	},
 	{
@@ -460,7 +460,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "locktab", Args: "[toggle|on|off]",
-		Summary: "Lock the nearest tab group around the focused window: new windows open beside it instead of in it, and move and swap neither enter nor leave it, though its tabs still reorder. toggle unless told.",
+		Summary: "Lock the nearest tab group around the focused window: new windows open beside it, and move and swap neither enter nor leave it. toggle unless told.",
 		parse:   parseLockTab,
 	},
 	{
@@ -483,7 +483,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "place", Args: "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
-		Summary: "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap.",
+		Summary: "Float the focused window onto that half, third, quarter or the whole usable area, or centre it. almostfill is nine tenths of it; restore returns the window to where it was before.",
 		parse:   parsePlace,
 	},
 	{
@@ -493,7 +493,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "fullscreen", Args: "[toggle|on|off] [fake]",
-		Summary: "Make the focused window cover its output, above the top layer, or end that; toggle unless told. With fake the window stays where it is and is only told it is fullscreen, so a video player in a tile fills the tile.",
+		Summary: "Make the focused window cover its output, or end that; toggle unless told. With fake it stays in its place and is only told it is fullscreen, so a video fills the tile.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
 			fake := len(args) > 0 && args[len(args)-1] == "fake"
 			if fake {
@@ -505,17 +505,17 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "setprop", Args: "<id> <key> <value>",
-		Summary: "Give the window with this IPC ID a rule key until it closes, as a rule matching only it would, after every rule: `setprop 7 border {active: red}`, `setprop 7 opacity 0.8`. The value is YAML, as in the config file.",
+		Summary: "Give the window with this IPC ID a rule key until it closes: `setprop 7 border {active: red}`, `setprop 7 opacity 0.8`. The value is YAML, as in the config file.",
 		parse:   parseSetProp,
 	},
 	{
 		Name: "showdesktop", Args: "[toggle|on|off] [all]",
-		Summary: "Slide the windows of the output under the pointer, or of every output with all, toward their nearest edges until only a sliver of each shows, to reach the desktop. Nothing is resized and the layout stays; keyboard focus leaves the windows. A click on a sliver, a window opening or being activated there, a workspace switch or focusing a window ends it, as does the action again. toggle unless told.",
+		Summary: "Slide the windows of the output under the pointer, or of every output with all, to the edges to reach the desktop. A click on one or the action again brings them back. toggle unless told.",
 		parse:   parseShowDesktop,
 	},
 	{
 		Name: "swallow", Args: "[toggle|on|off]",
-		Summary: "For a window that swallowed the terminal it was started from (see `swallow` in config.md), or that terminal: off shows the terminal again beside the window, on hides it in the window's place once more; toggle unless told.",
+		Summary: "For a window that swallowed its terminal (see [`swallow`](./config#swallow)), or that terminal: off shows the terminal beside the window, on hides it again; toggle unless told.",
 		parse:   parseSwallow,
 	},
 	{
@@ -551,12 +551,12 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name:    "movewindow",
-		Summary: "Mouse binds only: drag the window under the pointer; tiled windows drop into the tree where released. A window drawing its own title bar starts the same drag with xdg_toplevel.move or _NET_WM_MOVERESIZE, with the button or touch point it was pressed with.",
+		Summary: "Mouse binds only: drag the window under the pointer; a tiled window drops into the tree where you let go.",
 		parse:   bare(DragAction{Mode: DragMove}),
 	},
 	{
 		Name:    "resizewindow",
-		Summary: "Mouse binds only: resize the window under the pointer from its nearest corner; tiled windows change their split ratios. A window drawing its own edges starts the same drag from the edge it names with xdg_toplevel.resize or _NET_WM_MOVERESIZE.",
+		Summary: "Mouse binds only: resize the window under the pointer from its nearest corner.",
 		parse:   bare(DragAction{Mode: DragResize}),
 	},
 	{
@@ -566,12 +566,12 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "debug", Args: "<damage|opaque|planes|protocol> [toggle|on|off], protocol dump <file>, <trace|profile> <start <file>|stop>, heap <file>, spin <ms>",
-		Summary: "Debugging a running session, bound to nothing by default. `damage` fills each frame's damage with a tint that fades over 8 frames; `opaque` tints what the culler takes as opaque; `planes` tints every composited frame, so whatever shows untinted went to direct scanout or an overlay plane. `trace` records the frame trace of `-frame-trace` to an absolute path, `profile` a Go CPU profile, and `heap` writes a heap profile once. `protocol` keeps the most recent Wayland messages of every client in memory, and `protocol dump` writes them to an absolute path, oldest first, in the `WAYLAND_DEBUG` format. `spin` keeps the compositor thread running for this many milliseconds of its CPU time without blocking, as a long call into a driver would, to show what the realtime guard does with it.",
+		Summary: "Show or record what the compositor does, to find a fault. [Debug a session](./ipc#debugging-a-running-session) has an example of each.",
 		parse:   parseDebug,
 	},
 	{
 		Name: "casttarget", Args: "<window [id]|output [name]|clear>",
-		Summary: "Point the dynamic screencast source at a window, the focused one unless given, or an output, the focused one unless given, or at nothing. A stream on that source (lys_dynamic_capture_v1) follows without stopping. When the window closes or the output goes, the target clears and the stream shows nothing until the next one.",
+		Summary: "Point the dynamic screencast source at a window or an output, the focused one unless given, or at nothing. A stream of that source follows without stopping.",
 		parse:   parseCastTarget,
 	},
 	{
@@ -586,7 +586,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "cycle", Args: "<next|prev> [app|workspace|output]",
-		Summary: "Walk the windows in most-recently-used order, optionally only the focused app's, workspace's or output's, focusing each; the order changes only when the walk ends, at the release of the bind's modifiers or the next other input.",
+		Summary: "Focus the next window in most-recently-used order, optionally only of the focused app, workspace or output. The order changes once the modifiers are let go.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
 			step, scope, err := parseStepAndScope(spec, args, ScopeApp, ScopeWorkspace, ScopeOutput)
 			if err != nil {
@@ -597,7 +597,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "switcher", Args: "<next|prev> [app]",
-		Summary: "Alt-Tab: select the next or previous window in most-recently-used order, optionally of the focused app; the strip of previews shows after switcher.open_delay if the bind's modifiers are still held, releasing them focuses the selection and Escape cancels.",
+		Summary: "Alt-Tab: select the next or previous window in most-recently-used order, optionally of the focused app. Letting go of the modifiers focuses it; Escape cancels.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
 			step, scope, err := parseStepAndScope(spec, args, ScopeApp)
 			if err != nil {
@@ -644,7 +644,7 @@ func ParseAction(text string) (Action, error) {
 
 func Reference() string {
 	var b strings.Builder
-	b.WriteString("# Actions\n\nEvery keybind, every `gestures` entry with an `action` and `lysctl compositor dispatch` takes one of these. A gesture can also drive something directly: see `gestures` in config.md. This file is generated from `wm.Actions`; run `go test ./internal/wm -update` after changing them.\n\n| Action | Arguments | Effect |\n| --- | --- | --- |\n")
+	b.WriteString("# Actions\n\nWhat a key, a gesture or a screen corner can do, and `lysctl compositor dispatch` too:\n\n```yaml\nbinds:\n  - {chord: SUPER + O, action: workspace previous}\n  - {chord: SUPER + B, action: exec firefox}\n```\n\n```sh\nlysctl compositor dispatch \"workspace 3\" \"exec firefox\"\n```\n\nThis page is generated from `wm.Actions`; run `go test ./wm/internal/wm -update` after changing them.\n\n| Action | Arguments | Effect |\n| --- | --- | --- |\n")
 	for _, spec := range Actions {
 		args := spec.Args
 		if args != "" {

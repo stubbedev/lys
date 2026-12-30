@@ -1,39 +1,34 @@
 # Development
 
-The code is under `login/`. `nix develop .#login` gives the dev shell: the pinned Go toolchain, the lint stack, fonts, and the headless sway and
-private D-Bus the tests use.
+How to build and test the login and lock screens. [Developing lys](/development/)
+covers what every component shares.
 
-| Recipe | Effect |
+```sh
+nix develop .#login
+go build ./login/cmd/lys-login ./login/cmd/lys-login-daemon
+just in login test                    # the tests, those with a display skipped
+just gates login                      # what CI runs
+just checks login-vms-greeter         # one VM check, which needs KVM
+just login::distro-vm debian          # install the .deb and log in, in a VM
+```
+
+| Under `login/` | Holds |
 | --- | --- |
-| `just check` | Release gates in order: vet, lint, no-fused, test, race, build. |
-| `just vet` | `go vet ./...` |
-| `just lint` | `just fmt-check` and `golangci-lint run` (`.golangci.yml`). |
-| `just fmt-check` | Fail on a float product added unrounded (`ci/fusefix -check`) and on unformatted sources (`golangci-lint fmt --diff`). |
-| `just no-fused` | Fail on float products fused into FMA; `just fmt` rounds them. |
-| `just test [args]` | `go test -shuffle=on ./...` |
-| `just race` | Tests under the race detector. |
-| `just build` | Compile every package. |
-| `just fmt` | Round every float product before it is added (`ci/fusefix`), then format all Go sources (gofumpt, gci). |
-| `just dist` | Release binaries in `dist/`, pure Go, with the standard loader and the wordlist notice. |
-| `just distro-vm <debian\|fedora>` | Build, install and log in through the `.deb` or `.rpm` in a cloud VM (KVM, guest network). |
+| `cmd/lys-login` | The login screen, the lock screen and the kiosk under greetd |
+| `cmd/lys-login-daemon`, `internal/dm` | The display manager: VTs, workers, PAM sessions, upgrades |
+| `internal/greeter`, `internal/lock` | The two screens; `internal/screen` is what they share |
+| `internal/auth`, `internal/fprint` | PAM conversations and fprintd |
+| `internal/kiosk` | The `lys-wm` config the login screen runs in |
+| `greeterconfig`, `cursorrecord`, `dmsocket` | What Settings and `lysctl` use |
 
-NixOS VM checks (KVM), each `just <name>`. A check boots one VM and runs its
-scenarios on it in turn, resetting the display manager in between; a failure
-names its scenario.
-
-| Check | Scenarios |
+| VM check | Covers |
 | --- | --- |
-| `vms-greeter` | `login`: daemon, greeter in `lys-wm`, wrong and right password, logind session, Secrets unlock, greeter returns. `handover`: the frame the greeter leaves, dissolved into by the session. `accessibility`: accessibility menu, Super+Alt+S with Orca, persistence. |
-| `vms-keyboard` | `x11_session`: X11 session registered as `x11`, greeter as `wayland`. `keyboard_german`, `keyboard_switching`: system layout, layout switching, per-user layout. `keyring`, `no_keyring`: gnome-keyring started and unlocked without its PAM module; warnings for a rejected password and no keyring. |
-| `vms-sessions` | `lock`: lock screen status row, layout switch, fprintd match and mismatch. `rekey`: a changed password re-keys the login collection. `switch`: fast user switching, upgrade with two sessions, logout, stop. `upgrade`: in-place upgrade with a session and lock screen; refused and failed upgrades. |
-| `vms-greetd` | `lavapipe`: greeter under greetd in the `lys-wm` kiosk of `lys-login kiosk`, on lavapipe. `hidden`: a system account left out of the list but typed in. `deadkey`: a dead key in the password. `wallclock`: setting the wall clock updates the login clock. `persist`: login screen changes kept over a reboot, a remote session that ends before the network does. |
-| `vms-autologin` | `autologin`: autologin and greeter after logout while the network is still coming up, LUKS passphrase opening the keyring. |
+| `login-vms-greeter` | A login, the hand-over to the session, accessibility |
+| `login-vms-keyboard` | X11 sessions, keyboard layouts, the keyring |
+| `login-vms-sessions` | The lock screen, switching users, upgrades |
+| `login-vms-greetd` | The login screen under greetd |
+| `login-vms-autologin` | Autologin, and the disk's passphrase for the keyring |
 
-Each check is also `just checks login-<name>` from the repository root. Repository-wide recipes, the Nix layout, CI and releases are in [Developing lys](/development/).
-
-The VM checks show the greeter on virtio-gpu, which has no Vulkan driver, so
-`nix/tests/vm.nix` sets `LYS_WM_RENDERER=lavapipe` in the session variables
-for the greeter's `lys-wm` and the `lys-wm` sessions.
-
-The greeter logs `greeter: ready: ...` once its first frame is on screen and it
-holds keyboard focus on a form field. VM checks wait for that line before typing.
+A VM has no Vulkan driver, so the checks set `LYS_WM_RENDERER=lavapipe`. The login
+screen logs `greeter: ready:` when it can take keys. Wait for that line before a test
+types.

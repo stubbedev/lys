@@ -47,10 +47,8 @@ lines are `optional` and do nothing without gnome-keyring (Debian package
 
 ::: details What the packaged service holds
 - **Debian, Ubuntu, Fedora**: `pam_unix` over `common-account` on Debian,
-  `password-auth` on Fedora. `pam_fprintd` never sits in it, so a typed password
-  is checked at once while the lock screen scans for a fingerprint itself.
-  Fedora's `system-auth` carries `pam_fprintd` when authselect's
-  `with-fingerprint` is on, which makes a typed password wait for the scan.
+  `password-auth` on Fedora. Keep `pam_fprintd` out of it: a typed password would
+  wait for the scan. Fedora's `system-auth` can hold it.
 - **NixOS**: its gnome-keyring lines are enabled unless
   `services.lys-secrets.enable` is set.
 - **home-manager**: `lock.enable` only prints the steps above.

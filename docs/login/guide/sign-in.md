@@ -85,5 +85,12 @@ If apps still ask for a keyring password, look for the reason:
 journalctl -b -u lys-login -p warning
 ```
 
-KWallet opens only through `pam_kwallet` in the PAM stack.
-[How it works](/login/reference/architecture#the-keyring) has the details.
+| It says | Do |
+| --- | --- |
+| The keyring refused the password | Give the keyring your login password |
+| Another program keeps the passwords, such as KeePassXC | Unlock it there |
+| KWallet | Put `pam_kwallet` in the PAM stack: it takes a password from nowhere else |
+| No provider | Install [Secrets](/secrets/) or gnome-keyring |
+
+The password is handed to the keyring over a socket, never over D-Bus, a command line
+or the environment.

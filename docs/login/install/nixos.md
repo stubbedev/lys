@@ -51,8 +51,7 @@ programs.lys-login.greeter.splashPackage = config.boot.lys-splash.package;
 ```
 
 With [Splash](/splash/) as boot splash, the login screen then fades in over the
-splash's logo with no blank frame between them
-([how](/login/reference/architecture#taking-over-from-the-splash)).
+splash's logo with no blank frame between them.
 
 ## Log in without typing
 
@@ -95,21 +94,22 @@ greetd then runs the login screen in the same `lys-wm` kiosk, started by
 ## Upgrades
 
 `nixos-rebuild switch` never restarts the display manager, so your session stays.
-When it changed, the switch reloads it, which
-[upgrades it in place](/login/reference/architecture#upgrading-in-place). If the
-upgrade fails the old one keeps running, the switch exits 4 and lists
-`lys-login-upgrade-failed.service`, whose status has the reason.
+When it changed, the switch upgrades it in place. A lock screen that is up stays on its
+old version until you unlock.
+
+If the upgrade fails, the old one keeps running and the switch exits 4. The reason:
+
+```sh
+systemctl status lys-login-upgrade-failed
+```
 
 ::: details What the module sets up
 - `lys-login-daemon` as `display-manager.service` with the flake's `lys-wm`.
 - The `lys-login`, `lys-login-autologin` and `lys-login-fingerprint`
   [PAM services](/login/guide/pam), with `pam_fprintd` off in `lys-login`.
 - The `lys-greeter` user and `/var/lib/lys-greeter`.
-- With `splashPackage`, a unit that conflicts with `lys-splash-quit.service`,
-  which `multi-user.target` no longer wants, so a switch leaves the session
-  alone. It runs `lys-splash deactivate` before `lys-wm` starts, and the daemon
-  runs `lys-splash quit --retain-splash` once the first frame is presented.
-- A login that [does not wait for the network](/login/reference/architecture#logging-in-before-the-network).
+- With `splashPackage`, the hand-over from the splash.
+- Logins, console logins too, that do not wait for the network.
 :::
 
 ## Options

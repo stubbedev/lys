@@ -33,7 +33,7 @@ packages, the tarball and the greeter under greetd. lys-login's own pages cover
 [NixOS](https://stubbedev.github.io/lys/login/install/nixos),
 [the packages](https://stubbedev.github.io/lys/login/install/packages) and
 [other systems](https://stubbedev.github.io/lys/login/install/other), then
-configuration, PAM setup and architecture.
+configuration and PAM setup.
 
 ## License
 

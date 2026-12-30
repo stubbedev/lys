@@ -1,23 +1,27 @@
 # IPC
 
-lys-wm listens on `$XDG_RUNTIME_DIR/lys-wm/<WAYLAND_DISPLAY>.sock` and exports
-the path as `LYS_WM_SOCKET` to everything it starts.
+For programs that talk to the window manager: a Unix socket that takes and answers
+JSON. From a script, [`lysctl`](/ctl/) speaks it for you:
 
-## lysctl
+```sh
+lysctl window list --json
+lysctl workspace focus 3
+lysctl compositor dispatch "workspace 3" "exec foot"
+lysctl compositor watch workspace focus --json
+```
 
-[`lysctl`](/ctl/), the desktop's command line, speaks this protocol: its nouns
-[`window`](/ctl/reference/window), [`workspace`](/ctl/reference/workspace),
-[`output`](/ctl/reference/output), [`input`](/ctl/reference/input) and
-[`compositor`](/ctl/reference/compositor) are commands to the compositor. It finds the socket
-through `LYS_WM_SOCKET`, then takes the only socket in
-`$XDG_RUNTIME_DIR/lys-wm`. `lysctl compositor dispatch <action>...` runs any
-[action](./actions), each quoted as one argument, as one [batch](#batches).
+The socket is `$LYS_WM_SOCKET`, which everything lys-wm starts has, or
+`$XDG_RUNTIME_DIR/lys-wm/<WAYLAND_DISPLAY>.sock`:
+
+```sh
+echo '{"request":"active_window"}' | socat - "UNIX-CONNECT:$LYS_WM_SOCKET"
+```
 
 ## Protocol
 
-One request per connection: the client sends one JSON line, reads one
-response line, and the server closes the connection (except `watch` and
-`capture`). Requests must arrive within 5 seconds and be under 64 KiB.
+One request per connection: send one JSON line, read one, and the server closes the
+connection, except for `watch` and `capture`. A request must arrive within 5 seconds
+and be under 64 KiB.
 
 ```json
 {"request":"dispatch","params":{"actions":["movetoworkspace 3"]}}
@@ -56,12 +60,9 @@ A field a request does not have is an error. The response always has
 
 `message` is for people; match on `code`.
 
-`version` changes when the protocol does incompatibly. A client refuses any
-version but its own, naming both, as `lysctl` does. It meets another one
-when an [upgrade](./guide/upgrade) has moved the session to another lys-wm and
-the client has not been restarted, or the other way round. `upgrade` is the
-one request `lysctl` also makes of a lys-wm of version 1, so that a session
-can leave it.
+`version` changes when the protocol does incompatibly. Refuse any version but your
+own. You meet another one when an [upgrade](./guide/upgrade) moved the session to
+another lys-wm; restart the client then.
 
 Go programs of this repository use `lib/wmipc`, which declares every request,
 result and event, and its client `lib/wmipc/wmclient`.
@@ -86,8 +87,11 @@ result and event, and its client `lib/wmipc/wmclient`.
 | `zoom` | The zoom factor; absent at 1 |
 | `transform` | `90`, `flipped-270`, ...; absent when normal |
 | `mirror_of` | The output this one [mirrors](./config#outputs), or the `mirror` [action](./actions) made it mirror until the next reload |
-| `primary` | Present and true on the one output [`primary_output`](./config#primary_output) names: the first placed output it matches. No output has it while the key is unset or matches no placed output, and a mirror never does. The `primaryoutput` and `clearprimaryoutput` [actions](./actions) set and clear it until the next reload |
-| `capabilities` | What the output can do, whatever its rule asks: `hdr`, an HDR signal (the panel's EDID and the connector allow one and the renderer has the float targets HDR composites in); `vrr`, adaptive sync; `max_bitdepth`, `8` or `10`, the deepest frames its primary plane scans out; `oled`, an organic LED panel, as its EDID's DisplayID data says, and false where the EDID does not say. Every output takes every `transform`, as lys-wm rotates in its renderer |
+| `primary` | Present and true on the output that [`primary_output`](./config#primary_output) or the `primaryoutput` [action](./actions) names. Absent on every output when nothing names one |
+| `capabilities` | What the output can do, whatever its rule asks |
+| `capabilities.hdr`, `.vrr` | It takes an HDR signal; adaptive sync |
+| `capabilities.max_bitdepth` | `8` or `10` |
+| `capabilities.oled` | Its EDID says it is an organic LED panel |
 
 **`output_modes`**: what every connected output can show, by name, one that is
 off or mirrors another included. `enabled` is false for one that is off.
@@ -171,13 +175,13 @@ written; `flags` lists any of `locked`, `repeating`, `release`, `pass`,
 {"submap":"","chord":"SUPER","action":"global shell:launcher","description":"Open the launcher","flags":["release"],"cooldown_ms":150}
 ```
 
-**`keyboard_layouts`**: the keyboard's layouts in keymap order, named as
-the `layout` query names them, and the index of the active one:
-`{"names":["English (US)","Danish"],"active":1}`. The
-[`switchlayout <n>`](./actions) action switches to one by that index,
-and refuses an index past the last with an error naming `xkb: no layout`,
-changing nothing. No event reports a change of the list itself; the
-`layout` event reports a change of the active layout.
+**`keyboard_layouts`**: the layouts in keymap order, and the index of the active one.
+The [`switchlayout <n>`](./actions) action takes that index. The `layout` event tells
+when the active one changes.
+
+```json
+{"names":["English (US)","Danish"],"active":1}
+```
 
 **State queries**, each matching an [event](#events) of the same name:
 
@@ -190,44 +194,53 @@ changing nothing. No event reports a change of the list itself; the
 | `reduced_motion` | Whether `animations.reduced_motion` is in force |
 | `config_problems` | `{"rejected":false,"messages":[]}`: `rejected` when the whole file was refused and the previous config runs; `messages` lists what was not applied |
 
-**`flips`**: how many frames each output has flipped onto the screen since it
-came up, `[{"output":"eDP-1","flips":48210}]`; mirrors are left out. Every
-flip takes a laptop panel out of self refresh, so on a still desktop the
-counts stand still. No event announces a flip: sample the query twice and
-take the difference.
+**`flips`**: how many frames each output has shown since it came up, mirrors left out.
+No event reports a flip: query twice and take the difference.
 
-**`cast_target`**: what the dynamic screencast source shows:
-`{"kind":"window","window":7}`, `{"kind":"output","output":"DP-1"}` or
-`{"kind":"none"}`. The `casttarget` action sets it. A capture client creates
-the source with `lys_dynamic_capture_source_manager_v1.create_source`
-(lys-lib's `lys-dynamic-capture-v1.xml`, a privileged global) and opens an
-ext-image-copy-capture session on it. The session waits for the first target
-and follows every change without stopping: new buffer constraints only on a
-size change, full damage on the first frame after a change. A window target
-follows its window anywhere; when the window closes or the output goes, the
-target clears and frames are black at the last size.
+```json
+[{"output":"eDP-1","flips":48210}]
+```
 
-**`icon`**: the window's icon buffer with the smallest edge at or above
-`size`, else the largest: `{"size":64,"scale":1,"png":"<base64>"}`. The error
-`not_found` when the window is gone or has no icon buffer; resolve a named icon through the icon
-theme yourself.
+**`cast_target`**: what the dynamic screencast source shows, as the `casttarget` action
+set it:
 
-**`pick_window`**: waits for the next click and answers the window ID under it,
-or the error `not_found`. The cursor is a crosshair and no client sees the pointer or click.
-Escape cancels with the error `refused`; so does closing the connection. One pick at a
-time; the client waits up to 2 minutes.
+```json
+{"kind":"window","window":7}
+{"kind":"output","output":"DP-1"}
+{"kind":"none"}
+```
 
-**`upgrade`**: `{"pid":...,"binary":...,"clients":...,"windows":...}` for the
-new compositor process. If the session already runs `binary`, the same file
-under any path, nothing happens. The answer is then the running process's,
-with `"unchanged":true`. With `notice`, a failure also shows as a notice on
-every output until it is dismissed, and an unchanged answer clears it.
+A capture client creates the source with
+`lys_dynamic_capture_source_manager_v1.create_source` and opens an
+ext-image-copy-capture session on it. The session follows every change without
+stopping. Frames are black while there is no target.
 
-**`binary`**: the absolute path of the file the compositor process runs,
-symlinks resolved, `"/nix/store/…-lys-wm/bin/lys-wm"`; after an
-[upgrade](./guide/upgrade) the new process's. Compare files, not
-strings: `[[ $path -ef /run/current-system/sw/bin/lys-wm ]]` follows symlinks
-and matches what `upgrade` treats as the same binary.
+**`icon`**: the window's icon buffer whose smallest edge is at or above `size`, else the
+largest. `not_found` when the window is gone or has no buffer; look a named icon up in
+the icon theme yourself.
+
+```json
+{"size":64,"scale":1,"png":"<base64>"}
+```
+
+**`pick_window`**: waits up to 2 minutes for a click and answers the ID of the window
+under it, or `not_found`. No client sees the click. Escape and closing the connection
+cancel with `refused`. One pick runs at a time.
+
+**`upgrade`**: moves the session to `binary`; see [Upgrading in place](./guide/upgrade).
+`"unchanged":true` says the session already runs that file. With `notice`, a failure
+also shows on every output.
+
+```json
+{"pid":4242,"binary":"/usr/bin/lys-wm","clients":12,"windows":7}
+```
+
+**`binary`**: the absolute path of the file the compositor runs, symlinks resolved.
+Compare files, not strings:
+
+```sh
+[[ $(lysctl compositor binary) -ef /usr/bin/lys-wm ]]
+```
 
 **`workspace_layouts`**: every numbered workspace that holds a tiled or
 floating window, in ID order, as `set_workspace_layout` takes it; see
@@ -237,29 +250,28 @@ floating window, in ID order, as `set_workspace_layout` takes it; see
 
 ### Batches
 
-`dispatch` runs its `actions` in order in one pass of the event loop, so they
-land as one transaction: watchers see one burst, each window's `rect`
-once. It stops at the first failure with `action <index> (<text>): ...`
-(index from 0); earlier actions stay applied. An action on a window that is
-gone, such as `closewindow 7`, fails with `not_found`.
+`dispatch` runs its `actions` in order and at once, so watchers see one change. It
+stops at the first failure with `action <index> (<text>): ...`, counted from 0, and
+earlier actions stay applied.
 
 ```json
 {"request":"dispatch","params":{"actions":["workspace 2","exec foot","togglefloating"]}}
 ```
 
-With `window`, the batch acts on that window in place of the focused one,
-which keeps the focus: no workspace is switched to show it, and a window in a
-hidden scratchpad is acted on where it is. Every action must be one that acts
-on a window, or the request is refused with `invalid`. A window that is gone
-is refused with `not_found`, a swallowed or minimized one with `refused`, and
-nothing changes. `movetooutput` focuses the window there, as it does without
-`window`, and `movetoworkspace ... follow` shows it. A window that
-turns fullscreen or maximized covers its workspace and takes that workspace's
-focus, so that keys do not go to a window hidden behind it.
+With `window`, the batch acts on that window, and the focus stays where it is:
 
 ```json
 {"request":"dispatch","params":{"window":7,"actions":["togglefloating"]}}
 ```
+
+| Refused with | When |
+| --- | --- |
+| `invalid` | An action does not act on a window |
+| `not_found` | The window is gone |
+| `refused` | The window is minimized or swallowed |
+
+`movetooutput` and `movetoworkspace ... follow` still move the focus. So does a
+window that turns fullscreen or maximized over the focused one.
 
 ### Workspace layouts
 
@@ -283,25 +295,25 @@ layout and restore it:
 | `fixed` | A scrolling root's column width in pixels; absent elsewhere |
 | `floating` | Floating windows bottom to top, each at its `rect` in layout coordinates, fitted to its size limits |
 
-Every window named moves to the workspace, tiled where the tree puts it or
-floating at its rect; a minimized one comes back. The workspace's tiled
-windows the tree does not name stay, after the tree's children in its root;
-its other floating windows stay as they are. The focused window keeps the
-focus. Nothing else moves: the workspace shown and the focused output stay.
+- Every window named moves to the workspace, and a minimized one comes back.
+- Tiled windows of the workspace that the tree does not name follow its children.
+  Other floating windows stay as they are.
+- The focus, the workspace shown and the focused output stay.
 
-The request is refused, changing nothing, with the error `layout_stale` when a
-window ID is not mapped or the output is not connected, and with
-`layout_impossible` when the workspace is below 1, nothing is named,
-a window is named twice or is swallowed, a group is empty or of an unknown
-layout, a ratio is not above 0, `fixed` is set outside a scrolling root, the
-root is `scroll` on a tree workspace or not on a scrolling one, a scrolling
-column is not windows stacked (`v`) or tabbed, or a floating rect is empty or
-off its output.
+A refused request changes nothing:
+
+| Error | When |
+| --- | --- |
+| `layout_stale` | A window ID is not mapped, or the output is not connected |
+| `layout_impossible`, windows | None is named, one is named twice, or one is swallowed |
+| `layout_impossible`, groups | A group is empty or of an unknown layout, or a ratio is not above 0 |
+| `layout_impossible`, scrolling | The root is `scroll` on a tree workspace or the reverse, a column is not `v` or `tab`, or `fixed` is set elsewhere |
+| `layout_impossible`, places | The workspace is below 1, or a floating rect is empty or off its output |
 
 ### Virtual outputs
 
-`create_output` adds an output that exists only in memory, e.g. to stream to
-another device:
+`create_output` adds an output that exists only in memory, to stream to another
+device. `lysctl output create 1920x1080@60 --scale 1.5 --name tablet` does the same:
 
 ```json
 {"request":"create_output","params":{"mode":{"width":1920,"height":1080,"refresh_mhz":60000},"scale":1.5,"name":"tablet"}}
@@ -313,23 +325,20 @@ another device:
 - `name` defaults to the lowest free `VIRT-<n>` and must be unused.
 - `scale` overrides the [output rules](./config#outputs); without it the rules
   decide, as they do position and `disabled`.
-- It behaves like a monitor in `outputs`, `wl_output`, `xdg_output`,
-  wlr-output-management and ext-workspace, and gets workspaces.
-- It renders offscreen on the session's GPU at its refresh rate, only while a
-  capture (ext-image-copy-capture, wlr-screencopy, the screencast portal) is
-  on it. Otherwise its windows get frame callbacks at
-  [`hidden_frame_rate`](./config#hidden_frame_rate).
+- It gets workspaces like a monitor, and draws only while something captures it.
 
-`remove_output` removes a virtual output by `name`: its workspaces and windows
-move as when a monitor is unplugged, and its captures stop. Virtual outputs
-last until removed or until lys-wm exits, and block an
-[upgrade](./guide/upgrade). For permanent ones, use
-[`virtual_outputs`](./config#virtual_outputs).
+`remove_output` takes its `name`, and its windows move to the outputs left. Virtual
+outputs last until lys-wm exits and block an [upgrade](./guide/upgrade). For permanent
+ones, use [`virtual_outputs`](./config#virtual_outputs).
 
 ## Changing an output
 
-`set_output` changes one output until the next reload, as wlr-output-management
-tools do, and leaves what it does not name.
+`set_output` changes one output until the next reload, and leaves what it does not
+name:
+
+```json
+{"request":"set_output","params":{"name":"DP-1","scale":1.25,"mode":{"width":2560,"height":1440}}}
+```
 
 - `mode` is one of the output's own: the nearest refresh rate within 1 Hz, the
   fastest of its size without `refresh_mhz`.
@@ -341,79 +350,49 @@ tools do, and leaves what it does not name.
 
 ## Debugging a running session
 
-The `debug` action works on a live session:
+The `debug` action works on a live session. Paths are absolute.
 
 ```sh
-lysctl compositor dispatch "debug damage on"            # tint each frame's damage, fading over 8 frames
-lysctl compositor dispatch "debug opaque on"            # tint what the culler treats as opaque
-lysctl compositor dispatch "debug planes on"            # tint composited frames; untinted = direct scanout or overlay plane
+lysctl compositor dispatch "debug damage on"            # tint what each frame draws anew
+lysctl compositor dispatch "debug opaque on"            # tint what counts as opaque
+lysctl compositor dispatch "debug planes on"            # tint what the GPU composites
 lysctl compositor dispatch "debug trace start /tmp/frames.jsonl"
-lysctl compositor dispatch "debug trace stop"           # same format as -frame-trace; see Frame pacing
+lysctl compositor dispatch "debug trace stop"
 lysctl compositor dispatch "debug profile start /tmp/cpu.pprof"
 lysctl compositor dispatch "debug profile stop"
 lysctl compositor dispatch "debug heap /tmp/heap.pprof"
-lysctl compositor dispatch "debug protocol on"          # keep each client's recent Wayland messages in memory
+lysctl compositor dispatch "debug protocol on"          # keep each app's recent Wayland messages
 lysctl compositor dispatch "debug protocol dump /tmp/wire.log"
-lysctl compositor dispatch "debug protocol off"         # drop them
-lysctl compositor dispatch "debug spin 500"             # run the compositor thread 500 ms without blocking
+lysctl compositor dispatch "debug protocol off"
+lysctl compositor dispatch "debug spin 500"             # keep the compositor busy for 500 ms, 10000 at most
 ```
 
-- Overlays take `on`, `off` or `toggle` (default). They are drawn after the
-  scene and are not scene damage, so an idle screen stops redrawing once the
-  last tint fades. `debug planes` never takes a window off direct scanout.
-- Paths must be absolute. Only one trace and one profile at a time; a trace
-  started with `-frame-trace` cannot be stopped here.
-- `debug protocol on` records the last 4096 messages each client sent and was
-  sent, so a client that stops responding can be looked at after the fact
-  without having run it under `WAYLAND_DEBUG`. A message keeps the first 128
-  bytes of its arguments; anything longer shows as `<truncated>`. Recording
-  costs nothing while off, and a client that disconnects takes its record with
-  it, as does an [upgrade](./guide/upgrade).
-- `debug spin` keeps the compositor thread busy for that many milliseconds of
-  its CPU time, 1 to 10000, without blocking and without a point where Go could
-  preempt it, the way a long call into a driver would. Under a finite
-  `RLIMIT_RTTIME` its realtime guard moves it to normal priority and logs the
-  demotion with the thread's stack; see [Threading](./architecture#threading).
-- `debug protocol dump` writes every connected client's record, oldest first,
-  in the `WAYLAND_DEBUG` format. Each line is tagged `{pid/connection}`, since
-  one process can hold several connections with their own object IDs, and its
-  time counts in milliseconds from the start given on the first line.
-  `LYS_WM_DEBUG=wire` prints the same lines live to stderr.
-- While the protocol is recorded, a stall report also writes that dump by
-  itself. lys-wm reports a commit that has waited over a quarter second for
-  its syncobj acquire point or its writer's implicit fence, a buffer whose
-  release waits for a display plane, and a syncobj release point the kernel
-  has not reached over a quarter second after lys-wm let its buffer go, naming
-  the surface, its client and the buffer, for a release point also its
-  timeline, the point and what it waits for (the GPU fence lys-wm attached,
-  or nothing when lys-wm signalled it or failed to). A line follows when the
-  wait clears. The report then ends with the path of the dump taken at that moment:
-  `$XDG_RUNTIME_DIR/lys-wm/<display>.stall-<n>.log`, beside the IPC socket,
-  `<n>` from 0 to 7. One dump is written per stall, stalls found together share
-  it, and the ninth overwrites the first. With recording off, nothing is
-  written.
-
-The trace format is described in [Frame pacing](./frame-pacing#the-trace).
+- The tints take `on`, `off` or `toggle`, the default.
+- A trace has a line per frame, as `lys-wm --frame-trace` writes it. One trace and one
+  profile run at a time.
+- `debug protocol` keeps the last 4096 messages each app sent and was sent, in the
+  format of `WAYLAND_DEBUG`. Window titles and the keys you press are among them.
+- While it records, a frame that waits over a quarter second for an app writes a dump
+  by itself: `$XDG_RUNTIME_DIR/lys-wm/<display>.stall-<n>.log`, the last 8 of them.
+- `LYS_WM_DEBUG=wire` prints the messages to standard error from the start.
 
 ## Events
 
-`watch` answers `{"version":2,"result":{"stream":"<id>"}}`, then writes one JSON
-object per line, each with an `event` field. The param `kinds` lists the events
-to write, `{"request":"watch","params":{"kinds":["output","workspace"]}}`; without
-it, or with an empty list, every event is written. A name that is not in the
-table below is refused with `invalid`.
+`watch` keeps the connection open and writes one JSON object per line:
 
-`set_watch_kinds` changes the `kinds` of an open watch, on a connection of its
-own: once it is answered, every later event of the new `kinds` is on the stream.
-An upgrade of lys-wm keeps a watch with its ID and its `kinds`.
+```json
+{"request":"watch","params":{"kinds":["output","workspace"],"snapshot":true}}
+{"version":2,"result":{"stream":"<id>"}}
+{"event":"workspace","output":"DP-1","workspace":2}
+```
 
-With the param `"snapshot":true` a watch first writes the current state as the
-events that would build it from nothing (outputs, workspaces, windows, focus,
-scratchpads, layers, binds, submap, layout, locks, ...), those of its `kinds`.
-The snapshot and the live stream are cut in one loop pass, so nothing falls
-between them.
+- `kinds` lists the events to write. Without it, or empty, every event is written.
+- `snapshot` first writes the current state as events. Nothing is lost between it and
+  what follows.
+- `set_watch_kinds`, on a connection of its own, changes the `kinds` of an open watch.
+- An [upgrade](./guide/upgrade) of lys-wm keeps the watch.
 
-Events from one loop pass arrive in this order: `dispatch`; per output
+Events of one change arrive in this order: `dispatch`; per output
 `output` and `workspace`; `focused_output`; per window `close`, `open`, then
 its changes; `focus`; `show_desktop`; `mru`; `switcher`; `binds`; `submap`;
 `layout`; `locks`; `reduced_motion`; `overview`; `cast_target`;
@@ -458,15 +437,21 @@ its changes; `focus`; `show_desktop`; `mru`; `switcher`; `binds`; `submap`;
 | `bell` | `window` (ID or `null`) | `xdg_system_bell_v1` rang |
 | `window_menu` | `window`, `x`, `y` | `xdg_toplevel.show_window_menu`; the point is in layout coordinates |
 
-A watcher 256 events of its `kinds` behind is disconnected; reconnect and re-query.
+A watcher that falls 256 events behind is disconnected. Connect again with `snapshot`.
 
 ## Input capture
 
-`capture` lets a software KVM (Deskflow, Input Leap, lan-mouse, via
-lys-shell's InputCapture portal) take the local pointer and keyboard when the
-pointer crosses a screen edge. It answers `{"version":2}` and stays open both
-ways: the client writes commands, lys-wm writes events, as JSON lines. The
-first event is `keymap`. Closing the connection ends the capture.
+`capture` hands the pointer and keyboard to a program when the pointer crosses a
+screen edge, as Deskflow, Input Leap and lan-mouse need through the InputCapture
+portal. The connection stays open: you write commands, lys-wm writes events, first
+`keymap`. Closing it ends the capture.
+
+```json
+{"request":"capture"}
+{"version":2}
+{"command":"barriers","barriers":[{"id":1,"x1":1920,"y1":0,"x2":1920,"y2":1079}]}
+{"command":"enable"}
+```
 
 | `command` | Fields | Effect |
 | --- | --- | --- |
@@ -475,14 +460,13 @@ first event is `keymap`. Closing the connection ends the capture.
 | `disable` | | Disarm them; an active capture ends without an event |
 | `release` | optional `at` (`{"x","y"}`) | End the active capture, warping the pointer to `at` (clamped to the outputs); answered by `deactivated` |
 
-A barrier is a horizontal (`y1 == y2`) or vertical (`x1 == x2`) line in
-logical pixels, with a non-zero `id` unique to the client. It lies on the top
-or left edge of the pixels it names, both ends inclusive: the right edge of a
-1920x1080 output at 0,0 is `{"x1":1920,"y1":0,"x2":1920,"y2":1079}`. It
-triggers when relative motion would cross it, even though the pointer stops
-at the edge. Barriers do not trigger while the session is locked, a pointer
-constraint is active, a button is held on a surface or a drag is running.
-Only one capture is active at a time.
+- A barrier is a horizontal (`y1 == y2`) or vertical (`x1 == x2`) line in logical
+  pixels, both ends included, with an `id` other than 0.
+- It lies on the top or left edge of the pixels it names. The example is the right edge
+  of a 1920x1080 output at 0,0.
+- It does not trigger while the screen is locked, a button is held, a drag runs or a
+  game holds the pointer.
+- Only one capture is active at a time.
 
 Each applied command is answered by `{"event":"applied"}` after the events it
 caused. A malformed or refused command gets `{"event":"error","error":"..."}`
@@ -503,8 +487,5 @@ and ends the capture.
 | `key` | `key` (evdev code), `pressed` | |
 | `modifiers` | `depressed`, `latched`, `locked`, `group` | At activation and whenever a key changes them |
 
-While a capture is active, no input reaches surfaces and no binds run: the
-focused surface gets `wl_keyboard.leave` and `wl_pointer.leave`, and the
-pointer stays put. When it ends, keyboard focus returns with held keys and the
-pointer re-enters whatever is under it. Super+Escape always ends the capture
-and disables the client; no client sees the press.
+While a capture is active, no app gets input and no binds run. Super+Escape always ends
+it and disables the client; no client sees the press.

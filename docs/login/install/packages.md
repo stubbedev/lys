@@ -55,9 +55,8 @@ Debian 13's Mesa included.
 
 ## Upgrades
 
-Upgrading the package reloads a running `lys-login.service`, which
-[upgrades the daemon in place](/login/reference/architecture#upgrading-in-place)
-and leaves your session alone. If that fails the old daemon keeps running, the
+Upgrading the package upgrades the running display manager in place and leaves your
+session alone. If that fails the old daemon keeps running, the
 package still installs and prints a notice; the reason is in
 `journalctl -u lys-login`. Try again with:
 
@@ -68,9 +67,7 @@ sudo systemctl reload lys-login
 ## With the boot splash
 
 With [Splash](/splash/) installed at `/usr/bin/lys-splash`, the login screen fades
-in over the splash's logo with no blank frame between them. Without it, those
-steps are skipped
-([how](/login/reference/architecture#taking-over-from-the-splash)).
+in over the splash's logo with no blank frame between them.
 
 ## What it installs
 
@@ -93,6 +90,5 @@ the labels are removed on uninstall.
 | Depends | `libpam0g`, `libpam-systemd`, `xkb-data`, `systemd` | `pam`, `xkeyboard-config`, `systemd`, `policycoreutils` |
 | Recommends | `lys-wm`, `lys-secrets`, `polkitd`, `libvulkan1`, `mesa-vulkan-drivers` | `lys-wm`, `lys-secrets`, `polkit`, `vulkan-loader`, `mesa-vulkan-drivers` |
 
-The packages cannot replace systemd's unit that lets users log in, so the login
-screen waits for the network here
-([why](/login/reference/architecture#logging-in-before-the-network)).
+The login screen waits for the network here, as every login does with systemd's own
+`systemd-user-sessions.service`.

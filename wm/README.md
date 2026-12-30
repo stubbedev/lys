@@ -12,10 +12,19 @@
   <a href="https://stubbedev.github.io/lys/wm/">Documentation</a>
 </p>
 
-hy3-style tiling with splits and tab groups, on DRM/KMS through logind and
-libinput, with NVIDIA and Mesa, several GPUs, the protocols a full desktop session
-needs, and Xwayland for X11 programs. [Scope](https://stubbedev.github.io/lys/wm/guide/scope)
-has the whole list and the non-goals.
+<p align="center">
+  <img src="../docs/public/shots/wm-tiles.webp" width="640" alt="Two windows tiled side by side under the bar">
+</p>
+
+| | |
+| --- | --- |
+| Tiling | Splits and tab groups in the style of hy3, scrolling columns, floating windows, scratchpads, an overview, window rules |
+| Look | Rounded corners, shadows, blur, spring animations, screen shaders |
+| Displays | Fractional scaling, adaptive sync, HDR, mirroring, virtual displays, tearing for games |
+| Hardware | DRM/KMS through logind, libinput, Mesa and NVIDIA (explicit sync), several GPUs |
+| Programs | Wayland, X11 through Xwayland, sandboxed apps, input methods, screen capture |
+
+Plugins, a scripting language in the config and VR are out of scope.
 
 ## Install
 

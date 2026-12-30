@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Read `README.md` for what lys-wm is, and `../docs/wm/architecture.md` for the
-decisions every change builds on.
+Read `README.md` for what lys-wm is, and `../docs/wm/guide/contributing.md` for how
+to run it and where its packages are.
 
 ## Gates
 
@@ -12,53 +12,49 @@ just wm::docker gates
 just packages lys-wm
 ```
 
+Verify locally before pushing, push, and check CI once when pushes stop. A red
+`main` is fixed before anything else lands.
+
 Every test runs in a container (`just wm::docker <recipe>`) or a NixOS VM
-(`just checks wm-<name>`), never against the desktop session on the host.
-The container gets KVM, the GPUs' render nodes and GPU drivers at
-`/run/opengl-driver` (the host's on NixOS, the flake's Mesa elsewhere) and the
-host's udev database read-only (libinput declines a device udev has no record
-of, as the CI runner's udevd always has one), but no
-runtime dir, session bus or display socket, and no DRM card node except under
-`just wm::docker hardware`, whose tests open the cards without master and never
-commit.
+(`just checks wm-<name>`), never against the desktop session on the host. The
+container has KVM, the render nodes and the GPU drivers, but no runtime dir,
+session bus or display socket.
 
-Verify locally before pushing, push, and check CI once when pushes stop; do not sit polling it. A red `main`
-is fixed before anything else lands.
+| After a change to | Also run |
+| --- | --- |
+| Rendering, DRM, dmabuf, capture, frame pacing | `just wm::docker hardware`: the GPU tests on this machine's GPU, which fail when one skips |
+| Frame callbacks, presentation feedback, output power, capture | `just wm::docker chromium`: Chromium must keep painting |
+| Cursor, overlay planes, `internal/session` | `just checks wm-vms-go-tests`: the tests that need DRM master and input devices |
+| The DRM backend's pacing | `just packages vm-pace-drm`: `lys-wm-pace` on vkms, on lavapipe |
+| Xwayland, X11 windows, scaling | `just packages vm-xwayland-idea`, and `just wm::vm-online vm-steam`, which needs the network. Both are unfree and not in CI |
 
-The dev shell runs the GPU tests on Mesa's lavapipe. On a machine with a GPU,
-run `just wm::docker hardware` after changes to rendering, DRM, dmabuf, capture or frame
-pacing: it runs the GPU, DRM-without-master and nested dmabuf tests on the
-host's GPU and fails if any of them skips, then measures es2gears
-against headless Vulkan lys-wm in a private runtime dir (Xwayland off) and reports its
-frame rate, and plays every animation under `lys-wm-pace`
-(`../docs/wm/frame-pacing.md`), reporting late frames and failing when a step's
-per-frame counts pass `cmd/lys-wm-pace/baseline.json`. No gate judges time: a
-loaded machine passes the same.
+- `LYS_WM_SEAT=1` turns the seat tests on. Never set it beside a session, not
+  even in `just wm::docker`: a container shares the host's input devices.
+- Tests that open DRM cards or render on the GPU have `OnHardware`,
+  `WithoutMaster` or `OnARenderNode` in their names, those that take DRM master
+  `OnASeat`. `just wm::test` skips all four.
+- No gate judges time. `lys-wm-pace -gate` compares counts of work with
+  `cmd/lys-wm-pace/baseline.json`.
 
-After changes to frame callbacks, presentation feedback, output power or
-capture, run `just wm::docker chromium`: it drives Chromium from nixpkgs, with
-the begin-frame source the Chrome of #397 used, through output power, moves
-between a 60 and a 144 Hz output, power saver and a hidden window's capture,
-and fails when it stops painting. `TestChromium` skips unless
-`LYS_WM_CHROMIUM=1` and `chromium` is on `PATH`.
+## Rules of the code
 
-What only a kernel driver can answer, the DRM tests named `OnASeat` ask real
-ones: `just checks wm-vms-go-tests` runs them as DRM master in a VM
-on virtio-gpu and vkms (cursor, overlay planes), counting every atomic request,
-reading the planes back from the kernel and tracing the damage clips it
-holds. The same VM runs the session package's tests, whose uinput devices
-every session on a machine would see and take. They skip unless
-`LYS_WM_SEAT=1`, which is never set beside a session, not even in
-`just wm::docker`: a container shares the host's input devices.
-`just packages vm-pace-drm` plays `lys-wm-pace -backend drm` on vkms's vblanks in
-a VM, on lavapipe, so its late frames are about the latch, not the GPU.
-
-After changes to Xwayland, X11 window management or scaling, run the real X
-applications too. `just packages vm-xwayland-idea` drives
-IntelliJ IDEA through its first run, dialogs, completion and floating windows
-on a 1.5 output; `just wm::vm-online vm-steam` starts Steam up to its sign-in
-window, which needs the network the build sandbox lacks. Both are unfree and
-stay out of CI.
+- **Pure Go.** `CGO_ENABLED=0`, always. A C library without a reasonable Go
+  alternative is loaded at runtime with purego, never linked. A new one is a
+  [decision](#decisions).
+- **One goroutine owns the compositor's state** and runs the event loop. It takes
+  no locks and never waits on another process, the GPU, D-Bus or client memory.
+- Work that blocks runs on another goroutine, which posts its result with
+  `Loop.Hand`, or `Loop.Post` when it must clean up after a closed loop.
+- Every libinput call happens on the input reader's thread.
+- **Only `backend.Fatal` errors end the session.** Anything else is scoped to its
+  frame, output or client and reported through `Config.Report`.
+- `wire`, `loop`, `region` and `anim` import nothing from lys-wm; `wm` imports only
+  `anim` and the value types of `render`.
+- `protocol/...` is generated by `just wm::generate` and imports only `wire` and
+  protocol packages of its side.
+- Backends and renderers never import `server` or `shell`.
+- Every request of every protocol is classified in
+  `internal/server/testdata/handover-policy.txt`, so that an upgrade keeps it.
 
 ## The tracker
 
@@ -75,7 +71,7 @@ Board automation, as configured:
 - An issue added to the board starts as **Todo**.
 - Closing an issue moves it to **Done**, and moving an item to Done closes its issue.
 - Nothing adds new issues to the board automatically: always create them with `--project lys-wm`.
-- Nothing sets **In Progress**: run `just start <issue>`.
+- Nothing sets **In Progress**: run `just wm::start <issue>`.
 
 Views: **Roadmap by milestone** (table grouped by milestone) and **Board**
 (Status columns, a row per milestone). The API cannot update a view. To
@@ -88,10 +84,9 @@ numeric user ID), passing `group_by` and `vertical_group_by` as field IDs.
 1. Take the lowest open milestone, then `prio:critical` before `prio:high`
    before `prio:normal`.
 2. Only take an issue whose **Depends on** issues are all closed. Work from a
-   later milestone is fine when it is unblocked and pure; the WM core (#21)
-   does not need the protocol stack, for example.
+   later milestone is fine when it is unblocked.
 3. Read the whole issue, including its **Reference** section, before writing code.
-4. `just start <issue>`.
+4. `just wm::start <issue>`.
 
 ```sh
 gh issue list -R stubbedev/lys --milestone "M0 Foundation" --state open \
@@ -142,9 +137,9 @@ MD
 ## Decisions
 
 Issues labelled `decision` are settled before the code that depends on them.
-Comment the outcome and the reasons on the issue, record it in
-`../docs/wm/architecture.md`, then implement. Ask the user first when the choice is
-costly to reverse.
+Comment the outcome and the reasons on the issue, add a rule that every change
+must follow to [Rules of the code](#rules-of-the-code), then implement. Ask the
+user first when the choice is costly to reverse.
 
 ## Milestones
 
@@ -159,5 +154,11 @@ costly to reverse.
 ## References
 
 Issues link Hyprland, aquamarine, hyprwayland-scanner and hy3 at pinned
-commits. When refreshing a link, pin the new commit too. What each licence
-allows is in `../docs/wm/architecture.md`; never port hy3 code.
+commits. When refreshing a link, pin the new commit too.
+
+| Project | Licence | Use |
+| --- | --- | --- |
+| Hyprland, aquamarine, hyprwayland-scanner | BSD-3-Clause | May be ported, with its notice in `THIRD_PARTY.md` |
+| libwayland | MIT | May be ported, with its notice in `THIRD_PARTY.md` |
+| hy3 | GPL-3.0 | Read it for behaviour; never port its code |
+| KDE's `server-decoration` | LGPL-2.1-or-later | The XML, unchanged; no KDE code |

@@ -97,9 +97,9 @@ With several layouts, a button in the top right shows the active one. Click it,
 or use the switch key of your XKB options (`grp:caps_toggle`,
 `grp:alt_shift_toggle` and the like). Each user's last layout is remembered.
 
-A layout `lys-wm` cannot compile is logged and US is used.
-[How it works](/login/reference/architecture#the-keyboard-layout) says where the
-layout is read from.
+The layout comes from systemd-localed, else
+`/etc/X11/xorg.conf.d/00-keyboard.conf`, else the `XKB` keys of `/etc/vconsole.conf`.
+One that does not compile is logged, and US is used.
 
 ## Cursor
 
@@ -122,8 +122,18 @@ login:
 ```
 
 The theme must be installed system-wide, where the login screen's account can
-read it; otherwise `lys-wm` draws its built-in arrow. The full search order is in
-[How it works](/login/reference/architecture#the-cursor).
+read it; otherwise `lys-wm` draws its built-in arrow.
+
+::: details Where the last user's cursor comes from
+The first of these that names one:
+
+1. What `lysctl login record-cursor` recorded. Not available under greetd.
+2. That user's files, if the login screen's account may enter the home
+   (`chmod o+x "$HOME"`): the config of niri or sway, `~/.config/environment.d/*.conf`,
+   GTK's `settings.ini`, `~/.icons/default/index.theme`.
+3. `XCURSOR_THEME` and `XCURSOR_SIZE` in the environment.
+4. `cursor-theme` and `cursor-size` of the config.
+:::
 
 ## Accessibility
 
@@ -173,9 +183,18 @@ Root and a user with a session started from the login screen may do this. Anyone
 else is asked for an administrator's password. An invalid change is refused
 before the prompt.
 
-Under greetd only root can, with `sudo lys-login apply-config greeter.yaml`.
-[How it works](/login/reference/architecture#changes-from-a-session) has the file
-it writes.
+Under greetd only root can: `sudo lys-login apply-config greeter.yaml`.
+
+## Where it is stored
+
+| Path | Holds |
+| --- | --- |
+| `/etc/lys-shell/config.yaml` | Your config file |
+| `/var/lib/lys-login/greeter/runtime.yaml` | Changes from a session, over the config file, with the copied background beside it |
+| `/var/lib/lys-login/cursor/<uid>` | The recorded cursor of each user |
+| `/var/lib/lys-greeter/` | The last user and session, each user's layout, the accessibility choices |
+
+To go back to the config file, delete `runtime.yaml`.
 
 ## All keys
 

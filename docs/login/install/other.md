@@ -62,8 +62,6 @@ sudo install -d -o greeter -g greeter -m 0700 /var/lib/lys-greeter
 - `-- sway` appends a fallback session offered as "Custom".
 - There is no daemon, so `record-cursor` and the `lys-settings` apply button are
   unavailable, and `apply-config` needs root.
-- [How it works](/login/reference/architecture#the-kiosk-under-greetd) has what
-  `lys-login kiosk` does.
 
 ### home-manager
 

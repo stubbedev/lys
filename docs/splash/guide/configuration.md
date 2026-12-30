@@ -80,8 +80,7 @@ reduced-motion: true
 
 The colour defaults are the desktop's default palette (`desktop/tokens`), the same
 one the login and lock screens draw with. The logo image, the font (Inter
-Regular), the scale and the
-[length of the fades](/splash/guide/how-it-works#fades) are fixed.
+Regular), the scale and the length of the fades are fixed.
 
 `prompt-hints`:
 

@@ -88,9 +88,10 @@ lysctl compositor reload
 
 ::: details When a change does not show
 - Saving the file does nothing by itself; reload it.
-- A file with an error is refused whole and the running config stays. An unknown
-  key is skipped and the rest applies. A red notice on screen names the file, line
-  and key until it is fixed, and `lysctl compositor problems` lists them.
+- A file with an error is refused whole. An unknown key is skipped and the rest
+  applies.
+- A red notice names the file, line and key, and `lysctl compositor problems`
+  lists them.
 - Settings writes to `runtime.yaml` beside your file, and that wins over
   `config.yaml`. `lys-wm --effective-config` shows which file each key comes from.
 :::

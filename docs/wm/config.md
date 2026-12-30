@@ -1,45 +1,42 @@
 # Config
 
-lys-wm reads one YAML file: `$XDG_CONFIG_HOME/lys-wm/config.yaml`, or
-`~/.config/lys-wm/config.yaml` when `XDG_CONFIG_HOME` is unset. Without it,
-lys-wm runs the built-in config,
-[`internal/config/default.yaml`](https://github.com/stubbedev/lys/blob/main/wm/internal/config/default.yaml),
-a good starting point to copy.
+`~/.config/lys-wm/config.yaml` holds every setting of the window manager. Start
+from a copy of the
+[built-in config](https://github.com/stubbedev/lys/blob/main/wm/internal/config/default.yaml):
 
-Every section is optional. A file replaces the built-in config rather than
-adding to it: a key it leaves out takes the default on this page, so a file
-without `binds` has no binds and without `env` none of the built-in variables.
+```sh
+mkdir -p ~/.config/lys-wm
+lys-wm --default-config > ~/.config/lys-wm/config.yaml
+lys-wm --check-config          # check your changes
+lysctl compositor reload       # apply them
+```
 
-Every error names the file, line and key:
+- Your file replaces the built-in config. A key you leave out takes the default on
+  this page, so a file without `binds` has no keys.
+- Saving the file does not apply it. `lysctl compositor reload`, the `reload`
+  action and `SIGHUP` do.
+- A file with an error is rejected whole, and the running config stays.
+- An unknown key is skipped with a warning, and the rest applies.
+
+Errors and warnings show as a red notice on every output, and
+`lysctl compositor problems` lists them with file, line and key:
 
 ```
 config.yaml:12: binds[3].action: bad action: unknown action "teleport"
 ```
 
-| Flag | Effect |
+| Flag of `lys-wm` | Effect |
 | --- | --- |
 | `--config <file>` | Read this file instead; it must exist |
 | `--runtime <file>` | Read this override file instead of `runtime.yaml`; it must exist |
 | `--check-config` | Load the config and overrides as a reload would, then exit: status 0 and no output when accepted, the errors and status 1 when not |
 | `--default-config` | Print the built-in config |
-| `--config-schema` | Print the JSON schema, as [`schema/lys-wm-config.schema.json`](https://github.com/stubbedev/lys/blob/main/wm/schema/lys-wm-config.schema.json) |
-| `--effective-config` | Print, as JSON, the layers read and every key they set, with its source layer, file, line and value |
+| `--config-schema` | Print the [JSON schema](https://github.com/stubbedev/lys/blob/main/wm/schema/lys-wm-config.schema.json), for editors |
+| `--effective-config` | Print, as JSON, every key that is set, with its file, line and value |
 
-`SIGHUP`, the `reload` action and `lysctl compositor reload` read the file again;
-editing the file does not. A file that does not parse, or whose chords, keymap
-or font do not load, is rejected whole and the running config stays.
+## Kinds of values
 
-An unknown key is a warning: it is skipped and the rest applies. Errors and
-warnings show as a red notice on every output until fixed or dismissed
-(`dismissconfignotice`). `lysctl compositor reload` prints what it did not apply and
-exits 4 on a rejected file; `lysctl compositor problems` lists them.
-
-A command that `lysctl` took over, such as `lys-shell screenshot region` in an
-`exec` action, is a warning that names the command to use instead, and runs as
-it is written. One that lys-settings wrote into `runtime.yaml` runs as its
-`lysctl` form, which lys-settings writes at its next change.
-
-Schema `format`s for string keys:
+The JSON schema gives these string keys a `format`:
 
 | Format | Keys | Value | Empty |
 | --- | --- | --- | --- |
@@ -62,9 +59,8 @@ space or comma, or an empty item in a layout or options list, is an error.
 
 ## Runtime overrides
 
-`runtime.yaml` beside the config file is merged over `config.yaml` (or the
-built-in config). lys-settings writes it, so `config.yaml` can stay read-only.
-lys-wm only reads it; a missing file means no overrides.
+`runtime.yaml` beside the config file is merged over it.
+[Settings](/settings/) writes this file, so `config.yaml` can stay read-only.
 
 - Mappings merge key by key.
 - A scalar or list replaces the value below it whole.
@@ -79,13 +75,13 @@ input:
     layout: us,dk
 ```
 
-Messages name the layer's file and line
-(`runtime.yaml:3: gaps.inner: -1 is not zero or more`). A bad override rejects
-the whole load. `lys-wm --check-config --runtime candidate.yaml` checks a
-candidate.
+A bad override rejects the whole load. Check one before you use it, and see which
+file each key comes from:
 
-`--effective-config` output. `source` is `runtime`, `config`, or `built-in`
-when there is no `config.yaml`; an unlisted key has its default:
+```sh
+lys-wm --check-config --runtime candidate.yaml
+lys-wm --effective-config
+```
 
 ```json
 {
@@ -99,17 +95,14 @@ when there is no `config.yaml`; an unlisted key has its default:
 }
 ```
 
-A path is a list of keys (a dotted device name stays one key); a list is one
-value. To fold overrides into a Nix config, move every key whose `source` is
-`runtime` to the same path, then delete `runtime.yaml`.
+`source` is `runtime`, `config`, or `built-in` when there is no `config.yaml`. A key
+that is not listed has its default. To fold overrides into a Nix config, move every
+key whose `source` is `runtime` there, then delete `runtime.yaml`.
 
 ## The default look
 
-An empty file looks finished: rounded corners, gaps, a soft shadow, a hairline
-border (the focused window's in the accent colour) and spring animations. Any
-key you set wins.
-
-Some defaults depend on the renderer chosen at startup:
+Rounded corners, gaps, a soft shadow, a hairline border in the accent colour and
+spring animations are on without a config. Some defaults depend on the renderer:
 
 | Renderer | Default look |
 | --- | --- |
@@ -117,15 +110,18 @@ Some defaults depend on the renderer chosen at startup:
 | Vulkan on lavapipe or SwiftShader | No blur, the overview's included; `ext_background_effect_v1` is offered without blur |
 | Software renderer (`--renderer soft`) | Also no shadow and no animated workspace switch |
 
-Setting `decoration.blur.enabled` or an enabled layer rule's `blur: true` takes blur
-back on any renderer; `overview.blur`, `decoration.shadow.enabled` and
-`animations.events.workspaces` do the same for theirs.
+A key you set turns its part back on with any renderer.
 
 ## outputs
 
-A list of rules. Each output takes the first rule that matches, else the
-`match: "*"` rule, else its preferred mode at scale 1. Only one rule may use
-`"*"`.
+```yaml
+outputs:
+  - {match: eDP-1, scale: 1.5, position: 0x0}
+  - {match: "desc:LG Electronics 27GL850", mode: 2560x1440@144, position: 1920x0}
+```
+
+Each output takes the first rule that matches, else the one rule with
+`match: "*"`, else its preferred mode at scale 1.
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -146,20 +142,13 @@ A list of rules. Each output takes the first rule that matches, else the
 | `shader` | Fragment shader for the final image; see [Screen shaders](./shaders). Re-read on reload | none |
 | `hot_corners` | `false` turns every [hot corner](#hot_corners) off here; a mapping of corners replaces those corners here | |
 
-Changes from wlr-output-management tools (wlr-randr, kanshi, wdisplays)
-replace these rules until the next reload, as the `mirror` and `unmirror`
-[actions](./actions) replace a rule's `mirror`. Unsupported VRR,
-unlisted modes and leaving no output that shows the desktop, every one off or
-mirroring another, are refused. While the lid is closed and
-another output is on and displaying, `eDP-*` panels are off and their
-workspaces move to the other outputs; with no other output they stay on. An
-output displays while it is on and its commits take: one whose every commit
-has failed for a second (a dock that went away without telling, say) is
-treated as unplugged until every commit to it has taken for a second. Its
-workspaces and windows move to the outputs left, as when it is unplugged,
-clients no longer see it, its connector is read again, and the panel comes
-back even with the lid closed. Once it displays again its workspaces return.
-The lid state at startup comes from logind, later changes from libinput.
+- Tools such as wlr-randr, kanshi and wdisplays, and the `mirror` and `unmirror`
+  [actions](./actions), replace these rules until the next reload.
+- A change that would leave no output showing the desktop is refused.
+- With the lid closed and another output showing, `eDP-*` panels are off and their
+  workspaces move over. Without another output they stay on.
+- An output that takes no frames for a second, such as a dock that went away, counts
+  as unplugged until it works again.
 
 ### HDR
 
@@ -170,23 +159,22 @@ outputs:
     sdr_brightness: 250
 ```
 
-An HDR output carries PQ and BT.2020 at 10 bits with the panel's EDID metadata,
-overriding `bitdepth`. SDR content shows at `sdr_brightness`, HDR clients at
-their own levels, and light above the peak is compressed. The output stays SDR,
-and logs why, when the backend is not DRM or headless, the connector lacks
-`HDR_OUTPUT_METADATA` or `Colorspace`, the EDID lacks ST 2084 or BT.2020 RGB,
-the renderer has no float targets, or the modeset fails.
+SDR content shows at `sdr_brightness`, HDR content at its own levels. Light above the
+display's peak is compressed. The output runs at 10 bits, whatever `bitdepth` says.
 
-On an HDR output screen shaders and gamma control are off, only a fullscreen
-PQ/BT.2020 buffer matching the panel scans out directly, and translucency
-composites in linear light (it looks lighter than on SDR). Captures are always
-SDR, HDR content tone-mapped.
+The output stays SDR, and the log says why, when one of these is missing:
 
-`wp_color_manager_v1` is offered when any output has `hdr: true` or
-`fullscreen`, or with top-level `color_management: true` (default `false`),
-which also tone-maps HDR clients on SDR outputs. Client ICC profiles must be
-matrix-shaper with one parametric, gamma or sRGB curve; others fail with
-`unsupported`.
+- the drm or headless backend;
+- the connector's `HDR_OUTPUT_METADATA` and `Colorspace`;
+- ST 2084 and BT.2020 RGB in the display's EDID;
+- a renderer with float targets.
+
+While HDR is on, screen shaders and gamma control are off, and captures are SDR.
+
+Apps get `wp_color_manager_v1` when any output has `hdr: true` or `fullscreen`, or
+with top-level `color_management: true` (default `false`), which also shows HDR apps
+on SDR outputs. An app's ICC profile must be matrix-shaper with a parametric, gamma
+or sRGB curve.
 
 ## primary_output {#primary_output}
 
@@ -194,18 +182,15 @@ matrix-shaper with one parametric, gamma or sRGB curve; others fail with
 primary_output: desc:Dell Inc. DELL U2720Q
 ```
 
-The output desktop shells treat as primary: lys-shell shows its OSD and
-notification popups there while their `monitor` is `"primary"`. A connector
-name or `desc:` plus the start of the EDID make, model and serial, as in an
-[`outputs`](#outputs) `match`; `"*"` is refused. One key, so one primary: when
-the text matches several outputs, the first placed one is primary. IPC
-[`outputs`](./ipc) marks it `primary`. Unset, or matching no placed output,
-nothing is primary and shells pick their own (lys-shell the first output).
+Where the [Shell](/shell/) shows notifications and the volume, while their `monitor`
+is `"primary"`. It takes a connector name or `desc:` as an [`outputs`](#outputs)
+`match` does, but not `"*"`. When several outputs match, the first placed one is
+primary. Without a match, shells pick their own: lys-shell the first output.
 
 ## virtual_outputs {#virtual_outputs}
 
-In-memory outputs, created at startup and kept across reloads, for streaming a
-second screen (Sunshine, wayvnc, RustDesk) or a screencast at its own size.
+Outputs that exist only in memory, to stream a second screen with Sunshine, wayvnc
+or RustDesk, or to share a screen at its own size.
 
 ```yaml
 virtual_outputs:
@@ -218,12 +203,18 @@ virtual_outputs:
 | `name` | Required, unique. [`outputs`](#outputs) rules match it like a connector |
 | `mode` | Required. `<w>x<h>` or `<w>x<h>@<hz>`; 60 Hz without a rate |
 
-They behave like [`lysctl output create`](./ipc#virtual-outputs) outputs,
-rendering only while captured. Reloads add, remove and remake them to match;
-`lysctl output remove` refuses them; a taken name is reported and skipped. An
-[upgrade](./guide/upgrade) recreates them.
+They render only while captured. A reload adds, removes and remakes them, and
+`lysctl output remove` refuses them. For one until logout, use
+[`lysctl output create`](./guide/displays#use-a-tablet-as-a-second-screen).
 
 ## input.keyboard
+
+```yaml
+input:
+  keyboard:
+    layout: us,dk
+    options: caps:escape
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -239,17 +230,12 @@ the next reload.
 
 ## input.pointer, input.touchpad, input.trackpoint and input.devices {#input_devices}
 
-`input.touchpad` applies to touchpads (devices that can tap), `input.trackpoint`
-to pointing sticks (devices udev tags `ID_INPUT_POINTINGSTICK`), `input.pointer`
-to other pointing devices (mice, trackballs). `input.devices` maps a libinput
-device name (as `libinput list-devices` prints it) to settings that override
-all three.
-
-Each class has its own acceleration default, without any device rule: a
-touchpad and a trackpoint accelerate (`accel_profile: adaptive`), a mouse moves
-as far as the hand does (`accel_profile: flat`). Setting `accel_profile` or `accel_points` on a
-class replaces its default; a device under `input.devices` overrides its class.
-Every other key left unset keeps libinput's default for the device.
+| Section | Applies to |
+| --- | --- |
+| `input.touchpad` | Touchpads |
+| `input.trackpoint` | Pointing sticks |
+| `input.pointer` | Mice, trackballs and other pointers |
+| `input.devices` | One device by its name, over the three above. `lysctl input list` prints the names |
 
 ```yaml
 input:
@@ -290,10 +276,17 @@ Under `input.devices` a device also takes:
 | `region` | `[x, y, width, height]`, fractions of a tablet's surface, stretched over its output |
 | `keyboard` | `rules`, `model`, `layout`, `variant`, `options` for this keyboard alone, replacing the seat's names whole (an unset key takes the XKB default) |
 
-An unset key keeps libinput's default. A setting a device lacks is skipped, or
-reported when named under `devices`. Applies on the drm backend only.
+A key that is not set keeps libinput's default. A setting the device lacks is
+skipped, and reported when it is under `devices`. None of this applies to `lys-wm`
+in a window of another desktop.
 
 ## cursor
+
+```yaml
+cursor:
+  hide_after: 3000
+  shake_to_find: true
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -301,9 +294,7 @@ reported when named under `devices`. Applies on the drm backend only.
 | `hide_after` | Milliseconds without pointer input before hiding; 0 never. Never during a button hold, move, resize, drag or pointer lock | 0 |
 | `shake_to_find` | Shaking the mouse grows the pointer to three times its size briefly | `false` |
 
-Any pointer, touch or pen event shows it again. When lys-wm starts over a
-frame it inherited from a splash or the greeter, which shows no pointer, the
-pointer stays hidden until the first such event. Pointer size comes from
+Any pointer, touch or pen event shows it again. The size of the pointer comes from
 `XCURSOR_SIZE`.
 
 ## Colours
@@ -318,10 +309,9 @@ palette:
   accent: "#ff8800"
 ```
 
-`accent` follows the `accent-color` xdg-desktop-portal publishes (in a
-lys-shell session, `styling.palette.primary`) and reloads the config live when
-it changes; until one is published it is `#e0947a`. Setting `accent` under
-`palette` pins it.
+`accent` follows the theme of the [Shell](/shell/guide/themes) at once, or any
+portal that publishes `accent-color`. Without one it is `#e0947a`. Set it under
+`palette` to pin it.
 
 ## borders
 
@@ -331,8 +321,7 @@ it changes; until one is published it is `#e0947a`. Setting `accent` under
 | `active` | Colour or gradient | `accent` |
 | `inactive` | Colour or gradient | `#ffffff14` |
 
-A gradient is 2 to 10 colours along `angle` degrees (0, the default, is left to
-right; clockwise):
+A gradient is 2 to 10 colours along `angle` degrees, clockwise from left to right:
 
 ```yaml
 borders:
@@ -340,6 +329,13 @@ borders:
 ```
 
 ## decoration
+
+```yaml
+decoration:
+  rounding: 12
+  dim_inactive: true
+  dim_strength: 0.2
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -351,10 +347,14 @@ borders:
 | `dim_strength` | 0 to 1, for `dim_inactive` and `dim_around` | 0.5 |
 
 Opacity multiplies what the client draws; borders stay opaque. A rule's
-`opacity` replaces these. Rounded or translucent windows are never scanned out
-directly.
+`opacity` replaces these.
 
 ### decoration.shadow
+
+```yaml
+decoration:
+  shadow: {range: 16, offset: [0, 4], color: "#00000050"}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -369,8 +369,14 @@ directly.
 
 ### decoration.blur
 
-Blurs what lies behind translucent windows, layer surfaces whose layer rule
-sets `blur`, and their popups.
+Blurs what lies behind translucent windows, and behind bars and panels whose
+[layer rule](#layer_rules) sets `blur`.
+
+```yaml
+decoration:
+  inactive_opacity: 0.9
+  blur: {enabled: true, size: 6, passes: 2}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -393,26 +399,20 @@ sets `blur`, and their popups.
 | `mica.passes` | As `passes` | 4 |
 | `mica.tint` | Replaces `tint` for mica windows | none |
 
-Saturation, brightness and contrast apply in that order, then tint, then
-grain. The sheen faces the pointer; with reduced motion or animations off it
-rests at the top left.
-
-Client blur regions (`ext_background_effect_v1`) are honoured whether or not
-`enabled` is set, using this section's settings, and replace whole-surface
-blur. A CPU renderer withholds them unless `enabled` or a layer rule's `blur` is
-set. A window rule's `blur: false` turns them off for that window.
-
-The blur's strength follows what the surface shows of itself: its
-alpha-modifier and every fade it plays in or out, closing and minimizing
-included, with its motion. An `opacity` setting or rule leaves the blur behind
-a translucent window or layer surface at full strength.
+Apps that ask for blur (`ext_background_effect_v1`) get it whether or not `enabled`
+is set, except on a CPU renderer. A window rule's `blur: false` turns it off for
+that window.
 
 ## drag_preview {#drag_preview}
 
-While a window is dragged with `movewindow`, a translucent rectangle bordered in
-`borders.active` shows where it will land. A tiled window lands at its place in
-the tree. A floating window lands under the pointer, or snaps when the pointer
-is within `snap_distance` of a usable-area edge not shared with another output:
+```yaml
+drag_preview:
+  snap_windows: true
+```
+
+While you drag a window, a translucent rectangle shows where it will land. A floating
+window snaps when the pointer is within `snap_distance` of a screen edge that has no
+other output behind it:
 
 | Pointer near | Window lands on |
 | --- | --- |
@@ -431,22 +431,31 @@ is within `snap_distance` of a usable-area edge not shared with another output:
 | `drag_switch.width` | Logical pixels from an output edge with no neighbour, 1 or more | 4 |
 | `drag_switch.frames` | Frames a drag must be held there, 1 or more | 30 |
 
-A drag held within `drag_switch.width` of such an edge for
-`drag_switch.frames` switches to the previous or next workspace (vertically for
-`slidevert`), taking a dragged window along. Holding a client drag over a
-background tab raises it.
+Hold a drag at such an edge for `drag_switch.frames` to switch to the previous or
+next workspace with it.
 
 ## floating
+
+```yaml
+floating:
+  step: 20
+  popup_windows: false
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `step` | Logical pixels `move <dir>` moves a floating window, 1 or more | 40 |
 | `popup_windows` | `true` opens [popup windows](#rules) floating | `true` |
 
-At the usable area's edge the window crosses to the next output. For `place`
-see [actions](./actions.md).
+At the edge the window crosses to the next output.
 
 ## gaps
+
+```yaml
+gaps:
+  inner: 4
+  outer: [0, 8, 8, 8]
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -476,11 +485,11 @@ animations:
 | `curves` | Named curves: `bezier: [x1, y1, x2, y2]` (x in 0 to 1) or `spring: {stiffness, damping, mass}` (all above 0, `mass` default 1) | |
 | `events` | Per event: `enabled`, `curve`, `duration` (milliseconds, above 0; bézier only), `style` | |
 
-Built-in curves, not redefinable: `linear`, `ease`, `ease_in`, `ease_out`,
+Built-in curves, which you cannot redefine: `linear`, `ease`, `ease_in`, `ease_out`,
 `ease_in_out` (CSS) and `spring` (stiffness 170, damping 26).
 
-An event's unset key comes from its parent, else its default motion below. A
-`duration` with no curve runs `ease_out`. An unknown event is a warning.
+An event takes what you do not set from its parent, else from this table. A
+`duration` without a curve runs `ease_out`.
 
 | Event | Default motion | Default style |
 | --- | --- | --- |
@@ -503,14 +512,14 @@ An event's unset key comes from its parent, else its default motion below. A
 | --- | --- | --- | --- | --- |
 | `global` | | Defaults for all | | fade |
 | `windows` | `global` | Every window animation | | still |
-| `windows_move` | `windows` | A tile moving or resizing; a resize waits until every affected window has drawn its new size, up to 100 ms ([layout changes land together](./architecture#layout-changes-land-together)) | `morph` (stretches toward its target as a liquid blob), `elastic` (a mouse-dragged window bends like jelly) | still |
+| `windows_move` | `windows` | A tile moving or resizing. It starts once every window has drawn its new size, 100 ms at most | `morph` (stretches toward its target as a liquid blob), `elastic` (a mouse-dragged window bends like jelly) | still |
 | `windows_in` | `windows` | A window appearing | `popin <percent>`, `slide`, `bud` (grows out of the nearest window) | still |
 | `windows_out` | `windows` | A window closing | `popin <percent>` (up to 200%: above 100% it grows as it fades), `slide`, `bud` | still |
 | `windows_minimize` | `windows` | Minimizing and restoring | `genie` (toward the taskbar's rectangle, else the nearest edge), `fade` | cross-fade |
 | `overview` | `global` | The [overview](#overview) opening, closing and rearranging | | still |
 | `fade` | `global` | Every fade | | fade |
-| `fade_in` | `fade` | A window or the session lock fading in, the first frames over a frame lys-wm inherited from a splash or the greeter, and an output fading in from black when it powers on | | fade |
-| `fade_out` | `fade` | A window or the session lock fading out, and an output fading to black before it powers off | | fade |
+| `fade_in` | `fade` | A window or the lock screen fading in, the desktop at login, and an output that powers on | | fade |
+| `fade_out` | `fade` | A window or the lock screen fading out, and an output that powers off | | fade |
 | `fade_switch` | `fade` | Active/inactive opacity change | | fade |
 | `fade_dim` | `fade` | `dim_inactive` coming and going | | fade |
 | `fade_shadow` | `fade` | Shadow `color`/`color_inactive` change | | fade |
@@ -519,21 +528,18 @@ An event's unset key comes from its parent, else its default motion below. A
 | `scratchpad` | `global` | A [scratchpad](#scratchpads) showing or hiding | `slidevert`, `fade`, `popin <percent>` | cross-fade |
 | `layers` | `global` | Every layer-shell surface animation | | fade |
 | `layers_in` | `layers` | A layer surface mapping | `slide`, `popin <percent>`, `fade` | cross-fade |
-| `layers_out` | `layers` | A layer surface unmapping | `slide`, `popin <percent>` (up to 200%: above 100% it grows around its centre as it fades, the way macOS dismisses a popover), `fade` | cross-fade |
+| `layers_out` | `layers` | A layer surface unmapping | `slide`, `popin <percent>` (up to 200%: above 100% it grows as it fades), `fade` | cross-fade |
 | `snap` | `windows` | The [drag preview](#drag_preview) moving | | still |
 | `fade_snap` | `fade` | The drag preview appearing and going | | fade |
 | `zoom` | `global` | The `zoom` action changing magnification | | still |
 
-A spring keeps its velocity when retargeted. A mouse-dragged window follows the
-pointer directly, or trails it when `windows_move` is a spring.
-
-The `zoom` [action](./actions.md) magnifies an output around the pointer, up to
-16×, without touching clients, layout or input. Captures show it unzoomed.
+The `zoom` [action](./actions.md) magnifies an output around the pointer, up to 16×.
+Captures show it unzoomed.
 
 ## gestures
 
-Touchpad swipes, pinches and holds, and [touchscreen](#touchscreens) swipes. A
-gesture nothing here claims goes to the window under the pointer.
+Touchpad swipes, pinches and holds, and [touchscreen](#touchscreens) swipes. Any
+other gesture goes to the window under the pointer.
 
 ```yaml
 gestures:
@@ -566,23 +572,19 @@ Each entry:
 | `drive` | Instead of `action`, follow the fingers: `workspaces` (swipe, `horizontal`/`vertical`), `overview` (swipe, `up`/`down`/`vertical`), `view` (swipe, `horizontal`), `move` and `resize` (swipe, `any`), `zoom` (pinch, `both`) |
 | `scope` | Only with `drive: overview`: `workspace` (default), `output` or `app` |
 
-Two entries for the same finger count that can match the same movement are an
-error. A swipe is claimed once its direction shows (the client gets a cancel)
-and its `action` runs after 100 units; a pinch at 15% scale; a hold when the
-fingers lift. While locked or shortcuts are inhibited, gestures go to the
-client.
+Two entries that can match the same movement are an error. While the screen is locked
+or a window inhibits shortcuts, gestures go to the window.
 
-- `workspaces`: scrubs through the output's workspaces; on release, position
-  plus velocity decides past halfway, settling on a spring.
-- `overview`: scrubs the overview open (up for `up`/`vertical`, down for
-  `down`) on the entry's `scope`.
-- `view`: scrolls a [scrolling workspace](#layout-and-scroll), one `distance`
-  per output width, settling on a column edge.
-- `zoom`: zoom follows the pinch, 1 to 16.
-- `move`, `resize`: as `movewindow`/`resizewindow` with the fingers.
+| `drive` | Follows your fingers to |
+| --- | --- |
+| `workspaces` | The next or previous workspace; past halfway it goes there when you let go |
+| `overview` | The open overview: up for `up` and `vertical`, down for `down` |
+| `view` | The next columns of a [scrolling workspace](#layout-and-scroll) |
+| `zoom` | A zoom from 1 to 16 |
+| `move`, `resize` | Another place or size of the window |
 
-Swipes move the content unless `natural_scroll` is `false` for the device
-(`input.devices`, then `input.touchpad`); unset counts as on.
+Swipes move the content. For the other direction set `natural_scroll: false` for the
+touchpad.
 
 ### Touchscreens
 
@@ -592,7 +594,7 @@ gestures:
   touch:
     - {edge: bottom, drive: overview}
     - {fingers: 3, direction: horizontal, drive: workspaces}
-    - {fingers: 3, direction: any, drive: move}
+    - {fingers: 4, direction: any, drive: move}
 ```
 
 | Key | Value |
@@ -602,9 +604,8 @@ gestures:
 | `touch[].fingers` | Instead of `edge`: 3 to 10 fingers anywhere, with a `direction` as for touchpad swipes |
 | `touch[].action`, `touch[].drive` | As for touchpad swipes; no `zoom` |
 
-Touches reach the window at once; after about 12 pixels in a bound direction
-lys-wm claims them (`wl_touch.cancel`). Drives use the output's size as the
-whole way.
+The window gets the touches until the swipe is about 12 pixels long. Then lys-wm takes
+them over.
 
 ## hot_corners {#hot_corners}
 
@@ -622,20 +623,25 @@ hot_corners:
 | `pressure` | Unaccelerated pointer units of push into the corner before it fires, above 0 | 80 |
 | `fullscreen` | Fire while a fullscreen window has focus | `false` |
 
-A corner re-arms when the pointer leaves. Corners bordering another output
-never fire, nor while the pointer is confined or locked or the session is
-locked. [`outputs[].hot_corners`](#outputs) overrides them per output.
+A corner fires again once the pointer has left it. Corners beside another output never
+fire, nor does any while the screen is locked or a game holds the pointer. [`outputs[].hot_corners`](#outputs) overrides them per output.
 
 ## overview
+
+```yaml
+overview: {blur: true, dim: 0.5}
+binds:
+  - {chord: SUPER + Tab, action: overview toggle}
+  - {chord: SUPER + SHIFT + Tab, action: overview toggle output}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `blur` | Blur the layers below the windows, independent of `decoration.blur.enabled` | `true` on a GPU, `false` on a [slower renderer](#the-default-look) |
 | `dim` | How far those layers darken, 0 to 1 | 0.35 |
 
-The `overview` action shows every output's windows shrunk side by side without
-overlap, under a strip of live workspace thumbnails and a `+` tile. Built-in
-bind: `SUPER + Tab`.
+The [overview](./guide/workspaces#see-everything-at-once) shows all windows side by
+side under a strip of the workspaces. Built-in bind: `SUPER + Tab`.
 
 `overview [toggle|show|hide] [workspace|output|app]`:
 
@@ -645,11 +651,9 @@ bind: `SUPER + Tab`.
 | `output` | Every workspace of each output, grouped and labelled; dropping a window on another group moves it there |
 | `app` | Windows sharing the focused window's `app_id`, from everywhere, on the focused output |
 
-Another scope switches an open overview; `toggle` with its current scope
-closes it. Typing filters by title and `app_id`, case-insensitively. All
-windows take part, dialogs with their parent, minimized ones in a row at the
-bottom. `top` layers fade out; `overlay` stays on top. While open it has
-pointer and keyboard; binds with modifiers still run.
+`toggle` with another scope switches the open overview. Typing filters by title and
+`app_id`. Minimized windows wait in a row at the bottom. Binds with modifiers still
+run.
 
 | Input | Does |
 | --- | --- |
@@ -668,23 +672,33 @@ pointer and keyboard; binds with modifiers still run.
 | `Shift + Left`, `Shift + Right` | Move the ringed window to the workspace one below or above |
 | Touch | As the pointer, first finger |
 
-A session lock closes it. During a client drag, holding over a thumbnail or
-window for `drag_preview.drag_switch.frames` shows or focuses it.
+During a drag from an app, hold it over a thumbnail or a window to go there.
 
 ## switcher
+
+```yaml
+switcher: {open_delay: 0}
+binds:
+  - {chord: ALT + Tab, action: switcher next}
+  - {chord: ALT + grave, action: switcher next app}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `open_delay` | Milliseconds the modifiers must be held before the preview strip shows, 0 or more | 150 |
 
-The `switcher` action is Alt-Tab over windows in most-recently-used order
-across all workspaces and outputs (`switcher next app` keeps to the focused
-app). Releasing the modifiers focuses the selection; `Escape` cancels. A quick
-tap flips to the previous window without drawing anything. Focus is recorded
-once it settles (a bind's at key release, hover's at the next input).
-`focuslast`, `focusurgent` and `cycle` walk the same order.
+The `switcher` action is Alt-Tab over all windows, the last used first;
+`switcher next app` keeps to the focused app. Let go of the modifiers to focus the
+selection, or press `Escape` to cancel. A quick tap goes to the previous window
+without showing the strip.
 
 ## tabs
+
+```yaml
+tabs:
+  height: 28
+  active: {background: mauve, text: crust}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -700,15 +714,12 @@ Tabs at least four icons wide show the window's `xdg_toplevel_icon_v1` icon.
 
 ## titlebars
 
-An optional title bar, off by default, on floating windows that let lys-wm
-decorate them (`xdg-decoration`, KDE server decoration, X11
-`_MOTIF_WM_HINTS`). A window that asks either Wayland protocol for client-side
-decorations, or KDE's for none, is told it has them and gets no bar; one that
-asks for server-side decorations, or leaves the choice to lys-wm, gets one. The
-bar shows the window buttons as coloured dots, the title centred, in
-the `tabs` font. The default colours are lys-shell's default surface, text and status colours; they do not follow
-its theme. Hovering a button shows the glyphs on all of them. An unfocused
-window's dots take the `inactive` text colour.
+```yaml
+titlebars: {floating: true, side: right}
+```
+
+A title bar on floating windows, off by default. Apps that draw their own keep it.
+The buttons are coloured dots that show their glyphs under the pointer.
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -720,7 +731,7 @@ window's dots take the `inactive` text colour.
 | `active`, `inactive`, `urgent` | `{background, text}`; a colour left out keeps its default | `#1c1c2c`/`#d4d6e8`, `#1c1c2c`/`#8a8ca4`, `red`/`crust` |
 | `lights.close`, `lights.minimize`, `lights.maximize` | Colour of that button's dot | `#e46870`, `#e0b870`, `#68c898` |
 
-Dragging the bar moves the window. Middle click minimizes; right click sends
+Drag the bar to move the window, or middle-click it to minimize. A right click sends
 the `window_menu` [IPC event](./ipc#events).
 
 ## layout and scroll
@@ -738,12 +749,16 @@ scroll:
 | `scroll.presets` | Non-empty list of widths `columnwidth` cycles: shares above 0 up to 1, or pixels (`1280px`) | `[1/3, 0.5, 2/3]` |
 | `scroll.center` | When the view scrolls to the focused column: `never` (just enough to show it), `always`, `on-overflow` (when not wholly shown) | `never` |
 
-In `scroll`, a new window opens as a column right of the focused one, half the
-output wide. A column holds one window, a stack or tabs (`consume`, `expel`,
-`columndisplay`). Off-screen columns draw nothing and get frame callbacks at
-[`hidden_frame_rate`](#hidden_frame_rate).
+In `scroll`, a new window opens as a column right of the focused one, half the output
+wide. [Scroll through columns](./guide/windows#scroll-through-columns) has the keys.
 
 ## autotile
+
+```yaml
+autotile:
+  min_trigger: 600
+  divisor: 2
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -752,9 +767,8 @@ output wide. A column holds one window, a stack or tabs (`consume`, `expel`,
 | `min_trigger` | Pixels, 0 or more | 400 |
 | `divisor` | 1 or more | 3 |
 
-When one more column would make columns narrower than the larger of
-`min_trigger` and output width / `divisor`, the new window stacks under the
-focused one.
+When one more column would be narrower than `min_trigger`, or than the output's width
+divided by `divisor`, the new window opens under the focused one.
 
 ## binds and submaps
 
@@ -783,12 +797,14 @@ submaps:
 | `cooldown` | Milliseconds, 1 or more: ignore the bind within that time of its last firing |
 | `description` | Text listed by `lysctl compositor binds` and the IPC `binds` query |
 
-Modifiers: `SUPER` (`MOD4`, `WIN`, `LOGO`), `SHIFT`, `CTRL` (`CONTROL`), `ALT`
-(`MOD1`). Triggers: a keysym from the first layout (`Return`, `Q`,
-`XF86AudioRaiseVolume`), `mouse:<code>` (`mouse:272` is left), or
-`mouse_up`/`mouse_down` for the wheel. A modifier alone (`SUPER`, `SUPER_L`,
-`ALT_R`, …) fires on release when nothing else was pressed in between, and
-still reaches the window. Two binds with the same chord are an error.
+| Part of a chord | Takes |
+| --- | --- |
+| Modifier | `SUPER` (`MOD4`, `WIN`, `LOGO`), `SHIFT`, `CTRL` (`CONTROL`), `ALT` (`MOD1`) |
+| Key | A keysym of the first layout: `Return`, `Q`, `XF86AudioRaiseVolume` |
+| Mouse | `mouse:<code>`, where `mouse:272` is the left button; `mouse_up` and `mouse_down` for the wheel |
+
+A modifier alone (`SUPER`, `SUPER_L`, `ALT_R`) fires when you let go of it without
+pressing anything else. Two binds with the same chord are an error.
 
 | Flag | Effect |
 | --- | --- |
@@ -798,8 +814,8 @@ still reaches the window. Two binds with the same chord are an error.
 | `pass` | The focused window gets the input too |
 | `inhibit_proof` | Runs while a window inhibits shortcuts |
 
-A bind that fires on release cannot repeat. While a window inhibits shortcuts
-(VMs, remote desktops) only `locked` and `inhibit_proof` binds run.
+A bind that fires on release cannot repeat. Virtual machines and remote desktops
+inhibit shortcuts: only `locked` and `inhibit_proof` binds run in them.
 
 ## client_hotkeys {#client_hotkeys}
 
@@ -807,30 +823,37 @@ A bind that fires on release cannot repeat. While a window inhibits shortcuts
 client_hotkeys: true
 ```
 
-Default `false`. Lets applications bind global hotkeys through the experimental
-`xx_hotkey_v1` protocol; the focused window does not see them. Allowed
-triggers: anything with `CTRL`, `ALT` or `SUPER`; otherwise only keys that type
-no text or auxiliary mouse buttons. Triggers used by `binds` or another
-application are refused. Nothing fires while locked or inhibited. Sandboxed
-applications do not see the protocol.
+Default `false`. Lets apps bind keys that work in every window, through the
+experimental `xx_hotkey_v1` protocol. A key needs `CTRL`, `ALT` or `SUPER`, unless it
+types no text. Keys of your `binds` or of another app are refused, and sandboxed apps
+cannot ask.
 
 ## focus
+
+```yaml
+focus:
+  follows_mouse: off
+  warp_pointer: on_keyboard_focus
+  on_activate: urgent
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `follows_mouse` | `always`: hover focuses; `loose`: as `always`, but after focus moves another way the pointer must enter a different window first; `off`: click to focus | `loose` |
 | `raise_on_hover` | Hover focus also raises a floating window | `false` |
 | `warp_pointer` | `off`; `on_keyboard_focus`: centre the pointer on a window a key bind focuses; `on_workspace_switch`: only when a key bind changes the shown workspace or output | `off` |
-| `on_close` | After the focused window closes, focus `next` (the previously focused) or `under_pointer` | `next` |
+| `on_close` | After the focused window closes, focus `next` (the last used before it) or `under_pointer` | `next` |
 | `on_activate` | `focus` or `urgent`: what a valid `xdg_activation_v1` request does | `focus` |
 
-An activation token is valid when it comes from input in the focused client and
-focus has not moved since; other activations mark the window urgent. `exec`,
-`autostart` and `dispatch exec` pass a token (`XDG_ACTIVATION_TOKEN`,
-`DESKTOP_STARTUP_ID`); a window presenting it before mapping opens on the
-workspace shown at launch.
+An app may take the focus only right after you clicked or typed in the window that
+asks for it. Otherwise its window is marked urgent. A program you start opens on the
+workspace you started it from.
 
 ## fullscreen
+
+```yaml
+fullscreen: {new_window: take_over}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
@@ -846,8 +869,8 @@ layer_rules:
   - {namespace: ^lys-shell-notification-popup$, block_out_from: screencast}
 ```
 
-Rules for layer-shell surfaces, decided once per surface; later rules override
-earlier ones.
+Rules for bars, panels, notifications and wallpapers. Later rules override earlier
+ones, and `lysctl compositor layers` lists the namespaces.
 
 | Key | Value |
 | --- | --- |
@@ -862,8 +885,8 @@ earlier ones.
 | `dim_around` | `true`: darken everything below by `decoration.dim_strength` |
 | `block_out_from` | `screencast` or `capture`, as for windows |
 
-Only captures declared one-shot through `lys_capture_hint_v1` count as
-screenshots; every other capture is a screencast.
+Screenshots by lys count as screenshots; a capture by another tool counts as a
+screencast, unless it declares itself with `lys_capture_hint_v1`.
 
 ## workspaces
 
@@ -901,10 +924,9 @@ swallow:
 | `terminals` | Regex on `app_id`. Without it nothing swallows |
 | `except_title` | Regex on the new window's title: these never swallow |
 
-A window whose process descends (up to eight levels) from a matching terminal
-takes its place; the terminal hides until the window closes. Floating windows,
-dialogs, rule-placed windows, sandboxed or other-pid-namespace clients and
-floating terminals never swallow. `swallow off|on` toggles it.
+A window started from a matching terminal takes its place until it closes. Floating
+windows, dialogs, windows that a rule places and sandboxed apps do not.
+`lysctl window swallow toggle` shows the terminal again.
 
 ## scratchpads
 
@@ -920,20 +942,29 @@ scratchpads:
 | `size` | `<w>%x<h>%`, each 1% to 100% of the usable area, centred | whole area |
 | `hide_on_workspace_switch` | Hide when the output switches workspace | `true` |
 
-`scratchpad toggle <name>` shows a named set of windows over the focused
-output, dimming the workspace by `decoration.dim_strength`.
-`movetoscratchpad <name>` adds a window, `movetoworkspace` removes it. A scratchpad needs no entry
-here. ext-workspace lists it as hidden workspace `scratchpad:<name>`.
+```yaml
+binds:
+  - {chord: SUPER + grave, action: scratchpad toggle term}
+  - {chord: SUPER + SHIFT + grave, action: movetoscratchpad term}
+```
+
+`movetoworkspace` takes a window out again. A scratchpad without `exec` needs no entry
+here.
 
 ## showdesktop
+
+```yaml
+showdesktop: {peek: 5}
+binds:
+  - {chord: SUPER + D, action: showdesktop toggle all}
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `peek` | Percent of the output's width left visible of each window, 1 to 50 | 2 |
 
-`showdesktop` slides the output's windows (every output's with `all`) to their
-nearest edges. A click on a sliver, a new window, a workspace switch or the
-action again brings them back.
+`showdesktop` slides the windows to the edges of the screen. Click one, or run the
+action again, to bring them back.
 
 ## rules
 
@@ -947,22 +978,20 @@ rules:
   - {initial_title: ^Picture-in-Picture$, float: true, size: 25%x25%, position: 74%x72%, pin: true}
 ```
 
-Later rules override earlier ones. A rule needs at least one matcher.
-`enabled: false` keeps a rule in the file, checked like any other, without
-applying it; the default is `true`.
-`lysctl window set <id> <key> <value>` applies a rule key to one
-window until it closes (`lysctl window set 7 border '{width: 4}'`).
+Later rules override earlier ones, and a rule needs at least one matcher.
+`enabled: false` keeps a rule in the file without applying it.
+`lysctl window set 7 border '{width: 4}'` gives one window a key until it closes.
 
 | Matcher | Matches |
 | --- | --- |
 | `app_id`, `title` | [RE2](https://github.com/google/re2/wiki/Syntax) regex. For X11, `app_id` is the `WM_CLASS` class |
 | `tag` | Regex on the `xdg_toplevel_tag_v1` tag; the empty string without one |
-| `initial_app_id`, `initial_title` | Regex on the values at first map |
+| `initial_app_id`, `initial_title` | Regex on the values the window opened with |
 | `xwayland` | `true` X11, `false` Wayland |
 | `is_floating`, `is_focused`, `is_fullscreen`, `is_urgent`, `is_captured` | Bool state, re-checked when it changes |
 | `exclude` | A non-empty mapping of matchers; matching windows are dropped |
 
-Placement, applied once at first map:
+Placement, applied once, when the window opens:
 
 | Key | Value |
 | --- | --- |
@@ -970,16 +999,13 @@ Placement, applied once at first map:
 | `workspace` | `<n>` (open there and follow) or `<n> silent` |
 | `output` | Connector or `desc:`: open on its shown workspace |
 | `focus` | `false`: open without focus or urgency |
-| `fullscreen`, `maximized` | `true` opens so; `false` refuses the request before map |
+| `fullscreen`, `maximized` | `true` opens so; `false` refuses the app's request to open so |
 | `position` | Floating: `center`, `cursor`, or `<x>x<y>` in pixels or percent of the usable area |
 | `size` | `<w>x<h>` in pixels or percent of the usable area, above 0 |
 | `group` | `tab`, `h` or `v`: open inside the focused window's group of that layout |
 | `suppress` | List of `fullscreen`, `maximize`, `activate`: always ignore those requests |
 | `pin` | `true`: pinned to every workspace of its output, floating |
-| `remember` | `true`: a floating window opens at the place and size the last window with its app ID had when it closed, on that output, until lys-wm exits; placed as usual when that output is gone |
-
-A window launched by `exec` opens on its launching workspace unless `workspace`
-or `output` says otherwise.
+| `remember` | `true`: a floating window opens where the last one of its app ID closed, with its size. Forgotten when lys-wm exits |
 
 Properties, held while the rule matches:
 
@@ -1005,25 +1031,16 @@ Properties, held while the rule matches:
 | `keep_aspect` | Bool: resizing a floating window keeps its aspect |
 | `touch_gestures` | `false`: no [touch gesture](#touchscreens) claims touches starting on it |
 | `block_out_from` | `screencast`: black in screencasts but not screenshots; `capture`: black in every capture |
-| `above_layers` | `true`: a floating window is drawn, and takes the pointer, over every layer surface but the overlay surfaces that do not span their output (notifications, OSDs); the lock screen stays over it |
+| `above_layers` | `true`: a floating window stays above bars and panels, but below notifications and the lock screen |
 
-Without a rule a window floats when it has a parent or a fixed size, is an
-X11 modal or dialog-type window, or is a popup window. A popup window asks for
-another decoration mode (client-side, server-side or KDE's none) than the
-first open window of its client that asked for one: browsers draw their own
-title bar on their main windows and ask lys-wm to decorate the popups a page
-opens with `window.open` (a sign-in, a passkey selector, an extension's
-window), and a frameless Electron window asks for client-side decorations
-beside its framed main window. A client's first window never is one. A popup
-window opens centred over that first window, clamped to its output, at the
-size it chooses: a window geometry set before its first buffer is no size.
-`floating.popup_windows: false` turns this off; a `tile` rule tiles one. lys's Quick Look (app ID
-`dev.stubbe.lys.QuickLook`) floats with `remember` and `above_layers`, so it
-shows over the launcher it opens from; lys's note windows (app ID
-`dev.stubbe.lys.Note`) float with `pin` and `remember`, so a note stays on
-every workspace of its output and opens where the last one closed. A rule of
-the config overrides any of these. An `xdg_dialog_v1` counts only on a window
-with a parent, as the protocol defines; GTK 4 attaches one to every window.
+These windows float without a rule. A rule with `tile: true` tiles one:
+
+- windows with a parent or a fixed size, and X11 dialogs;
+- popups that browsers and Electron apps open beside their main window, such as a
+  sign-in. They ask for another kind of title bar than the main window.
+  `floating.popup_windows: false` tiles them all;
+- lys's Quick Look (`dev.stubbe.lys.QuickLook`), with `remember` and `above_layers`;
+- lys's notes (`dev.stubbe.lys.Note`), with `pin` and `remember`.
 
 ## env and autostart
 
@@ -1034,24 +1051,28 @@ autostart:
   - waybar
 ```
 
-`env` is set in lys-wm's environment at startup, so everything it runs
-inherits it. `XDG_CURRENT_DESKTOP=lys-wm`, `XDG_SESSION_DESKTOP=lys-wm` and
-`XDG_SESSION_TYPE=wayland` are set unless overridden, each on its own. `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` are
-refused. `XCURSOR_*` also sets lys-wm's own pointer.
+`env` reaches everything lys-wm runs. `XDG_CURRENT_DESKTOP=lys-wm`,
+`XDG_SESSION_DESKTOP=lys-wm` and `XDG_SESSION_TYPE=wayland` are set unless you override
+them. `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` are refused. `XCURSOR_*` also
+sets the pointer of lys-wm itself.
 
-Each `autostart` command runs once with `sh -c` once the display and IPC socket
-are up. Reloads change neither key. Failures are logged.
+Each `autostart` command runs once, with `sh -c`. Both keys are read at login; a reload
+does not change them.
 
 ## xwayland
+
+```yaml
+xwayland:
+  zero_scaling: false
+```
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `enabled` | `false`: no X sockets, `DISPLAY` unset | `true` |
 | `zero_scaling` | X programs see outputs at physical resolution, scale 1 (sharp, small on scaled outputs). `false`: X windows are stretched (right size, blurry) | `true` |
 
-Xwayland starts on the first X client and stops once no X client, with a
-window or without, has been connected for 10 to 20 seconds; the next X client
-starts it again. Both keys are read at startup only.
+Xwayland starts with the first X11 program and stops 10 to 20 seconds after the last
+one. Both keys are read at login.
 
 ## tearing
 
@@ -1061,11 +1082,10 @@ rules:
   - {app_id: ^cs2$, tearing: true}
 ```
 
-Default `false`. When `true`, a window that fills an output and scans out
-directly uses async page flips if a rule says `tearing: true`, it asks via
-`wp_tearing_control_v1`, or it states nothing and is a game. A rule with
-`tearing: false`, or a vsync hint without a rule, keeps vblank. Needs atomic
-async flips (Linux 6.8 or later).
+Default `false`. When `true`, a window that fills an output may tear, for the lowest
+delay, if a rule says `tearing: true`, the app asks for it, or it is a game that says
+nothing. A rule with `tearing: false` keeps it in step with the display. Needs Linux
+6.8 or later.
 
 ## hidden_frame_rate {#hidden_frame_rate}
 
@@ -1073,9 +1093,8 @@ async flips (Linux 6.8 or later).
 hidden_frame_rate: 5
 ```
 
-Default 15, a positive integer: frame callbacks per second for a surface fully
-covered by opaque windows or on no output. A window hidden for two seconds
-sleeps and gets none until it is shown again.
+Default 15, a positive integer: how often per second a window that nobody sees may draw.
+After two seconds hidden it draws nothing until it is shown again.
 
 ## power_saver_frame_rate {#power_saver_frame_rate}
 
@@ -1083,14 +1102,13 @@ sleeps and gets none until it is shown again.
 power_saver_frame_rate: 0
 ```
 
-Default 60, an integer 0 or more; 0 is off. While lys-power's
-profile is `power-saver`, a faster output composites every k-th vblank (k is
-refresh / rate rounded up) and its surfaces get frame callbacks at that rate.
-Under adaptive sync it is a minimum frame interval.
-The internal panel (`eDP-*`) also switches to its slowest mode of the same
-size at or above the rate, so the panel itself scans out slower (a 120 Hz panel
-that lists a 60 Hz timing drops to it), and its `hdr: true` acts as
-`hdr: fullscreen`. Both are restored when the profile changes again.
+Default 60, an integer 0 or more; 0 is off. While the power profile is `power-saver`:
+
+- a faster output shows every second, third or later frame, to stay at or below this
+  rate;
+- the laptop's panel (`eDP-*`) switches to its slowest mode of the same size at or
+  above it;
+- `hdr: true` on that panel acts as `hdr: fullscreen`.
 
 ## hold_opening {#hold_opening}
 
@@ -1098,9 +1116,8 @@ that lists a 60 Hz timing drops to it), and its `hdr: true` acts as
 hold_opening: true
 ```
 
-Default `false`: a new window shows as soon as it has drawn at its placement,
-and resized neighbours are stretched until they redraw. `true` waits up to
-100 ms for them first.
+Default `false`: a new window shows at once, and its neighbours are stretched until
+they have drawn their new size. `true` waits up to 100 ms for them first.
 
 ## lid_action {#lid_action}
 
@@ -1108,28 +1125,17 @@ and resized neighbours are stretched until they redraw. `true` waits up to
 lid_action: suspend-then-hibernate
 ```
 
-On the drm backend, unless this key is `logind`, lys-wm inhibits logind's lid
-handling and applies the lid policy itself: when the lid is closed, no output besides the `eDP-*` panels is
-on and displaying (as for the panel rule in [outputs](#outputs)), and the
-machine is on battery, it asks logind for the sleep this key names. `desktop`
-(the default) sleeps the way the desktop says: in a lys-shell session, its
-[`idle.suspend-action`](/shell/config/idle), which the idle timeout and the
-power menu's Suspend also take, so that one key sets how the session sleeps.
-lys-shell publishes it on the desktop portal, and lys-wm follows a change,
-from the config or lys-settings, at once, without a reload; until a sleep is
-published it is `auto`. `auto` is `suspend-then-hibernate` where logind's
-`CanSuspendThenHibernate` answers `yes`, and `suspend` everywhere else. The
-other values are logind's `HandleLidSwitch` sleeps, each calling the logind
-method of that name: `suspend`, `hibernate`, `hybrid-sleep` and
-`suspend-then-hibernate` (which hibernates after logind's `HibernateDelaySec`,
-or, where that is unset, before the battery runs low); each keeps the lid on
-that sleep whatever the desktop says. `ignore` does nothing on a lid close, and logind does
-nothing either, since lys-wm still holds its inhibitor. `logind` takes no
-inhibitor and applies no policy, leaving the lid to logind's
-`HandleLidSwitch`; the greeter's kiosk config sets it, since a user the
-system does not trust with the `handle-lid-switch` inhibitor, as greetd's
-greeter is, cannot take it.
-Read at startup; the sleep `desktop` follows changes live.
+What happens when you close the lid on battery with no other display on:
+
+| Value | Effect |
+| --- | --- |
+| `desktop` | Default. Sleeps as [`idle.suspend-action`](/shell/config/idle) of the Shell says, and follows a change at once. Without the Shell, as `auto` |
+| `auto` | `suspend-then-hibernate` where logind can, else `suspend` |
+| `suspend`, `hibernate`, `hybrid-sleep`, `suspend-then-hibernate` | That sleep, whatever the desktop says |
+| `ignore` | Nothing |
+| `logind` | Leaves the lid to logind's `HandleLidSwitch` |
+
+Read at login.
 
 ## gpu
 
@@ -1137,39 +1143,32 @@ Read at startup; the sleep `desktop` follows changes live.
 gpu: card1
 ```
 
-The rendering DRM card, `cardN` or `/dev/dri/cardN`. Default: the boot VGA
-device if it has a render node, else the first card with one. Read at startup.
+The graphics card that renders, `cardN` or `/dev/dri/cardN`. Default: the one the
+firmware starts with if it can render, else the first that can. Read at login.
 
 ## Locking
 
-lys-wm implements `ext-session-lock-v1`. While locked only lock surfaces render
-and get input, and only `locked` binds run. The lock fades on `fade_in` and
-`fade_out`. If the locker dies the session stays locked on a red screen. The
-locker, not lys-wm, sets logind's `LockedHint`.
+Any locker that speaks `ext-session-lock-v1` works. While locked, only it shows and
+gets input, and only `locked` binds run. If the locker dies, the session stays locked
+on a red screen.
 
 ## Session
 
-`lys-wm --systemd`:
+`lys-wm --systemd` runs the session with the systemd user manager. Use it from a login
+screen, and not for `lys-wm` in a window of another desktop.
 
-- Exports `env`, `PATH`, `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` to
-  D-Bus activation and the systemd user manager.
-- Starts `lys-wm-session.target`, which binds `graphical-session.target` and
-  wants `xdg-desktop-autostart.target`, so XDG autostart entries start
-  (`X-GNOME-Autostart-enabled` is ignored; disable with `Hidden=true`).
-- Starts every command `exec`, `autostart`, `dispatch exec`, `summon`,
-  `scratchpads.*.exec` and `workspaces[].on_created_empty` run in a systemd
-  scope of its own, `app-lys\x2dwm-<program>-<pid>.scope` under `app.slice`,
-  as lys-shell's launcher does, so `systemctl --user` stops or inspects each
-  app alone, the OOM killer weighs it apart from lys-wm, and stopping a unit
-  lys-wm runs in does not stop it. A scope the user manager refuses to a command still
-  running is reported, and that command runs on in lys-wm's cgroup.
-- On exit stops the target and restores the user manager's environment.
+- `env`, `PATH`, `WAYLAND_DISPLAY`, `DISPLAY` and `LYS_WM_SOCKET` reach user services
+  and D-Bus activation.
+- `lys-wm-session.target` starts, and with it the units of
+  `graphical-session.target` and the XDG autostart entries. `Hidden=true` turns an
+  entry off; `X-GNOME-Autostart-enabled` is ignored.
+- Each command lys-wm runs gets a scope of its own under `app.slice`:
 
-Without `--systemd`, or when the user manager cannot be reached at startup
-(reported), lys-wm asks no user manager for anything, and the commands it runs
-stay in its own cgroup, each in a session of its own.
+  ```sh
+  systemctl --user list-units 'app-lys*wm-*.scope'
+  ```
 
-Display manager sessions should use `--systemd`; nested sessions should not.
+- On exit the target stops, and the user manager gets its environment back.
 
 The package installs `lys-wm-portals.conf`, routing every portal to lys-shell's
 backend alone. Portal backends are D-Bus activated, so they need `--systemd`.

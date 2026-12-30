@@ -24,8 +24,7 @@ not the default. It cannot be combined with `boot.plymouth.enable`.
 | `boot.lys-splash.theme` | YAML attrs | `{}` | [How it looks](/splash/guide/configuration), written to `/etc/lys-splash/theme.yaml` in the initrd and the system. |
 
 ::: details What `enable` sets up
-The binary, theme and units in the systemd initrd and the system, and the
-[shutdown hook](/splash/guide/how-it-works#shutdown) in the system. It adds
+The binary, theme and units in the systemd initrd and the system. It adds
 `splash` to the kernel command line and silences the console under it: `quiet`,
 `rd.systemd.show_status=auto`, `rd.udev.log_level=3` and
 `boot.consoleLogLevel = 3` (a default).
@@ -52,13 +51,14 @@ Add `splash` and `quiet` to the bootloader's
 scripts call `plymouth` and so ask through the splash.
 
 ::: details What the `compat` output holds
+
 | Path in `compat` | Contents |
 | --- | --- |
 | `bin/lys-splash` | The binary |
-| `bin/plymouth`, `sbin/plymouthd` | Symlinks to it that select the [role](/splash/guide/command-line) |
-| `lib/systemd/system/` | The [units](/splash/guide/how-it-works#units), with `/usr` paths |
-| `lib/systemd/system-shutdown/lys-splash-shutdown-hook` | A symlink to the binary that systemd-shutdown runs just before the reset, so a shutdown or reboot splash fades its status group out and ends on the logo |
-| `share/initramfs-tools/` | The hook (copies the binary, the links and `/etc/lys-splash/theme.yaml` into the image) and the `init-premount`, `init-bottom` and `panic` scripts |
+| `bin/plymouth`, `sbin/plymouthd` | Links to it, for programs that call Plymouth |
+| `lib/systemd/system/` | The units, with `/usr` paths |
+| `lib/systemd/system-shutdown/lys-splash-shutdown-hook` | A link to the binary, which fades the splash out before the power goes |
+| `share/initramfs-tools/` | The hook and scripts that put the splash and its theme in the boot image |
 :::
 
 ## Check that it works
@@ -68,11 +68,14 @@ sudo lys-splash --ping
 journalctl -b -u 'lys-splash*'
 ```
 
-`--ping` exits 3 once the boot has finished, as no splash is running. A splash
-started by a unit logs to the journal. One started by the initramfs-tools
-script logs to `/dev/kmsg`: read it with `dmesg` or `journalctl -b -t
-lys-splash`. The kernel rate-limits `/dev/kmsg`; boot with `printk.devkmsg=on`
-to see all `--debug` output.
+`--ping` exits 3 once the boot has finished, as no splash is running.
+
+On Ubuntu and Debian the splash of the boot image logs to the kernel's log. Boot with
+`printk.devkmsg=on` to see all of its `--debug` output:
+
+```sh
+journalctl -b -t lys-splash
+```
 
 ## Kernel command line
 

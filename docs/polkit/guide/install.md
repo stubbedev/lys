@@ -36,8 +36,12 @@ systemctl --user daemon-reload
 systemctl --user enable --now lys-polkit.service
 ```
 
-`systemd-userdbd.socket` must be running for
-[login names to resolve](/polkit/guide/how-it-works#identities).
+`systemd-userdbd.socket` must be running, because the names of the administrators come
+from it:
+
+```sh
+sudo systemctl enable --now systemd-userdbd.socket
+```
 
 ## Next
 

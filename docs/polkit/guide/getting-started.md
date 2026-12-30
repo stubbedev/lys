@@ -31,7 +31,8 @@ It shows what is asked for, and the details name the program, its command line a
 who started it. Type your password, or touch the fingerprint reader when PAM is set
 up for one. A wrong password asks again.
 
-If more than one administrator may answer, pick who.
+If more than one administrator may answer, pick who. Your password goes to polkit's own
+helper and is not stored.
 
 ## End what is still allowed
 
@@ -60,7 +61,7 @@ If every request fails at once, Shell is not running: the dialog is Shell's.
 ::: details What it needs
 | Service | Bus name |
 | --- | --- |
-| polkitd, see [supported polkit](/polkit/guide/how-it-works#supported-polkit) | `org.freedesktop.PolicyKit1` (system) |
+| polkitd, tested with polkit 127 | `org.freedesktop.PolicyKit1` (system) |
 | systemd-logind | `org.freedesktop.login1` (system) |
 | [Shell](/shell/)'s dialogs, `Authenticate` contract | `dev.stubbe.lys.Shell1` (session) |
 

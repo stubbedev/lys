@@ -28,7 +28,7 @@ lys-login greet [--config PATH] [--sessions DIR]... [--no-sessions] [--xsessions
 | `--xsessions DIR` | `xsessions` in each `$XDG_DATA_DIRS` directory: `/usr/local/share/xsessions`, `/usr/share/xsessions` when it names none | X11 session directory, started through `startx`. Repeatable; replaces the defaults. |
 | `--no-sessions` | | Offer no Wayland session from a directory. Contradicts `--sessions`. |
 | `--no-xsessions` | | Offer no X11 session. Contradicts `--xsessions`. |
-| `--state PATH` | `$XDG_STATE_HOME/lys-greeter/last-session`, else `$HOME/.local/state/lys-greeter/last-session`; a variable that holds no absolute path counts as unset, and with neither the flag is required | Last-session file; other [state](/login/reference/architecture#state) goes beside it. |
+| `--state PATH` | `$XDG_STATE_HOME/lys-greeter/last-session`, else `$HOME/.local/state/lys-greeter/last-session`; a variable that holds no absolute path counts as unset, and with neither the flag is required | Last-session file; other [state](/login/guide/configuration#where-it-is-stored) goes beside it. |
 | `--env KEY=VAL` | | Extra session environment, applied after the `XDG_SESSION_TYPE` derived from the session kind. Repeatable. |
 | `--system-account NAME` | | Leave `NAME` out of the user list; it still logs in by typing its name. Repeatable. The daemon passes one for each account `/var/lib/AccountsService/users/NAME` marks `SystemAccount=true`. |
 | `--hand-over` | off | Set by the daemon: after a login, keep showing the background until the daemon stops the compositor. Without it the greeter exits so greetd can start the session. |
@@ -53,12 +53,10 @@ to `lys-wm`.
 lys-login-daemon run [--vt N] [--service NAME] [--greeter-user NAME] [--compositor PATH] [--runtime-dir DIR] [--splash PATH] [--autologin USER [--autologin-session ID]] [-- <greet args...>]
 ```
 
-The display manager, a program of its own that starts the `lys-login` installed
-beside it as the greeter. Runs as root. Arguments after `--` are `lys-login greet`'s; an empty session list
-stops it at startup. The daemon resolves what they leave unsaid once, in its own
-environment, and starts the greeter with every flag given: the session
-directories default to those of the daemon's `$XDG_DATA_DIRS`, and `--state` to
-`/var/lib/lys-greeter/last-session`, whatever the daemon's own home is.
+The display manager. Runs as root and starts the `lys-login` installed beside it.
+Arguments after `--` are [`lys-login greet`'s](#lys-login-greet), with
+`/var/lib/lys-greeter/last-session` as the default of `--state`. Without a session to
+offer it does not start.
 
 | Flag | Default | Effect |
 | --- | --- | --- |
@@ -85,9 +83,9 @@ lys-login-daemon upgrade [-- <run args...>]
 ```
 
 Run as root from the new build, normally by `systemctl reload lys-login`. Moves
-the running daemon to this build and these arguments
-([Upgrading in place](/login/reference/architecture#upgrading-in-place)) and prints the
-program it now runs.
+the running daemon to this build and these arguments, and prints the program it runs
+then. Sessions and lock screens keep running. A login in progress has 10 seconds to
+finish.
 
 | Exit | Meaning |
 | --- | --- |
@@ -101,18 +99,40 @@ program it now runs.
 lys-login lock [--standby]
 ```
 
-Locks the session; with `--standby`, prepares the lock and waits for the line
-`lock` on its stdin before it does. Output, exit codes and the standby:
-[How the lock screen works](/login/reference/lock-screen#interface-with-shell).
+Locks the session with `ext-session-lock-v1` and stays until you unlock. With
+`--standby` it gets ready and locks when it reads the line `lock` on its standard
+input; the Shell keeps one waiting, so that locking is instant.
+
+| Line on stdout | Meaning |
+| --- | --- |
+| `locked` | The compositor confirmed the lock |
+| `unlocking` | You unlocked; the session is still locked while the screen fades |
+| `unlocked` | The session is unlocked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Unlocked, or the standard input of a standby ended |
+| 1 | Another failure |
+| 2 | Bad arguments |
+| 3 | Another `lys-login` holds the session locked |
+| 4 | Not locked: `login.lock.enabled` is off, or the compositor refused |
 
 ## lysctl login
 
-`lysctl login apply-config FILE`, `record-cursor`, `check-pam SERVICE` and
-`switch-user` do from a session what the four commands of `lys-login` below do.
-They exit 3 when no display manager runs (for `check-pam`, when `lys-login` is
-not on the `PATH`), and 4 when the change is invalid, not authorized or its
-authentication was dismissed. `apply-config` has no `--config` and `--runtime`,
-which are root's.
+The same commands for your session, without `--config` and `--runtime`, which are
+root's:
+
+```sh
+lysctl login apply-config greeter.yaml
+lysctl login record-cursor
+lysctl login check-pam lys-shell
+lysctl login switch-user
+```
+
+| Exit | Meaning |
+| --- | --- |
+| 3 | No display manager runs; for `check-pam`, `lys-login` is not on the `PATH` |
+| 4 | The change is invalid or not authorized, or you dismissed the prompt |
 
 ## lys-login apply-config
 
@@ -131,9 +151,10 @@ See [Configuration](/login/guide/configuration#change-the-login-screen-from-your
 lys-login migrate-greeter [--config PATH] [--runtime PATH]
 ```
 
-Moves an overlay an earlier version wrote beside the system config to the current
-place, as root, before greetd starts. A second run moves nothing and succeeds. See
-[Changes from a session](/login/reference/architecture#changes-from-a-session).
+Moves `/etc/lys-shell/runtime.yaml` to
+[its place](/login/guide/configuration#where-it-is-stored), as root, before greetd
+starts. The NixOS module and `lys-login-daemon` do this themselves. A second run moves
+nothing and succeeds.
 
 ## lys-login record-cursor
 
@@ -143,7 +164,7 @@ lys-login record-cursor
 
 Sends the session's cursor to the daemon and prints the file written. Exits 0
 without recording when the session names no cursor. See
-[Configuration](/login/reference/architecture#the-cursor).
+[Cursor](/login/guide/configuration#cursor).
 
 ## lys-login check-pam
 
@@ -151,12 +172,11 @@ without recording when the session names no cursor. See
 lys-login check-pam SERVICE
 ```
 
-Tells whether the lock can unlock you through the PAM service `SERVICE`,
-without asking for a password: the service is a file in `/etc/pam.d` or
-`/usr/lib/pam.d`, and its account stack accepts you. It authenticates nothing,
-so no failed attempt is counted. Exits 0 when it can, 1 with the reason when it
-cannot, and 2 on a usage error. Settings runs it before it saves
-`login.lock.pam-service`.
+Tells whether the lock screen can unlock you through the PAM service `SERVICE`: it is a
+file in `/etc/pam.d` or `/usr/lib/pam.d`, and its account stack accepts you. It asks
+for no password and counts no failed attempt.
+
+Exits 0 when it can, 1 with the reason when it cannot, and 2 on a usage error.
 
 ## lys-login switch-user
 
@@ -165,7 +185,8 @@ lys-login switch-user
 ```
 
 In a session started by the daemon: locks the running sessions and shows a
-greeter on a free VT. See [Switching users](/login/reference/architecture#switching-users).
+greeter on a free VT. Choosing a user who is logged in goes to that session's lock
+screen.
 
 ## Internal modes
 
@@ -177,4 +198,4 @@ greeter on a free VT. See [Switching users](/login/reference/architecture#switch
 | Variable | Effect |
 | --- | --- |
 | `LYS_UI_RENDERER` | `cpu` always draws on the CPU; `gpu` makes an unusable GPU an error; unset or `auto` picks. |
-| `XCURSOR_THEME`, `XCURSOR_SIZE` | Last step of [cursor resolution](/login/reference/architecture#the-cursor). |
+| `XCURSOR_THEME`, `XCURSOR_SIZE` | Last step of [cursor resolution](/login/guide/configuration#cursor). |

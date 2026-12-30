@@ -18,7 +18,7 @@ argument:
 | --- | --- |
 | `plymouthd` | Daemon; detaches once ready |
 | `lys-splash --mode=...` (`--mode` first) | Daemon, in the foreground |
-| `lys-splash-shutdown-hook`, with any arguments | [Shutdown hook](/splash/guide/how-it-works#shutdown): `quit --retain-splash`, returning once the group has faded out |
+| `lys-splash-shutdown-hook`, with any arguments | Hook that systemd-shutdown runs just before the power goes: `quit --retain-splash` |
 | `plymouth`, or `lys-splash` with anything else | Client |
 
 ## Daemon
@@ -68,7 +68,7 @@ Exactly one runs, instead of a command:
 | `update --status=STATUS` | Sends a boot status |
 | `update-root-fs --new-root-dir=DIR` | Moves the daemon into the root at DIR |
 | `update-root-fs --read-write` | Tells the daemon the root is writable |
-| `deactivate` | Drops DRM master, keeps the frame on screen ([hand-over](/splash/guide/how-it-works#hand-over-to-a-display-manager)) |
+| `deactivate` | Drops DRM master, keeps the frame on screen ([hand-over](#hand-over-to-a-display-manager)) |
 | `reactivate` | Takes DRM master back and shows the splash |
 | `quit` | Quits and restores the console with the boot messages |
 | `quit --retain-splash` | Quits and leaves the frame on screen |
@@ -102,3 +102,33 @@ input.
 | 1 | Refused request, unanswered prompt or bad usage |
 | 2 | The daemon hung up mid-request |
 | 3 | No daemon is running |
+
+## Hand over to a display manager
+
+[Login](/login/) does this already. For another display manager, so that the screen
+does not go black between the splash and your login screen:
+
+```ini
+[Unit]
+After=lys-splash-start.service getty@tty1.service lys-splash-quit.service
+Conflicts=lys-splash-quit.service getty@tty1.service
+OnFailure=lys-splash-quit.service
+
+[Service]
+ExecStartPre=-/usr/bin/lys-splash deactivate
+```
+
+1. `deactivate` leaves the logo on screen and lets your compositor take the display.
+2. Once your login screen has shown its first frame, run
+   `lys-splash quit --retain-splash`.
+3. Let no target want `lys-splash-quit.service`. Otherwise starting that target again
+   stops the display manager, and the session with it.
+
+To draw the logo where the splash left it, read `/run/lys-splash/last-frame.json`
+before you quit the splash. Sizes are in device pixels:
+
+```json
+{"background":"#000000","logo":"lys","logo-color":"#e0947a","reduced-motion":false,"outputs":[{"name":"eDP-1","width":2880,"height":1800,"scale":2}]}
+```
+
+`logo` is `lys`, or `firmware` for the image in `/sys/firmware/acpi/bgrt`.

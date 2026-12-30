@@ -28,17 +28,15 @@ derive from them.
 ## Patched dependencies
 
 `third_party/xgb` is a copy of the packages lys-wm uses from
-[jezek/xgb](https://github.com/stubbedev/lys/wm/third_party/xgb) v1.3.1 (the root package,
-`xproto`, `xfixes`, `composite`, `render` and `shape`), which `go.mod`
-replaces the module with. Upstream extension `Init` functions write the
-package-global event and error constructor maps while every connection's
-reader goroutine reads them (#120). The copy adds `xgb.RegisterExtension`,
-which writes them under a lock that the reader takes too, and routes every
-`Init` through it. `NewRequest` queues a request and never waits for the sender goroutine: past 4096
-queued requests the server has stopped reading and loses the connection, as does a
-server that leaves a write or round trip unfinished for five seconds, so a wedged
-Xwayland cannot hang the compositor thread (#260). Its licence, BSD-3-Clause, is kept verbatim in
-`third_party/xgb/LICENSE`.
+[jezek/xgb](https://github.com/jezek/xgb) v1.3.1 (the root package,
+`xproto`, `xfixes`, `composite`, `render` and `shape`), imported from there. Its licence, BSD-3-Clause, is kept verbatim in
+`third_party/xgb/LICENSE`. The copy differs from upstream in two ways:
+
+- `xgb.RegisterExtension` registers extensions under a lock that the reader takes
+  too, and every `Init` goes through it.
+- `NewRequest` never waits for the sender. A server that leaves 4096 requests
+  queued, or a write or round trip unfinished for five seconds, loses the
+  connection.
 
 ## Data
 

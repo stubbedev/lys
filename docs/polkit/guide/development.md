@@ -1,50 +1,24 @@
 # Development
 
-The flake's dev shell provides Go (the `go.mod` version), gopls,
-golangci-lint, delve, just, git, gh and dbus, with `CGO_ENABLED=0` and
-`GOTOOLCHAIN=local`. Enter it with `nix develop .#polkit`.
+How to build and test the agent. [Developing lys](/development/) covers what every
+component shares.
 
-D-Bus goes through [lys-lib](/lib/)'s godbus fork and `dbusx`; the dialog
-contract is lys-lib's `portaldialogs`.
+```sh
+nix develop .#polkit
+go build ./polkit/cmd/lys-polkit
+just in polkit test              # needs no polkitd, logind or Shell: the tests bring fakes
+just gates polkit                # what CI runs
+just packages lys-polkit         # the package, with its user unit
+just checks polkit-hm-module     # the home-manager module
+just checks desktop-vms-system   # pkexec against a real polkitd in a VM, x86_64 only
+```
 
-## Recipes
-
-| Recipe | Effect |
+| Under `polkit/` | Holds |
 | --- | --- |
-| `just check` | `vet`, `lint`, `test`, `build` in order |
-| `just vet` | `go vet ./...` |
-| `just lint` | `golangci-lint run` with `.golangci.yml` |
-| `just test` | `go test -shuffle=on ./...` |
-| `just build` | Compile-checks every package |
-| `just fmt` | `gofmt -w .` |
+| `cmd/lys-polkit` | The program and its options |
+| `internal/agent` | Requests: one at a time, from polkitd to the dialog and back |
+| `internal/helper` | polkit's setuid helper, over its socket or started directly |
+| `internal/polkit`, `internal/tracker` | The calls to polkitd; what is still allowed |
+| `retained` | The client for the [D-Bus interface](/polkit/guide/configuration#d-bus), for other Go programs |
 
-## Tests
-
-`go test` needs no polkitd, logind or shell: fakes of the polkit Authority,
-logind and the dialogs serve on private dbus-daemons (lys-lib's `dbustest`),
-and the test binary acts as `polkit-agent-helper-1` over both socket and
-setuid transports.
-
-## Nix
-
-| Command | Effect |
-| --- | --- |
-| `just packages lys-polkit` | Builds the package with the user unit in `lib/systemd/user` (`nix/lys-polkit.nix`) |
-| `just checks polkit-hm-module` | The home-manager module's unit wiring |
-| `just checks desktop-vms-system` | On x86_64, the shared NixOS VM whose scenarios include `tests/polkit-vm.nix` |
-| `nix fmt` | Formats nix files with alejandra |
-
-Repository-wide recipes, the Nix layout, CI and releases are in [Developing lys](/development/).
-
-The VM test runs `pkexec` through Polkit against a real polkitd, with
-`internal/vmtest/fakedialogs` scripting the dialog: right password, details,
-a name-service-only user, wrong then right password, cancel, the setuid helper
-without the socket, `auth_admin_keep` listing/reuse/revoke/expiry, and no
-agent after Polkit stops.
-
-## Linting
-
-`polkit/.golangci.yml`: standard linters plus bodyclose, copyloopvar, errorlint,
-gosec, intrange, misspell, modernize, nolintlint, perfsprint, revive,
-unconvert, unparam, usestdlibvars and whitespace; formatters gofumpt and gci.
-No issue caps.
+Tested against polkit 127.

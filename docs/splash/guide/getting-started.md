@@ -61,15 +61,18 @@ Add `plymouth.enable=0` to the kernel command line in the boot menu.
 ![An update at 42 percent: the bar, 42%, Installing updates, Do not turn off](../../../splash/internal/theme/testdata/golden/update.png)
 
 ::: details The bar and the prompt in detail
-- The bar is this boot's elapsed time against the previous boot's duration, moving
-  a pixel at a time. It stays short of full until the splash quits and never moves
-  back. Without a recorded previous boot the throbber stays.
-- An update (`--updates`, `--system-upgrade`, `--firmware-upgrade`) shows the
-  throbber until the first percentage arrives, then the bar easing to each new
-  value.
-- The prompt takes the throbber's place under the logo: a breathing lock, "Unlock
-  disk" with the disk's name under it (cryptsetup's own text when it is not one
-  the splash knows), a field with a dot per character and a blinking caret, and
-  the hints. When a disk asks again, the field turns red, shakes briefly and
-  "Incorrect passphrase" shows under it.
+- The bar runs against the length of the last boot, from
+  `/var/lib/lys-splash/boot-duration`. The time a prompt waits does not count.
+- An update shows the throbber until it reports a percentage.
+- A long message on a prompt is cryptsetup's own text, when it is not one that the
+  splash knows.
 :::
+
+## Good to know
+
+- **Passwords** stay in the splash's memory until it quits, and are overwritten then.
+  Only root can talk to it.
+- **Without a display** it asks on the console in text, with the keyboard layout in
+  brackets.
+- **On a kernel without virtual terminals** it shows, but no key reaches it.
+- **With NVIDIA's driver** the console shows for the last moments of a shutdown.
