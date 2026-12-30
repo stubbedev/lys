@@ -794,6 +794,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherAIProvider.BaseURL", "Base URL of the endpoint; empty uses the type's default, except\n`openai-compat`, which needs one."},
 	{"LauncherAIProvider.DefaultModel", "Default model id for this provider; empty uses the first."},
 	{"LauncherAIProvider.DiscoverModels", "Discover the provider's models when models are listed."},
+	{"LauncherAIProvider.HTTP1Only", "Speak HTTP/1.1 with this provider and never HTTP/2, for a gateway that\nrefuses long requests over HTTP/2."},
 	{"LauncherAIProvider.Headers", "Extra HTTP headers sent with every request. A value of `$NAME` alone is\nread from that environment variable, as `.*.env` files in the config\ndirectory set it. Any other is sent as written, and hidden where an API\nkey is."},
 	{"LauncherAIProvider.Kind", "Kind, URL and Model are the old field names of Type, BaseURL and\nDefaultModel, filled from the same values for existing readers."},
 	{"LauncherAIProvider.Models", "Models known for this provider."},

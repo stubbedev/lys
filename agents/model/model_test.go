@@ -36,6 +36,32 @@ func provider(t *testing.T, cfg config.LauncherAIProvider, model string, answer 
 	return h
 }
 
+func TestTheProtocolIsTheOneOfTheConfig(t *testing.T) {
+	spoken := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		spoken <- r.Proto
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	for want, only := range map[string]bool{"HTTP/1.1": true, "HTTP/2.0": false} {
+		h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: server.URL, HTTP1Only: only}, "m", Options{Key: testKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		carries := h.http.Transport.(*http.Transport)
+		carries.TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+		if _, err := h.Stream(t.Context(), Request{Messages: []Message{{Role: RoleUser, Parts: agentsapi.Parts{agentsapi.Text{Text: "hi"}}}}}, nil); err == nil {
+			t.Error("a refusal is an answer")
+		}
+		if got := <-spoken; got != want {
+			t.Errorf("with HTTP/1.1 only %t the provider is asked over %s, want %s", only, got, want)
+		}
+		carries.CloseIdleConnections()
+	}
+}
+
 // wires are the formats, each as a provider that speaks it.
 var wires = map[string]struct {
 	cfg   config.LauncherAIProvider

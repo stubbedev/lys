@@ -304,6 +304,7 @@ type aiProviderForm struct {
 	baseURL  *widget.Entry
 	headers  *widget.TextArea
 	discover *widget.Switch
+	http1    *widget.Switch
 	models   *widget.Box
 	entries  []*aiModelEntry
 	pick     *choicePick
@@ -368,12 +369,14 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	}
 	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-headers"), ""), f.headers))
 
-	f.discover = widget.NewSwitch(false)
-	f.discover.SetAccessibleName(t.Get("settings-launcher-ai-discover-models"))
-	if p != nil {
-		f.discover.SetOn(p.DiscoverModels)
+	toggle := func(labelKey string, on func(config.LauncherAIProvider) bool) *widget.Switch {
+		s := widget.NewSwitch(p != nil && on(*p))
+		s.SetAccessibleName(t.Get(labelKey))
+		rows.Append(dialogField(k.row(t.Get(labelKey), t.Attr(labelKey, "description")), s))
+		return s
 	}
-	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-discover-models"), ""), f.discover))
+	f.discover = toggle("settings-launcher-ai-discover-models", func(p config.LauncherAIProvider) bool { return p.DiscoverModels })
+	f.http1 = toggle("settings-launcher-ai-http1-only", func(p config.LauncherAIProvider) bool { return p.HTTP1Only })
 
 	f.models = gapBox(widget.Column)
 	f.models.AddClass("ai-provider-models")
@@ -586,6 +589,7 @@ func (f *aiProviderForm) input() (string, config.LauncherAIProvider, formProblem
 		DefaultModel:   f.defaultM,
 		RecentModels:   recent,
 		TimeoutSeconds: timeout,
+		HTTP1Only:      f.http1.On(),
 	}
 	if err := p.Validate(id); err != nil {
 		return "", config.LauncherAIProvider{}, "settings-launcher-ai-provider-invalid", err

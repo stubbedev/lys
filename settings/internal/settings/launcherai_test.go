@@ -78,6 +78,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 	f.baseURL.SetText("https://proxy.example/v1")
 	f.headers.SetText("X-Title: lys\nHTTP-Referer: https://example.org\n")
 	f.discover.SetOn(true)
+	f.http1.SetOn(true)
 	f.addModel(config.LauncherAIModel{ID: "sonnet", ContextLimit: 200000, Capabilities: []string{"tools", "vision"}})
 	f.addModel(config.LauncherAIModel{ID: "opus", ContextLimit: 200000, Capabilities: []string{"tools", "vision", "reasoning"}})
 	f.defaultM = "sonnet"
@@ -95,7 +96,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 		t.Fatalf("stored providers = %#v", got)
 	}
 	raw, _ := json.Marshal(m)
-	for _, want := range []string{`"claude"`, `"type":"anthropic"`, `"base-url":"https://proxy.example/v1"`, `"X-Title":"lys"`, `"discover-models":true`, `"default-model":"sonnet"`, `"recent-models":["opus"]`, `"timeout-seconds":30`, `"context-limit":200000`, `"capabilities":["tools","vision"]`} {
+	for _, want := range []string{`"claude"`, `"type":"anthropic"`, `"base-url":"https://proxy.example/v1"`, `"X-Title":"lys"`, `"discover-models":true`, `"http1-only":true`, `"default-model":"sonnet"`, `"recent-models":["opus"]`, `"timeout-seconds":30`, `"context-limit":200000`, `"capabilities":["tools","vision"]`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("stored providers %s lacks %s", raw, want)
 		}

@@ -91,6 +91,7 @@ secret-tool store --label='lys-shell AI: claude' \
 | `discover-models` | Have **Test** in Settings add the models the provider has |
 | `headers` | Extra headers. A value that is `$NAME` alone is read from that [environment variable](/shell/guide/editing-config#keep-secrets-out-of-the-config) |
 | `timeout-seconds` | How long the provider may be silent before the request fails, 60 by default. An answer being written goes on as long as it takes |
+| `http1-only` | Speak HTTP/1.1 and never HTTP/2, off by default. Set it when a gateway answers long requests with 413 |
 
 With several providers, `provider` names the one asked by default and `default-model` a model as `provider/model`. [`launcher.search.ai`](/shell/config/types#launcher-a-i-config) has every key.
 

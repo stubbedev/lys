@@ -32,6 +32,7 @@ const aiConfigYAML = `launcher:
           default-model: sonnet
           recent-models: [sonnet, opus]
           timeout-seconds: 45
+          http1-only: true
           models:
             - id: sonnet
               context-limit: 200000
@@ -77,7 +78,7 @@ func TestAIProviderRegistryRoundTripsThroughTheConfig(t *testing.T) {
 		t.Fatalf("provider ids = %v", ai.ProviderIDs())
 	}
 	claude, ok := ai.ProviderByID("claude")
-	if !ok || claude.Type != ProviderAnthropic || claude.BaseURL != "https://proxy.example/v1" || !claude.DiscoverModels || claude.TimeoutSeconds != 45 {
+	if !ok || claude.Type != ProviderAnthropic || claude.BaseURL != "https://proxy.example/v1" || !claude.DiscoverModels || claude.TimeoutSeconds != 45 || !claude.HTTP1Only {
 		t.Fatalf("claude = %+v %v", claude, ok)
 	}
 	if !slices.Equal(claude.RecentModels, []string{"sonnet", "opus"}) || claude.Headers["X-Title"] != "lys" || claude.Headers["HTTP-Referer"] != "https://example.org" {
@@ -141,7 +142,7 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	provider := defs["LauncherAIProvider"].(map[string]any)
 	pprops := provider["properties"].(map[string]any)
-	for _, key := range []string{"type", "base-url", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds"} {
+	for _, key := range []string{"type", "base-url", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds", "http1-only"} {
 		if _, ok := pprops[key]; !ok {
 			t.Errorf("LauncherAIProvider lacks %q", key)
 		}

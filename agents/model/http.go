@@ -77,10 +77,19 @@ type HTTP struct {
 
 var _ Client = (*HTTP)(nil)
 
-func newTransport() *http.Transport {
-	t := &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
-	t.HTTP2 = &http.HTTP2Config{SendPingTimeout: pingAfter, PingTimeout: pingAfter}
-	return t
+func newTransport(protocols *http.Protocols) *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
+		Protocols: protocols, HTTP2: &http.HTTP2Config{SendPingTimeout: pingAfter, PingTimeout: pingAfter},
+	}
+}
+
+// protocols are those that the provider of cfg is spoken with.
+func protocols(cfg config.LauncherAIProvider) *http.Protocols {
+	p := &http.Protocols{}
+	p.SetHTTP1(true)
+	p.SetHTTP2(!cfg.HTTP1Only)
+	return p
 }
 
 // New asks model of the provider that cfg describes.
@@ -113,7 +122,7 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 		o.Silence = DefaultSilence
 	}
 	if o.Transport == nil {
-		o.Transport = newTransport()
+		o.Transport = newTransport(protocols(cfg))
 	}
 	listed, _ := cfg.ModelByID(model)
 	h := &HTTP{

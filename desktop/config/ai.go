@@ -70,6 +70,9 @@ type LauncherAIProvider struct {
 	// How many seconds this provider may send nothing before a request to
 	// it fails; zero uses the shared timeout.
 	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
+	// Speak HTTP/1.1 with this provider and never HTTP/2, for a gateway that
+	// refuses long requests over HTTP/2.
+	HTTP1Only bool `cfg:"http1-only"`
 
 	// Name is the provider id, kept for the launcher's former list shape
 	// and code that still reads it. It is not a config file key: the id is
@@ -246,6 +249,9 @@ func (p LauncherAIProvider) MarshalConfig() any {
 	}
 	if p.TimeoutSeconds > 0 {
 		out["timeout-seconds"] = int64(p.TimeoutSeconds)
+	}
+	if p.HTTP1Only {
+		out["http1-only"] = true
 	}
 	return out
 }

@@ -4618,6 +4618,11 @@
           "description": "Extra HTTP headers sent with every request. A value of `$NAME` alone is\nread from that environment variable, as `.*.env` files in the config\ndirectory set it. Any other is sent as written, and hidden where an API\nkey is.",
           "type": "object"
         },
+        "http1-only": {
+          "default": false,
+          "description": "Speak HTTP/1.1 with this provider and never HTTP/2, for a gateway that\nrefuses long requests over HTTP/2.",
+          "type": "boolean"
+        },
         "models": {
           "default": [],
           "description": "Models known for this provider.",

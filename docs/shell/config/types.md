@@ -845,6 +845,7 @@ config text but the `$NAME` of a header is expanded.
 | `default-model` | Default model id for this provider; empty uses the first. |
 | `recent-models` | Recently used model ids for this provider, newest first. |
 | `timeout-seconds` | How many seconds this provider may send nothing before a request to it fails; zero uses the shared timeout. |
+| `http1-only` | Speak HTTP/1.1 with this provider and never HTTP/2, for a gateway that refuses long requests over HTTP/2. |
 
 ## LauncherAlias {#launcher-alias}
 
