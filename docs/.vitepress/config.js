@@ -19,6 +19,7 @@ const install = {
     { text: 'Debian and Ubuntu', link: '/install/debian' },
     { text: 'Fedora', link: '/install/fedora' },
     { text: 'Other systems', link: '/install/other' },
+    { text: "What's new", link: '/install/whats-new' },
   ],
 }
 

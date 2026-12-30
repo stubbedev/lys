@@ -27,7 +27,7 @@ another desktop.
 | App | Package | Role in the desktop | Needs |
 | --- | --- | --- | --- |
 | [Window manager](/wm/) | `lys-wm` | The compositor and the `lys-wm` session | |
-| [Shell](/shell/) | `lys-shell` | Bar, notifications, launcher, wallpaper, dialogs and the desktop portal | lys-ctl, and any compositor with `wlr-layer-shell` |
+| [Shell](/shell/) | `lys-shell` | Bar, notifications, launcher, wallpaper, dialogs and the desktop portal | lys-ctl, lys-calendar, lys-contacts, lys-notes, and any compositor with `wlr-layer-shell` |
 | [CLI](/ctl/) | `lys-ctl` | `lysctl`, the command line of the desktop, which lys-shell's bar runs on a click | |
 | [Login](/login/) | `lys-login` | Display manager, greeter and lock screen | lys-wm; lys-shell locks through it |
 | [Settings](/settings/) | `lys-settings` | The settings window | lys-shell or lys-wm |

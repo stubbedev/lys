@@ -16,7 +16,8 @@ built for the current `fedora:latest`. Without `gh`, download the
 in one command, so their dependencies resolve together.
 
 For only some of the apps, keep only their packages. `lys-shell` needs
-`lys-ctl`.
+`lys-ctl`, `lys-calendar`, `lys-contacts`, `lys-notes` and `lys-accounts`;
+`lys-mail` needs `lys-accounts` and `lys-contacts`.
 
 ::: details The polkit agent
 `lys-polkit` has no `.deb` or `.rpm`: install it with
