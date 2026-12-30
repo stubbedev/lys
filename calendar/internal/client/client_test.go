@@ -159,9 +159,18 @@ func (hs *harness) check(t *testing.T, name string) *widget.CheckButton {
 func TestTheSidebarHasTheCalendarsByAccount(t *testing.T) {
 	hs := newHarness(t, aWeek(t)).start()
 	var got []string
+	items := 0
 	hs.run(func() {
 		for _, row := range hs.c.side.rows.Children() {
-			got = append(got, widget.Describe(row).Name)
+			said := widget.Describe(row)
+			if said.Role == widget.RoleListItem {
+				items++
+				if said.Name != "" || said.Position != items || said.SetSize != 12 {
+					t.Errorf("item %d reads %+v, want its place among 12 and its name left to its control", items, said)
+				}
+				said = widget.Describe(widget.AppendAccessibleChildren(row, nil)[0])
+			}
+			got = append(got, said.Name)
 		}
 	})
 	want := []string{

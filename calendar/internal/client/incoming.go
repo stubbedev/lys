@@ -334,7 +334,7 @@ var begins = append([]string{mediatype.TitledLink, mediatype.Mail}, transfer.Tex
 // todoDrop is the row of a list of todos, "" for the usual one, that begins one
 // of what is dropped on it.
 type todoDrop struct {
-	*widget.Box
+	*sideRow
 	c    *Client
 	into calendarapi.CalendarID
 }
@@ -351,7 +351,7 @@ func (d *todoDrop) Drop(kind string, data []byte, _ widget.Point) {
 
 // calendarDrop is the row of a calendar that calendars are dropped into.
 type calendarDrop struct {
-	*widget.Box
+	*sideRow
 	c  *Client
 	to calendarapi.CalendarID
 }

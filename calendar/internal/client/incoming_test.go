@@ -60,7 +60,7 @@ func TestAFileIsAddedToTheCalendarChosenAndTakenBackByUndo(t *testing.T) {
 func TestAFileDroppedOnACalendarGoesIntoIt(t *testing.T) {
 	f := aWeek(t)
 	hs := newHarness(t, f).startUnused()
-	d := &calendarDrop{widget.NewBox(widget.Row, 0, 0), hs.c, teamCalendar}
+	d := &calendarDrop{newSideRow(widget.NewBox(widget.Row, 0, 0)), hs.c, teamCalendar}
 	if got := d.DragEnter([]string{mediatype.Text, mediatype.Calendar}, widget.Point{}); got != mediatype.Calendar {
 		t.Errorf("it takes %q", got)
 	}

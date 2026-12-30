@@ -14,7 +14,7 @@ func TestWhatIsShorterThanItsPlaceStartsAtTheTopOfIt(t *testing.T) {
 		hs.c.sheetBody.Append(widget.NewSpacer(10, 10), false)
 		hs.c.sheet.SetOpen(true)
 	})
-	for name, w := range map[string]*widget.Box{"the calendars": hs.c.side.rows, "an event": hs.c.sheetBody.Box} {
+	for name, w := range map[string]*widget.Box{"the calendars": hs.c.side.rows.Box, "an event": hs.c.sheetBody.Box} {
 		top := func(height int) (y int) {
 			hs.run(func() {
 				widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowWidth, H: height})

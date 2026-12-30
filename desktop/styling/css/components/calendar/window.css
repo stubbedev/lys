@@ -173,7 +173,7 @@ textview.calendar-field:focus {
   font-weight: var(--weight-normal);
 }
 
-.calendar-scope.selected {
+.calendar-scope:selected {
   background-color: var(--accent-subtle);
   color: var(--accent);
 }

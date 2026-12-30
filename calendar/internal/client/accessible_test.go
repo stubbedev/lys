@@ -1,9 +1,7 @@
 package client
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -30,12 +28,6 @@ func read(w widget.Widget, visit func(widget.Widget)) {
 	}
 }
 
-// unlisted reports the lists of the toolkit and what they put around a line,
-// which have no role in any app yet; the lines themselves are held to theirs.
-func unlisted(w widget.Widget) bool {
-	return strings.HasPrefix(strings.ToLower(fmt.Sprintf("%T", w)), "*widget.list")
-}
-
 // named holds every control on show under root to have a name, and what the
 // keyboard goes to a role.
 func (hs *harness) named(t *testing.T, where string, root widget.Widget) {
@@ -50,7 +42,7 @@ func (hs *harness) named(t *testing.T, where string, root widget.Widget) {
 					t.Errorf("%s: %T, a %s, has no name", where, w, d.Role)
 				}
 			}
-			if widget.FirstFocusable(w) == w && !unlisted(w) && d.Role == widget.RoleNone {
+			if widget.FirstFocusable(w) == w && d.Role == widget.RoleNone {
 				t.Errorf("%s: the keyboard goes to %T, which has no role", where, w)
 			}
 		})
