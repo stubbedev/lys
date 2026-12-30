@@ -131,12 +131,12 @@ With `--json` it prints an array of objects:
 | `[].date` | string |
 | `[].years` | integer, left out when empty |
 
-## new
+## create
 
 Add a contact. It changes what can be changed back.
 
 ```sh
-lysctl contact new NAME [OPTION]...
+lysctl contact create NAME [OPTION]...
 ```
 
 | Argument | Meaning |
@@ -154,7 +154,7 @@ lysctl contact new NAME [OPTION]...
 
 ```sh
 # add a contact with an address and a birthday
-lysctl contact new "Ana Smith" --email ana@example.org --birthday 1990-03-31
+lysctl contact create "Ana Smith" --email ana@example.org --birthday 1990-03-31
 ```
 
 With `--json` it prints an object:

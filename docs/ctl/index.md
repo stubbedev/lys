@@ -127,10 +127,10 @@ lysctl mail list --unread
 lysctl mail search tickets
 lysctl mail send sam@example.org --subject "The report" --text "Here it is." --attach report.pdf
 lysctl calendar next
-lysctl calendar new lunch with Ana friday 12:30 at Noma
-lysctl todo add buy milk monday
+lysctl calendar create lunch with Ana friday 12:30 at Noma
+lysctl todo create buy milk monday
 lysctl contact search ada
-lysctl note add "# Groceries"
+lysctl note create "# Groceries"
 lysctl note search flour
 ```
 

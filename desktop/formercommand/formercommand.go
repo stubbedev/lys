@@ -153,6 +153,8 @@ var Commands = []Command{
 	{Former: "lys-power full", Current: "lysctl power full"},
 	{Former: "lys-power energy", Current: "lysctl power energy"},
 
+	{Former: "lys-agent sessions", Current: "lysctl agent list", Rewritten: alone},
+
 	{Former: "lys-polkit revoke", Current: "lysctl auth revoke"},
 
 	{Former: "lys-wmctl dispatch submap reset", Current: boundcommand.LeaveSubmap, Rewritten: alone},
@@ -188,15 +190,24 @@ var Commands = []Command{
 	{Former: "lys-wmctl watch", Current: "lysctl compositor watch"},
 }
 
-// Rename is a noun of lysctl that took a new name: a line that begins with
-// Former means the same with Current in its place, whatever follows.
+// Rename is a command that took a new name: a line that begins with Former
+// means the same with Current in its place, whatever follows.
 type Rename struct {
 	Former, Current string
 }
 
-// Renames is every noun of lysctl that took a new name.
+// Renames is every command that took a new name.
 var Renames = []Rename{
 	{Former: "lysctl wm", Current: "lysctl compositor"},
+	{Former: "lysctl calendar new", Current: "lysctl calendar create"},
+	{Former: "lysctl contact new", Current: "lysctl contact create"},
+	{Former: "lysctl note add", Current: "lysctl note create"},
+	{Former: "lysctl note new", Current: "lysctl note compose"},
+	{Former: "lysctl todo add", Current: "lysctl todo create"},
+	{Former: "lys-agent sessions list", Current: "lysctl agent list"},
+	{Former: "lys-agent sessions show", Current: "lysctl agent show"},
+	{Former: "lys-agent sessions delete", Current: "lysctl agent delete"},
+	{Former: "lys-agent models", Current: "lysctl agent models"},
 }
 
 func (r Rename) command() Command { return Command{Former: r.Former, Current: r.Current} }
@@ -240,7 +251,7 @@ func (c Command) With(arguments string) string {
 func (c Command) String() string { return fmt.Sprintf("`%s` is now `%s`", c.Former, c.Current) }
 
 // Rewrite is line with the command that took over, false when line is not
-// one of the lines Rewritten holds and begins with no noun Renames holds.
+// one of the lines Rewritten holds and begins with no name Renames holds.
 func Rewrite(line string) (string, bool) {
 	for _, r := range Renames {
 		if current, ok := r.rewrite(line); ok {
@@ -261,7 +272,7 @@ func Rewrite(line string) (string, bool) {
 }
 
 // Find is the first command in a person's shell line that is gone, or that
-// names a noun by its former name.
+// goes by a former name.
 func Find(line string) (Command, bool) {
 	words := strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t\n\"'`;&|()", r) })
 	for i := range words {

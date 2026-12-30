@@ -324,12 +324,12 @@ With `--json` it prints for each value, on a line of its own, an object:
 | `event.color` | string, left out when empty |
 | `event.answer` | string, left out when empty |
 
-## new
+## create
 
 Add an event from words. It changes what can be changed back.
 
 ```sh
-lysctl calendar new WORDS... [OPTION]...
+lysctl calendar create WORDS... [OPTION]...
 ```
 
 A day, a time, a place after “at” and how it repeats are understood. Nobody is invited.
@@ -344,7 +344,7 @@ A day, a time, a place after “at” and how it repeats are understood. Nobody 
 
 ```sh
 # add a lunch on Friday
-lysctl calendar new lunch with Ana friday 12:30 at Noma
+lysctl calendar create lunch with Ana friday 12:30 at Noma
 ```
 
 With `--json` it prints an object:

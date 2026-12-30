@@ -24,11 +24,11 @@ todo-search-words = Las palabras que buscar
 todo-search-empty = Ninguna tarea tiene estas palabras.
 
 ## add
-todo-add = Añadir una tarea con palabras
-todo-add-help = Se entienden un día, una hora, cómo se repite y !, !! o !!! para su urgencia.
-todo-add-example = añadir una tarea que vence el lunes
-todo-add-words = Qué hacer, y para cuándo
-todo-add-list = La lista a la que añadirla; la habitual si no se indica
+todo-create = Añadir una tarea con palabras
+todo-create-help = Se entienden un día, una hora, cómo se repite y !, !! o !!! para su urgencia.
+todo-create-example = añadir una tarea que vence el lunes
+todo-create-words = Qué hacer, y para cuándo
+todo-create-list = La lista a la que añadirla; la habitual si no se indica
 
 ## done
 todo-done = Marcar una tarea como hecha

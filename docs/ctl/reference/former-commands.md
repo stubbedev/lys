@@ -127,6 +127,12 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 | `lys-power full` | [`lysctl power full`](/ctl/reference/power#full) |
 | `lys-power energy` | [`lysctl power energy`](/ctl/reference/power#energy) |
 
+## lys-agent
+
+| Before | Now |
+| --- | --- |
+| `lys-agent sessions` | [`lysctl agent list`](/ctl/reference/agent#list) |
+
 ## lys-polkit
 
 | Before | Now |
@@ -176,6 +182,15 @@ A line that begins with one of these means the same with the new name in its pla
 | Before | Now |
 | --- | --- |
 | `lysctl wm` | [`lysctl compositor`](/ctl/reference/compositor) |
+| `lysctl calendar new` | [`lysctl calendar create`](/ctl/reference/calendar#create) |
+| `lysctl contact new` | [`lysctl contact create`](/ctl/reference/contact#create) |
+| `lysctl note add` | [`lysctl note create`](/ctl/reference/note#create) |
+| `lysctl note new` | [`lysctl note compose`](/ctl/reference/note#compose) |
+| `lysctl todo add` | [`lysctl todo create`](/ctl/reference/todo#create) |
+| `lys-agent sessions list` | [`lysctl agent list`](/ctl/reference/agent#list) |
+| `lys-agent sessions show` | [`lysctl agent show`](/ctl/reference/agent#show) |
+| `lys-agent sessions delete` | [`lysctl agent delete`](/ctl/reference/agent#delete) |
+| `lys-agent models` | [`lysctl agent models`](/ctl/reference/agent#models) |
 
 ## Without a successor
 

@@ -24,11 +24,11 @@ todo-search-words = Les mots à chercher
 todo-search-empty = Aucune tâche ne contient ces mots.
 
 ## add
-todo-add = Ajouter une tâche avec des mots
-todo-add-help = Un jour, une heure, la répétition et !, !! ou !!! pour l’urgence sont compris.
-todo-add-example = ajouter une tâche à faire pour lundi
-todo-add-words = Que faire, et pour quand
-todo-add-list = La liste où l’ajouter, l’habituelle si rien n’est donné
+todo-create = Ajouter une tâche avec des mots
+todo-create-help = Un jour, une heure, la répétition et !, !! ou !!! pour l’urgence sont compris.
+todo-create-example = ajouter une tâche à faire pour lundi
+todo-create-words = Que faire, et pour quand
+todo-create-list = La liste où l’ajouter, l’habituelle si rien n’est donné
 
 ## done
 todo-done = Cocher une tâche

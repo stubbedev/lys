@@ -188,8 +188,8 @@ func TestCommands(t *testing.T) {
 		{args: []string{"remove", "work", "--originals", "--yes"}, did: "remove work originals", want: clitest.Outcome{Out: "Work\tRemoved\t" + undoRow}},
 		{args: []string{"sync"}, did: "sync"},
 		{args: []string{"search", "den", "tist"}, did: "search den tist", want: clitest.Outcome{Out: dentistRow + againRow + retroRow}},
-		{args: []string{"new", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord + undoRow}},
-		{args: []string{"new", "lunch", "--calendar", "work"}, did: "new work lunch", want: clitest.Outcome{Out: dentistRecord + undoRow}},
+		{args: []string{"create", "lunch", "friday", "12:30"}, did: "new home lunch friday 12:30", want: clitest.Outcome{Out: dentistRecord + undoRow}},
+		{args: []string{"create", "lunch", "--calendar", "work"}, did: "new work lunch", want: clitest.Outcome{Out: dentistRecord + undoRow}},
 		{args: []string{"answer", "standup", "maybe", "--comment", "late"}, asked: coming, did: "answer standup 4 all TENTATIVE late", want: clitest.Outcome{Out: "2026-03-04 11:50 – 12:10\tStandup\tRoom 1\t" + undoRow}},
 		{args: []string{"delete", "standup", "--yes"}, asked: coming, did: "delete standup 4 this guests", want: clitest.Outcome{Out: "Standup\tRemoved\t" + undoRow}},
 		{args: []string{"delete", "retro", "--times", "later", "--tell", "nobody", "--yes"}, asked: coming, did: "delete retro 6 later nobody", want: clitest.Outcome{Out: "Retro\tRemoved\t" + undoRow}},
@@ -282,7 +282,7 @@ func TestNothingIsAddedWhereNoCalendarTakesIt(t *testing.T) {
 }
 
 func TestFailuresAreReported(t *testing.T) {
-	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "new a", "answer standup accept", "delete standup --yes", "problems", "settle retro retry", "settle retro give-up", "undo 5"} {
+	for _, args := range []string{"list", "add Home", "remove work --yes", "sync", "events", "search a", "show standup", "next", "join", "watch", "create a", "answer standup accept", "delete standup --yes", "problems", "settle retro retry", "settle retro give-up", "undo 5"} {
 		f := newFakeAgenda()
 		f.failure = errors.New("the disk is full")
 		if got := f.on(clitest.Console{}, strings.Fields(args)...); got.Status != 1 || !strings.HasSuffix(got.Err, "the disk is full\n") {

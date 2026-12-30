@@ -2,8 +2,6 @@
 
 agent-service = de programmeeragents
 agent-summary = De sessies van de programmeeragents en hun modellen
-agent-sessions-summary = De sessies
-agent-cli-summary = De programmeeragents in een terminal
 agent-param-session = De id van een sessie, of het begin ervan
 agent-unknown = onbekend
 agent-label-session = Sessie

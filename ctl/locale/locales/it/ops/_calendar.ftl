@@ -85,11 +85,11 @@ calendar-removed = Rimosso
 calendar-sync = Sincronizza i calendari adesso
 
 ## new
-calendar-new = Aggiungi un evento a parole
-calendar-new-help = Vengono capiti un giorno, un’ora, un luogo e la ripetizione. Nessuno viene invitato.
-calendar-new-example = aggiungi un pranzo venerdì
-calendar-new-words = Che cosa, quando e dove
-calendar-new-calendar = Il calendario a cui aggiungerlo, quello abituale se non indicato
+calendar-create = Aggiungi un evento a parole
+calendar-create-help = Vengono capiti un giorno, un’ora, un luogo e la ripetizione. Nessuno viene invitato.
+calendar-create-example = aggiungi un pranzo venerdì
+calendar-create-words = Che cosa, quando e dove
+calendar-create-calendar = Il calendario a cui aggiungerlo, quello abituale se non indicato
 
 ## answer
 calendar-answer = Rispondi a un invito

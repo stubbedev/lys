@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,10 +19,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/internal/tui"
-	"github.com/stubbedev/lys/ctl/cli"
-	"github.com/stubbedev/lys/ctl/locale"
-	"github.com/stubbedev/lys/ctl/op"
-	"github.com/stubbedev/lys/ctl/ops/agent"
+	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -50,10 +46,6 @@ type invocation struct {
 	// terminal is the client that shows in the terminal, nil without one. The
 	// session it begins with has the approvals, the config's for "".
 	terminal func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error
-	// nouns are the commands that lysctl has too, and streams what they read and
-	// write.
-	nouns   []op.Noun
-	streams cli.Streams
 }
 
 func main() {
@@ -74,7 +66,6 @@ func start(ctx context.Context) (int, error) {
 	}
 	at := invocation{
 		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, connect: connect, newRun: newRun,
-		nouns: agent.Nouns(), streams: cli.Standard(os.Stdin, os.Stdout, os.Stderr, os.Getenv),
 	}
 	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		at.terminal = func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error {
@@ -108,17 +99,16 @@ func connect() (agentsapi.Service, error) {
 	return agentsock.NewClient(path), nil
 }
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` [-` + approveAll + ` | run [options] [prompt] |
-       ` + agent.SessionsNoun + ` [command] | ` + agent.ModelsNoun + ` | --version | --help]
+const usage = `Usage: ` + agentsapi.CLIProgram + ` [-` + approveAll + ` | run [options] [prompt] | --version | --help]
 
 Without a command it is the client in the terminal, for the project in the
 folder it is started in.
 
   run           ask once, with what stands on the standard input, and print the
                 answer
-  ` + agent.SessionsNoun + `      list, show or delete the sessions; --json for programs
-  ` + agent.ModelsNoun + `        list the models a session may use
   -` + approveAll + `  begin with a session that never asks, whatever the settings say
+
+lysctl agent lists the sessions and the models, and shows or deletes a session.
 `
 
 func (at invocation) command(ctx context.Context, args []string) (int, error) {
@@ -146,10 +136,10 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 		fmt.Fprintln(at.stdout, agentsapi.CLIProgram, buildinfo.Version())
 		return exitOK, nil
 	}
-	if i := slices.IndexFunc(at.nouns, func(n op.Noun) bool { return n.Name == args[0] }); i >= 0 {
-		return at.manage(ctx, at.nouns[i], args[1:]), nil
-	}
 	if args[0] != "run" {
+		if former, gone := formercommand.Find(agentsapi.CLIProgram + " " + strings.Join(args, " ")); gone {
+			return exitUsage, errors.New(former.String())
+		}
 		return exitUsage, fmt.Errorf("unknown command %q", args[0])
 	}
 	o, err := at.parse(args[1:])
@@ -163,15 +153,4 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 		return exitFailed, err
 	}
 	return at.run(ctx, o)
-}
-
-// manage runs a command of noun, its first one when args names none.
-func (at invocation) manage(ctx context.Context, noun op.Noun, args []string) int {
-	command := []string{noun.Name}
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		command = append(command, noun.Operations()[0].Verb)
-	}
-	return cli.Run(ctx, cli.Program{
-		Name: agentsapi.CLIProgram, Summary: locale.Key("agent-cli-summary"), Version: buildinfo.Version(), Nouns: at.nouns, Words: locale.Desktop(),
-	}, at.streams, append(command, args...))
 }

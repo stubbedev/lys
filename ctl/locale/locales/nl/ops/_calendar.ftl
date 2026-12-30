@@ -85,11 +85,11 @@ calendar-removed = Verwijderd
 calendar-sync = Synchroniseer de agenda’s nu
 
 ## new
-calendar-new = Voeg een afspraak toe met woorden
-calendar-new-help = Een dag, een tijd, een plaats en de herhaling worden begrepen. Niemand wordt uitgenodigd.
-calendar-new-example = voeg een lunch op vrijdag toe
-calendar-new-words = Wat, wanneer en waar
-calendar-new-calendar = De agenda om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
+calendar-create = Voeg een afspraak toe met woorden
+calendar-create-help = Een dag, een tijd, een plaats en de herhaling worden begrepen. Niemand wordt uitgenodigd.
+calendar-create-example = voeg een lunch op vrijdag toe
+calendar-create-words = Wat, wanneer en waar
+calendar-create-calendar = De agenda om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
 
 ## answer
 calendar-answer = Beantwoord een uitnodiging

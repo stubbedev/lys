@@ -2,8 +2,6 @@
 
 agent-service = die Coding-Agenten
 agent-summary = Die Sitzungen der Coding-Agenten und ihre Modelle
-agent-sessions-summary = Die Sitzungen
-agent-cli-summary = Die Coding-Agenten in einem Terminal
 agent-param-session = Die ID einer Sitzung oder deren Anfang
 agent-unknown = unbekannt
 agent-label-session = Sitzung

@@ -173,16 +173,3 @@ func TestEveryPageIsRead(t *testing.T) {
 		t.Errorf("%d of %d messages, %v", len(all), len(f.said), err)
 	}
 }
-
-func TestLysAgentHasTheSameOperations(t *testing.T) {
-	on := clitest.Service[sessions](filled())
-	var got []string
-	for _, n := range nouns(on) {
-		for _, o := range n.Operations() {
-			got = append(got, strings.Join(o.Path(), " "))
-		}
-	}
-	if want := []string{"sessions list", "sessions show", "sessions delete", "models list"}; !slices.Equal(got, want) {
-		t.Errorf("%q, want %q", got, want)
-	}
-}

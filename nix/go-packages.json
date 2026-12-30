@@ -569,11 +569,8 @@
       "agents/agentsapi",
       "agents/agentsock",
       "agents/internal/tui",
-      "ctl/cli",
-      "ctl/locale",
-      "ctl/op",
-      "ctl/ops/agent",
       "desktop/config",
+      "desktop/formercommand",
       "lib/buildinfo",
       "lib/xdg"
     ],
@@ -3596,6 +3593,7 @@
       "ctl/internal/markdown",
       "ctl/locale",
       "ctl/op",
+      "desktop/formercommand",
       "desktop/i18n",
       "lib/jsontype"
     ],

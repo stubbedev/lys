@@ -27,7 +27,7 @@ func noun(on op.Service[keeper]) op.Noun {
 		Area:    op.Apps,
 		Summary: locale.Key("todo-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), search(on), add(on), check(on, true), check(on, false), remove(on), watch(on)}
+			return []op.Operation{list(on), search(on), create(on), check(on, true), check(on, false), remove(on), watch(on)}
 		},
 	}
 }
@@ -200,24 +200,24 @@ func search(on op.Service[keeper]) op.Operation {
 	})
 }
 
-type addParams struct {
+type createParams struct {
 	Words []string
 	List  string
 }
 
-func add(on op.Service[keeper]) op.Operation {
-	return op.New(on, op.Spec[keeper, addParams, Changed]{
-		Verb: "add", Effect: op.Write,
-		Summary:  locale.Key("todo-add"),
-		Help:     locale.Key("todo-add-help"),
-		Examples: []op.Example{{Args: "buy milk monday", Does: locale.Key("todo-add-example")}},
-		Params: func(p *addParams) []op.Param {
+func create(on op.Service[keeper]) op.Operation {
+	return op.New(on, op.Spec[keeper, createParams, Changed]{
+		Verb: "create", Effect: op.Write,
+		Summary:  locale.Key("todo-create"),
+		Help:     locale.Key("todo-create-help"),
+		Examples: []op.Example{{Args: "buy milk monday", Does: locale.Key("todo-create-example")}},
+		Params: func(p *createParams) []op.Param {
 			return []op.Param{
-				op.Arg("words", &p.Words, locale.Key("todo-add-words")),
-				listParam(on, &p.List, "todo-add-list"),
+				op.Arg("words", &p.Words, locale.Key("todo-create-words")),
+				listParam(on, &p.List, "todo-create-list"),
 			}
 		},
-		Run: func(ctx context.Context, k keeper, p addParams) (Changed, error) {
+		Run: func(ctx context.Context, k keeper, p createParams) (Changed, error) {
 			all, err := k.Calendars(ctx)
 			if err != nil {
 				return Changed{}, err

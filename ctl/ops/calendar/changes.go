@@ -177,14 +177,14 @@ type Changed struct {
 
 func create(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, createParams, Changed]{
-		Verb: "new", Effect: op.Write,
-		Summary:  locale.Key("calendar-new"),
-		Help:     locale.Key("calendar-new-help"),
-		Examples: []op.Example{{Args: "lunch with Ana friday 12:30 at Noma", Does: locale.Key("calendar-new-example")}},
+		Verb: "create", Effect: op.Write,
+		Summary:  locale.Key("calendar-create"),
+		Help:     locale.Key("calendar-create-help"),
+		Examples: []op.Example{{Args: "lunch with Ana friday 12:30 at Noma", Does: locale.Key("calendar-create-example")}},
 		Params: func(p *createParams) []op.Param {
 			return []op.Param{
-				op.Arg("words", &p.Words, locale.Key("calendar-new-words")),
-				completing(on, op.Flag("calendar", &p.Calendar, locale.Key("calendar-new-calendar"))),
+				op.Arg("words", &p.Words, locale.Key("calendar-create-words")),
+				completing(on, op.Flag("calendar", &p.Calendar, locale.Key("calendar-create-calendar"))),
 			}
 		},
 		Run: func(ctx context.Context, a agenda, p createParams) (Changed, error) {

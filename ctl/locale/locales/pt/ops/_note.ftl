@@ -40,9 +40,9 @@ note-read = Mostrar o texto de uma nota
 note-read-version = A versão a mostrar, como versions a lista, em vez do que a nota contém agora
 
 ## add
-note-add = Escrever uma nota nova
-note-add-example = começar uma nota na pasta home
-note-add-folder = A pasta onde a pôr, a de todas as notas se não for indicada
+note-create = Escrever uma nota nova
+note-create-example = começar uma nota na pasta home
+note-create-into = A pasta onde a pôr, a de todas as notas se não for indicada
 
 ## write
 note-write = Substituir o texto de uma nota
@@ -90,8 +90,8 @@ note-delete-folder = Pôr no lixo uma pasta de notas com tudo o que contém
 note-open = Abre uma nota na janela de Notas
 
 ## new
-note-new = Começa uma nota na janela de Notas
-note-new-example = começar uma nota rápida, sobre as outras janelas
+note-compose = Começa uma nota na janela de Notas
+note-compose-example = começar uma nota rápida, sobre as outras janelas
 
 ## watch
 note-watch = Mostrar as notas, agora e quando mudam

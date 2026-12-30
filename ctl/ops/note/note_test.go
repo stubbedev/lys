@@ -102,11 +102,11 @@ func TestListsShowWhatIsAskedFor(t *testing.T) {
 
 func TestANoteAddedIsInItsFolder(t *testing.T) {
 	n, c := serve(t)
-	if got := clitest.Run(Noun(c), "note", "add", "x", "--folder", "work"); got.Status != 1 || !strings.Contains(got.Err, "no such folder") {
+	if got := clitest.Run(Noun(c), "note", "create", "x", "--folder", "work"); got.Status != 1 || !strings.Contains(got.Err, "no such folder") {
 		t.Errorf("added to a folder that is not there: %+v", got)
 	}
 	n.Put("work/other.md", "other")
-	got := clitest.Run(Noun(c), "note", "add", "# Call Ana", "--folder", "work")
+	got := clitest.Run(Noun(c), "note", "create", "# Call Ana", "--folder", "work")
 	title, id, _ := strings.Cut(strings.TrimSpace(got.Out), "\t")
 	if got.Status != 0 || title != "Call Ana" || !strings.HasPrefix(id, "work/") {
 		t.Fatalf("added %+v", got)
@@ -128,7 +128,7 @@ func TestNotesAreOpenedInTheirWindow(t *testing.T) {
 	n, c := serve(t)
 	w := notestest.ServeWindow(t, dbustest.SessionConn(t), n)
 	opened := clitest.Outcome{Out: "opened in the Notes window\n"}
-	for _, args := range []string{"open bread", "open bread --small", "new", "new --small"} {
+	for _, args := range []string{"open bread", "open bread --small", "compose", "compose --small"} {
 		if got := clitest.Run(Noun(c), append([]string{"note"}, strings.Fields(args)...)...); got != opened {
 			t.Errorf("%s: %+v", args, got)
 		}

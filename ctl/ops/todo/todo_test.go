@@ -57,9 +57,9 @@ func TestCommands(t *testing.T) {
 		want clitest.Outcome
 	}{
 		{"list", clitest.Outcome{Out: breadRow + "\t\n"}},
-		{"add buy milk 2026-03-09", clitest.Outcome{Out: "buy milk\t2026-03-09\t" + home + undo("1")}},
-		{"add pay --list " + home, clitest.Outcome{Out: "pay\t" + home + undo("2")}},
-		{"add pay --list gone", clitest.Outcome{Status: 1, Err: "lysctl todo add: the calendar service: no calendar is called \"gone\"\n"}},
+		{"create buy milk 2026-03-09", clitest.Outcome{Out: "buy milk\t2026-03-09\t" + home + undo("1")}},
+		{"create pay --list " + home, clitest.Outcome{Out: "pay\t" + home + undo("2")}},
+		{"create pay --list gone", clitest.Outcome{Status: 1, Err: "lysctl todo create: the calendar service: no calendar is called \"gone\"\n"}},
 		{"search brea", clitest.Outcome{Out: breadRow + "\t\n"}},
 		{"search butter", clitest.Outcome{Err: "No todo has these words.\n"}},
 		{"done BREAD", clitest.Outcome{Out: breadRow + undo("3")}},

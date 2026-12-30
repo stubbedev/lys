@@ -2,8 +2,6 @@
 
 agent-service = gli agenti di programmazione
 agent-summary = Le sessioni degli agenti di programmazione e i loro modelli
-agent-sessions-summary = Le sessioni
-agent-cli-summary = Gli agenti di programmazione in un terminale
 agent-param-session = L’identificativo di una sessione, o il suo inizio
 agent-unknown = sconosciuto
 agent-label-session = Sessione

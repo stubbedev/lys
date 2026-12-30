@@ -40,9 +40,9 @@ note-read = Den Text einer Notiz ausgeben
 note-read-version = Die Version, wie versions sie auflistet, statt des jetzigen Inhalts der Notiz
 
 ## add
-note-add = Eine neue Notiz schreiben
-note-add-example = eine Notiz im Ordner home beginnen
-note-add-folder = Der Ordner, in den sie kommt, der aller Notizen, wenn nicht angegeben
+note-create = Eine neue Notiz schreiben
+note-create-example = eine Notiz im Ordner home beginnen
+note-create-into = Der Ordner, in den sie kommt, der aller Notizen, wenn nicht angegeben
 
 ## write
 note-write = Den Text einer Notiz ersetzen
@@ -90,8 +90,8 @@ note-delete-folder = Einen Ordner mit Notizen samt Inhalt in den Papierkorb lege
 note-open = Eine Notiz im Notizfenster öffnen
 
 ## new
-note-new = Eine Notiz im Notizfenster beginnen
-note-new-example = eine schnelle Notiz über den anderen Fenstern beginnen
+note-compose = Eine Notiz im Notizfenster beginnen
+note-compose-example = eine schnelle Notiz über den anderen Fenstern beginnen
 
 ## watch
 note-watch = Die Notizen ausgeben, jetzt und wenn sie sich ändern

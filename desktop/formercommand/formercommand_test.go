@@ -28,7 +28,7 @@ func TestEveryFormerCommandIsNamedOnce(t *testing.T) {
 func TestEveryRenameIsNamedOnce(t *testing.T) {
 	seen := map[string]bool{}
 	for _, r := range Renames {
-		if seen[r.Former] || len(strings.Fields(r.Former)) != 2 || len(strings.Fields(r.Current)) != 2 || !strings.HasPrefix(r.Current, identity.Name+" ") {
+		if seen[r.Former] || r.Former != strings.Join(strings.Fields(r.Former), " ") || r.Current != strings.Join(strings.Fields(r.Current), " ") || !strings.HasPrefix(r.Current, identity.Name+" ") {
 			t.Errorf("%+v", r)
 		}
 		seen[r.Former] = true
@@ -64,6 +64,14 @@ func TestOnlyTheLinesLysWroteAreRewritten(t *testing.T) {
 		"lysctl wmx reload":                  "",
 		"lysctl compositor reload":           "",
 		"/usr/bin/lysctl wm reload":          "",
+		"lysctl todo add buy  milk":          "lysctl todo create buy  milk",
+		"lysctl note add '# a'":              "lysctl note create '# a'",
+		"lysctl note new --small":            "lysctl note compose --small",
+		"lysctl calendar add Work":           "",
+		"lys-agent sessions":                 "lysctl agent list",
+		"lys-agent sessions show 3kq":        "lysctl agent show 3kq",
+		"lys-agent models --json":            "lysctl agent models --json",
+		"lys-agent run hello":                "",
 		"":                                   "",
 	} {
 		if got, ok := Rewrite(line); got != want || ok != (want != "") {

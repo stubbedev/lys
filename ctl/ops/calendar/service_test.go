@@ -61,7 +61,7 @@ func TestTheServiceOverCalendar1(t *testing.T) {
 	}{
 		{[]string{"list"}, home + "\tlocal\t\tup-to-date\t\n"},
 		{[]string{"events", "--from", "2026-03-04", "--until", "2026-03-04", "--calendar", home}, "2026-03-04 15:00 – 16:00\tStandup\t\t" + home + "\n"},
-		{[]string{"new", "lunch", "2026-03-05", "12:30", "--calendar", home}, "When\t2026-03-05 12:30 – 13:30\nEvent\tlunch\nLocation\t\nCalendar\t" + home + "\nCall\t\nLink\t\nAttendees\t\nDescription\t\nto undo:\tlysctl calendar undo 2\n"},
+		{[]string{"create", "lunch", "2026-03-05", "12:30", "--calendar", home}, "When\t2026-03-05 12:30 – 13:30\nEvent\tlunch\nLocation\t\nCalendar\t" + home + "\nCall\t\nLink\t\nAttendees\t\nDescription\t\nto undo:\tlysctl calendar undo 2\n"},
 		{[]string{"add", "Other"}, "Calendar\tOther\nKind\tlocal\nKept in\t\nState\tup-to-date\nError\t\nto undo:\tlysctl calendar undo 3\n"},
 		{[]string{"remove", "Other", "--yes"}, "Other\tRemoved\tto undo:\tlysctl calendar undo 4\n"},
 		{[]string{"sync"}, ""},
@@ -165,7 +165,7 @@ func TestAChangeIsTakenBackByWhatItPrinted(t *testing.T) {
 	planned(false)
 	refused("none", "nothing to undo")
 
-	added := changed("new", "review", "tomorrow", "12:30")
+	added := changed("create", "review", "tomorrow", "12:30")
 	found, err := served.Search(t.Context(), "review", 1)
 	if err != nil || len(found) != 1 {
 		t.Fatalf("found %+v, %v", found, err)

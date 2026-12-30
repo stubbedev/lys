@@ -49,15 +49,15 @@ contact-birthdays = De verjaardagen en jubilea tonen, de eerstvolgende eerst
 contact-birthdays-empty = Geen contact heeft een verjaardag.
 
 ## new
-contact-new = Een contact toevoegen
-contact-new-example = een contact met een adres en een verjaardag toevoegen
-contact-new-name = Hoe het contact heet
-contact-new-email = Een adres om naar te schrijven; mag herhaald worden
-contact-new-phone = Een nummer om te bellen; mag herhaald worden
-contact-new-organization = Waar het contact werkt
-contact-new-birthday = De verjaardag, als 1990-03-31, of --03-31 zonder jaar
-contact-new-note = Een notitie over het contact
-contact-new-book = Het adresboek om aan toe te voegen, het gebruikelijke als er geen is genoemd
+contact-create = Een contact toevoegen
+contact-create-example = een contact met een adres en een verjaardag toevoegen
+contact-create-name = Hoe het contact heet
+contact-create-email = Een adres om naar te schrijven; mag herhaald worden
+contact-create-phone = Een nummer om te bellen; mag herhaald worden
+contact-create-organization = Waar het contact werkt
+contact-create-birthday = De verjaardag, als 1990-03-31, of --03-31 zonder jaar
+contact-create-note = Een notitie over het contact
+contact-create-book = Het adresboek om aan toe te voegen, het gebruikelijke als er geen is genoemd
 
 ## delete
 contact-delete = Een contact verwijderen

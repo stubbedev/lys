@@ -24,11 +24,11 @@ todo-search-words = The words to look for
 todo-search-empty = No todo has these words.
 
 ## add
-todo-add = Add a todo from words
-todo-add-help = A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood.
-todo-add-example = add a todo that is due on Monday
-todo-add-words = What to do, and by when
-todo-add-list = The list to add it to, the usual one unless given
+todo-create = Add a todo from words
+todo-create-help = A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood.
+todo-create-example = add a todo that is due on Monday
+todo-create-words = What to do, and by when
+todo-create-list = The list to add it to, the usual one unless given
 
 ## done
 todo-done = Check a todo off

@@ -96,13 +96,13 @@ marked. **Restore** puts a version back, and **Undo** takes that back.
 
 ## A quick note over anything
 
-`lysctl note new --small` opens a small window that floats over the others, for a key
+`lysctl note compose --small` opens a small window that floats over the others, for a key
 of your own. **Escape** closes it, and what you wrote is an ordinary note. **Open in a
 Small Window**, **Ctrl+Shift+O**, does the same with one you have.
 
 ```yaml
 binds:
-  - {chord: $mod + N, action: exec lysctl note new --small}
+  - {chord: $mod + N, action: exec lysctl note compose --small}
 ```
 
 ## Find

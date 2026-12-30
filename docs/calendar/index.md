@@ -62,8 +62,8 @@ What a provider has no place for stays on this computer.
 ## Add an event from words
 
 ```sh
-lysctl calendar new lunch with Ana friday 12:30 at Noma
-lysctl calendar new standup every weekday 9:00 --calendar Work
+lysctl calendar create lunch with Ana friday 12:30 at Noma
+lysctl calendar create standup every weekday 9:00 --calendar Work
 ```
 
 A day, a time, a place and how it repeats are understood in English, German,
@@ -89,7 +89,7 @@ It works once, until lys-calendar stops or the event or todo is changed again.
 ## Todos
 
 ```sh
-lysctl todo add buy milk monday
+lysctl todo create buy milk monday
 lysctl todo list
 lysctl todo done "buy milk"
 ```

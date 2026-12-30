@@ -49,15 +49,15 @@ contact-birthdays = Lister les anniversaires, le prochain d’abord
 contact-birthdays-empty = Aucun contact n’a d’anniversaire.
 
 ## new
-contact-new = Ajouter un contact
-contact-new-example = ajouter un contact avec une adresse et un anniversaire
-contact-new-name = Comment s’appelle le contact
-contact-new-email = Une adresse où écrire, qui peut être répétée
-contact-new-phone = Un numéro à appeler, qui peut être répété
-contact-new-organization = Où travaille le contact
-contact-new-birthday = L’anniversaire, comme 1990-03-31, ou --03-31 sans son année
-contact-new-note = Une note sur le contact
-contact-new-book = Le carnet où ajouter, l’habituel si rien n’est indiqué
+contact-create = Ajouter un contact
+contact-create-example = ajouter un contact avec une adresse et un anniversaire
+contact-create-name = Comment s’appelle le contact
+contact-create-email = Une adresse où écrire, qui peut être répétée
+contact-create-phone = Un numéro à appeler, qui peut être répété
+contact-create-organization = Où travaille le contact
+contact-create-birthday = L’anniversaire, comme 1990-03-31, ou --03-31 sans son année
+contact-create-note = Une note sur le contact
+contact-create-book = Le carnet où ajouter, l’habituel si rien n’est indiqué
 
 ## delete
 contact-delete = Supprimer un contact

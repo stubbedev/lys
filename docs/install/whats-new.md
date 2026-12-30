@@ -43,6 +43,15 @@ agents:
 - Delete the three files in `~/.config/lys-agents` once they are moved. Skills, commands and agents stay there, and so do a project's own files.
 - **home-manager:** `services.lys-agents.hooks`, `mcpServers` and `languageServers` are `hooks`, `mcp-servers` and `language-servers` of `programs.lys-shell.settings.agents`.
 
+Some commands have the names that their neighbours have. Those in the configs of the shell and the compositor are rewritten by themselves; change your scripts, and the names in `mcp.deny-tools` and `mcp.confirm`:
+
+| Before | Now |
+| --- | --- |
+| `lysctl calendar new`, `lysctl contact new` | `lysctl calendar create`, `lysctl contact create` |
+| `lysctl todo add`, `lysctl note add` | `lysctl todo create`, `lysctl note create` |
+| `lysctl note new` | `lysctl note compose` |
+| `lys-agent sessions`, `lys-agent models` | `lysctl agent list`, `lysctl agent models` |
+
 ## From 0.5.6
 
 **NixOS and home-manager:** update as always.

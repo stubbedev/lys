@@ -60,9 +60,9 @@ func open(on op.Service[keeper], in op.Service[shown]) op.Operation {
 
 func compose(in op.Service[shown]) op.Operation {
 	return op.New(in, op.Spec[shown, bool, op.None]{
-		Verb: "new", Effect: op.Write,
-		Summary:  locale.Key("note-new"),
-		Examples: []op.Example{{Args: "--small", Does: locale.Key("note-new-example")}},
+		Verb: "compose", Effect: op.Write,
+		Summary:  locale.Key("note-compose"),
+		Examples: []op.Example{{Args: "--small", Does: locale.Key("note-compose-example")}},
 		Params: func(small *bool) []op.Param {
 			return []op.Param{op.Flag("small", small, locale.Key("note-param-small"))}
 		},

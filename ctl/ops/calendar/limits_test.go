@@ -21,7 +21,7 @@ func TestTheEventsOfACalendarPastTheLimitsAreNotThere(t *testing.T) {
 		{Verb: "delete", Args: `{"event":"standup"}`, Fails: noStandup},
 		{Verb: "answer", Args: `{"event":"standup","reply":"accept"}`, Fails: noStandup},
 		{Verb: "remove", Args: `{"calendar":"work"}`, Fails: `the fake service: no calendar is called "work"`},
-		{Verb: "new", Args: `{"words":["a"],"calendar":"work"}`, Fails: `the fake service: no calendar is called "work"`},
+		{Verb: "create", Args: `{"words":["a"],"calendar":"work"}`, Fails: `the fake service: no calendar is called "work"`},
 		{Verb: "join", Fails: "the fake service: no event of the next 31 days has a call"},
 	} {
 		c.Denied = opstest.Denied{op.Account: {"ann"}}

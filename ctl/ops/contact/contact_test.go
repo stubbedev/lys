@@ -107,9 +107,9 @@ func TestContactsAreListedFoundAndShown(t *testing.T) {
 func TestAContactIsAddedDeletedAndBroughtBack(t *testing.T) {
 	c := open(t)
 	c.want("Name\tBea Smith\nOrganisation\t\nTitle\t\nEmail\tbea@example.org, b@example.org\nPhone\t123\nLink\t\nAddress\t\nBirthday\t--02-29\nNote\t\nto undo:\tlysctl contact undo 3\n",
-		"new", "Bea Smith", "--email", "bea@example.org", "--email", "b@example.org", "--phone", "123", "--birthday", "--02-29")
-	c.fails("is not a day such as", "new", "Carl", "--birthday", "soon")
-	c.fails(`no address book is called "Work"`, "new", "Carl", "--book", "Work")
+		"create", "Bea Smith", "--email", "bea@example.org", "--email", "b@example.org", "--phone", "123", "--birthday", "--02-29")
+	c.fails("is not a day such as", "create", "Carl", "--birthday", "soon")
+	c.fails(`no address book is called "Work"`, "create", "Carl", "--book", "Work")
 	c.fails("", "delete", "Sam", "--yes")
 	gone := c.run("delete", "Bea Smith", "--yes")
 	_, token, ok := strings.Cut(strings.TrimSpace(gone.Out), "lysctl contact undo ")
@@ -172,7 +172,7 @@ func TestContactsPastTheLimitsAreNotThere(t *testing.T) {
 		{Verb: "birthdays", Want: `[]`},
 		{Verb: "show", Args: `{"contact":"Hidden"}`, Fails: `the fake service: no contact is called "Hidden"`},
 		{Verb: "delete", Args: `{"contact":"Hidden"}`, Fails: `the fake service: no contact is called "Hidden"`},
-		{Verb: "new", Args: `{"name":"a","book":"Folder"}`, Fails: `the fake service: no address book is called "Folder"`},
+		{Verb: "create", Args: `{"name":"a","book":"Folder"}`, Fails: `the fake service: no address book is called "Folder"`},
 	} {
 		c.Denied = opstest.Denied{op.Path: {folder}}
 		c.Run(t, noun(clitest.Service[people](client), now))

@@ -54,14 +54,13 @@ set -g focus-events on
 ## Sessions and models from a command line
 
 ```sh
-lys-agent sessions                      # the last changed first
-lys-agent sessions list --project . -n 5
-lys-agent sessions show 3kq             # the beginning of an id is enough
-lys-agent sessions delete 3kq           # the window brings it back for 30 days
-lys-agent models                        # with their context and what they cost
+lysctl agent list --project . -n 5   # the last changed first
+lysctl agent show 3kq                # the beginning of an id is enough
+lysctl agent delete 3kq              # the window brings it back for 30 days
+lysctl agent models                  # with their context and what they cost
 ```
 
-`--json` prints each for programs. [`lysctl agent`](/ctl/reference/agent) does the same, and
+`--json` prints [each of these](/ctl/reference/agent) for programs.
 [`lys-agent run`](/agents/#ask-from-a-script) asks from a script.
 
 ## Limits

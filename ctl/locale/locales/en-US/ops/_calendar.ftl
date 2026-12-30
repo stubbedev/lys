@@ -85,11 +85,11 @@ calendar-removed = Removed
 calendar-sync = Sync the calendars now
 
 ## new
-calendar-new = Add an event from words
-calendar-new-help = A day, a time, a place after “at” and how it repeats are understood. Nobody is invited.
-calendar-new-example = add a lunch on Friday
-calendar-new-words = What, when and where
-calendar-new-calendar = The calendar to add it to, the usual one unless given
+calendar-create = Add an event from words
+calendar-create-help = A day, a time, a place after “at” and how it repeats are understood. Nobody is invited.
+calendar-create-example = add a lunch on Friday
+calendar-create-words = What, when and where
+calendar-create-calendar = The calendar to add it to, the usual one unless given
 
 ## answer
 calendar-answer = Answer an invitation

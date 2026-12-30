@@ -24,11 +24,11 @@ todo-search-words = Die gesuchten Wörter
 todo-search-empty = Keine Aufgabe enthält diese Wörter.
 
 ## add
-todo-add = Eine Aufgabe aus Worten hinzufügen
-todo-add-help = Ein Tag, eine Uhrzeit, die Wiederholung und !, !! oder !!! für die Dringlichkeit werden verstanden.
-todo-add-example = eine Aufgabe hinzufügen, die am Montag fällig ist
-todo-add-words = Was zu tun ist, und bis wann
-todo-add-list = Die Liste, zu der sie kommt, die übliche, wenn nicht angegeben
+todo-create = Eine Aufgabe aus Worten hinzufügen
+todo-create-help = Ein Tag, eine Uhrzeit, die Wiederholung und !, !! oder !!! für die Dringlichkeit werden verstanden.
+todo-create-example = eine Aufgabe hinzufügen, die am Montag fällig ist
+todo-create-words = Was zu tun ist, und bis wann
+todo-create-list = Die Liste, zu der sie kommt, die übliche, wenn nicht angegeben
 
 ## done
 todo-done = Eine Aufgabe abhaken

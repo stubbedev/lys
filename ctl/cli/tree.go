@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/jsontype"
 )
 
@@ -148,6 +149,9 @@ func (s *session) group(name string) *cobra.Command {
 
 func (s *session) unknown(c *cobra.Command, name string) error {
 	command := locale.Str("command", strconv.Quote(unshield(name)))
+	if former, gone := formercommand.Find(c.CommandPath() + " " + name); gone {
+		return s.misuse(c, locale.Fail("ctl-error-no-command-near", command, locale.Str("near", former.Current)))
+	}
 	if near := c.SuggestionsFor(name); len(near) > 0 {
 		return s.misuse(c, locale.Fail("ctl-error-no-command-near", command, locale.Str("near", strings.Join(near, ", "))))
 	}
@@ -158,7 +162,12 @@ func (s *session) misuse(c *cobra.Command, err error) error {
 	return &op.Error{Kind: op.Misused, Operation: strings.TrimPrefix(strings.TrimPrefix(c.CommandPath(), s.Name), " "), Err: err}
 }
 
+// flagError is why the options of c are not taken: they may be those of a
+// command that is not there.
 func (s *session) flagError(c *cobra.Command, err error) error {
+	if args := c.Flags().Args(); c.HasSubCommands() && len(args) > 0 {
+		return s.unknown(c, args[0])
+	}
 	return s.misuse(c, flagFailure(err))
 }
 

@@ -21,30 +21,8 @@ func Noun() op.Noun { return noun(onAgents()) }
 func noun(on op.Service[sessions]) op.Noun {
 	return op.Noun{
 		Name: "agent", Area: op.Apps, Summary: locale.Key("agent-summary"),
-		Declare: func() []op.Operation { return append(onSessions(on), models(on, "models")) },
+		Declare: func() []op.Operation { return []op.Operation{list(on), show(on), remove(on), models(on)} },
 	}
-}
-
-const (
-	// SessionsNoun and ModelsNoun are what lys-agent calls the two halves of the
-	// operations, and listVerb lists them.
-	SessionsNoun = "sessions"
-	ModelsNoun   = "models"
-	listVerb     = "list"
-)
-
-// Nouns are the operations as lys-agent has them: `sessions` and `models`.
-func Nouns() []op.Noun { return nouns(onAgents()) }
-
-func nouns(on op.Service[sessions]) []op.Noun {
-	return []op.Noun{
-		{Name: SessionsNoun, Area: op.Apps, Summary: locale.Key("agent-sessions-summary"), Declare: func() []op.Operation { return onSessions(on) }},
-		{Name: ModelsNoun, Area: op.Apps, Summary: locale.Key("agent-models"), Declare: func() []op.Operation { return []op.Operation{models(on, listVerb)} }},
-	}
-}
-
-func onSessions(on op.Service[sessions]) []op.Operation {
-	return []op.Operation{list(on), show(on), remove(on)}
 }
 
 // Session is a session as a list has it.
@@ -126,7 +104,7 @@ type listParams struct {
 
 func list(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, listParams, []Session]{
-		Verb: listVerb, Effect: op.Read, Summary: locale.Key("agent-list"),
+		Verb: "list", Effect: op.Read, Summary: locale.Key("agent-list"),
 		Params: func(p *listParams) []op.Param {
 			return []op.Param{
 				op.Flag("project", &p.Project, locale.Key("agent-list-project")),
@@ -363,9 +341,9 @@ func modelFields() op.Fields[Model] {
 	}
 }
 
-func models(on op.Service[sessions], verb string) op.Operation {
+func models(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, op.None, []Model]{
-		Verb: verb, Effect: op.Read, Public: true,
+		Verb: "models", Effect: op.Read, Public: true,
 		Summary: locale.Key("agent-models"), Help: locale.Key("agent-models-help"),
 		Run: func(ctx context.Context, s sessions, _ op.None) ([]Model, error) {
 			all, err := s.Models(ctx, agentsapi.None{})

@@ -70,12 +70,12 @@ With `--json` it prints an array of objects:
 | `[].original` | string, left out when empty |
 | `[].done` | string or null |
 
-## add
+## create
 
 Add a todo from words. It changes what can be changed back.
 
 ```sh
-lysctl todo add WORDS... [OPTION]...
+lysctl todo create WORDS... [OPTION]...
 ```
 
 A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood.
@@ -90,7 +90,7 @@ A day, a time, how it repeats and !, !! or !!! for how urgent it is are understo
 
 ```sh
 # add a todo that is due on Monday
-lysctl todo add buy milk monday
+lysctl todo create buy milk monday
 ```
 
 With `--json` it prints an object:

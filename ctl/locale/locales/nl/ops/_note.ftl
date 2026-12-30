@@ -40,9 +40,9 @@ note-read = De tekst van een notitie tonen
 note-read-version = De versie die wordt getoond, zoals versions die toont, in plaats van wat de notitie nu bevat
 
 ## add
-note-add = Een nieuwe notitie schrijven
-note-add-example = een notitie beginnen in de map home
-note-add-folder = De map waarin ze komt, die van alle notities als er geen is opgegeven
+note-create = Een nieuwe notitie schrijven
+note-create-example = een notitie beginnen in de map home
+note-create-into = De map waarin ze komt, die van alle notities als er geen is opgegeven
 
 ## write
 note-write = De tekst van een notitie vervangen
@@ -90,8 +90,8 @@ note-delete-folder = Een map met notities en alles wat erin staat in de prullenb
 note-open = Open een notitie in het notitievenster
 
 ## new
-note-new = Begin een notitie in het notitievenster
-note-new-example = begin een snelle notitie, boven de andere vensters
+note-compose = Begin een notitie in het notitievenster
+note-compose-example = begin een snelle notitie, boven de andere vensters
 
 ## watch
 note-watch = De notities tonen, nu en wanneer ze veranderen

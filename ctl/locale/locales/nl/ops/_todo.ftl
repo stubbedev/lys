@@ -24,11 +24,11 @@ todo-search-words = De woorden om te zoeken
 todo-search-empty = Geen taak bevat deze woorden.
 
 ## add
-todo-add = Voeg een taak toe met woorden
-todo-add-help = Een dag, een tijd, de herhaling en !, !! of !!! voor hoe dringend hij is worden begrepen.
-todo-add-example = voeg een taak toe voor maandag
-todo-add-words = Wat te doen, en voor wanneer
-todo-add-list = De lijst om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
+todo-create = Voeg een taak toe met woorden
+todo-create-help = Een dag, een tijd, de herhaling en !, !! of !!! voor hoe dringend hij is worden begrepen.
+todo-create-example = voeg een taak toe voor maandag
+todo-create-words = Wat te doen, en voor wanneer
+todo-create-list = De lijst om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
 
 ## done
 todo-done = Vink een taak af

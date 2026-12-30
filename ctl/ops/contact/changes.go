@@ -88,18 +88,18 @@ func (p createParams) contact() contactsapi.Contact {
 
 func create(on op.Service[people]) op.Operation {
 	return op.New(on, op.Spec[people, createParams, Added]{
-		Verb: "new", Effect: op.Write,
-		Summary:  locale.Key("contact-new"),
-		Examples: []op.Example{{Args: `"Ana Smith" --email ana@example.org --birthday 1990-03-31`, Does: locale.Key("contact-new-example")}},
+		Verb: "create", Effect: op.Write,
+		Summary:  locale.Key("contact-create"),
+		Examples: []op.Example{{Args: `"Ana Smith" --email ana@example.org --birthday 1990-03-31`, Does: locale.Key("contact-create-example")}},
 		Params: func(p *createParams) []op.Param {
 			return []op.Param{
-				op.Arg("name", &p.Name, locale.Key("contact-new-name")),
-				op.Flag("email", &p.Emails, locale.Key("contact-new-email")),
-				op.Flag("phone", &p.Phones, locale.Key("contact-new-phone")),
-				op.Flag("organization", &p.Organization, locale.Key("contact-new-organization")),
-				op.Flag("birthday", &p.Birthday, locale.Key("contact-new-birthday")),
-				op.Flag("note", &p.Note, locale.Key("contact-new-note")),
-				bookParam(on, &p.Book, "contact-new-book"),
+				op.Arg("name", &p.Name, locale.Key("contact-create-name")),
+				op.Flag("email", &p.Emails, locale.Key("contact-create-email")),
+				op.Flag("phone", &p.Phones, locale.Key("contact-create-phone")),
+				op.Flag("organization", &p.Organization, locale.Key("contact-create-organization")),
+				op.Flag("birthday", &p.Birthday, locale.Key("contact-create-birthday")),
+				op.Flag("note", &p.Note, locale.Key("contact-create-note")),
+				bookParam(on, &p.Book, "contact-create-book"),
 			}
 		},
 		Run: func(ctx context.Context, p people, params createParams) (Added, error) {
@@ -172,7 +172,7 @@ func importFile(on op.Service[people]) op.Operation {
 		Summary: locale.Key("contact-import"),
 		Help:    locale.Key("contact-import-help"),
 		Params: func(p *importParams) []op.Param {
-			return []op.Param{op.Arg("file", &p.File, locale.Key("contact-import-file")), bookParam(on, &p.Book, "contact-new-book")}
+			return []op.Param{op.Arg("file", &p.File, locale.Key("contact-import-file")), bookParam(on, &p.Book, "contact-create-book")}
 		},
 		Files: func(_ context.Context, _ people, p *importParams) (op.Files, error) {
 			return op.Files{Reads: []string{string(p.File)}}, nil

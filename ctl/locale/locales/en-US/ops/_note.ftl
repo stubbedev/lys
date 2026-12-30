@@ -40,9 +40,9 @@ note-read = Print the text of a note
 note-read-version = The version to print, as versions lists it, instead of what the note holds now
 
 ## add
-note-add = Write a new note
-note-add-example = start a note in the folder home
-note-add-folder = The folder to put it in, that of all notes unless given
+note-create = Write a new note
+note-create-example = start a note in the folder home
+note-create-into = The folder to put it in, that of all notes unless given
 
 ## write
 note-write = Replace the text of a note
@@ -90,8 +90,8 @@ note-delete-folder = Put a folder of notes in the trash with all that is in it
 note-open = Open a note in the Notes window
 
 ## new
-note-new = Begin a note in the Notes window
-note-new-example = begin a quick note, over the other windows
+note-compose = Begin a note in the Notes window
+note-compose-example = begin a quick note, over the other windows
 
 ## watch
 note-watch = Print the notes, now and when they change

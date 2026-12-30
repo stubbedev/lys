@@ -12,7 +12,7 @@ read them: any editor or sync program works on them too.
 [launcher](/shell/guide/launcher-files#notes) itself takes a note down and finds it. In a terminal:
 
 ```sh
-lysctl note add "# Groceries"
+lysctl note create "# Groceries"
 lysctl note list
 lysctl note search flour
 lysctl note read groceries

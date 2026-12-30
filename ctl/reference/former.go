@@ -11,7 +11,7 @@ import (
 const formerPage = "former-commands"
 
 // former is the page of what became of commands, a table for each program
-// that had them, in the order they come, of the nouns of lysctl renamed, and of
+// that had them, in the order they come, of those renamed, and of
 // those that nothing took over.
 func former(commands []formercommand.Command, renames []formercommand.Rename, dropped []formercommand.Dropped) []byte {
 	page := markdown.New("Moving from the old commands", "Moving from the old commands")

@@ -83,12 +83,12 @@ With `--json` it prints an object:
 | `text` | string, left out when empty |
 | `data` | string, left out when empty |
 
-## add
+## create
 
 Write a new note. It changes what can be changed back.
 
 ```sh
-lysctl note add TEXT [OPTION]...
+lysctl note create TEXT [OPTION]...
 ```
 
 | Argument | Meaning |
@@ -101,7 +101,7 @@ lysctl note add TEXT [OPTION]...
 
 ```sh
 # start a note in the folder home
-lysctl note add '# Groceries' --folder home
+lysctl note create '# Groceries' --folder home
 ```
 
 With `--json` it prints an object:
@@ -395,12 +395,12 @@ With `--json` it prints an object:
 | `pinned` | boolean |
 | `modified` | string |
 
-## new
+## compose
 
 Begin a note in the Notes window. It changes what can be changed back.
 
 ```sh
-lysctl note new [OPTION]...
+lysctl note compose [OPTION]...
 ```
 
 | Option | Meaning |
@@ -409,7 +409,7 @@ lysctl note new [OPTION]...
 
 ```sh
 # begin a quick note, over the other windows
-lysctl note new --small
+lysctl note compose --small
 ```
 
 With `--json` it prints an empty object.

@@ -54,7 +54,7 @@ calendar_search
 calendar_show
 calendar_next
 calendar_join
-calendar_new
+calendar_create
 calendar_answer
 calendar_delete
 calendar_problems
@@ -105,7 +105,7 @@ contact_list
 contact_search
 contact_show
 contact_birthdays
-contact_new
+contact_create
 contact_delete
 contact_undo
 contact_import
@@ -212,7 +212,7 @@ network_forget
 note_list
 note_search
 note_read
-note_add
+note_create
 note_write
 note_delete
 note_pin
@@ -225,7 +225,7 @@ note_create_folder
 note_rename_folder
 note_delete_folder
 note_open
-note_new
+note_compose
 notification_list
 notification_show
 notification_status
@@ -287,7 +287,7 @@ system_memory
 system_disks
 todo_list
 todo_search
-todo_add
+todo_create
 todo_done
 todo_reopen
 todo_delete

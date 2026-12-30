@@ -29,7 +29,7 @@ func noun(on op.Service[keeper], in op.Service[shown]) op.Noun {
 		Summary: locale.Key("note-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
-				list(on), search(on), read(on), add(on), write(on), remove(on), pin(on, true), pin(on, false), move(on), versions(on), restore(on),
+				list(on), search(on), read(on), create(on), write(on), remove(on), pin(on, true), pin(on, false), move(on), versions(on), restore(on),
 				folders(on), createFolder(on), renameFolder(on), deleteFolder(on),
 				open(on, in), compose(in), watch(on),
 			}
@@ -203,23 +203,23 @@ func read(on op.Service[keeper]) op.Operation {
 	})
 }
 
-type addParams struct {
+type createParams struct {
 	Text   string
 	Folder string
 }
 
-func add(on op.Service[keeper]) op.Operation {
-	return op.New(on, op.Spec[keeper, addParams, Note]{
-		Verb: "add", Effect: op.Write,
-		Summary:  locale.Key("note-add"),
-		Examples: []op.Example{{Args: "'# Groceries' --folder home", Does: locale.Key("note-add-example")}},
-		Params: func(p *addParams) []op.Param {
+func create(on op.Service[keeper]) op.Operation {
+	return op.New(on, op.Spec[keeper, createParams, Note]{
+		Verb: "create", Effect: op.Write,
+		Summary:  locale.Key("note-create"),
+		Examples: []op.Example{{Args: "'# Groceries' --folder home", Does: locale.Key("note-create-example")}},
+		Params: func(p *createParams) []op.Param {
 			return []op.Param{
 				op.Arg("text", &p.Text, locale.Key("note-param-text")).OrStdin(),
-				op.Flag("folder", &p.Folder, locale.Key("note-add-folder")),
+				op.Flag("folder", &p.Folder, locale.Key("note-create-into")),
 			}
 		},
-		Run: func(ctx context.Context, k keeper, p addParams) (Note, error) {
+		Run: func(ctx context.Context, k keeper, p createParams) (Note, error) {
 			added, err := k.Create(ctx, p.Folder, []byte(p.Text))
 			if err != nil {
 				return Note{}, err
