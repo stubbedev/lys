@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -165,14 +166,12 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		extras.keyring = launcherKeyring{conn: sh.session}
 		extras.calendars = calendarapi.NewClient(sh.session)
 		extras.notes = newLauncherNotes(sh.session, application)
+		extras.contacts = contactsapi.NewApp(sh.session)
+		deps.People = func() *launcher.People { return launcherPeople(live(), extras.contacts) }
 		extras.aiSecrets = client.NewKeychain(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
-	}
-	if sh.session != nil {
-		contacts := contactsapi.NewApp(sh.session)
-		deps.People = func() *launcher.People { return launcherPeople(live(), contacts) }
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -272,7 +271,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			}
 		}
 		if ctx.Contacts != nil {
-			d.Contacts = &search.People{Book: ctx.Contacts, Settle: search.MailSettle, After: search.Wait}
+			d.Contacts = &search.People{Book: ctx.Contacts, Windows: personWindows{window: extras.contacts, token: extras.token}, Settle: search.MailSettle, After: search.Wait}
 		}
 		if ctx.Pulse != nil {
 			d.Audio = ctx.Pulse
@@ -385,7 +384,9 @@ type panelExtras struct {
 	trash          search.Trash
 	timers         *timers.Service
 	// calendars is lys-calendar, asked only where there is a session bus.
-	calendars    calendarapi.Client
+	calendars calendarapi.Client
+	// contacts is the window of the people, nil without a session bus.
+	contacts     personcard.Window
 	token        tokenMinter
 	calculations search.CalculatorHistory
 	// notes are nil without a session bus.

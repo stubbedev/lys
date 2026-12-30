@@ -21,6 +21,8 @@ type fakeAgents struct {
 	begun  []agentsapi.NewSession
 	told   []agentsapi.Prompt
 	shown  []agentsapi.SessionID
+	ended  []agentsapi.SessionID
+	waited []agentsapi.Waiting
 	broken map[string]error
 }
 
@@ -43,6 +45,11 @@ func (f *fakeAgents) Prompt(_ context.Context, req agentsapi.Prompt) (agentsapi.
 	return agentsapi.Accepted{}, f.broken["tell"]
 }
 
+func (f *fakeAgents) Cancel(_ context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
+	f.ended = append(f.ended, id)
+	return f.waited, f.broken["stop"]
+}
+
 func (f *fakeAgents) ShowSession(_ context.Context, id agentsapi.SessionID) error {
 	f.shown = append(f.shown, id)
 	return f.broken["show"]
@@ -59,7 +66,7 @@ func (f *fakeAgents) board() agents.Board {
 }
 
 func (f *fakeAgents) deps() AgentDeps {
-	return AgentDeps{Board: f.board, Starter: f, Windows: f, Home: "/home/x"}
+	return AgentDeps{Board: f.board, Service: f, Windows: f, Home: "/home/x"}
 }
 
 // projectsFor opens the projects that text can be asked in.
@@ -157,6 +164,34 @@ func TestTheSessionsAreFoundByTitleAndProject(t *testing.T) {
 	f.broken = map[string]error{"show": errors.New("no window")}
 	if o, ok := l.Actions(rows[2])[0].Run(t.Context()).(Failed); !ok || !errors.Is(o.Err, f.broken["show"]) {
 		t.Errorf("without a window it ended as %#v", o)
+	}
+}
+
+func TestASessionThatWorksCanBeStopped(t *testing.T) {
+	f := &fakeAgents{}
+	l := NewAgents(f.deps())
+	stop, rows := shelllocale.T("launcher-agent-stop"), loaded(t, l)[1:]
+	var offered []string
+	for _, r := range rows {
+		if slices.Contains(actionTitles(l.Actions(r)), stop) {
+			offered = append(offered, r.Title)
+		}
+	}
+	if want := []string{"Water the beds", "Draw the path"}; !slices.Equal(offered, want) {
+		t.Errorf("%q can be stopped, want %q", offered, want)
+	}
+	act := actionTitled(t, l.Actions(rows[1]), stop)
+	if o, ok := act.Run(t.Context()).(Reload); !ok || !slices.Equal(f.ended, []agentsapi.SessionID{"Draw the path"}) {
+		t.Errorf("stopped %q and ended as %#v", f.ended, o)
+	}
+	f.waited = []agentsapi.Waiting{{Text: "then the fence"}}
+	if o, ok := act.Run(t.Context()).(Copy); !ok || o.Text != "then the fence" {
+		t.Errorf("what waited is lost: %#v", o)
+	}
+	f.broken = map[string]error{"stop": errors.New("lost")}
+	want := shelllocale.T("launcher-agent-not-stopped", i18n.Str("session", "Draw the path"))
+	if o, ok := act.Run(t.Context()).(Failed); !ok || o.Summary != want || !errors.Is(o.Err, f.broken["stop"]) {
+		t.Errorf("one that cannot be stopped ended as %#v", o)
 	}
 }
 

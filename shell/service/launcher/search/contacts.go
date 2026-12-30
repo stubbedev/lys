@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -29,11 +30,17 @@ type ContactBook interface {
 
 // People is what the rows of people draw on.
 type People struct {
-	Book ContactBook
+	Book    ContactBook
+	Windows PersonWindows
 	// Settle is how long a query stands still before lys-contacts is asked,
 	// and After waits that long or until ctx ends, reporting whether it passed.
 	Settle time.Duration
 	After  func(ctx context.Context, d time.Duration) bool
+}
+
+// PersonWindows shows a person in Contacts.
+type PersonWindows interface {
+	ShowPerson(ctx context.Context, id contactsapi.CardID) error
 }
 
 // Contacts is the root's section of people: those lys-contacts finds, and after
@@ -168,20 +175,28 @@ func personFacts(c person) []launcher.PreviewFact {
 }
 
 // Actions implements Provider: with mail, writing to each address and
-// the person's mail; then copying each address and phone number. Each
-// checks the person is still in the book first.
+// the person's mail; then opening one with a card in Contacts, and copying each
+// address and phone number. Each checks the person is still in the book first.
 func (p Contacts) Actions(e Entry) []Action {
 	c, ok := e.Data.(person)
 	if !ok {
 		return nil
 	}
-	actions := make([]Action, 0, 2*len(c.emails)+len(c.phones)+1)
+	actions := make([]Action, 0, 2*len(c.emails)+len(c.phones)+2)
 	if p.mail != nil && len(c.emails) > 0 {
 		for _, addr := range c.emails {
 			title := eachTitle(c.emails, addr, "launcher-mail-compose", "launcher-contact-compose-to", "address")
 			actions = append(actions, composeAction(*p.mail, title, mail.NewMessage{To: []string{recipient(c, addr)}}))
 		}
 		actions = append(actions, p.mailFrom(c))
+	}
+	if c.id != "" {
+		actions = append(actions, Action{Title: personcard.OpenWords(), Icon: symbolic.User, Run: func(ctx context.Context) Outcome {
+			if err := p.Windows.ShowPerson(ctx, c.id); err != nil {
+				return failed(c.name, err)
+			}
+			return Close{}
+		}})
 	}
 	for _, addr := range c.emails {
 		actions = append(actions, copyAction(eachTitle(c.emails, addr, "launcher-action-copy-address", "launcher-contact-copy", "value"), addr))

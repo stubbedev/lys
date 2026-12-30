@@ -8,3 +8,5 @@ launcher-agent-failed = Impossibile elencare i progetti
 launcher-agent-begin = Inizia la sessione
 launcher-agent-not-begun = La sessione non è iniziata
 launcher-agent-open = Apri la sessione
+launcher-agent-stop = Ferma
+launcher-agent-not-stopped = Impossibile fermare “{ $session }”

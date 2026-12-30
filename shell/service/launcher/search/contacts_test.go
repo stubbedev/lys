@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -21,6 +22,8 @@ import (
 // fakeBook is lys-contacts, whose cards can go and which finds who a word
 // begins.
 type fakeBook struct {
+	shown  []contactsapi.CardID
+	away   error
 	mu     sync.Mutex
 	cards  []contactsapi.Person
 	others []contactsapi.Recipient
@@ -42,6 +45,13 @@ func (b *fakeBook) Search(_ context.Context, words string, _ uint32) ([]contacts
 		}
 	}
 	return out, b.err
+}
+
+func (b *fakeBook) ShowPerson(_ context.Context, id contactsapi.CardID) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.shown = append(b.shown, id)
+	return b.away
 }
 
 func (b *fakeBook) Persons(_ context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error) {
@@ -99,7 +109,7 @@ var (
 func newFakeBook() *fakeBook { return &fakeBook{cards: []contactsapi.Person{cardAda, cardGrace}} }
 
 func contactsOf(b *fakeBook, m *Mail) Contacts {
-	return NewContacts(People{Book: b, After: Wait}, m, Env{})
+	return NewContacts(People{Book: b, Windows: b, After: Wait}, m, Env{})
 }
 
 func TestTheContactsSectionListsWhoTheQueryFindsFromTwoLetters(t *testing.T) {
@@ -150,16 +160,25 @@ func TestWhoMailWasWithFollowsTheCards(t *testing.T) {
 	until(t, s)
 }
 
-func TestWithoutMailAContactOffersOnlyCopying(t *testing.T) {
-	actions := contactsOf(newFakeBook(), nil).Actions(personEntry(personOf(cardGrace)))
+func TestWithoutMailAContactCanBeOpenedAndCopied(t *testing.T) {
+	b := newFakeBook()
+	actions := contactsOf(b, nil).Actions(personEntry(personOf(cardGrace)))
 	got := make([]string, len(actions))
 	for i, a := range actions {
 		got[i] = a.Title
 	}
-	if want := []string{shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}; !slices.Equal(got, want) {
+	if want := []string{personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}; !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
-	if o := actions[1].Run(context.Background()); o != (Copy{Text: "+1 555 0100"}) {
+	closes(t, actions[0].Run(t.Context()))
+	if !slices.Equal(b.shown, []contactsapi.CardID{cardGrace.ID}) {
+		t.Fatalf("showed %q", b.shown)
+	}
+	b.away = errors.New("no window")
+	if o, ok := actions[0].Run(t.Context()).(Failed); !ok || !errors.Is(o.Err, b.away) {
+		t.Fatalf("a window that is away: %#v", o)
+	}
+	if o := actions[2].Run(context.Background()); o != (Copy{Text: "+1 555 0100"}) {
 		t.Fatalf("Copy Phone: %#v", o)
 	}
 }
@@ -173,7 +192,7 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 	for i, a := range grace {
 		got[i] = a.Title
 	}
-	want := []string{shelllocale.T("launcher-mail-compose"), shelllocale.T("launcher-action-show-mail-from"), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}
+	want := []string{shelllocale.T("launcher-mail-compose"), shelllocale.T("launcher-action-show-mail-from"), personcard.OpenWords(), shelllocale.T("launcher-action-copy-address"), shelllocale.T("launcher-action-copy-phone")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -189,6 +208,9 @@ func TestAContactIsWrittenToByNameAndEachOfSeveralAddressesIsNamed(t *testing.T)
 		t.Fatalf("calls %q", calls)
 	}
 	person := p.Actions(personEntry(person{emails: []string{"greta@example.org"}}))
+	if slices.Contains(actionTitles(person), personcard.OpenWords()) {
+		t.Error("somebody without a card can be opened")
+	}
 	runEnding(t, person[0].Run(context.Background()))
 	if calls := f.noted(); calls[len(calls)-1] != `compose ["greta@example.org"] [] tok` {
 		t.Fatalf("an address without a name: %q", calls)

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/launchermatch"
@@ -18,11 +19,12 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-// AgentStarter begins sessions; an agentsock.Client does.
-type AgentStarter interface {
+// AgentService begins and stops sessions; an agentsock.Client does.
+type AgentService interface {
 	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
 	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
 	Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error)
+	Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error)
 }
 
 // AgentWindows shows a session in Agents.
@@ -34,7 +36,7 @@ type AgentWindows interface {
 type AgentDeps struct {
 	// Board is what goes on now, with no session while the service does not run.
 	Board   func() agents.Board
-	Starter AgentStarter
+	Service AgentService
 	Windows AgentWindows
 	Home    string
 }
@@ -96,7 +98,7 @@ func (*agentProjects) Spec() Spec { return Spec{Section: SectionNone} }
 
 // Load implements Loader.
 func (p *agentProjects) Load(ctx context.Context, publish func([]Entry)) {
-	projects, err := p.agents.Starter.Workspaces(ctx, agentsapi.None{})
+	projects, err := p.agents.Service.Workspaces(ctx, agentsapi.None{})
 	if err != nil {
 		log.Printf("launcher: agents: %v", err)
 		publish([]Entry{{ID: "agent-failed", Title: shelllocale.T("launcher-agent-failed")}})
@@ -128,11 +130,11 @@ func (p *agentProjects) Actions(e Entry) []Action {
 }
 
 func (p *agentProjects) begin(ctx context.Context, in agentsapi.WorkspaceID) error {
-	s, err := p.agents.Starter.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
+	s, err := p.agents.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
 	if err != nil {
 		return err
 	}
-	if _, err := p.agents.Starter.Prompt(ctx, agentsapi.Prompt{Session: s.ID, Text: p.text}); err != nil {
+	if _, err := p.agents.Service.Prompt(ctx, agentsapi.Prompt{Session: s.ID, Text: p.text}); err != nil {
 		return err
 	}
 	return p.agents.Windows.ShowSession(ctx, s.ID)
@@ -157,7 +159,7 @@ func (l *Agents) Load(_ context.Context, publish func([]Entry)) {
 	entries := []Entry{{ID: "agent-new", Learn: "agent-new", Title: shelllocale.T("launcher-agent-ask"), Keywords: keywords, Icon: iconAgent, Data: agentCommand{}}}
 	board := l.agents.Board()
 	for _, s := range slices.Concat(board.Waiting, board.Working, board.Recent) {
-		e := Entry{ID: "agent:" + string(s.ID), Learn: "agent:" + string(s.ID), Title: s.Title, Subtitle: s.Project, Keywords: keywords, Icon: iconAgent, Order: len(entries), Data: s.ID}
+		e := Entry{ID: "agent:" + string(s.ID), Learn: "agent:" + string(s.ID), Title: s.Title, Subtitle: s.Project, Keywords: keywords, Icon: iconAgent, Order: len(entries), Data: s}
 		switch s.State {
 		case agentsapi.StateWaits:
 			e.Subtitle = i18n.Detail(shelllocale.T("dropdown-agents-waiting"), s.Project)
@@ -182,13 +184,34 @@ func (l *Agents) Actions(e Entry) []Action {
 				Providers: []Provider{&AgentAnswer{agents: l.agents}},
 			}}
 		}}}
-	case agentsapi.SessionID:
-		return []Action{{Title: shelllocale.T("launcher-agent-open"), Icon: symbolic.Bot, Run: func(ctx context.Context) Outcome {
-			if err := l.agents.Windows.ShowSession(ctx, d); err != nil {
-				return failed(e.Title, err)
-			}
-			return Close{}
-		}}}
+	case agents.Session:
+		return l.sessionActions(d)
 	}
 	return nil
+}
+
+func (l *Agents) sessionActions(s agents.Session) []Action {
+	actions := []Action{{Title: shelllocale.T("launcher-agent-open"), Icon: symbolic.Bot, Run: func(ctx context.Context) Outcome {
+		if err := l.agents.Windows.ShowSession(ctx, s.ID); err != nil {
+			return failed(s.Title, err)
+		}
+		return Close{}
+	}}}
+	if s.State == agentsapi.StateWorks || s.State == agentsapi.StateWaits {
+		actions = append(actions, Action{Title: shelllocale.T("launcher-agent-stop"), Icon: symbolic.Square, Run: func(ctx context.Context) Outcome { return l.stop(ctx, s) }})
+	}
+	return actions
+}
+
+// stop ends what s does. The words of the prompts that waited there, which the
+// service drops, are copied for the user to send again.
+func (l *Agents) stop(ctx context.Context, s agents.Session) Outcome {
+	waited, err := l.agents.Service.Cancel(ctx, s.ID)
+	if err != nil {
+		return Failed{Summary: shelllocale.T("launcher-agent-not-stopped", i18n.Str("session", s.Title)), Err: err}
+	}
+	if back := desk.WrittenAgain(waited); back.Text != "" {
+		return Copy{Text: back.Text}
+	}
+	return Reload{}
 }

@@ -136,8 +136,9 @@ type ModuleContext struct {
 	Agents *agents.Agents
 	// AgentsWindow is the window of Agents; nil without a session bus.
 	AgentsWindow agentsWindow
-	// AgentsStarter begins sessions of the agents; nil without a session bus.
-	AgentsStarter search.AgentStarter
+	// AgentsService begins and stops sessions of the agents; nil without a
+	// session bus.
+	AgentsService search.AgentService
 	// UserUnits is the session's systemd user manager, nil without a
 	// session bus.
 	UserUnits *userunits.Client

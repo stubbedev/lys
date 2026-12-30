@@ -38,3 +38,18 @@ func launcherPeople(ctx ModuleContext, window personcard.Window) *launcher.Peopl
 	}
 	return p
 }
+
+// personWindows has a person come to the front in Contacts.
+type personWindows struct {
+	window personcard.Window
+	token  tokenMinter
+}
+
+// ShowPerson implements search.PersonWindows.
+func (w personWindows) ShowPerson(ctx context.Context, id contactsapi.CardID) error {
+	token, err := w.token(ctx)
+	if err != nil {
+		return err
+	}
+	return w.window.Open(ctx, id, token)
+}

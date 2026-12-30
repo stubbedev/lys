@@ -14,7 +14,7 @@ func launcherAgents(ctx ModuleContext, home string, token tokenMinter) *search.A
 		return nil
 	}
 	return &search.AgentDeps{
-		Board: ctx.Agents.Board, Starter: ctx.AgentsStarter, Windows: agentWindows{window: ctx.AgentsWindow, token: token}, Home: home,
+		Board: ctx.Agents.Board, Service: ctx.AgentsService, Windows: agentWindows{window: ctx.AgentsWindow, token: token}, Home: home,
 	}
 }
 

@@ -8,3 +8,5 @@ launcher-agent-failed = De projecten konden niet worden opgesomd
 launcher-agent-begin = Sessie beginnen
 launcher-agent-not-begun = De sessie is niet begonnen
 launcher-agent-open = Sessie openen
+launcher-agent-stop = Stoppen
+launcher-agent-not-stopped = ‘{ $session }’ kon niet worden gestopt

@@ -156,7 +156,7 @@ Remote pictures in a message are never loaded in the launcher.
 
 ## Contacts
 
-Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Copy Address** and **Copy Phone**.
+Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Open in Contacts**, **Copy Address** and **Copy Phone**.
 
 Rest the pointer on a person, or press `Shift+Space`, for their card, with buttons to write to them and to open them in Contacts.
 
@@ -185,7 +185,7 @@ What you add, check off or delete here can be taken back: **Undo** stays at the 
 
 Type `agent fix the failing test` and pick a project to begin a session of your [agents](/agents/) there. **Ask an Agent…** asks for the words by themselves.
 
-Two letters of its title or its project find a session, those that wait for you first. `Enter` opens it. Sessions are listed while the agents' service runs, which the launcher does not start only to look; both are offered once you have used Agents.
+Two letters of its title or its project find a session, those that wait for you first. `Enter` opens it. `Ctrl+K` has **Stop** for one that works; the words of prompts that waited there are copied, as they are not sent any more. Sessions are listed while the agents' service runs, which the launcher does not start only to look; both are offered once you have used Agents.
 
 ## Calendar
 

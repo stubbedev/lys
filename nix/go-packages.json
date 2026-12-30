@@ -24339,10 +24339,12 @@
   "shell/service/launcher/search": {
     "imports": [
       "agents/agentsapi",
+      "agents/desk",
       "agents/model",
       "calendar/calendarapi",
       "calendar/quickadd",
       "contacts/contactsapi",
+      "contacts/personcard",
       "desktop/colorformat",
       "desktop/config",
       "desktop/daytime",

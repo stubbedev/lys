@@ -164,6 +164,9 @@ func (c *Cards) ask(do func(ctx context.Context) error) {
 // Unanswered says that the window of the contacts does not answer.
 func Unanswered() string { return locale.T().Get("contacts-elsewhere-failed") }
 
+// OpenWords name what shows somebody in the window of the contacts.
+func OpenWords() string { return locale.T().Get("contacts-open-person") }
+
 // NoAddress says that there is nothing to write to somebody at.
 func NoAddress() string { return locale.T().Get("contacts-no-address") }
 
