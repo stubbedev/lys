@@ -101,6 +101,7 @@ func TestAnAreaIsNamed(t *testing.T) {
 // file, as the MCP server does with its policy, goes by that.
 func TestAnOperationTellsWhichFilesItTouches(t *testing.T) {
 	left := map[string]string{
+		"agent list":         "names the folder of a project",
 		"app start":          "hands the file to the app",
 		"compositor upgrade": "runs the program",
 		"file list":          "tells the names of the files",

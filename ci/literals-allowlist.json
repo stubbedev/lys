@@ -109,7 +109,7 @@
   "large": {"packages": ["agents/library", "ui/widget/css"], "reason": "a size of a font, and the model of a session"},
   "launcher": {"packages": ["mcp"], "reason": "the noun of lysctl's operations on the launcher, not the shortcut that opens it"},
   "left": {"packages": ["ctl/ops/internal/action", "desktop/config", "settings/internal/settings"], "reason": "an edge of the bar, the dock and a border, the side of the window buttons and a direction"},
-  "list": {"packages": ["shell/service/launcher/search"], "reason": "a call that a launcher script makes"},
+  "list": {"packages": ["ctl/ops/agent", "shell/service/launcher/search"], "reason": "a call that a launcher script makes, and an operation of lysctl"},
   "location": {"packages": ["desktop/portal/permissions", "lib/vcard"], "reason": "the kind of a contact, and a table of the permission store"},
   "lock": {"packages": ["desktop/config", "desktop/shell/lockclient", "lib/logind/logindtest", "settings/internal/settings"], "reason": "the session action, an idle stage, a line of the lock screen's protocol and the call that a test's logind notes"},
   "locked": {"packages": ["ctl/ops/file", "desktop/shell/lockclient"], "reason": "the state of a drive and a line of the lock screen's protocol"},
@@ -132,7 +132,7 @@
   "notifications": {"packages": ["desktop/config", "desktop/portal/permissions"], "reason": "the bar module, the search source and a table of the permission store"},
   "offline": {"packages": ["accounts/accountsapi", "desktop/config", "desktop/service/pulse", "lib/itemsync/standing"], "reason": "the network icon, a sound device, a service of an account and a collection that is synced"},
   "online": {"packages": ["lib/logind", "mail/mailapi"], "reason": "a login session and a mail account"},
-  "open": {"packages": ["desktop/config", "desktop/htmlview", "lib/wmipc", "login/internal/dm", "shell/service/launcheripc", "shell/shell/screenshot", "wm/internal/session"], "reason": "the control center's icon, an attribute of HTML, a message to the launcher, an action after a screenshot, a call to the login daemon, two events of lys-wm and a message to the holder of its session"},
+  "open": {"packages": ["agents/internal/announce", "desktop/config", "desktop/htmlview", "lib/wmipc", "login/internal/dm", "shell/service/launcheripc", "shell/shell/screenshot", "wm/internal/session"], "reason": "the control center's icon, an attribute of HTML, a message to the launcher, an action after a screenshot, a call to the login daemon, two events of lys-wm and a message to the holder of its session, and a button of a notification"},
   "open-folder": {"packages": ["shell/shell/bar"], "reason": "an action after a recording and one after a screenshot, each the key of its own notification"},
   "open-meteo": {"packages": ["shell/service/weather"], "reason": "the setting that picks the provider and the name in the provider's errors"},
   "other": {"packages": ["agents/agentsapi", "desktop/i18n", "shell/service/clipboardipc"], "reason": "a plural category of CLDR, a kind of clipboard entry and who wrote a file"},
@@ -174,7 +174,7 @@
   "selection": {"packages": ["desktop/config", "shell/shell/launcher"], "reason": "the search source and the launcher mode that acts on the primary selection"},
   "self": {"packages": ["lib/logind", "settings/internal/accounts"], "reason": "a name that logind gives the caller's session and a class of request to the accounts helper"},
   "service": {"packages": ["accounts/credential", "settings/internal/settings"], "reason": "an attribute of the accounts' passwords in the Secret Service and one that other programs give theirs"},
-  "session": {"packages": ["agents/agentsapi", "agents/cmd/lys-agent", "login/internal/dm"], "reason": "a line that lys-agent prints and who wrote a file, not a worker of the login daemon"},
+  "session": {"packages": ["agents/agentsapi", "agents/cmd/lys-agent", "ctl/ops/agent", "login/internal/dm"], "reason": "a line that lys-agent prints and who wrote a file, not a worker of the login daemon, and who said something in a session"},
   "settings": {"packages": ["shell/portal"], "reason": "the button of a reminder that the screen is shared and the search source"},
   "shell": {"packages": ["agents/tool/shell"], "reason": "a tool of the agents, not a provider of the launcher's search"},
   "sign-in": {"packages": ["accounts/accountsapi", "agents/agentsapi", "lib/itemsync/standing"], "reason": "the state of a collection that is synced and of a service of an account and an error of the agents"},
@@ -215,5 +215,9 @@
   "windows": {"packages": ["desktop/config", "lib/wmipc"], "reason": "the search source, a page of the share picker and a request of lys-wm"},
   "workspace": {"packages": ["desktop/config", "desktop/service/hyprland", "lib/wmipc"], "reason": "when an urgent window marks a workspace, an event of Hyprland and one of lys-wm"},
   "workspaces": {"packages": ["desktop/config", "lib/wmipc", "settings/internal/settings"], "reason": "the bar module, the search source, a path in the settings of lys-wm and a request of it"},
-  "zero": {"packages": ["desktop/i18n"], "reason": "a plural category of CLDR and the strength of a network without signal"}
+  "zero": {"packages": ["desktop/i18n"], "reason": "a plural category of CLDR and the strength of a network without signal"},
+  "user": {"packages": ["ctl/ops/agent"], "reason": "who said something in a session, not a role of a model's message"},
+  "agent": {"packages": ["ctl/ops/agent"], "reason": "who said something in a session, not the group of the tools of the agents"},
+  "deny": {"packages": ["agents/internal/announce"], "reason": "a button of a notification, not an answer to a dialog"},
+  "ctrl+f": {"packages": ["agents/internal/tui", "viewer/internal/viewer"], "reason": "a key as a terminal tells it, not a shortcut of a window"}
 }

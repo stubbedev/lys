@@ -1,0 +1,188 @@
+package agent
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/testhome"
+)
+
+func TestMain(m *testing.M) {
+	time.Local = time.UTC
+	testhome.Run(m)
+}
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
+
+type fake struct {
+	all     []agentsapi.Session
+	said    []agentsapi.Message
+	deleted []agentsapi.SessionID
+}
+
+func (f *fake) Workspaces(context.Context, agentsapi.None) ([]agentsapi.Workspace, error) {
+	return []agentsapi.Workspace{{ID: "w1", Root: "/work/shop"}, {ID: "w2", Root: "/work/site"}}, nil
+}
+
+func (f *fake) Sessions(_ context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
+	var out []agentsapi.Session
+	past := req.After == ""
+	for _, s := range f.all {
+		if past && (req.Workspace == "" || s.Workspace == req.Workspace) && len(out) < req.Limit {
+			out = append(out, s)
+		}
+		past = past || s.ID == req.After
+	}
+	return out, nil
+}
+
+func (f *fake) FindSession(_ context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
+	for _, s := range f.all {
+		if strings.HasPrefix(string(s.ID), req.Prefix) {
+			return s, nil
+		}
+	}
+	return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeNotFound, "no session %q", req.Prefix)
+}
+
+func (f *fake) Messages(_ context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error) {
+	before := slices.DeleteFunc(slices.Clone(f.said), func(m agentsapi.Message) bool { return req.Before != 0 && m.ID >= req.Before })
+	return before[max(0, len(before)-req.Limit):], nil
+}
+
+func (f *fake) DeleteSession(_ context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	f.deleted = append(f.deleted, id)
+	return agentsapi.None{}, nil
+}
+
+func (f *fake) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {
+	return []agentsapi.Model{
+		{
+			Ref: agentsapi.ModelRef{Provider: "p", Model: "large"}, Default: true, Window: 200_000, MaxOutput: 32_000,
+			Price: &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollars(2.5), Output: agentsapi.Dollars(10)}},
+		},
+		{Ref: agentsapi.ModelRef{Provider: "p", Model: "own"}, Small: true, Blind: true},
+	}, nil
+}
+
+func filled() *fake {
+	changed := time.Date(2026, 3, 4, 12, 30, 0, 0, time.UTC)
+	ref := agentsapi.ModelRef{Provider: "p", Model: "large"}
+	return &fake{
+		all: []agentsapi.Session{
+			{ID: "abc", Workspace: "w1", Title: "Mend the build", Model: ref, Updated: changed},
+			{ID: "xyz", Workspace: "w2", Title: "A new page", Model: ref, Updated: changed, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Input: 100}}},
+		},
+		said: []agentsapi.Message{
+			{ID: 1, Kind: agentsapi.KindPrompt, Created: changed, Parts: agentsapi.Parts{agentsapi.File{Name: "log.txt"}, agentsapi.Text{Text: "Why does it fail?"}}},
+			{ID: 2, Kind: agentsapi.KindNote, Created: changed, Parts: agentsapi.Parts{agentsapi.Text{Text: "psst"}}},
+			{ID: 3, Kind: agentsapi.KindAnswer, Created: changed, Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "hm"}, agentsapi.Call{ID: "c", Tool: "read"}}},
+			{ID: 4, Kind: agentsapi.KindResults, Created: changed, Parts: agentsapi.Parts{agentsapi.Result{Call: "c", Text: "the whole file", Detail: agentsapi.Detail{Action: "Read main.go"}}}},
+			{ID: 5, Kind: agentsapi.KindAnswer, Created: changed, Parts: agentsapi.Parts{agentsapi.Text{Text: "A bracket is missing."}}},
+		},
+	}
+}
+
+func TestCommands(t *testing.T) {
+	const (
+		first  = "abc\tMend the build\t/work/shop\tp/large\t2026-03-04 12:30\t$0.00\n"
+		second = "xyz\tA new page\t/work/site\tp/large\t2026-03-04 12:30\tunknown\n"
+	)
+	for _, tc := range []struct {
+		args string
+		want clitest.Outcome
+	}{
+		{"list", clitest.Outcome{Out: first + second}},
+		{"list -n 1", clitest.Outcome{Out: first}},
+		{"list --project /work/site", clitest.Outcome{Out: second}},
+		{"list --project /elsewhere", clitest.Outcome{Err: "There are no sessions.\n"}},
+		{"delete ab", clitest.Outcome{Out: "Mend the build\tabc\n"}},
+		{"models", clitest.Outcome{Out: "*\tp/large\t200000\t32000\t$2.5\t$10\n-\tp/own\t\t\tunknown\tunknown\n"}},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			f := filled()
+			got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, strings.Fields(tc.args)...)...)
+			if got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+			if deletes := strings.HasPrefix(tc.args, "delete"); deletes != slices.Equal(f.deleted, []agentsapi.SessionID{"abc"}) {
+				t.Errorf("deleted %q", f.deleted)
+			}
+		})
+	}
+}
+
+func TestWhatCannotBeDone(t *testing.T) {
+	for args, want := range map[string]struct {
+		kind op.Kind
+		says string
+	}{
+		"list -n -1":  {op.Misused, "fewer than none"},
+		"show nobody": {op.Failed, `no session "nobody"`},
+		"delete q":    {op.Failed, `no session "q"`},
+	} {
+		f := filled()
+		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, strings.Fields(args)...)...)
+		if got.Status != int(want.kind) || !strings.Contains(got.Err, want.says) || len(f.deleted) != 0 {
+			t.Errorf("%s: %+v, deleted %q", args, got, f.deleted)
+		}
+	}
+}
+
+func TestASessionIsShownWithoutWhatOnlyTheModelIsTold(t *testing.T) {
+	on := clitest.Service[sessions](filled())
+	got := clitest.Console{}.Run(noun(on), "agent", "show", "abc")
+	at := 0
+	for _, want := range []string{"Mend the build", "You", "Why does it fail?", "log.txt", "Agent", "Read main.go", "A bracket is missing."} {
+		i := strings.Index(got.Out[at:], want)
+		if i < 0 {
+			t.Fatalf("%q is not where it belongs in\n%s", want, got.Out)
+		}
+		at += i
+	}
+	for _, hidden := range []string{"psst", "hm", "the whole file"} {
+		if strings.Contains(got.Out, hidden) {
+			t.Errorf("%q is shown", hidden)
+		}
+	}
+	asJSON := clitest.Console{}.Run(noun(on), "agent", "show", "abc", "--json")
+	if asJSON.Status != 0 || !strings.Contains(asJSON.Out, `"by"`) || !strings.Contains(asJSON.Out, "Read main.go") {
+		t.Errorf("as JSON %+v", asJSON)
+	}
+}
+
+func TestEveryPageIsRead(t *testing.T) {
+	f := &fake{}
+	for i := range 2*page + 1 {
+		f.all = append(f.all, agentsapi.Session{ID: agentsapi.SessionID(strings.Repeat("x", i+1))})
+		f.said = append(f.said, agentsapi.Message{ID: agentsapi.MessageID(i + 1), Kind: agentsapi.KindPrompt})
+	}
+	if all, err := read(t.Context(), f, "", 0); err != nil || len(all) != len(f.all) {
+		t.Errorf("%d of %d sessions, %v", len(all), len(f.all), err)
+	}
+	if all, err := messages(t.Context(), f, "x"); err != nil || len(all) != len(f.said) || all[0].ID != 1 {
+		t.Errorf("%d of %d messages, %v", len(all), len(f.said), err)
+	}
+}
+
+func TestLysAgentHasTheSameOperations(t *testing.T) {
+	on := clitest.Service[sessions](filled())
+	var got []string
+	for _, n := range nouns(on) {
+		for _, o := range n.Operations() {
+			got = append(got, strings.Join(o.Path(), " "))
+		}
+	}
+	if want := []string{"sessions list", "sessions show", "sessions delete", "models list"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

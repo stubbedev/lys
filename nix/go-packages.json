@@ -434,6 +434,7 @@
       "errors",
       "fmt",
       "maps",
+      "math",
       "net/url",
       "slices",
       "strings",
@@ -451,7 +452,12 @@
   },
   "agents/agentsapp": {
     "imports": [
+      "agents/agentsapi",
       "lib/dbusx"
+    ],
+    "external": [
+      "context",
+      "fmt"
     ]
   },
   "agents/agentsock": {
@@ -557,6 +563,10 @@
       "agents/agentsapi",
       "agents/agentsock",
       "agents/internal/tui",
+      "ctl/cli",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/agent",
       "desktop/config",
       "lib/buildinfo",
       "lib/xdg"
@@ -647,9 +657,11 @@
     "imports": [
       "accounts/credential",
       "agents/agentsapi",
+      "agents/agentsapp",
       "agents/agentsock",
       "agents/approval",
       "agents/hook",
+      "agents/internal/announce",
       "agents/internal/locale",
       "agents/internal/process",
       "agents/internal/signin",
@@ -674,6 +686,7 @@
       "desktop/config",
       "lib/authcode",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/posixsh",
       "lib/third_party/godbus",
       "lib/usersock",
@@ -713,9 +726,14 @@
       "lib/xdg"
     ],
     "external": [
+      "bytes",
       "cmp",
       "context",
       "errors",
+      "github.com/yuin/goldmark",
+      "github.com/yuin/goldmark/ast",
+      "github.com/yuin/goldmark/text",
+      "github.com/yuin/goldmark/util",
       "path/filepath",
       "slices",
       "strings",
@@ -765,6 +783,40 @@
       "testing"
     ]
   },
+  "agents/internal/announce": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsapp",
+      "agents/desk",
+      "agents/internal/client/locale",
+      "desktop/config",
+      "desktop/i18n",
+      "desktop/pango",
+      "desktop/resources/symbolic",
+      "desktop/service/notifications/notifymodel",
+      "lib/desktopnotify",
+      "lib/fdnotify"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "slices",
+      "strings",
+      "sync",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "agents/internal/servicetest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing",
+      "testing/synctest"
+    ]
+  },
   "agents/internal/client": {
     "imports": [
       "agents/agentsapi",
@@ -800,6 +852,7 @@
       "lib/dbusx",
       "lib/diff",
       "lib/fileuri",
+      "lib/highlight",
       "lib/mediatype",
       "lib/render",
       "lib/urischeme",
@@ -808,7 +861,6 @@
       "shell/shell/keys",
       "ui/app",
       "ui/document",
-      "ui/highlight",
       "ui/transfer",
       "ui/widget",
       "ui/widget/css"
@@ -1081,6 +1133,7 @@
       "desktop/i18n/shelllocale",
       "lib/diff",
       "lib/fileuri",
+      "lib/highlight",
       "lib/text",
       "lib/urischeme",
       "lib/xdg"
@@ -1101,9 +1154,9 @@
       "github.com/yuin/goldmark/extension",
       "github.com/yuin/goldmark/extension/ast",
       "github.com/yuin/goldmark/text",
-      "github.com/yuin/goldmark/util",
       "net/http",
       "os",
+      "os/exec",
       "path/filepath",
       "slices",
       "strconv",
@@ -1163,6 +1216,7 @@
   "agents/model": {
     "imports": [
       "agents/agentsapi",
+      "agents/model/catalogue",
       "desktop/config",
       "lib/backoff",
       "lib/endpoint",
@@ -1173,6 +1227,7 @@
     "external": [
       "bufio",
       "bytes",
+      "cmp",
       "context",
       "crypto/rand",
       "crypto/sha256",
@@ -1201,6 +1256,48 @@
       "reflect",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "agents/model/catalogue": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "embed",
+      "fmt",
+      "iter",
+      "slices",
+      "strconv",
+      "strings",
+      "sync"
+    ],
+    "embeds": [
+      "agents/model/catalogue/models.tsv"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/model/catalogue/internal/snapshot": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/model/catalogue",
+      "desktop/config"
+    ],
+    "external": [
+      "bufio",
+      "cmp",
+      "encoding/json",
+      "fmt",
+      "io",
+      "maps",
+      "os",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "agents/model/modeltest": {
@@ -1244,12 +1341,17 @@
     ]
   },
   "agents/prompt": {
+    "imports": [
+      "lib/gitignore"
+    ],
     "external": [
       "errors",
       "fmt",
       "io/fs",
+      "maps",
       "os",
       "path/filepath",
+      "slices",
       "strings",
       "time",
       "unicode/utf8"
@@ -3643,6 +3745,7 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/account",
+      "ctl/ops/agent",
       "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/auth",
@@ -3740,6 +3843,33 @@
     "testExternal": [
       "errors",
       "fmt",
+      "testing"
+    ]
+  },
+  "ctl/ops/agent": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/agentsock",
+      "ctl/locale",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -9015,12 +9145,12 @@
       "desktop/styling",
       "desktop/tokens",
       "lib/fileuri",
+      "lib/highlight",
       "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
       "lib/urischeme",
       "lib/xcursor",
-      "ui/highlight",
       "ui/transfer",
       "ui/widget",
       "ui/widget/css",
@@ -11425,6 +11555,26 @@
     "testExternal": [
       "testing",
       "testing/fstest"
+    ]
+  },
+  "lib/highlight": {
+    "imports": [
+      "lib/lazy"
+    ],
+    "external": [
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing"
     ]
   },
   "lib/htmlmark": {},
@@ -19626,6 +19776,7 @@
       "desktop/tokens",
       "lib/backoff",
       "lib/diff",
+      "lib/highlight",
       "lib/link",
       "lib/mediatype",
       "lib/nametime",
@@ -19633,7 +19784,7 @@
       "notes/digest",
       "notes/internal/client/locale",
       "notes/notesapi",
-      "ui/highlight",
+      "ui/textscheme",
       "ui/transfer",
       "ui/widget",
       "ui/widget/css",
@@ -21950,6 +22101,8 @@
       "accounts/provider",
       "agents/agentsapi",
       "agents/agentsock",
+      "agents/model",
+      "agents/model/catalogue",
       "calendar/calendarapi",
       "contacts/contactsapi",
       "desktop/boundcommand",
@@ -22013,6 +22166,7 @@
       "lib/fdnotify",
       "lib/glibclocale",
       "lib/hibernate",
+      "lib/highlight",
       "lib/i18n",
       "lib/icons",
       "lib/intconv",
@@ -22084,7 +22238,6 @@
       "ui/anim",
       "ui/app",
       "ui/gtksettings",
-      "ui/highlight",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -28050,6 +28203,7 @@
       "lib/capture",
       "lib/diff",
       "lib/evdev",
+      "lib/highlight",
       "lib/render",
       "lib/urischeme",
       "lib/vinput",
@@ -28057,8 +28211,8 @@
       "ui/app",
       "ui/component",
       "ui/document",
-      "ui/highlight",
       "ui/identity",
+      "ui/textscheme",
       "ui/ui",
       "ui/widget",
       "ui/widget/css",
@@ -28449,9 +28603,9 @@
   "ui/document": {
     "imports": [
       "lib/diff",
+      "lib/highlight",
       "lib/render",
       "ui/anim",
-      "ui/highlight",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -28515,31 +28669,6 @@
       "time"
     ],
     "testExternal": [
-      "testing"
-    ]
-  },
-  "ui/highlight": {
-    "imports": [
-      "lib/lazy",
-      "lib/render",
-      "ui/widget"
-    ],
-    "external": [
-      "path/filepath",
-      "slices",
-      "strings",
-      "sync",
-      "unicode",
-      "unicode/utf8"
-    ],
-    "testImports": [
-      "lib/golden",
-      "lib/testbuild",
-      "ui/internal/uifont"
-    ],
-    "testExternal": [
-      "fmt",
-      "strconv",
       "testing"
     ]
   },
@@ -29486,6 +29615,24 @@
       "testing"
     ]
   },
+  "ui/textscheme": {
+    "imports": [
+      "lib/highlight",
+      "lib/lazy",
+      "lib/render",
+      "ui/widget"
+    ],
+    "testImports": [
+      "lib/golden",
+      "lib/testbuild",
+      "ui/internal/uifont"
+    ],
+    "testExternal": [
+      "strconv",
+      "strings",
+      "testing"
+    ]
+  },
   "ui/transfer": {
     "imports": [
       "lib/fileuri",
@@ -29554,6 +29701,7 @@
       "lib/evdev",
       "lib/exif",
       "lib/gpu",
+      "lib/highlight",
       "lib/icons",
       "lib/icons/stock",
       "lib/intconv",

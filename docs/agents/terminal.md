@@ -50,6 +50,19 @@ your keys go on writing: press **Tab** to answer first.
 another window. The terminal has to say where the keyboard is, as most do; in tmux
 `set -g focus-events on` lets it.
 
+## Sessions and models from a command line
+
+```sh
+lys-agent sessions                      # the last changed first
+lys-agent sessions list --project . -n 5
+lys-agent sessions show 3kq             # the beginning of an id is enough
+lys-agent sessions delete 3kq           # the window brings it back for 30 days
+lys-agent models                        # with their context and what they cost
+```
+
+With `--json` each answers for programs. [`lysctl agent`](/ctl/reference/agent) does the
+same.
+
 ## Colors
 
 The client takes the colors of your terminal, light or dark. With `NO_COLOR` set it uses

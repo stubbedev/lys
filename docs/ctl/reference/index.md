@@ -70,6 +70,7 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 | Name | Meaning |
 | --- | --- |
 | [`account`](/ctl/reference/account) | The accounts of the mail, the calendars and the contacts |
+| [`agent`](/ctl/reference/agent) | The sessions of the coding agents and their models |
 | [`app`](/ctl/reference/app) | The installed apps, and which of them opens what |
 | [`calendar`](/ctl/reference/calendar) | The events of the calendars, and their calls |
 | [`contact`](/ctl/reference/contact) | The contacts and their address books |

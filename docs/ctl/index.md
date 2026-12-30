@@ -139,6 +139,16 @@ lysctl note search flour
 More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`todo`](/ctl/reference/todo),
 [`contact`](/ctl/reference/contact), [`note`](/ctl/reference/note).
 
+## Coding agents
+
+```sh
+lysctl agent list --project ~/work/shop
+lysctl agent show 3kq                   # the beginning of an id is enough
+lysctl agent models
+```
+
+More: [`agent`](/ctl/reference/agent), [Work with agents](/agents/window).
+
 ## Settings
 
 ```sh
