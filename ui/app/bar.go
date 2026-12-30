@@ -27,6 +27,8 @@ type BarConfig struct {
 	Exclusive bool
 	// Namespace tags the surface for compositor rules.
 	Namespace string
+	// Title mirrors LayerConfig.Title.
+	Title string
 	// OnPresented mirrors LayerConfig.OnPresented.
 	OnPresented func()
 }
@@ -52,7 +54,7 @@ func (a *Application) NewBar(cfg BarConfig) (*BarWindow, error) {
 	edge := cfg.Bar.Edge()
 	lw, err := a.NewLayer(LayerConfig{
 		Output: cfg.Output, Layer: cfg.Layer, Anchor: barAnchor(edge), Margin: barMargins(edge, cfg.Margin),
-		Namespace: cfg.Namespace, Root: cfg.Bar,
+		Namespace: cfg.Namespace, Title: cfg.Title, Root: cfg.Bar,
 		OnResize:    func(width, height int) { w.reserve(width, height) },
 		KeyCapture:  w.walkKey,
 		OnPresented: cfg.OnPresented,

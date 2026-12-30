@@ -265,12 +265,17 @@ func (a Accessible) Attributes() (map[string]string, error) {
 }
 
 // Selected reports whether the accessible is of its container's selection.
-func (a Accessible) Selected() (bool, error) {
+func (a Accessible) Selected() (bool, error) { return a.is(proto.StateSelected) }
+
+// Active reports whether the accessible is the window with the keyboard.
+func (a Accessible) Active() (bool, error) { return a.is(proto.StateActive) }
+
+func (a Accessible) is(state uint32) (bool, error) {
 	var states []uint32
 	if err := a.Object().Call(proto.IfaceAccessible+".GetState", 0).Store(&states); err != nil {
 		return false, fmt.Errorf("atspitest: the states of %s %s: %w", a.Bus, a.Path, err)
 	}
-	return states[proto.StateSelected/32]&(1<<(proto.StateSelected%32)) != 0, nil
+	return states[state/32]&(1<<(state%32)) != 0, nil
 }
 
 // Children are the accessible's children in order.

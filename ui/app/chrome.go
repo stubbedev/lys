@@ -32,8 +32,8 @@ func (w *Window) SetTitle(title string) {
 	if w.win != nil {
 		w.win.SetTitle(title)
 	}
-	if w.frame != nil {
-		w.frame.SetAccessibleName(title)
+	if hw := w.app.hostWindowOf(w); hw != nil {
+		hw.retitle(title)
 	}
 }
 

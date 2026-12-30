@@ -205,8 +205,9 @@ func TestAnOpenMenuIsReadThroughTheBridge(t *testing.T) {
 	open, _ := named(items, "Open")
 	menu := parentOf(open)
 	button, _ := named(items, "File")
-	if button.Role != atRolePushButton || menu.Parent != button.Parent {
-		t.Errorf("the menu is under %v, want the window %v", menu.Parent, button.Parent)
+	window := parentOf(menu)
+	if button.Role != atRolePushButton || window.Role != atRoleFrame || parentOf(parentOf(button)).Path != window.Path {
+		t.Errorf("the menu is under %+v, want the window the button is in", window)
 	}
 
 	s.key(widget.KeyEnd)
@@ -237,7 +238,7 @@ func TestAnOpenMenuIsReadThroughTheBridge(t *testing.T) {
 		}
 	}
 	var children int32
-	if v, err := at.conn.Object(at.name, button.Parent.Path).GetProperty(proto.IfaceAccessible + ".ChildCount"); err != nil || v.Store(&children) != nil || children != 1 {
+	if v, err := at.conn.Object(at.name, window.Path.Path).GetProperty(proto.IfaceAccessible + ".ChildCount"); err != nil || v.Store(&children) != nil || children != 1 {
 		t.Errorf("the window has %d children (%v) after the menu closed, want its button", children, err)
 	}
 }
@@ -294,7 +295,7 @@ func TestAPopoverIsARootWhileItIsOpen(t *testing.T) {
 	inner := widget.NewBox(widget.Column, 0, 0)
 	var p, nested *Popover
 	marked := a11yWatch(t)
-	window := atspi.Root{Widget: s.win.router.Root}
+	window := atspi.Root{Widget: s.win.accessibleRoot()}
 	over := atspi.Root{Widget: content, Parent: window.Widget, Origin: widget.Point{X: 30, Y: 40}}
 	deep := atspi.Root{Widget: inner, Parent: content, Origin: widget.Point{X: 60, Y: 80}}
 	for _, c := range []struct {

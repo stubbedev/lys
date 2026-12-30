@@ -599,6 +599,9 @@ type LayerConfig struct {
 	Keyboard layersurface.KeyboardMode
 	// Namespace tags the surface for compositor-side rules.
 	Namespace string
+	// Title is what assistive technologies call the surface, in the user's
+	// language: nothing shows it.
+	Title string
 	// Scale is the initial integer output scale; zero derives it from
 	// Output, then 1. With the fractional-scale protocol the
 	// compositor's preferred scale overrides this live.
@@ -688,6 +691,7 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 	win.Export(a.sess.Exporter())
 	w.win = win
 	hw, err := a.newWindow(win, max(cfg.Scale, 1), cfg.Root, windowHooks{
+		title:       cfg.Title,
 		background:  cfg.Background,
 		opaque:      opaqueFor(cfg.Background, cfg.Opaque),
 		onPress:     cfg.OnPress,
@@ -797,6 +801,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	}
 	l.ls = ls
 	hw, err := a.newWindow(&layerHost{ls: ls, out: cfg.Output}, max(scale, 1), cfg.Root, windowHooks{
+		title:       cfg.Title,
 		background:  cfg.Background,
 		opaque:      opaqueFor(cfg.Background, cfg.Opaque),
 		onPress:     cfg.OnPress,
@@ -1638,9 +1643,6 @@ type Window struct {
 	kind    surfx.Kind
 	opacity surfaceOpacity
 	outputs *surfaceOutputs
-	// frame is the window as assistive technologies read it, nil until one
-	// does.
-	frame *windowFrame
 }
 
 // Close closes the window from the client side; the close-request veto

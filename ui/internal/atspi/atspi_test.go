@@ -57,6 +57,7 @@ type testScene struct {
 	// popovers are the roots over them.
 	popovers []Root
 	focus    widget.Widget
+	active   widget.Widget
 	// refuse, when set, is what SetFocus fails with.
 	refuse error
 }
@@ -78,6 +79,12 @@ func (s *testScene) Focused() widget.Widget {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.focus
+}
+
+func (s *testScene) Active() widget.Widget {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.active
 }
 
 func (s *testScene) Invoke(fn func()) {
@@ -123,7 +130,7 @@ func startFakeRegistry(t *testing.T, a11y *dbustest.Bus) *fakeRegistry {
 	if err := conn.ExportAll(r, proto.RootPath, "org.a11y.atspi.Socket"); err != nil {
 		t.Fatalf("registry socket export: %v", err)
 	}
-	for _, iface := range []string{"org.a11y.atspi.Event.Object", "org.a11y.atspi.Event.Focus", "org.a11y.atspi.Cache"} {
+	for _, iface := range []string{"org.a11y.atspi.Event.Object", "org.a11y.atspi.Event.Window", "org.a11y.atspi.Event.Focus", "org.a11y.atspi.Cache"} {
 		if err := conn.AddMatchSignal(dbus.WithMatchInterface(iface)); err != nil {
 			t.Fatalf("match rule for %s: %v", iface, err)
 		}

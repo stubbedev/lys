@@ -181,8 +181,9 @@ func (a *Application) AccessibleName() string {
 	return a.accessibleName()
 }
 
-// windowFrame is a window as assistive technologies read it: no widget of its
-// tree, but what holds it, called by the window's title.
+// windowFrame is a window, or another surface of the application, as assistive
+// technologies read it: no widget of its tree, but what holds it, called by its
+// title.
 type windowFrame struct {
 	widget.Base
 	root widget.Widget
@@ -214,20 +215,23 @@ func (*windowFrame) Arrange(render.Rect) {}
 
 func (*windowFrame) Paint(*render.Canvas) {}
 
-// accessibleRoot is what assistive technologies read of w's surface: a window's
-// frame, made when one first reads it, and the tree of any other.
+// accessibleRoot is what assistive technologies read of w's surface: a frame
+// around its tree, made when one first reads it.
 func (w *hostWindow) accessibleRoot() widget.Widget {
-	if w.win == nil {
-		return w.router.Root
+	if w.accessible == nil {
+		w.accessible = &windowFrame{}
+		w.accessible.SetAccessibleName(w.cfg.title)
 	}
-	if w.win.frame == nil {
-		w.win.frame = &windowFrame{}
-		if w.win.win != nil {
-			w.win.frame.SetAccessibleName(w.win.win.Title())
-		}
+	w.accessible.root = w.router.Root
+	return w.accessible
+}
+
+// retitle has the surface be called title from now on.
+func (w *hostWindow) retitle(title string) {
+	w.cfg.title = title
+	if w.accessible != nil {
+		w.accessible.SetAccessibleName(title)
 	}
-	w.win.frame.root = w.router.Root
-	return w.win.frame
 }
 
 // WatchA11y implements atspi.Scene.
@@ -268,10 +272,37 @@ func (a *Application) rootUnder(op *openPopover) widget.Widget {
 	return nil
 }
 
+// Active implements atspi.Scene: the frame of the window with the keyboard.
+func (a *Application) Active() widget.Widget {
+	if w := a.activeWindow(); w != nil {
+		return w.accessibleRoot()
+	}
+	return nil
+}
+
+// activeWindow is the window with the keyboard, itself or through a popover
+// over it, nil while the compositor gives it to none.
+func (a *Application) activeWindow() *hostWindow {
+	if op := a.keyPopover(); op != nil {
+		return a.hostWindowOf(op.popover.host)
+	}
+	focus := a.keyboardFocus()
+	if focus == nil {
+		return nil
+	}
+	for _, w := range a.windows {
+		if w.host.HostSurface() == focus {
+			return w
+		}
+	}
+	return nil
+}
+
 // Focused implements atspi.Scene: what the keys act on in the popover
 // holding the keyboard, nil when that is nothing; without such a
-// popover, in the topmost window with a focused widget (the most
-// recently created one holds input focus).
+// popover, in the active window. While the keyboard is in none, it is
+// where the keys go on when it is back: in the topmost window with a
+// focused widget.
 func (a *Application) Focused() widget.Widget {
 	if op := a.keyPopover(); op != nil {
 		if f := op.router.Focused(); f != nil {
@@ -279,6 +310,12 @@ func (a *Application) Focused() widget.Widget {
 		}
 		if f, ok := op.keyRoot.content.(widget.AccessibleFocuser); ok {
 			return f.AccessibleFocus()
+		}
+		return nil
+	}
+	if w := a.activeWindow(); w != nil {
+		if f := w.router.Focused(); f != nil {
+			return widget.AccessibleFocusOf(f)
 		}
 		return nil
 	}

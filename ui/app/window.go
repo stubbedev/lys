@@ -70,6 +70,9 @@ type hostWindow struct {
 	marginRegion [1]render.Rect
 	// layer is the handle of a NewLayer surface (nil otherwise).
 	layer *LayerWindow
+	// accessible is the surface as assistive technologies read it, nil until one
+	// does.
+	accessible *windowFrame
 	// styleRoot is the tree the window styles — the widget marked as
 	// its style root — for the per-window media viewport.
 	styleRoot widget.Widget
@@ -235,6 +238,8 @@ type hostWindow struct {
 
 // windowHooks are the app-visible callbacks one window carries.
 type windowHooks struct {
+	// title is what assistive technologies call the surface.
+	title      string
 	background render.Color
 	// opaque promises the surface is fully opaque: the frame pipeline
 	// sets wl_surface.set_opaque_region so the compositor can skip

@@ -57,6 +57,8 @@ const (
 
 // LockSurface is the content of one output's lock surface.
 type LockSurface struct {
+	// Title mirrors LayerConfig.Title.
+	Title string
 	// Root is the surface's widget tree; build a fresh one per call.
 	Root widget.Widget
 	// Background fills the frame before the tree paints. Keep it
@@ -299,6 +301,7 @@ func (a *Application) newLockWindow(lock *sessionlock.Lock, out *Output, content
 	// KindStill: no enter/exit tween. The first frame must be the
 	// finished lock content, and teardown on unlock is immediate.
 	hw, err := a.newWindow(&lockHost{s: ls}, scale, content.Root, windowHooks{
+		title:      content.Title,
 		background: content.Background,
 		opaque:     opaqueFor(content.Background, false),
 		onPress:    content.OnPress,

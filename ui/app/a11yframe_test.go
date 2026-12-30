@@ -11,7 +11,7 @@ import (
 func TestAWindowIsReadAsAFrameOfItsTitle(t *testing.T) {
 	s := newPopoverStage(t)
 	s.win.win = &Window{app: s.a}
-	if s.win.win.frame != nil {
+	if s.win.accessible != nil {
 		t.Error("a window nobody read has a frame")
 	}
 	roots := s.a.AppendRoots(nil)
@@ -42,6 +42,18 @@ func TestAWindowIsReadAsAFrameOfItsTitle(t *testing.T) {
 	s.pass(t)
 	if roots := s.a.AppendRoots(nil); len(roots) != 2 || roots[0].Widget != frame || roots[1].Parent != frame {
 		t.Errorf("the roots are %+v, want the same frame and the popover over it", roots)
+	}
+}
+
+func TestALayerSurfaceIsReadAsAFrameOfItsTitle(t *testing.T) {
+	s := newPopoverStage(t)
+	s.win.layer, s.win.cfg.title = &LayerWindow{app: s.a}, "Bar"
+	roots := s.a.AppendRoots(nil)
+	if len(roots) != 1 {
+		t.Fatalf("%d roots are read, want the surface", len(roots))
+	}
+	if st := widget.Describe(roots[0].Widget); st.Role != widget.RoleFrame || st.Name != "Bar" {
+		t.Errorf("the surface reads %+v, want a frame called Bar", st)
 	}
 }
 

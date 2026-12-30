@@ -37,6 +37,10 @@ const (
 // CoordWindow asks for coordinates within the window (AtspiCoordType).
 const CoordWindow uint32 = 1
 
-// StateSelected is the state of what is of its container's selection
-// (AtspiStateType).
-const StateSelected uint32 = 23
+// States an accessible object can have (AtspiStateType).
+const (
+	// StateActive is that of the window with the keyboard.
+	StateActive uint32 = 1
+	// StateSelected is that of what is of its container's selection.
+	StateSelected uint32 = 23
+)

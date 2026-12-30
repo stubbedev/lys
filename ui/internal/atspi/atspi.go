@@ -16,7 +16,8 @@
 // publishes the tree and turns the nodes it added, replaced and dropped into
 // the AT-SPI events it sends: focus (and state-changed focused), state-changed
 // (checked, pressed, selected, expandable, expanded, enabled, sensitive,
-// editable), text-changed, text-selection-changed, text-caret-moved,
+// editable), window activate and deactivate (and state-changed active),
+// text-changed, text-selection-changed, text-caret-moved,
 // property-change (name, value), bounds-changed, children-changed for
 // tree updates, and the Cache's add/remove. Handlers answer D-Bus method calls from the published
 // snapshot only, never touching widgets off the loop goroutine.
@@ -85,7 +86,7 @@ const (
 
 // AT-SPI2 state enum values (atspi-constants.h AtspiStateType).
 const (
-	stateActive     uint32 = 1
+	stateActive            = proto.StateActive
 	stateChecked    uint32 = 4
 	stateEditable   uint32 = 7
 	stateEnabled    uint32 = 8
@@ -178,9 +179,9 @@ type Root struct {
 
 // Scene is what the bridge serves: the accessible roots (one per window
 // and open popover) and their focus, plus the loop bridge.
-// app.Application implements it (app/atspi.go); AppendRoots and Focused
-// are only ever called inside Invoke — on the loop goroutine, where the
-// widget tree and its routers are consistent.
+// app.Application implements it (app/atspi.go); AppendRoots, Focused and
+// Active are only ever called inside Invoke — on the loop goroutine, where
+// the widget tree and its routers are consistent.
 type Scene interface {
 	// AccessibleName is what the user calls the application, which tells it
 	// from the others that run. Serve asks for it once, off the loop.
@@ -191,6 +192,9 @@ type Scene interface {
 	// Focused returns the widget the keyboard acts on, nil when nothing
 	// holds focus.
 	Focused() widget.Widget
+	// Active is the root of the window that has the keyboard, itself or
+	// through a popover over it, nil while none of the scene's has.
+	Active() widget.Widget
 	// Invoke runs fn on the application's loop goroutine, asynchronously.
 	Invoke(fn func())
 	// WatchA11y returns a channel that holds a value once anything the
@@ -294,7 +298,8 @@ type Bridge struct {
 }
 
 // tree is one sampling pass: the synthetic application root, every
-// snapshot keyed by its stable id, and the focused id (-1 when none).
+// snapshot keyed by its stable id, and the ids of the focused node and of
+// the active window's (nowhere when none).
 // Immutable once built, until it retires. A node the pass found
 // unchanged is the previous tree's own, shared until a pass replaces
 // it. fresh, changed and gone are the ids, ascending, whose nodes the
@@ -303,7 +308,9 @@ type tree struct {
 	root  *anode
 	nodes map[int32]*anode
 	focus int32
-	free  []*anode
+	// active is the window with the keyboard.
+	active int32
+	free   []*anode
 
 	fresh, changed, gone []int32
 	// announce are the announcements this pass speaks, on the objects
@@ -346,6 +353,10 @@ func (n *anode) extents() render.Rect { return n.st.Bounds.Shifted(n.origin.X, n
 
 // noParent is the application root's parent.
 const noParent int32 = -1
+
+// nowhere is the id of no node: a tree's focus and active window when it has
+// none.
+const nowhere int32 = -1
 
 // rootSpot is where the application root sits.
 var rootSpot = spot{parent: noParent, index: -1}
@@ -425,7 +436,7 @@ func newBridge(scene Scene, opts Options) *Bridge {
 		interval: opts.Interval,
 		ids:      make(map[widget.Widget]int32),
 		app:      app,
-		cur:      &tree{root: &anode{spot: rootSpot, st: app}, nodes: map[int32]*anode{}},
+		cur:      &tree{root: &anode{spot: rootSpot, st: app}, nodes: map[int32]*anode{}, focus: nowhere, active: nowhere},
 		desktop:  desktopRef,
 		stop:     make(chan struct{}),
 		calls:    make(chan func()),
@@ -652,18 +663,13 @@ func (b *Bridge) build() *tree {
 	if tr == nil {
 		tr = &tree{nodes: map[int32]*anode{}}
 	}
-	tr.focus = -1
 	mark := len(b.kidIDs)
 	b.roots = b.scene.AppendRoots(b.roots)
 	b.buildOver(nil, spot{}, tr)
 	clear(b.roots)
 	b.roots = b.roots[:0]
 	tr.root = b.place(tr, nil, 0, rootSpot, b.app, mark)
-	if f := b.scene.Focused(); f != nil {
-		if id, ok := b.ids[f]; ok {
-			tr.focus = id
-		}
-	}
+	tr.focus, tr.active = b.idOf(b.scene.Focused()), b.idOf(b.scene.Active())
 	if len(b.last.nodes)+len(tr.fresh) != len(tr.nodes) {
 		for id, n := range b.last.nodes {
 			if _, live := tr.nodes[id]; !live {
@@ -677,6 +683,14 @@ func (b *Bridge) build() *tree {
 	slices.Sort(tr.gone)
 	b.last = tr
 	return tr
+}
+
+// idOf is the node of w, nowhere for one the pass did not see.
+func (b *Bridge) idOf(w widget.Widget) int32 {
+	if id, ok := b.ids[w]; ok {
+		return id
+	}
+	return nowhere
 }
 
 // buildOver snapshots the roots opened over over, the windows' for nil,
@@ -795,7 +809,8 @@ func pathOfID(id int32) dbus.ObjectPath {
 // event is one queued AT-SPI signal: the emitting object's path, the
 // full signal name (interface + member), and the argument tuple —
 // always (string, int32, int32, variant, dict), the historical AT-SPI
-// event shape. The minimal set lives in Event.Object except Focus,
+// event shape. The minimal set lives in Event.Object, but for what happens
+// to a window, in Event.Window, and Focus,
 // which the spec keeps in its own Event.Focus interface (deprecated
 // in favor of StateChanged focused, still emitted for older
 // listeners).
@@ -806,7 +821,8 @@ type event struct {
 }
 
 // diff derives the events between two passes, keyed by the stable ids,
-// from the nodes cur replaced. Order: focus first, then per-node state
+// from the nodes cur replaced. Order: the active window first, as what a
+// reader takes the focus to be in, then the focus, then per-node state
 // (stable ascending id), then tree changes — a deterministic sequence tests can pin. busName is
 // the bridge's own name, carried in child references.
 func diff(old, cur *tree, busName string) []event {
@@ -815,13 +831,22 @@ func diff(old, cur *tree, busName string) []event {
 	}
 	var out []event
 
+	if old.active != cur.active {
+		if n, ok := old.nodes[old.active]; ok {
+			out = append(out, windowEvent(n, "Deactivate"), stateEvent(n, "active", false))
+		}
+		if n, ok := cur.nodes[cur.active]; ok {
+			out = append(out, windowEvent(n, "Activate"), stateEvent(n, "active", true))
+		}
+	}
+
 	// Focus: the previous holder loses it, the new one gains it, and
 	// the deprecated Focus event rides along for older listeners.
 	if old.focus != cur.focus {
-		if on, ok := old.nodes[old.focus]; ok && old.focus >= 0 {
+		if on, ok := old.nodes[old.focus]; ok {
 			out = append(out, stateEvent(on, "focused", false))
 		}
-		if on, ok := cur.nodes[cur.focus]; ok && cur.focus >= 0 {
+		if on, ok := cur.nodes[cur.focus]; ok {
 			out = append(out, stateEvent(on, "focused", true),
 				event{path: pathOf(on), name: "org.a11y.atspi.Event.Focus.Focus", args: plainArgs()})
 		}
@@ -909,6 +934,14 @@ func plainArgs() []any {
 // eventObject builds an Event.Object signal name.
 func eventObject(member string) string {
 	return "org.a11y.atspi.Event.Object." + member
+}
+
+// windowEvent is one signal of Event.Window, which carries the window's name.
+func windowEvent(n *anode, member string) event {
+	return event{
+		path: pathOf(n), name: "org.a11y.atspi.Event.Window." + member,
+		args: []any{"", int32(0), int32(0), dbus.MakeVariant(n.st.Name), map[string]dbus.Variant{}},
+	}
 }
 
 // propertyEvent is one PropertyChange: the property's name and its new

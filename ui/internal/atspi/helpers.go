@@ -162,6 +162,9 @@ func (b *Bridge) statesOf(tr *tree, id int32) []uint32 {
 		// greyed-out reading.
 		states = []uint32{stateShowing, stateVisible}
 	}
+	if n.id == tr.active {
+		states = append(states, stateActive)
+	}
 	if n.st.Checked {
 		states = append(states, stateChecked)
 	}
