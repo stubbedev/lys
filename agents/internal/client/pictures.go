@@ -2,8 +2,10 @@ package client
 
 import (
 	"context"
+	"fmt"
 	"image"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
@@ -14,16 +16,31 @@ import (
 // at scale 1.
 const pictureW, pictureH = 960, 640
 
+// fileAddress is the address of a file in a message, by where it is.
+const fileAddress = "agents-file:%d/%d/%d/%s"
+
+func addressOf(at agentsapi.FileRef) string {
+	return fmt.Sprintf(fileAddress, at.Message, at.Part, at.Nth, at.Session)
+}
+
+// picture is the file at an address of ours.
+func (c *Client) picture(ctx context.Context, address string) ([]byte, error) {
+	var at agentsapi.FileRef
+	if _, err := fmt.Sscanf(address, fileAddress, &at.Message, &at.Part, &at.Nth, &at.Session); err != nil {
+		return nil, fmt.Errorf("%w: %w", preview.ErrNoPicture, err)
+	}
+	ctx, stop := context.WithTimeout(ctx, callTimeout)
+	defer stop()
+	f, err := c.cfg.Service.File(ctx, at)
+	return f.Data, err
+}
+
 // showPicture shows the picture at an address larger than the conversation
 // does.
 func (c *Client) showPicture(address string) {
-	data, ok := preview.DataPicture(address)
-	if !ok {
-		return
-	}
 	most := image.Pt(c.cfg.Px(pictureW), c.cfg.Px(pictureH))
 	ask(c, func(ctx context.Context) (preview.FittedPicture, error) {
-		return preview.PictureOfData(ctx, c.cfg.Pictures, data, most.Mul(transcript.PictureHeld))
+		return preview.PictureOfAddress(ctx, c.cfg.Pictures, address, most.Mul(transcript.PictureHeld))
 	}, func(p preview.FittedPicture, err error) {
 		if err != nil {
 			c.failed("agents-open-picture-failed", err, func() { c.showPicture(address) })

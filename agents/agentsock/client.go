@@ -202,6 +202,11 @@ func (c *Client) Messages(ctx context.Context, req agentsapi.ListMessages) ([]ag
 	return ask(ctx, c, messages, req)
 }
 
+// File implements agentsapi.Service.
+func (c *Client) File(ctx context.Context, req agentsapi.FileRef) (agentsapi.File, error) {
+	return ask(ctx, c, file, req)
+}
+
 // Activity implements agentsapi.Service.
 func (c *Client) Activity(ctx context.Context, req agentsapi.None) (agentsapi.Activity, error) {
 	return ask(ctx, c, activity, req)

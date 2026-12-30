@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 const (
@@ -113,7 +114,7 @@ func (w responses) input(messages []Message) []any {
 			content = append(content, responsesContent{Type: "input_text", Text: s.text})
 		}
 		for _, f := range append(pictures, s.pictures...) {
-			content = append(content, responsesContent{Type: "input_image", Image: dataURL(f)})
+			content = append(content, responsesContent{Type: "input_image", Image: urischeme.DataURL(f.MIME, f.Data)})
 		}
 		if len(content) > 0 {
 			out = append(out, responsesItem{Type: itemMessage, Role: m.Role, Content: content})

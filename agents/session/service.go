@@ -374,6 +374,11 @@ func (s *Service) Messages(ctx context.Context, req agentsapi.ListMessages) ([]a
 	return told(page), err
 }
 
+// File implements agentsapi.Sessions.
+func (s *Service) File(ctx context.Context, req agentsapi.FileRef) (agentsapi.File, error) {
+	return s.deps.Store.File(ctx, req)
+}
+
 func told(messages []store.Message) []agentsapi.Message {
 	out := make([]agentsapi.Message, len(messages))
 	for i, m := range messages {

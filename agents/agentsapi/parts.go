@@ -3,6 +3,7 @@ package agentsapi
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -31,6 +32,38 @@ type File struct {
 	Name string `json:"name,omitempty"`
 	MIME string `json:"mime"`
 	Data []byte `json:"data"`
+	// Size is how many bytes Data has where it is left out, as it is in the
+	// messages of a session: Sessions.File gives the whole.
+	Size int `json:"size,omitempty"`
+}
+
+func (f File) light() File {
+	f.Size, f.Data = max(f.Size, len(f.Data)), nil
+	return f
+}
+
+// Light is p without the data of its files.
+func Light(p Part) Part {
+	switch p := p.(type) {
+	case File:
+		return p.light()
+	case Result:
+		p.Files = slices.Clone(p.Files)
+		for i, f := range p.Files {
+			p.Files[i] = f.light()
+		}
+		return p
+	}
+	return p
+}
+
+// Light are the parts without the data of their files.
+func (p Parts) Light() Parts {
+	out := slices.Clone(p)
+	for i, one := range out {
+		out[i] = Light(one)
+	}
+	return out
 }
 
 // Call is a tool the model wants to run.

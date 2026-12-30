@@ -70,7 +70,9 @@ func (p *Pictures) Held() int64 { return p.budget.Held() }
 // its pages and a font for its specimen, in the helper (nil opens none,
 // so a document shows its thumbnail and a font its icon), and what
 // makes a file or folder on a network location readable (nil reads
-// none, so such a file is Unreadable).
+// none, so such a file is Unreadable), and what gives the bytes of a
+// picture in a message by an address of the program's own, ErrNoPicture
+// for any other (nil knows none).
 type Sources struct {
 	MIME       *mime.Database
 	Thumbnails *thumbnail.Thumbnailer
@@ -78,6 +80,7 @@ type Sources struct {
 	Pictures   *Pictures
 	Documents  func(doc dochelper.Opening) *dochelper.Client
 	Remote     func(ctx context.Context, loc string) (Fetched, error)
+	Own        func(ctx context.Context, address string) ([]byte, error)
 }
 
 // errNoRemote is a file on a network location loaded with nothing to

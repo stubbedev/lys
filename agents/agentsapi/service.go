@@ -183,6 +183,15 @@ type ListMessages struct {
 	Limit  int       `json:"limit,omitempty"`
 }
 
+// FileRef is where a file is in a session: in which part of which message, and
+// which of them where that is a result.
+type FileRef struct {
+	Session SessionID `json:"session"`
+	Message MessageID `json:"message"`
+	Part    int       `json:"part"`
+	Nth     int       `json:"nth,omitempty"`
+}
+
 // Prompt is what the user says.
 type Prompt struct {
 	Session SessionID `json:"session"`
@@ -470,9 +479,12 @@ type Sessions interface {
 	// DeletedSessions are the user's that can be brought back, the latest
 	// deleted first.
 	DeletedSessions(ctx context.Context, req None) ([]DeletedSession, error)
-	// Snapshot is the session as it stands, for events to be applied to.
+	// Snapshot is the session as it stands, for events to be applied to. Files
+	// come without their data in it, in the events and in Messages.
 	Snapshot(ctx context.Context, id SessionID) (View, error)
 	Messages(ctx context.Context, req ListMessages) ([]Message, error)
+	// File is a file of a message with its data.
+	File(ctx context.Context, req FileRef) (File, error)
 	// Activity is what goes on in all sessions, for events to be applied to.
 	Activity(ctx context.Context, req None) (Activity, error)
 	// Models are the models the user may choose.

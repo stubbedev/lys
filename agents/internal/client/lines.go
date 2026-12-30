@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
 
@@ -42,7 +41,9 @@ const liveLines = 10
 
 // said is a piece of a message, and whether it is still written.
 type said struct {
-	part    agentsapi.Part
+	part agentsapi.Part
+	// at is where it is.
+	at      agentsapi.FileRef
 	kind    agentsapi.Kind
 	growing bool
 	// after is that it follows another piece of its message.
@@ -54,7 +55,9 @@ type called struct {
 	call agentsapi.Call
 	// result is nil until there is one, and live what it wrote until then.
 	result *agentsapi.Result
-	live   agentsapi.LiveOutput
+	// at is where the result is.
+	at   agentsapi.FileRef
+	live agentsapi.LiveOutput
 	// runs is that it is still to have a result, and waits that the user is
 	// asked about it.
 	runs, waits bool
@@ -148,11 +151,11 @@ func actionsUnder(m agentsapi.Message, from, when string, rests bool) transcript
 // items are what shows of a session, in order, with the groups of calls open
 // that opens tells and the time of a message as when writes it.
 func (v *seen) items(opens func(name string) bool, when func(time.Time) string) []transcript.Item {
-	results := map[agentsapi.CallID]*agentsapi.Result{}
+	results, places := map[agentsapi.CallID]*agentsapi.Result{}, map[agentsapi.CallID]agentsapi.FileRef{}
 	for _, m := range v.Messages {
-		for _, p := range m.Parts {
+		for i, p := range m.Parts {
 			if r, ok := p.(agentsapi.Result); ok {
-				results[r.Call] = &r
+				results[r.Call], places[r.Call] = &r, agentsapi.FileRef{Session: v.Session.ID, Message: m.ID, Part: i}
 			}
 		}
 	}
@@ -186,20 +189,21 @@ func (v *seen) items(opens func(name string) bool, when func(time.Time) string) 
 			name := fmt.Sprintf("%d.%d", m.ID, i)
 			growing := m.Kind == agentsapi.KindAnswer && m.Finish == nil && v.Turn != nil && !v.away && i == len(m.Parts)-1
 			if c, ok := p.(agentsapi.Call); ok {
-				one := called{call: c, result: results[c.ID], live: v.Output[c.ID], waits: waits[c.ID], after: afterCall}
+				one := called{call: c, result: results[c.ID], at: places[c.ID], live: v.Output[c.ID], waits: waits[c.ID], after: afterCall}
 				one.runs = one.result == nil && v.Turn != nil && !c.Incomplete
 				one.lost = one.runs && v.away
 				add(name, one, one.section)
 				continue
 			}
-			if side := picturesFrom(m.Parts[i:]); len(side) > 0 {
-				if i == 0 || len(picturesFrom(m.Parts[i-1:])) == 0 {
+			at := agentsapi.FileRef{Session: v.Session.ID, Message: m.ID, Part: i}
+			if side := picturesFrom(m.Parts, at); len(side) > 0 {
+				if i == 0 || !isPicturePart(m.Parts[i-1]) {
 					one := pictures{files: side, prompt: m.Kind == agentsapi.KindPrompt, after: i > 0}
 					add(name, one, one.section)
 				}
 				continue
 			}
-			one := said{part: p, kind: m.Kind, growing: growing, after: i > 0}
+			one := said{part: p, at: at, kind: m.Kind, growing: growing, after: i > 0}
 			if one.shows() {
 				add(name, one, one.section)
 			}
@@ -297,7 +301,7 @@ func (s said) section() uidoc.SectionSpec {
 			uidoc.Note{Text: t.Get("agents-peer-said", i18n.Str("session", p.By.Title))},
 		}, transcript.Typed(p.Text)...)}
 	case agentsapi.File:
-		return s.styled(fileBlocks([]agentsapi.File{p})...)
+		return s.styled(fileBlocks([]saidFile{{File: p, at: s.at}})...)
 	case agentsapi.Text:
 		if s.kind == agentsapi.KindAnswer {
 			return s.styled(preview.ProseBlocks(p.Text)...)
@@ -322,10 +326,26 @@ func (s said) styled(blocks ...uidoc.Block) uidoc.SectionSpec {
 // galleryAcross is how many pictures stand side by side at most.
 const galleryAcross = 3
 
+// saidFile is a file in a message, and where it is.
+type saidFile struct {
+	agentsapi.File
+	at agentsapi.FileRef
+}
+
+// filesOfResult are the files of a result, which is at a place itself.
+func filesOfResult(r agentsapi.Result, at agentsapi.FileRef) []saidFile {
+	out := make([]saidFile, len(r.Files))
+	for i, f := range r.Files {
+		at.Nth = i
+		out[i] = saidFile{File: f, at: at}
+	}
+	return out
+}
+
 func isPicture(f agentsapi.File) bool { return mediatype.IsImage(f.MIME) }
 
 // fileBlocks are the files, pictures next to each other side by side.
-func fileBlocks(files []agentsapi.File) []uidoc.Block {
+func fileBlocks(files []saidFile) []uidoc.Block {
 	t := locale.T()
 	var out []uidoc.Block
 	var side []uidoc.Picture
@@ -336,8 +356,8 @@ func fileBlocks(files []agentsapi.File) []uidoc.Block {
 		side = nil
 	}
 	for _, f := range files {
-		if isPicture(f) {
-			side = append(side, uidoc.Picture{Destination: urischeme.DataURL(f.MIME, f.Data), Text: uidoc.Inline{{Text: cmp.Or(f.Name, t.Get("agents-picture"))}}})
+		if isPicture(f.File) {
+			side = append(side, uidoc.Picture{Destination: addressOf(f.at), Text: uidoc.Inline{{Text: cmp.Or(f.Name, t.Get("agents-picture"))}}})
 			continue
 		}
 		flush()
@@ -350,7 +370,7 @@ func fileBlocks(files []agentsapi.File) []uidoc.Block {
 // pictures are those next to each other in a message, which show by
 // themselves.
 type pictures struct {
-	files  []agentsapi.File
+	files  []saidFile
 	prompt bool
 	// after is that they follow another piece of their message.
 	after bool
@@ -364,17 +384,25 @@ func (p pictures) section() uidoc.SectionSpec {
 	return spec
 }
 
-// picturesFrom are the pictures that parts begin with.
-func picturesFrom(parts agentsapi.Parts) []agentsapi.File {
-	var out []agentsapi.File
-	for _, p := range parts {
+// picturesFrom are the pictures next to each other in parts, those of the
+// message at, from the one that at is on.
+func picturesFrom(parts agentsapi.Parts, at agentsapi.FileRef) []saidFile {
+	var out []saidFile
+	for i, p := range parts[at.Part:] {
 		f, ok := p.(agentsapi.File)
 		if !ok || !isPicture(f) {
 			break
 		}
-		out = append(out, f)
+		here := at
+		here.Part += i
+		out = append(out, saidFile{File: f, at: here})
 	}
 	return out
+}
+
+func isPicturePart(p agentsapi.Part) bool {
+	f, ok := p.(agentsapi.File)
+	return ok && isPicture(f)
 }
 
 func thoughtLine(text string) uidoc.Line {
@@ -411,7 +439,7 @@ func (c called) section() uidoc.SectionSpec {
 		if c.result.Status == agentsapi.StatusFailed {
 			spec.Kind = kindCallFailed
 		}
-		spec.Blocks = append(spec.Blocks, resultBlocks(*c.result)...)
+		spec.Blocks = append(spec.Blocks, resultBlocks(*c.result, c.at)...)
 	case c.live.Text != "":
 		spec.Folded = false
 		spec.Blocks = append(spec.Blocks, uidoc.Code{Text: lastLines(c.live.Text, liveLines)})
@@ -455,7 +483,7 @@ func (c called) end() string {
 	return ""
 }
 
-func resultBlocks(r agentsapi.Result) []uidoc.Block {
+func resultBlocks(r agentsapi.Result, at agentsapi.FileRef) []uidoc.Block {
 	t := locale.T()
 	var out []uidoc.Block
 	pieces, err := diff.ReadUnified(r.Detail.Diff)
@@ -468,7 +496,7 @@ func resultBlocks(r agentsapi.Result) []uidoc.Block {
 	if r.Text != "" && (len(out) == 0 || r.Status.Failed()) {
 		out = append(out, uidoc.Code{Text: strings.TrimRight(r.Text, "\n")})
 	}
-	out = append(out, fileBlocks(r.Files)...)
+	out = append(out, fileBlocks(filesOfResult(r, at))...)
 	for _, h := range r.Detail.Hooks {
 		out = append(out, uidoc.Note{Text: t.Get("agents-hook-"+string(h.Outcome), i18n.Str("hook", h.Name), i18n.Str("text", h.Text))})
 	}

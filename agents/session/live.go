@@ -239,9 +239,17 @@ func (l *live) project() library.Project {
 
 func (l *live) scratch() string { return l.s.scratchOf(l.id) }
 
-// emit tells the followers what happened. The caller holds l.mu and has
-// stored what is to outlast the service.
+// emit tells the followers what happened, without the data of files. The
+// caller holds l.mu and has stored what is to outlast the service.
 func (l *live) emit(what agentsapi.What) {
+	switch w := what.(type) {
+	case agentsapi.MessageAdded:
+		w.Message.Parts = w.Message.Parts.Light()
+		what = w
+	case agentsapi.PartSet:
+		w.Part = agentsapi.Light(w.Part)
+		what = w
+	}
 	e := l.topic.publish(l.id, l.s.now(), what)
 	if err := l.view.Apply(e); err != nil {
 		l.s.deps.Logf("agents: session %s: %v", l.id, err)

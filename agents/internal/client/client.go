@@ -45,6 +45,7 @@ type Service interface {
 	agentsapi.Watching
 	agentsapi.Watched
 	Messages(ctx context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error)
+	File(ctx context.Context, req agentsapi.FileRef) (agentsapi.File, error)
 	OpenWorkspace(ctx context.Context, req agentsapi.OpenWorkspace) (agentsapi.Workspace, error)
 	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
 	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
@@ -145,6 +146,7 @@ func New(cfg Config) *Client {
 		panic(fmt.Sprintf("agents: a client at scale %v", cfg.Scale))
 	}
 	c := &Client{cfg: cfg, keymap: keySections, closeCard: func() {}}
+	c.cfg.Pictures.Own = c.picture
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.remembered = remember.Recalled(cfg.Memory, cfg.Host.After, cfg.Log)
 	c.history = undone.History[reversal]{Toast: cfg.Host.Toast, Undo: c.undo}

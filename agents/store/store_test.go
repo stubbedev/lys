@@ -384,6 +384,43 @@ func TestMessagesComeInPages(t *testing.T) {
 	}
 }
 
+func TestAPageLeavesOutWhatItsFilesHold(t *testing.T) {
+	s, ctx := fresh(t), t.Context()
+	session(t, s, "one")
+	session(t, s, "two")
+	file := func(name string) agentsapi.File {
+		return agentsapi.File{Name: name, MIME: mediatype.PNG, Data: []byte(name)}
+	}
+	light := func(name string) agentsapi.File {
+		return agentsapi.File{Name: name, MIME: mediatype.PNG, Size: len(name)}
+	}
+	whole := agentsapi.Parts{file("a.png"), agentsapi.Text{Text: "look"}, agentsapi.Result{Call: "c", Status: agentsapi.StatusOK, Files: []agentsapi.File{file("b.png"), file("cc.png")}}}
+	m := add(t, s, "one", message(agentsapi.KindResults, whole...))
+	page, _, err := s.Messages(ctx, agentsapi.ListMessages{Session: "one"})
+	want := agentsapi.Parts{light("a.png"), whole[1], agentsapi.Result{Call: "c", Status: agentsapi.StatusOK, Files: []agentsapi.File{light("b.png"), light("cc.png")}}}
+	if err != nil || len(page) != 1 || !reflect.DeepEqual(page[0].Parts, want) {
+		t.Errorf("a page of %+v, %v", page, err)
+	}
+	if history := must(s.History(ctx, "one"))(t); !reflect.DeepEqual(history[0].Parts, whole) {
+		t.Errorf("the model is sent %+v", history[0].Parts)
+	}
+	for at, want := range map[agentsapi.FileRef]string{
+		{Session: "one", Message: m.ID}:                  "a.png",
+		{Session: "one", Message: m.ID, Part: 2, Nth: 1}: "cc.png",
+		{Session: "one", Message: m.ID, Nth: 1}:          "",
+		{Session: "one", Message: m.ID, Nth: -1}:         "",
+		{Session: "one", Message: m.ID, Part: 1}:         "",
+		{Session: "one", Message: m.ID, Part: 3}:         "",
+		{Session: "one", Message: m.ID + 1}:              "",
+		{Session: "two", Message: m.ID}:                  "",
+	} {
+		got, err := s.File(ctx, at)
+		if want == "" && !errors.Is(err, agentsapi.ErrNotFound) || want != "" && (err != nil || !reflect.DeepEqual(got, file(want))) {
+			t.Errorf("at %+v is %+v, %v", at, got, err)
+		}
+	}
+}
+
 func TestTheHistoryBeginsWithTheLatestSummary(t *testing.T) {
 	s := fresh(t)
 	one := session(t, s, "one")
@@ -626,6 +663,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"messages from":         {messagesFromSQL, []any{"s1", 9}, []string{"SEARCH messages USING INDEX messages_by_session (session=? AND dropped=? AND id>?)"}},
 		"summary":               {summarySQL, []any{"s1"}, []string{"SEARCH messages USING INDEX messages_summaries (session=? AND dropped=?)"}},
 		"parts":                 {partsSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=?)"}},
+		"part":                  {partSQL, []any{1, "s1", 0}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=? AND idx=?)"}},
 		"deltas":                {deltasSQL, []any{list}, []string{"SCAN j VIRTUAL TABLE INDEX", "SEARCH d USING PRIMARY KEY (message=?)"}},
 		"open":                  {openSQL, nil, []string{"SCAN messages USING COVERING INDEX messages_open"}},
 	} {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -28,6 +29,7 @@ const (
 	messagesFromSQL   = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped IS NULL AND id >= ? AND keeps IS NULL ORDER BY id`
 	summarySQL        = `SELECT ` + messageColumns + ` FROM messages WHERE session = ? AND dropped IS NULL AND keeps IS NOT NULL ORDER BY id DESC LIMIT 1`
 	partsSQL          = `SELECT p.message, p.part FROM json_each(?) j CROSS JOIN parts p ON p.message = j.value ORDER BY j.key, p.idx`
+	partSQL           = `SELECT p.part FROM messages m JOIN parts p ON p.message = m.id WHERE m.id = ? AND m.session = ? AND m.dropped IS NULL AND p.idx = ?`
 	deltasSQL         = `SELECT d.message, d.idx, d.start, d.text FROM json_each(?) j CROSS JOIN deltas d ON d.message = j.value ORDER BY j.key, d.idx, d.start`
 	openSQL           = `SELECT id, session FROM messages WHERE open = 1 ORDER BY id`
 )
@@ -206,6 +208,11 @@ type delta struct {
 
 // messages reads messages with their parts.
 func (s *Store) messages(ctx context.Context, what, query string, args ...any) ([]Message, error) {
+	return s.messagesAs(ctx, func(p agentsapi.Part) agentsapi.Part { return p }, what, query, args...)
+}
+
+// messagesAs reads messages with what as makes of each of their parts.
+func (s *Store) messagesAs(ctx context.Context, as func(agentsapi.Part) agentsapi.Part, what, query string, args ...any) ([]Message, error) {
 	out, err := collect(ctx, s.db.Read, what, scanMessage, query, args...)
 	if err != nil || len(out) == 0 {
 		return out, err
@@ -225,9 +232,12 @@ func (s *Store) messages(ctx context.Context, what, query string, args ...any) (
 		if err := r.Scan(&p.message, &data); err != nil {
 			return p, err
 		}
-		var err error
-		p.part, err = agentsapi.UnmarshalPart(data)
-		return p, err
+		part, err := agentsapi.UnmarshalPart(data)
+		if err != nil {
+			return p, err
+		}
+		p.part = as(part)
+		return p, nil
 	}, partsSQL, wanted)
 	if err != nil {
 		return nil, err
@@ -258,14 +268,15 @@ const (
 )
 
 // Messages are the messages of a session before one, or the last ones, in
-// order. More reports that there are others before them.
+// order, without the data of their files. More reports that there are others
+// before them.
 func (s *Store) Messages(ctx context.Context, req agentsapi.ListMessages) (page []Message, more bool, err error) {
 	limit := limited(req.Limit, PageMessages, maxMessages)
 	before := req.Before
 	if before <= 0 {
 		before = agentsapi.MessageID(last)
 	}
-	page, err = s.messages(ctx, fmt.Sprintf("read messages of the session %s", req.Session), latestMessagesSQL, req.Session, before, limit+1)
+	page, err = s.messagesAs(ctx, agentsapi.Light, fmt.Sprintf("read messages of the session %s", req.Session), latestMessagesSQL, req.Session, before, limit+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -274,6 +285,36 @@ func (s *Store) Messages(ctx context.Context, req agentsapi.ListMessages) (page 
 	}
 	slices.Reverse(page)
 	return page, more, nil
+}
+
+// File is a file of a message.
+func (s *Store) File(ctx context.Context, at agentsapi.FileRef) (agentsapi.File, error) {
+	fail := func(err error) (agentsapi.File, error) {
+		return agentsapi.File{}, fmt.Errorf("read file %d of part %d of message %d: %w", at.Nth, at.Part, at.Message, err)
+	}
+	none := agentsapi.Errorf(agentsapi.CodeNotFound, "the session %s has none there", at.Session)
+	var data []byte
+	switch err := s.db.Read.QueryRowContext(ctx, partSQL, at.Message, at.Session, at.Part).Scan(&data); {
+	case errors.Is(err, sql.ErrNoRows):
+		return fail(none)
+	case err != nil:
+		return fail(err)
+	}
+	part, err := agentsapi.UnmarshalPart(data)
+	if err != nil {
+		return fail(err)
+	}
+	var files []agentsapi.File
+	switch p := part.(type) {
+	case agentsapi.File:
+		files = []agentsapi.File{p}
+	case agentsapi.Result:
+		files = p.Files
+	}
+	if at.Nth < 0 || at.Nth >= len(files) {
+		return fail(none)
+	}
+	return files[at.Nth], nil
 }
 
 // History is what the model of a session is sent: the latest summary, if

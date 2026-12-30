@@ -71,11 +71,7 @@ func (p *ProsePictures) Resolve(ctx context.Context, blocks []uidoc.Block) {
 func (p *ProsePictures) load(ctx context.Context, destination string) (prosePicture, bool) {
 	path := ProsePath(p.home, destination)
 	if path == "" {
-		data, ok := DataPicture(destination)
-		if !ok {
-			return prosePicture{}, false
-		}
-		return p.show(PictureOfData(ctx, p.src, data, p.fit))
+		return p.show(PictureOfAddress(ctx, p.src, destination, p.fit))
 	}
 	return p.show(PictureOfFile(ctx, p.src, path, p.fit))
 }
@@ -116,6 +112,22 @@ func PictureOfFile(ctx context.Context, src Sources, path string, fit image.Poin
 		return FittedPicture{}, fmt.Errorf("%w: %s is %s", ErrNoPicture, path, info.Type)
 	}
 	return fittedPicture(ctx, src, Request{Path: path, Fit: fit})
+}
+
+// PictureOfAddress is the picture that a message holds, or its program, by an
+// address that names no file, within fit pixels.
+func PictureOfAddress(ctx context.Context, src Sources, address string, fit image.Point) (FittedPicture, error) {
+	data, ok := DataPicture(address)
+	if !ok {
+		if src.Own == nil {
+			return FittedPicture{}, ErrNoPicture
+		}
+		var err error
+		if data, err = src.Own(ctx, address); err != nil {
+			return FittedPicture{}, err
+		}
+	}
+	return PictureOfData(ctx, src, data, fit)
 }
 
 // PictureOfData is the picture a file holding data shows, within fit

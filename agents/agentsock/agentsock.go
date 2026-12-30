@@ -25,11 +25,11 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 3
+const Protocol = 4
 
 const (
-	// maxLine bounds a line either way: a prompt with its attachments, or a
-	// page of messages with their pictures.
+	// maxLine bounds a line either way: a prompt with its attachments, or all
+	// that wait.
 	maxLine = agentsapi.MaxWaiting + 16<<20
 	// stallTimeout is how long a peer may take none of what it is sent.
 	stallTimeout = 10 * time.Second
@@ -136,6 +136,7 @@ var (
 	deleteSession     = call[agentsapi.SessionID, agentsapi.None]{"delete-session", agentsapi.Service.DeleteSession}
 	snapshot          = call[agentsapi.SessionID, agentsapi.View]{"snapshot", agentsapi.Service.Snapshot}
 	messages          = call[agentsapi.ListMessages, []agentsapi.Message]{"messages", agentsapi.Service.Messages}
+	file              = call[agentsapi.FileRef, agentsapi.File]{"file", agentsapi.Service.File}
 	activity          = call[agentsapi.None, agentsapi.Activity]{"activity", agentsapi.Service.Activity}
 	models            = call[agentsapi.None, []agentsapi.Model]{"models", agentsapi.Service.Models}
 	branches          = call[agentsapi.WorkspaceID, agentsapi.Branches]{"branches", agentsapi.Service.Branches}
@@ -162,7 +163,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
-		snapshot, messages, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
+		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy,
 	}
 	byName := make(map[string]server, len(all))

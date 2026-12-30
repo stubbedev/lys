@@ -53,6 +53,7 @@ type served struct {
 	views      map[agentsapi.SessionID]*agentsapi.View
 	// earlier are the messages before those of a view.
 	earlier  map[agentsapi.SessionID][]agentsapi.Message
+	files    map[agentsapi.FileRef]agentsapi.File
 	topics   map[agentsapi.Topic]*events
 	activity agentsapi.Activity
 	begun    int
@@ -90,7 +91,7 @@ type served struct {
 const firstOrder = 1000
 
 func newServed() *served {
-	return &served{earlier: map[agentsapi.SessionID][]agentsapi.Message{}, views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
+	return &served{files: map[agentsapi.FileRef]agentsapi.File{}, earlier: map[agentsapi.SessionID][]agentsapi.Message{}, views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
 }
 
 const life = "l"
@@ -117,6 +118,15 @@ func (s *served) happens(id agentsapi.SessionID, whats ...agentsapi.What) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, what := range whats {
+		if added, ok := what.(agentsapi.MessageAdded); ok {
+			for i, p := range added.Message.Parts {
+				if f, ok := p.(agentsapi.File); ok {
+					s.files[agentsapi.FileRef{Session: id, Message: added.Message.ID, Part: i}] = f
+				}
+			}
+			added.Message.Parts = added.Message.Parts.Light()
+			what = added
+		}
 		if s.views[id] == nil {
 			s.views[id] = &agentsapi.View{Cursor: agentsapi.Cursor{Life: life}}
 		}
@@ -182,6 +192,16 @@ func (s *served) Snapshot(_ context.Context, id agentsapi.SessionID) (agentsapi.
 	view := v.Clone()
 	view.Earlier = len(s.earlier[id]) > 0
 	return view, s.refused
+}
+
+func (s *served) File(_ context.Context, at agentsapi.FileRef) (agentsapi.File, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[at]
+	if !ok {
+		return f, cmp.Or[error](s.refused, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no file %+v", at))
+	}
+	return f, s.refused
 }
 
 func (s *served) Messages(_ context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error) {

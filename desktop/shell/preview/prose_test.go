@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"context"
 	"encoding/base64"
 	"image"
 	"path/filepath"
@@ -36,7 +37,14 @@ func TestAMessagesPicturesAreItsOwnAndTheUsersFiles(t *testing.T) {
 	path := writeFile(t, filepath.Join(home, "cat.png"), data)
 	writeFile(t, filepath.Join(home, "notes.txt"), []byte("text"))
 	inline := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
-	pics := NewProsePictures(h.src, home, image.Pt(80, 80))
+	src := h.src
+	src.Own = func(_ context.Context, address string) ([]byte, error) {
+		if address != "own:cat" {
+			return nil, ErrNoPicture
+		}
+		return data, nil
+	}
+	pics := NewProsePictures(src, home, image.Pt(80, 80))
 	for _, c := range []struct {
 		destination string
 		shows       bool
@@ -44,6 +52,8 @@ func TestAMessagesPicturesAreItsOwnAndTheUsersFiles(t *testing.T) {
 		{path, true},
 		{"~/cat.png", true},
 		{inline, true},
+		{"own:cat", true},
+		{"own:dog", false},
 		{"cat.png", false},
 		{"~/gone.png", false},
 		{"~/notes.txt", false},

@@ -1,7 +1,6 @@
 package model
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"io"
 
@@ -89,10 +88,6 @@ func chatTools(tools []Tool) []chatTool {
 	return out
 }
 
-func dataURL(f agentsapi.File) string {
-	return urischeme.Data + f.MIME + ";base64," + base64.StdEncoding.EncodeToString(f.Data)
-}
-
 // chatContent is a message's content: none, its text, or parts for one with
 // pictures.
 func chatContent(text string, pictures []agentsapi.File) any {
@@ -107,7 +102,7 @@ func chatContent(text string, pictures []agentsapi.File) any {
 		parts = append(parts, chatPart{Type: "text", Text: text})
 	}
 	for _, f := range pictures {
-		parts = append(parts, chatPart{Type: "image_url", Image: &chatPicture{URL: dataURL(f)}})
+		parts = append(parts, chatPart{Type: "image_url", Image: &chatPicture{URL: urischeme.DataURL(f.MIME, f.Data)}})
 	}
 	return parts
 }

@@ -514,6 +514,46 @@ func TestWhatWaitsIsNoMoreThanCanBeTakenBackAtOnce(t *testing.T) {
 	}
 }
 
+func TestASessionOpensHoweverMuchIsAttached(t *testing.T) {
+	const above, inEach = 96 << 20, 2
+	with(t, modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("ok") }), nil, func(t *testing.T, h *harness) {
+		picture := agentsapi.File{Name: "a.png", MIME: mediatype.PNG, Data: bytes.Repeat([]byte{7}, agentsapi.MaxFile)}
+		files := slices.Repeat([]agentsapi.File{picture}, inEach)
+		h.start()
+		for said := 0; said <= above; said += inEach * agentsapi.MaxFile {
+			m := store.Message{Kind: agentsapi.KindPrompt, Created: time.Now()}
+			for _, f := range files {
+				m.Parts = append(m.Parts, f)
+			}
+			if _, err := h.deps.Store.AddMessage(t.Context(), h.id, m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		opened := h.open(t, h.dir, models{large: h.model, small: h.model})
+		v, err := opened.Snapshot(t.Context(), h.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened.Prompt(t.Context(), agentsapi.Prompt{Session: h.id, Files: files}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		later, err := opened.Snapshot(t.Context(), h.id)
+		if err != nil || len(later.Messages) != len(v.Messages)+2 {
+			t.Fatalf("%d messages after %d, %v", len(later.Messages), len(v.Messages), err)
+		}
+		if sent, err := json.Marshal(later); err != nil || len(sent) > 1<<20 {
+			t.Errorf("the session is sent in %d bytes, %v", len(sent), err)
+		}
+		for _, m := range []agentsapi.Message{v.Messages[0], later.Messages[len(v.Messages)]} {
+			got, err := opened.File(t.Context(), agentsapi.FileRef{Session: h.id, Message: m.ID, Part: 1})
+			if err != nil || !reflect.DeepEqual(got, picture) {
+				t.Errorf("the file of message %d has %d bytes, %v", m.ID, len(got.Data), err)
+			}
+		}
+	})
+}
+
 // TestPromptsOutlastTheService ends the service, and kills it, while one
 // prompt is answered and others wait.
 func TestPromptsOutlastTheService(t *testing.T) {
