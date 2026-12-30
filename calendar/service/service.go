@@ -213,11 +213,10 @@ func (s *Service) log(err error) {
 // Close stops the syncing. The store stays open.
 func (s *Service) Close() error {
 	s.end()
-	err := s.clock.Close()
 	s.keeper.Close()
 	s.followed.Stop()
 	s.work.Wait()
-	return err
+	return s.clock.Close()
 }
 
 // haveLocal makes the calendar that is always there, where none takes events or

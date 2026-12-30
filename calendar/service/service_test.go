@@ -65,6 +65,7 @@ type world struct {
 	slept     time.Duration
 	zone      *time.Location
 	arms      int
+	closed    bool
 	entries   int
 	reminders []string
 	settled   []int64
@@ -87,6 +88,7 @@ func (w *world) Now() time.Time {
 func (w *world) Arm(at time.Time, fn func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.needsClock("Arm")
 	w.arms++
 	if w.timer != nil {
 		w.timer.Stop()
@@ -108,13 +110,27 @@ func (w *world) ring() {
 func (w *world) Disarm() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.needsClock("Disarm")
 	w.alarm = nil
 	if w.timer != nil {
 		w.timer.Stop()
 	}
 }
 
-func (*world) Close() error { return nil }
+// Close closes the clock, which nothing may ask for anything after.
+func (w *world) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.closed = true
+	return nil
+}
+
+// needsClock fails the test where the clock is closed. mu is held.
+func (w *world) needsClock(what string) {
+	if w.closed {
+		w.t.Errorf("%s was asked of a closed clock", what)
+	}
+}
 
 // suspend has the machine sleep for d.
 func (w *world) suspend(d time.Duration) {
@@ -224,7 +240,7 @@ func (w *world) open(path string) {
 	w.stands = map[service.Use]string{}
 	w.cfg = service.Config{
 		Store: db, Rules: rules{}, Signals: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
-		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke = invoke; return w, nil },
+		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke, w.closed = invoke, false; return w, nil },
 		Zone:        func() (*time.Location, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.zone, nil },
 		After:       time.After,
 		NeedsSignIn: func(err error) bool { return errors.Is(err, errSignIn) },
