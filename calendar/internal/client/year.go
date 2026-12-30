@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -127,7 +128,7 @@ func (y *year) refresh() {
 		m.ClearMarks()
 	}
 	for _, e := range y.c.book.Events(first, last) {
-		from, to := daysOf(e.When)
+		from, to := wording.DaysOf(e.When)
 		if from.Before(first) {
 			from = first
 		}

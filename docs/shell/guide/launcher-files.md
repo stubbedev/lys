@@ -193,6 +193,8 @@ Type words of an event, a place or a person to find it in the coming week, or **
 
 The events are those of [Calendar](/calendar/), which the clock's dropdown shows too.
 
+Type `event lunch with Ana friday 12:30` for a new one. The row shows what it understood and the calendar it goes to. `Enter` opens it in Calendar to look over and add, and **Add to Calendar** (`Ctrl+K`) adds it at once, with [**Undo**](#todos). **New Event** asks for the words by themselves.
+
 On an event:
 
 | Action | Does |

@@ -53,9 +53,12 @@ type Said struct {
 	From, To int
 }
 
-// Event is the entry as an event. One of a time that nobody said the end of
-// lasts for lasting, and one of no day is of today.
-func (e Entry) Event(now time.Time, lasting time.Duration) calendarapi.Event {
+// UsualLength is how long an event lasts that nobody said the end of.
+const UsualLength = time.Hour
+
+// Event is the entry as an event, UsualLength long where nobody said its end, and
+// of today where nobody said its day.
+func (e Entry) Event(now time.Time) calendarapi.Event {
 	out := calendarapi.Event{Summary: e.Summary, Location: e.Location, Start: e.Start, End: e.End, Rule: e.Rule, Categories: e.Categories}
 	if out.Start.IsZero() {
 		out.Start = calendarapi.DayOf(now)
@@ -66,7 +69,7 @@ func (e Entry) Event(now time.Time, lasting time.Duration) calendarapi.Event {
 	if out.Start.Kind == calendarapi.Day {
 		out.End = calendarapi.DayOf(out.Start.In(now.Location()).AddDate(0, 0, 1))
 	} else {
-		out.End = calendarapi.At(out.Start.In(now.Location()).Add(lasting))
+		out.End = calendarapi.At(out.Start.In(now.Location()).Add(UsualLength))
 	}
 	return out
 }

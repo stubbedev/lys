@@ -124,16 +124,22 @@ func midnight(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
-func (a *Agenda) openTodos(life context.Context) (Todos, error) {
+// openTodos reads the open todos, their lists, and the calendar that new events
+// go to.
+func (a *Agenda) openTodos(life context.Context) (Todos, *calendarapi.Calendar, error) {
 	ctx, cancel := context.WithTimeout(life, askTimeout)
 	defer cancel()
 	open, err := a.calendars.OpenTodos(ctx, "")
 	if err != nil {
-		return Todos{}, err
+		return Todos{}, nil, err
 	}
 	calendars, err := a.calendars.Calendars(ctx)
 	if err != nil {
-		return Todos{}, err
+		return Todos{}, nil, err
 	}
-	return Todos{Open: open, Lists: slices.DeleteFunc(calendars, func(c calendarapi.Calendar) bool { return !c.Holds.Todos })}, nil
+	var forEvents *calendarapi.Calendar
+	if c, ok := calendarapi.ForNewEvents(calendars); ok {
+		forEvents = &c
+	}
+	return Todos{Open: open, Lists: slices.DeleteFunc(calendars, func(c calendarapi.Calendar) bool { return !c.Holds.Todos })}, forEvents, nil
 }

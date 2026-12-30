@@ -13,6 +13,7 @@ import (
 type calendarWindow interface {
 	OpenEvent(ctx context.Context, k calendarapi.Key, token string) error
 	OpenTodo(ctx context.Context, k calendarapi.Key, token string) error
+	NewEvent(ctx context.Context, d calendarapi.Draft, token string) error
 }
 
 // eventOpener does what events offer in the bar, and says what failed in a

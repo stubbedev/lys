@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -252,7 +253,7 @@ func (g *guests) reckon() {
 		return
 	}
 	zone := e.c.cfg.Zone
-	first, last := daysOf(e.when.when)
+	first, last := wording.DaysOf(e.when.when)
 	of := busyOf{people: strings.Join(people, peopleApart), from: midnight(first, zone), to: midnight(last.AddDays(1), zone)}
 	if of.to.Sub(of.from) > calendarapi.MaxRange {
 		of.to = of.from.Add(calendarapi.MaxRange)
@@ -390,7 +391,7 @@ func (g *guests) offer(times []span) {
 	}
 	for _, s := range times {
 		when := widget.EventTimes{Start: s.from, End: s.to}
-		b := widget.NewButton(widget.NewLabel(c.cfg.Face(styling.Body), c.sayWhen(when), 0), 0, 0)
+		b := widget.NewButton(widget.NewLabel(c.cfg.Face(styling.Body), c.words.When(when), 0), 0, 0)
 		b.AddClass(css.Ghost, css.Small, "calendar-people-find")
 		b.OnClick = func() {
 			g.e.chosen = true

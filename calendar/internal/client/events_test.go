@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/reminding"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -208,7 +209,7 @@ func TestATimeSetByHandStaysWhateverTheWordsSay(t *testing.T) {
 	hs.run(func() {
 		e.when.starts.SetText("11:15")
 		e.title.SetText("Coffee tomorrow 15:00")
-		first, _ := daysOf(e.when.when)
+		first, _ := wording.DaysOf(e.when.when)
 		if first != october(22) || e.when.starts.Text() != "11:15" || e.when.ends.Text() != "12:15" {
 			t.Errorf("it is on %v from %q to %q", first, e.when.starts.Text(), e.when.ends.Text())
 		}

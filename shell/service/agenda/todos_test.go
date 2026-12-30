@@ -115,6 +115,9 @@ func TestTheTodosAreReadAsTheyAreAskedForAndAgainAfterAChange(t *testing.T) {
 		if got := r.Todos(); got.Color("work") != 0xff3584e4 || got.Color("events") != 0 || len(got.Lists) != 1 {
 			t.Errorf("the lists are %+v", got.Lists)
 		}
+		if got := r.ForEvents(); got == nil || got.ID != "events" {
+			t.Errorf("new events go to %+v", got)
+		}
 		r.s.todos = nil
 		r.s.set(nil)
 		if got := read(); got != nil || r.s.askedTodos != 2 {

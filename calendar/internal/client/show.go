@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
@@ -56,7 +57,7 @@ func (c *Client) Begin(d calendarapi.Draft) {
 		if !d.Start.IsZero() {
 			end := d.End
 			if end.IsZero() && d.Start.Kind != calendarapi.Day {
-				end = calendarapi.At(d.Start.In(c.cfg.Zone).Add(usualLength))
+				end = calendarapi.At(d.Start.In(c.cfg.Zone).Add(quickadd.UsualLength))
 			}
 			s.when = c.book.when(d.Start, end)
 			c.goTo(c.dayOf(d.Start))

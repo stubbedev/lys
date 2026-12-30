@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -33,7 +34,7 @@ type page struct {
 // Events implements widget.EventModel.
 func (p page) Events(first, last widget.Date) []widget.Event {
 	return slices.DeleteFunc(slices.Clone(p.events), func(e widget.Event) bool {
-		from, to := daysOf(e.When)
+		from, to := wording.DaysOf(e.When)
 		return last.Before(from) || to.Before(first)
 	})
 }

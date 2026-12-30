@@ -111,6 +111,8 @@ type Agenda struct {
 	months map[monthKey]*Month
 	wanted []monthKey
 	todos  Todos
+	// forEvents takes new events, nil where there is none that can.
+	forEvents *calendarapi.Calendar
 	// todosStale are todos to be read again as they are asked for, which
 	// todosWanted are.
 	todosStale, todosWanted bool
@@ -166,11 +168,26 @@ func (a *Agenda) Month(year int, month time.Month) *Month {
 func (a *Agenda) Todos() Todos {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.wantTodos()
+	return a.todos
+}
+
+// ForEvents is the calendar that new events go to, as it was last read, nil for
+// none.
+func (a *Agenda) ForEvents() *calendarapi.Calendar {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.wantTodos()
+	return a.forEvents
+}
+
+// wantTodos has the todos and the calendars be read again if they are stale;
+// a.mu is held.
+func (a *Agenda) wantTodos() {
 	if a.todosStale && !a.todosWanted {
 		a.todosWanted = true
 		a.wakeUp()
 	}
-	return a.todos
 }
 
 func (a *Agenda) wakeUp() {
@@ -330,7 +347,7 @@ func (a *Agenda) read(life context.Context) {
 		a.mu.Unlock()
 	}
 	if todos {
-		read, err := a.openTodos(life)
+		read, forEvents, err := a.openTodos(life)
 		if life.Err() != nil {
 			return
 		}
@@ -338,7 +355,7 @@ func (a *Agenda) read(life context.Context) {
 			a.failed(err)
 		} else {
 			a.mu.Lock()
-			a.todos = read
+			a.todos, a.forEvents = read, forEvents
 			a.mu.Unlock()
 		}
 	}

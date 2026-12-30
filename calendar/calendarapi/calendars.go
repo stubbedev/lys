@@ -82,6 +82,36 @@ type Calendar struct {
 	Waiting int32
 }
 
+// ForNewEvents is the one of calendars that a new event goes to, false where
+// none can take it.
+func ForNewEvents(calendars []Calendar) (Calendar, bool) {
+	return usual(calendars, func(c Calendar) (is, can bool) { return c.ForEvents, c.Holds.Events })
+}
+
+// ForNewTodos is the one of calendars that a new todo goes to, false where none
+// can take it.
+func ForNewTodos(calendars []Calendar) (Calendar, bool) {
+	return usual(calendars, func(c Calendar) (is, can bool) { return c.ForTodos, c.Holds.Todos })
+}
+
+// usual is the calendar that is the usual one, or else the first that can be.
+func usual(calendars []Calendar, check func(Calendar) (is, can bool)) (Calendar, bool) {
+	first := -1
+	for i, c := range calendars {
+		is, can := check(c)
+		if is {
+			return c, true
+		}
+		if first < 0 && can && !c.ReadOnly {
+			first = i
+		}
+	}
+	if first < 0 {
+		return Calendar{}, false
+	}
+	return calendars[first], true
+}
+
 // NewCalendar is a calendar to add. Place is the folder of a Folder and the
 // address of a Subscription; Account the account of an Online one.
 type NewCalendar struct {

@@ -40,6 +40,15 @@ func (w calendarWindows) ShowEvent(ctx context.Context, k calendarapi.Key) error
 	return w.show(ctx, k, w.window.OpenEvent)
 }
 
+// BeginEvent implements search.EventWindows.
+func (w calendarWindows) BeginEvent(ctx context.Context, words string) error {
+	token, err := w.token(ctx)
+	if err != nil {
+		return err
+	}
+	return w.window.NewEvent(ctx, calendarapi.Draft{Words: words}, token)
+}
+
 func (w calendarWindows) show(ctx context.Context, k calendarapi.Key, open func(context.Context, calendarapi.Key, string) error) error {
 	token, err := w.token(ctx)
 	if err != nil {

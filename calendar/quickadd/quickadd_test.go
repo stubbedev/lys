@@ -292,7 +292,7 @@ func TestAnEventHasAnEnd(t *testing.T) {
 	z := zone(t)
 	now := time.Date(2026, 6, 2, 10, 0, 0, 0, z)
 	for text, want := range map[string]string{"x": "0602 0603", "x tomorrow": "0603 0604", "x 11:00": "0602T11 0602T12", "x 11:00-13:00": "0602T11 0602T13"} {
-		e := For("en").Read(text, now).Event(now, time.Hour)
+		e := For("en").Read(text, now).Event(now)
 		layout := "0102T15"
 		if e.Start.Kind == calendarapi.Day {
 			layout = "0102"

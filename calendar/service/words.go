@@ -10,9 +10,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 )
 
-// usualLength is how long an event lasts that nobody said the end of.
-const usualLength = time.Hour
-
 // understand is what words, in the language of a locale, say.
 func (s *Service) understand(words, locale string) (quickadd.Entry, time.Time, error) {
 	now := s.clock.Now().In(s.reader().Zone)
@@ -33,7 +30,7 @@ func (s *Service) QuickEvent(ctx context.Context, to calendarapi.CalendarID, wor
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	event := e.Event(now, usualLength)
+	event := e.Event(now)
 	event.Alarms = reminding.For(settings.EventReminder, event.Start)
 	return s.AddEvent(ctx, to, event, false)
 }

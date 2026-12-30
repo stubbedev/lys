@@ -2492,10 +2492,17 @@
     ],
     "external": [
       "cmp",
+      "fmt",
       "slices",
       "strconv",
       "strings",
       "time"
+    ],
+    "testImports": [
+      "desktop/i18n/shelllocale"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "ci/affected": {

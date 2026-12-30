@@ -744,7 +744,8 @@ func (c *Client) endOf(list calendarapi.CalendarID) calendarapi.Place {
 
 // usualList is the one new todos go to.
 func (c *Client) usualList() (calendarapi.CalendarID, bool) {
-	return c.usual(func(k calendarapi.Calendar) (is, can bool) { return k.ForTodos, k.Holds.Todos })
+	k, ok := calendarapi.ForNewTodos(c.calendars)
+	return k.ID, ok
 }
 
 func (v *todos) late(t calendarapi.Task) bool {

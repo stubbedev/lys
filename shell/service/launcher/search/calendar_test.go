@@ -21,6 +21,7 @@ type fakeCalendar struct {
 	events []fakeEvent
 	asked  [][2]time.Time
 	shown  []calendarapi.Key
+	begun  []string
 	err    error
 }
 
@@ -57,6 +58,11 @@ func (*fakeCalendar) Calendars(context.Context) ([]calendarapi.Calendar, error) 
 
 func (f *fakeCalendar) ShowEvent(_ context.Context, k calendarapi.Key) error {
 	f.shown = append(f.shown, k)
+	return f.err
+}
+
+func (f *fakeCalendar) BeginEvent(_ context.Context, words string) error {
+	f.begun = append(f.begun, words)
 	return f.err
 }
 
@@ -291,7 +297,7 @@ func TestTheCalendarSourceFollowsTheConfigAndItsService(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchCalendar}
 	with := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Calendar: &CalendarDeps{Events: &fakeCalendar{}}}, t.TempDir())
-	if len(with.Providers) != 1 {
+	if len(with.Providers) != 2 {
 		t.Errorf("providers %d with calendars", len(with.Providers))
 	}
 	without := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now}, t.TempDir())

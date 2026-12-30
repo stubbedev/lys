@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -166,11 +167,11 @@ func (e *editor) titled(text string) {
 	}
 	defer func() { e.c.draw(e.draft) }()
 	now := e.c.cfg.Now().In(e.c.cfg.Zone)
-	begun, _ := daysOf(e.slot)
+	begun, _ := wording.DaysOf(e.slot)
 	read := e.c.cfg.Reader.ReadOn(text, now, midnight(begun, e.c.cfg.Zone))
 	when := e.slot
 	if !read.Start.IsZero() {
-		said := read.Event(now, usualLength)
+		said := read.Event(now)
 		when = e.c.book.when(said.Start, said.End)
 	}
 	if !e.chosen && !reflect.DeepEqual(when, e.when.when) {
@@ -186,7 +187,7 @@ func (e *editor) titled(text string) {
 	e.place.SetText(read.Location)
 	e.filling = false
 	e.fill()
-	parts := []string{title(read.Summary), e.c.sayWhen(e.when.when)}
+	parts := []string{title(read.Summary), e.c.words.When(e.when.when)}
 	if read.Location != "" {
 		parts = append(parts, read.Location)
 	}

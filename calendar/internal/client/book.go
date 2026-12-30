@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -96,7 +97,7 @@ func (b *book) Events(first, last widget.Date) []widget.Event {
 		return out
 	}
 	for _, e := range b.others {
-		if from, to := daysOf(e.When); !last.Before(from) && !to.Before(first) {
+		if from, to := wording.DaysOf(e.When); !last.Before(from) && !to.Before(first) {
 			out = append(out, e)
 		}
 	}
@@ -284,42 +285,11 @@ func (b *book) color(css string) render.Color {
 
 // when is a span of moments as the views have it, the end not part of it.
 func (b *book) when(start, end calendarapi.Moment) widget.EventWhen {
-	zone := b.c.cfg.Zone
-	from, to := start.In(zone), end.In(zone)
-	if start.Kind == calendarapi.Day {
-		first := widget.DateOf(from)
-		last := first
-		if !end.IsZero() {
-			last = widget.DateOf(to).AddDays(-1)
-		}
-		if last.Before(first) {
-			last = first
-		}
-		return widget.EventDays{First: first, Last: last}
-	}
-	if end.IsZero() || to.Before(from) {
-		to = from
-	}
-	return widget.EventTimes{Start: from, End: to}
-}
-
-func daysOf(when widget.EventWhen) (first, last widget.Date) {
-	switch w := when.(type) {
-	case widget.EventDays:
-		return w.First, w.Last
-	case widget.EventTimes:
-		first, last = widget.DateOf(w.Start), widget.DateOf(w.End)
-		if first.Before(last) && midnight(last, w.End.Location()).Equal(w.End) {
-			last = last.AddDays(-1)
-		}
-		return first, last
-	default:
-		panic(fmt.Sprintf("calendar: an event at a %T", when))
-	}
+	return wording.WhenOf(start, end, b.c.cfg.Zone)
 }
 
 func newItem(e entry, shown widget.Event) *item {
-	first, last := daysOf(shown.When)
+	first, last := wording.DaysOf(shown.When)
 	return &item{entry: e, event: shown, first: first, last: last}
 }
 

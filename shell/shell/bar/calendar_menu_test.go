@@ -35,6 +35,7 @@ type calendarCommandsView struct {
 // fakeCalendarWindow records what Calendar was asked to show.
 type fakeCalendarWindow struct {
 	asked chan calendarapi.Key
+	begun []calendarapi.Draft
 	err   error
 }
 
@@ -45,6 +46,11 @@ func (w *fakeCalendarWindow) OpenEvent(_ context.Context, k calendarapi.Key, _ s
 
 func (w *fakeCalendarWindow) OpenTodo(_ context.Context, k calendarapi.Key, _ string) error {
 	w.asked <- k
+	return w.err
+}
+
+func (w *fakeCalendarWindow) NewEvent(_ context.Context, d calendarapi.Draft, _ string) error {
+	w.begun = append(w.begun, d)
 	return w.err
 }
 

@@ -315,7 +315,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Trash = extras.trash
 		if ctx.Calendar != nil && ctx.Calendar.Available() {
 			windows := calendarWindows{window: ctx.CalendarWindow, token: extras.token}
-			d.Calendar, d.Reminders = &search.CalendarDeps{Events: extras.calendars, Windows: windows}, extras.calendars
+			writing := search.EventWriting{Store: extras.calendars, Words: calendarWords(ctx), To: ctx.Calendar.ForEvents, Locale: wordsLocale()}
+			d.Calendar, d.Reminders = &search.CalendarDeps{Events: extras.calendars, Windows: windows, Writing: writing}, extras.calendars
 			d.Todos = launcherTodos(ctx, extras.calendars, windows)
 		}
 		d.Agents = launcherAgents(ctx, extras.home, extras.token)

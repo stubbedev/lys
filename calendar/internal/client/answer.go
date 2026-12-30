@@ -150,7 +150,7 @@ func (c *Client) showInvitation(inv calendarapi.Invitation, message []byte) {
 	name := widget.NewLabel(cfg.Face(styling.Subtitle), title(e.Summary), 0)
 	name.SetWrap(true)
 	name.AddClass("calendar-invitation-title")
-	at := widget.NewLabel(cfg.Face(styling.Body), c.sayWhen(when), 0)
+	at := widget.NewLabel(cfg.Face(styling.Body), c.words.When(when), 0)
 	at.AddClass(css.DimLabel, "calendar-invitation-title")
 	a := newAsking(c, inv.Event.Organizer, func(r reply) {
 		c.sheetBody.leave()

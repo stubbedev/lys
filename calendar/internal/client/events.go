@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -110,7 +112,7 @@ func (c *Client) composeAs(s seed, open func(d draft)) {
 	d.Event.Summary, d.Event.URL, d.Event.Description, d.Event.Guests = s.title, s.link, s.note, s.guests
 	if s.when == nil {
 		start := c.nextHour(c.day)
-		s.when = widget.EventTimes{Start: start, End: start.Add(usualLength)}
+		s.when = widget.EventTimes{Start: start, End: start.Add(quickadd.UsualLength)}
 	}
 	d.Event.Start, d.Event.End = moments(s.when, d.Event.Start, d.Event.End)
 	d.Event.Alarms = c.newEventAlarms(d.Event.Start)
@@ -124,22 +126,8 @@ func (c *Client) composeHere() { c.composeAs(seed{}, c.openNew) }
 
 // usualCalendar is the one new events go to.
 func (c *Client) usualCalendar() (calendarapi.CalendarID, bool) {
-	return c.usual(func(k calendarapi.Calendar) (is, can bool) { return k.ForEvents, k.Holds.Events })
-}
-
-// usual is the calendar that is the usual one, or else the first that can be.
-func (c *Client) usual(check func(calendarapi.Calendar) (is, can bool)) (calendarapi.CalendarID, bool) {
-	var first calendarapi.CalendarID
-	for _, k := range c.calendars {
-		is, can := check(k)
-		if is {
-			return k.ID, true
-		}
-		if first == "" && can && !k.ReadOnly {
-			first = k.ID
-		}
-	}
-	return first, first != ""
+	k, ok := calendarapi.ForNewEvents(c.calendars)
+	return k.ID, ok
 }
 
 // fields are the form of an event or a todo.
@@ -408,7 +396,7 @@ func (c *Client) reschedule(id widget.EventID, when widget.EventWhen) {
 	}
 	shown := *i
 	shown.event.When = when
-	shown.first, shown.last = daysOf(when)
+	shown.first, shown.last = wording.DaysOf(when)
 	c.book.replace(&shown)
 	c.details(i.key(), "calendar-change-failed", func(d calendarapi.Details) {
 		to := newDraft(d)

@@ -46,7 +46,7 @@ The order counts: `Ctrl+1` … `Ctrl+9` and `/` go by it.
 | `mail` | Three letters, `Unread Mail`, `Compose Mail`, or an address | [Mail](/shell/guide/launcher-files#mail) |
 | `todos` | `todo …`, or words of a todo | [Your todos](/shell/guide/launcher-files#todos) |
 | `agents` | `agent …`, or words of a session or its project | [Sessions of your agents](/shell/guide/launcher-files#agents) |
-| `calendar` | Words of an event, or `Agenda` | [The coming week](/shell/guide/launcher-files#calendar) |
+| `calendar` | `event …`, words of an event, or `Agenda` | [The coming week](/shell/guide/launcher-files#calendar) |
 
 ## The clipboard and the web
 

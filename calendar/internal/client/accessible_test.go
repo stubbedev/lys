@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
@@ -112,7 +113,7 @@ func aBusyMonth(t *testing.T, n int) *fakeCalendar {
 	f := aWeek(t)
 	for i := range n {
 		start := time.Date(2026, time.October, 1+i%31, 6+i/31%14, 0, 0, 0, zone)
-		f.event(teamCalendar, "Meeting", calendarapi.At(start), calendarapi.At(start.Add(usualLength)))
+		f.event(teamCalendar, "Meeting", calendarapi.At(start), calendarapi.At(start.Add(quickadd.UsualLength)))
 	}
 	return f
 }

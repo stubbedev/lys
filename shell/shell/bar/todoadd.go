@@ -28,8 +28,11 @@ type todoAdd struct {
 
 // todoReader reads the words of a todo in the desktop's language.
 func todoReader() quickadd.Reader {
-	return quickadd.For(shelllocale.Desktop().Languages()[0].String())
+	return quickadd.For(wordsLocale())
 }
+
+// wordsLocale is the language that new events and todos are written in.
+func wordsLocale() string { return shelllocale.Desktop().Languages()[0].String() }
 
 type todoAddConfig struct {
 	ctx   ModuleContext

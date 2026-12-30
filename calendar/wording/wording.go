@@ -51,7 +51,7 @@ func (w Words) Moment(at calendarapi.Moment) string {
 		}
 	}
 	if at.Kind != calendarapi.Day {
-		text += ", " + widget.EventCatalog{TwelveHour: w.TwelveHour}.FormatTime(t.Hour(), t.Minute())
+		text += ", " + w.clock(t)
 	}
 	return text
 }

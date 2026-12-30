@@ -26,15 +26,18 @@ type CalendarEvents interface {
 	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 }
 
-// EventWindows shows an event in Calendar.
+// EventWindows shows an event in Calendar, and begins one that words say.
 type EventWindows interface {
 	ShowEvent(ctx context.Context, k calendarapi.Key) error
+	BeginEvent(ctx context.Context, words string) error
 }
 
-// CalendarDeps is the events that are found, and the window they are shown in.
+// CalendarDeps is the events that are found, the window they are shown in, and
+// how new ones are written.
 type CalendarDeps struct {
 	Events  CalendarEvents
 	Windows EventWindows
+	Writing EventWriting
 }
 
 const (
@@ -88,7 +91,7 @@ func (ev calendarEvent) hasCall() bool { return ev.Call.URL != "" }
 // comingEvents is the Agenda row's data: the events it lists.
 type comingEvents struct{ events []Entry }
 
-// Load implements Loader: the Agenda row, then each event of the coming
+// Load implements Loader: the Agenda and New Event rows, then each event of the coming
 // days that has not ended, shown in the zone now is in.
 func (c *CalendarSource) Load(ctx context.Context, publish func([]Entry)) {
 	now := c.now()
@@ -103,7 +106,7 @@ func (c *CalendarSource) Load(ctx context.Context, publish func([]Entry)) {
 	for i, ev := range coming {
 		events[i] = eventEntry(ev, now)
 	}
-	publish(append([]Entry{agendaEntry(events)}, events...))
+	publish(append([]Entry{agendaEntry(events), newEventEntry()}, events...))
 }
 
 // coming is the events of the coming days that have not ended, by day.
@@ -259,13 +262,16 @@ func (*CalendarSource) Suggests(e *Entry) bool {
 	return ok && ev.suggested
 }
 
-// Actions implements Provider: Show Agenda on the Agenda row; on an
+// Actions implements Provider: Show Agenda on the Agenda row; New Event asks for
+// its words; on an
 // event Show in Calendar, Join and Copy Link when it has a call, and Email
 // Attendees.
 func (c *CalendarSource) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case comingEvents:
 		return []Action{c.showAgenda(d)}
+	case eventCommand:
+		return []Action{{Title: e.Title, Icon: symbolic.Plus, Run: func(context.Context) Outcome { return Push{Level: c.writing()} }}}
 	case calendarEvent:
 		return c.eventActions(d)
 	}

@@ -9,6 +9,8 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/quickadd"
+	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/app"
@@ -17,8 +19,6 @@ import (
 )
 
 const (
-	// usualLength is how long an event lasts that nobody said the end of.
-	usualLength = time.Hour
 	noon        = 12
 	dayHours    = 24
 	hourMinutes = 60
@@ -160,7 +160,7 @@ func newWhenField(c *Client, x extent, changed func()) *whenField {
 }
 
 func (f *whenField) chooseDay(at *widget.Button, pick func(widget.Date)) {
-	first, last := daysOf(f.when)
+	first, last := wording.DaysOf(f.when)
 	day := first
 	if at == f.until {
 		day = last
@@ -205,7 +205,7 @@ func (c *Client) clockEntry(message string, take func(at widget.TimeOfDay, said 
 
 // startOn moves it whole to begin on d.
 func (f *whenField) startOn(d widget.Date) {
-	first, _ := daysOf(f.when)
+	first, _ := wording.DaysOf(f.when)
 	days := int(d.Time().Sub(first.Time()) / (dayHours * time.Hour))
 	switch w := f.when.(type) {
 	case widget.EventDays:
@@ -217,7 +217,7 @@ func (f *whenField) startOn(d widget.Date) {
 
 // endOn has it end on d, or moves it whole where that is before it begins.
 func (f *whenField) endOn(d widget.Date) {
-	first, _ := daysOf(f.when)
+	first, _ := wording.DaysOf(f.when)
 	if d.Before(first) {
 		f.startOn(d)
 		return
@@ -265,7 +265,7 @@ func (f *whenField) setAllDay(on bool) {
 	if f.showing {
 		return
 	}
-	first, last := daysOf(f.when)
+	first, last := wording.DaysOf(f.when)
 	if on {
 		if w, ok := f.when.(widget.EventTimes); ok {
 			f.timed = w
@@ -284,7 +284,7 @@ func (f *whenField) show(when widget.EventWhen) {
 	f.showing = true
 	defer func() { f.showing = false }()
 	f.when = when
-	first, last := daysOf(when)
+	first, last := wording.DaysOf(when)
 	times, timed := when.(widget.EventTimes)
 	f.fromDay.SetText(f.c.words.Date(first))
 	f.toDay.SetText(f.c.words.Date(last))
@@ -300,7 +300,7 @@ func (f *whenField) show(when widget.EventWhen) {
 		f.ends.SetText(f.c.names.clockTime(times.End))
 	} else if f.timed.Start.IsZero() {
 		start := f.c.nextHour(first)
-		f.timed = widget.EventTimes{Start: start, End: start.Add(usualLength)}
+		f.timed = widget.EventTimes{Start: start, End: start.Add(quickadd.UsualLength)}
 	}
 }
 
@@ -316,24 +316,6 @@ func (f *whenField) setEnabled(on bool) {
 func (c *Client) nextHour(d widget.Date) time.Time {
 	now := c.cfg.Now().In(c.cfg.Zone)
 	return timeOn(d, widget.TimeOfDay{Hour: min(now.Hour()+1, dayHours-1)}, c.cfg.Zone)
-}
-
-// sayWhen is when in one line.
-func (c *Client) sayWhen(when widget.EventWhen) string {
-	first, last := daysOf(when)
-	from, to := c.words.Date(first), c.words.Date(last)
-	if w, ok := when.(widget.EventTimes); ok {
-		from += ", " + c.names.clockTime(w.Start)
-		end := c.names.clockTime(w.End)
-		if first == last {
-			return from + " – " + end
-		}
-		return from + " – " + to + ", " + end
-	}
-	if first == last {
-		return from
-	}
-	return from + " – " + to
 }
 
 // card is the content of a popover, around w.

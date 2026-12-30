@@ -326,7 +326,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchMail, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
 	}
 	if has(config.SearchCalendar) && d.Calendar != nil {
-		r.add(config.SearchCalendar, NewCalendar(*d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
+		r.add(config.SearchCalendar, NewEventAnswer(*d.Calendar, d.Env.Undo, d.Now), NewCalendar(*d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchContacts) && d.Contacts != nil {
 		r.add(config.SearchContacts, NewContacts(*d.Contacts, d.Mail, d.Env))

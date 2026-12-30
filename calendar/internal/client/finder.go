@@ -124,13 +124,13 @@ func (f *finder) show(got found) {
 	}
 	book := f.c.book
 	for _, o := range got.events {
-		f.list.Append(f.row(title(o.Summary), f.c.sayWhen(book.when(o.Start, o.End)), f.c.dot(book.color(o.Color))))
+		f.list.Append(f.row(title(o.Summary), f.c.words.When(book.when(o.Start, o.End)), f.c.dot(book.color(o.Color))))
 	}
 	for _, t := range got.todos {
 		list, _ := f.c.calendar(t.List)
 		at := list.Look.Name
 		if i, ok := book.task(t); ok {
-			at = f.c.sayWhen(i.event.When)
+			at = f.c.words.When(i.event.When)
 		}
 		check := widget.NewCheckButton(t.Done != 0)
 		check.SetColor(book.color(list.Look.Color))
