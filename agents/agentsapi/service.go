@@ -166,10 +166,11 @@ type FindSession struct {
 type ChangeSession struct {
 	Session SessionID `json:"session"`
 	// Title names the session, and keeps the name.
-	Title     *string    `json:"title,omitempty"`
-	Model     *ModelRef  `json:"model,omitempty"`
-	Small     *ModelRef  `json:"small,omitempty"`
-	Effort    *Effort    `json:"effort,omitempty"`
+	Title  *string   `json:"title,omitempty"`
+	Model  *ModelRef `json:"model,omitempty"`
+	Small  *ModelRef `json:"small,omitempty"`
+	Effort *Effort   `json:"effort,omitempty"`
+	// Approvals that are empty are the config's default, as of a NewSession.
 	Approvals *Approvals `json:"approvals,omitempty"`
 	// Place is refused once something was said in the session.
 	Place *Place `json:"place,omitempty"`

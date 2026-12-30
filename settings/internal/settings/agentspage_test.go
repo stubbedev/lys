@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -114,6 +115,35 @@ func TestTheAgentsPageMatchesItsGolden(t *testing.T) {
 	checkPageGoldenAs(t, "agents-new", agentsPageID, func(k *kit) {
 		k.agents = func() (agentsControl, error) { return &fakeAgents{}, nil }
 	}, func(*window) {})
+}
+
+func TestThatAgentsNeverAskIsAskedBack(t *testing.T) {
+	k := testKit(t, "")
+	pickers := &fakePickers{}
+	k.pickers = pickers
+	c := mustPartAt[*choiceControl](fieldControl(k, k.store, pageRow(t, agentsPageID, "agents.approvals")).widget())
+	choose := func(to config.AgentApprovals) {
+		pickChoice(c.pick, slices.IndexFunc(c.shown, func(s choiceShown) bool { return s.value == string(to) }))
+	}
+	holds := func(when string, want config.AgentApprovals, asked int) {
+		t.Helper()
+		shown, _ := c.current()
+		got := k.store.svc.Config().Agents.Approvals
+		if got != want || shown.value != string(want) || c.shown[c.pick.Selected()].value != string(want) || len(pickers.dialogs) != asked {
+			t.Errorf("%s: it is %q and shows %+v, asked back %d times", when, got, shown, len(pickers.dialogs))
+		}
+	}
+	choose(config.AgentApprovalsEdits)
+	holds("edits", config.AgentApprovalsEdits, 0)
+	choose(config.AgentApprovalsNever)
+	holds("before the answer", config.AgentApprovalsEdits, 1)
+	pickers.respond(app.ResponseCancel)
+	holds("not sure", config.AgentApprovalsEdits, 1)
+	choose(config.AgentApprovalsNever)
+	pickers.respond(responseConfirm)
+	holds("sure", config.AgentApprovalsNever, 2)
+	choose(config.AgentApprovalsRules)
+	holds("careful again", config.AgentApprovalsRules, 2)
 }
 
 func agentProjectsOf(t *testing.T, ctl *fakeAgents) *agentProjects {

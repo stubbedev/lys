@@ -307,6 +307,29 @@ func TestToNeverAskIsAskedBackOnce(t *testing.T) {
 	holds(agentsapi.ApproveAll)
 }
 
+// That sessions never ask is asked back where it is set, not by each of them.
+func TestANewSessionAsksAsTheConfigSays(t *testing.T) {
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Approvals = agentsapi.ApproveAll
+		s.Change("s2", func(one *agentsapi.Session) { one.Title, one.Context = "", 0 })
+	})
+	in := hs.c.current().ID
+	hs.Do(func() { hs.c.begin(in) })
+	hs.until("the unused session", func() bool {
+		h := hs.composer().choice
+		return h.session.ID == "s2" && h.session.Approvals == agentsapi.ApproveAll && h.approvals.HasClass("agents-unasked")
+	})
+	begun := 0
+	hs.Do(func() {
+		hs.service.Mu.Lock()
+		defer hs.service.Mu.Unlock()
+		begun = hs.service.Begun
+	})
+	if begun != 0 {
+		t.Errorf("%d sessions were begun", begun)
+	}
+}
+
 func TestTheFieldSaysWhatItIsFor(t *testing.T) {
 	hs := writing(t, func(s *servicetest.Service) {
 		s.Happens("s1", servicetest.Prompted(1, agentsapi.Text{Text: "Fix it"}))

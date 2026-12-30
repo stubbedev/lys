@@ -172,9 +172,9 @@ type Approvals string
 // written, and ApproveAll asks nothing. Both are still refused what the user's
 // rules deny.
 const (
-	ApproveByRules           = Approvals(config.AgentApprovalsRules)
-	ApproveEdits             = Approvals(config.AgentApprovalsEdits)
-	ApproveAll     Approvals = "all"
+	ApproveByRules = Approvals(config.AgentApprovalsRules)
+	ApproveEdits   = Approvals(config.AgentApprovalsEdits)
+	ApproveAll     = Approvals(config.AgentApprovalsNever)
 )
 
 var approvalsByCare = []Approvals{ApproveByRules, ApproveEdits, ApproveAll}
@@ -379,6 +379,9 @@ type Peer struct {
 	// Nth is how many messages sessions had told each other with it since the
 	// user last said something to the first of them.
 	Nth int `json:"nth"`
+	// Approvals is when that session asked as it said it: what comes of it is
+	// done with no less care.
+	Approvals Approvals `json:"approvals,omitempty"`
 }
 
 // Queued is a prompt that waits for the turn before it.

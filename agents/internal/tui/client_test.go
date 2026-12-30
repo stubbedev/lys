@@ -53,13 +53,21 @@ type harness struct {
 // run has the client show what fill has the service hold, in the project lys.
 func run(t *testing.T, fill func(*servicetest.Service), cols, rows int, test func(h *harness)) {
 	t.Helper()
+	runAs(t, func(*Config) {}, fill, cols, rows, test)
+}
+
+// runAs is run of a client whose config set changes.
+func runAs(t *testing.T, set func(*Config), fill func(*servicetest.Service), cols, rows int, test func(h *harness)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		h := &harness{t: t, service: servicetest.New(), came: make(chan tea.Msg)}
 		fill(h.service)
-		h.c = New(ctx, Config{
+		cfg := Config{
 			Service: h.service, Dir: lys, Home: home, Environ: func() []string { return nil }, Zone: time.UTC, Now: func() time.Time { return now },
-		})
+		}
+		set(&cfg)
+		h.c = New(ctx, cfg)
 		h.do(h.c.Init())
 		h.send(tea.WindowSizeMsg{Width: cols, Height: rows})
 		if s, ok := h.c.projects.Session(talked); ok && !desk.Blank(s) && h.service.Views[talked].Messages != nil {
@@ -185,6 +193,7 @@ var (
 	more    = stroke('p', tea.ModCtrl)
 	quit    = stroke('c', tea.ModCtrl)
 	undo    = stroke('z', tea.ModCtrl)
+	another = stroke('n', tea.ModCtrl)
 )
 
 // projects are two of them, with sessions to go on with.
@@ -333,6 +342,44 @@ func TestASessionWithoutAPromptIsUsedAgain(t *testing.T) {
 			t.Errorf("%s is open, and %d were begun", h.c.session, h.service.Begun)
 		}
 	})
+}
+
+func TestASessionBeginsWithItsApprovals(t *testing.T) {
+	for name, tc := range map[string]struct {
+		blank  bool
+		wanted agentsapi.Approvals
+		config agentsapi.Approvals
+		first  agentsapi.Approvals
+	}{
+		"as the config says":           {config: agentsapi.ApproveAll, first: agentsapi.ApproveAll},
+		"one that is used again":       {blank: true, config: agentsapi.ApproveAll, first: agentsapi.ApproveAll},
+		"never asking":                 {wanted: agentsapi.ApproveAll, config: agentsapi.ApproveEdits, first: agentsapi.ApproveAll},
+		"never asking, one used again": {blank: true, wanted: agentsapi.ApproveAll, config: agentsapi.ApproveEdits, first: agentsapi.ApproveAll},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runAs(t, func(cfg *Config) { cfg.Approvals = tc.wanted }, func(s *servicetest.Service) {
+				projects(s)
+				s.Approvals = tc.config
+				if tc.blank {
+					s.Has(lys, "blank", "", 0)
+					s.Change("blank", func(one *agentsapi.Session) { one.Context = 0 })
+				}
+			}, 100, 44, func(h *harness) {
+				if got := h.c.seen.Session; got.Approvals != tc.first || (got.ID == "blank") != tc.blank {
+					t.Errorf("it begins with %+v", got)
+				}
+				h.shows("Never Ask")
+				h.happens(servicetest.Prompted(1, agentsapi.Text{Text: "Fix it"}))
+				h.service.Change(h.c.session, func(one *agentsapi.Session) { one.Title = "Fixed" })
+				h.settle()
+				was := h.c.session
+				h.press(another)
+				if got := h.c.seen.Session; got.ID == was || got.Approvals != tc.config {
+					t.Errorf("then comes %+v", got)
+				}
+			})
+		})
+	}
 }
 
 func TestTheConversation(t *testing.T) {

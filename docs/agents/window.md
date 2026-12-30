@@ -42,7 +42,8 @@ If you do none of these, the copy stays. [More about copies](/agents/how-it-work
 - **`@`** finds a file of the project by its name.
 - **`/`** at the beginning runs a [command or a skill](/agents/how-it-works#skills-and-commands).
 - **Model:** choose it below the text, and its effort. More effort takes longer and costs more.
-- **When it asks:** choose it below the text too, for this session alone.
+- **When it asks:** choose it below the text too, for this session alone. A new one begins
+  with what the **Agents** page of Settings says.
 
   | Choice | What the session does |
   | --- | --- |

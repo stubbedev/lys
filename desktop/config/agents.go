@@ -37,16 +37,22 @@ const (
 	AgentApprovalsRules AgentApprovals = "rules"
 	// Before commands alone, never before it changes files in the project.
 	AgentApprovalsEdits AgentApprovals = "edits"
+	// Never: it runs any command and changes any file that you can. What
+	// `mcp.deny` names stays denied, hooks can still refuse, and a project is
+	// still trusted by you alone.
+	AgentApprovalsNever AgentApprovals = "never"
 )
 
-func (AgentApprovals) variants() []string { return names(AgentApprovalsRules, AgentApprovalsEdits) }
+func (AgentApprovals) variants() []string {
+	return names(AgentApprovalsRules, AgentApprovalsEdits, AgentApprovalsNever)
+}
 
 // AgentSearchConfig is part of the agents section's configuration.
 //
 // Who searches the web for the agents.
 type AgentSearchConfig struct {
-	// Provider that searches. You are asked before what an agent looks for is
-	// sent to it. Its API key is kept in the Secret Service.
+	// Provider that searches. Unless a session never asks, you are asked before
+	// what an agent looks for is sent to it. Its API key is kept in the Secret Service.
 	Provider AgentSearchProvider `cfg:"provider"`
 	// Address of your own SearXNG, for `searxng`. It has to answer with JSON:
 	// `search.formats` in its settings.

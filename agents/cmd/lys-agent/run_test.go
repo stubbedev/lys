@@ -49,7 +49,7 @@ func (l *lines) logf(format string, args ...any) {
 	l.all = append(l.all, fmt.Sprintf(format, args...))
 }
 
-func boot(t *testing.T, large *modeltest.Model) *machine {
+func boot(t *testing.T, large *modeltest.Model, settings ...string) *machine {
 	t.Helper()
 	home := t.TempDir()
 	small := modeltest.Func(func(int, model.Request) modeltest.Answer { return modeltest.Say("A title") })
@@ -61,7 +61,7 @@ func boot(t *testing.T, large *modeltest.Model) *machine {
 	}
 	m := &machine{T: t, work: filepath.Join(home, "work"), large: large}
 	files := map[string]string{
-		filepath.Join(home, "config", identity.Name, "config.yaml"): "launcher:\n  search:\n    ai:\n      providers:\n        local:\n          type: ollama\n          base-url: " + provider.URL + "\n          models: [{id: large}, {id: small}]\n",
+		filepath.Join(home, "config", identity.Name, "config.yaml"): "launcher:\n  search:\n    ai:\n      providers:\n        local:\n          type: ollama\n          base-url: " + provider.URL + "\n          models: [{id: large}, {id: small}]\n" + strings.Join(settings, ""),
 		filepath.Join(m.work, "a.txt"):                              "one\ntwo\n",
 	}
 	for path, text := range files {
@@ -242,6 +242,24 @@ func TestRunDeniesWhatNobodyApproves(t *testing.T) {
 	}
 }
 
+func TestTheSettingSaysWhatAScriptMay(t *testing.T) {
+	const never = "agents:\n  approvals: never\n"
+	m := boot(t, script(), never)
+	if got := m.agent(t.Context(), "", "run", "change it"); got.code != exitOK || strings.Contains(got.stderr, "< denied: ") {
+		t.Error(got)
+	}
+	m.holds("b.txt", "yes\n")
+
+	m = boot(t, script(), never, "mcp:\n  deny:\n    tools: [\"agent_shell_*\"]\n")
+	if got := m.agent(t.Context(), "", "run", "-approve-all", "change it"); got.code != exitOK || !strings.Contains(got.stderr, "< denied: ") {
+		t.Error(got)
+	}
+	m.holds("a.txt", "one\n2\n")
+	if _, err := os.Stat(filepath.Join(m.work, "b.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("what is denied ran: %v", err)
+	}
+}
+
 func TestRunFails(t *testing.T) {
 	m := boot(t, modeltest.New(modeltest.Answer{Err: errors.New("bad request")}))
 	if got := m.agent(t.Context(), "", "run", "x"); got.code != exitFailed || !errors.Is(got.err, &agentsapi.Error{Code: agentsapi.CodeModel}) {
@@ -325,23 +343,30 @@ func TestWhatNeedsNoService(t *testing.T) {
 
 func TestWithoutArgumentsATerminalHasItsClient(t *testing.T) {
 	for name, tc := range map[string]struct {
-		terminal bool
-		failed   error
-		args     []string
-		shows    int
-		code     int
+		terminal  bool
+		failed    error
+		args      []string
+		approvals agentsapi.Approvals
+		shows     int
+		code      int
 	}{
 		"in a terminal": {terminal: true, shows: 1, code: exitOK},
 		"it fails":      {terminal: true, failed: errors.New("no screen"), shows: 1, code: exitFailed},
+		"never asking":  {terminal: true, args: []string{"-approve-all"}, approvals: agentsapi.ApproveAll, shows: 1, code: exitOK},
+		"spelled long":  {terminal: true, args: []string{"--approve-all"}, approvals: agentsapi.ApproveAll, shows: 1, code: exitOK},
 		"in a pipe":     {code: exitUsage},
+		"never, a pipe": {args: []string{"-approve-all"}, code: exitUsage},
 		"with a word":   {terminal: true, args: []string{"--version"}, code: exitOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			shown := 0
 			at := invocation{stdout: io.Discard, stderr: io.Discard, connect: func() (agentsapi.Service, error) { return nil, nil }}
 			if tc.terminal {
-				at.terminal = func(context.Context, agentsapi.Service) error {
+				at.terminal = func(_ context.Context, _ agentsapi.Service, approvals agentsapi.Approvals) error {
 					shown++
+					if approvals != tc.approvals {
+						t.Errorf("it begins with %q", approvals)
+					}
 					return tc.failed
 				}
 			}

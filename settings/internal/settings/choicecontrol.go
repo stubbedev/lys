@@ -205,6 +205,9 @@ type closedChoice struct {
 	// live marks options read from the system (devices), which change
 	// while the window is open: a dropdown whatever their number.
 	live bool
+	// warnings are the questions (confirmSpec) asked back before a value is
+	// taken, by the value.
+	warnings map[string]string
 }
 
 // enumChoice is the closed choice of an enum field: its variants under
@@ -242,6 +245,15 @@ func enumEditor(k *kit, s valuePlace, meta config.FieldMeta) control {
 	return newChoiceControl(k, slotOf[string](s), enumChoice(meta))
 }
 
+// warned is an enum field that asks the question back before it takes value.
+func warned(value, question string) rowOpt {
+	return withEditor(func(k *kit, s valuePlace, meta config.FieldMeta) control {
+		c := enumChoice(meta)
+		c.warnings = map[string]string{value: question}
+		return newChoiceControl(k, slotOf[string](s), c)
+	})
+}
+
 // choiceShown is one option a choiceControl shows: a value, the option
 // that unsets it, or the stored value no option holds, kept.
 type choiceShown struct {
@@ -257,6 +269,7 @@ type choiceShown struct {
 // value, and the unknown badge beside the pick marks it.
 type choiceControl struct {
 	onBox
+	k       *kit
 	pick    *choicePick
 	unknown *widget.Badge
 	slot    slot[string]
@@ -265,7 +278,7 @@ type choiceControl struct {
 }
 
 func newChoiceControl(k *kit, s slot[string], c closedChoice) *choiceControl {
-	cc := &choiceControl{unknown: k.unknownBadge(), slot: s}
+	cc := &choiceControl{k: k, unknown: k.unknownBadge(), slot: s}
 	cc.root = rootBox{gapBox(widget.Row), owned{cc}}
 	cc.choice, cc.shown = c, cc.offered(c)
 	labels := cc.labels()
@@ -384,11 +397,25 @@ func (c *choiceControl) choose(i int) {
 		return
 	case s.unset:
 		c.slot.clear(c)
+	case c.choice.warnings[s.value] != "":
+		c.warn(s.value)
+		return
 	default:
 		c.slot.commit(c, s.value)
 	}
 	if kept {
 		c.refresh()
+	}
+}
+
+// warn writes value once the user says so. Until then the one held shows.
+func (c *choiceControl) warn(value string) {
+	c.refresh()
+	if err := c.k.confirm("ask back about "+value, c.choice.warnings[value], func() {
+		c.slot.commit(c, value)
+		c.refresh()
+	}); err != nil {
+		c.slot.unread(err)
 	}
 }
 

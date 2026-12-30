@@ -197,12 +197,12 @@ func (l *live) covers() (agentsapi.Extent, string) {
 }
 
 // approvals is when l asks. A session that another started is as careful as
-// that one, and by the word of a peer each asks by the rules.
+// that one, and by the word of a peer each is as careful as the peer.
 func (l *live) approvals() agentsapi.Approvals {
-	if l.heeding() != nil {
-		return agentsapi.ApproveByRules
-	}
 	careful := agentsapi.ApproveAll
+	if peer := l.heeding(); peer != nil {
+		careful = peer.Approvals
+	}
 	for ; l != nil; l = l.parent {
 		careful = careful.Careful(l.session().Approvals)
 	}

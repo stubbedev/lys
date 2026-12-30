@@ -56,6 +56,9 @@ type Config struct {
 	// the commands of a project get.
 	Dir, Home string
 	Environ   func() []string
+	// Approvals is when the session that the client begins with asks, "" for
+	// what the config says. Those begun later go by the config.
+	Approvals agentsapi.Approvals
 	Zone      *time.Location
 	Now       func() time.Time
 }
@@ -256,19 +259,28 @@ func (c *Client) openProject(root string) tea.Cmd {
 }
 
 // begin begins a session in a project. One that nothing was said in yet does
-// for it.
+// for it, and asks as a new one would.
 func (c *Client) begin(in agentsapi.WorkspaceID) tea.Cmd {
+	var blank agentsapi.SessionID
 	if p := c.projects.Of(in); p != nil {
 		if i := slices.IndexFunc(p.Sessions, func(s agentsapi.Session) bool { return desk.Blank(s) && c.projects.StateOf(s) == agentsapi.StateIdle }); i >= 0 {
-			return c.open(p.Sessions[i].ID)
+			blank = p.Sessions[i].ID
 		}
 	}
+	if blank != "" && blank == c.session {
+		return nil
+	}
+	approvals := c.cfg.Approvals
 	return call(c, func(ctx context.Context) (agentsapi.Session, error) {
-		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in})
+		if blank != "" {
+			return c.cfg.Service.ChangeSession(ctx, agentsapi.ChangeSession{Session: blank, Approvals: &approvals})
+		}
+		return c.cfg.Service.CreateSession(ctx, agentsapi.NewSession{Workspace: in, Approvals: approvals})
 	}, func(s agentsapi.Session, err error) tea.Cmd {
 		if err != nil {
 			return c.failed("agents-begin-failed", err)
 		}
+		c.cfg.Approvals = ""
 		c.projects.Put(s)
 		return c.open(s.ID)
 	})

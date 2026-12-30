@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -131,6 +132,26 @@ func TestASessionIsStoredWithItsSetup(t *testing.T) {
 	}
 	if _, err := s.Session(t.Context(), "gone"); !errors.Is(err, agentsapi.ErrNotFound) {
 		t.Errorf("no such session: %v", err)
+	}
+}
+
+func TestASessionThatNeverAskedStillNeverAsks(t *testing.T) {
+	const before = 8
+	path := filepath.Join(t.TempDir(), "agents.db")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: migrations[:before]})
+	check(t, err)
+	s := &Store{db: db}
+	never := session(t, s, "never", func(x *Session) { x.Approvals = "all" })
+	rules := session(t, s, "rules")
+	check(t, s.Close())
+	s = opened(t, path)
+	for _, want := range []agentsapi.Session{never, rules} {
+		if want.ID == never.ID {
+			want.Approvals = agentsapi.ApproveAll
+		}
+		if got := must(s.Session(t.Context(), want.ID))(t); !reflect.DeepEqual(got.Session, want) {
+			t.Errorf("read %+v", got)
+		}
 	}
 }
 

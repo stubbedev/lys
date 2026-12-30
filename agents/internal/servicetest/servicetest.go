@@ -40,6 +40,9 @@ type Service struct {
 	Refused error
 	Listed  []agentsapi.ListSessions
 
+	// Approvals are those of a session that asks for none.
+	Approvals agentsapi.Approvals
+
 	Offers  []agentsapi.Model
 	Known   []agentsapi.Command
 	Allowed []agentsapi.Allowance
@@ -71,7 +74,7 @@ const FirstOrder = 1000
 
 // New is a service without projects.
 func New() *Service {
-	return &Service{Files: map[agentsapi.FileRef]agentsapi.File{}, Earlier: map[agentsapi.SessionID][]agentsapi.Message{}, Views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
+	return &Service{Approvals: agentsapi.ApproveByRules, Files: map[agentsapi.FileRef]agentsapi.File{}, Earlier: map[agentsapi.SessionID][]agentsapi.Message{}, Views: map[agentsapi.SessionID]*agentsapi.View{}, topics: map[agentsapi.Topic]*events{}}
 }
 
 const life = "l"
@@ -231,7 +234,7 @@ func (s *Service) CreateSession(_ context.Context, req agentsapi.NewSession) (ag
 	if refused != nil {
 		return agentsapi.Session{}, refused
 	}
-	created := agentsapi.Session{ID: id, Workspace: req.Workspace, Approvals: agentsapi.ApproveByRules, Created: Now, Updated: Now}
+	created := agentsapi.Session{ID: id, Workspace: req.Workspace, Approvals: cmp.Or(req.Approvals, s.Approvals), Created: Now, Updated: Now}
 	s.Happens(id, agentsapi.SessionChanged{Session: created})
 	return created, nil
 }
@@ -286,7 +289,7 @@ func (s *Service) ChangeSession(_ context.Context, req agentsapi.ChangeSession) 
 			one.Effort = *req.Effort
 		}
 		if req.Approvals != nil {
-			one.Approvals = *req.Approvals
+			one.Approvals = cmp.Or(*req.Approvals, s.Approvals)
 		}
 		if req.Place != nil {
 			one.Place = *req.Place

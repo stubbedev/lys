@@ -132,8 +132,9 @@ func (p peers) Tell(ctx context.Context, id agentsapi.SessionID, text string) er
 	if err != nil {
 		return err
 	}
+	from := agentsapi.Peer{Session: p.l.id, Title: p.l.session().Title, Approvals: p.l.approvals()}
 	p.l.mu.Lock()
-	from, of := agentsapi.Peer{Session: p.l.id, Title: p.l.view.Session.Title}, p.l.exchange
+	of := p.l.exchange
 	p.l.mu.Unlock()
 	if from.Nth, err = of.next(); err != nil {
 		return err

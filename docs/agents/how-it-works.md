@@ -204,8 +204,7 @@ that of the session, which the result says. `skills` are those it begins with. A
 
 An agent never may more than the session that started it: it has no tool which that has
 not, and it is at least as careful as each session above it: with **Edit Freely** it changes
-the files of its own folder without asking, and only below **Never Ask** can it ask nothing.
-What another session tells it to do is asked about by the rules in any case. You are asked in your own session, where the question names the
+the files of its own folder without asking, and only below **Never Ask** can it ask nothing. You are asked in your own session, where the question names the
 agent. What you always allow holds for every session of the project and their agents, until
 you take it back or no longer trust the project. When the agent that asks, or one above it,
 has a worktree of its own, it holds only for the agent with that worktree
@@ -250,9 +249,10 @@ in a turn of its own, after the one it is in, and the message is shown with the 
 said it.
 
 What another session says is not your word. The model is told so, and in that turn nothing is
-allowed by what you allowed the session before, also when it asks nothing otherwise: you are
-asked, and the question names the session that led to it. What you allow then holds for what
-that session has this one do. No `UserPromptSubmit` hook runs for it.
+allowed by what you allowed the session before. It is also no less careful than the session
+that said it: one with **Never Ask** still asks about what one with **Ask First** has it do,
+and the question names the session that led to it. Between two sessions with **Never Ask**
+nothing is asked. What you allow then holds for what that session has this one do. No `UserPromptSubmit` hook runs for it.
 
 A message has 16 KiB at most, five wait in a session at most, and after you said something to
 a session ten may come of it in all, however many sessions answer each other. Then one of you

@@ -1760,6 +1760,7 @@ func TestANewSessionBeginsWithWhatTheUserChose(t *testing.T) {
 			"nothing":              {models: none, small: large, asks: agentsapi.ApproveByRules},
 			"a small model":        {models: chosen{none}, small: small, asks: agentsapi.ApproveByRules},
 			"edits without asking": {models: none, approvals: agentsapi.ApproveEdits, small: large, asks: agentsapi.ApproveEdits},
+			"never asking":         {models: none, approvals: agentsapi.ApproveAll, small: large, asks: agentsapi.ApproveAll},
 			"but something else is asked for": {
 				models: chosen{none}, approvals: agentsapi.ApproveEdits, small: large, asks: agentsapi.ApproveByRules,
 				asked: agentsapi.NewSession{Small: large, Approvals: agentsapi.ApproveByRules},
@@ -1772,6 +1773,17 @@ func TestANewSessionBeginsWithWhatTheUserChose(t *testing.T) {
 			if err != nil || s.Model != large || s.Small != tc.small || s.Approvals != tc.asks {
 				t.Errorf("%s: %+v, %v", name, s, err)
 			}
+		}
+		change := func(to agentsapi.Approvals) agentsapi.Approvals {
+			s, err := h.ChangeSession(t.Context(), agentsapi.ChangeSession{Session: h.id, Approvals: &to})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s.Approvals
+		}
+		h.approvals = agentsapi.ApproveAll
+		if kept, own, again := h.view().Session.Approvals, change(agentsapi.ApproveEdits), change(""); kept != agentsapi.ApproveByRules || own != agentsapi.ApproveEdits || again != agentsapi.ApproveAll {
+			t.Errorf("a session that exists has %q, then %q, and the default is %q", kept, own, again)
 		}
 	})
 }

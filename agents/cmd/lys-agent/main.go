@@ -41,8 +41,9 @@ type invocation struct {
 	// service is what connect answered, once there is something to ask.
 	service agentsapi.Service
 	newRun  func() agentsapi.RunID
-	// terminal is the client that shows in the terminal, nil without one.
-	terminal func(ctx context.Context, service agentsapi.Service) error
+	// terminal is the client that shows in the terminal, nil without one. The
+	// session it begins with has the approvals, the config's for "".
+	terminal func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error
 }
 
 func main() {
@@ -65,7 +66,9 @@ func start(ctx context.Context) (int, error) {
 		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, connect: connect, newRun: newRun,
 	}
 	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		at.terminal = func(ctx context.Context, service agentsapi.Service) error { return inTerminal(ctx, service, dir) }
+		at.terminal = func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error {
+			return inTerminal(ctx, service, dir, approvals)
+		}
 	}
 	if info, err := os.Stdin.Stat(); err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeNamedPipe != 0) {
 		at.stdin = os.Stdin
@@ -78,12 +81,12 @@ func isTerminal(f *os.File) bool {
 	return err == nil
 }
 
-func inTerminal(ctx context.Context, service agentsapi.Service, dir string) error {
+func inTerminal(ctx context.Context, service agentsapi.Service, dir string, approvals agentsapi.Approvals) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	return tui.Run(ctx, tui.Config{Service: service, Dir: dir, Home: home, Environ: os.Environ, Zone: time.Local, Now: time.Now})
+	return tui.Run(ctx, tui.Config{Service: service, Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now})
 }
 
 func connect() (agentsapi.Service, error) {
@@ -94,20 +97,26 @@ func connect() (agentsapi.Service, error) {
 	return agentsock.NewClient(path), nil
 }
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` [run [options] [prompt] | --version | --help]
+const usage = `Usage: ` + agentsapi.CLIProgram + ` [-` + approveAll + ` | run [options] [prompt] | --version | --help]
 
-Without arguments it is the client in the terminal, for the project in the
+Without a command it is the client in the terminal, for the project in the
 folder it is started in.
 
-  run    ask once, with what stands on the standard input, and print the answer
+  run           ask once, with what stands on the standard input, and print the
+                answer
+  -` + approveAll + `  begin with a session that never asks, whatever the settings say
 `
 
 func (at invocation) command(ctx context.Context, args []string) (int, error) {
+	var approvals agentsapi.Approvals
+	if len(args) == 1 && (args[0] == "-"+approveAll || args[0] == "--"+approveAll) {
+		approvals, args = agentsapi.ApproveAll, nil
+	}
 	switch {
 	case len(args) == 0 && at.terminal != nil:
 		service, err := at.connect()
 		if err == nil {
-			err = at.terminal(ctx, service)
+			err = at.terminal(ctx, service, approvals)
 		}
 		if err != nil {
 			return exitFailed, err

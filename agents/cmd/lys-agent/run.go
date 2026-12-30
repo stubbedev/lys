@@ -20,6 +20,13 @@ import (
 // maxInput is how much of the standard input a prompt may hold.
 const maxInput = 4 << 20
 
+// approveAll is the option that has a session never ask, approveAllUsage what
+// it does.
+const (
+	approveAll      = "approve-all"
+	approveAllUsage = "allow every tool call without asking, whatever the settings say; what your rules deny stays denied"
+)
+
 // cancelTimeout is how long the service may take to hear of a cancel.
 const cancelTimeout = 5 * time.Second
 
@@ -63,7 +70,7 @@ func (at invocation) parse(args []string) (options, error) {
 		}
 		return nil
 	})
-	fs.BoolVar(&o.approveAll, "approve-all", false, "allow every tool call without asking; without it, a call that needs an approval is denied")
+	fs.BoolVar(&o.approveAll, approveAll, false, approveAllUsage+"; a call that still needs an approval is denied")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -90,7 +97,7 @@ func (at invocation) parse(args []string) (options, error) {
 // begin is the session that is asked: a new one, or the one named, changed
 // as the options say.
 func (at invocation) begin(ctx context.Context, o options) (agentsapi.Session, error) {
-	approvals := agentsapi.ApproveByRules
+	var approvals agentsapi.Approvals
 	if o.approveAll {
 		approvals = agentsapi.ApproveAll
 	}

@@ -210,4 +210,5 @@ var migrations = []sqlitedb.Migration{
 	CREATE UNIQUE INDEX allowances_by_rule ON allowances (workspace, rule, folders);
 	CREATE INDEX allowances_by_workspace ON allowances (workspace, num);
 	`},
+	{Schema: `UPDATE sessions SET session = json_set(session, '$.approvals', 'never') WHERE session ->> '$.approvals' = 'all';`},
 }

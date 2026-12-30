@@ -34,6 +34,7 @@ When a new session of the agents asks.
 |---|---|
 | `"rules"` | Before commands, and before changes that the rules of `mcp.confirm` name (default). |
 | `"edits"` | Before commands alone, never before it changes files in the project. |
+| `"never"` | Never: it runs any command and changes any file that you can. What `mcp.deny` names stays denied, hooks can still refuse, and a project is still trusted by you alone. |
 
 ## AgentSearchConfig {#agent-search-config}
 
@@ -41,7 +42,7 @@ Who searches the web for the agents.
 
 | Field | Description |
 |---|---|
-| `provider` | Provider that searches. You are asked before what an agent looks for is sent to it. Its API key is kept in the Secret Service. |
+| `provider` | Provider that searches. Unless a session never asks, you are asked before what an agent looks for is sent to it. Its API key is kept in the Secret Service. |
 | `url` | Address of your own SearXNG, for `searxng`. It has to answer with JSON: `search.formats` in its settings. |
 
 ## AgentSearchProvider {#agent-search-provider}

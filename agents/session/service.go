@@ -5,7 +5,6 @@
 package session
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -281,14 +280,14 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	if err := s.known(req.Small, agentsapi.EffortDefault); err != nil {
 		return none, err
 	}
-	req.Approvals = cmp.Or(req.Approvals, s.deps.Approvals())
-	if !req.Approvals.Known() {
-		return none, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", req.Approvals)
+	approvals, err := s.approvals(req.Approvals)
+	if err != nil {
+		return none, err
 	}
 	now := s.now()
 	session := agentsapi.Session{
 		ID: agentsapi.SessionID(s.deps.NewID()), Workspace: req.Workspace, Title: strings.TrimSpace(req.Title), Model: req.Model, Small: req.Small,
-		Effort: req.Effort, Approvals: req.Approvals, Created: now, Updated: now,
+		Effort: req.Effort, Approvals: approvals, Created: now, Updated: now,
 	}
 	session.Named = session.Title != ""
 	if err := s.deps.Store.AddSession(ctx, store.Session{Session: session, Unattended: req.Unattended}); err != nil {
@@ -296,6 +295,18 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	}
 	s.all.publish(session.ID, now, agentsapi.SessionChanged{Session: session})
 	return session, nil
+}
+
+// approvals are those that a session is to have, the config's when it wants
+// none.
+func (s *Service) approvals(want agentsapi.Approvals) (agentsapi.Approvals, error) {
+	if want == "" {
+		return s.deps.Approvals(), nil
+	}
+	if !want.Known() {
+		return "", agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", want)
+	}
+	return want, nil
 }
 
 // Sessions implements agentsapi.Sessions.
@@ -317,8 +328,12 @@ func (s *Service) ChangeSession(ctx context.Context, req agentsapi.ChangeSession
 	if req.Title != nil && strings.TrimSpace(*req.Title) == "" {
 		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "a title cannot be empty")
 	}
-	if req.Approvals != nil && !req.Approvals.Known() {
-		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", *req.Approvals)
+	if req.Approvals != nil {
+		approvals, err := s.approvals(*req.Approvals)
+		if err != nil {
+			return agentsapi.Session{}, err
+		}
+		req.Approvals = &approvals
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

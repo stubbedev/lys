@@ -7,10 +7,11 @@ settings-agents-small-model = Modelo pequeño
     .description = Escribe títulos y resúmenes y busca cosas; uno pequeño es más rápido y cuesta menos
 
 settings-agents-approvals = Sesiones nuevas
-    .description = «Editar libremente» sigue preguntando antes de los comandos y de los cambios en .git
+    .description = «Editar libremente» sigue preguntando antes de los comandos y de los cambios en .git. «No preguntar nunca» no pregunta nada.
 
 enum-agent-approvals-rules = Preguntar antes
 enum-agent-approvals-edits = Editar libremente
+enum-agent-approvals-never = No preguntar nunca
 
 settings-agents-search-provider = Buscador
     .description = Brave Search y Tavily necesitan una clave de API; SearXNG es el suyo propio

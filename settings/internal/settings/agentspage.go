@@ -117,7 +117,9 @@ func agentsPage(*config.Config) pageSpec {
 				links: []pageLink{{launcherAIPageID, "settings-agents-no-provider"}},
 			},
 			{
-				title: "settings-section-agents-ask", rows: fields("agents.approvals"),
+				title: "settings-section-agents-ask", rows: []rowSpec{
+					field("agents.approvals", warned(string(config.AgentApprovalsNever), "settings-agents-never-ask")),
+				},
 			},
 			{
 				title: "settings-section-agents-search", rows: []rowSpec{

@@ -108,12 +108,40 @@ func TestWhatAnotherSessionSaysAllowsNothing(t *testing.T) {
 		if i < 0 {
 			t.Fatal("no message is of another session")
 		}
-		if want := (agentsapi.Said{By: agentsapi.Peer{Session: h.id, Title: "Named", Nth: 1}, Text: text}); b.view().Messages[i].Parts[0] != agentsapi.Part(want) {
+		if want := (agentsapi.Said{By: agentsapi.Peer{Session: h.id, Title: "Named", Nth: 1, Approvals: agentsapi.ApproveByRules}, Text: text}); b.view().Messages[i].Parts[0] != agentsapi.Part(want) {
 			t.Errorf("it is shown as %+v", b.view().Messages[i].Parts)
 		}
 
 		b.prompt("act")
 		settle(t, nobody, b)
+	})
+}
+
+func TestBetweenSessionsThatNeverAskNothingIsAsked(t *testing.T) {
+	var other agentsapi.SessionID
+	acted := 0
+	m := modeltest.Func(func(_ int, r model.Request) modeltest.Answer {
+		switch last := lastSaid(r); {
+		case last == "tell it":
+			return modeltest.Use(tells("t", other, "Run it."))
+		case strings.HasPrefix(last, "The session "):
+			acted++
+			return modeltest.Use(use("p", "act", `{}`))
+		}
+		return modeltest.Say("ok")
+	})
+	leading(t, m, []tool.Tool{acts()}, func(t *testing.T, h *harness) {
+		h.tells, h.approvals = true, agentsapi.ApproveAll
+		b := h.beside("Other", "")
+		other = b.id
+		h.prompt("tell it")
+		settle(t, func(h *harness, a agentsapi.Approval) agentsapi.Decision {
+			t.Errorf("the user is asked in %s: %+v", h.id, a)
+			return agentsapi.Deny
+		}, h, b)
+		if acted != 1 {
+			t.Errorf("the other session heard it %d times", acted)
+		}
 	})
 }
 

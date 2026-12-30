@@ -33,11 +33,12 @@ git diff | lys-agent run -q "Write a commit message for this"
 | `-s id` | Goes on with a session; the beginning of its id is enough |
 | `-q` | Prints only the last answer |
 | `-json` | Prints one JSON object a line: text, tool calls, results, usage and the outcome |
-| `-approve-all` | Allows every tool call without asking |
+| `-approve-all` | Allows every tool call without asking, but for what `deny` names |
 
 Nobody is there to answer a question in a script, so a call that needs an
 approval is denied. `-approve-all` allows all of them: the model can then run any
-command as you.
+command as you. `lys-agent -approve-all` begins the client in the terminal with a session
+that never asks, and later sessions go by your settings again.
 
 ## What it may do
 
@@ -60,6 +61,24 @@ A session in the [window](/agents/window) can ask less: **Edit Freely** no longe
 before a change of a file in the project, whatever `confirm` says, and **Never Ask** asks
 nothing. What `deny` names stays denied in both, and Edit Freely still asks before a
 change of what git keeps in `.git`.
+
+What a new session begins with is on the **Agents** page of Settings, or in the config:
+
+```yaml
+agents:
+  approvals: never
+```
+
+| `approvals` | A new session begins with |
+| --- | --- |
+| `rules` | **Ask First** |
+| `edits` | **Edit Freely** |
+| `never` | **Never Ask** |
+
+It holds for sessions of the window, the terminal, the launcher, the bar and scripts, and
+for the agents they start. Sessions that exist keep what they have. Hooks run with
+`never` too and can refuse a call, and whether a project is [trusted](#trust-a-project)
+stays a question of its own.
 
 ## Trust a project
 
