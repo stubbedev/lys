@@ -91,3 +91,6 @@ contact-books-help = An address book is kept by lys-contacts alone, in a folder 
 
 ## sync
 contact-sync = Sync the address books now
+
+## watch
+contact-watch = Print the contacts, now and when they change

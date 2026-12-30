@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,7 @@ func noun(on op.Service[people], now func() time.Time) op.Noun {
 		Summary: locale.Key("contact-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
-				list(on), search(on), show(on), birthdays(on, now), create(on), remove(on), undoing.Operation(on, contactsapi.Program, people.Undo, takenBack), importFile(on), exportFile(on), books(on), sync(on),
+				list(on), search(on), show(on), birthdays(on, now), create(on), remove(on), undoing.Operation(on, contactsapi.Program, people.Undo, takenBack), importFile(on), exportFile(on), books(on), sync(on), watch(on),
 			}
 		},
 	}
@@ -327,5 +328,14 @@ func sync(on op.Service[people]) op.Operation {
 		Summary: locale.Key("contact-sync"),
 		Run:     func(ctx context.Context, p people, _ op.None) (op.None, error) { return op.None{}, p.Sync(ctx) },
 		View:    op.Done,
+	})
+}
+
+func watch(on op.Service[people]) op.Operation {
+	return op.Watch(on, op.WatchSpec[people, op.None, []Contact]{
+		Verb:    "watch",
+		Summary: locale.Key("contact-watch"),
+		Run:     func(ctx context.Context, p people, _ op.None) iter.Seq2[[]Contact, error] { return follow(ctx, p) },
+		View:    contactFields.Table(locale.Key("contact-list-empty"), nil),
 	})
 }

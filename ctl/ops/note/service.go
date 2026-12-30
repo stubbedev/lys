@@ -43,27 +43,9 @@ func onNotes1(c *dial.Connections) op.Service[keeper] {
 
 // follow is the notes, now and whenever they are others, until ctx ends.
 func follow(ctx context.Context, k keeper) iter.Seq2[[]Note, error] {
-	return distinct.Of(lists(ctx, k), func(notes []Note) []Note { return notes })
-}
-
-func lists(ctx context.Context, k keeper) iter.Seq2[[]Note, error] {
-	return func(yield func([]Note, error) bool) {
-		changes, stop, err := k.Changes(ctx)
-		if err != nil {
-			yield(nil, err)
-			return
-		}
-		defer func() { _ = stop() }()
-		for {
-			notes, err := describeAll(k.List(ctx, notesapi.View{Kind: notesapi.All}, notesapi.Place{}, notesapi.MaxEntries))
-			if ctx.Err() != nil || !yield(notes, err) || err != nil {
-				return
-			}
-			if _, more := <-changes; !more {
-				return
-			}
-		}
-	}
+	return distinct.Read(ctx, k.Changes, func(ctx context.Context) ([]Note, error) {
+		return describeAll(k.List(ctx, notesapi.View{Kind: notesapi.All}, notesapi.Place{}, notesapi.MaxEntries))
+	})
 }
 
 // limited is the notes whose files are within the limits. What changes a note

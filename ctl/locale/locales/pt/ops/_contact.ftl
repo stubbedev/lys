@@ -91,3 +91,6 @@ contact-books-help = Um livro é guardado só pelo lys-contacts, numa pasta de f
 
 ## sync
 contact-sync = Sincronizar agora os livros de endereços
+
+## watch
+contact-watch = Mostrar os contactos, agora e quando mudam

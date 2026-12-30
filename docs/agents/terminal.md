@@ -56,7 +56,10 @@ set -g focus-events on
 ```sh
 lysctl agent list --project . -n 5   # the last changed first
 lysctl agent show 3kq                # the beginning of an id is enough
-lysctl agent delete 3kq              # the window brings it back for 30 days
+lysctl agent rename 3kq "Green build"
+lysctl agent stop 3kq                # what it is doing, and what waits
+lysctl agent delete 3kq              # restore brings it back for 30 days
+lysctl agent restore 3kq
 lysctl agent models                  # with their context and what they cost
 ```
 
@@ -66,5 +69,4 @@ lysctl agent models                  # with their context and what they cost
 ## Limits
 
 - The client uses the sixteen colors of your terminal, and none with `NO_COLOR` set.
-- Trusting a project, taking back what you allowed and restoring a deleted session need the
-  window.
+- Trusting a project and taking back what you allowed need the window.

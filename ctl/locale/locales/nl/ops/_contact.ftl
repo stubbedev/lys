@@ -91,3 +91,6 @@ contact-books-help = Een adresboek staat alleen bij lys-contacts, in een map met
 
 ## sync
 contact-sync = De adresboeken nu synchroniseren
+
+## watch
+contact-watch = De contacten tonen, nu en wanneer ze veranderen

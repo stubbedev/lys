@@ -20,6 +20,11 @@ agent-by-session = Een andere sessie
 agent-empty = Er zijn geen sessies.
 agent-models-empty = Er zijn geen modellen. Voeg een provider toe in Instellingen.
 agent-error-limit = er kunnen er niet minder dan nul zijn
+agent-error-none-deleted = geen verwijderde sessie heeft de id { $name }
+agent-error-several-deleted =
+    { $count ->
+       *[other] { $count } verwijderde sessies hebben een id die begint met { $name }
+    }
 
 ## list
 agent-list = De sessies tonen, de laatst gewijzigde eerst
@@ -29,9 +34,20 @@ agent-list-limit = Hoeveel er hoogstens worden getoond
 ## show
 agent-show = Tonen wat er in een sessie is gezegd
 
+## rename
+agent-rename = Een sessie een andere titel geven
+agent-rename-title = De titel die ze krijgt
+
+## stop
+agent-stop = Stoppen waar een sessie mee bezig is
+agent-stop-help = De prompts die erin wachten, vervallen.
+
 ## delete
 agent-delete = Een sessie verwijderen
-agent-delete-help = U kunt die 30 dagen lang terughalen in het venster Agents.
+agent-delete-help = lysctl agent restore haalt die 30 dagen lang terug.
+
+## restore
+agent-restore = Een verwijderde sessie terughalen
 
 ## models
 agent-models = De modellen tonen die een sessie kan gebruiken

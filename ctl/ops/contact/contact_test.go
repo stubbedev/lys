@@ -3,6 +3,7 @@ package contact
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -179,5 +180,31 @@ func TestContactsPastTheLimitsAreNotThere(t *testing.T) {
 	}
 	if all, err := client.Search(t.Context(), "Hidden", 5); err != nil || len(all) != 1 {
 		t.Errorf("the one past the limits: %+v, %v", all, err)
+	}
+}
+
+func TestTheContactsAreFollowed(t *testing.T) {
+	dbustest.Session(t)
+	s := contactstest.Serve(t, dbustest.SessionConn(t), now())
+	connections := dial.New()
+	t.Cleanup(func() { _ = connections.Close() })
+	p, err := onContacts1(connections).Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []int
+	for all, err := range follow(t.Context(), p) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if told = append(told, len(all)); len(told) == 2 {
+			break
+		}
+		if _, err := s.AddContact(t.Context(), "", contactsapi.Contact{FullName: "Ada"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(told, []int{0, 1}) {
+		t.Errorf("followed %v contacts", told)
 	}
 }

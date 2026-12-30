@@ -91,3 +91,6 @@ contact-books-help = Ein Adressbuch liegt bei lys-contacts allein, in einem Ordn
 
 ## sync
 contact-sync = Die Adressbücher jetzt abgleichen
+
+## watch
+contact-watch = Die Kontakte ausgeben, jetzt und wenn sie sich ändern

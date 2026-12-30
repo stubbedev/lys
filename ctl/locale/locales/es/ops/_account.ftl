@@ -74,3 +74,6 @@ account-set-client-help = lys no tiene un cliente propio. clients muestra la gu√
 account-set-client-provider = El proveedor, como lo muestra clients
 account-set-client-id = El id de cliente
 account-set-client-secret = El secreto de cliente, si el proveedor da uno
+
+## watch
+account-watch = Mostrar las cuentas y su estado, ahora y cuando cambien

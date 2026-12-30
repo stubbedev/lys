@@ -74,3 +74,6 @@ account-set-client-help = lys heeft geen eigen client. clients toont de handleid
 account-set-client-provider = De aanbieder, zoals clients hem toont
 account-set-client-id = De client-id
 account-set-client-secret = Het clientgeheim, als de aanbieder er een geeft
+
+## watch
+account-watch = De accounts en hun toestand tonen, nu en wanneer dat verandert

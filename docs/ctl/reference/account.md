@@ -375,4 +375,47 @@ With `--json` it prints an object:
 | `provider` | string |
 | `id` | string |
 
+## watch
+
+Print the accounts and how they do, now and when that changes. It changes nothing.
+
+```sh
+lysctl account watch [OPTION]...
+```
+
+With `--json` it prints for each value, on a line of its own, an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].id` | string |
+| `[].name` | string |
+| `[].address` | string |
+| `[].provider` | string |
+| `[].aliases` | array of objects |
+| `[].aliases[].name` | string |
+| `[].aliases[].address` | string |
+| `[].aliases[].signature` | string |
+| `[].imap` | object |
+| `[].imap.host` | string |
+| `[].imap.port` | integer |
+| `[].imap.security` | string |
+| `[].imap.username` | string |
+| `[].smtp` | object |
+| `[].smtp.host` | string |
+| `[].smtp.port` | integer |
+| `[].smtp.security` | string |
+| `[].smtp.username` | string |
+| `[].caldav` | object |
+| `[].caldav.url` | string |
+| `[].caldav.username` | string |
+| `[].carddav` | object |
+| `[].carddav.url` | string |
+| `[].carddav.username` | string |
+| `[].services` | array of objects |
+| `[].services[].account` | string |
+| `[].services[].service` | string (mail, calendar, contacts, todos) |
+| `[].services[].state` | string |
+| `[].services[].error` | string |
+| `[].services[].synced` | integer |
+
 </div>

@@ -17,6 +17,10 @@ type sessions interface {
 	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
 	FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error)
 	Messages(ctx context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error)
+	ChangeSession(ctx context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error)
+	Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error)
+	DeletedSessions(ctx context.Context, req agentsapi.None) ([]agentsapi.DeletedSession, error)
+	RestoreSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.Session, error)
 	DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error)
 	Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error)
 }

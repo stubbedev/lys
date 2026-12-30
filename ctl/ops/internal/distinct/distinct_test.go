@@ -1,6 +1,7 @@
 package distinct
 
 import (
+	"context"
 	"errors"
 	"iter"
 	"slices"
@@ -50,5 +51,48 @@ func TestOfStopsWhenItsReaderDoes(t *testing.T) {
 	}
 	if read != 0 {
 		t.Errorf("read %d more", read)
+	}
+}
+
+func TestReadTellsAgainAfterATickThatChangedSomething(t *testing.T) {
+	ticks, stopped := make(chan struct{}, 3), false
+	changes := func(context.Context) (<-chan struct{}, func() error, error) {
+		return ticks, func() error { stopped = true; return nil }, nil
+	}
+	for range 3 {
+		ticks <- struct{}{}
+	}
+	close(ticks)
+	answers := []int{1, 1, 2, 2}
+	var told []int
+	for n, err := range Read(t.Context(), changes, func(context.Context) (int, error) {
+		n := answers[0]
+		answers = answers[1:]
+		return n, nil
+	}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		told = append(told, n)
+	}
+	if !slices.Equal(told, []int{1, 2}) || len(answers) != 0 || !stopped {
+		t.Errorf("told %v, %d answers are left, stopped %t", told, len(answers), stopped)
+	}
+}
+
+func TestReadEndsWithAFailure(t *testing.T) {
+	lost := errors.New("lost")
+	works := func(context.Context) (<-chan struct{}, func() error, error) {
+		return make(chan struct{}), func() error { return nil }, nil
+	}
+	fails := func(context.Context) (<-chan struct{}, func() error, error) { return nil, nil, lost }
+	for name, changes := range map[string]Changes{"reading": works, "following": fails} {
+		var failures []error
+		for _, err := range Read(t.Context(), changes, func(context.Context) (int, error) { return 0, lost }) {
+			failures = append(failures, err)
+		}
+		if len(failures) != 1 || !errors.Is(failures[0], lost) {
+			t.Errorf("%s: %v", name, failures)
+		}
 	}
 }

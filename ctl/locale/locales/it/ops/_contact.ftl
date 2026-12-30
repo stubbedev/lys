@@ -91,3 +91,6 @@ contact-books-help = Una rubrica è tenuta solo da lys-contacts, in una cartella
 
 ## sync
 contact-sync = Sincronizzare ora le rubriche
+
+## watch
+contact-watch = Mostra i contatti, ora e quando cambiano

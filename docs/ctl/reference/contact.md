@@ -307,4 +307,35 @@ lysctl contact sync [OPTION]...
 
 With `--json` it prints an empty object.
 
+## watch
+
+Print the contacts, now and when they change. It changes nothing.
+
+```sh
+lysctl contact watch [OPTION]...
+```
+
+With `--json` it prints for each value, on a line of its own, an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].id` | string |
+| `[].name` | string |
+| `[].organization` | string, left out when empty |
+| `[].title` | string, left out when empty |
+| `[].emails` | array of objects, left out when empty |
+| `[].emails[].value` | string |
+| `[].emails[].label` | string, left out when empty |
+| `[].phones` | array of objects, left out when empty |
+| `[].phones[].value` | string |
+| `[].phones[].label` | string, left out when empty |
+| `[].links` | array of objects, left out when empty |
+| `[].links[].value` | string |
+| `[].links[].label` | string, left out when empty |
+| `[].addresses` | array of objects, left out when empty |
+| `[].addresses[].value` | string |
+| `[].addresses[].label` | string, left out when empty |
+| `[].birthday` | string, left out when empty |
+| `[].note` | string, left out when empty |
+
 </div>

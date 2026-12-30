@@ -2,18 +2,21 @@ package contact
 
 import (
 	"context"
+	"iter"
 	"slices"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // people is what the operations need of the contacts; a contactsapi.Client has
 // it.
 type people interface {
+	Changes(ctx context.Context) (<-chan struct{}, func() error, error)
 	Books(ctx context.Context) ([]contactsapi.Book, error)
 	Sync(ctx context.Context) error
 	AllPeople(ctx context.Context, f contactsapi.Filter) ([]contactsapi.Summary, error)
@@ -58,4 +61,9 @@ func (l limited) Persons(ctx context.Context, ids []contactsapi.CardID) ([]conta
 			return !slices.ContainsFunc(left, func(b contactsapi.Book) bool { return b.ID == c.Book })
 		})
 	}), err
+}
+
+// follow is the contacts, now and whenever they are others, until ctx ends.
+func follow(ctx context.Context, p people) iter.Seq2[[]Contact, error] {
+	return distinct.Read(ctx, p.Changes, func(ctx context.Context) ([]Contact, error) { return everybody(ctx, p) })
 }

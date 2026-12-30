@@ -33,27 +33,7 @@ func onCalendar1(c *dial.Connections) op.Service[keeper] {
 // follow is the todos that are not done, now and whenever they are others,
 // until ctx ends.
 func follow(ctx context.Context, k keeper) iter.Seq2[[]Todo, error] {
-	return distinct.Of(lists(ctx, k), func(todos []Todo) []Todo { return todos })
-}
-
-func lists(ctx context.Context, k keeper) iter.Seq2[[]Todo, error] {
-	return func(yield func([]Todo, error) bool) {
-		changes, stop, err := k.Changes(ctx)
-		if err != nil {
-			yield(nil, err)
-			return
-		}
-		defer func() { _ = stop() }()
-		for {
-			todos, err := open(ctx, k)
-			if ctx.Err() != nil || !yield(todos, err) || err != nil {
-				return
-			}
-			if _, more := <-changes; !more {
-				return
-			}
-		}
-	}
+	return distinct.Read(ctx, k.Changes, func(ctx context.Context) ([]Todo, error) { return open(ctx, k) })
 }
 
 // limited is the todos of the lists that are within the limits. What changes a

@@ -74,3 +74,6 @@ account-set-client-help = lys n’a pas de client à lui. clients affiche le gui
 account-set-client-provider = Le fournisseur, tel que clients l’affiche
 account-set-client-id = L’identifiant client
 account-set-client-secret = Le secret client, si le fournisseur en donne un
+
+## watch
+account-watch = Afficher les comptes et leur état, maintenant et quand cela change

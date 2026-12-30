@@ -5,6 +5,7 @@ package account
 import (
 	"cmp"
 	"context"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +27,7 @@ func noun(on op.Service[keeper]) op.Noun {
 		Area:    op.Apps,
 		Summary: locale.Key("account-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), show(on), add(on), remove(on), use(on), password(on), signIn(on), syncNow(on), clients(on), setClient(on)}
+			return []op.Operation{list(on), show(on), add(on), remove(on), use(on), password(on), signIn(on), syncNow(on), clients(on), setClient(on), watch(on)}
 		},
 	}
 }
@@ -516,5 +517,14 @@ func setClient(on op.Service[keeper]) op.Operation {
 			return Client{Provider: p.Provider, ID: p.ID}, k.SetOAuthClient(ctx, p.Provider, p.ID, string(p.Secret))
 		},
 		View: func(c Client) op.Document { return op.Answer(op.Text(c.Provider), op.Text(c.ID)) },
+	})
+}
+
+func watch(on op.Service[keeper]) op.Operation {
+	return op.Watch(on, op.WatchSpec[keeper, op.None, []Account]{
+		Verb:    "watch",
+		Summary: locale.Key("account-watch"),
+		Run:     func(ctx context.Context, k keeper, _ op.None) iter.Seq2[[]Account, error] { return follow(ctx, k) },
+		View:    fields.Table(locale.Key("account-empty"), nil),
 	})
 }

@@ -21,7 +21,9 @@ func Noun() op.Noun { return noun(onAgents()) }
 func noun(on op.Service[sessions]) op.Noun {
 	return op.Noun{
 		Name: "agent", Area: op.Apps, Summary: locale.Key("agent-summary"),
-		Declare: func() []op.Operation { return []op.Operation{list(on), show(on), remove(on), models(on)} },
+		Declare: func() []op.Operation {
+			return []op.Operation{list(on), show(on), rename(on), stop(on), remove(on), restore(on), models(on)}
+		},
 	}
 }
 
@@ -285,6 +287,46 @@ func show(on op.Service[sessions]) op.Operation {
 	})
 }
 
+func (s Session) line() op.Document { return op.Answer(op.Text(s.Title), op.Text(s.ID).In(op.Muted)) }
+
+type renameParams struct{ Session, Title string }
+
+func rename(on op.Service[sessions]) op.Operation {
+	return op.New(on, op.Spec[sessions, renameParams, Session]{
+		Verb: "rename", Effect: op.Write, Summary: locale.Key("agent-rename"),
+		Params: func(p *renameParams) []op.Param {
+			return []op.Param{sessionParam(on, &p.Session), op.Arg("title", &p.Title, locale.Key("agent-rename-title"))}
+		},
+		Run: func(ctx context.Context, s sessions, p renameParams) (Session, error) {
+			found, err := find(ctx, s, p.Session)
+			if err != nil {
+				return Session{}, err
+			}
+			changed, err := s.ChangeSession(ctx, agentsapi.ChangeSession{Session: agentsapi.SessionID(found.ID), Title: &p.Title})
+			found.Title = changed.Title
+			return found, err
+		},
+		View: Session.line,
+	})
+}
+
+func stop(on op.Service[sessions]) op.Operation {
+	return op.New(on, op.Spec[sessions, string, Session]{
+		Verb: "stop", Effect: op.Write,
+		Summary: locale.Key("agent-stop"), Help: locale.Key("agent-stop-help"),
+		Params: func(id *string) []op.Param { return []op.Param{sessionParam(on, id)} },
+		Run: func(ctx context.Context, s sessions, id string) (Session, error) {
+			found, err := find(ctx, s, id)
+			if err != nil {
+				return Session{}, err
+			}
+			_, err = s.Cancel(ctx, agentsapi.SessionID(found.ID))
+			return found, err
+		},
+		View: Session.line,
+	})
+}
+
 func remove(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, string, Session]{
 		Verb: "delete", Effect: op.Write,
@@ -298,7 +340,41 @@ func remove(on op.Service[sessions]) op.Operation {
 			_, err = s.DeleteSession(ctx, agentsapi.SessionID(found.ID))
 			return found, err
 		},
-		View: func(s Session) op.Document { return op.Answer(op.Text(s.Title), op.Text(s.ID).In(op.Muted)) },
+		View: Session.line,
+	})
+}
+
+func deleted(ctx context.Context, s sessions) ([]agentsapi.DeletedSession, error) {
+	return s.DeletedSessions(ctx, agentsapi.None{})
+}
+
+func restore(on op.Service[sessions]) op.Operation {
+	return op.New(on, op.Spec[sessions, string, Session]{
+		Verb: "restore", Effect: op.Write, Summary: locale.Key("agent-restore"),
+		Params: func(id *string) []op.Param {
+			return []op.Param{op.Arg("session", id, locale.Key("agent-param-session")).Completing(named.Completing(on, deleted, func(d agentsapi.DeletedSession) op.Candidate {
+				return op.Candidate{Value: string(d.Session.ID), Help: locale.Verbatim(d.Session.Title)}
+			}))}
+		},
+		Run: func(ctx context.Context, s sessions, prefix string) (Session, error) {
+			all, err := deleted(ctx, s)
+			if err != nil {
+				return Session{}, err
+			}
+			gone, err := named.One(named.Kind{NoneCalled: "agent-error-none-deleted", SeveralCalled: "agent-error-several-deleted"}, all, prefix, func(d agentsapi.DeletedSession, prefix string) bool {
+				return strings.HasPrefix(string(d.Session.ID), prefix)
+			})
+			if err != nil {
+				return Session{}, err
+			}
+			back, err := s.RestoreSession(ctx, gone.Session.ID)
+			if err != nil {
+				return Session{}, err
+			}
+			projects, err := s.Workspaces(ctx, agentsapi.None{})
+			return describe(back, projects), err
+		},
+		View: Session.line,
 	})
 }
 

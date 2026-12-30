@@ -91,3 +91,6 @@ contact-books-help = Un carnet est conservé par lys-contacts seul, dans un doss
 
 ## sync
 contact-sync = Synchroniser les carnets d’adresses maintenant
+
+## watch
+contact-watch = Afficher les contacts, maintenant et quand ils changent

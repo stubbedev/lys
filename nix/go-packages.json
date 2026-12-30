@@ -3916,12 +3916,14 @@
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
       "lib/third_party/godbus"
     ],
     "external": [
       "cmp",
       "context",
+      "iter",
       "slices",
       "strconv",
       "strings",
@@ -4328,6 +4330,7 @@
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
       "ctl/ops/internal/undoing",
       "lib/atomicfile",
@@ -4338,6 +4341,7 @@
       "cmp",
       "context",
       "fmt",
+      "iter",
       "os",
       "slices",
       "strconv",
@@ -4609,6 +4613,7 @@
   },
   "ctl/ops/internal/distinct": {
     "external": [
+      "context",
       "iter",
       "reflect"
     ],

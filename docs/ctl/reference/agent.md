@@ -64,6 +64,57 @@ With `--json` it prints an object:
 | `messages[].files` | array of strings, left out when empty |
 | `messages[].did` | array of strings, left out when empty |
 
+## rename
+
+Give a session another title. It changes what can be changed back.
+
+```sh
+lysctl agent rename SESSION TITLE [OPTION]...
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `SESSION` | The id of a session, or the beginning of one |
+| `TITLE` | The title it is to have |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `title` | string |
+| `project` | string |
+| `model` | string |
+| `updated` | string |
+| `tokens` | integer |
+| `cost` | number or null, left out when empty |
+
+## stop
+
+Stop what a session is doing. It changes what can be changed back.
+
+```sh
+lysctl agent stop SESSION [OPTION]...
+```
+
+The prompts that wait in it are dropped.
+
+| Argument | Meaning |
+| --- | --- |
+| `SESSION` | The id of a session, or the beginning of one |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `title` | string |
+| `project` | string |
+| `model` | string |
+| `updated` | string |
+| `tokens` | integer |
+| `cost` | number or null, left out when empty |
+
 ## delete
 
 Delete a session. It changes what can be changed back.
@@ -72,7 +123,31 @@ Delete a session. It changes what can be changed back.
 lysctl agent delete SESSION [OPTION]...
 ```
 
-It can be brought back in the Agents window for 30 days.
+lysctl agent restore brings it back for 30 days.
+
+| Argument | Meaning |
+| --- | --- |
+| `SESSION` | The id of a session, or the beginning of one |
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `title` | string |
+| `project` | string |
+| `model` | string |
+| `updated` | string |
+| `tokens` | integer |
+| `cost` | number or null, left out when empty |
+
+## restore
+
+Bring a deleted session back. It changes what can be changed back.
+
+```sh
+lysctl agent restore SESSION [OPTION]...
+```
 
 | Argument | Meaning |
 | --- | --- |

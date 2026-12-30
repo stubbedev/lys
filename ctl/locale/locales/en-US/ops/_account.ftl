@@ -74,3 +74,6 @@ account-set-client-help = lys has no client of its own. clients shows the guide 
 account-set-client-provider = The provider, as clients shows it
 account-set-client-id = The client id
 account-set-client-secret = The client secret, when the provider gives one
+
+## watch
+account-watch = Print the accounts and how they do, now and when that changes

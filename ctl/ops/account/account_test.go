@@ -56,6 +56,16 @@ func (f *fakeKeeper) Accounts(context.Context) ([]accountsapi.Account, error) {
 	return slices.Clone(f.all), nil
 }
 
+// Changes ticks once, after another account came.
+func (f *fakeKeeper) Changes(context.Context) (<-chan struct{}, func() error, error) {
+	ticks := make(chan struct{})
+	go func() {
+		defer close(ticks)
+		ticks <- struct{}{}
+	}()
+	return ticks, func() error { return nil }, nil
+}
+
 func (f *fakeKeeper) Status(context.Context) ([]accountsapi.Status, error) {
 	var out []accountsapi.Status
 	for _, a := range f.all {
@@ -281,6 +291,23 @@ func TestAnAccountPastTheLimitsIsNotThere(t *testing.T) {
 	}
 	if st, err := l.Status(t.Context()); err != nil || len(st) != 2 {
 		t.Errorf("status %+v, %v", st, err)
+	}
+}
+
+func TestTheAccountsAreFollowed(t *testing.T) {
+	f := filled()
+	before, told := len(f.all), []int{}
+	for all, err := range follow(t.Context(), f) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		told = append(told, len(all))
+		if len(told) == 1 {
+			f.all = append(f.all, accountsapi.Account{ID: "new"})
+		}
+	}
+	if !slices.Equal(told, []int{before, before + 1}) {
+		t.Errorf("followed %v accounts, want %d and one more", told, before)
 	}
 }
 

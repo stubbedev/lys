@@ -74,3 +74,6 @@ account-set-client-help = lys hat keinen eigenen Client. clients zeigt die Anlei
 account-set-client-provider = Der Anbieter, wie clients ihn zeigt
 account-set-client-id = Die Client-ID
 account-set-client-secret = Das Client-Geheimnis, wenn der Anbieter eines ausgibt
+
+## watch
+account-watch = Die Konten und ihren Zustand ausgeben, jetzt und wenn sich das ändert

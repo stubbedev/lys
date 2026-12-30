@@ -27,6 +27,7 @@ type fake struct {
 	all     []agentsapi.Session
 	said    []agentsapi.Message
 	deleted []agentsapi.SessionID
+	did     []string
 }
 
 func (f *fake) Workspaces(context.Context, agentsapi.None) ([]agentsapi.Workspace, error) {
@@ -62,6 +63,27 @@ func (f *fake) Messages(_ context.Context, req agentsapi.ListMessages) ([]agents
 func (f *fake) DeleteSession(_ context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
 	f.deleted = append(f.deleted, id)
 	return agentsapi.None{}, nil
+}
+
+func (f *fake) ChangeSession(_ context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error) {
+	f.did = append(f.did, "rename "+string(req.Session))
+	return agentsapi.Session{ID: req.Session, Title: *req.Title}, nil
+}
+
+func (f *fake) Cancel(_ context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error) {
+	f.did = append(f.did, "stop "+string(id))
+	return nil, nil
+}
+
+func (f *fake) DeletedSessions(context.Context, agentsapi.None) ([]agentsapi.DeletedSession, error) {
+	return []agentsapi.DeletedSession{
+		{Session: agentsapi.Session{ID: "old1", Title: "Last week"}}, {Session: agentsapi.Session{ID: "old2", Title: "Before"}},
+	}, nil
+}
+
+func (f *fake) RestoreSession(_ context.Context, id agentsapi.SessionID) (agentsapi.Session, error) {
+	f.did = append(f.did, "restore "+string(id))
+	return agentsapi.Session{ID: id, Title: "Last week"}, nil
 }
 
 func (f *fake) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {
@@ -121,6 +143,23 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestASessionIsChanged(t *testing.T) {
+	for _, tc := range []struct {
+		args     []string
+		did, out string
+	}{
+		{[]string{"rename", "ab", "Green again"}, "rename abc", "Green again\tabc\n"},
+		{[]string{"stop", "xy"}, "stop xyz", "A new page\txyz\n"},
+		{[]string{"restore", "old1"}, "restore old1", "Last week\told1\n"},
+	} {
+		f := filled()
+		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, tc.args...)...)
+		if got != (clitest.Outcome{Out: tc.out}) || !slices.Equal(f.did, []string{tc.did}) {
+			t.Errorf("%q: %+v, did %q", tc.args, got, f.did)
+		}
+	}
+}
+
 func TestWhatCannotBeDone(t *testing.T) {
 	for args, want := range map[string]struct {
 		kind op.Kind
@@ -129,10 +168,14 @@ func TestWhatCannotBeDone(t *testing.T) {
 		"list -n -1":  {op.Misused, "fewer than none"},
 		"show nobody": {op.Failed, `no session "nobody"`},
 		"delete q":    {op.Failed, `no session "q"`},
+		"stop q":      {op.Failed, `no session "q"`},
+		"rename q x":  {op.Failed, `no session "q"`},
+		"restore abc": {op.Failed, `no deleted session has the id "abc"`},
+		"restore old": {op.Failed, `2 deleted sessions have an id that begins with "old"`},
 	} {
 		f := filled()
 		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, strings.Fields(args)...)...)
-		if got.Status != int(want.kind) || !strings.Contains(got.Err, want.says) || len(f.deleted) != 0 {
+		if got.Status != int(want.kind) || !strings.Contains(got.Err, want.says) || len(f.deleted)+len(f.did) != 0 {
 			t.Errorf("%s: %+v, deleted %q", args, got, f.deleted)
 		}
 	}

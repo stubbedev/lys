@@ -91,3 +91,6 @@ contact-books-help = Una libreta la guarda solo lys-contacts, una carpeta de arc
 
 ## sync
 contact-sync = Sincronizar ahora las libretas de direcciones
+
+## watch
+contact-watch = Mostrar los contactos, ahora y cuando cambien
