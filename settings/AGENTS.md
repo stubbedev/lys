@@ -12,11 +12,10 @@ just settings::docker check
 just packages lys-settings
 ```
 
-`just test` starts a headless lys-wm in a private runtime directory. Run it, and
-`just check`, through `just docker <recipe>` or in CI, never against the desktop
-session on the host. A plain `go test ./...` stays safe: the end-to-end test and
-the contract test skip without `LYS_SETTINGS_HEADLESS`, and no test touches the
-real config, whose directories are private to each test.
+The tests start a headless lys-wm in a private runtime directory where
+`LYS_TEST_HEADLESS` is set: in `just docker <recipe>` and in CI. A plain
+`go test ./...` stays safe: the end-to-end test skips without it, and no test
+touches the real config, whose directories are private to each test.
 
 The repository's own rules (the vendor hash, CI, releases, the tracker) are in
 the root `AGENTS.md`.

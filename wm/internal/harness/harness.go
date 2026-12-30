@@ -21,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
@@ -240,6 +241,7 @@ func xwaylandDisplay() int {
 
 func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	t.Helper()
+	wltest.Headless(t)
 	dir := testenv.SocketDir(t)
 	h := &Harness{t: t, RuntimeDir: dir, trace: &syncBuffer{}, xlog: &syncBuffer{}, done: make(chan error, 1)}
 	t.Cleanup(h.stop)

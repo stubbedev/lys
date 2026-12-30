@@ -18,19 +18,19 @@ import (
 
 // The compositor-in-the-loop suite: attaches to the private headless
 // sway session the just headless recipe booted (TestMain, only when
-// LYS_TEST_HEADLESS is set), runs the widget showcase inside it, and drives
+// LYS_TEST_SESSION is set), runs the widget showcase inside it, and drives
 // a synthetic seat against it. Every
 // assertion lands on the client's own trace log - the input must have
 // traversed compositor, wire, session and widget tree for a trace to
 // appear, which is what makes this a regression net for live-input
 // bugs (#1) that widget-tree unit tests cannot see.
 
-// run gates the suite: without LYS_TEST_HEADLESS the integration tests
+// run gates the suite: without LYS_TEST_SESSION the integration tests
 // skip (local dev has no compositor), with it set the env is required
 // and a missing compositor fails the package - a skip behind
-// LYS_TEST_HEADLESS would be a silent hole in CI.
+// LYS_TEST_SESSION would be a silent hole in CI.
 func run(m *testing.M) int {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
+	if os.Getenv(wltest.SessionEnv) == "" {
 		return m.Run()
 	}
 	env, err := Attach()
@@ -84,9 +84,7 @@ const attemptTimeout = 3 * time.Second
 
 func requireEnv(t *testing.T) {
 	t.Helper()
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; compositor input tests run under just check-headless")
-	}
+	wltest.Require(t)
 }
 
 // startShowcase launches a fresh showcase client (its own log, its own

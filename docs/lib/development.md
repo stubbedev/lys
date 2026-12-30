@@ -74,7 +74,7 @@ Importable by the tests of every lys component.
 | --- | --- |
 | `golden` | Compares pixels against committed PNG goldens, exact by default. A missing golden fails. `Reference` compares against another renderer's output within a `Tolerance`. `UPDATE_GOLDEN=1` rewrites goldens |
 | `gputest` | Selects the GPU tests' Vulkan driver from `LYS_TEST_GPU`: `lavapipe` for Mesa's CPU driver, `host` for the host's GPU (failing, with the devices it found, when the loader offers only CPU devices); any other value is an error; unset runs where a device exists and skips elsewhere. `Compare` holds a GPU frame to the CPU's within a `Bound`: a base and one level per over-blend `render.Blends` counts at each pixel ([parity](/lib/rendering#parity-with-the-cpu)) |
-| `wltest` | Private runtime dir, loopback display for wire-level tests, fake linux-dmabuf feedback, and a client that shows solid-colour surfaces on the headless compositor (`LYS_TEST_HEADLESS`) |
+| `wltest` | Private runtime dir, loopback display for wire-level tests, fake linux-dmabuf feedback, and a client that shows solid-colour surfaces on the headless compositor. `Headless` and `Compositor` skip a test that starts a compositor unless `LYS_TEST_HEADLESS` is set, `Require` one that joins a booted session unless `LYS_TEST_SESSION` names it |
 | `pipewire/pwtest` | Private PipeWire daemon and libpipewire reference consumers |
 | `eis/eistest` | libei reference client for EIS servers |
 | `dbustest` | Private `dbus-daemon`s configured from a generated file; needs only `dbus-daemon` on `PATH`. `NewPipe` is a descriptor to send whose `RequireEveryCopyClosed` fails the test while any copy the bus handed out is still open |
@@ -89,7 +89,7 @@ Importable by the tests of every lys component.
 | `timerfd/timerfdtest` | `Sleep` takes the kernel through a suspend and resume of its core, for a test of a clock in a VM |
 | `wallclock/wallclocktest` | `SetZone` replaces a zone file the way timedated does, with a fixed zone of a given name and offset, for a `wallclock.SystemClock` watching it |
 | `sockdir` | A directory short enough for Unix socket paths (`sun_path` is 108 bytes) |
-| `testhome` | Runs a test binary against a scratch home and no session but its own: `Run` (or `Main`) in `TestMain` moves `HOME` and the XDG per-user directories, unsets the variables that advertise a compositor, display or media server, and pins the session bus, the system bus and the sound server to sockets only a test's own fake serves, keeping the go command's caches and a recipe's headless session (`LYS_TEST_HEADLESS`). `RequireNoHostSession`, called from one test per package, fails where a host endpoint is still within reach |
+| `testhome` | Runs a test binary against a scratch home and no session but its own: `Run` (or `Main`) in `TestMain` moves `HOME` and the XDG per-user directories, unsets the variables that advertise a compositor, display or media server, and pins the session bus, the system bus and the sound server to sockets only a test's own fake serves, keeping the go command's caches and a recipe's session (`LYS_TEST_SESSION`). `RequireNoHostSession`, called from one test per package, fails where a host endpoint is still within reach |
 
 A package whose tests build applications, dial a bus or connect to a display
 isolates itself with both halves:

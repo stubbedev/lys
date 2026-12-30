@@ -83,7 +83,7 @@ in
               "echo $status > /tmp/seat.status) > /dev/null 2>&1 &"
           )
           seat.succeed(
-              "(status=0; cd ${tests}/wm/internal/session && LYS_WM_SEAT=1 LYS_WM_HEADLESS=1 HOME=/tmp TMPDIR=/tmp timeout -s QUIT -k 10 240 ${tests}/bin/session.test -test.count=1 -test.v > /tmp/input.log 2>&1 || status=$?; "
+              "(status=0; cd ${tests}/wm/internal/session && LYS_WM_SEAT=1 LYS_TEST_HEADLESS=1 HOME=/tmp TMPDIR=/tmp timeout -s QUIT -k 10 240 ${tests}/bin/session.test -test.count=1 -test.v > /tmp/input.log 2>&1 || status=$?; "
               "echo $status > /tmp/input.status) > /dev/null 2>&1 &"
           )
 
@@ -100,7 +100,7 @@ in
           assert not unexpected, f"these tests did not run: {unexpected}"
 
       def gpu_tests(name, dir, tests, allowed):
-          ran(name, f"cd ${tests}/wm/internal/{dir} && LYS_WM_HEADLESS=1 GOTRACEBACK=crash HOME=/tmp TMPDIR=/tmp timeout 280 ${tests}/bin/{name}.test "
+          ran(name, f"cd ${tests}/wm/internal/{dir} && LYS_TEST_HEADLESS=1 GOTRACEBACK=crash HOME=/tmp TMPDIR=/tmp timeout 280 ${tests}/bin/{name}.test "
               f"-test.count=1 -test.v -test.run '{tests}' > /tmp/{name}.log 2>&1")
           print(gpu.succeed(f"grep -E '^(--- |    --- |ok|FAIL|PASS|.*_test.go:.*(frame|nested|async))' /tmp/{name}.log"))
           assert_ran(f"/tmp/{name}.log", allowed)

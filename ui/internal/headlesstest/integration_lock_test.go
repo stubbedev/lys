@@ -215,7 +215,7 @@ func runLockHelper(t *testing.T, mode string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*lockTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSessionLockRivalHelper$", "-test.v")
-	cmd.Env = append(privateEnv(wltest.HeadlessEnv+"=", wldisplay.Env+"="+testEnv.Display, xdg.RuntimeDirEnv+"="+testEnv.Dir), rivalEnv+"="+mode,
+	cmd.Env = append(privateEnv(wltest.SessionEnv+"=", wldisplay.Env+"="+testEnv.Display, xdg.RuntimeDirEnv+"="+testEnv.Dir), rivalEnv+"="+mode,
 		// The helper's lock lifecycle, when the suite is built with the
 		// lysdebug tag (a no-op otherwise).
 		debug.Env+"=shell,wire")

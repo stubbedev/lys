@@ -1096,9 +1096,10 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   10-bit and float targets blend unrounded.
 - `harness` boots the same compositor `cmd/lys-wm` runs on the headless
   backend, in process, with a private `XDG_RUNTIME_DIR`, and drives real
-  clients from the dev shell. `just test` sets `LYS_WM_HEADLESS=1`, turning a
-  missing tool into a failure (`testenv`). `just gates`, which CI runs, runs
-  the suite under the race detector with the same setting.
+  clients from the dev shell. It runs where `LYS_TEST_HEADLESS` is
+  set: in `just docker <recipe>` and in CI, where a missing tool is a failure
+  (`testenv`). `just gates`, which CI runs, runs the suite under the race
+  detector too.
 - Tests that open the machine's DRM cards or render on its GPU carry
   `OnHardware`, `WithoutMaster` or `OnARenderNode` in their names, and those
   that take DRM master `OnASeat`. `just test` and `just race` skip all four

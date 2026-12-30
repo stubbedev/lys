@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -87,6 +88,7 @@ func startWithXwayland(t *testing.T, binary, config string) *running {
 
 func launch(t *testing.T, binary, config string, extra ...string) *running {
 	t.Helper()
+	wltest.Headless(t)
 	testenv.XKBCompiler(t)
 	dir := testenv.SocketDir(t)
 	runtime := filepath.Join(dir, "runtime")

@@ -22,7 +22,9 @@ just outputs-check <system>   # after a change to the flake or nix/: every outpu
 
 Tests that start a compositor, a bus or a session run in a container
 (`just <component>::docker <recipe>`), a NixOS VM (`just checks <name>`) or CI,
-never against the desktop session on the host.
+never against the desktop session on the host. Those three set
+`LYS_TEST_HEADLESS`, without which `lib/wltest` skips every test that starts a
+compositor; a new one goes through `wltest.Headless` or `wltest.Compositor`.
 
 After a `go.mod` change, refresh the `vendorHash`es with `just vendor-hash`.
 A new component, or a new CI job, is an entry in `ci/components.json`.

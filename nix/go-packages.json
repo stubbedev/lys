@@ -2380,6 +2380,10 @@
       "strings",
       "time"
     ],
+    "testImports": [
+      "lib/wltest",
+      "lib/wmipc"
+    ],
     "testExternal": [
       "go.yaml.in/yaml/v3",
       "path/filepath",
@@ -7408,6 +7412,7 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wldisplay",
+      "lib/wltest",
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg"
@@ -9076,6 +9081,7 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wldisplay",
+      "lib/wltest",
       "lib/xdg"
     ],
     "external": [
@@ -16776,6 +16782,7 @@
       "image/color",
       "net",
       "os",
+      "os/exec",
       "path/filepath",
       "slices",
       "sync",
@@ -16783,6 +16790,9 @@
     ],
     "testImports": [
       "lib/testbuild"
+    ],
+    "testExternal": [
+      "strings"
     ]
   },
   "lib/wmipc": {
@@ -21881,6 +21891,7 @@
       "lib/userdb/userdbtest",
       "lib/vinput",
       "lib/waittest",
+      "lib/wltest",
       "lib/wmipc/wmchord",
       "login/dmsocket/dmsockettest",
       "secrets/secretbus",
@@ -22041,6 +22052,7 @@
       "lib/dbusx",
       "lib/waittest",
       "lib/wldisplay",
+      "lib/wltest",
       "lib/wmipc",
       "lib/xdg",
       "lib/xdisplay",
@@ -29472,6 +29484,7 @@
       "lib/testhome",
       "lib/threadprio/threadpriotest",
       "lib/waittest",
+      "lib/wltest",
       "lib/wmipc/wmclient",
       "wm/internal/looptest",
       "wm/internal/protocol/client/colormanagement",
@@ -29545,6 +29558,7 @@
       "lib/drm",
       "lib/fdtest",
       "lib/testhome",
+      "lib/wltest",
       "wm/internal/testenv"
     ],
     "testExternal": [
@@ -29742,6 +29756,7 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wldisplay",
+      "lib/wltest",
       "lib/xdg",
       "wm/internal/compositor",
       "wm/internal/server",
@@ -30345,6 +30360,7 @@
     "imports": [
       "lib/waittest",
       "lib/wldisplay",
+      "lib/wltest",
       "lib/wmipc",
       "lib/xdg",
       "lib/xdisplay",
@@ -32321,6 +32337,7 @@
       "lib/kernfs",
       "lib/render",
       "lib/udmabuf",
+      "lib/wltest",
       "lib/xcursor",
       "wm/internal/render/vulkan",
       "wm/internal/xkb"

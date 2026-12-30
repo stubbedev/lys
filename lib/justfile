@@ -123,7 +123,7 @@ gpu-host:
         trap 'just test-env-stop "$dir"' EXIT INT TERM
         # shellcheck source=/dev/null
         . "$dir/client.env"
-        export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_HEADLESS=1
+        export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_SESSION="$dir" LYS_TEST_HEADLESS=1
         go test -count=1 -v -run Headless ./capture 2>&1 | grep -vE '^=== (RUN|PAUSE|CONT)' || rc=1
         exit $rc
     )
@@ -157,7 +157,7 @@ race:
 
 # The compositor-in-the-loop tests: boots a private headless sway with
 # the test-env recipe, then runs capture and virtual input against it
-# with LYS_TEST_HEADLESS=1. The env is always torn down, pass or fail.
+# as LYS_TEST_SESSION. The env is always torn down, pass or fail.
 # Needs no display and never touches the desktop session.
 headless:
     #!/bin/sh
@@ -166,7 +166,7 @@ headless:
     trap 'just test-env-stop "$dir"' EXIT INT TERM
     # shellcheck source=/dev/null
     . "$dir/client.env"
-    export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_HEADLESS=1
+    export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_SESSION="$dir" LYS_TEST_HEADLESS=1
     # The packages share one compositor: run them one at a time, so no
     # package's surfaces show in another's captures.
     go test -p 1 ./capture ./vinput -count=1

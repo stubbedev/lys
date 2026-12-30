@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
@@ -31,14 +32,12 @@ import (
 // to stop before it is killed.
 const Bound = 60 * time.Second
 
-// Need skips t outside `just test`, which sets LYS_SETTINGS_HEADLESS away
-// from the desktop session, and puts lys-wm and lysctl, built from this
+// Need skips t where a run does not let tests start a compositor
+// (wltest.HeadlessEnv), and puts lys-wm and lysctl, built from this
 // source tree, first on PATH.
 func Need(t *testing.T) {
 	t.Helper()
-	if os.Getenv("LYS_SETTINGS_HEADLESS") == "" {
-		t.Skip("set by `just test`, which runs away from the desktop session")
-	}
+	wltest.Headless(t)
 	lyswmtest.OnPath(t)
 }
 

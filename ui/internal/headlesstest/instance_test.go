@@ -1,7 +1,6 @@
 package headlesstest
 
 import (
-	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -15,9 +14,7 @@ import (
 // the forwarded invocation. Everything rides on the same
 // compositor/wire/loop path a desktop launch would.
 func TestSingleInstanceForwardsToPrimary(t *testing.T) {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; compositor input tests run under just check-headless")
-	}
+	wltest.Require(t)
 	bin, err := clienttest.Path("lys-ui-messages")
 	if err != nil {
 		t.Fatal(err)

@@ -34,7 +34,7 @@ var isolatedKeys = []string{"HOME", xdg.ConfigHomeEnv, xdg.DataHomeEnv, xdg.Stat
 
 func restoreAfter(t *testing.T) {
 	t.Helper()
-	for _, k := range slices.Concat(isolatedKeys, sessionEnv[:], toolchainEnv[:], []string{wltest.HeadlessEnv, SessionEnv, tmpEnv, goTmpEnv, languageEnv}) {
+	for _, k := range slices.Concat(isolatedKeys, sessionEnv[:], toolchainEnv[:], []string{wltest.SessionEnv, tmpEnv, goTmpEnv, languageEnv}) {
 		v, set := os.LookupEnv(k)
 		t.Setenv(k, v)
 		if !set {
@@ -58,8 +58,7 @@ func (v *verdict) Errorf(format string, args ...any) {
 
 func guard(t *testing.T) []string {
 	t.Helper()
-	t.Setenv(wltest.HeadlessEnv, "")
-	t.Setenv(SessionEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	return verdictOf(t)
 }
 
@@ -82,13 +81,13 @@ func hostRuntimeDir() string { return xdg.LoginRuntimeDir(os.Getuid()) }
 func TestTheIsolatedTestBinaryReachesNoHostSession(t *testing.T) {
 	RequireNoHostSession(t)
 	if errs := guard(t); len(errs) != 0 {
-		t.Errorf("outside a headless run the guard says %q", errs)
+		t.Errorf("the guard says %q", errs)
 	}
 }
 
 func TestIsolatePointsEveryUserDirAndBusUnderHome(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	for _, k := range isolatedKeys {
 		t.Setenv(k, "/real/"+k)
 	}
@@ -117,7 +116,7 @@ func TestIsolatePointsEveryUserDirAndBusUnderHome(t *testing.T) {
 
 func TestIsolateFailsWhereTheRuntimeDirCannotBeMade(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -129,7 +128,7 @@ func TestIsolateFailsWhereTheRuntimeDirCannotBeMade(t *testing.T) {
 
 func TestIsolateUnsetsEverySessionVariable(t *testing.T) {
 	restoreAfter(t)
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	for _, k := range sessionEnv {
 		t.Setenv(k, "host-"+k)
 	}
@@ -146,20 +145,20 @@ func TestIsolateUnsetsEverySessionVariable(t *testing.T) {
 func TestIsolateKeepsTheSessionAHeadlessRecipeBooted(t *testing.T) {
 	restoreAfter(t)
 	recipe := t.TempDir()
-	t.Setenv(wltest.HeadlessEnv, "1")
+	t.Setenv(wltest.SessionEnv, recipe)
 	t.Setenv(xdg.RuntimeDirEnv, recipe)
 	t.Setenv(dbusx.SessionBusEnv, "unix:path="+recipe+"/bus")
 	t.Setenv(dbusx.SystemBusEnv, "unix:path=/run/dbus/system_bus_socket")
 	for _, k := range sessionEnv {
-		t.Setenv(k, "recipe-"+k)
+		t.Setenv(k, filepath.Join(recipe, k))
 	}
 	home := t.TempDir()
 	if err := isolate(home); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range sessionEnv {
-		if got := os.Getenv(k); got != "recipe-"+k {
-			t.Errorf("%s = %q, want the recipe's %q", k, got, "recipe-"+k)
+		if got := os.Getenv(k); got != filepath.Join(recipe, k) {
+			t.Errorf("%s = %q, want the recipe's %q", k, got, filepath.Join(recipe, k))
 		}
 	}
 	for k, want := range map[string]string{
@@ -274,7 +273,7 @@ func TestIsolateFailsWhenTheGoCommandCannotSay(t *testing.T) {
 func TestMainIsolatesRunsAndRemovesTheHome(t *testing.T) {
 	restoreAfter(t)
 	t.Setenv(isolation.Env, "")
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	outer := os.Getenv("HOME")
 	var home string
 	code := Main(func() int {
@@ -301,7 +300,7 @@ func TestMainIsolatesRunsAndRemovesTheHome(t *testing.T) {
 func TestMainKeepsTheHomeAndEveryTemporaryOnATmpfs(t *testing.T) {
 	restoreAfter(t)
 	t.Setenv(isolation.Env, "")
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	t.Setenv(goTmpEnv, os.TempDir())
 	var scratch string
 	code := Main(func() int {
@@ -371,7 +370,7 @@ func TestMainRunsTheChildOfAnIsolatedTestAsItIs(t *testing.T) {
 func TestMainReadsEnglishWhateverTheHostSpeaks(t *testing.T) {
 	restoreAfter(t)
 	t.Setenv(isolation.Env, "")
-	t.Setenv(wltest.HeadlessEnv, "")
+	t.Setenv(wltest.SessionEnv, "")
 	t.Setenv(languageEnv, "de_DE:fr")
 	var during string
 	if code := Main(func() int { during = os.Getenv(languageEnv); return 0 }); code != 0 {
@@ -420,8 +419,6 @@ func TestTheGuardFailsASessionBusThatAnswers(t *testing.T) {
 func TestTheGuardFailsASystemBusThatAnswers(t *testing.T) {
 	dbustest.Start(t).UseAsSystemBus(t)
 	wantOnly(t, guard(t), "a system bus answers")
-	t.Setenv(wltest.HeadlessEnv, "1")
-	wantOnly(t, verdictOf(t), "a system bus answers")
 }
 
 func TestTheGuardFailsACompositorThatAnswers(t *testing.T) {
@@ -466,23 +463,31 @@ func TestTheGuardFailsAnEndpointInTheHostsRuntimeDir(t *testing.T) {
 	}
 }
 
-func TestTheGuardFailsAHeadlessRunOnTheHostsSession(t *testing.T) {
+func TestARunThatMayStartCompositorsKeepsNoSessionOfTheHosts(t *testing.T) {
+	restoreAfter(t)
+	t.Setenv(wltest.SessionEnv, "")
 	t.Setenv(wltest.HeadlessEnv, "1")
-	t.Setenv(SessionEnv, "")
 	t.Setenv(xdg.RuntimeDirEnv, hostRuntimeDir())
+	t.Setenv(wldisplay.Env, "wayland-host")
 	wantOnly(t, verdictOf(t), "is in the host's runtime directory")
+	if err := isolate(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if errs := verdictOf(t); len(errs) != 0 {
+		t.Errorf("isolated, the guard says %q", errs)
+	}
 }
 
 func recipeSession(t *testing.T, dir string, env map[string]string) (home string) {
 	t.Helper()
 	restoreAfter(t)
-	for _, k := range slices.Concat(sessionEnv[:], []string{dbusx.SessionBusEnv, wltest.HeadlessEnv}) {
+	for _, k := range slices.Concat(sessionEnv[:], []string{dbusx.SessionBusEnv}) {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv(SessionEnv, dir)
+	t.Setenv(wltest.SessionEnv, dir)
 	t.Setenv(xdg.RuntimeDirEnv, dir)
 	for k, v := range env {
 		t.Setenv(k, v)

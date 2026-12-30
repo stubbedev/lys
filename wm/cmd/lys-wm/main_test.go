@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xcursor"
@@ -253,6 +254,7 @@ func startSession(t *testing.T, config string) (string, string, <-chan error) {
 
 func startSessionOnBus(t *testing.T, config, bus string) (string, string, <-chan error) {
 	t.Helper()
+	wltest.Headless(t)
 	t.Setenv(dbusx.SessionBusEnv, bus)
 	testenv.XKBCompiler(t)
 	dir := testenv.SocketDir(t)

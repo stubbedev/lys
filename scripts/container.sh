@@ -88,4 +88,4 @@ exec just "$recipe"'
 docker run --rm --init --user "$(id -u):$(id -g)" "${host[@]}" "$@" \
 	--memory "$memory" --memory-swap "$memory" --pids-limit 4096 --tmpfs /dev/shm:rw,nosuid,nodev,exec,size=1g,mode=1777 \
 	-v /nix/store:/nix/store:ro -v "$dir/env.sh:/env.sh:ro" -v "$dir/passwd:/etc/passwd:ro" -v "$dir/group:/etc/group:ro" -v "$root:/src" -v "$volume:/go" -w "/src/$component" -e SSL_CERT_FILE="$certs" \
-	debian:trixie-slim "$bash" -c "$inner" docker "$recipe" "${aliases[@]}"
+	-e LYS_TEST_HEADLESS=1 debian:trixie-slim "$bash" -c "$inner" docker "$recipe" "${aliases[@]}"

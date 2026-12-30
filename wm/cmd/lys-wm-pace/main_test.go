@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
@@ -140,6 +141,7 @@ func TestOverviewStepsReportHowLongTheMotionTakes(t *testing.T) {
 
 func buildCompositor(t *testing.T) string {
 	t.Helper()
+	wltest.Headless(t)
 	testenv.Keymap(t)
 	goTool := testenv.Require(t, "go")
 	binary := filepath.Join(t.TempDir(), wmipc.Program)

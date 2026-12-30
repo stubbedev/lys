@@ -23,9 +23,10 @@ nix develop .#settings
 | `just dist` | The release binary, into `dist/` |
 | `just run [args]` | Run the app |
 
-`just test`, `just race` and `just check` start a headless lys-wm: run them through
-`just docker`, never against the desktop session. A plain `go test ./...` is safe:
-the end-to-end and contract tests skip without `LYS_SETTINGS_HEADLESS`.
+Run `just test`, `just race` and `just check` through `just docker`: the tests that
+start a headless lys-wm run only there and in CI. A plain `go test ./...` is safe:
+the end-to-end test skips without `LYS_TEST_HEADLESS`, which only the container
+and CI set.
 
 ## Tests
 

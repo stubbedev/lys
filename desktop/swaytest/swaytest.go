@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -39,12 +40,11 @@ const (
 // before it loads its config and cursor theme. It gets a private
 // session bus: without one, nixpkgs' wrapper runs it under
 // dbus-run-session, whose process is not sway's. Its log is shown when
-// it fails to start. A host without sway skips the test.
+// it fails to start. A run that does not let tests start a compositor
+// (wltest.HeadlessEnv) skips the test.
 func Start(t *testing.T, env ...string) *os.Process {
 	t.Helper()
-	if _, err := exec.LookPath("sway"); err != nil {
-		t.Skip("sway is not installed (the nix dev shell carries it)")
-	}
+	sway := wltest.Compositor(t, "sway")
 	dir := sockdir.Dir(t)
 	config := filepath.Join(dir, "config")
 	if err := os.WriteFile(config, nil, 0o600); err != nil {
@@ -55,7 +55,7 @@ func Start(t *testing.T, env ...string) *os.Process {
 		t.Fatal(err)
 	}
 	defer log.Close()
-	cmd := exec.Command("sway", "-d", "-c", config) //nolint:gosec // sway from PATH, for a test
+	cmd := exec.Command(sway, "-d", "-c", config) //nolint:gosec // sway from PATH, for a test
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.Env = append(testhome.WithoutSession(os.Environ()), xdg.RuntimeDirEnv+"="+dir, dbusx.SessionBusEnv+"="+dbustest.Start(t).Address, "WLR_BACKENDS=headless", "WLR_RENDERER=pixman", "WLR_LIBINPUT_NO_DEVICES=1")
 	cmd.Env = append(cmd.Env, env...)

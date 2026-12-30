@@ -17,12 +17,11 @@ import (
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/udmabuf"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/wm/internal/render/vulkan"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
-
-const strictEnv = "LYS_WM_HEADLESS"
 
 const SeatEnv = "LYS_WM_SEAT"
 
@@ -30,8 +29,8 @@ const HangLimit = 30 * time.Second
 
 func missing(t testing.TB, format string, args ...any) {
 	t.Helper()
-	if os.Getenv(strictEnv) == "1" {
-		t.Fatalf(format+"; "+strictEnv+"=1 forbids skipping", args...)
+	if os.Getenv(wltest.HeadlessEnv) != "" {
+		t.Fatalf(format+"; "+wltest.HeadlessEnv+" forbids skipping", args...)
 	}
 	t.Skipf(format, args...)
 }

@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -19,16 +20,46 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// HeadlessEnv is set by the recipes that boot a headless compositor
-// for a test run; Require skips without it.
+// HeadlessEnv lets tests start a compositor. scripts/container.sh, the
+// CI jobs and the VMs set it, and so do the recipes that are there to
+// run such tests; a plain go test beside a desktop session does not.
 const HeadlessEnv = "LYS_TEST_HEADLESS"
 
-// Require skips a test that needs the headless compositor when the
-// run has none.
-func Require(t *testing.T) {
+// SessionEnv is how a recipe that boots a session for a test run (a
+// headless compositor, a VM's desktop) names it to the tests: the
+// session's runtime directory. testhome then leaves that session in
+// place and holds every endpoint to it, wherever the directory lies: in
+// a VM it is /run/user/<uid>, which on a developer's machine is the
+// desktop's.
+const SessionEnv = "LYS_TEST_SESSION"
+
+// Headless skips a test that starts a compositor unless the run lets it.
+func Headless(t testing.TB) {
 	t.Helper()
 	if os.Getenv(HeadlessEnv) == "" {
-		t.Skipf("%s is not set; compositor tests run under just headless", HeadlessEnv)
+		t.Skipf("%s is not set: a test that starts a compositor runs in the component's container (just docker), in CI or in a VM", HeadlessEnv)
+	}
+}
+
+// Compositor is Headless and the path of program, a compositor the test
+// starts. A run that lets it and has none fails: a skip would leave the
+// tests out of the very runs that are there for them.
+func Compositor(t testing.TB, program string) string {
+	t.Helper()
+	Headless(t)
+	path, err := exec.LookPath(program)
+	if err != nil {
+		t.Fatalf("%s is set and %s is not installed (the nix dev shell carries it): %v", HeadlessEnv, program, err)
+	}
+	return path
+}
+
+// Require skips a test that joins the session a recipe booted when the
+// run has none.
+func Require(t testing.TB) {
+	t.Helper()
+	if os.Getenv(SessionEnv) == "" {
+		t.Skipf("%s is not set; tests of a booted session run under just headless", SessionEnv)
 	}
 }
 

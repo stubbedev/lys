@@ -19,6 +19,7 @@ const cageClientEnv = "LYS_UI_CAGE_CLIENT_DONE"
 
 func TestHeadlessToplevelRunsOnCage(t *testing.T) {
 	wltest.Require(t)
+	cage := wltest.Compositor(t, "cage")
 	if done := os.Getenv(cageClientEnv); done != "" {
 		runCageClient(t, done)
 		return
@@ -32,7 +33,7 @@ func TestHeadlessToplevelRunsOnCage(t *testing.T) {
 	t.Setenv("WLR_LIBINPUT_NO_DEVICES", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "cage", "--", os.Args[0], "-test.v", "-test.run=^"+t.Name()+"$")
+	cmd := exec.CommandContext(ctx, cage, "--", os.Args[0], "-test.v", "-test.run=^"+t.Name()+"$")
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	if _, statErr := os.Stat(done); err != nil || statErr != nil {

@@ -3,19 +3,16 @@ package vinput
 import (
 	"bytes"
 	"errors"
-	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wltest"
 )
 
-// The devices against the headless sway the just headless recipe
-// boots (LYS_TEST_HEADLESS set); without it they skip.
+// The devices against the headless sway the just headless recipe boots; without
+// it they skip.
 func TestDialArmsTheDevices(t *testing.T) {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; vinput tests run under just check-headless")
-	}
+	wltest.Require(t)
 	fallback := []byte("xkb_keymap { xkb_keycodes { include \"evdev\" }; xkb_types { include \"complete\" }; xkb_compat { include \"complete\" }; xkb_symbols { include \"pc+us\" }; };\n")
 	d, err := Dial("", Options{Keyboard: true, FallbackKeymap: fallback})
 	if err != nil {
@@ -61,9 +58,7 @@ func TestDialArmsTheDevices(t *testing.T) {
 // A closed device refuses pointer requests instead of writing to the
 // gone connection.
 func TestClosedDeviceRefusesInput(t *testing.T) {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; vinput tests run under just check-headless")
-	}
+	wltest.Require(t)
 	d, err := Dial("", Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +80,7 @@ func TestDialWithoutACompositor(t *testing.T) {
 }
 
 func TestAKeymapOfItsOwnWinsOverTheSeats(t *testing.T) {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; vinput tests run under just check-headless")
-	}
+	wltest.Require(t)
 	own := []byte("xkb_keymap { xkb_keycodes { <K1> = 9; }; xkb_types { include \"complete\" }; xkb_compat { include \"complete\" }; xkb_symbols { key <K1> {[Return]}; }; };\n")
 	d, err := Dial("", Options{Keyboard: true, Keymap: own, FallbackKeymap: []byte("unused")})
 	if err != nil {
@@ -106,9 +99,7 @@ func TestAKeymapOfItsOwnWinsOverTheSeats(t *testing.T) {
 // headless sway) fails Dial with ErrNoTouch rather than arming a device
 // whose touches would go nowhere.
 func TestTouchWithoutTheProtocolIsRefused(t *testing.T) {
-	if os.Getenv(wltest.HeadlessEnv) == "" {
-		t.Skip("LYS_TEST_HEADLESS is not set; vinput tests run under just check-headless")
-	}
+	wltest.Require(t)
 	if ok, err := TouchAvailable(""); ok || err != nil {
 		t.Fatalf("TouchAvailable = %v, %v on a compositor without the protocol", ok, err)
 	}

@@ -86,7 +86,7 @@ atspi-verify:
 
 # Run the compositor-in-the-loop input tests (internal/headlesstest):
 # boots a private headless sway with the test-env recipe, then runs
-# the suite against it with LYS_TEST_HEADLESS=1 - the tests attach to the
+# the suite against it as LYS_TEST_SESSION - the tests attach to the
 # running compositor, launch the showcase, and drive a synthetic seat
 # through pointer and keyboard while asserting on the client's trace
 # log. The env is always torn down, pass or fail. Runs inside the dev
@@ -120,7 +120,7 @@ docker recipe="check" memory="10g":
     @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --alias FONTCONFIG_FILE=LYS_UI_TEST_FONTCONFIG ui {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE --device /dev/kvm --ulimit nice=30:30 --ulimit rtprio=1:1
 
 # `check` plus the headless input gate - what CI runs. The gate is
-# required there: LYS_TEST_HEADLESS=1 turns every skip into a failure.
+# required there: LYS_TEST_SESSION turns every skip into a failure.
 check-headless: check headless
 
 # Static analysis of every package with go vet.

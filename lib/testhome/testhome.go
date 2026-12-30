@@ -39,14 +39,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdisplay"
 )
 
-// SessionEnv is how a recipe that boots a session for a test run (a
-// headless compositor, a VM's desktop) names it to the tests: the
-// session's runtime directory. Main then leaves that session in place,
-// and RequireNoHostSession holds every endpoint to it, wherever the
-// directory lies: in a VM it is /run/user/<uid>, which on a developer's
-// machine is the desktop's.
-const SessionEnv = "LYS_TEST_SESSION"
-
 const (
 	tmpEnv      = "TMPDIR"
 	goTmpEnv    = "GOTMPDIR"
@@ -99,16 +91,15 @@ const scratchFS = kernfs.SharedMemory
 // Isolating points HOME and the XDG per-user directories under a fresh
 // temp directory, and the system bus at a socket there that nothing
 // serves: a test that needs a system bus starts its own and points the
-// process at it (dbustest's UseAsSystemBus). Outside a headless run it
-// also unsets every variable that advertises a running compositor,
-// display, desktop or media server, and points the runtime directory,
+// process at it (dbustest's UseAsSystemBus). Without a session it also
+// unsets every variable that advertises a running compositor, display,
+// desktop or media server, and points the runtime directory,
 // which it creates with mode 0700, the session bus and the sound
 // server at sockets under the temp directory, where only a test's own
-// fake can be. In a headless run (wltest.HeadlessEnv), or with a session
-// a recipe named (SessionEnv), the session in the environment is the
-// one the recipe booted for the tests, and stays: only the system bus
-// and the sound server are pinned, the latter to the recipe's runtime
-// directory, and a session bus the recipe did not name, to a socket
+// fake can be. With a session a recipe named (wltest.SessionEnv), the
+// session in the environment is the one the recipe booted for the
+// tests, and stays: only the system bus and the sound server are
+// pinned, the latter to the recipe's runtime directory, and a session bus the recipe did not name, to a socket
 // under the temp directory, so that no client guesses one.
 // The home and every temporary directory lie on the tmpfs at /dev/shm,
 // which must be one: TMPDIR, and GOTMPDIR, which testing's TempDir and
@@ -207,7 +198,7 @@ func isolate(home string) error {
 	)
 	runtime := os.Getenv(xdg.RuntimeDirEnv)
 	switch {
-	case !sessionProvided():
+	case os.Getenv(wltest.SessionEnv) == "":
 		for _, key := range sessionEnv {
 			if err := os.Unsetenv(key); err != nil {
 				return fmt.Errorf("unset %s: %w", key, err)
@@ -231,10 +222,6 @@ func isolate(home string) error {
 		}
 	}
 	return nil
-}
-
-func sessionProvided() bool {
-	return os.Getenv(wltest.HeadlessEnv) != "" || os.Getenv(SessionEnv) != ""
 }
 
 func busAddress(socket string) string {
@@ -297,20 +284,19 @@ func WithoutSession(environ []string) []string {
 // would dial is unset, leaving a client to guess the host's; when one
 // of them, the Wayland display or a media server's socket lies in the
 // host's runtime directory; when a system bus answers at all, which
-// only a bus the calling test itself started may; and, outside a
-// headless run, when a display is named or a session bus, a compositor
-// or a sound server answers. Every package whose tests build
+// only a bus the calling test itself started may; and when a display is
+// named or a session bus, a compositor or a sound server answers. Every package whose tests build
 // applications or dial a bus calls it from a test of its own, under a
 // TestMain that calls Run.
 //
-// Where a recipe named the session it booted (SessionEnv), the process
+// Where a recipe named the session it booted (wltest.SessionEnv), the process
 // is held to exactly that session instead: the runtime directory is the
 // one named, and the session bus, the system bus, the sound server, an
 // absolute Wayland display and a media server's socket each lie in it
 // or in the test home Main made. The system bus still answers to none.
 func RequireNoHostSession(t testing.TB) {
 	t.Helper()
-	if session := os.Getenv(SessionEnv); session != "" {
+	if session := os.Getenv(wltest.SessionEnv); session != "" {
 		requireSession(t, filepath.Clean(session))
 		return
 	}
@@ -336,9 +322,6 @@ func RequireNoHostSession(t testing.TB) {
 	if conn, err := dbusx.DialSystem(ctx, probeTimeout); err == nil {
 		_ = conn.Close()
 		t.Errorf("a system bus answers at %s", os.Getenv(dbusx.SystemBusEnv))
-	}
-	if os.Getenv(wltest.HeadlessEnv) != "" {
-		return
 	}
 	for _, key := range []string{wldisplay.Env, wldisplay.SocketEnv, xdisplay.Env} {
 		if v, set := os.LookupEnv(key); set {
@@ -371,7 +354,7 @@ func requireSession(t testing.TB, session string) {
 		t.Errorf(format, args...)
 	}
 	if runtime := os.Getenv(xdg.RuntimeDirEnv); filepath.Clean(runtime) != session {
-		fail("%s=%q is not the session %s names, %s", xdg.RuntimeDirEnv, runtime, SessionEnv, session)
+		fail("%s=%q is not the session %s names, %s", xdg.RuntimeDirEnv, runtime, wltest.SessionEnv, session)
 	}
 	for _, key := range []string{dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv} {
 		if os.Getenv(key) == "" {
@@ -380,11 +363,11 @@ func requireSession(t testing.TB, session string) {
 	}
 	for _, key := range []string{dbusx.SessionBusEnv, dbusx.SystemBusEnv, native.ServerEnv, remote.Env, remote.RuntimeDirEnv, native.RuntimePathEnv} {
 		if v := os.Getenv(key); v != "" && !slices.ContainsFunc(owned, func(dir string) bool { return liesIn(v, dir) }) {
-			fail("%s=%q lies outside the session %s names (%s) and the test home", key, v, SessionEnv, session)
+			fail("%s=%q lies outside the session %s names (%s) and the test home", key, v, wltest.SessionEnv, session)
 		}
 	}
 	if display := os.Getenv(wldisplay.Env); filepath.IsAbs(display) && !liesIn(display, session) {
-		fail("%s=%q lies outside the session %s names, %s", wldisplay.Env, display, SessionEnv, session)
+		fail("%s=%q lies outside the session %s names, %s", wldisplay.Env, display, wltest.SessionEnv, session)
 	}
 	if !ok {
 		return

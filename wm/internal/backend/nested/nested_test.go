@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -47,7 +48,7 @@ type sway struct {
 
 func startSway(t *testing.T) *sway {
 	t.Helper()
-	bin := testenv.Require(t, "sway")
+	bin := wltest.Compositor(t, "sway")
 	testenv.Require(t, "swaymsg")
 	testenv.Require(t, "grim")
 	dir := testenv.SocketDir(t)

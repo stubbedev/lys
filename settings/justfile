@@ -26,17 +26,18 @@ no-fused:
 
 # Run the test suite, or the part of it that scripts/test.sh is told to, the
 # end-to-end test against a headless lys-wm in a private runtime directory
-# included. The timeout stops a hang, never a slow machine: go's ten-minute default is a
-# wall-clock gate on a suite that takes minutes, and a part carrying every test
-# no shard names ran past it on a loaded machine.
+# included in `just docker test` and CI. The timeout stops a hang, never a slow
+# machine: go's ten-minute default is a wall-clock gate on a suite that takes
+# minutes, and a part carrying every test no shard names ran past it on a loaded
+# machine.
 test:
-    LYS_SETTINGS_HEADLESS=1 ../scripts/test.sh -timeout 20m
+    ../scripts/test.sh -timeout 20m
 
 # Every package under the race detector, which needs cgo, or one CI part of
 # them, as the test recipe picks it, with the same timeout that only stops a
 # hang: the suite takes eight minutes under the detector on an idle machine.
 race:
-    CGO_ENABLED=1 LYS_SETTINGS_HEADLESS=1 ../scripts/test.sh -race -timeout 20m
+    CGO_ENABLED=1 ../scripts/test.sh -race -timeout 20m
 
 # Compile-check every package; the output is discarded.
 build:
@@ -91,7 +92,7 @@ shots-in:
     go tool install-icons "${icons}/settings/hicolor/scalable/actions" "${names[@]}"
     go tool install-icons "${icons}/lys-shell/hicolor/scalable/actions"
     mkdir -p shots
-    LYS_SETTINGS_HEADLESS=1 LYS_SETTINGS_SHOTS="$PWD/shots" \
+    LYS_SETTINGS_SHOTS="$PWD/shots" \
         LYS_SETTINGS_SHOTS_ICONS="${icons}/settings" LYS_SETTINGS_SHOTS_SHELL_ICONS="${icons}/lys-shell" \
         go test -run '^TestShots$' -count=1 -timeout 90m ./internal/settings
 

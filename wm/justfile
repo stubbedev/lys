@@ -68,7 +68,7 @@ hardware:
     unset {{ shell_drivers }}
     dir=$(mktemp -d)
     trap 'rm -rf "$dir"' EXIT
-    if ! LYS_WM_HEADLESS=1 go test -count=1 -timeout 5m -v -run '{{ hardware_tests }}' ./internal/render/vulkan/ ./internal/backend/drm/ ./internal/backend/nested/ ./internal/harness/ | tee "$dir/tests.log" | grep -E '^(--- |ok|FAIL)|_test.go'; then
+    if ! LYS_TEST_HEADLESS=1 go test -count=1 -timeout 5m -v -run '{{ hardware_tests }}' ./internal/render/vulkan/ ./internal/backend/drm/ ./internal/backend/nested/ ./internal/harness/ | tee "$dir/tests.log" | grep -E '^(--- |ok|FAIL)|_test.go'; then
         cat "$dir/tests.log" >&2
         exit 1
     fi
@@ -127,7 +127,7 @@ chromium:
         exit 1
     fi
     unset {{ shell_drivers }}
-    PATH="$CHROMIUM_BIN:$FIREFOX_BIN:$PATH" LYS_WM_CHROMIUM=1 LYS_WM_FIREFOX=1 LYS_WM_HEADLESS=1 go test -count=1 -timeout 5m -v -run '^Test(Chromium|Firefox)' ./internal/harness/
+    PATH="$CHROMIUM_BIN:$FIREFOX_BIN:$PATH" LYS_WM_CHROMIUM=1 LYS_WM_FIREFOX=1 LYS_TEST_HEADLESS=1 go test -count=1 -timeout 5m -v -run '^Test(Chromium|Firefox)' ./internal/harness/
 
 # Measure what can hold up the compositor thread between frames (#260): an shm
 # upload, a cursor theme miss, an X11 request and the snapshot behind an IPC
@@ -140,7 +140,7 @@ stalls:
     if [[ "${LYS_WM_CONTAINER-}" == 1 ]]; then
         unset {{ shell_drivers }}
     fi
-    LYS_WM_HEADLESS=1 go test -run '^$' -bench '^BenchmarkStall' -benchtime 200x ./internal/compositor/ ./internal/harness/
+    LYS_TEST_HEADLESS=1 go test -run '^$' -bench '^BenchmarkStall' -benchtime 200x ./internal/compositor/ ./internal/harness/
 
 # Benchmark drawing many windows on the container's GPU. It renders on the
 # GPU, so it runs only as `just docker render-bench`. It gates nothing: the
@@ -153,7 +153,7 @@ render-bench:
         exit 1
     fi
     unset {{ shell_drivers }}
-    LYS_WM_HEADLESS=1 go test -run '^$' -bench 'WindowsOnHardware' -benchtime 500x ./internal/render/vulkan/
+    LYS_TEST_HEADLESS=1 go test -run '^$' -bench 'WindowsOnHardware' -benchtime 500x ./internal/render/vulkan/
 
 # How many times the gates play each animation: enough for RSS growth to repeat
 # over three rounds after the two that warm up, as the baselines were measured.
@@ -254,14 +254,13 @@ vm-online test memory="10g":
 # requests with valid headers and arbitrary arguments. The gates run only the
 # seed corpus; this explores for as long as asked.
 fuzz duration="5m":
-    LYS_WM_HEADLESS=1 go test -run='^$' -fuzz=FuzzRequests -fuzztime={{ duration }} ./internal/harness/
+    LYS_TEST_HEADLESS=1 go test -run='^$' -fuzz=FuzzRequests -fuzztime={{ duration }} ./internal/harness/
 
 # Run every test and the patched xgb fork's under the race detector, which
-# needs cgo; the binaries lys-wm ships keep CGO_ENABLED=0. LYS_WM_HEADLESS=1
-# turns a missing dev-shell program into a failure instead of a skip.
+# needs cgo; the binaries lys-wm ships keep CGO_ENABLED=0.
 # scripts/test.sh may be told to run a part of them.
 race:
-    CGO_ENABLED=1 LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}" -race
+    CGO_ENABLED=1 ../scripts/test.sh --skip "{{ host_skip }}" -race
 
 # Run every release gate in order: vet, lint, test, build.
 check: vet lint no-fused test build
@@ -284,10 +283,10 @@ lint:
 
 # Run the test suite, or the part of it that scripts/test.sh is told to, the
 # harness that boots lys-wm on the headless backend and drives real clients
-# included. LYS_WM_HEADLESS=1 turns a missing dev-shell program into a failure
-# instead of a skip.
+# included in `just docker test` and CI, where LYS_TEST_HEADLESS is set: there a
+# missing dev-shell program is a failure instead of a skip.
 test:
-    LYS_WM_HEADLESS=1 ../scripts/test.sh --skip "{{ host_skip }}"
+    ../scripts/test.sh --skip "{{ host_skip }}"
 
 # Compile-check every package; the output is discarded.
 build:

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wldisplay"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -27,7 +28,8 @@ const headlessConfig = "xwayland:\n  enabled: false\nanimations:\n  enabled: fal
 // renderer in a private runtime directory, without Xwayland or a session
 // bus, and points WAYLAND_DISPLAY, XDG_RUNTIME_DIR and the lys-wm socket
 // at it for the test. Its log is shown when the test fails. lys-wm is
-// the one Binaries builds. The returned client asks it.
+// the one Binaries builds. The returned client asks it. A run that does
+// not let tests start a compositor (wltest.HeadlessEnv) skips the test.
 func Headless(t *testing.T) *wmclient.Client {
 	t.Helper()
 	return HeadlessWith(t, "")
@@ -37,6 +39,7 @@ func Headless(t *testing.T) *wmclient.Client {
 // configuration, after its own.
 func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 	t.Helper()
+	wltest.Headless(t)
 	wm := filepath.Join(Binaries(t), wmipc.Program)
 	dir := sockdir.Dir(t)
 	path := filepath.Join(dir, configfile.Main)

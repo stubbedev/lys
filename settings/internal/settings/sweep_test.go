@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -247,9 +248,7 @@ func sweepRow(t *testing.T, row *fieldRow, driven map[string]bool, after func(ac
 // dropdown rows goes through every row once, the first time a control
 // shows it.
 func TestEveryWMControlWritesOnlyWhatLysWMAccepts(t *testing.T) {
-	if os.Getenv("LYS_SETTINGS_HEADLESS") == "" {
-		t.Skip("needs the dev shell's lys-wm; set by `just test`")
-	}
+	wltest.Headless(t)
 	k := testKit(t, "")
 	dir := t.TempDir()
 	t.Setenv(xdg.ConfigHomeEnv, dir)
@@ -470,9 +469,7 @@ func controlState(root widget.Widget) []string {
 // Each list of dropdown rows goes through every row once, the first time
 // a control shows it.
 func TestARefusedChangeLeavesEveryWMControlAtTheLastAcceptedState(t *testing.T) {
-	if os.Getenv("LYS_SETTINGS_HEADLESS") == "" {
-		t.Skip("needs the dev shell's lys-wm; set by `just test`")
-	}
+	wltest.Headless(t)
 	k := testKit(t, "")
 	dir := t.TempDir()
 	t.Setenv(xdg.ConfigHomeEnv, dir)

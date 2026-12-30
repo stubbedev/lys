@@ -259,3 +259,7 @@ runs:
           echo "LYS_TEST_ARGS=" >> "$GITHUB_ENV"
         fi
         echo "GOFLAGS=${goflags}" >> "$GITHUB_ENV"
+
+    - name: Let tests start a compositor of their own
+      shell: bash
+      run: echo "LYS_TEST_HEADLESS=1" >> "$GITHUB_ENV"
