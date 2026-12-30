@@ -56,6 +56,13 @@ behavior holds when it should, and when it should not, the failure is the
 defined one. A fix without a test that fails before it is not a fix. Gates count
 work, never wall clock; timeouts only stop hangs.
 
+## Docs show usage
+
+Every Markdown file is short and about use: what it does, a command or a config
+snippet, a screenshot, a table of options. No paragraph over 60 words. No
+history, measurements, run numbers or rejected designs: those belong in the
+commit message or the issue.
+
 ## Releases
 
 Every component is released under one version: `just release-patch` tags a
