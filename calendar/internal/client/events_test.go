@@ -517,6 +517,59 @@ func TestMoreHasWhatWasWrittenAndTheRest(t *testing.T) {
 	}
 }
 
+// What is in an app of lys has a button to open it and no address to read, and
+// stays what the event is about; the web has its address in a field.
+func TestTheAddressFieldIsForTheWeb(t *testing.T) {
+	for address, opens := range map[string]string{
+		"lys:message/work/dinner@example.org": "Open the message",
+		"lys:contact/ana":                     "Open the contact",
+		"lys:todo/bread@home":                 "Open the todo",
+		"lys:note/Work/Release.md":            "Open the note",
+		"https://example.org/a":               "https://example.org/a",
+		"":                                    "",
+	} {
+		t.Run(address, func(t *testing.T) {
+			f := aWeek(t)
+			f.event(teamCalendar, "Linked", at(21, 20, 0), at(21, 21, 0), func(d *calendarapi.Details) { d.Event.URL = address })
+			hs := newHarness(t, f).start()
+			hs.edit(t, october(21), "Linked")
+			hs.press(t, hs.popover(t).Content, "More…")
+			e := treetest.First[*editor](t, hs.c.sheetBody)
+			hs.run(func() {
+				var written []string
+				for _, w := range treetest.All[*widget.Entry](e) {
+					if w.AccessibleName() == "Link" {
+						written = append(written, w.Text())
+					}
+				}
+				want := []string{address}
+				if strings.HasPrefix(address, "lys:") {
+					want = nil
+				}
+				if !slices.Equal(written, want) {
+					t.Errorf("the field for an address has %q, want %q", written, want)
+				}
+				if opens != "" && !slices.Contains(treetest.Labels(e), opens) {
+					t.Errorf("nothing says %q in %q", opens, treetest.Labels(e))
+				}
+				for _, b := range treetest.All[*widget.Button](e) {
+					if strings.Contains(b.TooltipText(), "lys:") {
+						t.Errorf("a button has the address %q", b.TooltipText())
+					}
+				}
+				e.title.SetText("Linked anew")
+			})
+			hs.do(func() {
+				hs.c.sheet.SetOpen(false)
+				hs.c.sheet.OnClosed()
+			})
+			if got := hs.edit(t, october(21), "Linked anew").event.URL; got != address {
+				t.Errorf("it is about %q now", got)
+			}
+		})
+	}
+}
+
 func TestTheSheetIsLeftByEscapeAsItWas(t *testing.T) {
 	f := aWeek(t)
 	hs := newHarness(t, f).start()

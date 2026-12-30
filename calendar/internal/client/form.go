@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -110,31 +111,40 @@ func (e *form) text(message, text string, take func(string)) *widget.Entry {
 }
 
 // linkMessages say what of an app of lys a link opens.
-var linkMessages = map[link.Kind]string{link.Message: "calendar-open-message", link.Note: "calendar-open-note", link.Contact: "calendar-open-contact"}
-
-func sayLink(address string) string {
-	if a, err := link.Parse(address); err == nil {
-		if message, ok := linkMessages[a.Kind]; ok {
-			return locale.T().Get(message)
-		}
-	}
-	return address
+var linkMessages = map[link.Kind]string{
+	link.Message: "calendar-open-message", link.Note: "calendar-open-note", link.Contact: "calendar-open-contact",
+	link.Event: "calendar-open-event", link.Todo: "calendar-open-todo", link.Day: "calendar-open-day",
 }
 
-// addLink has a button to open what the form is about, if that is safe to.
-func (e *form) addLink(address string) {
-	if !link.Safe(address) {
-		return
+// sayLink is what a button to open address says, and whether that is something
+// in an app of lys: its address is for programs alone.
+func sayLink(address string) (said string, ours bool) {
+	a, err := link.Parse(address)
+	if err != nil {
+		return address, false
 	}
-	said := widget.NewLabel(e.c.cfg.Face(styling.Body), sayLink(address), 0)
+	return locale.T().Get(cmp.Or(linkMessages[a.Kind], "calendar-open-link")), true
+}
+
+// addLink has a button to open what the form is about, if that is safe to, and
+// reports whether it is all there is to show of the link.
+func (e *form) addLink(address string) (whole bool) {
+	if !link.Safe(address) {
+		return false
+	}
+	name, ours := sayLink(address)
+	said := widget.NewLabel(e.c.cfg.Face(styling.Body), name, 0)
 	said.SetEllipsize(widget.EllipsizeEnd)
 	b := widget.NewButton(said, 0, 0)
 	b.AddClass(css.Link, css.Small)
-	b.SetTooltip(address)
+	if !ours {
+		b.SetTooltip(address)
+	}
 	b.OnClick = func() { e.c.cfg.Host.OpenURI(address) }
 	line := widget.NewBox(widget.Row, 0, 0)
 	line.AppendAligned(b, false, widget.AlignCenter)
 	e.row(symbolic.Link, "calendar-event-link", line)
+	return ours
 }
 
 func (e *form) choice(message string, pick func(i int)) *widget.Dropdown {

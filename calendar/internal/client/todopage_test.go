@@ -173,9 +173,13 @@ func TestALinkSaysWhatItOpens(t *testing.T) {
 		"lys:note/Work/Release.md": "Open the note",
 		"lys:contact/ada":          "Open the contact",
 		"lys:message/1@mail":       "Open the message",
+		"lys:event/dinner@home":    "Open the event",
+		"lys:todo/bread@home":      "Open the todo",
+		"lys:day/2026-10-21":       "Open the day",
+		"lys:elsewhere/1":          "Open",
 		"https://example.org/a":    "https://example.org/a",
 	} {
-		if got := sayLink(address); got != want {
+		if got, _ := sayLink(address); got != want {
 			t.Errorf("%s says %q, want %q", address, got, want)
 		}
 	}

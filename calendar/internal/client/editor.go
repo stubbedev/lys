@@ -245,10 +245,11 @@ func (e *editor) flag(icon, message string, on bool, take func(bool)) {
 
 // addRest has what few events say.
 func (e *editor) addRest() {
-	e.addLink(e.event.URL)
-	link := e.text("calendar-event-link", e.event.URL, func(s string) { e.event.URL = strings.TrimSpace(s) })
-	link.SetReadOnly(e.was.ReadOnly)
-	e.row(symbolic.Link, "calendar-event-link", link)
+	if !e.addLink(e.event.URL) {
+		link := e.text("calendar-event-link", e.event.URL, func(s string) { e.event.URL = strings.TrimSpace(s) })
+		link.SetReadOnly(e.was.ReadOnly)
+		e.row(symbolic.Link, "calendar-event-link", link)
+	}
 	e.flag(symbolic.CircleDot, "calendar-event-busy", !e.event.Free, func(on bool) { e.event.Free = !on })
 	e.flag(symbolic.Lock, "calendar-event-private", e.event.Privacy == ical.Private, func(on bool) {
 		e.event.Privacy = ical.Public
