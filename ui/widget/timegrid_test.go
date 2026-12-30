@@ -850,3 +850,42 @@ func TestTheHoursAskedForFillTheView(t *testing.T) {
 		t.Error("the hours keep to the view once they are zoomed")
 	}
 }
+
+func TestTheHoursOutsideWorkAreTinted(t *testing.T) {
+	st, g, _ := newGridStage(t, &diary{}, weekDays)
+	red := render.RGB(0xff, 0, 0)
+	addCSS(t, `timegrid .weekend, timegrid .off-hours { background-color: #ff0000 }`, StylePriorityUser)
+	tinted := func(day, hour int) bool {
+		at := pointAt(g, day, hour, 20)
+		data := paintTree(st.root, st.size.W, st.size.H)
+		return render.ColorFromBytes(data[4*(at.Y*st.size.W+at.X):]) == red
+	}
+	g.ShowTime(8 * hourMinutes)
+	st.frame()
+	weekday, weekend := 0, 0
+	for day := range weekDays {
+		d := g.first.AddDays(day)
+		if d.IsWeekend() {
+			weekend = d.Day
+		} else {
+			weekday = d.Day
+		}
+	}
+	for _, c := range []struct {
+		from, to             int
+		early, noon, evening bool
+	}{
+		{0, dayMinutes, false, false, false},
+		{9 * hourMinutes, 17 * hourMinutes, true, false, true},
+		{0, 17 * hourMinutes, false, false, true},
+		{0, dayMinutes, false, false, false},
+	} {
+		g.SetWorkHours(c.from, c.to)
+		if tinted(weekday, 8) != c.early || tinted(weekday, 12) != c.noon || tinted(weekday, 18) != c.evening {
+			t.Errorf("with work from %d to %d 8, 12 and 18 are tinted: %v, %v, %v", c.from, c.to, tinted(weekday, 8), tinted(weekday, 12), tinted(weekday, 18))
+		}
+		if !tinted(weekend, 12) {
+			t.Errorf("with work from %d to %d the weekend is not tinted", c.from, c.to)
+		}
+	}
+}

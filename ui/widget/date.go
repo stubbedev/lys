@@ -45,8 +45,21 @@ func (d Date) WeekStart(first time.Weekday) Date {
 	return d.AddDays(-(int(d.Weekday()-first) + weekDays) % weekDays)
 }
 
+// WeekNumber is the number, by ISO 8601, of the week that has most of the
+// seven days from d on.
+func (d Date) WeekNumber() int {
+	_, number := d.AddDays(int(time.Thursday-d.Weekday()+weekDays) % weekDays).Time().ISOWeek()
+	return number
+}
+
 // Weekday is the day of the week.
 func (d Date) Weekday() time.Weekday { return d.Time().Weekday() }
+
+// IsWeekend reports whether d is a Saturday or a Sunday.
+func (d Date) IsWeekend() bool {
+	w := d.Weekday()
+	return w == time.Saturday || w == time.Sunday
+}
 
 // Compare orders days: -1 when d is earlier than o, 0 when the same,
 // +1 when later.

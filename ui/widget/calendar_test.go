@@ -417,3 +417,51 @@ func TestACalendarTellsOfADayOpened(t *testing.T) {
 		t.Error("a range opens its days")
 	}
 }
+
+func TestTheWeeksOfACalendarHaveTheirNumbers(t *testing.T) {
+	day := Date{2026, time.October, 21}
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, day)
+	bare := calFrame(c).Bounds().W
+	c.SetWeekNumbers(true)
+	calFrame(c)
+	if got := c.Bounds().W; got != bare+c.numbersW() || c.numbersW() == 0 {
+		t.Errorf("it is %d wide, %d without the numbers, which take %d", got, bare, c.numbersW())
+	}
+	if got, ok := c.DayAt(center(t, c, day)); !ok || got != day {
+		t.Errorf("at the day is %v", got)
+	}
+	row, _ := c.dayRect(Date{2026, time.October, 25})
+	if got, ok := c.DayAt(Point{X: row.X - c.numbersW()/2, Y: row.Y + row.H/2}); ok {
+		t.Errorf("at a week's number is %v", got)
+	}
+	c.SetWeekNumbers(false)
+	if got := calFrame(c).Bounds().W; got != bare {
+		t.Errorf("without the numbers again it is %d wide, want %d", got, bare)
+	}
+}
+
+func TestTheNumberOfAWeekIsThatOfMostOfItsDays(t *testing.T) {
+	for first, want := range map[Date]int{
+		{2026, time.October, 19}:  43,
+		{2026, time.October, 18}:  43,
+		{2026, time.October, 17}:  43,
+		{2026, time.December, 28}: 53,
+		{2027, time.January, 3}:   1,
+		{2024, time.December, 30}: 1,
+	} {
+		if got := first.WeekNumber(); got != want {
+			t.Errorf("the week from %v is %d, want %d", first, got, want)
+		}
+	}
+}
+
+func TestGoldenCalendarWeekNumbers(t *testing.T) {
+	for _, shot := range bothPalettes("calendar-week-numbers") {
+		withTheme(t, shot.th, func() {
+			day := Date{2026, time.October, 21}
+			c := NewCalendar(TextFace{Font: goldenFace(t), Px: 14}, day, day.AddDays(2))
+			c.SetWeekNumbers(true)
+			NewGolden(t, c, shot.name, goldenTheme(shot.th))
+		})
+	}
+}

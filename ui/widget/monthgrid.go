@@ -2,6 +2,7 @@ package widget
 
 import (
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -58,6 +59,7 @@ type MonthGrid struct {
 	// their names.
 	month, before Date
 	untitled      bool
+	weekNumbers   bool
 	title, titled string
 	turned        float64
 	cancelTurn    anim.Cancel
@@ -122,6 +124,12 @@ func (g *MonthGrid) Month() Date { return g.month }
 func (g *MonthGrid) SetTitled(on bool) {
 	g.untitled = !on
 	g.InvalidateLayout()
+}
+
+// SetWeekNumbers shows the number of each week in its first day's corner.
+func (g *MonthGrid) SetWeekNumbers(on bool) {
+	g.weekNumbers = on
+	g.Invalidate()
 }
 
 // ShowDay scrolls to the month of day and puts the keyboard on it.
@@ -883,6 +891,9 @@ func (w *monthWeek) Paint(cv *render.Canvas) {
 	for i := range weekDays {
 		w.paintNumber(cv, i)
 	}
+	if g.weekNumbers {
+		w.paintWeekNumber(cv)
+	}
 	for _, p := range w.pieces {
 		PaintChild(cv, p.view)
 	}
@@ -894,6 +905,13 @@ func (w *monthWeek) Paint(cv *render.Canvas) {
 		at := render.UniformInsets(hair).Shrink(render.Rect{X: c.x + hair, Y: w.bounds.Y + hair, W: c.w - hair, H: w.bounds.H - hair})
 		cv.RoundedBorder(at, render.UniformCorners(atScale(cssEventRadius)), render.UniformInsets(atScale(eventRing)), th.RingColor())
 	}
+}
+
+// paintWeekNumber paints the number of the week across from its first day's.
+func (w *monthWeek) paintWeekNumber(cv *render.Canvas) {
+	face, box := w.grid.detailText(), columnOf(w.bounds, 0)
+	r := render.Rect{X: box.x + atScale(eventPadX), Y: w.bounds.Y, W: box.w, H: atScale(monthDayH)}
+	face.Font.DrawAligned(cv, strconv.Itoa(w.first.WeekNumber()), r, face.Px, w.grid.parts.hours.foreground(Current().TextMuted), render.AlignStart)
 }
 
 // paintNumber paints a day's number, today's in a disc, and those of the

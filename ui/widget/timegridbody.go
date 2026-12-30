@@ -216,7 +216,7 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 	prev := b.clipDays(cv)
 	for i, to := g.daysInView(); i < to; i++ {
 		c := g.column(i)
-		g.parts.paintWeekend(cv, g.dayOf(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
+		b.paintOffHours(cv, g.dayOf(i), render.Rect{X: c.x, Y: b.bounds.Y, W: c.w, H: b.bounds.H})
 		cv.FillRect(render.Rect{X: c.x, Y: b.bounds.Y, W: hair, H: b.bounds.H}, g.parts.line())
 	}
 	cv.PopClip(prev)
@@ -234,6 +234,22 @@ func (b *timeBody) Paint(cv *render.Canvas) {
 		}
 	}
 	cv.PopClip(prev)
+}
+
+// paintOffHours tints what is no work of day's column at r, or its weekend
+// where the grid has no hours of work.
+func (b *timeBody) paintOffHours(cv *render.Canvas, day Date, r render.Rect) {
+	g := b.grid
+	switch {
+	case g.work == (clockSpan{to: dayMinutes}):
+		g.parts.paintWeekend(cv, day, r)
+	case day.IsWeekend():
+		g.parts.off.tint(cv, r)
+	default:
+		begins, ends := g.offsetOf(g.work.from), g.offsetOf(g.work.to)
+		g.parts.off.tint(cv, render.Rect{X: r.X, Y: r.Y, W: r.W, H: begins})
+		g.parts.off.tint(cv, render.Rect{X: r.X, Y: r.Y + ends, W: r.W, H: r.H - ends})
+	}
 }
 
 // clipDays keeps the days off the hours beside them while a swipe moves

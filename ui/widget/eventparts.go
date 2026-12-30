@@ -2,7 +2,6 @@ package widget
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
@@ -10,18 +9,18 @@ import (
 
 // eventParts are the style nodes the calendar views share.
 type eventParts struct {
-	title, heading, today, weekend, now, hours, lines stylePart
+	title, heading, today, weekend, off, now, hours, lines stylePart
 }
 
 func (p *eventParts) init(owner Widget) {
-	for class, part := range map[string]*stylePart{"title": &p.title, "heading": &p.heading, "today": &p.today, "weekend": &p.weekend, "now": &p.now, "hours": &p.hours, "lines": &p.lines} {
+	for class, part := range map[string]*stylePart{"title": &p.title, "heading": &p.heading, "today": &p.today, "weekend": &p.weekend, "off-hours": &p.off, "now": &p.now, "hours": &p.hours, "lines": &p.lines} {
 		part.AddClass(class)
 	}
 	setParents(owner, p.kids(nil)...)
 }
 
 func (p *eventParts) kids(buf []Widget) []Widget {
-	return append(buf, &p.title, &p.heading, &p.today, &p.weekend, &p.now, &p.hours, &p.lines)
+	return append(buf, &p.title, &p.heading, &p.today, &p.weekend, &p.off, &p.now, &p.hours, &p.lines)
 }
 
 // textFace is tf as the part's font declarations change it.
@@ -55,10 +54,14 @@ func (p *eventParts) paintDay(cv *render.Canvas, today bool, disc render.Rect, n
 
 // paintWeekend tints day's column at r where it is a day of the weekend.
 func (p *eventParts) paintWeekend(cv *render.Canvas, day Date, r render.Rect) {
-	if w := day.Weekday(); w != time.Saturday && w != time.Sunday {
-		return
+	if day.IsWeekend() {
+		p.weekend.tint(cv, r)
 	}
-	if tint := p.weekend.background(0); tint != 0 {
+}
+
+// tint fills r with the background of the part, if it has one.
+func (p *stylePart) tint(cv *render.Canvas, r render.Rect) {
+	if tint := p.background(0); tint != 0 && !r.Empty() {
 		cv.FillRect(r, tint)
 	}
 }

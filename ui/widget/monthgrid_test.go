@@ -368,3 +368,16 @@ func TestTheLinesOfAGridAreStyledOnTheirOwn(t *testing.T) {
 		t.Errorf("lines do not take their own colour: %d pixels", n)
 	}
 }
+
+func TestTheWeeksOfAMonthHaveTheirNumbers(t *testing.T) {
+	st, g, _ := newMonthStage(t, &diary{})
+	without := string(paintTree(st.root, st.size.W, st.size.H))
+	g.SetWeekNumbers(true)
+	if string(paintTree(st.root, st.size.W, st.size.H)) == without {
+		t.Error("the weeks have no numbers")
+	}
+	g.SetWeekNumbers(false)
+	if string(paintTree(st.root, st.size.W, st.size.H)) != without {
+		t.Error("without the numbers the weeks are not as they were")
+	}
+}

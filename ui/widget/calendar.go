@@ -189,6 +189,8 @@ type Calendar struct {
 	headerH int
 	// rowGap lies between the week rows, at scale 1.
 	rowGap int
+	// weekNumbers is whether the weeks have their numbers before them.
+	weekNumbers bool
 
 	// pinned is a calendar that stays at its month (SetPinned).
 	pinned bool
@@ -464,6 +466,22 @@ func (c *Calendar) SetCompact(on bool) {
 	c.InvalidateLayout()
 }
 
+// SetWeekNumbers shows the number of each week before its days.
+func (c *Calendar) SetWeekNumbers(on bool) {
+	if on != c.weekNumbers {
+		c.weekNumbers = on
+		c.InvalidateLayout()
+	}
+}
+
+// numbersW is the width of the weeks' numbers, 0 without.
+func (c *Calendar) numbersW() int {
+	if !c.weekNumbers {
+		return 0
+	}
+	return c.cell * 3 / 4
+}
+
 // sizeCells sizes a day to be least long at scale 1 and room more than a line
 // of text, with gap between the weeks.
 func (c *Calendar) sizeCells(least, room, gap int) {
@@ -480,8 +498,11 @@ func (c *Calendar) sizeCells(least, room, gap int) {
 // Arrange the natural cell.
 func (c *Calendar) col() int { return max(c.cell, c.colW) }
 
-// monthWidth is one month's grid width.
-func (c *Calendar) monthWidth() int { return calendarCols * c.col() }
+// daysWidth is the width of one month's days.
+func (c *Calendar) daysWidth() int { return calendarCols * c.col() }
+
+// monthWidth is one month's width, its weeks' numbers with it.
+func (c *Calendar) monthWidth() int { return c.numbersW() + c.daysWidth() }
 
 // monthOrigin is the top-left of shown month i.
 func (c *Calendar) monthOrigin(i int) (int, int) {
@@ -491,7 +512,7 @@ func (c *Calendar) monthOrigin(i int) (int, int) {
 // dayGrid is the top-left of month i's day cells.
 func (c *Calendar) dayGrid(i int) (int, int) {
 	x, y := c.monthOrigin(i)
-	return x, y + c.titleH + c.headerH
+	return x + c.numbersW(), y + c.titleH + c.headerH
 }
 
 // cellDate is the day shown in month i's cell at column col, row row:
@@ -556,7 +577,7 @@ func (c *Calendar) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := c.measureHit(axis, forSize); ok {
 		return sz
 	}
-	w := c.months*calendarCols*c.cell + (c.months-1)*atScale(calendarMonthGap)
+	w := c.months*(c.numbersW()+calendarCols*c.cell) + (c.months-1)*atScale(calendarMonthGap)
 	h := c.titleH + c.headerH + c.gridHeight()
 	return c.measureStore(axis, forSize, FixedSizes(Size{W: w, H: h}.Along(axis)))
 }
@@ -566,7 +587,7 @@ func (c *Calendar) Measure(axis Axis, forSize int) Sizes {
 // next at the last month's right.
 func (c *Calendar) Arrange(r render.Rect) {
 	c.node.Arrange(r)
-	gaps := (c.months - 1) * atScale(calendarMonthGap)
+	gaps := (c.months-1)*atScale(calendarMonthGap) + c.months*c.numbersW()
 	c.colW = max(c.cell, (r.W-gaps)/(c.months*calendarCols))
 	c.padX = max(0, r.W-gaps-c.months*calendarCols*c.colW) / 2
 	side := c.cell - atScale(4)
@@ -622,6 +643,9 @@ func (c *Calendar) Paint(cv *render.Canvas) {
 			c.face.DrawAligned(cv, names.WeekdayName(wd), render.Rect{X: gx + col*colW, Y: y + c.titleH, W: colW, H: c.headerH}, small, th.TextMuted, render.AlignCenter)
 		}
 		for row := range calendarRows {
+			if c.weekNumbers {
+				c.paintWeekNumber(cv, m, i, row)
+			}
 			for col := range calendarCols {
 				c.paintDay(cv, m, c.cellDate(i, col, row), c.cellRect(i, col, row), radius)
 			}
@@ -630,6 +654,18 @@ func (c *Calendar) Paint(cv *render.Canvas) {
 	for _, b := range c.nav {
 		PaintChild(cv, b)
 	}
+}
+
+// paintWeekNumber draws the number of month i's week row, but for one that a
+// pinned calendar shows no day of.
+func (c *Calendar) paintWeekNumber(cv *render.Canvas, m Date, i, row int) {
+	first := c.cellDate(i, 0, row)
+	if c.pinned && first.FirstOfMonth() != m && first.AddDays(calendarCols-1).FirstOfMonth() != m {
+		return
+	}
+	at := c.cellRect(i, 0, row)
+	at.X, at.W = at.X-c.numbersW(), c.numbersW()
+	c.face.DrawAligned(cv, strconv.Itoa(first.WeekNumber()), at, c.sizePx*0.85, Current().TextMuted, render.AlignCenter)
 }
 
 // paintDay draws one cell of month m: the range band, the picked or
@@ -719,7 +755,7 @@ func (c *Calendar) DayAt(p Point) (Date, bool) { return c.dayAt(p) }
 func (c *Calendar) dayAt(p Point) (Date, bool) {
 	for i := range c.months {
 		gx, gy := c.dayGrid(i)
-		if p.X < gx || p.Y < gy || p.X >= gx+c.monthWidth() || p.Y >= gy+c.gridHeight() || (p.Y-gy)%c.rowStride() >= c.cell {
+		if p.X < gx || p.Y < gy || p.X >= gx+c.daysWidth() || p.Y >= gy+c.gridHeight() || (p.Y-gy)%c.rowStride() >= c.cell {
 			continue
 		}
 		d := c.cellDate(i, (p.X-gx)/c.col(), (p.Y-gy)/c.rowStride())

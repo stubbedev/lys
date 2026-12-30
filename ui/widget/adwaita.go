@@ -390,6 +390,7 @@ func controlRules() [][2]string {
 		{"event.dragging", "box-shadow: 0px 4px 12px alpha(black, 0.25);"},
 		{"timegrid .heading, timegrid .hours, monthgrid .heading, agendalist .heading", "color: @muted_fg_color;"},
 		{"timegrid .weekend, monthgrid .weekend", "background-color: alpha(@muted_bg_color, 0.35);"},
+		{"timegrid .off-hours", "background-color: @muted_bg_color;"},
 		{"timegrid .today, monthgrid .today", "background-color: @accent_bg_color; color: @accent_fg_color;"},
 		{"monthgrid .title, agendalist .title", "font-weight: 600;"},
 		{"timegrid .now", "color: @destructive_color;"},

@@ -71,6 +71,9 @@ type TimeGrid struct {
 	stride int
 	// second is the zone of a second column of hours, nil for none.
 	second *time.Location
+	// work are the minutes of the day that work is within, all of them for
+	// none.
+	work clockSpan
 	// hour is an hour's height at scale 1.
 	hour float64
 
@@ -137,7 +140,7 @@ const (
 
 // NewTimeGrid returns a grid of the days from first on, set in tf.
 func NewTimeGrid(tf TextFace, src EventSource, first Date, days int) *TimeGrid {
-	g := &TimeGrid{first: first, days: max(1, days), hour: timeGridHour, views: map[eventPiece]*eventView{}, revealed: -1}
+	g := &TimeGrid{first: first, days: max(1, days), work: clockSpan{to: dayMinutes}, hour: timeGridHour, views: map[eventPiece]*eventView{}, revealed: -1}
 	g.init("widget.NewTimeGrid", tf, src, g)
 	g.parts.init(g)
 	g.body = &timeBody{grid: g}
@@ -189,6 +192,14 @@ func (g *TimeGrid) SetSecondZone(zone *time.Location) {
 	g.second = zone
 	g.settleGutter()
 	g.InvalidateLayout()
+}
+
+// SetWorkHours tints the hours before from and after to, in minutes past
+// midnight, and the days of the weekend with them; from 0 to the end of the
+// day tints the weekend alone.
+func (g *TimeGrid) SetWorkHours(from, to int) {
+	g.work = clockSpan{from: min(max(0, from), dayMinutes), to: min(max(from, to), dayMinutes)}
+	g.body.Invalidate()
 }
 
 // HourHeight is an hour's height at scale 1.

@@ -2072,6 +2072,18 @@ func (b *CalendarBuilder) WatchToday(get func() widget.Date) *CalendarBuilder {
 	return b
 }
 
+// WeekNumbers calls (*widget.Calendar).SetWeekNumbers.
+func (b *CalendarBuilder) WeekNumbers(on bool) *CalendarBuilder {
+	b.do(func(s *Scope, w *widget.Calendar) { w.SetWeekNumbers(on) })
+	return b
+}
+
+// WatchWeekNumbers re-applies SetWeekNumbers with get's value after every update.
+func (b *CalendarBuilder) WatchWeekNumbers(get func() bool) *CalendarBuilder {
+	b.watch(func(w *widget.Calendar) { w.SetWeekNumbers(get()) })
+	return b
+}
+
 // Weekend calls (*widget.Calendar).SetWeekend.
 func (b *CalendarBuilder) Weekend(days ...time.Weekday) *CalendarBuilder {
 	b.do(func(s *Scope, w *widget.Calendar) { w.SetWeekend(days...) })
@@ -7165,6 +7177,18 @@ func (b *MonthGridBuilder) WatchTitled(get func() bool) *MonthGridBuilder {
 	return b
 }
 
+// WeekNumbers calls (*widget.MonthGrid).SetWeekNumbers.
+func (b *MonthGridBuilder) WeekNumbers(on bool) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetWeekNumbers(on) })
+	return b
+}
+
+// WatchWeekNumbers re-applies SetWeekNumbers with get's value after every update.
+func (b *MonthGridBuilder) WatchWeekNumbers(get func() bool) *MonthGridBuilder {
+	b.watch(func(w *widget.MonthGrid) { w.SetWeekNumbers(get()) })
+	return b
+}
+
 // Draft calls (*widget.MonthGrid).SetDraft.
 func (b *MonthGridBuilder) Draft(when widget.EventWhen) *MonthGridBuilder {
 	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetDraft(when) })
@@ -10553,6 +10577,12 @@ func (b *TimeGridBuilder) Stride(days int) *TimeGridBuilder {
 // WatchStride re-applies SetStride with get's value after every update.
 func (b *TimeGridBuilder) WatchStride(get func() int) *TimeGridBuilder {
 	b.watch(func(w *widget.TimeGrid) { w.SetStride(get()) })
+	return b
+}
+
+// WorkHours calls (*widget.TimeGrid).SetWorkHours.
+func (b *TimeGridBuilder) WorkHours(from int, to int) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetWorkHours(from, to) })
 	return b
 }
 
