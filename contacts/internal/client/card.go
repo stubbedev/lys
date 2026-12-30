@@ -22,9 +22,10 @@ type card struct {
 	cfg    Config
 	person contactsapi.Person
 	fields []*field
-	// list has the fields, and more what the other programs know of them.
-	list *widget.Box
-	more *around
+	// head has the picture and the name, list the other fields, below what adds
+	// one, and more what the other programs know of them.
+	head, list, below *widget.Box
+	more              *around
 	// next is what the person became while something was typed, nil for nothing.
 	next *contactsapi.Person
 	// keyboard is that the keyboard is in the card, and at the field it is in, the
@@ -44,26 +45,33 @@ func newCard(c *Client, person contactsapi.Person) *card {
 	d := &card{Box: widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0), c: c, cfg: c.cfg}
 	d.AddClass("contacts-card")
 	d.more = newAround(c)
+	d.head = widget.NewBox(widget.Column, 0, 0)
+	d.does = widget.NewWrapBox(c.cfg.Space(tokens.SpaceSM), c.cfg.Space(tokens.SpaceSM), widget.JustifyStart)
+	d.notices = widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0)
+	d.list = widget.NewBox(widget.Column, c.cfg.Space(tokens.Space2XS), 0)
+	d.below = widget.NewBox(widget.Column, 0, 0)
+	for _, part := range []widget.Widget{d.head, d.does, d.notices, d.list, d.below, d.more.Box} {
+		d.Append(part, false)
+	}
 	d.build(person)
 	d.more.ask(person)
 	return d
 }
 
 // typing reports that something is typed, or on its way to a card.
-func (d *card) typing() bool {
-	return slices.ContainsFunc(d.fields, func(f *field) bool { return f.in != nil || f.saving })
-}
+func (d *card) typing() bool { return slices.ContainsFunc(d.fields, (*field).typing) }
 
 // refused reports something typed that was not taken.
 func (d *card) refused() bool {
 	return slices.ContainsFunc(d.fields, func(f *field) bool { return f.in != nil && !f.saving })
 }
 
-// become shows the person as they are now, once nothing is typed.
+// become shows the person as they are now. A field that is typed in stays as it
+// is until that is settled.
 func (d *card) become(person contactsapi.Person) {
+	d.next = nil
 	if d.typing() {
 		d.next = &person
-		return
 	}
 	addresses := mailboxes(person)
 	asks := !slices.Equal(addresses, mailboxes(d.person))
@@ -72,10 +80,10 @@ func (d *card) become(person contactsapi.Person) {
 	if asks {
 		d.more.ask(person)
 	}
-	if !keyboard {
+	in := max(0, slices.IndexFunc(d.fields, func(f *field) bool { return f.key() == at }))
+	if !keyboard || d.fields[in].typing() {
 		return
 	}
-	in := max(0, slices.IndexFunc(d.fields, func(f *field) bool { return f.key() == at }))
 	if w := widget.FirstFocusable(d.fields[in]); w != nil {
 		d.c.focus(w)
 		// A card is told of the keyboard only once it is laid out, and it may be
@@ -86,10 +94,8 @@ func (d *card) become(person contactsapi.Person) {
 
 // settle shows what the person became while something was typed.
 func (d *card) settle() {
-	if d.next != nil && !d.typing() {
-		next := *d.next
-		d.next = nil
-		d.become(next)
+	if d.next != nil {
+		d.become(*d.next)
 	}
 }
 
@@ -101,26 +107,59 @@ func (d *card) commit() {
 }
 
 func (d *card) build(person contactsapi.Person) {
+	typed := slices.DeleteFunc(slices.Clone(d.fields), func(f *field) bool { return !f.typing() })
+	name := slices.IndexFunc(typed, func(f *field) bool { return f.kind == nameKind })
 	d.person, d.fields = person, nil
-	d.Clear()
-	d.Append(d.header(), false)
-	d.does = widget.NewWrapBox(d.cfg.Space(tokens.SpaceSM), d.cfg.Space(tokens.SpaceSM), widget.JustifyStart)
-	d.Append(d.does, false)
+	if name < 0 {
+		d.head.Clear()
+		d.head.Append(d.header(), false)
+	} else {
+		d.fields = append(d.fields, typed[name])
+		typed = slices.Delete(typed, name, name+1)
+	}
 	d.offer()
-	d.notices = widget.NewBox(widget.Column, d.cfg.Space(tokens.SpaceSM), 0)
-	d.Append(d.notices, false)
 	d.shelved()
-	d.list = widget.NewBox(widget.Column, d.cfg.Space(tokens.Space2XS), 0)
+	var below []*field
 	for _, k := range kinds {
+		var at []*field
+		for _, f := range typed {
+			if f.kind == k {
+				at = append(at, f)
+			}
+		}
 		for _, s := range saidOf(k, person.Cards) {
+			if i := slices.IndexFunc(at, func(f *field) bool { return f.standsFor(s, person) }); i >= 0 {
+				below = append(below, at[i])
+				at = slices.Delete(at, i, i+1)
+				continue
+			}
 			f := d.field(k, s)
 			f.rest()
-			d.add(f)
+			below = append(below, f)
+		}
+		below = append(below, at...)
+	}
+	d.lay(below)
+	d.below.Clear()
+	d.below.Append(d.foot(), false)
+}
+
+// lay has the list show fields, those of them that it has already without
+// taking the keyboard off them.
+func (d *card) lay(fields []*field) {
+	for _, w := range slices.Clone(d.list.Children()) {
+		if !slices.ContainsFunc(fields, func(f *field) bool { return widget.Widget(f) == w }) {
+			d.list.Remove(w)
 		}
 	}
-	d.Append(d.list, false)
-	d.Append(d.foot(), false)
-	d.Append(d.more.Box, false)
+	for i, f := range fields {
+		if at := slices.Index(d.list.Children(), widget.Widget(f)); at >= 0 {
+			d.list.Move(at, i)
+		} else {
+			d.list.InsertAt(i, f, false)
+		}
+	}
+	d.fields = append(d.fields, fields...)
 }
 
 func (d *card) add(f *field) {

@@ -235,6 +235,7 @@ func TestALinkIsTakenFromATodoAndBroughtBack(t *testing.T) {
 			hs.choose(v, "Milk")
 			hs.key(v.list, xkb.KeyReturn, 0)
 			e := hs.onPage(t, v)
+			hs.do(func() { v.page.FocusMoved(nil, e.title) })
 			hs.key(removers(e)[0], xkb.KeyReturn, 0)
 			hs.run(func() {
 				if len(removers(e)) != 0 || hs.focused != widget.Widget(e.title) {
@@ -248,12 +249,73 @@ func TestALinkIsTakenFromATodoAndBroughtBack(t *testing.T) {
 			if got := f.todos[milk].Todo.URL; got != address {
 				t.Errorf("undone it is about %q", got)
 			}
-			hs.do(func() { v.page.FocusMoved(e.title, v.list) })
 			hs.run(func() {
 				if len(removers(v.page)) != 1 {
 					t.Error("the page does not have the link again")
 				}
 			})
+		})
+	}
+}
+
+func TestThePageShowsAtOnceWhatIsUndone(t *testing.T) {
+	f := aList(t)
+	hs := newHarness(t, f).start()
+	v := hs.todoView(ofGroceries)
+	hs.choose(v, "Milk")
+	hs.key(v.list, xkb.KeyReturn, 0)
+	e := hs.onPage(t, v)
+	milk := slices.IndexFunc(f.todos, func(k calendarapi.Task) bool { return k.Key == e.was.Key })
+	hs.do(func() {
+		v.page.FocusMoved(nil, e.blocks)
+		e.title.SetText("Oat milk")
+		e.planOn(october(23))
+		e.blocks.InsertDocument(richtext.ReadMarkdown("kept"))
+	})
+	hs.held = []func(){}
+	hs.do(func() { e.blocks.InsertDocument(richtext.ReadMarkdown(" not yet ")) })
+	written := e.todo.Description
+	if written == f.todos[milk].Todo.Description {
+		t.Fatal("the note was kept already")
+	}
+	hs.do(hs.c.history.Back)
+	hs.do(hs.c.history.Back)
+	hs.do(hs.c.history.Back)
+	hs.run(func() {
+		if v.page.form != e || e.title.Text() != "Milk" || !e.todo.Planned().IsZero() || e.clear.Visible() {
+			t.Errorf("the page says %q on %v", e.title.Text(), e.todo.Planned())
+		}
+		if got := e.blocks.Document().Markdown(); got != written {
+			t.Errorf("the note says %q, want %q", got, written)
+		}
+	})
+	hs.do(hs.elapse)
+	if got := f.todos[milk].Todo; got.Summary != "Milk" || got.Description != written {
+		t.Errorf("kept %q and %q", got.Summary, got.Description)
+	}
+}
+
+func TestWhatIsReadWhileAChangeIsOnItsWayIsNotShown(t *testing.T) {
+	f := aList(t)
+	hs := newHarness(t, f).start()
+	v := hs.todoView(ofGroceries)
+	hs.choose(v, "Milk")
+	hs.key(v.list, xkb.KeyReturn, 0)
+	e := hs.onPage(t, v)
+	milk := slices.IndexFunc(f.todos, func(k calendarapi.Task) bool { return k.Key == e.was.Key })
+	f.todos[milk].Todo.Summary = "Before it"
+	for _, tc := range []struct {
+		writes writes
+		want   string
+	}{{writes{begun: 1}, "Milk"}, {writes{begun: 1, ended: 1}, "Before it"}} {
+		hs.do(func() {
+			hs.c.writes = tc.writes
+			hs.c.Changed()
+		})
+		hs.run(func() {
+			if got := e.title.Text(); got != tc.want {
+				t.Errorf("with %+v the title is %q, want %q", tc.writes, got, tc.want)
+			}
 		})
 	}
 }

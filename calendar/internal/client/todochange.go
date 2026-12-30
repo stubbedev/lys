@@ -62,7 +62,7 @@ func (c *Client) changeTodo(t calendarapi.Task, to calendarapi.Todo, abandoned f
 }
 
 func (c *Client) applyTodo(t calendarapi.Task, to calendarapi.Todo, scope calendarapi.Scope) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+	write(c, func(ctx context.Context) (calendarapi.Changed, error) {
 		return c.cfg.Service.ChangeTodo(ctx, t.Key, scope, t.Todo, to)
 	}, func(done calendarapi.Changed, err error) {
 		c.settled("calendar-todo-changed", done.Undo, err, func() { c.applyTodo(t, to, scope) })
@@ -86,7 +86,7 @@ func (c *Client) placeTodo(t calendarapi.Task, to calendarapi.Place) {
 }
 
 func (c *Client) placeTodoReaching(t calendarapi.Task, to calendarapi.Place, r calendarapi.Reach) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+	write(c, func(ctx context.Context) (calendarapi.Changed, error) {
 		return c.cfg.Service.PlaceTodo(ctx, t.Key, to, r)
 	},
 		func(done calendarapi.Changed, err error) {

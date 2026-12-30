@@ -138,8 +138,26 @@ type fields interface {
 	first() widget.Widget
 	// keep saves what the fields say.
 	keep()
+	// refresh has them show what the service says now.
+	refresh()
 	// close is told once the form is gone.
 	close()
+}
+
+// renew has the form e become what read finds, and lost be told of nothing there.
+func renew[T any](c *Client, e *form, read func(context.Context) (T, error), lost func(), become func(T)) {
+	still := c.steady()
+	ask(c, read, func(now T, err error) {
+		switch {
+		case e.over || !still():
+		case errors.Is(err, calendarapi.ErrNoSuchEntry):
+			lost()
+		case err != nil:
+			c.book.readOr(err)
+		default:
+			become(now)
+		}
+	})
 }
 
 func (c *Client) openEditor(d draft, at widget.Boundser) {
@@ -155,6 +173,7 @@ func (c *Client) openFields(build func(leave func()) fields, at widget.Boundser)
 		dismiss()
 	}
 	e := build(leave)
+	c.editing = e
 	card := &leaver{widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0), leave}
 	card.AddClass("calendar-event-popover")
 	card.SetSizeRequest(c.cfg.Px(popoverW), 0)
@@ -171,6 +190,9 @@ func (c *Client) openFields(build func(leave func()) fields, at widget.Boundser)
 // closed takes off the views what they showed for the form e.
 func (c *Client) closed(e fields) {
 	e.close()
+	if c.editing == e {
+		c.editing = nil
+	}
 	c.views.shown.draft(widget.EventDraft{})
 	c.book.beside(nil)
 }
@@ -243,6 +265,7 @@ func (c *Client) slideInForm(name string, e fields) {
 			e.keep()
 		}
 	}})
+	c.editing = e
 }
 
 // openSheet shows all of an event beside the views, a new one in them too.
@@ -332,7 +355,7 @@ func (c *Client) change(d draft, abandoned func()) {
 }
 
 func (c *Client) apply(d draft, scope calendarapi.Scope, tell calendarapi.Tell) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+	write(c, func(ctx context.Context) (calendarapi.Changed, error) {
 		return c.cfg.Service.ChangeEvent(ctx, d.was.Key, scope, d.was.Event, d.event, tell)
 	}, func(done calendarapi.Changed, err error) {
 		c.settled("calendar-event-changed", done.Undo, err, func() { c.apply(d, scope, tell) })
@@ -344,7 +367,7 @@ func (c *Client) apply(d draft, scope calendarapi.Scope, tell calendarapi.Tell) 
 
 // move moves an entry to another calendar.
 func (c *Client) move(k calendarapi.Key, to calendarapi.CalendarID) {
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.MoveEntry(ctx, k, to) },
+	write(c, func(ctx context.Context) (calendarapi.Changed, error) { return c.cfg.Service.MoveEntry(ctx, k, to) },
 		func(done calendarapi.Changed, err error) {
 			c.settled("calendar-event-moved", done.Undo, err, func() { c.move(k, to) })
 		})

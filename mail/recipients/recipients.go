@@ -186,6 +186,17 @@ func (f *Field) Text() string {
 	return strings.Join(parts, ", ")
 }
 
+// Choose has the chips be those of to, and leaves what is being typed.
+func (f *Field) Choose(to []mailapi.Address) {
+	for range f.chosen {
+		f.Root.RemoveAt(0)
+	}
+	f.chosen = nil
+	for _, a := range to {
+		f.add(a)
+	}
+}
+
 func (f *Field) add(a mailapi.Address) {
 	chip := widget.NewChip(f.cfg.Font, "")
 	f.cfg.Names.Tell(a.Addr, a.Name, func(name string) { chip.SetText(f.cfg.Label(mailapi.Address{Name: name, Addr: a.Addr})) })

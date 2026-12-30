@@ -1,6 +1,8 @@
 package client
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"reflect"
 	"slices"
@@ -37,6 +39,8 @@ type draft struct {
 	event    calendarapi.Event
 	// words are read into a new event as if they were typed, once.
 	words string
+	// gone is that the event is no longer there to be changed.
+	gone bool
 }
 
 func newDraft(d calendarapi.Details) draft {
@@ -89,7 +93,7 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	}
 	e.slot = c.book.when(d.event.Start, d.event.End)
 
-	e.name(styling.Subtitle, "calendar-new-event", d.event.Summary, e.titled)
+	e.name(styling.Subtitle, "calendar-new-event", func() string { return e.event.Summary }, e.titled)
 	e.addProblem(d.was.Key)
 	e.addInvitation()
 	e.when = newWhenField(c, x, func() {
@@ -98,29 +102,40 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	})
 	e.row(symbolic.Clock, "calendar-event-when", e.when.root)
 	e.when.show(e.slot)
-	e.place = e.text("calendar-event-where", d.event.Location, func(s string) { e.event.Location = s })
+	says(&e.form, func() [2]calendarapi.Moment { return [...]calendarapi.Moment{e.event.Start, e.event.End} }, func(now [2]calendarapi.Moment) {
+		e.when.show(c.book.when(now[0], now[1]))
+	})
+	e.place = e.text("calendar-event-where", func() string { return e.event.Location }, func(s string) { e.event.Location = s })
 	e.row(symbolic.MapPin, "calendar-event-where", e.place)
 	e.addCall()
-	if x == brief && d.event.URL != d.was.Call.URL {
-		e.addLink(d.event.URL, nil)
+	if x == brief {
+		e.addLink(func() string {
+			if e.event.URL == e.was.Call.URL {
+				return ""
+			}
+			return e.event.URL
+		}, func(string) func() { return nil })
 	}
 	e.addGuests()
 	e.repeat = newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.event.Start) }, func(rule string) { e.event.Rule = rule })
 	e.repeat.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.event.Alarms = reminded(e.event.Alarms, e.alarms, i) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
-	calendars := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Events }, e.calendar, func(id calendarapi.CalendarID) { e.calendar = id })
+	calendars := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Events }, func() calendarapi.CalendarID { return e.calendar }, func(id calendarapi.CalendarID) { e.calendar = id })
 	calendars.SetEnabled(!d.was.ReadOnly)
 	e.row(symbolic.Calendar, "calendar-event-calendar", calendars)
 	tall := 0
 	if x == whole {
 		tall = wholeNoteH
 	}
-	e.addNote(d.event.Description, tall, func(s string) { e.event.Description = s })
+	e.addNote(func() string { return e.event.Description }, tall, func(s string) { e.event.Description = s })
 	if x == whole {
 		e.addRest()
 	}
 	e.fill()
+	says(&e.form, func() string { return e.event.Rule }, e.repeat.show)
+	says(&e.form, func() []calendarapi.Alarm { return e.event.Alarms }, func([]calendarapi.Alarm) { e.fillAlarms() })
+	says(&e.form, e.wholeDays, func(bool) { e.fillAlarms() })
 	if d.was.ReadOnly {
 		e.lock()
 	}
@@ -135,6 +150,11 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 func (e *editor) fill() {
 	defer e.fills()()
 	e.repeat.show(e.event.Rule)
+	e.fillAlarms()
+}
+
+func (e *editor) fillAlarms() {
+	defer e.fills()()
 	e.alarms = e.c.offerAlarms(e.reminder, e.event.Alarms, e.wholeDays())
 }
 
@@ -208,9 +228,12 @@ func (e *editor) joinable() bool {
 
 // addCall has a button to join the meeting an event links to.
 func (e *editor) addCall() {
-	call := e.was.Call
+	part(&e.form, func() calendarapi.Call { return e.was.Call }, e.callLine)
+}
+
+func (e *editor) callLine(call calendarapi.Call) *widget.Box {
 	if call.URL == "" {
-		return
+		return nil
 	}
 	name := call.Service
 	if u, err := url.Parse(call.URL); name == "" && err == nil {
@@ -229,14 +252,19 @@ func (e *editor) addCall() {
 	line.AddClass("calendar-field-line")
 	line.AppendAligned(service, true, widget.AlignCenter)
 	line.AppendAligned(b, false, widget.AlignCenter)
-	e.row(symbolic.Video, "calendar-event-call", line)
+	return e.line(symbolic.Video, "calendar-event-call", line)
 }
 
-func (e *editor) flag(icon, message string, on bool, take func(bool)) {
+func (e *editor) flag(icon, message string, get func() bool, take func(bool)) {
 	name := locale.T().Get(message)
-	s := widget.NewSwitch(on)
+	s := widget.NewSwitch(get())
 	s.SetAccessibleName(name)
-	s.OnChanged = take
+	s.OnChanged = func(on bool) {
+		if !e.filling {
+			take(on)
+		}
+	}
+	says(&e.form, get, s.SetOn)
 	s.SetEnabled(!e.was.ReadOnly)
 	line := widget.NewBox(widget.Row, e.c.cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("calendar-field-line")
@@ -248,8 +276,8 @@ func (e *editor) flag(icon, message string, on bool, take func(bool)) {
 // addRest has what few events say.
 func (e *editor) addRest() {
 	e.addAddress()
-	e.flag(symbolic.CircleDot, "calendar-event-busy", !e.event.Free, func(on bool) { e.event.Free = !on })
-	e.flag(symbolic.Lock, "calendar-event-private", e.event.Privacy == ical.Private, func(on bool) {
+	e.flag(symbolic.CircleDot, "calendar-event-busy", func() bool { return !e.event.Free }, func(on bool) { e.event.Free = !on })
+	e.flag(symbolic.Lock, "calendar-event-private", func() bool { return e.event.Privacy == ical.Private }, func(on bool) {
 		e.event.Privacy = ical.Public
 		if on {
 			e.event.Privacy = ical.Private
@@ -261,25 +289,88 @@ func (e *editor) addRest() {
 // and for something in an app of lys the button that opens it, until that is
 // taken away.
 func (e *editor) addAddress() {
-	_, ours := sayLink(e.event.URL)
-	text := e.event.URL
-	if ours {
-		text = ""
+	address := func() string { return e.event.URL }
+	ours := func() bool {
+		_, ours := sayLink(e.event.URL)
+		return ours
 	}
-	field := e.text("calendar-event-link", text, func(s string) { e.event.URL = strings.TrimSpace(s) })
+	field := e.text("calendar-event-link", func() string {
+		if ours() {
+			return ""
+		}
+		return e.event.URL
+	}, func(s string) { e.event.URL = strings.TrimSpace(s) })
 	field.SetReadOnly(e.was.ReadOnly)
-	var row *widget.Box
-	var unlink func()
-	if ours && !e.was.ReadOnly {
-		unlink = func() {
+	row := e.line(symbolic.Link, "calendar-event-link", field)
+	e.addLink(address, func(string) func() {
+		if !ours() || e.was.ReadOnly {
+			return nil
+		}
+		return func() {
 			e.event.URL = ""
 			row.SetVisible(true)
 			e.c.focus(field)
 		}
+	})
+	e.Append(row, false)
+	row.SetVisible(!ours())
+	says(&e.form, ours, func(ours bool) { row.SetVisible(!ours) })
+}
+
+// become has the fields show what the event is now, but those that say what is
+// not kept yet.
+func (e *editor) become(now calendarapi.Details) {
+	e.form.become(func() {
+		mine, was := e.event, e.was.Event
+		e.event = rebased(mine, was, now.Event)
+		if mine.Start != was.Start || mine.End != was.End {
+			e.event.Start, e.event.End, e.event.Alarms = mine.Start, mine.End, mine.Alarms
+		}
+		if e.calendar == e.was.Calendar {
+			e.calendar = now.Calendar
+		}
+		e.was, e.gone = now, false
+	})
+}
+
+// refresh reads the event again, which closes the form of one that is gone.
+func (e *editor) refresh() {
+	if e.fresh() {
+		return
 	}
-	e.addLink(e.event.URL, unlink)
-	row = e.row(symbolic.Link, "calendar-event-link", field)
-	row.SetVisible(!ours)
+	c, was := e.c, e.was
+	renew(c, &e.form, func(ctx context.Context) (calendarapi.Details, error) { return c.detailsNow(ctx, was) }, e.lost, e.become)
+}
+
+// lost keeps what was written of an event that is gone, and says so; a form that
+// has nothing of its own goes with it.
+func (e *editor) lost() {
+	switch {
+	case !e.changed():
+		e.leave()
+	case !e.gone:
+		e.gone = true
+		e.c.cfg.Host.Toast(locale.T().Get("calendar-event-gone"), nil)
+	}
+}
+
+// detailsNow is what the event was is now. A series that was moved has the same
+// day at another time; one that has that day no longer does not have the event.
+func (c *Client) detailsNow(ctx context.Context, was calendarapi.Details) (calendarapi.Details, error) {
+	now, err := one(c.cfg.Service.Details(ctx, []calendarapi.Key{was.Key}))
+	if !was.Repeats || err != nil && !errors.Is(err, calendarapi.ErrNoSuchEntry) || err == nil && now.Repeats {
+		return now, err
+	}
+	day := c.dayOf(was.Key.Time)
+	times, err := c.cfg.Service.Occurrences(ctx, midnight(day, c.cfg.Zone), midnight(day.AddDays(1), c.cfg.Zone))
+	if err != nil {
+		return calendarapi.Details{}, err
+	}
+	at := slices.IndexFunc(times, func(o calendarapi.Occurrence) bool { return o.Key.Entry == was.Key.Entry })
+	if at < 0 {
+		return calendarapi.Details{}, calendarapi.ErrNoSuchEntry
+	}
+	return one(c.cfg.Service.Details(ctx, []calendarapi.Key{times[at].Key}))
 }
 
 // lock keeps an event that cannot be changed as it is.
@@ -297,15 +388,18 @@ func (e *editor) keep() {
 	if e.guests != nil && !e.guests.ready() {
 		e.c.cfg.Host.Toast(sayUnread(e.guests.typed()), nil)
 	}
+	d, t := e.draft, locale.T()
+	offer := func(message string) {
+		e.c.cfg.Host.Offer(t.Get(message), t.Get("calendar-event-edit"), func() {
+			e.c.openEditor(d, e.c.anchor(occurrenceID(d.was.Key)))
+		})
+	}
 	switch {
 	case e.was.ReadOnly:
+	case e.gone:
+		offer("calendar-event-gone")
 	case !e.fresh():
-		d, t := e.draft, locale.T()
-		e.c.change(d, func() {
-			e.c.cfg.Host.Offer(t.Get("calendar-event-kept"), t.Get("calendar-event-edit"), func() {
-				e.c.openEditor(d, e.c.anchor(occurrenceID(d.was.Key)))
-			})
-		})
+		e.c.change(d, func() { offer("calendar-event-kept") })
 	case e.event.Summary != "":
 		e.c.add(e.draft)
 	}
@@ -315,7 +409,11 @@ func (e *editor) keep() {
 func (e *editor) buttons() *widget.Box {
 	var remove func()
 	if !e.fresh() && !e.was.ReadOnly {
-		remove = func() { e.c.remove(e.was) }
+		remove = func() {
+			if !e.gone {
+				e.c.remove(e.was)
+			}
+		}
 	}
 	line := e.buttonRow(remove)
 	if e.extent == brief {

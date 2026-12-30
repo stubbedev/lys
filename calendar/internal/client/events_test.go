@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -711,6 +712,158 @@ func TestOnlyALinkIntoLysOfAnEventThatChangesIsTakenAway(t *testing.T) {
 					t.Errorf("%d buttons take it away, want %d", got, tc.want)
 				}
 			})
+		})
+	}
+}
+
+func TestTheSheetShowsAtOnceWhatIsUndone(t *testing.T) {
+	f := aWeek(t)
+	f.event(teamCalendar, "Lunch out", at(21, 12, 0), at(21, 13, 0), func(d *calendarapi.Details) {
+		d.Event.Location, d.Event.Guests = "Noma", []calendarapi.Guest{invited(calendarapi.Person{Name: "Bea", Address: "bea@example.org"})}
+	})
+	hs := newHarness(t, f).start()
+	now := func() calendarapi.Event { return f.events[len(f.events)-1].Event }
+	was := now()
+	key := f.events[len(f.events)-1].Key
+	to := newDraft(f.events[len(f.events)-1])
+	to.event.Summary, to.event.Location, to.event.URL, to.event.Free, to.event.Guests = "Dinner", "Home", aboutDinner, true, nil
+	to.event.Start, to.event.End = at(21, 19, 0), at(21, 20, 0)
+	hs.do(func() { hs.c.apply(to, calendarapi.All, calendarapi.TellNobody) })
+	hs.do(func() {
+		hs.c.details(key, "calendar-change-failed", func(d calendarapi.Details) { hs.c.openSheet(newDraft(d)) })
+	})
+	e := inSheet[*editor](t, hs)
+	hs.do(func() { e.note.SetText("Bring wine") })
+	hs.do(hs.c.history.Back)
+	hs.run(func() {
+		if e.over {
+			t.Fatal("the sheet was closed")
+		}
+		if e.title.Text() != "Lunch out" || e.place.Text() != "Noma" || len(removers(e)) != 0 || len(e.guests.field.Chosen()) != 1 || e.when.starts.Text() != "12:00" {
+			t.Errorf("the sheet says %q at %q at %s with %d links and %v", e.title.Text(), e.place.Text(), e.when.starts.Text(), len(removers(e)), e.guests.field.Chosen())
+		}
+		if e.note.Text() != "Bring wine" {
+			t.Errorf("the note says %q", e.note.Text())
+		}
+		want := was
+		want.Description = "Bring wine"
+		if differ := differing(e.event, want); len(differ) != 0 {
+			t.Errorf("it would be %+v, want %+v", e.event, want)
+		}
+	})
+}
+
+func TestTheFormOfAnEventThatIsGoneCloses(t *testing.T) {
+	for _, written := range []string{"", "Bring wine"} {
+		f := aWeek(t)
+		f.event(teamCalendar, "Linked", at(21, 20, 0), at(21, 21, 0))
+		hs := newHarness(t, f).start()
+		hs.edit(t, october(21), "Linked")
+		hs.press(t, hs.popover(t).Content, "More…")
+		e := inSheet[*editor](t, hs)
+		hs.do(func() { e.note.SetText(written) })
+		f.events = f.events[:len(f.events)-1]
+		hs.do(hs.c.Changed)
+		hs.run(func() {
+			if open := hs.c.sheet.Open(); open != (written != "") {
+				t.Errorf("with the note %q the sheet is open: %t", written, open)
+			}
+		})
+	}
+}
+
+func TestWhatIsWrittenInTheSheetTakesNothingBackThatChangedElsewhere(t *testing.T) {
+	const written = "Bring wine"
+	days := []int{14, 21, 28}
+	later := func(d *calendarapi.Details, day int) {
+		d.Event.Location, d.Event.Start, d.Event.End = "Noma", at(day, 19, 0), at(day, 20, 0)
+	}
+	for name, change := range map[string]func(all []calendarapi.Details){
+		"this day": func(all []calendarapi.Details) { later(&all[1], days[1]) },
+		"the whole series": func(all []calendarapi.Details) {
+			for i, day := range days {
+				later(&all[i], day)
+				all[i].Key.Time = all[i].Event.Start
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := aWeek(t)
+			f.events = nil
+			f.daily(teamCalendar, "Dinner", days, 12, 0, 60)
+			hs := newHarness(t, f).start()
+			hs.do(func() { hs.c.openSheet(newDraft(f.events[1])) })
+			e := inSheet[*editor](t, hs)
+			hs.do(func() { e.note.SetText(written) })
+			change(f.events)
+			want := slices.Clone(f.events)
+			want[1].Event.Description = written
+			hs.do(hs.c.Changed)
+			hs.run(func() {
+				if e.over || e.place.Text() != "Noma" || e.note.Text() != written || e.event.Start != at(days[1], 19, 0) {
+					t.Errorf("the sheet says %q at %q from %v", e.note.Text(), e.place.Text(), e.event.Start)
+				}
+			})
+			hs.do(func() {
+				hs.c.sheet.SetOpen(false)
+				hs.c.sheet.OnClosed()
+			})
+			hs.press(t, hs.popover(t).Content, "Only This One")
+			for i, got := range f.events {
+				if len(differing(got.Event, want[i].Event)) != 0 {
+					t.Errorf("on %d there is %+v, want %+v", days[i], got.Event, want[i].Event)
+				}
+			}
+		})
+	}
+}
+
+func TestADayThatLeftItsSeriesIsNotSavedToWhatIsLeftOfIt(t *testing.T) {
+	const written = "Bring wine"
+	for name, left := range map[string]bool{"a series": true, "one event": false} {
+		t.Run(name, func(t *testing.T) {
+			f := aWeek(t)
+			f.events = nil
+			f.daily(teamCalendar, "Dinner", []int{14, 21}, 12, 0, 60)
+			hs := newHarness(t, f).start()
+			hs.do(func() { hs.c.openSheet(newDraft(f.events[1])) })
+			e := inSheet[*editor](t, hs)
+			hs.do(func() { e.note.SetText(written) })
+			was := e.was.Key
+			f.events[0].Repeats = left
+			f.events = f.events[:1]
+			if !left {
+				f.events[0].Key = was
+			}
+			f.event(teamCalendar, "Dinner", at(21, 19, 0), at(21, 20, 0))
+			f.events[1].Repeats = true
+			want := slices.Clone(f.events)
+			gone := locale.T().Get("calendar-event-gone")
+			hs.do(hs.c.Changed)
+			if got := hs.said().text; got != gone {
+				t.Errorf("it says %q, want %q", got, gone)
+			}
+			hs.run(func() {
+				if e.over || e.note.Text() != written {
+					t.Errorf("the sheet says %q", e.note.Text())
+				}
+			})
+			hs.do(func() {
+				hs.c.sheet.SetOpen(false)
+				hs.c.sheet.OnClosed()
+			})
+			for i, got := range f.events {
+				if len(differing(got.Event, want[i].Event)) != 0 {
+					t.Errorf("%+v became %+v", want[i].Event, got.Event)
+				}
+			}
+			if got := hs.said().text; got != gone {
+				t.Errorf("it says %q, want %q", got, gone)
+			}
+			hs.do(hs.said().do)
+			if got := hs.editing(t).note.Text(); got != written {
+				t.Errorf("what was written is %q", got)
+			}
 		})
 	}
 }

@@ -81,6 +81,7 @@ func (e *editor) addInvitation() {
 	v.which.SetVisible(false)
 	v.Append(v.which, false)
 	v.mark(v.e.was.Answer)
+	says(&e.form, func() ical.Answer { return e.was.Answer }, v.mark)
 	e.Append(v, false)
 }
 
@@ -118,7 +119,7 @@ func (c *Client) answer(d calendarapi.Details, scope calendarapi.Scope, r reply,
 	shown := newDraft(d)
 	shown.was.Answer = r.answer
 	c.book.replace(c.draftItem(shown))
-	ask(c, func(ctx context.Context) (calendarapi.Changed, error) {
+	write(c, func(ctx context.Context) (calendarapi.Changed, error) {
 		return c.cfg.Service.Answer(ctx, d.Key, scope, r.answer, "")
 	}, func(done calendarapi.Changed, err error) {
 		if err != nil {

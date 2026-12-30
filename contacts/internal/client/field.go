@@ -69,6 +69,27 @@ type fieldKey struct {
 	like string
 }
 
+// typing reports that the field is typed in, or on its way to a card.
+func (f *field) typing() bool { return f.in != nil || f.saving }
+
+// standsFor reports whether s, of the person as they are now, is the detail that
+// is typed over in f, or what became of it meanwhile.
+func (f *field) standsFor(s said, person contactsapi.Person) bool {
+	if f.said.empty() {
+		return false
+	}
+	if f.kind.likeness(s.detail) == f.kind.likeness(f.said.detail) {
+		return true
+	}
+	return slices.ContainsFunc(person.Cards, func(c contactsapi.Card) bool {
+		if !slices.ContainsFunc(f.said.cards, func(o contactsapi.Card) bool { return o.ID == c.ID }) {
+			return false
+		}
+		now := replaced(f.kind, f.said, c.Contact)
+		return !now.empty() && f.kind.likeness(now) == f.kind.likeness(s.detail)
+	})
+}
+
 func (f *field) key() fieldKey { return fieldKey{f.kind, f.kind.likeness(f.said.detail)} }
 
 // field is a detail of the person, with none yet for one that is to be typed.
@@ -213,6 +234,7 @@ func (f *field) editFrom(parts []string) {
 	f.in = c.c.inputs(f.kind, parts, f.commit, f.leave)
 	f.show("")
 	c.c.focus(f.in.first)
+	c.at = f.key()
 	if e, ok := f.in.first.(*widget.Entry); ok {
 		e.SelectAll()
 	}

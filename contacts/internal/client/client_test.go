@@ -184,6 +184,54 @@ func TestLeavingAPersonLosesNothingTyped(t *testing.T) {
 	}
 }
 
+func TestTheCardShowsAtOnceWhatIsUndone(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	hs.opens("Ana Silva")
+	was := hs.field(emailKind).said.parts[0]
+	hs.types(emailKind, "ana@typed.example")
+	hs.key(xkb.KeyReturn, 0)
+	phone := hs.field(phoneKind)
+	number := phone.said.parts[0]
+	hs.types(phoneKind, "+351 000")
+	at := hs.Focused
+	hs.undoes()
+	if got := hs.field(emailKind); got.in != nil || got.said.parts[0] != was {
+		t.Errorf("the address is %q, want %q", got.said.parts[0], was)
+	}
+	if got := hs.field(phoneKind); got != phone || got.in == nil || got.in.typed()[0] != "+351 000" || hs.Focused != at {
+		t.Error("what was typed is gone, or the keyboard is elsewhere")
+	}
+	hs.Do(phone.leave)
+	if got := hs.field(phoneKind); got.in != nil || got.said.parts[0] != number {
+		t.Errorf("left as it was the number is %q, want %q", got.said.parts[0], number)
+	}
+}
+
+func TestADetailThatIsTypedOverStandsForWhatBecameOfIt(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	hs.opens("Ben Okafor")
+	was := hs.field(emailKind).said.parts[0]
+	hs.types(emailKind, "ben@typed.example")
+	hs.key(xkb.KeyReturn, 0)
+	hs.types(emailKind, "ben@again.example")
+	hs.undoes()
+	hs.Run(func() {
+		var shown []string
+		for _, f := range hs.c.page.card().fields {
+			if f.kind == emailKind {
+				shown = append(shown, f.in.typed()[0])
+			}
+		}
+		if !slices.Equal(shown, []string{"ben@again.example"}) {
+			t.Errorf("the addresses shown are %q", shown)
+		}
+	})
+	hs.Do(hs.field(emailKind).leave)
+	if got := hs.field(emailKind).said.parts[0]; got != was {
+		t.Errorf("left as it was the address is %q, want %q", got, was)
+	}
+}
+
 func TestClosingTheWindowSavesWhatIsTyped(t *testing.T) {
 	hs := newHarness(t, few, setup{})
 	hs.opens("Ben Okafor")

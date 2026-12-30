@@ -107,7 +107,7 @@ func (p *todoPage) lay(t calendarapi.Task) {
 	form := p.form
 	p.form.refused = func() {
 		if p.form == form {
-			p.lay(t)
+			p.lay(p.task)
 		}
 	}
 	p.check = c.circle(t)
@@ -180,13 +180,14 @@ func (c *Client) contentOf(ctx context.Context, t calendarapi.Task, list calenda
 	return pageContent{task: now[0], there: true, parts: parts}, err
 }
 
-// read has the page show what its todo is now, but where something is being
-// written. A todo that is gone takes its page with it.
+// read has the page show what its todo is now, but in the fields that say what is
+// not kept yet. A todo that is gone takes its page with it.
 func (p *todoPage) read() {
 	if !p.shows() {
 		return
 	}
 	c, of, list := p.v.c, p.task, p.form.list
+	still := c.steady()
 	ask(c, func(ctx context.Context) (pageContent, error) { return c.contentOf(ctx, of, list) }, func(now pageContent, err error) {
 		if !p.shows() || p.task.Key != of.Key {
 			return
@@ -198,13 +199,15 @@ func (p *todoPage) read() {
 			p.form.close()
 			p.leave()
 		default:
-			p.parts = now.parts
-			if p.writing || p.form.differs() || now.task.List == p.form.was.List && sameTodo(now.task.Todo, p.form.was.Todo) {
-				p.task = now.task
-				p.form.was.Key, p.form.was.Done = now.task.Key, now.task.Done
-				p.show()
-			} else {
+			p.parts, p.task = now.parts, now.task
+			switch {
+			case now.task.ReadOnly != p.form.was.ReadOnly:
 				p.lay(now.task)
+			case still():
+				p.form.become(now.task)
+				p.show()
+			default:
+				p.show()
 			}
 		}
 	})

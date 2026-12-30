@@ -1,7 +1,7 @@
 package client
 
 import (
-	"reflect"
+	"context"
 	"slices"
 	"strings"
 
@@ -56,28 +56,34 @@ func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 	if x == whole {
 		role = styling.Title
 	}
-	e.name(role, "calendar-todo-new", d.todo.Summary, func(s string) { e.edit(func() { e.todo.Summary = strings.TrimSpace(s) }) })
+	e.name(role, "calendar-todo-new", func() string { return e.todo.Summary }, func(s string) { e.edit(func() { e.todo.Summary = strings.TrimSpace(s) }) })
 	e.addProblem(d.was.Key)
-	e.addLink(d.todo.URL, e.unlink())
+	e.addLink(func() string { return e.todo.URL }, e.unlink)
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
 	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.todo.Planned()) }, func(rule string) { e.edit(func() { e.todo.Rule = rule }) })
 	rule.show(d.todo.Rule)
+	says(&e.form, func() string { return e.todo.Rule }, rule.show)
 	rule.row()
 	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.edit(func() { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) }) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
 	levels := todofield.Levels[:]
 	urgent := e.choice("calendar-todo-priority", func(i int) { e.edit(func() { e.todo.Priority = levels[i].Priority(e.todo.Priority) }) })
-	urgent.SetItems(mapped(levels, todofield.Level.Said), slices.Index(levels, todofield.LevelOf(d.todo.Priority)))
+	level := func() int { return slices.Index(levels, todofield.LevelOf(e.todo.Priority)) }
+	urgent.SetItems(mapped(levels, todofield.Level.Said), level())
+	says(&e.form, level, urgent.SetSelected)
 	e.row(symbolic.Flag, "calendar-todo-priority", urgent)
-	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, d.list, func(id calendarapi.CalendarID) { e.edit(func() { e.list = id }) })
+	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, func() calendarapi.CalendarID { return e.list }, func(id calendarapi.CalendarID) { e.edit(func() { e.list = id }) })
 	e.row(symbolic.List, "calendar-todo-list", lists)
+	said := func() string { return e.todo.Description }
 	note := func(s string) { e.edit(func() { e.todo.Description = s }) }
 	if x == whole && !d.was.ReadOnly {
-		e.addBlocks(d.todo.Description, note)
+		e.addBlocks(said, note)
 	} else {
-		e.addNote(d.todo.Description, 0, note)
+		e.addNote(said, 0, note)
 	}
 	e.fill()
+	says(&e.form, func() []calendarapi.Alarm { return e.todo.Alarms }, func([]calendarapi.Alarm) { e.fillAlarms() })
+	says(&e.form, func() calendarapi.Moment { return e.todo.Planned() }, func(calendarapi.Moment) { e.fill() })
 	if d.was.ReadOnly {
 		e.title.SetReadOnly(true)
 		e.note.SetReadOnly(true)
@@ -90,7 +96,7 @@ func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 }
 
 // unlink takes away what the todo is about, nil for a todo that stays as it is.
-func (e *todoEditor) unlink() func() {
+func (e *todoEditor) unlink(string) func() {
 	if e.was.ReadOnly {
 		return nil
 	}
@@ -98,6 +104,37 @@ func (e *todoEditor) unlink() func() {
 		e.edit(func() { e.todo.URL = "" })
 		e.c.focus(e.title)
 	}
+}
+
+// become has the fields show what the todo is now, but those that say what is not
+// kept yet.
+func (e *todoEditor) become(now calendarapi.Task) {
+	e.form.become(func() {
+		mine, was := e.todo, e.was.Todo
+		e.todo = rebased(mine, was, now.Todo)
+		if mine.Start != was.Start || mine.Due != was.Due {
+			e.todo.Start, e.todo.Due, e.todo.Alarms = mine.Start, mine.Due, mine.Alarms
+		}
+		if e.list == e.was.List {
+			e.list = now.List
+		}
+		e.was = now
+	})
+}
+
+// refresh reads the todo again, which closes the form of one that is gone.
+func (e *todoEditor) refresh() {
+	if e.fresh() {
+		return
+	}
+	service, key := e.c.cfg.Service, e.was.Key
+	renew(e.c, &e.form, func(ctx context.Context) (calendarapi.Task, error) {
+		return one(service.Todos(ctx, []calendarapi.Key{key}))
+	}, func() {
+		if !e.differs() {
+			e.leave()
+		}
+	}, e.become)
 }
 
 // edit has change be told of.
@@ -208,19 +245,7 @@ func (e *todoEditor) fill() {
 // first is the field the editor begins in.
 func (e *todoEditor) first() widget.Widget { return e.title }
 
-// sameTodo reports whether two todos say the same: none of something is none,
-// whether it came over the bus or not.
-func sameTodo(a, b calendarapi.Todo) bool {
-	for _, t := range []*calendarapi.Todo{&a, &b} {
-		if len(t.Alarms) == 0 {
-			t.Alarms = nil
-		}
-		if len(t.Categories) == 0 {
-			t.Categories = nil
-		}
-	}
-	return reflect.DeepEqual(a, b)
-}
+func sameTodo(a, b calendarapi.Todo) bool { return len(differing(a, b)) == 0 }
 
 // differs reports whether the fields say other than the todo was.
 func (e *todoEditor) differs() bool {

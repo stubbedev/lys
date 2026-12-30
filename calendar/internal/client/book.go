@@ -246,6 +246,9 @@ func (b *book) changed() {
 		}
 	}
 	b.c.views.refresh()
+	if b.c.editing != nil {
+		b.c.editing.refresh()
+	}
 }
 
 // replace shows i in place of what has its ID, until the service says.

@@ -109,11 +109,14 @@ type Client struct {
 	sheetFoot *leaver
 	// sheetHas is what the sheet shows, nil for nothing, and sheetLeft that it
 	// closes without keeping what was written.
-	sheetHas   *sheeted
-	sheetLeft  bool
-	status     *status
-	problems   *problems
-	history    undone.History[calendarapi.Token]
+	sheetHas  *sheeted
+	sheetLeft bool
+	status    *status
+	problems  *problems
+	history   undone.History[calendarapi.Token]
+	writes    writes
+	// editing is the form of a popover or the sheet, nil for none.
+	editing    fields
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
 	// day is the one the window is at, whichever view shows it.
@@ -205,6 +208,26 @@ func (c *Client) focus(w widget.Widget) {
 
 func ask[T any](c *Client, work func(ctx context.Context) (T, error), then func(T, error)) {
 	offloop.Call(c.ctx, c.cfg.Host, callTimeout, work, then)
+}
+
+// writes counts the changes that the service was told of, and those it answered.
+type writes struct{ begun, ended int }
+
+// write is ask for a change to what a form can be of. What is read meanwhile may
+// be from before it.
+func write[T any](c *Client, work func(ctx context.Context) (T, error), then func(T, error)) {
+	c.writes.begun++
+	ask(c, work, func(done T, err error) {
+		c.writes.ended++
+		then(done, err)
+	})
+}
+
+// steady reports whether what is read now is of after every change, and still
+// is when the answer is there.
+func (c *Client) steady() (still func() bool) {
+	at := c.writes
+	return func() bool { return at.begun == at.ended && at == c.writes }
 }
 
 // failed tells of what did not go through where the user did it, and offers

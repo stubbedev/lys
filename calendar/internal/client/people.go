@@ -89,6 +89,12 @@ type guests struct {
 	known  bool
 }
 
+// meeting is who meets when.
+type meeting struct {
+	people   string
+	from, to calendarapi.Moment
+}
+
 // busyOf is what is asked of when people are busy.
 type busyOf struct {
 	people   string
@@ -139,6 +145,10 @@ func (e *editor) addGuests() {
 	e.row(symbolic.User, "calendar-event-people", column)
 	e.guests = g
 	g.reckon()
+	says(&e.form, func() []calendarapi.Guest { return e.event.Guests }, func(now []calendarapi.Guest) { g.field.Choose(addressesOf(now)) })
+	says(&e.form, func() meeting {
+		return meeting{strings.Join(g.addresses(), peopleApart), e.event.Start, e.event.End}
+	}, func(meeting) { g.reckon() })
 }
 
 func addressesOf(of []calendarapi.Guest) []mailapi.Address {
@@ -404,8 +414,12 @@ func (g *guests) offer(times []span) {
 
 // listGuests lists who comes to another's event.
 func (e *editor) listGuests() {
-	if len(e.event.Guests) == 0 {
-		return
+	part(&e.form, func() []calendarapi.Guest { return e.event.Guests }, e.guestList)
+}
+
+func (e *editor) guestList(all []calendarapi.Guest) *widget.Box {
+	if len(all) == 0 {
+		return nil
 	}
 	t := locale.T()
 	list := widget.NewBox(widget.Column, e.c.cfg.Space(tokens.Space2XS), 0)
@@ -426,7 +440,7 @@ func (e *editor) listGuests() {
 	if o := e.was.Organizer; o.Address != "" {
 		person(o, t.Get("calendar-organizer"))
 	}
-	for _, g := range e.event.Guests {
+	for _, g := range all {
 		if g.Person.Address == e.was.Organizer.Address {
 			continue
 		}
@@ -436,5 +450,5 @@ func (e *editor) listGuests() {
 		}
 		person(g.Person, t.Get(message))
 	}
-	e.row(symbolic.User, "calendar-event-people", list)
+	return e.line(symbolic.User, "calendar-event-people", list)
 }
