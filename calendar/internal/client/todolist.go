@@ -51,7 +51,7 @@ func newTodoList(v *todos, group todoGroup) *todoList {
 	l.SetVariedHeights(true)
 	l.AddClass("calendar-todo-list")
 	l.SetAccessibleName(locale.T().Get("calendar-view-todos"))
-	l.SetSingleClickActivate(false)
+	l.SetSingleClickActivate(true)
 	l.SetRowControls(true)
 	l.OnActivate = func(i int) {
 		if r, ok := l.at(i); ok {
@@ -233,6 +233,9 @@ func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 		l.v.fold(row)
 	case ok && a == widget.KeySpace:
 		l.check(r.task)
+	case ok && a == widget.KeyEnter:
+		l.v.page.open(r.task)
+		l.v.page.enter()
 	case ok && a == widget.KeyDelete:
 		l.v.c.removeTodo(r.task)
 	case ok && mods&widget.ModAlt != 0 && a == widget.KeyUp:
@@ -241,6 +244,9 @@ func (l *todoList) KeyAction(a widget.KeyAction, mods widget.Mods) {
 		l.v.shift(r, 1)
 	default:
 		l.List.KeyAction(a, mods)
+		if r, ok := l.at(l.Selected()); ok && l.v.page.shows() {
+			l.v.page.open(r.task)
+		}
 	}
 }
 

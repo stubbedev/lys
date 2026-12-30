@@ -57,33 +57,45 @@ type todoEditor struct {
 	clear    *widget.Button
 	reminder *widget.Dropdown
 	alarms   []calendarapi.Alarm
+	// written is told of each change, and refused that the user kept the todo as
+	// it was after all; nil for nobody.
+	written, refused func()
 }
 
-func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
+func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 	e := &todoEditor{form: newForm(c, "calendar-todo", leave), todoDraft: d}
 	e.save = func() {
 		e.leave()
 		e.keep()
 	}
-	e.name("calendar-todo-new", d.todo.Summary, func(s string) { e.todo.Summary = strings.TrimSpace(s) })
+	role := styling.Subtitle
+	if x == whole {
+		role = styling.Title
+	}
+	e.name(role, "calendar-todo-new", d.todo.Summary, func(s string) { e.edit(func() { e.todo.Summary = strings.TrimSpace(s) }) })
 	e.addProblem(d.was.Key)
 	e.addLink(d.todo.URL)
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
-	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.todo.Rule = rule })
+	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(planned(e.todo)) }, func(rule string) { e.edit(func() { e.todo.Rule = rule }) })
 	rule.show(d.todo.Rule)
 	rule.row()
-	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) })
+	e.reminder = e.choice("calendar-event-reminder", func(i int) { e.edit(func() { e.todo.Alarms = reminded(e.todo.Alarms, e.alarms, i) }) })
 	e.row(symbolic.Bell, "calendar-event-reminder", e.reminder)
 	var names []string
 	for l := levelNone; l <= levelLow; l++ {
 		names = append(names, locale.T().Get(l.message()))
 	}
-	urgent := e.choice("calendar-todo-priority", func(i int) { e.todo.Priority = levelPriorities[i] })
+	urgent := e.choice("calendar-todo-priority", func(i int) { e.edit(func() { e.todo.Priority = levelPriorities[i] }) })
 	urgent.SetItems(names, int(levelOf(d.todo.Priority)))
 	e.row(symbolic.Flag, "calendar-todo-priority", urgent)
-	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, d.list, func(id calendarapi.CalendarID) { e.list = id })
+	lists := e.calendars(func(k calendarapi.Calendar) bool { return k.Holds.Todos }, d.list, func(id calendarapi.CalendarID) { e.edit(func() { e.list = id }) })
 	e.row(symbolic.List, "calendar-todo-list", lists)
-	e.addNote(d.todo.Description, 0, func(s string) { e.todo.Description = s })
+	note := func(s string) { e.edit(func() { e.todo.Description = s }) }
+	if x == whole && !d.was.ReadOnly {
+		e.addBlocks(d.todo.Description, note)
+	} else {
+		e.addNote(d.todo.Description, 0, note)
+	}
 	e.fill()
 	if d.was.ReadOnly {
 		e.title.SetReadOnly(true)
@@ -94,6 +106,14 @@ func newTodoEditor(c *Client, d todoDraft, leave func()) *todoEditor {
 		}
 	}
 	return e
+}
+
+// edit has change be told of.
+func (e *todoEditor) edit(change func()) {
+	change()
+	if e.written != nil {
+		e.written()
+	}
 }
 
 func mapped[T, U any](in []T, by func(T) U) []U {
@@ -164,12 +184,14 @@ func onDayOf(t calendarapi.Todo, d widget.Date, c *Client) calendarapi.Moment {
 }
 
 func (e *todoEditor) plan(at calendarapi.Moment) {
-	days := e.wholeDays()
-	e.todo = planAt(e.todo, at)
-	if days != e.wholeDays() {
-		e.todo.Alarms = nil
-		e.fillAlarms()
-	}
+	e.edit(func() {
+		days := e.wholeDays()
+		e.todo = planAt(e.todo, at)
+		if days != e.wholeDays() {
+			e.todo.Alarms = nil
+			e.fillAlarms()
+		}
+	})
 }
 
 func (e *todoEditor) wholeDays() bool {
@@ -201,6 +223,31 @@ func (e *todoEditor) fill() {
 // first is the field the editor begins in.
 func (e *todoEditor) first() widget.Widget { return e.title }
 
+// sameTodo reports whether two todos say the same: none of something is none,
+// whether it came over the bus or not.
+func sameTodo(a, b calendarapi.Todo) bool {
+	for _, t := range []*calendarapi.Todo{&a, &b} {
+		if len(t.Alarms) == 0 {
+			t.Alarms = nil
+		}
+		if len(t.Categories) == 0 {
+			t.Categories = nil
+		}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// differs reports whether the fields say other than the todo was.
+func (e *todoEditor) differs() bool {
+	return !e.was.ReadOnly && (e.list != e.was.List || !sameTodo(e.todo, e.was.Todo))
+}
+
+// kept has what the fields say be what the todo was.
+func (e *todoEditor) kept() {
+	e.was.List, e.was.Todo = e.list, e.todo
+	e.was.Todo.Alarms = slices.Clone(e.todo.Alarms)
+}
+
 // keep has the todo be as the fields say.
 func (e *todoEditor) keep() {
 	switch {
@@ -212,9 +259,12 @@ func (e *todoEditor) keep() {
 		}
 		return
 	}
-	if !reflect.DeepEqual(e.todo, e.was.Todo) {
+	if !sameTodo(e.todo, e.was.Todo) {
 		d, t := e.todoDraft, locale.T()
 		e.c.changeTodo(e.was, e.todo, func() {
+			if e.refused != nil {
+				e.refused()
+			}
 			e.c.cfg.Host.Offer(t.Get("calendar-todo-kept"), t.Get("calendar-event-edit"), func() { e.c.openTodoEditor(d) })
 		})
 	}

@@ -229,6 +229,7 @@ calendar-event-edit = Edit
 calendar-todo = Todo
 calendar-open-message = Open the message
 calendar-open-note = Open the note
+calendar-open-contact = Open the contact
 calendar-todo-new = New Todo
 calendar-todo-add = Add a todo
 calendar-todo-day = Day
@@ -286,6 +287,8 @@ calendar-todos-as-list = List
 calendar-todos-as-board = Board
 calendar-todo-carry = Move Todo to the Next Column
 calendar-todo-literal = Keep as Text
+calendar-todo-parts-title = Parts
+calendar-todo-part-add = Add a part
 
 calendar-answer-accept = Accept
 calendar-answer-decline = Decline

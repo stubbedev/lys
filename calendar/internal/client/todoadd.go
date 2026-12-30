@@ -28,6 +28,8 @@ type adder struct {
 	labels      *widget.FlowBox
 	// group is what a todo written here is one of, nil for none.
 	group todoGroup
+	// page has the todo that one written here is a part of, nil for one by itself.
+	page *todoPage
 	// literal are the words that mean nothing else, and chosen is what was
 	// chosen instead of words.
 	literal []string
@@ -97,6 +99,15 @@ func newAdder(v *todos, group todoGroup, leave func()) *adder {
 	return a
 }
 
+// become has what is written be parts of the todo of p.
+func (a *adder) become(p *todoPage) {
+	name := locale.T().Get("calendar-todo-part-add")
+	a.page = p
+	a.SetPlaceholder(name)
+	a.SetAccessibleName(name)
+	a.lay()
+}
+
 // reading is what is understood of the words in a field.
 type reading struct {
 	// todo and list are what the words say, "" for a list they do not name.
@@ -118,6 +129,9 @@ type choices struct {
 func (a *adder) read(text string) reading {
 	c := a.v.c
 	names, ids := c.lists()
+	if a.page != nil {
+		names = nil
+	}
 	entry := c.cfg.Reader.Among(names).Literally(a.literal...).Read(text, c.cfg.Now().In(c.cfg.Zone))
 	r := reading{todo: entry.Todo(), list: ids[entry.List], said: map[quickadd.Meaning][]quickadd.Said{}}
 	for _, s := range entry.Said {
@@ -156,7 +170,7 @@ func (c *Client) lists() (names []string, ids map[string]calendarapi.CalendarID)
 func (a *adder) joined(r reading) (calendarapi.CalendarID, calendarapi.Todo) {
 	c, t, in := a.v.c, r.todo, a.v.filter.list
 	var usual calendarapi.Todo
-	if a.v.filter.scope == todosToday {
+	if a.page == nil && a.v.filter.scope == todosToday {
 		usual.Due = dayMoment(c.today())
 	}
 	if a.group != nil {
@@ -248,7 +262,7 @@ func (a *adder) sayings(r reading) []saying {
 // it where not.
 func (a *adder) lay() {
 	count := a.labels.Len()
-	beside := !a.v.narrow && !a.inColumn() && count <= labelsBeside
+	beside := !a.v.narrow && !a.inColumn() && a.page == nil && count <= labelsBeside
 	a.line.Remove(a.labels)
 	a.below.Remove(a.labels)
 	if beside {
@@ -259,7 +273,7 @@ func (a *adder) lay() {
 	a.labels.SetVisible(count > 0)
 	gap := a.v.c.cfg.Space(tokens.SpaceSM)
 	var room render.Insets
-	if a.v.layout() == asList {
+	if a.page == nil && a.v.layout() == asList {
 		room.Left = a.v.c.cfg.Px(gutterW) + gap
 		if a.group != nil {
 			room.Right = a.v.c.cfg.Px(offerW) + gap
@@ -312,6 +326,11 @@ func (a *adder) write(text string) {
 func (a *adder) commit(text string) {
 	in, t := a.joined(a.read(text))
 	if t.Summary == "" {
+		return
+	}
+	if a.page != nil {
+		a.SetText("")
+		a.v.c.addTodo(a.page.partAt(), t)
 		return
 	}
 	list, ok := a.v.c.listFor(in)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -322,7 +323,12 @@ func TestTheKeysOfATodoAreForTheListAlone(t *testing.T) {
 	v := hs.todoView(ofGroceries)
 	hs.choose(v, "Milk")
 	hs.run(func() {
-		for _, a := range []action{setDayAction, setPriorityAction, setListAction} {
+		of := []string{setDayAction.Name, setPriorityAction.Name, setListAction.Name}
+		at := slices.IndexFunc(keySections, func(s keymap.Section[*Client]) bool { return s.Name == "calendar-keys-chosen" })
+		for _, a := range keySections[at].Actions {
+			if !slices.Contains(of, a.Name) {
+				continue
+			}
 			if !a.AppliesTo(hs.c, v.list) || a.AppliesTo(hs.c, hs.c.side.month) {
 				t.Errorf("%s applies in the wrong place", a.Name)
 			}

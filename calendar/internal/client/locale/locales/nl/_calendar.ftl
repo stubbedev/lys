@@ -229,6 +229,7 @@ calendar-event-edit = Bewerken
 calendar-todo = Taak
 calendar-open-message = Bericht openen
 calendar-open-note = Notitie openen
+calendar-open-contact = Contact openen
 calendar-todo-new = Nieuwe taak
 calendar-todo-add = Taak toevoegen
 calendar-todo-day = Dag
@@ -286,6 +287,8 @@ calendar-todos-as-list = Lijst
 calendar-todos-as-board = Bord
 calendar-todo-carry = Taak naar de volgende kolom verplaatsen
 calendar-todo-literal = Als tekst laten staan
+calendar-todo-parts-title = Onderdelen
+calendar-todo-part-add = Onderdeel toevoegen
 
 calendar-answer-accept = Accepteren
 calendar-answer-decline = Weigeren

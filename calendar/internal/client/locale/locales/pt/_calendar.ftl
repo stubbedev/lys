@@ -229,6 +229,7 @@ calendar-event-edit = Editar
 calendar-todo = Tarefa
 calendar-open-message = Abrir a mensagem
 calendar-open-note = Abrir a nota
+calendar-open-contact = Abrir o contacto
 calendar-todo-new = Nova tarefa
 calendar-todo-add = Adicionar uma tarefa
 calendar-todo-day = Dia
@@ -286,6 +287,8 @@ calendar-todos-as-list = Lista
 calendar-todos-as-board = Quadro
 calendar-todo-carry = Mover a tarefa para a coluna seguinte
 calendar-todo-literal = Manter como texto
+calendar-todo-parts-title = Partes
+calendar-todo-part-add = Adicionar uma parte
 
 calendar-answer-accept = Aceitar
 calendar-answer-decline = Recusar

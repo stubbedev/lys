@@ -388,12 +388,12 @@ func TestATodoDoesNotGoIntoItself(t *testing.T) {
 	}
 }
 
-func TestATodoIsEditedBesideItsRow(t *testing.T) {
+func TestATodoIsEditedOnItsPage(t *testing.T) {
 	hs := newHarness(t, aList(t)).start()
 	v := hs.todoView(ofGroceries)
 	hs.choose(v, "Milk")
 	hs.key(v.list, xkb.KeyReturn, 0)
-	e := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	e := hs.onPage(t, v)
 	hs.do(func() {
 		e.title.SetText("Oat milk")
 		e.planOn(october(24))
@@ -483,16 +483,16 @@ func TestAChangeOfARepeatingTodoAsksOnceWhichTimes(t *testing.T) {
 			v := hs.todoView(ofGroceries)
 			hs.choose(v, "Milk")
 			hs.key(v.list, xkb.KeyReturn, 0)
-			e := treetest.First[*todoEditor](t, hs.popover(t).Content)
+			e := hs.onPage(t, v)
 			hs.do(func() {
 				tc.change(e)
 				e.save()
 			})
-			if len(f.called("ChangeTodo")) != 0 || len(hs.popovers) != 2 {
+			if len(f.called("ChangeTodo")) != 0 || len(hs.popovers) != 1 {
 				t.Fatalf("changed %q before the answer", f.called("ChangeTodo"))
 			}
 			hs.press(t, hs.popover(t).Content, tc.answer)
-			if got := f.called("ChangeTodo"); !slices.Equal(got, []string{tc.call}) || len(hs.popovers) != 2 {
+			if got := f.called("ChangeTodo"); !slices.Equal(got, []string{tc.call}) || len(hs.popovers) != 1 {
 				t.Errorf("asked for %q, want %q", got, tc.call)
 			}
 		})
@@ -506,9 +506,11 @@ func TestARepeatingTodoThatIsNotAgreedToIsOfferedAgain(t *testing.T) {
 	v := hs.todoView(ofGroceries)
 	hs.choose(v, "Milk")
 	hs.key(v.list, xkb.KeyReturn, 0)
-	e := treetest.First[*todoEditor](t, hs.popover(t).Content)
-	hs.run(func() { e.title.SetText("Oat milk") })
-	hs.elsewhere(t)
+	e := hs.onPage(t, v)
+	hs.do(func() {
+		e.title.SetText("Oat milk")
+		v.page.close()
+	})
 	hs.elsewhere(t)
 	hs.expect(v, "Party", "  Cake", "  Candles", "Milk", "Bread")
 	if o := hs.said(); o.text != "Todo not changed" || o.label != "Edit" {

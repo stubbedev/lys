@@ -63,20 +63,18 @@ var (
 	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
 
-// The actions for the todo that is chosen. The list takes the keys of those that
-// do nothing here by itself.
+// The actions for the todo that is chosen. The list takes the keys of the first
+// three by itself, and the key map has what the menus are of (menuOfChosen): the
+// views have these in the menu of a todo, so they cannot lead to a view.
 var (
 	openTodoAction    = action{Name: "calendar-open", Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
 	deleteTodoAction  = action{Name: "calendar-delete", Keys: []keymap.Chord{keymap.Plain(xkb.KeyDelete)}}
 	checkAction       = action{Name: "calendar-todo-check", Keys: []keymap.Chord{keymap.Plain(xkb.KeySpace)}}
-	setDayAction      = action{Name: "calendar-todo-set-day", Keys: []keymap.Chord{keymap.Plain('d')}, Do: ofChosen((*Client).dayMenu), Applies: hasChosen}
-	setPriorityAction = action{Name: "calendar-todo-set-priority", Keys: []keymap.Chord{keymap.Plain('p')}, Do: ofChosen((*Client).priorityMenu), Applies: hasChosen}
-	setListAction     = action{Name: "calendar-todo-set-list", Keys: []keymap.Chord{keymap.Plain('l')}, Do: ofChosen((*Client).listMenu), Applies: hasChosen}
-	groupAction       = action{
-		Name: "calendar-group", Icon: symbolic.Layers, Keys: []keymap.Chord{keymap.Plain('b')},
-		Do: on(func(c *Client) { c.menuAt(c.views.todos.grouper, c.views.todos.groupMenu()) }), Applies: inTodos,
-	}
-	layoutAction = action{
+	setDayAction      = action{Name: "calendar-todo-set-day", Keys: []keymap.Chord{keymap.Plain('d')}}
+	setPriorityAction = action{Name: "calendar-todo-set-priority", Keys: []keymap.Chord{keymap.Plain('p')}}
+	setListAction     = action{Name: "calendar-todo-set-list", Keys: []keymap.Chord{keymap.Plain('l')}}
+	groupAction       = action{Name: "calendar-group", Icon: symbolic.Layers, Keys: []keymap.Chord{keymap.Plain('b')}}
+	layoutAction      = action{
 		Name: "calendar-todo-layout", Keys: []keymap.Chord{keymap.Plain('v')},
 		Do: on(func(c *Client) { c.views.todos.layOut(asBoard - c.views.todos.layout()) }), Applies: inTodos,
 	}
@@ -101,14 +99,15 @@ var keySections = keymap.Map[*Client]{
 	{Name: "calendar-keys-days", Actions: []action{todayAction, previousAction, nextAction, backAction, onAction, dateAction, findAction}},
 	{Name: "calendar-keys-changes", Actions: []action{newAction, todoAction, undoAction, redoAction}},
 	{Name: "calendar-keys-chosen", Actions: []action{
-		openTodoAction, deleteTodoAction, checkAction, setDayAction, setPriorityAction, setListAction,
+		openTodoAction, deleteTodoAction, checkAction,
+		menuOfChosen(setDayAction, (*Client).dayMenu), menuOfChosen(setPriorityAction, (*Client).priorityMenu), menuOfChosen(setListAction, (*Client).listMenu),
 		{Name: "calendar-todo-up", Keys: []keymap.Chord{keymap.Alt(xkb.KeyUp)}},
 		{Name: "calendar-todo-down", Keys: []keymap.Chord{keymap.Alt(xkb.KeyDown)}},
 		{Name: "calendar-todo-nest", Keys: []keymap.Chord{keymap.Plain(xkb.KeyTab)}},
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
 		{Name: "calendar-todo-fold", Keys: []keymap.Chord{keymap.Plain(xkb.KeyLeft), keymap.Plain(xkb.KeyRight)}},
 		{Name: "calendar-todo-carry", Keys: []keymap.Chord{keymap.Alt(xkb.KeyLeft), keymap.Alt(xkb.KeyRight)}},
-		groupAction, layoutAction,
+		bound(groupAction, on(func(c *Client) { c.views.todos.arranging() }), inTodos), layoutAction,
 	}},
 	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
 	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, settingsAction, accountsAction, helpAction}},

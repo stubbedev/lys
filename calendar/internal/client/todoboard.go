@@ -84,9 +84,6 @@ type board struct {
 	root    *widget.Scroll
 	deck    *deck
 	columns []*column
-	// make is newColumn: the actions on todos reach the board, whose columns
-	// name those actions, and Go initializes no such ring.
-	make func(todoGroup) *column
 }
 
 // deck is the columns beside each other. It asks for no height: each column
@@ -108,7 +105,6 @@ func newBoard(v *todos) *board {
 	b.deck.SetPadding(render.Insets{Left: pad, Right: pad, Bottom: pad})
 	b.root = widget.NewScroll(b.deck)
 	b.root.FillX, b.root.FillY = true, true
-	b.make = b.newColumn
 	return b
 }
 
@@ -203,7 +199,7 @@ func (b *board) become(rows []todoRow, anew bool) {
 		}
 		col, ok := known[head.group]
 		if !ok {
-			col = b.make(head.group)
+			col = b.newColumn(head.group)
 		}
 		col.count.SetText(strconv.Itoa(head.count))
 		col.list.become(rows[1:end:end], false)

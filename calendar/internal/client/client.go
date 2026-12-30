@@ -51,6 +51,8 @@ type Host interface {
 // Config is what a Client is made of.
 type Config struct {
 	widgets.Metrics
+	// Variants are the bold and slanted faces of Font.
+	Variants widget.VariantFunc
 	Host     Host
 	Service  Service
 	Accounts Accounts

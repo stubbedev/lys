@@ -100,6 +100,9 @@ func (c *Client) todoMenu(t calendarapi.Task) []widget.MenuItem {
 	}
 }
 
+// arranging opens how the todos on show are arranged.
+func (v *todos) arranging() { v.c.menuAt(v.grouper, v.groupMenu()) }
+
 // groupMenu is what the todos on show can stand together by.
 func (v *todos) groupMenu() []widget.MenuItem {
 	var out []widget.MenuItem
@@ -122,14 +125,20 @@ func (v *todos) group(g grouping) {
 	v.fill()
 }
 
-// ofChosen is an action for the todo that is chosen in the list, which opens a
-// menu at it.
-func ofChosen(menu func(*Client, calendarapi.Task) []widget.MenuItem) func(*Client, widget.Widget) {
-	return func(c *Client, focused widget.Widget) {
+// bound is a with what it does, for the actions that the views name themselves.
+func bound(a action, do func(*Client, widget.Widget), applies func(*Client, widget.Widget) bool) action {
+	a.Do, a.Applies = do, applies
+	return a
+}
+
+// menuOfChosen is a for the todo that is chosen in the list, at which it opens
+// menu.
+func menuOfChosen(a action, menu func(*Client, calendarapi.Task) []widget.MenuItem) action {
+	return bound(a, func(c *Client, focused widget.Widget) {
 		if r, ok := chosenIn(focused); ok {
 			c.menuAt(c.anchor(taskID(r.task.Key)), menu(c, r.task))
 		}
-	}
+	}, hasChosen)
 }
 
 // hasChosen reports whether the keyboard is at a todo that can be changed.

@@ -14,14 +14,15 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // The tones of a label and of an icon, which are classes.
 const (
-	toneAccent = "calendar-tone-accent"
-	toneLate   = "calendar-tone-late"
-	toneMedium = "calendar-tone-medium"
-	toneQuiet  = "calendar-tone-quiet"
+	toneAccent = css.Accent
+	toneLate   = css.Error
+	toneMedium = css.Warning
+	toneQuiet  = css.DimLabel
 )
 
 var levelTones = [...]string{levelNone: toneQuiet, levelHigh: toneLate, levelMedium: toneMedium, levelLow: toneQuiet}
@@ -36,6 +37,8 @@ const (
 	// gutterW is the room left of a todo and of a heading, for the grip and
 	// for the arrow that folds.
 	gutterW = 20
+	// todoRowH is the least height of a todo and of the heading of a group.
+	todoRowH = 34
 	// offerW is the room of what a row offers right of it.
 	offerW = 28
 	// longLabel is how many characters a label has room for.
@@ -64,7 +67,9 @@ type headingRow struct {
 func newHeadingRow(v *todos, r todoRow) *headingRow {
 	c, cfg, t := v.c, v.c.cfg, locale.T()
 	h := &headingRow{Box: widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0), v: v, r: r}
-	h.AddClass("calendar-todo-heading")
+	above := cfg.Space(tokens.SpaceMD)
+	h.SetPadding(render.Insets{Top: above})
+	h.SetSizeRequest(0, above+cfg.Px(todoRowH))
 	arrow, opens := symbolic.ChevronDown, widget.ExpansionExpanded
 	if r.folded {
 		arrow, opens = symbolic.ChevronRight, widget.ExpansionCollapsed
@@ -141,20 +146,30 @@ type taskRow struct {
 	more  *widget.Button
 }
 
+// circle is what checks t off, in the color of its list.
+func (c *Client) circle(t calendarapi.Task) *widget.CheckButton {
+	k, _ := c.calendar(t.List)
+	check := widget.NewCheckButton(t.Done != 0)
+	check.AddClass("calendar-todo-check")
+	check.SetColor(c.book.color(k.Look.Color))
+	check.SetAccessibleName(title(t.Todo.Summary))
+	check.SetEnabled(!t.ReadOnly)
+	return check
+}
+
+func (c *Client) todoName(t calendarapi.Task) *widget.Label {
+	name := widget.NewLabel(c.cfg.Face(styling.Body), title(t.Todo.Summary), 0)
+	name.AddClass("calendar-todo-name")
+	name.SetEllipsize(widget.EllipsizeEnd)
+	return name
+}
+
 // newTodoWidget is what a row of a todo and its card are put together from, on a
 // line that is empty yet.
 func newTodoWidget(l *todoList, r todoRow) *taskRow {
 	v, c, cfg, t := l.v, l.v.c, l.v.c.cfg, r.task
 	w := &taskRow{Box: widget.NewBox(widget.Column, 0, 0), l: l, r: r, line: widget.NewBox(widget.Column, 0, 0)}
-	k, _ := c.calendar(t.List)
-	w.check = widget.NewCheckButton(false)
-	w.check.AddClass("calendar-todo-check")
-	w.check.SetColor(c.book.color(k.Look.Color))
-	w.check.SetAccessibleName(title(t.Todo.Summary))
-	w.check.SetEnabled(!t.ReadOnly)
-	w.name = widget.NewLabel(cfg.Face(styling.Body), title(t.Todo.Summary), 0)
-	w.name.AddClass("calendar-todo-name")
-	w.name.SetEllipsize(widget.EllipsizeEnd)
+	w.check, w.name = c.circle(t), c.todoName(t)
 	w.more = v.quiet(symbolic.Ellipsis, locale.T().Get("calendar-more-actions"), func(at *widget.Button) {
 		l.choose(r.name())
 		c.menuAt(at, c.todoMenu(t))
@@ -162,6 +177,7 @@ func newTodoWidget(l *todoList, r todoRow) *taskRow {
 	w.more.AddClass(classOffer)
 	w.Append(w.line, false)
 	w.line.AddClass("calendar-todo")
+	w.line.SetSizeRequest(0, cfg.Px(todoRowH))
 	w.show()
 	return w
 }
@@ -270,7 +286,7 @@ func (*taskRow) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget { 
 // noteOf is the first line of what is written about a todo.
 func noteOf(t calendarapi.Todo) string {
 	note, _, _ := strings.Cut(strings.TrimSpace(t.Description), "\n")
-	return note
+	return strings.TrimSpace(richtext.ReadMarkdown(note).Plain())
 }
 
 // tellsOf is what r has not to say, as something around it does.

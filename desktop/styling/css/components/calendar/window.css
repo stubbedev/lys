@@ -177,15 +177,6 @@ textview.calendar-field:focus {
   background-color: var(--accent-subtle);
 }
 
-.calendar-todo {
-  min-height: 34px;
-}
-
-.calendar-todo-heading {
-  min-height: 34px;
-  padding-top: var(--space-md);
-}
-
 .calendar-todo-add,
 .calendar-todo-add:focus {
   background-color: transparent;
@@ -238,22 +229,6 @@ textview.calendar-field:focus {
 .calendar-todo.done .calendar-todo-name {
   color: var(--fg-muted);
   text-decoration: line-through;
-}
-
-.calendar-tone-accent {
-  color: var(--accent);
-}
-
-.calendar-tone-late {
-  color: var(--status-error);
-}
-
-.calendar-tone-medium {
-  color: var(--status-warning);
-}
-
-.calendar-tone-quiet {
-  color: var(--fg-muted);
 }
 
 .calendar-label {

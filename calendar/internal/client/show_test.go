@@ -67,7 +67,7 @@ func TestLinksOpenAnEventAndATodo(t *testing.T) {
 		t.Errorf("%q is open", e.title.Text())
 	}
 	hs.do(func() { hs.c.Open([]string{link.Address{Kind: link.Todo, ID: f.todos[0].UID}.String()}) })
-	todo := treetest.First[*todoEditor](t, hs.popover(t).Content)
+	todo := hs.onPage(t, hs.c.views.todos)
 	if hs.c.views.kind != todosView || todo.todo.Summary != f.todos[0].Todo.Summary {
 		t.Errorf("%q is open", todo.todo.Summary)
 	}

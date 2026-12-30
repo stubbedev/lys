@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -166,11 +165,17 @@ func treeOf(tasks []calendarapi.Task, stays func(part, whole calendarapi.Task) b
 type todos struct {
 	c    *Client
 	root *widget.Box
+	// beside has the todos, and the page of one at their right.
+	beside *widget.Box
 	// list has the todos below each other, and board those of each group beside
 	// those of the others.
 	list  *todoList
 	board *board
 	clamp *widget.Clamp
+	// page is the todo that is open at the right, and tight whether there is no
+	// room for it beside the others.
+	page  *todoPage
+	tight bool
 	add   *adder
 	// inline is the field in the group adding, nil while there is none.
 	inline *adder
@@ -230,7 +235,8 @@ func newTodos(c *Client) *todos {
 	head.SetPadding(render.Insets{Top: pad, Left: beside, Right: beside, Bottom: cfg.Space(tokens.SpaceSM)})
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
 	line.Append(v.add.root, true)
-	v.grouper = keymap.Button(cfg.Metrics, t, c, groupAction)
+	v.grouper = v.quiet(groupAction.Icon, groupAction.Title(t), func(*widget.Button) { v.arranging() })
+	v.grouper.SetTooltip(groupAction.Tooltip(t))
 	line.AppendAligned(v.grouper, false, widget.AlignCenter)
 	head.Append(line, false)
 	head.AppendAligned(v.shown, false, widget.AlignStart)
@@ -245,10 +251,14 @@ func newTodos(c *Client) *todos {
 	body.Append(v.empty, true)
 	room := widget.NewBreakpointBin(body)
 	room.Add(widget.Breakpoint{Max: cfg.Px(roomForLabels), Apply: func() { v.squeeze(true) }, Unapply: func() { v.squeeze(false) }})
+	v.clamp = widget.NewClamp(cfg.Px(todosW), room)
+	v.page = newTodoPage(v)
+	v.beside = widget.NewBox(widget.Row, 0, 0).Append(v.clamp, true).Append(v.page.slide, false)
+	sides := widget.NewBreakpointBin(v.beside)
+	sides.Add(widget.Breakpoint{Max: cfg.Px(roomForPage), Apply: func() { v.tighten(true) }, Unapply: func() { v.tighten(false) }})
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	v.root.AddClass("calendar-todos")
-	v.clamp = widget.NewClamp(cfg.Px(todosW), room)
-	v.root.Append(v.clamp, true)
+	v.root.Append(sides, true)
 	v.fill()
 	return v
 }
@@ -262,6 +272,23 @@ func (v *todos) squeeze(narrow bool) {
 	v.become(v.rows)
 }
 
+func (v *todos) tighten(on bool) {
+	v.tight = on
+	v.beside.Remove(v.page.slide)
+	v.beside.Append(v.page.slide, on)
+	v.paged()
+}
+
+// paged has the page beside the todos, or in their place where it is tight.
+func (v *todos) paged() {
+	width := v.c.cfg.Px(pageW)
+	if v.tight {
+		width = 0
+	}
+	v.page.SetSizeRequest(width, 0)
+	v.clamp.SetVisible(!v.tight || !v.page.shows())
+}
+
 func (v *todos) widget() widget.Widget { return v.root }
 
 func (v *todos) focus() widget.Widget {
@@ -271,6 +298,19 @@ func (v *todos) focus() widget.Widget {
 		}
 	}
 	return v.add.Entry
+}
+
+// focusOn has the keyboard where t is.
+func (v *todos) focusOn(t calendarapi.Task) {
+	at := v.focus()
+	for _, l := range v.lists() {
+		if n := (rowName{task: t.Key}); l.index(n) >= 0 {
+			l.choose(n)
+			at = l
+			break
+		}
+	}
+	v.c.focus(at)
 }
 
 func (v *todos) show(widget.Date) { v.refresh() }
@@ -313,6 +353,7 @@ func (v *todos) showOnly(f todoFilter) {
 	if f == v.filter {
 		return
 	}
+	v.page.shut()
 	v.filter = f
 	v.inline = nil
 	clear(v.leaving)
@@ -332,6 +373,7 @@ func (v *todos) refresh() {
 		return
 	}
 	v.asked, v.of = v.c.book.epoch, v.filter
+	v.page.read()
 	epoch, of, service := v.asked, v.of, v.c.cfg.Service
 	ask(v.c, func(ctx context.Context) (todoLists, error) {
 		open, err := service.OpenTodos(ctx, of.list)
@@ -375,6 +417,7 @@ func (v *todos) keepLeaving(open []calendarapi.Task) []calendarapi.Task {
 // checked has a todo that was checked off stay a moment. Each one more has all
 // of them wait anew, for nothing to move below the pointer meanwhile.
 func (v *todos) checked(t calendarapi.Task) {
+	v.page.checked(t)
 	at := slices.IndexFunc(v.tasks, func(o calendarapi.Task) bool { return o.Key == t.Key })
 	if at < 0 {
 		return

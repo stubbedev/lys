@@ -7,12 +7,14 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/mail/recipients"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 // wholeNoteH is the least height of a note in the sheet; in a popover it is
@@ -27,6 +29,8 @@ type form struct {
 	title   *widget.Entry
 	reading *widget.Label
 	note    *widget.TextArea
+	// blocks is the note where it is written in blocks, nil elsewhere.
+	blocks *widget.BlockEditor
 	// filling is set while the fields are told what to show.
 	filling bool
 	// over is whether the form is closed.
@@ -53,9 +57,9 @@ func (e *form) fills() (end func()) {
 func (e *form) close() { e.over = true }
 
 // name adds the title, over what was read of it.
-func (e *form) name(placeholder, text string, take func(string)) {
+func (e *form) name(role styling.TextRole, placeholder, text string, take func(string)) {
 	cfg, t := e.c.cfg, locale.T()
-	e.title = widget.NewEntry(cfg.Face(styling.Subtitle), 0)
+	e.title = widget.NewEntry(cfg.Face(role), 0)
 	e.title.AddClass("calendar-field", "calendar-title-field")
 	e.title.SetPlaceholder(t.Get(placeholder))
 	e.title.SetAccessibleName(t.Get("calendar-event-title"))
@@ -106,7 +110,7 @@ func (e *form) text(message, text string, take func(string)) *widget.Entry {
 }
 
 // linkMessages say what of an app of lys a link opens.
-var linkMessages = map[link.Kind]string{link.Message: "calendar-open-message", link.Note: "calendar-open-note"}
+var linkMessages = map[link.Kind]string{link.Message: "calendar-open-message", link.Note: "calendar-open-note", link.Contact: "calendar-open-contact"}
 
 func sayLink(address string) string {
 	if a, err := link.Parse(address); err == nil {
@@ -176,6 +180,34 @@ func (e *form) addNote(text string, tall int, take func(string)) {
 	e.note.SetSizeRequest(0, e.c.cfg.Px(tall))
 	e.note.OnChanged = func() { take(e.note.Text()) }
 	e.row(symbolic.FileText, "calendar-event-note", e.note)
+}
+
+// addBlocks is a note that is Markdown, laid out as it reads. What nobody writes
+// in stays the text it was.
+func (e *form) addBlocks(text string, take func(string)) {
+	cfg := e.c.cfg
+	e.blocks = widget.NewBlockEditor(cfg.Face(styling.Body), 0)
+	// As a small window of Notes has them.
+	e.AddClass("notes-small")
+	e.blocks.AddClass("note-text")
+	e.blocks.SetAccessibleName(locale.T().Get("calendar-event-note"))
+	e.blocks.SetVariants(cfg.Variants)
+	e.blocks.SetMarkdown(true)
+	e.blocks.SetWords(widgets.BlockWord)
+	e.blocks.SetIcons(cfg.BlockIcon)
+	e.blocks.SetCompletions(e.blocks.SlashCompletion())
+	e.blocks.SetSizeRequest(0, cfg.Px(wholeNoteH))
+	e.blocks.SetDocument(richtext.ReadMarkdown(text))
+	e.blocks.OnChanged = func() { take(e.blocks.Document().Markdown()) }
+	e.blocks.OnOpenLink = func(l richtext.Link) {
+		if address := l.String(); link.Safe(address) {
+			cfg.Host.OpenURI(address)
+		}
+	}
+	address := widgets.NewLinkRow(cfg.Metrics, e.blocks, e.c.focus)
+	e.blocks.OnAskLink = address.Ask
+	e.Append(address, false)
+	e.Append(e.blocks, false)
 }
 
 // InterceptKey implements widget.KeyInterceptor: Enter saves from any field

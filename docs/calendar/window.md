@@ -46,6 +46,9 @@ A todo with a day shows on it; click its circle when it is done. In the todos vi
   or to keep its words as text.
 - **Change what a label says:** click the day, the priority or the list of a todo,
   or press **D**, **P** or **L** on it. A right click has everything else.
+- **Open one:** click it, or press **Enter**, for its page at the right: its day,
+  reminder, repeat, priority, list and link, a note where **/** has headings, lists
+  and more, and its parts. What you write is kept as you go. **Esc** goes back.
 - **Group them:** **B**, or the button beside the field, puts them together by list,
   day or priority. Each view keeps its own choice. The **+** of a group adds there,
   and its name folds it.
