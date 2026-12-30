@@ -804,3 +804,19 @@ func TestThePlanForGitHubNamesWhatThePackageAndGPUJobsRestore(t *testing.T) {
 		t.Errorf("the plan has no jobs %v", lenders)
 	}
 }
+
+func TestAJobRestoresWhatItsRaceRootLeavesOut(t *testing.T) {
+	c := CachePlan{Roots: map[string]map[Suite]string{
+		"shell":   {GoGates: "desktop-gates", Race: "desktop"},
+		"desktop": {Race: "lib"},
+	}}
+	for id, want := range map[string]Matrix{
+		"shell":   {ID: "shell", GoCacheGatesRoot: "desktop-gates", GoCacheRaceRoot: "desktop", GoCacheRaceFloor: "lib"},
+		"desktop": {ID: "desktop", GoCacheRaceRoot: "lib"},
+		"lib":     {ID: "lib"},
+	} {
+		if got := withCaches([]Matrix{{ID: id}}, c)[0]; got != want {
+			t.Errorf("%s restores %+v, want %+v", id, got, want)
+		}
+	}
+}

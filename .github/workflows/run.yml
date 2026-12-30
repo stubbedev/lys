@@ -57,6 +57,7 @@ jobs:
           go-cache-fallback: ${{ matrix.go-cache-fallback }}
           go-cache-gates-root: ${{ matrix.go-cache-gates-root }}
           go-cache-race-root: ${{ matrix.go-cache-race-root }}
+          go-cache-race-floor: ${{ matrix.go-cache-race-floor }}
           go-cache-base: ${{ matrix.go-cache-base }}
           go-cache-save: ${{ inputs.save-caches && !matrix.go-cache-borrowed }}
           substitute-only: ${{ inputs.substitute-only }}

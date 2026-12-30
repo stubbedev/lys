@@ -10,7 +10,7 @@ description: >-
   go-jobs renamed, the go-cache-fallback the plan picked for it: the cache
   of another job that ran the most of its targets, so a renamed job starts
   warm. A Go job the plan rests on its runner's roots (go-cache-gates-root,
-  go-cache-race-root), on its cache group's owner (go-cache-base) or on
+  go-cache-race-root), and the root of its race root (go-cache-race-floor), on its cache group's owner (go-cache-base) or on
   both restores their newest entries first, the roots' before the owner's, notes every file of them,
   and then its own entry over them: its own holds only what it compiled
   beyond theirs, which go-cache-save leaves out again.
@@ -56,6 +56,9 @@ inputs:
   go-cache-race-root:
     description: The same for the race suites the job runs; empty for none.
     default: ""
+  go-cache-race-floor:
+    description: The id of the Go job whose entry go-cache-race-root's leaves out in its turn, restored before it; empty for none.
+    default: ""
   go-cache-base:
     description: The id of the job whose entry the job restores before its own and leaves out of it, as the plan picks its cache group's owner; empty for none.
     default: ""
@@ -86,11 +89,11 @@ outputs:
     description: The key to save the Go build cache under.
     value: ${{ steps.go-cache.outputs.cache-primary-key }}
   go-cache-shared-files:
-    description: The file listing every file the go-cache-gates-root, go-cache-race-root and go-cache-base entries restored, one path a line; empty when the job rests on none.
+    description: The file listing every file the go-cache-gates-root, go-cache-race-floor, go-cache-race-root and go-cache-base entries restored, one path a line; empty when the job rests on none.
     value: ${{ steps.go-cache-shared-files.outputs.list }}
   go-cache-restored:
     description: '"true" when the job restored an entry, its own, its fallback, its root or its base, "false" when it starts cold.'
-    value: ${{ steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != '' }}
+    value: ${{ steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-race-floor.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != '' }}
   go-cache-holds-restored:
     description: >-
       "true" when the job's cache holds, however early its Go work stopped, whatever its next run would
@@ -174,6 +177,15 @@ runs:
         restore-keys: |
           go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-gates-root }}-
 
+    - if: inputs.go-cache != '' && inputs.go-cache-race-floor != ''
+      id: go-cache-race-floor
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.go-cache-path.outputs.path }}
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-race-floor }}-
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-race-floor }}-
+
     - if: inputs.go-cache != '' && inputs.go-cache-race-root != ''
       id: go-cache-race-root
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -223,7 +235,7 @@ runs:
         path: ~/go/pkg/mod/cache/download
         key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
 
-    - if: steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != ''
+    - if: steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-gates-root.outputs.cache-matched-key != '' || steps.go-cache-race-root.outputs.cache-matched-key != '' || steps.go-cache-race-floor.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != ''
       shell: bash
       env:
         MARKED: ${{ steps.go-cache-path.outputs.marked }}

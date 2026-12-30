@@ -433,6 +433,7 @@ func withCaches(jobs []Matrix, c CachePlan) []Matrix {
 		out[i].GoCacheBase = c.Bases[out[i].ID]
 		out[i].GoCacheGatesRoot = c.Roots[out[i].ID][GoGates]
 		out[i].GoCacheRaceRoot = c.Roots[out[i].ID][Race]
+		out[i].GoCacheRaceFloor = c.Roots[out[i].GoCacheRaceRoot][Race]
 	}
 	return out
 }

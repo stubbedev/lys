@@ -178,6 +178,9 @@ type Matrix struct {
 	GoCacheBase      string `json:"go-cache-base,omitempty"`
 	GoCacheGatesRoot string `json:"go-cache-gates-root,omitempty"`
 	GoCacheRaceRoot  string `json:"go-cache-race-root,omitempty"`
+	// GoCacheRaceFloor is the race root of the race root, whose entry that
+	// one leaves out of its own.
+	GoCacheRaceFloor string `json:"go-cache-race-floor,omitempty"`
 	// GoCacheBorrowed says that the entries the others name hold what the
 	// job compiles, so it saves none.
 	GoCacheBorrowed bool `json:"go-cache-borrowed,omitempty"`

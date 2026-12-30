@@ -707,7 +707,11 @@ first runners. The jobs on the builds:
      component, its tests included, rests on the root's job, for the gates
      it runs and for its race suites on one each (`go-cache-gates-root`,
      `go-cache-race-root`), restoring their entries before its group's base
-     and its own and dropping their files before the save, as a base's; the
+     and its own and dropping their files before the save, as a base's.
+     Before the race root comes the one that rests on in its turn
+     (`go-cache-race-floor`): desktop's race entry leaves lib's out, so every
+     job on it saved lib's race build again, and run 52671368000 passed the
+     budget with 9.02e9 bytes. The
      jobs of the root's own group rest on its owner alone. A job running
      both suites used to rest on the gates root alone and saved desktop's
      race build again: with four such jobs run 51710513045 left 9.43e9
