@@ -29,6 +29,7 @@ bar:
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
 | `label-show` | bool | `true` | Display text label. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
+| `next-event-minutes` | u32 | `15` | Minutes before an event starts that it shows beside the clock, with its call to join. Set to 0 to never show one. |
 | `calendar-weekday-start` | [`WeekStart`](/shell/config/types#week-start) | `"auto"` | First day of the week in the calendar dropdown and in lys-calendar. |
 
 ::: details More about `format`
@@ -103,6 +104,7 @@ modules:
     middle-click: ""
     scroll-up: ""
     scroll-down: ""
+    next-event-minutes: 15
     dropdown-show-seconds: false
     calendar-weekday-start: auto
 ```

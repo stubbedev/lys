@@ -2239,6 +2239,11 @@
           "default": "",
           "description": "Action on middle click."
         },
+        "next-event-minutes": {
+          "$ref": "#/$defs/uint32",
+          "default": 15,
+          "description": "Minutes before an event starts that it shows beside the clock, with its call to join. Set to 0 to never show one."
+        },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
           "default": "dropdown:weather",
@@ -7342,6 +7347,7 @@
             "label-show": true,
             "left-click": "dropdown:calendar",
             "middle-click": "",
+            "next-event-minutes": 15,
             "right-click": "dropdown:weather",
             "scroll-down": "",
             "scroll-up": "",
@@ -13376,6 +13382,7 @@
           "label-show": true,
           "left-click": "dropdown:calendar",
           "middle-click": "",
+          "next-event-minutes": 15,
           "right-click": "dropdown:weather",
           "scroll-down": "",
           "scroll-up": "",

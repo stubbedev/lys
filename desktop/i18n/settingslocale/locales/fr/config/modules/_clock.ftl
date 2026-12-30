@@ -53,6 +53,9 @@ settings-modules-clock-scroll-up = Défilement vers le haut
 settings-modules-clock-scroll-down = Défilement vers le bas
     .description = Commande à exécuter au défilement vers le bas
 
+settings-modules-clock-next-event-minutes = Afficher avant le début
+    .description = Combien de temps avant son début un événement s’affiche à côté de l’horloge, avec son appel à rejoindre
+
 settings-modules-clock-dropdown-show-seconds = Afficher les secondes
     .description = Afficher les secondes dans l'horloge du calendrier déroulant
 

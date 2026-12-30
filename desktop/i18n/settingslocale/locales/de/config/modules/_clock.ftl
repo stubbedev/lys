@@ -53,6 +53,9 @@ settings-modules-clock-scroll-up = Nach oben scrollen
 settings-modules-clock-scroll-down = Nach unten scrollen
     .description = Shell-Befehl beim Scrollen nach unten
 
+settings-modules-clock-next-event-minutes = Vor Beginn anzeigen
+    .description = Wie lange vor Beginn ein Termin neben der Uhr steht, mit seinem Anruf zum Beitreten
+
 settings-modules-clock-dropdown-show-seconds = Sekunden anzeigen
     .description = Sekunden in der Uhr des Kalender-Dropdowns anzeigen
 

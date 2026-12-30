@@ -53,6 +53,9 @@ settings-modules-clock-scroll-up = Scroll Up
 settings-modules-clock-scroll-down = Scroll Down
     .description = Shell command on scroll down
 
+settings-modules-clock-next-event-minutes = Show Before the Start
+    .description = How long before an event starts it shows beside the clock, with its call to join
+
 settings-modules-clock-dropdown-show-seconds = Show Seconds
     .description = Show seconds in the calendar dropdown clock display
 

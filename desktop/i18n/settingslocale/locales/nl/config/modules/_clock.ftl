@@ -49,6 +49,9 @@ settings-modules-clock-scroll-up = Omhoog scrollen
 settings-modules-clock-scroll-down = Omlaag scrollen
     .description = Shell-opdracht bij omlaag scrollen
 
+settings-modules-clock-next-event-minutes = Tonen voor het begin
+    .description = Hoe lang voor het begin een afspraak naast de klok staat, met het gesprek om aan deel te nemen
+
 settings-modules-clock-dropdown-show-seconds = Seconden tonen
     .description = Seconden tonen in de klokweergave van het agenda-uitklapmenu
 

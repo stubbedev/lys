@@ -265,6 +265,9 @@ func clockPage(*config.Config) pageSpec {
 	return barItemPage(config.ModuleClock, pageSpec{navKey: "settings-nav-clock", icon: symbolic.Clock, header: "settings-page-clock"}, barItemParts{
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
+			{title: "settings-section-next-event", rows: []rowSpec{
+				field(m+".next-event-minutes", durationChips(inMinutes, after(5*time.Minute), after(10*time.Minute), after(15*time.Minute), after(30*time.Minute), zeroAs(never))),
+			}},
 			{title: "settings-section-dropdown", rows: []rowSpec{field(m + ".dropdown-show-seconds")}},
 		},
 		icons: iconPerState(m + ".icon-name"),

@@ -53,6 +53,9 @@ settings-modules-clock-scroll-up = Scorrimento in alto
 settings-modules-clock-scroll-down = Scorrimento in basso
     .description = Comando della shell allo scorrimento in basso
 
+settings-modules-clock-next-event-minutes = Mostra prima dell’inizio
+    .description = Quanto prima dell’inizio un evento compare accanto all’orologio, con la chiamata a cui partecipare
+
 settings-modules-clock-dropdown-show-seconds = Mostra i secondi
     .description = Mostra i secondi nell'orologio del menu a discesa del calendario
 

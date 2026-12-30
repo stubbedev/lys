@@ -346,6 +346,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"ClockConfig.LabelShow", "Display text label."},
 	{"ClockConfig.LeftClick", "Action on left click."},
 	{"ClockConfig.MiddleClick", "Action on middle click."},
+	{"ClockConfig.NextEventMinutes", "Minutes before an event starts that it shows beside the clock, with its call to join. Set to 0 to never show one."},
 	{"ClockConfig.RightClick", "Action on right click."},
 	{"ClockConfig.ScrollDown", "Action on scroll down."},
 	{"ClockConfig.ScrollUp", "Action on scroll up."},

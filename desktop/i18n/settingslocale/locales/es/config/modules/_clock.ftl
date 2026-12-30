@@ -53,6 +53,9 @@ settings-modules-clock-scroll-up = Desplazar hacia arriba
 settings-modules-clock-scroll-down = Desplazar hacia abajo
     .description = Orden de shell al desplazar hacia abajo
 
+settings-modules-clock-next-event-minutes = Mostrar antes del inicio
+    .description = Cuánto antes de su inicio aparece un evento junto al reloj, con su llamada para unirse
+
 settings-modules-clock-dropdown-show-seconds = Mostrar los segundos
     .description = Muestra los segundos en el reloj del desplegable del calendario
 

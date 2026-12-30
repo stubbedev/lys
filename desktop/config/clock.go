@@ -112,6 +112,8 @@ type ClockConfig struct {
 	ScrollUp ClickAction `cfg:"scroll-up"`
 	// Action on scroll down.
 	ScrollDown ClickAction `cfg:"scroll-down"`
+	// Minutes before an event starts that it shows beside the clock, with its call to join. Set to 0 to never show one.
+	NextEventMinutes uint32 `cfg:"next-event-minutes"`
 	// Show seconds in the calendar dropdown clock display.
 	DropdownShowSeconds bool `cfg:"dropdown-show-seconds"`
 	// First day of the week in the calendar dropdown and in lys-calendar.
@@ -138,6 +140,7 @@ func DefaultsClock() ClockConfig {
 		MiddleClick:          ClickAction{},
 		ScrollUp:             ClickAction{},
 		ScrollDown:           ClickAction{},
+		NextEventMinutes:     15,
 		DropdownShowSeconds:  false,
 		CalendarWeekdayStart: WeekStartAuto,
 	}
