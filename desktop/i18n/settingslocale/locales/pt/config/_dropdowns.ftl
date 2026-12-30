@@ -34,6 +34,9 @@ settings-dropdowns-network = Rede
 settings-dropdowns-notification = Notificações
     .description = Tamanho do painel do menu pendente das notificações (substituição da largura/altura)
 
+settings-dropdowns-agents = Agentes
+    .description = Tamanho do painel de agentes (largura personalizada; a altura ajusta-se ao conteúdo)
+
 settings-dropdowns-todos = Tarefas
     .description = Tamanho do painel de tarefas (largura personalizada; a altura ajusta-se ao conteúdo)
 

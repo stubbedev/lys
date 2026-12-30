@@ -211,6 +211,8 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{shell("settings-action-dnd-toggle", config.ShellBuiltinDndToggle.String()), dropdown("settings-action-open-notifications", config.DropdownNotification)}
 	case config.ModuleMail:
 		return []actionChoice{dropdown("settings-action-open-mail", config.DropdownMail)}
+	case config.ModuleAgents:
+		return []actionChoice{dropdown("settings-action-open-agents", config.DropdownAgents)}
 	case config.ModuleTodos:
 		return []actionChoice{dropdown("settings-action-open-todos", config.DropdownTodos)}
 	case config.ModuleWeather:

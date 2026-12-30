@@ -34,6 +34,9 @@ settings-dropdowns-network = Red
 settings-dropdowns-notification = Notificaciones
     .description = Tamaño del panel desplegable de notificaciones (anchura/altura personalizadas)
 
+settings-dropdowns-agents = Agentes
+    .description = Tamaño del panel de agentes (ancho personalizado; la altura se ajusta al contenido)
+
 settings-dropdowns-todos = Tareas
     .description = Tamaño del panel de tareas (ancho personalizado; la altura se ajusta al contenido)
 

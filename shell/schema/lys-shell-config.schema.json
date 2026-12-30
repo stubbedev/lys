@@ -117,6 +117,111 @@
       },
       "type": "object"
     },
+    "AgentsModuleConfig": {
+      "description": "How many sessions of the agents work or wait for an answer, with the sessions in a\ndropdown.",
+      "properties": {
+        "border-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "green",
+          "description": "Border color token."
+        },
+        "border-show": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Display border around button."
+        },
+        "button-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Button background color token."
+        },
+        "format": {
+          "$ref": "#/$defs/string",
+          "default": "{{ waiting or working or '' }}",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ waiting }}` - Sessions that wait for you\n- `{{ working }}` - Sessions that work\n\n## Examples\n\n- `\"{{ waiting or working or '' }}\"` - \"1\"\n- `\"{{ working }} working, {{ waiting }} waiting\"` - \"2 working, 1 waiting\"",
+          "x-placeholders": [
+            {
+              "description": "Sessions that wait for you",
+              "name": "waiting",
+              "sample": "1",
+              "token": "{{ waiting }}"
+            },
+            {
+              "description": "Sessions that work",
+              "name": "working",
+              "sample": "2",
+              "token": "{{ working }}"
+            }
+          ]
+        },
+        "icon-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Icon container background color token."
+        },
+        "icon-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Icon foreground color. Auto selects based on variant for contrast."
+        },
+        "icon-name": {
+          "$ref": "#/$defs/string",
+          "default": "ld-bot-symbolic",
+          "description": "Symbolic icon name."
+        },
+        "icon-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display module icon."
+        },
+        "label-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Label text color token."
+        },
+        "label-max-length": {
+          "$ref": "#/$defs/uint32",
+          "default": 0,
+          "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
+        },
+        "label-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display text label."
+        },
+        "left-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "dropdown:agents",
+          "description": "Action on left click. Opens the agents dropdown by default."
+        },
+        "middle-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on middle click."
+        },
+        "right-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on right click."
+        },
+        "scroll-down": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll down."
+        },
+        "scroll-up": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll up."
+        },
+        "tooltip": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Show the module's state in a tooltip on hover."
+        }
+      },
+      "type": "object"
+    },
     "AnimationMS": {
       "description": "Animation duration in milliseconds, clamped to 0-10000.",
       "format": "uint32",
@@ -1339,6 +1444,7 @@
       "anyOf": [
         {
           "enum": [
+            "agents",
             "audio",
             "background-apps",
             "battery",
@@ -3404,6 +3510,14 @@
     "DropdownsConfig": {
       "description": "Per-dropdown foldout panel sizing.\n\nEach field overrides the size of one bar widget dropdown. Unset fields keep\nthe built-in default (scaled by the global scale). Dragging an open\ndropdown's edge away from the bar, or either corner of it, resizes the\ndropdown and saves its width and height here in pixels, as a runtime\noverride.",
       "properties": {
+        "agents": {
+          "$ref": "#/$defs/DropdownSize",
+          "default": {
+            "height": null,
+            "width": null
+          },
+          "description": "Agents dropdown panel size."
+        },
         "audio": {
           "$ref": "#/$defs/DropdownSize",
           "default": {
@@ -4891,6 +5005,7 @@
               "selection",
               "timers",
               "todos",
+              "agents",
               "notes",
               "focus",
               "calculator-history",
@@ -5584,6 +5699,7 @@
             "selection",
             "timers",
             "todos",
+            "agents",
             "notes",
             "focus",
             "calculator-history",
@@ -7353,6 +7469,29 @@
     "ModulesConfig": {
       "description": "Configuration for all available lys-shell modules.",
       "properties": {
+        "agents": {
+          "$ref": "#/$defs/AgentsModuleConfig",
+          "default": {
+            "border-color": "green",
+            "border-show": false,
+            "button-bg-color": "bg-surface-elevated",
+            "format": "{{ waiting or working or '' }}",
+            "icon-bg-color": "bg-surface-elevated",
+            "icon-color": "auto",
+            "icon-name": "ld-bot-symbolic",
+            "icon-show": true,
+            "label-color": "auto",
+            "label-max-length": 0,
+            "label-show": true,
+            "left-click": "dropdown:agents",
+            "middle-click": "",
+            "right-click": "",
+            "scroll-down": "",
+            "scroll-up": "",
+            "tooltip": true
+          },
+          "description": "Sessions of the agents module."
+        },
         "audio": {
           "$ref": "#/$defs/AudioConfig",
           "default": {
@@ -13269,6 +13408,10 @@
     "dropdowns": {
       "$ref": "#/$defs/DropdownsConfig",
       "default": {
+        "agents": {
+          "height": null,
+          "width": null
+        },
         "audio": {
           "height": null,
           "width": null
@@ -13538,6 +13681,7 @@
             "selection",
             "timers",
             "todos",
+            "agents",
             "notes",
             "focus",
             "calculator-history",
@@ -13667,6 +13811,25 @@
     "modules": {
       "$ref": "#/$defs/ModulesConfig",
       "default": {
+        "agents": {
+          "border-color": "green",
+          "border-show": false,
+          "button-bg-color": "bg-surface-elevated",
+          "format": "{{ waiting or working or '' }}",
+          "icon-bg-color": "bg-surface-elevated",
+          "icon-color": "auto",
+          "icon-name": "ld-bot-symbolic",
+          "icon-show": true,
+          "label-color": "auto",
+          "label-max-length": 0,
+          "label-show": true,
+          "left-click": "dropdown:agents",
+          "middle-click": "",
+          "right-click": "",
+          "scroll-down": "",
+          "scroll-up": "",
+          "tooltip": true
+        },
         "audio": {
           "border-color": "red",
           "border-show": false,

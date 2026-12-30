@@ -12,6 +12,7 @@ import (
 // 1; the height of one is its content's. A dropdown absent here (the
 // background apps) keeps its natural size.
 var dropdownWidths = map[config.Dropdown]float64{
+	config.DropdownAgents:        382,
 	config.DropdownAudio:         382,
 	config.DropdownBattery:       382,
 	config.DropdownBitwarden:     382,

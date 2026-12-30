@@ -10,7 +10,7 @@ import (
 func TestUpdatesIsAnUnknownBarModule(t *testing.T) {
 	var module BarModule
 	err := module.UnmarshalConfig("updates")
-	if err == nil || !strings.HasPrefix(err.Error(), "unknown variant `updates`, expected one of `audio`") {
+	if err == nil || !strings.HasPrefix(err.Error(), "unknown variant `updates`, expected one of `agents`, `audio`") {
 		t.Fatalf("updates = %v, want the unknown-variant error", err)
 	}
 	if _, removed := errors.AsType[*RemovedModuleError](err); removed {

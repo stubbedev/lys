@@ -1,0 +1,18 @@
+.agents-idle .bar-button .bar-button-icon {
+  color: var(--fg-muted);
+}
+
+.agents-waiting .bar-button {
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.agents-waiting .bar-button .bar-button-icon,
+.agents-waiting .bar-button .bar-button-label {
+  color: var(--accent);
+}
+
+.agents-question {
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-elevated);
+}

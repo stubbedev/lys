@@ -15,6 +15,7 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"AgentSearchConfig":         "settings-agents-search",
 		"AgentsConfig":              "settings-agents",
 		"AnimationsConfig":          "settings-animations",
+		"AgentsModuleConfig":        "settings-modules-agents",
 		"AudioConfig":               "settings-modules-audio",
 		"BarConfig":                 "settings-bar",
 		"BackgroundAppsConfig":      "settings-modules-background-apps",

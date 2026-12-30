@@ -47,6 +47,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 
 | Module | Purpose |
 |---|---|
+| [`agents`](/shell/config/modules/agents) | How many sessions of the agents work or wait for an answer, with the sessions in a dropdown. |
 | [`audio`](/shell/config/modules/audio) | Speaker volume and mute. |
 | [`background-apps`](/shell/config/modules/background-apps) | Background apps indicator. |
 | [`battery`](/shell/config/modules/battery) | Battery level, charging state, and a dropdown with the batteries of peripherals UPower reports (wireless mice, keyboards, controllers, pens) and power-profile controls. Low and critical battery levels send critical notifications whether or not the module is placed. |

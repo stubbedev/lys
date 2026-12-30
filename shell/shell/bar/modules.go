@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/agenda"
+	"github.com/stubbedev/lys/shell/service/agents"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idle"
@@ -129,6 +130,10 @@ type ModuleContext struct {
 	CalendarWindow calendarWindow
 	// CalendarTodos adds todos and checks them off; nil without a session bus.
 	CalendarTodos calendarTodos
+	// Agents are the sessions of the agents; nil without a session bus.
+	Agents *agents.Agents
+	// AgentsWindow is the window of Agents; nil without a session bus.
+	AgentsWindow agentsWindow
 	// UserUnits is the session's systemd user manager, nil without a
 	// session bus.
 	UserUnits *userunits.Client
@@ -451,6 +456,7 @@ func builtinFactories() map[config.BarModule]Factory {
 		config.ModulePowerProfiles:    newPowerProfiles,
 		config.ModuleNightlight:       newNightlight,
 		config.ModuleIdleInhibit:      newIdleInhibit,
+		config.ModuleAgents:           newAgents,
 		config.ModuleTodos:            newTodos,
 		config.ModuleTreeman:          newTreeman,
 		config.ModuleNotifications:    newNotification,

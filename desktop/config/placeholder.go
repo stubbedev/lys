@@ -71,10 +71,11 @@ var formatFields = lazy.Value[map[string]formatField]{Make: func() map[string]fo
 		ph("sender", "Ada Lovelace"), ph("subject", "Lunch on Friday?"), ph("count", "3"), ph("new", "1"),
 	)
 	return map[string]formatField{
-		"AudioConfig.Format":      jinjaFormat(ph("percent", itoa(sampleSpeakerPercent))),
-		"BatteryConfig.Format":    jinjaFormat(ph("percent", itoa(sampleBatteryPercent))),
-		"BitwardenConfig.Format":  jinjaFormat(ph("count", itoa(sampleVaultItems))),
-		"BrightnessConfig.Format": jinjaFormat(ph("percent", itoa(sampleBrightnessPercent))),
+		"AgentsModuleConfig.Format": jinjaFormat(ph("waiting", "1"), ph("working", "2")),
+		"AudioConfig.Format":        jinjaFormat(ph("percent", itoa(sampleSpeakerPercent))),
+		"BatteryConfig.Format":      jinjaFormat(ph("percent", itoa(sampleBatteryPercent))),
+		"BitwardenConfig.Format":    jinjaFormat(ph("count", itoa(sampleVaultItems))),
+		"BrightnessConfig.Format":   jinjaFormat(ph("percent", itoa(sampleBrightnessPercent))),
 		"CpuConfig.Format": jinjaFormat(
 			ph("percent", "45"), ph("freq_ghz", "3.2"), ph("avg_freq_ghz", "2.8"), ph("max_freq_ghz", "4.1"),
 			ph("temp_c", "62"), ph("temp_f", "144"),

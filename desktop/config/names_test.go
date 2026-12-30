@@ -26,8 +26,8 @@ func TestTheNamesAConfigSpells(t *testing.T) {
 			t.Errorf("%q, want %q", tc.got, tc.want)
 		}
 	}
-	dropdowns := names(DropdownAudio, DropdownBackgroundApps, DropdownBattery, DropdownBitwarden, DropdownBluetooth, DropdownBrightness, DropdownCalendar, DropdownControlCenter, DropdownDashboard, DropdownMail, DropdownMedia, DropdownNetwork, DropdownNotification, DropdownRecorder, DropdownTodos, DropdownTreeman, DropdownWeather)
-	if want := []string{"audio", "background-apps", "battery", "bitwarden", "bluetooth", "brightness", "calendar", "control-center", "dashboard", "mail", "media", "network", "notification", "recorder", "todos", "treeman", "weather"}; !slices.Equal(dropdowns, want) {
+	dropdowns := names(DropdownAgents, DropdownAudio, DropdownBackgroundApps, DropdownBattery, DropdownBitwarden, DropdownBluetooth, DropdownBrightness, DropdownCalendar, DropdownControlCenter, DropdownDashboard, DropdownMail, DropdownMedia, DropdownNetwork, DropdownNotification, DropdownRecorder, DropdownTodos, DropdownTreeman, DropdownWeather)
+	if want := []string{"agents", "audio", "background-apps", "battery", "bitwarden", "bluetooth", "brightness", "calendar", "control-center", "dashboard", "mail", "media", "network", "notification", "recorder", "todos", "treeman", "weather"}; !slices.Equal(dropdowns, want) {
 		t.Errorf("the dropdowns are %q, want %q", dropdowns, want)
 	}
 	if want := []string{"drun", "run", "window", "windowcd", "ssh", "filebrowser", "recursivebrowser", "files", "keys", "calc", "clipboard", "emoji", "vault", "combi"}; !slices.Equal(LauncherBuiltinModes, want) {

@@ -76,7 +76,7 @@ func TestASettingsJSONHasTheDigitsItsFieldHolds(t *testing.T) {
 	}
 	if section, err := DefaultSetting("dropdowns"); err != nil {
 		t.Error(err)
-	} else if got, err := json.Marshal(section); err != nil || !strings.HasPrefix(string(got), `{"audio":{}`) {
+	} else if got, err := json.Marshal(section); err != nil || !strings.HasPrefix(string(got), `{"agents":{},"audio":{}`) {
 		t.Errorf("got %s, %v; want an object", got, err)
 	}
 	if _, err := DefaultSetting("bar.nope"); err == nil {

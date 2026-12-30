@@ -34,6 +34,9 @@ settings-dropdowns-network = Netzwerk
 settings-dropdowns-notification = Benachrichtigung
     .description = Größe des Benachrichtigungs-Dropdowns (Breite/Höhe überschreiben)
 
+settings-dropdowns-agents = Agenten
+    .description = Größe des Agenten-Dropdowns (Breite überschreiben; Höhe passt sich dem Inhalt an)
+
 settings-dropdowns-todos = Aufgaben
     .description = Größe des Aufgaben-Dropdowns (Breite überschreiben; Höhe passt sich dem Inhalt an)
 

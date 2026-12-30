@@ -111,6 +111,7 @@ bar-module-ram = Memory
 bar-module-recorder = Screen recorder
 bar-module-screenshot = Screenshot
 bar-module-storage = Storage
+bar-module-agents = Agents
 bar-module-todos = Todos
 bar-module-treeman = Worktrees
 bar-module-weather = Weather

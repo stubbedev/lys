@@ -503,6 +503,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.CalendarWindow, s.ctx.CalendarTodos = calendarapi.NewApp(s.session), calendarapi.NewClient(s.session)
 	}
 	s.down.add(stopEvents)
+	s.down.add(startAgents(&s.ctx, s.session))
 	if found, err := lyrics.Open(xdg.OS); err == nil {
 		s.ctx.Lyrics = found
 		s.down.add(found.Close)

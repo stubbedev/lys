@@ -171,6 +171,7 @@ type BarModule string
 
 // The built-in modules the layout accepts (BUILTIN_MODULES).
 const (
+	ModuleAgents           BarModule = "agents"
 	ModuleAudio            BarModule = "audio"
 	ModuleBackgroundApps   BarModule = "background-apps"
 	ModuleBattery          BarModule = "battery"
@@ -212,7 +213,7 @@ const (
 
 // BuiltinModules is the built-in module list in schema order.
 var BuiltinModules = []BarModule{
-	ModuleAudio, ModuleBackgroundApps, ModuleBattery, ModuleBitwarden, ModuleBluetooth, ModuleBrightness, ModuleCava, ModuleClock,
+	ModuleAgents, ModuleAudio, ModuleBackgroundApps, ModuleBattery, ModuleBitwarden, ModuleBluetooth, ModuleBrightness, ModuleCava, ModuleClock,
 	ModuleControlCenter, ModuleCPU, ModuleDashboard, ModuleFocus,
 	ModuleIdleInhibit, ModuleKeybindMode, ModuleKeyboardInput, ModuleMail,
 	ModuleMedia, ModuleMicrophone, ModuleMinimizedWindows, ModuleNetstat,

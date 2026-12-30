@@ -14,6 +14,7 @@ import (
 
 func modulePages(cfg *config.Config, installed parts) []pageSpec {
 	pages := []pageSpec{
+		agentSessionsPage(cfg),
 		audioPage(cfg),
 		backgroundAppsPage(cfg),
 		batteryPage(cfg),
@@ -59,6 +60,7 @@ func modulePages(cfg *config.Config, installed parts) []pageSpec {
 // moduleLinks are the pages a bar module's page points to for what the
 // bar item only shows, by module.
 var moduleLinks = map[config.BarModule][]pageLink{
+	config.ModuleAgents:        {{agentsPageID, "settings-module-link-agents-detail"}},
 	config.ModuleAudio:         {{soundID, "settings-module-link-sound-detail"}},
 	config.ModuleMicrophone:    {{soundID, "settings-module-link-sound-detail"}},
 	config.ModuleBattery:       {{powerPageID, "settings-module-link-power-detail"}},
@@ -90,6 +92,7 @@ func thresholdsPage(*config.Config) pageSpec {
 }
 
 var dropdownModules = map[config.Dropdown]config.BarModule{
+	config.DropdownAgents:        config.ModuleAgents,
 	config.DropdownAudio:         config.ModuleAudio,
 	config.DropdownBattery:       config.ModuleBattery,
 	config.DropdownBitwarden:     config.ModuleBitwarden,
@@ -153,7 +156,7 @@ func barItemGroups() []barItemGroup {
 		}},
 		{"settings-nav-bar-items-media", symbolic.Music, []config.BarModule{config.ModuleCava, config.ModuleMedia, config.ModuleRecorder, config.ModuleScreenshot}},
 		{"settings-nav-bar-items-productivity", "", []config.BarModule{
-			config.ModuleBitwarden, config.ModuleClock, config.CustomModule(""), config.ModuleFocus, config.ModuleMail,
+			config.ModuleAgents, config.ModuleBitwarden, config.ModuleClock, config.CustomModule(""), config.ModuleFocus, config.ModuleMail,
 			config.ModuleSeparator, config.ModuleTodos, config.ModuleTreeman, config.ModuleWeather, config.ModuleWorldClock,
 		}},
 		{"settings-nav-bar-items-windows", symbolic.Layers, []config.BarModule{config.ModuleMinimizedWindows, config.ModuleWindowTitle, config.ModuleWorkspaces}},
@@ -167,6 +170,8 @@ func modulePageID(m config.BarModule) string {
 		return customModulesID
 	}
 	switch m {
+	case config.ModuleAgents:
+		return agentSessionsID
 	case config.ModuleFocus:
 		return focusSessionID
 	case config.ModuleNotifications:
@@ -574,6 +579,18 @@ func storagePage(*config.Config) pageSpec {
 			field(m + ".format"),
 		}}},
 		icons: iconPerState(m + ".icon-name"),
+	})
+}
+
+// agentSessionsID is the agents module's page: agentsPageID is what the agents
+// themselves may do.
+const agentSessionsID = "agent-sessions"
+
+func agentSessionsPage(*config.Config) pageSpec {
+	const m = "modules.agents"
+	return barItemPage(config.ModuleAgents, pageSpec{navKey: "settings-nav-agent-sessions", icon: config.AgentsIcon, header: "settings-page-agent-sessions"}, barItemParts{
+		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
+		icons:    iconPerState(m + ".icon-name"),
 	})
 }
 

@@ -89,7 +89,7 @@ lys-settings --page wm-outputs
 | --- | --- |
 | Status | `audio`, `background-apps`, `battery`, `bluetooth`, `brightness`, `control-center`, `cpu`, `dashboard`, `idle-inhibit`, `keybind-mode`, `keyboard-input`, `microphone`, `netstat`, `network`, `nightlight`, `notification-bell`, `power`, `power-profiles`, `ram`, `storage`, `systray` |
 | Media | `cava`, `media`, `recorder`, `screenshot` |
-| Productivity | `bitwarden`, `clock`, `custom`, `focus-session`, `mail`, `separator`, `todos`, `treeman`, `weather`, `world-clock` |
+| Productivity | `agent-sessions`, `bitwarden`, `clock`, `custom`, `focus-session`, `mail`, `separator`, `todos`, `treeman`, `weather`, `world-clock` |
 | Workspaces & Windows | `minimized-windows`, `window-title`, `workspaces` |
 
 A bar item's page only sets how the item looks and acts in the bar. Where the feature

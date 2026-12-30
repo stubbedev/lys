@@ -506,8 +506,8 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // preview's rows link as they are laid out, and the box around them
 // answers its three questions again. The widgets built were counted again
 // on 2026-12-30, once a state built the button of its action for the first
-// action it offers, and the whole of bar once the todos were among its modules
-// and its dropdowns. A change that lowers one tightens
+// action it offers, and the whole of bar once the todos and the agents were among
+// its modules and its dropdowns. A change that lowers one tightens
 // its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
@@ -515,7 +515,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 453, 410, 0, 407, 885, 1372},
+		{"bar", 453, 410, 0, 407, 885, 1400},
 		{"thresholds", 319, 191, 0, 189, 387, 579},
 		{"motion", 175, 147, 0, 147, 267, 485},
 		{"wm-pointer", 438, 285, 0, 292, 632, 1110},

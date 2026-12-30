@@ -69,6 +69,8 @@ type ModulesConfig struct {
 	Separator SeparatorConfig `cfg:"separator"`
 	// System tray module.
 	Systray SystrayConfig `cfg:"systray"`
+	// Sessions of the agents module.
+	AgentsModule AgentsModuleConfig `cfg:"agents"`
 	// Todos of Calendar module.
 	Todos TodosConfig `cfg:"todos"`
 	// treeman worktree health module.
@@ -157,6 +159,7 @@ func DefaultsModules() ModulesConfig {
 		Storage:          DefaultsStorage(),
 		Separator:        DefaultsSeparator(),
 		Systray:          DefaultsSystray(),
+		AgentsModule:     DefaultsAgentsModule(),
 		Todos:            DefaultsTodos(),
 		Treeman:          DefaultsTreeman(),
 		Weather:          DefaultsWeather(),

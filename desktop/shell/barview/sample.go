@@ -79,6 +79,12 @@ func FocusVars(profile string, minutes int64) map[string]any {
 	return map[string]any{"profile": profile, "minutes": minutes}
 }
 
+// AgentsVars are agents's format variables: the sessions that wait for the user, and
+// those that work.
+func AgentsVars(waiting, working int) map[string]any {
+	return map[string]any{"waiting": waiting, "working": working}
+}
+
 // TodosVars are todos's format variables: the todos that are to be done by the end
 // of today, and how many of them are late.
 func TodosVars(count, late int) map[string]any { return map[string]any{"count": count, "late": late} }
@@ -203,6 +209,7 @@ var SampleTime = time.Date(2026, time.March, 14, 9, 41, 0, 0, time.UTC)
 const sampleBackgroundApps = "2"
 
 var moduleFormats = map[config.BarModule]func(*config.Config) string{
+	config.ModuleAgents:        func(c *config.Config) string { return c.AgentsModule.Format },
 	config.ModuleAudio:         func(c *config.Config) string { return c.Audio.Format },
 	config.ModuleBattery:       func(c *config.Config) string { return c.Battery.Format },
 	config.ModuleBitwarden:     func(c *config.Config) string { return c.Bitwarden.Format },

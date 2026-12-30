@@ -28,6 +28,12 @@ Click the clock for the month. Pick a day to see its events and todos: click one
 
 The `todos` module counts what is overdue or for today, and its dropdown has every open todo, to check off or to add to. It hides while there is nothing to do; add it under **Bar**.
 
+## See what your agents do
+
+The `agents` module says how many sessions of your [agents](/agents/) work. It stands out when one waits for you, and is not there until you have used Agents once. Add it under **Bar**.
+
+Its dropdown lists the sessions that wait, those that work and the last others. Click one to open it. A command that asks for permission shows whole, with **Allow Once** and **Deny**. One question shows at a time, and one that has just come takes no answer for a moment, so that a click meant for the one before does not answer it. A change to a file, or a form to fill in, opens in Agents.
+
 ## Read notifications you missed
 
 Click the bell in the bar. The history is grouped by app and survives a restart; **Clear All** empties it.

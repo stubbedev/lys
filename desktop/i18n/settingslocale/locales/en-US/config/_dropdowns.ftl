@@ -34,6 +34,9 @@ settings-dropdowns-network = Network
 settings-dropdowns-notification = Notification
     .description = Notification dropdown panel size (width/height override)
 
+settings-dropdowns-agents = Agents
+    .description = Agents dropdown panel size (width override; height fits content)
+
 settings-dropdowns-todos = Todos
     .description = Todos dropdown panel size (width override; height fits content)
 

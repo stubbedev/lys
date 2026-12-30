@@ -34,6 +34,9 @@ settings-dropdowns-network = Netwerk
 settings-dropdowns-notification = Melding
     .description = Grootte van het meldingsuitklappaneel (overschrijving van breedte/hoogte)
 
+settings-dropdowns-agents = Agenten
+    .description = Grootte van het agentenuitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
+
 settings-dropdowns-todos = Taken
     .description = Grootte van het takenuitklappaneel (overschrijving van breedte; hoogte past zich aan de inhoud aan)
 

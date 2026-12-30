@@ -13,9 +13,9 @@ import (
 
 func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 	k := testKit(t, "")
-	spec := pageRow(t, barPageID, "dropdowns.audio.width")
-	edited := append([]string{spec.path}, spec.also...)
 	names := config.SizedDropdowns()
+	spec := pageRow(t, barPageID, names[0].SizePath()+".width")
+	edited := append([]string{spec.path}, spec.also...)
 	if len(names) != len(dropdownModules) {
 		t.Fatalf("the config has the dropdowns %v, the table maps %d", names, len(dropdownModules))
 	}

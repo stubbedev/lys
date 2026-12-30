@@ -23160,6 +23160,52 @@
       "testing/synctest"
     ]
   },
+  "shell/service/agents": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/desk",
+      "agents/store",
+      "desktop/feed",
+      "lib/backoff",
+      "lib/dbusx",
+      "lib/systemd1",
+      "lib/third_party/godbus",
+      "lib/xdg"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "io/fs",
+      "maps",
+      "os",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "shell/service/agents/agentstest"
+    ],
+    "testExternal": [
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "shell/service/agents/agentstest": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "maps",
+      "slices",
+      "sync",
+      "time"
+    ]
+  },
   "shell/service/appenergy": {
     "imports": [
       "lib/procstat",
@@ -25689,6 +25735,10 @@
   },
   "shell/shell/bar": {
     "imports": [
+      "agents/agentsapi",
+      "agents/agentsapp",
+      "agents/agentsock",
+      "agents/desk",
       "calendar/calendarapi",
       "calendar/quickadd",
       "calendar/todofield",
@@ -25825,6 +25875,7 @@
       "shell/internal/portal",
       "shell/internal/walltimer",
       "shell/service/agenda",
+      "shell/service/agents",
       "shell/service/appenergy",
       "shell/service/appnap",
       "shell/service/automount",
@@ -25996,6 +26047,7 @@
       "shell/internal/keytest",
       "shell/internal/notifytest",
       "shell/internal/polltest",
+      "shell/service/agents/agentstest",
       "shell/service/recorder/recordertest",
       "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",

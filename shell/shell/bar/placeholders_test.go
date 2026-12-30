@@ -57,6 +57,7 @@ func TestEveryModuleRendersExactlyItsDeclaredPlaceholders(t *testing.T) {
 		"modules.nightlight.format":     renderedNames(nightlightVars(nil, 4500, 80)),
 		"modules.power-profiles.format": renderedNames(powerProfilesVars("balanced")),
 		"modules.recorder.format":       renderedNames(recorderVars(recorder.Change{})),
+		"modules.agents.format":         renderedNames(barview.AgentsVars(1, 2)),
 		"modules.todos.format":          renderedNames(barview.TodosVars(3, 1)),
 		"modules.treeman.format":        renderedNames(treemanVars(&treeman.Status{})),
 		"modules.weather.format":        renderedNames(weatherVars(&weather.Weather{}, weatherUnitsOf(config.TemperatureUnitMetric))),

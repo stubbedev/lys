@@ -12,6 +12,8 @@ import "math"
 // dropdown and saves its width and height here in pixels, as a runtime
 // override.
 type DropdownsConfig struct {
+	// Agents dropdown panel size.
+	Agents DropdownSize `cfg:"agents"`
 	// Audio dropdown panel size.
 	Audio DropdownSize `cfg:"audio"`
 	// Battery dropdown panel size.
@@ -50,6 +52,7 @@ type Dropdown string
 
 // The dropdowns of the bar.
 const (
+	DropdownAgents         Dropdown = "agents"
 	DropdownAudio          Dropdown = "audio"
 	DropdownBackgroundApps Dropdown = "background-apps"
 	DropdownBattery        Dropdown = "battery"
@@ -87,6 +90,8 @@ func (d Dropdown) SizePath() string { return "dropdowns." + string(d) }
 // without a sizing key.
 func (d DropdownsConfig) Size(name Dropdown) (DropdownSize, bool) {
 	switch name {
+	case DropdownAgents:
+		return d.Agents, true
 	case DropdownAudio:
 		return d.Audio, true
 	case DropdownBattery:

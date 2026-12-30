@@ -19,6 +19,7 @@ override.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `agents` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Agents dropdown panel size. |
 | `audio` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Audio dropdown panel size. |
 | `battery` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Battery dropdown panel size. |
 | `bitwarden` | [`DropdownSize`](/shell/config/types#dropdown-size) | `{...}` | Bitwarden dropdown panel size. |

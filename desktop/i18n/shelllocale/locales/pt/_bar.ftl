@@ -112,6 +112,7 @@ bar-module-ram = Memória
 bar-module-recorder = Gravador de ecrã
 bar-module-screenshot = Captura de ecrã
 bar-module-storage = Armazenamento
+bar-module-agents = Agentes
 bar-module-todos = Tarefas
 bar-module-treeman = Árvores de trabalho
 bar-module-weather = Meteorologia

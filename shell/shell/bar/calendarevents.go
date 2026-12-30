@@ -26,14 +26,29 @@ func startAgenda(conn *dbus.Conn, clk timeclock.Changing) (*agenda.Agenda, func(
 	return events, events.Close
 }
 
+// changing ticks as what it is may be another than before.
+type changing interface {
+	Changes() (ticks <-chan struct{}, stop func())
+}
+
 // followAgenda runs refresh, and again on the loop when the calendars change since,
 // until life ends.
 func followAgenda(ctx ModuleContext, life context.Context, refresh func()) {
-	if ctx.Calendar == nil || ctx.App == nil {
+	if ctx.Calendar == nil {
 		refresh()
 		return
 	}
-	changes, stop := ctx.Calendar.Changes()
+	followChanges(ctx, life, ctx.Calendar, refresh)
+}
+
+// followChanges runs refresh, and again on the loop when source changes since, until
+// life ends.
+func followChanges(ctx ModuleContext, life context.Context, source changing, refresh func()) {
+	if ctx.App == nil {
+		refresh()
+		return
+	}
+	changes, stop := source.Changes()
 	refresh()
 	ctx.Go(func() {
 		defer stop()

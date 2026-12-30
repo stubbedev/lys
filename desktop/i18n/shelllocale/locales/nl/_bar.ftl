@@ -94,6 +94,7 @@ bar-module-ram = Geheugen
 bar-module-recorder = Schermrecorder
 bar-module-screenshot = Schermafdruk
 bar-module-storage = Opslag
+bar-module-agents = Agenten
 bar-module-todos = Taken
 bar-module-treeman = Worktrees
 bar-module-weather = Weer

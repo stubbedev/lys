@@ -22,7 +22,7 @@
   "action": {"packages": ["settings/internal/settings", "shell/service/launcher/search"], "reason": "the key of what a binding of lys-wm runs, a call that a script makes and an event of the notification store"},
   "added": {"packages": ["lib/wmipc", "ui/widget"], "reason": "what became of an output and the lines that an edit brought"},
   "active": {"packages": ["desktop/config", "lib/logind", "shell/service/trayipc", "ui/widget", "wm/internal/session"], "reason": "an idle inhibitor's icon, a login session, a tray item, a segment's style and a message to the holder of the session of lys-wm"},
-  "agents": {"packages": ["agents/library", "settings/internal/settings"], "reason": "the folder that a project or the user keeps agents in, and the page of Settings"},
+  "agents": {"packages": ["agents/library", "desktop/config", "settings/internal/settings"], "reason": "the folder that a project or the user keeps agents in, the page of Settings, and the bar module with its dropdown and the launcher's source"},
   "always": {"packages": ["desktop/config", "secrets/internal/prompt"], "reason": "when a label or the media popup shows, and the answer to a secrets prompt"},
   "answer": {"packages": ["agents/agentsapi", "login/internal/dm", "polkit/internal/helper/helpertest", "shell/shell/bar"], "reason": "a call to the login daemon, the button of a notification that asks for a network's password, a scenario of a test's PAM helper and a message of an agent's session"},
   "answered": {"packages": ["agents/agentsapi", "mail/mailapi"], "reason": "an error of the agents and the flag of a mail"},
