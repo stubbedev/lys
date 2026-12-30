@@ -57,4 +57,5 @@ colorpicker	Color picker settings.
 idle	Built-in idle policy: dim, lock, screens off and suspend.
 passwords	The Passwords page over the keyring.
 drives	Removable drives: mounting them as they are plugged in.
+notes	The Notes application.
 mcp	MCP server access policy.

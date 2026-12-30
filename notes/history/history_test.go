@@ -168,16 +168,53 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		args []any
 		uses string
 	}{
-		lastSQL: {[]any{"3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
-		listSQL: {[]any{"3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
-		timeSQL: {[]any{"3.md"}, "SEARCH versions USING COVERING INDEX versions_by_note (note=?)"},
-		textSQL: {[]any{7, "3.md"}, "SEARCH versions USING INTEGER PRIMARY KEY (rowid=?)"},
+		lastSQL: {[]any{"", "3.md"}, "SEARCH versions USING INDEX versions_by_note (home=? AND note=?)"},
+		listSQL: {[]any{"", "3.md"}, "SEARCH versions USING INDEX versions_by_note (home=? AND note=?)"},
+		timeSQL: {[]any{"", "3.md"}, "SEARCH versions USING COVERING INDEX versions_by_note (home=? AND note=?)"},
+		textSQL: {[]any{7, "", "3.md"}, "SEARCH versions USING INTEGER PRIMARY KEY (rowid=?)"},
 		dropSQL: {[]any{"[7]"}, "SEARCH versions USING INTEGER PRIMARY KEY (rowid=?)"},
-		moveSQL: {[]any{"a.md", "3.md"}, "SEARCH versions USING INDEX versions_by_note (note=?)"},
+		moveSQL: {[]any{"a.md", "", "3.md"}, "SEARCH versions USING INDEX versions_by_note (home=? AND note=?)"},
+		homeSQL: {[]any{"/b", ""}, "SEARCH versions USING INDEX versions_by_note (home=?)"},
 	} {
 		plan := sqlitedbtest.Plan(t, h.db.Read, query, tt.args...)
 		if !strings.Contains(plan, tt.uses) || strings.Contains(plan, "TEMP B-TREE") {
 			t.Errorf("%s\n%s\nwant %s", query, plan, tt.uses)
 		}
+	}
+}
+
+func TestTheNotesOfAnotherFolderHaveVersionsOfTheirOwn(t *testing.T) {
+	usual := opened(t)
+	other := usual.In("/other")
+	for h, text := range map[*History]string{usual: "usual", other: "other"} {
+		if err := h.Keep(t.Context(), "a.md", Text{Text: []byte(text), Written: start}, start, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := texts(t, usual, "a.md"); !slices.Equal(got, []string{"usual"}) {
+		t.Errorf("the usual folder has %q", got)
+	}
+	theirs, err := other.Versions(t.Context(), "a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := usual.Text(t.Context(), "a.md", theirs[0].ID); !errors.Is(err, notesapi.ErrNoSuchVersion) {
+		t.Errorf("a version of another folder reads: %v", err)
+	}
+	move := Moving{Source: "/other", Target: "/moved", Dir: "/other"}
+	if err := usual.Begin(t.Context(), move); err != nil {
+		t.Fatal(err)
+	}
+	if got, begun, err := usual.Begun(t.Context()); err != nil || !begun || got != move {
+		t.Errorf("%+v began, %v, %v", got, begun, err)
+	}
+	if err := usual.End(t.Context(), move); err != nil {
+		t.Fatal(err)
+	}
+	if _, begun, err := usual.Begun(t.Context()); err != nil || begun {
+		t.Errorf("a move that ended goes on: %v", err)
+	}
+	if was, is := texts(t, other, "a.md"), texts(t, usual.In("/moved"), "a.md"); len(was) != 0 || !slices.Equal(is, []string{"other"}) {
+		t.Errorf("moved, there are %q and %q", was, is)
 	}
 }

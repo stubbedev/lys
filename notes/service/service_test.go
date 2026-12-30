@@ -3,11 +3,15 @@ package service_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -534,4 +538,383 @@ func TestAVersionIsRestoredAndThatUndone(t *testing.T) {
 		t.Error("a note that is not there was restored")
 	}
 	holds(t, n, "a.md", "one\n")
+}
+
+func chosen(folder string) func() string { return func() string { return folder } }
+
+func another(t *testing.T, files ...string) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("# "+f+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestTheNotesMoveToAnotherFolder(t *testing.T) {
+	var h heard
+	n := notestest.New(t, now, &h)
+	n.Put("a.md", "# One\n")
+	n.Put("in/b.md", "# Two\n")
+	write(t, n, "a.md", "# One\n", "# Once\n")
+	to := another(t, "c.md")
+	h.said()
+	at, err := n.MoveHome(t.Context(), to)
+	if err != nil || at != to || n.Home() != to || n.Chosen != to {
+		t.Fatalf("moved to %q, at %q and %q chosen: %v", at, n.Home(), n.Chosen, err)
+	}
+	if len(h) != 1 {
+		t.Errorf("a move told %s", h.said())
+	}
+	n.Dir = to
+	if got := strings.Fields(list(t, n, all)); len(got) != 3 {
+		t.Errorf("there are %q", got)
+	}
+	if got := texts(t, n, "a.md"); !slices.Equal(got, []string{"# One\n"}) {
+		t.Errorf("the versions are %q", got)
+	}
+	holds(t, n, "a.md", "# Once\n")
+}
+
+func TestAnotherFolderLeavesTheNotesThereWere(t *testing.T) {
+	var h heard
+	n := notestest.New(t, now, &h)
+	n.Put("a.md", "# One\n")
+	write(t, n, "a.md", "# One\n", "# Once\n")
+	undo, err := n.Pin(t.Context(), []notesapi.ID{"a.md"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, _ := n.Text("a.md")
+	to := another(t, "a.md", "c.md")
+	h.said()
+	if err := n.Use(t.Context(), chosen(to)); err != nil {
+		t.Fatal(err)
+	}
+	if len(h) != 1 {
+		t.Errorf("another folder told %s", h.said())
+	}
+	if _, err := n.Undo(t.Context(), undo); !errors.Is(err, notesapi.ErrNoUndo) {
+		t.Errorf("a change in the other folder is undone: %v", err)
+	}
+	holds(t, n, "a.md", was)
+	usual := n.Dir
+	n.Dir = to
+	holds(t, n, "a.md", "# a.md\n")
+	if w := write(t, n, "a.md", was, was+"late\n"); w.ID != "a.md" || w.Beside != "" {
+		t.Errorf("an edit that was begun before is %+v", w)
+	}
+	holds(t, n, "a.md", "# a.md\n")
+	if late, err := os.ReadFile(filepath.Join(usual, "a.md")); err != nil || string(late) != was+"late\n" {
+		t.Errorf("the note that was edited holds %q, %v", late, err)
+	}
+	if got := texts(t, n, "a.md"); len(got) != 0 {
+		t.Errorf("a note has the versions of another: %q", got)
+	}
+	h.said()
+	if err := n.Use(t.Context(), chosen(to)); err != nil || len(h) != 0 {
+		t.Errorf("the same folder told %s, %v", h.said(), err)
+	}
+	if err := n.Use(t.Context(), chosen(filepath.Join(to, "gone"))); err == nil || n.Home() != to {
+		t.Errorf("a folder that is not there is used: %v", err)
+	}
+	if err := n.Use(t.Context(), chosen("")); err != nil || n.Home() != usual {
+		t.Fatalf("back in %s: %v", n.Home(), err)
+	}
+	n.Dir = usual
+	if got := texts(t, n, "a.md"); len(got) != 1 {
+		t.Errorf("back, the versions are %q", got)
+	}
+}
+
+// moving is a service with notes, versions, a pin and a deleted note, and the
+// folder that they are to move to.
+func moving(t *testing.T) (n *notestest.Notes, to string, deleted notesapi.Token) {
+	t.Helper()
+	n = notestest.New(t, now, notestest.Silent{})
+	n.Put("a.md", "# One\n[two](in/b.md) [[Two]]\n")
+	n.Put("in/b.md", "# Two\n")
+	n.Put("in/gone.md", "# Gone\n")
+	write(t, n, "in/b.md", "# Two\n", "# Two\nmore\n")
+	if _, err := n.Pin(t.Context(), []notesapi.ID{"in/b.md"}, true); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := n.Delete(t.Context(), []notesapi.ID{"in/gone.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n, another(t), deleted
+}
+
+// tree is what is in the files under a folder, by their paths.
+func tree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(at string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(root, at)
+		if err != nil {
+			return err
+		}
+		text, err := os.ReadFile(at)
+		out[name] = string(text)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// ofAnotherDisk has the folders of n be on disks of their own, with room for so
+// many bytes.
+func ofAnotherDisk(n *notestest.Notes, room uint64) {
+	n.Disk.One = func(string, string) (bool, error) { return false, nil }
+	n.Disk.Link = func(string, string) error { return syscall.EXDEV }
+	n.Disk.Room = func(string) (uint64, error) { return room, nil }
+}
+
+func TestAllThatIsKeptOfNotesMovesAlong(t *testing.T) {
+	for name, prepare := range map[string]func(*notestest.Notes){
+		"on one disk":     func(*notestest.Notes) {},
+		"to another disk": func(n *notestest.Notes) { ofAnotherDisk(n, 1<<20) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			n, to, deleted := moving(t)
+			prepare(n)
+			from := n.Dir
+			if _, err := n.MoveHome(t.Context(), to); err != nil {
+				t.Fatal(err)
+			}
+			if left := tree(t, from); len(left) != 0 {
+				t.Errorf("%q stayed", left)
+			}
+			n.Dir = to
+			if got := list(t, n, notesapi.View{Kind: notesapi.Pinned}); got != "in/b.md" {
+				t.Errorf("%q is pinned", got)
+			}
+			if got := texts(t, n, "in/b.md"); len(got) != 1 || got[0] != "# Two\n" {
+				t.Errorf("the versions are %q", got)
+			}
+			if links, err := n.LinksTo(t.Context(), "in/b.md", 10); err != nil || len(links) != 1 || links[0].ID != "a.md" {
+				t.Errorf("%+v links to the note, %v", links, err)
+			}
+			again, err := n.Undo(t.Context(), deleted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			holds(t, n, "in/gone.md", "# Gone\n")
+			if _, err := n.Undo(t.Context(), again); err != nil {
+				t.Fatal(err)
+			}
+			isGone(t, n, "in/gone.md")
+			if left := tree(t, from); len(left) != 0 {
+				t.Errorf("%q is in the folder that was left", left)
+			}
+		})
+	}
+}
+
+func TestAnEditDuringAMoveIsWrittenWhereTheNotesAreThen(t *testing.T) {
+	n, to, _ := moving(t)
+	from, link := n.Dir, n.Disk.Link
+	was, _ := n.Text("a.md")
+	wrote := make(chan error, 1)
+	var once sync.Once
+	n.Disk.Link = func(old, name string) error {
+		once.Do(func() {
+			go func() {
+				_, err := n.Write(t.Context(), "a.md", []byte(was), []byte(was+"typed\n"))
+				wrote <- err
+			}()
+		})
+		return link(old, name)
+	}
+	if _, err := n.MoveHome(t.Context(), to); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	n.Dir = to
+	holds(t, n, "a.md", was+"typed\n")
+	if left := tree(t, from); len(left) != 0 {
+		t.Errorf("%q is in the folder that was left", left)
+	}
+}
+
+func TestAMoveThatIsRefusedLeavesAllAsItWas(t *testing.T) {
+	inside := func(t *testing.T, n *notestest.Notes) string {
+		t.Helper()
+		dir := filepath.Join(n.Dir, "in")
+		return dir
+	}
+	for name, tt := range map[string]struct {
+		to   func(t *testing.T, n *notestest.Notes) string
+		want error
+	}{
+		"into itself":          {inside, notesapi.ErrFolderInItself},
+		"to the one around it": {func(_ *testing.T, n *notestest.Notes) string { return filepath.Dir(n.Dir) }, notesapi.ErrFolderInItself},
+		"to a file of the name": {func(t *testing.T, _ *notestest.Notes) string {
+			t.Helper()
+			return another(t, "a.md")
+		}, notesapi.ErrFilesThere},
+		"where nothing can be written": {func(t *testing.T, _ *notestest.Notes) string {
+			t.Helper()
+			if os.Geteuid() == 0 {
+				t.Skip("root writes everywhere")
+			}
+			dir := another(t)
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			return dir
+		}, notesapi.ErrNotWritable},
+		"without room": {func(t *testing.T, n *notestest.Notes) string {
+			t.Helper()
+			ofAnotherDisk(n, 3)
+			return another(t)
+		}, notesapi.ErrNoRoom},
+		"on a disk that fills up": {func(t *testing.T, n *notestest.Notes) string {
+			t.Helper()
+			n.Disk.Place = func(string, string) error { return syscall.ENOSPC }
+			return another(t)
+		}, notesapi.ErrNoRoom},
+		"to a name taken meanwhile": {func(t *testing.T, n *notestest.Notes) string {
+			t.Helper()
+			place := n.Disk.Place
+			n.Disk.Place = func(old, name string) error {
+				if filepath.Base(name) == "in" {
+					return fs.ErrExist
+				}
+				return place(old, name)
+			}
+			return another(t)
+		}, notesapi.ErrFilesThere},
+		"to a choice that is not kept": {func(t *testing.T, n *notestest.Notes) string {
+			t.Helper()
+			n.KeepErr = errors.New("read-only file system")
+			return another(t)
+		}, notesapi.ErrNotKept},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n, _, deleted := moving(t)
+			to := tt.to(t, n)
+			before, there := tree(t, n.Dir), tree(t, to)
+			if _, err := n.MoveHome(t.Context(), to); !errors.Is(err, tt.want) {
+				t.Fatalf("it says %v, want %v", err, tt.want)
+			}
+			if got := tree(t, n.Dir); !maps.Equal(got, before) {
+				t.Errorf("the notes are %q, want %q", got, before)
+			}
+			if got := tree(t, to); !maps.Equal(got, there) {
+				t.Errorf("the other folder has %q, want %q", got, there)
+			}
+			if n.Chosen != "" || n.Home() != n.Dir {
+				t.Errorf("%q is chosen and the notes are in %s", n.Chosen, n.Home())
+			}
+			if _, err := n.Undo(t.Context(), deleted); err != nil {
+				t.Errorf("a deleted note does not come back: %v", err)
+			}
+		})
+	}
+}
+
+// errCut is what a test has a service end by, as a power cut does.
+var errCut = errors.New("the power is cut")
+
+func TestAMoveThatIsCutOffLeavesTheNotesWholeInOneFolder(t *testing.T) {
+	type steps struct{ link, place, keep, follow int }
+	for name, at := range map[string]steps{
+		"as the first file is copied": {link: 1},
+		"as the last file is copied":  {link: 2},
+		"before any is in its place":  {place: 1},
+		"between two places":          {place: 2},
+		"before the choice is kept":   {keep: 1},
+		"right after the choice":      {follow: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n, to, _ := moving(t)
+			from, notes, was := n.Dir, tree(t, n.Dir), n.Disk
+			falls := func(left *int) {
+				if *left--; *left == 0 {
+					panic(errCut)
+				}
+			}
+			n.Disk.Link = func(old, name string) error { falls(&at.link); return was.Link(old, name) }
+			n.Disk.Place = func(old, name string) error { falls(&at.place); return was.Place(old, name) }
+			n.Keeping = func() { falls(&at.keep) }
+			n.Following = func() { falls(&at.follow) }
+			func() {
+				defer func() {
+					if err, _ := recover().(error); !errors.Is(err, errCut) {
+						t.Fatal("the move was not cut off")
+					}
+				}()
+				_, err := n.MoveHome(t.Context(), to)
+				t.Errorf("moved: %v", err)
+			}()
+			n.Disk, n.Keeping, n.Following = was, func() {}, func() {}
+			whole := from
+			if n.Chosen != "" {
+				whole = to
+			}
+			if got := tree(t, whole); !contains(got, notes) {
+				t.Errorf("%s has %q, want all of %q", whole, got, notes)
+			}
+			n.Restart()
+			if n.Home() != whole {
+				t.Fatalf("the notes are in %s, want %s", n.Home(), whole)
+			}
+			if whole == from {
+				if _, err := n.MoveHome(t.Context(), to); err != nil {
+					t.Fatalf("the second try: %v", err)
+				}
+			}
+			if got := tree(t, to); !maps.Equal(got, notes) {
+				t.Errorf("moved, there is %q, want %q", got, notes)
+			}
+			if left := tree(t, from); len(left) != 0 {
+				t.Errorf("%q stayed", left)
+			}
+			n.Dir = to
+			if got := texts(t, n, "in/b.md"); len(got) != 1 {
+				t.Errorf("the versions are %q", got)
+			}
+		})
+	}
+}
+
+func contains(all, some map[string]string) bool {
+	for name, text := range some {
+		if got, there := all[name]; !there || got != text {
+			return false
+		}
+	}
+	return true
+}
+
+func TestAFileThatChangesAsTheNotesMoveIsNotLost(t *testing.T) {
+	n, to, _ := moving(t)
+	from := n.Dir
+	n.Following = func() {
+		if err := os.WriteFile(filepath.Join(from, "a.md"), []byte("from elsewhere"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	ofAnotherDisk(n, 1<<20)
+	if _, err := n.MoveHome(t.Context(), to); err != nil {
+		t.Fatal(err)
+	}
+	if got := tree(t, from); !maps.Equal(got, map[string]string{"a.md": "from elsewhere"}) {
+		t.Errorf("%q stayed", got)
+	}
 }

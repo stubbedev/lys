@@ -138,7 +138,7 @@ func Run(start Start) error {
 	service := notesapi.NewClient(conn)
 	w := &window{app: application, theme: theme}
 	w.host = &apphost.Host{App: application, Font: app.FontFallback(started.Face), Labels: apphost.Labels{
-		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
+		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"), NoSettings: t.Get("notes-settings-failed"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
 	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
 	others, err := elsewhereOn(conn, look, w.host)

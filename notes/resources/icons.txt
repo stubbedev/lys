@@ -113,6 +113,7 @@ ld-rocket-symbolic
 ld-rotate-ccw-symbolic
 ld-save-symbolic
 ld-search-symbolic
+ld-settings-symbolic
 ld-shopping-cart-symbolic
 ld-smartphone-symbolic
 ld-smile-symbolic

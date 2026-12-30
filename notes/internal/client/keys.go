@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
@@ -107,7 +108,9 @@ var (
 	closeAction   = action{Name: "notes-sidebar-close", Keys: []keymap.Chord{keymap.Plain(xkb.KeyEscape)}, Do: on((*Client).escape)}
 	paneAction    = action{Name: "notes-next-pane", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF6), keymap.Shift(xkb.KeyF6)}, Do: func(c *Client, at widget.Widget) { c.panes.Cycle(at, c.page.note == nil) }}
 	syncAction    = action{Name: readAgainName, Keys: []keymap.Chord{keymap.Plain(xkb.KeyF5)}, Do: on((*Client).Changed)}
-	helpAction    = action{Name: "notes-shortcuts", Icon: symbolic.Keyboard, Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
+	// settingsAction opens Settings at the folder of the notes.
+	settingsAction = action{Name: "notes-settings", Icon: symbolic.Settings, Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on(func(c *Client) { c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.NotesPath}) })}
+	helpAction     = action{Name: "notes-shortcuts", Icon: symbolic.Keyboard, Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
 
 // smallKeys are those of a note in a window of its own.
@@ -123,7 +126,7 @@ var keySections = keymap.Map[*Client]{
 	{Name: "notes-keys-notes", Actions: []action{newAction, templateAction, pinAction, moveAction, copyLinkAction, versionsAction, todoAction, personAction, smallAction, deleteAction, undoAction, redoAction}},
 	{Name: "notes-keys-find", Actions: []action{searchAction, findAction, replaceAction}},
 	{Name: "notes-keys-folders", Actions: []action{newFolderAction, renameFolderAction, deleteFolderAction}},
-	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, helpAction}},
+	{Name: "notes-keys-window", Actions: []action{sidebarAction, aloneAction, backAction, closeAction, paneAction, syncAction, settingsAction, helpAction}},
 }
 
 // OnKey is the window's key hook, which hears a key after the widget with the

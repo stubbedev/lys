@@ -175,6 +175,8 @@ notes-meeting-agenda = Tagesordnung
 notes-meeting-notes = Notizen
 notes-meeting-todos = Aufgaben
 
+notes-settings = Einstellungen…
+notes-settings-failed = Die Einstellungen konnten nicht geöffnet werden
 notes-shortcuts = Tastenkürzel
 notes-keys-notes = Notizen
 notes-keys-find = Suchen

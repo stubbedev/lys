@@ -18,8 +18,12 @@ func (b Bin) Trash(ctx context.Context, paths []string) (undolog.Step, error) {
 	return run(ctx, fileops.Trash{Paths: paths, Bin: b.To})
 }
 
+// Follow has the files that were deleted from the folder from come back to the
+// folder to, where the rest of it is now.
+func (b Bin) Follow(from, to string) error { return b.To.Follow(from, to) }
+
 func run(ctx context.Context, op fileops.Op) (undolog.Step, error) {
-	job := fileops.Start(op, quiet{})
+	job := fileops.Start(op, fileops.SkipTaken{})
 	defer context.AfterFunc(ctx, job.Cancel)()
 	back, err := job.Wait()
 	if err != nil && back != nil {
@@ -30,14 +34,4 @@ func run(ctx context.Context, op fileops.Op) (undolog.Step, error) {
 		return nil, err
 	}
 	return func(ctx context.Context) (undolog.Step, error) { return run(ctx, back) }, nil
-}
-
-// quiet skips what is in the way, which a trash and what undoes it never ask
-// about: a file whose place was taken stays in the trash, and that is an error.
-type quiet struct{}
-
-func (quiet) Progress(fileops.Progress) {}
-
-func (quiet) Resolve(fileops.Conflict) fileops.Resolution {
-	return fileops.Resolution{Action: fileops.Skip, All: true}
 }

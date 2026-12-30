@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -105,8 +106,15 @@ type harness struct {
 	small []notesapi.ID
 	// pages are those of the web that were asked for their title.
 	pages []string
+	// settings are the settings that were opened.
+	settings []settingspage.Setting
 	// inFiles are the files that were shown in the file manager.
 	inFiles []string
+}
+
+func (hs *harness) OpenSetting(s settingspage.Setting) {
+	hs.Needs("OpenSetting")
+	hs.settings = append(hs.settings, s)
 }
 
 func (hs *harness) ShowInFiles(path string) {

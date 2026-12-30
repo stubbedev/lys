@@ -38,12 +38,24 @@ var (
 	ErrHiddenFolder = dbusx.NewNamedError(errorPrefix+"HiddenFolder", "a name that starts with a dot is of a hidden folder")
 	ErrNameTooLong  = dbusx.NewNamedError(errorPrefix+"NameTooLong", "the name is too long")
 	ErrFolderExists = dbusx.NewNamedError(errorPrefix+"FolderExists", "there is one of that name already")
-	// ErrFolderInItself is a folder that was to go into one that is in it.
+	// ErrFolderInItself is a folder that was to go into one that is in it, or that
+	// it is in.
 	ErrFolderInItself = dbusx.NewNamedError(errorPrefix+"FolderInItself", "a folder cannot be in itself")
 	// ErrPictureThere is a picture of a note that was to go where another one of
 	// that name is.
 	ErrPictureThere = dbusx.NewNamedError(errorPrefix+"PictureThere", "there is another picture of that name")
-	ErrTooLarge     = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large for a note")
+	// ErrFilesThere is a folder that was to take the notes, and has a file that is
+	// called as one of them is.
+	ErrFilesThere = dbusx.NewNamedError(errorPrefix+"FilesThere", "there is a file of that name in the folder")
+	// ErrNotWritable is a folder whose files the user cannot change.
+	ErrNotWritable = dbusx.NewNamedError(errorPrefix+"NotWritable", "the folder cannot be written")
+	ErrNoRoom      = dbusx.NewNamedError(errorPrefix+"NoRoom", "there is too little room")
+	// ErrNotKept is a choice of a folder that the settings do not take.
+	ErrNotKept = dbusx.NewNamedError(errorPrefix+"NotKept", "the settings cannot be written")
+	// ErrFolderGiven is another folder chosen for notes that are kept in the one
+	// lys-notes was started with.
+	ErrFolderGiven = dbusx.NewNamedError(errorPrefix+"FolderGiven", "the folder of the notes was given as lys-notes was started")
+	ErrTooLarge    = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large for a note")
 	// ErrNoSuchVersion is a version that is not kept any more.
 	ErrNoSuchVersion = dbusx.NewNamedError(errorPrefix+"NoSuchVersion", "no such version")
 	// ErrNoUndo is a Token that undoes nothing any more.

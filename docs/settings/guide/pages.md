@@ -19,6 +19,7 @@ lys-settings --page wm-outputs
 | Login Items | `login-items` | What starts when you log in |
 | Calendar | `calendar` | Where new events and todos go, which calendars show and in what color, the first day of the week, week numbers, work hours, a second time zone, when new events and todos remind you, the sound of reminders |
 | Contacts | `contacts` | The address book new contacts go to |
+| Notes | `notes` | The folder your notes are in |
 | Agents | `agents` | The models of the [coding agents](/agents/), when a new session asks, who searches the web for them, the projects you trust and what you always allow in them |
 | Launcher | `launcher` | Its look, size and place |
 | Launcher Modes | `launcher-modes` | Its modes, contacts, scripts and Focus profiles |

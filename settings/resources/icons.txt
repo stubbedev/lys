@@ -90,6 +90,7 @@ ld-shield-symbolic
 ld-skip-forward-symbolic
 ld-smartphone-symbolic
 ld-speaker-symbolic
+ld-square-pen-symbolic
 ld-square-symbolic
 ld-sun-moon-symbolic
 ld-sun-symbolic

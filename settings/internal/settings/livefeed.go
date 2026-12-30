@@ -134,6 +134,11 @@ func (f *followed[S]) close() {
 
 // ask does work with the service, then done with what came of it.
 func ask[S followable, T any](k *kit, f *followed[S], work func(context.Context, S) (T, error), done func(T, error)) {
+	askWithin(k, f, dbusx.AnswerTimeout, work, done)
+}
+
+// askWithin is ask for work that may take as long as wait.
+func askWithin[S followable, T any](k *kit, f *followed[S], wait time.Duration, work func(context.Context, S) (T, error), done func(T, error)) {
 	type answer struct {
 		value T
 		err   error
@@ -143,7 +148,7 @@ func ask[S followable, T any](k *kit, f *followed[S], work func(context.Context,
 		if at == nil {
 			return answer{err: errNotFollowed}
 		}
-		v, err := callWithin(dbusx.AnswerTimeout, func(ctx context.Context) (T, error) { return work(ctx, at.service) })
+		v, err := callWithin(wait, func(ctx context.Context) (T, error) { return work(ctx, at.service) })
 		return answer{v, err}
 	}, func(a answer) { done(a.value, a.err) })
 }

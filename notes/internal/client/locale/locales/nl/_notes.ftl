@@ -175,6 +175,8 @@ notes-meeting-agenda = Agenda
 notes-meeting-notes = Notities
 notes-meeting-todos = Te doen
 
+notes-settings = Instellingen…
+notes-settings-failed = Instellingen kon niet worden geopend
 notes-shortcuts = Sneltoetsen
 notes-keys-notes = Notities
 notes-keys-find = Zoeken

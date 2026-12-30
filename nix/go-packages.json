@@ -6037,7 +6037,8 @@
     "testImports": [
       "desktop/vfs/sftpfs",
       "desktop/vfs/sftpfs/sftptest",
-      "desktop/vfs/vfstest"
+      "desktop/vfs/vfstest",
+      "lib/kernfs"
     ],
     "testExternal": [
       "golang.org/x/crypto/ssh/knownhosts",
@@ -19262,14 +19263,16 @@
   },
   "notes/cmd/lys-notes": {
     "imports": [
+      "desktop/config",
       "desktop/fileops",
       "desktop/identity",
+      "desktop/settingspage",
       "lib/buildinfo",
       "lib/dbusx",
       "lib/undolog",
       "lib/xdg",
-      "notes/folder",
       "notes/history",
+      "notes/home",
       "notes/index",
       "notes/internal/bin",
       "notes/notesapi",
@@ -19286,12 +19289,14 @@
       "os",
       "os/signal",
       "path/filepath",
+      "sync",
       "syscall",
       "time"
     ],
     "testImports": [
       "lib/dbusx/dbusxtest",
-      "lib/testhome"
+      "lib/testhome",
+      "notes/notestest"
     ],
     "testExternal": [
       "testing"
@@ -19406,6 +19411,30 @@
       "testing"
     ]
   },
+  "notes/home": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/xdg",
+      "notes/folder",
+      "notes/notesapi"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath"
+    ],
+    "testExternal": [
+      "syscall",
+      "testing",
+      "time"
+    ]
+  },
   "notes/index": {
     "imports": [
       "lib/sqlitedb",
@@ -19464,6 +19493,7 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/resources/symbolic",
+      "desktop/settingspage",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/asking",
@@ -19545,6 +19575,7 @@
       "image/color",
       "image/draw",
       "image/png",
+      "reflect",
       "testing"
     ]
   },
@@ -19656,7 +19687,8 @@
       "path",
       "path/filepath",
       "slices",
-      "strings"
+      "strings",
+      "time"
     ],
     "testExternal": [
       "testing"
@@ -19689,8 +19721,8 @@
     "imports": [
       "desktop/fileops",
       "lib/third_party/godbus",
-      "notes/folder",
       "notes/history",
+      "notes/home",
       "notes/index",
       "notes/internal/bin",
       "notes/internal/client/clientbus",
@@ -19716,6 +19748,7 @@
       "notes/digest",
       "notes/folder",
       "notes/history",
+      "notes/home",
       "notes/index",
       "notes/notesapi"
     ],
@@ -19727,6 +19760,7 @@
       "path",
       "slices",
       "sync",
+      "sync/atomic",
       "time"
     ],
     "testImports": [
@@ -19734,10 +19768,13 @@
       "notes/notestest"
     ],
     "testExternal": [
+      "io/fs",
+      "maps",
       "os",
       "path/filepath",
       "reflect",
       "strings",
+      "syscall",
       "testing"
     ]
   },
@@ -21999,6 +22036,7 @@
       "login/program",
       "mail/mailapi",
       "mcp/toollist",
+      "notes/notesapi",
       "power/charge",
       "power/pause",
       "power/powerbus",

@@ -346,16 +346,21 @@ func (r *fieldRow) refreshSource() {
 	if !r.action {
 		src = r.be.source(r.path)
 	}
-	r.badge.SetVisible(src.badge)
-	r.badge.SetText(src.label)
-	r.badge.SetTooltip(src.tooltip)
-	r.badge.RemoveClass(badgeStatuses...)
-	if src.class != "" {
-		r.badge.AddClass(src.class)
-	}
+	src.showOn(r.badge)
 	r.reset.show(src.reset)
 	if h, ok := r.ctl.(interface{ showReset(on bool) }); ok {
 		h.showReset(src.reset)
+	}
+}
+
+// showOn has a badge say where the value comes from.
+func (src sourceInfo) showOn(badge *widget.Badge) {
+	badge.SetVisible(src.badge)
+	badge.SetText(src.label)
+	badge.SetTooltip(src.tooltip)
+	badge.RemoveClass(badgeStatuses...)
+	if src.class != "" {
+		badge.AddClass(src.class)
 	}
 }
 

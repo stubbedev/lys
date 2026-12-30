@@ -229,14 +229,14 @@ func launcherModesPage(*config.Config) pageSpec {
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
 			field("launcher.scripts", scriptsRow),
 		}},
-	}, related: linksTo(pageLink{"launcher-sources", "settings-launcher-link-sources"}, pageLink{launcherAIPageID, "settings-launcher-link-ai"})}
+	}, related: linksTo(pageLink{launcherSourcesPageID, "settings-launcher-link-sources"}, pageLink{launcherAIPageID, "settings-launcher-link-ai"})}
 }
 
 // launcherSourcesPage is the search panel's sources, each switched on
 // and ordered: a page of their own, as their list grows with every
 // source.
 func launcherSourcesPage(*config.Config) pageSpec {
-	return pageSpec{id: "launcher-sources", navKey: "settings-nav-launcher-sources-page", icon: symbolic.Search, header: "settings-page-launcher-sources", sections: []sectionSpec{
+	return pageSpec{id: launcherSourcesPageID, navKey: "settings-nav-launcher-sources-page", icon: symbolic.Search, header: "settings-page-launcher-sources", sections: []sectionSpec{
 		{title: "settings-section-launcher-sources", rows: []rowSpec{
 			field("launcher.search.providers", enumList),
 			field("launcher.search.fallbacks", enumList),

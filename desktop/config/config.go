@@ -76,6 +76,8 @@ type Config struct {
 	Passwords PasswordsConfig `cfg:"passwords"`
 	// Removable drives: mounting them as they are plugged in.
 	Drives DrivesConfig `cfg:"drives"`
+	// The Notes application.
+	Notes NotesConfig `cfg:"notes"`
 	// MCP server access policy.
 	MCP MCPConfig `cfg:"mcp"`
 }

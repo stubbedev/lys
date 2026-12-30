@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/lib/backoff"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/folder"
 	"github.com/stubbedev/lys/notes/history"
+	"github.com/stubbedev/lys/notes/home"
 	"github.com/stubbedev/lys/notes/index"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
@@ -25,6 +27,16 @@ import (
 type Bin interface {
 	// Trash puts files in the trash, and gives what brings them back.
 	Trash(ctx context.Context, paths []string) (undolog.Step, error)
+	// Follow has what was deleted from one folder come back to another.
+	Follow(from, to string) error
+}
+
+// Homes finds the folder that the notes are in.
+type Homes interface {
+	// Open is the folder of a choice, home.Usual for the usual one.
+	Open(choice string) (home.Home, error)
+	// Keep keeps a choice for the next start.
+	Keep(choice string) error
 }
 
 // Signals are told what changed.
@@ -34,7 +46,11 @@ type Signals interface {
 
 // Config is what a Service is made of.
 type Config struct {
-	Folder  folder.Folder
+	// Homes are the folders that the notes can be in, and Home the choice of the
+	// one they are in at first.
+	Homes   Homes
+	Home    string
+	Disk    home.Disk
 	Index   *index.Index
 	History *history.History
 	Bin     Bin
@@ -59,6 +75,11 @@ const batch = 500
 type Service struct {
 	cfg     Config
 	undoing *undolog.Log[notesapi.Token]
+	// here is where the notes are. It is changed with mu held.
+	here atomic.Pointer[place]
+	// before is the place whose notes were left there, nil for none. An edit that
+	// was begun in it is of its notes.
+	before *place
 
 	// mu is held by who changes the notes or looks for changes.
 	mu sync.Mutex
@@ -75,6 +96,17 @@ type Service struct {
 	unread string
 }
 
+// place is a folder that the notes are in until left is closed.
+type place struct {
+	home.Home
+	versions *history.History
+	left     chan struct{}
+}
+
+func (s *Service) placeOf(h home.Home) *place {
+	return &place{Home: h, versions: s.cfg.History.In(h.Name), left: make(chan struct{})}
+}
+
 // New is the service of the notes in cfg's folder, its index brought up to
 // date with them.
 func New(ctx context.Context, cfg Config) (*Service, error) {
@@ -82,7 +114,15 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	at, err := cfg.Homes.Open(cfg.Home)
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{cfg: cfg, undoing: undolog.From[notesapi.Token](cfg.FirstUndo), known: known, written: map[notesapi.ID]history.Text{}, moved: map[notesapi.ID]notesapi.ID{}}
+	s.here.Store(s.placeOf(at))
+	if err := s.settleMove(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.Refresh(ctx); err != nil {
 		return nil, err
 	}
@@ -93,11 +133,27 @@ func retry() backoff.Exponential {
 	return backoff.Exponential{Initial: time.Second, Max: time.Minute}
 }
 
-// Follow keeps up with the folder until ctx ends. One that cannot be watched
-// is tried again.
+// Follow keeps up with the folder until ctx ends, and with the one the notes are
+// in after it. One that cannot be watched is tried again.
 func (s *Service) Follow(ctx context.Context) {
+	for ctx.Err() == nil {
+		s.followAt(ctx, s.here.Load())
+	}
+}
+
+// followAt keeps up with the folder of a place until ctx ends or it was left.
+func (s *Service) followAt(ctx context.Context, at *place) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		defer stop()
+		select {
+		case <-at.left:
+		case <-ctx.Done():
+		}
+	}()
 	for failures := 1; ; failures++ {
-		err := s.cfg.Folder.Watch(ctx, func() {
+		err := at.Watch(ctx, func() {
 			failures = 1
 			if err := s.Refresh(ctx); err != nil && ctx.Err() == nil {
 				s.cfg.Log(err)
@@ -117,6 +173,99 @@ func (s *Service) Follow(ctx context.Context) {
 	}
 }
 
+// Use has the notes be those in the folder that is chosen by now, and leaves the
+// ones there were where they are.
+func (s *Service) Use(ctx context.Context, chosen func() string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	to, err := s.cfg.Homes.Open(chosen())
+	if err != nil {
+		return err
+	}
+	if to.Name == s.here.Load().Name {
+		return nil
+	}
+	s.enter(ctx, s.placeOf(to))
+	return nil
+}
+
+// MoveHome takes the notes, and all else that is in their folder, to that of a
+// choice, which is kept once all of it is there. Nothing is written to the notes
+// meanwhile. It gives where they are.
+func (s *Service) MoveHome(ctx context.Context, choice string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from := s.here.Load()
+	opened, err := s.cfg.Homes.Open(choice)
+	if err != nil {
+		return "", err
+	}
+	if opened.Name == from.Name {
+		return from.Path(""), nil
+	}
+	copied, err := home.Copy(ctx, s.cfg.Disk, from.Home, opened)
+	if err != nil {
+		return "", err
+	}
+	move := history.Moving{Source: from.Name, Target: opened.Name, Dir: from.Path("")}
+	if err := s.cfg.History.Begin(ctx, move); err != nil {
+		return "", errors.Join(err, copied.Undo())
+	}
+	if err := s.cfg.Homes.Keep(choice); err != nil {
+		return "", errors.Join(err, s.cfg.History.Forget(context.WithoutCancel(ctx)), copied.Undo())
+	}
+	to := s.placeOf(opened)
+	s.endMove(context.WithoutCancel(ctx), move, to)
+	s.settle(ctx, to)
+	return to.Path(""), nil
+}
+
+// settleMove sees a move through that was cut off, where its choice was kept.
+func (s *Service) settleMove(ctx context.Context) error {
+	move, begun, err := s.cfg.History.Begun(ctx)
+	if err != nil || !begun {
+		return err
+	}
+	if at := s.here.Load(); at.Name == move.Target {
+		s.endMove(ctx, move, at)
+		return nil
+	}
+	return s.cfg.History.Forget(ctx)
+}
+
+// endMove does what is left once the notes are in another folder. They are,
+// whether or not all of it can be done.
+func (s *Service) endMove(ctx context.Context, move history.Moving, to *place) {
+	for _, err := range []error{
+		s.cfg.Bin.Follow(move.Dir, to.Path("")),
+		home.Leave(ctx, move.Dir, to.Path("")),
+		s.cfg.History.End(ctx, move),
+	} {
+		if err != nil {
+			s.cfg.Log(err)
+		}
+	}
+}
+
+// enter goes on with the notes of another place. What was done to those of the
+// one before cannot be undone in it.
+func (s *Service) enter(ctx context.Context, to *place) {
+	s.undoing.Clear()
+	clear(s.written)
+	clear(s.moved)
+	before := s.here.Load()
+	s.settle(ctx, to)
+	s.before = before
+}
+
+// settle goes on in another place.
+func (s *Service) settle(ctx context.Context, to *place) {
+	close(s.here.Swap(to).left)
+	s.before = nil
+	s.folders = nil
+	s.catchUp(ctx)
+}
+
 // Refresh reads what changed in the folder since it was last looked at.
 func (s *Service) Refresh(ctx context.Context) error {
 	s.mu.Lock()
@@ -125,7 +274,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 }
 
 func (s *Service) refresh(ctx context.Context) error {
-	now, err := s.cfg.Folder.Scan(ctx)
+	now, err := s.here.Load().Scan(ctx)
 	if err != nil {
 		return err
 	}
@@ -196,7 +345,7 @@ func (s *Service) refresh(ctx context.Context) error {
 // follow has what is kept of notes follow them to their new names.
 func (s *Service) follow(ctx context.Context, moved []notesapi.Renamed) error {
 	for _, m := range moved {
-		if err := s.cfg.History.Move(ctx, m.From, m.To); err != nil {
+		if err := s.here.Load().versions.Move(ctx, m.From, m.To); err != nil {
 			return err
 		}
 		if text, ok := s.written[m.From]; ok {
@@ -214,7 +363,7 @@ func (s *Service) read(ctx context.Context, ids []notesapi.ID, files map[notesap
 	out := make([]index.Note, 0, len(ids))
 	var unread error
 	for _, id := range ids {
-		text, err := s.cfg.Folder.Read(id)
+		text, err := s.here.Load().Read(id)
 		if errors.Is(err, notesapi.ErrNoSuchNote) {
 			continue
 		}
@@ -254,7 +403,7 @@ func was(w folder.Written) history.Text { return history.Text{Text: w.Was, Writt
 
 // keep keeps a version. The edit it is of is made whether or not that can be.
 func (s *Service) keep(ctx context.Context, id notesapi.ID, was history.Text, apart time.Duration) {
-	if err := s.cfg.History.Keep(ctx, id, was, s.cfg.Now(), apart); err != nil {
+	if err := s.here.Load().versions.Keep(ctx, id, was, s.cfg.Now(), apart); err != nil {
 		s.cfg.Log(err)
 	}
 }
@@ -264,13 +413,13 @@ func limited(limit uint32) int { return int(min(limit, notesapi.MaxEntries)) }
 // at are entries with the paths of their files.
 func (s *Service) at(entries []notesapi.Entry, err error) ([]notesapi.Entry, error) {
 	for i := range entries {
-		entries[i].Path = s.cfg.Folder.Path(entries[i].ID)
+		entries[i].Path = s.here.Load().Path(entries[i].ID)
 	}
 	return entries, err
 }
 
 // Home is the folder of the notes.
-func (s *Service) Home() string { return s.cfg.Folder.Path("") }
+func (s *Service) Home() string { return s.here.Load().Path("") }
 
 // List is the notes of a view after a place in it.
 func (s *Service) List(ctx context.Context, v notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, error) {
@@ -296,7 +445,7 @@ func (s *Service) Entry(ctx context.Context, id notesapi.ID) (notesapi.Entry, er
 	if err != nil {
 		return notesapi.Entry{}, err
 	}
-	e.Path = s.cfg.Folder.Path(id)
+	e.Path = s.here.Load().Path(id)
 	return e, nil
 }
 
@@ -315,24 +464,24 @@ func (s *Service) LinksTo(ctx context.Context, id notesapi.ID, limit uint32) ([]
 
 // Read is the text of a note.
 func (s *Service) Read(_ context.Context, id notesapi.ID) ([]byte, error) {
-	return s.cfg.Folder.Read(id)
+	return s.here.Load().Read(id)
 }
 
 // Versions are what a note once held.
 func (s *Service) Versions(ctx context.Context, id notesapi.ID) ([]notesapi.Version, error) {
-	return s.cfg.History.Versions(ctx, id)
+	return s.here.Load().versions.Versions(ctx, id)
 }
 
 // VersionText is the text of a version of a note.
 func (s *Service) VersionText(ctx context.Context, id notesapi.ID, version int64) ([]byte, error) {
-	return s.cfg.History.Text(ctx, id, version)
+	return s.here.Load().versions.Text(ctx, id, version)
 }
 
 // Create makes a note.
 func (s *Service) Create(ctx context.Context, in string, text []byte) (notesapi.Created, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id, err := s.cfg.Folder.Create(in, text, s.cfg.Now())
+	id, err := s.here.Load().Create(in, text, s.cfg.Now())
 	if err != nil {
 		return notesapi.Created{}, err
 	}
@@ -348,7 +497,10 @@ func (s *Service) Create(ctx context.Context, in string, text []byte) (notesapi.
 func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w, err := s.cfg.Folder.Write(s.current(id), from, to)
+	if s.ofBefore(id, from) {
+		return s.writeBefore(ctx, id, from, to)
+	}
+	w, err := s.here.Load().Write(s.current(id), from, to)
 	if err != nil {
 		return notesapi.Written{}, err
 	}
@@ -369,11 +521,37 @@ func (s *Service) Write(ctx context.Context, id notesapi.ID, from, to []byte) (n
 	return out, nil
 }
 
+// ofBefore reports an edit of a note as it is in the folder that was left, and is
+// not in the one the notes are in.
+func (s *Service) ofBefore(id notesapi.ID, from []byte) bool {
+	if s.before == nil {
+		return false
+	}
+	if is, err := s.here.Load().Read(id); err == nil && bytes.Equal(is, from) {
+		return false
+	}
+	was, err := s.before.Read(id)
+	return err == nil && bytes.Equal(was, from)
+}
+
+func (s *Service) writeBefore(ctx context.Context, id notesapi.ID, from, to []byte) (notesapi.Written, error) {
+	w, err := s.before.Write(id, from, to)
+	if err != nil {
+		return notesapi.Written{}, err
+	}
+	if w.Was != nil && !bytes.Equal(w.Was, w.Text) {
+		if err := s.before.versions.Keep(ctx, w.ID, was(w), s.cfg.Now(), spell); err != nil {
+			s.cfg.Log(err)
+		}
+	}
+	return notesapi.Written{ID: w.ID, Text: w.Text, Beside: w.Beside}, nil
+}
+
 // Attach keeps a picture beside a note.
 func (s *Service) Attach(_ context.Context, id notesapi.ID, name string, data []byte) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cfg.Folder.Attach(s.current(id), name, data)
+	return s.here.Load().Attach(s.current(id), name, data)
 }
 
 // current is what a note is called now that went by id.
@@ -402,16 +580,27 @@ func (s *Service) trash(ctx context.Context, ids []notesapi.ID) (undolog.Step, e
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	paths := make([]string, len(ids))
 	for i, id := range ids {
-		if _, err := s.cfg.Folder.Read(id); errors.Is(err, notesapi.ErrNoSuchNote) || errors.Is(err, notesapi.ErrNotANote) {
+		if _, err := s.here.Load().Read(id); errors.Is(err, notesapi.ErrNoSuchNote) || errors.Is(err, notesapi.ErrNotANote) {
 			return nil, fmt.Errorf("delete the note: %w", err)
 		}
-		paths[i] = s.cfg.Folder.Path(id)
+		paths[i] = s.here.Load().Path(id)
 	}
 	back, err := s.cfg.Bin.Trash(ctx, paths)
 	if err != nil {
 		return nil, fmt.Errorf("delete %d notes: %w", len(ids), err)
 	}
-	return back, nil
+	return undoneBy(back, func(ctx context.Context) (undolog.Step, error) { return s.trash(ctx, ids) }), nil
+}
+
+// undoneBy is back, which again undoes: it finds the files where they are by
+// then.
+func undoneBy(back, again undolog.Step) undolog.Step {
+	return func(ctx context.Context) (undolog.Step, error) {
+		if _, err := back(ctx); err != nil {
+			return nil, err
+		}
+		return again, nil
+	}
 }
 
 // nothing is what undoes a change of no notes.
@@ -443,7 +632,7 @@ func (s *Service) moveAll(ctx context.Context, all []notesapi.Renamed) ([]notesa
 	var taken folder.Taken
 	var failed error
 	for _, m := range all {
-		id, took, err := s.cfg.Folder.Move(m.From, m.To)
+		id, took, err := s.here.Load().Move(m.From, m.To)
 		if err != nil {
 			failed = err
 			break
@@ -460,7 +649,7 @@ func (s *Service) moveAll(ctx context.Context, all []notesapi.Renamed) ([]notesa
 		_, _, err := s.moveAll(ctx, back)
 		return nil, nil, errors.Join(failed, err)
 	}
-	if err := s.cfg.Folder.Leave(ctx, taken); err != nil {
+	if err := s.here.Load().Leave(ctx, taken); err != nil {
 		s.cfg.Log(fmt.Errorf("a picture stays where it was as well: %w", err))
 	}
 	return moved, undo, nil
@@ -469,7 +658,7 @@ func (s *Service) moveAll(ctx context.Context, all []notesapi.Renamed) ([]notesa
 // CreateFolder makes a folder.
 func (s *Service) CreateFolder(ctx context.Context, name string) (notesapi.Token, error) {
 	return s.change(ctx, func(context.Context) (undolog.Step, error) {
-		if err := s.cfg.Folder.CreateFolder(name); err != nil {
+		if err := s.here.Load().CreateFolder(name); err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context) (undolog.Step, error) { return s.trashFolder(ctx, name) }, nil
@@ -483,7 +672,7 @@ func (s *Service) RenameFolder(ctx context.Context, from, to string) (notesapi.T
 
 func (s *Service) renaming(from, to string) undolog.Step {
 	return func(context.Context) (undolog.Step, error) {
-		if err := s.cfg.Folder.RenameFolder(from, to); err != nil {
+		if err := s.here.Load().RenameFolder(from, to); err != nil {
 			return nil, err
 		}
 		return s.renaming(to, from), nil
@@ -496,7 +685,7 @@ func (s *Service) DeleteFolder(ctx context.Context, name string) (notesapi.Token
 }
 
 func (s *Service) trashFolder(ctx context.Context, name string) (undolog.Step, error) {
-	at, err := s.cfg.Folder.FolderPath(name)
+	at, err := s.here.Load().FolderPath(name)
 	if err != nil {
 		return nil, fmt.Errorf("delete the folder: %w", err)
 	}
@@ -504,7 +693,7 @@ func (s *Service) trashFolder(ctx context.Context, name string) (undolog.Step, e
 	if err != nil {
 		return nil, fmt.Errorf("delete the folder %s: %w", name, err)
 	}
-	return back, nil
+	return undoneBy(back, func(ctx context.Context) (undolog.Step, error) { return s.trashFolder(ctx, name) }), nil
 }
 
 // Pin pins notes, or lets go of them.
@@ -516,7 +705,7 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 	var changed []notesapi.ID
 	back := func(ctx context.Context) (undolog.Step, error) { return s.pin(ctx, changed, !pinned) }
 	for _, id := range ids {
-		is, err := s.cfg.Folder.Read(id)
+		is, err := s.here.Load().Read(id)
 		if err == nil && digest.Of(is).Pinned != pinned {
 			if err = s.say(id, is, digest.Pin(is, pinned)); err == nil {
 				changed = append(changed, id)
@@ -532,7 +721,7 @@ func (s *Service) pin(ctx context.Context, ids []notesapi.ID, pinned bool) (undo
 
 // say makes an edit of what a note says of itself, before which none is kept.
 func (s *Service) say(id notesapi.ID, from, to []byte) error {
-	w, err := s.cfg.Folder.Write(id, from, to)
+	w, err := s.here.Load().Write(id, from, to)
 	if err != nil {
 		return err
 	}
@@ -549,7 +738,7 @@ func (s *Service) SetIcon(ctx context.Context, id notesapi.ID, icon string) (not
 
 func (s *Service) setIcon(id notesapi.ID, icon string) (undolog.Step, error) {
 	id = s.current(id)
-	is, err := s.cfg.Folder.Read(id)
+	is, err := s.here.Load().Read(id)
 	if err == nil {
 		err = s.say(id, is, digest.SetIcon(is, icon))
 	}
@@ -564,11 +753,11 @@ func (s *Service) setIcon(id notesapi.ID, icon string) (undolog.Step, error) {
 func (s *Service) Restore(ctx context.Context, id notesapi.ID, version int64) (notesapi.Token, error) {
 	return s.change(ctx, func(ctx context.Context) (undolog.Step, error) {
 		id := s.current(id)
-		text, err := s.cfg.History.Text(ctx, id, version)
+		text, err := s.here.Load().versions.Text(ctx, id, version)
 		if err != nil {
 			return nil, err
 		}
-		is, err := s.cfg.Folder.Read(id)
+		is, err := s.here.Load().Read(id)
 		if err != nil {
 			return nil, fmt.Errorf("restore the note: %w", err)
 		}
@@ -579,7 +768,7 @@ func (s *Service) Restore(ctx context.Context, id notesapi.ID, version int64) (n
 // edit makes the edit from one text to another, before which a note is always
 // kept.
 func (s *Service) edit(ctx context.Context, id notesapi.ID, from, to []byte) (undolog.Step, error) {
-	w, err := s.cfg.Folder.Write(id, from, to)
+	w, err := s.here.Load().Write(id, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("restore the note: %w", err)
 	}
@@ -616,9 +805,11 @@ func (s *Service) settled(do undolog.Step) undolog.Step {
 
 // Undo undoes a change.
 func (s *Service) Undo(ctx context.Context, token notesapi.Token) (notesapi.Token, error) {
-	undo, ok := s.undoing.Take(token)
-	if !ok {
-		return "", notesapi.ErrNoUndo
-	}
-	return s.change(ctx, undo)
+	return s.change(ctx, func(ctx context.Context) (undolog.Step, error) {
+		undo, ok := s.undoing.Take(token)
+		if !ok {
+			return nil, notesapi.ErrNoUndo
+		}
+		return undo(ctx)
+	})
 }

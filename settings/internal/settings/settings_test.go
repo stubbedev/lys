@@ -106,6 +106,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		onlineAccounts:    func() (accountsControl, error) { return nil, errors.New("no lys-accounts in the tests") },
 		agents:            func() (agentsControl, error) { return nil, errors.New("no lys-agentd in the tests") },
 		calendar:          func() (calendarControl, error) { return nil, errors.New("no lys-calendar in the tests") },
+		notes:             func() (notesControl, error) { return nil, errors.New("no lys-notes in the tests") },
 		contacts:          func() (contactsControl, error) { return nil, errors.New("no lys-contacts in the tests") },
 		mailAccounts:      func() (mailControl, func(), error) { return nil, nil, errors.New("no lys-mail in the tests") },
 		copySecret:        func(string) error { return errors.New("no clipboard in the tests") },

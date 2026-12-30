@@ -19,6 +19,7 @@ func fullKit(t *testing.T) *kit {
 	(&accountsRig{k: k, pickers: &fakePickers{}}).on(homeAndWork(k))
 	k.calendar = func() (calendarControl, error) { return someCalendars(), nil }
 	k.contacts = func() (contactsControl, error) { return someBooks(), nil }
+	k.notes = func() (notesControl, error) { return someNotes(), nil }
 	k.agents = func() (agentsControl, error) { return someProjects(), nil }
 	k.host.env = atHome
 	return k

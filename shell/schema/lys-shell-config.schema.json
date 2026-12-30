@@ -9159,6 +9159,17 @@
       "minimum": 0.0,
       "type": "number"
     },
+    "NotesConfig": {
+      "description": "The Notes application.",
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Folder the notes are in, as a whole path or one that starts with `~/`. It\nhas to be there. Empty for `$XDG_DATA_HOME/lys-shell/notes`. A change here\nleaves the notes where they are; Settings can move them along."
+        }
+      },
+      "type": "object"
+    },
     "NotificationConfig": {
       "description": "Notification center: icon in the bar, dropdown with history, DND toggle.\n\nEach bell icon is also put in the state it stands for: `idle`,\n`unread` or `dnd`. The default is one animated icon that declares\nthem, so a change animates; an icon without states ignores them.",
       "properties": {
@@ -14779,6 +14790,13 @@
         }
       },
       "description": "Module-specific configurations."
+    },
+    "notes": {
+      "$ref": "#/$defs/NotesConfig",
+      "default": {
+        "folder": ""
+      },
+      "description": "The Notes application."
     },
     "osd": {
       "$ref": "#/$defs/OsdConfig",

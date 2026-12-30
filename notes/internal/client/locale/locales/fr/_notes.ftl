@@ -175,6 +175,8 @@ notes-meeting-agenda = Ordre du jour
 notes-meeting-notes = Notes
 notes-meeting-todos = À faire
 
+notes-settings = Paramètres…
+notes-settings-failed = Les Paramètres n’ont pas pu être ouverts
 notes-shortcuts = Raccourcis clavier
 notes-keys-notes = Notes
 notes-keys-find = Rechercher

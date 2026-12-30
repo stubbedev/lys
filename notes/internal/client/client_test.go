@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/panes"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -878,5 +880,13 @@ func TestEveryItemOfAMenuHasAnIcon(t *testing.T) {
 			t.Errorf("there is no menu of %s", name)
 		}
 		hs.Do(func() { check(hs.surface.Menu) })
+	}
+}
+
+func TestCtrlCommaOpensThePageOfTheNotesInSettings(t *testing.T) {
+	hs := newHarness(t, three(t), setup{})
+	hs.key(',', app.ModCtrl)
+	if want := []settingspage.Setting{{Path: settingspage.NotesPath}}; !reflect.DeepEqual(hs.settings, want) {
+		t.Errorf("it opened %+v, want %+v", hs.settings, want)
 	}
 }

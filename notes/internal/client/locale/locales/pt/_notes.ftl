@@ -175,6 +175,8 @@ notes-meeting-agenda = Ordem de trabalhos
 notes-meeting-notes = Notas
 notes-meeting-todos = A fazer
 
+notes-settings = Definições…
+notes-settings-failed = Não foi possível abrir as Definições
 notes-shortcuts = Atalhos de teclado
 notes-keys-notes = Notas
 notes-keys-find = Procurar

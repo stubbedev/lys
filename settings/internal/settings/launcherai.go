@@ -25,6 +25,7 @@ import (
 
 const (
 	launcherAIPageID          = "launcher-ai"
+	launcherSourcesPageID     = "launcher-sources"
 	launcherAIProviderPath    = "launcher.search.ai.provider"
 	launcherAIBackendPath     = "launcher.search.ai.backend"
 	launcherAIDefaultModel    = "launcher.search.ai.default-model"
@@ -62,7 +63,7 @@ func launcherAIPage(*config.Config) pageSpec {
 		},
 		related: linksTo(
 			pageLink{"launcher-modes", "settings-launcher-link-modes"},
-			pageLink{"launcher-sources", "settings-launcher-link-sources"},
+			pageLink{launcherSourcesPageID, "settings-launcher-link-sources"},
 		),
 	}
 }

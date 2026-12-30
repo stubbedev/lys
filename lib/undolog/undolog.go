@@ -50,6 +50,13 @@ func (l *Log[Token]) Add(undo Step) Token {
 	return token
 }
 
+// Clear drops all changes: none of them can be undone any more.
+func (l *Log[Token]) Clear() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.steps = nil
+}
+
 // Take is what undoes the change of a token, which it does not a second time.
 func (l *Log[Token]) Take(token Token) (Step, bool) {
 	l.mu.Lock()

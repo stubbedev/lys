@@ -43,6 +43,9 @@ const CalendarsPath = "calendar.all"
 // ContactsPath is the setting of the address book that new contacts go to.
 const ContactsPath = "contacts.new"
 
+// NotesPath is the setting of the folder that the notes are in.
+const NotesPath = "notes.folder"
+
 // AccountsPath is the setting that holds the accounts and their passwords.
 const AccountsPath = "accounts.all"
 

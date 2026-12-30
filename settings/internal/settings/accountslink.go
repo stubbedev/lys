@@ -18,10 +18,18 @@ type accountsLink struct {
 	conn     *dbus.Conn
 }
 
-func linkAccounts() (accountsLink, error) {
+func dialSession() (*dbus.Conn, error) {
 	conn, err := dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
 	if err != nil {
-		return accountsLink{}, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, fmt.Errorf("connect to the session bus: %w", err)
+	}
+	return conn, nil
+}
+
+func linkAccounts() (accountsLink, error) {
+	conn, err := dialSession()
+	if err != nil {
+		return accountsLink{}, err
 	}
 	return accountsLink{accountsapi.NewClient(conn), conn}, nil
 }

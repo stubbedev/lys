@@ -3,6 +3,7 @@ package notesapi
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -31,6 +32,17 @@ func ask[T any](ctx context.Context, c Client, what, method string, args ...any)
 // Home is the folder of the notes on this computer.
 func (c Client) Home(ctx context.Context) (string, error) {
 	return ask[string](ctx, c, "find the folder of the notes", "Home")
+}
+
+// MoveTimeout is how long the notes may take to move to another disk.
+const MoveTimeout = 10 * time.Minute
+
+// MoveHome moves the notes, and all else that is in their folder, to another
+// folder that has nothing else of the same names, "" for the usual one. They are
+// kept there from then on. It gives where that is. Where it fails all of them are
+// where they were.
+func (c Client) MoveHome(ctx context.Context, to string) (string, error) {
+	return ask[string](ctx, c, "move the notes to another folder", "MoveHome", to)
 }
 
 // List is the notes of a view after a place in it, limit of them at most and
@@ -186,7 +198,8 @@ func (c Client) Undo(ctx context.Context, t Token) (Token, error) {
 }
 
 // NotesEvent names the notes that changed, came or went, and those that are
-// called otherwise now. It names none where only folders changed.
+// called otherwise now. It names none where only folders changed, or that which all
+// of them are in.
 type NotesEvent struct {
 	Notes []ID      `dbus:"notes"`
 	Moved []Renamed `dbus:"moved"`

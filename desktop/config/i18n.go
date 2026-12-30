@@ -38,6 +38,7 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"IdleConfig":                "settings-idle",
 		"IdleInhibitConfig":         "settings-modules-idle-inhibit",
 		"IdleTimeouts":              "settings-idle-timeouts",
+		"NotesConfig":               "settings-notes",
 		"PasswordsConfig":           "settings-passwords",
 		"KeybindModeConfig":         "settings-modules-keybind-mode",
 		"KeyboardInputConfig":       "settings-modules-keyboard-input",

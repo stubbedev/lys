@@ -22,7 +22,9 @@ lysctl note read groceries
 ## Where they are
 
 In `$XDG_DATA_HOME/lys-shell/notes`, usually `~/.local/share/lys-shell/notes`, where
-the launcher has always kept them. Every `.md` and `.markdown` file in it and in the
+the launcher has always kept them. **Ctrl+,** in the window opens the
+[Notes page of Settings](/settings/guide/pages), where you choose another folder and
+whether the notes move along; [`notes.folder`](/shell/config/notes) is that choice. Every `.md` and `.markdown` file in it and in the
 folders below is a note, except hidden ones.
 
 - The title is the first line, or `title:` in the front matter.

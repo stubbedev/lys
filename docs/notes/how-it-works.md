@@ -5,7 +5,7 @@ it over D-Bus, through the `notes/notesapi` package, and read no note file thems
 
 | File | What it is |
 | --- | --- |
-| `$XDG_DATA_HOME/lys-shell/notes` | The notes; `--folder` names another folder |
+| `$XDG_DATA_HOME/lys-shell/notes` | The notes, unless another folder is chosen in Settings or named by `--folder` |
 | `$XDG_CACHE_HOME/lys-notes/index.db` | Titles, words, tags, links and folders. Delete it at any time: it is made again from the files |
 | `$XDG_DATA_HOME/lys-notes/versions.db` | What the notes held before they were changed |
 
@@ -63,6 +63,7 @@ in the folder, such as `work/plan.md`.
 | Methods | |
 | --- | --- |
 | `Home`, `List`, `Search`, `Folders`, `Tags`, `Entry`, `Read`, `Linked`, `LinksTo` | reading |
+| `MoveHome` | takes the notes to another folder that has no file of the same names, or leaves all of them |
 | `Create`, `Write`, `Pin`, `Move`, `Delete` | changing them |
 | `CreateFolder`, `RenameFolder`, `DeleteFolder` | changing the folders; a folder is named by its path, such as `work/2026` |
 | `Versions`, `VersionText`, `Restore` | what a note once held |

@@ -142,6 +142,7 @@ func Run(page, setting string) error {
 		calendar:          openCalendar,
 		agents:            openAgents,
 		contacts:          openContacts,
+		notes:             openNotes,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,
 		fontFile:          app.FontFile,

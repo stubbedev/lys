@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/emoji"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/iconpicker"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
@@ -61,6 +62,7 @@ type Host interface {
 	OpenURI(uri string)
 	// ShowInFiles shows a file in the file manager.
 	ShowInFiles(path string)
+	OpenSetting(s settingspage.Setting)
 	// Copy puts content on the clipboard.
 	Copy(content transfer.Content) error
 	SaveFile(title, name string, chose func(path string))

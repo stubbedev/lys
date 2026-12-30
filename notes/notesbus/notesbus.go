@@ -48,6 +48,13 @@ type methods struct{ s *service.Service }
 
 func (m methods) Home() (string, *dbus.Error) { return m.s.Home(), nil }
 
+func (m methods) MoveHome(to string) (string, *dbus.Error) {
+	ctx, cancel := context.WithTimeout(context.Background(), notesapi.MoveTimeout)
+	defer cancel()
+	at, err := m.s.MoveHome(ctx, to)
+	return at, dbusx.Refuse(err)
+}
+
 func (m methods) List(v notesapi.View, after notesapi.Place, limit uint32) ([]notesapi.Entry, *dbus.Error) {
 	return answer(func(ctx context.Context) ([]notesapi.Entry, error) { return m.s.List(ctx, v, after, limit) })
 }

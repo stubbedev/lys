@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
-	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -53,9 +51,9 @@ type accountsConnection struct {
 func (c accountsConnection) Close() error { return c.conn.Close() }
 
 func openOnlineAccounts() (accountsControl, error) {
-	conn, err := dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
+	conn, err := dialSession()
 	if err != nil {
-		return nil, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, err
 	}
 	return accountsConnection{accountsapi.NewClient(conn), conn}, nil
 }

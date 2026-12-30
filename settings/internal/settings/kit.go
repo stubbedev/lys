@@ -100,7 +100,9 @@ type kit struct {
 	// agents reaches lys-agentd, for the Agents page.
 	agents func() (agentsControl, error)
 	// contacts opens lys-contacts, for the Contacts page.
-	contacts   func() (contactsControl, error)
+	contacts func() (contactsControl, error)
+	// notes opens lys-notes, for the Notes page.
+	notes      func() (notesControl, error)
 	dnd        func() (dndControl, error)
 	nightlight func() (nightlightControl, error)
 	// nightLocation is the time zone's place the night light follows

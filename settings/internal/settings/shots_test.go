@@ -81,6 +81,7 @@ func shotFakes(t *testing.T, k *kit) {
 	calendars := someCalendars()
 	k.calendar = func() (calendarControl, error) { return calendars, nil }
 	k.contacts = func() (contactsControl, error) { return someBooks(), nil }
+	k.notes = func() (notesControl, error) { return someNotes(), nil }
 }
 
 // TestShots screenshots every page of the real window on a headless

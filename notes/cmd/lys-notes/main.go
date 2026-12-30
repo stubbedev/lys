@@ -12,17 +12,20 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/undolog"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/notes/folder"
 	"github.com/stubbedev/lys/notes/history"
+	"github.com/stubbedev/lys/notes/home"
 	"github.com/stubbedev/lys/notes/index"
 	"github.com/stubbedev/lys/notes/internal/bin"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -49,8 +52,9 @@ note windows and lysctl note are what talks to it.
 
 Options:
   --folder DIR
-             the folder of the notes, which must be there; default
-             $XDG_DATA_HOME/lys-shell/notes, which is made
+             the folder of the notes, which must be there; default the one
+             chosen in Settings, or $XDG_DATA_HOME/lys-shell/notes, which
+             is made
   --version  print the version and exit
   --help     print this help and exit
 `
@@ -102,17 +106,50 @@ func main() {
 	}
 }
 
-// openFolder opens the folder that was given, or the usual one, which is made
-// where there is none yet.
-func openFolder(given string, env xdg.Env) (folder.Folder, error) {
-	if given != "" {
-		return folder.Open(given)
-	}
+// chosen is the folder that the user chooses in the settings, the usual one until
+// then.
+func chosen(settings *config.Service, env xdg.Env) (home.Chosen, error) {
 	data, ok := env.DataDir(identity.Name)
 	if !ok {
-		return folder.Folder{}, errNoHome
+		return home.Chosen{}, errNoHome
 	}
-	return folder.Make(filepath.Join(data, notesDir))
+	user, _ := env.Home()
+	return home.Chosen{Usual: filepath.Join(data, notesDir), User: user, Save: func(choice string) error { return save(settings, choice) }}, nil
+}
+
+// save has a choice be in the settings, on the disk, or has them be as they were.
+func save(settings *config.Service, choice string) error {
+	was := settings.Config().Notes.Folder
+	refused, err := settings.SaveChanges([]config.Change{config.Set(settingspage.NotesPath, choice)})
+	if err = errors.Join(append(refused, err)...); err == nil {
+		err = home.Synced(settings.Dir())
+	}
+	if err != nil {
+		return errors.Join(err, settings.SetByPath(settingspage.NotesPath, was))
+	}
+	return nil
+}
+
+// followChoice has s use the folder that is chosen in the settings until ctx
+// ends, beginning with a choice that was made since seen.
+func followChoice(ctx context.Context, settings *config.Service, seen *config.Config, s *service.Service, failed func(error)) {
+	changed := make(chan struct{}, 1)
+	defer settings.Subscribe(seen, func(*config.Config) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+			if err := s.Use(ctx, func() string { return settings.Config().Notes.Folder }); err != nil {
+				failed(err)
+			}
+		}
+	}
 }
 
 var errNoHome = errors.New("neither HOME nor the XDG directories are absolute paths")
@@ -135,33 +172,38 @@ func run(given string) (err error) {
 	if taken {
 		return fmt.Errorf("serve %s: %w", notesapi.ServiceAddress.Name, dbusx.ErrNameTaken)
 	}
-	notes, err := openFolder(given, xdg.OS)
+	settings, err := config.Open(os.Getenv)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the settings of the notes: %w", err)
+	}
+	defer settings.Close()
+	cfg := service.Config{Homes: home.Given{Dir: given}, Disk: home.SystemDisk(), Signals: notesbus.Signals{Conn: conn, Failed: report}, Now: time.Now, After: time.After, FirstUndo: undolog.AnyStart(), Log: report}
+	seen := settings.Config()
+	if given == "" {
+		if cfg.Homes, err = chosen(settings, xdg.OS); err != nil {
+			return err
+		}
+		cfg.Home = seen.Notes.Folder
 	}
 	cache, cached := xdg.OS.CacheDir(notesapi.Program)
 	data, kept := xdg.OS.DataDir(notesapi.Program)
 	if !cached || !kept {
 		return errNoHome
 	}
-	found, err := index.Open(ctx, filepath.Join(cache, indexFile))
-	if err != nil {
+	if cfg.Index, err = index.Open(ctx, filepath.Join(cache, indexFile)); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, found.Close()) }()
-	versions, err := history.Open(ctx, filepath.Join(data, versionsFile))
-	if err != nil {
+	defer func() { err = errors.Join(err, cfg.Index.Close()) }()
+	if cfg.History, err = history.Open(ctx, filepath.Join(data, versionsFile)); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, versions.Close()) }()
+	defer func() { err = errors.Join(err, cfg.History.Close()) }()
 	trash, err := fileops.SystemBin()
 	if err != nil {
 		return err
 	}
-	s, err := service.New(ctx, service.Config{
-		Folder: notes, Index: found, History: versions, Bin: bin.Bin{To: trash}, Signals: notesbus.Signals{Conn: conn, Failed: report},
-		Now: time.Now, After: time.After, FirstUndo: undolog.AnyStart(), Log: report,
-	})
+	cfg.Bin = bin.Bin{To: trash}
+	s, err := service.New(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -170,6 +212,12 @@ func run(given string) (err error) {
 		return err
 	}
 	defer release()
+	var following sync.WaitGroup
+	defer following.Wait()
+	defer stop()
+	if given == "" {
+		following.Go(func() { followChoice(ctx, settings, seen, s, report) })
+	}
 	s.Follow(ctx)
 	return nil
 }

@@ -257,7 +257,7 @@ func (p *page) menu() []widget.MenuItem {
 		widget.MenuItem{Label: t.Get("notes-copy"), Icon: p.c.cfg.Icon(symbolic.Copy), Items: items([]action{copyLinkAction, copyFormattedAction, copyMarkdownAction})},
 		widget.MenuItem{Label: t.Get("notes-export"), Icon: p.c.cfg.Icon(symbolic.Download), Items: items([]action{exportPDFAction, exportPageAction, exportMarkdownAction})},
 		widget.MenuSeparator())
-	return append(out, items([]action{templateAction, saveTemplateAction}, []action{deleteAction}, []action{newFolderAction, helpAction})...)
+	return append(out, items([]action{templateAction, saveTemplateAction}, []action{deleteAction}, []action{newFolderAction, settingsAction, helpAction})...)
 }
 
 // anchor is the button of the note's actions.
