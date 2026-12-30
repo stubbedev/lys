@@ -151,6 +151,7 @@ func (p *page) refresh() {
 	p.changed.become(p.talk.shown)
 	if ok {
 		p.talk.fresh.refresh(s)
+		p.talk.composer.invite()
 	}
 	name := locale.T().Get("agents-title")
 	if title != "" {

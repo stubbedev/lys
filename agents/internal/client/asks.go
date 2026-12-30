@@ -112,10 +112,15 @@ func newAsks(c *Client) *asks {
 }
 
 // show shows what waits in a session, nil for none. A question that is still
-// asked stays, whatever else is.
+// asked stays, whatever else is, and none comes before the projects are known
+// that it speaks of.
 func (k *asks) show(now *agentsapi.View) {
 	if now == nil {
 		k.turnTo(nil)
+		return
+	}
+	if !k.c.read {
+		k.c.whenRead(func() { k.show(k.c.page.talk.shown) })
 		return
 	}
 	waiting := len(now.Approvals) + len(now.Forms)

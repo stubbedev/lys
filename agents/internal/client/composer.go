@@ -218,7 +218,6 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 
 func (w *composer) refresh(now *agentsapi.View) {
 	w.shown = now
-	w.invite()
 	w.weigh()
 	w.trust.show(now)
 	w.spent.show(now)
@@ -228,6 +227,9 @@ func (w *composer) refresh(now *agentsapi.View) {
 
 // invite says in the empty field what goes there.
 func (w *composer) invite() {
+	if w.shown == nil {
+		return
+	}
 	t := locale.T()
 	text := t.Get("agents-field-goes-on")
 	if in := w.c.projects.of(w.shown.Session.Workspace); in != nil && untouched(w.shown) {
