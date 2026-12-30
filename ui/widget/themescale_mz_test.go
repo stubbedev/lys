@@ -91,6 +91,13 @@ func TestUnstyledControlsTakeTheirSizesAtTheThemeScale(t *testing.T) {
 		if got, want := s.Measure(Row, Unknown).Nat, sliderLength*scale; got < want {
 			t.Errorf("the slider is %d long, want at least its %d trough", got, want)
 		}
+		if sz := s.Measure(Row, Unknown); sz.Min != sz.Nat {
+			t.Errorf("the slider shortens to %d of %d, asked by nobody", sz.Min, sz.Nat)
+		}
+		s.SetLeastLength(sliderLength / 2)
+		if sz := s.Measure(Row, Unknown); sz.Nat-sz.Min != sliderLength/2*scale {
+			t.Errorf("the slider shortens to %d of %d, want by %d", sz.Min, sz.Nat, sliderLength/2*scale)
+		}
 		if got, want := s.troughThickness(), sliderThick*scale; got != want {
 			t.Errorf("the slider's trough is %d thick, want %d", got, want)
 		}

@@ -63,7 +63,6 @@ func TestTheUsersDialogFormsLineUpAndReadWhole(t *testing.T) {
 	k := testKit(t, "")
 	p := mustPartAt[*usersPanel](usersFooter(k))
 	t.Cleanup(p.close)
-	langs := []string{"en-US", "de", "es", "fr", "it", "nl", "pt"}
 	for name, d := range usersDialogForms(p) {
 		layOutDialogContent(k, d.form)
 		fields := []widget.Boundser{}
@@ -82,7 +81,7 @@ func TestTheUsersDialogFormsLineUpAndReadWhole(t *testing.T) {
 				t.Errorf("%s: a %T spans x %d..%d, the first field %d..%d", name, f, b.X, b.X+b.W, first.X, first.X+first.W)
 			}
 		}
-		for _, lang := range langs {
+		for _, lang := range languages {
 			tr, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.MustLangID(lang)})
 			if err != nil {
 				t.Fatal(err)

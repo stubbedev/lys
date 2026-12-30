@@ -127,11 +127,12 @@ func displaysLead(k *kit) widget.Widget {
 	p.identify = k.secondaryButton(t.Get("settings-displays-identify"), func() { p.identifyOutputs(p.enabledNames()) })
 	p.apply = k.primaryButton(t.Get("settings-displays-apply"), p.applyLayout)
 	p.apply.SetEnabled(false)
-	tools := gapBox(widget.Row)
-	tools.Append(p.identify, false)
+	gap := widget.Current().Spacing
+	tools := widget.NewWrapBox(gap, gap, widget.JustifyStart)
+	tools.Append(p.identify)
 	p.addVirtual = k.listAddButton("settings-displays-virtual-add", p.addVirtualOutput)
-	tools.Append(p.addVirtual, false)
-	actions := newReflow(widget.Current().Spacing)
+	tools.Append(p.addVirtual)
+	actions := newReflow(gap)
 	inset := cardInsets()
 	inset.Top = 0
 	actions.SetPadding(inset)

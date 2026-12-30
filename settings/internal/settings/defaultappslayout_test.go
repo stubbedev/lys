@@ -121,7 +121,7 @@ func TestTheCategoryTilesShareTheLinesWidth(t *testing.T) {
 // and Categories read nothing. In every language the app speaks,
 // Categories is described and Removable Drives does not take its words.
 func TestTheDefaultAppsSectionsReadTheirOwnDescriptions(t *testing.T) {
-	for _, lang := range []string{"en-US", "de", "es", "fr", "it", "nl", "pt"} {
+	for _, lang := range languages {
 		t.Run(lang, func(t *testing.T) {
 			inLanguage(t, lang)
 			categories := description("settings-section-default-categories")

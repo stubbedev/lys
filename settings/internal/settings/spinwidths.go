@@ -110,9 +110,14 @@ func (k *kit) followSpin(s *widget.SpinButton) {
 	}
 }
 
+// sliderLeastTrack is what a slider's track shortens to in a window too narrow
+// for its length beside what else its row holds.
+const sliderLeastTrack = 150
+
 // readOf joins d's reading to the page's reading width while a page is
 // being built.
 func (k *kit) readOf(d *widgets.DebouncedSlider) *widgets.DebouncedSlider {
+	d.Knob.SetLeastLength(sliderLeastTrack)
 	if k.spins != nil {
 		d.PlaceReading(k.spins.readings.Add)
 	}

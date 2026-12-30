@@ -9158,6 +9158,18 @@ func (b *SliderBuilder) WatchInverted(get func() bool) *SliderBuilder {
 	return b
 }
 
+// LeastLength calls (*widget.Slider).SetLeastLength.
+func (b *SliderBuilder) LeastLength(least int) *SliderBuilder {
+	b.do(func(s *Scope, w *widget.Slider) { w.SetLeastLength(least) })
+	return b
+}
+
+// WatchLeastLength re-applies SetLeastLength with get's value after every update.
+func (b *SliderBuilder) WatchLeastLength(get func() int) *SliderBuilder {
+	b.watch(func(w *widget.Slider) { w.SetLeastLength(get()) })
+	return b
+}
+
 // Range calls (*widget.Slider).SetRange.
 func (b *SliderBuilder) Range(min float64, max float64) *SliderBuilder {
 	b.do(func(s *Scope, w *widget.Slider) { w.SetRange(min, max) })

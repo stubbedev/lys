@@ -33,7 +33,10 @@ type Slider struct {
 	Pressed bool
 	hovered bool
 	trough  sliderTrough
-	track   []render.Color
+	// least is what the unstyled trough shortens to, 0 while it keeps its
+	// length.
+	least int
+	track []render.Color
 	// knobPainted is the knob, with its ink, where the slider last
 	// painted it, which a repaint of the slider whole owes again.
 	knobPainted render.Rect
@@ -77,6 +80,15 @@ func (s *Slider) SetAxis(axis Axis) {
 
 // Axis reports the orientation.
 func (s *Slider) Axis() Axis { return s.axis }
+
+// SetLeastLength lets the trough shorten to least pixels at scale 1 where there
+// is no room for its length, which it still wants.
+func (s *Slider) SetLeastLength(least int) {
+	if s.least != least {
+		s.least = least
+		s.InvalidateLayout()
+	}
+}
 
 // SetInverted puts the minimum at the far end: the right of a
 // horizontal slider, the bottom of a vertical one.
@@ -297,13 +309,20 @@ func (s *Slider) Measure(axis Axis, forSize int) Sizes {
 	lenProp, thickProp := s.troughProps()
 	th := lengths()
 	length := picki(tv, lenProp, th.Px(sliderLength))
+	least := length
+	if s.least > 0 {
+		least = min(length, picki(tv, lenProp, th.Px(s.least)))
+	}
 	across := max(th.Px(sliderLeast), picki(tv, thickProp, th.Px(sliderLine)))
-	sz := Size{W: length, H: max(across, kh)}
+	thick := max(across, kh)
 	if s.axis == Column {
-		sz = Size{W: max(across, kw), H: length}
+		thick = max(across, kw)
 	}
 	return s.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
-		return FixedSizes(sz.Along(axis))
+		if axis == s.axis {
+			return Sizes{Min: least, Nat: length}
+		}
+		return FixedSizes(thick)
 	}))
 }
 

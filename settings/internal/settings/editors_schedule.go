@@ -66,8 +66,10 @@ func clockRangeRow(r *rowSpec) {
 	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control { return newClockRange(k, s) }
 }
 
+// clockRange is a range of clock times, its ends on two lines where one is too
+// narrow for both.
 type clockRange struct {
-	onBox
+	onFlow
 	from, to *clockTimeEditor
 }
 
@@ -77,18 +79,24 @@ func newClockRange(k *kit, s valuePlace) *clockRange {
 		from: clockTimeApart(k, field, rangeFrom),
 		to:   clockTimeApart(k, field, rangeTo),
 	}
-	c.root = rootBox{gapBox(widget.Row), owned{c}}
+	gap := widget.Current().Spacing
+	c.root = rootFlow{widget.NewWrapBox(gap, gap, widget.JustifyEnd), owned{c}}
 	c.root.AddClass("clock-range")
 	t := locale.T()
 	for _, part := range []struct {
 		label  string
 		editor *clockTimeEditor
 	}{{"settings-schedule-from", c.from}, {"settings-schedule-to", c.to}} {
-		c.root.AppendAligned(k.label(t.Get(part.label), css.DimLabel), false, widget.AlignCenter)
-		c.root.AppendAligned(part.editor.widget(), false, widget.AlignCenter)
+		end := gapBox(widget.Row)
+		end.AppendAligned(k.label(t.Get(part.label), css.DimLabel), false, widget.AlignCenter)
+		end.AppendAligned(part.editor.widget(), false, widget.AlignCenter)
+		c.root.Append(end)
 	}
 	return c
 }
+
+// fit has the range under its row's text, which it would leave no room beside.
+func (c *clockRange) fit() widget.ItemControlFit { return widget.ItemControlWide }
 
 func (c *clockRange) refresh() {
 	c.from.refresh()
