@@ -268,6 +268,10 @@ func (c *Client) pasted(text string) tea.Cmd {
 		c.chooser.at = 0
 		return nil
 	}
+	if c.finder != nil {
+		c.finder.write(&c.talk, c.finder.query+strings.Join(strings.Fields(text), " "))
+		return nil
+	}
 	if c.ask != nil && c.ask.entry != nil && c.focus == onAsk {
 		return c.ask.write(tea.PasteMsg{Content: text})
 	}
@@ -360,7 +364,7 @@ func (p *prompt) view() string {
 	} else {
 		inside += "\n"
 	}
-	return framed(inside, c.focus == onField && c.chooser == nil, c.column())
+	return framed(inside, c.focus == onField && c.chooser == nil && c.finder == nil, c.column())
 }
 
 // offered are the lines of what is offered over the field.

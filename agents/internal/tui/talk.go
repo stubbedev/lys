@@ -33,6 +33,8 @@ type item struct {
 	// text is what is copied of it, and folds that it opens and closes.
 	text  string
 	folds bool
+	// hides is what else it shows once it is open, nil for nothing.
+	hides func() string
 	// close is that it stands right under the item before it.
 	close bool
 }
@@ -231,9 +233,9 @@ func (t *talk) addCalls(was map[string]item, run []desk.Called) {
 		}
 		done, in := run[:n], ""
 		if n >= desk.FewestSteps {
-			steps := desk.StepsOf(done)
+			all, steps := done, desk.StepsOf(done)
 			name := "steps." + string(done[0].Call.ID)
-			t.add(was, item{name: name, folds: true}, steps, func() []string {
+			t.add(was, item{name: name, folds: true, hides: func() string { return saidByAll(all) }}, steps, func() []string {
 				return []string{t.callLine(steps.Did, steps.Added, steps.Removed, "", false)}
 			})
 			if in = tab; !t.opened[name] {
@@ -264,7 +266,7 @@ func (t *talk) addCall(was map[string]item, c desk.Called, in string) {
 		answered, already bool
 	}{c.Call, c.Live, in, c.End(), c.Result != nil, c.Runs}
 	command := c.Command()
-	t.add(was, item{name: name, text: cmp.Or(command, c.Action()), folds: true}, of, func() []string {
+	t.add(was, item{name: name, text: cmp.Or(command, c.Action()), folds: true, hides: func() string { return saidBy(c) }}, of, func() []string {
 		words, d := c.Action(), agentsapi.Detail{}
 		if command != "" {
 			words = "$ " + command
@@ -284,6 +286,23 @@ func (t *talk) addCall(was map[string]item, c desk.Called, in string) {
 		}
 		return out
 	})
+}
+
+// saidBy is what a call says once it is open.
+func saidBy(c desk.Called) string {
+	if c.Result == nil {
+		return c.Live.Text
+	}
+	return c.Result.Text + "\n" + c.Result.Detail.Diff
+}
+
+func saidByAll(calls []desk.Called) string {
+	var out strings.Builder
+	for _, c := range calls {
+		fmt.Fprintln(&out, c.Command(), c.Action())
+		fmt.Fprintln(&out, saidBy(c))
+	}
+	return out.String()
 }
 
 // callLine tells of what was done in one line.
@@ -365,9 +384,12 @@ func (t *talk) view(height int) []string {
 	if c.focus == onList && t.chosen < len(t.at) {
 		marks[t.at[t.chosen]] = true
 	}
-	out := head
+	out, query := head, ""
+	if c.finder != nil {
+		query = folded(c.finder.query)
+	}
 	for i, line := range t.lines[from:min(len(t.lines), from+t.height)] {
-		out = append(out, listed(line, marks[from+i]))
+		out = append(out, listed(lit(line, query), marks[from+i]))
 	}
 	return append(out, slices.Repeat([]string{""}, max(0, height-len(out)))...)
 }
@@ -407,6 +429,13 @@ func (t *talk) choose(i int) {
 		t.up = max(0, len(t.lines)-t.height-first)
 	case last > from+t.height:
 		t.up = max(0, len(t.lines)-last)
+	}
+}
+
+// showLine has a line show, about the middle where it did not.
+func (t *talk) showLine(line int) {
+	if from := max(0, len(t.lines)-t.height-t.up); line < from || line >= from+t.height {
+		t.up = max(0, min(len(t.lines)-line-t.height/2, len(t.lines)-t.height))
 	}
 }
 

@@ -105,13 +105,13 @@ func atWork(c *Client, _ widget.Widget) bool {
 // on that would have to end first.
 func rested(c *Client, _ widget.Widget) bool {
 	shown := c.page.talk.shown
-	return shown != nil && shown.Turn == nil && len(shown.Queue) == 0 && len(promptsOf(shown)) > 0
+	return shown != nil && desk.Rested(shown)
 }
 
 // wentBack reports a session that went back and was not worked in since.
 func wentBack(c *Client, _ widget.Widget) bool {
 	shown := c.page.talk.shown
-	return shown != nil && shown.Turn == nil && shown.Session.Undo != 0
+	return shown != nil && desk.WentBack(shown)
 }
 
 func asked(c *Client, _ widget.Widget) bool { return c.page.talk.asks.shown != nil }

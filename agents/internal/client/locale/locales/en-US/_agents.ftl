@@ -248,6 +248,13 @@ agents-back-left = { $count ->
     [one] { $count } file was written in the meantime and stays as it is: { $files }
    *[other] { $count } files were written in the meantime and stay as they are: { $files }
 }
+agents-editor = Write in Your Editor
+agents-editor-none = Set $VISUAL or $EDITOR to write in an editor
+agents-editor-failed = Could not take the text from your editor
+agents-find = Find in Conversation
+agents-find-nth = { $nth } of { $count }
+agents-find-before = Earlier
+agents-find-after = Later
 agents-more-actions = More Actions
 agents-add = Add Files, Commands and More
 agents-add-mention = Mention a File

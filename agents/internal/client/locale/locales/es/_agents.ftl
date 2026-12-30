@@ -248,6 +248,13 @@ agents-back-left = { $count ->
     [one] { $count } archivo se escribió mientras tanto y queda como está: { $files }
    *[other] { $count } archivos se escribieron mientras tanto y quedan como están: { $files }
 }
+agents-editor = Escribir en su editor
+agents-editor-none = Defina $VISUAL o $EDITOR para escribir en un editor
+agents-editor-failed = No se pudo tomar el texto de su editor
+agents-find = Buscar en la conversación
+agents-find-nth = { $nth } de { $count }
+agents-find-before = Anterior
+agents-find-after = Posterior
 agents-more-actions = Más acciones
 agents-add = Añadir archivos, comandos y más
 agents-add-mention = Mencionar un archivo del proyecto

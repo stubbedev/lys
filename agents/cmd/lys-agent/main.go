@@ -86,7 +86,7 @@ func inTerminal(ctx context.Context, service agentsapi.Service, dir string, appr
 	if err != nil {
 		return err
 	}
-	return tui.Run(ctx, tui.Config{Service: service, Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now})
+	return tui.Run(ctx, tui.Config{Service: service, Editor: tui.EditorOf(os.Getenv), Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now})
 }
 
 func connect() (agentsapi.Service, error) {

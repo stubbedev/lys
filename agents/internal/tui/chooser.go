@@ -73,6 +73,12 @@ func (s *chooser) pressed(c *Client, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// typing is the line in which something is looked for, with what is found of it
+// at its end.
+func typing(query, says string, wide int) string {
+	return spread(marked.Render(mark)+short(plain(query), wide-lipgloss.Width(mark)-lipgloss.Width(says)-len(between))+selected.Render(" "), quiet.Render(says), wide)
+}
+
 func (s *chooser) view(c *Client) string {
 	wide := c.inside()
 	lines := painted(strong, wrapped(plain(s.title), wide))
@@ -81,7 +87,7 @@ func (s *chooser) view(c *Client) string {
 	}
 	lines = append(lines, "")
 	if s.finds || s.takes != nil {
-		lines = append(lines, marked.Render(mark)+plain(s.query)+selected.Render(" "), "")
+		lines = append(lines, typing(s.query, "", wide), "")
 	}
 	rows := s.fitting()
 	shows := max(fewestRows, c.size.Height-aroundRows-len(lines))

@@ -42,6 +42,9 @@ type Service interface {
 	Messages(ctx context.Context, req agentsapi.ListMessages) ([]agentsapi.Message, error)
 	Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error)
 	Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error)
+	LookBack(ctx context.Context, req agentsapi.LookBack) (agentsapi.Past, error)
+	Rewind(ctx context.Context, req agentsapi.Rewind) (agentsapi.Rewound, error)
+	UndoRewind(ctx context.Context, req agentsapi.UndoRewind) (agentsapi.Rewound, error)
 	Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error)
 	ClearQueue(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.Waiting, error)
 	Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error)
@@ -53,6 +56,8 @@ type Service interface {
 // Config is what the client works with.
 type Config struct {
 	Service Service
+	// Editor edits what is written, nil when the user has none.
+	Editor Editor
 	// Dir is the folder of the project, Home what ~ stands for, and Environ what
 	// the commands of a project get.
 	Dir, Home string
@@ -105,6 +110,8 @@ type Client struct {
 	ask   *card
 	// chooser is the list that is open over the field, nil for none.
 	chooser *chooser
+	// finder is what looks for something in what was said, nil for none.
+	finder *finder
 
 	// notice is the latest that happened, and problem what went wrong last.
 	notice  string
@@ -290,7 +297,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) tea.Cmd {
 
 // open shows a session.
 func (c *Client) open(id agentsapi.SessionID) tea.Cmd {
-	c.chooser = nil
+	c.chooser, c.finder = nil, nil
 	if id == c.session {
 		return nil
 	}
@@ -384,6 +391,9 @@ func (c *Client) show(now desk.Seen) tea.Cmd {
 	}
 	c.seen = &now
 	c.talk.lay()
+	if c.finder != nil {
+		c.finder.look(&c.talk)
+	}
 	return tea.Batch(c.asks(), c.tick())
 }
 
@@ -476,6 +486,9 @@ func (c *Client) pressed(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if c.chooser != nil {
 		return c.chooser.pressed(c, k)
+	}
+	if c.finder != nil {
+		return c.finder.pressed(c, k)
 	}
 	for _, a := range c.actions() {
 		if a.key != "" && a.key == key {

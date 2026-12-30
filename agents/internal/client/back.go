@@ -2,10 +2,7 @@ package client
 
 import (
 	"context"
-	"errors"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/desk"
@@ -14,43 +11,23 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 const (
-	// beginningLen is how much of a prompt names it.
-	beginningLen = 60
 	// listedH is the tallest that the files and the commands of the card show,
 	// in pixels at scale 1.
 	listedH = 140
 )
 
-// promptsOf are what the user said in a session, the first first.
-func promptsOf(v *agentsapi.View) []agentsapi.Message {
-	return slices.DeleteFunc(slices.Clone(v.Messages), func(m agentsapi.Message) bool { return m.Kind != agentsapi.KindPrompt })
-}
-
-// beginning is how a prompt goes by in one line.
-func beginning(m agentsapi.Message) string {
-	text := []rune(strings.Join(strings.Fields(m.Text()), " "))
-	switch {
-	case len(text) == 0:
-		return locale.T().Get("agents-only-files")
-	case len(text) > beginningLen:
-		return string(text[:beginningLen-1]) + "…"
-	}
-	return string(text)
-}
-
 // chooseBack lists what the user said, to go back to before it.
 func (c *Client) chooseBack() {
 	t, now := locale.T(), c.page.talk.shown
 	var items []widget.CommandItem
-	for _, m := range slices.Backward(promptsOf(now)) {
+	for _, m := range slices.Backward(desk.Prompts(now)) {
 		items = append(items, widget.CommandItem{
-			Label: beginning(m), Detail: shelllocale.Desktop().Recent(m.Created.In(c.cfg.Zone), c.cfg.now()),
+			Label: desk.Beginning(m), Detail: shelllocale.Desktop().Recent(m.Created.In(c.cfg.Zone), c.cfg.now()),
 			OnSelect: func() {
 				c.closeCard()
 				c.lookBack(m)
@@ -85,19 +62,9 @@ func (c *Client) lookBack(to agentsapi.Message) {
 	})
 }
 
-// restoring are what can be put back, with what each is called.
-var restoring = []struct {
-	what    agentsapi.Restores
-	message string
-}{
-	{agentsapi.RestoreBoth, "agents-back-both"},
-	{agentsapi.RestoreConversation, "agents-back-conversation"},
-	{agentsapi.RestoreFiles, "agents-back-files"},
-}
-
 func (c *Client) backCard(now *agentsapi.View, to agentsapi.Message, past agentsapi.Past) (card *widget.Box, first widget.Widget) {
 	t := locale.T()
-	text := i18n.Str("text", beginning(to))
+	text := i18n.Str("text", desk.Beginning(to))
 	card = c.card(t.Get("agents-back-ask", text))
 	dropped, files := c.paragraph(styling.Body, t.Get("agents-back-drops")), c.changedFiles(past)
 	chosen := agentsapi.RestoreConversation
@@ -109,17 +76,17 @@ func (c *Client) backCard(now *agentsapi.View, to agentsapi.Message, past agents
 		chosen = agentsapi.RestoreBoth
 		choices := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
 		var group *widget.CheckButton
-		for _, r := range restoring {
-			check := c.check(t.Get(r.message), "")
+		for _, r := range desk.Restoring {
+			check := c.check(t.Get(r.Message), "")
 			if group == nil {
 				group = check
 			} else {
 				check.SetGroup(group)
 			}
-			check.SetChecked(r.what == chosen)
+			check.SetChecked(r.What == chosen)
 			check.OnChanged = func(on bool) {
 				if on {
-					chosen = r.what
+					chosen = r.What
 					lay()
 				}
 			}
@@ -140,38 +107,18 @@ func (c *Client) backCard(now *agentsapi.View, to agentsapi.Message, past agents
 	return card, back
 }
 
-var fileMessages = map[agentsapi.FileChangeKind]string{
-	agentsapi.FileCreated: "agents-back-created",
-	agentsapi.FileChanged: "agents-back-changed",
-	agentsapi.FileDeleted: "agents-back-deleted",
-}
-
-// changedFiles lists the files that are put back, those first that somebody
-// else than the session wrote last.
+// changedFiles lists the files that are put back.
 func (c *Client) changedFiles(past agentsapi.Past) *widget.Box {
-	t := locale.T()
+	what := desk.ReturningFiles(past, len(past.Changes))
 	box := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
-	switch {
-	case !past.Kept:
-		return box.Append(c.paragraph(styling.Body, t.Get("agents-back-not-kept")), false)
-	case past.Count == 0:
-		return box.Append(c.paragraph(styling.Body, t.Get("agents-back-same")), false)
+	box.Append(c.paragraph(styling.Body, what.Says), false)
+	if what.Minds != "" {
+		box.Append(c.paragraph(styling.Body, what.Minds, "agents-minded"), false)
 	}
-	box.Append(c.paragraph(styling.Body, t.Get("agents-back-count", i18n.Int("count", int64(past.Count)))), false)
-	if past.Others > 0 {
-		box.Append(c.paragraph(styling.Body, t.Get("agents-back-others", i18n.Int("count", int64(past.Others))), "agents-minded"), false)
+	if len(what.Files) > 0 {
+		box.Append(c.listed(what.Files), false)
 	}
-	lines := make([]string, len(past.Changes), len(past.Changes)+1)
-	for i, f := range past.Changes {
-		lines[i] = t.Get(fileMessages[f.Change], i18n.Str("path", f.Path))
-		if f.By == agentsapi.WriterOther {
-			lines[i] = t.Get("agents-back-by-other", i18n.Str("change", lines[i]))
-		}
-	}
-	if more := past.Count - len(past.Changes); more > 0 {
-		lines = append(lines, t.Get("agents-back-more", i18n.Int("count", int64(more))))
-	}
-	return box.Append(c.listed(lines), false)
+	return box
 }
 
 // listed is lines, one paragraph each, that scroll when there are many.
@@ -190,41 +137,10 @@ func (c *Client) stays(now *agentsapi.View, to agentsapi.Message) widget.Widget 
 	t := locale.T()
 	box := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
 	box.Append(c.paragraph(styling.Body, t.Get("agents-back-stays")), false)
-	if lines := irrevocable(now, to.ID, c.projects.WorksIn(now.Session), c.cfg.Home); len(lines) > 0 {
+	if lines := desk.Irrevocable(now, to.ID, c.projects.WorksIn(now.Session), c.cfg.Home); len(lines) > 0 {
 		box.Append(c.listed(lines), false)
 	}
 	return box
-}
-
-// irrevocable are the commands that ran in a session from a prompt on, and the
-// files outside of root that it changed.
-func irrevocable(now *agentsapi.View, from agentsapi.MessageID, root, home string) []string {
-	var out []string
-	add := func(line string) {
-		if line != "" && !slices.Contains(out, line) {
-			out = append(out, line)
-		}
-	}
-	for _, m := range now.Messages {
-		if m.ID < from {
-			continue
-		}
-		for _, p := range m.Parts {
-			r, ok := p.(agentsapi.Result)
-			if !ok {
-				continue
-			}
-			d := r.Detail
-			switch _, inside := desk.Within(root, d.Path); {
-			case d.Exit != nil || d.Job != "":
-				first, _, _ := strings.Cut(d.Action, "\n")
-				add(first)
-			case filepath.IsAbs(d.Path) && !inside && (d.Added > 0 || d.Removed > 0):
-				add(xdg.CollapseHome(d.Path, home))
-			}
-		}
-	}
-	return out
 }
 
 // goBack puts a session back, to be undone. What was said there stands in the
@@ -264,11 +180,7 @@ func (c *Client) goBack(req agentsapi.Rewind, text string) {
 	var try func()
 	try = func() {
 		c.make(r.again, func() { c.history.Add(text, r) }, func(err error) {
-			message := "agents-back-failed"
-			if errors.Is(err, &agentsapi.Error{Code: agentsapi.CodeBusy}) {
-				message = "agents-back-busy"
-			}
-			c.failed(message, err, try)
+			c.failed(desk.WhyNotBack(err), err, try)
 		})
 	}
 	try()
@@ -290,7 +202,7 @@ func (c *Client) undoBack() {
 // tellLeft tells of files that were not put back, as somebody wrote them in the
 // meantime.
 func (c *Client) tellLeft(r agentsapi.Rewound) {
-	if len(r.Left) > 0 {
-		c.cfg.Host.Offer(locale.T().Get("agents-back-left", i18n.Int("count", int64(len(r.Left))), i18n.Str("files", strings.Join(r.Left, ", "))), "", nil)
+	if says := desk.LeftAlone(r); says != "" {
+		c.cfg.Host.Offer(says, "", nil)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -185,7 +186,7 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 			}
 			card("trust", 640, func() { hs.c.review(w.trust.of, w.trust.root) })
 			card("choose", 240, hs.c.chooseBack)
-			card("back", 620, func() { hs.c.lookBack(promptsOf(hs.c.page.talk.shown)[1]) })
+			card("back", 620, func() { hs.c.lookBack(desk.Prompts(hs.c.page.talk.shown)[1]) })
 			card("spent", 420, func() { w.spent.button.ClickAt(widget.Point{}) })
 			hs.service.Change("s1", func(one *agentsapi.Session) {
 				one.Worktree = &agentsapi.Worktree{Path: home("lys/.worktrees/copy-1"), Root: home("lys/.worktrees/copy-1"), Branch: "agent/copy-1"}

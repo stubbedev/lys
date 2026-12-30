@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -43,7 +44,7 @@ func (hs *harness) back() string {
 	if got := hs.reads(list.Content); strings.Index(got, "Fix it") > strings.Index(got, "Find it") || !strings.Contains(got, "Find it") {
 		hs.t.Errorf("one can go back to %q", got)
 	}
-	hs.Do(func() { hs.c.lookBack(promptsOf(hs.c.page.talk.shown)[1]) })
+	hs.Do(func() { hs.c.lookBack(desk.Prompts(hs.c.page.talk.shown)[1]) })
 	hs.until("the card", func() bool { return len(hs.Popovers) == 1 && hs.Popovers[0] != list })
 	return hs.reads(hs.Asked().Content)
 }

@@ -21,11 +21,21 @@ other action by its name.
 | **Ctrl+S**, **Ctrl+O** | Finds another session, another project |
 | **Ctrl+L** | Chooses the model |
 | **F2** | Renames the session |
+| **Ctrl+G** | Opens what you write in your editor, `$VISUAL` or `$EDITOR` |
+| **Ctrl+F** | Finds text in the conversation |
+| **Ctrl+R** | Goes back to before something you said |
 | **Ctrl+Z** | Undoes the last change |
 | **Ctrl+C** | Clears what you wrote, or closes the client |
 
 In the conversation **Up** and **Down** go from one thing to the next, **Enter** opens the
 steps of a tool, its output or a difference, and **Ctrl+Y** copies it.
+
+**Ctrl+F** begins with the latest place that has the text. **Up** or **Enter** goes to
+earlier ones, **Down** to later ones, and steps and output open where they hide it.
+**Esc** leaves you at the one that shows.
+
+Going back first tells what happens to the files and what cannot be undone. Choose the
+conversation, the files or both. Your message is in the field again.
 
 Paste the path of a picture to send the picture along. `@` and `/` work as they do in the
 window.
@@ -43,7 +53,7 @@ another window. The terminal has to say where the keyboard is, as most do; in tm
 ## Colors
 
 The client takes the colors of your terminal, light or dark. With `NO_COLOR` set it uses
-none, and nothing is told by color alone.
+none, and nothing is told by color alone. Code is colored within its sixteen colors.
 
-These need the window: going back to an earlier message, trusting a project, taking back
-what you allowed, and restoring a deleted session.
+These need the window: trusting a project, taking back what you allowed, and restoring a
+deleted session.

@@ -180,7 +180,7 @@ func (c *Client) View() tea.View {
 // cursor is where in its frame is written, nil where nothing is.
 func (c *Client) cursor() *tea.Cursor {
 	switch {
-	case c.chooser != nil:
+	case c.chooser != nil || c.finder != nil:
 		return nil
 	case c.focus == onField:
 		return c.field.area.Cursor()
@@ -217,6 +217,8 @@ func (c *Client) foot() (lines []string, at int) {
 	switch {
 	case c.chooser != nil:
 		block(c.chooser.view(c))
+	case c.finder != nil:
+		block(c.finder.view(c))
 	default:
 		if c.ask != nil {
 			text, entry := c.ask.view(c)
@@ -271,6 +273,8 @@ func (c *Client) hints() string {
 	switch {
 	case c.chooser != nil:
 		pairs, more = []hint{{"Enter", "agents-choose"}, {"Esc", "agents-cancel"}}, hint{}
+	case c.finder != nil:
+		pairs = c.finder.hints(c)
 	case c.focus == onAsk:
 		pairs = append(c.ask.hints(), hint{"Tab", "agents-keys-write"})
 	case c.focus == onList && c.fresh():

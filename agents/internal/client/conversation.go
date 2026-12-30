@@ -186,7 +186,7 @@ func (v *conversation) backItems(id agentsapi.MessageID) []widget.MenuItem {
 	if !rested(v.c, nil) {
 		return nil
 	}
-	prompts := promptsOf(v.shown)
+	prompts := desk.Prompts(v.shown)
 	i := slices.IndexFunc(prompts, func(m agentsapi.Message) bool { return m.ID > id })
 	if i < 0 {
 		i = len(prompts)

@@ -70,8 +70,10 @@ func (p page) block(n ast.Node, wide int) []string {
 		return painted(strong, wrapped(p.inline(n), wide))
 	case *ast.ThematicBreak:
 		return []string{quiet.Render(strings.Repeat("─", max(1, wide)))}
-	case *ast.CodeBlock, *ast.FencedCodeBlock, *ast.HTMLBlock:
-		return before(tab, wrapped(strings.TrimRight(p.raw(n), "\n"), wide-len(tab)))
+	case *ast.FencedCodeBlock:
+		return p.verbatim(n, string(n.Language(p.src)), wide)
+	case *ast.CodeBlock, *ast.HTMLBlock:
+		return p.verbatim(n, "", wide)
 	case *ast.Blockquote:
 		return before(quiet.Render(bar), p.blocks(n, wide-lipgloss.Width(bar), true))
 	case *ast.List:
@@ -80,6 +82,11 @@ func (p page) block(n ast.Node, wide int) []string {
 		return p.table(n, wide)
 	}
 	return p.blocks(n, wide, true)
+}
+
+// verbatim are the lines of code in a language, "" for one that is not told.
+func (p page) verbatim(n ast.Node, language string, wide int) []string {
+	return before(tab, wrapped(colored(strings.TrimRight(p.raw(n), "\n"), language), wide-len(tab)))
 }
 
 func (p page) raw(n ast.Node) string {

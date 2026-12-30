@@ -19,6 +19,9 @@ import (
 // actionsKey opens the list of what can be done.
 const actionsKey = "ctrl+p"
 
+// findKey opens and closes what looks for something in what was said.
+const findKey = "ctrl+f"
+
 // mostNamed is how many files or commits are named before something is done
 // about them.
 const mostNamed = 8
@@ -38,14 +41,21 @@ func (c *Client) actions() []action {
 	s := c.seen.Session
 	out := []action{{"agents-new", "ctrl+n", func() tea.Cmd { return c.begin(s.Workspace) }}, {"agents-sessions", "ctrl+s", c.chooseSession}, {"agents-open-project", "ctrl+o", c.chooseProject}}
 	if c.undo != nil {
-		out = append(out, action{"agents-undo", "ctrl+z", c.undoLatest})
+		out = append(out, action{"agents-undo", undoKey, c.undoLatest})
+	} else if desk.WentBack(&c.seen.View) {
+		out = append(out, action{"agents-back-undone", undoKey, c.undoBack})
 	}
 	out = append(out, action{"agents-model", "ctrl+l", c.chooseModel}, action{"agents-effort", "", c.chooseEffort}, action{"agents-approvals", "", c.chooseApprovals})
+	out = append(out, action{"agents-editor", "ctrl+g", c.edit})
 	if c.fresh() {
 		if c.start.branches.Copies {
 			out = append(out, action{"agents-place", "", c.choosePlace})
 		}
 		return out
+	}
+	out = append(out, action{"agents-find", findKey, c.find})
+	if desk.Rested(&c.seen.View) {
+		out = append(out, action{"agents-go-back", "ctrl+r", c.chooseBack})
 	}
 	if s.Worktree != nil {
 		out = append(out, action{"agents-copy-bring", "", c.bringOver}, action{"agents-copy-drop", "", c.dropCopy})
@@ -55,6 +65,9 @@ func (c *Client) actions() []action {
 	}
 	return append(out, action{"agents-rename", "f2", c.rename}, action{"agents-delete", "", c.deleteSession})
 }
+
+// undoKey undoes the latest change that can be.
+const undoKey = "ctrl+z"
 
 // keyName is how a key is written in the hints.
 func keyName(key string) string {
