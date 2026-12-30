@@ -88,6 +88,32 @@ func (w *window) nodes() ([]node, error) {
 	return out, walk(w.root, 0)
 }
 
+// focus gives the window the keyboard.
+func (w *window) focus() {
+	w.d.t.Helper()
+	w.d.lysctl("window", "focus", fmt.Sprint(w.ID))
+}
+
+// active waits until a screen reader is in the window and in none of others.
+func (w *window) active(others ...*window) {
+	w.d.t.Helper()
+	w.isActive(true)
+	for _, other := range others {
+		other.isActive(false)
+	}
+}
+
+func (w *window) isActive(want bool) {
+	w.d.t.Helper()
+	w.reads(func(nodes []node) (bool, error) {
+		if len(nodes) < 2 {
+			return false, nil
+		}
+		active, err := nodes[1].Active()
+		return active == want, err
+	}, fmt.Sprintf("the window of %s to say that it is active: %t", w.app.component, want), w.tree)
+}
+
 // tree is the window's tree in words.
 func (w *window) tree() string {
 	nodes, err := w.nodes()

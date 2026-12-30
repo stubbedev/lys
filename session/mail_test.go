@@ -97,7 +97,13 @@ func readLetter(w *window) []made {
 // where an event about it begins.
 func letterIsDraggedOntoADay(d *desktop, letterAt link.Address) {
 	mail := d.begin("mail")
+	mail.active()
 	calendar := d.begin("calendar")
+	calendar.active(mail)
+	mail.focus()
+	mail.active(calendar)
+	calendar.focus()
+	calendar.active(mail)
 	calendar.tap(evdev.Key4)
 	calendar.find("frame", time.Now().Month().String())
 	from := mail.at(anything, letterSender)
