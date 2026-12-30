@@ -50,6 +50,7 @@ calendar-undo = Ongedaan maken
 calendar-redo = Opnieuw
 calendar-declined-toggle = Afgewezen afspraken tonen of verbergen
 calendar-accounts = Accounts…
+calendar-settings = Instellingen…
 calendar-settings-failed = Instellingen kon niet worden geopend
 calendar-shortcuts = Sneltoetsen
 calendar-keys-views = Weergaven

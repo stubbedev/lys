@@ -50,6 +50,7 @@ calendar-undo = Undo
 calendar-redo = Redo
 calendar-declined-toggle = Show or Hide Declined Events
 calendar-accounts = Accounts…
+calendar-settings = Settings…
 calendar-settings-failed = Settings could not be opened
 calendar-shortcuts = Keyboard Shortcuts
 calendar-keys-views = Views

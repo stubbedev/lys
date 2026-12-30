@@ -55,5 +55,7 @@ under the one above.
 - **Open one from elsewhere:** `lys:event/` or `lys:todo/` and its UID is a link that any
   program opens, as a note does that has a todo here.
 - **Print:** **Ctrl+P** prints the day, week or month on show.
-- **Accounts:** **Accounts…** in the menu at the end of the bar, or **Ctrl+,**, opens
-  them in Settings.
+- **Settings:** **Settings…** in the menu at the end of the bar, or **Ctrl+,**, opens
+  the [Calendar page of Settings](/settings/guide/pages): where new events and todos
+  go, the colors of the calendars, the first day of the week and the sound of
+  reminders. **Accounts…** opens the accounts.

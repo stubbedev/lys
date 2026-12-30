@@ -260,10 +260,11 @@ func TestPrintingThatFailsSaysSoAndACancelledOneDoesNot(t *testing.T) {
 	}
 }
 
-func TestCtrlCommaOpensTheAccounts(t *testing.T) {
+func TestSettingsAndAccountsOpenTheirPages(t *testing.T) {
 	hs := newHarness(t, aWeek(t)).start()
 	hs.key(nil, ',', app.ModCtrl)
-	if want := []settingspage.Setting{{Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
+	hs.do(func() { accountsAction.Run(hs.c, nil) })
+	if want := []settingspage.Setting{{Path: settingspage.CalendarsPath}, {Path: settingspage.AccountsPath}}; !reflect.DeepEqual(hs.settings, want) {
 		t.Errorf("it opened %+v, want %+v", hs.settings, want)
 	}
 }

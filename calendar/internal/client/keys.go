@@ -19,6 +19,11 @@ func on(do func(c *Client)) func(c *Client, focused widget.Widget) {
 
 func turning(by int) func(c *Client, _ widget.Widget) { return on(func(c *Client) { c.turn(by) }) }
 
+// settingsAt opens Settings at a setting.
+func settingsAt(path string) func(c *Client, _ widget.Widget) {
+	return on(func(c *Client) { c.cfg.Host.OpenSetting(settingspage.Setting{Path: path}) })
+}
+
 // walks reports whether the keyboard is in a view that walks its days by the
 // arrows itself.
 func walks(focused widget.Widget) bool {
@@ -53,7 +58,8 @@ var (
 	undoAction     = action{Name: "calendar-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() })}
 	redoAction     = action{Name: "calendar-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() })}
 	declinedAction = action{Name: "calendar-declined-toggle", Keys: []keymap.Chord{keymap.Ctrl('h')}, Do: on((*Client).toggleDeclined)}
-	accountsAction = action{Name: "calendar-accounts", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: on((*Client).openAccounts)}
+	settingsAction = action{Name: "calendar-settings", Keys: []keymap.Chord{keymap.Ctrl(',')}, Do: settingsAt(settingspage.CalendarsPath)}
+	accountsAction = action{Name: "calendar-accounts", Do: settingsAt(settingspage.AccountsPath)}
 	helpAction     = action{Name: "calendar-shortcuts", Keys: []keymap.Chord{keymap.Plain('?')}, Do: on((*Client).shortcuts)}
 )
 
@@ -85,11 +91,11 @@ var keySections = keymap.Map[*Client]{
 		{Name: "calendar-todo-unnest", Keys: []keymap.Chord{keymap.Shift(xkb.KeyTab)}},
 	}},
 	{Name: "calendar-keys-files", Actions: []action{printAction, importAction, exportAction}},
-	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, accountsAction, helpAction}},
+	{Name: "calendar-keys-window", Actions: []action{sidebarAction, sidebarClose, paneAction, declinedAction, syncAction, settingsAction, accountsAction, helpAction}},
 }
 
 // moreGroups are the actions of the toolbar's menu.
-var moreGroups = [][]action{{todoAction}, {printAction, importAction, exportAction}, {declinedAction, syncAction}, {accountsAction, helpAction}}
+var moreGroups = [][]action{{todoAction}, {printAction, importAction, exportAction}, {declinedAction, syncAction}, {accountsAction, settingsAction, helpAction}}
 
 // OnKey is the window's key hook.
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
@@ -99,10 +105,6 @@ func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 			c.keymap.Press(c, focused, sym, mods)
 		}
 	})
-}
-
-func (c *Client) openAccounts() {
-	c.cfg.Host.OpenSetting(settingspage.Setting{Path: settingspage.AccountsPath})
 }
 
 func (c *Client) shortcuts() {

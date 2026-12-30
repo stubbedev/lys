@@ -50,6 +50,7 @@ calendar-undo = Annuler
 calendar-redo = Rétablir
 calendar-declined-toggle = Afficher ou masquer les événements refusés
 calendar-accounts = Comptes…
+calendar-settings = Paramètres…
 calendar-settings-failed = Les Paramètres n’ont pas pu être ouverts
 calendar-shortcuts = Raccourcis clavier
 calendar-keys-views = Affichages

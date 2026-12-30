@@ -50,6 +50,7 @@ calendar-undo = Rückgängig
 calendar-redo = Wiederholen
 calendar-declined-toggle = Abgelehnte Termine ein- oder ausblenden
 calendar-accounts = Konten…
+calendar-settings = Einstellungen…
 calendar-settings-failed = Die Einstellungen konnten nicht geöffnet werden
 calendar-shortcuts = Tastenkürzel
 calendar-keys-views = Ansichten

@@ -50,6 +50,7 @@ calendar-undo = Deshacer
 calendar-redo = Rehacer
 calendar-declined-toggle = Mostrar u ocultar los eventos rechazados
 calendar-accounts = Cuentas…
+calendar-settings = Ajustes…
 calendar-settings-failed = No se pudieron abrir los Ajustes
 calendar-shortcuts = Atajos de teclado
 calendar-keys-views = Vistas
