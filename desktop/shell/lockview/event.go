@@ -35,7 +35,7 @@ func (e Event) Text(shown config.LockEvent, clock config.StrftimeFormat, now tim
 	if shown == config.LockEventNothing || !e.Start.After(now) || !e.Start.Before(midnight) {
 		return ""
 	}
-	at := strftime.HourAndMinute(clock.Layout().TwelveHour()).Format(e.Start)
+	at := strftime.HourAndMinute(clock.Layout().TwelveHour()).FormatIn(e.Start, shelllocale.ClockNames())
 	if shown == config.LockEventTime || e.Title == "" {
 		return shelllocale.T("lock-next-event", i18n.Str("time", at))
 	}

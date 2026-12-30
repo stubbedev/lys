@@ -24,7 +24,6 @@ import (
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -106,7 +105,7 @@ func Run(mode Mode, open []string) error {
 	if err != nil {
 		return fmt.Errorf("calendar: %w", err)
 	}
-	clock := barview.ClockNames(shelllocale.Desktop())
+	clock := shelllocale.ClockNames()
 	widget.SetMessageCatalog(Words{Clock: clock})
 	font := app.FontFallback(started.Face)
 	t := locale.T()

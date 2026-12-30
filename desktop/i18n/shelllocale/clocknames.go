@@ -1,6 +1,8 @@
-package barview
+package shelllocale
 
 import (
+	"sync/atomic"
+
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/strftime"
 )
@@ -20,9 +22,21 @@ var (
 	}
 )
 
-// ClockNames is the weekday, month and period names a strftime format
-// renders in the bar's clocks, in the loader's language.
-func ClockNames(l *i18n.Loader) strftime.Names {
+// clockNames are the names of the language they were last asked in.
+var clockNames atomic.Pointer[languageNames]
+
+type languageNames struct {
+	of    *i18n.Loader
+	names strftime.Names
+}
+
+// ClockNames is the weekday, month and period names that every clock of lys
+// writes a strftime format with, in the desktop's language.
+func ClockNames() strftime.Names {
+	l := Desktop()
+	if kept := clockNames.Load(); kept != nil && kept.of == l {
+		return kept.names
+	}
 	n := strftime.Names{AM: l.Get("cal-period-am"), PM: l.Get("cal-period-pm")}
 	for d := range n.Weekdays {
 		n.Weekdays[d], n.ShortWeekdays[d] = l.Get(dayIDs[d]), l.Get(shortDayIDs[d])
@@ -30,5 +44,6 @@ func ClockNames(l *i18n.Loader) strftime.Names {
 	for m := range n.Months {
 		n.Months[m], n.ShortMonths[m] = l.Get(monthIDs[m]), l.Get(shortMonthIDs[m])
 	}
+	clockNames.Store(&languageNames{of: l, names: n})
 	return n
 }

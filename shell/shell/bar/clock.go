@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
@@ -66,7 +67,7 @@ func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[clock
 		source: wallSource(told, wall, resolution),
 		sample: func() (clockShown, bool) {
 			now := wall.Now()
-			shown := clockShown{text: clockLabel(cfg, store, now, shellClockNames())}
+			shown := clockShown{text: clockLabel(cfg, store, now, shelllocale.ClockNames())}
 			if store != nil && lead > 0 {
 				shown.near, _ = store.Near(now, lead)
 			}

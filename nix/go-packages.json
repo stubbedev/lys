@@ -2080,7 +2080,6 @@
       "desktop/settingspage",
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
-      "desktop/shell/barview",
       "desktop/shell/keymap",
       "desktop/shell/offloop",
       "desktop/shell/remember",
@@ -3085,7 +3084,6 @@
       "desktop/shell/apphost",
       "desktop/shell/apptheme",
       "desktop/shell/asking",
-      "desktop/shell/barview",
       "desktop/shell/keymap",
       "desktop/shell/listrows",
       "desktop/shell/offloop",
@@ -6305,11 +6303,13 @@
   },
   "desktop/i18n/shelllocale": {
     "imports": [
-      "desktop/i18n"
+      "desktop/i18n",
+      "desktop/strftime"
     ],
     "external": [
       "embed",
-      "io/fs"
+      "io/fs",
+      "sync/atomic"
     ],
     "embeds": [
       "desktop/i18n/shelllocale/locales"
@@ -8561,6 +8561,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/i18n/i18ntest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
@@ -26423,7 +26424,6 @@
       "desktop/service/clipboard",
       "desktop/service/clipboard/historybudget",
       "desktop/shell/apptheme",
-      "desktop/shell/barview",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/capture",

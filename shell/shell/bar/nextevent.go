@@ -47,7 +47,7 @@ func (n *nextEvent) show(e agenda.Event) {
 		icon, does = commands[0].Icon, commands[0].Label
 		do = func() { n.opener.run(commands[0]) }
 	}
-	clock, names := shellClock(n.ctx.Config), shellClockNames()
+	clock, names := shellClock(n.ctx.Config), shelllocale.ClockNames()
 	b := barview.NewButton(n.ctx.Config, n.ctx.Font, barview.Icon(config.IconConfig{Show: true, Name: icon}), clockText(e.Start, clock, names)+" "+e.Summary)
 	look := barview.ModuleButton(config.ModuleClock, n.ctx.Config)
 	look.IconShow, look.Label, look.LabelMaxLength = true, config.LabelAlways, longEvent

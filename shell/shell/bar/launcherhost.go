@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/emoji"
 	"github.com/stubbedev/lys/desktop/fileops"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
@@ -413,7 +414,7 @@ func (e panelExtras) close() {
 // worldClockZones are the zones the world clock's format names, those
 // that load; a format that does not render is logged.
 func worldClockZones(format string, now time.Time) []*time.Location {
-	clock := barview.NewWorldClock(format, shellClockNames(), time.LoadLocation)
+	clock := barview.NewWorldClock(format, shelllocale.ClockNames(), time.LoadLocation)
 	if _, err := clock.Render(now); err != nil {
 		log.Printf("launcher: the world clock's zones: %v", err)
 	}

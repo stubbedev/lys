@@ -245,9 +245,9 @@ func sampleLabel(cfg *config.Config, m config.BarModule, hasIcon bool) (label, f
 		if cfg.Clock.Format.Layout() == nil {
 			return "", ""
 		}
-		return ClockLabel(cfg.Clock, SampleTime, ClockNames(shelllocale.Desktop()), func() string { return "" }), ""
+		return ClockLabel(cfg.Clock, SampleTime, shelllocale.ClockNames(), func() string { return "" }), ""
 	case config.ModuleWorldClock:
-		text, err := NewWorldClock(cfg.WorldClock.Format, ClockNames(shelllocale.Desktop()), time.LoadLocation).Render(SampleTime)
+		text, err := NewWorldClock(cfg.WorldClock.Format, shelllocale.ClockNames(), time.LoadLocation).Render(SampleTime)
 		if err != nil {
 			return "", WorldClockFailure(err)
 		}

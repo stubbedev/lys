@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -166,7 +165,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 		s.options(&conf.Calendar)
 	}
 	theme := apptheme.New(conf)
-	clock := barview.ClockNames(shelllocale.Desktop())
+	clock := shelllocale.ClockNames()
 	hs.run(func() {
 		widget.SetMessageCatalog(Words{Clock: clock})
 		hs.c = New(Config{

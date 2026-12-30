@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apphost"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -138,7 +137,7 @@ func Run(start Start) error {
 			Events: calendarapi.NewClient(conn), EventWindow: calendarapi.NewApp(conn),
 			Notes: notesapi.NewClient(conn), NoteWindow: notesapi.NewApp(conn),
 		},
-		Files: Disk{Shared: shared}, Clock: barview.ClockNames(shelllocale.Desktop()),
+		Files: Disk{Shared: shared}, Clock: shelllocale.ClockNames(),
 		Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: remember.In[Remembered](state),
 	}}
 	defer w.close()

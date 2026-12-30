@@ -94,7 +94,7 @@ func dayTime(t calendarapi.Task, now time.Time, clock clockTimes) todoTime {
 	case agenda.Late(t, now):
 		return todoTime{shelllocale.T("dropdown-calendar-late"), css.Error}
 	case at.Kind != calendarapi.Day:
-		return todoTime{clockText(at.In(now.Location()), clock, shellClockNames()), css.DimLabel}
+		return todoTime{clockText(at.In(now.Location()), clock, shelllocale.ClockNames()), css.DimLabel}
 	}
 	return todoTime{}
 }

@@ -471,7 +471,7 @@ func (v *batteryView) chargePolicy() (charge.State, bool) {
 // timeOfDay renders t in the shell's clock format and zone.
 func (v *batteryView) timeOfDay(t time.Time) string {
 	t = t.In(v.ctx.Clock.Now().Location())
-	return clockText(t, shellClock(v.ctx.Config), shellClockNames())
+	return clockText(t, shellClock(v.ctx.Config), shelllocale.ClockNames())
 }
 
 // requestFull asks lys-power for a full charge off the loop, the button

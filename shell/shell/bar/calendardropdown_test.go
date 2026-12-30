@@ -76,7 +76,7 @@ func TestCalendarViewNavigatesAndSelects(t *testing.T) {
 	if v.cal.Shown() != today.FirstOfMonth() || v.cal.Selection() != today {
 		t.Errorf("Today left %v picking %v, want today's month and today", v.cal.Shown(), v.cal.Selection())
 	}
-	if got := v.dayName.Text(); got != shellClockNames().Weekdays[time.Now().Weekday()] {
+	if got := v.dayName.Text(); got != shelllocale.ClockNames().Weekdays[time.Now().Weekday()] {
 		t.Errorf("day name = %q", got)
 	}
 }

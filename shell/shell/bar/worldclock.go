@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -32,7 +33,7 @@ func newWorldClock(ctx ModuleContext) (Module, error) {
 	cfg := ctx.Config.WorldClock
 	m := &worldClockModule{}
 	m.btn = newBarButton(ctx, barview.Icon(cfg.Icon()), "")
-	template := barview.NewWorldClock(cfg.Format, shellClockNames(), time.LoadLocation)
+	template := barview.NewWorldClock(cfg.Format, shelllocale.ClockNames(), time.LoadLocation)
 	var lastErr error
 	spec := samplerSpec[worldClockShown]{
 		key:   configKey(config.ModuleWorldClock, ctx.Config),

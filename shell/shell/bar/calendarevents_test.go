@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/ical"
@@ -220,14 +219,17 @@ func TestClockLabelShowsTheNextEvent(t *testing.T) {
 	}
 }
 
-// clockNamesIn is barview.ClockNames in one of the shell's languages.
+// clockNamesIn is shelllocale.ClockNames in one of the shell's languages.
 func clockNamesIn(t *testing.T, lang string) strftime.Names {
 	t.Helper()
 	l, err := i18n.Select(shelllocale.Assets(), []i18n.LangID{i18n.MustLangID(lang)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return barview.ClockNames(l)
+	own := shelllocale.Desktop
+	defer func() { shelllocale.Desktop = own }()
+	shelllocale.Desktop = func() *i18n.Loader { return l }
+	return shelllocale.ClockNames()
 }
 
 func TestTheClockLabelNamesDaysAndMonthsInTheShellLanguage(t *testing.T) {

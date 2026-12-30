@@ -418,7 +418,7 @@ func mailTime(at, now time.Time, clock clockTimes) string {
 	days := int(day(now).Sub(day(at)).Hours() / 24)
 	switch {
 	case days == 0:
-		return clockText(at, clock, shellClockNames())
+		return clockText(at, clock, shelllocale.ClockNames())
 	case days > 0 && days < mailWeek:
 		return shelllocale.Desktop().Weekday(at)
 	default:

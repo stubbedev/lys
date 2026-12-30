@@ -25,7 +25,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -397,7 +396,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 		hs.c = New(Config{
 			Font: s.faces(false, false), Scale: float64(conf.Styling.Scale),
 			Host: hs, Service: hs.contacts, Around: hs.around.around(), Files: hs.disk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			Clock: barview.ClockNames(shelllocale.Desktop()), Zone: time.UTC, Now: func() time.Time { return now },
+			Clock: shelllocale.ClockNames(), Zone: time.UTC, Now: func() time.Time { return now },
 			Log: log.New(hs.logged, "", 0), Memory: memory,
 		})
 	})

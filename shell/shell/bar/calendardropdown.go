@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
@@ -11,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -22,14 +20,11 @@ import (
 
 var calendarWeekdayIDs = [7]string{"cal-weekday-sun", "cal-weekday-mon", "cal-weekday-tue", "cal-weekday-wed", "cal-weekday-thu", "cal-weekday-fri", "cal-weekday-sat"}
 
-// shellClockNames is barview.ClockNames in the desktop locale, built once.
-var shellClockNames = sync.OnceValue(func() strftime.Names { return barview.ClockNames(shelllocale.Desktop()) })
-
 // calendarNames gives widget.Calendar the shell's localized month and
 // weekday names and its configured week start.
 type calendarNames struct{ weekStart time.Weekday }
 
-func (calendarNames) MonthName(m time.Month) string { return shellClockNames().Months[m-1] }
+func (calendarNames) MonthName(m time.Month) string { return shelllocale.ClockNames().Months[m-1] }
 
 func (calendarNames) WeekdayName(w time.Weekday) string { return shelllocale.T(calendarWeekdayIDs[w]) }
 
@@ -37,7 +32,7 @@ func (n calendarNames) FirstWeekday() time.Weekday { return n.weekStart }
 
 func (calendarNames) FormatDate(d widget.Date) string {
 	return shelllocale.T("cal-clock-date-rest",
-		i18n.Str("month", shellClockNames().Months[d.Month-1]),
+		i18n.Str("month", shelllocale.ClockNames().Months[d.Month-1]),
 		i18n.Str("day", strconv.Itoa(d.Day)),
 		i18n.Str("year", strconv.Itoa(d.Year)))
 }
@@ -204,7 +199,7 @@ func (v *calendarView) tick() {
 	now := v.ctx.Clock.Now()
 	clock := v.ctx.Config.Clock
 	times := clockTimesOf(clock.Format)
-	names := shellClockNames()
+	names := shelllocale.ClockNames()
 	v.hours.SetText(times.hour.FormatIn(now, names))
 	v.minutes.SetText(minuteLayout.FormatIn(now, names))
 	v.seconds.SetText(secondLayout.FormatIn(now, names))
@@ -214,9 +209,9 @@ func (v *calendarView) tick() {
 	v.ampm.SetVisible(times.showsPeriod)
 	// show-seconds stops the separator blink.
 	setClass(v.timeRow, "show-seconds", clock.DropdownShowSeconds)
-	v.dayName.SetText(shellClockNames().Weekdays[now.Weekday()])
+	v.dayName.SetText(shelllocale.ClockNames().Weekdays[now.Weekday()])
 	v.dateRest.SetText(shelllocale.T("cal-clock-date-rest",
-		i18n.Str("month", shellClockNames().Months[now.Month()-1]),
+		i18n.Str("month", shelllocale.ClockNames().Months[now.Month()-1]),
 		i18n.Str("day", strconv.Itoa(now.Day())),
 		i18n.Str("year", strconv.Itoa(now.Year()))))
 	if today := widget.DateOf(now); today != v.today {

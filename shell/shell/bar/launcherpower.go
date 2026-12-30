@@ -165,7 +165,7 @@ func powerDeps(ctx ModuleContext) search.PowerDeps {
 	if ctx.SleepReports != nil && ctx.Clock != nil {
 		cfg, now := ctx.Config, ctx.Clock.Now
 		d.SleepReports = launcherSleeps{src: ctx.SleepReports, when: func(t time.Time) string {
-			return clockText(t.In(now().Location()), shellClock(cfg), shellClockNames())
+			return clockText(t.In(now().Location()), shellClock(cfg), shelllocale.ClockNames())
 		}}
 	}
 	return d

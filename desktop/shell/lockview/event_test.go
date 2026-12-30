@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -44,6 +45,23 @@ func TestTheLockSaysOfAnEventWhatItWasAllowedTo(t *testing.T) {
 		if got := c.event.Text(c.shown, clockFormat(t, c.format), now); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+func TestTheLockWritesTheTimeInTheLanguageOfTheDesktop(t *testing.T) {
+	now := time.Date(2026, 11, 28, 15, 41, 0, 0, time.UTC)
+	c := config.LoginConfig{ClockFormat: clockFormat(t, "%a %H:%M"), DateFormat: clockFormat(t, "%A, %-d. %B")}
+	for lang, want := range map[string][2]string{
+		"en-US": {"Sat 15:41", "Saturday, 28. November"},
+		"de":    {"Sa 15:41", "Samstag, 28. November"},
+		"es":    {"sáb 15:41", "Sábado, 28. noviembre"},
+	} {
+		t.Run(lang, func(t *testing.T) {
+			i18ntest.Speak(t, lang, i18ntest.Messages{T: &shelllocale.Desktop, Assets: shelllocale.Assets()})
+			if clock, date := TimeTexts(c, now); clock != want[0] || date != want[1] {
+				t.Errorf("the lock says %q, %q; want %q", clock, date, want)
+			}
+		})
 	}
 }
 

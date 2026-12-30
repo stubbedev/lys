@@ -13,7 +13,7 @@ import (
 )
 
 func renderWorldClock(format string, now time.Time) (string, error) {
-	return NewWorldClock(format, ClockNames(shelllocale.Desktop()), time.LoadLocation).Render(now)
+	return NewWorldClock(format, shelllocale.ClockNames(), time.LoadLocation).Render(now)
 }
 
 func TestWorldClockRender(t *testing.T) {

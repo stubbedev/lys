@@ -340,7 +340,8 @@ func (p *Prompt) HideLayout() { p.Layout.SetVisible(false) }
 
 // TimeTexts are the clock and the date c shows at now.
 func TimeTexts(c config.LoginConfig, now time.Time) (clock, date string) {
-	return c.ClockFormat.Layout().Format(now), c.DateFormat.Layout().Format(now)
+	names := shelllocale.ClockNames()
+	return c.ClockFormat.Layout().FormatIn(now, names), c.DateFormat.Layout().FormatIn(now, names)
 }
 
 // SetTime shows clock and date.

@@ -132,7 +132,7 @@ func TestMailAccordionHeadsEachAccountAndPeeksAtItsNewestUnread(t *testing.T) {
 		t.Error("a message without text shows an empty snippet line")
 	}
 	clock := shellClock(ctx.Config)
-	if got, want := itemText(rows[0], "mail-message-time"), clockText(now, clock, shellClockNames()); got != want {
+	if got, want := itemText(rows[0], "mail-message-time"), clockText(now, clock, shelllocale.ClockNames()); got != want {
 		t.Errorf("today's message reads %q, want the time %q", got, want)
 	}
 	if got, want := itemText(rows[2], "mail-message-time"), mailTime(now.AddDate(0, 0, -3), now, clock); got != want {
@@ -158,7 +158,7 @@ func TestMailPeekIsBounded(t *testing.T) {
 func TestMailMessageTime(t *testing.T) {
 	zone := time.FixedZone("x", 2*3600)
 	now := time.Date(2026, 12, 13, 0, 30, 0, 0, zone)
-	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, clock24h), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), clock24h, shellClockNames()); got != want {
+	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, clock24h), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), clock24h, shelllocale.ClockNames()); got != want {
 		t.Errorf("a message 10 min ago, today in the clock's zone though yesterday in UTC, reads %q, want %q", got, want)
 	}
 	if got, want := mailTime(now.Add(-time.Hour), now, clock24h), shelllocale.Desktop().Weekday(now.Add(-time.Hour)); got != want {

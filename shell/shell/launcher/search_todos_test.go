@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -75,7 +74,7 @@ func TestThePanelFindsAndReadsTodos(t *testing.T) {
 		d.Now = now
 		d.Todos = &search.TodoDeps{
 			Store: kept, Known: func() agenda.Todos { return kept.Todos }, Reader: quickadd.For("en"),
-			Words: spokenTodos{wording.Words{Names: barview.ClockNames(shelllocale.Desktop()), Zone: time.UTC, Now: now}},
+			Words: spokenTodos{wording.Words{Names: shelllocale.ClockNames(), Zone: time.UTC, Now: now}},
 		}
 		return d
 	}

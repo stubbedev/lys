@@ -26,7 +26,7 @@ type calendarTodos interface {
 // calendarWords say when things are as the shell's clock does.
 func calendarWords(ctx ModuleContext) wording.Words {
 	return wording.Words{
-		Names: shellClockNames(), WeekStart: ctx.Config.Clock.CalendarWeekdayStart.Weekday(ctx.Region.WeekStart), TwelveHour: shellClock(ctx.Config).showsPeriod,
+		Names: shelllocale.ClockNames(), WeekStart: ctx.Config.Clock.CalendarWeekdayStart.Weekday(ctx.Region.WeekStart), TwelveHour: shellClock(ctx.Config).showsPeriod,
 		Zone: ctx.Clock.Now().Location(), Now: ctx.Clock.Now,
 	}
 }
@@ -123,7 +123,7 @@ func (r *calendarRows) eventRow(e agenda.Event, near bool, clock clockTimes) wid
 	if place == e.Call.URL {
 		place = e.Call.Service
 	}
-	detail := r.label(styling.Caption, i18n.Detail(eventTimeText(e, clock, shellClockNames()), place), "cal-event-detail", css.Caption, css.DimLabel, css.Numeric)
+	detail := r.label(styling.Caption, i18n.Detail(eventTimeText(e, clock, shelllocale.ClockNames()), place), "cal-event-detail", css.Caption, css.DimLabel, css.Numeric)
 	detail.SetEllipsize(widget.EllipsizeEnd)
 	text := widget.NewBox(widget.Column, 0, 0)
 	text.Append(summary, false)

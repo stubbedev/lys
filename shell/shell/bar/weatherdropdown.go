@@ -374,7 +374,7 @@ func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, clock clock
 	for i, h := range w.Hourly[:min(len(w.Hourly), weatherHourlyItems)] {
 		when := shelllocale.T("dropdown-weather-now")
 		if i > 0 {
-			when = weatherHourLabel(h.Time, clock, shellClockNames())
+			when = weatherHourLabel(h.Time, clock, shelllocale.ClockNames())
 		}
 		at := v.label(when, styling.Body, "hourly-time")
 		at.AddClass(css.Caption, css.DimLabel)
@@ -445,7 +445,7 @@ func (v *weatherView) sunTimes(w *weather.Weather, clock clockTimes) widget.Widg
 		{symbolic.Sunrise, "dropdown-weather-sunrise", "sunrise", w.Astronomy.Sunrise},
 		{symbolic.Sunset, "dropdown-weather-sunset", "sunset", w.Astronomy.Sunset},
 	} {
-		at := v.label(weatherSunTime(s.at, clock, shellClockNames()), styling.Body, "sun-value")
+		at := v.label(weatherSunTime(s.at, clock, shelllocale.ClockNames()), styling.Body, "sun-value")
 		at.AddClass(css.Heading)
 		name := v.label(shelllocale.T(s.label), styling.Body, "sun-label")
 		name.AddClass(css.Caption, css.DimLabel)
