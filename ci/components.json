@@ -839,9 +839,8 @@
         ["wm-vms-share"],
         ["wm-vms-share-browsers"],
         ["wm-vms-desktop-maintenance"],
-        ["wm-vms-vkms"],
         ["wm-vms-apps"],
-        ["wm-vms-desktop"],
+        ["wm-vms-desktop", "wm-vms-vkms"],
         ["wm-vms-go-tests"]
       ]
     },
@@ -903,8 +902,7 @@
         ["login-vms-greeter"],
         ["login-vms-keyboard"],
         ["login-vms-sessions"],
-        ["login-vms-greetd"],
-        ["login-vms-autologin"]
+        ["login-vms-greetd", "login-vms-autologin"]
       ]
     },
     "settings": {
@@ -982,6 +980,40 @@
               "TestTheKeyringCardIsOneColumnAtTheDefaultAndANarrowWidth",
               "TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth",
               "TestTheSearchResultsPaintAsSettingRowsOnACard"
+            ]
+          }
+        ],
+        [
+          {
+            "package": "./internal/settings",
+            "tests": [
+              "TestABarItemPagesPlacementEndsOnTheControlEdge",
+              "TestACollectionLeavesAFreshSwitchsCount",
+              "TestAFreshSwitchAfterARestOnARowStylesAsOneWithout",
+              "TestAFreshSwitchsFirstFrameAllocatesForItsView",
+              "TestAPagesPlacesAreStyledOnce",
+              "TestARowsControlBesideItsTextCostsItsDescriptionOneRowAtMost",
+              "TestASwitchBeforeTheWindowWarmedCascadesAnew",
+              "TestAWindowWarmsEachPageOnceAndKeepsNone",
+              "TestAWindowWarmsNoPageWhileASwitchRuns",
+              "TestAnAccountThatCannotBeAddedIsSaidAndNotAsked",
+              "TestAnEnrolledFingerIsDeletedAloneOnceConfirmed",
+              "TestCancellingStopsThenReleases",
+              "TestDeletingAnItemFollowsItemDeleted",
+              "TestDeletingEveryFingerprintAsksFirst",
+              "TestEachDateControlIsOneInteractiveCallAndARefusalRevertsIt",
+              "TestEveryPageFitsTheNarrowestWindowInEveryLanguage",
+              "TestEveryPresetPickerShowsTheStoredValueAsTheCheckedChip",
+              "TestTheAccountsPageMatchesItsGolden",
+              "TestTheAgentsPageLeadsToTheProvidersOnce",
+              "TestTheAgentsPageMatchesItsGolden",
+              "TestTheCalendarPageMatchesItsGolden",
+              "TestTheFirstSwitchInANewWindowCascadesNothingAnew",
+              "TestTheFirstSwitchToAWMPageAllocatesForItsView",
+              "TestTheLevelMeterRedrawsOncePerFrameWhateverTheSampleRate",
+              "TestTheManualShowsTheWindow",
+              "TestTheNotesPageMatchesItsGolden",
+              "TestWithoutAWindowDeletingAFingerIsRefused"
             ]
           }
         ],
@@ -1083,9 +1115,7 @@
       ],
       "vms": [
         ["splash-vms-greeter"],
-        ["splash-vms-luks"],
-        ["splash-vms-luks-headless"],
-        ["splash-vms-firmware"]
+        ["splash-vms-luks", "splash-vms-luks-headless", "splash-vms-firmware"]
       ]
     },
     "session": {
@@ -1120,8 +1150,9 @@
   "go-jobs": {
     "x86_64": [
       ["shell/3:race"],
+      ["settings/1:race", "settings/2:race", "settings/3:race", "settings/6:race"],
+      ["settings/4:race", "settings/5:race"],
       ["wm/1:race", "wm/4:race"],
-      ["settings/4:race"],
       ["ui/3:gates"],
       ["shell/1:race", "shell/4:race"],
       ["viewer", "login:race", "power"],
@@ -1135,19 +1166,15 @@
       ["notes", "agents", "session"],
       ["lib/3:race"],
       ["lib/2:race"],
-      ["settings/2:race"],
-      ["settings/3:race"],
       ["wm/3:race", "wm/5:race"],
       ["shell/5:gates"],
       ["ui/2:gates"],
       ["ui/1:gates", "login:gates"],
       ["lib/1:race"],
       ["wm/2:race"],
-      ["settings/1:race"],
       ["lib:gates", "files"],
       ["wm:gates"],
       ["mcp", "splash", "polkit", "ctl", "accounts"],
-      ["settings/5:race"],
       ["ui/1:race"],
       ["desktop:gates"],
       ["shell/4:gates"]

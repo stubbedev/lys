@@ -338,9 +338,11 @@ harness tests unfinished at the 8 minutes; apart, each job compiles one
 component and runs two race processes. desktop's race suite (202 to 300 s
 warm) and its gates run apart for the same reason: in that attempt, cold,
 `vet`, `lint` and `no-fused` took 58, 152 and 196 s beside the race suite,
-which had not finished 389 s after the 91 s `go build`. The parts of settings' race suite (`settings/1` to
-`settings/4` about 225 s each, `settings/5` about 90 s) have a job each, or
-share it with work that is light beside them. A change under `lib/` recompiles
+which had not finished 389 s after the 91 s `go build`. The parts of settings' race suite
+run one test at a time each, so a part keeps one core busy: with a job each,
+run 52780836043 spent 1147 runner-seconds on five jobs, 453 of them on
+`settings/4`. They are six parts in two jobs, `settings/1 2 3 6` and
+`settings/4 5`, each compiling settings once. A change under `lib/` recompiles
 almost every component, and in run 49030149119 three jobs overran the 8
 minutes that way: `shell:gates` (582 s, 122 s warm), `ui/2:gates ui/3:gates`
 (541 s, 187 s warm) and `settings/3:race ui/1:gates login:gates` (530 s, 216 s
@@ -350,7 +352,7 @@ gates (`shell/3:gates` and `shell/4:gates`, `ui/2:gates` and `ui/3:gates`),
 and `settings/3:race` runs apart from `ui/1:gates login:gates`. The jobs
 past six minutes of run 49035875494 are split the same way:
 `settings/2:race wm:gates` (415 s, 114 s to get ready) becomes
-`settings/2:race` and `wm:gates`, ui's race suite (408 s, 119 s to get
+two jobs, ui's race suite (408 s, 119 s to get
 ready, its two parts on four cores) becomes `ui/1:race` and `ui/2:race`, and
 aarch64's `lib wm polkit splash` job (335 s, fourteen recipes four at a time)
 becomes `wm` and `lib polkit splash`. lib's race suite (278 to 316 s, 313 to
@@ -380,7 +382,7 @@ long each last took: it reads the job times of the three newest runs on
 counts as the longest. Without times, as when GitHub does not answer, the order
 is the component jobs, aarch64's Go jobs, then x86_64's, as `go-jobs` lists
 them. So the longest
-work starts in the first wave of the sixteen-job cap. Listed by hand,
+work starts in the first wave of the cap on the stage. Listed by hand,
 `settings/4:race` had become the longest job of run 52780836043 (453 s) and
 started in the second wave, 9 minutes in. In run 48955172353 the
 repository job (393 s), aarch64's lib, wm, polkit and splash gates (378 s) and
@@ -389,13 +391,22 @@ ended the stage at 13.3 minutes with any number of runners. The account takes jo
 queue, and the Go jobs queue together once the dev shells are built, before
 the slower lane builds finish: in run 45974767264 wm's VM jobs were ready at
 2.7 minutes but started at 7.0 to 7.7, behind the Go jobs, and ended the run at
-13.4. So the Go stage runs at most sixteen jobs at once (`max-parallel` of
+13.4. So the Go stage had a cap of sixteen jobs at once (`max-parallel` of
 `run.yml`), the rest starting in the matrix's order as those finish, by which
 time the VM jobs have queued ahead of them. A list-scheduling simulation of
 that run's job times with twenty runners put the run at about 10.6 minutes
 with the cap and 11.3 without it; caps from 12 to 15 all came to 10.6 to 11.0.
-The cost is that a Go job past the sixteenth waits for a runner even when one
-is free.
+The cost was that a Go job past the sixteenth waited for a runner even when one
+was free. Ordered by measured times, with the jobs of run 52780836043 as they
+are grouped now, the simulation gives 16.1 minutes with a cap of sixteen, 15.4
+with twenty and 15.8 with none, so the cap is twenty.
+
+A run that changes everything does not end in ten minutes on the twenty free
+runners. The same simulation puts the run as it was at 19.4 minutes, where it
+took 21.2, so expect about 17. Its work is about 254 runner-minutes, 12.7
+minutes on twenty runners that never wait, and the first tests start only once
+the plan, the caches and the dev shells are done, 2.7 minutes in. Ten minutes
+takes about 160 runner-minutes.
 
 The twenty runners are the account's, not the run's. Run 46141152927
 (4e16d9f50) took 17.2 minutes on 168 runner-minutes. It never had more than
@@ -574,9 +585,9 @@ first runners. The jobs on the builds:
      other package), and settings its race suite: `./internal/settings` runs
      one test at a time, since the UI's font shaper and preview state are not
      goroutine-safe, and takes about fifteen minutes under `-race` on four
-     local cores, so `settings/1` to `settings/3` run three named groups of
-     its tests equal in measured time, `settings/4` the rest of it, and
-     `settings/5` every other settings package. lib splits its test and race
+     local cores, so `settings/1` to `settings/4` run four named groups of
+     its tests, `settings/5` the rest of it, and
+     `settings/6` every other settings package. lib splits its test and race
      suites: `lib/1` runs `./gpu` and `./xkb`, its two slowest packages,
      `lib/2` the thirteen next slowest, `lib/3` every other package, of which
      x86_64 runs each race part in a job of its own and aarch64 every test
