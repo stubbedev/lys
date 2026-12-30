@@ -153,6 +153,30 @@ func TestACardSaysWhatItsColumnDoes(t *testing.T) {
 	}
 }
 
+// A column without cards shows where the one over it lands.
+func TestACardOverAnEmptyColumnShowsWhereItLands(t *testing.T) {
+	treetest.BundledIcons(t)
+	hs := newHarness(t, busy(aWeek(t))).start()
+	win := newFrames(t, hs, windowWidth, windowHeight)
+	v := hs.board(todoFilter{scope: todosAll}, byPriority)
+	win.draw(t)
+	from := hs.chooseCard(v, "Renew the domain")
+	hs.do(func() {
+		from.DragContent([]int{from.Selected()})
+		to := v.column(levelGroup{todofield.Medium})
+		b := to.Bounds()
+		if len(to.rows) != 0 || to.DragEnter([]string{todoMime}, widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}) != todoMime {
+			t.Fatalf("a column with %d cards does not take it", len(to.rows))
+		}
+		slot := to.drop.frame
+		if slot.Empty() || slot != slot.Intersect(b) || slot.Y != b.Y || slot.H >= b.H {
+			t.Errorf("it lands at %+v of %+v", slot, b)
+		}
+	})
+	win.draw(t)
+	win.shot(t, "todos-board-landing")
+}
+
 // By list, a card lands before the one it is dropped on.
 func TestACardLandsAmongThoseOfAList(t *testing.T) {
 	hs := newHarness(t, busy(aWeek(t))).start()

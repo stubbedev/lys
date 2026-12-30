@@ -26,6 +26,9 @@ const (
 	columnPeek = 40
 	// headingH is how high the heading of a column is, with a button or without.
 	headingH = 36
+	// slotH is how high the place is that a card dragged over an empty column
+	// gets.
+	slotH = 72
 	// cardLines is how many lines a name has on a card.
 	cardLines = 3
 )

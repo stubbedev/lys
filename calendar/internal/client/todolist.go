@@ -330,11 +330,12 @@ func (v *todos) shift(r todoRow, by int) {
 }
 
 // landing is where a todo that is dragged would go: to a place in a list, or
-// into a group; the line is where in the view that is.
+// into a group. Where in the view that is, is a line between the todos or a
+// frame around them.
 type landing struct {
-	place calendarapi.Place
-	group todoGroup
-	line  render.Rect
+	place       calendarapi.Place
+	group       todoGroup
+	line, frame render.Rect
 }
 
 func (l *todoList) drag(rows []int) *widget.DragContent {
@@ -459,8 +460,20 @@ func (l *todoList) land(p widget.Point) {
 // is there already.
 func (l *todoList) landIn(g todoGroup) {
 	if g != nil && l.v.c.receives(g) && l.v.groupIn(*l.v.c.dragged) != g {
-		l.setDrop(&landing{group: g})
+		l.setDrop(&landing{group: g, frame: l.room()})
 	}
+}
+
+// room is where todos go that have no place among the others: the whole of the
+// list, or where the first card of an empty one comes.
+func (l *todoList) room() render.Rect {
+	all := l.Bounds()
+	if len(l.rows) > 0 {
+		return all
+	}
+	cfg := l.v.c.cfg
+	in := cfg.Space(tokens.SpaceSM)
+	return render.Rect{X: all.X + in, Y: all.Y, W: all.W - 2*in, H: min(cfg.Px(slotH), all.H)}
 }
 
 // within reports whether t is whole, or a part of it.
@@ -483,8 +496,8 @@ func (l *todoList) Paint(cv *render.Canvas) {
 	l.List.Paint(cv)
 	switch now := widget.Current(); {
 	case l.drop == nil:
-	case l.drop.line.Empty():
-		cv.RoundedBorder(l.Bounds(), render.UniformCorners(now.Radius), render.UniformInsets(l.v.c.cfg.Px(2)), now.Accent)
+	case !l.drop.frame.Empty():
+		cv.RoundedBorder(l.drop.frame, render.UniformCorners(now.Radius), render.UniformInsets(l.v.c.cfg.Px(2)), now.Accent)
 	default:
 		cv.FillRect(l.drop.line, now.Accent)
 	}
