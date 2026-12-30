@@ -70,25 +70,48 @@ func TestEveryControlIsNamedForAScreenReader(t *testing.T) {
 		win.draw(t)
 		hs.named(t, viewNames[v.kind], hs.c.Root())
 	}
-	hs.do(func() { hs.c.views.open(weekView) })
-	for name, open := range map[string]func(){
-		"an event":      func() { hs.edit(t, october(21), "Demo") },
-		"an invitation": func() { hs.edit(t, october(20), "Interview: Alan") },
-		"a new event":   func() { hs.do(hs.c.composeHere) },
-		"a repetition": func() {
+}
+
+func TestEveryControlOfWhatOpensIsNamedForAScreenReader(t *testing.T) {
+	treetest.BundledIcons(t)
+	inPopover := func(t *testing.T, hs *harness) widget.Widget { return hs.popover(t).Content }
+	for name, tc := range map[string]struct {
+		open func(t *testing.T, hs *harness, f *fakeCalendar)
+		in   func(t *testing.T, hs *harness) widget.Widget
+	}{
+		"an event":      {func(t *testing.T, hs *harness, _ *fakeCalendar) { hs.edit(t, october(21), "Demo") }, inPopover},
+		"an invitation": {func(t *testing.T, hs *harness, _ *fakeCalendar) { hs.edit(t, october(20), "Interview: Alan") }, inPopover},
+		"a new event":   {func(_ *testing.T, hs *harness, _ *fakeCalendar) { hs.do(hs.c.composeHere) }, inPopover},
+		"a repetition": {func(t *testing.T, hs *harness, _ *fakeCalendar) {
 			e := hs.edit(t, october(21), "Lunch with Ana")
 			hs.run(func() { e.repeat.choose(len(e.repeat.rules)) })
-		},
-		"a todo": func() { hs.do(func() { hs.c.openTodo(f.todos[1]) }) },
-		"the search": func() {
+		}, inPopover},
+		"a todo": {func(_ *testing.T, hs *harness, f *fakeCalendar) { hs.do(func() { hs.c.openTodo(f.todos[1]) }) }, inPopover},
+		"the search": {func(t *testing.T, hs *harness, _ *fakeCalendar) {
 			hs.do(hs.c.find)
 			v := hs.finder(t)
 			hs.do(func() { v.input.SetText("re") })
-		},
-		"an invitation by mail": func() { hs.do(func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board"), dropPlace{}) }) },
+		}, inPopover},
+		"an invitation by mail": {func(_ *testing.T, hs *harness, _ *fakeCalendar) {
+			hs.do(func() { hs.c.take("i.ics", calendarFile("REQUEST", "Board"), dropPlace{}) })
+		}, func(t *testing.T, hs *harness) widget.Widget {
+			hs.run(func() {
+				if !hs.c.sheet.Open() {
+					t.Error("no sheet is open")
+				}
+			})
+			return hs.c.sheetBody
+		}},
 	} {
-		open()
-		hs.named(t, name, hs.popover(t).Content)
+		t.Run(name, func(t *testing.T) {
+			f := busy(aWeek(t))
+			hs := newHarness(t, f).start()
+			win := newFrames(t, hs, windowWidth, windowHeight)
+			hs.do(func() { hs.c.views.open(weekView) })
+			win.draw(t)
+			tc.open(t, hs, f)
+			hs.named(t, name, tc.in(t, hs))
+		})
 	}
 }
 
