@@ -85,8 +85,10 @@ type Config struct {
 	// something is to be.
 	Calendar Calendar
 	People   People
-	Reader   quickadd.Reader
-	Log      *log.Logger
+	// Cards is nil where there are no people.
+	Cards  Cards
+	Reader quickadd.Reader
+	Log    *log.Logger
 }
 
 // Desk has the notes that are open, any of them more than once. Its methods run
@@ -294,6 +296,7 @@ func (d *Desk) lay(id notesapi.ID, text []byte, place Place) *Note {
 	n.Text.OnPastePicture = n.pastePicture
 	n.Text.OnPasteLink = n.offerTitle
 	n.Text.OnOpenLink = func(l richtext.Link) { n.place.Follow(l, n.id) }
+	n.offerCards()
 	n.Text.SetDocument(richtext.ReadMarkdown(body))
 	n.Text.OnChanged = n.changed
 	n.head = n.newHead()

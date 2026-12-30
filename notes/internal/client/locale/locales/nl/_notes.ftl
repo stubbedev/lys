@@ -74,6 +74,7 @@ notes-restored = Teruggezet zoals ze was: { $when }
 notes-version-gone = Deze versie is er niet meer
 
 notes-add-todo = Aan agenda toevoegen
+notes-show-person = Tonen wie dit is
 notes-offer-todo = Aan agenda toevoegen: { $when }
 notes-todo-added = Aan je taken toegevoegd
 notes-mention-days = Dagen

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/contacts/personcard"
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/emoji"
@@ -30,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/pagetitle"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/notes/internal/client/clientbus"
 	"github.com/stubbedev/lys/notes/internal/client/editing"
@@ -137,12 +140,12 @@ func Run(start Start) error {
 	w.host = &apphost.Host{App: application, Font: app.FontFallback(started.Face), Labels: apphost.Labels{
 		Undo: t.Get("notes-undo"), Cancel: t.Get("notes-cancel"), Close: t.Get("notes-close"),
 	}, Open: func() error { return w.show("", func(*Client) {}) }}
-	others, err := elsewhereOn(conn)
+	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
+	others, err := elsewhereOn(conn, look, w.host)
 	if err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}
-	look := widgets.Metrics{Font: w.host.Font, Scale: float64(svc.Config().Styling.Scale)}
-	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Calendar: others.calendar, People: others.people, Reader: quickadd.For(t.Languages()[0].String()), Log: log.Default()})
+	desk := editing.New(editing.Config{Metrics: look, Variants: app.FontVariantsOf(look.Font), Notes: service, Loop: w.host, Now: time.Now, ReadFile: os.ReadFile, PageTitle: pageTitle, Calendar: others.calendar, People: others.people, Cards: others.cards, Reader: quickadd.For(t.Languages()[0].String()), Log: log.Default()})
 	w.small = NewSmallWindows(SmallConfig{
 		Desk:  desk,
 		Open:  func(cfg app.WindowConfig) (Window, error) { return w.open(cfg) },
@@ -181,10 +184,12 @@ func Run(start Start) error {
 type elsewhere struct {
 	calendar editing.Calendar
 	people   editing.People
+	cards    editing.Cards
 }
 
-// elsewhereOn are those on the bus of conn, nil what is not installed.
-func elsewhereOn(conn *dbus.Conn) (elsewhere, error) {
+// elsewhereOn are those on the bus of conn, nil what is not installed, with the
+// cards of people as look has them in the windows of host.
+func elsewhereOn(conn *dbus.Conn, look widgets.Metrics, host *apphost.Host) (elsewhere, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), busTimeout)
 	defer cancel()
 	names, err := dbusx.ActivatableNames(ctx, conn)
@@ -196,9 +201,19 @@ func elsewhereOn(conn *dbus.Conn) (elsewhere, error) {
 		out.calendar = calendarapi.NewClient(conn)
 	}
 	if slices.Contains(names, contactsapi.ServiceAddress.Name) {
-		out.people = contactsapi.NewClient(conn)
+		people := contactsapi.NewClient(conn)
+		out.people = people
+		out.cards = personcard.New(personcard.Config{
+			Metrics: look, Book: people, Window: contactsapi.NewApp(conn), Host: host, Life: context.Background(), Log: log.Default(),
+			Write: func(who contactsapi.Mailbox) { host.OpenURI(mailTo(who)) },
+		})
 	}
 	return out, nil
+}
+
+// mailTo is the address that begins a mail to who in the user's mail program.
+func mailTo(who contactsapi.Mailbox) string {
+	return urischeme.Mailto + url.PathEscape(who.Address)
 }
 
 // exportMode and exportFolderMode have what a note was exported as be read by

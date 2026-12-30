@@ -74,6 +74,7 @@ notes-restored = Restaurée comme elle était : { $when }
 notes-version-gone = Cette version n’existe plus
 
 notes-add-todo = Ajouter au calendrier
+notes-show-person = Afficher qui c’est
 notes-offer-todo = Ajouter au calendrier : { $when }
 notes-todo-added = Ajoutée à vos tâches
 notes-mention-days = Jours

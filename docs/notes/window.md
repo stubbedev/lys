@@ -23,6 +23,7 @@ as you go. Select text for the bar to make it bold or a link.
   asking the page.
 - **Mentions:** `@` and a word finds people, events, todos and notes. `@tomorrow` is a
   link to that day, and `@tomorrow 9:00` can be a reminder in Calendar too.
+  Rest the pointer on somebody, or press **Ctrl+Shift+I** in the name, to see their card.
 - **Tags:** write `#tag` anywhere.
 - **Todos:** an item to do that says when, such as `- [ ] Buy tickets on Friday`, is
   offered to Calendar; **Tab** or **Ctrl+Shift+T** adds it. The todo links to the note
