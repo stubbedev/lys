@@ -133,6 +133,7 @@ const (
 	Gamepad2                 = "ld-gamepad-2-symbolic"
 	Gem                      = "ld-gem-symbolic"
 	Gift                     = "ld-gift-symbolic"
+	GitBranch                = "ld-git-branch-symbolic"
 	Globe                    = "ld-globe-symbolic"
 	GPU                      = "ld-gpu-symbolic"
 	GraduationCap            = "ld-graduation-cap-symbolic"
