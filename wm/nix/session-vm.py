@@ -23,10 +23,11 @@ def lys_wm_journal():
 
 
 def end_session():
-    machine.succeed("systemctl stop greetd.service", f"systemctl stop user@$(id -u {USER}).service")
-    machine.execute(f"pkill -KILL -u {USER}")
-    machine.wait_until_fails(f"pgrep -u {USER}", timeout=60)
-    machine.wait_until_fails(f"test -e {RUNTIME}", timeout=60)
+    with users_leave_at_once(machine):
+        machine.succeed("systemctl stop greetd.service", f"systemctl stop user@$(id -u {USER}).service")
+        machine.execute(f"pkill -KILL -u {USER}")
+        machine.wait_until_fails(f"pgrep -u {USER}", timeout=60)
+        machine.wait_until_fails(f"test -e {RUNTIME}", timeout=60)
     machine.succeed(f"{BASE}/bin/switch-to-configuration test")
 
 
@@ -66,6 +67,18 @@ def start_session(scenario):
     machine.succeed("rm -f /run/greetd.run", f"{BASE}/specialisation/{scenario['name']}/bin/switch-to-configuration test", "systemctl start greetd.service")
 
 
+def let_a_client_draw(display, outputs):
+    """Have a client cover every output for a moment.
+
+    Until one draws, or for 30 s, lys-wm shows the frame it took over from the
+    console, and a screenshot of the desktop waits for that to end.
+    """
+    client = machine.succeed(as_alice(f"WAYLAND_DISPLAY={display} swaybg -c 000000 > /dev/null 2>&1 & echo $!")).strip()
+    for output in outputs:
+        machine.succeed(as_alice(f"WAYLAND_DISPLAY={display} grim -o {output} /dev/null"))
+    machine.succeed(f"kill {client}")
+
+
 def session_started(scenario):
     want = scenario["outputs"]
     outputs = as_alice("lysctl output list --json")
@@ -95,6 +108,8 @@ def session_started(scenario):
     got = sorted(machine.succeed(f"{outputs} | jq -r '.[].name'").split())
     assert got == sorted(want), f"outputs {got}, want {want}"
     display = machine.succeed(f"ls {RUNTIME} | grep -m1 '^wayland-[0-9]*$'").strip()
+    if scenario["client_draws"]:
+        let_a_client_draw(display, want)
     for output in want:
         machine.succeed(f"grep -qx enabled /sys/class/drm/card*-{output}/enabled")
         shot = f"/tmp/{scenario['name']}-{output}.png"

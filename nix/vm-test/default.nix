@@ -8,6 +8,7 @@ pkgs.testers.runNixOSTest (args
     testScript = {nodes, ...} @ test:
       ''
         ${builtins.readFile ./console.py}
+        ${builtins.readFile ./logind.py}
 
         for guest in machines_qemu:
             bound_console(guest)

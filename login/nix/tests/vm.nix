@@ -140,9 +140,10 @@ in {
 
           def reset(machine, specialisation):
               machine.wait_for_unit("multi-user.target")
-              machine.succeed("systemctl stop ${displayManager}")
-              machine.succeed("for uid in $(loginctl list-users --no-legend | awk '$1 > 0 {print $1}'); do loginctl terminate-user $uid || ! loginctl show-user $uid > /dev/null 2>&1 || exit 1; done")
-              machine.wait_until_succeeds("[ -z \"$(loginctl list-users --no-legend | awk '$1 > 0')\" ]", timeout=60)
+              with users_leave_at_once(machine):
+                  machine.succeed("systemctl stop ${displayManager}")
+                  machine.succeed("for uid in $(loginctl list-users --no-legend | awk '$1 > 0 {print $1}'); do loginctl terminate-user $uid || ! loginctl show-user $uid > /dev/null 2>&1 || exit 1; done")
+                  machine.wait_until_succeeds("[ -z \"$(loginctl list-users --no-legend | awk '$1 > 0')\" ]", timeout=60)
               machine.wait_until_succeeds(no_user_processes(), timeout=60)
               machine.succeed(
                   "find /tmp/lys-login -mindepth 1 -delete",

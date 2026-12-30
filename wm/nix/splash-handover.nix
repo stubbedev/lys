@@ -11,6 +11,7 @@ in {
   outputs = ["Virtual-1" "Virtual-2"];
   kernelModules.vkms = "";
   drmDebug = 16;
+  clientDraws = false;
   machineConfig = {
     environment.systemPackages = [helper];
     systemd.services.splash-handover = {

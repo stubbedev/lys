@@ -25,6 +25,7 @@
       rendersOn = "card0";
       framedCursors = [];
       backgroundOnly = true;
+      clientDraws = true;
       machineConfig = {};
       next = null;
       params = {};
@@ -45,6 +46,7 @@
     renders_on = s.rendersOn;
     framed_cursors = s.framedCursors;
     background_only = s.backgroundOnly;
+    client_draws = s.clientDraws;
     drm_debug = s.drmDebug;
     sole_compositor = s.lysWMArgs == "";
     home = "${home s}";
@@ -79,7 +81,7 @@ in
           isNormalUser = true;
           inherit uid password;
         };
-        environment.systemPackages = [pkgs.grim pkgs.jq];
+        environment.systemPackages = [pkgs.grim pkgs.jq pkgs.swaybg];
 
         specialisation = let
           generation = s: name: modules:

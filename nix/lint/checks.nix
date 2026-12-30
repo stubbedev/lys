@@ -40,7 +40,7 @@
         root = ../vm-test;
         fileset = lib.fileset.fileFilter (file: file.hasExt "py") ../vm-test;
       }}
-      python3 console_test.py
+      python3 -m unittest console_test logind_test
       touch $out
     '';
     checks.nix-format = pkgs.runCommand "lys-nix-format" {nativeBuildInputs = [config.formatter];} ''
