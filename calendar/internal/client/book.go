@@ -91,7 +91,13 @@ func newBook(c *Client) *book {
 func (b *book) Events(first, last widget.Date) []widget.Event {
 	b.first, b.last = first, last
 	b.ask(first.AddDays(-around), last.AddDays(around))
-	var out []widget.Event
+	room := 0
+	for month := first.FirstOfMonth(); !last.Before(month); month = month.AddMonths(1) {
+		if p, ok := b.pages[month]; ok {
+			room += len(p.items)
+		}
+	}
+	out := make([]widget.Event, 0, room)
 	b.each(first, last, func(i *item) { out = append(out, i.event) })
 	if b.c.views.kind != dayView {
 		return out
@@ -138,39 +144,43 @@ func (b *book) find(id widget.EventID) (*item, bool) {
 	return nil, false
 }
 
-// ask reads the months of the days that were not read since they changed.
-func (b *book) ask(first, last widget.Date) {
+// ask reads the months of the days that were not read since they changed, and
+// reports whether there are any.
+func (b *book) ask(first, last widget.Date) (reads bool) {
 	if !b.c.opened {
-		return
+		return false
 	}
-	var from widget.Date
-	count := 0
-	flush := func() {
-		if count > 0 {
-			b.read(from, count)
-		}
-		count = 0
-	}
+	var missing []months
 	for month := first.FirstOfMonth(); !last.Before(month); month = month.AddMonths(1) {
 		p, ok := b.pages[month]
 		if !ok {
 			p = &monthPage{}
 			b.pages[month] = p
 		}
-		if p.asked == b.epoch || count == monthsAtOnce {
-			flush()
-		}
 		if p.asked == b.epoch {
 			continue
 		}
-		if count == 0 {
-			from = month
-		}
 		p.asked = b.epoch
-		count++
+		if n := len(missing) - 1; n >= 0 && missing[n].count < monthsAtOnce && missing[n].end() == month {
+			missing[n].count++
+		} else {
+			missing = append(missing, months{from: month, count: 1})
+		}
 	}
-	flush()
+	if len(missing) > 0 {
+		b.read(missing)
+	}
+	return len(missing) > 0
 }
+
+// months are count of them from the first day of one on.
+type months struct {
+	from  widget.Date
+	count int
+}
+
+// end is the day after the last of them.
+func (m months) end() widget.Date { return m.from.AddMonths(m.count) }
 
 type pages struct {
 	events []calendarapi.Occurrence
@@ -181,23 +191,30 @@ func midnight(d widget.Date, zone *time.Location) time.Time {
 	return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, zone)
 }
 
-func (b *book) read(from widget.Date, months int) {
-	epoch, to := b.epoch, from.AddMonths(months)
-	zone, service := b.c.cfg.Zone, b.c.cfg.Service
-	start, end := midnight(from, zone), midnight(to, zone)
-	ask(b.c, func(ctx context.Context) (pages, error) {
-		events, err := service.Occurrences(ctx, start, end)
-		if err != nil {
-			return pages{}, err
+func (b *book) read(missing []months) {
+	epoch, zone, service := b.epoch, b.c.cfg.Zone, b.c.cfg.Service
+	ask(b.c, func(ctx context.Context) ([]pages, error) {
+		read := make([]pages, len(missing))
+		for i, m := range missing {
+			start, end := midnight(m.from, zone), midnight(m.end(), zone)
+			var err error
+			if read[i].events, err = service.Occurrences(ctx, start, end); err != nil {
+				return nil, err
+			}
+			if read[i].todos, err = service.TodosWithin(ctx, start, end); err != nil {
+				return nil, err
+			}
 		}
-		todos, err := service.TodosWithin(ctx, start, end)
-		return pages{events: events, todos: todos}, err
-	}, func(read pages, err error) {
+		return read, nil
+	}, func(read []pages, err error) {
 		b.readOr(err)
-		if err == nil && epoch == b.epoch {
-			b.fill(from, months, read)
-			b.c.views.refresh()
+		if epoch != b.epoch {
+			return
 		}
+		for i, p := range read {
+			b.fill(missing[i], p)
+		}
+		b.c.views.refresh()
 	})
 }
 
@@ -212,7 +229,7 @@ func (b *book) readOr(err error) {
 	}
 }
 
-func (b *book) fill(from widget.Date, months int, read pages) {
+func (b *book) fill(m months, read pages) {
 	items := make([]*item, 0, len(read.events)+len(read.todos))
 	for _, o := range read.events {
 		items = append(items, b.occurrence(o))
@@ -223,8 +240,8 @@ func (b *book) fill(from widget.Date, months int, read pages) {
 		}
 	}
 	slices.SortStableFunc(items, func(a, z *item) int { return a.first.Compare(z.first) })
-	for n := range months {
-		month := from.AddMonths(n)
+	for n := range m.count {
+		month := m.from.AddMonths(n)
 		p := b.pages[month]
 		last := month.AddMonths(1).AddDays(-1)
 		p.items = nil
@@ -236,8 +253,8 @@ func (b *book) fill(from widget.Date, months int, read pages) {
 	}
 }
 
-// changed has everything read again once it shows; what was read of days far
-// from those on show is let go.
+// changed has everything read again once it shows, and the views show it once
+// it is; what was read of days far from those on show is let go.
 func (b *book) changed() {
 	b.epoch++
 	for month := range b.pages {
@@ -245,7 +262,9 @@ func (b *book) changed() {
 			delete(b.pages, month)
 		}
 	}
-	b.c.views.refresh()
+	if b.c.views.kind == todosView || b.first == (widget.Date{}) || !b.ask(b.first.AddDays(-around), b.last.AddDays(around)) {
+		b.c.views.refresh()
+	}
 	if b.c.editing != nil {
 		b.c.editing.refresh()
 	}

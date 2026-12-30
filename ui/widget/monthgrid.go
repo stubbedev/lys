@@ -66,7 +66,7 @@ type MonthGrid struct {
 
 	// events are those of the weeks asked, by the week they show in.
 	events []Event
-	weeks  map[int][]Event
+	weeks  map[int][]*Event
 	asked  dateSpan
 	// showing is a week to scroll to the top once there is a view, -1 for
 	// none.
@@ -154,8 +154,9 @@ func (g *MonthGrid) asks(i int) {
 	from, to := i-monthAround, i+monthAround
 	g.asked = dateSpan{g.weekAt(from), g.weekSpan(to).last}
 	g.events = g.load(g.asked.first, g.asked.last)
-	g.weeks = make(map[int][]Event)
-	for _, e := range g.events {
+	g.weeks = make(map[int][]*Event)
+	for i := range g.events {
+		e := &g.events[i]
 		days := eventDays(e.When, g.zone)
 		for w := max(from, g.weekOf(days.first)); w <= min(to, g.weekOf(days.last)); w++ {
 			g.weeks[w] = append(g.weeks[w], e)
@@ -170,7 +171,7 @@ func (g *MonthGrid) reload() {
 	g.weeks = nil
 	g.title = g.monthTitle(g.month)
 	if first, last := g.shownWeeks(); last > first {
-		g.asks((first + last) / 2)
+		g.asks(first)
 		g.keepSelected()
 	}
 	g.list.Refresh()
@@ -750,7 +751,7 @@ type monthWeek struct {
 	first Date
 	// events are the week's in the order they pack, days those of it they
 	// cover and rows their lines were there room for all.
-	events []Event
+	events []*Event
 	days   []dateSpan
 	rows   []int
 	pieces []weekPiece
@@ -779,8 +780,8 @@ func newMonthWeek(g *MonthGrid, index int) *monthWeek {
 			w.numbers[i] = g.names.ShortMonthName(day.Month) + " " + w.numbers[i]
 		}
 	}
-	spanOf := func(e Event) dateSpan { return eventDays(e.When, g.zone).within(week) }
-	slices.SortStableFunc(w.events, func(a, b Event) int { return compareDates(spanOf(a), spanOf(b)) })
+	spanOf := func(e *Event) dateSpan { return eventDays(e.When, g.zone).within(week) }
+	slices.SortStableFunc(w.events, func(a, b *Event) int { return compareDates(spanOf(a), spanOf(b)) })
 	w.days = make([]dateSpan, len(w.events))
 	for i, e := range w.events {
 		w.days[i] = spanOf(e)
@@ -839,7 +840,7 @@ func (w *monthWeek) fold(room int) {
 		if days := eventDays(e.When, g.zone); !fillsDays(e.When) && days.first == days.last {
 			form = eventDot
 		}
-		v := newEventView(&g.eventDeck, e, form)
+		v := newEventView(&g.eventDeck, *e, form)
 		v.goesOn(run.days, g.zone)
 		w.pieces = append(w.pieces, weekPiece{v, run.days, run.row})
 	}

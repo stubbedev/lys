@@ -70,6 +70,13 @@ func (f *fakeCalendar) Compose(_ context.Context, m mailapi.NewMessage, _ string
 	return f.call("Compose", strings.Join(m.To, ", "))
 }
 
+// asked is how many calls there were.
+func (f *fakeCalendar) asked() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
 func (f *fakeCalendar) called(name string) (out []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -443,7 +450,7 @@ func (f *fakeCalendar) ByUID(_ context.Context, uid string) ([]calendarapi.Key, 
 	return out, f.call("ByUID", uid)
 }
 
-func (f *fakeCalendar) Find(_ context.Context, words string, _ uint32) (calendarapi.Found, error) {
+func (f *fakeCalendar) Find(_ context.Context, words string, limit uint32) (calendarapi.Found, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := calendarapi.Found{Instead: f.meant[words]}
@@ -451,12 +458,12 @@ func (f *fakeCalendar) Find(_ context.Context, words string, _ uint32) (calendar
 		return strings.Contains(strings.ToLower(text), strings.ToLower(cmp.Or(out.Instead, words)))
 	}
 	for _, d := range f.events {
-		if has(d.Event.Summary) {
+		if has(d.Event.Summary) && len(out.Events) < int(limit) {
 			out.Events = append(out.Events, f.occurrence(d))
 		}
 	}
 	for _, t := range f.todos {
-		if has(t.Todo.Summary) {
+		if has(t.Todo.Summary) && len(out.Todos) < int(limit) {
 			out.Todos = append(out.Todos, t)
 		}
 	}
