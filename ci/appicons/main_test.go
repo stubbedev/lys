@@ -50,3 +50,33 @@ func TestIconsAreCompleteDrawings(t *testing.T) {
 		}
 	}
 }
+
+// apart is how far the drawings of two icons are from each other at a size, from
+// 0 for the same to 1 for black against white everywhere.
+func apart(t *testing.T, a, b icon, size int) float64 {
+	t.Helper()
+	drawn := func(i icon) []byte {
+		img, err := render.LoadSVG([]byte(i.svg()), size, size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img.Image().Pix
+	}
+	x, y := drawn(a), drawn(b)
+	sum := 0
+	for i := range x {
+		sum += max(int(x[i])-int(y[i]), int(y[i])-int(x[i]))
+	}
+	return float64(sum) / float64(255*len(x))
+}
+
+func TestIconsAreToldApartWhereTheyAreSmallest(t *testing.T) {
+	const smallest, least = 16, 0.025
+	for i, a := range icons {
+		for _, b := range icons[i+1:] {
+			if got := apart(t, a, b, smallest); got < least {
+				t.Errorf("%s and %s are %.3f apart at %d pixels, want at least %.3f", a.name(), b.name(), got, smallest, least)
+			}
+		}
+	}
+}
