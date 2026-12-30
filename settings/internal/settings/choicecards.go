@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	choiceCardW   = 106
+	choiceCardW   = 114
 	choicePicH    = 56
 	choiceCardGap = 8
 	choiceRing    = 2
@@ -160,12 +160,11 @@ func (c *choiceCard) picRect() render.Rect {
 }
 
 // labelRect is where the card's name is set: under its picture, inset
-// half the picture's inset at the sides and the bottom, so a name broken
-// onto two lines still has room for a word pair and its descenders stay
-// clear of the selection ring.
+// as the picture is at the sides, and half of that at the bottom, so that
+// its words and their descenders stay clear of the selection ring.
 func (c *choiceCard) labelRect() render.Rect {
 	b := c.Bounds()
-	return render.Rect{X: b.X + choiceCardGap/2, Y: b.Y + choicePicH, W: b.W - choiceCardGap, H: b.H - choicePicH - choiceCardGap/2}
+	return render.Rect{X: b.X + choiceCardGap, Y: b.Y + choicePicH, W: b.W - 2*choiceCardGap, H: b.H - choicePicH - choiceCardGap/2}
 }
 
 // cardLine is one line of a card's name and the box it is set in.
