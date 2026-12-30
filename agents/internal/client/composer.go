@@ -182,7 +182,7 @@ func (w *composer) weigh() {
 		w.held = false
 		asks.takeKeyboard()
 	}
-	stops := w.shown != nil && w.shown.Turn != nil && empty
+	stops := w.shown != nil && w.shown.Turn != nil && !w.c.page.talk.away && empty
 	w.halt.SetVisible(stops)
 	w.send.SetVisible(!stops)
 	ready := !empty && asks.shown == nil

@@ -20,30 +20,32 @@ import (
 type pulse struct {
 	c    *Client
 	root *widget.Box
+	dots *widget.Box
 	text *widget.Label
-	now  *agentsapi.View
+	now  *seen
 	// at is when the line last told the time, and stop leaves off telling it.
 	at   time.Time
 	stop func()
 }
 
 func newPulse(c *Client) *pulse {
-	p := &pulse{c: c, text: c.label(styling.Caption, "", css.Caption, css.DimLabel, css.Numeric), stop: func() {}}
+	p := &pulse{c: c, dots: widgets.NewPulse(c.cfg.Metrics), text: c.label(styling.Caption, "", css.Caption, css.DimLabel, css.Numeric), stop: func() {}}
 	p.text.SetEllipsize(widget.EllipsizeEnd)
 	p.root = widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceSM), 0)
 	p.root.AddClass("agents-pulse")
-	p.root.AppendAligned(widgets.NewPulse(c.cfg.Metrics), false, widget.AlignCenter)
+	p.root.AppendAligned(p.dots, false, widget.AlignCenter)
 	p.root.AppendAligned(p.text, true, widget.AlignCenter)
 	p.root.SetVisible(false)
 	return p
 }
 
 // show shows what goes on in a session, nothing where nothing
-// does or the user is asked.
-func (p *pulse) show(now *agentsapi.View) {
+// does or the user is asked. While the service is away it shows that instead.
+func (p *pulse) show(now *seen) {
 	p.stop()
 	p.now, p.at = now, time.Time{}
-	p.root.SetVisible(now != nil && now.Turn != nil && len(now.Approvals)+len(now.Forms) == 0)
+	p.root.SetVisible(now != nil && now.Turn != nil && (now.away || len(now.Approvals)+len(now.Forms) == 0))
+	p.dots.SetVisible(now != nil && !now.away)
 	p.tick()
 }
 
@@ -54,7 +56,11 @@ func (p *pulse) tick() {
 		return
 	}
 	p.at = now
-	p.text.SetText(atWorkFor(p.now, now))
+	if p.now.away {
+		p.text.SetText(locale.T().Get("agents-lost"))
+		return
+	}
+	p.text.SetText(atWorkFor(&p.now.View, now))
 	p.stop = p.c.cfg.Host.After(time.Second, p.tick)
 }
 

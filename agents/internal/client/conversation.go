@@ -33,7 +33,7 @@ const earlierMessages = 50
 type conversation struct {
 	c     *Client
 	root  *attach.Target
-	lines *transcript.Transcript[agentsapi.View]
+	lines *transcript.Transcript[seen]
 	// reading holds lines, and the keyboard while they are read.
 	reading *reading
 	top     *widget.Box
@@ -42,7 +42,9 @@ type conversation struct {
 	leave   context.CancelFunc
 	held    *heldView
 	// shown is the session as it shows, nil until it does.
-	shown    *agentsapi.View
+	shown *agentsapi.View
+	// away is that the service is, so that nobody knows what goes on in it.
+	away     bool
 	composer *composer
 	asks     *asks
 	pulse    *pulse
@@ -53,11 +55,18 @@ type conversation struct {
 	wanted bool
 }
 
+// seen is a session as far as the service told of it.
+type seen struct {
+	agentsapi.View
+	// away is that the service has not answered since.
+	away bool
+}
+
 // heldView is the state of a session, which the service's events change off
 // the loop.
 type heldView struct {
 	mu      sync.Mutex
-	view    agentsapi.View
+	view    seen
 	earlier []agentsapi.Message
 	// opened are the groups of steps that show each of them.
 	opened map[string]bool
@@ -72,13 +81,24 @@ type heldView struct {
 func (h *heldView) set(v *agentsapi.View, what agentsapi.What) {
 	now := v.Clone()
 	h.mu.Lock()
-	h.view = now
+	h.view = seen{View: now}
 	switch what := what.(type) {
 	case nil:
 		h.earlier = nil
 	case agentsapi.MessagesDropped:
 		h.earlier = slices.DeleteFunc(slices.Clone(h.earlier), func(m agentsapi.Message) bool { return m.ID >= what.From })
 	}
+	changed := h.changed
+	h.mu.Unlock()
+	if changed != nil {
+		changed()
+	}
+}
+
+// goAway tells that the service does not answer until it is set again.
+func (h *heldView) goAway() {
+	h.mu.Lock()
+	h.view.away = true
 	changed := h.changed
 	h.mu.Unlock()
 	if changed != nil {
@@ -98,7 +118,7 @@ func (h *heldView) watch(changed func()) (stop func()) {
 }
 
 // now is the session with the messages before it that were read.
-func (h *heldView) now() agentsapi.View {
+func (h *heldView) now() seen {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	v := h.view
@@ -137,7 +157,7 @@ func (h *heldView) precede(first agentsapi.MessageID, messages []agentsapi.Messa
 
 func newConversation(c *Client) *conversation {
 	t, cfg := locale.T(), c.cfg
-	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[agentsapi.View](transcript.Config{
+	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[seen](transcript.Config{
 		Text: cfg.Face(styling.Body), Class: transcriptClass, Px: cfg.Px, Home: cfg.Home, Spawn: func(fn func()) { go fn() }, Invoke: cfg.Host.Invoke,
 		Copy: c.copyText, CopyName: t.Get("agents-copy-code"),
 	})}
@@ -344,7 +364,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 		v.leave = nil
 	}
 	v.lines.Leave()
-	v.shown, v.held = nil, &heldView{}
+	v.shown, v.away, v.held = nil, false, &heldView{}
 	v.root.SetVisible(false)
 	if id == "" {
 		return
@@ -372,6 +392,8 @@ func (v *conversation) show(id agentsapi.SessionID) {
 			v.c.close(id)
 			return false
 		}
+		held.goAway()
+		view.Cursor = agentsapi.Cursor{}
 		return true
 	})
 }
@@ -392,19 +414,19 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 		}
 		return shelllocale.Desktop().Recent(at.In(v.c.cfg.Zone), v.c.cfg.now())
 	}
-	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (agentsapi.View, []transcript.Item) {
+	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (seen, []transcript.Item) {
 		now := held.now()
-		return now, transcriptItems(&now, held.opens, when)
-	}, held.watch, func(now agentsapi.View) {
+		return now, now.items(held.opens, when)
+	}, held.watch, func(now seen) {
 		if now.Deleted {
 			v.c.close(now.Session.ID)
 			return
 		}
 		opens := v.shown == nil
-		v.shown = &now
+		v.shown, v.away = &now.View, now.away
 		v.top.SetVisible(now.Earlier)
-		v.composer.refresh(&now)
-		v.asks.show(&now)
+		v.composer.refresh(v.shown)
+		v.asks.show(v.shown)
 		v.pulse.show(&now)
 		v.lay()
 		v.c.page.refresh()

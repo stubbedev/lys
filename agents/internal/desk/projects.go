@@ -50,6 +50,9 @@ func (p *Project) raise(i int) {
 type Projects struct {
 	All      []*Project
 	Activity agentsapi.Activity
+	// Away is that the service does not answer, so that nobody knows what goes
+	// on.
+	Away bool
 	// Deleted are the sessions that can be brought back, the latest first.
 	Deleted []agentsapi.DeletedSession
 }
@@ -193,11 +196,20 @@ func (p *Projects) Recent(without agentsapi.SessionID, most int) []agentsapi.Ses
 // urgency is how much a state asks to be looked at.
 var urgency = map[agentsapi.State]int{agentsapi.StateWorks: 1, agentsapi.StateFailed: 2, agentsapi.StateWaits: 3}
 
+// StateOf is what a session is at, as far as is known.
+func (p *Projects) StateOf(s agentsapi.Session) agentsapi.State {
+	state := p.Activity.Of(s)
+	if p.Away && state != agentsapi.StateFailed {
+		return agentsapi.StateIdle
+	}
+	return state
+}
+
 // State is the one of the project's sessions that asks most to be looked at.
 func (p *Projects) State(in *Project) agentsapi.State {
 	most := agentsapi.StateIdle
 	for _, s := range in.Sessions {
-		if now := p.Activity.Of(s); urgency[now] > urgency[most] {
+		if now := p.StateOf(s); urgency[now] > urgency[most] {
 			most = now
 		}
 	}

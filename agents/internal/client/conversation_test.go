@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
@@ -46,7 +47,7 @@ func noTime(time.Time) string { return "" }
 // folds under and what stands below.
 func inWords(v *agentsapi.View) string {
 	var out strings.Builder
-	for _, it := range transcriptItems(v, func(string) bool { return false }, noTime) {
+	for _, it := range (&seen{View: *v}).items(func(string) bool { return false }, noTime) {
 		if _, ok := it.Of.(uidoc.Actions); ok {
 			continue
 		}
@@ -186,6 +187,69 @@ func TestTheConversationGoesOn(t *testing.T) {
 	hs.until("the session to be left", func() bool { return hs.c.open() == "" && hs.c.page.says == pageSaysNoSession })
 }
 
+func TestNothingWorksWhileTheServiceIsAway(t *testing.T) {
+	const (
+		works = "site: | New colors | lys: | *Fix the build (Working) | Read the docs"
+		rests = "site: | New colors | lys: | *Fix the build | Read the docs"
+		atIt  = "Stop, dots, Working, shell running"
+	)
+	begun := []agentsapi.What{prompt(5, agentsapi.Text{Text: "Fix it"}), begins, answer(6, agentsapi.Call{ID: "a", Tool: "shell"})}
+	for name, tc := range map[string]struct {
+		back       []agentsapi.What
+		talk, side string
+	}{
+		"goes on":     {nil, atIt, works},
+		"interrupted": {[]agentsapi.What{results(7, agentsapi.Result{Call: "a", Status: agentsapi.StatusUnknown}), ends}, "shell outcome unknown", rests},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hs := newHarness(t, func(s *served) {
+				two(s)
+				s.happens("s1", begun...)
+			}, setup{memory: Remembered{Session: "s1"}})
+			hs.Hold()
+			hs.atWork(atIt, works)
+			hs.service.refuse(errors.New("not running"))
+			hs.atWork("The agents service is not answering. Trying again…, shell outcome unknown", rests)
+			hs.service.refuse(nil)
+			hs.service.happens("s1", tc.back...)
+			hs.Elapse()
+			hs.atWork(tc.talk, tc.side)
+		})
+	}
+}
+
+// atWork waits until the conversation tells that it goes on as talk, and the
+// sidebar as side.
+func (hs *harness) atWork(talk, side string) {
+	hs.t.Helper()
+	tells := func() string {
+		var out []string
+		hs.Run(func() {
+			v := hs.c.page.talk
+			if v.shown == nil {
+				return
+			}
+			if v.composer.halt.Visible() {
+				out = append(out, "Stop")
+			}
+			if v.pulse.root.Visible() {
+				if v.pulse.dots.Visible() {
+					out = append(out, "dots")
+				}
+				out = append(out, v.pulse.text.Text())
+			}
+			for _, it := range (&seen{View: *v.shown, away: v.away}).items(func(string) bool { return false }, noTime) {
+				if c, ok := it.Of.(called); ok {
+					out = append(out, c.action()+" "+c.end())
+				}
+			}
+		})
+		return strings.Join(out, ", ")
+	}
+	waittest.UntilShowing(hs.t, func() bool { return tells() == talk }, "a conversation with "+talk, tells)
+	hs.lists(side)
+}
+
 func TestASessionThatIsGoneIsNotReopened(t *testing.T) {
 	hs := newHarness(t, two, setup{memory: Remembered{Session: "gone"}})
 	hs.until("nothing to be open", func() bool { return hs.c.open() == "" })
@@ -310,7 +374,7 @@ func ranSteps(count int, odd ...int) []agentsapi.What {
 func TestManyStepsAreOneLine(t *testing.T) {
 	names := func(v *agentsapi.View, open ...string) string {
 		var out []string
-		for _, it := range transcriptItems(v, func(name string) bool { return slices.Contains(open, name) }, noTime) {
+		for _, it := range (&seen{View: *v}).items(func(name string) bool { return slices.Contains(open, name) }, noTime) {
 			if _, ok := it.Of.(uidoc.Actions); ok {
 				continue
 			}
@@ -366,7 +430,7 @@ func TestWhatCanBeDoneStandsUnderAMessage(t *testing.T) {
 			}
 		}
 		var out []string
-		for _, it := range transcriptItems(v, func(string) bool { return false }, noTime) {
+		for _, it := range (&seen{View: *v}).items(func(string) bool { return false }, noTime) {
 			if of, ok := it.Of.(uidoc.Actions); ok {
 				line := []string{it.Name, "under", of.From + ":"}
 				for _, b := range of.Buttons {

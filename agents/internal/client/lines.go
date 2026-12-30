@@ -58,6 +58,8 @@ type called struct {
 	// runs is that it is still to have a result, and waits that the user is
 	// asked about it.
 	runs, waits bool
+	// lost is that the service went away while it ran.
+	lost bool
 	// after is that it follows another, and within that it is in a group of
 	// them.
 	after, within bool
@@ -143,9 +145,9 @@ func actionsUnder(m agentsapi.Message, from, when string, rests bool) transcript
 	}}
 }
 
-// transcriptItems are what shows of a session, in order, with the groups of
-// calls open that opens tells and the time of a message as when writes it.
-func transcriptItems(v *agentsapi.View, opens func(name string) bool, when func(time.Time) string) []transcript.Item {
+// items are what shows of a session, in order, with the groups of calls open
+// that opens tells and the time of a message as when writes it.
+func (v *seen) items(opens func(name string) bool, when func(time.Time) string) []transcript.Item {
 	results := map[agentsapi.CallID]*agentsapi.Result{}
 	for _, m := range v.Messages {
 		for _, p := range m.Parts {
@@ -182,10 +184,11 @@ func transcriptItems(v *agentsapi.View, opens func(name string) bool, when func(
 		first := len(out)
 		for i, p := range m.Parts {
 			name := fmt.Sprintf("%d.%d", m.ID, i)
-			growing := m.Kind == agentsapi.KindAnswer && m.Finish == nil && v.Turn != nil && i == len(m.Parts)-1
+			growing := m.Kind == agentsapi.KindAnswer && m.Finish == nil && v.Turn != nil && !v.away && i == len(m.Parts)-1
 			if c, ok := p.(agentsapi.Call); ok {
 				one := called{call: c, result: results[c.ID], live: v.Output[c.ID], waits: waits[c.ID], after: afterCall}
 				one.runs = one.result == nil && v.Turn != nil && !c.Incomplete
+				one.lost = one.runs && v.away
 				add(name, one, one.section)
 				continue
 			}
@@ -424,6 +427,8 @@ func (c called) section() uidoc.SectionSpec {
 func (c called) end() string {
 	t := locale.T()
 	switch {
+	case c.lost:
+		return t.Get("agents-call-unknown")
 	case c.waits:
 		return t.Get("agents-waits")
 	case c.runs:

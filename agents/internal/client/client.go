@@ -238,6 +238,7 @@ func (c *Client) follow() {
 		})
 	}, func(err error) bool {
 		c.loses(err)
+		after = agentsapi.Cursor{}
 		return true
 	})
 }
@@ -273,7 +274,7 @@ func (c *Client) loses(err error) {
 		c.cfg.Log.Printf("agents: %v", err)
 	}
 	if (c.lost == nil) != (err == nil) {
-		c.lost = err
+		c.lost, c.projects.Away = err, err != nil
 		c.refresh()
 	}
 }

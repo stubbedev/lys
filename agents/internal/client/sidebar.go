@@ -261,7 +261,7 @@ func (s *sidebar) sessionRow(in *desk.Project, one agentsapi.Session) sideRow {
 		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.Name(in), Title: desk.Title(one),
 		Under: true, Edits: one.ID == s.renaming, Acts: true, Said: projects.Name(in),
 	}
-	if look, ok := stateLooks[projects.Activity.Of(one)]; ok {
+	if look, ok := stateLooks[projects.StateOf(one)]; ok {
 		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
 	} else {
 		r.Count = shelllocale.Desktop().RecentShort(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
