@@ -619,12 +619,12 @@ func (conn *Conn) send(ctx context.Context, msg *Message, ch chan *Call) *Call {
 		})
 	} else {
 		canceler()
-		call = &Call{Err: nil, Done: ch}
+		// lys-lib patch: the call is done once it is sent or failed to be.
+		call = &Call{Done: ch}
+		if err := conn.sendMessageAndIfClosed(msg, func() { call.Err = ErrClosed }); err != nil {
+			call.Err = err
+		}
 		ch <- call
-		// error is handled in handleSendError
-		_ = conn.sendMessageAndIfClosed(msg, func() {
-			call = &Call{Err: ErrClosed}
-		})
 	}
 	return call
 }

@@ -106,6 +106,12 @@ Drop the copy once upstream carries every fix below.
   `TestCloseWaitsForTheGoroutinesOfTheConnection`,
   `TestAMethodMayCloseItsOwnConnection` and
   `TestAConnectionClosedByItsContextLeavesNoGoroutine`, by goroutine id.
+- `conn.go`, `send`: a call that expects no reply is done once it was sent, or
+  with the error that kept it from being sent. Upstream said it was done
+  before, and on a closed connection returned another call that never was, so
+  `Object.Call` waited for ever and a service that told another something as
+  it ended did not end; a message that could not be written was reported as
+  sent. Pinned by `TestACallWithoutAReplySaysWhetherItWasSent`.
 - No initialisation: importing the package runs no code. Upstream built
   maps (`sigToType`, `varTypeMap`, the variant parser's signature sets,
   `transports`, which each transport's file filled from an `init`), a
