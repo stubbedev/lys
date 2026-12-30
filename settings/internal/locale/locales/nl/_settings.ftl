@@ -952,6 +952,7 @@ settings-section-default-types = Bestandstypen
 settings-default-web = Webbrowser
 settings-default-mail = E-mail
 settings-default-calendar = Agenda
+settings-default-contacts = Contacten
 settings-default-music = Muziek
 settings-default-video = Video
 settings-default-images = Afbeeldingen

@@ -42,6 +42,7 @@ var appCategories = []appCategory{
 	{"settings-default-web", []string{"x-scheme-handler/https", "x-scheme-handler/http", mediatype.HTML}},
 	{"settings-default-mail", []string{mediatype.MailtoLink}},
 	{"settings-default-calendar", []string{mediatype.Calendar}},
+	{"settings-default-contacts", []string{mediatype.VCard}},
 	{"settings-default-music", []string{mediatype.MP3, mediatype.FLAC, mediatype.Ogg}},
 	{"settings-default-video", []string{mediatype.MP4, mediatype.Matroska, mediatype.WebM}},
 	{"settings-default-images", []string{mediatype.PNG, mediatype.JPEG, mediatype.WebP}},

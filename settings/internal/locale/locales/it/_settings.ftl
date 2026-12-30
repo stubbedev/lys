@@ -962,6 +962,7 @@ settings-section-default-types = Tipi di file
 settings-default-web = Browser web
 settings-default-mail = Email
 settings-default-calendar = Calendario
+settings-default-contacts = Contatti
 settings-default-music = Musica
 settings-default-video = Video
 settings-default-images = Immagini
