@@ -1101,7 +1101,7 @@
       ]
     },
     "desktop-vms": {
-      "depends": ["lib", "polkit", "power", "secrets", "settings", "shell"],
+      "depends": ["lib", "mail", "polkit", "power", "secrets", "settings", "shell"],
       "vms": [["desktop-vms-screencast"], ["desktop-vms-session"], ["desktop-vms-idle"], ["desktop-vms-system"]]
     },
     "modules": {

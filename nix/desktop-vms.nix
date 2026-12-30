@@ -87,6 +87,7 @@
             inherit pkgs;
             lysShell = self.nixosModules.lys-shell;
           })
+          (import ./update-vm.nix {inherit pkgs self;})
         ];
         lys-desktop-vms-idle = session "lys-desktop-vms-idle" [
           (import ./idle-vm.nix {inherit pkgs self;})
