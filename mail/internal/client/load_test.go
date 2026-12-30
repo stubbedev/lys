@@ -15,7 +15,7 @@ import (
 func TestTheLoadOfAWindowWithManyMessages(t *testing.T) {
 	treetest.BundledIcons(t)
 	f := bigInbox(t)
-	for i := range int64(20) {
+	for i := range int64(bigInboxSize) {
 		f.shown[100+i] = shownMail{raw: "Subject: S\r\n\r\n" + strings.Repeat(fmt.Sprintf("Line %d of the message that goes on.\r\n", i), 200)}
 	}
 	f.compose().identities = []mailapi.Identity{{Account: "work", Name: "Ada", Address: "ada@work.example"}}
@@ -55,11 +55,11 @@ func TestTheLoadOfAWindowWithManyMessages(t *testing.T) {
 			Within: windowtest.Load{Allocs: 200, Bytes: 3600000, Painted: 270000, Asked: 1},
 		},
 		windowtest.Step{
-			Name: "a search", Do: func(i int) { c.search("subject"[:i+1]) },
+			Name: "a search", Do: func(i int) { c.search(windowtest.Typed("subject", i)) },
 			Within: windowtest.Load{Allocs: 3900, Bytes: 1600000, Painted: 940000, Asked: 2},
 		},
 		windowtest.Step{
-			Name: "another folder", Do: func(i int) { c.messages.load(FolderOf("work", []string{"Lists", mailapi.Inbox}[i%2])) },
+			Name: "another folder", Do: func(i int) { c.messages.load(FolderOf("work", []string{mailapi.Inbox, "Lists"}[i%2])) },
 			Within: windowtest.Load{Allocs: 1400, Bytes: 1600000, Painted: 930000, Asked: 1},
 		},
 	)

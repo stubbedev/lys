@@ -28,7 +28,7 @@ func TestTheLoadOfAWindowWithManyEvents(t *testing.T) {
 	}, windowtest.Load{Allocs: 32000, Bytes: 14900000, Painted: 1780000, Asked: 7})
 	steps := func(at, from viewKind, open, step, changed windowtest.Load) {
 		m.Hold(t, windowtest.Step{
-			Name: "opening the " + viewNames[at], Do: func(i int) { c.views.open([]viewKind{at, from}[i%2]) },
+			Name: "opening the " + viewNames[at], Do: func(i int) { c.views.open([]viewKind{from, at}[i%2]) },
 			Within: open,
 		},
 			windowtest.Step{
@@ -56,7 +56,7 @@ func TestTheLoadOfAWindowWithManyEvents(t *testing.T) {
 	find := hs.finder(t)
 	m.Frames = newFramesOf(t, hs, find, 420, 460).d
 	m.Hold(t, windowtest.Step{
-		Name: "typing in the search", Do: func(i int) { find.look("meeting"[:i+1]) },
+		Name: "typing in the search", Do: func(i int) { find.look(windowtest.Typed("meeting", i)) },
 		Within: windowtest.Load{Allocs: 5300, Bytes: 300000, Painted: 170000, Asked: 1},
 	})
 	hs.do(c.composeHere)

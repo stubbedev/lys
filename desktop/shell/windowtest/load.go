@@ -2,7 +2,6 @@ package windowtest
 
 import (
 	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -48,15 +47,24 @@ func (h *Host) Meter(root widget.Widget, width, height int) *Meter {
 // Step is something done in a window, and the most that it may take.
 type Step struct {
 	Name string
-	// Do is done stepRuns times, the first with 0.
-	Do     func(i int)
+	// Do is done stepRuns times in each round, and i counts on from round to
+	// round, from 0. What it does for one i may be more work than for another,
+	// but not than for one that is stepRuns away.
+	Do func(i int)
+	// Within is the most for the i with the most work.
 	Within Load
 }
 
+// stepRuns is how often a step is done in a round.
+const stepRuns = 6
+
+// Typed is word as far as run i of a step has typed it.
+func Typed(word string, i int) string { return word[:i%stepRuns%len(word)+1] }
+
 const (
-	// stepRuns is how often a step is done, for a run that something else
-	// falls in not to count.
-	stepRuns = 5
+	// rounds is how often all runs of a step are done: what something else adds
+	// to one, or doing it for the first time, is not in the least of them.
+	rounds = 3
 	// stepFrames is how many frames a window draws after each.
 	stepFrames = 8
 	// restAllocs and restBytes are the most that a window at rest allocates in
@@ -74,11 +82,13 @@ func (m *Meter) Hold(t *testing.T, steps ...Step) {
 	testbuild.SkipAllocBudget(t)
 	for _, s := range steps {
 		m.settle(t)
-		loads := make([]Load, stepRuns)
-		for i := range loads {
-			loads[i] = m.of(t, func() { m.Do(func() { s.Do(i) }) })
+		runs := make([][]Load, stepRuns)
+		for round := range rounds {
+			for i := range runs {
+				runs[i] = append(runs[i], m.of(t, func() { m.Do(func() { s.Do(round*stepRuns + i) }) }))
+			}
 		}
-		if is := median(loads); !is.within(s.Within) {
+		if is := costliest(runs); !is.within(s.Within) {
 			t.Errorf("%s takes %s, want no more than %s", s.Name, is, s.Within)
 		}
 	}
@@ -90,7 +100,7 @@ func (m *Meter) HoldOpening(t *testing.T, width, height int, open func() (root w
 	t.Helper()
 	testbuild.SkipAllocBudget(t)
 	m.settle(t)
-	loads := make([]Load, stepRuns)
+	loads := make([]Load, rounds)
 	for i := range loads {
 		one := Meter{Frames: treetest.NewFrames(treetest.DrawRaster), Do: m.Do, Asked: m.Asked}
 		var shut func()
@@ -103,7 +113,7 @@ func (m *Meter) HoldOpening(t *testing.T, width, height int, open func() (root w
 		})
 		m.Do(shut)
 	}
-	if is := median(loads); !is.within(within) {
+	if is := least(loads); !is.within(within) {
 		t.Errorf("opening the window takes %s, want no more than %s", is, within)
 	}
 }
@@ -143,21 +153,28 @@ func (m *Meter) of(t *testing.T, do func()) Load {
 	return l
 }
 
-// median is that of each thing by itself.
-func median(loads []Load) Load {
-	return Load{
-		Allocs:  middle(loads, func(l Load) uint64 { return l.Allocs }),
-		Bytes:   middle(loads, func(l Load) uint64 { return l.Bytes }),
-		Painted: middle(loads, func(l Load) int { return l.Painted }),
-		Asked:   middle(loads, func(l Load) int { return l.Asked }),
+// costliest is the most of each thing that any of runs takes, by the least of
+// its rounds.
+func costliest(runs [][]Load) Load {
+	var most Load
+	for _, loads := range runs {
+		l := least(loads)
+		most = Load{
+			Allocs: max(most.Allocs, l.Allocs), Bytes: max(most.Bytes, l.Bytes),
+			Painted: max(most.Painted, l.Painted), Asked: max(most.Asked, l.Asked),
+		}
 	}
+	return most
 }
 
-func middle[T int | uint64](loads []Load, of func(Load) T) T {
-	all := make([]T, len(loads))
-	for i, l := range loads {
-		all[i] = of(l)
+// least is the least of each thing by itself.
+func least(loads []Load) Load {
+	low := loads[0]
+	for _, l := range loads[1:] {
+		low = Load{
+			Allocs: min(low.Allocs, l.Allocs), Bytes: min(low.Bytes, l.Bytes),
+			Painted: min(low.Painted, l.Painted), Asked: min(low.Asked, l.Asked),
+		}
 	}
-	slices.Sort(all)
-	return all[len(all)/2]
+	return low
 }

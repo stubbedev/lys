@@ -61,8 +61,8 @@ func TestTheLoadOfAWindowWithManyNotes(t *testing.T) {
 	c := hs.c
 	m.Hold(t,
 		windowtest.Step{
-			Name: "opening a long note", Do: func(i int) { c.page.open([]notesapi.ID{longNote, "folder1/n1.md"}[i%2]) },
-			Within: windowtest.Load{Allocs: 8000, Bytes: 1000000, Painted: 460000, Asked: 2},
+			Name: "opening a long note", Do: func(i int) { c.page.open([]notesapi.ID{"folder1/n1.md", longNote}[i%2]) },
+			Within: windowtest.Load{Allocs: 32000, Bytes: 7600000, Painted: 460000, Asked: 2},
 		},
 		windowtest.Step{
 			Name: "scrolling a long note", Do: func(int) { treetest.All[*widget.Scroll](c.page.root)[0].ScrollBy(0, 1) },
@@ -74,14 +74,14 @@ func TestTheLoadOfAWindowWithManyNotes(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "scrolling the list", Do: func(int) { c.list.list.ScrollBy(0, 1) },
-			Within: windowtest.Load{Allocs: 400, Bytes: 10000, Painted: 210000},
+			Within: windowtest.Load{Allocs: 480, Bytes: 36000, Painted: 210000},
 		},
 		windowtest.Step{
 			Name: "the next note", Do: func(i int) { c.list.list.Select(i + 3) },
 			Within: windowtest.Load{Allocs: 1400, Bytes: 200000, Painted: 700000, Asked: 2},
 		},
 		windowtest.Step{
-			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged("note"[:i%4+1]) },
+			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged(windowtest.Typed("note", i)) },
 			Within: windowtest.Load{Allocs: 8000, Bytes: 630000, Painted: 210000, Asked: 1},
 		},
 		windowtest.Step{

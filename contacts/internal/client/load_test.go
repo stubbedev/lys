@@ -29,7 +29,7 @@ func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
 		c := New(hs.c.cfg)
 		c.Start()
 		return c.Root(), c.Close
-	}, windowtest.Load{Allocs: 80000, Bytes: 9400000, Painted: 880000, Asked: 7})
+	}, windowtest.Load{Allocs: 14000, Bytes: 6500000, Painted: 880000, Asked: 7})
 	c := hs.c
 	m.Hold(t,
 		windowtest.Step{
@@ -41,12 +41,12 @@ func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
 			Within: windowtest.Load{Allocs: 1500, Bytes: 230000, Painted: 670000, Asked: 5},
 		},
 		windowtest.Step{
-			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged("person"[:i+1]) },
+			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged(windowtest.Typed("person", i)) },
 			Within: windowtest.Load{Allocs: 2200, Bytes: 190000, Painted: 210000, Asked: 1},
 		},
 		windowtest.Step{
-			Name: "another place", Do: func(i int) { c.show(Place{Kind: []PlaceKind{PlaceDays, PlaceKind(0)}[i%2]}) },
-			Within: windowtest.Load{Allocs: 12000, Bytes: 1000000, Painted: 870000, Asked: 1},
+			Name: "another place", Do: func(i int) { c.show(Place{Kind: []PlaceKind{PlaceKind(0), PlaceDays}[i%2]}) },
+			Within: windowtest.Load{Allocs: 12000, Bytes: 1260000, Painted: 870000, Asked: 6},
 		},
 		windowtest.Step{
 			Name: "a change elsewhere", Do: func(int) { c.Changed() },

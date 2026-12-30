@@ -73,13 +73,13 @@ func TestTheLoadOfAWindowWithALongSession(t *testing.T) {
 			Within: windowtest.Load{Allocs: 150, Bytes: 10000, Painted: 15000},
 		},
 		windowtest.Step{
-			Name: "typing in the search", Do: func(i int) { c.side.find("session"[:i+1]) },
+			Name: "typing in the search", Do: func(i int) { c.side.find(windowtest.Typed("session", i)) },
 			Within: windowtest.Load{Allocs: 1100, Bytes: 700000, Asked: 1},
 		},
 		windowtest.Step{Name: "another session", Do: func(i int) {
 			session = []agentsapi.SessionID{"s1", "long"}[i%2]
 			c.Open(session)
-		}, Within: windowtest.Load{Allocs: 3000, Bytes: 510000, Painted: 1660000, Asked: 2}},
+		}, Within: windowtest.Load{Allocs: 87000, Bytes: 11800000, Painted: 2070000, Asked: 2}},
 	)
 	m.Do(func() { session = "long"; c.Open(session); c.page.talk.lines.View.End() })
 	answer := agentsapi.MessageID(3*manyTurns + 2)
@@ -91,5 +91,5 @@ func TestTheLoadOfAWindowWithALongSession(t *testing.T) {
 	m.Hold(t, windowtest.Step{Name: "an answer that goes on", Do: func(int) {
 		hs.service.Happens(session, agentsapi.PartGrown{Message: answer, Offset: len(text), Text: " word"})
 		text += " word"
-	}, Within: windowtest.Load{Allocs: 300, Bytes: 650000, Painted: 1000}})
+	}, Within: windowtest.Load{Allocs: 350, Bytes: 650000, Painted: 54000}})
 }
