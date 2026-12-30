@@ -107,6 +107,14 @@ textview.calendar-field:focus {
   padding: 0 0 0 var(--space-sm);
 }
 
+.calendar-todo-when > button.calendar-field {
+  padding-right: var(--space-xs);
+}
+
+.calendar-todo-when > .calendar-time-field {
+  padding-left: var(--space-xs);
+}
+
 .calendar-time-field.starts {
   padding-right: 0;
 }

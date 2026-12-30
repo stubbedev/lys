@@ -143,6 +143,7 @@ func (e *todoEditor) when() widget.Widget {
 		e.fill()
 	}
 	line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceXS), 0)
+	line.AddClass("calendar-todo-when")
 	line.AppendAligned(day, false, widget.AlignCenter)
 	line.AppendAligned(e.clock, false, widget.AlignCenter)
 	line.AppendAligned(e.clear, false, widget.AlignCenter)
