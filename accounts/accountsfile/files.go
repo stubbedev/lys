@@ -1,6 +1,7 @@
 package accountsfile
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -73,30 +74,78 @@ func (s Store) Path() (string, error) {
 	return s.File, nil
 }
 
-// Adopt moves the former file to where the accounts are now, once. A link, or
-// a file in a linked directory, belongs to whoever made it: it stays, is read
-// where it is, and the error says so with accountsapi.ErrLinked.
+// Adopt copies the former file to where the accounts are now, once, and leaves
+// a link to there in its place: a Mail from before lys-accounts that still runs
+// deletes the mail of every account when the file is gone. A link, or a file in
+// a linked directory, belongs to whoever made it: it stays, is read where it
+// is, and the error says so with accountsapi.ErrLinked.
 func (s Store) Adopt() (moved bool, err error) {
 	path, err := s.Path()
-	if err != nil || path != s.Former {
+	if err != nil {
 		return false, err
 	}
-	for _, p := range [...]string{s.Former, filepath.Dir(s.Former)} {
-		link, err := linked(p)
-		if err != nil {
-			return false, err
+	link, err := s.formerLink()
+	if err != nil {
+		return false, err
+	}
+	if path != s.Former {
+		if link != "" {
+			return false, nil
 		}
-		if link {
-			return false, accountsapi.ErrLinked.Errorf("%s is a link, so the accounts are read there; have what makes it write %s instead", p, s.File)
-		}
+		return false, s.linkFormer()
+	}
+	if link != "" {
+		return false, accountsapi.ErrLinked.Errorf("%s is a link, so the accounts are read there; have what makes it write %s instead", link, s.File)
+	}
+	data, err := os.ReadFile(s.Former)
+	if err != nil {
+		return false, fmt.Errorf("move the accounts: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(s.File), 0o700); err != nil {
 		return false, fmt.Errorf("move %s: %w", s.Former, err)
 	}
-	if err := os.Rename(s.Former, s.File); err != nil {
+	if err := atomicfile.CreateFile(s.File, data, 0o600); err != nil {
 		return false, fmt.Errorf("move the accounts, which are read where they are: %w", err)
 	}
-	return true, nil
+	return true, s.linkFormer()
+}
+
+// formerLink is what of the former path is a link, "" for nothing.
+func (s Store) formerLink() (string, error) {
+	for _, p := range [...]string{s.Former, filepath.Dir(s.Former)} {
+		link, err := linked(p)
+		if err != nil {
+			return "", err
+		}
+		if link {
+			return p, nil
+		}
+	}
+	return "", nil
+}
+
+// linkFormer puts a link to the file in place of a former one that holds the
+// same. Another one is somebody's, and stays.
+func (s Store) linkFormer() error {
+	former, err := os.ReadFile(s.Former)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the former accounts: %w", err)
+	}
+	data, err := os.ReadFile(s.File)
+	if err != nil {
+		return fmt.Errorf("read the accounts: %w", err)
+	}
+	if !bytes.Equal(former, data) {
+		return nil
+	}
+	target, err := filepath.Rel(filepath.Dir(s.Former), s.File)
+	if err != nil {
+		return fmt.Errorf("link %s to %s: %w", s.Former, s.File, err)
+	}
+	return atomicfile.Symlink(target, s.Former)
 }
 
 func (s Store) Load() (Config, error) {

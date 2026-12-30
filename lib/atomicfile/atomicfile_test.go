@@ -81,6 +81,34 @@ func TestFailedWriteLeavesTheTargetAndNoTemporary(t *testing.T) {
 	}
 }
 
+func TestSymlinkReplacesAFileAndLeavesOneItCannotReplace(t *testing.T) {
+	dir := t.TempDir()
+	path, full := filepath.Join(dir, "f"), filepath.Join(dir, "full")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"first", "second"} {
+		if err := Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.Readlink(path); err != nil || got != target {
+			t.Errorf("links to %q, %v, want %q", got, err, target)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(full, "inside"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := Symlink("first", full); !errors.Is(err, syscall.EISDIR) || !strings.Contains(err.Error(), full) {
+		t.Errorf("replace a directory: %v, want EISDIR naming %s", err, full)
+	}
+	if err := Symlink("first", filepath.Join(dir, "absent", "f")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("into a missing directory: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+		t.Errorf("%d entries in the directory, want only the two targets", len(entries))
+	}
+}
+
 func TestMissingDirectoryIsReported(t *testing.T) {
 	dir := t.TempDir()
 	if err := WriteFile(filepath.Join(dir, "absent", "f"), nil, 0o600); err == nil {

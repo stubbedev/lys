@@ -7,6 +7,9 @@ self: {
   cfg = config.services.lys-accounts;
   activation = "dbus-1/services/dev.stubbe.lys.Accounts1.service";
   yaml = pkgs.formats.yaml {};
+  accountsFile = yaml.generate "lys-accounts.yaml" (
+    {inherit (cfg) accounts;} // lib.optionalAttrs (cfg.oauthClients != {}) {oauth-clients = cfg.oauthClients;}
+  );
   programs = lib.unique (import ./programs.nix ++ [(lib.replaceStrings ["/etc/profiles/per-user/${config.home.username}/"] ["/etc/profiles/per-user/%u/"] "${config.home.profileDirectory}/bin")]);
 in {
   options.services.lys-accounts =
@@ -62,9 +65,10 @@ in {
         '';
       }
       // lib.optionalAttrs (cfg.accounts != []) {
-        "lys/accounts.yaml".source = yaml.generate "lys-accounts.yaml" (
-          {inherit (cfg) accounts;} // lib.optionalAttrs (cfg.oauthClients != {}) {oauth-clients = cfg.oauthClients;}
-        );
+        "lys/accounts.yaml".source = accountsFile;
+        # A lys-mail of 0.5.6 or older that runs during the switch deletes its
+        # mail when this path goes.
+        "lys-mail/accounts.yaml".source = accountsFile;
       };
   };
 }

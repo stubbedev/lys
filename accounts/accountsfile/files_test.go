@@ -60,14 +60,39 @@ func TestMailsFileMovesOverOnceAndUnchanged(t *testing.T) {
 	if data, err := os.ReadFile(s.File); err != nil || string(data) != full {
 		t.Fatalf("the moved file holds %q, %v", data, err)
 	}
-	if _, err := os.Lstat(s.Former); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the former file is still there: %v", err)
+	if target, err := os.Readlink(s.Former); err != nil || target != "../lys/accounts.yaml" {
+		t.Fatalf("the former file links to %q, %v", target, err)
+	}
+	if data, err := os.ReadFile(s.Former); err != nil || string(data) != full {
+		t.Fatalf("a Mail from before reads %q, %v", data, err)
 	}
 	wantAccounts(t, s, 2)
+	if moved, err := s.Adopt(); err != nil || moved {
+		t.Fatalf("moved again: %t, %v", moved, err)
+	}
 
+	if err := os.Remove(s.Former); err != nil {
+		t.Fatal(err)
+	}
 	write(t, s.Former, "accounts: []\n")
 	if moved, err := s.Adopt(); err != nil || moved {
 		t.Fatalf("a second file moved over the accounts: %t, %v", moved, err)
+	}
+	if data, err := os.ReadFile(s.Former); err != nil || string(data) != "accounts: []\n" {
+		t.Fatalf("a file somebody put there became %q, %v", data, err)
+	}
+	wantAccounts(t, s, 2)
+}
+
+func TestAMoveThatWasCutShortIsFinished(t *testing.T) {
+	s := storeIn(t, t.TempDir())
+	write(t, s.Former, full)
+	write(t, s.File, full)
+	if moved, err := s.Adopt(); err != nil || moved {
+		t.Fatalf("moved %t, %v", moved, err)
+	}
+	if target, err := os.Readlink(s.Former); err != nil || target != "../lys/accounts.yaml" {
+		t.Fatalf("the former file links to %q, %v", target, err)
 	}
 	wantAccounts(t, s, 2)
 }

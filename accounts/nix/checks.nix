@@ -78,6 +78,8 @@
       ${fail (configured.xdg.configFile."systemd/user/lys-accounts.service".source != "${pkg}/lib/systemd/user/lys-accounts.service") "the unit is not the package's"}
       grep -qxF 'ExecStart=${pkg}/bin/lys-accounts --programs /run/current-system/sw/bin --programs /etc/profiles/per-user/%u/bin --programs /home/u/.nix-profile/bin' ${pkgs.writeText "programs.conf" bare.xdg.configFile."systemd/user/lys-accounts.service.d/programs.conf".text}
       ${fail (bare.xdg.configFile ? "lys/accounts.yaml") "no accounts still writes an accounts file"}
+      ${fail (bare.xdg.configFile ? "lys-mail/accounts.yaml") "no accounts still writes Mail's former accounts file"}
+      ${fail (configured.xdg.configFile."lys-mail/accounts.yaml".source != configured.xdg.configFile."lys/accounts.yaml".source) "Mail's former accounts file is not the accounts file"}
       grep -qxF 'accounts:' ${configured.xdg.configFile."lys/accounts.yaml".source}
       grep -qF 'id: work' ${configured.xdg.configFile."lys/accounts.yaml".source}
       if grep -qF 'oauth-clients' ${configured.xdg.configFile."lys/accounts.yaml".source}; then echo 'no OAuth clients still writes oauth-clients' >&2; exit 1; fi

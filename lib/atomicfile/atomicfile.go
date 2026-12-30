@@ -148,6 +148,16 @@ func WriteFileOwned(path string, data []byte, own Ownership) error {
 	return replace(path, own, syncDir, writeData(data))
 }
 
+// Symlink replaces path with a symbolic link to target. There is something at
+// path at every moment if there was before.
+func Symlink(target, path string) error {
+	tmp, err := temporary(path, func(name string) error { return unix.Symlink(target, name) })
+	if err != nil {
+		return fmt.Errorf("atomicfile: link %s: %w", path, err)
+	}
+	return rename(tmp, path, keepRename)
+}
+
 func writeData(data []byte) func(tempFile) error {
 	return func(f tempFile) error {
 		_, err := f.Write(data)
@@ -176,6 +186,10 @@ func replace(path string, own Ownership, after afterRename, write func(tempFile)
 	if err != nil {
 		return err
 	}
+	return rename(tmp, path, after)
+}
+
+func rename(tmp, path string, after afterRename) error {
 	if err := unix.Rename(tmp, path); err != nil {
 		_ = unix.Unlink(tmp)
 		return fmt.Errorf("atomicfile: replace %s: %w", path, os.NewSyscallError("rename", err))
@@ -249,21 +263,31 @@ func appendTempPrefix(buf []byte, path string) []byte {
 }
 
 func createTemp(path string) (tempFile, string, error) {
+	var f tempFile
+	name, err := temporary(path, func(name string) (err error) {
+		f.fd, err = unix.Open(name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
+		return err
+	})
+	return f, name, err
+}
+
+// temporary has create make something of a name beside path that is free.
+func temporary(path string, create func(name string) error) (string, error) {
 	buf := appendTempPrefix(make([]byte, 0, len(path)+16), path)
 	prefixLen := len(buf)
 	for range tempAttempts {
 		buf = strconv.AppendUint(buf[:prefixLen], uint64(rand.Uint32()), 10) //nolint:gosec // a name O_EXCL retries on collision, not a secret
 		name := string(buf)
-		fd, err := unix.Open(name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
+		err := create(name)
 		if errors.Is(err, unix.EEXIST) {
 			continue
 		}
 		if err != nil {
-			return tempFile{}, "", &os.PathError{Op: "open", Path: name, Err: err}
+			return "", &os.PathError{Op: "create", Path: name, Err: err}
 		}
-		return tempFile{fd: fd}, name, nil
+		return name, nil
 	}
-	return tempFile{}, "", fmt.Errorf("every one of %d temporary names beside %s is taken", tempAttempts, path)
+	return "", fmt.Errorf("every one of %d temporary names beside %s is taken", tempAttempts, path)
 }
 
 type tempFile struct{ fd int }

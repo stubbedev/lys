@@ -234,11 +234,13 @@ No file at all means no accounts, and so does `accounts: []`. A file without an
 
 Mail kept its accounts in `~/.config/lys-mail/accounts.yaml`. That file moves to
 `~/.config/lys/accounts.yaml` by itself, unchanged, the first time an account is
-used, and every password and sign-in goes on working. `oauth: google` still
-means `provider: google`.
+used, and every password and sign-in goes on working. A link stays in its
+former place, for a Mail from before the update that still runs. `oauth: google`
+still means `provider: google`.
 
 A file that is a link stays where it is and is read there, and the log says so.
 home-manager's module writes the new place once `services.lys-accounts` or
 `services.lys-mail` is updated: `services.lys-mail.accounts` and
 `.oauthClients` are now `services.lys-accounts.accounts` and `.oauthClients`,
-and the former names still work.
+and the former names still work. The module writes the former place as well, for
+the same reason as the link above.
