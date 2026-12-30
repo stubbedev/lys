@@ -43,6 +43,9 @@ type turn struct {
 	words string
 	// holds is how often hooks had the model go on.
 	holds int
+	// touched are the files, by absolute paths, that calls touched since the
+	// model was told of those of instructions beside them. It is guarded by mu.
+	touched []string
 	// taken are the orders of the prompts it took that are no message yet.
 	taken []int64
 }
@@ -141,21 +144,52 @@ func (t *turn) say(w agentsapi.Waiting) error {
 	return nil
 }
 
-func (t *turn) note(text string) error {
-	_, err := t.add(message(agentsapi.KindNote, agentsapi.Text{Text: text}))
+func (t *turn) note(text string, instructions ...agentsapi.Part) error {
+	_, err := t.add(message(agentsapi.KindNote, append(instructions, agentsapi.Text{Text: text})...))
 	return err
 }
 
-// takeNotes gives the model what the tools had to tell it.
+// deeper is what the project says of the folders that were touched, which the
+// model is told once. What was told is forgotten with the messages it was in, so
+// that it is told again.
+func (t *turn) deeper(touched []string) ([]agentsapi.Part, error) {
+	if len(touched) == 0 {
+		return nil, nil
+	}
+	var told []prompt.Instruction
+	for _, m := range t.history {
+		for _, p := range m.Parts {
+			if text, ok := p.(agentsapi.Text); ok && text.Instructions != "" {
+				told = append(told, prompt.Instruction{Path: text.Instructions, Text: text.Text})
+			}
+		}
+	}
+	found, err := prompt.Deeper(t.root(), touched, told)
+	parts := make([]agentsapi.Part, len(found))
+	for i, f := range found {
+		parts[i] = agentsapi.Text{Text: f.Text, Instructions: f.Path}
+	}
+	return parts, err
+}
+
+// takeNotes gives the model what the tools had to tell it, and what the
+// project says of the folders they were in.
 func (t *turn) takeNotes() error {
 	t.mu.Lock()
-	notes := t.notes
-	t.notes = nil
+	notes, touched := t.notes, t.touched
+	t.notes, t.touched = nil, nil
 	t.mu.Unlock()
+	instructions, err := t.deeper(touched)
+	if err != nil {
+		notes = append(notes, upper(err.Error()))
+	}
+	if len(instructions) > 0 {
+		notes = append(notes, "The instructions above hold for what is below their folder, beside those of the project. Check what you already did there against them.")
+	}
 	if len(notes) == 0 {
 		return nil
 	}
-	return t.note(strings.Join(notes, "\n\n"))
+	return t.note(strings.Join(notes, "\n\n"), instructions...)
 }
 
 // ready makes the tools of the session and reads its history.

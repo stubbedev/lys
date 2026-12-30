@@ -3,6 +3,7 @@ package prompt
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,5 +71,63 @@ func TestInstructionsThatCannotBeReadAreAnError(t *testing.T) {
 	}
 	if got, err := System(Facts{Root: root}); err == nil {
 		t.Errorf("read %q", got)
+	}
+}
+
+func TestFoldersHaveInstructionsOfTheirOwn(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "AGENTS.md"), "of the project")
+	write(t, filepath.Join(root, ".gitignore"), "/deps\n")
+	write(t, filepath.Join(root, "a/AGENTS.md"), "of a")
+	write(t, filepath.Join(root, "a/b/CLAUDE.md"), "of b")
+	write(t, filepath.Join(root, "a/b/c/x.go"), "")
+	write(t, filepath.Join(root, "other/AGENTS.md"), "of another")
+	write(t, filepath.Join(root, "deps/AGENTS.md"), "of a stranger")
+	for link, to := range map[string]string{"a/CLAUDE.md": "AGENTS.md", "other/CLAUDE.md": "../AGENTS.md"} {
+		if err := os.Symlink(to, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := Instruction{Path: filepath.Join(root, "a/AGENTS.md"), Text: "of a"}
+	for name, tc := range map[string]struct {
+		touched []string
+		told    []Instruction
+		want    []string
+	}{
+		"nothing":                        {},
+		"the top":                        {touched: []string{"x.go", "."}},
+		"a file, the outer folder first": {touched: []string{"a/b/c/x.go", "a/b/y.go"}, want: []string{"a/AGENTS.md", "a/b/CLAUDE.md"}},
+		"a folder":                       {touched: []string{"other"}, want: []string{"other/AGENTS.md"}},
+		"a file there is not yet":        {touched: []string{"a/new/deeper/x.go"}, want: []string{"a/AGENTS.md"}},
+		"what was told":                  {touched: []string{"a/b/x.go"}, told: []Instruction{a}, want: []string{"a/b/CLAUDE.md"}},
+		"what git ignores":               {touched: []string{"deps/lib/x.go"}},
+		"outside the project":            {touched: []string{"../elsewhere/x.go"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var touched, got []string
+			for _, path := range tc.touched {
+				touched = append(touched, filepath.Join(root, path))
+			}
+			found, err := Deeper(root, touched, tc.told)
+			for _, i := range found {
+				path, _ := filepath.Rel(root, i.Path)
+				got = append(got, path)
+				if data, _ := os.ReadFile(i.Path); !strings.Contains(i.Text, i.Path) || !strings.Contains(i.Text, string(data)) {
+					t.Errorf("%s is told as %q", path, i.Text)
+				}
+			}
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("%q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestInstructionsOfFoldersAreBoundedInAll(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "a/AGENTS.md"), "word")
+	got, err := Deeper(root, []string{filepath.Join(root, "a")}, []Instruction{{Text: strings.Repeat("x", maxAllInstructions)}})
+	if err != nil || len(got) != 1 || strings.Contains(got[0].Text, "word") || !strings.Contains(got[0].Text, "0 of its 4 bytes") {
+		t.Errorf("%q, %v", got, err)
 	}
 }

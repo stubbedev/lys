@@ -108,41 +108,60 @@ func System(f Facts) ([]string, error) {
 		f.Root, f.OS, f.Shell, f.Now.Format("Monday, 2 January 2006"))), nil
 }
 
+// Instruction is what the model is told a file of instructions says.
+type Instruction struct{ Path, Text string }
+
 func instructions(f Facts) (string, error) {
-	var paths []string
+	r := reader{left: maxAllInstructions}
 	if f.Home != "" {
 		for _, name := range userFiles {
-			paths = append(paths, filepath.Join(f.Home, name))
+			if err := r.add(filepath.Join(f.Home, name)); err != nil {
+				return "", err
+			}
 		}
 	}
 	for _, name := range projectFiles {
-		paths = append(paths, filepath.Join(f.Root, name))
+		if err := r.add(filepath.Join(f.Root, name)); err != nil {
+			return "", err
+		}
 	}
 	var out strings.Builder
-	read := make([]fs.FileInfo, 0, len(paths))
-	left := maxAllInstructions
-	for _, path := range paths {
-		info, err := os.Stat(path)
-		if errors.Is(err, fs.ErrNotExist) || err == nil && (!info.Mode().IsRegular() || same(read, info)) {
-			continue
-		}
-		if err != nil {
-			return "", fmt.Errorf("read the instructions of the session: %w", err)
-		}
-		read = append(read, info)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", fmt.Errorf("read the instructions of the session: %w", err)
-		}
-		text, whole := cut(string(data), min(maxInstructions, left))
-		left -= len(text)
-		fmt.Fprintf(&out, "Instructions from %s:\n\n%s\n", path, strings.TrimSpace(text))
-		if !whole {
-			fmt.Fprintf(&out, "\n(%s goes on: %d of its %d bytes are above. Read the rest of it before you rely on it.)\n", path, len(text), len(data))
-		}
-		out.WriteString("\n")
+	for _, i := range r.out {
+		out.WriteString(i.Text)
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// reader reads files of instructions, each once, until they are left bytes
+// long.
+type reader struct {
+	left int
+	read []fs.FileInfo
+	out  []Instruction
+}
+
+// add reads the file at path, if there is one.
+func (r *reader) add(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && (!info.Mode().IsRegular() || same(r.read, info)) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the instructions of the session: %w", err)
+	}
+	r.read = append(r.read, info)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read the instructions of the session: %w", err)
+	}
+	text, whole := cut(string(data), min(maxInstructions, r.left))
+	r.left -= len(text)
+	told := fmt.Sprintf("Instructions from %s:\n\n%s\n", path, strings.TrimSpace(text))
+	if !whole {
+		told += fmt.Sprintf("\n(%s goes on: %d of its %d bytes are above. Read the rest of it before you rely on it.)\n", path, len(text), len(data))
+	}
+	r.out = append(r.out, Instruction{path, told + "\n"})
+	return nil
 }
 
 // same reports a file that was read under another name, as CLAUDE.md often

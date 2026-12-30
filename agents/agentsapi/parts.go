@@ -15,6 +15,8 @@ type Part interface{ PartKind() string }
 // Text is what a message says.
 type Text struct {
 	Text string `json:"text"`
+	// Instructions is the file of instructions that it repeats, "" for none.
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // Said is what another session said.

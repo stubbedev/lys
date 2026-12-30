@@ -271,6 +271,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 			return failed(tool.Output{}, context.Cause(ctx))
 		}
 	}
+	t.touches(plan)
 	live := t.liveOutput(c.ID)
 	out, err = plan.Run(ctx, live.write)
 	live.end()
@@ -281,6 +282,15 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 		return failed(out, err)
 	}
 	return does, out, agentsapi.StatusOK, nil
+}
+
+// touches remembers the files of plan.
+func (t *turn) touches(plan tool.Plan) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, c := range plan.Claims {
+		t.touched = append(append(t.touched, c.Files.Reads...), c.Files.Changes...)
+	}
 }
 
 // spill puts a result too long for the model in a file.

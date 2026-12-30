@@ -47,6 +47,17 @@ Of what a command writes, the first 6,000 bytes and the last 128 KiB are held in
 memory, up to 64 MiB are kept in a file, and the model reads at most 30,000 bytes
 at once. The memory and time of the command itself are not limited.
 
+## Instructions of a project
+
+A session begins with `AGENTS.md` and `CLAUDE.md` of the project, with their `.local.md`
+beside them, and with `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. Those deeper in the
+project are read when a tool first touches something below their folder, the outer ones
+first, and again once a summary has taken their place. Those in a folder that git
+ignores, as the dependencies of a project often are, are not read.
+
+Of one file the model gets 32 KiB, and 96 KiB of all at the beginning and of all that
+come later. It is told where a file goes on.
+
 ## Pages from the web
 
 Fetching a page is asked about for each host. The address is checked after the name
