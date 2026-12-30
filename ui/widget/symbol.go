@@ -58,7 +58,20 @@ const (
 	SymbolFolder
 	// SymbolFile is a page with its corner folded (a document, a file).
 	SymbolFile
+	// SymbolBullet is a dot (an item of a list).
+	SymbolBullet
+	// SymbolBulletRing is an outlined dot (an item of a list in one).
+	SymbolBulletRing
+	// SymbolBulletSquare is a small square (an item one deeper still).
+	SymbolBulletSquare
 )
+
+// listSymbols are listBullets drawn, as a font may lack them.
+var listSymbols = [len(listBullets)]SymbolKind{SymbolBullet, SymbolBulletRing, SymbolBulletSquare}
+
+// ListSymbol is the mark of an item of a list without numbers that stands depth
+// lists deep.
+func ListSymbol(depth int) SymbolKind { return listSymbols[depth%len(listSymbols)] }
 
 // chevronAngle is each chevron kind's rotation from right-pointing.
 var chevronAngle = map[SymbolKind]float64{
@@ -193,6 +206,17 @@ func paintSymbol(cv *render.Canvas, kind SymbolKind, b render.Rect, size int, co
 		fx, fy, fr := float64(cx), float64(cy), float64(r)
 		cv.Arc(fx, fy-float64(fr/2), fr/2, float64(w), 0, 2*math.Pi, col)
 		cv.Arc(fx, fy+float64(1.2*fr), 0.95*fr, float64(w), math.Pi, math.Pi, col)
+	case SymbolBullet, SymbolBulletRing, SymbolBulletSquare:
+		d := max(atScale(symbolDotMin), size/2)
+		dot := render.Rect{X: cx - d/2, Y: cy - d/2, W: d, H: d}
+		switch kind {
+		case SymbolBulletRing:
+			cv.RoundedBorder(dot, render.UniformCorners(d/2), render.UniformInsets(w), col)
+		case SymbolBulletSquare:
+			cv.FillRect(dot, col)
+		default:
+			cv.RoundedRect(dot, d/2, col)
+		}
 	case SymbolEllipsis:
 		d := max(atScale(symbolDotMin), size/8)
 		for _, x := range [...]int{cx - r, cx, cx + r} {

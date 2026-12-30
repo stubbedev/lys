@@ -18,9 +18,9 @@ var headingScales = [richtext.HeadingLevels]float64{1.6, 1.4, 1.2, 1.1, 1, 1}
 // from 1 to richtext.HeadingLevels, sets unless a stylesheet sizes it.
 func HeadingScale(level int) float64 { return headingScales[level-1] }
 
-// ListBullets are the marks of the items of a list without numbers, one a
+// listBullets are the marks of the items of a list without numbers, one a
 // depth, the first again after the last.
-var ListBullets = [...]string{"•", "◦", "▪"}
+var listBullets = [...]string{"•", "◦", "▪"}
 
 // What a block's row measures in ems of the text: how far a list item, a
 // quote and a line of an outline of either stand in, how wide a quote's bar
@@ -316,7 +316,7 @@ func (r *blockRow) showMarker(b richtext.Block) {
 	r.check.SetVisible(task)
 	switch b.Kind {
 	case richtext.Bullet:
-		r.bullet.SetText(ListBullets[b.Depth%len(ListBullets)])
+		r.bullet.SetText(listBullets[b.Depth%len(listBullets)])
 	case richtext.Fold:
 		r.showFold(b)
 	case richtext.Task:

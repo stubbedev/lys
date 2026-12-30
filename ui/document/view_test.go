@@ -3,6 +3,7 @@ package document
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -496,7 +497,7 @@ func TestEachKindOfTextStylesItsLabel(t *testing.T) {
 		Heading{Level: 2, Text: text("Title")},
 		para("Body"),
 		Note{Text: "aside"},
-		List{Items: []Item{{Blocks: []Block{para("item")}}}},
+		List{Ordered: true, Start: 1, Items: []Item{{Blocks: []Block{para("item")}}}},
 		Quote{Blocks: []Block{para("quoted")}},
 		Table{Align: []Align{AlignStart}, Header: []Inline{text("head")}, Rows: [][]Inline{{text("cell")}}},
 		Picture{Text: text("lost"), Size: image.Pt(4, 4)},
@@ -520,7 +521,7 @@ func TestEachKindOfTextStylesItsLabel(t *testing.T) {
 		{"heading", label(0, 0), []string{"doc-heading", "doc-h2"}, []string{"doc-paragraph", "doc-h1"}},
 		{"paragraph", label(1, 0), []string{"doc-paragraph"}, []string{"doc-heading", "doc-quote", css.DimLabel}},
 		{"note", label(2, 0), []string{css.Caption, css.DimLabel}, []string{"doc-paragraph"}},
-		{"marker", label(3, 1), []string{"doc-marker"}, []string{"doc-paragraph"}},
+		{"number", label(3, 1), []string{"doc-marker"}, []string{"doc-paragraph"}},
 		{"quote", label(4, 0), []string{"doc-paragraph", "doc-quote", css.DimLabel}, nil},
 		{"header cell", label(5, 0), []string{"doc-cell", "doc-header"}, []string{"doc-paragraph"}},
 		{"body cell", label(6, 0), []string{"doc-cell"}, []string{"doc-header"}},
@@ -542,5 +543,37 @@ func TestEachKindOfTextStylesItsLabel(t *testing.T) {
 	}
 	if heading, body := label(0, 0).Measure(widget.Column, viewW).Nat, label(1, 0).Measure(widget.Column, viewW).Nat; heading <= body {
 		t.Errorf("a level 2 heading stands %d tall against a paragraph's %d, want it taller", heading, body)
+	}
+}
+
+// A font may have no bullet or box, so all that a list shows of its items but
+// their numbers is drawn, and a press on the box of a task is one on the text.
+func TestTheMarksOfAListAreDrawn(t *testing.T) {
+	nested := func(l ...Block) Block { return List{Tight: true, Items: []Item{{Blocks: l}}} }
+	s := show(t, []Block{
+		nested(para("a"), nested(para("b"), nested(para("c")))),
+		List{Items: []Item{{Task: TaskOpen, Blocks: []Block{para("d")}}, {Task: TaskDone, Blocks: []Block{para("e")}}}},
+	})
+	var symbols []widget.SymbolKind
+	var done []bool
+	for i, l := range s.p.layouts {
+		for _, part := range l.parts {
+			switch w := part.w.(type) {
+			case *widget.Symbol:
+				symbols = append(symbols, w.Kind())
+			case *taskMark:
+				done = append(done, w.box.Checked())
+				b := w.Bounds()
+				if hit := s.p.HitTest(widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}); hit != widget.Widget(s.p) {
+					t.Errorf("a press on the box of row %d goes to %T", i, hit)
+				}
+			}
+		}
+	}
+	if want := []widget.SymbolKind{widget.SymbolBullet, widget.SymbolBulletRing, widget.SymbolBulletSquare}; !slices.Equal(symbols, want) {
+		t.Errorf("the bullets are %v, want %v", symbols, want)
+	}
+	if !slices.Equal(done, []bool{false, true}) {
+		t.Errorf("the tasks are done %v, want the second", done)
 	}
 }

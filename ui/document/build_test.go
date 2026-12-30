@@ -113,16 +113,17 @@ func TestListsNestAndCount(t *testing.T) {
 		}},
 	})
 	type want struct {
-		text, marker string
-		depth        int
-		spaced       bool
+		text   string
+		marker marker
+		depth  int
+		spaced bool
 	}
 	wants := []want{
-		{"three", "3.", 1, false},
-		{"nested", "◦", 2, false},
-		{"four", "4.", 1, false},
-		{"open", "□", 1, true},
-		{"done", "■", 1, true},
+		{"three", marker{kind: numberMarker, n: 3}, 1, false},
+		{"nested", marker{kind: bulletMarker, n: 1}, 2, false},
+		{"four", marker{kind: numberMarker, n: 4}, 1, false},
+		{"open", marker{kind: taskMarker}, 1, true},
+		{"done", marker{kind: taskMarker, done: true}, 1, true},
 	}
 	if len(d.rows) != len(wants) {
 		t.Fatalf("the lists lay out as %d rows, want %d", len(d.rows), len(wants))
@@ -130,7 +131,7 @@ func TestListsNestAndCount(t *testing.T) {
 	for i, w := range wants {
 		r := d.rows[i]
 		if rowText(t, r) != w.text || r.marker != w.marker || len(r.frames) != w.depth || r.spaced != w.spaced {
-			t.Errorf("row %d is %q marked %q at depth %d spaced %v, want %+v", i, rowText(t, r), r.marker, len(r.frames), r.spaced, w)
+			t.Errorf("row %d is %q marked %+v at depth %d spaced %v, want %+v", i, rowText(t, r), r.marker, len(r.frames), r.spaced, w)
 		}
 	}
 	if d.rows[0].frames[0].id != d.rows[2].frames[0].id || d.rows[0].frames[0].item == d.rows[2].frames[0].item {

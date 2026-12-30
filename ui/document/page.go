@@ -625,11 +625,12 @@ func (p *page) layoutRow(i int) {
 	l := &layout{fresh: true}
 	r.content.layout(p, l, r, x0, cw)
 	p.hears(i, l)
-	if r.marker != "" {
-		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, row{section: r.section})
+	if r.marker.kind != noMarker {
+		mk := p.markerWidget(r)
 		mw := mk.Measure(widget.Row, widget.Unknown).Nat
 		mh := mk.Measure(widget.Column, mw).Nat
-		l.parts = append(l.parts, part{w: mk, at: render.Rect{X: x0 - mw - m.markerGap, W: mw, H: mh}})
+		// What is no text stands in the middle of the first line.
+		l.parts = append(l.parts, part{w: mk, at: render.Rect{X: x0 - mw - m.markerGap, Y: max(0, (m.lineH-mh)/2), W: mw, H: mh}})
 		l.height = max(l.height, mh)
 	}
 	p.layouts[i] = l
@@ -727,7 +728,58 @@ func (p *page) addPicture(l *layout, c pictureRow, at render.Rect) {
 	l.a11y = append(l.a11y, im)
 }
 
-// markerText is a list item's marker, cellText a table cell's,
+// bulletEms is the room of a list's bullet in ems of the text.
+const bulletEms = 0.6
+
+// markerWidget is what shows r's marker, drawn but for a number, as the font may
+// have no bullet or box.
+func (p *page) markerWidget(r row) widget.Widget {
+	class := p.class + "-marker"
+	switch r.marker.kind {
+	case taskMarker:
+		box := widget.NewCheckButton(r.marker.done)
+		box.AddClass(class)
+		mark := &taskMark{box: box}
+		widget.SetParents(mark, box)
+		widget.SetParents(p, mark)
+		return mark
+	case bulletMarker:
+		dot := widget.NewSymbol(widget.ListSymbol(r.marker.n), int(math.Round(p.px*bulletEms)))
+		dot.AddClass(class)
+		if r.quoted() {
+			dot.AddClass(css.DimLabel)
+		}
+		widget.SetParents(p, dot)
+		return dot
+	}
+	return p.label([]widget.MarkupRun{{Text: strconv.Itoa(r.marker.n) + "."}}, markerText{}, row{section: r.section})
+}
+
+// taskMark is the check box of a task as it stands in the text: what the pointer
+// and the keyboard do passes it by.
+type taskMark struct {
+	widget.Base
+	box *widget.CheckButton
+}
+
+// Measure implements widget.Widget.
+func (m *taskMark) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	return m.box.Measure(axis, forSize)
+}
+
+// Arrange implements widget.Widget.
+func (m *taskMark) Arrange(r render.Rect) {
+	m.Base.Arrange(r)
+	widget.ArrangeOwn(m.box, r)
+}
+
+// Paint implements widget.Widget.
+func (m *taskMark) Paint(cv *render.Canvas) { widget.PaintChild(cv, m.box) }
+
+// HitTest implements widget.Widget.
+func (*taskMark) HitTest(widget.Point) widget.Widget { return nil }
+
+// markerText is the number of a list's item, cellText a table cell's,
 // pictureText a picture's description's and sampleText a specimen
 // line's; they lay out as text rows do but are no rows of their own.
 type markerText struct{ bodySize }

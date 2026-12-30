@@ -3,7 +3,6 @@ package document
 import (
 	"image"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -71,12 +70,12 @@ const (
 )
 
 // row is one unit of layout: what it shows, the frames it stands in, the
-// list marker at its left ("" for none), whether a block's space comes
+// marker at its left, whether a block's space comes
 // before it, and its text's runes, which its height is estimated from.
 type row struct {
 	content rowContent
 	frames  []frame
-	marker  string
+	marker  marker
 	spaced  bool
 	runes   int
 	// continues reports that the row carries on the line the row before
@@ -189,7 +188,7 @@ type flattener struct {
 	// marker is the list marker the next row takes, which only an
 	// item's first row shows; containers counts the containers so far,
 	// the next one's id.
-	marker     string
+	marker     marker
 	containers int
 }
 
@@ -208,7 +207,7 @@ func (f *flattener) newID() int {
 // before it.
 func (f *flattener) add(content rowContent, frames []frame, spaced bool, runes int) {
 	f.doc.rows = append(f.doc.rows, row{content: content, frames: frames, marker: f.marker, spaced: spaced && len(f.doc.rows) > 0, runes: runes})
-	f.marker = ""
+	f.marker = marker{}
 }
 
 // blocks lays bs out in frames, each spaced from what comes before.
@@ -269,7 +268,7 @@ func (f *flattener) list(l List, frames []frame, spaced bool) {
 	}
 	for i, item := range l.Items {
 		inner := f.enter(frames, listFrame, id, i)
-		f.marker = marker(l, i, item.Task, depth)
+		f.marker = markerOf(l, i, item.Task, depth)
 		itemSpaced := spaced
 		if i > 0 {
 			itemSpaced = !l.Tight
@@ -285,18 +284,37 @@ func (f *flattener) list(l List, frames []frame, spaced bool) {
 	}
 }
 
-// marker is what item i of l shows at its left: its check box, its
-// number counted from the list's start, or the bullet of its depth.
-func marker(l List, i int, task Task, depth int) string {
+// markerKind is what a list item shows at its left.
+type markerKind uint8
+
+const (
+	noMarker markerKind = iota
+	// taskMarker is the check box of a task.
+	taskMarker
+	// numberMarker is the item's number.
+	numberMarker
+	// bulletMarker is the mark of the list's depth.
+	bulletMarker
+)
+
+// marker is what one item shows at its left.
+type marker struct {
+	kind markerKind
+	// n is the number of a numberMarker and the depth of a bulletMarker.
+	n    int
+	done bool
+}
+
+// markerOf is the marker of item i of l: its check box, its number counted
+// from the list's start, or the bullet of its depth.
+func markerOf(l List, i int, task Task, depth int) marker {
 	switch {
-	case task == TaskOpen:
-		return "□"
-	case task == TaskDone:
-		return "■"
+	case task != NoTask:
+		return marker{kind: taskMarker, done: task == TaskDone}
 	case l.Ordered:
-		return strconv.Itoa(l.Start+i) + "."
+		return marker{kind: numberMarker, n: l.Start + i}
 	}
-	return widget.ListBullets[depth%len(widget.ListBullets)]
+	return marker{kind: bulletMarker, n: depth}
 }
 
 // text lays inline text out as rows of runs in base's style: a row a
