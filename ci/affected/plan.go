@@ -1037,9 +1037,9 @@ func goJobID(job []Target, r Runner) string {
 }
 
 // maxShared is how many components one shared build takes. Nix evaluates each
-// of them before it builds any: twenty took 5m18s on aarch64, of the six
-// minutes a build has.
-const maxShared = 12
+// of them before it builds any: eleven, with login, shell and wm among them,
+// took 4m48s on aarch64, of the six minutes a build has.
+const maxShared = 8
 
 // sharedBuilds build the packages and checks of the components names on r
 // outside the lanes, and the checks of a component whose job runs for one it
