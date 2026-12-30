@@ -10,7 +10,7 @@ type Topic string
 
 // AllSessions is the topic that tells of every session what a list of them
 // or a notification needs: that it changed or went, that a turn began or
-// ended, and what waits for the user.
+// ended, and what waits for the user. It alone tells of the workspaces.
 const AllSessions Topic = ""
 
 // TopicOf is the topic of a session, which has all of its events.
@@ -25,7 +25,7 @@ type Cursor struct {
 }
 
 // Event is something that happened. Its cursor is one past that of the
-// event before it.
+// event before it. One of a workspace is of no session.
 type Event struct {
 	Cursor  Cursor    `json:"cursor"`
 	Session SessionID `json:"session"`
@@ -116,26 +116,32 @@ type (
 	JobChanged struct {
 		Job Job `json:"job"`
 	}
+	// WorkspaceChanged is a workspace that is trusted or no longer, or in which
+	// something else than before is always allowed.
+	WorkspaceChanged struct {
+		Workspace Workspace `json:"workspace"`
+	}
 )
 
 const (
-	eventFollowing       = "following"
-	eventSessionChanged  = "session-changed"
-	eventSessionDeleted  = "session-deleted"
-	eventTurnChanged     = "turn-changed"
-	eventTurnEnded       = "turn-ended"
-	eventMessageAdded    = "message-added"
-	eventPartSet         = "part-set"
-	eventPartGrown       = "part-grown"
-	eventMessageCleared  = "message-cleared"
-	eventMessageFinished = "message-finished"
-	eventMessagesDropped = "messages-dropped"
-	eventToolOutput      = "tool-output"
-	eventQueueChanged    = "queue-changed"
-	eventApprovalAsked   = "approval-asked"
-	eventFormAsked       = "form-asked"
-	eventAskClosed       = "ask-closed"
-	eventJobChanged      = "job-changed"
+	eventFollowing        = "following"
+	eventSessionChanged   = "session-changed"
+	eventSessionDeleted   = "session-deleted"
+	eventTurnChanged      = "turn-changed"
+	eventTurnEnded        = "turn-ended"
+	eventMessageAdded     = "message-added"
+	eventPartSet          = "part-set"
+	eventPartGrown        = "part-grown"
+	eventMessageCleared   = "message-cleared"
+	eventMessageFinished  = "message-finished"
+	eventMessagesDropped  = "messages-dropped"
+	eventToolOutput       = "tool-output"
+	eventQueueChanged     = "queue-changed"
+	eventApprovalAsked    = "approval-asked"
+	eventFormAsked        = "form-asked"
+	eventAskClosed        = "ask-closed"
+	eventJobChanged       = "job-changed"
+	eventWorkspaceChanged = "workspace-changed"
 )
 
 // EventKind implements What.
@@ -189,6 +195,9 @@ func (AskClosed) EventKind() string { return eventAskClosed }
 // EventKind implements What.
 func (JobChanged) EventKind() string { return eventJobChanged }
 
+// EventKind implements What.
+func (WorkspaceChanged) EventKind() string { return eventWorkspaceChanged }
+
 // ForAllSessions reports an event AllSessions has too.
 func ForAllSessions(w What) bool {
 	switch w.(type) {
@@ -213,7 +222,7 @@ var whatVariants = variants[What]{
 	eventMessagesDropped: decodeWhat[MessagesDropped],
 	eventToolOutput:      decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
 	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventAskClosed: decodeWhat[AskClosed],
-	eventJobChanged: decodeWhat[JobChanged],
+	eventJobChanged: decodeWhat[JobChanged], eventWorkspaceChanged: decodeWhat[WorkspaceChanged],
 }
 
 type eventJSON struct {

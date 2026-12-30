@@ -331,7 +331,17 @@ func (s *served) TrustWorkspace(_ context.Context, req agentsapi.TrustWorkspace)
 	for i := range s.brings.Things {
 		s.brings.Things[i].Trusted = req.Trusted
 	}
-	return agentsapi.Workspace{ID: req.Workspace, Trusted: req.Trusted}, s.refused
+	w := agentsapi.Workspace{ID: req.Workspace, Root: string(req.Workspace), Opened: now, Trusted: req.Trusted}
+	if s.refused == nil {
+		s.tellOf(w)
+	}
+	return w, s.refused
+}
+
+// tellOf tells of a workspace that changed, as the service does. The caller
+// holds the lock.
+func (s *served) tellOf(w agentsapi.Workspace) {
+	s.activity.Apply(s.publish(agentsapi.AllSessions, "", agentsapi.WorkspaceChanged{Workspace: w}))
 }
 
 func (s *served) Compact(context.Context, agentsapi.Compact) (agentsapi.None, error) {
@@ -446,8 +456,12 @@ func (s *served) Allowances(context.Context, agentsapi.WorkspaceID) ([]agentsapi
 func (s *served) WithdrawAllowance(_ context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.refused != nil {
+		return agentsapi.None{}, s.refused
+	}
 	s.allowances = slices.DeleteFunc(s.allowances, func(a agentsapi.Allowance) bool { return a.ID == req.Allowance })
-	return agentsapi.None{}, s.refused
+	s.tellOf(agentsapi.Workspace{ID: req.Workspace, Root: string(req.Workspace), Opened: now})
+	return agentsapi.None{}, nil
 }
 
 func (s *served) AnswerApproval(_ context.Context, req agentsapi.AnswerApproval) (agentsapi.None, error) {

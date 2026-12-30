@@ -35,6 +35,7 @@ var everyWhat = []What{
 	FormAsked{Form: Form{ID: "f", Questions: []Question{{Label: "Color", Question: "Which?", Kind: QuestionText}}}},
 	AskClosed{Ask: "a"},
 	JobChanged{Job: Job{ID: "job-1", Command: "sleep"}},
+	WorkspaceChanged{Workspace: Workspace{ID: "w", Root: "/lys", Trusted: true}},
 }
 
 func TestEveryEventComesBackAsItWasSent(t *testing.T) {

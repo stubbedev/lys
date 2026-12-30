@@ -124,6 +124,8 @@ type Client struct {
 	once []func()
 	// closeCard closes the card that is open over the window, if one is.
 	closeCard func()
+	// allowed is that card while it lists what is always allowed.
+	allowed *allowedCard
 	// readings counts how often the deleted sessions were read on their own.
 	readings int
 	// trash is that the deleted sessions are shown rather than a session.
@@ -219,6 +221,9 @@ func (c *Client) follow() {
 				}
 				if !c.projects.apply(e) {
 					c.reread()
+				}
+				if w, ok := e.What.(agentsapi.WorkspaceChanged); ok {
+					c.allowsOtherwise(w.Workspace.ID)
 				}
 				c.refresh()
 			})

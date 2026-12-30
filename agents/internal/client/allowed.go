@@ -20,7 +20,10 @@ func (c *Client) showAllowed() {
 		return
 	}
 	c.readAllowed(in.ID, func(all []agentsapi.Allowance) {
-		c.popover(c.besideProject(), c.allowedCard(in, all), nil)
+		card := c.newAllowedCard(in)
+		card.fill(all)
+		c.popover(c.besideProject(), card.root, nil)
+		c.allowed = card
 	})
 }
 
@@ -45,36 +48,43 @@ func (c *Client) readAllowed(in agentsapi.WorkspaceID, then func([]agentsapi.All
 	})
 }
 
-func (c *Client) allowedCard(in *project, all []agentsapi.Allowance) *widget.Box {
-	card := c.card(locale.T().Get("agents-allowed-in", i18n.Str("project", c.projects.name(in))))
-	list := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0)
-	c.fillAllowed(list, in, all)
-	card.Append(list, false)
-	return card
+// allowedCard lists what is always allowed in a project.
+type allowedCard struct {
+	c    *Client
+	in   agentsapi.WorkspaceID
+	root *widget.Box
+	list *widget.Box
 }
 
-func (c *Client) fillAllowed(card *widget.Box, in *project, all []agentsapi.Allowance) {
-	t := locale.T()
-	card.Clear()
+func (c *Client) newAllowedCard(in *project) *allowedCard {
+	a := &allowedCard{
+		c: c, in: in.ID, root: c.card(locale.T().Get("agents-allowed-in", i18n.Str("project", c.projects.name(in)))),
+		list: widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0),
+	}
+	a.root.Append(a.list, false)
+	return a
+}
+
+func (a *allowedCard) fill(all []agentsapi.Allowance) {
+	t, c := locale.T(), a.c
+	a.list.Clear()
 	if len(all) == 0 {
-		card.Append(c.paragraph(styling.Body, t.Get("agents-allowed-none"), css.DimLabel), false)
+		a.list.Append(c.paragraph(styling.Body, t.Get("agents-allowed-none"), css.DimLabel), false)
 		return
 	}
 	for _, one := range all {
 		line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceMD), 0)
 		line.AppendAligned(c.paragraph(styling.Body, one.Says), true, widget.AlignCenter)
-		var withdraw func()
-		withdraw = func() {
-			c.make(func(ctx context.Context) error {
-				_, err := c.cfg.Service.WithdrawAllowance(ctx, agentsapi.WithdrawAllowance{Workspace: in.ID, Allowance: one.ID})
-				return err
-			}, func() {
-				c.readAllowed(in.ID, func(left []agentsapi.Allowance) { c.fillAllowed(card, in, left) })
-			}, func(err error) { c.failed("agents-change-failed", err, withdraw) })
-		}
-		b := c.button(t.Get("agents-ask-again"), withdraw, css.Secondary, css.Small)
+		b := c.button(t.Get("agents-ask-again"), func() { a.withdraw(one) }, css.Secondary, css.Small)
 		b.SetAccessibleName(t.Get("agents-ask-again") + ": " + one.Says)
 		line.AppendAligned(b, false, widget.AlignCenter)
-		card.Append(line, false)
+		a.list.Append(line, false)
 	}
+}
+
+func (a *allowedCard) withdraw(one agentsapi.Allowance) {
+	a.c.make(func(ctx context.Context) error {
+		_, err := a.c.cfg.Service.WithdrawAllowance(ctx, agentsapi.WithdrawAllowance{Workspace: a.in, Allowance: one.ID})
+		return err
+	}, func() {}, func(err error) { a.c.failed("agents-change-failed", err, func() { a.withdraw(one) }) })
 }

@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/hook"
@@ -63,5 +65,63 @@ func TestAReviewedProjectIsTrustedAsItWasShown(t *testing.T) {
 			t.Fatal(err)
 		}
 		runs("no longer trusted", 1)
+	})
+}
+
+func TestAProjectThatChangesIsToldOf(t *testing.T) {
+	calls := modeltest.New(
+		modeltest.Use(use("a", "compile", "")), modeltest.Say("ok"),
+		modeltest.Use(use("b", "compile", "")), modeltest.Say("ok"),
+	)
+	with(t, calls, []tool.Tool{does("compile", true, 1, func(string) run { return says("ok") })}, func(t *testing.T, h *harness) {
+		h.start()
+		in := h.view().Session.Workspace
+		var told []bool
+		go func() {
+			_ = h.Follow(t.Context(), agentsapi.Follow{Topic: agentsapi.AllSessions}, func(e agentsapi.Event) error {
+				if w, ok := e.What.(agentsapi.WorkspaceChanged); ok {
+					if w.Workspace.ID != in || w.Workspace.Root == "" || e.Session != "" {
+						t.Errorf("told of %+v", e)
+					}
+					told = append(told, w.Workspace.Trusted)
+				}
+				return nil
+			})
+		}()
+		trusts := func(id agentsapi.WorkspaceID, trusted bool) error {
+			_, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: id, Trusted: trusted})
+			return err
+		}
+		withdraws := func(id agentsapi.WorkspaceID) error {
+			_, err := h.WithdrawAllowance(t.Context(), agentsapi.WithdrawAllowance{Workspace: id, Allowance: "x"})
+			return err
+		}
+		answers := func(d agentsapi.Decision) func() error {
+			return func() error {
+				h.follow("go", func(agentsapi.Approval) agentsapi.Decision { return d })
+				return nil
+			}
+		}
+		for _, step := range []struct {
+			name string
+			do   func() error
+			want []bool
+			fail bool
+		}{
+			{"trust", func() error { return trusts(in, true) }, []bool{true}, false},
+			{"allowed once", answers(agentsapi.AllowOnce), nil, false},
+			{"allowed always", answers(agentsapi.AllowAlways), []bool{true}, false},
+			{"no longer trusted", func() error { return trusts(in, false) }, []bool{false}, false},
+			{"taken back", func() error { return withdraws(in) }, []bool{false}, false},
+			{"trust in no project", func() error { return trusts("none", true) }, nil, true},
+			{"taken back in no project", func() error { return withdraws("none") }, nil, true},
+		} {
+			told = nil
+			err := step.do()
+			synctest.Wait()
+			if (err != nil) != step.fail || !slices.Equal(told, step.want) {
+				t.Errorf("%s: told %v, %v, want %v", step.name, told, err, step.want)
+			}
+		}
 	})
 }

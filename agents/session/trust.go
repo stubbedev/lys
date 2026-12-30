@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/internal/steer"
 )
 
@@ -80,7 +81,30 @@ func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspa
 			s.deps.Logf("agents: session %s: end its tools: %v", l.id, err)
 		}
 	}
+	s.tellOf(w)
 	return w, nil
+}
+
+// tellOf tells that a workspace is not as it was.
+func (s *Service) tellOf(w agentsapi.Workspace) {
+	s.all.publish("", s.now(), agentsapi.WorkspaceChanged{Workspace: w})
+}
+
+// allows is nil once the call may run. It tells of what the user then allows in
+// the project for good.
+func (t *turn) allows(ctx context.Context, call approval.Call) error {
+	always := false
+	err := t.s.deps.Judge.Allow(ctx, call, func(ctx context.Context, a agentsapi.Approval) (agentsapi.Decision, error) {
+		answer, err := t.approve(ctx, a)
+		always = answer == agentsapi.AllowAlways
+		return answer, err
+	})
+	if extent, _ := t.covers(); always && extent == agentsapi.ExtentProject {
+		w := t.workspace
+		w.Trusted = t.trusted.Load()
+		t.s.tellOf(w)
+	}
+	return err
 }
 
 func (s *Service) trust(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error) {

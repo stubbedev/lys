@@ -27,6 +27,7 @@ func (c *Client) card(heading string) *widget.Box {
 // for its first control. It replaces the one that is open.
 func (c *Client) popover(at widget.Boundser, content, focus widget.Widget) {
 	c.closeCard()
+	c.allowed = nil
 	var closed bool
 	dismiss, err := c.cfg.Host.Popover(app.PopoverConfig{
 		Anchor: at, Content: content, Align: app.PopoverStart, Gap: widget.PopoverGap(), Focus: focus,

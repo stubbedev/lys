@@ -25,7 +25,7 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 2
+const Protocol = 3
 
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or a

@@ -325,12 +325,34 @@ func TestWhatIsAlwaysAllowedIsTakenBack(t *testing.T) {
 	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
 	hs.Do(hs.c.showAllowed)
 	card := hs.Asked().Content
-	for _, left := range []string{"Fetch pages", ""} {
-		hs.press(card, "Ask Again")
-		got := hs.reads(card)
-		if left != "" && !strings.Contains(got, left) || strings.Contains(got, "Run go test") || left == "" && !strings.Contains(got, "Nothing yet") {
-			t.Errorf("it says %q", got)
+	reads := func(want string, without ...string) {
+		t.Helper()
+		hs.until("the card to read "+want, func() bool {
+			got := shownWords(card)
+			return strings.Contains(got, want) && !slices.ContainsFunc(without, func(w string) bool { return strings.Contains(got, w) })
+		})
+	}
+	hs.press(card, "Ask Again")
+	reads("Fetch pages", "Run go test")
+	hs.press(card, "Ask Again")
+	reads("Nothing yet")
+	hs.service.mu.Lock()
+	hs.service.allowances = []agentsapi.Allowance{{ID: "3", Says: "Run make"}}
+	hs.service.tellOf(agentsapi.Workspace{ID: agentsapi.WorkspaceID(home("lys")), Root: home("lys"), Opened: now})
+	hs.service.mu.Unlock()
+	reads("Run make")
+}
+
+func TestAProjectTrustedElsewhereIsFollowed(t *testing.T) {
+	hs := writing(t, func(s *served) { s.brings = theirs() })
+	line := hs.composer().trust
+	hs.until("the line", func() bool { return line.root.Visible() })
+	for _, trusted := range []bool{true, false} {
+		req := agentsapi.TrustWorkspace{Workspace: line.of, Trusted: trusted, Reviewed: "d1"}
+		if _, err := hs.service.TrustWorkspace(t.Context(), req); err != nil {
+			t.Fatal(err)
 		}
+		hs.until("the line to follow", func() bool { return line.root.Visible() != trusted && hs.c.projects.of(line.of).Trusted == trusted })
 	}
 }
 

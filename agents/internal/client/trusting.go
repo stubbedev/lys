@@ -202,21 +202,15 @@ func (c *Client) distrusts(of agentsapi.WorkspaceID) func(context.Context) error
 	}
 }
 
-// afterwards is change, after which the line over the field and the commands
-// are read anew.
-func (c *Client) afterwards(change func(context.Context) error) func(context.Context) error {
-	return func(ctx context.Context) error {
-		err := change(ctx)
-		if err == nil {
-			c.cfg.Host.Invoke(func() {
-				w := c.page.talk.composer
-				w.offers.forget()
-				if w.trust.of != "" {
-					w.trust.read(w.trust.of)
-				}
-			})
-		}
-		return err
+// allowsOtherwise is for a project that is trusted or no longer, or in which
+// something else is always allowed: what the window shows of that is read anew.
+func (c *Client) allowsOtherwise(in agentsapi.WorkspaceID) {
+	if w := c.page.talk.composer; w.trust.of == in {
+		w.offers.forget()
+		w.trust.read(in)
+	}
+	if card := c.allowed; card != nil && card.in == in {
+		c.readAllowed(in, card.fill)
 	}
 }
 
@@ -224,7 +218,7 @@ func (c *Client) afterwards(change func(context.Context) error) func(context.Con
 // again.
 func (c *Client) trust(of *project, reviewed string, at widget.Boundser) {
 	c.closeCard()
-	r := reversal{again: c.afterwards(c.trusts(of.ID, reviewed)), back: c.afterwards(c.distrusts(of.ID))}
+	r := reversal{again: c.trusts(of.ID, reviewed), back: c.distrusts(of.ID)}
 	c.make(r.again, func() {
 		c.history.Add(locale.T().Get("agents-trusts", i18n.Str("project", c.projects.name(of))), r)
 	}, func(err error) {
@@ -238,9 +232,7 @@ func (c *Client) trust(of *project, reviewed string, at widget.Boundser) {
 
 func (c *Client) distrust(of *project, reviewed string) {
 	c.closeCard()
-	c.change(locale.T().Get("agents-trusts-not", i18n.Str("project", c.projects.name(of))), reversal{
-		again: c.afterwards(c.distrusts(of.ID)), back: c.afterwards(c.trusts(of.ID, reviewed)),
-	})
+	c.change(locale.T().Get("agents-trusts-not", i18n.Str("project", c.projects.name(of))), reversal{again: c.distrusts(of.ID), back: c.trusts(of.ID, reviewed)})
 }
 
 // decline has the line over the field stay away until the project brings

@@ -122,6 +122,12 @@ func (p *projects) apply(e agentsapi.Event) bool {
 				in.sessions = slices.Delete(in.sessions, i, i+1)
 			}
 		}
+	case agentsapi.WorkspaceChanged:
+		in := p.of(w.Workspace.ID)
+		if in == nil {
+			return false
+		}
+		in.Workspace = w.Workspace
 	case agentsapi.TurnChanged:
 		for _, in := range p.all {
 			if i := in.at(e.Session); i > 0 && !worked {

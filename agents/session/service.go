@@ -216,10 +216,15 @@ func (s *Service) Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]a
 
 // WithdrawAllowance implements agentsapi.Workspaces.
 func (s *Service) WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error) {
-	if err := s.deps.Store.DropAllowance(ctx, req.Workspace, req.Allowance); err != nil {
+	w, err := s.deps.Store.Workspace(ctx, req.Workspace)
+	if err != nil {
 		return agentsapi.None{}, err
 	}
-	s.deps.Judge.Forget(req.Workspace)
+	if err := s.deps.Store.DropAllowance(ctx, w.ID, req.Allowance); err != nil {
+		return agentsapi.None{}, err
+	}
+	s.deps.Judge.Forget(w.ID)
+	s.tellOf(w)
 	return agentsapi.None{}, nil
 }
 

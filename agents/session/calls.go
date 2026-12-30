@@ -254,7 +254,7 @@ func (t *turn) attempt(ctx context.Context, c agentsapi.Call, heard *overheard) 
 	if err := heard.before(ctx, t, c, args); err != nil {
 		return denied(err)
 	}
-	err = t.s.deps.Judge.Allow(ctx, approval.Call{Scopes: t.allowedBy(), Standing: t.standing(), ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan}, t.approve)
+	err = t.allows(ctx, approval.Call{Scopes: t.allowedBy(), Standing: t.standing(), ID: c.ID, Tool: c.Tool, Args: args, Public: found.Spec().Public, Plan: plan})
 	if moot, ok := errors.AsType[*approval.Moot](err); ok {
 		return failed(tool.Output{}, moot.Why)
 	}
