@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -83,7 +84,7 @@ func (e *form) read(parts ...string) {
 }
 
 // row is one field after its icon.
-func (e *form) row(icon, message string, w widget.Widget) {
+func (e *form) row(icon, message string, w widget.Widget) *widget.Box {
 	cfg := e.c.cfg
 	mark := cfg.Icon(icon)
 	mark.AddClass("calendar-field-icon")
@@ -93,6 +94,17 @@ func (e *form) row(icon, message string, w widget.Widget) {
 	line.AppendAligned(mark, false, widget.AlignStart)
 	line.AppendAligned(w, true, widget.AlignCenter)
 	e.Append(line, false)
+	return line
+}
+
+// quiet is a button with an icon for what is done to a field, or to all of it.
+func (e *form) quiet(icon, name string, do func()) *widget.Button {
+	b := widget.NewButton(e.c.cfg.Icon(icon), 0, 0)
+	b.AddClass(css.Ghost, css.Icon, css.Small, "calendar-quiet")
+	b.SetTooltip(name)
+	b.SetAccessibleName(name)
+	b.OnClick = do
+	return b
 }
 
 func (e *form) text(message, text string, take func(string)) *widget.Entry {
@@ -127,10 +139,10 @@ func sayLink(address string) (said string, ours bool) {
 }
 
 // addLink has a button to open what the form is about, if that is safe to, and
-// reports whether it is all there is to show of the link.
-func (e *form) addLink(address string) (whole bool) {
+// one that takes the link away with remove, nil where it stays.
+func (e *form) addLink(address string, remove func()) {
 	if !link.Safe(address) {
-		return false
+		return
 	}
 	name, ours := sayLink(address)
 	said := widget.NewLabel(e.c.cfg.Face(styling.Body), name, 0)
@@ -143,8 +155,14 @@ func (e *form) addLink(address string) (whole bool) {
 	b.OnClick = func() { e.c.cfg.Host.OpenURI(address) }
 	line := widget.NewBox(widget.Row, 0, 0)
 	line.AppendAligned(b, false, widget.AlignCenter)
-	e.row(symbolic.Link, "calendar-event-link", line)
-	return ours
+	row := e.row(symbolic.Link, "calendar-event-link", line)
+	if remove == nil {
+		return
+	}
+	line.AppendAligned(e.quiet(symbolic.Close, shelllocale.T("blocks-unlink"), func() {
+		row.SetVisible(false)
+		remove()
+	}), false, widget.AlignCenter)
 }
 
 func (e *form) choice(message string, pick func(i int)) *widget.Dropdown {
@@ -256,22 +274,15 @@ func (l *leaver) InterceptKey(target widget.Widget, a widget.KeyAction, _ widget
 // buttonRow is the buttons below a form: remove to delete what it is of, nil
 // for nothing to, the rest at the end.
 func (e *form) buttonRow(remove func()) *widget.Box {
-	cfg := e.c.cfg
 	line := widget.NewBox(widget.Row, 0, 0)
 	line.AddClass("calendar-editor-buttons")
 	if remove == nil {
 		return line
 	}
-	name := locale.T().Get("calendar-delete")
-	b := widget.NewButton(cfg.Icon(symbolic.Delete), 0, 0)
-	b.AddClass(css.Ghost, css.Icon, css.Small, "calendar-quiet")
-	b.SetTooltip(name)
-	b.SetAccessibleName(name)
-	b.OnClick = func() {
+	line.AppendAligned(e.quiet(symbolic.Delete, locale.T().Get("calendar-delete"), func() {
 		e.leave()
 		remove()
-	}
-	line.AppendAligned(b, false, widget.AlignCenter)
+	}), false, widget.AlignCenter)
 	return line
 }
 

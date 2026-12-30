@@ -101,7 +101,7 @@ func newEditor(c *Client, d draft, x extent, leave func()) *editor {
 	e.row(symbolic.MapPin, "calendar-event-where", e.place)
 	e.addCall()
 	if x == brief && d.event.URL != d.was.Call.URL {
-		e.addLink(d.event.URL)
+		e.addLink(d.event.URL, nil)
 	}
 	e.addGuests()
 	e.repeat = newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.event.Start) }, func(rule string) { e.event.Rule = rule })
@@ -246,11 +246,7 @@ func (e *editor) flag(icon, message string, on bool, take func(bool)) {
 
 // addRest has what few events say.
 func (e *editor) addRest() {
-	if !e.addLink(e.event.URL) {
-		link := e.text("calendar-event-link", e.event.URL, func(s string) { e.event.URL = strings.TrimSpace(s) })
-		link.SetReadOnly(e.was.ReadOnly)
-		e.row(symbolic.Link, "calendar-event-link", link)
-	}
+	e.addAddress()
 	e.flag(symbolic.CircleDot, "calendar-event-busy", !e.event.Free, func(on bool) { e.event.Free = !on })
 	e.flag(symbolic.Lock, "calendar-event-private", e.event.Privacy == ical.Private, func(on bool) {
 		e.event.Privacy = ical.Public
@@ -258,6 +254,31 @@ func (e *editor) addRest() {
 			e.event.Privacy = ical.Private
 		}
 	})
+}
+
+// addAddress has what the event is about: a field for an address of the web,
+// and for something in an app of lys the button that opens it, until that is
+// taken away.
+func (e *editor) addAddress() {
+	_, ours := sayLink(e.event.URL)
+	text := e.event.URL
+	if ours {
+		text = ""
+	}
+	field := e.text("calendar-event-link", text, func(s string) { e.event.URL = strings.TrimSpace(s) })
+	field.SetReadOnly(e.was.ReadOnly)
+	var row *widget.Box
+	var unlink func()
+	if ours && !e.was.ReadOnly {
+		unlink = func() {
+			e.event.URL = ""
+			row.SetVisible(true)
+			e.c.focus(field)
+		}
+	}
+	e.addLink(e.event.URL, unlink)
+	row = e.row(symbolic.Link, "calendar-event-link", field)
+	row.SetVisible(!ours)
 }
 
 // lock keeps an event that cannot be changed as it is.

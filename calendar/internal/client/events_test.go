@@ -590,9 +590,9 @@ func TestTheAddressFieldIsForTheWeb(t *testing.T) {
 			e := treetest.First[*editor](t, hs.c.sheetBody)
 			hs.run(func() {
 				var written []string
-				for _, w := range treetest.All[*widget.Entry](e) {
-					if w.AccessibleName() == "Link" {
-						written = append(written, w.Text())
+				for _, w := range heard(e) {
+					if entry, ok := w.(*widget.Entry); ok && entry.AccessibleName() == "Link" {
+						written = append(written, entry.Text())
 					}
 				}
 				want := []string{address}
@@ -619,6 +619,97 @@ func TestTheAddressFieldIsForTheWeb(t *testing.T) {
 			if got := hs.edit(t, october(21), "Linked anew").event.URL; got != address {
 				t.Errorf("it is about %q now", got)
 			}
+		})
+	}
+}
+
+// heard is what a screen reader finds under root: nothing that is hidden.
+func heard(root widget.Widget) []widget.Widget {
+	out := []widget.Widget{root}
+	for _, w := range widget.AppendAccessibleChildren(root, nil) {
+		out = append(out, heard(w)...)
+	}
+	return out
+}
+
+// removers are the buttons on show under root that take a link away.
+func removers(root widget.Widget) (out []*widget.Button) {
+	for _, w := range heard(root) {
+		if b, ok := w.(*widget.Button); ok && b.AccessibleName() == "Remove link" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func TestALinkIntoLysIsTakenFromAnEventAndBroughtBack(t *testing.T) {
+	f := aWeek(t)
+	f.event(teamCalendar, "Linked", at(21, 20, 0), at(21, 21, 0), func(d *calendarapi.Details) { d.Event.URL = aboutDinner })
+	hs := newHarness(t, f).start()
+	linked := func() string { return f.events[len(f.events)-1].Event.URL }
+	full := func() *editor {
+		hs.edit(t, october(21), "Linked")
+		if got := removers(hs.popover(t).Content); len(got) != 0 {
+			t.Errorf("the popover has %d buttons to take the link away", len(got))
+		}
+		hs.press(t, hs.popover(t).Content, "More…")
+		return inSheet[*editor](t, hs)
+	}
+	closed := func() {
+		hs.do(func() {
+			hs.c.sheet.SetOpen(false)
+			hs.c.sheet.OnClosed()
+		})
+	}
+	e := full()
+	hs.key(removers(e)[0], xkb.KeyReturn, 0)
+	hs.run(func() {
+		if len(removers(e)) != 0 {
+			t.Error("a link that is gone can be taken away")
+		}
+		if field, ok := hs.focused.(*widget.Entry); !ok || field.AccessibleName() != "Link" || field.Text() != "" || !slices.Contains(heard(e), widget.Widget(field)) {
+			t.Errorf("the keyboard is at %T", hs.focused)
+		}
+		hs.c.sheetBody.InterceptKey(e.title, widget.KeyDismiss, 0)
+	})
+	closed()
+	if got := linked(); got != aboutDinner || len(f.called("ChangeEvent")) != 0 {
+		t.Fatalf("after Escape it is about %q", got)
+	}
+	hs.do(removers(full())[0].OnClick)
+	closed()
+	if got := linked(); got != "" {
+		t.Fatalf("it is about %q still", got)
+	}
+	hs.do(hs.said().do)
+	if got := linked(); got != aboutDinner {
+		t.Errorf("undone it is about %q", got)
+	}
+}
+
+func TestOnlyALinkIntoLysOfAnEventThatChangesIsTakenAway(t *testing.T) {
+	for _, tc := range []struct {
+		name, address string
+		readOnly      bool
+		want          int
+	}{
+		{"a message", aboutDinner, false, 1},
+		{"a message of an event that cannot be changed", aboutDinner, true, 0},
+		{"a page", "https://example.org/a", false, 0},
+		{"nothing", "", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := aWeek(t)
+			f.event(teamCalendar, "Linked", at(21, 20, 0), at(21, 21, 0), func(d *calendarapi.Details) { d.Event.URL, d.ReadOnly = tc.address, tc.readOnly })
+			hs := newHarness(t, f).start()
+			hs.edit(t, october(21), "Linked")
+			hs.press(t, hs.popover(t).Content, "More…")
+			e := inSheet[*editor](t, hs)
+			hs.run(func() {
+				if got := len(removers(e)); got != tc.want {
+					t.Errorf("%d buttons take it away, want %d", got, tc.want)
+				}
+			})
 		})
 	}
 }

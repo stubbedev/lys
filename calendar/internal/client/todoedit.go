@@ -58,7 +58,7 @@ func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 	}
 	e.name(role, "calendar-todo-new", d.todo.Summary, func(s string) { e.edit(func() { e.todo.Summary = strings.TrimSpace(s) }) })
 	e.addProblem(d.was.Key)
-	e.addLink(d.todo.URL)
+	e.addLink(d.todo.URL, e.unlink())
 	e.row(symbolic.Clock, "calendar-event-when", e.when())
 	rule := newRepeatField(&e.form, func() widget.Date { return c.dayOf(e.todo.Planned()) }, func(rule string) { e.edit(func() { e.todo.Rule = rule }) })
 	rule.show(d.todo.Rule)
@@ -87,6 +87,17 @@ func newTodoEditor(c *Client, d todoDraft, x extent, leave func()) *todoEditor {
 		}
 	}
 	return e
+}
+
+// unlink takes away what the todo is about, nil for a todo that stays as it is.
+func (e *todoEditor) unlink() func() {
+	if e.was.ReadOnly {
+		return nil
+	}
+	return func() {
+		e.edit(func() { e.todo.URL = "" })
+		e.c.focus(e.title)
+	}
 }
 
 // edit has change be told of.
@@ -134,14 +145,10 @@ func (e *todoEditor) when() widget.Widget {
 		}
 	})
 	e.clock.SetPlaceholder(t.Get("calendar-todo-time"))
-	e.clear = widget.NewButton(c.cfg.Icon(symbolic.Close), 0, 0)
-	e.clear.AddClass(css.Ghost, css.Icon, css.Small, "calendar-quiet")
-	e.clear.SetTooltip(t.Get("calendar-todo-no-day"))
-	e.clear.SetAccessibleName(t.Get("calendar-todo-no-day"))
-	e.clear.OnClick = func() {
+	e.clear = e.quiet(symbolic.Close, t.Get("calendar-todo-no-day"), func() {
 		e.plan(calendarapi.Moment{})
 		e.fill()
-	}
+	})
 	line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceXS), 0)
 	line.AddClass("calendar-todo-when")
 	line.AppendAligned(day, false, widget.AlignCenter)

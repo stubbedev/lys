@@ -208,17 +208,54 @@ func TestAPartIsAddedOnThePage(t *testing.T) {
 
 func TestATodoThatCannotBeChangedIsOnlyRead(t *testing.T) {
 	f := aList(t)
-	f.todos[0].ReadOnly = true
+	f.todos[0].ReadOnly, f.todos[0].Todo.URL = true, aboutDinner
 	hs := newHarness(t, f).start()
 	v := hs.todoView(ofGroceries)
 	hs.choose(v, "Party")
 	hs.key(v.list, xkb.KeyReturn, 0)
 	e := hs.onPage(t, v)
 	hs.run(func() {
+		if len(removers(e)) != 0 {
+			t.Error("its link can be taken away")
+		}
 		if e.blocks != nil || v.page.check.Enabled() || len(treetest.All[*widget.Entry](v.page)) != 2 {
 			t.Error("the page can be written on")
 		}
 	})
+}
+
+func TestALinkIsTakenFromATodoAndBroughtBack(t *testing.T) {
+	for _, address := range []string{aboutDinner, "https://example.org/a"} {
+		t.Run(address, func(t *testing.T) {
+			f := aList(t)
+			milk := slices.IndexFunc(f.todos, func(k calendarapi.Task) bool { return k.Todo.Summary == "Milk" })
+			f.todos[milk].Todo.URL = address
+			hs := newHarness(t, f).start()
+			v := hs.todoView(ofGroceries)
+			hs.choose(v, "Milk")
+			hs.key(v.list, xkb.KeyReturn, 0)
+			e := hs.onPage(t, v)
+			hs.key(removers(e)[0], xkb.KeyReturn, 0)
+			hs.run(func() {
+				if len(removers(e)) != 0 || hs.focused != widget.Widget(e.title) {
+					t.Errorf("%d links are left to take away, the keyboard is at %T", len(removers(e)), hs.focused)
+				}
+			})
+			if got := f.todos[milk].Todo.URL; got != "" {
+				t.Fatalf("it is about %q still", got)
+			}
+			hs.do(hs.said().do)
+			if got := f.todos[milk].Todo.URL; got != address {
+				t.Errorf("undone it is about %q", got)
+			}
+			hs.do(func() { v.page.FocusMoved(e.title, v.list) })
+			hs.run(func() {
+				if len(removers(v.page)) != 1 {
+					t.Error("the page does not have the link again")
+				}
+			})
+		})
+	}
 }
 
 func TestThePageTakesThePlaceOfTheTodosWhereItIsTight(t *testing.T) {
