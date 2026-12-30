@@ -138,7 +138,7 @@ type Deps struct {
 	// it; nil offers neither, as every compositor but lys-wm does.
 	LayoutKeeper LayoutKeeper
 	// Calendar is the configured calendars' events; nil offers none.
-	Calendar CalendarEvents
+	Calendar *CalendarDeps
 	// Captures is where screenshots and recordings are saved; no
 	// directories offer none.
 	Captures CaptureDeps
@@ -321,7 +321,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchMail, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
 	}
 	if has(config.SearchCalendar) && d.Calendar != nil {
-		r.add(config.SearchCalendar, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
+		r.add(config.SearchCalendar, NewCalendar(*d.Calendar, d.Env, d.Mail, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchContacts) && d.Contacts != nil {
 		r.add(config.SearchContacts, NewContacts(*d.Contacts, d.Mail, d.Env))

@@ -312,8 +312,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		}
 		d.Trash = extras.trash
 		if ctx.Calendar != nil && ctx.Calendar.Available() {
-			d.Calendar, d.Reminders = extras.calendars, extras.calendars
-			d.Todos = launcherTodos(ctx, extras.calendars, extras.token)
+			windows := calendarWindows{window: ctx.CalendarWindow, token: extras.token}
+			d.Calendar, d.Reminders = &search.CalendarDeps{Events: extras.calendars, Windows: windows}, extras.calendars
+			d.Todos = launcherTodos(ctx, extras.calendars, windows)
 		}
 		d.SwitchUser, d.Machine = extras.switchUser, extras.machine
 		d.WorldZones = func() []*time.Location { return worldClockZones(cfg.WorldClock.Format, extras.now()) }

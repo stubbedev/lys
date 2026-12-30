@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/agenda"
@@ -23,6 +24,17 @@ type CalendarEvents interface {
 	Occurrences(ctx context.Context, from, to time.Time) ([]calendarapi.Occurrence, error)
 	Details(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Details, error)
 	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
+}
+
+// EventWindows shows an event in Calendar.
+type EventWindows interface {
+	ShowEvent(ctx context.Context, k calendarapi.Key) error
+}
+
+// CalendarDeps is the events that are found, and the window they are shown in.
+type CalendarDeps struct {
+	Events  CalendarEvents
+	Windows EventWindows
 }
 
 const (
@@ -42,8 +54,8 @@ var (
 // listing the coming days'. A call about to start is suggested on an
 // empty query. It asks for the events once as the panel opens.
 type CalendarSource struct {
-	events CalendarEvents
-	env    Env
+	calendar CalendarDeps
+	env      Env
 	// mail writes to an event's attendees; nil offers no Email
 	// Attendees.
 	mail   *Mail
@@ -51,11 +63,11 @@ type CalendarSource struct {
 	failed func(error)
 }
 
-// NewCalendar offers events, as of now, their calls opened through env and
+// NewCalendar offers the events of calendar, as of now, their calls opened through env and
 // their attendees written to through mail (nil: no mail); what cannot be
 // listed goes to failed.
-func NewCalendar(events CalendarEvents, env Env, mail *Mail, now func() time.Time, failed func(error)) *CalendarSource {
-	return &CalendarSource{events: events, env: env, mail: mail, now: now, failed: failed}
+func NewCalendar(calendar CalendarDeps, env Env, mail *Mail, now func() time.Time, failed func(error)) *CalendarSource {
+	return &CalendarSource{calendar: calendar, env: env, mail: mail, now: now, failed: failed}
 }
 
 // Spec implements Provider.
@@ -98,11 +110,11 @@ func (c *CalendarSource) Load(ctx context.Context, publish func([]Entry)) {
 func (c *CalendarSource) coming(ctx context.Context, now time.Time) ([]calendarEvent, error) {
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
-	listed, err := c.events.Occurrences(ctx, today, today.AddDate(0, 0, agendaDays))
+	listed, err := c.calendar.Events.Occurrences(ctx, today, today.AddDate(0, 0, agendaDays))
 	if err != nil {
 		return nil, err
 	}
-	calendars, err := c.events.Calendars(ctx)
+	calendars, err := c.calendar.Events.Calendars(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +133,7 @@ func (c *CalendarSource) coming(ctx context.Context, now time.Time) ([]calendarE
 		ev.suggested = ev.hasCall() && e.Near(now, meetingLead)
 		events, keys = append(events, ev), append(keys, o.Key)
 	}
-	details, err := c.events.Details(ctx, keys)
+	details, err := c.calendar.Events.Details(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +260,8 @@ func (*CalendarSource) Suggests(e *Entry) bool {
 }
 
 // Actions implements Provider: Show Agenda on the Agenda row; on an
-// event Join and Copy Link when it has a call, and Email Attendees.
+// event Show in Calendar, Join and Copy Link when it has a call, and Email
+// Attendees.
 func (c *CalendarSource) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case comingEvents:
@@ -285,13 +298,17 @@ func (l *agendaLevel) Load(_ context.Context, publish func([]Entry)) { publish(l
 
 func (l *agendaLevel) Actions(e Entry) []Action { return l.c.Actions(e) }
 
-// eventActions are ev's agenda.Commands, then Email Attendees.
+// eventActions are ev's agenda.Commands, Show in Calendar after the first of
+// them, then Email Attendees.
 func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 	commands := agenda.Commands(ev.Call)
-	out := make([]Action, 0, len(commands)+1)
+	out := make([]Action, 0, len(commands)+2)
 	for _, cmd := range commands {
 		out = append(out, c.held(ev, c.commandAction(cmd)))
 	}
+	out = slices.Insert(out, min(1, len(out)), c.held(ev, showInCalendar(ev.Summary, func(ctx context.Context) error {
+		return c.calendar.Windows.ShowEvent(ctx, ev.Key)
+	})))
 	if c.mail != nil && len(ev.guests) > 0 {
 		to := make([]string, len(ev.guests))
 		for i, g := range ev.guests {
@@ -300,6 +317,16 @@ func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 		out = append(out, c.held(ev, composeAction(*c.mail, shelllocale.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
 	}
 	return out
+}
+
+// showInCalendar has show bring the entry called name to the front in Calendar.
+func showInCalendar(name string, show func(ctx context.Context) error) Action {
+	return Action{Title: shelllocale.T("launcher-action-show-in-calendar"), Icon: symbolic.Calendar, Run: func(ctx context.Context) Outcome {
+		if err := show(ctx); err != nil {
+			return failed(name, err)
+		}
+		return Close{}
+	}}
 }
 
 // commandAction runs cmd: an open through the environment, a copy as
@@ -320,7 +347,7 @@ func (c *CalendarSource) commandAction(cmd agenda.Command) Action {
 func (c *CalendarSource) held(ev calendarEvent, a Action) Action {
 	run := a.Run
 	a.Run = func(ctx context.Context) Outcome {
-		there, err := c.events.Details(ctx, []calendarapi.Key{ev.Key})
+		there, err := c.calendar.Events.Details(ctx, []calendarapi.Key{ev.Key})
 		if err == nil && len(there) == 0 {
 			err = calendarapi.ErrNoSuchEntry
 		}

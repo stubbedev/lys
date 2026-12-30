@@ -253,12 +253,7 @@ func (l *Todos) writing() *Level {
 }
 
 func (l *Todos) taskActions(t calendarapi.Task) []Action {
-	show := Action{Title: shelllocale.T("launcher-action-show-in-calendar"), Icon: symbolic.Calendar, Run: func(ctx context.Context) Outcome {
-		if err := l.todos.Windows.ShowTodo(ctx, t.Key); err != nil {
-			return failed(t.Todo.Summary, err)
-		}
-		return Close{}
-	}}
+	show := showInCalendar(t.Todo.Summary, func(ctx context.Context) error { return l.todos.Windows.ShowTodo(ctx, t.Key) })
 	if t.ReadOnly {
 		return []Action{show}
 	}

@@ -20,6 +20,7 @@ import (
 type fakeCalendar struct {
 	events []fakeEvent
 	asked  [][2]time.Time
+	shown  []calendarapi.Key
 	err    error
 }
 
@@ -53,6 +54,14 @@ func (f *fakeCalendar) Details(_ context.Context, keys []calendarapi.Key) ([]cal
 func (*fakeCalendar) Calendars(context.Context) ([]calendarapi.Calendar, error) {
 	return []calendarapi.Calendar{{ID: "home", Look: calendarapi.Look{Name: "Home"}}, {ID: "work", Look: calendarapi.Look{Name: "Work"}}}, nil
 }
+
+func (f *fakeCalendar) ShowEvent(_ context.Context, k calendarapi.Key) error {
+	f.shown = append(f.shown, k)
+	return f.err
+}
+
+// shownIn has the events of f shown by f.
+func shownIn(f *fakeCalendar) CalendarDeps { return CalendarDeps{Events: f, Windows: f} }
 
 func fakeEventAt(entry int64, uid, summary string, in calendarapi.CalendarID, location string, start, end time.Time) fakeEvent {
 	return fakeEvent{
@@ -92,7 +101,7 @@ func TestTheCalendarListsTheComingDaysEventsByTitleLocationAndAttendee(t *testin
 	now := calendarNow(t)
 	cal := calendarFixture(now)
 	s := &sink{}
-	e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return now }, unlisted(t)))
+	e := start(t, s, nil, NewCalendar(shownIn(cal), Env{}, nil, func() time.Time { return now }, unlisted(t)))
 	e.SetQuery("standup", 1)
 	untilHas(t, s, "Standup")
 	row := rowTitled(t, s.last(), "Standup").Entry
@@ -135,7 +144,7 @@ func untilCalendarRow(t *testing.T, s *sink, q string) {
 func TestACallAboutToStartIsSuggestedBeforeAnythingIsTyped(t *testing.T) {
 	now := calendarNow(t)
 	s := &sink{}
-	start(t, s, nil, NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t)))
+	start(t, s, nil, NewCalendar(shownIn(calendarFixture(now)), Env{}, nil, func() time.Time { return now }, unlisted(t)))
 	until(t, s, "#"+SectionCalendar.Title(), "Standup")
 }
 
@@ -145,7 +154,7 @@ func TestACallIsNotSuggestedLongBeforeOrAfterItStarts(t *testing.T) {
 		cal := calendarFixture(now)
 		later := now.Add(at + 10*time.Minute)
 		s := &sink{}
-		e := start(t, s, nil, NewCalendar(cal, Env{}, nil, func() time.Time { return later }, unlisted(t)))
+		e := start(t, s, nil, NewCalendar(shownIn(cal), Env{}, nil, func() time.Time { return later }, unlisted(t)))
 		e.SetQuery("", 1)
 		waittest.Until(t, func() bool { return s.last().QuerySeq == 1 }, "a frame")
 		if rows := s.last().Rows; len(rows) != 0 {
@@ -161,31 +170,36 @@ func TestAnEventsActionsJoinCopyAndWrite(t *testing.T) {
 	f := newFakeMail(t)
 	var toasts []string
 	m := mailOf(f, &toasts)
-	p := NewCalendar(cal, ran.env(), &m, func() time.Time { return now }, unlisted(t))
+	p := NewCalendar(shownIn(cal), ran.env(), &m, func() time.Time { return now }, unlisted(t))
 	standup := eventRow(t, p, "Standup")
 	actions := p.Actions(standup)
 	join := shelllocale.T("calendar-event-join", i18n.Str("service", "Google Meet"))
-	want := []string{join, shelllocale.T("calendar-event-copy-link"), shelllocale.T("launcher-action-email-attendees")}
+	show := shelllocale.T("launcher-action-show-in-calendar")
+	want := []string{join, show, shelllocale.T("calendar-event-copy-link"), shelllocale.T("launcher-action-email-attendees")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
 	closes(t, actions[0].Run(context.Background()))
-	if o, ok := actions[1].Run(context.Background()).(Copy); !ok || o.Text != "https://meet.google.com/abc-defg-hij" {
+	if o, ok := actions[2].Run(context.Background()).(Copy); !ok || o.Text != "https://meet.google.com/abc-defg-hij" {
 		t.Errorf("copy link %#v", o)
 	}
 	if !slices.Equal(ran.opened, []string{"https://meet.google.com/abc-defg-hij"}) {
 		t.Errorf("opened %q", ran.opened)
 	}
-	runEnding(t, actions[2].Run(context.Background()))
+	closes(t, actions[1].Run(context.Background()))
+	if want := []calendarapi.Key{standup.Data.(calendarEvent).Key}; !slices.Equal(cal.shown, want) {
+		t.Errorf("shown %v, want %v", cal.shown, want)
+	}
+	runEnding(t, actions[3].Run(context.Background()))
 	if got := f.noted(); !slices.Equal(got, []string{`compose ["Ann Lee <ann@example.org>" "bob@example.org"] [] tok`}) {
 		t.Errorf("mail %q", got)
 	}
 }
 
-func TestAnEventWithoutACallOrMailOffersNothing(t *testing.T) {
+func TestAnEventWithoutACallOrMailIsOnlyShown(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t))
-	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); len(got) != 0 {
+	p := NewCalendar(shownIn(calendarFixture(now)), Env{}, nil, func() time.Time { return now }, unlisted(t))
+	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{shelllocale.T("launcher-action-show-in-calendar")}) {
 		t.Errorf("actions %q", got)
 	}
 	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, shelllocale.T("launcher-action-email-attendees")) {
@@ -197,7 +211,7 @@ func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 	now := calendarNow(t)
 	cal := calendarFixture(now)
 	ran := &spawned{}
-	p := NewCalendar(cal, ran.env(), nil, func() time.Time { return now }, unlisted(t))
+	p := NewCalendar(shownIn(cal), ran.env(), nil, func() time.Time { return now }, unlisted(t))
 	standup := eventRow(t, p, "Standup")
 	cal.events = slices.Delete(cal.events, 1, 2)
 	for _, a := range p.Actions(standup) {
@@ -211,9 +225,20 @@ func TestAnEventDeletedSinceItWasListedSaysSo(t *testing.T) {
 	}
 }
 
+func TestAnEventThatCannotBeShownSaysSo(t *testing.T) {
+	now := calendarNow(t)
+	cal := calendarFixture(now)
+	p := NewCalendar(shownIn(cal), Env{}, nil, func() time.Time { return now }, unlisted(t))
+	dentist := eventRow(t, p, "Dentist")
+	cal.err = errors.New("no window")
+	if o, ok := p.Actions(dentist)[0].Run(t.Context()).(Failed); !ok || !errors.Is(o.Err, cal.err) {
+		t.Errorf("without a window: %#v", o)
+	}
+}
+
 func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(calendarFixture(now), Env{}, nil, func() time.Time { return now }, unlisted(t))
+	p := NewCalendar(shownIn(calendarFixture(now)), Env{}, nil, func() time.Time { return now }, unlisted(t))
 	agendaRow := eventRow(t, p, shelllocale.T("launcher-calendar-agenda"))
 	if agendaRow.Subtitle != shelllocale.T("launcher-calendar-agenda-count", i18n.Int("count", 2)) {
 		t.Errorf("subtitle %q", agendaRow.Subtitle)
@@ -229,7 +254,7 @@ func TestTheAgendaListsTheComingDaysInALevel(t *testing.T) {
 
 func TestAnEmptyAgendaSaysSo(t *testing.T) {
 	now := calendarNow(t)
-	p := NewCalendar(&fakeCalendar{}, Env{}, nil, func() time.Time { return now }, unlisted(t))
+	p := NewCalendar(shownIn(&fakeCalendar{}), Env{}, nil, func() time.Time { return now }, unlisted(t))
 	o, ok := p.Actions(eventRow(t, p, shelllocale.T("launcher-calendar-agenda")))[0].Run(context.Background()).(Stay)
 	if !ok || o.Message != shelllocale.T("launcher-calendar-agenda-empty") {
 		t.Errorf("an empty agenda: %#v", o)
@@ -238,7 +263,7 @@ func TestAnEmptyAgendaSaysSo(t *testing.T) {
 
 func TestEventsThatCannotBeListedAreReported(t *testing.T) {
 	var failed error
-	p := NewCalendar(&fakeCalendar{err: errors.New("no calendar")}, Env{}, nil, time.Now, func(err error) { failed = err })
+	p := NewCalendar(shownIn(&fakeCalendar{err: errors.New("no calendar")}), Env{}, nil, time.Now, func(err error) { failed = err })
 	p.Load(t.Context(), func([]Entry) { t.Error("rows were published") })
 	if failed == nil {
 		t.Error("nothing was reported")
@@ -265,7 +290,7 @@ func eventRow(t *testing.T, p *CalendarSource, title string) Entry {
 func TestTheCalendarSourceFollowsTheConfigAndItsService(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchCalendar}
-	with := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Calendar: &fakeCalendar{}}, t.TempDir())
+	with := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Calendar: &CalendarDeps{Events: &fakeCalendar{}}}, t.TempDir())
 	if len(with.Providers) != 1 {
 		t.Errorf("providers %d with calendars", len(with.Providers))
 	}

@@ -190,6 +190,7 @@ On an event:
 | Action | Does |
 | --- | --- |
 | **Join on Google Meet** (or Microsoft Teams, Zoom, Jitsi Meet) | Opens the call |
+| **Show in Calendar** | Shows it on its day |
 | **Copy Link** | Copies the call's link |
 | **Email Attendees** | Writes to them, when [Mail](/mail/) runs |
 
