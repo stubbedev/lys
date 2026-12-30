@@ -342,17 +342,6 @@
               ++ extra;
           };
         machine = system' [];
-        withShell =
-          (system' [
-            self.nixosModules.lys-shell
-            {
-              programs.lys-shell = {
-                enable = true;
-                systemd.enable = true;
-              };
-            }
-          ]).config.systemd.user.services;
-        shellPackage = self'.packages.lys-shell;
         sessions = machine.config.services.displayManager.sessionData.desktops;
       in
         assert builtins.elem self'.packages.lys-wm machine.config.xdg.portal.configPackages;
@@ -368,9 +357,6 @@
         assert machine.config.systemd.user.services.lys-wm-upgrade.wantedBy == ["lys-wm-session.target"];
         assert machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig.SuccessExitStatus == 4;
         assert !(machine.config.systemd.user.services.lys-wm-upgrade.serviceConfig ? ExecStartPost);
-        assert !withShell.lys-shell.restartIfChanged && !withShell.xdg-desktop-portal-lys-shell.restartIfChanged;
-        assert builtins.elem shellPackage withShell.lys-wm-upgrade.restartTriggers;
-        assert builtins.match ".* lys-shell.service xdg-desktop-portal-lys-shell.service" (builtins.head withShell.lys-wm-upgrade.serviceConfig.ExecStartPost) != null;
           pkgs.runCommand "lys-wm-module" {} ''
             grep -q "^Exec=${self'.packages.lys-wm}/bin/lys-wm --systemd --holder$" ${sessions}/share/wayland-sessions/lys-wm.desktop
             touch $out

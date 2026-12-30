@@ -501,6 +501,24 @@
             ${lib.optionalString (!clean) "echo 'the modules name a removed option no one set' >&2; exit 1"}
             touch $out
           '';
+        # A switch restarts neither the shell nor its portal under a running
+        # lys-wm: lys-wm-upgrade restarts them, once the compositor runs the
+        # new version, and again whenever the shell's package changes.
+        lys-shell-wm-upgrade = let
+          services =
+            (nixosWithModules [
+              self.nixosModules.lys-wm
+              {
+                programs.lys-wm.enable = true;
+                programs.lys-shell.systemd.enable = true;
+              }
+            ]).systemd.user.services;
+          upgrade = services.lys-wm-upgrade;
+        in
+          assert !services.lys-shell.restartIfChanged && !services.xdg-desktop-portal-lys-shell.restartIfChanged;
+          assert builtins.elem pkg upgrade.restartTriggers;
+          assert builtins.match ".* lys-shell.service xdg-desktop-portal-lys-shell.service" (builtins.head upgrade.serviceConfig.ExecStartPost) != null;
+            pkgs.runCommand "lys-shell-wm-upgrade" {} "touch $out";
         lys-shell-wrapper-vulkan = pkgs.runCommand "lys-shell-wrapper-vulkan" {} ''
           for bin in ${lib.concatMapStringsSep " " (b: "${pkg}/bin/${b}") pkg.wrapped}; do
             grep -q "${lib.getLib pkgs.vulkan-loader}/lib" "$bin" || { echo "$bin lacks the Vulkan loader on its library path" >&2; exit 1; }
