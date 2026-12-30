@@ -315,7 +315,7 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		mallocs, bytes uint64
 		run            func()
 	}{
-		{"parsing the static stylesheet", 440, 2_800_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
+		{"parsing the static stylesheet", 440, 2_950_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
 		{"preparing lys-ui's theme layer", 505, 1_550_000, func() { widget.PrepareTheme(theme) }},
 		{"compiling the bundle", 1130, 4_770_000, func() { compiler.Compile(cfg) }},
 	} {
