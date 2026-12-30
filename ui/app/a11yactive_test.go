@@ -138,6 +138,8 @@ func TestTheWindowIsSaidToBeActiveBeforeTheFocusInIt(t *testing.T) {
 	signals := make(chan *dbus.Signal, 256)
 	at.conn.Signal(signals)
 	s.enter(windows["Letter"])
+	// What was said of the first window may still be on its way.
+	want := []string{"deactivate", "activate", "active", "focused"}
 	var heard []string
 	pumpUntil(t, s.a, func() bool {
 		for len(signals) > 0 {
@@ -150,9 +152,6 @@ func TestTheWindowIsSaidToBeActiveBeforeTheFocusInIt(t *testing.T) {
 				heard = append(heard, sig.Body[0].(string))
 			}
 		}
-		return slices.Contains(heard, "focused")
+		return len(heard) >= len(want) && slices.Equal(heard[len(heard)-len(want):], want)
 	})
-	if want := []string{"deactivate", "activate", "active", "focused"}; !slices.Equal(heard, want) {
-		t.Errorf("heard %q, want %q", heard, want)
-	}
 }
