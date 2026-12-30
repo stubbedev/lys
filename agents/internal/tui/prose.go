@@ -30,14 +30,21 @@ var (
 	linked   = lipgloss.NewStyle().Underline(true)
 )
 
-// prose are the lines of an answer, which is Markdown.
-func prose(src string, wide int) []string {
-	p := page{src: []byte(strings.TrimSpace(plain(src)))}
+// ticked is code as it is told where a terminal has no looks at all.
+func ticked(code ...string) string { return "`" + strings.Join(code, " ") + "`" }
+
+// prose are the lines of an answer, which is Markdown. Code in a line has the
+// look code.
+func prose(src string, wide int, code func(...string) string) []string {
+	p := page{src: []byte(strings.TrimSpace(plain(src))), code: code}
 	return p.blocks(markdown.Parse(text.NewReader(p.src)), wide, true)
 }
 
 // page is a text in Markdown.
-type page struct{ src []byte }
+type page struct {
+	src  []byte
+	code func(...string) string
+}
 
 // blocks are the lines of what n holds, apart from each other or not.
 func (p page) blocks(n ast.Node, wide int, apart bool) []string {
@@ -160,8 +167,7 @@ func (p page) table(n *east.Table, wide int) []string {
 	return out
 }
 
-// inline is what n says in its looks. Code keeps its signs, so that it is told
-// without a color.
+// inline is what n says in its looks.
 func (p page) inline(n ast.Node) string {
 	var out strings.Builder
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
@@ -178,8 +184,7 @@ func (p page) inline(n ast.Node) string {
 		case *ast.String:
 			out.Write(c.Value)
 		case *ast.CodeSpan:
-			tick := quiet.Render("`")
-			out.WriteString(tick + p.inline(c) + tick)
+			out.WriteString(p.code(p.inline(c)))
 		case *ast.Emphasis:
 			look := emphasis
 			if c.Level > 1 {

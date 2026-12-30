@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/desk"
@@ -78,6 +79,8 @@ type Client struct {
 	ctx  context.Context
 	news chan happened
 	size tea.WindowSizeMsg
+	// code is the look of code in a line.
+	code func(...string) string
 
 	projects desk.Projects
 	focus    focus
@@ -107,7 +110,7 @@ type Client struct {
 
 // New is a client for the project in cfg.Dir, which works until ctx ends.
 func New(ctx context.Context, cfg Config) *Client {
-	c := &Client{cfg: cfg, ctx: ctx, news: make(chan happened)}
+	c := &Client{cfg: cfg, ctx: ctx, news: make(chan happened), code: strong.Render}
 	c.field = newPrompt(c)
 	c.talk = talk{c: c, opened: map[string]bool{}}
 	return c
@@ -403,6 +406,14 @@ func (c *Client) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		c.size = msg
 		c.field.area.SetWidth(c.inside())
+		c.talk.lay()
+		return c, nil
+	case tea.ColorProfileMsg:
+		c.code = strong.Render
+		if msg.Profile == colorprofile.NoTTY {
+			c.code = ticked
+		}
+		c.talk.made = nil
 		c.talk.lay()
 		return c, nil
 	case tea.KeyPressMsg:

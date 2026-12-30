@@ -197,7 +197,7 @@ func (t *talk) addPart(was map[string]item, name string, p agentsapi.Part, grows
 			return
 		}
 		flush()
-		t.add(was, item{name: name, text: p.Text}, p, func() []string { return prose(p.Text, t.c.inside()) })
+		t.add(was, item{name: name, text: p.Text}, p, func() []string { return prose(p.Text, t.c.inside(), t.c.code) })
 	case agentsapi.Reasoning:
 		if !grows && strings.TrimSpace(p.Text) == "" {
 			return

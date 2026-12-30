@@ -18,6 +18,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -337,7 +338,7 @@ func TestASessionWithoutAPromptIsUsedAgain(t *testing.T) {
 func TestTheConversation(t *testing.T) {
 	run(t, said, 100, 44, func(h *harness) {
 		h.shows("Rounding of the tooltip", "lys", "34% full", "│ The last letter of a tooltip", "widths.png", "Thought for 6", "I look at how", "Searched once, read one file, edited one file   +3 −1",
-			"The width is rounded down", "• `measure` gives", "shell", "running", "Working · 48", "Reply…", "Esc Stop")
+			"The width is rounded down", "• measure gives", "shell", "running", "Working · 48", "Reply…", "Esc Stop")
 		h.hides("Read ui/tooltip/tooltip.go", "Where is the width")
 		h.press(onward, up, up)
 		h.press(enter)
@@ -349,6 +350,24 @@ func TestTheConversation(t *testing.T) {
 		h.write("x")
 		if got := h.c.field.area.Value(); got != "x" || h.c.focus != onField {
 			t.Errorf("the field has %q", got)
+		}
+	})
+}
+
+func TestCodeInALineIsToldApart(t *testing.T) {
+	run(t, said, 100, 60, func(h *harness) {
+		for _, tc := range []struct {
+			profile colorprofile.Profile
+			want    string
+		}{
+			{colorprofile.ANSI, strong.Render("measure") + " gives"},
+			{colorprofile.NoTTY, "`measure` gives"},
+			{colorprofile.ASCII, strong.Render("measure") + " gives"},
+		} {
+			h.send(tea.ColorProfileMsg{Profile: tc.profile})
+			if got := h.c.View().Content; !strings.Contains(got, tc.want) {
+				t.Errorf("with %s %q is not in %q", tc.profile, tc.want, got)
+			}
 		}
 	})
 }
@@ -797,7 +816,7 @@ func TestProse(t *testing.T) {
 		"| a | b |\n|-|-|\n| 1 | 2 |": "a  b\n1  2",
 		"| a | b |\n|-|-|\n| long enough | not to fit it |": "a  long enough\nb  not to fit it",
 	} {
-		lines := prose(src, 24)
+		lines := prose(src, 24, ticked)
 		for i, l := range lines {
 			lines[i] = strings.TrimRight(ansi.Strip(l), " ")
 		}
@@ -815,7 +834,7 @@ func FuzzProseIsNoWiderThanItMay(f *testing.F) {
 		if len(src) > 1<<12 || wide < 20 || wide > 200 {
 			return
 		}
-		for _, l := range prose(src, wide) {
+		for _, l := range prose(src, wide, ticked) {
 			if bare := ansi.Strip(l); strings.ContainsAny(bare, "\x1b\n") || slices.Contains([]byte(bare), 7) {
 				t.Errorf("%q steers the terminal", l)
 			}

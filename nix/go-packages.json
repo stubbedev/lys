@@ -1075,6 +1075,7 @@
       "context",
       "errors",
       "fmt",
+      "github.com/charmbracelet/colorprofile",
       "github.com/charmbracelet/x/ansi",
       "github.com/yuin/goldmark",
       "github.com/yuin/goldmark/ast",
