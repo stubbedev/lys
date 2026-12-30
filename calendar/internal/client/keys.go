@@ -19,6 +19,16 @@ func on(do func(c *Client)) func(c *Client, focused widget.Widget) {
 
 func turning(by int) func(c *Client, _ widget.Widget) { return on(func(c *Client) { c.turn(by) }) }
 
+// byDays is days where a page is some days of a week, and else page.
+func byDays(page, days string) func(c *Client) string {
+	return func(c *Client) string {
+		if h, ok := c.views.shown.(*hours); ok && h.partly() {
+			return days
+		}
+		return page
+	}
+}
+
 // settingsAt opens Settings at a setting.
 func settingsAt(path string) func(c *Client, _ widget.Widget) {
 	return on(func(c *Client) { c.cfg.Host.OpenSetting(settingspage.Setting{Path: path}) })
@@ -40,8 +50,8 @@ var sidebarKeys = []keymap.Chord{keymap.Plain(xkb.KeyF9)}
 
 var (
 	todayAction    = action{Name: "calendar-today", Keys: []keymap.Chord{keymap.Plain('t')}, Do: on((*Client).goToday)}
-	previousAction = action{Name: "calendar-previous", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageUp)}, Do: turning(-1)}
-	nextAction     = action{Name: "calendar-next", Icon: symbolic.ChevronRight, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageDown)}, Do: turning(1)}
+	previousAction = action{Name: "calendar-previous", Icon: symbolic.ChevronLeft, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageUp)}, Do: turning(-1), Now: byDays("calendar-previous", "calendar-previous-days")}
+	nextAction     = action{Name: "calendar-next", Icon: symbolic.ChevronRight, Keys: []keymap.Chord{keymap.Ctrl(xkb.KeyPageDown)}, Do: turning(1), Now: byDays("calendar-next", "calendar-next-days")}
 	backAction     = action{Name: "calendar-previous", Keys: []keymap.Chord{keymap.Plain(xkb.KeyLeft)}, Do: turning(-1), Applies: stays}
 	onAction       = action{Name: "calendar-next", Keys: []keymap.Chord{keymap.Plain(xkb.KeyRight)}, Do: turning(1), Applies: stays}
 	dateAction     = action{Name: "calendar-go-to-date", Keys: []keymap.Chord{keymap.Plain('g')}, Do: on((*Client).chooseDate)}

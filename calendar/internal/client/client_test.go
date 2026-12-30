@@ -8,9 +8,11 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -121,6 +123,80 @@ func TestAWorkWeekIsFromMondayToFriday(t *testing.T) {
 			t.Errorf("shows %d days from %v at %v", n, first, hs.c.day)
 		}
 	})
+}
+
+// A week shows three of its days where all of them have no room, and pages by
+// what it shows. The other views and the paper have every day at any width.
+func TestAWeekShowsTheDaysThereIsRoomFor(t *testing.T) {
+	tokyo, err := config.ParseTimeZone("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := func(o *config.CalendarConfig) { o.SecondTimeZone = tokyo }
+	for name, tc := range map[string]struct {
+		view        viewKind
+		width       int
+		options     func(*config.CalendarConfig)
+		first, next widget.Date
+		days        int
+		// printed is the first day on paper, and turns what paging is called.
+		printed widget.Date
+		turns   string
+	}{
+		"room for all":             {view: weekView, width: 560, first: october(19), next: october(26), days: 7, turns: "Forward", printed: october(19)},
+		"no room":                  {view: weekView, width: 559, first: october(21), next: october(24), days: 3, turns: "Next 3 Days", printed: october(19)},
+		"no room beside two zones": {view: weekView, width: 560, options: second, first: october(21), next: october(24), days: 3, turns: "Next 3 Days", printed: october(19)},
+		"a work week":              {view: workWeekView, width: leastViewW, first: october(19), next: october(26), days: 5, turns: "Forward", printed: october(19)},
+		"a day":                    {view: dayView, width: leastViewW, first: october(21), next: october(22), days: 1, turns: "Forward", printed: october(21)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hs := newHarnessWith(t, aWeek(t), setup{memory: remembering(t, Remembered{View: tc.view}), options: tc.options}).start()
+			lay := func(width int) {
+				hs.run(func() {
+					for range 2 {
+						widget.ArrangeOwn(hs.c.Root(), render.Rect{W: width, H: windowHeight})
+					}
+				})
+			}
+			shows := func(when string, first widget.Date, days int) {
+				t.Helper()
+				hs.run(func() {
+					if got, n := hs.c.views.shown.(*hours).grid.Days(); got != first || n != days {
+						t.Errorf("%s it shows %d days from %v, want %d from %v", when, n, got, days, first)
+					}
+				})
+			}
+			lay(tc.width)
+			shows("at first", tc.first, tc.days)
+			hs.run(func() {
+				if got, first := hs.c.views.shown.(*hours).page().title, hs.c.names.FormatDate(tc.printed); !strings.Contains(got, first) {
+					t.Errorf("it prints %q, want it from %s", got, first)
+				}
+				if got := nextAction.TitleNow(locale.T(), hs.c); got != tc.turns {
+					t.Errorf("the menu calls the next page %q, want %q", got, tc.turns)
+				}
+				if got := widget.Describe(hs.c.bar.turns[1].button).Name; got != tc.turns {
+					t.Errorf("the button of the next page is %q, want %q", got, tc.turns)
+				}
+			})
+			hs.key(nil, xkb.KeyPageDown, app.ModCtrl)
+			shows("a page on", tc.next, tc.days)
+			hs.key(nil, xkb.KeyPageUp, app.ModCtrl)
+			shows("back again", tc.first, tc.days)
+			if tc.view == weekView {
+				lay(windowWidth)
+				shows("with room again", october(19), 7)
+				lay(tc.width)
+				shows("without it once more", tc.first, tc.days)
+			}
+			if hs.c.day != october(21) {
+				t.Errorf("it is at %v", hs.c.day)
+			}
+			hs.do(func() { hs.c.goTo(october(5)) })
+			hs.key(nil, 't', 0)
+			shows("today", tc.first, tc.days)
+		})
+	}
 }
 
 func TestTheTitleOpensAMonthToGoToADayOf(t *testing.T) {

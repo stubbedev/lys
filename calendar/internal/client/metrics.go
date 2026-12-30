@@ -7,4 +7,8 @@ const (
 	popoverW                  = 372
 	sheetW                    = 440
 	leastViewW                = 420
+	// leastDayW has the name and the number of a day beside each other, and
+	// hoursW the hours of a zone.
+	leastDayW = 72
+	hoursW    = 56
 )

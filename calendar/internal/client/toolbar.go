@@ -32,7 +32,9 @@ type toolbar struct {
 	layouts *widget.ToggleGroup
 	// pages are the buttons that go through the days, which the todos have none
 	// of.
-	pages  *widget.Box
+	pages *widget.Box
+	// turns are the buttons that turn the page.
+	turns  []turn
 	search *widget.Button
 	add    *widget.Button
 	more   *widget.Button
@@ -44,6 +46,19 @@ type toolbar struct {
 
 func (c *Client) iconButton(a action) *widget.Button {
 	return keymap.Button(c.cfg.Metrics, locale.T(), c, a)
+}
+
+// turn is a button that turns the page.
+type turn struct {
+	button *widget.Button
+	action action
+}
+
+// say names the button by what it does as things are.
+func (t turn) say(c *Client) {
+	title := t.action.TitleNow(locale.T(), c)
+	t.button.SetAccessibleName(title)
+	t.button.SetTooltip(keymap.Tip(title, t.action.Keys))
 }
 
 func newToolbar(c *Client) *toolbar {
@@ -109,9 +124,10 @@ func newToolbar(c *Client) *toolbar {
 	center(b.kinds)
 	center(b.kind)
 	b.pages = widget.NewBox(widget.Row, cfg.Space(tokens.Space2XS), 0)
-	b.pages.AppendAligned(c.iconButton(previousAction), false, widget.AlignCenter)
+	b.turns = []turn{{c.iconButton(previousAction), previousAction}, {c.iconButton(nextAction), nextAction}}
+	b.pages.AppendAligned(b.turns[0].button, false, widget.AlignCenter)
 	b.pages.AppendAligned(today, false, widget.AlignCenter)
-	b.pages.AppendAligned(c.iconButton(nextAction), false, widget.AlignCenter)
+	b.pages.AppendAligned(b.turns[1].button, false, widget.AlignCenter)
 	center(b.pages)
 	b.search = c.iconButton(findAction)
 	center(b.search)
@@ -235,6 +251,9 @@ func (b *toolbar) retitle() {
 		b.picking = true
 		b.layouts.SetActive(int(t.layout()))
 		b.picking = false
+	}
+	for _, turn := range b.turns {
+		turn.say(b.c)
 	}
 	number := ""
 	if h, ok := v.shown.(*hours); ok {

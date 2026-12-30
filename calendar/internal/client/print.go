@@ -89,7 +89,7 @@ func (c *Client) monthPage() page {
 }
 
 func (h *hours) page() page {
-	first, days, _ := h.span(h.c.day)
+	first, days, _ := h.whole(h.c.day)
 	events := h.c.book.Events(first, first.AddDays(days-1))
 	from, to := printFrom, printTo
 	for _, e := range events {

@@ -147,7 +147,7 @@ func (v *views) open(kind viewKind) {
 // whenAt is the time of an event that is dropped at p, nil where the view has
 // none there.
 func (v *views) whenAt(p widget.Point) widget.EventWhen {
-	if at, ok := v.shown.widget().(interface {
+	if at, ok := v.shown.focus().(interface {
 		WhenAt(p widget.Point) widget.EventWhen
 	}); ok {
 		return at.WhenAt(p)
@@ -167,13 +167,17 @@ func (v *views) refresh() {
 // hours are a day, a work week and a week by the clock.
 type hours struct {
 	c    *Client
+	root *widget.Adaptive
 	grid *widget.TimeGrid
 	kind viewKind
+	// few is whether a week has no room for its days, and shows some of them.
+	few bool
 }
 
 const (
 	weekLong     = 7
 	workWeekLong = 5
+	fewDays      = 3
 )
 
 func (c *Client) intents() widget.EventIntents {
@@ -208,7 +212,28 @@ func newHours(c *Client, kind viewKind) *hours {
 	h.heed(c.cfg.Options)
 	h.grid.OnZoom = func(hour float64) { c.remembered.Change(func(r *Remembered) { r.Hour = hour }) }
 	h.grid.OnDays = func(first widget.Date) { c.arrive(h.within(first)) }
+	h.root = widget.NewAdaptive(func(_, width int) int {
+		h.fit(width)
+		return 0
+	}, []widget.Widget{h.grid})
 	return h
+}
+
+// fit shows as many days of a week as width has room for.
+func (h *hours) fit(width int) {
+	zones := 1
+	if h.c.cfg.Options.SecondTimeZone.Location() != nil {
+		zones++
+	}
+	few := width < h.c.cfg.Px(zones*hoursW+weekLong*leastDayW)
+	if few == h.few {
+		return
+	}
+	h.few = few
+	if h.kind == weekView {
+		h.show(h.c.day)
+		h.c.bar.retitle()
+	}
 }
 
 // heed shows the hours as o has it.
@@ -221,8 +246,19 @@ func (h *hours) heed(o config.CalendarConfig) {
 	h.grid.SetSecondZone(o.SecondTimeZone.Location())
 }
 
+// partly reports whether some days of a week are shown.
+func (h *hours) partly() bool { return h.few && h.kind == weekView }
+
 // span is the days shown around day, and how far the next page is.
 func (h *hours) span(day widget.Date) (first widget.Date, days, stride int) {
+	if h.partly() {
+		return day, fewDays, fewDays
+	}
+	return h.whole(day)
+}
+
+// whole is span with room for every day.
+func (h *hours) whole(day widget.Date) (first widget.Date, days, stride int) {
 	switch h.kind {
 	case dayView:
 		return day, 1, 1
@@ -244,7 +280,7 @@ func (h *hours) within(first widget.Date) widget.Date {
 	return first.AddDays(min(off, days-1))
 }
 
-func (h *hours) widget() widget.Widget { return h.grid }
+func (h *hours) widget() widget.Widget { return h.root }
 
 func (h *hours) focus() widget.Widget { return h.grid }
 
@@ -271,7 +307,7 @@ func (h *hours) title() string {
 func (h *hours) week() int {
 	day := h.c.day.WeekStart(time.Monday)
 	if h.kind == weekView {
-		day, _, _ = h.span(h.c.day)
+		day, _, _ = h.whole(h.c.day)
 	}
 	return day.WeekNumber()
 }

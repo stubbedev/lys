@@ -37,7 +37,9 @@ calendar-previous-month = Vorige maand
 calendar-next-month = Volgende maand
 
 calendar-previous = Terug
+calendar-previous-days = Vorige 3 dagen
 calendar-next = Verder
+calendar-next-days = Volgende 3 dagen
 calendar-go-to-date = Naar datum
 calendar-next-pane = Volgend deelvenster
 calendar-sidebar-toggle = Zijbalk tonen of verbergen

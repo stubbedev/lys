@@ -37,7 +37,9 @@ calendar-previous-month = Previous month
 calendar-next-month = Next month
 
 calendar-previous = Back
+calendar-previous-days = Previous 3 Days
 calendar-next = Forward
+calendar-next-days = Next 3 Days
 calendar-go-to-date = Go to Date
 calendar-next-pane = Next Pane
 calendar-sidebar-toggle = Show or Hide the Sidebar

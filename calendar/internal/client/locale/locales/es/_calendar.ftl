@@ -37,7 +37,9 @@ calendar-previous-month = Mes anterior
 calendar-next-month = Mes siguiente
 
 calendar-previous = Atrás
+calendar-previous-days = 3 días anteriores
 calendar-next = Adelante
+calendar-next-days = 3 días siguientes
 calendar-go-to-date = Ir a la fecha
 calendar-next-pane = Panel siguiente
 calendar-sidebar-toggle = Mostrar u ocultar la barra lateral
