@@ -31,7 +31,7 @@ import (
 const (
 	ruleLSP = "lsp"
 	// maxServers is how many servers a session has at most.
-	maxServers = 4
+	maxServers = 8
 	// maxPlaces is how many places an answer names.
 	maxPlaces = 100
 	maxLine   = 200
@@ -61,7 +61,7 @@ type args struct {
 // all. Servers are started by start.
 func Kit(env xdg.Env, all *files.Files, start process.Starter) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{place: place, bounds: files.NewBounds(place, env), files: all, start: start, running: map[key]*client{}}
+		s := &servers{env: env, place: place, bounds: files.NewBounds(place, env), files: all, start: start, running: map[key]*client{}}
 		return tool.Set{Tools: []tool.Tool{s.tool()}, Closers: []io.Closer{s}, Wrote: []func(string){s.wrote}}, nil
 	}
 }
@@ -71,6 +71,7 @@ type key struct{ name, root string }
 
 // servers are the language servers of a session.
 type servers struct {
+	env    xdg.Env
 	place  tool.Place
 	bounds files.Bounds
 	files  *files.Files
@@ -148,7 +149,11 @@ func (s *servers) plan(ctx context.Context, a args) (tool.Plan, error) {
 func (s *servers) shown(path string) string { return files.Shown(s.place.Root, path) }
 
 func (s *servers) want(ctx context.Context, path string) (wanted, error) {
-	k, err := kindOf(path)
+	kinds, err := load(s.env)
+	if err != nil {
+		return wanted{}, err
+	}
+	k, err := kindOf(kinds, path)
 	if err != nil {
 		return wanted{}, err
 	}

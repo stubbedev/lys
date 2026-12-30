@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -376,7 +377,7 @@ func answered(ended process.Ended) said {
 		Reason   string `json:"reason"`
 		Context  string `json:"context"`
 	}
-	if err := strict([]byte(text), &out); err != nil {
+	if err := programs.Strict([]byte(text), &out); err != nil {
 		return said{failed: fmt.Errorf("read its answer: %w", err)}
 	}
 	if out.Reason != "" {

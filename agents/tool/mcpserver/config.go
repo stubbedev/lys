@@ -6,11 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"maps"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/lib/authchallenge"
@@ -30,7 +28,6 @@ const (
 	// of a project, name the servers.
 	userFile    = "mcp.json"
 	projectFile = ".mcp.json"
-	maxConfig   = 1 << 20
 	// maxServers is how many servers one file may name.
 	maxServers = 64
 )
@@ -78,9 +75,6 @@ type server struct {
 	project bool
 }
 
-// plain are the names a rule can hold: nothing in them is a wildcard.
-var plain = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
-
 // load are the servers of the user of env, and with project those that the
 // project at root names. A name of the user's is not taken by a project.
 func load(env xdg.Env, root string, project bool) ([]server, error) {
@@ -107,17 +101,9 @@ func load(env xdg.Env, root string, project bool) ([]server, error) {
 }
 
 func read(into map[string]server, path string, project bool) error {
-	file, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	data, err := programs.Read(path)
+	if data == nil && err == nil {
 		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read the MCP servers: %w", err)
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxConfig+1))
-	if err == nil && len(data) > maxConfig {
-		err = fmt.Errorf("it is larger than %d bytes", maxConfig)
 	}
 	var held struct {
 		Servers map[string]config `json:"mcpServers"`
@@ -132,8 +118,8 @@ func read(into map[string]server, path string, project bool) error {
 		return fmt.Errorf("read the MCP servers in %s: %w", path, err)
 	}
 	for name, c := range held.Servers {
-		if !plain.MatchString(name) {
-			return fmt.Errorf("read the MCP servers in %s: %q is no name for one; take letters, digits, - and _", path, name)
+		if err := programs.CheckName(name); err != nil {
+			return fmt.Errorf("read the MCP servers in %s: %w", path, err)
 		}
 		into[name] = server{name: name, config: c, project: project}
 	}

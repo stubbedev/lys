@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,9 +13,11 @@ import (
 	"github.com/stubbedev/lys/agents/tool/files"
 )
 
-// kind is a language server lys knows how to start.
+// kind is a language server that lys, or the user, knows how to start.
 type kind struct {
-	name    string
+	name string
+	// own is one that the user names.
+	own     bool
 	command []string
 	// languages are the ids of the languages it reads, by the ending or the
 	// whole name of their files.
@@ -27,11 +30,18 @@ type kind struct {
 	env    []string
 	// options are sent as it starts, to have it run less of the project.
 	options map[string]any
+	// settings are what it asks for once it runs, by their sections.
+	settings map[string]any
 }
 
 const compileCommands = "compile_commands.json"
 
-// kinds are tried in order. The project adds none and changes none.
+// rustRunsNothing has rust-analyzer run no code of the project's crates.
+var rustRunsNothing = map[string]any{
+	"cargo": map[string]any{"buildScripts": map[string]any{"enable": false}}, "procMacro": map[string]any{"enable": false}, "checkOnSave": false,
+}
+
+// kinds are those that lys knows, tried in order. The project adds none and changes none.
 var kinds = []kind{
 	{
 		name: "gopls", command: []string{"gopls"},
@@ -44,9 +54,7 @@ var kinds = []kind{
 		languages: map[string]string{".rs": "rust"},
 		roots:     []string{"Cargo.toml"},
 		steers:    []string{"Cargo.toml", ".cargo/config.toml", ".cargo/config", "rust-toolchain.toml", "rust-toolchain"},
-		options: map[string]any{
-			"cargo": map[string]any{"buildScripts": map[string]any{"enable": false}}, "procMacro": map[string]any{"enable": false}, "checkOnSave": false,
-		},
+		options:   rustRunsNothing, settings: map[string]any{"rust-analyzer": rustRunsNothing},
 	},
 	{
 		name: "clangd", command: []string{"clangd"},
@@ -94,8 +102,8 @@ func (k kind) language(path string) (string, bool) {
 	return id, ok
 }
 
-// kindOf is the server for the file at path.
-func kindOf(path string) (kind, error) {
+// kindOf is the server among kinds for the file at path.
+func kindOf(kinds []kind, path string) (kind, error) {
 	for _, k := range kinds {
 		if _, ok := k.language(path); ok {
 			return k, nil
@@ -128,21 +136,40 @@ func (k kind) rootOf(workspace, path string) string {
 
 // digest is of all that steers the server k in root, up to the workspace.
 func (k kind) digest(workspace, root, program string) (string, error) {
-	return steer.Digest(fmt.Sprintf("%q %q", program, k.command[1:]), steer.Upwards(workspace, root, k.steers))
+	paths := steer.Upwards(workspace, root, k.steers)
+	started := fmt.Sprintf("%q %q", program, k.command[1:])
+	if k.own {
+		said, err := json.Marshal([]any{k.options, k.settings})
+		if err != nil {
+			return "", err
+		}
+		started += " " + string(said)
+		paths = slices.DeleteFunc(paths, isDir)
+	}
+	return steer.Digest(started, paths)
 }
 
-// program is where the server is installed. One in the project is not taken:
-// it would be code of the project.
+// isDir reports a directory, which the user may name as a root, as .git.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// program is where the server is installed. One in the project is not taken,
+// and neither is one that is told to run a file of it: that would be code of the
+// project.
 func (k kind) program(workspace string, env []string) (string, error) {
 	path, err := process.Find(k.command[0], workspace, env)
 	if err != nil {
 		return "", fmt.Errorf("%s is not installed", k.name)
 	}
-	switch part, err := steer.OfProject(workspace, path); {
-	case err != nil:
-		return "", fmt.Errorf("find %s: %w", k.name, err)
-	case part:
-		return "", fmt.Errorf("%s is part of the project, and only an installed one is started", path)
+	for _, runs := range append(steer.Named(workspace, k.command[1:]), path) {
+		switch part, err := steer.OfProject(workspace, runs); {
+		case err != nil:
+			return "", fmt.Errorf("find %s: %w", k.name, err)
+		case part:
+			return "", fmt.Errorf("%s is part of the project, and only an installed one is started", runs)
+		}
 	}
 	return path, nil
 }

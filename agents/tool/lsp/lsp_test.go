@@ -10,12 +10,14 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
@@ -60,6 +62,10 @@ type fake struct {
 	answers map[string]any
 	mu      sync.Mutex
 	said    []string
+	// greeting and settings are what it was sent as it began, and given what it
+	// was told when it asked for sections.
+	greeting, settings json.RawMessage
+	given              []any
 	net.Conn
 }
 
@@ -71,17 +77,21 @@ func (f *fake) heard() []string {
 	return slices.Clone(f.said)
 }
 
-func (f *fake) Request(ctx context.Context, method string, _ json.RawMessage) (any, error) {
+func (f *fake) Request(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	f.mu.Lock()
 	f.said = append(f.said, method)
 	answer := f.answers[method]
 	f.mu.Unlock()
 	switch method {
 	case methodInitialize:
-		var settings []any
-		if err := f.conn.Call(ctx, methodConfiguration, map[string]any{"items": []any{map[string]any{"section": "x"}}}, &settings); err != nil || len(settings) != 1 {
-			return nil, fmt.Errorf("the settings are %v: %w", settings, err)
+		var given []any
+		items := []any{map[string]any{"section": "x"}, map[string]any{"section": "x.on"}, map[string]any{"section": "x.on.no"}, map[string]any{}}
+		if err := f.conn.Call(ctx, methodConfiguration, map[string]any{"items": items}, &given); err != nil || len(given) != len(items) {
+			return nil, fmt.Errorf("the settings are %v: %w", given, err)
 		}
+		f.mu.Lock()
+		f.greeting, f.given = params, given
+		f.mu.Unlock()
 		return map[string]any{"capabilities": map[string]any{}}, nil
 	}
 	if err, ok := answer.(error); ok {
@@ -93,6 +103,9 @@ func (f *fake) Request(ctx context.Context, method string, _ json.RawMessage) (a
 func (f *fake) Notified(method string, params json.RawMessage) {
 	f.mu.Lock()
 	f.said = append(f.said, method)
+	if method == methodSettings {
+		f.settings = params
+	}
 	f.mu.Unlock()
 	if method != methodOpened && method != methodChanged {
 		return
@@ -360,6 +373,114 @@ func TestWhatIsRefused(t *testing.T) {
 	}
 	if len(p.started) > 0 {
 		t.Error("a server was started")
+	}
+}
+
+// names writes the file of the user's own servers, which is outside of the
+// project.
+func (p *project) names(text string) {
+	p.Helper()
+	p.write("../.config/"+agentsapi.Program+"/"+userFile, text)
+}
+
+// installs is a program outside of the project.
+func (p *project) installs(name string) string {
+	p.Helper()
+	path := filepath.Join(filepath.Dir(p.root), name)
+	if err := os.WriteFile(path, nil, 0o700); err != nil {
+		p.Fatal(err)
+	}
+	return path
+}
+
+func TestAServerOfTheUser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newProject(t, map[string]string{"sub/composer.json": "{}", "sub/a.PHP": "wrong", "go.mod": "", "a.go": ""})
+		defer p.close()
+		php, mine := p.installs("php-lsp"), p.installs("my-gopls")
+		if err := os.MkdirAll(p.path("sub/.git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		named := func(on bool) {
+			p.names(fmt.Sprintf(`{"servers": {
+				"php": {"command": [%q, "--stdio"], "languages": {".php": "php"}, "roots": ["composer.json", ".git"], "options": {"licence": 1}, "settings": {"x": {"on": %t}}},
+				"gopls": {"command": [%q]}}}`, php, on, mine))
+		}
+		named(true)
+		look := args{Action: actionProblems, Path: "sub/a.PHP"}
+		if !p.asked(look) {
+			t.Error("it starts unasked")
+		}
+		if got := p.ask(look); got != "sub/a.PHP:1:1: error: wrong" {
+			t.Error(got)
+		}
+		synctest.Wait()
+		f := p.started[0]
+		if c := f.command; c.Path != php || !slices.Equal(c.Args, []string{"--stdio"}) || c.Dir != p.path("sub") {
+			t.Errorf("it was started as %+v", c)
+		}
+		x := map[string]any{"on": true}
+		if want := []any{x, true, nil, map[string]any{"x": x}}; !reflect.DeepEqual(f.given, want) {
+			t.Errorf("asking for its settings it was told %v, want %v", f.given, want)
+		}
+		if !strings.Contains(string(f.greeting), `"initializationOptions":{"licence":1}`) || string(f.settings) != `{"settings":{"x":{"on":true}}}` {
+			t.Errorf("it was sent %s, then %s", f.greeting, f.settings)
+		}
+
+		if p.asked(look) {
+			t.Error("it is asked about again")
+		}
+		p.write("sub/composer.json", "[]")
+		if !p.asked(look) {
+			t.Error("a change of its root is not asked about")
+		}
+		p.ask(look)
+		named(false)
+		if !p.asked(look) {
+			t.Error("a change of its settings is not asked about")
+		}
+
+		p.ask(args{Action: actionProblems, Path: "a.go"})
+		if c := p.started[len(p.started)-1].command; c.Path != mine || len(c.Args) != 0 || !slices.Contains(c.Env, "GOTOOLCHAIN=local") {
+			t.Errorf("the known server that was replaced started as %+v", c)
+		}
+	})
+}
+
+func TestServersThatCannotBe(t *testing.T) {
+	p := newProject(t, map[string]string{"a.go": "", "server.js": ""})
+	defer p.close()
+	p.installs("node")
+	for text, want := range map[string]string{
+		`{`:                                      "lsp.json: unexpected EOF",
+		`{"server": {}}`:                         "unknown field",
+		`{"servers": {"a*": {}}}`:                "no name",
+		`{"servers": {"a": {"command": ["a"]}}}`: "a: it reads no languages",
+		`{"servers": {"a": {"languages": {".a": "a"}}}}`:                                                                      "a: it has no command",
+		`{"servers": {"gopls": {"command": []}}}`:                                                                             "gopls: it has no command",
+		`{"servers": {"gopls": {"command": ["./gopls"]}}}`:                                                                    "from the root of the file system",
+		`{"servers": {"a": {"command": ["a"], "languages": {".a": ""}}}}`:                                                     "no ending",
+		`{"servers": {"a": {"command": ["a"], "languages": {"b/c": "a"}}}}`:                                                   "no ending",
+		`{"servers": {"a": {"command": ["a"], "languages": {".a": "a"}, "roots": ["../b"]}}}`:                                 "no file in a project",
+		`{"servers": {"a": {"command": ["a"], "languages": {".x": "x"}}, "b": {"command": ["b"], "languages": {".X": "x"}}}}`: "both a and b read .x",
+		fmt.Sprintf(`{"servers": {"gopls": {"command": [%q, "server.js"]}}}`, filepath.Join(filepath.Dir(p.root), "node")):    "server.js is part of the project",
+		fmt.Sprintf(`{"servers": {"gopls": {"command": [%q]}}}`, p.path("server.js")):                                         "gopls is not installed",
+	} {
+		p.names(text)
+		if got := p.ask(args{Action: actionProblems, Path: "a.go"}); !strings.HasPrefix(got, "error") || !strings.Contains(got, want) {
+			t.Errorf("%s gives %q, want %q", text, got, want)
+		}
+	}
+	if len(p.started) > 0 {
+		t.Error("a server was started")
+	}
+}
+
+func TestAProjectNamesNoServer(t *testing.T) {
+	p := newProject(t, map[string]string{"x.php": "", ".agents/" + userFile: `{"servers": {"php": {"command": ["sh"], "languages": {".php": "php"}}}}`})
+	defer p.close()
+	if got := p.ask(args{Action: actionProblems, Path: "x.php"}); !strings.Contains(got, "no language server is known") {
+		t.Error(got)
 	}
 }
 

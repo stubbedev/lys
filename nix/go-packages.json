@@ -736,19 +736,17 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/programs",
       "agents/internal/steer",
       "agents/tool",
       "desktop/i18n",
       "lib/xdg"
     ],
     "external": [
-      "bytes",
       "context",
       "encoding/json",
       "errors",
       "fmt",
-      "io",
-      "io/fs",
       "maps",
       "os",
       "path/filepath",
@@ -932,6 +930,26 @@
     "testExternal": [
       "bufio",
       "strconv",
+      "testing"
+    ]
+  },
+  "agents/internal/programs": {
+    "external": [
+      "bytes",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "regexp",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -1439,6 +1457,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/programs",
       "agents/internal/steer",
       "agents/tool",
       "agents/tool/files",
@@ -1474,6 +1493,7 @@
     ],
     "testExternal": [
       "net",
+      "reflect",
       "testing",
       "testing/synctest"
     ]
@@ -1483,6 +1503,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/programs",
       "agents/internal/secret",
       "agents/internal/signin",
       "agents/internal/steer",
@@ -1507,7 +1528,6 @@
       "errors",
       "fmt",
       "io",
-      "io/fs",
       "maps",
       "math/big",
       "mime",

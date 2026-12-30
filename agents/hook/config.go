@@ -1,14 +1,9 @@
 package hook
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -27,7 +23,6 @@ const (
 	file        = "hooks.json"
 	projectFile = ".agents/" + file
 
-	maxConfig = 1 << 20
 	// maxHooks is how many hooks one file may name.
 	maxHooks = 64
 
@@ -70,17 +65,9 @@ func (h hook) patience() time.Duration { return time.Duration(h.Timeout) * time.
 // load are the hooks in the file at path. One that cannot be read is an
 // error: what it was to refuse would pass otherwise.
 func load(path string) ([]hook, error) {
-	in, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	data, err := programs.Read(path)
+	if data == nil && err == nil {
 		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read the hooks: %w", err)
-	}
-	defer func() { _ = in.Close() }()
-	data, err := io.ReadAll(io.LimitReader(in, maxConfig+1))
-	if err == nil && len(data) > maxConfig {
-		err = fmt.Errorf("it is larger than %d bytes", maxConfig)
 	}
 	var out []hook
 	if err == nil {
@@ -99,7 +86,7 @@ func parse(data []byte) ([]hook, error) {
 	var held struct {
 		Hooks map[string][]config `json:"hooks"`
 	}
-	if err := strict(data, &held); err != nil {
+	if err := programs.Strict(data, &held); err != nil {
 		return nil, err
 	}
 	var out []hook
@@ -124,26 +111,12 @@ func parse(data []byte) ([]hook, error) {
 	return out, nil
 }
 
-// strict reads data that has nothing in it that into does not take.
-func strict(data []byte, into any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(into); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("something follows the object")
-	}
-	return nil
-}
-
 func (c config) hook(event Event) (hook, error) {
 	h := hook{config: c, event: event}
+	if err := programs.CheckCommand(c.Command); err != nil {
+		return h, err
+	}
 	switch {
-	case len(c.Command) == 0 || c.Command[0] == "":
-		return h, errors.New("it has no command, which is a list of a program and its arguments")
-	case slices.ContainsFunc(c.Command, func(word string) bool { return strings.ContainsRune(word, 0) }):
-		return h, errors.New("its command holds a zero byte")
 	case c.Timeout < 0 || c.Timeout > maxPatience:
 		return h, fmt.Errorf("its timeout is not between 1 and %d seconds", maxPatience)
 	case c.Matcher != "" && !event.matches():
@@ -170,8 +143,8 @@ func all(env xdg.Env, place Place) ([]hook, error) {
 			return nil, err
 		}
 		for _, h := range own {
-			if program := h.Command[0]; strings.Contains(program, "/") && !filepath.IsAbs(program) {
-				return nil, fmt.Errorf("read the hooks in %s: %s: write %s from the root of the file system", path, h.name(), program)
+			if err := programs.CheckOwn(h.Command); err != nil {
+				return nil, fmt.Errorf("read the hooks in %s: %s: %w", path, h.name(), err)
 			}
 			if h.project, err = h.ofProject(place); err != nil {
 				return nil, err

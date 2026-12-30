@@ -87,6 +87,11 @@ func dial(ctx context.Context, start process.Starter, command process.Command, k
 	if err := c.conn.Notify(ctx, methodInitialized, struct{}{}); err != nil {
 		return nil, errors.Join(c.failed(err), server.Close())
 	}
+	if k.settings != nil {
+		if err := c.conn.Notify(ctx, methodSettings, map[string]any{"settings": k.settings}); err != nil {
+			return nil, errors.Join(c.failed(err), server.Close())
+		}
+	}
 	return c, nil
 }
 
@@ -139,16 +144,16 @@ func (c *client) Request(_ context.Context, method string, params json.RawMessag
 	switch {
 	case method == methodConfiguration:
 		var asked struct {
-			Items []json.RawMessage `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		if err := json.Unmarshal(params, &asked); err != nil {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: err.Error()}
 		}
 		settings := make([]any, len(asked.Items))
-		for i := range settings {
-			if c.kind.options != nil {
-				settings[i] = c.kind.options
-			}
+		for i, item := range asked.Items {
+			settings[i] = section(c.kind.settings, item.Section)
 		}
 		return settings, nil
 	case method == methodFolders:

@@ -27,6 +27,7 @@ const (
 	methodSymbolsOfFile = "textDocument/documentSymbol"
 	methodSymbols       = "workspace/symbol"
 	methodConfiguration = "workspace/configuration"
+	methodSettings      = "workspace/didChangeConfiguration"
 	methodFolders       = "workspace/workspaceFolders"
 	methodProgress      = "window/workDoneProgress/create"
 	methodRegister      = "client/registerCapability"

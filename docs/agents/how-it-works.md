@@ -88,6 +88,35 @@ problems of a file, for definitions and for uses, and can rename a name everywhe
 A server may run programs that the project names, so it starts only in a trusted
 project, and you are asked before.
 
+Name others, or replace one of these, in `$XDG_CONFIG_HOME/lys-agents/lsp.json`:
+
+```json
+{
+  "servers": {
+    "biome": {
+      "command": ["/opt/biome/bin/biome", "lsp-proxy"],
+      "languages": { ".json": "json", ".css": "css" },
+      "roots": ["biome.json", ".git"],
+      "settings": { "biome": { "requireConfiguration": true } }
+    },
+    "typescript-language-server": { "command": ["tsc", "--lsp", "--stdio"] }
+  }
+}
+```
+
+| Key | What it is |
+| --- | --- |
+| `command` | A program and its arguments, found on the path or named from the root of the file system |
+| `languages` | The id of the language, by the ending or the whole name of a file |
+| `roots` | What a project of it has at its top. The nearest folder with one is where it works, else the project |
+| `options` | What it is sent as it starts, its `initializationOptions` |
+| `settings` | Its settings by their sections |
+
+What you leave out of a server that is known stays as it is. Yours are tried before the
+known ones, and only one of them may read a kind of file. A project cannot name any. You
+are asked about yours as about the others, and again when a file of `roots`, the command
+or the settings change.
+
 ## Skills and commands
 
 A skill is a directory with a `SKILL.md` that tells how a kind of task is done, and
