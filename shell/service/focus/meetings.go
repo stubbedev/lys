@@ -35,8 +35,6 @@ type Follower struct {
 	profile *Profile
 	// seen is the session that ran when the follower last looked.
 	seen *Session
-	// left are the running meetings the user wants no session in.
-	left []string
 }
 
 // Follow runs sessions of profile during meetings until Close, none for nil.
@@ -103,12 +101,14 @@ func (f *Follower) follow() time.Time {
 		return changes
 	}
 	current, on := f.sessions.Current()
+	left := f.sessions.leftMeetings()
 	if f.seen != nil && now.Before(f.seen.Ends) && (!on || !current.is(*f.seen)) {
-		f.left = ids(running)
+		left = ids(running)
 	}
-	f.left = slices.DeleteFunc(f.left, func(id string) bool { return !slices.Contains(ids(running), id) })
+	left = slices.DeleteFunc(slices.Clone(left), func(id string) bool { return !slices.Contains(ids(running), id) })
+	f.sessions.setLeft(left)
 	if !on || current.Meeting != "" {
-		f.hold(current, f.toBeIn(running))
+		f.hold(current, f.toBeIn(running, left))
 	}
 	f.seen = nil
 	if current, on = f.sessions.Current(); on {
@@ -118,14 +118,14 @@ func (f *Follower) follow() time.Time {
 }
 
 // toBeIn is the meeting to run a session for: of those running the one that
-// ends last.
-func (f *Follower) toBeIn(running []Meeting) *Meeting {
+// ends last, without those the user left.
+func (f *Follower) toBeIn(running []Meeting, left []string) *Meeting {
 	if f.profile == nil {
 		return nil
 	}
 	var last *Meeting
 	for i, m := range running {
-		if !slices.Contains(f.left, m.ID) && (last == nil || m.Ends.After(last.Ends)) {
+		if !slices.Contains(left, m.ID) && (last == nil || m.Ends.After(last.Ends)) {
 			last = &running[i]
 		}
 	}
@@ -137,7 +137,7 @@ func (f *Follower) hold(current Session, m *Meeting) {
 	switch {
 	case m == nil:
 		if current.Meeting != "" {
-			f.sessions.End()
+			f.sessions.end(nil)
 		}
 	case current.Meeting != m.ID || !current.Ends.Equal(m.Ends):
 		if _, err := f.sessions.start(Session{Profile: *f.profile, Ends: m.Ends, Meeting: m.ID}); err != nil {

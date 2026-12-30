@@ -161,6 +161,49 @@ func TestAMeetingTheUserEndedTheFocusOfStaysWithout(t *testing.T) {
 	}, booked{"standup", 10, 30})
 }
 
+// restart has the shell gone at once, before it follows what just happened, and
+// another one start.
+func (r *meetingRig) restart() {
+	r.follower.Close()
+	r.start()
+}
+
+func TestAMeetingTheUserLeftStaysLeftWhenTheShellRestarts(t *testing.T) {
+	for name, leave := range map[string]func(r *meetingRig){
+		"ended": func(r *meetingRig) { r.sessions.End() },
+		"ended and followed": func(r *meetingRig) {
+			r.sessions.End()
+			synctest.Wait()
+		},
+		"another in its place": func(r *meetingRig) {
+			if _, err := r.sessions.Start(Profile{}, r.meetings.minute(12)); err != nil {
+				r.t.Fatal(err)
+			}
+			r.to(12)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			duringMeetings(t, func(r *meetingRig) {
+				r.to(10)
+				r.in("standup", 30)
+				r.restart()
+				r.in("standup", 30)
+				leave(r)
+				r.restart()
+				r.quiet()
+				r.restart()
+				r.quiet()
+				r.to(30)
+				if kept, err := r.store.Load(); err != nil || kept.Session != nil || len(kept.Left) != 0 {
+					t.Errorf("after the meeting %+v is kept, %v", kept, err)
+				}
+				r.to(40)
+				r.in("review", 50)
+			}, booked{"standup", 10, 30}, booked{"review", 40, 50})
+		})
+	}
+}
+
 func TestAMeetingTakesThePlaceOfNoFocusOfTheUser(t *testing.T) {
 	duringMeetings(t, func(r *meetingRig) {
 		if _, err := r.sessions.Start(Profile{}, r.meetings.minute(20)); err != nil {

@@ -130,12 +130,19 @@ type Blocker interface {
 	Show(blocked func(appID string) bool)
 }
 
+// Kept is what a shell that starts again goes on from.
+type Kept struct {
+	// Session is the one that runs, nil for none.
+	Session *Session `json:"session,omitempty"`
+	// Left are the running meetings the user wants no session in, by ID.
+	Left []string `json:"left,omitempty"`
+}
+
 // Store keeps the session running across restarts: Save replaces what
-// Load reads, false for none, and Clear removes it.
+// Load reads.
 type Store interface {
-	Load() (Session, bool, error)
-	Save(s Session) error
-	Clear() error
+	Load() (Kept, error)
+	Save(k Kept) error
 }
 
 // ErrEndPassed is a session asked to end at a time the clock reached.
@@ -156,8 +163,13 @@ type Service struct {
 
 	mu      sync.Mutex
 	session *Session
+	// left are the running meetings the user wants no session in.
+	left    []string
 	stop    func() bool
 	changes *feed.Tick
+
+	// storing has what is kept written in the order it became so.
+	storing sync.Mutex
 }
 
 // New runs sessions through d, taking up the one its store holds: one
@@ -168,24 +180,26 @@ func New(d Deps) *Service {
 	if d.Store == nil {
 		return s
 	}
-	saved, ok, err := d.Store.Load()
+	kept, err := d.Store.Load()
 	if err != nil {
 		log.Printf("focus: the saved session is not taken up, and none is saved: %v", err)
 		s.d.Store = nil
 		return s
 	}
-	if !ok {
+	s.left = kept.Left
+	saved := kept.Session
+	if saved == nil {
 		return s
 	}
 	if !saved.Ends.After(d.Clock.Now()) {
 		d.Blocker.Show(saved.Profile.Blocks)
-		s.clear()
+		s.save()
 		return s
 	}
-	if err := s.hold(saved); err != nil {
+	if err := s.hold(*saved); err != nil {
 		log.Printf("focus: the saved session is not taken up: %v", err)
 		d.Blocker.Show(saved.Profile.Blocks)
-		s.clear()
+		s.save()
 	}
 	return s
 }
@@ -203,12 +217,15 @@ func (s *Service) start(sess Session) (Session, error) {
 	if !sess.Ends.After(now) {
 		return Session{}, ErrEndPassed
 	}
-	s.End()
+	if sess.Meeting == "" {
+		s.leave()
+	}
+	s.end(nil)
 	sess.Started = now
 	if err := s.hold(sess); err != nil {
 		return Session{}, err
 	}
-	s.save(sess)
+	s.save()
 	feed.Notify(s.changes)
 	return sess, nil
 }
@@ -236,9 +253,38 @@ func (s *Service) hold(sess Session) error {
 // expire ends held once its time came, unless it already ended.
 func (s *Service) expire(held *Session) { s.end(held) }
 
-// End ends the session running and restores what it held: false when
-// none runs.
-func (s *Service) End() bool { return s.end(nil) }
+// End ends the session running as the user wants it and restores what it held:
+// false when none runs. One of a meeting does not come back to it.
+func (s *Service) End() bool {
+	s.leave()
+	return s.end(nil)
+}
+
+// leave notes that the user leaves the session of a meeting.
+func (s *Service) leave() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.session != nil && s.session.Meeting != "" && !slices.Contains(s.left, s.session.Meeting) {
+		s.left = append(slices.Clip(s.left), s.session.Meeting)
+	}
+}
+
+func (s *Service) leftMeetings() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.left
+}
+
+// setLeft has the user want no session in the meetings left, of those running.
+func (s *Service) setLeft(left []string) {
+	s.mu.Lock()
+	same := slices.Equal(s.left, left)
+	s.left = left
+	s.mu.Unlock()
+	if !same {
+		s.save()
+	}
+}
 
 // end ends the session running, when it is want or want is nil.
 func (s *Service) end(want *Session) bool {
@@ -255,7 +301,7 @@ func (s *Service) end(want *Session) bool {
 	}
 	s.d.DND.ReleaseFocus()
 	s.d.Blocker.Show(sess.Profile.Blocks)
-	s.clear()
+	s.save()
 	feed.Notify(s.changes)
 	return true
 }
@@ -283,23 +329,18 @@ func (s *Service) Blocked(ids ...string) (Session, bool) {
 // Changes ticks after a session started or ended, until stop.
 func (s *Service) Changes() (ticks <-chan struct{}, stop func()) { return s.changes.Subscribe() }
 
-// save keeps sess, logging a failure: it still runs while the shell
-// does.
-func (s *Service) save(sess Session) {
+// save keeps what a restart goes on from, logging a failure: it still holds
+// while the shell runs.
+func (s *Service) save() {
 	if s.d.Store == nil {
 		return
 	}
-	if err := s.d.Store.Save(sess); err != nil {
-		log.Printf("focus: %v", err)
-	}
-}
-
-// clear forgets the session kept, logging a failure.
-func (s *Service) clear() {
-	if s.d.Store == nil {
-		return
-	}
-	if err := s.d.Store.Clear(); err != nil {
+	s.storing.Lock()
+	defer s.storing.Unlock()
+	s.mu.Lock()
+	kept := Kept{Session: s.session, Left: s.left}
+	s.mu.Unlock()
+	if err := s.d.Store.Save(kept); err != nil {
 		log.Printf("focus: %v", err)
 	}
 }

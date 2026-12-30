@@ -169,8 +169,8 @@ func TestASessionHoldsDoNotDisturbAndHidesItsAppsUntilItEnds(t *testing.T) {
 	if _, ok := s.Current(); ok {
 		t.Error("the session still runs after its end")
 	}
-	if _, ok, err := r.store.Load(); ok || err != nil {
-		t.Errorf("the ended session is still kept (%v, %v)", ok, err)
+	if kept, err := r.store.Load(); kept.Session != nil || err != nil {
+		t.Errorf("the ended session is still kept (%+v, %v)", kept, err)
 	}
 	late := r.list.open("slack")
 	if late.minimized {
@@ -278,8 +278,8 @@ func TestAShellRestartedAfterTheSessionEndedRestoresWhatItHid(t *testing.T) {
 	if _, held := r.dnd.holding(); held {
 		t.Error("do not disturb held for a session that ended")
 	}
-	if _, ok, err := r.store.Load(); ok || err != nil {
-		t.Errorf("the ended session is still kept (%v, %v)", ok, err)
+	if kept, err := r.store.Load(); kept.Session != nil || err != nil {
+		t.Errorf("the ended session is still kept (%+v, %v)", kept, err)
 	}
 }
 
