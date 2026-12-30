@@ -123,6 +123,7 @@
       ];
       flake.lib = {
         gpuDriverEnv = import ./lib/nix/gpu-drivers.nix;
+        atspiEnv = import ./ui/nix/atspi-env.nix;
         cgoShellHook = import ./nix/cgo-shell-hook.nix;
       };
     };
