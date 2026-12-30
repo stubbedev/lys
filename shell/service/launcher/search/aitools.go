@@ -23,6 +23,10 @@ const (
 	aiToolStatusFail = "failed"
 )
 
+// aiResultNotKept is what a model reads for the result of a call that
+// succeeded, once the chat no longer has it.
+const aiResultNotKept = "[The call succeeded and its result was read then. The result is private, so the chat did not keep it. Call the tool again if it is needed.]"
+
 // AITool is a tool offered to an AI provider.
 type AITool struct {
 	Name        string

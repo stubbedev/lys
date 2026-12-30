@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -622,6 +624,159 @@ func TestATranscriptRepeatsOnlyWhatAToolCallsPublic(t *testing.T) {
 				if got := strings.Contains(text, "out "+secret); got != tc.result {
 					t.Errorf("%s holds the result: %t, want %t: %s", where, got, tc.result, text)
 				}
+			}
+		})
+	}
+}
+
+// fakeProviders is an AI with the named of providers, the first the default.
+func fakeProviders(t *testing.T, store AIChatStore, tools AITools, names []string, providers map[string]aiProvider) *AI {
+	t.Helper()
+	var cfg config.LauncherAIConfig
+	for _, name := range names {
+		cfg.Providers = append(cfg.Providers, config.LauncherAIProvider{Name: name, Kind: config.ProviderOllama, Model: "m"})
+	}
+	return testAI(t, cfg, nil, AIDeps{Chats: store, Tools: tools, providerFactory: func(c config.LauncherAIProvider, _ func(context.Context) (string, error), _ time.Duration) (aiProvider, error) {
+		return providers[c.Name], nil
+	}})
+}
+
+// followedUp opens the chat with id in ai, sends it a message, and is the
+// tool results provider was sent with it.
+func followedUp(t *testing.T, ai *AI, id string, provider *fakeAIProvider) []string {
+	t.Helper()
+	chat, found, err := ai.chats.Get(id)
+	if err != nil || !found {
+		t.Fatalf("the chat to open: %t, %v", found, err)
+	}
+	return followUp(t, newAIChatSession(ai, ai.provider(chat.Provider), chat), provider)
+}
+
+func followUp(t *testing.T, chat *aiChatSession, provider *fakeAIProvider) []string {
+	t.Helper()
+	before := provider.callCount()
+	if out, ok := chat.ask(t.Context(), "and then?").(Replace); !ok {
+		t.Fatalf("the follow-up did %+v", out)
+	}
+	turnShown(chat)
+	if provider.callCount() == before {
+		t.Fatal("the follow-up asked the provider nothing")
+	}
+	var results []string
+	for _, m := range provider.calls[before].messages {
+		if m.Role == "tool" {
+			results = append(results, m.Content)
+		}
+	}
+	return results
+}
+
+// TestAModelKeepsAHiddenResultWhileItsChatIsOpen follows up on calls with a
+// result that may not be repeated: the open chat still sends it, while one
+// opened from the store, with whatever provider, says that it is not kept.
+func TestAModelKeepsAHiddenResultWhileItsChatIsOpen(t *testing.T) {
+	const secret = "s3cr3t-level"
+	calling := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+		switch call {
+		case 0:
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "power_status", Arguments: json.RawMessage(`{}`)}}}, nil
+		case 3:
+			return AIMessage{}, errors.New("the provider went away")
+		}
+		emit("done")
+		return AIMessage{Role: "assistant", Content: "done"}, nil
+	}}
+	other := &fakeAIProvider{}
+	providers := map[string]aiProvider{"first": calling, "second": other}
+	tools := &fakeAITools{tools: []AITool{{Name: "power_status"}}, result: secret}
+	root := t.TempDir()
+	path := filepath.Join(root, aiChatLegacyName)
+	store := NewAIChatStore(path, aiNow)
+	ai := fakeProviders(t, store, tools, []string{"first", "second"}, providers)
+
+	var logged strings.Builder
+	out := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(out) })
+
+	open := chatOf(ai.Ask("how full is it?").(Push).Level)
+	turnShown(open)
+	for _, turn := range []string{"answered", "failed", "after a failure"} {
+		if got := followUp(t, open, calling); !slices.Equal(got, []string{secret}) {
+			t.Errorf("the open chat, %s, sent the results %q, want the one the model read", turn, got)
+		}
+	}
+	if !strings.Contains(logged.String(), "the provider went away") {
+		t.Errorf("the log lacks the failed turn: %s", logged.String())
+	}
+
+	id := open.snapshot().ID
+	kept, _, err := store.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ExportMarkdown(open.snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range kept.Messages {
+		if m.given != "" {
+			t.Errorf("the store handed out the hidden result: %+v", m)
+		}
+	}
+
+	notKept := []string{aiResultNotKept}
+	if got := followedUp(t, ai, id, calling); !slices.Equal(got, notKept) {
+		t.Errorf("opened again, the chat sent the results %q, want %q", got, notKept)
+	}
+	if got := followedUp(t, fakeProviders(t, store, tools, []string{"second"}, providers), id, other); !slices.Equal(got, notKept) {
+		t.Errorf("another provider was sent the results %q, want %q", got, notKept)
+	}
+	if got := followedUp(t, fakeProviders(t, NewAIChatStore(path, aiNow), tools, []string{"first"}, providers), id, calling); !slices.Equal(got, notKept) {
+		t.Errorf("read from the disk, the chat sent the results %q, want %q", got, notKept)
+	}
+
+	files := 0
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		files++
+		data, err := os.ReadFile(path)
+		if strings.Contains(string(data), secret) {
+			t.Errorf("%s holds the hidden result: %s", path, data)
+		}
+		return err
+	})
+	if err != nil || files < 2 {
+		t.Errorf("read %d files, want the chat and its export: %v", files, err)
+	}
+	if strings.Contains(logged.String(), secret) {
+		t.Errorf("the log holds the hidden result: %s", logged.String())
+	}
+}
+
+func TestWhatAModelIsSentForAStoredResult(t *testing.T) {
+	hidden := shelllocale.T("launcher-ai-tool-redacted")
+	for name, tc := range map[string]struct {
+		public bool
+		result AIChatMessage
+		want   string
+	}{
+		"public":                      {public: true, result: AIChatMessage{Status: aiToolStatusOK, Content: "42"}, want: "42"},
+		"hidden":                      {result: AIChatMessage{Status: aiToolStatusOK, Content: hidden}, want: aiResultNotKept},
+		"hidden, of an older version": {result: AIChatMessage{Content: hidden}, want: aiResultNotKept},
+		"hidden, in the open chat":    {result: AIChatMessage{Status: aiToolStatusOK, Content: hidden, given: "42"}, want: "42"},
+		"failed":                      {result: AIChatMessage{Status: aiToolStatusFail, Content: "denied"}, want: "denied"},
+		"empty":                       {result: AIChatMessage{Status: aiToolStatusOK}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.result.Role, tc.result.ToolCallID = "tool", "c1"
+			sent := chatMessages(AIChat{Messages: []AIChatMessage{
+				{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "power_status", Public: mcp.Public{Result: tc.public}}}},
+				tc.result,
+			}})
+			if len(sent) != 2 || sent[1].Content != tc.want {
+				t.Errorf("sent %+v, want the result %q", sent, tc.want)
 			}
 		})
 	}

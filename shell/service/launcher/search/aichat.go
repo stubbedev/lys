@@ -71,6 +71,10 @@ type AIChatMessage struct {
 	Stopped bool     `json:"stopped,omitempty"`
 	// Pictures are the paths of the pictures sent with the message.
 	Pictures []string `json:"pictures,omitempty"`
+	// given is the result of a call as the model was given it, where Content
+	// may not repeat it. Only the open chat that made the call has it, whose
+	// provider stays the same: no store keeps it.
+	given string
 }
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
@@ -357,6 +361,7 @@ func renderTranscript(chat AIChat) string {
 func chatMessages(chat AIChat) []AIMessage {
 	out := make([]AIMessage, 0, len(chat.Messages))
 	var offered []string
+	results := publicResults{}
 	for _, m := range chat.Messages {
 		switch m.Role {
 		case "user", "assistant", "tool":
@@ -366,7 +371,15 @@ func chatMessages(chat AIChat) []AIMessage {
 		if m.Role == "assistant" && m.Content == "" && len(m.ToolCalls) == 0 {
 			continue
 		}
-		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name, Pictures: m.Pictures, Added: newIn(m.Added, offered)}
+		content := m.Content
+		switch {
+		case m.given != "":
+			content = m.given
+		case results.hides(m):
+			content = aiResultNotKept
+		}
+		results.read(m.ToolCalls)
+		msg := AIMessage{Role: m.Role, Content: content, ToolCallID: m.ToolCallID, Name: m.Name, Pictures: m.Pictures, Added: newIn(m.Added, offered)}
 		offered = append(offered, msg.Added...)
 		if len(m.ToolCalls) > 0 {
 			msg.ToolCalls = make([]AIToolCall, len(m.ToolCalls))
@@ -488,6 +501,9 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, em
 				status = aiToolStatusOK
 				output = toolOutputForDisplay(c, text)
 				modelResult = boundedText(text, aiToolOutputMax)
+				if !c.Public.Result {
+					steps[idx].given = modelResult
+				}
 			}
 			steps[idx].Status = status
 			steps[idx].Content = output

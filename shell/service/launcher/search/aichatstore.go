@@ -305,23 +305,40 @@ func (s *FileAIChatStore) removeChatLocked(id string) error {
 	return nil
 }
 
+// publicResults is whether the result of each call of a chat, by its ID, may
+// be repeated, as far as the chat was read.
+type publicResults map[string]bool
+
+func (r publicResults) read(calls []AIChatToolCall) {
+	for _, call := range calls {
+		r[call.ID] = call.Public.Result
+	}
+}
+
+// hides reports whether m is the result of a call that succeeded and may not
+// be repeated.
+func (r publicResults) hides(m AIChatMessage) bool {
+	return m.Role == "tool" && m.Status != aiToolStatusFail && !r[m.ToolCallID] && strings.TrimSpace(m.Content) != ""
+}
+
 // sanitizeChat masks what the tools called in chat do not let a saved chat
 // repeat, and tells whether there was any of it.
 func sanitizeChat(chat AIChat) (AIChat, bool) {
 	changed := false
-	results := map[string]bool{}
+	results := publicResults{}
 	for i := range chat.Messages {
 		m := &chat.Messages[i]
-		if m.Role == "tool" && m.Status != aiToolStatusFail && !results[m.ToolCallID] && strings.TrimSpace(m.Content) != "" {
+		m.given = ""
+		if results.hides(*m) {
 			redacted := shelllocale.T("launcher-ai-tool-redacted")
 			if m.Content != redacted {
 				m.Content = redacted
 				changed = true
 			}
 		}
+		results.read(m.ToolCalls)
 		for j := range m.ToolCalls {
 			call := &m.ToolCalls[j]
-			results[call.ID] = call.Public.Result
 			if len(call.Arguments) == 0 {
 				continue
 			}
