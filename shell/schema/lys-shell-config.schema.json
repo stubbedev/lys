@@ -4529,7 +4529,7 @@
         "keybindings": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Keybinding overrides: action (rofi `kb-` name without the prefix,\ne.g. `accept`, `cancel`, `mode-next`, `custom-1`, or lys's own\n`quick-look`, Shift+Space by default, which previews the selected\nrow) → comma-separated key list (e.g. `\"Control+Tab,F3\"`). Unset\nactions keep rofi's defaults."
+          "description": "Keybinding overrides: action (rofi `kb-` name without the prefix,\ne.g. `accept`, `cancel`, `mode-next`, `custom-1`, or lys's own\n`quick-look`, Shift+Space by default, which previews the selected\nrow, and opens the card of a person) → comma-separated key list\n(e.g. `\"Control+Tab,F3\"`). Unset actions keep rofi's defaults."
         },
         "lines": {
           "$ref": "#/$defs/uint32",
