@@ -277,6 +277,31 @@ func TestChangesThatFollowAreBroughtOverToo(t *testing.T) {
 	}
 }
 
+// A change of the same length, in the tick in which git wrote its index, shows
+// in no size and no time.
+func TestAChangeAsTheIndexIsWrittenIsSeen(t *testing.T) {
+	r := open(t)
+	r.git(r.top, "config", "core.trustctime", "false")
+	w := r.copied("")
+	file, index := filepath.Join(w.Path, "a"), r.git(w.Path, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := r.look(w); len(c.Files) > 0 {
+		t.Fatalf("before the change the copy has %v", c.Files)
+	}
+	r.write(w.Path, map[string]string{"a": "2"})
+	for _, path := range []string{file, index} {
+		if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := r.look(w); len(c.Files) != 1 {
+		t.Errorf("the copy has %v", c.Files)
+	}
+}
+
 // An ignored file of the project is nobody's to write over.
 func TestAnIgnoredFileOfTheProjectStays(t *testing.T) {
 	r := open(t)

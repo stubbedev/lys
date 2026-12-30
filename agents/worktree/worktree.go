@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -300,15 +301,34 @@ func (g Git) apart(ctx context.Context, top string, do func(Git) error) error {
 	if err != nil {
 		return err
 	}
-	held, err := os.ReadFile(own)
-	if err == nil {
-		err = os.WriteFile(index, held, 0o600) //nolint:gosec // The directory was made here.
-	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := copyIndex(own, index); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	g.environ = append(slices.Clone(g.environ), "GIT_INDEX_FILE="+index)
 	return do(g)
+}
+
+// copyIndex copies an index with its time: git compares the content of the
+// files that are not older than the index, as their size and times do not
+// tell of a change made while it was written.
+func copyIndex(from, to string) error {
+	src, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	info, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	held, err := io.ReadAll(src)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, held, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(to, info.ModTime(), info.ModTime())
 }
 
 // room makes the folder for the worktrees, which git is to ignore.
