@@ -110,6 +110,7 @@ type Client struct {
 	accounts  []accountsapi.Account
 	// dragged is the todo being dragged in the window.
 	dragged *calendarapi.Task
+	started bool
 	// opened is whether the calendars were read, and unavailable why they
 	// could not be.
 	opened bool
@@ -194,6 +195,8 @@ type opening struct {
 
 // Start reads the calendars and shows the view the window last had.
 func (c *Client) Start() {
+	c.started = true
+	c.bar.retitle()
 	c.focus(c.views.shown.focus())
 	c.readCalendars()
 }

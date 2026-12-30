@@ -75,6 +75,7 @@ func (d *disk) Write(path string, data []byte) error {
 // harness is the window's host: a loop of its own, and what the client asked
 // of the window.
 type harness struct {
+	*windowtest.Opening
 	t      *testing.T
 	c      *Client
 	fake   *fakeCalendar
@@ -142,7 +143,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 	if s.service == nil {
 		s.service = fake
 	}
-	hs := &harness{t: t, fake: fake, logged: &logtest.Log{}, memory: s.memory, disk: &disk{held: map[string][]byte{}}, queue: make(chan func(), 1024), drained: make(chan struct{})}
+	hs := &harness{Opening: windowtest.NotOpen(t), t: t, fake: fake, logged: &logtest.Log{}, memory: s.memory, disk: &disk{held: map[string][]byte{}}, queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(hs.drained)
 		for fn := range hs.queue {
@@ -232,25 +233,35 @@ func (hs *harness) elapse() {
 }
 
 func (hs *harness) Focus(w widget.Widget) error {
+	hs.Needs("Focus")
 	hs.focused = w
 	return nil
 }
 
-func (hs *harness) SetTitle(title string) { hs.title = title }
+func (hs *harness) SetTitle(title string) {
+	hs.Needs("SetTitle")
+	hs.title = title
+}
 
 func (hs *harness) Toast(text string, undo func()) { hs.Offer(text, "undo", undo) }
 
 func (hs *harness) Offer(text, label string, do func()) {
+	hs.Needs("Offer")
 	hs.offers = append(hs.offers, offer{text: text, label: label, do: do})
 }
 
-func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
+func (hs *harness) OpenSetting(s settingspage.Setting) {
+	hs.Needs("OpenSetting")
+	hs.settings = append(hs.settings, s)
+}
 
 func (hs *harness) Shortcuts(_ string, sections []widget.ShortcutSection) {
+	hs.Needs("Shortcuts")
 	hs.sheets = append(hs.sheets, sections)
 }
 
 func (hs *harness) Popover(cfg app.PopoverConfig) (func(), error) {
+	hs.Needs("Popover")
 	p := &cfg
 	hs.popovers = append(hs.popovers, p)
 	cfg.Content.(interface{ AttachStylesheet(*widget.Stylesheet) }).AttachStylesheet(hs.c.cfg.Sheet)
@@ -263,19 +274,30 @@ func (hs *harness) Popover(cfg app.PopoverConfig) (func(), error) {
 }
 
 func (hs *harness) Choose(title string, options []string, chose func(i int)) {
+	hs.Needs("Choose")
 	hs.choices = append(hs.choices, choice{title: title, options: options, chose: chose})
 }
 
-func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { chose(hs.files) }
+func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) {
+	hs.Needs("ChooseFiles")
+	chose(hs.files)
+}
 
-func (hs *harness) SaveFile(_, name string, chose func(path string)) { chose("/home/" + name) }
+func (hs *harness) SaveFile(_, name string, chose func(path string)) {
+	hs.Needs("SaveFile")
+	chose("/home/" + name)
+}
 
 func (hs *harness) Print(job app.PrintJob, done func(error)) {
+	hs.Needs("Print")
 	hs.printed = append(hs.printed, job)
 	done(hs.unprinted)
 }
 
-func (hs *harness) OpenURI(uri string) { hs.opened = append(hs.opened, uri) }
+func (hs *harness) OpenURI(uri string) {
+	hs.Needs("OpenURI")
+	hs.opened = append(hs.opened, uri)
+}
 
 func (hs *harness) run(fn func()) {
 	treetest.Loop.Lock()
@@ -301,6 +323,7 @@ func (hs *harness) do(fn func()) {
 }
 
 func (hs *harness) start() *harness {
+	hs.Open()
 	hs.t.Helper()
 	hs.do(hs.c.Start)
 	return hs

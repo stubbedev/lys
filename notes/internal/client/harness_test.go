@@ -109,9 +109,15 @@ type harness struct {
 	inFiles []string
 }
 
-func (hs *harness) ShowInFiles(path string) { hs.inFiles = append(hs.inFiles, path) }
+func (hs *harness) ShowInFiles(path string) {
+	hs.Needs("ShowInFiles")
+	hs.inFiles = append(hs.inFiles, path)
+}
 
-func (hs *harness) Small(id notesapi.ID) { hs.small = append(hs.small, id) }
+func (hs *harness) Small(id notesapi.ID) {
+	hs.Needs("Small")
+	hs.small = append(hs.small, id)
+}
 
 // pageTitle tells the title of a page there is one of.
 func (hs *harness) pageTitle(_ context.Context, address string) (string, error) {
@@ -176,6 +182,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 		})
 	})
 	hs.surface = hs.Surface(hs.c.Root())
+	hs.Open()
 	hs.Do(hs.c.Start)
 	return hs
 }

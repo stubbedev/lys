@@ -167,11 +167,18 @@ func (f *fakeMail) Draft(_ context.Context, id int64) (mailapi.Resumed, error) {
 	return r, nil
 }
 
-func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { hs.chose = chose }
+func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) {
+	hs.Needs("ChooseFiles")
+	hs.chose = chose
+}
 
-func (hs *harness) CloseWindow() { hs.windowClosed = true }
+func (hs *harness) CloseWindow() {
+	hs.Needs("CloseWindow")
+	hs.windowClosed = true
+}
 
 func (hs *harness) Copy(content transfer.Content) error {
+	hs.Needs("Copy")
 	if hs.copyFails != nil {
 		return hs.copyFails
 	}
@@ -187,6 +194,7 @@ type shownPopover struct {
 }
 
 func (hs *harness) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
+	hs.Needs("Popover")
 	p := &shownPopover{anchor: anchor, content: content}
 	hs.popovers = append(hs.popovers, p)
 	return func() {

@@ -20,6 +20,7 @@ var errTaken = errors.New("taken")
 
 func TestANameIsAskedForUntilOneIsTaken(t *testing.T) {
 	h := windowtest.New(t, widget.NewStylesheet("", 0), func() {})
+	h.Open()
 	var logged bytes.Buffer
 	var answered []string
 	done := ""

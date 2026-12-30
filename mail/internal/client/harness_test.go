@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -294,6 +295,7 @@ type shortcutSheet struct {
 }
 
 type harness struct {
+	*windowtest.Opening
 	t            *testing.T
 	c            *Client
 	logged       *logtest.Log
@@ -363,7 +365,7 @@ func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.Styl
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs := &harness{t: t, logged: &logtest.Log{}, mail: mail, shelf: shelved, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
+	hs := &harness{Opening: windowtest.NotOpen(t), t: t, logged: &logtest.Log{}, mail: mail, shelf: shelved, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(hs.drained)
 		for fn := range hs.queue {
@@ -452,38 +454,63 @@ func (hs *harness) elapse() {
 }
 
 func (hs *harness) Focus(w widget.Widget) error {
+	hs.Needs("Focus")
 	hs.focus = w
 	return nil
 }
 
-func (hs *harness) SetTitle(title string) { hs.title = title }
+func (hs *harness) SetTitle(title string) {
+	hs.Needs("SetTitle")
+	hs.title = title
+}
 
 func (hs *harness) Toast(text string, undo func()) {
+	hs.Needs("Toast")
 	hs.toasts = append(hs.toasts, text)
 	hs.undo = undo
 }
 
-func (hs *harness) Confirm(q apphost.Confirmation) { hs.asked = append(hs.asked, q) }
+func (hs *harness) Confirm(q apphost.Confirmation) {
+	hs.Needs("Confirm")
+	hs.asked = append(hs.asked, q)
+}
 
 func (hs *harness) Choose(title string, options []string, chose func(int)) {
+	hs.Needs("Choose")
 	hs.choice = &choice{title: title, options: options, chose: chose}
 }
 
 func (hs *harness) Shortcuts(title string, sections []widget.ShortcutSection) {
+	hs.Needs("Shortcuts")
 	hs.sheets = append(hs.sheets, shortcutSheet{title: title, sections: sections})
 }
 
-func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
+func (hs *harness) OpenFile(path string) {
+	hs.Needs("OpenFile")
+	hs.opened = append(hs.opened, path)
+}
 
-func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
+func (hs *harness) OpenSetting(s settingspage.Setting) {
+	hs.Needs("OpenSetting")
+	hs.settings = append(hs.settings, s)
+}
 
-func (hs *harness) BeginEvent(d calendarapi.Draft) { hs.events = append(hs.events, d) }
+func (hs *harness) BeginEvent(d calendarapi.Draft) {
+	hs.Needs("BeginEvent")
+	hs.events = append(hs.events, d)
+}
 
-func (hs *harness) BeginTodo(d calendarapi.TodoDraft) { hs.todos = append(hs.todos, d) }
+func (hs *harness) BeginTodo(d calendarapi.TodoDraft) {
+	hs.Needs("BeginTodo")
+	hs.todos = append(hs.todos, d)
+}
 
 func (hs *harness) openURI(uri string) { hs.uris = append(hs.uris, uri) }
 
-func (hs *harness) QuickLook(path string) { hs.looked = append(hs.looked, path) }
+func (hs *harness) QuickLook(path string) {
+	hs.Needs("QuickLook")
+	hs.looked = append(hs.looked, path)
+}
 
 func (hs *harness) run(fn func()) {
 	treetest.Loop.Lock()
@@ -512,6 +539,7 @@ func (hs *harness) do(fn func()) {
 }
 
 func (hs *harness) start() {
+	hs.Open()
 	hs.do(hs.c.Start)
 }
 

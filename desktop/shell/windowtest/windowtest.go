@@ -42,6 +42,7 @@ type Saving struct {
 
 // Host is a window. What it was asked is read in Run or after Settle.
 type Host struct {
+	*Opening
 	Focused  widget.Widget
 	Title    string
 	Offers   []Offer
@@ -68,11 +69,11 @@ type Host struct {
 	work    sync.WaitGroup
 }
 
-// New is a window styled by sheet. As the test ends its loop does, then closed
+// New is a window styled by sheet, which is not there until Open. As the test ends its loop does, then closed
 // runs, and then what was spawned is waited for.
 func New(t *testing.T, sheet *widget.Stylesheet, closed func()) *Host {
 	t.Helper()
-	h := &Host{t: t, sheet: sheet, queue: make(chan func(), 1024), drained: make(chan struct{})}
+	h := &Host{Opening: NotOpen(t), t: t, sheet: sheet, queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(h.drained)
 		for fn := range h.queue {
@@ -148,28 +149,35 @@ func (h *Host) Elapse() {
 
 // Focus puts the keyboard on w.
 func (h *Host) Focus(w widget.Widget) error {
+	h.Needs("Focus")
 	h.Focused = w
 	return nil
 }
 
 // SetTitle titles the window.
-func (h *Host) SetTitle(title string) { h.Title = title }
+func (h *Host) SetTitle(title string) {
+	h.Needs("SetTitle")
+	h.Title = title
+}
 
 // Toast shows what can be undone.
 func (h *Host) Toast(text string, undo func()) { h.Offer(text, "undo", undo) }
 
 // Offer shows a toast with a button.
 func (h *Host) Offer(text, label string, do func()) {
+	h.Needs("Offer")
 	h.Offers = append(h.Offers, Offer{Text: text, Label: label, Do: do})
 }
 
 // Shortcuts shows the sheet of the keys.
 func (h *Host) Shortcuts(_ string, sections []widget.ShortcutSection) {
+	h.Needs("Shortcuts")
 	h.Sheets = append(h.Sheets, sections)
 }
 
 // Popover opens a popover, which dismiss closes.
 func (h *Host) Popover(cfg app.PopoverConfig) (dismiss func(), err error) {
+	h.Needs("Popover")
 	p := &cfg
 	h.Popovers = append(h.Popovers, p)
 	h.style(cfg.Content)
@@ -192,15 +200,20 @@ func (h *Host) style(content widget.Widget) {
 }
 
 // OpenURI opens an address.
-func (h *Host) OpenURI(uri string) { h.Opened = append(h.Opened, uri) }
+func (h *Host) OpenURI(uri string) {
+	h.Needs("OpenURI")
+	h.Opened = append(h.Opened, uri)
+}
 
 // SaveFile asks where to save a file.
 func (h *Host) SaveFile(title, name string, chose func(path string)) {
+	h.Needs("SaveFile")
 	h.Savings = append(h.Savings, Saving{Title: title, Name: name, Chose: chose})
 }
 
 // Copy keeps content as Copied.
 func (h *Host) Copy(content transfer.Content) error {
+	h.Needs("Copy")
 	h.Copied = content
 	return nil
 }

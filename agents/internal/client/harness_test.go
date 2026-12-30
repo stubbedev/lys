@@ -418,11 +418,18 @@ type harness struct {
 	files  []string
 }
 
-func (hs *harness) ChooseFolder(_ string, chose func(string)) { chose(hs.chosen) }
+func (hs *harness) ChooseFolder(_ string, chose func(string)) {
+	hs.Needs("ChooseFolder")
+	chose(hs.chosen)
+}
 
-func (hs *harness) ChooseFiles(_ string, chose func([]string)) { chose(hs.files) }
+func (hs *harness) ChooseFiles(_ string, chose func([]string)) {
+	hs.Needs("ChooseFiles")
+	chose(hs.files)
+}
 
 func (hs *harness) Copy(content transfer.Content) error {
+	hs.Needs("Copy")
 	hs.copied = append(hs.copied, content)
 	return nil
 }
@@ -455,6 +462,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 		})
 	})
 	hs.surface = hs.Surface(hs.c.Root())
+	hs.Open()
 	hs.Run(hs.c.Start)
 	hs.until("the projects are read", func() bool { return hs.c.read || hs.c.lost != nil })
 	return hs

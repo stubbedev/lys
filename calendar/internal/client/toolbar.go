@@ -171,7 +171,9 @@ func (b *toolbar) retitle() {
 		number = week(b.c.day)
 	}
 	b.week.SetText(number)
-	b.c.cfg.Host.SetTitle(text)
+	if b.c.started {
+		b.c.cfg.Host.SetTitle(text)
+	}
 }
 
 // chooseDate opens a month below the title to go to a day of.

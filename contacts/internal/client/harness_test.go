@@ -300,7 +300,10 @@ type harness struct {
 	router *widget.Router
 }
 
-func (hs *harness) OpenSetting(s settingspage.Setting) { hs.settings = append(hs.settings, s) }
+func (hs *harness) OpenSetting(s settingspage.Setting) {
+	hs.Needs("OpenSetting")
+	hs.settings = append(hs.settings, s)
+}
 
 // follows has a router follow the keyboard, also when what has it is taken away.
 func (hs *harness) follows() {
@@ -320,8 +323,13 @@ func (hs *harness) Focus(w widget.Widget) error {
 	return hs.Host.Focus(w)
 }
 
-func (hs *harness) ChooseFolder(_ string, chose func(string)) { chose(hs.chosen) }
+func (hs *harness) ChooseFolder(_ string, chose func(string)) {
+	hs.Needs("ChooseFolder")
+	chose(hs.chosen)
+}
+
 func (hs *harness) ChooseFiles(_ string, chose func([]string)) {
+	hs.Needs("ChooseFiles")
 	if hs.asking {
 		hs.answer = func() { chose([]string{hs.chosen}) }
 		return
@@ -330,11 +338,13 @@ func (hs *harness) ChooseFiles(_ string, chose func([]string)) {
 }
 
 func (hs *harness) SaveFile(_, name string, chose func(string)) {
+	hs.Needs("SaveFile")
 	hs.chosen = "/home/" + name
 	chose(hs.chosen)
 }
 
 func (hs *harness) Copy(content transfer.Content) error {
+	hs.Needs("Copy")
 	hs.copied = content
 	return nil
 }
@@ -386,10 +396,11 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 			Log: log.New(hs.logged, "", 0), Memory: memory,
 		})
 	})
-	changed := func() { hs.Invoke(hs.c.Changed) }
-	follows.changed.Store(&changed)
 	hs.surface = hs.Surface(hs.c.Root())
 	hs.lay(hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
+	hs.Open()
+	changed := func() { hs.Invoke(hs.c.Changed) }
+	follows.changed.Store(&changed)
 	hs.Do(hs.c.Start)
 	return hs
 }
