@@ -50,6 +50,7 @@ func opened(t *testing.T, now string) *picker {
 	logged := &logtest.Log{}
 	p := &picker{Host: windowtest.New(t, apptheme.New(config.Defaults()).Sheet, func() {}), t: t}
 	p.Open()
+	p.Use()
 	p.Do(func() {
 		Picker{
 			Font: treetest.Font(t), Scale: 1, Host: p, Log: log.New(logged, "", 0),

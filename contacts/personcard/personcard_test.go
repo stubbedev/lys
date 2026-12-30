@@ -53,6 +53,7 @@ func newPeople(t *testing.T, style func(*config.StylingConfig)) *people {
 		book: contactstest.NewBook(contactsapi.Mailbox{Name: "Dr. Nora Castellanos", Address: "nora@example.org"}),
 	}
 	p.Open()
+	p.Use()
 	p.book.List("Dr. Nora Castellanos", "nora castellanos")
 	p.cards = New(Config{
 		Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),

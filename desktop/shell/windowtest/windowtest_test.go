@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,6 +66,7 @@ func TestAWindowIsAskedForNothingBeforeItIsOpen(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, f := New(t, widget.NewStylesheet("", 0), func() {}), &told{TB: t}
 			h.Opening = NotOpen(f)
+			h.Use()
 			asked := func() {
 				h.Run(func() {
 					if err := ask(h); err != nil {
@@ -81,6 +83,69 @@ func TestAWindowIsAskedForNothingBeforeItIsOpen(t *testing.T) {
 			asked()
 			if len(f.failed) != 0 {
 				t.Errorf("once it is open the test failed with %q", f.failed)
+			}
+		})
+	}
+}
+
+// A real window is refused all input before the user pressed something in it.
+func TestAPopoverThatTakesTheInputNeedsAPressBefore(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		dismissal app.PopoverDismissal
+		used      bool
+		opens     bool
+	}{
+		{"taking the input", app.PopoverGrabs, false, false},
+		{"taking the input after a press", app.PopoverGrabs, true, true},
+		{"leaving it", app.PopoverPassive, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := New(t, widget.NewStylesheet("", 0), func() {})
+			h.Open()
+			if tt.used {
+				h.Use()
+			}
+			h.Run(func() {
+				_, err := h.Popover(app.PopoverConfig{Content: widget.NewBox(widget.Column, 0, 0), Dismissal: tt.dismissal})
+				if (err == nil) != tt.opens || len(h.Popovers) != 0 != tt.opens {
+					t.Errorf("%d open, and it says %v", len(h.Popovers), err)
+				}
+			})
+		})
+	}
+}
+
+// Keys go to the popover that took the input, and past one that did not.
+func TestAKeyForTheWindowIsNotForThePopoverOverIt(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		dismissal app.PopoverDismissal
+		inPopover bool
+		fails     bool
+	}{
+		{"the window under one with the input", app.PopoverGrabs, false, true},
+		{"the popover with the input", app.PopoverGrabs, true, false},
+		{"the window under one without", app.PopoverPassive, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h, f := New(t, widget.NewStylesheet("", 0), func() {}), &told{TB: t}
+			h.Opening = NotOpen(f)
+			h.Open()
+			h.Use()
+			window, content := widget.NewBox(widget.Column, 0, 0), widget.NewBox(widget.Column, 0, 0)
+			h.Run(func() {
+				if _, err := h.Popover(app.PopoverConfig{Content: content, Dismissal: tt.dismissal}); err != nil {
+					t.Error(err)
+				}
+			})
+			to := window
+			if tt.inPopover {
+				to = content
+			}
+			h.Key(to, nil, func(*widget.Router, uint32, app.Mods) {}, xkb.KeyEscape, 0)
+			if (len(f.failed) != 0) != tt.fails {
+				t.Errorf("the test failed with %q", f.failed)
 			}
 		})
 	}

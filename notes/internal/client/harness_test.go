@@ -183,6 +183,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	})
 	hs.surface = hs.Surface(hs.c.Root())
 	hs.Open()
+	hs.Use()
 	hs.Do(hs.c.Start)
 	return hs
 }

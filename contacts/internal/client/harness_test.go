@@ -399,6 +399,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	hs.surface = hs.Surface(hs.c.Root())
 	hs.lay(hs.c.cfg.Px(windowWidth), hs.c.cfg.Px(windowHeight))
 	hs.Open()
+	hs.Use()
 	changed := func() { hs.Invoke(hs.c.Changed) }
 	follows.changed.Store(&changed)
 	hs.Do(hs.c.Start)

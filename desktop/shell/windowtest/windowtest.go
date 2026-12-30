@@ -178,6 +178,11 @@ func (h *Host) Shortcuts(_ string, sections []widget.ShortcutSection) {
 // Popover opens a popover, which dismiss closes.
 func (h *Host) Popover(cfg app.PopoverConfig) (dismiss func(), err error) {
 	h.Needs("Popover")
+	if cfg.Dismissal == app.PopoverGrabs {
+		if err := h.Grab(); err != nil {
+			return nil, err
+		}
+	}
 	p := &cfg
 	h.Popovers = append(h.Popovers, p)
 	h.style(cfg.Content)
@@ -288,11 +293,21 @@ func (h *Host) Surface(root widget.Widget) *Surface {
 
 // OpenMenu implements widget.SurfaceHost.
 func (s *Surface) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
+	if err := s.h.Grab(); err != nil {
+		s.h.t.Errorf("open a menu: %v", err)
+		return
+	}
 	s.Menu = items
 }
 
 // OpenPopover implements widget.SurfaceHost.
 func (s *Surface) OpenPopover(anchor widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
+	if !opts.NoGrab {
+		if err := s.h.Grab(); err != nil {
+			s.h.t.Errorf("open a popover: %v", err)
+			return func() {}
+		}
+	}
 	s.h.style(content)
 	s.Shown, s.Anchors = append(s.Shown, content), append(s.Anchors, anchor)
 	return func() {
@@ -329,11 +344,26 @@ func (s *Surface) Choose(label string) {
 	})
 }
 
+// grabbed is what is in the popover that has the keys, nil for the window having
+// them.
+func (h *Host) grabbed() widget.Widget {
+	for _, p := range slices.Backward(h.Popovers) {
+		if p.Dismissal == app.PopoverGrabs {
+			return p.Content
+		}
+	}
+	return nil
+}
+
 // Key presses sym in the window of root with the keyboard on focus, nil for
 // nowhere, and then has onKey hear it as a window does.
 func (h *Host) Key(root, focus widget.Widget, onKey func(r *widget.Router, code uint32, mods app.Mods), sym xkb.Keysym, mods app.Mods) {
 	h.t.Helper()
+	h.Use()
 	h.Do(func() {
+		if at := h.grabbed(); at != nil && !widget.DescendsFrom(root, at) {
+			h.Opening.t.Errorf("a key goes to %T, but the popover with %T has the keys", root, at)
+		}
 		r := &widget.Router{Root: root}
 		if focus != nil {
 			if err := r.SetFocus(focus); err != nil {

@@ -549,6 +549,7 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	})
 	hs.surface = hs.Surface(hs.c.Root())
 	hs.Open()
+	hs.Use()
 	hs.Run(hs.c.Start)
 	hs.until("the projects are read", func() bool { return hs.c.read || hs.c.lost != nil })
 	return hs
