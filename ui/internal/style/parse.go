@@ -393,13 +393,34 @@ func ParseImporting(css, base string, resolve ImportResolver) (*Sheet, []string)
 	return sheet, warns
 }
 
+// mostRules is how many rules ts can make: one for each selector before a
+// block, and as many for what only looks like one.
+func mostRules(ts []token) int {
+	n, commas := 0, 0
+	for i := range ts {
+		switch ts[i].kind {
+		case tkComma:
+			commas++
+		case tkLBrace:
+			n += commas + 1
+			commas = 0
+		case tkRBrace, tkSemi:
+			commas = 0
+		}
+	}
+	return n
+}
+
 func parseSheet(css, base string, resolve ImportResolver, warn func(string)) *Sheet {
 	p := parser{src: css, warn: warn, resolve: resolve, base: base, layerPath: "", cq: -1}
 	ts := tokenize(css)
-	p.stylesheet(ts)
 	s := &p.sheet
+	if n := mostRules(ts); n > 0 {
+		s.rules, p.keys = make([]rule, 0, n), make([]bucketKey, 0, n)
+	}
+	p.stylesheet(ts)
 	s.fileRules(p.keys)
-	s.shape, s.shaped = shapeOf(ts, p.varSpans), !p.imported
+	s.shape, s.shaped = shapeOf(ts, s.vars), !p.imported
 	s.orderLayers()
 	for i := range s.rules {
 		r := &s.rules[i]
@@ -422,10 +443,8 @@ func (p *parser) keep(ts []token) []token {
 // parser walks the token stream once.
 type parser struct {
 	src string
-	// varSpans are the source spans of the custom-property and define
-	// values, which a sheet's shape leaves out; imported reports an
-	// @import, whose source the shape does not cover.
-	varSpans [][2]int
+	// imported reports an @import, whose source the shape of the sheet
+	// does not cover.
 	imported bool
 	// a holds what the sheet outlives the parse with, value tokens
 	// moved out of the token stream among them, so the stream itself,

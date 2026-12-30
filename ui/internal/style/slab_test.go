@@ -85,3 +85,18 @@ func TestSelectorListsNestedInASelectorLeaveItWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestRulesAreMadeRoomForOnce(t *testing.T) {
+	for css, want := range map[string]int{
+		"":                                  0,
+		"a { color: red; }":                 1,
+		"a, b > c, d:hover { color: red; }": 3,
+		"a { margin: 0; transition: x, y; } b { color: red; }": 2,
+		"a { &:hover, &:focus { color: red; } }":               3,
+	} {
+		s := parseSheet(css, "", nil, nil)
+		if got := mostRules(tokenize(css)); got != want || len(s.rules) > got {
+			t.Errorf("%q has %d rules, and room for %d, want %d", css, len(s.rules), got, want)
+		}
+	}
+}

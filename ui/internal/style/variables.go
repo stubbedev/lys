@@ -15,29 +15,28 @@ type sheetVar struct {
 	val  []token
 }
 
-// noteVar records a custom-property or define value: the sheet's
-// variables, and the span its shape leaves out.
+// noteVar records a custom-property or define value, which the shape of
+// the sheet leaves out.
 func (p *parser) noteVar(name string, val []token) {
 	if len(val) == 0 {
 		return
 	}
 	p.sheet.vars = append(p.sheet.vars, sheetVar{name: name, val: val})
-	p.varSpans = append(p.varSpans, [2]int{val[0].pos, val[len(val)-1].end})
 }
 
 var shapeSeed = maphash.MakeSeed()
 
-// shapeOf hashes the tokens of ts outside spans, which are in source
-// order: what a sheet is besides its variables' values.
-func shapeOf(ts []token, spans [][2]int) uint64 {
+// shapeOf hashes the tokens of ts outside the values of vars, which are in
+// source order: what a sheet is besides them.
+func shapeOf(ts []token, vars []sheetVar) uint64 {
 	var h maphash.Hash
 	h.SetSeed(shapeSeed)
 	var num [8]byte
 	for _, t := range ts {
-		for len(spans) > 0 && t.pos >= spans[0][1] {
-			spans = spans[1:]
+		for len(vars) > 0 && t.pos >= vars[0].val[len(vars[0].val)-1].end {
+			vars = vars[1:]
 		}
-		if len(spans) > 0 && t.pos >= spans[0][0] {
+		if len(vars) > 0 && t.pos >= vars[0].val[0].pos {
 			continue
 		}
 		_ = h.WriteByte(byte(t.kind))
