@@ -8,7 +8,7 @@ out=$(realpath "${1:?the directory to write the pictures to}")
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
-LYS_TEST_SHOTS=$work go test -count=1 -timeout 5m -run '^TestTheManualShowsTheWindow$' ./calendar/internal/client ./contacts/internal/client
+LYS_TEST_SHOTS=$work go test -count=1 -timeout 5m -run '^TestTheManualShowsTheWindow$' ./calendar/internal/client ./contacts/internal/client ./notes/internal/client
 for picture in "$work"/*.png; do
     name=$(basename "$picture" .png)
     nix shell --inputs-from . nixpkgs#libwebp -c cwebp -quiet -q 90 "$picture" -o "$out/$name.webp"

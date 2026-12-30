@@ -4,6 +4,8 @@ Open **Notes** from the launcher, or run `lys-notes-client`. It reopens on the f
 you left. There is nothing to save: what you type is in the file half a second later,
 and at once when you leave the window.
 
+<Shot name="notes" alt="The notes in a list beside one with a callout, todos and a table" themed />
+
 Press **F1** in the window for its list of keys.
 
 ## Write

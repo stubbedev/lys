@@ -149,6 +149,8 @@ type setup struct {
 	// calendar and people are nil where there are none.
 	calendar editing.Calendar
 	people   editing.People
+	// faces are what text is drawn in, those of treetest for none.
+	faces widget.VariantFunc
 }
 
 func newHarness(t *testing.T, fill func(*served), s setup) *harness {
@@ -158,6 +160,9 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	conf.Animations.Enabled = false
 	if s.style != nil {
 		s.style(&conf.Styling)
+	}
+	if s.faces == nil {
+		s.faces = treetest.Variants(t)
 	}
 	theme := apptheme.New(conf)
 	hs := &harness{t: t, logged: &logtest.Log{}}
@@ -173,9 +178,9 @@ func newHarness(t *testing.T, fill func(*served), s setup) *harness {
 	if err := memory.Keep(s.memory); err != nil {
 		t.Fatal(err)
 	}
-	look, clock, logger := widgets.Metrics{Font: treetest.Font(t), Scale: float64(conf.Styling.Scale)}, func() time.Time { return now }, log.New(hs.logged, "", 0)
+	look, clock, logger := widgets.Metrics{Font: s.faces(false, false), Scale: float64(conf.Styling.Scale)}, func() time.Time { return now }, log.New(hs.logged, "", 0)
 	hs.Run(func() {
-		hs.desk = editing.New(editing.Config{Metrics: look, Variants: treetest.Variants(t), Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Calendar: s.calendar, People: s.people, Reader: quickadd.For("en"), Log: logger})
+		hs.desk = editing.New(editing.Config{Metrics: look, Variants: s.faces, Notes: hs.notes, Loop: hs, Now: clock, ReadFile: os.ReadFile, PageTitle: hs.pageTitle, Calendar: s.calendar, People: s.people, Reader: quickadd.For("en"), Log: logger})
 		hs.c = New(Config{
 			Metrics: look, Host: hs, Service: hs.notes, Desk: hs.desk, Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			Zone: time.UTC, Now: clock, ReadFile: os.ReadFile, WriteFile: writeFile, MakeFolder: makeFolder, Paper: app.PaperA4, OnPaper: theme.OnPaper, IsProgram: mime.Load(nil).IsProgram, Emoji: fewEmoji, Log: logger, Memory: memory,

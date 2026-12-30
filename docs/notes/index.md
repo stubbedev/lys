@@ -3,6 +3,8 @@
 Your notes, as plain Markdown files in a folder. Nothing but the files is needed to
 read them: any editor or sync program works on them too.
 
+<Shot name="notes" alt="The notes in a list beside one with a callout, todos and a table" themed />
+
 - [Write and find notes](/notes/window): the window
 - [How it works](/notes/how-it-works): files, merging, versions and the D-Bus API
 - [`lysctl note`](/ctl/reference/note): every command

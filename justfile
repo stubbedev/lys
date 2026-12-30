@@ -41,7 +41,7 @@ app-icons:
 docshots *scenes:
     ci/docshots/run.sh docs/public/shots "$@"
 
-# Draw the manual's pictures of the Calendar and Contacts windows again, from
+# Draw the manual's pictures of the Calendar, Contacts and Notes windows again, from
 # their tests.
 windowshots:
     ci/docshots/windows.sh docs/public/shots
