@@ -764,14 +764,24 @@ first runners. The jobs on the builds:
      shared `packaging/`, `package.yml`, `go.mod` and `go.sum`), or those of
      a component whose package its own depends on, which its job builds and
      installs too. A change to its Go code alone packages nothing: the Go jobs and its Nix build
-     compile that code already, and the package jobs were about 24 of a
-     full run's 213 runner-minutes. A run of every component (the weekly
+     compile that code already. A run of every component (the weekly
      schedule, a manual run, a release) changes `go.mod` and so packages
-     every component. Its `dist` recipe compiles the release binaries again
+     every component. One job takes several components (`packageJobs` of
+     `ci/affected`), at most six unless more share a dependency, and
+     components whose packages need a common one share a job, so none is
+     built twice. A job per component, distribution and architecture was 32
+     jobs and 50.8 runner-minutes of run 52780836043, 25.8 of them setup.
+     A job builds every archive in the dev shell of its first
+     component, one `dist` after another over one Go build cache
+     (`packaging::archives`), then every `.deb` on the runner and every
+     `.rpm` in a Fedora container, at the same time
+     (`packaging::packages`). `packaging::smoke-tests` then installs and
+     runs each package in a chroot of an overlay over the system, so each
+     starts from a system without the others and a missing `Depends` shows.
+     `dist` recipes compile the release binaries again
      rather than taking them from the Nix packages: those are linked for the
-     Nix store, the archives for the distributions' loader, and the measured
-     `dist` and `archive` step takes 15 to 75 seconds of a two to four
-     minute job. Every `dist` compiles through `packaging::go-build`, with
+     Nix store, the archives for the distributions' loader. Every `dist`
+     compiles through `packaging::go-build`, with
      the flake's `dist-go`: flakes.nix's `go-dist`, go.dev's release of
      the Go version the dev shells pin, not nixpkgs' Go, whose standard library reads
      `/etc/services` and `/etc/protocols` from a `/nix/store` path instead
@@ -787,8 +797,7 @@ first runners. The jobs on the builds:
      for a `.buildinfo` and `.changes` nothing uploads.
      A component whose package depends on another component's (lys-shell's
      on lys-ctl), as the `Depends` of its `control.in` says, has that one
-     built in the same job, by `packaging::dependency-archives` and
-     `packaging::dependency-packages`, and `packaging::install` installs
+     built in the same job, and `packaging::install` installs
      both, since no apt or dnf repository has either.
 
 A pull request from a fork gets no repository secret, so it has no

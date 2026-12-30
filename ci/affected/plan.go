@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -883,6 +884,53 @@ func (cfg Config) packaged(name string, changed []string) bool {
 			return slices.ContainsFunc(changed, func(file string) bool { return matches(path, file) })
 		})
 	})
+}
+
+// maxPackaged is how many components one package job takes, unless more
+// share a dependency. All sixteen in one would come near the job's ten
+// minutes, and each job more pays its runner, dev shell and distributions'
+// tools again.
+const maxPackaged = 6
+
+// packageJobs are the components names one package job each builds, the largest
+// job first. Components whose packages need a common component, one the other or
+// both a third, share a job, so no two jobs build one component.
+func (cfg Config) packageJobs(names []string) [][]string {
+	type group struct{ names, built []string }
+	var groups []group
+	for _, name := range names {
+		joined := group{names: []string{name}, built: append([]string{name}, cfg.packageDependencies[name]...)}
+		groups = slices.DeleteFunc(groups, func(g group) bool {
+			if !slices.ContainsFunc(g.built, func(b string) bool { return slices.Contains(joined.built, b) }) {
+				return false
+			}
+			joined.names = append(joined.names, g.names...)
+			joined.built = append(joined.built, g.built...)
+			return true
+		})
+		groups = append(groups, joined)
+	}
+	largest := func(a, b []string) int { return cmp.Or(cmp.Compare(len(b), len(a)), slices.Compare(a, b)) }
+	for i := range groups {
+		slices.Sort(groups[i].names)
+	}
+	slices.SortFunc(groups, func(a, b group) int { return largest(a.names, b.names) })
+	jobs := make([][]string, (len(names)+maxPackaged-1)/maxPackaged)
+	for _, g := range groups {
+		smallest := 0
+		for i := range jobs {
+			if len(jobs[i]) < len(jobs[smallest]) {
+				smallest = i
+			}
+		}
+		jobs[smallest] = append(jobs[smallest], g.names...)
+	}
+	jobs = slices.DeleteFunc(jobs, func(job []string) bool { return len(job) == 0 })
+	for _, job := range jobs {
+		slices.Sort(job)
+	}
+	slices.SortFunc(jobs, largest)
+	return jobs
 }
 
 func plan(cfg Config, names, changed []string) Plan {

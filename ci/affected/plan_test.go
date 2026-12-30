@@ -1323,6 +1323,47 @@ func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
 	wantErrors(t, err, []string{"a/packaging/debian/control.in depends on lys-b, which no packaged component builds", "e is packaged, but its Debian control does not read"})
 }
 
+func TestPackageJobsShareARunnerAndNoTwoBuildOneComponent(t *testing.T) {
+	cfg := Config{packageDependencies: map[string][]string{"a": {"b", "f"}, "b": {"f"}, "c": {"f"}, "e": {"g"}, "h": {"g"}}}
+	for _, tc := range []struct {
+		names []string
+		want  [][]string
+	}{
+		{nil, [][]string{}},
+		{[]string{"d"}, [][]string{{"d"}}},
+		{[]string{"a", "d"}, [][]string{{"a", "d"}}},
+		{[]string{"a", "b", "c", "d", "e", "f", "h", "i"}, [][]string{{"a", "b", "c", "f"}, {"d", "e", "h", "i"}}},
+		{[]string{"i", "j", "k", "l", "m", "n", "o"}, [][]string{{"i", "k", "m", "o"}, {"j", "l", "n"}}},
+	} {
+		if got := cfg.packageJobs(tc.names); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("packageJobs(%v) = %v, want %v", tc.names, got, tc.want)
+		}
+	}
+}
+
+func TestTheRepositorysPackageJobsBuildEveryPackageOnce(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	packages := plan(cfg, slices.Sorted(maps.Keys(cfg.Components)), everything).Packages
+	jobs := cfg.packageJobs(packages)
+	if got := slices.Sorted(slices.Values(slices.Concat(jobs...))); !slices.Equal(got, packages) {
+		t.Errorf("the package jobs build %v, want %v", got, packages)
+	}
+	builders := map[string]int{}
+	for i, job := range jobs {
+		for _, name := range job {
+			for _, built := range append([]string{name}, cfg.packageDependencies[name]...) {
+				if other, ok := builders[built]; ok && other != i {
+					t.Errorf("the package jobs %v and %v both build %s", jobs[other], job, built)
+				}
+				builders[built] = i
+			}
+		}
+	}
+}
+
 func TestADebianControlWithoutWhatAPackageNeedsIsAnError(t *testing.T) {
 	root := writeTree(map[string]string{"a/packaging/debian/control.in": "Source: lys-a\nBuild-Depends:\n lys-a\nDescription: a\n"})
 	_, err := packageDependencies(root, Config{Components: map[string]Component{"a": {Package: true}}})

@@ -287,7 +287,7 @@ func checkSpec(tree fs.FS, name string) error {
 }
 
 // packageDependencies is, for each packaged component, the components in
-// the Depends of its Debian package and of those, as packaging::dependencies
+// the Depends of its Debian package and of those, as packaging::closure
 // reads them.
 func packageDependencies(tree fs.FS, cfg Config) (map[string][]string, error) {
 	dependencies := map[string][]string{}

@@ -181,17 +181,18 @@ jobs:
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   package:
+    name: package
     needs: [plan, shells]
     if: ${{ !cancelled() && needs.plan.outputs.packages != '[]' && (needs.shells.result == 'success' || needs.plan.outputs.shells == '[]') }}
     strategy:
       fail-fast: false
       matrix:
-        component: ${{ fromJSON(needs.plan.outputs.packages) }}
+        components: ${{ fromJSON(needs.plan.outputs.packages) }}
     uses: ./.github/workflows/package.yml
     with:
-      component: ${{ matrix.component }}
+      components: ${{ matrix.components }}
       version: 0~git${{ github.sha }}
-      arches: '[{"runner": "ubuntu-latest", "arch": "x86_64", "deb": "amd64"}]'
+      arches: '[{"runner": "ubuntu-latest", "arch": "x86_64"}]'
       substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
       cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-root) }}
 

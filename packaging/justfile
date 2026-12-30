@@ -207,46 +207,163 @@ build component archive version $format="":
     *) echo "unknown package format: ${format}" >&2; exit 1 ;;
     esac
 
-# The other components whose packages component's cannot be installed without,
+# The components with those whose packages theirs cannot be installed without,
 # one a line, as the Depends of packaging/debian/control.in names them, with
 # those that they depend on themselves.
+[positional-arguments]
+[private]
 [script("bash")]
-dependencies component:
+closure +components:
     set -euo pipefail
-    all=("{{ component }}")
+    all=("$@")
     for ((i = 0; i < ${#all[@]}; i++)); do
         while read -r dependency; do
             [[ " ${all[*]} " == *" ${dependency} "* ]] || all+=("${dependency}")
         done < <(sed -n '/^Depends:/,/^[^ ]/s/^ lys-\([a-z]*\).*/\1/p' "../${all[i]}/packaging/debian/control.in")
     done
-    printf '%s\n' "${all[@]:1}"
+    printf '%s\n' "${all[@]}"
 
-# Build the archives of the components component's packages depend on, in
-# component's dev shell.
+# Run a packaging recipe for each of the components (one word, separated by
+# spaces) at the same time, the component before the recipe's other arguments,
+# then print each one's output and fail naming those that failed.
+[positional-arguments]
+[private]
 [script("bash")]
-dependency-archives component version:
+each components recipe *args:
     set -euo pipefail
-    dependencies="$(just --justfile "{{ source_file() }}" dependencies "{{ component }}")"
-    cd ..
-    for dependency in ${dependencies}; do
-        nix develop ".#{{ component }}" -c just --justfile "${dependency}/justfile" dist archive "{{ version }}"
+    read -ra components <<<"$1"
+    recipe="$2"
+    shift 2
+    logs="$(mktemp -d)"
+    trap 'rm -rf "${logs}"' EXIT
+    pids=()
+    for component in "${components[@]}"; do
+        just --justfile "{{ source_file() }}" "${recipe}" "${component}" "$@" >"${logs}/${component}" 2>&1 &
+        pids+=("$!")
     done
+    failed=()
+    for i in "${!pids[@]}"; do
+        wait "${pids[i]}" || failed+=("${components[i]}")
+        printf '===== %s %s =====\n' "${recipe}" "${components[i]}"
+        cat "${logs}/${components[i]}"
+    done
+    ((${#failed[@]} == 0)) || { echo "${recipe} failed for ${failed[*]}" >&2; exit 1; }
 
-# Build the .deb or .rpm of the components component's packages depend on from
-# the archives of dependency-archives, for install to find.
+# Build the release archives of the components and of those their packages
+# depend on, in the dev shell of any packaged component, one dist after another
+# over one Go build cache, and check the components' own:
+# `nix develop .#ctl -c just packaging::archives 0.5.0 ctl power`.
+[positional-arguments]
 [script("bash")]
-dependency-packages component version format:
+archives version +components:
     set -euo pipefail
-    dependencies="$(just --justfile "{{ source_file() }}" dependencies "{{ component }}")"
-    for dependency in ${dependencies}; do
-        archive="${PWD}/../${dependency}/lys-${dependency}-{{ version }}-{{ arch() }}-linux.tar.gz"
-        just --justfile "{{ source_file() }}" build "${dependency}" "${archive}" "{{ version }}" "{{ format }}"
+    version="$1"
+    shift
+    built="$(just --justfile "{{ source_file() }}" closure "$@" | paste -sd' ')"
+    for component in ${built}; do
+        just --justfile "../${component}/justfile" dist
     done
+    just --justfile "{{ source_file() }}" each "${built}" archive "${version}"
+    checked=()
+    for component in "$@"; do
+        checked+=("../${component}/lys-${component}-${version}-{{ arch() }}-linux.tar.gz")
+    done
+    just --justfile "{{ source_file() }}" store-check "${checked[@]}"
+
+[private]
+archive component version:
+    just --justfile "../{{ component }}/justfile" archive "{{ version }}"
+
+# Build the .debs or .rpms of the components, and of those they depend on for
+# install to find, from what archives made, and check the components' own:
+# `just packaging::packages deb 0.5.0 ctl power`.
+[positional-arguments]
+[script("bash")]
+packages format version +components:
+    set -euo pipefail
+    format="$1"
+    version="$2"
+    shift 2
+    built="$(just --justfile "{{ source_file() }}" closure "$@" | paste -sd' ')"
+    just --justfile "{{ source_file() }}" each "${built}" package "${version}" "${format}"
+    checked=()
+    for component in "$@"; do
+        checked+=("$(just --justfile "{{ source_file() }}" built "${component}" "${format}")")
+    done
+    just --justfile "{{ source_file() }}" store-check "${checked[@]}"
+
+[private]
+package component version format:
+    just --justfile "{{ source_file() }}" build "{{ component }}" "../{{ component }}/lys-{{ component }}-{{ version }}-{{ arch() }}-linux.tar.gz" "{{ version }}" "{{ format }}"
+
+# The one .deb or .rpm that build made of component.
+[private]
+[script("bash")]
+built component $format:
+    set -euo pipefail
+    shopt -s nullglob
+    packages=("$(readlink -f "../{{ component }}")/${format}build/${format^^}S"/*/*."${format}")
+    ((${#packages[@]} == 1)) || { echo "{{ component }} has ${#packages[@]} .${format} packages, want the one packaging::packages builds" >&2; exit 1; }
+    printf '%s\n' "${packages[0]}"
+
+# Copy each component's archive, .deb and .rpm, the files a release publishes,
+# into the directory dir: `just packaging::gather 0.5.0 /tmp/release ctl power`.
+[positional-arguments]
+[script("bash")]
+gather version dir +components:
+    set -euo pipefail
+    version="$1"
+    dir="$2"
+    shift 2
+    files=()
+    for component in "$@"; do
+        files+=("../${component}/lys-${component}-${version}-{{ arch() }}-linux.tar.gz")
+        for format in deb rpm; do
+            files+=("$(just --justfile "{{ source_file() }}" built "${component}" "${format}")")
+        done
+    done
+    cp -t "${dir}" -- "${files[@]}"
+
+# Install and run the .deb or .rpm of each component (as root) at the same
+# time, each on a copy of this system of its own, so none finds what only
+# another's package installed: `sudo just packaging::smoke-tests deb ctl power`.
+[positional-arguments]
+[script("bash")]
+smoke-tests format +components:
+    set -euo pipefail
+    format="$1"
+    shift
+    just --justfile "{{ source_file() }}" each "$*" smoke-test "${format}"
+
+# component's smoke test in a chroot of an overlay over /, with the mounts it
+# needs, which is gone with the mount namespace it is in.
+[private]
+[script("bash")]
+smoke-test component format:
+    set -euo pipefail
+    package="$(just --justfile "{{ source_file() }}" built "{{ component }}" "{{ format }}")"
+    work="$(mktemp -d)"
+    trap 'rmdir "${work}"' EXIT
+    export work package
+    # shellcheck disable=SC2016
+    unshare --mount bash -euo pipefail -c '
+        mount -t tmpfs tmpfs "${work}"
+        root="${work}/root"
+        mkdir "${work}/upper" "${work}/overlay" "${root}"
+        mount -t overlay overlay -o "lowerdir=/,upperdir=${work}/upper,workdir=${work}/overlay" "${root}"
+        for tree in /dev /proc /sys "$2" /nix; do
+            [[ -d ${tree} ]] || continue
+            mkdir -p "${root}${tree}"
+            mount --rbind "${tree}" "${root}${tree}"
+        done
+        resolver="$(readlink -f /etc/resolv.conf)"
+        install -D -m 0644 "${resolver}" "${root}${resolver}"
+        exec chroot "${root}" just --justfile "$1" smoke-test "${package}"
+    ' bash "$(readlink -f "../{{ component }}/justfile")" "$(readlink -f ..)"
 
 # Install a .deb or .rpm that build made with the system's package manager (as
 # root), the first step of every component's smoke test, and with it the
-# packages of other components it and they depend on, which
-# dependency-packages made.
+# packages of other components it and they depend on, which packages made.
 [script("bash")]
 install package:
     set -euo pipefail
@@ -273,7 +390,7 @@ install package:
             component="${BASH_REMATCH[2]}"
             required="${BASH_REMATCH[3]}"
             built="$(readlink -f "../${component}")/${built_in%/*}/lys-${component}${file#"${name}"}"
-            [[ -f ${built} ]] || { echo "${packages[i]##*/} depends on lys-${component}, which is not at ${built}: build it with packaging::dependency-packages" >&2; exit 1; }
+            [[ -f ${built} ]] || { echo "${packages[i]##*/} depends on lys-${component}, which is not at ${built}: build it with packaging::packages" >&2; exit 1; }
             [[ " ${packages[*]} " == *" ${built} "* ]] || packages+=("${built}")
         done
     done

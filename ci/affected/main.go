@@ -109,7 +109,16 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 		return err
 	}
 	p.Jobs = withCaches(p.Jobs, c)
-	return writeGitHub(getenv("GITHUB_OUTPUT"), p, c, push)
+	return writeGitHub(getenv("GITHUB_OUTPUT"), p, joined(cfg.packageJobs(p.Packages)), c, push)
+}
+
+// joined is each job's components as the one input package.yml takes.
+func joined(jobs [][]string) []string {
+	out := make([]string, len(jobs))
+	for i, job := range jobs {
+		out[i] = strings.Join(job, " ")
+	}
+	return out
 }
 
 func fullRef(ref string) bool {
@@ -360,7 +369,7 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(path string, p Plan, c CachePlan, push bool) error {
+func writeGitHub(path string, p Plan, packageJobs []string, c CachePlan, push bool) error {
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
 	}
@@ -368,7 +377,7 @@ func writeGitHub(path string, p Plan, c CachePlan, push bool) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"package-cache-root", c.PackageRoot}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
+	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", packageJobs}, {"package-cache-root", c.PackageRoot}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

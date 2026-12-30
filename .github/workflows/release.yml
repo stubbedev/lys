@@ -38,14 +38,15 @@ jobs:
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   package:
+    name: package
     needs: plan
     strategy:
       fail-fast: false
       matrix:
-        component: ${{ fromJSON(needs.plan.outputs.packages) }}
+        components: ${{ fromJSON(needs.plan.outputs.packages) }}
     uses: ./.github/workflows/package.yml
     with:
-      component: ${{ matrix.component }}
+      components: ${{ matrix.components }}
       version: ${{ needs.plan.outputs.version }}
       cache-root: ${{ fromJSON(needs.plan.outputs.package-cache-root) }}
 
