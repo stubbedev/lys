@@ -401,6 +401,11 @@ func (hs *harness) end() {
 }
 
 func (hs *harness) Invoke(fn func()) {
+	hs.started.Add(1)
+	hs.enqueue(fn)
+}
+
+func (hs *harness) enqueue(fn func()) {
 	hs.qmu.Lock()
 	defer hs.qmu.Unlock()
 	if !hs.stopped {
@@ -488,7 +493,7 @@ func (hs *harness) run(fn func()) {
 
 func (hs *harness) flush() {
 	done := make(chan struct{})
-	hs.Invoke(func() { close(done) })
+	hs.enqueue(func() { close(done) })
 	<-done
 }
 

@@ -8743,6 +8743,9 @@
       "sync/atomic",
       "testing",
       "time"
+    ],
+    "testImports": [
+      "lib/testhome"
     ]
   },
   "desktop/shlex": {

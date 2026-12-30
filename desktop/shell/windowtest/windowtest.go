@@ -93,6 +93,11 @@ func New(t *testing.T, sheet *widget.Stylesheet, closed func()) *Host {
 
 // Invoke implements offloop.Loop.
 func (h *Host) Invoke(fn func()) {
+	h.started.Add(1)
+	h.enqueue(fn)
+}
+
+func (h *Host) enqueue(fn func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.stopped {
@@ -213,7 +218,7 @@ func (h *Host) Settle() {
 	waittest.Until(h.t, func() bool {
 		started, idle := h.started.Load(), h.running.Load() == 0
 		done := make(chan struct{})
-		h.Invoke(func() { close(done) })
+		h.enqueue(func() { close(done) })
 		<-done
 		return idle && h.started.Load() == started
 	}, "the window to settle")

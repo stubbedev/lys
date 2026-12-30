@@ -180,6 +180,11 @@ func (hs *harness) end() {
 }
 
 func (hs *harness) Invoke(fn func()) {
+	hs.started.Add(1)
+	hs.enqueue(fn)
+}
+
+func (hs *harness) enqueue(fn func()) {
 	hs.mu.Lock()
 	defer hs.mu.Unlock()
 	if !hs.stopped {
@@ -278,7 +283,7 @@ func (hs *harness) settle() {
 	waittest.Until(hs.t, func() bool {
 		started, idle := hs.started.Load(), hs.running.Load() == 0
 		done := make(chan struct{})
-		hs.Invoke(func() { close(done) })
+		hs.enqueue(func() { close(done) })
 		<-done
 		return idle && hs.started.Load() == started
 	}, "the calendar to settle")
