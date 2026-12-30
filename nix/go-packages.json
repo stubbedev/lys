@@ -10855,11 +10855,12 @@
       "context",
       "errors",
       "fmt",
-      "github.com/stubbedev/fsd"
+      "github.com/stubbedev/fsd",
+      "path/filepath",
+      "slices"
     ],
     "testExternal": [
       "os",
-      "path/filepath",
       "testing",
       "time"
     ]
@@ -19972,6 +19973,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/testhome",
       "notes/notestest"
     ],
@@ -19981,6 +19983,7 @@
       "os",
       "path/filepath",
       "reflect",
+      "strconv",
       "strings",
       "syscall",
       "testing"
