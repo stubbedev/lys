@@ -1,8 +1,7 @@
-// The allocation budgets (#77): hard ceilings derived from the measured
-// baseline in bench/baseline.md, gated here so a regression fails `just
-// check`. Each budget carries 1.2x headroom over the baseline number,
-// not invented room: a fix that lowers the baseline should tighten it
-// here in the same commit.
+// The allocation budgets (#77): hard ceilings over what the benchmarks
+// measure, gated here so a regression fails `just check`. Each budget
+// carries 1.2x headroom, not invented room: a fix that lowers the
+// measured number should tighten it here in the same commit.
 package render
 
 import (

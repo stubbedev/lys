@@ -2,14 +2,8 @@
 
 ## render
 
-`render` is the 2D canvas. It needs neither Wayland nor a GPU, so it is the
-fallback when `gpu.Open` fails.
-
-A `Canvas` paints into a caller-owned buffer: rows of `Stride(width)` bytes of
-premultiplied ARGB8888 in `wl_shm` byte order. `Color` uses the same layout,
-`0xAARRGGBB`; `RGB` and `RGBA` build one, `ParseHex` reads one from CSS hex
-(`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, straight alpha) and `FormatHex`
-writes it back.
+`render` is a 2D canvas that needs neither Wayland nor a GPU. Use it as the fallback
+when `gpu.Open` fails.
 
 ```go
 package main
@@ -50,93 +44,78 @@ func main() {
 }
 ```
 
+A `Canvas` paints into a caller-owned buffer: rows of `Stride(width)` bytes of
+premultiplied ARGB8888 in `wl_shm` byte order. `RGB`, `RGBA` and `ParseHex` make a
+`Color`.
+
 | Area | API |
 | --- | --- |
-| Device scale | `NewScaled` takes a fractional `num/denom` scale |
+| Device scale | `NewScaled` takes a fractional `DeviceScale` |
 | Shapes | `Canvas.FillRect`, `FillPath`, `Arc`, `Line`, `RoundedBorder`, `BoxShadow`; `Path`, `ParsePathData` |
 | Paint | `Gradient`, the sixteen CSS `BlendMode`s, `Filters` |
 | Layers | `Canvas.Layer`, `DrawLayer`, `Composite`, `CompositeProjective` |
 | Clip and opacity | `PushClip`, `PushAlpha`, `PushBrightness` |
-| Images | `LoadPNG`, `LoadJPEG`, `LoadSVG`, `IconFromImage` make an `Icon`; `DecodeImage` also returns an `Animation` for GIF and APNG, whose `Player` hands a painter its frames |
-| Animated icons | `LoadStatefulSVG` makes an `Icon` whose `Stateful()` holds a GTK symbolic icon's states, transitions and animations; an `IconPlayer` draws its frames at explicit times (`IsStatefulSVG` tells such a file) |
+| Images | `LoadPNG`, `LoadJPEG`, `LoadSVG`, `IconFromImage` make an `Icon`; `DecodeImage` also returns an `Animation` for GIF and APNG |
+| Animated icons | `LoadStatefulSVG` reads a GTK symbolic icon's states and transitions; an `IconPlayer` draws its frames |
 | Text | `LoadFont` makes a `Typeface`; `NewChain` falls back across faces; `Variation` sets variable-font axes; `WrapText`, `EllipsizeText` |
 | Damage | `Rect.Subtract`, `Rect.Union`, `UnionAll` |
 
-- Fonts are shaped by [typesetting](/lib/third-party/typesetting); SVG uses
-  [oksvg](/lib/third-party/oksvg) and [rasterx](/lib/third-party/rasterx).
 - `LoadSVG` returns an error for an unsupported element.
-- `LoadFont` reads tables in place: keep its bytes valid and unchanged while
-  the typeface is in use.
+- `LoadFont` reads tables in place: keep its bytes valid and unchanged while the
+  typeface is in use.
 
 ### Recording
 
-`NewRecorder` returns a canvas that records a `List` instead of painting, so
-one drawing routine serves both renderers:
+`NewRecorder` returns a canvas that records a `List` instead of painting, so one
+drawing routine serves both renderers:
 
-- `gpu.Device.Render` draws the list on the GPU.
-- `List.Raster` rasterizes it onto a canvas, identical to painting directly.
-- `List.Play` hands its calls to any `Player`.
-- `Blends.Play` rasterizes it as `List.Raster` does and counts, per pixel,
-  the over-blends that made the pixel: what a GPU frame of the list is held
-  to (below).
+```go
+cv := render.NewRecorder(320, 120, render.DeviceScale{Num: 1, Denom: 1})
+draw(cv)
+list := cv.Recording()
+if dev != nil {
+	return dev.Render(list, target)
+}
+list.Raster(render.New(pixels, render.Stride(320), 320, 120))
+```
 
-Playing a list leaves out calls that would not show: those a later opaque
-fill covers, unless something reads the canvas in between (a snapshot, a
-filter, a blend mode, a layer drawn or masked), and those on a scratch layer
-where nothing reads it.
+| Call | Does |
+| --- | --- |
+| `gpu.Device.Render` | Draws the list on the GPU |
+| `List.Raster` | Rasterizes it onto a canvas, identical to painting directly |
+| `List.Play` | Hands its calls to any `Player` |
 
-A list references its inputs without copying them; play it within the frame
-that recorded it.
+A list references its inputs without copying them; play it within the frame that
+recorded it.
 
 ### Parity with the CPU
 
-A GPU frame of a list matches the CPU's except where the GPU's
-fixed-function blender rounds a source-over blend its own way: into an 8-bit
-target, `src + dst*(1-srcA)` may land one level from the CPU's exact
-rounding (RADV does in about 1.8% of alpha and destination pairs; lavapipe
-never). Blending in the shader would remove that at a cost on every frame,
-so the contract allows it instead. A channel of a GPU pixel may differ from
-the CPU's by one level per over-blend at that pixel:
-
-- A draw counts one where it lays a partly transparent colour over a
-  painted pixel. A draw over nothing, an opaque one and a copy (`Clear`)
-  count none; an opaque draw or a copy leaves the pixel with only what its
-  source holds.
-- A layer or texture drawn over a pixel brings the most blends any of its
-  pixels holds. A blend mode other than source-over runs in the shader,
-  as the CPU computes it, so it adds no blend of its own, but its function
-  may stretch the levels its inputs hold: the count there is how far its
-  result moves when they move by theirs.
-- Everything else `gpu` draws (shapes, gradients, glyphs, masks,
-  filters) runs the CPU's arithmetic step for step.
-
-`render.Blends` counts this for a `List`; every CPU/GPU parity test
-(lib/gpu's, ui's widget goldens, lys-wm's renderers through
-`rendertest`) holds each pixel to it with `gputest.Compare`, so a pixel
-nothing blends over must match exactly and a wrong colour, a missed draw or
-an offset still fails. A test adds a base only for a difference that is not a blend:
-`gputest.AxisSampleDiff` for a layer composited through a scaling map, and
-lys-wm's sampled gradient stops, glass, Kawase passes, screen shaders and
-colour transforms.
+A GPU frame matches the CPU's, except that each source-over blend at a pixel may differ
+by one level per channel. `render.Blends` counts those blends for a `List`, and
+`gputest.Compare` holds a frame to that bound in your tests.
 
 ## text
 
-Editing rules independent of any widget. Positions are rune indexes.
+`text` has editing rules independent of any widget. Positions are rune indexes.
+
+```go
+line := []rune("open server.hostname.example")
+start := text.WordStart(line, 12)
+end := text.WordEnd(line, 12)
+```
 
 | Area | API |
 | --- | --- |
-| Words | `WordStart`, `WordEnd`, `WordRun`, `WordBoundaries`, `IsWordRune` |
+| Words | `WordStart`, `WordEnd`, `WordRun`, `IsWordRune` |
 | Grapheme clusters | `NextCluster`, `PrevCluster`, `ClusterRun`, `ClusterStarts`, `SnapCluster`, `SnapClusterForward` |
 | Bidirectional text (UAX #9) | `BidiRuns`, `VisualOrder`, `VisualStep`, `VisualWordStep`, `RTL` |
 
-A word is a run of same-class grapheme clusters, the class being letters,
-digits and underscore. This is not UAX #29 word segmentation: word motion
-across `server.hostname.example` skips the dots.
+A word is a run of letters, digits and underscores, or of other characters of one
+class. This is not UAX #29 segmentation.
 
 ## gpu
 
-`gpu` renders through Vulkan into memory shared by file descriptor, without
-copies.
+`gpu` renders through Vulkan into memory shared by file descriptor, without copies.
 
 ```go
 package main
@@ -149,10 +128,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func main() {
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if errors.Is(err, gpu.ErrNoVulkan) || errors.Is(err, gpu.ErrNoDevice) {
 		log.Fatalf("no GPU here, so draw on the CPU with render.New: %v", err)
 	}
@@ -167,7 +147,7 @@ func main() {
 	}
 	defer target.Close()
 
-	cv := render.NewRecorder(320, 120, 1, 1)
+	cv := render.NewRecorder(320, 120, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), render.RGB(0x1f, 0x21, 0x36))
 	cv.FillRect(render.Rect{X: 40, Y: 40, W: 240, H: 40}, render.RGB(0xff, 0xb4, 0x54))
 	if err := dev.Render(cv.Recording(), target); err != nil {
@@ -190,118 +170,88 @@ func main() {
 ```
 
 - A `Device` and everything made from it belong to one goroutine.
-- `Open` picks the first device with a graphics queue that exports dmabufs,
-  else the first with a graphics queue. `OpenNode` opens the device behind a
-  DRM node. `OpenCPU` opens only a device of type CPU (lavapipe) that exports
-  dmabufs, never a GPU, to render into buffers a card without a Vulkan driver
-  allocates.
-- `Prepare` builds pipelines on a worker; a pass that meets an unbuilt pipeline
-  skips that draw and reports `Incomplete`.
+- `Open` prefers a device that exports dmabufs. `OpenNode` opens the device behind a
+  DRM node, and `OpenCPU` only a CPU device such as lavapipe.
+- `Prepare` builds pipelines on a worker. A pass that meets an unbuilt pipeline skips
+  that draw and reports `Incomplete`.
 
 | Error | Meaning |
 | --- | --- |
 | `ErrNoVulkan` | No Vulkan loader |
 | `ErrNoDevice` | No device that draws |
-| `ErrNoDmabuf` | Device renders offscreen only; `Exports` reports it, `NewTarget` fails with it |
+| `ErrNoDmabuf` | The device renders offscreen only; `Exports` reports it |
 | `ErrNoSyncFile` | No `sync_file` semaphores; `SyncFiles` reports it |
 | `ErrNoFrameTime` | No calibrated timestamps |
-| `ErrNoVideoEncoder` | See [video encoding](/lib/media#video-encoding) |
-| `ErrBusy` | `Render` refused a frame because too many are in flight; retry later |
-| `ErrDeviceLost` | Device lost; close it and open a new one. `LossLimit` losses within `LossWindow` is the recovery bound. A test arms one with `Device.LoseForTesting`: the device's next submission, a video decoder's or encoder's too, and everything after it fail with it, the GPU untouched |
+| `ErrNoVideoEncoder`, `ErrNoVideoDecoder` | See [video encoding](/lib/media#video-encoding) and [decoding](/lib/media#video-decoding) |
+| `ErrBusy` | Too many frames in flight; retry later |
+| `ErrTimeout` | The device did not finish within the wait limit |
+| `ErrDeviceLost` | Close the device and open a new one, at most `LossLimit` times within `LossWindow` |
 | `ErrDeviceClosed` | The device is closed |
 
-Image kinds are distinct types:
+Images:
 
 | Type | Made by | Purpose |
 | --- | --- | --- |
 | `Target` | `NewTarget`, `NewOffscreen`, `NewOffscreenFloat`, `ImportTarget` | Rendered into: a window frame, a scanout buffer, offscreen pixels |
-| `Texture` | `NewTexture`, `ImportTexture`, `ImportTextureYCbCr` | Sampled across frames; CPU-uploaded or imported from a dmabuf |
-| `Buffer` | `NewBuffer` | A dmabuf others write, such as a screencast frame or the linear copy of a frame another card scans out; never drawn into, so non-renderable layouts are allowed. In any of `TextureFormats`, the 10-bit ones too |
+| `Texture` | `NewTexture`, `ImportTexture`, `ImportTextureYCbCr` | Sampled across frames; uploaded or imported from a dmabuf |
+| `Buffer` | `NewBuffer` | A dmabuf others write, such as a screencast frame |
 | `Linear` | `ImportLinear` | An imported linear dmabuf; `CopyToLinear` copies a target into it |
 
 Drawing:
 
-- `Render` draws a recorded `List`. `RenderExplicit` does the same and returns a
-  `sync_file` instead of waiting.
-- A large border or shadow is drawn as bands around the middle it leaves
-  untouched, all in one draw call; a small one is one quad.
-- `LastFrameStats` counts what the last `Render` did: primitives, draw calls,
-  render passes, uploads, allocations. `ShadedPixels` is the pixels it handed
-  to the fragment shader, a pixel under several primitives counted once for
-  each; divided by the target's area it is how many times over the frame
-  painted itself.
-- `Begin` opens a `Pass` clipped to damage: `Clear`, `FillRect`,
-  `FillGradient`, `DrawTexture`, `DrawFrame` (a [decoded video
-  frame](/lib/media#video-decoding)), `DrawGlass`, `DrawFragmentShader`, `FillGoo`,
-  `Kawase`, `SetCut`, `SetColor`. The first failing call fails the pass; `End`
-  reports it and records nothing.
-- `End` records without submitting. A frame's passes go to the queue in one
-  submission when `Publish` hands their target over, `SyncFile` exports, a CPU
-  read or `Finish` needs them, `FrameDone` asks, or `Flush` is called.
-  `Submissions` counts submissions.
-- `Publish` hands a target the passes drew to its consumer, as `Render` does
-  for its own: it submits them and attaches their fence to the target's dmabuf,
-  which linux-dmabuf's implicit synchronization has every reader wait on, and
-  returns without waiting. Where no fence tells the consumer (NVIDIA's driver,
-  which does not wait on one when a compositor samples a buffer; a device
-  without `sync_file` semaphores; a kernel that attaches none) it waits until
-  the passes are done instead. A consumer that takes an explicit fence uses
-  `SyncFile`.
-- Every use of another user's dmabuf (a target's, an imported texture's, a
-  `Buffer`'s, a `Linear`'s) waits on the GPU for the fences that user left on
-  it: the submission that uses it waits on a semaphore holding the dmabuf's
-  `DMA_BUF_IOCTL_EXPORT_SYNC_FILE`. A draw or copy into it waits for every
-  reader and writer, a sample or copy out of it for its writers, so a
-  compositor drawing into an encoder's `Buffer` waits for the conversion
-  still reading it. A device without `sync_file` semaphores, or a kernel
-  without the ioctl (before Linux 6.0), polls the dmabuf here instead,
-  within the wait limit. A wait that cannot be set up fails the submission
-  it was for, and the next one runs without it. This wait is separate from
-  the hand-over: on NVIDIA, `Render` and `Publish` still wait for their own
-  frame after queuing it, because the compositor reading the buffer may
-  ignore the fence, while the frame itself waits on the GPU for the fences
-  already on the dmabuf.
+| Call | Does |
+| --- | --- |
+| `Render` | Draws a recorded `List` |
+| `RenderExplicit` | The same, returning a `sync_file` instead of waiting |
+| `Begin` | Opens a `Pass` clipped to damage |
+| `Pass.End` | Ends the pass and reports its first failed call; nothing is submitted yet |
+| `Publish` | Submits a target's passes and hands it to its consumer |
+| `SyncFile` | Returns a `sync_file` for everything submitted so far, for a consumer that takes an explicit fence |
+| `Flush`, `Finish` | Submit the ended passes; `Finish` also waits for the GPU |
+| `LastFrameStats` | Primitives, draw calls, passes, uploads and shaded pixels of the last `Render` |
 
-Vulkan comes from the patched [vk](/lib/third-party/vk) bindings. Shaders are
-embedded SPIR-V; `just generate` rebuilds them.
+A `Pass` draws with `Clear`, `FillRect`, `FillGradient`, `DrawTexture`, `DrawFrame`,
+`DrawGlass`, `DrawFragmentShader`, `FillGoo` and `Kawase`; `SetCut` and `SetColor`
+change how. Reads and writes of a shared dmabuf wait for the fences its other users left
+on it.
 
 ## drm, fourcc, edid
 
-- `drm` issues DRM ioctls in pure Go: KMS resources, connectors, planes,
-  properties and blobs, dumb buffers, framebuffers, atomic commits (`Request`,
-  `Commit`), capabilities, CRTC vblank sequences (`CRTCSequence`), timeline
-  syncobjs and sync files.
-- `fourcc` names DRM pixel formats and modifiers.
-- `edid` parses make, model and serial (`Parse`), colour and HDR data
-  (`ParseHDR`) and the variable refresh range (`ParseVRR`). `Vendor` names a
-  maker from the PNP ID table built into the package, generated from hwdata's
-  `pnp.ids` (`go generate ./edid` in the dev shell; a test fails when it is
-  stale).
+| Package | Purpose |
+| --- | --- |
+| `drm` | DRM ioctls: KMS resources, properties, dumb buffers, framebuffers, atomic commits (`Request`, `Commit`), vblank sequences, syncobjs and sync files |
+| `fourcc` | Names of DRM pixel formats and modifiers |
+| `edid` | Make, model and serial (`Parse`), colour and HDR data (`ParseHDR`), refresh range (`ParseVRR`), and the maker's name (`Vendor`) |
+
+```go
+info, err := edid.Parse(blob)
+if err != nil {
+	return err
+}
+fmt.Println(info.Description())
+```
 
 ## dmabufs
 
-- `dmabuf.Buffer` describes a dmabuf: size, format, modifier, planes. Keep the
-  plane fds open while the compositor-side buffer lives; importing does not dup
-  them. `BeginCPUWrite`, `EndCPUWrite` and `ImportSyncFile` handle CPU access
-  and implicit-sync fences; `ExportSyncFile` takes the fences a `Read` or a
-  `Write` of the dmabuf waits for as a `sync_file`, and `Wait` waits for them
-  here.
-- `dmabufwl` builds `zwp_linux_buffer_params_v1` objects (`Params`) and reads
-  `zwp_linux_dmabuf_feedback_v1`: the default feedback (`DefaultFeedback`) or a
-  surface's (`WatchSurfaceFeedback`), parsed into tranches with target devices
-  and scanout flags. `Feedback.Preferred` picks the tranche to allocate from,
-  scanout first.
-- `udmabuf` allocates linear, CPU-visible dmabufs from a sealed memfd through
-  `/dev/udmabuf`, without a GPU library.
-- `dmabufprobe` picks the modifier for a screencopy into GPU memory. `Layouts`
-  orders the compositor's import modifiers: linear, then device-renderable, then
-  export-only. `First` tries each until a buffer allocates, imports and
-  captures a frame; `ErrNoLayout` means none is shared.
+| Package | Purpose |
+| --- | --- |
+| `dmabuf` | `Buffer` describes size, format, modifier and planes; `BeginCPUWrite`, `EndCPUWrite`, `ImportSyncFile`, `ExportSyncFile` and `Wait` synchronize access |
+| `dmabufwl` | Builds `zwp_linux_buffer_params_v1` (`Params`) and reads the compositor's feedback (`DefaultFeedback`, `WatchSurfaceFeedback`, `Feedback.Preferred`) |
+| `udmabuf` | Allocates linear, CPU-visible dmabufs through `/dev/udmabuf`, without a GPU library |
+| `dmabufprobe` | Picks the modifier for a screencopy into GPU memory: `First` tries `Layouts` in order; `ErrNoLayout` means none is shared |
+
+Keep a `Buffer`'s plane fds open while the compositor-side buffer lives.
 
 ## motion
 
-Animation maths, bit-identical across architectures.
+| Call | Does |
+| --- | --- |
+| `SpringStep`, `SpringPosition` | A damped spring from any position and velocity, so a retargeted one keeps its motion |
+| `NewCubicBezier` | The CSS timing function |
 
-- `SpringStep` and `SpringPosition`: closed-form damped harmonic oscillator
-  from any position and velocity, so a retargeted spring keeps its motion.
-- `NewCubicBezier`: the CSS timing function, clamping time controls as CSS does.
+```go
+x, v = motion.SpringStep(omega, zeta, x, v, dt.Seconds())
+eased := motion.NewCubicBezier(0.25, 0.1, 0.25, 1).Ease(progress)
+```
+
+Results are the same bits on every architecture.

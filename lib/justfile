@@ -23,7 +23,7 @@ vet:
 lint:
     golangci-lint run
 
-# Fail on any float product fused into an FMA: see docs/development.md.
+# Fail on any float product fused into an FMA: see docs/lib/development.md.
 no-fused:
     no-fused
 

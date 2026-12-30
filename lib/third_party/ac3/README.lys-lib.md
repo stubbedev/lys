@@ -1,7 +1,6 @@
-# AC-3 and E-AC-3 decoder for lys-lib
+# AC-3 and E-AC-3 decoder
 
-A pure-Go AC-3 and E-AC-3 decoder (MIT; NOTICE) with tables from ATSC
-A/52:2018 and structure guided by the MIT-licensed oxideav-ac3 reference.
-It is carried as a package of the lys-lib module and imported as
-`github.com/stubbedev/lys/lib/third_party/ac3`. `ui/media` uses it for
-QuickTime `ac-3` and `ec-3` sound entries.
+- **Origin:** written for lys from the tables of ATSC A/52:2018, structured after
+  [oxideav-ac3](https://github.com/OxideAV/oxideav-ac3)
+- **Licence:** MIT (`NOTICE`)
+- **Used by:** `ui/media`, for QuickTime `ac-3` and `ec-3` sound

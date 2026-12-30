@@ -1,331 +1,62 @@
-# github.com/godbus/dbus/v5 v5.2.4, patched for lys-lib
+# github.com/godbus/dbus/v5
 
-A copy of github.com/godbus/dbus/v5 v5.2.4 (4e46d5e, BSD 2-Clause,
-LICENSE; the descriptor decoding bugs are unfixed there and on master,
-which is v5.2.4 as of 2026-10-28), its
-non-test sources and lys-lib's own tests, carried as packages of the
-lys-lib module and imported as
-`github.com/stubbedev/lys/lib/third_party/godbus` (package `dbus`),
-`.../godbus/introspect` and `.../godbus/prop`. Every lys process on
-D-Bus talks to it through this copy, directly or through `dbusx`.
+- **Upstream:** github.com/godbus/dbus/v5 v5.2.4, non-test sources
+- **Licence:** BSD 2-Clause (`LICENSE`)
+- **Packages:** `godbus` (package `dbus`), `godbus/introspect`, `godbus/prop`
+- **Used by:** every lys process on D-Bus, directly or through `dbusx`
 
-## Why it lives inside the module
+## Differences from upstream
 
-As with `third_party/oksvg`: Go ignores a dependency's `replace`
-directives, so a patched godbus wired in through go.mod (lys-shell's
-`third_party/godbus-dbus`, which this copy replaces) reached only that
-module's own builds, and anything importing its packages built against
-upstream. As packages of the lys-lib module, the patches reach every
-application importing lys-lib, with no `replace`.
+File descriptors:
 
-## Patches
+- An `h` decodes to its `UnixFD` at any depth of arrays, dicts and structs.
+- A descriptor named twice in one body arrives as two descriptors.
+- Descriptors that no body, call or signal reader takes are closed.
+- A message with another number of descriptors than its header declares is refused.
+- Each signal channel owns its descriptors; `Signal.CloseFDs` and `CloseFDs` close them.
+- `*os.File` is sent as `h`, and the files a method replies with are closed after the
+  reply.
 
-Drop the copy once upstream carries every fix below.
+Malformed messages:
 
-- `lys_received_fds.go` (with `decoder.go`, `sig.go`'s `typeWithFDs`):
-  with the message's descriptors at hand every `h` decodes to its
-  `UnixFD`, and the containers around it are built for that type, at any
-  depth. Upstream resolved an `h` as it met one but built arrays and dicts
-  for `UnixFDIndex`: an `ah` (xdg-desktop-portal's Email `attachment_fds`)
-  arrived with an empty body up to v5.2.2, and since v5.2.3, which
-  re-panics what is not an error, the reflect panic crashed the read loop
-  and the process. A first patch fixed the bare `ah` only; a dict or a
-  nested array of descriptors (`a{sh}`, `a{sah}`, `aah`, `a{hs}`) still
-  did it, and any bus peer can send one. An index past the descriptors is
-  an InvalidMessageError. A body naming one descriptor twice decodes to
-  that descriptor and a duplicate (`F_DUPFD_CLOEXEC`, -1 when the process
-  has no room), where upstream decoded one descriptor held twice, which
-  its receiver closed twice. Without descriptors (`DecodeMessage`) an `h`
-  stays a `UnixFDIndex`, in every container alike. Pinned by
-  `lys_fd_array_test.go`, `TestDescriptorsDecodeInsideEveryContainer`,
-  `TestADescriptorNamedTwiceIsDecodedAsTwoDescriptors`,
-  `TestDescriptorsStayIndicesWithoutTheMessagesDescriptors` and
-  `TestADictOfDescriptorsArrives`.
-- `lys_received_fds_unix.go` (with `lys_frames.go`, `conn.go`'s read loop
-  and call tracker, `export.go`'s `handleCall`): every descriptor that comes with a message is the decoded body's or is
-  closed. Upstream closed none: those a body did not name, those of a
-  message that failed to decode or was invalid, those attached to a
-  message declaring none, those of a reply nobody waits for, of a message
-  for a name the connection does not own, and of a call no method is run
-  for (no such object, interface or method, arguments of other types)
-  stayed open, so a peer could fill a process's descriptor table. A
-  message that comes with another number of descriptors than its header
-  declares is an InvalidMessageError; upstream indexed the descriptors it
-  had received by the count the header promised and panicked when there
-  were fewer. Control data received by a read that then failed or was
-  truncated is kept so that its descriptors are closed too. Pinned by
-  `TestTheDescriptorsOfAReadMessageAreTheBodysOrClosed` and
-  `TestTheDescriptorsOfACallNoMethodRunsForAreClosed`.
-- `decoder.go`, `Decode`, and `lys_received_fds.go`'s `decodeFailure`: no
-  panic leaves `Decode`. One that is not the decoder's own error (a
-  reflect panic, a runtime error) is an InvalidMessageError,
-  for which the read loop drops the message and keeps the connection;
-  upstream re-panicked it, so a decoder defect met on a message a peer
-  chose took the process down. A header that does not decode is never an
-  InvalidMessageError (`headerError`): it ends the connection. Pinned by
-  `TestAPanicWhileDecodingIsThatMessagesError`,
-  `TestAnUndecodableHeaderIsNotASkippedMessage` and
-  `FuzzDecodeBodyWithDescriptors`, which decodes bodies with descriptors
-  attached and stores, re-encodes and closes what they decode to.
-- `sig.go`, `validSingle`, and `dbus.go`, `isKeyType`: an empty struct is
-  no signature, and a dict entry's key is a basic type, any of them.
-  Upstream accepted `()`, and decoding an `a()` never ended, since no
-  element takes a byte of the array's length; it accepted a variant as a
-  key, a dict type nothing can encode or name the signature of
-  (`SignatureOf` panicked on the decoded value); and it refused boolean
-  and signature keys, so a peer's `a{bs}` ended the connection. Pinned by
-  `TestAnEmptyStructIsNoSignature` and `TestEveryBasicTypeKeysADict`.
-- `message.go`, `parseHead`: the header and body lengths are summed in 64
-  bits. A header length near 2^32 wrapped below the 128 MiB message limit,
-  and the unix transport then read up to 4 GiB of header
-  into memory. Pinned by `TestTheTransportRefusesLengthsNearTheWrap` and
-  `TestLengthsNearTheWrapAreTooLong`.
-- `conn.go`, `handleSignal`: a `NameLost` or `NameAcquired` without its
-  name is ignored. Upstream panicked on one, and on a connection to a
-  peer rather than a bus the peer chooses the sender and the body. Pinned
-  by `TestAnOwnershipSignalWithoutItsNameIsIgnored`.
-- `conn.go`, `getSessionBusAddress`: an address found in the runtime
-  directory is returned, not also written into
-  `DBUS_SESSION_BUS_ADDRESS`. Upstream set the variable, so connecting to
-  the session bus changed the environment of the whole process and of
-  every child it started afterwards. Pinned by
-  `TestFindingTheSessionBusLeavesTheEnvironmentAsItWas`.
-- `lys_close.go` (with `conn.go`, `auth.go`, `export.go`,
-  `lys_ordered.go`): `Close` returns once the goroutines the connection
-  runs its own code on have ended: the read loop, the watcher of its
-  context, the watcher of each pending call's context (which now ends
-  with the connection too, where upstream's stayed until the call's
-  context ended), each dispatched method call and each ordered lane.
-  Upstream's `Close` returned with all of them winding down, so a
-  closed connection's goroutines were still running in the next test
-  of a program that counts them. A goroutine is not counted while it
-  runs the application's code (an exported method, an interceptor, a
-  signal handler other than this package's two), so that code may take
-  its time and may itself close the connection; the connection's own
-  goroutines close it through the non-waiting `close`. Pinned by
-  `TestCloseWaitsForTheGoroutinesOfTheConnection`,
-  `TestAMethodMayCloseItsOwnConnection` and
-  `TestAConnectionClosedByItsContextLeavesNoGoroutine`, by goroutine id.
-- `conn.go`, `send`: a call that expects no reply is done once it was sent, or
-  with the error that kept it from being sent. Upstream said it was done
-  before, and on a closed connection returned another call that never was, so
-  `Object.Call` waited for ever and a service that told another something as
-  it ended did not end; a message that could not be written was reported as
-  sent. Pinned by `TestACallWithoutAReplySaysWhetherItWasSent`.
-- No initialisation: importing the package runs no code. Upstream built
-  maps (`sigToType`, `varTypeMap`, the variant parser's signature sets,
-  `transports`, which each transport's file filled from an `init`), a
-  table of header field types, a variable for the reflect type of each
-  D-Bus type (`reflect.TypeFor` where one is used now, which costs a
-  load) and the machine's byte order when the
-  package was imported. They are switches (`basicTypeOf`, `varTypeSig`,
-  `fieldType`, `transportFor`, with `lys_transport_absent_*.go` naming
-  the transports a build leaves out) and functions called on use
-  (`nativeEndian`, the signature sets). Pinned by
-  `TestImportingCostsNothing`.
-- `lys_encode_as.go` (with `encoder.go`'s `putVariant`): a Variant's
-  value is encoded by the Variant's signature. `decode` returns a struct as
-  `[]any`, which the Go-type encoder wrote as an array of variants under the
-  struct signature: a malformed message, which dbus-daemon answers by
-  disconnecting the sender. Echoing a decoded GIcon (DynamicLauncher's
-  PrepareInstall) killed the portal's bus connection. Pinned by
-  `TestDecodedStructsReencode`.
-- `encoder.go`, `lys_encode_as.go`, `message.go`'s `encode` and the
-  transports' `SendMessage`: a message is encoded once, by appending to one
-  buffer, which the unix transport keeps between messages (up to 16 KiB).
-  An array's length is reserved and filled in after its elements, and the
-  descriptors are collected on the way, so the `UNIX_FDS` field, last of
-  the header, is put in once the body is encoded. Upstream encoded each
-  message twice, the first time (`CountFds`, gone) to count its
-  descriptors, through a buffer and an encoder for every container and
-  `binary.Write` for every integer: a player's `PropertiesChanged` took 212
-  allocations and a boolean reply 48, where both take none. The bytes are
-  the same, with the header fields always in the order of their codes. The
-  message declares the descriptors its body holds, and the caller's headers
-  are left alone; `EncodeToWithFDs` declared what the headers said. A
-  message with descriptors that the socket's buffer does not take in one
-  piece is finished, where upstream returned `io.ErrShortWrite` with half
-  of it sent. An array above 64 MiB is refused for dicts too. Pinned by
-  `lys_encode_test.go`.
-- `lys_frames.go`, `lys_names.go`, `decoder.go`, `message.go`'s
-  `parseHead`, `decodeHeader` and `decodeBody`: a unix connection reads as
-  much as a 4 KiB buffer takes and cuts messages from it. Upstream read the
-  fixed fields, the header and the body of each on their own, three
-  `recvmsg` calls a message. The descriptors of a read belong to the
-  message holding its last byte: the kernel ends a stream read after the
-  write that carried descriptors, but glues earlier writes without any in
-  front of it. dbus-broker reads by the same rule, and it is exact for a
-  peer that writes a message with descriptors on its own, as libdbus,
-  dbus-daemon, dbus-broker, sd-bus and GDBus do. A peer that writes several at once with descriptors
-  for another than the last has them refused as InvalidMessageError, never
-  handed another's descriptor. A message larger than the buffer is read
-  into one of its own that grows as the message arrives and is given back
-  after it. An error other than InvalidMessageError is the connection's
-  last, and closes the descriptors of what is still buffered, as closing
-  the connection does; after a message that is too long or of no byte
-  order, where upstream read on from the middle of it, the next read fails.
-  The decoder decodes from that buffer and copies what a message keeps.
-  Upstream decoded the header by reflection into `[][]any`, a slice and a
-  map: receiving a player's `PropertiesChanged` took 96 allocations and a
-  boolean reply 49, where they take 18 and 4. Strings are allocated on
-  their own, where upstream cut them from chunks of 4 KiB that each of them
-  kept alive, but for the names a connection meets again (peers, paths,
-  interfaces, members, properties, signatures), of which it remembers 128
-  of up to 128 bytes. An array longer than the message it is in is refused
-  before its elements are decoded. `DecodeMessage` shares all but the
-  buffer, and holds a header to its declared length as the unix transport
-  did. Pinned by `lys_frames_test.go`, with `FuzzReceive` over any bytes in
-  reads that end anywhere, with descriptors among them.
-- `object.go`, `createCall`: a call may carry
-  `FlagAllowInteractiveAuthorization`. Upstream documents the flag and then
-  drops it from every call made through an `Object`, so no service was ever told
-  that it may ask the user. Pinned by `dbusx`'s
-  `TestOnlyAnInteractiveCallLetsTheServiceAskTheUser`.
-- `sig.go`, `wireFields`: the fields of a struct that go on the wire are
-  found once for each type, for its signature, its encoding and `Store`
-  alike.
-- `lys_convert.go` (with `dbus.go`'s `setDest`, `isConvertibleTo` and
-  `storeMapIntoMap`): `Store` converts an integer to another integer type
-  that has it, and every other value within its kind. Upstream took every
-  conversion Go has: an integer was stored into a string as the character of
-  that code, a string into a `[]byte`, a double into an integer without its
-  fraction, an integer into a narrower one wrapped, where two keys of a dict
-  could become one, and an integer, or the index of an `h` that came without
-  descriptors, into a `UnixFD`, which the receiver then used and closed as
-  its own. Pinned by `TestStoreMakesNoOtherValue` and
-  `TestStoreKeepsTheValueInAnotherType`.
-- `dbus.go`, `storeElement`: a Variant stored as a Variant out of a dict or
-  an array keeps its signature. Upstream took its value out and made a new
-  Variant of the value's Go type, which for a struct is `[]any`: an `(sv)` or
-  `a(ssa(ss)s)` within the `a{sv}` of an exported method's arguments, of a
-  reply or of a signal became an `av` or `aav`, at any depth, so a reader
-  that checks the signature refused what the peer had sent right, and
-  sending the value on sent another type. A Variant that holds a Variant is
-  still stored as the one within. Pinned by
-  `TestAVariantStoredAsAVariantKeepsItsSignature`,
-  `TestVariantsStoredAsAnyAreUnwrapped` and
-  `TestVariantsAreNotStoredAsAnotherType`.
-- `lys_file_reply.go` (with `sig.go`, `encoder.go`, `dbus.go`,
-  `export.go`): `*os.File` marshals as `h`, and the files an exported
-  method replies are closed once the reply is sent. A method returning a
-  bare UnixFD had no safe moment to close its copy, since the reply goes
-  out after it returns. The portal's clipboard pipes and PipeWire remote
-  ride on this. Pinned by `TestAFileReplyIsSentThenClosed`.
-- `lys_ordered.go` (with `conn.go`'s read loop): `DispatchInOrder`
-  runs an interface's named methods one at a time in arrival order on one
-  goroutine, through a queue bounded at 256 that holds back the read loop
-  when full; every other call still runs on a goroutine of its own.
-  Upstream dispatches each call on its own goroutine, so calls a sender
-  does not wait on race: xdg-desktop-portal forwards RemoteDesktop input
-  that way, and a click could land before the motion that placed it.
-  Pinned by `TestOrderedCallsRunInArrivalOrder`. It returns the `Lane`,
-  whose `Run` puts a function between two of those calls: what it changes
-  and sends comes after the replies to the calls before it and ahead of the
-  calls after it, without waiting for either. `dbusx.Published` switches a
-  property's value and announces it that way, so reads and announcements
-  have one order. A lane that ends with its connection first runs what it
-  was given, and refuses more with `ErrClosed`. Pinned by
-  `TestATaskRunsBetweenTheCallsOfItsLane` and
-  `TestALaneRunsEveryTaskItTookBeforeItEnds`.
-- `prop/prop.go`, `set`: a new value is stored into a fresh allocation that
-  replaces the property's, not into the existing one. `Get` and `GetAll`
-  hand out the stored value (a slice shares its backing array) and the
-  reply is encoded after the read lock is released, so storing in place
-  raced with that encode and could rewrite a reply mid-flight; the race
-  detector caught it on a fake NetworkManager's `ActiveConnections`.
-  Pinned by `prop/lys_set_test.go`.
-- `default_handler.go` and `export.go`: the handler's object table is read
-  and changed only under its lock. `PathExists`, `introspectPath` and
-  `unexport` read it unlocked, and `export` added a path's object and then
-  its interface in two separate steps, so exporting and unexporting from
-  several goroutines (lys-secrets' prompts and sessions) raced, and a call
-  could find an object between the steps. `addInterface` and
-  `deleteInterface` now do each change in one locked step. Pinned by
-  `TestConcurrentExportsAndCalls`.
-- `export.go` and `default_handler.go`: a call to a path nothing is
-  exported at is answered `org.freedesktop.DBus.Error.UnknownObject`, the
-  name the D-Bus specification gives it. Upstream's default handler
-  answered `UnknownInterface`, as for an object without the interface, and
-  its other handlers `NoSuchObject`, which no specification has.
-  `Introspect` still answers at every path. Pinned by
-  `TestACallToNoObjectIsUnknownObject`.
-- `lys_signal_fds.go` (with `conn.go`'s `handleSignal`, `default_handler.go`
-  and `sequential_handler.go`): each channel a signal is delivered to owns
-  the descriptors in the `Signal` it receives. Upstream hands one `Signal`,
-  and so the same `UnixFD` values, to every channel registered with
-  `Conn.Signal`: two readers of logind's `ResumeDevice` on one connection
-  closed one descriptor twice, or one used it after the other had closed it.
-  A signal that came with descriptors now reaches the last channel as it
-  was read and every other channel as a copy holding duplicates
-  (`F_DUPFD_CLOEXEC`) of them, at any depth of the body; one that cannot be
-  duplicated arrives as -1. The descriptors of a signal no channel takes
-  (none registered, the channel removed with the signal undelivered, the
-  connection closed) are closed, where upstream leaked them. A reader that
-  does not take a signal's descriptors over closes them with
-  `Signal.CloseFDs` (`CloseFDs` for a reply's body), which costs nothing for
-  a signal that came without any. A signal without descriptors is still one
-  `Signal` shared by every channel. Pinned by
-  `TestEachSignalChannelOwnsItsDescriptors`,
-  `TestDescriptorsOfASignalNoChannelTakesAreClosed` and
-  `TestMapFDsReachesEveryDescriptorOfADecodedBody`.
-- `default_handler.go`, `signalChannelData`: a channel gets its signals in
-  the order they arrived. Upstream started a goroutine for each signal a full
-  channel had no room for, and those raced each other and the signals behind
-  them, so whoever takes a value from a signal could end on an older one. Now
-  they wait in one queue, sent by one goroutine that runs only while there are
-  any. Pinned by `TestSignalsAFullChannelMissedArriveInOrder`.
-- `conn_session.go`, `getRuntimeDirectory`: with `DBUS_SESSION_BUS_ADDRESS`
-  unset the session bus is looked for at `$XDG_RUNTIME_DIR/bus`, as libdbus
-  and sd-bus do. Upstream looks in `/run/user/<uid>` whatever
-  `XDG_RUNTIME_DIR` says, so a process given a runtime directory of its own
-  (a test, a nested session) joined the bus of the user's login session and
-  missed the one in its own directory. `/run/user/<uid>` remains the guess
-  only where `XDG_RUNTIME_DIR` names no absolute path. Pinned by
-  `TestTheSessionBusIsFoundInTheRuntimeDirectory` and
-  `TestARuntimeDirectoryWithoutABusHasNoSessionBus`.
-- `auth.go`, `Auth`: BEGIN goes out in one write with `NEGOTIATE_UNIX_FD`,
-  before its answer is read, as sd-bus sends it. Upstream wrote BEGIN after
-  reading the answer, right before the first message, so a server could
-  read both at once; sd-bus, serving a systemd manager's private socket,
-  then keeps that message in its buffer unparsed until more bytes arrive,
-  and a connection's lone `ThawUnit` (lys-power resuming a user's unit)
-  never got its reply. A transport without descriptors still sends BEGIN
-  after OK. Pinned by `TestBeginGoesOutWithTheUnixFDNegotiation`.
-- `decoder.go`, `decodeArray`, `decodeNumbers`: an array of a fixed-size number (`y`, `n`,
-  `q`, `i`, `u`, `x`, `t`, `d`) decodes in one read into one slice of its
-  type, byte-swapped by the message's order. Upstream boxed every element
-  into an `any` and appended it through reflection: a 256x256 tray icon
-  pixmap (`a(iiay)`) cost 262k allocations and 7.4 MB. A length that is
-  not a multiple of the element size is a `FormatError`, where upstream
-  read into whatever followed the array. Pinned by
-  `lys_bulk_array_test.go`.
-- Linux only: `conn_darwin.go`, `conn_windows.go`, `conn_js.go`,
-  `transport_darwin.go`, `transport_zos.go`, the BSDs'
-  `transport_unixcred_*.go`, `auth_default_windows.go`,
-  `auth_sha1_windows.go`, `lys_transport_absent_unix.go` and
-  `lys_signal_fds_other.go` are gone. lys runs on Linux only (DRM, memfd,
-  logind, PAM and udev throughout the module), so they were never built.
-  The remaining files carry no build constraint naming a system;
-  `conn_other.go` and `auth_default_other.go`, upstream's names for
-  everything but darwin and windows, are `conn_session.go` and
-  `auth_default.go`. `godbus_no_tcp` alone still selects files.
-- Import path: every source imports `github.com/stubbedev/lys/lib/third_party/godbus`
-  in place of `github.com/godbus/dbus/v5`, and the copy has no go.mod
-  of its own. Upstream's tests, CI files and fuzz corpus are not
-  carried; the tests named above pin the patches, the bus-dependent ones
-  (`lys_bus_test.go`) on a private bus from `dbustest`.
+- A panic while decoding is that message's error, not the process's.
+- An array of empty structs, a variant as a dict key, and an array longer than its message
+  are refused; boolean and signature keys are accepted.
+- Lengths near 2^32 cannot pass the 128 MiB message limit.
+- A `NameLost` or `NameAcquired` without a name is ignored.
 
-The copy follows lys-lib's Go version, with golangci-lint's modernize fixes
-applied to the v5.2.2 sources: `reflect.TypeFor` and `TypeAssert`,
-`strings.SplitSeq` and `CutLast`, range over ints and over
-`Fields`/`Methods`, `slices.Backward` and `strings.Builder` where upstream
-predates them. No behaviour changes; upstream's tests passed under -race
-on a private session bus when they were applied, in lys-shell. The
-v5.2.2..v5.2.4 changes are carried as upstream wrote them.
+Values:
 
-## No dbus-launch
+- A variant is encoded by its own signature, so a decoded struct can be sent on.
+- A variant stored from a dict or array keeps its signature.
+- `Store` converts between integer types only when the value fits, and never between other
+  kinds.
 
-`getSessionBusPlatformAddress` returns `ErrNoSessionBus` where upstream runs
-`dbus-launch`. That forked a session bus nothing ever stopped, once per call: test
-runs without a bus left 596 daemons behind, which used up the host's inotify
-instances, and a program joined a bus no other program was on.
+Calls and connections:
+
+- `Close` returns once the connection's goroutines have ended.
+- `DispatchInOrder` runs an interface's named methods one at a time in arrival order. Its
+  `Lane.Run` puts a function between two calls.
+- A call without a reply reports whether it was sent.
+- `FlagAllowInteractiveAuthorization` reaches the service.
+- A call to a path nothing is exported at is answered `UnknownObject`.
+- Signals a full channel could not take arrive later, in order.
+- Exporting from several goroutines is safe, and so is setting a property during a read.
+- The Unix-descriptor negotiation and `BEGIN` go out in one write.
+
+Finding the bus:
+
+- Without `DBUS_SESSION_BUS_ADDRESS` the bus is `$XDG_RUNTIME_DIR/bus`, then
+  `/run/user/<uid>/bus`. The environment is not changed.
+- `dbus-launch` is never run; without a bus you get `ErrNoSessionBus`.
+
+Cost:
+
+- Messages are encoded once into a reused buffer and read through a 4 KiB one.
+- Arrays of numbers decode in one read.
+- Importing the package runs no code.
+
+Sources:
+
+- Only the Linux files are carried.
+- `reflect.TypeFor`, `strings.SplitSeq` and other newer Go forms are applied.

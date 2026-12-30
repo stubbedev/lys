@@ -2,15 +2,11 @@
 
 `xkb` is the XKB keyboard model in pure Go: keymap compilation from rules and
 text, keyboard state, keysyms and Compose. `xkb/registry` lists what a ruleset
-offers. `xkb/x11` is an X11 client that `SetupX11` reads keymaps through. No C
-is linked.
-
-Behaviour follows libxkbcommon 1.13. Differential tests compare against it for
-every layout, variant, option and model in `evdev.xml` and `evdev.extras.xml`,
-in both keymap formats, driving key events, masks and latches through both.
+offers. `xkb/x11` is an X11 client that `SetupX11` reads keymaps through.
+Behaviour follows libxkbcommon 1.13.
 
 ```go
-ctx := xkb.NewContext(os.Getenv)
+ctx := xkb.NewContext(os.Getenv, xkb.OSFiles{})
 km, err := ctx.NewKeymapFromString(text)
 if err != nil {
 	return fmt.Errorf("compile the seat keymap: %w", err)
@@ -23,7 +19,6 @@ sym := state.KeyGetOneSym(xkb.Keycode(evdevCode + 8))
 - Keymap text is untrusted. A keymap that fails to compile returns an error and
   no keymap; stop reading keys through the previous one.
 - `UpdateKey`, `KeyGetOneSym`, `SerializeMods` and `KeyGetUTF8` do not allocate.
-- Compiling reads each file at most once.
 
 ## Include paths
 
@@ -36,17 +31,20 @@ A `Context` adds the default include path on first use, unless created with
 4. The XKB extension directories
 5. `$XKB_CONFIG_ROOT`, or the system's xkeyboard-config data
 
-`XKB_LOG_LEVEL` and `XKB_LOG_VERBOSITY` set logging. An environment variable set
-to the empty string counts as unset. Distribution builds whose data lives
-elsewhere set `xkb.defaultRoot` with `-X`, and `XLOCALEDIR` names a libX11
-locale directory outside the usual places.
+| Setting | Effect |
+| --- | --- |
+| `XKB_LOG_LEVEL`, `XKB_LOG_VERBOSITY` | Logging |
+| `XLOCALEDIR` | A libX11 locale directory outside the usual places |
+| `-X github.com/stubbedev/lys/lib/xkb.defaultRoot=…` at build time | Where the xkeyboard-config data is |
+
+An empty environment variable counts as unset.
 
 ## Keymap formats
 
 | Format | Capabilities |
 | --- | --- |
 | `FormatTextV1` | Classic xkbcomp format, at most 4 layouts. Used for X11 and `wl_keyboard` |
-| `FormatTextV2` | Up to 32 layouts, several actions per level, canonical virtual modifiers, `unlockOnPress`, `latchOnPress` and `lockOnRelease`; a latch survives a non-breaking key pressed while the latching key is held. Not X11-compatible |
+| `FormatTextV2` | Up to 32 layouts, several actions per level, `unlockOnPress`, `latchOnPress` and `lockOnRelease`. Not X11-compatible |
 
 - `NewKeymapFromNames` compiles in `FormatTextV2`.
 - `NewKeymapFromString` parses `FormatTextV1`, the format compositors send.
@@ -57,17 +55,12 @@ locale directory outside the usual places.
 
 - No reference counting; `ref` and `unref` have no equivalent.
 - Variadic C functions take Go variadic parameters.
-- A file included several times is parsed once, so its parser warnings appear
-  once. Other messages are logged as often as libxkbcommon logs them, with the
-  same level and `[XKB-NNN]` code.
-- One failure logs its codes in one chain, not one line of context each.
-  Error codes match by presence, warnings by count. Wording is similar, not
-  identical; masks print as numbers.
+- Log messages keep libxkbcommon's level and `[XKB-NNN]` code, not its wording. A
+  file included several times is parsed once, so it warns once.
 - Without glibc locale data or musl, locales other than `C` and `POSIX` count
   as not installed.
-- Without libX11's locale data, the `en_US.UTF-8` Compose table built into the
-  package, libX11's own (`LICENSE.libX11`), is every installed locale's system
-  Compose file, and `include "%L"` names it.
+- Without libX11's locale data, every installed locale uses the `en_US.UTF-8`
+  Compose table built into the package (`LICENSE.libX11`).
 - X11 functions take the `X11Conn` interface instead of an `xcb_connection_t`;
   `xkb/x11` implements it.
 

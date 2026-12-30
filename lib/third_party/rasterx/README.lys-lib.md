@@ -1,46 +1,15 @@
-# github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef, patched for lys-lib
+# github.com/srwiley/rasterx
 
-A copy of github.com/srwiley/rasterx at 2ab79fcdd4ef (BSD 3-Clause, LICENSE), its
-non-test sources only, carried as a package of the lys-lib module and imported as
-`github.com/stubbedev/lys/lib/third_party/rasterx`. `render` and `third_party/oksvg`
-stroke, dash and transform SVG paths through it.
+- **Upstream:** github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef, non-test
+  sources
+- **Licence:** BSD 3-Clause (`LICENSE`)
+- **Used by:** `render` and `third_party/oksvg`, for strokes, dashes and transforms
 
-## Why it lives inside the module
+## Differences from upstream
 
-As with `third_party/oksvg`: Go ignores a dependency's `replace` directives, so a
-patched copy wired in through go.mod would reach lys-lib's own builds and none of
-its consumers'.
-
-## Patches
-
-### Products round the same on every architecture
-
-`matrix.go`, `geomx.go`, `shapes.go`, `gradient.go`, `fill.go`, `stroke.go`: the Go
-spec lets the compiler fuse `x*y + z` into one FMA instruction, which skips the
-rounding of the product. It does so on arm64 and not on amd64, so a symbolic icon's
-edge pixels differed between the two: 918 of 63296 in lys-ui's builtin icon grid and
-12 of 480000 in lys-splash's frames. Each product that reaches an addition or a
-subtraction is now converted, `float64(x*y) + z`, which the spec defines to round
-first. That includes `x/2`, which the compiler turns into a product, and `x*y*2`,
-which it turns into `x*y + x*y`. amd64's results are unchanged. Pinned by the
-family's goldens, which hold exactly on amd64 and arm64, and by `just no-fused`.
-
-### Gradients paint without boxing a color per pixel
-
-`fill.go`, `gradient.go`, `scan.go`: `ColorFunc` returns `color.NRGBA`
-instead of `color.Color`, and the stop blend builds it directly, so a
-gradient pixel no longer allocates. `ColorFuncImage` and `ClipImage`
-answer `RGBA64At` from the gradient; upstream's inherited the embedded
-`image.Uniform`'s, so `image/draw`, which prefers `RGBA64At`, painted
-the uniform's color instead of the gradient. A uniform color behind a
-clip is answered from the uniform rather than through a closure.
-Pinned by `lys_gradient_test.go` (`RGBA64At` agrees with `At` on and
-off the clip) and by render's SVG goldens.
-
-### Import path
-
-`scan.go` imports `third_party/vector` in place of `golang.org/x/image/vector`.
-
-## Upstream status
-
-Not offered upstream yet; the repository has had no commits since 2022.
+- Float products are rounded before they are added, for the same pixels on every
+  architecture.
+- `ColorFunc` returns `color.NRGBA`, so a gradient pixel allocates nothing.
+- `ColorFuncImage` and `ClipImage` answer `RGBA64At` from the gradient, not from the
+  uniform colour behind it.
+- `third_party/vector` replaces golang.org/x/image/vector.

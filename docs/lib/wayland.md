@@ -1,7 +1,7 @@
 # Wayland
 
-Toolkit windows and surfaces are in [lys-ui](/ui/).
-These packages need no toolkit. The keyboard model is on its [own page](/lib/xkb).
+These packages need no toolkit; windows and widgets are in [lys-ui](/ui/), and the
+keyboard model is on [its own page](/lib/xkb).
 
 ## capture
 
@@ -30,7 +30,7 @@ func main() {
 	if len(outputs) == 0 {
 		log.Fatal("the compositor lists no outputs")
 	}
-	frame, err := client.CaptureOutput(outputs[0], capture.Options{Cursor: true})
+	frame, err := client.CaptureOutput(outputs[0], capture.Options{Cursor: capture.CursorPainted})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -64,29 +64,38 @@ func main() {
 | Window, to memory | `Toplevels`, `CaptureToplevel` | ext-foreign-toplevel-list, ext-image-copy-capture |
 | Window on Hyprland | `CaptureHyprlandWindow` | hyprland-toplevel-export |
 | Compositor's cast target | `CaptureDynamic`, `Dynamic` | lys-dynamic-capture |
-| Output, continuous and damage-driven | `OpenOutputStream` | ext-image-copy-capture |
-| Output or region, to a dmabuf | `ImportDmabuf`, `DmabufFormat`, `CaptureOutputDmabuf`, `CopyOutputDmabuf`, `CopyOutputRegionDmabuf` | wlr-screencopy, linux-dmabuf |
+| Output, region, window or cast target, continuous and damage-driven | `OpenOutputStream`, `OpenRegionStream`, `OpenToplevelStream`, `OpenDynamicStream` | ext-image-copy-capture |
+| Output or region, to a dmabuf | `ImportDmabuf`, `DmabufFormat`, `OpenOutputDmabufCapture`, `OpenRegionDmabufCapture` | wlr-screencopy, linux-dmabuf |
 | Output, window or cast target, to a dmabuf, as a session | `OpenDmabufSession` | ext-image-copy-capture, linux-dmabuf |
 | Pointer position and image | `OpenOutputCursor`, `OpenToplevelCursor`, `OpenDynamicCursor` | ext-image-copy-capture |
 
-- The dmabuf paths avoid shared-memory copies;
-  [`dmabufprobe`](/lib/rendering#dmabufs) picks the modifier.
+- [`dmabufprobe`](/lib/rendering#dmabufs) picks the modifier for a dmabuf capture.
 - A window takes one session per `Client`. While a `DmabufSession` is open on it,
   `CaptureToplevel` and another `OpenDmabufSession` fail with `ErrToplevelBusy`.
   `Dynamic` sessions may overlap; a size change reports `ErrReconfigured`.
 - `Frame.Image` converts the 8-bit and 10-bit packed formats to `image.RGBA`.
 
+A stream keeps the newest frame of its source:
+
+```go
+stream, err := capture.OpenOutputStream(output.Name, capture.CursorPainted)
+if err != nil {
+	return err
+}
+defer stream.Close()
+var latest capture.StreamFrame
+if stream.Latest(&latest) {
+	frame, err := latest.Frame()
+	return show(frame, err)
+}
+```
+
 `Options`:
 
 | Field | Effect |
 | --- | --- |
-| `Cursor` | Composite the pointer into the frame |
-| `Intent` | `Screencast` (default) or `Screenshot`; `Screenshot` is declared through lys-capture-hint so the compositor may show surfaces it hides from screen sharing |
-| `Dst` | Reuse this buffer for the frame's pixels when large enough |
-| `AwaitDamage` | Wait for the source to change and report the damage in `Frame.Damage` |
-
-Streams and dmabuf sessions track per-buffer damage and ask the compositor to
-copy only what changed since that buffer was last filled.
+| `Cursor` | `CursorHidden` (default) or `CursorPainted` into the frame |
+| `Intent` | `Screencast` (default) or `Screenshot`; `Screenshot` is lets the compositor show surfaces it hides from screen sharing |
 
 ## vinput, keymapfd
 
@@ -136,15 +145,12 @@ for `WAYLAND_DISPLAY`. A `Device` is safe to use from any goroutine.
 | `FallbackKeymap` | xkb_v1 keymap used when the seat announces none, such as on a headless compositor |
 | `Keymap` | xkb_v1 keymap the keyboard carries instead of the seat's; overrides `FallbackKeymap` |
 
-`keymapfd.Read` reads the keymap a `wl_keyboard.keymap` event carries. It maps
-the fd and never calls `read()`, which would move a shared memfd's offset for
-every client holding it.
+`keymapfd.Read` reads the keymap a `wl_keyboard.keymap` event carries.
 
 ## wlr
 
 `wlr` holds generated bindings for protocols beyond the core and xdg-shell, in
-one package. The XML lives beside the code; `just generate` regenerates it with
-`third_party/wayland/cmd/wayland-scanner`.
+one package. `just generate` rebuilds them from the XML in `lib/protocols`.
 
 | Area | Protocols |
 | --- | --- |
@@ -166,6 +172,15 @@ bindings under `unstable`.
 `xcursor` reads Xcursor files and resolves themes through `XCURSOR_PATH`
 (`SearchPath`), `Inherits` and nominal sizes. Malformed files are an error.
 
+```go
+theme, err := xcursor.Open("Adwaita", xcursor.SearchPath(xdg.OS))
+if err != nil {
+	return err
+}
+
+image, err := theme.Load(24, xcursor.Names("pointer")...)
+```
+
 | API | Returns |
 | --- | --- |
 | `Open` | A `Theme` |
@@ -176,5 +191,4 @@ bindings under `unstable`.
 | `Shapes` | cursor-shape-v1 shapes in protocol order, with their Xcursor names |
 | `Names` | Xcursor names to try for a CSS cursor name, best first |
 
-`Image.Pixels` holds the pixels as the file stores them, which is `wl_shm`
-`argb8888`.
+`Image.Pixels` is `wl_shm` `argb8888`.
