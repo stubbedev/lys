@@ -257,6 +257,16 @@ func (c *Client) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.
 	return ask(ctx, c, compact, req)
 }
 
+// SetGoal implements agentsapi.Service.
+func (c *Client) SetGoal(ctx context.Context, req agentsapi.SetGoal) (agentsapi.Accepted, error) {
+	return ask(ctx, c, setGoal, req)
+}
+
+// ClearGoal implements agentsapi.Service.
+func (c *Client) ClearGoal(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	return ask(ctx, c, clearGoal, id)
+}
+
 // Commands implements agentsapi.Service.
 func (c *Client) Commands(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Command, error) {
 	return ask(ctx, c, commands, id)

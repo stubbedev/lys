@@ -541,6 +541,15 @@ type Turns interface {
 	StopJob(ctx context.Context, req StopJob) (None, error)
 }
 
+// Goals has sessions work until something is reached.
+type Goals interface {
+	// SetGoal gives the session a goal in place of the one it has, and prompts
+	// it with that.
+	SetGoal(ctx context.Context, req SetGoal) (Accepted, error)
+	// ClearGoal drops the goal. A turn that runs is not judged by it any more.
+	ClearGoal(ctx context.Context, id SessionID) (None, error)
+}
+
 // Commands runs what the user and, in a trusted workspace, its project wrote
 // for the agents.
 type Commands interface {
@@ -600,6 +609,7 @@ type Service interface {
 	Sessions
 	Copies
 	Turns
+	Goals
 	Commands
 	Rewinds
 	Asks

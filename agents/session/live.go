@@ -506,7 +506,7 @@ func (l *live) ended(t *turn) {
 	}
 	l.turn = nil
 	if !closing {
-		l.failed(t.outcome.Error)
+		l.conclude(t.outcome)
 	}
 	l.emit(agentsapi.TurnEnded{Outcome: t.outcome})
 	l.trim(2 * store.PageMessages)
@@ -520,14 +520,22 @@ func (l *live) ended(t *turn) {
 	}
 }
 
-// failed keeps with the session why its latest turn failed, nil when it did
-// not. The caller holds l.mu.
-func (l *live) failed(why *agentsapi.Error) {
+// conclude keeps with the session why its latest turn failed, nil when it did
+// not, and has its goal stop with a turn that was cancelled or failed. The
+// caller holds l.mu.
+func (l *live) conclude(o agentsapi.Outcome) {
 	next := l.view.Session
-	if why == next.Failed || l.retired {
+	stops := next.Goal != nil && next.Goal.State == agentsapi.GoalOpen && (o.Cancelled || o.Error != nil)
+	if l.retired || o.Error == next.Failed && !stops {
 		return
 	}
-	next.Failed = why
+	next.Failed = o.Error
+	switch {
+	case stops && o.Cancelled:
+		next.Goal = next.Goal.Stands(agentsapi.GoalCancelled, next.Goal.Reason)
+	case stops:
+		next.Goal = next.Goal.Stands(agentsapi.GoalFailed, o.Error.Message)
+	}
 	if err := l.setSession(l.s.ctx, next); err != nil {
 		l.s.deps.Logf("agents: session %s: %v", l.id, err)
 	}

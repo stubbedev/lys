@@ -1,7 +1,9 @@
 package session
 
 import (
+	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -51,20 +53,29 @@ func (t *turn) entitle(text string) {
 				}
 				return nil
 			}
-			spent := info.Price.Of(reply.Usage)
-			t.mu.Lock()
-			defer t.mu.Unlock()
-			next := t.view.Session
-			next.Spending, next.Updated = next.Plus(spent), t.s.now()
-			if title := titleOf(agentsapi.Message{Parts: reply.Parts}.Text()); !next.Named {
-				next.Title = title
-			}
-			if err := t.s.deps.Store.AddSpent(t.s.ctx, next, store.Spent{At: began, Session: t.id, Model: session.Small, Spending: spent, Took: t.since(began)}); err != nil {
+			if err := t.count(t.s.ctx, session.Small, info.Price.Of(reply.Usage), began, func(next *agentsapi.Session) {
+				if !next.Named {
+					next.Title = titleOf(agentsapi.Message{Parts: reply.Parts}.Text())
+				}
+			}); err != nil {
 				t.s.deps.Logf("agents: name the session %s: %v", t.id, err)
-				return nil
 			}
-			t.emit(agentsapi.SessionChanged{Session: next})
 			return nil
 		})
 	})
+}
+
+// count counts a request that no message of the session comes of, and does with
+// the session what came of it.
+func (l *live) count(ctx context.Context, ref agentsapi.ModelRef, spent agentsapi.Spending, began time.Time, do func(*agentsapi.Session)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := l.view.Session
+	next.Spending, next.Updated = next.Plus(spent), l.s.now()
+	do(&next)
+	if err := l.s.deps.Store.AddSpent(ctx, next, store.Spent{At: began, Session: l.id, Model: ref, Spending: spent, Took: l.since(began)}); err != nil {
+		return err
+	}
+	l.emit(agentsapi.SessionChanged{Session: next})
+	return nil
 }

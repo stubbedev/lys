@@ -279,11 +279,13 @@ type Session struct {
 	// Named reports a title the user chose, which nothing else replaces.
 	Named bool     `json:"named,omitempty"`
 	Model ModelRef `json:"model"`
-	// Small is the model that writes titles and summaries.
+	// Small is the model that writes titles and summaries, and judges goals.
 	Small     ModelRef  `json:"small"`
 	Effort    Effort    `json:"effort,omitempty"`
 	Approvals Approvals `json:"approvals"`
 	Todos     []Todo    `json:"todos,omitempty"`
+	// Goal is what the user wants it to reach, nil for none.
+	Goal *Goal `json:"goal,omitempty"`
 	// Spending is of every request made for the session, and for those it
 	// started.
 	Spending
@@ -517,6 +519,8 @@ const (
 	PhaseFolding   Phase = "folding"
 	PhaseRetrying  Phase = "retrying"
 	PhaseRewinding Phase = "rewinding"
+	// PhaseJudging is that a model says whether the goal is met.
+	PhaseJudging Phase = "judging"
 )
 
 // Retry is a request to the model that is made again.

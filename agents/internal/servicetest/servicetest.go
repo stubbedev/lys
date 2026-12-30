@@ -383,6 +383,30 @@ func (s *Service) Compact(context.Context, agentsapi.Compact) (agentsapi.None, e
 	return agentsapi.None{}, s.Refused
 }
 
+// SetGoal implements agentsapi.Service. The goal is not said as a prompt.
+func (s *Service) SetGoal(_ context.Context, req agentsapi.SetGoal) (agentsapi.Accepted, error) {
+	goal, err := agentsapi.NewGoal(req.Text)
+	if err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	return agentsapi.Accepted{}, s.aim(req.Session, goal)
+}
+
+// ClearGoal implements agentsapi.Service.
+func (s *Service) ClearGoal(_ context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	return agentsapi.None{}, s.aim(id, nil)
+}
+
+func (s *Service) aim(id agentsapi.SessionID, goal *agentsapi.Goal) error {
+	s.Mu.Lock()
+	refused := s.Refused
+	s.Mu.Unlock()
+	if refused == nil {
+		s.Change(id, func(one *agentsapi.Session) { one.Goal = goal })
+	}
+	return refused
+}
+
 func (s *Service) LookBack(context.Context, agentsapi.LookBack) (agentsapi.Past, error) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()

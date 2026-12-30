@@ -202,7 +202,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 		m.Keeps = kept[0].ID
 	}
 	began := t.s.now()
-	reply, ref, info, err := t.summarise(ctx, transcript(old), append(asks, said.Context...))
+	reply, ref, info, err := t.consult(ctx, slices.Concat([]string{prompt.Summary}, asks, said.Context), transcript(old))
 	if err != nil {
 		return fmt.Errorf("sum up the session: %w", err)
 	}
@@ -245,11 +245,10 @@ func (t *turn) folded(ctx context.Context, cut int, m store.Message, next []stor
 	return nil
 }
 
-// summarise asks the small model for a summary when text fits it, and the
+// consult asks the small model one thing about text when that fits it, and the
 // session's own when it does not or when the small one fails.
-func (t *turn) summarise(ctx context.Context, text string, asks []string) (model.Reply, agentsapi.ModelRef, model.Info, error) {
+func (t *turn) consult(ctx context.Context, system []string, text string) (model.Reply, agentsapi.ModelRef, model.Info, error) {
 	session := t.session()
-	system := append([]string{prompt.Summary}, asks...)
 	refs := []agentsapi.ModelRef{session.Small}
 	if session.Small != session.Model {
 		refs = append(refs, session.Model)

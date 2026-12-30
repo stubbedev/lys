@@ -118,6 +118,9 @@ func (t *turn) hear(ctx context.Context, w agentsapi.Waiting) error {
 	if w.From != nil {
 		return errors.Join(t.takeNotes(), t.say(w))
 	}
+	if err := t.takeUpGoal(ctx); err != nil {
+		return err
+	}
 	said, err := t.beside(ctx, hook.Input{Event: hook.UserPromptSubmit, Prompt: w.Text})
 	if err != nil {
 		return err
@@ -129,12 +132,15 @@ func (t *turn) hear(ctx context.Context, w agentsapi.Waiting) error {
 }
 
 // hasMore reports that the turn goes on though the model was done: its agents
-// had more to tell it, or a hook does not let it end.
+// had more to tell it, a hook does not let it end, or its goal is not met.
 func (t *turn) hasMore(ctx context.Context) (bool, error) {
 	if told, err := t.awaitAgents(ctx); err != nil || told {
 		return told, err
 	}
-	return t.heldBack(ctx, t.outcome.Text)
+	if held, err := t.heldBack(ctx, t.outcome.Text); err != nil || held {
+		return held, err
+	}
+	return t.shortOfGoal(ctx)
 }
 
 // heldBack reports that a hook has the model go on though it was done.

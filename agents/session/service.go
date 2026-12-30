@@ -593,6 +593,34 @@ func (s *Service) Compact(ctx context.Context, req agentsapi.Compact) (agentsapi
 	return agentsapi.None{}, l.begin(agentsapi.RunID(s.deps.NewID()), func(ctx context.Context, t *turn) error { return t.compact(ctx, req.Instructions) })
 }
 
+// SetGoal implements agentsapi.Goals.
+func (s *Service) SetGoal(ctx context.Context, req agentsapi.SetGoal) (agentsapi.Accepted, error) {
+	goal, err := agentsapi.NewGoal(req.Text)
+	if err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	if err := s.aim(ctx, req.Session, goal); err != nil {
+		return agentsapi.Accepted{}, err
+	}
+	return s.Prompt(ctx, agentsapi.Prompt{Session: req.Session, Text: goal.Text})
+}
+
+// ClearGoal implements agentsapi.Goals.
+func (s *Service) ClearGoal(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error) {
+	return agentsapi.None{}, s.aim(ctx, id, nil)
+}
+
+func (s *Service) aim(ctx context.Context, id agentsapi.SessionID, goal *agentsapi.Goal) error {
+	l, err := s.load(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := l.ledByUser(); err != nil {
+		return err
+	}
+	return l.change(ctx, func(next *agentsapi.Session) { next.Goal = goal })
+}
+
 // StopJob implements agentsapi.Turns.
 func (s *Service) StopJob(ctx context.Context, req agentsapi.StopJob) (agentsapi.None, error) {
 	l, err := s.load(ctx, req.Session)
