@@ -354,6 +354,50 @@ func TestAnotherReader(t *testing.T) {
 	}
 }
 
+func TestAnInvitationIsToldOfOnceUntilItChanges(t *testing.T) {
+	now := day(1, 0)
+	s := opened(t, &now)
+	r := readerIn(t, "UTC")
+	r.Me = func(p ical.Person) bool { return p.Address == "you@example.com" }
+	asks := func(answer string, sequence int) {
+		t.Helper()
+		write(t, s, "work", record("a", content(entry("ask", fmt.Sprintf(
+			"VEVENT DTSTART:20260609T100000Z SEQUENCE:%d ORGANIZER:mailto:a@example.com ATTENDEE;PARTSTAT=%s:mailto:you@example.com", sequence, answer)))))
+	}
+	tell := func(when, want string) {
+		t.Helper()
+		entries, err := s.Untold(t.Context(), 10)
+		if got := uids(t, entries, err); got != want {
+			t.Errorf("%s: untold %q, want %q", when, got, want)
+		}
+		ids := make([]int64, len(entries))
+		for i, e := range entries {
+			ids[i] = e.ID
+		}
+		if err := s.Told(t.Context(), ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads := func(as digest.Reader) {
+		t.Helper()
+		if err := s.SetReader(t.Context(), as); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks("NEEDS-ACTION", 0)
+	tell("of somebody else", "")
+	reads(r)
+	tell("at first", "ask")
+	tell("again", "")
+	reads(readerIn(t, "UTC"))
+	reads(r)
+	tell("once its account is there again", "")
+	asks("ACCEPTED", 0)
+	tell("answered", "")
+	asks("NEEDS-ACTION", 1)
+	tell("moved", "ask")
+}
+
 func TestCalendarsComeAndGo(t *testing.T) {
 	now := day(1, 0)
 	s := opened(t, &now)
@@ -511,6 +555,8 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		{"parts", partsSQL, []any{`["u1"]`, 5}, []string{"s USING INDEX series_parts"}},
 		{"counts of parts", partCountsSQL, []any{`["u1"]`}, []string{"s USING INDEX series_parts"}},
 		{"asked", askedSQL, []any{5}, []string{"s USING INDEX series_asked"}},
+		{"untold", untoldSQL, []any{5}, []string{"s USING INDEX series_untold"}},
+		{"told", toldSQL, []any{"[1]"}, []string{"series USING INTEGER PRIMARY KEY"}},
 		{"search", searchSQL, []any{`"event1"*`, false, 5}, []string{"words VIRTUAL TABLE", "s USING INTEGER PRIMARY KEY"}},
 		{"to do", toDoSQL, []any{"work", 5}, []string{"s USING INDEX series_to_do"}},
 		{"done", doneSQL, []any{1 << 40, 0, 5}, []string{"s USING INDEX series_done"}},

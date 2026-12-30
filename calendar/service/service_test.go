@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync/itemsynctest"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
 	"github.com/stubbedev/lys/lib/itemsync/remote"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // rules take one side whole, or none.
@@ -69,6 +70,7 @@ type world struct {
 	entries   int
 	reminders []string
 	settled   []int64
+	invites   []string
 	sent      []service.Letter
 	mailFails error
 	birthdays []contactsapi.Day
@@ -174,6 +176,31 @@ func (w *world) Settled(ids []int64) {
 	w.settled = append(w.settled, ids...)
 }
 
+func (w *world) Invited(all []service.Invite) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	names := make([]string, len(all))
+	for i, one := range all {
+		names[i] = one.Summary + " of " + one.From.Name
+	}
+	w.invites = append(w.invites, strings.Join(names, ", "))
+}
+
+func (w *world) Answered(entries []int64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.invites = append(w.invites, fmt.Sprintf("%d answered", len(entries)))
+}
+
+func (w *world) invited() string {
+	synctest.Wait()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := strings.Join(w.invites, "; ")
+	w.invites = nil
+	return out
+}
+
 func (w *world) Send(_ context.Context, l service.Letter) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -239,7 +266,7 @@ func (w *world) open(path string) {
 	w.store = db
 	w.stands = map[service.Use]string{}
 	w.cfg = service.Config{
-		Store: db, Rules: rules{}, Signals: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
+		Store: db, Rules: rules{}, Signals: w, Invites: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
 		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke, w.closed = invoke, false; return w, nil },
 		Zone:        func() (*time.Location, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.zone, nil },
 		After:       time.After,
@@ -652,6 +679,41 @@ func TestAnInvitationIsAnsweredFromItsMessage(t *testing.T) {
 		check[calendarapi.Token](t)(w.DeleteEvent(ctx, answered.Key, ical.All, true))
 		w.pass(time.Minute)
 		w.want("deleted", w.told(), "REPLYDECLINED moved ann@example.com")
+	})
+}
+
+func TestTheUserIsToldOfAnInvitationOnceAndOnceItIsAnswered(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		s := newServer("", calendarapi.Holds{Events: true}, "Team")
+		if err := w.SetAccounts(ctx, w.account(s)); err != nil {
+			t.Fatal(err)
+		}
+		w.pass(time.Second)
+		puts := func(summary string, sequence, day int) {
+			t.Helper()
+			own, _ := w.invitation(summary, sequence, day, 10, "me", "bea")
+			s.remotes["Team"].Put("theirs", itemsync.Content{Type: mediatype.Calendar, Data: string(own.Encode())})
+			w.SyncAccount("work")
+			w.pass(time.Second)
+		}
+		puts("plan", 0, 5)
+		w.want("a new one", w.invited(), "plan of Ann")
+		w.SyncAccount("work")
+		w.pass(time.Second)
+		w.add(w.event("mine", 5, 10))
+		w.want("something else", w.invited(), "")
+
+		asked := check[[]calendarapi.Occurrence](t)(w.Unanswered(ctx))
+		check[calendarapi.Changed](t)(w.Answer(ctx, asked[0].Key, ical.All, ical.Accepted, ""))
+		w.pass(time.Minute)
+		w.want("the answer", w.invited(), "1 answered")
+
+		puts("moved", 1, 6)
+		w.want("another day", w.invited(), "moved of Ann")
+		w.pass(30 * 24 * time.Hour)
+		puts("over", 2, 7)
+		w.want("one that is over", w.invited(), "1 answered")
 	})
 }
 

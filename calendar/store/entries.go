@@ -55,6 +55,8 @@ const (
 	partCountsSQL = `SELECT c.key, s.parent, COUNT(*), SUM(s.done > 0) FROM series s JOIN calendars c ON c.id = s.calendar
 		WHERE s.parent != '' AND s.parent IN (SELECT value FROM json_each(?)) AND s.todo = 1` + there + ` GROUP BY s.parent, c.key`
 	askedSQL  = entryFrom + ` WHERE s.asked = 1` + there + ` ORDER BY s.id LIMIT ?`
+	untoldSQL = entryFrom + ` WHERE s.asks > s.told` + shown + ` ORDER BY s.id LIMIT ?`
+	toldSQL   = `UPDATE series SET told = asks WHERE id IN (SELECT value FROM json_each(?))`
 	searchSQL = entryColumns + ` FROM words JOIN series s ON s.id = words.rowid` + entryJoins + `
 		WHERE words MATCH ? AND s.todo = ?` + shown + ` ORDER BY words.rowid DESC LIMIT ?`
 
@@ -189,6 +191,24 @@ func (s *Store) PartCounts(ctx context.Context, uids []string) (map[Whole]PartCo
 // Asked are the invitations nobody answered.
 func (s *Store) Asked(ctx context.Context, limit int) ([]Entry, error) {
 	return s.entries(ctx, "read the invitations", askedSQL, limit)
+}
+
+// Untold are the invitations that nobody answered and that Told did not name as
+// they are now, of calendars that are shown.
+func (s *Store) Untold(ctx context.Context, limit int) ([]Entry, error) {
+	return s.entries(ctx, "read the new invitations", untoldSQL, limit)
+}
+
+// Told notes that the user was told of invitations.
+func (s *Store) Told(ctx context.Context, ids []int64) error {
+	names, err := sqlitedb.List(ids)
+	if err == nil {
+		_, err = s.db.Write.ExecContext(ctx, toldSQL, names)
+	}
+	if err != nil {
+		return fmt.Errorf("note the invitations that were told of: %w", err)
+	}
+	return nil
 }
 
 // Search are the entries of a kind with words that begin as those given do,

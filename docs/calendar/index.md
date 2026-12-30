@@ -90,12 +90,13 @@ launcher adds a todo with an alarm.
 | Button | Does |
 | --- | --- |
 | **Join** | Opens the call of an event |
-| **Snooze** | Asks again after ten minutes |
+| **Snooze** | Asks again when the event starts, after five minutes to an hour, or tomorrow morning for a todo |
 | **Done** | Checks a todo off |
 | **Dismiss** | Puts the reminder of an event away |
 
 A reminder that came due while the machine slept or was off is shown when it is
-back, together with the others in one notification.
+back, together with the others in one notification. Click a reminder to open what it is
+about.
 
 Reminders sound as other notifications do, which by default is not at all. Choose a
 sound of their own on the [Calendar page of Settings](/settings/guide/pages): it
@@ -115,6 +116,10 @@ lysctl calendar settle "Weekly review" retry
 ```
 
 ## Invitations
+
+A new invitation comes as a notification with **Accept**, **Maybe** and
+**Decline**, and once more when its organizer moves the event. It goes away when you
+answer somewhere else. More than three at once come as one, which opens Calendar.
 
 ```sh
 lysctl calendar answer planning accept

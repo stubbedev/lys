@@ -1,6 +1,6 @@
 // Package announce reminds the user in notifications, whose buttons join the
-// call of an event, put a reminder off or are done with it, and tells which
-// details of todos stay on this computer.
+// call of an event, put a reminder off or are done with it, asks about
+// invitations, and tells which details of todos stay on this computer.
 package announce
 
 import (
@@ -14,8 +14,11 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/locale"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/ical"
 )
 
 const (
@@ -25,170 +28,152 @@ const (
 	snoozeKey  = "snooze"
 	dismissKey = "dismiss"
 	doneKey    = "done"
+	listKey    = "show-day"
 
-	// snoozeFor is how long a reminder is put off.
-	snoozeFor = 10 * time.Minute
-	// maxLines is how many reminders one notification names.
+	openMessage = "calendar-open"
+
+	// maxLines is how many things one notification names.
 	maxLines = 8
 )
+
+// buttons are what the button of each key says and shows.
+var buttons = map[string]struct{ message, icon string }{
+	joinKey:                {"calendar-join", symbolic.Video},
+	snoozeKey:              {"calendar-snooze", symbolic.Timer},
+	dismissKey:             {"calendar-dismiss", symbolic.Close},
+	doneKey:                {"calendar-done", symbolic.Check},
+	listKey:                {openMessage, symbolic.Calendar},
+	string(ical.Accepted):  {"calendar-accept", symbolic.Check},
+	string(ical.Tentative): {"calendar-maybe", symbolic.CircleDot},
+	string(ical.Declined):  {"calendar-decline", symbolic.Close},
+}
 
 // Asker puts a question to the user, and withdraws it when ctx ends.
 type Asker interface {
 	AskWhile(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
-// Reminders is what the buttons do; a calendarapi.Client does it.
-type Reminders interface {
+// Calendars is what the buttons do; a calendarapi.Client does it.
+type Calendars interface {
 	Snooze(ctx context.Context, ids []int64, until time.Time) error
 	Dismiss(ctx context.Context, ids []int64) error
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
+	Answer(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, a ical.Answer, comment string) (calendarapi.Changed, error)
 }
 
-// Announcer is service.Signals that also remind the user. A notification goes
-// once its reminders are put off or away elsewhere, and all with Life.
+// Window shows what a notification is of; a calendarapi.App does.
+type Window interface {
+	OpenDay(ctx context.Context, day calendarapi.Moment, token string) error
+	OpenEvent(ctx context.Context, k calendarapi.Key, token string) error
+	OpenTodo(ctx context.Context, k calendarapi.Key, token string) error
+}
+
+// Announcer is service.Signals that also remind the user, and the
+// service.Invites. A notification goes once all it tells of is settled
+// elsewhere, and all with Life.
 type Announcer struct {
 	service.Signals
 	Life   context.Context
 	Ask    Asker
 	Tell   Teller
-	Does   Reminders
+	Does   Calendars
+	Window Window
 	Open   func(uri, token string) error
 	T      func() *i18n.Loader
 	Now    func() time.Time
 	Zone   func() (*time.Location, error)
 	Failed func(error)
 
+	reminders, invitations board
+}
+
+// board are the notifications of a kind that are up.
+type board struct {
 	mu    sync.Mutex
 	shown []shown
 }
 
-// shown is a notification that is up, and the reminders it still tells of.
+// shown is a notification that is up, and what it still tells of.
 type shown struct {
 	ids  []int64
 	stop context.CancelFunc
 }
 
-// Reminders implements service.Signals.
-func (a *Announcer) Reminders(e calendarapi.RemindersEvent) {
-	a.Signals.Reminders(e)
-	if e.Late && len(e.Reminders) > 1 {
-		a.show(e.Reminders)
-		return
-	}
-	for _, r := range e.Reminders {
-		a.show([]calendarapi.Reminder{r})
-	}
+func (b *board) add(s shown) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.shown = append(b.shown, s)
 }
 
-// Settled implements service.Signals.
-func (a *Announcer) Settled(ids []int64) {
-	a.Signals.Settled(ids)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for i := range a.shown {
-		s := &a.shown[i]
+// settle has the notifications go that tell of nothing but ids.
+func (b *board) settle(ids []int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range b.shown {
+		s := &b.shown[i]
 		s.ids = slices.DeleteFunc(s.ids, func(id int64) bool { return slices.Contains(ids, id) })
 		if len(s.ids) == 0 {
 			s.stop()
 		}
 	}
-	a.shown = slices.DeleteFunc(a.shown, func(s shown) bool { return len(s.ids) == 0 })
+	b.shown = slices.DeleteFunc(b.shown, func(s shown) bool { return len(s.ids) == 0 })
 }
 
-// show asks about reminders in one notification, off the caller's goroutine.
-func (a *Announcer) show(reminders []calendarapi.Reminder) {
-	ids := make([]int64, len(reminders))
-	for i, r := range reminders {
-		ids[i] = r.ID
-	}
+// show has ask put up a notification of ids, off the caller's goroutine, until
+// they are settled.
+func (a *Announcer) show(on *board, ids []int64, ask func(context.Context) error) {
 	ctx, stop := context.WithCancel(a.Life)
-	a.mu.Lock()
-	a.shown = append(a.shown, shown{ids: slices.Clone(ids), stop: stop})
-	a.mu.Unlock()
+	on.add(shown{ids: slices.Clone(ids), stop: stop})
 	go func() {
 		defer stop()
-		if err := a.ask(ctx, reminders, ids); err != nil && a.Life.Err() == nil {
+		if err := ask(ctx); err != nil && a.Life.Err() == nil {
 			a.Failed(err)
 		}
 	}()
 }
 
-func (a *Announcer) ask(ctx context.Context, reminders []calendarapi.Reminder, ids []int64) error {
-	q, err := a.question(reminders)
-	if err != nil {
-		return err
+// question is a notification with the buttons of keys. A click on it opens what
+// it is of.
+func (a *Announcer) question(summary, body string, keys ...string) desktopnotify.Question {
+	q := desktopnotify.Question{
+		AppName: calendarapi.Program, Icon: icon, Summary: summary, Body: body,
+		Actions: []desktopnotify.Action{{Key: notifymodel.DefaultActionID, Label: a.T().Get(openMessage)}},
+		Looks:   map[string]fdnotify.ActionLook{},
 	}
-	answer, err := a.Ask.AskWhile(ctx, q)
-	if err != nil || !answer.Pressed {
-		return err
+	for _, key := range keys {
+		q.Actions = append(q.Actions, desktopnotify.Action{Key: key, Label: a.T().Get(buttons[key].message)})
+		q.Looks[key] = fdnotify.ActionLook{Icon: buttons[key].icon}
 	}
-	switch answer.Key {
-	case joinKey:
-		if err := a.Open(reminders[0].Call.URL, answer.Token); err != nil {
-			return err
-		}
-		return a.Does.Dismiss(a.Life, ids)
-	case snoozeKey:
-		return a.Does.Snooze(a.Life, ids, a.Now().Add(snoozeFor))
-	case doneKey:
-		if _, err := a.Does.SetDone(a.Life, []calendarapi.Key{reminders[0].Key}, true); err != nil {
-			return err
-		}
-		return a.Does.Dismiss(a.Life, ids)
-	default:
-		return a.Does.Dismiss(a.Life, ids)
-	}
+	return q
 }
 
-// question is the notification of reminders.
-func (a *Announcer) question(reminders []calendarapi.Reminder) (desktopnotify.Question, error) {
+// lines are those of a notification of several things, and how many more there
+// are.
+func (a *Announcer) lines(all []string) string {
+	if more := len(all) - maxLines; more > 0 {
+		all = append(slices.Clone(all[:maxLines]), a.T().Get("calendar-more", i18n.Int("count", int64(more))))
+	}
+	return strings.Join(all, "\n")
+}
+
+func (a *Announcer) named(summary string) string {
+	if summary == "" {
+		return a.T().Get("calendar-untitled")
+	}
+	return summary
+}
+
+// when is a time in words, "" for none.
+func (a *Announcer) when(start, end calendarapi.Moment) (string, error) {
 	zone, err := a.Zone()
 	if err != nil {
-		return desktopnotify.Question{}, err
+		return "", err
 	}
-	t, now := a.T(), a.Now().In(zone)
-	name := func(r calendarapi.Reminder) string {
-		if r.Summary == "" {
-			return t.Get("calendar-untitled")
-		}
-		return r.Summary
+	if start.IsZero() {
+		start, end = end, calendarapi.Moment{}
 	}
-	when := func(r calendarapi.Reminder) string {
-		start, end := r.Start, r.End
-		if start.IsZero() {
-			start, end = end, calendarapi.Moment{}
-		}
-		if start.IsZero() {
-			return ""
-		}
-		return locale.Soon(t, now, start.In(zone), end.In(zone), start.Kind == calendarapi.Day)
+	if start.IsZero() {
+		return "", nil
 	}
-	button := func(key string) desktopnotify.Action {
-		return desktopnotify.Action{Key: key, Label: t.Get("calendar-" + key)}
-	}
-	q := desktopnotify.Question{AppName: calendarapi.Program, Icon: icon, Category: fdnotify.ReminderCategory, Timeout: -1}
-	if len(reminders) > 1 {
-		q.Summary = t.Get("calendar-late", i18n.Int("count", int64(len(reminders))))
-		var lines []string
-		for _, r := range reminders[:min(len(reminders), maxLines)] {
-			lines = append(lines, i18n.Detail(name(r), when(r)))
-		}
-		if more := len(reminders) - maxLines; more > 0 {
-			lines = append(lines, t.Get("calendar-more", i18n.Int("count", int64(more))))
-		}
-		q.Body = strings.Join(lines, "\n")
-		q.Actions = []desktopnotify.Action{button(snoozeKey), button(dismissKey)}
-		return q, nil
-	}
-	r := reminders[0]
-	q.Summary, q.Body = name(r), i18n.Detail(when(r), r.Location)
-	if r.Call.URL != "" {
-		q.Actions = append(q.Actions, button(joinKey))
-	}
-	last := button(dismissKey)
-	if r.Todo {
-		last = button(doneKey)
-	}
-	q.Actions = append(q.Actions, button(snoozeKey), last)
-	return q, nil
+	return locale.Soon(a.T(), a.Now().In(zone), start.In(zone), end.In(zone), start.Kind == calendarapi.Day), nil
 }

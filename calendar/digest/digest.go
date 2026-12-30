@@ -95,14 +95,16 @@ func (s *Series) Personal() bool {
 	return false
 }
 
-// Asked reports an invitation that r did not answer.
-func (s *Series) Asked(r Reader) bool {
+// Asks is which invitation r did not answer: one more than its sequence, the
+// last where there are several, and 0 for none.
+func (s *Series) Asks(r Reader) int {
+	last := 0
 	for e := range s.times.Entries() {
 		if !s.Todo && !e.Cancelled() && r.Answer(e) == ical.AnswerNeeded {
-			return true
+			last = max(last, e.Sequence+1)
 		}
 	}
-	return false
+	return last
 }
 
 // endless reports a rule that names no end.

@@ -89,8 +89,8 @@ func TestAnInvitationWaitsForItsAnswer(t *testing.T) {
 		asked             bool
 	}{{"ann@example.com", "NEEDS-ACTION", true}, {"ann@example.com", "ACCEPTED", false}, {"me@example.com", "NEEDS-ACTION", false}} {
 		r := reader(t, "UTC")
-		if s := series(t, r, fmt.Sprintf(at, tt.organizer, tt.answer)); s.Asked(r) != tt.asked {
-			t.Errorf("of %s, %s: asked %t, want %t", tt.organizer, tt.answer, s.Asked(r), tt.asked)
+		if s := series(t, r, fmt.Sprintf(at, tt.organizer, tt.answer)); (s.Asks(r) > 0) != tt.asked {
+			t.Errorf("of %s, %s: asked %t, want %t", tt.organizer, tt.answer, s.Asks(r) > 0, tt.asked)
 		}
 	}
 }

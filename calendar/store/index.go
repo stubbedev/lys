@@ -19,10 +19,10 @@ const (
 	itemsDropSQL = `DELETE FROM items WHERE calendar = ? AND name IN (SELECT value FROM json_each(?))`
 
 	alarmsSQL      = `SELECT uid, alarm FROM series WHERE item = ? AND alarm IS NOT NULL ORDER BY uid`
-	seriesWriteSQL = `INSERT INTO series (item, calendar, uid, todo, open, first, personal, asked, alarm, done, position, parent)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	seriesWriteSQL = `INSERT INTO series (item, calendar, uid, todo, open, first, personal, asked, asks, alarm, done, position, parent)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (item, uid) DO UPDATE SET todo = excluded.todo, open = excluded.open, first = excluded.first, personal = excluded.personal,
-		asked = excluded.asked, alarm = excluded.alarm, done = excluded.done, position = excluded.position, parent = excluded.parent
+		asked = excluded.asked, asks = excluded.asks, alarm = excluded.alarm, done = excluded.done, position = excluded.position, parent = excluded.parent
 		RETURNING id`
 	seriesLeftSQL = `DELETE FROM series WHERE item = ? AND uid NOT IN (SELECT value FROM json_each(?))`
 	monthsDropSQL = `DELETE FROM months WHERE series = ?`
@@ -185,8 +185,9 @@ func (w *writer) series(ctx context.Context, item, calendar int64, s *digest.Ser
 	if !x.First.IsZero() {
 		first = x.First.Unix()
 	}
+	asks := s.Asks(w.reader)
 	var id int64
-	if err := w.stmts[seriesWriteSQL].QueryRowContext(ctx, item, calendar, s.UID, s.Todo, x.Open, first, s.Personal(), s.Asked(w.reader),
+	if err := w.stmts[seriesWriteSQL].QueryRowContext(ctx, item, calendar, s.UID, s.Todo, x.Open, first, s.Personal(), asks > 0, asks,
 		alarm, done, s.Entry.Order, s.Entry.Parent).Scan(&id); err != nil {
 		return err
 	}

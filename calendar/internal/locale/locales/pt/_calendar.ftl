@@ -26,7 +26,24 @@ calendar-more = { $count ->
    *[other] e mais { $count }
 }
 calendar-join = Entrar
-calendar-snooze = Em 10 minutos
+calendar-snooze = Adiar
+calendar-snooze-minutes = { $count ->
+    [one] Daqui a um minuto
+   *[other] Daqui a { $count } minutos
+}
+calendar-snooze-hour = Daqui a 1 hora
+calendar-snooze-start = Quando começar
+calendar-snooze-tomorrow = Amanhã às { $time }
+calendar-open = Abrir
+calendar-invited-by = { $who } convida-o
+calendar-accept = Aceitar
+calendar-maybe = Talvez
+calendar-decline = Recusar
+calendar-invitations = { $count ->
+    [one] Um convite espera a sua resposta
+   *[other] { $count } convites esperam a sua resposta
+}
+calendar-answer-failed = A resposta a “{ $event }” não foi enviada
 calendar-done = Concluído
 calendar-dismiss = Dispensar
 calendar-reminder = Lembrete

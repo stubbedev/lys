@@ -54,6 +54,12 @@ func (Silent) Calendars([]calendarapi.Calendar)     {}
 func (Silent) Reminders(calendarapi.RemindersEvent) {}
 func (Silent) Settled([]int64)                      {}
 
+// Uninvited is a service.Invites that tells nobody.
+type Uninvited struct{}
+
+func (Uninvited) Invited([]service.Invite) {}
+func (Uninvited) Answered([]int64)         {}
+
 type noMail struct{}
 
 func (noMail) Send(context.Context, service.Letter) error { return errors.New("a test has no mail") }
@@ -69,7 +75,7 @@ func New(t testing.TB, now time.Time, signals service.Signals) *service.Service 
 		t.Fatal(err)
 	}
 	s, err := service.New(t.Context(), service.Config{
-		Store: db, Rules: Rules{}, Signals: signals, Mailer: noMail{}, HTTP: http.DefaultClient, LocalName: Name,
+		Store: db, Rules: Rules{}, Signals: signals, Invites: Uninvited{}, Mailer: noMail{}, HTTP: http.DefaultClient, LocalName: Name,
 		Clock: func(func(func())) (service.Clock, error) { return clock, nil }, Zone: func() (*time.Location, error) { return now.Location(), nil },
 		After: func(time.Duration) <-chan time.Time { return nil }, NewID: itemsynctest.Counter("id"),
 		NeedsSignIn: func(error) bool { return false }, Log: func(err error) { t.Log(err) },

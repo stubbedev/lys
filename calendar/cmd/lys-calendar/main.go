@@ -228,10 +228,10 @@ func run(path string) (err error) {
 	web, notices := &http.Client{Timeout: webTimeout}, desktopnotify.NewSender(conn)
 	signals := &announce.Announcer{
 		Signals: calendarbus.Signals{Conn: conn, Failed: report}, Life: ctx, Ask: notices, Tell: notices,
-		Does: calendarapi.NewClient(conn), Open: opener.OpenOnce, T: locale.T, Now: time.Now, Zone: zone, Failed: report,
+		Does: calendarapi.NewClient(conn), Window: calendarapi.NewApp(conn), Open: opener.OpenOnce, T: locale.T, Now: time.Now, Zone: zone, Failed: report,
 	}
 	s, err := service.New(ctx, service.Config{
-		Store: db, Rules: ical.Rules{}, Signals: signals, HTTP: web,
+		Store: db, Rules: ical.Rules{}, Signals: signals, Invites: signals, HTTP: web,
 		Mailer: letter.Mailer{Mail: mailapi.NewClient(conn), T: locale.T, Zone: zone},
 		Clock: func(invoke func(func())) (service.Clock, error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)

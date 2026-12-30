@@ -130,5 +130,8 @@ func migrations() []sqlitedb.Migration {
 	DROP TABLE problems;
 	INSERT INTO marks SELECT folder FROM adopted;
 	DROP TABLE adopted;`}, {Schema: `
-	ALTER TABLE calendars ADD COLUMN teller TEXT NOT NULL DEFAULT '` + string(calendarapi.Asked) + `';`}}
+	ALTER TABLE calendars ADD COLUMN teller TEXT NOT NULL DEFAULT '` + string(calendarapi.Asked) + `';`}, {Schema: `
+	ALTER TABLE series ADD COLUMN asks INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE series ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
+	CREATE INDEX series_untold ON series (id) WHERE asks > told;`}}
 }

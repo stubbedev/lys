@@ -270,23 +270,3 @@ func (s *Service) Answer(ctx context.Context, k calendarapi.Key, scope ical.Scop
 	}
 	return s.make(ctx, c, 0, e.Series.UID, o.Start)
 }
-
-// Unanswered are the invitations that wait for an answer and are not over.
-func (s *Service) Unanswered(ctx context.Context) ([]calendarapi.Occurrence, error) {
-	entries, err := s.store.Asked(ctx, calendarapi.MaxFound)
-	if err != nil {
-		return nil, err
-	}
-	var times []timed
-	for _, e := range entries {
-		for _, o := range e.Series.Within(s.clock.Now(), time.Time{}, calendarapi.MaxTimes) {
-			if s.reader().Answer(o.Entry) == ical.AnswerNeeded && !o.Entry.Cancelled() {
-				times = append(times, timed{e, o})
-				break
-			}
-		}
-	}
-	zone := s.reader().Zone
-	slices.SortStableFunc(times, func(a, b timed) int { return a.Start.In(zone).Compare(b.Start.In(zone)) })
-	return s.occurrences(ctx, times)
-}

@@ -39,11 +39,11 @@ func (s *Service) tellCalendars() {
 	s.wake()
 }
 
-// herald tells what changed and reminds. It sleeps until something changes, a
+// herald tells what changed and who invites, and reminds. It sleeps until something changes, a
 // reminder is due or the clock is set.
 func (s *Service) herald() {
 	defer s.clock.Disarm()
-	first := true
+	first, invited := true, map[int64]bool{}
 	for {
 		select {
 		case <-s.life.Done():
@@ -58,6 +58,9 @@ func (s *Service) herald() {
 			s.log(err)
 		}
 		if err := s.remind(s.life, first); err != nil {
+			s.log(err)
+		}
+		if err := s.invite(s.life, invited); err != nil {
 			s.log(err)
 		}
 		first = false

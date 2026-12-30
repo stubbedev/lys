@@ -81,6 +81,7 @@ type Config struct {
 	Store   *store.Store
 	Rules   itemsync.Rules
 	Signals Signals
+	Invites Invites
 	Mailer  Mailer
 	// HTTP reads the calendars on the web.
 	HTTP *http.Client
@@ -375,5 +376,9 @@ func (s *Service) readAs(ctx context.Context, zone *time.Location, people []ical
 	if same {
 		return nil
 	}
-	return s.store.SetReader(ctx, digest.Reader{Zone: zone, Me: func(p ical.Person) bool { return slices.ContainsFunc(people, p.Is) }})
+	if err := s.store.SetReader(ctx, digest.Reader{Zone: zone, Me: func(p ical.Person) bool { return slices.ContainsFunc(people, p.Is) }}); err != nil {
+		return err
+	}
+	s.wake()
+	return nil
 }
