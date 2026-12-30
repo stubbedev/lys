@@ -397,6 +397,14 @@ func (m Message) Text() string {
 	return string(out)
 }
 
+// Says reports whether there is any text in the message to read.
+func (m Message) Says() bool {
+	return slices.ContainsFunc(m.Parts, func(p Part) bool {
+		t, ok := p.(Text)
+		return ok && strings.TrimSpace(t.Text) != ""
+	})
+}
+
 // Calls are the tool calls of the message, in order.
 func (m Message) Calls() []Call {
 	var out []Call

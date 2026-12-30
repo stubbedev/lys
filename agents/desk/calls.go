@@ -180,10 +180,11 @@ type Calls struct {
 	waits   map[agentsapi.CallID]bool
 }
 
-// Calls are those of the session as it stands.
-func (v *Seen) Calls() Calls {
+// CallsIn are those of the session as it stands, with their results among
+// messages, which are of it.
+func (v *Seen) CallsIn(messages []agentsapi.Message) Calls {
 	out := Calls{v: v, results: map[agentsapi.CallID]*agentsapi.Result{}, places: map[agentsapi.CallID]agentsapi.FileRef{}, waits: map[agentsapi.CallID]bool{}}
-	for _, m := range v.Messages {
+	for _, m := range messages {
 		for i, p := range m.Parts {
 			if r, ok := p.(agentsapi.Result); ok {
 				out.results[r.Call], out.places[r.Call] = &r, agentsapi.FileRef{Session: v.Session.ID, Message: m.ID, Part: i}

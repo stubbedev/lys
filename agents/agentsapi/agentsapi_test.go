@@ -175,6 +175,31 @@ func TestAViewIsTheSameHoweverOftenItWasTakenAgain(t *testing.T) {
 	}
 }
 
+func TestAMessageStandsUntilItChanges(t *testing.T) {
+	v := View{Cursor: Cursor{Life: "l"}, Messages: []Message{{ID: 1, Kind: KindAnswer, Parts: Parts{Text{Text: "ab"}}}, {ID: 2, Kind: KindAnswer}}}
+	for name, what := range map[string]What{
+		"a part set":    PartSet{Message: 1, Part: Text{Text: "c"}},
+		"a part added":  PartSet{Message: 1, Index: 1, Part: Text{Text: "c"}},
+		"a part grown":  PartGrown{Message: 1, Offset: 2, Text: "c"},
+		"its end":       MessageFinished{Message: 1, Finish: Finish{Reason: StopDone}},
+		"its beginning": MessageCleared{Message: 1},
+	} {
+		is := v.Clone()
+		if !is.Messages[0].Stands(v.Messages[0]) || is.Messages[1].Stands(v.Messages[0]) {
+			t.Errorf("before %s the messages do not stand as they are", name)
+		}
+		if err := is.Apply(Event{Cursor: Cursor{Life: "l", Seq: 1}, What: what}); err != nil {
+			t.Fatal(err)
+		}
+		if is.Messages[0].Stands(v.Messages[0]) {
+			t.Errorf("the message stands after %s", name)
+		}
+		if !is.Messages[1].Stands(v.Messages[1]) {
+			t.Errorf("another message does not stand after %s", name)
+		}
+	}
+}
+
 func TestAViewRefusesWhatDoesNotFollow(t *testing.T) {
 	base := View{Cursor: Cursor{Life: "l", Seq: 4}, Messages: []Message{{ID: 1, Kind: KindAnswer, Parts: Parts{Text{Text: "ab"}, File{}}}}}
 	next := Cursor{Life: "l", Seq: 5}

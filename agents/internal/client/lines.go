@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
@@ -117,10 +118,14 @@ const (
 
 // actionsUnder are what can be done about the message m, which shows from the
 // section from on.
-func actionsUnder(m agentsapi.Message, from, when string, rests bool) transcript.Item {
+func (l *lines) actionsUnder(m agentsapi.Message, from string, rests bool) transcript.Item {
 	t := locale.T()
-	of := uidoc.Actions{From: from, Text: when}
-	if strings.TrimSpace(m.Text()) != "" {
+	of := uidoc.Actions{From: from}
+	if !m.Created.IsZero() {
+		now := l.now()
+		of.Text = shelllocale.Desktop().Recent(m.Created.In(now.Location()), now)
+	}
+	if m.Says() {
 		of.Buttons = append(of.Buttons, uidoc.Action{ID: copyAct, Icon: symbolic.Copy, Name: t.Get("agents-copy")})
 	}
 	if m.Kind == agentsapi.KindPrompt && rests {
@@ -131,36 +136,106 @@ func actionsUnder(m agentsapi.Message, from, when string, rests bool) transcript
 	}}
 }
 
-// items are what shows of a session, in order, with the groups of calls open
-// that opens tells and the time of a message as when writes it.
-func items(v *desk.Seen, opens func(name string) bool, when func(time.Time) string) []transcript.Item {
-	calls := v.Calls()
+// lines make what shows of a session, again and again as it goes on: a turn
+// that is over and stands as it did is made only once.
+type lines struct {
+	// opens tells the groups of calls that are open.
+	opens func(name string) bool
+	// now is the time in the zone of the user.
+	now   func() time.Time
+	turns []turn
+}
+
+// turn is what shows of a prompt and of what the agent did about it.
+type turn struct {
+	messages []agentsapi.Message
+	items    []transcript.Item
+	// day is that by which the times under the messages are written, and rests
+	// that nothing went on in the session.
+	day   time.Time
+	rests bool
+	// over is that nothing in it waits for a result.
+	over bool
+}
+
+// stands reports whether the turn t shows as was does.
+func (t *turn) stands(was *turn, opens func(name string) bool) bool {
+	return was.over && was.rests == t.rests && was.day.Equal(t.day) && slices.EqualFunc(t.messages, was.messages, agentsapi.Message.Stands) &&
+		!slices.ContainsFunc(was.items, func(it transcript.Item) bool {
+			group, ok := it.Of.(steps)
+			return ok && group.open != opens(it.Name)
+		})
+}
+
+// turnsOf are messages in turns, each from its prompt on.
+func turnsOf(messages []agentsapi.Message) [][]agentsapi.Message {
+	var out [][]agentsapi.Message
+	from := 0
+	for i, m := range messages {
+		if i > from && m.Kind == agentsapi.KindPrompt {
+			out, from = append(out, messages[from:i]), i
+		}
+	}
+	return append(out, messages[from:])
+}
+
+// items are what shows of v, in order.
+func (l *lines) items(v *desk.Seen) []transcript.Item {
+	day, _ := i18n.RecentDays(l.now())
+	rests := v.Turn == nil && len(v.Queue) == 0
+	parts := turnsOf(v.Messages)
+	turns := make([]turn, len(parts))
+	var calls desk.Calls
+	made, was := false, l.turns
+	total, read := 0, 0
+	for i, messages := range parts {
+		t := &turns[i]
+		*t = turn{messages: messages, day: day, rests: rests}
+		if i < len(was) && i < len(parts)-1 && t.stands(&was[i], l.opens) {
+			*t = was[i]
+		} else {
+			if !made {
+				calls, made = v.CallsIn(v.Messages[read:]), true
+			}
+			l.make(t, v, calls, i == len(parts)-1)
+		}
+		total, read = total+len(t.items), read+len(messages)
+	}
+	l.turns = turns
+	out := make([]transcript.Item, 0, total+1)
+	for _, t := range turns {
+		out = append(out, t.items...)
+	}
+	if failed := v.Session.Failed; failed != nil && v.Turn == nil {
+		text := failed.Error()
+		out = append(out, transcript.Item{Name: kindFailed, Of: text, Section: func() uidoc.SectionSpec {
+			return uidoc.SectionSpec{Kind: kindFailed, Blocks: []uidoc.Block{transcript.Plain(text)}}
+		}})
+	}
+	return out
+}
+
+// make fills in what shows of the messages of t, the last turn of v or one
+// before it.
+func (l *lines) make(t *turn, v *desk.Seen, calls desk.Calls, last bool) {
 	var out []transcript.Item
 	afterCall := false
 	add := func(name string, of any, section func() uidoc.SectionSpec) {
 		_, afterCall = of.(called)
 		out = append(out, transcript.Item{Name: name, Of: of, Section: section})
 	}
-	rests := v.Turn == nil && len(v.Queue) == 0
+	t.over = true
 	var answer transcript.Item
-	answered := func() {
-		if answer.Of != nil {
-			out = append(out, answer)
-		}
-		answer = transcript.Item{}
-	}
-	for _, m := range v.Messages {
+	for _, m := range t.messages {
 		if m.Kind.Hidden() || m.Kind == agentsapi.KindResults {
 			continue
-		}
-		if m.Kind == agentsapi.KindPrompt {
-			answered()
 		}
 		first := len(out)
 		for i, p := range m.Parts {
 			name := fmt.Sprintf("%d.%d", m.ID, i)
 			if c, ok := p.(agentsapi.Call); ok {
 				one := called{Called: calls.Of(c), after: afterCall}
+				t.over = t.over && one.Result != nil
 				add(name, one, one.section)
 				continue
 			}
@@ -173,6 +248,7 @@ func items(v *desk.Seen, opens func(name string) bool, when func(time.Time) stri
 				continue
 			}
 			one := said{part: p, at: at, kind: m.Kind, growing: v.Grows(m, i), after: i > 0}
+			t.over = t.over && !one.growing
 			if one.shows() {
 				add(name, one, one.section)
 			}
@@ -183,24 +259,18 @@ func items(v *desk.Seen, opens func(name string) bool, when func(time.Time) stri
 		if first == len(out) {
 			continue
 		}
-		switch under := actionsUnder(m, out[first].Name, when(m.Created), rests); {
+		switch {
 		case m.Kind == agentsapi.KindPrompt:
 			afterCall = false
-			out = append(out, under)
-		case m.Kind == agentsapi.KindAnswer && strings.TrimSpace(m.Text()) != "":
-			answer = under
+			out = append(out, l.actionsUnder(m, out[first].Name, t.rests))
+		case m.Kind == agentsapi.KindAnswer && m.Says():
+			answer = l.actionsUnder(m, out[first].Name, t.rests)
 		}
 	}
-	if v.Turn == nil {
-		answered()
+	if answer.Of != nil && (!last || v.Turn == nil) {
+		out = append(out, answer)
 	}
-	if failed := v.Session.Failed; failed != nil && v.Turn == nil {
-		text := failed.Error()
-		add(kindFailed, text, func() uidoc.SectionSpec {
-			return uidoc.SectionSpec{Kind: kindFailed, Blocks: []uidoc.Block{transcript.Plain(text)}}
-		})
-	}
-	return grouped(out, opens)
+	t.items = grouped(out, l.opens)
 }
 
 func stateSection(text string) func() uidoc.SectionSpec {

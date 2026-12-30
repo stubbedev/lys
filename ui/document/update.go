@@ -25,18 +25,16 @@ func (p *page) update(d *Document) {
 	p.doc, p.estW = d, -1
 	p.probeKinds()
 	p.probeInsets()
-	vals := slices.Grow(slices.Clone(p.heights.vals[:keep]), len(d.rows)-keep)
+	vals := slices.Grow(p.heights.vals[:keep], len(d.rows)-keep)
 	for _, r := range d.rows[keep:] {
 		vals = append(vals, p.extent(r, p.estimate(r, p.width)))
 	}
-	layouts := make([]*layout, len(d.rows))
-	copy(layouts, p.layouts[:keep])
-	p.layouts = layouts
+	p.layouts = slices.Grow(p.layouts[:keep], len(d.rows)-keep)[:len(d.rows)]
+	clear(p.layouts[keep:])
 	p.held = slices.DeleteFunc(p.held, func(i int) bool { return i >= keep })
 	p.heights.reset(vals)
 	p.laidTo = min(p.laidTo, p.heights.top(keep))
-	p.measured = p.heights.total()
-	p.hugs = nil
+	p.keepHugs()
 	if _, end := p.sel.ordered(); end.row >= keep {
 		p.sel = selection{}
 	}
@@ -49,11 +47,24 @@ func (p *page) update(d *Document) {
 	p.setKids()
 	top := p.origin + p.heights.top(keep)
 	b := p.Bounds()
-	p.InvalidateRect(render.Rect{X: b.X, Y: top, W: b.W, H: max(0, b.Y+max(b.H, p.measured)-top)})
+	p.InvalidateRect(render.Rect{X: b.X, Y: top, W: b.W, H: max(0, b.Y+max(b.H, p.heights.total())-top)})
 	if atEnd {
 		p.end()
+	} else {
+		p.extend()
 	}
-	p.InvalidateLayout()
+}
+
+// keepHugs forgets the widths of the hugging sections the document has no
+// longer.
+func (p *page) keepHugs() {
+	was := p.hugs
+	p.hugs = nil
+	for _, r := range p.rows() {
+		if w, ok := was[r.section]; ok && r.opens {
+			p.hugged(r.section, w)
+		}
+	}
 }
 
 // anchorAgain finds the anchor, which was row was, among the rows of another
@@ -106,6 +117,9 @@ func (p *page) atEnd() bool {
 
 // same reports whether r lays out as o does.
 func (r row) same(o row) bool {
+	if r.section != nil && r.section == o.section && r.nth == o.nth {
+		return r.spaced == o.spaced
+	}
 	if r.section != o.section {
 		if r.section == nil || o.section == nil || r.section.hug || o.section.hug || r.section.name != o.section.name || r.section.kind != o.section.kind || r.section.folded != o.section.folded || r.section.apart != o.section.apart {
 			return false

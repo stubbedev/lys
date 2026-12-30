@@ -75,7 +75,7 @@ func (t *talk) lay() {
 	if v.Earlier {
 		t.add(was, item{name: earlierName, folds: true}, nil, func() []string { return []string{quiet.Render(locale.T().Get("agents-earlier"))} })
 	}
-	calls := v.Calls()
+	calls := v.CallsIn(v.Messages)
 	var run []desk.Called
 	flush := func() {
 		t.addCalls(was, run)

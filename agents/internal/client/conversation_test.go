@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/transcript"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -29,13 +31,20 @@ func answered(id agentsapi.MessageID, reason agentsapi.StopReason) agentsapi.Wha
 	return agentsapi.MessageFinished{Message: id, Finish: agentsapi.Finish{Reason: reason}}
 }
 
-func noTime(time.Time) string { return "" }
+func closed(string) bool { return false }
+
+// shownOf is what a conversation shows of v, with the groups open that opens
+// tells.
+func shownOf(v desk.Seen, opens func(name string) bool) []transcript.Item {
+	made := lines{opens: opens, now: time.Now}
+	return made.items(&v)
+}
 
 // inWords is a view in words, a line for each section: its kind, the line it
 // folds under and what stands below.
 func inWords(v *agentsapi.View) string {
 	var out strings.Builder
-	for _, it := range items(&desk.Seen{View: *v}, func(string) bool { return false }, noTime) {
+	for _, it := range shownOf(desk.Seen{View: *v}, closed) {
 		if _, ok := it.Of.(uidoc.Actions); ok {
 			continue
 		}
@@ -226,7 +235,7 @@ func (hs *harness) atWork(talk, side string) {
 				}
 				out = append(out, v.pulse.text.Text())
 			}
-			for _, it := range items(&desk.Seen{View: *v.shown, Away: v.away}, func(string) bool { return false }, noTime) {
+			for _, it := range shownOf(desk.Seen{View: *v.shown, Away: v.away}, closed) {
 				if c, ok := it.Of.(called); ok {
 					out = append(out, c.Action()+" "+c.End())
 				}
@@ -359,10 +368,66 @@ func ranSteps(count int, odd ...int) []agentsapi.What {
 	return []agentsapi.What{servicetest.Answered(2, calls...), servicetest.Resulted(3, ended...)}
 }
 
+// Lines that were made as a session went on show what those made of the whole
+// of it do, whatever they kept.
+func TestLinesKeptShowWhatNewOnesDo(t *testing.T) {
+	now, open := time.Date(2026, time.October, 5, 23, 0, 0, 0, time.UTC), map[string]bool{}
+	made := func() lines {
+		return lines{opens: func(name string) bool { return open[name] }, now: func() time.Time { return now }}
+	}
+	type line struct {
+		name string
+		of   any
+		is   uidoc.SectionSpec
+	}
+	show := func(l lines, v *desk.Seen) (out []line) {
+		for _, it := range l.items(v) {
+			out = append(out, line{it.Name, it.Of, it.Section()})
+		}
+		return out
+	}
+	kept := made()
+	var v agentsapi.View
+	happens := func(what string, whats ...agentsapi.What) {
+		t.Helper()
+		for _, w := range whats {
+			next := agentsapi.Cursor{Life: v.Cursor.Life, Seq: v.Cursor.Seq + 1}
+			if err := v.Apply(agentsapi.Event{Cursor: next, What: w}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		at := desk.Seen{View: v.Clone()}
+		got := show(kept, &at)
+		kept.items(&at)
+		if want := show(made(), &at); !reflect.DeepEqual(got, want) {
+			t.Errorf("after %s the lines kept show %+v, want %+v", what, got, want)
+		}
+		if again := show(kept, &at); !reflect.DeepEqual(again, got) {
+			t.Errorf("after %s the lines show %+v at first and then %+v", what, got, again)
+		}
+	}
+	happens("nothing")
+	happens("a prompt", servicetest.Prompted(1, agentsapi.Text{Text: "Read it all"}))
+	happens("many steps", ranSteps(desk.FewestSteps)...)
+	happens("an answer", servicetest.Answered(4, agentsapi.Text{Text: "Read."}), answered(4, agentsapi.StopDone))
+	happens("a prompt after it", servicetest.Prompted(5, agentsapi.Text{Text: "And now?"}), agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: "r"}})
+	happens("a call that runs", servicetest.Answered(6, agentsapi.Call{ID: "x", Tool: "shell"}))
+	happens("a prompt while it runs", servicetest.Prompted(7, agentsapi.Text{Text: "Hurry"}))
+	happens("the result", servicetest.Resulted(8, agentsapi.Result{Call: "x", Status: agentsapi.StatusOK}))
+	happens("a turn that ends", agentsapi.TurnEnded{Outcome: agentsapi.Outcome{Run: "r"}})
+	open[stepsPrefix+"2.0"] = true
+	happens("opening the steps")
+	clear(open)
+	happens("closing the steps")
+	now = now.Add(2 * time.Hour)
+	happens("midnight")
+	happens("another text of the first answer", agentsapi.PartSet{Message: 4, Part: agentsapi.Text{Text: "Not read."}})
+}
+
 func TestManyStepsAreOneLine(t *testing.T) {
 	names := func(v *agentsapi.View, open ...string) string {
 		var out []string
-		for _, it := range items(&desk.Seen{View: *v}, func(name string) bool { return slices.Contains(open, name) }, noTime) {
+		for _, it := range shownOf(desk.Seen{View: *v}, func(name string) bool { return slices.Contains(open, name) }) {
 			if _, ok := it.Of.(uidoc.Actions); ok {
 				continue
 			}
@@ -418,7 +483,7 @@ func TestWhatCanBeDoneStandsUnderAMessage(t *testing.T) {
 			}
 		}
 		var out []string
-		for _, it := range items(&desk.Seen{View: *v}, func(string) bool { return false }, noTime) {
+		for _, it := range shownOf(desk.Seen{View: *v}, closed) {
 			if of, ok := it.Of.(uidoc.Actions); ok {
 				line := []string{it.Name, "under", of.From + ":"}
 				for _, b := range of.Buttons {
