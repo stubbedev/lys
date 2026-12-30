@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -62,20 +61,6 @@ func onTerminal(t *testing.T, script string) (*Terminal, *written) {
 	}
 	t.Cleanup(func() { p.Stop(p.Interrupt) })
 	return p, out
-}
-
-func (t *Terminal) awaitHidden(test *testing.T) {
-	test.Helper()
-	for {
-		shown, err := t.Shows()
-		if err != nil {
-			test.Fatal(err)
-		}
-		if !shown {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
 }
 
 func TestAProgramHasATerminalOfItsOwn(t *testing.T) {

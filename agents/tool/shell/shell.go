@@ -160,7 +160,7 @@ func (s *shell) begin(o order, live func(string)) (*job, error) {
 	if err != nil {
 		return nil, err
 	}
-	j := &job{Job: agentsapi.Job{Command: o.text, Started: s.now().UTC()}, dir: o.from.dir, claims: o.claims, command: p, output: out}
+	j := &job{Command: o.text, Started: s.now().UTC(), dir: o.from.dir, claims: o.claims, command: p, output: out}
 	if p.terminal != nil {
 		s.watched.Go(func() { s.mind(j) })
 	}

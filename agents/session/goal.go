@@ -29,7 +29,7 @@ func verdictOf(answer string) (state agentsapi.GoalState, reason string, err err
 		return "", "", fmt.Errorf("the judge of the goal began with %q, which is no verdict", beginning(word, 80))
 	}
 	if reason = strings.TrimSpace(reason); reason == "" {
-		return "", "", fmt.Errorf("the judge of the goal gave no reason for %q", state)
+		return "", "", fmt.Errorf("the judge of the goal gave no reason for %q", strings.TrimSpace(word))
 	}
 	return state, reason, nil
 }

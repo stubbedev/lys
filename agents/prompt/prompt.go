@@ -60,8 +60,8 @@ const Title = `Name the task in the user's message in at most eight words, in th
 // The words that Judge has a model begin its answer with.
 const (
 	JudgeMet  = "met"
-	JudgeOpen = "open"
-	JudgeUser = "user"
+	JudgeOpen = "unmet"
+	JudgeUser = "blocked"
 )
 
 // Judge tells a model to say whether an agent reached its goal.

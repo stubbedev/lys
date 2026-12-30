@@ -46,7 +46,7 @@ func always(a modeltest.Answer) *modeltest.Model {
 func TestASessionGoesOnUntilItsGoalIsMet(t *testing.T) {
 	m := modeltest.New(modeltest.Say("Wrote it."), modeltest.Use(use("a", "echo", "1")), modeltest.Say("All pass."), modeltest.Say("Hello."))
 	with(t, m, []tool.Tool{echo()}, func(t *testing.T, h *harness) {
-		open, met := modeltest.Say("open\nNobody ran the tests."), modeltest.Say("met\nThe tests ran and passed.")
+		open, met := modeltest.Say("unmet\nNobody ran the tests."), modeltest.Say("met\nThe tests ran and passed.")
 		open.Usage, met.Usage = agentsapi.Usage{Input: 100, Output: 7}, agentsapi.Usage{Input: 200, Output: 7}
 		judge := h.judging(open, met)
 		o := h.aim(" " + wanted + "\n")
@@ -83,10 +83,10 @@ func TestAGoalStops(t *testing.T) {
 		rounds int
 		judged int
 	}{
-		"when it needs the user":   {judge: modeltest.Say("user\nIt asks which port."), state: agentsapi.GoalAsks, reason: "It asks which port.", rounds: 1, judged: 1},
+		"when it needs the user":   {judge: modeltest.Say("blocked\nIt asks which port."), state: agentsapi.GoalAsks, reason: "It asks which port.", rounds: 1, judged: 1},
 		"on an unreadable verdict": {judge: modeltest.Say("I think it is met."), state: agentsapi.GoalUnjudged, reason: `the judge of the goal began with "I think it is met.", which is no verdict`, rounds: 1, judged: 1},
-		"on a verdict without why": {judge: modeltest.Say("open"), state: agentsapi.GoalUnjudged, reason: `the judge of the goal gave no reason for "open"`, rounds: 1, judged: 1},
-		"after the most rounds":    {judge: modeltest.Say("open\nNot yet."), state: agentsapi.GoalSpent, reason: "Not yet.", rounds: agentsapi.MaxGoalRounds, judged: agentsapi.MaxGoalRounds},
+		"on a verdict without why": {judge: modeltest.Say("unmet"), state: agentsapi.GoalUnjudged, reason: `the judge of the goal gave no reason for "unmet"`, rounds: 1, judged: 1},
+		"after the most rounds":    {judge: modeltest.Say("unmet\nNot yet."), state: agentsapi.GoalSpent, reason: "Not yet.", rounds: agentsapi.MaxGoalRounds, judged: agentsapi.MaxGoalRounds},
 		"when the turn fails":      {answer: broken, judge: modeltest.Say("met\nYes."), state: agentsapi.GoalFailed, reason: "no such model"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestTheUserStopsAndClearsAGoal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			with(t, always(modeltest.Say("Done.")), nil, func(t *testing.T, h *harness) {
 				told, hold := make(chan struct{}), make(chan struct{})
-				verdict := modeltest.Say("open\nNot yet.")
+				verdict := modeltest.Say("unmet\nNot yet.")
 				verdict.Told, verdict.Hold = told, hold
 				judge := h.judging(verdict)
 				a, err := h.SetGoal(t.Context(), agentsapi.SetGoal{Session: h.start(), Text: wanted})
@@ -163,7 +163,7 @@ func TestTheUserStopsAndClearsAGoal(t *testing.T) {
 
 func TestAGoalThatStoppedIsTakenUpByTheNextPrompt(t *testing.T) {
 	with(t, always(modeltest.Say("Which port?")), nil, func(t *testing.T, h *harness) {
-		h.judging(modeltest.Say("user\nIt asks."), modeltest.Say("met\nYes."))
+		h.judging(modeltest.Say("blocked\nIt asks."), modeltest.Say("met\nYes."))
 		h.aim(wanted)
 		h.ask("8080")
 		h.goal(agentsapi.Goal{Text: wanted, State: agentsapi.GoalMet, Reason: "Yes.", Rounds: 1})
@@ -172,7 +172,7 @@ func TestAGoalThatStoppedIsTakenUpByTheNextPrompt(t *testing.T) {
 
 func TestAGoalOutlastsTheService(t *testing.T) {
 	with(t, always(modeltest.Say("Which port?")), nil, func(t *testing.T, h *harness) {
-		h.judging(modeltest.Say("user\nIt asks."), modeltest.Say("met\nYes."))
+		h.judging(modeltest.Say("blocked\nIt asks."), modeltest.Say("met\nYes."))
 		h.aim(wanted)
 		if err := h.Close(); err != nil {
 			t.Fatal(err)
@@ -201,7 +201,7 @@ func TestAGoalThatCannotBeSet(t *testing.T) {
 }
 
 func FuzzVerdict(f *testing.F) {
-	for _, s := range []string{"met\nYes.", "open", "user\n\nWhy", "MET\nno", "met yes", "", "\n\nopen\n x", "met\r\nYes."} {
+	for _, s := range []string{"met\nYes.", "unmet", "blocked\n\nWhy", "MET\nno", "met yes", "", "\n\nunmet\n x", "met\r\nYes."} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, answer string) {
