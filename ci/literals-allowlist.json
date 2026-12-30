@@ -142,7 +142,6 @@
   "overview": {"packages": ["lib/wmipc", "settings/internal/settings"], "reason": "a page of the settings and what lys-wm shows"},
   "passwords": {"packages": ["settings/internal/settings"], "reason": "a page of the settings and the search source"},
   "paused": {"packages": ["ctl/ops/power", "shell/service/recorderipc", "wm/internal/session"], "reason": "a part of what lysctl tells of the power, the recorder and a message to the holder of the session of lys-wm"},
-  "peer": {"packages": ["agents/agentsapi", "desktop/config"], "reason": "a message of another session of the agents, and a chat backend of the launcher named by a file"},
   "picture": {"packages": ["settings/internal/accounts"], "reason": "a request to the accounts helper and a command of the document helper"},
   "pointer": {"packages": ["lib/wmipc", "lib/xcursor", "shell/portal"], "reason": "a cursor, a kind of input device of lys-wm and a choice in the dialog of a screenshot"},
   "power": {"packages": ["desktop/config", "wm/internal/session"], "reason": "the bar module, the search source and a message to the holder of the session of lys-wm"},

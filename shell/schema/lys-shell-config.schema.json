@@ -4472,17 +4472,12 @@
         "command": {
           "$ref": "#/$defs/Program",
           "default": "",
-          "description": "Executable of a `command` backend, resolved on `$PATH` when the backend\nis used."
+          "description": "Executable of a `command` backend, resolved on `$PATH` when it is used."
         },
         "kind": {
           "$ref": "#/$defs/LauncherBackendKind",
           "default": "",
-          "description": "Connection kind: a child `command` on stdin/stdout, a Unix `socket`,\nor the socket that a `peer` file names."
-        },
-        "peer": {
-          "default": "",
-          "description": "Peer file of a `peer` backend, which holds the path of its socket.",
-          "type": "string"
+          "description": "Connection kind: a child `command` on stdin/stdout, or a Unix `socket`."
         },
         "socket": {
           "default": "",
@@ -4681,11 +4676,6 @@
         {
           "const": "socket",
           "description": "A Unix socket speaking the same line-delimited JSON protocol.",
-          "type": "string"
-        },
-        {
-          "const": "peer",
-          "description": "A Unix socket whose path a file holds.",
           "type": "string"
         }
       ]

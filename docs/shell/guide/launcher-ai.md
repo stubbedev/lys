@@ -217,7 +217,6 @@ launcher:
 | --- | --- |
 | `command` | A program started with `args`, over its input and output |
 | `socket` | A Unix `socket` |
-| `peer` | The socket whose path the file `peer` holds, or `peer` itself when it is a socket |
 
 Nothing is started or connected until a chat sends a message, and the program keeps its own settings and keys. [How it works](/shell/guide/launcher-internals#external-chat-backends) has the protocol.
 

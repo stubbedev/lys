@@ -16,18 +16,14 @@ import (
 // adds no secret to the command line and runs nothing until a chat sends a
 // turn.
 type LauncherAIBackend struct {
-	// Connection kind: a child `command` on stdin/stdout, a Unix `socket`,
-	// or the socket that a `peer` file names.
+	// Connection kind: a child `command` on stdin/stdout, or a Unix `socket`.
 	Kind LauncherBackendKind `cfg:"kind"`
-	// Executable of a `command` backend, resolved on `$PATH` when the backend
-	// is used.
+	// Executable of a `command` backend, resolved on `$PATH` when it is used.
 	Command string `cfg:"command,type=Program"`
 	// Arguments of a `command` backend, passed literally.
 	Args []string `cfg:"args,program"`
 	// Unix socket of a `socket` backend, connected when a turn is sent.
 	Socket string `cfg:"socket"`
-	// Peer file of a `peer` backend, which holds the path of its socket.
-	Peer string `cfg:"peer"`
 	// Working directory of a `command` backend; empty uses the shell's.
 	WorkingDir string `cfg:"working-dir,type=Directory"`
 	// Timeout in seconds for one turn; zero uses the shared AI timeout.
@@ -109,9 +105,6 @@ func (b LauncherAIBackend) MarshalConfig() any {
 	if b.Socket != "" {
 		out["socket"] = b.Socket
 	}
-	if b.Peer != "" {
-		out["peer"] = b.Peer
-	}
 	if b.WorkingDir != "" {
 		out["working-dir"] = b.WorkingDir
 	}
@@ -133,12 +126,10 @@ const (
 	BackendCommand LauncherBackendKind = "command"
 	// A Unix socket speaking the same line-delimited JSON protocol.
 	BackendSocket LauncherBackendKind = "socket"
-	// A Unix socket whose path a file holds.
-	BackendPeer LauncherBackendKind = "peer"
 )
 
 func (LauncherBackendKind) variants() []string {
-	return names(BackendCommand, BackendSocket, BackendPeer)
+	return names(BackendCommand, BackendSocket)
 }
 
 // BackendMap is the backend registry keyed by backend id.
@@ -194,14 +185,10 @@ func (b LauncherAIBackend) Validate(id string) error {
 		if strings.TrimSpace(b.Socket) == "" {
 			add("backend %q: kind `socket` needs a socket path", id)
 		}
-	case BackendPeer:
-		if strings.TrimSpace(b.Peer) == "" {
-			add("backend %q: kind `peer` needs a peer file", id)
-		}
 	case "":
 		add("backend %q: kind is missing", id)
 	default:
-		add("backend %q: unknown kind %q (expected `command`, `socket` or `peer`)", id, b.Kind)
+		add("backend %q: unknown kind %q (expected `%s`)", id, b.Kind, strings.Join(b.Kind.variants(), "` or `"))
 	}
 	for i, arg := range b.Args {
 		if strings.ContainsAny(arg, "\x00\r\n") {
@@ -213,9 +200,6 @@ func (b LauncherAIBackend) Validate(id string) error {
 	}
 	if strings.ContainsAny(b.Socket, "\x00\r\n") {
 		add("backend %q: socket path holds a control character", id)
-	}
-	if strings.ContainsAny(b.Peer, "\x00\r\n") {
-		add("backend %q: peer file holds a control character", id)
 	}
 	if strings.ContainsAny(b.WorkingDir, "\x00\r\n") {
 		add("backend %q: working directory holds a control character", id)

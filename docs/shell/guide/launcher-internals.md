@@ -143,7 +143,7 @@ Each chat is a JSON file in `$XDG_DATA_HOME/lys-shell/launcher-ai-chats/`, named
 
 ## External chat backends
 
-A `command`, `socket` or `peer` [backend](/shell/guide/launcher-ai#chat-through-another-program) speaks one JSON object per line. No secret is put on a command line.
+A `command` or `socket` [backend](/shell/guide/launcher-ai#chat-through-another-program) speaks one JSON object per line. No secret is put on a command line.
 
 The launcher sends a turn. `session` is left out for a new conversation:
 

@@ -107,7 +107,7 @@ func (s *fakeChatSession) closeCount() int {
 func backendConfig(kind config.LauncherBackendKind, name string) config.LauncherAIConfig {
 	return config.LauncherAIConfig{
 		Backend:  name,
-		Backends: []config.LauncherAIBackend{{Name: name, Kind: kind, Command: name, Socket: name, Peer: name}},
+		Backends: []config.LauncherAIBackend{{Name: name, Kind: kind, Command: name, Socket: name}},
 	}
 }
 
@@ -137,7 +137,7 @@ func TestAIChatThroughAnExternalBackendKeepsItsSessionAndResumes(t *testing.T) {
 		},
 	}
 	factory := func(config.LauncherAIBackend, time.Duration) (ChatBackend, error) { return backend, nil }
-	cfg := backendConfig(config.BackendPeer, "agent")
+	cfg := backendConfig(config.BackendSocket, "agent")
 	ai := NewAI(cfg, AIDeps{Chats: store, BackendFactory: factory, Now: aiNow})
 	if ai == nil {
 		t.Fatal("NewAI returned nil with only a chat backend configured")
@@ -322,7 +322,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 		Allow  bool   `json:"allow"`
 		Reason string `json:"reason"`
 	}, 1)
-	done, _ := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
+	done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
 		r := bufio.NewReader(conn)
 		var req externalRequest
 		if !readExternalJSON(t, r, &req) {
@@ -357,12 +357,8 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 		writeExternalJSON(t, conn, map[string]any{"type": "text", "text": "next"})
 		writeExternalJSON(t, conn, map[string]any{"type": "done"})
 	})
-	peer := filepath.Join(dir, "agent.peer")
-	if err := os.WriteFile(peer, []byte("agent.sock\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	backend, err := newExternalChatBackend(config.LauncherAIBackend{
-		Name: "agent", Kind: config.BackendPeer, Peer: peer,
+		Name: "agent", Kind: config.BackendSocket, Socket: sock,
 	}, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -594,21 +590,6 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 		_, err = sess.Send(context.Background(), ChatTurn{Prompt: "hi"}, nil)
 		if !errors.Is(err, errAIBackendUnavailable) {
 			t.Errorf("Send error = %v, want unavailable", err)
-		}
-	})
-	t.Run("empty and missing peer files", func(t *testing.T) {
-		dir := shortTempDir(t)
-		empty := filepath.Join(dir, "empty.peer")
-		if err := os.WriteFile(empty, []byte(" \n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		for name, peer := range map[string]string{
-			"empty":   empty,
-			"missing": filepath.Join(dir, "missing.peer"),
-		} {
-			if path, err := peerSocketPath(peer); !errors.Is(err, errAIBackendUnavailable) || path != "" {
-				t.Errorf("%s peer = %q, %v, want unavailable", name, path, err)
-			}
 		}
 	})
 	t.Run("socket closes before done", func(t *testing.T) {

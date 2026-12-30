@@ -455,4 +455,3 @@ enum-launcher-provider-type-openai-compat = Compatível com OpenAI
 enum-launcher-provider-type-ollama = Ollama
 enum-launcher-backend-kind-command = Comando
 enum-launcher-backend-kind-socket = Socket
-enum-launcher-backend-kind-peer = Peer

@@ -23,15 +23,12 @@ const aiBackendConfigYAML = `launcher:
         quiet:
           kind: socket
           socket: /run/agent.sock
-        peer:
-          kind: peer
-          peer: /run/agent/peers/1.json
 `
 
 func TestAIBackendRegistryRoundTripsThroughTheConfig(t *testing.T) {
 	cfg := loadAIConfig(t, aiBackendConfigYAML)
 	ai := cfg.Launcher.Search.AI
-	if got := ai.BackendIDs(); !slices.Equal(got, []string{"agent", "peer", "quiet"}) {
+	if got := ai.BackendIDs(); !slices.Equal(got, []string{"agent", "quiet"}) {
 		t.Fatalf("backend ids = %v", got)
 	}
 	agent, ok := ai.BackendByID("agent")
@@ -41,9 +38,6 @@ func TestAIBackendRegistryRoundTripsThroughTheConfig(t *testing.T) {
 	if quiet, ok := ai.BackendByID("quiet"); !ok || quiet.Kind != BackendSocket || quiet.Socket != "/run/agent.sock" {
 		t.Errorf("quiet = %+v %v", quiet, ok)
 	}
-	if peer, ok := ai.BackendByID("peer"); !ok || peer.Kind != BackendPeer || peer.Peer != "/run/agent/peers/1.json" {
-		t.Errorf("peer = %+v %v", peer, ok)
-	}
 	if err := ai.Validate(); err != nil {
 		t.Errorf("valid backend config refused: %v", err)
 	}
@@ -52,7 +46,7 @@ func TestAIBackendRegistryRoundTripsThroughTheConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"agent"`, `"command":"my-agent"`, `"args":["serve","--stdio"]`, `"quiet"`, `"peer"`} {
+	for _, want := range []string{`"agent"`, `"command":"my-agent"`, `"args":["serve","--stdio"]`, `"quiet"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("marshaled backends %s lack %s", raw, want)
 		}
@@ -63,9 +57,6 @@ func TestAIBackendUnmarshalRejectsMalformedEntries(t *testing.T) {
 	var list AIBackendList
 	if err := list.UnmarshalConfig("not a backend table"); err == nil {
 		t.Error("a string decoded as a backend registry")
-	}
-	if err := list.UnmarshalConfig(map[string]any{"agent": map[string]any{"kind": "harness"}}); err == nil {
-		t.Error("a backend of a kind there is not decoded")
 	}
 	if err := list.UnmarshalConfig(map[string]any{"agent": map[string]any{"kind": "command", "args": 3}}); err == nil {
 		t.Error("an argument list of the wrong type decoded")
@@ -94,11 +85,9 @@ func TestAIBackendValidationChecksEveryConnectionDetail(t *testing.T) {
 		"unknown kind":    {"agent", LauncherAIBackend{Kind: "mystery"}},
 		"command missing": {"agent", LauncherAIBackend{Kind: BackendCommand}},
 		"socket missing":  {"agent", LauncherAIBackend{Kind: BackendSocket}},
-		"peer missing":    {"agent", LauncherAIBackend{Kind: BackendPeer}},
 		"newline in args": {"agent", LauncherAIBackend{Kind: BackendCommand, Command: "my-agent", Args: []string{"a\nb"}}},
-		"newline command": {"agent", LauncherAIBackend{Kind: BackendCommand, Command: "my-\nagent"}},
+		"newline command": {"agent", LauncherAIBackend{Kind: BackendCommand, Command: "my\nagent"}},
 		"newline socket":  {"agent", LauncherAIBackend{Kind: BackendSocket, Socket: "/run/a\nb"}},
-		"newline peer":    {"agent", LauncherAIBackend{Kind: BackendPeer, Peer: "/run/a\nb"}},
 		"newline workdir": {"agent", LauncherAIBackend{Kind: BackendCommand, Command: "my-agent", WorkingDir: "/tmp\na"}},
 	}
 	if err := valid.Validate(valid.Name); err != nil {
@@ -135,6 +124,22 @@ func TestAIConfigValidationChecksBackendsAndDefaults(t *testing.T) {
 	}
 }
 
+func TestAnAIBackendOfAnotherKindIsRefusedByName(t *testing.T) {
+	for _, kind := range []string{"harness", "peer", "mystery"} {
+		var list AIBackendList
+		err := list.UnmarshalConfig(map[string]any{"mine": map[string]any{"kind": kind}})
+		if err == nil {
+			t.Errorf("the kind %q decoded", kind)
+			continue
+		}
+		for _, want := range []string{"mine", kind, string(BackendCommand), string(BackendSocket)} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("the kind %q: %v, want it to name %q", kind, err, want)
+			}
+		}
+	}
+}
+
 func TestAIBackendConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(GenerateSchema(settingslocale.English)), &doc); err != nil {
@@ -155,7 +160,7 @@ func TestAIBackendConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	backend := defs["LauncherAIBackend"].(map[string]any)
 	bprops := backend["properties"].(map[string]any)
-	for _, key := range []string{"kind", "command", "args", "socket", "peer", "working-dir", "timeout-seconds"} {
+	for _, key := range []string{"kind", "command", "args", "socket", "working-dir", "timeout-seconds"} {
 		if _, ok := bprops[key]; !ok {
 			t.Errorf("LauncherAIBackend lacks %q", key)
 		}
@@ -167,7 +172,7 @@ func TestAIBackendConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	enum := defs["LauncherBackendKind"].(map[string]any)
 	raw, _ := json.Marshal(enum)
-	for _, want := range []string{`"command"`, `"socket"`, `"peer"`} {
+	for _, want := range []string{`"command"`, `"socket"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("backend kind schema %s lacks %s", raw, want)
 		}

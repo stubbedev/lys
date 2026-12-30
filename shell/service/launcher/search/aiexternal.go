@@ -12,7 +12,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -149,7 +148,7 @@ func openExternalConn(cfg config.LauncherAIBackend) (*externalConn, error) {
 	switch cfg.Kind {
 	case config.BackendCommand:
 		return openCommandConn(cfg)
-	case config.BackendSocket, config.BackendPeer:
+	case config.BackendSocket:
 		return openSocketConn(cfg)
 	default:
 		return nil, fmt.Errorf("%w: unknown backend kind %q", errAIBackendUnavailable, cfg.Kind)
@@ -199,13 +198,6 @@ func openCommandConn(cfg config.LauncherAIBackend) (*externalConn, error) {
 
 func openSocketConn(cfg config.LauncherAIBackend) (*externalConn, error) {
 	path := strings.TrimSpace(cfg.Socket)
-	if cfg.Kind == config.BackendPeer {
-		var err error
-		path, err = peerSocketPath(cfg.Peer)
-		if err != nil {
-			return nil, err
-		}
-	}
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", errAIBackendUnavailable, path, err)
@@ -218,32 +210,6 @@ func openSocketConn(cfg config.LauncherAIBackend) (*externalConn, error) {
 	out.close = conn.Close
 	go readExternalLines(conn, out)
 	return out, nil
-}
-
-func peerSocketPath(path string) (string, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return "", fmt.Errorf("%w: peer file is empty", errAIBackendUnavailable)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("%w: %s: %w", errAIBackendUnavailable, path, err)
-	}
-	if info.Mode()&os.ModeSocket != 0 {
-		return path, nil
-	}
-	data, err := os.ReadFile(path) //nolint:gosec // configured peer file
-	if err != nil {
-		return "", fmt.Errorf("%w: %s: %w", errAIBackendUnavailable, path, err)
-	}
-	socket := strings.TrimSpace(string(data))
-	if socket == "" {
-		return "", fmt.Errorf("%w: peer file %s is empty", errAIBackendUnavailable, path)
-	}
-	if !filepath.IsAbs(socket) {
-		socket = filepath.Join(filepath.Dir(path), socket)
-	}
-	return socket, nil
 }
 
 func readExternalLines(r io.Reader, conn *externalConn) {
