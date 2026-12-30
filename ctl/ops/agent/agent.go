@@ -10,19 +10,22 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 )
 
 // Noun is `lysctl agent`.
-func Noun() op.Noun { return noun(onAgents()) }
+func Noun() op.Noun {
+	return noun(onAgents(func(c *agentsock.Client) sessions { return c }), onAgents(func(c *agentsock.Client) asker { return c }))
+}
 
-func noun(on op.Service[sessions]) op.Noun {
+func noun(on op.Service[sessions], asking op.Service[asker]) op.Noun {
 	return op.Noun{
 		Name: "agent", Area: op.Apps, Summary: locale.Key("agent-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), show(on), rename(on), stop(on), remove(on), restore(on), models(on)}
+			return []op.Operation{run(on, asking), list(on), show(on), rename(on), stop(on), remove(on), restore(on), models(on)}
 		},
 	}
 }
@@ -42,14 +45,20 @@ type Session struct {
 }
 
 func describe(s agentsapi.Session, projects []agentsapi.Workspace) Session {
-	out := Session{ID: string(s.ID), Title: s.Title, Model: s.Model.String(), Updated: s.Updated, Tokens: s.Usage.Total()}
+	out := Session{ID: string(s.ID), Title: s.Title, Model: s.Model.String(), Updated: s.Updated, Tokens: s.Usage.Total(), Cost: costOf(s.Spending)}
 	if i := slices.IndexFunc(projects, func(w agentsapi.Workspace) bool { return w.ID == s.Workspace }); i >= 0 {
 		out.Project = projects[i].Root
 	}
-	if s.Unpriced() == 0 {
-		out.Cost = new(s.Cost.Dollars())
-	}
 	return out
+}
+
+// costOf is what was spent in US dollars, nil when it is not known of every
+// token.
+func costOf(s agentsapi.Spending) *float64 {
+	if s.Unpriced() != 0 {
+		return nil
+	}
+	return new(s.Cost.Dollars())
 }
 
 const (
@@ -140,12 +149,16 @@ func list(on op.Service[sessions]) op.Operation {
 	})
 }
 
-func sessionParam(on op.Service[sessions], id *string) op.Param {
-	return op.Arg("session", id, locale.Key("agent-param-session")).Completing(named.Completing(on, func(ctx context.Context, s sessions) ([]agentsapi.Session, error) {
+func completeSession(on op.Service[sessions]) func(context.Context) ([]op.Candidate, error) {
+	return named.Completing(on, func(ctx context.Context, s sessions) ([]agentsapi.Session, error) {
 		return read(ctx, s, "", page)
 	}, func(s agentsapi.Session) op.Candidate {
 		return op.Candidate{Value: string(s.ID), Help: locale.Verbatim(s.Title)}
-	}))
+	})
+}
+
+func sessionParam(on op.Service[sessions], id *string) op.Param {
+	return op.Arg("session", id, locale.Key("agent-param-session")).Completing(completeSession(on))
 }
 
 // find is the session whose id begins with prefix.

@@ -64,7 +64,7 @@ lysctl agent models                  # with their context and what they cost
 ```
 
 `--json` prints [each of these](/ctl/reference/agent) for programs.
-[`lys-agent run`](/agents/#ask-from-a-script) asks from a script.
+[`lysctl agent run`](/agents/#ask-from-a-script) asks from a script.
 
 ## Limits
 

@@ -52,25 +52,28 @@ reference.
 ## Ask from a script
 
 ```sh
-lys-agent run "Why does the build fail?"
-git diff | lys-agent run -q "Write a commit message for this"
+lysctl agent run "Why does the build fail?"
+git diff | lysctl agent run -q "Write a commit message for this" -
+lysctl agent run --project ~/work/shop - < prompt.txt
+lysctl agent run -s 3kq "And the tests?"    # goes on with a session
 ```
 
 | Option | What it does |
 | --- | --- |
-| `-C directory` | Works in this directory instead of the current one |
-| `-m provider/model` | Asks this model |
-| `-small-model provider/model` | Writes titles and summaries with this model |
-| `-reasoning-effort effort` | How much the model thinks |
-| `-s id` | Goes on with a session; the beginning of its id is enough |
-| `-q` | Prints only the last answer |
-| `-json` | Prints one JSON object a line: text, tool calls, results, usage and the outcome |
-| `-approve-all` | Allows every tool call that `deny` does not name |
+| `-m`, `--model` | Asks this model, as `provider/model` |
+| `--effort` | How much the model thinks |
+| `-q`, `--quiet` | Prints only the last answer |
+| `--json` | Prints one JSON object a line: text, tool calls, results, usage and the outcome |
+| `--approve-all` | Allows every tool call that `deny` does not name |
 
-A call that needs an approval is denied, as nobody is there to answer.
+`-` reads standard input. The answer goes to standard output, what the tools do to standard
+error. The [reference](/ctl/reference/agent#run) has every option, and
+[Scripts](/ctl/guide/scripts#exit-statuses) the exit statuses; Ctrl+C is `4`.
+
+A new session denies a call that needs an approval, as nobody is there to answer.
 
 ::: warning
-With `-approve-all` the model can run any command as you.
+With `--approve-all` the model can run any command as you.
 :::
 
 ## Running it

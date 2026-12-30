@@ -132,6 +132,7 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 | Before | Now |
 | --- | --- |
 | `lys-agent sessions` | [`lysctl agent list`](/ctl/reference/agent#list) |
+| `lys-agent run` | [`lysctl agent run`](/ctl/reference/agent#run) |
 
 ## lys-polkit
 

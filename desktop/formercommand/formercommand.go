@@ -154,6 +154,7 @@ var Commands = []Command{
 	{Former: "lys-power energy", Current: "lysctl power energy"},
 
 	{Former: "lys-agent sessions", Current: "lysctl agent list", Rewritten: alone},
+	{Former: "lys-agent run", Current: "lysctl agent run"},
 
 	{Former: "lys-polkit revoke", Current: "lysctl auth revoke"},
 

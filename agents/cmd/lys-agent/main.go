@@ -1,5 +1,4 @@
-// lys-agent is the client of the coding agents in a terminal, and asks them
-// from a command line.
+// lys-agent is the client of the coding agents in a terminal.
 package main
 
 import (
@@ -26,32 +25,37 @@ import (
 
 // The exit statuses.
 const (
-	exitOK        = 0
-	exitFailed    = 1
-	exitUsage     = 2
-	exitCancelled = 128 + int(syscall.SIGINT)
+	exitOK     = 0
+	exitFailed = 1
+	exitUsage  = 2
 )
+
+const usage = `Usage: ` + agentsapi.CLIProgram + ` [--approve-all | --version | --help]
+
+The coding agents in the terminal, for the project in the folder it is started
+in. lysctl agent asks them from a script, and lists the sessions and models.
+
+Options:
+  --approve-all  begin with a session that never asks, whatever the settings
+                 say; what your rules deny stays denied
+  --version      print the version and exit
+  --help         print this help and exit
+`
+
+var errNoTerminal = errors.New("it needs a terminal; lysctl agent run asks from a script")
 
 // invocation is where the program was started.
 type invocation struct {
-	dir     string
-	environ []string
-	// stdin is what is asked beside the arguments, nil for a terminal.
-	stdin          io.Reader
-	stdout, stderr io.Writer
-	connect        func() (agentsapi.Service, error)
-	// service is what connect answered, once there is something to ask.
-	service agentsapi.Service
-	newRun  func() agentsapi.RunID
-	// terminal is the client that shows in the terminal, nil without one. The
-	// session it begins with has the approvals, the config's for "".
-	terminal func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error
+	stdout io.Writer
+	// terminal is the client that shows in the terminal. The session it begins
+	// with has the approvals, the config's for "".
+	terminal func(ctx context.Context, approvals agentsapi.Approvals) error
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	code, err := start(ctx)
+	code, err := invocation{stdout: os.Stdout, terminal: inTerminal}.command(ctx, os.Args[1:])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", agentsapi.CLIProgram, err)
 	}
@@ -59,98 +63,61 @@ func main() {
 	os.Exit(code)
 }
 
-func start(ctx context.Context) (int, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return exitFailed, err
-	}
-	at := invocation{
-		dir: dir, environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, connect: connect, newRun: newRun,
-	}
-	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		at.terminal = func(ctx context.Context, service agentsapi.Service, approvals agentsapi.Approvals) error {
-			return inTerminal(ctx, service, dir, approvals)
-		}
-	}
-	if info, err := os.Stdin.Stat(); err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeNamedPipe != 0) {
-		at.stdin = os.Stdin
-	}
-	return at.command(ctx, os.Args[1:])
-}
-
 func isTerminal(f *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
 	return err == nil
 }
 
-func inTerminal(ctx context.Context, service agentsapi.Service, dir string, approvals agentsapi.Approvals) error {
+func inTerminal(ctx context.Context, approvals agentsapi.Approvals) error {
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
+		return errNoTerminal
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	return tui.Run(ctx, tui.Config{Service: service, Editor: tui.EditorOf(os.Getenv), Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now})
-}
-
-func connect() (agentsapi.Service, error) {
 	path, err := agentsock.SocketPath(xdg.OS)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return agentsock.NewClient(path), nil
+	return tui.Run(ctx, tui.Config{
+		Service: agentsock.NewClient(path), Editor: tui.EditorOf(os.Getenv), Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now,
+	})
 }
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` [-` + approveAll + ` | run [options] [prompt] | --version | --help]
-
-Without a command it is the client in the terminal, for the project in the
-folder it is started in.
-
-  run           ask once, with what stands on the standard input, and print the
-                answer
-  -` + approveAll + `  begin with a session that never asks, whatever the settings say
-
-lysctl agent lists the sessions and the models, and shows or deletes a session.
-`
-
 func (at invocation) command(ctx context.Context, args []string) (int, error) {
-	var approvals agentsapi.Approvals
-	if len(args) == 1 && (args[0] == "-"+approveAll || args[0] == "--"+approveAll) {
-		approvals, args = agentsapi.ApproveAll, nil
-	}
-	switch {
-	case len(args) == 0 && at.terminal != nil:
-		service, err := at.connect()
-		if err == nil {
-			err = at.terminal(ctx, service, approvals)
-		}
-		if err != nil {
-			return exitFailed, err
-		}
-		return exitOK, nil
-	case len(args) == 0:
-		fmt.Fprint(at.stderr, usage)
-		return exitUsage, nil
-	case args[0] == "-h" || args[0] == "--help":
-		fmt.Fprint(at.stdout, usage)
-		return exitOK, nil
-	case args[0] == "--version":
-		fmt.Fprintln(at.stdout, agentsapi.CLIProgram, buildinfo.Version())
-		return exitOK, nil
-	}
-	if args[0] != "run" {
-		if former, gone := formercommand.Find(agentsapi.CLIProgram + " " + strings.Join(args, " ")); gone {
-			return exitUsage, errors.New(former.String())
-		}
-		return exitUsage, fmt.Errorf("unknown command %q", args[0])
-	}
-	o, err := at.parse(args[1:])
-	switch {
+	fs := flag.NewFlagSet(agentsapi.CLIProgram, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	approveAll := fs.Bool("approve-all", false, "")
+	version := fs.Bool("version", false, "")
+	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(at.stdout, usage)
 		return exitOK, nil
 	case err != nil:
 		return exitUsage, err
+	case fs.NArg() > 0:
+		if former, gone := formercommand.Find(agentsapi.CLIProgram + " " + strings.Join(fs.Args(), " ")); gone {
+			return exitUsage, errors.New(former.String())
+		}
+		return exitUsage, fmt.Errorf("unknown command %q", fs.Arg(0))
+	case *version:
+		fmt.Fprintln(at.stdout, agentsapi.CLIProgram, buildinfo.Version())
+		return exitOK, nil
 	}
-	if at.service, err = at.connect(); err != nil {
+	var approvals agentsapi.Approvals
+	if *approveAll {
+		approvals = agentsapi.ApproveAll
+	}
+	switch err := at.terminal(ctx, approvals); {
+	case errors.Is(err, errNoTerminal):
+		return exitUsage, err
+	case err != nil:
 		return exitFailed, err
 	}
-	return at.run(ctx, o)
+	return exitOK, nil
 }

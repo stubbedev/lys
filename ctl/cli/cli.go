@@ -164,8 +164,10 @@ func (s *session) show(result op.Result, stream bool) error {
 	} else {
 		a = s.Out.document(result.View(), s.Words)
 	}
-	if a.notice != "" {
-		fmt.Fprintln(s.Err, s.Err.paint(muted, op.Clean(a.notice)))
+	for _, notice := range a.notices {
+		if notice != "" {
+			fmt.Fprintln(s.Err, s.Err.paint(muted, op.Clean(notice)))
+		}
 	}
 	if len(a.text) == 0 {
 		return nil

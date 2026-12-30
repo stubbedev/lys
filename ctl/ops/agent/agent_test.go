@@ -132,7 +132,7 @@ func TestCommands(t *testing.T) {
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			f := filled()
-			got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, strings.Fields(tc.args)...)...)
+			got := clitest.Console{}.Run(noun(clitest.Service[sessions](f), clitest.Service[asker](nil)), append([]string{"agent"}, strings.Fields(tc.args)...)...)
 			if got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
@@ -153,7 +153,7 @@ func TestASessionIsChanged(t *testing.T) {
 		{[]string{"restore", "old1"}, "restore old1", "Last week\told1\n"},
 	} {
 		f := filled()
-		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, tc.args...)...)
+		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f), clitest.Service[asker](nil)), append([]string{"agent"}, tc.args...)...)
 		if got != (clitest.Outcome{Out: tc.out}) || !slices.Equal(f.did, []string{tc.did}) {
 			t.Errorf("%q: %+v, did %q", tc.args, got, f.did)
 		}
@@ -174,7 +174,7 @@ func TestWhatCannotBeDone(t *testing.T) {
 		"restore old": {op.Failed, `2 deleted sessions have an id that begins with "old"`},
 	} {
 		f := filled()
-		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f)), append([]string{"agent"}, strings.Fields(args)...)...)
+		got := clitest.Console{}.Run(noun(clitest.Service[sessions](f), clitest.Service[asker](nil)), append([]string{"agent"}, strings.Fields(args)...)...)
 		if got.Status != int(want.kind) || !strings.Contains(got.Err, want.says) || len(f.deleted)+len(f.did) != 0 {
 			t.Errorf("%s: %+v, deleted %q", args, got, f.deleted)
 		}
@@ -183,7 +183,7 @@ func TestWhatCannotBeDone(t *testing.T) {
 
 func TestASessionIsShownWithoutWhatOnlyTheModelIsTold(t *testing.T) {
 	on := clitest.Service[sessions](filled())
-	got := clitest.Console{}.Run(noun(on), "agent", "show", "abc")
+	got := clitest.Console{}.Run(noun(on, clitest.Service[asker](nil)), "agent", "show", "abc")
 	at := 0
 	for _, want := range []string{"Mend the build", "You", "Why does it fail?", "log.txt", "Agent", "Read main.go", "A bracket is missing."} {
 		i := strings.Index(got.Out[at:], want)
@@ -197,7 +197,7 @@ func TestASessionIsShownWithoutWhatOnlyTheModelIsTold(t *testing.T) {
 			t.Errorf("%q is shown", hidden)
 		}
 	}
-	asJSON := clitest.Console{}.Run(noun(on), "agent", "show", "abc", "--json")
+	asJSON := clitest.Console{}.Run(noun(on, clitest.Service[asker](nil)), "agent", "show", "abc", "--json")
 	if asJSON.Status != 0 || !strings.Contains(asJSON.Out, `"by"`) || !strings.Contains(asJSON.Out, "Read main.go") {
 		t.Errorf("as JSON %+v", asJSON)
 	}

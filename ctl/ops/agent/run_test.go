@@ -1,18 +1,17 @@
-package main
+package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -20,8 +19,9 @@ import (
 	"github.com/stubbedev/lys/agents/daemon"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/modeltest"
+	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -34,7 +34,6 @@ type machine struct {
 	large  *modeltest.Model
 	client *agentsock.Client
 	stop   func()
-	runs   int
 }
 
 // lines keeps the log of the service until the test ends.
@@ -110,32 +109,20 @@ func boot(t *testing.T, large *modeltest.Model, settings ...string) *machine {
 	}
 }
 
-type ran struct {
-	code           int
-	err            error
-	stdout, stderr string
-}
-
-func (m *machine) agent(ctx context.Context, stdin string, args ...string) ran {
+// ask runs `lysctl agent run` with the arguments, in the folder of the project.
+func (m *machine) ask(input string, args ...string) clitest.Outcome {
 	m.Helper()
-	m.runs++
-	var stdout, stderr bytes.Buffer
-	at := invocation{
-		dir: m.work, environ: []string{"PATH=" + os.Getenv("PATH"), "FROM_CLIENT=yes"}, stdout: &stdout, stderr: &stderr, connect: func() (agentsapi.Service, error) { return m.client, nil },
-		newRun: func() agentsapi.RunID { return agentsapi.RunID(fmt.Sprint("run", m.runs)) },
+	m.Chdir(m.work)
+	if !slices.Contains(args, "--session") {
+		args = append([]string{"--small-model", "local/small"}, args...)
 	}
-	if stdin != "" {
-		at.stdin = strings.NewReader(stdin)
-	}
-	if len(args) > 1 && args[0] == "run" && !slices.Contains(args, "-s") {
-		args = slices.Insert(slices.Clone(args), 1, "-small-model", "local/small")
-	}
-	code, err := at.command(ctx, args)
-	return ran{code, err, stdout.String(), stderr.String()}
+	return clitest.Console{Input: input}.Run(m.noun(), append([]string{"agent", "run"}, args...)...)
 }
 
-func (r ran) String() string {
-	return fmt.Sprintf("exit status %d, %v, stdout %q, stderr %q", r.code, r.err, r.stdout, r.stderr)
+func (m *machine) noun() op.Noun {
+	on, asking := clitest.Service[sessions](m.client), clitest.Service[asker](m.client)
+	on.Kind, asking.Kind = kindOf, kindOf
+	return noun(on, asking)
 }
 
 func call(id, name string, args map[string]any) agentsapi.Call {
@@ -166,14 +153,15 @@ func (m *machine) holds(name, want string) {
 	}
 }
 
-func TestRunWorksInTheProject(t *testing.T) {
+func TestAnAgentWorksInTheProject(t *testing.T) {
 	m := boot(t, script())
-	got := m.agent(t.Context(), "and this", "run", "-approve-all", "change it")
-	if got.code != exitOK || got.err != nil || got.stdout != "Looking.\nIt is done.\n" {
+	t.Setenv("FROM_CLIENT", "yes")
+	got := m.ask("and this", "--approve-all", "change it", "-")
+	if got.Status != 0 || got.Out != "Looking.\nIt is done.\n" {
 		t.Error(got)
 	}
-	if n := strings.Count(got.stderr, "> "); n != 3 || strings.Contains(got.stderr, "< ") {
-		t.Errorf("stderr %q", got.stderr)
+	if n := strings.Count(got.Err, "> "); n != 3 || strings.Contains(got.Err, "< ") {
+		t.Errorf("it told of %q", got.Err)
 	}
 	m.holds("a.txt", "one\n2\n")
 	m.holds("b.txt", "yes\n")
@@ -194,47 +182,48 @@ func TestRunWorksInTheProject(t *testing.T) {
 	}
 }
 
-func TestRunTellsEverythingAsJSON(t *testing.T) {
+func TestEverythingIsToldAsJSON(t *testing.T) {
 	m := boot(t, script())
-	got := m.agent(t.Context(), "", "run", "--json", "--approve-all", "-m", "local/large", "change it")
-	if got.code != exitOK || got.err != nil || got.stderr != "" {
+	got := m.ask("change it", "--json", "--approve-all", "-m", "local/large", "-")
+	if got.Status != 0 || got.Err != "" {
 		t.Error(got)
 	}
-	var types []string
-	var all []line
-	for text := range strings.Lines(got.stdout) {
-		var l line
-		if err := json.Unmarshal([]byte(text), &l); err != nil {
+	var types []EventType
+	var all []Event
+	for text := range strings.Lines(got.Out) {
+		var e Event
+		if err := json.Unmarshal([]byte(text), &e); err != nil {
 			t.Fatal(err)
 		}
-		types = append(types, l.Type)
-		all = append(all, l)
+		types = append(types, e.Type)
+		all = append(all, e)
 	}
-	if want := []string{"session", "text", "tool-call", "tool-call", "tool-call", "usage", "tool-result", "tool-result", "tool-result", "text", "usage", "outcome"}; !slices.Equal(types, want) {
+	if want := []EventType{"session", "text", "tool-call", "tool-call", "tool-call", "usage", "tool-result", "tool-result", "tool-result", "text", "usage", "outcome"}; !slices.Equal(types, want) {
 		t.Fatalf("printed %v", types)
 	}
-	if o := all[len(all)-1].Outcome; o.Run != "run1" || o.Text != "It is done.\n" || o.Usage.Input != 300 {
+	if o := all[len(all)-1]; o.Text != "It is done.\n" || o.Usage.Input != 300 {
 		t.Errorf("outcome %+v", o)
 	}
 	if u := all[5].Usage; u.Output != 10 {
 		t.Errorf("usage %+v", u)
 	}
-
-	id := string(all[0].Session.ID)
-	again := m.agent(t.Context(), "", "run", "-q", "-s", id[:8], "more")
-	if again.code != exitOK || again.stdout != "Again.\n" || again.stderr != "" {
-		t.Errorf("going on gives %v", again)
+	if s := all[0].Session; s.Project != m.work || s.Model != "local/large" {
+		t.Errorf("session %+v", s)
 	}
-	messages, err := m.client.Messages(t.Context(), agentsapi.ListMessages{Session: all[0].Session.ID, Limit: 100})
+
+	id := all[0].Session.ID
+	if again := m.ask("", "-q", "--session", id[:8], "more"); again != (clitest.Outcome{Out: "Again.\n"}) {
+		t.Errorf("going on gives %+v", again)
+	}
+	messages, err := m.client.Messages(t.Context(), agentsapi.ListMessages{Session: agentsapi.SessionID(id), Limit: 100})
 	if err != nil || len(messages) != 6 {
 		t.Errorf("the session holds %d messages, %v", len(messages), err)
 	}
 }
 
-func TestRunDeniesWhatNobodyApproves(t *testing.T) {
+func TestWhatNobodyApprovesIsDenied(t *testing.T) {
 	m := boot(t, script())
-	got := m.agent(t.Context(), "", "run", "change it")
-	if got.code != exitOK || !strings.Contains(got.stderr, "< denied: ") {
+	if got := m.ask("", "change it"); got.Status != 0 || !strings.Contains(got.Err, "< denied: ") {
 		t.Error(got)
 	}
 	if _, err := os.Stat(filepath.Join(m.work, "b.txt")); !errors.Is(err, os.ErrNotExist) {
@@ -245,13 +234,13 @@ func TestRunDeniesWhatNobodyApproves(t *testing.T) {
 func TestTheSettingSaysWhatAScriptMay(t *testing.T) {
 	const never = "agents:\n  approvals: never\n"
 	m := boot(t, script(), never)
-	if got := m.agent(t.Context(), "", "run", "change it"); got.code != exitOK || strings.Contains(got.stderr, "< denied: ") {
+	if got := m.ask("", "change it"); got.Status != 0 || strings.Contains(got.Err, "< denied: ") {
 		t.Error(got)
 	}
-	m.holds("b.txt", "yes\n")
+	m.holds("b.txt", "\n")
 
 	m = boot(t, script(), never, "mcp:\n  deny-tools: [\"agent_shell_*\"]\n")
-	if got := m.agent(t.Context(), "", "run", "-approve-all", "change it"); got.code != exitOK || !strings.Contains(got.stderr, "< denied: ") {
+	if got := m.ask("", "--approve-all", "change it"); got.Status != 0 || !strings.Contains(got.Err, "< denied: ") {
 		t.Error(got)
 	}
 	m.holds("a.txt", "one\n2\n")
@@ -260,48 +249,45 @@ func TestTheSettingSaysWhatAScriptMay(t *testing.T) {
 	}
 }
 
-func TestRunFails(t *testing.T) {
+func TestWhyAnAgentCannotBeAsked(t *testing.T) {
 	m := boot(t, modeltest.New(modeltest.Answer{Err: errors.New("bad request")}))
-	if got := m.agent(t.Context(), "", "run", "x"); got.code != exitFailed || !errors.Is(got.err, &agentsapi.Error{Code: agentsapi.CodeModel}) {
-		t.Error(got)
-	}
 	for name, tc := range map[string]struct {
 		args []string
-		code int
+		kind op.Kind
+		says string
 	}{
-		"no command":      {nil, exitUsage},
-		"another command": {[]string{"walk"}, exitUsage},
-		"no prompt":       {[]string{"run"}, exitUsage},
-		"no such flag":    {[]string{"run", "-zzz", "x"}, exitUsage},
-		"half a model":    {[]string{"run", "-m", "large", "x"}, exitUsage},
-		"no such effort":  {[]string{"run", "-reasoning-effort", "huge", "x"}, exitUsage},
-		"no such model":   {[]string{"run", "-m", "local/gone", "x"}, exitFailed},
-		"no such session": {[]string{"run", "-s", "zzzzzz", "x"}, exitFailed},
-		"no such place":   {[]string{"run", "-C", "gone", "x"}, exitFailed},
-		"help":            {[]string{"--help"}, exitOK},
-		"help of run":     {[]string{"run", "-h"}, exitOK},
+		"the model fails":     {[]string{"x"}, op.Failed, "bad request"},
+		"no prompt":           {nil, op.Misused, "PROMPT is missing"},
+		"an empty prompt":     {[]string{" "}, op.Misused, "there is no prompt"},
+		"half a model":        {[]string{"-m", "large", "x"}, op.Misused, "provider/model"},
+		"no such effort":      {[]string{"--effort", "huge", "x"}, op.Misused, "minimal"},
+		"no such model":       {[]string{"-m", "local/gone", "x"}, op.Failed, "gone"},
+		"no such session":     {[]string{"--session", "zzzzzz", "x"}, op.Failed, "zzzzzz"},
+		"a session elsewhere": {[]string{"--session", "zzzzzz", "--project", ".", "x"}, op.Misused, "project already"},
+		"no such folder":      {[]string{"--project", "gone", "x"}, op.Failed, "gone"},
 	} {
-		if got := m.agent(t.Context(), "", tc.args...); got.code != tc.code {
-			t.Errorf("%s: %v", name, got)
+		if got := m.ask("", tc.args...); got.Status != int(tc.kind) || got.Out != "" || !strings.Contains(got.Err, tc.says) {
+			t.Errorf("%s: %+v, want status %d and %q", name, got, tc.kind, tc.says)
 		}
 	}
 	m.stop()
-	if got := m.agent(t.Context(), "", "run", "x"); got.code != exitFailed || !errors.Is(got.err, agentsock.ErrNotRunning) {
-		t.Errorf("without the service: %v", got)
+	if got := m.ask("", "x"); got.Status != int(op.NotRunning) {
+		t.Errorf("without the service: %+v", got)
 	}
 }
 
-func TestAnInterruptCancelsTheTurn(t *testing.T) {
+func TestAnInterruptStopsTheSession(t *testing.T) {
 	told := make(chan struct{})
 	held := modeltest.Say("Begun")
 	held.Hold, held.Told = make(chan struct{}), told
 	m := boot(t, modeltest.New(held))
-	ctx, interrupt := context.WithCancel(t.Context())
 	go func() {
 		<-told
-		interrupt()
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Error(err)
+		}
 	}()
-	if got := m.agent(ctx, "", "run", "x"); got.code != exitCancelled {
+	if got := m.ask("", "x"); got.Status != int(op.Refused) || !strings.Contains(got.Err, "cancelled") {
 		t.Error(got)
 	}
 	sessions, err := m.client.Sessions(t.Context(), agentsapi.ListSessions{})
@@ -311,68 +297,13 @@ func TestAnInterruptCancelsTheTurn(t *testing.T) {
 	var view agentsapi.View
 	if err := agentsapi.Keep(t.Context(), m.client, sessions[0].ID, &view, func(agentsapi.What) error {
 		if view.Turn == nil {
-			return errDone
+			return errEnded
 		}
 		return nil
-	}); !errors.Is(err, errDone) {
+	}); !errors.Is(err, errEnded) {
 		t.Fatal(err)
 	}
 	if o := view.Outcomes; len(o) != 1 || !o[0].Cancelled {
 		t.Errorf("the turn ended as %+v", o)
-	}
-}
-
-func TestWhatNeedsNoService(t *testing.T) {
-	unreachable := errors.New("no session")
-	for arg, want := range map[string]struct {
-		code int
-		err  error
-		out  string
-	}{
-		"--version": {code: exitOK, out: agentsapi.CLIProgram + " " + buildinfo.Version() + "\n"},
-		"--help":    {code: exitOK, out: usage},
-		"run":       {code: exitFailed, err: unreachable},
-	} {
-		var out strings.Builder
-		at := invocation{stdin: strings.NewReader("x"), stdout: &out, stderr: io.Discard, connect: func() (agentsapi.Service, error) { return nil, unreachable }}
-		if code, err := at.command(t.Context(), []string{arg}); code != want.code || !errors.Is(err, want.err) || out.String() != want.out {
-			t.Errorf("%s: %d, %v, %q", arg, code, err, out.String())
-		}
-	}
-}
-
-func TestWithoutArgumentsATerminalHasItsClient(t *testing.T) {
-	for name, tc := range map[string]struct {
-		terminal  bool
-		failed    error
-		args      []string
-		approvals agentsapi.Approvals
-		shows     int
-		code      int
-	}{
-		"in a terminal": {terminal: true, shows: 1, code: exitOK},
-		"it fails":      {terminal: true, failed: errors.New("no screen"), shows: 1, code: exitFailed},
-		"never asking":  {terminal: true, args: []string{"-approve-all"}, approvals: agentsapi.ApproveAll, shows: 1, code: exitOK},
-		"spelled long":  {terminal: true, args: []string{"--approve-all"}, approvals: agentsapi.ApproveAll, shows: 1, code: exitOK},
-		"in a pipe":     {code: exitUsage},
-		"never, a pipe": {args: []string{"-approve-all"}, code: exitUsage},
-		"with a word":   {terminal: true, args: []string{"--version"}, code: exitOK},
-	} {
-		t.Run(name, func(t *testing.T) {
-			shown := 0
-			at := invocation{stdout: io.Discard, stderr: io.Discard, connect: func() (agentsapi.Service, error) { return nil, nil }}
-			if tc.terminal {
-				at.terminal = func(_ context.Context, _ agentsapi.Service, approvals agentsapi.Approvals) error {
-					shown++
-					if approvals != tc.approvals {
-						t.Errorf("it begins with %q", approvals)
-					}
-					return tc.failed
-				}
-			}
-			if code, err := at.command(t.Context(), tc.args); code != tc.code || !errors.Is(err, tc.failed) || shown != tc.shows {
-				t.Errorf("it ends with %d, %v and showed the client %d times", code, err, shown)
-			}
-		})
 	}
 }

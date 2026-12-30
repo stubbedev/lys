@@ -91,8 +91,8 @@ func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
 			if want := !operation.Streams && !left; tools[name] != want {
 				t.Errorf("%s is a tool: %t, want %t", name, tools[name], want)
 			}
-			if operation.Streams && left {
-				t.Errorf("%s streams, which leaves it out already", name)
+			if operation.Streams && left == (operation.Effect == op.Read) {
+				t.Errorf("%s streams and is left out: %t, though only a stream that does more than read needs a reason", name, left)
 			}
 		}
 	}

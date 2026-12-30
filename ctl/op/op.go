@@ -156,9 +156,11 @@ type WatchSpec[S, P, R any] struct {
 	Summary  locale.Text
 	Help     locale.Text
 	Examples []Example
-	Params   func(*P) []Param
-	Run      func(context.Context, S, P) iter.Seq2[R, error]
-	View     func(R) Document
+	// Effect is Read unless it says otherwise.
+	Effect Effect
+	Params func(*P) []Param
+	Run    func(context.Context, S, P) iter.Seq2[R, error]
+	View   func(R) Document
 }
 
 // Files is files on this computer. A folder stands for all that is in it.
@@ -279,7 +281,7 @@ func asking[S, P any](service Service[S], values *P, ask func(context.Context, S
 func Watch[S, P, R any](service Service[S], spec WatchSpec[S, P, R]) Operation {
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: Read, Streams: true, Limited: service.limited, Returns: reflect.TypeFor[R](),
+		Effect: cmp.Or(spec.Effect, Read), Streams: true, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.watch = func(ctx context.Context) iter.Seq2[Result, error] {

@@ -583,15 +583,12 @@
       "agents/agentsapi",
       "agents/agentsock",
       "agents/internal/tui",
-      "desktop/config",
       "desktop/formercommand",
       "lib/buildinfo",
       "lib/xdg"
     ],
     "external": [
       "context",
-      "crypto/rand",
-      "encoding/json",
       "errors",
       "flag",
       "fmt",
@@ -599,24 +596,15 @@
       "io",
       "os",
       "os/signal",
-      "path/filepath",
-      "slices",
       "strings",
       "syscall",
       "time"
     ],
     "testImports": [
-      "agents/daemon",
-      "agents/model",
-      "agents/model/modeltest",
-      "desktop/identity",
-      "lib/sockdir",
       "lib/testhome"
     ],
     "testExternal": [
-      "bytes",
-      "net/http/httptest",
-      "sync",
+      "slices",
       "testing"
     ]
   },
@@ -3963,23 +3951,39 @@
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/named",
+      "desktop/config",
       "lib/xdg"
     ],
     "external": [
       "context",
+      "crypto/rand",
       "errors",
+      "iter",
+      "os",
+      "os/signal",
       "slices",
       "strconv",
       "strings",
+      "syscall",
       "time"
     ],
     "testImports": [
+      "agents/daemon",
+      "agents/model",
+      "agents/model/modeltest",
       "ctl/cli/clitest",
       "ctl/ops/opstest",
+      "desktop/identity",
+      "lib/sockdir",
       "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
+      "encoding/json",
+      "fmt",
+      "net/http/httptest",
+      "path/filepath",
+      "sync",
       "testing"
     ]
   },

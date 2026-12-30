@@ -60,6 +60,18 @@ Some commands have the names that their neighbours have. Those in the configs of
 | `lysctl todo add`, `lysctl note add` | `lysctl todo create`, `lysctl note create` |
 | `lysctl note new` | `lysctl note compose` |
 | `lys-agent sessions`, `lys-agent models` | `lysctl agent list`, `lysctl agent models` |
+| `lys-agent run` | `lysctl agent run` |
+
+`lysctl agent run` reads standard input where a `-` stands, and has other options:
+
+```sh
+git diff | lys-agent run -C shop -reasoning-effort low "Review this"      # before
+git diff | lysctl agent run --project shop --effort low "Review this" -   # now
+```
+
+- Every option but `-m`, `-s` and `-q` has two dashes: `--approve-all`, `--json`, `--small-model`.
+- `--json` prints [other fields](/ctl/reference/agent#run), and an error goes to standard error.
+- A cancelled run exits with status 4, not 130.
 
 ## From 0.5.6
 

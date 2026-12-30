@@ -142,6 +142,7 @@ More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`to
 ## Coding agents
 
 ```sh
+lysctl agent run "Why does the build fail?"
 lysctl agent list --project ~/work/shop
 lysctl agent show 3kq                   # the beginning of an id is enough
 lysctl agent models

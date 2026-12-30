@@ -26,6 +26,25 @@ agent-error-several-deleted =
        *[other] { $count } sessioni eliminate hanno un identificativo che inizia con { $name }
     }
 
+## run
+agent-run = Interroga un agente e mostra ciò che risponde
+agent-run-help = Lavora nel progetto di una cartella, in una nuova sessione se non ne è indicata una. Una chiamata che richiede un’approvazione viene negata in una nuova sessione, perché non c’è nessuno che risponda. Ciò che fanno gli strumenti è scritto nell’output di errore. Ctrl+C lo ferma.
+agent-run-prompt = Che cosa chiedere
+agent-run-input = Ciò che l’accompagna, come un diff
+agent-run-project = La cartella in cui lavorare, quella attuale se omessa
+agent-run-session = L’identificativo di una sessione da continuare, o il suo inizio
+agent-run-model = Il modello da interrogare, come fornitore/modello
+agent-run-small-model = Il modello che scrive titoli e riassunti, come fornitore/modello
+agent-run-effort = Quanto riflette il modello
+agent-run-quiet = Mostra solo l’ultima risposta
+agent-run-approve-all = Consenti ogni chiamata agli strumenti senza chiedere, qualunque cosa dicano le impostazioni; ciò che le tue regole negano resta negato
+agent-run-example-1 = Chiedi del progetto in questa cartella
+agent-run-example-2 = Fai scrivere un messaggio su ciò che mostra git diff, ricevuto da una pipe
+agent-run-waits = attende un’approvazione: { $action }
+agent-error-model = { $value } non è un modello: scrivilo come fornitore/modello
+agent-error-no-prompt = non c’è alcuna richiesta
+agent-error-session-project = una sessione ha già un progetto, quindi non se ne può indicare un altro
+
 ## list
 agent-list = Elenca le sessioni, prima l’ultima modificata
 agent-list-project = La cartella dell’unico progetto da elencare

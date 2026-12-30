@@ -26,6 +26,25 @@ agent-error-several-deleted =
        *[other] { $count } deleted sessions have an id that begins with { $name }
     }
 
+## run
+agent-run = Ask an agent, and print what it answers
+agent-run-help = It works in the project of a folder, in a new session unless one is named. A call that needs an approval is denied in a new session, since nobody is there to answer. What the tools do is told on standard error. Ctrl+C stops it.
+agent-run-prompt = What to ask
+agent-run-input = What goes along with it, such as a diff
+agent-run-project = The folder to work in, the current one when left out
+agent-run-session = The id of a session to go on with, or the beginning of one
+agent-run-model = The model to ask, as provider/model
+agent-run-small-model = The model that writes titles and summaries, as provider/model
+agent-run-effort = How much the model thinks
+agent-run-quiet = Print only the last answer
+agent-run-approve-all = Allow every tool call without asking, whatever the settings say; what your rules deny stays denied
+agent-run-example-1 = Ask about the project in this folder
+agent-run-example-2 = Have a message written about what git diff prints, piped to it
+agent-run-waits = waits for an approval: { $action }
+agent-error-model = { $value } is no model: write it as provider/model
+agent-error-no-prompt = there is no prompt
+agent-error-session-project = a session has a project already, so no other can be given
+
 ## list
 agent-list = List the sessions, the last changed first
 agent-list-project = The folder of the only project to list

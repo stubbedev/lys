@@ -102,6 +102,7 @@ func TestAnAreaIsNamed(t *testing.T) {
 func TestAnOperationTellsWhichFilesItTouches(t *testing.T) {
 	left := map[string]string{
 		"agent list":         "names the folder of a project",
+		"agent run":          "names the folder of a project",
 		"app start":          "hands the file to the app",
 		"compositor upgrade": "runs the program",
 		"file list":          "tells the names of the files",

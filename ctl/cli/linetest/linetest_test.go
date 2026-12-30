@@ -45,6 +45,7 @@ func TestCheckRefusesWhatLysctlDoes(t *testing.T) {
 
 // arguments are what the commands take that need some.
 var arguments = map[string]string{
+	"lysctl agent run":                "hello",
 	"lysctl media use":                "Spotify",
 	"lysctl notification dismiss":     "12",
 	"lysctl notification dnd --until": "17:30",

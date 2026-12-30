@@ -9,6 +9,69 @@ outline: 2
 
 The sessions of the coding agents and their models.
 
+## run
+
+Ask an agent, and print what it answers. What it does cannot be undone.
+
+```sh
+lysctl agent run PROMPT [INPUT] [OPTION]...
+```
+
+It works in the project of a folder, in a new session unless one is named. A call that needs an approval is denied in a new session, since nobody is there to answer. What the tools do is told on standard error. Ctrl+C stops it.
+
+| Argument | Meaning |
+| --- | --- |
+| `PROMPT` | What to ask (- reads standard input) |
+| `INPUT` | What goes along with it, such as a diff (- reads standard input) |
+
+| Option | Meaning |
+| --- | --- |
+| `--approve-all` | Allow every tool call without asking, whatever the settings say; what your rules deny stays denied |
+| `--effort STRING` | How much the model thinks (none, minimal, low, medium, high, xhigh, max) |
+| `-m, --model STRING` | The model to ask, as provider/model |
+| `--project STRING` | The folder to work in, the current one when left out |
+| `-q, --quiet` | Print only the last answer |
+| `-s, --session STRING` | The id of a session to go on with, or the beginning of one |
+| `--small-model STRING` | The model that writes titles and summaries, as provider/model |
+
+```sh
+# Ask about the project in this folder
+lysctl agent run "Why does the build fail?"
+# Have a message written about what git diff prints, piped to it
+lysctl agent run --quiet "Write a commit message for this" -
+```
+
+With `--json` it prints for each value, on a line of its own, an object:
+
+| JSON | Holds |
+| --- | --- |
+| `type` | string (session, text, tool-call, usage, approval, tool-result, outcome) |
+| `session` | object or null, left out when empty |
+| `session.id` | string |
+| `session.title` | string |
+| `session.project` | string |
+| `session.model` | string |
+| `session.updated` | string |
+| `session.tokens` | integer |
+| `session.cost` | number or null, left out when empty |
+| `text` | string, left out when empty |
+| `call` | object or null, left out when empty |
+| `call.id` | string |
+| `call.tool` | string |
+| `call.arguments` | string |
+| `result` | object or null, left out when empty |
+| `result.call` | string |
+| `result.status` | string |
+| `result.text` | string |
+| `usage` | object or null, left out when empty |
+| `usage.input` | integer |
+| `usage.cache_read` | integer |
+| `usage.cache_write` | integer |
+| `usage.output` | integer |
+| `usage.reasoning` | integer |
+| `usage.cost` | number or null, left out when empty |
+| `approval` | string, left out when empty |
+
 ## list
 
 List the sessions, the last changed first. It changes nothing.

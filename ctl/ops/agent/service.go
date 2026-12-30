@@ -25,15 +25,17 @@ type sessions interface {
 	Models(ctx context.Context, req agentsapi.None) ([]agentsapi.Model, error)
 }
 
-func onAgents() op.Service[sessions] {
-	return op.Service[sessions]{
+// onAgents is the service as what an operation needs of it.
+func onAgents[S any](as func(*agentsock.Client) S) op.Service[S] {
+	return op.Service[S]{
 		Name: locale.Key("agent-service"), Provider: agentsapi.Program, Kind: kindOf,
-		Dial: func(context.Context) (sessions, error) {
+		Dial: func(context.Context) (S, error) {
 			path, err := agentsock.SocketPath(xdg.OS)
 			if err != nil {
-				return nil, err
+				var none S
+				return none, err
 			}
-			return agentsock.NewClient(path), nil
+			return as(agentsock.NewClient(path)), nil
 		},
 	}
 }

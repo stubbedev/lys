@@ -103,6 +103,16 @@ func EffortOf(e config.AgentEffort) Effort {
 	return Effort(e)
 }
 
+// Values are the efforts that a user may ask for, by name.
+func (Effort) Values() []string {
+	efforts := Efforts()
+	names := make([]string, len(efforts))
+	for i, e := range efforts {
+		names[i] = string(e)
+	}
+	return names
+}
+
 // Efforts are every effort a user may ask for, from the least.
 func Efforts() []Effort {
 	return []Effort{EffortNone, EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}

@@ -8,14 +8,15 @@ type omission struct{ tool, why string }
 // ofAgents is why the operations on the coding agents are no tools.
 const ofAgents = "the tools of the coding agents go by the group agent, and what one session may ask of another is theirs to say"
 
-// leftOut is every operation that is no tool, beside those that stream: a
-// call has one answer, and a stream has no last one.
+// leftOut is every operation that is no tool, beside those that follow
+// something: a call has one answer, and a stream has no last one.
 var leftOut = [...]omission{
 	{"agent_delete", ofAgents},
 	{"agent_list", ofAgents},
 	{"agent_models", ofAgents},
 	{"agent_rename", ofAgents},
 	{"agent_restore", ofAgents},
+	{"agent_run", "an assistant would start another one, whose tools and approvals are not those that the user gave it"},
 	{"agent_show", ofAgents},
 	{"agent_stop", ofAgents},
 	{"capture_region", "it waits for the user to drag a region; capture_output and capture_window take their picture without them"},

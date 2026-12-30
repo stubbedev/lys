@@ -289,8 +289,8 @@ func TestProseKeepsItsLinesAndNothingThatActsOnATerminal(t *testing.T) {
 		console clitest.Console
 		want    string
 	}{
-		{person(), "To you\n\nDear you,\n\n]0;ownedBye\n"},
-		{script(), "To you\nDear you,\n\n]0;ownedBye\n"},
+		{person(), "To you\n\nDear\tyou,\n\n]0;ownedBye\n"},
+		{script(), "To you\nDear\tyou,\n\n]0;ownedBye\n"},
 	} {
 		if got := tc.console.Run(letter, "letter", "read"); got.Out != tc.want || got.Err != "" {
 			t.Errorf("got %+v, want %q", got, tc.want)

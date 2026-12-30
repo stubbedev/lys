@@ -28,8 +28,9 @@ const (
 // answer is a result as it is printed.
 type answer struct {
 	text []byte
-	// notice tells a person of a result with nothing in it.
-	notice string
+	// notices tell a person of a result with nothing in it, and of what goes on
+	// beside it.
+	notices []string
 }
 
 func (s Screen) json(data any, stream bool) (answer, error) {
@@ -81,7 +82,7 @@ func (s Screen) document(d op.Document, words *i18n.Loader) answer {
 		switch b := block.(type) {
 		case op.Table:
 			if len(b.Rows) == 0 {
-				a.notice = locale.In(b.Empty, words)
+				a.notices = append(a.notices, locale.In(b.Empty, words))
 				continue
 			}
 			s.table(&out, b, words)
@@ -91,6 +92,8 @@ func (s Screen) document(d op.Document, words *i18n.Loader) answer {
 			s.line(&out, b, words)
 		case op.Prose:
 			prose(&out, b)
+		case op.Aside:
+			a.notices = append(a.notices, locale.In(b.Said, words))
 		case op.Raw:
 			out.Write(b)
 			if s.Terminal && !bytes.HasSuffix(b, []byte{'\n'}) {
@@ -102,9 +105,16 @@ func (s Screen) document(d op.Document, words *i18n.Loader) answer {
 	return a
 }
 
+// prose writes text line by line. Its tabs stay, as they are the shape of what
+// is code in it.
 func prose(out *bytes.Buffer, text op.Prose) {
 	for line := range strings.Lines(string(text)) {
-		out.WriteString(op.Clean(strings.TrimRight(line, "\r\n")))
+		for i, field := range strings.Split(strings.TrimRight(line, "\r\n"), "\t") {
+			if i > 0 {
+				out.WriteByte('\t')
+			}
+			out.WriteString(op.Clean(field))
+		}
 		out.WriteByte('\n')
 	}
 }

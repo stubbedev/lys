@@ -112,7 +112,7 @@ func Time(t time.Time) Value { return Text(t.Format("2006-01-02 15:04")) }
 // Document describes a result: blocks, one under the other.
 type Document []Block
 
-// Block is a Table, a Record, a Line, a Prose or a Raw.
+// Block is a Table, a Record, a Line, a Prose, a Raw or an Aside.
 type Block interface{ block() }
 
 // Table is a list of things alike.
@@ -150,6 +150,11 @@ type Prose string
 // terminal gets the end of its last line too.
 type Raw []byte
 
+// Aside is a line for who follows along. It is no part of the result, so it
+// goes where the errors go.
+type Aside struct{ Said locale.Text }
+
+func (Aside) block()  {}
 func (Table) block()  {}
 func (Record) block() {}
 func (Line) block()   {}
