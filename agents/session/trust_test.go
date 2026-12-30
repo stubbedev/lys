@@ -88,6 +88,7 @@ func TestAProjectThatChangesIsToldOf(t *testing.T) {
 				return nil
 			})
 		}()
+		synctest.Wait()
 		trusts := func(id agentsapi.WorkspaceID, trusted bool) error {
 			_, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: id, Trusted: trusted})
 			return err
