@@ -8,7 +8,7 @@ tool (
 )
 
 require (
-	charm.land/bubbles/v2 v2.2.2
+	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
 	filippo.io/edwards25519 v1.2.0
@@ -27,7 +27,7 @@ require (
 	github.com/klauspost/compress v1.20.5
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/pkg/sftp v1.13.13
-	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
+	github.com/rivo/uniseg v0.4.7
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stubbedev/fsd v0.0.0-20261224102014-edd8f56f3c52
