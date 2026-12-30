@@ -3420,6 +3420,7 @@
     "testImports": [
       "ctl/cli/clitest",
       "ctl/identity",
+      "lib/ptytest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -14054,6 +14055,17 @@
       "testing"
     ]
   },
+  "lib/ptytest": {
+    "external": [
+      "golang.org/x/sys/unix",
+      "os",
+      "strconv",
+      "testing"
+    ],
+    "testExternal": [
+      "io"
+    ]
+  },
   "lib/publicnet": {
     "external": [
       "errors",
@@ -21611,6 +21623,7 @@
       "lib/dbustest",
       "lib/evdev",
       "lib/link",
+      "lib/ptytest",
       "lib/srcroot",
       "lib/testhome",
       "lib/threadprio",
@@ -21631,6 +21644,8 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/charmbracelet/x/ansi",
+      "golang.org/x/sys/unix",
       "image",
       "image/png",
       "maps",
@@ -21642,6 +21657,7 @@
       "slices",
       "strconv",
       "strings",
+      "sync",
       "syscall",
       "testing",
       "time"

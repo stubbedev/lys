@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+
+	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
@@ -15,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/ptytest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -24,6 +29,10 @@ const (
 	project  = "garden"
 	question = "when do the tulips bloom"
 	answer   = "The tulips bloom in April."
+	// flower is a word that is in what is asked and in the answer.
+	flower = "tulips"
+	// more is asked in the terminal, in the same session.
+	more = "and the crocuses"
 )
 
 // setUpModel has a model that always gives the answer, and the config name it.
@@ -60,12 +69,23 @@ func askAgent(w *window) []made {
 	w.click("text frame", "Message")
 	w.typeText(question)
 	w.tap(evdev.KeyEnter)
+	sessionsSay(w, question, answer)
+	w.find("paragraph", answer)
+	w.find(listItem, answer)
+	askInTerminal(w, root)
+	return nil
+}
+
+// sessionsSay waits until the service has a session with each of the texts.
+func sessionsSay(w *window, texts ...string) {
+	t := w.d.t
+	t.Helper()
 	path, err := agentsock.SocketPath(xdg.OS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	service := agentsock.NewClient(path)
-	var said []string
+	var said [][]string
 	w.d.until(func() bool {
 		said = said[:0]
 		sessions, err := service.Sessions(t.Context(), agentsapi.ListSessions{})
@@ -77,17 +97,73 @@ func askAgent(w *window) []made {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var in []string
 			for _, m := range messages {
-				for _, part := range m.Parts {
-					if text, ok := part.(agentsapi.Text); ok {
-						said = append(said, text.Text)
-					}
-				}
+				in = append(in, m.Text())
+			}
+			said = append(said, in)
+		}
+		return slices.ContainsFunc(said, func(in []string) bool {
+			return !slices.ContainsFunc(texts, func(text string) bool { return !slices.Contains(in, text) })
+		})
+	}, fmt.Sprintf("a session with %q", texts), func() string { return fmt.Sprintf("the sessions say %q\n%s", said, w.tree()) })
+}
+
+// askInTerminal goes on with the session of the window in the client in the
+// terminal, and the window shows it.
+func askInTerminal(w *window, root string) {
+	t := w.d.t
+	t.Helper()
+	person, program := ptytest.Open(t, unix.Winsize{Col: 100, Row: 30})
+	client := exec.CommandContext(t.Context(), agentsapi.CLIProgram)
+	client.Dir, client.Env = root, append(os.Environ(), "TERM=xterm-256color")
+	client.Stdin, client.Stdout = program, program
+	if err := client.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := program.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var drawn strings.Builder
+	go func() {
+		piece := make([]byte, 4<<10)
+		for {
+			n, err := person.Read(piece)
+			mu.Lock()
+			drawn.Write(piece[:n])
+			mu.Unlock()
+			if err != nil {
+				return
 			}
 		}
-		return slices.Contains(said, question) && slices.Contains(said, answer)
-	}, "the session with the answer", func() string { return fmt.Sprintf("the sessions say %q\n%s", said, w.tree()) })
-	w.find("paragraph", answer)
-	w.find(listItem, answer)
-	return nil
+	}()
+	text := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return ansi.Strip(drawn.String())
+	}
+	shows := func(word, typed string) {
+		t.Helper()
+		before := len(text())
+		if _, err := person.WriteString(typed); err != nil {
+			t.Fatal(err)
+		}
+		w.d.until(func() bool { return strings.Contains(text()[before:], word) }, fmt.Sprintf("%q in the terminal", word), text)
+	}
+	const sessions, enter, interrupt = "\x13", "\r", "\x03"
+	shows(project, "")
+	shows("Projects and sessions", sessions)
+	shows("Reply", flower+enter)
+	if _, err := person.WriteString(more + enter); err != nil {
+		t.Fatal(err)
+	}
+	sessionsSay(w, question, answer, more)
+	w.find("paragraph", more)
+	if _, err := person.WriteString(interrupt); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Wait(); err != nil {
+		t.Fatalf("the client in the terminal ended: %v\n%s", err, text())
+	}
 }

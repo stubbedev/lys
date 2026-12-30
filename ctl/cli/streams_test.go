@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,35 +15,8 @@ import (
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/ptytest"
 )
-
-// terminal is both ends of a pseudo-terminal of a size: what a person has
-// before them, and what the program under test runs on.
-func terminal(t *testing.T, size unix.Winsize) (person, program *os.File) {
-	t.Helper()
-	person, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = person.Close() })
-	fd := int(person.Fd())
-	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
-		t.Fatal(err)
-	}
-	number, err := unix.IoctlGetInt(fd, unix.TIOCGPTN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &size); err != nil {
-		t.Fatal(err)
-	}
-	program, err = os.OpenFile("/dev/pts/"+strconv.Itoa(number), os.O_RDWR|unix.O_NOCTTY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = program.Close() })
-	return person, program
-}
 
 func echoes(t *testing.T, terminal *os.File) bool {
 	t.Helper()
@@ -58,7 +30,7 @@ func echoes(t *testing.T, terminal *os.File) bool {
 func noEnv(string) string { return "" }
 
 func TestTypingIsHiddenUntilItIsShownAgain(t *testing.T) {
-	_, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	_, program := ptytest.Open(t, unix.Winsize{Col: 80, Row: 24})
 	show, err := cli.Standard(program, program, program, noEnv).HideTyping()
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +55,7 @@ func TestTypingIsHiddenUntilItIsShownAgain(t *testing.T) {
 }
 
 func TestATerminalThatStaysHiddenIsReported(t *testing.T) {
-	person, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	person, program := ptytest.Open(t, unix.Winsize{Col: 80, Row: 24})
 	show, err := cli.Standard(program, program, program, noEnv).HideTyping()
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +80,7 @@ func TestASignalShowsTypingAgainBeforeItEndsTheProgram(t *testing.T) {
 		}
 		select {}
 	}
-	_, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	_, program := ptytest.Open(t, unix.Winsize{Col: 80, Row: 24})
 	child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
 	child.Env = append(os.Environ(), hidesAndWaits+"=1")
 	child.Stdin, child.Stderr = program, os.Stderr
@@ -138,8 +110,8 @@ func TestASignalShowsTypingAgainBeforeItEndsTheProgram(t *testing.T) {
 }
 
 func TestWhatAnOutputCanShow(t *testing.T) {
-	_, wide := terminal(t, unix.Winsize{Col: 132, Row: 40})
-	_, unsized := terminal(t, unix.Winsize{})
+	_, wide := ptytest.Open(t, unix.Winsize{Col: 132, Row: 40})
+	_, unsized := ptytest.Open(t, unix.Winsize{})
 	file, err := os.Create(t.TempDir() + "/out")
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +148,7 @@ func TestWhatAnOutputCanShow(t *testing.T) {
 // TestATerminalIsAskedNothing holds lysctl to never querying the
 // terminal: the reply would come among what the person types.
 func TestATerminalIsAskedNothing(t *testing.T) {
-	person, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	person, program := ptytest.Open(t, unix.Winsize{Col: 80, Row: 24})
 	if _, err := person.WriteString("typed ahead\n"); err != nil {
 		t.Fatal(err)
 	}
