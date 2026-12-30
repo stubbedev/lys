@@ -1,5 +1,7 @@
 // Package sqlitedbtest reads the plans of queries, for the tests that hold
-// each to its index, and unpacks the databases that former versions wrote.
+// each to its index, unpacks the databases that former versions wrote, and
+// counts how often a schema was changed, for those that hold a migration to
+// being run once.
 package sqlitedbtest
 
 import (
@@ -8,8 +10,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/sqlitedb"
 )
 
 // Plan is what SQLite says it does for query, a line for each step.
@@ -57,4 +62,24 @@ func Former(t testing.TB, version string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// SchemaChanges counts the changes there ever were to the schema of db.
+func SchemaChanges(t testing.TB, db *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`PRAGMA schema_version`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Before are the steps before the first whose schema has said in it.
+func Before(t testing.TB, steps []sqlitedb.Migration, said string) []sqlitedb.Migration {
+	t.Helper()
+	at := slices.IndexFunc(steps, func(m sqlitedb.Migration) bool { return strings.Contains(m.Schema, said) })
+	if at < 0 {
+		t.Fatalf("no step says %q", said)
+	}
+	return steps[:at]
 }

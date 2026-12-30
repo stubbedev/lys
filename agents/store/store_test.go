@@ -141,7 +141,7 @@ func TestASessionThatNeverAskedStillNeverAsks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.db")
 	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: migrations[:before]})
 	check(t, err)
-	s := &Store{db: db}
+	s := over(db)
 	never := session(t, s, "never", func(x *Session) { x.Approvals = "all" })
 	rules := session(t, s, "rules")
 	check(t, s.Close())
@@ -986,5 +986,32 @@ func TestWhatASessionWroteIsItsOwn(t *testing.T) {
 	}
 	if got := must(s.Written(ctx, "two", asked))(t); slices.Contains(got, true) {
 		t.Errorf("two wrote %v", got)
+	}
+}
+
+func TestAnOlderStoreFindsEveryTitleAndMemoryStill(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.db")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations, `prefix = '1'`)})
+	check(t, err)
+	s := over(db)
+	session(t, s, "one", func(x *Session) { x.Title = "Größe messen" })
+	session(t, s, "two", func(x *Session) { x.Title = "Get it going" })
+	must(s.SetMemory(t.Context(), Memory{ID: "m", Title: "Builds", Content: "with just and nix", Updated: start}))(t)
+	changes := 0
+	for range 2 {
+		check(t, s.Close())
+		s = opened(t, path)
+		for title, want := range map[string]string{"g": "two one", "grosse": "", "größe m": "one", "goi": "two"} {
+			if got := ids(must(s.Sessions(t.Context(), agentsapi.ListSessions{Title: title}))(t)); got != want {
+				t.Errorf("%q finds %q, want %q", title, got, want)
+			}
+		}
+		if found := must(s.FindMemories(t.Context(), "", textsearch.Parse("builds j", textsearch.LastBegins), 8))(t); len(found) != 1 {
+			t.Errorf("of the memories it finds %+v", found)
+		}
+		was := changes
+		if changes = sqlitedbtest.SchemaChanges(t, s.db.Read); was != 0 && was != changes {
+			t.Error("a second start makes the indexes again")
+		}
 	}
 }

@@ -32,9 +32,13 @@ func Open(ctx context.Context, path string, reader digest.Reader, now func() tim
 	if err != nil {
 		return nil, fmt.Errorf("open the calendars: %w", err)
 	}
+	return over(db, reader, now), nil
+}
+
+func over(db *sqlitedb.DB, reader digest.Reader, now func() time.Time) *Store {
 	s := &Store{db: db, now: now}
 	s.reader.Store(&reader)
-	return s, nil
+	return s
 }
 
 // Close closes the store.

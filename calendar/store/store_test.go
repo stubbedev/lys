@@ -658,3 +658,45 @@ func TestProblemsAndFoldersOfTheFirstSchemaAreKept(t *testing.T) {
 		t.Errorf("the folder is not known any more: %v", err)
 	}
 }
+
+func TestAnOlderStoreFindsEveryEntryStill(t *testing.T) {
+	now, path := day(1, 0), filepath.Join(t.TempDir(), "calendar.db")
+	old, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `prefix = '1'`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := readerIn(t, "UTC")
+	s := over(old, reader, func() time.Time { return now })
+	if err := s.AddCalendar(t.Context(), Calendar{ID: "work", Kind: calendarapi.Local, Look: calendarapi.Look{Name: "work", Shown: true}, Holds: calendarapi.Holds{Events: true, Todos: true}}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, s, "work",
+		record("a", content(entry("plan", "VEVENT DTSTART:20260615T100000Z SUMMARY:Planning LOCATION:Café"))),
+		record("b", content(entry("oven", "VTODO SUMMARY:Oven DESCRIPTION:planned"))),
+	)
+	changes := 0
+	for range 2 {
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = Open(t.Context(), path, reader, s.now); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			kind        Kind
+			words, want string
+		}{{Events, "p", "plan"}, {Events, "cafe planning", "plan"}, {Todos, "plan", "oven"}, {Todos, "cafe", ""}} {
+			got, err := s.Search(t.Context(), tc.kind, tc.words, 9)
+			if found := uids(t, got, err); found != tc.want {
+				t.Errorf("%q finds %q, want %q", tc.words, found, tc.want)
+			}
+		}
+		was := changes
+		if changes = sqlitedbtest.SchemaChanges(t, s.db.Read); was != 0 && was != changes {
+			t.Error("a second start makes the index again")
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

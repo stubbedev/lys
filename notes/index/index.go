@@ -76,7 +76,7 @@ func migrations() []sqlitedb.Migration {
 		PRIMARY KEY (known, target, note)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX links_by_note ON links (note);
-	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}}
+	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, {Schema: textsearch.Reindex("words", "title", "body")}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says
@@ -85,6 +85,8 @@ const readAnew = `DELETE FROM notes`
 
 // Index is the notes as they are listed and found.
 type Index struct{ db *sqlitedb.DB }
+
+func over(db *sqlitedb.DB) *Index { return &Index{db} }
 
 // Open opens the index at path. One that cannot be read is made anew, and
 // empty.
@@ -100,7 +102,7 @@ func Open(ctx context.Context, path string) (*Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open the index of the notes: %w", err)
 	}
-	return &Index{db}, nil
+	return over(db), nil
 }
 
 // remove removes the database at path and what SQLite keeps beside it.

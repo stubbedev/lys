@@ -110,8 +110,10 @@ func OpenDriver(driver, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mail store: %w", err)
 	}
-	return &Store{db: db, meets: make(chan struct{}, 1)}, nil
+	return over(db), nil
 }
+
+func over(db *sqlitedb.DB) *Store { return &Store{db: db, meets: make(chan struct{}, 1)} }
 
 func (s *Store) Close() error { return s.db.Close() }
 

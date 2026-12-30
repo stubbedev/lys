@@ -37,13 +37,15 @@ func Path(dir string) string { return filepath.Join(dir, "agents.db") }
 // Store is the open database.
 type Store struct{ db *sqlitedb.DB }
 
+func over(db *sqlitedb.DB) *Store { return &Store{db: db} }
+
 // Open opens the database at path, creating it when there is none.
 func Open(path string) (*Store, error) {
 	db, err := sqlitedb.Open(context.Background(), sqlitedb.Config{Path: path, Migrations: migrations})
 	if err != nil {
 		return nil, fmt.Errorf("the agents' store: %w", err)
 	}
-	return &Store{db: db}, nil
+	return over(db), nil
 }
 
 // Close closes it.

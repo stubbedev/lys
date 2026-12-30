@@ -1256,3 +1256,45 @@ func TestTheMailOf056IsKept(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOlderStoreFindsEveryMessageStill(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.db")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations, `prefix = '1'`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := over(db)
+	one, two, gone := message(1, 0, "a"), message(2, 0, "b"), message(3, 0, "c")
+	one.Text, two.Envelope.Subject, gone.Text = "The oven comes at eight", "Über den Ofen", "The oven is gone"
+	f := folderOf(t, s, "work", "INBOX")
+	ids := add(t, s, f, one, two, gone)
+	if err := s.RemoveUIDs(t.Context(), f.ID, []UID{3}); err != nil {
+		t.Fatal(err)
+	}
+	changes := 0
+	for range 2 {
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = Open(path); err != nil {
+			t.Fatal(err)
+		}
+		for terms, want := range map[string][]MessageID{"o": {ids[1], ids[0]}, "ada": {ids[1], ids[0]}, `"oven comes"`: {ids[0]}, "uber den ofe": {ids[1]}, "gone": nil} {
+			found, err := s.Search(t.Context(), terms, Filter{}, 0, 10)
+			got := make([]MessageID, len(found))
+			for i, m := range found {
+				got[i] = m.ID
+			}
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("%q finds %v, %v, want %v", terms, got, err, want)
+			}
+		}
+		was := changes
+		if changes = sqlitedbtest.SchemaChanges(t, s.db.Read); was != 0 && was != changes {
+			t.Error("a second start makes the index again")
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

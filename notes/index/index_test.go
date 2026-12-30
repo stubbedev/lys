@@ -300,3 +300,32 @@ func TestAnIndexOfAnotherDigestIsReadAnew(t *testing.T) {
 		t.Errorf("read again it finds %v, %v", found, err)
 	}
 }
+
+func TestAnOlderIndexFindsEveryNoteStill(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "index.db")
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `prefix = '1'`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := over(db)
+	apply(t, x, Change{Put: []Note{note("a.md", 1, "# Bank\n\ncall the bank"), note("b.md", 2, "# Trip\n\nto the café by the bank")}})
+	changes := 0
+	for range 2 {
+		if err := x.Close(); err != nil {
+			t.Fatal(err)
+		}
+		x = opened(t, path)
+		for words, want := range map[string]string{"b": "a.md b.md", "cafe": "b.md", `"the bank"`: "a.md b.md", "oven": ""} {
+			if got, err := x.Search(t.Context(), words, 9); err != nil || ids(got) != want {
+				t.Errorf("%q finds %q, %v, want %q", words, ids(got), err, want)
+			}
+		}
+		if stamps, err := x.Stamps(t.Context()); err != nil || len(stamps) != 2 {
+			t.Errorf("it knows %v, %v: the notes are read again", stamps, err)
+		}
+		was := changes
+		if changes = sqlitedbtest.SchemaChanges(t, x.db.Read); was != 0 && was != changes {
+			t.Error("a second start makes the index again")
+		}
+	}
+}

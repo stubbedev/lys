@@ -7,6 +7,7 @@ After=graphical-session.target
 Type=dbus
 BusName=dev.stubbe.lys.Mail1
 ExecStart=/usr/bin/lys-mail
+TimeoutStartSec=15min
 Restart=on-failure
 RestartSec=3
 Slice=session.slice
