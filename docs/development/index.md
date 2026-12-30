@@ -139,6 +139,9 @@ table of options.
 `go-jobs` groups the gates into CI jobs. A package whose tests read files from
 the repository's root is listed in `root-readers`.
 
+A change under `ci/` tests every component, unless the file is listed in `own`
+of the `repository` component.
+
 ## CI
 
 A push or pull request runs only what its change can affect. See the plan
