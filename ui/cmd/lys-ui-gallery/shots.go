@@ -19,12 +19,10 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/evdev"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // shotsAppID is the app id of the windows -shots opens; the compositor
@@ -221,8 +219,7 @@ func (s *shooter) one(i int, theme func() *widget.Theme, suffix string) (size sh
 		g = &gallery{env: s.env, app: s.app}
 		d = g.demos(func(galleryMsg) {})[i]
 		var root widget.Widget
-		root, view = ui.Build(s.env, d.host(d.bodyNode().Padding(render.UniformInsets(shotPad)).Classes(css.Background)))
-		window = d.windowSize(root)
+		root, view, window = d.build(s.env)
 		win, err = s.app.NewWindow(app.WindowConfig{
 			Title: d.title, AppID: shotsAppID,
 			Width: pixels(window.W), Height: pixels(window.H),
@@ -262,14 +259,11 @@ func (s *shooter) one(i int, theme func() *widget.Theme, suffix string) (size sh
 		return shotSize{}, err
 	}
 	var stage color.RGBA
-	s.on(func() {
-		bg := widget.Current().Bg.Straight()
-		stage = color.RGBA{R: bg[0], G: bg[1], B: bg[2], A: 255}
-	})
+	s.on(func() { stage = stageColor() })
 	sc := int(s.out.Scale)
-	content := contentBounds(img, stage)
-	if inside := image.Rect(0, 0, window.W*sc, window.H*sc); !content.In(inside) {
-		return shotSize{}, fmt.Errorf("shots: %s: the content spans %v, past its %v window: give the demo more room", d.title, content, inside)
+	content, err := d.contentWithin(img, stage, image.Rect(0, 0, window.W*sc, window.H*sc))
+	if err != nil {
+		return shotSize{}, fmt.Errorf("shots: %w", err)
 	}
 	shot := frame(img, content, stage, sc)
 	size = shotSize{Width: shot.Bounds().Dx() / sc, Height: shot.Bounds().Dy() / sc}
@@ -397,6 +391,22 @@ func blank(img *image.RGBA) bool {
 func bareColor(img *image.RGBA) color.RGBA {
 	b := img.Bounds()
 	return img.RGBAAt(b.Max.X-1, b.Max.Y-1)
+}
+
+// stageColor is the fill of a shot window: the theme's background.
+func stageColor() color.RGBA {
+	bg := widget.Current().Bg.Straight()
+	return color.RGBA{R: bg[0], G: bg[1], B: bg[2], A: 255}
+}
+
+// contentWithin is the demo's content in img, all of it inside the
+// window it is shot in.
+func (d demo) contentWithin(img *image.RGBA, stage color.RGBA, window image.Rectangle) (image.Rectangle, error) {
+	content := contentBounds(img, stage)
+	if !content.In(window) {
+		return image.Rectangle{}, fmt.Errorf("%s: the content spans %v, past its %v window: give the demo more room", d.title, content, window)
+	}
+	return content, nil
 }
 
 // contentBounds is what of a capture is neither the output's

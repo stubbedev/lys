@@ -152,11 +152,12 @@ func (d demo) opens(g gesture, target func() image.Point) demo {
 // room gives the demo's shot window at least w by h for its overlay.
 func (d demo) room(w, h int) demo { d.minSize = widget.Size{W: w, H: h}; return d }
 
-// windowSize is the shot window for the demo built as root: its
-// natural size, and the room its overlay asks for.
-func (d demo) windowSize(root widget.Widget) widget.Size {
+// build is what the demo's shot window holds, and the window's size:
+// the natural size of the demo, and the room its overlay asks for.
+func (d demo) build(env ui.Env) (root widget.Widget, view *ui.View, window widget.Size) {
+	root, view = ui.Build(env, d.host(d.bodyNode().Padding(render.UniformInsets(shotPad)).Classes(css.Background)))
 	n := widget.SizeWithin(root, widget.Size{W: shotMaxWidth, H: 4096})
-	return widget.Size{W: max(n.W, d.minSize.W), H: max(n.H, d.minSize.H)}
+	return root, view, widget.Size{W: max(n.W, d.minSize.W), H: max(n.H, d.minSize.H)}
 }
 
 // center is the point at the middle of *w, read when the shot needs it.
@@ -737,7 +738,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 			ui.ToggleButton(ui.Label("Underline"), 0, 0).Classes(css.Outline),
 		), widget.AlignStart)),
 		section("Tooltip", ui.Aligned(ui.Button(ui.Label("Hover"), 0, 0).Classes(css.Outline).Tooltip("Add to library").Ref(&tooltipButton), widget.AlignStart)).opens(hover, center(&tooltipButton)).room(240, 140),
-		section("Transcript", ui.Column(ui.Expand(transcript{})).SizeRequest(0, 180).Classes(css.Card)),
+		section("Transcript", ui.Aligned(ui.Column(ui.Expand(transcript{})).Padding(render.UniformInsets(12)).SizeRequest(0, 204).Classes(css.Card, demoMedium), widget.AlignStart)),
 		section("Typography",
 			ui.Label("The Joke Tax Chronicles").Classes(css.H1),
 			ui.Label("Once upon a time, in a far-off land, there was a very lazy king who spent all day lounging on his throne.").Classes(css.Lead).Wrap(true),

@@ -27743,6 +27743,10 @@
       "strconv",
       "strings",
       "time"
+    ],
+    "testExternal": [
+      "golang.org/x/image/font/gofont/goregular",
+      "testing"
     ]
   },
   "ui/cmd/lys-ui-glass": {
