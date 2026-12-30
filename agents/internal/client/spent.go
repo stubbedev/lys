@@ -25,7 +25,7 @@ type spent struct {
 }
 
 func newSpent(c *Client) *spent {
-	u := &spent{c: c, ring: widget.NewProgressRing(0)}
+	u := &spent{c: c, ring: widgets.SmallRing()}
 	u.ring.AddClass("agents-context")
 	u.button = widget.NewButton(widgets.Center(u.ring), 0, 0)
 	u.button.AddClass(css.Ghost, css.Icon, css.Small)

@@ -15,3 +15,13 @@
 .stat-ring .stat-unit-balance {
   opacity: 0;
 }
+
+.small-ring {
+  min-width: var(--icon-sm);
+  min-height: var(--icon-sm);
+}
+
+.small-ring trough {
+  min-height: calc(0.125rem * var(--global-scale));
+  background-color: color-mix(in srgb, var(--fg-default) 18%, transparent);
+}

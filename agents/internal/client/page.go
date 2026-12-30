@@ -72,7 +72,7 @@ func newPage(c *Client) *page {
 	p.where.AppendAligned(c.label(styling.Body, "/", css.DimLabel), false, widget.AlignCenter)
 	p.where.AppendAligned(p.title, false, widget.AlignCenter)
 	p.changed = newChanged(c)
-	p.more = keymap.MenuButton(cfg.Metrics, t, c, symbolic.Ellipsis, t.Get("agents-more-actions"), nil, sessionActions...)
+	p.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("agents-more-actions"), keymap.ItemsAt(t, c, sessionActions...))
 	bar := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceSM))
 	bar.AddClass(css.Toolbar)
 	bar.AppendAligned(p.side, false, widget.AlignCenter)

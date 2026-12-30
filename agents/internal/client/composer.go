@@ -117,7 +117,7 @@ func newComposer(c *Client) *composer {
 	w.send = w.round(sendAction, cfg.Icon(sendAction.Icon), w.submit)
 
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
-	line.AppendAligned(keymap.MenuButton(cfg.Metrics, t, c, symbolic.Plus, t.Get("agents-add"), nil, addActions), false, widget.AlignCenter)
+	line.AppendAligned(keymap.MenuButton(cfg.Metrics, symbolic.Plus, t.Get("agents-add"), keymap.ItemsAt(t, c, addActions)), false, widget.AlignCenter)
 	line.AppendAligned(w.choice.approvals, false, widget.AlignCenter)
 	line.Append(widget.NewBox(widget.Row, 0, 0), true)
 	line.AppendAligned(w.spent.button, false, widget.AlignCenter)

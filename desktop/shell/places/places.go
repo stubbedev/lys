@@ -63,8 +63,7 @@ const newsPx = 8
 func (cfg Config[K]) sign(s Sign) widget.Widget {
 	switch s {
 	case SignBusy:
-		ring := widget.NewProgressRing(0)
-		ring.AddClass("place-busy")
+		ring := widgets.SmallRing()
 		ring.SetSpinning(true)
 		return ring
 	case SignNews:
@@ -79,9 +78,9 @@ func (cfg Config[K]) sign(s Sign) widget.Widget {
 
 // signed has a sign in the column that all of them share.
 func signed(sign widget.Widget) widget.Widget {
-	column := widget.NewBox(widget.Row, 0, 0)
+	column := widget.NewOverlay()
 	column.AddClass("place-sign")
-	column.AppendAligned(sign, false, widget.AlignCenter)
+	column.AppendAligned(sign, widget.AlignCenter, widget.AlignCenter)
 	return column
 }
 
