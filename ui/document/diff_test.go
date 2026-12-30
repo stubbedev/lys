@@ -135,13 +135,13 @@ func TestActionsShowWithWhatTheyAreAbout(t *testing.T) {
 	s.settle()
 	for over, want := range map[string]string{"before": "", "one": "did", "two": "did", "did": "did", "after": "last", "last": "last", "": ""} {
 		s.p.pointAt(over)
-		got := ""
+		var show []string
 		for i, l := range s.p.layouts {
 			if l != nil && l.actions != nil && l.actions.HasClass(actionsShown) {
-				got += s.p.rows()[i].section.name
+				show = append(show, s.p.rows()[i].section.name)
 			}
 		}
-		if got != want {
+		if got := strings.Join(show, " "); got != want {
 			t.Errorf("over %q the actions of %q show, want %q", over, got, want)
 		}
 	}

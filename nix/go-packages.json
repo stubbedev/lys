@@ -808,8 +808,7 @@
       "lib/logtest",
       "lib/testhome",
       "lib/waittest",
-      "shell/shell/filebrowser/browsertest",
-      "ui/anim"
+      "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
       "bytes",
@@ -2973,8 +2972,7 @@
       "desktop/styling/material",
       "lib/logtest",
       "lib/testbuild",
-      "lib/testhome",
-      "ui/anim"
+      "lib/testhome"
     ],
     "testExternal": [
       "bytes",

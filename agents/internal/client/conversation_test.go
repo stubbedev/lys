@@ -368,11 +368,11 @@ func TestWhatCanBeDoneStandsUnderAMessage(t *testing.T) {
 		var out []string
 		for _, it := range transcriptItems(v, func(string) bool { return false }, noTime) {
 			if of, ok := it.Of.(uidoc.Actions); ok {
-				line := it.Name + " under " + of.From + ":"
+				line := []string{it.Name, "under", of.From + ":"}
 				for _, b := range of.Buttons {
-					line += " " + b.ID
+					line = append(line, b.ID)
 				}
-				out = append(out, line)
+				out = append(out, strings.Join(line, " "))
 			}
 		}
 		if got := strings.Join(out, " | "); got != tc.want {
