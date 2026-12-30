@@ -959,6 +959,7 @@ settings-section-idle-lock = Verrouillage
 settings-section-idle-screen-off = Écrans éteints
 settings-section-idle-suspend = Mise en veille
 settings-section-wallpaper-widgets = Widgets
+    .description = La journée, les tâches et une note, directement sur le fond d'écran
 settings-wallpaper-note-choose = Choisir une note…
 settings-wallpaper-note-failed = Impossible de demander une note
     .description = Ce qui se trouve sur le fond d'écran
@@ -1572,7 +1573,7 @@ settings-lock-preview-artist = Harbour Lights
 settings-lock-preview-event = Revue du design
 settings-cava-preview = Aperçu du visualiseur
 settings-theme-preview = Aperçu du thème
-settings-theme-preview-generated = Le fournisseur de thème crée ces couleurs à partir du fond d’écran lorsqu’il s’exécute, il n’y a donc pas de palette à prévisualiser ici
+settings-theme-preview-generated = Le fournisseur de thème crée ces couleurs à partir du fond d'écran lorsqu’il s’exécute, il n’y a donc pas de palette à prévisualiser ici
 settings-launcher-preview = Aperçu du lanceur
 settings-launcher-preview-query = Tapez pour filtrer les applications d’exemple
 settings-launcher-preview-style = Aperçu avec le style
@@ -2238,8 +2239,8 @@ settings-wallpaper-grid-no-folders = Aucun dossier d’images à afficher : ajou
 settings-wallpaper-grid-empty = Aucune image dans { $folders }
 settings-wallpaper-grid-failed = Certaines images ne peuvent pas être listées
 settings-matugen-source-rank = Couleur { $n }
-settings-matugen-source-none = Définissez un fond d’écran pour voir les couleurs qu’il propose.
-settings-matugen-source-cycling = Le diaporama change le fond d’écran : la couleur est donc choisie selon son rang dans chaque image.
+settings-matugen-source-none = Définissez un fond d'écran pour voir les couleurs qu’il propose.
+settings-matugen-source-cycling = Le diaporama change le fond d'écran : la couleur est donc choisie selon son rang dans chaque image.
 settings-matugen-source-failed = Impossible de lire les couleurs de { $file }
 settings-share-picker-preview = Aperçu
     .description = Ouvre le sélecteur qu’une application afficherait en partageant votre écran, sans rien partager
@@ -2323,8 +2324,14 @@ settings-launcher-ai-http1-only = HTTP/1.1 seulement
 settings-launcher-ai-models = Modèles
 settings-launcher-ai-model-add = Ajouter un modèle
 settings-launcher-ai-model-other = Autre modèle…
-settings-launcher-ai-model-window = { $count } jetons
-settings-launcher-ai-model-facts = { $count } jetons · { $input } $ / { $output } $
+settings-launcher-ai-model-window = { $count ->
+    [one] { $tokens } jeton
+   *[other] { $tokens } jetons
+}
+settings-launcher-ai-model-facts = { $count ->
+    [one] { $tokens } jeton · { $input } $ / { $output } $
+   *[other] { $tokens } jetons · { $input } $ / { $output } $
+}
 settings-launcher-ai-model-price-note = Dollars américains pour un million de jetons
 settings-launcher-ai-model-remove = Supprimer le modèle
 settings-launcher-ai-default-model-first = Premier modèle

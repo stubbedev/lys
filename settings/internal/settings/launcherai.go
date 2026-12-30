@@ -541,14 +541,14 @@ func (f *aiProviderForm) offerModels() {
 // aiModelFacts are how much a model reads and what it costs, as far as known.
 func aiModelFacts(m catalogue.Model) string {
 	t := locale.T()
-	count := i18n.Str("count", t.Integer(int64(m.Window)))
+	count, tokens := i18n.Int("count", int64(m.Window)), i18n.Str("tokens", t.Integer(int64(m.Window)))
 	switch {
 	case m.Window == 0:
 		return ""
 	case m.Price == nil || m.Price.Same(agentsapi.Price{}):
-		return t.Get("settings-launcher-ai-model-window", count)
+		return t.Get("settings-launcher-ai-model-window", count, tokens)
 	default:
-		return t.Get("settings-launcher-ai-model-facts", count,
+		return t.Get("settings-launcher-ai-model-facts", count, tokens,
 			i18n.Str("input", t.Decimal(m.Price.Input.Dollars(), rateDigits)), i18n.Str("output", t.Decimal(m.Price.Output.Dollars(), rateDigits)))
 	}
 }

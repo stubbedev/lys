@@ -956,6 +956,7 @@ settings-section-idle-lock = Lock
 settings-section-idle-screen-off = Screens Off
 settings-section-idle-suspend = Suspend
 settings-section-wallpaper-widgets = Widgets
+    .description = The day, the todos and a note, right on the wallpaper
 settings-wallpaper-note-choose = Choose a Note…
 settings-wallpaper-note-failed = Could not ask for a note
     .description = What lies on the wallpaper
@@ -2320,8 +2321,14 @@ settings-launcher-ai-http1-only = HTTP/1.1 Only
 settings-launcher-ai-models = Models
 settings-launcher-ai-model-add = Add Model
 settings-launcher-ai-model-other = Other Model…
-settings-launcher-ai-model-window = { $count } tokens
-settings-launcher-ai-model-facts = { $count } tokens · ${ $input } / ${ $output }
+settings-launcher-ai-model-window = { $count ->
+    [one] { $tokens } token
+   *[other] { $tokens } tokens
+}
+settings-launcher-ai-model-facts = { $count ->
+    [one] { $tokens } token · ${ $input } / ${ $output }
+   *[other] { $tokens } tokens · ${ $input } / ${ $output }
+}
 settings-launcher-ai-model-price-note = US dollars for a million tokens
 settings-launcher-ai-model-remove = Remove model
 settings-launcher-ai-default-model-first = First model

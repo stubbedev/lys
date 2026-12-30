@@ -946,6 +946,7 @@ settings-section-idle-lock = Bloqueio
 settings-section-idle-screen-off = Ecrãs desligados
 settings-section-idle-suspend = Suspender
 settings-section-wallpaper-widgets = Widgets
+    .description = O dia, as tarefas e uma nota, diretamente sobre a imagem de fundo
 settings-wallpaper-note-choose = Escolher uma nota…
 settings-wallpaper-note-failed = Não foi possível pedir uma nota
     .description = O que fica sobre o papel de parede
@@ -2311,8 +2312,14 @@ settings-launcher-ai-http1-only = Só HTTP/1.1
 settings-launcher-ai-models = Modelos
 settings-launcher-ai-model-add = Adicionar modelo
 settings-launcher-ai-model-other = Outro modelo…
-settings-launcher-ai-model-window = { $count } tokens
-settings-launcher-ai-model-facts = { $count } tokens · { $input } $ / { $output } $
+settings-launcher-ai-model-window = { $count ->
+    [one] { $tokens } token
+   *[other] { $tokens } tokens
+}
+settings-launcher-ai-model-facts = { $count ->
+    [one] { $tokens } token · { $input } $ / { $output } $
+   *[other] { $tokens } tokens · { $input } $ / { $output } $
+}
 settings-launcher-ai-model-price-note = Dólares americanos por um milhão de tokens
 settings-launcher-ai-model-remove = Remover modelo
 settings-launcher-ai-default-model-first = Primeiro modelo

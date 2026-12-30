@@ -956,6 +956,7 @@ settings-section-idle-lock = Sperren
 settings-section-idle-screen-off = Bildschirme aus
 settings-section-idle-suspend = Bereitschaft
 settings-section-wallpaper-widgets = Widgets
+    .description = Der Tag, die Aufgaben und eine Notiz direkt auf dem Hintergrundbild
 settings-wallpaper-note-choose = Notiz auswählen …
 settings-wallpaper-note-failed = Nach einer Notiz konnte nicht gefragt werden
     .description = Was auf dem Hintergrundbild liegt
@@ -2320,8 +2321,14 @@ settings-launcher-ai-http1-only = Nur HTTP/1.1
 settings-launcher-ai-models = Modelle
 settings-launcher-ai-model-add = Modell hinzufügen
 settings-launcher-ai-model-other = Anderes Modell…
-settings-launcher-ai-model-window = { $count } Token
-settings-launcher-ai-model-facts = { $count } Token · { $input } $ / { $output } $
+settings-launcher-ai-model-window = { $count ->
+    [one] { $tokens } Token
+   *[other] { $tokens } Token
+}
+settings-launcher-ai-model-facts = { $count ->
+    [one] { $tokens } Token · { $input } $ / { $output } $
+   *[other] { $tokens } Token · { $input } $ / { $output } $
+}
 settings-launcher-ai-model-price-note = US-Dollar für eine Million Token
 settings-launcher-ai-model-remove = Modell entfernen
 settings-launcher-ai-default-model-first = Erstes Modell

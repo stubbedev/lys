@@ -32,7 +32,7 @@ enum-agent-approvals-edits = Vrij bewerken
 enum-agent-approvals-never = Nooit vragen
 
 settings-agents-notifications = Meldingen
-    .description = Over sessies die niet te zien zijn waar u typt
+    .description = Over sessies die niet te zien zijn waar je typt
 
 enum-agent-notifications-always = Altijd
 enum-agent-notifications-questions = Als er een vraag wacht
