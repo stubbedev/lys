@@ -32,7 +32,11 @@ type Group struct {
 // Start starts cmd in a process group of its own. When it ends, what is left
 // of the group is killed, and last is called before Ended says so.
 func Start(cmd *exec.Cmd, last func()) (*Group, error) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return start(cmd, syscall.SysProcAttr{Setpgid: true}, last)
+}
+
+func start(cmd *exec.Cmd, leads syscall.SysProcAttr, last func()) (*Group, error) {
+	cmd.SysProcAttr = &leads
 	cmd.WaitDelay = afterwards
 	if err := cmd.Start(); err != nil {
 		return nil, err
