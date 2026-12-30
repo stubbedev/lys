@@ -541,12 +541,18 @@ func (l *live) conclude(o agentsapi.Outcome) {
 	}
 }
 
-// waiting is a question that waits for the user: an approval or a form.
+// errNobodyAnswers is a question in a session that is unattended.
+var errNobodyAnswers = errors.New("nobody is there to answer")
+
+// waiting is a question that waits for the user: an approval, a form or a
+// secret.
 type waiting struct {
 	approval *agentsapi.Approval
 	form     *agentsapi.Form
+	secret   *agentsapi.Secret
 	decided  chan agentsapi.Decision
 	replied  chan agentsapi.AnswerForm
+	typed    chan agentsapi.AnswerSecret
 }
 
 // wait puts a question to the user, in their own session.
@@ -606,7 +612,7 @@ func (l *live) answerApproval(req agentsapi.AnswerApproval) error {
 	case !ok:
 		return agentsapi.ErrAnswered
 	case w.approval == nil:
-		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is a form, not an approval", req.Ask)
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is not an approval", req.Ask)
 	case !w.approval.Takes(req.Decision):
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "%q is no answer to this approval", req.Decision)
 	}
@@ -623,7 +629,7 @@ func (l *live) answerForm(req agentsapi.AnswerForm) error {
 	case !ok:
 		return agentsapi.ErrAnswered
 	case w.form == nil:
-		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is an approval, not a form", req.Ask)
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is not a form", req.Ask)
 	case !req.Dismissed:
 		if err := w.form.CheckReplies(req.Replies); err != nil {
 			return err
@@ -637,7 +643,7 @@ func (l *live) answerForm(req agentsapi.AnswerForm) error {
 // Ask implements tool.Host.
 func (l *live) Ask(ctx context.Context, questions []agentsapi.Question) (replies []agentsapi.Reply, answered bool, err error) {
 	if l.unattended {
-		return nil, false, errors.New("nobody is there to answer")
+		return nil, false, errNobodyAnswers
 	}
 	if err := agentsapi.CheckQuestions(questions); err != nil {
 		return nil, false, err
@@ -652,6 +658,42 @@ func (l *live) Ask(ctx context.Context, questions []agentsapi.Question) (replies
 		return nil, false, context.Cause(ctx)
 	case r := <-replied:
 		return r.Replies, !r.Dismissed, nil
+	}
+}
+
+func (l *live) answerSecret(req agentsapi.AnswerSecret) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.waiting[req.Ask]
+	switch {
+	case !ok:
+		return agentsapi.ErrAnswered
+	case w.secret == nil:
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s does not ask for a password", req.Ask)
+	case !req.Dismissed:
+		if err := req.Password.Check(); err != nil {
+			return err
+		}
+	}
+	l.answered(req.Ask)
+	w.typed <- req
+	return nil
+}
+
+// AskSecret implements tool.Host.
+func (l *live) AskSecret(ctx context.Context, secret agentsapi.Secret) (password agentsapi.Password, answered bool, err error) {
+	if l.unattended {
+		return "", false, errNobodyAnswers
+	}
+	secret.ID, secret.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
+	typed, top := make(chan agentsapi.AnswerSecret, 1), l.top()
+	top.wait(agentsapi.SecretAsked{Secret: secret}, secret.ID, waiting{secret: &secret, typed: typed})
+	select {
+	case <-ctx.Done():
+		top.withdraw(secret.ID)
+		return "", false, context.Cause(ctx)
+	case r := <-typed:
+		return r.Password, !r.Dismissed, nil
 	}
 }
 

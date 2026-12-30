@@ -36,6 +36,7 @@ type View struct {
 	Queue     []Queued   `json:"queue,omitempty"`
 	Approvals []Approval `json:"approvals,omitempty"`
 	Forms     []Form     `json:"forms,omitempty"`
+	Secrets   []Secret   `json:"secrets,omitempty"`
 	Jobs      []Job      `json:"jobs,omitempty"`
 	// Output is what the tools that run have written, by their calls.
 	Output map[CallID]LiveOutput `json:"output,omitempty"`
@@ -62,6 +63,21 @@ func (v *View) Outcome(run RunID) (Outcome, bool) {
 	return v.Outcomes[i], true
 }
 
+// Asked is all that waits for the user, in the order it is put to them.
+func (v *View) Asked() []AskID {
+	ids := make([]AskID, 0, len(v.Approvals)+len(v.Forms)+len(v.Secrets))
+	for _, a := range v.Approvals {
+		ids = append(ids, a.ID)
+	}
+	for _, f := range v.Forms {
+		ids = append(ids, f.ID)
+	}
+	for _, s := range v.Secrets {
+		ids = append(ids, s.ID)
+	}
+	return ids
+}
+
 // Clone is a copy that Apply on v does not change.
 func (v *View) Clone() View {
 	c := *v
@@ -70,6 +86,7 @@ func (v *View) Clone() View {
 	c.Queue = slices.Clone(v.Queue)
 	c.Approvals = slices.Clone(v.Approvals)
 	c.Forms = slices.Clone(v.Forms)
+	c.Secrets = slices.Clone(v.Secrets)
 	c.Jobs = slices.Clone(v.Jobs)
 	c.Output = maps.Clone(v.Output)
 	return c
@@ -127,9 +144,12 @@ func (v *View) apply(what What) error {
 		v.Approvals = append(v.Approvals, w.Approval)
 	case FormAsked:
 		v.Forms = append(v.Forms, w.Form)
+	case SecretAsked:
+		v.Secrets = append(v.Secrets, w.Secret)
 	case AskClosed:
 		v.Approvals = slices.DeleteFunc(v.Approvals, func(a Approval) bool { return a.ID == w.Ask })
 		v.Forms = slices.DeleteFunc(v.Forms, func(f Form) bool { return f.ID == w.Ask })
+		v.Secrets = slices.DeleteFunc(v.Secrets, func(s Secret) bool { return s.ID == w.Ask })
 	case JobChanged:
 		if i := slices.IndexFunc(v.Jobs, func(j Job) bool { return j.ID == w.Job.ID }); i >= 0 {
 			v.Jobs[i] = w.Job

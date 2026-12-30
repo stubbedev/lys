@@ -108,7 +108,11 @@ type (
 	FormAsked struct {
 		Form Form `json:"form"`
 	}
-	// AskClosed is an approval or a form that no longer waits.
+	// SecretAsked is a program that waits for what the user is to type.
+	SecretAsked struct {
+		Secret Secret `json:"secret"`
+	}
+	// AskClosed is an approval, a form or a secret that no longer waits.
 	AskClosed struct {
 		Ask AskID `json:"ask"`
 	}
@@ -144,6 +148,7 @@ const (
 	eventQueueChanged     = "queue-changed"
 	eventApprovalAsked    = "approval-asked"
 	eventFormAsked        = "form-asked"
+	eventSecretAsked      = "secret-asked"
 	eventAskClosed        = "ask-closed"
 	eventAttentionChanged = "attention-changed"
 	eventJobChanged       = "job-changed"
@@ -196,6 +201,9 @@ func (ApprovalAsked) EventKind() string { return eventApprovalAsked }
 func (FormAsked) EventKind() string { return eventFormAsked }
 
 // EventKind implements What.
+func (SecretAsked) EventKind() string { return eventSecretAsked }
+
+// EventKind implements What.
 func (AskClosed) EventKind() string { return eventAskClosed }
 
 // EventKind implements What.
@@ -210,7 +218,7 @@ func (WorkspaceChanged) EventKind() string { return eventWorkspaceChanged }
 // ForAllSessions reports an event AllSessions has too.
 func ForAllSessions(w What) bool {
 	switch w.(type) {
-	case SessionChanged, SessionDeleted, TurnChanged, TurnEnded, ApprovalAsked, FormAsked, AskClosed:
+	case SessionChanged, SessionDeleted, TurnChanged, TurnEnded, ApprovalAsked, FormAsked, SecretAsked, AskClosed:
 		return true
 	}
 	return false
@@ -230,7 +238,7 @@ var whatVariants = variants[What]{
 	eventMessageCleared: decodeWhat[MessageCleared], eventMessageFinished: decodeWhat[MessageFinished],
 	eventMessagesDropped: decodeWhat[MessagesDropped],
 	eventToolOutput:      decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
-	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventAskClosed: decodeWhat[AskClosed],
+	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventSecretAsked: decodeWhat[SecretAsked], eventAskClosed: decodeWhat[AskClosed],
 	eventAttentionChanged: decodeWhat[AttentionChanged],
 	eventJobChanged:       decodeWhat[JobChanged], eventWorkspaceChanged: decodeWhat[WorkspaceChanged],
 }

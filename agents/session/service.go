@@ -659,6 +659,15 @@ func (s *Service) AnswerForm(ctx context.Context, req agentsapi.AnswerForm) (age
 	return agentsapi.None{}, l.answerForm(req)
 }
 
+// AnswerSecret implements agentsapi.Asks.
+func (s *Service) AnswerSecret(ctx context.Context, req agentsapi.AnswerSecret) (agentsapi.None, error) {
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	return agentsapi.None{}, l.answerSecret(req)
+}
+
 // Follow implements agentsapi.Events.
 func (s *Service) Follow(ctx context.Context, req agentsapi.Follow, deliver func(agentsapi.Event) error) error {
 	if req.Topic == agentsapi.AllSessions {

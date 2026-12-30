@@ -67,6 +67,7 @@ type Service struct {
 	Ran     []agentsapi.RunCommand
 	Decided []agentsapi.AnswerApproval
 	Replied []agentsapi.AnswerForm
+	Typed   []agentsapi.AnswerSecret
 	// Cleared runs before what waited is given back, nil for nothing.
 	Cleared func()
 }
@@ -588,6 +589,15 @@ func (s *Service) attention(id agentsapi.SessionID, on bool) {
 func (s *Service) AnswerForm(_ context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
 	s.Mu.Lock()
 	s.Replied = append(s.Replied, req)
+	s.Mu.Unlock()
+	s.Happens(req.Session, agentsapi.AskClosed{Ask: req.Ask})
+	return agentsapi.None{}, nil
+}
+
+// AnswerSecret implements agentsapi.Service.
+func (s *Service) AnswerSecret(_ context.Context, req agentsapi.AnswerSecret) (agentsapi.None, error) {
+	s.Mu.Lock()
+	s.Typed = append(s.Typed, req)
 	s.Mu.Unlock()
 	s.Happens(req.Session, agentsapi.AskClosed{Ask: req.Ask})
 	return agentsapi.None{}, nil

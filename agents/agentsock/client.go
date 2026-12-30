@@ -306,3 +306,8 @@ func (c *Client) Attend(ctx context.Context, id agentsapi.SessionID) (agentsapi.
 func (c *Client) AnswerForm(ctx context.Context, req agentsapi.AnswerForm) (agentsapi.None, error) {
 	return ask(ctx, c, answerForm, req)
 }
+
+// AnswerSecret implements agentsapi.Service.
+func (c *Client) AnswerSecret(ctx context.Context, req agentsapi.AnswerSecret) (agentsapi.None, error) {
+	return ask(ctx, c, answerSecret, req)
+}

@@ -103,10 +103,20 @@ func (s *shell) job(id agentsapi.JobID) (*job, error) {
 }
 
 func (j *job) status() string {
-	if j.Ended.IsZero() {
+	switch {
+	case !j.Ended.IsZero():
+		return endedWith(j.Exit)
+	case j.command.terminal == nil:
 		return "runs"
 	}
-	return endedWith(j.Exit)
+	switch j.hidden {
+	case hiddenAsked:
+		return "runs and asks for something that it does not show, which the user was asked to type"
+	case hiddenRefused:
+		return "runs and asks for something that it does not show, which the user did not type; stop it unless it goes on"
+	case hiddenNothing, hiddenGiven:
+	}
+	return "runs on a terminal"
 }
 
 func (s *shell) list() string {

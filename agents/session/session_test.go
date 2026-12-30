@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -143,6 +144,27 @@ type harness struct {
 	approvals agentsapi.Approvals
 	defaults  Defaults
 	small     *modeltest.Model
+	// kit makes the tools when it is not nil, in place of all others.
+	kit tool.Kit
+	// logged is what the service logged.
+	logged logged
+}
+
+type logged struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *logged) add(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fmt.Fprintf(&l.text, format+"\n", args...)
+}
+
+func (l *logged) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
 }
 
 // homeIn is a user whose home folder is in dir.
@@ -185,6 +207,9 @@ func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 			return d
 		},
 		Kit: func(ctx context.Context, place tool.Place) (tool.Set, error) {
+			if h.kit != nil {
+				return h.kit(ctx, place)
+			}
 			tools := slices.Clone(h.tools)
 			if h.makes {
 				tools = append(tools, does("make", true, 0, func(string) run {
@@ -216,7 +241,10 @@ func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 		},
 		Environ:     []string{"PATH=" + os.Getenv("PATH")},
 		Checkpoints: filepath.Join(dir, "kept"), Home: filepath.Join(dir, "home"), MostKept: MostKept,
-		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: t.Logf,
+		Scratch: filepath.Join(dir, "scratch"), Now: time.Now, Logf: func(format string, args ...any) {
+			t.Logf(format, args...)
+			h.logged.add(format, args...)
+		},
 		NewID: h.newID,
 	})
 	if err != nil {

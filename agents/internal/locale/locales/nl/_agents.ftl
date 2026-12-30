@@ -14,6 +14,9 @@ agents-jobs-wait = Wachten op de achtergrondtaken
 agents-jobs-read-one = Uitvoer van { $job } lezen
 agents-jobs-wait-one = Wachten op { $job }
 agents-jobs-stop-one = { $job } stoppen
+agents-type =
+    { $text } typen
+    in { $command }
 agents-fetch = { $url } ophalen
 agents-fetch-local =
     { $url }
@@ -91,6 +94,7 @@ agents-always-in = { $what }, in { $folders } en de mappen daarin
 agents-always-rule = Alles wat onder de regel { $rule } valt
 agents-always-write = Bestanden maken en wijzigen
 agents-always-exactly = Precies dit uitvoeren in { $dir }: { $command }
+agents-always-type = Alles typen in dit, uitgevoerd in { $dir }: { $command }
 agents-always-command = { $command } uitvoeren, met welke argumenten ook
 agents-always-files = { $command } uitvoeren op bestanden
 agents-always-fetch = Elke pagina van { $host } ophalen

@@ -14,6 +14,9 @@ agents-jobs-wait = Attendre les tâches en arrière-plan
 agents-jobs-read-one = Lire la sortie de { $job }
 agents-jobs-wait-one = Attendre { $job }
 agents-jobs-stop-one = Arrêter { $job }
+agents-type =
+    Saisir { $text }
+    dans { $command }
 agents-fetch = Récupérer { $url }
 agents-fetch-local =
     Récupérer { $url }
@@ -91,6 +94,7 @@ agents-always-in = { $what }, dans { $folders } et les dossiers qu’il contient
 agents-always-rule = Tout ce qui relève de la règle { $rule }
 agents-always-write = Créer et modifier des fichiers
 agents-always-exactly = Exécuter exactement ceci dans { $dir } : { $command }
+agents-always-type = Saisir n’importe quoi dans ceci, exécuté dans { $dir } : { $command }
 agents-always-command = Exécuter { $command }, quels que soient ses arguments
 agents-always-files = Exécuter { $command } sur des fichiers
 agents-always-fetch = Récupérer n’importe quelle page de { $host }

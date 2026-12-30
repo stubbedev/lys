@@ -34,6 +34,7 @@ var everyWhat = []What{
 	QueueChanged{Queue: []Queued{{Order: 1, Text: "later"}}},
 	ApprovalAsked{Approval: Approval{ID: "a", Call: "c", Tool: "shell", Action: "make"}},
 	FormAsked{Form: Form{ID: "f", Questions: []Question{{Label: "Color", Question: "Which?", Kind: QuestionText}}}},
+	SecretAsked{Secret: Secret{ID: "p", Command: "sudo ls", Dir: "/lys", Prompt: "Password:"}},
 	AskClosed{Ask: "a"},
 	JobChanged{Job: Job{ID: "job-1", Command: "sleep"}},
 	WorkspaceChanged{Workspace: Workspace{ID: "w", Root: "/lys", Trusted: true}},

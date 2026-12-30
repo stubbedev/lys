@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -81,6 +82,23 @@ func (o *output) quiet() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.live, o.held = nil, nil
+}
+
+// written is how many bytes were written by now.
+func (o *output) written() int64 {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.total
+}
+
+// lastLine is the line that is not ended yet, as far as it is not longer than
+// so many characters.
+func (o *output) lastLine(most int) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	line := o.tail[bytes.LastIndexByte(o.tail, '\n')+1:]
+	shown := []rune(strings.TrimSpace(clean(string(line[max(0, len(line)-most*utf8.UTFMax):]))))
+	return string(shown[max(0, len(shown)-most):])
 }
 
 func (o *output) close() {

@@ -451,6 +451,14 @@ type AnswerForm struct {
 	Dismissed bool      `json:"dismissed,omitempty"`
 }
 
+// AnswerSecret answers a Secret, or dismisses it.
+type AnswerSecret struct {
+	Session   SessionID `json:"session"`
+	Ask       AskID     `json:"ask"`
+	Password  Password  `json:"password,omitempty"`
+	Dismissed bool      `json:"dismissed,omitempty"`
+}
+
 // StopJob ends a background job.
 type StopJob struct {
 	Session SessionID `json:"session"`
@@ -585,6 +593,8 @@ type Rewinds interface {
 type Asks interface {
 	AnswerApproval(ctx context.Context, req AnswerApproval) (None, error)
 	AnswerForm(ctx context.Context, req AnswerForm) (None, error)
+	// AnswerSecret hands the password to the program and keeps it nowhere.
+	AnswerSecret(ctx context.Context, req AnswerSecret) (None, error)
 }
 
 // Attention is what the user has before them, which nobody has to tell them of

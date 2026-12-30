@@ -21,6 +21,8 @@ type host struct {
 	mu    sync.Mutex
 	jobs  []agentsapi.Job
 	notes chan string
+	// secrets are those that the user is asked for.
+	secrets chan wanted
 }
 
 func (h *host) JobChanged(j agentsapi.Job) {
@@ -34,6 +36,7 @@ func (h *host) Note(text string) { h.notes <- text }
 type session struct {
 	*testing.T
 	root    string
+	scratch string
 	host    *host
 	tools   tool.Set
 	allowed tooltest.Consents
@@ -46,9 +49,9 @@ func open(t *testing.T) *session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &session{T: t, root: root, host: &host{notes: make(chan string, 20)}, allowed: tooltest.Consents{}}
+	s := &session{T: t, root: root, scratch: filepath.Join(t.TempDir(), "scratch"), host: &host{notes: make(chan string, 20), secrets: make(chan wanted, 20)}, allowed: tooltest.Consents{}}
 	s.tools, err = Kit(env, time.Now)(t.Context(), tool.Place{
-		Root: root, Scratch: filepath.Join(t.TempDir(), "scratch"), Host: s.host, Trusted: func() bool { return false }, Consents: s.allowed,
+		Root: root, Scratch: s.scratch, Host: s.host, Trusted: func() bool { return false }, Consents: s.allowed,
 		Environ: []string{"PATH=" + os.Getenv("PATH"), "GIVEN=yes", "CDPATH=/", "PAGER=less"},
 	})
 	if err != nil {

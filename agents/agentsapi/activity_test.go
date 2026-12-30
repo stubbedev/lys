@@ -10,22 +10,25 @@ import (
 func TestTheStateOfASession(t *testing.T) {
 	turn, end := TurnChanged{Turn: Turn{Run: "r"}}, TurnEnded{Outcome: Outcome{Run: "r"}}
 	approval, form := ApprovalAsked{Approval: Approval{ID: "a"}}, FormAsked{Form: Form{ID: "f"}}
+	hidden := SecretAsked{Secret: Secret{ID: "p"}}
 	for name, tc := range map[string]struct {
 		events []What
 		failed bool
 		want   State
 	}{
-		"nothing yet":           {want: StateIdle},
-		"a turn runs":           {events: []What{turn, turn}, want: StateWorks},
-		"a turn ended":          {events: []What{turn, end}, want: StateIdle},
-		"it failed":             {events: []What{turn, end}, failed: true, want: StateFailed},
-		"it goes on after that": {events: []What{turn, end, turn}, failed: true, want: StateWorks},
-		"it asks":               {events: []What{turn, approval}, want: StateWaits},
-		"one of two answered":   {events: []What{turn, approval, form, AskClosed{Ask: "a"}}, want: StateWaits},
-		"told of it twice":      {events: []What{turn, approval, approval, AskClosed{Ask: "a"}}, want: StateWorks},
-		"all answered":          {events: []What{turn, approval, form, AskClosed{Ask: "a"}, AskClosed{Ask: "f"}}, want: StateWorks},
-		"deleted meanwhile":     {events: []What{turn, approval, SessionDeleted{}}, want: StateIdle},
-		"its title changed":     {events: []What{turn, SessionChanged{}}, want: StateWorks},
+		"nothing yet":             {want: StateIdle},
+		"a turn runs":             {events: []What{turn, turn}, want: StateWorks},
+		"a turn ended":            {events: []What{turn, end}, want: StateIdle},
+		"it failed":               {events: []What{turn, end}, failed: true, want: StateFailed},
+		"it goes on after that":   {events: []What{turn, end, turn}, failed: true, want: StateWorks},
+		"it asks":                 {events: []What{turn, approval}, want: StateWaits},
+		"one of two answered":     {events: []What{turn, approval, form, AskClosed{Ask: "a"}}, want: StateWaits},
+		"it waits for a password": {events: []What{hidden}, want: StateWaits},
+		"the password is given":   {events: []What{hidden, AskClosed{Ask: "p"}}, want: StateIdle},
+		"told of it twice":        {events: []What{turn, approval, approval, AskClosed{Ask: "a"}}, want: StateWorks},
+		"all answered":            {events: []What{turn, approval, form, AskClosed{Ask: "a"}, AskClosed{Ask: "f"}}, want: StateWorks},
+		"deleted meanwhile":       {events: []What{turn, approval, SessionDeleted{}}, want: StateIdle},
+		"its title changed":       {events: []What{turn, SessionChanged{}}, want: StateWorks},
 	} {
 		var a Activity
 		for i, w := range tc.events {

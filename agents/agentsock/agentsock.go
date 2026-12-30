@@ -133,6 +133,7 @@ var (
 	workspaces        = call[agentsapi.None, []agentsapi.Workspace]{"workspaces", agentsapi.Service.Workspaces}
 	trustWorkspace    = call[agentsapi.TrustWorkspace, agentsapi.Workspace]{"trust-workspace", agentsapi.Service.TrustWorkspace}
 	brings            = call[agentsapi.WorkspaceID, agentsapi.Brings]{"brings", agentsapi.Service.Brings}
+	answerSecret      = call[agentsapi.AnswerSecret, agentsapi.None]{"answer-secret", agentsapi.Service.AnswerSecret}
 	allowances        = call[agentsapi.WorkspaceID, []agentsapi.Allowance]{"allowances", agentsapi.Service.Allowances}
 	withdrawAllowance = call[agentsapi.WithdrawAllowance, agentsapi.None]{"withdraw-allowance", agentsapi.Service.WithdrawAllowance}
 	restoreSession    = call[agentsapi.SessionID, agentsapi.Session]{"restore-session", agentsapi.Service.RestoreSession}
@@ -175,7 +176,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, searchSessions, findSession, changeSession, deleteSession, restoreSession,
-		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, setGoal, clearGoal, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
+		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, setGoal, clearGoal, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, answerSecret, allowances, withdrawAllowance,
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}
 	byName := make(map[string]server, len(all))

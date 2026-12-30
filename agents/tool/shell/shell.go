@@ -38,14 +38,19 @@ const (
 func Kit(env xdg.Env, now func() time.Time) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
 		s := &shell{place: place, bounds: files.NewBounds(place, env), now: now, state: state{dir: place.Root, env: place.Environ}}
-		return tool.Set{Tools: []tool.Tool{s.command(), s.jobsTool()}, Jobs: []tool.Jobs{s}, Closers: []io.Closer{s}}, nil
+		return tool.Set{Tools: []tool.Tool{s.command(), s.typeTool(), s.jobsTool()}, Jobs: []tool.Jobs{s}, Closers: []io.Closer{s}}, nil
 	}
 }
 
 type job struct {
 	agentsapi.Job
+	// dir is where it was started, and claims what it was allowed for.
+	dir     string
+	claims  []tool.Claim
 	command *command
 	output  *output
+	// hidden is how it stands with what it reads without showing it.
+	hidden hidden
 	// read is how much of the output the model has read.
 	read int64
 	// told is a job whose end the model knows.
@@ -62,13 +67,15 @@ type shell struct {
 	jobs   []*job
 	files  int
 	closed bool
-	// watched are the jobs whose end is waited for.
+	// watched are the jobs whose end is waited for, and the commands on a
+	// terminal.
 	watched sync.WaitGroup
 }
 
 type commandArgs struct {
-	Command    string `json:"command" doc:"The command, for the POSIX shell. It reads nothing from a terminal."`
+	Command    string `json:"command" doc:"The command, for the POSIX shell. It reads nothing unless it has a terminal."`
 	Dir        string `json:"working_dir,omitempty" doc:"The directory to run it in; where the last command ended unless given."`
+	Terminal   bool   `json:"in_terminal,omitempty" doc:"Run it on a terminal, for a program that asks something or wants one. It returns once the program writes nothing for a second, and what still runs is a job that you type into with the tool type."`
 	Background bool   `json:"run_in_background,omitempty" doc:"Return at once and let it go on as a job: for servers and long builds."`
 	Patience   int    `json:"background_after,omitempty" doc:"After how many seconds a command that still runs becomes a job; 60 unless given, at most 900."`
 }
@@ -79,7 +86,8 @@ func (s *shell) command() tool.Tool {
 			"The first one starts in the project's folder, so no cd is needed to get there. " +
 			"To look into files take read and search, not cat, head or grep. " +
 			"What it leaves running is ended with it, unless it runs in the background. Long output is cut in the middle and kept whole in a file. " +
-			"Simple commands that only read run without asking the user.",
+			"Simple commands that only read run without asking the user. " +
+			"On a terminal the user types passwords themselves, when a program asks for one. A program that edits its line itself, as many interpreters do, does not show what is typed either: turn that off, like bash --noediting, or give it a script.",
 	}, func(ctx context.Context, args commandArgs) (tool.Plan, error) {
 		if strings.TrimSpace(args.Command) == "" {
 			return tool.Plan{}, errors.New("the command is empty")
@@ -114,11 +122,15 @@ func (s *shell) command() tool.Tool {
 		if err != nil {
 			return tool.Plan{}, err
 		}
-		plan := scripted(tool.Plan{Action: action, Command: args.Command, Claims: judge(args.Command, at), Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
+		wanted := order{text: args.Command, from: from, claims: judge(args.Command, at), starts: start}
+		if args.Terminal {
+			wanted.starts = startOnTerminal
+		}
+		plan := scripted(tool.Plan{Action: action, Command: args.Command, Claims: wanted.claims, Run: func(ctx context.Context, live func(string)) (tool.Output, error) {
 			if args.Background {
-				return s.launch(args.Command, from)
+				return s.launch(wanted)
 			}
-			return s.run(ctx, args.Command, from, patience, live)
+			return s.run(ctx, wanted, patience, live)
 		}}, scripts)
 		note := strings.TrimSpace(strings.TrimPrefix(plan.Action, action))
 		plan.Shows = func(context.Context) (agentsapi.Detail, error) {
@@ -128,7 +140,15 @@ func (s *shell) command() tool.Tool {
 	})
 }
 
-func (s *shell) begin(command string, from state, live func(string)) (*job, error) {
+// order is a command that is to run.
+type order struct {
+	text   string
+	from   state
+	claims []tool.Claim
+	starts func(text string, from state, out io.Writer) (*command, error)
+}
+
+func (s *shell) begin(o order, live func(string)) (*job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -136,11 +156,15 @@ func (s *shell) begin(command string, from state, live func(string)) (*job, erro
 	}
 	s.files++
 	out := &output{path: filepath.Join(s.place.Scratch, fmt.Sprintf("command-%d.log", s.files)), live: live}
-	p, err := start(command, from, out)
+	p, err := o.starts(o.text, o.from, out)
 	if err != nil {
 		return nil, err
 	}
-	return &job{Command: command, Started: s.now().UTC(), command: p, output: out}, nil
+	j := &job{Job: agentsapi.Job{Command: o.text, Started: s.now().UTC()}, dir: o.from.dir, claims: o.claims, command: p, output: out}
+	if p.terminal != nil {
+		s.watched.Go(func() { s.mind(j) })
+	}
+	return j, nil
 }
 
 func (s *shell) running() int {
@@ -195,8 +219,8 @@ func endedWith(exit int) string {
 	return fmt.Sprintf("ended with exit status %d", exit)
 }
 
-func (s *shell) launch(command string, from state) (tool.Output, error) {
-	j, err := s.begin(command, from, nil)
+func (s *shell) launch(o order) (tool.Output, error) {
+	j, err := s.begin(o, nil)
 	if err != nil {
 		return tool.Output{}, err
 	}
@@ -207,13 +231,19 @@ func (s *shell) launch(command string, from state) (tool.Output, error) {
 	return tool.Output{Text: fmt.Sprintf("It runs as %s. You are told when it ends.", j.ID), Detail: agentsapi.Detail{Job: j.ID}}, nil
 }
 
-func (s *shell) run(ctx context.Context, command string, from state, patience time.Duration, live func(string)) (tool.Output, error) {
-	j, err := s.begin(command, from, live)
+func (s *shell) run(ctx context.Context, o order, patience time.Duration, live func(string)) (tool.Output, error) {
+	j, err := s.begin(o, live)
 	if err != nil {
 		return tool.Output{}, err
 	}
 	timer := time.NewTimer(patience)
 	defer timer.Stop()
+	var rests <-chan struct{}
+	if j.command.terminal != nil {
+		looking, stop := context.WithCancel(ctx)
+		defer stop()
+		rests = s.rests(looking, j)
+	}
 	select {
 	case <-j.command.Ended():
 	case <-ctx.Done():
@@ -221,18 +251,10 @@ func (s *shell) run(ctx context.Context, command string, from state, patience ti
 		text, _ := j.output.since(0)
 		j.output.close()
 		return tool.Output{Text: text}, context.Cause(ctx)
+	case <-rests:
+		return s.goesOn(j)
 	case <-timer.C:
-		if err := s.enlist(j); err != nil {
-			j.command.stop()
-			text, _ := j.output.since(0)
-			j.output.close()
-			return tool.Output{Text: text}, fmt.Errorf("it was ended after %v: %w", patience, err)
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		text, total := j.output.since(j.read)
-		j.read = max(j.read, total)
-		return tool.Output{Text: joined(text, fmt.Sprintf("[It still runs, now as %s. You are told when it ends.]", j.ID)), Detail: agentsapi.Detail{Job: j.ID}}, nil
+		return s.goesOn(j)
 	}
 	j.output.close()
 	text, _ := j.output.since(0)
@@ -253,6 +275,25 @@ func (s *shell) run(ctx context.Context, command string, from state, patience ti
 		text = "It ended well and wrote nothing."
 	}
 	return tool.Output{Text: joined(text, notes...), Detail: agentsapi.Detail{Exit: &exit}}, nil
+}
+
+// goesOn has a command that still runs go on as a job.
+func (s *shell) goesOn(j *job) (tool.Output, error) {
+	if err := s.enlist(j); err != nil {
+		j.command.stop()
+		text, _ := j.output.since(0)
+		j.output.close()
+		return tool.Output{Text: text}, fmt.Errorf("it was ended as it still ran: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	text, total := j.output.since(j.read)
+	j.read = max(j.read, total)
+	how := "still runs, now as " + string(j.ID)
+	if j.command.terminal != nil {
+		how = j.status() + ", as " + string(j.ID)
+	}
+	return tool.Output{Text: joined(text, "[It "+how+". You are told when it ends.]"), Detail: agentsapi.Detail{Job: j.ID}}, nil
 }
 
 func joined(text string, notes ...string) string {

@@ -65,6 +65,8 @@ func (a *Activity) Apply(e Event) {
 		doing.Asks = with(doing.Asks, w.Approval.ID)
 	case FormAsked:
 		doing.Asks = with(doing.Asks, w.Form.ID)
+	case SecretAsked:
+		doing.Asks = with(doing.Asks, w.Secret.ID)
 	case AskClosed:
 		doing.Asks = slices.DeleteFunc(slices.Clone(doing.Asks), func(id AskID) bool { return id == w.Ask })
 	case AttentionChanged:

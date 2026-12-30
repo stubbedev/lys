@@ -30,6 +30,7 @@ var anyDeed = deed{icon: symbolic.Plug, did: "agents-did-other"}
 var deeds = map[string]deed{
 	"shell":      {symbolic.SquareTerminal, "agents-did-run"},
 	"jobs":       {icon: symbolic.SquareTerminal},
+	"type":       {icon: symbolic.Keyboard},
 	"read":       {symbolic.FileText, "agents-did-read"},
 	"search":     {symbolic.Search, "agents-did-search"},
 	"edit":       {symbolic.Pencil, "agents-did-edit"},
@@ -214,4 +215,4 @@ func (v *Seen) Grows(m agentsapi.Message, i int) bool {
 func (v *Seen) Works() bool { return v.Turn != nil && !v.Away }
 
 // Asks is how many questions wait for the user.
-func (v *Seen) Asks() int { return len(v.Approvals) + len(v.Forms) }
+func (v *Seen) Asks() int { return len(v.Asked()) }
