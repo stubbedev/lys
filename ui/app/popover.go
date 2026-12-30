@@ -673,6 +673,19 @@ func popoverCard(content widget.Widget) widget.Widget {
 	return content
 }
 
+// styleAnchorOf is the widget that what opens from anchor over host styles
+// under: that of anchor, and the root of the window for a place that is no
+// widget, as a word of a text, so the sheets of the window reach it.
+func (a *Application) styleAnchorOf(host Host, anchor widget.Boundser) widget.Widget {
+	if w := widget.AnchorWidget(anchor); w != nil {
+		return w
+	}
+	if hw := a.hostWindowOf(host); hw != nil {
+		return hw.styleRoot
+	}
+	return nil
+}
+
 // popoverMotion is a popover's animation profile: the popover one,
 // unless its content plays its own.
 func popoverMotion(cfg PopoverConfig) surfx.Kind {
@@ -775,7 +788,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	if c, ok := card.(interface{ AddClass(...string) }); ok {
 		c.AddClass(css.Background)
 	}
-	styleAnchor := widget.AnchorWidget(cmp.Or(cfg.styledBy, cfg.Anchor))
+	styleAnchor := a.styleAnchorOf(host, cmp.Or(cfg.styledBy, cfg.Anchor))
 	if styleAnchor != nil {
 		widget.SetStyleAnchor(cfg.Content, styleAnchor)
 	}

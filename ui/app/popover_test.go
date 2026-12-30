@@ -404,6 +404,29 @@ func TestTheHostKeepsItsKeysBesideAWidgetsPopover(t *testing.T) {
 	}
 }
 
+// What opens from a word or a point has the sheets of the window it is over,
+// as what opens from a widget has.
+func TestAPopoverStylesUnderItsAnchorOrElseItsWindow(t *testing.T) {
+	button, root := widget.NewBox(widget.Row, 0, 0), widget.NewBox(widget.Column, 0, 0)
+	root.Append(button, false)
+	host := &fakeHost{}
+	a := &Application{windows: []*hostWindow{{host: host, styleRoot: root}}}
+	for _, tt := range []struct {
+		name   string
+		anchor widget.Boundser
+		host   Host
+		want   widget.Widget
+	}{
+		{"a widget", button, host, button},
+		{"a rectangle", AnchorAt(3, 4), host, root},
+		{"a rectangle over no window", AnchorAt(3, 4), &fakeHost{}, nil},
+	} {
+		if got := a.styleAnchorOf(tt.host, tt.anchor); got != tt.want {
+			t.Errorf("%s: styles under %p, want %p", tt.name, got, tt.want)
+		}
+	}
+}
+
 // keyPopover hands keys to a grabbing popover whatever the focus, and to
 // one without the grab only while it holds focus.
 func TestKeyPopoverSkipsAnUnfocusedNoGrabPopover(t *testing.T) {
