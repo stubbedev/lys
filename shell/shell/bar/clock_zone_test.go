@@ -30,7 +30,7 @@ func sampledClockLabels(t *testing.T, ctx ModuleContext) <-chan string {
 	life, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	labels := make(chan string, 16)
-	if err := joinSampler(life, hub, clockSampler(ctx, time.Minute), func(text string) { labels <- text }); err != nil {
+	if err := joinSampler(life, hub, clockSampler(ctx, time.Minute), func(s clockShown) { labels <- s.text }); err != nil {
 		t.Fatal(err)
 	}
 	return labels
@@ -67,7 +67,7 @@ func TestTheClockLabelKeepsTheZoneTZSets(t *testing.T) {
 		}
 	default:
 	}
-	if label, _ := clockSampler(ctx, time.Minute).sample(); strings.HasSuffix(label, " XST") {
-		t.Errorf("with TZ set the clock label reads %q, the zone file's zone", label)
+	if shown, _ := clockSampler(ctx, time.Minute).sample(); strings.HasSuffix(shown.text, " XST") {
+		t.Errorf("with TZ set the clock label reads %q, the zone file's zone", shown.text)
 	}
 }

@@ -576,6 +576,9 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		}
 	})
 	wrap.Append(btn, false)
+	if m, ok := module.(interface{ beside() widget.Widget }); ok {
+		wrap.Append(m.beside(), false)
+	}
 	syncItemVisible(row)
 	return nil
 }

@@ -398,3 +398,32 @@ func TestTheCalendarDropdownLaysOut(t *testing.T) {
 		})
 	}
 }
+
+func TestTheNextEventStandsBesideTheClockInTheBar(t *testing.T) {
+	const width = 640
+	ctx := pictured(t, config.AppearanceDark)
+	module, err := newClock(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*"}, "DP-1")
+	doOnLoopOf(ctx, func() {
+		row := widget.NewBox(widget.Row, 0, 0)
+		if err := mountModule(row, config.BarItem{Module: config.ModuleClock}, module, ctx); err != nil {
+			t.Error(err)
+		}
+		bar.Center().Append(row, false)
+		thick := barThickness(bar, widget.Size{W: width, H: 400})
+		d := treetest.NewFrames(treetest.DrawRaster)
+		d.Start(t, bar, width, thick, 2*render.FractionalDenom, render.Color(0))
+		for range 8 {
+			d.Frame(t)
+		}
+		c := module.(*clock)
+		clock, event := c.btn.Bounds(), c.next.Bounds()
+		if event.Empty() || event.X < clock.X+clock.W || event.X+event.W > width {
+			t.Errorf("the event lies at %+v beside the clock at %+v", event, clock)
+		}
+		windowtest.Goldens{}.Keep(t, windowtest.Shown(t, d, bar.Bounds()), "shell-bar")
+	})
+}

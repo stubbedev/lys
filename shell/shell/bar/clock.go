@@ -9,14 +9,24 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/internal/walltimer"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 // clock renders the time through the configured strftime format beside
 // the clock icon, and wakes when the format's text can change: on the
-// minute, or the second for a format that shows seconds.
+// minute, or the second for a format that shows seconds. The event that
+// is near stands beside it.
 type clock struct {
-	btn *barButton
+	btn  *barButton
+	next *nextEvent
+}
+
+// clockShown is what the clock shows: its label, and the event that is
+// near, the zero one for none.
+type clockShown struct {
+	text string
+	near agenda.Event
 }
 
 func newClock(ctx ModuleContext) (Module, error) {
@@ -25,24 +35,31 @@ func newClock(ctx ModuleContext) (Module, error) {
 		return nil, errors.New("clock: no format")
 	}
 	spec := clockSampler(ctx, layout.Resolution())
-	label, _ := spec.sample()
-	btn := newBarButton(ctx, barview.Icon(ctx.Config.Clock.Icon()), label)
+	shown, _ := spec.sample()
+	c := &clock{btn: newBarButton(ctx, barview.Icon(ctx.Config.Clock.Icon()), shown.text), next: newNextEvent(ctx)}
+	c.next.show(shown.near)
 	if ctx.App == nil {
-		return &clock{btn: btn}, nil
+		return c, nil
 	}
-	if err := joinSampler(ctx.Life(), ctx.Polls, spec, func(text string) { ctx.Invoke(func() { btn.SetLabel(text) }) }); err != nil {
+	if err := joinSampler(ctx.Life(), ctx.Polls, spec, func(s clockShown) { ctx.Invoke(func() { c.show(s) }) }); err != nil {
 		return nil, err
 	}
-	return &clock{btn: btn}, nil
+	return c, nil
 }
 
-func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[string] {
+func (c *clock) show(s clockShown) {
+	c.btn.SetLabel(s.text)
+	c.next.show(s.near)
+}
+
+func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[clockShown] {
 	cfg, store, wall := ctx.Config.Clock, ctx.Calendar, ctx.Clock
-	return samplerSpec[string]{
+	lead := time.Duration(cfg.NextEventMinutes) * time.Minute
+	return samplerSpec[clockShown]{
 		key:   configKey(config.ModuleClock, ctx.Config),
 		pause: pauseLocked,
 		source: func(life context.Context, spawn func(func()), fire func(), _ func(time.Duration) time.Duration) error {
-			if store != nil && strings.Contains(cfg.Format.String(), barview.NextEventPlaceholder) {
+			if store != nil && (lead > 0 || strings.Contains(cfg.Format.String(), barview.NextEventPlaceholder)) {
 				changes, stop := store.Changes()
 				spawn(func() { fireOnTicks(life, changes, stop, fire) })
 			}
@@ -50,8 +67,15 @@ func clockSampler(ctx ModuleContext, resolution time.Duration) samplerSpec[strin
 			spawn(func() { fireOnTicks(life, changes, stop, fire) })
 			return walltimer.Start(life, spawn, resolution, fire)
 		},
-		sample: func() (string, bool) { return clockLabel(cfg, store, wall.Now(), shellClockNames()), true },
-		same:   func(a, b string) bool { return a == b },
+		sample: func() (clockShown, bool) {
+			now := wall.Now()
+			shown := clockShown{text: clockLabel(cfg, store, now, shellClockNames())}
+			if store != nil && lead > 0 {
+				shown.near, _ = store.Near(now, lead)
+			}
+			return shown, true
+		},
+		same: func(a, b clockShown) bool { return a == b },
 	}
 }
 
@@ -73,3 +97,5 @@ func fireOnTicks(life context.Context, ticks <-chan struct{}, stop func(), fire 
 func (c *clock) Root() widget.Widget { return c.btn }
 
 func (c *clock) button() *barButton { return c.btn }
+
+func (c *clock) beside() widget.Widget { return c.next }
