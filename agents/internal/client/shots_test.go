@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -168,15 +167,7 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 				t.Helper()
 				hs.Do(open)
 				hs.until(name, func() bool { return len(hs.Popovers) > 0 })
-				content := hs.Asked().Content
-				var over *widget.Box
-				hs.Run(func() {
-					over = widget.NewBox(widget.Column, 0, 0).Append(content, false)
-					over.AddClass("agents-offers")
-					if _, err := hs.Popover(app.PopoverConfig{Content: over}); err != nil {
-						t.Error(err)
-					}
-				})
+				over := hs.cardOpened()
 				of := hs.Frames(over, cardW, height)
 				of.Within(name, over)
 				hs.Named(name, over)

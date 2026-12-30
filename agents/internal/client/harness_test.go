@@ -172,6 +172,21 @@ func (hs *harness) lists(want string) {
 
 func home(name string) string { return filepath.Join("/home/user", name) }
 
+// cardOpened is the card that opened last, in the popover it is shown in.
+func (hs *harness) cardOpened() *widget.Box {
+	hs.t.Helper()
+	content := hs.Asked().Content
+	var over *widget.Box
+	hs.Run(func() {
+		over = widget.NewBox(widget.Column, 0, 0).Append(content, false)
+		over.AddClass("agents-offers")
+		if _, err := hs.Popover(app.PopoverConfig{Content: over}); err != nil {
+			hs.t.Error(err)
+		}
+	})
+	return over
+}
+
 // press clicks the button under root that is called label.
 func (hs *harness) press(root widget.Widget, label string) {
 	hs.t.Helper()

@@ -3,6 +3,7 @@ package bar
 import (
 	"image"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,8 +11,13 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/powerprofiles"
+	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/energy"
+	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/shell/service/agents/agentstest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -66,6 +72,43 @@ func manualAgents() *agentstest.Daemon {
 	return d
 }
 
+// manualBattery is a laptop that is plugged in and held at 80%.
+func manualBattery(ctx *ModuleContext) {
+	battery := presentBattery()
+	battery.Percentage, battery.State, battery.TimeToEmpty = float64(charge.Limit80), powersupply.StatePendingCharge, 0
+	held := &fakeCharge{}
+	held.set(charge.State{Limit: charge.Limit80, Reason: charge.ReasonHolding}, true)
+	used := &fakeEnergy{}
+	app := func(name string, impact, watts float64) energy.App {
+		return energy.App{Cgroup: "user.slice/user-1000.slice/user@1000.service/app.slice/app-" + name + "-1.scope", Command: name, PIDs: []uint32{40}, Impact: impact, Watts: watts}
+	}
+	used.set(energy.Report{Covered: time.Minute, Source: energy.SourceBattery, Watts: 8.2, Apps: []energy.App{app("firefox", 0.47, 2.6), app("foot", 0.12, 0.7)}}, true)
+	profiles := profilesSource()
+	profiles.snap.Profiles = append(profiles.snap.Profiles, powerprofiles.ProfilePerformance)
+	ctx.Battery, ctx.Charge, ctx.AppEnergy, ctx.PowerProfiles = newFakeBattery(battery), held, used, profiles
+}
+
+// manualVault is an open vault.
+func manualVault(ctx *ModuleContext) {
+	var entries []fakeEntry
+	for i, it := range []vault.Item{
+		{Type: vault.ItemLogin, Name: "City Library", Username: "sam@example.org"},
+		{Type: vault.ItemLogin, Name: "Harbour Cinema", Username: "sam@example.org"},
+		{Type: vault.ItemLogin, Name: "Hiking Club", Username: "sam.rivers"},
+		{Type: vault.ItemCard, Name: "Travel card"},
+		{Type: vault.ItemLogin, Name: "Weather Club", Username: "sam@example.org"},
+	} {
+		it.ID = strconv.Itoa(i)
+		has := map[vault.Field]string{vault.FieldUsername: it.Username, vault.FieldPassword: "sesame"}
+		if it.Type == vault.ItemCard {
+			has = map[vault.Field]string{vault.FieldCardNumber: "4111", vault.FieldCardCode: "123"}
+		}
+		entries = append(entries, entry(it, has))
+	}
+	open := &fakeVault{status: vault.Status{State: vault.StateUnlocked, Items: len(entries)}, entries: entries}
+	ctx.Bitwarden = testBitwardenHost(open, ctx.Config, &[]copied{})
+}
+
 func TestTheManualShowsTheWindow(t *testing.T) {
 	windowtest.ForTheManual(t, func(t *testing.T, name func(string) string, style func(*config.StylingConfig)) {
 		var look config.StylingConfig
@@ -76,6 +119,8 @@ func TestTheManualShowsTheWindow(t *testing.T) {
 		manualDay(t, &ctx)
 		withNote(t, &ctx, "Packing.md", packing)
 		ctx.Agents = followed(t, manualAgents(), true, true)
+		manualBattery(&ctx)
+		manualVault(&ctx)
 		for _, c := range []struct {
 			name  string
 			which config.Dropdown
@@ -84,6 +129,8 @@ func TestTheManualShowsTheWindow(t *testing.T) {
 			{"dropdown-clock", config.DropdownCalendar, calendarDropdown},
 			{"dropdown-todos", config.DropdownTodos, todosDropdown},
 			{"dropdown-agents", config.DropdownAgents, agentsDropdown},
+			{"dropdown-battery", config.DropdownBattery, batteryDropdown},
+			{"dropdown-bitwarden", config.DropdownBitwarden, bitwardenDropdown},
 		} {
 			f := drawnDropdown(t, ctx, windowtest.ManualScale, c.which, c.build, asItOpens)
 			clock.Advance(desk.SettleTime)

@@ -42,8 +42,8 @@ docshots *scenes:
     ci/docshots/run.sh docs/public/shots "$@"
 
 # Draw the manual's pictures of the Agents, Calendar, Contacts and Notes windows again,
-# of the agents in a terminal and of their page of Settings, and of the shell's day and
-# agents, from their tests.
+# of the agents in a terminal, of pages of Settings, and of the shell's dropdowns, from
+# their tests.
 windowshots:
     ci/docshots/windows.sh docs/public/shots
 

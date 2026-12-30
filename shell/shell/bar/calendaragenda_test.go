@@ -413,6 +413,9 @@ func drawnDropdown(t *testing.T, ctx ModuleContext, scale int, name config.Dropd
 	doOnLoopOf(ctx, func() { set(f.view) })
 	f.settle(t, 8)
 	doOnLoopOf(ctx, func() {
+		if panel, ok := f.content.(*panelBox); ok {
+			panel.clamp(1000 + panelMonitorMargin)
+		}
 		size := widget.SizeWithinAsChild(f.host, widget.Size{W: 1920, H: 1000})
 		f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
 	})
