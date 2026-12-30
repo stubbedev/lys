@@ -124,6 +124,10 @@ textview.calendar-field:focus {
   padding: 0 0 0 12px;
 }
 
+.calendar-field-row > .calendar-field-line {
+  min-height: 30px;
+}
+
 .calendar-field > button:hover {
   background-color: var(--bg-hover);
 }
