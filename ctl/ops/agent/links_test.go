@@ -43,6 +43,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/logind",
 		"lib/mediatype",
 		"lib/nixstore",
+		"lib/peergone",
 		"lib/polkit",
 		"lib/portaldialogs",
 		"lib/shellbus",
