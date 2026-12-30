@@ -102,6 +102,9 @@ func (h *Host) Follow(what string, changes Changes, then func()) (stop func()) {
 // Focus gives w the keyboard.
 func (h *Host) Focus(w widget.Widget) error { return h.Win.SetFocus(w) }
 
+// Focused has the keyboard, nil where nothing has.
+func (h *Host) Focused() widget.Widget { return h.App.Focused() }
+
 // SetTitle names the window.
 func (h *Host) SetTitle(title string) { h.Win.SetTitle(title) }
 

@@ -413,6 +413,67 @@ func TestATodoIsEditedOnItsPage(t *testing.T) {
 	hs.expect(v, "Party", "  Cake", "  Candles", "Oat milk", "Bread")
 }
 
+// Until the todos are read a key changes the view, where the field to add one
+// would write it.
+func TestTheKeyboardOfAWindowThatBeginsInTheTodosWaitsForThem(t *testing.T) {
+	begin := func(t *testing.T, f *fakeCalendar, l todoLayout) *harness {
+		t.Helper()
+		hs := newHarnessWith(t, f, setup{memory: remembering(t, Remembered{View: todosView, Layouts: map[todoScope]todoLayout{todosToday: l}})})
+		hs.Use()
+		hs.Open()
+		return hs
+	}
+	for name, l := range map[string]todoLayout{"a list": asList, "a board": asBoard} {
+		t.Run(name, func(t *testing.T) {
+			hs := begin(t, aWeek(t), l)
+			hs.run(func() {
+				hs.c.Start()
+				if hs.focused != nil {
+					t.Errorf("before the todos are read the keyboard is on %T", hs.focused)
+				}
+			})
+			hs.settle()
+			if _, ok := hs.focused.(*todoList); !ok {
+				t.Errorf("once they are read the keyboard is on %T", hs.focused)
+			}
+			hs.key(hs.focused, '4', 0)
+			hs.run(func() {
+				if hs.c.views.kind != monthView {
+					t.Errorf("the view is still %s", viewNames[hs.c.views.kind])
+				}
+			})
+		})
+	}
+	t.Run("with the view changed meanwhile", func(t *testing.T) {
+		hs := begin(t, aWeek(t), asList)
+		hs.run(hs.c.Start)
+		hs.key(nil, '4', 0)
+		if _, ok := hs.focused.(*widget.MonthGrid); !ok {
+			t.Errorf("the keyboard is on %T", hs.focused)
+		}
+	})
+	t.Run("with the user elsewhere meanwhile", func(t *testing.T) {
+		hs := begin(t, aWeek(t), asList)
+		hs.run(func() {
+			hs.c.Start()
+			hs.focused = hs.c.side.month
+		})
+		hs.settle()
+		if hs.focused != widget.Widget(hs.c.side.month) {
+			t.Errorf("the keyboard went to %T", hs.focused)
+		}
+	})
+	t.Run("without any", func(t *testing.T) {
+		f := aWeek(t)
+		f.todos = nil
+		hs := begin(t, f, asList)
+		hs.do(hs.c.Start)
+		if hs.focused != widget.Widget(hs.c.views.todos.add.Entry) {
+			t.Errorf("the keyboard is on %T", hs.focused)
+		}
+	})
+}
+
 func TestWithoutTodosTheViewSaysWhatGoesThere(t *testing.T) {
 	f := aWeek(t)
 	f.todos = nil

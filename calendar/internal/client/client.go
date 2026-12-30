@@ -39,6 +39,7 @@ type Host interface {
 	offloop.Loop
 	After(d time.Duration, fn func()) (stop func())
 	Focus(w widget.Widget) error
+	Focused() widget.Widget
 	SetTitle(title string)
 	Toast(text string, undo func())
 	Offer(text, label string, do func())

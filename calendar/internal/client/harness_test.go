@@ -247,6 +247,8 @@ func (hs *harness) Focus(w widget.Widget) error {
 	return nil
 }
 
+func (hs *harness) Focused() widget.Widget { return hs.focused }
+
 func (hs *harness) SetTitle(title string) {
 	hs.Needs("SetTitle")
 	hs.title = title

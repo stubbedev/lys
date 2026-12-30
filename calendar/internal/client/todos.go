@@ -297,13 +297,27 @@ func (v *todos) paged() {
 
 func (v *todos) widget() widget.Widget { return v.root }
 
+// focus is where the keyboard goes: the todos, or without any the field to add
+// one. Until they are read that is nowhere, for a key not to be written in the
+// field.
 func (v *todos) focus() widget.Widget {
 	for _, l := range v.lists() {
 		if len(l.rows) > 0 {
 			return l
 		}
 	}
+	if !v.read {
+		return nil
+	}
 	return v.add.Entry
+}
+
+// arrived has the keyboard on the todos that were read first, unless the user
+// went elsewhere meanwhile.
+func (v *todos) arrived() {
+	if v.c.views.shown == view(v) && v.c.cfg.Host.Focused() == nil {
+		v.c.focus(v.focus())
+	}
 }
 
 // focusOn has the keyboard where t is.
@@ -396,9 +410,13 @@ func (v *todos) refresh() {
 		if err != nil {
 			return
 		}
+		first := !v.read
 		v.read = true
 		v.tasks, v.done = v.keepLeaving(read.open), read.done
 		v.fill()
+		if first {
+			v.arrived()
+		}
 	})
 }
 

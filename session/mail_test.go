@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/accounts/accountsfile"
 	"github.com/stubbedev/lys/accounts/provider"
+	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -97,8 +98,7 @@ func readLetter(w *window) []made {
 func letterIsDraggedOntoADay(d *desktop, letterAt link.Address) {
 	mail := d.begin("mail")
 	calendar := d.begin("calendar")
-	calendar.click("combo box", "View")
-	calendar.click(anything, "Month")
+	calendar.tap(evdev.Key4)
 	calendar.find("frame", time.Now().Month().String())
 	from := mail.at(anything, letterSender)
 	views := calendar.bounds()
