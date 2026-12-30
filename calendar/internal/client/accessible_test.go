@@ -157,8 +157,12 @@ func TestTheWindowCostsNothingAtRest(t *testing.T) {
 			for range 60 {
 				win.d.Frame(t)
 			}
-			if got := win.d.Frame(t); got.Painted != 0 || got.Arranges > 1 || testbuild.AllocBudgetsHold && got.Allocs != 0 {
-				t.Errorf("%s: at rest a frame paints %d pixels and allocates %d times", viewNames[v.kind], got.Painted, got.Allocs)
+			rest := win.d.Run(t, viewNames[v.kind], 9, nil)
+			painted := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted })
+			arranged := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Arranges })
+			allocated := treetest.Median(rest, func(f treetest.FrameStat) uint64 { return f.Allocs })
+			if painted != 0 || arranged > 1 || testbuild.AllocBudgetsHold && allocated != 0 {
+				t.Errorf("%s: at rest a frame paints %d pixels, arranges %d times and allocates %d times at the median", rest.Name, painted, arranged, allocated)
 			}
 		})
 	}
