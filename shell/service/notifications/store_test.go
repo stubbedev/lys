@@ -1083,3 +1083,20 @@ func TestAStoreThatDoesNotOpenHoldsNothing(t *testing.T) {
 	}
 	_ = f.Close()
 }
+
+func TestTheNotificationsOf056AreKept(t *testing.T) {
+	path := sqlitedbtest.Former(t, "0.5.6")
+	for range 2 {
+		st, err := OpenStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := stored(t, st)
+		if len(got) != 1 || got[0].ID != 4 || got[0].AppName != "Backup" || got[0].Summary != "Backup finished" || got[0].Body != "12 files" {
+			t.Errorf("stored %+v", got)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

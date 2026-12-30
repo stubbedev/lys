@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -196,5 +197,21 @@ func TestALaunchIsStampedByTheHistorysClock(t *testing.T) {
 	}
 	if got, err := h.Recent("drun"); err != nil || len(got) != 2 || got[0] != "later" {
 		t.Errorf("Recent = %v, %v; want the launch stamped later first", got, err)
+	}
+}
+
+func TestTheHistoryOf056IsKept(t *testing.T) {
+	path := sqlitedbtest.Former(t, "0.5.6")
+	for range 2 {
+		h, err := OpenHistoryAt(path, time.Now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := h.Recent("drun"); err != nil || !reflect.DeepEqual(got, []string{"org.gnome.Maps.desktop"}) {
+			t.Errorf("recent = %v, %v", got, err)
+		}
+		if err := h.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

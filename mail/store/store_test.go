@@ -1216,3 +1216,36 @@ func TestAFilterListsTheMessagesItHoldsAndNoOthers(t *testing.T) {
 		t.Fatalf("the unread page after the third: %q %v", subjects(page), err)
 	}
 }
+
+func TestTheMailOf056IsKept(t *testing.T) {
+	path := sqlitedbtest.Former(t, "0.5.6")
+	for range 2 {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		accounts, err := s.Accounts(t.Context())
+		if err != nil || len(accounts) != 2 {
+			t.Fatalf("accounts %+v, %v", accounts, err)
+		}
+		for _, a := range accounts {
+			inbox, err := s.FolderByName(t.Context(), a.ID, "INBOX")
+			if err != nil || inbox.Unread != 3 {
+				t.Errorf("%s: the inbox %+v, %v", a.Name, inbox, err)
+			}
+			msgs, err := s.Merged(t.Context(), []FolderID{inbox.ID}, Filter{}, nil, 10)
+			if err != nil || len(msgs) != 5 || msgs[0].Subject != "Letter 4" || !msgs[4].Attachments || msgs[2].Flags&FlagFlagged == 0 {
+				t.Errorf("%s: messages %+v, %v", a.Name, msgs, err)
+			}
+			if pending, err := s.Pending(t.Context(), a.ID); err != nil || len(pending) != 3 {
+				t.Errorf("%s: changes the server has not heard of: %+v, %v", a.Name, pending, err)
+			}
+		}
+		if got, want := counted(met(t, s)), "Nora Lind<nora@example.org>0/10"; !strings.Contains(got, want) {
+			t.Errorf("met %s, want %s", got, want)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -14632,7 +14632,11 @@
   },
   "lib/sqlitedb/sqlitedbtest": {
     "external": [
+      "compress/gzip",
       "database/sql",
+      "io",
+      "os",
+      "path/filepath",
       "strings",
       "testing"
     ]
@@ -24250,6 +24254,7 @@
       "desktop/resources/symbolic",
       "desktop/thumbnail/thumbnailtest",
       "lib/dbustest",
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/waittest",
