@@ -1946,6 +1946,7 @@
       "calendar/calendarapi",
       "calendar/internal/client/clientbus",
       "calendar/internal/client/locale",
+      "calendar/internal/locale",
       "calendar/quickadd",
       "calendar/todofield",
       "calendar/wording",
@@ -8776,6 +8777,7 @@
       "golang.org/x/image/font/gofont/goregular",
       "golang.org/x/sys/unix",
       "image",
+      "io/fs",
       "math",
       "os",
       "os/exec",
@@ -24541,6 +24543,7 @@
       "time"
     ],
     "testImports": [
+      "calendar/calendarapi",
       "desktop/daytime",
       "desktop/fakeclock",
       "lib/dbustest",
@@ -25011,7 +25014,6 @@
   },
   "shell/service/sounds": {
     "imports": [
-      "desktop/glob",
       "desktop/service/sounds/soundpolicy",
       "lib/fdnotify",
       "lib/intconv",

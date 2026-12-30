@@ -1,3 +1,4 @@
+calendar-title = Calendário
 calendar-mine = Pessoal
 calendar-birthdays = Aniversários
 calendar-birthday = Aniversário de { $name }

@@ -1,3 +1,4 @@
+accounts-title = Accounts
 accounts-ended = Sign in to { $account } again
 accounts-ended-sign-in = { $provider } ended the sign-in. What uses this account waits until you sign in again.
 accounts-ended-password = The server no longer takes the password. What uses this account waits until you enter the new one.

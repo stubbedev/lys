@@ -1,3 +1,4 @@
+accounts-title = Comptes
 accounts-ended = Reconnectez-vous à { $account }
 accounts-ended-sign-in = { $provider } a mis fin à la connexion. Ce qui utilise ce compte attend que vous vous reconnectiez.
 accounts-ended-password = Le serveur n’accepte plus le mot de passe. Ce qui utilise ce compte attend que vous saisissiez le nouveau.

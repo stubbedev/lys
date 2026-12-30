@@ -33,7 +33,7 @@ import (
 const (
 	bound       = wmtest.Bound
 	poll        = 50 * time.Millisecond
-	settingsApp = "dev.stubbe.lys.settings"
+	settingsApp = settingspage.AppID
 )
 
 type session struct {

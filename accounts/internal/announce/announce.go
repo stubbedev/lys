@@ -43,7 +43,7 @@ func (n Announcer) SignInEnded(ctx context.Context, a accountsapi.Account) error
 		body, button = t.Get("accounts-ended-sign-in", i18n.Str("provider", p.Title)), t.Get("accounts-sign-in")
 	}
 	answer, err := n.Ask.AskWhile(ctx, desktopnotify.Question{
-		AppName: accountsapi.Program, Summary: t.Get("accounts-ended", i18n.Str("account", a.Name)), Body: body, Icon: icon,
+		AppName: t.Get("accounts-title"), DesktopEntry: settingspage.AppID, Summary: t.Get("accounts-ended", i18n.Str("account", a.Name)), Body: body, Icon: icon,
 		Actions: []desktopnotify.Action{{Key: press, Label: button}},
 		Timeout: -1,
 	})

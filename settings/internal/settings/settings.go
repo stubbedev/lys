@@ -35,10 +35,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// appID is the window's application id (dev.stubbe.lys.settings, the
-// desktop entry's name).
-const appID = "dev.stubbe.lys.settings"
-
 const fontPx = 14
 
 // Run loads the config and shows the settings window until it closes.
@@ -193,7 +189,7 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 	k.onWMChange = w.refresh
 	theme.Attach(w.root)
 	win, err = application.NewWindow(app.WindowConfig{
-		Title: locale.T().Get("settings-title"), AppID: appID,
+		Title: locale.T().Get("settings-title"), AppID: settingspage.AppID,
 		Width: uint32(k.px(windowWidth)), Height: uint32(k.px(windowHeight)), //nolint:gosec // sizes are positive and within an output
 		Root: w.root, Background: theme.RenderPalette().Surface,
 		OnPresented: w.presentedFirst,
@@ -243,7 +239,7 @@ func confirmResetAll(application *app.Application, parent *app.Window, k *kit) {
 // onRelaunch runs on the loop for each later launch.
 func claimInstance(inv app.Invocation, onRelaunch func(args []string)) (*app.Instance, bool, error) {
 	return app.ClaimInstance(app.InstanceConfig{
-		AppID:         appID,
+		AppID:         settingspage.AppID,
 		OnCommandLine: func(args []string, _ string) { onRelaunch(args) },
 		OnOpen:        func([]string, string) { onRelaunch(nil) },
 	}, inv)

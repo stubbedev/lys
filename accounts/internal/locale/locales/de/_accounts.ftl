@@ -1,3 +1,4 @@
+accounts-title = Konten
 accounts-ended = Erneut bei { $account } anmelden
 accounts-ended-sign-in = { $provider } hat die Anmeldung beendet. Was dieses Konto nutzt, wartet, bis Sie sich wieder anmelden.
 accounts-ended-password = Der Server nimmt das Passwort nicht mehr an. Was dieses Konto nutzt, wartet, bis Sie das neue eingeben.

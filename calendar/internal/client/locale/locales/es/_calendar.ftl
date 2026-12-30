@@ -1,4 +1,3 @@
-calendar-title = Calendario
 calendar-date = { $day } de { $month } de { $year }
 calendar-long-date = { $weekday }, { $day } de { $month } de { $year }
 calendar-month = { $month } de { $year }

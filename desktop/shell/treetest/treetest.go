@@ -4,6 +4,7 @@ package treetest
 
 import (
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -206,6 +207,17 @@ func Monospace(t *testing.T) {
 // one solid square SVG app icon per name, for the duration of the test.
 func IconTheme(t *testing.T, names ...string) {
 	t.Helper()
+	const square = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e04020"/></svg>`
+	apps := map[string][]byte{}
+	for _, n := range names {
+		apps[n] = []byte(square)
+	}
+	searchIcons(t, themeOf(t, apps))
+}
+
+// themeOf is a directory with a hicolor theme of the SVG icons apps.
+func themeOf(t *testing.T, icons map[string][]byte) string {
+	t.Helper()
 	base := t.TempDir()
 	apps := filepath.Join(base, "hicolor", "scalable", "apps")
 	if err := os.MkdirAll(apps, 0o750); err != nil {
@@ -215,18 +227,17 @@ func IconTheme(t *testing.T, names ...string) {
 	if err := os.WriteFile(filepath.Join(base, "hicolor", "index.theme"), []byte(index), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const square = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e04020"/></svg>`
-	for _, n := range names {
-		if err := os.WriteFile(filepath.Join(apps, n+".svg"), []byte(square), 0o600); err != nil {
+	for n, svg := range icons {
+		if err := os.WriteFile(filepath.Join(apps, n+".svg"), svg, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	searchIcons(t, base)
+	return base
 }
 
-// BundledIcons has theme icons be those lys ships, for the duration of the
-// test.
-func BundledIcons(t *testing.T) {
+// BundledIcons has theme icons be those lys ships, and those of the apps in the
+// SVG files at paths in the repository, for the duration of the test.
+func BundledIcons(t *testing.T, paths ...string) {
 	t.Helper()
 	root, _, err := srcroot.Module(".")
 	if err != nil {
@@ -234,12 +245,20 @@ func BundledIcons(t *testing.T) {
 	}
 	widget.SetIconNamespace(icons.IconsSubdir, icons.AllPrefixes())
 	t.Cleanup(func() { widget.SetIconNamespace("", nil) })
-	searchIcons(t, filepath.Join(root, "desktop", "resources", "icons"))
+	apps := map[string][]byte{}
+	for _, path := range paths {
+		svg, err := fs.ReadFile(os.DirFS(root), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		apps[strings.TrimSuffix(filepath.Base(path), ".svg")] = svg
+	}
+	searchIcons(t, filepath.Join(root, "desktop", "resources", "icons"), themeOf(t, apps))
 }
 
-func searchIcons(t *testing.T, base string) {
+func searchIcons(t *testing.T, bases ...string) {
 	t.Helper()
-	widget.SetIconSearchPaths([]string{base})
+	widget.SetIconSearchPaths(bases)
 	widget.RefreshIcons()
 	t.Cleanup(func() {
 		widget.SetIconSearchPaths(nil)

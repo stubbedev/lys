@@ -34,6 +34,14 @@ var reminderLooks = map[string]fdnotify.ActionLook{
 	"snooze": {Icon: symbolic.Timer, Choices: []fdnotify.Action{{Key: "snooze-start", Label: "When it starts"}, {Key: "snooze-5", Label: "In 5 minutes"}}},
 }
 
+// ofCalendar are the hints that Calendar sends, with the looks of its buttons.
+func ofCalendar(looks map[string]fdnotify.ActionLook) map[string]dbus.Variant {
+	return map[string]dbus.Variant{
+		fdnotify.ActionLooksHint: dbus.MakeVariant(looks), fdnotify.DesktopEntryHint: dbus.MakeVariant(calendarapi.AppID),
+		fdnotify.ImagePathHint: dbus.MakeVariant(calendarapi.ClientProgram),
+	}
+}
+
 func (s *surface) remind(summary string) uint32 {
 	return s.remindOf(summary, "10:00 – 10:30 · Room 1", "join", "Join")
 }
@@ -42,9 +50,9 @@ func (s *surface) remind(summary string) uint32 {
 func (s *surface) remindOf(summary, body, key, label string) uint32 {
 	s.clock.Advance(time.Millisecond)
 	return s.svc.Receive(notifications.Request{
-		AppName: calendarapi.Program, Summary: summary, Body: body, ExpireTimeout: -1,
+		AppName: "Calendar", Summary: summary, Body: body, ExpireTimeout: -1,
 		Actions: []string{"default", "Open", key, label, "snooze", "Snooze"},
-		Hints:   map[string]dbus.Variant{fdnotify.ActionLooksHint: dbus.MakeVariant(reminderLooks)},
+		Hints:   ofCalendar(reminderLooks),
 	})
 }
 
@@ -115,14 +123,14 @@ func layOut(t *testing.T, name string, labels [3]string) {
 	if testbuild.Race {
 		t.Skip("the race detector draws nothing")
 	}
-	treetest.BundledIcons(t)
+	treetest.BundledIcons(t, "calendar/resources/"+calendarapi.ClientProgram+".svg")
 	s := newSurface(t, config.DefaultsNotification())
 	invitation := s.svc.Receive(notifications.Request{
-		AppName: calendarapi.Program, Summary: "Design review", Body: "Ana Silva invites you\nTomorrow 14:00 – 15:00 · Room 2", ExpireTimeout: -1,
+		AppName: "Calendar", Summary: "Design review", Body: "Ana Silva invites you\nTomorrow 14:00 – 15:00 · Room 2", ExpireTimeout: -1,
 		Actions: []string{"default", "Open", "accept", labels[0], "maybe", labels[1], "decline", labels[2]},
-		Hints: map[string]dbus.Variant{fdnotify.ActionLooksHint: dbus.MakeVariant(map[string]fdnotify.ActionLook{
+		Hints: ofCalendar(map[string]fdnotify.ActionLook{
 			"accept": {Icon: symbolic.Check}, "maybe": {Icon: symbolic.CircleDot}, "decline": {Icon: symbolic.Close},
-		})},
+		}),
 	})
 	todo := s.remindOf("Call the printer", "Today 17:30 · Work", "done", "Done")
 	reminder := s.remind("Standup with the team")

@@ -22,8 +22,6 @@ import (
 )
 
 const (
-	icon = "x-office-calendar"
-
 	joinKey    = "join"
 	snoozeKey  = "snooze"
 	dismissKey = "dismiss"
@@ -132,11 +130,16 @@ func (a *Announcer) show(on *board, ids []int64, ask func(context.Context) error
 	}()
 }
 
+// notice is what one notification says, as Calendar.
+func (a *Announcer) notice(summary, body string) desktopnotify.Notice {
+	return desktopnotify.Notice{AppName: a.T().Get("calendar-title"), DesktopEntry: calendarapi.AppID, Icon: calendarapi.ClientProgram, Summary: summary, Body: body}
+}
+
 // question is a notification with the buttons of keys. A click on it opens what
 // it is of.
 func (a *Announcer) question(summary, body string, keys ...string) desktopnotify.Question {
 	q := desktopnotify.Question{
-		AppName: calendarapi.Program, Icon: icon, Summary: summary, Body: body,
+		Notice:  a.notice(summary, body),
 		Actions: []desktopnotify.Action{{Key: notifymodel.DefaultActionID, Label: a.T().Get(openMessage)}},
 		Looks:   map[string]fdnotify.ActionLook{},
 	}

@@ -1,3 +1,4 @@
+calendar-title = Agenda
 calendar-mine = Persoonlijk
 calendar-birthdays = Verjaardagen
 calendar-birthday = Verjaardag van { $name }

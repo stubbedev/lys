@@ -19,7 +19,7 @@ import (
 var errDown = errors.New("the service is down")
 
 func TestTheCataloguesAreComplete(t *testing.T) {
-	i18ntest.CheckAssets(t, locale.Assets(), "calendar-title")
+	i18ntest.CheckAssets(t, locale.Assets(), "calendar-all-day")
 }
 
 func TestTheWindowOpensOnTheWeekOfToday(t *testing.T) {

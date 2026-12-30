@@ -39,6 +39,7 @@ type desk struct {
 	asked     []desktopnotify.Question
 	withdrawn int
 	did       []string
+	told      []desktopnotify.Notice
 }
 
 func (d *desk) AskWhile(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
@@ -61,6 +62,9 @@ func (d *desk) Send(_ context.Context, n desktopnotify.Notice) error {
 		return d.err
 	}
 	d.note("tell %s: %s", n.Summary, n.Body)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.told = append(d.told, n)
 	return nil
 }
 
@@ -287,6 +291,38 @@ func TestManyInvitationsAreToldOfAtOnce(t *testing.T) {
 		a.Answered([]int64{2})
 		synctest.Wait()
 	})
+}
+
+func TestEveryNotificationIsFromCalendar(t *testing.T) {
+	for language, name := range map[string]string{"en-US": "Calendar", "nl": "Agenda"} {
+		t.Run(language, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				spoken, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.MustLangID(language)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				d := &desk{key: string(ical.Accepted), refuses: errors.New("no server")}
+				a := d.announcer(t.Context())
+				a.T = func() *i18n.Loader { return spoken }
+				a.Lacks("Errands", []source.Detail{source.Priority})
+				a.Invited([]service.Invite{invite(7, "Lunch")})
+				a.Reminders(calendarapi.RemindersEvent{Reminders: []calendarapi.Reminder{event(1, "Standup")}})
+				synctest.Wait()
+				said := slices.Clone(d.told)
+				for _, q := range d.asked {
+					said = append(said, q.Notice)
+				}
+				if len(said) != 4 {
+					t.Fatalf("%d notifications, want 4", len(said))
+				}
+				for _, n := range said {
+					if n.AppName != name || n.DesktopEntry != calendarapi.AppID || n.Icon != calendarapi.ClientProgram {
+						t.Errorf("%q is from %q, %q with %q", n.Summary, n.AppName, n.DesktopEntry, n.Icon)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestLateRemindersAreGatheredAndOthersAreNot(t *testing.T) {

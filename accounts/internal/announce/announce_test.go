@@ -62,5 +62,8 @@ func TestTheButtonLeadsToWhereTheAccountSignsIn(t *testing.T) {
 		if !strings.Contains(c.user.asked.Summary, "My Work") || strings.Contains(c.user.asked.Body, "Google") != (c.provider == "google") {
 			t.Errorf("%s: asked %+v", name, c.user.asked)
 		}
+		if c.user.asked.AppName != "Accounts" || c.user.asked.DesktopEntry != settingspage.AppID {
+			t.Errorf("%s: it is from %q, %q", name, c.user.asked.AppName, c.user.asked.DesktopEntry)
+		}
 	}
 }

@@ -6,11 +6,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
-	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/ical"
 )
 
@@ -53,9 +51,7 @@ func (a *Announcer) askAnswer(ctx context.Context, one service.Invite) error {
 		return a.Window.OpenEvent(a.Life, one.Key, answer.Token)
 	}
 	if _, err := a.Does.Answer(a.Life, one.Key, one.Scope, ical.Answer(answer.Key), ""); err != nil {
-		return errors.Join(err, a.Tell.Send(a.Life, desktopnotify.Notice{
-			AppName: calendarapi.Program, Icon: icon, Summary: i18n.Unisolated(a.T().Get("calendar-answer-failed", i18n.Str("event", name))),
-		}))
+		return errors.Join(err, a.Tell.Send(a.Life, a.notice(i18n.Unisolated(a.T().Get("calendar-answer-failed", i18n.Str("event", name))), "")))
 	}
 	return nil
 }

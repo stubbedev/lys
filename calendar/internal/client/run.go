@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/clientbus"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	calendarlocale "github.com/stubbedev/lys/calendar/internal/locale"
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/appcli"
@@ -223,7 +224,7 @@ func (w *window) show(token string, do func(*Client)) error {
 	if w.client == nil {
 		c := New(w.cfg)
 		win, err := w.app.NewWindow(app.WindowConfig{
-			Title: locale.T().Get("calendar-title"), AppID: calendarapi.AppID, Width: windowWidth, Height: windowHeight,
+			Title: calendarlocale.T().Get("calendar-title"), AppID: calendarapi.AppID, Width: windowWidth, Height: windowHeight,
 			Root: c.Root(), Background: w.theme.RenderPalette().Surface, OnKey: c.OnKey(),
 		})
 		if err != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -23,10 +22,7 @@ func (a *Announcer) Lacks(calendar string, details []source.Detail) {
 	for i, d := range details {
 		names[i] = t.Get("calendar-" + string(d))
 	}
-	n := desktopnotify.Notice{
-		AppName: calendarapi.Program, Icon: icon, Summary: t.Get("calendar-lacks-title", i18n.Str("calendar", calendar)),
-		Body: t.Get("calendar-lacks", i18n.Str("details", strings.Join(names, ", "))),
-	}
+	n := a.notice(t.Get("calendar-lacks-title", i18n.Str("calendar", calendar)), t.Get("calendar-lacks", i18n.Str("details", strings.Join(names, ", "))))
 	go func() {
 		if err := a.Tell.Send(a.Life, n); err != nil && a.Life.Err() == nil {
 			a.Failed(err)

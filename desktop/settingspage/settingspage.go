@@ -21,6 +21,8 @@ import (
 const (
 	// Program is the settings app's executable.
 	Program = "lys-settings"
+	// AppID is the app's, as its desktop file is named.
+	AppID = "dev.stubbe.lys.settings"
 	// PageFlag opens the app on a page, by ID.
 	PageFlag = "--page"
 	// ListFlag prints the pages with Encode and exits.
