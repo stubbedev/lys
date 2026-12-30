@@ -179,7 +179,6 @@ launcher-mail-marked-read = Marcado como leído
 launcher-mail-marked-unread = Marcado como no leído
 launcher-mail-flagged = Marcado
 launcher-mail-unflagged = Marca quitada
-launcher-mail-undo = Deshacer
 launcher-mail-attachments-title = Adjuntos de { $subject }
 launcher-action-reply = Responder
 launcher-action-reply-all = Responder a todos

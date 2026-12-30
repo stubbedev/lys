@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/shell/service/undoing/undoingtest"
 )
 
 // selecting reads sel, or fails with err.
@@ -46,8 +47,9 @@ func (f *fakeFileOps) Compress(_ context.Context, paths []string) (string, error
 func TestSelectedTextOffersWhatCanBeDoneWithText(t *testing.T) {
 	store := newNoteStore(t)
 	var opened []string
+	var offers undoingtest.Offers
 	s := NewSelection(SelectionDeps{
-		Read: selecting(SelectedText("  hello world  "), nil), Env: Env{Open: func(target string) error { opened = append(opened, target); return nil }},
+		Read: selecting(SelectedText("  hello world  "), nil), Env: Env{Open: func(target string) error { opened = append(opened, target); return nil }, Undo: offers.Offer},
 		Web: NewWeb("DuckDuckGo", "https://duckduckgo.com/?q={query}"), Notes: store,
 	})
 	rows := loaded(t, s)
@@ -76,6 +78,9 @@ func TestSelectedTextOffersWhatCanBeDoneWithText(t *testing.T) {
 	closes(t, actions[2].Run(context.Background()))
 	if _, text := noteStored(t, store); text != "hello world\n" {
 		t.Errorf("the note holds %q", text)
+	}
+	if got := offers.Said(); len(got) != 1 {
+		t.Errorf("the note is offered to be undone %d times, want once", len(got))
 	}
 }
 

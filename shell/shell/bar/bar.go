@@ -715,6 +715,11 @@ func (s *shellStart) mount() {
 			o.Show(osdview.Toast(label, icon))
 		}
 	}
+	baseCtx.Undo = undoOffer(baseCtx, func(ev osdview.Event) {
+		if o := osdRef.Load(); o != nil {
+			o.Show(ev)
+		}
+	})
 	power := powerRunner{session: sessionctl.Session{System: sessionctl.On(s.system), WM: baseCtx.WM}, sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast, runShell: baseCtx.RunShell}
 	baseCtx.RunPower = power.builtin
 	baseCtx.PowerMenu = powermenu.New(powermenu.Deps{

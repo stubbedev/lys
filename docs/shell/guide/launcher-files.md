@@ -150,7 +150,7 @@ Type `note call the bank about the card` to save a note, or **New Note** to writ
 
 `Enter` opens the message, and the pane shows it without marking it read. `Shift+Space` shows it large, with its attachments.
 
-`Ctrl+K` has **Reply**, **Reply All**, **Forward**, **Archive**, **Move to Trash**, **Mark as Read** or **Mark as Unread**, **Flag** or **Remove Flag**, and **Attachments**. The launcher stays open after archiving, moving or marking, and **Undo** takes it back.
+`Ctrl+K` has **Reply**, **Reply All**, **Forward**, **Archive**, **Move to Trash**, **Mark as Read** or **Mark as Unread**, **Flag** or **Remove Flag**, and **Attachments**. The launcher stays open after archiving, moving or marking, and [**Undo**](#todos) takes it back.
 
 Remote pictures in a message are never loaded in the launcher.
 
@@ -178,6 +178,8 @@ Words of an open todo, its place or its tags find it:
 | **Check Off** | Marks it as done |
 | **Show in Calendar** | Shows it in its list |
 | **Delete Todo** (`Ctrl+Backspace`) | Deletes it. One that was assigned to you elsewhere is deleted in Calendar |
+
+What you add, check off or delete here can be taken back: **Undo** stays at the bottom of the screen for a few seconds, and for as long as the pointer is on it. Notes, reminders and mail have it too.
 
 ## Agents
 

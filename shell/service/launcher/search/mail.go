@@ -92,8 +92,6 @@ type Mail struct {
 	// Raise runs call with an activation token once the panel has left
 	// the screen, off the UI loop, and says in a toast what failed.
 	Raise func(call func(ctx context.Context, token string) error)
-	// Toast says text, offering undo as its action when it is not nil.
-	Toast func(text string, undo func())
 	// Zone reads the messages' dates.
 	Zone *time.Location
 	// Settle is how long a query stands still before lys-mail is asked.
@@ -307,21 +305,9 @@ func (p *messages) move(title, icon, done string, id int64, role mailapi.Role) A
 		if err != nil {
 			return mailFailed(title, err)
 		}
-		p.m.Toast(shelllocale.T(done), p.undo(title, func(ctx context.Context) error { return p.m.Store.Restore(ctx, moved) }))
+		p.env.Undo(shelllocale.T(done), func(ctx context.Context) error { return p.m.Store.Restore(ctx, moved) })
 		return Reload{}
 	}}
-}
-
-// undo is a toast's Undo: undo, bounded, with what failed toasted.
-func (p *messages) undo(title string, undo func(ctx context.Context) error) func() {
-	return func() {
-		go func() {
-			if _, err := call(context.Background(), func(ctx context.Context) (struct{}, error) { return struct{}{}, undo(ctx) }); err != nil {
-				log.Printf("launcher: mail: undo %s: %v", title, err)
-				p.m.Toast(shelllocale.T("launcher-failed", i18n.Str("what", title)), nil)
-			}
-		}()
-	}
 }
 
 // mailToggle is a flag a message has or not that an action flips.
@@ -363,7 +349,7 @@ func (p *messages) toggle(d mailMessage, t mailToggle) Action {
 		if _, err := call(ctx, func(ctx context.Context) (struct{}, error) { return struct{}{}, change(ctx, ids, on) }); err != nil {
 			return mailFailed(title, err)
 		}
-		p.m.Toast(done, p.undo(title, func(ctx context.Context) error { return change(ctx, ids, !on) }))
+		p.env.Undo(done, func(ctx context.Context) error { return change(ctx, ids, !on) })
 		return Reload{}
 	}}
 }

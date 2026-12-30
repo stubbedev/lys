@@ -157,14 +157,47 @@ func TestAnEventsDurationOverridesTheConfigs(t *testing.T) {
 	}
 }
 
-func TestOnlyATrackChangeFollowsOsdMedia(t *testing.T) {
-	if !Slider("Speakers", "", 40, false).Wanted(config.OsdMediaNever) {
-		t.Error("osd.media never silenced a slider")
+func TestTheConfigSaysWhichEventsShow(t *testing.T) {
+	slider, toast := Slider("Speakers", "", 40, false), Toast("Deleted", "")
+	for name, c := range map[string]struct {
+		event   Event
+		enabled bool
+		media   config.OsdMedia
+		want    bool
+	}{
+		"osd.media is not about sliders": {slider, true, config.OsdMediaNever, true},
+		"an unrequested track":           {Media("Song", "", "", false), true, config.OsdMediaRequested, false},
+		"a requested track":              {Media("Song", "", "", true), true, config.OsdMediaRequested, true},
+		"a slider while off":             {slider, false, config.OsdMediaAlways, false},
+		"a toast while off":              {toast, false, config.OsdMediaAlways, false},
+		"an answer while off":            {toast.Owed(), false, config.OsdMediaNever, true},
+	} {
+		if got := c.event.Wanted(config.OsdConfig{Enabled: c.enabled, Media: c.media}); got != c.want {
+			t.Errorf("%s: shown is %v, want %v", name, got, c.want)
+		}
 	}
-	if Media("Song", "", "", false).Wanted(config.OsdMediaRequested) {
-		t.Error("osd.media requested showed an unrequested track")
+}
+
+func TestAToastOffersToUndoWhatItSays(t *testing.T) {
+	cfg := config.DefaultsOsd()
+	v := New(treetest.Font(t), 1)
+	said := "“Send the invoice to the printer and to the bank” deleted"
+	undone := 0
+	v.Apply(Toast(said, symbolic.Check).WithUndo(func() { undone++ }), cfg)
+	if !v.doneHeader.Visible() || v.toggleHeader.Visible() || v.sliderHeader.Visible() || v.doneLabel.Text() != said {
+		t.Errorf("the card says %q", treetest.Labels(v.container))
 	}
-	if !Media("Song", "", "", true).Wanted(config.OsdMediaRequested) {
-		t.Error("osd.media requested hid a requested track")
+	if sz := widget.SizeWithinAsChild(v.container, widget.Size{W: 1920, H: 1080}); sz.W != widthPx {
+		t.Errorf("the card is %d wide, want %d", sz.W, widthPx)
+	}
+	pressed := false
+	v.Undone = func() { pressed = true }
+	treetest.WithClass(v.container, "osd-undo")[0].(*widget.Button).OnClick()
+	if undone != 1 || !pressed {
+		t.Errorf("undone %d times, told %v", undone, pressed)
+	}
+	v.Apply(Toast("Copied", symbolic.Check), cfg)
+	if v.doneHeader.Visible() || !v.toggleHeader.Visible() {
+		t.Error("a toast without Undo shows one")
 	}
 }

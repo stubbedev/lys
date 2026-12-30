@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/notes/notestest"
+	"github.com/stubbedev/lys/shell/service/undoing/undoingtest"
 )
 
 var noteClock = time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
@@ -41,7 +42,8 @@ func noteStored(t *testing.T, store NoteStore) (notesapi.Entry, string) {
 
 func TestNoteSavesWhatFollowsTheWord(t *testing.T) {
 	store := newNoteStore(t)
-	a := NewNoteAnswer(store)
+	var offers undoingtest.Offers
+	a := NewNoteAnswer(store, offers.Offer)
 	rows := a.Answer("note call the bank about the card")
 	if len(rows) != 1 || rows[0].Subtitle != "call the bank about the card" {
 		t.Fatalf("rows %+v", rows)
@@ -50,10 +52,19 @@ func TestNoteSavesWhatFollowsTheWord(t *testing.T) {
 	if _, text := noteStored(t, store); text != "call the bank about the card\n" {
 		t.Fatalf("saved %q", text)
 	}
+	if got, want := offers.Said(), []string{shelllocale.T("undo-note-saved")}; !slices.Equal(got, want) {
+		t.Errorf("it says %q, want %q", got, want)
+	}
+	if err := offers.Undo(t); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := store.List(t.Context(), notesapi.View{Kind: notesapi.All}, notesapi.Place{}, notesapi.MaxEntries); err != nil || len(left) != 0 {
+		t.Errorf("the undo left %+v, %v", left, err)
+	}
 }
 
 func TestWhatIsNoNoteSavesNothing(t *testing.T) {
-	a := NewNoteAnswer(newNoteStore(t))
+	a := NewNoteAnswer(newNoteStore(t), nil)
 	for _, q := range []string{"note", "note   ", "notes groceries", "notebook", "remind 9:00 note"} {
 		if rows := a.Answer(q); rows != nil {
 			t.Errorf("%q answered %q", q, answerTitles(rows))
@@ -106,7 +117,7 @@ func TestEveryNoteIsListedHoweverManyThereAre(t *testing.T) {
 
 func TestNewNoteTakesTheTextTypedAndSavesItOnEnter(t *testing.T) {
 	store := newNoteStore(t)
-	p := NewNotes(store, Env{}, nil)
+	p := NewNotes(store, Env{Undo: new(undoingtest.Offers).Offer}, nil)
 	push, ok := p.Actions(loaded(t, p)[0])[0].Run(context.Background()).(Push)
 	if !ok || push.Level.Submit == nil {
 		t.Fatalf("New Note gave %#v, want a level taking the text", push)
@@ -192,7 +203,8 @@ func TestWithoutNoteWindowsNoRowOffersOpenNoteWindow(t *testing.T) {
 func TestDeletePutsTheNoteInTheTrashAndReloads(t *testing.T) {
 	store := newNoteStore(t)
 	store.Put("note.md", "old")
-	p := NewNotes(store, Env{}, nil)
+	var offers undoingtest.Offers
+	p := NewNotes(store, Env{Undo: offers.Offer}, nil)
 	del := actionTitled(t, p.Actions(loaded(t, p)[1]), shelllocale.T("launcher-action-delete-note"))
 	if del.Key != ActionKeyDelete {
 		t.Error("Delete is not on Ctrl+Backspace")
@@ -205,6 +217,15 @@ func TestDeletePutsTheNoteInTheTrashAndReloads(t *testing.T) {
 	}
 	if text, err := os.ReadFile(filepath.Join(store.Trash, "note.md")); err != nil || string(text) != "old" {
 		t.Errorf("the trash has %q, %v, want the note", text, err)
+	}
+	if got, want := offers.Said(), []string{shelllocale.T("undo-deleted", i18n.Str("what", "old"))}; !slices.Equal(got, want) {
+		t.Errorf("it says %q, want %q", got, want)
+	}
+	if err := offers.Undo(t); err != nil {
+		t.Fatal(err)
+	}
+	if _, text := noteStored(t, store); text != "old" {
+		t.Errorf("the undo put back %q", text)
 	}
 }
 

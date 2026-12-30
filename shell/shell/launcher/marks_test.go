@@ -98,7 +98,6 @@ func markableRows(t *testing.T, h *panelHarness, opts launcheripc.SessionOptions
 					t.Error(err)
 				}
 			},
-			Toast: func(string, func()) {},
 		}
 		for _, tweak := range tweaks {
 			tweak(&d)

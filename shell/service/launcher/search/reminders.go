@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/shell/service/undoing"
 )
 
 // Reminders is lys-calendar's todos, a reminder being one with an alarm when
@@ -20,6 +21,7 @@ type Reminders interface {
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
 	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
 	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
+	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
 }
 
 const (
@@ -32,12 +34,13 @@ const (
 // adding the reminder.
 type ReminderAnswer struct {
 	reminders Reminders
+	undo      undoing.Offer
 	now       func() time.Time
 }
 
 // NewReminderAnswer adds to r, reading times of day by now.
-func NewReminderAnswer(r Reminders, now func() time.Time) *ReminderAnswer {
-	return &ReminderAnswer{reminders: r, now: now}
+func NewReminderAnswer(r Reminders, undo undoing.Offer, now func() time.Time) *ReminderAnswer {
+	return &ReminderAnswer{reminders: r, undo: undo, now: now}
 }
 
 // Spec implements Provider.
@@ -156,9 +159,11 @@ func (a *ReminderAnswer) Actions(e Entry) []Action {
 			summary = shelllocale.T("launcher-timer-kind-reminder")
 		}
 		due := calendarapi.At(d.at)
-		if _, err := a.reminders.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due, Alarms: []calendarapi.Alarm{{At: due}}}, calendarapi.RemindAsGiven); err != nil {
+		added, err := a.reminders.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: summary, Due: due, Alarms: []calendarapi.Alarm{{At: due}}}, calendarapi.RemindAsGiven)
+		if err != nil {
 			return Failed{Summary: shelllocale.T("launcher-reminder-not-added"), Err: err}
 		}
+		a.undo(shelllocale.T("undo-added", i18n.Str("what", summary)), undoing.By(added.Undo, a.reminders.Undo))
 		return Close{}
 	}}}
 }
@@ -167,14 +172,15 @@ func (a *ReminderAnswer) Actions(e Entry) []Action {
 // Cancel.
 type ComingReminders struct {
 	reminders Reminders
+	undo      undoing.Offer
 	now       func() time.Time
 	failed    func(error)
 }
 
 // NewComingReminders lists r's, those after now; what cannot be listed goes to
 // failed.
-func NewComingReminders(r Reminders, now func() time.Time, failed func(error)) *ComingReminders {
-	return &ComingReminders{reminders: r, now: now, failed: failed}
+func NewComingReminders(r Reminders, undo undoing.Offer, now func() time.Time, failed func(error)) *ComingReminders {
+	return &ComingReminders{reminders: r, undo: undo, now: now, failed: failed}
 }
 
 // Spec implements Provider.
@@ -223,9 +229,11 @@ func (r *ComingReminders) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{{Title: shelllocale.T("launcher-action-cancel-timer"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
-		if _, err := r.reminders.DeleteTodos(ctx, []calendarapi.Key{key}, calendarapi.Own); err != nil {
+		deleted, err := r.reminders.DeleteTodos(ctx, []calendarapi.Key{key}, calendarapi.Own)
+		if err != nil {
 			return Failed{Summary: shelllocale.T("launcher-timer-gone"), Err: err}
 		}
+		r.undo(shelllocale.T("undo-deleted", i18n.Str("what", e.Title)), undoing.By(deleted, r.reminders.Undo))
 		return Reload{}
 	}}}
 }

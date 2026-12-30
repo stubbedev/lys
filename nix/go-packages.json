@@ -8679,6 +8679,7 @@
     "testImports": [
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "desktop/shell/windowtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -24412,6 +24413,7 @@
       "shell/service/timers",
       "shell/service/translate",
       "shell/service/trayipc",
+      "shell/service/undoing",
       "shell/service/userunits"
     ],
     "external": [
@@ -24484,7 +24486,8 @@
       "shell/service/agents/agentstest",
       "shell/service/fileindex/fileindextest",
       "shell/service/idleinhibit",
-      "shell/service/launcher/launchertest"
+      "shell/service/launcher/launchertest",
+      "shell/service/undoing/undoingtest"
     ],
     "testExternal": [
       "crypto/rand",
@@ -25641,6 +25644,31 @@
       "testing"
     ]
   },
+  "shell/service/undoing": {
+    "imports": [
+      "calendar/calendarapi",
+      "desktop/i18n/shelllocale",
+      "notes/notesapi"
+    ],
+    "external": [
+      "context",
+      "errors"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing"
+    ]
+  },
+  "shell/service/undoing/undoingtest": {
+    "imports": [
+      "shell/service/undoing"
+    ],
+    "external": [
+      "context",
+      "sync",
+      "testing"
+    ]
+  },
   "shell/service/userunits": {
     "imports": [
       "lib/systemd1",
@@ -26014,6 +26042,7 @@
       "shell/service/treeman",
       "shell/service/udisks",
       "shell/service/udisks/volumename",
+      "shell/service/undoing",
       "shell/service/userunits",
       "shell/service/vpnipc",
       "shell/service/weather",
@@ -26129,6 +26158,7 @@
       "shell/service/recorder/recordertest",
       "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",
+      "shell/service/undoing/undoingtest",
       "ui/anim",
       "ui/atspitest",
       "ui/identity",

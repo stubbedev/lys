@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
+	"github.com/stubbedev/lys/shell/service/undoing"
 )
 
 // Env is how providers reach out of the process: a seam, so a test's
@@ -35,6 +36,8 @@ type Env struct {
 	// ShowItem shows a file selected in its folder in the file manager
 	// (launcher.ShowItem); nil offers no Reveal in Files.
 	ShowItem func(ctx context.Context, path string) error
+	// Undo says what was done, and offers to undo it.
+	Undo undoing.Offer
 	// FileApps lists the apps that open a file, its default first; nil
 	// offers no Open With.
 	FileApps func(path string) ([]FileApp, error)

@@ -26,7 +26,7 @@ Before an event starts it shows beside the clock: click it to join its call, or 
 
 Click the clock for the month. Pick a day to see its events and todos: click one to open it in Calendar, its camera to join the call, or its circle to check it off. The field below adds a todo to that day. Write it as in [Calendar](/calendar/#todos), such as `Call Ana friday 9:00 !high #work`, and click a label to change what it understood.
 
-The `todos` module counts what is overdue or for today, and its dropdown has every open todo, to check off or to add to. It hides while there is nothing to do; add it under **Bar**.
+The `todos` module counts what is overdue or for today, and its dropdown has every open todo, to check off or to add to. **Undo** at the bottom of the screen takes back what you checked off. It hides while there is nothing to do; add it under **Bar**.
 
 ## See what your agents do
 

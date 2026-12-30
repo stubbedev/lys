@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/notes/notesapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/undoing"
 )
 
 // NoteStore keeps the notes (notesapi.Client): a note no longer there is
@@ -20,6 +21,7 @@ type NoteStore interface {
 	Read(ctx context.Context, id notesapi.ID) ([]byte, error)
 	Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error)
 	Delete(ctx context.Context, ids []notesapi.ID) (notesapi.Token, error)
+	Undo(ctx context.Context, t notesapi.Token) (notesapi.Token, error)
 }
 
 // NoteWindows opens a note in a floating window of its own, or brings
@@ -40,10 +42,13 @@ var iconNote launcher.Icon = launcher.IconName(symbolic.FileText)
 // comparison.
 type NoteAnswer struct {
 	store NoteStore
+	undo  undoing.Offer
 }
 
 // NewNoteAnswer saves notes in store.
-func NewNoteAnswer(store NoteStore) *NoteAnswer { return &NoteAnswer{store: store} }
+func NewNoteAnswer(store NoteStore, undo undoing.Offer) *NoteAnswer {
+	return &NoteAnswer{store: store, undo: undo}
+}
 
 // Spec implements Provider.
 func (*NoteAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
@@ -69,19 +74,22 @@ func (a *NoteAnswer) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{{Title: e.Title, Icon: symbolic.FileText, Run: func(ctx context.Context) Outcome {
-		return saveNote(ctx, a.store, n.text)
+		return saveNote(ctx, a.store, a.undo, n.text)
 	}}}
 }
 
-// saveNote saves text as a new note and closes the panel.
-func saveNote(ctx context.Context, store NoteStore, text string) Outcome {
+// saveNote saves text as a new note, which undo offers to take back, and closes
+// the panel.
+func saveNote(ctx context.Context, store NoteStore, undo undoing.Offer, text string) Outcome {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return failed(shelllocale.T("launcher-note-save"), errEmptyNote)
 	}
-	if _, err := store.Create(ctx, "", []byte(text+"\n")); err != nil {
+	created, err := store.Create(ctx, "", []byte(text+"\n"))
+	if err != nil {
 		return failed(shelllocale.T("launcher-note-save"), err)
 	}
+	undo(shelllocale.T("undo-note-saved"), undoing.By(created.Undo, store.Undo))
 	return Close{}
 }
 
@@ -166,7 +174,7 @@ func (n *Notes) Actions(e Entry) []Action {
 func (n *Notes) newNoteLevel() *Level {
 	return &Level{
 		Title: shelllocale.T("launcher-note-new"), Placeholder: shelllocale.T("launcher-note-placeholder"), SubmitTitle: shelllocale.T("launcher-note-save"),
-		Submit: func(ctx context.Context, text string) Outcome { return saveNote(ctx, n.store, text) },
+		Submit: func(ctx context.Context, text string) Outcome { return saveNote(ctx, n.store, n.env.Undo, text) },
 	}
 }
 
@@ -204,9 +212,11 @@ func (n *Notes) noteActions(note notesapi.Entry) []Action {
 			return Copy{Text: string(text)}
 		}},
 		Action{Title: shelllocale.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
-			if _, err := n.store.Delete(ctx, []notesapi.ID{note.ID}); err != nil {
+			deleted, err := n.store.Delete(ctx, []notesapi.ID{note.ID})
+			if err != nil {
 				return noteFailed(note, err)
 			}
+			n.env.Undo(shelllocale.T("undo-deleted", i18n.Str("what", note.Title)), undoing.By(deleted, n.store.Undo))
 			return Reload{}
 		}},
 	)

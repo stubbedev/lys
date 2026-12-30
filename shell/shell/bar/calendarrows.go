@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/agenda"
+	"github.com/stubbedev/lys/shell/service/undoing"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -21,6 +22,7 @@ const calTodoClass = "cal-todo"
 type calendarTodos interface {
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
 	AddTodo(ctx context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error)
+	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
 }
 
 // calendarWords say when things are as the shell's clock does.
@@ -186,17 +188,45 @@ func (r *calendarRows) check(t calendarapi.Task, row *widget.Box, check *widget.
 	if was, touched := r.touched[t.Key]; touched && (was.Done != 0) == on {
 		return
 	}
-	r.mark(t, row, on)
-	serviceWrite(r.ctx, func(ctx context.Context) error {
-		_, err := r.ctx.CalendarTodos.SetDone(ctx, []calendarapi.Key{t.Key}, on)
+	put := func(on bool) {
+		r.mark(t, row, on)
+		check.SetChecked(on)
+	}
+	put(on)
+	todos := r.ctx.CalendarTodos
+	var changed calendarapi.Token
+	serviceWrite(r.ctx, func(ctx context.Context) (err error) {
+		changed, err = todos.SetDone(ctx, []calendarapi.Key{t.Key}, on)
 		return err
 	}, func(err error) {
 		if err != nil {
 			toastFailure(r.ctx.Toast, "calendar", shelllocale.T("dropdown-calendar-todo-failed"), err)
-			r.mark(t, row, !on)
-			check.SetChecked(!on)
+			put(!on)
+			return
+		}
+		if on {
+			r.ctx.Undo(shelllocale.T("undo-checked-off", i18n.Str("what", t.Todo.Summary)), r.reopening(t, put, undoing.By(changed, todos.Undo)))
 		}
 	})
+}
+
+// reopening is undo, with put showing t as open while it is listed here.
+func (r *calendarRows) reopening(t calendarapi.Task, put func(done bool), undo undoing.Undo) undoing.Undo {
+	show := func(done bool) {
+		r.ctx.Invoke(func() {
+			if _, listed := r.touched[t.Key]; listed {
+				put(done)
+			}
+		})
+	}
+	return func(ctx context.Context) error {
+		show(false)
+		err := undo(ctx)
+		if err != nil {
+			show(true)
+		}
+		return err
+	}
 }
 
 func (r *calendarRows) mark(t calendarapi.Task, row *widget.Box, done bool) {

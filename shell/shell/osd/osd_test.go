@@ -149,6 +149,41 @@ func TestDisabledOsdNeverShows(t *testing.T) {
 	if len(h.opened) != 0 {
 		t.Error("a disabled OSD mapped")
 	}
+	h.osd.Show(osdview.Toast("deleted", "").Owed())
+	if len(h.opened) != 1 {
+		t.Error("a disabled OSD keeps the answer to what was asked")
+	}
+}
+
+func TestAnUndoStaysWhileThePointerIsOverIt(t *testing.T) {
+	h := readyHarness(t, quietConfig())
+	dismiss := time.Duration(config.DefaultsOsd().Duration) * time.Millisecond
+	h.osd.Show(osdview.Toast("copied", ""))
+	h.osd.hover(true)
+	if h.pending() != 1 {
+		t.Fatal("a toast without Undo stays under the pointer")
+	}
+	h.osd.Show(osdview.Toast("deleted", "").WithUndo(func() {}))
+	h.osd.hover(true)
+	if h.pending() != 0 {
+		t.Fatal("the Undo is dismissed under the pointer")
+	}
+	h.osd.hover(false)
+	h.fire(t, dismiss)
+	if !h.opened[0].closed {
+		t.Error("the Undo stays after the pointer left")
+	}
+}
+
+func TestAnUndoGoesOnceItIsPressed(t *testing.T) {
+	h := readyHarness(t, quietConfig())
+	undone := 0
+	h.osd.Show(osdview.Toast("deleted", "").WithUndo(func() { undone++ }))
+	h.osd.hover(true)
+	treetest.WithClass(h.osd.face.view.Root(), "osd-undo")[0].(*widget.Button).OnClick()
+	if undone != 1 || !h.opened[0].closed || h.pending() != 0 {
+		t.Errorf("undone %d times, closed %v, %d timers", undone, h.opened[0].closed, h.pending())
+	}
 }
 
 // The surface goes to osd.monitor, falling back to the primary when the

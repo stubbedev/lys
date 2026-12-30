@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/undoing"
 )
 
 // TodoStore keeps the todos (calendarapi.Client): one no longer there is
@@ -74,14 +75,15 @@ func (d TodoDeps) says(t calendarapi.Todo, list calendarapi.CalendarID) todoSaid
 // todos reads them.
 type TodoAnswer struct {
 	todos TodoDeps
+	undo  undoing.Offer
 	now   func() time.Time
 	// word is what starts a todo, "" where every text is one.
 	word string
 }
 
 // NewTodoAnswer answers `todo …`, reading days by now.
-func NewTodoAnswer(todos TodoDeps, now func() time.Time) *TodoAnswer {
-	return &TodoAnswer{todos: todos, now: now, word: todoWord}
+func NewTodoAnswer(todos TodoDeps, undo undoing.Offer, now func() time.Time) *TodoAnswer {
+	return &TodoAnswer{todos: todos, undo: undo, now: now, word: todoWord}
 }
 
 // Spec implements Provider.
@@ -122,9 +124,11 @@ func (a *TodoAnswer) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{{Title: e.Title, Icon: symbolic.Plus, Run: func(ctx context.Context) Outcome {
-		if _, err := a.todos.Store.AddTodo(ctx, calendarapi.EndOf(n.list, a.todos.Known().Open), n.todo, calendarapi.RemindUsually); err != nil {
+		added, err := a.todos.Store.AddTodo(ctx, calendarapi.EndOf(n.list, a.todos.Known().Open), n.todo, calendarapi.RemindUsually)
+		if err != nil {
 			return Failed{Summary: shelllocale.T("launcher-todo-not-added"), Err: err}
 		}
+		a.undo(shelllocale.T("undo-added", i18n.Str("what", n.todo.Summary)), undoing.By(added.Undo, a.todos.Store.Undo))
 		return Close{}
 	}}}
 }
@@ -133,13 +137,14 @@ func (a *TodoAnswer) Actions(e Entry) []Action {
 // Check Off, Show in Calendar and Delete, and Add Todo to write one.
 type Todos struct {
 	todos  TodoDeps
+	undo   undoing.Offer
 	now    func() time.Time
 	failed func(error)
 }
 
 // NewTodos lists the todos as of now; what cannot be listed goes to failed.
-func NewTodos(todos TodoDeps, now func() time.Time, failed func(error)) *Todos {
-	return &Todos{todos: todos, now: now, failed: failed}
+func NewTodos(todos TodoDeps, undo undoing.Offer, now func() time.Time, failed func(error)) *Todos {
+	return &Todos{todos: todos, undo: undo, now: now, failed: failed}
 }
 
 // Spec implements Provider.
@@ -248,7 +253,7 @@ func (l *Todos) Actions(e Entry) []Action {
 func (l *Todos) writing() *Level {
 	return &Level{
 		Title: shelllocale.T("launcher-todo-add"), Placeholder: shelllocale.T("launcher-todo-placeholder"),
-		Providers: []Provider{&TodoAnswer{todos: l.todos, now: l.now}},
+		Providers: []Provider{&TodoAnswer{todos: l.todos, undo: l.undo, now: l.now}},
 	}
 }
 
@@ -257,22 +262,22 @@ func (l *Todos) taskActions(t calendarapi.Task) []Action {
 	if t.ReadOnly {
 		return []Action{show}
 	}
-	changed := func(summary string, change func(ctx context.Context) error) func(ctx context.Context) Outcome {
+	changed := func(failed, done string, change func(ctx context.Context) (calendarapi.Token, error)) func(ctx context.Context) Outcome {
 		return func(ctx context.Context) Outcome {
-			if err := change(ctx); err != nil {
-				return Failed{Summary: shelllocale.T(summary, i18n.Str("todo", t.Todo.Summary)), Err: err}
+			token, err := change(ctx)
+			if err != nil {
+				return Failed{Summary: shelllocale.T(failed, i18n.Str("todo", t.Todo.Summary)), Err: err}
 			}
+			l.undo(shelllocale.T(done, i18n.Str("what", t.Todo.Summary)), undoing.By(token, l.todos.Store.Undo))
 			return Reload{}
 		}
 	}
-	actions := []Action{{Title: shelllocale.T("launcher-action-check-off-todo"), Icon: symbolic.Check, Run: changed("launcher-todo-not-checked", func(ctx context.Context) error {
-		_, err := l.todos.Store.SetDone(ctx, []calendarapi.Key{t.Key}, true)
-		return err
+	actions := []Action{{Title: shelllocale.T("launcher-action-check-off-todo"), Icon: symbolic.Check, Run: changed("launcher-todo-not-checked", "undo-checked-off", func(ctx context.Context) (calendarapi.Token, error) {
+		return l.todos.Store.SetDone(ctx, []calendarapi.Key{t.Key}, true)
 	})}, show}
 	if t.Assigned.From == "" {
-		actions = append(actions, Action{Title: shelllocale.T("launcher-action-delete-todo"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: changed("launcher-todo-not-deleted", func(ctx context.Context) error {
-			_, err := l.todos.Store.DeleteTodos(ctx, []calendarapi.Key{t.Key}, calendarapi.Own)
-			return err
+		actions = append(actions, Action{Title: shelllocale.T("launcher-action-delete-todo"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: changed("launcher-todo-not-deleted", "undo-deleted", func(ctx context.Context) (calendarapi.Token, error) {
+			return l.todos.Store.DeleteTodos(ctx, []calendarapi.Key{t.Key}, calendarapi.Own)
 		})})
 	}
 	return actions

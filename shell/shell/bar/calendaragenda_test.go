@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/agenda"
+	"github.com/stubbedev/lys/shell/service/undoing/undoingtest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -39,12 +41,18 @@ type doneCall struct {
 type fakeCalendarTodos struct {
 	calls chan doneCall
 	added chan addCall
-	err   error
+	// undone answers an undo; nil has none.
+	undone func(calendarapi.Token) error
+	err    error
 }
 
 func (f *fakeCalendarTodos) SetDone(_ context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error) {
 	f.calls <- doneCall{keys[0], done}
-	return "", f.err
+	return "done", f.err
+}
+
+func (f *fakeCalendarTodos) Undo(_ context.Context, token calendarapi.Token) (calendarapi.Token, error) {
+	return "", f.undone(token)
 }
 
 func (f *fakeCalendarTodos) AddTodo(_ context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
@@ -74,6 +82,7 @@ type calendarDayView struct {
 	window *fakeCalendarWindow
 	todos  *fakeCalendarTodos
 	toasts chan string
+	offers undoingtest.Offers
 }
 
 func openCalendarDay(t *testing.T, fails error) *calendarDayView {
@@ -91,6 +100,7 @@ func openCalendarDay(t *testing.T, fails error) *calendarDayView {
 	ctx := calendarContext(t, store)
 	ctx.Clock, ctx.CalendarWindow, ctx.CalendarTodos = fakeWallAt(march10), d.window, d.todos
 	ctx.Toast = func(label, _ string) { d.toasts <- label }
+	ctx.Undo = d.offers.Offer
 	d.calendarView = openView(t, ctx, calendarDropdown).(*calendarView)
 	return d
 }
@@ -189,6 +199,35 @@ func TestATodoThatCannotBeCheckedOffIsOpenAgainAndSaysSo(t *testing.T) {
 	waittest.Until(t, func() bool { return onLoopOf(d.ctx, func() bool { return !check.Checked() && !row.HasClass("done") }) }, "the todo to be open again")
 	if len(d.todos.calls) != 0 {
 		t.Error("putting it back asked again")
+	}
+}
+
+func TestCheckingOffATodoCanBeUndone(t *testing.T) {
+	for name, c := range map[string]struct {
+		fails error
+		done  bool
+	}{
+		"undone":   {nil, false},
+		"too late": {calendarapi.ErrNoUndo, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := openCalendarDay(t, nil)
+			undone := make(chan calendarapi.Token, 1)
+			d.todos.undone = func(token calendarapi.Token) error { undone <- token; return c.fails }
+			row, check := d.row("Send the invoice")
+			doOnLoopOf(d.ctx, check.Toggle)
+			want := []string{shelllocale.T("undo-checked-off", i18n.Str("what", "Send the invoice"))}
+			waittest.Until(t, func() bool { return slices.Equal(d.offers.Said(), want) }, "the undo to be offered")
+			if err := d.offers.Undo(t); !errors.Is(err, c.fails) || waittest.For(t, undone, "the undo") != "done" {
+				t.Fatalf("the undo ended with %v", err)
+			}
+			waittest.Until(t, func() bool {
+				return onLoopOf(d.ctx, func() bool { return check.Checked() == c.done && row.HasClass("done") == c.done })
+			}, "the row to follow the undo")
+			if len(d.todos.calls) != 1 {
+				t.Errorf("the todo was set %d times, want once", len(d.todos.calls))
+			}
+		})
 	}
 }
 

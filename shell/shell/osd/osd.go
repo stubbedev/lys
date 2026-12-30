@@ -69,7 +69,9 @@ type Osd struct {
 	dismissID uint32
 	// stopDismiss cancels the one pending dismiss timer.
 	stopDismiss func()
-	face        *face
+	// shown is the latest event.
+	shown osdview.Event
+	face  *face
 	// idle is the tree of a surface that closed, kept for the next one.
 	idle *face
 
@@ -116,20 +118,55 @@ func (o *Osd) DetachOutput(name string) {
 }
 
 func (o *Osd) show(ev osdview.Event) {
-	if !o.ready || !o.cfg.Osd.Enabled || !ev.Wanted(o.cfg.Osd.Media) {
+	if !o.ready || !ev.Wanted(o.cfg.Osd) {
 		return
 	}
 	o.dismissID++
 	if !o.mapFace() {
 		return
 	}
+	o.shown = ev
 	o.face.view.Apply(ev, o.cfg.Osd)
 	reveal.Show(o.face.view.Root(), o.cfg.Animations, config.AnimOsd)
+	o.dismissIn(ev.Duration(o.cfg.Osd))
+}
+
+// dismissIn dismisses the event on show after d, in place of what would have
+// before.
+func (o *Osd) dismissIn(d time.Duration) {
 	id := o.dismissID
+	o.keep()
+	o.stopDismiss = o.d.After(d, func() { o.beginDismiss(id) })
+}
+
+// keep has the event on show stay.
+func (o *Osd) keep() {
 	if o.stopDismiss != nil {
 		o.stopDismiss()
+		o.stopDismiss = nil
 	}
-	o.stopDismiss = o.d.After(ev.Duration(o.cfg.Osd), func() { o.beginDismiss(id) })
+}
+
+// hover keeps an Undo on show while the pointer is over it, one that was
+// leaving too.
+func (o *Osd) hover(on bool) {
+	if o.face == nil || !o.shown.Undoes() {
+		return
+	}
+	if !on {
+		o.dismissIn(o.shown.Duration(o.cfg.Osd))
+		return
+	}
+	o.dismissID++
+	o.keep()
+	reveal.Show(o.face.view.Root(), o.cfg.Animations, config.AnimOsd)
+}
+
+// undone dismisses the event whose Undo was pressed.
+func (o *Osd) undone() {
+	o.shown = osdview.Event{}
+	o.keep()
+	o.beginDismiss(o.dismissID)
 }
 
 // beginDismiss plays the exit for the latest event, then unmaps.
@@ -250,6 +287,8 @@ func margins(cfg *config.Config) app.Margins {
 func (o *Osd) build() *face {
 	v := osdview.New(o.d.Font, o.scale())
 	v.Host(o.d.Sheet)
+	v.Undone = o.undone
+	v.Root().SetOnHoverWithin(o.hover)
 	return &face{view: v}
 }
 

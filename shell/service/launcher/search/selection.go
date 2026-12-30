@@ -198,7 +198,7 @@ func (s *Selection) textActions(d selText) []Action {
 	}
 	if s.d.Notes != nil {
 		out = append(out, Action{Title: shelllocale.T("launcher-note-save"), Icon: symbolic.FileText, Run: func(ctx context.Context) Outcome {
-			return saveNote(ctx, s.d.Notes, d.text)
+			return saveNote(ctx, s.d.Notes, s.d.Env.Undo, d.text)
 		}})
 	}
 	if s.d.Mail != nil {

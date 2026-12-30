@@ -233,10 +233,12 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		controls.wallpaper = extras.openWallpapers
 		controls.airplane = extras.radios
 		terminal := engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv)
+		env := search.RealEnv(ctx.Spawner, ctx.Apps.Wait, terminal, ctx.RunPower)
+		env.Undo = ctx.Undo
 		d := search.Deps{
 			Getenv:          ctx.Getenv,
 			Now:             extras.now,
-			Env:             search.RealEnv(ctx.Spawner, ctx.Apps.Wait, terminal, ctx.RunPower),
+			Env:             env,
 			Compositor:      extras.compositor,
 			Browser:         extras.browser,
 			Toggles:         controls.toggles,

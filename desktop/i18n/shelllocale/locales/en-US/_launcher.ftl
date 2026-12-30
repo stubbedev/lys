@@ -176,7 +176,6 @@ launcher-mail-marked-read = Marked as read
 launcher-mail-marked-unread = Marked as unread
 launcher-mail-flagged = Flagged
 launcher-mail-unflagged = Flag removed
-launcher-mail-undo = Undo
 launcher-mail-attachments-title = Attachments of { $subject }
 launcher-action-reply = Reply
 launcher-action-reply-all = Reply All

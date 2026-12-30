@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/undoing/undoingtest"
 )
 
 // todosNow is a Thursday.
@@ -36,6 +37,8 @@ type fakeTodos struct {
 	done    []calendarapi.Key
 	deleted []calendarapi.Key
 	shown   []calendarapi.Key
+	offers  undoingtest.Offers
+	undone  []calendarapi.Token
 	err     error
 }
 
@@ -45,19 +48,24 @@ func (f *fakeTodos) OpenTodos(context.Context, calendarapi.CalendarID) ([]calend
 
 func (f *fakeTodos) AddTodo(_ context.Context, at calendarapi.Place, t calendarapi.Todo, r calendarapi.Remind) (calendarapi.Changed, error) {
 	f.added, f.places, f.reminds = append(f.added, t), append(f.places, at), append(f.reminds, r)
-	return calendarapi.Changed{}, f.err
+	return calendarapi.Changed{Undo: "added"}, f.err
 }
 
 func (f *fakeTodos) SetDone(_ context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error) {
 	if done {
 		f.done = append(f.done, keys...)
 	}
-	return "", f.err
+	return "done", f.err
 }
 
 func (f *fakeTodos) DeleteTodos(_ context.Context, keys []calendarapi.Key, _ calendarapi.Reach) (calendarapi.Token, error) {
 	f.deleted = append(f.deleted, keys...)
-	return "", f.err
+	return "deleted", f.err
+}
+
+func (f *fakeTodos) Undo(_ context.Context, token calendarapi.Token) (calendarapi.Token, error) {
+	f.undone = append(f.undone, token)
+	return "", nil
 }
 
 func (f *fakeTodos) ShowTodo(_ context.Context, k calendarapi.Key) error {
@@ -121,7 +129,7 @@ func TestATodoIsAddedAsItsWordsSay(t *testing.T) {
 		"todo tax every year #paper":            {"tax · Mar 11 · FREQ=YEARLY · paper", calendarapi.Todo{Summary: "tax", Rule: "FREQ=YEARLY", Categories: []string{"paper"}}, calendarapi.Place{}},
 	} {
 		f := someTodos()
-		a := NewTodoAnswer(f.deps(), clockOf(todosNow))
+		a := NewTodoAnswer(f.deps(), f.offers.Offer, clockOf(todosNow))
 		rows := a.Answer(query)
 		if len(rows) != 1 {
 			t.Errorf("%q: rows %q", query, answerTitles(rows))
@@ -149,7 +157,7 @@ func TestATodoIsAddedAsItsWordsSay(t *testing.T) {
 
 func TestWhatIsNoTodoAddsNothing(t *testing.T) {
 	f := someTodos()
-	a := NewTodoAnswer(f.deps(), clockOf(todosNow))
+	a := NewTodoAnswer(f.deps(), f.offers.Offer, clockOf(todosNow))
 	for _, q := range []string{"todo", "todo ", "todos milk", "to do milk", "todo tomorrow", "milk"} {
 		if rows := a.Answer(q); rows != nil {
 			t.Errorf("%q answered %q", q, answerTitles(rows))
@@ -164,7 +172,7 @@ func TestWhatIsNoTodoAddsNothing(t *testing.T) {
 func TestATodoThatCannotBeAddedSaysSo(t *testing.T) {
 	f := someTodos()
 	f.err = errors.New("no calendar")
-	a := NewTodoAnswer(f.deps(), clockOf(todosNow))
+	a := NewTodoAnswer(f.deps(), f.offers.Offer, clockOf(todosNow))
 	o, ok := a.Actions(a.Answer("todo milk")[0])[0].Run(t.Context()).(Failed)
 	if !ok || o.Summary != shelllocale.T("launcher-todo-not-added") || !errors.Is(o.Err, f.err) {
 		t.Errorf("ended as %#v", o)
@@ -173,7 +181,7 @@ func TestATodoThatCannotBeAddedSaysSo(t *testing.T) {
 
 func todoRowsOf(t *testing.T, f *fakeTodos) (*Todos, []Entry) {
 	t.Helper()
-	l := NewTodos(f.deps(), clockOf(todosNow), unlisted(t))
+	l := NewTodos(f.deps(), f.offers.Offer, clockOf(todosNow), unlisted(t))
 	return l, loaded(t, l)
 }
 
@@ -191,7 +199,7 @@ func TestTheOpenTodosAreListedByTheirDay(t *testing.T) {
 		t.Errorf("rows %q, want %q", got, want)
 	}
 	s := &sink{}
-	e := start(t, s, nil, NewTodos(f.deps(), clockOf(todosNow), unlisted(t)))
+	e := start(t, s, nil, NewTodos(f.deps(), f.offers.Offer, clockOf(todosNow), unlisted(t)))
 	e.SetQuery("main station", 1)
 	until(t, s, "#"+SectionTodos.Title(), "Book the train")
 }
@@ -250,7 +258,7 @@ func TestATodoIsFoundByWhatItsRowSays(t *testing.T) {
 		strings.ToLower(late): {title: "Pay the rent", beside: "Mar 9 · Home"},
 	} {
 		s := &sink{}
-		e := start(t, s, nil, NewTodos(f.deps(), clockOf(todosNow), unlisted(t)))
+		e := start(t, s, nil, NewTodos(f.deps(), f.offers.Offer, clockOf(todosNow), unlisted(t)))
 		e.SetQuery(query, 1)
 		until(t, s, "#"+SectionTodos.Title(), want.title)
 		q := launchermatch.NewFuzzyQuery(query)
@@ -274,7 +282,7 @@ func TestTodosThatMatchEquallyAreByTheirDay(t *testing.T) {
 	noon.Key.Entry, noon.Todo.Summary, noon.Todo.Due = 9, "Call me", calendarapi.At(todosNow.Add(2*time.Hour))
 	f.Open = append(f.Open, noon)
 	s := &sink{}
-	e := start(t, s, nil, NewTodos(f.deps(), clockOf(todosNow), unlisted(t)))
+	e := start(t, s, nil, NewTodos(f.deps(), f.offers.Offer, clockOf(todosNow), unlisted(t)))
 	e.SetQuery("call", 1)
 	until(t, s, "#"+SectionTodos.Title(), "Call nnnnnn", "Call nnnnn", "Call me", "Call nnnn", "Call nnn")
 }
@@ -303,6 +311,37 @@ func TestATodoIsCheckedOffShownAndDeleted(t *testing.T) {
 		if o, ok := actions[i].Run(t.Context()).(Failed); !ok || o.Summary != summary || !errors.Is(o.Err, f.err) {
 			t.Errorf("%s of a todo that is gone: %#v", actions[i].Title, o)
 		}
+	}
+}
+
+func TestWhatIsDoneToATodoCanBeUndone(t *testing.T) {
+	f := someTodos()
+	l, rows := todoRowsOf(t, f)
+	add := NewTodoAnswer(f.deps(), f.offers.Offer, clockOf(todosNow))
+	actions := []Action{
+		add.Actions(add.Answer("todo milk")[0])[0],
+		actionTitled(t, l.Actions(rows[1]), shelllocale.T("launcher-action-check-off-todo")),
+		actionTitled(t, l.Actions(rows[1]), shelllocale.T("launcher-action-delete-todo")),
+	}
+	for _, a := range actions {
+		a.Run(t.Context())
+		if err := f.offers.Undo(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	milk, rent := i18n.Str("what", "milk"), i18n.Str("what", "Pay the rent")
+	if got, want := f.offers.Said(), []string{shelllocale.T("undo-added", milk), shelllocale.T("undo-checked-off", rent), shelllocale.T("undo-deleted", rent)}; !slices.Equal(got, want) {
+		t.Errorf("it says %q, want %q", got, want)
+	}
+	if want := []calendarapi.Token{"added", "done", "deleted"}; !slices.Equal(f.undone, want) {
+		t.Errorf("undid %q, want %q", f.undone, want)
+	}
+	f.err = calendarapi.ErrNoSuchEntry
+	for _, a := range actions {
+		a.Run(t.Context())
+	}
+	if got := f.offers.Said(); len(got) != len(actions) {
+		t.Errorf("what failed is offered to be undone: %q", got[len(actions):])
 	}
 }
 
@@ -340,7 +379,7 @@ func TestTodosThatCannotBeListedAreReported(t *testing.T) {
 	f := someTodos()
 	f.err = errors.New("no calendar")
 	var failed error
-	NewTodos(f.deps(), clockOf(todosNow), func(err error) { failed = err }).Load(t.Context(), func([]Entry) { t.Error("rows were published") })
+	NewTodos(f.deps(), f.offers.Offer, clockOf(todosNow), func(err error) { failed = err }).Load(t.Context(), func([]Entry) { t.Error("rows were published") })
 	if failed == nil {
 		t.Error("nothing was reported")
 	}

@@ -290,19 +290,19 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	todos := has(config.SearchTodos) && d.Todos != nil
 	if has(config.SearchTimers) && d.Reminders != nil {
-		r.add(config.SearchTimers, NewReminderAnswer(d.Reminders, d.Now))
+		r.add(config.SearchTimers, NewReminderAnswer(d.Reminders, d.Env.Undo, d.Now))
 		if !todos {
-			r.add(config.SearchTimers, NewComingReminders(d.Reminders, d.Now, logutil.Logged("launcher")))
+			r.add(config.SearchTimers, NewComingReminders(d.Reminders, d.Env.Undo, d.Now, logutil.Logged("launcher")))
 		}
 	}
 	if todos {
-		r.add(config.SearchTodos, NewTodoAnswer(*d.Todos, d.Now), NewTodos(*d.Todos, d.Now, logutil.Logged("launcher")))
+		r.add(config.SearchTodos, NewTodoAnswer(*d.Todos, d.Env.Undo, d.Now), NewTodos(*d.Todos, d.Env.Undo, d.Now, logutil.Logged("launcher")))
 	}
 	if has(config.SearchAgents) && d.Agents != nil {
 		r.add(config.SearchAgents, NewAgentAnswer(*d.Agents), NewAgents(*d.Agents))
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
-		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env, d.NoteWindows))
+		r.add(config.SearchNotes, NewNoteAnswer(d.Notes, d.Env.Undo), NewNotes(d.Notes, d.Env, d.NoteWindows))
 	}
 	aiDeps := d.AI
 	aiDeps.Selection = d.Selection

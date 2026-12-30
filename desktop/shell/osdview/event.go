@@ -43,7 +43,14 @@ type Event struct {
 	artist    string
 	art       string
 	requested bool
+	// owed shows the event with osd.enabled off, too.
+	owed bool
+	// undo is the card's Undo; nil shows none.
+	undo *undo
 }
+
+// undo is what an Undo does, by reference so that events compare.
+type undo struct{ do func() }
 
 // Slider is a level event: a device's volume or the brightness.
 func Slider(label, icon string, percent float64, muted bool) Event {
@@ -72,6 +79,22 @@ func (ev Event) WithDuration(ms uint32) Event {
 	return ev
 }
 
+// Owed is ev shown with osd.enabled off, too: the answer to what the user has
+// just asked for.
+func (ev Event) Owed() Event {
+	ev.owed = true
+	return ev
+}
+
+// WithUndo is a toast that offers to take back what it says was done.
+func (ev Event) WithUndo(do func()) Event {
+	ev.undo = &undo{do: do}
+	return ev
+}
+
+// Undoes is whether ev offers an Undo.
+func (ev Event) Undoes() bool { return ev.undo != nil }
+
 // WithClass is a toast carrying an extra CSS class.
 func (ev Event) WithClass(class string) Event {
 	ev.class = class
@@ -87,13 +110,16 @@ func Media(title, artist, art string, requested bool) Event {
 // MediaIcon stands in for a track without art.
 const MediaIcon = symbolic.Music
 
-// Wanted is whether osd.media lets ev show: every event but a track
-// change always does.
-func (ev Event) Wanted(mode config.OsdMedia) bool {
+// Wanted is whether cfg lets ev show: osd.enabled, which an owed event does
+// not ask, and osd.media for a track change.
+func (ev Event) Wanted(cfg config.OsdConfig) bool {
+	if !cfg.Enabled {
+		return ev.owed
+	}
 	if ev.kind != kindMedia {
 		return true
 	}
-	switch mode {
+	switch cfg.Media {
 	case config.OsdMediaAlways:
 		return true
 	case config.OsdMediaRequested:

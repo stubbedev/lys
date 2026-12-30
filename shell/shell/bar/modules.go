@@ -51,6 +51,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/undoing"
 	"github.com/stubbedev/lys/shell/service/userunits"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
@@ -212,6 +213,8 @@ type ModuleContext struct {
 	Themes func() []config.ThemeEntry
 	// Toast shows an OSD toast; nil without an OSD.
 	Toast func(label, icon string)
+	// Undo says what was done, and offers to undo it.
+	Undo undoing.Offer
 	// NotificationLook previews a notification's attachment in Quick
 	// Look, the popups' and the dropdown's one; nil in headless
 	// construction.

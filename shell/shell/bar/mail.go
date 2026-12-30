@@ -95,9 +95,6 @@ func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
 	return &search.Mail{
 		Store: m.bus, Client: m.bus, Shelf: m.shelver, People: ctx.Contacts, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
 		Raise: func(call func(context.Context, string) error) { ctx.raise("mail", search.MailFailure, call) },
-		Toast: func(text string, undo func()) {
-			ctx.Invoke(func() { mailToast(ctx.App, text, undo) })
-		},
 	}
 }
 
@@ -123,7 +120,7 @@ func mailToast(a *app.Application, text string, undo func()) {
 		return
 	}
 	if undo != nil {
-		t.SetAction(shelllocale.T("launcher-mail-undo"), undo)
+		t.SetAction(shelllocale.T("undo"), undo)
 	}
 }
 

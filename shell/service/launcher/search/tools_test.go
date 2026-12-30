@@ -394,7 +394,7 @@ func TestTheToolsAllocateNothingOnAQueryTheyDoNotAnswer(t *testing.T) {
 		"encoding": NewEncoding(), "hashes": NewHashes(), "generators": NewGenerators(&countingReader{}),
 		"timestamps": NewTimestamps(time.Now), "colors": NewColors(nil),
 		"transforms": NewTextTransforms(func() (string, bool) { reads++; return "x", true }),
-		"timers":     NewTimerAnswer(&fakeTimers{}), "reminders": NewReminderAnswer(&fakeReminders{}, time.Now),
+		"timers":     NewTimerAnswer(&fakeTimers{}), "reminders": NewReminderAnswer(&fakeReminders{}, nil, time.Now),
 	}
 	for name, a := range answerers {
 		for _, q := range []string{"firefox", "f", "base", "sha", "uui", "1234", "#", "rg", "upp", "tim", "2023-11"} {

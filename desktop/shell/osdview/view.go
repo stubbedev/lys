@@ -7,6 +7,8 @@ package osdview
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -21,6 +23,9 @@ const widthPx = 288
 
 const mediaArtPx = 48
 
+// doneLines is how many lines a toast with Undo has for what was done.
+const doneLines = 3
+
 // View is the OSD's tree, built once at a styling scale and updated by
 // Apply for each event:
 //
@@ -28,6 +33,7 @@ const mediaArtPx = 48
 //	└ box.osd (vertical; muted, toggle-off, bordered, a toast's class)
 //	  ├ box.osd-header        (sliders)  image.osd-icon, label.osd-label, label.osd-value
 //	  ├ box.osd-header        (toggles)  image.osd-icon, label.osd-label
+//	  ├ box.osd-header.osd-done (a toast with Undo) image.osd-icon, label.osd-label, button.osd-undo
 //	  ├ box.osd-header.osd-media (tracks) box.osd-media-art, the title and artist
 //	  └ progressbar.osd-bar   (sliders)
 type View struct {
@@ -48,6 +54,12 @@ type View struct {
 	mediaTitle   *widget.Label
 	mediaArtist  *widget.Label
 	bar          *widget.ProgressBar
+	doneHeader   *widget.Box
+	doneIcon     *widget.Icon
+	doneLabel    *widget.Label
+	undo         *undo
+	// Undone runs after a press of the card's Undo.
+	Undone func()
 }
 
 // New builds the tree at scale, its labels in font, hidden.
@@ -66,6 +78,19 @@ func New(font render.Font, scale float64) *View {
 	v.toggleIcon = v.icon()
 	v.toggleLabel = v.label("osd-label")
 	v.toggleHeader = header(v.toggleIcon, v.toggleLabel)
+
+	v.doneIcon = v.icon()
+	v.doneLabel = v.label("osd-label")
+	v.doneLabel.SetWrap(true)
+	v.doneLabel.SetMaxLines(doneLines)
+	v.doneLabel.SetEllipsize(widget.EllipsizeEnd)
+	v.doneLabel.SetHExpand(true)
+	v.doneLabel.SetHAlign(widget.AlignStart)
+	button := widgets.WordedButton(v.face(), symbolic.Undo2, shelllocale.T("undo"), v.pressUndo)
+	button.AddClass("osd-undo", css.Ghost, css.Small)
+	button.SetVAlign(widget.AlignCenter)
+	v.doneHeader = header(v.doneIcon, v.doneLabel, button)
+	v.doneHeader.AddClass("osd-done")
 
 	v.art = widget.NewBox(widget.Row, 0, 0)
 	v.art.AddClass("osd-media-art")
@@ -93,6 +118,7 @@ func New(font render.Font, scale float64) *View {
 	v.container.SetInlineStyle(styling.WidthStyle(int(widthPx * scale)))
 	v.container.Append(v.sliderHeader, false)
 	v.container.Append(v.toggleHeader, false)
+	v.container.Append(v.doneHeader, false)
 	v.container.Append(v.mediaHeader, false)
 	v.container.Append(v.bar, false)
 	v.rev = widget.NewRevealer(v.container)
@@ -133,8 +159,19 @@ func (v *View) icon() *widget.Icon {
 	return icon
 }
 
+func (v *View) face() widget.TextFace {
+	return widget.TextFace{Font: v.font, Px: widgets.TextPx(styling.Body, v.scale)}
+}
+
+func (v *View) pressUndo() {
+	v.undo.do()
+	if v.Undone != nil {
+		v.Undone()
+	}
+}
+
 func (v *View) label(class string) *widget.Label {
-	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: widgets.TextPx(styling.Body, v.scale)}, "", 0)
+	l := widget.NewLabel(v.face(), "", 0)
 	l.AddClass(class)
 	l.SetVAlign(widget.AlignCenter)
 	return l
@@ -150,18 +187,20 @@ func header(children ...widget.Widget) *widget.Box {
 }
 
 // Apply shows ev under cfg: a level shows the slider header and the
-// bar, a track the media header, everything else the toggle header
-// placed by osd.text-align.
+// bar, a track the media header, a toast with Undo the header that has it,
+// everything else the toggle header placed by osd.text-align.
 func (v *View) Apply(ev Event, cfg config.OsdConfig) {
 	v.container.SetClasses(append(classes(ev, cfg.Border), css.Card)...)
 	v.sliderHeader.SetVisible(ev.bar)
 	v.bar.SetVisible(ev.bar)
 	media := ev.kind == kindMedia
-	v.toggleHeader.SetVisible(!ev.bar && !media)
+	v.undo = ev.undo
+	v.doneHeader.SetVisible(ev.Undoes())
+	v.toggleHeader.SetVisible(!ev.bar && !media && !ev.Undoes())
 	v.mediaHeader.SetVisible(media)
 	v.toggleHeader.SetHAlign(textAlign(cfg.TextAlign))
 	resolves := widget.ThemeIconExists(ev.icon)
-	for _, icon := range [...]*widget.Icon{v.sliderIcon, v.toggleIcon} {
+	for _, icon := range [...]*widget.Icon{v.sliderIcon, v.toggleIcon, v.doneIcon} {
 		icon.SetThemeName(ev.icon)
 		icon.SetVisible(resolves)
 	}
@@ -176,6 +215,7 @@ func (v *View) Apply(ev Event, cfg config.OsdConfig) {
 		return
 	}
 	v.toggleLabel.SetText(headerLabel(ev))
+	v.doneLabel.SetText(ev.label)
 }
 
 func textAlign(a config.OsdTextAlign) widget.Align {

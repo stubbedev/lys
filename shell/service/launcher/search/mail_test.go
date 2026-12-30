@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/service/undoing/undoingtest"
 )
 
 type fakeMail struct {
@@ -224,14 +225,6 @@ func mailOf(f *fakeMail, toasts *[]string) Mail {
 				mu.Unlock()
 			}
 		},
-		Toast: func(text string, undo func()) {
-			mu.Lock()
-			*toasts = append(*toasts, text)
-			mu.Unlock()
-			if undo != nil {
-				undo()
-			}
-		},
 	}
 }
 
@@ -342,8 +335,8 @@ func TestEachAnswerStartsInTheClientRaisedWithTheToken(t *testing.T) {
 
 func TestArchiveTrashMarkAndFlagReloadAndOfferUndo(t *testing.T) {
 	f := newFakeMail(t)
-	var toasts []string
-	p := NewMailSearch(mailOf(f, &toasts), Env{})
+	var offers undoingtest.Offers
+	p := NewMailSearch(mailOf(f, new([]string)), Env{Undo: offers.Offer})
 	unread, read := p.Actions(p.entry(f.messages[7])), p.Actions(p.entry(f.messages[8]))
 	for _, a := range []Action{
 		actionTitled(t, unread, shelllocale.T("launcher-action-archive")),
@@ -355,20 +348,23 @@ func TestArchiveTrashMarkAndFlagReloadAndOfferUndo(t *testing.T) {
 		if _, ok := a.Run(context.Background()).(Reload); !ok {
 			t.Fatalf("%s did not reload", a.Title)
 		}
+		if err := offers.Undo(t); err != nil {
+			t.Fatalf("undo %s: %v", a.Title, err)
+		}
 	}
 	want := []string{
 		"move [7] archive", "restore [{7 INBOX}]", "move [7] trash", "restore [{7 INBOX}]",
 		"read [7] true", "read [7] false", "read [8] false", "read [8] true", "flag [7] true", "flag [7] false",
 	}
-	waittest.Until(t, func() bool { return len(f.noted()) == len(want) }, "every undo")
-	got := f.noted()
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
+	if got := f.noted(); !slices.Equal(got, want) {
 		t.Fatalf("calls %q, want %q", got, want)
 	}
-	if len(toasts) != 5 || toasts[0] != shelllocale.T("launcher-mail-archived") {
-		t.Fatalf("toasts %q", toasts)
+	said := []string{
+		shelllocale.T("launcher-mail-archived"), shelllocale.T("launcher-mail-trashed"), shelllocale.T("launcher-mail-marked-read"),
+		shelllocale.T("launcher-mail-marked-unread"), shelllocale.T("launcher-mail-flagged"),
+	}
+	if got := offers.Said(); !slices.Equal(got, said) {
+		t.Fatalf("it says %q, want %q", got, said)
 	}
 }
 
