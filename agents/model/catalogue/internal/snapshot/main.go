@@ -21,17 +21,28 @@ import (
 // addresses are those that models.dev leaves out, or knows no more though they
 // answer.
 var addresses = map[string][]string{
-	"anthropic":   {config.ProviderAnthropic.DefaultBaseURL()},
-	"openai":      {config.ProviderOpenAI.DefaultBaseURL()},
-	"mistral":     {"https://api.mistral.ai/v1"},
-	"groq":        {"https://api.groq.com/openai/v1"},
-	"xai":         {"https://api.x.ai/v1"},
-	"togetherai":  {"https://api.together.xyz/v1"},
-	"cerebras":    {"https://api.cerebras.ai/v1"},
-	"deepinfra":   {"https://api.deepinfra.com/v1/openai"},
-	"openrouter":  {"https://openrouter.ai/api/v1"},
-	"opencode":    {"https://opencode.ai/zen/v1"},
-	"opencode-go": {"https://opencode.ai/zen/go/v1"},
+	"anthropic":      {config.ProviderAnthropic.DefaultBaseURL()},
+	"google":         {config.ProviderGemini.DefaultBaseURL()},
+	"amazon-bedrock": ofBedrock(),
+	"openai":         {config.ProviderOpenAI.DefaultBaseURL()},
+	"mistral":        {"https://api.mistral.ai/v1"},
+	"groq":           {"https://api.groq.com/openai/v1"},
+	"xai":            {"https://api.x.ai/v1"},
+	"togetherai":     {"https://api.together.xyz/v1"},
+	"cerebras":       {"https://api.cerebras.ai/v1"},
+	"deepinfra":      {"https://api.deepinfra.com/v1/openai"},
+	"openrouter":     {"https://openrouter.ai/api/v1"},
+	"opencode":       {"https://opencode.ai/zen/v1"},
+	"opencode-go":    {"https://opencode.ai/zen/go/v1"},
+}
+
+func ofBedrock() []string {
+	regions := config.BedrockRegions()
+	out := make([]string, len(regions))
+	for i, r := range regions {
+		out[i] = r.RuntimeURL()
+	}
+	return out
 }
 
 type rates struct {
@@ -106,7 +117,7 @@ func run(in io.Reader, to io.Writer) error {
 		var lines []string
 		for _, id := range slices.Sorted(maps.Keys(p.Models)) {
 			m := p.Models[id]
-			if !slices.Contains(m.Modalities.Output, "text") {
+			if !slices.Contains(m.Modalities.Output, "text") || onlyKnownToUser(m.Provider.API) {
 				continue
 			}
 			known, err := m.known(id)
@@ -125,10 +136,12 @@ func run(in io.Reader, to io.Writer) error {
 	return out.Flush()
 }
 
-// normal is an address as it is looked up, "" for one with a part that only
-// its user knows.
+// onlyKnownToUser reports whether an address has a part for its user to fill in.
+func onlyKnownToUser(address string) bool { return strings.Contains(address, "${") }
+
+// normal is an address as it is looked up, "" for one that nobody can look up.
 func normal(address string) string {
-	if strings.Contains(address, "${") {
+	if onlyKnownToUser(address) {
 		return ""
 	}
 	return catalogue.Address(address)

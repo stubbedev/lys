@@ -5,7 +5,14 @@ import (
 	"testing"
 )
 
-const nobody = `"anthropic":{"models":{}},"openai":{"models":{}},"mistral":{"models":{}},"groq":{"models":{}},"xai":{"models":{}},"togetherai":{"models":{}},"cerebras":{"models":{}},"deepinfra":{"models":{}},"openrouter":{"models":{}},"opencode":{"models":{}},"opencode-go":{"models":{}}`
+// nobody is every provider that has an address of its own, with no models.
+var nobody = func() string {
+	var out []string
+	for name := range addresses {
+		out = append(out, `"`+name+`":{"models":{}}`)
+	}
+	return strings.Join(out, ",")
+}()
 
 const text = `"modalities":{"input":["text","image"],"output":["text"]},"limit":{"context":1000,"output":100}`
 
@@ -27,7 +34,11 @@ func TestTheSnapshotHoldsWhatTheAgentsUse(t *testing.T) {
 			`{"api":"https://one.example","models":{"a":{` + text + `},"b":{` + text + `,"provider":{"api":"https://two.example/v1"}}}}`,
 			">https://one.example https://two.example\na\t1000\t100\tv\t\t\nb\t1000\t100\tv\t\t\n",
 		},
-		"pictures":                   {`{"api":"https://one.example","models":{"a":{"modalities":{"output":["image"]}}}}`, ""},
+		"pictures": {`{"api":"https://one.example","models":{"a":{"modalities":{"output":["image"]}}}}`, ""},
+		"a model at an address to be filled in": {
+			`{"api":"https://one.example","models":{"a":{` + text + `},"b":{` + text + `,"provider":{"api":"https://two.${REGION}.example/v1"}}}}`,
+			">https://one.example\na\t1000\t100\tv\t\t\n",
+		},
 		"an address to be filled in": {`{"api":"https://${ACCOUNT}.example","models":{"a":{` + text + `}}}`, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
