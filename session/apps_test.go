@@ -13,12 +13,16 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/accounts/accountsapi"
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/agentsapp"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/link"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/notes/notesapi"
 )
 
@@ -29,6 +33,14 @@ type app struct {
 	// window is the program of its window and id its app_id, which is also the
 	// name of its desktop entry; both are "" for an app without a window.
 	window, id string
+	// setUp puts what the app has from before the session on the disk, and usual
+	// is part of each line that it logs of that. Both are empty for most.
+	setUp func(d *desktop)
+	usual []string
+	// listens is the program that systemd starts when something connects to its
+	// socket, "" for an app that the bus starts all of. In the session it runs
+	// from the start, as there is no systemd.
+	listens string
 	// write has the user make something in the window, and returns it once
 	// lysctl has it.
 	write func(w *window) []made
@@ -47,6 +59,11 @@ var apps = []app{
 	{component: "contacts", window: contactsapi.ClientProgram, id: contactsapi.AppID, write: writeContact},
 	{component: "calendar", window: calendarapi.ClientProgram, id: calendarapi.AppID, write: writeEventAndTodo},
 	{component: "notes", window: notesapi.ClientProgram, id: notesapi.AppID, write: writeNote},
+	{
+		component: "mail", window: mailapi.ClientProgram, id: mailapi.AppID, setUp: keepLetter, write: readLetter,
+		usual: []string{"serving 1 accounts", "reconnecting in"},
+	},
+	{component: "agents", window: agentsapi.Program, id: agentsapp.AppID, setUp: setUpModel, listens: agentsapi.DaemonProgram, write: askAgent},
 }
 
 const (
@@ -107,13 +124,23 @@ func TestTheAppsInOneSession(t *testing.T) {
 	})
 	t.Run("a mention shows the person", func(t *testing.T) { mentionShowsThePerson(d.in(t), addressOf(t, all, link.Contact)) })
 	t.Run("a todo is dragged into a note", func(t *testing.T) { todoIsDraggedIntoANote(d.in(t), addressOf(t, all, link.Todo)) })
+	t.Run("a message is dragged onto a day", func(t *testing.T) { letterIsDraggedOntoADay(d.in(t), addressOf(t, all, link.Message)) })
 	for program, said := range d.said() {
 		t.Errorf("%s said:\n%s", program, said)
 	}
+	d.stopListening()
 	d.bus.Stop(t)
-	waittest.UntilShowingSlow(t, func() bool { return len(d.running()) == 0 }, "every program to end with the session", func() string {
-		return strings.Join(slices.Collect(maps.Values(d.running())), " ")
-	})
+	waittest.UntilShowingSlow(t, func() bool { return len(d.running()) == 0 }, "every program to end with the session", d.stuck)
+}
+
+// stuck has every program that runs say where it is, and end.
+func (d *desktop) stuck() string {
+	running := d.running()
+	for pid := range running {
+		_ = syscall.Kill(pid, syscall.SIGQUIT)
+	}
+	waittest.UntilSlow(d.t, func() bool { return len(d.running()) == 0 }, "the programs to say where they are")
+	return fmt.Sprintf("%v\n%s", running, d.said())
 }
 
 // asksForWindow has ask show the thing of role and name in the window of a, which
@@ -283,13 +310,28 @@ func todoIsDraggedIntoANote(d *desktop, dragged link.Address) {
 	notes.close()
 }
 
-// restartServices ends every program that runs, as a new session finds none.
+// restartServices ends every program that runs, as a new session finds none. The
+// accounts end last, which the others have the bus start.
 func (d *desktop) restartServices() {
 	d.t.Helper()
-	for pid, program := range d.running() {
+	d.stopListening()
+	d.end(func(program string) bool { return program != accountsapi.Program })
+	d.end(func(string) bool { return true })
+	d.listen()
+}
+
+// end ends the programs that which picks.
+func (d *desktop) end(which func(program string) bool) {
+	d.t.Helper()
+	picked := func() map[int]string {
+		running := d.running()
+		maps.DeleteFunc(running, func(_ int, program string) bool { return !which(program) })
+		return running
+	}
+	for pid, program := range picked() {
 		if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
 			d.t.Fatalf("end %s: %v", program, err)
 		}
 	}
-	d.until(func() bool { return len(d.running()) == 0 }, "the services to end", func() string { return strings.Join(slices.Collect(maps.Values(d.running())), " ") })
+	d.until(func() bool { return len(picked()) == 0 }, "the services to end", func() string { return strings.Join(slices.Collect(maps.Values(picked())), " ") })
 }

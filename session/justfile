@@ -43,4 +43,4 @@ shots:
 # Run a recipe in the flake's dev shell inside a throwaway container, so nothing
 # the tests start reaches the desktop session.
 docker recipe="headless" memory="6g":
-    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --forward LYS_SESSION_SHOTS session {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --shm 2g --forward LYS_SESSION_SHOTS session {{ quote(recipe) }} {{ quote(memory) }} -- --cap-add SYS_PTRACE

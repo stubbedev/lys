@@ -193,20 +193,39 @@ func (w *window) find(role, name string) node {
 	return found
 }
 
-// at is where the middle of n is on the output.
+// at is where the middle of n is on the output, once the window has laid out what
+// is in it for the size it has now.
 func (w *window) at(n node) image.Point {
 	w.d.t.Helper()
+	var frame, bounds image.Rectangle
+	waittest.UntilShowingSlow(w.d.t, func() bool {
+		nodes, err := w.nodes()
+		if err != nil || len(nodes) < 2 {
+			return false
+		}
+		if frame, err = nodes[1].Extents(); err != nil {
+			w.d.t.Fatal(err)
+		}
+		bounds = w.bounds()
+		return frame.Size() == bounds.Size()
+	}, w.app.component+" to be laid out", func() string { return fmt.Sprintf("the frame is %v in the window %v", frame, bounds) })
 	r, err := n.Extents()
 	if err != nil {
 		w.d.t.Fatal(err)
 	}
+	return bounds.Min.Add(r.Min.Add(r.Max).Div(2))
+}
+
+// bounds is where the window is on the output now.
+func (w *window) bounds() image.Rectangle {
+	w.d.t.Helper()
 	open := w.d.windows(w.app)
 	now := slices.IndexFunc(open, func(o wmipc.Window) bool { return o.ID == w.ID })
 	if now < 0 {
 		w.d.t.Fatalf("the window of %s is gone", w.app.component)
 	}
-	at := open[now].Rect
-	return image.Pt(at.X+(r.Min.X+r.Max.X)/2, at.Y+(r.Min.Y+r.Max.Y)/2)
+	r := open[now].Rect
+	return image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
 }
 
 // click presses the thing of role whose name begins with name.

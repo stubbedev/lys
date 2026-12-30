@@ -19,6 +19,9 @@ import (
 	"github.com/stubbedev/lys/mail/store"
 )
 
+// DirName is the cache in the cache directory of the service.
+const DirName = "messages"
+
 const (
 	DefaultLimit = 256 << 20
 	tmpDir       = ".tmp"

@@ -8087,11 +8087,14 @@
   "desktop/shell/apptheme": {
     "imports": [
       "desktop/config",
+      "desktop/desktopentry",
       "desktop/icons",
       "desktop/logging",
       "desktop/shell/reveal",
       "desktop/styling",
+      "lib/i18n",
       "lib/render",
+      "lib/xdg",
       "ui/app",
       "ui/widget"
     ],
@@ -8112,10 +8115,10 @@
       "desktop/resources/symbolic",
       "desktop/styling/material",
       "desktop/tokens",
+      "lib/posixlocale",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
-      "lib/xdg",
       "ui/widget/css"
     ],
     "testExternal": [
@@ -21435,10 +21438,19 @@
   },
   "session": {
     "testImports": [
+      "accounts/accountsapi",
+      "accounts/accountsfile",
+      "accounts/provider",
+      "agents/agentsapi",
+      "agents/agentsapp",
+      "agents/agentsock",
+      "agents/model",
+      "agents/model/modeltest",
       "calendar/calendarapi",
       "contacts/contactsapi",
       "ctl/identity",
       "desktop/desktopentry",
+      "desktop/identity",
       "desktop/service/lyswm/lyswmtest",
       "lib/buildtest",
       "lib/capture",
@@ -21455,6 +21467,10 @@
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",
+      "mail/envelope",
+      "mail/mailapi",
+      "mail/rawcache",
+      "mail/store",
       "notes/notesapi",
       "ui/atspitest"
     ],
@@ -21465,6 +21481,7 @@
       "image",
       "image/png",
       "maps",
+      "net/http/httptest",
       "os",
       "os/exec",
       "path/filepath",
@@ -21473,7 +21490,8 @@
       "strconv",
       "strings",
       "syscall",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "settings/cmd/lys-settings": {

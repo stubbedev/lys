@@ -8,8 +8,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/identity"
@@ -31,8 +33,7 @@ import (
 const (
 	// shotsEnv names the directory the pictures of the windows go to.
 	shotsEnv = "LYS_SESSION_SHOTS"
-	// stillFrames is how often what a picture shows is the same in a row, by when
-	// what slid in has arrived.
+	// stillFrames is how often what a picture shows is the same in a row.
 	stillFrames = 10
 )
 
@@ -41,10 +42,14 @@ type desktop struct {
 	t *testing.T
 	// prefix is where the apps are installed, and logs what each one said.
 	prefix, logs string
-	bus          *dbustest.Bus
-	wm           *wmclient.Client
-	reader       *atspitest.Core
-	seat         *vinputtest.Input
+	// usual is part of each line that is no complaint.
+	usual  []string
+	bus    *dbustest.Bus
+	wm     *wmclient.Client
+	reader *atspitest.Core
+	seat   *vinputtest.Input
+	// listening are the programs that systemd would have started.
+	listening []*exec.Cmd
 }
 
 // start builds the apps and runs a session with nothing in it: homes of its
@@ -56,14 +61,22 @@ func start(t *testing.T) *desktop {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &desktop{t: t, prefix: t.TempDir(), logs: t.TempDir()}
+	d := &desktop{t: t, prefix: t.TempDir(), logs: t.TempDir(), usual: []string{threadprio.ErrNormalPriority.Error()}}
 	d.build(root)
 	d.install(root)
 	t.Setenv(xdg.DataDirsEnv, filepath.Join(d.prefix, "share"))
+	for _, a := range apps {
+		d.usual = append(d.usual, a.usual...)
+		if a.setUp != nil {
+			a.setUp(d)
+		}
+	}
 	lyswmtest.OnPath(t)
 	d.wm = lyswmtest.Headless(t)
 	d.bus = dbustest.Start(t, d.services(root)...)
 	d.bus.UseAsSessionBus(t)
+	d.listen()
+	t.Cleanup(d.stopListening)
 	d.reader = atspitest.StartOn(t, d.bus)
 	d.reader.Enable(t)
 	d.seat, err = vinputtest.Dial("")
@@ -72,6 +85,35 @@ func start(t *testing.T) *desktop {
 	}
 	t.Cleanup(d.seat.Close)
 	return d
+}
+
+// listen starts the programs that listen from the start of a session.
+func (d *desktop) listen() {
+	d.t.Helper()
+	for _, a := range apps {
+		if a.listens == "" {
+			continue
+		}
+		cmd := exec.Command(a.listens)
+		if err := cmd.Start(); err != nil {
+			d.t.Fatal(err)
+		}
+		d.listening = append(d.listening, cmd)
+	}
+}
+
+// stopListening ends what listen started, as systemd does with the session.
+func (d *desktop) stopListening() {
+	d.t.Helper()
+	for _, cmd := range d.listening {
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			d.t.Errorf("end %s: %v", cmd.Path, err)
+		}
+		if err := cmd.Wait(); err != nil {
+			d.t.Errorf("%s ended: %v", cmd.Path, err)
+		}
+	}
+	d.listening = nil
 }
 
 // in is the session for the subtest t.
@@ -95,7 +137,7 @@ func (d *desktop) build(root string) {
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	args := []string{"-ldflags=-s -w"}
+	args := []string{"-ldflags=-s -w", "./desktop/cmd/lys-docthumb"}
 	for _, a := range apps {
 		args = append(args, "./"+a.component+"/cmd/...")
 	}
@@ -239,7 +281,8 @@ func (d *desktop) running() map[int]string {
 }
 
 // said is what the programs wrote to their standard error, by program, but for
-// the priority that a machine without the limits of the package keeps from them.
+// what is usual, as that a machine without the limits of the package keeps a
+// priority from them.
 func (d *desktop) said() map[string]string {
 	d.t.Helper()
 	files, err := os.ReadDir(d.logs)
@@ -253,7 +296,7 @@ func (d *desktop) said() map[string]string {
 			d.t.Fatal(err)
 		}
 		for line := range strings.Lines(string(raw)) {
-			if !strings.Contains(line, threadprio.ErrNormalPriority.Error()) {
+			if !slices.ContainsFunc(d.usual, func(u string) bool { return strings.Contains(line, u) }) {
 				out[file.Name()] += line
 			}
 		}
@@ -261,13 +304,10 @@ func (d *desktop) said() map[string]string {
 	return out
 }
 
-// picture keeps what the output shows as name, where pictures are asked for.
+// picture waits for what the output shows to be still, by when what slid in has
+// arrived, and keeps it as name where pictures are asked for.
 func (d *desktop) picture(name string) {
 	d.t.Helper()
-	dir := os.Getenv(shotsEnv)
-	if dir == "" {
-		return
-	}
 	c, err := capture.Connect()
 	if err != nil {
 		d.t.Fatal(err)
@@ -292,6 +332,10 @@ func (d *desktop) picture(name string) {
 		}
 		return still == stillFrames
 	}, "nothing to move for the picture "+name)
+	dir := os.Getenv(shotsEnv)
+	if dir == "" {
+		return
+	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		d.t.Fatal(err)
 	}

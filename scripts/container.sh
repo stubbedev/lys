@@ -2,11 +2,12 @@
 set -euo pipefail
 
 usage() {
-	echo "usage: container.sh [--gpu] [--node PATH]... [--forward VAR]... [--alias NAME=VAR]... COMPONENT RECIPE MEMORY [-- DOCKER_ARG...]" >&2
+	echo "usage: container.sh [--gpu] [--shm SIZE] [--node PATH]... [--forward VAR]... [--alias NAME=VAR]... COMPONENT RECIPE MEMORY [-- DOCKER_ARG...]" >&2
 	exit 2
 }
 
 gpu=0
+shm=1g
 nodes=()
 forward=(LYS_TEST_PACKAGES LYS_TEST_RUN LYS_TEST_SKIP LYS_TEST_ARGS)
 aliases=()
@@ -16,6 +17,11 @@ while (($# > 0)); do
 		gpu=1
 		nodes+=(/dev/dri/renderD* /dev/nvidia*)
 		shift
+		;;
+	--shm)
+		(($# >= 2)) || usage
+		shm=$2
+		shift 2
 		;;
 	--node)
 		(($# >= 2)) || usage
@@ -86,6 +92,6 @@ mkdir -p "$HOME"
 exec just "$recipe"'
 
 docker run --rm --init --user "$(id -u):$(id -g)" "${host[@]}" "$@" \
-	--memory "$memory" --memory-swap "$memory" --pids-limit 4096 --tmpfs /dev/shm:rw,nosuid,nodev,exec,size=1g,mode=1777 \
+	--memory "$memory" --memory-swap "$memory" --pids-limit 4096 --tmpfs "/dev/shm:rw,nosuid,nodev,exec,size=$shm,mode=1777" \
 	-v /nix/store:/nix/store:ro -v "$dir/env.sh:/env.sh:ro" -v "$dir/passwd:/etc/passwd:ro" -v "$dir/group:/etc/group:ro" -v "$root:/src" -v "$volume:/go" -w "/src/$component" -e SSL_CERT_FILE="$certs" \
 	-e LYS_TEST_HEADLESS=1 debian:trixie-slim "$bash" -c "$inner" docker "$recipe" "${aliases[@]}"

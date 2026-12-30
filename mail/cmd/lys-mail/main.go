@@ -59,14 +59,14 @@ func parse(args []string, stderr io.Writer) (options, error) {
 		if !ok {
 			return options{}, errors.New("neither XDG_DATA_HOME nor HOME is an absolute path")
 		}
-		o.store = filepath.Join(dir, "mail.db")
+		o.store = filepath.Join(dir, store.FileName)
 	}
 	if o.cache == "" {
 		dir, ok := xdg.OS.CacheDir(mailapi.Program)
 		if !ok {
 			return options{}, errors.New("neither XDG_CACHE_HOME nor HOME is an absolute path")
 		}
-		o.cache = filepath.Join(dir, "messages")
+		o.cache = filepath.Join(dir, rawcache.DirName)
 	}
 	return o, nil
 }

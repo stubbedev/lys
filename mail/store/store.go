@@ -16,6 +16,9 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
+// FileName is the store in the data directory of the service.
+const FileName = "mail.db"
+
 const (
 	writeBatch = 1000
 	maxRefs    = 64

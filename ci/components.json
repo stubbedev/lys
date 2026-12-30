@@ -1088,7 +1088,7 @@
       ]
     },
     "session": {
-      "depends": ["accounts", "calendar", "contacts", "ctl", "notes", "packaging", "ui", "wm"],
+      "depends": ["accounts", "agents", "calendar", "contacts", "ctl", "desktop", "mail", "notes", "packaging", "ui", "wm"],
       "gates": ["vet", "lint"],
       "jobs": [
         {
