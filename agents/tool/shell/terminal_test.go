@@ -68,6 +68,17 @@ func (s *session) types(a args) string {
 	return out.Text
 }
 
+// typesLast types what ends the job, and gives what the model is told of that:
+// by the typing itself, or by a note when the typing did not see the end.
+func (s *session) typesLast(a args) string {
+	s.Helper()
+	got := s.types(a)
+	if !strings.Contains(got, "ended with") {
+		got += <-s.host.notes
+	}
+	return got
+}
+
 func TestTypingIntoAProgram(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -78,9 +89,8 @@ func TestTypingIntoAProgram(t *testing.T) {
 	if got := s.types(args{"job": "job-1", "text": "wørld\n"}); !strings.Contains(got, "hello wørld") {
 		t.Errorf("it wrote %q", got)
 	}
-	s.types(args{"job": "job-1", "keys": []string{"enter"}})
-	if note := <-s.host.notes; !strings.Contains(note, "ended with exit status 4") {
-		t.Errorf("noted %q", note)
+	if got := s.typesLast(args{"job": "job-1", "keys": []string{"enter"}}); !strings.Contains(got, "ended with exit status 4") {
+		t.Errorf("told %q", got)
 	}
 	if _, err := s.call(t.Context(), typeName, args{"job": "job-1", "text": "more"}); err == nil || err.Error() != "job-1 has ended" {
 		t.Errorf("typing after the end: %v", err)
@@ -213,8 +223,7 @@ func TestThePasswordGoesToTheProgramAlone(t *testing.T) {
 	if !strings.Contains(got, "wrong: "+secret.LeftOut) || !strings.Contains(got, "said "+secret.LeftOut) || strings.Contains(got, "guess") {
 		t.Errorf("the model reads %q", got)
 	}
-	got += s.types(args{"job": "job-1", "text": "bye\n"})
-	got += <-s.host.notes
+	got += s.typesLast(args{"job": "job-1", "text": "bye\n"})
 	if strings.Contains(got, password) {
 		t.Errorf("the model reads the password: %q", got)
 	}
