@@ -901,6 +901,7 @@
       "bytes",
       "image/color",
       "image/png",
+      "reflect",
       "testing"
     ]
   },
@@ -14765,6 +14766,7 @@
       "github.com/rivo/uniseg",
       "golang.org/x/text/unicode/bidi",
       "golang.org/x/text/unicode/norm",
+      "iter",
       "slices",
       "strings",
       "sync",
@@ -19543,6 +19545,9 @@
       "strings",
       "unicode",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "reflect",
@@ -29908,6 +29913,9 @@
       "strings",
       "unicode",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "math/rand/v2",

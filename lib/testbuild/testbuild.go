@@ -51,6 +51,13 @@ func AllocatedAfter(warm, f func()) Allocation {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	warm()
 	runtime.Gosched()
+	return AllocatedByAll(f)
+}
+
+// AllocatedByAll is what all goroutines allocate while f runs, on as many Ps
+// as there are: for work that f hands to others and waits for, and that
+// measures parts of itself with Allocated.
+func AllocatedByAll(f func()) Allocation {
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	f()
