@@ -49,6 +49,8 @@ type served struct {
 	*notestest.Notes
 	// refused fails every change and every list.
 	refused error
+	// created is run once a note is made and before that is answered.
+	created func()
 }
 
 func (s *served) Home(context.Context) (string, error) { return s.Dir, nil }
@@ -58,6 +60,14 @@ func (s *served) List(ctx context.Context, v notesapi.View, after notesapi.Place
 		return nil, s.refused
 	}
 	return s.Notes.List(ctx, v, after, limit)
+}
+
+func (s *served) Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error) {
+	made, err := s.Notes.Create(ctx, folder, text)
+	if s.created != nil {
+		s.created()
+	}
+	return made, err
 }
 
 func (s *served) Delete(ctx context.Context, ids []notesapi.ID) (notesapi.Token, error) {

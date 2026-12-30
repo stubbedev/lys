@@ -301,15 +301,9 @@ func (l *noteList) become(entries []notesapi.Entry) {
 // mark selects the note that is open. Where none is, or it was deleted here,
 // the one that is in its place is opened.
 func (l *noteList) mark() {
-	rows, open := l.rows.All(), l.c.page.id()
-	at := slices.IndexFunc(rows, func(e notesapi.Entry) bool { return e.ID == open })
+	rows := l.rows.All()
 	switch {
-	case at >= 0:
-		l.telling = true
-		if at != l.list.Selected() {
-			l.list.Select(at)
-		}
-		l.telling = false
+	case l.markOpen():
 	case l.left >= 0:
 		next := l.left
 		l.left = -1
@@ -325,6 +319,21 @@ func (l *noteList) mark() {
 		l.list.UnselectAll()
 		l.telling = false
 	}
+}
+
+// markOpen selects the note that is open, false for one that is not listed.
+func (l *noteList) markOpen() bool {
+	open := l.c.page.id()
+	at := slices.IndexFunc(l.rows.All(), func(e notesapi.Entry) bool { return e.ID == open })
+	if at < 0 {
+		return false
+	}
+	l.telling = true
+	if at != l.list.Selected() {
+		l.list.Select(at)
+	}
+	l.telling = false
+	return true
 }
 
 // entry is what the list has of a note, false for one it does not.

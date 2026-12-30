@@ -19772,6 +19772,7 @@
       "desktop/useraccount",
       "lib/logtest",
       "lib/testhome",
+      "lib/waittest",
       "notes/notestest"
     ],
     "testExternal": [

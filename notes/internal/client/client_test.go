@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
@@ -119,6 +120,19 @@ func TestANewNoteIsWrittenInTheFolderThatIsListed(t *testing.T) {
 	}
 	if e, ok := hs.c.picked(); !ok || e.ID != hs.c.page.id() {
 		t.Errorf("the list has %v selected", e.ID)
+	}
+}
+
+func TestANewNoteThatIsListedBeforeItIsAnsweredIsSelected(t *testing.T) {
+	hs := newHarness(t, three(t), setup{memory: Remembered{Place: Place{Kind: PlaceFolder, Name: "work"}}})
+	hs.notes.created = func() {
+		waittest.Until(t, func() bool { return len(hs.listed()) == 2 }, "the new note in the list")
+	}
+	hs.key('n', app.ModCtrl)
+	hs.types("Ask Ana")
+	hs.lists("Ask Ana", "Plan")
+	if e, ok := hs.c.picked(); !ok || e.ID != hs.c.page.id() {
+		t.Errorf("the list has %q selected, want %q", e.ID, hs.c.page.id())
 	}
 }
 

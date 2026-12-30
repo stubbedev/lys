@@ -216,6 +216,7 @@ func (p *page) Focus(w widget.Widget) error { return p.c.cfg.Host.Focus(w) }
 func (p *page) Renamed() {
 	title, where := locale.T().Get("notes-title"), ""
 	if n := p.note; n != nil {
+		p.c.list.markOpen()
 		title = n.Title()
 		where = n.Folder()
 		if where == "" {
