@@ -2,12 +2,7 @@ package highlight
 
 import (
 	"slices"
-	"strings"
 	"testing"
-
-	"github.com/stubbedev/lys/lib/golden"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // lineCase is one line and its expected spans (show's notation).
@@ -15,7 +10,7 @@ type lineCase struct{ line, want string }
 
 // checkLines runs single-line cases from state 0, each expected to end
 // in state 0.
-func checkLines(t *testing.T, h widget.Highlighter, cases []lineCase) {
+func checkLines(t *testing.T, h Highlighter, cases []lineCase) {
 	t.Helper()
 	for _, tc := range cases {
 		spans, end := h.Highlight([]rune(tc.line), 0)
@@ -29,11 +24,11 @@ func checkLines(t *testing.T, h widget.Highlighter, cases []lineCase) {
 }
 
 // checkDoc runs a document line by line through the carried state.
-func checkDoc(t *testing.T, h widget.Highlighter, doc, want []string) {
+func checkDoc(t *testing.T, h Highlighter, doc, want []string) {
 	t.Helper()
 	state := 0
 	for i, line := range doc {
-		var spans []widget.TextSpan
+		var spans []Span
 		spans, state = h.Highlight([]rune(line), state)
 		if got := show(line, spans); got != want[i] {
 			t.Errorf("line %d %q\n got %s\nwant %s", i, line, got, want[i])
@@ -185,12 +180,12 @@ func TestMarkdownFences(t *testing.T) {
 // TestRegistry pins the language table: lookup by name and alias in
 // any case, by file name, listing, and an app's override and addition.
 func TestRegistry(t *testing.T) {
-	for name, want := range map[string]widget.Highlighter{"GO": Go{}, "golang": Go{}, "yml": YAML{}, "md": Markdown{}, "toml": TOML{}} {
+	for name, want := range map[string]Highlighter{"GO": Go{}, "golang": Go{}, "yml": YAML{}, "md": Markdown{}, "toml": TOML{}} {
 		if h, ok := Lookup(name); !ok || h != want {
 			t.Errorf("Lookup(%q) = %v %v", name, h, ok)
 		}
 	}
-	for path, want := range map[string]widget.Highlighter{"/src/main.go": Go{}, "a/b.yml": YAML{}, "Cargo.lock": TOML{}, "README.md": Markdown{}, "x.jsonc": JSON{}, "a/b.h": langC, "x.hpp": langCPP, ".zshrc": langShell, "app.service": INI{}, "fix.patch": Diff{}, "Dockerfile": langDockerfile, "icon.svg": Tags{}} {
+	for path, want := range map[string]Highlighter{"/src/main.go": Go{}, "a/b.yml": YAML{}, "Cargo.lock": TOML{}, "README.md": Markdown{}, "x.jsonc": JSON{}, "a/b.h": langC, "x.hpp": langCPP, ".zshrc": langShell, "app.service": INI{}, "fix.patch": Diff{}, "Dockerfile": langDockerfile, "icon.svg": Tags{}} {
 		if h, ok := ForFile(path); !ok || h != want {
 			t.Errorf("ForFile(%q) = %v %v", path, h, ok)
 		}
@@ -200,48 +195,5 @@ func TestRegistry(t *testing.T) {
 	}
 	if !slices.Equal(Languages(), []string{"c", "cpp", "csharp", "css", "diff", "dockerfile", "go", "html", "ini", "java", "javascript", "json", "lua", "makefile", "markdown", "nix", "python", "ruby", "rust", "sh", "sql", "toml", "typescript", "xml", "yaml"}) {
 		t.Errorf("Languages() = %v", Languages())
-	}
-}
-
-// sample is the document the scheme goldens render: Markdown around a
-// fenced Go block.
-const sample = "# Highlight\n" +
-	"Some *emphasis*, **strong** and `code`.\n" +
-	"- see [docs](https://x.y)\n" +
-	"```go\n" +
-	"// Sum adds.\n" +
-	"func Sum(xs []int) int {\n" +
-	"\tn := 0 // total\n" +
-	"\tfor _, x := range xs { n += x }\n" +
-	"\treturn n + len(\"a\\tb\")\n" +
-	"}\n" +
-	"```"
-
-// TestGoldenSchemes renders the sample through each Adwaita scheme on
-// its theme.
-func TestGoldenSchemes(t *testing.T) {
-	face, err := render.NewFixtureTypeface()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name string
-		th   *widget.Theme
-	}{{"scheme-adwaita", widget.LightTheme()}, {"scheme-adwaita-dark", widget.DarkTheme()}} {
-		prev := widget.Current()
-		widget.SetTheme(tc.th)
-		ta := widget.NewTextArea(widget.TextFace{Font: face, Px: 13}, tc.th.Text)
-		ta.SetText(strings.ReplaceAll(sample, "\t", "    "))
-		ta.SetHighlighter(Markdown{}, SchemeFor(tc.th))
-		const w, h = 360, 220
-		widget.SizeWithin(ta, widget.Size{W: w, H: h})
-		ta.Arrange(render.Rect{W: w, H: h})
-		stride := render.Stride(w)
-		buf := make([]byte, stride*h)
-		cv := render.New(buf, stride, w, h)
-		cv.Clear(cv.Rect(), tc.th.Bg)
-		ta.Paint(cv)
-		widget.SetTheme(prev)
-		golden.Check(t, "testdata/golden", tc.name, render.NRGBA(buf, stride, w, h), golden.Tolerance{})
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // YAML highlights YAML as GtkSourceView's yaml.lang does: comments,
@@ -16,7 +15,7 @@ import (
 // spanning lines carry over through the line state.
 type YAML struct{}
 
-var _ widget.Highlighter = YAML{}
+var _ Highlighter = YAML{}
 
 // The YAML line state: a mode in the low bits, and for a block scalar
 // the indentation of the line that opened it.
@@ -33,14 +32,14 @@ var (
 	yamlBooleans = words("true false yes no on off")
 	yamlNulls    = words("null ~")
 	yamlNumbers  = []form{
-		{&lazy.Regexp{Pattern: `^[-+]?(?:\d[\d_]*\.\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+|\.(?:inf|Inf|INF|nan|NaN|NAN))$`}, styleFloat},
-		{&lazy.Regexp{Pattern: `^(?:[-+]?\d[\d_]*|0x[\da-fA-F_]+|0o[0-7_]+)$`}, styleDecimal},
+		{&lazy.Regexp{Pattern: `^[-+]?(?:\d[\d_]*\.\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+|\.(?:inf|Inf|INF|nan|NaN|NAN))$`}, StyleFloat},
+		{&lazy.Regexp{Pattern: `^(?:[-+]?\d[\d_]*|0x[\da-fA-F_]+|0o[0-7_]+)$`}, StyleDecimal},
 	}
 	yamlBlockRe = lazy.Regexp{Pattern: `^[|>][-+0-9]*\s*(?:#.*)?$`}
 )
 
-// Highlight implements widget.Highlighter.
-func (YAML) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
+// Highlight implements Highlighter.
+func (YAML) Highlight(line []rune, state int) ([]Span, int) {
 	s := &scanner{rs: line}
 	indent := 0
 	for indent < len(line) && line[indent] == ' ' {
@@ -51,16 +50,16 @@ func (YAML) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		// Blank lines and lines indented past the opener are the
 		// scalar's; anything else ends it.
 		if open := state >> yamlIndentShift; indent == len(line) || indent > open {
-			s.span(indent, len(line), styleString)
+			s.span(indent, len(line), StyleString)
 			return s.spans, state
 		}
 	case yamlDouble:
-		if !s.quoted('"', false, true, styleString) {
+		if !s.quoted('"', false, true, StyleString) {
 			return s.spans, state
 		}
 		return s.spans, s.yamlValue(indent)
 	case yamlSingle:
-		if !s.quoted('\'', false, false, styleString) {
+		if !s.quoted('\'', false, false, StyleString) {
 			return s.spans, state
 		}
 		return s.spans, s.yamlValue(indent)
@@ -70,10 +69,10 @@ func (YAML) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 	case s.done():
 		return nil, yamlNone
 	case s.rs[s.i] == '#':
-		s.rest(styleComment)
+		s.rest(StyleComment)
 		return s.spans, yamlNone
 	case indent == 0 && (s.at("---") || s.at("...")) && (len(line) == 3 || line[3] == ' '):
-		s.take(3, stylePreproc)
+		s.take(3, StylePreproc)
 	}
 	// Sequence entries ("- "), then a key, then its value.
 	for {
@@ -110,7 +109,7 @@ func (s *scanner) yamlKey() {
 	for end > start && (s.rs[end-1] == ' ' || s.rs[end-1] == '\t') {
 		end--
 	}
-	s.span(start, end, styleType)
+	s.span(start, end, StyleType)
 	s.i = j + 1
 }
 
@@ -125,26 +124,26 @@ func (s *scanner) yamlValue(indent int) int {
 		}
 		switch r := s.rs[s.i]; {
 		case r == '#' && (s.i == 0 || s.rs[s.i-1] == ' ' || s.rs[s.i-1] == '\t'):
-			s.rest(styleComment)
+			s.rest(StyleComment)
 		case r == '&' || r == '*':
 			start := s.i
 			s.i++
 			s.word(func(r rune) bool { return r != ' ' && r != '\t' && r != ',' && r != ']' && r != '}' })
-			s.span(start, s.i, styleIdentifier)
+			s.span(start, s.i, StyleIdentifier)
 		case r == '!':
 			start := s.i
 			s.word(func(r rune) bool { return r != ' ' && r != '\t' })
-			s.span(start, s.i, stylePreproc)
+			s.span(start, s.i, StylePreproc)
 		case (r == '|' || r == '>') && s.match(&yamlBlockRe) > 0:
-			s.take(1, styleEscape)
+			s.take(1, StyleEscape)
 			s.i = len(s.rs)
 			return yamlBlock | indent<<yamlIndentShift
 		case r == '"':
-			if !s.quoted('"', true, true, styleString) {
+			if !s.quoted('"', true, true, StyleString) {
 				return yamlDouble
 			}
 		case r == '\'':
-			if !s.quoted('\'', true, false, styleString) {
+			if !s.quoted('\'', true, false, StyleString) {
 				return yamlSingle
 			}
 		case r == '[' || r == ']' || r == '{' || r == '}' || r == ',':
@@ -178,7 +177,7 @@ func (s *scanner) yamlPlain() {
 		end--
 	}
 	if key {
-		s.span(start, end, styleType)
+		s.span(start, end, StyleType)
 		s.i++ // the ':'
 		return
 	}
@@ -186,9 +185,9 @@ func (s *scanner) yamlPlain() {
 	lower := strings.ToLower(word)
 	switch {
 	case yamlBooleans.all()[lower]:
-		s.span(start, end, styleBoolean)
+		s.span(start, end, StyleBoolean)
 	case yamlNulls.all()[lower]:
-		s.span(start, end, styleSpecialConst)
+		s.span(start, end, StyleSpecialConst)
 	default:
 		for _, f := range yamlNumbers {
 			if f.re.Get().MatchString(word) {

@@ -1,9 +1,10 @@
-package highlight
+package textscheme
 
 import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/highlight"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,7 +23,7 @@ func coloredDiff(t *testing.T) *widget.DiffView {
 	if err != nil {
 		t.Fatal(err)
 	}
-	golang, ok := Lookup("go")
+	golang, ok := highlight.Lookup("go")
 	if !ok {
 		t.Fatal("Go is not highlighted")
 	}
@@ -31,7 +32,7 @@ func coloredDiff(t *testing.T) *widget.DiffView {
 		after  = "package greet\n\n// Hello greets name.\nfunc Hello(name string) error {\n\t// another comment\n\tconst times = 3\n\treturn say(\"hello there\\n\", name, times, nil)\n}\n"
 	)
 	v := widget.NewDiffView(widget.TextFace{Font: face, Px: diffPx}, widget.NewDiffText(before, after, golang), widget.DiffConfig{Context: 1})
-	v.SetScheme(SchemeFor(widget.Current()))
+	v.SetScheme(For(widget.Current()))
 	return v
 }
 

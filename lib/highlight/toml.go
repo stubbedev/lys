@@ -1,14 +1,13 @@
-// Package highlight holds syntax highlighters for widget.TextArea
-// (GtkSourceView's language definitions). Each styles spans with
-// GtkSourceView's def: style ids, so one widget.TextScheme colors
-// every language.
+// Package highlight tells the parts of code in many languages apart
+// (GtkSourceView's language definitions). Each language names spans with
+// GtkSourceView's def: style ids, so one set of looks colors every one of
+// them.
 package highlight
 
 import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // TOML highlights TOML as GtkSourceView's toml.lang does: comments,
@@ -19,20 +18,20 @@ import (
 // arrays spanning lines, carry over through the line state.
 type TOML struct{}
 
-var _ widget.Highlighter = TOML{}
+var _ Highlighter = TOML{}
 
 // TOML style ids.
 const (
-	tomlComment  = styleComment
-	tomlTable    = styleKeyword
-	tomlKey      = styleType
-	tomlString   = styleString
-	tomlEscape   = styleEscape
-	tomlBoolean  = styleBoolean
-	tomlInteger  = styleDecimal
-	tomlFloat    = styleFloat
-	tomlDatetime = styleConstant
-	tomlError    = styleError
+	tomlComment  = StyleComment
+	tomlTable    = StyleKeyword
+	tomlKey      = StyleType
+	tomlString   = StyleString
+	tomlEscape   = StyleEscape
+	tomlBoolean  = StyleBoolean
+	tomlInteger  = StyleDecimal
+	tomlFloat    = StyleFloat
+	tomlDatetime = StyleConstant
+	tomlError    = StyleError
 )
 
 // The line state: the multi-line string mode, then the open arrays
@@ -88,8 +87,8 @@ var (
 	tomlIntegerRe  = lazy.Regexp{Pattern: `^[+-]?(?:[1-9][0-9_]*|0)$`}
 )
 
-// Highlight implements widget.Highlighter.
-func (TOML) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
+// Highlight implements Highlighter.
+func (TOML) Highlight(line []rune, state int) ([]Span, int) {
 	l := &tomlLine{rs: line, st: decodeState(state)}
 	l.run()
 	return l.spans, l.st.encode()

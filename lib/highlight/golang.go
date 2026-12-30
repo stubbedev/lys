@@ -2,7 +2,6 @@ package highlight
 
 import (
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Go highlights Go as GtkSourceView's go.lang does: line and block
@@ -14,7 +13,7 @@ import (
 // state.
 type Go struct{}
 
-var _ widget.Highlighter = Go{}
+var _ Highlighter = Go{}
 
 // The Go line states.
 const (
@@ -32,23 +31,23 @@ var (
 
 	// goNumbers are the numeric literals, the longest form first.
 	goNumbers = []form{
-		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)i`}, styleComplex},
-		{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_]+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?|^0[oO]?[0-7_]+\b|^0[bB][01_]+`}, styleBaseN},
-		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*\.[\d_]*(?:[eE][+-]?\d+)?|\d[\d_]*[eE][+-]?\d+|\.\d[\d_]*(?:[eE][+-]?\d+)?)`}, styleFloat},
-		{&lazy.Regexp{Pattern: `^\d[\d_]*`}, styleDecimal},
+		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)i`}, StyleComplex},
+		{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_]+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?|^0[oO]?[0-7_]+\b|^0[bB][01_]+`}, StyleBaseN},
+		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*\.[\d_]*(?:[eE][+-]?\d+)?|\d[\d_]*[eE][+-]?\d+|\.\d[\d_]*(?:[eE][+-]?\d+)?)`}, StyleFloat},
+		{&lazy.Regexp{Pattern: `^\d[\d_]*`}, StyleDecimal},
 	}
 )
 
-// Highlight implements widget.Highlighter.
-func (Go) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
+// Highlight implements Highlighter.
+func (Go) Highlight(line []rune, state int) ([]Span, int) {
 	s := &scanner{rs: line}
 	switch state {
 	case goBlockComment:
-		if !s.until("*/", styleComment) {
+		if !s.until("*/", StyleComment) {
 			return s.spans, goBlockComment
 		}
 	case goRawString:
-		if !s.until("`", styleString) {
+		if !s.until("`", StyleString) {
 			return s.spans, goRawString
 		}
 	}
@@ -56,21 +55,21 @@ func (Go) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		r := s.rs[s.i]
 		switch {
 		case s.at("//go:") || s.at("// +build"):
-			s.rest(stylePreproc)
+			s.rest(StylePreproc)
 		case s.at("//"):
-			s.rest(styleComment)
+			s.rest(StyleComment)
 		case s.at("/*"):
-			if !s.delimited("/*", "*/", styleComment) {
+			if !s.delimited("/*", "*/", StyleComment) {
 				return s.spans, goBlockComment
 			}
 		case r == '`':
-			if !s.delimited("`", "`", styleString) {
+			if !s.delimited("`", "`", StyleString) {
 				return s.spans, goRawString
 			}
 		case r == '"':
-			s.quoted('"', true, true, styleString)
+			s.quoted('"', true, true, StyleString)
 		case r == '\'':
-			s.quoted('\'', true, true, styleChar)
+			s.quoted('\'', true, true, StyleChar)
 		case r >= '0' && r <= '9' || r == '.' && s.peek(1) >= '0' && s.peek(1) <= '9':
 			if !s.first(goNumbers) {
 				s.i++
@@ -80,15 +79,15 @@ func (Go) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 			w := s.word(isIdent)
 			switch {
 			case goKeywords.all()[w]:
-				s.span(start, s.i, styleKeyword)
+				s.span(start, s.i, StyleKeyword)
 			case goTypes.all()[w]:
-				s.span(start, s.i, styleType)
+				s.span(start, s.i, StyleType)
 			case goBooleans.all()[w]:
-				s.span(start, s.i, styleBoolean)
+				s.span(start, s.i, StyleBoolean)
 			case goConstants.all()[w]:
-				s.span(start, s.i, styleSpecialConst)
+				s.span(start, s.i, StyleSpecialConst)
 			case goBuiltins.all()[w] && s.peek(0) == '(':
-				s.span(start, s.i, styleBuiltin)
+				s.span(start, s.i, StyleBuiltin)
 			}
 		default:
 			s.i++

@@ -4,7 +4,6 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Markdown highlights CommonMark as GtkSourceView's markdown.lang does:
@@ -16,7 +15,7 @@ import (
 // unknown or missing hint styles the block preformatted.
 type Markdown struct{}
 
-var _ widget.Highlighter = Markdown{}
+var _ Highlighter = Markdown{}
 
 // The Markdown line state: the fence flag, its character (tilde) and
 // length, the fenced language's id, and that language's own
@@ -39,15 +38,15 @@ var (
 	mdAutoRe    = lazy.Regexp{Pattern: `^<(?:[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>`}
 )
 
-// Highlight implements widget.Highlighter.
-func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
+// Highlight implements Highlighter.
+func (Markdown) Highlight(line []rune, state int) ([]Span, int) {
 	s := &scanner{rs: line}
 	if state&mdFence != 0 {
 		return s.fenced(state)
 	}
 	text := string(line)
 	if m := mdFenceRe.Get().FindStringSubmatch(text); m != nil {
-		s.rest(stylePreformatted)
+		s.rest(StylePreformatted)
 		st := mdFence | min(len(m[1]), mdLenMask)<<mdLenShift | languageID(m[2])<<mdLangShift
 		if m[1][0] == '~' {
 			st |= mdTilde
@@ -56,10 +55,10 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 	}
 	switch {
 	case mdHeadingRe.Get().MatchString(text):
-		s.rest(styleHeading)
+		s.rest(StyleHeading)
 		return s.spans, 0
 	case mdBreakRe.Get().MatchString(text):
-		s.rest(styleBreak)
+		s.rest(StyleBreak)
 		return s.spans, 0
 	}
 	// Container markers: blockquote '>'s and a list marker, then text.
@@ -68,13 +67,13 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		if s.peek(0) != '>' {
 			break
 		}
-		s.take(1, styleQuoteMarker)
+		s.take(1, StyleQuoteMarker)
 	}
 	if n := s.match(&mdListRe); n > 0 {
 		if r := s.rs[s.i+n-1]; r == ' ' || r == '\t' {
 			n-- // the marker, not the space after it
 		}
-		s.take(n, styleListMarker)
+		s.take(n, StyleListMarker)
 	}
 	s.inline()
 	return s.spans, 0
@@ -83,7 +82,7 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 // fenced styles a line inside a fenced block: the closing fence ends
 // it, any other line goes to the block's language (or styles
 // preformatted).
-func (s *scanner) fenced(state int) ([]widget.TextSpan, int) {
+func (s *scanner) fenced(state int) ([]Span, int) {
 	char := '`'
 	if state&mdTilde != 0 {
 		char = '~'
@@ -98,14 +97,14 @@ func (s *scanner) fenced(state int) ([]widget.TextSpan, int) {
 		}
 		s.skipSpace()
 		if n >= need && s.done() {
-			s.span(start, s.i, stylePreformatted)
+			s.span(start, s.i, StylePreformatted)
 			return s.spans, 0
 		}
 	}
 	s.i = 0
 	h := languageAt((state >> mdLangShift) & mdLangMask)
 	if h == nil {
-		s.rest(stylePreformatted)
+		s.rest(StylePreformatted)
 		return s.spans, state
 	}
 	spans, inner := h.Highlight(s.rs, state>>mdInnerShift)
@@ -118,11 +117,11 @@ func (s *scanner) inline() {
 		r := s.rs[s.i]
 		switch {
 		case r == '\\' && (unicode.IsPunct(s.peek(1)) || unicode.IsSymbol(s.peek(1))):
-			s.take(2, styleEscape)
+			s.take(2, StyleEscape)
 		case r == '`':
 			s.codeSpan()
 		case r == '<' && s.match(&mdAutoRe) > 0:
-			s.take(s.match(&mdAutoRe), styleLinkDest)
+			s.take(s.match(&mdAutoRe), StyleLinkDest)
 		case r == '[':
 			s.link()
 		case r == '*' || r == '_':
@@ -148,7 +147,7 @@ func (s *scanner) codeSpan() {
 			k++
 		}
 		if k-j == n {
-			s.span(start, k, styleInlineCode)
+			s.span(start, k, StyleInlineCode)
 			s.i = k
 			return
 		}
@@ -176,8 +175,8 @@ func (s *scanner) link() {
 			}
 			for k := j + 2; k < len(s.rs); k++ {
 				if s.rs[k] == ')' {
-					s.span(start, j+1, styleLinkText)
-					s.span(j+1, k+1, styleLinkDest)
+					s.span(start, j+1, StyleLinkText)
+					s.span(j+1, k+1, StyleLinkDest)
 					s.i = k + 1
 					return
 				}
@@ -198,9 +197,9 @@ func (s *scanner) emphasis(d rune) {
 		return
 	}
 	n := 1
-	class := styleEmphasis
+	class := StyleEmphasis
 	if s.peek(1) == d {
-		n, class = 2, styleStrong
+		n, class = 2, StyleStrong
 	}
 	if c := s.i + n; c >= len(s.rs) || s.rs[c] == ' ' {
 		s.i += n // a delimiter followed by space opens nothing

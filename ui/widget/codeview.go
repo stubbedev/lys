@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/highlight"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
@@ -13,22 +14,11 @@ import (
 // gutter, syntax highlighting through a Highlighter and a TextScheme,
 // Enter carrying the line's indentation, and the caret kept in view.
 
-// Highlighter splits lines into styled spans (a GtkSourceView
-// language). Highlight styles line given the state the line before it
-// ended in (0 before the first line) and returns the state this one
-// ends in, so a construct spanning lines — a multi-line string —
-// carries on. Spans are rune ranges of the line, in order, not
-// overlapping.
-type Highlighter interface {
-	Highlight(line []rune, state int) (spans []TextSpan, end int)
-}
+// Highlighter splits lines into styled spans.
+type Highlighter = highlight.Highlighter
 
-// TextSpan styles runes [Start, End) of a line with the scheme's style
-// for Class (a GtkSourceView style id, such as def:string).
-type TextSpan struct {
-	Start, End int
-	Class      string
-}
+// TextSpan styles runes of a line with the scheme's style for its class.
+type TextSpan = highlight.Span
 
 // SchemeStyle is one style of a TextScheme. Zero colors keep what
 // the text would paint with; Bold and Italic shape with the faces
@@ -43,57 +33,10 @@ type SchemeStyle struct {
 // itself (a GtkSourceView style scheme).
 type TextScheme map[string]SchemeStyle
 
-// schemeFallback is GtkSourceView's def.lang style map: a style the
-// scheme lacks takes the one it maps to (def:decimal to def:number to
-// def:constant).
-var schemeFallback = map[string]string{
-	"def:shebang":          "def:comment",
-	"def:doc-comment":      "def:comment",
-	"def:character":        "def:constant",
-	"def:string":           "def:constant",
-	"def:number":           "def:constant",
-	"def:floating-point":   "def:number",
-	"def:decimal":          "def:number",
-	"def:base-n-integer":   "def:number",
-	"def:complex":          "def:number",
-	"def:special-constant": "def:constant",
-	"def:boolean":          "def:special-constant",
-	"def:function":         "def:identifier",
-	"def:builtin":          "def:identifier",
-	"def:operator":         "def:statement",
-	"def:keyword":          "def:statement",
-	"def:reserved":         "def:error",
-	"def:underlined":       "def:net-address",
-	// The markup ids (Markdown): a scheme without them still sets
-	// headings, code, links and markers apart.
-	"def:heading":              "def:keyword",
-	"def:inline-code":          "def:preformatted-section",
-	"def:preformatted-section": "def:string",
-	"def:link-text":            "def:underlined",
-	"def:link-destination":     "def:net-address",
-	"def:list-marker":          "def:statement",
-	"def:blockquote-marker":    "def:statement",
-	"def:thematic-break":       "def:statement",
-	// The diff ids: a scheme without them still sets added and removed
-	// lines apart.
-	"def:inserted": "def:type",
-	"def:deleted":  "def:error",
-}
-
 // Style is class's style, following the def.lang map to the nearest
 // style the scheme has; false when none is styled.
 func (s TextScheme) Style(class string) (SchemeStyle, bool) {
-	for range len(schemeFallback) + 1 {
-		if st, ok := s[class]; ok {
-			return st, true
-		}
-		next, ok := schemeFallback[class]
-		if !ok {
-			break
-		}
-		class = next
-	}
-	return SchemeStyle{}, false
+	return highlight.Nearest(s, class)
 }
 
 // hlLine caches one line's spans and the states around them, unstyled

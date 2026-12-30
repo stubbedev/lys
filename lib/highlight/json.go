@@ -2,7 +2,6 @@ package highlight
 
 import (
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // JSON highlights JSON as GtkSourceView's json.lang does: object keys
@@ -11,15 +10,15 @@ import (
 // def:error. JSON strings never span lines, so the state is always 0.
 type JSON struct{}
 
-var _ widget.Highlighter = JSON{}
+var _ Highlighter = JSON{}
 
 var jsonNumbers = []form{
-	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)`}, styleFloat},
-	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)`}, styleDecimal},
+	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)`}, StyleFloat},
+	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)`}, StyleDecimal},
 }
 
-// Highlight implements widget.Highlighter.
-func (JSON) Highlight(line []rune, _ int) ([]widget.TextSpan, int) {
+// Highlight implements Highlighter.
+func (JSON) Highlight(line []rune, _ int) ([]Span, int) {
 	s := &scanner{rs: line}
 	for !s.done() {
 		switch r := s.rs[s.i]; {
@@ -31,19 +30,19 @@ func (JSON) Highlight(line []rune, _ int) ([]widget.TextSpan, int) {
 			start := s.i
 			s.skipQuoted('"', true)
 			if s.keyFollows() {
-				s.span(start, s.i, styleType)
+				s.span(start, s.i, StyleType)
 			} else {
 				s.i = start
-				s.quoted('"', true, true, styleString)
+				s.quoted('"', true, true, StyleString)
 			}
 		case s.wordAt("true", isIdent) || s.wordAt("false", isIdent):
 			start := s.i
 			s.word(isIdent)
-			s.span(start, s.i, styleBoolean)
+			s.span(start, s.i, StyleBoolean)
 		case s.wordAt("null", isIdent):
-			s.take(4, styleSpecialConst)
+			s.take(4, StyleSpecialConst)
 		case !s.first(jsonNumbers):
-			s.take(1, styleError)
+			s.take(1, StyleError)
 		}
 	}
 	return s.spans, 0

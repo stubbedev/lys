@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // lexicon is a language told by its words and delimiters, which one
@@ -81,21 +80,21 @@ type stringForm struct {
 // with digit separators, floats with exponents, and integer and float
 // suffixes (u, l, f, i32, f64, n).
 var cNumbers = []form{
-	{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_']+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?[a-zA-Z\d]*|^0[oObB][0-7_']+[a-zA-Z\d]*`}, styleBaseN},
-	{&lazy.Regexp{Pattern: `^(?:\d[\d_']*\.[\d_']*(?:[eE][+-]?\d+)?|\d[\d_']*[eE][+-]?\d+|\.\d[\d_']*(?:[eE][+-]?\d+)?)[a-zA-Z\d]*`}, styleFloat},
-	{&lazy.Regexp{Pattern: `^\d[\d_']*[a-zA-Z\d]*`}, styleDecimal},
+	{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_']+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?[a-zA-Z\d]*|^0[oObB][0-7_']+[a-zA-Z\d]*`}, StyleBaseN},
+	{&lazy.Regexp{Pattern: `^(?:\d[\d_']*\.[\d_']*(?:[eE][+-]?\d+)?|\d[\d_']*[eE][+-]?\d+|\.\d[\d_']*(?:[eE][+-]?\d+)?)[a-zA-Z\d]*`}, StyleFloat},
+	{&lazy.Regexp{Pattern: `^\d[\d_']*[a-zA-Z\d]*`}, StyleDecimal},
 }
 
-var _ widget.Highlighter = (*lexicon)(nil)
+var _ Highlighter = (*lexicon)(nil)
 
 // The lexicon's line state: 0 outside, then one id per block comment
 // and per multi-line string form, in order.
 func (l *lexicon) commentState(i int) int { return 1 + i }
 func (l *lexicon) stringState(i int) int  { return 1 + len(l.blockComments) + i }
 
-// Highlight implements widget.Highlighter.
-func (l *lexicon) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
-	s := &scanner{rs: line, spans: make([]widget.TextSpan, 0, lexiconSpans)}
+// Highlight implements Highlighter.
+func (l *lexicon) Highlight(line []rune, state int) ([]Span, int) {
+	s := &scanner{rs: line, spans: make([]Span, 0, lexiconSpans)}
 	if state > 0 && !l.resume(s, state) {
 		return s.spans, state
 	}
@@ -111,10 +110,10 @@ func (l *lexicon) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 // this line.
 func (l *lexicon) resume(s *scanner, state int) bool {
 	if i := state - 1; i < len(l.blockComments) {
-		return s.until(l.blockComments[i].close, styleComment)
+		return s.until(l.blockComments[i].close, StyleComment)
 	}
 	f := l.strings[state-1-len(l.blockComments)]
-	return s.stringTo(f.close, f.escapes, styleString)
+	return s.stringTo(f.close, f.escapes, StyleString)
 }
 
 // step scans one token at the cursor; open reports a construct left open
@@ -129,37 +128,37 @@ func (l *lexicon) step(s *scanner) (end int, open bool) {
 	case r == ' ' || r == '\t':
 		s.i++
 	case l.preprocessor != "" && s.atLineStart() && s.at(l.preprocessor):
-		s.rest(stylePreproc)
+		s.rest(StylePreproc)
 	case l.targets && s.i == 0 && targetEnd(s.rs) > 0:
-		s.take(targetEnd(s.rs), styleFunction)
+		s.take(targetEnd(s.rs), StyleFunction)
 	case l.blockComment(s):
 		for i, d := range l.blockComments {
 			if s.at(d.open) {
-				if !s.delimited(d.open, d.close, styleComment) {
+				if !s.delimited(d.open, d.close, StyleComment) {
 					return l.commentState(i), true
 				}
 				break
 			}
 		}
 	case l.lineComment(s, part):
-		s.rest(styleComment)
+		s.rest(StyleComment)
 	case l.attributes && (s.at("#[") || s.at("#![")):
-		s.until("]", stylePreproc)
+		s.until("]", StylePreproc)
 	case l.stringAt(s) >= 0:
 		i := l.stringAt(s)
 		f := l.strings[i]
 		from := s.i
 		s.i += len([]rune(f.open))
-		if !s.stringFrom(from, f.close, f.escapes, styleString) && f.multiline {
+		if !s.stringFrom(from, f.close, f.escapes, StyleString) && f.multiline {
 			return l.stringState(i), true
 		}
 	case l.char != nil && r == '\'' && s.matchShort(l.char, charWindow) > 0:
-		s.take(s.matchShort(l.char, charWindow), styleChar)
+		s.take(s.matchShort(l.char, charWindow), StyleChar)
 	case l.decorators && r == '@' && part(s.peek(1)):
 		start := s.i
 		s.i++
 		s.skip(func(r rune) bool { return part(r) || r == '.' })
-		s.span(start, s.i, stylePreproc)
+		s.span(start, s.i, StylePreproc)
 	case l.variables && r == '$':
 		l.variable(s, part)
 	case r >= '0' && r <= '9' || r == '.' && s.peek(1) >= '0' && s.peek(1) <= '9':
@@ -223,17 +222,17 @@ func (l *lexicon) variable(s *scanner, part func(rune) bool) {
 	s.i++
 	switch next := s.peek(0); {
 	case next == '{':
-		s.untilFrom(start, "}", styleIdentifier)
+		s.untilFrom(start, "}", StyleIdentifier)
 		return
 	case next == '(':
-		s.untilFrom(start, ")", styleIdentifier)
+		s.untilFrom(start, ")", StyleIdentifier)
 		return
 	case part(next):
 		s.skip(part)
 	case next != 0 && strings.ContainsRune("@*#?$!-0123456789", next):
 		s.i++
 	}
-	s.span(start, s.i, styleIdentifier)
+	s.span(start, s.i, StyleIdentifier)
 }
 
 // classify styles the word at the cursor from the word lists.
@@ -245,17 +244,17 @@ func (l *lexicon) classify(s *scanner, part func(rune) bool) {
 	switch {
 	case l.macros && s.peek(0) == '!' && s.peek(1) != '=':
 		s.i++
-		s.span(start, s.i, stylePreproc)
+		s.span(start, s.i, StylePreproc)
 	case l.keywords.all()[string(w)]:
-		s.span(start, s.i, styleKeyword)
+		s.span(start, s.i, StyleKeyword)
 	case l.types.all()[string(w)]:
-		s.span(start, s.i, styleType)
+		s.span(start, s.i, StyleType)
 	case l.booleans.all()[string(w)]:
-		s.span(start, s.i, styleBoolean)
+		s.span(start, s.i, StyleBoolean)
 	case l.constants.all()[string(w)]:
-		s.span(start, s.i, styleSpecialConst)
+		s.span(start, s.i, StyleSpecialConst)
 	case l.builtins.all()[string(w)] && (!l.callsOnly || s.peek(0) == '('):
-		s.span(start, s.i, styleBuiltin)
+		s.span(start, s.i, StyleBuiltin)
 	}
 }
 
@@ -290,7 +289,7 @@ func (s *scanner) stringFrom(from int, close string, escapes bool, str string) b
 			s.span(from, s.i, str)
 			esc := s.i
 			s.escape()
-			s.span(esc, s.i, styleEscape)
+			s.span(esc, s.i, StyleEscape)
 			from = s.i
 		default:
 			s.i++

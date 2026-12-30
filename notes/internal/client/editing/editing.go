@@ -16,10 +16,11 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/lib/diff"
+	"github.com/stubbedev/lys/lib/highlight"
 	"github.com/stubbedev/lys/notes/digest"
 	"github.com/stubbedev/lys/notes/internal/client/locale"
 	"github.com/stubbedev/lys/notes/notesapi"
-	"github.com/stubbedev/lys/ui/highlight"
+	"github.com/stubbedev/lys/ui/textscheme"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -234,7 +235,7 @@ func NewText(m widgets.Metrics, variants widget.VariantFunc) *widget.BlockEditor
 	e.SetTags(tagged)
 	e.SetVariants(variants)
 	e.SetMarkdown(true)
-	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
+	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: textscheme.For, Languages: highlight.Languages()})
 	return e
 }
 

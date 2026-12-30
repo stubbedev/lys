@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // show shows a line's spans as class:text pairs.
-func show(line string, spans []widget.TextSpan) string {
+func show(line string, spans []Span) string {
 	rs := []rune(line)
 	parts := make([]string, len(spans))
 	for i, s := range spans {
@@ -76,7 +74,7 @@ func TestTOMLStateCarries(t *testing.T) {
 	}
 	state := 0
 	for i, line := range doc {
-		var spans []widget.TextSpan
+		var spans []Span
 		spans, state = TOML{}.Highlight([]rune(line), state)
 		if got := show(line, spans); got != want[i] {
 			t.Errorf("line %d %q\n got %s\nwant %s", i, line, got, want[i])

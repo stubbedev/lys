@@ -3,11 +3,9 @@ package highlight
 import (
 	"strings"
 	"testing"
-
-	"github.com/stubbedev/lys/ui/widget"
 )
 
-func lang(t *testing.T, name string) widget.Highlighter {
+func lang(t *testing.T, name string) Highlighter {
 	t.Helper()
 	h, ok := Lookup(name)
 	if !ok {
@@ -101,7 +99,7 @@ func TestSpansStayOrdered(t *testing.T) {
 		for _, line := range junk {
 			state := 0
 			for range 2 {
-				var spans []widget.TextSpan
+				var spans []Span
 				spans, state = h.Highlight([]rune(line), state)
 				prev := 0
 				for _, sp := range spans {
@@ -122,7 +120,7 @@ func TestDetect(t *testing.T) {
 	long := strings.Repeat("filler\n", 20)
 	for _, tc := range []struct {
 		name, text string
-		want       widget.Highlighter
+		want       Highlighter
 	}{
 		{"/src/lib.rs", "", langRust},
 		{"Makefile", "", langMake},

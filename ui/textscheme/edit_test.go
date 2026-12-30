@@ -1,10 +1,11 @@
-package highlight
+package textscheme
 
 import (
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/highlight"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -37,8 +38,8 @@ func yamlArea(t *testing.T) (*widget.TextArea, *countingHL, func()) {
 	}
 	ta := widget.NewTextArea(widget.TextFace{Font: face, Px: 13}, widget.Current().Text)
 	ta.SetText(strings.Join(lines, "\n"))
-	hl := &countingHL{h: YAML{}}
-	ta.SetHighlighter(hl, SchemeFor(widget.Current()))
+	hl := &countingHL{h: highlight.YAML{}}
+	ta.SetHighlighter(hl, For(widget.Current()))
 	const w, h = 300, 200
 	paint := func() {
 		widget.SizeWithin(ta, widget.Size{W: w, H: h})

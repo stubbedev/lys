@@ -6,42 +6,48 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // GtkSourceView def: style ids the languages share.
 const (
-	styleComment      = "def:comment"
-	styleDocComment   = "def:doc-comment"
-	stylePreproc      = "def:preprocessor"
-	styleKeyword      = "def:keyword"
-	styleType         = "def:type"
-	styleString       = "def:string"
-	styleChar         = "def:character"
-	styleEscape       = "def:special-char"
-	styleBoolean      = "def:boolean"
-	styleSpecialConst = "def:special-constant"
-	styleConstant     = "def:constant"
-	styleDecimal      = "def:decimal"
-	styleFloat        = "def:floating-point"
-	styleBaseN        = "def:base-n-integer"
-	styleComplex      = "def:complex"
-	styleBuiltin      = "def:builtin"
-	styleIdentifier   = "def:identifier"
-	styleFunction     = "def:function"
-	styleInserted     = "def:inserted"
-	styleDeleted      = "def:deleted"
-	styleError        = "def:error"
-	styleHeading      = "def:heading"
-	styleEmphasis     = "def:emphasis"
-	styleStrong       = "def:strong-emphasis"
-	styleInlineCode   = "def:inline-code"
-	stylePreformatted = "def:preformatted-section"
-	styleLinkText     = "def:link-text"
-	styleLinkDest     = "def:link-destination"
-	styleListMarker   = "def:list-marker"
-	styleQuoteMarker  = "def:blockquote-marker"
-	styleBreak        = "def:thematic-break"
+	StyleComment      = "def:comment"
+	StyleDocComment   = "def:doc-comment"
+	StylePreproc      = "def:preprocessor"
+	StyleKeyword      = "def:keyword"
+	StyleType         = "def:type"
+	StyleString       = "def:string"
+	StyleChar         = "def:character"
+	StyleEscape       = "def:special-char"
+	StyleBoolean      = "def:boolean"
+	StyleSpecialConst = "def:special-constant"
+	StyleConstant     = "def:constant"
+	StyleDecimal      = "def:decimal"
+	StyleFloat        = "def:floating-point"
+	StyleBaseN        = "def:base-n-integer"
+	StyleComplex      = "def:complex"
+	StyleBuiltin      = "def:builtin"
+	StyleIdentifier   = "def:identifier"
+	StyleFunction     = "def:function"
+	StyleInserted     = "def:inserted"
+	StyleDeleted      = "def:deleted"
+	StyleError        = "def:error"
+	StyleHeading      = "def:heading"
+	StyleEmphasis     = "def:emphasis"
+	StyleStrong       = "def:strong-emphasis"
+	StyleInlineCode   = "def:inline-code"
+	StylePreformatted = "def:preformatted-section"
+	StyleLinkText     = "def:link-text"
+	StyleLinkDest     = "def:link-destination"
+	StyleListMarker   = "def:list-marker"
+	StyleQuoteMarker  = "def:blockquote-marker"
+	StyleBreak        = "def:thematic-break"
+	StyleShebang      = "def:shebang"
+	StyleNumber       = "def:number"
+	StyleStatement    = "def:statement"
+	StyleOperator     = "def:operator"
+	StyleReserved     = "def:reserved"
+	StyleUnderlined   = "def:underlined"
+	StyleNetAddress   = "def:net-address"
 )
 
 // scanner is one line's scan - the cursor and span list every
@@ -49,7 +55,7 @@ const (
 type scanner struct {
 	rs    []rune
 	i     int
-	spans []widget.TextSpan
+	spans []Span
 }
 
 // done reports whether the line is consumed.
@@ -66,7 +72,7 @@ func (s *scanner) peek(k int) rune {
 // span styles runes [start, end) with class; empty ranges add nothing.
 func (s *scanner) span(start, end int, class string) {
 	if end > start {
-		s.spans = append(s.spans, widget.TextSpan{Start: start, End: end, Class: class})
+		s.spans = append(s.spans, Span{Start: start, End: end, Class: class})
 	}
 }
 
@@ -180,7 +186,7 @@ func (s *scanner) quoted(quote rune, open, escapes bool, str string) bool {
 			s.span(from, s.i, str)
 			esc := s.i
 			s.escape()
-			s.span(esc, s.i, styleEscape)
+			s.span(esc, s.i, StyleEscape)
 			from = s.i
 		default:
 			s.i++

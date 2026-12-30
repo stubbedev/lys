@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // modelineLines is how many lines at each end of a text a modeline is
@@ -26,7 +25,7 @@ var (
 // (name may be "" for text from no file), then the interpreter its #!
 // line names, then what its first line gives away ("package main",
 // "<?xml"), then a vim or Emacs modeline in its first or last lines.
-func Detect(name, text string) (widget.Highlighter, bool) {
+func Detect(name, text string) (Highlighter, bool) {
 	if name != "" {
 		if h, ok := ForFile(name); ok {
 			return h, true
@@ -69,7 +68,7 @@ func shebang(line string) (string, bool) {
 
 // forInterpreter finds the language interp runs, a version suffix
 // ("python3.12", "lua5.4") ignored.
-func forInterpreter(interp string) (widget.Highlighter, bool) {
+func forInterpreter(interp string) (Highlighter, bool) {
 	bare := strings.TrimRight(interp, "0123456789.")
 	for _, l := range languages {
 		if slices.Contains(l.Interpreters, interp) || slices.Contains(l.Interpreters, bare) {
@@ -80,7 +79,7 @@ func forInterpreter(interp string) (widget.Highlighter, bool) {
 }
 
 // forFirstLine finds the language whose first-line pattern line matches.
-func forFirstLine(line string) (widget.Highlighter, bool) {
+func forFirstLine(line string) (Highlighter, bool) {
 	for _, l := range languages {
 		if l.FirstLine != nil && l.FirstLine.Get().MatchString(line) {
 			return l.Highlighter, true
@@ -91,7 +90,7 @@ func forFirstLine(line string) (widget.Highlighter, bool) {
 
 // forModeline finds the language a modeline in text's first or last
 // modelineLines lines names.
-func forModeline(text string) (widget.Highlighter, bool) {
+func forModeline(text string) (Highlighter, bool) {
 	lines := strings.SplitN(text, "\n", modelineLines+1)
 	head := lines[:min(len(lines), modelineLines)]
 	for _, line := range head {
@@ -117,7 +116,7 @@ func forModeline(text string) (widget.Highlighter, bool) {
 }
 
 // modeline is the language line's modeline names.
-func modeline(line string) (widget.Highlighter, bool) {
+func modeline(line string) (Highlighter, bool) {
 	if m := vimModeline.Get().FindStringSubmatch(line); m != nil {
 		return Lookup(m[1])
 	}

@@ -6,8 +6,24 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/lazy"
-	"github.com/stubbedev/lys/ui/widget"
 )
+
+// Highlighter splits lines into styled spans (a GtkSourceView
+// language). Highlight styles line given the state the line before it
+// ended in (0 before the first line) and returns the state this one
+// ends in, so a construct spanning lines — a multi-line string —
+// carries on. Spans are rune ranges of the line, in order, not
+// overlapping.
+type Highlighter interface {
+	Highlight(line []rune, state int) (spans []Span, end int)
+}
+
+// Span styles runes [Start, End) of a line with a style's look, by its id
+// (a GtkSourceView style id, such as def:string).
+type Span struct {
+	Start, End int
+	Class      string
+}
 
 // Language is a highlighter (a GtkSourceView language): its
 // id, the other names it answers to (a Markdown fence's hint such as
@@ -27,12 +43,12 @@ type Language struct {
 	// away without a name or #! line: "package main", "<?xml", "diff --git".
 	FirstLine *lazy.Regexp
 	// Highlighter styles the language.
-	Highlighter widget.Highlighter
+	Highlighter Highlighter
 }
 
 // Lookup finds a language's highlighter by name or alias, ignoring
 // case.
-func Lookup(name string) (widget.Highlighter, bool) {
+func Lookup(name string) (Highlighter, bool) {
 	if id := languageID(name); id > 0 {
 		return languageAt(id), true
 	}
@@ -40,7 +56,7 @@ func Lookup(name string) (widget.Highlighter, bool) {
 }
 
 // ForFile finds the highlighter whose globs match path's base name.
-func ForFile(path string) (widget.Highlighter, bool) {
+func ForFile(path string) (Highlighter, bool) {
 	base := filepath.Base(path)
 	for _, l := range languages {
 		for _, g := range l.Globs {
@@ -78,7 +94,7 @@ func languageID(name string) int {
 }
 
 // languageAt is the highlighter of language id, nil when out of range.
-func languageAt(id int) widget.Highlighter {
+func languageAt(id int) Highlighter {
 	if id < 1 || id > len(languages) {
 		return nil
 	}

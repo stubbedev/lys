@@ -3,9 +3,10 @@ package main
 import (
 	"strings"
 
+	"github.com/stubbedev/lys/lib/highlight"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/document"
-	"github.com/stubbedev/lys/ui/highlight"
+	"github.com/stubbedev/lys/ui/textscheme"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -48,7 +49,7 @@ The build is **green**; see [the run](https://example.com/run). Type / for more.
 func (g *gallery) showDocument(e *widget.BlockEditor) {
 	e.SetVariants(app.FontVariantsOf(g.env.Face))
 	e.SetMarkdown(true)
-	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: highlight.SchemeFor, Languages: highlight.Languages()})
+	e.SetCode(widget.CodeLook{Lookup: highlight.Lookup, Scheme: textscheme.For, Languages: highlight.Languages()})
 	e.SetCompletions(e.SlashCompletion())
 	e.SetDocument(richtext.ReadMarkdown(documentSample))
 }
