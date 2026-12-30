@@ -69,10 +69,27 @@ func (b *Book) ByAddress(_ context.Context, addresses []string) ([]contactsapi.K
 	var out []contactsapi.Known
 	for _, r := range b.held {
 		if r.Group == "" && slices.Contains(addresses, r.To[0].Address) {
-			out = append(out, contactsapi.Known{Address: r.To[0].Address, Summary: contactsapi.Summary{ID: r.ID, Name: r.Name, Sort: b.sorts[r.Name], Email: r.To[0].Address}})
+			out = append(out, contactsapi.Known{Address: r.To[0].Address, Summary: b.summary(r)})
 		}
 	}
 	return out, b.err
+}
+
+// Persons are the people of ids.
+func (b *Book) Persons(_ context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []contactsapi.Person
+	for _, id := range ids {
+		if at := slices.IndexFunc(b.held, func(r contactsapi.Recipient) bool { return r.Group == "" && r.ID == id }); at >= 0 {
+			out = append(out, contactsapi.Person{Summary: b.summary(b.held[at])})
+		}
+	}
+	return out, b.err
+}
+
+func (b *Book) summary(of contactsapi.Recipient) contactsapi.Summary {
+	return contactsapi.Summary{ID: of.ID, Name: of.Name, Sort: b.sorts[of.Name], Email: of.To[0].Address}
 }
 
 // Desk is a Contacts window, without one, that notes what it is asked to show.

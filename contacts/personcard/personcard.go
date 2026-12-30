@@ -38,6 +38,7 @@ const (
 type Book interface {
 	called.Book
 	faces.Pictures
+	Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error)
 }
 
 // Window is the window of the contacts; a contactsapi.App asks it.
@@ -61,7 +62,7 @@ type Config struct {
 	// Life is for how long the contacts are asked.
 	Life context.Context
 	Log  *log.Logger
-	// Write begins a mail to somebody.
+	// Write begins a mail to somebody; nil offers none.
 	Write func(who contactsapi.Mailbox)
 }
 
@@ -69,6 +70,12 @@ type Config struct {
 type Cards struct {
 	cfg   Config
 	faces *faces.Faces
+	// floating is the card of the last who was rested on or opened, nil before
+	// any, and of who that is. asked counts whom it was wanted of: an answer
+	// about an earlier one comes too late.
+	floating *widget.FloatingCard
+	of       Who
+	asked    int
 }
 
 // New is Cards that have asked for nobody yet.
@@ -130,22 +137,32 @@ func (c *Cards) known(ctx context.Context, who []contactsapi.Mailbox) (map[strin
 
 // turnTo shows the contact of who, or begins one for somebody new.
 func (c *Cards) turnTo(who contactsapi.Mailbox) {
-	offloop.Call(c.cfg.Life, c.cfg.Host, dbusx.AnswerTimeout, func(ctx context.Context) (struct{}, error) {
+	c.ask(func(ctx context.Context) error {
 		known, err := c.known(ctx, []contactsapi.Mailbox{who})
 		if err != nil {
-			return struct{}{}, err
+			return err
 		}
 		if s, ok := known[keyOf(who.Address)]; ok {
-			return struct{}{}, c.cfg.Window.Open(ctx, s.ID, "")
+			return c.cfg.Window.Open(ctx, s.ID, "")
 		}
-		return struct{}{}, c.cfg.Window.New(ctx, who, "")
+		return c.cfg.Window.New(ctx, who, "")
+	})
+}
+
+// ask does what asks the window of the contacts, and says where that fails.
+func (c *Cards) ask(do func(ctx context.Context) error) {
+	offloop.Call(c.cfg.Life, c.cfg.Host, dbusx.AnswerTimeout, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, do(ctx)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			c.cfg.Log.Printf("the contact of an address: %v", err)
-			c.cfg.Host.Toast(locale.T().Get("contacts-elsewhere-failed"), nil)
+			c.cfg.Log.Printf("the contact of somebody: %v", err)
+			c.cfg.Host.Toast(Unanswered(), nil)
 		}
 	})
 }
+
+// Unanswered says that the window of the contacts does not answer.
+func Unanswered() string { return locale.T().Get("contacts-elsewhere-failed") }
 
 // card is what stands over a name.
 type card struct {
@@ -155,10 +172,14 @@ type card struct {
 }
 
 func (c *Cards) newCard(who []contactsapi.Mailbox) *card {
-	d := &card{Box: widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0), c: c, who: who}
-	d.AddClass("person-card")
-	d.SetSizeRequest(c.cfg.Px(cardPx), -1)
-	return d
+	return &card{Box: c.newBox(), c: c, who: who}
+}
+
+func (c *Cards) newBox() *widget.Box {
+	b := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0)
+	b.AddClass("person-card")
+	b.SetSizeRequest(c.cfg.Px(cardPx), -1)
+	return b
 }
 
 // renew shows its people as the contacts have them now, and until they answer
@@ -187,39 +208,77 @@ func (d *card) show(known map[string]contactsapi.Summary) {
 	d.Clear()
 	c := d.c
 	if len(d.who) == 1 {
-		c.one(d.Box, d.who[0], known)
+		p := seen(d.who[0], known)
+		c.one(d.Box, p, func() { c.turnTo(p.who) }, func() {})
 		return
 	}
 	for _, m := range d.who[:min(len(d.who), mostShown)] {
-		d.Append(c.line(seen(m, known), rowFacePx, m.Address), false)
+		d.Append(c.line(seen(m, known).Summary, rowFacePx, m.Address), false)
 	}
 	if more := len(d.who) - mostShown; more > 0 {
 		d.Append(c.quiet(locale.T().Get("contacts-and-more", i18n.Int("count", int64(more)))), false)
 	}
 }
 
-// seen is who as the contacts have them, or as they call themselves.
-func seen(who contactsapi.Mailbox, known map[string]contactsapi.Summary) contactsapi.Summary {
-	if s, ok := known[keyOf(who.Address)]; ok {
-		return s
-	}
-	return contactsapi.Summary{ID: contactsapi.CardID(keyOf(who.Address)), Name: nameOf(who)}
+// standing is what the contacts say of somebody.
+type standing uint8
+
+const (
+	// unasked is somebody the contacts have not answered about.
+	unasked standing = iota
+	unlisted
+	contact
+)
+
+// somebody is who a card is of: as the contacts have them, or as they call
+// themselves, and where they are written to.
+type somebody struct {
+	contactsapi.Summary
+	who contactsapi.Mailbox
+	is  standing
 }
 
-func (c *Cards) one(card *widget.Box, who contactsapi.Mailbox, known map[string]contactsapi.Summary) {
-	t, s := locale.T(), seen(who, known)
-	_, there := known[keyOf(who.Address)]
-	card.Append(c.line(s, facePx, s.Organization, who.Address, s.Phone), false)
+// seen is who as known has them, which is nil until the contacts answered.
+func seen(who contactsapi.Mailbox, known map[string]contactsapi.Summary) somebody {
+	if s, ok := known[keyOf(who.Address)]; ok {
+		return somebody{s, who, contact}
+	}
+	p := somebody{contactsapi.Summary{ID: contactsapi.CardID(keyOf(who.Address)), Name: nameOf(who)}, who, unlisted}
+	if known == nil {
+		p.is = unasked
+	}
+	return p
+}
+
+// one fills card with p and what one does with them: turn shows their contact,
+// and before that or a mail begins done runs. It returns the first of the
+// buttons, nil for none.
+func (c *Cards) one(card *widget.Box, p somebody, turn, done func()) (first widget.Widget) {
+	t := locale.T()
+	card.Append(c.line(p.Summary, facePx, p.Organization, p.who.Address, p.Phone), false)
 	does := widget.NewWrapBox(c.cfg.Space(tokens.SpaceXS), c.cfg.Space(tokens.SpaceXS), widget.JustifyStart)
-	does.Append(c.button(symbolic.Mail, t.Get("contacts-write"), func() { c.cfg.Write(contactsapi.Mailbox{Name: s.Name, Address: who.Address}) }))
-	if known != nil {
-		says := "contacts-add-person"
-		if there {
-			says = "contacts-open-person"
+	add := func(icon, says string, do func()) {
+		b := c.button(icon, t.Get(says), func() {
+			done()
+			do()
+		})
+		does.Append(b)
+		if first == nil {
+			first = b
 		}
-		does.Append(c.button(symbolic.User, t.Get(says), func() { c.turnTo(who) }))
+	}
+	if c.cfg.Write != nil && p.who.Address != "" {
+		add(symbolic.Mail, "contacts-write", func() { c.cfg.Write(contactsapi.Mailbox{Name: p.Name, Address: p.who.Address}) })
+	}
+	switch p.is {
+	case unasked:
+	case unlisted:
+		add(symbolic.User, "contacts-add-person", turn)
+	case contact:
+		add(symbolic.User, "contacts-open-person", turn)
 	}
 	card.Append(does, false)
+	return first
 }
 
 // line is the picture of somebody beside their name and what else says who they
