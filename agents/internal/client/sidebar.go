@@ -65,7 +65,9 @@ type sidebar struct {
 	// says is what empty does.
 	says   says
 	search *widget.SearchEntry
-	lost   *widget.Label
+	// instead tells what was searched for where that is not what was typed.
+	instead *widgets.Instead
+	lost    *widget.Label
 
 	// words are those that are searched for, "" for none, and found the
 	// sessions that have them, nil until there was an answer.
@@ -118,12 +120,14 @@ func newSidebar(c *Client) *sidebar {
 	top.Append(c.placeButton(newAction), false)
 	top.Append(c.placeButton(projectAction), false)
 	top.Append(&searchField{Box: widget.NewBox(widget.Row, 0, 0).Append(s.search, true), s: s}, false)
+	s.instead = widgets.NewInstead(cfg.Metrics)
 
 	s.lost = widget.NewLabel(cfg.Face(styling.Caption), t.Get("agents-lost"), 0)
 	s.lost.SetWrap(true)
 	s.lost.AddClass("agents-lost", css.Caption, css.DimLabel)
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.Append(top, false)
+	s.root.Append(s.instead, false)
 	s.root.Append(sessionList{Box: s.Root, s: s}, true)
 	s.root.Append(s.empty, true)
 	s.root.Append(s.lost, false)
@@ -398,13 +402,14 @@ func (s *sidebar) find(words string) {
 	s.words, s.found = words, nil
 	s.gen++
 	if words == "" {
+		s.instead.Tell("")
 		s.refresh()
 		return
 	}
 	gen := s.gen
-	ask(s.c, func(ctx context.Context) ([]agentsapi.Session, error) {
-		return s.c.cfg.Service.Sessions(ctx, agentsapi.ListSessions{Title: words, Limit: foundSessions})
-	}, func(found []agentsapi.Session, err error) {
+	ask(s.c, func(ctx context.Context) (agentsapi.FoundSessions, error) {
+		return s.c.cfg.Service.SearchSessions(ctx, agentsapi.SearchSessions{Words: words, Limit: foundSessions})
+	}, func(found agentsapi.FoundSessions, err error) {
 		if gen != s.gen {
 			return
 		}
@@ -415,7 +420,8 @@ func (s *sidebar) find(words string) {
 			})
 			return
 		}
-		s.found = append([]agentsapi.Session{}, found...)
+		s.found = append([]agentsapi.Session{}, found.Sessions...)
+		s.instead.Tell(found.Instead)
 		s.refresh()
 	})
 }

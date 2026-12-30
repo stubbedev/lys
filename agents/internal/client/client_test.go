@@ -12,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -85,6 +87,7 @@ func TestASessionIsFoundByItsTitle(t *testing.T) {
 	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
 		s.Happens("s1", begins)
+		s.Meant = map[string]string{"biuld": "build"}
 	}, setup{})
 	search := func(words string) {
 		hs.Do(func() {
@@ -102,11 +105,21 @@ func TestASessionIsFoundByItsTitle(t *testing.T) {
 		(&searchField{s: hs.c.side}).InterceptKey(nil, widget.KeyDown, 0)
 	})
 	hs.lists("lys: | *Fix the build (Working)")
+	search("biuld")
+	hs.lists("lys: | *Fix the build (Working)")
+	hs.Run(func() {
+		if line := treetest.Labels(hs.c.side.instead); !hs.c.side.instead.Visible() || !slices.Equal(line, []string{shelllocale.InsteadOf("build")}) {
+			t.Errorf("mistyped it says %q", line)
+		}
+	})
 	search("nowhere")
 	hs.lists("")
 	hs.Run(func() {
 		if hs.c.side.says != saysNothingFound {
 			t.Errorf("it says %d", hs.c.side.says)
+		}
+		if hs.c.side.instead.Visible() {
+			t.Errorf("it says %q", treetest.Labels(hs.c.side.instead))
 		}
 	})
 	search("")

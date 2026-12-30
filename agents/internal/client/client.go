@@ -50,6 +50,7 @@ type Service interface {
 	Workspaces(ctx context.Context, req agentsapi.None) ([]agentsapi.Workspace, error)
 	CreateSession(ctx context.Context, req agentsapi.NewSession) (agentsapi.Session, error)
 	Sessions(ctx context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error)
+	SearchSessions(ctx context.Context, req agentsapi.SearchSessions) (agentsapi.FoundSessions, error)
 	FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error)
 	ChangeSession(ctx context.Context, req agentsapi.ChangeSession) (agentsapi.Session, error)
 	DeleteSession(ctx context.Context, id agentsapi.SessionID) (agentsapi.None, error)

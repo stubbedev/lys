@@ -172,6 +172,11 @@ func (c *Client) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]ag
 	return ask(ctx, c, sessions, req)
 }
 
+// SearchSessions implements agentsapi.Service.
+func (c *Client) SearchSessions(ctx context.Context, req agentsapi.SearchSessions) (agentsapi.FoundSessions, error) {
+	return ask(ctx, c, searchSessions, req)
+}
+
 // FindSession implements agentsapi.Service.
 func (c *Client) FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
 	return ask(ctx, c, findSession, req)

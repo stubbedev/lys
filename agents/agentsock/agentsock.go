@@ -131,6 +131,7 @@ var (
 	deletedSessions   = call[agentsapi.None, []agentsapi.DeletedSession]{"deleted-sessions", agentsapi.Service.DeletedSessions}
 	createSession     = call[agentsapi.NewSession, agentsapi.Session]{"create-session", agentsapi.Service.CreateSession}
 	sessions          = call[agentsapi.ListSessions, []agentsapi.Session]{"sessions", agentsapi.Service.Sessions}
+	searchSessions    = call[agentsapi.SearchSessions, agentsapi.FoundSessions]{"search-sessions", agentsapi.Service.SearchSessions}
 	findSession       = call[agentsapi.FindSession, agentsapi.Session]{"find-session", agentsapi.Service.FindSession}
 	changeSession     = call[agentsapi.ChangeSession, agentsapi.Session]{"change-session", agentsapi.Service.ChangeSession}
 	deleteSession     = call[agentsapi.SessionID, agentsapi.None]{"delete-session", agentsapi.Service.DeleteSession}
@@ -163,7 +164,7 @@ var (
 
 func methods() map[string]server {
 	all := []server{
-		openWorkspace, workspaces, trustWorkspace, createSession, sessions, findSession, changeSession, deleteSession, restoreSession,
+		openWorkspace, workspaces, trustWorkspace, createSession, sessions, searchSessions, findSession, changeSession, deleteSession, restoreSession,
 		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, allowances, withdrawAllowance,
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}

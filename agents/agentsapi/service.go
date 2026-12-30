@@ -144,19 +144,32 @@ type DropCopy struct {
 	Digest string `json:"digest"`
 }
 
-// ListSessions asks for sessions, the latest changed first, or with a Title
-// the latest created.
+// ListSessions asks for sessions, the latest changed first.
 type ListSessions struct {
 	// Workspace limits them to one, "" for every workspace.
 	Workspace WorkspaceID `json:"workspace,omitempty"`
-	// Title limits them to those whose title holds its words.
-	Title string `json:"title,omitempty"`
 	// Parent lists those that a session started instead, the first one first,
 	// whatever else is given but After and Limit.
 	Parent SessionID `json:"parent,omitempty"`
 	// After continues the list after this session.
 	After SessionID `json:"after,omitempty"`
 	Limit int       `json:"limit,omitempty"`
+}
+
+// SearchSessions asks for the sessions whose title has words, the latest
+// created first. Where there are too few, a word that no title has is taken for
+// a mistyped one, and then for a part of others.
+type SearchSessions struct {
+	Words string `json:"words"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+// FoundSessions is what SearchSessions finds.
+type FoundSessions struct {
+	Sessions []Session `json:"sessions"`
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string `json:"instead,omitempty"`
 }
 
 // FindSession names a session by its id or a prefix no other session's id
@@ -473,6 +486,7 @@ type Workspaces interface {
 type Sessions interface {
 	CreateSession(ctx context.Context, req NewSession) (Session, error)
 	Sessions(ctx context.Context, req ListSessions) ([]Session, error)
+	SearchSessions(ctx context.Context, req SearchSessions) (FoundSessions, error)
 	FindSession(ctx context.Context, req FindSession) (Session, error)
 	ChangeSession(ctx context.Context, req ChangeSession) (Session, error)
 	// DeleteSession cancels its turn and deletes it with those it started.

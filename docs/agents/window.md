@@ -117,7 +117,7 @@ model; it also happens by itself when the context is nearly full.
 - **Delete a session:** **Delete** in the list. **Ctrl+Z** brings it back. After 30 days it
   is gone for good, with the versions of files it kept. Until then it is also in **Recently
   Deleted** at the end of the sidebar.
-- **Find a session:** **Ctrl+Shift+F**, by the words of its title.
+- **Find a session:** **Ctrl+Shift+F**, by the words of its title, also mistyped.
 
 Three steps or more in a row that went well are one line, as **Read 7 files**. Press it to
 see each of them. What runs or failed always shows.

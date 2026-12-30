@@ -343,6 +343,11 @@ func (s *Service) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]a
 	return s.deps.Store.Sessions(ctx, req)
 }
 
+// SearchSessions implements agentsapi.Sessions.
+func (s *Service) SearchSessions(ctx context.Context, req agentsapi.SearchSessions) (agentsapi.FoundSessions, error) {
+	return s.deps.Store.SearchSessions(ctx, req)
+}
+
 // FindSession implements agentsapi.Sessions.
 func (s *Service) FindSession(ctx context.Context, req agentsapi.FindSession) (agentsapi.Session, error) {
 	return s.deps.Store.FindSession(ctx, req.Prefix)

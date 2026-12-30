@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -35,9 +34,14 @@ func Dir(env xdg.Env) (string, error) {
 func Path(dir string) string { return filepath.Join(dir, "agents.db") }
 
 // Store is the open database.
-type Store struct{ db *sqlitedb.DB }
+type Store struct {
+	db     *sqlitedb.DB
+	titles *textsearch.Vocabulary
+}
 
-func over(db *sqlitedb.DB) *Store { return &Store{db: db} }
+func over(db *sqlitedb.DB) *Store {
+	return &Store{db: db, titles: textsearch.NewVocabulary(db.Read, "session_titles")}
+}
 
 // Open opens the database at path, creating it when there is none.
 func Open(path string) (*Store, error) {
@@ -49,7 +53,10 @@ func Open(path string) (*Store, error) {
 }
 
 // Close closes it.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.titles.Close()
+	return s.db.Close()
+}
 
 // Setup is what the requests of a session begin with. It is made once, so
 // that a provider's cache of them holds for the whole session.
@@ -277,7 +284,7 @@ const (
 	sessionsSQL            = `SELECT session FROM sessions WHERE parent IS NULL AND deleted IS NULL AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
 	sessionsOfWorkspaceSQL = `SELECT session FROM sessions WHERE parent IS NULL AND deleted IS NULL AND workspace = ? AND (updated, num) < (?, ?) ORDER BY updated DESC, num DESC LIMIT ?`
 	sessionsByTitleSQL     = `SELECT s.session FROM session_titles t JOIN sessions s ON s.num = t.rowid
-		WHERE session_titles MATCH ? AND t.rowid < ? AND s.deleted IS NULL AND (? = '' OR s.workspace = ?) ORDER BY t.rowid DESC LIMIT ?`
+		WHERE session_titles MATCH ? AND s.deleted IS NULL ORDER BY t.rowid DESC LIMIT ?`
 	sessionsOfParentSQL = `SELECT session FROM sessions WHERE parent = ? AND deleted IS NULL AND num > ? ORDER BY num LIMIT ?`
 
 	sessionPlaceSQL = `SELECT updated, num FROM sessions WHERE id = ?`
@@ -419,12 +426,20 @@ func (s *Store) Sessions(ctx context.Context, req agentsapi.ListSessions) ([]age
 			num = 0
 		}
 		return sessionsIn(ctx, s.db.Read, what, sessionsOfParentSQL, req.Parent, num, limit)
-	case strings.TrimSpace(req.Title) != "":
-		return sessionsIn(ctx, s.db.Read, what, sessionsByTitleSQL, textsearch.Parse(req.Title, textsearch.LastBegins).Match(), num, req.Workspace, req.Workspace, limit)
 	case req.Workspace != "":
 		return sessionsIn(ctx, s.db.Read, what, sessionsOfWorkspaceSQL, req.Workspace, updated, num, limit)
 	}
 	return sessionsIn(ctx, s.db.Read, what, sessionsSQL, updated, num, limit)
+}
+
+// SearchSessions finds sessions by their titles, those of one turn of a
+// textsearch.Search after those of the one before.
+func (s *Store) SearchSessions(ctx context.Context, req agentsapi.SearchSessions) (agentsapi.FoundSessions, error) {
+	what, look := fmt.Sprintf("search the sessions for %q", req.Words), s.titles.Search(req.Words, textsearch.LastBegins)
+	found, err := textsearch.All(ctx, look, limited(req.Limit, defaultSessions, maxSessions), func(q textsearch.Query, limit int) ([]agentsapi.Session, error) {
+		return sessionsIn(ctx, s.db.Read, what, sessionsByTitleSQL, q.Match(), limit)
+	})
+	return agentsapi.FoundSessions{Sessions: found, Instead: look.Reach().Instead}, err
 }
 
 func scanID(r *sql.Rows) (id agentsapi.SessionID, err error) { return id, r.Scan(&id) }

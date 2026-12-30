@@ -1444,7 +1444,6 @@
       "fmt",
       "path/filepath",
       "slices",
-      "strings",
       "time"
     ],
     "testImports": [
@@ -1457,6 +1456,7 @@
       "maps",
       "reflect",
       "strconv",
+      "strings",
       "testing"
     ]
   },

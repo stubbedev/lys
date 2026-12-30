@@ -178,17 +178,25 @@ func TestSessionsAreListedAndFound(t *testing.T) {
 		{"s1 s0", agentsapi.ListSessions{After: "s2"}},
 		{"s2 s1 s0", agentsapi.ListSessions{Workspace: "w"}},
 		{"s0", agentsapi.ListSessions{Workspace: "w", After: "s1"}},
-		{"s1 s0", agentsapi.ListSessions{Title: "PARSER"}},
-		{"s0", agentsapi.ListSessions{Title: "parser", After: "s1"}},
-		{"s2", agentsapi.ListSessions{Title: "große messen"}},
-		{"s3 s0", agentsapi.ListSessions{Title: "fix"}},
-		{"s3", agentsapi.ListSessions{Title: "fix", Workspace: "v"}},
-		{"s2", agentsapi.ListSessions{Title: "mess"}},
-		{"", agentsapi.ListSessions{Title: `"OR *`}},
 	} {
 		if got := list(tc.req); got != tc.want {
 			t.Errorf("%+v lists %q, want %q", tc.req, got, tc.want)
 		}
+	}
+	found := func(words string) string {
+		t.Helper()
+		f := must(s.SearchSessions(t.Context(), agentsapi.SearchSessions{Words: words}))(t)
+		return strings.TrimSpace(ids(f.Sessions) + " " + f.Instead)
+	}
+	for words, want := range map[string]string{
+		"PARSER": "s1 s0", "große messen": "s2", "fix": "s3 s0", "mess": "s2", `"OR *`: "", " ": "", "parsre": "s1 s0 parser", "arse": "s1 s0", "zebra": "",
+	} {
+		if got := found(words); got != want {
+			t.Errorf("%q finds %q, want %q", words, got, want)
+		}
+	}
+	if f := must(s.SearchSessions(t.Context(), agentsapi.SearchSessions{Words: "parser", Limit: 1}))(t); ids(f.Sessions) != "s1" {
+		t.Errorf("one of two is %q", ids(f.Sessions))
 	}
 	if _, err := s.Sessions(t.Context(), agentsapi.ListSessions{After: "gone"}); !errors.Is(err, agentsapi.ErrNotFound) {
 		t.Errorf("after no session: %v", err)
@@ -196,7 +204,7 @@ func TestSessionsAreListedAndFound(t *testing.T) {
 	renamed := must(s.Session(t.Context(), "s1"))(t).Session
 	renamed.Title = "Lexer"
 	check(t, s.SetSession(t.Context(), renamed))
-	if got := list(agentsapi.ListSessions{Title: "parser"}); got != "s0" {
+	if got := found("parser"); got != "s0" {
 		t.Errorf("after a rename %q is found", got)
 	}
 
@@ -223,10 +231,13 @@ func TestADeletedSessionIsKeptApart(t *testing.T) {
 	if d := must(s.DeletedSessions(ctx))(t); len(d) != 1 || d[0].Session.ID != "a" || !d[0].Deleted.Equal(start.Add(time.Hour)) {
 		t.Errorf("deleted are %+v", d)
 	}
-	for name, req := range map[string]agentsapi.ListSessions{"all": {}, "of the workspace": {Workspace: "w"}, "by title": {Title: "new"}} {
+	for name, req := range map[string]agentsapi.ListSessions{"all": {}, "of the workspace": {Workspace: "w"}} {
 		if got := ids(must(s.Sessions(ctx, req))(t)); got != "other" {
 			t.Errorf("%s: listed %q", name, got)
 		}
+	}
+	if got := ids(must(s.SearchSessions(ctx, agentsapi.SearchSessions{Words: "new"}))(t).Sessions); got != "other" {
+		t.Errorf("by title: found %q", got)
 	}
 	if _, err := s.Session(ctx, "a"); !errors.Is(err, agentsapi.ErrNotFound) {
 		t.Errorf("it is read: %v", err)
@@ -650,7 +661,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"by prefix":             {sessionsByPrefixSQL, []any{"s1", "s2"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id>? AND id<?)"}},
 		"sessions":              {sessionsSQL, []any{9, 9, 10}, []string{"SEARCH sessions USING INDEX sessions_by_updated (updated<?)"}},
 		"sessions of workspace": {sessionsOfWorkspaceSQL, []any{"w1", 9, 9, 10}, []string{"SEARCH sessions USING INDEX sessions_by_workspace (workspace=? AND updated<?)"}},
-		"sessions by title":     {sessionsByTitleSQL, []any{`"title"*`, 9, "", "", 10}, []string{"SCAN t VIRTUAL TABLE INDEX", "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"sessions by title":     {sessionsByTitleSQL, []any{`"title"*`, 10}, []string{"SCAN t VIRTUAL TABLE INDEX", "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"session place":         {sessionPlaceSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"descendants":           {descendantsSQL, []any{"s1"}, []string{"SEARCH s USING INDEX sessions_by_parent (parent=?)"}},
 		"sessions delete":       {sessionsDeleteSQL, []any{`["s1"]`}, []string{"SEARCH sessions USING COVERING INDEX sessions_by_id (id=?)"}},
@@ -1002,7 +1013,7 @@ func TestAnOlderStoreFindsEveryTitleAndMemoryStill(t *testing.T) {
 		check(t, s.Close())
 		s = opened(t, path)
 		for title, want := range map[string]string{"g": "two one", "grosse": "", "größe m": "one", "goi": "two"} {
-			if got := ids(must(s.Sessions(t.Context(), agentsapi.ListSessions{Title: title}))(t)); got != want {
+			if got := ids(must(s.SearchSessions(t.Context(), agentsapi.SearchSessions{Words: title}))(t).Sessions); got != want {
 				t.Errorf("%q finds %q, want %q", title, got, want)
 			}
 		}

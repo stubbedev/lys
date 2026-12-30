@@ -39,6 +39,8 @@ type Service struct {
 	// Refused fails every request.
 	Refused error
 	Listed  []agentsapi.ListSessions
+	// Meant has what is searched for instead of words.
+	Meant map[string]string
 
 	// Approvals are those of a session that asks for none.
 	Approvals agentsapi.Approvals
@@ -242,6 +244,20 @@ func (s *Service) CreateSession(_ context.Context, req agentsapi.NewSession) (ag
 	return created, nil
 }
 
+func (s *Service) SearchSessions(_ context.Context, req agentsapi.SearchSessions) (agentsapi.FoundSessions, error) {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	out := agentsapi.FoundSessions{Instead: s.Meant[req.Words]}
+	for _, v := range s.Views {
+		if !v.Deleted && v.Session.Parent == "" && strings.Contains(strings.ToLower(v.Session.Title), strings.ToLower(cmp.Or(out.Instead, req.Words))) {
+			out.Sessions = append(out.Sessions, v.Session)
+		}
+	}
+	slices.SortFunc(out.Sessions, func(a, b agentsapi.Session) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	out.Sessions = out.Sessions[:min(len(out.Sessions), req.Limit)]
+	return out, s.Refused
+}
+
 func (s *Service) Sessions(_ context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
@@ -249,7 +265,7 @@ func (s *Service) Sessions(_ context.Context, req agentsapi.ListSessions) ([]age
 	var out []agentsapi.Session
 	for _, v := range s.Views {
 		one := v.Session
-		if !v.Deleted && one.Parent == "" && (req.Workspace == "" || one.Workspace == req.Workspace) && strings.Contains(strings.ToLower(one.Title), strings.ToLower(req.Title)) {
+		if !v.Deleted && one.Parent == "" && (req.Workspace == "" || one.Workspace == req.Workspace) {
 			out = append(out, one)
 		}
 	}
