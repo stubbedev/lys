@@ -547,7 +547,7 @@ type Request struct {
 
 // Receive takes a notification (the D-Bus Notify call). An app may
 // only replace an id it owns, in memory or in the store; any other
-// replaces_id gets a new id. A blocked app name consumes the
+// replaces_id gets a new id. A blocked app consumes the
 // notification and still returns an id. A transient notification pops
 // up but skips the history. The hints are parsed into the typed fields
 // and not kept.
@@ -556,24 +556,24 @@ func (s *Service) Receive(r Request) uint32 {
 	stored, onDisk := s.storedOwner(r.ReplacesID)
 	s.mu.Lock()
 	id := r.ReplacesID
+	stacked := false
 	if id == 0 && h.stackTag != "" {
-		id = s.taggedLocked(r.AppName, h.stackTag)
+		id = s.taggedLocked(r.AppName, h.desktopEntry, h.stackTag)
+		stacked = id != 0
 	}
 	owner, inMemory := s.owners[id]
 	if !inMemory && onDisk {
 		owner = stored
 	}
-	reused := id != 0 && owner == r.AppName
+	reused := stacked || id != 0 && owner == r.AppName
 	if !reused {
 		s.next++
 		id = s.next
 		onDisk = false
 	}
-	for _, pattern := range s.block {
-		if globMatch(pattern, r.AppName) {
-			s.mu.Unlock()
-			return id
-		}
+	if names(s.block, r.AppName, h.desktopEntry) {
+		s.mu.Unlock()
+		return id
 	}
 	replaced := len(s.removeHistoryLocked(map[uint32]bool{id: true})) > 0 || onDisk
 	n := &Notification{
@@ -1343,17 +1343,21 @@ func storeErr(op string, err error) {
 	}
 }
 
-// taggedLocked is the id of appName's newest notification carrying tag,
-// in the history window or on the popup list; 0 when it has none. The
-// caller holds mu.
-func (s *Service) taggedLocked(appName, tag string) uint32 {
+// taggedLocked is the id of an app's newest notification carrying tag, in the
+// history window or on the popup list; 0 when it has none. The app is told by
+// its desktop entry where it has one, as its name may be translated. The caller
+// holds mu.
+func (s *Service) taggedLocked(appName, desktopEntry, tag string) uint32 {
+	same := func(n *Notification) bool {
+		return n.StackTag == tag && (n.AppName == appName || desktopEntry != "" && n.DesktopEntry == desktopEntry)
+	}
 	for _, n := range slices.Backward(s.recent) {
-		if n.AppName == appName && n.StackTag == tag {
+		if same(n) {
 			return n.ID
 		}
 	}
 	for _, n := range s.popups {
-		if n.AppName == appName && n.StackTag == tag {
+		if same(n) {
 			return n.ID
 		}
 	}

@@ -69,7 +69,7 @@ var imageDataHints = []string{"image-data", "image_data", "icon_data"}
 func decodeHints(raw *vardict.Dict, cache func(ImageData) (string, bool)) hints {
 	h := hints{
 		imagePath:        vardict.Value[string](raw, fdnotify.ImagePathHint),
-		desktopEntry:     vardict.Value[string](raw, "desktop-entry"),
+		desktopEntry:     vardict.Value[string](raw, fdnotify.DesktopEntryHint),
 		transient:        vardict.Value[bool](raw, "transient"),
 		resident:         vardict.Value[bool](raw, "resident"),
 		progress:         progressHint(raw),

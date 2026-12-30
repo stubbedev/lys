@@ -35,7 +35,7 @@ bar:
 | `tooltip` | bool | `true` | Show the module's state in a tooltip on hover. |
 | `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the unread notification count; `hover` grows it out while the pointer is on the module. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
-| `blocklist` | array of string | `[]` | Glob patterns for app names whose notifications are blocked entirely. |
+| `blocklist` | array of string | `[]` | App-name or desktop-entry globs whose notifications are blocked entirely. |
 | `dnd` | [`NotificationDndConfig`](/shell/config/types#notification-dnd-config) | `{...}` | Do-not-disturb rules: critical and allowed apps through, a schedule, and turning it on while sharing the screen or in fullscreen. |
 | `sounds` | [`NotificationSounds`](/shell/config/types#notification-sounds) | `"critical"` | Which notifications play a sound: `off`, `critical` (urgent ones only), or `all`. Sounds stay silent in do-not-disturb, while the screen is shared or recorded, and while the default output is muted. |
 | `sound-default` | string | `"message-new-instant"` | Sound theme name a notification without its own sound plays, and what a sound the theme lacks falls back to. |

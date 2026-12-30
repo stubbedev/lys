@@ -88,9 +88,10 @@ func TestBlocklistConsumes(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
 	s.SetBlocklist([]string{"noisy*"})
-	id := s.Receive(Request{AppName: "noisy-app", Summary: "spam"})
-	if id == 0 {
-		t.Fatal("blocked notifications still return an id")
+	for _, r := range []Request{{AppName: "noisy-app"}, {AppName: "Laut", Hints: hint(fdnotify.DesktopEntryHint, "noisy.app")}} {
+		if s.Receive(r) == 0 {
+			t.Fatal("blocked notifications still return an id")
+		}
 	}
 	select {
 	case ev := <-feed:

@@ -230,7 +230,7 @@ func (n *notifier) ask(ctx context.Context, q question) (string, error) {
 	answer := make(chan string, 1)
 	notifyCtx, cancel := context.WithTimeout(ctx, shellCallTimeout)
 	defer cancel()
-	hints := map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(q.appID)}
+	hints := map[string]dbus.Variant{fdnotify.DesktopEntryHint: dbus.MakeVariant(q.appID)}
 	// The lock spans the call so the answer cannot arrive before the
 	// ask is registered under its id.
 	n.mu.Lock()
@@ -397,7 +397,7 @@ func (n *notifier) notificationHints(appID string, notification *vardict.Dict, b
 		hints[notifications.ActionPurposesHint] = dbus.MakeVariant(buttons.purposes)
 	}
 	if appID != "" {
-		hints["desktop-entry"] = dbus.MakeVariant(appID)
+		hints[fdnotify.DesktopEntryHint] = dbus.MakeVariant(appID)
 	}
 	if priority, ok := vardict.Lookup[string](notification, "priority"); ok {
 		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(priorityUrgency(priority).Byte())

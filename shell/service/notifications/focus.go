@@ -15,21 +15,24 @@ func (in focusInputs) allows(now time.Time, n *Notification) bool {
 	if in.rules.AllowCritical && n.Urgency == fdnotify.UrgencyCritical {
 		return true
 	}
-	if allowsApp(in.rules.AllowApps, n) {
+	if n.From(in.rules.AllowApps) {
 		return true
 	}
 	sess, ok := in.sessionAt(now)
 	if !ok {
 		return false
 	}
-	return allowsApp(sess.AllowApps, n) || slices.ContainsFunc(sess.AllowPeople, func(p string) bool { return globMatch(p, n.Summary) })
+	return n.From(sess.AllowApps) || slices.ContainsFunc(sess.AllowPeople, func(p string) bool { return globMatch(p, n.Summary) })
 }
 
-// allowsApp reports whether one of patterns names n's app or its desktop
-// entry.
-func allowsApp(patterns []string, n *Notification) bool {
+// From reports whether one of patterns names n's app or its desktop entry.
+func (n *Notification) From(patterns []string) bool {
+	return names(patterns, n.AppName, n.DesktopEntry)
+}
+
+func names(patterns []string, appName, desktopEntry string) bool {
 	return slices.ContainsFunc(patterns, func(p string) bool {
-		return globMatch(p, n.AppName) || (n.DesktopEntry != "" && globMatch(p, n.DesktopEntry))
+		return globMatch(p, appName) || (desktopEntry != "" && globMatch(p, desktopEntry))
 	})
 }
 

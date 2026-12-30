@@ -7,9 +7,11 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -47,12 +49,32 @@ func TestCriticalPassesDoNotDisturbOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
+// Its name is in the user's language, and its desktop entry the same in each.
+func TestAFocusRuleForTheProgramLetsItsRemindersThrough(t *testing.T) {
+	for _, name := range []string{"Calendar", "Agenda"} {
+		s := newTestService(t)
+		s.SetFocusRules(notifypolicy.FocusRules{AllowApps: []string{calendarapi.AppID}})
+		s.SetDND(true)
+		of := func(entry string) uint32 {
+			return s.Receive(Request{AppName: name, Summary: "Standup", Hints: map[string]dbus.Variant{
+				fdnotify.DesktopEntryHint: dbus.MakeVariant(entry), fdnotify.CategoryHint: dbus.MakeVariant(fdnotify.ReminderCategory),
+			}})
+		}
+		if !popped(s, of(calendarapi.AppID)) {
+			t.Errorf("a reminder of %s does not pop up", name)
+		}
+		if popped(s, of("org.example.calendar")) {
+			t.Errorf("one of another program named %s pops up", name)
+		}
+	}
+}
+
 func TestAnAllowedAppPopsUpThroughDoNotDisturb(t *testing.T) {
 	s := newTestService(t)
 	s.SetFocusRules(notifypolicy.FocusRules{AllowApps: []string{"org.gnome.Calendar", "*alarm*"}})
 	s.SetDND(true)
 	cal := s.Receive(Request{AppName: "org.gnome.Calendar", Summary: "Standup"})
-	clock := s.Receive(Request{AppName: "Clocks", Summary: "Wake up", Hints: map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant("org.gnome.alarm-clock")}})
+	clock := s.Receive(Request{AppName: "Clocks", Summary: "Wake up", Hints: map[string]dbus.Variant{fdnotify.DesktopEntryHint: dbus.MakeVariant("org.gnome.alarm-clock")}})
 	other := s.Receive(Request{AppName: "chat", Summary: "hi"})
 	if !popped(s, cal) || !popped(s, clock) {
 		t.Errorf("allowed apps: calendar %v, alarm desktop entry %v", popped(s, cal), popped(s, clock))

@@ -77,6 +77,22 @@ func TestAStackTagReplacesTheSameAppsNotification(t *testing.T) {
 	}
 }
 
+func TestAStackTagIsOfTheProgramWhateverItIsCalled(t *testing.T) {
+	s := newTestService(t)
+	tagged := func(name, entry string) uint32 {
+		hints := hint(stackTagCanonical, "sync")
+		hints[fdnotify.DesktopEntryHint] = dbus.MakeVariant(entry)
+		return s.Receive(Request{AppName: name, Summary: "Read", Hints: hints})
+	}
+	first := tagged("Calendar", "org.example.calendar")
+	if got := tagged("Agenda", "org.example.calendar"); got != first {
+		t.Errorf("under another name it got id %d, not %d", got, first)
+	}
+	if got := tagged("Kalender", "org.example.other"); got == first {
+		t.Error("the tag of another program replaced it")
+	}
+}
+
 func TestAStackTagSurvivesTheStore(t *testing.T) {
 	st, _ := openTestStore(t)
 	s := newService(t)

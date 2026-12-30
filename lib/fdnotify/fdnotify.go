@@ -60,6 +60,9 @@ const (
 	UrgencyHint   = "urgency"
 	ImagePathHint = "image-path"
 	CategoryHint  = "category"
+	// DesktopEntryHint is the id of the desktop file of the application, what
+	// it is known by in every language.
+	DesktopEntryHint = "desktop-entry"
 	// ProgressHint is no hint of the specification: what the daemons that
 	// draw a progress bar take its percentage from.
 	ProgressHint = "value"

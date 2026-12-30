@@ -8736,7 +8736,7 @@
         "blocklist": {
           "$ref": "#/$defs/Array_of_string",
           "default": [],
-          "description": "Glob patterns for app names whose notifications are blocked entirely.\n\nMatched notifications are silently dropped.\nSupports `*` (any characters) and `?` (single character).\n\nExamples: `[\"notify-send\", \"*chromium*\", \"Vivaldi*\"]`"
+          "description": "App-name or desktop-entry globs whose notifications are blocked entirely.\n\nMatched notifications are silently dropped.\nSupports `*` (any characters) and `?` (single character).\n\nExamples: `[\"notify-send\", \"*chromium*\", \"Vivaldi*\"]`"
         },
         "border-color": {
           "$ref": "#/$defs/ColorValue",

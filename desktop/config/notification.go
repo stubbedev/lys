@@ -52,7 +52,7 @@ type NotificationConfig struct {
 	ScrollUp ClickAction `cfg:"scroll-up"`
 	// Action on scroll down.
 	ScrollDown ClickAction `cfg:"scroll-down"`
-	// Glob patterns for app names whose notifications are blocked entirely.
+	// App-name or desktop-entry globs whose notifications are blocked entirely.
 	//
 	// Matched notifications are silently dropped.
 	// Supports `*` (any characters) and `?` (single character).

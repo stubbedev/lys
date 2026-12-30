@@ -155,6 +155,8 @@ func TestAReminderHasItsOwnSound(t *testing.T) {
 		"none chosen, among all":   {soundpolicy.Policy{Mode: soundpolicy.All, Default: "message-new-instant"}, reminder, "message-new-instant"},
 		"none chosen, critical":    {soundpolicy.Policy{Mode: soundpolicy.Critical, Default: "message-new-instant"}, reminder, ""},
 		"sounds off":               {soundpolicy.Policy{Mode: soundpolicy.Off, Reminder: "dialog-warning"}, reminder, ""},
+		"its program muted":        {soundpolicy.Policy{Mode: soundpolicy.All, Reminder: "dialog-warning", MuteApps: []string{"org.planner"}}, h("category", fdnotify.ReminderCategory, fdnotify.DesktopEntryHint, "org.planner"), ""},
+		"by its program":           {soundpolicy.Policy{Mode: soundpolicy.Critical, Reminder: "dialog-warning"}, h("category", fdnotify.ReminderCategory, fdnotify.DesktopEntryHint, "org.planner"), "dialog-warning"},
 		"calendar muted":           {soundpolicy.Policy{Mode: soundpolicy.All, Reminder: "dialog-warning", MuteApps: []string{"planner"}}, reminder, ""},
 		"something of no reminder": {soundpolicy.Policy{Mode: soundpolicy.Critical, Reminder: "dialog-warning"}, h("category", "im.received"), ""},
 	} {

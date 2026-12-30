@@ -1301,7 +1301,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"NightlightTransition", "Night light transition length in whole minutes, 0 for an instant switch."},
 	{"NormalizedF64", "Floating-point value clamped to 0.0-1.0."},
 	{"NotificationConfig", "Notification center: icon in the bar, dropdown with history, DND toggle.\n\nEach bell icon is also put in the state it stands for: `idle`,\n`unread` or `dnd`. The default is one animated icon that declares\nthem, so a change animates; an icon without states ignores them."},
-	{"NotificationConfig.Blocklist", "Glob patterns for app names whose notifications are blocked entirely.\n\nMatched notifications are silently dropped.\nSupports `*` (any characters) and `?` (single character).\n\nExamples: `[\"notify-send\", \"*chromium*\", \"Vivaldi*\"]`"},
+	{"NotificationConfig.Blocklist", "App-name or desktop-entry globs whose notifications are blocked entirely.\n\nMatched notifications are silently dropped.\nSupports `*` (any characters) and `?` (single character).\n\nExamples: `[\"notify-send\", \"*chromium*\", \"Vivaldi*\"]`"},
 	{"NotificationConfig.BorderColor", "Border color token."},
 	{"NotificationConfig.BorderShow", "Display border around button."},
 	{"NotificationConfig.ButtonBgColor", "Button background color token."},

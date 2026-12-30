@@ -41,6 +41,7 @@ func TestANoticeCarriesOnlyTheHintsItHas(t *testing.T) {
 		"low":      {Notice{Urgency: fdnotify.UrgencyLow}, map[string]any{fdnotify.UrgencyHint: byte(0)}},
 		"critical": {Notice{Urgency: fdnotify.UrgencyCritical}, map[string]any{fdnotify.UrgencyHint: byte(2)}},
 		"reminder": {Notice{Category: fdnotify.ReminderCategory}, map[string]any{fdnotify.CategoryHint: "x-lys.reminder"}},
+		"program":  {Notice{AppName: "Kalender", DesktopEntry: "org.example.calendar"}, map[string]any{fdnotify.DesktopEntryHint: "org.example.calendar"}},
 		"about":    {Notice{Ref: "lys-mail:message:7"}, map[string]any{fdnotify.RefHint: "lys-mail:message:7"}},
 	} {
 		if err := sender.Send(context.Background(), c.notice); err != nil {

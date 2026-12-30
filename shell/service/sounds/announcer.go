@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/service/sounds/soundpolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/pulse/native"
@@ -113,13 +112,8 @@ func (a *Announcer) sound(policy soundpolicy.Policy, n *notifications.Notificati
 	switch {
 	case policy.Mode == soundpolicy.Off, policy.Mode == soundpolicy.Critical && n.Urgency != fdnotify.UrgencyCritical && !reminder:
 		return "", "", false
-	case n.SuppressSound, !a.svc.Audible(n), a.muted():
+	case n.SuppressSound, n.From(policy.MuteApps), !a.svc.Audible(n), a.muted():
 		return "", "", false
-	}
-	for _, pattern := range policy.MuteApps {
-		if glob.Match(pattern, n.AppName) || (n.DesktopEntry != "" && glob.Match(pattern, n.DesktopEntry)) {
-			return "", "", false
-		}
 	}
 	if n.SoundFile != "" && !reminder {
 		return n.SoundFile, n.SoundName, true

@@ -28,13 +28,16 @@ func NewSender(conn *dbus.Conn) *Sender { return &Sender{conn: conn} }
 // fdnotify.ReminderCategory ("" for none). A
 // critical one stays up until dismissed and passes do-not-disturb.
 type Notice struct {
-	AppName  string
-	Summary  string
-	Body     string
-	Icon     string
-	Urgency  fdnotify.Urgency
-	Ref      string
-	Category string
+	AppName string
+	// DesktopEntry is the id of the application's desktop file ("" for none),
+	// by which it is known whatever the language of AppName.
+	DesktopEntry string
+	Summary      string
+	Body         string
+	Icon         string
+	Urgency      fdnotify.Urgency
+	Ref          string
+	Category     string
 }
 
 // message is n as the daemon receives it, its icon also in the
@@ -44,6 +47,9 @@ func (n Notice) message() fdnotify.Message {
 	hints := map[string]dbus.Variant{}
 	if n.Icon != "" {
 		hints[fdnotify.ImagePathHint] = dbus.MakeVariant(n.Icon)
+	}
+	if n.DesktopEntry != "" {
+		hints[fdnotify.DesktopEntryHint] = dbus.MakeVariant(n.DesktopEntry)
 	}
 	if n.Ref != "" {
 		hints[fdnotify.RefHint] = dbus.MakeVariant(n.Ref)

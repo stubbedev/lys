@@ -379,7 +379,7 @@ func encodeHints(n *Notification) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		out["desktop-entry"] = storedHint{Signature: "s", Value: entry}
+		out[fdnotify.DesktopEntryHint] = storedHint{Signature: "s", Value: entry}
 	}
 	if n.Resident {
 		out["resident"] = storedHint{Signature: "b", Value: json.RawMessage("true")}
