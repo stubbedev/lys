@@ -243,12 +243,18 @@ func TestAVocabularyIsForgottenWhenNobodySearches(t *testing.T) {
 		close(done)
 		v.latest = &reading{done: done, began: time.Now()}
 		v.prepare()
+		holds := func() bool {
+			synctest.Wait()
+			v.mu.Lock()
+			defer v.mu.Unlock()
+			return v.latest != nil
+		}
 		time.Sleep(kept - time.Second)
-		if synctest.Wait(); v.latest == nil {
+		if !holds() {
 			t.Error("the words are forgotten too early")
 		}
 		time.Sleep(time.Second)
-		if synctest.Wait(); v.latest != nil {
+		if holds() {
 			t.Error("the words are kept")
 		}
 		v.Close()
