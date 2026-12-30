@@ -140,6 +140,9 @@ type Entry struct {
 	Title string
 	// Subtitle is the dim text beside it, matched.
 	Subtitle string
+	// SubtitleFit is how a word of the query lies in it and the Keywords; with
+	// FitFolder it is a folder alone, with no Alert and no Keywords.
+	SubtitleFit launchermatch.Fit
 	// Keywords are matched and never shown.
 	Keywords string
 	// Icon leads the row; Glyph leads it instead when set (an emoji).

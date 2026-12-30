@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/agenda"
@@ -229,6 +230,34 @@ func TestATodoSaysWhatItHas(t *testing.T) {
 		}
 		if task := row.Data.(calendarapi.Task); (row.Tint == blue) != (task.List == "work") {
 			t.Errorf("%s has the color %#08x", title, row.Tint)
+		}
+	}
+}
+
+// A todo is found by what it says, and its row shows where; letters it has here
+// and there find none.
+func TestATodoIsFoundByWhatItsRowSays(t *testing.T) {
+	f := someTodos()
+	f.Open[1].Todo.Location = "Main Station"
+	late := shelllocale.T("dropdown-calendar-late")
+	for query, want := range map[string]struct {
+		title, beside string
+		marks         []int
+	}{
+		"train":               {title: "Book the train", beside: "Mar 12 · Work"},
+		"station":             {"Book the train", "Mar 12 · Work · Station", []int{16, 17, 18, 19, 20, 21, 22}},
+		"book work":           {"Book the train", "Mar 12 · Work", []int{9, 10, 11, 12}},
+		strings.ToLower(late): {title: "Pay the rent", beside: "Mar 9 · Home"},
+	} {
+		s := &sink{}
+		e := start(t, s, nil, NewTodos(f.deps(), clockOf(todosNow), unlisted(t)))
+		e.SetQuery(query, 1)
+		until(t, s, "#"+SectionTodos.Title(), want.title)
+		q := launchermatch.NewFuzzyQuery(query)
+		row := s.last().Rows[1]
+		beside, _ := row.Beside(nil, q)
+		if marks := row.AppendBeside(nil, beside, q); beside != want.beside || !slices.Equal(marks, want.marks) {
+			t.Errorf("%q: the row says %q marked at %v, want %q at %v", query, beside, marks, want.beside, want.marks)
 		}
 	}
 }

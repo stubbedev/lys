@@ -193,19 +193,19 @@ func (f *Files) found(file fileindex.File, score int32) Found {
 }
 
 // fileQuery finds the files a query matches, as a row of theirs would be
-// matched: by the title, else the title and the folder shown.
+// matched: by the title and the folder shown beside it.
 type fileQuery struct {
 	words *launchermatch.FuzzyQuery
 	home  string
-	// tail is the folder at hand as it follows a title, and needs what a
-	// title must hold ahead of it.
+	// tail is the folder at hand as a row shows it, and needs what a title in
+	// it must hold.
 	tail  []rune
 	needs []int
 	hay   []rune
 }
 
 func (q *fileQuery) enter(folder string) bool {
-	q.tail = append(q.tail[:0], ' ')
+	q.tail = q.tail[:0]
 	if rest, ok := xdg.CutHome(folder, q.home); ok {
 		q.tail, folder = append(q.tail, '~'), rest
 	}
@@ -219,13 +219,12 @@ func (q *fileQuery) score(f *foundFile) (int32, bool) {
 		return 0, false
 	}
 	q.hay = launchermatch.AppendHaystack(q.hay[:0], f.Name)
-	title := len(q.hay)
-	q.hay = append(q.hay, q.tail...)
-	score, ok := scoreRow(q.words, q.hay, title)
+	lift := f.boost
 	if f.recent {
-		score += recentRank
+		lift += recentRank
 	}
-	return score + f.boost, ok
+	found, ok := scoreRow(q.words, q.hay, q.tail, launchermatch.FitFolder)
+	return found.worth(lift), ok
 }
 
 // compare orders as better does the rows of the files.

@@ -32,7 +32,7 @@ var fixtureFiles = []string{
 	"code/lys/readme.md", "code/lys/report.go", "code/reporter/main.go", "code/reporter/",
 	"documents/invoices/invoice-01.pdf", "documents/invoices/invoice-02.pdf", "documents/invoice.pdf",
 	"documents/Ærø ferie.txt", "documents/café menu.txt", "documents/cafeteria.txt", "documents/日本語.txt",
-	"music/re.mp3", "music/a.mp3", "README", "readme.txt", "x.y/same.txt", "x/same.txt",
+	"music/re.mp3", "music/a.mp3", "music/doing.flac", "README", "readme.txt", "x.y/same.txt", "x/same.txt",
 }
 
 // fixtureRoot is a root searching only the files of the fixture tree
@@ -137,9 +137,17 @@ func TestTheFilesAQueryFindsAndTheirOrder(t *testing.T) {
 		{"inv", []string{files, "~/documents/invoices/invoice-02.pdf", bill, "~/documents/invoices", "~/documents/invoices/invoice-01.pdf"}},
 		{"invoice 0", []string{files, "~/documents/invoices/invoice-02.pdf", "~/documents/invoices/invoice-01.pdf"}},
 		{"docs inv", []string{files, "~/documents/invoices/invoice-02.pdf", bill, "~/documents/invoices", "~/documents/invoices/invoice-01.pdf"}},
-		{"lysrea", nil},
-		{"doin", []string{files, "~/documents/invoices/invoice-02.pdf", "~/documents/invoices/invoice-01.pdf"}},
-		{"aero", []string{files, "~/code/reporter/main.go", "~/documents/cafeteria.txt"}},
+		{"lysrea", []string{files, "~/code/lys/readme.md"}},
+		{"doin", []string{files, "~/music/doing.flac", "~/documents/invoices/invoice-02.pdf", "~/documents/invoices/invoice-01.pdf", bill, "~/documents/invoices"}},
+		{"repmain", []string{files, "~/code/reporter/main.go"}},
+		{"reporter/main", []string{files, "~/code/reporter/main.go"}},
+		{"code/main.go", []string{files, "~/code/reporter/main.go"}},
+		{"docs/inv", []string{files, "~/documents/invoices/invoice-02.pdf", "~/documents/invoices/invoice-01.pdf", bill, "~/documents/invoices"}},
+		{"epmain", nil},
+		{"repain", nil},
+		{"mainrep", nil},
+		{"main/reporter", nil},
+		{"aero", nil},
 		{"Ærø", []string{files, "~/documents/Ærø ferie.txt"}},
 		{"cafe", []string{files, "~/documents/cafeteria.txt", "~/documents/café menu.txt"}},
 		{"café", []string{files, "~/documents/café menu.txt"}},
@@ -148,7 +156,7 @@ func TestTheFilesAQueryFindsAndTheirOrder(t *testing.T) {
 		{"txt", []string{files, readme, "~/x.y/same.txt", "~/x/same.txt", "~/documents/cafeteria.txt", "~/documents/日本語.txt", "~/documents/café menu.txt"}},
 		{"zzz", nil},
 		{"money", []string{files, "~/expenses.ods"}},
-		{"gone", []string{files, "~/notes/meeting report.md"}},
+		{"gone", nil},
 		{"~/no", []string{files, "~/notes", "~/notes/plan.md", "~/notes/2025/report.pdf", "~/notes/2025", "~/notes/2025/january.md", "~/notes/meeting report.md"}},
 		{"~/documents/inv", []string{files, "~/documents/invoice.pdf", "~/documents/invoices", "~/documents/invoices/invoice-02.pdf", "~/documents/invoices/invoice-01.pdf"}},
 		{"/files re", []string{reporter, readme, "~/notes/2025/report.pdf", "~/README", "~/music/re.mp3", "~/code/lys/readme.md"}},
@@ -187,8 +195,8 @@ func TestTheFilesScopeListsEveryFileThoseUsedFirst(t *testing.T) {
 		t.Errorf("the list starts %q, want %q", first, want)
 	}
 	slices.Sort(ids)
-	if n := len(slices.Compact(ids)); n != 35 || len(f.Rows) != 35 {
-		t.Errorf("%d rows of %d files, want each of the 35 once", len(f.Rows), n)
+	if n := len(slices.Compact(ids)); n != 36 || len(f.Rows) != 36 {
+		t.Errorf("%d rows of %d files, want each of the 36 once", len(f.Rows), n)
 	}
 }
 
@@ -268,7 +276,7 @@ func drawnQuery(r *rand.Rand, files []Entry) string {
 		e := files[r.IntN(len(files))]
 		text := []rune(e.Title)
 		if r.IntN(3) == 0 {
-			text = []rune(e.Title + e.Subtitle)
+			text = []rune(e.Subtitle + "/" + e.Title)
 		}
 		if r.IntN(2) == 0 {
 			text = []rune(strings.ToLower(string(text)))
@@ -412,5 +420,32 @@ func TestASessionOverKeptRowsCostsTheRowsItShows(t *testing.T) {
 	cost()
 	if got := cost(); got > sessionMax || apps.loads.Load() != 1 {
 		t.Errorf("a session over %d kept rows allocated %d B in load %d, want at most %d and one load", len(entries), got, apps.loads.Load(), sessionMax)
+	}
+}
+
+// However well the letters lie across a folder and a name, and however often the
+// file was used, one with them in its name or its folder alone comes first.
+func TestAMatchAcrossFolderAndNameIsWorthLeast(t *testing.T) {
+	score := func(query, folder, title string, lift int32) int32 {
+		t.Helper()
+		got, ok := scoreRow(launchermatch.NewFuzzyQuery(query), launchermatch.Haystack(title), launchermatch.Haystack(folder), launchermatch.FitFolder)
+		if !ok {
+			t.Fatalf("%q does not find %s in %s", query, title, folder)
+		}
+		return got.worth(lift)
+	}
+	across := score("documentsinvoice", "~/documents", "invoice.pdf", 10_000)
+	for _, other := range []struct{ query, folder, title string }{
+		{"doin", "~/music", "doing.txt"},
+		{"doin", "~/music", "d-------o-------i-------n"},
+		{"doin", "~/documents/invoices", "a.pdf"},
+		{"d", "~/zdz", "a.pdf"},
+	} {
+		if got := score(other.query, other.folder, other.title, 0); got <= across {
+			t.Errorf("%q finds %s in %s for %d, a match across both is worth %d", other.query, other.title, other.folder, got, across)
+		}
+	}
+	if few, many := score("doin", "~/documents", "invoice.pdf", 0), score("doin", "~/documents", "invoice.pdf", 200); many <= few {
+		t.Errorf("a file used often is worth %d across, one never used %d", many, few)
 	}
 }

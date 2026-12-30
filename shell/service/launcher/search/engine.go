@@ -101,7 +101,30 @@ func (r Row) AppendHighlights(dst []int, q *launchermatch.FuzzyQuery) []int {
 	if !r.matched {
 		return dst
 	}
-	return q.AppendTextPositions(dst, r.Entry.Title)
+	return q.AppendTitle(dst, r.Entry.Title, r.Entry.Subtitle, r.Entry.SubtitleFit)
+}
+
+// Beside is what r's row says beside its title for q: its subtitle, and the
+// keywords that q matched where nothing it shows has them, which unseen
+// collects.
+func (r Row) Beside(unseen []string, q *launchermatch.FuzzyQuery) (text string, grown []string) {
+	if !r.matched {
+		return r.Entry.Subtitle, unseen
+	}
+	unseen = q.AppendUnseen(unseen, r.Entry.Keywords, r.Entry.Title, r.Entry.Alert, r.Entry.Subtitle)
+	if len(unseen) == 0 {
+		return r.Entry.Subtitle, unseen
+	}
+	return i18n.Detail(r.Entry.Subtitle, strings.Join(unseen, " ")), unseen
+}
+
+// AppendBeside is AppendHighlights of text, which Beside has the row say: the
+// words q found there and not in the title.
+func (r Row) AppendBeside(dst []int, text string, q *launchermatch.FuzzyQuery) []int {
+	if !r.matched {
+		return dst
+	}
+	return q.AppendBeside(dst, r.Entry.Title, text, r.Entry.SubtitleFit)
 }
 
 // Frame is everything the panel shows for one state of the search.
@@ -1093,10 +1116,11 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 		sec := e.sectionOf(spec.Section)
 		for _, h := range c.hits {
 			entry := &c.entries[h.index]
-			score := h.score + intconv.Clamp[int32](spec.Weight+entry.Rank) + intconv.Clamp[int32](st.learned[entry.Learn])
+			lift := intconv.Clamp[int32](entry.Rank + st.learned[entry.Learn])
 			if useBoosts && entry.Learn != "" {
-				score += intconv.Clamp[int32](e.boosts[entry.Learn])
+				lift += intconv.Clamp[int32](e.boosts[entry.Learn])
 			}
+			score := h.match.worth(lift) + intconv.Clamp[int32](spec.Weight)
 			sec.rows = insertTop(sec.rows, ranked{corpus: c, index: h.index, score: score}, limit)
 		}
 	}
@@ -1168,7 +1192,7 @@ func (e *Engine) queried(c *corpus) {
 	}
 }
 
-// searched ranks a Searcher's rows into its section.
+// searched ranks a Searcher's rows into its section, but those it answered with.
 func (e *Engine) searched(c *corpus, found []Found, limit int) {
 	if len(found) == 0 {
 		return
@@ -1176,6 +1200,9 @@ func (e *Engine) searched(c *corpus, found []Found, limit int) {
 	sec := e.sectionOf(c.spec.Section)
 	for i := range found {
 		f := &found[i]
+		if slices.ContainsFunc(sec.rows, func(r ranked) bool { return r.corpus == c && r.entry().ID == f.Entry.ID }) {
+			continue
+		}
 		score := f.Score + intconv.Clamp[int32](c.spec.Weight)
 		sec.rows = insertTop(sec.rows, foundRow(c, f, score), limit)
 	}

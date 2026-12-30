@@ -201,7 +201,7 @@ func (l *Todos) entry(t calendarapi.Task, now time.Time, parts []string) Entry {
 	if agenda.Late(t, now) {
 		late = shelllocale.T("dropdown-calendar-late")
 	}
-	keywords := append([]string{shelllocale.T("launcher-todo-keywords"), late, t.Todo.Location}, t.Todo.Categories...)
+	keywords := append([]string{shelllocale.T("launcher-todo-keywords"), t.Todo.Location}, t.Todo.Categories...)
 	if len(t.Todo.Alarms) > 0 {
 		keywords = append(keywords, shelllocale.T("launcher-timer-kind-reminder"))
 	}

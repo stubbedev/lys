@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -99,7 +100,7 @@ type fileRow struct{ title, shown string }
 // nil keeps none.
 func (f *Files) entry(d *fileData, row fileRow, icons map[string]launcher.Icon) Entry {
 	path := d.path
-	e := Entry{ID: path, Learn: path, Title: row.title, Subtitle: row.shown, Data: d}
+	e := Entry{ID: path, Learn: path, Title: row.title, Subtitle: row.shown, SubtitleFit: launchermatch.FitFolder, Data: d}
 	if d.dir {
 		e.Icon = iconFolder
 		e.Completion = strings.TrimSuffix(e.Subtitle, "/") + "/" + e.Title + "/"

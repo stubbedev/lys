@@ -632,8 +632,9 @@ type searchRow struct {
 	// positions and markup are the highlight's memory.
 	positions []int
 	markup    []byte
+	unseen    []string
 	alert     *widget.Label
-	subtitle  *widget.Label
+	subtitle  *widget.RichLabel
 	hint      *widget.Label
 	header    *widget.Label
 }
@@ -659,7 +660,8 @@ func newSearchRow(l *searchList) *searchRow {
 	r.alert = widget.NewLabel(widget.TextFace{Font: l.font, Px: launcherview.SmallPx()}, "", 0)
 	r.alert.AddClass(css.Error)
 	r.AppendAligned(r.alert, false, widget.AlignCenter)
-	r.subtitle = widget.NewLabel(widget.TextFace{Font: l.font, Px: launcherview.SmallPx()}, "", 0)
+	r.subtitle = widget.NewRichLabel(widget.TextFace{Font: l.font, Px: launcherview.SmallPx()}, "", 0)
+	r.subtitle.SetVariants(l.variants)
 	r.subtitle.AddClass("launcher-search-row-subtitle", css.DimLabel)
 	r.subtitle.SetEllipsize(widget.EllipsizeEnd)
 	r.AppendAligned(r.subtitle, true, widget.AlignCenter)
@@ -717,12 +719,12 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	}
 	e := row.Entry
 	r.positions = row.AppendHighlights(r.positions[:0], &r.l.v.hl)
-	r.markup = appendHighlightMarkup(r.markup[:0], e.Title, r.positions, r.l.highlightTag())
-	if string(r.markup) != r.title.Markup() {
-		r.title.SetMarkup(string(r.markup))
-	}
+	r.mark(r.title, e.Title)
 	r.alert.SetText(e.Alert)
-	r.subtitle.SetText(e.Subtitle)
+	var beside string
+	beside, r.unseen = row.Beside(r.unseen[:0], &r.l.v.hl)
+	r.positions = row.AppendBeside(r.positions[:0], beside, &r.l.v.hl)
+	r.mark(r.subtitle, beside)
 	hint := e.Hint
 	if hint == "" {
 		hint = row.QuickHint()
@@ -740,6 +742,14 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	}
 	r.icon.SetTint(e.Tint)
 	r.l.bindAsync(r.icon, iconSource(e.Icon, r.l.types))
+}
+
+// mark has l say text, marked at the row's positions.
+func (r *searchRow) mark(l *widget.RichLabel, text string) {
+	r.markup = appendHighlightMarkup(r.markup[:0], text, r.positions, r.l.highlightTag())
+	if string(r.markup) != l.Markup() {
+		l.SetMarkup(string(r.markup))
+	}
 }
 
 // numberHints are the rows' shortcut labels.

@@ -11,9 +11,14 @@ import (
 )
 
 const (
-	// subtitlePenalty ranks a match only in a row's subtitle or keywords
-	// below the same match in its title.
+	// subtitlePenalty ranks a match beside a row's title, in its alert, its
+	// subtitle or its keywords, below the same match in its title.
 	subtitlePenalty = 24
+	// acrossMost is the most that a match across the folder and the name is worth,
+	// less than any other, whatever is added to it, and acrossStep what one of its
+	// points takes.
+	acrossMost = 8
+	acrossStep = 32
 	// sectionStickiness is how far a section must overtake another
 	// before they swap, so sections do not trade places on every
 	// keystroke.
@@ -33,7 +38,7 @@ const (
 // hit is one matched entry of a corpus.
 type hit struct {
 	index int32
-	score int32
+	match match
 }
 
 // corpus is one provider's rows matched against the query, on the engine
@@ -85,38 +90,56 @@ func (c *corpus) set(entries []Entry) {
 // matcher matches rows against a query, over memory reused from one to
 // the next.
 type matcher struct {
-	query launchermatch.FuzzyQuery
-	hay   []rune
+	query         launchermatch.FuzzyQuery
+	title, beside []rune
 }
 
-// score is e's: its title's, else its whole text's for less.
-func (m *matcher) score(e *Entry) (int32, bool) {
-	if m.query.Misses(nil, e.Title, e.Subtitle, e.Keywords) {
-		return 0, false
-	}
-	m.hay = launchermatch.AppendHaystack(m.hay[:0], e.Title)
-	title := len(m.hay)
-	for _, more := range [...]string{e.Subtitle, e.Keywords} {
-		if more != "" {
-			m.hay = launchermatch.AppendHaystack(append(m.hay, ' '), more)
+// match matches e.
+func (m *matcher) match(e *Entry) (match, bool) {
+	m.beside = m.beside[:0]
+	if e.SubtitleFit == launchermatch.FitFolder {
+		if m.query.Misses(nil, e.Subtitle, "/", e.Title) {
+			return match{}, false
+		}
+		m.beside = launchermatch.AppendHaystack(m.beside, e.Subtitle)
+	} else {
+		if m.query.Misses(nil, e.Title, e.Alert, e.Subtitle, e.Keywords) {
+			return match{}, false
+		}
+		for _, more := range [...]string{e.Alert, e.Subtitle, e.Keywords} {
+			if more != "" {
+				m.beside = launchermatch.AppendHaystack(append(m.beside, ' '), more)
+			}
 		}
 	}
-	return scoreRow(&m.query, m.hay, title)
+	m.title = launchermatch.AppendHaystack(m.title[:0], e.Title)
+	return scoreRow(&m.query, m.title, m.beside, e.SubtitleFit)
 }
 
-// scoreRow scores a row's whole text, its title the first title
-// characters of it: the title alone, else the whole for less.
-func scoreRow(q *launchermatch.FuzzyQuery, whole []rune, title int) (int32, bool) {
-	if s, ok := q.Score(whole[:title]); ok {
-		return intconv.Clamp[int32](s), true
+// scoreRow matches a row by its title, and by what it has beside it.
+func scoreRow(q *launchermatch.FuzzyQuery, title, other []rune, fit launchermatch.Fit) (match, bool) {
+	score, place, ok := q.ScoreBeside(title, other, fit)
+	return match{score: intconv.Clamp[int32](score), place: place}, ok
+}
+
+// match is how well a row matches, and where.
+type match struct {
+	score int32
+	place launchermatch.Place
+}
+
+// worth is the score of a row that matches so, with lift for what else speaks for
+// it: less where a word is only beside its title, and least where one goes across
+// both.
+func (m match) worth(lift int32) int32 {
+	switch m.place {
+	case launchermatch.Across:
+		return min(max((m.score+lift)/acrossStep, 1), acrossMost)
+	case launchermatch.Beside:
+		return max(m.score-subtitlePenalty, acrossMost+1) + lift
+	case launchermatch.InTitle:
 	}
-	if len(whole) == title {
-		return 0, false
-	}
-	if s, ok := q.Score(whole); ok {
-		return intconv.Clamp[int32](max(s-subtitlePenalty, 1)), true
-	}
-	return 0, false
+	return m.score + lift
 }
 
 // scan brings hits up to query: only the last query's hits when query
@@ -128,8 +151,8 @@ func (c *corpus) scan(m *matcher, query string) {
 		c.tested += uint64(len(c.hits))
 		kept := c.hits[:0]
 		for _, h := range c.hits {
-			if s, ok := m.score(&c.entries[h.index]); ok {
-				kept = append(kept, hit{index: h.index, score: s})
+			if found, ok := m.match(&c.entries[h.index]); ok {
+				kept = append(kept, hit{index: h.index, match: found})
 			}
 		}
 		c.hits = kept
@@ -138,8 +161,8 @@ func (c *corpus) scan(m *matcher, query string) {
 	c.tested += uint64(len(c.entries))
 	c.hits = c.hits[:0]
 	for i := range c.entries {
-		if s, ok := m.score(&c.entries[i]); ok {
-			c.hits = append(c.hits, hit{index: intconv.Clamp[int32](i), score: s})
+		if found, ok := m.match(&c.entries[i]); ok {
+			c.hits = append(c.hits, hit{index: intconv.Clamp[int32](i), match: found})
 		}
 	}
 }

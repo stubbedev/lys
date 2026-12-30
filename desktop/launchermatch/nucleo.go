@@ -486,7 +486,17 @@ func (cfg matchConfig) substringMatch(hay, needle []rune) (int, bool) {
 	case len(needle) == 1:
 		return cfg.substringMatch1(hay, needle[0])
 	}
-	best, bestPos := 0, 0
+	at := cfg.substringAt(hay, needle)
+	if at < 0 {
+		return 0, false
+	}
+	return cfg.calculateScore(hay, needle, at, at+len(needle)), true
+}
+
+// substringAt is where hay has needle in one piece, best at the start of a word,
+// -1 for nowhere.
+func (cfg matchConfig) substringAt(hay, needle []rune) int {
+	best, bestPos := 0, -1
 	for i := 0; i+len(needle) <= len(hay); i++ {
 		if !cfg.equalAt(hay, needle, i) {
 			continue
@@ -500,10 +510,7 @@ func (cfg matchConfig) substringMatch(hay, needle []rune) (int, bool) {
 			}
 		}
 	}
-	if best == 0 {
-		return 0, false
-	}
-	return cfg.calculateScore(hay, needle, bestPos, bestPos+len(needle)), true
+	return bestPos
 }
 
 func (cfg matchConfig) equalAt(hay, needle []rune, at int) bool {

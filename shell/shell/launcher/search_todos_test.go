@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,9 +88,18 @@ func TestThePanelFindsAndReadsTodos(t *testing.T) {
 	savePanel(t, data, "todos")
 	h.typed(p, "train")
 	h.until("the todo", func() bool { return p.selectedTitle() == "Book the train to Berlin" })
+	h.waitTitles(p, "Book the train to Berlin")
 	h.previews(p, "Book the train to Berlin")
 	paintPanel(p, data)
 	savePanel(t, data, "todos-preview")
+	h.typed(p, "station")
+	h.waitTitles(p, "Book the train to Berlin")
+	h.previews(p, "Book the train to Berlin")
+	paintPanel(p, data)
+	if got := p.v.list.shown[1].(*searchRow).subtitle; got.Text() != "Tomorrow · Work · Station" || !strings.HasSuffix(got.Markup(), ">Station</span>") {
+		t.Errorf("found by its place the row says %q", got.Markup())
+	}
+	savePanel(t, data, "todos-beside")
 	h.typed(p, "todo call Ana tomorrow 9:00 !high #work")
 	h.waitTitles(p, shelllocale.T("launcher-todo-add"))
 	h.until("its icon", func() bool { return len(p.v.list.waiting) == 0 })
