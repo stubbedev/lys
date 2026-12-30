@@ -233,3 +233,36 @@ func TestACallIsJoinedOrItsLinkCopied(t *testing.T) {
 		t.Errorf("a call offers %+v", got)
 	}
 }
+
+func TestTheUserIsBusyWithWhatTheyGoTo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		free, asked, called := at(1, 9, "free"), at(1, 9, "asked"), at(1, 9, "called off")
+		free.Free, asked.Answer, called.Status = true, ical.AnswerNeeded, ical.StatusCancelled
+		r := follow(t, nil, days(1, 2, "holiday"), free, asked, called, at(1, 9, "standup"), at(1, 11, "review"))
+		defer r.Close()
+		nine := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
+		if _, _, known := r.Busy(nine); known {
+			t.Error("a month that was not read is known")
+		}
+		synctest.Wait()
+		for _, c := range []struct {
+			now     time.Time
+			running []string
+			changes time.Time
+		}{
+			{nine.Add(-time.Minute), nil, nine},
+			{nine, []string{"standup"}, nine.Add(time.Hour)},
+			{nine.Add(time.Hour), nil, nine.Add(2 * time.Hour)},
+			{nine.Add(3 * time.Hour), nil, time.Time{}},
+		} {
+			running, changes, known := r.Busy(c.now)
+			var names []string
+			for _, e := range running {
+				names = append(names, e.Summary)
+			}
+			if !known || !slices.Equal(names, c.running) || !changes.Equal(c.changes) {
+				t.Errorf("at %s: busy with %q until %s, known %v; want %q until %s", c.now, names, changes, known, c.running, c.changes)
+			}
+		}
+	})
+}

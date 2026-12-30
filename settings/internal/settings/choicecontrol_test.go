@@ -77,9 +77,9 @@ func TestEveryClosedChoiceShowsAStoredValueOutsideItsOptions(t *testing.T) {
 						}
 						checked[r.path] = true
 						items := c.pick.Items()
-						first := c.choice.options[0].label
-						if c.choice.unset != "" {
-							first = c.choice.unset
+						first := c.choice.unset
+						if first == "" {
+							first = c.choice.options[0].label
 						}
 						if !c.unknown.Visible() || c.pick.Selected() != 0 || items[0] != kept || slices.Contains(items[1:], kept) || items[c.pick.Selected()] == first {
 							t.Errorf("%s on %s: shows %q of %q, unknown marked %v", r.path, p.id, items[c.pick.Selected()], items, c.unknown.Visible())

@@ -37,6 +37,8 @@ type Event struct {
 	Call       calendarapi.Call
 	// off is an event that does not take place or that the user does not go to.
 	off bool
+	// busy is an event that the user goes to and that takes their time.
+	busy bool
 }
 
 // EventOf is o for a reader in zone.
@@ -44,7 +46,8 @@ func EventOf(o calendarapi.Occurrence, zone *time.Location) Event {
 	return Event{
 		Key: o.Key, UID: o.UID, Summary: o.Summary, Location: o.Location, Color: o.Color, Call: o.Call,
 		Start: o.Start.In(zone), End: o.End.In(zone), AllDay: o.Start.Kind == calendarapi.Day,
-		off: o.Status == ical.StatusCancelled || o.Answer == ical.Declined,
+		off:  o.Status == ical.StatusCancelled || o.Answer == ical.Declined,
+		busy: !o.Free && !o.Tentative(),
 	}
 }
 
@@ -199,6 +202,30 @@ func (a *Agenda) Near(now time.Time, lead time.Duration) (Event, bool) {
 // week: one the user leaves the desk for.
 func (a *Agenda) NextAway(now time.Time) (Event, bool) {
 	return a.nextWhere(now, func(e Event) bool { return e.Location != "" && e.Location != e.Call.URL && e.Start.After(now) })
+}
+
+// Busy is the events running at now that say the user is busy, never one of a
+// whole day, and when others may be, the zero time for not today; false while
+// the events of the day are not known.
+func (a *Agenda) Busy(now time.Time) (running []Event, changes time.Time, known bool) {
+	today := a.Month(now.Year(), now.Month())
+	if today == nil || !a.Available() {
+		return nil, time.Time{}, false
+	}
+	for _, e := range today.Day(now.Day()) {
+		if e.AllDay || e.off || !e.busy || !now.Before(e.End) {
+			continue
+		}
+		at := e.Start
+		if !now.Before(e.Start) {
+			running = append(running, e)
+			at = e.End
+		}
+		if changes.IsZero() || at.Before(changes) {
+			changes = at
+		}
+	}
+	return running, changes, true
 }
 
 func (a *Agenda) nextWhere(now time.Time, fits func(Event) bool) (Event, bool) {

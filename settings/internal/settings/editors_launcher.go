@@ -98,6 +98,34 @@ func personProblem(name string, listed []string) string {
 	return ""
 }
 
+// focusProfileRow edits a row as one of the configured Focus profiles, the first
+// of them for none.
+var focusProfileRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	c := &focusProfileChoice{k: k, choiceControl: newChoiceControl(k, slotOf[string](s), closedChoice{
+		options: focusProfileChoices(k), unset: locale.T().Get("settings-focus-profile-first"), live: true,
+	})}
+	c.root.claim(c)
+	return c
+})
+
+// focusProfileChoice offers the profiles as they are now each time its page is
+// read again.
+type focusProfileChoice struct {
+	*choiceControl
+	k *kit
+}
+
+func (c *focusProfileChoice) refresh() { c.setOptions(focusProfileChoices(c.k)) }
+
+func focusProfileChoices(k *kit) []choice {
+	profiles := k.store.svc.Config().Launcher.Search.FocusProfiles
+	out := make([]choice, len(profiles))
+	for i, p := range profiles {
+		out[i] = choice{value: p.Name, label: p.Name}
+	}
+	return out
+}
+
 var focusProfileCards = cardSpec{
 	identity: focusProfileForm.identity("name"),
 	fields: []cardField{

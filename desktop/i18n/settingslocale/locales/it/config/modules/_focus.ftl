@@ -5,6 +5,12 @@
 settings-modules-focus-format = Formato dell'etichetta
     .description = Ciò che mostra l'etichetta, composto dai valori dell'elemento e da testo libero
 
+settings-modules-focus-during-meetings = Concentrazione durante le riunioni
+    .description = Iniziare una sessione di Concentrazione con un evento in cui si è occupati e finirla con esso. I giorni interi, gli eventi liberi e gli inviti non accettati non ne iniziano
+
+settings-modules-focus-meeting-profile = Profilo di Concentrazione
+    .description = Le app che una sessione durante una riunione blocca e le app e le persone che lascia passare
+
 settings-modules-focus-icon-name = Nome dell'icona
     .description = Nome dell'icona simbolica
 

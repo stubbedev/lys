@@ -5,6 +5,12 @@
 settings-modules-focus-format = Format du libellé
     .description = Ce qu'affiche le libellé, composé des valeurs de l'élément et de texte libre
 
+settings-modules-focus-during-meetings = Concentration pendant les réunions
+    .description = Commencer une session de Concentration avec un événement où vous êtes occupé et la terminer avec lui. Les journées entières, les événements libres et les invitations non acceptées n’en commencent aucune
+
+settings-modules-focus-meeting-profile = Profil de Concentration
+    .description = Les apps qu’une session pendant une réunion bloque, et les apps et personnes qu’elle laisse passer
+
 settings-modules-focus-icon-name = Nom de l'icône
     .description = Nom d'icône symbolique
 

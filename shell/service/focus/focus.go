@@ -90,6 +90,9 @@ type Session struct {
 	Profile Profile   `json:"profile"`
 	Started time.Time `json:"started"`
 	Ends    time.Time `json:"ends"`
+	// Meeting is the ID of the meeting the session is for, "" for one the
+	// user started.
+	Meeting string `json:"meeting,omitempty"`
 }
 
 // Left is how long s has to run at now, rounded up to the minute.
@@ -191,12 +194,17 @@ func New(d Deps) *Service {
 // first; a time the clock has reached is ErrEndPassed and changes
 // nothing.
 func (s *Service) Start(p Profile, ends time.Time) (Session, error) {
+	return s.start(Session{Profile: p, Ends: ends})
+}
+
+// start runs sess from now on.
+func (s *Service) start(sess Session) (Session, error) {
 	now := s.d.Clock.Now()
-	if !ends.After(now) {
+	if !sess.Ends.After(now) {
 		return Session{}, ErrEndPassed
 	}
 	s.End()
-	sess := Session{Profile: p, Started: now, Ends: ends}
+	sess.Started = now
 	if err := s.hold(sess); err != nil {
 		return Session{}, err
 	}

@@ -5,6 +5,12 @@
 settings-modules-focus-format = Labelformaat
     .description = Wat het label toont, opgebouwd uit de waarden van het item en eigen tekst
 
+settings-modules-focus-during-meetings = Focus tijdens afspraken
+    .description = Een focussessie beginnen met een afspraak waarbij u bezet bent, en ermee eindigen. Hele dagen, vrije afspraken en niet-geaccepteerde uitnodigingen beginnen er geen
+
+settings-modules-focus-meeting-profile = Focusprofiel
+    .description = De apps die een sessie tijdens een afspraak blokkeert en de apps en mensen die ze doorlaat
+
 settings-modules-focus-icon-name = Pictogramnaam
     .description = Naam van het symbolische pictogram
 

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -50,6 +51,51 @@ func newFocus(application *app.Application, notifs *notifications.Service, clock
 	return focus.New(d)
 }
 
+// followMeetings has sessions of cfg's profile during the events of events,
+// until stop; configure takes another configuration.
+func followMeetings(sessions *focus.Service, events *agenda.Agenda, cfg *config.Config) (configure func(*config.Config), stop func()) {
+	if sessions == nil || events == nil {
+		return func(*config.Config) {}, func() {}
+	}
+	follower := sessions.Follow(meetings{events}, meetingProfile(cfg))
+	return func(next *config.Config) { follower.Choose(meetingProfile(next)) }, follower.Close
+}
+
+// meetings is the events of an agenda as Focus follows them.
+type meetings struct{ *agenda.Agenda }
+
+func (m meetings) Running(now time.Time) (running []focus.Meeting, changes time.Time, known bool) {
+	busy, changes, known := m.Busy(now)
+	for _, e := range busy {
+		running = append(running, focus.Meeting{ID: e.UID + "@" + e.Start.UTC().Format(time.RFC3339), Ends: e.End})
+	}
+	return running, changes, known
+}
+
+// meetingProfile is the profile of a session during a meeting as cfg has it, nil
+// for no session.
+func meetingProfile(cfg *config.Config) *focus.Profile {
+	during := cfg.Focus
+	if !during.DuringMeetings {
+		return nil
+	}
+	var name string
+	if during.MeetingProfile != nil {
+		name = *during.MeetingProfile
+	}
+	profile, ok := focusProfile(cfg, name)
+	if !ok {
+		log.Printf("focus: no session during meetings: no profile is called %q", name)
+		return nil
+	}
+	return &profile
+}
+
+// focusProfile is cfg's profile called name, the first one for "".
+func focusProfile(cfg *config.Config, name string) (focus.Profile, bool) {
+	return focus.ProfileNamed(focus.ProfilesOf(cfg.Launcher.Search.FocusProfiles), name)
+}
+
 // focusControl is the Focus sessions for Focus1.
 type focusControl struct {
 	sessions *focus.Service
@@ -57,7 +103,7 @@ type focusControl struct {
 }
 
 func (c focusControl) Start(profile string, ends time.Time) error {
-	chosen, ok := focus.ProfileNamed(focus.ProfilesOf(c.config().Launcher.Search.FocusProfiles), profile)
+	chosen, ok := focusProfile(c.config(), profile)
 	if !ok {
 		return dbusx.ErrNotFound.Errorf("no Focus profile is called %q", profile)
 	}

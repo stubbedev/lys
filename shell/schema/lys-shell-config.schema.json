@@ -3525,6 +3525,11 @@
           "default": "bg-surface-elevated",
           "description": "Button background color token."
         },
+        "during-meetings": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Begin a Focus session with an event of your calendars that says you are\nbusy, and end it with the event. An event of a whole day, one marked\nfree, and one you have not accepted begin none."
+        },
         "format": {
           "$ref": "#/$defs/string",
           "default": "{{ minutes }}m",
@@ -3583,6 +3588,11 @@
           "$ref": "#/$defs/ClickAction",
           "default": "lysctl focus stop",
           "description": "Action on left click. Default ends the Focus session."
+        },
+        "meeting-profile": {
+          "$ref": "#/$defs/Nullable_string",
+          "default": null,
+          "description": "The Focus profile of those sessions, by its name in\n`launcher.search.focus-profiles`. Left out, the first one."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
@@ -6224,16 +6234,6 @@
       "minimum": 0,
       "type": "integer"
     },
-    "LockdownConfig": {
-      "description": "Features no app may use while set.",
-      "properties": {
-        "disable-application-handlers": {
-          "$ref": "#/$defs/boolean",
-          "default": false,
-          "description": "Refuse opening URIs and files in other applications."
-        },
-        "disable-camera": {
-          "$ref": "#/$defs/boolean",
     "LockEvent": {
       "description": "What the lock screen says of the next event.",
       "oneOf": [
@@ -6254,6 +6254,16 @@
         }
       ]
     },
+    "LockdownConfig": {
+      "description": "Features no app may use while set.",
+      "properties": {
+        "disable-application-handlers": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Refuse opening URIs and files in other applications."
+        },
+        "disable-camera": {
+          "$ref": "#/$defs/boolean",
           "default": false,
           "description": "Refuse camera access."
         },
@@ -6340,6 +6350,7 @@
             "fingerprint": true,
             "grace-period-ms": 0,
             "lock-on-start": false,
+            "next-event": "nothing",
             "pam-service": "lys-shell",
             "show-battery": true,
             "show-media": true,
@@ -6350,7 +6361,6 @@
         "max-attempts": {
           "$ref": "#/$defs/uint32",
           "default": 0,
-            "next-event": "nothing",
           "description": "Lock screen only. Maximum failed password attempts before further\ninput is blocked\n(`0` = unlimited). A locked session stays locked regardless."
         },
         "show-clock": {
@@ -6440,6 +6450,11 @@
           "default": false,
           "description": "Lock the session as soon as the shell starts. For autologin setups\n(e.g. greetd with no password at boot) where the lock screen is the\naccess gate: the session comes up locked and requires the password\nbefore use. Off by default — a normal login has already authenticated."
         },
+        "next-event": {
+          "$ref": "#/$defs/LockEvent",
+          "default": "nothing",
+          "description": "What the lock screen says of the next event of your calendars, under the\nclock on the day it is on. Whoever passes your screen reads it, so it is\noff. A private event never has its title shown."
+        },
         "pam-service": {
           "$ref": "#/$defs/PamService",
           "default": "lys-shell",
@@ -6449,11 +6464,6 @@
           "$ref": "#/$defs/boolean",
           "default": true,
           "description": "Show the battery's charge in the top right corner. Absent on a\nmachine without a battery."
-        },
-        "next-event": {
-          "$ref": "#/$defs/LockEvent",
-          "default": "nothing",
-          "description": "What the lock screen says of the next event of your calendars, under the\nclock on the day it is on. Whoever passes your screen reads it, so it is\noff. A private event never has its title shown."
         },
         "show-media": {
           "$ref": "#/$defs/boolean",
@@ -7577,6 +7587,7 @@
             "border-color": "accent",
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
+            "during-meetings": false,
             "format": "{{ minutes }}m",
             "icon-bg-color": "accent",
             "icon-color": "auto",
@@ -7586,6 +7597,7 @@
             "label-max-length": 0,
             "label-show": true,
             "left-click": "lysctl focus stop",
+            "meeting-profile": null,
             "middle-click": "",
             "right-click": "",
             "scroll-down": "",
@@ -9197,6 +9209,12 @@
         {
           "type": "null"
         }
+      ]
+    },
+    "Nullable_string": {
+      "type": [
+        "string",
+        "null"
       ]
     },
     "Numbering": {
@@ -13436,6 +13454,7 @@
           "fingerprint": true,
           "grace-period-ms": 0,
           "lock-on-start": false,
+          "next-event": "nothing",
           "pam-service": "lys-shell",
           "show-battery": true,
           "show-media": true,
@@ -13454,7 +13473,6 @@
           "deny": []
         },
         "confirm": [
-          "next-event": "nothing",
           "mail_send",
           "mail_delete",
           "network_proxy",
@@ -13767,6 +13785,7 @@
           "border-color": "accent",
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
+          "during-meetings": false,
           "format": "{{ minutes }}m",
           "icon-bg-color": "accent",
           "icon-color": "auto",
@@ -13776,6 +13795,7 @@
           "label-max-length": 0,
           "label-show": true,
           "left-click": "lysctl focus stop",
+          "meeting-profile": null,
           "middle-click": "",
           "right-click": "",
           "scroll-down": "",

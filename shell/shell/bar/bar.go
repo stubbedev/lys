@@ -313,12 +313,15 @@ type shellStart struct {
 	lateStarts   map[string]lateStart
 	backlights   *brightness.System
 	inhibitState *idleinhibit.State
-	idle         *idlePolicy
-	forecasts    *weather.Providers
-	pairing      btPairingNotifiers
-	weatherSvc   *weather.Service
-	notifSvc     *notifications.Service
-	media        *mpris.Service
+	// configureMeetings takes another configuration for the Focus sessions
+	// during meetings.
+	configureMeetings func(*config.Config)
+	idle              *idlePolicy
+	forecasts         *weather.Providers
+	pairing           btPairingNotifiers
+	weatherSvc        *weather.Service
+	notifSvc          *notifications.Service
+	media             *mpris.Service
 	// home is the user's home directory.
 	home      string
 	sounds    *sounds.Announcer
@@ -520,6 +523,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.notifSvc = notifs
 	s.ctx.Notifications = s.notifSvc
 	s.ctx.Focus = newFocus(s.application, s.notifSvc, s.ctx.Clock, xdg.OS)
+	configureMeetings, stopMeetings := followMeetings(s.ctx.Focus, events, s.cfg)
+	s.configureMeetings = configureMeetings
+	s.down.add(stopMeetings)
 	if svc := s.notifSvc; svc != nil {
 		s.down.add(func() {
 			if err := svc.Shutdown(notificationFlushTimeout); err != nil {
@@ -972,6 +978,7 @@ func (s *shellStart) mount() {
 				s.sounds.SetPolicy(next.Notification.SoundPolicy())
 			}
 			s.weatherSvc.Configure(weatherSettings(next.Weather))
+			s.configureMeetings(next)
 			if s.wall != nil {
 				s.wall.SetConfig(next)
 			}

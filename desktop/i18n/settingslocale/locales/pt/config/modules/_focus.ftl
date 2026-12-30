@@ -5,6 +5,12 @@
 settings-modules-focus-format = Formato da etiqueta
     .description = O que a etiqueta mostra, composto pelos valores do item e por texto próprio
 
+settings-modules-focus-during-meetings = Foco durante as reuniões
+    .description = Começar uma sessão de Foco com um evento em que está ocupado e terminá-la com ele. Dias inteiros, eventos livres e convites não aceites não começam nenhuma
+
+settings-modules-focus-meeting-profile = Perfil de Foco
+    .description = As apps que uma sessão durante uma reunião bloqueia e as apps e pessoas que deixa passar
+
 settings-modules-focus-icon-name = Nome do ícone
     .description = Nome do ícone simbólico
 

@@ -379,8 +379,14 @@ const focusSessionID = "focus-session"
 func focusPage(*config.Config) pageSpec {
 	const m = "modules.focus"
 	return barItemPage(config.ModuleFocus, pageSpec{navKey: "settings-nav-focus", icon: config.FocusIcon, header: "settings-page-focus"}, barItemParts{
-		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
-		icons:    iconPerState(m + ".icon-name"),
+		sections: []sectionSpec{
+			{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}},
+			{title: "settings-section-focus-automatic", rows: []rowSpec{
+				field(m + ".during-meetings"),
+				field(m+".meeting-profile", focusProfileRow, shownWhen(m+".during-meetings", switchedOn)),
+			}},
+		},
+		icons: iconPerState(m + ".icon-name"),
 	})
 }
 

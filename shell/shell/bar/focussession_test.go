@@ -66,3 +66,40 @@ func TestFocus1RunsTheShellsFocusSessions(t *testing.T) {
 	}
 	require(focusipc.Session{})
 }
+
+func TestAMeetingBeginsASessionOfTheChosenProfile(t *testing.T) {
+	name := func(s string) *string { return &s }
+	for title, c := range map[string]struct {
+		during  bool
+		profile *string
+		want    *focus.Profile
+	}{
+		"off":              {false, name("Meetings"), nil},
+		"the first":        {true, nil, &focus.Profile{Name: "Deep Work"}},
+		"the chosen":       {true, name("Meetings"), &focus.Profile{Name: "Meetings"}},
+		"one that is gone": {true, name("Writing"), nil},
+	} {
+		cfg := config.Defaults()
+		cfg.Launcher.Search.FocusProfiles = []config.LauncherFocusProfile{{Name: "Deep Work"}, {Name: "Meetings"}}
+		cfg.Focus.DuringMeetings, cfg.Focus.MeetingProfile = c.during, c.profile
+		got := meetingProfile(cfg)
+		if (got == nil) != (c.want == nil) || got != nil && got.Name != c.want.Name {
+			t.Errorf("%s: a meeting runs a session of %+v, want %+v", title, got, c.want)
+		}
+	}
+	if meetingProfile(config.Defaults()) != nil {
+		t.Error("meetings begin sessions by default")
+	}
+}
+
+func TestTheMeetingsAreTheEventsTheUserIsBusyWith(t *testing.T) {
+	_, events := calendarFixture(t)
+	nine := time.Date(2027, time.March, 10, 9, 0, 0, 0, time.Local)
+	running, changes, known := meetings{events}.Running(nine)
+	if !known || len(running) != 1 || !running[0].Ends.Equal(nine.Add(15*time.Minute)) || !changes.Equal(running[0].Ends) {
+		t.Errorf("at nine %+v run until %s, known %v", running, changes, known)
+	}
+	if running, _, _ := (meetings{events}).Running(time.Date(2027, time.March, 22, 9, 0, 0, 0, time.Local)); len(running) != 0 {
+		t.Errorf("a whole day is a meeting: %+v", running)
+	}
+}

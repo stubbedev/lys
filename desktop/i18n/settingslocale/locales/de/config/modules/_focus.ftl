@@ -5,6 +5,12 @@
 settings-modules-focus-format = Beschriftungsformat
     .description = Was die Beschriftung zeigt, zusammengesetzt aus den Werten des Elements und eigenem Text
 
+settings-modules-focus-during-meetings = Fokus während Terminen
+    .description = Eine Fokus-Sitzung mit einem Termin beginnen, zu dem Sie beschäftigt sind, und mit ihm beenden. Ganztägige und freie Termine und nicht angenommene Einladungen beginnen keine
+
+settings-modules-focus-meeting-profile = Fokus-Profil
+    .description = Die Apps, die eine Sitzung während eines Termins blockiert, und die Apps und Personen, die sie durchlässt
+
 settings-modules-focus-icon-name = Symbolname
     .description = Symbolischer Symbolname
 

@@ -5,6 +5,12 @@
 settings-modules-focus-format = Label Format
     .description = What the label shows, built from the item's values and text of your own
 
+settings-modules-focus-during-meetings = Focus During Meetings
+    .description = Begin a Focus session with an event that says you are busy, and end it with the event. Whole days, free events and invitations you have not accepted begin none
+
+settings-modules-focus-meeting-profile = Focus Profile
+    .description = The apps a session during a meeting blocks and the apps and people it lets through
+
 settings-modules-focus-icon-name = Icon Name
     .description = Symbolic icon name
 

@@ -160,6 +160,17 @@ launcher:
 
 The [`focus`](/shell/config/modules/focus) module shows the minutes left in the bar, and a click on it ends the session. `lysctl focus start 'Deep Work' --for 1h30m` starts one from a script. Without profiles a session is do not disturb alone.
 
+A session can also follow your calendars: it begins with an event that says you are busy and ends with it. Turn on **Focus During Meetings** on Settings' Focus page, and pick the profile there, or:
+
+```yaml
+modules:
+  focus:
+    during-meetings: true
+    meeting-profile: Deep Work
+```
+
+Whole-day events, events marked free and invitations you have not accepted begin none. A session you started yourself is left as it is, and one you end stays ended for the rest of that meeting.
+
 ::: details What happens during a session
 - Notifications show only from the allowed apps and people. A person is matched against the notification's title, where chat apps put the sender.
 - Windows of blocked apps are minimized, and again when they open or come back.

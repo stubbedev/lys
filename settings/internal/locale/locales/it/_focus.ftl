@@ -3,6 +3,7 @@ settings-focus-blocked-none = Nessuna app bloccata
 settings-focus-allow = Lascia passare un’app
 settings-focus-allowed-none = Nessuna app passa
 settings-focus-profile-add = Aggiungi profilo di Concentrazione
+settings-focus-profile-first = Primo profilo
 settings-focus-person-placeholder = Un nome, come lo mostrano le app di chat
 settings-focus-person-add = Lascia passare una persona
 settings-focus-person-empty = Scrivi prima un nome
