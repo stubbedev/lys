@@ -62,6 +62,8 @@
     </mime-info>
   '';
 
+  launcherAmong = layers: ''any(l["namespace"] == "lys-shell-launcher" for l in ${layers})'';
+
   clipboardScript = pkgs.writeText "lys-shell-clipboard.py" ''
     import json
     import os
@@ -100,7 +102,7 @@
         machine.wait_until_fails("kill -0 $(cat /tmp/lys/wl-copy.pid)", timeout=10)
 
     def launcher_open():
-        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lysctl compositor layers --json")))
+        return ${launcherAmong ''json.loads(clip_run("lysctl compositor layers --json"))''}
 
     def active_app():
         return next((w["app_id"] for w in json.loads(clip_run("lysctl window list --json")) if w["focused"]), None)
@@ -432,20 +434,15 @@ in {
                   and float(line.split("msg=audit(", 1)[1].split(":", 1)[0]) > since
               ]
 
-          def middle_of(o):
-              r = o["rect"]
-              return (r["x"] + r["width"] // 4, r["y"] + r["height"] // 4, r["width"] // 2, r["height"] // 2)
+          def launcher_open():
+              return ${launcherAmong ''lysctl("compositor layers")''}
 
-          def middles():
-              return [region(*middle_of(o)) for o in (first, second)]
-
-          calm = middles()
           since = float(machine.succeed("date +%s.%N"))
           dispatch("global dev.stubbe.lys.shell:launcher")
-          wait("the launcher through its global shortcut", lambda: middles() != calm, tries=30)
+          wait("the launcher through its global shortcut", launcher_open, tries=30)
           shot("02-launcher-from-its-shortcut")
           machine.send_key("esc")
-          wait("the launcher to close", lambda: middles() == calm, tries=30)
+          wait("the launcher to close", lambda: not launcher_open(), tries=30)
           hidden = False
           for action in ("bar-toggle", "bar-toggle", "bar-hide", "bar-show"):
               hidden = action == "bar-hide" or action == "bar-toggle" and not hidden
