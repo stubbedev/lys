@@ -577,7 +577,7 @@ const libraries = sections.filter((s) => s.library)
 
 export default defineConfig({
   title: 'lys',
-  description: 'A Wayland desktop in pure Go: shell, compositor, display manager, settings and the services around them.',
+  description: 'A Wayland desktop in pure Go: shell, compositor, login, settings and apps for files, mail, calendar, contacts, notes and coding agents.',
   base: '/lys/',
   cleanUrls: true,
   lastUpdated: true,

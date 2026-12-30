@@ -54,7 +54,7 @@ its dropdown.
 ## The launcher
 
 `SUPER + Space` opens the [launcher](/shell/guide/launcher). It finds apps, windows,
-files, settings and mail, and previews what is selected.
+files, settings, mail, people, events and notes, and previews what is selected.
 
 <Shot name="launcher-files" alt="The launcher finding a document and previewing it" />
 
@@ -98,6 +98,26 @@ a provider or a model on your own machine.
 [Contacts](/contacts/) has the people that Mail and Calendar name.
 
 <Shot name="contacts" alt="The people in a list beside the card of one of them" themed />
+
+[Notes](/notes/) keeps plain Markdown files.
+
+<Shot name="notes" alt="The notes in a list beside one with a callout, todos and a table" themed />
+
+[Agents](/agents/) has coding agents work on a project, and asks you before they do what
+you have not allowed.
+
+### Together
+
+The apps share your people, your days and your links:
+
+- **A mail onto a day:** drag it from Mail into [Calendar](/calendar/window#files-mail-and-paper).
+  It begins an event there that opens the mail, and on a list of todos it begins a todo.
+- **Who wrote this:** rest the pointer on a name in a mail for their card from
+  [Contacts](/contacts/window#what-one-does-with-a-person).
+- **A todo into a note:** drag it from Calendar. The note links to it, as it does to
+  people, days and mails: Nora, the electrician and Thursday in the picture above.
+- **The next meeting:** it shows beside the [clock](/shell/guide/everyday#see-the-day) before it
+  starts. A click joins its call.
 
 ## Settings
 

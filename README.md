@@ -5,8 +5,8 @@
 <h1 align="center">lys</h1>
 
 <p align="center">
-  A Wayland desktop in pure Go: compositor, shell, display manager, settings
-  and the session services around them.
+  A Wayland desktop in pure Go: compositor, shell, display manager, settings,
+  and apps for files, mail, calendar, contacts, notes and coding agents.
 </p>
 
 <p align="center">

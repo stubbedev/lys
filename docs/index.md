@@ -4,7 +4,7 @@ layout: home
 hero:
   name: lys
   text: A Wayland desktop in pure Go
-  tagline: Windows, bar, launcher, files, mail and settings that belong together. Take all of it, or only the parts you want.
+  tagline: Windows, bar and launcher, with files, mail, calendar, contacts, notes and coding agents that work together. Take all of it, or only the parts you want.
   image:
     src: /shots/wm-tiles.webp
     alt: A lys desktop with a file manager and an editor side by side
