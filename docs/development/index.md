@@ -351,8 +351,10 @@ part is two: `lib/2` the thirteen slowest packages after `./gpu` and `./xkb`,
 thirteen's first seven take 179 s and all others 358 s; the six moved over
 since are 150 s of test time. The job of the nine small components overran as
 well, with its cache (41 recipes, 954 to 1023 s of them race suites,
-`calendar`'s 326 s), so `calendar contacts notes agents` run apart from
-`mcp splash polkit ctl accounts`.
+`calendar`'s 326 s), so `calendar contacts` and `notes agents` run apart from
+`mcp splash polkit ctl accounts`: together those four overran in run
+52659693785, whose change to `ui` had them compile nearly everything, `agents`'
+race suite alone 366 s of it.
 
 `go-jobs` lists each runner's jobs longest first, and the plan lists the
 component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
