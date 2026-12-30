@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/lib/peergone"
 	"github.com/stubbedev/lys/lib/usersock"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -217,7 +218,10 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) error {
 	if ctx.Err() != nil {
 		return nil
 	}
-	return writeLine(conn, response{Result: result, Error: agentsapi.AsError(err)})
+	if err := writeLine(conn, response{Result: result, Error: agentsapi.AsError(err)}); !peergone.Is(err) {
+		return err
+	}
+	return nil
 }
 
 func (s *Server) answer(ctx context.Context, conn net.Conn, req request) (result json.RawMessage, err error) {

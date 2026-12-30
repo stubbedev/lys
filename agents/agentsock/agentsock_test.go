@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -273,5 +276,49 @@ func TestASessionIsAttendedUntilTheClientGoes(t *testing.T) {
 	<-ended
 	if err := <-left; !errors.Is(err, context.Canceled) {
 		t.Errorf("the client left with %v", err)
+	}
+}
+
+// leaving is the connection of a client that has asked for something and left,
+// which only a write to it finds out.
+type leaving struct {
+	net.Conn
+	asked io.Reader
+	stays chan struct{}
+	fails error
+}
+
+func (l leaving) SetReadDeadline(time.Time) error { return nil }
+
+func (l leaving) SetWriteDeadline(time.Time) error { return nil }
+
+func (l leaving) Read(p []byte) (int, error) {
+	if n, err := l.asked.Read(p); err == nil {
+		return n, nil
+	}
+	<-l.stays
+	return 0, io.EOF
+}
+
+func (l leaving) Write([]byte) (int, error) { return 0, l.fails }
+
+func TestAClientThatLeavesIsNoFailure(t *testing.T) {
+	broken := errors.New("broken")
+	for name, c := range map[string]struct{ fails, want error }{
+		"it left":          {syscall.EPIPE, nil},
+		"it left unread":   {syscall.ECONNRESET, nil},
+		"the socket fails": {broken, broken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stays := make(chan struct{})
+			defer close(stays)
+			asked := strings.NewReader(of(Protocol, `"method":"follow","params":{}`) + "\n")
+			s := NewServer(service{follow: func(_ context.Context, _ agentsapi.Follow, deliver func(agentsapi.Event) error) error {
+				return deliver(agentsapi.Event{What: agentsapi.SessionDeleted{}})
+			}}, t.Errorf)
+			if err := s.handle(t.Context(), leaving{asked: asked, stays: stays, fails: c.fails}); !errors.Is(err, c.want) {
+				t.Errorf("it ends with %v, want %v", err, c.want)
+			}
+		})
 	}
 }

@@ -463,6 +463,7 @@
   "agents/agentsock": {
     "imports": [
       "agents/agentsapi",
+      "lib/peergone",
       "lib/usersock",
       "lib/xdg"
     ],
