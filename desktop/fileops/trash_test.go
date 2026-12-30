@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 var deleted = time.Date(2026, 11, 26, 13, 4, 5, 999, time.FixedZone("test", 3600))
@@ -346,5 +347,41 @@ func TestSystemVolume(t *testing.T) {
 	}
 	if _, err := SystemVolume(filepath.Join(dir, "gone")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the volume of a missing path = %v", err)
+	}
+}
+
+func TestWhatWasTrashedFollowsItsFolder(t *testing.T) {
+	root := t.TempDir()
+	from, other := filepath.Join(root, "from"), filepath.Join(root, "other")
+	to := t.TempDir()
+	if shared, err := os.MkdirTemp(kernfs.SharedMemory, "lys-test-"); err == nil {
+		t.Cleanup(func() { _ = os.RemoveAll(shared) })
+		to = shared
+	}
+	b := Bin{DataHome: root, UID: os.Getuid(), Volume: SystemVolume, Now: time.Now}
+	paths := []string{filepath.Join(from, "in", "a.md"), filepath.Join(other, "b.md")}
+	for _, at := range paths {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte(at), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	job := Start(Trash{Bin: b, Paths: paths}, SkipTaken{})
+	undo, err := job.Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Follow(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Start(undo, SkipTaken{}).Wait(); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[string]string{filepath.Join(to, "in", "a.md"): paths[0], paths[1]: paths[1]} {
+		if got, err := os.ReadFile(at); err != nil || string(got) != want {
+			t.Errorf("%s holds %q, %v", at, got, err)
+		}
+	}
+	if _, err := os.Lstat(paths[0]); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("it came back to the folder that was left: %v", err)
 	}
 }

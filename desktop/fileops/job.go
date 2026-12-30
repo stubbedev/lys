@@ -59,6 +59,16 @@ type Observer interface {
 	Resolve(Conflict) Resolution
 }
 
+// SkipTaken is an Observer that asks nobody: what is in the way stays, and so
+// does the source.
+type SkipTaken struct{}
+
+// Progress implements Observer.
+func (SkipTaken) Progress(Progress) {}
+
+// Resolve implements Observer.
+func (SkipTaken) Resolve(Conflict) Resolution { return Resolution{Action: Skip, All: true} }
+
 // Op is an operation a job runs: [Copy], [Move], [Delete], [Trash],
 // [EmptyTrash] or an [Undo].
 type Op interface {

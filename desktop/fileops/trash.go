@@ -3,6 +3,7 @@ package fileops
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -434,20 +435,65 @@ func (b Bin) put(path string, c trashCandidate) (_ Item, err error) {
 	return Item{}, fmt.Errorf("every one of %d names for %s is taken", nameAttempts, base)
 }
 
-// Restore moves a trashed file back where it was, making the folders
-// it was in again when they are gone, never over something now there,
+// Restore moves a trashed file back where its info says it was, making the
+// folders it was in again when they are gone, never over something now there,
 // and drops its info.
 func Restore(it Item) error {
+	if info, err := os.ReadFile(it.infoPath()); err == nil {
+		if p, _, ok := parseInfo(info, time.Local); ok {
+			if at, ok := original(it.Dir, p); ok {
+				it.Original = at
+			}
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(it.Original), 0o777); err != nil { //nolint:gosec // the user's folders made again, as the umask allows
 		return fmt.Errorf("restore %s to %s: %w", it.Path(), it.Original, err)
 	}
-	if err := atomicfile.RenameNew(it.Path(), it.Original); err != nil {
+	err := atomicfile.RenameNew(it.Path(), it.Original)
+	if errors.Is(err, unix.EXDEV) {
+		err = moveAcross(it.Path(), it.Original)
+	}
+	if err != nil {
 		return fmt.Errorf("restore %s to %s: %w", it.Path(), it.Original, err)
 	}
 	if err := os.Remove(it.infoPath()); err != nil {
 		return fmt.Errorf("restore %s: drop its trash info: %w", it.Original, err)
 	}
 	return nil
+}
+
+// moveAcross moves from to another volume, where nothing is at to.
+func moveAcross(from, to string) error {
+	r := &runner{ctx: context.Background(), obs: SkipTaken{}}
+	done, err := r.transferAll(moving, []request{{src: from, target: to}}, KeepLinks)
+	if err == nil && len(done) == 0 {
+		err = fs.ErrExist
+	}
+	return err
+}
+
+// Follow has what was trashed from the folder from, or from one in it, be
+// restored to the same place in the folder to.
+func (b Bin) Follow(from, to string) error {
+	volume, err := b.Volume(from)
+	if err != nil {
+		return fmt.Errorf("find the trash of %s: %w", from, err)
+	}
+	items, err := List(append([]string{b.homeTrash()}, volumeTrashes(volume.Top, sharedTrashUsable(volume.Top), b.UID)...))
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, it := range items {
+		in, err := filepath.Rel(from, it.Original)
+		if err != nil || !filepath.IsLocal(in) {
+			continue
+		}
+		if err := atomicfile.WriteFile(it.infoPath(), formatInfo(filepath.Join(to, in), it.Deleted), 0o600); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("have %s be restored to %s: %w", it.Name, to, err))
+		}
+	}
+	return failed
 }
 
 // EmptyTrash removes everything in the trash directories Dirs for
