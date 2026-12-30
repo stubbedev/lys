@@ -1,6 +1,10 @@
 // Package textsearch makes what somebody types to find a text by into a query
 // of SQLite's FTS5, and tells where in a text that query finds something. An
 // index it is for is made with Option.
+//
+// Parse is what was typed and no more. A Search goes on where that finds too
+// little: it takes a word that no text has for a mistyped one, and then for a
+// part of others.
 package textsearch
 
 import (
@@ -31,10 +35,23 @@ type term struct {
 	words []string
 	// begins is that the last of words is the beginning of one.
 	begins bool
+	// at is where in what was typed the only one of words is, unless it is in
+	// quotes: such a word may be mistyped, or a part of one.
+	at Span
+	// holding are words that do as well, each with the only one of words within
+	// it.
+	holding []string
 }
 
+// alone is that t is one word that is not in quotes.
+func (t term) alone() bool { return t.at.To > 0 }
+
 // Query is what a text has to have and must not have.
-type Query struct{ wanted, unwanted []term }
+type Query struct {
+	wanted, unwanted []term
+	// found is what finds the texts that were found before.
+	found [][]term
+}
 
 // closing is what closes the quotes that r opens, "" for no quote.
 func closing(r rune) string {
@@ -59,6 +76,7 @@ func closing(r rune) string {
 // no word is passed over.
 func Parse(typed string, which Beginnings) Query {
 	var q Query
+	all := len(typed)
 	for typed = strings.TrimLeftFunc(typed, unicode.IsSpace); typed != ""; typed = strings.TrimLeftFunc(typed, unicode.IsSpace) {
 		rest, not := strings.CutPrefix(typed, "-")
 		said, quoted, after := cut(rest)
@@ -70,6 +88,11 @@ func Parse(typed string, which Beginnings) Query {
 			q.unwanted = append(q.unwanted, one)
 		default:
 			one.begins = !quoted && (which == EachBegins || strings.IndexFunc(after, isLetter) < 0)
+			if !quoted && len(one.words) == 1 {
+				from := all - len(after) - len(said)
+				one.at = nextWord(said, 0)
+				one.at.From, one.at.To = one.at.From+from, one.at.To+from
+			}
 			q.wanted = append(q.wanted, one)
 		}
 	}
@@ -127,13 +150,19 @@ func (q Query) match(in string) string {
 	}
 	var b strings.Builder
 	b.WriteString(in)
-	list(&b, q.wanted, " ")
+	list(&b, q.wanted, and)
 	if len(q.unwanted) > 0 {
 		b.WriteString(" NOT ")
 		list(&b, q.unwanted, " OR ")
 	}
+	for _, found := range q.found {
+		b.WriteString(" NOT ")
+		list(&b, found, and)
+	}
 	return b.String()
 }
+
+const and = " AND "
 
 func list(b *strings.Builder, terms []term, between string) {
 	b.WriteByte('(')
@@ -141,57 +170,95 @@ func list(b *strings.Builder, terms []term, between string) {
 		if i > 0 {
 			b.WriteString(between)
 		}
-		b.WriteByte('"')
-		for i, w := range t.words {
-			if i > 0 {
-				b.WriteByte(' ')
-			}
-			b.WriteString(w)
-		}
-		b.WriteByte('"')
-		if t.begins {
-			b.WriteByte('*')
-		}
+		t.write(b)
 	}
 	b.WriteByte(')')
+}
+
+func (t term) write(b *strings.Builder) {
+	if len(t.holding) > 0 {
+		b.WriteByte('(')
+	}
+	phrase(b, t.words)
+	if t.begins {
+		b.WriteByte('*')
+	}
+	for _, w := range t.holding {
+		b.WriteString(" OR ")
+		phrase(b, []string{w})
+	}
+	if len(t.holding) > 0 {
+		b.WriteByte(')')
+	}
+}
+
+func phrase(b *strings.Builder, words []string) {
+	b.WriteByte('"')
+	for i, w := range words {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(w)
+	}
+	b.WriteByte('"')
 }
 
 // Span is where in a text something is, in bytes.
 type Span struct{ From, To int }
 
 // Find is where text has what q asks for, in order: words, and of those that
-// are only begun the beginning.
+// were typed only in part that part.
 func (q Query) Find(text string) []Span {
 	var out []Span
 	for at := nextWord(text, 0); at.From < len(text); at = nextWord(text, at.To) {
 		if len(out) > 0 && at.From < out[len(out)-1].To {
 			continue
 		}
-		end := 0
+		var most Span
 		for _, t := range q.wanted {
-			end = max(end, t.reaches(text, at))
+			if one := t.reaches(text, at); one.To > most.To {
+				most = one
+			}
 		}
-		if end > 0 {
-			out = append(out, Span{From: at.From, To: end})
+		if most.To > 0 {
+			out = append(out, most)
 		}
 	}
 	return out
 }
 
-// reaches is where t ends that starts with the word of text at, 0 when it does
-// not.
-func (t term) reaches(text string, at Span) (end int) {
+// reaches is where t is that starts with the word of text at or is within it,
+// nowhere when it does neither.
+func (t term) reaches(text string, at Span) Span {
+	if one := t.stands(text, at); one.To > 0 || len(t.holding) == 0 {
+		return one
+	}
+	word := text[at.From:at.To]
+	if !slices.Contains(t.holding, folded(word)) {
+		return Span{}
+	}
+	for from := range word {
+		if n := begins(word[from:], t.words[0]); n > 0 {
+			return Span{From: at.From + from, To: at.From + from + n}
+		}
+	}
+	return Span{}
+}
+
+// stands is where the words of t are that start with the word of text at.
+func (t term) stands(text string, at Span) Span {
+	out := at
 	for i, w := range t.words {
 		if i > 0 {
 			at = nextWord(text, at.To)
 		}
 		n := begins(text[at.From:at.To], w)
 		if n == 0 || at.From+n < at.To && (!t.begins || i < len(t.words)-1) {
-			return 0
+			return Span{}
 		}
-		end = at.From + n
+		out.To = at.From + n
 	}
-	return end
+	return out
 }
 
 // begins is how many bytes of s are the word w, 0 when s does not begin with
@@ -216,14 +283,19 @@ func begins(s, w string) int {
 func words(s string) []string {
 	var out []string
 	for at := nextWord(s, 0); at.From < len(s); at = nextWord(s, at.To) {
-		out = append(out, strings.Map(func(r rune) rune {
-			if isAccent(r) {
-				return -1
-			}
-			return plain(r)
-		}, s[at.From:at.To]))
+		out = append(out, folded(s[at.From:at.To]))
 	}
 	return slices.Clip(out)
+}
+
+// folded is a word as the tokenizer writes it.
+func folded(word string) string {
+	return strings.Map(func(r rune) rune {
+		if isAccent(r) {
+			return -1
+		}
+		return plain(r)
+	}, word)
 }
 
 // nextWord is the first word of s that starts at from or after it, or the end

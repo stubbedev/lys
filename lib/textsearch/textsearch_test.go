@@ -15,19 +15,19 @@ func TestWhatIsTypedIsAQuery(t *testing.T) {
 		{" \n ", "", ""},
 		{` - -- "" "-" * 🎉 `, "", ""},
 		{"one", `("one"*)`, `("one"*)`},
-		{"  Åse\tTwo ", `("ase" "two"*)`, `("ase"* "two"*)`},
-		{"NOT a OR col:x*", `("not" "a" "or" "col x"*)`, `("not"* "a"* "or"* "col x"*)`},
-		{"ada@x.org me", `("ada x org" "me"*)`, `("ada x org"* "me"*)`},
-		{`"the bank" is`, `("the bank" "is"*)`, `("the bank" "is"*)`},
-		{`is "the bank"`, `("is" "the bank")`, `("is"* "the bank")`},
-		{`is "the ban`, `("is" "the ban"*)`, `("is"* "the ban"*)`},
-		{`„die Bank“ «la banque» »das Haus« “a house” "a “b" c”`, `("die bank" "la banque" "das haus" "a house" "a b" "c"*)`, `("die bank" "la banque" "das haus" "a house" "a b" "c"*)`},
+		{"  Åse\tTwo ", `("ase" AND "two"*)`, `("ase"* AND "two"*)`},
+		{"NOT a OR col:x*", `("not" AND "a" AND "or" AND "col x"*)`, `("not"* AND "a"* AND "or"* AND "col x"*)`},
+		{"ada@x.org me", `("ada x org" AND "me"*)`, `("ada x org"* AND "me"*)`},
+		{`"the bank" is`, `("the bank" AND "is"*)`, `("the bank" AND "is"*)`},
+		{`is "the bank"`, `("is" AND "the bank")`, `("is"* AND "the bank")`},
+		{`is "the ban`, `("is" AND "the ban"*)`, `("is"* AND "the ban"*)`},
+		{`„die Bank“ «la banque» »das Haus« “a house” "a “b" c”`, `("die bank" AND "la banque" AND "das haus" AND "a house" AND "a b" AND "c"*)`, `("die bank" AND "la banque" AND "das haus" AND "a house" AND "a b" AND "c"*)`},
 		{`5"-pipe`, `("5 pipe"*)`, `("5 pipe"*)`},
 		{"well-made -bad", `("well made") NOT ("bad")`, `("well made"*) NOT ("bad")`},
 		{`-"very bad" -worse pipe`, `("pipe"*) NOT ("very bad" OR "worse")`, `("pipe"*) NOT ("very bad" OR "worse")`},
 		{"-bad", "", ""},
 		{"good -", `("good"*)`, `("good"*)`},
-		{"a\x00b \xff c", `("a b" "c"*)`, `("a b"* "c"*)`},
+		{"a\x00b \xff c", `("a b" AND "c"*)`, `("a b"* AND "c"*)`},
 	} {
 		for which, want := range map[Beginnings]string{LastBegins: tc.last, EachBegins: tc.each} {
 			q := Parse(tc.typed, which)
@@ -45,7 +45,7 @@ func TestWhatIsTypedIsAQuery(t *testing.T) {
 }
 
 func TestWordsMeanNothingElse(t *testing.T) {
-	if got, want := Words(`Tabs -not "two spaces`).Match(), `("tabs" "not" "two" "spaces")`; got != want {
+	if got, want := Words(`Tabs -not "two spaces`).Match(), `("tabs" AND "not" AND "two" AND "spaces")`; got != want {
 		t.Errorf("the words are %s, want %s", got, want)
 	}
 	if !Words(" -*").Empty() {
