@@ -37,7 +37,8 @@ type Error struct {
 	Kind string
 	// Said is the message in the error, "" for an answer without one.
 	Said string
-	// Body is the whole of the answer, for the log.
+	// Body is the whole of the answer. It can quote the conversation, so a log
+	// has the error as Loggable makes it.
 	Body string
 	// again is whether and when the provider wants to be asked again.
 	again advice
@@ -79,6 +80,8 @@ func (s *said) UnmarshalJSON(data []byte) error {
 		Message string          `json:"message"`
 		Type    string          `json:"type"`
 		Code    json.RawMessage `json:"code"`
+		// Status is the name of the error where Google's code is a number.
+		Status  json.RawMessage `json:"status"`
 		Details struct {
 			Code string `json:"error_code"`
 		} `json:"details"`
@@ -95,6 +98,9 @@ func (s *said) UnmarshalJSON(data []byte) error {
 		s.kind = code
 	default:
 		_ = json.Unmarshal(detail.Code, &s.status)
+		if s.kind == "" {
+			_ = json.Unmarshal(detail.Status, &s.kind)
+		}
 	}
 	return nil
 }
@@ -114,7 +120,8 @@ func refusal(provider string, resp *http.Response, body []byte) *Error {
 }
 
 // bareError is an error that is the whole answer, as AWS and Mistral write it.
-// AWS names its kind in a header, before a ":" and what follows it.
+// AWS names its kind in a header, after the "#" of a namespace and before a ":"
+// and what follows it, if it has them.
 func bareError(h http.Header, body []byte) (message, kind string) {
 	var bare struct {
 		Message string `json:"message"`
@@ -124,6 +131,7 @@ func bareError(h http.Header, body []byte) (message, kind string) {
 		bare.Message, bare.Type = "", ""
 	}
 	named, _, _ := strings.Cut(h.Get("X-Amzn-Errortype"), ":")
+	named = named[strings.LastIndexByte(named, '#')+1:]
 	return bare.Message, cmp.Or(named, bare.Type)
 }
 

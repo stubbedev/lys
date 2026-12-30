@@ -50,11 +50,13 @@ func TestARefusalSaysWhatItIsAndWhetherToAskAgain(t *testing.T) {
 			cfg: gemini, status: 400, body: `{"error":{"code":"invalid_request","message":"The input token count (9) exceeds the maximum number of tokens allowed (8)."}}`,
 			kind: "invalid_request", said: "The input token count (9) exceeds the maximum number of tokens allowed (8).", isTooLarge: true,
 		},
-		"Bedrock, a key refused": {cfg: inFrankfurt, status: 403, amzn: "AccessDeniedException:http://internal.amazon.com/coral/", body: `{"message":"Not yours."}`, kind: "AccessDeniedException", said: "Not yours."},
-		"Bedrock, too fast":      {cfg: inFrankfurt, status: 429, amzn: "ThrottlingException", body: `{"message":"Slow down."}`, kind: "ThrottlingException", said: "Slow down.", again: true},
-		"Bedrock, too long":      {cfg: inFrankfurt, status: 400, amzn: "ValidationException", body: `{"message":"Input is too long for requested model."}`, kind: "ValidationException", said: "Input is too long for requested model.", isTooLarge: true},
-		"Mistral, a key refused": {cfg: mistral, status: 401, body: `{"object":"error","message":"Unauthorized","type":"invalid_key"}`, kind: "invalid_key", said: "Unauthorized"},
-		"a page":                 {cfg: mistral, status: 502, body: `<html>`, again: true},
+		"Bedrock, a key refused":     {cfg: inFrankfurt, status: 403, amzn: "AccessDeniedException:http://internal.amazon.com/coral/", body: `{"message":"Not yours."}`, kind: "AccessDeniedException", said: "Not yours."},
+		"Bedrock, too fast":          {cfg: inFrankfurt, status: 429, amzn: "ThrottlingException", body: `{"message":"Slow down."}`, kind: "ThrottlingException", said: "Slow down.", again: true},
+		"Bedrock, too long":          {cfg: inFrankfurt, status: 400, amzn: "ValidationException", body: `{"message":"Input is too long for requested model."}`, kind: "ValidationException", said: "Input is too long for requested model.", isTooLarge: true},
+		"Bedrock, in a namespace":    {cfg: inFrankfurt, status: 400, amzn: "com.amazon.coral.validate#ValidationException", body: `{"message":"No."}`, kind: "ValidationException", said: "No."},
+		"Gemini, as Google's others": {cfg: gemini, status: 400, body: `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}`, kind: "INVALID_ARGUMENT", said: "API key not valid."},
+		"Mistral, a key refused":     {cfg: mistral, status: 401, body: `{"object":"error","message":"No such key.","type":"invalid_key"}`, kind: "invalid_key", said: "No such key."},
+		"a page":                     {cfg: mistral, status: 502, body: `<html>`, again: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := provider(t, tc.cfg, "m", func(*http.Request) (*http.Response, error) {
@@ -71,6 +73,10 @@ func TestARefusalSaysWhatItIsAndWhetherToAskAgain(t *testing.T) {
 			}
 			if _, again := Retryable(err); again != tc.again || TooLarge(err) != tc.isTooLarge {
 				t.Errorf("asked again %v, too large %v", again, TooLarge(err))
+			}
+			logged := Loggable(err).Error()
+			if !strings.Contains(logged, tc.kind) || tc.said != "" && strings.Contains(logged, tc.said) {
+				t.Errorf("logged as %q", logged)
 			}
 		})
 	}
@@ -109,6 +115,9 @@ func TestAnErrorWithinAStreamIsNoAnswer(t *testing.T) {
 			}
 			if _, again := Retryable(err); again != tc.again {
 				t.Errorf("asked again %v", again)
+			}
+			if logged := Loggable(err).Error(); failed.Kind == "" || !strings.HasSuffix(logged, "("+failed.Kind+")") || strings.Contains(logged, tc.said) {
+				t.Errorf("logged as %q", logged)
 			}
 		})
 	}
