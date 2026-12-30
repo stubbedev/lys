@@ -352,7 +352,7 @@ func (v *todos) bounds(id widget.EventID) (render.Rect, bool) {
 	return render.Rect{}, false
 }
 
-func (v *todos) draft(widget.EventWhen) (render.Rect, bool) { return render.Rect{}, false }
+func (v *todos) draft(widget.EventDraft) (render.Rect, bool) { return render.Rect{}, false }
 
 // showOnly lists the todos of f.
 func (v *todos) showOnly(f todoFilter) {

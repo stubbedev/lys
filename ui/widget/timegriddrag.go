@@ -257,7 +257,7 @@ func (g *TimeGrid) rangeKey(a KeyAction) {
 	to.day = minDate(maxDate(to.day, g.first), g.span().last)
 	g.Select("")
 	g.cursor = to
-	g.SetDraft(spanning(g.anchor, to, snapCoarse, g.zone))
+	g.SetDraft(EventDraft{When: spanning(g.anchor, to, snapCoarse, g.zone)})
 	g.revealSpan(clockSpan{to.minute, to.minute})
 	Announce(g, g.spokenTime(g.draft), Polite)
 }
@@ -280,7 +280,7 @@ func (g *TimeGrid) timeKey(a KeyAction) {
 		return
 	}
 	if to, ok := g.stepped(a, keyStep); ok {
-		g.SetDraft(nil)
+		g.SetDraft(EventDraft{})
 		g.Select("")
 		g.moveCursor(to)
 		Announce(g, g.spokenSlot(), Polite)

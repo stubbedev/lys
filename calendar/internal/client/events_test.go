@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -145,6 +146,58 @@ func TestANewEventReadsItsWordsAsTheyAreTyped(t *testing.T) {
 	hs.key(nil, 'z', app.ModCtrl)
 	if got := hs.titles(october(23), october(23)); slices.Contains(got, "Lunch with Bea") {
 		t.Error("undoing leaves it")
+	}
+}
+
+// drafted is a view that remembers what was drawn in it last.
+type drafted struct {
+	view
+	last widget.EventDraft
+}
+
+func (d *drafted) draft(e widget.EventDraft) (render.Rect, bool) {
+	d.last = e
+	return d.view.draft(e)
+}
+
+func TestWhatIsDrawnInTheViewsFollowsWhatIsWritten(t *testing.T) {
+	for name, whole := range map[string]bool{"in the popover": false, "in the sheet": true} {
+		t.Run(name, func(t *testing.T) {
+			hs := newHarness(t, aWeek(t)).start()
+			seen := &drafted{view: hs.c.views.shown}
+			hs.run(func() { hs.c.views.shown = seen })
+			expect := func(what, title string, when widget.EventWhen) {
+				t.Helper()
+				if want := (widget.EventDraft{Title: title, When: when}); seen.last != want {
+					t.Errorf("%s: it draws %+v, want %+v", what, seen.last, want)
+				}
+			}
+			var e *editor
+			if whole {
+				hs.do(func() { hs.c.begin(seed{when: hoursOf(22, 9, 10), title: "The long walk"}) })
+				e = inSheet[*editor](t, hs)
+				hs.run(func() { expect("opened", "The long walk", hoursOf(22, 9, 10)) })
+			} else {
+				hs.do(func() { hs.c.compose(hoursOf(22, 9, 10)) })
+				e = hs.editing(t)
+				hs.run(func() { expect("opened", "", hoursOf(22, 9, 10)) })
+			}
+			hs.run(func() {
+				e.title.SetText("Coffee 15:00")
+				expect("titled", "Coffee", hoursOf(22, 15, 16))
+				e.title.SetText("Coffee")
+				expect("retitled", "Coffee", hoursOf(22, 9, 10))
+				e.when.starts.SetText("11:00")
+				expect("timed", "Coffee", hoursOf(22, 11, 12))
+			})
+			hs.do(func() {
+				e.leave()
+				if whole {
+					hs.c.sheet.OnClosed()
+				}
+			})
+			hs.run(func() { expect("left", "", nil) })
+		})
 	}
 }
 

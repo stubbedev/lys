@@ -62,9 +62,9 @@ type view interface {
 	refresh()
 	// bounds is where the event is on show.
 	bounds(id widget.EventID) (render.Rect, bool)
-	// draft shows a time that is drawn and of no event yet, or none for nil,
-	// and says where.
-	draft(when widget.EventWhen) (render.Rect, bool)
+	// draft shows an event that is none yet, or none for the zero value, and
+	// says where.
+	draft(d widget.EventDraft) (render.Rect, bool)
 }
 
 // views holds the views opened so far and shows one of them.
@@ -186,12 +186,12 @@ func (c *Client) edits() widget.EventEdits {
 
 // drawing is a view that a time is drawn in.
 type drawing interface {
-	SetDraft(when widget.EventWhen)
+	SetDraft(d widget.EventDraft)
 	DraftBounds() (render.Rect, bool)
 }
 
-func drawn(w drawing, when widget.EventWhen) (render.Rect, bool) {
-	w.SetDraft(when)
+func drawn(w drawing, d widget.EventDraft) (render.Rect, bool) {
+	w.SetDraft(d)
 	return w.DraftBounds()
 }
 
@@ -280,7 +280,7 @@ func (h *hours) refresh() { h.grid.Refresh() }
 
 func (h *hours) bounds(id widget.EventID) (render.Rect, bool) { return h.grid.EventBounds(id) }
 
-func (h *hours) draft(when widget.EventWhen) (render.Rect, bool) { return drawn(h.grid, when) }
+func (h *hours) draft(d widget.EventDraft) (render.Rect, bool) { return drawn(h.grid, d) }
 
 type month struct {
 	c    *Client
@@ -318,7 +318,7 @@ func (m *month) refresh() { m.grid.Refresh() }
 
 func (m *month) bounds(id widget.EventID) (render.Rect, bool) { return m.grid.EventBounds(id) }
 
-func (m *month) draft(when widget.EventWhen) (render.Rect, bool) { return drawn(m.grid, when) }
+func (m *month) draft(d widget.EventDraft) (render.Rect, bool) { return drawn(m.grid, d) }
 
 type agenda struct {
 	c    *Client
@@ -346,4 +346,4 @@ func (a *agenda) refresh() { a.list.Refresh() }
 
 func (a *agenda) bounds(id widget.EventID) (render.Rect, bool) { return a.list.EventBounds(id) }
 
-func (a *agenda) draft(widget.EventWhen) (render.Rect, bool) { return render.Rect{}, false }
+func (a *agenda) draft(widget.EventDraft) (render.Rect, bool) { return render.Rect{}, false }

@@ -139,6 +139,33 @@ func pointAt(g *TimeGrid, day, hour, minute int) Point {
 	return Point{X: c.x + c.w/2, Y: g.body.Bounds().Y + g.offsetOf(hour*hourMinutes+minute)}
 }
 
+func TestADraftIsDrawnAsItIsCalledAndWhereItIs(t *testing.T) {
+	_, days, _ := newGridStage(t, &diary{}, 7)
+	_, month, _ := newMonthStage(t, &diary{})
+	noon := time.Date(2026, time.October, 21, 12, 0, 0, 0, days.zone)
+	for name, deck := range map[string]*dragDeck{"a month": &month.dragDeck, "days": &days.dragDeck} {
+		at := EventTimes{Start: noon, End: noon.Add(time.Hour)}
+		for _, tc := range []struct {
+			draft EventDraft
+			title string
+		}{
+			{EventDraft{When: at}, "New event"},
+			{EventDraft{Title: "The long walk", When: at}, "The long walk"},
+			{EventDraft{Title: "The long walk", When: EventDays{october(22), october(22)}}, "The long walk"},
+			{EventDraft{When: at}, "New event"},
+		} {
+			deck.SetDraft(tc.draft)
+			if len(deck.ghosts) != 1 || deck.ghosts[0].view.event.Title != tc.title || deck.ghosts[0].view.when != tc.draft.When {
+				t.Errorf("%s draws %+v as %+v", name, tc.draft, deck.ghosts)
+			}
+		}
+		deck.SetDraft(EventDraft{})
+		if _, drawn := deck.DraftBounds(); drawn || len(deck.ghosts) != 0 {
+			t.Errorf("%s still draws %+v", name, deck.ghosts)
+		}
+	}
+}
+
 func TestDraggingEmptyTimeAsksForARange(t *testing.T) {
 	s, g, heard := newGridStage(t, &diary{}, 7)
 	from := pointAt(g, 20, 13, 7)

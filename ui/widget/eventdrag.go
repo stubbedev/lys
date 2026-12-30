@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -144,7 +145,7 @@ func (d *dragDeck) HoldMods(mods Mods) {
 // PressAt implements PressAter: it takes hold of what is under p.
 func (d *dragDeck) PressAt(p Point) {
 	d.landGlide()
-	d.SetDraft(nil)
+	d.SetDraft(EventDraft{})
 	mods := d.drag.mods
 	d.pointer = p
 	d.drag = d.site.grab(p)
@@ -269,33 +270,40 @@ func (d *dragDeck) followDrag() {
 	}
 	g.when = d.site.dropAt(g)
 	if g.kind == dragCreate {
-		d.showGhosts(d.draftEvent(), g.when)
+		d.showGhosts(EventDraft{}.event(), g.when)
 		return
 	}
 	d.showGhosts(g.event, g.when)
 	d.lift(g.event.ID, !g.copies())
 }
 
-func (d *dragDeck) draftEvent() Event {
-	return Event{Title: Tr("New event"), Color: Current().Accent}
+// EventDraft is an event that is none yet: a range drawn, and what it is to be
+// called, "" for nothing so far.
+type EventDraft struct {
+	Title string
+	When  EventWhen
+}
+
+func (d EventDraft) event() Event {
+	return Event{Title: cmp.Or(d.Title, Tr("New event")), Color: Current().Accent}
 }
 
 // ask draws when and asks for an event there.
 func (d *dragDeck) ask(when EventWhen) {
-	d.SetDraft(when)
+	d.SetDraft(EventDraft{When: when})
 	d.create(when)
 }
 
-// SetDraft shows a range drawn but not created yet, or none for nil: what
-// OnCreate asked for stays until Refresh, so that the owner can ask what
-// it is to be.
-func (d *dragDeck) SetDraft(when EventWhen) {
-	d.draft = when
-	if when == nil {
+// SetDraft shows an event drawn but not created yet, or none for the zero
+// value: what OnCreate asked for stays until Refresh, so that the owner can ask
+// what it is to be, and draw it as that is said.
+func (d *dragDeck) SetDraft(draft EventDraft) {
+	d.draft = draft.When
+	if draft.When == nil {
 		d.dropGhosts()
 		return
 	}
-	d.showGhosts(d.draftEvent(), when)
+	d.showGhosts(draft.event(), draft.When)
 }
 
 // DraftBounds is where the range drawn is, in the tree's coordinates.
@@ -315,6 +323,9 @@ func (d *dragDeck) showGhosts(event Event, when EventWhen) {
 	for i := range ghosts {
 		if i < len(old) && old[i].form == ghosts[i].form && old[i].view.event.ID == event.ID {
 			ghosts[i].view = old[i].view
+			if ghosts[i].view.event != event {
+				ghosts[i].view.show(event, ghosts[i].form)
+			}
 		} else {
 			same = false
 			ghosts[i].view = newEventView(&d.eventDeck, event, ghosts[i].form)
@@ -376,7 +387,7 @@ func (d *dragDeck) ConsumeEscape() bool {
 	switch {
 	case d.cancelDrag():
 	case d.draft != nil:
-		d.SetDraft(nil)
+		d.SetDraft(EventDraft{})
 	case d.selected != "":
 		d.Select("")
 	default:
@@ -397,7 +408,7 @@ func (d *dragDeck) walkKey(a KeyAction, at EventWhen) {
 	default:
 		return
 	}
-	d.SetDraft(nil)
+	d.SetDraft(EventDraft{})
 	d.walkEvent(step, at)
 }
 

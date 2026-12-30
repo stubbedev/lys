@@ -723,11 +723,11 @@ func (g *MonthGrid) dayKey(a KeyAction, extends bool) {
 	g.setCursor(to)
 	g.revealWeek(g.weekOf(to))
 	if !extends {
-		g.SetDraft(nil)
+		g.SetDraft(EventDraft{})
 		Announce(g, g.spokenDay(), Polite)
 		return
 	}
-	g.SetDraft(EventDays{minDate(g.anchor.day, to), maxDate(g.anchor.day, to)})
+	g.SetDraft(EventDraft{When: EventDays{minDate(g.anchor.day, to), maxDate(g.anchor.day, to)}})
 	Announce(g, g.spokenTime(g.draft), Polite)
 }
 

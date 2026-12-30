@@ -160,8 +160,8 @@ func (c *Client) showInvitation(inv calendarapi.Invitation, message []byte) {
 	card := c.card("calendar-editor", name)
 	card.Append(at, false)
 	card.Append(a, false)
-	c.slideIn(sheeted{name: "calendar-event", body: card, first: a.buttons[0], closed: func(bool) { c.views.shown.draft(nil) }})
-	c.views.shown.draft(when)
+	c.slideIn(sheeted{name: "calendar-event", body: card, first: a.buttons[0], closed: func(bool) { c.views.shown.draft(widget.EventDraft{}) }})
+	c.views.shown.draft(widget.EventDraft{Title: e.Summary, When: when})
 }
 
 func (c *Client) answerMessage(message []byte, r reply) {

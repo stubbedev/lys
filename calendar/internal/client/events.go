@@ -90,7 +90,12 @@ func (c *Client) begin(s seed) { c.composeAs(s, c.openSheet) }
 
 // openNew shows a new event beside where it is in the views.
 func (c *Client) openNew(d draft) {
-	c.openEditor(d, c.beside(c.views.shown.draft(c.book.when(d.event.Start, d.event.End))))
+	c.openEditor(d, c.beside(c.draw(d)))
+}
+
+// draw has the views show a new event as it is written so far, and says where.
+func (c *Client) draw(d draft) (render.Rect, bool) {
+	return c.views.shown.draft(widget.EventDraft{Title: d.event.Summary, When: c.book.when(d.event.Start, d.event.End)})
 }
 
 // composeAs begins an event as s and has open show it.
@@ -178,7 +183,7 @@ func (c *Client) openFields(build func(leave func()) fields, at widget.Boundser)
 // closed takes off the views what they showed for the form e.
 func (c *Client) closed(e fields) {
 	e.close()
-	c.views.shown.draft(nil)
+	c.views.shown.draft(widget.EventDraft{})
 	c.book.beside(nil)
 }
 
@@ -256,7 +261,7 @@ func (c *Client) slideInForm(name string, e fields) {
 func (c *Client) openSheet(d draft) {
 	c.emptySheet()
 	if d.fresh() {
-		c.views.shown.draft(c.book.when(d.event.Start, d.event.End))
+		c.draw(d)
 	}
 	c.slideInForm("calendar-event", newEditor(c, d, whole, c.sheetBody.leave))
 }

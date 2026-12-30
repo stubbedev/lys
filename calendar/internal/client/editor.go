@@ -150,7 +150,7 @@ func (e *editor) setWhen(when widget.EventWhen) {
 		e.fill()
 	}
 	if e.fresh() {
-		e.c.views.shown.draft(when)
+		e.c.draw(e.draft)
 	}
 	if e.guests != nil {
 		e.guests.reckon()
@@ -164,6 +164,7 @@ func (e *editor) titled(text string) {
 	if !e.fresh() {
 		return
 	}
+	defer func() { e.c.draw(e.draft) }()
 	now := e.c.cfg.Now().In(e.c.cfg.Zone)
 	begun, _ := daysOf(e.slot)
 	read := e.c.cfg.Reader.ReadOn(text, now, midnight(begun, e.c.cfg.Zone))

@@ -7190,13 +7190,13 @@ func (b *MonthGridBuilder) WatchWeekNumbers(get func() bool) *MonthGridBuilder {
 }
 
 // Draft calls (*widget.MonthGrid).SetDraft.
-func (b *MonthGridBuilder) Draft(when widget.EventWhen) *MonthGridBuilder {
-	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetDraft(when) })
+func (b *MonthGridBuilder) Draft(draft widget.EventDraft) *MonthGridBuilder {
+	b.do(func(s *Scope, w *widget.MonthGrid) { w.SetDraft(draft) })
 	return b
 }
 
 // WatchDraft re-applies SetDraft with get's value after every update.
-func (b *MonthGridBuilder) WatchDraft(get func() widget.EventWhen) *MonthGridBuilder {
+func (b *MonthGridBuilder) WatchDraft(get func() widget.EventDraft) *MonthGridBuilder {
 	b.watch(func(w *widget.MonthGrid) { w.SetDraft(get()) })
 	return b
 }
@@ -10587,13 +10587,13 @@ func (b *TimeGridBuilder) WorkHours(from int, to int) *TimeGridBuilder {
 }
 
 // Draft calls (*widget.TimeGrid).SetDraft.
-func (b *TimeGridBuilder) Draft(when widget.EventWhen) *TimeGridBuilder {
-	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetDraft(when) })
+func (b *TimeGridBuilder) Draft(draft widget.EventDraft) *TimeGridBuilder {
+	b.do(func(s *Scope, w *widget.TimeGrid) { w.SetDraft(draft) })
 	return b
 }
 
 // WatchDraft re-applies SetDraft with get's value after every update.
-func (b *TimeGridBuilder) WatchDraft(get func() widget.EventWhen) *TimeGridBuilder {
+func (b *TimeGridBuilder) WatchDraft(get func() widget.EventDraft) *TimeGridBuilder {
 	b.watch(func(w *widget.TimeGrid) { w.SetDraft(get()) })
 	return b
 }

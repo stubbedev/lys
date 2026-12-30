@@ -139,4 +139,4 @@ func (y *year) refresh() {
 
 func (y *year) bounds(widget.EventID) (render.Rect, bool) { return render.Rect{}, false }
 
-func (y *year) draft(widget.EventWhen) (render.Rect, bool) { return render.Rect{}, false }
+func (y *year) draft(widget.EventDraft) (render.Rect, bool) { return render.Rect{}, false }
