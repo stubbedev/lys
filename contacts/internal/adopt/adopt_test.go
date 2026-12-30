@@ -2,6 +2,7 @@ package adopt
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,5 +83,36 @@ func TestAFolderThatCannotBeTakenOverIsSaid(t *testing.T) {
 	}
 	if n := len(folders(t, s)); n != 0 {
 		t.Errorf("%d were added", n)
+	}
+}
+
+var errNoRoom = errors.New("no room")
+
+// fullMarks remember nothing the first time.
+type fullMarks struct {
+	marks
+	full bool
+}
+
+func (m *fullMarks) Mark(ctx context.Context, folder string) error {
+	if m.full {
+		m.full = false
+		return errNoRoom
+	}
+	return m.marks.Mark(ctx, folder)
+}
+
+func TestAFolderThatIsTakenOverHalfwayIsFinishedNextTime(t *testing.T) {
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, "contacts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := contactstest.New(t, time.Unix(0, 0), contactstest.Silent{})
+	a := Adopter{To: s, Marks: &fullMarks{marks: marks{}, full: true}, Home: home}
+	if err := a.Folder(t.Context(), "~/contacts"); !errors.Is(err, errNoRoom) {
+		t.Fatalf("said %v", err)
+	}
+	if err := a.Folder(t.Context(), "~/contacts"); err != nil || len(folders(t, s)) != 1 {
+		t.Errorf("there are %+v, %v", folders(t, s), err)
 	}
 }

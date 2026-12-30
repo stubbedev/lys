@@ -252,3 +252,22 @@ func TestRemindersThatCannotBeReadAreLeft(t *testing.T) {
 		t.Errorf("there are %q", got)
 	}
 }
+
+func TestFoldersThatAreTakenOverHalfwayAreFinishedNextTime(t *testing.T) {
+	home := t.TempDir()
+	value := make([]any, 2)
+	for i, name := range []string{"work", "own"} {
+		if err := os.Mkdir(filepath.Join(home, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		value[i] = entry("~/"+name, "")
+	}
+	a, s := adopter(t, home)
+	a.Marks = fullMarks{marks{}, &fails{nth: 1}}
+	if err := a.Folders(t.Context(), value); !errors.Is(err, errNoRoom) {
+		t.Fatalf("said %v", err)
+	}
+	if err := a.Folders(t.Context(), value); err != nil || len(folders(t, s)) != 2 {
+		t.Errorf("there are %+v, %v", folders(t, s), err)
+	}
+}
