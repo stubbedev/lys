@@ -135,7 +135,8 @@ func (a *Agenda) Close() {
 	a.changes.Close()
 }
 
-// Changes ticks when the events may be others than before, until stop.
+// Changes ticks when the events may be others than before, and as another day
+// begins, until stop.
 func (a *Agenda) Changes() (ticks <-chan struct{}, stop func()) { return a.changes.Subscribe() }
 
 // Available reports whether there are calendars: whether lys-calendar answered.
@@ -224,6 +225,12 @@ func (a *Agenda) run(life context.Context) {
 	}
 	zones, stopZones := a.clock.Changes()
 	defer stopZones()
+	days := make(chan struct{}, 1)
+	atMidnight := func() func() bool {
+		return a.clock.At(midnight(a.clock.Now()).AddDate(0, 0, 1), func() { days <- struct{}{} })
+	}
+	disarm := atMidnight()
+	defer func() { disarm() }()
 	for {
 		select {
 		case <-life.Done():
@@ -239,7 +246,13 @@ func (a *Agenda) run(life context.Context) {
 				zones = nil
 				continue
 			}
+			if disarm() {
+				disarm = atMidnight()
+			}
 			a.outdate()
+		case <-days:
+			disarm = atMidnight()
+			feed.Notify(a.changes)
 		case <-a.wake:
 			a.read(life)
 		}

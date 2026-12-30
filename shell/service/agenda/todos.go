@@ -47,10 +47,46 @@ func OnDay(tasks []calendarapi.Task, day, now time.Time) []calendarapi.Task {
 			out = append(out, t)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b calendarapi.Task) int {
+	sortByPlan(out, now)
+	return out
+}
+
+// Plan is open todos by when they are for.
+type Plan struct {
+	// Late were for a day before today, Today are for this day, and Coming for a
+	// later one, each by when. Anytime are for none, in the order of their lists.
+	Late, Today, Coming, Anytime []calendarapi.Task
+}
+
+// Due is how many are to be done by the end of today.
+func (p Plan) Due() int { return len(p.Late) + len(p.Today) }
+
+// PlanOf is tasks by when they are for, at now.
+func PlanOf(tasks []calendarapi.Task, now time.Time) Plan {
+	var p Plan
+	tomorrow := midnight(now).AddDate(0, 0, 1)
+	for _, t := range tasks {
+		switch at := t.Todo.Planned(); {
+		case at.IsZero():
+			p.Anytime = append(p.Anytime, t)
+		case Late(t, now):
+			p.Late = append(p.Late, t)
+		case at.In(now.Location()).Before(tomorrow):
+			p.Today = append(p.Today, t)
+		default:
+			p.Coming = append(p.Coming, t)
+		}
+	}
+	for _, group := range [][]calendarapi.Task{p.Late, p.Today, p.Coming} {
+		sortByPlan(group, now)
+	}
+	return p
+}
+
+func sortByPlan(tasks []calendarapi.Task, now time.Time) {
+	slices.SortStableFunc(tasks, func(a, b calendarapi.Task) int {
 		return a.Todo.Planned().In(now.Location()).Compare(b.Todo.Planned().In(now.Location()))
 	})
-	return out
 }
 
 func midnight(t time.Time) time.Time {

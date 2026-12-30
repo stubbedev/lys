@@ -47,6 +47,55 @@ func TestTheTodosOfADayAreInOrderAndTodayHasTheLateOnes(t *testing.T) {
 	}
 }
 
+func TestAPlanHasEachTodoOnce(t *testing.T) {
+	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	p := PlanOf([]calendarapi.Task{
+		todo("some day", calendarapi.Moment{}), todo("at five", calendarapi.At(now.Add(5*time.Hour))), todo("next week", onDay(17)),
+		todo("late", onDay(9)), todo("tomorrow", onDay(11)), todo("later", onDay(2)), todo("this morning", calendarapi.At(now.Add(-3*time.Hour))),
+	}, now)
+	for name, c := range map[string]struct {
+		got  []calendarapi.Task
+		want []string
+	}{
+		"late": {p.Late, []string{"later", "late"}}, "today": {p.Today, []string{"this morning", "at five"}},
+		"coming": {p.Coming, []string{"tomorrow", "next week"}}, "any time": {p.Anytime, []string{"some day"}},
+	} {
+		if got := names(c.got); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	if p.Due() != 4 {
+		t.Errorf("%d are due, want 4", p.Due())
+	}
+}
+
+func TestAnotherDayTicksOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := follow(t, nil)
+		defer r.Close()
+		ticks, stop := r.Changes()
+		defer stop()
+		ticked := func() bool {
+			synctest.Wait()
+			select {
+			case <-ticks:
+				return true
+			default:
+				return false
+			}
+		}
+		for _, step := range []struct {
+			on   time.Duration
+			want bool
+		}{{11 * time.Hour, false}, {time.Hour, true}, {23 * time.Hour, false}, {time.Hour, true}} {
+			r.w.Advance(step.on)
+			if got := ticked(); got != step.want {
+				t.Errorf("ticked %t at %s, want %t", got, r.w.Now(), step.want)
+			}
+		}
+	})
+}
+
 func TestTheTodosAreReadAsTheyAreAskedForAndAgainAfterAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := follow(t, nil)
