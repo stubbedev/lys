@@ -189,11 +189,7 @@ func (c *Client) stays(now *agentsapi.View, to agentsapi.Message) widget.Widget 
 	t := locale.T()
 	box := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
 	box.Append(c.paragraph(styling.Body, t.Get("agents-back-stays")), false)
-	root := ""
-	if in := c.projects.of(now.Session.Workspace); in != nil {
-		root = in.Root
-	}
-	if lines := irrevocable(now, to.ID, root, c.cfg.Home); len(lines) > 0 {
+	if lines := irrevocable(now, to.ID, c.worksIn(now.Session), c.cfg.Home); len(lines) > 0 {
 		box.Append(c.listed(lines), false)
 	}
 	return box

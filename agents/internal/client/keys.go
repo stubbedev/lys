@@ -42,6 +42,9 @@ var (
 	forthAction     = action{Name: "agents-back-undone", Do: on((*Client).undoBack), Applies: wentBack}
 	foldAction      = action{Name: "agents-fold-project", Do: on((*Client).foldChosen), Applies: chosenProject}
 	reviewAction    = action{Name: "agents-review-project", Do: on(func(c *Client) { c.review(c.current().ID, c.besideProject()) }), Applies: inProject}
+	bringAction     = action{Name: "agents-copy-bring", Do: on((*Client).bringOver), Applies: inCopy}
+	openCopyAction  = action{Name: "agents-copy-open", Do: on((*Client).openCopy), Applies: inCopy}
+	dropAction      = action{Name: "agents-copy-drop", Do: on((*Client).dropCopy), Applies: inCopy}
 	undoAction      = action{Name: "agents-undo", Keys: []keymap.Chord{keymap.Ctrl('z')}, Do: on(func(c *Client) { c.history.Back() }), Applies: outsideText}
 	redoAction      = action{Name: "agents-redo", Keys: []keymap.Chord{keymap.CtrlShift('z')}, Do: on(func(c *Client) { c.history.Forward() }), Applies: outsideText}
 
@@ -59,10 +62,11 @@ var (
 	helpAction    = action{Name: "agents-shortcuts", Keys: []keymap.Chord{keymap.Plain('?'), keymap.Plain(xkb.KeyF1)}, Do: on((*Client).shortcuts)}
 )
 
-// sessionActions are what can be done about a session, and projectActions about
-// its project.
+// sessionActions are what can be done about a session, copyActions about the copy
+// it works in, and projectActions about its project.
 var (
 	sessionActions = [][]action{{renameAction, deleteAnyAction}, {backAction, forthAction}, {helpAction}}
+	copyActions    = [][]action{{bringAction, openCopyAction}, {dropAction}}
 	projectActions = [][]action{{newAction}, {allowedAction, reviewAction}}
 )
 

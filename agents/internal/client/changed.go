@@ -130,16 +130,14 @@ func (d *changed) lay() {
 		return
 	}
 	for _, f := range d.files {
-		d.list.Append(c.difference(c.short(s.Workspace, f.path), f.edits...), false)
+		d.list.Append(c.difference(c.short(s, f.path), f.edits...), false)
 	}
 }
 
-// short is path as the user knows it from the project.
-func (c *Client) short(project agentsapi.WorkspaceID, path string) string {
-	if in := c.projects.of(project); in != nil {
-		if short, ok := within(in.Root, path); ok {
-			return short
-		}
+// short is path as the user knows it from where the session s works.
+func (c *Client) short(s agentsapi.Session, path string) string {
+	if short, ok := within(c.worksIn(s), path); ok {
+		return short
 	}
 	return xdg.CollapseHome(path, c.cfg.Home)
 }

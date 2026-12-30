@@ -13,6 +13,26 @@ with its latest sessions, and folds with a click on its name or with **Left** an
 **Right**. A session shows beside its title that it works, that it waits for you or that
 it failed.
 
+In a git repository you also choose where the session works, under its field:
+
+| Choice | What happens to your files |
+| --- | --- |
+| **In** the project | The session changes them as it goes |
+| **In a Copy** | They stay as they are until you bring the changes over |
+
+A copy begins with your files as they are now, or with a branch you pick. It is made when
+you send the first message, and the session stays there. The branch of the copy stands
+beside the title. Press it for what to do with the copy:
+
+- **Bring Changes Over** puts what changed in the copy into your files, uncommitted.
+  **Ctrl+Z** takes it back. When both sides changed the same place, nothing is brought over
+  and the window lists the files.
+- **Open the Folder** shows the files of the copy.
+- **Throw the Copy Away…** first lists the files, commits and ignored files that are nowhere
+  else. The session then goes on in the project.
+
+If you do none of these, the copy stays. [More about copies](/agents/how-it-works#copies-of-a-project).
+
 ## Write
 
 **Enter** sends and **Shift+Enter** begins a line.

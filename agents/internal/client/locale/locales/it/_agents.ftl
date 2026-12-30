@@ -294,3 +294,42 @@ agents-approvals-edits-detail = Non chiede mai prima di modificare i file del pr
 agents-never-ask = Non chiedere mai in questa sessione?
 agents-never-ask-means = Gli agenti in { $project } potranno eseguire qualsiasi comando e modificare qualsiasi file che puoi modificare tu, senza chiedere.
 agents-never-ask-ends = Ciò che le tue regole vietano resta vietato. Vale solo per questa sessione.
+agents-place = Dove lavora
+agents-place-project = In { $project }
+agents-place-project-detail = Modifica direttamente i tuoi file
+agents-place-copy = In una copia
+agents-place-copy-detail = I tuoi file restano come sono finché non riporti le modifiche
+agents-place-from = Da che cosa parte la copia
+agents-place-now = Com’è adesso
+agents-place-now-on = { $branch }, com’è adesso
+agents-place-now-detail = Con quello di cui non hai ancora fatto il commit
+agents-copy-on = Lavora in una copia, su { $branch }
+agents-copy-bring = Riporta le modifiche
+agents-copy-open = Apri la cartella
+agents-copy-drop = Butta via la copia…
+agents-copy-keep = Tienila
+agents-copy-brought = { $count ->
+    [one] { $count } file riportato in { $project }
+   *[other] { $count } file riportati in { $project }
+}
+agents-copy-nothing = { $project } ha già tutto
+agents-copy-clashes = Non è stato riportato niente
+agents-copy-clashes-means = Questi file sono cambiati nella copia e in { $project }, negli stessi punti. Chiedi di unirli nella copia, o modificali tu:
+agents-copy-bring-failed = Non è stato possibile riportare le modifiche
+agents-copy-busy = La sessione è al lavoro
+agents-copy-look-failed = Non è stato possibile leggere la copia
+agents-copy-stale = La copia è cambiata da quando l’hai esaminata
+agents-copy-drop-failed = Non è stato possibile buttare via la copia
+agents-copy-dropped = La copia non c’è più, e la sessione continua in { $project }
+agents-copy-drop-ask = Buttare via la copia?
+agents-copy-files = { $count ->
+    [one] { $count } file modificato è solo nella copia:
+   *[other] { $count } file modificati sono solo nella copia:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } commit è solo nella copia:
+   *[other] { $count } commit sono solo nella copia:
+}
+agents-copy-ignored = Spariscono anche i file che git ignora:
+agents-copy-drop-means = Non si può annullare. La conversazione resta.
+agents-copy-drop-do = Butta via

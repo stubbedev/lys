@@ -303,3 +303,42 @@ agents-approvals-edits-detail = Vraagt nooit vóór wijzigingen in bestanden van
 agents-never-ask = Nooit vragen in deze sessie?
 agents-never-ask-means = Agenten in { $project } mogen elke opdracht uitvoeren en elk bestand wijzigen dat u kunt wijzigen, zonder te vragen.
 agents-never-ask-ends = Wat uw regels weigeren, blijft geweigerd. Dit geldt alleen voor deze sessie.
+agents-place = Waar het werk gebeurt
+agents-place-project = In { $project }
+agents-place-project-detail = Wijzigt uw bestanden direct
+agents-place-copy = In een kopie
+agents-place-copy-detail = Uw bestanden blijven zoals ze zijn tot u de wijzigingen overneemt
+agents-place-from = Waar de kopie mee begint
+agents-place-now = Zoals het nu is
+agents-place-now-on = { $branch }, zoals het nu is
+agents-place-now-detail = Met wat u nog niet hebt gecommit
+agents-copy-on = Werkt in een kopie, op { $branch }
+agents-copy-bring = Wijzigingen overnemen
+agents-copy-open = Map openen
+agents-copy-drop = Kopie weggooien…
+agents-copy-keep = Bewaren
+agents-copy-brought = { $count ->
+    [one] { $count } bestand overgenomen in { $project }
+   *[other] { $count } bestanden overgenomen in { $project }
+}
+agents-copy-nothing = { $project } heeft alles al
+agents-copy-clashes = Er is niets overgenomen
+agents-copy-clashes-means = Deze bestanden zijn in de kopie en in { $project } op dezelfde plaatsen veranderd. Vraag om ze in de kopie samen te voegen, of wijzig ze zelf:
+agents-copy-bring-failed = De wijzigingen konden niet worden overgenomen
+agents-copy-busy = De sessie is aan het werk
+agents-copy-look-failed = De kopie kon niet worden gelezen
+agents-copy-stale = De kopie is veranderd sinds u die bekeek
+agents-copy-drop-failed = De kopie kon niet worden weggegooid
+agents-copy-dropped = De kopie is weg en de sessie gaat verder in { $project }
+agents-copy-drop-ask = De kopie weggooien?
+agents-copy-files = { $count ->
+    [one] { $count } gewijzigd bestand staat alleen in de kopie:
+   *[other] { $count } gewijzigde bestanden staan alleen in de kopie:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } commit staat alleen in de kopie:
+   *[other] { $count } commits staan alleen in de kopie:
+}
+agents-copy-ignored = Bestanden die git negeert, verdwijnen ook:
+agents-copy-drop-means = Dit kan niet ongedaan worden gemaakt. Het gesprek blijft.
+agents-copy-drop-do = Weggooien

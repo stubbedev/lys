@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -23,6 +24,9 @@ type page struct {
 	where   *widget.Box
 	project *widget.Button
 	title   *widget.Button
+	// copy is the copy that the session works in, by its branch.
+	copy   *widget.Button
+	branch *widget.Label
 	// named are the words of the two.
 	named   struct{ project, title *widget.Label }
 	changed *changed
@@ -67,10 +71,18 @@ func newPage(c *Client) *page {
 		widget.OpenMenu(at, at, cfg.Face(styling.Body), keymap.Items(t, c, at, projectActions...), widget.MenuOptions{Gap: widget.PopoverGap()})
 	})
 	p.title = crumb(p.named.title, func(*widget.Button) { c.rename() })
+	p.branch = c.label(styling.Caption, "", css.Caption, css.DimLabel)
+	copied := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), 0)
+	copied.AppendAligned(cfg.Icon(symbolic.GitBranch), false, widget.AlignCenter)
+	copied.AppendAligned(p.branch, false, widget.AlignCenter)
+	p.copy = crumb(copied, func(at *widget.Button) {
+		widget.OpenMenu(at, at, cfg.Face(styling.Body), keymap.Items(t, c, at, copyActions...), widget.MenuOptions{Gap: widget.PopoverGap()})
+	})
 	p.where = widget.NewBox(widget.Row, 0, 0)
 	p.where.AppendAligned(p.project, false, widget.AlignCenter)
 	p.where.AppendAligned(c.label(styling.Body, "/", css.DimLabel), false, widget.AlignCenter)
 	p.where.AppendAligned(p.title, false, widget.AlignCenter)
+	p.where.AppendAligned(p.copy, false, widget.AlignCenter)
 	p.changed = newChanged(c)
 	p.more = keymap.MenuButton(cfg.Metrics, symbolic.Ellipsis, t.Get("agents-more-actions"), keymap.ItemsAt(t, c, sessionActions...))
 	bar := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceXS), cfg.Space(tokens.SpaceSM))
@@ -104,6 +116,7 @@ func (p *page) aside(alone bool) {
 	p.body.Remove(p.changed.panel)
 	p.body.Append(p.changed.panel, alone)
 	p.changed.alone = alone
+	p.branch.SetVisible(!alone)
 	p.changed.place()
 }
 
@@ -148,6 +161,12 @@ func (p *page) refresh() {
 	p.title.SetAccessibleName(title)
 	p.title.SetTooltip(renameAction.Tooltip(locale.T()))
 	p.more.SetVisible(ok)
+	p.copy.SetVisible(s.Worktree != nil)
+	if w := s.Worktree; w != nil {
+		p.branch.SetText(w.Branch)
+		p.copy.SetAccessibleName(locale.T().Get("agents-copy-on", i18n.Str("branch", w.Branch)))
+		p.copy.SetTooltip(xdg.CollapseHome(w.Path, p.c.cfg.Home))
+	}
 	p.changed.become(p.talk.shown)
 	if ok {
 		p.talk.fresh.refresh(s)

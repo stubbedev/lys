@@ -60,6 +60,7 @@ type Service interface {
 	Brings(ctx context.Context, id agentsapi.WorkspaceID) (agentsapi.Brings, error)
 	TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error)
 	Compact(ctx context.Context, req agentsapi.Compact) (agentsapi.None, error)
+	agentsapi.Copies
 	agentsapi.Rewinds
 	agentsapi.Asks
 }

@@ -10,6 +10,7 @@ ld-ellipsis-symbolic
 ld-file-text-symbolic
 ld-folder-open-symbolic
 ld-folder-symbolic
+ld-git-branch-symbolic
 ld-globe-symbolic
 ld-lightbulb-symbolic
 ld-list-checks-symbolic

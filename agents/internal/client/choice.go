@@ -38,32 +38,34 @@ type choice struct {
 	bareEffort, bareApprovals bool
 }
 
+// choices is a dropdown without rows yet that stands in a line of others.
+func (c *Client) choices(name string) *widget.Dropdown {
+	d := widget.NewDropdownRows(c.cfg.Face(styling.Caption), nil, -1)
+	d.SetAccessibleName(locale.T().Get(name))
+	d.SetTooltip(locale.T().Get(name))
+	d.AddClass("agents-choice")
+	d.SetHugging(true)
+	return d
+}
+
 func newChoice(w *composer) *choice {
 	t, cfg := locale.T(), w.c.cfg
 	h := &choice{w: w}
-	flat := func(name string) *widget.Dropdown {
-		d := widget.NewDropdownRows(cfg.Face(styling.Caption), nil, -1)
-		d.SetAccessibleName(t.Get(name))
-		d.SetTooltip(t.Get(name))
-		d.AddClass("agents-choice")
-		d.SetHugging(true)
-		return d
-	}
-	h.approvals = flat("agents-approvals")
+	h.approvals = w.c.choices("agents-approvals")
 	h.approvals.SetRows(approvalRows(cfg.Metrics), 0)
 	h.approvals.OnSelect = func(i int) {
 		if !h.telling {
 			h.approve(approvalChoices[i].of)
 		}
 	}
-	h.model = flat("agents-model")
+	h.model = w.c.choices("agents-model")
 	h.model.OnSelect = func(i int) {
 		if !h.telling {
 			ref := h.refs[i]
 			h.change(agentsapi.ChangeSession{Model: &ref})
 		}
 	}
-	h.effort = flat("agents-effort")
+	h.effort = w.c.choices("agents-effort")
 	h.effort.OnSelect = func(i int) {
 		if !h.telling {
 			effort := h.efforts[i]

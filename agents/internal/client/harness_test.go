@@ -71,6 +71,12 @@ type served struct {
 	rewinds []agentsapi.Rewind
 	dropped []agentsapi.Message
 	folded  int
+	// branches, held and brought are what is told of copies, and takenBack what
+	// was brought over and undone.
+	branches  agentsapi.Branches
+	held      agentsapi.Copy
+	brought   agentsapi.BroughtOver
+	takenBack []agentsapi.TakeBack
 	// said, ran, decided and replied are what the window sent.
 	said    []agentsapi.Prompt
 	ran     []agentsapi.RunCommand
@@ -281,6 +287,9 @@ func (s *served) ChangeSession(_ context.Context, req agentsapi.ChangeSession) (
 		if req.Approvals != nil {
 			one.Approvals = *req.Approvals
 		}
+		if req.Place != nil {
+			one.Place = *req.Place
+		}
 		changed = *one
 	})
 	return changed, nil
@@ -383,6 +392,46 @@ func (s *served) UndoRewind(_ context.Context, req agentsapi.UndoRewind) (agents
 		s.happens(req.Session, agentsapi.MessageAdded{Message: m})
 	}
 	return agentsapi.Rewound{Returned: len(back)}, nil
+}
+
+func (s *served) Branches(context.Context, agentsapi.WorkspaceID) (agentsapi.Branches, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.branches, s.refused
+}
+
+func (s *served) LookAtCopy(context.Context, agentsapi.SessionID) (agentsapi.Copy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.held, s.refused
+}
+
+func (s *served) BringOver(_ context.Context, id agentsapi.SessionID) (agentsapi.BroughtOver, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	over := s.brought
+	over.Undo = agentsapi.TakeBack{Session: id, After: "after"}
+	return over, s.refused
+}
+
+func (s *served) TakeBack(_ context.Context, req agentsapi.TakeBack) (agentsapi.None, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takenBack = append(s.takenBack, req)
+	return agentsapi.None{}, s.refused
+}
+
+func (s *served) DropCopy(_ context.Context, req agentsapi.DropCopy) (agentsapi.Session, error) {
+	s.mu.Lock()
+	refused, stale := s.refused, req.Digest != s.held.Digest
+	s.mu.Unlock()
+	if stale {
+		return agentsapi.Session{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the copy changed since")
+	}
+	if refused == nil {
+		s.session(req.Session, func(one *agentsapi.Session) { one.Worktree, one.Place = nil, agentsapi.Place{} })
+	}
+	return agentsapi.Session{}, refused
 }
 
 func (s *served) Models(context.Context, agentsapi.None) ([]agentsapi.Model, error) {

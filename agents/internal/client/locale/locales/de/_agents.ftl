@@ -303,3 +303,42 @@ agents-approvals-edits-detail = Fragt nie vor Änderungen an Dateien im Projekt,
 agents-never-ask = In dieser Sitzung nie fragen?
 agents-never-ask-means = Agenten in { $project } dürfen ohne Rückfrage jeden Befehl ausführen und jede Datei ändern, die Sie ändern können.
 agents-never-ask-ends = Was Ihre Regeln verbieten, bleibt verboten. Das gilt nur für diese Sitzung.
+agents-place = Wo gearbeitet wird
+agents-place-project = In { $project }
+agents-place-project-detail = Ändert Ihre Dateien direkt
+agents-place-copy = In einer Kopie
+agents-place-copy-detail = Ihre Dateien bleiben, wie sie sind, bis Sie die Änderungen übernehmen
+agents-place-from = Womit die Kopie beginnt
+agents-place-now = Wie es jetzt ist
+agents-place-now-on = { $branch }, wie es jetzt ist
+agents-place-now-detail = Mit dem, was noch nicht committet ist
+agents-copy-on = Arbeitet in einer Kopie, auf { $branch }
+agents-copy-bring = Änderungen übernehmen
+agents-copy-open = Ordner öffnen
+agents-copy-drop = Kopie verwerfen …
+agents-copy-keep = Behalten
+agents-copy-brought = { $count ->
+    [one] { $count } Datei in { $project } übernommen
+   *[other] { $count } Dateien in { $project } übernommen
+}
+agents-copy-nothing = { $project } hat schon alles
+agents-copy-clashes = Es wurde nichts übernommen
+agents-copy-clashes-means = Diese Dateien haben sich in der Kopie und in { $project } an denselben Stellen geändert. Lassen Sie sie in der Kopie zusammenführen, oder ändern Sie sie selbst:
+agents-copy-bring-failed = Die Änderungen konnten nicht übernommen werden
+agents-copy-busy = Die Sitzung arbeitet gerade
+agents-copy-look-failed = Die Kopie konnte nicht gelesen werden
+agents-copy-stale = Die Kopie hat sich geändert, seit Sie sie angesehen haben
+agents-copy-drop-failed = Die Kopie konnte nicht verworfen werden
+agents-copy-dropped = Die Kopie ist weg, und die Sitzung geht in { $project } weiter
+agents-copy-drop-ask = Die Kopie verwerfen?
+agents-copy-files = { $count ->
+    [one] { $count } geänderte Datei gibt es nur in der Kopie:
+   *[other] { $count } geänderte Dateien gibt es nur in der Kopie:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } Commit gibt es nur in der Kopie:
+   *[other] { $count } Commits gibt es nur in der Kopie:
+}
+agents-copy-ignored = Auch Dateien, die Git ignoriert, gehen verloren:
+agents-copy-drop-means = Das kann nicht rückgängig gemacht werden. Die Unterhaltung bleibt.
+agents-copy-drop-do = Verwerfen

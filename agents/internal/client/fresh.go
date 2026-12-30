@@ -24,13 +24,15 @@ const (
 )
 
 // fresh is what stands around the field while nothing was said in a session: a
-// question over it, and the project and the latest sessions under it.
+// question over it, and the project, whether in a copy of it, and the latest
+// sessions under it.
 type fresh struct {
 	c          *Client
 	head, foot *widget.Box
 	asks       *widget.Label
 	project    *widget.Button
 	name       *widget.Label
+	place      *place
 	recent     *widget.Box
 	// listed are the sessions that recent has.
 	listed []agentsapi.Session
@@ -58,7 +60,11 @@ func newFresh(c *Client) *fresh {
 	}
 	f.recent = widget.NewBox(widget.Column, 0, 0)
 	under := widget.NewBox(widget.Column, cfg.Space(tokens.SpaceLG), 0)
-	under.AppendAligned(f.project, false, widget.AlignStart)
+	f.place = newPlace(c)
+	where := widget.NewWrapBox(cfg.Space(tokens.SpaceXS), 0, widget.JustifyStart)
+	where.Append(f.project)
+	where.Append(f.place.root)
+	under.Append(where, false)
 	under.Append(f.recent, false)
 	f.foot = widget.NewBox(widget.Column, 0, 0)
 	f.foot.SetPadding(render.Insets{Left: side, Right: side})
@@ -85,6 +91,7 @@ func (f *fresh) refresh(s agentsapi.Session) {
 	f.name.SetText(name)
 	f.project.SetAccessibleName(t.Get("agents-new-project", i18n.Str("project", name)))
 	f.project.SetTooltip(in.Root)
+	f.place.refresh(s, name)
 	latest := f.c.projects.recent(s.ID, recentSessions)
 	if slices.EqualFunc(latest, f.listed, func(a, b agentsapi.Session) bool {
 		return a.ID == b.ID && a.Title == b.Title && a.Updated.Equal(b.Updated)

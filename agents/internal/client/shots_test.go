@@ -60,6 +60,7 @@ func asking(what agentsapi.What) func(*served) {
 	return func(s *served) {
 		talk(s)
 		model := agentsapi.ModelRef{Provider: "anthropic", Model: "claude-opus-5-6"}
+		s.branches = agentsapi.Branches{Copies: true, Current: "main", Names: []string{"main", "topic/uploads"}}
 		s.models = []agentsapi.Model{{Ref: model, Efforts: agentsapi.Efforts()}}
 		s.commands = []agentsapi.Command{
 			{ID: "user:review", Description: "Reads the changes of the branch and says what is wrong"},
@@ -184,6 +185,15 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 			card("choose", 240, hs.c.chooseBack)
 			card("back", 620, func() { hs.c.lookBack(promptsOf(hs.c.page.talk.shown)[1]) })
 			card("spent", 420, func() { w.spent.button.ClickAt(widget.Point{}) })
+			hs.service.session("s1", func(one *agentsapi.Session) {
+				one.Worktree = &agentsapi.Worktree{Path: home("lys/.worktrees/copy-1"), Root: home("lys/.worktrees/copy-1"), Branch: "agent/copy-1"}
+			})
+			hs.until("the branch", func() bool { return hs.c.page.copy.Visible() })
+			window("copy")
+			card("drop", 480, func() {
+				drop, _ := hs.c.dropCard(hs.c.page.talk.shown.Session, heldCopy())
+				hs.c.popover(hs.c.page.copy, drop, nil)
+			})
 			hs.Do(hs.c.openTrash)
 			window("trash")
 		})
@@ -234,6 +244,9 @@ func TestTheWindowLaysOut(t *testing.T) {
 				})
 				hs.until("its model", func() bool { return hs.composer().choice.effort.Visible() })
 				shot("new")
+				hs.service.session(hs.c.open(), func(one *agentsapi.Session) { one.Place = agentsapi.Place{Copy: true} })
+				hs.until("the copy", func() bool { return hs.c.page.talk.fresh.place.from.Visible() })
+				shot("new-copy")
 			})
 		}
 		hs := newHarness(t, func(*served) {}, setup{style: l.style})

@@ -303,3 +303,42 @@ agents-approvals-edits-detail = Nunca pergunta antes de alterar ficheiros do pro
 agents-never-ask = Nunca perguntar nesta sessão?
 agents-never-ask-means = Os agentes em { $project } poderão executar qualquer comando e alterar qualquer ficheiro que o utilizador possa alterar, sem perguntar.
 agents-never-ask-ends = O que as suas regras negam continua negado. Vale apenas para esta sessão.
+agents-place = Onde trabalha
+agents-place-project = Em { $project }
+agents-place-project-detail = Altera diretamente os seus ficheiros
+agents-place-copy = Numa cópia
+agents-place-copy-detail = Os seus ficheiros ficam como estão até trazer as alterações
+agents-place-from = Com que começa a cópia
+agents-place-now = Como está agora
+agents-place-now-on = { $branch }, como está agora
+agents-place-now-detail = Com o que ainda não está num commit
+agents-copy-on = Trabalha numa cópia, em { $branch }
+agents-copy-bring = Trazer as alterações
+agents-copy-open = Abrir a pasta
+agents-copy-drop = Deitar fora a cópia…
+agents-copy-keep = Mantê-la
+agents-copy-brought = { $count ->
+    [one] { $count } ficheiro trazido para { $project }
+   *[other] { $count } ficheiros trazidos para { $project }
+}
+agents-copy-nothing = { $project } já tem tudo
+agents-copy-clashes = Nada foi trazido
+agents-copy-clashes-means = Estes ficheiros mudaram na cópia e em { $project }, nos mesmos sítios. Peça que sejam unidos na cópia ou altere-os:
+agents-copy-bring-failed = Não foi possível trazer as alterações
+agents-copy-busy = A sessão está a trabalhar
+agents-copy-look-failed = Não foi possível ler a cópia
+agents-copy-stale = A cópia mudou desde que a reviu
+agents-copy-drop-failed = Não foi possível deitar fora a cópia
+agents-copy-dropped = A cópia já não existe, e a sessão continua em { $project }
+agents-copy-drop-ask = Deitar fora a cópia?
+agents-copy-files = { $count ->
+    [one] { $count } ficheiro alterado está só na cópia:
+   *[other] { $count } ficheiros alterados estão só na cópia:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } commit está só na cópia:
+   *[other] { $count } commits estão só na cópia:
+}
+agents-copy-ignored = Os ficheiros que o git ignora também desaparecem:
+agents-copy-drop-means = Isto não pode ser anulado. A conversa fica.
+agents-copy-drop-do = Deitar fora

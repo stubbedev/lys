@@ -26,6 +26,7 @@ var alwaysMessages = map[agentsapi.Extent]string{
 	agentsapi.ExtentProject: "agents-always-project",
 	agentsapi.ExtentAgent:   "agents-always-agent",
 	agentsapi.ExtentPeer:    "agents-always-peer",
+	agentsapi.ExtentCopy:    "agents-always-peer",
 }
 
 // approvalCard asks whether a call may run: what it runs or changes, where, and
@@ -94,7 +95,7 @@ func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading st
 				Append(c.paragraph(styling.Caption, folder, css.Caption, css.DimLabel), false),
 		}
 	case d.Path != "":
-		path := c.short(now.Session.Workspace, d.Path)
+		path := c.short(now.Session, d.Path)
 		return t.Get("agents-ask-change", i18n.Str("path", path)), []widget.Widget{c.bounded(c.difference(path, d), askedH)}
 	}
 	return t.Get("agents-ask-do"), []widget.Widget{k.c.exact(a.Action)}

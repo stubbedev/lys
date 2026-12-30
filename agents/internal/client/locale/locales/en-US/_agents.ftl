@@ -303,3 +303,42 @@ agents-approvals-edits-detail = Never asks before it changes files in the projec
 agents-never-ask = Never ask in this session?
 agents-never-ask-means = Agents in { $project } may run any command and change any file you can, without asking.
 agents-never-ask-ends = What your rules deny stays denied. This holds for this session only.
+agents-place = Where it works
+agents-place-project = In { $project }
+agents-place-project-detail = Changes your files as it goes
+agents-place-copy = In a Copy
+agents-place-copy-detail = Your files stay as they are until you bring its changes over
+agents-place-from = What the copy begins with
+agents-place-now = As It Is Now
+agents-place-now-on = { $branch }, As It Is Now
+agents-place-now-detail = With what you have not committed
+agents-copy-on = Works in a copy, on { $branch }
+agents-copy-bring = Bring Changes Over
+agents-copy-open = Open the Folder
+agents-copy-drop = Throw the Copy Away…
+agents-copy-keep = Keep It
+agents-copy-brought = { $count ->
+    [one] { $count } file brought over to { $project }
+   *[other] { $count } files brought over to { $project }
+}
+agents-copy-nothing = { $project } has all of it already
+agents-copy-clashes = Nothing was brought over
+agents-copy-clashes-means = These files changed in the copy and in { $project }, in the same places. Ask for them to be merged in the copy, or change them yourself:
+agents-copy-bring-failed = Could not bring the changes over
+agents-copy-busy = The session is working
+agents-copy-look-failed = Could not look at the copy
+agents-copy-stale = The copy changed since you looked at it
+agents-copy-drop-failed = Could not throw the copy away
+agents-copy-dropped = The copy is gone, and the session goes on in { $project }
+agents-copy-drop-ask = Throw the copy away?
+agents-copy-files = { $count ->
+    [one] { $count } changed file is only in the copy:
+   *[other] { $count } changed files are only in the copy:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } commit is only in the copy:
+   *[other] { $count } commits are only in the copy:
+}
+agents-copy-ignored = Files that git ignores go too:
+agents-copy-drop-means = This cannot be undone. The conversation stays.
+agents-copy-drop-do = Throw Away

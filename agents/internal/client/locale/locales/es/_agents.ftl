@@ -303,3 +303,42 @@ agents-approvals-edits-detail = Nunca pregunta antes de cambiar archivos del pro
 agents-never-ask = ¿No preguntar nunca en esta sesión?
 agents-never-ask-means = Los agentes en { $project } podrán ejecutar cualquier comando y cambiar cualquier archivo que usted pueda cambiar, sin preguntar.
 agents-never-ask-ends = Lo que sus reglas prohíben sigue prohibido. Solo vale para esta sesión.
+agents-place = Dónde trabaja
+agents-place-project = En { $project }
+agents-place-project-detail = Cambia sus archivos directamente
+agents-place-copy = En una copia
+agents-place-copy-detail = Sus archivos quedan como están hasta que traiga los cambios
+agents-place-from = Con qué empieza la copia
+agents-place-now = Como está ahora
+agents-place-now-on = { $branch }, como está ahora
+agents-place-now-detail = Con lo que aún no ha confirmado
+agents-copy-on = Trabaja en una copia, en { $branch }
+agents-copy-bring = Traer los cambios
+agents-copy-open = Abrir la carpeta
+agents-copy-drop = Desechar la copia…
+agents-copy-keep = Conservarla
+agents-copy-brought = { $count ->
+    [one] { $count } archivo traído a { $project }
+   *[other] { $count } archivos traídos a { $project }
+}
+agents-copy-nothing = { $project } ya lo tiene todo
+agents-copy-clashes = No se trajo nada
+agents-copy-clashes-means = Estos archivos cambiaron en la copia y en { $project }, en los mismos lugares. Pida que se combinen en la copia o cámbielos usted:
+agents-copy-bring-failed = No se pudieron traer los cambios
+agents-copy-busy = La sesión está trabajando
+agents-copy-look-failed = No se pudo leer la copia
+agents-copy-stale = La copia ha cambiado desde que la revisó
+agents-copy-drop-failed = No se pudo desechar la copia
+agents-copy-dropped = La copia ya no está, y la sesión sigue en { $project }
+agents-copy-drop-ask = ¿Desechar la copia?
+agents-copy-files = { $count ->
+    [one] { $count } archivo cambiado está solo en la copia:
+   *[other] { $count } archivos cambiados están solo en la copia:
+}
+agents-copy-commits = { $count ->
+    [one] { $count } commit está solo en la copia:
+   *[other] { $count } commits están solo en la copia:
+}
+agents-copy-ignored = También se pierden los archivos que git ignora:
+agents-copy-drop-means = Esto no se puede deshacer. La conversación se conserva.
+agents-copy-drop-do = Desechar
