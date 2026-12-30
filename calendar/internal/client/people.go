@@ -373,7 +373,7 @@ func (g *guests) findTime() {
 				for _, b := range busy {
 					taken = append(taken, spansOf(b, e.c.cfg.Zone)...)
 				}
-				g.offer(suiting(taken, from, until, when.End.Sub(when.Start), timesToMeet))
+				g.offer(suiting(taken, e.c.cfg.Options.WorkHours, from, until, when.End.Sub(when.Start), timesToMeet))
 			}
 		})
 }

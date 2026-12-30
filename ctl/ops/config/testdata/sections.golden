@@ -49,6 +49,7 @@ launcher	Application launcher (rofi replacement) settings.
 animations	Animation settings.
 wallpaper	Wallpaper service settings.
 portal	Desktop-portal policy for sandboxed apps.
+calendar	The Calendar application.
 clipboard	Clipboard history settings.
 colorpicker	Color picker settings.
 idle	Built-in idle policy: dim, lock, screens off and suspend.

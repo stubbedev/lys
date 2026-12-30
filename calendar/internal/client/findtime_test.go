@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 func TestTheFirstTimesThatSuitAll(t *testing.T) {
@@ -35,7 +37,7 @@ func TestTheFirstTimesThatSuitAll(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []time.Time
-			for _, s := range suiting(tc.taken, tc.from, tc.until, tc.length, 3) {
+			for _, s := range suiting(tc.taken, config.DefaultsCalendar().WorkHours, tc.from, tc.until, tc.length, 3) {
 				got = append(got, s.from)
 				if s.to.Sub(s.from) != tc.length {
 					t.Errorf("%v lasts %v", s.from, s.to.Sub(s.from))

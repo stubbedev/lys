@@ -30,6 +30,7 @@ func (c *Client) composeTodo(list calendarapi.CalendarID, t calendarapi.Todo) {
 	if !ok {
 		return
 	}
+	t.Alarms = c.newTodoAlarms(t.Planned())
 	d := newTodoDraft(calendarapi.Task{List: list, Todo: t})
 	c.slideInForm("calendar-todo", newTodoEditor(c, d, whole, c.sheetBody.leave))
 }

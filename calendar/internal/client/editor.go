@@ -144,6 +144,9 @@ func (e *editor) setWhen(when widget.EventWhen) {
 	e.event.Start, e.event.End = moments(when, e.event.Start, e.event.End)
 	if days != e.wholeDays() {
 		e.event.Alarms = nil
+		if e.fresh() {
+			e.event.Alarms = e.c.newEventAlarms(e.event.Start)
+		}
 		e.fill()
 	}
 	if e.fresh() {

@@ -119,6 +119,7 @@ func docSpecs() []docSpec {
 	return []docSpec{
 		top("animations", docStandard(), func(c *Config) any { return &c.Animations }),
 		top("bar", []DocGroup{docGeneral(), docColors(), docPrefix("Buttons", "button-"), docPrefix("Dropdowns", "dropdown-")}, func(c *Config) any { return &c.Bar }),
+		top("calendar", docStandard(), func(c *Config) any { return &c.Calendar }),
 		top("clipboard", docStandard(), func(c *Config) any { return &c.Clipboard }),
 		top("colorpicker", docStandard(), func(c *Config) any { return &c.ColorPicker }),
 		top("dock", docStandard(), func(c *Config) any { return &c.Dock }),

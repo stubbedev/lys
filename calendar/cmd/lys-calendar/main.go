@@ -143,6 +143,15 @@ func zone() (*time.Location, error) {
 	return z, nil
 }
 
+// settings are what the user chose about the calendar, as they are now.
+func settings() (config.CalendarConfig, error) {
+	user, err := config.LoadUser(os.Getenv, config.StderrDiagnostics)
+	if err != nil {
+		return config.CalendarConfig{}, fmt.Errorf("read the settings of the calendar: %w", err)
+	}
+	return user.Config().Calendar, nil
+}
+
 // takeOver adds the calendars and reminders the shell kept before.
 func takeOver(ctx context.Context, s *service.Service, db *store.Store) error {
 	home, err := os.UserHomeDir()
@@ -236,7 +245,7 @@ func run(path string) (err error) {
 		Clock: func(invoke func(func())) (service.Clock, error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
-		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
+		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, Settings: settings, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
 		Stands: func(account string, of service.Use, at keeper.Standing) {
 			if err := accounts.Report(ctx, davlogin.Status(accountsapi.ID(account), online.Service(of), at)); err != nil && ctx.Err() == nil {
 				report(err)

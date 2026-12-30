@@ -73,8 +73,3 @@ func (n names) longSpan(first, last widget.Date) string {
 }
 
 func (n names) clockTime(t time.Time) string { return n.FormatTime(t.Hour(), t.Minute()) }
-
-func week(d widget.Date) string {
-	_, number := d.Time().ISOWeek()
-	return locale.T().Get("calendar-week-number", i18n.Int("number", int64(number)))
-}

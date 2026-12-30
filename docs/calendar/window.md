@@ -31,7 +31,8 @@ whether to tell them. **Ctrl+Z** takes back any change.
 ## Invite people
 
 Type names or addresses under **People**. Their free and busy times show beside
-yours in the day, and **Find a Time** offers the first three that suit everyone.
+yours in the day, and **Find a Time** offers the first three in your work hours that
+suit everyone.
 
 An invitation you have not answered shows who asks, with **Accept**, **Maybe** and
 **Decline**. **Join** opens the call of an event, and stands out from ten minutes
@@ -74,5 +75,6 @@ A todo with a day shows on it; click its circle when it is done. In the todos vi
 - **Print:** **Ctrl+P** prints the day, week or month on show.
 - **Settings:** **Settings…** in the menu at the end of the bar, or **Ctrl+,**, opens
   the [Calendar page of Settings](/settings/guide/pages): where new events and todos
-  go, the colors of the calendars, the first day of the week and the sound of
-  reminders. **Accounts…** opens the accounts.
+  go, the colors of the calendars, the first day of the week, your work hours, a
+  second time zone, week numbers, and when new events and todos remind you and with
+  what sound. **Accounts…** opens the accounts.

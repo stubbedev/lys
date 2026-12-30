@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 )
 
@@ -114,13 +113,9 @@ type dndWindowFields struct {
 }
 
 func parseDndWindow(f dndWindowFields) (DndWindow, error) {
-	from, err := daytime.Parse(f.From)
+	from, to, err := parseTimeRange(f.From, f.To)
 	if err != nil {
-		return DndWindow{}, fmt.Errorf("from: %w", err)
-	}
-	to, err := daytime.Parse(f.To)
-	if err != nil {
-		return DndWindow{}, fmt.Errorf("to: %w", err)
+		return DndWindow{}, err
 	}
 	days := f.Days
 	if len(days) == 0 {

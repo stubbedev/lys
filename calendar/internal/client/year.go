@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -41,6 +42,7 @@ func newYear(c *Client) *year {
 		m.SetNames(c.names)
 		m.SetCompact(true)
 		m.SetPinned(true)
+		m.SetWeekNumbers(c.cfg.Options.WeekNumbers)
 		m.OnSelect = y.chosen
 		m.OnOpen = c.openDay
 		m.OnLeave = func(day widget.Date) {
@@ -58,6 +60,13 @@ func newYear(c *Client) *year {
 	y.root = widget.NewScroll(body)
 	y.root.VerticalOnly, y.root.FillX, y.root.ShowBars, y.root.Overlay = true, true, true, true
 	return y
+}
+
+// heed shows the months as o has it.
+func (y *year) heed(o config.CalendarConfig) {
+	for _, m := range y.months {
+		m.SetWeekNumbers(o.WeekNumbers)
+	}
 }
 
 func (y *year) chosen(day widget.Date) {

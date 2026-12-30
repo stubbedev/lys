@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/calendar/wording"
 	"github.com/stubbedev/lys/contacts/called"
 	"github.com/stubbedev/lys/contacts/personcard"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
@@ -71,6 +72,8 @@ type Config struct {
 	// Clock names days and months in the desktop's language.
 	Clock  strftime.Names
 	Region Region
+	// Options are what the user chose in the settings.
+	Options config.CalendarConfig
 	// Reader reads an event from the words it is written in.
 	Reader quickadd.Reader
 	Log    *log.Logger
@@ -164,6 +167,18 @@ func New(cfg Config) *Client {
 	c.root.Append(c.sheet, true)
 	c.views.open(c.remembered.Value().View)
 	return c
+}
+
+// SetOptions has the window follow what the user chose anew.
+func (c *Client) SetOptions(o config.CalendarConfig) {
+	c.cfg.Options = o
+	c.side.month.SetWeekNumbers(o.WeekNumbers)
+	for _, v := range c.views.held {
+		if v, ok := v.(interface{ heed(o config.CalendarConfig) }); ok {
+			v.heed(o)
+		}
+	}
+	c.bar.retitle()
 }
 
 // Root is the window's content.

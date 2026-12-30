@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/remember"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -204,9 +205,20 @@ func newHours(c *Client, kind viewKind) *hours {
 	if hour := c.remembered.Value().Hour; hour > 0 {
 		h.grid.SetHourHeight(hour)
 	}
+	h.heed(c.cfg.Options)
 	h.grid.OnZoom = func(hour float64) { c.remembered.Change(func(r *Remembered) { r.Hour = hour }) }
 	h.grid.OnDays = func(first widget.Date) { c.arrive(h.within(first)) }
 	return h
+}
+
+// heed shows the hours as o has it.
+func (h *hours) heed(o config.CalendarConfig) {
+	from, to := 0, dayHours*hourMinutes
+	if o.ShowWorkHours {
+		from, to = o.WorkHours.From().Minutes(), o.WorkHours.To().Minutes()
+	}
+	h.grid.SetWorkHours(from, to)
+	h.grid.SetSecondZone(o.SecondTimeZone.Location())
 }
 
 // span is the days shown around day, and how far the next page is.
@@ -255,6 +267,15 @@ func (h *hours) title() string {
 	return h.c.names.span(first, first.AddDays(days-1))
 }
 
+// week is the number of the week on show, or that the day on show is in.
+func (h *hours) week() int {
+	day := h.c.day.WeekStart(time.Monday)
+	if h.kind == weekView {
+		day, _, _ = h.span(h.c.day)
+	}
+	return day.WeekNumber()
+}
+
 func (h *hours) refresh() { h.grid.Refresh() }
 
 func (h *hours) bounds(id widget.EventID) (render.Rect, bool) { return h.grid.EventBounds(id) }
@@ -271,6 +292,7 @@ func newMonth(c *Client) *month {
 	m.grid.SetNames(c.names)
 	m.grid.SetTitled(false)
 	m.grid.EventIntents, m.grid.EventEdits = c.intents(), c.edits()
+	m.heed(c.cfg.Options)
 	m.grid.OnMonth = func(first widget.Date) {
 		if c.views.shown == view(m) && first != c.day.FirstOfMonth() {
 			c.arrive(first)
@@ -278,6 +300,9 @@ func newMonth(c *Client) *month {
 	}
 	return m
 }
+
+// heed shows the weeks as o has it.
+func (m *month) heed(o config.CalendarConfig) { m.grid.SetWeekNumbers(o.WeekNumbers) }
 
 func (m *month) widget() widget.Widget { return m.grid }
 

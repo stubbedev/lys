@@ -20,6 +20,7 @@ var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string 
 		"BitwardenConfig":           "settings-modules-bitwarden",
 		"BluetoothConfig":           "settings-modules-bluetooth",
 		"BrightnessConfig":          "settings-modules-brightness",
+		"CalendarConfig":            "settings-calendar",
 		"CavaConfig":                "settings-modules-cava",
 		"ClockConfig":               "settings-modules-clock",
 		"ControlCenterConfig":       "settings-modules-control-center",

@@ -18,10 +18,12 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/calendartest"
 	"github.com/stubbedev/lys/calendar/digest"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/calendar/service"
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/calendar/store"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
@@ -55,8 +57,9 @@ func (rules) Copy(c itemsync.Content, id itemsync.ID) itemsync.Content {
 type world struct {
 	t *testing.T
 	*service.Service
-	store *store.Store
-	cfg   service.Config
+	store    *store.Store
+	cfg      service.Config
+	settings config.CalendarConfig
 
 	mu     sync.Mutex
 	invoke func(func())
@@ -264,12 +267,13 @@ func (w *world) open(path string) {
 		w.t.Fatal(err)
 	}
 	w.store = db
-	w.stands = map[service.Use]string{}
+	w.stands, w.settings = map[service.Use]string{}, config.DefaultsCalendar()
 	w.cfg = service.Config{
 		Store: db, Rules: rules{}, Signals: w, Invites: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
 		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke, w.closed = invoke, false; return w, nil },
 		Zone:        func() (*time.Location, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.zone, nil },
 		After:       time.After,
+		Settings:    func() (config.CalendarConfig, error) { return w.settings, nil },
 		NeedsSignIn: func(err error) bool { return errors.Is(err, errSignIn) },
 		Lacks: func(calendar string, details []source.Detail) {
 			w.lacks = append(w.lacks, fmt.Sprint(calendar, details))
@@ -397,7 +401,7 @@ func with(addresses ...string) func(*calendarapi.Event) {
 	}
 }
 
-func reminding(minutes int64) func(*calendarapi.Event) {
+func reminds(minutes int64) func(*calendarapi.Event) {
 	return func(e *calendarapi.Event) { e.Alarms = []calendarapi.Alarm{{Seconds: -60 * minutes}} }
 }
 
@@ -752,10 +756,10 @@ func TestAReplyIsNotedWithItsGuest(t *testing.T) {
 func TestRemindersComeOnTimeOnceAndLateOnesTogether(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
-		w.add(w.event("a", 2, 9, reminding(10)))
-		w.add(w.event("b", 2, 12, reminding(0), func(e *calendarapi.Event) { e.Travel = 1800 }))
-		w.add(w.event("c", 3, 9, reminding(5)))
-		daily := w.add(w.event("d", 4, 8, daily(5), reminding(5)))
+		w.add(w.event("a", 2, 9, reminds(10)))
+		w.add(w.event("b", 2, 12, reminds(0), func(e *calendarapi.Event) { e.Travel = 1800 }))
+		w.add(w.event("c", 3, 9, reminds(5)))
+		daily := w.add(w.event("d", 4, 8, daily(5), reminds(5)))
 		w.pass(24*time.Hour + 10*time.Hour)
 		w.want("on time", w.reminded(), "a@2T08:50")
 		due := check[[]calendarapi.Reminder](t)(w.Due(ctx))
@@ -807,8 +811,8 @@ func TestARestartRemindsOfWhatNobodyPutAway(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := &world{t: t, zone: time.UTC}
 		w.open(path)
-		w.add(w.event("a", 1, 9, reminding(10)))
-		w.add(w.event("b", 1, 12, reminding(10)))
+		w.add(w.event("a", 1, 9, reminds(10)))
+		w.add(w.event("b", 1, 12, reminds(10)))
 		w.pass(9 * time.Hour)
 		w.want("before", w.reminded(), "a@1T08:50")
 		w.shut()
@@ -822,7 +826,7 @@ func TestARestartRemindsOfWhatNobodyPutAway(t *testing.T) {
 func TestADayIsWhereItsReaderIs(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		w.add(calendarapi.Event{Summary: "day", Start: calendarapi.DayOf(w.at(3, 0, 0)), End: calendarapi.DayOf(w.at(4, 0, 0)), Alarms: []calendarapi.Alarm{{Seconds: 9 * 3600}}})
-		w.add(w.event("call", 3, 10, reminding(0)))
+		w.add(w.event("call", 3, 10, reminds(0)))
 		synctest.Wait()
 		newYork, err := time.LoadLocation("America/New_York")
 		if err != nil {
@@ -1057,8 +1061,37 @@ func TestWordsAreAdded(t *testing.T) {
 		if len(todos) != 1 || todos[0].Todo.Summary != "buy milk" || todos[0].Todo.Priority != 1 || todos[0].Todo.Due != calendarapi.DayOf(w.at(3, 0, 0)) {
 			t.Errorf("the todo is %+v", todos)
 		}
+		event := check[[]calendarapi.Details](t)(w.Details(ctx, []calendarapi.Key{found[0].Key}))[0].Event
+		if len(event.Alarms)+len(todos[0].Todo.Alarms) != 0 {
+			t.Errorf("with no usual reminders they remind %v and %v", event.Alarms, todos[0].Todo.Alarms)
+		}
 		if _, err := w.QuickEvent(ctx, "", "tomorrow at 9:00", "en"); refusedAs(err) != dbusx.NameInvalidArgs {
 			t.Errorf("words of no event: %v", err)
+		}
+	})
+}
+
+func TestWordsThatAreAddedRemindAsUsual(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		w.settings.EventReminder, w.settings.TodoReminder = config.CalendarReminder10Minutes, config.CalendarReminder1Day
+		made := check[calendarapi.Changed](t)(w.QuickEvent(ctx, "", "lunch monday 12:30", "en-US"))
+		event := check[[]calendarapi.Details](t)(w.Details(ctx, []calendarapi.Key{made.Key}))[0].Event
+		if want := []calendarapi.Alarm{reminding.Before(10 * time.Minute)}; !slices.Equal(event.Alarms, want) {
+			t.Errorf("the event reminds %+v, want %+v", event.Alarms, want)
+		}
+		for words, want := range map[string][]calendarapi.Alarm{
+			"buy milk monday": {reminding.Morning(1)}, "call Ana monday 14:00": {reminding.Before(24 * time.Hour)}, "read a book": nil,
+		} {
+			made := check[calendarapi.Changed](t)(w.QuickTodo(ctx, calendarapi.Place{}, words, "en-US"))
+			if todo := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{made.Key}))[0].Todo; !slices.Equal(todo.Alarms, want) {
+				t.Errorf("%q reminds %+v, want %+v", words, todo.Alarms, want)
+			}
+		}
+		chosen := calendarapi.Todo{Summary: "without", Due: calendarapi.At(w.at(3, 9, 0))}
+		added := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, chosen))
+		if todo := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{added.Key}))[0].Todo; len(todo.Alarms) != 0 {
+			t.Errorf("a todo that was given no reminder reminds %+v", todo.Alarms)
 		}
 	})
 }

@@ -9,7 +9,9 @@ import (
 
 	"github.com/stubbedev/lys/accounts/accountsapi"
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -191,7 +193,11 @@ func TestEverythingAboutCalendarsIsFoundOnTheirPage(t *testing.T) {
 	k := testKit(t, "")
 	k.calendar = func() (calendarControl, error) { return someCalendars(), nil }
 	win := laidOutPageOf(k, "overview", windowWidth)
-	for _, s := range append(calendarPage(nil).panel, panelSetting{path: calendarWeekStartPath}) {
+	settings := append(calendarPage(nil).panel, panelSetting{path: calendarWeekStartPath})
+	for _, key := range []string{"week-numbers", "work-hours", "show-work-hours", "second-time-zone", "event-reminder", "todo-reminder"} {
+		settings = append(settings, panelSetting{path: "calendar." + key})
+	}
+	for _, s := range settings {
 		win.show("overview")
 		win.request(launch{setting: s.path})
 		if win.pageID != calendarPageID {
@@ -253,6 +259,65 @@ func checkPageGolden(t *testing.T, page string, set func(*kit)) {
 			foot := links[len(links)-1].root.Bounds()
 			area.H = foot.Y + 2*foot.H - area.Y
 			checkAreaGolden(t, win, area, width, fmt.Sprintf("%s-%s-%d", page, look, width))
+		}
+	}
+}
+
+func TestTheOptionsOfTheCalendarAreChosenOnItsPage(t *testing.T) {
+	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
+	k.lists[listTimeZones] = fixed(barview.LocalZone, "Asia/Tokyo", "Europe/Oslo")
+	options := func() config.CalendarConfig { return k.store.svc.Config().Calendar }
+	part := func(path string) control {
+		return fieldControl(k, k.store, pageRow(t, calendarPageID, "calendar."+path))
+	}
+
+	hours := mustPartAt[*clockRange](part("work-hours").widget())
+	hours.from.hour.SetSelected(slices.Index(hours.from.hours, 7))
+	if got := options().WorkHours.From().String(); got != "07:00" {
+		t.Errorf("work begins at %s, want 07:00", got)
+	}
+	hours.to.hour.SetSelected(slices.Index(hours.to.hours, 6))
+	if got := options().WorkHours.To().String(); got != "17:00" {
+		t.Errorf("work ends at %s, before it begins", got)
+	}
+
+	zone := mustPartAt[*choiceEditor](part("second-time-zone").widget())
+	zone.refresh()
+	if slices.ContainsFunc(zone.spec.list(), func(c choice) bool { return c.value == barview.LocalZone }) {
+		t.Error("the zone of the machine is offered as a second one")
+	}
+	zone.slot.commit(zone, "Asia/Tokyo")
+	if got := options().SecondTimeZone.Location(); got == nil || got.String() != "Asia/Tokyo" {
+		t.Errorf("the second time zone is %v", got)
+	}
+	zone.slot.commit(zone, "")
+	if got := options().SecondTimeZone.Location(); got != nil {
+		t.Errorf("without one the second time zone is %v", got)
+	}
+
+	for path, on := range map[string]func() bool{
+		"show-work-hours": func() bool { return options().ShowWorkHours }, "week-numbers": func() bool { return options().WeekNumbers },
+	} {
+		s := mustPartAt[*toggle](part(path).widget())
+		if on() {
+			t.Errorf("%s is on at first", path)
+		}
+		s.root.SetOn(true)
+		if !on() {
+			t.Errorf("%s stays off", path)
+		}
+	}
+	for path, is := range map[string]func() config.CalendarReminder{
+		"event-reminder": func() config.CalendarReminder { return options().EventReminder },
+		"todo-reminder":  func() config.CalendarReminder { return options().TodoReminder },
+	} {
+		c := mustPartAt[*choiceControl](part(path).widget())
+		if is() != config.CalendarReminderNone {
+			t.Errorf("%s is %s at first", path, is())
+		}
+		c.pick.OnSelect(3)
+		if got := is(); got != config.CalendarReminder10Minutes {
+			t.Errorf("%s is %s, want 10 minutes", path, got)
 		}
 	}
 }

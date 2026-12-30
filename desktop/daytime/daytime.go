@@ -59,6 +59,9 @@ func (t Time) Minute() int { return t.minute % minutesPerHour }
 // After reports whether t is later in the day than o.
 func (t Time) After(o Time) bool { return t.minute > o.minute }
 
+// Minutes is how many minutes after midnight t is.
+func (t Time) Minutes() int { return t.minute }
+
 func (t Time) String() string {
 	return fmt.Sprintf("%02d:%02d", t.Hour(), t.Minute())
 }

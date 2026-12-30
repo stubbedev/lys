@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -219,7 +220,7 @@ func TestAnEventIsEditedInPlace(t *testing.T) {
 		t.Errorf("it is %+v", got)
 	}
 	e = hs.edit(t, october(21), "Write the plan friday")
-	if e.event.Description != "Two pages" || !slices.Equal(e.event.Alarms, []calendarapi.Alarm{before(5 * secondsOfMinute)}) {
+	if e.event.Description != "Two pages" || !slices.Equal(e.event.Alarms, []calendarapi.Alarm{reminding.Before(5 * time.Minute)}) {
 		t.Errorf("it says %q and reminds %v", e.event.Description, e.event.Alarms)
 	}
 	hs.enter(e, e.title)
@@ -657,15 +658,15 @@ func TestWhenItRemindsInWords(t *testing.T) {
 		want  string
 	}{
 		{calendarapi.Alarm{}, false, "When it starts"},
-		{before(60), false, "1 minute before"},
-		{before(90 * 60), false, "90 minutes before"},
+		{reminding.Before(time.Minute), false, "1 minute before"},
+		{reminding.Before(90 * time.Minute), false, "90 minutes before"},
 		{calendarapi.Alarm{Days: -1}, false, "1 day before"},
-		{before(7200), false, "2 hours before"},
+		{reminding.Before(2 * time.Hour), false, "2 hours before"},
 		{calendarapi.Alarm{Seconds: 60}, false, "At a time of its own"},
 		{calendarapi.Alarm{FromEnd: true}, false, "At a time of its own"},
-		{calendarapi.Alarm{Seconds: morning}, true, "On the day at 09:00"},
-		{before(secondsOfDay - morning), true, "The day before at 09:00"},
-		{before(7*secondsOfDay - morning), true, "7 days before at 09:00"},
+		{reminding.Morning(0), true, "On the day at 09:00"},
+		{reminding.Morning(1), true, "The day before at 09:00"},
+		{reminding.Morning(7), true, "7 days before at 09:00"},
 	} {
 		hs.run(func() {
 			if got := i18n.Unisolated(hs.c.sayAlarm(tc.alarm, tc.days)); got != tc.want {

@@ -1,10 +1,8 @@
 package config
 
 import (
-	"fmt"
 	"reflect"
 
-	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/nightlight/nightschedule"
 )
@@ -213,13 +211,9 @@ type nightlightHoursFields struct {
 }
 
 func parseNightlightHours(f nightlightHoursFields) (NightlightHours, error) {
-	from, err := daytime.Parse(f.From)
+	from, to, err := parseTimeRange(f.From, f.To)
 	if err != nil {
-		return NightlightHours{}, fmt.Errorf("from: %w", err)
-	}
-	to, err := daytime.Parse(f.To)
-	if err != nil {
-		return NightlightHours{}, fmt.Errorf("to: %w", err)
+		return NightlightHours{}, err
 	}
 	h, err := nightschedule.NewHours(from, to)
 	if err != nil {
@@ -255,7 +249,7 @@ func (h *NightlightHours) UnmarshalConfig(v any) error {
 
 // MarshalConfig implements Marshaler.
 func (h NightlightHours) MarshalConfig() any {
-	return map[string]any{"from": h.hours.From().String(), "to": h.hours.To().String()}
+	return timeRangeValue(h.hours.From(), h.hours.To())
 }
 
 func (NightlightHours) configSchema(g *schemaGen) Schema {

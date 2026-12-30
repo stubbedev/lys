@@ -158,12 +158,17 @@ func (e *todoEditor) planOn(d widget.Date) {
 
 func (e *todoEditor) plan(at calendarapi.Moment) {
 	e.edit(func() {
-		days := e.wholeDays()
+		days, was := e.wholeDays(), e.todo.Planned()
 		e.todo = e.todo.PlannedAt(at)
-		if days != e.wholeDays() {
+		switch {
+		case e.fresh() && (was.IsZero() != at.IsZero() || days != e.wholeDays()):
+			e.todo.Alarms = e.c.newTodoAlarms(at)
+		case days != e.wholeDays():
 			e.todo.Alarms = nil
-			e.fillAlarms()
+		default:
+			return
 		}
+		e.fillAlarms()
 	})
 }
 

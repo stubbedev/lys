@@ -115,12 +115,12 @@ func Run(mode Mode, open []string) error {
 		NoSettings: t.Get("calendar-settings-failed"),
 	}}
 	defer h.Wait()
-	service := calendarapi.NewClient(conn)
+	service, seen := calendarapi.NewClient(conn), svc.Config()
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Font: font, Scale: float64(svc.Config().Styling.Scale),
 		Variants: app.FontVariantsOf(font), Host: h, Service: service, Accounts: accountsapi.NewClient(conn), Contacts: contactsapi.NewClient(conn), ContactsWindow: contactsapi.NewApp(conn), MailWindow: mailapi.NewApp(conn), Sheet: theme.Sheet, KeySym: application.KeySym,
 		Zone: time.Local, Now: time.Now, Clock: clock,
-		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour},
+		Region: Region{WeekStart: svc.Config().Clock.CalendarWeekdayStart.Weekday(prefs.WeekStart), TwelveHour: prefs.TwelveHour}, Options: seen.Calendar,
 		Reader: quickadd.For(t.Languages()[0].String()),
 		Log:    log.Default(), Memory: remember.In[Remembered](state),
 		Files: Disk{}, Paper: paper, OnPaper: theme.OnPaper,
@@ -131,6 +131,7 @@ func Run(mode Mode, open []string) error {
 	if err := w.start(inv); err != nil {
 		return err
 	}
+	defer svc.Subscribe(seen, func(next *config.Config) { application.Invoke(func() { w.heed(next.Calendar) }) })()
 	defer h.Follow("the calendar", service.Changes, func() {
 		if w.client != nil {
 			w.client.Changed()
@@ -241,6 +242,14 @@ func (w *window) show(token string, do func(*Client)) error {
 	}
 	w.host.Win.RequestAttention()
 	return nil
+}
+
+// heed has the window, or the one yet to open, be as the settings have it.
+func (w *window) heed(o config.CalendarConfig) {
+	w.cfg.Options = o
+	if w.client != nil {
+		w.client.SetOptions(o)
+	}
 }
 
 func (w *window) close() {

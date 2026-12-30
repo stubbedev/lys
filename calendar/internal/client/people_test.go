@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/ical"
@@ -251,6 +252,22 @@ func TestATimeThatSuitsAllIsFound(t *testing.T) {
 	hs.run(func() {
 		if e.when.when != widget.EventWhen(hoursOf(21, 15, 16)) || len(e.guests.times.Children()) != 0 {
 			t.Errorf("it is at %v", e.when.when)
+		}
+	})
+}
+
+func TestATimeToMeetIsWithinTheHoursOfWork(t *testing.T) {
+	hs := newHarnessWith(t, aWeek(t), setup{options: func(o *config.CalendarConfig) {
+		o.WorkHours = calendarOptions(t, "  work-hours: {from: \"12:30\", to: \"14:00\"}\n").WorkHours
+	}}).start()
+	hs.do(func() { hs.c.compose(hoursOf(21, 12, 13)) })
+	e := hs.editing(t)
+	hs.do(func() { e.guests.field.Input.SetText(bea + ",") })
+	hs.press(t, e, "Find a Time")
+	hs.run(func() {
+		want := []string{"Wed, Oct 21, 12:30 – 13:30", "Thu, Oct 22, 12:30 – 13:30", "Fri, Oct 23, 12:30 – 13:30"}
+		if offered := treetest.Labels(e.guests.times); !slices.Equal(offered, want) {
+			t.Errorf("offers %q, want %q", offered, want)
 		}
 	})
 }

@@ -111,7 +111,9 @@ func (a *adder) joined() (calendarapi.CalendarID, calendarapi.Todo) {
 		usual = a.group.joined(c, usual)
 		in = cmp.Or(a.group.into(), in)
 	}
-	return cmp.Or(a.Read().List, in), a.Or(usual)
+	t := a.Or(usual)
+	t.Alarms = c.newTodoAlarms(t.Planned())
+	return cmp.Or(a.Read().List, in), t
 }
 
 // lay has the labels beside what is written where they leave it room, and below

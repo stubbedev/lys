@@ -1770,6 +1770,7 @@
       "calendar/service",
       "calendar/source",
       "calendar/store",
+      "desktop/config",
       "lib/ical",
       "lib/itemsync",
       "lib/itemsync/itemsynctest",
@@ -1947,6 +1948,7 @@
       "calendar/internal/client/clientbus",
       "calendar/internal/client/locale",
       "calendar/internal/locale",
+      "calendar/internal/reminding",
       "calendar/quickadd",
       "calendar/todofield",
       "calendar/wording",
@@ -2162,6 +2164,19 @@
       "testing"
     ]
   },
+  "calendar/internal/reminding": {
+    "imports": [
+      "calendar/calendarapi",
+      "desktop/config"
+    ],
+    "external": [
+      "time"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "calendar/meeting": {
     "imports": [
       "calendar/calendarapi",
@@ -2198,11 +2213,13 @@
     "imports": [
       "calendar/calendarapi",
       "calendar/digest",
+      "calendar/internal/reminding",
       "calendar/meeting",
       "calendar/quickadd",
       "calendar/source",
       "calendar/store",
       "contacts/contactsapi",
+      "desktop/config",
       "lib/dbusx",
       "lib/hexcolor",
       "lib/ical",

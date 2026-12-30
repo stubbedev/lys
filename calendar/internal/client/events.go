@@ -108,6 +108,7 @@ func (c *Client) composeAs(s seed, open func(d draft)) {
 		s.when = widget.EventTimes{Start: start, End: start.Add(usualLength)}
 	}
 	d.Event.Start, d.Event.End = moments(s.when, d.Event.Start, d.Event.End)
+	d.Event.Alarms = c.newEventAlarms(d.Event.Start)
 	begun := newDraft(d)
 	begun.words = s.words
 	open(begun)

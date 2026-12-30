@@ -98,6 +98,11 @@ A reminder that came due while the machine slept or was off is shown when it is
 back, together with the others in one notification. Click a reminder to open what it is
 about.
 
+New events and todos have no reminder until you choose one for them, on the
+[Calendar page of Settings](/settings/guide/pages) or in the
+[`calendar` section](/shell/config/calendar) of the config. It holds for what you
+add in the window and with `lysctl`; each can have its own.
+
 Reminders sound as other notifications do, which by default is not at all. Choose a
 sound of their own on the [Calendar page of Settings](/settings/guide/pages): it
 plays unless Do Not Disturb is on or the sounds of notifications are off.

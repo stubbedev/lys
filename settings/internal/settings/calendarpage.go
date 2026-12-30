@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -61,9 +62,15 @@ func calendarPage(*config.Config) pageSpec {
 			{"calendar.colors", "settings-calendar-color", all},
 		},
 		sections: []sectionSpec{
-			{title: "settings-section-calendar-week", rows: []rowSpec{field(calendarWeekStartPath, weekStartRow, weekFollowsRegion)}},
+			{title: "settings-section-calendar-week", rows: []rowSpec{
+				field(calendarWeekStartPath, weekStartRow, weekFollowsRegion), field("calendar.week-numbers"),
+			}},
+			{title: "settings-section-calendar-day", rows: []rowSpec{
+				field("calendar.work-hours", clockRangeRow), field("calendar.show-work-hours"), field("calendar.second-time-zone", anotherZoneRow),
+			}},
+			{title: "settings-section-calendar-reminders", rows: fields("calendar.event-reminder", "calendar.todo-reminder")},
 			{
-				title: "settings-section-calendar-reminders", rows: []rowSpec{field("modules.notifications.sound-reminders", reminderSoundRow)},
+				title: "settings-section-calendar-sound", rows: []rowSpec{field("modules.notifications.sound-reminders", reminderSoundRow)},
 				when: func(s store) bool {
 					return !valueIs("modules.notifications.sounds", string(config.NotificationSoundsOff))(s)
 				},
@@ -75,6 +82,14 @@ func calendarPage(*config.Config) pageSpec {
 		),
 	}
 }
+
+// anotherZoneRow chooses a time zone besides the one the machine is in.
+var anotherZoneRow = withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
+	named := func() []choice {
+		return slices.DeleteFunc(k.lists[listTimeZones](), func(c choice) bool { return c.value == barview.LocalZone })
+	}
+	return newChoiceEditor(k, slotOf[string](s), choiceSpec{list: named, unset: unsetNone})
+})
 
 // calendarPanel is where new events and todos go, and every calendar with its
 // color and whether it shows.

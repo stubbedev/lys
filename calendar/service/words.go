@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
 	"github.com/stubbedev/lys/calendar/quickadd"
 	"github.com/stubbedev/lys/lib/dbusx"
 )
@@ -28,7 +29,13 @@ func (s *Service) QuickEvent(ctx context.Context, to calendarapi.CalendarID, wor
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	return s.AddEvent(ctx, to, e.Event(now, usualLength), false)
+	settings, err := s.cfg.Settings()
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	event := e.Event(now, usualLength)
+	event.Alarms = reminding.For(settings.EventReminder, event.Start)
+	return s.AddEvent(ctx, to, event, false)
 }
 
 // QuickTodo adds the todo that words say.
@@ -37,5 +44,11 @@ func (s *Service) QuickTodo(ctx context.Context, to calendarapi.Place, words, lo
 	if err != nil {
 		return calendarapi.Changed{}, err
 	}
-	return s.AddTodo(ctx, to, e.Todo())
+	settings, err := s.cfg.Settings()
+	if err != nil {
+		return calendarapi.Changed{}, err
+	}
+	todo := e.Todo()
+	todo.Alarms = reminding.For(settings.TodoReminder, todo.Due)
+	return s.AddTodo(ctx, to, todo)
 }

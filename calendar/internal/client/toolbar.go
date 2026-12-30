@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -166,8 +167,8 @@ func (b *toolbar) retitle() {
 		b.picking = false
 	}
 	number := ""
-	if v.kind == dayView || v.kind == workWeekView || v.kind == weekView {
-		number = week(b.c.day)
+	if h, ok := v.shown.(*hours); ok {
+		number = locale.T().Get("calendar-week-number", i18n.Int("number", int64(h.week())))
 	}
 	b.week.SetText(number)
 	if b.c.started {
@@ -200,6 +201,7 @@ func (c *Client) chooseDay(at widget.Boundser, day widget.Date, pick func(widget
 func (c *Client) newCalendar(day widget.Date, picked func(widget.Date)) *widget.Calendar {
 	cal := widget.NewCalendar(c.cfg.Face(styling.Caption), c.today(), day)
 	cal.SetNames(c.names)
+	cal.SetWeekNumbers(c.cfg.Options.WeekNumbers)
 	cal.SetAccessibleName(locale.T().Get("calendar-pick-day"))
 	cal.OnSelect = picked
 	return cal

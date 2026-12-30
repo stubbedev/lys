@@ -1907,6 +1907,100 @@
       },
       "type": "object"
     },
+    "CalendarConfig": {
+      "description": "The Calendar application.",
+      "properties": {
+        "event-reminder": {
+          "$ref": "#/$defs/CalendarReminder",
+          "default": "none",
+          "description": "When new events remind you, unless you choose otherwise for one. Those of\nwhole days do at 9 in the morning, of the day itself or of the day so\nmany days before."
+        },
+        "second-time-zone": {
+          "$ref": "#/$defs/TimeZone",
+          "default": "",
+          "description": "A second time zone, such as `America/New_York`, whose hours stand beside\nyour own in the day and week views. Empty for none."
+        },
+        "show-work-hours": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Shade the hours outside `work-hours` in the day and week views, as\nweekends are."
+        },
+        "todo-reminder": {
+          "$ref": "#/$defs/CalendarReminder",
+          "default": "none",
+          "description": "When new todos with a day remind you, unless you choose otherwise for\none. Those without a time do at 9 in the morning, of the day itself or of\nthe day so many days before."
+        },
+        "week-numbers": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Number the weeks in the month view and in the small months."
+        },
+        "work-hours": {
+          "$ref": "#/$defs/WorkHours",
+          "default": {
+            "from": "09:00",
+            "to": "17:00"
+          },
+          "description": "When a working day begins (`from`) and ends (`to`), as HH:MM. Times to\nmeet are only proposed within them."
+        }
+      },
+      "type": "object"
+    },
+    "CalendarReminder": {
+      "description": "How long before something is due its reminder comes.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "No reminder (default).",
+          "type": "string"
+        },
+        {
+          "const": "at-start",
+          "description": "When it starts.",
+          "type": "string"
+        },
+        {
+          "const": "5-minutes",
+          "description": "5 minutes before.",
+          "type": "string"
+        },
+        {
+          "const": "10-minutes",
+          "description": "10 minutes before.",
+          "type": "string"
+        },
+        {
+          "const": "15-minutes",
+          "description": "15 minutes before.",
+          "type": "string"
+        },
+        {
+          "const": "30-minutes",
+          "description": "30 minutes before.",
+          "type": "string"
+        },
+        {
+          "const": "1-hour",
+          "description": "An hour before.",
+          "type": "string"
+        },
+        {
+          "const": "2-hours",
+          "description": "2 hours before.",
+          "type": "string"
+        },
+        {
+          "const": "1-day",
+          "description": "A day before.",
+          "type": "string"
+        },
+        {
+          "const": "1-week",
+          "description": "A week before.",
+          "type": "string"
+        }
+      ]
+    },
     "CavaConfig": {
       "description": "Audio frequency bars visualizing the output stream.",
       "properties": {
@@ -11311,6 +11405,10 @@
         }
       ]
     },
+    "TimeZone": {
+      "description": "A time zone by its name in the tz database, such as `Europe/London`, or\nempty for none.",
+      "type": "string"
+    },
     "ToastPreset": {
       "description": "A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.\n\nA preset captures a toast's text and icon so it can be fired by name. The\nlabel/icon can still be overridden per invocation, and runtime-only fields\n(`--percentage`, `--duration`, `--class`) are supplied at invoke time, not\nstored on the preset. Duration always follows the OSD config.\n\n## Example\n\n```yaml\nosd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}\n\n# Fire it: lysctl widget toast --preset saved\n# With a progress bar: lysctl widget toast --preset saved --percentage 80\n```",
       "properties": {
@@ -12343,6 +12441,22 @@
       },
       "type": "object"
     },
+    "WorkHours": {
+      "description": "The working day: `from` and `to` as `HH:MM`.",
+      "properties": {
+        "from": {
+          "default": "",
+          "description": "When work begins, as HH:MM.",
+          "type": "string"
+        },
+        "to": {
+          "default": "",
+          "description": "When work ends, as HH:MM: later than `from`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "WorkspaceClickAction": {
       "description": "Click/scroll action: focus:this | focus:next | focus:previous | focus:last | dropdown:NAME | shell command | empty for none",
       "type": "string"
@@ -12887,6 +13001,21 @@
         "shadow": "none"
       },
       "description": "Bar layout and module placement."
+    },
+    "calendar": {
+      "$ref": "#/$defs/CalendarConfig",
+      "default": {
+        "event-reminder": "none",
+        "second-time-zone": "",
+        "show-work-hours": false,
+        "todo-reminder": "none",
+        "week-numbers": false,
+        "work-hours": {
+          "from": "09:00",
+          "to": "17:00"
+        }
+      },
+      "description": "The Calendar application."
     },
     "clipboard": {
       "$ref": "#/$defs/ClipboardConfig",

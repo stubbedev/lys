@@ -6,6 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
+	"github.com/stubbedev/lys/calendar/internal/reminding"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -14,22 +16,15 @@ const (
 	secondsOfMinute = int64(time.Minute / time.Second)
 	secondsOfHour   = int64(time.Hour / time.Second)
 	secondsOfDay    = dayHours * secondsOfHour
-	// morning is when to be reminded of a whole day.
-	morning = 9 * secondsOfHour
 )
-
-func before(seconds int64) calendarapi.Alarm { return calendarapi.Alarm{Seconds: -seconds} }
 
 // The reminders that are offered for something at a time, and for whole days.
 var (
-	usualAlarms = []calendarapi.Alarm{
-		{},
-		before(5 * secondsOfMinute), before(10 * secondsOfMinute), before(15 * secondsOfMinute), before(30 * secondsOfMinute),
-		before(secondsOfHour), before(2 * secondsOfHour), before(secondsOfDay), before(7 * secondsOfDay),
-	}
-	usualDayAlarms = []calendarapi.Alarm{
-		{Seconds: morning}, before(secondsOfDay - morning), before(2*secondsOfDay - morning), before(7*secondsOfDay - morning),
-	}
+	usualAlarms = mapped(config.CalendarReminders(), func(r config.CalendarReminder) calendarapi.Alarm {
+		lead, _ := r.Lead()
+		return reminding.Before(lead)
+	})
+	usualDayAlarms = []calendarapi.Alarm{reminding.Morning(0), reminding.Morning(1), reminding.Morning(2), reminding.Morning(weekLong)}
 )
 
 // lead is how many seconds before the start a comes, and false for one that
@@ -102,6 +97,18 @@ func (c *Client) offerAlarms(d *widget.Dropdown, has []calendarapi.Alarm, wholeD
 		mapped(choices, func(a calendarapi.Alarm) string { return c.sayAlarm(a, wholeDays) })...)
 	d.SetItems(names, chosen+1)
 	return choices
+}
+
+// newEventAlarms are the reminders of an event that starts at start until the
+// user chooses others.
+func (c *Client) newEventAlarms(start calendarapi.Moment) []calendarapi.Alarm {
+	return reminding.For(c.cfg.Options.EventReminder, start)
+}
+
+// newTodoAlarms are the reminders of a todo planned for at until the user
+// chooses others.
+func (c *Client) newTodoAlarms(at calendarapi.Moment) []calendarapi.Alarm {
+	return reminding.For(c.cfg.Options.TodoReminder, at)
 }
 
 // reminded is has with the first of its reminders the chosen one of choices,

@@ -113,7 +113,9 @@ type harness struct {
 type setup struct {
 	style  func(*config.StylingConfig)
 	region Region
-	memory remember.File[Remembered]
+	// options are those of the settings, their defaults for nil.
+	options func(*config.CalendarConfig)
+	memory  remember.File[Remembered]
 	// service is what the window asks, the fake for none.
 	service Service
 }
@@ -156,6 +158,9 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 	if s.style != nil {
 		s.style(&conf.Styling)
 	}
+	if s.options != nil {
+		s.options(&conf.Calendar)
+	}
 	theme := apptheme.New(conf)
 	clock := barview.ClockNames(shelllocale.Desktop())
 	hs.run(func() {
@@ -163,7 +168,7 @@ func newHarnessWith(t *testing.T, fake *fakeCalendar, s setup) *harness {
 		hs.c = New(Config{
 			Font: treetest.Font(t), Scale: float64(conf.Styling.Scale),
 			Variants: treetest.Variants(t), Host: hs, Service: s.service, Accounts: fake, Contacts: fake.contacts, ContactsWindow: &fake.desk, MailWindow: fake, Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region,
+			Zone: zone, Now: func() time.Time { return now }, Clock: clock, Region: s.region, Options: conf.Calendar,
 			Reader: quickadd.For("en-US"),
 			Log:    log.New(hs.logged, "", 0), Memory: s.memory,
 			Files: hs.disk, Paper: app.PaperA4, OnPaper: theme.OnPaper,
@@ -391,6 +396,7 @@ var goldens = map[string]bool{
 	"todos-dark-1240": true, "todos-page-dark": true, "todos-board-day-dark": true, "agenda-light-620": true, "year-light-1240": true, "page-week": true, "page-month": true, "popover-event-dark": true, "popover-new-light": true, "popover-todo-light": true, "sheet-event-dark": true, "sheet-todo-new-light": true,
 	"problems-week-light-1240": true, "popover-problems-dark": true,
 	"question-originals-dark": true, "question-originals-light": true, "question-originals-contrast": true, "question-guests-light": true,
+	"options-week-dark-1240": true, "options-month-light-1240": true,
 }
 
 // frames draws the client in a window.
@@ -429,9 +435,14 @@ func (f *frames) frame(t *testing.T) {
 
 func (f *frames) shot(t *testing.T, name string) {
 	t.Helper()
+	saveShot(t, f.picture(t), name)
+}
+
+func (f *frames) picture(t *testing.T) *image.NRGBA {
+	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, f.size.W, f.size.H))
 	f.hs.run(func() { draw.Draw(img, img.Bounds(), f.d.Shown(t, f.size), image.Point{}, draw.Src) })
-	saveShot(t, img, name)
+	return img
 }
 
 // saveShot holds img to its golden where it has one, and saves it to be

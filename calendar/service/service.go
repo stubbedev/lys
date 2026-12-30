@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/calendar/source"
 	"github.com/stubbedev/lys/calendar/store"
 	"github.com/stubbedev/lys/contacts/contactsapi"
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
@@ -94,6 +95,8 @@ type Config struct {
 	NewID func() string
 	// NeedsSignIn reports a failure that signing in mends.
 	NeedsSignIn func(error) bool
+	// Settings reads what the user chose about the calendar.
+	Settings func() (config.CalendarConfig, error)
 	// LocalName is what the calendar that is always there is first called.
 	LocalName string
 	// Contacts know the birthdays there are, each called DayName in a calendar

@@ -350,6 +350,23 @@ Border placement for bar buttons.
 | `"right"` | Border on right edge only. |
 | `"all"` | Border on all edges. |
 
+## CalendarReminder {#calendar-reminder}
+
+How long before something is due its reminder comes.
+
+| Value | Meaning |
+|---|---|
+| `"none"` | No reminder (default). |
+| `"at-start"` | When it starts. |
+| `"5-minutes"` | 5 minutes before. |
+| `"10-minutes"` | 10 minutes before. |
+| `"15-minutes"` | 15 minutes before. |
+| `"30-minutes"` | 30 minutes before. |
+| `"1-hour"` | An hour before. |
+| `"2-hours"` | 2 hours before. |
+| `"1-day"` | A day before. |
+| `"1-week"` | A week before. |
+
 ## CavaDirection {#cava-direction}
 
 Bar growth direction relative to the bar's attached screen edge.
@@ -1951,6 +1968,13 @@ Time display format.
 | `"24h"` | 24-hour format (e.g., "06:30"). |
 | `"region"` | The clock of the session's region: 12-hour where its time format is, 24-hour elsewhere. |
 
+## TimeZone {#time-zone}
+
+A time zone by its name in the tz database, such as `Europe/London`, or
+empty for none.
+
+String.
+
 ## ToastPreset {#toast-preset}
 
 A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
@@ -2131,6 +2155,15 @@ Which outputs' windows the module lists.
 |---|---|
 | `"output"` | Only the windows on the bar's own output. |
 | `"all"` | The windows on every output. |
+
+## WorkHours {#work-hours}
+
+The working day: `from` and `to` as `HH:MM`.
+
+| Field | Description |
+|---|---|
+| `from` | When work begins, as HH:MM. |
+| `to` | When work ends, as HH:MM: later than `from`. |
 
 ## WorkspaceClickAction {#workspace-click-action}
 

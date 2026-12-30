@@ -19,6 +19,7 @@ Editor intellisense via JSON Schema. Install the [YAML extension](https://market
 |---|---|
 | [`animations`](/shell/config/animations) | Enter/exit and change animations for transient surfaces. |
 | [`bar`](/shell/config/bar) | Bar chrome: per-monitor layout, spacing, colors, and button styling. |
+| [`calendar`](/shell/config/calendar) | The Calendar application. |
 | [`clipboard`](/shell/config/clipboard) | Clipboard history settings. |
 | [`colorpicker`](/shell/config/colorpicker) | Color picker settings. |
 | [`dock`](/shell/config/dock) | A dock of pinned apps and open windows, on its own surface beside the bar. |
