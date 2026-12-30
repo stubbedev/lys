@@ -31,7 +31,8 @@ import (
 
 // world is a service and what it talks to, in a bubble of synctest.
 type world struct {
-	t *testing.T
+	path string
+	t    *testing.T
 	*service.Service
 	store *store.Store
 	cfg   service.Config
@@ -73,15 +74,16 @@ func bubble(t *testing.T, do func(*testing.T, *world)) {
 				return picture(t, 80, 40), nil
 			},
 		}
-		w.open(filepath.Join(dir, "contacts.db"))
+		w.path = filepath.Join(dir, "contacts.db")
+		w.open()
 		defer w.shut()
 		do(t, w)
 	})
 }
 
-func (w *world) open(path string) {
+func (w *world) open() {
 	w.t.Helper()
-	db, err := store.Open(w.t.Context(), path)
+	db, err := store.Open(w.t.Context(), w.path)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -651,6 +653,21 @@ func TestChangesAreToldOnceTheyAreMade(t *testing.T) {
 		if w.people != people {
 			t.Error("a search was told")
 		}
+	})
+}
+
+func TestAChangeOfAnEarlierRunIsNotUndone(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		old := must[contactsapi.Changed](t)(w.AddContact(ctx, "", contactsapi.Contact{FullName: "Ada"}))
+		w.shut()
+		w.cfg.FirstUndo = 1 << 40
+		w.open()
+		added := must[contactsapi.Changed](t)(w.AddContact(ctx, "", contactsapi.Contact{FullName: "Bo"}))
+		refused[contactsapi.Token](t, contactsapi.ErrNoUndo)(w.Undo(ctx, old.Undo))
+		w.want("both", "Ada:1 Bo:1")
+		w.undo(added.Undo)
+		w.want("the last undone", "Ada:1")
 	})
 }
 

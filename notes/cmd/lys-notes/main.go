@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/undolog"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/notes/folder"
 	"github.com/stubbedev/lys/notes/history"
@@ -159,7 +160,7 @@ func run(given string) (err error) {
 	}
 	s, err := service.New(ctx, service.Config{
 		Folder: notes, Index: found, History: versions, Bin: bin.Bin{To: trash}, Signals: notesbus.Signals{Conn: conn, Failed: report},
-		Now: time.Now, After: time.After, Log: report,
+		Now: time.Now, After: time.After, FirstUndo: undolog.AnyStart(), Log: report,
 	})
 	if err != nil {
 		return err

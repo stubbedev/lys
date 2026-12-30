@@ -270,6 +270,7 @@ func (w *world) open(path string) {
 	w.stands, w.settings = map[service.Use]string{}, config.DefaultsCalendar()
 	w.cfg = service.Config{
 		Store: db, Rules: rules{}, Signals: w, Invites: w, Mailer: w, HTTP: http.DefaultClient, LocalName: "Mine", NewID: itemsynctest.Counter(fmt.Sprintf("id%d-", w.Now().Unix())),
+		FirstUndo:   uint64(w.Now().Unix()),
 		Clock:       func(invoke func(func())) (service.Clock, error) { w.invoke, w.closed = invoke, false; return w, nil },
 		Zone:        func() (*time.Location, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.zone, nil },
 		After:       time.After,
@@ -819,6 +820,26 @@ func TestARestartRemindsOfWhatNobodyPutAway(t *testing.T) {
 		w.pass(4 * time.Hour)
 		w.open(path)
 		w.want("after", w.reminded(), "a@1T08:50 b@1T11:50 late")
+		w.shut()
+	})
+}
+
+func TestAChangeOfAnEarlierRunIsNotUndone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "again.db")
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{t: t, zone: time.UTC}
+		w.open(path)
+		old := check[calendarapi.Changed](t)(w.AddEvent(t.Context(), "", w.event("a", 1, 9), false))
+		w.shut()
+		w.pass(time.Hour)
+		w.open(path)
+		added := check[calendarapi.Changed](t)(w.AddEvent(t.Context(), "", w.event("b", 1, 12), false))
+		if _, err := w.Undo(t.Context(), old.Undo); !errors.Is(err, calendarapi.ErrNoUndo) {
+			t.Errorf("undone by a token of before: %v", err)
+		}
+		w.want("both", w.shows(), "1T09a 1T12b")
+		check[calendarapi.Token](t)(w.Undo(t.Context(), added.Undo))
+		w.want("the last undone", w.shows(), "1T09a")
 		w.shut()
 	})
 }

@@ -1811,6 +1811,7 @@
       "lib/desktopnotify",
       "lib/ical",
       "lib/itemsync/keeper",
+      "lib/undolog",
       "lib/wallclock",
       "lib/xdg",
       "mail/mailapi"
@@ -2758,6 +2759,7 @@
       "lib/dbusx",
       "lib/itemsync/keeper",
       "lib/msgraph",
+      "lib/undolog",
       "lib/xdg"
     ],
     "external": [
@@ -16346,6 +16348,7 @@
   "lib/undolog": {
     "external": [
       "context",
+      "math/rand/v2",
       "slices",
       "strconv",
       "sync"
@@ -19081,6 +19084,7 @@
       "desktop/identity",
       "lib/buildinfo",
       "lib/dbusx",
+      "lib/undolog",
       "lib/xdg",
       "notes/folder",
       "notes/history",

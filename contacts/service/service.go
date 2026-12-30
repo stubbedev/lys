@@ -63,6 +63,9 @@ type Config struct {
 	// After is a channel that gets a value once d passed, of time awake.
 	After func(d time.Duration) <-chan time.Time
 	NewID func() string
+	// FirstUndo is where the tokens of changes are counted from, another in each
+	// run.
+	FirstUndo uint64
 	// NeedsSignIn reports a failure that signing in mends.
 	NeedsSignIn func(error) bool
 	// Decode is the picture that a file of one has.
@@ -97,7 +100,7 @@ type Service struct {
 	woken chan struct{}
 
 	turns    keeper.Turns
-	undoing  undolog.Log[contactsapi.Token]
+	undoing  *undolog.Log[contactsapi.Token]
 	keeper   *keeper.Keeper[contactsapi.BookID]
 	followed keeper.Accounts
 	faces    faces
@@ -119,7 +122,7 @@ type news struct {
 func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, woken: make(chan struct{}, 1), accounts: map[string]Account{}, news: news{people: map[contactsapi.BookID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Now: cfg.Now, NeedsSignIn: cfg.NeedsSignIn},
+		undoing: undolog.From[contactsapi.Token](cfg.FirstUndo), turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, Now: cfg.Now, NeedsSignIn: cfg.NeedsSignIn},
 	}
 	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))

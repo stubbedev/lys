@@ -93,6 +93,9 @@ type Config struct {
 	// After is a channel that gets a value once d passed, of time awake.
 	After func(d time.Duration) <-chan time.Time
 	NewID func() string
+	// FirstUndo is where the tokens of changes are counted from, another in each
+	// run.
+	FirstUndo uint64
 	// NeedsSignIn reports a failure that signing in mends.
 	NeedsSignIn func(error) bool
 	// Settings reads what the user chose about the calendar.
@@ -142,7 +145,7 @@ type Service struct {
 	posts chan struct{}
 
 	turns    keeper.Turns
-	undoing  undolog.Log[calendarapi.Token]
+	undoing  *undolog.Log[calendarapi.Token]
 	keeper   *keeper.Keeper[calendarapi.CalendarID]
 	followed keeper.Accounts
 	// telling is held from looking how an account stands to having told it.
@@ -161,7 +164,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, store: cfg.Store, loop: make(chan func()), woken: make(chan struct{}, 1), posts: make(chan struct{}, 1),
 		accounts: map[string]Account{}, news: news{entries: map[calendarapi.CalendarID]bool{}},
-		turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, NeedsSignIn: cfg.NeedsSignIn}, removing: map[calendarapi.CalendarID]bool{},
+		undoing: undolog.From[calendarapi.Token](cfg.FirstUndo), turns: keeper.NewTurns(), followed: keeper.Accounts{After: cfg.After, NeedsSignIn: cfg.NeedsSignIn}, removing: map[calendarapi.CalendarID]bool{},
 	}
 	s.followed.Log = s.log
 	s.life, s.end = context.WithCancel(context.WithoutCancel(ctx))

@@ -42,7 +42,10 @@ type Config struct {
 	Now     func() time.Time
 	// After is a channel that gets a value once d passed.
 	After func(d time.Duration) <-chan time.Time
-	Log   func(error)
+	// FirstUndo is where the tokens of changes are counted from, another in each
+	// run.
+	FirstUndo uint64
+	Log       func(error)
 }
 
 // spell is how long the edits of a note go on as one: what it held before
@@ -55,7 +58,7 @@ const batch = 500
 // Service keeps the notes.
 type Service struct {
 	cfg     Config
-	undoing undolog.Log[notesapi.Token]
+	undoing *undolog.Log[notesapi.Token]
 
 	// mu is held by who changes the notes or looks for changes.
 	mu sync.Mutex
@@ -79,7 +82,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{cfg: cfg, known: known, written: map[notesapi.ID]history.Text{}, moved: map[notesapi.ID]notesapi.ID{}}
+	s := &Service{cfg: cfg, undoing: undolog.From[notesapi.Token](cfg.FirstUndo), known: known, written: map[notesapi.ID]history.Text{}, moved: map[notesapi.ID]notesapi.ID{}}
 	if err := s.Refresh(ctx); err != nil {
 		return nil, err
 	}

@@ -43,6 +43,7 @@ import (
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/ical"
 	"github.com/stubbedev/lys/lib/itemsync/keeper"
+	"github.com/stubbedev/lys/lib/undolog"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -245,7 +246,7 @@ func run(path string) (err error) {
 		Clock: func(invoke func(func())) (service.Clock, error) {
 			return wallclock.NewSystemClock(invoke, wallclock.LocaltimePath)
 		},
-		Zone: zone, After: time.After, NewID: rand.Text, NeedsSignIn: davlogin.NeedsSignIn, Settings: settings, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
+		Zone: zone, After: time.After, NewID: rand.Text, FirstUndo: undolog.AnyStart(), NeedsSignIn: davlogin.NeedsSignIn, Settings: settings, LocalName: locale.T().Get("calendar-mine"), Lacks: signals.Lacks, Log: report,
 		Stands: func(account string, of service.Use, at keeper.Standing) {
 			if err := accounts.Report(ctx, davlogin.Status(accountsapi.ID(account), online.Service(of), at)); err != nil && ctx.Err() == nil {
 				report(err)
