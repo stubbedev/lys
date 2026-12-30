@@ -44,6 +44,9 @@ type outcome struct {
 type Question struct {
 	Notice
 	Actions []Action
+	// Looks are how the buttons look, by their keys. The key of a choice is an
+	// answer as that of a button is.
+	Looks   map[string]fdnotify.ActionLook
 	Timeout time.Duration
 }
 
@@ -51,6 +54,9 @@ type Question struct {
 func (q Question) message() fdnotify.Message {
 	m := q.Notice.message()
 	m.Actions, m.Timeout = q.Actions, q.Timeout
+	if len(q.Looks) > 0 {
+		m.Hints[fdnotify.ActionLooksHint] = dbus.MakeVariant(q.Looks)
+	}
 	return m
 }
 

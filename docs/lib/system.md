@@ -412,6 +412,9 @@ specification has a daemon send (`ActionInvoked`, `ActivationToken`,
 
 `Urgency` is the specification's urgency hint, whose zero value is normal, and
 `UrgencyHint`, `ImagePathHint` and `RefHint` name the hints lys's senders give.
+`ActionLooksHint` (`a{s(sa(ss))}`) gives buttons a symbolic icon and a menu of
+choices in lys-shell, whose keys answer as those of buttons do; other daemons show
+the plain buttons, so the button's own key must do something by itself.
 
 Every error says what was attempted and wraps the bus's. lys-wm's toasts,
 `desktopnotify`, lys-shell's portal and notification server, lys-ui's classic

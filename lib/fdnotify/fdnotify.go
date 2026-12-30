@@ -71,6 +71,18 @@ const (
 // reference rather than by a sender still waiting for it.
 const RefHint = "x-lys-ref"
 
+// ActionLooksHint is lys-shell's a{s(sa(ss))} hint of how the buttons of a
+// notification look, each an ActionLook by its action's key. Another daemon shows
+// the plain buttons.
+const ActionLooksHint = "x-lys-action-looks"
+
+// ActionLook is a button with a symbolic icon, "" for none, and, where it has
+// choices, a menu of them in place of its own action.
+type ActionLook struct {
+	Icon    string
+	Choices []Action
+}
+
 // ReminderCategory is the category of a notification that reminds of an event
 // or a todo.
 const ReminderCategory = "x-lys.reminder"

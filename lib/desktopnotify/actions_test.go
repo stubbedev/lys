@@ -3,6 +3,7 @@ package desktopnotify
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -218,6 +219,23 @@ func TestAskHearsADaemonOnItsOwnConnection(t *testing.T) {
 	(&fdnotifytest.Daemon{Script: []fdnotifytest.Signal{fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "allow")}}).ServeOn(t, conn)
 	if got, err := NewSender(conn).Ask(t.Context(), yesNoQuestion); err != nil || got.Key != "allow" {
 		t.Fatalf("Ask = %+v %v, want allow", got, err)
+	}
+}
+
+func TestTheLooksOfButtonsReachTheDaemonAsTheyAre(t *testing.T) {
+	bus, d := fdnotifytest.StartDaemon(t)
+	looks := map[string]fdnotify.ActionLook{"later": {Icon: "clock-symbolic", Choices: []fdnotify.Action{{Key: "later-5", Label: "In 5 minutes"}}}}
+	for name, q := range map[string]Question{
+		"with":    {AppName: "Calendar", Summary: "s", Actions: []Action{{Key: "later", Label: "Later"}}, Looks: looks},
+		"without": {AppName: "Calendar", Summary: "s", Actions: yesNoActions},
+	} {
+		if _, err := NewSender(bus.Conn(t)).Offer(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, present, err := dbusx.Entry[map[string]fdnotify.ActionLook](d.Last(t).Hints, fdnotify.ActionLooksHint)
+		if err != nil || present != (q.Looks != nil) || !reflect.DeepEqual(got, q.Looks) {
+			t.Errorf("%s: the daemon got the looks %+v, %t, %v", name, got, present, err)
+		}
 	}
 }
 
