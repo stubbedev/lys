@@ -68,12 +68,24 @@ type query struct {
 	words string
 }
 
-// read are the rows of q.
-func (q query) read(ctx context.Context, service Service, now time.Time, months [12]string) ([]entry, error) {
+// answer are the rows of a query, and what was searched for instead of its
+// words, "" for nothing else.
+type answer struct {
+	rows    []entry
+	instead string
+}
+
+func (q query) answer(ctx context.Context, service Service, now time.Time, months [12]string) (answer, error) {
 	if q.words != "" {
-		found, err := service.Search(ctx, q.words, contactsapi.MaxFound)
-		return entriesOf(found), err
+		found, err := service.Find(ctx, q.words, contactsapi.MaxFound)
+		return answer{rows: entriesOf(found.People), instead: found.Instead}, err
 	}
+	rows, err := q.read(ctx, service, now, months)
+	return answer{rows: rows}, err
+}
+
+// read are the rows of the place of q.
+func (q query) read(ctx context.Context, service Service, now time.Time, months [12]string) ([]entry, error) {
 	switch q.place.Kind {
 	case PlaceDays:
 		return daysToCome(ctx, service, now, months)
@@ -186,6 +198,7 @@ type people struct {
 	empty   *widget.Box
 	title   *widget.Label
 	search  *widget.SearchEntry
+	instead *widgets.Instead
 	side    *widget.Button
 	add     *widget.Button
 
@@ -264,10 +277,12 @@ func newPeople(c *Client) *people {
 	field := &searchField{Box: widget.NewBox(widget.Row, 0, 0).Append(l.search, true), l: l}
 	pad := cfg.Space(tokens.SpaceSM)
 	field.SetPadding(render.Insets{Top: pad, Right: pad, Bottom: cfg.Space(tokens.SpaceXS), Left: pad})
+	l.instead = widgets.NewInstead(cfg.Metrics)
 	l.root = widget.NewBox(widget.Column, 0, 0)
 	l.root.AddClass("contacts-list-pane")
 	l.root.Append(bar, false)
 	l.root.Append(field, false)
+	l.root.Append(l.instead, false)
 	l.pane = newListPane(c)
 	l.pane.Append(l.shows, true)
 	l.pane.Append(l.empty, true)
@@ -343,6 +358,7 @@ func (l *people) name() {
 		l.title.SetText(locale.T().Get("contacts-found"))
 		return
 	}
+	l.instead.Tell("")
 	l.title.SetText(l.c.title(l.at.place))
 }
 
@@ -354,7 +370,7 @@ func (l *people) refresh() {
 	}
 	l.reading = true
 	gen, q, service, now, months := l.gen, l.at, l.c.cfg.Service, l.c.cfg.now(), l.c.cfg.Clock.Months
-	ask(l.c, func(ctx context.Context) ([]entry, error) { return q.read(ctx, service, now, months) }, func(entries []entry, err error) {
+	ask(l.c, func(ctx context.Context) (answer, error) { return q.answer(ctx, service, now, months) }, func(got answer, err error) {
 		if gen != l.gen {
 			return
 		}
@@ -365,7 +381,8 @@ func (l *people) refresh() {
 			return
 		}
 		l.known = true
-		l.become(entries)
+		l.instead.Tell(got.instead)
+		l.become(got.rows)
 		if l.again {
 			l.again = false
 			l.refresh()

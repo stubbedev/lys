@@ -140,5 +140,5 @@ func migrations() []sqlitedb.Migration {
 		side INTEGER NOT NULL,
 		data BLOB NOT NULL,
 		PRIMARY KEY (picture, side)
-	) STRICT;`}}
+	) STRICT;`}, {Schema: textsearch.KeepVocabulary("card_words")}}
 }

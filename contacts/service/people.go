@@ -24,6 +24,11 @@ func (s *Service) Search(ctx context.Context, words string, limit int) ([]contac
 	return s.store.Search(ctx, digest.Query(words), min(limit, contactsapi.MaxFound))
 }
 
+// Find is Search that goes on as the store's does where that finds too little.
+func (s *Service) Find(ctx context.Context, words string, limit int) (contactsapi.Found, error) {
+	return s.store.Find(ctx, digest.Query(words), min(limit, contactsapi.MaxFound))
+}
+
 func tooMany(ids []contactsapi.CardID) error {
 	return dbusx.ErrInvalidArgs.Errorf("%d people are more than %d at once", len(ids), contactsapi.MaxPeople)
 }

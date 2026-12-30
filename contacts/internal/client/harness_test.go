@@ -64,8 +64,8 @@ func (s *served) AllPeople(ctx context.Context, f contactsapi.Filter) ([]contact
 	return page.People, errors.Join(err, s.unread)
 }
 
-func (s *served) Search(ctx context.Context, words string, limit uint32) ([]contactsapi.Summary, error) {
-	return s.Service.Search(ctx, words, int(limit))
+func (s *served) Find(ctx context.Context, words string, limit uint32) (contactsapi.Found, error) {
+	return s.Service.Find(ctx, words, int(limit))
 }
 
 func (s *served) Person(ctx context.Context, id contactsapi.CardID) (contactsapi.Person, error) {

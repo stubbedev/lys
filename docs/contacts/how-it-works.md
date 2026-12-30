@@ -66,7 +66,7 @@ once.
 | Methods | |
 | --- | --- |
 | `Books`, `AddBook`, `RenameBook`, `RemoveBook`, `SetUsual`, `Sync` | the address books |
-| `People`, `Search`, `Persons`, `ByAddress`, `Picture`, `Days` | reading people |
+| `People`, `Search`, `Find`, `Persons`, `ByAddress`, `Picture`, `Days` | reading people |
 | `AddContact`, `ChangeContact`, `SetPicture`, `MoveCard`, `DeletePeople`, `DeleteCard` | changing them |
 | `Duplicates`, `Join`, `Part`, `KeepApart` | which cards are one person |
 | `Groups`, `AddGroup`, `RenameGroup`, `DeleteGroup`, `SetMembers` | groups, each of one address book |

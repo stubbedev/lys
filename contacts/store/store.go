@@ -13,10 +13,14 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync"
 	"github.com/stubbedev/lys/lib/itemsync/sqlstore"
 	"github.com/stubbedev/lys/lib/sqlitedb"
+	"github.com/stubbedev/lys/lib/textsearch"
 )
 
 // Store is the address books and what they hold.
-type Store struct{ db *sqlitedb.DB }
+type Store struct {
+	db    *sqlitedb.DB
+	words *textsearch.Vocabulary
+}
 
 // Open opens the store at path. What was changed offline is nowhere else, so it
 // survives a power cut.
@@ -25,11 +29,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open the contacts: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, words: textsearch.NewVocabulary(db.Read, "card_words")}, nil
 }
 
 // Close closes the store.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.words.Close()
+	return s.db.Close()
+}
 
 // ErrNoBook is an address book there is none of.
 var ErrNoBook = errors.New("no such address book")

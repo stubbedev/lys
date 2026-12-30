@@ -473,3 +473,23 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestAPersonIsFoundOnceByAMistypedWordOrAPart(t *testing.T) {
+	s := opened(t)
+	write(t, s, "home", map[itemsync.ID]string{
+		"a": vcf("FN:Anna Lindqvist|EMAIL:anna@x.test"), "c": vcf("FN:Bo Sommerlind"), "d": vcf("FN:Eva Holt|NOTE:lindqvist"),
+	})
+	write(t, s, "work", map[itemsync.ID]string{"b": vcf("FN:Anna Lindqvist|EMAIL:anna@x.test|NOTE:sommerlindholm")})
+	for typed, want := range map[string]struct {
+		people, instead string
+		limit           int
+	}{
+		"lindqvsit": {"Anna Lindqvist, Eva Holt", "lindqvist", 10}, "lindqvist": {"Anna Lindqvist, Eva Holt", "", 10}, "lind": {"Anna Lindqvist, Eva Holt, Bo Sommerlind", "", 10},
+		"lindq": {"Anna Lindqvist", "", 1}, "zebra": {"", "", 10}, "anna lindqvsit": {"Anna Lindqvist", "anna lindqvist", 10},
+	} {
+		found, err := s.Find(t.Context(), digest.Query(typed), want.limit)
+		if err != nil || names(found.People) != want.people || found.Instead != want.instead {
+			t.Errorf("%q: %s with %q instead, %v, want %+v", typed, names(found.People), found.Instead, err, want)
+		}
+	}
+}

@@ -92,6 +92,10 @@ func (m methods) Search(words string, limit uint32) ([]contactsapi.Summary, *dbu
 	return onBoth(words, int(limit), m.s.Search)
 }
 
+func (m methods) Find(words string, limit uint32) (contactsapi.Found, *dbus.Error) {
+	return onBoth(words, int(limit), m.s.Find)
+}
+
 func (m methods) Persons(ids []contactsapi.CardID) ([]contactsapi.Person, *dbus.Error) {
 	return on(ids, m.s.Persons)
 }

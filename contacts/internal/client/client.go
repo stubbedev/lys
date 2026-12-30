@@ -40,7 +40,7 @@ type Service interface {
 	Settle(ctx context.Context, id int64) error
 
 	AllPeople(ctx context.Context, f contactsapi.Filter) ([]contactsapi.Summary, error)
-	Search(ctx context.Context, words string, limit uint32) ([]contactsapi.Summary, error)
+	Find(ctx context.Context, words string, limit uint32) (contactsapi.Found, error)
 	Person(ctx context.Context, id contactsapi.CardID) (contactsapi.Person, error)
 	Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error)
 	Picture(ctx context.Context, id contactsapi.CardID, side uint32) ([]byte, error)

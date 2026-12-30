@@ -100,7 +100,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 	to := was
 	to.Note = "x"
 	both := []contactsapi.CardID{added.Card, other.Card}
-	first := []string{"Persons", "Books", "People", "AllPeople", "Search", "ByAddress", "Days", "Groups", "Memberships", "Recipients", "Duplicates", "Read", "ExportBook", "Picture", "SetPicture", "ChangeContact", "SetMembers"}
+	first := []string{"Persons", "Books", "People", "AllPeople", "Search", "Find", "ByAddress", "Days", "Groups", "Memberships", "Recipients", "Duplicates", "Read", "ExportBook", "Picture", "SetPicture", "ChangeContact", "SetMembers"}
 	calls := map[string]func() error{
 		"Books":      func() error { return holds(c.Books(ctx)) },
 		"RenameBook": func() error { return done(c.RenameBook(ctx, book.ID, "Office")) },
@@ -112,8 +112,12 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 			page, err := c.People(ctx, contactsapi.Filter{}, contactsapi.Cursor{}, 5)
 			return holds(page.People, err)
 		},
-		"AllPeople":   func() error { return holds(c.AllPeople(ctx, contactsapi.Filter{Group: group.ID})) },
-		"Search":      func() error { return holds(c.Search(ctx, "al", 5)) },
+		"AllPeople": func() error { return holds(c.AllPeople(ctx, contactsapi.Filter{Group: group.ID})) },
+		"Search":    func() error { return holds(c.Search(ctx, "al", 5)) },
+		"Find": func() error {
+			found, err := c.Find(ctx, "xada", 5)
+			return holds(found.People, errors.Join(err, holds([]rune(found.Instead), nil)))
+		},
 		"Persons":     func() error { return holds(c.Persons(ctx, both)) },
 		"ByAddress":   func() error { return holds(c.ByAddress(ctx, []string{"Ada@x.test"})) },
 		"Days":        func() error { return holds(c.Days(ctx)) },

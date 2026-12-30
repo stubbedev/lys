@@ -100,6 +100,20 @@ func (c Client) Search(ctx context.Context, words string, limit uint32) ([]Summa
 	return ask[[]Summary](ctx, c, fmt.Sprintf("search the people for %q", words), "Search", words, limit)
 }
 
+// Found is what Find found.
+type Found struct {
+	People []Summary
+	// Instead is what was searched for instead of what was typed, "" for
+	// nothing else.
+	Instead string
+}
+
+// Find is Search for what a person types: where that finds too little it takes
+// a word that no card has for a mistyped one, and then for a part of others.
+func (c Client) Find(ctx context.Context, words string, limit uint32) (Found, error) {
+	return ask[Found](ctx, c, fmt.Sprintf("find people by %q", words), "Find", words, limit)
+}
+
 // Person is one person with all their cards, the one they are called by first.
 type Person struct {
 	Summary

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
@@ -192,10 +193,32 @@ func (s *Store) Memberships(ctx context.Context, ids []contactsapi.CardID) ([]co
 // Search are at most limit people whom the words of a digest.Query fit, those
 // whom it names before others.
 func (s *Store) Search(ctx context.Context, words string, limit int) ([]contactsapi.Summary, error) {
-	query := textsearch.Parse(words, textsearch.EachBegins)
+	return s.search(ctx, textsearch.Parse(words, textsearch.EachBegins), limit)
+}
+
+// Find is Search that goes on, as a textsearch.Search does, where that finds
+// too little.
+func (s *Store) Find(ctx context.Context, words string, limit int) (contactsapi.Found, error) {
+	look, known := s.words.Search(words, textsearch.EachBegins), map[contactsapi.CardID]bool{}
+	people, err := textsearch.All(ctx, look, limit, func(q textsearch.Query, more int) ([]contactsapi.Summary, error) {
+		found, err := s.search(ctx, q, more+len(known))
+		found = slices.DeleteFunc(found, func(p contactsapi.Summary) bool { return known[p.ID] })
+		found = found[:min(len(found), more)]
+		for _, p := range found {
+			known[p.ID] = true
+		}
+		return found, err
+	})
+	if err != nil {
+		return contactsapi.Found{}, fmt.Errorf("find people by %q: %w", words, err)
+	}
+	return contactsapi.Found{People: people, Instead: look.Reach().Instead}, nil
+}
+
+func (s *Store) search(ctx context.Context, query textsearch.Query, limit int) ([]contactsapi.Summary, error) {
 	out, err := sqlitedb.All(ctx, s.db.Read, scanSummary, searchSQL, inNames(query), query.Match(), limit)
 	if err != nil {
-		return nil, fmt.Errorf("search the people for %q: %w", words, err)
+		return nil, fmt.Errorf("search the people for %s: %w", query.Match(), err)
 	}
 	return out, nil
 }

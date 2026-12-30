@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/contactstest"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/qrcode"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
@@ -331,6 +332,25 @@ func TestSearchingFindsAsOneTypes(t *testing.T) {
 	}
 	hs.searches("")
 	hs.lists("Ana Silva", "Ben Okafor", "Cleo Marsh")
+}
+
+func TestAMistypedSearchSaysWhomItFound(t *testing.T) {
+	hs := newHarness(t, few, setup{})
+	line := hs.c.list.instead
+	hs.searches("harborr")
+	hs.lists("Ana Silva")
+	if got := treetest.Labels(line); !line.Visible() || !slices.Equal(got, []string{shelllocale.InsteadOf("harbour")}) {
+		t.Errorf("it says %q", got)
+	}
+	for _, words := range []string{"harbour", ""} {
+		hs.searches("harborr")
+		hs.searches(words)
+		if line.Visible() {
+			t.Errorf("for %q it says %q", words, treetest.Labels(line))
+		}
+	}
+	hs.searches("arbour")
+	hs.lists("Ana Silva")
 }
 
 // A detail of several parts is taken when the keyboard leaves it, and not on the
