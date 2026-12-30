@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -1340,5 +1341,34 @@ func TestASpinningSceneBuildsNothing(t *testing.T) {
 	scene.settle(br)
 	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "after" {
 		t.Errorf("published node %+v, want the new text", n)
+	}
+}
+
+// A screen reader may still ask a widget that left the window before its
+// objects went off the bus.
+func TestAWidgetThatLeftTheTreeAnswersWhateverItIsAsked(t *testing.T) {
+	scene := newCountingScene()
+	br, lbl := serveLabel(t, scene, nil)
+	gone := idOf(t, br, lbl)
+	scene.roots[0].(*widget.Box).Remove(lbl)
+	scene.refresh(br)
+	if br.cur.nodes[gone] != nil {
+		t.Fatal("the label is still in the tree")
+	}
+	asked := []any{&accessibleIface{b: br, id: gone}, &componentIface{b: br, id: gone}, &propertiesIface{b: br, id: gone}}
+	for _, o := range optionalIfaces {
+		asked = append(asked, o.table(br, gone))
+	}
+	for _, table := range asked {
+		for _, method := range reflect.ValueOf(table).Methods() {
+			in := make([]reflect.Value, method.Type().NumIn())
+			for i := range in {
+				in[i] = reflect.Zero(method.Type().In(i))
+			}
+			method.Call(in)
+		}
+	}
+	if kids := br.childrenOf(gone); len(kids) != 0 {
+		t.Errorf("it has the children %v, want none", kids)
 	}
 }

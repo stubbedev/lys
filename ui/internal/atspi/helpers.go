@@ -61,11 +61,15 @@ func (b *Bridge) childAt(id, index int32) objRef {
 	return objRef{Name: b.name, Path: pathOfID(n.children[index])}
 }
 
-// childrenOf lists the node's children as references.
+// childrenOf lists the node's children as references, none for a node that
+// left the tree.
 func (b *Bridge) childrenOf(id int32) []objRef {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	n := b.cur.nodes[id]
+	if n == nil {
+		return []objRef{}
+	}
 	out := make([]objRef, 0, len(n.children))
 	for _, c := range n.children {
 		out = append(out, objRef{Name: b.name, Path: pathOfID(c)})
