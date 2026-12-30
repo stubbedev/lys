@@ -14635,12 +14635,16 @@
     ]
   },
   "lib/sqlitedb/sqlitedbtest": {
+    "imports": [
+      "lib/sqlitedb"
+    ],
     "external": [
       "compress/gzip",
       "database/sql",
       "io",
       "os",
       "path/filepath",
+      "slices",
       "strings",
       "testing"
     ]
@@ -14777,22 +14781,32 @@
     ]
   },
   "lib/textsearch": {
+    "imports": [
+      "lib/sqlitedb"
+    ],
     "external": [
+      "context",
+      "database/sql",
+      "fmt",
       "golang.org/x/text/unicode/norm",
       "slices",
+      "sort",
       "strings",
+      "sync",
+      "time",
       "unicode",
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/sqlitedb",
+      "lib/sqlitedb/sqlitedbtest",
       "lib/testbuild"
     ],
     "testExternal": [
-      "database/sql",
+      "errors",
       "path/filepath",
       "strconv",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "lib/third_party": {
