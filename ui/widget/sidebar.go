@@ -131,6 +131,7 @@ type Sidebar struct {
 	panel   *Box
 	header  *Box
 	groups  *Box
+	scroll  *Scroll
 	footer  *Box
 	rows    []*sidebarRow
 	labels  []Widget
@@ -157,12 +158,12 @@ func NewSidebar(face render.Font, content Widget) *Sidebar {
 	s.header = NewBox(Column, th.Px(sidebarGap), 0)
 	s.groups = NewBox(Column, th.Px(sidebarGap), 0)
 	s.footer = NewBox(Column, th.Px(sidebarGap), 0)
-	scroll := NewScroll(s.groups)
-	scroll.VerticalOnly = true
-	scroll.FillY = true
+	s.scroll = NewScroll(s.groups)
+	s.scroll.VerticalOnly = true
+	s.scroll.FillY = true
 	s.panel = NewBox(Column, th.Px(sidebarGap), th.Px(sidebarGap))
 	s.panel.AddClass("panel")
-	s.panel.Append(s.header, false).Append(scroll, true).Append(s.footer, false)
+	s.panel.Append(s.header, false).Append(s.scroll, true).Append(s.footer, false)
 	s.dock = newSizedCell(s.panel, th.Px(sidebarWidth))
 	row := NewBox(Row, 0, 0)
 	row.Append(s.dock, false).Append(content, true)
@@ -309,8 +310,8 @@ func (s *Sidebar) activate(r *sidebarRow, run func()) {
 
 // SetActive makes the item called id (its ID, else its Label) the
 // active one, as a click would without running it, and shows it: its
-// submenu and its collapsed group open. It reports whether an item
-// has that id.
+// submenu and its collapsed group open, and the next layout scrolls it
+// into view. It reports whether an item has that id.
 func (s *Sidebar) SetActive(id string) bool {
 	var found *sidebarRow
 	for _, r := range s.rows {
@@ -330,6 +331,7 @@ func (s *Sidebar) SetActive(id string) bool {
 	if found.group != nil {
 		found.group.SetVisible(true)
 	}
+	s.scroll.RevealLaidOut(found.button)
 	return true
 }
 

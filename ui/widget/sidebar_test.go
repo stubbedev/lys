@@ -173,18 +173,6 @@ func TestSidebarSettingsApp(t *testing.T) {
 	}
 }
 
-// sidebarScroll is the scroll holding a sidebar's groups.
-func sidebarScroll(t *testing.T, s *Sidebar) *Scroll {
-	t.Helper()
-	for _, c := range s.panel.Children() {
-		if sc, ok := c.(*Scroll); ok {
-			return sc
-		}
-	}
-	t.Fatal("the sidebar's panel holds no scroll")
-	return nil
-}
-
 // newGroupedSidebar is a sidebar of n collapsible groups of three items,
 // each open when open, laid out width by height.
 func newGroupedSidebar(t *testing.T, n int, open bool, width, height int) (*Sidebar, []*Button) {
@@ -207,7 +195,7 @@ func newGroupedSidebar(t *testing.T, n int, open bool, width, height int) (*Side
 // inside the viewport beside the scrollbar's gutter, not cut off under it.
 func TestSidebarGroupsThatOverflowStayInsideTheViewport(t *testing.T) {
 	s, heads := newGroupedSidebar(t, 12, true, 900, 400)
-	sc := sidebarScroll(t, s)
+	sc := s.scroll
 	if sc.nat.H <= sc.viewH {
 		t.Fatalf("the groups (%d px) do not overflow the %d px viewport", sc.nat.H, sc.viewH)
 	}
@@ -219,11 +207,48 @@ func TestSidebarGroupsThatOverflowStayInsideTheViewport(t *testing.T) {
 	}
 }
 
+// The item made active shows wherever the groups are scrolled, the one of a
+// folded group too, and one that shows already moves nothing.
+func TestTheActiveItemIsScrolledIntoView(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		s, _ := newGroupedSidebar(t, 12, open, 900, 400)
+		s.AddCollapsibleGroup("Apps", NewSymbol(SymbolSearch, 16), open, SidebarItem{Label: "Agents"}, SidebarItem{Label: "Notes"})
+		settle := func() {
+			for range 2 {
+				arrangeStill(t, s, 900, 400)
+			}
+		}
+		settle()
+		shows := func(id string) {
+			t.Helper()
+			if !s.SetActive(id) {
+				t.Fatalf("no item is called %q", id)
+			}
+			settle()
+			row := s.rows[slices.IndexFunc(s.rows, func(r *sidebarRow) bool { return r.id == id })]
+			if b, view := row.button.Bounds(), s.scroll.view; b.Empty() || b.Y < view.Y || b.Y+b.H > view.Y+view.H {
+				t.Errorf("open %t: %s at %+v is outside the view %+v", open, id, b, view)
+			}
+		}
+		shows("Agents")
+		_, at := s.scroll.Offset()
+		if at == 0 {
+			t.Fatalf("open %t: the item shows without scrolling", open)
+		}
+		s.SetActive("Agents")
+		settle()
+		if _, again := s.scroll.Offset(); again != at {
+			t.Errorf("open %t: an item that shows moved the groups from %d to %d", open, at, again)
+		}
+		shows("One")
+	}
+}
+
 // Groups shorter than the panel, every one folded, sit at its top rather
 // than centred in it.
 func TestSidebarFoldedGroupsSitAtTheTop(t *testing.T) {
 	s, heads := newGroupedSidebar(t, 4, false, 900, 600)
-	sc := sidebarScroll(t, s)
+	sc := s.scroll
 	if sc.nat.H >= sc.viewH {
 		t.Fatalf("the folded groups (%d px) fill the %d px viewport", sc.nat.H, sc.viewH)
 	}

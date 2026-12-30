@@ -187,6 +187,30 @@ func TestASettingBelowTheFoldIsScrolledIntoView(t *testing.T) {
 	}
 }
 
+func TestALaunchShowsItsPageInTheSidebar(t *testing.T) {
+	k := testKit(t, "")
+	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
+	arrange := func() {
+		for range 2 {
+			w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
+		}
+	}
+	arrange()
+	for _, page := range []string{agentsPageID, overviewID} {
+		w.open(launch{page: page})
+		arrange()
+		var marked []render.Rect
+		for _, b := range treetest.All[*widget.Button](w.sidebar) {
+			if b.HasState(widget.StateChecked) && widget.HasClass(b, "item") {
+				marked = append(marked, b.Bounds())
+			}
+		}
+		if len(marked) != 1 || marked[0].Empty() || marked[0].Y < 0 || marked[0].Y+marked[0].H > windowHeight {
+			t.Errorf("%s: the sidebar marks %+v", page, marked)
+		}
+	}
+}
+
 func TestTheNewestLaunchBeforeTheWindowShowsIsTheOneItOpens(t *testing.T) {
 	k := testKit(t, "")
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
