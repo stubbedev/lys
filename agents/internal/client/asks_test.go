@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -13,7 +14,7 @@ import (
 
 func asksFor(a agentsapi.Approval) agentsapi.What { return agentsapi.ApprovalAsked{Approval: a} }
 
-func decided(s *served) []agentsapi.AnswerApproval { return s.decided }
+func decided(s *servicetest.Service) []agentsapi.AnswerApproval { return s.Decided }
 
 func (hs *harness) asked() string { return hs.reads(hs.c.page.talk.asks.root) }
 
@@ -57,9 +58,9 @@ func TestAnApprovalSaysWhatItAllows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.a.ID = "a"
-			hs := writing(t, func(s *served) { s.happens("s1", begins) })
+			hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins) })
 			hs.until("the project", func() bool { return hs.c.current() != nil })
-			hs.service.happens("s1", asksFor(tc.a))
+			hs.service.Happens("s1", asksFor(tc.a))
 			hs.isAsked("a")
 			got := hs.asked()
 			for _, want := range tc.says {
@@ -79,7 +80,7 @@ func TestAnApprovalSaysWhatItAllows(t *testing.T) {
 func TestAnAnswerIsWhatWasPressed(t *testing.T) {
 	always := agentsapi.Approval{ID: "a", Always: []agentsapi.Grant{{Says: "all"}}, Extent: agentsapi.ExtentAgent}
 	for label, want := range map[string]agentsapi.Decision{"Allow Once": agentsapi.AllowOnce, "Always for This Agent": agentsapi.AllowAlways, "Deny": agentsapi.Deny} {
-		hs := writing(t, func(s *served) { s.happens("s1", begins, asksFor(always)) })
+		hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins, asksFor(always)) })
 		hs.isAsked("a")
 		hs.press(hs.c.page.talk.asks.root, label)
 		if got := sent(hs, "the answer", decided, 1); got[0] != (agentsapi.AnswerApproval{Session: "s1", Ask: "a", Decision: want}) {
@@ -104,10 +105,10 @@ func (hs *harness) settles() {
 
 // Nothing that is typed or pressed for something else answers a question.
 func TestAQuestionIsNotAnsweredByAccident(t *testing.T) {
-	hs := writing(t, func(s *served) { s.happens("s1", begins) })
+	hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins) })
 	hs.Hold()
 	hs.types("wait")
-	hs.service.happens("s1", asksFor(agentsapi.Approval{ID: "a"}), asksFor(agentsapi.Approval{ID: "b"}))
+	hs.service.Happens("s1", asksFor(agentsapi.Approval{ID: "a"}), asksFor(agentsapi.Approval{ID: "b"}))
 	hs.isAsked("a")
 	if hs.Focused != widget.Widget(hs.composer().field) {
 		t.Errorf("the question took the keyboard to %T", hs.Focused)
@@ -149,11 +150,11 @@ func TestAQuestionStandsWhereTheFieldIs(t *testing.T) {
 		key  xkb.Keysym
 		want agentsapi.Decision
 	}{{xkb.KeyReturn, agentsapi.AllowOnce}, {xkb.KeyEscape, agentsapi.Deny}} {
-		hs := writing(t, func(s *served) { s.happens("s1", begins) })
+		hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins) })
 		hs.Hold()
 		hs.lay(windowWidth, windowHeight)
 		hs.key(xkb.KeyLeft, 0)
-		hs.service.happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
+		hs.service.Happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
 		hs.isAsked("a")
 		if hs.composer().frame.Visible() {
 			t.Error("the empty field still stands under the question")
@@ -175,7 +176,7 @@ func TestAQuestionStandsWhereTheFieldIs(t *testing.T) {
 
 // What is typed at a question is for the field, which comes for it.
 func TestTypingAtAQuestionWrites(t *testing.T) {
-	hs := writing(t, func(s *served) { s.happens("s1", begins, asksFor(agentsapi.Approval{ID: "a"})) })
+	hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins, asksFor(agentsapi.Approval{ID: "a"})) })
 	hs.isAsked("a")
 	hs.Do(func() { hs.c.page.talk.asks.shown.root.InsertRune('n') })
 	hs.lay(windowWidth, windowHeight)
@@ -194,7 +195,7 @@ func TestAFormIsAnswered(t *testing.T) {
 		{Label: "some", Question: "What else?", Kind: agentsapi.QuestionMultiple, Choices: []agentsapi.Choice{{Label: "c"}, {Label: "d"}}},
 		{Label: "why", Question: "Why?", Kind: agentsapi.QuestionText},
 	}}
-	hs := writing(t, func(s *served) { s.happens("s1", begins, agentsapi.FormAsked{Form: form}) })
+	hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins, agentsapi.FormAsked{Form: form}) })
 	hs.isAsked("f")
 	k := hs.c.page.talk.asks
 	if len(hs.Opened) != 0 {
@@ -224,7 +225,7 @@ func TestAFormIsAnswered(t *testing.T) {
 	}
 	hs.Do(func() { (*find(k.root, func(*widget.Entry) bool { return true })).SetText("so") })
 	hs.press(k.root, "Answer")
-	got := sent(hs, "the answers", func(s *served) []agentsapi.AnswerForm { return s.replied }, 1)[0]
+	got := sent(hs, "the answers", func(s *servicetest.Service) []agentsapi.AnswerForm { return s.Replied }, 1)[0]
 	want := []agentsapi.Reply{{Chosen: []string{"yes"}}, {Chosen: []string{"b"}}, {Chosen: []string{"c", "d"}}, {Text: "so"}}
 	if !slices.EqualFunc(got.Replies, want, func(a, b agentsapi.Reply) bool { return a.Text == b.Text && slices.Equal(a.Chosen, b.Chosen) }) || got.Dismissed {
 		t.Errorf("answered %+v", got)
@@ -232,12 +233,12 @@ func TestAFormIsAnswered(t *testing.T) {
 }
 
 func TestAFormIsDismissed(t *testing.T) {
-	hs := writing(t, func(s *served) {
-		s.happens("s1", begins, agentsapi.FormAsked{Form: agentsapi.Form{ID: "f", Questions: []agentsapi.Question{{Question: "Go on?", Kind: agentsapi.QuestionYesNo}}}})
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Happens("s1", begins, agentsapi.FormAsked{Form: agentsapi.Form{ID: "f", Questions: []agentsapi.Question{{Question: "Go on?", Kind: agentsapi.QuestionYesNo}}}})
 	})
 	hs.isAsked("f")
 	hs.press(hs.c.page.talk.asks.root, "Skip")
-	if got := sent(hs, "the answer", func(s *served) []agentsapi.AnswerForm { return s.replied }, 1); !got[0].Dismissed || len(got[0].Replies) > 0 {
+	if got := sent(hs, "the answer", func(s *servicetest.Service) []agentsapi.AnswerForm { return s.Replied }, 1); !got[0].Dismissed || len(got[0].Replies) > 0 {
 		t.Errorf("answered %+v", got)
 	}
 }

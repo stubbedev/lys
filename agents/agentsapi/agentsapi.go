@@ -177,8 +177,10 @@ const (
 	ApproveAll     Approvals = "all"
 )
 
-// approvalsByCare are the approvals, the most careful first.
 var approvalsByCare = []Approvals{ApproveByRules, ApproveEdits, ApproveAll}
+
+// ApprovalsByCare are the approvals, the most careful first.
+func ApprovalsByCare() []Approvals { return slices.Clone(approvalsByCare) }
 
 // Known reports whether a is one of them.
 func (a Approvals) Known() bool { return slices.Contains(approvalsByCare, a) }

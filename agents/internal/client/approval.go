@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -13,28 +14,18 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/diff"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/highlight"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-// alwaysMessages name the button that allows something from now on, by for whom
-// it does.
-var alwaysMessages = map[agentsapi.Extent]string{
-	agentsapi.ExtentProject: "agents-always-project",
-	agentsapi.ExtentAgent:   "agents-always-agent",
-	agentsapi.ExtentPeer:    "agents-always-peer",
-	agentsapi.ExtentCopy:    "agents-always-peer",
-}
-
 // approvalCard asks whether a call may run: what it runs or changes, where, and
 // all that each answer allows.
 func (k *asks) approvalCard(now *agentsapi.View, a agentsapi.Approval) *card {
-	c, t := k.c, locale.T()
+	c := k.c
 	heading, body := k.askedAbout(now, a)
-	box := k.cardBox(called{call: agentsapi.Call{Tool: a.Tool}}.deed().icon, heading, askedBy(a.By, a.Peer))
+	box := k.cardBox(desk.ToolIcon(a.Tool), heading, desk.AskedBy(a.By, a.Peer))
 	for _, w := range body {
 		box.Append(w, false)
 	}
@@ -55,12 +46,12 @@ func (k *asks) approvalCard(now *agentsapi.View, a agentsapi.Approval) *card {
 			out.hints = append(out.hints, hint)
 		}
 	}
-	answer(symbolic.Check, t.Get("agents-once"), out.yes, css.SuggestedAction, keymap.Plain(xkb.KeyReturn))
+	answer(symbolic.Check, desk.AnswerName(a, agentsapi.AllowOnce), out.yes, css.SuggestedAction, keymap.Plain(xkb.KeyReturn))
 	if a.Takes(agentsapi.AllowAlways) {
-		answer(symbolic.ShieldCheck, t.Get(alwaysMessages[a.Extent]), answers(agentsapi.AllowAlways), css.Ghost)
+		answer(symbolic.ShieldCheck, desk.AnswerName(a, agentsapi.AllowAlways), answers(agentsapi.AllowAlways), css.Ghost)
 		box.Append(k.whatAlwaysAllows(a), false)
 	}
-	answer(symbolic.X, t.Get("agents-deny"), out.no, css.Ghost, keymap.Plain(xkb.KeyEscape))
+	answer(symbolic.X, desk.AnswerName(a, agentsapi.Deny), out.no, css.Ghost, keymap.Plain(xkb.KeyEscape))
 	box.Append(c.buttons(out.answers...), false)
 	return out
 }
@@ -85,20 +76,19 @@ func (c *Client) answerButton(icon, text string, do func(), look string, key ...
 // askedAbout is what a call would do: the command with its folder, the file
 // with the difference, or else its words.
 func (k *asks) askedAbout(now *agentsapi.View, a agentsapi.Approval) (heading string, body []widget.Widget) {
-	c, t, d := k.c, locale.T(), a.Detail
+	c, d := k.c, a.Detail
+	heading = c.projects.AskedAbout(now.Session, a, c.cfg.Home)
 	switch {
 	case d.Command != "":
-		folder := t.Get("agents-ask-folder", i18n.Str("folder", xdg.CollapseHome(d.Dir, c.cfg.Home)))
-		return t.Get("agents-ask-run"), []widget.Widget{
+		return heading, []widget.Widget{
 			widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0).
 				Append(c.command(d.Command), false).
-				Append(c.paragraph(styling.Caption, folder, css.Caption, css.DimLabel), false),
+				Append(c.paragraph(styling.Caption, desk.InFolder(d.Dir, c.cfg.Home), css.Caption, css.DimLabel), false),
 		}
 	case d.Path != "":
-		path := c.short(now.Session, d.Path)
-		return t.Get("agents-ask-change", i18n.Str("path", path)), []widget.Widget{c.bounded(c.difference(path, d), askedH)}
+		return heading, []widget.Widget{c.bounded(c.difference(c.projects.Short(now.Session, d.Path, c.cfg.Home), d), askedH)}
 	}
-	return t.Get("agents-ask-do"), []widget.Widget{k.c.exact(a.Action)}
+	return heading, []widget.Widget{k.c.exact(a.Action)}
 }
 
 // command is a command of a shell in its colors.
@@ -113,7 +103,6 @@ func (c *Client) command(text string) widget.Widget {
 
 // difference is what the edits did to a file that goes by name.
 func (c *Client) difference(name string, edits ...agentsapi.Detail) widget.Widget {
-	t := locale.T()
 	var pieces [][]diff.Piece
 	var patch strings.Builder
 	added, removed := 0, 0
@@ -129,11 +118,7 @@ func (c *Client) difference(name string, edits ...agentsapi.Detail) widget.Widge
 		}
 	}
 	if len(pieces) == 0 {
-		message := "agents-diff-none"
-		if added > 0 || removed > 0 {
-			message = "agents-diff-large"
-		}
-		return c.paragraph(styling.Body, t.Get(message, i18n.Int("added", int64(added)), i18n.Int("removed", int64(removed))))
+		return c.paragraph(styling.Body, desk.NoDifference(agentsapi.Detail{Added: added, Removed: removed}))
 	}
 	hl, _ := highlight.Detect(edits[0].Path, "")
 	shown := widget.NewPatch(c.cfg.Face(styling.Body), widget.NewPatchText(hl, pieces...), widget.PatchConfig{
@@ -162,7 +147,7 @@ const shownGrants = 2
 // whatAlwaysAllows says all that is allowed from now on, before it is chosen.
 func (k *asks) whatAlwaysAllows(a agentsapi.Approval) widget.Widget {
 	c, t := k.c, locale.T()
-	button := i18n.Str("button", t.Get(alwaysMessages[a.Extent]))
+	button := i18n.Str("button", desk.AnswerName(a, agentsapi.AllowAlways))
 	lines := widget.NewBox(widget.Column, c.cfg.Space(tokens.Space2XS), 0)
 	for _, g := range a.Always {
 		lines.Append(c.paragraph(styling.Caption, g.Says, css.Caption), false)

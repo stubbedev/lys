@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
+	libtext "github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -207,7 +208,7 @@ func (s *settingSearch) score(i int, words []string) (int, bool) {
 	e, l := s.index[i], s.lower[i]
 	total := 0
 	for _, w := range words {
-		switch sc, ok := widget.FuzzyScore(w, e.label); {
+		switch sc, ok := libtext.FuzzyScore(w, e.label); {
 		case ok:
 			total += searchLabelWeight + sc
 		case strings.Contains(l.place, w):

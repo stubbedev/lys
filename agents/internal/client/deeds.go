@@ -3,13 +3,9 @@ package client
 import (
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,69 +18,20 @@ const (
 	lookEnd     = "end"
 )
 
-// deed is what the calls of a tool have in common.
-type deed struct {
-	icon string
-	// did is the message that counts what they did, "" for that of anyDeed.
-	did string
-}
-
-// anyDeed is what a tool does that is not one of deeds.
-var anyDeed = deed{icon: symbolic.Plug, did: "agents-did-other"}
-
-// deeds are the tools of the service by their names.
-var deeds = map[string]deed{
-	"shell":      {symbolic.SquareTerminal, "agents-did-run"},
-	"jobs":       {icon: symbolic.SquareTerminal},
-	"read":       {symbolic.FileText, "agents-did-read"},
-	"search":     {symbolic.Search, "agents-did-search"},
-	"edit":       {symbolic.Pencil, "agents-did-edit"},
-	"write":      {symbolic.Pencil, "agents-did-edit"},
-	"lsp":        {icon: symbolic.Code},
-	"fetch":      {symbolic.Globe, "agents-did-fetch"},
-	"web_search": {symbolic.Globe, "agents-did-fetch"},
-	"agent":      {icon: symbolic.Bot},
-	"agents":     {icon: symbolic.Bot},
-	"peers":      {icon: symbolic.MessageCircle},
-	"question":   {icon: symbolic.MessageCircle},
-	"todos":      {icon: symbolic.ListChecks},
-	"memory":     {icon: symbolic.Bookmark},
-	"skill":      {icon: symbolic.FileText},
-}
-
-func (c called) deed() deed {
-	d, ok := deeds[c.call.Tool]
-	if !ok {
-		return anyDeed
-	}
-	if d.did == "" {
-		d.did = anyDeed.did
-	}
-	return d
-}
-
-// command is the command that the call runs, "" for none.
-func (c called) command() string {
-	if c.result != nil {
-		return c.result.Detail.Command
-	}
-	return c.live.Command
-}
-
 // line tells of the call in one line.
 func (c called) line() uidoc.Line {
-	line := uidoc.Line{Icon: c.deed().icon, Name: c.action()}
-	if command := c.command(); command != "" {
+	line := uidoc.Line{Icon: desk.ToolIcon(c.Call.Tool), Name: c.Action()}
+	if command := c.Command(); command != "" {
 		first, _, _ := strings.Cut(command, "\n")
 		line.Parts = []uidoc.LinePart{{Text: "$", Look: lookPrompt}, {Text: first, Look: lookCommand, Gives: true}}
 	} else {
-		first, _, _ := strings.Cut(c.action(), "\n")
+		first, _, _ := strings.Cut(c.Action(), "\n")
 		line.Parts = []uidoc.LinePart{{Text: first, Gives: true}}
 	}
-	if c.result != nil && c.result.Status == agentsapi.StatusOK {
-		line.Parts = append(line.Parts, changedParts(c.result.Detail.Added, c.result.Detail.Removed)...)
+	if c.Result != nil && c.Result.Status == agentsapi.StatusOK {
+		line.Parts = append(line.Parts, changedParts(c.Result.Detail.Added, c.Result.Detail.Removed)...)
 	}
-	if end := c.end(); end != "" {
+	if end := c.End(); end != "" {
 		line.Parts = append(line.Parts, uidoc.LinePart{Text: end, Look: lookEnd})
 		line.Name += ", " + end
 	}
@@ -101,39 +48,12 @@ func changedParts(added, removed int) []uidoc.LinePart {
 
 // steps is a group of calls, and whether each of them shows.
 type steps struct {
-	// did counts the calls by the message of what they did, in the order in
-	// which they first did it, and icon is that of the first.
-	did  string
-	icon string
+	desk.Steps
 	open bool
-	// added and removed are the lines that came and went by all of them.
-	added, removed int
-}
-
-// stepsOf is the group of the calls run.
-func stepsOf(run []called, open bool) steps {
-	var order []deed
-	count := map[string]int64{}
-	added, removed := 0, 0
-	for _, c := range run {
-		d := c.deed()
-		if count[d.did] == 0 {
-			order = append(order, d)
-		}
-		count[d.did]++
-		added, removed = added+c.result.Detail.Added, removed+c.result.Detail.Removed
-	}
-	said := make([]string, len(order))
-	for i, d := range order {
-		said[i] = locale.T().Get(d.did, i18n.Int("count", count[d.did]))
-	}
-	text := strings.Join(said, ", ")
-	first, size := utf8.DecodeRuneInString(text)
-	return steps{did: string(unicode.ToUpper(first)) + text[size:], icon: order[0].icon, open: open, added: added, removed: removed}
 }
 
 func (s steps) section() uidoc.SectionSpec {
-	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: uidoc.Line{Icon: s.icon, Parts: append(words(s.did), changedParts(s.added, s.removed)...)}}
+	return uidoc.SectionSpec{Kind: kindCall, Folded: !s.open, Summary: uidoc.Line{Icon: s.Icon, Parts: append(words(s.Did), changedParts(s.Added, s.Removed)...)}}
 }
 
 // words are text as the only part of a line.

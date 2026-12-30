@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
@@ -25,15 +25,11 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// earlierMessages is how many messages before those that show are read at a
-// time.
-const earlierMessages = 50
-
 // conversation shows what is said in a session as it goes on.
 type conversation struct {
 	c     *Client
 	root  *attach.Target
-	lines *transcript.Transcript[seen]
+	lines *transcript.Transcript[desk.Seen]
 	// reading holds lines, and the keyboard while they are read.
 	reading *reading
 	top     *widget.Box
@@ -55,78 +51,12 @@ type conversation struct {
 	wanted bool
 }
 
-// seen is a session as far as the service told of it.
-type seen struct {
-	agentsapi.View
-	// away is that the service has not answered since.
-	away bool
-}
-
-// heldView is the state of a session, which the service's events change off
-// the loop.
+// heldView is a session as the service tells of it, and how it shows.
 type heldView struct {
-	mu      sync.Mutex
-	view    seen
-	earlier []agentsapi.Message
+	desk.Held
+	mu sync.Mutex
 	// opened are the groups of steps that show each of them.
 	opened map[string]bool
-	// more is that there are messages before those in earlier.
-	more    bool
-	changed func()
-}
-
-// set has the view stand as v does since what happened. In one that is read
-// afresh, nil for what, others may be the first messages, so that those before
-// them are read again.
-func (h *heldView) set(v *agentsapi.View, what agentsapi.What) {
-	now := v.Clone()
-	h.mu.Lock()
-	h.view = seen{View: now}
-	switch what := what.(type) {
-	case nil:
-		h.earlier = nil
-	case agentsapi.MessagesDropped:
-		h.earlier = slices.DeleteFunc(slices.Clone(h.earlier), func(m agentsapi.Message) bool { return m.ID >= what.From })
-	}
-	changed := h.changed
-	h.mu.Unlock()
-	if changed != nil {
-		changed()
-	}
-}
-
-// goAway tells that the service does not answer until it is set again.
-func (h *heldView) goAway() {
-	h.mu.Lock()
-	h.view.away = true
-	changed := h.changed
-	h.mu.Unlock()
-	if changed != nil {
-		changed()
-	}
-}
-
-// watch has changed run each time the view does.
-func (h *heldView) watch(changed func()) (stop func()) {
-	set := func(fn func()) {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		h.changed = fn
-	}
-	set(changed)
-	return func() { set(nil) }
-}
-
-// now is the session with the messages before it that were read.
-func (h *heldView) now() seen {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	v := h.view
-	if len(h.earlier) == 0 {
-		return v
-	}
-	v.Messages, v.Earlier = slices.Concat(h.earlier, v.Messages), h.more
-	return v
 }
 
 // open has the group of steps called name show each of them, or not.
@@ -145,19 +75,9 @@ func (h *heldView) opens(name string) bool {
 	return h.opened[name]
 }
 
-// precede puts messages before the message first, if that still is the first.
-func (h *heldView) precede(first agentsapi.MessageID, messages []agentsapi.Message, more bool) {
-	if v := h.now(); v.Messages[0].ID != first {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.earlier, h.more = append(messages, h.earlier...), more
-}
-
 func newConversation(c *Client) *conversation {
 	t, cfg := locale.T(), c.cfg
-	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[seen](transcript.Config{
+	v := &conversation{c: c, left: map[agentsapi.SessionID]uidoc.Place{}, lines: transcript.New[desk.Seen](transcript.Config{
 		Text: cfg.Face(styling.Body), Class: transcriptClass, Px: cfg.Px, Home: cfg.Home, Spawn: func(fn func()) { go fn() }, Invoke: cfg.Host.Invoke,
 		Copy: c.copyText, CopyName: t.Get("agents-copy-code"),
 	})}
@@ -377,7 +297,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 	v.c.persist(ctx, func(alive func()) error {
 		return agentsapi.Keep(ctx, service, id, &view, func(what agentsapi.What) error {
 			alive()
-			held.set(&view, what)
+			held.Set(&view, what)
 			follow.Do(func() {
 				host.Invoke(func() {
 					if ctx.Err() == nil {
@@ -392,7 +312,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 			v.c.close(id)
 			return false
 		}
-		held.goAway()
+		held.GoAway()
 		view.Cursor = agentsapi.Cursor{}
 		return true
 	})
@@ -414,16 +334,16 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 		}
 		return shelllocale.Desktop().Recent(at.In(v.c.cfg.Zone), v.c.cfg.now())
 	}
-	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (seen, []transcript.Item) {
-		now := held.now()
-		return now, now.items(held.opens, when)
-	}, held.watch, func(now seen) {
+	v.lines.Follow(ctx, v.c.cfg.Pictures, func(context.Context) (desk.Seen, []transcript.Item) {
+		now := held.Now()
+		return now, items(&now, held.opens, when)
+	}, held.Watch, func(now desk.Seen) {
 		if now.Deleted {
 			v.c.close(now.Session.ID)
 			return
 		}
 		opens := v.shown == nil
-		v.shown, v.away = &now.View, now.away
+		v.shown, v.away = &now.View, now.Away
 		v.top.SetVisible(now.Earlier)
 		v.composer.refresh(v.shown)
 		v.asks.show(v.shown)
@@ -442,11 +362,10 @@ func (v *conversation) follow(ctx context.Context, held *heldView) {
 // readEarlier reads the messages before those that show.
 func (v *conversation) readEarlier() {
 	held := v.held
-	now := held.now()
-	if len(now.Messages) == 0 || !v.earlier.Enabled() {
+	req, ok := held.Before()
+	if !ok || !v.earlier.Enabled() {
 		return
 	}
-	req := agentsapi.ListMessages{Session: now.Session.ID, Before: now.Messages[0].ID, Limit: earlierMessages}
 	v.earlier.SetEnabled(false)
 	ask(v.c, func(ctx context.Context) ([]agentsapi.Message, error) {
 		return v.c.cfg.Service.Messages(ctx, req)
@@ -459,7 +378,7 @@ func (v *conversation) readEarlier() {
 			v.c.failed("agents-earlier-failed", err, v.readEarlier)
 			return
 		}
-		held.precede(req.Before, messages, len(messages) == req.Limit)
+		held.Precede(req, messages)
 		v.lines.Nudge()
 	})
 }

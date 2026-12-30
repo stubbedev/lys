@@ -1,13 +1,9 @@
 package client
 
 import (
-	"slices"
-	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -22,7 +18,7 @@ type pulse struct {
 	root *widget.Box
 	dots *widget.Box
 	text *widget.Label
-	now  *seen
+	now  *desk.Seen
 	// at is when the line last told the time, and stop leaves off telling it.
 	at   time.Time
 	stop func()
@@ -41,11 +37,11 @@ func newPulse(c *Client) *pulse {
 
 // show shows what goes on in a session, nothing where nothing
 // does or the user is asked. While the service is away it shows that instead.
-func (p *pulse) show(now *seen) {
+func (p *pulse) show(now *desk.Seen) {
 	p.stop()
 	p.now, p.at = now, time.Time{}
-	p.root.SetVisible(now != nil && now.Turn != nil && (now.away || len(now.Approvals)+len(now.Forms) == 0))
-	p.dots.SetVisible(now != nil && !now.away)
+	p.root.SetVisible(now != nil && now.Pulse(p.c.cfg.now()) != "")
+	p.dots.SetVisible(now != nil && !now.Away)
 	p.tick()
 }
 
@@ -56,45 +52,9 @@ func (p *pulse) tick() {
 		return
 	}
 	p.at = now
-	if p.now.away {
-		p.text.SetText(locale.T().Get("agents-lost"))
+	p.text.SetText(p.now.Pulse(now))
+	if p.now.Away {
 		return
 	}
-	p.text.SetText(atWorkFor(&p.now.View, now))
 	p.stop = p.c.cfg.Host.After(time.Second, p.tick)
-}
-
-// atWorkFor is what the turn of v is at, how long it has taken and how much it
-// wrote.
-func atWorkFor(v *agentsapi.View, now time.Time) string {
-	t := locale.T()
-	said := []string{goesOn(v)}
-	if took := duration(t, now.Sub(v.Turn.Started)); !v.Turn.Started.IsZero() && took != "" {
-		said = append(said, took)
-	}
-	if wrote := wroteSince(v); wrote > 0 {
-		said = append(said, tokensInShort(t, wrote))
-	}
-	return strings.Join(said, " · ")
-}
-
-// tokensInShort is n tokens, in thousands from the first on.
-func tokensInShort(t *i18n.Loader, n int64) string {
-	if n < 1000 {
-		return t.Get("agents-tokens", i18n.Str("count", t.Integer(n)))
-	}
-	return t.Get("agents-tokens-thousands", i18n.Str("count", t.Decimal(float64(n)/1000, 1)))
-}
-
-// wroteSince is how many tokens the model wrote in the turn of v.
-func wroteSince(v *agentsapi.View) (n int64) {
-	for _, m := range slices.Backward(v.Messages) {
-		if m.Kind == agentsapi.KindPrompt {
-			break
-		}
-		if m.Finish != nil {
-			n += m.Finish.Usage.Output
-		}
-	}
-	return n
 }

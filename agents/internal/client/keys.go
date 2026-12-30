@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
@@ -51,8 +52,8 @@ var (
 	sendAction    = action{Name: "agents-send", Icon: symbolic.ArrowUp, Keys: []keymap.Chord{keymap.Plain(xkb.KeyReturn)}}
 	lineAction    = action{Name: "agents-new-line", Keys: []keymap.Chord{keymap.Shift(xkb.KeyReturn)}}
 	filesAction   = action{Name: "agents-add-files", Icon: symbolic.Paperclip, Keys: []keymap.Chord{keymap.CtrlShift('a')}, Do: on(func(c *Client) { c.page.talk.composer.chooseFiles() }), Applies: inSession}
-	commandAction = action{Name: "agents-add-command", Icon: symbolic.SquareTerminal, Do: on(func(c *Client) { c.page.talk.composer.mark(commandMark) }), Applies: inSession}
-	mentionAction = action{Name: "agents-add-mention", Icon: symbolic.FileText, Do: on(func(c *Client) { c.page.talk.composer.mark(fileMark) }), Applies: inSession}
+	commandAction = action{Name: "agents-add-command", Icon: symbolic.SquareTerminal, Do: on(func(c *Client) { c.page.talk.composer.mark(desk.CommandMark) }), Applies: inSession}
+	mentionAction = action{Name: "agents-add-mention", Icon: symbolic.FileText, Do: on(func(c *Client) { c.page.talk.composer.mark(desk.FileMark) }), Applies: inSession}
 	stopAction    = action{Name: "agents-stop", Keys: []keymap.Chord{keymap.Ctrl('.')}, Do: on(func(c *Client) { c.page.talk.composer.stop() }), Applies: atWork}
 	answerAction  = action{Name: "agents-to-ask", Keys: []keymap.Chord{keymap.Plain(xkb.KeyF8)}, Do: on(func(c *Client) { c.page.talk.asks.takeKeyboard() }), Applies: asked}
 

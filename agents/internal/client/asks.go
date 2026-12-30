@@ -5,10 +5,10 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -18,9 +18,6 @@ import (
 )
 
 const (
-	// settleTime is how long a question cannot be answered after it came, so
-	// that a press that was meant for what stood there before does not.
-	settleTime = 700 * time.Millisecond
 	// askedH is the tallest that what is asked about shows, in pixels at scale
 	// 1.
 	askedH = 280
@@ -175,7 +172,7 @@ func (k *asks) turnTo(next *card) {
 	if held {
 		k.goOn()
 	}
-	k.settle = k.c.cfg.Host.After(settleTime, func() {
+	k.settle = k.c.cfg.Host.After(desk.SettleTime, func() {
 		if k.shown == next {
 			k.settled = true
 			k.enable()
@@ -278,16 +275,4 @@ func (k *asks) cardBox(icon, heading string, by []string) *askCard {
 	}
 	box.Append(said, false)
 	return box
-}
-
-func askedBy(by *agentsapi.Asker, peer *agentsapi.Peer) []string {
-	t := locale.T()
-	var out []string
-	if by != nil {
-		out = append(out, t.Get("agents-asked-by", i18n.Str("agent", by.Title)))
-	}
-	if peer != nil {
-		out = append(out, t.Get("agents-asked-for", i18n.Str("session", peer.Title)))
-	}
-	return out
 }

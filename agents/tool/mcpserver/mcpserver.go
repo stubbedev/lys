@@ -24,7 +24,6 @@ import (
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
-	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	desktopconfig "github.com/stubbedev/lys/desktop/config"
@@ -398,7 +397,7 @@ func (s *servers) output(parts []content) tool.Output {
 			if p.Text != "" {
 				texts = append(texts, strings.ToValidUTF8(p.Text, "\uFFFD"))
 			}
-		case model.IsPicture(file) && len(p.Data) <= maxPicture && !s.place.Host.Blind():
+		case file.IsPicture() && len(p.Data) <= maxPicture && !s.place.Host.Blind():
 			out.Files = append(out.Files, file)
 		default:
 			texts = append(texts, fmt.Sprintf("[%d bytes of %s, which cannot be shown]", len(p.Data), p.MIME))

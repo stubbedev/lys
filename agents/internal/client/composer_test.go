@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/desk"
+	"github.com/stubbedev/lys/agents/desk"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -19,9 +21,9 @@ import (
 )
 
 // writing is a window with the keyboard in the field of s1.
-func writing(t *testing.T, fill func(*served)) *harness {
+func writing(t *testing.T, fill func(*servicetest.Service)) *harness {
 	t.Helper()
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
 		fill(s)
 	}, setup{memory: Remembered{Session: "s1"}})
@@ -49,10 +51,10 @@ func (hs *harness) written() (text string) {
 	return text
 }
 
-func prompted(s *served) []agentsapi.Prompt { return s.said }
+func prompted(s *servicetest.Service) []agentsapi.Prompt { return s.Said }
 
 func TestWhatIsWrittenIsSent(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.key(xkb.KeyReturn, 0)
 	hs.types("Fix")
 	hs.key(xkb.KeyReturn, app.ModShift)
@@ -65,7 +67,7 @@ func TestWhatIsWrittenIsSent(t *testing.T) {
 }
 
 func TestWhatWasNotSentIsWrittenAgain(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	for _, tc := range []struct {
 		err  error
 		says string
@@ -74,7 +76,7 @@ func TestWhatWasNotSentIsWrittenAgain(t *testing.T) {
 		{agentsapi.Errorf(agentsapi.CodeNoModel, "none"), "No model is set up. Add an AI provider in the settings."},
 	} {
 		hs.Hold()
-		hs.service.refuse(tc.err)
+		hs.service.Refuse(tc.err)
 		hs.types("x")
 		want := hs.written()
 		hs.key(xkb.KeyReturn, 0)
@@ -84,12 +86,12 @@ func TestWhatWasNotSentIsWrittenAgain(t *testing.T) {
 		if got := hs.reads(hs.composer().problem); got != tc.says {
 			t.Errorf("it says %q", got)
 		}
-		hs.service.refuse(nil)
+		hs.service.Refuse(nil)
 	}
 }
 
 func TestEachSessionKeepsWhatIsWrittenInIt(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.types("half")
 	hs.Do(func() { hs.c.Open("s2") })
 	if got := hs.written(); got != "" {
@@ -107,7 +109,7 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 		"stopped":    func(hs *harness) { hs.key('.', app.ModCtrl) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			hs := writing(t, func(s *served) { s.happens("s1", begins) })
+			hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins) })
 			hs.Do(func() { hs.composer().files.add([]agentsapi.File{{Name: "a.txt", MIME: mediatype.Text}}) })
 			for _, text := range []string{"one", "two"} {
 				hs.types(text)
@@ -119,7 +121,7 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 				t.Errorf("it says %q", got)
 			}
 			hs.types("three")
-			hs.service.cleared = func() {
+			hs.service.Cleared = func() {
 				hs.until("the empty queue", func() bool { return len(hs.c.page.talk.shown.Queue) == 0 })
 			}
 			back(hs)
@@ -134,7 +136,9 @@ func TestWhatWaitsIsTakenBack(t *testing.T) {
 }
 
 func TestWhatWaitedAsTheServiceEndedGoesOn(t *testing.T) {
-	hs := writing(t, func(s *served) { s.happens("s1", agentsapi.QueueChanged{Queue: []agentsapi.Queued{{Text: "later"}}}) })
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Happens("s1", agentsapi.QueueChanged{Queue: []agentsapi.Queued{{Text: "later"}}})
+	})
 	hs.press(hs.composer().queue, "Continue")
 	if got := sent(hs, "the empty prompt", prompted, 1); got[0].Text != "" {
 		t.Errorf("sent %+v", got)
@@ -142,8 +146,8 @@ func TestWhatWaitedAsTheServiceEndedGoesOn(t *testing.T) {
 }
 
 func TestACommandIsOfferedAndRun(t *testing.T) {
-	hs := writing(t, func(s *served) {
-		s.commands = []agentsapi.Command{
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Known = []agentsapi.Command{
 			{ID: "user:deploy", Description: "Puts it live", Hint: "<where>"},
 			{ID: "project:review"},
 			{ID: "skill:review"},
@@ -161,7 +165,7 @@ func TestACommandIsOfferedAndRun(t *testing.T) {
 	}
 	hs.types("the site")
 	hs.key(xkb.KeyReturn, 0)
-	ran := sent(hs, "the command", func(s *served) []agentsapi.RunCommand { return s.ran }, 1)
+	ran := sent(hs, "the command", func(s *servicetest.Service) []agentsapi.RunCommand { return s.Ran }, 1)
 	if ran[0].Command != "user:deploy" || ran[0].Arguments != "the site" || ran[0].Session != "s1" {
 		t.Errorf("ran %+v", ran)
 	}
@@ -178,7 +182,7 @@ func TestAFileOfTheProjectIsOffered(t *testing.T) {
 		put(t, filepath.Join(root, name), "x")
 	}
 	put(t, filepath.Join(root, ".gitignore"), "*.log\n")
-	hs := newHarness(t, func(s *served) { s.has(root, "p", "Here", 0) }, setup{memory: Remembered{Session: "p"}})
+	hs := newHarness(t, func(s *servicetest.Service) { s.Has(root, "p", "Here", 0) }, setup{memory: Remembered{Session: "p"}})
 	hs.shows("p")
 	hs.lay(windowWidth, windowHeight)
 	hs.Do(hs.c.page.takeKeyboard)
@@ -207,32 +211,12 @@ func put(t *testing.T, path, text string) {
 	}
 }
 
-func TestWhatIsOfferedDependsOnTheWord(t *testing.T) {
-	for _, tc := range []struct {
-		text      string
-		line, col int
-		want      word
-	}{
-		{"/dep", 0, 4, word{mark: "/", rest: "dep"}},
-		{"/dep loy", 0, 8, word{}},
-		{"a /dep", 0, 6, word{}},
-		{"a\n/dep", 1, 4, word{}},
-		{"é @ma x", 0, 5, word{from: 2, mark: "@", rest: "ma"}},
-		{"me@home", 0, 7, word{}},
-		{"", 0, 0, word{}},
-	} {
-		if got, ok := wordAt(tc.text, tc.line, tc.col); got != tc.want || ok != (tc.want != word{}) {
-			t.Errorf("%q at %d,%d: %+v, %v", tc.text, tc.line, tc.col, got, ok)
-		}
-	}
-}
-
 func TestDroppedFilesGoWithThePrompt(t *testing.T) {
 	dir := t.TempDir()
 	note, blob := filepath.Join(dir, "note.txt"), filepath.Join(dir, "blob.bin")
 	put(t, note, "hello")
 	put(t, blob, "a\x00b")
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.Do(func() {
 		if !hs.composer().take(mediatype.URIList, []byte(urischeme.File+note+"\r\n"+urischeme.File+blob+"\r\n")) {
 			t.Error("the files were not taken")
@@ -252,7 +236,7 @@ func TestDroppedFilesGoWithThePrompt(t *testing.T) {
 }
 
 func TestNoMoreFilesThanAMessageTakes(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.Do(func() { hs.composer().files.add(make([]agentsapi.File, agentsapi.MaxFiles+2)) })
 	hs.Run(func() {
 		if n := len(hs.composer().files.all); n != agentsapi.MaxFiles || !hs.composer().problem.Visible() {
@@ -269,9 +253,9 @@ func TestNoMoreFilesThanAMessageTakes(t *testing.T) {
 
 func TestTheModelIsChosen(t *testing.T) {
 	first, second := agentsapi.ModelRef{Provider: "a", Model: "one"}, agentsapi.ModelRef{Provider: "b", Model: "two"}
-	hs := writing(t, func(s *served) {
-		s.models = []agentsapi.Model{{Ref: first}, {Ref: second, Efforts: []agentsapi.Effort{agentsapi.EffortLow, agentsapi.EffortHigh}}}
-		s.session("s1", func(one *agentsapi.Session) { one.Model = first })
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Offers = []agentsapi.Model{{Ref: first}, {Ref: second, Efforts: []agentsapi.Effort{agentsapi.EffortLow, agentsapi.EffortHigh}}}
+		s.Change("s1", func(one *agentsapi.Session) { one.Model = first })
 	})
 	choice := hs.composer().choice
 	hs.until("the models", func() bool {
@@ -292,9 +276,9 @@ func TestTheModelIsChosen(t *testing.T) {
 
 // That a session never asks is asked back, once in a project.
 func TestToNeverAskIsAskedBackOnce(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	at := func(of agentsapi.Approvals) int {
-		return slices.IndexFunc(approvalChoices, func(c approvalChoice) bool { return c.of == of })
+		return slices.Index(agentsapi.ApprovalsByCare(), of)
 	}
 	choose := func(of agentsapi.Approvals) { hs.Do(func() { hs.composer().choice.approvals.OnSelect(at(of)) }) }
 	holds := func(want agentsapi.Approvals) {
@@ -324,13 +308,13 @@ func TestToNeverAskIsAskedBackOnce(t *testing.T) {
 }
 
 func TestTheFieldSaysWhatItIsFor(t *testing.T) {
-	hs := writing(t, func(s *served) {
-		s.happens("s1", prompt(1, agentsapi.Text{Text: "Fix it"}))
-		s.session("s2", func(one *agentsapi.Session) { one.Context = 0 })
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Happens("s1", servicetest.Prompted(1, agentsapi.Text{Text: "Fix it"}))
+		s.Change("s2", func(one *agentsapi.Session) { one.Context = 0 })
 	})
 	says := func(want string) {
 		t.Helper()
-		hs.until(want, func() bool { return isolates.Replace(hs.composer().field.Placeholder()) == want })
+		hs.until(want, func() bool { return i18n.Unisolated(hs.composer().field.Placeholder()) == want })
 	}
 	says("Reply…")
 	hs.Do(func() { hs.c.Open("s2") })
@@ -338,7 +322,7 @@ func TestTheFieldSaysWhatItIsFor(t *testing.T) {
 }
 
 func TestOnlyWhatIsNextStandsOut(t *testing.T) {
-	hs := writing(t, func(s *served) { s.happens("s1", begins) })
+	hs := writing(t, func(s *servicetest.Service) { s.Happens("s1", begins) })
 	filled := func(where string, want bool) {
 		t.Helper()
 		var got bool
@@ -350,39 +334,39 @@ func TestOnlyWhatIsNextStandsOut(t *testing.T) {
 	filled("nothing is written", false)
 	hs.types("Go on")
 	filled("something is written", true)
-	hs.service.happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
+	hs.service.Happens("s1", asksFor(agentsapi.Approval{ID: "a"}))
 	hs.isAsked("a")
 	filled("a question waits", false)
-	hs.service.happens("s1", agentsapi.AskClosed{Ask: "a"})
+	hs.service.Happens("s1", agentsapi.AskClosed{Ask: "a"})
 	hs.until("the question to go", func() bool { return hs.c.page.talk.asks.shown == nil })
 	filled("it is answered", true)
 }
 
 func TestStopStandsInThePlaceOfSend(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	shows := func(where string, stops bool) {
 		t.Helper()
 		hs.until(where, func() bool { return hs.composer().halt.Visible() == stops && hs.composer().send.Visible() != stops })
 	}
 	shows("at rest", false)
-	hs.service.happens("s1", begins)
+	hs.service.Happens("s1", begins)
 	shows("it works", true)
 	hs.types("And then")
 	shows("something waits to be sent", false)
-	hs.Do(func() { hs.composer().write(draft{}) })
+	hs.Do(func() { hs.composer().write(desk.Draft{}) })
 	shows("it was taken out again", true)
-	hs.service.happens("s1", ends)
+	hs.service.Happens("s1", servicetest.Ends)
 	shows("the turn ended", false)
 }
 
 func TestTheMenuBeginsACommandOrAFile(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.types("look at")
-	hs.Do(func() { hs.composer().mark(fileMark) })
+	hs.Do(func() { hs.composer().mark(desk.FileMark) })
 	if got := hs.composer().field.Text(); got != "look at @" {
 		t.Errorf("the field has %q", got)
 	}
-	hs.Do(func() { hs.composer().mark(commandMark) })
+	hs.Do(func() { hs.composer().mark(desk.CommandMark) })
 	if got := hs.composer().field.Text(); got != "/look at @" {
 		t.Errorf("the field has %q", got)
 	}

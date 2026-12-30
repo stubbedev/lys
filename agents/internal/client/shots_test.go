@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -34,18 +35,18 @@ var goldens = windowtest.Goldens{
 }
 
 // keptBusy is the service of someone who has agents at work.
-func keptBusy(s *served) {
-	s.has(home("dotfiles"), "d1", "Sort the shell aliases", 400*time.Hour)
-	s.has(home("work/site"), "w1", "Colors of the new header", 3*time.Hour)
-	s.has(home("work/site"), "w2", "Why the images load twice", 26*time.Hour)
-	s.happens("w1", begins)
-	s.has(home("lys"), "l1", "Rounding of the tooltip at 125 %", 4*time.Minute)
-	s.has(home("lys"), "l2", "Retry uploads on 503", 40*time.Minute)
-	s.has(home("lys"), "l3", "Notes of the release", 5*time.Hour)
-	s.has(home("lys"), "l4", "A test for the search in files with long names", 50*time.Hour)
-	s.happens("l1", begins)
-	s.happens("l2", begins, approval)
-	s.session("l3", func(s *agentsapi.Session) { s.Failed = agentsapi.Errorf(agentsapi.CodeModel, "overloaded") })
+func keptBusy(s *servicetest.Service) {
+	s.Has(home("dotfiles"), "d1", "Sort the shell aliases", 400*time.Hour)
+	s.Has(home("work/site"), "w1", "Colors of the new header", 3*time.Hour)
+	s.Has(home("work/site"), "w2", "Why the images load twice", 26*time.Hour)
+	s.Happens("w1", begins)
+	s.Has(home("lys"), "l1", "Rounding of the tooltip at 125 %", 4*time.Minute)
+	s.Has(home("lys"), "l2", "Retry uploads on 503", 40*time.Minute)
+	s.Has(home("lys"), "l3", "Notes of the release", 5*time.Hour)
+	s.Has(home("lys"), "l4", "A test for the search in files with long names", 50*time.Hour)
+	s.Happens("l1", begins)
+	s.Happens("l2", begins, approval)
+	s.Change("l3", func(s *agentsapi.Session) { s.Failed = agentsapi.Errorf(agentsapi.CodeModel, "overloaded") })
 }
 
 func scaled(l look, scale config.ScaleFactor) func(*config.StylingConfig) {
@@ -56,22 +57,22 @@ func scaled(l look, scale config.ScaleFactor) func(*config.StylingConfig) {
 }
 
 // asking is talk with a model to choose and the question what.
-func asking(what agentsapi.What) func(*served) {
-	return func(s *served) {
+func asking(what agentsapi.What) func(*servicetest.Service) {
+	return func(s *servicetest.Service) {
 		talk(s)
 		model := agentsapi.ModelRef{Provider: "anthropic", Model: "claude-opus-5-6"}
-		s.branches = agentsapi.Branches{Copies: true, Current: "main", Names: []string{"main", "topic/uploads"}}
-		s.models = []agentsapi.Model{{Ref: model, Efforts: agentsapi.Efforts()}}
-		s.commands = []agentsapi.Command{
+		s.Forks = agentsapi.Branches{Copies: true, Current: "main", Names: []string{"main", "topic/uploads"}}
+		s.Offers = []agentsapi.Model{{Ref: model, Efforts: agentsapi.Efforts()}}
+		s.Known = []agentsapi.Command{
 			{ID: "user:review", Description: "Reads the changes of the branch and says what is wrong"},
 			{ID: "project:release", Hint: "<version>", Description: "Writes the notes and tags the commit"},
 			{ID: "skill:pictures", Problem: "SKILL.md has no description"},
 		}
-		s.session("l1", func(one *agentsapi.Session) {
+		s.Change("l1", func(one *agentsapi.Session) {
 			one.Model, one.Effort, one.Context, one.Window = model, agentsapi.EffortMedium, 84_000, 200_000
 		})
 		if what != nil {
-			s.happens("l1", what)
+			s.Happens("l1", what)
 		}
 	}
 }
@@ -134,18 +135,18 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 	treetest.Faces(t)
 	for _, l := range looks {
 		t.Run(l.name, func(t *testing.T) {
-			hs := newHarness(t, func(s *served) {
+			hs := newHarness(t, func(s *servicetest.Service) {
 				asking(nil)(s)
-				s.brings = theirs()
-				s.has(home("lys"), "s1", "", 0)
+				s.Brought = theirs()
+				s.Has(home("lys"), "s1", "", 0)
 				worked(s)
-				s.session("s1", func(one *agentsapi.Session) {
-					one.Title, one.Model, one.Effort = "Uploads fail during a deploy", s.models[0].Ref, agentsapi.EffortMedium
+				s.Change("s1", func(one *agentsapi.Session) {
+					one.Title, one.Model, one.Effort = "Uploads fail during a deploy", s.Offers[0].Ref, agentsapi.EffortMedium
 					one.Context, one.Window, one.Cost = 84_000, 200_000, 31*agentsapi.Dollar/100
 					one.Usage = agentsapi.Usage{Input: 1200, CacheRead: 340_000, CacheWrite: 82_000, Output: 5600}
 				})
-				s.happens("w2", agentsapi.SessionDeleted{})
-				s.happens("d1", agentsapi.SessionDeleted{})
+				s.Happens("w2", agentsapi.SessionDeleted{})
+				s.Happens("d1", agentsapi.SessionDeleted{})
 			}, setup{style: l.style, memory: Remembered{Session: "s1"}})
 			win := hs.StillFrames(hs.c.Root(), windowWidth, windowHeight)
 			hs.shows("s1")
@@ -185,7 +186,7 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 			card("choose", 240, hs.c.chooseBack)
 			card("back", 620, func() { hs.c.lookBack(promptsOf(hs.c.page.talk.shown)[1]) })
 			card("spent", 420, func() { w.spent.button.ClickAt(widget.Point{}) })
-			hs.service.session("s1", func(one *agentsapi.Session) {
+			hs.service.Change("s1", func(one *agentsapi.Session) {
 				one.Worktree = &agentsapi.Worktree{Path: home("lys/.worktrees/copy-1"), Root: home("lys/.worktrees/copy-1"), Branch: "agent/copy-1"}
 			})
 			hs.until("the branch", func() bool { return hs.c.page.copy.Visible() })
@@ -239,17 +240,17 @@ func TestTheWindowLaysOut(t *testing.T) {
 					hs.c.begin(agentsapi.WorkspaceID(home("lys")))
 				})
 				hs.until("the new session", func() bool { return hs.c.page.talk.fresh.head.Visible() })
-				hs.service.session(hs.c.open(), func(one *agentsapi.Session) {
-					one.Model, one.Effort = hs.service.models[0].Ref, agentsapi.EffortMedium
+				hs.service.Change(hs.c.open(), func(one *agentsapi.Session) {
+					one.Model, one.Effort = hs.service.Offers[0].Ref, agentsapi.EffortMedium
 				})
 				hs.until("its model", func() bool { return hs.composer().choice.effort.Visible() })
 				shot("new")
-				hs.service.session(hs.c.open(), func(one *agentsapi.Session) { one.Place = agentsapi.Place{Copy: true} })
+				hs.service.Change(hs.c.open(), func(one *agentsapi.Session) { one.Place = agentsapi.Place{Copy: true} })
 				hs.until("the copy", func() bool { return hs.c.page.talk.fresh.place.from.Visible() })
 				shot("new-copy")
 			})
 		}
-		hs := newHarness(t, func(*served) {}, setup{style: l.style})
+		hs := newHarness(t, func(*servicetest.Service) {}, setup{style: l.style})
 		win := hs.Frames(hs.c.Root(), windowWidth, windowHeight)
 		win.Within("empty", hs.c.Root())
 		win.Shot(goldens, fmt.Sprintf("empty-%s-%d", l.name, windowWidth))

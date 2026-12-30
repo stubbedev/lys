@@ -1,4 +1,4 @@
-package widget
+package text
 
 import (
 	"slices"
@@ -26,14 +26,12 @@ func TestFuzzyScoreMatches(t *testing.T) {
 // Prefixes outrank word starts, which outrank scattered matches.
 func TestFuzzyScoreRanks(t *testing.T) {
 	texts := []string{"Toggle sidebar", "Settings", "Search emoji", "Profile settings"}
-	ranked := slices.Clone(texts)
-	slices.SortStableFunc(ranked, func(a, b string) int {
-		sa, _ := FuzzyScore("se", a)
-		sb, _ := FuzzyScore("se", b)
-		return sb - sa
-	})
+	ranked := FuzzyBest(texts, "se", len(texts), func(s string) string { return s })
 	want := []string{"Settings", "Search emoji", "Profile settings", "Toggle sidebar"}
 	if !slices.Equal(ranked, want) {
 		t.Errorf("ranked %v, want %v", ranked, want)
+	}
+	if two := FuzzyBest(texts, "se", 2, func(s string) string { return s }); !slices.Equal(two, want[:2]) {
+		t.Errorf("the best two are %v, want %v", two, want[:2])
 	}
 }

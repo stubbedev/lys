@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -21,25 +22,6 @@ func inCopy(c *Client, _ widget.Widget) bool {
 	return ok && s.Worktree != nil
 }
 
-// worksIn is the folder that the paths of a session are told from, "" for a
-// project that is not known.
-func (c *Client) worksIn(s agentsapi.Session) string {
-	if s.Worktree != nil {
-		return s.Worktree.Root
-	}
-	if in := c.projects.Of(s.Workspace); in != nil {
-		return in.Root
-	}
-	return ""
-}
-
-func (c *Client) projectName(s agentsapi.Session) string {
-	if in := c.projects.Of(s.Workspace); in != nil {
-		return c.projects.Name(in)
-	}
-	return ""
-}
-
 func (c *Client) openCopy() {
 	if s, ok := c.page.session(); ok && s.Worktree != nil {
 		c.cfg.Host.OpenURI(fileuri.FromPath(s.Worktree.Root))
@@ -53,7 +35,7 @@ func (c *Client) bringOver() {
 	if !ok || s.Worktree == nil {
 		return
 	}
-	t, service, project := locale.T(), c.cfg.Service, i18n.Str("project", c.projectName(s))
+	t, service, project := locale.T(), c.cfg.Service, i18n.Str("project", c.projects.NameOf(s))
 	var last atomic.Pointer[agentsapi.BroughtOver]
 	r := reversal{
 		again: func(ctx context.Context) error {
@@ -79,7 +61,7 @@ func (c *Client) bringOver() {
 		default:
 			c.history.Add(t.Get("agents-copy-brought", i18n.Int("count", int64(len(over.Files))), project), r)
 		}
-	}, func(err error) { c.failed(whyNotCopy("agents-copy-bring-failed", err), err, c.bringOver) })
+	}, func(err error) { c.failed(desk.WhyNotCopy("agents-copy-bring-failed", err), err, c.bringOver) })
 }
 
 // clashed tells which files kept the copy from being brought over.
@@ -89,13 +71,6 @@ func (c *Client) clashed(project i18n.Arg, files []string) {
 	card.Append(c.paragraph(styling.Body, t.Get("agents-copy-clashes-means", project)), false)
 	card.Append(c.listed(files), false)
 	c.popover(c.page.copy, card, card)
-}
-
-func whyNotCopy(message string, err error) string {
-	if errors.Is(err, agentsapi.ErrBusy) {
-		return "agents-copy-busy"
-	}
-	return message
 }
 
 // dropCopy deletes the copy of the session that is shown. What is only there is
@@ -123,9 +98,9 @@ func (c *Client) dropsCopy(s agentsapi.Session, digest string) {
 		_, err := c.cfg.Service.DropCopy(ctx, agentsapi.DropCopy{Session: s.ID, Digest: digest})
 		return err
 	}, func() {
-		c.cfg.Host.Offer(locale.T().Get("agents-copy-dropped", i18n.Str("project", c.projectName(s))), "", nil)
+		c.cfg.Host.Offer(locale.T().Get("agents-copy-dropped", i18n.Str("project", c.projects.NameOf(s))), "", nil)
 	}, func(err error) {
-		message := whyNotCopy("agents-copy-drop-failed", err)
+		message := desk.WhyNotCopy("agents-copy-drop-failed", err)
 		if errors.Is(err, agentsapi.ErrInvalid) {
 			message = "agents-copy-stale"
 		}
@@ -137,18 +112,10 @@ func (c *Client) dropsCopy(s agentsapi.Session, digest string) {
 func (c *Client) dropCard(s agentsapi.Session, held agentsapi.Copy) (card *widget.Box, cancel widget.Widget) {
 	t := locale.T()
 	card = c.card(t.Get("agents-copy-drop-ask"))
-	for _, part := range []struct {
-		message string
-		lines   []string
-	}{
-		{"agents-copy-files", held.Files}, {"agents-copy-commits", held.Commits}, {"agents-copy-ignored", held.Ignored},
-	} {
-		if len(part.lines) == 0 {
-			continue
-		}
+	for _, only := range desk.OnlyInCopy(held) {
 		card.Append(widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0).
-			Append(c.paragraph(styling.Body, t.Get(part.message, i18n.Int("count", int64(len(part.lines))))), false).
-			Append(c.listed(part.lines), false), false)
+			Append(c.paragraph(styling.Body, only.Says), false).
+			Append(c.listed(only.Names), false), false)
 	}
 	card.Append(c.paragraph(styling.Caption, t.Get("agents-copy-drop-means"), css.Caption, css.DimLabel), false)
 	answers := []control{c.button(t.Get("agents-copy-drop-do"), func() {

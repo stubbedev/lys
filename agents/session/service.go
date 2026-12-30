@@ -419,7 +419,7 @@ func checkPrompt(req agentsapi.Prompt) error {
 		if len(f.Data) > agentsapi.MaxFile {
 			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s holds %d bytes, more than %d", f.Name, len(f.Data), agentsapi.MaxFile)
 		}
-		if !model.IsPicture(f) && !strings.HasPrefix(f.MIME, "text/") {
+		if !f.IsPicture() && !strings.HasPrefix(f.MIME, "text/") {
 			return agentsapi.Errorf(agentsapi.CodeInvalid, "%s is of type %s; only pictures and text can be attached", f.Name, f.MIME)
 		}
 	}

@@ -2,14 +2,11 @@ package client
 
 import (
 	"context"
-	"errors"
 	"math"
-	"slices"
-	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/attach"
@@ -32,28 +29,7 @@ const (
 	// is without room for the word of the effort, and tightW for that of when it
 	// asks.
 	narrowW, tightW = 460, 380
-	// noModelMessage says that there is no model to talk to.
-	noModelMessage = "agents-no-model"
 )
-
-// draft is a prompt that is written.
-type draft struct {
-	text  string
-	files []agentsapi.File
-}
-
-func (d draft) empty() bool { return strings.TrimSpace(d.text) == "" && len(d.files) == 0 }
-
-// before is d with next after it.
-func (d draft) before(next draft) draft {
-	if strings.TrimSpace(d.text) == "" {
-		d.text = next.text
-	} else if strings.TrimSpace(next.text) != "" {
-		d.text += "\n\n" + next.text
-	}
-	d.files = slices.Concat(d.files, next.files)
-	return d
-}
 
 // composer is where the next prompt of a session is written.
 type composer struct {
@@ -81,7 +57,7 @@ type composer struct {
 	shown   *agentsapi.View
 	session agentsapi.SessionID
 	// drafts are what was written in the sessions that were left.
-	drafts  map[agentsapi.SessionID]draft
+	drafts  map[agentsapi.SessionID]desk.Draft
 	sending bool
 	// moves is that what is written goes along to the session that is turned to.
 	moves bool
@@ -89,7 +65,7 @@ type composer struct {
 
 func newComposer(c *Client) *composer {
 	t, cfg := locale.T(), c.cfg
-	w := &composer{c: c, drafts: map[agentsapi.SessionID]draft{}}
+	w := &composer{c: c, drafts: map[agentsapi.SessionID]desk.Draft{}}
 	w.field = &field{Field: &attach.Field{TextArea: widget.NewTextArea(cfg.Face(styling.Body), 0), Take: w.take}, w: w}
 	w.field.AddClass("agents-field")
 	w.field.SetAccessibleName(t.Get("agents-field"))
@@ -158,12 +134,14 @@ func (w *composer) round(a action, what widget.Widget, do func()) *widget.Button
 	return b
 }
 
-func (w *composer) draft() draft { return draft{text: w.field.Text(), files: w.files.files()} }
+func (w *composer) draft() desk.Draft {
+	return desk.Draft{Text: w.field.Text(), Files: w.files.files()}
+}
 
-func (w *composer) write(d draft) {
-	w.field.SetText(d.text)
+func (w *composer) write(d desk.Draft) {
+	w.field.SetText(d.Text)
 	w.field.SetCursor(math.MaxInt32, math.MaxInt32)
-	w.files.become(d.files)
+	w.files.become(d.Files)
 	w.offers.close()
 	w.weigh()
 }
@@ -173,7 +151,7 @@ func (w *composer) write(d draft) {
 // there is not. A question takes the place of the field while nothing is
 // written there.
 func (w *composer) weigh() {
-	asks, empty := w.c.page.talk.asks, w.draft().empty()
+	asks, empty := w.c.page.talk.asks, w.draft().Empty()
 	inPlace := asks.shown != nil && empty
 	w.over.SetVisible(asks.shown == nil)
 	w.frame.SetVisible(!inPlace)
@@ -200,9 +178,9 @@ func (w *composer) turnTo(id agentsapi.SessionID) {
 	next := w.drafts[id]
 	switch {
 	case w.moves:
-		next = d.before(next)
+		next = d.Before(next)
 		delete(w.drafts, w.session)
-	case d.empty():
+	case d.Empty():
 		delete(w.drafts, w.session)
 	default:
 		w.drafts[w.session] = d
@@ -254,11 +232,7 @@ func (w *composer) showQueue() {
 	head.AppendAligned(c.button(t.Get("agents-take-back"), w.takeBack, css.Ghost, css.Small), false, widget.AlignCenter)
 	w.queue.Append(head, false)
 	for _, q := range w.shown.Queue {
-		text := strings.Join(strings.Fields(q.Text), " ")
-		if q.From != nil {
-			text = t.Get("agents-queued-from", i18n.Str("session", q.From.Title), i18n.Str("text", text))
-		}
-		one := c.label(styling.Body, text)
+		one := c.label(styling.Body, desk.QueuedLine(q))
 		one.SetEllipsize(widget.EllipsizeEnd)
 		w.queue.Append(one, false)
 	}
@@ -282,13 +256,13 @@ func (w *composer) submit() {
 	if w.sending || w.shown == nil {
 		return
 	}
-	if d.empty() {
+	if d.Empty() {
 		if len(w.shown.Queue) > 0 && w.shown.Turn == nil {
 			w.goOn()
 		}
 		return
 	}
-	w.write(draft{})
+	w.write(desk.Draft{})
 	w.deliver(d)
 	w.c.page.talk.lines.View.End()
 }
@@ -296,50 +270,35 @@ func (w *composer) submit() {
 // goOn has the prompts go on that waited as the service ended.
 func (w *composer) goOn() {
 	if !w.sending {
-		w.deliver(draft{})
+		w.deliver(desk.Draft{})
 	}
 }
 
-func (w *composer) deliver(d draft) {
+func (w *composer) deliver(d desk.Draft) {
 	w.sending = true
 	id, in, service := w.session, w.shown.Session.Workspace, w.c.cfg.Service
 	ask(w.c, func(ctx context.Context) (agentsapi.Accepted, error) {
-		run, isCommand, err := asCommand(ctx, service, in, id, d)
-		switch {
-		case err != nil:
-			return agentsapi.Accepted{}, err
-		case isCommand:
-			return service.RunCommand(ctx, run)
-		}
-		return service.Prompt(ctx, agentsapi.Prompt{Session: id, Text: d.text, Files: d.files})
+		return desk.Send(ctx, service, in, id, d)
 	}, func(_ agentsapi.Accepted, err error) {
 		w.sending = false
 		if err != nil {
 			w.c.cfg.Log.Printf("agents: %v", err)
 			w.putBack(id, d)
 			if id == w.session {
-				w.tell(whyNotSent(err))
+				w.tell(desk.WhyNotSent(err))
 			}
 		}
 	})
 }
 
-func whyNotSent(err error) string {
-	t := locale.T()
-	if errors.Is(err, &agentsapi.Error{Code: agentsapi.CodeNoModel}) {
-		return t.Get(noModelMessage)
-	}
-	return t.Get("agents-send-failed", i18n.Str("why", err.Error()))
-}
-
 // putBack has what was sent stand in its session again, before what was written
 // since.
-func (w *composer) putBack(id agentsapi.SessionID, d draft) {
+func (w *composer) putBack(id agentsapi.SessionID, d desk.Draft) {
 	if id != w.session {
-		w.drafts[id] = d.before(w.drafts[id])
+		w.drafts[id] = d.Before(w.drafts[id])
 		return
 	}
-	w.write(d.before(w.draft()))
+	w.write(d.Before(w.draft()))
 }
 
 // stop ends the turn. What waited for its end is written again.
@@ -356,13 +315,7 @@ func (w *composer) unqueue(failed string, do func(context.Context, agentsapi.Ses
 			w.c.failed(failed, err, again)
 			return
 		}
-		var back draft
-		for _, q := range queued {
-			if q.From == nil {
-				back = back.before(draft{text: q.Text, files: q.Files})
-			}
-		}
-		if !back.empty() {
+		if back := desk.WrittenAgain(queued); !back.Empty() {
 			w.putBack(id, back)
 		}
 	})

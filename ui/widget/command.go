@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/text"
 )
 
 // CommandItem is one entry of a Command.
@@ -304,9 +305,9 @@ func (c *Command) SetQuery(q string) {
 // score is how well the query matches it: its label's or best
 // keyword's fuzzy score.
 func score(query string, it CommandItem) (int, bool) {
-	best, ok := FuzzyScore(query, it.Label)
+	best, ok := text.FuzzyScore(query, it.Label)
 	for _, k := range it.Keywords {
-		if s, kok := FuzzyScore(query, k); kok && (!ok || s > best) {
+		if s, kok := text.FuzzyScore(query, k); kok && (!ok || s > best) {
 			best, ok = s, true
 		}
 	}

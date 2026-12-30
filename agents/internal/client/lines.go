@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -52,35 +53,17 @@ type said struct {
 
 // called is a tool call as far as it is.
 type called struct {
-	call agentsapi.Call
-	// result is nil until there is one, and live what it wrote until then.
-	result *agentsapi.Result
-	// at is where the result is.
-	at   agentsapi.FileRef
-	live agentsapi.LiveOutput
-	// runs is that it is still to have a result, and waits that the user is
-	// asked about it.
-	runs, waits bool
-	// lost is that the service went away while it ran.
-	lost bool
+	desk.Called
 	// after is that it follows another, and within that it is in a group of
 	// them.
 	after, within bool
 }
 
 const (
-	// fewestSteps is how many finished calls in a row have one line stand for
-	// them.
-	fewestSteps = 3
 	// stepsPrefix begins the name of a group of more, which goes on with that
 	// of the first.
 	stepsPrefix = "steps."
 )
-
-// done reports a call that went well, which nobody has to look at.
-func (c called) done() bool {
-	return c.result != nil && c.result.Status == agentsapi.StatusOK && (c.result.Detail.Exit == nil || *c.result.Detail.Exit == 0)
-}
 
 // grouped has one line stand for many finished calls in a row, with each of
 // them under it in a group that opens tells is open.
@@ -89,21 +72,21 @@ func grouped(items []transcript.Item, opens func(name string) bool) []transcript
 	for len(items) > 0 {
 		n := slices.IndexFunc(items, func(it transcript.Item) bool {
 			c, ok := it.Of.(called)
-			return !ok || !c.done()
+			return !ok || !c.Done()
 		})
 		if n < 0 {
 			n = len(items)
 		}
 		run := items[:n]
-		if n >= fewestSteps {
+		if n >= desk.FewestSteps {
 			name := stepsPrefix + run[0].Name
-			calls := make([]called, 0, n)
+			calls := make([]desk.Called, 0, n)
 			for _, it := range run {
 				if c, ok := it.Of.(called); ok {
-					calls = append(calls, c)
+					calls = append(calls, c.Called)
 				}
 			}
-			group := stepsOf(calls, opens(name))
+			group := steps{desk.StepsOf(calls), opens(name)}
 			out = append(out, transcript.Item{Name: name, Of: group, Section: group.section})
 			if !group.open {
 				run = nil
@@ -150,19 +133,8 @@ func actionsUnder(m agentsapi.Message, from, when string, rests bool) transcript
 
 // items are what shows of a session, in order, with the groups of calls open
 // that opens tells and the time of a message as when writes it.
-func (v *seen) items(opens func(name string) bool, when func(time.Time) string) []transcript.Item {
-	results, places := map[agentsapi.CallID]*agentsapi.Result{}, map[agentsapi.CallID]agentsapi.FileRef{}
-	for _, m := range v.Messages {
-		for i, p := range m.Parts {
-			if r, ok := p.(agentsapi.Result); ok {
-				results[r.Call], places[r.Call] = &r, agentsapi.FileRef{Session: v.Session.ID, Message: m.ID, Part: i}
-			}
-		}
-	}
-	waits := map[agentsapi.CallID]bool{}
-	for _, a := range v.Approvals {
-		waits[a.Call] = true
-	}
+func items(v *desk.Seen, opens func(name string) bool, when func(time.Time) string) []transcript.Item {
+	calls := v.Calls()
 	var out []transcript.Item
 	afterCall := false
 	add := func(name string, of any, section func() uidoc.SectionSpec) {
@@ -187,11 +159,8 @@ func (v *seen) items(opens func(name string) bool, when func(time.Time) string) 
 		first := len(out)
 		for i, p := range m.Parts {
 			name := fmt.Sprintf("%d.%d", m.ID, i)
-			growing := m.Kind == agentsapi.KindAnswer && m.Finish == nil && v.Turn != nil && !v.away && i == len(m.Parts)-1
 			if c, ok := p.(agentsapi.Call); ok {
-				one := called{call: c, result: results[c.ID], at: places[c.ID], live: v.Output[c.ID], waits: waits[c.ID], after: afterCall}
-				one.runs = one.result == nil && v.Turn != nil && !c.Incomplete
-				one.lost = one.runs && v.away
+				one := called{Called: calls.Of(c), after: afterCall}
 				add(name, one, one.section)
 				continue
 			}
@@ -203,12 +172,12 @@ func (v *seen) items(opens func(name string) bool, when func(time.Time) string) 
 				}
 				continue
 			}
-			one := said{part: p, at: at, kind: m.Kind, growing: growing, after: i > 0}
+			one := said{part: p, at: at, kind: m.Kind, growing: v.Grows(m, i), after: i > 0}
 			if one.shows() {
 				add(name, one, one.section)
 			}
 		}
-		if text := endedEarly(m.Finish); text != "" {
+		if text := desk.EndedEarly(m.Finish); text != "" {
 			add(fmt.Sprintf("%d.end", m.ID), text, stateSection(text))
 		}
 		if first == len(out) {
@@ -240,39 +209,6 @@ func stateSection(text string) func() uidoc.SectionSpec {
 	}
 }
 
-// goesOn is what the turn of v is at.
-func goesOn(v *agentsapi.View) string {
-	t := locale.T()
-	switch v.Turn.Phase {
-	case agentsapi.PhaseRetrying:
-		return t.Get("agents-retrying", i18n.Str("why", v.Turn.Retry.Reason))
-	case agentsapi.PhaseFolding:
-		return t.Get("agents-folding")
-	case agentsapi.PhaseRewinding, agentsapi.PhaseTools, agentsapi.PhaseAnswering:
-	}
-	return t.Get("agents-works")
-}
-
-// endedEarly tells of an answer that ended before it was done, "" for any
-// other.
-func endedEarly(f *agentsapi.Finish) string {
-	if f == nil {
-		return ""
-	}
-	switch f.Reason {
-	case agentsapi.StopLength:
-		return locale.T().Get("agents-stopped-length")
-	case agentsapi.StopDeclined:
-		return locale.T().Get("agents-stopped-declined")
-	case agentsapi.StopCancelled:
-		return locale.T().Get("agents-stopped")
-	case agentsapi.StopInterrupted:
-		return locale.T().Get("agents-stopped-interrupted")
-	case agentsapi.StopDone, agentsapi.StopTools, agentsapi.StopError:
-	}
-	return ""
-}
-
 // shows reports whether there is anything of it to see.
 func (s said) shows() bool {
 	switch p := s.part.(type) {
@@ -288,14 +224,7 @@ func (s said) section() uidoc.SectionSpec {
 	t := locale.T()
 	switch p := s.part.(type) {
 	case agentsapi.Reasoning:
-		spec := uidoc.SectionSpec{Kind: kindThought, Folded: true, Summary: thoughtLine(t.Get("agents-thinking")), Blocks: preview.ProseBlocks(p.Text)}
-		if !s.growing {
-			spec.Summary = thoughtLine(t.Get("agents-thought"))
-			if took := duration(t, p.Took); took != "" {
-				spec.Summary = thoughtLine(t.Get("agents-thought-for", i18n.Str("time", took)))
-			}
-		}
-		return spec
+		return uidoc.SectionSpec{Kind: kindThought, Folded: true, Summary: thoughtLine(desk.Thought(p.Took, s.growing)), Blocks: preview.ProseBlocks(p.Text)}
 	case agentsapi.Said:
 		return uidoc.SectionSpec{Kind: kindPeer, Blocks: append([]uidoc.Block{
 			uidoc.Note{Text: t.Get("agents-peer-said", i18n.Str("session", p.By.Title))},
@@ -361,7 +290,7 @@ func fileBlocks(files []saidFile) []uidoc.Block {
 			continue
 		}
 		flush()
-		out = append(out, uidoc.Note{Text: t.Get("agents-file", i18n.Str("name", cmp.Or(f.Name, f.MIME)))})
+		out = append(out, uidoc.Note{Text: desk.FileName(f.File)})
 	}
 	flush()
 	return out
@@ -409,21 +338,8 @@ func thoughtLine(text string) uidoc.Line {
 	return uidoc.Line{Icon: symbolic.Lightbulb, Parts: words(text)}
 }
 
-// action is what the call does, as the user is told; the name of the tool
-// until that is known.
-func (c called) action() string {
-	action := c.live.Action
-	if c.result != nil {
-		action = c.result.Detail.Action
-	}
-	if action == "" {
-		return c.call.Tool
-	}
-	return action
-}
-
 func (c called) section() uidoc.SectionSpec {
-	action := c.action()
+	action := c.Action()
 	spec := uidoc.SectionSpec{Kind: kindCall, Folded: true, Summary: c.line()}
 	if c.within {
 		spec.Kind = kindStep
@@ -435,14 +351,14 @@ func (c called) section() uidoc.SectionSpec {
 		spec.Blocks = append(spec.Blocks, uidoc.Code{Text: action})
 	}
 	switch {
-	case c.result != nil:
-		if c.result.Status == agentsapi.StatusFailed {
+	case c.Result != nil:
+		if c.Result.Status == agentsapi.StatusFailed {
 			spec.Kind = kindCallFailed
 		}
-		spec.Blocks = append(spec.Blocks, resultBlocks(*c.result, c.at)...)
-	case c.live.Text != "":
+		spec.Blocks = append(spec.Blocks, resultBlocks(*c.Result, c.At)...)
+	case c.Live.Text != "":
 		spec.Folded = false
-		spec.Blocks = append(spec.Blocks, uidoc.Code{Text: lastLines(c.live.Text, liveLines)})
+		spec.Blocks = append(spec.Blocks, uidoc.Code{Text: lastLines(c.Live.Text, liveLines)})
 	}
 	if len(spec.Blocks) == 0 {
 		spec.Blocks = []uidoc.Block{uidoc.Note{Text: locale.T().Get("agents-call-empty")}}
@@ -450,41 +366,7 @@ func (c called) section() uidoc.SectionSpec {
 	return spec
 }
 
-// end is how the call went, or what holds it up; "" where there is nothing
-// to tell.
-func (c called) end() string {
-	t := locale.T()
-	switch {
-	case c.lost:
-		return t.Get("agents-call-unknown")
-	case c.waits:
-		return t.Get("agents-waits")
-	case c.runs:
-		return t.Get("agents-call-runs")
-	case c.result == nil:
-		return t.Get("agents-call-never")
-	}
-	d := c.result.Detail
-	switch c.result.Status {
-	case agentsapi.StatusDenied:
-		return t.Get("agents-call-denied")
-	case agentsapi.StatusCancelled:
-		return t.Get("agents-call-cancelled")
-	case agentsapi.StatusUnknown:
-		return t.Get("agents-call-unknown")
-	case agentsapi.StatusOK, agentsapi.StatusFailed:
-	}
-	switch {
-	case d.Exit != nil && *d.Exit != 0:
-		return t.Get("agents-call-exit", i18n.Int("status", int64(*d.Exit)))
-	case c.result.Status == agentsapi.StatusFailed:
-		return t.Get("agents-failed")
-	}
-	return ""
-}
-
 func resultBlocks(r agentsapi.Result, at agentsapi.FileRef) []uidoc.Block {
-	t := locale.T()
 	var out []uidoc.Block
 	pieces, err := diff.ReadUnified(r.Detail.Diff)
 	switch {
@@ -498,7 +380,7 @@ func resultBlocks(r agentsapi.Result, at agentsapi.FileRef) []uidoc.Block {
 	}
 	out = append(out, fileBlocks(filesOfResult(r, at))...)
 	for _, h := range r.Detail.Hooks {
-		out = append(out, uidoc.Note{Text: t.Get("agents-hook-"+string(h.Outcome), i18n.Str("hook", h.Name), i18n.Str("text", h.Text))})
+		out = append(out, uidoc.Note{Text: desk.HookSays(h)})
 	}
 	return out
 }
@@ -507,17 +389,4 @@ func resultBlocks(r agentsapi.Result, at agentsapi.FileRef) []uidoc.Block {
 func lastLines(text string, n int) string {
 	lines := slices.Collect(strings.Lines(strings.TrimRight(text, "\n")))
 	return strings.Join(lines[max(0, len(lines)-n):], "")
-}
-
-// duration is d in seconds and minutes, "" for less than a second.
-func duration(t *i18n.Loader, d time.Duration) string {
-	whole := int64(d.Round(time.Second) / time.Second)
-	seconds := t.WithUnit(t.Integer(whole%60), "s")
-	switch {
-	case whole == 0:
-		return ""
-	case whole < 60:
-		return seconds
-	}
-	return t.WithUnit(t.Integer(whole/60), "min") + " " + seconds
 }

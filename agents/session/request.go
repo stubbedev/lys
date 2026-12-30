@@ -82,7 +82,7 @@ const (
 func estimate(messages []store.Message) int64 {
 	var bytes, pictures int64
 	file := func(f agentsapi.File) {
-		if model.IsPicture(f) {
+		if f.IsPicture() {
 			pictures++
 			return
 		}
@@ -131,7 +131,7 @@ func transcript(messages []store.Message) string {
 			case agentsapi.Said:
 				fmt.Fprintf(&out, "%s\n\n", quoted(p))
 			case agentsapi.File:
-				if model.IsPicture(p) {
+				if p.IsPicture() {
 					fmt.Fprintf(&out, "[the picture %s]\n\n", p.Name)
 				} else {
 					fmt.Fprintf(&out, "[the file %s]\n%s\n\n", p.Name, short(string(p.Data)))

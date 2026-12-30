@@ -274,7 +274,7 @@ func spreadOf(m Message) spread {
 		case agentsapi.Text:
 			texts = append(texts, p.Text)
 		case agentsapi.File:
-			if IsPicture(p) {
+			if p.IsPicture() {
 				s.pictures = append(s.pictures, p)
 			} else {
 				texts = append(texts, "File "+p.Name+":\n\n"+string(p.Data))
@@ -286,12 +286,6 @@ func spreadOf(m Message) spread {
 	s.text = strings.Join(texts, "\n\n")
 	return s
 }
-
-// IsPicture reports a file that is sent as a picture.
-func IsPicture(f agentsapi.File) bool { return slices.Contains(pictureTypes, f.MIME) }
-
-// pictureTypes are the types of picture that every provider reads.
-var pictureTypes = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.WebP}
 
 // callNames are the tools that the calls in messages named, by their calls.
 func callNames(messages []Message) map[agentsapi.CallID]string {

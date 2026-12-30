@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 // worked has two prompts in s1, after which a command ran and files changed.
-func worked(s *served) {
+func worked(s *servicetest.Service) {
 	failed := 1
-	s.happens("s1",
-		prompt(1, agentsapi.Text{Text: "Find it"}), answer(2, agentsapi.Text{Text: "Found."}),
-		prompt(3, agentsapi.Text{Text: "Fix it"}), answer(4, agentsapi.Text{Text: "Fixed."}),
-		results(5,
+	s.Happens("s1",
+		servicetest.Prompted(1, agentsapi.Text{Text: "Find it"}), servicetest.Answered(2, agentsapi.Text{Text: "Found."}),
+		servicetest.Prompted(3, agentsapi.Text{Text: "Fix it"}), servicetest.Answered(4, agentsapi.Text{Text: "Fixed."}),
+		servicetest.Resulted(5,
 			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Detail: agentsapi.Detail{Action: "Run git push", Exit: new(int)}},
 			agentsapi.Result{Call: "c2", Status: agentsapi.StatusFailed, Detail: agentsapi.Detail{Action: "Run make", Exit: &failed}},
 			agentsapi.Result{Call: "c3", Status: agentsapi.StatusOK, Detail: agentsapi.Detail{Action: "Edit", Path: home("other/a.go"), Added: 1}},
@@ -25,14 +26,14 @@ func worked(s *served) {
 			agentsapi.Result{Call: "c5", Status: agentsapi.StatusOK, Detail: agentsapi.Detail{Action: "Read", Path: "/etc/hosts"}},
 		),
 	)
-	s.past = agentsapi.Past{Kept: true, Count: 4, Others: 1, Changes: []agentsapi.FileChange{
+	s.Past = agentsapi.Past{Kept: true, Count: 4, Others: 1, Changes: []agentsapi.FileChange{
 		{Path: "mine.go", Change: agentsapi.FileChanged, By: agentsapi.WriterOther},
 		{Path: "new.go", Change: agentsapi.FileDeleted, By: agentsapi.WriterSession},
 		{Path: "old.go", Change: agentsapi.FileCreated, By: agentsapi.WriterSession},
 	}}
 }
 
-func rewinds(s *served) []agentsapi.Rewind { return s.rewinds }
+func rewinds(s *servicetest.Service) []agentsapi.Rewind { return s.Rewinds }
 
 // back opens the card that goes back to before the last prompt.
 func (hs *harness) back() string {
@@ -82,14 +83,14 @@ func TestGoingBackSaysWhatItChangesAndIsUndone(t *testing.T) {
 }
 
 func TestGoingBackIsUndoneAfterTheWindowWasClosed(t *testing.T) {
-	hs := writing(t, func(s *served) {
-		s.happens("s1", prompt(1, agentsapi.Text{Text: "Find it"}))
-		s.session("s1", func(one *agentsapi.Session) { one.Undo = 7 })
-		s.dropped = []agentsapi.Message{{ID: 3, Kind: agentsapi.KindPrompt, Parts: []agentsapi.Part{agentsapi.Text{Text: "Fix it"}}}}
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Happens("s1", servicetest.Prompted(1, agentsapi.Text{Text: "Find it"}))
+		s.Change("s1", func(one *agentsapi.Session) { one.Undo = 7 })
+		s.Dropped = []agentsapi.Message{{ID: 3, Kind: agentsapi.KindPrompt, Parts: []agentsapi.Part{agentsapi.Text{Text: "Fix it"}}}}
 	})
 	hs.Do(hs.c.undoBack)
 	hs.until("the message to come back", func() bool { return len(hs.c.page.talk.shown.Messages) == 2 })
-	hs.service.happens("s1", begins)
+	hs.service.Happens("s1", begins)
 	hs.until("the work", func() bool { return hs.c.page.talk.shown.Turn != nil })
 	hs.Run(func() {
 		if wentBack(hs.c, nil) {
@@ -122,9 +123,9 @@ func TestOnlyWhatIsChosenGoesBack(t *testing.T) {
 }
 
 func TestWithoutFilesOnlyTheConversationGoesBack(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		worked(s)
-		s.past = agentsapi.Past{}
+		s.Past = agentsapi.Past{}
 	})
 	if got := hs.back(); !strings.Contains(got, "were not kept") || strings.Contains(got, "The files only") {
 		t.Errorf("it says %q", got)
@@ -136,9 +137,9 @@ func TestWithoutFilesOnlyTheConversationGoesBack(t *testing.T) {
 }
 
 func TestASessionAtWorkDoesNotGoBack(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		worked(s)
-		s.happens("s1", begins)
+		s.Happens("s1", begins)
 	})
 	hs.key(xkb.KeyLeft, app.ModAlt)
 	if len(hs.Popovers) != 0 {
@@ -160,9 +161,9 @@ func TestWhatASessionTookIsSaidInWords(t *testing.T) {
 		{"nothing", 0, 200_000, 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			hs := writing(t, func(s *served) {
+			hs := writing(t, func(s *servicetest.Service) {
 				worked(s)
-				s.session("s1", func(one *agentsapi.Session) { one.Context, one.Window, one.Cost = tc.context, tc.limit, tc.cost })
+				s.Change("s1", func(one *agentsapi.Session) { one.Context, one.Window, one.Cost = tc.context, tc.limit, tc.cost })
 			})
 			button := hs.composer().spent.button
 			if _, got, _ := strings.Cut(hs.called(button), ": "); got != tc.want || button.Visible() != (tc.want != "") {
@@ -173,9 +174,9 @@ func TestWhatASessionTookIsSaidInWords(t *testing.T) {
 }
 
 func TestASessionIsSummedUpFromItsContext(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		worked(s)
-		s.session("s1", func(one *agentsapi.Session) {
+		s.Change("s1", func(one *agentsapi.Session) {
 			one.Context, one.Window, one.Usage = 84_000, 200_000, agentsapi.Usage{Input: 1200, CacheRead: 340_000, Output: 5600}
 		})
 	})
@@ -191,5 +192,5 @@ func TestASessionIsSummedUpFromItsContext(t *testing.T) {
 		t.Errorf("a free model costs: %q", got)
 	}
 	hs.press(card, "Summarize Now")
-	sent(hs, "the summary", func(s *served) []struct{} { return slices.Repeat([]struct{}{{}}, s.folded) }, 1)
+	sent(hs, "the summary", func(s *servicetest.Service) []struct{} { return slices.Repeat([]struct{}{{}}, s.Folded) }, 1)
 }

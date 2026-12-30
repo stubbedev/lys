@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/attach"
@@ -41,10 +43,7 @@ func (a *attached) become(files []agentsapi.File) {
 	a.root.SetVisible(len(files) > 0)
 	t := locale.T()
 	for i, f := range files {
-		name := f.Name
-		if name == "" {
-			name = t.Get("agents-picture")
-		}
+		name := cmp.Or(f.Name, t.Get("agents-picture"))
 		one := widget.NewChip(a.w.c.cfg.Font, name)
 		one.SetDismiss(func(name string) string { return t.Get("agents-remove-file", i18n.Str("name", name)) }, func() {
 			a.become(slices.Delete(slices.Clone(a.all), i, i+1))
@@ -128,7 +127,7 @@ func (w *composer) addPaths(paths []string) {
 			case ok:
 				out.files = append(out.files, f)
 			default:
-				out.paths = append(out.paths, named(root, path))
+				out.paths = append(out.paths, desk.Named(root, path))
 			}
 		}
 		return out
@@ -139,7 +138,7 @@ func (w *composer) add(read func(context.Context) taken) {
 	id := w.session
 	ask(w.c, func(ctx context.Context) (taken, error) { return read(ctx), nil }, func(got taken, _ error) {
 		if id != w.session {
-			w.drafts[id] = w.drafts[id].before(draft{files: got.files, text: strings.Join(got.paths, " ")})
+			w.drafts[id] = w.drafts[id].Before(desk.Draft{Files: got.files, Text: strings.Join(got.paths, " ")})
 			return
 		}
 		if len(got.files) > 0 {
@@ -156,23 +155,6 @@ func (w *composer) add(read func(context.Context) taken) {
 	})
 }
 
-// within is path from root on, false for one that is not in it.
-func within(root, path string) (string, bool) {
-	if root == "" {
-		return "", false
-	}
-	in, err := filepath.Rel(root, path)
-	return in, err == nil && filepath.IsLocal(in)
-}
-
-// named is how a prompt names the file at path.
-func named(root, path string) string {
-	if in, ok := within(root, path); ok {
-		return fileMark + in
-	}
-	return path
-}
-
 // fileAt is the file at path to go with a prompt, false for one that the
 // prompt names instead: a text of the project, which the agent reads itself,
 // and what is neither a picture nor a text that is short enough.
@@ -183,7 +165,7 @@ func fileAt(ctx context.Context, src preview.Sources, root, path string) (agents
 		pic, err := attach.PictureOfFile(ctx, src, path)
 		return agentsapi.File{Name: name, MIME: pic.MIME, Data: pic.Data}, err == nil, err
 	}
-	if _, ok := within(root, path); ok {
+	if _, ok := desk.Within(root, path); ok {
 		return none, false, nil
 	}
 	info, err := os.Stat(path)

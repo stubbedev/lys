@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -21,7 +22,7 @@ func (k *asks) formCard(session agentsapi.SessionID, f agentsapi.Form) *card {
 	if len(f.Questions) == 1 {
 		heading = f.Questions[0].Question
 	}
-	box := k.cardBox(symbolic.MessageCircle, heading, askedBy(f.By, nil))
+	box := k.cardBox(symbolic.MessageCircle, heading, desk.AskedBy(f.By, nil))
 	out := &card{id: f.ID, root: box}
 	questions := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0)
 	replies := make([]func() agentsapi.Reply, len(f.Questions))

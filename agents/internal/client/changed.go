@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -130,14 +129,6 @@ func (d *changed) lay() {
 		return
 	}
 	for _, f := range d.files {
-		d.list.Append(c.difference(c.short(s, f.path), f.edits...), false)
+		d.list.Append(c.difference(c.projects.Short(s, f.path, c.cfg.Home), f.edits...), false)
 	}
-}
-
-// short is path as the user knows it from where the session s works.
-func (c *Client) short(s agentsapi.Session, path string) string {
-	if short, ok := within(c.worksIn(s), path); ok {
-		return short
-	}
-	return xdg.CollapseHome(path, c.cfg.Home)
 }

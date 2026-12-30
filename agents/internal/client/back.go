@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -189,7 +190,7 @@ func (c *Client) stays(now *agentsapi.View, to agentsapi.Message) widget.Widget 
 	t := locale.T()
 	box := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceXS), 0)
 	box.Append(c.paragraph(styling.Body, t.Get("agents-back-stays")), false)
-	if lines := irrevocable(now, to.ID, c.worksIn(now.Session), c.cfg.Home); len(lines) > 0 {
+	if lines := irrevocable(now, to.ID, c.projects.WorksIn(now.Session), c.cfg.Home); len(lines) > 0 {
 		box.Append(c.listed(lines), false)
 	}
 	return box
@@ -214,7 +215,7 @@ func irrevocable(now *agentsapi.View, from agentsapi.MessageID, root, home strin
 				continue
 			}
 			d := r.Detail
-			switch _, inside := within(root, d.Path); {
+			switch _, inside := desk.Within(root, d.Path); {
 			case d.Exit != nil || d.Job != "":
 				first, _, _ := strings.Cut(d.Action, "\n")
 				add(first)
@@ -240,7 +241,7 @@ func (c *Client) goBack(req agentsapi.Rewind, text string) {
 			c.cfg.Host.Invoke(func() {
 				done = now
 				if req.Restore.Conversation() {
-					w.putBack(req.Session, draft{text: now.Text, files: now.Files})
+					w.putBack(req.Session, desk.Draft{Text: now.Text, Files: now.Files})
 				}
 				c.tellLeft(now)
 			})
@@ -253,7 +254,7 @@ func (c *Client) goBack(req agentsapi.Rewind, text string) {
 			}
 			c.cfg.Host.Invoke(func() {
 				if req.Restore.Conversation() && w.session == req.Session && w.field.Text() == done.Text {
-					w.write(draft{})
+					w.write(desk.Draft{})
 				}
 				c.tellLeft(now)
 			})

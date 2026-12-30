@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -56,7 +56,7 @@ func newChoice(w *composer) *choice {
 	h.approvals.SetRows(approvalRows(cfg.Metrics), 0)
 	h.approvals.OnSelect = func(i int) {
 		if !h.telling {
-			h.approve(approvalChoices[i].of)
+			h.approve(agentsapi.ApprovalsByCare()[i])
 		}
 	}
 	h.model = w.c.choices("agents-model")
@@ -73,7 +73,7 @@ func newChoice(w *composer) *choice {
 			h.change(agentsapi.ChangeSession{Effort: &effort})
 		}
 	}
-	h.none = w.c.paragraph(styling.Caption, t.Get(noModelMessage), css.Caption, css.DimLabel)
+	h.none = w.c.paragraph(styling.Caption, t.Get(desk.NoModelMessage), css.Caption, css.DimLabel)
 	h.root = widget.NewBox(widget.Row, 0, 0)
 	h.root.AppendAligned(h.model, false, widget.AlignCenter)
 	h.root.AppendAligned(h.effort, false, widget.AlignCenter)
@@ -160,7 +160,7 @@ func (h *choice) bare(which *bool, on bool) {
 func (h *choice) lay() {
 	h.telling = true
 	defer func() { h.telling = false }()
-	h.approvals.SetSelected(max(0, slices.IndexFunc(approvalChoices, func(c approvalChoice) bool { return c.of == h.session.Approvals })))
+	h.approvals.SetSelected(max(0, slices.Index(agentsapi.ApprovalsByCare(), h.session.Approvals)))
 	unasked := h.session.Approvals == agentsapi.ApproveAll
 	h.approvals.SetClass("agents-unasked", unasked)
 	h.approvals.SetFaceless(h.bareApprovals && !unasked)
@@ -203,25 +203,21 @@ func (h *choice) lay() {
 	h.effort.SetVisible(len(rows) > 0)
 }
 
-type approvalChoice struct {
-	of   agentsapi.Approvals
-	icon string
-}
-
-// approvalChoices are when a session may ask, the most careful first.
-var approvalChoices = []approvalChoice{
-	{agentsapi.ApproveByRules, symbolic.ShieldCheck},
-	{agentsapi.ApproveEdits, symbolic.Pencil},
-	{agentsapi.ApproveAll, symbolic.Shield},
+// approvalIcons are those of when a session may ask.
+var approvalIcons = map[agentsapi.Approvals]string{
+	agentsapi.ApproveByRules: symbolic.ShieldCheck,
+	agentsapi.ApproveEdits:   symbolic.Pencil,
+	agentsapi.ApproveAll:     symbolic.Shield,
 }
 
 func approvalRows(m widgets.Metrics) []widget.DropdownRow {
 	t := locale.T()
-	rows := make([]widget.DropdownRow, len(approvalChoices))
-	for i, c := range approvalChoices {
+	all := agentsapi.ApprovalsByCare()
+	rows := make([]widget.DropdownRow, len(all))
+	for i, of := range all {
 		rows[i] = widget.DropdownRow{
-			Label: t.Get(desk.ApprovalMessages[c.of]), Detail: t.Get(desk.ApprovalMessages[c.of] + "-detail"),
-			Leading: widget.NewDropdownIcon("approvals", func() widget.Widget { return m.Icon(c.icon) }),
+			Label: t.Get(desk.ApprovalMessages[of]), Detail: t.Get(desk.ApprovalMessages[of] + "-detail"),
+			Leading: widget.NewDropdownIcon("approvals", func() widget.Widget { return m.Icon(approvalIcons[of]) }),
 		}
 	}
 	return rows

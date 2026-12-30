@@ -55,9 +55,13 @@ func TestTheActivationFileStartsTheService(t *testing.T) {
 }
 
 func TestEveryIconTheClientShowsIsOneItShips(t *testing.T) {
-	sources, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	var sources []string
+	for _, dir := range []string{".", filepath.Join("..", "..", "desk")} {
+		found, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, found...)
 	}
 	symbolictest.RequireShipped(t, filepath.Join("..", "..", "resources", "icons.txt"), sources...)
 }

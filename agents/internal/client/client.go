@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/panes"
@@ -456,7 +456,7 @@ func (c *Client) OpenProject(root string) {
 
 func whyNotBegun(err error) string {
 	if errors.Is(err, &agentsapi.Error{Code: agentsapi.CodeNoModel}) {
-		return noModelMessage
+		return desk.NoModelMessage
 	}
 	return "agents-begin-failed"
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Part is one piece of a message: Text, Said, Reasoning, File, Call or Result.
@@ -36,6 +38,12 @@ type File struct {
 	// messages of a session: Sessions.File gives the whole.
 	Size int `json:"size,omitempty"`
 }
+
+// pictureTypes are the types of picture that every provider reads.
+var pictureTypes = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.WebP}
+
+// IsPicture reports a picture that a model can look at.
+func (f File) IsPicture() bool { return slices.Contains(pictureTypes, f.MIME) }
 
 func (f File) light() File {
 	f.Size, f.Data = max(f.Size, len(f.Data)), nil

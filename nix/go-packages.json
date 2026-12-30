@@ -743,7 +743,7 @@
       "agents/agentsock",
       "agents/internal/client/clientbus",
       "agents/internal/client/locale",
-      "agents/internal/desk",
+      "agents/desk",
       "desktop/appcli",
       "desktop/config",
       "desktop/htmlview",
@@ -860,7 +860,7 @@
       "agents/internal/client/locale/locales"
     ]
   },
-  "agents/internal/desk": {
+  "agents/desk": {
     "imports": [
       "agents/agentsapi",
       "agents/internal/client/locale"
@@ -1025,7 +1025,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/internal/client/locale",
-      "agents/internal/desk",
+      "agents/desk",
       "desktop/i18n",
       "desktop/i18n/shelllocale"
     ],

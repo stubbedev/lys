@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -16,15 +18,15 @@ func heldCopy() agentsapi.Copy {
 }
 
 // copied has a session that works in a copy.
-func copied(s *served) {
-	s.session("s1", func(one *agentsapi.Session) {
+func copied(s *servicetest.Service) {
+	s.Change("s1", func(one *agentsapi.Session) {
 		one.Place = agentsapi.Place{Copy: true}
 		one.Worktree = &agentsapi.Worktree{Path: home("lys/.worktrees/copy-1"), Root: home("lys/.worktrees/copy-1"), Branch: "agent/copy-1"}
 	})
-	s.happens("s1", prompt(1, agentsapi.Text{Text: "Find it"}))
+	s.Happens("s1", servicetest.Prompted(1, agentsapi.Text{Text: "Find it"}))
 }
 
-func takenBack(s *served) []agentsapi.TakeBack { return s.takenBack }
+func takenBack(s *servicetest.Service) []agentsapi.TakeBack { return s.TakenBack }
 
 func (hs *harness) hasCopy() (has bool) {
 	hs.Run(func() { has = inCopy(hs.c, nil) && hs.c.page.copy.Visible() })
@@ -32,8 +34,8 @@ func (hs *harness) hasCopy() (has bool) {
 }
 
 func TestANewSessionChoosesWhereItWorks(t *testing.T) {
-	hs := writing(t, func(s *served) {
-		s.branches = agentsapi.Branches{Copies: true, Current: "main", Names: []string{"main", "topic"}}
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Forks = agentsapi.Branches{Copies: true, Current: "main", Names: []string{"main", "topic"}}
 	})
 	place := hs.c.page.talk.fresh.place
 	shows := func() (out string) {
@@ -42,7 +44,7 @@ func TestANewSessionChoosesWhereItWorks(t *testing.T) {
 				out += " from " + place.from.Selection()
 			}
 		})
-		return isolates.Replace(out)
+		return i18n.Unisolated(out)
 	}
 	hs.until("the choice", func() bool { return place.root.Visible() })
 	if got := shows(); got != "In lys" {
@@ -70,7 +72,7 @@ func TestANewSessionChoosesWhereItWorks(t *testing.T) {
 }
 
 func TestWithoutARepositoryThereIsNoChoice(t *testing.T) {
-	hs := writing(t, func(*served) {})
+	hs := writing(t, func(*servicetest.Service) {})
 	hs.Run(func() {
 		if hs.c.page.talk.fresh.place.root.Visible() {
 			t.Error("it offers a copy")
@@ -82,9 +84,9 @@ func TestWithoutARepositoryThereIsNoChoice(t *testing.T) {
 }
 
 func TestTheChangesOfACopyAreBroughtOver(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		copied(s)
-		s.brought.Files = []string{"a", "b"}
+		s.Over.Files = []string{"a", "b"}
 	})
 	hs.until("the copy", func() bool { return hs.c.page.copy.Visible() })
 	if got := hs.called(hs.c.page.copy); got != "Works in a copy, on agent/copy-1" {
@@ -92,7 +94,7 @@ func TestTheChangesOfACopyAreBroughtOver(t *testing.T) {
 	}
 	hs.Do(hs.c.bringOver)
 	hs.until("it to be told", func() bool { return len(hs.Offers) > 0 })
-	if got := isolates.Replace(hs.Offers[0].Text); got != "2 files brought over to lys" {
+	if got := i18n.Unisolated(hs.Offers[0].Text); got != "2 files brought over to lys" {
 		t.Errorf("it says %q", got)
 	}
 	hs.Do(hs.c.history.Back)
@@ -102,9 +104,9 @@ func TestTheChangesOfACopyAreBroughtOver(t *testing.T) {
 }
 
 func TestACopyThatDoesNotGoTogetherSaysWhere(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		copied(s)
-		s.brought.Clashes = []string{"net/retry.go"}
+		s.Over.Clashes = []string{"net/retry.go"}
 	})
 	hs.Do(hs.c.bringOver)
 	hs.until("the card", func() bool { return len(hs.Popovers) > 0 })
@@ -119,9 +121,9 @@ func TestACopyThatDoesNotGoTogetherSaysWhere(t *testing.T) {
 func TestACopyIsThrownAwayOnlyWhenNothingIsLostOrSaidSo(t *testing.T) {
 	for name, held := range map[string]agentsapi.Copy{"nothing in it": {Digest: "seen"}, "work in it": heldCopy()} {
 		t.Run(name, func(t *testing.T) {
-			hs := writing(t, func(s *served) {
+			hs := writing(t, func(s *servicetest.Service) {
 				copied(s)
-				s.held = held
+				s.Copy = held
 			})
 			hs.Do(hs.c.dropCopy)
 			if held.Holds() {
@@ -150,15 +152,15 @@ func TestACopyIsThrownAwayOnlyWhenNothingIsLostOrSaidSo(t *testing.T) {
 }
 
 func TestACopyThatChangedSinceIsLookedAtAgain(t *testing.T) {
-	hs := writing(t, func(s *served) {
+	hs := writing(t, func(s *servicetest.Service) {
 		copied(s)
-		s.held = heldCopy()
+		s.Copy = heldCopy()
 	})
 	hs.Do(hs.c.dropCopy)
 	hs.until("the question", func() bool { return len(hs.Popovers) > 0 })
-	hs.service.mu.Lock()
-	hs.service.held.Digest = "later"
-	hs.service.mu.Unlock()
+	hs.service.Mu.Lock()
+	hs.service.Copy.Digest = "later"
+	hs.service.Mu.Unlock()
 	hs.press(hs.Asked().Content, "Throw Away")
 	hs.until("the refusal", func() bool { return strings.Contains(hs.logged.String(), "changed since") })
 	if !hs.hasCopy() {

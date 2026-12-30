@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
-	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -47,16 +47,14 @@ type sideRow = places.Row[rowKey]
 
 var trashKey = rowKey{kind: rowTrash}
 
-// stateLooks are what stands for a state that is worth telling, and the message
-// that says it.
+// stateLooks are what stands for a state that is worth telling.
 var stateLooks = map[agentsapi.State]struct {
-	message string
-	sign    places.Sign
-	mark    string
+	sign places.Sign
+	mark string
 }{
-	agentsapi.StateWorks:  {message: "agents-works", sign: places.SignBusy},
-	agentsapi.StateWaits:  {message: "agents-waits", sign: places.SignNews},
-	agentsapi.StateFailed: {message: "agents-failed", mark: symbolic.AlertTriangle},
+	agentsapi.StateWorks:  {sign: places.SignBusy},
+	agentsapi.StateWaits:  {sign: places.SignNews},
+	agentsapi.StateFailed: {mark: symbolic.AlertTriangle},
 }
 
 type sidebar struct {
@@ -261,8 +259,9 @@ func (s *sidebar) sessionRow(in *desk.Project, one agentsapi.Session) sideRow {
 		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.Name(in), Title: desk.Title(one),
 		Under: true, Edits: one.ID == s.renaming, Acts: true, Said: projects.Name(in),
 	}
-	if look, ok := stateLooks[projects.StateOf(one)]; ok {
-		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
+	state := projects.StateOf(one)
+	if look, ok := stateLooks[state]; ok {
+		r.Why, r.Sign, r.Mark = locale.T().Get(desk.StateMessages[state]), look.sign, look.mark
 	} else {
 		r.Count = shelllocale.Desktop().RecentShort(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
 		r.Said = r.Count + ", " + r.Said
@@ -280,8 +279,9 @@ func (s *sidebar) deedRow(in *desk.Project, kind rowKind, title string) sideRow 
 // looked at in them.
 func (s *sidebar) foldedRow(in *desk.Project) sideRow {
 	r := s.deedRow(in, rowFolded, locale.T().Get("agents-folded", i18n.Int("count", int64(len(in.Sessions)))))
-	if look, ok := stateLooks[s.c.projects.State(in)]; ok {
-		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
+	state := s.c.projects.State(in)
+	if look, ok := stateLooks[state]; ok {
+		r.Why, r.Sign, r.Mark = locale.T().Get(desk.StateMessages[state]), look.sign, look.mark
 	}
 	return r
 }

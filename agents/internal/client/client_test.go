@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/desk"
+	"github.com/stubbedev/lys/agents/desk"
+	"github.com/stubbedev/lys/agents/internal/servicetest"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -17,28 +19,27 @@ import (
 
 var (
 	begins   = agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: "r", Started: now, Phase: agentsapi.PhaseAnswering}}
-	ends     = agentsapi.TurnEnded{Outcome: agentsapi.Outcome{Run: "r"}}
 	approval = agentsapi.ApprovalAsked{Approval: agentsapi.Approval{ID: "a", Action: "Fetch https://lys.dev"}}
 )
 
 // two are two projects with some sessions.
-func two(s *served) {
-	s.has(home("lys"), "s1", "Fix the build", time.Hour)
-	s.has(home("lys"), "s2", "Read the docs", 2*time.Hour)
-	s.has(home("site"), "s3", "New colors", 30*time.Minute)
+func two(s *servicetest.Service) {
+	s.Has(home("lys"), "s1", "Fix the build", time.Hour)
+	s.Has(home("lys"), "s2", "Read the docs", 2*time.Hour)
+	s.Has(home("site"), "s3", "New colors", 30*time.Minute)
 }
 
 func TestTheSidebarSaysWhatGoesOn(t *testing.T) {
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
-		s.happens("s2", begins, approval)
+		s.Happens("s2", begins, approval)
 	}, setup{})
 	hs.lists("site: | New colors | lys: | Fix the build | Read the docs (Waiting for you)")
-	hs.service.happens("s2", agentsapi.AskClosed{Ask: "a"})
+	hs.service.Happens("s2", agentsapi.AskClosed{Ask: "a"})
 	hs.lists("site: | New colors | lys: | Fix the build | Read the docs (Working)")
-	hs.service.happens("s1", begins)
-	hs.service.session("s3", func(s *agentsapi.Session) { s.Failed = agentsapi.Errorf(agentsapi.CodeModel, "no") })
-	hs.service.happens("s2", ends)
+	hs.service.Happens("s1", begins)
+	hs.service.Change("s3", func(s *agentsapi.Session) { s.Failed = agentsapi.Errorf(agentsapi.CodeModel, "no") })
+	hs.service.Happens("s2", servicetest.Ends)
 	hs.lists("site: | New colors (Failed) | lys: | Fix the build (Working) | Read the docs")
 }
 
@@ -46,29 +47,29 @@ func TestTheSidebarSaysWhatGoesOn(t *testing.T) {
 // changes.
 func TestTheLatestBegunIsFirst(t *testing.T) {
 	hs := newHarness(t, two, setup{})
-	hs.service.session("s2", func(s *agentsapi.Session) { s.Title, s.Updated = "Read all docs", now })
+	hs.service.Change("s2", func(s *agentsapi.Session) { s.Title, s.Updated = "Read all docs", now })
 	hs.lists("site: | New colors | lys: | Fix the build | Read all docs")
-	hs.service.happens("s2", begins)
+	hs.service.Happens("s2", begins)
 	hs.lists("site: | New colors | lys: | Read all docs (Working) | Fix the build")
-	hs.service.happens("s1", agentsapi.SessionDeleted{})
+	hs.service.Happens("s1", agentsapi.SessionDeleted{})
 	hs.lists("site: | New colors | lys: | Read all docs (Working) | Recently Deleted")
 }
 
 func TestWhatOthersBeginIsListed(t *testing.T) {
 	hs := newHarness(t, two, setup{})
-	hs.service.has(home("lys"), "s4", "From a terminal", 0)
-	hs.service.happens("s5", agentsapi.SessionChanged{Session: agentsapi.Session{ID: "s5", Parent: "s4", Workspace: agentsapi.WorkspaceID(home("lys")), Title: "A helper"}})
-	hs.service.has(home("other/site"), "s6", "Another site", 0)
+	hs.service.Has(home("lys"), "s4", "From a terminal", 0)
+	hs.service.Happens("s5", agentsapi.SessionChanged{Session: agentsapi.Session{ID: "s5", Parent: "s4", Workspace: agentsapi.WorkspaceID(home("lys")), Title: "A helper"}})
+	hs.service.Has(home("other/site"), "s6", "Another site", 0)
 	hs.lists("other/site: | Another site | user/site: | New colors | lys: | From a terminal | Fix the build | Read the docs")
-	hs.service.has(home("more/other/site"), "s7", "A third site", 0)
+	hs.service.Has(home("more/other/site"), "s7", "A third site", 0)
 	hs.lists("/home/user/more/other/site: | A third site | /home/user/other/site: | Another site | user/site: | New colors | lys: | From a terminal | Fix the build | Read the docs")
 }
 
 func TestOnlyTheLatestSessionsOfAProjectShowAtFirst(t *testing.T) {
 	const sessions = 30
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		for i := range sessions {
-			s.has(home("lys"), agentsapi.SessionID(fmt.Sprintf("s%02d", i)), fmt.Sprint("Task ", i), time.Duration(i)*time.Hour)
+			s.Has(home("lys"), agentsapi.SessionID(fmt.Sprintf("s%02d", i)), fmt.Sprint("Task ", i), time.Duration(i)*time.Hour)
 		}
 	}, setup{})
 	hs.lists("lys: | Task 0 | Task 1 | Task 2 | Task 3 | Task 4 | Show more")
@@ -81,9 +82,9 @@ func TestOnlyTheLatestSessionsOfAProjectShowAtFirst(t *testing.T) {
 }
 
 func TestASessionIsFoundByItsTitle(t *testing.T) {
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
-		s.happens("s1", begins)
+		s.Happens("s1", begins)
 	}, setup{})
 	search := func(words string) {
 		hs.Do(func() {
@@ -124,10 +125,10 @@ func TestASessionIsBegunInTheProjectThatIsWorkedIn(t *testing.T) {
 
 	refused := errors.New("the disk is full")
 	hs.Do(func() { hs.c.Open("s3") })
-	hs.service.session("new1", func(s *agentsapi.Session) { s.Title = "Taken" })
+	hs.service.Change("new1", func(s *agentsapi.Session) { s.Title = "Taken" })
 	hs.lists("site: | Taken | *New colors | lys: | New session | Fix the build | Read the docs")
 	hs.Hold()
-	hs.service.refuse(refused)
+	hs.service.Refuse(refused)
 	hs.key('n', app.ModCtrl)
 	if said := hs.Said(); said.Text != "Could not start a session" || said.Do == nil {
 		t.Errorf("said %+v", said)
@@ -135,7 +136,7 @@ func TestASessionIsBegunInTheProjectThatIsWorkedIn(t *testing.T) {
 }
 
 func TestTheFirstProjectIsAFolderThatIsChosen(t *testing.T) {
-	hs := newHarness(t, func(*served) {}, setup{})
+	hs := newHarness(t, func(*servicetest.Service) {}, setup{})
 	hs.Run(func() {
 		if hs.c.page.says != pageSaysNoProjects || hs.c.side.says != saysNothing {
 			t.Errorf("the page says %d and the sidebar %d", hs.c.page.says, hs.c.side.says)
@@ -168,9 +169,9 @@ func TestAProjectIsFoldedAway(t *testing.T) {
 // A session without a word in it has the field in the middle, and the latest
 // sessions to go on with instead.
 func TestANewSessionOffersTheLatest(t *testing.T) {
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
-		s.happens("s3", prompt(1, agentsapi.Text{Text: "Choose colors"}))
+		s.Happens("s3", servicetest.Prompted(1, agentsapi.Text{Text: "Choose colors"}))
 	}, setup{memory: Remembered{Session: "s1"}})
 	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
 	hs.key('n', app.ModCtrl)
@@ -203,11 +204,11 @@ func TestTheWindowReopensWhatItShowed(t *testing.T) {
 func TestAServiceThatIsLostIsAskedAgain(t *testing.T) {
 	hs := newHarness(t, two, setup{})
 	hs.Hold()
-	hs.service.refuse(errors.New("not running"))
+	hs.service.Refuse(errors.New("not running"))
 	hs.until("the loss", func() bool { return hs.c.lost != nil && hs.c.side.lost.Visible() })
 	hs.lists("site: | New colors | lys: | Fix the build | Read the docs")
-	hs.service.refuse(nil)
-	hs.service.happens("s1", begins)
+	hs.service.Refuse(nil)
+	hs.service.Happens("s1", begins)
 	hs.Elapse()
 	hs.lists("site: | New colors | lys: | Fix the build (Working) | Read the docs")
 	if lines := strings.Count(hs.logged.String(), "not running"); lines != 1 {
@@ -252,7 +253,7 @@ func TestADeletedSessionComesBack(t *testing.T) {
 	hs.Do(func() { hs.c.focus(hs.c.side.List) })
 	hs.key(xkb.KeyDelete, 0)
 	hs.lists("site: | New colors | lys: | *Read the docs | Recently Deleted")
-	if said := hs.Said(); isolates.Replace(said.Text) != "Deleted “Fix the build”" || said.Label != "undo" {
+	if said := hs.Said(); i18n.Unisolated(said.Text) != "Deleted “Fix the build”" || said.Label != "undo" {
 		t.Errorf("said %+v", said)
 	}
 	hs.key('z', app.ModCtrl)
@@ -262,9 +263,9 @@ func TestADeletedSessionComesBack(t *testing.T) {
 }
 
 func TestADeletedSessionIsBroughtBackFromItsPlace(t *testing.T) {
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
-		s.happens("s2", agentsapi.SessionDeleted{})
+		s.Happens("s2", agentsapi.SessionDeleted{})
 	}, setup{memory: Remembered{Session: "s1"}})
 	hs.lists("site: | New colors | lys: | *Fix the build | Recently Deleted")
 	hs.lay(windowWidth, windowHeight)
@@ -306,7 +307,7 @@ func TestASessionIsRenamedInTheList(t *testing.T) {
 			if !ok {
 				t.Fatalf("the keyboard is in %T", hs.Focused)
 			}
-			hs.service.happens("s2", begins)
+			hs.service.Happens("s2", begins)
 			hs.lay(windowWidth, windowHeight)
 			hs.Do(func() { entry.SetText(tc.title) })
 			hs.key(tc.ends, 0)
@@ -319,9 +320,9 @@ func TestASessionIsRenamedInTheList(t *testing.T) {
 }
 
 func TestWhatIsAlwaysAllowedIsTakenBack(t *testing.T) {
-	hs := newHarness(t, func(s *served) {
+	hs := newHarness(t, func(s *servicetest.Service) {
 		two(s)
-		s.allowances = []agentsapi.Allowance{{ID: "1", Says: "Run go test"}, {ID: "2", Says: "Fetch pages"}}
+		s.Allowed = []agentsapi.Allowance{{ID: "1", Says: "Run go test"}, {ID: "2", Says: "Fetch pages"}}
 	}, setup{memory: Remembered{Session: "s1"}})
 	hs.lists("site: | New colors | lys: | *Fix the build | Read the docs")
 	hs.Do(hs.c.showAllowed)
@@ -337,15 +338,15 @@ func TestWhatIsAlwaysAllowedIsTakenBack(t *testing.T) {
 	reads("Fetch pages", "Run go test")
 	hs.press(card, "Ask Again")
 	reads("Nothing yet")
-	hs.service.mu.Lock()
-	hs.service.allowances = []agentsapi.Allowance{{ID: "3", Says: "Run make"}}
-	hs.service.tellOf(agentsapi.Workspace{ID: agentsapi.WorkspaceID(home("lys")), Root: home("lys"), Opened: now})
-	hs.service.mu.Unlock()
+	hs.service.Mu.Lock()
+	hs.service.Allowed = []agentsapi.Allowance{{ID: "3", Says: "Run make"}}
+	hs.service.TellOf(agentsapi.Workspace{ID: agentsapi.WorkspaceID(home("lys")), Root: home("lys"), Opened: now})
+	hs.service.Mu.Unlock()
 	reads("Run make")
 }
 
 func TestAProjectTrustedElsewhereIsFollowed(t *testing.T) {
-	hs := writing(t, func(s *served) { s.brings = theirs() })
+	hs := writing(t, func(s *servicetest.Service) { s.Brought = theirs() })
 	line := hs.composer().trust
 	hs.until("the line", func() bool { return line.root.Visible() })
 	for _, trusted := range []bool{true, false} {
@@ -367,7 +368,7 @@ func theirs() agentsapi.Brings {
 }
 
 func TestAProjectIsTrustedOnceItIsReviewed(t *testing.T) {
-	hs := writing(t, func(s *served) { s.brings = theirs() })
+	hs := writing(t, func(s *servicetest.Service) { s.Brought = theirs() })
 	line := hs.composer().trust
 	shows := func(on bool) {
 		t.Helper()
@@ -387,7 +388,7 @@ func TestAProjectIsTrustedOnceItIsReviewed(t *testing.T) {
 	}
 	hs.press(card, "Trust This Project")
 	shows(false)
-	trusted := func(s *served) []agentsapi.TrustWorkspace { return s.trusts }
+	trusted := func(s *servicetest.Service) []agentsapi.TrustWorkspace { return s.Trusts }
 	if got := sent(hs, "the trust", trusted, 1); got[0].Reviewed != "d1" || !got[0].Trusted {
 		t.Errorf("trusted %+v", got)
 	}
@@ -399,37 +400,37 @@ func TestAProjectIsTrustedOnceItIsReviewed(t *testing.T) {
 }
 
 func TestAProjectThatIsNotTrustedAsksAgainOnceItChanges(t *testing.T) {
-	hs := writing(t, func(s *served) { s.brings = theirs() })
+	hs := writing(t, func(s *servicetest.Service) { s.Brought = theirs() })
 	line := hs.composer().trust
 	hs.until("the line", func() bool { return line.root.Visible() })
 	hs.press(line.root, "Review")
 	hs.press(hs.Asked().Content, "Don’t Trust")
 	hs.until("the line to go", func() bool { return !line.root.Visible() })
-	hs.service.mu.Lock()
-	hs.service.brings.Digest = "d2"
-	hs.service.mu.Unlock()
-	hs.service.happens("s1", begins)
+	hs.service.Mu.Lock()
+	hs.service.Brought.Digest = "d2"
+	hs.service.Mu.Unlock()
+	hs.service.Happens("s1", begins)
 	hs.until("the work", func() bool { return hs.c.page.talk.shown.Turn != nil })
-	hs.service.happens("s1", ends)
+	hs.service.Happens("s1", servicetest.Ends)
 	hs.until("the line", func() bool { return line.root.Visible() })
 }
 
 func TestAProjectThatChangedUnderReviewIsNotTrusted(t *testing.T) {
-	hs := writing(t, func(s *served) { s.brings = theirs() })
+	hs := writing(t, func(s *servicetest.Service) { s.Brought = theirs() })
 	line := hs.composer().trust
 	hs.until("the line", func() bool { return line.root.Visible() })
 	hs.press(line.root, "Review")
 	card := hs.Asked().Content
-	hs.service.mu.Lock()
-	hs.service.brings.Digest = "d2"
-	hs.service.mu.Unlock()
+	hs.service.Mu.Lock()
+	hs.service.Brought.Digest = "d2"
+	hs.service.Mu.Unlock()
 	hs.press(card, "Trust This Project")
 	hs.until("the refusal", func() bool {
 		return len(hs.Offers) > 0 && strings.Contains(hs.Offers[len(hs.Offers)-1].Text, "changed since you looked")
 	})
-	hs.service.mu.Lock()
-	defer hs.service.mu.Unlock()
-	if hs.service.brings.Trusted {
+	hs.service.Mu.Lock()
+	defer hs.service.Mu.Unlock()
+	if hs.service.Brought.Trusted {
 		t.Error("it is trusted")
 	}
 }

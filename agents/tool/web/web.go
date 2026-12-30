@@ -28,7 +28,6 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
-	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
@@ -462,7 +461,7 @@ func (w web) output(got answer, as format, shows view) (tool.Output, error) {
 	name := path.Base(got.at.Path)
 	if kind, ok := filemagic.Picture(got.data); ok {
 		file := agentsapi.File{Name: name, MIME: kind, Data: got.data}
-		if model.IsPicture(file) && len(got.data) <= maxPicture && !w.place.Host.Blind() {
+		if file.IsPicture() && len(got.data) <= maxPicture && !w.place.Host.Blind() {
 			return tool.Output{Text: "The picture " + got.at.String() + ":", Files: []agentsapi.File{file}}, nil
 		}
 		return w.keep(got, name, kind)

@@ -1,6 +1,8 @@
-package widget
+package text
 
 import (
+	"cmp"
+	"slices"
 	"unicode"
 	"unicode/utf8"
 )
@@ -63,4 +65,25 @@ func FuzzyScore(query, text string) (score int, ok bool) {
 		prev = r
 	}
 	return 0, false
+}
+
+// FuzzyBest are those of all whose name query matches, the best first and no
+// more than most.
+func FuzzyBest[T any](all []T, query string, most int, name func(T) string) []T {
+	type ranked struct {
+		one   T
+		score int
+	}
+	var fits []ranked
+	for _, one := range all {
+		if score, ok := FuzzyScore(query, name(one)); ok {
+			fits = append(fits, ranked{one, score})
+		}
+	}
+	slices.SortStableFunc(fits, func(a, b ranked) int { return cmp.Compare(b.score, a.score) })
+	out := make([]T, min(most, len(fits)))
+	for i := range out {
+		out[i] = fits[i].one
+	}
+	return out
 }

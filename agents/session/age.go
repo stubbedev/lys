@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/store"
 )
 
@@ -81,7 +80,7 @@ func cutAnswer(p agentsapi.Part) agentsapi.Part {
 func stub(p agentsapi.Part) agentsapi.Part {
 	switch p := p.(type) {
 	case agentsapi.File:
-		if model.IsPicture(p) {
+		if p.IsPicture() {
 			return agentsapi.Text{Text: fmt.Sprintf("[The picture %s is no longer shown.]", p.Name)}
 		}
 	case agentsapi.Result:

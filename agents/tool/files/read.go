@@ -15,7 +15,6 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/checkpoint"
-	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/mcp"
@@ -127,7 +126,7 @@ func (f files) picture(path, kind string, data []byte) (tool.Output, error) {
 	switch {
 	case f.place.Host.Blind():
 		return tool.Output{}, fmt.Errorf("%s is a picture, and the model of this session reads none", path)
-	case !model.IsPicture(file):
+	case !file.IsPicture():
 		return tool.Output{}, fmt.Errorf("%s is a picture of the type %s, which models do not read", path, kind)
 	case len(data) > maxPicture:
 		return tool.Output{}, fmt.Errorf("%s holds %d bytes, more than the %d a picture may have", path, len(data), maxPicture)
